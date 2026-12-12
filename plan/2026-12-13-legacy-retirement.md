@@ -101,6 +101,14 @@ Split by store or producer/consumer with each intermediate head safe. Keep gates
   naming conversion to v6. Use consistent SQLite snapshots after WAL writes. Keep startup off.
   M2 remains open for the B8 recovery proof under D15. The B6 tests stay with M4.
 
+- D18 · 2026-12-13 · The isolated M19 v3 candidate includes the B5 payment preview change once.
+  Use the wire option role for plan starts. All 32 bank-link cases passed. The naming team reported
+  674 Swift connector tests passing, including 11 payment tests. A clean v3 replay with B6 tests
+  passed 79 tests and 442 assertions. Freeze the 17 receipt inputs at
+  `b6bd9ffff54f7e6f0b892448f67a8af951724a8c59cf3c9f1fd4049593bd57b1`.
+  Recheck any drift with naming before refreshing receipts. This covers code inputs only.
+  Live evaluations, publication of this candidate and activation remain on hold.
+
 ## Open questions
 
 The exact migration list awaits isolated evidence and explicit approval. Stop on an unmappable record,
