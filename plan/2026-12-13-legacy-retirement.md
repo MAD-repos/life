@@ -104,10 +104,13 @@ Split by store or producer/consumer with each intermediate head safe. Keep gates
 - D18 · 2026-12-13 · The isolated M19 v3 candidate includes the B5 payment preview change once.
   Use the wire option role for plan starts. All 32 bank-link cases passed. The naming team reported
   674 Swift connector tests passing, including 11 payment tests. A clean v3 replay with B6 tests
-  passed 79 tests and 442 assertions. Freeze the 17 receipt inputs at
-  `b6bd9ffff54f7e6f0b892448f67a8af951724a8c59cf3c9f1fd4049593bd57b1`.
-  Recheck any drift with naming before refreshing receipts. This covers code inputs only.
-  Live evaluations, publication of this candidate and activation remain on hold.
+  passed 79 tests and 442 assertions. The initial v3 receipt digest was `b6bd9ffff54f`.
+- D19 · 2026-12-13 · Naming supplied executable cases for the historical gate. Of the 17 receipt
+  inputs, only `model-stage-fixtures.json` changed. All 21 offline composition replays passed.
+  The verified digest superseding D18 is
+  `afad1e374d15497da1f5d4a5378f9032810a8782d5ed5971d1625c1e393ede60`.
+  Keep retirement inputs frozen and recheck drift with naming. Naming owns the single refresh.
+  This verification covers offline inputs only. Publication and activation remain on hold.
 
 ## Open questions
 
