@@ -10,7 +10,7 @@ import {
   readRetiringAt,
   runGitGrep,
 } from "../gates/retiring";
-import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
+import { execSyncResult } from "../shared/script-cli";
 import {
   BULLET,
   baseFetchOf,
@@ -23,6 +23,7 @@ import {
   labelledListOf,
   NONE,
   PREFIX,
+  parseMergeArgs,
   readPrFiles,
   readRepository,
   reportDoorResult,
@@ -612,27 +613,7 @@ const mergePullRequest = (target: MergeTarget): never => {
 };
 
 const main = (): void => {
-  const usage = "Usage: tools/merge-pr.sh <pr> [--check-only [--ignore-base]]";
-  const parsed = parseScriptArgs({
-    allowPositionals: true,
-    options: {
-      "check-only": { type: "boolean" },
-      "ignore-base": { type: "boolean" },
-    },
-    usage,
-  });
-  const checkOnly = Boolean(parsed.values["check-only"]);
-  const ignoreBase = Boolean(parsed.values["ignore-base"]);
-  const [pr, ...extra] = parsed.positionals;
-  // The door writes the squash commit itself: a caller's --body or a branch commit can't carry a closing keyword.
-  if (!pr || pr.startsWith("-") || extra.length > 0) {
-    console.error(usage);
-    process.exit(2);
-  }
-  if (ignoreBase && !checkOnly) {
-    console.error("--ignore-base is only allowed with --check-only");
-    process.exit(2);
-  }
+  const { checkOnly, ignoreBase, pr } = parseMergeArgs();
   const prFields =
     "baseRefName,body,closingIssuesReferences,headRefOid,number,title,url";
   const data = JSON.parse(gh("pr", "view", pr, "--json", prFields)) as {

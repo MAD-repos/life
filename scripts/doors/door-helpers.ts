@@ -1,6 +1,6 @@
 import process from "node:process";
 import { git } from "@life/server/src/core/git";
-import { execSyncResult } from "../shared/script-cli";
+import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 
 const FENCE = /^\s*(`{3,})([^`]*)$/;
 const BOX = /^\s*(?:>\s*)*(?:[-*+]|\d+\.)\s+\[([ xX])\]\s*(.*)$/;
@@ -213,3 +213,35 @@ export function reportDoorResult(
   }
   return false;
 }
+
+const failMergeUsage = (reason: string): never => {
+  console.error(reason);
+  process.exit(2);
+};
+
+export const parseMergeArgs = (): {
+  checkOnly: boolean;
+  ignoreBase: boolean;
+  pr: string;
+} => {
+  const usage = "Usage: tools/merge-pr.sh <pr> [--check-only [--ignore-base]]";
+  const parsed = parseScriptArgs({
+    allowPositionals: true,
+    options: {
+      "check-only": { type: "boolean" },
+      "ignore-base": { type: "boolean" },
+    },
+    usage,
+  });
+  const { "check-only": checkOnly = false, "ignore-base": ignoreBase = false } =
+    parsed.values;
+  const [pr, ...extra] = parsed.positionals;
+  // The door writes the squash commit itself: a caller's --body or a branch commit can't carry a closing keyword.
+  if (!pr || pr.startsWith("-") || extra.length > 0) {
+    return failMergeUsage(usage);
+  }
+  if (ignoreBase && !checkOnly) {
+    return failMergeUsage("--ignore-base is only allowed with --check-only");
+  }
+  return { checkOnly, ignoreBase, pr };
+};
