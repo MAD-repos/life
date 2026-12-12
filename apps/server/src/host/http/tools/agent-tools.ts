@@ -183,7 +183,12 @@ export const AGENT_TOOLS = [
         { ...ask, key: call.answerKey },
         (line) => call.report({ ...line, step: line.kind })
       );
-      if (call.isHisPhone && isAskOf(ask) && "reply" in result) {
+      if (
+        call.isHisPhone &&
+        isAskOf(ask) &&
+        "kind" in result &&
+        result.kind === "reply"
+      ) {
         reportToDeveloper(LIFE_STATE_DIR, "life_asked", started);
       }
       return result;
