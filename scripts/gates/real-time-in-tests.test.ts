@@ -24,7 +24,7 @@ const CAPS: Record<string, number> = {
   "apps/server/src/core/sqlite.test.ts": 1,
   "apps/server/src/agent-service/registered-agent-tools/agent-tool-server.test.ts": 2,
   "apps/server/src/agent-service/test-support/codex-app-fixture.ts": 2,
-  "apps/server/src/agent-service/runtimes/codex/codex-live.test.ts": 2,
+  "apps/server/src/agent-service/runtimes/codex/codex-live-guard.test.ts": 2,
   "apps/server/src/agent-service/runtimes/pi/claude-hooks.test.ts": 2,
   "apps/server/src/agent-service/runtimes/pi/pi-extension.test.ts": 1,
   "apps/server/src/agent-service/runtimes/pi/pi-terminal.test.ts": 1,

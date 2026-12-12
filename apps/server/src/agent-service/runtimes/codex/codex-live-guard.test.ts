@@ -127,7 +127,7 @@ const agent: Agent = {
 test.skipIf(!codex)(
   "live Codex: the send guard refuses an MCP server's send before the server hears it, and five wrong calls of one tool stop the turn",
   async () => {
-    const rt = codexAppRuntime(true, TEST_LAUNCH_WITHIN_MS, 1000, {
+    const rt = codexAppRuntime(true, TEST_LAUNCH_WITHIN_MS, 100, {
       readProgram: () => program,
     });
     const run = await rt.start(agent, "go");
@@ -137,6 +137,7 @@ test.skipIf(!codex)(
       usage: { tokensOut: expect.any(Number) },
       why: "mcp__desk__read_note was called wrong 5 times",
     });
+    await rt.stop(run.ref);
     expect(outputs[0]).toContain("Agents don't send");
     expect(heard).toEqual([]);
     expect(outputs.slice(1).join()).toContain(
