@@ -274,6 +274,11 @@
       "command": "rg -n 'des[k]-brief|des[k]-sql' scripts/gates/{behaviour-renames,fallow-policy-baseline}.json",
       "why": "Check that live prompt targets and policy keys are scanned separately from historical inputs.",
       "from": "https://github.com/eric-edouard/life/pull/3129"
+    },
+    {
+      "command": "rg -n 'pragma_table_info\\(m.name\\)' apps/server/src/{agent-service,agent-service-reads}",
+      "why": "Check that rehearsal and current store checks use the same sorted schema projection.",
+      "from": "https://github.com/eric-edouard/life/pull/3131"
     }
   ],
   "exclude": [
