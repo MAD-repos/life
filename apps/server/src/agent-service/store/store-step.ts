@@ -19,11 +19,7 @@ import { isAppState } from "../../core/platform";
 import { backUpDb, openWritable } from "../../core/sqlite";
 import type { Deletions } from "../../memory/corrections/deletions";
 import type { InstantOf } from "../../memory/matters/matter-events";
-import {
-  isEventDeleted,
-  projectMatterEvents,
-  projectMatterLog,
-} from "../../memory/matters/matter-events";
+import { projectMatterLog } from "../../memory/matters/matter-events";
 import type { MatterEvent, MatterNow } from "../../records/matter-event";
 import {
   closeOpenAssignment,
@@ -56,7 +52,7 @@ const refsOfMatter = (m: MatterNow): string[] => [
 
 /** Each step ref (the book's: its first record, else its id), log step id and matter id in the matter log, to the matter holding it, a merged one followed to the one it went into; the first matter in the log wins a ref two share. */
 function matterOfRefs(file?: string) {
-  const { matters } = projectMatterLog(undefined, undefined, file);
+  const matters = projectStoreMatters(file);
   const intoOf = new Map(matters.map((m) => [m.id, m.mergedInto]));
   const finalOf = (id: string, hops = 0): string => {
     const into = intoOf.get(id);
@@ -382,17 +378,14 @@ export interface RestoreEvidence {
   instants: InstantOf;
 }
 
-export const projectRestoreMatterEvents = (
-  events: readonly MatterEvent[],
-  { deletions, instants }: RestoreEvidence
-): readonly MatterNow[] =>
-  projectMatterEvents(
-    events.filter(
-      (event: MatterEvent): boolean => !isEventDeleted(event, deletions)
-    ),
-    instants,
-    deletions
-  ).matters;
+export const projectStoreMatters = (
+  ...[source, evidence]:
+    | [file?: string]
+    | [events: readonly MatterEvent[], evidence: RestoreEvidence]
+): readonly MatterNow[] => {
+  const { deletions, instants } = evidence ?? {};
+  return projectMatterLog(deletions, instants, source).matters;
+};
 
 /** Merge-graph anomaly found while resolving a matter log for pre-anchor restore. */
 export interface MatterMergeIssue {

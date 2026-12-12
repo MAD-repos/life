@@ -38,7 +38,7 @@ import type {
 import {
   agentServiceAnchorsStep,
   buildVerifiedMatterRefIndex,
-  projectRestoreMatterEvents,
+  projectStoreMatters,
   resolvePreAnchorAssignments,
   runStoreSteps,
   STORE_STEPS,
@@ -375,7 +375,7 @@ const parseLogBytes = (
     })
     .filter((e: MatterEvent | undefined): e is MatterEvent => e !== undefined);
   return valid.length === lines.length
-    ? { blockers: [], matters: projectRestoreMatterEvents(valid, evidence) }
+    ? { blockers: [], matters: projectStoreMatters(valid, evidence) }
     : {
         blockers: [err(`malformed_${kind}_log`, "Malformed matter log")],
         matters: [],
