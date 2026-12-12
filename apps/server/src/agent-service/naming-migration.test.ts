@@ -21,6 +21,7 @@ import type {
 import { openReadOnly, openWritable } from "../core/sqlite";
 import { inspectNaming, stageNaming, verifyNaming } from "./naming-migration";
 import { modeBitsOf } from "./naming-migration-roots";
+import { copyNamingSnapshot } from "./test-support/copy-naming-snapshot";
 
 type TestStoreAdapter = NonNullable<Parameters<typeof stageNaming>[2]>;
 
@@ -409,10 +410,8 @@ const runRepairedUpgrade = async (
       engine: "codex",
     },
   };
-  await Promise.all([
-    populateV1Snapshot(src, prepared),
-    populateV1Snapshot(stg, prepared),
-  ]);
+  await populateV1Snapshot(src, prepared);
+  await copyNamingSnapshot(src, stg);
   const srcSettingsBefore = await readFile(
     join(src.state, "settings.json"),
     "utf8"
@@ -461,10 +460,8 @@ describe("naming-migration lifecycle", () => {
   it("is a zero-write no-op on already-migrated v2 staging", async (): Promise<void> => {
     await withPair("naming-rep-", async (src, stg): Promise<void> => {
       const prepared = { dbMarker: "v5_ok", settings: { desk: { off: true } } };
-      await Promise.all([
-        populateV1Snapshot(src.roots, prepared),
-        populateV1Snapshot(stg.roots, prepared),
-      ]);
+      await populateV1Snapshot(src.roots, prepared);
+      await copyNamingSnapshot(src.roots, stg.roots);
       const store = noopStore();
       await stageNaming(src.roots, stg.roots, store);
       const repeat = await stageNaming(src.roots, stg.roots, store);
@@ -761,10 +758,8 @@ const conversionEvidence = async (
 describe("prepared snapshot with the real store step", () => {
   it("converts a prepared store alongside settings, memory and reach exactly once", async () => {
     await withPair("life-naming-real-", async (src, stg) => {
-      await Promise.all([
-        prepareSnapshot(src.roots),
-        prepareSnapshot(stg.roots),
-      ]);
+      await prepareSnapshot(src.roots);
+      await copyNamingSnapshot(src.roots, stg.roots);
       const path = join(src.roots.state, "desk", "desk.sqlite");
       const before = await readFile(path);
       expect(await conversionEvidence(src.roots, stg.roots)).toStrictEqual({

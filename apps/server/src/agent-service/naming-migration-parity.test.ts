@@ -18,6 +18,7 @@ import type {
 } from "../core/final-migration-contract";
 import { openWritable } from "../core/sqlite";
 import { inspectNaming, stageNaming, verifyNaming } from "./naming-migration";
+import { copyNamingSnapshot } from "./test-support/copy-naming-snapshot";
 
 type TestStoreAdapter = NonNullable<Parameters<typeof stageNaming>[2]>;
 
@@ -164,13 +165,13 @@ const REQUEST_SEND_OUTCOME_LINE = JSON.stringify({
 });
 
 const populatePreparedSnapshot = async (
-  roots: MigrationRoots,
-  settingsJson = `${JSON.stringify(
+  roots: MigrationRoots
+): Promise<void> => {
+  const settingsJson = `${JSON.stringify(
     { connector: { off: true }, desk: { off: true }, engine: "claude" },
     undefined,
     2
-  )}\n`
-): Promise<void> => {
+  )}\n`;
   const oldDir = join(roots.state, "desk");
   const memDir = join(roots.ownerData, "memory");
   await Promise.all([
@@ -201,6 +202,14 @@ const populatePreparedSnapshot = async (
     chmod(join(oldDir, "desk.key"), MODE_SECRET),
     chmod(join(oldDir, "doors", "agent-a.json"), MODE_SECRET),
   ]);
+};
+
+const preparePair = async (
+  src: MigrationRoots,
+  stg: MigrationRoots
+): Promise<void> => {
+  await populatePreparedSnapshot(src);
+  await copyNamingSnapshot(src, stg);
 };
 
 const blockerCodesOf = (report: MigrationReport): string[] =>
@@ -239,10 +248,7 @@ describe("f1 ledger reserved-name collision without other version markers", () =
 describe("f1 converted store verification on repeat", () => {
   it("validates converted v2 store via store.verify on repeat and refuses failures", async (): Promise<void> => {
     await withPair("f1-rep-store-", async (src, stg): Promise<void> => {
-      await Promise.all([
-        populatePreparedSnapshot(src),
-        populatePreparedSnapshot(stg),
-      ]);
+      await preparePair(src, stg);
       expect((await stageNaming(src, stg)).blockers).toStrictEqual([]);
       let verifyCalls = ZERO_COUNT;
       let inspectCalls = ZERO_COUNT;
@@ -274,13 +280,15 @@ describe("f1 converted store verification on repeat", () => {
 describe("f2 changed switch refusal against prepared snapshot", () => {
   it("refuses enabled staged settings when prepared b2 settings are disabled before any write", async (): Promise<void> => {
     await withPair("f2-switch-", async (src, stg): Promise<void> => {
-      await Promise.all([
-        populatePreparedSnapshot(src),
-        populatePreparedSnapshot(
-          stg,
-          `${JSON.stringify({ connector: { off: true }, desk: { off: false }, engine: "claude" }, undefined, 2)}\n`
-        ),
-      ]);
+      await preparePair(src, stg);
+      await writeFile(
+        join(stg.state, "settings.json"),
+        JSON.stringify({
+          connector: { off: true },
+          desk: { off: false },
+          engine: "claude",
+        })
+      );
       const report = await stageNaming(src, stg);
       expect(blockerCodesOf(report)).toContain("settings_parity_mismatch");
       expect(await doesExist(join(stg.state, "desk", "desk.sqlite"))).toBe(
@@ -292,10 +300,7 @@ describe("f2 changed switch refusal against prepared snapshot", () => {
 
   it("refuses a flipped settings switch on repeat after conversion", async (): Promise<void> => {
     await withPair("f2-switch-rep-", async (src, stg): Promise<void> => {
-      await Promise.all([
-        populatePreparedSnapshot(src),
-        populatePreparedSnapshot(stg),
-      ]);
+      await preparePair(src, stg);
       expect((await stageNaming(src, stg)).blockers).toStrictEqual([]);
       await writeFile(
         join(stg.state, "settings.json"),
@@ -313,10 +318,7 @@ describe("f2 changed switch refusal against prepared snapshot", () => {
 describe("f2 missing credential refusal against prepared snapshot", () => {
   it("refuses missing credential in staging before any write and on repeat", async (): Promise<void> => {
     await withPair("f2-cred-", async (src, stg): Promise<void> => {
-      await Promise.all([
-        populatePreparedSnapshot(src),
-        populatePreparedSnapshot(stg),
-      ]);
+      await preparePair(src, stg);
       await unlink(join(stg.state, "desk", "doors", "agent-a.json"));
       const beforeMove = await stageNaming(src, stg);
       expect(blockerCodesOf(beforeMove)).toContain(
@@ -325,10 +327,7 @@ describe("f2 missing credential refusal against prepared snapshot", () => {
       expect(await doesExist(join(stg.state, "agent-service"))).toBe(false);
     });
     await withPair("f2-cred-rep-", async (src, stg): Promise<void> => {
-      await Promise.all([
-        populatePreparedSnapshot(src),
-        populatePreparedSnapshot(stg),
-      ]);
+      await preparePair(src, stg);
       expect((await stageNaming(src, stg)).blockers).toStrictEqual([]);
       await unlink(
         join(
@@ -348,10 +347,7 @@ describe("f2 missing credential refusal against prepared snapshot", () => {
 describe("f2 lost send outcome and n3/n4 parity refusals", () => {
   it("refuses lost send outcome or missing requests file before writes and on repeat", async (): Promise<void> => {
     await withPair("f2-send-", async (src, stg): Promise<void> => {
-      await Promise.all([
-        populatePreparedSnapshot(src),
-        populatePreparedSnapshot(stg),
-      ]);
+      await preparePair(src, stg);
       await writeFile(
         join(stg.ownerData, "memory", "decisions.jsonl"),
         `${REQUEST_ASKED_LINE}\n`,
@@ -366,10 +362,7 @@ describe("f2 lost send outcome and n3/n4 parity refusals", () => {
       );
     });
     await withPair("f2-send-rep-", async (src, stg): Promise<void> => {
-      await Promise.all([
-        populatePreparedSnapshot(src),
-        populatePreparedSnapshot(stg),
-      ]);
+      await preparePair(src, stg);
       expect((await stageNaming(src, stg)).blockers).toStrictEqual([]);
       const reqPath = join(stg.ownerData, "memory", "requests-for-owner.jsonl");
       const firstOnly = (await readFile(reqPath, "utf8")).split("\n")[
@@ -384,10 +377,7 @@ describe("f2 lost send outcome and n3/n4 parity refusals", () => {
 
   it("refuses lost ledger entry and altered chat reach state on repeat", async (): Promise<void> => {
     await withPair("f2-n34-", async (src, stg): Promise<void> => {
-      await Promise.all([
-        populatePreparedSnapshot(src),
-        populatePreparedSnapshot(stg),
-      ]);
+      await preparePair(src, stg);
       expect((await stageNaming(src, stg)).blockers).toStrictEqual([]);
       await unlink(join(stg.ownerData, "memory", "ledger.jsonl"));
       await unlink(join(stg.state, "chat-changes.sqlite"));
