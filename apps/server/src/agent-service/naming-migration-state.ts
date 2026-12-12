@@ -10,7 +10,6 @@ import { openReadOnly } from "../core/sqlite";
 import type { NamingFormat } from "./naming-migration-roots";
 import {
   blockerOf,
-  inspectRegularFile,
   mergeMigrationReports,
   migrationReportOf,
   modeBitsOf,
@@ -22,7 +21,7 @@ import {
   writeFileAtomicWithMode,
   ZERO_COUNT,
 } from "./naming-migration-roots";
-import { readLstat } from "./store/migration-directory";
+import { inspectRegularFile, readLstat } from "./store/migration-directory";
 
 const SETTINGS_STEP = "naming.n1.settings";
 const STATE_STEP = "naming.n1.state";

@@ -644,6 +644,27 @@ describe("pre-anchor restore isolation, sidecars and hash checks", () => {
   });
 });
 
+describe("pre-anchor restore spending attribution", () => {
+  it("case pre-anchor-restore: closed history keeps the first shared ref's terminal spending matter", async () => {
+    const result = await withTempRoot(async (make: MakeDir) => {
+      const fx = await buildFixture(make, {
+        extraSql: [
+          "update assignment set closed_at = '2026-08-01T00:00:00.000Z' where id = 'asg_v'",
+          "update turn set ended_at = '2026-08-01T00:00:00.000Z' where id = 41",
+        ],
+        histText: jsonlOf([
+          ...b1.historicalLog,
+          openEvt("mev_00000000b281", M3, "msg:gmail|o3"),
+          stepEvt("mev_00000000b282", M3, STEP_JUL),
+        ]),
+      });
+      const staged = await stagePreAnchorStoreRestore(fx);
+      return staged.ok ? stateOf(staged.stagedStorePath) : staged;
+    });
+    expect(result).toMatchObject({ upgradeCursor: [[M2]] });
+  });
+});
+
 describe("pre-anchor restore graph, manifest and version refusals", () => {
   it("case pre-anchor-restore: refuses malformed logs, missing or corrupt store, and invalid manifests", async () => {
     expect(

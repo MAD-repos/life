@@ -16,7 +16,6 @@ import { LedgerEntry } from "../records/ledger-entry";
 import type { NamingFormat } from "./naming-migration-roots";
 import {
   blockerOf,
-  inspectRegularFile,
   mergeMigrationReports,
   migrationReportOf,
   modeBitsOf,
@@ -31,6 +30,7 @@ import type { RowInspection } from "./naming-migration-state";
 import { isSqliteIntegrityOk } from "./naming-migration-state";
 import {
   inspectMigrationDirectory,
+  inspectRegularFile,
   readLstat,
 } from "./store/migration-directory";
 

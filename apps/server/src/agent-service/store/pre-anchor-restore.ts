@@ -6,10 +6,9 @@ import {
   mkdir,
   readdir,
   readFile,
-  realpath,
   rm,
 } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   hasTable,
   isBeforeAgentServiceAnchors,
@@ -19,12 +18,17 @@ import {
 } from "../../agent-service-reads/agent-service-shape";
 import { sha256Hex, sha256Of } from "../../core/hash";
 import { errorOf } from "../../core/log-line";
-import { pathInside } from "../../core/path-inside";
 import { APP_FOLDERS } from "../../core/platform";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import type { MatterNow } from "../../records/matter-event";
 import { MatterEvent } from "../../records/matter-event";
-import { inspectMigrationDirectory, readLstat } from "./migration-directory";
+import {
+  inspectMigrationDirectory,
+  inspectRegularFile,
+  isOverlappingPath,
+  readCanonicalPath,
+  readLstat,
+} from "./migration-directory";
 import type {
   AnchorResolutionIssue,
   MatterMergeIssue,
@@ -180,15 +184,6 @@ const mergeBlockers = (issues: readonly MatterMergeIssue[]): Blocker[] =>
         ref: i.ref,
       })
   );
-const realpathFor = async (p: string): Promise<string> => {
-  if ((await readLstat(p)) !== undefined) {
-    return realpath(p);
-  }
-  const parent = dirname(p);
-  return parent === p ? p : join(await realpathFor(parent), basename(p));
-};
-const isPathOverlap = (a: string, b: string): boolean =>
-  pathInside(a, b) !== null || pathInside(b, a) !== null;
 const withReadOnly = <T>(
   p: string,
   read: (db: Database) => T,
@@ -227,27 +222,18 @@ const checkUnlinkedFile = async (
   p: string,
   missing: "missing_historical_log" | "missing_store" | "missing_target_log"
 ): Promise<{ blockers: Blocker[]; dev: number; ino: number }> => {
-  const info = await readLstat(p);
-  if (info === undefined) {
-    return { blockers: [err(missing, "File missing")], dev: 0, ino: 0 };
+  const { stat, blockers } = await inspectRegularFile(p, "B1", true);
+  if (stat) {
+    return { blockers: [], dev: stat.dev, ino: stat.ino };
   }
-  if (info.isSymbolicLink()) {
-    return {
-      blockers: [err("symlink_rejected", "Symlink rejected")],
-      dev: 0,
-      ino: 0,
-    };
+  const reason = blockers[0]?.code;
+  let code: Code = missing;
+  if (reason === "symlink_not_allowed") {
+    code = "symlink_rejected";
+  } else if (reason === "hardlink_not_allowed") {
+    code = "hardlink_rejected";
   }
-  if (!info.isFile()) {
-    return { blockers: [err(missing, "Not a regular file")], dev: 0, ino: 0 };
-  }
-  return info.nlink > 1
-    ? {
-        blockers: [err("hardlink_rejected", "Hardlink rejected")],
-        dev: 0,
-        ino: 0,
-      }
-    : { blockers: [], dev: info.dev, ino: info.ino };
+  return { blockers: [err(code, reason ?? "File missing")], dev: 0, ino: 0 };
 };
 
 const validateShape = (
@@ -275,12 +261,14 @@ const validateShape = (
 const checkStagingIsolation = async (
   input: StagedPreAnchorRestoreInput
 ): Promise<Blocker[]> => {
-  const stagedReal = await realpathFor(input.stagingDir);
+  const stagedReal = await readCanonicalPath(input.stagingDir);
   const installed = await Promise.all(
-    Object.values(APP_FOLDERS).map(realpathFor)
+    Object.values(APP_FOLDERS).map(readCanonicalPath)
   );
   if (
-    installed.some((root: string): boolean => isPathOverlap(stagedReal, root))
+    installed.some((root: string): boolean =>
+      isOverlappingPath(stagedReal, root)
+    )
   ) {
     return [err("invalid_staging_dir", "Staging dir resolves to app state")];
   }
@@ -289,8 +277,8 @@ const checkStagingIsolation = async (
     dirname(input.backup.historicalMatterLog.path),
     dirname(input.target.path),
   ];
-  const srcReals = await Promise.all(srcDirs.map(realpathFor));
-  return srcReals.some((s: string): boolean => isPathOverlap(stagedReal, s))
+  const srcReals = await Promise.all(srcDirs.map(readCanonicalPath));
+  return srcReals.some((s: string): boolean => isOverlappingPath(stagedReal, s))
     ? [err("staging_overlaps_source", "Staging dir overlaps source")]
     : [];
 };
@@ -535,11 +523,12 @@ const inspectVerifiedInputs = async (
   if (storeCheck.blockers.length > 0) {
     return { blockers: storeCheck.blockers, ok: false };
   }
+  // Open work passed strict resolution above. Closed history keeps the first log match, as in matterOfRefs.
   const verifiedMatterOf = new Map<string, string>(
     [...graph.byRef.entries()].flatMap(
-      ([ref, dests]: [string, ReadonlySet<string>]): [string, string][] => {
-        const [only] = dests;
-        return dests.size === 1 && only !== undefined ? [[ref, only]] : [];
+      ([ref, destinations]): [string, string][] => {
+        const [first] = destinations;
+        return first === undefined ? [] : [[ref, first]];
       }
     )
   );

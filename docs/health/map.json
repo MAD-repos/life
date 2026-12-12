@@ -279,6 +279,16 @@
       "command": "rg -n 'pragma_table_info\\(m.name\\)' apps/server/src/{agent-service,agent-service-reads}",
       "why": "Check that rehearsal and current store checks use the same sorted schema projection.",
       "from": "https://github.com/eric-edouard/life/pull/3131"
+    },
+    {
+      "command": "rg -n 'dests.size|matterOfRefs|bindMappedAnchors' apps/server/src/agent-service/store",
+      "why": "Compare closed spending attribution against the ordinary upgrade while rejecting ambiguous open work.",
+      "from": "https://github.com/eric-edouard/life/pull/3132"
+    },
+    {
+      "command": "rg -n 'canonicalPathOf|realpathFor|isOverlappingPath|isPathOverlap|inspectRegularFile|checkUnlinkedFile' apps/server/src/agent-service",
+      "why": "Check that restore and naming share one file and path isolation policy.",
+      "from": "https://github.com/eric-edouard/life/pull/3132"
     }
   ],
   "exclude": [

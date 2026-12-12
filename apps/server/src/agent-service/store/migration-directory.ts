@@ -1,7 +1,8 @@
 import type { Stats } from "node:fs";
 import { lstat, realpath } from "node:fs/promises";
-import { dirname, isAbsolute, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { MigrationBlocker } from "../../core/final-migration-contract";
+import { pathInside } from "../../core/path-inside";
 import { isMac, slashed } from "../../core/platform";
 
 // Walk from the filesystem root so no child lookup traverses an untrusted link.
@@ -37,7 +38,7 @@ const componentProblem = async (
   return "symlink_not_allowed";
 };
 
-export const inspectMigrationDirectory = async (
+const inspectMigrationDirectory = async (
   path: string,
   step: string
 ): Promise<MigrationBlocker[]> => {
@@ -59,9 +60,7 @@ export const inspectMigrationDirectory = async (
   }
 };
 
-export const readLstat = async (
-  targetPath: string
-): Promise<Stats | undefined> => {
+const readLstat = async (targetPath: string): Promise<Stats | undefined> => {
   try {
     return await lstat(targetPath);
   } catch (error) {
@@ -70,4 +69,63 @@ export const readLstat = async (
     }
     throw error;
   }
+};
+
+const LEADING_SLASHES = /^\/+/u;
+const inspectRegularFile = async (
+  targetPath: string,
+  step: string,
+  shouldCheckHardlinks: boolean
+): Promise<{
+  readonly blockers: MigrationBlocker[];
+  readonly stat?: Stats;
+}> => {
+  const stat = await readLstat(targetPath);
+  if (stat === undefined) {
+    return { blockers: [] };
+  }
+  if (stat.isSymbolicLink()) {
+    return { blockers: [{ step, code: "symlink_not_allowed" }] };
+  }
+  if (!stat.isFile()) {
+    return { blockers: [{ step, code: "not_regular_file" }] };
+  }
+  if (shouldCheckHardlinks && stat.nlink > 1) {
+    return { blockers: [{ step, code: "hardlink_not_allowed" }] };
+  }
+  return { blockers: [], stat };
+};
+
+const resolveCanonical = async (
+  cursor: string,
+  tail: readonly string[]
+): Promise<string> => {
+  if ((await readLstat(cursor)) !== undefined) {
+    const base = await realpath(cursor);
+    return tail.length === 0 ? base : join(base, ...tail.toReversed());
+  }
+  const parent = dirname(cursor);
+  if (parent === cursor) {
+    return cursor;
+  }
+  const part = cursor.slice(parent.length).replace(LEADING_SLASHES, "");
+  return await resolveCanonical(parent, [...tail, part]);
+};
+
+const readCanonicalPath = async (targetPath: string): Promise<string> =>
+  await resolveCanonical(resolve(targetPath), []);
+
+const isInsideOrEqual = (child: string, ancestor: string): boolean =>
+  pathInside(ancestor, child) !== null;
+
+const isOverlappingPath = (left: string, right: string): boolean =>
+  isInsideOrEqual(left, right) || isInsideOrEqual(right, left);
+
+export {
+  inspectMigrationDirectory,
+  inspectRegularFile,
+  isInsideOrEqual,
+  isOverlappingPath,
+  readCanonicalPath,
+  readLstat,
 };
