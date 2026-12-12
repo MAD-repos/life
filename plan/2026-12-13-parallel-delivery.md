@@ -1,4 +1,4 @@
-# Speed up parallel delivery in Life [IMPLEMENTING]
+# Speed up parallel delivery in Life [BLOCKED]
 
 Created: 2026-12-13
 Updated: 2026-12-13
@@ -71,6 +71,8 @@ The [outside comparisons](../docs/research/2026-12-13-verification-and-merging/i
 **D11 · 2026-12-13 · Verification** A read-only replay against the actual squash of #3128 matched the independently fetched PR head, its tree, parent and trace. The moved-base CLI fixture timed out twice under load at five seconds. It now has the same 30-second budget as the other multi-process door tests. All 16 focused tests passed together. No publication retry or live test merge was needed.
 
 **D12 · 2026-12-13 · Delivery review** Independent verification found Release was the only active workflow. Open the hosted trial on already published main for runner and dependency changes only. No PR trigger, arbitrary ref input, secret, signing step, persisted checkout token, shared build output or merge authority. Compare GNU process discovery and the two synthetic test files against the Mac. Keep automatic publication conditional on observed races and recovery tests. Disabled historical workflow records are retained for audit.
+
+**D13 · 2026-12-13 · Hosted trial** The workflow is active. The Mac found its process and passed 24 tests with 114 assertions. GitHub declined the [first job](https://github.com/eric-edouard/life/actions/runs/49028083236) before allocating a runner. Recheck the same revision after account access is restored. No Linux test result or timing exists yet. Keep M12 open.
 
 ## Implementation checkpoints after planning
 
