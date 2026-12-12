@@ -20,7 +20,6 @@ import {
   modeBitsOf,
   NEW_AGENT_SERVICE_DIR,
   OLD_AGENT_SERVICE_DIR,
-  readLstat,
   ZERO_COUNT,
 } from "./naming-migration-roots";
 import {
@@ -34,6 +33,7 @@ import {
   STATE_STEP,
   V1_AGENT_SERVICE_KEY,
 } from "./naming-migration-state";
+import { readLstat } from "./store/migration-directory";
 
 const SPACES_RE = /\s+/gu;
 const utf8Fatal = new TextDecoder("utf-8", { fatal: true });

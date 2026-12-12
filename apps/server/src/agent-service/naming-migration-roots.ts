@@ -3,7 +3,6 @@ import type { Stats } from "node:fs";
 import {
   chmod,
   link,
-  lstat,
   open,
   realpath,
   rename,
@@ -17,7 +16,10 @@ import type {
   MigrationRoots,
 } from "../core/final-migration-contract";
 import { pathInside } from "../core/path-inside";
-import { inspectMigrationDirectory } from "./store/migration-directory";
+import {
+  inspectMigrationDirectory,
+  readLstat,
+} from "./store/migration-directory";
 
 type NamingFormat = "absent" | "neutral" | "v1" | "v2";
 
@@ -36,17 +38,6 @@ const LEADING_SLASHES = /^\/+/u;
 const blockerOf = (step: string, code: string): MigrationBlocker[] => [
   { code, step },
 ];
-
-const readLstat = async (targetPath: string): Promise<Stats | undefined> => {
-  try {
-    return await lstat(targetPath);
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-      return undefined;
-    }
-    throw error;
-  }
-};
 
 const modeBitsOf = (mode: number): number => mode % MODE_MODULO;
 
@@ -258,7 +249,6 @@ export {
   OLD_ACTOR_ID,
   OLD_AGENT_SERVICE_DIR,
   ONE_COUNT,
-  readLstat,
   renameDirNoClobber,
   renameFileNoClobber,
   validateMigrationRoots,

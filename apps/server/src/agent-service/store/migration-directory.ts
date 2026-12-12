@@ -1,3 +1,4 @@
+import type { Stats } from "node:fs";
 import { lstat, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
 import type { MigrationBlocker } from "../../core/final-migration-contract";
@@ -55,5 +56,18 @@ export const inspectMigrationDirectory = async (
       return [];
     }
     return [{ step, code: "directory_unreadable" }];
+  }
+};
+
+export const readLstat = async (
+  targetPath: string
+): Promise<Stats | undefined> => {
+  try {
+    return await lstat(targetPath);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      return undefined;
+    }
+    throw error;
   }
 };

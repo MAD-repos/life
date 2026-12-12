@@ -1,0 +1,182 @@
+{
+  "closedTarget": {
+    "kind": "closed",
+    "ending": "done",
+    "at": "2026-12-02T09:00:00.000Z",
+    "by": "owner",
+    "matterId": "matter_00000000b102",
+    "id": "mev_00000000b254",
+    "refs": [{ "at": "2026-12-02T09:00:00.000Z", "ref": "msg:gmail|b1-close" }]
+  },
+  "expectedV5": {
+    "agent": [["agt_v", "none", "ses_b1_running", "active"]],
+    "anchors": [],
+    "assignment": [
+      [
+        "asg_v",
+        "agt_v",
+        "owner",
+        "2026-12-01T09:00:00.000Z",
+        "matter_00000000b102",
+        "none",
+        "none"
+      ]
+    ],
+    "decisionOwner": [["dec_b1", "asg_v"]],
+    "events": [
+      ["ask_v", "ask.told", "{}", "none", "none"],
+      ["evt_b1_pending", "message.received", "{\"id\":\"m1\"}", "none", "none"]
+    ],
+    "matterWork": [["matter_00000000b102", "agt_v", "ses_b1_running", "idle"]],
+    "turn": [
+      [
+        41,
+        "agt_v",
+        "asg_v",
+        "ses_b1_running",
+        "event",
+        "2026-12-01T09:00:00.000Z",
+        "2026-12-01T09:00:00.000Z",
+        "none",
+        "none"
+      ]
+    ],
+    "turnInputs": [
+      [
+        41,
+        "event",
+        "evt_b1_pending@2026-12-01T09:00:00.000Z",
+        "2026-12-01T09:00:00.000Z",
+        "none"
+      ],
+      [
+        41,
+        "step",
+        "msg:gmail|b1-jul-step",
+        "2026-12-01T09:00:00.000Z",
+        "2026-12-01T09:00:00.000Z"
+      ]
+    ],
+    "turnMatter": [["none"]],
+    "upgradeCursor": [["matter_00000000b102"]],
+    "version": 5
+  },
+  "historicalLog": [
+    {
+      "at": "2026-07-10T09:00:00.000Z",
+      "by": "code",
+      "goal": "Renew lease terms",
+      "id": "mev_00000000b101",
+      "kind": "opened",
+      "matterId": "matter_00000000b101",
+      "origin": "inferred",
+      "people": [],
+      "primary": {
+        "at": "2026-07-10T09:00:00.000Z",
+        "ref": "msg:gmail|b1-open-01"
+      },
+      "projects": []
+    },
+    {
+      "at": "2026-07-15T09:00:00.000Z",
+      "by": "code",
+      "id": "mev_00000000b102",
+      "kind": "step",
+      "matterId": "matter_00000000b101",
+      "owes": "life",
+      "refs": [
+        {
+          "at": "2026-07-15T09:00:00.000Z",
+          "ref": "msg:gmail|b1-jul-step"
+        }
+      ],
+      "stepKind": "to_do",
+      "text": "Confirm updated lease terms"
+    },
+    {
+      "at": "2026-07-12T09:00:00.000Z",
+      "by": "code",
+      "goal": "Finalize lease renewal",
+      "id": "mev_00000000b103",
+      "kind": "opened",
+      "matterId": "matter_00000000b102",
+      "origin": "inferred",
+      "people": [],
+      "primary": {
+        "at": "2026-07-12T09:00:00.000Z",
+        "ref": "msg:gmail|b1-open-02"
+      },
+      "projects": []
+    },
+    {
+      "at": "2026-07-16T09:00:00.000Z",
+      "by": "code",
+      "id": "mev_00000000b104",
+      "into": "matter_00000000b102",
+      "kind": "merged_into",
+      "matterId": "matter_00000000b101"
+    }
+  ],
+  "queries": [
+    [
+      "agent",
+      "select id, coalesce(role, 'none'), coalesce(session, 'none'), status from agent where id = 'agt_v'"
+    ],
+    ["anchors", "select assignment_id, step from anchor order by step"],
+    [
+      "assignment",
+      "select id, agent_id, opened_by, wait_until, coalesce(matter_id, 'none'), coalesce(closed_at, 'none'), coalesce(outcome, 'none') from assignment where id = 'asg_v'"
+    ],
+    [
+      "decisionOwner",
+      "select decision_id, assignment_id from decision_owner order by decision_id"
+    ],
+    [
+      "events",
+      "select event_id, name, payload, coalesce(consumed_at, 'none'), coalesce(dropped_at, 'none') from event where assignment_id = 'asg_v' order by event_id"
+    ],
+    [
+      "matterWork",
+      "select matter_id, agent_id, coalesce(session, 'none'), lease from matter_work order by matter_id"
+    ],
+    [
+      "turn",
+      "select id, agent_id, assignment_id, coalesce(session, 'none'), cause, started_at, coalesce(begun_at, 'none'), coalesce(ended_at, 'none'), coalesce(outcome, 'none') from turn where id = 41"
+    ],
+    [
+      "turnInputs",
+      "select turn_id, source, ref, handed_at, coalesce(applied_at, 'none') from turn_input order by source, ref"
+    ],
+    [
+      "upgradeCursor",
+      "select value from cursor where name = 'spending-matter-at-upgrade:asg_v'"
+    ]
+  ],
+  "runningTurnId": 41,
+  "seedSql": [
+    "update agent set session = 'ses_b1_running' where id = 'agt_v'",
+    "insert into anchor (assignment_id, step, added_at) values ('asg_v', 'msg:gmail|b1-jul-step', '2026-07-15T09:00:00.000Z')",
+    "insert into turn (id, agent_id, assignment_id, session, cause, started_at, begun_at) values (41, 'agt_v', 'asg_v', 'ses_b1_running', 'event', '2026-12-01T09:00:00.000Z', '2026-12-01T09:00:00.000Z')",
+    "insert into event (assignment_id, event_id, name, payload, received_at) values ('asg_v', 'evt_b1_pending', 'message.received', '{\"id\":\"m1\"}', '2026-12-01T09:00:00.000Z')",
+    "insert into turn_input (turn_id, source, ref, handed_at, applied_at) values (41, 'event', 'evt_b1_pending@2026-12-01T09:00:00.000Z', '2026-12-01T09:00:00.000Z', null), (41, 'step', 'msg:gmail|b1-jul-step', '2026-12-01T09:00:00.000Z', '2026-12-01T09:00:00.000Z')",
+    "insert into decision_owner (decision_id, assignment_id) values ('dec_b1', 'asg_v')"
+  ],
+  "targetLog": [
+    {
+      "at": "2026-12-01T09:00:00.000Z",
+      "by": "code",
+      "goal": "Finalize lease renewal",
+      "id": "mev_00000000b199",
+      "kind": "opened",
+      "matterId": "matter_00000000b102",
+      "origin": "inferred",
+      "people": [],
+      "primary": {
+        "at": "2026-12-01T09:00:00.000Z",
+        "ref": "msg:gmail|b1-dec-surviving"
+      },
+      "projects": []
+    }
+  ],
+  "turnMatterQuery": "select coalesce(matter_id, 'none') from turn where id = 41"
+}

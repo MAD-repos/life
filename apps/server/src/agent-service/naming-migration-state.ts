@@ -17,12 +17,12 @@ import {
   NEW_AGENT_SERVICE_DIR,
   OLD_AGENT_SERVICE_DIR,
   ONE_COUNT,
-  readLstat,
   renameDirNoClobber,
   renameFileNoClobber,
   writeFileAtomicWithMode,
   ZERO_COUNT,
 } from "./naming-migration-roots";
+import { readLstat } from "./store/migration-directory";
 
 const SETTINGS_STEP = "naming.n1.settings";
 const STATE_STEP = "naming.n1.state";

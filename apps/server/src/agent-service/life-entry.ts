@@ -6,6 +6,8 @@ import { runVelopackHook } from "../host/windows/velopack";
 import { postAgentServiceReportLine, runAgentService } from "./agent-service";
 import { inspectNaming, stageNaming, verifyNaming } from "./naming-migration";
 
+import { rehearseStoreRestore } from "./store/rehearse-store-restore";
+
 // Velopack's installer and updater start the app with a `--veloapp-` hook: it runs that hook only and ends at once,
 // before Life's own start (the Windows host among them): the imports above, paths.ts' re-run included, have run.
 if (runVelopackHook(process.argv.slice(2))) {
@@ -17,7 +19,12 @@ if (runVelopackHook(process.argv.slice(2))) {
 
 await main([
   (slot: ExitSlot): ReturnType<typeof buildMigrationRehearsal> =>
-    buildMigrationRehearsal(slot, { inspectNaming, stageNaming, verifyNaming }),
+    buildMigrationRehearsal(slot, {
+      inspectNaming,
+      stageNaming,
+      verifyNaming,
+      rehearseStoreRestore,
+    }),
   (slot) =>
     buildAgentServiceCommand(slot, {
       run: runAgentService,

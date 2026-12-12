@@ -22,7 +22,6 @@ import {
   modeBitsOf,
   NEW_ACTOR_ID,
   OLD_ACTOR_ID,
-  readLstat,
   renameFileNoClobber,
   writeFileAtomicWithMode,
   writeTempFileWithMode,
@@ -30,7 +29,10 @@ import {
 } from "./naming-migration-roots";
 import type { RowInspection } from "./naming-migration-state";
 import { isSqliteIntegrityOk } from "./naming-migration-state";
-import { inspectMigrationDirectory } from "./store/migration-directory";
+import {
+  inspectMigrationDirectory,
+  readLstat,
+} from "./store/migration-directory";
 
 const REQUESTS_STEP = "naming.n3.requests_for_owner";
 const LEDGER_STEP = "naming.n3.ledger";

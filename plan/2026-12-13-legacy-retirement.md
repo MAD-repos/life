@@ -17,7 +17,7 @@ never trigger a new send, dispatch or notification. Require proof for each remai
 
 Initial naming landed at baseline 5c88ab2e8. Stored naming reopened under D06. Independent review required two changes, incorporated below. No live conversion.
 Gemini cleared M1 and required changes to M2–M7. D05 incorporates those findings.
-M1 merged in #3126. M2 source inventory recorded. Restore refusal proof is outstanding. Review exact conversion details and obtain approval before stored changes.
+M1 merged in #3126. M2 source inventory recorded. Synthetic B1 refusal and replay pass locally. Production routing remains under M3. Review exact conversion details and obtain approval before stored changes.
 Limit each PR to about 1,500 handwritten changed lines and 100 changed test files.
 Split by store or producer/consumer with each intermediate head safe. Keep gates with their change.
 
@@ -55,6 +55,43 @@ Split by store or producer/consumer with each intermediate head safe. Keep gates
   verified historical anchors before naming applies v5 to v6. Behavioral store changes follow N2.
   All eleven positive retirement checks are classified in the manifest. Keep audio vendor and
   export identifiers and the separate job audio namespace.
+- D10 · 2026-12-13 · Restore integration. In host/backups/restore.ts verify the original manifest
+  and recount the unchanged import before conversion. Check the staged bytes against that same
+  manifest before any notes rehoming. Keep the verified input separate from conversion output.
+  putState currently installs the original file list before the data root moves. After conversion
+  use a verified output inventory and journal state, external notes and data together. Rehearse a
+  failure between installs. Never include the archive in conversion. chat-changes.sqlite is excluded
+  by host/backups/export.ts, so verify N4 on in-place upgrades and an absent cache on restore.
+- D11 · 2026-12-13 · Naming publishes the joint additive candidate once. Sent wiring and B2
+  patches after testing the M18 adapter from 5202dad64 plus patch 020f1ac5. The helper's
+  `rehearse-migration` command accepts no paths and checks fixed synthetic settings through
+  inspect, stage and verify. Naming reported 91 scoped tests and 340 assertions passing on the
+  joint candidate, plus TypeScript and scoped Biome. The prepared source was unchanged and both
+  disabled services stayed off. Publication and review remain pending. B1 follows separately.
+  Startup locking, restore and activation remain outstanding. Remove the rehearsal after cutover.
+- D12 · 2026-12-13 · B1 requires verified logs and explicit snapshot deletion and time lookups.
+  Refuse closed, merged, deleted and missing targets. Accept only complete output versions and
+  discard scratch after interruption. Use host/backups/final-migration.ts and
+  host/backups/prepare-migration-settings.ts for integration. Naming moved the rehearsal command
+  to host/commands/migration-rehearsal-command.ts. B1 is a separate additive PR.
+- D13 · 2026-12-13 · Isolated handoff against #3131 at 65166e7f9. Running work preserved
+  through version 5 blocked version 6 with open_turn_present, leaving both hashes unchanged.
+  The empty-store rehearsal passed both steps. The joint test run passed 59 cases. Repeat on
+  the merged revision before publishing B1. Keep the naming team's version 6 SQL when resolving
+  the shared store-step append. Extend the rehearsal only after the naming handoff. B6 synthetic
+  replay coverage can proceed separately.
+- D14 · 2026-12-13 · The isolated B6 rehearsal passed 36 tests and typechecking after using the
+  real evidence collector. Preserve the per-window selection and stable tie order recorded in the
+  manifest. Keep the test changes with M4. A new storage layout and live conversion remain pending.
+- D15 · 2026-12-13 · B8 synthetic probes found stale pack receipts and corrupt job audio passing
+  through restore. Keep both paths until verified recovery. The Gemini build stopped at its quota
+  limit without a patch. Resume the remaining B8 proof with Gemini after the reported 09:30 Bangkok
+  reset on 13 December, checking actual availability first. Do not duplicate the completed probe.
+  Continue B1 independently after the naming handoff.
+
+- D16 · 2026-12-13 · #3131 landed at 9ffda01c8. The integrated synthetic rehearsal passed
+  through B1, B2 and N2 on the merged base. B1 uses the shared directory checks and verifies
+  the prepared database digest after naming. No startup or restore activation.
 
 ## Open questions
 
@@ -102,7 +139,7 @@ missing recording, unknown source version or unsupported mixed-version rollout. 
       projects, first qualifying turn otherwise). Test new writes, reassignments and still-open projects through
       closure. Keep project until every open row has a proven completion path. Coordinate Handed.Kind,
       RequestThreadItem and LifesEnumsTests at retirement. Retain joins until exact mappings pass.
-      Implement the missing host/final-migration.ts startup and restore coordinator behind the existing lock,
+      Extend host/backups/final-migration.ts for startup and restore behind the existing lock,
       disabled until approval. Require quiescent writers before staging and fail before starting helpers.
 - [ ] M4 Memory and replay · D03. Blocked by: M2. Separate retired read-reply formats from active models.
       Preserve confirmations selected by memory/people/read-replies.ts and observations/extract.ts across
@@ -143,5 +180,12 @@ State: none in M1. Later changes require exact mappings and approval. No paralle
 Deletes: unsupported proof, then proven obsolete ownership, spending, history and upload branches.
 Behavior: each milestone names its consumers and parity checks. Preserve unsupported historical input for
 conversion or fail closed before writes. Never silently drop it.
-Net lines: M1 estimated +45 / −4 including tests. Re-estimate later PRs from M2 inventory.
-Regression case: matter-closure-proof-parity
+M1 regression case was matter-closure-proof-parity.
+B1 in PR 2 uses the same store steps on an isolated copy. Bind historical evidence to the verified
+backup before opening the copy for writes. Resolve each affected open assignment once, rejecting
+conflicts, invalid merge chains and missing destinations. Never use ambient memory for staging.
+A rejected copy is discarded. Restart from verified inputs if an interrupted copy cannot be proven.
+Keep ordinary upgrades unchanged until the coordinator takes over. The naming adapter starts at v5.
+Net lines: B1 adds about 970 production lines and 1,100 test and fixture lines. Keep the synthetic
+replays with the guard despite the original size estimate. Keep activation out of this change.
+Regression case: pre-anchor-restore
