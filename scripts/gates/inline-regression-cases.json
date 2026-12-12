@@ -188,6 +188,7 @@
     "matter-catch-chunk-cap-25",
     "matter-catch-unit-blind-only-unit-rules",
     "matter-closure-proof-parity",
+    "pre-anchor-restore",
     "matter-control-busy-refused",
     "matter-deadline-default-look",
     "matter-deadline-passed",

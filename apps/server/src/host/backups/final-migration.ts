@@ -13,6 +13,10 @@ import { prepareMigrationSettings } from "./prepare-migration-settings";
 
 interface NamingMigration {
   inspectNaming: (prepared: MigrationRoots) => Promise<MigrationReport>;
+  rehearseStoreRestore: (
+    base: string,
+    prepared: MigrationRoots
+  ) => Promise<MigrationReport>;
   stageNaming: (
     prepared: MigrationRoots,
     staging: MigrationRoots
@@ -54,7 +58,11 @@ const stageAndVerify = async (
   const source = join(prepared.state, "settings.json");
   const target = join(staging.state, "settings.json");
 
-  // The synthetic snapshot has exactly one input file.
+  await mkdir(join(staging.state, "desk"), { mode: 0o700 });
+  cloneFileAtomically(
+    join(prepared.state, "desk", "desk.sqlite"),
+    join(staging.state, "desk", "desk.sqlite")
+  );
   cloneFileAtomically(source, target);
   const report = await naming.stageNaming(prepared, staging);
 
@@ -92,11 +100,28 @@ const rehearseNaming = async (
       JSON.stringify(settings),
       { mode: 0o600 }
     );
-    const report = await inspectAndStage(naming, prepared, base);
+    const report = await rehearsePreparedStore(naming, prepared, base);
     return { ...report, counts: { ...counts, ...report.counts } };
   } finally {
     await rm(base, { recursive: true, force: true });
   }
+};
+const rehearsePreparedStore = async (
+  naming: NamingMigration,
+  prepared: MigrationRoots,
+  base: string
+): Promise<MigrationReport> => {
+  const store = await naming.rehearseStoreRestore(base, prepared);
+  if (store.blockers.length > 0) {
+    return store;
+  }
+  const path = join(prepared.state, "desk", "desk.sqlite");
+  const before = await sha256Of(path);
+  const result = await inspectAndStage(naming, prepared, base);
+  if (before !== (await sha256Of(path))) {
+    throw new Error("Naming changed the prepared store");
+  }
+  return { ...result, counts: { ...store.counts, ...result.counts } };
 };
 const inspectAndStage = async (
   naming: NamingMigration,

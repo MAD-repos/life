@@ -1,9 +1,9 @@
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, it, test } from "bun:test";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { copyFile, mkdtemp, readdir, rm } from "node:fs/promises";
+import { copyFile, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import {
   isOldShape,
@@ -17,11 +17,20 @@ import {
   spendStampOf,
   turnsEndedIn,
 } from "../../agent-service-reads/agent-service-turn-reads";
+import { sha256Hex, sha256Of } from "../../core/hash";
 import { openWritable } from "../../core/sqlite";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
+import {
+  buildFixture,
+  readV0Schema,
+  stateOf,
+} from "../test-support/restore-snapshot";
 import { openAgentServiceStore, queue, writing } from "./agent-service-writes";
 import { repointAssignmentToMatter } from "./agent-session-writes";
+
+import { stagePreAnchorStoreRestore } from "./pre-anchor-restore";
+import b1 from "./pre-anchor-restore-fixture.json" with { type: "json" };
 import type { StoreStep } from "./store-step";
 import {
   agentServiceAnchorsStep,
@@ -405,7 +414,6 @@ test("ask-told-store-step: a stored ask.spoken event is old-shape until the step
 
 // The store at each version, built from the frozen version-2 shape (`agent-service/test-support/desk-store-v2.sql`), never from
 // `SCHEMA`: a change to `SCHEMA` no step makes shows as a stepped store unlike a fresh one.
-const V2_SHAPE = join(import.meta.dir, "../test-support/desk-store-v2.sql");
 const AT = "2026-12-01T09:00:00.000Z";
 const WAIT_MS = 5000;
 const SPACES = /\s+/gu;
@@ -413,32 +421,6 @@ const VERSIONS = Array.from(
   { length: STORE_VERSION + 1 },
   (_: unknown, version: number): number => version
 );
-/** Version 2 put back to version 0: the shape the 9 Dec 2026 steps changed, with a row for each step to map. */
-const V0_CHANGES: string[] = [
-  "alter table agent add column project text",
-  "create index agent_by_project on agent (project)",
-  "create table project_handoff (project text primary key)",
-  "create table answerer_event (id integer primary key)",
-  "alter table thread_entry drop column told",
-  "alter table assignment add column plan_done integer",
-  "alter table assignment add column plan_total integer",
-  "alter table assignment add column plan_now text",
-  // #2981's indexes and #2757's table, absent from a store last opened before them (parity audit M1).
-  ...[
-    "event_pending",
-    "event_by_event_id",
-    "event_by_name_received",
-    "session_by_ref",
-    "session_by_agent",
-    "turn_by_session",
-    "thread_entry_by_deleted",
-    "thread_entry_reacted",
-  ].map((index: string): string => `drop index if exists ${index}`),
-  "drop table if exists role_runtime_seen",
-  `insert into agent (id, brief, runtime, folder, status, role, created_at) values ('agt_v', 'b', 'fake', '/', 'active', 'personal', '${AT}')`,
-  `insert into assignment (id, agent_id, opened_at, opened_by, notes_path, wait_until) values ('asg_v', 'agt_v', '${AT}', 'owner', '', '${AT}')`,
-  `insert into event (assignment_id, event_id, name, payload, received_at) values ('asg_v', 'ask_v', 'ask.spoken', '{}', '${AT}')`,
-];
 const MAPPED_ROWS = {
   agents: [{ id: "agt_v", role: "none", status: "active" }],
   events: [{ eventId: "ask_v", name: "ask.told" }],
@@ -478,7 +460,7 @@ const storeAt = async (
   dirs.push(dir);
   const path = join(dir, "desk.sqlite");
   const db = openWritable(path, WAIT_MS, { strict: true });
-  db.run(`${await Bun.file(V2_SHAPE).text()};\n${V0_CHANGES.join(";\n")};`);
+  db.run(await readV0Schema());
   db.close();
   runStoreSteps(path, dir, stepsIn(dir).slice(0, version));
   if (!isStamped) {
@@ -729,5 +711,59 @@ describe("agent service store versions: restores and shape fixtures", () => {
     unstepped.run(`${SCHEMA};\ncreate index test_unstepped on agent (name);`);
     expect(shapeOf(unstepped)).not.toStrictEqual(FRESH);
     unstepped.close();
+  });
+});
+
+const makeRestoreDir = async (prefix: string): Promise<string> => {
+  const dir = await mkdtemp(join(tmpdir(), prefix));
+  dirs.push(dir);
+  return dir;
+};
+describe("b1 pre-anchor restore regression", () => {
+  it("case pre-anchor-restore: preserves open turn, destination and pending inputs across staged v0..5 upgrade and repeat", async () => {
+    const fx = await buildFixture(makeRestoreDir);
+    const v5 = await stagePreAnchorStoreRestore(fx);
+    const s = v5.ok ? v5.stagedStorePath : "";
+    if (v5.ok) {
+      openAgentServiceStore(s).close();
+      runStoreSteps(s, fx.stagingDir);
+    }
+    expect([
+      v5.ok ? [v5.version, storeOf(s).shape, stateOf(s)] : v5,
+      (await copiesIn(fx.stagingDir)).length,
+      await sha256Of(fx.backup.database.path),
+    ]).toStrictEqual([
+      [STORE_VERSION, FRESH, b1.expectedV5],
+      STORE_VERSION,
+      fx.backup.database.sha256,
+    ]);
+  });
+  it("case pre-anchor-restore: refuses empty or missing historical log before writes without mutating originals", async () => {
+    const fx = await buildFixture(makeRestoreDir);
+    const [e, h] = [
+      join(dirname(fx.backup.database.path), "e.jsonl"),
+      fx.backup.historicalMatterLog.sha256,
+    ];
+    await writeFile(e, "");
+    const check = async (path: string, sha256: string): Promise<string[]> => {
+      const r = await stagePreAnchorStoreRestore({
+        ...fx,
+        backup: { ...fx.backup, historicalMatterLog: { path, sha256 } },
+      });
+      return r.ok
+        ? []
+        : r.blockers.map((x: { code: string }): string => x.code);
+    };
+    expect([
+      await check(e, sha256Hex("")),
+      await check(join(dirname(e), "no.jsonl"), h),
+      await readdir(fx.stagingDir),
+      await sha256Of(fx.backup.database.path),
+    ]).toStrictEqual([
+      ["empty_historical_log"],
+      ["missing_historical_log"],
+      [],
+      fx.backup.database.sha256,
+    ]);
   });
 });

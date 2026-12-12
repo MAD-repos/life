@@ -17,7 +17,10 @@ import { errorOf } from "../../core/log-line";
 import { AGENT_SERVICE_STORE, LIFE_STATE_DIR } from "../../core/paths";
 import { isAppState } from "../../core/platform";
 import { backUpDb, openWritable } from "../../core/sqlite";
+import type { Deletions } from "../../memory/corrections/deletions";
+import type { InstantOf } from "../../memory/matters/matter-events";
 import { projectMatterLog } from "../../memory/matters/matter-events";
+import type { MatterEvent, MatterNow } from "../../records/matter-event";
 import {
   closeOpenAssignment,
   endWhenIdle,
@@ -39,9 +42,17 @@ export interface StoreStep {
   isBefore: (db: Database) => boolean;
 }
 
+const refsOfMatter = (m: MatterNow): string[] => [
+  m.id,
+  ...m.steps.flatMap((s: MatterNow["steps"][number]): string[] => [
+    s.refs[0]?.ref ?? s.id,
+    s.id,
+  ]),
+];
+
 /** Each step ref (the book's: its first record, else its id), log step id and matter id in the matter log, to the matter holding it, a merged one followed to the one it went into; the first matter in the log wins a ref two share. */
 function matterOfRefs(file?: string) {
-  const { matters } = projectMatterLog(undefined, undefined, file);
+  const matters = projectStoreMatters(file);
   const intoOf = new Map(matters.map((m) => [m.id, m.mergedInto]));
   const finalOf = (id: string, hops = 0): string => {
     const into = intoOf.get(id);
@@ -49,10 +60,7 @@ function matterOfRefs(file?: string) {
   };
   const byRef = new Map<string, string>();
   for (const m of matters) {
-    for (const ref of [
-      m.id,
-      ...m.steps.flatMap((s) => [s.refs[0]?.ref ?? s.id, s.id]),
-    ]) {
+    for (const ref of refsOfMatter(m)) {
       if (!byRef.has(ref)) {
         byRef.set(ref, finalOf(m.id));
       }
@@ -65,8 +73,14 @@ function matterOfRefs(file?: string) {
 export const UNMAPPED_OUTCOME = "its steps map to no matter";
 
 /** Binds each assignment a matter held only by its steps' anchors to the matter its first mapped anchor names (#2443). */
-function bindMappedAnchors(db: Database, matterLog?: string) {
-  const matterOf = matterOfRefs(matterLog);
+function bindMappedAnchors(
+  db: Database,
+  matterSource?: string | ReadonlyMap<string, string>
+) {
+  const matterOf =
+    matterSource === undefined || typeof matterSource === "string"
+      ? matterOfRefs(matterSource)
+      : matterSource;
   const anchors = db
     .query<{ assignment_id: string; step: string }, []>(
       "select n.assignment_id, n.step from anchor n join assignment s on s.id = n.assignment_id where s.matter_id is null and not exists (select 1 from anchor i where i.assignment_id = n.assignment_id and i.step like 'ins\\_%' escape '\\') order by n.rowid"
@@ -132,9 +146,11 @@ function closeUnmapped(db: Database) {
  * goes. The retired `personal` role becomes none; `agent.project`, its index, the empty `project_handoff` table, the
  * unread `answerer_event` table and the unused `assignment.plan_done`, `plan_total` and `plan_now` go. A thread entry gains `told`. The turn-input rows of settled events go.
  */
-export const agentServiceAnchorsStep = (matterLog?: string): StoreStep => ({
+export const agentServiceAnchorsStep = (
+  matterSource?: string | ReadonlyMap<string, string>
+): StoreStep => ({
   change: (db) => {
-    bindMappedAnchors(db, matterLog);
+    bindMappedAnchors(db, matterSource);
     closeUnmapped(db);
     db.run("delete from anchor where step not like 'ins\\_%' escape '\\'");
     db.run("update agent set role = null where role = 'personal'");
@@ -355,6 +371,167 @@ export function runStoreSteps(
     db.close();
   }
 }
+
+/** Both lookups come from the verified backup, never the running install. */
+export interface RestoreEvidence {
+  deletions: Deletions;
+  instants: InstantOf;
+}
+
+export const projectStoreMatters = (
+  ...[source, evidence]:
+    | [file?: string]
+    | [events: readonly MatterEvent[], evidence: RestoreEvidence]
+): readonly MatterNow[] => {
+  const { deletions, instants } = evidence ?? {};
+  return projectMatterLog(deletions, instants, source).matters;
+};
+
+/** Merge-graph anomaly found while resolving a matter log for pre-anchor restore. */
+export interface MatterMergeIssue {
+  readonly code: "dangling_merge" | "merge_cycle";
+  readonly matterId: string;
+  readonly ref: string;
+}
+
+const resolveStrictMerge = (
+  startId: string,
+  byId: ReadonlyMap<string, MatterNow>,
+  seen: Set<string> = new Set<string>([startId]),
+  cur: string = startId
+): { issue?: MatterMergeIssue; terminal?: string } => {
+  const into = byId.get(cur)?.mergedInto;
+  if (into === undefined) {
+    return { terminal: cur };
+  }
+  if (!byId.has(into)) {
+    return { issue: { code: "dangling_merge", matterId: startId, ref: into } };
+  }
+  if (seen.has(into)) {
+    return { issue: { code: "merge_cycle", matterId: startId, ref: into } };
+  }
+  seen.add(into);
+  return resolveStrictMerge(startId, byId, seen, into);
+};
+
+const addMatterRefDestinations = (
+  byRef: Map<string, Set<string>>,
+  matter: MatterNow,
+  dest: string
+): void => {
+  for (const ref of refsOfMatter(matter)) {
+    const set = byRef.get(ref) ?? new Set<string>();
+    set.add(dest);
+    byRef.set(ref, set);
+  }
+};
+
+/** Maps every matter/step ref to its terminal destination set, reporting merge cycles and dangling merges instead of swallowing them. */
+export const buildVerifiedMatterRefIndex = (
+  matters: readonly MatterNow[]
+): {
+  byRef: Map<string, Set<string>>;
+  issues: MatterMergeIssue[];
+} => {
+  const byId = new Map<string, MatterNow>(
+    matters.map((m: MatterNow): [string, MatterNow] => [m.id, m])
+  );
+  const issues: MatterMergeIssue[] = [];
+  const byRef = new Map<string, Set<string>>();
+  for (const m of matters) {
+    const res = resolveStrictMerge(m.id, byId);
+    if (res.issue !== undefined) {
+      issues.push(res.issue);
+    } else if (res.terminal !== undefined) {
+      addMatterRefDestinations(byRef, m, res.terminal);
+    }
+  }
+  return { byRef, issues };
+};
+
+/** Anchor-resolution issue found while validating open pre-anchor assignments. */
+export interface AnchorResolutionIssue {
+  readonly assignmentId: string;
+  readonly code:
+    | "ambiguous_destination"
+    | "conflicting_ref"
+    | "lost_destination"
+    | "unresolved_anchor";
+  readonly matterId?: string;
+  readonly ref?: string;
+}
+
+const resolveOneAnchorGroup = (
+  assignmentId: string,
+  steps: readonly string[],
+  byRef: ReadonlyMap<string, ReadonlySet<string>>,
+  survivingIds: ReadonlySet<string>
+): {
+  issues: AnchorResolutionIssue[];
+  resolved?: { readonly assignmentId: string; readonly matterId: string };
+} => {
+  const checked = steps.map(
+    (step: string): { dest?: string; issue?: AnchorResolutionIssue } => {
+      const found = byRef.get(step);
+      if (found === undefined || found.size === 0) {
+        return {
+          issue: { assignmentId, code: "unresolved_anchor", ref: step },
+        };
+      }
+      if (found.size > 1) {
+        return { issue: { assignmentId, code: "conflicting_ref", ref: step } };
+      }
+      const [dest] = found;
+      return { dest };
+    }
+  );
+  const issues = checked.flatMap((c) =>
+    c.issue === undefined ? [] : [c.issue]
+  );
+  if (issues.length > 0) {
+    return { issues };
+  }
+  const dests = new Set<string>(
+    checked.flatMap((c) => (c.dest === undefined ? [] : [c.dest]))
+  );
+  if (dests.size > 1) {
+    return { issues: [{ assignmentId, code: "ambiguous_destination" }] };
+  }
+  const [matterId] = dests;
+  return matterId !== undefined && survivingIds.has(matterId)
+    ? { issues: [], resolved: { assignmentId, matterId } }
+    : { issues: [{ assignmentId, code: "lost_destination", matterId }] };
+};
+
+/** Resolves each open pre-anchor assignment once against verified historical refs and surviving target IDs. */
+export const resolvePreAnchorAssignments = (
+  anchors: readonly { readonly assignmentId: string; readonly step: string }[],
+  byRef: ReadonlyMap<string, ReadonlySet<string>>,
+  survivingIds: ReadonlySet<string>
+): {
+  issues: AnchorResolutionIssue[];
+  resolvedAssignments: {
+    readonly assignmentId: string;
+    readonly matterId: string;
+  }[];
+} => {
+  const grouped = new Map<string, string[]>();
+  for (const row of anchors) {
+    const list = grouped.get(row.assignmentId) ?? [];
+    list.push(row.step);
+    grouped.set(row.assignmentId, list);
+  }
+  const results = [...grouped.entries()].map(
+    ([id, steps]: [string, string[]]) =>
+      resolveOneAnchorGroup(id, steps, byRef, survivingIds)
+  );
+  return {
+    issues: results.flatMap((r) => r.issues),
+    resolvedAssignments: results.flatMap((r) =>
+      r.resolved === undefined ? [] : [r.resolved]
+    ),
+  };
+};
 
 /** This conversion stays v5 to v6 even when subsequent steps join the live list. */
 export const NAMING_STORE_VERSION = 6;

@@ -1,0 +1,21 @@
+-- Reverse the later schema changes in desk-store-v2.sql and seed one assignment.
+alter table agent add column project text;
+create index agent_by_project on agent (project);
+create table project_handoff (project text primary key);
+create table answerer_event (id integer primary key);
+alter table thread_entry drop column told;
+alter table assignment add column plan_done integer;
+alter table assignment add column plan_total integer;
+alter table assignment add column plan_now text;
+drop index if exists event_pending;
+drop index if exists event_by_event_id;
+drop index if exists event_by_name_received;
+drop index if exists session_by_ref;
+drop index if exists session_by_agent;
+drop index if exists turn_by_session;
+drop index if exists thread_entry_by_deleted;
+drop index if exists thread_entry_reacted;
+drop table if exists role_runtime_seen;
+insert into agent (id, brief, runtime, folder, status, role, created_at) values ('agt_v', 'b', 'fake', '/', 'active', 'personal', '2026-12-01T09:00:00.000Z');
+insert into assignment (id, agent_id, opened_at, opened_by, notes_path, wait_until) values ('asg_v', 'agt_v', '2026-12-01T09:00:00.000Z', 'owner', '', '2026-12-01T09:00:00.000Z');
+insert into event (assignment_id, event_id, name, payload, received_at) values ('asg_v', 'ask_v', 'ask.spoken', '{}', '2026-12-01T09:00:00.000Z');

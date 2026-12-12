@@ -547,17 +547,17 @@ export const isEventDeleted = (e: MatterEvent, d: Deletions) =>
   isGone(e.matterId, d) ||
   citedOfEvent(e).some((r) => isGone(r, d) || isCut(r, d));
 
-/** The log's matters as they read now (`projectMatterEvents`), with each record's own instant from `instants`. */
+/** Project a file or previously verified events in log order.
+ * For a restored snapshot, supply the backup's deletions and record instants. */
 export const projectMatterLog = (
   d: Deletions = deletionsNow(),
   instants: InstantOf = recordInstantsNow(),
-  file = MATTER_LOG
-) =>
-  projectMatterEvents(
-    readMatterLog(file).filter((e) => !isEventDeleted(e, d)),
-    instants,
-    d
-  );
+  source: string | readonly MatterEvent[] = MATTER_LOG
+) => {
+  const events = typeof source === "string" ? readMatterLog(source) : source;
+  const visible = events.filter((event) => !isEventDeleted(event, d));
+  return projectMatterEvents(visible, instants, d);
+};
 
 /** The log's events a deletion takes by id (`isReached` or holding deleted words). */
 export const matterEventsReachedOf = (

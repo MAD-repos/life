@@ -1,23 +1,18 @@
 import { randomUUID } from "node:crypto";
-import type { Stats } from "node:fs";
-import {
-  chmod,
-  link,
-  lstat,
-  open,
-  realpath,
-  rename,
-  rm,
-  unlink,
-} from "node:fs/promises";
+import { chmod, link, open, rename, rm, unlink } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type {
   MigrationBlocker,
   MigrationReport,
   MigrationRoots,
 } from "../core/final-migration-contract";
-import { pathInside } from "../core/path-inside";
-import { inspectMigrationDirectory } from "./store/migration-directory";
+import {
+  inspectMigrationDirectory,
+  isInsideOrEqual,
+  isOverlappingPath,
+  readCanonicalPath,
+  readLstat,
+} from "./store/migration-directory";
 
 type NamingFormat = "absent" | "neutral" | "v1" | "v2";
 
@@ -28,76 +23,14 @@ const OLD_ACTOR_ID = "desk";
 const NEW_ACTOR_ID = "agent_service";
 const ZERO_COUNT = 0;
 const ONE_COUNT = 1;
-const SINGLE_LINK = 1;
 const MODE_MODULO = 0o1000;
 const TEMP_PREFIX = ".naming-tmp-";
-const LEADING_SLASHES = /^\/+/u;
 
 const blockerOf = (step: string, code: string): MigrationBlocker[] => [
   { code, step },
 ];
 
-const readLstat = async (targetPath: string): Promise<Stats | undefined> => {
-  try {
-    return await lstat(targetPath);
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-      return undefined;
-    }
-    throw error;
-  }
-};
-
 const modeBitsOf = (mode: number): number => mode % MODE_MODULO;
-
-const inspectRegularFile = async (
-  targetPath: string,
-  step: string,
-  shouldCheckHardlinks: boolean
-): Promise<{
-  readonly blockers: MigrationBlocker[];
-  readonly stat?: Stats;
-}> => {
-  const stat = await readLstat(targetPath);
-  if (stat === undefined) {
-    return { blockers: [] };
-  }
-  if (stat.isSymbolicLink()) {
-    return { blockers: blockerOf(step, "symlink_not_allowed") };
-  }
-  if (!stat.isFile()) {
-    return { blockers: blockerOf(step, "not_regular_file") };
-  }
-  if (shouldCheckHardlinks && stat.nlink > SINGLE_LINK) {
-    return { blockers: blockerOf(step, "hardlink_not_allowed") };
-  }
-  return { blockers: [], stat };
-};
-
-const resolveCanonical = async (
-  cursor: string,
-  tail: readonly string[]
-): Promise<string> => {
-  if ((await readLstat(cursor)) !== undefined) {
-    const base = await realpath(cursor);
-    return tail.length === ZERO_COUNT ? base : join(base, ...tail.toReversed());
-  }
-  const parent = dirname(cursor);
-  if (parent === cursor) {
-    return cursor;
-  }
-  const part = cursor.slice(parent.length).replace(LEADING_SLASHES, "");
-  return await resolveCanonical(parent, [...tail, part]);
-};
-
-const canonicalPathOf = async (targetPath: string): Promise<string> =>
-  await resolveCanonical(resolve(targetPath), []);
-
-const isInsideOrEqual = (child: string, ancestor: string): boolean =>
-  pathInside(ancestor, child) !== null;
-
-const isOverlappingPath = (left: string, right: string): boolean =>
-  isInsideOrEqual(left, right) || isInsideOrEqual(right, left);
 
 const physicalRootsOf = (roots: MigrationRoots): readonly string[] => [
   roots.state,
@@ -125,7 +58,7 @@ const validateMigrationRoots = async (
     return blockers;
   }
   const [state = "", ownerData = "", machine = ""] = await Promise.all(
-    physicalRootsOf(roots).map(canonicalPathOf)
+    physicalRootsOf(roots).map(readCanonicalPath)
   );
   const hasOverlap =
     isOverlappingPath(state, ownerData) ||
@@ -149,8 +82,8 @@ const validateStagingRootsPair = async (
     return blockerOf(ROOTS_STEP, "logical_destination_mismatch");
   }
   const [srcCanon, stgCanon] = await Promise.all([
-    Promise.all(physicalRootsOf(source).map(canonicalPathOf)),
-    Promise.all(physicalRootsOf(staging).map(canonicalPathOf)),
+    Promise.all(physicalRootsOf(source).map(readCanonicalPath)),
+    Promise.all(physicalRootsOf(staging).map(readCanonicalPath)),
   ]);
   const hasOverlap = srcCanon.some((s: string): boolean =>
     stgCanon.some((t: string): boolean => isOverlappingPath(s, t))
@@ -249,7 +182,6 @@ export type { NamingFormat };
 export {
   blockerOf,
   checkCrossRowVersions,
-  inspectRegularFile,
   mergeMigrationReports,
   migrationReportOf,
   modeBitsOf,
@@ -258,7 +190,6 @@ export {
   OLD_ACTOR_ID,
   OLD_AGENT_SERVICE_DIR,
   ONE_COUNT,
-  readLstat,
   renameDirNoClobber,
   renameFileNoClobber,
   validateMigrationRoots,
