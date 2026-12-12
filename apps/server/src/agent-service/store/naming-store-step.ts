@@ -7,7 +7,6 @@ import {
   isBeforeAgentServiceAnchors,
   isBeforeAskTold,
   isOldShape,
-  STORE_VERSION,
   storeVersionOf,
 } from "../../agent-service-reads/agent-service-shape";
 import { clock } from "../../core/clock";
@@ -34,7 +33,7 @@ import {
   ZERO,
 } from "./naming-store-parity";
 import type { StoreStep } from "./store-step";
-import { V6_DDL_SQL } from "./store-step";
+import { applyStoreStep, NAMING_STORE_VERSION, V6_DDL_SQL } from "./store-step";
 
 // Isolated N2 versioned store step (v5 -> v6) for staged naming migration.
 // Guards symlinks, hardlinks (nlink !== 1), inode aliasing, and SQLite sidecars (-journal/-wal/-shm)
@@ -42,8 +41,8 @@ import { V6_DDL_SQL } from "./store-step";
 // or runs pre-v5 store steps (coordinator owns pre-v5 conversion and proof).
 
 const STEP_ID = "N2";
-const V5_VERSION: number = STORE_VERSION;
-const V6_VERSION: number = STORE_VERSION + 1;
+const V6_VERSION: number = NAMING_STORE_VERSION;
+const V5_VERSION: number = V6_VERSION - ONE;
 const SQLITE_BUSY_MS = 5000;
 const SIDECAR_SUFFIXES = ["-journal", "-wal", "-shm"] as const;
 const SPACES_RE = /\s+/gu;
@@ -85,10 +84,15 @@ const CLAUDE_RESET_SQL =
 const ORPHAN_BASE = `(select count(*) from assignment s where not exists (select 1 from agent a where a.id = s.agent_id)) + (select count(*) from matter_work w where not exists (select 1 from agent a where a.id = w.agent_id)) + (select count(*) from turn t where not exists (select 1 from agent a where a.id = t.agent_id) or not exists (select 1 from assignment s where s.id = t.assignment_id)) + (select count(*) from session s where not exists (select 1 from agent a where a.id = s.agent_id)) + (select count(*) from turn_input i where not exists (select 1 from turn t where t.id = i.turn_id))
 + (select count(*) from event e where not exists (select 1 from assignment s where s.id = e.assignment_id)) + (select count(*) from anchor n where not exists (select 1 from assignment s where s.id = n.assignment_id)) + (select count(*) from main_question q where not exists (select 1 from assignment s where s.id = q.assignment_id)) + (select count(*) from quiet_line q where not exists (select 1 from assignment s where s.id = q.assignment_id)) + (select count(*) from t3_thread t where not exists (select 1 from assignment s where s.id = t.assignment_id))
 + (select count(*) from handed_work h where not exists (select 1 from assignment s where s.id = h.assignment_id) or not exists (select 1 from thread_entry e where e.id = h.entry_id)) + (select count(*) from thread_entry_file f where not exists (select 1 from thread_entry e where e.id = f.entry_id)) + (select count(*) from move m where not exists (select 1 from agent a where a.id = m.agent_id) or (m.assignment_id is not null and not exists (select 1 from assignment s where s.id = m.assignment_id)))`;
+const RESERVED_AGENT_IDS_SQL = "('agent_service', 'desk', 'owner', 'life')";
+const RESERVED_AGENT_COLLISION_EXPR = `((select count(*) from agent where lower(trim(id)) in ${RESERVED_AGENT_IDS_SQL}) + (select count(*) from agent_change where agent_id is not null and lower(trim(agent_id)) in ${RESERVED_AGENT_IDS_SQL}) + (select count(*) from move where to_agent is not null and lower(trim(to_agent)) in ${RESERVED_AGENT_IDS_SQL}) + (select count(*) from runtime_fallback where lower(trim(agent_id)) in ${RESERVED_AGENT_IDS_SQL})) as reserved_name_collision`;
 const IN_FLIGHT_EXPR =
   "(select count(*) from turn where ended_at is null) as open_turn_present, (select count(*) from matter_work where lease = 'running') as running_matter_lease, (select count(*) from move m left join agent_change c on c.ask = m.ask where (c.ask is null or c.error is null) and m.failed is null and (m.moved_at is null or not exists (select 1 from turn t where t.agent_id = coalesce(m.to_agent, m.agent_id) and t.move = m.ask and t.begun_at is not null))) as in_flight_move_present";
-const V5_CHECKS_SQL = `select ${IN_FLIGHT_EXPR}, (select count(*) from assignment where opened_by not in ('owner', 'desk')) as mixed_assignment_opened_by, (select count(*) from move where failed = 'agent_service_full') as mixed_move_failed, (${ORPHAN_BASE} + (select count(*) from decision_owner d where not exists (select 1 from assignment s where s.id = d.assignment_id)) + (select count(*) from spending_stop_decision d where not exists (select 1 from assignment s where s.id = d.assignment_id) or not exists (select 1 from turn t where t.id = d.turn_id))) as orphan_reference_present`;
-const V6_CHECKS_SQL = `select ${IN_FLIGHT_EXPR}, (select count(*) from assignment where opened_by not in ('owner', 'agent_service')) as v5_opened_by_remaining, (select count(*) from move where failed = 'desk_full') as v5_move_failed_remaining, (select count(*) from anchor where step not like 'ins\\_%' escape '\\') as pre_anchor_rows_present, (select count(*) from event where name = 'ask.spoken') as pre_v5_ask_told_present,
+const V5_CHECKS_SQL = `select ${IN_FLIGHT_EXPR}, ${RESERVED_AGENT_COLLISION_EXPR},
+(select count(*) from assignment where opened_by not in ('owner', 'desk')) as mixed_assignment_opened_by, (select count(*) from move where failed = 'agent_service_full') as mixed_move_failed,
+(${ORPHAN_BASE} + (select count(*) from decision_owner d where not exists (select 1 from assignment s where s.id = d.assignment_id)) + (select count(*) from spending_stop_decision d where not exists (select 1 from assignment s where s.id = d.assignment_id) or not exists (select 1 from turn t where t.id = d.turn_id))) as orphan_reference_present`;
+const V6_CHECKS_SQL = `select ${IN_FLIGHT_EXPR}, ${RESERVED_AGENT_COLLISION_EXPR},
+(select count(*) from assignment where opened_by not in ('owner', 'agent_service')) as v5_opened_by_remaining, (select count(*) from move where failed = 'desk_full') as v5_move_failed_remaining, (select count(*) from anchor where step not like 'ins\\_%' escape '\\') as pre_anchor_rows_present, (select count(*) from event where name = 'ask.spoken') as pre_v5_ask_told_present,
 ((select count(*) from agent where runtime = 'claude' and status in ('active', 'stopped') and (session is not null or link is not null)) + (select count(*) from session where runtime = 'claude' and (ended_at is null or why_ended in ('runtime', 'fallback'))) + (select count(*) from matter_work where session is not null and (agent_id in (select id from agent where runtime = 'claude' and status in ('active', 'stopped')) or session in (select ref from session where runtime = 'claude')))) as claude_resumable_session_remaining,
 (${ORPHAN_BASE} + (select count(*) from request_owner r where not exists (select 1 from assignment s where s.id = r.assignment_id)) + (select count(*) from spending_stop_request r where not exists (select 1 from assignment s where s.id = r.assignment_id) or not exists (select 1 from turn t where t.id = r.turn_id))) as orphan_reference_present`;
 
@@ -542,13 +546,7 @@ const runIsolatedNamingStep = (
     db.run(
       `pragma busy_timeout = ${SQLITE_BUSY_MS}; pragma journal_mode = delete; pragma synchronous = full`
     );
-    db.transaction((): void => {
-      if (!step.isBefore(db)) {
-        throw new Error("unexpected_version_in_transaction");
-      }
-      step.change(db);
-      db.run("pragma user_version = 6");
-    }).immediate();
+    applyStoreStep(db, step, V6_VERSION, { isRequired: true });
     db.run("pragma journal_mode = delete");
     return [];
   } catch {

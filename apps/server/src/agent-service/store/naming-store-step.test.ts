@@ -30,6 +30,7 @@ import {
   stageNamingStore,
   verifyNamingStore,
 } from "./naming-store-step";
+import { NAMING_STORE_VERSION, STORE_STEPS } from "./store-step";
 
 const AT = "2026-12-10T10:00:00.000Z";
 const LATER = "2026-12-10T11:00:00.000Z";
@@ -746,6 +747,48 @@ describe("naming-store-step N2 full content parity", () => {
       expect(
         blockerCodesOf(await stageNamingStore(f.source, f.staging))
       ).toStrictEqual(["parity_mismatch"]);
+    });
+  });
+});
+
+const RESERVED_AGENT_SQL =
+  "insert into agent (id, brief, runtime, folder, status, created_at) values ('agent_service', 'collision', 'codex', '/ext', 'active', ?1)";
+
+describe("naming-store-step N2 reserved IDs and shared runner", () => {
+  it("rejects reserved agent ID collisions before rewriting and on v6 verify or repeat", async () => {
+    await withFixture(
+      (db: Database, roots: RootsPair): void => {
+        seedRichV5(db, roots);
+        db.run(RESERVED_AGENT_SQL, [AT]);
+      },
+      async (f: Fixture): Promise<void> => {
+        const ins = await inspectNamingStore(f.source);
+        const stg = await stageNamingStore(f.source, f.staging);
+        expect(blockerCodesOf(ins)).toContain("reserved_name_collision");
+        expect(blockerCodesOf(stg)).toContain("reserved_name_collision");
+        expect(readVersion(f.stagedDbPath)).toBe(V5);
+      }
+    );
+    await withFixture(seedRichV5, async (f: Fixture): Promise<void> => {
+      await stageNamingStore(f.source, f.staging);
+      runSqlOnPath(f.stagedDbPath, (db: Database) => {
+        db.run(RESERVED_AGENT_SQL, [AT]);
+      });
+      const ver = await verifyNamingStore(f.staging);
+      const rep = await stageNamingStore(f.source, f.staging);
+      expect(blockerCodesOf(ver)).toContain("reserved_name_collision");
+      expect(blockerCodesOf(rep)).toContain("reserved_name_collision");
+    });
+  });
+
+  it("stamps NAMING_STORE_VERSION via shared runner without live backups or sidecars", async () => {
+    await withFixture(seedRichV5, async (f: Fixture): Promise<void> => {
+      const staged = await stageNamingStore(f.source, f.staging);
+      const files = await readdir(join(f.staging.state, "agent-service"));
+      expect(NAMING_STORE_VERSION).toBe(STORE_STEPS.length + ONE);
+      expect(blockerCodesOf(staged)).toStrictEqual([]);
+      expect(readVersion(f.stagedDbPath)).toBe(NAMING_STORE_VERSION);
+      expect(files).toStrictEqual(["agent-service.sqlite"]);
     });
   });
 });

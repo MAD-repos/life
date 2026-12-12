@@ -70,6 +70,7 @@ interface JsonlPlan {
   readonly blockers: MigrationBlocker[];
   readonly lines: string[];
   readonly mode: number;
+  readonly originalLines: string[];
   readonly rewritten: number;
   readonly total: number;
 }
@@ -209,6 +210,7 @@ const inspectJsonlFile = async (options: {
       blockers,
       lines: results.map((r: LineResult): string => r.outputLine),
       mode: loaded.mode,
+      originalLines: loaded.lines,
       rewritten: results.filter((r: LineResult): boolean => r.isRewritten)
         .length,
       total: loaded.lines.filter((l: string): boolean => l.length > ZERO_COUNT)
@@ -342,19 +344,49 @@ const evaluateLedgerLine = (
   });
 };
 
-const ledgerFormatOf = (plan: JsonlPlan): NamingFormat => {
-  if (plan.rewritten > ZERO_COUNT) {
-    return "v1";
-  }
-  const hasNew = plan.lines.some((line: string): boolean => {
+const hasLedgerAskActor = (
+  lines: readonly string[],
+  actorId: string
+): boolean =>
+  lines.some((line: string): boolean => {
     const raw = parseObjectLine(line);
     return (
-      raw?.kind === "ask" &&
-      isObject(raw.after) &&
-      raw.after.agent === NEW_ACTOR_ID
+      raw?.kind === "ask" && isObject(raw.after) && raw.after.agent === actorId
     );
   });
+
+const ledgerFormatFromActors = (
+  hasOld: boolean,
+  hasNew: boolean
+): NamingFormat => {
+  if (hasOld && hasNew) {
+    return "neutral";
+  }
+  if (hasOld) {
+    return "v1";
+  }
   return hasNew ? "v2" : "neutral";
+};
+
+const summarizeLedgerPlan = (
+  blockers: readonly MigrationBlocker[],
+  plan: JsonlPlan | undefined
+): RowInspection & { readonly plan?: JsonlPlan } => {
+  if (plan === undefined) {
+    return { format: "neutral", report: migrationReportOf({}, blockers) };
+  }
+  const hasOld = hasLedgerAskActor(plan.originalLines, OLD_ACTOR_ID);
+  const hasNew = hasLedgerAskActor(plan.originalLines, NEW_ACTOR_ID);
+  const collision =
+    hasOld && hasNew ? blockerOf(LEDGER_STEP, "reserved_name_collision") : [];
+  return {
+    format: ledgerFormatFromActors(hasOld, hasNew),
+    plan,
+    report: migrationReportOf(
+      { "n3.ledger.rewritten": plan.rewritten, "n3.ledger.total": plan.total },
+      [...blockers, ...collision]
+    ),
+  };
 };
 
 const inspectNamingLedger = async (
@@ -380,19 +412,7 @@ const inspectNamingLedger = async (
     shouldCheckHardlinks,
     step: LEDGER_STEP,
   });
-  return {
-    format: plan === undefined ? "neutral" : ledgerFormatOf(plan),
-    plan,
-    report: migrationReportOf(
-      plan === undefined
-        ? {}
-        : {
-            "n3.ledger.rewritten": plan.rewritten,
-            "n3.ledger.total": plan.total,
-          },
-      blockers
-    ),
-  };
+  return summarizeLedgerPlan(blockers, plan);
 };
 
 const stageNamingLedger = async (
@@ -605,10 +625,15 @@ const stageN3AndN4 = async (
     await stageNamingChatChanges(staging),
   ]);
 
+export type { JsonlPlan };
 export {
+  CHAT_FILE,
+  CHAT_STEP,
   inspectNamingChatChanges,
   inspectNamingLedger,
   inspectNamingRequests,
+  LEDGER_STEP,
+  REQUESTS_STEP,
   stageN3AndN4,
   verifyNamingChatChanges,
   verifyNamingLedger,

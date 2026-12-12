@@ -2,6 +2,7 @@ import type {
   MigrationReport,
   MigrationRoots,
 } from "../core/final-migration-contract";
+import type { JsonlPlan } from "./naming-migration-data";
 import {
   inspectNamingChatChanges,
   inspectNamingLedger,
@@ -11,8 +12,10 @@ import {
   verifyNamingLedger,
   verifyNamingRequests,
 } from "./naming-migration-data";
+import { checkPreparedStagingParity } from "./naming-migration-parity";
 import type { NamingFormat } from "./naming-migration-roots";
 import {
+  blockerOf,
   checkCrossRowVersions,
   mergeMigrationReports,
   migrationReportOf,
@@ -44,6 +47,14 @@ interface NamingStoreAdapter {
   readonly verify: (staging: MigrationRoots) => Promise<MigrationReport>;
 }
 
+interface SnapshotInspection {
+  readonly ledgerPlan?: JsonlPlan;
+  readonly report: MigrationReport;
+  readonly requestsPlan?: JsonlPlan;
+  readonly stateFormat: NamingFormat;
+  readonly version: "unknown" | "v1" | "v2";
+}
+
 const DEFAULT_STORE: NamingStoreAdapter = {
   inspect: inspectNamingStore,
   stage: stageNamingStore,
@@ -61,23 +72,38 @@ const inferredVersionOf = (
   return hasV2 && !hasV1 ? "v2" : "unknown";
 };
 
-const inspectAllRows = async (
+const inspectStoreRow = async (
   roots: MigrationRoots,
-  store: NamingStoreAdapter,
-  shouldCheckHardlinks: boolean
+  store: NamingStoreAdapter | undefined,
+  stateFormat: NamingFormat,
+  hasStateBlockers: boolean
 ): Promise<MigrationReport> => {
+  if (store === undefined || hasStateBlockers) {
+    return migrationReportOf();
+  }
+  // A repeated stage must validate the converted store, not treat it as legacy input.
+  return stateFormat === "v2"
+    ? await store.verify(roots)
+    : await store.inspect(roots);
+};
+
+const inspectSnapshot = async (
+  roots: MigrationRoots,
+  store: NamingStoreAdapter | undefined,
+  shouldCheckHardlinks: boolean
+): Promise<SnapshotInspection> => {
   const [settings, state, requests, chat] = await Promise.all([
     inspectNamingSettings(roots, shouldCheckHardlinks),
     inspectNamingStateTree(roots, shouldCheckHardlinks),
     inspectNamingRequests(roots, shouldCheckHardlinks),
     inspectNamingChatChanges(roots, shouldCheckHardlinks),
   ]);
-  // A repeated stage must validate the converted store, not treat it as legacy input.
-  const inspectStore = state.format === "v2" ? store.verify : store.inspect;
-  const storeReport =
-    state.report.blockers.length === ZERO_COUNT
-      ? await inspectStore(roots)
-      : migrationReportOf();
+  const storeReport = await inspectStoreRow(
+    roots,
+    store,
+    state.format,
+    state.report.blockers.length > ZERO_COUNT
+  );
   const expected = inferredVersionOf([
     settings.format,
     state.format,
@@ -89,25 +115,60 @@ const inspectAllRows = async (
     shouldCheckHardlinks,
     expected
   );
-  const crossRow = checkCrossRowVersions(
-    [
-      settings.format,
-      state.format,
-      requests.format,
-      ledger.format,
-      chat.format,
-    ],
-    NAMING_STEP
-  );
-  return mergeMigrationReports([
-    settings.report,
-    state.report,
-    storeReport,
-    requests.report,
-    ledger.report,
-    chat.report,
-    migrationReportOf({}, crossRow),
-  ]);
+  const allFormats = [
+    settings.format,
+    state.format,
+    requests.format,
+    ledger.format,
+    chat.format,
+  ];
+  return {
+    ledgerPlan: ledger.plan,
+    report: mergeMigrationReports([
+      settings.report,
+      state.report,
+      storeReport,
+      requests.report,
+      ledger.report,
+      chat.report,
+      migrationReportOf({}, checkCrossRowVersions(allFormats, NAMING_STEP)),
+    ]),
+    requestsPlan: requests.plan,
+    stateFormat: state.format,
+    version: inferredVersionOf(allFormats),
+  };
+};
+
+const preflightStagePair = async (
+  source: MigrationRoots,
+  staging: MigrationRoots,
+  store: NamingStoreAdapter
+): Promise<MigrationReport> => {
+  const stg = await inspectSnapshot(staging, store, true);
+  if (stg.report.blockers.length > ZERO_COUNT) {
+    return stg.report;
+  }
+  const src = await inspectSnapshot(source, undefined, false);
+  if (src.report.blockers.length > ZERO_COUNT) {
+    return src.report;
+  }
+  if (src.version === "v2" && stg.version === "v1") {
+    return migrationReportOf(
+      {},
+      blockerOf(NAMING_STEP, "staging_version_behind_source")
+    );
+  }
+  const parityBlockers = await checkPreparedStagingParity({
+    source,
+    srcLedger: src.ledgerPlan,
+    srcRequests: src.requestsPlan,
+    srcStateFormat: src.stateFormat,
+    staging,
+    stgLedger: stg.ledgerPlan,
+    stgRequests: stg.requestsPlan,
+    stgStateFormat: stg.stateFormat,
+  });
+  return migrationReportOf({}, parityBlockers);
 };
 
 const applyStagedOrder = async (
@@ -136,13 +197,13 @@ const inspectNaming = async (
   if (rootBlockers.length > ZERO_COUNT) {
     return migrationReportOf({}, rootBlockers);
   }
-  return await inspectAllRows(source, store, false);
+  return (await inspectSnapshot(source, store, false)).report;
 };
 
 /**
  * Transforms the coordinator's isolated `staging` snapshot in place (N1 -> N2 -> N3 -> N4).
- * Validates root isolation and all staged inputs (including N2 v5 store inspection BEFORE N1
- * moves `desk.sqlite`) prior to any write, never copies from `source`, and never does I/O on `finalState`.
+ * Validates root isolation, staged inputs (including N2 store inspection/verification), and
+ * N1/N3/N4 parity against the prepared `source` snapshot prior to any write.
  */
 const stageNaming = async (
   source: MigrationRoots,
@@ -153,7 +214,7 @@ const stageNaming = async (
   if (rootBlockers.length > ZERO_COUNT) {
     return migrationReportOf({}, rootBlockers);
   }
-  const preflight = await inspectAllRows(staging, store, true);
+  const preflight = await preflightStagePair(source, staging, store);
   if (preflight.blockers.length > ZERO_COUNT) {
     return preflight;
   }

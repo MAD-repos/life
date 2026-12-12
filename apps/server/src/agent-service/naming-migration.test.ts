@@ -401,19 +401,17 @@ const runRepairedUpgrade = async (
   src: MigrationRoots,
   stg: MigrationRoots
 ): Promise<UpgradeOutcome> => {
+  const prepared = {
+    dbMarker: "b1_repaired_v5",
+    settings: {
+      connector: { off: true },
+      desk: { off: true },
+      engine: "codex",
+    },
+  };
   await Promise.all([
-    populateV1Snapshot(src, {
-      dbMarker: "orig_pre_b1",
-      settings: { desk: { off: false }, engine: "claude" },
-    }),
-    populateV1Snapshot(stg, {
-      dbMarker: "b1_repaired_v5",
-      settings: {
-        connector: { off: true },
-        desk: { off: true },
-        engine: "codex",
-      },
-    }),
+    populateV1Snapshot(src, prepared),
+    populateV1Snapshot(stg, prepared),
   ]);
   const srcSettingsBefore = await readFile(
     join(src.state, "settings.json"),
@@ -462,10 +460,11 @@ describe("naming-migration lifecycle", () => {
 
   it("is a zero-write no-op on already-migrated v2 staging", async (): Promise<void> => {
     await withPair("naming-rep-", async (src, stg): Promise<void> => {
-      await populateV1Snapshot(stg.roots, {
-        dbMarker: "v5_ok",
-        settings: { desk: { off: true } },
-      });
+      const prepared = { dbMarker: "v5_ok", settings: { desk: { off: true } } };
+      await Promise.all([
+        populateV1Snapshot(src.roots, prepared),
+        populateV1Snapshot(stg.roots, prepared),
+      ]);
       const store = noopStore();
       await stageNaming(src.roots, stg.roots, store);
       const repeat = await stageNaming(src.roots, stg.roots, store);
@@ -503,7 +502,7 @@ describe("naming-migration in-place b1/b2 staging", () => {
       expect(out.settingsMode).toBe(MODE_SECRET);
       expect([out.stgMarker, out.srcMarker]).toStrictEqual([
         "b1_repaired_v5",
-        "orig_pre_b1",
+        "b1_repaired_v5",
       ]);
       expect(out.srcSettingsAfter).toBe(out.srcSettingsBefore);
     });

@@ -285,6 +285,41 @@ export const STORE_STEPS: readonly StoreStep[] = [
   turnMatterStep,
 ];
 
+const MIN_STORE_VERSION = 1;
+
+/**
+ * Runs one versioned `StoreStep` inside a single `writing` transaction and stamps `version`.
+ * Shared by live `runStoreSteps` and isolated staged rehearsal, keeping live backups, logging,
+ * and historical `STORE_STEPS` outside rehearsal.
+ */
+export const applyStoreStep = (
+  db: Database,
+  step: StoreStep,
+  version: number,
+  options: { readonly isNeeded: boolean } | { readonly isRequired: true }
+): void => {
+  if (!Number.isInteger(version) || version < MIN_STORE_VERSION) {
+    throw new Error(`store step ${step.id}: invalid target version ${version}`);
+  }
+  try {
+    writing(db, (): void => {
+      const isNeeded =
+        "isNeeded" in options ? options.isNeeded : step.isBefore(db);
+      if ("isRequired" in options && !isNeeded) {
+        throw new Error(`unexpected store state for version ${version}`);
+      }
+      if (isNeeded) {
+        step.change(db);
+      }
+      db.run(`pragma user_version = ${version}`);
+    });
+  } catch (error: unknown) {
+    throw new Error(`store step ${step.id}: ${errorOf(error).error}`, {
+      cause: error,
+    });
+  }
+};
+
 /**
  * Brings the store at `path` to the last of `steps`: nothing for none at all or a checkout on the app's state. Step n
  * runs when the store's version is below n and its probe says it is needed, behind its own dated copy (`backUpDb`), in
@@ -308,18 +343,7 @@ export function runStoreSteps(
       if (isNeeded) {
         backUpDb(path, `desk-before-${step.id}-`);
       }
-      try {
-        writing(db, () => {
-          if (isNeeded) {
-            step.change(db);
-          }
-          db.run(`pragma user_version = ${n}`);
-        });
-      } catch (error) {
-        throw new Error(`store step ${step.id}: ${errorOf(error).error}`, {
-          cause: error,
-        });
-      }
+      applyStoreStep(db, step, n, { isNeeded });
       log("desk.store_step", {
         id: step.id,
         ok: true,
@@ -331,6 +355,9 @@ export function runStoreSteps(
     db.close();
   }
 }
+
+/** This conversion stays v5 to v6 even when subsequent steps join the live list. */
+export const NAMING_STORE_VERSION = 6;
 
 // Applied only by the isolated naming step until the coordinated cutover.
 export const V6_DDL_SQL = `create table assignment_v6 (id text primary key, agent_id text not null, opened_at text not null, opened_by text not null check (opened_by in ('owner', 'agent_service')), said text, wait_events text not null default '[]', wait_until text, wait_reason text, wait_is_default integer not null default 0, notes_path text not null, closed_at text, outcome text, why_not_started text, matter_id text, check (closed_at is not null or wait_until is not null));

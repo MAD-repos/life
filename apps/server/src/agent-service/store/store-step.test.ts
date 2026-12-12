@@ -25,7 +25,9 @@ import { repointAssignmentToMatter } from "./agent-session-writes";
 import type { StoreStep } from "./store-step";
 import {
   agentServiceAnchorsStep,
+  applyStoreStep,
   askToldStep,
+  NAMING_STORE_VERSION,
   runStoreSteps,
   STORE_STEPS,
   schemaCompleteStep,
@@ -113,6 +115,30 @@ test("a store step that throws rolls back and throws its id, before any later st
   expect(store.query("select name from cursor").all()).toEqual([]);
   expect(storeVersionOf(store)).toBe(0);
   store.close();
+});
+
+describe("applyStoreStep", () => {
+  it("shares transaction and stamp without backups or historical steps", async (): Promise<void> => {
+    const { dir, path } = freshAt(STORE_STEPS.length);
+    const ran: string[] = [];
+    const nextStep = step("shared-next", ran);
+    const db = openWritable(path, undefined, { strict: true });
+    try {
+      applyStoreStep(db, nextStep, NAMING_STORE_VERSION, { isRequired: true });
+      expect(storeVersionOf(db)).toBe(NAMING_STORE_VERSION);
+      expect(() =>
+        applyStoreStep(db, nextStep, NAMING_STORE_VERSION, { isRequired: true })
+      ).toThrow("store step shared-next: unexpected store state");
+    } finally {
+      db.close();
+    }
+    expect([
+      ran,
+      (await readdir(dir)).filter((f: string): boolean =>
+        f.startsWith("desk-before-")
+      ),
+    ]).toStrictEqual([["shared-next"], []]);
+  });
 });
 
 describe("the old shape", () => {

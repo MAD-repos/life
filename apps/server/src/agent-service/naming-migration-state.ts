@@ -36,7 +36,6 @@ const NEW_DOORS = "session-tool-credentials";
 const JSON_INDENT = 2;
 const SINGLE_LINK = 1;
 const SQLITE_SIDECARS = ["-wal", "-shm", "-journal"] as const;
-const LOCK_PATTERNS = [/\.lock$/u, /\.stale\.tmp$/u, /\.lock\.[^/]+\.tmp$/u];
 const STATE_LOCKS = ["desk.lock", "agent-service.lock"] as const;
 const utf8Fatal = new TextDecoder("utf-8", { fatal: true });
 
@@ -235,21 +234,11 @@ const inspectTreeRecursive = async (
   const scans = await Promise.all(
     entries.map(async (name: string): Promise<TreeScan> => {
       const full = join(dirPath, name);
-      const scan = await inspectTreeStat(
+      return await inspectTreeStat(
         full,
         await readLstat(full),
         shouldCheckHardlinks
       );
-      const hasLock = LOCK_PATTERNS.some((p: RegExp): boolean => p.test(name));
-      return hasLock
-        ? {
-            blockers: [
-              ...blockerOf(STATE_STEP, "lock_file_present"),
-              ...scan.blockers,
-            ],
-            files: scan.files,
-          }
-        : scan;
     })
   );
   return {
@@ -288,15 +277,21 @@ const checkRenamedChildren = async (
   const forbidden = isV1
     ? [NEW_DB, NEW_KEY, NEW_DOORS]
     : [OLD_DB, V1_AGENT_SERVICE_KEY, OLD_DOORS];
-  const [forbiddenStats, doorsStat] = await Promise.all([
+  const [forbiddenStats, doorsStat, key] = await Promise.all([
     Promise.all(
       forbidden.map(async (n: string) => await readLstat(join(dirPath, n)))
     ),
     readLstat(join(dirPath, isV1 ? OLD_DOORS : NEW_DOORS)),
+    inspectRegularFile(
+      join(dirPath, isV1 ? V1_AGENT_SERVICE_KEY : NEW_KEY),
+      STATE_STEP,
+      false
+    ),
   ]);
   const blockers = forbiddenStats.some((s): boolean => s !== undefined)
     ? blockerOf(STATE_STEP, isV1 ? "target_conflict" : "retired_state_entry")
     : [];
+  blockers.push(...key.blockers);
   if (doorsStat !== undefined && !doorsStat.isDirectory()) {
     blockers.push({ code: "doors_not_directory", step: STATE_STEP });
   }
@@ -334,9 +329,10 @@ const inspectNamingStateTree = async (
     readLstat(join(roots.state, OLD_AGENT_SERVICE_DIR)),
     readLstat(join(roots.state, NEW_AGENT_SERVICE_DIR)),
     Promise.all(
-      STATE_LOCKS.map(
-        async (n: string) => await readLstat(join(roots.state, n))
-      )
+      STATE_LOCKS.flatMap((name: string) => [
+        readLstat(join(roots.state, name)),
+        readLstat(join(roots.machine, name)),
+      ])
     ),
   ]);
   if (v1Stat?.isSymbolicLink() === true || newStat?.isSymbolicLink() === true) {
@@ -433,7 +429,16 @@ export {
   inspectNamingSettings,
   inspectNamingStateTree,
   isSqliteIntegrityOk,
+  NEW_DB,
+  NEW_DOORS,
+  NEW_KEY,
+  OLD_DB,
+  OLD_DOORS,
+  SETTINGS_FILE,
+  SETTINGS_STEP,
+  STATE_STEP,
   stageN1,
+  V1_AGENT_SERVICE_KEY,
   verifyNamingSettings,
   verifyNamingStateTree,
 };
