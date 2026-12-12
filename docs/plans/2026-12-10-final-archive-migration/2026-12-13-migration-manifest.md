@@ -74,7 +74,7 @@ agent-service/naming-migration.ts adapter owns store steps internally. No second
 | N3   | Rename memory/decisions.jsonl to requests-for-owner.jsonl. Map typed desk roles in asker and after.agent, including ledger.jsonl.                                                                                                                                                                                                                                                                                                                                | Preserve line order, evidence, IDs and free text. Retirement rebuilds affected indexes and remaps cursors at the same processed line boundary. No reprocessing or sends. |
 | N4   | Naming maps network_reach.state ok to unknown in chat-changes.sqlite, retaining reads and why. In usage summaries only, map billed, equivalent and reported to meteredUsageCost, estimatedListPriceCost and hasCompleteCostData respectively. Map decision to requestForOwner in request payloads and requestId in contested inputs. Map desk_off, desk_unreachable, desk_accepted and desk_full to the agent_service prefix. Naming owns the iOS changes below. | Never infer readiness, cost or consent. Reject stale approvals and prevent duplicate sends. Check both wire and persisted fixtures.                                      |
 
-Naming owns both additions below on isolated snapshots before the joint switch. Neither row
+Naming owns the additions below on isolated snapshots before the joint switch. Neither row
 authorizes live conversion.
 
 - N2 changes the `event.name` prefix from `decision.` to `requestForOwner.` for the exact
@@ -92,8 +92,16 @@ authorizes live conversion.
   partial totals, `billedUsd`, `equivalentUsd`, calls, tokens, provider, day, `byKind` and unsettled
   counts. Verify per-row equality and daily totals on upgrade, repeat and restore. Reject mixed
   keys or unknown basis values before activation.
+- N4 renames only `state/watch/seen-decisions.json` to `state/watch/seen-requests-for-owner.json`
+  in staging. Preserve the exact bytes and file mode, including every card and subject key in
+  `seen`, its last open day and the optional `open` list of push IDs. Leave other watch files
+  untouched. Reject path collisions, symbolic links, hard links, malformed state or any mismatch
+  and discard staging on failure. With the same inbox, the first full poll after upgrade, repeat
+  or restore must neither resend nor remove a notification. Verify a later genuine change still
+  reaches the phone once.
 
-N4 on iOS refreshes disposable ReadCache entries. Retain pending LifeThread asks with their IDs
+The iOS `chat.changed` cursor lives only in `MessagingStore` and starts empty on launch.
+There is no persisted cursor to convert. N4 on iOS refreshes disposable ReadCache entries. Retain pending LifeThread asks with their IDs
 and convert only their structured error codes. Migrate notification keys. For notifications delivered
 before the first upgraded launch, translate routing data only when tapped. Leave delivered notifications
 in place without reissuing or deleting them. Verify current pairing before routing. Reject stale taps
