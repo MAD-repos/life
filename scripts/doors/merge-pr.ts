@@ -3,6 +3,7 @@ import { git as runGitProc } from "@life/server/src/core/git";
 import { checkBaselinesMerge } from "../gates/baselines";
 import { isNonProductionOnly, isSwiftFile } from "../gates/check-scope";
 import { hasPassedWhole } from "../gates/check-trees";
+import type { RetiringEntry } from "../gates/retiring";
 import {
   checkRetiringMerge,
   mergedTreeOf,
@@ -403,22 +404,17 @@ const doorTrailerOf = (head: string, tree?: string): string =>
 type ExecFn = (a: string[]) => { code: number; stderr: string; stdout: string };
 const runGhOnce: ExecFn = (a: string[]) => execSyncResult(["gh", ...a]);
 const runGhRead: ExecFn = (a: string[]) => execGhWithRetry(a);
-interface RetiringRow {
-  args: string[];
-  issue: number;
-  max: number;
-}
-export interface MergeTarget {
+type RetiringRow = Pick<RetiringEntry, "args" | "issue" | "max">;
+export interface MergeTarget
+  extends Pick<PrMergeInput, "headRefOid" | "title"> {
   admittedBaseOid: string;
   baseRefName: string;
   cwd?: string;
   expectedTree: string;
-  headRefOid: string;
   label: string;
   number: number;
   passedTree?: string;
   repository: string;
-  title?: string;
 }
 export interface MergePullRequestDeps {
   execMerge?: ExecFn;
