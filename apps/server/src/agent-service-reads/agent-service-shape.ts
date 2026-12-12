@@ -56,7 +56,7 @@ export const isBeforeAskTold = (db: Database) =>
     null;
 
 /** Each table's columns at `db`, sorted and joined: one query. */
-function columnsOf(db: Database) {
+export function columnsOf(db: Database) {
   const columns = new Map<string, string[]>();
   for (const { column, table } of db
     .query<{ column: string; table: string }, []>(

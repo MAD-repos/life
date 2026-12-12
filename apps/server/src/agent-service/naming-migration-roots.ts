@@ -10,12 +10,14 @@ import {
   rm,
   unlink,
 } from "node:fs/promises";
-import { dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import type {
   MigrationBlocker,
   MigrationReport,
   MigrationRoots,
 } from "../core/final-migration-contract";
+import { pathInside } from "../core/path-inside";
+import { inspectMigrationDirectory } from "./store/migration-directory";
 
 type NamingFormat = "absent" | "neutral" | "v1" | "v2";
 
@@ -72,24 +74,6 @@ const inspectRegularFile = async (
   return { blockers: [], stat };
 };
 
-const inspectNoSymlinkWithin = async (
-  rootDir: string,
-  segments: readonly string[],
-  step: string
-): Promise<MigrationBlocker[]> => {
-  const stats = await Promise.all(
-    segments.map(
-      async (_p: string, idx: number) =>
-        await readLstat(
-          join(rootDir, ...segments.slice(ZERO_COUNT, idx + ONE_COUNT))
-        )
-    )
-  );
-  return stats.some((stat): boolean => stat?.isSymbolicLink() === true)
-    ? blockerOf(step, "symlink_not_allowed")
-    : [];
-};
-
 const resolveCanonical = async (
   cursor: string,
   tail: readonly string[]
@@ -110,7 +94,7 @@ const canonicalPathOf = async (targetPath: string): Promise<string> =>
   await resolveCanonical(resolve(targetPath), []);
 
 const isInsideOrEqual = (child: string, ancestor: string): boolean =>
-  child === ancestor || child.startsWith(`${ancestor}${sep}`);
+  pathInside(ancestor, child) !== null;
 
 const isOverlappingPath = (left: string, right: string): boolean =>
   isInsideOrEqual(left, right) || isInsideOrEqual(right, left);
@@ -130,9 +114,15 @@ const validateMigrationRoots = async (
   ) {
     return blockerOf(ROOTS_STEP, "root_not_absolute");
   }
-  const stats = await Promise.all(physicalRootsOf(roots).map(readLstat));
-  if (stats.some((stat): boolean => stat?.isSymbolicLink() === true)) {
-    return blockerOf(ROOTS_STEP, "symlink_not_allowed");
+  const blockers = (
+    await Promise.all(
+      physicalRootsOf(roots).map((path) =>
+        inspectMigrationDirectory(path, ROOTS_STEP)
+      )
+    )
+  ).flat();
+  if (blockers.length > ZERO_COUNT) {
+    return blockers;
   }
   const [state = "", ownerData = "", machine = ""] = await Promise.all(
     physicalRootsOf(roots).map(canonicalPathOf)
@@ -259,7 +249,6 @@ export type { NamingFormat };
 export {
   blockerOf,
   checkCrossRowVersions,
-  inspectNoSymlinkWithin,
   inspectRegularFile,
   mergeMigrationReports,
   migrationReportOf,

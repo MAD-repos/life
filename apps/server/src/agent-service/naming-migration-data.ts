@@ -16,7 +16,6 @@ import { LedgerEntry } from "../records/ledger-entry";
 import type { NamingFormat } from "./naming-migration-roots";
 import {
   blockerOf,
-  inspectNoSymlinkWithin,
   inspectRegularFile,
   mergeMigrationReports,
   migrationReportOf,
@@ -31,6 +30,7 @@ import {
 } from "./naming-migration-roots";
 import type { RowInspection } from "./naming-migration-state";
 import { isSqliteIntegrityOk } from "./naming-migration-state";
+import { inspectMigrationDirectory } from "./store/migration-directory";
 
 const REQUESTS_STEP = "naming.n3.requests_for_owner";
 const LEDGER_STEP = "naming.n3.ledger";
@@ -267,9 +267,8 @@ const inspectNamingRequests = async (
   roots: MigrationRoots,
   shouldCheckHardlinks: boolean
 ): Promise<RowInspection & { readonly plan?: JsonlPlan }> => {
-  const dirBlockers = await inspectNoSymlinkWithin(
-    roots.ownerData,
-    [MEMORY_DIR],
+  const dirBlockers = await inspectMigrationDirectory(
+    join(roots.ownerData, MEMORY_DIR),
     REQUESTS_STEP
   );
   return dirBlockers.length > ZERO_COUNT
@@ -394,9 +393,8 @@ const inspectNamingLedger = async (
   shouldCheckHardlinks: boolean,
   expected: "v1" | "v2" | "unknown" = "unknown"
 ): Promise<RowInspection & { readonly plan?: JsonlPlan }> => {
-  const dirBlockers = await inspectNoSymlinkWithin(
-    roots.ownerData,
-    [MEMORY_DIR],
+  const dirBlockers = await inspectMigrationDirectory(
+    join(roots.ownerData, MEMORY_DIR),
     LEDGER_STEP
   );
   if (dirBlockers.length > ZERO_COUNT) {

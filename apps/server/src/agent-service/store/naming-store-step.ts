@@ -3,6 +3,7 @@ import { lstat, realpath } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import {
+  columnsOf,
   hasTable,
   isBeforeAgentServiceAnchors,
   isBeforeAskTold,
@@ -16,6 +17,7 @@ import type {
   MigrationRoots,
 } from "../../core/final-migration-contract";
 import { pathInside } from "../../core/path-inside";
+import { inspectMigrationDirectory } from "./migration-directory";
 import type {
   ParitySnapshot,
   PathContext,
@@ -135,14 +137,7 @@ const normalizeSql = (sql: string): string =>
     .toLowerCase();
 
 const readSchemaSummary = (db: Database): Summary => ({
-  columns: new Map(
-    db
-      .query<{ readonly k: string; readonly v: string }, []>(
-        "select t as k, group_concat(c, ',') as v from (select m.name as t, p.name as c from sqlite_master m join pragma_table_info(m.name) p where m.type = 'table' order by m.name, p.name) group by t"
-      )
-      .all()
-      .map((r) => [r.k, r.v])
-  ),
+  columns: columnsOf(db),
   indexes: new Map(
     db
       .query<{ readonly k: string; readonly v: string | undefined }, []>(
@@ -271,13 +266,15 @@ const scanStoreFiles = async (roots: MigrationRoots): Promise<StoreScan> => {
     AGENT_SERVICE_DIR,
     "agent-service.sqlite"
   );
-  const rk = (await lstatEntry(roots.state)).kind;
-  if (rk === "symlink" || (rk !== "missing" && rk !== "dir")) {
-    return emptyScan(
-      [blockerOf(rk === "symlink" ? "symlink_root" : "invalid_root_path")],
-      v5Path,
-      targetPath
-    );
+  const blockers = (
+    await Promise.all(
+      [roots.state, roots.ownerData, roots.machine].map((path) =>
+        inspectMigrationDirectory(path, "N2")
+      )
+    )
+  ).flat();
+  if (blockers.length > ZERO) {
+    return emptyScan(blockers, v5Path, targetPath);
   }
   const [v5, target] = await Promise.all([
     scanSlot(join(roots.state, DESK_DIR), v5Path),

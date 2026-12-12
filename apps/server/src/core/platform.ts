@@ -16,6 +16,7 @@ import {
 // descriptor (`macOnly`); their stores' paths stay with their readers.
 
 export const WINDOWS = process.platform === "win32";
+export const isMac = process.platform === "darwin";
 /** Life.app's permissions helper (`life-eventkit`, set by the app): what Life checks, asks and writes in EventKit on the Mac through; none outside the app. */
 export const permissionsHelperPath = () =>
   process.env.LIFE_EVENTKIT || undefined;

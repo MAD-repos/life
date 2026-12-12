@@ -1,9 +1,21 @@
 import { describe, expect, it } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { MigrationRoots } from "../core/final-migration-contract";
 import { inspectNaming, stageNaming, verifyNaming } from "./naming-migration";
+import {
+  inspectNamingStore,
+  stageNamingStore,
+  verifyNamingStore,
+} from "./store/naming-store-step";
 
 const withSnapshots = async (
   check: (source: MigrationRoots, staging: MigrationRoots) => Promise<void>
@@ -80,6 +92,57 @@ describe("staged service files", (): void => {
         expect(
           (await inspectNaming(source)).blockers.map((b): string => b.code)
         ).toContain("lock_file_present");
+      });
+    }
+  );
+});
+
+describe("migration directory boundaries", (): void => {
+  it("refuses an aliased parent before touching external settings or opening a store", async (): Promise<void> => {
+    await withSnapshots(async (source, staging): Promise<void> => {
+      const alias = join(staging.machine, "alias");
+      await symlink(staging.machine, alias, "dir");
+      const redirected = { ...staging, state: join(alias, "state") };
+      const settings = join(staging.state, "settings.json");
+      const before = await readFile(settings);
+
+      const reports = await Promise.all([
+        stageNaming(source, redirected),
+        inspectNaming(redirected),
+        verifyNaming(redirected),
+        inspectNamingStore(redirected),
+        stageNamingStore(source, redirected),
+        verifyNamingStore(redirected),
+      ]);
+      expect(await readFile(settings)).toStrictEqual(before);
+      for (const report of reports) {
+        expect(report.blockers.map((b): string => b.code)).toContain(
+          "symlink_not_allowed"
+        );
+        expect(JSON.stringify(report)).not.toContain(alias);
+      }
+    });
+  });
+  it.each(["memory", "ownerData"])(
+    "reports only blocker codes for a file at %s",
+    async (name: string): Promise<void> => {
+      await withSnapshots(async (source, staging): Promise<void> => {
+        const path = join(staging.ownerData, name);
+        await writeFile(path, "private input");
+        const invalid =
+          name === "memory" ? staging : { ...staging, ownerData: path };
+        const reports = await Promise.all([
+          inspectNaming(invalid),
+          stageNaming(source, invalid),
+          verifyNaming(invalid),
+        ]);
+        for (const report of reports) {
+          expect(report.blockers.map((b): string => b.code)).toContain(
+            "not_directory"
+          );
+          expect(JSON.stringify(report)).not.toContain(staging.ownerData);
+          expect(JSON.stringify(report)).not.toContain("private input");
+        }
       });
     }
   );
