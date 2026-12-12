@@ -1,4 +1,13 @@
-import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  spyOn,
+  test,
+} from "bun:test";
 import { randomUUID } from "node:crypto";
 import { diagnostics, heartbeats } from "@voice/db/schema";
 import { createApp } from "../app";
@@ -368,4 +377,32 @@ test("a background step that keeps failing is one server error a day's triage re
   expect(body.kind).toBe("server_error");
   expect(body.error?.route).toBe("reconcile loop");
   expect(body.error?.count).toBe(3);
+});
+
+describe("developer reporting", (): void => {
+  it("only the first diagnostic reports its original occurrence time, never metrics", async (): Promise<void> => {
+    const upload = crash();
+    const send = spyOn(
+      await import("@life/server/src/core/developer-reporting"),
+      "reportToDeveloper"
+    );
+    try {
+      expect((await post("/diagnostics", upload)).ok).toBe(true);
+      expect((await post("/diagnostics", upload)).ok).toBe(true);
+      expect(
+        (
+          await post("/diagnostics", {
+            ...crash(),
+            kind: "metrics",
+            metrics: { seconds: 10 },
+          })
+        ).ok
+      ).toBe(true);
+      expect(send.mock.calls).toStrictEqual([
+        [Bun.env.LIFE_STATE_DIR, "crash", Date.parse(upload.begin)],
+      ]);
+    } finally {
+      send.mockRestore();
+    }
+  });
 });

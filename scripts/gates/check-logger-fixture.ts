@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { exec } from "@life/server/src/core/proc";
 
 const check = join(import.meta.dir, "check.ts");
 const fakeBun = `#!/bin/sh
@@ -66,11 +67,12 @@ exit 0
 `;
 
 const initFixture = async (cwd: string): Promise<void> => {
-  await Promise.all([
-    mkdir(join(cwd, ".claude/skills"), { recursive: true }),
-    mkdir(join(cwd, "apps/server/src"), { recursive: true }),
-    mkdir(join(cwd, "docs"), { recursive: true }),
-  ]);
+  await Promise.all(
+    [".claude/skills", "apps/server/src", "docs"].map(
+      (dir): Promise<string | undefined> =>
+        mkdir(join(cwd, dir), { recursive: true })
+    )
+  );
   await Promise.all([
     writeFile(join(cwd, ".env"), "PRIVATE_FIXTURE=dotenv-value\n"),
     writeFile(join(cwd, "apps/server/src/fixture.ts"), ""),
@@ -100,7 +102,7 @@ const installFixtureTools = async (
       ? 'console.error("logger-output"); process.exit(11);'
       : `import { appendFileSync } from "node:fs";
          const { HOME, PRIVATE_FIXTURE, T3CODE_THREAD_ID } = process.env;
-         const args = process.argv.slice(2);
+         const args = Bun.argv.slice(2);
          appendFileSync(HOME + "/calls.jsonl", JSON.stringify({
            args, privateFixture: PRIVATE_FIXTURE, appMarker: T3CODE_THREAD_ID
          }) + "\\n");`
@@ -119,24 +121,22 @@ const runCheck = async (scenario: Scenario): Promise<CheckResult> => {
       initFixture(cwd),
       installFixtureTools(root, scenario.logger ?? "fixture"),
     ]);
-    const proc = Bun.spawn([process.execPath, "--no-env-file", check], {
-      cwd,
-      env: Object.fromEntries([
-        ["HEAVY_HELD", "1"],
-        ["HOME", home],
-        ["MODE", scenario.mode],
-        ["PATH", `${root}/bin:/usr/bin:/bin`],
-        ["PRIVATE_FIXTURE", "parent-value"],
-        ["T3CODE_THREAD_ID", "fixture-thread-id"],
-      ]),
-      stderr: "pipe",
-      stdout: "ignore",
-      timeout: 10_000,
-    });
-    const [exit, stderr] = await Promise.all([
-      proc.exited,
-      new Response(proc.stderr).text(),
-    ]);
+    const program = process.execPath;
+    const { code: exit, stderr } = await exec(
+      [program, "--no-env-file", check],
+      {
+        cwd,
+        env: Object.fromEntries([
+          ["HEAVY_HELD", "1"],
+          ["HOME", home],
+          ["MODE", scenario.mode],
+          ["PATH", `${root}/bin:/usr/bin:/bin`],
+          ["PRIVATE_FIXTURE", "parent-value"],
+          ["T3CODE_THREAD_ID", "fixture-thread-id"],
+        ]),
+        timeout: 10_000,
+      }
+    );
     return {
       calls: await readOptional(join(home, "calls.jsonl")),
       exit,
@@ -201,51 +201,33 @@ const expectedCall = ({
     appMarker: "1",
   });
 
-describe("gate failure events", () => {
-  it.concurrent.each(failures)(
-    "records only the decisive $mode failure",
-    async (scenario): Promise<void> => {
-      const { code, mode, name, stderr } = scenario;
-      const run = await runCheck(scenario);
-      expect(run.exit).toBe(1);
-      expect(run.stderr).toContain(stderr);
-      expect(run.calls.trimEnd()).toBe(expectedCall(scenario));
-      expect(
-        run.timings
-          .split("\n")
-          .filter((line): boolean => line.includes(`"name":"${name}"`))
-      ).toStrictEqual([
-        expect.stringContaining(`"code":${code},"name":"${name}"`),
-      ]);
-      const hasInterruptedSiblingTiming =
-        mode === "cancel" && run.timings.includes('"name":"fallow"');
-      expect(hasInterruptedSiblingTiming).toBe(false);
-    },
-    TEST_TIMEOUT_MS
+export const testFailures = (isWorker: boolean): void => {
+  const cases = failures.filter(
+    (row): boolean =>
+      ["slow", "flake", "cancel"].includes(row.mode) === isWorker
   );
-});
-
-describe("gate logger availability", () => {
-  it.concurrent.each(["missing", "broken"] as const)(
-    "keeps exit 1 with a %s logger",
-    async (logger): Promise<void> => {
-      const run = await runCheck({ mode: "fast-fail", logger });
-      expect(run.exit).toBe(1);
-      expect(run.stderr).not.toContain("logger-output");
-      expect(run.calls).toBe("");
-      expect(run.timings).toContain('"code":7,"name":"scrub"');
-    },
-    TEST_TIMEOUT_MS
-  );
-
-  it.concurrent(
-    "a successful non-production check keeps exit 0 and sends no event",
-    async (): Promise<void> => {
-      const run = await runCheck({ mode: "pass" });
-      expect(run.exit).toBe(0);
-      expect(run.calls).toBe("");
-      expect(run.timings).toContain('"code":0,"name":"scrub"');
-    },
-    TEST_TIMEOUT_MS
-  );
-});
+  describe("gate failure events", (): void => {
+    it.each(cases)(
+      "records only the decisive $mode failure",
+      async (scenario): Promise<void> => {
+        const { code, mode, name, stderr } = scenario;
+        const run = await runCheck(scenario);
+        expect(run.exit).toBe(1);
+        expect(run.stderr).toContain(stderr);
+        expect(run.calls.trimEnd()).toBe(expectedCall(scenario));
+        expect(
+          run.timings
+            .split("\n")
+            .filter((line): boolean => line.includes(`"name":"${name}"`))
+        ).toStrictEqual([
+          expect.stringContaining(`"code":${code},"name":"${name}"`),
+        ]);
+        const hasInterruptedSiblingTiming =
+          mode === "cancel" && run.timings.includes('"name":"fallow"');
+        expect(hasInterruptedSiblingTiming).toBe(false);
+      },
+      TEST_TIMEOUT_MS
+    );
+  });
+};
+export { runCheck, TEST_TIMEOUT_MS };
