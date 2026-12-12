@@ -74,8 +74,8 @@ agent-service/naming-migration.ts adapter owns store steps internally. No second
 | N3   | Rename memory/decisions.jsonl to requests-for-owner.jsonl. Map typed desk roles in asker and after.agent, including ledger.jsonl.                                                                                                                                                                                                                                                                                                                                | Preserve line order, evidence, IDs and free text. Retirement rebuilds affected indexes and remaps cursors at the same processed line boundary. No reprocessing or sends. |
 | N4   | Naming maps network_reach.state ok to unknown in chat-changes.sqlite, retaining reads and why. In usage summaries only, map billed, equivalent and reported to meteredUsageCost, estimatedListPriceCost and hasCompleteCostData respectively. Map decision to requestForOwner in request payloads and requestId in contested inputs. Map desk_off, desk_unreachable, desk_accepted and desk_full to the agent_service prefix. Naming owns the iOS changes below. | Never infer readiness, cost or consent. Reject stale approvals and prevent duplicate sends. Check both wire and persisted fixtures.                                      |
 
-Naming owns the additions below on isolated snapshots before the joint switch. Neither row
-authorizes live conversion.
+Naming owns these additions on isolated snapshots before the joint switch. Live conversion still
+requires approval.
 
 - N2 changes the `event.name` prefix from `decision.` to `requestForOwner.` for the exact
   suffixes `answered`, `lapsed`, `withdrawn`, `revision_asked` and `sent_back`. Preserve assignment
@@ -86,6 +86,12 @@ authorizes live conversion.
   including when a missing owner delays cursor advancement. Compare pending, consumed and dropped
   rows by ID. Repeated conversion and the first poll after restart must neither skip nor replay
   events, including an answer received while helpers were stopped.
+- N3 renames `after.complaint.decision` to `after.complaint.requestForOwner` only on agent-service
+  `ask` entries in `memory/ledger.jsonl`. Verify the actor against the source version before mapping
+  `desk` to `agent_service`. Reject mismatched actors or conflicting keys. Preserve explicit null
+  and the entire captured object, including nested field names. Leave other complaint fields and
+  historical IDs and hashes unchanged. Test upgrade, repeat and restore against the original
+  capture. A conflict must stop staging without changing the source.
 - N4 converts each `byProvider` row in `state/spending/<day>.json`. Map `basis` values `billed`
   to `meteredUsageCost` and `equivalent` to `estimatedListPriceCost`. Rename `reported` to
   `hasCompleteCostData` without inferring completeness from amounts. Preserve unknown costs,
