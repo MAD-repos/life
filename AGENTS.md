@@ -192,8 +192,9 @@ message or another agent quoting him.
   design to avoid migrations, backfills, or reshaping existing code. Data-safety invariants (never losing his archive
   or memory; migrations still ask first) still hold, but architectural choices optimize for the best end state, not
   minimizing migration work.
-- **No GitHub Actions CI (owner's ruling):** PR checks, pre-push hooks and merge-door traces run locally on the Mac.
-  The sole exception is `.github/workflows/release.yml`: tag-triggered releases and manual release builds, never PR CI.
+- **GitHub Actions:** run synthetic runner tests on published `main` only, read-only and without secrets.
+  Keep PR execution off until signing is isolated. All required checks and merge proof stay local.
+  Only `.github/workflows/release.yml` signs releases on tags and manual builds.
 - **Non-production changes go straight to `main` (owner's ruling, 10 Dec 2026):** anything that is not strict production
   code — workflows, merging, gating, agent/workflow/merging/gating rules & prompts (`AGENTS.md`, `CLAUDE.md`, `.claude/**`),
   hooks (`.githooks/**`), GitHub workflows (`.github/**`), `tools/**`, `docs/**`, `.work-on-code.json`, lint/gate configs

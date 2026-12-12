@@ -1,4 +1,4 @@
-# Speed up parallel delivery in Life [DONE]
+# Speed up parallel delivery in Life [IMPLEMENTING]
 
 Created: 2026-12-13
 Updated: 2026-12-13
@@ -60,6 +60,7 @@ The [outside comparisons](../docs/research/2026-12-13-verification-and-merging/i
 - [x] M9 Verify publication against remote squash · D08. Blocked by: M7. First builder owns scripts/doors/merge-pr.ts and focused door tests for normal, lost-response and mismatch results.
 - [x] M10 Make runner prerequisites portable · D08. Blocked by: M7. Second builder owns check.ts, slow-tests.ts, flaky-tests.ts, run-step.ts, check-scope.ts test selection and focused runner tests for portable temp paths, scheduling and process parsing.
 - [x] M11 Integrate the first batch and check deployment scope · D08. Blocked by: M8, M9, M10. Coordinator runs focused checks and verifies deployment scope.
+- [ ] M12 Reconcile hosted CI policy and test the published runner on Ubuntu · D12. Blocked by: M11.
 
 **D08 · 2026-12-13 · Owner** Ship the ready pieces together with parallel Gemini builders. Gate tooling and builder guidance are direct-main changes under the existing workflow. Keep the live secret boundary, mandatory checks and approval rules intact. Preserve separately gated rollout steps below.
 
@@ -68,6 +69,8 @@ The [outside comparisons](../docs/research/2026-12-13-verification-and-merging/i
 **D10 · 2026-12-13 · Integration** Keep standalone slow and flaky scratch-space tests together. The shared fixture runs for either script. The Mac test suite exercises BSD and GNU process snapshots, recycled PIDs and a simulated non-Darwin scheduler. Neither Docker context had a running daemon. A native Ubuntu test remains necessary before hosted cutover.
 
 **D11 · 2026-12-13 · Verification** A read-only replay against the actual squash of #3128 matched the independently fetched PR head, its tree, parent and trace. The moved-base CLI fixture timed out twice under load at five seconds. It now has the same 30-second budget as the other multi-process door tests. All 16 focused tests passed together. No publication retry or live test merge was needed.
+
+**D12 · 2026-12-13 · Delivery review** Independent verification found Release was the only active workflow. Open the hosted trial on already published main for runner and dependency changes only. No PR trigger, arbitrary ref input, secret, signing step, persisted checkout token, shared build output or merge authority. Compare GNU process discovery and the two synthetic test files against the Mac. Keep automatic publication conditional on observed races and recovery tests. Disabled historical workflow records are retained for audit.
 
 ## Implementation checkpoints after planning
 
@@ -140,9 +143,9 @@ Hosted synthetic CI is selected. Separate decisions remain before removing manda
 
 ## Outcome
 
-First batch only. Personal ownership restored and Actions pinned. Two builders can use the documented single-publisher protocol and local timing trace. The merge command checks the published squash and stops on uncertain results. Runner portability is fixture-tested. Independent delivery verification follows publication.
+First batch only. Personal ownership restored and Actions pinned. Two builders can use the documented single-publisher protocol and local timing trace. The merge command checks the published squash and stops on uncertain results. Runner portability has a dedicated advisory Ubuntu job. Independent delivery verification follows publication.
 
-No automatic queue, hosted PR workflow or removal of local checks. Release isolation and live Ubuntu proof remain open. The campaign remains paused. No throughput improvement has been measured yet.
+No automatic queue, hosted PR workflow or removal of local checks. Release isolation and full cross-platform parity remain open. The campaign remains paused. No throughput improvement has been measured yet.
 
 ## Debt plan
 

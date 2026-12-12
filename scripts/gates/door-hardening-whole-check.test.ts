@@ -8,7 +8,7 @@ import {
 
 const commandFixture = makeCommandHarness();
 
-// Regression case: merge-door-whole-check: the door merges only a head whose tree passed the whole check (owner: no CI).
+// Regression case: merge-door-whole-check: the door merges only a head whose tree passed the whole check.
 test("merge-door-whole-check: the door refuses a head whose tree never passed the whole check", async () => {
   const f = commandFixture();
   try {

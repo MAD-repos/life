@@ -96,7 +96,9 @@ records a ref and title once), the archive after its pass, and the app restarts 
 
 ## The check
 
-No CI: the pre-push hook runs `bun run check`. Diffs touching no strict production code (`isNonProductionOnly` in
+[Portable runner](../.github/workflows/portable.yml) checks GNU process discovery and synthetic runner and tree tests on Ubuntu after relevant pushes to main. It cannot authorize a merge. Disable that workflow to stop the trial without affecting releases or local checks.
+
+The pre-push hook runs `bun run check`. Diffs touching no strict production code (`isNonProductionOnly` in
 `scripts/gates/check-scope.ts`: workflows, merging, gating, agent rules/prompts/skills, hooks, tools, docs, designs, lint
 configs, `apps/design/`, and dev/gating `scripts/`) skip heavy-lane queueing and the apps' checks — even on landing
 pushes — and are cleared to push directly to `main` without a PR or debt review. They run `nonProductionStepsOf`

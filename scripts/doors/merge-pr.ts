@@ -360,7 +360,7 @@ const messagesBetween = (from: string, to: string): string[] => {
 
 /**
  * Why a production head can't merge yet: it lacks the base, or its tree never passed the whole check. The pre-push gate
- * is the merge gate (owner: no CI); a non-production diff skips both (owner, 10 Dec 2026).
+ * is the merge gate; a non-production diff skips both (owner, 10 Dec 2026).
  */
 const readHeadProblems = (
   files: string[],
