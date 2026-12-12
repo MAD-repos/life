@@ -2,10 +2,10 @@
 
 Created: 2026-12-13
 Updated: 2026-12-13
-Branch: t3/legacy-retirement-inventory
+Branch: t3/legacy-retirement-continuation
 Thread: 0295dc10-f950-4997-8f1e-133dbf51a301
 Worktree: t3-6c559316-637a235900185d00
-PRs: [#3126](https://github.com/eric-edouard/life/pull/3126)
+PRs: [#3126](https://github.com/eric-edouard/life/pull/3126), [#3131](https://github.com/eric-edouard/life/pull/3131), [#3132](https://github.com/eric-edouard/life/pull/3132)
 
 ## Objective
 
@@ -17,7 +17,7 @@ never trigger a new send, dispatch or notification. Require proof for each remai
 
 Initial naming landed at baseline 5c88ab2e8. Stored naming reopened under D06. Independent review required two changes, incorporated below. No live conversion.
 Gemini cleared M1 and required changes to M2–M7. D05 incorporates those findings.
-M1 merged in #3126. M2 source inventory recorded. Synthetic B1 refusal and replay pass locally. Production routing remains under M3. Review exact conversion details and obtain approval before stored changes.
+M1 merged in #3126. M2 source inventory recorded. Synthetic B1 refusal and replay merged in #3132. Production routing remains under M3. Review exact conversion details and obtain approval before stored changes.
 Limit each PR to about 1,500 handwritten changed lines and 100 changed test files.
 Split by store or producer/consumer with each intermediate head safe. Keep gates with their change.
 
@@ -92,6 +92,14 @@ Split by store or producer/consumer with each intermediate head safe. Keep gates
 - D16 · 2026-12-13 · #3131 landed at 9ffda01c8. The integrated synthetic rehearsal passed
   through B1, B2 and N2 on the merged base. B1 uses the shared directory checks and verifies
   the prepared database digest after naming. No startup or restore activation.
+
+- D17 · 2026-12-13 · #3132 merged at 56e1ecf5f. Review caught a missing spending cursor for
+  closed assignments with shared references. Keep the first log match for closed history and
+  refuse ambiguous open work. Both paths have regression coverage. Restore and naming share
+  file and directory checks. All 5,541 server tests passed along with voice and repeated tests.
+  At joint integration, pin the historical schema and steps through v5, then run the isolated
+  naming conversion to v6. Use consistent SQLite snapshots after WAL writes. Keep startup off.
+  M2 remains open for the B8 recovery proof under D15. The B6 tests stay with M4.
 
 ## Open questions
 
