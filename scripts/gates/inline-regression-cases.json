@@ -1,5 +1,6 @@
 {
   "active": [
+    "migration-settings-preservation",
     "desk-card-snapshot-shared",
     "pi-session-repair-tail-bounded",
     "action-log-answered-reads-on",
