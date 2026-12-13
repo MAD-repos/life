@@ -10,7 +10,7 @@ const RETIRED_REQUEST_CONSTANT =
 const RETIRED_SYMBOL =
   /\b(?:REQUEST_DECISION|DECISION_TOOLS|ASKS_CARD|DecisionPreview|askCard|askCardAtConnector|askCardOf|readContestedDecision|TestDesk|DeskRead|DoorRole|LifeDeskConfig|DeskHealthFacts|askDesk|reconcileDesk|isDeskOn|runDeskDaemon|doorRoles|DESK_STORE|DOOR_TOOL|DecisionRequest|DecisionOwnerLookup|askDecision|requestDecision|readDecisionPreview|LIFE_DECISIONS|readPacket|isIntegrationWorking)\b/u;
 const RETIRED_TOOL_SYMBOL =
-  /\b(?:readToldAsk|isOnline|readInbox|readThread|askMainSession|readChats|readChatPage|openMatter|OpenMatterInput|writeNotes|readHandedConversation|tellAgent|recordInstruction|setWait|RECORD_INSTRUCTION|TELL_LIFE|tellLife)\b/u;
+  /\b(?:readToldAsk|isOnline|readInbox|readThread|askMainSession|readChats|readChatPage|openMatter|OpenMatterInput|writeNotes|readHandedConversation|tellAgent|recordInstruction|setWait|RECORD_INSTRUCTION|TELL_LIFE|tellLife)\b/iu;
 const JOINED = /(?<lower>[a-z])(?<upper>[A-Z])/gu;
 const STALE_LAYER = /`(?:(?:desk|decisions|door)\/|desk-tests)`/u;
 // Prose can name the service without referencing a tool. Historical case IDs stay stable.
@@ -104,6 +104,7 @@ describe("quoted parameter prose", (): void => {
     const retiredContracts = [
       "func readInbox() {}",
       "api.readThread()",
+      "input: TellLife,",
       "suspend fun askMainSession() {}",
       "// kept while `desk` is set",
       "/** Every registered agent asks as `desk`, its own `agent` tells them apart. */",

@@ -5,7 +5,7 @@ import { matterOpsOf } from "../../../memory/matters/matter-catch";
 import { readInstructionsView } from "../../../memory/reads/instructions-view";
 import { recordToldLife } from "../../../memory/units/record-told-life";
 import { enabledSources } from "../../../memory/units/sources";
-import { TellLife } from "../../../memory/units/told-life";
+import { SaveOwnerWordsToMemoryInput } from "../../../memory/units/told-life";
 import { hostObserverReaders } from "../../matters/observer-readers";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite, writeAuthorizationOf } from "./shared-write";
@@ -79,7 +79,7 @@ export const INSTRUCTION_TOOLS = [READ_INSTRUCTIONS];
 export const SAVE_OWNER_WORDS_TO_MEMORY = sharedWrite({
   access: "reversible",
   allowedAgentRoles: ["main"],
-  input: TellLife,
+  input: SaveOwnerWordsToMemoryInput,
   isHisOnly: true,
   isOffered: () => enabledSources().some((s) => s.toldLife),
   name: "save_owner_words_to_memory",

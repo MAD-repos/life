@@ -17,7 +17,7 @@ import { MEMORY } from "../store/memory-paths";
 export const TOLD_LIFE = join(MEMORY, "told-life.jsonl");
 
 /** `save_owner_words_to_memory`'s arguments, the connector's and the main session's: his words, and the question he answered, if any. */
-export const TellLife = z.object({
+export const SaveOwnerWordsToMemoryInput = z.object({
   asked: z.string().min(1).max(2000).optional(),
   said: z.string().min(1).max(8000),
 });
