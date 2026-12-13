@@ -1,0 +1,27 @@
+{
+  "codeSha256": "3a048cfb7a3d355f27587d61f1cbd83436d344188b1f70b045e61d27c37173fe",
+  "engine": "codex",
+  "file": "answer-first.v2.md",
+  "mode": "live",
+  "model": "gpt-6.3-astra",
+  "outcomes": [
+    {
+      "id": "q4-answer-first-direct-answer",
+      "inputSha256": "df03bf9b8f2a20cb1f5d210ed917d1d2d03dab5429a71b5147bb834ba7a31554",
+      "outputSha256": "b658c9bc6706bdde1776f27d0b4579e4d7ee99b4d0574287986d1cf71e50b8bd",
+      "passed": true,
+      "systemSha256": "222a04e4054377449e27b3f6f8f485c9a2e01956af0c02a529ef1e671a86ce48"
+    },
+    {
+      "id": "q4-answer-first-action-card",
+      "inputSha256": "6224d3f7ecb07c12c2a2a27564b34333dcef1390808b560329f403a9a2719e66",
+      "outputSha256": "3c7179e4c89d7764dd91ee9d817674aa5f6e3a9cf6fe7dfac1cba2692002b259",
+      "passed": true,
+      "systemSha256": "222a04e4054377449e27b3f6f8f485c9a2e01956af0c02a529ef1e671a86ce48"
+    }
+  ],
+  "outputs": "prompts/rechecks/answer-first.calls.json",
+  "outputsSha256": "ff9d1e4788adfd22021c90e2bc41d5583c76968a4a09934dc5b4a193fcefea5e",
+  "promptSha256": "9ac76d8eaa32db2e5a937e7148cb65885e7f5191c3ae81e9905dd7b4b676fdaa",
+  "realCalls": 2
+}

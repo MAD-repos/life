@@ -4,13 +4,12 @@ import { join } from "node:path";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { clock, DAY } from "../../core/clock";
-import { linesOf } from "../../core/files";
+import { linesOf } from "../../core/file-lines";
 import { LOG_DIR, logFileOf } from "../../core/log";
-import { DECISIONS } from "../../memory/decisions/agent-question-lines";
-import {
-  agentQuestionsNow,
-  requestDecision,
-} from "../../memory/decisions/agent-questions";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import type { ToolCall } from "../connector/tool-call";
 import { buildServer } from "./mcp";
 import { lifeServerOf, tool } from "./mcp-tool";
 
@@ -22,9 +21,9 @@ const META = {
   "io.modelcontextprotocol/protocolVersion": "2026-07-28",
 };
 
-test("answer_decision streams its plan and steps on a progress token, and a repeat of the tap (its answer key) writes nothing", async () => {
-  rmSync(DECISIONS, { force: true });
-  const { id } = await requestDecision("planner", {
+test("answer_request_for_owner streams its plan and steps on a progress token, and a repeat of the tap (its answer key) writes nothing", async () => {
+  rmSync(OWNER_REQUESTS, { force: true });
+  const { id } = await submitOwnerRequest("planner", {
     context: "A made-up reason to ask.",
     deadline: new Date(Date.now() + 2 * DAY).toISOString(),
     options: [
@@ -35,8 +34,8 @@ test("answer_decision streams its plan and steps on a progress token, and a repe
     title: "Boiler",
   });
   const listed = spyOn(
-    await import("../../memory/decisions/decisions"),
-    "decisionsNow"
+    await import("../../memory/owner-requests/owner-request-model"),
+    "readRequestsForOwner"
   ).mockImplementation(async () =>
     agentQuestionsNow()
       .filter((d) => d.state === "open")
@@ -44,6 +43,7 @@ test("answer_decision streams its plan and steps on a progress token, and a repe
         (d) =>
           ({
             about: [],
+            cardVersion: "0000000000000000",
             deadline: d.deadline,
             group: "agent question",
             ref: d.id,
@@ -60,15 +60,19 @@ test("answer_decision streams its plan and steps on a progress token, and a repe
           method: "tools/call",
           params: {
             _meta: { ...META, ...meta },
-            arguments: { options: ["yes"], ref: id },
-            name: "answer_decision",
+            arguments: {
+              cardVersion: "0000000000000000",
+              options: ["yes"],
+              ref: id,
+            },
+            name: "answer_request_for_owner",
           },
         }),
         headers: {
           accept: "application/json, text/event-stream",
           "content-type": "application/json",
           "mcp-method": "tools/call",
-          "mcp-name": "answer_decision",
+          "mcp-name": "answer_request_for_owner",
           "mcp-protocol-version": "2026-07-28",
         },
         method: "POST",
@@ -110,7 +114,7 @@ test("answer_decision streams its plan and steps on a progress token, and a repe
     expect(agentQuestionsNow()[0]?.answer?.answerKey).toBe("tap-1");
   } finally {
     listed.mockRestore();
-    rmSync(DECISIONS, { force: true });
+    rmSync(OWNER_REQUESTS, { force: true });
   }
 });
 
@@ -124,7 +128,13 @@ test("the mcp.call line keeps a run of one step (a streamed answer's words) as o
     input: z.object({}),
     name: "repeat",
     run: (_a, call) => {
-      for (const step of ["plan", "words", "words", "words", "done"]) {
+      for (const step of [
+        "recorded",
+        "words",
+        "words",
+        "words",
+        "confirmed",
+      ] as const) {
         call.report({ step });
       }
       return Promise.resolve("ok");
@@ -155,8 +165,16 @@ test("the mcp.call line keeps a run of one step (a streamed answer's words) as o
   expect(
     line.steps.map((x: { count?: number; step: string }) => [x.step, x.count])
   ).toEqual([
-    ["plan", undefined],
+    ["recorded", undefined],
     ["words", 3],
-    ["done", undefined],
+    ["confirmed", undefined],
   ]);
+});
+
+test("progress-step-closed: a step outside ProgressStep does not compile", () => {
+  const steps: unknown[] = [];
+  const call: Pick<ToolCall, "report"> = { report: (p) => steps.push(p) };
+  // @ts-expect-error "plann" is no step: tsc fails here when the union stops being closed.
+  call.report({ step: "plann" });
+  expect(steps).toHaveLength(1);
 });

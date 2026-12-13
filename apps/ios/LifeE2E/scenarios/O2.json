@@ -1,0 +1,21 @@
+{
+  "name": "Answer offline",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/draft.json"
+      }
+    },
+    {
+      "up": [],
+      "offline": true
+    }
+  ],
+  "answers": [],
+  "items": [
+    "dec_000000000001"
+  ]
+}

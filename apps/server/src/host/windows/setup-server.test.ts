@@ -1,7 +1,11 @@
 import { afterAll, expect, test } from "bun:test";
-import { isLoopbackOrigin, phonePairProblemOf } from "../http/http";
-import { localKey } from "../http/local-key";
-import { openInBrowser, type SetupRunner } from "./children";
+import {
+  isLoopbackOrigin,
+  phonePairProblemOf,
+} from "../connector/connector-http";
+import { localKey } from "../connector/local-key";
+import type { SetupRunner } from "./children";
+import { openInBrowser } from "./children";
 import { isSetupCommand, serveSetup } from "./setup-server";
 
 // Setup's page on Windows: its own address (`Host`), the local key and the page's origin, and the one list of commands it
@@ -55,12 +59,15 @@ test("the app's answer and the settings come back as JSON, with the key", async 
     supervised: string[][];
   };
   expect(Object.keys(app).toSorted()).toEqual([
+    "gatewayFingerprint",
     "nightlyEveryMinutes",
     "openAtLogin",
     "owner",
     "phonePairProblem",
     "phonePaired",
     "restartAfterSeconds",
+    "settingsFingerprint",
+    "setup",
     "started",
     "status",
     "supervised",
@@ -133,13 +140,16 @@ test("setup runs these commands and no others", () => {
       "+15550000000",
     ],
     ["ai", "openrouter"],
+    ["ai", "codex"],
+    ["sign-in", "codex"],
+    ["init", "--name", "Sam", "--engine", "codex"],
     ["sign-in", "claude", "install"],
     ["sign-in", "claude"],
     ["sign-in", "openrouter"],
     ["voice", "key", "elevenLabsKey"],
     ["voice", "status"],
     ["voice", "start"],
-    ["voice", "language-mode", "scribe"],
+    ["setup-languages", JSON.stringify(["English", "Thai"])],
     ["connect-google", "sam@example.com"],
     ["backup", "folders"],
     ["backup", "start", "C:\\Users\\Sam\\OneDrive\\Life"],
@@ -158,6 +168,10 @@ test("setup runs these commands and no others", () => {
     ["sign-in", "openai"],
     ["voice", "key", "openaiKey"],
     ["voice", "language-mode", "auto"],
+    ["voice", "language-mode", "scribe"],
+    ["setup-languages", "[]"],
+    ["setup-languages", JSON.stringify(["Bogus"])],
+    ["setup-languages", JSON.stringify(["English"]), "extra"],
     ["voice", "language-mode", "local"],
     ["voice", "language-mode", "speech"],
     ["backup"],
@@ -280,16 +294,20 @@ test("setup server invokes onMutate after mutating commands and skips read-only 
 
 test("setup serves setup.js and every module it imports as JavaScript", async () => {
   const results = await Promise.all(
-    ["/setup.js", "/setup-run.js", "/setup-state.js", "/setup-steps.js"].map(
-      async (path) => {
-        const res = await fetch(at(path));
-        return {
-          length: (await res.text()).length,
-          status: res.status,
-          type: res.headers.get("content-type"),
-        };
-      }
-    )
+    [
+      "/setup.js",
+      "/setup-run.js",
+      "/setup-state.js",
+      "/setup-steps.js",
+      "/setup-catalog.js",
+    ].map(async (path) => {
+      const res = await fetch(at(path));
+      return {
+        length: (await res.text()).length,
+        status: res.status,
+        type: res.headers.get("content-type"),
+      };
+    })
   );
   for (const r of results) {
     expect(r.status).toBe(200);

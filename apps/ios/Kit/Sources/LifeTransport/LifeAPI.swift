@@ -1,0 +1,430 @@
+import LifeWire
+import Foundation
+import Wire
+
+/// Connector operations and their wire names. Cache original JSON, decode with JSONDecoder.wire and pass ifNot on versioned reads.
+public protocol LifeAPI: Sendable {
+    /// The card a push names, from `target` (nil: the Life paired now).
+    func readPendingOwnerRequests(pushId: String, for target: PairingTarget) async throws -> String
+    func readDesignCatalog(ifNot: String?) async throws -> VersionedReadResponse<DesignCatalog>
+    /// A page of his thread, newest 3 days first (`before`: the page `earlier` named); `ifNot` the version held.
+    func readLifeConversation(before: String?, ifNot: String?) async throws -> VersionedReadResponse<ThreadRead>
+    /// What a `life:` link names, opened by its ref from `target` (nil: the Life paired now).
+    func fetch(_ ref: String, for target: PairingTarget) async throws -> String
+    /// The pictures these ids name (a party's `picture.id`), at most 64 (`PictureCache`).
+    func readPeopleAndOrganizationPictures(_ ids: [String]) async throws -> PersonPictures
+    /// A matter in full (`read_matter`), as `Matter`: its page, from `target` (nil: the Life paired now).
+    func readMatter(_ id: String, for target: PairingTarget) async throws -> String
+    /// His directory: everyone with a page, as `PeopleList` (`read_people_and_organizations` with no name).
+    func readPeople(ifNot: String?) async throws -> VersionedReadResponse<PeopleList>
+    /// What he can turn on and where each stands (`read_integrations`), for the onboarding.
+    func readIntegrations() async throws -> VersionedReadResponse<IntegrationList>
+    /// His settings (`read_settings`), as `SettingsView`.
+    func readSettings(ifNot: String?) async throws -> VersionedReadResponse<SettingsView>
+    /// His tap on a setting (`change_setting`): each as it now stands.
+    func changeSetting(_ request: SettingChangeRequest) async throws -> String
+    /// His instructions (`read_instructions`), with the lines replaced or ended when `history`.
+    func readInstructions(history: Bool, ifNot: String?) async throws -> VersionedReadResponse<InstructionsView>
+    /// His instruction from the screen (`apply_owner_instruction`, `via` `tap`).
+    func applyOwnerInstruction(_ request: InstructionRequest) async throws -> String
+    /// His Delete of an instruction (`delete_from_memory` on its id): a preview, then the write on its `confirm`.
+    func deleteInstruction(_ id: String, said: String) async throws -> String
+    /// His tap on a Mac step: it opens on his Mac (`open_mac_setup_step`).
+    func openMacSetupStep(_ step: String) async throws -> String
+    /// His revoke of a paired app, after "Are you sure?" (`revoke_paired_app`).
+    func revokePairedApp(_ client: String, confirmed: Bool) async throws -> String
+    /// A thread basic set, or the last change undone (`change_design`).
+    func changeDesign(_ change: DesignChange) async throws -> String
+    /// One change of his own entry, his goals or what Life may keep (`change_directory_entry`).
+    func changeDirectoryEntry(_ change: DirectoryEntryChange) async throws -> String
+    func readRegisteredAgents(ifNot: String?) async throws -> VersionedReadResponse<RegisteredAgents>
+    func changeRegisteredAgent(_ change: AgentSettingChange) async throws -> String
+
+    /// His answer, to the Life it was decided for (`target`) and no other.
+    func answerRequestForOwner(
+        _ answer: AnswerRequest, answerKey: String, for target: PairingTarget,
+        onProgress: @escaping @Sendable (Data) -> Void
+    ) async throws -> String
+    /// His Remove (`isOn` false) or Undo (`isOn` true) of one, from `target`.
+    func removeOrRestoreLifeAppointment(_ id: String, isOn: Bool, for target: PairingTarget) async throws -> String
+    /// Set the next actor on `target` to the owner when `isHis`, otherwise Life (`correct_memory`, `matter-holder`).
+    func holdMatter(_ id: String, isHis: Bool, for target: PairingTarget) async throws -> String
+    /// Mark the matter done or dropped on `target`, ending all open steps (`correct_memory`, `outdated`).
+    func closeMatter(_ id: String, isDropped: Bool, for target: PairingTarget) async throws -> String
+    /// `ask_life` streams progress until the answer, and also handles Stop, reactions and presence.
+    func askLife(
+        _ request: MainSessionRequest, answerKey: String?, onProgress: @escaping @Sendable (Data) -> Void
+    ) async throws -> String
+    /// Upload bytes to `target` for the next ask (`POST /files`) and return their file ID.
+    func uploadFile(_ data: Data, type: String, for target: PairingTarget) async throws -> String
+    /// The bytes of a file an entry of his thread shows (`GET /files/<id>`), bound to `target`.
+    func readFile(_ id: String, for target: PairingTarget) async throws -> Data
+    /// The bytes of the `index`th file of card `card`'s draft (`GET /files/<card>/<index>`), bound to `target`.
+    func readCardFile(_ card: String, index: Int, for target: PairingTarget) async throws -> Data
+    /// A chat file's bytes in one form (`GET /chat-files/<token>?form=`), from the Life paired now.
+    func readChatFile(token: String, form: ChatFileForm) async throws -> Data
+    func clearChatFileCache()
+
+    /// His chats as Messaging lists them (`read_chat_list`), as `ChatList`: archived ones or the others, one row per person
+    /// (`merged`), only these networks (`sources`, nil: all), before `earlier`; `ifNot` the version held.
+    func readChatList(archived: Bool, before: String?, ifNot: String?, merged: Bool, sources: [String]?)
+        async throws -> VersionedReadResponse<ChatList>
+    /// One chat page (`read_messaging_chat_page`), as `ChatPage`: the newest, or before or after a cursor, or around a message.
+    func readMessagingChatPage(
+        _ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?
+    )
+        async throws -> ChatPage
+    /// His messages matching `q` (`search_chat_messages`), as `ChatSearch`, before `earlier`, only these networks.
+    func searchChatMessages(q: String, before: String?, sources: [String]?) async throws -> ChatSearch
+    /// Every version of an edited message (`read_message_versions`), as `MessageVersions`.
+    func readMessageVersions(message: MessageRef) async throws -> VersionedReadResponse<MessageVersions>
+    /// His Life-only marks changed (`change_local_chat_state`), as `ChatMarksResult`.
+    func changeLocalChatState(_ change: ChatMarksChange) async throws -> String
+    /// Set one messaging signal by network with `change_setting` and return `ChatSignalsResult`.
+    func changeSetting(_ signal: ChatSignal, sources: [String: Bool]) async throws -> String
+    /// Poll chat changes from cursor or now. Allow 15 seconds beyond the requested wait.
+    func pollChatChanges(cursor: String?, wait: Duration) async throws -> ChatChangedPoll
+    /// Perform one chat action without message content (`act_in_chat`).
+    func actInChat(_ act: ChatAct) async throws -> String
+    /// A chat voice note's words with their times (`read_voice_note_transcript`), as `VoiceNoteWords`.
+    func readVoiceNoteTranscript(message: MessageRef) async throws -> VoiceNoteWords
+    /// His `text` in `into` (BCP 47) as he writes in `chat` (`adapt_message_to_chat_language`, his provider), as `TranslatedText`.
+    func adaptMessageToChatLanguage(_ text: String, into: String, chat: ChatRef) async throws -> TranslatedText
+    /// Life's quick suggestions for `chat` (`read_quick_suggestions`), as `QuickSuggestions`.
+    func readQuickSuggestions(chat: ChatRef) async throws -> QuickSuggestions
+    /// Read suggestions from the pairing that received the push.
+    func readQuickSuggestions(pushId: String, for target: PairingTarget) async throws -> QuickSuggestions
+    /// Submit the owner's message to the chosen pairing and return its reference and version.
+    func submitOwnerComposedMessage(_ card: OwnerComposedMessage, for target: PairingTarget) async throws
+        -> OwnerMessageSubmission
+    /// This install's App Attest proof for its Mac's web address, or nil to ask what to prove (`POST /web-address/proof`),
+    /// bound to `target`.
+    func webAddressProof(_ proof: WebAddressProof.Proof?, for target: PairingTarget) async throws
+        -> WebAddressProof.Answer
+}
+
+public struct MCPLifeAPI: LifeAPI {
+    let client: MCPClient
+
+    public init(client: MCPClient) {
+        self.client = client
+    }
+
+    /// Only the card a push names (none once answered), with the inbox's counts: what a notification reads.
+    public func readPendingOwnerRequests(pushId: String, for target: PairingTarget) async throws -> String {
+        try await readPendingOwnerRequests(pushId: pushId, for: target, timeout: nil)
+    }
+    /// Notification-extension read of a push's card with a custom timeout budget (within iOS's ~28 s window).
+    public func readPendingOwnerRequests(pushId: String, for target: PairingTarget, timeout: TimeInterval?) async throws
+        -> String
+    {
+        try await client.call("read_pending_owner_requests", ["pushId": pushId], for: target, timeout: timeout)
+    }
+    public func readDesignCatalog(ifNot: String?) async throws -> VersionedReadResponse<DesignCatalog> {
+        try await VersionedReadResponse.decoded(
+            try await client.call("read_design_catalog", ifNot.map { ["ifNot": $0] } ?? [:]),
+            parse: DesignCatalog.parsed)
+    }
+    public func readLifeConversation(before: String?, ifNot: String?) async throws -> VersionedReadResponse<ThreadRead>
+    {
+        let arguments: [String: String] = ["before": before, "ifNot": ifNot].compactMapValues { $0 }
+        return try await VersionedReadResponse.decoded(
+            try await client.call("read_life_conversation", arguments), parse: ThreadRead.parsed)
+    }
+    public func fetch(_ ref: String, for target: PairingTarget) async throws -> String {
+        try await client.call("fetch", ["id": ref], for: target)
+    }
+    public func readPeopleAndOrganizationPictures(_ ids: [String]) async throws -> PersonPictures {
+        try await decodeWire(
+            try await client.call("read_people_and_organization_pictures", ["ids": ids]), as: PersonPictures.self)
+    }
+    public func readMatter(_ id: String, for target: PairingTarget) async throws -> String {
+        try await client.call("read_matter", ["id": id], for: target)
+    }
+    public func readPeople(ifNot: String?) async throws -> VersionedReadResponse<PeopleList> {
+        try await VersionedReadResponse.decoded(
+            try await readPages("read_people_and_organizations", field: "people", ifNot: ifNot),
+            parse: PeopleList.parsed)
+    }
+    public func readIntegrations() async throws -> VersionedReadResponse<IntegrationList> {
+        try await VersionedReadResponse.decoded(
+            try await client.call("read_integrations", [String: String]()), parse: IntegrationList.parsed)
+    }
+    public func readSettings(ifNot: String?) async throws -> VersionedReadResponse<SettingsView> {
+        try await VersionedReadResponse.decoded(
+            try await client.call("read_settings", ReadPageRequest(ifNot: ifNot)), parse: SettingsView.parsed)
+    }
+    public func changeSetting(_ request: SettingChangeRequest) async throws -> String {
+        try await client.call("change_setting", request)
+    }
+    public func readInstructions(history: Bool, ifNot: String?) async throws -> VersionedReadResponse<InstructionsView>
+    {
+        try await VersionedReadResponse.decoded(
+            try await readPages("read_instructions", field: "history", ifNot: ifNot, history: history),
+            parse: InstructionsView.parsed)
+    }
+    public func applyOwnerInstruction(_ request: InstructionRequest) async throws -> String {
+        try await client.call("apply_owner_instruction", request)
+    }
+    public func deleteInstruction(_ id: String, said: String) async throws -> String {
+        struct Deletion: Encodable, Sendable {
+            let refs: [String]
+            let said: String
+            var confirm: String?
+        }
+        struct Preview: Decodable { let confirm: String }
+        var deletion = Deletion(refs: [id], said: said)
+        let preview = try await client.call("delete_from_memory", deletion)
+        deletion.confirm = try JSONDecoder.json().decode(Preview.self, from: Data(preview.utf8)).confirm
+        return try await client.call("delete_from_memory", deletion)
+    }
+
+    public func openMacSetupStep(_ step: String) async throws -> String {
+        try await client.call("open_mac_setup_step", ["step": step])
+    }
+    public func revokePairedApp(_ client: String, confirmed: Bool) async throws -> String {
+        struct Revoke: Encodable, Sendable {
+            let client: String
+            let confirmed: Bool
+        }
+        return try await self.client.call("revoke_paired_app", Revoke(client: client, confirmed: confirmed))
+    }
+    public func changeDesign(_ change: DesignChange) async throws -> String {
+        try await client.call("change_design", ["change": change])
+    }
+    public func changeDirectoryEntry(_ change: DirectoryEntryChange) async throws -> String {
+        try await client.call("change_directory_entry", change)
+    }
+    public func readRegisteredAgents(ifNot: String?) async throws -> VersionedReadResponse<RegisteredAgents> {
+        try await VersionedReadResponse.decoded(
+            try await readPages("read_registered_agents", field: "agents", ifNot: ifNot), parse: RegisteredAgents.parsed
+        )
+    }
+    public func changeRegisteredAgent(_ change: AgentSettingChange) async throws -> String {
+        try await client.call("change_registered_agent", change)
+    }
+
+    @preconcurrency
+    public func answerRequestForOwner(
+        _ answer: AnswerRequest, answerKey: String, for target: PairingTarget,
+        onProgress: @escaping @Sendable (Data) -> Void
+    ) async throws -> String {
+        try await client.call(
+            "answer_request_for_owner", answer, answerKey: answerKey, for: target, onProgress: onProgress)
+    }
+
+    public func readAppointment(
+        _ key: AppointmentKey, for target: PairingTarget, timeout: TimeInterval? = nil
+    ) async throws -> String {
+        let arguments =
+            switch key {
+            case .pushId(let id): ["pushId": id]
+            case .appointment(let id): ["appointment": id]
+            }
+        return try await client.call("read_life_calendar_appointment", arguments, for: target, timeout: timeout)
+    }
+
+    public func removeOrRestoreLifeAppointment(
+        _ appointment: String, isOn: Bool, for target: PairingTarget
+    ) async throws -> String {
+        try await client.call(
+            "remove_or_restore_life_appointment", ["action": isOn ? "restore" : "remove", "appointment": appointment],
+            for: target)
+    }
+
+    public func holdMatter(
+        _ id: String, isHis: Bool, for target: PairingTarget
+    ) async throws -> String {
+        let correction = ["kind": "matter-holder", "matter": id, "holder": isHis ? "owner" : "life"]
+        return try await client.call(
+            "correct_memory", MatterCorrection(correction: correction), for: target)
+    }
+
+    public func closeMatter(
+        _ id: String, isDropped: Bool, for target: PairingTarget
+    ) async throws -> String {
+        var correction = ["kind": "outdated", "matter": id]
+        if isDropped { correction["outcome"] = "dropped" }
+        return try await client.call(
+            "correct_memory", MatterCorrection(correction: correction), for: target)
+    }
+
+    @preconcurrency
+    public func askLife(
+        _ request: MainSessionRequest, answerKey: String?, onProgress: @escaping @Sendable (Data) -> Void
+    ) async throws -> String {
+        // Even his presence takes the stream's 15 s idle limit: a cold session opens in about 8.
+        try await client.call("ask_life", request, answerKey: answerKey, onProgress: onProgress)
+    }
+
+    public func uploadFile(_ data: Data, type: String, for target: PairingTarget) async throws -> String {
+        try await client.uploadFile(data, type: type, for: target)
+    }
+
+    public func readFile(_ id: String, for target: PairingTarget) async throws -> Data {
+        try await client.readFile(id, for: target)
+    }
+
+    public func readCardFile(_ card: String, index: Int, for target: PairingTarget) async throws -> Data {
+        try await client.readCardFile(card, index: index, for: target)
+    }
+
+    public func clearChatFileCache() { client.clearChatFileCache() }
+
+    /// Kept out of `LifeConnection`: a slow file is not a sleeping Mac.
+    public func readChatFile(token: String, form: ChatFileForm) async throws -> Data {
+        try await client.readChatFile(token, form: form)
+    }
+
+    public func readChatList(
+        archived: Bool, before: String?, ifNot: String?, merged: Bool, sources: [String]?
+    ) async throws -> VersionedReadResponse<ChatList> {
+        try await VersionedReadResponse.decoded(
+            try await client.call(
+                "read_chat_list",
+                ChatListArguments(
+                    archived: archived ? true : nil, before: before, ifNot: ifNot, merged: merged ? true : nil,
+                    sources: sources)), parse: ChatList.parsed)
+    }
+
+    public func readMessagingChatPage(
+        _ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?
+    ) async throws -> ChatPage {
+        var arguments = ChatPageArguments(before: before, after: after, around: around, limit: limit)
+        switch target {
+        case .chat(let chat): arguments.chat = chat
+        case .person(let person): arguments.person = person
+        }
+
+        return try await decodeWire(try await client.call("read_messaging_chat_page", arguments), as: ChatPage.self)
+    }
+
+    public func searchChatMessages(q: String, before: String?, sources: [String]?) async throws -> ChatSearch {
+        try await decodeWire(
+            try await client.call("search_chat_messages", ChatSearchArguments(q: q, before: before, sources: sources)),
+            as: ChatSearch.self)
+    }
+
+    public func readMessageVersions(message: MessageRef) async throws -> VersionedReadResponse<MessageVersions> {
+        try await VersionedReadResponse.decoded(
+            try await client.call("read_message_versions", ["message": message]), parse: MessageVersions.parsed)
+    }
+
+    public func changeLocalChatState(_ change: ChatMarksChange) async throws -> String {
+        try await client.call("change_local_chat_state", change)
+    }
+
+    public func changeSetting(_ signal: ChatSignal, sources: [String: Bool]) async throws -> String {
+        try await client.call("change_setting", SignalChange(changes: [.init(key: signal.settingKey, value: sources)]))
+    }
+
+    public func pollChatChanges(cursor: String?, wait: Duration) async throws -> ChatChangedPoll {
+        try await decodeWire(
+            try await client.poll("chat.changed", cursor: cursor, wait: wait), as: ChatChangedPoll.self)
+    }
+
+    public func actInChat(_ act: ChatAct) async throws -> String {
+        try await client.call("act_in_chat", act)
+    }
+
+    public func readVoiceNoteTranscript(message: MessageRef) async throws -> VoiceNoteWords {
+        try await decodeWire(
+            try await client.call("read_voice_note_transcript", ["message": message]), as: VoiceNoteWords.self)
+    }
+
+    public func adaptMessageToChatLanguage(_ text: String, into: String, chat: ChatRef) async throws -> TranslatedText {
+        try await decodeWire(
+            try await client.call(
+                "adapt_message_to_chat_language", ["chat": chat.description, "into": into, "text": text]),
+            as: TranslatedText.self)
+    }
+
+    public func readQuickSuggestions(chat: ChatRef) async throws -> QuickSuggestions {
+        try await decodeWire(
+            try await client.call("read_quick_suggestions", ["chat": chat]), as: QuickSuggestions.self)
+    }
+
+    public func webAddressProof(
+        _ proof: WebAddressProof.Proof?, for target: PairingTarget
+    ) async throws -> WebAddressProof.Answer {
+        try await client.webAddressProof(proof, for: target)
+    }
+
+    public func readQuickSuggestions(pushId: String, for target: PairingTarget) async throws -> QuickSuggestions {
+        try await readQuickSuggestions(pushId: pushId, for: target, timeout: nil)
+    }
+
+    public func readQuickSuggestions(
+        pushId: String, for target: PairingTarget, timeout: TimeInterval?
+    ) async throws -> QuickSuggestions {
+        try await decodeWire(
+            try await client.call("read_quick_suggestions", ["pushId": pushId], for: target, timeout: timeout),
+            as: QuickSuggestions.self)
+    }
+
+    public func submitOwnerComposedMessage(_ card: OwnerComposedMessage, for target: PairingTarget) async throws
+        -> OwnerMessageSubmission
+    {
+        try await decodeWire(
+            try await client.call("submit_request_for_owner", ["typed": card], for: target),
+            as: OwnerMessageSubmission.self)
+    }
+}
+
+/// `read_chat_list`'s arguments, each absent while unset.
+private struct ChatListArguments: Encodable {
+    let archived: Bool?
+    let before: String?
+    let ifNot: String?
+    let merged: Bool?
+    let sources: [String]?
+}
+
+/// `read_messaging_chat_page`'s arguments: one of `chat` and `person`, at most one of `before`, `after` and `around`.
+private struct ChatPageArguments: Encodable {
+    var chat: ChatRef?
+    var person: String?
+    let before: String?
+    let after: String?
+    let around: MessageRef?
+    let limit: Int?
+}
+
+/// `change_setting`'s arguments for one signal's whole value.
+private struct SignalChange: Encodable {
+    struct Change: Encodable {
+        let key: String
+        let value: [String: Bool]
+    }
+
+    let changes: [Change]
+}
+
+/// `search_chat_messages`' arguments.
+private struct ChatSearchArguments: Encodable {
+    let q: String
+    let before: String?
+    let sources: [String]?
+}
+
+/// `correct_memory`'s arguments for a correction on a whole matter.
+private struct MatterCorrection: Encodable {
+    let kind = "memory"
+    let correction: [String: String]
+}
+
+/// `correct_memory`'s answer to a `matter-holder` word: the revision Life wrote, none when it changed nothing (his take
+/// of a matter already his).
+public struct MatterHolderAnswer: Decodable, Sendable {
+    private struct Revision: Decodable {}
+    private let done: [Revision]
+
+    /// Whether the word moved the matter, from Life's answer `text`; unreadable, it did not.
+    public static func isWritten(_ text: String) -> Bool {
+        (try? JSONDecoder.json().decode(Self.self, from: Data(text.utf8)))?.done.isEmpty == false
+    }
+}
+
+extension LifeAPI {
+    public func clearChatFileCache() {}
+}

@@ -1,0 +1,88 @@
+import LifeTransport
+import LifeWire
+
+// His taps on Settings: a setting through `change_setting`, an instruction through `apply_owner_instruction` or
+// `delete_from_memory`, a Mac step, a paired app, a thread basic, his directory, his agents. Each read again after, so
+// the screen shows what Life holds; a failure is Life's reason in words.
+extension LifeStore {
+    /// His tap on `setting`: `value` (null: its default), `confirmed` once he said "Are you sure?". Nil when done, else
+    /// why not.
+    func changeSetting(_ setting: Setting, to value: SettingValue, confirmed: Bool) async -> String? {
+        await write({
+            try await $0.changeSetting(SettingChangeRequest(key: setting.key, value: value, confirmed: confirmed))
+        }) {
+            await self.refreshSettings()
+        }
+    }
+
+    /// The phone's own picks Life doesn't hold yet (`SettingsView.phoneChanges`), written up together. Nil when done or
+    /// there was nothing to write, else why not.
+    func changePhoneSettings(to local: PhoneSettingValues, onlyUnset: Bool) async -> String? {
+        if settings.value == nil { await refreshSettings() }
+        guard let changes = settings.value?.phoneChanges(to: local, onlyUnset: onlyUnset), !changes.isEmpty else {
+            return nil
+        }
+        return await write({ try await $0.changeSetting(SettingChangeRequest(changes: changes)) }) {
+            await self.refreshSettings()
+        }
+    }
+
+    /// His instruction from the screen. Nil when done, else why not.
+    func applyOwnerInstruction(_ request: InstructionRequest) async -> String? {
+        await write({ try await $0.applyOwnerInstruction(request) }) { await self.refreshInstructions() }
+    }
+
+    /// His Delete of an instruction, `said` the line's own words. Nil when done, else why not.
+    func deleteInstruction(_ id: String, said: String) async -> String? {
+        await write({ try await $0.deleteInstruction(id, said: said) }) { await self.refreshInstructions() }
+    }
+
+    /// His tap on a Mac step: it opens on his Mac, and reads `waiting` until it changes.
+    func openMacSetupStep(_ step: String) async -> String? {
+        await write({ try await $0.openMacSetupStep(step) }) { await self.refreshSettings() }
+    }
+
+    /// His revoke of a paired app, after "Are you sure?".
+    func revokePairedApp(_ client: String) async -> String? {
+        await write({ try await $0.revokePairedApp(client, confirmed: true) }) { await self.refreshSettings() }
+    }
+
+    /// A thread basic set, all reset in one step, or the last change undone; the thread draws the catalog read after.
+    func changeDesign(_ change: DesignChange) async -> String? {
+        await write({ try await $0.changeDesign(change) }) { await self.refreshDesignCatalog() }
+    }
+
+    /// One change of his profile (his own entry, his goals, what Life may keep).
+    func changeDirectoryEntry(_ change: DirectoryEntryChange) async -> String? {
+        await write({ try await $0.changeDirectoryEntry(change) }) { await self.refreshSettings() }
+    }
+
+    /// His tap on an agent's page: its status, runtime or model. Returns the decoded agent service result (including a
+    /// `hand_over` ask receipt id) or Life's refusal reason.
+    func changeRegisteredAgent(_ change: AgentSettingChange) async -> (result: AgentChangeResult?, failure: String?) {
+        if let why = whyOutOfReach { return (nil, why) }
+        let result: AgentChangeResult?
+        do {
+            result = AgentChangeResult.parsed(try await api.changeRegisteredAgent(change))
+        } catch {
+            await refreshRegisteredAgents()
+            return (nil, MCPError.of(error).reason)
+        }
+        await refreshRegisteredAgents()
+        return (result, nil)
+    }
+
+    private func write(_ call: @Sendable (any LifeAPI) async throws -> String, then reread: () async -> Void) async
+        -> String?
+    {
+        if let why = whyOutOfReach { return why }
+        do {
+            _ = try await call(api)
+        } catch {
+            await reread()
+            return MCPError.of(error).reason
+        }
+        await reread()
+        return nil
+    }
+}

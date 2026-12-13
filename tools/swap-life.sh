@@ -1,27 +1,85 @@
 #!/bin/zsh
-# Gated swap: keep the previous app, roll back if the helpers don't come up or crash-loop in the first 90 s.
+# Gated swap: keep the previous app, roll back if the helpers don't come up in 10 min or crash-loop in their first 90 s.
 NEW=$1
-LOG="$HOME/Library/Application Support/Life/state/log/$(date -u +%Y-%m-%d).jsonl"
+EXPECTED=$(plutil -extract CFBundleVersion raw -o - "$NEW/Contents/Info.plist") || exit 1
+[[ -n $EXPECTED ]] || exit 1
+# Overridable for its test (scripts/release/swap-life.test.ts), which also stubs osascript, pkill, pgrep, open and sleep.
+APPS=${LIFE_APPS_DIR:-/Applications}
+LOGS=${LIFE_LOG_DIR:-"$HOME/Library/Application Support/Life/state/log"}
+PREVIOUS=$(plutil -extract CFBundleVersion raw -o - "$APPS/Life.app/Contents/Info.plist") || exit 1
+[[ -n $PREVIOUS ]] || exit 1
+MACHINE="$HOME/Library/Application Support/Life"
+previous_service=agent-service
+[[ -d "$MACHINE/state/desk" ]] && previous_service=desk
+helpers_ready() {
+  local service=$1 key=agentService h off
+  [[ "$service" = desk ]] && key=desk
+  for h in archive watch; do
+    pgrep -f "Life.app/Contents/Helpers/life ${h}([[:space:]]|$)" >/dev/null || return 1
+  done
+  off=$(plutil -extract "$key.off" raw -o - "$MACHINE/state/settings.json" 2>/dev/null)
+  [[ "$off" = true || "$off" = 1 ]] && return 0
+  pgrep -f "Life.app/Contents/Helpers/life ${service}([[:space:]]|$)" >/dev/null
+}
+had_backup=0
+[[ -d "$MACHINE/naming-backup" ]] && had_backup=1
 rollback() {
+  # An older binary cannot read a partially published or newly upgraded installation.
+  if [[ -e "$MACHINE/naming-in-progress" || ( $had_backup = 0 && -e "$MACHINE/naming-backup" ) ]]; then
+    echo "$1: SWAP_RECOVERY_REQUIRED keeping both apps for data recovery"
+    exit 1
+  fi
   echo "$1: rolling back"
-  osascript -e 'quit app "Life"'; sleep 8; pkill -f "^/Applications/Life.app/Contents/Helpers/life "
-  rm -rf /Applications/Life.app && mv /Applications/Life-previous.app /Applications/Life.app && open /Applications/Life.app
-  exit 1
+  osascript -e 'quit app "Life"'; sleep 8; pkill -f "^$APPS/Life.app/Contents/Helpers/life "
+  if rm -rf $APPS/Life.app && mv $APPS/Life-previous.app $APPS/Life.app && open $APPS/Life.app &&
+    [[ $(plutil -extract CFBundleVersion raw -o - "$APPS/Life.app/Contents/Info.plist") == $PREVIOUS ]]; then
+    START=$(date -u +%Y-%m-%dT%H:%M:%S)
+    for i in {1..120}; do
+      sleep 5
+      if helpers_ready "$previous_service"; then
+        sleep 90
+        local crashes
+        crashes=$(crashes_since) || break
+        if [[ -n $crashes ]] && (( crashes < 3 )); then
+          echo "SWAP_ROLLBACK_OK previous $PREVIOUS"; exit 1
+        fi
+        break
+      fi
+    done
+  fi
+  echo "SWAP_RECOVERY_FAILED previous $PREVIOUS"; exit 1
+}
+# Helper crashes logged since $START (log lines stamp `time`); with an argument, only that command's, and fails when none.
+# The log is one file a UTC day: the start's day and, past midnight, today's.
+crashes_since() {
+  local -a logs=("$LOGS/${START[1,10]}.jsonl")
+  [[ $(date -u +%Y-%m-%d) != ${START[1,10]} ]] && logs+=("$LOGS/$(date -u +%Y-%m-%d).jsonl")
+  local count
+  count=$(grep -h '\"step\":\"crash\"' $logs 2>/dev/null |
+    awk -v start="$START" -v command="$1" '
+      { stamp=$0; if (!sub(/^.*"time":"/, "", stamp)) { bad=1; exit }
+        sub(/".*$/, "", stamp)
+        if (substr(stamp,1,19) >= start && (command == "" || index($0, "\"command\":\"" command "\""))) n++ }
+      END { if (bad) exit 1; print n+0 }') || return 1
+  print -r -- "$count"
+  [[ $1 == "" || $count != 0 ]]
 }
 osascript -e 'quit app "Life"'; sleep 8
-pkill -f "^/Applications/Life.app/Contents/Helpers/life " ; sleep 2
-rm -rf /Applications/Life-previous.app && mv /Applications/Life.app /Applications/Life-previous.app
+pkill -f "^$APPS/Life.app/Contents/Helpers/life " ; sleep 2
+rm -rf $APPS/Life-previous.app && mv $APPS/Life.app $APPS/Life-previous.app || { echo SWAP_STOPPED; exit 1; }
 START=$(date -u +%Y-%m-%dT%H:%M:%S)
-ditto "$NEW" /Applications/Life.app && open /Applications/Life.app
+ditto "$NEW" $APPS/Life.app && open $APPS/Life.app
+[[ $(plutil -extract CFBundleVersion raw -o - "$APPS/Life.app/Contents/Info.plist") == $EXPECTED ]] || rollback "BUNDLE VERSION MISMATCH"
 up=0
-for i in {1..24}; do
-  sleep 5; ok=0
-  for h in archive watch desk; do pgrep -f "Life.app/Contents/Helpers/life $h" >/dev/null && ok=$((ok+1)); done
-  [ $ok = 3 ] && { up=$((i*5)); break; }
+# Up to 10 min: the app runs this release's memory migrations (each committed in his data repo) before any helper starts.
+for i in {1..120}; do
+  sleep 5
+  helpers_ready agent-service && { up=$((i*5)); break; }
+  crashes_since 'app' >/dev/null && rollback "APP START CRASHED"
 done
 [ $up = 0 ] && rollback "HELPERS DID NOT START"
 sleep 90
-crashes=$(grep -h '"step":"crash"' "$LOG" 2>/dev/null | python3 -c "import sys,json;s='$START';print(sum(1 for l in sys.stdin if json.loads(l)['at'][:19]>=s))")
+crashes=$(crashes_since) || rollback "CRASH LOG UNREADABLE"
 [ "$crashes" -ge 3 ] && rollback "HELPERS CRASH-LOOP ($crashes crashes)"
 echo "SWAP_OK after ${up}s, no crash loop in 90 s"
 exit 0

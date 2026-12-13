@@ -3,10 +3,13 @@ import { clock } from "../../core/clock";
 import { pushIdOf } from "../../core/push-id";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 
-// `read_inbox` over made-up checks: its counts, its pages, its version and a push's one card.
+// `read_pending_owner_requests` over made-up requests: its counts, its pages, its version and a push's one card.
 
-test("read_inbox: every open ask; counts by group, those that block, those due by the end of his day and the total", async () => {
-  const checks = await import("../../memory/decisions/decisions");
+const REQUEST_LINK = "life://open?kind=requestForOwner";
+test("read_pending_owner_requests: every open ask; counts by group, those that block, those due by the end of his day and the total", async () => {
+  const requestsForOwner = await import(
+    "../../memory/owner-requests/owner-request-model"
+  );
   const check = (
     ref: string,
     group: string,
@@ -19,19 +22,22 @@ test("read_inbox: every open ask; counts by group, those that block, those due b
     ref,
   });
   const now = clock().toISOString();
-  const spy = spyOn(checks, "decisionsAndKeyNow").mockResolvedValue({
-    checks: [
+  const spy = spyOn(
+    requestsForOwner,
+    "ownerRequestsAndKeyNow"
+  ).mockResolvedValue({
+    requestsForOwner: [
       check("a", "agent question", now),
       check("b", "guessed person"),
       check("c", "agent question", "2099-01-01T09:00:00.000Z"),
     ],
-    key: "three checks",
+    key: "three requests",
   } as never);
   const read = async (arguments_: object) =>
     (
       await rpc(await token(), "tools/call", {
         arguments: arguments_,
-        name: "read_inbox",
+        name: "read_pending_owner_requests",
       })
     ).json.result;
   try {
@@ -39,26 +45,26 @@ test("read_inbox: every open ask; counts by group, those that block, those due b
     expect(first).toEqual({
       counts: { "agent question": 2, "guessed person": 1 },
       deadlinesToday: 1,
-      decisions: [
+      now: 2,
+      requestsForOwner: [
         {
           ...check("a", "agent question", now),
-          deepLink: "life://open?kind=decision&ref=a",
+          deepLink: `${REQUEST_LINK}&ref=a`,
         },
         {
           ...check("b", "guessed person"),
-          deepLink: "life://open?kind=decision&ref=b",
+          deepLink: `${REQUEST_LINK}&ref=b`,
         },
       ],
-      now: 2,
       total: 3,
       version: expect.any(String),
     });
     // The next page, after the last card shown; one that left the inbox is refused (read from the start).
     const next = JSON.parse((await read({ after: "b" })).content[0].text);
-    expect(next.decisions).toEqual([
+    expect(next.requestsForOwner).toEqual([
       {
         ...check("c", "agent question", "2099-01-01T09:00:00.000Z"),
-        deepLink: "life://open?kind=decision&ref=c",
+        deepLink: `${REQUEST_LINK}&ref=c`,
       },
     ]);
     expect((await read({ after: "gone" })).isError).toBe(true);
@@ -74,8 +80,10 @@ test("read_inbox: every open ask; counts by group, those that block, those due b
   }
 });
 
-test("read_inbox with a pushId: that one card or none, the whole inbox's counts; a malformed id is refused", async () => {
-  const checks = await import("../../memory/decisions/decisions");
+test("read_pending_owner_requests with a pushId: that one card or none, the whole inbox's counts; a malformed id is refused", async () => {
+  const requestsForOwner = await import(
+    "../../memory/owner-requests/owner-request-model"
+  );
   const card = (ref: string, group: string) => ({
     deadline: null,
     group,
@@ -84,15 +92,18 @@ test("read_inbox with a pushId: that one card or none, the whole inbox's counts;
   });
   const second = card("b", "guessed person");
   const list = [card("a", "agent question"), second];
-  const spy = spyOn(checks, "decisionsAndKeyNow").mockResolvedValue({
-    checks: list,
+  const spy = spyOn(
+    requestsForOwner,
+    "ownerRequestsAndKeyNow"
+  ).mockResolvedValue({
+    requestsForOwner: list,
     key: "two cards",
   } as never);
   const read = async (arguments_: object) =>
     (
       await rpc(await token(), "tools/call", {
         arguments: arguments_,
-        name: "read_inbox",
+        name: "read_pending_owner_requests",
       })
     ).json.result;
   try {
@@ -102,15 +113,15 @@ test("read_inbox with a pushId: that one card or none, the whole inbox's counts;
     expect(one).toEqual({
       counts: { "agent question": 1, "guessed person": 1 },
       deadlinesToday: 0,
-      decisions: [{ ...second, deepLink: "life://open?kind=decision&ref=b" }],
       now: 1,
+      requestsForOwner: [{ ...second, deepLink: `${REQUEST_LINK}&ref=b` }],
       total: 2,
       version: expect.any(String),
     });
     const none = JSON.parse(
       (await read({ pushId: "f".repeat(16) })).content[0].text
     );
-    expect(none.decisions).toEqual([]);
+    expect(none.requestsForOwner).toEqual([]);
     expect(none.counts).toEqual(one.counts);
     expect(none.total).toBe(2);
     expect((await read({ pushId: "nope" })).isError).toBe(true);
@@ -121,16 +132,21 @@ test("read_inbox with a pushId: that one card or none, the whole inbox's counts;
 
 // life#779: while a run holds the memory lock a card can change under the same files' stamp, so the version is the
 // list's own: a version read before the change never answers "unchanged" after it.
-test("read_inbox's version is its list's: a card changed under the same key gets a new version", async () => {
-  const checks = await import("../../memory/decisions/decisions");
+test("read_pending_owner_requests's version is its list's: a card changed under the same key gets a new version", async () => {
+  const requestsForOwner = await import(
+    "../../memory/owner-requests/owner-request-model"
+  );
   const card = (text: string) => ({
     deadline: null,
     group: "name",
     ref: "a",
     text,
   });
-  const spy = spyOn(checks, "decisionsAndKeyNow").mockResolvedValue({
-    checks: [card("before")],
+  const spy = spyOn(
+    requestsForOwner,
+    "ownerRequestsAndKeyNow"
+  ).mockResolvedValue({
+    requestsForOwner: [card("before")],
     key: "one stamp",
   } as never);
   const read = async (arguments_: object) =>
@@ -138,14 +154,14 @@ test("read_inbox's version is its list's: a card changed under the same key gets
       (
         await rpc(await token(), "tools/call", {
           arguments: arguments_,
-          name: "read_inbox",
+          name: "read_pending_owner_requests",
         })
       ).json.result.content[0].text
     );
   try {
     const { version } = await read({});
     spy.mockResolvedValue({
-      checks: [card("after")],
+      requestsForOwner: [card("after")],
       key: "one stamp",
     } as never);
     const after = await read({ ifNot: version });
@@ -156,11 +172,13 @@ test("read_inbox's version is its list's: a card changed under the same key gets
       version: after.version,
     });
     // The same cards past his midnight: what is due today changed, so the version does too.
-    const zones = await import("../../memory/zones");
+    const zones = await import("../../memory/time/zone-store");
     const zone = spyOn(zones, "zoneNow").mockReturnValue("UTC");
     try {
       spy.mockResolvedValue({
-        checks: [{ ...card("after"), deadline: "2026-06-02T12:00:00.000Z" }],
+        requestsForOwner: [
+          { ...card("after"), deadline: "2026-06-02T12:00:00.000Z" },
+        ],
         key: "one stamp",
       } as never);
       setSystemTime(new Date("2026-06-01T23:59:00.000Z"));

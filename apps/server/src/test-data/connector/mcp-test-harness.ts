@@ -1,13 +1,9 @@
-import {
-  createLocalJWKSet,
-  exportJWK,
-  generateKeyPair,
-  type JWK,
-  SignJWT,
-} from "jose";
+import "../only-in-tests";
+import type { JWK } from "jose";
+import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { insideDataTagOf } from "../../core/data-tag";
-import { ownerTokens } from "../../host/http/auth";
-import { connector } from "../../host/http/http";
+import { connector } from "../../host/connector/connector-http";
+import { admittedPort, ownerTokens } from "../../host/http/auth";
 import { createMcp } from "../../host/http/mcp";
 
 /** What the connector's tests share: an issuer's key, the connector built on it, a signed token and one JSON-RPC call to /mcp. */
@@ -36,7 +32,7 @@ export const verify = ownerTokens({
   ownerSub: OWNER,
   resource: RESOURCE,
 });
-export const mcpConnector = createMcp(verify, ISSUER);
+export const mcpConnector = admittedPort(createMcp(ISSUER), verify);
 
 export const SECONDS = Math.floor(NOW.getTime() / 1000);
 
@@ -62,9 +58,10 @@ export async function rpc(
   bearer: string | null,
   method: string,
   params: object = {},
-  headers: Record<string, string> = {}
+  headers: Record<string, string> = {},
+  app = mcpConnector
 ) {
-  const res = await mcpConnector.request(
+  const res = await app.request(
     new Request(RESOURCE, {
       body: JSON.stringify({ id: 1, jsonrpc: "2.0", method, params }),
       headers: {

@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, describe, expect, it, test } from "bun:test";
 import { voiceServer } from "../../test-data/store-fixtures";
 import {
   answerNamingQueue,
@@ -25,9 +25,10 @@ const item = {
   voices: [],
   words: 400,
 };
-let queue: () => unknown = () => [item];
+let queue: (jobs: string | null) => unknown = () => [item];
 const server = voiceServer({
-  "/naming-queue": () => queue(),
+  "/naming-queue": (_: unknown, query: URLSearchParams): unknown =>
+    queue(query.get("jobs")),
   "/naming-queue/answer": () => ({ ok: true }),
 });
 afterAll(() => server.close());
@@ -84,7 +85,7 @@ test("an answered voice leaves the kept list; a read started before the answer d
   holdQueue();
   expect(ids(await readNamingQueue())).toEqual(["job-3:A"]);
   await until(() => held.length === 1);
-  await answerNamingQueue([voice], { kind: "ignore" });
+  await answerNamingQueue([voice], { kind: "stranger" });
   await answerGet(listed);
   // Every read until the display's old read has settled (a new one starts) shows the answered voice gone.
   const seen: string[][] = [];
@@ -131,7 +132,7 @@ test("a job's months run from its first conversation's start to its last turn; a
   ]);
 });
 
-test("the name lifelog gave a person id is its newest turn's, found by id or by any name it gave", async () => {
+test("the name voice server gave a person id is its newest turn's, found by id or by any name it gave", async () => {
   await withStore(({ db }) => {
     for (const [i, at, id, name] of [
       [0, "2026-10-02T00:00:00.000Z", "p-names-1", "Dana"],
@@ -151,4 +152,44 @@ test("the name lifelog gave a person id is its newest turn's, found by id or by 
   });
   expect(await readVoiceNames([], ["dani"])).toEqual({ "p-names-1": "Dana" });
   expect(await readVoiceNames([])).toEqual({});
+});
+
+describe("voice-queue-progress", () => {
+  const voice = { conversationId: "c1", jobId: DANA, speakerLabel: "A" };
+  const match = { ...item, id: "match", voices: [voice] };
+  const other = { ...item, id: "other" };
+  const jobs = new Set([DANA]);
+  const full = (filter: string | null): unknown =>
+    filter === DANA ? [match] : [match, other];
+  it("scoped reads keep the inbox whole and large reads stay complete", async () => {
+    queue = full;
+    await until(() => shows("match,other"));
+    expect(ids(await readNamingQueue(jobs))).toStrictEqual(["match"]);
+    expect(ids(await readNamingQueue())).toStrictEqual(["match", "other"]);
+    const large = new Set(
+      Array.from({ length: 129 }, () => crypto.randomUUID())
+    );
+    expect(ids(await readNamingQueueNow(large))).toStrictEqual([
+      "match",
+      "other",
+    ]);
+  });
+  it("a late scoped reply cannot restore an answered voice", async () => {
+    queue = full;
+    await until(async () => (await readNamingQueue(jobs)).length === 1);
+    holdQueue();
+    await until(async () => {
+      await readNamingQueue(jobs);
+      return held.length === 1;
+    });
+    await answerNamingQueue([voice], { kind: "stranger" });
+    await answerGet([match]);
+    const seen: string[][] = [];
+    await until(async () => {
+      seen.push(ids(await readNamingQueue(jobs)));
+      return held.length > 0;
+    });
+    await answerGet([]);
+    expect(seen.flat()).toStrictEqual([]);
+  });
 });

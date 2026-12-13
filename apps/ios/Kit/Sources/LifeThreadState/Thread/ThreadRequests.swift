@@ -1,0 +1,598 @@
+import LifeCache
+import Wire
+import LifeReadState
+import LifeTransport
+import LifeWire
+import Foundation
+import Observation
+
+/// Phone state for thread requests, tapped pushes, pending answers, naming and draft edits. Reset on pairing change.
+@preconcurrency
+@MainActor @Observable
+public final class ThreadRequests {
+    /// The newest page of his thread, of which only the asks are read here (the entries are `LifeThread`'s).
+    public var resolutions: [UUID: CardViewResolution] = [:]
+    public let readStore: ReadStore<ThreadRead>
+    public var read: ReadState<ThreadRead> {
+        get { readStore[""] }
+        set { readStore.replace(newValue) }
+    }
+    /// His answers taken while Life was out of reach, in order, each sent once with its own tap's key when it is back.
+    public private(set) var queued = QueuedAnswers()
+    /// What the last flush of `queued` did, said once in the notice that settles: how many went, how many were dropped.
+    public var caughtUp: Catchup?
+    /// Reuse the tap key after a dropped connection so a retry cannot send twice.
+    public var taps = AnswerTaps()
+    /// The Ask pages mounted now and what the field may target on each.
+    private var openedAsks = OpenedCards()
+
+    /// Only the top mounted Ask page can be targeted. While loading or after closing it hides every page beneath it.
+    public func openRef(onTop pages: [UUID]) -> String? {
+        pages.last { openedAsks[$0] != nil }.flatMap(openedAsk(for:))
+    }
+
+    /// Registers a newly mounted Ask page.
+    public func registerOpenedAsk(id: UUID, isCard: Bool = true) { openedAsks.register(id, isCard: isCard) }
+
+    /// Ignore dismissed pages. Clearing a target ends its draft and naming session.
+    public func changeOpenedAsk(id: UUID, _ change: CardViewResolution.OpenedAskChange) {
+        let before = openedAsks.change(id, change)
+        guard change == .clear || change == .unresolve, let ref = before else { return }
+        if change == .clear || draftEdits[ref]?.chat == nil { endDraftEdit(ref) }
+        if naming == ref { (naming, namingWords) = (nil, "") }
+    }
+
+    /// Removes `id` on dismissal so any card underneath regains focus.
+    public func closeOpenedAsk(id: UUID) {
+        resolutions[id] = nil
+        openedAsks.remove(id)
+        pushedCards.pruneWithdrawn(keeping: Set(openedAsks.cardRefs.map(latestRef(from:))))
+    }
+
+    /// The resolved ref for a specific mounted Ask presentation `id`, or `nil` once settled, withdrawn, or closed.
+    public func openedAsk(for id: UUID) -> String? {
+        guard let page = openedAsks[id], !page.isSettled, let ref = page.ref else { return nil }
+        if page.isCard, isClosedCard(ref) { return nil }
+        return ref
+    }
+
+    private func isClosedCard(_ ref: String) -> Bool {
+        isWithdrawn(ref) || ask(latestRef(from: ref))?.isAnswerable == false
+    }
+
+    /// Whether the mounted overlay `id` has settled ("Already handled") or its card was withdrawn or closed.
+    public func isOpenedAskSettled(id: UUID) -> Bool {
+        guard let page = openedAsks[id] else { return false }
+        return page.isSettled || (page.isCard && (page.ref.map(isClosedCard) ?? false))
+    }
+    /// Visible rows, newest last. Distinct row IDs allow repeated refs. Only outgoing context uses this scroll state.
+    @ObservationIgnored private var shownRows: [(ref: String, row: UUID)] = []
+    /// Voice or person being named, with the words entered in Ask Life.
+    public var naming: String?
+    public var namingWords = ""
+    /// The voice he named last: the line above the next one ("Clara Hart: named · Undo").
+    public private(set) var namedVoice: NamedVoice?
+    /// One edit per request and field. A manual edit holds its matter until all changed bubbles are released.
+    public private(set) var draftEdits: [String: OpenDraftEdit] = [:]
+
+    /// One draft edit as it is open.
+    public struct OpenDraftEdit: Equatable, Sendable {
+        public let edit: DraftEdit
+        /// Where it is open: a chat page's field, or nil for Life's.
+        public fileprivate(set) var chat: ChatPageTarget?
+        /// Moves between fields preserve this ID. Reopening changes it to fence out stale submissions.
+        public let session: UUID
+        /// The last bubble is the field text. Keep every bubble until cancellation or accepted submission.
+        public fileprivate(set) var words: [String]
+    }
+
+    /// The draft edit open in a field (`chat`, nil for Life's).
+    public func draftEdit(in chat: ChatPageTarget? = nil) -> DraftEdit? { openDraftEdit(in: chat)?.edit }
+
+    /// His words in the field's own text while a draft edit is open there (its last bubble); empty when none is.
+    public func draftEditWords(in chat: ChatPageTarget? = nil) -> String {
+        openDraftEdit(in: chat)?.words.last ?? ""
+    }
+
+    /// He typed in the field's own text while a draft edit is open there.
+    public func setDraftEditWords(_ words: String, in chat: ChatPageTarget? = nil) {
+        guard let open = openDraftEdit(in: chat), !open.words.isEmpty else { return }
+        draftEdits[open.edit.ref]?.words[open.words.count - 1] = words
+    }
+
+    /// Manual edits preceding the final bubble, in display order.
+    public func draftEditRows(in chat: ChatPageTarget? = nil) -> [String] {
+        openDraftEdit(in: chat).map { Array($0.words.dropLast()) } ?? []
+    }
+
+    /// He typed in bubble row `i` above the field.
+    public func setDraftEditRow(_ i: Int, _ words: String, in chat: ChatPageTarget? = nil) {
+        guard let open = openDraftEdit(in: chat), i < open.words.count - 1 else { return }
+        draftEdits[open.edit.ref]?.words[i] = words
+    }
+
+    private func openDraftEdit(in chat: ChatPageTarget?) -> OpenDraftEdit? {
+        draftEdits.values.first { $0.chat == chat }
+    }
+
+    /// Captures a field's edit session and exact visible words at Send tap time.
+    public func captureDraftEditSubmission(in chat: ChatPageTarget? = nil) -> DraftEditSubmission? {
+        guard let open = openDraftEdit(in: chat) else { return nil }
+        return DraftEditSubmission(session: open.session, edit: open.edit, words: open.words)
+    }
+    /// His words on what to change, on their way, until Life's card carries them as `revision`.
+    public private(set) var sentChange: SentChange?
+    /// Who moves next on a matter, he (`true`) or Life: whether Life wrote it (`LifeStore.holdMatter`).
+    public var holdMatter: (String, Bool) async -> Bool {
+        get { lease.hold }
+        set { lease.hold = newValue }
+    }
+
+    /// His hand edit's hold of its matter and its hand-back.
+    private let lease = MatterHoldLease()
+    /// Each matter's take for his open hand edits: by the first naming it, released when the last ends.
+    @ObservationIgnored private var matterTakes: [String: MatterHoldLease.Take] = [:]
+    /// Sessions awaiting hand-back cannot reacquire a hold during submission.
+    @ObservationIgnored private var committingDraftSessions: Set<UUID> = []
+    private var pushedCards = PushedCards()
+    /// Keep answered rows settled in place even after Life drops its own requests from the read.
+    private var answeredAsks: [String: RequestThreadItem] = [:]
+    /// Only the matter page supplies ending checks and hidden your-move cards absent from the thread.
+    private var matterChecks: [String: [RequestThreadItem]] = [:]
+    private var isFlushing = false
+    /// Bumped by `startOver`: work begun under an earlier pairing (a flush, an answer's settling) touches nothing after.
+    public private(set) var pairing = 0
+    private let cache: ReadCache?
+    @ObservationIgnored private var restoredQueue = false
+    private static let queuedKey = "queued_answers"
+
+    public struct Catchup: Equatable, Sendable {
+        public let sent: Int
+        public let dropped: Int
+    }
+
+    public struct NamedVoice: Equatable, Sendable {
+        public let ref: String, who: String
+    }
+
+    public struct SentChange: Equatable, Sendable {
+        public let ref: String, words: String
+    }
+
+    /// `cache` keeps `queued` across launches.
+    public init(cache: ReadCache?, readStore: ReadStore<ThreadRead>? = nil) {
+        self.readStore = readStore ?? ReadStore(generation: PairingGeneration())
+        self.cache = cache
+        lease.pairing = { [weak self] in self?.pairing ?? -1 }
+        restoreQueuedIfNeeded()
+    }
+
+    /// Do not let an empty background launch replace answers held on the locked phone.
+    public func restoreQueuedIfNeeded() {
+        guard !restoredQueue, let cache else { return }
+        switch cache.loadForMigration(Self.queuedKey) {
+        case .missing: restoredQueue = true
+        case .unavailable, .unreadable: return
+        case let .loaded(text, _):
+            guard var saved = try? JSONDecoder.json().decode(QueuedAnswers.self, from: Data(text.utf8)) else { return }
+            for entry in queued.entries {
+                guard let client = entry.clientID else { return }
+                saved.add(entry.request, key: entry.key, origin: entry.origin, clientID: client, at: entry.at)
+            }
+            queued = saved
+            restoredQueue = true
+        }
+    }
+
+    /// Another Life, or none: nothing of the last one's asks or answers stays.
+    public func startOver() {
+        restoredQueue = true
+        resolutions = [:]
+        pairing += 1
+        matterTakes.values.forEach { $0.task.cancel() }
+        matterTakes.removeAll()
+        committingDraftSessions.removeAll()
+        lease.startOver()
+        (read, queued, caughtUp, taps, pushedCards, answeredAsks, matterChecks) = (
+            ReadState(), QueuedAnswers(), nil, AnswerTaps(), PushedCards(), [:], [:]
+        )
+        (openedAsks, naming, namingWords, namedVoice, draftEdits, sentChange) = (OpenedCards(), nil, "", nil, [:], nil)
+        shownRows = []
+    }
+
+    // MARK: Asks
+
+    /// Prefer the local answer, then the newest thread read, then the tapped push.
+    public func ask(_ ref: String) -> RequestThreadItem? {
+        answeredAsks[ref] ?? read.value?.ask(ref) ?? pushedCards.cards.first { $0.ref == ref }
+    }
+
+    /// Only matter pages and their Ask pages fall back to matter checks. Routing still uses `ask`.
+    public func askOnAMatter(_ ref: String) -> RequestThreadItem? {
+        ask(ref) ?? matterChecks.values.lazy.flatMap(\.self).first { $0.ref == ref }
+    }
+
+    /// The checks `matter`'s newest read lists and the thread's doesn't, in place of those its last read did.
+    public func keep(matterChecks requestsForOwner: [RequestForOwner], of matter: String) {
+        matterChecks[matter] = requestsForOwner.filter { read.value?.ask($0.ref) == nil }.map(
+            RequestThreadItem.init(requestForOwner:))
+    }
+
+    /// Only the checks of the matter pages `kept` (`LifeStore.matters`) stay.
+    public func trimMatterChecks(to kept: some Collection<String>) {
+        matterChecks = matterChecks.filter { kept.contains($0.key) }
+    }
+
+    /// The newest card standing in for `ref` (a hand-edit or a redraft replaced it), or `ref` itself.
+    public func latestRef(from ref: String) -> String { RequestThreadItem.latestRef(from: ref, ask: ask) }
+
+    /// Voices still to name; one answered leaves at once (`answeredAsks`, or queued while Life is out of reach).
+    public var voiceAsks: [RequestThreadItem] {
+        let pushed = pushedCards.cards.filter { $0.requestForOwner?.group == .voice && read.value?.ask($0.ref) == nil }
+        return ((read.value?.voices ?? []) + pushed).filter {
+            $0.isAnswerable && answeredAsks[$0.ref] == nil && !isQueued($0.ref)
+        }
+    }
+
+    /// Whether his answer to `ref` waits for Life to be back.
+    public func isQueued(_ ref: String) -> Bool { queued.holds(ref) }
+
+    /// How many asks block him, less those he answered meanwhile: the app's badge and the Duo's Important count.
+    public var waitingCount: Int? {
+        read.value.map { read in read.nowAsks.filter { !queued.holds($0.ref) }.count }
+    }
+
+    /// What he has on screen, sent with his words: read when he asks, never while drawing. `pages`: the door's Ask
+    /// pages, oldest first (`openRef(onTop:)`).
+    public func threadScreen(onTop pages: [UUID]) -> MainSessionScreen {
+        var screen = queued.threadScreen(open: openRef(onTop: pages))
+        let refs = shownRows.reversed().map(\.ref).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        if !refs.isEmpty { screen.visible = Array(refs.prefix(20).reversed()) }
+        return screen
+    }
+
+    /// A thread row of the ask `ref` came on screen or left it.
+    public func show(_ ref: String, row: UUID, isShown: Bool) {
+        shownRows.removeAll { $0.row == row }
+        if isShown { shownRows.append((ref, row)) }
+    }
+
+    /// Drop pushes adopted by the read. Keep unlisted answers and open matter checks.
+    public func reconcile(_ read: ThreadRead, asked: Date, scroll: inout ThreadScroll) {
+        // A check the thread now lists is the thread's: kept before its first read, it leaves the matter's.
+        matterChecks = matterChecks.mapValues { $0.filter { read.ask($0.ref) == nil } }
+        let onMatters = Set(matterChecks.values.flatMap { $0.map(\.ref) })
+        pushedCards.reconcile(
+            read, asked: asked, scroll: &scroll,
+            watching: openedAsks.cardRefs.map(latestRef(from:)).filter { !onMatters.contains($0) })
+        for ref in draftEdits.keys where isClosed(ref, in: read) { endDraftEdit(ref) }
+        // A name he is typing also ends when nothing knows its ask any more.
+        if let naming,
+            isClosed(naming, in: read)
+                || (read.ask(naming) == nil && read.ask(latestRef(from: naming)) == nil && ask(naming) == nil)
+        {
+            (self.naming, namingWords) = (nil, "")
+        }
+        // ponytail: one Life reopens on its own reads settled until the next pairing; drop answeredAsks with #2224.
+        answeredAsks = answeredAsks.filter { read.ask($0.key).map { $0.state == .needsYou } ?? true }
+    }
+
+    /// Whether `ref` closed in `read`: withdrawn, or it or its newest card no longer answerable.
+    private func isClosed(_ ref: String, in read: ThreadRead) -> Bool {
+        isWithdrawn(ref) || [read.ask(ref), read.ask(latestRef(from: ref))].contains { $0?.isAnswerable == false }
+    }
+
+    /// Hold the tapped card unless a newer thread read confirmed it absent.
+    @discardableResult
+    public func hold(_ ask: RequestThreadItem, at: Date) -> Bool {
+        pushedCards.hold(ask, at: at)
+    }
+
+    /// Whether a later thread read confirmed the pushed card or its replacement absent.
+    public func isWithdrawn(_ ref: String) -> Bool {
+        pushedCards.withdrawn.contains(latestRef(from: ref)) || pushedCards.withdrawn.contains(ref)
+    }
+
+    /// Use the latest read, a held push or a notification matching the current pairing.
+    public func notifiedAsk(
+        pushId: String, kept: String?, origin: String?, client: String? = nil,
+        pairedWith: PairingTarget?, at: Date, clearNaming: Bool = true
+    ) -> RequestThreadItem? {
+        if PairingStamp(life: origin, client: client).isMismatched(pairedWith) {
+            return nil
+        }
+        if clearNaming, let naming, ask(naming)?.requestForOwner?.pushId != pushId { self.naming = nil }
+        if let cached = read.value?.cards.first(where: { $0.requestForOwner?.pushId == pushId }) {
+            pushedCards.hold(cached, at: at)
+            return cached
+        }
+        if let held = pushedCards.cards.first(where: { $0.requestForOwner?.pushId == pushId }) { return held }
+        guard
+            let requestForOwner = OwnerRequestNotification.decodeRequestForOwner(
+                kept, pushId: pushId, life: origin, client: client, pairedWith: pairedWith)
+        else {
+            return nil
+        }
+        let ask = RequestThreadItem(requestForOwner: requestForOwner)
+        pushedCards.hold(ask, at: at)
+        return ask
+    }
+
+    // MARK: Answers
+
+    /// An answer settles the card only if Life confirmed it and the request leaves nothing open.
+    public static func settles(by request: AnswerRequest, as state: ActionState<ActionProof>) -> Bool {
+        state.isConfirmed(isSend: false) && !request.leavesOpen
+    }
+
+    /// `shown` as he left it, settled by `request` at `at`, until Life's read says otherwise.
+    public func keepAnswered(_ shown: RequestThreadItem, by request: AnswerRequest, at: Date, pairing: Int) {
+        guard pairing == self.pairing else { return }
+        let answered = shown.answered(request, at: at)
+        // A matter-only check settles on its matter: a matter id in `answeredAsks` would route as an ask.
+        if ask(shown.ref) == nil,
+            let matter = matterChecks.first(where: { $0.value.contains { $0.ref == shown.ref } })?.key
+        {
+            matterChecks[matter] = matterChecks[matter]?.map { $0.ref == shown.ref ? answered : $0 }
+        } else {
+            answeredAsks[shown.ref] = answered
+        }
+    }
+
+    /// His Undo: the ask is Life's again; a matter-only check is open again on its matter, as its page's read had it.
+    public func unsettle(_ ref: String) {
+        answeredAsks[ref] = nil
+        matterChecks = matterChecks.mapValues {
+            $0.map { $0.ref == ref ? $0.requestForOwner.map(RequestThreadItem.init(requestForOwner:)) ?? $0 : $0 }
+        }
+    }
+
+    /// His answer kept for when Life (`origin`, `clientID`) is back, under its tap's key.
+    public func queue(_ request: AnswerRequest, origin: URL, clientID: String, at: Date) {
+        queued.add(request, key: taps.key(for: request), origin: origin, clientID: clientID, at: at)
+        saveQueued()
+    }
+
+    /// Flush in order by tap key. Drop stale or unpaired answers, retry only failures without an effect.
+    public func flush(
+        origin: URL, clientID: String, now: () -> Date = Date.init,
+        send: (QueuedAnswers.Entry) async -> ActionState<ActionProof>
+    ) async {
+        restoreQueuedIfNeeded()
+        guard cache == nil || restoredQueue, !isFlushing, !queued.entries.isEmpty else { return }
+        isFlushing = true
+        defer { isFlushing = false }
+        var (sent, dropped) = (0, 0)
+        let pairing = pairing
+        for entry in queued.entries {
+            let ref = entry.request.ref
+            let deadline: Date? = entry.request.until.flatMap(Date.init(wire:))
+            let expired: Bool = entry.request.until != nil && (deadline.map { $0 <= now() } ?? true)
+            guard !expired, entry.origin == origin, let entryClient = entry.clientID, !entryClient.isEmpty,
+                entryClient == clientID
+            else {
+                queued.remove(ref)
+                dropped += 1
+                continue
+            }
+            let shown = ask(ref)
+            let state = await send(entry)
+            // Another Life, or none, since this one went: nothing of the old queue touches the new one.
+            guard pairing == self.pairing else { return }
+            if let shown, Self.settles(by: entry.request, as: state) {
+                keepAnswered(shown, by: entry.request, at: entry.at, pairing: pairing)
+            }
+            switch state {
+            case .succeeded: sent += 1
+            case .running: continue
+            case .failed(let failure, _) where failure.retry == .allowed && failure.mayHaveHappened == false: continue
+            default: dropped += 1
+            }
+            queued.remove(ref)
+        }
+        saveQueued()
+        if sent + dropped > 0 { caughtUp = Catchup(sent: sent, dropped: dropped) }
+    }
+
+    private func saveQueued() {
+        restoreQueuedIfNeeded()
+        guard restoredQueue else { return }
+        if let data = try? JSONEncoder().encode(queued) {
+            cache?.store(String(decoding: data, as: UTF8.self), key: Self.queuedKey)
+        }
+    }
+
+    // MARK: Naming
+
+    /// Starts naming who `requestForOwner` is about: the Ask Life field becomes the search.
+    public func startNaming(_ requestForOwner: RequestForOwner) {
+        namingWords = ""
+        naming = requestForOwner.ref
+    }
+
+    /// End naming and remember the chosen name above the next voice card, if any.
+    public func named(_ requestForOwner: RequestForOwner, who: String?) {
+        naming = nil
+        namingWords = ""
+        if let who, requestForOwner.group == .voice { namedVoice = NamedVoice(ref: requestForOwner.ref, who: who) }
+    }
+
+    /// Suggest likely matches first, exclude the owner and allow a new person for an unmatched name.
+    public func namingPeople(for requestForOwner: RequestForOwner, among people: PeopleList?) -> (
+        suggested: [Party], others: [Party], newName: String?
+    ) {
+        let words = namingWords.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Close people head the list and come again under their letter: each once.
+        var seen = Set<String>()
+        let everyone = (people?.sections(kind: .people, query: words).flatMap(\.rows).map(\.party) ?? [])
+            .filter { seen.insert($0.ref).inserted }
+        let suggested = requestForOwner.namingSuggestions.filter {
+            !$0.isOwner && (words.isEmpty || $0.name.localizedStandardContains(words))
+        }
+        let others = Array(
+            requestForOwner.peopleToPick(among: everyone).dropFirst(requestForOwner.namingSuggestions.count))
+        let isNamed = (suggested + others).contains { $0.name.localizedCaseInsensitiveCompare(words) == .orderedSame }
+        return (suggested, others, words.isEmpty || isNamed ? nil : words)
+    }
+
+    /// While naming, Send picks an exact match or proposes a new person. Otherwise it returns nil.
+    public func typedName(among people: PeopleList?) -> (
+        requestForOwner: RequestForOwner, answer: AnswerRequest?, who: String
+    )? {
+        guard let ref = naming, let requestForOwner = ask(ref)?.requestForOwner else { return nil }
+        let (suggested, others, newName) = namingPeople(for: requestForOwner, among: people)
+        if let newName { return (requestForOwner, requestForOwner.answer(naming: .name(newName)), newName) }
+        let words = namingWords.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard
+            let party = (suggested + others).first(where: {
+                $0.name.localizedCaseInsensitiveCompare(words) == .orderedSame
+            })
+        else { return nil }
+        return (requestForOwner, requestForOwner.answer(naming: .person(party.ref)), party.name)
+    }
+
+    // MARK: Draft edit
+
+    /// Move an existing edit with its words, session and hold. Replace any other edit in the destination.
+    /// Manual edits share one hold per matter until the last edit ends.
+    public func beginDraftEdit(_ edit: DraftEdit, in chat: ChatPageTarget? = nil) {
+        if let open = draftEdits[edit.ref], open.chat != chat, open.edit.kind == edit.kind {
+            if let other = draftEdit(in: chat) { endDraftEdit(other.ref) }
+            draftEdits[edit.ref]?.chat = chat
+            return
+        }
+        endDraftEdit(edit.ref)
+        if let other = draftEdit(in: chat) { endDraftEdit(other.ref) }
+        let isHeld = edit.matter.map(isHolding) ?? false
+        let words =
+            switch edit.kind {
+            case .byHand(let original): original
+            case .byWords: [""]
+            }
+        draftEdits[edit.ref] = OpenDraftEdit(edit: edit, chat: chat, session: UUID(), words: words)
+        guard edit.isByHand, let matter = edit.matter, !isHeld else { return }
+        matterTakes[matter] = lease.reuse(matter, pairing: pairing) ?? takeMatter(matter, pairing: pairing)
+    }
+
+    /// Whether an open hand edit names `matter`: its hold is his.
+    private func isHolding(_ matter: String) -> Bool {
+        draftEdits.values.contains { $0.edit.isByHand && $0.edit.matter == matter }
+    }
+
+    /// After hand-back, acquire only for the same pairing and take with a manual edit still awaiting work.
+    private func takeMatter(_ matter: String, pairing startPairing: Int) -> MatterHoldLease.Take {
+        lease.take(matter, pairing: startPairing) { [weak self] token in
+            guard let self else { return false }
+            return startPairing == pairing && matterTakes[matter]?.token == token && isHolding(matter)
+                && !draftEdits.values.contains {
+                    $0.edit.matter == matter && self.committingDraftSessions.contains($0.session)
+                }
+        }
+    }
+
+    /// Leaves the edit open in a field (`chat`, nil for Life's).
+    public func cancelDraftEdit(in chat: ChatPageTarget? = nil) {
+        if let ref = draftEdit(in: chat)?.ref { endDraftEdit(ref) }
+    }
+
+    /// Release only the final manual edit’s acquired hold, on the same pairing and without a newer edit.
+    private func endDraftEdit(_ ref: String) {
+        guard let open = draftEdits.removeValue(forKey: ref), open.edit.isByHand, let matter = open.edit.matter,
+            !isHolding(matter), let take = matterTakes.removeValue(forKey: matter)
+        else { return }
+        lease.release(take, of: matter) { [weak self] in self?.matterTakes[matter]?.token == take.token }
+    }
+
+    /// Hands `matter` back to Life (`holdMatter(matter, false)`) unless an open hand edit names it again or a hand-back
+    /// is already on its way; a take begun meanwhile waits for it. A changed draft's matter once a new message stopped
+    /// its send: his sent edit had kept the matter his (`commitDraftEdit`), and Life redrafts it now.
+    public func handBackMatter(_ matter: String) async {
+        guard !isHolding(matter) else { return }
+        await lease.handBack(matter)
+    }
+
+    /// His words sent from a field (`chat`, nil for Life's; `text`, the field's own text when given): by hand, one
+    /// answer replacing the card with every bubble he changed; by words, what to change, kept as `sentChange` until
+    /// `changeSettled`. Nil when a bubble is empty, when another answer is already running on the card (`isCardBusy`),
+    /// or when a hand edit is unchanged (handed back, as Cancel).
+    public func commitDraftEdit(_ text: String? = nil, in chat: ChatPageTarget? = nil, isCardBusy: Bool = false)
+        -> AnswerRequest?
+    {
+        guard let ref = draftEdit(in: chat)?.ref else { return nil }
+        return commitDraftEdit(ref, text: text, isCardBusy: isCardBusy)
+    }
+
+    /// Commit only the session and text seen at Send. A newer edit remains open.
+    private func commitDraftEdit(
+        _ ref: String, text: String?, isCardBusy: Bool, expectedSession: UUID? = nil, expectedWords: [String]? = nil
+    ) -> AnswerRequest? {
+        guard !isCardBusy, let open = draftEdits[ref] else { return nil }
+        if let expectedSession, expectedSession != open.session { return nil }
+        if let expectedWords, expectedWords != open.words { return nil }
+        var words = open.words
+        if let text, !words.isEmpty { words[words.count - 1] = text }
+        let trimmed = words.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard !trimmed.isEmpty, !trimmed.contains(where: \.isEmpty) else { return nil }
+        switch open.edit.kind {
+        case .byHand(let original):
+            let changed = trimmed.indices.filter { trimmed[$0] != original[safe: $0] }
+            guard !changed.isEmpty else {
+                endDraftEdit(ref)
+                return nil
+            }
+            // Sent, his edit keeps the matter his: no hand-back, the take forgotten once no open edit names it.
+            draftEdits[ref] = nil
+            if let matter = open.edit.matter, !isHolding(matter), let take = matterTakes.removeValue(forKey: matter) {
+                lease.keep(matter, token: take.token)
+            }
+            return .editing(
+                ref, bubbles: changed.map { .init(i: $0, text: trimmed[$0]) }, cardVersion: open.edit.cardVersion)
+        case .byWords:
+            draftEdits[ref] = nil
+            sentChange = SentChange(ref: ref, words: trimmed[0])
+            return .revising(ref, trimmed[0])
+        }
+    }
+
+    /// Fence reacquisition while waiting for hand-back. Recheck pairing, session, text and card availability.
+    @preconcurrency
+    public func waitForHandBackAndCommit(
+        _ submission: DraftEditSubmission, isCardBusy: @MainActor () -> Bool = { false }
+    ) async -> AnswerRequest? {
+        let startPairing = pairing
+        let ref = submission.edit.ref
+        committingDraftSessions.insert(submission.session)
+        if submission.edit.isByHand {
+            await waitForMatterHandBack(submission.edit.matter)
+        }
+        committingDraftSessions.remove(submission.session)
+        guard startPairing == pairing else { return nil }
+        if let request = commitDraftEdit(
+            ref, text: nil, isCardBusy: isCardBusy(), expectedSession: submission.session,
+            expectedWords: submission.words)
+        {
+            return request
+        }
+        if submission.edit.isByHand, let matter = submission.edit.matter,
+            draftEdits[ref]?.session == submission.session, !lease.isTaking(matter)
+        {
+            matterTakes[matter] = takeMatter(matter, pairing: startPairing)
+        }
+        return nil
+    }
+
+    /// Finish a pending hand-back before sending so the Mac cannot apply it after the edit.
+    public func waitForMatterHandBack(_ matter: String?) async { await lease.waitForHandBack(matter) }
+
+    /// His words on what to change in the card `ref`, while on their way.
+    public func sentChange(_ ref: String) -> String? { sentChange?.ref == ref ? sentChange?.words : nil }
+
+    /// Life answered his change: the card now carries it, or says why not.
+    public func changeSettled(_ ref: String) {
+        if sentChange?.ref == ref { sentChange = nil }
+    }
+}
+
+extension Array {
+    fileprivate subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
+}

@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { sameSecret } from "./hash";
 import { LIFE_STATE_DIR } from "./paths";
 import { APP_MACHINE_DIR, MACHINE_DIR } from "./platform";
 
@@ -19,14 +20,14 @@ import { APP_MACHINE_DIR, MACHINE_DIR } from "./platform";
  * (`stage`, export.ts): a secret is known by its place, since not every system has Unix file modes.
  */
 export const SECRETS = {
-  /** A new install's backup password, minted by `init` (`host/backup.ts`). */
+  /** A new install's backup password, minted by `init` (`host/backups/backup.ts`). */
   backupKey: join(LIFE_STATE_DIR, "backup.key"),
   /** The key a chat file token is sealed with (`chatFileTokenOf`, `core/chat-file-token.ts`); it never leaves the Mac. */
   chatFileKey: join(LIFE_STATE_DIR, "chat-file.key"),
-  /** The desk's key: each registered agent's door key is derived from it (`desk/door/desk-door.ts`). */
-  deskKey: join(LIFE_STATE_DIR, "desk", "desk.key"),
+  /** The agent service's key: each registered agent's agent tool server key is derived from it (`agent-service/registered-agent-tools/agent-tool-server.ts`). */
+  agentServiceKey: join(LIFE_STATE_DIR, "agent-service", "agent-service.key"),
   /**
-   * The homeserver's double-puppet registration (`host/bridges.ts`, `doublePuppetTokenOf`): its `as_token` sends as him on
+   * The homeserver's double-puppet registration (`host/messaging/bridges.ts`, `doublePuppetTokenOf`): its `as_token` sends as him on
    * every network double puppeting is on for, so it lives here and in those bridges' configs only, each written 0600.
    */
   doublePuppet: join(
@@ -41,7 +42,7 @@ export const SECRETS = {
   /** The Mac's key on the Mac link (`host/http/mac-link.ts`), made at the first pairing: the iPhone app dials this Mac by its public half. */
   macLinkKey: join(LIFE_STATE_DIR, "mac-link.key"),
   /**
-   * His account on the bridges' homeserver (`sources/matrix-homeserver.ts`): `{password, token}`, written when `bun life bridge`
+   * His account on the bridges' homeserver (`sources/matrix/matrix-homeserver.ts`): `{password, token}`, written when `bun life bridge`
    * sets the homeserver up. Beside the homeserver, which every install on this Mac shares (`MACHINE_DIR`).
    */
   matrix: join(MACHINE_DIR, "bridges", "owner.json"),
@@ -49,8 +50,13 @@ export const SECRETS = {
   networkForms: join(MACHINE_DIR, "bridges", "sign-in-forms.json"),
   /** Life's own sign-in: its key, the apps and their tokens. */
   oauth: join(LIFE_STATE_DIR, "oauth", "state.json"),
-  /** A pi session's launch in Terminal (`continue_on_mac`): Life's part of its environment, deleted by the launcher as it reads it (`desk/runtimes/pi/pi-terminal.ts`). */
-  piTerminalLaunch: join(LIFE_STATE_DIR, "desk", "pi", "terminal-launch.json"),
+  /** A pi session's launch in Terminal (`continue_on_mac`): Life's part of its environment, deleted by the launcher as it reads it (`agent-service/runtimes/pi/pi-terminal.ts`). */
+  piTerminalLaunch: join(
+    LIFE_STATE_DIR,
+    "agent-service",
+    "pi",
+    "terminal-launch.json"
+  ),
   /** The key a card's push id is made with (`pushIdOf`, `core/push-id.ts`); it never leaves the Mac. */
   pushIdKey: join(LIFE_STATE_DIR, "push-id.key"),
   /**
@@ -60,7 +66,7 @@ export const SECRETS = {
   signInKeys: join(LIFE_STATE_DIR, "sign-in-keys.json"),
   /**
    * Voice's secrets (its tokens, the ElevenLabs key, the Mac helper's Claude sign-in): Life
-   * writes it in `host/voice.ts` alone (`mintVoiceSecrets`, `setVoiceKey`), but for voice's Mac helper
+   * writes it in `host/processes/voice.ts` alone (`mintVoiceSecrets`, `setVoiceKey`), but for voice's Mac helper
    * (`--setup-claude-token`).
    */
   voiceSecrets: join(APP_MACHINE_DIR, "voice-quiet", "secrets.json"),
@@ -70,8 +76,12 @@ type Secret = keyof typeof SECRETS;
 
 /** Every folder of secret files, each written only by `writePrivate` and left out of an export like `SECRETS`. */
 export const SECRET_DIRS = {
-  /** The door files, each agent session's door key (`desk/runtimes/door-keys.ts`): the door rewrites them at its start. */
-  deskDoors: join(LIFE_STATE_DIR, "desk", "doors"),
+  /** The agent tool server files, each agent session's agent tool server key (`agent-service/runtimes/session-tool-credentials.ts`): the agent tool server rewrites them at its start. */
+  sessionToolCredentials: join(
+    LIFE_STATE_DIR,
+    "agent-service",
+    "session-tool-credentials"
+  ),
   /**
    * The web address (`host/http/web-address.ts`): its ACME account key, its TLS key, its certificate and its state. It
    * stays on this Mac: TLS ends here, so no one else, the web relay included, can read what passes; a new Mac gets a new
@@ -133,8 +143,7 @@ export function loadSignInKeys() {
  * never for an empty secret.
  */
 export function same(given: string, want: string) {
-  const [x, y] = [Buffer.from(given), Buffer.from(want)];
-  return y.length > 0 && x.length === y.length && timingSafeEqual(x, y);
+  return sameSecret(given, want);
 }
 
 const KEY = /^[0-9a-f]{64}$/;
@@ -144,7 +153,12 @@ const KEY = /^[0-9a-f]{64}$/;
  * is), so no reader ever sees half a key or an empty one.
  */
 export function secretIn(
-  name: "chatFileKey" | "deskKey" | "localKey" | "macLinkKey" | "pushIdKey",
+  name:
+    | "chatFileKey"
+    | "agentServiceKey"
+    | "localKey"
+    | "macLinkKey"
+    | "pushIdKey",
   path = SECRETS[name]
 ): string {
   if (existsSync(path)) {

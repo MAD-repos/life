@@ -1,0 +1,26 @@
+{
+  "name": "A person as the answer",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/person.json"
+      }
+    }
+  ],
+  "answers": [
+    {
+      "ref": "dec_000000000001",
+      "options": [
+        "who"
+      ],
+      "then": "wire/life/answer_request_for_owner_sent.json"
+    }
+  ],
+  "items": [
+    "dec_000000000001"
+  ],
+  "text": "You write to two Bens."
+}

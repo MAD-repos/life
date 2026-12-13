@@ -1,216 +1,496 @@
-import { closeSync, openSync, readSync } from "node:fs";
+import type { Database } from "bun:sqlite";
+import { accessSync, constants, existsSync } from "node:fs";
 import { join } from "node:path";
-import { readFileStamp, readJson, writeJson } from "../../core/files";
+import { DAY } from "../../core/clock";
+import { readFileStamp } from "../../core/file-stamp";
 import { digest } from "../../core/hash";
-import { MatterEvent, type MatterNow } from "../../records/matter-event";
-import { type Deletions, isCut } from "../deletions";
-import { deletionsNow, MATTER_LOG, OUT } from "../memory-files";
+import { SyncLockTimeout, withSyncLock } from "../../core/lock";
+import { openReadOnly } from "../../core/sqlite";
+import type { MatterNow } from "../../records/matter-event";
+import { MatterEvent, sourcesOfMatter } from "../../records/matter-event";
+import type { Deletions } from "../corrections/deletions";
+import {
+  isCut,
+  isGone,
+  NO_DELETIONS,
+  refKeyOf,
+} from "../corrections/deletions";
+import { MATTER_LOG, OUT } from "../store/memory-paths";
+import {
+  forgetCursor,
+  isBusy,
+  isRebuildable,
+  openProjection,
+  readProjectionStamp,
+  removeProjection,
+  syncFile,
+  writeProjectionStamp,
+} from "../store/projection";
+import { isOwedByHim, matterRecheckOf } from "./matter-due";
+import type {
+  AcceptedMatterEvent,
+  InstantOf,
+  MatterFold,
+} from "./matter-events";
 import {
   emptyMatterFold,
+  eventRefsOf,
   foldMatterEvents,
+  isActionableStepKind,
+  isClosingMatter,
   isEventDeleted,
-  type MatterFold,
-  projectMatterLog,
+  isOpenMatter,
+  projectMatterEvents,
   recordInstantsNow,
 } from "./matter-events";
+import { INDEX_VERSION, SCHEMA } from "./matter-index-schema";
+import { matterMatchKeysOf } from "./matter-match-keys";
+// Disposable log projection: synchronize under one transaction, then query candidate, ID, merge or extraction windows.
+// log_refs scopes deletion rebuilds; due bounds and arrival keys decode candidates only.
+export const MATTER_INDEX = join(OUT, "matter-index.sqlite");
+export const indexFileOf = (file: string) =>
+  file === MATTER_LOG ? MATTER_INDEX : `${file}.sqlite`;
 
-// The open-matter index (#2443, A2): the log's open and closing matters as folded so far, kept in `derived/memory/`
-// with where the fold stopped, so a read folds only the lines appended since: O(open matters), not 10 years of closed
-// ones. Rebuildable: missing, unreadable, of another version, of another log file (replaced, shrunk) or another set of
-// deletions, it is folded again from the whole log.
-
-export const MATTER_INDEX = join(OUT, "matter-index.json");
-
-/** Bump on any change to the index's shape or to the fold it caches (`foldMatterEvents`, `isEventDeleted`). */
-// 2: `MatterNow` holds its reading, its sources and his hold's instant (#2443, E2b-1). 3: a closure's instruction is no
-// record a deletion takes (`citedOf`). 4: the fold reads records' own instants (`recordInstantsNow`), so a re-tick ends a
-// step past his Undo (#2751).
-const INDEX_VERSION = 4;
-
-interface MatterIndex {
-  /** The ids of closed matters: an event on one is folded only from the whole log (it may reopen it). */
-  closedIds: string[];
-  /** The deletions the fold left out (`deletionsStampOf`). */
-  deletions: string;
-  /** Just past the last complete line folded. */
-  end: number;
-  holds: [string, MatterEvent][];
-  /** The log file it folded: the same inode and birth time, so a replaced log (`writeWhole`) folds again whole. */
-  log: { birthtimeMs: number; ino: number };
-  /** The open and closing matters. */
-  matters: MatterNow[];
-  version: number;
-}
-
-/** What `isEventDeleted` reads of `d`: the refs deleted whole and the refs cut. Pure. */
-const deletionsStampOf = (d: Deletions) =>
-  digest(
-    "sha256",
-    JSON.stringify([
-      [...d.refs].sort(),
-      [...d.cuts.keys()].filter((r) => isCut(r, d)).sort(),
-    ]),
-    16
-  );
-
-/** The complete lines of `file` from byte `from` to `size`: parsed, and the byte just past the last newline. */
-function readNewEvents(file: string, from: number, size: number) {
-  const fd = openSync(file, "r");
-  try {
-    const bytes = Buffer.alloc(size - from);
-    let n = 0;
-    while (n < bytes.length) {
-      const got = readSync(fd, bytes, n, bytes.length - n, from + n);
-      if (got === 0) {
-        break;
-      }
-      n += got;
-    }
-    const last = bytes.subarray(0, n).lastIndexOf(10);
-    const lines = bytes
-      .subarray(0, last + 1)
-      .toString("utf8")
-      .split("\n");
-    return {
-      end: from + last + 1,
-      events: lines
-        .filter(Boolean)
-        .map((l) => MatterEvent.parse(JSON.parse(l))),
-    };
-  } finally {
-    closeSync(fd);
+const EMPTY_DELETIONS_STAMP = digest("sha256", "[[],[]]", 16);
+export const DEFAULT_BUSY_MS = 10_000;
+// Local-day closure is checked precisely after this conservative instant bound.
+const QUIET_CANDIDATE_DAYS = 6;
+type MatterRowStatus = "open" | "closing" | "closed" | "merged";
+const statusOf = (m: MatterNow): MatterRowStatus => {
+  if (m.mergedInto) {
+    return "merged";
   }
+  if (isOpenMatter(m)) {
+    return "open";
+  }
+  if (isClosingMatter(m)) {
+    return "closing";
+  }
+  return "closed";
+};
+/** Stamp only refs the log cites, so unrelated deletions never rebuild. */
+function deletionsStampFor(db: Database, d: Deletions): string {
+  if (d.refs.size === 0 && d.cuts.size === 0) {
+    return EMPTY_DELETIONS_STAMP;
+  }
+  const hasRef = db.query<{ one: number }, [string]>(
+    "select 1 as one from log_refs where ref = ?"
+  );
+  const inLog = (r: string) => hasRef.get(refKeyOf(r)) !== null;
+  const gone = [...d.refs].filter(inLog).sort();
+  const cut = [...d.cuts.keys()].filter((r) => isCut(r, d) && inLog(r)).sort();
+  if (gone.length === 0 && cut.length === 0) {
+    return EMPTY_DELETIONS_STAMP;
+  }
+  return digest("sha256", JSON.stringify([gone, cut]), 16);
 }
 
-/** The index as last written, when it is of this version and this log file and deletions; else undefined. */
-function readIndexOf(
-  path: string,
-  log: { birthtimeMs: number; ino: number; size: number },
-  deletions: string
-) {
-  // Any shape: a corrupt index reads as none.
-  const ix = readJson<Partial<MatterIndex>>(path);
-  const isOf =
-    ix?.version === INDEX_VERSION &&
-    Array.isArray(ix.matters) &&
-    Array.isArray(ix.holds) &&
-    Array.isArray(ix.closedIds) &&
-    ix.deletions === deletions &&
-    ix.log?.ino === log.ino &&
-    ix.log.birthtimeMs === log.birthtimeMs &&
-    typeof ix.end === "number" &&
-    ix.end <= log.size;
-  return isOf ? (ix as MatterIndex) : undefined;
-}
+/** The newest record extraction can confirm, or null for a merged/dropped matter. */
+export const latestRefAtOf = (m: MatterNow): number | null =>
+  m.mergedInto || m.closed?.ending === "dropped"
+    ? null
+    : Math.max(
+        ...sourcesOfMatter(m).map((r) => Date.parse(r.at)),
+        ...m.steps.flatMap((step) =>
+          step.refs[0] ? [Date.parse(step.refs[0].at)] : []
+        )
+      );
 
-/** `fold` written as the index: its closed matters (with `closedIds`, the ones folded before) as ids only, holds left out. */
-function indexOf(
+/** Writes every matter in `fold.byId` into `matters` inside the caller's open transaction. */
+function upsertFoldMatters(
+  db: Database,
   fold: MatterFold,
-  closedIds: readonly string[],
-  end: number,
-  log: { birthtimeMs: number; ino: number },
-  deletions: string
-): MatterIndex {
-  const all = [...fold.byId.values()];
-  const closed = new Set([
-    ...closedIds,
-    ...all.filter((m) => m.lifecycle === "closed").map((m) => m.id),
-  ]);
-  return {
-    closedIds: [...closed],
-    deletions,
-    end,
-    holds: [...fold.holds].filter(([k]) => !closed.has(k.split(" ")[0] ?? "")),
-    log: { birthtimeMs: log.birthtimeMs, ino: log.ino },
-    matters: all.filter((m) => m.lifecycle !== "closed"),
-    version: INDEX_VERSION,
-  };
-}
-
-/** `events` less what `d` deletes, folded onto `fold` (`projectMatterLog`'s fold). */
-const foldKept = (fold: MatterFold, events: MatterEvent[], d: Deletions) =>
-  foldMatterEvents(
-    fold,
-    events.filter((e) => !isEventDeleted(e, d)),
-    recordInstantsNow()
+  positions: ReadonlyMap<string, number>,
+  offsets: ReadonlyMap<string, number>
+) {
+  // Holds are keyed `<matter id> <field>`.
+  const holdsByMatter = Map.groupBy(fold.holds, ([k]) =>
+    k.slice(0, k.indexOf(" "))
   );
-
-/** The whole log folded, up to its last complete line. */
-function rebuiltOf(file: string, d: Deletions, size: number) {
-  const { end, events } = readNewEvents(file, 0, size);
-  return { end, fold: foldKept(emptyMatterFold(), events, d) };
+  const upsert = db.query(
+    `insert or replace into matters
+      (id, position, status, merged_into, primary_ref, latest_ref_at, changed_at, matter_json, holds_json, accepted_json, sweep_at, ask_due_at, quiet_at)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, case when ? then ? end)`
+  );
+  for (const m of fold.byId.values()) {
+    const accepted = fold.accepted.get(m.id) ?? [];
+    upsert.run(
+      m.id,
+      positions.get(m.id) ?? offsets.get(accepted[0]?.id ?? "") ?? 0,
+      statusOf(m),
+      m.mergedInto ?? null,
+      m.primary.ref,
+      latestRefAtOf(m),
+      Date.parse(m.lastEventAt),
+      JSON.stringify(m),
+      JSON.stringify(holdsByMatter.get(m.id) ?? []),
+      JSON.stringify(accepted),
+      Math.min(
+        Date.parse(m.nextLook ?? matterRecheckOf(m)),
+        Date.parse(m.watch?.until ?? "") || Number.POSITIVE_INFINITY
+      ),
+      Math.min(
+        ...m.steps.flatMap((step) =>
+          step.due && !step.ending && isOwedByHim(step.kind ?? "to_do")
+            ? [Date.parse(step.due)]
+            : []
+        )
+      ),
+      !m.watch &&
+        m.control !== "owner" &&
+        !m.steps.some(
+          (step) => !step.ending && isActionableStepKind(step.kind)
+        ),
+      Math.max(
+        Date.parse(m.lastEventAt),
+        latestRefAtOf(m) ?? 0,
+        Date.parse(m.deadline ?? "") || 0
+      ) +
+        QUIET_CANDIDATE_DAYS * DAY
+    );
+    db.query("delete from matter_matches where id = ?").run(m.id);
+    const match = db.query(
+      "insert or ignore into matter_matches (key, id) values (?, ?)"
+    );
+    for (const key of matterMatchKeysOf(m)) {
+      match.run(key, m.id);
+    }
+  }
 }
 
-/**
- * `ix` with the log's lines past it folded on, or undefined when one touches a closed matter (it may reopen it, or be
- * his correction of its ending): only the whole log knows that matter.
- */
-function grownOf(ix: MatterIndex, file: string, size: number, d: Deletions) {
-  const { end, events } = readNewEvents(file, ix.end, size);
-  const closed = new Set(ix.closedIds);
-  if (events.some((e) => closed.has(e.matterId))) {
-    return;
+/** Records every ref cited by `events` (normalized with `refKeyOf`) into `log_refs`. */
+function recordLogRefs(db: Database, events: readonly MatterEvent[]) {
+  const insert = db.query<void, [string]>(
+    "insert or ignore into log_refs (ref) values (?)"
+  );
+  for (const key of new Set(
+    events.flatMap((e) => eventRefsOf(e).map(refKeyOf))
+  )) {
+    insert.run(key);
   }
-  const fold = foldKept(
-    {
-      byId: new Map(ix.matters.map((m) => [m.id, m])),
-      holds: new Map(ix.holds),
-      refused: [],
-    },
-    events,
+}
+
+/** Each event's place in the log, from `first` on: a matter's `position` is its first accepted event's. */
+const placesOf = (events: readonly MatterEvent[], first: number) =>
+  new Map(events.map((e, i) => [e.id, first + i]));
+
+/** Deletes all rows and rebuilds the index from the whole log `events`, inside the engine's transaction. */
+function rebuildInTx(
+  db: Database,
+  events: readonly MatterEvent[],
+  d: Deletions
+) {
+  db.run(
+    "delete from matters; delete from matter_matches; delete from log_refs; delete from hidden_closures"
+  );
+  recordLogRefs(db, events);
+  const instants = recordInstantsNow();
+  const fold = foldMatterEvents(
+    emptyMatterFold(),
+    events.filter((e) => !isEventDeleted(e, d)),
+    instants,
     d
   );
-  return { closedIds: ix.closedIds, end, fold };
+  upsertFoldMatters(db, fold, new Map(), placesOf(events, 0));
+  const insertClosure = db.query(
+    "insert into hidden_closures (id, closure_json) values (?, ?)"
+  );
+  for (const c of hiddenClosuresOf(events, d, instants, fold)) {
+    insertClosure.run(c.id, JSON.stringify(c));
+  }
 }
 
-/**
- * The log's open and closing matters, through the index at `index`: folded only from the lines appended since it was
- * written (`grownOf`), then written back; folded from the whole log when it can't be trusted (`readIndexOf`) or a new
- * line touches a closed matter. Without a log, none.
- */
-// ponytail: a new line on a closed matter (a reopen, his correction of an ending) folds the whole log again; keep closed
-// matters' last state per id if those grow common.
-export function readOpenMattersIndexed(
-  d: Deletions = deletionsNow(),
-  file = MATTER_LOG,
-  index = MATTER_INDEX
-): MatterNow[] {
-  const log = readFileStamp(file);
-  if (!log) {
+/** Events one grow slice folds: a long missing suffix grows in bounded batches, its rows written per slice. */
+const GROW_SLICE = 500;
+
+/** Loads the stored rows of `ids` into `fold` and their places into `positions`; absent ids are skipped. Throws on a corrupt row. */
+const loadRowsInto = (
+  db: Database,
+  ids: Iterable<string>,
+  fold: MatterFold,
+  positions = new Map<string, number>()
+): Map<string, number> => {
+  const selectRow = db.query<
+    {
+      accepted_json: string;
+      holds_json: string;
+      matter_json: string;
+      position: number;
+    },
+    [string]
+  >(
+    "select position, matter_json, holds_json, accepted_json from matters where id = ?"
+  );
+  for (const id of ids) {
+    const row = selectRow.get(id);
+    if (!row) {
+      continue;
+    }
+    positions.set(id, row.position);
+    fold.byId.set(id, JSON.parse(row.matter_json) as MatterNow);
+    fold.accepted.set(
+      id,
+      JSON.parse(row.accepted_json) as AcceptedMatterEvent[]
+    );
+    for (const [k, v] of JSON.parse(row.holds_json) as [
+      string,
+      MatterEvent,
+    ][]) {
+      fold.holds.set(k, v);
+    }
+  }
+  return positions;
+};
+
+/** Folds one slice of appended `events` into their matters' stored rows; missing matters, corrupt rows or repeated ids: false (rebuild). */
+const isSliceGrownInTx = (
+  db: Database,
+  events: readonly MatterEvent[],
+  d: Deletions
+): boolean => {
+  recordLogRefs(db, events);
+  if (
+    events.some(
+      (e) =>
+        isEventDeleted(e, d) &&
+        !db.query("select 1 from matters where id = ?").get(e.matterId)
+    )
+  ) {
+    return false;
+  }
+  const kept = events.filter((e) => !isEventDeleted(e, d));
+  const fold = emptyMatterFold();
+  let positions: Map<string, number>;
+  try {
+    positions = loadRowsInto(db, new Set(kept.map((e) => e.matterId)), fold);
+  } catch {
+    return false;
+  }
+  const newEventIds = new Set(kept.map((e) => e.id));
+  if (
+    [...fold.accepted.values()].some((list) =>
+      list.some((event) => newEventIds.has(event.id))
+    )
+  ) {
+    return false;
+  }
+  const known = new Set(fold.byId.keys());
+  for (const e of kept) {
+    if (e.kind === "opened") {
+      known.add(e.matterId);
+    } else if (!known.has(e.matterId)) {
+      return false;
+    }
+  }
+  foldMatterEvents(fold, kept, recordInstantsNow(), d);
+  const first =
+    db
+      .query<{ n: number }, []>(
+        "select coalesce(max(position), -1) + 1 as n from matters"
+      )
+      .get()?.n ?? 0;
+  upsertFoldMatters(db, fold, positions, placesOf(events, first));
+  return true;
+};
+
+/** Folds appended `events` in slices of `GROW_SLICE` (`isSliceGrownInTx`): false asks a rebuild. */
+const isGrownInTx = (
+  db: Database,
+  events: readonly MatterEvent[],
+  d: Deletions
+): boolean => {
+  for (let at = 0; at < events.length; at += GROW_SLICE) {
+    if (!isSliceGrownInTx(db, events.slice(at, at + GROW_SLICE), d)) {
+      return false;
+    }
+  }
+  return true;
+};
+
+/** A readable, nonempty log's stamp; null means the log cannot establish which matters exist. */
+const readLogStamp = (
+  file: string
+): ReturnType<typeof readFileStamp> | null => {
+  try {
+    accessSync(file, constants.R_OK);
+    const log = readFileStamp(file);
+    return log && log.size > 0 ? log : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Brings the index up to the log, in one `BEGIN IMMEDIATE` (a changed deletions stamp reads it whole again). */
+const syncIndex = (db: Database, d: Deletions, file: string): void => {
+  db.transaction(() => {
+    if (readProjectionStamp(db, "deletions") !== deletionsStampFor(db, d)) {
+      forgetCursor(db, file);
+    }
+    syncFile(db, file, MatterEvent, (events, reset) => {
+      if (reset) {
+        rebuildInTx(db, events, d);
+        return;
+      }
+      return isGrownInTx(db, events, d) ? undefined : "rebuild";
+    });
+    writeProjectionStamp(db, "deletions", deletionsStampFor(db, d));
+  }).immediate();
+};
+
+/** `read` on one snapshot of the index; null when it holds no matter. */
+const readRows = <T>(db: Database, read: (db: Database) => T): T | null =>
+  db
+    .transaction(() =>
+      db.query("select 1 from matters limit 1").get() ? read(db) : null
+    )
+    .deferred();
+
+/** Runs `run` on the opened index while the caller holds its sibling lock: an older or newer schema rebuilds; a corrupt or foreign store is removed and opened again, once. */
+const withIndex = <T>(
+  index: string,
+  busyMs: number,
+  run: (db: Database) => T
+): T => {
+  for (let attempt = 0; ; attempt += 1) {
+    let db: Database | undefined;
+    try {
+      ({ db } = openProjection(index, {
+        busyMs,
+        isLockHeld: true,
+        schema: SCHEMA,
+        version: INDEX_VERSION,
+      }));
+      return run(db);
+    } catch (error) {
+      if (attempt > 0 || !isRebuildable(error)) {
+        throw error;
+      }
+      db?.close();
+      db = undefined;
+      removeProjection(index);
+    } finally {
+      db?.close();
+    }
+  }
+};
+
+/** The last committed index, read without catching up: what a read answers while another process holds the lock. */
+const readSnapshot = <T>(
+  index: string,
+  read: (db: Database) => T
+): T | null => {
+  if (!existsSync(index)) {
+    return null;
+  }
+  let db: Database | undefined;
+  try {
+    db = openReadOnly(index);
+    return readRows(db, read);
+  } catch (error) {
+    if (isRebuildable(error)) {
+      return null;
+    }
+    throw error;
+  } finally {
+    db?.close();
+  }
+};
+
+/** Whether `e` says another process held the index past the wait: a read answers its snapshot, a write refuses `busy`. */
+export const isLockBusy = (e: unknown): boolean =>
+  isBusy(e) || e instanceof SyncLockTimeout;
+
+/** Locked read: null for unavailable/empty, undefined for absent. The index catches up to the log first; while another process holds it past `busyMs`, the last committed snapshot answers (a few seconds behind, never the whole log). */
+export const syncAndRead = <T>(
+  d: Deletions,
+  file: string,
+  index: string,
+  read: (db: Database) => T,
+  busyMs = DEFAULT_BUSY_MS
+): T | null => {
+  try {
+    return withSyncLock(
+      `${index}.lock`,
+      () => {
+        if (!readLogStamp(file)) {
+          return null;
+        }
+        const out = withIndex(index, busyMs, (db) => {
+          syncIndex(db, d, file);
+          return readRows(db, read);
+        });
+        return readLogStamp(file) ? out : null;
+      },
+      10,
+      busyMs
+    );
+  } catch (error) {
+    if (isLockBusy(error)) {
+      return readSnapshot(index, read);
+    }
+    throw error;
+  }
+};
+
+/** Runs `write` on a fold of the `ids` matters' stored rows under the index lock, the index caught up to the log before and grown by what `write` appended after: two processes never validate on one revision, and nothing reads the log whole. Another process holding the lock or the store past `busyMs` throws (`isLockBusy`). */
+export function writeOnMatterRows<T>(
+  d: Deletions,
+  file: string,
+  ids: Iterable<string>,
+  write: (fold: MatterFold) => T,
+  busyMs = DEFAULT_BUSY_MS
+): T {
+  const index = indexFileOf(file);
+  return withSyncLock(
+    `${index}.lock`,
+    () => {
+      const fold = withIndex(index, busyMs, (db) => {
+        syncIndex(db, d, file);
+        const rows = emptyMatterFold();
+        loadRowsInto(db, ids, rows);
+        return rows;
+      });
+      const out = write(fold);
+      withIndex(index, busyMs, (db) => syncIndex(db, d, file));
+      return out;
+    },
+    10,
+    busyMs
+  );
+}
+
+/** Ids only from an owner close or bad mark hidden whole by a deletion; never its words. */
+export interface HiddenClosure {
+  channels: string[];
+  closedAt: number;
+  id: string;
+  people: string[];
+}
+
+/** A merged matter still exists; only absence from the deletion-filtered fold is hidden whole. */
+function hiddenClosuresOf(
+  events: readonly MatterEvent[],
+  d: Deletions,
+  instants: InstantOf,
+  kept: MatterFold
+): HiddenClosure[] {
+  if (d.refs.size === 0 && d.cuts.size === 0) {
     return [];
   }
-  const deletions = deletionsStampOf(d);
-  const ix = readIndexOf(index, log, deletions);
-  if (ix?.end === log.size) {
-    return ix.matters;
-  }
-  const next = (ix && grownOf(ix, file, log.size, d)) ?? {
-    closedIds: [],
-    ...rebuiltOf(file, d, log.size),
-  };
-  const written = indexOf(next.fold, next.closedIds, next.end, log, deletions);
-  writeJson(index, written);
-  return written.matters;
+  return projectMatterEvents(events, instants, NO_DELETIONS)
+    .matters.filter(
+      (m) =>
+        !(kept.byId.has(m.id) || isGone(m.id, d)) &&
+        (m.closed?.proof === "owner" || m.feedback === "not_useful")
+    )
+    .map((m) => ({
+      channels: [
+        ...new Set(
+          sourcesOfMatter(m).flatMap((s) => (s.channel ? [s.channel] : []))
+        ),
+      ],
+      closedAt: Date.parse(m.closed?.at ?? m.lastEventAt),
+      id: m.id,
+      people: m.people,
+    }));
 }
-
-/** The open and closing matters whose watch's `until` passed at `now`: what the watch loop looks at. */
-export const readDueWatchesIndexed = (
-  now: Date,
-  d: Deletions = deletionsNow(),
-  file = MATTER_LOG,
-  index = MATTER_INDEX
-) =>
-  readOpenMattersIndexed(d, file, index).filter(
-    (m) =>
-      m.watch?.until !== undefined && Date.parse(m.watch.until) <= now.getTime()
-  );
-
-/** Matter `id` as the log reads it: from the index while open, else from the whole log (closed, merged, never). */
-export const readMatterByIdIndexed = (
-  id: string,
-  d: Deletions = deletionsNow(),
-  file = MATTER_LOG,
-  index = MATTER_INDEX
-) =>
-  readOpenMattersIndexed(d, file, index).find((m) => m.id === id) ??
-  projectMatterLog(d, undefined, file).matters.find((m) => m.id === id);

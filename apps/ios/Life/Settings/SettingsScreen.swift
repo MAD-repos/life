@@ -1,0 +1,215 @@
+import LifeNavigation
+import LifeReadState
+import LifeWire
+import LifeUI
+import SwiftUI
+
+/// Where Settings opens (`life://open?screen=settings/<place>`): one of the phone's own pages, or a setting by its key
+/// or a section by its id (the section's page). Nil: the root.
+/// Settings, over the thread (`OutsideThread.settings`): the root lists `read_settings`'s sections in its order, each
+/// page draws its settings by control kind (`SettingRow`); then the Instructions and the pages this phone holds
+/// itself. Nothing here names a setting: a new one reaches this screen from Life alone.
+struct SettingsScreen: View {
+    @Environment(CaptureStore.self) private var capture
+    var initial: SettingsPlace?
+    @Environment(\.dismiss) private var dismiss
+    @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door
+    private var path: [SettingsPath] {
+        get { door.settingsPath }
+        nonmutating set { door.settingsPath = newValue }
+    }
+    @State private var search = ""
+    /// Where it opened has been taken: once, after the first read on a cold cache (#2827).
+    @State private var hasOpenedInitial = false
+
+    var body: some View {
+        PageRouter(path: Binding(get: { door.settingsPath }, set: { door.settingsPath = $0 })) {
+            root
+                .navigationTitle(GlanceCopy.settings)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { CloseItem { dismiss() } }
+                .searchable(text: $search, prompt: "Search settings")
+                .navigationDestination(for: SettingsPath.self) { page in
+                    #if DEBUG
+                        if case .captureDump = page {
+                            CaptureDump()
+                        } else {
+                            settingsPage(page)
+                        }
+                    #else
+                        settingsPage(page)
+                    #endif
+                }
+        }
+        .background(Palette.sheet)
+        .presentationBackground(Palette.sheet)
+        .notesOpening(.settings)
+        .onAppear { openInitial() }
+        .task {
+            await life.refreshSettings()
+            openInitial()
+        }
+    }
+
+    /// A pushed page and its Close.
+    private func settingsPage(_ page: SettingsPath) -> some View {
+        Group {
+            switch page {
+            case .section(let id):
+                SettingsSectionPage(id: id, path: Binding(get: { door.settingsPath }, set: { door.settingsPath = $0 }))
+            case .value(let key): SettingValuePage(key: key)
+            case .phone(let page): page.view { path.append(.phone($0)) }
+            case .instructions:
+                InstructionsPage(path: Binding(get: { door.settingsPath }, set: { door.settingsPath = $0 }))
+            case .instruction(let id, let scope):
+                InstructionPage(id: id, fixed: scope, saved: scope == nil ? nil : { dismiss() })
+            case .history: InstructionsHistoryPage()
+            case .textAndSpacing: TextAndSpacingPage()
+            case .profile(let part): ProfilePage(part: part)
+            case .agent(let id): AgentPage(id: id)
+            #if DEBUG
+                case .captureDump: EmptyView()  // drawn with no Close, by the destination
+            #endif
+            }
+        }
+        .toolbar { CloseItem { dismiss() } }
+    }
+
+    /// Opens where the link said, once: at once from a kept read, else when the first read lands.
+    private func openInitial() {
+        guard !hasOpenedInitial, path.isEmpty, let initial else { return }
+        switch initial {
+        case .phone(let page): path = [.phone(page)]
+        case .newInstruction(let scope): path = [.instruction(nil, scope)]
+        case .setting(let key):
+            guard let view = life.settings.value else { return }
+            guard let section = view.setting(key)?.section ?? view.sections.first(where: { $0.id == key })?.id
+            else { break }
+            path = [.section(section)]
+        }
+        hasOpenedInitial = true
+    }
+
+    private var view: SettingsView? { life.settings.value }
+
+    /// His defaults on Everything that lead `section`, as its rows.
+    private func defaults(in section: String) -> [Setting] {
+        (life.instructions.value?.defaults ?? []).filter { $0.section == section }.map(\.setting)
+    }
+
+    private var root: some View {
+        SettingsScroll(spacing: Metrics.Spacing.l) {
+            VStack(spacing: Metrics.Spacing.l) {
+                if search.isEmpty {
+                    if let view {
+                        ForEach(Self.clusters(of: view.sections.count), id: \.self) { range in
+                            group(range.map { view.sections[$0] }) { section in
+                                Row(
+                                    title: section.title, icon: Self.symbols[section.id] ?? "gearshape",
+                                    detail: view.summary(of: section.id, leading: defaults(in: section.id))
+                                        .nilIfEmpty, isInList: true
+                                ) {
+                                    // A Mac step that needs him says so on its section's row, in `flag`.
+                                    if view.needsMac(section.id), let words = view.macStepWords {
+                                        Text(words.button).font(.line).foregroundStyle(Palette.flag)
+                                    }
+                                    RowValue()
+                                }
+                                .accessibilityIdentifier(AID.settingsSection(section.id))
+                            } open: {
+                                .section($0.id)
+                            }
+                        }
+                    } else {
+                        ReadWait(state: life.settings)
+                    }
+                    group([SettingsPath.instructions]) { _ in
+                        Row(
+                            title: GlanceCopy.instructions, icon: "text.quote",
+                            detail: life.instructions.value.map { "\($0.count)" }, isInList: true
+                        ) { RowValue() }
+                    } open: {
+                        $0
+                    }
+                    group(PhonePage.listed) { page in
+                        Row(title: page.title, icon: page.symbol, isInList: true) { RowValue() }
+                    } open: {
+                        .phone($0)
+                    }
+                } else {
+                    let found =
+                        view?.settings.filter {
+                            $0.matches(search)
+                                && isVisibleSetting(
+                                    $0, view: view,
+                                    isOmi: (capture.status.deviceKind ?? CaptureStore.pairedKind) == .omi)
+                        } ?? []
+                    if view == nil {
+                        ReadWait(state: life.settings).padding(.horizontal, Metrics.gutter)
+                    } else if found.isEmpty {
+                        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                            Text("No matching settings").font(.rowTitle).foregroundStyle(Palette.fg)
+                            Text("Try another word or check a section below.").font(.line).foregroundStyle(
+                                Palette.muted)
+                        }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Metrics.gutter)
+                        group(view?.sections ?? []) { section in
+                            Row(title: section.title, isInList: true) { RowValue() }
+                        } open: {
+                            .section($0.id)
+                        }
+                    }
+                    group(found) { setting in
+                        Row(
+                            title: setting.label,
+                            detail: view?.sections.first { $0.id == setting.section }?.title, isInList: true
+                        ) { RowValue(text: setting.words(setting.value)) }
+                    } open: {
+                        .section($0.section)
+                    }
+                }
+            }
+            .padding(.horizontal, -Metrics.gutter)
+        }
+        .task { if life.instructions.value == nil { await life.refreshInstructions() } }
+    }
+
+    /// Rows in one quiet group, each pushing its page.
+    private func group<Item: Hashable, Label: View>(
+        _ items: [Item], @ViewBuilder row: @escaping (Item) -> Label, open: @escaping (Item) -> SettingsPath
+    ) -> some View {
+        VStack(spacing: Metrics.Spacing.zero) {
+            ForEach(Array(items.enumerated()), id: \.element) { index, item in
+                NavigationLink(value: open(item)) { row(item) }
+                    .buttonStyle(.groupedRow())
+            }
+        }
+    }
+
+    /// The sections in quiet groups, separated by space alone, four at most to a group.
+    static func clusters(of count: Int) -> [[Int]] {
+        stride(from: 0, to: count, by: 4).map { Array($0..<min($0 + 4, count)) }
+    }
+
+    /// Each section's mark: a symbol, never words; a section the phone doesn't know yet takes the gear.
+    private static let symbols = [
+        "general": "gearshape", "notifications": "bell", "messaging": "bubble.left.and.bubble.right",
+        "appearance": "circle.lefthalf.filled", "todosAndCalendar": "checklist", "payments": "creditcard",
+        "pendant": "waveform", "sources": "tray.full", "ai": "cpu", "agents": "person.2",
+        "profile": "person.crop.circle", "devicesAndPairing": "iphone", "mac": "laptopcomputer",
+        "developer": "hammer",
+    ]
+}
+
+/// A page's scroll: the gutter, the reading width, the soft edge.
+
+/// A read not there yet: waiting, or why it failed.
+
+/// One section's settings, in the read's order, under its Mac steps and the parts Life gives beside its settings
+/// (`SettingsSectionParts`); those only the phone's own page draws (`phone`, Messaging's networks) under them, out of
+/// reach headed by that page's notice.
+
+/// Pendant-only controls follow the same visibility in search and sections.
+func isVisibleSetting(_ setting: Setting, view: SettingsView?, isOmi: Bool) -> Bool {
+    setting.isVisible(hasPendant: view?.phone.hasNoPendant != true, isOmi: isOmi)
+}

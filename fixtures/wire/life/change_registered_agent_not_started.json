@@ -1,0 +1,14 @@
+{
+  "action": "start",
+  "agent": null,
+  "ask": "entry_000000000001",
+  "failed": {
+    "reason": "claude does not answer: claude: command not found; pi: no runtime pi the agent service drives",
+    "stage": "agent_service_accepted"
+  },
+  "model": null,
+  "nothingRunning": true,
+  "runtime": "claude",
+  "stages": [],
+  "state": "not_started"
+}

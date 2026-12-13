@@ -1,0 +1,1284 @@
+{
+  "requestsForOwner": [
+    {
+      "said": null,
+      "since": null,
+      "about": [],
+      "agent": null,
+      "asker": "Orbit",
+      "at": "2026-10-13T09:00:00.000Z",
+      "cardVersion": "aae070aee26cc9bc",
+      "clips": [],
+      "context": "He asked for it by Friday: [his message](life:msg:whatsapp|whatsapp:155@s.whatsapp.net/M1).",
+      "deadline": "2099-01-01T09:00:00.000Z",
+      "draft": {
+        "channel": "whatsapp",
+        "chat": "33600000001@s.whatsapp.net",
+        "files": [
+          {
+            "mime": "application/pdf",
+            "name": "quote.pdf",
+            "path": "/tmp/quote.pdf",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "size": 52000
+          }
+        ],
+        "quoted": {
+          "sender": "Kit",
+          "text": "Can you send the quote?"
+        },
+        "recent": [
+          {
+            "at": "2026-10-12T17:00:00.000Z",
+            "file": {
+              "kind": "photo",
+              "name": "IMG_0001.HEIC",
+              "size": 1200000
+            },
+            "sender": {
+              "kind": "person",
+              "name": "Kit",
+              "ref": "person:inf_kit"
+            },
+            "timeZone": "Europe/Berlin"
+          },
+          {
+            "at": "2026-10-12T17:01:00.000Z",
+            "sender": {
+              "kind": "person",
+              "name": "Kit",
+              "ref": "person:inf_kit"
+            },
+            "text": "Can you send the quote?",
+            "timeZone": "Europe/Berlin"
+          }
+        ],
+        "text": "Here is the signed quote.",
+        "to": "Kit"
+      },
+      "goal": null,
+      "group": "agent question",
+      "isPlan": false,
+      "kind": "agent question",
+      "likelyPeople": [],
+      "links": ["https://agents.example.test/s/1"],
+      "session": "https://agents.example.test/s/1",
+      "onMatters": [
+        {
+          "id": "matter_aaaaaaaaaaaa",
+          "important": true,
+          "name": "Mend Gran's watch"
+        }
+      ],
+      "onSilence": "no",
+      "ask": null,
+      "changed": null,
+      "doneSeen": null,
+      "doneSeenBy": "tap",
+      "edits": null,
+      "gathered": null,
+      "needs": [],
+      "notSent": null,
+      "options": [
+        {
+          "id": "yes",
+          "label": "Send it",
+          "outgoing": true,
+          "takes": null,
+          "icon": "send",
+          "role": "send"
+        },
+        {
+          "id": "no",
+          "label": "Not now",
+          "takes": null,
+          "role": "put-off"
+        }
+      ],
+      "plan": null,
+      "recommended": null,
+      "replaces": null,
+      "revised": null,
+      "revision": null,
+      "question": "Send Kit the signed quote?",
+      "ref": "dec_000000000001",
+      "ridesOn": {
+        "matterIds": ["matter_aaaaaaaaaaaa"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "subject": "obs_000000000005",
+      "title": "Kit is waiting for the quote.",
+      "lifeLinks": [
+        {
+          "kind": "message",
+          "ref": "msg:whatsapp|whatsapp:155@s.whatsapp.net/M1"
+        }
+      ],
+      "matter": {
+        "id": "matter_aaaaaaaaaaaa",
+        "important": true,
+        "name": "Mend Gran's watch"
+      },
+      "misread": null,
+      "confirm": [
+        {
+          "about": ["+33600000001"],
+          "asker": "life",
+          "at": null,
+          "clips": [],
+          "context": null,
+          "deadline": null,
+          "draft": null,
+          "goal": null,
+          "group": "guessed person",
+          "kind": "person",
+          "likelyPeople": [],
+          "suggestedPeople": [],
+          "links": [],
+          "notSent": null,
+          "onMatters": [
+            {
+              "id": "matter_aaaaaaaaaaaa",
+              "important": true,
+              "name": "Mend Gran's watch"
+            }
+          ],
+          "onSilence": null,
+          "options": [
+            {
+              "icon": "done",
+              "id": "this-is",
+              "label": "Yes",
+              "takes": null
+            },
+            {
+              "icon": "person",
+              "id": "same-person",
+              "label": "Someone else…",
+              "takes": "person or name"
+            },
+            {
+              "icon": "hide",
+              "id": "not-relevant",
+              "label": "I don't care",
+              "takes": null
+            }
+          ],
+          "question": "Is +33600000001 the watchmaker?",
+          "ref": "person:inf_kit",
+          "ridesOn": {
+            "matterIds": ["matter_aaaaaaaaaaaa"],
+            "matters": 1,
+            "observations": 1,
+            "pages": 0
+          },
+          "said": {
+            "at": "2026-10-02",
+            "by": null,
+            "channel": "WhatsApp",
+            "text": "Kit here, from the shop",
+            "to": null
+          },
+          "since": null,
+          "subject": null,
+          "title": "Know who someone is",
+          "lifeLinks": [],
+          "cardVersion": "a92b33a2ed67b568",
+          "matter": null,
+          "misread": {
+            "cause": "0e8471e709a2dc64"
+          },
+          "confirm": [],
+          "networkIdentity": {
+            "chat": "33600000001@s.whatsapp.net",
+            "handle": "+33600000001",
+            "network": "WhatsApp",
+            "newest": {
+              "at": "2026-10-12T09:05:00.000Z",
+              "by": "Kit Watches",
+              "text": "Kit here, from the shop"
+            },
+            "openUrl": "https://wa.me/33600000001",
+            "shownName": "Kit Watches",
+            "party": {
+              "kind": "person",
+              "line": "the watchmaker",
+              "name": "Kit",
+              "ref": "person:inf_kit"
+            }
+          }
+        }
+      ],
+      "head": {
+        "name": "Kit",
+        "network": "WhatsApp"
+      },
+      "networkIdentity": {
+        "chat": "33600000001@s.whatsapp.net",
+        "handle": "+33600000001",
+        "network": "WhatsApp",
+        "newest": null,
+        "openUrl": "https://wa.me/33600000001",
+        "shownName": "Kit",
+        "party": {
+          "kind": "person",
+          "line": "the watchmaker",
+          "name": "Kit",
+          "ref": "person:inf_kit"
+        }
+      },
+      "contactsCard": null,
+      "openingPart": "now",
+      "pushId": "a23260946067d0fe",
+      "deepLink": "life://open?kind=requestForOwner&ref=dec_000000000001"
+    },
+    {
+      "about": [],
+      "asker": "life",
+      "at": null,
+      "clips": [],
+      "contactsCard": null,
+      "context": "Their Contacts card says “Owner, Test Bakery”.",
+      "deadline": null,
+      "draft": null,
+      "goal": null,
+      "group": "at organization",
+      "kind": "person",
+      "likelyPeople": [
+        {
+          "kind": "person",
+          "name": "person:test-bakery",
+          "ref": "person:test-bakery"
+        }
+      ],
+      "links": [],
+      "notSent": null,
+      "onMatters": [
+        {
+          "id": "matter_aaaaaaaaaaaa",
+          "important": true,
+          "name": "Mend Gran's watch"
+        }
+      ],
+      "onSilence": null,
+      "options": [
+        {
+          "icon": "done",
+          "id": "yes",
+          "label": "Yes",
+          "takes": null
+        },
+        {
+          "icon": "no",
+          "id": "not-at-organization",
+          "label": "No",
+          "takes": null
+        }
+      ],
+      "question": "Is Kit at person:test-bakery as Owner?",
+      "ref": "at:person:test-bakery~person:inf_kit~89ff3122",
+      "ridesOn": {
+        "matterIds": ["matter_aaaaaaaaaaaa"],
+        "matters": 1,
+        "observations": 1,
+        "pages": 0
+      },
+      "said": null,
+      "since": null,
+      "subject": null,
+      "title": "Link someone to an organization",
+      "lifeLinks": [],
+      "cardVersion": "95b5f55dd281bf4f",
+      "matter": null,
+      "misread": {
+        "cause": "a2fc300ae36cf927"
+      },
+      "confirm": [],
+      "networkIdentity": null,
+      "openingPart": "questions",
+      "pushId": "e17351fad95db35b",
+      "deepLink": "life://open?kind=requestForOwner&ref=at%3Aperson%3Atest-bakery%7Eperson%3Ainf_kit%7E89ff3122"
+    },
+    {
+      "about": ["+33600000001"],
+      "asker": "life",
+      "at": null,
+      "clips": [],
+      "contactsCard": null,
+      "context": null,
+      "deadline": null,
+      "draft": null,
+      "goal": null,
+      "group": "guessed person",
+      "kind": "person",
+      "likelyPeople": [],
+      "suggestedPeople": [],
+      "links": [],
+      "notSent": null,
+      "onMatters": [
+        {
+          "id": "matter_aaaaaaaaaaaa",
+          "important": true,
+          "name": "Mend Gran's watch"
+        }
+      ],
+      "onSilence": null,
+      "options": [
+        {
+          "icon": "done",
+          "id": "this-is",
+          "label": "Yes",
+          "takes": null
+        },
+        {
+          "icon": "person",
+          "id": "same-person",
+          "label": "Someone else…",
+          "takes": "person or name"
+        },
+        {
+          "icon": "hide",
+          "id": "not-relevant",
+          "label": "I don't care",
+          "takes": null
+        }
+      ],
+      "question": "Is +33600000001 the watchmaker?",
+      "ref": "person:inf_kit",
+      "ridesOn": {
+        "matterIds": ["matter_aaaaaaaaaaaa"],
+        "matters": 1,
+        "observations": 1,
+        "pages": 0
+      },
+      "said": {
+        "at": "2026-10-02",
+        "by": null,
+        "channel": "WhatsApp",
+        "text": "Kit here, from the shop",
+        "to": null
+      },
+      "since": null,
+      "subject": null,
+      "title": "Know who someone is",
+      "lifeLinks": [],
+      "cardVersion": "a92b33a2ed67b568",
+      "matter": null,
+      "misread": {
+        "cause": "0e8471e709a2dc64"
+      },
+      "confirm": [],
+      "networkIdentity": {
+        "chat": "33600000001@s.whatsapp.net",
+        "handle": "+33600000001",
+        "network": "WhatsApp",
+        "newest": {
+          "at": "2026-10-12T09:05:00.000Z",
+          "by": "Kit Watches",
+          "text": "Kit here, from the shop"
+        },
+        "openUrl": "https://wa.me/33600000001",
+        "shownName": "Kit Watches",
+        "party": {
+          "kind": "person",
+          "line": "the watchmaker",
+          "name": "Kit",
+          "ref": "person:inf_kit"
+        }
+      },
+      "openingPart": "questions",
+      "pushId": "a789ea3107eed39b",
+      "deepLink": "life://open?kind=requestForOwner&ref=person%3Ainf_kit"
+    },
+    {
+      "about": ["+33600000001"],
+      "asker": "life",
+      "at": null,
+      "clips": [],
+      "contactsCard": null,
+      "context": "They go by the same whole name; nothing Life holds joins them.",
+      "deadline": null,
+      "draft": null,
+      "goal": null,
+      "group": "same person",
+      "kind": "person",
+      "likelyPeople": [
+        {
+          "kind": "person",
+          "name": "Robin",
+          "ref": "person:partner"
+        }
+      ],
+      "links": [],
+      "notSent": null,
+      "onMatters": [
+        {
+          "id": "matter_aaaaaaaaaaaa",
+          "important": true,
+          "name": "Mend Gran's watch"
+        }
+      ],
+      "onSilence": null,
+      "options": [
+        {
+          "icon": "link",
+          "id": "same-person",
+          "label": "Same person",
+          "takes": null
+        },
+        {
+          "icon": "people",
+          "id": "not-this-person",
+          "label": "Different",
+          "takes": null
+        }
+      ],
+      "question": "Is Kit (the watchmaker, +33600000001) the same person as Robin (his partner)?",
+      "ref": "same:person:inf_kit~person:partner",
+      "ridesOn": {
+        "matterIds": ["matter_aaaaaaaaaaaa"],
+        "matters": 1,
+        "observations": 1,
+        "pages": 0
+      },
+      "said": null,
+      "since": null,
+      "subject": null,
+      "title": "Join one person",
+      "lifeLinks": [],
+      "cardVersion": "d55907e1f9be5684",
+      "matter": null,
+      "misread": {
+        "cause": "6c04307dd5deaa49"
+      },
+      "confirm": [],
+      "networkIdentity": null,
+      "openingPart": "questions",
+      "pushId": "87f3c9ef6bcd1334",
+      "deepLink": "life://open?kind=requestForOwner&ref=same%3Aperson%3Ainf_kit%7Eperson%3Apartner"
+    },
+    {
+      "said": null,
+      "since": null,
+      "about": [],
+      "agent": null,
+      "asker": "Orbit",
+      "at": "2026-10-13T09:30:00.000Z",
+      "cardVersion": "def002023819d4de",
+      "clips": [],
+      "context": null,
+      "deadline": "2099-01-01T09:00:00.000Z",
+      "draft": {
+        "bubbles": ["Bien reçu", "Je signe ce soir"],
+        "channel": "whatsapp",
+        "chat": "33600000001@s.whatsapp.net",
+        "to": "Kit",
+        "translations": ["Got it", "I'll sign tonight"]
+      },
+      "goal": null,
+      "group": "agent question",
+      "isPlan": false,
+      "kind": "agent question",
+      "likelyPeople": [],
+      "links": [],
+      "onMatters": [],
+      "onSilence": "no",
+      "ask": null,
+      "changed": null,
+      "doneSeen": null,
+      "doneSeenBy": "tap",
+      "edits": null,
+      "gathered": null,
+      "needs": [],
+      "notSent": null,
+      "options": [
+        {
+          "id": "yes",
+          "label": "Send it",
+          "outgoing": true,
+          "takes": null,
+          "icon": "send",
+          "role": "send"
+        },
+        {
+          "id": "no",
+          "label": "Not now",
+          "takes": null,
+          "role": "put-off"
+        }
+      ],
+      "plan": null,
+      "recommended": null,
+      "replaces": null,
+      "revised": null,
+      "revision": null,
+      "question": "Tell Kit you'll sign tonight?",
+      "ref": "dec_000000000004",
+      "ridesOn": {
+        "matterIds": [],
+        "matters": 0,
+        "observations": 0,
+        "pages": 0
+      },
+      "subject": null,
+      "title": "Kit asked when you'll sign.",
+      "lifeLinks": [],
+      "matter": null,
+      "misread": null,
+      "confirm": [
+        {
+          "about": ["+33600000001"],
+          "asker": "life",
+          "at": null,
+          "clips": [],
+          "context": null,
+          "deadline": null,
+          "draft": null,
+          "goal": null,
+          "group": "guessed person",
+          "kind": "person",
+          "likelyPeople": [],
+          "suggestedPeople": [],
+          "links": [],
+          "notSent": null,
+          "onMatters": [
+            {
+              "id": "matter_aaaaaaaaaaaa",
+              "important": true,
+              "name": "Mend Gran's watch"
+            }
+          ],
+          "onSilence": null,
+          "options": [
+            {
+              "icon": "done",
+              "id": "this-is",
+              "label": "Yes",
+              "takes": null
+            },
+            {
+              "icon": "person",
+              "id": "same-person",
+              "label": "Someone else…",
+              "takes": "person or name"
+            },
+            {
+              "icon": "hide",
+              "id": "not-relevant",
+              "label": "I don't care",
+              "takes": null
+            }
+          ],
+          "question": "Is +33600000001 the watchmaker?",
+          "ref": "person:inf_kit",
+          "ridesOn": {
+            "matterIds": ["matter_aaaaaaaaaaaa"],
+            "matters": 1,
+            "observations": 1,
+            "pages": 0
+          },
+          "said": {
+            "at": "2026-10-02",
+            "by": null,
+            "channel": "WhatsApp",
+            "text": "Kit here, from the shop",
+            "to": null
+          },
+          "since": null,
+          "subject": null,
+          "title": "Know who someone is",
+          "lifeLinks": [],
+          "cardVersion": "a92b33a2ed67b568",
+          "matter": null,
+          "misread": {
+            "cause": "0e8471e709a2dc64"
+          },
+          "confirm": [],
+          "networkIdentity": {
+            "chat": "33600000001@s.whatsapp.net",
+            "handle": "+33600000001",
+            "network": "WhatsApp",
+            "newest": {
+              "at": "2026-10-12T09:05:00.000Z",
+              "by": "Kit Watches",
+              "text": "Kit here, from the shop"
+            },
+            "openUrl": "https://wa.me/33600000001",
+            "shownName": "Kit Watches",
+            "party": {
+              "kind": "person",
+              "line": "the watchmaker",
+              "name": "Kit",
+              "ref": "person:inf_kit"
+            }
+          }
+        }
+      ],
+      "head": {
+        "name": "Kit",
+        "network": "WhatsApp"
+      },
+      "networkIdentity": {
+        "chat": "33600000001@s.whatsapp.net",
+        "handle": "+33600000001",
+        "network": "WhatsApp",
+        "newest": null,
+        "openUrl": "https://wa.me/33600000001",
+        "shownName": "Kit",
+        "party": {
+          "kind": "person",
+          "line": "the watchmaker",
+          "name": "Kit",
+          "ref": "person:inf_kit"
+        }
+      },
+      "contactsCard": null,
+      "openingPart": "now",
+      "pushId": "e6c8ca2f1b9de69c",
+      "deepLink": "life://open?kind=requestForOwner&ref=dec_000000000004"
+    },
+    {
+      "said": null,
+      "since": null,
+      "about": [],
+      "agent": "agt_000000000001",
+      "asker": "Orbit",
+      "at": "2026-10-14T09:00:00.000Z",
+      "cardVersion": "a442a5e6bfa3629d",
+      "clips": [],
+      "context": null,
+      "deadline": "2099-01-02T09:00:00.000Z",
+      "draft": null,
+      "goal": null,
+      "group": "agent question",
+      "isPlan": false,
+      "kind": "agent question",
+      "likelyPeople": [],
+      "links": [],
+      "onMatters": [],
+      "onSilence": null,
+      "ask": null,
+      "changed": null,
+      "doneSeen": {
+        "line": "Not in your accounts yet",
+        "state": "not_found"
+      },
+      "doneSeenBy": "payment",
+      "edits": null,
+      "gathered": null,
+      "needs": [
+        {
+          "bank": "Test Bank",
+          "holder": "Blue Reef Test Co.",
+          "kind": "account",
+          "number": "012-3-45678-9",
+          "line": "Test Bank 012-3-45678-9, Blue Reef Test Co."
+        },
+        {
+          "currency": "THB",
+          "kind": "amount",
+          "value": 4500,
+          "line": "4,500 THB"
+        },
+        {
+          "kind": "link",
+          "url": "https://pay.example.test/i/12",
+          "vendor": "Reef Pay",
+          "line": "Reef Pay: pay.example.test"
+        },
+        {
+          "copy": true,
+          "kind": "text",
+          "label": "Reference",
+          "text": "DEP-12",
+          "line": "Reference: DEP-12"
+        },
+        {
+          "kind": "qr",
+          "ref": "msg:whatsapp|whatsapp:155@s.whatsapp.net/M7",
+          "source": "Reef's WhatsApp of 14 Oct",
+          "line": "QR code from Reef's WhatsApp of 14 Oct"
+        }
+      ],
+      "notSent": null,
+      "options": [
+        {
+          "id": "paid",
+          "label": "I've paid",
+          "looks": true,
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "other",
+          "label": "Paid another way",
+          "takes": "note"
+        },
+        {
+          "id": "drop",
+          "label": "Drop it",
+          "takes": null
+        }
+      ],
+      "plan": null,
+      "recommended": null,
+      "replaces": null,
+      "revised": null,
+      "revision": null,
+      "question": "Pay the dive course deposit?",
+      "ref": "dec_000000000002",
+      "ridesOn": {
+        "matterIds": [],
+        "matters": 0,
+        "observations": 0,
+        "pages": 0
+      },
+      "subject": null,
+      "title": "Pay the deposit",
+      "lifeLinks": [],
+      "matter": null,
+      "misread": null,
+      "confirm": [],
+      "networkIdentity": null,
+      "contactsCard": null,
+      "openingPart": "now",
+      "pushId": "cdc5e5e8356ed8a6",
+      "deepLink": "life://open?kind=requestForOwner&ref=dec_000000000002"
+    },
+    {
+      "said": null,
+      "since": null,
+      "about": [],
+      "agent": "agt_000000000001",
+      "asker": "Orbit",
+      "at": "2026-10-14T10:00:00.000Z",
+      "cardVersion": "9a4ed307acd7979f",
+      "clips": [],
+      "context": "What I read: [Kit's quote](life:unit_000000000001).",
+      "deadline": "2099-01-02T09:00:00.000Z",
+      "draft": null,
+      "goal": null,
+      "group": "agent question",
+      "isPlan": true,
+      "kind": "agent question",
+      "likelyPeople": [],
+      "links": [],
+      "onMatters": [],
+      "onSilence": null,
+      "ask": null,
+      "changed": null,
+      "doneSeen": null,
+      "doneSeenBy": "tap",
+      "edits": null,
+      "gathered": {
+        "text": "From Kit's quote and two others"
+      },
+      "needs": [],
+      "notSent": null,
+      "options": [
+        {
+          "id": "start",
+          "label": "Start the plan",
+          "takes": null,
+          "role": "start"
+        },
+        {
+          "id": "decline",
+          "label": "Not this plan",
+          "takes": null,
+          "role": "decline"
+        }
+      ],
+      "plan": [
+        {
+          "by": "agent",
+          "channel": "whatsapp",
+          "text": "Ask Kit for the quote",
+          "when": "today"
+        },
+        {
+          "by": "owner",
+          "channel": "payment",
+          "text": "Pay the deposit"
+        },
+        {
+          "by": "agent",
+          "text": "Book the repair",
+          "when": "once Kit answers, by Thu"
+        }
+      ],
+      "recommended": null,
+      "replaces": null,
+      "revised": null,
+      "revision": null,
+      "question": "Start with this plan?",
+      "ref": "dec_000000000003",
+      "ridesOn": {
+        "matterIds": [],
+        "matters": 0,
+        "observations": 0,
+        "pages": 0
+      },
+      "subject": null,
+      "title": "Mend the strap",
+      "lifeLinks": [
+        {
+          "kind": "unit",
+          "ref": "unit_000000000001"
+        }
+      ],
+      "matter": null,
+      "misread": null,
+      "confirm": [],
+      "networkIdentity": null,
+      "contactsCard": null,
+      "openingPart": "now",
+      "pushId": "f0bf086db1fae378",
+      "deepLink": "life://open?kind=requestForOwner&ref=dec_000000000003"
+    },
+    {
+      "about": [],
+      "asker": "life",
+      "at": null,
+      "clips": [],
+      "context": "Still yours to do? Life sees no sign it is done.\n\n> I must sign the lease\n\n*[11 Oct](life:obs_000000000010)*",
+      "deadline": null,
+      "draft": null,
+      "goal": "Renew the lease",
+      "group": "your move",
+      "kind": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "needs": [],
+      "notSent": null,
+      "onMatters": [
+        {
+          "id": "matter_bbbbbbbbbbbb",
+          "name": "Renew the lease"
+        }
+      ],
+      "onSilence": null,
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "icon": "agent",
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "role": "start"
+        },
+        {
+          "icon": "later",
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "role": "later"
+        },
+        {
+          "ends": "step",
+          "icon": "drop",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null
+        }
+      ],
+      "question": "Sign the lease renewal",
+      "ref": "move:matter_bbbbbbbbbbbb/obs_000000000010",
+      "ridesOn": {
+        "matterIds": ["matter_bbbbbbbbbbbb"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "said": {
+        "at": "2026-10-11",
+        "by": null,
+        "channel": null,
+        "text": "I must sign the lease",
+        "to": null
+      },
+      "since": null,
+      "subject": "obs_000000000010",
+      "title": "Sign the lease renewal",
+      "lifeLinks": [
+        {
+          "kind": "observation",
+          "ref": "obs_000000000010"
+        }
+      ],
+      "cardVersion": "3631b33909ce3914",
+      "matter": {
+        "id": "matter_bbbbbbbbbbbb",
+        "name": "Renew the lease"
+      },
+      "misread": {
+        "cause": "3f8aa0d63fc5994e"
+      },
+      "confirm": [],
+      "networkIdentity": null,
+      "contactsCard": null,
+      "openingPart": "done",
+      "pushId": "f686b7df91114fb8",
+      "deepLink": "life://open?kind=requestForOwner&ref=move%3Amatter_bbbbbbbbbbbb%2Fobs_000000000010"
+    },
+    {
+      "said": {
+        "at": "2026-10-12",
+        "by": null,
+        "channel": null,
+        "text": "Gran wants it framed",
+        "to": null
+      },
+      "since": null,
+      "about": [],
+      "asker": "life",
+      "at": null,
+      "clips": [],
+      "context": "Nothing blocks its next step: an agent could move it now. Next step: Ask the shop for a quote. Asked until 18 Oct.\n\n> Gran wants it framed\n\n*12 Oct*",
+      "deadline": null,
+      "draft": null,
+      "goal": "Gran's photo is framed.",
+      "group": "new matter",
+      "kind": "new matter",
+      "likelyPeople": [],
+      "links": [],
+      "notSent": null,
+      "onMatters": [
+        {
+          "id": "matter_cccccccccccc",
+          "name": "Frame Gran's photo"
+        }
+      ],
+      "onSilence": null,
+      "options": [
+        {
+          "icon": "agent",
+          "id": "start",
+          "label": "Start an agent",
+          "takes": null,
+          "role": "start"
+        },
+        {
+          "icon": "no",
+          "id": "dismiss",
+          "label": "No agent",
+          "takes": null
+        }
+      ],
+      "question": "Start an agent on this?",
+      "ref": "matter_cccccccccccc",
+      "ridesOn": {
+        "matterIds": ["matter_cccccccccccc"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "subject": null,
+      "title": "Life found a new matter: Frame Gran's photo",
+      "lifeLinks": [],
+      "cardVersion": "69b72fc667cc9428",
+      "matter": {
+        "id": "matter_cccccccccccc",
+        "name": "Frame Gran's photo"
+      },
+      "misread": {
+        "cause": "e33422a9ac5b7ce7"
+      },
+      "confirm": [],
+      "networkIdentity": null,
+      "contactsCard": null,
+      "openingPart": "questions",
+      "pushId": "47c2deda3a5b51cd",
+      "deepLink": "life://open?kind=requestForOwner&ref=matter_cccccccccccc"
+    },
+    {
+      "about": ["Sam"],
+      "asker": "life",
+      "at": null,
+      "clips": [
+        {
+          "at": "2026-10-12T09:00:30.000Z",
+          "audio": {
+            "end": 3.5,
+            "jobId": "job-2",
+            "start": 0.5
+          },
+          "text": "Sam fixed the strap.",
+          "until": "2026-10-12T09:00:33.000Z",
+          "words": [
+            [0, 400, 3],
+            [450, 900, 6],
+            [950, 1100, 4],
+            [1150, 1600, 7]
+          ],
+          "timeZone": "Europe/Berlin"
+        }
+      ],
+      "contactsCard": null,
+      "context": "> \"Sam fixed the strap\" said Gran\n\n*[Gran, WhatsApp, 12 Oct](life:unit_000000000001)*",
+      "deadline": null,
+      "draft": null,
+      "goal": null,
+      "group": "name",
+      "kind": "person",
+      "likelyPeople": [
+        {
+          "kind": "person",
+          "line": "The neighbour",
+          "name": "Sam Lee",
+          "picture": {
+            "id": "00000000000000000000000000000c01"
+          },
+          "ref": "person:sam_lee"
+        },
+        {
+          "kind": "person",
+          "name": "Sam Ito",
+          "ref": "person:sam_ito"
+        }
+      ],
+      "links": [],
+      "notSent": null,
+      "onMatters": [],
+      "onSilence": null,
+      "options": [
+        {
+          "icon": "person",
+          "id": "this-is",
+          "label": "Someone else…",
+          "takes": "person or name"
+        },
+        {
+          "icon": "organization",
+          "id": "organization",
+          "label": "Organization",
+          "takes": null,
+          "role": "organization"
+        },
+        {
+          "icon": "hide",
+          "id": "not-relevant",
+          "label": "I don't care",
+          "takes": null
+        }
+      ],
+      "question": "Who is \"Sam\"?",
+      "ref": "name:sam",
+      "ridesOn": {
+        "matterIds": [],
+        "matters": 0,
+        "observations": 1,
+        "pages": 0
+      },
+      "said": {
+        "at": "2026-10-12T09:00:30.000Z",
+        "by": "Gran",
+        "channel": "whatsapp",
+        "text": "Sam fixed the strap.",
+        "to": "Gran",
+        "timeZone": "Europe/Berlin"
+      },
+      "since": null,
+      "subject": null,
+      "title": "Place a name",
+      "lifeLinks": [
+        {
+          "kind": "unit",
+          "ref": "unit_000000000001"
+        }
+      ],
+      "cardVersion": "2ab6764944fdb633",
+      "matter": null,
+      "misread": {
+        "cause": "3b404043a79bbfd0"
+      },
+      "confirm": [],
+      "networkIdentity": null,
+      "openingPart": "now",
+      "pushId": "134bc106744b3159",
+      "deepLink": "life://open?kind=requestForOwner&ref=name%3Asam"
+    },
+    {
+      "about": ["+33600000009"],
+      "asker": "life",
+      "at": null,
+      "clips": [],
+      "contactsCard": {
+        "handles": ["+33600000009"],
+        "name": "Lou"
+      },
+      "context": "It is the Contacts card Lou.",
+      "deadline": null,
+      "draft": null,
+      "goal": null,
+      "group": "contacts card",
+      "kind": "person",
+      "likelyPeople": [
+        {
+          "kind": "person",
+          "line": "Your grandmother",
+          "name": "Gran",
+          "picture": {
+            "id": "00000000000000000000000000000a02"
+          },
+          "ref": "person:gran"
+        },
+        {
+          "kind": "person",
+          "name": "Robin",
+          "ref": "person:partner"
+        }
+      ],
+      "links": [],
+      "notSent": null,
+      "onMatters": [],
+      "onSilence": null,
+      "options": [
+        {
+          "icon": "person",
+          "id": "same-person",
+          "label": "Someone else…",
+          "takes": "person or name"
+        }
+      ],
+      "question": "Whose contact is this?",
+      "ref": "person:con_lou",
+      "ridesOn": {
+        "matterIds": [],
+        "matters": 0,
+        "observations": 1,
+        "pages": 0
+      },
+      "said": null,
+      "since": null,
+      "subject": null,
+      "title": "Place a Contacts card",
+      "lifeLinks": [],
+      "cardVersion": "947b5e18c5b21d8e",
+      "matter": null,
+      "misread": {
+        "cause": "eab9c455c7fa456b"
+      },
+      "confirm": [],
+      "networkIdentity": null,
+      "openingPart": "now",
+      "pushId": "82723bbf297c00df",
+      "deepLink": "life://open?kind=requestForOwner&ref=person%3Acon_lou"
+    },
+    {
+      "about": [],
+      "asker": "life",
+      "at": null,
+      "clips": [
+        {
+          "at": "2026-10-14T08:00:00.000Z",
+          "audio": {
+            "end": 4.5,
+            "jobId": "job-1",
+            "start": 1.2
+          },
+          "text": "It's the shop, about the watch.",
+          "until": "2026-10-14T08:00:04.000Z",
+          "words": [
+            [0, 300, 4],
+            [350, 500, 4],
+            [550, 900, 6],
+            [950, 1200, 6],
+            [1250, 1400, 4],
+            [1450, 1900, 7]
+          ],
+          "timeZone": "Europe/Berlin"
+        }
+      ],
+      "context": "Heard in conversations: who it is goes to every turn of this voice. Heard in 2 conversations, 40 words.\n\n> It's the shop, about the watch.\n\n*a recorded conversation, 14 Oct*",
+      "conversations": 2,
+      "deadline": null,
+      "draft": null,
+      "goal": null,
+      "group": "voice",
+      "kind": "voice",
+      "likelyPeople": [
+        {
+          "kind": "person",
+          "line": "Your grandmother",
+          "name": "Gran",
+          "picture": {
+            "id": "00000000000000000000000000000a02"
+          },
+          "ref": "person:gran"
+        }
+      ],
+      "links": [],
+      "notSent": null,
+      "onMatters": [],
+      "onSilence": null,
+      "options": [
+        {
+          "icon": "person",
+          "id": "this-is",
+          "label": "Someone else…",
+          "takes": "person or name"
+        },
+        {
+          "id": "media",
+          "label": "TV, video or music",
+          "takes": null
+        },
+        {
+          "icon": "hide",
+          "id": "not-relevant",
+          "label": "Background voice",
+          "takes": null
+        }
+      ],
+      "question": "Who is this?",
+      "ref": "voice:v1~b9462232",
+      "ridesOn": {
+        "matterIds": [],
+        "matters": 0,
+        "observations": 0,
+        "pages": 0
+      },
+      "said": null,
+      "since": null,
+      "subject": null,
+      "title": "Name a voice",
+      "voiceGuesses": [],
+      "lifeLinks": [],
+      "cardVersion": "523add262ff2a994",
+      "matter": null,
+      "misread": {
+        "cause": "f094d10b549822d0"
+      },
+      "confirm": [],
+      "networkIdentity": null,
+      "contactsCard": null,
+      "openingPart": "questions",
+      "pushId": "0ec1de1a26d04e58",
+      "deepLink": "life://open?kind=requestForOwner&ref=voice%3Av1%7Eb9462232"
+    }
+  ],
+  "counts": {
+    "agent question": 4,
+    "at organization": 1,
+    "guessed person": 1,
+    "same person": 1,
+    "your move": 1,
+    "new matter": 1,
+    "name": 1,
+    "contacts card": 1,
+    "voice": 1
+  },
+  "deadlinesToday": 0,
+  "now": 6,
+  "total": 12,
+  "version": "ebc4ddd1e9d71d2a"
+}

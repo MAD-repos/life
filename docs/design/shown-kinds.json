@@ -1,5 +1,5 @@
 {
-  "about": "Each shown kind's entry, by its name (`SHOWN_KINDS`, scripts/shown-kinds.ts): the design component that draws it (its Swift name), and its design states, each an App v4 scene and the part it draws, or another page, with what it waits on (`planned`); `scenes`, the states that draw the whole screen rather than one kind; `leftOut`, the side-panel scenes no state draws, with why. The designs app's In code and Sync pages read it.",
+  "about": "Each shown kind's entry, by its name (`SHOWN_KINDS`, scripts/gen/shown-kinds.ts): the design component that draws it (its Swift name), and its design states, each an App v4 scene and the part it draws, or another page, with what it waits on (`planned`); `scenes`, the states that draw the whole screen rather than one kind; `leftOut`, the side-panel scenes no state draws, with why. The designs app's In code and Sync pages read it.",
   "entries": {
     "answer block: document": {
       "component": "DocumentBlock",
@@ -84,7 +84,7 @@
       ]
     },
     "answer block: settings": {
-      "component": "LiveSettingsBlock",
+      "component": "SettingsAnswerBlock",
       "states": [
         {
           "name": "Said in words",
@@ -148,7 +148,7 @@
         }
       ]
     },
-    "decision group: fix": {
+    "request group: fix": {
       "component": "AskCard",
       "states": [
         {
@@ -167,7 +167,7 @@
         }
       ]
     },
-    "decision group: agent question": {
+    "request group: agent question": {
       "component": "AskCard",
       "states": [
         {
@@ -186,7 +186,7 @@
         }
       ]
     },
-    "decision group: ending": {
+    "request group: ending": {
       "component": "AskCard",
       "states": [
         {
@@ -198,7 +198,7 @@
         }
       ]
     },
-    "decision group: new matter": {
+    "request group: new matter": {
       "component": "AskCard",
       "states": [
         {
@@ -210,7 +210,7 @@
         }
       ]
     },
-    "decision group: guessed person": {
+    "request group: guessed person": {
       "component": "AskCard",
       "states": [
         {
@@ -222,7 +222,7 @@
         }
       ]
     },
-    "decision group: contacts card": {
+    "request group: contacts card": {
       "component": "AskCard",
       "states": [
         {
@@ -234,10 +234,10 @@
         }
       ]
     },
-    "decision group: name": {
+    "request group: name": {
       "component": "AskCard"
     },
-    "decision group: voice": {
+    "request group: voice": {
       "component": "AskCard",
       "states": [
         {
@@ -273,7 +273,7 @@
         }
       ]
     },
-    "decision group: same person": {
+    "request group: same person": {
       "component": "AskCard",
       "states": [
         {
@@ -285,10 +285,10 @@
         }
       ]
     },
-    "decision group: your move": {
+    "request group: your move": {
       "component": "AskCard"
     },
-    "decision group: at organization": {
+    "request group: at organization": {
       "component": "AskCard",
       "states": [
         {
@@ -300,11 +300,11 @@
         }
       ]
     },
-    "decision line: asked": {},
-    "decision line: answered": {},
-    "decision line: withdrawn": {},
-    "decision line: kept": {},
-    "decision line: sent": {
+    "request line: asked": {},
+    "request line: answered": {},
+    "request line: withdrawn": {},
+    "request line: kept": {},
+    "request line: sent": {
       "component": "SentLine",
       "states": [
         {
@@ -325,11 +325,11 @@
         }
       ]
     },
-    "decision line: send-failed": {},
-    "decision line: ended": {},
-    "decision line: added": {},
-    "decision line: ran": {},
-    "decision line: done-seen": {
+    "request line: send-failed": {},
+    "request line: ended": {},
+    "request line: added": {},
+    "request line: ran": {},
+    "request line: done-seen": {
       "states": [
         {
           "name": "Life sees it done",
@@ -340,9 +340,9 @@
         }
       ]
     },
-    "decision line: delivered": {},
-    "decision line: answer-withdrawn": {},
-    "decision line: rated": {
+    "request line: delivered": {},
+    "request line: answer-withdrawn": {},
+    "request line: rated": {
       "states": [
         {
           "name": "Life asks",
@@ -454,7 +454,7 @@
         }
       ]
     },
-    "main-session act: decision": {},
+    "main-session act: requestForOwner": {},
     "main-session act: done": {},
     "main-session act: fix": {},
     "main-session line: answer": {
@@ -664,13 +664,13 @@
     "phone change: apple_health": {},
     "phone change: appearance": {},
     "phone change: opened": {},
-    "push kind: decision.new": {},
+    "push kind: requestForOwner.new": {},
     "push kind: calendar.added": {},
     "push kind: thread.heard": {},
     "push kind: thread.answered": {},
     "push kind: thread.failed": {},
     "push kind: voice.waiting": {},
-    "push kind: decisions.removed": {},
+    "push kind: requestsForOwner.removed": {},
     "push kind: voice.ready": {},
     "setting change: backfillFrom": {},
     "setting change: budget.monthlyUsd": {

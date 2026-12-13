@@ -1,37 +1,41 @@
 import { existsSync } from "node:fs";
 import { DAY, daysBefore, HOUR, iso, MIN } from "../core/clock";
-import { type Deletions, deletedWordsOf } from "../memory/deletions";
-import { deletionsNow } from "../memory/memory-files";
-import { paymentDayOf, paymentWordsOf } from "../memory/payments";
-import { enabledSources } from "../memory/sources";
-import { type People, voicePersonOf } from "../memory/who";
-import { transcripts } from "../memory/words";
-import { localDate } from "../memory/zones";
+import { deletionsNow } from "../memory/corrections/corrections";
+import type { Deletions } from "../memory/corrections/deletions";
+import { deletedWordsOf } from "../memory/corrections/deletions";
+import type { People } from "../memory/people/read-people";
+import { voicePersonOf } from "../memory/people/who";
+import { paymentDayOf, paymentWordsOf } from "../memory/reads/payments";
+import { localDate } from "../memory/time/zone-store";
+import { enabledSources } from "../memory/units/sources";
+import { transcripts } from "../memory/units/unit-words";
 import { payments } from "../payments/backend";
 import type { Payment, PaymentsBackend } from "../payments/contract";
 import type { EventFilter } from "../records/registered-agent";
-import { type Stay, visits } from "../sources/voice-server/voice-server-places";
+import type { Stay } from "../sources/voice-server/voice-server-places";
+import { visits } from "../sources/voice-server/voice-server-places";
+import type { Store } from "../sources/voice-server/voice-store";
 import {
   readStore,
-  type Store,
   storeFiles,
   WATCH,
   withStore,
 } from "../sources/voice-server/voice-store";
+import type { VoiceTurn } from "../sources/voice-server/voice-turns";
 import {
   LIVE,
   turnRef,
   turnsBetween,
-  type VoiceTurn,
 } from "../sources/voice-server/voice-turns";
-import { type Matchable, matcherOf } from "./event-match";
+import type { Matchable } from "./event-match";
+import { matcherOf } from "./event-match";
 
 /** The event channels' event names. */
 export const PAYMENT_BOOKED = "payment.booked";
 export const STAY_ARRIVED = "stay.arrived";
 export const CONVERSATION_RECORDED = "conversation.recorded";
 
-// Event channels: what a wait's `channels` may name besides a message app, each read by the desk only for the waits
+// Event channels: what a wait's `channels` may name besides a message app, each read by the agent service only for the waits
 // that name it (`pollChannels`), and what a filter matches: one shape for every event (`Matchable`), so one matcher
 // (`matcherOf`, `event-match.ts`) decides.
 
@@ -45,13 +49,13 @@ export interface ChannelEvent {
   day: string;
   eventId: string;
   matchable: Matchable;
-  /** A payment's payee as the bank names it, whole: read on the Mac to see a card paid (`host/done-seen.ts`), never handed to an agent. */
+  /** A payment's payee as the bank names it, whole: read on the Mac to see a card paid (`host/owner-requests/done-seen.ts`), never handed to an agent. */
   payee?: string;
   payload: Record<string, unknown>;
 }
 
 export interface EventChannel {
-  /** What the door says of it, after its name and quantities. */
+  /** What the agent tool server says of it, after its name and quantities. */
   about: string;
   /** How often it is read while a wait names it. */
   beat: number;
@@ -78,7 +82,7 @@ export interface EventChannel {
 }
 
 const PAYMENTS_OFF = "payments are off in his settings";
-/** A read of the money app that takes longer fails, so the desk's tick goes on. */
+/** A read of the money app that takes longer fails, so the agent service's tick goes on. */
 const READ_WITHIN_MS = 20_000;
 /** How many days back a read of payments looks: a statement imported late still wakes. */
 const PAYMENTS_BACK_DAYS = 35;
@@ -118,7 +122,7 @@ const payeeOf = (merchant: string) => {
 
 /**
  * A payment as an event: money out or in by its sign, as `<currency>_out` or `_in` in its own currency (`thb_out`, what a
- * card's look matches, `host/done-seen.ts`) and in EUR (`eur_out`, what a wait may name), its words to match, its facts
+ * card's look matches, `host/owner-requests/done-seen.ts`) and in EUR (`eur_out`, what a wait may name), its words to match, its facts
  * (never the merchant or note).
  */
 function paymentEventOf(p: Payment): ChannelEvent {
@@ -186,7 +190,7 @@ export const paymentsChannelOf = (
 
 /** How far back a read of stays looks. */
 const PLACES_BACK = 48 * HOUR;
-/** A read of stays that takes longer fails, so a hanging voice server never holds the desk's tick (read at every poll). */
+/** A read of stays that takes longer fails, so a hanging voice server never holds the agent service's tick (read at every poll). */
 const PLACES_READ_WITHIN_S = 10;
 
 /**
@@ -237,7 +241,7 @@ export const placesChannelOf = (
 ): EventChannel => ({
   about:
     "each arrival at a place (`stay.arrived`), a few minutes after he gets there: name the place by `latitude`, `longitude` and `radius_m` (100 by default) as `read_places_visited` gives them (`radius_m` sized to the place and how he arrives), or by `text_matches` on `arrived <place>`; read it with `read_places_visited` at its `at`. Departures are not events yet",
-  // Every poll (the desk's 30 seconds), only while a wait names it.
+  // Every poll (the agent service's 30 seconds), only while a wait names it.
   beat: 0,
   // The voice server is Life's own service on the Mac: a failing read is the poll's "could not be read" line.
   block: () => null,
@@ -329,7 +333,7 @@ const keepOnly = (wordsRead: WordsRead, closed: Closed[]) => {
 };
 
 /** A closed conversation as an event: its first turn's ref is its id, so a regrouped conversation keeps it. */
-async function recordedOf(
+async function readRecordedChannelEvent(
   c: Closed,
   people: People | undefined,
   texted: EventFilter[],
@@ -405,7 +409,7 @@ export const voiceChannelOf = (
       const events: ChannelEvent[] = [];
       for (const c of closed) {
         // biome-ignore lint/performance/noAwaitInLoops: one conversation's words at a time, each fetched once
-        const e = await recordedOf(c, people, texted, (x) =>
+        const e = await readRecordedChannelEvent(c, people, texted, (x) =>
           wordsOf(x, readWords, wordsRead, hiddenOf)
         );
         events.push(e);

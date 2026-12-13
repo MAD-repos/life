@@ -1,14 +1,15 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { recentEvents } from "../../core/log";
+import type { SupervisorAnswer, SupervisorMachine } from "./supervise";
 import {
   isAnotherSupervisorRunning,
   QUIT_WAITS_FOR_NIGHTLY_MS,
   quitOf,
-  type SupervisorAnswer,
-  type SupervisorMachine,
   supervisorOf,
+  trayStepOf,
 } from "./supervise";
 
 /** A child a test starts: it stops only when the test says so. */
@@ -91,24 +92,24 @@ test("the set follows the answer: a command no longer named is stopped, a new on
   const { machine, started, stopped } = fakeMachine(answer);
   const supervisor = supervisorOf(machine);
   await supervisor.reconcile();
-  // The desk turned on and voice's server added: the answer is read again every minute.
+  // The agent service turned on and voice's server added: the answer is read again every minute.
   answer.supervised = [
     ["archive"],
     ["watch"],
-    ["desk"],
+    ["agent-service"],
     ["voice", "run", "server"],
   ];
   await supervisor.reconcile();
   expect(started).toEqual([
     ["archive"],
     ["watch"],
-    ["desk"],
+    ["agent-service"],
     ["voice", "run", "server"],
   ]);
   expect(stopped).toEqual([]);
   answer.supervised = [["archive"]];
   await supervisor.reconcile();
-  // The watcher, the desk and voice's server stop; the archive keeps the child it had.
+  // The watcher, the agent service and voice's server stop; the archive keeps the child it had.
   expect(stopped).toEqual([2, 3, 4]);
   expect(started.length).toBe(4);
 });
@@ -354,6 +355,7 @@ test("Quit keeps the supervisor's page until its nightly ended: a start meanwhil
 });
 
 test("Quit releases the page and exits even when stopping the children failed", async () => {
+  // regression case: supervisor-failure-visible
   const steps: string[] = [];
   const exited = Promise.withResolvers<void>();
   quitOf({
@@ -367,4 +369,45 @@ test("Quit releases the page and exits even when stopping the children failed", 
   })();
   await exited.promise;
   expect(steps).toEqual(["tray", "release", "exit"]);
+  expect((await recentEvents(1, "run.error")).at(-1)).toMatchObject({
+    error: "taskkill missing",
+    step: "supervisor",
+  });
+});
+
+test("settings-open-at-login-live: every changed known login value is applied once", async () => {
+  const answer = answerOf({ openAtLogin: true });
+  const { machine } = fakeMachine(answer);
+  const applied: boolean[] = [];
+  machine.applyOpenAtLogin = (on) => {
+    applied.push(on);
+  };
+  const supervisor = supervisorOf(machine);
+  await supervisor.reconcile();
+  await supervisor.reconcile();
+  answer.openAtLogin = false;
+  await supervisor.reconcile();
+  answer.openAtLogin = true;
+  await supervisor.reconcile();
+  expect(applied).toEqual([true, false, true]);
+  await supervisor.stop();
+});
+
+describe("hygiene regressions", () => {
+  it("windows-tray-pair: setup resumes and pairing always targets its own page, even before start", () => {
+    expect(trayStepOf("set-up-life")).toBeUndefined();
+    expect(trayStepOf("pair-an-app")).toBe("pair");
+  });
+
+  it("supervisor-failure-visible: reconciliation propagates failure and the next read recovers", async () => {
+    const { machine } = fakeMachine(answerOf({}));
+    const read = machine.app;
+    machine.app = () => Promise.reject(new Error("setup unavailable"));
+    const supervisor = supervisorOf(machine);
+    await expect(supervisor.reconcile()).rejects.toThrow("setup unavailable");
+    machine.app = read;
+    await expect(supervisor.reconcile()).resolves.toMatchObject({
+      started: true,
+    });
+  });
 });

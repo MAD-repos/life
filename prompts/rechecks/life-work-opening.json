@@ -1,0 +1,27 @@
+{
+  "codeSha256": "3a048cfb7a3d355f27587d61f1cbd83436d344188b1f70b045e61d27c37173fe",
+  "engine": "codex",
+  "file": "life-work-opening.v2.md",
+  "mode": "live",
+  "model": "gpt-6.3-astra",
+  "outcomes": [
+    {
+      "id": "life-work-opening-slots-compose",
+      "inputSha256": "2a9b02a37aa33837adbd404e27b0002cb6d7097dc3e386e195bb3f360f9ac3f3",
+      "outputSha256": "315da15e5b28b574a8668ac88a09e324e6b436e6daa905fdf581b71ec75e39fd",
+      "passed": true,
+      "systemSha256": "7fc0ce64a5a7532f9a2a4e8a1b10577f1a2b0929b80f2929cc6b172677503afc"
+    },
+    {
+      "id": "life-work-opening-standing-contract-kept",
+      "inputSha256": "927c085579234996c1febcb0f0ce7ba540f513c66abfad0691480065ba6614bb",
+      "outputSha256": "4bae5e7a6f335c720f1642005510d6fdb64f1fff633f9032526aab6d60b778e0",
+      "passed": true,
+      "systemSha256": "7fc0ce64a5a7532f9a2a4e8a1b10577f1a2b0929b80f2929cc6b172677503afc"
+    }
+  ],
+  "outputs": "prompts/rechecks/life-work-opening.calls.json",
+  "outputsSha256": "870ed11e5aad28ca04564d86eef1bd77b3128ec2b1d39a876b29f9657526fc66",
+  "promptSha256": "4fd12789da8ac6b689d202a8ca8650e92337be721961a0da531f4a557fda4705",
+  "realCalls": 2
+}

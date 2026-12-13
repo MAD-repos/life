@@ -1,0 +1,17 @@
+{
+  "apps/server/src/core:shallow-directory": 1,
+  "apps/server/src/agent-service-reads:shallow-directory": 1,
+  "apps/server/src/host/connector:shallow-directory": 1,
+  "apps/server/src/memory/asks:shallow-directory": 1,
+  "apps/server/src/memory/corrections:shallow-directory": 1,
+  "apps/server/src/memory/identity:shallow-directory": 1,
+  "apps/server/src/memory/ledger:shallow-directory": 1,
+  "apps/server/src/memory/refs:shallow-directory": 1,
+  "apps/server/src/memory/runs:shallow-directory": 1,
+  "apps/server/src/memory/store:shallow-directory": 1,
+  "apps/server/src/memory/time:shallow-directory": 1,
+  "apps/server/src/records:shallow-directory": 1,
+  "apps/server/src/sources/archive:shallow-directory": 1,
+  "apps/server/src/sources/shared:shallow-directory": 1,
+  "apps/server/src/sources/voice-server:shallow-directory": 1
+}

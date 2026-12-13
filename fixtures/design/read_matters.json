@@ -1,0 +1,586 @@
+{
+  "matters": [
+    {
+      "agent": "agt_kitchen",
+      "areas": ["Home"],
+      "goal": {
+        "by": "life",
+        "text": "A kitchen quote that fits the budget."
+      },
+      "icon": {
+        "by": "life",
+        "key": "hammer"
+      },
+      "id": "matter_kitchen",
+      "lastStepAt": "2026-11-18T14:02:00",
+      "name": "Kitchen quote, Halden house",
+      "needsYou": false,
+      "nextStep": {
+        "by": "life",
+        "kind": "wait_event",
+        "text": "Idris sends the supplier price.",
+        "waitsOn": "a message"
+      },
+      "openedDaysAgo": 6,
+      "people": {
+        "waitingOn": [
+          {
+            "kind": "person",
+            "name": "Idris Benali",
+            "ref": "person:idris",
+            "picture": {
+              "id": "59400481f8a16e09515dc886a44c1393"
+            }
+          }
+        ]
+      },
+      "status": "waiting_on_someone",
+      "important": true,
+      "project": {
+        "id": "halden",
+        "name": "Halden house",
+        "status": "active"
+      }
+    },
+    {
+      "areas": ["Admin"],
+      "goal": {
+        "by": "life",
+        "text": "The new passport in hand."
+      },
+      "icon": {
+        "by": "life",
+        "key": "id"
+      },
+      "id": "matter_passport",
+      "lastStepAt": "2026-11-18T14:02:00",
+      "name": "New passport",
+      "needsYou": true,
+      "nextStep": {
+        "by": "life",
+        "kind": "wait_owner",
+        "text": "Pick it up at the town hall."
+      },
+      "openedDaysAgo": 12,
+      "people": {},
+      "status": "moving",
+      "important": true
+    },
+    {
+      "areas": ["Home"],
+      "id": "matter_gutter",
+      "lastStepAt": "2026-11-17T10:00:00",
+      "name": "Roof gutter",
+      "needsYou": false,
+      "nextStep": {
+        "by": "life",
+        "kind": "do",
+        "text": "Call the roofer back."
+      },
+      "openedDaysAgo": 8,
+      "project": {
+        "id": "halden",
+        "name": "Halden house",
+        "status": "active"
+      },
+      "status": "moving",
+      "icon": {
+        "by": "life",
+        "key": "hammer"
+      }
+    },
+    {
+      "areas": ["Papers"],
+      "id": "matter_shed",
+      "lastStepAt": "2026-11-17T10:00:00",
+      "name": "Garden shed permit",
+      "needsYou": false,
+      "nextStep": {
+        "by": "life",
+        "kind": "do",
+        "text": "Fill in the permit form."
+      },
+      "openedDaysAgo": 10,
+      "project": {
+        "id": "halden",
+        "name": "Halden house",
+        "status": "active"
+      },
+      "status": "moving",
+      "agent": "agt_shed",
+      "icon": {
+        "by": "life",
+        "key": "hammer"
+      }
+    },
+    {
+      "agent": "agt_lease",
+      "areas": ["Home", "Money"],
+      "goal": {
+        "by": "life",
+        "text": "The signed lease is back with Hélène Aubert before 30 November."
+      },
+      "icon": {
+        "by": "life",
+        "key": "key"
+      },
+      "id": "matter_lease",
+      "lastStepAt": "2026-11-18T14:02:00",
+      "name": "Lease renewal, rue des Carmes",
+      "needsYou": true,
+      "nextStep": {
+        "by": "life",
+        "kind": "wait_owner_request",
+        "text": "Send Hélène the signed lease."
+      },
+      "openedDaysAgo": 9,
+      "people": {
+        "owedTo": [
+          {
+            "kind": "person",
+            "name": "Hélène Aubert",
+            "ref": "person:helène_aubert"
+          }
+        ],
+        "with": [
+          {
+            "kind": "person",
+            "name": "Camille Vance",
+            "ref": "person:camille_vance",
+            "picture": {
+              "id": "0c1dd147dc5331bb52324d0ec0661d2e"
+            }
+          }
+        ]
+      },
+      "status": "moving"
+    },
+    {
+      "areas": ["Family"],
+      "goal": {
+        "by": "life",
+        "text": "A table for eight at Chez Odile on Friday 27th."
+      },
+      "icon": {
+        "by": "life",
+        "key": "food"
+      },
+      "id": "matter_table",
+      "lastStepAt": "2026-11-18T14:02:00",
+      "name": "Table for Mum’s 60th",
+      "needsYou": false,
+      "nextStep": {
+        "by": "life",
+        "kind": "do",
+        "text": "Book Chez Odile for Friday 27th."
+      },
+      "openedDaysAgo": 3,
+      "people": {
+        "with": [
+          {
+            "kind": "person",
+            "name": "Camille Vance",
+            "ref": "person:camille_vance",
+            "picture": {
+              "id": "0c1dd147dc5331bb52324d0ec0661d2e"
+            }
+          },
+          {
+            "kind": "person",
+            "name": "Idris Benali",
+            "ref": "person:idris",
+            "picture": {
+              "id": "59400481f8a16e09515dc886a44c1393"
+            }
+          }
+        ]
+      },
+      "status": "moving"
+    },
+    {
+      "areas": ["Work"],
+      "goal": {
+        "by": "life",
+        "text": "Quote sent and accepted."
+      },
+      "icon": {
+        "by": "life",
+        "key": "paper"
+      },
+      "id": "matter_nora",
+      "lastStepAt": "2026-11-18T14:02:00",
+      "name": "Quote for Nora Keller",
+      "needsYou": true,
+      "nextStep": {
+        "by": "life",
+        "kind": "wait_owner",
+        "text": "Call Nora about the start date."
+      },
+      "openedDaysAgo": 5,
+      "people": {
+        "with": [
+          {
+            "kind": "person",
+            "name": "Nora Keller",
+            "ref": "person:nora_keller",
+            "picture": {
+              "id": "9d80c65fa3d41f254bfbde4054864eba"
+            }
+          }
+        ]
+      },
+      "status": "moving"
+    },
+    {
+      "areas": ["Home"],
+      "goal": {
+        "by": "life",
+        "text": "The bookshelf is in the flat."
+      },
+      "icon": {
+        "by": "life",
+        "key": "box"
+      },
+      "id": "matter_shelf",
+      "lastStepAt": "2026-11-18T14:02:00",
+      "name": "Bookshelf delivery",
+      "needsYou": false,
+      "nextStep": {
+        "by": "life",
+        "kind": "wait_event",
+        "text": "The delivery, due Saturday 21st.",
+        "waitsOn": "a delivery"
+      },
+      "openedDaysAgo": 4,
+      "people": {},
+      "status": "waiting_on_someone"
+    },
+    {
+      "areas": ["Work"],
+      "goal": {
+        "by": "life",
+        "text": "Jun’s ops lead has met Priya Nair."
+      },
+      "icon": {
+        "by": "life",
+        "key": "people"
+      },
+      "id": "matter_intro",
+      "lastStepAt": "2026-11-18T14:02:00",
+      "name": "Intro to Jun’s ops lead",
+      "needsYou": false,
+      "nextStep": {
+        "by": "life",
+        "kind": "wait_event",
+        "text": "Jun replies.",
+        "waitsOn": "Jun Watanabe"
+      },
+      "openedDaysAgo": 15,
+      "people": {
+        "waitingOn": [
+          {
+            "kind": "person",
+            "name": "Jun Watanabe",
+            "ref": "person:jun_watanabe",
+            "picture": {
+              "id": "a9893f5eb81c6184b825788f704c678b"
+            }
+          }
+        ],
+        "with": [
+          {
+            "kind": "person",
+            "name": "Priya Nair",
+            "ref": "person:priya_nair"
+          }
+        ]
+      },
+      "status": "stuck"
+    },
+    {
+      "areas": ["Home"],
+      "id": "matter_halden_house",
+      "lastStepAt": "2026-11-10T10:00:00",
+      "name": "Halden house",
+      "needsYou": false,
+      "openedDaysAgo": 60,
+      "people": {
+        "waitingOn": [
+          {
+            "kind": "person",
+            "name": "Inès Fabre",
+            "ref": "person:ines_fabre"
+          }
+        ],
+        "with": [
+          {
+            "kind": "person",
+            "name": "Samir Haddad",
+            "ref": "person:samir_haddad"
+          }
+        ]
+      },
+      "status": "moving",
+      "project": {
+        "id": "halden",
+        "name": "Halden house",
+        "status": "active"
+      }
+    },
+    {
+      "areas": ["Admin"],
+      "id": "matter_car_insurance",
+      "lastStepAt": "2026-11-10T10:00:00",
+      "name": "Car insurance",
+      "needsYou": false,
+      "openedDaysAgo": 50,
+      "people": {},
+      "status": "moving",
+      "project": {
+        "id": "home",
+        "name": "Home",
+        "status": "active"
+      },
+      "icon": {
+        "by": "life",
+        "key": "car"
+      }
+    },
+    {
+      "areas": ["Home"],
+      "id": "matter_moving_boxes",
+      "lastStepAt": "2026-11-10T10:00:00",
+      "name": "Moving boxes",
+      "needsYou": false,
+      "openedDaysAgo": 40,
+      "people": {
+        "waitingOn": [
+          {
+            "kind": "person",
+            "name": "Paul Girard",
+            "ref": "person:paul_girard"
+          }
+        ]
+      },
+      "status": "waiting_on_someone",
+      "project": {
+        "id": "home",
+        "name": "Home",
+        "status": "active"
+      },
+      "icon": {
+        "by": "life",
+        "key": "key"
+      }
+    },
+    {
+      "areas": ["Home"],
+      "id": "matter_home",
+      "lastStepAt": "2026-11-10T10:00:00",
+      "name": "Home",
+      "needsYou": false,
+      "openedDaysAgo": 90,
+      "people": {},
+      "status": "moving",
+      "project": {
+        "id": "home",
+        "name": "Home",
+        "status": "active"
+      },
+      "icon": {
+        "by": "life",
+        "key": "key"
+      }
+    },
+    {
+      "areas": ["Life"],
+      "id": "matter_holidays",
+      "lastStepAt": "2026-11-10T10:00:00",
+      "name": "Holidays",
+      "needsYou": false,
+      "openedDaysAgo": 30,
+      "people": {
+        "with": [
+          {
+            "kind": "person",
+            "name": "Camille Vance",
+            "ref": "person:camille_vance",
+            "picture": {
+              "id": "0c1dd147dc5331bb52324d0ec0661d2e"
+            }
+          }
+        ]
+      },
+      "status": "moving"
+    },
+    {
+      "areas": ["Life"],
+      "id": "matter_camille_s_birthday",
+      "lastStepAt": "2026-11-10T10:00:00",
+      "name": "Camille’s birthday",
+      "needsYou": false,
+      "openedDaysAgo": 25,
+      "people": {
+        "with": [
+          {
+            "kind": "person",
+            "name": "Camille Vance",
+            "ref": "person:camille_vance",
+            "picture": {
+              "id": "0c1dd147dc5331bb52324d0ec0661d2e"
+            }
+          }
+        ]
+      },
+      "status": "moving"
+    },
+    {
+      "areas": ["Home"],
+      "id": "matter_dormant_1",
+      "lastStepAt": "2026-09-05T10:00:00",
+      "name": "Passport for Léa",
+      "needsYou": false,
+      "openedDaysAgo": 100,
+      "people": {
+        "waitingOn": [
+          {
+            "kind": "person",
+            "name": "Léa Marchetti",
+            "ref": "person:lea_marchetti"
+          }
+        ]
+      },
+      "status": "dormant"
+    },
+    {
+      "areas": ["Home"],
+      "id": "matter_dormant_2",
+      "lastStepAt": "2026-09-12T10:00:00",
+      "name": "Bike repair",
+      "needsYou": false,
+      "openedDaysAgo": 107,
+      "people": {
+        "waitingOn": [
+          {
+            "kind": "person",
+            "name": "Paul Girard",
+            "ref": "person:paul_girard"
+          }
+        ]
+      },
+      "status": "dormant"
+    },
+    {
+      "areas": ["Home"],
+      "id": "matter_dormant_3",
+      "lastStepAt": "2026-09-19T10:00:00",
+      "name": "Dentist follow-up",
+      "needsYou": false,
+      "openedDaysAgo": 114,
+      "people": {},
+      "status": "dormant"
+    },
+    {
+      "areas": ["Home"],
+      "id": "matter_dormant_4",
+      "lastStepAt": "2026-09-06T10:00:00",
+      "name": "Gym membership",
+      "needsYou": false,
+      "openedDaysAgo": 121,
+      "people": {},
+      "status": "dormant"
+    },
+    {
+      "areas": ["Home"],
+      "id": "matter_dormant_5",
+      "lastStepAt": "2026-09-13T10:00:00",
+      "name": "Old laptop sale",
+      "needsYou": false,
+      "openedDaysAgo": 128,
+      "people": {
+        "waitingOn": [
+          {
+            "kind": "person",
+            "name": "Jun Watanabe",
+            "ref": "person:jun_watanabe"
+          }
+        ]
+      },
+      "status": "dormant"
+    },
+    {
+      "areas": ["Home"],
+      "id": "matter_dormant_6",
+      "lastStepAt": "2026-09-20T10:00:00",
+      "name": "Garden table",
+      "needsYou": false,
+      "openedDaysAgo": 135,
+      "people": {
+        "waitingOn": [
+          {
+            "kind": "person",
+            "name": "Samir Haddad",
+            "ref": "person:samir_haddad"
+          }
+        ]
+      },
+      "status": "dormant"
+    },
+    {
+      "areas": ["Home"],
+      "id": "matter_dormant_7",
+      "lastStepAt": "2026-09-07T10:00:00",
+      "name": "Piano lessons",
+      "needsYou": false,
+      "openedDaysAgo": 142,
+      "people": {},
+      "status": "dormant"
+    },
+    {
+      "areas": ["Home"],
+      "id": "matter_dormant_8",
+      "lastStepAt": "2026-09-14T10:00:00",
+      "name": "Tax letter 2025",
+      "needsYou": false,
+      "openedDaysAgo": 149,
+      "people": {
+        "waitingOn": [
+          {
+            "kind": "person",
+            "name": "Inès Fabre",
+            "ref": "person:ines_fabre"
+          }
+        ]
+      },
+      "status": "dormant"
+    },
+    {
+      "areas": ["Home"],
+      "id": "matter_dormant_9",
+      "lastStepAt": "2026-09-21T10:00:00",
+      "name": "Phone contract",
+      "needsYou": false,
+      "openedDaysAgo": 156,
+      "people": {},
+      "status": "dormant"
+    },
+    {
+      "areas": ["Home"],
+      "id": "matter_dormant_10",
+      "lastStepAt": "2026-09-08T10:00:00",
+      "name": "Storage unit",
+      "needsYou": false,
+      "openedDaysAgo": 163,
+      "people": {
+        "waitingOn": [
+          {
+            "kind": "person",
+            "name": "Paul Girard",
+            "ref": "person:paul_girard"
+          }
+        ]
+      },
+      "status": "dormant"
+    }
+  ]
+}

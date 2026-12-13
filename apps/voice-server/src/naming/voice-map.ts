@@ -1,0 +1,118 @@
+// A read of the naming queue, projected per embedding model. The queue owns eligibility,
+// order, words and clips; speakers/decide.ts owns every likeness and margin. Nothing is written.
+
+import type { Db } from "@voice/db";
+import type { voiceSamples } from "@voice/db/schema";
+import type { Vector } from "../shared/index";
+import {
+  centroid,
+  personRow,
+  RECOGNITION,
+  rankPeople,
+  readProfiles,
+} from "../speakers/index";
+import { modelKey, readNamedVoiceSamples, readPeople } from "../store/index";
+import type { NamingCard } from "./naming-card";
+import { pcaOf } from "./voice-pca";
+
+// Display samples per person and embedding model, spread across recording time.
+export const VOICE_MAP_POINTS_PER_PERSON_MODEL = 400;
+
+export const VOICE_SCOPES = ["speaker", "turns"] as const;
+export type VoiceScope = (typeof VOICE_SCOPES)[number];
+
+export function readVoiceProjection(
+  db: Db,
+  shown: {
+    card: NamingCard & { scope: VoiceScope };
+    samples: (typeof voiceSamples.$inferSelect)[];
+  }[],
+  profiles = readProfiles(db)
+) {
+  const named = readNamedVoiceSamples(db, VOICE_MAP_POINTS_PER_PERSON_MODEL);
+  const groups = shown.flatMap(({ card, samples: members }) =>
+    [...Map.groupBy(members, modelKey)].map(([model, inModel]) => ({
+      id: card.id,
+      model,
+      vector: centroid(inModel.map((s) => s.embedding)),
+      words: card.words,
+    }))
+  );
+  const models = [
+    ...new Set([
+      ...profiles.keys(),
+      ...groups.map((g) => g.model),
+      ...named.map((r) => modelKey(r.sample)),
+    ]),
+  ].map((model) => {
+    const known = profiles.get(model)?.people ?? [];
+    const points: {
+      basis: "owner" | "recognized" | null;
+      kind: "centroid" | "sample" | "unnamed";
+      id: string;
+      personId: string | null;
+      ranking: { personId: string; score: number; margin: number }[];
+      vector: Vector;
+      words: number;
+    }[] = [
+      ...known.map((p) => ({
+        basis: null,
+        id: p.personId,
+        kind: "centroid" as const,
+        personId: p.personId,
+        ranking: [],
+        vector: centroid(p.exemplars),
+        words: 0,
+      })),
+      ...groups
+        .filter((g) => g.model === model)
+        .map((g) => ({
+          basis: null,
+          id: g.id,
+          kind: "unnamed" as const,
+          personId: null,
+          ranking: rankPeople(g.vector, known).map(
+            ({ personId, score, margin }) => ({ margin, personId, score })
+          ),
+          vector: g.vector,
+          words: g.words,
+        })),
+    ];
+    const fit = points.map((p) => p.vector);
+    points.push(
+      ...named
+        .filter((r) => modelKey(r.sample) === model)
+        .map((row) => ({
+          basis: row.basis,
+          id: row.sample.id,
+          kind: "sample" as const,
+          personId: row.personId,
+          ranking: [],
+          vector: row.sample.embedding,
+          words: 0,
+        }))
+    );
+    // Few centroids give fewer independent axes: clouds cannot show variation outside that fit.
+    const positions = pcaOf(
+      fit,
+      points.map((p) => p.vector)
+    );
+    return {
+      model,
+      points: positions.map((position, i) => {
+        const paired = points[i];
+        if (!paired) {
+          throw new Error("PCA position has no voice point");
+        }
+        const { vector: _, ...point } = paired;
+        return { ...point, position };
+      }),
+    };
+  });
+  return {
+    candidateThreshold: RECOGNITION.candidateThreshold,
+    cards: shown.map(({ card }) => card),
+    models,
+    people: readPeople(db).map(personRow),
+  };
+}

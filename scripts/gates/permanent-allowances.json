@@ -1,0 +1,42 @@
+{
+  "biome": {
+    "** correctness/noNextAsyncClientComponent": "The named framework is not used in this workspace.",
+    "** correctness/noNodejsModules": "Life is a Bun host application using Node-compatible modules.",
+    "** correctness/noProcessGlobal": "Bun exposes the process global used by host and development code.",
+    "** correctness/noQwikUseVisibleTask": "The named framework is not used in this workspace.",
+    "** correctness/noReactNativeRawText": "The named framework is not used in this workspace.",
+    "** correctness/noSolidDestructuredProps": "The named framework is not used in this workspace.",
+    "** correctness/useImportExtensions": "Bun resolves extensionless TypeScript imports; Node .js suffixes do not name the source files.",
+    "** correctness/useQwikClasslist": "The named framework is not used in this workspace.",
+    "** correctness/useQwikLoaderLocation": "The named framework is not used in this workspace.",
+    "** correctness/useQwikMethodUsage": "The named framework is not used in this workspace.",
+    "** correctness/useQwikValidLexicalScope": "The named framework is not used in this workspace.",
+    "** correctness/useReactNativePlatformComponents": "The named framework is not used in this workspace.",
+    "** nursery/noAstroComponentDefaultExport": "The named framework is not used in this workspace.",
+    "** nursery/noAstroConflictingSetDirectives": "The named framework is not used in this workspace.",
+    "** nursery/noAstroSetHtmlDirective": "The named framework is not used in this workspace.",
+    "** nursery/noBunModules": "Life runs on Bun and deliberately uses bun: modules.",
+    "** nursery/noConvexCollectInQuery": "The named framework is not used in this workspace.",
+    "** nursery/noConvexDuplicateIndexes": "The named framework is not used in this workspace.",
+    "** nursery/noConvexOldRegisteredFunctionSyntax": "The named framework is not used in this workspace.",
+    "** nursery/noConvexProcessEnv": "The named framework is not used in this workspace.",
+    "** nursery/noConvexQueryFilter": "The named framework is not used in this workspace.",
+    "** nursery/noConvexTimeOrRandomInQueries": "The named framework is not used in this workspace.",
+    "** nursery/noConvexTopOfHourCrons": "The named framework is not used in this workspace.",
+    "** nursery/noConvexWrongRuntimeImports": "The named framework is not used in this workspace.",
+    "** nursery/useAstroClientOnlyDirectiveValue": "The named framework is not used in this workspace.",
+    "** nursery/useConvexAccessControl": "The named framework is not used in this workspace.",
+    "** nursery/useConvexArgsValidator": "The named framework is not used in this workspace.",
+    "** nursery/useConvexExplicitTableIds": "The named framework is not used in this workspace.",
+    "** nursery/useNextScriptForGoogleAnalytics": "The named framework is not used in this workspace.",
+    "** nursery/useReactNativeValidPlatformColors": "The named framework is not used in this workspace.",
+    "** performance/useSolidForComponent": "The named framework is not used in this workspace.",
+    "** style/noReactNativeLiteralColors": "The named framework is not used in this workspace.",
+    "** style/noTernary": "Conflicts with the stricter noNestedTernary rule; simple conditional expressions remain valid.",
+    "** suspicious/noReactNativeDeepImports": "The named framework is not used in this workspace."
+  },
+  "fallow": {
+    "pdfunite": "Poppler supplies this native PDF binary outside npm.",
+    "xcodegen": "XcodeGen supplies this native Xcode project generator outside npm."
+  }
+}

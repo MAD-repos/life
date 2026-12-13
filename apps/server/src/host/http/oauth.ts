@@ -1,32 +1,34 @@
-import { createHash, randomBytes, randomInt } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { randomBytes, randomInt } from "node:crypto";
 import { Hono } from "hono";
+import type { JWK } from "jose";
 import {
   createLocalJWKSet,
   exportJWK,
   generateKeyPair,
   importJWK,
-  type JWK,
   SignJWT,
 } from "jose";
 import { z } from "zod";
 import { clock, DAY, MIN } from "../../core/clock";
-import { withSyncLock } from "../../core/lock";
+import { digest, sha256Hasher } from "../../core/hash";
+import { same } from "../../core/secret";
+import { HEADERS, TOKENS, text } from "../connector/connector-http";
+import type { Stored } from "../connector/oauth-store";
 import {
-  type OwnerChangeFrom,
-  recordOwnerChange,
-} from "../../core/owner-changes";
-import { SECRETS, same, writeSecret } from "../../core/secret";
+  isPhoneClient,
+  readOAuthState as read,
+  updateOAuthState as update,
+  withOAuthState as withState,
+} from "../connector/oauth-store";
 import { SCOPE } from "./auth";
-import { HEADERS, TOKENS, text } from "./http";
 
 // Life's sign-in for one owner, the only issuer of its tokens: the endpoints ChatGPT and Claude look for, under
-// `<origin>/auth`. An app is approved by a pairing code shown on the Mac (Life's menu, "Open Life on your phone"):
+// `<origin>/auth`. An app is approved by a pairing code Life shows (Life's menu, "Pair an app"):
 // whoever holds the Mac approves. PKCE is required, an authorization code serves once, a refresh token is replaced each
 // time it is used (and works one more time within a minute, for an answer that never arrived), and every token is for this one resource and owner.
 // The state also holds the endpoint ids of the phones that proved a pairing code on the Mac link (`provePairing`): those
-// ids alone are piped, and signing in moves none of them.
+// ids alone are piped. A separate QR-only phoneProof, never the displayed six-character code, authorizes new phone
+// clients and endpoint proofs. isPhoneClient also preserves existing endpoint-bound phones without re-pairing.
 
 /** The one subject the issuer signs for. */
 const SUB = "owner";
@@ -51,67 +53,16 @@ const REDIRECTS = [
 /** Who may name itself by a client ID metadata document: ChatGPT and Claude. */
 const DOCUMENT_HOSTS = new Set(["chatgpt.com", "claude.ai", "claude.com"]);
 
-const Stored = z.object({
-  clients: z.record(
-    z.string(),
-    z.object({
-      name: z.string(),
-      // The endpoint ids its pairing's proof bound on the Mac link (`provePairing`): revoking it drops them too.
-      phoneIds: z.array(z.string()).optional(),
-      redirects: z.array(z.string()),
-    })
-  ),
-  key: z.record(z.string(), z.unknown()).optional(),
-  pairing: z
-    .object({
-      agent: z.string().optional(),
-      expires: z.number(),
-      hash: z.string(),
-      // The endpoint ids this code's proof bound: the app that spends it keeps them (`spendPairing`).
-      phoneIds: z.array(z.string()).optional(),
-      // The connection that proved this code (`provePairing`): it alone may prove it again.
-      prover: z.string().optional(),
-      tries: z.number(),
-    })
-    .optional(),
-  // The endpoint ids of every phone that proved a pairing code: alone the ones the Mac link pipes a byte.
-  phoneIds: z.array(z.string()).optional(),
-  refresh: z.record(
-    z.string(),
-    z.object({
-      agent: z.string().optional(),
-      client: z.string(),
-      expires: z.number(),
-      uses: z.number().optional(),
-    })
-  ),
-});
-type Stored = z.infer<typeof Stored>;
-
-const read = (): Stored =>
-  existsSync(SECRETS.oauth)
-    ? Stored.parse(JSON.parse(readFileSync(SECRETS.oauth, "utf8")))
-    : { clients: {}, refresh: {} };
-
-/**
- * Runs `change` against the live on-disk OAuth state under a sibling cross-process lock, writing only when `next` is
- * returned. Every mutation to `SECRETS.oauth` goes here, so CLI (`pair`) and gateway never overwrite each other.
- */
-function withState<T>(change: (s: Stored) => { next?: Stored; result: T }): T {
-  mkdirSync(dirname(SECRETS.oauth), { mode: 0o700, recursive: true });
-  return withSyncLock(`${SECRETS.oauth}.lock`, () => {
-    const { next, result } = change(read());
-    if (next) {
-      writeSecret("oauth", `${JSON.stringify(next, null, 2)}\n`);
-    }
-    return result;
-  });
+const hash = (s: string) => digest("sha256", s, 64);
+/** Only the QR capability, never the displayed code, grants new phone authority. */
+function hasPhoneProof(pairing: Stored["pairing"], proof?: string): boolean {
+  return (
+    !!pairing?.phoneProofHash &&
+    !pairing.agent &&
+    !!proof &&
+    same(hash(proof), pairing.phoneProofHash)
+  );
 }
-
-/** Changes the state as it is on disk now (under the cross-process lock), for its owner only. */
-const update = (change: (s: Stored) => Stored) =>
-  withState((s) => ({ next: change(s), result: undefined }));
-const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 const allowed = (uri: string) => REDIRECTS.some((r) => r.test(uri));
 const LOOPBACK_PORT = /^(http:\/\/(?:localhost|127\.0\.0\.1)):\d+\//;
 /** Whether an app may be sent back to `uri`: one of its addresses, or a loopback one it named without a port, on any port (RFC 8252 7.3: a desktop app, like Claude Code, picks its port at sign-in). */
@@ -121,20 +72,30 @@ const returnsTo = (redirects: string[], uri: string) =>
 
 /** What a pairing code is made of: no 0/O or 1/I to misread. */
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const HTML_SPECIAL = /[&<>"]/g;
 
 /**
  * A new pairing code (6 letters and digits, 5 minutes, a few tries), for the owner to type on the approval page. Paired
- * with an agent's name, the app's tokens carry it (the `agent` claim): that is how Life knows which agent calls.
+ * with an agent's name, the app's tokens carry it (the `agent` claim). A --link QR also holds a separate phone proof;
+ * its hash is kept here. The displayed code alone approves an ordinary app, never new phone authority.
  */
-export function pair(agent?: string, now = clock().getTime()) {
+export function pair(
+  agent?: string,
+  now = clock().getTime(),
+  phoneProof?: string
+) {
   const code = Array.from(
     { length: 6 },
     () => ALPHABET[randomInt(ALPHABET.length)]
   ).join("");
   update((s) => ({
     ...s,
-    pairing: { agent, expires: now + PAIRING_MS, hash: hash(code), tries: 0 },
+    pairing: {
+      agent,
+      expires: now + PAIRING_MS,
+      hash: hash(code),
+      ...(phoneProof && !agent ? { phoneProofHash: hash(phoneProof) } : {}),
+      tries: 0,
+    },
   }));
   return code;
 }
@@ -156,22 +117,33 @@ function checkPairing(s: Stored, code: string, now: number) {
 
 /**
  * The pairing `code` is the live one of, or none; a right one is spent atomically, with `registered` (a client
- * registered for it) persisted, and the endpoint ids its proof bound kept on client `id`'s record.
+ * registered for it) persisted, and the endpoint ids its proof bound kept on client `id`'s record: those ids make it
+ * his phone (the `phone` claim) only with the QR-only proof. A typed code grants ordinary access even after a transport
+ * proof; it binds no endpoint ids to that client. Endpoint ids are never synthesized.
  */
 function spendPairing(
   code: string,
   now: number,
   id: string,
-  registered?: Client
+  registered?: Client,
+  phoneProof?: string
 ) {
   return withState((s) => {
     const { next, pairing: p } = checkPairing(s, code, now);
     if (!p) {
       return { next, result: undefined };
     }
+    const native = hasPhoneProof(p, phoneProof);
+    // A typed code grants ordinary app access, never a phone identity or a phone client id.
+    if ((phoneProof && !native) || (!native && isPhoneClient(s, id))) {
+      return { next, result: undefined };
+    }
     const client = registered ?? s.clients[id];
     const phoneIds = [
-      ...new Set([...(client?.phoneIds ?? []), ...(p.phoneIds ?? [])]),
+      ...new Set([
+        ...(client?.phoneIds ?? []),
+        ...(native ? (p.phoneIds ?? []) : []),
+      ]),
     ];
     return {
       next: {
@@ -180,7 +152,11 @@ function spendPairing(
           ? {
               clients: {
                 ...s.clients,
-                [id]: { ...client, ...(phoneIds.length > 0 && { phoneIds }) },
+                [id]: {
+                  ...client,
+                  ...(native ? { phone: true as const } : {}),
+                  ...(phoneIds.length > 0 && { phoneIds }),
+                },
               },
             }
           : {}),
@@ -192,7 +168,7 @@ function spendPairing(
 }
 
 /**
- * The phone's proof of the pairing code (`life/pair/1`, host/http/mac-link.ts): the live pairing's rules, and the first
+ * The phone's code and QR-only secret proof (`life/pair/1`, host/http/mac-link.ts): the live pairing's rules, and the first
  * right proof binds the endpoint ids it names — `ids[0]` is the proving connection's, the rest its sibling processes
  * (the app and the notifications, each with its own key). They stay bound: no sign-in touches them. The code itself
  * stays for the sign-in: the same proving id again is ok, any other phone is refused, a wrong code spends a try, and a
@@ -202,13 +178,17 @@ function spendPairing(
 export function provePairing(
   code: string,
   ids: string[],
-  now = clock().getTime()
+  now = clock().getTime(),
+  phoneProof?: string
 ) {
   return withState((s) => {
     // The code is checked first, so a wrong one spends a try however many ids the proof names.
     const { next, pairing: p } = checkPairing(s, code, now);
     const [prover] = ids;
-    if (!(p && prover) || p.agent || new Set(ids).size > BOUND_PHONE_IDS) {
+    if (
+      !(p && prover && hasPhoneProof(p, phoneProof)) ||
+      new Set(ids).size > BOUND_PHONE_IDS
+    ) {
       return { next, result: false };
     }
     if (p.prover) {
@@ -228,108 +208,6 @@ export function provePairing(
       result: true,
     };
   });
-}
-
-/** The name an app registered under (its `client_name`), or undefined for a client Life doesn't keep. */
-export const clientNameOf = (clientId: string) =>
-  read().clients[clientId]?.name;
-
-/** Whether `id` is a phone that proved a pairing code: no other endpoint id is piped a byte (mac-link.ts). */
-export function isPairedPhone(id: string) {
-  return read().phoneIds?.includes(id) === true;
-}
-
-/** Whether a phone has proved pairing and holds a usable non-agent OAuth sign-in: setup's last step closes on it. */
-export function hasPairedPhone(now = clock().getTime()) {
-  const s = read();
-  if (!(s.phoneIds && s.phoneIds.length > 0)) {
-    return false;
-  }
-  return Object.values(s.refresh).some(
-    (r) => !r.agent && r.expires >= now && (r.uses ?? 0) < 2
-  );
-}
-
-/** An app's name as he reads it: the one it registered under, else its metadata document's host, else its id. */
-const appNameOf = (s: Stored, id: string) =>
-  s.clients[id]?.name ?? (URL.canParse(id) ? new URL(id).host : id);
-
-/** Whether `client` is still paired: Life keeps it, or holds an unexpired refresh token for it. Its tokens are refused once not (`ownerTokens`). */
-const isPairedIn = (s: Stored, client: string, now = clock().getTime()) =>
-  client in s.clients ||
-  Object.values(s.refresh).some((r) => r.client === client && r.expires >= now);
-
-/**
- * His paired apps: each client Life keeps or holds a live refresh token for, with its name, the agent it was paired as
- * (none for a plain app), and whether its pairing bound a phone's Mac link.
- */
-export function readPairedApps(now = clock().getTime()) {
-  const s = read();
-  const ids = [
-    ...new Set([
-      ...Object.keys(s.clients),
-      ...Object.values(s.refresh).map((r) => r.client),
-    ]),
-  ].filter((id) => isPairedIn(s, id, now));
-  return ids.map((client) => {
-    const agent = Object.values(s.refresh).find(
-      (r) => r.client === client && r.expires >= now && r.agent
-    )?.agent;
-    return {
-      client,
-      name: appNameOf(s, client),
-      ...(agent ? { agent } : {}),
-      isPhone: (s.clients[client]?.phoneIds?.length ?? 0) > 0,
-    };
-  });
-}
-
-export const isPairedClient = (client: string, now = clock().getTime()) =>
-  isPairedIn(read(), client, now);
-
-/**
- * His revoke of one paired app, the one writer of it: the app, its refresh tokens and the Mac-link ids its pairing
- * bound go at once, so its access tokens are refused from the next call (`isPairedClient`) and its phone's link from
- * the next connection; one owner change. Refused for an app not paired.
- */
-export function revokePairedApp(
-  client: string,
-  allowedBy: string,
-  from: OwnerChangeFrom
-) {
-  const name = withState((s) => {
-    if (!isPairedIn(s, client)) {
-      const apps = readPairedApps().map((a) => `${a.client} (${a.name})`);
-      throw new Error(
-        `Not done: no paired app \`${client}\`. Paired apps: ${apps.join(", ") || "none"}.`
-      );
-    }
-    const { [client]: gone, ...clients } = s.clients;
-    // Its ids, but those another app's pairing also bound.
-    const kept = new Set(
-      Object.values(clients).flatMap((c) => c.phoneIds ?? [])
-    );
-    const bound = new Set(gone?.phoneIds?.filter((id) => !kept.has(id)));
-    return {
-      next: {
-        ...s,
-        clients,
-        phoneIds: s.phoneIds?.filter((id) => !bound.has(id)),
-        refresh: Object.fromEntries(
-          Object.entries(s.refresh).filter(([, r]) => r.client !== client)
-        ),
-      },
-      result: appNameOf(s, client),
-    };
-  });
-  recordOwnerChange({
-    act: "paired-app",
-    allowedBy,
-    from,
-    ref: client,
-    what: `revoked ${name}`,
-  });
-  return { client, name, revoked: true };
 }
 
 /** The signing key, made once and kept with the rest of Life's sign-in state; loaded once per process. */
@@ -375,7 +253,7 @@ const DOC_BYTES = 64 * 1024;
  * A client: one paired before, one registered and not paired yet (`pending`, in memory only), or
  * one that names itself by a metadata document on ChatGPT's or Claude's hosts (fetched with no redirect followed).
  */
-async function clientOf(
+async function readOauthClient(
   id: string,
   {
     fetchDoc,
@@ -412,6 +290,10 @@ const Authorize = z.object({
   client_id: z.string(),
   code_challenge: z.string().min(43),
   code_challenge_method: z.literal("S256"),
+  phoneProof: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{43}$/)
+    .optional(),
   redirect_uri: z.string(),
   resource: z.string(),
   response_type: z.literal("code"),
@@ -427,11 +309,6 @@ const page = (body: string) =>
     `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Life</title><link rel="stylesheet" href="/auth/page.css"><body>${body}</body>`,
     { headers: { ...HEADERS, "content-type": "text/html; charset=utf-8" } }
   );
-const escapeHtml = (s: string) =>
-  s.replace(
-    HTML_SPECIAL,
-    (c) => ({ '"': "&quot;", "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c] ?? c
-  );
 
 function approvalPage(
   client: Client,
@@ -441,12 +318,12 @@ function approvalPage(
   const hidden = Object.entries(data)
     .map(
       ([k, v]) =>
-        `<input type="hidden" name="${escapeHtml(k)}" value="${escapeHtml(String(v))}">`
+        `<input type="hidden" name="${Bun.escapeHTML(k)}" value="${Bun.escapeHTML(String(v))}">`
     )
     .join("");
   const back = new URL(data.redirect_uri).host;
   return page(
-    `<h1>Connect ${escapeHtml(client.name)} to Life?</h1><p>It will read your memory, and it goes back to <span class="host">${escapeHtml(back)}</span>. Type the pairing code your Mac shows (Life's menu, Open Life on your phone), only if you started this.</p>${isRetry ? '<p class="bad">That code did not match, or it expired.</p>' : ""}<form method="post">${hidden}<input name="pairing" autocomplete="one-time-code" autofocus> <button>Connect</button></form>`
+    `<h1>Connect ${Bun.escapeHTML(client.name)} to Life?</h1><p>It will read your memory, and it goes back to <span class="host">${Bun.escapeHTML(back)}</span>. Type the pairing code Life shows (Pair an app, in Life's menu), only if you started this.</p>${isRetry ? '<p class="bad">That code did not match, or it expired.</p>' : ""}<form method="post">${hidden}<input name="pairing" autocomplete="one-time-code" autofocus> <button>Connect</button></form>`
   );
 }
 
@@ -454,6 +331,9 @@ function approvalPage(
  * The issuer at `<origin>/auth` for `resource` (the connector's /mcp): its routes (`app`)
  * and the check of its own tokens' signature (`jwks`). `fetchDoc` reads client metadata documents (a test's stand-in).
  */
+/** The most unspent sign-in codes kept at once: past it, the oldest go (each lives `CODE_MS`). */
+const MAX_CODES = 100;
+
 export function createIssuer(
   origin: string,
   resource: string,
@@ -473,11 +353,23 @@ export function createIssuer(
     }
   >();
 
+  /** Expired codes are already refused; swept before each new one so the map holds only live ones, at most `MAX_CODES`. */
+  function sweepCodes() {
+    for (const [old, c] of codes) {
+      if (c.expires < now() || codes.size >= MAX_CODES) {
+        codes.delete(old);
+      }
+    }
+  }
+
   async function tokens(client: string, agent: string | undefined) {
     const { key, pub } = await signingKey();
     const at = Math.floor(now() / 1000);
+    // Re-read at every exchange and refresh: the stored client alone holds the claim, so its removal ends it.
+    const isPhone = !agent && isPhoneClient(read(), client);
     const access = await new SignJWT({
       ...(agent ? { agent } : {}),
+      ...(isPhone ? { phone: true } : {}),
       client_id: client,
       scope: `${SCOPE} offline_access`,
     })
@@ -532,7 +424,10 @@ export function createIssuer(
     if (!a.success || a.data.resource !== resource) {
       return text("This sign-in request is not one Life can answer.", 400);
     }
-    const client = await clientOf(a.data.client_id, { fetchDoc, pending });
+    const client = await readOauthClient(a.data.client_id, {
+      fetchDoc,
+      pending,
+    });
     if (!(client && returnsTo(client.redirects, a.data.redirect_uri))) {
       return text("Unknown app or return address.", 400);
     }
@@ -540,7 +435,13 @@ export function createIssuer(
     const registered = pending.get(a.data.client_id);
     const pairing =
       req.method === "POST"
-        ? spendPairing(typed, now(), a.data.client_id, registered)
+        ? spendPairing(
+            typed,
+            now(),
+            a.data.client_id,
+            registered,
+            a.data.phoneProof
+          )
         : undefined;
     if (!pairing) {
       return approvalPage(client, a.data, req.method === "POST");
@@ -550,6 +451,7 @@ export function createIssuer(
       pending.delete(a.data.client_id);
     }
     const code = randomBytes(24).toString("base64url");
+    sweepCodes();
     codes.set(code, {
       agent: pairing.agent,
       challenge: a.data.code_challenge,
@@ -558,12 +460,20 @@ export function createIssuer(
       redirect: a.data.redirect_uri,
     });
     const back = new URL(a.data.redirect_uri);
+    // Answer `http://localhost` on `127.0.0.1` (RFC 8252 §8.3): HSTS cached for `localhost` applies across ports and
+    // upgrades callbacks to `https://`, while `/token` still matches the stored `a.data.redirect_uri` verbatim.
+    if (back.protocol === "http:" && back.hostname === "localhost") {
+      back.hostname = "127.0.0.1";
+    }
     back.searchParams.set("code", code);
     back.searchParams.set("iss", issuer);
     if (a.data.state) {
       back.searchParams.set("state", a.data.state);
     }
-    return Response.redirect(back.toString(), 302);
+    return new Response(null, {
+      headers: { ...HEADERS, location: back.toString() },
+      status: 302,
+    });
   }
 
   async function token(req: Request) {
@@ -573,7 +483,7 @@ export function createIssuer(
     if (f.grant_type === "authorization_code") {
       const c = codes.get(f.code ?? "");
       codes.delete(f.code ?? "");
-      const challenge = createHash("sha256")
+      const challenge = sha256Hasher()
         .update(f.code_verifier ?? "")
         .digest("base64url");
       if (

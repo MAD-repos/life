@@ -1,42 +1,57 @@
+import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join, relative } from "node:path";
 import { z } from "zod";
-import { hasAddOn } from "../core/add-ons";
+import { addOnOf, hasAddOn } from "../core/add-ons";
 import { clipWords } from "../core/clip-words";
 import { readJson } from "../core/files";
 import { newestWithin, packed } from "../core/lists";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import type { SourceName } from "../core/names";
 import { OWNER_DATA_DIR } from "../core/paths";
-import {
-  directChats,
-  heardPersonOf,
-  pagedNow,
-  type WithPeople,
-} from "../memory/closeness";
-import {
-  currentSummaries,
-  type HeldSummary,
-} from "../memory/conversation-summaries";
-import { isHiddenUntilRedone, shownKeyOf } from "../memory/deletions";
+import type { SourceName } from "../core/source-name";
+import { deletionsNow } from "../memory/corrections/corrections";
+import { isHiddenUntilRedone } from "../memory/corrections/deletions";
+import { heardPersonOf, pagedNow } from "../memory/people/closeness";
+import type { HeldSummary } from "../memory/people/conversation-summaries";
+import { currentSummaries } from "../memory/people/conversation-summaries";
 import {
   batchLines,
   charsOf,
   EXCHANGE_BATCH_CHARS,
   exchangesOf,
-} from "../memory/exchanges";
-import { deletionsNow, historyPath } from "../memory/memory-files";
-import { foundQuotes } from "../memory/quote-check";
-import { begin, inBatches, inputsOf, readsOf, type Step } from "../memory/run";
-import { dayUnitId } from "../memory/unit-ids";
-import { clip } from "../memory/units";
-import type { People } from "../memory/who";
-import { localDate, time } from "../memory/zones";
+} from "../memory/people/exchanges";
+import { readPeopleStamp } from "../memory/people/people-stamp";
+import type { People } from "../memory/people/read-people";
+import type { Step } from "../memory/runs/run";
+import { begin, inBatches, inputsOf, readsOf } from "../memory/runs/run";
+import {
+  CORRECTIONS,
+  MEMORY,
+  READ_REPLIES,
+} from "../memory/store/memory-paths";
+import { localDate, time } from "../memory/time/zone-store";
+import type { PeriodDeps } from "../memory/units/changed-periods";
+import {
+  directChatsBy,
+  monthOf,
+  readChangedPeriods,
+  readChatPersons,
+  readPeriodEvents,
+  readPersonMonthTokens,
+} from "../memory/units/changed-periods";
+import {
+  dropDryCopy,
+  prepareChangedPeriods,
+} from "../memory/units/period-writer";
+import { foundQuotes } from "../memory/units/quote-check";
+import { dayUnitId } from "../memory/units/unit-ids";
+import { clip } from "../memory/units/units";
 import { callCharsOf } from "../models/llm";
 import { IN_PERSON } from "../models/prompt-parts";
 import { QUOTE_CHARS } from "../records/fields";
-import { History, type HistoryMonth, HistoryPart } from "../records/history";
+import type { HistoryMonth } from "../records/history";
+import { History, HistoryPart } from "../records/history";
 import type { SourceEvent } from "../records/source";
 
 // A history (docs/glossary.md): a person's past months with him, each summarised once from their one-to-one chats and
@@ -58,8 +73,6 @@ const STORY_WORDS_MAX = 600;
 const NIGHT_CALLS = 200;
 /** What a call's reply is allowed, in tokens, for the count shown before a run. */
 const REPLY_TOKENS = 600;
-
-const monthOf = (at: string) => localDate(at).slice(0, 7);
 
 /** One call of a month: what the model is shown, its call parts, and the messages its quotes are looked for in. */
 interface Call {
@@ -176,12 +189,12 @@ export function monthCallsOf(
 function hiddenUntilRedone(ref: string, history: History) {
   const d = deletionsNow();
   const months = history.months.filter(
-    (m) => !isHiddenUntilRedone(shownKeyOf.history(ref, m.month), m.built, d)
+    (m) => !isHiddenUntilRedone(historyShownKeyOf(ref, m.month), m.built, d)
   );
   const story =
     history.story &&
     !isHiddenUntilRedone(
-      shownKeyOf.history(ref, `story:${history.story.through}`),
+      historyShownKeyOf(ref, `story:${history.story.through}`),
       history.story.built,
       d
     )
@@ -190,8 +203,35 @@ function hiddenUntilRedone(ref: string, history: History) {
   return { ...history, months, story };
 }
 
+/** Each person's past months with him, summarised once, and their story, one file per person. */
+export const HISTORIES = join(MEMORY, "histories");
+/** A history month's (or `story:<through>`) key in a deletion's `shown`. */
+export const historyShownKeyOf = (ref: string, month: string) =>
+  `history:${ref}:${month}`;
+export const historyPath = (ref: string) =>
+  join(HISTORIES, `${ref.slice("person:".length)}.json`);
+
+/** Whether their story stands now: `histories` is on, a story is written, and it was not shown words he deleted since. */
+export const hasStoryNow = (ref: string) => {
+  if (!hasAddOn("histories")) {
+    return false;
+  }
+  const story = readJson<{ story?: { built: string; through: string } | null }>(
+    historyPath(ref)
+  )?.story;
+  return (
+    story !== null &&
+    story !== undefined &&
+    !isHiddenUntilRedone(
+      historyShownKeyOf(ref, `story:${story.through}`),
+      story.built,
+      deletionsNow()
+    )
+  );
+};
+
 /** Their story's text, for the situation call to read (shown, never in its digest); none while the add-on is off. */
-export const storyTextOf = (ref: string) =>
+export const readStoryText = (ref: string) =>
   hasAddOn("histories") ? readHistory(ref).story?.text : undefined;
 
 /**
@@ -224,88 +264,317 @@ interface PersonWork {
   name: string;
   ref: string;
 }
+
+/** What the histories stored with their last run: what it was built over, the months its cap or a failure left, and whose story is still owed. */
+const HistoryState = z.object({
+  stamp: z.string(),
+  stories: z.array(z.string()),
+  waiting: z.array(z.object({ month: z.string(), ref: z.string() })),
+});
+type HistoryState = z.infer<typeof HistoryState>;
+
+interface MonthRow {
+  calls: number;
+  digest: string;
+  inputs: string;
+  month: string;
+  ref: string;
+}
+
 export type HistoryWork = Awaited<ReturnType<typeof readHistoryWork>>;
 
 /**
- * What the histories have to read, from a read of every year (`readWithPeople(new Date(0))`): for whoever has a page,
- * the closed months from `from` on whose stored `inputs` differ from what would be shown now, the newest months first
- * across everyone, up to `NIGHT_CALLS` calls. Null when a source failed (a month must never be summarised without
- * one). `counts` is the whole of what is pending, before the cap: what a run would cost.
+ * What the histories have to read: for whoever has a page, the closed months from `from` on whose stored `inputs`
+ * differ from what would be shown now, the newest months first across everyone, up to `NIGHT_CALLS` calls. Through
+ * the changed-periods cursor (`memory/units/changed-periods.ts`): nothing moved (no cell, summary, correction, page,
+ * name or closed month) gives the months the last run left, reading no source; else each (person, month)'s digest is
+ * folded from the stored cells (the month's and the next one's, which an exchange may run into) and its conversations
+ * in person, and only a month whose digest moved is read again from its sources. Null when the add-on is off (unless
+ * `estimate` is true with an explicit `from`, so `histories --from YYYY-MM` can estimate before turning it on: then on
+ * a copy of the cursor store, nothing kept) or when a source failed. `commit`, once the months are written.
  */
 export async function readHistoryWork(
-  { events, failed }: Pick<WithPeople, "events" | "failed">,
   people: People,
-  o: { from: string; today: string },
-  readSummaries: () => Promise<HeldSummary[]> = currentSummaries
+  o: {
+    estimate?: boolean;
+    from?: string;
+    refuseWhenOff?: boolean;
+    today: string;
+  },
+  readSummaries: () => Promise<HeldSummary[]> = currentSummaries,
+  deps?: PeriodDeps
 ) {
-  if (failed.length > 0) {
+  const history = addOnOf("histories");
+  const from = o.from ?? history?.from;
+  if (!(history || (o.estimate && from))) {
+    if (o.refuseWhenOff) {
+      throw new Error("the `histories` add-on is off");
+    }
     return null;
   }
-  const direct = directChats(events, people.resolve);
-  // Each conversation in person under everyone heard in it (`heardPersonOf`).
-  const inPerson = new Map<string, InPerson[]>();
-  for (const h of await readSummaries()) {
+  if (!from) {
+    return null;
+  }
+  const prepared = prepareChangedPeriods(
+    "histories",
+    { dry: !history, files: [READ_REPLIES, CORRECTIONS] },
+    deps
+  );
+  const periods = readChangedPeriods("histories", prepared);
+  try {
+    if (periods.failed.length > 0) {
+      return null;
+    }
+    const { db } = periods;
+    const closed = o.today.slice(0, 7);
+    const paged = [...(await pagedNow(people))].toSorted();
+    const stamp = Bun.hash(
+      JSON.stringify([
+        from,
+        closed,
+        MONTH_PROMPT,
+        STORY_PROMPT,
+        paged.map((ref) => [ref, people.nameOf(ref)]),
+        readPeopleStamp(),
+      ])
+    ).toString(16);
+    const was = HistoryState.safeParse(periods.state).data;
+    const isUnchanged =
+      !periods.cold &&
+      periods.months.size === 0 &&
+      periods.files.size === 0 &&
+      was?.stamp === stamp;
+    const ctx: MonthsCtx = {
+      built: new Map(),
+      db,
+      deps,
+      people,
+      readSummaries,
+      today: o.today,
+    };
+    const found =
+      isUnchanged && was
+        ? { stories: new Set(was.stories), waiting: was.waiting }
+        : await readMovedMonths(ctx, paged, { closed, from });
+    if (!found) {
+      return null;
+    }
+    const { stories, waiting } = found;
+    const sizeOf = new Map(
+      waiting.map((w) => [
+        `${w.ref}|${w.month}`,
+        readMonthRows(db, w.ref).find((r) => r.month === w.month)?.calls ?? 0,
+      ])
+    );
+    const taken = newestWithin(waiting, NIGHT_CALLS, {
+      at: (p) => p.month,
+      size: (p) => sizeOf.get(`${p.ref}|${p.month}`) ?? 0,
+    });
+    const shown = history ? taken : waiting;
+    if (!(await buildMonthCalls(ctx, shown))) {
+      return null;
+    }
+    const { built } = ctx;
+    const took = new Set(taken);
+    const left = waiting.filter((p) => !took.has(p));
+    const behind = new Set(left.map((p) => p.ref));
+    const mine = Map.groupBy(taken, (p) => p.ref);
+    const work: PersonWork[] = [...new Set([...mine.keys(), ...stories])].map(
+      (ref) => ({
+        isWhole: !behind.has(ref),
+        months: (mine.get(ref) ?? [])
+          .flatMap((p) => built.get(`${p.ref}|${p.month}`) ?? [])
+          .toSorted((a, b) => a.month.localeCompare(b.month)),
+        name: people.nameOf(ref),
+        ref,
+      })
+    );
+    const calls = shown.flatMap(
+      (p) => built.get(`${p.ref}|${p.month}`)?.calls ?? []
+    );
+    return {
+      /** Stores the cursor with the months still waiting (the cap's and the failed ones) and the stories still owed. */
+      commit: (unread: { month: string; ref: string }[], owed: string[]) =>
+        prepared.commit(periods.top, {
+          stamp,
+          stories: owed,
+          waiting: [...left, ...unread],
+        } satisfies HistoryState),
+      counts: {
+        calls: [...sizeOf.values()].reduce((n, c) => n + c, 0),
+        months: waiting.length,
+        people: new Set(waiting.map((p) => p.ref)).size,
+        // A ceiling: the lines shown, at 3 characters a token, plus a full reply for each call.
+        tokens: Math.round(
+          calls.reduce((n, c) => n + c.input.lines.join("\n").length, 0) / 3 +
+            calls.length * REPLY_TOKENS
+        ),
+      },
+      today: o.today,
+      work,
+    };
+  } finally {
+    dropDryCopy(periods);
+  }
+}
+
+/** What reading months takes: the cursor store, the sources, the people, and the months built so far (by `ref|month`). */
+interface MonthsCtx {
+  built: Map<string, MonthCalls>;
+  db: Database;
+  deps: PeriodDeps | undefined;
+  inPerson?: Map<string, InPerson[]>;
+  people: People;
+  readSummaries: () => Promise<HeldSummary[]>;
+  today: string;
+}
+
+/** Builds the calls of the months `wanted` not built yet, from one read of their periods; false when a source failed. */
+async function buildMonthCalls(
+  ctx: MonthsCtx,
+  wanted: { month: string; ref: string }[]
+) {
+  const missing = wanted.filter((w) => !ctx.built.has(`${w.ref}|${w.month}`));
+  if (missing.length === 0) {
+    return true;
+  }
+  const read = readPeriodEvents(
+    missing.map((w) => w.month),
+    ctx.deps
+  );
+  if (read.failed.length > 0) {
+    return false;
+  }
+  ctx.inPerson ??= inPersonOf(await ctx.readSummaries(), ctx.people);
+  const direct = directChatsBy(
+    read.events,
+    readChatPersons(ctx.db, ctx.people.resolve)
+  );
+  for (const { month, ref } of missing) {
+    const got = monthCallsOf(
+      direct.get(ref) ?? [],
+      ctx.people.nameOf(ref),
+      { from: month, today: ctx.today },
+      ctx.inPerson.get(ref) ?? []
+    ).find((m) => m.month === month);
+    if (got) {
+      ctx.built.set(`${ref}|${month}`, got);
+    }
+  }
+  return true;
+}
+
+/**
+ * Something moved: the months whose digest moved are read again and their inputs stored (`history_months`), then every
+ * paged person's closed months whose stored inputs differ from their history's are waiting, and anyone may owe a story.
+ */
+async function readMovedMonths(
+  ctx: MonthsCtx,
+  paged: string[],
+  o: { closed: string; from: string }
+) {
+  ctx.inPerson = inPersonOf(await ctx.readSummaries(), ctx.people);
+  const dirty = monthsMoved(ctx.db, ctx.people, paged, ctx.inPerson, o);
+  if (!(await buildMonthCalls(ctx, dirty))) {
+    return null;
+  }
+  const put = ctx.db.query(
+    "insert or replace into history_months values (?, ?, ?, ?, ?)"
+  );
+  for (const d of dirty) {
+    const m = ctx.built.get(`${d.ref}|${d.month}`);
+    put.run(d.ref, d.month, d.digest, m?.inputs ?? "", m?.calls.length ?? 0);
+  }
+  const readable = paged.flatMap((ref) => {
+    try {
+      return [{ ref, stored: readHistory(ref) }];
+    } catch (e) {
+      log("run.error", { ...errorOf(e), step: "memory.history" });
+      return [];
+    }
+  });
+  const waiting = readable.flatMap(({ ref, stored }) => {
+    const done = new Map(stored.months.map((m) => [m.month, m.inputs]));
+    return readMonthRows(ctx.db, ref)
+      .filter(
+        (r) =>
+          r.inputs !== "" &&
+          r.month >= o.from &&
+          r.month < o.closed &&
+          done.get(r.month) !== r.inputs
+      )
+      .map((r) => ({ month: r.month, ref }));
+  });
+  return { stories: new Set(readable.map((r) => r.ref)), waiting };
+}
+
+const readMonthRows = (db: Database, ref: string) =>
+  db
+    .query<MonthRow, [string]>("select * from history_months where ref = ?")
+    .all(ref);
+
+/** Each conversation in person under everyone heard in it (`heardPersonOf`). */
+function inPersonOf(summaries: HeldSummary[], people: People) {
+  const out = new Map<string, InPerson[]>();
+  for (const h of summaries) {
     const refs = new Set(
       h.speakers.map((v) => heardPersonOf(people.resolve, v.id, v.name))
     );
     for (const ref of refs) {
       if (ref) {
-        inPerson.set(ref, [...(inPerson.get(ref) ?? []), h]);
+        out.set(ref, [...(out.get(ref) ?? []), h]);
       }
     }
   }
-  const everyone = [...(await pagedNow(people))];
-  // A history in an unknown shape is logged once and left out of the work: no month of that person is read, so none is
-  // written over it, and no story call fails for it again.
-  const paged = everyone.filter((ref) => {
-    try {
-      readHistory(ref);
-      return true;
-    } catch (e) {
-      log("run.error", { ...errorOf(e), step: "memory.history" });
-      return false;
-    }
-  });
-  const pending = paged.flatMap((ref) => {
-    const name = people.nameOf(ref);
-    const built = new Map(readHistory(ref).months.map((m) => [m.month, m]));
-    return monthCallsOf(direct.get(ref) ?? [], name, o, inPerson.get(ref))
-      .filter((m) => built.get(m.month)?.inputs !== m.inputs)
-      .map((m) => ({ m, name, ref }));
-  });
-  const calls = pending.flatMap((p) => p.m.calls);
-  const taken = newestWithin(pending, NIGHT_CALLS, {
-    at: (p) => p.m.month,
-    size: (p) => p.m.calls.length,
-  });
-  const took = new Set(taken);
-  const waiting = new Set(
-    pending.filter((p) => !took.has(p)).map((p) => p.ref)
-  );
-  const mine = Map.groupBy(taken, (p) => p.ref);
-  // Everyone with a page: one with no month to read may still owe a story (a year closed).
-  const work: PersonWork[] = paged.map((ref) => ({
-    isWhole: !waiting.has(ref),
-    months: (mine.get(ref) ?? [])
-      .map((p) => p.m)
-      .toSorted((a, b) => a.month.localeCompare(b.month)),
-    name: people.nameOf(ref),
-    ref,
-  }));
-  return {
-    counts: {
-      calls: calls.length,
-      months: pending.length,
-      people: new Set(pending.map((p) => p.ref)).size,
-      // A ceiling: the lines shown, at 3 characters a token, plus a full reply for each call.
-      tokens: Math.round(
-        calls.reduce((n, c) => n + c.input.lines.join("\n").length, 0) / 3 +
-          calls.length * REPLY_TOKENS
-      ),
-    },
-    today: o.today,
-    work,
+  return out;
+}
+
+/**
+ * The paged people's closed months from `from` whose digest moved since stored: the digest of a (person, month) is its
+ * name, its cells (`readPersonMonthTokens`) and its conversations in person. A month whose cells all went moves too
+ * (to the empty digest).
+ */
+function monthsMoved(
+  db: Database,
+  people: People,
+  paged: string[],
+  inPerson: Map<string, InPerson[]>,
+  o: { closed: string; from: string }
+) {
+  const tokens = readPersonMonthTokens(db, people.resolve);
+  const add = (ref: string, month: string, token: string) => {
+    const key = `${ref}|${month}`;
+    tokens.set(key, [...(tokens.get(key) ?? []), token]);
   };
+  for (const [ref, list] of inPerson) {
+    for (const h of list) {
+      add(ref, monthOf(h.at), `s|${h.ref}|${h.at}|${h.summary}`);
+    }
+  }
+  return paged.flatMap((ref) => {
+    const name = people.nameOf(ref);
+    const stored = new Map(readMonthRows(db, ref).map((r) => [r.month, r]));
+    const months = new Set([
+      ...stored.keys(),
+      ...[...tokens.keys()]
+        .filter((k) => k.startsWith(`${ref}|`))
+        .map((k) => k.slice(ref.length + 1)),
+    ]);
+    return [...months]
+      .filter((m) => m >= o.from && m < o.closed)
+      .flatMap((month) => {
+        const list = tokens.get(`${ref}|${month}`);
+        const digest = list
+          ? Bun.hash(`${name}\0${month}\0${list.sort().join("\n")}`).toString(
+              16
+            )
+          : "";
+        return stored.get(month)?.digest === digest &&
+          stored.get(month) !== undefined
+          ? []
+          : [{ digest, month, ref }];
+      });
+  });
 }
 
 /** Quotation marks: a summary holding any would carry words no check has seen. */
@@ -447,12 +716,17 @@ async function tellStory(
 /**
  * Reads the pending months (`readHistoryWork`), a few people at a time, each person's months in order: a month is
  * written when every one of its calls gave a part, else its last version stands and the next night reads it again.
- * Then each person's story. A failure costs its month only, never the night.
+ * Then each person's story. A failure costs its month only, never the night. Then the cursor (`commit`).
  */
 export async function histories(pending: NonNullable<HistoryWork>) {
+  if (!hasAddOn("histories")) {
+    return { failed: 0, months: 0, stories: 0 };
+  }
   const step = await begin("history", "main", { prompt: MONTH_PROMPT });
   let months = 0;
   let stories = 0;
+  const unread: { month: string; ref: string }[] = [];
+  const owed: string[] = [];
   await inBatches(pending.work, step, async (t, dir) => {
     let isRead = true;
     for (const m of t.months) {
@@ -488,6 +762,9 @@ export async function histories(pending: NonNullable<HistoryWork>) {
         },
         { month: m.month, page: t.ref }
       );
+      if (!done) {
+        unread.push({ month: m.month, ref: t.ref });
+      }
       isRead &&= !!done;
     }
     // A month that failed tonight still waits: no story from half a history.
@@ -498,6 +775,12 @@ export async function histories(pending: NonNullable<HistoryWork>) {
       { page: t.ref }
     );
     stories += told ? 1 : 0;
+    // A story owed: its months still wait, or its call failed.
+    if (!isWhole || told === undefined) {
+      owed.push(t.ref);
+    }
   });
+  // The cursor moves once the months are written: a stopped run reads the same periods again.
+  pending.commit(unread, owed);
   return step.end({ months, stories });
 }

@@ -1,0 +1,27 @@
+{
+  "codeSha256": "3a048cfb7a3d355f27587d61f1cbd83436d344188b1f70b045e61d27c37173fe",
+  "engine": "codex",
+  "file": "ask-qr-page.v3.md",
+  "mode": "live",
+  "model": "gpt-6.3-astra",
+  "outcomes": [
+    {
+      "id": "ask-qr-page-owner-contract",
+      "inputSha256": "694f1f1c9333c4242c6be4182d95e6801398151d81c552a979dd58a6407f2ee8",
+      "outputSha256": "6c31c3afaa9c1c6e65a865e7b4e84f9531c2e26aff63fdb22dce308875424fa8",
+      "passed": true,
+      "systemSha256": "01a97018788118bd0fb3d2cf6b5b33ae8c45a2c10fbc7071d2e81bd5ad3fd5a9"
+    },
+    {
+      "id": "ask-qr-page-rejects-unapproved-act",
+      "inputSha256": "88d38fbe025913f9406706b781b6a9e413ebcab318294c13e66b68abedb79a49",
+      "outputSha256": "aa449d9ee4d6134576770caa592f12abbaa04f63f146e8598d3138c414456fa2",
+      "passed": true,
+      "systemSha256": "01a97018788118bd0fb3d2cf6b5b33ae8c45a2c10fbc7071d2e81bd5ad3fd5a9"
+    }
+  ],
+  "outputs": "prompts/rechecks/ask-qr-page.calls.json",
+  "outputsSha256": "7b14a6ea8d859d8abed69eee19247fad00ba82ee74a02a5f370262c7d210c5cf",
+  "promptSha256": "1b06f7a8c2fac3680ad95eee8d84d1818909767f732815723406b8cc6ebb3986",
+  "realCalls": 2
+}

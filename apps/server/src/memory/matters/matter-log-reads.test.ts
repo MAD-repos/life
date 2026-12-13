@@ -1,18 +1,35 @@
-import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { afterEach, expect, test as it, spyOn } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { appendJsonl } from "../../core/jsonl";
+import { LedgerEntry } from "../../records/ledger-entry";
 import type { RawRef } from "../../records/matter-event";
-import { NO_DELETIONS } from "../deletions";
-import type { OwnerInstruction } from "../instructions";
-import { applyRuleToOpenMatters } from "../rule-matches";
-import { appendMatterEvent } from "./matter-events";
-import type { MatterRecords } from "./matter-steps";
+import { action } from "../../test-data/record-fixtures";
+import { copyMatchOf } from "../corrections/delete-from-memory";
+import { NO_DELETIONS } from "../corrections/deletions";
+import type { OwnerInstruction } from "../ledger/instructions";
+import { applyRuleToOpenMatters } from "../ledger/rule-matches";
+import { LEDGER } from "../store/memory-paths";
+// biome-ignore lint/performance/noNamespaceImport: test spies on messageSenderOf
+import * as messageById from "../units/message-by-id";
+import { matterOpsOf } from "./matter-catch";
 import {
-  matterDeletionLayers,
-  readMattersForGateNow,
-  readMattersNow,
-} from "./matter-store";
+  endMatterSteps,
+  endStepsOnRecords,
+  recordMatterControl,
+  restoreMatter,
+} from "./matter-controls";
+import { readGateMatters } from "./matter-delivery";
+import {
+  matterEventsReachedOf,
+  projectMatterLog,
+  readMatterLog,
+} from "./matter-events";
+import { readMatterById, readUnmergedMatters } from "./matter-index-reads";
+import type { MatterRecords } from "./matter-steps";
+import type { FreshRead } from "./matter-support";
+import { appendMatterEvent } from "./matter-writer";
 import { matterBookOf } from "./matters";
 
 // matter-readers-on-log (#2443, E2b-1): every reader reads the matter log alone, with no `matter-versions.jsonl`:
@@ -26,7 +43,6 @@ afterEach(() => {
   }
 });
 
-/** A fresh memory folder: its legacy store's path (never written) and the log beside it. */
 const store = () => {
   const dir = mkdtempSync(join(tmpdir(), "life-matter-log-reads-"));
   dirs.push(dir);
@@ -108,84 +124,69 @@ function openDeposit(log: string) {
   write({ action: "take", at: at(13), by: "owner", kind: "control" });
 }
 
-test("matter-readers-on-log: readMattersNow serves the whole matter from the log, with no legacy store", () => {
+it("matter-readers-on-log: readUnmergedMatters serves the whole matter from the event log without a snapshot file", () => {
   const { file, log } = store();
   openDeposit(log);
-  const [m] = readMattersNow(NO_DELETIONS, undefined, log);
+  const [m] = readUnmergedMatters(NO_DELETIONS, log);
   expect(existsSync(file)).toBe(false);
   expect(m).toMatchObject({
     areas: ["finance"],
+    control: "owner",
     deadline: "2026-12-12T18:00:00.000Z",
     delivery: "offer",
     evidence: "strong",
     goal: "Get the deposit back from Ana",
+    heldSince: "2026-12-02T13:00:00.000Z",
     id: ID,
     impact: "high",
-    nextLook: "2026-12-12T09:00:00.000Z",
+    lifecycle: "open",
     nextStep: { kind: "wait_event", text: "Ana sends it", waitsOn: "Ana" },
-    ownerHoldsSince: "2026-12-02T13:00:00.000Z",
     people: [ANA],
-    primarySource: ASKED.ref,
-    state: "open",
-    steps: [{ due: "2026-12-10", kind: "promise", ref: LATER.ref }],
+    primary: ASKED,
     title: "Deposit back from Ana",
     unknowns: ["Which account it goes to"],
-    wait: { expects: "Ana's transfer", since: "2026-12-02T12:00:00.000Z" },
+    watch: {
+      expects: "Ana's transfer",
+      since: "2026-12-02T12:00:00.000Z",
+      until: "2026-12-12T09:00:00.000Z",
+    },
   });
-  expect(m?.sources).toEqual([
-    {
-      at: ASKED.at,
-      channel: "whatsapp",
-      quote: ASKED.quote,
-      sourceRef: ASKED.ref,
-    },
-    {
-      at: LATER.at,
-      channel: "whatsapp",
-      quote: LATER.quote,
-      sourceRef: LATER.ref,
-    },
+  expect(m?.steps).toMatchObject([
+    { due: "2026-12-10", kind: "promise", refs: [LATER] },
   ]);
-  // The deletion preview's layer reads the same matter.
-  expect(matterDeletionLayers(NO_DELETIONS, log)).toEqual([
-    { id: ID, steps: [LATER.ref, ASKED.ref] },
-  ]);
+  expect(m?.sources).toEqual([ASKED, LATER]);
 });
 
-test("matter-readers-on-log: the book shows the log's name, next step, quote and step kind", () => {
+it("matter-readers-on-log: the book shows the log's name, next step, quote and step kind", () => {
   const { log } = store();
   openDeposit(log);
   const records: MatterRecords = {
-    directions: [],
     episodeOf: new Map(),
-    icons: [],
-    important: [],
     isMailer: () => false,
     ledger: [],
     observations: [],
-    projects: [],
     refOf: (r) => r,
     retired: new Map(),
     todoItems: [],
   };
   const [v] = matterBookOf(
-    readMattersNow(NO_DELETIONS, undefined, log),
+    readUnmergedMatters(NO_DELETIONS, log),
     records,
     "2026-12-03"
   );
   expect(v).toMatchObject({
     areas: ["finance"],
     id: ID,
+    lifecycle: "open",
     name: "Deposit back from Ana",
     nextStep: { kind: "wait_event", text: "Ana sends it" },
-    open: true,
   });
   expect(v?.steps).toMatchObject([
     { kind: "promise", quote: LATER.quote, ref: LATER.ref },
   ]);
 });
 
-test("matter-readers-on-log: the gate reads a matter he closed, taken whole by a deletion, as quieting its echo", () => {
+it("matter-readers-on-log: the gate reads a matter he closed, taken whole by a deletion, as quieting its echo", () => {
   const { log } = store();
   const closedId = "matter_00000000e2b2";
   const raised: RawRef = {
@@ -242,10 +243,9 @@ test("matter-readers-on-log: the gate reads a matter he closed, taken whole by a
     { file: log }
   );
   const deliveryOf = (d: typeof NO_DELETIONS) =>
-    readMattersForGateNow(d, undefined, log).map((m) => [m.id, m.delivery]);
+    readGateMatters(d, undefined, log).map((m) => [m.id, m.delivery]);
   // His own opening holds no reading of Life's: private until one says otherwise.
   expect(deliveryOf(NO_DELETIONS)).toEqual([
-    [closedId, "private"],
     [ID, "offer"],
     [echoId, "offer"],
   ]);
@@ -257,7 +257,7 @@ test("matter-readers-on-log: the gate reads a matter he closed, taken whole by a
   ]);
 });
 
-test("matter-readers-on-log: a standing rule reads the open matters from the log", async () => {
+it("matter-readers-on-log: a standing rule reads the open matters from the log", async () => {
   const { log } = store();
   openDeposit(log);
   const seen: string[] = [];
@@ -271,12 +271,401 @@ test("matter-readers-on-log: a standing rule reads the open matters from the log
     text: "Ana's deposit is handled",
   };
   await applyRuleToOpenMatters(rule, {
-    file: log,
+    ...matterOpsOf(undefined, log),
     match: (_r, live) => {
-      seen.push(...live.map((m) => m.title));
+      seen.push(...live.map((m) => m.title ?? m.goal));
       return Promise.resolve([]);
     },
     refOf: (r) => r,
   });
   expect(seen).toEqual(["Deposit back from Ana"]);
+});
+
+// Regression case: no-pin-writer (#2905): no live writer emits `kind: "pin"`; feedback and rejected closures go as `control`.
+it("no-pin-writer: recordMatterControl emits control events for feedback and reopen, never kind: pin", () => {
+  const { log } = store();
+  openDeposit(log);
+  appendMatterEvent(
+    {
+      at: "2026-12-03T10:00:00.000Z",
+      by: "code",
+      kind: "closing",
+      matterId: ID,
+      refs: [LATER],
+    },
+    { file: log }
+  );
+  recordMatterControl(
+    ID,
+    { feedback: "useful", kind: "feedback" },
+    { file: log }
+  );
+  recordMatterControl(ID, { kind: "reopen" }, { file: log });
+  const written = readMatterLog(log);
+  expect(written.filter((e) => (e.kind as string) === "pin")).toEqual([]);
+  expect(
+    written.some((e) => e.kind === "control" && e.action === "feedback")
+  ).toBe(true);
+  expect(
+    written.some((e) => e.kind === "control" && e.action === "reject_close")
+  ).toBe(true);
+});
+
+const RAISED = "msg:whatsapp|log-r1";
+const PAID = "msg:whatsapp|log-r2";
+const AFTER = "msg:whatsapp|log-r3";
+const INSTANTS: Record<string, string> = {
+  [AFTER]: "2026-12-05T08:00:00Z",
+  [PAID]: "2026-12-01T08:00:00Z",
+  [RAISED]: "2026-12-01T08:00:00Z",
+};
+const instantOf = (ref: string) => INSTANTS[ref];
+
+function openedLog() {
+  const { log } = store();
+  const dir = dirname(log);
+  const evidence = new Map<string, FreshRead>([
+    [RAISED, { text: "Pay Ana 20 euros" }],
+    [PAID, { text: "Sent Ana the money" }],
+    [AFTER, { text: "Thanks for the 20 euros" }],
+  ]);
+  const opts = { evidence, file: log, instantOf };
+  appendMatterEvent(
+    {
+      at: "2026-12-01T09:00:00Z",
+      by: "model",
+      goal: "Give Ana her 20 euros back",
+      kind: "opened",
+      matterId: ID,
+      origin: "inferred",
+      people: [ANA],
+      primary: { at: "2026-12-01T08:00:00Z", ref: RAISED },
+      projects: [],
+    },
+    opts
+  );
+  return { dir, log, opts };
+}
+
+const logStep = (at: string, ref: string, text = "Pay Ana") => ({
+  at,
+  by: "model" as const,
+  kind: "step" as const,
+  matterId: ID,
+  owes: "owner" as const,
+  refs: [{ at: instantOf(ref) ?? at, ref }],
+  stepKind: "promise" as const,
+  text,
+});
+
+it("matter-log-append-read: one line per event, re-read only when the file grew", () => {
+  const { opts } = openedLog();
+  const first = readMatterLog(opts.file);
+  expect(readMatterLog(opts.file)).toBe(first);
+  expect(
+    appendMatterEvent(logStep("2026-12-01T10:00:00Z", RAISED), opts)
+  ).toMatchObject({
+    isWritten: true,
+  });
+  expect(readMatterLog(opts.file)).toHaveLength(2);
+});
+
+it("matter-log-model-write-rests-on-its-run: no evidence, Life's reading alone, or a made-up number is refused", () => {
+  const { opts } = openedLog();
+  const at = "2026-12-01T10:00:00Z";
+  expect(
+    appendMatterEvent(logStep(at, PAID), { ...opts, evidence: undefined })
+  ).toEqual({ refused: "unverified" });
+  expect(
+    appendMatterEvent(logStep(at, "ep_000000000001"), {
+      ...opts,
+      evidence: new Map([["ep_000000000001", { record: "derived" }]]),
+    })
+  ).toEqual({ refused: "derived_only" });
+  expect(
+    appendMatterEvent(logStep(at, PAID, "Pay Ana 987654 euros"), opts)
+  ).toEqual({ refused: "number_not_in_source" });
+});
+
+it("matter-log-close-on-a-line-of-its-day: Life closes on another line of the raising instant, never on the raising line alone", () => {
+  const { opts } = openedLog();
+  const close = (ref: string) => ({
+    at: "2026-12-01T11:00:00Z",
+    by: "model" as const,
+    ending: "done" as const,
+    kind: "closed" as const,
+    matterId: ID,
+    refs: [{ at: instantOf(ref) ?? "2026-12-01T08:00:00Z", ref }],
+  });
+  expect(appendMatterEvent(close(RAISED), opts)).toEqual({
+    refused: "not_accepted",
+  });
+  expect(appendMatterEvent(close(PAID), opts).isWritten).toBe(true);
+});
+
+it("matter-log-owner-beats-model: his snooze holds against Life's; after his reopen Life closes only on a newer record", () => {
+  const { opts } = openedLog();
+  expect(
+    appendMatterEvent(
+      {
+        action: "snooze",
+        at: "2026-12-02T08:00:00Z",
+        by: "owner",
+        kind: "control",
+        matterId: ID,
+        until: "2026-12-10T08:00:00Z",
+      },
+      opts
+    ).isWritten
+  ).toBe(true);
+  expect(
+    appendMatterEvent(
+      {
+        action: "snooze",
+        at: "2026-12-02T09:00:00Z",
+        by: "model",
+        kind: "control",
+        matterId: ID,
+        until: "2026-12-03T08:00:00Z",
+      },
+      opts
+    )
+  ).toEqual({ refused: "not_accepted" });
+  appendMatterEvent(
+    {
+      at: "2026-12-02T10:00:00Z",
+      by: "owner",
+      ending: "done",
+      kind: "closed",
+      matterId: ID,
+      refs: [],
+    },
+    opts
+  );
+  appendMatterEvent(
+    {
+      at: "2026-12-03T10:00:00Z",
+      by: "owner",
+      kind: "reopened",
+      matterId: ID,
+      refs: [],
+    },
+    opts
+  );
+  expect(
+    appendMatterEvent(
+      {
+        at: "2026-12-04T10:00:00Z",
+        by: "model",
+        ending: "done",
+        kind: "closed",
+        matterId: ID,
+        refs: [{ at: "2026-12-01T08:00:00Z", ref: PAID }],
+      },
+      opts
+    )
+  ).toEqual({ refused: "not_accepted" });
+  expect(
+    appendMatterEvent(
+      {
+        at: "2026-12-05T10:00:00Z",
+        by: "model",
+        ending: "done",
+        kind: "closed",
+        matterId: ID,
+        refs: [{ at: "2026-12-05T08:00:00Z", ref: AFTER }],
+      },
+      opts
+    ).isWritten
+  ).toBe(true);
+});
+
+it("matter-log-deletion-drops-one-event: a deleted record takes only the events citing it; the raising line takes the matter", () => {
+  const { opts } = openedLog();
+  appendMatterEvent(
+    logStep("2026-12-01T10:00:00Z", PAID, "Pay Ana back"),
+    opts
+  );
+  appendMatterEvent(logStep("2026-12-05T10:00:00Z", AFTER, "Thank Ana"), opts);
+  const gone = (refs: string[]) => ({ ...NO_DELETIONS, refs: new Set(refs) });
+  const [kept] = projectMatterLog(gone([PAID]), instantOf, opts.file).matters;
+  expect(kept?.steps.map((s) => s.text)).toEqual(["Thank Ana"]);
+  expect(
+    projectMatterLog(gone([RAISED]), instantOf, opts.file).matters
+  ).toEqual([]);
+});
+
+it("undo-then-retick-ends-step: a re-tick after his Undo ends the step; an ending before his Undo stays refused", () => {
+  const { dir, opts } = openedLog();
+  const index = join(dir, "matter-index.sqlite");
+  const Item = "entry_000000000c01";
+  const tick = (at: string, completed: boolean) =>
+    appendJsonl(LEDGER, LedgerEntry, [
+      action({
+        after: { completed },
+        at,
+        id: `entry_00000000c${at.slice(11, 13)}${at.slice(14, 15)}`,
+        kind: "edit",
+        target: "reminder:c01",
+      }),
+    ]);
+  rmSync(LEDGER, { force: true });
+  mkdirSync(dirname(LEDGER), { recursive: true });
+  appendJsonl(LEDGER, LedgerEntry, [
+    action({ at: "2026-12-02T09:00:00Z", id: Item, target: "reminder:c01" }),
+  ]);
+  const added = "2026-12-02T09:00:00Z";
+  appendMatterEvent(
+    { ...logStep(added, Item), by: "code", refs: [{ at: added, ref: Item }] },
+    opts
+  );
+  const stepOf = () =>
+    projectMatterLog(NO_DELETIONS, undefined, opts.file).matters[0]?.steps[0];
+  const indexed = () =>
+    readMatterById(ID, NO_DELETIONS, opts.file, index)?.steps[0];
+  const stepId = stepOf()?.id as string;
+  tick("2026-12-02T10:00:00Z", true);
+  const his = { by: "owner" as const, matterId: ID, step: stepId };
+  appendMatterEvent(
+    {
+      ...his,
+      at: "2026-12-02T10:01:00Z",
+      ending: "done",
+      kind: "step_ended",
+      refs: [],
+    },
+    opts
+  );
+  appendMatterEvent(
+    { ...his, at: "2026-12-02T11:00:00Z", kind: "step_reopened" },
+    opts
+  );
+  appendMatterEvent(
+    {
+      at: "2026-12-02T11:00:00Z",
+      by: "owner",
+      kind: "reopened",
+      matterId: ID,
+      refs: [],
+    },
+    opts
+  );
+  const ended = (closedAt: string) =>
+    endStepsOnRecords([{ at: closedAt, dropped: false, ref: Item }], {
+      by: "code",
+      file: opts.file,
+      index,
+    });
+  expect(ended("2026-12-02T10:00:00Z")).toEqual([]);
+  expect(stepOf()?.ending).toBeUndefined();
+  tick("2026-12-02T11:30:00Z", false);
+  tick("2026-12-02T12:00:00Z", true);
+  expect(ended("2026-12-02T12:00:00Z")).toEqual([ID]);
+  expect(stepOf()).toMatchObject({ endedBy: "code", ending: "done" });
+  expect(indexed()).toMatchObject({ endedBy: "code", ending: "done" });
+});
+
+it("undo-revision-counts-retick: after Mark step done, Undo and a re-tick, first tap's Undo is spent and a later tap's Undo works", () => {
+  const { dir, opts } = openedLog();
+  const index = join(dir, "matter-index.sqlite");
+  const Item = "entry_000000000d01";
+  const tick = (at: string, completed: boolean) =>
+    appendJsonl(LEDGER, LedgerEntry, [
+      action({
+        after: { completed },
+        at,
+        id: `entry_00000000d${at.slice(11, 13)}${at.slice(14, 15)}`,
+        kind: "edit",
+        target: "reminder:d01",
+      }),
+    ]);
+  rmSync(LEDGER, { force: true });
+  mkdirSync(dirname(LEDGER), { recursive: true });
+  appendJsonl(LEDGER, LedgerEntry, [
+    action({ at: "2026-12-02T09:00:00Z", id: Item, target: "reminder:d01" }),
+    action({
+      at: "2026-12-02T09:00:00Z",
+      id: "entry_000000000d02",
+      target: "reminder:d02",
+    }),
+  ]);
+  const added = "2026-12-02T09:00:00Z";
+  for (const ref of [Item, "entry_000000000d02"]) {
+    appendMatterEvent(
+      { ...logStep(added, ref, ref), by: "code", refs: [{ at: added, ref }] },
+      opts
+    );
+  }
+  const file = { file: opts.file };
+  const tap = (at: string) =>
+    endMatterSteps(ID, [Item], false, { ...file, now: new Date(at) })
+      ?.eventId ?? "";
+  const first = tap("2026-12-02T10:00:00Z");
+  tick("2026-12-02T10:00:00Z", true);
+  expect(
+    restoreMatter(ID, first, [Item], {
+      ...file,
+      now: new Date("2026-12-02T11:00:00Z"),
+    })
+  ).toBeDefined();
+  tick("2026-12-02T11:30:00Z", false);
+  tick("2026-12-02T12:00:00Z", true);
+  expect(
+    endStepsOnRecords(
+      [{ at: "2026-12-02T12:00:00Z", dropped: false, ref: Item }],
+      {
+        by: "code",
+        file: opts.file,
+        index,
+      }
+    )
+  ).toEqual([ID]);
+  expect(restoreMatter(ID, first, [Item], file)).toBeUndefined();
+  const later = tap("2026-12-02T13:00:00Z");
+  expect(restoreMatter(ID, later, [Item], file)).toBeDefined();
+  expect(
+    projectMatterLog(NO_DELETIONS, undefined, opts.file).matters[0]?.steps[0]
+      ?.ending
+  ).toBeUndefined();
+});
+
+it("matter-log-senders (#2532): each message a written event cites takes its sender once", () => {
+  const senders = spyOn(messageById, "messageSenderOf").mockImplementation(
+    (ref) => (ref.startsWith("msg:") ? "unknown:Ana" : undefined)
+  );
+  try {
+    const { opts } = openedLog();
+    appendMatterEvent(logStep("2026-12-01T10:00:00Z", RAISED), opts);
+    const [now] = projectMatterLog(NO_DELETIONS, instantOf, opts.file).matters;
+    expect(now?.primary.by).toBe("unknown:Ana");
+    expect(now?.steps[0]?.refs[0]?.by).toBe("unknown:Ana");
+  } finally {
+    senders.mockRestore();
+  }
+});
+
+it("matter-writer-number-check-ignores-quotes: quoted numbers stay out of written-word validation but deletion still matches the quote", () => {
+  const { opts } = openedLog();
+  const draft = {
+    ...logStep("2026-12-01T10:00:00Z", PAID),
+    refs: [
+      {
+        at: "2026-12-01T08:00:00Z",
+        quote: "invoice reference 987654",
+        ref: PAID,
+      },
+    ],
+  };
+  const written = appendMatterEvent(draft, opts);
+  expect(written.isWritten).toBe(true);
+  expect(
+    appendMatterEvent({ ...draft, text: "Pay 987654 euros" }, opts)
+  ).toEqual({ refused: "number_not_in_source" });
+  expect(
+    matterEventsReachedOf(
+      () => false,
+      copyMatchOf(["invoice reference 987654"], []),
+      opts.file
+    )
+  ).toEqual([written.event?.id ?? ""]);
 });

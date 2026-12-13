@@ -3,28 +3,30 @@ import { z } from "zod";
 import { clock, iso } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import { decode, encode } from "../memory/changes";
-import type { Deletions } from "../memory/deletions";
-import { enabledSources } from "../memory/sources";
-import { type People, readPeople } from "../memory/who";
+import type { Deletions } from "../memory/corrections/deletions";
+import type { People } from "../memory/people/read-people";
+import { readPeople } from "../memory/people/read-people";
+import { decode, encode } from "../memory/store/page-cursor";
+import { enabledSources } from "../memory/units/sources";
 import { EventFilter } from "../records/registered-agent";
+import type { CallPayload as CallRead } from "./ended-calls";
 import {
-  type CallPayload as CallRead,
   callMatchableOf,
   endedCallEventIdOf,
-  heardCallsOf,
   readEndedCalls,
+  readSettledCallsWithRecordings,
 } from "./ended-calls";
+import type { EventChannel } from "./event-channels";
 import {
   CONVERSATION_RECORDED,
   EVENT_CHANNELS,
-  type EventChannel,
   isOnOrAfter,
   PAYMENT_BOOKED,
   SEEN_FOR,
   STAY_ARRIVED,
 } from "./event-channels";
-import { type Matchable, matcherOf, unknownInFilterOf } from "./event-match";
+import type { Matchable } from "./event-match";
+import { matcherOf, unknownInFilterOf } from "./event-match";
 import {
   CALL_ENDED,
   DELIVERY,
@@ -37,7 +39,7 @@ import { filterRefusalOf } from "./wait-filters";
 
 // The connector's `call.ended`, `payment.booked`, `stay.arrived` and `conversation.recorded` (his yes of 4 Dec 2026): what Life's own agents
 // wait on, for a paired agent, over the same readers, the same filter check (`filterRefusalOf`) and the same matcher.
-// Facts only, as the desk's wakes: a call's chat, people, span and turn refs; a payment's amount, currency and
+// Facts only, as the agent service's wakes: a call's chat, people, span and turn refs; a payment's amount, currency and
 // category; an arrival's time and coordinates; a conversation's span, people and first turn. Never words: the agent reads them itself (`fetch`, `read_payments`,
 // `read_places_visited`), as it already may.
 // Each read looks back (calls 7 days, payments 35, arrivals 48 h) since a sync can come late, so the cursor is not an
@@ -227,7 +229,7 @@ function pollOf(
 /**
  * `events/poll` for `call.ended` and the event channels' events (`payment.booked`, `stay.arrived`, `conversation.recorded`): the events matching `arguments` since the
  * cursor's start, each once. No cursor starts at now: what matches already is only marked seen. A call goes out once
- * its words are heard or it is settled unrecorded (`heardCallsOf`); until then it is asked again. A read that fails keeps the cursor.
+ * its words are heard or it is settled unrecorded (`readSettledCallsWithRecordings`); until then it is asked again. A read that fails keeps the cursor.
  */
 export async function pollChannelEvents(
   p: {
@@ -312,9 +314,11 @@ export async function pollChannelEvents(
 /** The calls whose words are heard, each with its `recordings`. */
 async function hearCalls(events: ReadEvent[]): Promise<ReadEvent[]> {
   const heard = new Map(
-    (await heardCallsOf(events.flatMap((e) => (e.call ? [e.call] : [])))).map(
-      (c) => [c.id, c]
-    )
+    (
+      await readSettledCallsWithRecordings(
+        events.flatMap((e) => (e.call ? [e.call] : []))
+      )
+    ).map((c) => [c.id, c])
   );
   return events.flatMap((e) => {
     const call = e.call && heard.get(e.call.id);

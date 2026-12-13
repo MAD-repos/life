@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { sha256Hex } from "../core/hash";
 import { LIFE_CODE_DIR } from "../core/paths";
 import { setSettings, settings } from "../core/settings";
 import { stamp } from "./llm";
@@ -26,6 +27,7 @@ import {
 
 // The prompts with add-on parts: with every part on, each keeps its own name, so its cached outputs stay.
 const WITH_PARTS = [
+  "memory-chat-style.v1",
   "memory-communication-style.v3",
   "memory-conversation-summary.v2",
   "memory-episodes.v11",
@@ -57,21 +59,36 @@ test("with every part on, each prompt keeps its own name", () => {
 
 /** Agents' standing texts (`briefText`): no owner rule; the two whole briefs open with their own line of who {{owner}} is. */
 const BRIEFS = new Set([
-  "caretaker-brief.v1",
+  "event-revision-asked.v3",
+  "event-message.v2",
+  "connector-instructions.v3",
+  "ask-qr-page.v3",
+  "ask-apify-page.v3",
+  "ask-account-page.v2",
+  "ask-access-page.v3",
+  "answer-first.v2",
+  "ask-pages.v5",
+  "owner-request-rules.v1",
+  "owner-request-self-check.v1",
+  "matter-words.v2",
+  "caretaker-brief.v2",
   "caretaker-first-turn.v1",
-  "desk-brief.v3",
-  "first-turn.v2",
-  "life-work-opening.v1",
+  "agent-service-brief.v2",
+  "first-turn.v4",
+  "life-voice.v1",
+  "life-work-opening.v2",
   "move-lines.v1",
   "main-session-carried.v1",
   "main-session-steer.v1",
-  "main-session.v2",
-  "setup-interview.v1",
-  "spending-stop.v1",
-  "spending-stop-waiting.v1",
+  "main-session.v5",
+  "setup-interview.v3",
+  "spending-stop.v2",
+  "spending-stop-waiting.v2",
   "t3-thread-opening.v1",
   "worker-brief.v1",
 ]);
+/** Pieces of a text, never a call's own: the owner rule itself, and the contract's words an agent reads about him (`briefText` fills). */
+const FRAGMENTS = new Set(["owner-rule.v1"]);
 /** Double-quoted text: examples and words cited, where any pronoun may stand. */
 const QUOTED = /"[^"\n]*"|“[^”\n]*”/g;
 const MD = /\.md$/;
@@ -81,10 +98,10 @@ const THE_OWNER = /the owner\b/i;
 const REFLEXIVE = /\{\{owner\}\} \w+ \{\{owner\}\}[,.;:]/;
 
 test("no prompt names the owner by a pronoun or as the owner: {{owner}} is his name", () => {
-  const prompts = readdirSync(join(LIFE_CODE_DIR, "prompts")).map((f) =>
-    f.replace(MD, "")
-  );
-  for (const prompt of prompts) {
+  const prompts = readdirSync(join(LIFE_CODE_DIR, "prompts"))
+    .filter((f) => f.endsWith(".md"))
+    .map((f) => f.replace(MD, ""));
+  for (const prompt of prompts.filter((p) => !FRAGMENTS.has(p))) {
     const prose = file(prompt).replace(QUOTED, "");
     expect([prompt, prose.match(PRONOUN)?.[0]]).toEqual([prompt, undefined]);
     expect([prompt, THE_OWNER.test(prose)]).toEqual([prompt, false]);
@@ -109,6 +126,7 @@ const SAYS_YOU =
 
 test('only the readings for his own screen are written to him as "you", their prompts still naming him {{owner}}', () => {
   const prompts = readdirSync(join(LIFE_CODE_DIR, "prompts"))
+    .filter((f) => f.endsWith(".md"))
     .map((f) => f.replace(MD, ""))
     .filter((p) => SAYS_YOU.test(file(p)));
   expect(prompts.toSorted()).toEqual(TO_HIM);
@@ -250,8 +268,7 @@ test("the situation prompt has the mayKeep sentence only when it is given", () =
 
 test("a month's in-person paragraph shows only on a call that has it on: off, the prompt is the file it was", () => {
   const month = "memory-history-month.v1";
-  const sha = (text: string) =>
-    new Bun.CryptoHasher("sha256").update(text).digest("hex").slice(0, 16);
+  const sha = (text: string) => sha256Hex(text).slice(0, 16);
   // The render of a month with no conversation in person, pinned (it holds the owner rule).
   expect(sha(promptText(month))).toBe("01baacce62adb0d6");
   expect(promptText(month, [IN_PERSON])).toContain("## In person");
@@ -277,14 +294,14 @@ test("the owner is called by their `called`, else their name's first word", () =
 });
 
 test("every prompt says to name a person by their name or who they are to the owner, never a family word from his notes (his pass of 21 Nov 2026)", () => {
-  for (const prompt of ["memory-extract.v11", "memory-matter-observer.v10"]) {
+  for (const prompt of ["memory-extract.v11", "memory-matter-observer.v12"]) {
     expect(promptText(prompt)).toContain(
       'never by a family word copied from notes, to-dos, chats or a ref\'s id ("Mum", "Dad", "Grandpa", `person:dad`)'
     );
   }
 });
 
-// The prompt's line for case extract-3-pledge-not-promise (graded on the model by its trial, `bun scripts/eval.ts`): a
+// The prompt's line for case extract-3-pledge-not-promise (graded on the model by its trial, `bun scripts/evals/fact-eval.ts`): a
 // pledge about his own conduct or habits, even for a set time ("I won't use it this week"), is no promise Life tracks.
 test("extract-3-pledge-not-promise: the facts prompt keeps a pledge about his behaviour out of `promise`; only with relationships on is it how things are between them", () => {
   const was = settings().personal;
@@ -304,8 +321,8 @@ test("extract-3-pledge-not-promise: the facts prompt keeps a pledge about his be
   }
 });
 
-test("a desk brief starts with who {{owner}} is and names him, filled", () => {
-  const brief = briefText("main-session.v2", [], {
+test("an agent service brief starts with who {{owner}} is and names him, filled", () => {
+  const brief = briefText("main-session.v5", [], {
     answerFirst: "",
     blockGuide: "",
     designHelper: "",

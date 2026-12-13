@@ -7,7 +7,7 @@ import { clock, iso } from "./clock";
 // not reported, never guessed from here. ponytail: equivalents use the standard short-context rates (no cache-write or
 // long-prompt rates: the usage kept can't tell them apart); a comparison, never a bill.
 
-/** Dollars per million tokens: a subscription model's list price (`<runtime>:<model>`), for its `equivalent` only. */
+/** Dollars per million tokens: a subscription model's list price (`<runtime>:<model>`), for its `estimatedListPriceCost` only. */
 interface TokenPrice {
   cached: number;
   input: number;
@@ -29,7 +29,7 @@ const SOL = { cached: 0.1, input: 2, output: 10 };
 
 /**
  * The OpenRouter model's row (the DeepSeek route of `models/providers/api-engines.ts`), what the backfill's estimate is priced at
- * (`host/backfill.ts`): it is billed, so this is its list price, not an equivalent.
+ * (`host/night/backfill.ts`): it is billed, so this is its list price, not an equivalent.
  */
 export const OPENROUTER_DEEPSEEK =
   "openrouter:deepseek/deepseek-v4.1-flash-1017";
@@ -104,7 +104,7 @@ export const TOKEN_PRICES: Row<TokenPrice>[] = [
   },
 ];
 
-/** Voice's metered transcription (apps/voice's docs/research/elevenlabs.md; keyterms at the higher of two figures). */
+/** Voice's metered transcription (docs/voice/research/elevenlabs.md; keyterms at the higher of two figures). */
 export const HOUR_PRICES: Row<HourPrice>[] = [
   // Scribe v2 at $0.22 read on 7 Oct 2026; v3 (and v2) at $0.20 on 11 Nov 2026.
   {

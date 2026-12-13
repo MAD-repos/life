@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { z } from "zod";
 import { clock, HOUR } from "../../core/clock";
 import { readJson } from "../../core/files";
-import type { Descriptor } from "../contract";
+import type { Descriptor } from "../shared/contract";
 import { call, voiceServerMissing } from "./voice-server-call";
 import type { Store } from "./voice-store";
 import { parseTurnRef } from "./voice-turns";
@@ -13,7 +13,7 @@ import { parseTurnRef } from "./voice-turns";
 // page's `cursor`. Life folds every page into a small local store (derived/watch/voice.sqlite: the conversations, and
 // for every turn only who spoke, when, and when the feed brought it, never its text; plus the hearing's marks) and builds
 // units from that store.
-// Only the watcher (apps/server/src/host/watch.ts) calls `poll`: a page folded in anywhere else would never be heard (eric-edouard/life#5).
+// Only the watcher (apps/server/src/host/watcher/watch.ts) calls `poll`: a page folded in anywhere else would never be heard (eric-edouard/life#5).
 
 const WAIT_MARGIN_S = 30;
 
@@ -96,7 +96,7 @@ const ownerRow = (store: Store) =>
   );
 
 /** Whether the voice server credits this turn (a turn ref) to the owner now, as the feed last sent it. */
-export const ownerSpoke = (store: Store, ref: string) => {
+export const ownerSpoke = (store: Store, ref: string): boolean => {
   const t = parseTurnRef(ref);
   return Boolean(t && ownerRow(store).get(t.jobId, t.turnIndex)?.is_owner);
 };
@@ -121,6 +121,23 @@ const storedStartOf = (db: Database) => ({
       .get(job, index)?.at,
 });
 
+/** Deletes the turn `<job>:<turn>`. Returns its stored start. */
+const dropTurn = (
+  db: Database,
+  ref: string
+): ReturnType<ReturnType<typeof storedStartOf>["turn"]> => {
+  const cut = ref.lastIndexOf(":");
+  const [job, index] = [ref.slice(0, cut), Number(ref.slice(cut + 1))];
+  const at = storedStartOf(db).turn(job, index);
+  db.run("delete from turns where job_id = ? and turn_index = ?", [job, index]);
+  // An explicit server removal is the only proof a retained timestamp is no longer needed.
+  db.run("delete from refold_turn_seen where job_id = ? and turn_index = ?", [
+    job,
+    index,
+  ]);
+  return at;
+};
+
 /** Deletes what the feed says went: a conversation or a turn (`<job>:<turn>`). Returns its stored start. */
 function drop(db: Database, r: Page["removed"][number]) {
   if (r.kind === "conversation") {
@@ -128,16 +145,7 @@ function drop(db: Database, r: Page["removed"][number]) {
     db.run("delete from conversations where id = ?", [r.ref]);
     return at;
   }
-  if (r.kind === "turn") {
-    const cut = r.ref.lastIndexOf(":");
-    const [job, index] = [r.ref.slice(0, cut), Number(r.ref.slice(cut + 1))];
-    const at = storedStartOf(db).turn(job, index);
-    db.run("delete from turns where job_id = ? and turn_index = ?", [
-      job,
-      index,
-    ]);
-    return at;
-  }
+  return r.kind === "turn" ? dropTurn(db, r.ref) : undefined;
 }
 
 /** A page's recordings as stored rows. A withdrawn one (a removed `job` with its first page) is kept, not dropped: its pages are not in until the phone sends them again (`voice-server-speech.ts`). */
@@ -182,6 +190,14 @@ export function apply(store: Store, page: Page, seen = clock().toISOString()) {
     seen_at = coalesce(turns.seen_at, excluded.seen_at)`
   );
   db.transaction(() => {
+    const refolding = db
+      .query<{ refolding: number }, []>(
+        "select refolding from feed_state where id = 1"
+      )
+      .get()?.refolding;
+    const priorSeen = db.query<{ seen_at: string }, [string, number]>(
+      "select seen_at from refold_turn_seen where job_id = ? and turn_index = ?"
+    );
     for (const j of jobRowsOf(page)) {
       db.run(
         "insert or replace into transcription_jobs (id, ended_on_silence, state, source_id, first_page, last_page, capture_start, capture_end) values (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -211,17 +227,36 @@ export function apply(store: Store, page: Page, seen = clock().toISOString()) {
         t.speaker.personName,
         t.speaker.isOwner ? 1 : 0,
         t.endAt,
-        seen
+        refolding
+          ? (priorSeen.get(t.jobId, t.turnIndex)?.seen_at ?? t.startAt)
+          : seen
       );
     }
     for (const r of page.removed) {
       starts.push(drop(db, r));
+    }
+    if (!page.more) {
+      verifyReplay(db);
     }
   })();
   // A removed row never stored built no unit: it touches nothing.
   const [earliest] = starts.filter((s): s is string => !!s).sort();
   return earliest ? new Date(earliest) : null;
 }
+
+// Identity and the local timestamp must both survive. A count can match after one turn replaces another.
+const verifyReplay = (db: Database): void => {
+  const missing = db
+    .query(`select 1 from refold_turn_seen s
+    left join turns t on t.job_id = s.job_id and t.turn_index = s.turn_index
+    where t.seen_at is not s.seen_at limit 1`)
+    .get();
+  if (missing) {
+    throw new Error(
+      "Incomplete voice replay: retained turn timestamps are missing"
+    );
+  }
+};
 
 /**
  * Reads one page of the feed after the saved cursor (holding the request up to `wait` seconds for news), folds it into
@@ -235,9 +270,16 @@ export async function poll(store: Store, wait: number) {
     })
   );
   // Before the page is folded in. A turn the voice server re-sends is not news; one it only now marks as his (it identifies the
-  // owner late) is. A new turn with no speaker at all may be his too (a low-confidence ask, apps/server/src/host/hear.ts).
+  // owner late) is. A new turn with no speaker at all may be his too (a low-confidence ask, apps/server/src/host/watcher/hear.ts).
   const stored = ownerRow(store);
+  // A retained turn predates this replay even when its speaker is now known.
+  const retained = store.db.query(
+    "select 1 from refold_turn_seen where job_id = ? and turn_index = ?"
+  );
   const owner = page.turns.filter((t) => {
+    if (retained.get(t.jobId, t.turnIndex)) {
+      return false;
+    }
     const row = stored.get(t.jobId, t.turnIndex);
     return t.speaker.isOwner
       ? !row?.is_owner
@@ -245,6 +287,14 @@ export async function poll(store: Store, wait: number) {
   });
   const touched = apply(store, page);
   writeFileSync(store.cursor, `${JSON.stringify({ cursor: page.cursor })}\n`);
+  if (!page.more) {
+    store.db.transaction(() => {
+      store.db.run("delete from refold_turn_seen");
+      store.db.run(
+        "update feed_state set refolding = 0 where id = 1 and refolding = 1"
+      );
+    })();
+  }
   return {
     cursor: page.cursor,
     more: page.more && page.cursor !== since,
@@ -257,7 +307,7 @@ export async function poll(store: Store, wait: number) {
   };
 }
 
-/** The turns first seen in the `seconds` before the newest one: what a restarted watcher hears again (apps/server/src/host/watch.ts). */
+/** The turns first seen in the `seconds` before the newest one: what a restarted watcher hears again (apps/server/src/host/watcher/watch.ts). */
 export const lastSeen = (store: Store, seconds: number) =>
   store.db
     .query<{ at: string; conversation: string }, [string]>(

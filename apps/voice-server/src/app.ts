@@ -1,0 +1,300 @@
+// The server: auth and error handling, around each domain's routes (routes/).
+import { OpenAPIHono } from "@hono/zod-openapi";
+import { sameSecret, sha256Hex } from "@life/server/src/core/hash";
+import { bearerAuth } from "hono/bearer-auth";
+import { except } from "hono/combine";
+import { HTTPException } from "hono/http-exception";
+import type { ApiEnv } from "./routes/index";
+import {
+  appleHealthRoutes,
+  backupRoutes,
+  conversationRoutes,
+  dictationRoutes,
+  healthRoutes,
+  MAC_SOCKET_PATH,
+  pageRoutes,
+  placeRoutes,
+  searchRoutes,
+  speakerRoutes,
+  speechRoutes,
+  spendingRoutes,
+  switchRoutes,
+  syncRoutes,
+  timelineRoutes,
+  transcriptionRoutes,
+  voiceNoteRoutes,
+  voicePageRoutes,
+} from "./routes/index";
+import type { Config, Services } from "./services";
+import { storeServerError } from "./store/index";
+
+const PUBLIC_PATHS = [
+  "/health",
+  "/webhooks/elevenlabs",
+  "/voices",
+  "/voices/cloud.js",
+  "/voices/page.js",
+  "/voices/plotly-4.0.0.min.js",
+];
+// Explicit client rights, kept in sync with the contract and the phone.
+export const DEVICE = [
+  "GET /apple-health",
+  "GET /backup/{sourceId}",
+  "GET /changes",
+  "GET /conversations/{id}",
+  "GET /diagnostics",
+  "GET /events",
+  "GET /health",
+  "GET /naming-queue",
+  "GET /recorded",
+  "GET /sources/{sourceId}/blocks",
+  "GET /sources/{sourceId}/ingest",
+  "GET /speakers/map",
+  "GET /speakers/voices",
+  "GET /spending",
+  "GET /status",
+  "GET /status/live",
+  "GET /switches",
+  "GET /transcription-jobs/{id}/transcript",
+  "GET /transcripts/{jobId}/audio",
+  "GET /turns/clip",
+  "GET /visits",
+  "GET /vocabulary",
+  "GET /where",
+  "PATCH /people/{id}",
+  "POST /apple-health",
+  "POST /diagnostics",
+  "POST /dictation/composer",
+  "POST /dictation/transcript",
+  "POST /events",
+  "POST /health/heartbeat",
+  "POST /location-history",
+  "POST /naming-queue/answer",
+  "POST /people/{id}/merge",
+  "POST /quiet-ranges",
+  "POST /search",
+  "POST /voice-notes/transcript",
+  "POST /webhooks/elevenlabs",
+  "PUT /backup/packs/{sourceId}/{name}",
+  "PUT /backup/source-db/{sourceId}",
+  "PUT /conversations/{id}/title",
+  "PUT /jobs/{jobId}/audio",
+  "PUT /notifications/push-token",
+  "PUT /sources/{sourceId}/pages/{firstPage}",
+  "PUT /sources/{sourceId}/speech/{firstPage}",
+  "PUT /sources/{sourceId}/timeline",
+  "PUT /switches",
+  "PUT /transcripts/{jobId}/speakers/{speakerLabel}",
+  "PUT /vocabulary",
+];
+export const READS = [
+  "GET /changes",
+  "GET /conversations/{id}",
+  "GET /recorded",
+  "GET /speakers/voices",
+  "GET /spending",
+  "GET /status",
+  "GET /status/live",
+  "GET /transcription-jobs/{id}/transcript",
+  "GET /visits",
+  "GET /where",
+  "POST /search",
+];
+const CORRECTIONS = [
+  ...READS,
+  "PATCH /people/{id}",
+  "POST /people/{id}/merge",
+  "PUT /conversations/{id}/title",
+  "PUT /transcripts/{jobId}/speakers/{speakerLabel}",
+  // Life's token: a chat voice note's words.
+  "POST /voice-notes/transcript",
+];
+const MAP = [
+  "PUT /transcripts/{jobId}/speakers/{speakerLabel}",
+  "GET /speakers/map",
+  "GET /transcripts/{jobId}/audio",
+  "POST /naming-queue/answer",
+];
+// What Life's own token opens: its reads and explicit writes, never phone uploads, heartbeats, dictation or backups.
+export const LIFE = [
+  ...CORRECTIONS,
+  "GET /apple-health",
+  "GET /naming-queue",
+  "GET /switches",
+  "GET /turns/clip",
+  "GET /vocabulary",
+  "POST /naming-queue/answer",
+  "POST /notifications",
+  "PUT /switches",
+  "PUT /vocabulary",
+];
+const opening = (routes: string[]) => {
+  const patterns = routes.map(
+    (r) => new RegExp(`^${r.replaceAll(/\{[^}]+\}/g, "[^/]+")}$`)
+  );
+  return (method: string, path: string) =>
+    patterns.some((p) => p.test(`${method} ${path}`));
+};
+// Writes that change nothing searchable: no search sweep after them.
+const UNSEARCHED = new Set([
+  "/apple-health",
+  "/search",
+  "/health/heartbeat",
+  "/events",
+  "/diagnostics",
+  // Nothing of it is kept.
+  "/dictation/composer",
+  "/dictation/transcript",
+  // It sweeps itself when AI comes back on.
+  "/switches",
+]);
+
+export function createApp(s: Services) {
+  const { config, db, search } = s;
+  // Each token hash has its own explicit route rights.
+  const tokens = [
+    [config.DEVICE_TOKEN_HASH, opening(DEVICE)],
+    [config.LIFE_TOKEN_HASH, opening(LIFE)],
+    [config.READ_TOKEN_HASH, opening(READS)],
+    [config.MAP_TOKEN_HASH, opening(MAP)],
+    [config.CORRECTIONS_TOKEN_HASH, opening(CORRECTIONS)],
+  ] as const;
+  const app = new OpenAPIHono<ApiEnv>();
+  // A route that throws: logged, kept as a `server_error` diagnostic (never the request body),
+  // and answered in the routes' error shape. Hono's own refusals (401, malformed JSON) pass.
+  app.onError((error, c) => {
+    if (error instanceof HTTPException) {
+      return error.getResponse();
+    }
+    // The client hung up mid-request (a pass cut short, the network gone): nothing failed here.
+    if (c.req.raw.signal.aborted) {
+      return new Response(null, { status: 499 });
+    }
+    console.error(`${c.req.method} ${c.req.path}:`, error);
+    storeServerError(db, error, {
+      method: c.req.method,
+      route: c.req.routePath,
+    });
+    return c.json(
+      {
+        error: "internal_error" as const,
+        message: "The server failed; it was reported.",
+      },
+      500
+    );
+  });
+
+  app.openAPIRegistry.registerComponent("securitySchemes", "Bearer", {
+    scheme: "bearer",
+    type: "http",
+  });
+  app.use(
+    "*",
+    except(
+      [...PUBLIC_PATHS, MAC_SOCKET_PATH],
+      bearerAuth({
+        verifyToken: (token, c) => {
+          const hash = Buffer.from(sha256Hex(token), "hex");
+          const found = tokens.find(
+            ([known]) =>
+              known !== undefined && sameSecret(hash, Buffer.from(known, "hex"))
+          );
+          if (found?.[1] && !found[1](c.req.method, c.req.path)) {
+            throw new HTTPException(403, {
+              message: "This token doesn't open this route.",
+            });
+          }
+          c.set(
+            "isMapToken",
+            found !== undefined && found[0] === config.MAP_TOKEN_HASH
+          );
+          return found !== undefined;
+        },
+      })
+    )
+  );
+  // The Mac's token opens its socket and nothing else; the device token doesn't open it.
+  const macHash = config.MAC_TOKEN_HASH
+    ? Buffer.from(config.MAC_TOKEN_HASH, "hex")
+    : null;
+  const macAuth = bearerAuth({
+    verifyToken: (token) =>
+      macHash !== null &&
+      sameSecret(Buffer.from(sha256Hex(token), "hex"), macHash),
+  });
+  app.use(MAC_SOCKET_PATH, macAuth);
+  // Whatever a write changed (a transcript, the time map, a speaker, a person's name),
+  // the search index catches up in the background. A sweep reads only what is stale.
+  app.use("*", async (c, next) => {
+    await next();
+    if (
+      search &&
+      c.req.method !== "GET" &&
+      !UNSEARCHED.has(c.req.path) &&
+      c.res.ok
+    ) {
+      search.index();
+    }
+  });
+
+  app
+    .route("/", healthRoutes(s))
+    .route("/", appleHealthRoutes(s))
+    .route("/", voicePageRoutes())
+    .route("/", transcriptionRoutes(s))
+    .route("/", speechRoutes(s))
+    .route("/", voiceNoteRoutes(s))
+    .route("/", dictationRoutes(s))
+    .route("/", pageRoutes(s))
+    .route("/", backupRoutes(s))
+    .route("/", speakerRoutes(s))
+    .route("/", syncRoutes(s))
+    .route("/", conversationRoutes(s))
+    .route("/", placeRoutes(s))
+    .route("/", searchRoutes(s))
+    .route("/", switchRoutes(s))
+    .route("/", spendingRoutes(s))
+    .route("/", timelineRoutes(s));
+  app.get("/openapi.json", (c) => c.json(openApiDocument(app, config)));
+  return app;
+}
+
+/** The least token scope for each operation, derived from the same lists that enforce authorization. */
+const scopeOf = (route: string) => {
+  if (PUBLIC_PATHS.some((path) => route.endsWith(` ${path}`))) {
+    return "public";
+  }
+  if (READS.includes(route)) {
+    return "reader";
+  }
+  if (CORRECTIONS.includes(route)) {
+    return "corrections";
+  }
+  if (MAP.includes(route)) {
+    return "map";
+  }
+  return LIFE.includes(route) ? "life" : "device";
+};
+
+export const openApiDocument = (app: OpenAPIHono<ApiEnv>, config: Config) => {
+  const document = app.getOpenAPI31Document({
+    info: { title: "voice", version: "1" },
+    openapi: "3.1.0",
+    security: [{ Bearer: [] }],
+    servers: [{ url: config.PUBLIC_BASE_URL }],
+  });
+  for (const [path, methods] of Object.entries(document.paths ?? {})) {
+    for (const [method, operation] of Object.entries(methods ?? {})) {
+      if (
+        operation &&
+        typeof operation === "object" &&
+        "responses" in operation
+      ) {
+        Object.assign(operation, {
+          "x-scope": scopeOf(`${method.toUpperCase()} ${path}`),
+        });
+      }
+    }
+  }
+  return document;
+};

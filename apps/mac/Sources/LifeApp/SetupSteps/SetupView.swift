@@ -1,0 +1,47 @@
+import LifeAppCore
+import LifeAppWire
+import SwiftUI
+
+/// The window's content: the step he is on, drawn over the brand's black.
+struct SetupView: View {
+    let setup: Setup
+
+    var body: some View {
+        VStack(spacing: Brand.Spacing.none) {
+            // The title bar is transparent: the traffic lights keep their band, and the page starts under it.
+            Color.clear.frame(height: Brand.Size.titleBarHeight)
+            step
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Brand.bg)
+        .foregroundStyle(Brand.fg)
+        .environment(\.colorScheme, .dark)
+    }
+
+    @ViewBuilder private var step: some View {
+        if setup.catalog == nil {
+            VStack(spacing: Brand.Spacing.m) {
+                if let failure = setup.supervisor.helperFailure {
+                    Text(failure.reason).font(Brand.sans(Brand.TextSize.line))
+                    Chip(words: "Try again") { Task { await setup.start() } }
+                } else {
+                    Spinner()
+                    Text("Starting Life…").font(Brand.sans(Brand.TextSize.line))
+                }
+            }
+        } else {
+            switch setup.step {
+            case .computer: ComputerStep(setup: setup)
+            case .you: YouStep(setup: setup)
+            case .ai: AIStep(setup: setup)
+            case .langs: LangsStep(setup: setup)
+            case .sources: SourcesStep(setup: setup)
+            case .messaging: MessagingStep(setup: setup)
+            case .far: FarStep(setup: setup)
+            case .backup: BackupStep(setup: setup)
+            case .pair: PairStep(setup: setup)
+            case .address: AddressStep(setup: setup)
+            }
+        }
+    }
+}

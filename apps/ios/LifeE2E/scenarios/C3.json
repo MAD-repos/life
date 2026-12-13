@@ -1,0 +1,38 @@
+{
+  "name": "Not sent",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "wire/life/read_life_conversation_draft.json"
+      }
+    },
+    {
+      "reads": {
+        "read_life_conversation": "wire/life/read_life_conversation_settled_imessage.json"
+      }
+    }
+  ],
+  "answers": [
+    {
+      "ref": "dec_000000000001",
+      "options": [
+        "send"
+      ],
+      "then": "wire/life/answer_request_for_owner_not_sent.json"
+    },
+    {
+      "ref": "dec_000000000001",
+      "options": [
+        "send"
+      ],
+      "then": "wire/life/answer_request_for_owner_sent.json",
+      "advance": true
+    }
+  ],
+  "items": [
+    "dec_000000000001"
+  ]
+}

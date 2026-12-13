@@ -1,0 +1,675 @@
+import BackgroundWork
+import CaptureTypes
+import Foundation
+import PendantProtocol
+import SourceStore
+import Synchronization
+import Timeline
+
+/// Owns one Pendant: connection, drain and recording control, and publishes `CaptureStatus`.
+///
+/// Every connection gets a generation number and every drain an id. Anything that awaits (the sink, a write,
+/// a timer) re-checks both afterwards, so work from an old connection can never ACK on a newer one.
+///
+/// Background: download mode stays on after the first drain of a connection, so pages the Pendant seals may arrive
+/// by themselves, each notification waking the app (UNVERIFIED on hardware that the firmware keeps pushing them).
+/// Every Pendant event (a status push, a recording change, a live storage-session marker, a reconnect) also checks
+/// for pages the stream did not bring (`catchUp`). No timer drives background work.
+public actor DrainCoordinator {
+    /// Pendant `soc` from status when 0x2A19 did not answer: treated as percent; outside this range is ignored (UNVERIFIED).
+    private static let batteryStateOfChargeRange: ClosedRange<Int64> = 0...100
+
+    enum StatusPurpose {
+        case drain
+        case confirmRecording
+        case refresh
+        case resumeDownload
+    }
+
+    struct Session {
+        let generation: UInt64
+        let peripheral: UUID
+        let kind: DeviceKind
+        var codec: any DeviceCodec
+        var queries: [(id: Int64, purpose: StatusPurpose)] = []
+        var controlRequest: Int64?
+        var hasReplied = false
+        /// Download mode left on after a drain, so new pages arrive as they seal. Turning it off and on again would
+        /// restart the stream from the oldest unacked page: in observe mode, everything again.
+        var tailing = false
+        /// The highest page this connection's stream delivered. A trigger only fetches what lies past it.
+        var streamedThrough: UInt64?
+        /// A trigger came while a drain or its status query was under way: look again once that is done.
+        var catchUpPending = false
+        /// Pushed pages settled since the last ACK, carried from one pushed drain to the next so ACKs stay batched.
+        var unackedTail = 0
+        /// The last `SetCurrentTime` (phone time, and the RTC just before it when a press measured it), until the
+        /// drain status after it says where its pages begin.
+        var clockSet: (phoneMillis: Int64, deviceMillisBeforeSet: Int64?)?
+        /// Short presses since boot in the last button status: a press is fresh only when this rises.
+        var shortPresses: UInt64?
+        /// RTC minus phone time from a trusted press since the last set (`PressClock`).
+        var clockOffsetMillis: Int64?
+        /// Pages a drain on this connection settled itself. The flash can't restart its indices while we hold the
+        /// bond, so only this, never the store's receipts, lets observe mode skip a download.
+        var verified: ClosedRange<UInt64>?
+        /// The flash life this connection stores into, chosen from `DeviceInfo` before the first drain.
+        var life: FlashLife?
+        var awaitingInfo = false
+        /// The standard battery level (0x2A19) answered on this connection, so it wins over status messages.
+        var hasBatteryLevel = false
+        var drain: Drain?
+        /// ACKs the device answers before they free (`DeviceCodec.awaitsAcknowledgeReply`), by request id: the index
+        /// each frees through. The link stays up until each is answered or times out.
+        var acksInFlight: [Int64: UInt64] = [:]
+        /// A let-go waiting for `acksInFlight` to empty.
+        var isLetGoWaiting = false
+    }
+
+    let transport: any PendantTransport
+    let sink: any PageSink
+    private let event: @Sendable (String, [String: String]) -> Void
+    private var scanMeter: BackgroundBudgetMeter?
+    private var isWatchingLive = false
+    private let isLowPowerModeEnabled: @Sendable () -> Bool
+    private var scanTask: Task<Void, Never>?
+    private var scanAttempt: UInt64 = 0
+    public static let scanBudget: Duration = .seconds(BackgroundBudget.of(.discovery).wallSeconds)
+    private var scanKind: DeviceKind?
+    let deviceIDs: @Sendable (DeviceKind) -> String
+    /// The connected pendant's slot in the store. Settling a page uses its drain's kind instead.
+    var deviceID: String { deviceIDs(session?.kind ?? status.deviceKind ?? .limitless) }
+    let configuration: CaptureConfiguration
+    let now: @Sendable () -> Date
+    /// Every timer's clock, so tests can move time on instead of waiting for it.
+    let clock: any Clock<Duration>
+    private let statusContinuation: AsyncStream<CaptureStatus>.Continuation
+    var connection = ConnectionMachine()
+    private var recording = RecordingControl()
+    var session: Session?
+    var drainCounter: UInt64 = 0
+    var measuredAudio: (seconds: Double, pages: Int) = (0, 0)
+    private var sound = SoundEvidence()
+    var persistTasks: [Task<Void, Never>] = []
+    /// Stamped from this actor every `beatInterval` while `run` runs (`stampBeat`); `FreezeWatch` reads it off the
+    /// actor (`lastBeat`) to notice when no task runs here at all.
+    nonisolated private let beat = Mutex(Date.distantPast)
+    static let beatInterval: Duration = .seconds(30)
+    /// Low Power Mode poll interval (seconds); not tied to `beatInterval` in code.
+    private static let lowPowerLiveRefreshSeconds: Int64 = 30
+    /// Low Power Mode: live status polls every 30 s, not `liveRefresh` (saves radio time).
+    static let lowPowerLiveRefresh: Duration = .seconds(lowPowerLiveRefreshSeconds)
+    nonisolated public var lastBeat: Date { beat.withLock { $0 } }
+    private func stampBeat() { beat.withLock { $0 = now() } }
+    /// The transport event the run loop is handling (`nil` between events) and the writes not yet answered by the
+    /// transport: what a stall was parked in.
+    private var handling: TransportEvent?
+    private var writesInFlight = 0
+
+    /// Latest snapshot first, then every change. Single consumer.
+    nonisolated public let statusUpdates: AsyncStream<CaptureStatus>
+    public internal(set) var status = CaptureStatus() {
+        didSet { if status != oldValue { statusContinuation.yield(status) } }
+    }
+
+    /// `deviceID` is each kind of pendant's slot in the source store. Within it, receipts belong to a flash life chosen
+    /// from the Pendant's serial and flash generation (`DeviceInfo`), so one life's receipts never vouch for another's.
+    @preconcurrency
+    public init(
+        transport: any PendantTransport, sink: any PageSink,
+        deviceID: @escaping @Sendable (DeviceKind) -> String = \.deviceID,
+        configuration: CaptureConfiguration = CaptureConfiguration(), now: @escaping @Sendable () -> Date = Date.init,
+        clock: any Clock<Duration> = ContinuousClock(),
+        isLowPowerModeEnabled: @escaping @Sendable () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled },
+        event: @escaping @Sendable (String, [String: String]) -> Void = { _, _ in }
+    ) {
+        self.event = event
+        self.transport = transport
+        self.sink = sink
+        deviceIDs = deviceID
+        self.configuration = configuration
+        self.now = now
+        self.clock = clock
+        self.isLowPowerModeEnabled = isLowPowerModeEnabled
+        (statusUpdates, statusContinuation) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
+        statusContinuation.yield(CaptureStatus())
+    }
+
+    /// Runs until the calling task is cancelled.
+    public func run(knownDevice: UUID? = nil) async {
+        let beating = Task {
+            repeat { stampBeat() } while (try? await clock.sleep(for: Self.beatInterval)) != nil
+        }
+        defer { beating.cancel(); scanTask?.cancel() }
+        await transport.start()
+        await apply(connection.handle(.start(knownDevice: knownDevice)))
+        for await event in transport.events {
+            handling = event
+            await handle(event)
+            handling = nil
+        }
+    }
+
+    /// Asks the Pendant to pause recording. Confirmed only by later telemetry. No-op while disconnected.
+    public func requestPause() async { await requestRecording(.pause) }
+
+    public func requestResume() async { await requestRecording(.resume) }
+
+    /// Sets the recording light's brightness. UNVERIFIED on hardware, and nothing in a reply confirms it: returns only
+    /// whether the command was written. `false` while disconnected.
+    public func setLightBrightness(_ brightness: LightBrightness) async -> Bool {
+        guard let generation = session?.generation else { return false }
+        return await send(.setLEDBrightness(brightness.level), generation) != nil
+    }
+
+    /// Starts a drain cycle now if connected, or once the drain under way is done.
+    public func syncNow() async {
+        guard let generation = session?.generation else {
+            // An Omi rests between drains: a sync connects to it again.
+            if case .resting = connection.state { await apply(connection.handle(.start(knownDevice: nil))) }
+            return
+        }
+        if let drain = session?.drain, drain.downloadPaused, drain.queue.count <= Self.queuedPagesLowWater {
+            await resumeDownloadIfReady(generation)
+        } else {
+            await startCycle(generation)
+        }
+    }
+
+    /// Asks the Pendant for its status and nothing else: no clock set, no download, no control command (`watchLive`).
+    /// No-op while disconnected, before the Pendant first answered, or while another query is still open.
+    func refreshStatus() async {
+        guard let current = session, current.hasReplied, current.queries.isEmpty else { return }
+        var meter = BackgroundBudgetMeter(.capturePoll)
+        guard meter.admit() else { return }
+        defer { event("background.budget", meter.fields) }
+        await query(.refresh, current.generation)
+        await transport.readBattery()
+    }
+
+    /// While the Pendant screen is shown: a cycle now, then a status every `liveRefresh`, never faster. Pages arrive as
+    /// the Pendant seals them (about every 1.5 s while it stores audio) on the stream every drain leaves open; each
+    /// status reply also fetches what the stream did not bring (`catchUp`). Low Power Mode polls every 30 seconds.
+    /// Returns when the calling task is cancelled.
+    public func watchLive() async {
+        guard !isWatchingLive else { return }
+        isWatchingLive = true
+        defer { isWatchingLive = false }
+        await syncNow()
+        while (try? await clock.sleep(for: isLowPowerModeEnabled() ? Self.lowPowerLiveRefresh : Self.liveRefresh))
+            != nil
+        {
+            await refreshStatus()
+        }
+    }
+
+    /// While the app is in the foreground: a cycle every `resyncInterval`, in case a Pendant event was missed. Never
+    /// relied on in the background, where iOS suspends timers. Returns when the calling task is cancelled.
+    public func resyncWhileActive() async {
+        while (try? await clock.sleep(for: configuration.resyncInterval)) != nil {
+            await syncNow()
+        }
+    }
+
+    /// The fastest status cadence the app ever asks for, only while a screen watches.
+    public static let liveRefresh: Duration = .seconds(5)
+
+    /// Owner retry or a connect to a newly paired Pendant (`device`); `kind` narrows the scan to the model he picked.
+    public func reconnect(to device: UUID? = nil, scanning kind: DeviceKind? = nil) async {
+        scanKind = kind
+        await apply(connection.handle(device.map { .start(knownDevice: $0) } ?? .discover))
+    }
+
+    /// Replaces the Pendant: drops saved state and scans for any model again.
+    public func forget() async {
+        scanKind = nil
+        await apply(connection.handle(.forget))
+        var fresh = CaptureStatus()
+        fresh.connection = connection.state
+        fresh.saved = status.saved
+        status = fresh
+    }
+
+    /// Waits for in-flight page persistence, including work from ended connections.
+    func waitForPersistence() async {
+        while let task = persistTasks.popLast() { await task.value }
+    }
+
+    // MARK: Transport events
+
+    private func handle(_ event: TransportEvent) async {
+        switch event {
+        case .availability(let availability): await apply(connection.handle(.availability(availability)))
+        case .discovered(let pendant): await apply(connection.handle(.discovered(pendant)))
+        case .restored(let id): await apply(connection.handle(.restored(id)))
+        case .linkUp(let id):
+            status.lastContact = now()
+            await apply(connection.handle(.linkUp(id)))
+        case .ready(let id, let kind):
+            status.deviceKind = kind
+            await apply(connection.handle(.ready(id)))
+        case .firmwareRevision(let revision): status.firmwareRevision = revision
+        case .pairingRequired(let id): await apply(connection.handle(.pairingRequired(id)))
+        case .disconnected(let id, let reason): await apply(connection.handle(.disconnected(id, reason)))
+        case .batteryLevel(let level):
+            status.lastContact = now()
+            session?.hasBatteryLevel = true
+            status.batteryPercent = Observed(level, at: now())
+        case .notification(let data): await receive(data)
+        }
+    }
+
+    func apply(_ effects: [ConnectionEffect]) async {
+        status.connection = connection.state
+        for effect in effects {
+            switch effect {
+            case .scan:
+                scanTask?.cancel()
+                scanMeter = BackgroundBudgetMeter(.discovery)
+                _ = scanMeter?.admit()
+                scanAttempt += 1
+                let attempt = scanAttempt
+                await transport.scan(for: scanKind)
+                scanTask = Task {
+                    do { try await clock.sleep(for: Self.scanBudget) } catch { return }
+                    guard attempt == scanAttempt else { return }
+                    await apply(connection.handle(.scanTimedOut))
+                }
+            case .stopScan:
+                if connection.state == .scanTimedOut { scanMeter?.stoppedAtWallLimit() }
+                if let scanMeter { event("background.budget", scanMeter.fields) }
+                scanMeter = nil
+                scanAttempt += 1
+                scanTask?.cancel()
+                scanTask = nil
+                await transport.stopScan()
+            case .connect(let id): await transport.connect(id)
+            case .disconnect: await transport.disconnect()
+            case .sessionStarted(let id, let generation):
+                let kind = status.deviceKind ?? .limitless
+                session = Session(generation: generation, peripheral: id, kind: kind, codec: kind.makeCodec())
+                watchHandshake(generation)
+                watchStall(generation)
+                await startCycle(generation)
+            case .sessionEnded: endSession()
+            }
+        }
+    }
+
+    private func endSession() {
+        // Pages that arrived are still stored: an Omi on 3.0.21 freed them on delivery. Nothing here ACKs; the drain
+        // and partial fragments belong to the connection and go.
+        if let drain = session?.drain, !drain.queue.isEmpty {
+            let rescue = Task {
+                for page in drain.queue { _ = try? await settle(page, base: drain.base, kind: drain.kind) }
+            }
+            persistTasks = persistTasks.suffix(15) + [rescue]
+        }
+        session = nil
+        applyRecordingState(recording.handle(.connectionLost))
+        switch status.sync {
+        case .caughtUp, .failed, .idle: break
+        default: status.sync = .idle
+        }
+    }
+
+    private func receive(_ data: Data) async {
+        guard var current = session else { return }
+        status.lastContact = now()
+        let messages: [PendantMessage]
+        do {
+            messages = try current.codec.decode(data)
+        } catch {
+            // A malformed message is dropped; an unacked page is re-delivered next drain.
+            session?.codec = current.codec
+            status.droppedMessages += 1
+            return
+        }
+        current.hasReplied = true
+        session = current
+        status.lastReply = now()
+        for message in messages { await handle(message, generation: current.generation) }
+    }
+
+    private func handle(_ message: PendantMessage, generation: UInt64) async {
+        if let response = message.response, let failure = response.failure, let id = response.requestID,
+            id == session?.controlRequest
+        {
+            await applyRecording(.commandRejected(String(describing: failure), at: now()), generation)
+        }
+        if let id = message.response?.requestID, let target = session?.acksInFlight.removeValue(forKey: id) {
+            // Refused (an Omi's ring cleared since the read, status 11): nothing was freed. Its records stay in this
+            // flash life; the next connection's INFO names the new ring, which starts a new one.
+            if message.response?.failure == nil { status.lastAcknowledgedIndex = target }
+            await letGoIfWaiting(generation)
+            await resumeDownloadIfReady(generation)
+        }
+        switch message.content {
+        case .storageBuffer(let page):
+            await observe(page, generation)
+            await enqueue(page, generation)
+        case .deviceStatus(let deviceStatus):
+            await statusReceived(deviceStatus, requestID: message.response?.requestID, generation)
+        case .battery(let battery): updateBattery(battery)
+        case .button(let button):
+            status.lastButton = Observed(button.event, at: now())
+            let received = Int64(now().timeIntervalSince1970 * 1000)
+            if let offset = PressClock.offset(
+                button, previousPresses: session?.shortPresses, receivedAtMillis: received)
+            {
+                session?.clockOffsetMillis = offset
+            }
+            let live = PressClock.isLive(button, previousPresses: session?.shortPresses, receivedAtMillis: received)
+            session?.shortPresses = button.shortPressesSinceBoot
+            // While paused a press only turns recording back on (the Pendant reports presses in idle mode).
+            if live, button.event == .short, case .paused = recording.state {
+                await applyRecording(.quickPress(at: now()), generation)
+            }
+            if button.event == .long { await applyRecording(.firmwareToggle(at: now()), generation) }
+        case .deviceInfo(let info): await identified(info, generation)
+        case .setCurrentTimeResponse, .other: break
+        }
+    }
+
+    // MARK: Commands and status
+
+    /// Encodes before the first await so request ids are registered before any reply can arrive.
+    @discardableResult
+    func send(_ command: PendantCommand, _ generation: UInt64, purpose: StatusPurpose? = nil) async
+        -> Int64?
+    {
+        guard var current = session, current.generation == generation,
+            let (writes, requestID) = current.codec.encode(command)
+        else { return nil }
+        if let purpose { current.queries.append((requestID, purpose)) }
+        if case .acknowledge(let target) = command, current.codec.awaitsAcknowledgeReply {
+            current.acksInFlight[requestID] = target
+        }
+        session = current
+        writesInFlight += 1
+        defer { writesInFlight -= 1 }
+        do {
+            for (target, bytes) in writes { try await transport.write(bytes, to: target) }
+            return requestID
+        } catch .insufficientAuthentication {
+            await apply(connection.handle(.pairingRequired(current.peripheral)))
+        } catch {
+            // Delivery failed; the disconnect event that follows ends the session.
+        }
+        return nil
+    }
+
+    /// Silence is the only sign of another host's bond, so a connection must answer within the handshake timeout.
+    private func watchHandshake(_ generation: UInt64) {
+        let timeout = configuration.handshakeTimeout
+        Task {
+            try? await clock.sleep(for: timeout)
+            await self.handshakeTimedOut(generation)
+        }
+    }
+
+    /// On 20 Oct the link stayed up for 10 h while the app handled none of the Pendant's messages and sent it nothing:
+    /// the run loop was parked on an await that never returned, which one is unknown. Dropping the link frees a parked
+    /// write (the transport resets on disconnect) and stops the transport buffering notifications; a loop parked
+    /// elsewhere reconnects when it returns. Either way the reconnect drains from the oldest unacked page. Timers run whenever iOS resumes the app, which the Pendant's messages do every few minutes.
+    private func watchStall(_ generation: UInt64) {
+        Task {
+            while let wait = await self.untilStall(generation) { try? await clock.sleep(for: wait) }
+        }
+    }
+
+    /// How long until this connection would stall, or `nil` once it is gone or has stalled.
+    private func untilStall(_ generation: UInt64) async -> Duration? {
+        guard let current = session, current.generation == generation else { return nil }
+        let silent = now().timeIntervalSince(status.lastContact ?? .distantPast)
+        let timeout = TimeInterval(configuration.stallTimeout.components.seconds)
+        guard silent >= timeout else { return .seconds(timeout - silent) }
+        let parkedIn = handling.map { String(String(describing: $0).prefix(40)) }
+        status.lastStall = Observed(
+            Stall(silentSeconds: Int(silent), parkedIn: parkedIn, writesInFlight: writesInFlight), at: now())
+        await apply(connection.handle(.stalled(current.peripheral)))
+        return nil
+    }
+
+    private func handshakeTimedOut(_ generation: UInt64) async {
+        guard let current = session, current.generation == generation, !current.hasReplied else { return }
+        await apply(connection.handle(.unresponsive(current.peripheral)))
+    }
+
+    func query(_ purpose: StatusPurpose, _ generation: UInt64) async {
+        guard let requestID = await send(.getDeviceStatus, generation, purpose: purpose) else { return }
+        let timeout = configuration.replyTimeout
+        Task {
+            try? await clock.sleep(for: timeout)
+            await self.queryTimedOut(requestID, generation)
+        }
+    }
+
+    private func queryTimedOut(_ requestID: Int64, _ generation: UInt64) async {
+        guard let current = session, current.generation == generation,
+            let index = current.queries.firstIndex(where: { $0.id == requestID })
+        else { return }
+        let purpose = current.queries[index].purpose
+        session?.queries.remove(at: index)
+        switch purpose {
+        case .drain where !current.hasReplied:
+            // Writes are silently dropped when another host holds the bond.
+            await apply(connection.handle(.unresponsive(current.peripheral)))
+        case .drain:
+            // The next Pendant event or foreground cycle tries again.
+            status.sync = .failed(.noReply)
+            await letGo(generation)
+        case .resumeDownload:
+            // Keep the paused drain: a foreground sync retries INFO, never a stale Omi READ.
+            status.sync = .failed(.noReply)
+        case .confirmRecording, .refresh:
+            break
+        }
+    }
+
+    private func statusReceived(_ deviceStatus: DeviceStatus, requestID: Int64?, _ generation: UInt64) async {
+        let at = now()
+        if let battery = deviceStatus.battery { updateBattery(battery) }
+        // Match our query by request id; a reply without one answers the oldest open query (UNVERIFIED fallback).
+        var purpose: StatusPurpose?
+        if let queries = session?.queries,
+            let index = requestID.map({ id in queries.firstIndex { $0.id == id } }) ?? (queries.isEmpty ? nil : 0)
+        {
+            purpose = queries[index].purpose
+            session?.queries.remove(at: index)
+        }
+        // Encode READ before any storage await: persistence may advance the ring while status is being read.
+        if purpose == .resumeDownload, deviceStatus.storage != nil,
+            session?.generation == generation, session?.drain?.downloadPaused == true
+        {
+            session?.drain?.downloadPaused = false
+            await send(.setDownloadMode(.download), generation)
+        }
+        if let observed = deviceStatus.recording {
+            let event = RecordingEvent.telemetry(observed.state, at: at, answersControl: purpose == .confirmRecording)
+            await applyRecording(event, generation)
+        }
+        // The Pendant may take a moment to apply a pause or resume: ask again until it reports it or the deadline.
+        if purpose == .confirmRecording, recording.pendingIntent != nil { pollConfirmation(generation) }
+        guard let storage = deviceStatus.storage else {
+            if purpose == .drain { status.sync = .failed(.noReply) } else { await catchUp(generation) }
+            return
+        }
+        status.storage = Observed(storage, at: at)
+        sound.observe(storage, now: at)
+        status.soundActivity = sound.activity
+        guard let life = session?.life, let kind = session?.kind else { return }
+        let base = life.base
+        // A ring's numbers never fall: a write number at or below the newest this life holds is a new ring, so its
+        // records get a flash life of their own before any is read.
+        if purpose == .drain, kind.restartsNumbersWhenCleared,
+            let newest = (try? await sink.newestIndex(deviceID: deviceID, in: life)),
+            storage.newestPage + 1 <= Int64(newest - base)
+        {
+            let write = storage.newestPage + 1
+            await startNewFlashLife("the ring’s write number \(write) is below what the phone holds", generation)
+            return
+        }
+        if purpose == .drain, let set = session?.clockSet {
+            session?.clockSet = nil
+            await recordClockSync(set, after: storage, base: base)
+        }
+        let savedThrough = try? await sink.savedIndex(deviceID: deviceID, startingAt: base + storage.oldestPage)
+        let unsaved = updateBacklog(storage, savedThrough: savedThrough, base: base, at: at)
+        // Any other status (a push after a state change, a refresh, a confirmation) is a Pendant event.
+        if purpose == .resumeDownload { return }
+        if purpose == .drain {
+            await beginDrain(storage, unsaved: unsaved, generation)
+        } else {
+            await catchUp(generation)
+        }
+    }
+
+    /// A page is stamped when it opens and `newestPage` is the one being written at the set, so `newestPage + 1` is the
+    /// first page the new clock stamped: the sync's anchor (verified on the owner's Pendant). The epoch it closes is corrected only when a trusted press
+    /// measured the RTC before the set; otherwise it stays uncorrected. A failed write only costs drift correction.
+    private func recordClockSync(
+        _ set: (phoneMillis: Int64, deviceMillisBeforeSet: Int64?), after storage: StorageState, base: UInt64
+    )
+        async
+    {
+        let first = base + max(storage.oldestPage, UInt64(max(storage.newestPage + 1, 0)))
+        try? await sink.recordClockSync(
+            ClockSync(
+                firstPageIndex: first, phoneMillis: set.phoneMillis, deviceMillisBeforeSet: set.deviceMillisBeforeSet),
+            deviceID: deviceID)
+    }
+
+    /// Every page counts, in a drain or not: a replayed one is too old to change the sound line. Its sign of the
+    /// firmware's mode waits for the end of the drain, so a replay's history never flips recording on and off; a live
+    /// page outside a drain applies at once.
+    private func observe(_ page: StorageBuffer, _ generation: UInt64) async {
+        // ponytail: a second decode of each page; fold into `settle` if replays show up in profiles.
+        guard page.error == nil, let data = page.flashPage, let flash = try? FlashPage(decoding: data) else { return }
+        let at = now()
+        sound.observe(flash, index: page.index, now: at)
+        status.soundActivity = sound.activity
+        if flash.hasLiveSessionMarker(now: at) { await catchUp(generation) }
+        guard let mode = flash.recordingMode else { return }
+        let inDrain: Void? = updateDrain(generation, nil) { drain in
+            if drain.flashMode.map({ !(mode.at < $0.at) }) ?? true { drain.flashMode = mode }
+        }
+        if inDrain == nil, abs(at.timeIntervalSince(mode.at)) <= SoundEvidence.liveWindow {
+            await applyRecording(.flash(mode), generation)
+        }
+    }
+
+    /// The level comes from the standard 0x2A19 characteristic when it answered on this connection (the research
+    /// prefers it); otherwise from `soc` here. ponytail: `soc` as a 0–100 percentage is UNVERIFIED on hardware, so
+    /// anything outside that range is ignored.
+    private func updateBattery(_ battery: BatteryStatus) {
+        if session?.hasBatteryLevel == false, let soc = battery.stateOfCharge,
+            Self.batteryStateOfChargeRange.contains(soc)
+        {
+            status.batteryPercent = Observed(Int(soc), at: now())
+        }
+        guard let state = battery.chargeState else { return }
+        status.charging = Observed(battery.isCharging == true ? .charging : .unverified(state), at: now())
+    }
+
+    /// Returns the unsaved pages: the newest ones, past the run the phone has (`PageSink.savedIndex`: held pages
+    /// count as saved).
+    @discardableResult
+    func updateBacklog(_ storage: StorageState, savedThrough stored: UInt64?, base: UInt64, at: Date) -> UInt64 {
+        let beforeOldest = Int64(storage.oldestPage) - 1
+        let savedThrough = max(stored.map { Int64(clamping: $0 - base) } ?? beforeOldest, beforeOldest)
+        let unsaved = UInt64(max(0, storage.newestPage - savedThrough))
+        let perPage = measuredAudio.pages > 0 ? measuredAudio.seconds / Double(measuredAudio.pages) : nil
+        status.backlog = Observed(
+            Backlog(
+                pages: unsaved, estimatedDuration: perPage.map { .seconds($0 * Double(unsaved)) }, savedPage: stored),
+            at: at)
+        return unsaved
+    }
+
+    // MARK: Recording control
+
+    private func requestRecording(_ intent: RecordingIntent) async {
+        guard let generation = session?.generation else { return }
+        await applyRecording(.requested(intent, at: now()), generation)
+    }
+
+    func applyRecording(_ event: RecordingEvent, _ generation: UInt64) async {
+        let effects = recording.handle(event)
+        applyRecordingState(effects)
+        for effect in effects {
+            switch effect {
+            case .send(let command):
+                let requestID = await send(command, generation)
+                session?.controlRequest = requestID
+            case .confirmByStatusQuery:
+                let request = recording.state
+                await query(.confirmRecording, generation)
+                let timeout = configuration.replyTimeout
+                Task {
+                    try? await clock.sleep(for: timeout)
+                    self.confirmationDeadline(for: request, generation)
+                }
+            case .refreshStatus:
+                await query(.refresh, generation)
+            case .confirmed(let kind, let at):
+                // A failed write only costs a split; capture goes on.
+                let change = RecordingChange(kind, at: CaptureInstant(millis: Int64(at.timeIntervalSince1970 * 1000)))
+                try? await sink.recordRecordingChange(change, deviceID: deviceID)
+            case .alertUnexpectedStop:
+                break
+            }
+        }
+    }
+
+    /// Fails only the request it was set for; a newer request has its own deadline.
+    private func confirmationDeadline(for request: RecordingState, _ generation: UInt64) {
+        guard session?.generation == generation, recording.state == request else { return }
+        applyRecordingState(recording.handle(.confirmationTimedOut(at: now())))
+    }
+
+    private func pollConfirmation(_ generation: UInt64) {
+        let interval = configuration.confirmationPollInterval
+        Task {
+            try? await clock.sleep(for: interval)
+            await self.confirmationPollDue(generation)
+        }
+    }
+
+    private func confirmationPollDue(_ generation: UInt64) async {
+        guard session?.generation == generation, recording.pendingIntent != nil else { return }
+        await query(.confirmRecording, generation)
+    }
+
+    private func applyRecordingState(_ effects: [RecordingEffect]) {
+        status.recording = recording.state
+        status.lastKnownRecording = recording.lastObserved
+        if effects.contains(.alertUnexpectedStop) { status.incidents.insert(.recordingStoppedUnexpectedly) }
+        // The alert is the failed request itself (`RecordingControl` keeps it until the owner is served or acts again).
+        if case .failed(let failure, _) = recording.state {
+            status.incidents.insert(.recordingControlFailed(failure))
+        } else {
+            clearIncidents { if case .recordingControlFailed = $0 { true } else { false } }
+        }
+        if case .recording = recording.state {
+            clearIncidents { if case .recordingStoppedUnexpectedly = $0 { true } else { false } }
+        }
+    }
+
+    func clearIncidents(where matches: (CaptureIncident) -> Bool) {
+        status.incidents = status.incidents.filter { !matches($0) }
+    }
+}
+
+extension FlashPage {
+    /// A storage-session marker the sound detector wrote within `SoundEvidence.liveWindow` of now: a live state
+    /// change, not history from a replay.
+    fileprivate func hasLiveSessionMarker(now: Date) -> Bool {
+        guard let opened = timestampMillis, opened > ClockModel.earliestPlausibleMillis else { return false }
+        return chunks.contains { chunk in
+            guard let storage = chunk.storage, storage.didStartSession || storage.didStopSession else { return false }
+            let at = Date(timeIntervalSince1970: (Double(opened) + Double(max(chunk.timeOffsetMillis ?? 0, 0))) / 1000)
+            return abs(now.timeIntervalSince(at)) <= SoundEvidence.liveWindow
+        }
+    }
+}

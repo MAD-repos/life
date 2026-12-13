@@ -1,6 +1,7 @@
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { connect, type Socket } from "node:net";
+import { connect } from "node:net";
+import type { Duplex } from "node:stream";
 import type {
   Incoming,
   Endpoint as IrohEndpoint,
@@ -8,8 +9,10 @@ import type {
   SendStream,
 } from "@number0/iroh";
 import { SECRETS, secretIn } from "../../core/secret";
-import { PUBLIC_PORT, WEB_PORT } from "./http";
-import { isPairedPhone, provePairing } from "./oauth";
+import type { MacLinkAddress } from "../connector/connector-http";
+import { PUBLIC_PORT, WEB_PORT } from "../connector/connector-http";
+import { isPairedPhone } from "../connector/oauth-store";
+import { provePairing } from "./oauth";
 
 // The Mac link: the iPhone app reaches this Mac by its key from anywhere, with nothing to set up. Only a phone Life
 // paired gets through: its first connection proves the pairing code from the Mac's QR (`life/pair/1`) and binds its
@@ -48,16 +51,9 @@ const PHONE_ID = /^[0-9a-f]{64}$/;
  * relay in Singapore. Privacy: it carries the link until the two devices reach each other directly, and sees both
  * devices' IP addresses, their endpoint ids, when and how much is sent; never content, encrypted end to end between the
  * two keys. Public discovery is off: only a phone given the Mac's id (the pairing QR) finds it. Nothing goes to it
- * before the first pairing (no key, no endpoint); off with the connector (`connector: false` in settings).
+ * before the first pairing (no key, no endpoint); off with the connector (`connector.off: true` in settings).
  */
 export const RELAY = "https://aps1-1.relay.n0.iroh.link./";
-
-/** What the pairing link carries for the Mac link. */
-export interface MacLinkAddress {
-  /** The Mac's endpoint id: the public half of its key. */
-  mac: string;
-  relay: string;
-}
 
 /** A stream's bytes in one read at most. */
 const CHUNK = 64 * 1024;
@@ -107,7 +103,7 @@ export function macLinkEndpoint(): Promise<IrohEndpoint> {
 async function startMacLink() {
   bound = bindMacLink();
   const endpoint = await bound;
-  for (;;) {
+  while (true) {
     // biome-ignore lint/performance/noAwaitInLoops: one accept at a time; each connection runs on its own
     const incoming = await endpoint.acceptNext();
     if (!incoming) {
@@ -164,7 +160,7 @@ export async function handleConnection(
       return;
     }
     const isWeb = alpn.equals(Buffer.from(WEB_ALPN));
-    for (;;) {
+    while (true) {
       // biome-ignore lint/performance/noAwaitInLoops: streams arrive one by one; each is carried on its own
       const stream = await connection.acceptBi();
       (isWeb ? pipeTo(stream, WEB_PORT) : answerAcme(stream)).catch(
@@ -184,14 +180,14 @@ export async function handleConnection(
     connection.close(401n, [...Buffer.from("not paired")]);
     return;
   }
-  for (;;) {
+  while (true) {
     // biome-ignore lint/performance/noAwaitInLoops: streams arrive one by one; each is piped on its own
     pipeTo(await connection.acceptBi());
   }
 }
 
 /**
- * A phone's proof of the pairing code, on the one stream it opens: `ok` when it bound the ids it named, `refused`
+ * A phone's code, QR-only proof and endpoint ids, on the one stream it opens: `ok` when it bound the ids it named, `refused`
  * otherwise. The Mac then waits for the phone to hang up (10 s at most); the caller closes.
  */
 async function pairConnection(connection: MacLinkConnection, id: string) {
@@ -200,11 +196,11 @@ async function pairConnection(connection: MacLinkConnection, id: string) {
     .toString("utf8")
     .trim()
     .split("\n");
-  const [code, ...siblings] = lines;
+  const [code, phoneProof, ...siblings] = lines;
   const proved =
     !!code &&
     siblings.every((each) => PHONE_ID.test(each)) &&
-    provePairing(code, [id, ...siblings]);
+    provePairing(code, [id, ...siblings], undefined, phoneProof);
   await proof.send.writeAll([...Buffer.from(proved ? "ok" : "refused")]);
   await proof.send.finish();
   await waitForPhoneGone(connection);
@@ -237,40 +233,62 @@ async function waitForPhoneGone(connection: MacLinkConnection) {
   clearTimeout(timer);
 }
 
+/** The subset of an iroh stream `pipe` uses, so callers and tests need no native binding. */
+export interface PipeStream {
+  recv: Pick<RecvStream, "read" | "stop">;
+  send: Pick<SendStream, "finish" | "reset" | "writeAll">;
+}
+
 /**
- * One stream piped to `port` on loopback: the phone's bytes in, the port's answer back, each side read only as fast as
+ * One stream piped to `port` on loopback: the peer's bytes in, the port's answer back, each side read only as fast as
  * the other takes it. The answer's end finishes the stream; a failure on either side resets both.
  */
 export async function pipe(
-  { recv, send }: { recv: RecvStream; send: SendStream },
-  port = PUBLIC_PORT
+  { recv, send }: PipeStream,
+  port = PUBLIC_PORT,
+  connectPort: (target: number) => Duplex = (target: number): Duplex =>
+    connect({ host: "127.0.0.1", port: target })
 ) {
-  const socket = connect({ host: "127.0.0.1", port });
+  const socket = connectPort(port);
   try {
     await once(socket, "connect");
-    toPort(recv, socket).catch((e: Error) => socket.destroy(e));
+    toPort(recv, socket, port === WEB_PORT).catch((e: Error) =>
+      socket.destroy(e)
+    );
     for await (const chunk of socket) {
       await send.writeAll([...(chunk as Buffer)]);
     }
     await send.finish();
-    // Answered: whatever the phone still sends is not read.
+    // Answered: whatever the peer still sends is not read.
     await recv.stop(0n).catch(() => undefined);
   } catch {
+    await Promise.all([
+      send.reset(0n).catch(() => undefined),
+      recv.stop(0n).catch(() => undefined),
+    ]);
+  } finally {
     socket.destroy();
-    await send.reset(0n).catch(() => undefined);
-    await recv.stop(0n).catch(() => undefined);
   }
 }
 
 /**
- * The phone's bytes to the port, each read once the port took the last. The socket is never half-closed after them:
- * Bun's server could take that for a caller gone; it closes it after its answer (the phone asks `Connection: close`).
+ * The peer's bytes to the port, each read once the port took the last. Plain HTTP on `PUBLIC_PORT` is never
+ * half-closed after them (Bun's server could take that for a caller gone; it closes after its answer because the phone
+ * asks `Connection: close`). Raw TLS on `WEB_PORT` (`isHalfClosed`) half-closes on EOF so keep-alive sockets tear down
+ * cleanly when the visitor hangs up instead of leaking loopback sockets and relay streams.
  */
-async function toPort(recv: RecvStream, socket: Socket) {
-  for (;;) {
+async function toPort(
+  recv: PipeStream["recv"],
+  socket: Duplex,
+  isHalfClosed: boolean
+) {
+  while (true) {
     // biome-ignore lint/performance/noAwaitInLoops: one chunk at a time is the backpressure
     const chunk = await recv.read(CHUNK);
     if (chunk.length === 0) {
+      if (isHalfClosed) {
+        socket.end();
+      }
       return;
     }
     await new Promise<void>((resolve, reject) =>

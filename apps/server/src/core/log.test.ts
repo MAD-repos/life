@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { clock } from "./clock";
-import { linesOf } from "./files";
+import { linesOf } from "./file-lines";
 import { LOG_DIR, log, logFileOf } from "./log";
 import { errorOf, fromModel } from "./log-line";
 
@@ -11,7 +11,7 @@ const lastLine = () =>
   );
 
 test("a line is LogTape's: time, level, category and template first, then its fields; content fields dropped at any depth", () => {
-  log("desk.runtime", {
+  log("agent-service.runtime", {
     agent: "agent_1",
     nested: { body: "Ana's address", count: 2 },
     text: "Meet at noon",
@@ -26,10 +26,10 @@ test("a line is LogTape's: time, level, category and template first, then its fi
   ]);
   expect(line).toMatchObject({
     agent: "agent_1",
-    category: ["life", "desk", "runtime"],
-    kind: "desk.runtime",
+    category: ["life", "agent-service", "runtime"],
+    kind: "agent-service.runtime",
     level: "info",
-    msg: "desk runtime {what}",
+    msg: "agent-service runtime {what}",
     nested: { count: 2 },
   });
   expect(JSON.stringify(line)).not.toContain("Ana");
@@ -64,8 +64,11 @@ test("a model's error keeps its type only; Life's own its first line", () => {
 });
 
 test("`time` and `kind` are the writer's: a caller's own are overwritten or kept aside", () => {
-  log("desk.runtime", { kind: "mic", time: "caller-chosen" });
-  expect(lastLine()).toMatchObject({ fieldKind: "mic", kind: "desk.runtime" });
+  log("agent-service.runtime", { kind: "mic", time: "caller-chosen" });
+  expect(lastLine()).toMatchObject({
+    fieldKind: "mic",
+    kind: "agent-service.runtime",
+  });
   expect(lastLine().time).not.toBe("caller-chosen");
   expect(errorOf(fromModel("a thrown string, quoting Ana"))).toEqual({
     error: "Error",

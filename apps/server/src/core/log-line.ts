@@ -1,11 +1,8 @@
-import {
-  configureSync,
-  getLogger,
-  type LogRecord,
-  type Sink,
-} from "@logtape/logtape";
+import type { LogRecord, Sink } from "@logtape/logtape";
+import { configureSync, getLogger } from "@logtape/logtape";
 import { redactByField } from "@logtape/redaction";
 import { clock } from "./clock";
+import { thrownErrorOf } from "./thrown-error";
 
 // A log line's shape, for Life and Voice alike, through LogTape: `time`, `level`, `category` (`[app, process, step…]`),
 // `msg` (LogTape's raw template, its placeholders the line's own fields), then the fields. Pure of paths and settings,
@@ -31,13 +28,13 @@ export const logLevelOf = (e: Record<string, unknown>): LogLevel => {
 
 /** Who a line is about: a fixed few, as the phone lists them; a kind's prefix maps here, a run's step's first word if it is one. */
 const PROCESSES = new Set([
+  "agent-service",
   "archive",
-  "decision",
-  "desk",
   "draft",
   "mcp",
   "memory",
   "model",
+  "requestForOwner",
   "source",
   "watch",
 ]);
@@ -79,7 +76,7 @@ const SHOWN = [
   ["via", "via {via}"],
   ["by", "by {by}"],
   ["options", "{options} options"],
-  ["decisions", "{decisions} decisions"],
+  ["requestsForOwner", "{requestsForOwner} requests"],
   ["loudness", "{loudness}"],
   ["count", "{count} rows"],
   ["errorType", "failed: {errorType}"],
@@ -96,7 +93,7 @@ export const templateOf = (kind: string, e: Record<string, unknown>) =>
 
 /** An error from a model or its provider: logged as its type only (its words can echo what was asked). */
 export const fromModel = (e: unknown) =>
-  Object.assign(e instanceof Error ? e : new Error(String(e)), {
+  Object.assign(thrownErrorOf(e), {
     isFromModel: true,
   });
 const FIRST_LINE = /[\r\n].*$/s;
@@ -106,7 +103,7 @@ const firstLineOf = (text: string) =>
 
 /** An error as a line keeps it: a model's (`fromModel`) by its type only; Life's own by its message's first line, kept on the Mac. */
 export const errorOf = (e: unknown) => {
-  const err = e instanceof Error ? e : new Error(String(e));
+  const err = thrownErrorOf(e);
   const errorType = err.name;
   return (err as { isFromModel?: boolean }).isFromModel
     ? { error: errorType, errorType }
@@ -199,22 +196,3 @@ export const logWriter = (
     getLogger([app, ...categoryOf(kind, e)])[level](templateOf(kind, e), e);
   };
 };
-
-/** A refusal's class, from its text (a tool's answer): never its words. */
-export const refusalClassOf = (text: string) => {
-  if (text.startsWith("Invalid arguments")) {
-    return "invalid_arguments";
-  }
-  if (text.startsWith("Not done")) {
-    return "not_done";
-  }
-  const head = text.split(":")[0] ?? "";
-  return REFUSALS.has(head) ? head : "error";
-};
-const REFUSALS = new Set([
-  "forbidden",
-  "invalid",
-  "invalid_arguments",
-  "not_done",
-  "rejected",
-]);

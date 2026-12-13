@@ -1,22 +1,113 @@
 // The claude engine: `claude -p` on his Claude subscription, with no tools; and who the Claude Code program is signed in as.
 import { join } from "node:path";
 import { z } from "zod";
-import { cliEnv } from "../../core/platform";
-import { exec } from "../../core/proc";
-import {
-  AI_VALUE,
-  imageBlock,
-  type ModelCall,
-  type Provider,
-  type Tier,
-  type Tokens,
-} from "../model-call";
-import {
-  CLI_CALLS_AT_ONCE,
-  modelEnv,
-  runModelCli,
-  tokenCountOf,
-} from "./cli-engines";
+import { cliEnv } from "../../core/cli-env";
+import { clock, DAY } from "../../core/clock";
+import { exec, readProgram } from "../../core/proc";
+import { settings } from "../../core/settings";
+import type { ModelCall, Provider, Quota, Tier, Tokens } from "../model-call";
+import { AI_VALUE, imageBlock } from "../model-call";
+import { CLI_CALLS_AT_ONCE, runModelCli, tokenCountOf } from "./cli-engines";
+
+const QUOTA_LINE =
+  /^Current (?:session|week \(all models\)): ([\d.]+)% used · resets (\w+ \d+) at (\d+)(?::(\d+))?(am|pm) \(UTC\)$/gm;
+const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+
+/** Subscription limits read by Claude Code itself, never an OAuth token read by Life. */
+export function claudeQuotaOf(text: string, now = clock()): Quota | undefined {
+  let reply: unknown;
+  try {
+    reply = JSON.parse(text);
+  } catch {
+    return;
+  }
+  const parsed = z
+    .object({
+      local_command: z.literal("usage"),
+      num_turns: z.literal(0),
+      result: z.string(),
+      total_cost_usd: z.literal(0),
+    })
+    .safeParse(reply);
+  if (!parsed.success) {
+    return;
+  }
+  let fullest: Quota | undefined;
+  for (const match of parsed.data.result.matchAll(QUOTA_LINE)) {
+    const [, percent, date = "", hours = "", minutes = "0", meridian] = match;
+    const used = Number(percent);
+    const [month, day] = date.split(" ");
+    const monthIndex = MONTHS.indexOf(month ?? "");
+    const hour = Number(hours);
+    const reset = new Date(
+      Date.UTC(
+        now.getUTCFullYear(),
+        monthIndex,
+        Number(day),
+        (hour % 12) + (meridian === "pm" ? 12 : 0),
+        Number(minutes)
+      )
+    );
+    if (
+      !Number.isFinite(used) ||
+      used < 0 ||
+      monthIndex < 0 ||
+      hour < 1 ||
+      hour > 12 ||
+      Number(minutes) > 59 ||
+      reset.getUTCMonth() !== monthIndex ||
+      reset.getUTCDate() !== Number(day)
+    ) {
+      continue;
+    }
+    // Normalize the year around New Year; an expired December window stays expired in January.
+    const away = reset.getTime() - now.getTime();
+    if (Math.abs(away) > 183 * DAY) {
+      reset.setUTCFullYear(reset.getUTCFullYear() + (away < 0 ? 1 : -1));
+    }
+    if (reset.getTime() > now.getTime() && (!fullest || used > fullest.used)) {
+      fullest = { resetsAt: reset.toISOString(), used };
+    }
+  }
+  return fullest;
+}
+
+/** `cliEnv()` on the Claude Code login under `configDir` (none: its default login). */
+const claudeEnvOf = (configDir?: string): Record<string, string> => ({
+  ...cliEnv(),
+  ...(configDir === undefined ? {} : { CLAUDE_CONFIG_DIR: configDir }),
+});
+
+/** The login Life's own claude calls run on: the agent service's (`agentService.claudeLogin`), else Claude Code's default. */
+const readClaudeLoginDir = (): string | undefined =>
+  settings().agentService?.claudeLogin?.configDir;
+
+/** Privacy: Claude Code asks Anthropic for usage only, with its own login; no memory text/token enters Life. Off: choose another engine. */
+async function readClaudeQuota() {
+  const text = await runModelCli(
+    "claude",
+    () => [
+      readProgram("claude"),
+      "-p",
+      "--safe-mode",
+      "--no-session-persistence",
+      "--tools",
+      "",
+      "--strict-mcp-config",
+      "--setting-sources",
+      "",
+      "--output-format",
+      "json",
+      "/usage",
+    ],
+    {
+      env: { ...claudeEnvOf(readClaudeLoginDir()), LC_ALL: "C", TZ: "UTC" },
+      stdin: "",
+      timeoutMs: 15_000,
+    }
+  );
+  return claudeQuotaOf(text);
+}
 
 const CLAUDE_MODELS: Record<Tier, string> = {
   deep: "opus",
@@ -55,7 +146,7 @@ async function askClaude(call: ModelCall) {
       ...["--no-session-persistence", "--system-prompt", system],
     ],
     {
-      env: modelEnv(),
+      env: claudeEnvOf(readClaudeLoginDir()),
       stdin: JSON.stringify({
         message: {
           content: [
@@ -100,10 +191,7 @@ export async function readClaudeAuthStatus(
 ): Promise<{ email?: string; loggedIn: boolean }> {
   try {
     const { stdout } = await exec([program, "auth", "status", "--json"], {
-      env: {
-        ...cliEnv(),
-        ...(configDir ? { CLAUDE_CONFIG_DIR: configDir } : {}),
-      },
+      env: claudeEnvOf(configDir),
       timeout: 5000,
     });
     const { email, loggedIn } = JSON.parse(stdout);
@@ -119,7 +207,17 @@ export async function readClaudeAuthStatus(
 // Claude Code's models hold 200k tokens (as listed 9 Nov 2026).
 export const claude: Provider = {
   ask: askClaude,
+  basis: "estimatedListPriceCost",
   callsAtOnce: CLI_CALLS_AT_ONCE,
+  // readProgram gives a bare name back when `Bun.which` finds nothing.
+  check: async () => {
+    const program = readProgram("claude");
+    return {
+      installed: program !== "claude",
+      signedIn: (await readClaudeAuthStatus(program, readClaudeLoginDir()))
+        .loggedIn,
+    };
+  },
   contextTokens: 200_000,
   host: "api.anthropic.com",
   integration: {
@@ -134,4 +232,6 @@ export const claude: Provider = {
   keys: [],
   label: "Claude",
   models: CLAUDE_MODELS,
+  quota: readClaudeQuota,
+  runtime: "claude",
 };

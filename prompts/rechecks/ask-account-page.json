@@ -1,0 +1,27 @@
+{
+  "codeSha256": "3a048cfb7a3d355f27587d61f1cbd83436d344188b1f70b045e61d27c37173fe",
+  "engine": "codex",
+  "file": "ask-account-page.v2.md",
+  "mode": "live",
+  "model": "gpt-6.3-astra",
+  "outcomes": [
+    {
+      "id": "ask-account-page-owner-contract",
+      "inputSha256": "f0f05f62f33b7d047e993526709889982f9a77fc8b3a0a3d378b0ce2c93f88c8",
+      "outputSha256": "33c6099c9de42966d00330ebdab80a5d6f36566cd4d1f1dbfa75a7e6dcc34bac",
+      "passed": true,
+      "systemSha256": "bbd904367ab02334639765116d860dcc5eeb68d4fc77cd70a197d58859d6d549"
+    },
+    {
+      "id": "ask-account-page-rejects-unapproved-act",
+      "inputSha256": "cc84cfda93a8500aa65c4df78876993f557928d623705d5005c9d7dc0518daf2",
+      "outputSha256": "c473ce0b8a206b4c146346b1d76742ea416abd6ab6bba6a304f38a4435e6cfc2",
+      "passed": true,
+      "systemSha256": "bbd904367ab02334639765116d860dcc5eeb68d4fc77cd70a197d58859d6d549"
+    }
+  ],
+  "outputs": "prompts/rechecks/ask-account-page.calls.json",
+  "outputsSha256": "8b34f41f6cd010716fd270f5c30877ebd59ee352f1fabe64043f492ae1eda1a8",
+  "promptSha256": "83daea1c1854076bdccdecc944ba375ba7eddddaf3e7d807c88c5dda827fd673",
+  "realCalls": 2
+}

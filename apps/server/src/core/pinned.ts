@@ -8,7 +8,7 @@ import { sha256Of } from "./hash";
 import { execOk } from "./proc";
 
 // What Life downloads from the internet at a fixed version, checked against its sha256 before it is used: the build
-// scripts' tools and the describer's model files.
+// scripts' tools, the describer's model files and iMessage automation's tool.
 
 export interface Pin {
   sha256: string;
@@ -52,7 +52,14 @@ export const gogRelease = (arch: "amd64" | "arm64"): Pin => ({
   url: `https://github.com/steipete/gogcli/releases/download/v${GOG_VERSION}/gogcli_${GOG_VERSION}_darwin_${arch}.tar.gz`,
 });
 
-/** git's source (GPL v2), which `scripts/bundled-tools.ts` builds: macOS has no real git until the developer tools are installed (#1515). */
+/** imessage-cli (MIT, beeper/platform-imessage), iMessage automation's tool (`sources/imessage/imessage-app.ts`), from its release: downloaded once when he turns the automation on; the archive holds `imessage-cli`. */
+export const IMESSAGE_CLI_VERSION = "0.26.6";
+export const IMESSAGE_CLI: Pin = {
+  sha256: "a15771d3af07ebb37f80620e96212d36ade472dc32582bdba50cbc75b8c61a90",
+  url: `https://github.com/beeper/platform-imessage/releases/download/v${IMESSAGE_CLI_VERSION}/imessage-cli-${IMESSAGE_CLI_VERSION}-macos-universal.tar.gz`,
+};
+
+/** git's source (GPL v2), which `scripts/packaging/bundled-tools.ts` builds: macOS has no real git until the developer tools are installed (#1515). */
 export const GIT_VERSION = "2.56.1";
 export const GIT_SOURCE: Pin = {
   sha256: "f0b0bf89264b9bd2e1c640363e7529643989da76281600473c50745cd34a607f",
@@ -71,7 +78,7 @@ export const GOG_WINDOWS: Pin = {
   url: `https://github.com/steipete/gogcli/releases/download/v${GOG_VERSION}/gogcli_${GOG_VERSION}_windows_amd64.zip`,
 };
 
-/** MinGit, Windows' own git, which `scripts/windows.ts` unpacks: Windows has no git at all until one is installed. */
+/** MinGit, Windows' own git, which `scripts/packaging/windows.ts` unpacks: Windows has no git at all until one is installed. */
 export const MIN_GIT_WINDOWS: Pin = {
   sha256: "4a92850b6e917da4fd010669b614b55dccf5b0ec333a534cc4be4700dfefdafd",
   url: `https://github.com/git-for-windows/git/releases/download/v${GIT_VERSION}.windows.1/MinGit-${GIT_VERSION}-64-bit.zip`,
@@ -111,10 +118,8 @@ export async function bundleLlama(
   const libraries = [...new Bun.Glob("*.dylib").scanSync(dest)].filter(
     (f) => !lstatSync(join(dest, f)).isSymbolicLink()
   );
-  for (const file of [...libraries, "llama-server"]) {
-    // biome-ignore lint/performance/noAwaitInLoops: signing order matters
-    await sign(join(dest, file));
-  }
+  await Promise.all(libraries.map((file) => sign(join(dest, file))));
+  await sign(join(dest, "llama-server"));
 }
 
 /** A download that gives no bytes for this long is cut and tried again from where it stopped. */

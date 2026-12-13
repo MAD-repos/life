@@ -1,16 +1,20 @@
-import { createHash, createPublicKey, randomBytes } from "node:crypto";
+import { createPublicKey, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { MacRequest } from "@life/web-relay/wire";
+import { RelayAnswer, SignupRequest } from "@life/web-relay/wire";
 import { crypto as acmeCrypto, Client, directory } from "acme-client";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
-import { clock } from "../../core/clock";
+import { clock, DAY } from "../../core/clock";
+import { digest } from "../../core/hash";
 import { SECRET_DIRS, writePrivate } from "../../core/secret";
-import { readSettings, setSettings } from "../../core/settings";
-import { isHis, type Verify } from "./auth";
-import { LOCAL_PORT, text } from "./http";
-import { localKey } from "./local-key";
+import type { Settings } from "../../core/settings";
+import { isConnectorOn, setSettings } from "../../core/settings";
+import { text } from "../connector/connector-http";
+import { recordOwnerChange } from "../settings/owner-changes";
+import type { Admitted } from "./auth";
 import {
   acmeAnswers,
   macLinkAddress,
@@ -23,7 +27,7 @@ import {
 // nothing to set up. The Mac signs up with the web relay (`apps/web-relay`) over the Mac link, once the paired phone
 // proved the install (`POST /web-address/proof`, App Attest); it then holds its own Let's Encrypt certificate, so TLS
 // ends here: the relay only passes bytes it cannot read. The address becomes the connector's origin only when none is
-// set (his own `life.ericedouard.com` or a tunnel stays).
+// set (an origin he set, or a tunnel's, stays).
 //
 // Privacy:
 // - The web relay (`relay.hostedbyme.app`, over iroh): this Mac's id, its ACME account URL, its name, and the phone's
@@ -31,7 +35,7 @@ import {
 // - Let's Encrypt (`acme-v02.api.letsencrypt.org`, through acme-client): the address, for its certificate, every 60
 //   days; the certificate is public in Certificate Transparency logs, like every certificate.
 // - Cert Spotter (`api.certspotter.com`): the address, once a day, to find certificates for it not made by this Mac.
-// Off: `connector: false` in settings stops the gateway, and with it all three.
+// Off: `connector.off: true` in settings stops the gateway, and with it all three.
 
 const DIR = SECRET_DIRS.webAddress;
 const ACCOUNT_KEY = join(DIR, "account.key");
@@ -39,22 +43,20 @@ const TLS_KEY = join(DIR, "tls.key");
 const CERT = join(DIR, "cert.pem");
 const STATE = join(DIR, "state.json");
 const SIGNUP_ALPN = [...Buffer.from("life/signup/1")];
-const DAY_MS = 86_400_000;
 /** How long a proof waits for setup's pick before the sign-up takes the random name (a setup that never shows it). */
 const PICK_WAIT_MS = 3_600_000;
 const HOUR_MS = 3_600_000;
 /** Within this of its end, the certificate is a warning in the status. */
-const WARN_MS = 10 * DAY_MS;
+const WARN_MS = 10 * DAY;
 const ANSWER_BYTES = 16 * 1024;
 const CERT_SPOTTER = "https://api.certspotter.com/v1/issuances";
 
-const Proof = z
-  .object({
-    attestation: z.string().max(16_384),
-    challenge: z.string().max(64),
-    keyId: z.string().max(64),
-  })
-  .strict();
+/** The phone's App Attest proof: the sign-up's own fields, as the relay's wire has them. */
+const Proof = SignupRequest.pick({
+  attestation: true,
+  challenge: true,
+  keyId: true,
+}).strict();
 export type Proof = z.infer<typeof Proof>;
 
 const State = z.object({
@@ -115,7 +117,7 @@ async function accountUriOf(state: State) {
 
 /** One request to the web relay on `life/signup/1`, its one JSON answer. */
 export async function askRelay(
-  request: object
+  request: MacRequest
 ): Promise<Record<string, unknown>> {
   const { EndpointAddr, EndpointId } = await import("@number0/iroh");
   const endpoint = await macLinkEndpoint();
@@ -127,8 +129,10 @@ export async function askRelay(
     const { recv, send } = await connection.openBi();
     await send.writeAll([...Buffer.from(JSON.stringify(request))]);
     await send.finish();
-    return JSON.parse(
-      Buffer.from(await recv.readToEnd(ANSWER_BYTES)).toString("utf8")
+    return RelayAnswer.parse(
+      JSON.parse(
+        Buffer.from(await recv.readToEnd(ANSWER_BYTES)).toString("utf8")
+      )
     );
   } finally {
     connection.close(0n, []);
@@ -386,22 +390,29 @@ const tlsOf = () => ({
 
 /**
  * The origin to write, given the connector's setting now: the address only when none is set. Never his own origin
- * (`life.ericedouard.com`: a new one changes the issuer and signs everything out) nor a tunnel's, nor when it is off.
+ * (a new one changes the issuer and signs everything out) nor a tunnel's, nor when it is off.
  */
 export const originToWriteOf = (
-  connector: false | { origin: string } | undefined,
+  connector: Settings["connector"],
   origin: string
-) => (connector === undefined ? origin : null);
+) => (isConnectorOn({ connector }) && !connector?.origin ? origin : null);
 
 function takeAsOrigin(origin: string) {
-  const next = originToWriteOf(readSettings().connector, origin);
+  let next: string | null = null;
+  setSettings((current) => {
+    next = originToWriteOf(current.connector, origin);
+    return next ? { connector: { ...current.connector, origin: next } } : {};
+  });
   if (!next) {
     return;
   }
-  setSettings({ connector: { origin: next } });
-  // ponytail: the connector's issuer is read at the gateway's start; its host restarts it (`supervisedOf`) in seconds.
-  console.log(`Life: the connector is now at ${next}; the gateway restarts`);
-  setTimeout(() => process.exit(0), 1000);
+  recordOwnerChange({
+    act: "setting",
+    allowedBy: "web-address setup",
+    from: "setup",
+    ref: "connector.origin",
+    what: `connector.origin set to ${next}`,
+  });
 }
 
 /** Whether the certificate is due again (two thirds of its life past), or a warning (under `WARN_MS` left). */
@@ -418,9 +429,11 @@ export function certificateStateOf(
 
 /** The SHA-256 of a PEM key's public half, as Cert Spotter writes `pubkey_sha256`. */
 export const publicKeyShaOf = (keyPem: string) =>
-  createHash("sha256")
-    .update(createPublicKey(keyPem).export({ format: "der", type: "spki" }))
-    .digest("hex");
+  digest(
+    "sha256",
+    createPublicKey(keyPem).export({ format: "der", type: "spki" }),
+    64
+  );
 
 /** The Cert Spotter issuances since `since` whose key isn't this Mac's: someone else got a certificate for its names. */
 export const strangersOf = (
@@ -471,6 +484,15 @@ export const isPickOverdueOf = (
   !isPicked &&
   now.getTime() - (Date.parse(proofAt ?? "") || 0) >= PICK_WAIT_MS;
 
+/** Whether a picked name still waits on a sign-up its proof could make: one that failed (the relay unreachable) is tried
+ * again by the hourly check, not only on the phone's next proof. */
+export const isSignUpDueOf = ({
+  address,
+  isPicked,
+  proof,
+}: Pick<State, "address" | "isPicked" | "proof">) =>
+  !!proof && !!isPicked && !address;
+
 let watchedAt = 0;
 
 /**
@@ -481,6 +503,8 @@ async function hourly() {
   if (isPickOverdueOf(readWebAddressState())) {
     nameToAsk();
     writeState({ ...readWebAddressState(), isPicked: true });
+  }
+  if (isSignUpDueOf(readWebAddressState())) {
     await signUp();
   }
   const { address } = readWebAddressState();
@@ -496,7 +520,7 @@ async function hourly() {
     await renew();
     takeAsOrigin(`https://${address}`);
   }
-  if (clock().getTime() - watchedAt >= DAY_MS) {
+  if (clock().getTime() - watchedAt >= DAY) {
     watchedAt = clock().getTime();
     await watchTransparency();
   }
@@ -569,15 +593,11 @@ export function webAddressStatus() {
  * `done` with the address); a body is its App Attest proof, kept, and the sign-up tried. The phone sends it after
  * pairing and each time it opens until `done`.
  */
-export function webAddressRoutes(verify: Verify) {
-  return new Hono().post(
+export function webAddressRoutes() {
+  return new Hono<Admitted>().post(
     "/web-address/proof",
     bodyLimit({ maxSize: 32 * 1024, onError: () => text("too large", 413) }),
     async (c) => {
-      const refused = await isHis(verify, c.req.header("authorization"));
-      if (refused) {
-        return refused;
-      }
       const body = await c.req.text();
       let proof: Proof | undefined;
       if (body) {
@@ -594,36 +614,4 @@ export function webAddressRoutes(verify: Verify) {
       }
     }
   );
-}
-
-const USAGE =
-  "usage: bun life web-address status | check <name> | pick [<name>] | own-domain <domain>";
-
-/** `bun life web-address …`: setup's helper verbs, asked of the running gateway on the local port; JSON lines out. */
-export async function webAddressCommand([verb, arg]: string[]) {
-  const asks: Record<string, object | undefined> = {
-    check: arg ? { name: arg, op: "check" } : undefined,
-    "own-domain": arg ? { domain: arg, op: "own-domain" } : undefined,
-    pick: { name: arg, op: "pick" },
-  };
-  const ask = asks[verb ?? ""];
-  if (verb !== "status" && !ask) {
-    console.error(USAGE);
-    return 2;
-  }
-  const res = await fetch(`http://127.0.0.1:${LOCAL_PORT}/web-address`, {
-    headers: { authorization: `Bearer ${localKey()}` },
-    ...(ask ? { body: JSON.stringify(ask), method: "POST" } : {}),
-  });
-  if (!(res.ok && res.body)) {
-    console.error(await res.text());
-    return 1;
-  }
-  // One JSON line per stage (`{"stage":…}`) on a pick, then the answer's line.
-  let printed = "";
-  for await (const chunk of res.body) {
-    process.stdout.write(chunk);
-    printed += Buffer.from(chunk).toString("utf8");
-  }
-  return printed.trimEnd().split("\n").at(-1)?.startsWith('{"error"') ? 1 : 0;
 }

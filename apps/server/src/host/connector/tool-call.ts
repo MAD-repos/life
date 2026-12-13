@@ -1,0 +1,63 @@
+import type { CollectionPage } from "../../core/collection-page";
+import type { Reader } from "../../memory/corrections/visibility";
+import type { CardStep } from "../../memory/owner-requests/draft-send-parts";
+import type { MainSessionLine } from "../../wire/main-session-wire";
+
+// Shared tool-call boundary types used by host handlers and `host/http/mcp-tool.ts`.
+
+/** What a call carries beside its arguments: `report` sends one step of an action as it passes (a `notifications/progress` message; nothing without a progress token), `answerKey` is the app's key for one tap (`_meta` `life/answerKey`) and `reader` who its answer is handed to (`readerOf`). */
+export interface ToolCall {
+  answerKey?: string;
+  reader: Reader;
+  report: (progress: Progress & Record<string, unknown>) => void;
+}
+
+/** Every step an action reports as it passes (the wire's `step`; his app's `ActionStepKind`): a card's answer's, an agent start's, a main-session line's kind, a to-do item's or a sign-in's. */
+export type ProgressStep =
+  | CardStep
+  | "agent_service_accepted"
+  | "session_open"
+  | "turn_begun"
+  | MainSessionLine["kind"]
+  | "appointments"
+  | "todo_items_removed"
+  | "todo_items_reopened"
+  | "todo_items_ticked"
+  | "waiting";
+/** One progress message: a step as it passes, or the plan of steps to come with the most seconds they may take. */
+type Progress =
+  | { step: ProgressStep }
+  | { limitSeconds: number; plan: readonly ProgressStep[] };
+
+/** Narrow server handle shape for `Caller` without depending on `@modelcontextprotocol/server`. */
+export interface ToolServer {
+  mode: "connector" | "registered-agent-tools" | "reads";
+}
+
+/**
+ * What a caller may do, declared once per surface (the connector's `capabilitiesAtConnector`, the agent tool server's
+ * `capabilitiesOfRole`): a tool reads these, never a server's mode or an agent's role.
+ */
+export interface CallerCapabilities {
+  /** Acts only on a turn of his words (the main session). */
+  actsOnHisTurnOnly: boolean;
+  /** His own read: his token on the connector, with no agent: his whole inbox, every card of a matter. */
+  isHisRead: boolean;
+  /** Opens a matter from his words in `said` (the main session); any other agent names the `ask` holding them. */
+  requiresSaid: boolean;
+  /** Whose word it acts on: `his` (his token, or the main session on his turn), `complaint` (the caretaker), else `agent`. */
+  word: "agent" | "complaint" | "his";
+  /** Shows a quiet line with its waits (every registered agent but the caretaker). */
+  writesQuietLine: boolean;
+}
+
+/** Who calls a tool and what the call carries: `agent`, its grant's agent claim (none for a plain app, or the agent tool server's agent); `can`, what it may do; `isBudgeted`, its reads are kept within `READ_BUDGET` (an agent's on the reads-only server); `isHisPhone`, his phone's own app (`phoneIn`); `server`, the server it called. */
+export interface Caller<S extends ToolServer = ToolServer> extends ToolCall {
+  agent?: string;
+  can: CallerCapabilities;
+  isBudgeted?: boolean;
+  isHisPhone?: boolean;
+  /** Requested collection page; absent limit keeps owner reads whole. */
+  page?: CollectionPage;
+  server: S;
+}

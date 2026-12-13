@@ -1,0 +1,655 @@
+[
+  {
+    "args": ["records/matter-version", "apps/server/src", "scripts"],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": [
+      "\\b(matterOfNow|matterNowOfLegacy|rawRefOfLegacy|legacyLifecycleOf|appendMatterAsEvents|appendCarriedEvents|legacyEventsOf|carryLegacyMatters|carryLegacyMarks|pinOfCorrection|pinInLog|projectedOf|subjectOfMatterNow)\\b",
+      "apps/server/src",
+      "scripts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": [
+      "\\b(appendMatter|appendMatters|markOffered|markOfferedForInbox|withNextLook|findMatter|readMattersNow|readMatterNow|readMattersForGateNow|readHisPins|readMatterPins|readLaterPins|readDismissedMatterPins|matterPhaseOf|closeRetiredMatters|readMatterWakeFilters)\\b",
+      "apps/server/src",
+      "scripts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": ["\\b(isOpen|isWatched)\\(", "apps/server/src", "scripts"],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": [
+      "\\b(isEveryStepEnded|hisCloseOf|recheckOf|primaryOfMatter|upsertKeepingOf|sourcesCheckedOf|verifySources|isAdmittedOf|watchOfWait|readMatters|matterDeletionLayers|reopenMatterVersion|restoreMatterBefore|writtenLinesOf|loneStepKeyOf|StoredMatterWait|MatterWait|MatterSources?)\\b",
+      "apps/server/src",
+      "scripts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": ["\\b(type|interface) Matter\\b", "apps/server/src", "scripts"],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": [
+      "\\b(migrateMatterLog|enrichMatterLog|unreadMatterIdsOf|matterShownLayers|keptMatterVersionsOf|isMatterVersionDeleted|withoutDroppedOf)\\b",
+      "apps/server/src",
+      "scripts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": ["shownKeyOf\\.matterVersion\\(", "apps/server/src", ":!*.test.ts"],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": [
+      "MATTER_VERSIONS|matter-versions\\.jsonl",
+      "apps/server/src",
+      "scripts",
+      ":!*.test.ts",
+      ":!**/records/matter-event.ts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": [
+      "\\.legacy\\b",
+      "apps/server/src",
+      ":!**/memory/matters/matter-events.ts",
+      ":!*.test.ts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": [
+      "(legacy|notified)\\?: \\{",
+      "apps/server/src/records/matter-event.ts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": ["kind: \"notified\"", "apps/server/src", ":!*.test.ts"],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": ["ByWhom<NextStep>", "apps/server/src"],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": [
+      "ending_unconfirmed|StoredMatterState|MatterUpsert|MatterResolve|foldedInto|endingAskedAt|ownerHoldsSince",
+      "apps/server/src"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": [
+      "\\b(projectMatterLog|readMatterLog|foldMatterEvents|projectMatterEvents|emptyMatterFold)\\(",
+      "apps/server/src",
+      ":!**/memory/matters/matter-index.ts",
+      ":!**/memory/matters/matter-writer.ts",
+      ":!**/memory/matters/matter-events.ts",
+      ":!**/agent-service/store/store-step.ts",
+      ":!*.test.ts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 1,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": [
+      "lifecycle ===|lifecycle !==",
+      "apps/server/src",
+      ":!**/memory/matters/matter-events.ts",
+      ":!*.test.ts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": [
+      "-l",
+      "matter-carry|matter-legacy|matter-log-move|replay-matters-migrate|observer-wire",
+      "apps/server/src",
+      "scripts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": [
+      "\"(state|rev|foldedInto|ownerHoldsSince|endingAskedAt)\"",
+      "scripts/evals/matter-fixtures"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": [
+      "\"(foldedInto|ownerHoldsSince|endingAskedAt)\"|probably_done",
+      "fixtures"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": ["probablyDone|probably_done", "apps/ios", "apps/server/src"],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": [
+      "\\bsourceRef\\b",
+      "apps/ios",
+      "fixtures",
+      "apps/server/src/host/matters/matter-talk-read.ts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": [
+      "ending_unconfirmed|ownerHoldsSince|matterOfNow|appendMatter\\b|closeRetiredMatters|Matter\\.(wait|state|ownerHoldsSince)|matterPhaseOf|probably_done|MatterView\\.open",
+      "docs",
+      ".claude/rules",
+      "prompts",
+      ":!docs/plans/**",
+      ":!docs/handoff/**",
+      ":!prompts/memory-matter-observer.v1[01].md",
+      ":!prompts/memory-matter-observer.v[0-9].md"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": [
+      "\\b(ownerIcon|importantIdsOf|chosenIconsOf|chosenProjectsOf|directionsOf|pinInLog|pinOfCorrection|saveGoal|goal_saved|edit-goal)\\b",
+      "apps/server/src",
+      "scripts",
+      ":!scripts/gates/retiring.json"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": [
+      "kind: \"pin\"",
+      "apps/server/src",
+      ":!*.test.ts",
+      ":!**/records/matter-event.ts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": [
+      "\\bADDED_COLUMNS\\b",
+      "apps/server/src/sources/voice-server/voice-store.ts"
+    ],
+    "due": "2026-12-24",
+    "issue": 2872,
+    "max": 0,
+    "until": "#2872 closes: the architecture audit's fix plan has landed"
+  },
+  {
+    "args": [
+      "\\bmigrateDecisionEventTags\\b",
+      "apps/server/src/host/migrate.ts",
+      "apps/server/src/host/outputs/appointments-calendar.ts"
+    ],
+    "due": "2026-12-24",
+    "issue": 2872,
+    "max": 0,
+    "until": "#2872 closes: the architecture audit's fix plan has landed"
+  },
+  {
+    "args": ["\\bOldJob\\b", "apps/ios/Kit/Sources/Upload"],
+    "due": "2026-12-24",
+    "issue": 2872,
+    "max": 7,
+    "until": "#2872 closes: the architecture audit's fix plan has landed"
+  },
+  {
+    "args": [
+      "\\bchapterLatency\\b",
+      "apps/voice-server/src/latency.ts",
+      "apps/voice-server/src/status.ts"
+    ],
+    "due": "2026-12-24",
+    "issue": 2872,
+    "max": 0,
+    "until": "#2872 closes: the architecture audit's fix plan has landed"
+  },
+  {
+    "args": [
+      "\\boldChapterLatency\\b",
+      "apps/voice-server/src/reads/latency.ts",
+      "apps/voice-server/src/reads/status.ts"
+    ],
+    "due": "2026-12-24",
+    "issue": 2872,
+    "max": 0,
+    "until": "#2872 closes: the architecture audit's fix plan has landed"
+  },
+  {
+    "args": [
+      "(?:\\bfrom chapters\\b|\\bchapters h\\b|\\(chapters\\)|\\bchapters\\.(?:id|conversationId|endAt|startAt|summarizedAt|summary|title)\\b)",
+      "apps/voice-server/src",
+      ":!apps/voice-server/src/store/old-chapters.ts",
+      ":!*.test.ts"
+    ],
+    "due": "2026-12-24",
+    "issue": 2872,
+    "max": 0,
+    "until": "#2872 closes: the architecture audit's fix plan has landed"
+  },
+  {
+    "args": [
+      "blocks: z\\.array\\(z\\.object\\(\\{ jobId:",
+      "apps/voice-server/src/routes/speech.ts"
+    ],
+    "due": "2026-12-24",
+    "issue": 2872,
+    "max": 0,
+    "until": "#2872 closes: the architecture audit's fix plan has landed"
+  },
+  {
+    "args": [
+      "left join \\(select ref, min\\(runtime\\) as runtime from session group by ref\\) legacy",
+      "apps/server/src/agent-service-reads/agent-service-turn-reads.ts"
+    ],
+    "due": "2026-12-24",
+    "issue": 2872,
+    "max": 0,
+    "until": "#2872 closes: the architecture audit's fix plan has landed"
+  },
+  {
+    "args": ["\\bmigrateCorrections\\b", "apps/server/src/host/migrate.ts"],
+    "due": "2026-12-24",
+    "issue": 2872,
+    "max": 0,
+    "until": "#2872 closes: the architecture audit's fix plan has landed"
+  },
+  {
+    "args": ["\\bmigrateMatterNames\\b", "apps/server/src/host/migrate.ts"],
+    "due": "2026-12-24",
+    "issue": 2872,
+    "max": 0,
+    "until": "#2872 closes: the architecture audit's fix plan has landed"
+  },
+  {
+    "args": ["\\bmigrateDecisionNames\\b", "apps/server/src/host/migrate.ts"],
+    "due": "2026-12-24",
+    "issue": 2872,
+    "max": 0,
+    "until": "#2872 closes: the architecture audit's fix plan has landed"
+  },
+  {
+    "args": ["\\bmigrateDraftFiles\\b", "apps/server/src/host/migrate.ts"],
+    "due": "2026-12-24",
+    "issue": 2872,
+    "max": 0,
+    "until": "#2872 closes: the architecture audit's fix plan has landed"
+  },
+  {
+    "args": ["\\bmigrateMessageSenders\\b", "apps/server/src/host/migrate.ts"],
+    "due": "2026-12-24",
+    "issue": 2872,
+    "max": 0,
+    "until": "#2872 closes: the architecture audit's fix plan has landed"
+  },
+  {
+    "args": [
+      "readScreen\\(from \\? new Date\\(from\\) : new Date\\(0\\)",
+      "apps/server/src/host/night/nightly.ts"
+    ],
+    "due": "2026-12-24",
+    "issue": 2872,
+    "max": 0,
+    "until": "#2872 closes: the architecture audit's fix plan has landed"
+  },
+  {
+    "args": [
+      "file\\.startsWith\\(\"apps/server/src/memory/matters/\"\\)",
+      "scripts/gates/whole-reads.test.ts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": ["\\bsnapshotShouldInterrupt\\b", "apps/server/src", "scripts"],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": ["\\bsnapshotIsMatterMoveHidden\\b", "apps/server/src", "scripts"],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": ["\\bsnapshotWithOverridesOf\\b", "apps/server/src", "scripts"],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": ["\\bappendMatterNotified\\b", "apps/server/src", "scripts"],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": [
+      "\\bend_offset\\b",
+      "apps/server/src/memory/matters/matter-index.ts"
+    ],
+    "due": "2026-12-24",
+    "issue": 2984,
+    "max": 0,
+    "until": "#2984 closes: matter-index.ts reads through core/files.ts readLogSince"
+  },
+  {
+    "args": [
+      "\\blegacy\\b",
+      "apps/server/src/host/http/tools/matter-tools.ts",
+      "apps/ios/LifeWire/Sources/LifeWire/Models/Matter.swift"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": ["\\bremovedLegacyJson\\b", "apps/server/src/memory/matters"],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  },
+  {
+    "args": [
+      "\\b(attachLegacyRuntimes|legacyRefs)\\b",
+      "apps/server/src/agent-service-reads"
+    ],
+    "due": "2026-12-24",
+    "issue": 2872,
+    "max": 0,
+    "until": "#2872 closes: the architecture audit's fix plan has landed"
+  },
+  {
+    "args": ["\\b(oldJobs|oldParts)\\b", "apps/ios/Kit/Sources/Upload"],
+    "due": "2026-12-24",
+    "issue": 2872,
+    "max": 6,
+    "until": "#2872 closes: the architecture audit's fix plan has landed"
+  },
+  {
+    "args": ["\\blegacy\\b", "apps/voice-server/src/routes/speakers.ts"],
+    "due": "2026-12-24",
+    "issue": 2872,
+    "max": 1,
+    "until": "#2872 closes: the architecture audit's fix plan has landed (voice samples without a creation time are gone)"
+  },
+  {
+    "args": [
+      "\\b(?:S3Client|S3_ACCESS_KEY_ID|S3_BUCKET|S3_ENDPOINT|S3_REGION|S3_SECRET_ACCESS_KEY)\\b",
+      "apps/voice-server/src"
+    ],
+    "due": "2026-12-31",
+    "issue": 3004,
+    "max": 0,
+    "until": "B-VOICE: retired runtime paths remain absent; immutable migration SQL and preserved source records stay"
+  },
+  {
+    "args": ["\\blegacy_scribe_sends\\b", "apps/voice-server/src"],
+    "due": "2026-12-31",
+    "issue": 3004,
+    "max": 0,
+    "until": "B-VOICE: retired runtime paths remain absent; immutable migration SQL and preserved source records stay"
+  },
+  {
+    "args": ["\\bsplitSuggestions\\b", "apps/voice-server/src"],
+    "due": "2026-12-31",
+    "issue": 3004,
+    "max": 0,
+    "until": "B-VOICE: retired runtime paths remain absent; immutable migration SQL and preserved source records stay"
+  },
+  {
+    "args": [
+      "\\bspeakerKinds\\b",
+      "apps/voice-server/src/naming/naming-queue.ts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 1,
+    "until": "Wave 5 (#2881): preserve the pre-v6 reader until the approved final archive migration maps its stored naming runs"
+  },
+  {
+    "args": [
+      "\\bstoreOldJobAudio\\b",
+      "apps/voice-server/src/store/jobs.ts",
+      "apps/voice-server/src/backup/backup.ts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 3,
+    "until": "2026-12-11 owner-pinned compatibility: pre-block jobs retain their original audio until an approved archive upgrade replaces their references"
+  },
+  {
+    "args": [
+      "isNull\\(voiceNoteHearings.words\\)",
+      "apps/voice-server/src/store/voice-note-hearings.ts",
+      "apps/voice-server/src/transcribe/voice-notes.ts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 1,
+    "until": "2026-12-11 owner-pinned compatibility: pre-word-time voice notes retain their paid-once hearing reader until the stored corpus is upgraded"
+  },
+  {
+    "args": [
+      "coalesce\\(\\$\\{turns.startAt\\}, \\$\\{voiceSamples.createdAt\\}\\)",
+      "apps/voice-server/src/store/assignments.ts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 1,
+    "until": "2026-12-11 owner-pinned compatibility: samples without a recorded turn retain their createdAt ordering fallback until an approved archive upgrade"
+  },
+  {
+    "args": [
+      "\\blifelog\\b",
+      "apps/voice-server/src/cut/audio.ts",
+      "apps/voice-server/src/backup/export.ts",
+      "apps/voice-server/src/store/diagnostics.ts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 5,
+    "until": "2026-12-11 owner-pinned compatibility: stored Ogg vendor and export manifests and historical binary readers keep their persisted vocabulary until an approved compatibility retirement"
+  },
+  {
+    "args": [
+      "\\blegacyWallStart\\b",
+      "apps/server/src/memory/time/zone-store.ts",
+      "apps/server/src/memory/appointments/arrival-appointments.ts"
+    ],
+    "due": "2026-12-24",
+    "issue": 2872,
+    "max": 0,
+    "until": "#2872 closes: the architecture audit's fix plan has landed"
+  },
+  {
+    "args": [
+      "\\blegacyArrivalIdOf\\b",
+      "apps/server/src/memory/appointments/arrival-appointments.ts"
+    ],
+    "due": "2026-12-24",
+    "issue": 2872,
+    "max": 0,
+    "until": "#2872 closes: the architecture audit's fix plan has landed"
+  },
+  {
+    "args": [
+      "readWithPeople\\(new Date\\(0\\)\\)",
+      "apps/server/src/host/night/nightly.ts"
+    ],
+    "due": "2026-12-24",
+    "issue": 2872,
+    "max": 0,
+    "until": "#2872 closes: the architecture audit's fix plan has landed"
+  },
+  {
+    "args": [
+      "\\b(isLegacyGapOrFold|legacyId|legacyInstant|matchesLegacyUnzoned|remapLegacyArrival)\\b",
+      "apps/server/src/memory"
+    ],
+    "due": "2026-12-24",
+    "issue": 2872,
+    "max": 0,
+    "until": "#2872 closes: the architecture audit's fix plan has landed"
+  },
+  {
+    "args": [
+      "\\bobservationsNow\\(|\\bepisodesWhere\\(",
+      "apps/server/src/memory/matters"
+    ],
+    "due": "2026-12-31",
+    "issue": 3005,
+    "max": 2,
+    "until": "B-MATTERS reads matters by id (C2, readEpisodesByIds) and deletes observationsNow, episodesWhere and their private whole readers"
+  },
+  {
+    "args": ["\\bwakeFiltersOf\\b", "apps/server/src", "scripts"],
+    "due": "2026-12-31",
+    "issue": 3005,
+    "max": 0,
+    "until": "B-HOST deletes leasedWatchesOf and its wakeFiltersOf comment in host/agents/agents-now.ts (finding 8)"
+  },
+  {
+    "args": [
+      "\\bMAIN_ASK\\b",
+      "apps/server/src/agent-service/agent-turns/run-agent-turn.ts",
+      "apps/server/src/agent-service/agent-turns/settle-agent-turn.ts",
+      "apps/server/src/agent-service/agent-turns/recover-agent-turns.ts",
+      "apps/server/src/agent-service/store/turn-writes.ts"
+    ],
+    "due": "2026-12-31",
+    "issue": 3005,
+    "max": 0,
+    "until": "his ask's settle and recovery rules live in one row of turn-modes.ts; the shared turn code never tests for it"
+  },
+  {
+    "args": ["kind: \"skipped\"", "apps/server/src/agent-service"],
+    "due": "2026-12-31",
+    "issue": 3005,
+    "max": 0,
+    "until": "the dispatch result has no skipped kind"
+  },
+  {
+    "args": [
+      "\\bfunction askLookOf\\b|\\baskLookAtOf\\(",
+      "apps/server/src",
+      ":!apps/server/src/memory/matters/matter-attention.ts",
+      ":!apps/server/src/memory/matters/matter-delivery.ts",
+      ":!*.test.ts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "one owed-ask rule (askLookOf in matter-delivery.ts) for the sweep and the waiting list"
+  },
+  {
+    "args": [
+      "\\bread(HiddenClosures|MatterById|MatterByKey|MatterWithEvents|MattersSince|OpenMatters|UnmergedMatters)Indexed\\b",
+      "apps",
+      "scripts"
+    ],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "matters' reads are named in domain words, never after the index"
+  },
+  {
+    "args": ["\\bleasedWatchesOf\\b", "apps/server/src", "scripts"],
+    "due": "2026-12-31",
+    "issue": 2881,
+    "max": 0,
+    "until": "#2881 closes: matters run on the one event log, every old matter path deleted"
+  }
+]

@@ -10,7 +10,7 @@ phone's home screen, it opens on App v4, and each design fills the whole screen 
 published as a copy (no claude.ai artifacts). A new design goes here, dated, and a row below lists it.
 
 The pages share their parts instead of copying them. Life's brand is [`assets/brand/tokens.css`](../../assets/brand/tokens.css).
-[`system/`](system/system.css) is Life's HTML design system: `system.css` imports it, holds the rules the app v4 pages share, and App v4's components under `.life-system`; one ES module per component, named as its Swift type, draws its markup from the shown kind's JSON (`system/index.js`). Pages compose and never restyle (`scripts/design-html.test.ts` caps each page's own colours, sizes and styles).
+[`system/`](system/system.css) is Life's HTML design system: `system.css` imports it, holds the rules the app v4 pages share, and App v4's components under `.life-system`; one ES module per component, named as its Swift type, draws its markup from the shown kind's JSON (`system/index.js`). Pages compose and never restyle.
 The older turn by turn pages share [`2026-11-27-turns.css`](2026-11-23-chat-first/2026-11-27-turns.css). A rule only one page uses stays in that page.
 
 ## Start here
@@ -45,11 +45,11 @@ Two pages the designs app draws itself, never copies:
 - **Components** shows each library drawing beside its design file, Swift view, inputs and open exceptions.
   It also lists the app views awaiting designs. The page and coverage checks read the same sources.
 
-The app's In code pages list every shown kind (`SHOWN_KINDS`, `scripts/shown-kinds.ts`) with its parameters, a form of
+The app's In code pages list every shown kind (`SHOWN_KINDS`, `scripts/gen/shown-kinds.ts`) with its parameters, a form of
 them checked against its real zod schema, its library drawing and its design states; Sync gives each its sync status,
 never typed. Each kind's entry is in [`shown-kinds.json`](shown-kinds.json): the component that draws it and its design
 states, each with its scene, the part it draws and what it waits on (`planned`). Every side-panel scene is a state's or
-in its `leftOut` with why, so the prototype and the list cover the same scenes (`design-components.test.ts` checks).
+in its `leftOut` with why, so the prototype and the list cover the same scenes.
 
 ## History
 

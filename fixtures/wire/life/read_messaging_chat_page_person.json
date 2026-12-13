@@ -1,0 +1,254 @@
+{
+  "chat": {
+    "isGroup": false,
+    "languages": ["fr"],
+    "marks": {
+      "archived": false,
+      "markedUnread": false,
+      "mutedUntil": null,
+      "notify": null,
+      "pinned": null
+    },
+    "members": 2,
+    "merged": [
+      {
+        "last": {
+          "at": "2026-12-09T09:20:00.000Z",
+          "id": "msg:telegram|telegram:4400000001/7"
+        },
+        "lastIncoming": {
+          "at": "2026-12-09T09:20:00.000Z",
+          "id": "msg:telegram|telegram:4400000001/7"
+        },
+        "mine": "msg:telegram|telegram:4400000001/7",
+        "ref": "chat:telegram|4400000001",
+        "signals": {
+          "readReceipts": false,
+          "typing": false
+        },
+        "takes": null,
+        "unread": 0
+      },
+      {
+        "last": {
+          "at": "2026-12-09T09:13:00.000Z",
+          "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3"
+        },
+        "lastIncoming": {
+          "at": "2026-12-09T09:13:00.000Z",
+          "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3"
+        },
+        "mine": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/2",
+        "ref": "chat:whatsapp|33600000001@s.whatsapp.net",
+        "signals": {
+          "readReceipts": false,
+          "typing": false
+        },
+        "takes": {
+          "edit": {
+            "maxAgeS": 900
+          },
+          "file": true,
+          "mentions": false,
+          "reaction": true,
+          "readReceipts": true,
+          "reply": true,
+          "typing": true,
+          "unsend": {
+            "maxAgeS": 172800
+          }
+        },
+        "unread": 1
+      }
+    ],
+    "name": "Ben",
+    "networkReach": {
+      "state": "unknown"
+    },
+    "open": null,
+    "person": "person:ben",
+    "personNotify": {
+      "notify": null,
+      "person": "person:ben"
+    },
+    "picture": {
+      "id": "p_ben"
+    },
+    "ref": null,
+    "sendVia": [
+      "chat:telegram|4400000001",
+      "chat:whatsapp|33600000001@s.whatsapp.net"
+    ]
+  },
+  "draft": null,
+  "earlier": null,
+  "isStart": true,
+  "later": null,
+  "resume": "eyJjaGF0OnRlbGVncmFtfDQ0MDAwMDAwMDEiOnsiYXQiOiIyMDI2LTEyLTA5VDA5OjIwOjAwLjAwMFoiLCJpZCI6InRlbGVncmFtOjQ0MDAwMDAwMDEvNyJ9LCJjaGF0OndoYXRzYXBwfDMzNjAwMDAwMDAxQHMud2hhdHNhcHAubmV0Ijp7ImF0IjoiMjAyNi0xMi0wOVQwOToxMzowMC4wMDBaIiwiaWQiOiJ3aGF0c2FwcDozMzYwMDAwMDAwMUBzLndoYXRzYXBwLm5ldC8zIn19",
+  "messages": [
+    {
+      "at": "2026-12-09T09:20:00.000Z",
+      "call": null,
+      "chat": "chat:telegram|4400000001",
+      "deleted": null,
+      "delivery": null,
+      "edited": null,
+      "files": [],
+      "fromMe": false,
+      "hidden": false,
+      "id": "msg:telegram|telegram:4400000001/7",
+      "kind": "text",
+      "link": null,
+      "reactions": [],
+      "replyTo": null,
+      "sender": {
+        "name": "Ben",
+        "picture": {
+          "id": "p_ben"
+        },
+        "ref": "person:ben"
+      },
+      "sentByCard": null,
+      "sticker": null,
+      "text": "On my way",
+      "voice": null
+    },
+    {
+      "at": "2026-12-09T09:13:00.000Z",
+      "call": null,
+      "chat": "chat:whatsapp|33600000001@s.whatsapp.net",
+      "deleted": null,
+      "delivery": null,
+      "edited": null,
+      "files": [],
+      "fromMe": false,
+      "hidden": false,
+      "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3",
+      "kind": "sticker",
+      "link": null,
+      "reactions": [],
+      "replyTo": null,
+      "sender": {
+        "name": "Ben",
+        "picture": {
+          "id": "p_ben"
+        },
+        "ref": "person:ben"
+      },
+      "sentByCard": null,
+      "sticker": {
+        "alt": "😊",
+        "animated": true,
+        "format": "lottie",
+        "token": "cf_token"
+      },
+      "text": "",
+      "voice": null
+    },
+    {
+      "at": "2026-12-09T09:12:00.000Z",
+      "call": null,
+      "chat": "chat:whatsapp|33600000001@s.whatsapp.net",
+      "deleted": null,
+      "delivery": null,
+      "edited": null,
+      "files": [
+        {
+          "kind": "photo",
+          "mime": "image/jpeg",
+          "name": "IMG_1.jpg",
+          "present": true,
+          "size": 182000,
+          "token": "cf_token"
+        }
+      ],
+      "fromMe": false,
+      "hidden": false,
+      "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/2",
+      "kind": "photo",
+      "link": {
+        "description": "A table for two",
+        "image": "cf_token",
+        "title": "Chez Made-up",
+        "url": "https://example.com"
+      },
+      "reactions": [],
+      "replyTo": null,
+      "sender": {
+        "name": "Ben",
+        "picture": {
+          "id": "p_ben"
+        },
+        "ref": "person:ben"
+      },
+      "sentByCard": null,
+      "sticker": null,
+      "text": "See you at dinner at 8",
+      "voice": null
+    },
+    {
+      "at": "2026-12-09T09:10:00.000Z",
+      "call": null,
+      "chat": "chat:whatsapp|33600000001@s.whatsapp.net",
+      "deleted": null,
+      "delivery": null,
+      "edited": null,
+      "files": [],
+      "fromMe": true,
+      "hidden": false,
+      "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/1",
+      "kind": "text",
+      "link": null,
+      "reactions": [],
+      "replyTo": null,
+      "sender": null,
+      "sentByCard": "dec_00000000000c",
+      "sticker": null,
+      "text": "Dinner on friday?",
+      "voice": null
+    },
+    {
+      "at": "2026-12-09T09:05:00.000Z",
+      "call": null,
+      "chat": "chat:whatsapp|33600000001@s.whatsapp.net",
+      "deleted": null,
+      "delivery": null,
+      "edited": null,
+      "files": [
+        {
+          "kind": "voice",
+          "mime": "audio/ogg",
+          "present": true,
+          "token": "cf_token"
+        }
+      ],
+      "fromMe": false,
+      "hidden": false,
+      "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/0",
+      "kind": "voice",
+      "link": null,
+      "reactions": [],
+      "replyTo": null,
+      "sender": {
+        "name": "Ben",
+        "picture": {
+          "id": "p_ben"
+        },
+        "ref": "person:ben"
+      },
+      "sentByCard": null,
+      "sticker": null,
+      "text": "",
+      "voice": {
+        "durationMs": null,
+        "state": "ready",
+        "transcript": "On arrive dans 10 minutes"
+      }
+    }
+  ],
+  "readThrough": {
+    "delivered": null,
+    "mine": null,
+    "theirs": null
+  }
+}

@@ -1,0 +1,118 @@
+import { describe, expect, it, spyOn } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { captureOf, Reporting } from "./developer-reporting";
+
+const id = crypto.randomUUID();
+const start = 100;
+const errors = Reporting.parse({ diagnostics: [id, start] });
+const usage = Reporting.parse({ analytics: [id, start] });
+
+describe("developer reporting", (): void => {
+  it("no consent, wrong channel, old or malformed reports never leave", (): void => {
+    expect(captureOf(undefined, "crash", start)).toBeUndefined();
+    expect(captureOf(usage, "app_error", start)).toBeUndefined();
+    expect(captureOf(errors, "messages_searched", start)).toBeUndefined();
+    expect(captureOf(errors, "crash", start - 1)).toBeUndefined();
+    expect(captureOf(errors, "hang", Number.NaN)).toBeUndefined();
+    expect(
+      Reporting.safeParse({ analytics: ["private words", start] }).success
+    ).toBe(false);
+    expect(
+      Reporting.safeParse({ ...usage, message: "private words" }).success
+    ).toBe(false);
+  });
+
+  it("only PostHog privacy fields, a random ID and fixed event categories cross the boundary", (): void => {
+    const common = Object.fromEntries([
+      ["$app_version", "development"],
+      ["distinct_id", id],
+      ["$geoip_disable", true],
+      ["$ip", "0.0.0.0"],
+      ["$process_person_profile", false],
+    ]);
+    expect(captureOf(usage, "life_asked", start)).toStrictEqual({
+      event: "life_asked",
+      properties: common,
+    });
+    const diagnostic = captureOf(errors, "crash", start);
+    expect(diagnostic?.event).toBe("$exception");
+    expect(diagnostic?.properties).toStrictEqual(
+      Object.fromEntries([
+        ...Object.entries(common),
+        ["$exception_fingerprint", "crash"],
+        [
+          "$exception_list",
+          [
+            {
+              type: "crash",
+              value: "crash",
+              mechanism: { handled: false, type: "generic" },
+            },
+          ],
+        ],
+      ])
+    );
+  });
+});
+
+const readSender = async (
+  dir: string
+): Promise<typeof import("./developer-reporting")> => {
+  await Bun.build({
+    entrypoints: [join(import.meta.dir, "developer-reporting.ts")],
+    target: "bun",
+    outdir: dir,
+    define: Object.fromEntries([
+      ["LIFE_POSTHOG_PROJECT", '"phc_fixture"'],
+      ["Bun.env.NODE_ENV", '"production"'],
+      ["process.env.LIFE_NOW", '""'],
+      ["process.env.LIFE_REPLAY_CLOCK", '""'],
+    ]),
+  });
+  return import(join(dir, "developer-reporting.js"));
+};
+
+const reportAcrossRevocation = async (dir: string): Promise<void> => {
+  const sender = await readSender(dir);
+  const settings = join(dir, "settings.json");
+  await Bun.write(
+    settings,
+    JSON.stringify({ reporting: usage, privateText: "secret" })
+  );
+  sender.reportToDeveloper(dir, "life_asked", start);
+  await sender.drainReporting();
+  await Bun.write(settings, "{}");
+  sender.reportToDeveloper(dir, "life_asked", start + 1);
+  await sender.drainReporting();
+};
+
+describe("release reporting", (): void => {
+  it("the EU sender absorbs offline failures and rereads consent after revocation", async (): Promise<void> => {
+    const dir = await mkdtemp(join(tmpdir(), "reporting-"));
+    const offline = spyOn(globalThis, "fetch").mockRejectedValue(
+      new Error("offline")
+    );
+    try {
+      await reportAcrossRevocation(dir);
+      expect(offline.mock.calls).toStrictEqual([
+        [
+          "https://eu.i.posthog.com/i/v0/e/",
+          expect.objectContaining({
+            redirect: "error",
+            credentials: "omit",
+            method: "POST",
+            body: JSON.stringify({
+              ...captureOf(usage, "life_asked", start),
+              ...Object.fromEntries([["api_key", "phc_fixture"]]),
+            }),
+          }),
+        ],
+      ]);
+    } finally {
+      offline.mockRestore();
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+});

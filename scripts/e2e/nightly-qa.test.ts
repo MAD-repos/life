@@ -1,0 +1,169 @@
+import { describe, expect, test as it } from "bun:test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { testWorkspace } from "../shared/test-workspace";
+import type { NightlyRecord } from "./nightly-qa";
+import {
+  hasNightlyFailedAt,
+  lastPassedDemoSha,
+  nightlyArgs,
+  perfBudgetWarningsOf,
+  readNightlyLog,
+  runCmd,
+  shouldRunDemo,
+} from "./nightly-qa";
+
+describe("nightly-qa 1", () => {
+  it("e2e:demo runs on first nightly or when phone, agent service, or host code changed since last green demo", () => {
+    expect(shouldRunDemo(null, [])).toBe(true);
+    expect(
+      shouldRunDemo("abc123", [
+        "apps/server/src/memory/reads/words.ts",
+        "docs/operations.md",
+      ])
+    ).toBe(false);
+    expect(shouldRunDemo("abc123", ["apps/ios/Life/App.swift"])).toBe(true);
+    expect(
+      shouldRunDemo("abc123", ["apps/server/src/agent-service/life-entry.ts"])
+    ).toBe(true);
+    expect(
+      shouldRunDemo("abc123", ["apps/server/src/host/http/server.ts"])
+    ).toBe(true);
+  });
+});
+
+describe("nightly-qa 2", () => {
+  it("readNightlyLog and lastPassedDemoSha ignore malformed lines and find latest demo SHA", () => {
+    using ws = testWorkspace();
+    const file = join(ws.path, "nightly.jsonl");
+    writeFileSync(
+      file,
+      [
+        JSON.stringify({
+          at: "2026-12-08T03:30:00Z",
+          demoSha: "aaa111",
+          ok: true,
+          sha: "aaa111",
+          steps: {},
+        }),
+        "not-json",
+        JSON.stringify({
+          at: "2026-12-09T03:30:00Z",
+          ok: true,
+          sha: "bbb222",
+          steps: {},
+        }),
+      ].join("\n")
+    );
+    const records = readNightlyLog(file);
+    expect(records).toHaveLength(2);
+    expect(lastPassedDemoSha(records)).toBe("aaa111");
+  });
+});
+
+describe("nightly-qa 3", () => {
+  it("release-exact-sha-e2e-required: only the latest same-SHA nightly failure vetoes release", () => {
+    const record = (sha: string, isOk: boolean) => ({
+      sha,
+      ok: isOk,
+      at: "2030-01-01",
+      steps: {},
+    });
+    expect(hasNightlyFailedAt([], "a")).toBe(false);
+    expect(hasNightlyFailedAt([record("b", false)], "a")).toBe(false);
+    expect(
+      hasNightlyFailedAt([record("a", true), record("a", false)], "a")
+    ).toBe(true);
+    expect(
+      hasNightlyFailedAt([record("a", false), record("a", true)], "a")
+    ).toBe(false);
+  });
+});
+
+const BASE_CHECK_SEC = 180;
+const BASE_SUM_SEC = 560;
+const SAMPLE_STEP_SEC = 5;
+const SAMPLE_COUNT = 4;
+const STEADY_CHECK_SEC = 200;
+const STEADY_SUM_SEC = 590;
+const OVER_CEILING_CHECK_SEC = 500;
+const OVER_CEILING_SUM_SEC = 800;
+const JUMP_CHECK_SEC = 270;
+const JUMP_SUM_SEC = 700;
+const EXPECTED_PAIR = 2;
+
+describe("nightly-qa speed budget", () => {
+  const passRun = (
+    checkFullSeconds: number,
+    testSumSeconds: number
+  ): NightlyRecord => ({
+    at: "2030-01-01",
+    ok: true,
+    sha: "aaa",
+    steps: { "check --full": { code: 0, seconds: checkFullSeconds } },
+    testSumSeconds,
+  });
+
+  it("alerts on hard ceilings and rolling 7-run median jumps without false alarms on steady runs", () => {
+    const steady = Array.from(
+      { length: SAMPLE_COUNT },
+      (_unused, index): NightlyRecord =>
+        passRun(
+          BASE_CHECK_SEC + index * SAMPLE_STEP_SEC,
+          BASE_SUM_SEC + index * SAMPLE_STEP_SEC
+        )
+    );
+    expect(
+      perfBudgetWarningsOf(
+        { checkFullSeconds: STEADY_CHECK_SEC, testSumSeconds: STEADY_SUM_SEC },
+        steady
+      )
+    ).toStrictEqual([]);
+    expect(
+      perfBudgetWarningsOf(
+        {
+          checkFullSeconds: OVER_CEILING_CHECK_SEC,
+          testSumSeconds: OVER_CEILING_SUM_SEC,
+        },
+        []
+      )
+    ).toHaveLength(EXPECTED_PAIR);
+    const jumped = perfBudgetWarningsOf(
+      { checkFullSeconds: JUMP_CHECK_SEC, testSumSeconds: JUMP_SUM_SEC },
+      steady
+    );
+    expect(jumped).toHaveLength(EXPECTED_PAIR);
+    expect(jumped[0]).toContain("7-run median");
+    expect(jumped[1]).toContain("7-run median");
+  });
+});
+
+describe("nightly-qa launch", () => {
+  it("nightly-qa-no-shell-secrets: launch uses an explicit path and no shell initialization", () => {
+    expect(nightlyArgs("/example/bin/bun")).toStrictEqual([
+      "/usr/bin/env",
+      "PATH=/example/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+      "/example/bin/bun",
+      "scripts/e2e/nightly-qa.ts",
+      "run",
+    ]);
+  });
+  it("nightly-qa-no-child-secrets: the step subprocess does not inherit unrelated environment variables", async () => {
+    using ws = testWorkspace();
+    Bun.env.NIGHTLY_QA_FIXTURE = "synthetic";
+    try {
+      const result = await runCmd(
+        [
+          process.execPath,
+          "-e",
+          "console.log('NIGHTLY_QA_FIXTURE' in process.env)",
+        ],
+        ws.path
+      );
+      expect(result.code).toBe(0);
+      expect(result.output.trim()).toBe("false");
+    } finally {
+      Reflect.deleteProperty(Bun.env, "NIGHTLY_QA_FIXTURE");
+    }
+  });
+});

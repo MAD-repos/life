@@ -1,0 +1,37 @@
+{
+  "matters": [
+    {
+      "endedAt": "2026-10-06T10:00:00.000Z",
+      "id": "matter_eeeeeeeeeeee",
+      "lastStepAt": "2026-10-05T10:00:00.000Z",
+      "name": "Fix the gate",
+      "openedAt": "2026-10-05T10:00:00.000Z",
+      "outcome": "closing",
+      "status": "closing",
+      "control": "life",
+      "deepLink": "life://open?kind=matter&ref=matter_eeeeeeeeeeee",
+      "needsYou": false,
+      "pendingOwnerRequestCount": 0
+    },
+    {
+      "endedAt": "2026-10-03T10:00:00.000Z",
+      "id": "matter_dddddddddddd",
+      "lastStepAt": "2026-10-01T10:00:00.000Z",
+      "name": "Return the old drill",
+      "openedAt": "2026-10-01T10:00:00.000Z",
+      "outcome": "dropped",
+      "project": {
+        "id": "old-shop",
+        "name": "Old shop",
+        "status": "done"
+      },
+      "projects": ["Old shop"],
+      "status": "done",
+      "control": "life",
+      "deepLink": "life://open?kind=matter&ref=matter_dddddddddddd",
+      "needsYou": false,
+      "pendingOwnerRequestCount": 0
+    }
+  ],
+  "version": "f5e0fb03fd8cd607"
+}

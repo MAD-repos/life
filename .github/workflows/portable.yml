@@ -1,0 +1,42 @@
+name: Portable runner
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - .github/workflows/portable.yml
+      - scripts/gates/run-step*.ts
+      - scripts/gates/check-trees*.ts
+      - bun.lock
+      - package.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portable-main
+  cancel-in-progress: true
+
+jobs:
+  ubuntu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          bun install --frozen-lockfile --ignore-scripts
+      - name: Check the live GNU process table
+        run: |
+          bun -e '
+            import { PS_COMMAND, parseProcessTable } from "./scripts/gates/run-step";
+            const ps = Bun.spawnSync([...PS_COMMAND], { env: { ...process.env, LC_ALL: "C" } });
+            if (!ps.success || !parseProcessTable(ps.stdout.toString()).some(row => row.pid === process.pid)) {
+              throw new Error("Current process missing from parsed GNU ps output");
+            }'
+      - run: bun test --isolate scripts/gates/run-step.test.ts scripts/gates/check-trees.test.ts

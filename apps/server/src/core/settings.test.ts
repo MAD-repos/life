@@ -1,12 +1,12 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Preferences } from "./preferences";
 import {
   readBackfillEngine,
+  readMessagingSignals,
   readSettings,
-  rereadSettings,
   SETTINGS,
   Settings,
   setSettings,
@@ -19,20 +19,33 @@ test("a corrupt settings file throws instead of switching engine; a missing one 
   expect(readSettings(path)).toEqual({
     agentReportSenders: [],
     memoryLanguage: "English",
+    messaging: { readReceipts: {}, typing: {} },
     sources: [],
   });
   writeFileSync(path, '{"engine": "co');
   expect(() => readSettings(path)).toThrow();
 });
 
-// asks-answerer-retired (9 Dec 2026): a settings file still naming the retired asks answerer parses, the key dropped.
-test("asks-answerer-retired: a stored `desk.asksAnsweredBy` is dropped at the read, never refused", () => {
-  const path = join(mkdtempSync(join(tmpdir(), "life-settings-")), "s.json");
-  writeFileSync(
-    path,
-    JSON.stringify({ desk: { asksAnsweredBy: "t3-test", runtimes: {} } })
-  );
-  expect(readSettings(path).desk).toEqual({ runtimes: {} });
+// asks-answerer-retired (9 Dec 2026; rebuild, 10 Dec): the retired keys (the asks answerer, automatic assignment pace, the
+// relationship reads, voice's own backup switch) are no longer read; the strict schema refuses a file still holding one,
+// and the rebuild's one migration drops them (docs/plans/2026-12-10-rebuild-data-changes.md).
+test("settings-refuses-retired-keys / asks-answerer-retired: a retired key refuses the whole settings file", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-settings-"));
+  for (const [i, retired] of [
+    { agentService: { asksAnsweredBy: "t3-test", runtimes: {} } },
+    { agentService: { handOut: { aDay: 3, cardsWaiting: 5 } } },
+    { personal: { personas: {}, relationshipReads: {} } },
+    { voice: { backups: true, speakers: false } },
+    { agents: {} },
+    { notifications: {} },
+    { aura: {} },
+  ].entries()) {
+    const path = join(dir, `${i}.json`);
+    const text = JSON.stringify({ engine: "codex", ...retired });
+    writeFileSync(path, text);
+    expect(() => readSettings(path)).toThrow();
+    expect(Bun.file(path).size).toBe(Buffer.byteLength(text));
+  }
 });
 
 test("setSettings changes one part and keeps the others", () => {
@@ -86,47 +99,49 @@ test("the renamed settings parse, and the old names are refused", () => {
   }
 });
 
-test("the historical GitHub allowlist remains readable in settings", () => {
-  expect(Settings.parse({ githubRepos: ["acme/app"] }).githubRepos).toEqual([
-    "acme/app",
-  ]);
-});
-
-test("a settings file that still holds a retired key (the hand-out pace, the relationship reads) parses, without it", () => {
-  const path = join(mkdtempSync(join(tmpdir(), "life-settings-")), "s.json");
-  writeFileSync(
-    path,
-    JSON.stringify({
-      desk: { handOut: { aDay: 3, cardsWaiting: 5 } },
-      personal: { personas: {}, relationshipReads: {} },
-    })
-  );
-  const read = readSettings(path);
-  expect(read.desk).toEqual({ runtimes: {} });
-  expect(read.personal).toEqual({ personas: {} });
-});
-
-test("dropping retired keys never mends a malformed file: a non-object part is still refused", () => {
+test("a malformed file is refused: a non-object part", () => {
   const dir = mkdtempSync(join(tmpdir(), "life-settings-"));
-  for (const [i, bad] of [{ desk: true }, { personal: [] }, []].entries()) {
+  for (const [i, bad] of [
+    { agentService: true },
+    { personal: [] },
+    [],
+  ].entries()) {
     const path = join(dir, `${i}.json`);
     writeFileSync(path, JSON.stringify(bad));
     expect(() => readSettings(path)).toThrow();
   }
 });
 
-test("a process that outlives a settings change reads the file again after rereadSettings", () => {
+test("settings-cross-process-freshness: a process reads changes without invalidation", () => {
   const before = readSettings();
   try {
     setSettings({ engine: "claude" });
+    const unchanged = settings();
+    expect(settings()).toBe(unchanged);
     // The file changes behind this process's back, as setup's own `init` process changes it.
-    writeSettings(SETTINGS, { ...readSettings(), engine: "codex" });
-    expect(settings().engine).toBe("claude");
-    rereadSettings();
+    const child = Bun.spawnSync([
+      process.execPath,
+      "-e",
+      `
+      import { writeFileSync, renameSync } from "node:fs";
+      const path = ${JSON.stringify(SETTINGS)};
+      writeFileSync(path + ".next", ${JSON.stringify(JSON.stringify({ ...before, engine: "codex" }))});
+      renameSync(path + ".next", path);
+    `,
+    ]);
+    expect(child.exitCode).toBe(0);
+
     expect(settings().engine).toBe("codex");
+    writeFileSync(SETTINGS, "{");
+    expect(() => settings()).toThrow();
+    writeSettings(SETTINGS, { engine: "invalid" });
+    expect(() => settings()).toThrow();
+    rmSync(SETTINGS);
+    expect(settings().engine).toBeUndefined();
+    writeSettings(SETTINGS, { engine: "claude" });
+    expect(settings().engine).toBe("claude");
   } finally {
-    setSettings({ engine: before.engine ?? null });
-    rereadSettings();
+    writeSettings(SETTINGS, before);
   }
 });
 
@@ -166,11 +181,29 @@ test("the backfill runs on his engine unless he names another", () => {
   }
 });
 
-test("voice's own backup switch is retired: an older file's `voice.backups` is dropped at read", () => {
-  const path = join(mkdtempSync(join(tmpdir(), "life-settings-")), "s.json");
-  writeFileSync(
-    path,
-    JSON.stringify({ voice: { backups: true, speakers: false } })
-  );
-  expect(readSettings(path).voice).toEqual({ speakers: false });
+// messaging-defaults-in-schema (owner, 9 Dec 2026): every key of the messaging block keeps its default in the schema alone.
+test("settings-external-write: same-size in-place edits and repeated corrupt reads never return stale values", () => {
+  const before = readSettings();
+  try {
+    writeFileSync(SETTINGS, JSON.stringify({ budget: { monthlyUsd: 40 } }));
+    expect(settings().budget?.monthlyUsd).toBe(40);
+    writeFileSync(SETTINGS, JSON.stringify({ budget: { monthlyUsd: 50 } }));
+    expect(settings().budget?.monthlyUsd).toBe(50);
+    writeFileSync(SETTINGS, "{");
+    expect(() => settings()).toThrow();
+    expect(() => settings()).toThrow();
+  } finally {
+    writeSettings(SETTINGS, before);
+  }
+});
+
+test("his read receipts switch is read again once settings.json is rewritten", () => {
+  const before = readSettings().messaging;
+  try {
+    expect(readMessagingSignals("line").readReceipts).toBe(false);
+    setSettings({ messaging: { ...before, readReceipts: { line: true } } });
+    expect(readMessagingSignals("line").readReceipts).toBe(true);
+  } finally {
+    setSettings({ messaging: before });
+  }
 });

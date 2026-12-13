@@ -1,8 +1,10 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { filesIn, linesOf } from "./files";
+import { reportToDeveloper } from "./developer-reporting";
+import { linesOf } from "./file-lines";
+import { filesIn } from "./files";
+import { ROLE_ASKERS } from "./life-names";
 import { logWriter } from "./log-line";
-import { ROLE_ASKERS } from "./names";
 import { LIFE_STATE_DIR } from "./paths";
 
 // One structured event log for everything Life does, so any failure can be traced for a year (the nightly drops older days):
@@ -20,32 +22,33 @@ type LogKind =
   | "matter.stale_write"
   | "matter.sweep"
   | "calendar.write"
-  | "decision.push_accepted"
-  | "decision.answered"
-  | "decision.asked"
-  | "decision.withdrawn"
-  | "desk.arrivals"
-  | "desk.asks"
-  | "desk.change"
-  | "desk.close_deferred"
-  | "desk.complaints"
-  | "desk.fold"
-  | "desk.gate"
-  | "desk.hand_out"
-  | "desk.imports"
-  | "desk.intention"
-  | "desk.move"
-  | "desk.net"
-  | "desk.queued"
-  | "desk.runtime"
-  | "desk.runtime_fallback"
-  | "desk.session_open"
-  | "desk.session_taken_back"
-  | "desk.life_work"
-  | "desk.t3"
-  | "desk.store_step"
-  | "desk.step_recovered"
-  | "desk.turn"
+  | "chat.act"
+  | "requestForOwner.push_accepted"
+  | "requestForOwner.answered"
+  | "requestForOwner.asked"
+  | "requestForOwner.withdrawn"
+  | "agent-service.arrivals"
+  | "agent-service.asks"
+  | "agent-service.change"
+  | "agent-service.close_deferred"
+  | "agent-service.complaints"
+  | "agent-service.fold"
+  | "agent-service.gate"
+  | "agent-service.hand_out"
+  | "agent-service.imports"
+  | "agent-service.intention"
+  | "agent-service.move"
+  | "agent-service.net"
+  | "agent-service.queued"
+  | "agent-service.runtime"
+  | "agent-service.runtime_fallback"
+  | "agent-service.session_open"
+  | "agent-service.session_taken_back"
+  | "agent-service.life_work"
+  | "agent-service.t3"
+  | "agent-service.store_step"
+  | "agent-service.step_recovered"
+  | "agent-service.turn"
   | "draft.send"
   | "email.sent"
   | "file.read"
@@ -169,6 +172,12 @@ export async function timedLocalModel<T>(
 /** One line of Life's: to the day file of its own instant. */
 export function log(kind: LogKind, fields: Record<string, unknown> = {}) {
   lifeLine(kind, fields);
+  if (kind === "run.error") {
+    reportToDeveloper(
+      LIFE_STATE_DIR,
+      fields.step === "crash" ? "host_crash" : "run_error"
+    );
+  }
 }
 
 /** Whether a connector call came from one of his agents: its grant has an agent claim that is not a role's (`mcp.call`'s `agent`). */

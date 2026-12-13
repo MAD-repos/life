@@ -1,0 +1,4257 @@
+{
+  "requestsForOwner": [
+    {
+      "asker": "Claude Code",
+      "clips": [],
+      "context": "Hélène asked twice, the last time on Thursday. The lease ends on 31 December.",
+      "deadline": "2026-11-19T18:00:00",
+      "group": "agent question",
+      "likelyPeople": [],
+      "links": ["https://agents.example.test/s/1"],
+      "session": "https://agents.example.test/s/1",
+      "matter": {
+        "id": "matter_lease",
+        "name": "Lease renewal, rue des Carmes"
+      },
+      "onSilence": "go",
+      "options": [
+        {
+          "id": "start",
+          "label": "Start the plan",
+          "role": "start",
+          "icon": "start"
+        },
+        {
+          "id": "decline",
+          "label": "Not this plan",
+          "role": "decline",
+          "icon": "no"
+        }
+      ],
+      "pushId": "push_dec_plan",
+      "question": "I draft your reply, ask you before sending, then watch for her answer. Go?",
+      "ref": "dec_plan",
+      "ridesOn": {
+        "matterIds": ["matter_lease"],
+        "matters": 1,
+        "observations": 14,
+        "pages": 0
+      },
+      "title": "Get the lease signed and back to Hélène Aubert",
+      "openingPart": "now",
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "Claude Code",
+      "clips": [],
+      "confirm": [
+        {
+          "asker": "life",
+          "clips": [],
+          "context": "The same number is in his mail, and the chat opens with that name.\n\n> Mon numéro pro : 06 39 98 01 23\n\n*Hélène Aubert, mail, 9 Nov*",
+          "group": "guessed person",
+          "likelyPeople": [],
+          "links": [],
+          "matter": {
+            "id": "matter_lease",
+            "name": "Lease renewal, rue des Carmes"
+          },
+          "networkIdentity": {
+            "chat": "33639980123@s.whatsapp.net",
+            "handle": "+33 6 39 98 01 23",
+            "network": "WhatsApp",
+            "newest": {
+              "at": "2026-11-17T09:14:00",
+              "by": "Hélène A.",
+              "text": "Bonjour, c’est Idris. Le prix du fournisseur arrive vendredi."
+            },
+            "openUrl": "https://wa.me/33639980123",
+            "shownName": "Hélène A."
+          },
+          "options": [
+            {
+              "id": "this-is",
+              "label": "Yes"
+            },
+            {
+              "id": "not-this-person",
+              "label": "No"
+            },
+            {
+              "id": "same-person",
+              "label": "Someone else…",
+              "takes": "person"
+            }
+          ],
+          "pushId": "push_guess_helene",
+          "question": "Is this Hélène Aubert?",
+          "ref": "guess_helene",
+          "ridesOn": {
+            "matterIds": ["matter_lease"],
+            "matters": 1,
+            "observations": 14,
+            "pages": 0
+          },
+          "title": "A name Life can’t place: “Hélène A.”, on WhatsApp",
+          "openingPart": "questions",
+          "cardVersion": "0000000000000000"
+        }
+      ],
+      "context": "She asked on Thursday whether it was signed. It is.",
+      "deadline": "2026-11-19T18:00:00",
+      "draft": {
+        "channel": "whatsapp",
+        "quoted": {
+          "sender": "Hélène Aubert",
+          "text": "Bonjour, avez-vous pu signer le bail ?"
+        },
+        "text": "Bonjour Hélène, oui, c’est signé. Je vous l’envoie ce soir en PDF. Bonne journée !",
+        "to": "Hélène Aubert"
+      },
+      "group": "agent question",
+      "likelyPeople": [],
+      "links": ["https://agents.example.test/s/1"],
+      "session": "https://agents.example.test/s/1",
+      "matter": {
+        "id": "matter_lease",
+        "name": "Lease renewal, rue des Carmes"
+      },
+      "networkIdentity": {
+        "chat": "33600000001@s.whatsapp.net",
+        "handle": "+33600000001",
+        "network": "WhatsApp",
+        "newest": {
+          "at": "2026-11-12T10:00:00",
+          "by": "Hélène Aubert",
+          "text": "Bonjour, avez-vous pu signer le bail ?"
+        },
+        "openUrl": "https://wa.me/33600000001",
+        "shownName": "Hélène A."
+      },
+      "onSilence": "no",
+      "options": [
+        {
+          "id": "send",
+          "label": "Send",
+          "outgoing": true,
+          "icon": "send"
+        },
+        {
+          "id": "no",
+          "label": "Don’t send",
+          "icon": "no"
+        }
+      ],
+      "pushId": "push_dec_send",
+      "question": "Send this to ~ Hélène A.?",
+      "ref": "dec_send",
+      "ridesOn": {
+        "matterIds": ["matter_lease"],
+        "matters": 1,
+        "observations": 14,
+        "pages": 0
+      },
+      "title": "Tell Hélène the signed lease is on its way",
+      "openingPart": "now",
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "Claude Code",
+      "clips": [],
+      "context": "Camille asked Friday or Saturday. Chez Odile holds a table for six until Thursday evening.",
+      "deadline": "2026-11-20T12:00:00",
+      "group": "agent question",
+      "likelyPeople": [],
+      "links": [],
+      "matter": {
+        "id": "matter_table",
+        "name": "Table for Mum’s 60th"
+      },
+      "onMatters": [
+        {
+          "id": "matter_table",
+          "name": "Table for Mum’s 60th"
+        }
+      ],
+      "onSilence": "odile",
+      "options": [
+        {
+          "id": "odile",
+          "label": "Chez Odile, Friday",
+          "icon": "place"
+        },
+        {
+          "id": "odile-sat",
+          "label": "Saturday noon",
+          "icon": "date"
+        },
+        {
+          "id": "home",
+          "label": "At home",
+          "icon": "place"
+        }
+      ],
+      "pushId": "push_dec_long",
+      "question": "Where should Mum’s lunch be?",
+      "ref": "dec_long",
+      "ridesOn": {
+        "matterIds": ["matter_table"],
+        "matters": 1,
+        "observations": 14,
+        "pages": 0
+      },
+      "said": {
+        "at": "2026-11-14T18:00:00",
+        "by": "Camille Vance",
+        "channel": "whatsapp",
+        "text": "On fait ça chez Odile ? Vendredi 27 ou samedi 28 ?",
+        "to": "Sam"
+      },
+      "title": "Where Mum’s lunch should be",
+      "openingPart": "now",
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "about": ["Bastien Morel"],
+      "asker": "life",
+      "clips": [],
+      "context": null,
+      "group": "name",
+      "likelyPeople": [],
+      "links": [],
+      "matter": {
+        "id": "matter_nora",
+        "name": "Quote for Nora Keller"
+      },
+      "onMatters": [
+        {
+          "id": "matter_nora",
+          "name": "Quote for Nora Keller"
+        }
+      ],
+      "options": [
+        {
+          "id": "this-is",
+          "label": "Someone else…",
+          "takes": "person or name",
+          "icon": "person"
+        },
+        {
+          "id": "organization",
+          "label": "Organization",
+          "icon": "organization"
+        },
+        {
+          "id": "not-relevant",
+          "label": "I don't care",
+          "icon": "hide"
+        }
+      ],
+      "pushId": "push_name_bastien",
+      "question": "Who is “Bastien Morel”?",
+      "ref": "name_bastien",
+      "ridesOn": {
+        "matterIds": ["matter_nora"],
+        "matters": 1,
+        "observations": 3,
+        "pages": 0
+      },
+      "said": {
+        "at": "2026-11-16T10:00:00",
+        "by": "Nora Keller",
+        "channel": "mail",
+        "text": "Bastien Morel m'a dit qu'il passerait jeudi pour le devis.",
+        "to": "Sam"
+      },
+      "title": "A name with no person: “Bastien Morel”",
+      "openingPart": "now",
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "Claude Code",
+      "clips": [],
+      "context": "Blue Reef holds the December place until the deposit is in.",
+      "deadline": "2026-11-23T17:00:00",
+      "doneSeenBy": "payment",
+      "group": "agent question",
+      "likelyPeople": [],
+      "links": [],
+      "matter": {
+        "id": "matter_dive",
+        "name": "Dive course, December"
+      },
+      "needs": [
+        {
+          "bank": "Kasikornbank",
+          "holder": "Blue Reef Diving Co., Ltd.",
+          "kind": "account",
+          "line": "Kasikornbank 012-3-45678-9, Blue Reef Diving Co., Ltd.",
+          "number": "012-3-45678-9",
+          "scheme": "th_account"
+        },
+        {
+          "currency": "THB",
+          "kind": "amount",
+          "line": "4,500 THB",
+          "value": 4500
+        },
+        {
+          "kind": "qr",
+          "line": "PromptPay QR from Blue Reef’s message, Tue"
+        },
+        {
+          "copy": true,
+          "kind": "text",
+          "label": "Reference",
+          "line": "Reference: DEC-DIVE-07",
+          "text": "DEC-DIVE-07"
+        }
+      ],
+      "options": [
+        {
+          "id": "paid",
+          "label": "I’ve paid",
+          "icon": "done"
+        },
+        {
+          "id": "drop",
+          "label": "Drop it",
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_dec_pay",
+      "question": "Pay the deposit by Monday?",
+      "ref": "dec_pay",
+      "ridesOn": {
+        "matterIds": ["matter_dive"],
+        "matters": 1,
+        "observations": 14,
+        "pages": 0
+      },
+      "title": "Pay the dive course deposit",
+      "openingPart": "now",
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "Claude Code",
+      "clips": [],
+      "context": "Blue Reef holds the December place until the deposit is in.",
+      "deadline": "2026-11-23T17:00:00",
+      "doneSeenBy": "payment",
+      "group": "agent question",
+      "likelyPeople": [],
+      "links": [],
+      "matter": {
+        "id": "matter_dive",
+        "name": "Dive course, December"
+      },
+      "needs": [
+        {
+          "bank": "Kasikornbank",
+          "holder": "Blue Reef Diving Co., Ltd.",
+          "kind": "account",
+          "line": "Kasikornbank 012-3-45678-9, Blue Reef Diving Co., Ltd.",
+          "number": "012-3-45678-9",
+          "scheme": "th_account"
+        },
+        {
+          "currency": "THB",
+          "kind": "amount",
+          "line": "4,500 THB",
+          "value": 4500
+        },
+        {
+          "kind": "qr",
+          "line": "QR code from their WhatsApp of Tue: 00020101021229370016A00000067701011101130066812345678530376454074500.005802TH6304ABF1",
+          "payload": "00020101021229370016A00000067701011101130066812345678530376454074500.005802TH6304ABF1",
+          "source": "their WhatsApp of Tue",
+          "asks": "4,500 THB"
+        }
+      ],
+      "options": [
+        {
+          "id": "paid",
+          "label": "I’ve paid",
+          "icon": "done"
+        },
+        {
+          "id": "drop",
+          "label": "Drop it",
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_dec_pay_qr",
+      "question": "Pay the deposit by Monday?",
+      "ref": "dec_pay_qr",
+      "ridesOn": {
+        "matterIds": ["matter_dive"],
+        "matters": 1,
+        "observations": 14,
+        "pages": 0
+      },
+      "title": "Pay the dive course deposit",
+      "openingPart": "now",
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "Claude Code",
+      "clips": [],
+      "context": "Blue Reef holds the December place until the deposit is in.",
+      "deadline": "2026-11-23T17:00:00",
+      "doneSeenBy": "tap",
+      "group": "agent question",
+      "likelyPeople": [],
+      "links": [],
+      "matter": {
+        "id": "matter_dive",
+        "name": "Dive course, December"
+      },
+      "needs": [
+        {
+          "bank": "Kasikornbank",
+          "holder": "Blue Reef Diving Co., Ltd.",
+          "kind": "account",
+          "line": "Kasikornbank 012-3-45678-9, Blue Reef Diving Co., Ltd.",
+          "number": "012-3-45678-9",
+          "scheme": "th_account"
+        },
+        {
+          "currency": "THB",
+          "kind": "amount",
+          "line": "4,500 THB",
+          "value": 4500
+        },
+        {
+          "kind": "qr",
+          "line": "QR code from their WhatsApp of Tue: 00020101021229370016A00000067701011101130066812345678530376454074800.005802TH63049282",
+          "payload": "00020101021229370016A00000067701011101130066812345678530376454074800.005802TH63049282",
+          "source": "their WhatsApp of Tue",
+          "asks": "4,800 THB",
+          "asksOther": true
+        }
+      ],
+      "options": [
+        {
+          "id": "paid",
+          "label": "I’ve paid",
+          "icon": "done"
+        },
+        {
+          "id": "drop",
+          "label": "Drop it",
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_dec_pay_qr_differs",
+      "question": "Pay the deposit by Monday?",
+      "ref": "dec_pay_qr_differs",
+      "ridesOn": {
+        "matterIds": ["matter_dive"],
+        "matters": 1,
+        "observations": 14,
+        "pages": 0
+      },
+      "title": "Pay the dive course deposit",
+      "openingPart": "now",
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "Claude Code",
+      "clips": [],
+      "context": "The invoice came by mail on Tuesday; it is due Tuesday 24.",
+      "deadline": "2026-11-24T12:00:00",
+      "doneSeenBy": "payment",
+      "group": "agent question",
+      "likelyPeople": [],
+      "links": [],
+      "matter": {
+        "id": "matter_lease",
+        "name": "Lease renewal, rue des Carmes"
+      },
+      "needs": [
+        {
+          "kind": "link",
+          "line": "Pay on Fibrenet",
+          "url": "https://billing.fibrenet.example.test/pay/INV-20931",
+          "vendor": "Fibrenet"
+        },
+        {
+          "currency": "EUR",
+          "kind": "amount",
+          "line": "39.90 €",
+          "value": 39.9
+        },
+        {
+          "copy": true,
+          "kind": "text",
+          "label": "Invoice",
+          "line": "Invoice INV-20931",
+          "text": "INV-20931"
+        }
+      ],
+      "options": [
+        {
+          "id": "paid",
+          "label": "I’ve paid",
+          "icon": "done"
+        },
+        {
+          "id": "drop",
+          "label": "Drop it",
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_dec_online",
+      "question": "Pay the internet bill online?",
+      "ref": "dec_online",
+      "ridesOn": {
+        "matterIds": ["matter_lease"],
+        "matters": 1,
+        "observations": 14,
+        "pages": 0
+      },
+      "title": "Pay the flat’s internet bill",
+      "openingPart": "now",
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "Claude Code",
+      "clips": [],
+      "context": "Blue Reef rents gear only to those who book it a week ahead.",
+      "deadline": "2026-11-25T12:00:00",
+      "group": "agent question",
+      "likelyPeople": [],
+      "links": [],
+      "matter": {
+        "id": "matter_dive",
+        "name": "Dive course, December"
+      },
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "It’s done",
+          "icon": "done"
+        },
+        {
+          "id": "not-yet",
+          "label": "Not yet",
+          "icon": "later"
+        }
+      ],
+      "pushId": "push_dec_gear",
+      "question": "Is the dive gear booked?",
+      "ref": "dec_gear",
+      "ridesOn": {
+        "matterIds": ["matter_dive"],
+        "matters": 1,
+        "observations": 14,
+        "pages": 0
+      },
+      "title": "Book the dive gear",
+      "openingPart": "now",
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "about": ["Atelier Morel"],
+      "asker": "life",
+      "clips": [],
+      "context": null,
+      "group": "name",
+      "likelyPeople": [],
+      "links": [],
+      "matter": {
+        "id": "matter_kitchen",
+        "name": "Kitchen quote, Halden house"
+      },
+      "onMatters": [
+        {
+          "id": "matter_kitchen",
+          "name": "Kitchen quote, Halden house"
+        }
+      ],
+      "options": [
+        {
+          "id": "this-is",
+          "label": "Someone else…",
+          "takes": "person or name",
+          "icon": "person"
+        },
+        {
+          "id": "organization",
+          "label": "Organization",
+          "icon": "organization"
+        },
+        {
+          "id": "not-relevant",
+          "label": "I don't care",
+          "icon": "hide"
+        }
+      ],
+      "pushId": "push_name_atelier",
+      "question": "Who is “Atelier Morel”?",
+      "ref": "name_atelier",
+      "ridesOn": {
+        "matterIds": ["matter_kitchen"],
+        "matters": 2,
+        "observations": 5,
+        "pages": 0
+      },
+      "said": {
+        "at": "2026-11-19T18:00:00",
+        "by": "Camille",
+        "channel": "whatsapp",
+        "text": "On passe à l'Atelier Morel jeudi ?",
+        "to": "Sam"
+      },
+      "title": "A name with no person: “Atelier Morel”",
+      "openingPart": "now",
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "about": ["Marc"],
+      "asker": "life",
+      "clips": [
+        {
+          "at": "2026-11-14T12:00:00",
+          "audio": {
+            "end": 21,
+            "jobId": "00000000-0000-0000-0000-0000000000C2",
+            "start": 16
+          },
+          "text": "Marc nous a trouvé une table pour huit chez Odile.",
+          "until": "2026-11-14T12:00:00",
+          "words": [
+            [0, 300, 4],
+            [350, 650, 5],
+            [700, 1000, 2],
+            [1050, 1350, 7],
+            [1400, 1700, 4],
+            [1750, 2050, 6],
+            [2100, 2400, 5],
+            [2450, 2750, 5],
+            [2800, 3100, 5],
+            [3150, 3450, 7]
+          ]
+        }
+      ],
+      "context": "Camille named him about the table.",
+      "group": "name",
+      "likelyPeople": [
+        {
+          "kind": "person",
+          "line": "Fitter, works with Idris Benali",
+          "name": "Marc Delmas",
+          "ref": "person:marc_delmas"
+        },
+        {
+          "kind": "person",
+          "line": "Camille's brother",
+          "name": "Marc Fenn",
+          "ref": "person:marc_fenn"
+        },
+        {
+          "kind": "person",
+          "line": "Partner",
+          "name": "Camille Vance",
+          "ref": "person:camille_vance",
+          "picture": {
+            "id": "0c1dd147dc5331bb52324d0ec0661d2e"
+          }
+        },
+        {
+          "kind": "person",
+          "line": "Landlord",
+          "name": "Hélène Aubert",
+          "ref": "person:helène_aubert"
+        },
+        {
+          "kind": "person",
+          "line": "Client",
+          "name": "Nora Keller",
+          "ref": "person:nora_keller",
+          "picture": {
+            "id": "9d80c65fa3d41f254bfbde4054864eba"
+          }
+        }
+      ],
+      "links": [],
+      "matter": {
+        "id": "matter_table",
+        "name": "Table for Mum’s 60th"
+      },
+      "onMatters": [
+        {
+          "id": "matter_table",
+          "name": "Table for Mum’s 60th"
+        }
+      ],
+      "options": [
+        {
+          "id": "this-is",
+          "label": "Someone else…",
+          "takes": "person or name",
+          "icon": "person"
+        },
+        {
+          "id": "organization",
+          "label": "Organization",
+          "icon": "organization"
+        },
+        {
+          "id": "not-relevant",
+          "label": "I don't care",
+          "icon": "hide"
+        }
+      ],
+      "pushId": "push_name_marc",
+      "question": "Who is “Marc”?",
+      "ref": "name_marc",
+      "ridesOn": {
+        "matters": 1,
+        "observations": 3,
+        "pages": 0
+      },
+      "said": {
+        "at": "2026-11-14T12:00:00",
+        "by": "Camille Vance",
+        "channel": "whatsapp",
+        "text": "Marc nous a trouvé une table pour huit chez Odile.",
+        "to": "Sam"
+      },
+      "title": "A name with no person: “Marc”",
+      "openingPart": "now",
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "Codex",
+      "clips": [],
+      "deadline": "2026-11-20T12:00:00",
+      "group": "agent question",
+      "likelyPeople": [],
+      "links": [],
+      "matter": {
+        "id": "matter_nora",
+        "name": "Quote for Nora Keller"
+      },
+      "options": [
+        {
+          "id": "yes",
+          "label": "Yes",
+          "icon": "done"
+        },
+        {
+          "id": "no",
+          "label": "Not yet",
+          "icon": "no"
+        }
+      ],
+      "pushId": "push_dec_7",
+      "question": "Confirm the start date with Nora?",
+      "ref": "dec_7",
+      "ridesOn": {
+        "matterIds": ["matter_nora"],
+        "matters": 1,
+        "observations": 14,
+        "pages": 0
+      },
+      "title": "Quote for Nora Keller, step 7",
+      "openingPart": "now",
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "Codex",
+      "clips": [],
+      "deadline": "2026-11-20T12:00:00",
+      "group": "agent question",
+      "likelyPeople": [],
+      "links": [],
+      "matter": {
+        "id": "matter_nora",
+        "name": "Quote for Nora Keller"
+      },
+      "options": [
+        {
+          "id": "yes",
+          "label": "Yes",
+          "icon": "done"
+        },
+        {
+          "id": "no",
+          "label": "Not yet",
+          "icon": "no"
+        }
+      ],
+      "pushId": "push_dec_8",
+      "question": "Confirm the start date with Nora?",
+      "ref": "dec_8",
+      "ridesOn": {
+        "matterIds": ["matter_nora"],
+        "matters": 1,
+        "observations": 14,
+        "pages": 0
+      },
+      "title": "Quote for Nora Keller, step 8",
+      "openingPart": "now",
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "Codex",
+      "clips": [],
+      "deadline": "2026-11-20T12:00:00",
+      "group": "agent question",
+      "likelyPeople": [],
+      "links": [],
+      "matter": {
+        "id": "matter_nora",
+        "name": "Quote for Nora Keller"
+      },
+      "options": [
+        {
+          "id": "yes",
+          "label": "Yes",
+          "icon": "done"
+        },
+        {
+          "id": "no",
+          "label": "Not yet",
+          "icon": "no"
+        }
+      ],
+      "pushId": "push_dec_9",
+      "question": "Confirm the start date with Nora?",
+      "ref": "dec_9",
+      "ridesOn": {
+        "matterIds": ["matter_nora"],
+        "matters": 1,
+        "observations": 14,
+        "pages": 0
+      },
+      "title": "Quote for Nora Keller, step 9",
+      "openingPart": "now",
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "Codex",
+      "clips": [],
+      "deadline": "2026-11-20T12:00:00",
+      "group": "agent question",
+      "likelyPeople": [],
+      "links": [],
+      "matter": {
+        "id": "matter_nora",
+        "name": "Quote for Nora Keller"
+      },
+      "options": [
+        {
+          "id": "yes",
+          "label": "Yes",
+          "icon": "done"
+        },
+        {
+          "id": "no",
+          "label": "Not yet",
+          "icon": "no"
+        }
+      ],
+      "pushId": "push_dec_10",
+      "question": "Confirm the start date with Nora?",
+      "ref": "dec_10",
+      "ridesOn": {
+        "matterIds": ["matter_nora"],
+        "matters": 1,
+        "observations": 14,
+        "pages": 0
+      },
+      "title": "Quote for Nora Keller, step 10",
+      "openingPart": "now",
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "Codex",
+      "clips": [],
+      "deadline": "2026-11-20T12:00:00",
+      "group": "agent question",
+      "likelyPeople": [],
+      "links": [],
+      "matter": {
+        "id": "matter_nora",
+        "name": "Quote for Nora Keller"
+      },
+      "options": [
+        {
+          "id": "yes",
+          "label": "Yes",
+          "icon": "done"
+        },
+        {
+          "id": "no",
+          "label": "Not yet",
+          "icon": "no"
+        }
+      ],
+      "pushId": "push_dec_11",
+      "question": "Confirm the start date with Nora?",
+      "ref": "dec_11",
+      "ridesOn": {
+        "matterIds": ["matter_nora"],
+        "matters": 1,
+        "observations": 14,
+        "pages": 0
+      },
+      "title": "Quote for Nora Keller, step 11",
+      "openingPart": "now",
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "Codex",
+      "clips": [],
+      "deadline": "2026-11-20T12:00:00",
+      "group": "agent question",
+      "likelyPeople": [],
+      "links": [],
+      "matter": {
+        "id": "matter_nora",
+        "name": "Quote for Nora Keller"
+      },
+      "options": [
+        {
+          "id": "yes",
+          "label": "Yes",
+          "icon": "done"
+        },
+        {
+          "id": "no",
+          "label": "Not yet",
+          "icon": "no"
+        }
+      ],
+      "pushId": "push_dec_12",
+      "question": "Confirm the start date with Nora?",
+      "ref": "dec_12",
+      "ridesOn": {
+        "matterIds": ["matter_nora"],
+        "matters": 1,
+        "observations": 14,
+        "pages": 0
+      },
+      "title": "Quote for Nora Keller, step 12",
+      "openingPart": "now",
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [
+        {
+          "at": "2026-11-15T09:40:00",
+          "audio": {
+            "end": 24,
+            "jobId": "00000000-0000-0000-0000-0000000000C3",
+            "start": 3
+          },
+          "text": "Alors voilà, pour la cuisine il faudrait que je repasse mesurer le mur du fond, parce que les plans ne tiennent pas compte de la gaine, et que Idris me dit que le fournisseur ne livre pas avant mi-janvier si on ne confirme pas cette semaine.",
+          "until": "2026-11-15T09:40:00",
+          "words": [
+            [0, 300, 5],
+            [350, 650, 7],
+            [700, 1000, 5],
+            [1050, 1350, 3],
+            [1400, 1700, 8],
+            [1750, 2050, 3],
+            [2100, 2400, 9],
+            [2450, 2750, 4],
+            [2800, 3100, 3],
+            [3150, 3450, 8],
+            [3500, 3800, 8],
+            [3850, 4150, 3],
+            [4200, 4500, 4],
+            [4550, 4850, 3],
+            [4900, 5200, 6],
+            [5250, 5550, 6],
+            [5600, 5900, 4],
+            [5950, 6250, 4],
+            [6300, 6600, 6],
+            [6650, 6950, 3],
+            [7000, 7300, 9],
+            [7350, 7650, 4],
+            [7700, 8000, 7],
+            [8050, 8350, 3],
+            [8400, 8700, 3],
+            [8750, 9050, 7],
+            [9100, 9400, 3],
+            [9450, 9750, 4],
+            [9800, 10100, 6],
+            [10150, 10450, 3],
+            [10500, 10800, 4],
+            [10850, 11150, 4],
+            [11200, 11500, 3],
+            [11550, 11850, 12],
+            [11900, 12200, 3],
+            [12250, 12550, 6],
+            [12600, 12900, 4],
+            [12950, 13250, 6],
+            [13300, 13600, 11],
+            [13650, 13950, 3],
+            [14000, 14300, 3],
+            [14350, 14650, 3],
+            [14700, 15000, 9],
+            [15050, 15350, 4],
+            [15400, 15700, 6],
+            [15750, 16050, 9]
+          ]
+        }
+      ],
+      "group": "voice",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "id": "this-is",
+          "label": "Someone else…",
+          "takes": "person or name",
+          "icon": "person"
+        },
+        {
+          "id": "media",
+          "label": "TV, video or music"
+        },
+        {
+          "id": "not-relevant",
+          "label": "Background voice",
+          "icon": "hide"
+        }
+      ],
+      "pushId": "push_voice_long",
+      "question": "Who is this?",
+      "ref": "voice_long",
+      "ridesOn": {
+        "matterIds": [],
+        "matters": 0,
+        "observations": 14,
+        "pages": 0
+      },
+      "title": "A voice from Sunday, 12 minutes",
+      "openingPart": "questions",
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [
+        {
+          "at": "2026-11-14T10:02:00",
+          "audio": {
+            "end": 9.2,
+            "jobId": "00000000-0000-0000-0000-0000000000C1",
+            "start": 1.2
+          },
+          "text": "On se retrouve au marché samedi, vers dix heures ?",
+          "until": "2026-11-14T10:02:00",
+          "words": [
+            [0, 300, 2],
+            [350, 650, 3],
+            [700, 1000, 9],
+            [1050, 1350, 3],
+            [1400, 1700, 7],
+            [1750, 2050, 8],
+            [2100, 2400, 5],
+            [2450, 2750, 4],
+            [2800, 3100, 7],
+            [3150, 3450, 2]
+          ]
+        },
+        {
+          "at": "2026-11-14T10:03:00",
+          "audio": {
+            "end": 24,
+            "jobId": "00000000-0000-0000-0000-0000000000C1",
+            "start": 20
+          },
+          "text": "D’accord, à samedi.",
+          "until": "2026-11-14T10:03:00",
+          "words": [[0, 300, 9], [350, 650, 2], [700, 1000, 8]]
+        },
+        {
+          "at": "2026-11-14T10:05:00",
+          "audio": {
+            "end": 43,
+            "jobId": "00000000-0000-0000-0000-0000000000C1",
+            "start": 40
+          },
+          "text": "Je t’envoie l’adresse.",
+          "until": "2026-11-14T10:05:00",
+          "words": [[0, 300, 2], [350, 650, 9], [700, 1000, 11]]
+        }
+      ],
+      "context": "Sam called the voice “Jun” twice in the same minute.",
+      "group": "voice",
+      "likelyPeople": [
+        {
+          "kind": "person",
+          "line": "Supplier, kitchen quote",
+          "name": "Idris Benali",
+          "ref": "person:idris",
+          "picture": {
+            "id": "59400481f8a16e09515dc886a44c1393"
+          }
+        }
+      ],
+      "links": [],
+      "options": [
+        {
+          "id": "this-is",
+          "label": "Someone else…",
+          "takes": "person or name",
+          "icon": "person"
+        },
+        {
+          "id": "media",
+          "label": "TV, video or music"
+        },
+        {
+          "id": "not-relevant",
+          "label": "Background voice",
+          "icon": "hide"
+        }
+      ],
+      "pushId": "push_voice_v1",
+      "question": "Who is this?",
+      "ref": "voice_v1",
+      "ridesOn": {
+        "matterIds": [],
+        "matters": 0,
+        "observations": 14,
+        "pages": 0
+      },
+      "title": "A voice from Saturday, 4 minutes with Sam",
+      "openingPart": "questions",
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "contactsCard": {
+        "handles": ["+33 6 39 98 02 14"],
+        "name": "Marc"
+      },
+      "context": "Its name and handles fit more than one person.",
+      "group": "contacts card",
+      "likelyPeople": [
+        {
+          "kind": "person",
+          "line": "Fitter, works with Idris Benali",
+          "name": "Marc Delmas",
+          "ref": "person:marc"
+        },
+        {
+          "kind": "person",
+          "line": "Camille’s brother",
+          "name": "Marc Fenn",
+          "ref": "person:marc_fenn"
+        }
+      ],
+      "links": [],
+      "options": [
+        {
+          "id": "same-person",
+          "label": "Someone else…",
+          "takes": "person",
+          "icon": "person"
+        }
+      ],
+      "pushId": "push_person:con_marc",
+      "question": "Whose contact is this?",
+      "ref": "person:con_marc",
+      "ridesOn": {
+        "matterIds": [],
+        "matters": 0,
+        "observations": 14,
+        "pages": 0
+      },
+      "title": "Place a Contacts card",
+      "openingPart": "now",
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "The same number is in his mail, and the chat opens with that name.\n\n> Mon numéro pro : 06 39 98 01 23\n\n*Idris Benali, mail, 9 Nov*",
+      "group": "guessed person",
+      "likelyPeople": [],
+      "links": [],
+      "matter": {
+        "id": "matter_kitchen",
+        "name": "Kitchen quote, Halden house"
+      },
+      "networkIdentity": {
+        "chat": "33639980123@s.whatsapp.net",
+        "handle": "+33 6 39 98 01 23",
+        "network": "WhatsApp",
+        "newest": {
+          "at": "2026-11-17T09:14:00",
+          "by": "Idris B.",
+          "text": "Bonjour, c’est Idris. Le prix du fournisseur arrive vendredi."
+        },
+        "openUrl": "https://wa.me/33639980123",
+        "shownName": "Idris B."
+      },
+      "options": [
+        {
+          "id": "this-is",
+          "label": "Yes",
+          "icon": "done"
+        },
+        {
+          "id": "same-person",
+          "label": "Someone else…",
+          "takes": "person",
+          "icon": "person"
+        },
+        {
+          "id": "not-this-person",
+          "label": "No",
+          "icon": "no"
+        }
+      ],
+      "misread": {
+        "cause": "5f0c3a9d2e7b4168",
+        "seal": "9a41c7e2b05d38f6a1c9e7d4b2f06835",
+        "shown": "c2e8a17f4d903b6e"
+      },
+      "pushId": "push_guess_idris",
+      "question": "Is this Idris Benali?",
+      "ref": "guess_idris",
+      "ridesOn": {
+        "matterIds": ["matter_kitchen"],
+        "matters": 1,
+        "observations": 14,
+        "pages": 0
+      },
+      "title": "A name Life can’t place: “Idris B.”, on WhatsApp",
+      "openingPart": "questions",
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "He wrote the price on Tuesday; nothing in the matter has changed since.\n\n> Voilà le prix du fournisseur : 4 200 € posé.\n\n*Idris Benali, Messenger, Tue 17 Nov*",
+      "group": "ending",
+      "likelyPeople": [],
+      "links": [],
+      "matter": {
+        "id": "matter_kitchen",
+        "name": "Kitchen quote, Halden house"
+      },
+      "onMatters": [
+        {
+          "id": "matter_kitchen",
+          "name": "Kitchen quote, Halden house"
+        }
+      ],
+      "options": [
+        {
+          "id": "outdated",
+          "label": "Yes, done",
+          "icon": "done"
+        },
+        {
+          "id": "false",
+          "label": "Not yet",
+          "icon": "later"
+        }
+      ],
+      "pushId": "push_end_done",
+      "question": "Is this done?",
+      "ref": "end_done",
+      "ridesOn": {
+        "matterIds": ["matter_kitchen"],
+        "matters": 1,
+        "observations": 14,
+        "pages": 0
+      },
+      "said": {
+        "at": "2026-11-17T16:00:00",
+        "by": "Idris Benali",
+        "channel": "messenger",
+        "text": "Je t’envoie le prix du fournisseur demain.",
+        "to": "Sam"
+      },
+      "since": {
+        "at": "2026-11-18T09:00:00",
+        "by": "Idris Benali",
+        "channel": "messenger",
+        "text": "Voilà le prix du fournisseur : 4 200 € posé.",
+        "to": "Sam"
+      },
+      "title": "Idris Benali owed Sam the supplier price",
+      "openingPart": "done",
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [
+        {
+          "at": "2026-11-15T18:02:00",
+          "audio": {
+            "end": 13,
+            "jobId": "00000000-0000-0000-0000-0000000000C2",
+            "start": 5
+          },
+          "text": "Je t’envoie le plan demain.",
+          "until": "2026-11-15T18:02:00",
+          "words": [
+            [0, 300, 2],
+            [350, 650, 9],
+            [700, 1000, 3],
+            [1050, 1350, 5],
+            [1400, 1700, 8]
+          ]
+        }
+      ],
+      "group": "voice",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "id": "this-is",
+          "label": "Yes",
+          "icon": "person"
+        },
+        {
+          "id": "not-this",
+          "label": "Someone else…",
+          "takes": "person or name",
+          "icon": "person"
+        },
+        {
+          "id": "media",
+          "label": "TV, video or music"
+        },
+        {
+          "id": "not-relevant",
+          "label": "Background voice",
+          "icon": "hide"
+        }
+      ],
+      "pushId": "push_voice_guess",
+      "question": "Is this Jun Watanabe?",
+      "ref": "voice_guess",
+      "ridesOn": {
+        "matterIds": [],
+        "matters": 0,
+        "observations": 14,
+        "pages": 0
+      },
+      "title": "A voice from Sunday, 8 seconds",
+      "openingPart": "questions",
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "group": "guessed person",
+      "likelyPeople": [
+        {
+          "kind": "person",
+          "name": "Idris Benali",
+          "ref": "person:idris",
+          "picture": {
+            "id": "59400481f8a16e09515dc886a44c1393"
+          }
+        },
+        {
+          "kind": "person",
+          "name": "Nora Keller",
+          "ref": "person:nora",
+          "picture": {
+            "id": "9d80c65fa3d41f254bfbde4054864eba"
+          }
+        }
+      ],
+      "links": [],
+      "options": [
+        {
+          "id": "this-is",
+          "label": "Yes",
+          "icon": "done"
+        },
+        {
+          "id": "same-person",
+          "label": "Someone else…",
+          "takes": "person",
+          "icon": "person"
+        },
+        {
+          "id": "not-this-person",
+          "label": "No",
+          "icon": "no"
+        }
+      ],
+      "pushId": "push_name_cam",
+      "question": "Is this Camille Vance?",
+      "ref": "name_cam",
+      "ridesOn": {
+        "matterIds": [],
+        "matters": 0,
+        "observations": 14,
+        "pages": 0
+      },
+      "title": "A name Life can’t place: “Cam”, on WhatsApp",
+      "context": "> Cam: on se voit samedi au marché ?\n\n*WhatsApp, Mon 9 Nov*",
+      "openingPart": "questions",
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "Camille proposed Chez Odile on Saturday; you said you would handle it.",
+      "goal": "A table for eight at Chez Odile on Friday 27th.",
+      "group": "new matter",
+      "likelyPeople": [],
+      "links": [],
+      "matter": {
+        "id": "matter_table",
+        "name": "Table for Mum’s 60th"
+      },
+      "options": [
+        {
+          "id": "start",
+          "label": "Start an agent",
+          "icon": "agent"
+        },
+        {
+          "id": "dismiss",
+          "label": "No agent",
+          "icon": "no"
+        }
+      ],
+      "pushId": "push_card_found",
+      "question": "Start an agent on this?",
+      "ref": "card_found",
+      "ridesOn": {
+        "matterIds": ["matter_table"],
+        "matters": 1,
+        "observations": 14,
+        "pages": 0
+      },
+      "said": {
+        "at": "2026-11-14T18:00:00",
+        "by": "Camille Vance",
+        "channel": "whatsapp",
+        "text": "On réserve chez Odile vendredi ?",
+        "to": "Camille Vance"
+      },
+      "title": "Life found a new matter: a table for Mum’s 60th",
+      "openingPart": "questions",
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to call the roofer back\n\n*11 Oct*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_1",
+      "question": "Call the roofer back",
+      "ref": "move:matter_gutter/obs_move_1",
+      "ridesOn": {
+        "matterIds": ["matter_gutter"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Roof gutter",
+      "matter": {
+        "id": "matter_gutter",
+        "name": "Roof gutter"
+      },
+      "onMatters": [
+        {
+          "id": "matter_gutter",
+          "name": "Roof gutter"
+        }
+      ],
+      "subject": "obs_move_1",
+      "goal": "Roof gutter",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-10-11",
+        "by": null,
+        "channel": null,
+        "text": "I need to call the roofer back",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to send Idris the March quote\n\n*14 Oct*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_2",
+      "question": "Send Idris the March quote",
+      "ref": "move:matter_kitchen/obs_move_2",
+      "ridesOn": {
+        "matterIds": ["matter_kitchen"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Kitchen quote, Halden house",
+      "matter": {
+        "id": "matter_kitchen",
+        "name": "Kitchen quote, Halden house"
+      },
+      "onMatters": [
+        {
+          "id": "matter_kitchen",
+          "name": "Kitchen quote, Halden house"
+        }
+      ],
+      "subject": "obs_move_2",
+      "goal": "Kitchen quote, Halden house",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-10-14",
+        "by": null,
+        "channel": null,
+        "text": "I need to send Idris the March quote",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to ask the council about the shed\n\n*30 Sep*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_3",
+      "question": "Ask the council about the shed",
+      "ref": "move:matter_shed/obs_move_3",
+      "ridesOn": {
+        "matterIds": ["matter_shed"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Garden shed permit",
+      "matter": {
+        "id": "matter_shed",
+        "name": "Garden shed permit"
+      },
+      "onMatters": [
+        {
+          "id": "matter_shed",
+          "name": "Garden shed permit"
+        }
+      ],
+      "subject": "obs_move_3",
+      "goal": "Garden shed permit",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-09-30",
+        "by": null,
+        "channel": null,
+        "text": "I need to ask the council about the shed",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to reply to Camille about Saturday\n\n*18 Nov*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_4",
+      "question": "Reply to Camille about Saturday",
+      "ref": "move:matter_table/obs_move_4",
+      "ridesOn": {
+        "matterIds": ["matter_table"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Table for Mum’s 60th",
+      "matter": {
+        "id": "matter_table",
+        "name": "Table for Mum’s 60th"
+      },
+      "onMatters": [
+        {
+          "id": "matter_table",
+          "name": "Table for Mum’s 60th"
+        }
+      ],
+      "subject": "obs_move_4",
+      "goal": "Table for Mum’s 60th",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-11-18",
+        "by": null,
+        "channel": null,
+        "text": "I need to reply to Camille about Saturday",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to book the car service\n\n*18 Sep*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_5",
+      "question": "Book the car service",
+      "ref": "move:matter_car_insurance/obs_move_5",
+      "ridesOn": {
+        "matterIds": ["matter_car_insurance"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Car insurance",
+      "matter": {
+        "id": "matter_car_insurance",
+        "name": "Car insurance"
+      },
+      "onMatters": [
+        {
+          "id": "matter_car_insurance",
+          "name": "Car insurance"
+        }
+      ],
+      "subject": "obs_move_5",
+      "goal": "Car insurance",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-09-18",
+        "by": null,
+        "channel": null,
+        "text": "I need to book the car service",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to thank Paul for the boxes\n\n*19 Oct*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_6",
+      "question": "Thank Paul for the boxes",
+      "ref": "move:matter_moving_boxes/obs_move_6",
+      "ridesOn": {
+        "matterIds": ["matter_moving_boxes"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Moving boxes",
+      "matter": {
+        "id": "matter_moving_boxes",
+        "name": "Moving boxes"
+      },
+      "onMatters": [
+        {
+          "id": "matter_moving_boxes",
+          "name": "Moving boxes"
+        }
+      ],
+      "subject": "obs_move_6",
+      "goal": "Moving boxes",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-10-19",
+        "by": null,
+        "channel": null,
+        "text": "I need to thank Paul for the boxes",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to renew the parking permit\n\n*5 Oct*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_7",
+      "question": "Renew the parking permit",
+      "ref": "move:matter_home/obs_move_7",
+      "ridesOn": {
+        "matterIds": ["matter_home"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Home",
+      "matter": {
+        "id": "matter_home",
+        "name": "Home"
+      },
+      "onMatters": [
+        {
+          "id": "matter_home",
+          "name": "Home"
+        }
+      ],
+      "subject": "obs_move_7",
+      "goal": "Home",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-10-05",
+        "by": null,
+        "channel": null,
+        "text": "I need to renew the parking permit",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to answer Nora about the plans\n\n*12 Nov*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_8",
+      "question": "Answer Nora about the plans",
+      "ref": "move:matter_nora/obs_move_8",
+      "ridesOn": {
+        "matterIds": ["matter_nora"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Quote for Nora Keller",
+      "matter": {
+        "id": "matter_nora",
+        "name": "Quote for Nora Keller"
+      },
+      "onMatters": [
+        {
+          "id": "matter_nora",
+          "name": "Quote for Nora Keller"
+        }
+      ],
+      "subject": "obs_move_8",
+      "goal": "Quote for Nora Keller",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-11-12",
+        "by": null,
+        "channel": null,
+        "text": "I need to answer Nora about the plans",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to measure the kitchen window\n\n*8 Oct*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_9",
+      "question": "Measure the kitchen window",
+      "ref": "move:matter_kitchen/obs_move_9",
+      "ridesOn": {
+        "matterIds": ["matter_kitchen"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Kitchen quote, Halden house",
+      "matter": {
+        "id": "matter_kitchen",
+        "name": "Kitchen quote, Halden house"
+      },
+      "onMatters": [
+        {
+          "id": "matter_kitchen",
+          "name": "Kitchen quote, Halden house"
+        }
+      ],
+      "subject": "obs_move_9",
+      "goal": "Kitchen quote, Halden house",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-10-08",
+        "by": null,
+        "channel": null,
+        "text": "I need to measure the kitchen window",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to pick the worktop colour\n\n*12 Oct*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_10",
+      "question": "Pick the worktop colour",
+      "ref": "move:matter_kitchen/obs_move_10",
+      "ridesOn": {
+        "matterIds": ["matter_kitchen"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Kitchen quote, Halden house",
+      "matter": {
+        "id": "matter_kitchen",
+        "name": "Kitchen quote, Halden house"
+      },
+      "onMatters": [
+        {
+          "id": "matter_kitchen",
+          "name": "Kitchen quote, Halden house"
+        }
+      ],
+      "subject": "obs_move_10",
+      "goal": "Kitchen quote, Halden house",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-10-12",
+        "by": null,
+        "channel": null,
+        "text": "I need to pick the worktop colour",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to ask Inès for the site plan\n\n*1 Oct*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_11",
+      "question": "Ask Inès for the site plan",
+      "ref": "move:matter_halden_house/obs_move_11",
+      "ridesOn": {
+        "matterIds": ["matter_halden_house"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Halden house",
+      "matter": {
+        "id": "matter_halden_house",
+        "name": "Halden house"
+      },
+      "onMatters": [
+        {
+          "id": "matter_halden_house",
+          "name": "Halden house"
+        }
+      ],
+      "subject": "obs_move_11",
+      "goal": "Halden house",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-10-01",
+        "by": null,
+        "channel": null,
+        "text": "I need to ask Inès for the site plan",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to send the gutter photos\n\n*17 Oct*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_12",
+      "question": "Send the gutter photos",
+      "ref": "move:matter_gutter/obs_move_12",
+      "ridesOn": {
+        "matterIds": ["matter_gutter"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Roof gutter",
+      "matter": {
+        "id": "matter_gutter",
+        "name": "Roof gutter"
+      },
+      "onMatters": [
+        {
+          "id": "matter_gutter",
+          "name": "Roof gutter"
+        }
+      ],
+      "subject": "obs_move_12",
+      "goal": "Roof gutter",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-10-17",
+        "by": null,
+        "channel": null,
+        "text": "I need to send the gutter photos",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to find the boiler manual\n\n*1 Oct*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_13",
+      "question": "Find the boiler manual",
+      "ref": "move:matter_halden_house/obs_move_13",
+      "ridesOn": {
+        "matterIds": ["matter_halden_house"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Halden house",
+      "matter": {
+        "id": "matter_halden_house",
+        "name": "Halden house"
+      },
+      "onMatters": [
+        {
+          "id": "matter_halden_house",
+          "name": "Halden house"
+        }
+      ],
+      "subject": "obs_move_13",
+      "goal": "Halden house",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-10-01",
+        "by": null,
+        "channel": null,
+        "text": "I need to find the boiler manual",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to ask Samir about the beam\n\n*3 Oct*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_14",
+      "question": "Ask Samir about the beam",
+      "ref": "move:matter_halden_house/obs_move_14",
+      "ridesOn": {
+        "matterIds": ["matter_halden_house"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Halden house",
+      "matter": {
+        "id": "matter_halden_house",
+        "name": "Halden house"
+      },
+      "onMatters": [
+        {
+          "id": "matter_halden_house",
+          "name": "Halden house"
+        }
+      ],
+      "subject": "obs_move_14",
+      "goal": "Halden house",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-10-03",
+        "by": null,
+        "channel": null,
+        "text": "I need to ask Samir about the beam",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to book the chimney sweep\n\n*1 Oct*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_15",
+      "question": "Book the chimney sweep",
+      "ref": "move:matter_halden_house/obs_move_15",
+      "ridesOn": {
+        "matterIds": ["matter_halden_house"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Halden house",
+      "matter": {
+        "id": "matter_halden_house",
+        "name": "Halden house"
+      },
+      "onMatters": [
+        {
+          "id": "matter_halden_house",
+          "name": "Halden house"
+        }
+      ],
+      "subject": "obs_move_15",
+      "goal": "Halden house",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-10-01",
+        "by": null,
+        "channel": null,
+        "text": "I need to book the chimney sweep",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to check the fence line\n\n*16 Oct*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_16",
+      "question": "Check the fence line",
+      "ref": "move:matter_shed/obs_move_16",
+      "ridesOn": {
+        "matterIds": ["matter_shed"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Garden shed permit",
+      "matter": {
+        "id": "matter_shed",
+        "name": "Garden shed permit"
+      },
+      "onMatters": [
+        {
+          "id": "matter_shed",
+          "name": "Garden shed permit"
+        }
+      ],
+      "subject": "obs_move_16",
+      "goal": "Garden shed permit",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-10-16",
+        "by": null,
+        "channel": null,
+        "text": "I need to check the fence line",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to order the shed base\n\n*7 Oct*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_17",
+      "question": "Order the shed base",
+      "ref": "move:matter_shed/obs_move_17",
+      "ridesOn": {
+        "matterIds": ["matter_shed"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Garden shed permit",
+      "matter": {
+        "id": "matter_shed",
+        "name": "Garden shed permit"
+      },
+      "onMatters": [
+        {
+          "id": "matter_shed",
+          "name": "Garden shed permit"
+        }
+      ],
+      "subject": "obs_move_17",
+      "goal": "Garden shed permit",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-10-07",
+        "by": null,
+        "channel": null,
+        "text": "I need to order the shed base",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to send Camille the photos\n\n*9 Nov*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_18",
+      "question": "Send Camille the photos",
+      "ref": "move:matter_holidays/obs_move_18",
+      "ridesOn": {
+        "matterIds": ["matter_holidays"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Holidays",
+      "matter": {
+        "id": "matter_holidays",
+        "name": "Holidays"
+      },
+      "onMatters": [
+        {
+          "id": "matter_holidays",
+          "name": "Holidays"
+        }
+      ],
+      "subject": "obs_move_18",
+      "goal": "Holidays",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-11-09",
+        "by": null,
+        "channel": null,
+        "text": "I need to send Camille the photos",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to book the restaurant for her birthday\n\n*2 Nov*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_19",
+      "question": "Book the restaurant for her birthday",
+      "ref": "move:matter_camille_s_birthday/obs_move_19",
+      "ridesOn": {
+        "matterIds": ["matter_camille_s_birthday"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Camille’s birthday",
+      "matter": {
+        "id": "matter_camille_s_birthday",
+        "name": "Camille’s birthday"
+      },
+      "onMatters": [
+        {
+          "id": "matter_camille_s_birthday",
+          "name": "Camille’s birthday"
+        }
+      ],
+      "subject": "obs_move_19",
+      "goal": "Camille’s birthday",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-11-02",
+        "by": null,
+        "channel": null,
+        "text": "I need to book the restaurant for her birthday",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to follow up on Passport for Léa\n\n*3 Jul*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_20",
+      "question": "Follow up on Passport for Léa",
+      "ref": "move:matter_dormant_1/obs_move_20",
+      "ridesOn": {
+        "matterIds": ["matter_dormant_1"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Passport for Léa",
+      "matter": {
+        "id": "matter_dormant_1",
+        "name": "Passport for Léa"
+      },
+      "onMatters": [
+        {
+          "id": "matter_dormant_1",
+          "name": "Passport for Léa"
+        }
+      ],
+      "subject": "obs_move_20",
+      "goal": "Passport for Léa",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-07-03",
+        "by": null,
+        "channel": null,
+        "text": "I need to follow up on Passport for Léa",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to close Passport for Léa for good\n\n*4 Jul*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_21",
+      "question": "Close Passport for Léa for good",
+      "ref": "move:matter_dormant_1/obs_move_21",
+      "ridesOn": {
+        "matterIds": ["matter_dormant_1"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Passport for Léa",
+      "matter": {
+        "id": "matter_dormant_1",
+        "name": "Passport for Léa"
+      },
+      "onMatters": [
+        {
+          "id": "matter_dormant_1",
+          "name": "Passport for Léa"
+        }
+      ],
+      "subject": "obs_move_21",
+      "goal": "Passport for Léa",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-07-04",
+        "by": null,
+        "channel": null,
+        "text": "I need to close Passport for Léa for good",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to follow up on Bike repair\n\n*5 Jul*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_22",
+      "question": "Follow up on Bike repair",
+      "ref": "move:matter_dormant_2/obs_move_22",
+      "ridesOn": {
+        "matterIds": ["matter_dormant_2"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Bike repair",
+      "matter": {
+        "id": "matter_dormant_2",
+        "name": "Bike repair"
+      },
+      "onMatters": [
+        {
+          "id": "matter_dormant_2",
+          "name": "Bike repair"
+        }
+      ],
+      "subject": "obs_move_22",
+      "goal": "Bike repair",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-07-05",
+        "by": null,
+        "channel": null,
+        "text": "I need to follow up on Bike repair",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to close Bike repair for good\n\n*6 Jul*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_23",
+      "question": "Close Bike repair for good",
+      "ref": "move:matter_dormant_2/obs_move_23",
+      "ridesOn": {
+        "matterIds": ["matter_dormant_2"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Bike repair",
+      "matter": {
+        "id": "matter_dormant_2",
+        "name": "Bike repair"
+      },
+      "onMatters": [
+        {
+          "id": "matter_dormant_2",
+          "name": "Bike repair"
+        }
+      ],
+      "subject": "obs_move_23",
+      "goal": "Bike repair",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-07-06",
+        "by": null,
+        "channel": null,
+        "text": "I need to close Bike repair for good",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to follow up on Dentist follow-up\n\n*7 Jul*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_24",
+      "question": "Follow up on Dentist follow-up",
+      "ref": "move:matter_dormant_3/obs_move_24",
+      "ridesOn": {
+        "matterIds": ["matter_dormant_3"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Dentist follow-up",
+      "matter": {
+        "id": "matter_dormant_3",
+        "name": "Dentist follow-up"
+      },
+      "onMatters": [
+        {
+          "id": "matter_dormant_3",
+          "name": "Dentist follow-up"
+        }
+      ],
+      "subject": "obs_move_24",
+      "goal": "Dentist follow-up",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-07-07",
+        "by": null,
+        "channel": null,
+        "text": "I need to follow up on Dentist follow-up",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to close Dentist follow-up for good\n\n*8 Jul*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_25",
+      "question": "Close Dentist follow-up for good",
+      "ref": "move:matter_dormant_3/obs_move_25",
+      "ridesOn": {
+        "matterIds": ["matter_dormant_3"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Dentist follow-up",
+      "matter": {
+        "id": "matter_dormant_3",
+        "name": "Dentist follow-up"
+      },
+      "onMatters": [
+        {
+          "id": "matter_dormant_3",
+          "name": "Dentist follow-up"
+        }
+      ],
+      "subject": "obs_move_25",
+      "goal": "Dentist follow-up",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-07-08",
+        "by": null,
+        "channel": null,
+        "text": "I need to close Dentist follow-up for good",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to follow up on Gym membership\n\n*9 Jul*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_26",
+      "question": "Follow up on Gym membership",
+      "ref": "move:matter_dormant_4/obs_move_26",
+      "ridesOn": {
+        "matterIds": ["matter_dormant_4"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Gym membership",
+      "matter": {
+        "id": "matter_dormant_4",
+        "name": "Gym membership"
+      },
+      "onMatters": [
+        {
+          "id": "matter_dormant_4",
+          "name": "Gym membership"
+        }
+      ],
+      "subject": "obs_move_26",
+      "goal": "Gym membership",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-07-09",
+        "by": null,
+        "channel": null,
+        "text": "I need to follow up on Gym membership",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to close Gym membership for good\n\n*10 Jul*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_27",
+      "question": "Close Gym membership for good",
+      "ref": "move:matter_dormant_4/obs_move_27",
+      "ridesOn": {
+        "matterIds": ["matter_dormant_4"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Gym membership",
+      "matter": {
+        "id": "matter_dormant_4",
+        "name": "Gym membership"
+      },
+      "onMatters": [
+        {
+          "id": "matter_dormant_4",
+          "name": "Gym membership"
+        }
+      ],
+      "subject": "obs_move_27",
+      "goal": "Gym membership",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-07-10",
+        "by": null,
+        "channel": null,
+        "text": "I need to close Gym membership for good",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to follow up on Old laptop sale\n\n*11 Aug*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_28",
+      "question": "Follow up on Old laptop sale",
+      "ref": "move:matter_dormant_5/obs_move_28",
+      "ridesOn": {
+        "matterIds": ["matter_dormant_5"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Old laptop sale",
+      "matter": {
+        "id": "matter_dormant_5",
+        "name": "Old laptop sale"
+      },
+      "onMatters": [
+        {
+          "id": "matter_dormant_5",
+          "name": "Old laptop sale"
+        }
+      ],
+      "subject": "obs_move_28",
+      "goal": "Old laptop sale",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-08-11",
+        "by": null,
+        "channel": null,
+        "text": "I need to follow up on Old laptop sale",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to close Old laptop sale for good\n\n*12 Aug*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_29",
+      "question": "Close Old laptop sale for good",
+      "ref": "move:matter_dormant_5/obs_move_29",
+      "ridesOn": {
+        "matterIds": ["matter_dormant_5"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Old laptop sale",
+      "matter": {
+        "id": "matter_dormant_5",
+        "name": "Old laptop sale"
+      },
+      "onMatters": [
+        {
+          "id": "matter_dormant_5",
+          "name": "Old laptop sale"
+        }
+      ],
+      "subject": "obs_move_29",
+      "goal": "Old laptop sale",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-08-12",
+        "by": null,
+        "channel": null,
+        "text": "I need to close Old laptop sale for good",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to follow up on Garden table\n\n*13 Aug*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_30",
+      "question": "Follow up on Garden table",
+      "ref": "move:matter_dormant_6/obs_move_30",
+      "ridesOn": {
+        "matterIds": ["matter_dormant_6"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Garden table",
+      "matter": {
+        "id": "matter_dormant_6",
+        "name": "Garden table"
+      },
+      "onMatters": [
+        {
+          "id": "matter_dormant_6",
+          "name": "Garden table"
+        }
+      ],
+      "subject": "obs_move_30",
+      "goal": "Garden table",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-08-13",
+        "by": null,
+        "channel": null,
+        "text": "I need to follow up on Garden table",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to close Garden table for good\n\n*14 Aug*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_31",
+      "question": "Close Garden table for good",
+      "ref": "move:matter_dormant_6/obs_move_31",
+      "ridesOn": {
+        "matterIds": ["matter_dormant_6"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Garden table",
+      "matter": {
+        "id": "matter_dormant_6",
+        "name": "Garden table"
+      },
+      "onMatters": [
+        {
+          "id": "matter_dormant_6",
+          "name": "Garden table"
+        }
+      ],
+      "subject": "obs_move_31",
+      "goal": "Garden table",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-08-14",
+        "by": null,
+        "channel": null,
+        "text": "I need to close Garden table for good",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to follow up on Piano lessons\n\n*15 Aug*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_32",
+      "question": "Follow up on Piano lessons",
+      "ref": "move:matter_dormant_7/obs_move_32",
+      "ridesOn": {
+        "matterIds": ["matter_dormant_7"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Piano lessons",
+      "matter": {
+        "id": "matter_dormant_7",
+        "name": "Piano lessons"
+      },
+      "onMatters": [
+        {
+          "id": "matter_dormant_7",
+          "name": "Piano lessons"
+        }
+      ],
+      "subject": "obs_move_32",
+      "goal": "Piano lessons",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-08-15",
+        "by": null,
+        "channel": null,
+        "text": "I need to follow up on Piano lessons",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to close Piano lessons for good\n\n*16 Aug*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_33",
+      "question": "Close Piano lessons for good",
+      "ref": "move:matter_dormant_7/obs_move_33",
+      "ridesOn": {
+        "matterIds": ["matter_dormant_7"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Piano lessons",
+      "matter": {
+        "id": "matter_dormant_7",
+        "name": "Piano lessons"
+      },
+      "onMatters": [
+        {
+          "id": "matter_dormant_7",
+          "name": "Piano lessons"
+        }
+      ],
+      "subject": "obs_move_33",
+      "goal": "Piano lessons",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-08-16",
+        "by": null,
+        "channel": null,
+        "text": "I need to close Piano lessons for good",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to follow up on Tax letter 2025\n\n*17 Aug*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_34",
+      "question": "Follow up on Tax letter 2025",
+      "ref": "move:matter_dormant_8/obs_move_34",
+      "ridesOn": {
+        "matterIds": ["matter_dormant_8"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Tax letter 2025",
+      "matter": {
+        "id": "matter_dormant_8",
+        "name": "Tax letter 2025"
+      },
+      "onMatters": [
+        {
+          "id": "matter_dormant_8",
+          "name": "Tax letter 2025"
+        }
+      ],
+      "subject": "obs_move_34",
+      "goal": "Tax letter 2025",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-08-17",
+        "by": null,
+        "channel": null,
+        "text": "I need to follow up on Tax letter 2025",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to close Tax letter 2025 for good\n\n*18 Aug*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_35",
+      "question": "Close Tax letter 2025 for good",
+      "ref": "move:matter_dormant_8/obs_move_35",
+      "ridesOn": {
+        "matterIds": ["matter_dormant_8"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Tax letter 2025",
+      "matter": {
+        "id": "matter_dormant_8",
+        "name": "Tax letter 2025"
+      },
+      "onMatters": [
+        {
+          "id": "matter_dormant_8",
+          "name": "Tax letter 2025"
+        }
+      ],
+      "subject": "obs_move_35",
+      "goal": "Tax letter 2025",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-08-18",
+        "by": null,
+        "channel": null,
+        "text": "I need to close Tax letter 2025 for good",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to follow up on Phone contract\n\n*18 Sep*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_36",
+      "question": "Follow up on Phone contract",
+      "ref": "move:matter_dormant_9/obs_move_36",
+      "ridesOn": {
+        "matterIds": ["matter_dormant_9"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Phone contract",
+      "matter": {
+        "id": "matter_dormant_9",
+        "name": "Phone contract"
+      },
+      "onMatters": [
+        {
+          "id": "matter_dormant_9",
+          "name": "Phone contract"
+        }
+      ],
+      "subject": "obs_move_36",
+      "goal": "Phone contract",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-09-18",
+        "by": null,
+        "channel": null,
+        "text": "I need to follow up on Phone contract",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to close Phone contract for good\n\n*20 Sep*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_37",
+      "question": "Close Phone contract for good",
+      "ref": "move:matter_dormant_9/obs_move_37",
+      "ridesOn": {
+        "matterIds": ["matter_dormant_9"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Phone contract",
+      "matter": {
+        "id": "matter_dormant_9",
+        "name": "Phone contract"
+      },
+      "onMatters": [
+        {
+          "id": "matter_dormant_9",
+          "name": "Phone contract"
+        }
+      ],
+      "subject": "obs_move_37",
+      "goal": "Phone contract",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-09-20",
+        "by": null,
+        "channel": null,
+        "text": "I need to close Phone contract for good",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to follow up on Storage unit\n\n*21 Sep*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_38",
+      "question": "Follow up on Storage unit",
+      "ref": "move:matter_dormant_10/obs_move_38",
+      "ridesOn": {
+        "matterIds": ["matter_dormant_10"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Storage unit",
+      "matter": {
+        "id": "matter_dormant_10",
+        "name": "Storage unit"
+      },
+      "onMatters": [
+        {
+          "id": "matter_dormant_10",
+          "name": "Storage unit"
+        }
+      ],
+      "subject": "obs_move_38",
+      "goal": "Storage unit",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-09-21",
+        "by": null,
+        "channel": null,
+        "text": "I need to follow up on Storage unit",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    },
+    {
+      "asker": "life",
+      "clips": [],
+      "context": "A step of yours is open on this matter.\n\n> I need to close Storage unit for good\n\n*22 Sep*",
+      "group": "your move",
+      "likelyPeople": [],
+      "links": [],
+      "options": [
+        {
+          "ends": "step",
+          "id": "done",
+          "label": "Mark step done",
+          "takes": null,
+          "icon": "done"
+        },
+        {
+          "id": "start",
+          "label": "Hand over",
+          "takes": null,
+          "icon": "agent"
+        },
+        {
+          "id": "not-now",
+          "label": "Not now",
+          "takes": null,
+          "icon": "later"
+        },
+        {
+          "ends": "step",
+          "id": "drop",
+          "label": "Drop",
+          "takes": null,
+          "icon": "drop"
+        }
+      ],
+      "pushId": "push_move_39",
+      "question": "Close Storage unit for good",
+      "ref": "move:matter_dormant_10/obs_move_39",
+      "ridesOn": {
+        "matterIds": ["matter_dormant_10"],
+        "matters": 1,
+        "observations": 0,
+        "pages": 0
+      },
+      "title": "Storage unit",
+      "matter": {
+        "id": "matter_dormant_10",
+        "name": "Storage unit"
+      },
+      "onMatters": [
+        {
+          "id": "matter_dormant_10",
+          "name": "Storage unit"
+        }
+      ],
+      "subject": "obs_move_39",
+      "goal": "Storage unit",
+      "at": null,
+      "since": null,
+      "deadline": null,
+      "about": [],
+      "needs": [],
+      "said": {
+        "at": "2026-09-22",
+        "by": null,
+        "channel": null,
+        "text": "I need to close Storage unit for good",
+        "to": null
+      },
+      "openingPart": null,
+      "cardVersion": "0000000000000000"
+    }
+  ],
+  "deadlinesToday": 1
+}

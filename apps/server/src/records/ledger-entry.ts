@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DESK_AGENT } from "../core/names";
+import { AGENT_SERVICE_ID } from "../core/life-names";
 import { isoDateTime, MadeBy } from "./fields";
 
 // The actions ledger (memory/ledger.jsonl, docs/SCHEMA.md): what Life did on his request, his changes read back,
@@ -21,9 +21,9 @@ export const TODO_CHANGE_KINDS = [
  * One thing Life did outside itself on the owner's clear request (memory/ledger.jsonl): the only history of its
  * writes. `ref` is where his words are; `before` and `after` the to-do item's fields; `target` what was touched. An ask
  * (`kind` ask, `target` `AGENT_WORD`) has `after` {agent, confidence, conversation?, turns?, title?, parent?}; its agent is
- * the desk (`DESK_AGENT`; another agent's name on asks until 21 Nov 2026): his spoken ask has `conversation`
- * (`isSpokenOrToldAsk`); one from `change_registered_agent` has `agentChange` (`AgentChange`), which the desk applies.
- * His complaint (`isComplaint`) is one for the desk with `complaint` instead: the desk hands it to the caretaker.
+ * the agent service (`AGENT_SERVICE_ID`; another agent's name on asks until 21 Nov 2026): his spoken ask has `conversation`
+ * (`isSpokenOrForwardedOwnerAsk`); one from `change_registered_agent` has `agentChange` (`AgentChange`), which the agent service applies.
+ * His complaint (`isComplaint`) is one for the agent service with `complaint` instead: the agent service hands it to the caretaker.
  * `TASK_LINES` have no `instruction` and its id as `target`: the agent's updates and replies until 2 Nov 2026, Life's nudges and his steers until 20 Oct; they only parse now.
  * A reply (`after` {text}) is what the agent told him; one on no task targets `chat`.
  */
@@ -45,7 +45,7 @@ export const LedgerEntry = z
       ...TODO_CHANGE_KINDS,
       "ask",
       "auto_add",
-      // A to-do item Life links without a change: the first sync's baseline, or fields it learns (apps/server/src/host/inbound.ts).
+      // A to-do item Life links without a change: the first sync's baseline, or fields it learns (apps/server/src/host/watcher/inbound.ts).
       "import",
       "instinct",
       ...TASK_LINES,
@@ -68,7 +68,7 @@ export const LedgerEntry = z
       .strict()
       .optional(),
     // A model step (until 19 Oct, the hearing), or who passed his words on; "watch": the watcher (a "hey Life" heard, a "hey <agent>" until 21 Nov 2026; a nudge or a steer until 20 Oct);
-    // "todo_list": his own change read back from Reminders (apps/server/src/host/inbound.ts), state only, never his words.
+    // "todo_list": his own change read back from Reminders (apps/server/src/host/watcher/inbound.ts), state only, never his words.
     via: z.union([
       MadeBy,
       z.enum(["connector", "todo_list", "session", "watch"]),
@@ -94,13 +94,13 @@ export function askedAgent(a: LedgerEntry) {
 export const isTaskLine = (a: LedgerEntry) =>
   (TASK_LINES as readonly string[]).includes(a.kind);
 
-/** A line that records no change of its own: a write's intent (its outcome follows), a to-do item's baseline (apps/server/src/host/inbound.ts). */
+/** A line that records no change of its own: a write's intent (its outcome follows), a to-do item's baseline (apps/server/src/host/watcher/inbound.ts). */
 export const isBookkeeping = (a: LedgerEntry) =>
   a.result === "intent" || a.kind === "import";
 
 /**
- * His complaint: his words through Ask Life on what Life got wrong (`complainThroughAskLife`), an ask of the desk with
- * `after.complaint` (the card on his screen: its ref and cause, the card as Life read it then; his `report` tick), which the desk hands to the caretaker.
+ * His complaint: his words through Ask Life on what Life got wrong (`complainThroughAskLife`), an ask of the agent service with
+ * `after.complaint` (the card on his screen: its ref and cause, the card as Life read it then; his `report` tick), which the agent service hands to the caretaker.
  * The one rule of its visibility: never listed (`isListed`: a day, the nightly, a matter's steps), fed (the change feed)
  * or pulled (`asksFor`); his words and the card reach the caretaker alone, through its door.
  */
@@ -108,31 +108,31 @@ export const isComplaint = (a: LedgerEntry) =>
   a.kind === "ask" && a.after.complaint !== undefined;
 
 /**
- * His spoken or told ask: a "hey Life" span the hearing recorded (`host/hear.ts`), an ask of the desk with the `conversation` it
- * was said in, which the desk routes to one agent (`desk/main-session/spoken-and-told-ask-intake.ts`); or his words through Ask Life that the
- * main session handed to one agent (`tell_agent`), with the assignment they go `to`. Never pulled (`asksFor`): the desk
+ * His spoken or told ask: a "hey Life" span the hearing recorded (`host/watcher/hear.ts`), an ask of the agent service with the `conversation` it
+ * was said in, which the agent service routes to one agent (`agent-service/main-session/spoken-and-told-ask-intake.ts`); or his words through Ask Life that the
+ * main session handed to one agent (`forward_owner_ask_to_agent`), with the assignment they go `to`. Never pulled (`asksFor`): the agent service
  * reads it itself, as it does his complaints.
  */
-export const isSpokenOrToldAsk = (a: LedgerEntry) =>
+export const isSpokenOrForwardedOwnerAsk = (a: LedgerEntry) =>
   a.kind === "ask" &&
-  a.after.agent === DESK_AGENT &&
+  a.after.agent === AGENT_SERVICE_ID &&
   (a.after.conversation !== undefined || a.after.to !== undefined);
 
 /**
  * What his complaint names besides his words (`after.complaint`): the card on his screen, its `ref` (empty when none),
- * the decision as Life read it then (`decision`; null when none or it had left) and its own `cause` (none on his words alone);
+ * the request as Life read it then (`requestForOwner`; null when none or it had left) and its own `cause` (none on his words alone);
  * his tick on "Send an anonymized report to the developer" (`report`). Lines from before 22 Nov 2026, his press of
  * "Wrong…" on the phone, also hold the card he saw (`shown`, a digest) and whether Life's read was it (`isAsShown`).
  */
 export interface Complaint {
   cause?: string;
-  decision: unknown;
   isAsShown?: boolean;
   /** The card's kind, the stage that made it and that stage's prompt, frozen when he complained (`stageOf`). */
   kind: string;
   prompt: string | null;
   ref: string;
   report: boolean;
+  requestForOwner: unknown;
   shown?: string;
   stage: string;
 }

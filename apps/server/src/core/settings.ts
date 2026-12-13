@@ -1,18 +1,18 @@
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { z } from "zod";
+import { AgentRole } from "./agent-role";
+import { Reporting } from "./developer-reporting";
+import { Engine } from "./engine";
+import { keptReader } from "./file-read-cache";
 import { writeWhole } from "./files";
 import { withSyncLock } from "./lock";
-import {
-  AgentRole,
-  Engine,
-  RuntimeName,
-  SourceName,
-  WebSearchProviderName,
-} from "./names";
 import { LIFE_STATE_DIR } from "./paths";
 import { CLAUDE_HOME, HOME } from "./platform";
 import { PREFERENCE_DEFAULTS, Preferences } from "./preferences";
+import { RuntimeName } from "./runtimes";
+import { SourceName } from "./source-name";
+import { WebSearchProviderName } from "./web-search-provider";
 
 // What makes one install differ from another, in one file: who it serves, where its parts are, what is turned on.
 // Secrets are not here: they stay in the environment (`.env` for a checkout, the app passes them to the helper). A
@@ -35,7 +35,7 @@ export const PayWith = z
   .array(
     z
       .object({
-        // The `app` need's own two fields (`memory/needs.ts`), which core cannot import.
+        // The `app` need's own two fields (`memory/asks/needs.ts`), which core cannot import.
         app: z
           .object({
             name: z.string().min(1).max(60),
@@ -51,11 +51,25 @@ export const PayWith = z
   .max(20);
 export type PayWith = z.infer<typeof PayWith>;
 
+/**
+ * His chat signals per network (a source's name): whether his read receipts (`readReceipts`) and his typing (`typing`)
+ * go out from Messaging (chat acts, `host/messaging/chat-acts.ts`). Set from his phone alone
+ * (`change_setting`'s `messaging.readReceipts` and `messaging.typing`, Settings → Messaging). Each key's default is
+ * here, never in a reader: no network, so a network left out is off.
+ */
+export const MessagingSignals = z
+  .object({
+    readReceipts: z.partialRecord(SourceName, z.boolean()).default({}),
+    typing: z.partialRecord(SourceName, z.boolean()).default({}),
+  })
+  .strict();
+export type MessagingSignals = z.infer<typeof MessagingSignals>;
+
 export const Settings = z
   .object({
     /** Who mails him his agents' reports: the night judges them; the arrival reader skips them, message by message. */
     agentReportSenders: z.array(z.email()).default([]),
-    /** His calendar (Google's, through `gog` as `account`) that Life keeps its appointments in, marked unconfirmed (`host/appointments-calendar.ts`); the voice naming also reads its events of a recording's day (`memory/naming-day.ts`). */
+    /** His calendar (Google's, through `gog` as `account`) that Life keeps its appointments in, marked unconfirmed (`host/outputs/appointments-calendar.ts`); the voice naming also reads its events of a recording's day (`memory/people/naming-day.ts`). */
     appointmentsCalendar: z
       .object({ account: z.string(), calendar: z.string() })
       .strict()
@@ -64,7 +78,7 @@ export const Settings = z
     backfillEngine: Engine.optional(),
     /**
      * The local day (`YYYY-MM-DD`) the backfill reads his history from: absent means no backfill. His pick of a range in
-     * setup is the approval; the month's amount and the quota's reserve bound it (`host/backfill.ts`).
+     * setup is the approval; the month's amount and the quota's reserve bound it (`host/night/backfill.ts`).
      */
     backfillFrom: z.iso.date().optional(),
     /**
@@ -73,13 +87,17 @@ export const Settings = z
      * (`SECRETS.backupKey`). Without the setting there is no backup.
      */
     backup: z
-      .object({ password: z.string().optional(), repository: z.string() })
+      .object({
+        off: z.boolean().optional(),
+        password: z.string().optional(),
+        repository: z.string(),
+      })
       .strict()
       .optional(),
     /**
      * What Life may spend in a month, in billed dollars (his subscriptions don't count), changed by his word
      * (`change_setting`, his yes of 25 Nov 2026). Asked once before it is passed (a fix ask); past it, background work
-     * slows, recording and answering never stop; one piece of work stops at 2% of it (`spendingStopOf`, `host/spending.ts`).
+     * slows, recording and answering never stop; one piece of work stops at 2% of it (`spendingStopOf`, `host/outputs/spending.ts`).
      * Absent means no amount: no stop.
      */
     budget: z
@@ -87,56 +105,54 @@ export const Settings = z
       .strict()
       .optional(),
     /**
-     * The connector (/mcp), its sign-in (Life's own issuer, `oauth.ts`) and the Mac link: on unless `false`. Absent, its
+     * The connector (/mcp), its sign-in (Life's own issuer, `oauth.ts`) and the Mac link: on unless `off` is true (legacy `false` reads as `{off:true}`). Absent, its
      * origin is this Mac's loopback (`connector`, `host/http/http.ts`).
      */
     connector: z
-      .union([
-        z.literal(false),
+      .preprocess(
+        (value) => (value === false ? { off: true } : value),
         z
-          .object({
-            /** Its public address (a tunnel's), where clients off this Mac reach /mcp. */
-            origin: z.url(),
-          })
-          .strict(),
-      ])
+          .object({ off: z.boolean().optional(), origin: z.url().optional() })
+          .strict()
+      )
       .optional(),
     /**
-     * The Mac writes a description of each photo taken from this local day on (`host/describe-photos.ts`); a local
+     * The Mac writes a description of each photo taken from this local day on (`host/watcher/describe-photos.ts`); a local
      * model, no image leaves it. Without it, none.
      */
     describePhotos: z.object({ from: z.iso.date() }).strict().optional(),
     /**
-     * The desk (`apps/server/src/desk/`): Life starts and wakes his registered agents. Absent means off: the app starts
-     * no desk helper and no desk code runs. `runtimes`: per runtime, the model (and effort) a registered agent runs
+     * The agent service (`apps/server/src/agent-service/`): Life starts and wakes his registered agents. Absent means off: the app starts
+     * no agent service helper and no agent service code runs. `runtimes`: per runtime, the model (and effort) a registered agent runs
      * with when it names none; none given, the runtime's own default. `defaultRuntime`: a start that names none; left
      * out, the engine's own runtime (`runtimeOfEngine`: Claude's or Codex's sign-in, else pi, which every install has).
      * `roleRuntimes`: per standing role (`AgentRole`), the runtime its agent starts on when the start names none; a role
      * left out, and every worker, takes `defaultRuntime` (the owner's word of 22 Nov 2026). A runtime named here
-     * that can't run falls to pi (`desk/runtimes/runtime-fallback.ts`). Changing either switches the standing agent it
+     * that can't run falls to pi (`agent-service/runtimes/runtime-fallback.ts`). Changing either switches the standing agent it
      * names a new runtime for, as his `hand_over` would (`followRuntimeSettings`, his word of 9 Dec 2026).
      * `agentPostRepos`: the GitHub repos (`owner/name`) where an agent of his own Life may comment, open an issue or review
-     * by itself, each post ending with `AGENT_POST_SIGNATURE` (`desk/runtimes/send-guard.ts`); absent means none.
+     * by itself, each post ending with `AGENT_POST_SIGNATURE` (`agent-service/runtimes/send-guard.ts`); absent means none.
      * `agentsRepo`: his agents' git repo (an absolute path): each assignment's notes file, under `assignments/`, and each
-     * agent's home, committed by the desk after each turn; absent, the notes files live under the desk's own folders and
+     * agent's home, committed by the agent service after each turn; absent, the notes files live under the agent service's own folders and
      * nothing is committed.
      * `claudeApp`: the Claude app (an absolute path to its `.app`) his "Continue on your Mac" opens a Claude agent's session in; left out,
      * `/Applications/Claude.app`. Two Claude apps share one bundle id, so it is named by path (22 Nov 2026).
-     * `claudeLogin`: the Claude Code login his own agents' Claude sessions run on (`CLAUDE_CONFIG_DIR`, as T3's provider
-     * instances point theirs), and the account it must be signed in as: on another, or signed out, no Claude session
-     * starts (`readClaudeBlock`); his Claude app then neither lists nor opens them (`isDeskInHisClaudeApp`). Left out,
+     * `claudeLogin`: the Claude Code login his own agents' Claude sessions, and Life's own claude engine calls (pipeline,
+     * quota, evals: `models/providers/claude.ts`), run on (`CLAUDE_CONFIG_DIR`, as T3's provider instances point theirs),
+     * and the account it must be signed in as: on another, or signed out, no Claude session
+     * starts (`readClaudeBlock`); his Claude app then neither lists nor opens them (`isUsingOwnerClaudeLogin`). Left out,
      * Claude Code's default login (`~/.claude`).
      * `webSearch`: the providers `web_search` asks, in order, for an agent of his own Life on pi (`web-search/`); one
      * whose key his environment lacks is skipped. Left out, Life's chain (`WEB_SEARCH_CHAIN`, the owner's word of 22 Nov
      * 2026).
-     * `t3Seat`: his own T3 Code install as the seat of a matter's coding step (plan step 7, #2040; `desk/t3/t3-thread.ts`):
+     * `t3Seat`: his own T3 Code install as the seat of a matter's coding step (plan step 7, #2040; `agent-service/t3/t3-thread.ts`):
      * the T3 provider instance, model and model options its threads run on. Left out, no T3 code runs: pi codes in
-     * its own worktree (`desk/t3/coding-worktree.ts`).
+     * its own worktree (`agent-service/t3/coding-worktree.ts`).
      * `lifeWork`: on the Life of the one who builds it (his word of 5 Dec 2026), his two T3 threads working on Life's
      * code, by id: a bug he reports or a feature he asks of Life in Ask Life goes to `ui` when only its look or screens
-     * change, else to `core` (`desk/t3/life-work.ts`). Left out, the main session hands a bug to the caretaker.
+     * change, else to `core` (`agent-service/t3/life-work.ts`). Left out, the main session hands a bug to the caretaker.
      */
-    desk: z
+    agentService: z
       .object({
         agentPostRepos: z
           .array(z.string().regex(/^[\w.-]+\/[\w.-]+$/))
@@ -158,6 +174,7 @@ export const Settings = z
           .object({ core: z.string().min(1), ui: z.string().min(1) })
           .strict()
           .optional(),
+        off: z.boolean().optional(),
         roleRuntimes: z.partialRecord(AgentRole, RuntimeName).optional(),
         runtimes: z
           .partialRecord(
@@ -182,7 +199,7 @@ export const Settings = z
       })
       .strict()
       .optional(),
-    /** What he calls each device Screen Time reads, by its Biome id (`sources/screen.ts`); one left out shows its platform. */
+    /** What he calls each device Screen Time reads, by its Biome id (`sources/screen/screen.ts`); one left out shows its platform. */
     deviceNames: z.record(z.string().min(1), z.string().min(1)).optional(),
     /** The model runner the memory steps use: chosen at `init` (`bun life init --engine`); absent, claude (`readEngine`). */
     engine: Engine.optional(),
@@ -201,12 +218,14 @@ export const Settings = z
      * (`models/prompt-parts.ts`). Quotes stay as said; topic tags stay English. Absent: English, as before the key.
      */
     memoryLanguage: z.string().min(1).default("English"),
+    /** His chat signals per network (`MessagingSignals`): absent, every one off. */
+    messaging: MessagingSignals.prefault({}),
     /**
      * Life opens when he logs in to his Mac: Life.app registers itself (`SMAppService`, read through `appAnswer`), Windows
      * its run key (`host/windows/supervise.ts`). On unless `false`.
      */
     openAtLogin: z.boolean().optional(),
-    /** The calendar the episodes are projected on (`host/past-calendar.ts`): a Google one through `gog` as `account`, or without one an Apple one through the app's EventKit tool. */
+    /** The calendar the episodes are projected on (`host/outputs/past-calendar.ts`): a Google one through `gog` as `account`, or without one an Apple one through the app's EventKit tool. */
     pastCalendar: z
       .object({ account: z.string().optional(), calendar: z.string() })
       .strict()
@@ -229,7 +248,7 @@ export const Settings = z
      */
     personal: z
       .object({
-        /** The Views and Health sections of pages (`memory/page-format.ts`). */
+        /** The Views and Health sections of pages (`memory/pages/page-format.ts`). */
         aboutMe: z.object({}).strict().optional(),
         /**
          * The histories (`personal/histories.ts`): each night reads the closed months from `from` (YYYY-MM) on that it has
@@ -241,20 +260,22 @@ export const Settings = z
           .optional(),
         /** What each person is like and what repeats between them and him (`personal/personas.ts`). */
         personas: z.object({}).strict().optional(),
-        /** The Between us section of the pages of people close to him (`memory/page-format.ts`). */
+        /** The Between us section of the pages of people close to him (`memory/pages/page-format.ts`). */
         relationships: z.object({}).strict().optional(),
       })
       .strict()
       .optional(),
     /**
      * His phones' own settings, kept here so a new phone and every door read the same ones (`read_settings`); his phone
-     * reads them and applies them. Absent: the definition's default (`core/setting-rows.json`).
+     * reads them and applies them. Absent: the definition's default (`wire/settings/setting-rows.json`).
      */
     phone: z
       .object({
         /** Android only: the Omi sync runs, and starts again after a restart. */
         androidSyncOn: z.boolean().optional(),
         appearance: z.enum(["auto", "dark", "light"]).optional(),
+        /** How Messaging lists his chats: one row per chat, or one per person, their 1:1 chats merged. */
+        messagingRows: z.enum(["chat", "person"]).optional(),
         /** Hides the pendant's controls and warnings. */
         noPendant: z.boolean().optional(),
         /** Battery percent under which the phone warns once; 0: never. */
@@ -274,6 +295,7 @@ export const Settings = z
       .optional(),
     /** His preferences (`core/preferences.ts`): only those he changed; the rest are `PREFERENCE_DEFAULTS` (`readPreferences`). */
     preferences: Preferences.optional(),
+    reporting: Reporting.optional(),
     /** The folder holding his code repos, `~/` allowed: where a coding step's worktree starts from, in the repo its project names (`readRepoFolder`); never read into memory. */
     reposFolder: z.string().optional(),
     /** The sources he turned on, by name: no other is read, searched or shown. */
@@ -298,7 +320,7 @@ export const Settings = z
      */
     updateChecks: z.boolean().optional(),
     /**
-     * Voice's processes on this Mac (`host/voice.ts`): `speakers`, speaker recognition, on unless false; `url`,
+     * Voice's processes on this Mac (`host/processes/voice.ts`): `speakers`, speaker recognition, on unless false; `url`,
      * optional override for the voice server's loopback address (absent: `VOICE_URL`). The voice server snapshots into
      * Life's backup repository whenever `backup` is set.
      */
@@ -315,12 +337,12 @@ export const Settings = z
       .strict()
       .optional(),
     /**
-     * Shows a stored voice guess as "probably <name>" when a conversation's words are opened (`fetch`, `memory/voice-guesses.ts`),
+     * Shows a stored voice guess as "probably <name>" when a conversation's words are opened (`fetch`, `memory/people/voice-guesses.ts`),
      * for sure and likely guesses only, and nowhere else. Absent means off. His yes, with the score's numbers.
      */
     voiceGuessesShown: z.literal(true).optional(),
     /**
-     * The voice naming (`memory/voice-naming.ts`): each night guesses who the voices nobody named are, for the parts of
+     * The voice naming (`memory/people/voice-naming.ts`): each night guesses who the voices nobody named are, for the parts of
      * long conversations recorded in person, at most 40 calls. A guess is only stored, shown nowhere, and acts on nothing.
      * Needs a voice server with `GET /speakers/voices`. Absent means off: no call is made; what is stored is read all the same.
      */
@@ -329,39 +351,14 @@ export const Settings = z
   .strict();
 export type Settings = z.infer<typeof Settings>;
 
-/**
- * The keys Life no longer reads, dropped at the read so an older file still parses and its next write loses them: the
- * hand-out's pace, `desk.handOut` (4 Dec 2026: the desk on is the hand-out on), the outside asks answerer,
- * `desk.asksAnsweredBy` (9 Dec 2026: the main session answers his asks), the connection and conflict reads' add-on,
- * `personal.relationshipReads` (6 Dec 2026: both reads deleted), and voice's own backup switch, `voice.backups` (9 Dec
- * 2026: voice backs up whenever `backup` is set, his yes).
- */
 /** A JSON object: not null, not an array. */
 export const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
-/** `v` without `keys` when it is an object; anything else as it was, for the schema to refuse. */
-const withoutKeysOf = (v: unknown, ...keys: string[]) =>
-  isObject(v)
-    ? Object.fromEntries(Object.entries(v).filter(([k]) => !keys.includes(k)))
-    : v;
-const withoutRetiredOf = (raw: unknown) =>
-  isObject(raw)
-    ? {
-        ...raw,
-        ...("desk" in raw && {
-          desk: withoutKeysOf(raw.desk, "handOut", "asksAnsweredBy"),
-        }),
-        ...("personal" in raw && {
-          personal: withoutKeysOf(raw.personal, "relationshipReads"),
-        }),
-        ...("voice" in raw && { voice: withoutKeysOf(raw.voice, "backups") }),
-      }
-    : raw;
 
 /** The settings in `path`; a missing file is every default, a corrupt one throws (never a silent switch of engine). */
 export function readSettings(path = SETTINGS): Settings {
   const raw = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
-  return Settings.parse(withoutRetiredOf(raw));
+  return Settings.parse(raw);
 }
 
 /** Whole or not at all: a reader never parses half a file (a bad one stops the watcher and the nightly). */
@@ -369,37 +366,49 @@ export function writeSettings(path: string, value: unknown) {
   writeWhole(path, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-let read: Settings | undefined;
-/** This process's settings, read once. */
-export const settings = () => {
-  read ??= readSettings();
-  return read;
+const readKeptSettings = keptReader(readSettings);
+/** This process's settings, read again whenever the file changes. */
+export const settings = () => readKeptSettings(SETTINGS);
+
+/** The effective state of a service object; absent connector means on, other absent services mean off. */
+export const isServiceOn = (value: unknown, defaultOn: boolean) =>
+  value === undefined ? defaultOn : isObject(value) && value.off !== true;
+export const SERVICE_DEFAULTS = {
+  agentService: false,
+  backup: false,
+  connector: true,
+} as const;
+export const isAgentServiceOn = (s: Pick<Settings, "agentService">) =>
+  isServiceOn(s.agentService, SERVICE_DEFAULTS.agentService);
+export const isBackupOn = (s: Pick<Settings, "backup">) =>
+  isServiceOn(s.backup, SERVICE_DEFAULTS.backup);
+export const isConnectorOn = (s: Pick<Settings, "connector">) =>
+  isServiceOn(s.connector, SERVICE_DEFAULTS.connector);
+
+/** The Claude Code folder his own agents' Claude sessions live in (`agentService.claudeLogin`), else Claude Code's default. */
+export const agentServiceClaudeHome = () =>
+  settings().agentService?.claudeLogin?.configDir ?? CLAUDE_HOME;
+
+/** Whether his Claude app sees the agent service's Claude sessions: only on Claude Code's default login (no `agentService.claudeLogin`), the one it reads. */
+export const isUsingOwnerClaudeLogin = () =>
+  !settings().agentService?.claudeLogin;
+
+type SettingsInput = z.input<typeof Settings>;
+type SettingsParts = {
+  [K in keyof SettingsInput]?: SettingsInput[K] | null;
 };
-
-/** The Claude Code folder his own agents' Claude sessions live in (`desk.claudeLogin`), else Claude Code's default. */
-export const deskClaudeHome = () =>
-  settings().desk?.claudeLogin?.configDir ?? CLAUDE_HOME;
-
-/** Whether his Claude app sees the desk's Claude sessions: only on Claude Code's default login (no `desk.claudeLogin`), the one it reads. */
-export const isDeskInHisClaudeApp = () => !settings().desk?.claudeLogin;
-
-/** For a process that outlives settings changes made by other processes (the Windows host): the next `settings()` reads the file again. */
-export const rereadSettings = () => {
-  read = undefined;
-};
-
-type SettingsParts = { [K in keyof Settings]?: Settings[K] | null };
 
 /**
  * Writes some parts, keeping the rest (a part set to null is removed: off): the whole is checked before anything is
  * written. One at a time across processes, the file read again under its lock; `parts` may be made from what it holds
- * then. His own changes go through `changeSetting` (`host/settings-gate.ts`); this is for it, seeds and Life's own
- * state (`scripts/imports.test.ts` pins who calls it).
+ * then. His own changes go through `changeSetting` (`host/settings/settings-gate.ts`); this is for it, seeds and Life's own
+ * state (`scripts/gates/imports.test.ts` pins who calls it).
  */
 export function setSettings(
   parts: SettingsParts | ((now: Settings) => SettingsParts)
 ) {
   withSyncLock(join(LIFE_STATE_DIR, "settings.lock"), () => {
+    // Read afresh under the write lock, independently of this process's cache.
     const now = readSettings();
     const next = Settings.parse(
       Object.fromEntries(
@@ -410,25 +419,31 @@ export function setSettings(
       )
     );
     writeSettings(SETTINGS, next);
-    read = next;
   });
 }
 
 /** His preferences as the file holds them now, defaults filled in, read afresh: his `change_setting` applies without a restart. */
 export const readPreferences = (): Required<Preferences> => ({
   ...PREFERENCE_DEFAULTS,
-  ...readSettings().preferences,
+  ...settings().preferences,
 });
 
-/** His monthly amount as the file holds it now, read afresh: his `change_setting` reaches the desk without a restart. */
-export const readMonthlyUsd = () => readSettings().budget?.monthlyUsd;
+/** His monthly amount as the file holds it now, read afresh: his `change_setting` reaches the agent service without a restart. */
+export const readMonthlyUsd = () => settings().budget?.monthlyUsd;
+
+/** Whether his read receipts and his typing go out into `source`'s chats, read afresh: off unless he turned it on. */
+export const readMessagingSignals = (source: string) => {
+  const { readReceipts, typing } = settings().messaging;
+  const of = (by: Partial<Record<string, boolean>>) => by[source] === true;
+  return { readReceipts: of(readReceipts), typing: of(typing) };
+};
 
 /**
  * The model runner the backfill's steps use, read afresh: `backfillEngine`, else his `engine`. Two names for one runner:
  * the backfill may run on another engine than the night, never on none.
  */
 export const readBackfillEngine = (
-  { backfillEngine, engine }: Settings = readSettings()
+  { backfillEngine, engine }: Settings = settings()
 ): Engine | undefined => backfillEngine ?? engine;
 
 const TILDE = /^~(?=\/|$)/;

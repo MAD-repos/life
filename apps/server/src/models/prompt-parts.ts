@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parse } from "yaml";
-import { type AddOn, hasAddOn } from "../core/add-ons";
+import type { AddOn } from "../core/add-ons";
+import { hasAddOn } from "../core/add-ons";
+import { keptReader } from "../core/file-read-cache";
 import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { settings } from "../core/settings";
-import { firstNameOf, ownerIn, PeopleFile } from "../records/truth";
+import { ownerNameOf, parseOwnerEntry } from "../records/people-file";
 
 // Prompt parts (docs/architecture.md, "Prompt parts"): a paragraph of a prompt about a person, a relationship or his
 // own life sits between `<!-- part:<add-on> -->` and `<!-- /part -->` (inline, no nesting). The marker lines of a part
@@ -13,16 +14,10 @@ import { firstNameOf, ownerIn, PeopleFile } from "../records/truth";
 
 const PART = /<!-- part:(\w+) -->([\s\S]*?)<!-- \/part -->/g;
 
-const sources = new Map<string, string>();
-/** A prompt's file as written, by its name (`prompts/<name>.md`); throws when there is none. */
-const sourceOf = (prompt: string) => {
-  let text = sources.get(prompt);
-  if (text === undefined) {
-    text = readFileSync(join(LIFE_CODE_DIR, "prompts", `${prompt}.md`), "utf8");
-    sources.set(prompt, text);
-  }
-  return text;
-};
+const keptSource = keptReader((path) => readFileSync(path, "utf8"), 128);
+/** A versioned prompt's source, bounded and invalidated by the canonical file stamp. */
+const readPromptSource = (prompt: string) =>
+  keptSource(join(LIFE_CODE_DIR, "prompts", `${prompt}.md`));
 
 /** The parts a text holds, sorted. */
 export const partsIn = (text: string) =>
@@ -48,20 +43,16 @@ const isOn = (part: string, on: readonly string[]) =>
  * What the owner is called in prompts and in what they write: their `called` in truth/people.yaml, else their name's
  * first word; read at each call so an edit of truth/ shows at the next.
  */
-export const readOwnerName = (data = OWNER_DATA_DIR) => {
-  const owner = ownerIn(
-    PeopleFile.parse(
-      parse(readFileSync(join(data, "truth", "people.yaml"), "utf8"))
-    ).people
+export const readOwnerName = (data = OWNER_DATA_DIR) =>
+  ownerNameOf(
+    parseOwnerEntry(readFileSync(join(data, "truth", "people.yaml"), "utf8"))
   );
-  return owner.called ?? firstNameOf(owner.name);
-};
 
 /**
  * Said first in every prompt: who `{{owner}}` is, never a pronoun for him in what is written, and anyone else named by
  * their name or who they are to him, never by a family word copied from his notes (his functional pass of 21 Nov 2026).
  */
-const OWNER_RULE = `{{owner}} is the person whose memory this is: \`me\` in lines, \`person:me\` in refs. In everything you write, name {{owner}} (unless these instructions say to write to {{owner}} as "you": then always "you", never the name); never write he, him, his, she, her, they or "the owner" for {{owner}}, not even later in a sentence that already named {{owner}}: "{{owner}} told Ana that {{owner}} would call {{owner}}'s father". In your own words, name anyone else by their name or by who they are to {{owner}} ("{{owner}}'s father"), never by a family word copied from notes, to-dos, chats or a ref's id ("Mum", "Dad", "Grandpa", \`person:dad\`); quotes, nicknames asked for and names as written stay as they are.\n\n`;
+const OWNER_RULE = `${readPromptSource("owner-rule.v1").trimEnd()}\n\n`;
 
 /**
  * What a call is shown of `prompt` (its name): the owner rule then its file, parts of the add-ons that are off cut
@@ -70,12 +61,12 @@ const OWNER_RULE = `{{owner}} is the person whose memory this is: \`me\` in line
  * wording changes nothing stored.
  */
 export const promptText = (prompt: string, on: readonly string[] = []) =>
-  renderedOf(`${OWNER_RULE}${sourceOf(prompt)}`, (p) => isOn(p, on))
+  renderedOf(`${OWNER_RULE}${readPromptSource(prompt)}`, (p) => isOn(p, on))
     .replaceAll("{{owner}}", readOwnerName())
     .replaceAll("{{language}}", settings().memoryLanguage);
 
 /**
- * An agent's standing text (`prompts/`: a desk brief, a first turn, an opening, a steer line): not a model call's, so no
+ * An agent's standing text (`prompts/`: an agent service brief, a first turn, an opening, a steer line): not a model call's, so no
  * owner rule; only the parts named in `on` kept, `{{owner}}` his name and each other `{{slot}}` filled from `fills` in
  * one pass. Throws on a slot `fills` lacks.
  */
@@ -83,19 +74,18 @@ export const briefText = (
   prompt: string,
   on: readonly string[] = [],
   fills: Record<string, string> = {}
-) => {
-  const all: Record<string, string> = { ...fills, owner: readOwnerName() };
-  return renderedOf(sourceOf(prompt).trimEnd(), (p) => on.includes(p)).replace(
+) =>
+  renderedOf(readPromptSource(prompt).trimEnd(), (p) => on.includes(p)).replace(
     /\{\{(\w+)\}\}/g,
     (_, slot: string) => {
-      const fill = all[slot];
+      const fill =
+        fills[slot] ?? (slot === "owner" ? readOwnerName() : undefined);
       if (fill === undefined) {
         throw new Error(`${prompt}: no fill for {{${slot}}}`);
       }
       return fill;
     }
   );
-};
 
 /**
  * The name a call's output is stamped with: `prompt` while every add-on part it holds is on, else
@@ -103,7 +93,7 @@ export const briefText = (
  * joined by "-">`. With no call part on, the name is what it was before the call parts existed.
  */
 export function promptNameOf(prompt: string, on: readonly string[] = []) {
-  const parts = partsIn(sourceOf(prompt));
+  const parts = partsIn(readPromptSource(prompt));
   const off = parts.filter((p) => !(CALL_PARTS.includes(p) || isOn(p, [])));
   const calls = parts.filter((p) => CALL_PARTS.includes(p) && on.includes(p));
   const without =
@@ -135,4 +125,4 @@ export const isPromptFamily = (stamped: string, base: string) => {
 
 /** Whether `prompt` holds the `mayKeep` sentence: the only prompts a call gives his text to. */
 export const hasMayKeep = (prompt: string) =>
-  partsIn(sourceOf(prompt)).includes(MAY_KEEP);
+  partsIn(readPromptSource(prompt)).includes(MAY_KEEP);

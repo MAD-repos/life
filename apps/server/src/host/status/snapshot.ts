@@ -1,33 +1,39 @@
-import { cached, safe } from "../../core/cached";
+import { cached } from "../../core/cached";
 import { clock, DAY, MIN } from "../../core/clock";
-import { type LogEvent, recentEvents } from "../../core/log";
+import type { LogEvent } from "../../core/log";
+import { recentEvents } from "../../core/log";
 import { isOn, OUTPUTS } from "../../core/outputs";
-import { readLedger } from "../../memory/memory-files";
-import { loadTruth } from "../../memory/read-truth";
-import { enabledSources, keptStores, listening } from "../../memory/sources";
-import { clip } from "../../memory/units";
-import { isBookkeeping, TODO_CHANGE_KINDS } from "../../records/ledger-entry";
-import { readContacts } from "../../sources/contacts";
-import type { Descriptor } from "../../sources/contract";
-import { checks } from "../../todo-list/backend";
-import { readHealth } from "../health";
-import { inboxDecisionsNow } from "../inbox";
+import { loadTruth } from "../../memory/identity/read-truth";
+import { readLedger } from "../../memory/ledger/read-ledger";
 import {
-  type IntegrationHealth,
-  integrationHealthOf,
-} from "../integration-health";
+  enabledSources,
+  keptStores,
+  listening,
+} from "../../memory/units/sources";
+import { clip } from "../../memory/units/units";
+import { isBookkeeping, TODO_CHANGE_KINDS } from "../../records/ledger-entry";
+import { readContacts } from "../../sources/contacts/contacts";
+import type { Descriptor } from "../../sources/shared/contract";
+import { checks } from "../../todo-list/backend";
+import type { IntegrationHealth } from "../integrations/integration-health";
+import { integrationHealthOf } from "../integrations/integration-health";
 import {
   integrationFactsOf,
   readIntegrationReads,
   readPayments,
-} from "../integrations";
-import { readFullDiskAccess } from "../mac-access";
-import { EMAIL_STEP, mailedTo } from "../report";
-import { type Card, firstOf } from "./card";
+} from "../integrations/integrations";
+import { EMAIL_STEP, mailedTo } from "../outputs/report";
+import { readInboxRequestsForOwner } from "../owner-requests/inbox";
+import { readFullDiskAccess } from "../setup/mac-access";
+import { readWatcherHealth } from "../watcher/watcher-health";
+import { agentServiceCard } from "./agent-service-status";
+import type { Card } from "./card";
+import { firstOf } from "./card";
 import { crashCard } from "./crash-card";
-import { deskCard } from "./desk-card";
+import { jobCards } from "./job-cards";
 import { lifeStatus } from "./life";
 import { macState } from "./mac";
+import { safe } from "./safe-read";
 
 // The status snapshot: each part of Life that can break as a card, its state now, read from Life's own records and stores,
 // nothing written. Only the nightly report reads it: it mails the cards in red (`redCards`). A card's colour is
@@ -36,8 +42,9 @@ import { macState } from "./mac";
 
 // --- reads: each redone at most every `ms` (one nightly run reads them all) -------------------------------------------
 
-/** Fact checks still to answer. */
-const checksLeft = () => safe(async () => (await inboxDecisionsNow()).length);
+/** Open requests for the owner still to answer. */
+const pendingRequestsLeft = () =>
+  safe(async () => (await readInboxRequestsForOwner()).length);
 
 /** truth/: whether the code accepts it. */
 async function truthState() {
@@ -61,7 +68,7 @@ async function reads(now: Date) {
       cached("status", 5000, () => lifeStatus(now)),
       cached("log", 5000, () => recentEvents<LogLine>(8, "")),
       cached("mac", 15_000, () => macState()),
-      cached("left", MIN, checksLeft),
+      cached("left", MIN, pendingRequestsLeft),
       cached("truth", MIN, () => truthState()),
       cached("contacts", 10 * MIN, () =>
         readFullDiskAccess() === "done"
@@ -85,13 +92,14 @@ async function reads(now: Date) {
     actions,
     contacts,
     errorsToday: of("run.error", 1),
-    health: readHealth(),
+    health: readWatcherHealth(),
     left,
     mac,
     payments,
-    // The watcher's own rule (`health.ts`), as `lifeStatus` reports it.
+    // The watcher's own rule (`watcher-health.ts`), as `lifeStatus` reports it.
     polling: status.watcher.state === "ok",
     sent: of("email.sent", 2),
+    status,
     truth,
   };
 }
@@ -117,7 +125,7 @@ function pendantCard(r: Reads, d: Descriptor, h: IntegrationHealth): Card {
 }
 
 /** What the voice server card says: why when the watcher stopped polling (its last error), else whether it ever polled. */
-const polledHeadline = (r: Reads) => {
+const polledHeadline = (r: Reads): string => {
   if (!r.polling) {
     return r.health?.lastError ?? "no poll for 15 minutes";
   }
@@ -282,7 +290,7 @@ function outputCards(r: Reads): Card[] {
       ),
       group: "outputs",
       headline: `${acts.length} actions today`,
-      id: "reminders",
+      id: "todo-list",
       name: OUTPUTS.todoList.label,
     },
     {
@@ -305,7 +313,7 @@ function outputCards(r: Reads): Card[] {
         : { tone: "bad", word: "unreadable" }),
       group: "outputs",
       headline: left.ok ? `${left.value} to answer` : clip(left.error, 200),
-      id: "check",
+      id: "fact-checks",
       name: "Fact checks",
     },
   ];
@@ -317,9 +325,10 @@ export async function snapshot(now = clock()) {
   return [
     ...sourceCards(r),
     ...captureCards(r),
+    ...jobCards(r.status, r.t),
     crashCard(r.errorsToday, r.t),
     truthCard(r),
     ...outputCards(r),
-    deskCard(r.t),
+    agentServiceCard(r.t),
   ];
 }

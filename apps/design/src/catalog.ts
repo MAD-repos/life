@@ -2,14 +2,15 @@
 // is an entry under it (the one index; a file the README doesn't list is still reachable by its links, never in the list).
 // An entry's date is its file's (`YYYY-MM-DD-…`).
 
-import { lexer, type Tokens } from "marked";
+import type { Tokens } from "marked";
+import { lexer } from "marked";
 
 export const ROOT = "docs/design/";
 export const BRIEF_FILE = ".claude/skills/life-design/SKILL.md";
 export const BRIEF = `../../${BRIEF_FILE}`;
 /** Where the designs app asks when each design file last changed (`readChangeStamps` in vite.config.ts). */
 export const STAMPS_URL = "/__design-stamps";
-/** Where an In code page checks a value against its kind's zod schema (`checkShownKind`, scripts/shown-kinds.ts). */
+/** Where an In code page checks a value against its kind's zod schema (`checkShownKind`, scripts/gen/shown-kinds.ts). */
 export const CHECK_URL = "/__shown-kinds/check";
 
 export interface Entry {

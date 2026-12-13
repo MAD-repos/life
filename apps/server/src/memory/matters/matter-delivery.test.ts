@@ -1,20 +1,18 @@
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { appendJsonl } from "../../core/files";
-import type { Matter } from "../../records/matter-version";
-import { Correction } from "../../records/observation";
+import { appendJsonl } from "../../core/jsonl";
+import { Correction } from "../../records/correction";
+import { appendOwnerInstruction } from "../ledger/apply-instruction";
 import {
   INSTRUCTIONS,
   instructionsNow,
   matterOverridesNow,
-  recordInstruction,
-} from "../instructions";
-import { CORRECTIONS, MATTER_LOG } from "../memory-files";
-import {
-  type MatterOverrides,
-  matterGateOf,
-  shouldInterrupt,
-} from "./matter-delivery";
+} from "../ledger/instructions";
+import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
+import { askLookAtOf, nextLookOfMatter } from "./matter-attention";
+import type { GateMatter, MatterOverrides } from "./matter-delivery";
+import { matterGateOf, shouldInterrupt } from "./matter-delivery";
+import { matterRecheckOf } from "./matter-due";
 import { isOutOf } from "./matter-list";
 
 const NOW = new Date("2026-12-07T10:00:00.000Z");
@@ -25,9 +23,10 @@ const matter = (impact: "high" | "low" | "medium", evidence = "strong") =>
     evidence,
     impact,
     materialChange: "none",
-    notifiedDeadline: null,
-    notifiedVersions: null,
-    snoozedUntil: null,
+    notified: undefined,
+    origin: "ask",
+    primary: { at: "2026-12-01T09:00:00Z", ref: "msg:gmail|test" },
+    snoozedUntil: undefined,
     sources: [],
   }) as unknown as Parameters<typeof matterGateOf>[0];
 
@@ -57,14 +56,14 @@ const quietOne = {
   people: ["person:kit"],
   projects: [],
 } as Parameters<typeof matterGateOf>[0];
-const live = (): Matter =>
+const live = (): GateMatter =>
   ({
     ...(quietOne as object),
+    control: "life",
     deferredAt: undefined,
-    notifiedAt: null,
-    ownerHoldsSince: undefined,
-    state: "open",
-  }) as unknown as Matter;
+    delivered: undefined,
+    lifecycle: "open",
+  }) as unknown as GateMatter;
 
 afterEach(() => rmSync(INSTRUCTIONS, { force: true }));
 
@@ -126,10 +125,15 @@ test("matter-override-uncertain-stays-quiet: offer and high-impact never lift un
 test("matter-override-out-wins: his out mode and his hold still block a matter he asked offered", () => {
   const lift = [rule(1, "offer", "all"), rule(2, "high-impact", "all")];
   expect(
-    shouldInterrupt({ ...live(), ownerHoldsSince: at(1) }, NOW, undefined, lift)
+    shouldInterrupt({ ...live(), control: "owner" }, NOW, undefined, lift)
   ).toBe(false);
-  recordInstruction({ effect: "offer", said: SAID, scope: "all", text: "x" });
-  recordInstruction({
+  appendOwnerInstruction({
+    effect: "offer",
+    said: SAID,
+    scope: "all",
+    text: "x",
+  });
+  appendOwnerInstruction({
     effect: "out",
     said: SAID,
     scope: "person:kit",
@@ -148,14 +152,14 @@ test("matter-override-undo: replacing or deleting his override gives back the ob
     : null;
   const stored = structuredClone(quietOne);
   const gate = () => matterGateOf(stored, NOW, "low", matterOverridesNow());
-  const line = recordInstruction({
+  const line = appendOwnerInstruction({
     effect: "offer",
     said: SAID,
     scope: "matter:mat_x",
     text: "Show me this one",
   });
   expect(gate()).toBeUndefined();
-  const back = recordInstruction({
+  const back = appendOwnerInstruction({
     effect: "private",
     replaces: line.id,
     said: SAID,
@@ -163,7 +167,7 @@ test("matter-override-undo: replacing or deleting his override gives back the ob
     text: "Keep it quiet after all",
   });
   expect(gate()).toBe("quiet");
-  const again = recordInstruction({
+  const again = appendOwnerInstruction({
     effect: "offer",
     replaces: back.id,
     said: SAID,
@@ -198,4 +202,34 @@ test("matter-override-undo: replacing or deleting his override gives back the ob
   expect(existsSync(MATTER_LOG) ? readFileSync(MATTER_LOG, "utf8") : null).toBe(
     logBefore
   );
+});
+
+// Re-homed: held-check-from-new-source & quiet-step-never-looked-at (live recheck/nextLook).
+test("held-check-from-new-source, quiet-step-never-looked-at, look-1-asked-before-looked: recheck spread and askLookAtOf", () => {
+  const quiet = {
+    id: "matter_0000000000q1",
+    lastEventAt: "2026-12-10T09:00:00Z",
+    sources: [{ at: "2026-08-01T09:00:00Z" }],
+    steps: [{ kind: "to_do" }],
+  };
+  const days =
+    (Date.parse(matterRecheckOf(quiet)) - Date.parse(quiet.lastEventAt)) /
+    86_400_000;
+  expect(days).toBeGreaterThanOrEqual(1);
+  expect(days).toBeLessThanOrEqual(14);
+  expect(
+    nextLookOfMatter({
+      ...live(),
+      lastEventAt: "2026-12-10T09:00:00Z",
+      nextLook: "2026-12-15T09:00:00Z",
+      steps: [],
+    })
+  ).toBe("2026-12-15T09:00:00Z");
+  const look = askLookAtOf(
+    ["2026-12-20T09:00:00Z"],
+    "2026-12-10T09:00:00Z",
+    3,
+    () => false
+  );
+  expect(look).toBe(Date.parse("2026-12-16T09:00:00Z"));
 });

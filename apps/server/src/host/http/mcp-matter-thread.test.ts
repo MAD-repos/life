@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import { byAsked } from "../../memory/decisions/decisions";
+import { byAsked } from "../../memory/owner-requests/owner-request-model";
 import { madeUpPartyOf } from "../../test-data/connector/mcp-phone-reads-fixture";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
@@ -73,26 +73,27 @@ const events: Record<string, object> = {
 };
 
 test("a matter's thread: the lines its facts cite, its moments with their payments, its events and to-do items, in time order", async () => {
-  const appointments = await import("../../memory/appointments");
-  const refs = await import("../../memory/find-refs");
+  const appointments = await import("../../memory/appointments/appointments");
+  const refs = await import("../../memory/units/message-by-id");
   const matters = await import("../../memory/matters/matters");
-  const payments = await import("../../memory/payments");
-  const who = await import("../../memory/who");
+  const payments = await import("../../memory/reads/payments");
+  const who = await import("../../memory/people/read-people");
   const spies = [
-    spyOn(matters, "readMatterBookAndRecords").mockResolvedValue({
+    spyOn(matters, "readThreadBook").mockResolvedValue({
       book: [matter],
       records: { episodes: [episode], observations },
     } as never),
     spyOn(who, "readPeople").mockResolvedValue({
+      corrections: [],
       partyOf: madeUpPartyOf,
       resolve: (h: string) => (h === GRAN_PHONE ? "person:gran" : null),
     } as never),
-    spyOn(refs, "findMessage").mockImplementation(({ message: id }) =>
+    spyOn(refs, "readMessageById").mockImplementation(({ message: id }) =>
       events[id]
         ? ({ event: events[id], found: true, kind: "message" } as never)
         : { found: false, why: "gone" }
     ),
-    spyOn(appointments, "readAppointments").mockReturnValue({
+    spyOn(appointments, "readStoredAppointments").mockReturnValue({
       appointments: [
         {
           id: "apt_000000000001",

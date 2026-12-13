@@ -1,0 +1,15 @@
+{
+  "name": "The opening screen: three asks and a pill",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": []
+}

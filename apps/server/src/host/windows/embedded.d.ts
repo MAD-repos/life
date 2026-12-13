@@ -32,12 +32,26 @@ declare module "*/setup-run.js" {
 }
 
 declare module "*/setup-state.js" {
+  export const LANGS: string[];
+  export const STEPS: string[];
+  export const S: Record<string, unknown>;
+  export const live: () => string[];
+  export const phoneOriginProblem: () => string;
+  export const savedStepOf: (id: string) => string;
+  export const stepNow: () => string;
   const path: string;
   export default path;
 }
 
 declare module "*/setup-steps.js" {
   const path: string;
+  export function createStepsUI(ctx: Record<string, unknown>): {
+    pair: () => string;
+  };
+  export function stepAnswerOf(
+    id: string,
+    ctx: Record<string, unknown>
+  ): string | null;
   export default path;
 }
 

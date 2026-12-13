@@ -38,11 +38,11 @@ that safe.
 3. Acting without asking is a ladder. Which rung an act takes depends on whether it can be undone and whether it
    is in the person's name or spends their money:
 
-   | Rung | Examples |
-   |---|---|
-   | Do it, leave no trace | reading, sorting, settling what is obvious (a dated step past its day) |
-   | Do it; found when asked | a to-do ticked, a fact corrected, an agent started on a matter |
-   | Do it, say so once | an appointment agreed in a chat, added to the calendar, removable |
+   | Rung                            | Examples                                                                       |
+   | ------------------------------- | ------------------------------------------------------------------------------ |
+   | Do it, leave no trace           | reading, sorting, settling what is obvious (a dated step past its day)         |
+   | Do it; found when asked         | a to-do ticked, a fact corrected, an agent started on a matter                 |
+   | Do it, say so once              | an appointment agreed in a chat, added to the calendar, removable              |
    | Ask first, with the exact thing | anything sent in their name, anything that spends money, anything irreversible |
 
    The top rung is an invariant ([`AGENTS.md`](../AGENTS.md): sends only on a card's draft, on the person's answer).
@@ -53,7 +53,7 @@ that safe.
    should decide more.
 6. Ask well, so as to ask less. One decision per card: what, why, and what each answer does. The likely answer
    ready to tap. Never ask what Life can read, never ask twice what was answered, and never remind someone of what they
-   already know. Code holds the card's part of this (`DECISION_SELF_CHECK`, `memory/decisions/decision-request.ts`).
+   already know. Code holds the card's part of this (`OWNER_REQUEST_SELF_CHECK`, `memory/owner-requests/request-submission.ts`).
    But an open step of the person's stays asked until it ended or their word, never hidden by its age, date, sender
    or a stopped agent (his rule of 27 Nov 2026; `open-steps-asked.test.ts` walks every path). Only their own words
    ("don't ask me about code work"), or its being someone else's or their own work done elsewhere, move it to its
@@ -76,13 +76,13 @@ that safe.
    builder's view instead of the person's (a "more details" button, a full view of everything, a toggle just in case)
    is said to be one before it is built (his ask of 23 Nov 2026).
 10. Every ask gets a reply (his "Yes, always reply" of 27 Nov 2026). A spoken "hey Life" shows in the thread as heard at
-   once, then ends in the answer, a card, or a plain line saying what Life couldn't do and why; never silence.
-   Until the answer, one line under his words says where it stands, never "Thinking…" before something thinks:
-   "Sending…", "Life has it", "Waiting for your last ask", then "Thinking…" and
-   each step (4 Dec 2026).
-   Only the latest answer's question buttons can be tapped: once he has said more, an earlier answer's questions are
-   stale and are not drawn (his ask of 5 Dec 2026). When the keyboard opens while he reads the end, the chat and a page ride
-   up with it so their end stays above it; scrolled back to earlier lines, nothing moves (his ask of 6 Dec 2026).
+    once, then ends in the answer, a card, or a plain line saying what Life couldn't do and why; never silence.
+    Until the answer, one line under his words says where it stands, never "Thinking…" before something thinks:
+    "Sending…", "Life has it", "Waiting for your last ask", then "Thinking…" and
+    each step (4 Dec 2026).
+    Only the latest answer's question buttons can be tapped: once he has said more, an earlier answer's questions are
+    stale and are not drawn (his ask of 5 Dec 2026). When the keyboard opens while he reads the end, the chat and a page ride
+    up with it so their end stays above it; scrolled back to earlier lines, nothing moves (his ask of 6 Dec 2026).
 
 ## The phone
 
@@ -110,9 +110,11 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   Every button that waits on Life shows it at once: its own spinner, the others faded and off, then its result or
   its failure in words, never a silent tap (his ask of 6 Dec 2026). Naming a voice moves to the next one as soon as
   Life took it, or as soon as it is kept for when Life is back.
-- A matter shows who moves next ("I'm handling it" / "Hand back") and closes or drops whole by his word; an ask's
-  Mark as done ends its step alone. A step he ended keeps its page: a Done or Dropped block with when, then what it
+- A matter shows who moves next ("I'm handling it" / "Let Life handle it") and closes or drops whole by his word; an ask's
+  Mark step done ends its step and closes the matter only when no open step remains. A step he ended keeps its page: a Done or Dropped block with when, then what it
   was and the words that raised it (his ask of 7 Dec 2026), and Undo while Life offers one.
+- A matter closes the moment its last to-do, promise, wait or to-do item ends on a record; a matter Life only suspects
+  is over asks him first (his answers of 10 Dec 2026).
 - An answered card keeps the page it was asked on: its words, context and draft as he saw them, his pick ticked
   ("Sent" once Life saw it go) with the other answers off, and Undo only while its chat still allows it; no Edit,
   since no network lets Life change a sent message (his ask of 7 Dec 2026).
@@ -127,20 +129,40 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   it (his ask of 6 Dec 2026). Life's "seen it done" is one line above the answers. While Life is looking, one busy answer stands in their
   place.
 - A phrase shown to someone fills the screen while the field and the top controls fade.
-- Once paired, the phone has two tabs, Life and Messaging (no tab bar during onboarding). It opens on Life after a
+- Once paired, the phone has two tabs, Life and Messaging (no tab bar during onboarding). On an iPhone they are two
+  small glass icons under the field, the chosen one in a pill, Messaging's with its unread count; they hide while he
+  types and on a chat page. On a wide screen (the Duo unfolded, an iPad) and on the Duo's side rail they are the system's side tabs. It opens on Life after a
   cold launch or 5 minutes or more away, else on the tab he left; a link or push opens on its own tab. A `chat:` link
   (in an answer or a card's context) opens that chat in Messaging; a `msg:` link still opens the message as evidence.
 - Messaging lists his chats from every network Life reads on his Mac: a network filter, pinned chats first, then the
   rest, and "Archived (N)" last; search finds chats and messages (newest first). Settings → Messaging's "Show chats
-  by" shows one row per chat or one per person. Pin, Mute, Archive, Read, Unread, Delete for me and Unhide are marks
+  by" shows one row per chat or one per person, and per network its draft notifications (On, Quiet, Off) and, where
+  the network carries them, "Send read receipts" and "Show when you're typing" (both off until he turns them on). Pin, Mute, Archive, Read, Unread, Hide in Life and Show in Life again are marks
   in Life only, from swipes and menus; opening a chat at its newest marks it read (and sends a read receipt only where
   he switched them on). A chat page shows every kind of message, reactions, "Edited" versions and others' typing,
   with Copy and "Open in <app>"; its head opens the chat's info sheet (faces, name and network, the network's trouble,
-  and under "Only in Life" Pin, Mute, Archive, Unread and "Show hidden messages"). The Messaging tab's badge counts his
+  and under "Only in Life" its draft notifications for this chat and, on a 1:1, for that person (Default, On, Quiet,
+  Off), then Pin, Mute, Archive, Unread and "Show hidden messages"). The Messaging tab's badge counts his
   chats with unread, read while Life is in front too; while Messaging is in front one held poll keeps the list and the
-  open chat live. Messaging sends nothing yet: replies and reactions come with its composer.
+  open chat live. Messaging sends the exact draft shown on his Send; replies, reactions and edits use the same card flow.
+- A chat page has its composer and a failed send stays as "Not sent" with Try again. Long press lifts a message with
+  its reaction bar; swipe replies, and the menu offers Forward and Translate. Voice notes light their words as they play.
+- Above the composer, “Pair again to send from Messaging” appears when this phone is not paired to send, with Pair again opening pairing in Settings.
+- Above the composer, “<who> wrote since this draft. Life is redrafting…” appears when a new message stops an agent’s draft while Life prepares its replacement.
+- “Better wording” appears in the composer’s translation row when translation is on and ready; it asks his provider to improve the translated bubbles in his writing style, and is unavailable while Life is out of reach.
+- “Unsend for everyone” appears in his own message’s long-press menu while its network supports it and its allowed time remains; tapping it asks for confirmation before removing the message for everyone in that chat.
+- A draft into a chat (an agent's chat-draft card, or a quick suggestion Life made when someone wrote) notifies as
+  "Draft for Mai is ready", every bubble whole in its body and its expanded view, never a chat strip or picture. Its
+  actions are Send, Edit… (opens the chat) and, on an agent's card, Later. Send reads the draft again first and sends
+  nothing if it changed ("That draft changed. Open the chat"); a quick suggestion goes as his own message, never
+  queued, and "Mai wrote since" stops it as Life words it. A tap reads the draft under a loading skeleton (never the
+  last screen, no keyboard), then opens its chat page (a suggestion's bubbles in the composer); a card with no chat
+  draft opens the card. A draft already answered says "That draft was already handled" atop its chat page, or
+  Messaging's list when the read names no chat. Out of reach, the skeleton shows the out-of-reach notice and reads
+  again once Life answers; a read that fails, or 15 s with no answer, ends on Messaging's list with "Couldn't open
+  that draft: <reason>". Messages themselves never notify: the real apps do.
 - Out of reach, every Messaging screen shows the same inline notice as the thread at the top of its content
-  (its title, then "Since 5:00 PM. Marks wait until your computer answers", or "until you're online"), never a toast, and its marks are off: rows
+  (its title, then "Since 5:00 PM. Nothing is sent until your computer answers", or "until you're online"), never a toast, and its marks are off: rows
   don't swipe and every menu entry, Mute's included, is greyed, while the chats he holds stay at full contrast to read
   and open; a network signed out on his Mac keeps its Life-only marks.
 - When his Mac stops answering the phone's syncs for 2 minutes while the phone has a network, one notification says
@@ -151,9 +173,19 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 ## Money
 
 Life's paid services run under one monthly amount the person sets. It is a soft cap (the owner's choice of 23 Nov
-2026): Life projects the month from its spending (`read_spending`) and, before passing the amount, asks once whether to
+2026): Life projects the month from its spending (`read_model_spending`) and, before passing the amount, asks once whether to
 raise it or slow down. Past it, Life first slows what can wait (handing matters out, backfills, background models) and
 never stops recording or answering. A prepaid balance about to run out is asked the same way. Whether fixed
 subscriptions count toward the amount is open. Not built yet: [the chat-first plan](https://github.com/eric-edouard/life/blob/ea855cf85add842c68dd7b85737e858619877d18/docs/plans/2026-11-23-chat-first-app.md).
 
 Next: [`brand.md`](brand.md) for how it looks.
+
+### Editing Settings on the phone
+
+Structured settings open as fields, lists or named values. Save writes the whole value once; Life validates it before keeping it. Mail alerts take the sender and recipient together. Unknown voice settings show Unavailable until the voice server answers. Completed setup steps can be opened again on the computer.
+
+A completed Ask Life reply rereads settings even when it is a replay. Forget disconnects the chosen connection without deleting recordings. Replacing an unreachable pendant asks again before the phone forgets it.
+
+Before a rule closes matching open matters, the phone asks for destructive confirmation. This includes defaults and restored rules that stop tracking a topic or close matching open matters. Removing items or named values from structured settings asks before Save.
+
+Turning Agent service, Backup or Connector off pauses the service and keeps its configuration. Turning it back on restores the same settings and connector origin. Open at login follows the next successful status read without restarting the app.

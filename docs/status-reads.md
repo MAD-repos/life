@@ -4,8 +4,8 @@ Developer reference for the connector's JSON status reads. Most people never nee
 integration's state.
 
 Four read-only tools on Life's connector (`/mcp`) let a private page show whether Life works, what it ran, every
-change to the memory and the evidence behind an observation. The CLI has the same reads, from the same code: `bun life memory
-status | runs | changes | observation`. Code: `apps/server/src/host/status/life.ts` (status), `apps/server/src/memory/run-log.ts` (runs) and `apps/server/src/memory/changes.ts` (changes,
+change to the memory and the evidence behind an observation. The CLI has the same reads, from the same code: `bun life status` and `bun life memory
+runs | changes | observation`. Code: `apps/server/src/host/status/life.ts` (status), `apps/server/src/memory/runs/run-log.ts` (runs) and `apps/server/src/memory/reads/changes.ts` (changes,
 observation). They run no model, write nothing, log nothing and send nothing (a test checks the code; the connector logs each
 call as `mcp.call`), and read no source except, for `read_observation`, the cited unit's chat-day or mail thread-day, read again
 the way `fetch` reads it (to show who sent the line). Every answer is JSON, sent once as text content (no
@@ -38,6 +38,8 @@ Is Life working, how fresh is its memory, what runs next. Four clocks, kept apar
 - `nightly.next`: `{earliest, latest, why}`. The nightly tick runs every 30 min, so a run is expected
   between the two if the Mac is awake and the lock is free; `why` says "retry 2 of 3 after a failure", "3 failures
   today: no more tries until tomorrow" or "today's night succeeded". Not a countdown.
+- `backup`: the backup record, or null. `okAt` is snapshot success; only `verifiedAt` and `verifiedSnapshot` prove verification. `verifyError` retains a failed check. A newer unverified snapshot never replaces the verified timestamp.
+- `jobs`: one latest record per named background operation: cadence (`every`), status timeout (`timeout`), `pid`, pending `startedAt`, independent `lastOkAt`/`lastFailedAt`/`lastError`, and consecutive failures. Read-time `state` is `off`, `running`, `stuck`, `failed` or `ok`; no record means unknown, never success. Detailed diagnostics stay on the developer read; status cards show plain approved words.
 - `timeZone`: the Mac's, read at each call (`systemZone`), shared by the job dates and the nightly forecast.
 
 ## runs
@@ -76,14 +78,14 @@ processing run writes nothing itself: open its `children`.
 
 ## resource samples
 
-`read_resource_samples`, his token only (an agent's is refused; the tokenless server has none): what loads his Mac,
+`read_system_resource_samples`, his token only (an agent's is refused; the tokenless server has none): what loads his Mac,
 `{hour, latest, observedAt}`. `hour` is the last hour's samples, one a minute, oldest first; `latest` the newest. Each
-is the watcher's `resource.sample` line (`sampleResources`, `host/resource-sample.ts`), his own Life only:
+is the watcher's `resource.sample` line (`sampleResources`, `host/watcher/resource-sample.ts`), his own Life only:
 
 | Field | What |
 |---|---|
 | `time` | when it was taken (UTC) |
-| `procs` | per group of Life's processes, `[cpu %, rss MB]`: `life.<command>`, `voice.<helper>`, `embedder`, `describer`, `foundation`, `homeserver`, `bridge.<network>`, `agent.<id>` (a desk agent's runtime and every tool it runs under the desk, by `LIFE_DESK_AGENT`). A process is known by the program at the start of its command line (a bridge by `LIFE_BRIDGE`, set at launch), never by words in its arguments, and counts under its nearest named ancestor; anything else is left out. The environment is read only for the desk's tree and the bridges (a second, targeted `ps -E`); one gone or reused between the two reads is never an agent's |
+| `procs` | per group of Life's processes, `[cpu %, rss MB]`: `life.<command>`, `voice.<helper>`, `embedder`, `describer`, `foundation`, `homeserver`, `bridge.<network>`, `agent.<id>` (a registered agent's runtime and every tool it runs under the agent service, by `LIFE_AGENT_SERVICE_AGENT`). A process is known by the program at the start of its command line (a bridge by `LIFE_BRIDGE`, set at launch), never by words in its arguments, and counts under its nearest named ancestor; anything else is left out. The environment is read only for the agent service's tree and the bridges (a second, targeted `ps -E`); one gone or reused between the two reads is never an agent's |
 | `load` | 1, 5 and 15 minute load |
 | `memFree`, `swapMb`, `diskFreeGb` | free memory (%), swap used, free disk |
 | `battery`, `power` | battery %, `ac` or `battery` |
@@ -97,22 +99,22 @@ whether the model ran for every request: Apple's from its replies, a refusal cou
 
 ## model spending
 
-`read_spending {month?}`, his token only (an agent's is refused; the tokenless server has none): what Life costs in one
-month (default his current one), decision 83's wire. Two bases, never added: `billed` (a provider's dollars; the Mac's
-models at $0) and `equivalent` (his Claude and Codex plans' tokens at list price, `core/prices.ts`). An amount is
-`{amount, currency: "USD", basis}`. `today` and `month` are billed; `days` each day held (the current month: the 1st to
+`read_model_spending {month?}`, his token only (an agent's is refused; the tokenless server has none): what Life costs in one
+month (default his current one), decision 83's wire. Two bases, never added: `meteredUsageCost` (a provider's dollars; the Mac's
+models at $0) and `estimatedListPriceCost` (his Claude and Codex plans' tokens at list price, `core/prices.ts`). An amount is
+`{amount, currency: "USD", basis}`. `today` and `month` are metered; `days` each day held (the current month: the 1st to
 today, read live until the night rolls a day up into `LIFE_STATE_DIR/spending/<day>.json`; a past month: its day files
-only); `byProvider` (`billed` or `equivalent`, `tokens`, `reported`: false when one of its spends came without its
-amount, what was reported still counting); `byKind` (`night`, `daytime`, `agents` (their models), `web_search` and `apify` (their searches and Apify runs, each its own row), `voice`; the agents in `tokens` and `equivalent`, the rest `billed`); `topMatters`, at most 5 by tokens, with `tokens` and `equivalent` (a turn's matter is its assignment's). Reads at
-most one month: its day files, live days and the desk's turns ended in it (`turn_by_ended`). `read_registered_agents`
-gives each agent its current session's `spending` (`since`, `tokens`, `equivalent`, `provider`), `read_matter` its
-agents' turns' (`tokens`, `equivalent`).
+only); `byProvider` (`meteredUsageCost` or `estimatedListPriceCost`, `tokens`, `hasCompleteCostData`: false when one of its spends came without its
+amount, what was reported still counting); `byKind` (`night`, `daytime`, `agents` (their models), `web_search` and `apify` (their searches and Apify runs, each its own row), `voice`; the agents in `tokens` and `estimatedListPriceCost`, the rest `meteredUsageCost`); `topMatters`, at most 5 by tokens, with `tokens` and `estimatedListPriceCost` (a turn's matter is its assignment's). Reads at
+most one month: its day files, live days and the agent service's turns ended in it (`turn_by_ended`). `read_registered_agents`
+gives each agent its current session's `spending` (`since`, `tokens`, `estimatedListPriceCost`, `provider`), `read_matter` its
+agents' turns' (`tokens`, `estimatedListPriceCost`).
 
 ## integrations
 
 `read_integrations`, his token only (an agent's is refused; the tokenless server has none), and `/status/integrations`
 on the local port: what he can turn on and where each stands, for setup and onboarding (`integrationsNow`,
-`host/integrations.ts`). One row each for the AI, voice, the pendant, every source on this system and every messaging
+`host/integrations/integrations.ts`). One row each for the AI, voice, the pendant, every source on this system and every messaging
 network: its `requirements` in the order he meets them, each with `done` read now, and its `state` (`off`,
 `waiting_on_user`, `connecting`, `working`, `broken`) with `why` in plain words, both `integrationHealthOf`'s, the same
 judgement the menu bar's dots show. A source also carries `holds` (what it holds, one line: "48,000
@@ -154,7 +156,7 @@ filter narrows the items, never the cursor's reach: every match is still returne
   newer extraction counts), `retired` (superseded: `by`, `why`; `by` itself when the owner said it is outdated (a fact-check answer or a correction); still
   indexed, still cited on its page, never new there), or `active`. Retired and active carry `hiddenOn`: pages it is
   hidden on (pages carry importance 2+ only). It is the rule the index and the pages go by (`observationStatusOf`,
-  `apps/server/src/memory/memory-files.ts`), so it says what they show. An observation only a frozen section cites (its add-on is off: `isCitedOnlyByFrozen`) keeps its status: the feed leaves its items out and `read_observation` refuses it. An observation is a model's reading of the source with its quote
+  `apps/server/src/memory/observations/observation-status.ts`), so it says what they show. An observation only a frozen section cites (its add-on is off: `isCitedOnlyByFrozen`) keeps its status: the feed leaves its items out and `read_observation` refuses it. An observation is a model's reading of the source with its quote
   checked against it: `active` is not "verified", and `confidence` is the model's own.
 - **Reflected**, for a correction: has it reached the index and the pages yet? Exact for `wrong` and `not-important`
   (the observations are gone from the index and from the pages) and `keep-mine` (the line is on its page). `null`: does
@@ -215,18 +217,18 @@ loopback `Host`, no `Origin`, and `local.key`), and act through the helper's com
 `backup start`, `pair`, `voice key`, `connect-google`).
 
 - **Code.** `apps/server/src/host/status/snapshot.ts` reads each part that can break (sources, capture, truth, outputs, the
-  desk) into cards (`snapshot`, what the nightly reads for its alerts); a source's card is its descriptor's (`SOURCES`:
+  agent service) into cards (`snapshot`, what the nightly reads for its alerts); a source's card is its descriptor's (`SOURCES`:
   `label`, `silentAfter`, `newest`, each read by the source's own module), the archive's and the watcher's probes are
   `apps/server/src/host/status/mac.ts`. `apps/server/src/host/http/status-reads.ts` serves the integrations as JSON on
   the local port only (`/status/integrations`), behind the local key, in the gateway (`host/gateway.ts`).
-- **Health.** Broken vs quiet (`toneOf`, `host/integration-health.ts`): red only when Life can't read or run a part; silence is grey, amber past its
+- **Health.** Broken vs quiet (`toneOf`, `host/integrations/integration-health.ts`): red only when Life can't read or run a part; silence is grey, amber past its
   source's `silentAfter` (Pendant 6 h between 08:00 and 01:00, WhatsApp and iMessage 24 h, Mail 12 h, LINE, Instagram, Messenger,
-  LinkedIn, Telegram and Git 3 d, Notes 7 d). A source's state is `integrationHealthOf`'s (`host/integration-health.ts`): a
+  LinkedIn, Telegram and Git 3 d, Notes 7 d). A source's state is `integrationHealthOf`'s (`host/integrations/integration-health.ts`): a
   requirement not met (a permission, its keys, signing in), then `missing()` (set up?), then its real read, `newest()` (its own
   store read now), and its bridge's check; a failed read is red with its error.
 - **The menu.** One row per integration that is on, a dot each, broken first; Life's L carries a red dot while any is
-  broken. A Voice submenu (export and import recordings), Open Life on your phone (setup's last step: the pairing QR
-  and the code an assistant asks for), Quit Life.
+  broken. A Voice submenu (export and import recordings), Set up Life…, Pair an app… (the pairing QR
+  and the pairing code for any app), Quit Life.
 - **Setup.** Opens while Life is not started or no phone is paired; each step is skipped when its answer is known
   (`docs/design/2026-11-28-onboarding/`). Once the phone pairs, the last step shows the web address: the random name kept,
   or his own checked by the relay, then each stage of its making (`docs/design/2026-12-09-web-address/`); its Done closes

@@ -1,0 +1,233 @@
+import Foundation
+import Wire
+
+extension RequestForOwner {
+    /// What he needs in hand to do the step (the card's `needs`, the asks contract): one typed fact, drawn as rows with
+    /// their one-press action. Each optional field is read on its own, so one Life sends in a shape this build doesn't know
+    /// is nil; a kind it doesn't know is its `line` alone. `line` is always sent (the contract); a need without it fails
+    /// the read.
+    public struct Need: Decodable, Sendable, Equatable {
+        public enum Kind: String, UnknownTolerant, Sendable {
+            case access, account, amount, apify, app, event, link, place, text, qr
+            case unknown
+        }
+
+        /// How an account is paid (`scheme`, the asks contract): his phone picks the bank app by it (`RequestForOwner.bankApp`).
+        public enum Scheme: String, UnknownTolerant, Sendable {
+            case thAccount = "th_account"
+            case promptpay, iban, swift, other
+            case unknown
+        }
+
+        public let kind: Kind
+        /// Life's plain words of it: what a phone that doesn't know the kind draws.
+        public let line: String
+        let bank: String?
+        let number: String?
+        let holder: String?
+        let scheme: Scheme?
+        let value: Double?
+        let currency: String?
+        let label: String?
+        let text: String?
+        let url: URL?
+        let vendor: String?
+        /// An event's place and its popup reminders, in minutes before it starts.
+        let place: String?
+        let reminders: [Int]?
+        /// An app's name.
+        let name: String?
+        /// Set false only when a text need should not carry the copy button (default: copyable).
+        let copy: Bool?
+        /// A QR code's text, and where the payee sent it.
+        let payload: String?
+        let source: String?
+        /// What a PromptPay code asks, in Life's words, and whether that is another amount than the card's (Life's
+        /// reading of the code, `qrAsksOf`, `memory/needs.ts`).
+        let asks: String?
+        let asksOther: Bool?
+        /// The message holding the QR, as `fetch` opens it (`life:` links' ref).
+        let ref: String?
+        /// A place's map and ride links (https, each opened by his tap).
+        let googleMapsUrl: URL?
+        let appleMapsUrl: URL?
+        let boltUrl: URL?
+        /// An access card's steps, each as Life read it on the Mac (until the card's own view, life#1558).
+        public let steps: [AccessStep]?
+
+        /// An access card's step: what Life requests silently (`check`, `freeGb` for free space) and its `status`.
+        public struct AccessStep: Decodable, Sendable, Equatable {
+            public let text: String
+            public let check: String
+            public let freeGb: Double?
+            public let status: String?
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            kind = (try? c.decode(Kind.self, forKey: .kind)) ?? .unknown
+            line = try c.decode(String.self, forKey: .line)
+            bank = try? c.decodeIfPresent(String.self, forKey: .bank)
+            number = try? c.decodeIfPresent(String.self, forKey: .number)
+            holder = try? c.decodeIfPresent(String.self, forKey: .holder)
+            scheme = try? c.decodeIfPresent(Scheme.self, forKey: .scheme)
+            value = try? c.decodeIfPresent(Double.self, forKey: .value)
+            currency = try? c.decodeIfPresent(String.self, forKey: .currency)
+            label = try? c.decodeIfPresent(String.self, forKey: .label)
+            text = try? c.decodeIfPresent(String.self, forKey: .text)
+            name = try? c.decodeIfPresent(String.self, forKey: .name)
+            place = try? c.decodeIfPresent(String.self, forKey: .place)
+            reminders = try? c.decodeIfPresent([Int].self, forKey: .reminders)
+            vendor = try? c.decodeIfPresent(String.self, forKey: .vendor)
+            copy = try? c.decodeIfPresent(Bool.self, forKey: .copy)
+            payload = try? c.decodeIfPresent(String.self, forKey: .payload)
+            source = try? c.decodeIfPresent(String.self, forKey: .source)
+            asks = try? c.decodeIfPresent(String.self, forKey: .asks)
+            asksOther = try? c.decodeIfPresent(Bool.self, forKey: .asksOther)
+            ref = try? c.decodeIfPresent(String.self, forKey: .ref)
+            steps = try? c.decodeIfPresent([AccessStep].self, forKey: .steps)
+            func link(_ key: CodingKeys) -> URL? {
+                (try? c.decodeIfPresent(String.self, forKey: key)).flatMap { $0.flatMap(URL.init(string:)) }
+            }
+            url = link(.url)
+            googleMapsUrl = link(.googleMapsUrl)
+            appleMapsUrl = link(.appleMapsUrl)
+            boltUrl = link(.boltUrl)
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case kind, line, bank, number, holder, scheme, value, currency, label, text, url, vendor, name, place,
+                reminders, copy,
+                payload, source, asks, asksOther, ref, googleMapsUrl, appleMapsUrl, boltUrl, steps
+        }
+
+        /// The rows the card draws, decided here once: the view only draws them. A need whose fields say nothing
+        /// drawable is its `line`.
+        public var rows: [NeedRow] {
+            let rows: [NeedRow]
+            switch kind {
+            case .account:
+                rows = [
+                    bank.map { NeedRow(glyph: .bank, text: $0) },
+                    number.map {
+                        NeedRow(
+                            glyph: .card, text: $0, isFigure: true,
+                            action: .copy($0.filter { !$0.isWhitespace && $0 != "-" }, label: "Copy the account number")
+                        )
+                    },
+                    // The name is his to check against the bank app's, never to paste (the contract).
+                    holder.map { NeedRow(glyph: .person, text: $0) },
+                ].compactMap(\.self)
+            case .amount:
+                rows =
+                    value.map {
+                        [
+                            NeedRow(
+                                glyph: .amount, text: line, isFigure: true,
+                                action: .copy(Self.plain($0), label: "Copy the amount"))
+                        ]
+                    } ?? []
+            case .link:
+                // A secure web page only: another app's scheme would open that app under a host that warns of nothing, and plain http can be read or changed on the way.
+                if let url, url.scheme?.lowercased() == "https", let host = url.host() {
+                    rows = [
+                        NeedRow(
+                            glyph: .link, text: vendor ?? line, detail: host, action: .open(url, label: "Open \(host)"))
+                    ]
+                } else {
+                    rows = []
+                }
+            case .app:
+                // Its name, with its https link opened by his tap; any other scheme is the line alone.
+                let open = url.flatMap { $0.scheme?.lowercased() == "https" ? $0 : nil }
+                rows =
+                    name.map {
+                        [
+                            NeedRow(
+                                glyph: .link, text: $0, detail: open?.host(),
+                                action: open.map { .open($0, label: "Open \($0.host() ?? "the app")") })
+                        ]
+                    } ?? []
+            case .event:
+                // Its title and time (the line), where, and when it will remind him.
+                rows =
+                    [
+                        NeedRow(glyph: .note, text: line),
+                        place.map { NeedRow(glyph: .note, text: $0) },
+                        reminders.map {
+                            NeedRow(
+                                glyph: .note, text: "Reminders: " + $0.map(Self.beforeWords).joined(separator: ", "))
+                        },
+                    ].compactMap(\.self)
+            case .text:
+                rows =
+                    text.map { text in
+                        [
+                            NeedRow(
+                                glyph: .note, text: line,
+                                action: copy == false ? nil : .copy(text, label: "Copy \(label ?? "it")"))
+                        ]
+                    } ?? []
+            case .place:
+                // Its name, then each link Life gave, https only.
+                let links = [("Google Maps", googleMapsUrl), ("Apple Maps", appleMapsUrl), ("Bolt", boltUrl)]
+                    .compactMap { name, url in
+                        url.flatMap {
+                            $0.scheme?.lowercased() == "https"
+                                ? NeedRow(
+                                    glyph: .link, text: name, action: .open($0, label: "Open in \(name)")) : nil
+                        }
+                    }
+                rows = [NeedRow(glyph: .note, text: line)] + links
+            // The code itself is the card's hero (`RequestForOwner.payCode`); without its text, its line.
+            // An Apify run (Life's line: what, by which actor, its estimate, cap and input); a code's line without its text;
+            // an access card's steps (Life's line: numbered, each with its status) until its own view (life#1558).
+            case .access, .apify, .qr, .unknown:
+                rows = []
+            }
+            return rows.isEmpty ? [NeedRow(glyph: .note, text: line)] : rows
+        }
+
+        /// A reminder's lead as he reads it: "30 min before", "2 h before", "1 day before".
+        static func beforeWords(_ minutes: Int) -> String {
+            switch minutes {
+            case 0: "at the start"
+            case let m where m % 1440 == 0: "\(m / 1440) day\(m == 1440 ? "" : "s") before"
+            case let m where m % 60 == 0: "\(m / 60) h before"
+            default: "\(minutes) min before"
+            }
+        }
+
+        /// An amount as a bank app takes it: digits and a point, no grouping, no currency.
+        static func plain(_ value: Double) -> String {
+            value.rounded() == value ? String(Int(value)) : String(format: "%.2f", value)
+        }
+    }
+}
+
+/// One row of a need: a glyph, the fact, and at most one press.
+public struct NeedRow: Sendable, Equatable {
+    public enum Glyph: Sendable { case bank, card, person, amount, link, note }
+    public enum Action: Sendable, Equatable {
+        /// What goes on the pasteboard, and the button's spoken label.
+        case copy(String, label: String)
+        /// A page he opens by his own tap only.
+        case open(URL, label: String)
+    }
+
+    public let glyph: Glyph
+    public let text: String
+    /// A second, muted line: a link's full host.
+    public let detail: String?
+    /// A number a thumb looks for (an account, an amount): tabular, one step stronger.
+    public let isFigure: Bool
+    public let action: Action?
+
+    public init(glyph: Glyph, text: String, detail: String? = nil, isFigure: Bool = false, action: Action? = nil) {
+        self.glyph = glyph
+        self.text = text
+        self.detail = detail
+        self.isFigure = isFigure
+        self.action = action
+    }
+}
