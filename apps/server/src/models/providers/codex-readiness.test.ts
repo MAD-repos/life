@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { askCodexWith, readCodexReadiness } from "./codex";
 import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
 import type { CodexReadiness, CodexVerificationReport } from "./codex-verify";
+import { verifyCodexBinary } from "./codex-verify";
 
 const PRIVATE_DIR_MODE = 0o700;
 const SHA_HEX_LEN = 64;
@@ -266,6 +267,44 @@ describe("codex verified readiness: operational login states", (): void => {
           trusted: true,
           verified: true,
         });
+      }
+    );
+  });
+});
+
+describe("codex verified readiness: transient launch failure recovery", (): void => {
+  it("classifies probe launch ENOENT as cli_error, evicts it from cache, and recovers on retry", async (): Promise<void> => {
+    await withTempDir(
+      "life-codex-launch-err-",
+      async (dir: string): Promise<void> => {
+        const vanished = stagedAt("6", join(dir, "missing-staged-codex"));
+        const cache = new Map<string, Promise<CodexVerificationReport>>();
+        const first = await verifyCodexBinary(vanished, {
+          cache,
+          callerMode: "memory",
+          model: "gpt-6.3-astra",
+        });
+        expect(first.ok).toBe(false);
+        expect(first.failure).toBe("cli_error");
+        const recovered = await verifyCodexBinary(vanished, {
+          cache,
+          callerMode: "memory",
+          model: "gpt-6.3-astra",
+          runProbe: verifiedReport,
+        });
+        expect(recovered.ok).toBe(true);
+        const readiness = await readCodexReadiness({
+          resolveBinary: (): Promise<CodexResolveResult> =>
+            Promise.resolve({ binary: vanished, ok: true, rejections: [] }),
+        });
+        expect(readiness).toMatchObject({
+          failure: "cli_error",
+          installed: false,
+          signedIn: false,
+          trusted: false,
+          verified: false,
+        });
+        expect(readiness.message).not.toContain("Update @openai/codex");
       }
     );
   });

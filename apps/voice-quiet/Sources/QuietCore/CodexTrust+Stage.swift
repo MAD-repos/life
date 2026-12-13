@@ -253,6 +253,13 @@ extension CodexTrust {
         return digest.prefix(Self.configDigestPrefixBytes).map { byte in String(format: "%02x", byte) }.joined()
     }
 
+    private static func isTransientProbeFailure(_ report: VerificationReport) -> Bool {
+        report.detail.contains("probe timed out")
+            || report.detail.contains("launch failed:")
+            || report.detail.contains("failed creating probe workspace")
+            || report.detail.contains("failed starting loopback probe server")
+    }
+
     /// Standalone Swift isolation gate cached strictly by `(sha256, "voice", model, configDigest)`.
     /// Never inherits TypeScript's process cache; a passing model/config cannot authorize another.
     public static func verifyIsolation(
@@ -266,7 +273,7 @@ extension CodexTrust {
         let key: String = "\(staged.identity.sha256)|voice|\(model)|\(cfg)"
         if let hit: VerificationReport = cache.withLock({ state in state.isolation[key] }) { return hit }
         let report: VerificationReport = runner(staged, model, effort)
-        if !report.detail.contains("probe timed out") {
+        if !isTransientProbeFailure(report) {
             cache.withLock { state in state.isolation[key] = report }
         }
         return report

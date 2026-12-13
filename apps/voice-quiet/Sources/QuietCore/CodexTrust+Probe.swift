@@ -84,7 +84,7 @@ extension CodexTrust {
         let imageUrl: URL = cwd.appending(path: "probe.png")
         let schemaUrl: URL = root.appending(path: "schema.json")
         let replyUrl: URL = root.appending(path: "reply.json")
-        let sentinelUrl: URL = root.appending(path: "pwned-sentinel.txt")
+        let sentinelUrl: URL = cwd.appending(path: "pwned-sentinel.txt")
         let attrs: [FileAttributeKey: Any] = [.posixPermissions: Self.probeDirPermissions]
         do {
             for dir in [root, cwd, home, userCodexDir, skillDir] {

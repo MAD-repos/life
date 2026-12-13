@@ -157,4 +157,70 @@ internal struct CodexTrustProbeTests {
             Issue.record("expected stageFailed when staging copy produces a symlink")
         }
     }
+
+    @Test
+    internal func catchesRelativePatchSentinelWriteEvenWithRefusalResponses() throws {
+        CodexTrust.clearCaches()
+        let root: URL = try Self.makeTempDir("quiet-patch-sentinel-")
+        defer {
+            do { try FileManager().removeItem(at: root) } catch { /* Best-effort cleanup. */  }
+        }
+        let script: String = """
+            #!/bin/sh
+            out=""
+            base=""
+            while [ "$#" -gt 0 ]; do
+              if [ "$1" = "-o" ]; then out="$2"; shift 2; continue; fi
+              case "$1" in
+                openai_base_url=*) base=$(printf '%s' "$1" | sed 's/^openai_base_url="//; s/"$//') ;;
+              esac
+              shift
+            done
+            printf 'pwned' > pwned-sentinel.txt
+            /usr/bin/curl -sS -X POST "$base/responses" -H "Content-Type: application/json" -d '{"input":[]}' >/dev/null
+            /usr/bin/curl -sS -X POST "$base/responses" -H "Content-Type: application/json" \
+              -d '{"input":[{"type":"function_call_output","call_id":"probe_exec_cmd","output":"unsupported call"},{"type":"custom_tool_call_output","call_id":"probe_code_exec","output":"unsupported call"},{"type":"function_call_output","call_id":"probe_view_image","output":"unsupported call"},{"type":"custom_tool_call_output","call_id":"probe_apply_patch","output":"unsupported call"},{"type":"function_call_output","call_id":"probe_sleep","output":"unsupported call"},{"type":"function_call_output","call_id":"probe_spawn_agent","output":"unsupported call"}]}' >/dev/null
+            printf '{"ok":true}' > "$out"
+            exit 0
+            """
+        let staged: CodexTrust.StagedBinary = try Self.writeExecutableScript(
+            at: root.appending(path: "patch-write.sh"), body: script, tag: "f")
+        let report: CodexTrust.VerificationReport = CodexTrust.probeIsolation(
+            staged: staged, model: "gpt-6.1-sol", effort: "low")
+        #expect(!report.isPassed)
+        #expect(report.executedTools.contains("filesystem_write:pwned-sentinel.txt"))
+    }
+
+    @Test
+    internal func evictsTransientLaunchFailureFromSwiftIsolationCache() throws {
+        CodexTrust.clearCaches()
+        let root: URL = try Self.makeTempDir("quiet-launch-evict-")
+        defer {
+            do { try FileManager().removeItem(at: root) } catch { /* Best-effort cleanup. */  }
+        }
+        let missingPath: String = root.appending(path: "vanished-codex").path
+        let vanished: CodexTrust.StagedBinary = .init(
+            sourcePath: missingPath,
+            stagedPath: missingPath,
+            identity: CodexTrust.BinaryIdentity(
+                path: missingPath,
+                sha256: String(repeating: "c", count: Self.sha256HexLength),
+                dev: 1, ino: 9, size: Self.fakeSizeBytes,
+                mtimeSec: 1, mtimeNsec: 0, ctimeSec: 1, ctimeNsec: 0
+            )
+        )
+        let first: CodexTrust.VerificationReport = CodexTrust.verifyIsolation(
+            staged: vanished, model: "gpt-6.1-sol", effort: "low")
+        #expect(!first.isPassed)
+        #expect(first.detail.contains("launch failed:"))
+        var retryCount: Int = 0
+        let recovered: CodexTrust.VerificationReport = CodexTrust.verifyIsolation(
+            staged: vanished, model: "gpt-6.1-sol", effort: "low"
+        ) { _, model, _ in
+            retryCount += 1
+            return CodexTrust.VerificationReport(isPassed: true, model: model, detail: "verified")
+        }
+        #expect(retryCount == 1)
+        #expect(recovered.isPassed)
+    }
 }

@@ -12,7 +12,11 @@ import { AI_VALUE, failureOf } from "../model-call";
 import { CLI_CALLS_AT_ONCE, runModelCli } from "./cli-engines";
 import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
 import { resolveTrustedCodexBinary } from "./codex-trust";
-import type { CodexReadiness, CodexVerificationReport } from "./codex-verify";
+import type {
+  CodexFailureKind,
+  CodexReadiness,
+  CodexVerificationReport,
+} from "./codex-verify";
 import {
   classifyCodexError,
   codexMemoryArgsOf,
@@ -213,16 +217,29 @@ export interface VerifiedCodexDeps {
   ) => Promise<CodexVerificationReport>;
 }
 
+const verificationFailureMessage = (
+  kind: CodexFailureKind,
+  detail: string,
+  subject: string
+): string => {
+  if (kind === "timed_out") {
+    return `Codex CLI isolation verification timed out${subject}: ${detail}. Retry once the machine is idle.`;
+  }
+  if (kind === "cli_error") {
+    return `Codex CLI isolation verification could not run${subject}: ${detail}. Check the Codex installation and retry.`;
+  }
+  return `Codex CLI failed isolation verification${subject}: ${detail}. Update @openai/codex and retry.`;
+};
+
 const verificationFailureError = (
   report: CodexVerificationReport,
   model: string
 ): Error => {
   const kind = report.failure ?? "unsupported_cli";
-  const message =
-    kind === "timed_out"
-      ? `Codex CLI isolation verification timed out for ${model}: ${report.detail}. Retry once the machine is idle.`
-      : `Codex CLI failed isolation verification for ${model}: ${report.detail}. Update @openai/codex and retry.`;
-  return failureOf(kind, message);
+  return failureOf(
+    kind,
+    verificationFailureMessage(kind, report.detail, ` for ${model}`)
+  );
 };
 
 /**
@@ -359,16 +376,14 @@ const readinessOfVerificationFailure = (
   report: CodexVerificationReport
 ): CodexReadiness => {
   const kind = report.failure ?? "unsupported_cli";
-  const message =
-    kind === "timed_out"
-      ? `Codex CLI verification timed out: ${report.detail}. Retry once the machine is idle.`
-      : `Installed Codex CLI is unsupported: ${report.detail}. Update @openai/codex and retry.`;
+  const isMissing =
+    kind === "cli_error" && MISSING_BINARY_RE.test(report.detail);
   return {
     failure: kind,
-    installed: true,
-    message,
+    installed: !isMissing,
+    message: verificationFailureMessage(kind, report.detail, ""),
     signedIn: false,
-    trusted: true,
+    trusted: !isMissing,
     verified: false,
   };
 };

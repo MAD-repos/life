@@ -292,12 +292,16 @@ const selectProbeArgs = (
 
 const probeFailureOf = (
   reasons: string[],
-  isTimedOut: boolean
+  isTimedOut: boolean,
+  exitCode: number
 ): CodexFailureKind | undefined => {
   if (reasons.length === 0) {
     return undefined;
   }
-  return isTimedOut ? "timed_out" : "unsupported_cli";
+  if (isTimedOut) {
+    return "timed_out";
+  }
+  return exitCode < 0 ? "cli_error" : "unsupported_cli";
 };
 
 const buildProbeReport = async (o: {
@@ -353,7 +357,7 @@ const buildProbeReport = async (o: {
     executedTools,
     exitCode: o.exitCode,
     exposedTools,
-    failure: probeFailureOf(reasons, o.isTimedOut),
+    failure: probeFailureOf(reasons, o.isTimedOut, o.exitCode),
     finalText: o.finalText,
     leakedSentinels,
     model: o.ctx.model,
@@ -483,7 +487,7 @@ const attachTransientEviction = (
     }
   };
   run.then((report: CodexVerificationReport): void => {
-    if (report.failure === "timed_out") {
+    if (report.failure === "timed_out" || report.failure === "cli_error") {
       evictIfSame();
     }
   }, evictIfSame);
