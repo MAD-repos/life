@@ -56,8 +56,17 @@ class Publication(unittest.TestCase):
         turn.git("commit", "-qm", "test")
         return turn.git("rev-parse", "HEAD")
 
-    def test_worktrees(self):
+    def test_refused_hook_releases_turn(self):
         first = self.commit("docs")
+        hook = Path(".git/hooks/pre-push")
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+        with self.assertRaisesRegex(SystemExit, "Push refused"):
+            turn.direct(self.path, dict(head=first, base=self.base), 1)
+        self.assertFalse(self.path.exists())
+        hook.unlink()
+        # Both worktrees can now compete for the same turn.
         other = Path.cwd() / ".git/other"
         turn.git("worktree", "add", "-q", "--detach", str(other), self.base)
         turn.git("-C", str(other), "commit", "--allow-empty", "-qm", "second")
@@ -94,9 +103,9 @@ p.main('direct')"""
         with self.assertRaisesRegex(SystemExit, "local changes"):
             turn.main("direct")
         Path("dirty").unlink()
-        self.commit("production", "package.json")
+        head = self.commit("production", "package.json")
         with self.assertRaises(subprocess.CalledProcessError):
-            turn.main("direct")
+            turn.direct(self.path, dict(head=head, base=self.base), 1)
         self.assertEqual(turn.fetch_main(), self.base)
 
     def test_outside_advance(self):

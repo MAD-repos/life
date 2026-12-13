@@ -742,6 +742,17 @@ const fixtureHistory = async (
 };
 
 describe("release-clean-output-and-review", () => {
+  it("keeps the publication test and current landing instructions connected", async (): Promise<void> => {
+    expect(
+      nonProduction(["scripts/doors/publication_test.py"])["tool tests"]
+    ).toStrictEqual(["test", "./scripts/doors/publication.test.ts"]);
+    const operations = await Bun.file(
+      join(LIFE_CODE_DIR, "docs/operations.md")
+    ).text();
+    expect(operations).toContain("tools/merge-pr.sh --land");
+    expect(operations).not.toContain("head-of-queue");
+  });
+
   it("runs paired tests for protected files on branch pushes", () => {
     const protectedFiles =
       Object.keys(NON_IMPORT_EDGES).filter(isProductionFile);

@@ -116,6 +116,11 @@
   "repo": "life",
   "inbox": [
     {
+      "command": "python3 scripts/doors/publication_test.py Publication.test_refused_hook_releases_turn",
+      "why": "Check that a rejected local push releases the turn while an unconfirmed write blocks later publication.",
+      "from": "https://github.com/eric-edouard/life/pull/3136"
+    },
+    {
       "command": "rg -n 'basis: s.basis|p.provider|isBilled' apps/server/src/{host/outputs/spending*,memory/runs/spends}.ts",
       "why": "Check mixed billing bases across turns and days.",
       "from": "https://github.com/eric-edouard/life/pull/3134"

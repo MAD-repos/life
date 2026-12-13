@@ -49,8 +49,12 @@ def direct(path, attempt, fd):
                    input=f"HEAD {head} refs/heads/main {base}\n", text=True, check=True)
     record(path, {**attempt, "phase": "publishing"})
     # A disconnected client can still have advanced main. Read the remote even on failure.
-    subprocess.run(["git", "push", "origin", f"{head}:refs/heads/main"], pass_fds=(fd,))
-    require(contains(head, fetch_main()), f"Unconfirmed push. Reconcile {path} before retrying.")
+    pushed = subprocess.run(["git", "push", "origin", f"{head}:refs/heads/main"], pass_fds=(fd,))
+    remote = fetch_main()
+    if pushed.returncode == 1 and remote == base:
+        path.unlink()
+        raise SystemExit("Push refused. Main is unchanged.")
+    require(contains(head, remote), f"Unconfirmed push. Reconcile {path} before retrying.")
     print(f"Verified {head} on origin/main")
 
 
