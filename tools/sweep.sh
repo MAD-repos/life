@@ -2,6 +2,15 @@
 # sweep.sh: one screen of everything in flight, for the 5-minute velocity tick. Read only.
 unset GITHUB_TOKEN GH_TOKEN
 ST=${LIFE_TOOLS_STATE:-/private/tmp/life-tools}
+if [ "${1:-}" = "--review" ]; then
+  cd "$(dirname "$0")/.." || exit 1
+  shift
+  [[ $# == 1 && $1 =~ ^[0-9]+$ ]] || { echo "Usage: tools/sweep.sh --review NUMBER" >&2; exit 2; }
+  result=0
+  tools/merge-pr.sh "$1" --check-only --ignore-base || result=$?
+  bun scripts/doors/sweep-review.ts "$1" || exit 1
+  exit "$result"
+fi
 # One anonymous track per completed job. Never export paths, commands or absolute timestamps.
 if [ "${1:-}" = "--trace" ]; then
   [ -s "$ST/history.jsonl" ] || { echo '{"traceEvents":[]}'; exit 0; }

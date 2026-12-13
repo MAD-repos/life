@@ -268,6 +268,7 @@ if (!checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE) {
           console.error(`✗ preflight ${name} failed: fix it before queueing.`);
           process.exit(1);
         }
+        process.stderr.write(name === "biome" ? res.stderr : "");
         checked.push(name);
       }
       if (preflightTree !== null && preflightTree === readCleanTree(".")) {

@@ -765,14 +765,19 @@ describe("release-clean-output-and-review", () => {
     }
   });
 
-  it("local imports of signing entry points stay reviewed", async (): Promise<void> => {
+  it("local imports of merge and signing entry points stay reviewed", async (): Promise<void> => {
     const seen = new Set<string>();
+    await checkImports("scripts/doors/merge-pr.ts", seen);
     await checkImports("scripts/release/release.ts", seen);
     await checkImports("scripts/packaging/app.ts", seen);
     await checkImports("scripts/packaging/windows.ts", seen);
-    expect([...seen].filter((file) => !isProductionFile(file))).toStrictEqual(
-      []
-    );
+    expect(
+      [...seen].filter((file) =>
+        file.startsWith("scripts/")
+          ? !isReleasePath(file)
+          : !isProductionFile(file)
+      )
+    ).toStrictEqual([]);
   });
 
   it("checks outgoing main history including intermediate edits and moves", async (): Promise<void> => {

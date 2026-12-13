@@ -2,7 +2,7 @@ import process from "node:process";
 import { git } from "@life/server/src/core/git";
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 
-const FENCE = /^\s*(`{3,})([^`]*)$/;
+const FENCE = /^\s*(`{3,}(?![^`]*`)|~{3,})(.*)$/;
 const BOX = /^\s*(?:>\s*)*(?:[-*+]|\d+\.)\s+\[([ xX])\]\s*(.*)$/;
 
 // --no-prune: with fetch.prune set, git prunes an explicit refspec; +refs/heads/ handles rebased base branches unambiguously.
@@ -71,34 +71,57 @@ export function runGhOrExit(args: string[]): string {
   return proc.stdout;
 }
 
-export function unfencedLines(body: string): { line: number; text: string }[] {
-  const out: { line: number; text: string }[] = [];
-  let fence = 0;
+interface MarkdownLine {
+  line: number;
+  text: string;
+}
+export function parseMarkdown(body: string): {
+  lines: MarkdownLine[];
+  hasOpenFence: boolean;
+  fenceLine: number;
+} {
+  const out: MarkdownLine[] = [];
+  let fence = "";
+  let fenceLine = 0;
   for (const [i, text] of body.replaceAll("\r\n", "\n").split("\n").entries()) {
     const m = FENCE.exec(text);
-    const ticks = m?.[1]?.length ?? 0;
-    if (fence > 0) {
-      if (ticks >= fence && !m?.[2]?.trim()) {
-        fence = 0;
+    const ticks = m?.[1] ?? "";
+    if (fence) {
+      if (ticks.startsWith(fence) && !m?.[2]?.trim()) {
+        fence = "";
       }
       continue;
     }
-    if (ticks > 0) {
+    if (ticks) {
       fence = ticks;
+      fenceLine = i + 1;
       continue;
     }
     out.push({ line: i + 1, text });
   }
-  return out;
+  return { lines: out, hasOpenFence: Boolean(fence), fenceLine };
 }
 
-export const checkboxesOf = (body: string) =>
-  unfencedLines(body).flatMap(({ line, text }) => {
+export const unfencedLines = (body: string): MarkdownLine[] =>
+  parseMarkdown(body).lines;
+
+export const checkboxesOf = (body: string) => {
+  const { lines, hasOpenFence, fenceLine } = parseMarkdown(body);
+  const boxes = lines.flatMap(({ line, text }) => {
     const match = BOX.exec(text);
     return match
       ? [{ isTicked: match[1] !== " ", line, text: (match[2] ?? "").trim() }]
       : [];
   });
+  if (hasOpenFence) {
+    boxes.push({
+      isTicked: false,
+      line: fenceLine,
+      text: "Unclosed Markdown fence in issue body",
+    });
+  }
+  return boxes;
+};
 
 export const findUntickedCheckboxes = (body: string) =>
   checkboxesOf(body)

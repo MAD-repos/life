@@ -1,7 +1,9 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
+  findUntickedCheckboxes,
   labelledListOf,
+  parseMarkdown,
   unfencedLines,
   verdictSectionOf,
 } from "./door-helpers";
@@ -100,4 +102,29 @@ test("merge-door-bold-bullet-items: raw bullets are items even when their text c
       ).toEqual(["Title: description. Other label: detail"]);
     }
   }
+});
+
+describe("merge-door-mixed-fences", () => {
+  it("blocks unfinished issue fences without counting examples in closed blocks", () => {
+    for (const fence of ["~~~", "```"]) {
+      const body = `- [x] a #1\n${fence}\n- [ ] b`;
+      expect(findUntickedCheckboxes(body)).toStrictEqual([
+        { line: 2, text: "Unclosed Markdown fence in issue body" },
+      ]);
+      expect(findUntickedCheckboxes(`${body}\n${fence}`)).toStrictEqual([]);
+    }
+  });
+  it("merge-door-mixed-fences: only a matching closer ends a fenced example", () => {
+    for (const [open, other] of [
+      ["~~~", "```"],
+      ["```", "~~~"],
+    ] as const) {
+      const body = [open, other, "## Debt verdict", "Head: fake"].join("\n");
+      expect(parseMarkdown(body).hasOpenFence).toBe(true);
+      const closed = parseMarkdown(`${body}\n${open}${open}\nvisible`);
+      expect(closed.hasOpenFence).toBe(false);
+      expect(verdictSectionOf(closed.lines).hasVerdict).toBe(false);
+      expect(closed.lines.map(({ text }) => text)).toStrictEqual(["visible"]);
+    }
+  });
 });
