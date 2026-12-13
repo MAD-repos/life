@@ -146,6 +146,8 @@ import SwiftUI
                     checkInbox(life: life)
                     // The questions begin with a first pairing; a re-pairing never begins them again.
                     if !hadLife { onboarding.begin() }
+                } else if life.isPaired {
+                    Task { await life.refreshSettings() }
                 }
             } catch {
                 let failure = ConnectionCheck.failure(error)

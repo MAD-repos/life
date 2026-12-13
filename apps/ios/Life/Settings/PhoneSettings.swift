@@ -23,13 +23,18 @@ import SwiftUI
         noPendantUnsent: UserDefaults.standard.bool(forKey: noPendantUnsentKey)
     )
     /// Targets from the most recent `apply`, used to flush deferred carry-out once an in-flight upload completes.
-    private static var targets: (life: LifeStore, capture: CaptureStore, onboarding: OnboardingStore)?
+    private static var targets: (life: LifeStore, sync: SyncStore, capture: CaptureStore, onboarding: OnboardingStore)?
 
-    static func apply(_ view: SettingsView, life: LifeStore, capture: CaptureStore, onboarding: OnboardingStore) {
-        targets = (life, capture, onboarding)
+    static func apply(
+        _ view: SettingsView, life: LifeStore, sync: SyncStore, capture: CaptureStore, onboarding: OnboardingStore
+    ) {
+        targets = (life, sync, capture, onboarding)
+        if !view.holdsPhoneSettings {
+            PhoneDictationMode.apply(nil, for: Self.pairingScope(life: life, sync: sync), in: .standard)
+        }
         run(
             coordinator.onRead(holdsPhoneSettings: view.holdsPhoneSettings, phone: view.phone),
-            life: life, capture: capture, onboarding: onboarding
+            life: life, sync: sync, capture: capture, onboarding: onboarding
         )
     }
 
@@ -57,13 +62,16 @@ import SwiftUI
             if case .uploadNoPendant(let queued) = next {
                 uploadNoPendant(queued, life: life)
             } else if let targets {
-                run(next, life: targets.life, capture: targets.capture, onboarding: targets.onboarding)
+                run(
+                    next, life: targets.life, sync: targets.sync, capture: targets.capture,
+                    onboarding: targets.onboarding)
             }
         }
     }
 
     private static func run(
-        _ action: PhoneSettingsCoordinator.Action, life: LifeStore, capture: CaptureStore, onboarding: OnboardingStore
+        _ action: PhoneSettingsCoordinator.Action, life: LifeStore, sync: SyncStore, capture: CaptureStore,
+        onboarding: OnboardingStore
     ) {
         switch action {
         case .none:
@@ -77,28 +85,26 @@ import SwiftUI
                 if accepted { UserDefaults.standard.set(PhoneSettingValues.keys, forKey: movedKeysKey) }
                 run(
                     coordinator.finishFirstMove(accepted: accepted),
-                    life: life, capture: capture, onboarding: onboarding
+                    life: life, sync: sync, capture: capture, onboarding: onboarding
                 )
             }
         case .uploadNoPendant(let hasNone):
             uploadNoPendant(hasNone, life: life)
         case .carryOut(let work):
-            carryOut(work, life: life, capture: capture, onboarding: onboarding)
+            carryOut(work, life: life, sync: sync, capture: capture, onboarding: onboarding)
         }
     }
 
     private static func carryOut(
-        _ work: PhoneSettingsCoordinator.CarryOut, life: LifeStore, capture: CaptureStore, onboarding: OnboardingStore
+        _ work: PhoneSettingsCoordinator.CarryOut, life: LifeStore, sync: SyncStore, capture: CaptureStore,
+        onboarding: OnboardingStore
     ) {
         let phone = work.phone
         if let appearance = phone.appearance.map(Appearance.init), appearance != Appearance.stored {
             UserDefaults.standard.set(appearance.rawValue, forKey: Appearance.key)
         }
-        if let dictation = phone.dictation.flatMap({ PhoneDictationMode(rawValue: $0.rawValue) }),
-            dictation != PhoneDictationMode.kept()
-        {
-            UserDefaults.standard.set(dictation.rawValue, forKey: PhoneDictationMode.key)
-        }
+        let dictation: PhoneDictationMode? = phone.dictation.flatMap { PhoneDictationMode(rawValue: $0.rawValue) }
+        PhoneDictationMode.apply(dictation, for: Self.pairingScope(life: life, sync: sync), in: .standard)
         // Kept on the phone too, the shape the chat list starts in; both lists read again in the new one.
         if let rows = phone.messagingRows, rows != MessagingRows.kept() {
             UserDefaults.standard.set(rows.rawValue, forKey: MessagingRows.key)
@@ -119,12 +125,20 @@ import SwiftUI
         capture.wantedLight = phone.pendantLight.flatMap(LightBrightness.init(rawValue:))
     }
 
-    /// What the phone holds now, as Life's values.
+    private static func pairingScope(life: LifeStore, sync: SyncStore) -> String? {
+        PhoneDictationMode.pairingScope(
+            lifeOrigin: life.pairedOrigin?.absoluteString,
+            lifeClientID: life.pairedClientID,
+            voiceServerID: sync.pairedServerID)
+    }
+
+    /// What the phone holds now, as Life's values. `dictation` stays nil: host upload is opt-in per pairing from Life's
+    /// Settings, never migrated up from a prior pairing's local cache.
     private static func local(onboarding: OnboardingStore) -> PhoneSettingValues {
         let alerts = Settings.shared.alerts
         return PhoneSettingValues(
             appearance: PhoneSettingValues.Appearance(rawValue: Appearance.stored.rawValue.lowercased()),
-            dictation: PhoneSettingValues.Dictation(rawValue: PhoneDictationMode.kept().rawValue),
+            dictation: nil,
             messagingRows: MessagingRows.kept(), pendantLight: Settings.shared.lightBrightnessLevel,
             pendantBatteryWarning: alerts.lowBatteryWarning,
             pendantStorageWarning: alerts.storageFullWarning, hasNoPendant: onboarding.record.hasNoPendant)

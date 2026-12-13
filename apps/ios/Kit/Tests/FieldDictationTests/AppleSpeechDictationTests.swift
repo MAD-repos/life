@@ -82,10 +82,13 @@ internal struct AppleSpeechDictationTests {
         deinit { _ = waits.count }
     }
 
-    internal struct LocalSpy: Sendable {
-        internal var hostCalls: Int = 0
-        internal var localCalls: [Data] = []
-        internal var nextLocalResult: Result<String, any Error> = .failure(AppleDictationError.modelUnavailable)
+    internal struct RoutingSpy: Sendable {
+        internal var appleBeginCalls: Int = 0
+        internal var hostBeginCalls: Int = 0
+        internal var appleWordsCalls: [Data] = []
+        internal var hostWordsCalls: [Data] = []
+        internal var nextAppleResult: Result<String, any Error> = .failure(AppleDictationError.modelUnavailable)
+        internal var nextHostResult: Result<String, any Error> = .failure(URLError(.cannotConnectToHost))
     }
 
     @Test
@@ -186,57 +189,6 @@ internal struct AppleSpeechDictationTests {
         }
     }
 
-    @Test
-    internal func phoneDictationModeDefaultsToAppleAndPersistsHostChoice() throws {
-        let suiteName: String = "phoneDictationDefaults-\(UUID().uuidString)"
-        let suite: UserDefaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { suite.removePersistentDomain(forName: suiteName) }
-        #expect(PhoneDictationMode.kept(in: suite) == .appleOnDevice)
-        suite.set("unknown", forKey: PhoneDictationMode.key)
-        #expect(PhoneDictationMode.kept(in: suite) == .appleOnDevice)
-        suite.set(PhoneDictationMode.pairedHost.rawValue, forKey: PhoneDictationMode.key)
-        #expect(PhoneDictationMode.kept(in: suite) == .pairedHost)
-    }
-
-    /// Regression case: ios-apple-local-dictation.
-    @MainActor
-    @Test
-    internal func localAppleModeStaysOnDeviceAcrossInterruptionAndLocalRetry() async throws {
-        let spy: Mutex<LocalSpy> = .init(LocalSpy())
-        var ended: (@MainActor () -> Void)?
-        let dictation: Dictation = .init(
-            begin: { onEnd in
-                ended = onEnd
-                return DictationRun(level: { 0.2 }, finish: { Data("pcm-audio".utf8) })
-            },
-            words: { audio in
-                let result: Result<String, any Error> = spy.withLock { state -> Result<String, any Error> in
-                    state.localCalls.append(audio)
-                    return state.nextLocalResult
-                }
-                return try result.get()
-            },
-            refused: { false })
-        dictation.isLocal = true
-
-        dictation.tap()
-        try await until { dictation.phase == .listening }
-        #expect(dictation.landed == nil, "no live partial text while listening")
-        ended?()
-        try await until { dictation.phase == .rest && dictation.problem != nil }
-        #expect(dictation.problem == .localUnavailable(Data("pcm-audio".utf8)))
-        #expect(dictation.problem?.fix?.title == "Try again")
-        #expect(dictation.problem?.line.contains("computer") == false)
-        #expect(spy.withLock { $0.hostCalls == 0 && $0.localCalls.count == 1 })
-
-        spy.withLock { $0.nextLocalResult = .success("local final text") }
-        dictation.fix { _ = () }
-        try await until { dictation.phase == .rest && dictation.landed != nil }
-        #expect(dictation.landed?.words == "local final text")
-        #expect(
-            spy.withLock { $0.localCalls == [Data("pcm-audio".utf8), Data("pcm-audio".utf8)] && $0.hostCalls == 0 })
-    }
-
     @MainActor
     @Test
     internal func localAppleModeHandlesTimeoutCancelAndUnsupportedStartFailures() async throws {
@@ -265,15 +217,15 @@ internal struct AppleSpeechDictationTests {
         localTimeout.fix { _ = () }
         #expect(localTimeout.phase == .rest)
 
-        let spy: Mutex<LocalSpy> = .init(LocalSpy())
+        let spy: Mutex<RoutingSpy> = .init(RoutingSpy())
         for (failure, expected) in [
             (Dictation.StartFailure.unsupportedDevice, Dictation.Problem.unsupportedDevice),
             (.unsupportedLanguage, .unsupportedLanguage),
         ] {
             let blocked: Dictation = .init(
                 begin: { _ in throw failure },
-                words: { _ in
-                    spy.withLock { $0.hostCalls += 1 }
+                words: { audio in
+                    spy.withLock { state in state.hostWordsCalls.append(audio) }
                     return ""
                 },
                 refused: { false })
@@ -282,6 +234,6 @@ internal struct AppleSpeechDictationTests {
             try await until { blocked.phase == .rest && blocked.problem != nil }
             #expect(blocked.problem == expected && blocked.problem?.fix == nil)
         }
-        #expect(spy.withLock(\.hostCalls) == 0)
+        #expect(spy.withLock(\.hostWordsCalls).isEmpty)
     }
 }

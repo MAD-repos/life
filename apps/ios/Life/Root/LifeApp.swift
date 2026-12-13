@@ -115,7 +115,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
         life.appliesSettings = { [weak self, weak life] view in
             guard let self, let life else { return }
-            PhoneSettings.apply(view, life: life, capture: capture, onboarding: onboarding)
+            PhoneSettings.apply(view, life: life, sync: sync, capture: capture, onboarding: onboarding)
         }
         return life
     }()

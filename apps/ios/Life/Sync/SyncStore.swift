@@ -517,6 +517,12 @@ extension SyncStore {
     /// The session `client` sends on: the one for this launch, as each driver makes its own (`makeSession`).
     nonisolated private static let session = makeSession()
 
+    /// The pinned Voice server identity for the active pairing; observed through `generation`.
+    internal var pairedServerID: String? {
+        _ = generation
+        return server == nil ? nil : DeviceToken.app.pinned?.serverID
+    }
+
     /// A client's session. In DEBUG, `-offline` or `-serverFlaky` fail every request (`OfflineProtocol`).
     nonisolated private static func makeSession() -> URLSession {
         #if DEBUG
