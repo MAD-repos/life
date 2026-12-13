@@ -31,7 +31,8 @@ export function parseSessionToolCredentials(
 }
 
 /** Where the session credential files sit under Life's state folder: one per session of an agent, `<session id>.json`. */
-export const SESSION_CREDENTIALS_SUBDIR = "desk/doors";
+export const SESSION_CREDENTIALS_SUBDIR =
+  "agent-service/session-tool-credentials";
 
 /** His own Life's session credential files under `home`: in Life.app's state folder (`SESSION_CREDENTIALS_SUBDIR`). */
 export const sessionCredentialsDirOf = (home: string): string =>

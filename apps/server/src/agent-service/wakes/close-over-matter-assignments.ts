@@ -52,7 +52,7 @@ export const matterEndOutcomeOf = (
     return null;
   }
   if (isClosingMatter(m)) {
-    return openedBy === "desk" ? MATTER_OVER_OUTCOME : null;
+    return openedBy === "agent_service" ? MATTER_OVER_OUTCOME : null;
   }
   return MATTER_DONE_OUTCOME;
 };

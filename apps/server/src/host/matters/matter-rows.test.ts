@@ -57,9 +57,9 @@ test("the agent service's count: an open request on a matter's step makes its ne
     status: "moving",
     steps: [{ ref: "obs_decided" }],
   };
-  const decisions = [{ question: "Which?", subject: "obs_decided" }];
+  const requestsForOwner = [{ question: "Which?", subject: "obs_decided" }];
   const [r] = matterRowsNowOf(
-    [{ ...v, nextStep: nextStepNow(v as never, decisions) }],
+    [{ ...v, nextStep: nextStepNow(v as never, requestsForOwner) }],
     []
   );
   expect(r?.needsYou).toBe(true);

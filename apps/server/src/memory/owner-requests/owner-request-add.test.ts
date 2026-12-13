@@ -6,7 +6,7 @@ import { RequestNeed } from "../asks/needs";
 import { answerSubmittedRequest } from "./answer-submitted-request";
 import type { AddEventByHisWord } from "./owner-request-add";
 import { submitOwnerRequest } from "./submit-owner-request";
-import { DECISIONS } from "./submitted-request-events";
+import { OWNER_REQUESTS } from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
 
 // 21 Nov 2026 (his word): an agent's event is added to his calendar on his yes; never unasked.
@@ -34,7 +34,7 @@ const card = (over = {}) => ({
 });
 const before = settings();
 beforeEach(() => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   setSettings({
     ...before,
     appointmentsCalendar: { account: "me@example.com", calendar: "primary" },

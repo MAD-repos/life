@@ -9,7 +9,7 @@ import { LOG_DIR } from "../../core/log";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
 import { CONNECTOR_WRITES } from "../../core/write-allowlists";
-import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPlacesVisited } from "../../memory/people/places";
 import { readToldLife, TOLD_LIFE } from "../../memory/units/told-life";
@@ -464,7 +464,7 @@ test("with the to-do list off, the connector offers no Reminders tool", async ()
 // Regression case paired-agent-card-previewed: a paired agent's card was asked at once, with no preview, no self-check
 // and no check of his own mail to its recipients, while a registered agent's was previewed (his word of 22 Nov 2026).
 test("a paired agent's card is previewed before it is asked; only he answers it, through answer_request_for_owner; the agent is told by its own event, another agent is not", async () => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   const call = async (name: string, args: object, over = {}) =>
     (await rpc(await token(over), "tools/call", { arguments: args, name })).json
       .result;
@@ -500,12 +500,12 @@ test("a paired agent's card is previewed before it is asked; only he answers it,
   });
   expect(asked.isError).toBe(false);
   const { cursor, deepLink, id } = JSON.parse(asked.content[0].text);
-  expect(deepLink).toBe(`life://open?kind=decision&ref=${id}`);
+  expect(deepLink).toBe(`life://open?kind=requestForOwner&ref=${id}`);
   expect(cursor).toBeString();
   const his = { agent: undefined };
   const inbox = async () =>
     JSON.parse((await call("read_pending_owner_requests", {})).content[0].text)
-      .decisions;
+      .requestsForOwner;
   const [listed] = await inbox();
   expect(listed).toMatchObject({
     asker: "Orbit",
@@ -554,7 +554,7 @@ test("a paired agent's card is previewed before it is asked; only he answers it,
       (
         await call(
           "read_events_since_cursor",
-          { cursor, event: "decision.answered" },
+          { cursor, event: "requestForOwner.answered" },
           over
         )
       ).content[0].text
@@ -562,15 +562,15 @@ test("a paired agent's card is previewed before it is asked; only he answers it,
   expect(await poll()).toMatchObject([
     {
       data: { answer: { note: "go", options: ["yes"] }, id },
-      name: "decision.answered",
+      name: "requestForOwner.answered",
     },
   ]);
   expect(await poll({ agent: "Atlas" })).toEqual([]);
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
 });
 
 test("his own app asks a decision as the owner, with no cursor, and answers it itself once he said so in its chat", async () => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   const call = async (name: string, args: object) =>
     (
       await rpc(await token({ agent: undefined }), "tools/call", {
@@ -594,7 +594,7 @@ test("his own app asks a decision as the owner, with no cursor, and answers it i
   expect(reply.shown).toContain("Hidden on phone: [Not now]");
   const [listed] = JSON.parse(
     (await call("read_pending_owner_requests", {})).content[0].text
-  ).decisions;
+  ).requestsForOwner;
   expect(listed).toMatchObject({ asker: "owner", ref: reply.id });
   const withdrawn = await rpc(await token(), "tools/call", {
     arguments: { why: "mine", withdraw: reply.id },
@@ -610,7 +610,7 @@ test("his own app asks a decision as the owner, with no cursor, and answers it i
   expect(JSON.parse(answered.content[0].text)).toMatchObject({
     asker: { name: "owner", told: "recorded" },
   });
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
 });
 
 test("save_owner_words_to_memory keeps his words verbatim, marked, the question as the assistant's line; an agent's call is refused", async () => {
@@ -756,17 +756,21 @@ test("only his own app's read gets his payment cards' payee IBAN: never an agent
 
 test("an agent's read over its budget keeps the head of its longest list, in its order, and says what it cut; within it, it is whole and an oversized object without a list asks to narrow the read", () => {
   const read = {
-    decisions: Array.from({ length: 40 }, (_, i) => ({
+    requestsForOwner: Array.from({ length: 40 }, (_, i) => ({
       ref: `dec_/${i}`,
       text: "x".repeat(90),
     })),
     total: 40,
   };
   const cut = JSON.parse(withinBudgetOf(read, 1500));
-  expect(cut.decisions.map((c: { ref: string }) => c.ref)).toEqual(
+  expect(cut.requestsForOwner.map((c: { ref: string }) => c.ref)).toEqual(
     Array.from({ length: 10 }, (_, i) => `dec_/${i}`)
   );
-  expect(cut.cut).toMatchObject({ field: "decisions", kept: 10, of: 40 });
+  expect(cut.cut).toMatchObject({
+    field: "requestsForOwner",
+    kept: 10,
+    of: 40,
+  });
   expect(cut.total).toBe(40);
   expect(withinBudgetOf(read, 100_000)).toBe(JSON.stringify(read));
   expect(

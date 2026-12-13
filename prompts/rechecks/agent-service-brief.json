@@ -1,0 +1,27 @@
+{
+  "codeSha256": "afad1e374d15497da1f5d4a5378f9032810a8782d5ed5971d1625c1e393ede60",
+  "engine": "codex",
+  "file": "agent-service-brief.v1.md",
+  "mode": "live",
+  "model": "gpt-6.3-astra",
+  "outcomes": [
+    {
+      "id": "agent-service-brief-slots-compose",
+      "inputSha256": "a4ea87d21798a0a65626e92ab18a55972ae7a2abde13c7bf8da06632f2c049af",
+      "outputSha256": "7e0c9728a8e9d0ef487f64627b99000a046827e4d8c519c80e725397549145c6",
+      "passed": true,
+      "systemSha256": "918748876b4ffc95d77e05241f95eec2352b631c5eaf2e8b8ca48a2afc2dbc22"
+    },
+    {
+      "id": "agent-service-brief-standing-contract-kept",
+      "inputSha256": "fafb1a7459ea82765fb62d5c2431e365858824fee47429444ff2fb64b3325788",
+      "outputSha256": "629bf5d46ca98a51075d201b99b4f0796a72cb08a856883b1647ebc619948a32",
+      "passed": true,
+      "systemSha256": "918748876b4ffc95d77e05241f95eec2352b631c5eaf2e8b8ca48a2afc2dbc22"
+    }
+  ],
+  "outputs": "prompts/rechecks/agent-service-brief.calls.json",
+  "outputsSha256": "4c8af318f78851e677466fd4d8f7e68dceb9a1cf894ef419dd4ef7b47f225a8c",
+  "promptSha256": "1497c8a734efedf3194d4488c81a160f04480d9550c3161f1892dec0c920b5cd",
+  "realCalls": 2
+}

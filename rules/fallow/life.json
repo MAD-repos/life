@@ -85,7 +85,7 @@
       "message": "Keep subprocesses in their owning adapter."
     },
     {
-      "id": "desk-sql",
+      "id": "agent-service-sql",
       "kind": "banned-call",
       "callees": ["db.*", "tx.*", "agentService.db.*", "d.db.*"],
       "exclude": ["**/*.test.ts", "**/fixtures/**", "**/test-support/**"],

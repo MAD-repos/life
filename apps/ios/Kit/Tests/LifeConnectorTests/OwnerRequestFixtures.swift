@@ -1,6 +1,6 @@
 /// A `read_pending_owner_requests` reply holding `decisions`, as JSON.
 func inbox(_ decisions: [String]) -> String {
-    #"{"decisions":[\#(decisions.joined(separator: ","))],"counts":{},"total":\#(decisions.count),"deadlinesToday":0}"#
+    #"{"requestsForOwner":[\#(decisions.joined(separator: ","))],"counts":{},"total":\#(decisions.count),"deadlinesToday":0}"#
 }
 
 func requestForOwnerJSON(

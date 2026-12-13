@@ -9,7 +9,7 @@ import type { VoiceSpending } from "../../sources/voice-server/voice-server-spen
 // Model spending (decision 83): each record that used a paid or metered resource read as one spend, where it is
 // logged. A `model.run` line (every model call), a `model.local` line (the describer, Apple's model), an agent service turn (an
 // agent's models, and its web searches apart), an Apify run, Voice's rows. Pure; the one reading rule. A spend has one basis, never added to the other:
-// `billed`, dollars a provider charges (the local models at $0); `equivalent`, his plans' tokens priced at list.
+// `meteredUsageCost`, dollars a provider charges (the local models at $0); `estimatedListPriceCost`, his plans' tokens priced at list.
 
 const SPEND_PROVIDERS = [
   "elevenlabs",
@@ -23,7 +23,7 @@ export type SpendProvider =
   | "unknown"
   | Engine
   | (typeof SPEND_PROVIDERS)[number];
-export type Basis = "billed" | "equivalent";
+export type Basis = "meteredUsageCost" | "estimatedListPriceCost";
 
 /** Who an agent's turns are spent with, by its runtime (`RUNTIME_CAPABILITIES`' `spentWith`); missing or conflicting evidence stays unknown. */
 export const providerOfRuntime = (runtime: string | null): SpendProvider =>
@@ -36,23 +36,26 @@ export type SpendKind =
   | "apify"
   | "voice";
 
-export interface Spend {
+interface SpendAttribution {
   agent?: string;
   assignment?: string;
+  kind: SpendKind;
+  provider: SpendProvider;
+  /** The run it was made in (a model call's). */
+  run?: string;
+}
+
+export interface Spend extends SpendAttribution {
   at: string;
   basis: Basis;
   calls: number;
-  /** Tokens at list price on its day (`core/prices.ts`), for an `equivalent` spend whose model has a row. */
+  /** Tokens at list price on its day (`core/prices.ts`), for an `estimatedListPriceCost` spend whose model has a row. */
   equivalentUsd?: number;
-  kind: SpendKind;
+  /** False for a metered spend that came without its cost, or an unpriced model. An agent service turn keeps its conservative estimate for the spending stop. */
+  hasCompleteCostData: boolean;
   ms?: number;
-  provider: SpendProvider;
   /** Units read, by source (a model call's `reads`): what `source-use` splits by. */
   reads?: ReadCounts;
-  /** False for a billed spend that came without its cost, or an unpriced model. An agent service turn keeps its conservative estimate for the spending stop. */
-  reported: boolean;
-  /** The run it was made in (a model call's). */
-  run?: string;
   tokens?: Tokens;
   /** Dollars billed, when reported. */
   usd?: number;
@@ -61,11 +64,13 @@ export interface Spend {
 /** An Apify run his yes started (a card's `ran`): what Apify billed for it (`usageTotalUsd`), or not reported while it can't be read. */
 export const spendOfApifyRun = (at: string, usd: number | null): Spend => ({
   at,
-  basis: "billed",
+  basis: "meteredUsageCost",
   calls: 1,
   kind: "apify",
   provider: "apify",
-  ...(usd === null ? { reported: false } : { reported: true, usd }),
+  ...(usd === null
+    ? { hasCompleteCostData: false }
+    : { hasCompleteCostData: true, usd }),
 });
 
 const LOCAL: Record<string, SpendProvider> = {
@@ -77,8 +82,8 @@ const num = (v: unknown) => (typeof v === "number" ? v : undefined);
 const equivalentOf = (item: string, at: string, tokens: Tokens) => {
   const usd = listUsdOf(item, at.slice(0, 10), tokens);
   return usd === undefined
-    ? { reported: false }
-    : { equivalentUsd: usd, reported: true };
+    ? { hasCompleteCostData: false }
+    : { equivalentUsd: usd, hasCompleteCostData: true };
 };
 
 /**
@@ -97,12 +102,12 @@ export function spendsOfLine(
       ? [
           {
             at: e.at,
-            basis: "billed",
+            basis: "meteredUsageCost",
             calls: num(e.count) ?? 1,
+            hasCompleteCostData: true,
             kind,
             ms: num(e.ms),
             provider,
-            reported: true,
             usd: 0,
           },
         ]
@@ -121,17 +126,17 @@ export function spendsOfLine(
     run: typeof e.run === "string" ? e.run : undefined,
   };
   const basis = billingBasisOf(engine);
-  if (basis !== "billed") {
-    return basis === "equivalent"
+  if (basis !== "meteredUsageCost") {
+    return basis === "estimatedListPriceCost"
       ? [
           {
             ...call,
-            basis: "equivalent",
+            basis: "estimatedListPriceCost",
             provider: engine as Engine,
             tokens,
             ...(tokens
               ? equivalentOf(`${engine}:${String(e.model)}`, e.at, tokens)
-              : { reported: false }),
+              : { hasCompleteCostData: false }),
           },
         ]
       : [];
@@ -145,10 +150,10 @@ export function spendsOfLine(
   const answeredBy = typeof e.router === "string" ? e.router : engine;
   return byRouter.map(([router, r]) => ({
     at: e.at,
-    basis: "billed" as const,
+    basis: "meteredUsageCost" as const,
+    hasCompleteCostData: r.isPriced,
     kind,
     provider: router as SpendProvider,
-    reported: r.isPriced,
     tokens: r.tokens,
     usd: r.costUsd,
     ...(router === answeredBy || byRouter.length === 1 ? call : { calls: 0 }),
@@ -182,15 +187,15 @@ const turnCostOf = (
 ) => {
   if (isBilled) {
     return t.cost_usd === null
-      ? { reported: false }
-      : { reported: true, usd: t.cost_usd };
+      ? { hasCompleteCostData: false }
+      : { hasCompleteCostData: true, usd: t.cost_usd };
   }
   return t.model && tokens
     ? {
         ...equivalentOf(t.model, t.ended_at, tokens),
-        reported: isPricedOn(t.model, t.ended_at.slice(0, 10)),
+        hasCompleteCostData: isPricedOn(t.model, t.ended_at.slice(0, 10)),
       }
-    : { reported: false };
+    : { hasCompleteCostData: false };
 };
 
 /**
@@ -207,13 +212,13 @@ export function spendOfTurn(t: Omit<TurnSpent, "id">): Spend {
   };
   const provider = providerOfRuntime(t.model?.split(":")[0] ?? t.runtime);
   const isBilled =
-    billingBasisOf(provider) === "billed" ||
+    billingBasisOf(provider) === "meteredUsageCost" ||
     (provider === "unknown" && (t.cost_usd !== null || t.search_usd !== null));
   return {
     agent: t.agent_id,
     assignment: t.assignment_id,
     at: t.ended_at,
-    basis: isBilled ? "billed" : "equivalent",
+    basis: isBilled ? "meteredUsageCost" : "estimatedListPriceCost",
     calls: 1,
     kind: "agents",
     provider,
@@ -228,7 +233,11 @@ export function spendOfTurn(t: Omit<TurnSpent, "id">): Spend {
  */
 export function spendsOfTurn(t: Omit<TurnSpent, "id">): Spend[] {
   const model = spendOfTurn(t);
-  if (model.basis !== "billed" || t.tokens_in === null || t.search_usd === 0) {
+  if (
+    model.basis !== "meteredUsageCost" ||
+    t.tokens_in === null ||
+    t.search_usd === 0
+  ) {
     return [model];
   }
   return [
@@ -237,29 +246,29 @@ export function spendsOfTurn(t: Omit<TurnSpent, "id">): Spend[] {
       agent: t.agent_id,
       assignment: t.assignment_id,
       at: t.ended_at,
-      basis: "billed",
+      basis: "meteredUsageCost",
       calls: 1,
       kind: "web_search",
       provider: "web_search",
       ...(t.search_usd === null
-        ? { reported: false }
-        : { reported: true, usd: t.search_usd }),
+        ? { hasCompleteCostData: false }
+        : { hasCompleteCostData: true, usd: t.search_usd }),
     },
   ];
 }
 
-/** Scribe's seconds as a billed spend at its rate on the day; a send that may have been billed (no seconds) is not reported. */
+/** Scribe's seconds as a metered spend at its rate on the day; a send that may have been metered (no seconds) is incomplete. */
 function scribeOf(at: string, billableSeconds: number | null): Spend {
   const rate = priceOn(HOUR_PRICES, "scribe", at.slice(0, 10))?.usdPerHour;
   return {
     at,
-    basis: "billed",
+    basis: "meteredUsageCost",
     calls: 1,
     kind: "voice",
     provider: "elevenlabs",
     ...(billableSeconds === null || rate === undefined
-      ? { reported: false }
-      : { reported: true, usd: (billableSeconds / 3600) * rate }),
+      ? { hasCompleteCostData: false }
+      : { hasCompleteCostData: true, usd: (billableSeconds / 3600) * rate }),
   };
 }
 
@@ -276,11 +285,11 @@ export function spendsOfVoice(v: VoiceSpending): Spend[] {
           ? [
               {
                 at: j.at,
-                basis: "billed",
+                basis: "meteredUsageCost",
                 calls: 1,
+                hasCompleteCostData: true,
                 kind: "voice",
                 provider: "speech",
-                reported: true,
                 usd: 0,
               },
             ]
@@ -302,7 +311,7 @@ export function spendsOfVoice(v: VoiceSpending): Spend[] {
       };
       return {
         at: r.at,
-        basis: "equivalent",
+        basis: "estimatedListPriceCost",
         calls: 1,
         kind: "voice",
         ms: r.latencyMs ?? undefined,

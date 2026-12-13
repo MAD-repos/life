@@ -31,7 +31,10 @@ test("a token the configured host calls bad is tried once on the other host", as
         );
       }
     );
-  const push = { kind: "decision.new", pushId: "0123456789abcdef" } as const;
+  const push = {
+    kind: "requestForOwner.new",
+    pushId: "0123456789abcdef",
+  } as const;
   expect(
     (await pusherAnswering("https://api.push.apple.com")(TOKEN, push)).status
   ).toBe(200);

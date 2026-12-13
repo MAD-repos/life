@@ -63,11 +63,6 @@ public struct SpendAmount: Decodable, Sendable, Equatable {
 }
 
 public struct TokenSpending: Decodable, Sendable, Equatable {
-    private enum CodingKeys: String, CodingKey {
-        case tokens = "tokens", meteredUsageCost = "billed"
-        case estimatedListPriceCost = "equivalent", hasCompleteCostData = "reported"
-    }
-
     public let tokens: Int
     public let meteredUsageCost: SpendAmount?
     public let estimatedListPriceCost: SpendAmount

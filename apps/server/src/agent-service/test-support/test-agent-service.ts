@@ -52,7 +52,7 @@ export type TestAgentService = ReturnType<typeof setup>;
 
 // The agent service's tests' helpers: a fake runtime, the clock faked, a made-up chat (`wait-deadlines-and-events.test.ts`), a made-up book.
 
-/** `db` written through the store's `writing`, for a test's made-up rows: `seeding(desk.db).run(…)` as `db.run(…)`. */
+/** `db` written through the store's `writing`, for a test's made-up rows: `seeding(agentService.db).run(…)` as `db.run(…)`. */
 export const seeding = (
   db: Database
 ): { run: (sql: string, ...bindings: SQLQueryBindings[][]) => Changes } => ({
@@ -139,10 +139,10 @@ export function setup() {
   setSystemTime(new Date(T0));
   // The real clock back after each test: a faked one left set broke the next file's tests in one `bun test` (#2093).
   onTestFinished(() => setSystemTime());
-  const dir = mkdtempSync(join(tmpdir(), "life-desk-"));
+  const dir = mkdtempSync(join(tmpdir(), "life-agent-service-"));
   const fake = fakeRuntime();
   const messages: SourceEvent[] = [];
-  const path = join(dir, "desk.sqlite");
+  const path = join(dir, "agent-service.sqlite");
   const agentService: AgentService = {
     db: openAgentServiceStore(path),
     runtimes: { fake: fake.runtime },

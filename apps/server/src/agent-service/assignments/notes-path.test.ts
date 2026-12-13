@@ -14,10 +14,10 @@ import { writeNotes } from "./assignment-writes";
 test("resolveNotesPath rehomes state-internal and external agentsRepo paths across roots", () => {
   expect(
     resolveNotesPath(
-      "/Users/old-owner/Library/Application Support/Life/state/desk/agents/assignments/asg_1/NOTES.md",
+      "/Users/old-owner/Library/Application Support/Life/state/agent-service/agents/assignments/asg_1/NOTES.md",
       { stateDir: "/tmp/new-state" }
     )
-  ).toBe("/tmp/new-state/desk/agents/assignments/asg_1/NOTES.md");
+  ).toBe("/tmp/new-state/agent-service/agents/assignments/asg_1/NOTES.md");
 
   expect(
     resolveNotesPath("/Users/old-owner/agents/assignments/asg_2/NOTES.md", {
@@ -30,14 +30,14 @@ test("resolveNotesPath rehomes state-internal and external agentsRepo paths acro
     resolveNotesPath("assignments/asg_3/NOTES.md", {
       stateDir: "/tmp/new-state",
     })
-  ).toBe("/tmp/new-state/desk/agents/assignments/asg_3/NOTES.md");
+  ).toBe("/tmp/new-state/agent-service/agents/assignments/asg_3/NOTES.md");
 });
 
 test("resolveNotesPath rejects traversal, dot, and empty path segments across all branches", () => {
   for (const bad of [
-    "/old/desk/agents/../../etc/passwd",
-    "/old/desk/agents/./assignments/asg_1/NOTES.md",
-    "/old/desk/agents//assignments/asg_1/NOTES.md",
+    "/old/agent-service/agents/../../etc/passwd",
+    "/old/agent-service/agents/./assignments/asg_1/NOTES.md",
+    "/old/agent-service/agents//assignments/asg_1/NOTES.md",
     "assignments/../../outside.md",
     "/old/agents/assignments/../NOTES.md",
   ]) {
@@ -52,12 +52,12 @@ test("resolveNotesPath rejects traversal, dot, and empty path segments across al
 
 test("writeNotes and readNotes resolve stale old-machine notes_path into the current root", () => {
   const dir = mkdtempSync(join(tmpdir(), "life-notes-rehome-"));
-  const prevAgentService = settings().desk;
-  const db = openAgentServiceStore(join(dir, "desk.sqlite"));
+  const prevAgentService = settings().agentService;
+  const db = openAgentServiceStore(join(dir, "agent-service.sqlite"));
   const agentService = { db, runtimes: {} } as never;
   try {
     const staleStatePath =
-      "/Users/old-machine/Library/Application Support/Life/state/desk/agents/assignments/asg_rehome_1/NOTES.md";
+      "/Users/old-machine/Library/Application Support/Life/state/agent-service/agents/assignments/asg_rehome_1/NOTES.md";
     const row = {
       agent_id: "agt_1",
       closed_at: null,
@@ -86,7 +86,7 @@ test("writeNotes and readNotes resolve stale old-machine notes_path into the cur
 
     const newRepo = join(dir, "agents");
     setSettings({
-      desk: {
+      agentService: {
         ...prevAgentService,
         agentsRepo: newRepo,
         runtimes: prevAgentService?.runtimes ?? {},
@@ -108,9 +108,15 @@ test("writeNotes and readNotes resolve stale old-machine notes_path into the cur
     expect(readNotes(staleExternal)).toBe("rehomed external note");
   } finally {
     db.close();
-    setSettings({ desk: prevAgentService ?? null });
+    setSettings({ agentService: prevAgentService ?? null });
     rmSync(
-      join(LIFE_STATE_DIR, "desk", "agents", "assignments", "asg_rehome_1"),
+      join(
+        LIFE_STATE_DIR,
+        "agent-service",
+        "agents",
+        "assignments",
+        "asg_rehome_1"
+      ),
       { force: true, recursive: true }
     );
     rmSync(dir, { force: true, recursive: true });

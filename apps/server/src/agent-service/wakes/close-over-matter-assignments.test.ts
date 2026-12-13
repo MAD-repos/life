@@ -82,7 +82,7 @@ function setup(matterId = MATTER_A) {
   const messages: SourceEvent[] = [];
   const agentService: AgentService = {
     db: openAgentServiceStore(
-      join(mkdtempSync(join(tmpdir(), "life-net-")), "desk.sqlite")
+      join(mkdtempSync(join(tmpdir(), "life-net-")), "agent-service.sqlite")
     ),
     runtimes: { fake: fakeRuntime().runtime },
     sources: [
@@ -182,7 +182,7 @@ test("set_assignment_wake_conditions on a matter assignment writes the matter's 
   openLoggedMatter(matterId, now);
   const asgId = openAssignment(agentService, agent, {
     matter: matterId,
-    openedBy: "desk",
+    openedBy: "agent_service",
   });
   const asg = agentService.db
     .query<ReturnType<typeof on>, [string]>(
@@ -236,7 +236,7 @@ test("a closing matter ends a handed-out agent as over while his own keeps going
     runtime: "fake",
   });
   seeding(agentService.db).run(
-    "update assignment set opened_by = 'desk' where agent_id = ?",
+    "update assignment set opened_by = 'agent_service' where agent_id = ?",
     [handed]
   );
   for (const id of [agent, handed]) {
@@ -404,7 +404,7 @@ const MERGE_TARGET = "matter_00000000e003";
 
 function mergedAssignments(
   chained = false,
-  openedBy: "desk" | "owner" = "desk"
+  openedBy: "agent_service" | "owner" = "agent_service"
 ) {
   const { agent, agentService } = setup();
   for (const id of [MATTER_A, ALIAS_B, MERGE_TARGET]) {
@@ -439,7 +439,7 @@ function mergedAssignments(
 
 const handOutBookOf = (id: string, at: string) => ({
   facts: {
-    decisions: [],
+    requestsForOwner: [],
     dismissed: new Set<string>(),
     isHis: () => true,
     isParked: () => false,
@@ -481,7 +481,7 @@ for (const chained of [false, true]) {
       runtime: "fake",
     });
     seeding(agentService.db).run(
-      "update assignment set opened_by = 'desk' where id = ?",
+      "update assignment set opened_by = 'agent_service' where id = ?",
       [asgOf(agentService, anotherAlias)]
     );
     const direct = register(agentService, {
@@ -611,7 +611,7 @@ test("merged-aliases-keep-one-assignment: owner-started alias beats an assignmen
   });
   const handedOut = openAssignment(agentService, worker, {
     matter: MERGE_TARGET,
-    openedBy: "desk",
+    openedBy: "agent_service",
   });
   const watch = {
     ends: false,
@@ -746,7 +746,7 @@ test("merged-aliases-keep-one-assignment: null after a proposed duplicate discar
 
 test("matterEndOutcomeOf: closed ends any, closing only assignments opened by the agent service, open neither, missing closes with explicit outcome", () => {
   const of = (m: Pick<MatterNow, "lifecycle" | "mergedInto"> | undefined) =>
-    (["owner", "desk"] as const).map((openedBy) =>
+    (["owner", "agent_service"] as const).map((openedBy) =>
       matterEndOutcomeOf(openedBy, m as MatterNow | undefined)
     );
   expect(of({ lifecycle: "closed" })).toEqual([

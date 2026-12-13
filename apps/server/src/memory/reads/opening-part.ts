@@ -129,7 +129,7 @@ const matterKeyOf = (c: Orderable) => {
 };
 
 /**
- * His inbox's order, the one rule: what is broken first, then the decisions his agents ask (his pick of 4 Dec 2026:
+ * His inbox's order, the one rule: what is broken first, then the requests his agents ask (his pick of 4 Dec 2026:
  * old steps of his own buried them), then his your move cards by his ranking of their matters (`matterRankOf`), then by
  * deadline still ahead, soonest first (a passed one ranks as none), then what is important (`isImportant`), then the longest waiting; a quiet your move card (a
  * private, uncertain or low impact matter's, `matterGateOf`) after all of those; the asks the caretaker is fixing last. Then a matter's asks follow its first one; an ask with no matter keeps its place.

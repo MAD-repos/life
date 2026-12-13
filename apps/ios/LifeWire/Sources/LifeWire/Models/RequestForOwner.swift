@@ -105,8 +105,8 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
             }
             let kept = max(1, ranges.prefix { $0.location + $0.length <= limit }.count)
             let end = ranges[kept - 1].location + ranges[kept - 1].length
-            let shorter = audio.map {
-                Audio(jobId: $0.jobId, start: $0.start, end: $0.start + Double(words[kept - 1][1]) / 1000)
+            let shorter = audio.map { clip in
+                Audio(jobId: clip.jobId, start: clip.start, end: clip.start + Double(words[kept - 1][1]) / 1000)
             }
             return Self(
                 at: at, timeZone: timeZone, until: until, text: (text as NSString).substring(to: end), audio: shorter,
@@ -138,7 +138,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     public struct LifeLink: Decodable, Sendable, Equatable {
         /// What a ref names (`RefKind`, `memory/refs.ts`).
         public enum Kind: String, UnknownTolerant, Sendable {
-            case appointment, ask, chat, conversation, decision, episode, file, instruction, matter, message,
+            case appointment, ask, chat, conversation, requestForOwner, episode, file, instruction, matter, message,
                 observation, payments, person, slip, turn, unit
             case unknown
         }

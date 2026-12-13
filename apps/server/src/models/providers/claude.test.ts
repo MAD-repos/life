@@ -99,7 +99,7 @@ const readConfigDirs = async (): Promise<string[]> => {
 
 describe("the claude provider's login", () => {
   it("claude-provider-uses-configured-login: Life's own claude calls, quota and check run on the agent service's Claude login, else the default", async (): Promise<void> => {
-    const was = settings().desk;
+    const was = settings().agentService;
     try {
       expect(await readConfigDirs()).toStrictEqual([
         "default",
@@ -107,7 +107,7 @@ describe("the claude provider's login", () => {
         "default",
       ]);
       setSettings({
-        desk: {
+        agentService: {
           ...was,
           claudeLogin: { configDir: LOGIN_DIR, email: "sam@example.com" },
         },
@@ -118,7 +118,7 @@ describe("the claude provider's login", () => {
         LOGIN_DIR,
       ]);
     } finally {
-      setSettings({ desk: was ?? {} });
+      setSettings({ agentService: was ?? {} });
     }
   });
 });

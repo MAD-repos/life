@@ -97,7 +97,7 @@ beforeAll(async () => {
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   rmSync(LEDGER, { force: true });
   rmSync(COMPLAINTS, { force: true });
-  setSettings({ desk: { runtimes: {} } });
+  setSettings({ agentService: { runtimes: {} } });
   agentService = {
     db: openAgentServiceStore(),
     runtimes: { pi: fake.runtime },
@@ -113,7 +113,7 @@ afterAll(() => {
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   rmSync(LEDGER, { force: true });
   rmSync(COMPLAINTS, { force: true });
-  setSettings({ desk: null });
+  setSettings({ agentService: null });
 });
 
 test("a complaint reaches the caretaker once its ask, its row and its receipt are written; its key's repeat is the first; a new key is a second complaint on the same assignment", async () => {
@@ -145,7 +145,7 @@ test("a complaint reaches the caretaker once its ask, its row and its receipt ar
       WORDS,
       {
         cause: "cause-dre",
-        decision: CARD,
+        requestForOwner: CARD,
         kind: "name",
         prompt: null,
         ref: "name:dre",
@@ -302,9 +302,9 @@ test("the caretaker reads a complaint through its agent tool server only on the 
   const [open, ...inside] = (mine.content[0]?.text ?? "").split("\n");
   expect(open).toStartWith('<life-data from="read_complaint"');
   expect(JSON.parse(inside.slice(0, -1).join("\n"))).toMatchObject({
-    decision: CARD,
     ref: "name:dre",
     report: false,
+    requestForOwner: CARD,
     words: WORDS,
   });
   const [first] = received();
@@ -384,11 +384,11 @@ test("on his own Life with his Life work threads set, the caretaker sends a caus
   // Its brief is read fresh, so a caretaker registered before it gets it too. Off: a mail to the developer.
   const caretaker = agentInRole(agentService.db, "caretaker");
   expect(caretaker && rulesOf(caretaker, true)).toContain("Life's developer");
-  const was = settings().desk;
+  const was = settings().agentService;
   const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
   const sent = spyOn(t3Seat, "sendT3").mockResolvedValue(undefined as never);
   setSettings({
-    desk: { lifeWork: { core: "t-core", ui: "t-ui" }, runtimes: {} },
+    agentService: { lifeWork: { core: "t-core", ui: "t-ui" }, runtimes: {} },
   });
   try {
     const rules = (caretaker && rulesOf(caretaker, true)) ?? "";
@@ -420,7 +420,7 @@ test("on his own Life with his Life work threads set, the caretaker sends a caus
   } finally {
     sent.mockRestore();
     own.mockRestore();
-    setSettings({ desk: was ?? null });
+    setSettings({ agentService: was ?? null });
   }
 });
 

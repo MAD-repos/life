@@ -5,7 +5,6 @@ import {
   eventRefOf,
 } from "../../agent-service-reads/agent-service-read";
 import {
-  SCHEMA_BEFORE_TURN_INDEX,
   SPENDING_MATTER_AT_UPGRADE_PREFIX,
   TURN_MATTER_INDEX,
 } from "../../agent-service-reads/agent-service-schema";
@@ -27,8 +26,10 @@ import type { MatterEvent, MatterNow } from "../../records/matter-event";
 import {
   closeOpenAssignment,
   endWhenIdle,
+  HANDOFF_TRIGGERS,
   writing,
 } from "./agent-service-writes";
+import { SCHEMA_BEFORE_TURN_INDEX } from "./migration-source-schema";
 
 // The agent service's store steps (.claude/rules/memory.md, "A rename or a new field backfills"): only the agent service helper runs them,
 // at its start, in order; `openAgentServiceStore` never migrates. Step n is `STORE_STEPS[n - 1]`; a store at version n
@@ -72,7 +73,7 @@ function matterOfRefs(file?: string) {
   return byRef;
 }
 
-/** Why an assignment held only by steps no matter holds is closed by the desk-anchors step. */
+/** Why an assignment held only by steps no matter holds is closed by the historical assignment anchor step. */
 export const UNMAPPED_OUTCOME = "its steps map to no matter";
 
 /** Binds each assignment a matter held only by its steps' anchors to the matter its first mapped anchor names (#2443). */
@@ -143,7 +144,7 @@ function closeUnmapped(db: Database) {
 }
 
 /**
- * The desk-anchors step (#2655, #2707, #2385, #2425; his yes of 9 Dec 2026), with the runtime-profiles change it took in
+ * The historical assignment anchor step (#2655, #2707, #2385, #2425; his yes of 9 Dec 2026), with the runtime-profiles change it took in
  * (#2443, his OK of 8 Dec 2026): each assignment a matter held only by its steps' anchors takes that matter
  * (`bindMappedAnchors`); one whose steps map to no matter is closed (`closeUnmapped`); every anchor but an intention's
  * goes. The retired `personal` role becomes none; `agent.project`, its index, the empty `project_handoff` table, the
@@ -363,10 +364,10 @@ export function runStoreSteps(
       const n = done + i + 1;
       const isNeeded = step.isBefore(db);
       if (isNeeded) {
-        backUpDb(path, `desk-before-${step.id}-`);
+        backUpDb(path, `agent-service-before-${step.id}-`);
       }
       applyStoreStep(db, step, n, { isNeeded });
-      log("desk.store_step", {
+      log("agent-service.store_step", {
         id: step.id,
         ok: true,
         ran: isNeeded,
@@ -548,7 +549,7 @@ export const HISTORY_SQL = `
   alter table turn add column cap_matter_id text;
   alter table handed_work add column ended_at text;
   update turn set
-    runtime = (select min(runtime) from session where ref = turn.session
+    runtime = (select min(runtime) from session where turn.model is null and ref = turn.session
       having count(distinct runtime) = 1),
     cap_matter_id = coalesce(matter_id,
       (select value from cursor where name = '${SPENDING_MATTER_AT_UPGRADE_PREFIX}' || turn.assignment_id));
@@ -559,17 +560,7 @@ export const HISTORY_SQL = `
       (select min(t.ended_at) from turn t where t.assignment_id = h.assignment_id
         and t.started_at >= h.handed_at and t.ended_at is not null and t.${AGENT_SERVICE_RUN})
     end;
-  create trigger finish_project_handoff after update of closed_at on assignment
-    when old.closed_at is null and new.closed_at is not null begin
-    update handed_work set ended_at = new.closed_at
-      where assignment_id = new.id and kind = 'project' and ended_at is null;
-  end;
-  create trigger finish_turn_handoff after update of ended_at on turn
-    when new.ended_at is not null and new.${AGENT_SERVICE_RUN} begin
-    update handed_work set ended_at = new.ended_at
-      where assignment_id = new.assignment_id and kind <> 'project' and handed_at <= new.started_at
-        and (ended_at is null or ended_at > new.ended_at);
-  end;
+  ${HANDOFF_TRIGGERS}
 `;
 
 // Applied only by the isolated naming step until the coordinated cutover.

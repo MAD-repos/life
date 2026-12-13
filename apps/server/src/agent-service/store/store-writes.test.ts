@@ -32,7 +32,7 @@ const openMemoryAgentService = () => {
   return db;
 };
 
-test("case desk-store-sql-ownership-core: switchAgentSession keeps agent, session and matter_work.session in sync", () => {
+test("case agent-service-store-sql-ownership-core: switchAgentSession keeps agent, session and matter_work.session in sync", () => {
   const db = openMemoryAgentService();
   try {
     const at = "2026-12-10T01:00:00.000Z";
@@ -118,7 +118,7 @@ test("case desk-store-sql-ownership-core: switchAgentSession keeps agent, sessio
   }
 });
 
-test("case desk-store-sql-ownership-core: markAssignmentDueNow preserves wait_events and rollbackUnbegunTurn cleans up atomically", () => {
+test("case agent-service-store-sql-ownership-core: markAssignmentDueNow preserves wait_events and rollbackUnbegunTurn cleans up atomically", () => {
   const db = openMemoryAgentService();
   try {
     const at = "2026-12-10T01:00:00.000Z";
@@ -222,7 +222,7 @@ const refusedTransitions = (db: Database): string[] => [
 describe("the agent service store's handle", () => {
   it("case desk-store-query-only-outside-writes: the opened store refuses a write outside the store's writes; its transitions write, in a caller's transaction too", async () => {
     const dir = await mkdtemp(join(tmpdir(), "life-store-writes-"));
-    const db = openAgentServiceStore(join(dir, "desk.sqlite"));
+    const db = openAgentServiceStore(join(dir, "agent-service.sqlite"));
     expect(() =>
       db.run("insert into cursor (name, value) values ('stray', 'x')")
     ).toThrow("attempt to write a readonly database");

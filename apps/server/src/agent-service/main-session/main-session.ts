@@ -89,7 +89,7 @@ const MAIN_STOPPED = "Life's main session is stopped.";
 /** What he sees when a restart cut the main session's turn on his ask: never asked again, its acts would run twice. */
 export const CUT_BY_RESTART =
   "Life restarted before it finished this: say it again.";
-/** What he sees when Life failed on his ask for a reason of its own: the reason goes to the log (`desk.turn`), never to him. */
+/** What he sees when Life failed on his ask for a reason of its own: the reason goes to the log (`agent-service.turn`), never to him. */
 export const COULD_NOT_START =
   "Life couldn't start on this: say it again in a moment.";
 /** What he sees on an ask his Stop ended. */
@@ -168,7 +168,7 @@ export async function keepMainSession(
   try {
     await runtime.keep(sessionAgentFor(agentService.db, a), a.session);
   } catch (error) {
-    log("desk.runtime", {
+    log("agent-service.runtime", {
       agent: a.id,
       ...errorOf(error),
       ok: false,
@@ -220,7 +220,7 @@ export function compactMainSession(
   )
     .finally(() => clearTimeout(deadline))
     .then(() =>
-      log("desk.runtime", {
+      log("agent-service.runtime", {
         agent: a.id,
         ms: Math.round(performance.now() - at),
         ok: true,
@@ -228,7 +228,7 @@ export function compactMainSession(
       })
     )
     .catch((error: unknown) =>
-      log("desk.runtime", {
+      log("agent-service.runtime", {
         agent: a.id,
         ...errorOf(error),
         ok: false,
@@ -421,7 +421,7 @@ async function settleMainSessionAnswer(
     if (end.why === COULD_NOT_FINISH) {
       return failed(COULD_NOT_FINISH);
     }
-    log("desk.turn", {
+    log("agent-service.turn", {
       ok: false,
       what: "main.failed",
       why: end.why ?? "no reason",
@@ -471,7 +471,7 @@ async function answerNow(
   };
   /** Fails on a reason of Life's own: he sees the plain line, the log the reason. */
   const failOnOwnReason = (why: string) => {
-    log("desk.turn", { ok: false, what: "main.failed", why });
+    log("agent-service.turn", { ok: false, what: "main.failed", why });
     return failBeforeTurn(COULD_NOT_START);
   };
   if (handle.abort.signal.aborted) {
@@ -595,7 +595,7 @@ async function answerNow(
     if (answerResult) {
       return answerResult;
     }
-    log("desk.turn", {
+    log("agent-service.turn", {
       ok: false,
       what: "main.failed",
       why: `no answer settled (${result.kind})`,
@@ -749,7 +749,11 @@ export function askMainSession(
     isAsked = true;
   })
     .catch((error: unknown): MainSessionAnswer => {
-      log("desk.turn", { ...errorOf(error), ok: false, what: "main.failed" });
+      log("agent-service.turn", {
+        ...errorOf(error),
+        ok: false,
+        what: "main.failed",
+      });
       endEntryWith(
         agentService.db,
         entry,

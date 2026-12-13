@@ -44,7 +44,9 @@ it("every matter assignment is a fact for the hold rule: when it closed, who ope
       [at, ...args, id]
     );
   };
-  endedAt(handed, ended, ", opened_by = 'desk', outcome = ?", ["nothing left"]);
+  endedAt(handed, ended, ", opened_by = 'agent_service', outcome = ?", [
+    "nothing left",
+  ]);
   endedAt(never, ended, ", why_not_started = 'x'");
   agentOn(agentService, { project: "test-p" });
   const old = await started(agentService, "matter_b022");
@@ -59,7 +61,7 @@ it("every matter assignment is a fact for the hold rule: when it closed, who ope
       agent: handed,
       closedAt: ended,
       matterId: "matter_b020",
-      openedBy: "desk",
+      openedBy: "agent_service",
       outcome: "nothing left",
     },
     {

@@ -1,6 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { git, gitOut } from "@life/server/src/core/git";
-import { existedAtOf, risesOf, withoutNewSwiftRules } from "./baselines";
+import {
+  baseInventoryOf,
+  existedAtOf,
+  risesOf,
+  withoutNewSwiftRules,
+} from "./baselines";
 
 const SOURCE_PATTERN = /\s*\n\s*/gu;
 const MAX_CANDIDATES = 5;
@@ -198,7 +203,7 @@ export const checkFindingBaseline = (
     const existedAtBase = existedAtOf(base, ".");
     problems.push(
       ...risesOf(
-        JSON.parse(old.stdout.toString()),
+        baseInventoryOf(file, old.stdout.toString()),
         withoutNewSwiftRules(file, inventory, existedAtBase, existsSync),
         "baseline",
         existedAtBase

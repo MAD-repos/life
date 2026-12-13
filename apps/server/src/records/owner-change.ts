@@ -32,7 +32,7 @@ export const OwnerChange = z
     from: OwnerChangeFrom.optional(),
     /**
      * What it changed: a setting's key, the file of truth/ a directory change wrote, the chat marks' scopes, an app's
-     * client id, or `desk.agentPostRepos`.
+     * client id, or `agentService.agentPostRepos`.
      */
     ref: z.string().min(1),
     schemaVersion: z.literal(1),

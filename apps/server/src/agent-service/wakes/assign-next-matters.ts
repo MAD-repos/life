@@ -88,7 +88,7 @@ export async function openIntentions(agentService: AgentService) {
         openedBy: "owner",
         said: i.said,
       });
-      log("desk.intention", { agent, assignment, intention: i.id });
+      log("agent-service.intention", { agent, assignment, intention: i.id });
     }
   }
 }
@@ -135,9 +135,9 @@ export async function assignNextMatters(
     }
     const assignment = openAssignment(agentService, agent, {
       matter: matter.id,
-      openedBy: "desk",
+      openedBy: "agent_service",
     });
-    log("desk.hand_out", { agent, assignment, matter: matter.id });
+    log("agent-service.hand_out", { agent, assignment, matter: matter.id });
     return [assignment];
   });
 }

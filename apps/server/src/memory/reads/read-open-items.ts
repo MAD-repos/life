@@ -146,7 +146,7 @@ export const rankContextOf = (people: People) => ({
 
 /**
  * The running matters: those whose next step is an agent's decision he has not answered (`nextStepNow` over
- * `decisions`: his pick of 4 Dec 2026, a fresh ask before old steps), then those he marked important, then in the order the
+ * `requestsForOwner`: his pick of 4 Dec 2026, a fresh ask before old steps), then those he marked important, then in the order the
  * rank gives their open step (`matterItems`, `rankedItems`: his urgent flag or mark and priority, due by today first,
  * kind, his goals, closeness, then newer first), those with no open step after them, newest first.
  */
@@ -155,10 +155,10 @@ export function rankedMattersOf(
   nameOf: (ref: string) => string,
   today: string,
   {
-    decisions,
+    requestsForOwner,
     ...context
   }: ReturnType<typeof rankContextOf> & {
-    decisions: Parameters<typeof nextStepNow>[1];
+    requestsForOwner: Parameters<typeof nextStepNow>[1];
   }
 ) {
   const rank = new Map(
@@ -169,7 +169,7 @@ export function rankedMattersOf(
   );
   const asked = new Set(
     book
-      .filter((v) => nextStepNow(v, decisions)?.kind === "wait_decision")
+      .filter((v) => nextStepNow(v, requestsForOwner)?.kind === "wait_decision")
       .map((v) => v.id)
   );
   const isAsked = (v: MatterView) => asked.has(v.id);

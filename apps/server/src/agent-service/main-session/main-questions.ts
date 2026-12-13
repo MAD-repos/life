@@ -192,7 +192,7 @@ export async function answerQuestion(
     return q.entry !== null && followEntry(db, q.entry, checked, s.id) !== null;
   })();
   if (isWritten) {
-    log("desk.turn", { entry: q.entry, what: "question.late_reply" });
+    log("agent-service.turn", { entry: q.entry, what: "question.late_reply" });
   }
   return { answered: id, late: true };
 }

@@ -38,8 +38,8 @@ private func ids(_ state: State) -> [String] { state.steps.map(\.id) }
     state.apply(.started)
     state.apply(.planned(["a"], limitSeconds: nil, at: t0))
     state.apply(.passed("a", at: t0, detail: [:]))
-    state.apply(.planned(["desk_accepted", "session_open"], limitSeconds: 20, at: t0))
-    #expect(ids(state) == ["a", "desk_accepted", "session_open"])
+    state.apply(.planned(["agent_service_accepted", "session_open"], limitSeconds: 20, at: t0))
+    #expect(ids(state) == ["a", "agent_service_accepted", "session_open"])
     #expect(state.steps[0].passedAt != nil)
 }
 

@@ -301,7 +301,7 @@ function buildMemoryCommand(slot: ExitSlot): Command {
     printed(isDay(date) ? day(date) : undefined, cmd)
   );
 
-  addSub(m, "decisions", slot, async () => {
+  addSub(m, "requests-for-owner", slot, async () => {
     console.log(ownerRequestsText(await readOpenRequests()));
     return 0;
   });

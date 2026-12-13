@@ -3595,7 +3595,7 @@
                     "properties": {
                       "kind": {
                         "type": "string",
-                        "enum": ["decision.new"]
+                        "enum": ["requestForOwner.new"]
                       },
                       "level": {
                         "type": "string",
@@ -3720,7 +3720,7 @@
                     "properties": {
                       "kind": {
                         "type": "string",
-                        "enum": ["decisions.removed"]
+                        "enum": ["requestsForOwner.removed"]
                       },
                       "removed": {
                         "type": "array",

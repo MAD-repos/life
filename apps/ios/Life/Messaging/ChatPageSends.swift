@@ -20,7 +20,7 @@ struct ChatPageSends: View {
     var body: some View {
         VStack(spacing: Metrics.Spacing.xs) {
             ForEach(sends.outgoing) { one in outgoing(one).transition(Motion.appears) }
-            if let draft = page.read.value?.draft, life.cards.draftEdit(in: target)?.ref != draft.decision {
+            if let draft = page.read.value?.draft, life.cards.draftEdit(in: target)?.ref != draft.requestForOwner {
                 agentDraft(draft).transition(Motion.appears)
             }
         }
@@ -141,8 +141,8 @@ struct ChatPageSends: View {
     /// then "✓ Sent" a moment; refused, Life's reason stays under it with the options back.
     private func agentDraft(_ draft: LifeWire.ChatPage.Draft) -> some View {
         let look = ChatLook.of(target.chatRef?.source ?? chat.sendVia?.first?.source)
-        let isRedrafting = sends.redrafting == draft.decision
-        let answer = life.state(of: .answer(ref: draft.decision))
+        let isRedrafting = sends.redrafting == draft.requestForOwner
+        let answer = life.state(of: .answer(ref: draft.requestForOwner))
         let delivery = DraftDelivery(answer)
         // Answering or answered on this phone: its words go at once (no second Send), before the page reads it again.
         let isGoing =
@@ -180,7 +180,7 @@ struct ChatPageSends: View {
                         guard draft.canHandEdit else { return }
                         life.cards.beginDraftEdit(
                             .init(
-                                ref: draft.decision, title: chat.name, matter: draft.matter,
+                                ref: draft.requestForOwner, title: chat.name, matter: draft.matter,
                                 kind: .byHand(original: draft.bubbles), cardVersion: draft.cardVersion),
                             in: target)
                     } label: {
@@ -234,20 +234,20 @@ struct ChatPageSends: View {
             ForEach(draft.options ?? [], id: \.id) { option in
                 let isOutgoing = option.outgoing == true
                 let request = AnswerRequest(
-                    ref: draft.decision, options: [option.id], cardVersion: draft.cardVersion)
+                    ref: draft.requestForOwner, options: [option.id], cardVersion: draft.cardVersion)
                 QuietChip(option.label, isMuted: !isOutgoing, isPrimary: isOutgoing) {
                     Task {
                         _ = await sends.answerDraft(
-                            isOutgoing ? .card(request) : .sendsNothing(request), ref: draft.decision)
+                            isOutgoing ? .card(request) : .sendsNothing(request), ref: draft.requestForOwner)
                     }
                 }
                 .fixedSize()
                 .disabled(
                     isMuted || (isOutgoing ? !canSend : life.isOutOfReach)
-                        || life.state(of: .answer(ref: draft.decision)).isRunning)
+                        || life.state(of: .answer(ref: draft.requestForOwner)).isRunning)
             }
             QuietChip("See card", isMuted: true) {
-                door.open(.ask(.ref(draft.decision, origin: nil, client: nil)))
+                door.open(.ask(.ref(draft.requestForOwner, origin: nil, client: nil)))
             }
             .fixedSize()
         }

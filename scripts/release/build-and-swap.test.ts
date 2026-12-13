@@ -1,6 +1,6 @@
 import { describe, expect, test as it } from "bun:test";
-import { chmodSync, copyFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { chmodSync, copyFileSync, writeFileSync } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { testWorkspace } from "../shared/test-workspace";
 
@@ -14,7 +14,10 @@ function stub(binDir: string, name: string, body: string) {
 
 async function runBuildAndSwap(
   swapScript: string,
-  { bunStub = "exit 0" }: { bunStub?: string } = {}
+  {
+    bunStub = "exit 0",
+    drain = "echo 0",
+  }: { bunStub?: string; drain?: string } = {}
 ): Promise<{
   exitCode: number;
   sleeps: string[];
@@ -27,20 +30,7 @@ async function runBuildAndSwap(
   const tools = join(ws.path, "tools");
   const bin = join(ws.path, "bin");
   const sleeps = join(ws.path, "sleeps.log");
-  mkdirSync(join(home, "Work", "life"), { recursive: true });
-  mkdirSync(tools, { recursive: true });
-  mkdirSync(bin, { recursive: true });
-  copyFileSync(
-    join(REPO, "tools", "build-and-swap.sh"),
-    join(tools, "build-and-swap.sh")
-  );
-  copyFileSync(
-    join(REPO, "tools", "swap-wait.sql"),
-    join(tools, "swap-wait.sql")
-  );
-  writeFileSync(join(tools, "swap-life.sh"), swapScript);
-  chmodSync(join(tools, "swap-life.sh"), 0o755);
-
+  await prepare(home, tools, bin, swapScript);
   stub(
     bin,
     "git",
@@ -48,20 +38,36 @@ async function runBuildAndSwap(
   );
   stub(bin, "bun", `case "$*" in *--mask*) cat ;; *) ${bunStub} ;; esac`);
   stub(bin, "codesign", "exit 0");
-  stub(bin, "sqlite3", "echo 0");
+  const prior = join(home, "Library/Application Support/Life/state/desk");
+  await mkdir(prior, { recursive: true });
+  await writeFile(join(prior, "desk.sqlite"), "fixture");
+  stub(
+    bin,
+    "sqlite3",
+    `[ "$1" = -readonly ] && [ "$2" = '${prior}/desk.sqlite' ] || exit 2; ${drain}`
+  );
   stub(bin, "sleep", `echo "$*" >> '${sleeps}'; exit 0`);
   stub(bin, "pgrep", "exit 1");
 
-  const proc = Bun.spawnSync(["/bin/zsh", join(tools, "build-and-swap.sh")], {
-    env: {
-      HOME: home,
-      LIFE_SIGN_IDENTITY: "STUB",
-      LIFE_TOOLS_STATE: state,
-      PATH: `${bin}:/usr/bin:/bin`,
-    },
-    stderr: "pipe",
-    stdout: "pipe",
-  });
+  const proc = Bun.spawnSync(
+    [
+      "/bin/zsh",
+      "-c",
+      `sleep(){ echo "$*" >> '${sleeps}'; }; script=$1; shift; source "$script"`,
+      "build-swap-test",
+      join(tools, "build-and-swap.sh"),
+    ],
+    {
+      env: {
+        HOME: home,
+        LIFE_SIGN_IDENTITY: "STUB",
+        LIFE_TOOLS_STATE: state,
+        PATH: `${bin}:/usr/bin:/bin`,
+      },
+      stderr: "pipe",
+      stdout: "pipe",
+    }
+  );
   const sleepText = (await Bun.file(sleeps).exists())
     ? await readFile(sleeps, "utf8")
     : "";
@@ -74,6 +80,14 @@ async function runBuildAndSwap(
 }
 
 describe("build-and-swap", () => {
+  it("refuses unreadable and busy prior stores before swap", async (): Promise<void> => {
+    const run = (drain: string): ReturnType<typeof runBuildAndSwap> =>
+      runBuildAndSwap("#!/bin/zsh\necho SWAP_OK\nexit 0\n", { drain });
+    const busy = await run("echo 1");
+    expect(busy.stdout).toContain("DRAIN_BUSY");
+    expect(busy.exitCode).toBe(1);
+    expect((await run("exit 2")).stdout).toContain("DRAIN_UNREADABLE");
+  });
   it("exits non-zero when swap-life.sh rolls back even if git log succeeds", async () => {
     const result = await runBuildAndSwap(
       '#!/bin/zsh\necho "HELPERS DID NOT START: rolling back"\nexit 1\n'
@@ -106,3 +120,24 @@ describe("build-and-swap", () => {
     expect(result.stdout).toContain("BUILD_BAD");
   });
 });
+
+const prepare = async (
+  home: string,
+  tools: string,
+  bin: string,
+  swapScript: string
+): Promise<void> => {
+  await mkdir(join(home, "Work", "life"), { recursive: true });
+  await mkdir(tools, { recursive: true });
+  await mkdir(bin, { recursive: true });
+  copyFileSync(
+    join(REPO, "tools", "build-and-swap.sh"),
+    join(tools, "build-and-swap.sh")
+  );
+  copyFileSync(
+    join(REPO, "tools", "swap-wait.sql"),
+    join(tools, "swap-wait.sql")
+  );
+  writeFileSync(join(tools, "swap-life.sh"), swapScript);
+  chmodSync(join(tools, "swap-life.sh"), 0o755);
+};

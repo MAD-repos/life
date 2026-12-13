@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { AgentRow } from "../../agent-service-reads/agent-service-read";
 import {
+  AGENT_SERVICE_RUN,
   assignmentOf,
   filtersOf,
   handedCountOf,
@@ -75,7 +76,11 @@ export const writing = <T>(db: Database, fn: () => T): T => {
       const out = fn();
       if (out instanceof Promise) {
         out.catch((error: unknown) =>
-          log("desk.runtime", { ...errorOf(error), ok: false, what: "write" })
+          log("agent-service.runtime", {
+            ...errorOf(error),
+            ok: false,
+            what: "write",
+          })
         );
         throw new Error("a store write runs synchronously");
       }
@@ -108,13 +113,13 @@ export function openAgentServiceStore(path = AGENT_SERVICE_STORE) {
   if (
     db.query("select 1 from sqlite_master where type = 'table' limit 1").get()
   ) {
-    if (isOldShape(db, true) || storeVersionOf(db) < STORE_VERSION) {
+    if (isOldShape(db, true) || storeVersionOf(db) !== STORE_VERSION) {
       db.close();
       throw new Error(NOT_MIGRATED);
     }
   } else {
     db.transaction(() => {
-      db.run(SCHEMA);
+      db.run(SCHEMA + HANDOFF_TRIGGERS);
       db.run(`pragma user_version = ${STORE_VERSION}`);
     }).immediate();
   }
@@ -221,28 +226,28 @@ export function markAssignmentDueNow(db: Database, id: string, reason: string) {
   );
 }
 
-/** Records `assignmentId` as the owner of `decisionId` (`decision_owner`). */
+/** Records `assignmentId` as the owner of `requestId` (`request_owner`). */
 export const recordRequestAssignment = (
   db: Database,
-  decisionId: string,
+  requestId: string,
   assignmentId: string
 ) =>
   runWrite(
     db,
-    "insert into decision_owner (decision_id, assignment_id) values (?, ?)",
-    [decisionId, assignmentId]
+    "insert into request_owner (request_id, assignment_id) values (?, ?)",
+    [requestId, assignmentId]
   );
 
-/** Pins a pre-existing or legacy card's owner in `decision_owner` if not already recorded (used by `moveAssignment`). */
+/** Pins a pre-existing or legacy card's owner in `request_owner` if not already recorded (used by `moveAssignment`). */
 const pinRequestAssignment = (
   db: Database,
-  decisionId: string,
+  requestId: string,
   assignmentId: string
 ) =>
   runWrite(
     db,
-    "insert or ignore into decision_owner (decision_id, assignment_id) values (?, ?)",
-    [decisionId, assignmentId]
+    "insert or ignore into request_owner (request_id, assignment_id) values (?, ?)",
+    [requestId, assignmentId]
   );
 
 /** Marks the agent service turn running on assignment `s`, if any, as heard from now, and how it ends (`outcome`) when given: a turn on another assignment of its agent is never touched. */
@@ -280,7 +285,7 @@ export function queue(
       ]
     );
     if (changes > 0) {
-      log("desk.queued", {
+      log("agent-service.queued", {
         assignment: w.assignment,
         event: name,
         eventId: w.eventId,
@@ -290,15 +295,15 @@ export function queue(
 }
 
 /**
- * Deletes unconsumed/undropped `decision.answered` rows of decision `decisionId` other than `keepEventId` (returning affected
+ * Deletes unconsumed/undropped `requestForOwner.answered` rows of decision `requestId` other than `keepEventId` (returning affected
  * `assignment_id`s): shared by `stopWithdrawn` and `pollAnswers`.
  */
 export function deleteStaleRequestAnswers(
   db: AgentService["db"],
-  decisionId: string,
+  requestId: string,
   keepEventId = ""
 ) {
-  const { base, glob } = requestAnswerEventMatchOf(decisionId);
+  const { base, glob } = requestAnswerEventMatchOf(requestId);
   return writing(db, () =>
     db
       .query<{ assignment_id: string }, [string, string, string]>(
@@ -573,7 +578,7 @@ export const forgetShownSteps = (db: Database, id: string) =>
     [id]
   );
 
-/** Posts a line for the report (`life desk report-line`): one per source per day, a second that day replacing it. */
+/** Posts a line for the report (`life agent-service report-line`): one per source per day, a second that day replacing it. */
 export const postReportLine = (
   db: Database,
   r: { day: string; line: string; link?: string; source: string }
@@ -618,7 +623,7 @@ export function recordSession(
     });
     return true;
   } catch (error) {
-    log("desk.runtime", {
+    log("agent-service.runtime", {
       agent: a.id,
       ...errorOf(error),
       ok: false,
@@ -627,3 +632,17 @@ export function recordSession(
     return false;
   }
 }
+
+export const HANDOFF_TRIGGERS = `
+  create trigger if not exists finish_project_handoff after update of closed_at on assignment
+    when old.closed_at is null and new.closed_at is not null begin
+    update handed_work set ended_at = new.closed_at
+      where assignment_id = new.id and kind = 'project' and ended_at is null;
+  end;
+  create trigger if not exists finish_turn_handoff after update of ended_at on turn
+    when new.ended_at is not null and new.${AGENT_SERVICE_RUN} begin
+    update handed_work set ended_at = new.ended_at
+      where assignment_id = new.assignment_id and kind <> 'project' and handed_at <= new.started_at
+        and (ended_at is null or ended_at > new.ended_at);
+  end;
+`;

@@ -358,9 +358,9 @@ export function writeMeasuredSettings(file: string) {
     todoList: _t,
     ...kept
   } = readJson<Record<string, unknown>>(file) ?? {};
-  if (kept.desk) {
-    kept.desk = {
-      ...kept.desk,
+  if (kept.agentService) {
+    kept.agentService = {
+      ...kept.agentService,
       agentsRepo: undefined,
       defaultRuntime: "claude",
       roleRuntimes: undefined,

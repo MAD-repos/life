@@ -25,7 +25,7 @@ export const SECRETS = {
   /** The key a chat file token is sealed with (`chatFileTokenOf`, `core/chat-file-token.ts`); it never leaves the Mac. */
   chatFileKey: join(LIFE_STATE_DIR, "chat-file.key"),
   /** The agent service's key: each registered agent's agent tool server key is derived from it (`agent-service/registered-agent-tools/agent-tool-server.ts`). */
-  agentServiceKey: join(LIFE_STATE_DIR, "desk", "desk.key"),
+  agentServiceKey: join(LIFE_STATE_DIR, "agent-service", "agent-service.key"),
   /**
    * The homeserver's double-puppet registration (`host/messaging/bridges.ts`, `doublePuppetTokenOf`): its `as_token` sends as him on
    * every network double puppeting is on for, so it lives here and in those bridges' configs only, each written 0600.
@@ -51,7 +51,12 @@ export const SECRETS = {
   /** Life's own sign-in: its key, the apps and their tokens. */
   oauth: join(LIFE_STATE_DIR, "oauth", "state.json"),
   /** A pi session's launch in Terminal (`continue_on_mac`): Life's part of its environment, deleted by the launcher as it reads it (`agent-service/runtimes/pi/pi-terminal.ts`). */
-  piTerminalLaunch: join(LIFE_STATE_DIR, "desk", "pi", "terminal-launch.json"),
+  piTerminalLaunch: join(
+    LIFE_STATE_DIR,
+    "agent-service",
+    "pi",
+    "terminal-launch.json"
+  ),
   /** The key a card's push id is made with (`pushIdOf`, `core/push-id.ts`); it never leaves the Mac. */
   pushIdKey: join(LIFE_STATE_DIR, "push-id.key"),
   /**
@@ -72,7 +77,11 @@ type Secret = keyof typeof SECRETS;
 /** Every folder of secret files, each written only by `writePrivate` and left out of an export like `SECRETS`. */
 export const SECRET_DIRS = {
   /** The agent tool server files, each agent session's agent tool server key (`agent-service/runtimes/session-tool-credentials.ts`): the agent tool server rewrites them at its start. */
-  sessionToolCredentials: join(LIFE_STATE_DIR, "desk", "doors"),
+  sessionToolCredentials: join(
+    LIFE_STATE_DIR,
+    "agent-service",
+    "session-tool-credentials"
+  ),
   /**
    * The web address (`host/http/web-address.ts`): its ACME account key, its TLS key, its certificate and its state. It
    * stays on this Mac: TLS ends here, so no one else, the web relay included, can read what passes; a new Mac gets a new

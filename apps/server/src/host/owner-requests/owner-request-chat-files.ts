@@ -3,12 +3,12 @@ import type { RecentMessage, StoredDraft } from "../../memory/asks/draft";
 
 /** A decision read mints tokens for archived chat files; the asked line and approved draft remain untouched. */
 export function withRequestChatFiles<C extends object>(
-  decision: C & { draft?: StoredDraft | null },
+  requestForOwner: C & { draft?: StoredDraft | null },
   token = chatFileTokenOf
 ): C & { draft?: StoredDraft | null } {
-  const { draft } = decision;
+  const { draft } = requestForOwner;
   if (!(draft?.channel && draft.chat)) {
-    return decision;
+    return requestForOwner;
   }
   const source = draft.channel;
   const { chat } = draft;
@@ -17,7 +17,7 @@ export function withRequestChatFiles<C extends object>(
       ? { ...file, token: token({ c: chat, i: id, p: { file: 0 }, s: source }) }
       : file;
   return {
-    ...decision,
+    ...requestForOwner,
     draft: {
       ...draft,
       ...(draft.recent

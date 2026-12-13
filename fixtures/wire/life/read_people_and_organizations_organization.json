@@ -9,7 +9,7 @@
   "communicationStyleState": {
     "digest": "none"
   },
-  "decisions": [
+  "requestsForOwner": [
     {
       "about": [],
       "asker": "life",

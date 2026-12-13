@@ -25,7 +25,7 @@ test("a card's matter carries his important mark, in `matter` and `onMatters`; a
   const marked = line({ id: "obs_aaaaaaaaaaaa", text: "Send the quote." });
   const plain = line({ id: "obs_bbbbbbbbbbbb", text: "Call the bank." });
   const base = inputs([marked, plain], {
-    decisions: [
+    requestsForOwner: [
       decision("dec_00000000000a", "2026-11-25T09:00:00.000Z", marked.id),
       decision("dec_00000000000b", "2026-11-25T09:00:00.000Z", plain.id),
     ],

@@ -15,7 +15,7 @@ import { firstOf } from "./card";
 /** The card at `now`. */
 export function agentServiceCard(now: number): Card {
   const read = readAgentServiceStore((db) => agentsNow(db, now), []);
-  const helper = holder("desk");
+  const helper = holder("agent-service");
   const parked = readJson<{ at: string; error: string }>(AGENT_SERVICE_PARKED);
   const failed =
     read.state !== "off" &&

@@ -84,7 +84,7 @@ function workerOn(t: ReturnType<typeof setup>, matter: string, wait: object[]) {
   });
   const onMatter = openAssignment(t.agentService, id, {
     matter,
-    openedBy: "desk",
+    openedBy: "agent_service",
   });
   seeding(t.agentService.db).run(
     "update assignment set wait_events = ?, wait_until = ? where agent_id = ?",
@@ -116,7 +116,7 @@ const agentEvents = (t: ReturnType<typeof setup>, id: string) =>
     )
     .all(id);
 
-test("desk-one-wake-per-message: a leased matter's agent, its own assignment hearing the same chat, wakes once for one message", async () => {
+test("agent-service-one-wake-per-message: a leased matter's agent, its own assignment hearing the same chat, wakes once for one message", async () => {
   const t = setup();
   const matter = "matter_00000000e101";
   openMatter(matter, [], [{ chat: "Test Ana" }]);
@@ -136,7 +136,7 @@ test("desk-one-wake-per-message: a leased matter's agent, its own assignment hea
   ).toEqual([m]);
 });
 
-test("desk-one-wake-per-message: a leased matter he handles directly hears its person's message once, though its wait names another chat", async () => {
+test("agent-service-one-wake-per-message: a leased matter he handles directly hears its person's message once, though its wait names another chat", async () => {
   const t = setup();
   const matter = "matter_00000000e102";
   openMatter(matter, ["person:test-ana"]);
@@ -159,7 +159,7 @@ test("desk-one-wake-per-message: a leased matter he handles directly hears its p
   ]);
 });
 
-test("desk-one-wake-per-message: a model's watch deadline on a leased matter wakes its worker once", () => {
+test("agent-service-one-wake-per-message: a model's watch deadline on a leased matter wakes its worker once", () => {
   const t = setup();
   const matter = "matter_00000000e103";
   const until = new Date(clock().getTime() + MIN).toISOString();
@@ -180,7 +180,7 @@ test("desk-one-wake-per-message: a model's watch deadline on a leased matter wak
   ]);
 });
 
-test("desk-agents-now-hears-matter-watch / agents-now-shows-only-heard-wakes: leased matter triggers stay out of the view; assignment channel waits remain heard", async () => {
+test("agent-service-agents-now-hears-matter-watch / agents-now-shows-only-heard-wakes: leased matter triggers stay out of the view; assignment channel waits remain heard", async () => {
   const t = setup();
   const matter = "matter_00000000e768";
   openMatter(matter, [], [{ channels: ["test-off"] }, { chat: "chat-e768" }]);

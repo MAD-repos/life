@@ -1,4 +1,4 @@
-import { afterEach, expect, test as it } from "bun:test";
+import { afterEach, describe, expect, test as it } from "bun:test";
 import {
   chmodSync,
   mkdirSync,
@@ -13,6 +13,7 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
 // tools/swap-life.sh, hermetic: PATH is the stub folder then /usr/bin:/bin, so the real osascript, pkill, pgrep, open
 // and sleep never run; the apps and logs folders and HOME are under this run's $TMPDIR (asserted before it runs).
+
 const dirs: string[] = [];
 afterEach(() => {
   for (const dir of dirs.splice(0)) {
@@ -24,10 +25,14 @@ function swap({
   helpersUp,
   appCrash,
   wrongVersion = false,
+  interrupted = false,
+  disabled = false,
 }: {
   appCrash: boolean;
   helpersUp: boolean;
   wrongVersion?: boolean;
+  interrupted?: boolean;
+  disabled?: boolean;
 }) {
   const root = mkdtempSync(join(tmpdir(), "swap-life-"));
   dirs.push(root);
@@ -37,7 +42,16 @@ function swap({
     "logs",
     "new/Life.app",
   ].map((d) => join(root, d));
-  for (const dir of [stubs, logs, join(apps, "Life.app"), String(fresh)]) {
+  for (const dir of [
+    stubs,
+    logs,
+    join(root, "Library/Application Support/Life/state/desk"),
+    join(apps, "Life.app"),
+    String(fresh),
+    ...(interrupted
+      ? [join(root, "Library/Application Support/Life/naming-in-progress")]
+      : []),
+  ]) {
     mkdirSync(String(dir), { recursive: true });
   }
   writeFileSync(join(String(apps), "Life.app/version"), "previous");
@@ -57,12 +71,18 @@ function swap({
   }
   stub(
     "plutil",
-    `case "$*" in *new/Life.app*) echo new ;; *) value=$(cat '${apps}/Life.app/version'); if [ "$value" = new ] && [ "${wrongVersion}" = true ]; then echo wrong; else echo "$value"; fi ;; esac`
+    `case "$*" in *settings.json*) echo ${disabled ? "true" : "false"} ;; *new/Life.app*) echo new ;; *) value=$(cat '${apps}/Life.app/version'); if [ "$value" = new ] && [ "${wrongVersion}" = true ]; then echo wrong; else echo "$value"; fi ;; esac`
   );
   stub("ditto", 'cp -R "$1" "$2"');
   stub(
     "pgrep",
-    `test "$(cat '${apps}/Life.app/version')" = previous || exit ${helpersUp ? 0 : 1}`
+    `version=$(cat '${apps}/Life.app/version')
+case "$*" in
+ *"life archive("*|*"life watch"*) [ "$version" = previous ] || exit ${helpersUp ? 0 : 1} ;;
+ *"life desk("*) [ "$version" = previous ] && [ "${disabled}" = false ] ;;
+ *"life agent-service("*) [ "$version" = new ] && [ "${disabled}" = false ] && [ "${helpersUp}" = true ] ;;
+ *) exit 1 ;;
+esac`
   );
   if (appCrash) {
     const day = new Date().toISOString().slice(0, 10);
@@ -71,6 +91,7 @@ function swap({
       `${JSON.stringify({ command: "app", step: "crash", time: "2999-01-01T00:00:00" })}\n`
     );
   }
+
   const env = {
     HOME: root,
     LIFE_APPS_DIR: String(apps),
@@ -105,24 +126,46 @@ function swap({
   };
 }
 
-it("swap-life-rolls-back: an app crashing at start rolls back to the previous app and exits 1", () => {
-  // regression case: swap-life-rolls-back
-  const result = swap({ appCrash: true, helpersUp: false });
-  expect(result.out).toContain("APP START CRASHED: rolling back");
-  expect(result.code).toBe(1);
-  expect(result.version).toBe("previous");
-});
+describe("application switch", (): void => {
+  it("swap-life-rolls-back: an app crashing at start rolls back to the previous app and exits 1", () => {
+    // regression case: swap-life-rolls-back
+    const result = swap({ appCrash: true, helpersUp: false });
+    expect(result.out).toContain("APP START CRASHED: rolling back");
+    expect(result.code).toBe(1);
+    expect(result.version).toBe("previous");
+  });
 
-it("swap-life: healthy helpers keep the new app and exit 0", () => {
-  const result = swap({ appCrash: false, helpersUp: true });
-  expect(result.out).toContain("SWAP_OK");
-  expect(result.code).toBe(0);
-  expect(result.version).toBe("new");
-});
+  it("accepts a disabled agent service without waiting for it", (): void => {
+    expect(
+      swap({ helpersUp: true, appCrash: false, disabled: true }).code
+    ).toBe(0);
+  });
+  it("swap-life: healthy helpers keep the new app and exit 0", () => {
+    const result = swap({ appCrash: false, helpersUp: true });
+    expect(result.out).toContain("SWAP_OK");
+    expect(result.code).toBe(0);
+    expect(result.version).toBe("new");
+  });
 
-it("swap-life-rolls-back: a mismatched bundle version restores the previous app", () => {
-  const result = swap({ appCrash: false, helpersUp: true, wrongVersion: true });
-  expect(result.code).toBe(1);
-  expect(result.version).toBe("previous");
-  expect(result.out).toContain("BUNDLE VERSION MISMATCH");
+  it("swap-life-rolls-back: a mismatched bundle version restores the previous app", () => {
+    const result = swap({
+      appCrash: false,
+      helpersUp: true,
+      wrongVersion: true,
+    });
+    expect(result.code).toBe(1);
+    expect(result.version).toBe("previous");
+    expect(result.out).toContain("BUNDLE VERSION MISMATCH");
+  });
+
+  it("swap-life-rolls-back: never start an older app over interrupted data", (): void => {
+    const result = swap({
+      appCrash: true,
+      helpersUp: false,
+      interrupted: true,
+    });
+    expect(result.out).toContain("SWAP_RECOVERY_REQUIRED");
+    expect(result.code).toBe(1);
+    expect(result.version).toBe("new");
+  });
 });

@@ -12,7 +12,7 @@
     "members": 2,
     "name": "Ben",
     "networkReach": {
-      "state": "ok"
+      "state": "unknown"
     },
     "open": {
       "label": "Open in WhatsApp",
@@ -45,7 +45,7 @@
     "bubbles": ["Perfect, see you there"],
     "by": "agent",
     "cardVersion": "0104321d383d0c65",
-    "decision": "dec_000000000001",
+    "requestForOwner": "dec_000000000001",
     "matter": "mat_000000000001",
     "notSent": null,
     "onMessage": "whatsapp:33600000001@s.whatsapp.net/2",

@@ -70,7 +70,7 @@ import {
 } from "./matter-steps";
 
 // The one matter book (`matterBookOf`): the indexed matter log (`readUnmergedMatters`) read through the records
-// as they stand (`matter-steps.ts`), for every `readMatterBook` reader (the agent service, decisions, situations, icons, thread
+// as they stand (`matter-steps.ts`), for every `readMatterBook` reader (the agent service, requests for the owner, situations, icons, thread
 // views). The steps he owes that no matter holds are his owner steps (`ownerStepsOf`), read beside it, never in it.
 
 /** A matter in the book (`matterBookOf`): its steps as the records read now (`MatterReading`) and its stored line. */
@@ -238,7 +238,7 @@ export const offerEndOf = (v: { steps: readonly { day: string }[] }) => {
 /** Read the next step, substituting a derived `wait_decision` while an unanswered decision names one of its steps. */
 export function nextStepNow(
   v: Pick<MatterView, "nextStep"> & { steps: readonly { ref: string }[] },
-  openDecisions: readonly { question: string; subject?: string }[]
+  openRequestsForOwner: readonly { question: string; subject?: string }[]
 ):
   | (Omit<NextStep, "kind"> & {
       by?: "life";
@@ -246,7 +246,7 @@ export function nextStepNow(
     })
   | undefined {
   const refs = new Set(v.steps.map((s) => s.ref));
-  const d = openDecisions.find((x) => x.subject && refs.has(x.subject));
+  const d = openRequestsForOwner.find((x) => x.subject && refs.has(x.subject));
   return d
     ? {
         kind: "wait_decision" as const,

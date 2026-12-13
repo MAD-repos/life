@@ -16,7 +16,7 @@ test("a card he deleted what it rests on never shows: not its own ref, not its s
   ];
   const shown = (deleted: string[]) =>
     requestsForOwnerOf(
-      inputs([o], { decisions: cards, deleted: new Set(deleted) })
+      inputs([o], { requestsForOwner: cards, deleted: new Set(deleted) })
     )
       .filter((c) => c.kind === "agent question")
       .map((c) => c.ref);

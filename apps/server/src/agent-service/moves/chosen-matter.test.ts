@@ -34,7 +34,7 @@ import { startOnHisWords } from "./agent-changes";
 
 rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
 setSettings({
-  desk: {
+  agentService: {
     defaultRuntime: "claude",
     runtimes: { claude: { model: "test-model" } },
   },
@@ -55,7 +55,7 @@ afterAll(() => {
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   // A start on a matter saves its goal.
   rmSync(CORRECTIONS, { force: true });
-  setSettings({ desk: null });
+  setSettings({ agentService: null });
 });
 
 // Regression (life#826 + #2443): matter work binds directly by matter_id + matter_work (no step-anchor collision, no

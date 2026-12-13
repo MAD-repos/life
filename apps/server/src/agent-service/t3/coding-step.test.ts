@@ -217,7 +217,7 @@ it("a session its own file places in another folder (his checkout, before the wo
   expect(starts).toEqual([tree, tree]);
 });
 
-it("case desk-session-agent-folder-preserved: wakeDue uses the matter coding worktree while reminder and continueOnMac keep codingFolderOf(a)", async () => {
+it("case agent-service-session-agent-folder-preserved: wakeDue uses the matter coding worktree while reminder and continueOnMac keep codingFolderOf(a)", async () => {
   const { agentService, end, fake } = setup();
   const repo = madeUpRepo();
   const agentDir = mkdtempSync(join(tmpdir(), "life-agent-home-"));

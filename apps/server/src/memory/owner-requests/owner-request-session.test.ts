@@ -9,8 +9,8 @@ it("a registered agent's card opens its holder's session, never the link it was 
     agent: "agt_0123456789ab",
     links: ["https://agents.example.test/s/asker-old"],
   };
-  const sessionOf = (decisions: RequestInputs["decisions"]) =>
-    requestsForOwnerOf(inputs([], { decisions })).map((c) => c.session);
+  const sessionOf = (requestsForOwner: RequestInputs["requestsForOwner"]) =>
+    requestsForOwnerOf(inputs([], { requestsForOwner })).map((c) => c.session);
   // Its holder has no session: none.
   expect(sessionOf([asked])).toEqual([undefined]);
   expect(

@@ -4,8 +4,8 @@ import { LIFE_ASKER, OWNER_ASKER } from "../../core/life-names";
 import { notDone } from "../../core/refused";
 import { requireOpenSubmittedRequest } from "./hand-edit";
 import {
-  DECISIONS,
-  DECISIONS_VERSION,
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
   SubmittedRequestEvent,
 } from "./submitted-request-events";
 
@@ -15,7 +15,7 @@ import {
 
 /**
  * His words `words` asking card `id`'s asker to change its draft: one `revision-asked` line; its asker hears
- * `decision.revision_asked` (a paired agent's poll, the agent service's wake). Refused on a card not open, with no draft,
+ * `requestForOwner.revision_asked` (a paired agent's poll, the agent service's wake). Refused on a card not open, with no draft,
  * or asked by no agent (his own app's, Life's).
  */
 export function askRevision(id: string, words: string, now = clock()) {
@@ -26,12 +26,12 @@ export function askRevision(id: string, words: string, now = clock()) {
   if (d.asker === OWNER_ASKER || d.asker === LIFE_ASKER) {
     throw notDone("no agent asked it: edit its draft by hand.");
   }
-  appendJsonl(DECISIONS, SubmittedRequestEvent, [
+  appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
     {
       at: now.toISOString(),
       id,
       kind: "revision-asked",
-      schemaVersion: DECISIONS_VERSION,
+      schemaVersion: OWNER_REQUESTS_VERSION,
       words,
     },
   ]);

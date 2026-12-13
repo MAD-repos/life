@@ -8,48 +8,15 @@ import {
   assignmentOf,
   HIS_ASK_CAUSES,
 } from "./agent-service-read";
-import { SPENDING_MATTER_AT_UPGRADE_PREFIX } from "./agent-service-schema";
 
 // The agent service store's turns as spending reads them (`host/outputs/spending.ts`, the nightly's token rows), and how long handed work
 // takes (`estimateOf`): beside `agent-service-read.ts`, read-only. A turn keeps its matter at claim.
 
-/** The turn columns needed for spend accounting, plus `session` for optional legacy (`model is null`) runtime lookup. */
+/** Historical runtime is frozen at conversion, including unknown providers. */
 const SPENT_COLS =
-  "turn.id, agent_id, assignment_id, matter_id, cost_usd, ended_at, model, search_usd, session, tokens_cached, tokens_in, tokens_out";
+  "turn.id, agent_id, assignment_id, matter_id, cost_usd, ended_at, model, search_usd, runtime, tokens_cached, tokens_in, tokens_out";
 
 type TurnSpendWithMatter = TurnSpent & Pick<TurnRow, "matter_id">;
-type RawTurnSpent = Omit<TurnSpendWithMatter, "runtime"> & {
-  session: string | null;
-};
-
-/** Attaches `session.runtime` only for legacy turns whose `model` is null, using `session_by_ref` in one batched lookup. */
-const attachLegacyRuntimes = (
-  db: Database,
-  rows: RawTurnSpent[]
-): TurnSpendWithMatter[] => {
-  const legacyRefs = [
-    ...new Set(
-      rows.flatMap((r) => (r.model === null && r.session ? [r.session] : []))
-    ),
-  ];
-  const runtimeByRef = new Map<string, string>();
-  if (legacyRefs.length > 0) {
-    for (const r of db
-      .query<{ ref: string; runtime: string }, [string]>(
-        "select ref, min(runtime) as runtime from session where ref in (select value from json_each(?)) group by ref having count(distinct runtime) = 1"
-      )
-      .all(JSON.stringify(legacyRefs))) {
-      runtimeByRef.set(r.ref, r.runtime);
-    }
-  }
-  return rows.map(({ session, ...rest }) => ({
-    ...rest,
-    runtime:
-      rest.model === null && session
-        ? (runtimeByRef.get(session) ?? null)
-        : null,
-  }));
-};
 
 /** A move's notes turn that never began ran no model (no session to resume, or a send that failed): never counted as spent. */
 const RAN = "not (turn.cause = 'move_notes' and turn.begun_at is null)";
@@ -75,14 +42,11 @@ export const tokensSince = (db: Database, since: string) =>
 
 /** The turns that ended from `from` to `to` (instants, `to` excluded), by `turn_by_ended`, as spends read them. */
 export const turnsEndedIn = (db: Database, from: string, to: string) =>
-  attachLegacyRuntimes(
-    db,
-    db
-      .query<RawTurnSpent, [string, string]>(
-        `select ${SPENT_COLS} from turn where ended_at >= ? and ended_at < ? and ${RAN} order by ended_at`
-      )
-      .all(from, to)
-  );
+  db
+    .query<TurnSpendWithMatter, [string, string]>(
+      `select ${SPENT_COLS} from turn where ended_at >= ? and ended_at < ? and ${RAN} order by ended_at`
+    )
+    .all(from, to);
 
 /** The turns after turn `after`, oldest first, each with its session ref once it has one (the replay's pointers). */
 export const turnsAfterTurn = (
@@ -124,18 +88,17 @@ export function sessionTurnsOf(db: Database, agentIds: string[]) {
     activeSessions.length === 0
       ? []
       : db
-          .query<RawTurnSpent, [string]>(
-            `select ${SPENT_COLS} from turn where session in (select value from json_each(?)) and ended_at is not null and ${RAN}`
+          .query<TurnSpendWithMatter & { session: string }, [string]>(
+            `select session, ${SPENT_COLS} from turn where session in (select value from json_each(?)) and ended_at is not null and ${RAN}`
           )
           .all(JSON.stringify(activeSessions))
           .filter((t) => sessionByAgent.get(t.agent_id) === t.session);
-  return { sessions, turns: attachLegacyRuntimes(db, raw) };
+  return { sessions, turns: raw.map(({ session, ...turn }) => turn) };
 }
 
 /** The turns a spending stop counts: ended, ran a model, not his own asks (`HIS_ASK_CAUSES`). */
 // A legacy cost stays under the cap it counted against at upgrade. A new turn always uses its own matter.
-const COUNTED_TURNS = `assignment_id = ?1 and coalesce(turn.matter_id,
-  (select value from cursor where name = '${SPENDING_MATTER_AT_UPGRADE_PREFIX}' || ?1)) is ?2 and ended_at is not null and ${RAN} and turn.cause not in (${HIS_ASK_CAUSES.map((c) => `'${c}'`).join(", ")})`;
+const COUNTED_TURNS = `assignment_id = ?1 and coalesce(turn.cap_matter_id,turn.matter_id) is ?2 and ended_at is not null and ${RAN} and turn.cause not in (${HIS_ASK_CAUSES.map((c) => `'${c}'`).join(", ")})`;
 
 const currentMatterOf = (db: Database, id: string): string | null =>
   assignmentOf(db, id)?.matter_id ?? null;
@@ -152,7 +115,7 @@ export function assignmentSpendOf(
     [string, string | null, number]
   >(
     `select agent_id, assignment_id, model, substr(ended_at, 1, 10) as ended_at,
-      null as runtime,
+      runtime,
       sum(cost_usd) as cost_usd, sum(search_usd) as search_usd,
       sum(tokens_in) as tokens_in, sum(tokens_out) as tokens_out, sum(tokens_cached) as tokens_cached,
       id <= ?3 as stopped
@@ -175,19 +138,19 @@ export function assignmentSpendOf(
   return { stoppedAtUsd, usd };
 }
 
-/** An assignment's `spending_stop_decision` rows, as `spendStampOf` reads them. */
+/** An assignment's `spending_stop_request` rows, as `spendStampOf` reads them. */
 const BoundRows = z.array(
   z.object({
     approveOption: z.string(),
     askedAt: z.string(),
-    decisionId: z.string(),
+    requestId: z.string(),
     turnId: z.number(),
   })
 );
 
 /**
  * One read of where assignment `id`'s spend stands: a stamp of its counted turns (how many, the last, what they were
- * billed and used: unchanged, their cost is too) and its `spending_stop_decision` rows. What `spentOf` keeps its cost on.
+ * billed and used: unchanged, their cost is too) and its `spending_stop_request` rows. What `spentOf` keeps its cost on.
  */
 export const spendStampOf = (
   db: Database,
@@ -196,7 +159,7 @@ export const spendStampOf = (
 ): { bound: z.infer<typeof BoundRows>; stamp: string } => {
   const row = db
     .query<{ bound: string; stamp: string }, [string, string | null]>(
-      `select count(*) || ':' || coalesce(max(id), 0) || ':' || total(cost_usd) || ':' || total(search_usd) || ':' || total(coalesce(tokens_in, 0) + coalesce(tokens_out, 0) + coalesce(tokens_cached, 0)) as stamp, (select json_group_array(json_object('approveOption', approve_option, 'askedAt', asked_at, 'decisionId', decision_id, 'turnId', turn_id)) from spending_stop_decision d join turn t on t.id = d.turn_id
+      `select count(*) || ':' || coalesce(max(id), 0) || ':' || total(cost_usd) || ':' || total(search_usd) || ':' || total(coalesce(tokens_in, 0) + coalesce(tokens_out, 0) + coalesce(tokens_cached, 0)) as stamp, (select json_group_array(json_object('approveOption', approve_option, 'askedAt', asked_at, 'requestId', request_id, 'turnId', turn_id)) from spending_stop_request d join turn t on t.id = d.turn_id
         where d.assignment_id = ?1 and t.assignment_id = ?1 and t.matter_id is ?2) as bound from turn where ${COUNTED_TURNS}`
     )
     .get(id, matter);
@@ -208,14 +171,11 @@ export const spendStampOf = (
 
 /** Ended turns known to have started on `matterId`. */
 export const matterDirectTurnsOf = (db: Database, matterId: string) =>
-  attachLegacyRuntimes(
-    db,
-    db
-      .query<RawTurnSpent, [string]>(
-        `select ${SPENT_COLS} from turn where ended_at is not null and ${RAN} and matter_id = ?`
-      )
-      .all(matterId)
-  );
+  db
+    .query<TurnSpendWithMatter, [string]>(
+      `select ${SPENT_COLS} from turn where ended_at is not null and ${RAN} and matter_id = ?`
+    )
+    .all(matterId);
 
 /** The kinds of work the main session hands to an agent (`forward_owner_ask_to_agent`). */
 export const HANDED_KINDS = [

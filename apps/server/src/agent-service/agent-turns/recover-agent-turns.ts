@@ -149,7 +149,7 @@ export async function closeAssignment(
     failuresOf(lastTurns(agentService.db, s.id)) <= RETRIES.length &&
     isHoldingHisWords(agentService.db, s)
   ) {
-    log("desk.close_deferred", { assignment: id, outcome });
+    log("agent-service.close_deferred", { assignment: id, outcome });
     return;
   }
   const open = openTurn(agentService.db, s.agent_id);
@@ -332,7 +332,7 @@ export async function endUnbegunTurns(agentService: AgentService) {
 
 /**
  * What his Undo took back (an `answer-withdrawn` line, `undoAnswer`), stopped: each card still undone — or undone and
- * later answered or seen (`state === "seen"`) before the tick — whose superseded `decision.answered` the agent service queued
+ * later answered or seen (`state === "seen"`) before the tick — whose superseded `requestForOwner.answered` the agent service queued
  * and no turn ended on yet has that stale event removed (so a later or newer answer queues cleanly), and a turn
  * launched on it that has not begun is cancelled/stopped. Returns the cards it reached.
  */
@@ -357,7 +357,7 @@ export async function stopWithdrawn(agentService: AgentService, at = clock()) {
     }
     if (rows.length > 0) {
       reached.push(d.id);
-      log("decision.withdrawn", { by: "undo", id: d.id });
+      log("requestForOwner.withdrawn", { by: "undo", id: d.id });
     }
   }
   return reached;

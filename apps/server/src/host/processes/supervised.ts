@@ -13,7 +13,7 @@ export const RESTART_AFTER_SECONDS = 5;
  * ElevenLabs key is set (on the Mac, voice runs under launchd).
  */
 export const supervisedOf = (host: {
-  desk: boolean;
+  agentService: boolean;
   hasVoiceKey: boolean;
   windows: boolean;
 }) => hostPlatformFor(host.windows).supervised(host);

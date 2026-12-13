@@ -28,8 +28,8 @@ import { READS_SERVER } from "./contract";
 // (`recentImagesOf`): neither Claude Code nor Codex lets a host trim its history; Claude Code drops older media itself
 // once a request can't carry them.
 
-/** The registered agent tools (`mcp__desk__…`). */
-export const AGENT_TOOL_PREFIX = "mcp__desk__";
+/** The registered agent tools (`mcp__agent_service__…`). */
+export const AGENT_TOOL_PREFIX = "mcp__agent_service__";
 
 /** Kept out when the model's window is unknown, in characters. */
 const KEEP_OUT_AT = 20_000;

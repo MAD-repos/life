@@ -764,7 +764,7 @@ test("stack-4-old-dates-over-fresh: a matter whose next step is an open request 
     (r) => r,
     "2026-12-04",
     {
-      decisions: [{ question: "Pay it?", subject: "obs_asked" }],
+      requestsForOwner: [{ question: "Pay it?", subject: "obs_asked" }],
       goals: [],
       levels: new Map(),
     }

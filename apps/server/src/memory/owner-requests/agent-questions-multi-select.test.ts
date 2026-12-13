@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import { DAY } from "../../core/clock";
 import { answerSubmittedRequest } from "./answer-submitted-request";
 import { submitOwnerRequest } from "./submit-owner-request";
-import { DECISIONS } from "./submitted-request-events";
+import { OWNER_REQUESTS } from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
 
 const NOW = new Date("2026-11-18T09:00:00.000Z");
@@ -24,7 +24,7 @@ const draft = { channel: "whatsapp", text: "Can you come Friday?", to: "Kit" };
 const readChat = () =>
   Promise.resolve({ ...draft, chat: "155@s.whatsapp.net", to: "Kit Moreau" });
 
-beforeEach(() => rmSync(DECISIONS, { force: true }));
+beforeEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 
 test("a multi-select card takes several picks, its plain no alone; any other card one", async () => {
   const pick = {

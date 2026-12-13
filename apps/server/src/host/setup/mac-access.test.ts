@@ -16,7 +16,7 @@ import {
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { HOME } from "../../core/platform";
 import {
-  DECISION_ANSWERED,
+  OWNER_REQUEST_ANSWERED,
   ownerRequestCursorOf,
   pollOwnerRequests,
 } from "../../events/events";
@@ -24,7 +24,7 @@ import type { AccessStatuses } from "../../memory/asks/access";
 import { ACCESS_STATUSES, readAccessStatuses } from "../../memory/asks/access";
 import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
-import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { submittedRequestOf } from "../../memory/owner-requests/submitted-request-summary";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { expectWire } from "../../test-data/connector/wire-fixture";
@@ -88,7 +88,7 @@ const untilAsked = async (tries = 1000): Promise<void> => {
 
 let listed: ReturnType<typeof spyOn>;
 beforeEach(async () => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   rmSync(ACCESS_STATUSES, { force: true });
   rmSync(ASKED, { force: true });
   mkdirSync(HOME, { recursive: true });
@@ -120,7 +120,7 @@ afterEach(() => {
   delete process.env.LIFE_EVENTKIT;
 });
 afterAll(() => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   rmSync(ACCESS_STATUSES, { force: true });
 });
 
@@ -163,7 +163,7 @@ test("his I'm at my Mac: the missing step's prompt is shown there, his answer vo
   expect(agentQuestionsNow().find((d) => d.id === id)?.state).toBe("seen");
   await Bun.sleep(5);
   const [told] = pollOwnerRequests(
-    DECISION_ANSWERED,
+    OWNER_REQUEST_ANSWERED,
     ownerRequestCursorOf(from),
     "planner"
   ).events;

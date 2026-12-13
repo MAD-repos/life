@@ -47,7 +47,7 @@ export type MoveFailure =
   | "matter_closed"
   | "target_ended"
   | "target_blocked"
-  | "desk_full";
+  | "agent_service_full";
 
 /** An agent as he reads it: the name he gave it, else its brief's first line. */
 export const shortNameOf = (a: Pick<AgentRow, "brief" | "name">) =>

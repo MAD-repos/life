@@ -9,7 +9,7 @@ import { tavily } from "./tavily";
 
 // The web search providers by name, and his chain over them: the one way Life searches the web.
 
-/** Every provider, by the name his `desk.webSearch` gives it: a new one is its file and its line here. */
+/** Every provider, by the name his `agentService.webSearch` gives it: a new one is its file and its line here. */
 const WEB_SEARCH_PROVIDERS: Record<WebSearchProviderName, WebSearchProvider> = {
   brave,
   "perplexity-search": perplexitySearch,
@@ -22,7 +22,7 @@ const WEB_SEARCH_PROVIDERS: Record<WebSearchProviderName, WebSearchProvider> = {
 export const searchableOf = (order: WebSearchProviderName[]) =>
   order.filter((n) => Boolean(envSecret(WEB_SEARCH_PROVIDERS[n].keyEnv)));
 
-/** The chain when his `desk.webSearch` names none (the owner's word of 22 Nov 2026). */
+/** The chain when his `agentService.webSearch` names none (the owner's word of 22 Nov 2026). */
 export const WEB_SEARCH_CHAIN: WebSearchProviderName[] = [
   "tavily",
   "serper",

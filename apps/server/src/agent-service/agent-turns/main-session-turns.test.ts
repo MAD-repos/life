@@ -47,7 +47,7 @@ import { claimAgentTurn, rollbackUnstartedTurn } from "./run-agent-turn";
 
 afterEach(() => {
   setSystemTime();
-  setSettings({ desk: null });
+  setSettings({ agentService: null });
 });
 
 test("atomic claim + link and SessionLive rollback: clears thread_entry.turn_id so numeric turn ID reuse never attaches a dangling link", () => {
@@ -91,7 +91,7 @@ test("atomic claim + link and SessionLive rollback: clears thread_entry.turn_id 
 test("post-dispatch restart: cut main_ask turn leaves turn_id intact so retry refuses auto-replay and endLostTurns settles unwatched main_ask as failed", async () => {
   const t = setup();
   t.agentService.runtimes = { pi: t.fake.runtime };
-  setSettings({ desk: { runtimes: {} } });
+  setSettings({ agentService: { runtimes: {} } });
   const inFlight = askMainSession(
     t.agentService,
     { key: "k-cut", words: "Book the flight" },
@@ -138,7 +138,7 @@ test("post-dispatch restart: cut main_ask turn leaves turn_id intact so retry re
 test("keyed Stop: cancels queued ask immediately, cancels opening ask before prompt starts, leaves next ask alone on stale key, and refuses a Stop without its key", async () => {
   const t = setup();
   t.agentService.runtimes = { pi: t.fake.runtime };
-  setSettings({ desk: { runtimes: {} } });
+  setSettings({ agentService: { runtimes: {} } });
   // The queue's Stop: a runtime that can't steer, so the second ask waits its turn.
   t.fake.isSteerless = true;
 
@@ -286,7 +286,7 @@ test("sessionRuntime.talk aborts during open when signal fires and never prompts
 test("endUnbegunTurns leaves watched MAIN_ASK turns to main-session's own limit so thread_entry settles atomically", async () => {
   const t = setup();
   t.agentService.runtimes = { pi: t.fake.runtime };
-  setSettings({ desk: { runtimes: {} } });
+  setSettings({ agentService: { runtimes: {} } });
   t.fake.holdBegun();
   const pending = askMainSession(
     t.agentService,
@@ -308,7 +308,7 @@ test("endUnbegunTurns leaves watched MAIN_ASK turns to main-session's own limit 
   );
 });
 
-test("desk-rollback-untells-cards: an ask whose turn is rolled back hides none of the cards its prompt was told from the next ask", async () => {
+test("agent-service-rollback-untells-cards: an ask whose turn is rolled back hides none of the cards its prompt was told from the next ask", async () => {
   const { agentService } = setup();
   const mainId = register(agentService, {
     brief: "Main",

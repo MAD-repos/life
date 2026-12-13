@@ -71,6 +71,19 @@ export interface Entry {
 
 /** Every prompt, by its name without version. */
 export const CATALOG: Record<string, Entry> = {
+  "agent-service-brief": {
+    frame: "brief",
+    input:
+      "Parts on: own Life or a second one (`ownLife`, `otherLife`), its reads (`secondLifeReading`), repos it may post on (`agentPostRepos`), Apify (`apify`). Fills: its `id`, Life's voice (`lifeVoice`), the `recipientRule`, the `repos`, the `signature`. Before it, the agent's own brief.",
+    subgroup: "Briefs",
+    when: "Every session of a registered agent, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`).",
+  },
+  "agent-service-gate": {
+    input:
+      "Input: the `card` (`title`, `question`, `draft`, `options`, `recommended`, `deadline`, `context`), the owner's `instructions`, `now`, its `state` and `waiting`.",
+    subgroup: "Cards",
+    when: "Before the owner sees a pending request from an agent (`checkPendingOwnerRequests`, `agent-service/owner-requests/gate.ts`).",
+  },
   "answer-first": {
     frame: "brief",
     subgroup: "Briefs",
@@ -126,25 +139,12 @@ export const CATALOG: Record<string, Entry> = {
     input:
       "Fills: the self-check (`selfCheck`), the `changes`, the kinds of need (`needKinds`) and `doneSeenBy`.",
     subgroup: "Cards",
-    when: "Every tool that asks a card shows it: the connector's and the door's `submit_request_for_owner`, and `fetch(\"ask/decision\")` (`DECISION_RULES`, `memory/owner-requests/owner-request-pages.ts`).",
+    when: "Every tool that asks a card shows it: the connector's and the door's `submit_request_for_owner`, and `fetch(\"ask/decision\")` (`OWNER_REQUEST_RULES`, `memory/owner-requests/owner-request-pages.ts`).",
   },
   "decision-self-check": {
     frame: "brief",
     subgroup: "Cards",
-    when: "First in the card's rules, and in the preview of a card an agent asks (`DECISION_SELF_CHECK`, `memory/owner-requests/owner-request-pages.ts`; `memory/owner-requests/owner-request-preview.ts`).",
-  },
-  "desk-brief": {
-    frame: "brief",
-    input:
-      "Parts on: own Life or a second one (`ownLife`, `otherLife`), its reads (`secondLifeReading`), repos it may post on (`agentPostRepos`), Apify (`apify`). Fills: its `id`, Life's voice (`lifeVoice`), the `recipientRule`, the `repos`, the `signature`. Before it, the agent's own brief.",
-    subgroup: "Briefs",
-    when: "Every session of a registered agent, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`).",
-  },
-  "desk-gate": {
-    input:
-      "Input: the `card` (`title`, `question`, `draft`, `options`, `recommended`, `deadline`, `context`), the owner's `instructions`, `now`, its `state` and `waiting`.",
-    subgroup: "Cards",
-    when: "Before the owner sees a pending request from an agent (`checkPendingOwnerRequests`, `agent-service/owner-requests/gate.ts`).",
+    when: "First in the card's rules, and in the preview of a card an agent asks (`OWNER_REQUEST_SELF_CHECK`, `memory/owner-requests/owner-request-pages.ts`; `memory/owner-requests/owner-request-preview.ts`).",
   },
   "eval-judge": {
     input:
@@ -160,12 +160,12 @@ export const CATALOG: Record<string, Entry> = {
   "event-revision-asked": {
     frame: "brief",
     subgroup: "Cards",
-    when: "An agent's card he asked to change: the `decision.revision_asked` event's line (`DECISION_EVENT_OF`, `events/events.ts`).",
+    when: "An agent's card he asked to change: the `requestForOwner.revision_asked` event's line (`OWNER_REQUEST_EVENT_OF`, `events/events.ts`).",
   },
   "first-turn": {
     frame: "brief",
     input:
-      "Parts on: who gave it (`desk` or `owner`) and his mode on the matter (`out`, `prepare`, `tell`).",
+      "Parts on: who gave it (`agent_service` or `owner`) and his mode on the matter (`out`, `prepare`, `tell`).",
     subgroup: "Briefs",
     when: "An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`).",
   },

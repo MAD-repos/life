@@ -60,7 +60,7 @@ public enum ChatMute: Codable, Sendable, Equatable {
 /// its integration's state. Mac asleep is never one: that is the phone's out of reach.
 public struct NetworkReach: Decodable, Sendable, Equatable {
     public enum State: String, UnknownTolerant, Sendable {
-        case ok = "ok", ready = "ready", connecting = "connecting", down = "down"
+        case ready = "ready", connecting = "connecting", down = "down"
         case signedOut = "signed_out"
         case unknown
     }
@@ -550,7 +550,7 @@ public struct ReadThrough: Decodable, Sendable, Equatable {
 public struct ChatPage: Decodable, Sendable, Equatable {
     /// A chat's open card, as its page draws it.
     public struct Draft: Decodable, Sendable, Equatable {
-        public let decision: String
+        public let requestForOwner: String
         public let cardVersion: String
         public let by: ChatDraftBy
         public let bubbles: [String]

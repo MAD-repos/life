@@ -114,7 +114,7 @@ export const madeUpBase: Omit<RequestInputs, "nameGroups"> = {
       role: "Owner",
     },
   ],
-  decisions: [
+  requestsForOwner: [
     {
       asker: "Orbit",
       at: "2026-10-13T09:00:00.000Z",

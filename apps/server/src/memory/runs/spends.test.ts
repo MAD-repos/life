@@ -35,23 +35,23 @@ test("a routed call is billed per router, each its own dollars and tokens, the c
   ).toEqual([
     {
       at: AT,
-      basis: "billed",
+      basis: "meteredUsageCost",
       calls: 1,
+      hasCompleteCostData: true,
       kind: "night",
       provider: "allmodels",
       reads: { whatsapp: 2 },
-      reported: true,
       run: "r1",
       tokens: half,
       usd: 0.1,
     },
     {
       at: AT,
-      basis: "billed",
+      basis: "meteredUsageCost",
       calls: 0,
+      hasCompleteCostData: false,
       kind: "night",
       provider: "openrouter",
-      reported: false,
       tokens: half,
       usd: 0.25,
     },
@@ -59,26 +59,33 @@ test("a routed call is billed per router, each its own dollars and tokens, the c
   expect(
     spendsOfLine(call({ costUsd: 0.1, engine: "allmodels" }), "daytime")
   ).toMatchObject([
-    { provider: "allmodels", reported: true, tokens, usd: 0.1 },
+    { hasCompleteCostData: true, provider: "allmodels", tokens, usd: 0.1 },
   ]);
   expect(spendsOfLine(call({ engine: "allmodels" }), "daytime")).toMatchObject([
-    { reported: false },
+    { hasCompleteCostData: false },
   ]);
 });
 
 test("a subscription call is its tokens at list price, never billed; a model with no price at its runtime's dearest, never free; the local models are billed at $0", () => {
   expect(
     spendsOfLine(call({ engine: "claude", model: "sonnet" }), "daytime")[0]
-  ).toMatchObject({ basis: "equivalent", equivalentUsd: 2, reported: true });
+  ).toMatchObject({
+    basis: "estimatedListPriceCost",
+    equivalentUsd: 2,
+    hasCompleteCostData: true,
+  });
   expect(
     spendsOfLine(call({ engine: "codex", model: "made-up" }), "daytime")[0]
-  ).toMatchObject({ basis: "equivalent", reported: true });
+  ).toMatchObject({
+    basis: "estimatedListPriceCost",
+    hasCompleteCostData: true,
+  });
   expect(
     spendsOfLine(
       call({ engine: "claude", model: "sonnet", tokens: undefined }),
       "daytime"
     )[0]
-  ).toMatchObject({ reported: false });
+  ).toMatchObject({ hasCompleteCostData: false });
   expect(
     spendsOfLine(
       { at: AT, count: 3, kind: "model.local", model: "foundation", ms: 900 },
@@ -87,12 +94,12 @@ test("a subscription call is its tokens at list price, never billed; a model wit
   ).toEqual([
     {
       at: AT,
-      basis: "billed",
+      basis: "meteredUsageCost",
       calls: 3,
+      hasCompleteCostData: true,
       kind: "daytime",
       ms: 900,
       provider: "apple",
-      reported: true,
       usd: 0,
     },
   ]);
@@ -117,26 +124,26 @@ test("a turn is its runtime's tokens at its model's list price, its cache reads 
     spendOfTurn({ ...turn, tokens_cached: 1000, tokens_in: 100 }).equivalentUsd
   ).toBeCloseTo(0.0003);
   const estimate = spendOfTurn({ ...turn, model: "codex:unlisted" });
-  expect(estimate.reported).toBe(false);
+  expect(estimate.hasCompleteCostData).toBe(false);
   expect(estimate.equivalentUsd).toBeGreaterThan(0);
   const unknown = spendOfTurn({
     ...turn,
     tokens_cached: null,
     tokens_in: null,
   });
-  expect(unknown.reported).toBe(false);
+  expect(unknown.hasCompleteCostData).toBe(false);
   expect(unknown.tokens).toBeUndefined();
   expect(spendOfTurn(turn)).toMatchObject({
     agent: "agt_000000000001",
-    basis: "equivalent",
+    basis: "estimatedListPriceCost",
     equivalentUsd: 2,
+    hasCompleteCostData: true,
     kind: "agents",
     provider: "codex",
-    reported: true,
   });
   expect(spendOfTurn({ ...turn, model: null })).toMatchObject({
+    hasCompleteCostData: false,
     provider: "codex",
-    reported: false,
   });
 });
 
@@ -154,14 +161,14 @@ test("a pi turn is billed by OpenRouter: its dollars, or not reported when they 
     tokens_out: 10,
   };
   expect(spendOfTurn(turn)).toMatchObject({
-    basis: "billed",
+    basis: "meteredUsageCost",
+    hasCompleteCostData: true,
     provider: "openrouter",
-    reported: true,
     usd: 0.004,
   });
   expect(spendOfTurn({ ...turn, cost_usd: null })).toMatchObject({
-    basis: "billed",
-    reported: false,
+    basis: "meteredUsageCost",
+    hasCompleteCostData: false,
   });
 });
 
@@ -184,18 +191,18 @@ test("a pi turn's web searches are their own billed spend, apart from its models
       agent: "agt_000000000001",
       assignment: "asg_000000000001",
       at: AT,
-      basis: "billed",
+      basis: "meteredUsageCost",
       calls: 1,
+      hasCompleteCostData: true,
       kind: "web_search",
       provider: "web_search",
-      reported: true,
       usd: 0.002,
     },
   ]);
   expect(spendsOfTurn({ ...turn, search_usd: 0 })).toHaveLength(1);
   expect(spendsOfTurn({ ...turn, search_usd: null })[1]).toMatchObject({
+    hasCompleteCostData: false,
     kind: "web_search",
-    reported: false,
   });
   expect(
     spendsOfTurn({ ...turn, model: "codex:default", search_usd: null })
@@ -268,16 +275,16 @@ test("Voice's spends: a settled job's Scribe seconds at the day's rate, a speech
     spends.map((s) => [
       s.provider,
       s.basis,
-      s.reported,
+      s.hasCompleteCostData,
       s.usd ?? s.equivalentUsd,
     ])
   ).toEqual([
-    ["elevenlabs", "billed", true, 0.2],
-    ["speech", "billed", true, 0],
-    ["elevenlabs", "billed", false, undefined],
-    ["elevenlabs", "billed", true, 0.1],
-    ["elevenlabs", "billed", false, undefined],
-    ["claude", "equivalent", true, 2],
+    ["elevenlabs", "meteredUsageCost", true, 0.2],
+    ["speech", "meteredUsageCost", true, 0],
+    ["elevenlabs", "meteredUsageCost", false, undefined],
+    ["elevenlabs", "meteredUsageCost", true, 0.1],
+    ["elevenlabs", "meteredUsageCost", false, undefined],
+    ["claude", "estimatedListPriceCost", true, 2],
   ]);
   expect(spends.every((s) => s.kind === "voice")).toBe(true);
 });

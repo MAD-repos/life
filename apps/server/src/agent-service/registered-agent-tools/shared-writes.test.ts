@@ -100,7 +100,7 @@ const DIGESTS: Record<string, Record<"connector" | "agentTool", string>> = {
 
 const dir = mkdtempSync(join(tmpdir(), "life-shared-writes-"));
 const agentService: AgentService = {
-  db: openAgentServiceStore(join(dir, "desk.sqlite")),
+  db: openAgentServiceStore(join(dir, "agent-service.sqlite")),
   runtimes: { fake: fakeRuntime().runtime },
 };
 

@@ -85,7 +85,7 @@ is the watcher's `resource.sample` line (`sampleResources`, `host/watcher/resour
 | Field | What |
 |---|---|
 | `time` | when it was taken (UTC) |
-| `procs` | per group of Life's processes, `[cpu %, rss MB]`: `life.<command>`, `voice.<helper>`, `embedder`, `describer`, `foundation`, `homeserver`, `bridge.<network>`, `agent.<id>` (a registered agent's runtime and every tool it runs under the agent service, by `LIFE_DESK_AGENT`). A process is known by the program at the start of its command line (a bridge by `LIFE_BRIDGE`, set at launch), never by words in its arguments, and counts under its nearest named ancestor; anything else is left out. The environment is read only for the agent service's tree and the bridges (a second, targeted `ps -E`); one gone or reused between the two reads is never an agent's |
+| `procs` | per group of Life's processes, `[cpu %, rss MB]`: `life.<command>`, `voice.<helper>`, `embedder`, `describer`, `foundation`, `homeserver`, `bridge.<network>`, `agent.<id>` (a registered agent's runtime and every tool it runs under the agent service, by `LIFE_AGENT_SERVICE_AGENT`). A process is known by the program at the start of its command line (a bridge by `LIFE_BRIDGE`, set at launch), never by words in its arguments, and counts under its nearest named ancestor; anything else is left out. The environment is read only for the agent service's tree and the bridges (a second, targeted `ps -E`); one gone or reused between the two reads is never an agent's |
 | `load` | 1, 5 and 15 minute load |
 | `memFree`, `swapMb`, `diskFreeGb` | free memory (%), swap used, free disk |
 | `battery`, `power` | battery %, `ac` or `battery` |
@@ -100,15 +100,15 @@ whether the model ran for every request: Apple's from its replies, a refusal cou
 ## model spending
 
 `read_model_spending {month?}`, his token only (an agent's is refused; the tokenless server has none): what Life costs in one
-month (default his current one), decision 83's wire. Two bases, never added: `billed` (a provider's dollars; the Mac's
-models at $0) and `equivalent` (his Claude and Codex plans' tokens at list price, `core/prices.ts`). An amount is
-`{amount, currency: "USD", basis}`. `today` and `month` are billed; `days` each day held (the current month: the 1st to
+month (default his current one), decision 83's wire. Two bases, never added: `meteredUsageCost` (a provider's dollars; the Mac's
+models at $0) and `estimatedListPriceCost` (his Claude and Codex plans' tokens at list price, `core/prices.ts`). An amount is
+`{amount, currency: "USD", basis}`. `today` and `month` are metered; `days` each day held (the current month: the 1st to
 today, read live until the night rolls a day up into `LIFE_STATE_DIR/spending/<day>.json`; a past month: its day files
-only); `byProvider` (`billed` or `equivalent`, `tokens`, `reported`: false when one of its spends came without its
-amount, what was reported still counting); `byKind` (`night`, `daytime`, `agents` (their models), `web_search` and `apify` (their searches and Apify runs, each its own row), `voice`; the agents in `tokens` and `equivalent`, the rest `billed`); `topMatters`, at most 5 by tokens, with `tokens` and `equivalent` (a turn's matter is its assignment's). Reads at
+only); `byProvider` (`meteredUsageCost` or `estimatedListPriceCost`, `tokens`, `hasCompleteCostData`: false when one of its spends came without its
+amount, what was reported still counting); `byKind` (`night`, `daytime`, `agents` (their models), `web_search` and `apify` (their searches and Apify runs, each its own row), `voice`; the agents in `tokens` and `estimatedListPriceCost`, the rest `meteredUsageCost`); `topMatters`, at most 5 by tokens, with `tokens` and `estimatedListPriceCost` (a turn's matter is its assignment's). Reads at
 most one month: its day files, live days and the agent service's turns ended in it (`turn_by_ended`). `read_registered_agents`
-gives each agent its current session's `spending` (`since`, `tokens`, `equivalent`, `provider`), `read_matter` its
-agents' turns' (`tokens`, `equivalent`).
+gives each agent its current session's `spending` (`since`, `tokens`, `estimatedListPriceCost`, `provider`), `read_matter` its
+agents' turns' (`tokens`, `estimatedListPriceCost`).
 
 ## integrations
 

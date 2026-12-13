@@ -33,6 +33,30 @@ interface ParitySnapshot {
   readonly rawV5Digest: string;
 }
 
+const REQUEST_EVENT_RENAMES: ReadonlyMap<string, string> = new Map([
+  ["decision.answered", "requestForOwner.answered"],
+  ["decision.lapsed", "requestForOwner.lapsed"],
+  ["decision.withdrawn", "requestForOwner.withdrawn"],
+  ["decision.revision_asked", "requestForOwner.revision_asked"],
+  ["decision.sent_back", "requestForOwner.sent_back"],
+]);
+
+const remapRequestEventName = (name: string): string =>
+  REQUEST_EVENT_RENAMES.get(name) ?? name;
+
+interface CursorParityRow {
+  readonly name: string;
+  readonly value: string;
+}
+interface EventParityRow {
+  readonly assignmentId: string;
+  readonly consumedAt: string | null;
+  readonly droppedAt: string | null;
+  readonly eventId: string;
+  readonly name: string;
+  readonly payload: string;
+  readonly receivedAt: string;
+}
 interface MatterWorkParityRow {
   readonly agentId: string;
   readonly lastResult: string | null;
@@ -56,8 +80,6 @@ interface SessionParityRow {
 const UNCHANGED_TABLES = [
   "agent_change",
   "anchor",
-  "cursor",
-  "event",
   "handed_work",
   "life_work_follow",
   "life_work_handoff",
@@ -74,6 +96,9 @@ const UNCHANGED_TABLES = [
   "turn_input",
 ] as const;
 
+const CURSOR_SELECT_SQL = "select name, value from cursor";
+const EVENT_SELECT_SQL =
+  "select assignment_id as assignmentId, event_id as eventId, name, payload, received_at as receivedAt, consumed_at as consumedAt, dropped_at as droppedAt from event";
 const MATTER_WORK_SELECT_SQL =
   "select matter_id as matterId, agent_id as agentId, session, lease, last_result as lastResult, last_turn_at as lastTurnAt from matter_work";
 const SESSION_SELECT_SQL =
@@ -222,8 +247,14 @@ const agentCellsOf = (row: AgentRow, ctx?: PathContext): unknown[] => {
   ];
 };
 
+type SnapshotAssignment = Omit<AssignmentRow, "opened_by"> &
+  Record<"opened_by", AssignmentRow["opened_by"] | "desk">;
+type SnapshotMove = Omit<MoveRow, "failed"> & {
+  failed: MoveRow["failed"] | "desk_full";
+};
+
 const assignmentCellsOf = (
-  row: AssignmentRow,
+  row: SnapshotAssignment,
   ctx?: PathContext
 ): unknown[] => [
   row.id,
@@ -242,7 +273,7 @@ const assignmentCellsOf = (
   row.matter_id,
 ];
 
-const moveCellsOf = (row: MoveRow, isTransform: boolean): unknown[] => [
+const moveCellsOf = (row: SnapshotMove, isTransform: boolean): unknown[] => [
   row.ask,
   row.agent_id,
   row.assignment_id,
@@ -327,16 +358,39 @@ const hasConsumedCount = (map: Map<string, number>, key: string): boolean => {
   return true;
 };
 
-const hashFourMutableTables = (
+const cursorCellsOf = (
+  row: CursorParityRow,
+  isTransform: boolean
+): unknown[] => [
+  isTransform ? remapRequestEventName(row.name) : row.name,
+  row.value,
+];
+
+const eventCellsOf = (row: EventParityRow, isTransform: boolean): unknown[] => [
+  row.assignmentId,
+  row.eventId,
+  isTransform ? remapRequestEventName(row.name) : row.name,
+  row.payload,
+  row.receivedAt,
+  row.consumedAt,
+  row.droppedAt,
+];
+
+const hashMutableTables = (
   db: Database,
   ctx?: PathContext,
   claudeAgents?: ReadonlySet<string>,
   claudeRefs?: ReadonlySet<string>
 ): string => {
+  const isTransform = ctx !== undefined;
   const agents = db.query<AgentRow, []>("select * from agent").all();
-  const asgs = db.query<AssignmentRow, []>("select * from assignment").all();
-  const moves = db.query<MoveRow, []>("select * from move").all();
+  const asgs = db
+    .query<SnapshotAssignment, []>("select * from assignment")
+    .all();
+  const moves = db.query<SnapshotMove, []>("select * from move").all();
   const work = db.query<MatterWorkParityRow, []>(MATTER_WORK_SELECT_SQL).all();
+  const events = db.query<EventParityRow, []>(EVENT_SELECT_SQL).all();
+  const cursors = db.query<CursorParityRow, []>(CURSOR_SELECT_SQL).all();
   return hashParts([
     hashTableRows(
       "agent",
@@ -348,11 +402,19 @@ const hashFourMutableTables = (
     ),
     hashTableRows(
       "move",
-      moves.map((r) => moveCellsOf(r, ctx !== undefined))
+      moves.map((r) => moveCellsOf(r, isTransform))
     ),
     hashTableRows(
       "matter_work",
       work.map((r) => matterWorkCellsOf(r, claudeAgents, claudeRefs))
+    ),
+    hashTableRows(
+      "event",
+      events.map((r) => eventCellsOf(r, isTransform))
+    ),
+    hashTableRows(
+      "cursor",
+      cursors.map((r) => cursorCellsOf(r, isTransform))
     ),
   ]);
 };
@@ -365,7 +427,7 @@ const computeV5RawDigest = (
   return hashParts([
     hashUnchangedTables(db, columnsByTable),
     hashRenamedTables(db, false),
-    hashFourMutableTables(db),
+    hashMutableTables(db),
     hashTableRows(
       "session",
       sessions.map((r) => [
@@ -424,7 +486,7 @@ const readV5ParitySnapshot = (
   const expectedV6TablesDigest = hashParts([
     hashUnchangedTables(db, columnsByTable),
     hashRenamedTables(db, false),
-    hashFourMutableTables(db, ctx, claudeAgents, claudeRefs),
+    hashMutableTables(db, ctx, claudeAgents, claudeRefs),
   ]);
   return {
     expectedClosedSessions: expSessions.closed,
@@ -470,7 +532,7 @@ const isStagedV6ParityMatch = (
   const actualTables = hashParts([
     hashUnchangedTables(db, columnsByTable),
     hashRenamedTables(db, true),
-    hashFourMutableTables(db),
+    hashMutableTables(db),
   ]);
   return (
     actualTables === source.expectedV6TablesDigest &&
@@ -486,6 +548,7 @@ export {
   isStagedV6ParityMatch,
   ONE,
   pathContextOf,
+  REQUEST_EVENT_RENAMES,
   readV5ParitySnapshot,
   remapDeskPath,
   ZERO,

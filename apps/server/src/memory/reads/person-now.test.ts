@@ -117,7 +117,6 @@ test("`now` holds under PART_CHARS with hundreds of open matters, the top-ranked
   const matters = Array.from({ length: 300 }, (_, i) => matter(i));
   const now = personNowOf({
     communicationStyle: [],
-    decisions: [],
     details: [
       { from: "truth", kind: "birthday", text: "--03-12" },
       { from: "truth", kind: "handles", text: "+33600000001" },
@@ -127,6 +126,7 @@ test("`now` holds under PART_CHARS with hundreds of open matters, the top-ranked
     knows: [],
     matters,
     pictures: [],
+    requestsForOwner: [],
     reach: [
       {
         accounts: [
@@ -166,12 +166,12 @@ test("`now` holds under PART_CHARS with hundreds of open matters, the top-ranked
   const checks = new Array(8).fill({ context: "x".repeat(2000) });
   const crowded = personNowOf({
     ...inputsOf(now),
-    decisions: checks,
     details,
     matters: [],
+    requestsForOwner: checks,
   });
   expect(crowded.details).toEqual(details);
-  expect(crowded.more?.decisions).toBeGreaterThan(0);
+  expect(crowded.more?.requestsForOwner).toBeGreaterThan(0);
   // A large list other than the matters (60 long episode titles), with a shared name's wrapper: the whole answer stays within its room, the oldest months cut and counted.
   const episodes = Array.from({ length: 60 }, (_, n) => ({
     month: `2021-${String(12 - (n % 12)).padStart(2, "0")}`,
@@ -303,15 +303,15 @@ test("`now` of a person and of an organization: their row, reach and open matter
     people: { with: [party("person:test-ana", "Test Ana")] },
   });
   const ana = (await person("Test Ana", {}, {}, () =>
-    Promise.resolve({ decisions: [], matters: [theirs, matter(2)] })
+    Promise.resolve({ matters: [theirs, matter(2)], requestsForOwner: [] })
   )) as Record<string, unknown>;
   expect(ana).toMatchObject({
-    decisions: [],
     kind: "person",
     name: "Test Ana",
     needsYou: true,
     open: [{ id: theirs.id }],
     ref: "person:test-ana",
+    requestsForOwner: [],
   });
   expect(ana.line).toBe("baker, Test Bakery");
   const bakery = (await person("Test Bakery")) as Record<string, unknown>;
@@ -340,17 +340,17 @@ test("his open checks about someone on no matter: at the top of their `now`, and
     matter: { id: "matter_000000000001", name: "Bread" },
   });
   const open = () =>
-    Promise.resolve({ decisions: [guessed, at, onMatter], matters: [] });
+    Promise.resolve({ matters: [], requestsForOwner: [guessed, at, onMatter] });
   expect(await person("Test Ana", {}, {}, open)).toMatchObject({
-    decisions: [guessed, at],
     needsYou: true,
+    requestsForOwner: [guessed, at],
   });
   expect(await person("Test Bakery", {}, {}, open)).toMatchObject({
-    decisions: [at],
     needsYou: true,
+    requestsForOwner: [at],
   });
   const { people } = (await person(undefined, {}, {}, () =>
-    Promise.resolve({ decisions: [onMatter], matters: [] })
+    Promise.resolve({ matters: [], requestsForOwner: [onMatter] })
   )) as { people: PersonRow[] };
   expect(people.find((r) => r.ref === "person:test-ana")?.needsYou).toBe(false);
   const listed = (await person(undefined, {}, {}, open)) as {
@@ -645,9 +645,9 @@ test("reach keeps to its room with long Contacts labels; every account it has no
   });
   const now = personNowOf({
     communicationStyle: [],
-    decisions: [],
     details: [],
     episodes: [],
+    requestsForOwner: [],
     knows: [],
     matters: [],
     pictures: [],
@@ -697,9 +697,9 @@ test("an organization's 120 addresses: following `moreReach` and each `next` thr
   (accounts[0] as { title?: string }).title = "Label 😀 ".repeat(800);
   const now = personNowOf({
     communicationStyle: [],
-    decisions: [],
     details: [],
     episodes: [],
+    requestsForOwner: [],
     knows: [],
     matters: [],
     pictures: [],

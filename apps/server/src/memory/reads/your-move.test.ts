@@ -136,14 +136,14 @@ test("a pure wait on someone, a closed matter, a parked project or an open reque
     }),
     moves({ isParked: () => true }),
     moves({
-      decisions: [
+      requestsForOwner: [
         {
           at: "2026-10-22T09:00:00.000Z",
           id: "dec_000000000081",
           links: [],
           options: [],
           subject: OWN.ref,
-        } as unknown as RequestInputs["decisions"][number],
+        } as unknown as RequestInputs["requestsForOwner"][number],
       ],
     }),
   ]) {

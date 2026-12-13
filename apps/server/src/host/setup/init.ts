@@ -62,18 +62,20 @@ export function normalizePhone(raw: string): string | undefined {
  */
 export function engineChangesOf(
   choice: EngineChoice,
-  before: Pick<Settings, "budget" | "desk"> = {}
+  before: Pick<Settings, "agentService" | "budget"> = {}
 ): SettingChange[] {
   return [
-    ...(before.desk === undefined ? [{ key: "desk", value: true }] : []),
+    ...(before.agentService === undefined
+      ? [{ key: "agentService", value: true }]
+      : []),
     { key: "engine", value: choice === "both" ? "openrouter" : choice },
-    ...(before.desk === undefined ||
+    ...(before.agentService === undefined ||
     (choice === "both" &&
-      !before.desk.off &&
-      before.desk.defaultRuntime === undefined)
+      !before.agentService.off &&
+      before.agentService.defaultRuntime === undefined)
       ? [
           {
-            key: "desk.defaultRuntime",
+            key: "agentService.defaultRuntime",
             value: choice === "both" ? "claude" : null,
           },
         ]
@@ -88,7 +90,7 @@ export function engineChangesOf(
 /** What `life init` changes once: the engine's, the zero-setup sources and the memory language. */
 export function initialChangesOf(
   choice: EngineChoice,
-  before: Pick<Settings, "budget" | "sources" | "desk">,
+  before: Pick<Settings, "agentService" | "budget" | "sources">,
   language?: string
 ): SettingChange[] {
   const sources = [

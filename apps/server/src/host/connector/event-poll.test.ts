@@ -17,8 +17,8 @@ import * as visibility from "../../memory/corrections/visibility";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 import {
-  DECISIONS,
-  DECISIONS_VERSION,
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
   SubmittedRequestEvent,
 } from "../../memory/owner-requests/submitted-request-events";
 import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
@@ -52,7 +52,7 @@ const watchOnly = spyOn(fileTrigger, "onFileChange").mockImplementation(
 beforeEach(() => {
   triggers = [];
   triggerRuns = [];
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
 });
 afterAll(() => {
   watchOnly.mockRestore();
@@ -86,7 +86,7 @@ const signalUntil = async (file: string, answer: Promise<unknown>) => {
 };
 const held = (wait: number, abort: AbortSignal) =>
   pollEventsHeld(
-    { arguments: {}, cursor: null, name: "decision.answered", wait },
+    { arguments: {}, cursor: null, name: "requestForOwner.answered", wait },
     "t3-test",
     T3_TEST,
     abort
@@ -104,7 +104,7 @@ test(
     expect(performance.now() - started).toBeLessThan(LONG_HOLD_MS);
     // Unheld: it answers with no signal, deadline or abort to end it.
     await pollEventsHeld(
-      { arguments: {}, cursor: null, name: "decision.answered" },
+      { arguments: {}, cursor: null, name: "requestForOwner.answered" },
       "t3-test",
       T3_TEST,
       new AbortController().signal
@@ -114,11 +114,11 @@ test(
 );
 
 test(
-  "long-poll-wait: a held decisions poll answers when his answer's line is written, from the cursor it carried",
+  "long-poll-wait: a held owner request poll answers when his answer's line is written, from the cursor it carried",
   async () => {
     const id = "dec_0000000000d1";
     const at = new Date(Date.now() - 60_000);
-    appendJsonl(DECISIONS, SubmittedRequestEvent, [
+    appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
       {
         asker: "t3-test",
         at: at.toISOString(),
@@ -133,13 +133,13 @@ test(
           { id: "no", label: "No" },
         ],
         question: "Go?",
-        schemaVersion: DECISIONS_VERSION,
+        schemaVersion: OWNER_REQUESTS_VERSION,
         title: "Go",
       },
     ]);
     recordDelivered(id, { rules: ["good moment"], verdict: "deliver" }, at);
     const first = await pollEvents(
-      { arguments: {}, cursor: null, name: "decision.answered" },
+      { arguments: {}, cursor: null, name: "requestForOwner.answered" },
       "t3-test",
       T3_TEST
     );
@@ -148,7 +148,7 @@ test(
       {
         arguments: {},
         cursor: first.cursor,
-        name: "decision.answered",
+        name: "requestForOwner.answered",
         wait: LONG_HOLD_MS,
       },
       "t3-test",
@@ -157,11 +157,11 @@ test(
     );
     await Bun.sleep(200);
     await answerSubmittedRequest(id, ["yes"], undefined, { via: "connector" });
-    await signalUntil(DECISIONS, answer);
+    await signalUntil(OWNER_REQUESTS, answer);
     const r = await answer;
-    expect(r.events.map((e) => e.name)).toEqual(["decision.answered"]);
+    expect(r.events.map((e) => e.name)).toEqual(["requestForOwner.answered"]);
     expect(performance.now() - started).toBeLessThan(LONG_HOLD_MS);
-    expectWatchAnswered(DECISIONS);
+    expectWatchAnswered(OWNER_REQUESTS);
   },
   2 * LONG_HOLD_MS
 );
@@ -292,7 +292,7 @@ test(
 );
 
 // chat-changed-wakes-on-stamp: `chat-sync` holds `chat-changes.sqlite` open, so its `-wal` is never heard; it rewrites a
-// stamp after each commit, and his app's held `chat.changed` poll wakes on it (or on the marks or the decisions).
+// stamp after each commit, and his app's held `chat.changed` poll wakes on it (or on the marks or the requests for the owner).
 test("chat-changed-wakes-on-stamp: the stamp notification answers a held WAL poll without a fallback; no stamp, no wake; never an agent's", async () => {
   const OWNER_READER = { kind: "owner" } as const;
   for (const end of ["", "-wal", "-shm"]) {
@@ -338,9 +338,12 @@ test("chat-changed-wakes-on-stamp: the stamp notification answers a held WAL pol
     const isWatched = (file: string) =>
       triggers.some((t) => t.dir === dirname(file) && t.named(basename(file)));
     expect(
-      [CHAT_CHANGES_WRITTEN, CHAT_MARKS, DECISIONS, `${CHAT_CHANGES}-wal`].map(
-        isWatched
-      )
+      [
+        CHAT_CHANGES_WRITTEN,
+        CHAT_MARKS,
+        OWNER_REQUESTS,
+        `${CHAT_CHANGES}-wal`,
+      ].map(isWatched)
     ).toEqual([true, true, true, false]);
     recordChatChanges(writer, deps, [
       { changes: ["receipt"], chat: "chat:line|!a", source: "line" },

@@ -7,12 +7,11 @@ import type {
 } from "../core/final-migration-contract";
 import { isObject } from "../core/settings";
 import { openReadOnly, openWritable } from "../core/sqlite";
-import { planRoleOf } from "../memory/owner-requests/owner-request-problems";
 import {
   Stored,
   SubmittedRequestEvent,
 } from "../memory/owner-requests/submitted-request-events";
-import { DECISIONS, LEDGER } from "../memory/store/memory-paths";
+import { LEDGER, OWNER_REQUESTS } from "../memory/store/memory-paths";
 import { LedgerEntry } from "../records/ledger-entry";
 import type { NamingFormat } from "./naming-migration-roots";
 import {
@@ -38,11 +37,11 @@ import {
 const REQUESTS_STEP = "naming.n3.requests_for_owner";
 const LEDGER_STEP = "naming.n3.ledger";
 const CHAT_STEP = "naming.n4.chat_changes";
-const DECISIONS_FILENAME = basename(DECISIONS);
+const V1_REQUESTS_FILENAME = "decisions.jsonl";
 const LEDGER_FILENAME = basename(LEDGER);
 const MEMORY_DIR = "memory";
 
-const NEW_REQUESTS = "requests-for-owner.jsonl";
+const NEW_REQUESTS = basename(OWNER_REQUESTS);
 
 const CHAT_FILE = "chat-changes.sqlite";
 const SIDECARS = ["-wal", "-shm", "-journal"] as const;
@@ -247,7 +246,7 @@ const historicalRequestCounts = (
           isObject(o) &&
           typeof o.id === "string" &&
           o.role === undefined &&
-          planRoleOf(o.id) !== undefined
+          (o.id === "start" || o.id === "decline")
       ).length;
     }
   };
@@ -261,7 +260,7 @@ const inspectRequestsPaths = async (
   memDir: string,
   shouldCheckHardlinks: boolean
 ): Promise<RowInspection & { readonly plan?: JsonlPlan }> => {
-  const v1Path = join(memDir, DECISIONS_FILENAME);
+  const v1Path = join(memDir, V1_REQUESTS_FILENAME);
   const newPath = join(memDir, NEW_REQUESTS);
   const [v1Stat, newStat] = await Promise.all([
     readLstat(v1Path),
@@ -340,7 +339,7 @@ const stageNamingRequests = async (
       throw error;
     }
   );
-  await unlink(join(memDir, DECISIONS_FILENAME));
+  await unlink(join(memDir, V1_REQUESTS_FILENAME));
   return inspected.report;
 };
 
@@ -359,6 +358,27 @@ const verifyNamingRequests = async (
     : inspected.report;
 };
 
+// The captured card is evidence. Only its envelope key changes.
+const isComplaintForActor = (value: unknown, actor: unknown): boolean => {
+  if (!isObject(value)) {
+    return false;
+  }
+  const hasDecisionKey = Object.hasOwn(value, "decision");
+  const newKey = Object.hasOwn(value, "requestForOwner");
+  return (
+    (actor === OLD_ACTOR_ID && hasDecisionKey && !newKey) ||
+    (actor === NEW_ACTOR_ID && newKey && !hasDecisionKey)
+  );
+};
+
+const convertedComplaint = (value: unknown): unknown => {
+  if (!isObject(value)) {
+    return value;
+  }
+  const { decision, ...rest } = value;
+  return { ...rest, requestForOwner: decision };
+};
+
 const evaluateLedgerLine = (
   line: string,
   expected: "v1" | "v2" | "unknown"
@@ -372,12 +392,25 @@ const evaluateLedgerLine = (
     return { isRewritten: false, outputLine: line };
   }
   const { after } = raw;
+  if (
+    after.complaint !== undefined &&
+    !isComplaintForActor(after.complaint, after.agent)
+  ) {
+    return lineError(line, LEDGER_STEP, "invalid_complaint_snapshot");
+  }
   return rewriteActorLine({
     actor: parsed.data.after.agent,
     line,
     mode: expected,
     rewrite: () =>
-      JSON.stringify({ ...raw, after: { ...after, agent: NEW_ACTOR_ID } }),
+      JSON.stringify({
+        ...raw,
+        after: {
+          ...after,
+          agent: NEW_ACTOR_ID,
+          complaint: convertedComplaint(after.complaint),
+        },
+      }),
     step: LEDGER_STEP,
   });
 };
@@ -566,7 +599,8 @@ const chatFormatOf = (scan: ChatScan): NamingFormat => {
 const inspectNamingChatChanges = async (
   roots: MigrationRoots,
   shouldCheckHardlinks: boolean,
-  isVerify = false
+  isVerify = false,
+  isLiveProbe = false
 ): Promise<
   RowInspection & { readonly mode?: number; readonly okRows: number }
 > => {
@@ -578,7 +612,7 @@ const inspectNamingChatChanges = async (
     ),
   ]);
   const sideBlockers = sideStats.flatMap((stat): MigrationBlocker[] =>
-    stat === undefined
+    stat === undefined || (isLiveProbe && stat.isFile() && stat.nlink === 1)
       ? []
       : blockerOf(
           CHAT_STEP,

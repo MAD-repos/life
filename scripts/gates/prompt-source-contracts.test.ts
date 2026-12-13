@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
@@ -186,7 +186,7 @@ function proseIn(source: string, file = "a.ts") {
 
 const LINE = `You read this line and you follow it to the letter, as you would any line written for you alone. ${"word ".repeat(50)}`;
 
-test("prompts-guard-mispair: a backtick in a comment, a template inside a template, a + chain: each string read whole", () => {
+it("prompts-guard-mispair: a backtick in a comment, a template inside a template, a + chain: each string read whole", () => {
   expect(proseIn(`// a stray \` backtick\nconst a = "${LINE}";`)).toBe(1);
   expect(proseIn(`const b = \`\${\`inner\`} ${LINE}\`;`)).toBe(1);
   expect(
@@ -222,13 +222,13 @@ const proseFound = Object.entries(
   )
 );
 
-test("tool descriptions are written only in the files that define a tool", () => {
+it("tool descriptions are written only in the files that define a tool", () => {
   expect(
     Object.fromEntries(proseFound.filter(([file]) => IS_TOOL_FILE.test(file)))
   ).toEqual(TOOL_DESCRIPTIONS_IN_CODE);
 });
 
-test("no new instructions to a model or an agent are written in code: they live in prompts/", () => {
+it("no new instructions to a model or an agent are written in code: they live in prompts/", () => {
   expect(
     Object.fromEntries(proseFound.filter(([file]) => !IS_TOOL_FILE.test(file)))
   ).toEqual(INSTRUCTIONS_IN_CODE);
@@ -264,7 +264,7 @@ const approvedOwnerText = (text: string) =>
     .replace(REFLEXIVE, "");
 const digestOf = (text: string) => sha256Hex(text).slice(0, 16);
 
-test("prompts moved out of code render byte for byte as the code said them", () => {
+it("prompts moved out of code render byte for byte as the code said them", () => {
   // regression case: prompts-moved-byte-identical
   for (const [name, digest] of Object.entries(MOVED_FROM_CODE)) {
     expect([name, digestOf(renderedOf(name))]).toEqual([name, digest]);
@@ -277,7 +277,13 @@ test("prompts moved out of code render byte for byte as the code said them", () 
   );
 });
 
-test("Q4 changes only approved owner references, retaining the frozen moved-text baseline", () => {
+const pageVersions = new Map([
+  ["ask-pages", "ask-pages.v5"],
+  ["ask-access-page", "ask-access-page.v3"],
+  ["ask-apify-page", "ask-apify-page.v3"],
+]);
+
+it("Q4 changes only approved owner references, retaining the frozen moved-text baseline", () => {
   for (const [stage, fixture] of Object.entries(STAGES)) {
     if (fixture.previousText === undefined) {
       continue;
@@ -286,13 +292,18 @@ test("Q4 changes only approved owner references, retaining the frozen moved-text
     expect(fixture.frozen[`${stage}.v1.md`]).toBe(sha256Hex(old));
     const v2 = approvedOwnerText(old);
     const frozen = fixture.frozen[`${stage}.v2.md`];
-    const current =
-      stage === "ask-pages" ? "ask-pages.v4" : `${stage}.v${frozen ? 3 : 2}`;
+    const current = pageVersions.get(stage) ?? `${stage}.v${frozen ? 3 : 2}`;
     const next = readFileSync(
       join(LIFE_CODE_DIR, "prompts", `${current}.md`),
       "utf8"
     );
-    expect(sha256Hex(v2)).toBe(frozen ?? sha256Hex(next));
+    const named = (text: string): string =>
+      text
+        .replaceAll("decision.answered", "requestForOwner.answered")
+        .replaceAll("decision.lapsed", "requestForOwner.lapsed");
+    expect(sha256Hex(v2)).toBe(
+      frozen ?? sha256Hex(next.replaceAll("requestForOwner.", "decision."))
+    );
     const expected = frozen
       ? v2
           .replaceAll("read_chats", "read_chat_history")
@@ -303,7 +314,7 @@ test("Q4 changes only approved owner references, retaining the frozen moved-text
           .replace("What runs:", "Running:")
           .replace("Mark as done", "Mark step done")
       : v2;
-    expect([stage, next]).toEqual([stage, expected]);
+    expect([stage, next]).toEqual([stage, named(expected)]);
     const rendered = briefText(current, [], {
       answerIcons: "yes",
       apifyRunMaxUsd: String(APIFY_RUN_MAX_USD),
@@ -326,7 +337,7 @@ test("Q4 changes only approved owner references, retaining the frozen moved-text
   expect(readOwnerName()).toBeTruthy();
 });
 
-test("short and third-person inline instruction inputs are rejected without treating prompt names or UI titles as prompts", () => {
+it("short and third-person inline instruction inputs are rejected without treating prompt names or UI titles as prompts", () => {
   expect(proseIn('const system = "Return only JSON.";')).toBe(1);
   expect(
     proseIn('const request = {system: "Life must cite every fact."};')

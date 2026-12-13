@@ -128,13 +128,13 @@ struct MatterFullScreenView: View {
     }
 
     @ViewBuilder private func matterBody(_ matter: Matter) -> some View {
-        let draftDecision = matter.decisions.first { $0.draft != nil }
-        let remainingDecisions = matter.decisions.filter { $0.ref != draftDecision?.ref }
+        let draftDecision = matter.requestsForOwner.first { $0.draft != nil }
+        let remainingDecisions = matter.requestsForOwner.filter { $0.ref != draftDecision?.ref }
 
         matterHeader(matter)
 
         // 3. Current Draft (if one is waiting)
-        if let draftDecision, let draft = DraftBlock(decision: draftDecision, isBoxed: false) {
+        if let draftDecision, let draft = DraftBlock(requestForOwner: draftDecision, isBoxed: false) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                 HStack {
                     MatterSectionHeading("Current draft")

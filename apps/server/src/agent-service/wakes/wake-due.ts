@@ -132,7 +132,7 @@ async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
     const key = `${a.id} ${a.session}`;
     if (!openSessions.has(key)) {
       openSessions.add(key);
-      log("desk.session_open", { agent: a.id, runtime: a.runtime });
+      log("agent-service.session_open", { agent: a.id, runtime: a.runtime });
     }
     await takeBackIfLeft(a);
     return false;
@@ -241,7 +241,11 @@ async function dispatchWake(
   const isElsewhere =
     session !== null && isSessionElsewhere(runtime, session, workFolder);
   if (isElsewhere) {
-    log("desk.turn", { agent: a.id, turn, what: "fresh.session_elsewhere" });
+    log("agent-service.turn", {
+      agent: a.id,
+      turn,
+      what: "fresh.session_elsewhere",
+    });
   }
   const isFresh = !session || state === "gone" || isElsewhere;
   const moved = [

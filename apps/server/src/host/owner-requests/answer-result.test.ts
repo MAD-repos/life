@@ -14,7 +14,7 @@ import type { RequestForOwner } from "../../memory/owner-requests/requests-for-o
 import { LIFE_OWNER_REQUESTS } from "../../memory/owner-requests/requests-for-owner";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
-import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { voiceConfirmationRefOf } from "../../memory/people/voice-guesses";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
@@ -73,7 +73,7 @@ let guesses: InboxRequestForOwner[] = [];
 let listed: ReturnType<typeof spyOn>;
 let sends: ReturnType<typeof spyOn>;
 beforeEach(async () => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   rmSync(CORRECTIONS, { force: true });
   guesses = [];
   listed = spyOn(
@@ -97,7 +97,7 @@ afterEach(() => {
   sends.mockRestore();
 });
 afterAll(() => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   rmSync(CORRECTIONS, { force: true });
 });
 
@@ -175,7 +175,7 @@ test("a send: the plan first, the steps in order, the lines written, the send an
   });
   expect(r).toMatchObject({
     asker: { name: "planner", told: "on_its_next_poll" },
-    changed: { decision: id, options: ["send"], state: "answered" },
+    changed: { options: ["send"], requestForOwner: id, state: "answered" },
     kind: "agent question",
     ref: id,
     send: {
@@ -197,11 +197,11 @@ test("an answered decision asked the same answer again under a new key: its firs
   sends.mockResolvedValue(["$ev9"]);
   const { id } = await card();
   const first = await call(id, ["send"], "tap-1").result;
-  const lines = readFileSync(DECISIONS, "utf8");
+  const lines = readFileSync(OWNER_REQUESTS, "utf8");
   expect(await call(id, ["send"], "tap-2").result).toEqual(first);
   expect(await call(id, ["send"]).result).toEqual(first);
   expect(sends).toHaveBeenCalledTimes(1);
-  expect(readFileSync(DECISIONS, "utf8")).toBe(lines);
+  expect(readFileSync(OWNER_REQUESTS, "utf8")).toBe(lines);
   await expect(call(id, ["wait"], "tap-3").result).rejects.toThrow(
     "no longer open"
   );
@@ -210,7 +210,7 @@ test("an answered decision asked the same answer again under a new key: its firs
 
 // A registered agent's agent service that never queues: the answer once waited 5 s for it.
 test("an asker whose agent service never queues is not waited for: the result comes at the proof", async () => {
-  const { id } = await card("desk", "agt_0123456789ab");
+  const { id } = await card("agent_service", "agt_0123456789ab");
   const started = performance.now();
   const { result, steps } = call(id, ["wait"], "tap-w");
   const r = await result;
@@ -368,8 +368,10 @@ test("a decision without a send: its plan has no send steps", async () => {
 });
 
 test("a registered agent's asker: not yet without an agent service, queued then woken as the agent service's rows say", async () => {
-  const { id } = await card("desk", "agt_0123456789ab");
-  setSettings({ desk: { defaultRuntime: "claude", runtimes: { claude: {} } } });
+  const { id } = await card("agent_service", "agt_0123456789ab");
+  setSettings({
+    agentService: { defaultRuntime: "claude", runtimes: { claude: {} } },
+  });
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });
   const db = new Database(AGENT_SERVICE_STORE, { create: true, strict: true });
@@ -384,13 +386,13 @@ test("a registered agent's asker: not yet without an agent service, queued then 
       told: "not_yet",
       why: "Life has not queued this answer for the agent yet",
     });
-    const { id: id2 } = await card("desk", "agt_0123456789ab");
+    const { id: id2 } = await card("agent_service", "agt_0123456789ab");
     db.run(
       "insert into event (assignment_id, event_id, name, payload, received_at) values (?, ?, ?, ?, ?)",
       [
         "asg_test",
         `${id2}.answered`,
-        "decision.answered",
+        "requestForOwner.answered",
         "{}",
         "2026-11-18T09:00:00.000Z",
       ]
@@ -398,13 +400,13 @@ test("a registered agent's asker: not yet without an agent service, queued then 
     expect((await call(id2, ["wait"]).result).asker).toMatchObject({
       told: "queued",
     });
-    const { id: id3 } = await card("desk", "agt_0123456789ab");
+    const { id: id3 } = await card("agent_service", "agt_0123456789ab");
     db.run(
       "insert into event (assignment_id, event_id, name, payload, received_at) values (?, ?, ?, ?, ?)",
       [
         "asg_test",
         `${id3}.answered`,
-        "decision.answered",
+        "requestForOwner.answered",
         "{}",
         "2026-11-18T09:00:00.000Z",
       ]
@@ -417,9 +419,9 @@ test("a registered agent's asker: not yet without an agent service, queued then 
       told: "woken",
     });
     // Folded or moved to another agent: the receipt names the agent holding its card now.
-    const { id: id4 } = await card("desk", "agt_0123456789ab");
+    const { id: id4 } = await card("agent_service", "agt_0123456789ab");
     db.run(
-      "insert into decision_owner values (?, 'asg_test'), (?, 'asg_test')",
+      "insert into request_owner values (?, 'asg_test'), (?, 'asg_test')",
       [id3, id4]
     );
     db.run("update assignment set agent_id = 'agt_00000000fe11'");
@@ -433,7 +435,7 @@ test("a registered agent's asker: not yet without an agent service, queued then 
     });
   } finally {
     db.close();
-    setSettings({ desk: null });
+    setSettings({ agentService: null });
     rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   }
 }, 15_000);
@@ -558,7 +560,7 @@ test("a new matter: Start asks the agent service with his words, reports its sta
   ).mockImplementation((_change, c) => {
     c?.report({
       limitSeconds: 20,
-      plan: ["desk_accepted", "session_open", "turn_begun"],
+      plan: ["agent_service_accepted", "session_open", "turn_begun"],
     });
     for (const { stage, ...detail } of started.stages) {
       c?.report({ step: stage as ProgressStep, ...detail });
@@ -579,8 +581,8 @@ test("a new matter: Start asks the agent service with his words, reports its sta
     const r = await result;
     expectWire("answer_request_for_owner_new_matter_started", r, true);
     expect(reported.map((s) => s.plan ?? s.step)).toEqual([
-      ["desk_accepted", "session_open", "turn_begun", "recorded"],
-      "desk_accepted",
+      ["agent_service_accepted", "session_open", "turn_begun", "recorded"],
+      "agent_service_accepted",
       "session_open",
       "turn_begun",
       "recorded",
@@ -650,13 +652,16 @@ test("registered-agent-goal-kept: a new matter's Start the agent service did not
     const first = call(newMatter.ref, ["start"], "tap-1");
     const refused = await first.result;
     expect(first.steps[0]?.plan).toEqual([
-      "desk_accepted",
+      "agent_service_accepted",
       "session_open",
       "turn_begun",
       "recorded",
     ]);
     expect(refused).toMatchObject({
-      start: { failed: { stage: "desk_accepted" }, state: "not_started" },
+      start: {
+        failed: { stage: "agent_service_accepted" },
+        state: "not_started",
+      },
     });
     expect(guesses).toEqual([newMatter]);
     // The same tap's retry after a dropped stream gets its failed result: the agent service is not asked again.

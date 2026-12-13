@@ -128,7 +128,10 @@ export async function tellLiveLifeWork(
       markLifeWorkFollowTold(db, f.id, clock().toISOString());
       return written;
     })();
-    log("desk.life_work", { id: f.id, what: told ? "told" : "entry_gone" });
+    log("agent-service.life_work", {
+      id: f.id,
+      what: told ? "told" : "entry_gone",
+    });
     if (told) {
       await notifyPhone({
         kind: "thread.answered",
@@ -144,7 +147,7 @@ async function readPhoneLifeWork() {
     const beat = (await readVoiceServerStatus()).phoneHeartbeat;
     return phoneLifeWorkOf(beat?.build?.executableUUID);
   } catch (e) {
-    log("desk.life_work", { ...errorOf(e), ok: false });
+    log("agent-service.life_work", { ...errorOf(e), ok: false });
     return [];
   }
 }

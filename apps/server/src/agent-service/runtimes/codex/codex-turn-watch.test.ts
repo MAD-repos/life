@@ -165,7 +165,7 @@ test("Codex: the spending stop's line is steered in once, the 5th tool past it (
       JSON.stringify(p).includes("Past the spending stop.")
     ).length
   ).toBe(1);
-  tool("thr_1", "desk");
+  tool("thr_1", "agent_service");
   for (let i = 0; i < 4; i += 1) {
     tool("thr_1");
   }

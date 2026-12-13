@@ -54,13 +54,11 @@ export interface RequestInputs {
   askWithinDays?: YourMoveInputs["askWithinDays"];
   /** The people of his directory who may be at an organization of it (`atOrganizationPairsOf`), worked out once by the reader. */
   atOrganizations: readonly AtOrganization[];
-  /** The open requests (`agentQuestionsNow`), each as asked by the agent holding it now, with its session (`HeldRead.cardHolders`). */
-  decisions: readonly (SubmittedRequestForOwner & { session?: string })[];
   /** Every ref he deleted (`deletionsOf`): a card on one never shows again. */
   deleted: ReadonlySet<string>;
   /** The ids of the matters he dismissed as new-matter cards (`readDismissedMatterIds`). */
   dismissed: ReadonlySet<string>;
-  /** Life's own questions he said are not worth asking, by subject (`decisionSubjectOf`, `readDismissedChecks`): never asked again. */
+  /** Life's own questions he said are not worth asking, by subject (`requestSubjectOf`, `readDismissedChecks`): never asked again. */
   dismissedChecks: ReadonlySet<string>;
   /** The fix asks now (`fixesNow`), code's fixed list. */
   fixes?: readonly Fix[];
@@ -138,6 +136,10 @@ export interface RequestInputs {
     >[];
   };
   places?: YourMoveInputs["places"];
+  /** The open requests (`agentQuestionsNow`), each as asked by the agent holding it now, with its session (`HeldRead.cardHolders`). */
+  requestsForOwner: readonly (SubmittedRequestForOwner & {
+    session?: string;
+  })[];
   /** The guesses that may be someone else (`samePersonPairsOf`), worked out once by the reader. */
   samePersons: ReturnType<typeof samePersonPairsOf>;
   /** The chat or thread a unit is in, by unit id: where a step was said (`to`); only the units the steps of endings and new matters are in. */

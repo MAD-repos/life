@@ -134,7 +134,7 @@ function hearingOf(f: HealthFacts, now: number) {
 
 /** What the agent service's health reads: whether it is on and readable, its helper, the standing roles, the Life plugin. */
 export interface AgentServiceHealthFacts {
-  desk: "ok" | "off" | "unreadable";
+  agentService: "ok" | "off" | "unreadable";
   helper: "running" | "not running";
   /** Whether the Life plugin is on in Claude Code: none when no agent runs on Claude (not judged). */
   isPluginOn?: boolean;
@@ -152,10 +152,10 @@ const ROLE_WORDS: Record<string, string> = {
 
 /** The agent service's own health, beside each agent's: off, unreadable, its helper down, a standing role missing, the plugin off. */
 export function agentServiceHealthOf(f: AgentServiceHealthFacts): Health {
-  if (f.desk === "off") {
+  if (f.agentService === "off") {
     return { verdict: "broken", why: ["Run agents is off."] };
   }
-  if (f.desk === "unreadable") {
+  if (f.agentService === "unreadable") {
     return {
       verdict: "broken",
       why: ["Life can’t read agent data."],

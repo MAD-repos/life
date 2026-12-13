@@ -21,7 +21,7 @@ import { agentToolRequestHandler } from "./agent-tool-server";
 
 const dir = await mkdtemp(join(tmpdir(), "life-door-contract-"));
 const agentService: AgentService = {
-  db: openAgentServiceStore(join(dir, "desk.sqlite")),
+  db: openAgentServiceStore(join(dir, "agent-service.sqlite")),
   runtimes: { fake: fakeRuntime().runtime },
 };
 const fetchAgentTool = agentToolRequestHandler(agentService);

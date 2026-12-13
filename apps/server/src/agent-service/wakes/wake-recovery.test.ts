@@ -72,11 +72,11 @@ test("agents whose sessions run turns of his take no place among a tick's 3 star
   expect(openTurn(agentService.db, id)).not.toBeNull();
 });
 
-test("with `desk` unset, the agent service helper runs nothing: no lock, no store", () => {
-  const dir = mkdtempSync(join(tmpdir(), "life-desk-off-"));
+test("with `agentService` unset, the agent service helper runs nothing: no lock, no store", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-agent-service-off-"));
   try {
     const run = Bun.spawnSync(
-      ["bun", join(import.meta.dir, "..", "life-entry.ts"), "desk"],
+      ["bun", join(import.meta.dir, "..", "life-entry.ts"), "agent-service"],
       {
         env: {
           ...process.env,
@@ -88,7 +88,7 @@ test("with `desk` unset, the agent service helper runs nothing: no lock, no stor
     );
     expect(run.exitCode).toBe(0);
     expect(run.stdout.toString()).toContain("Run agents is off");
-    expect(existsSync(join(dir, "desk"))).toBe(false);
+    expect(existsSync(join(dir, "agent-service"))).toBe(false);
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }

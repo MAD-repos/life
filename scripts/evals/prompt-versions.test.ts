@@ -12,6 +12,7 @@ import {
   receiptCodeDigest,
   receiptProblemsOf,
   STAGES,
+  stageOf,
   versionProblemsOf,
 } from "./prompt-versions";
 
@@ -258,8 +259,18 @@ test("the actual case runner's injected replay cannot emit an accepted live rece
   expect(receipt.outcomes.every((outcome) => outcome.passed)).toBe(true);
 });
 
-for (const [stage, fixture] of Object.entries(STAGES).filter(([, value]) =>
-  value.cases.every((item) => item.checks?.length)
+// A newly versioned prompt must replay even when its earlier fixture had only case IDs.
+const liveStages = new Set(
+  filesNow()
+    .filter(
+      ({ file, text }) =>
+        STAGES[stageOf(file)]?.frozen[file] !== sha256Hex(text)
+    )
+    .map(({ file }) => stageOf(file))
+);
+for (const [stage, fixture] of Object.entries(STAGES).filter(
+  ([name, value]) =>
+    liveStages.has(name) || value.cases.every((item) => item.checks?.length)
 )) {
   test(`replay of actual ${stage} composition: ${fixture.cases.map((item) => item.id).join(" / ")}`, async () => {
     writeFileSync(join(OWNER_DATA_DIR, "fabricated-prompt-cases.json"), "{}");

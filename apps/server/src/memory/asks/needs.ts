@@ -173,7 +173,7 @@ const KINDS: {
   access: {
     about: "Mac steps he grants",
     line: (n) => accessLineOf(n.steps),
-    page: briefText("ask-access-page.v2", [], { owner: "{{owner}}" }),
+    page: briefText("ask-access-page.v3", [], { owner: "{{owner}}" }),
   },
   account: {
     about: "a bank account",
@@ -190,7 +190,7 @@ const KINDS: {
     about: "a paid Apify run",
     line: (n) =>
       `Apify: ${n.what}, by ${n.actor}, about $${n.estimateUsd}, at most $${n.maxUsd}. Input: ${JSON.stringify(n.input)}`,
-    page: briefText("ask-apify-page.v2", [], {
+    page: briefText("ask-apify-page.v3", [], {
       apifyRunMaxUsd: String(APIFY_RUN_MAX_USD),
       owner: "{{owner}}",
     }),

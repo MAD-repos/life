@@ -7,7 +7,7 @@ import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
 import { TICK_STEP } from "../host/status/crash-card";
 import { INSTRUCTIONS } from "../memory/ledger/instructions";
-import { DECISIONS } from "../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../memory/owner-requests/submitted-request-events";
 import {
   CORRECTIONS,
   LEDGER,
@@ -71,7 +71,7 @@ import { wakeDue } from "./wakes/wake-due";
  * waits for the fallback.
  */
 const AGENT_SERVICE_INPUTS = new Set(
-  [MATTER_LOG, CORRECTIONS, DECISIONS, INSTRUCTIONS, LEDGER].map((p) =>
+  [MATTER_LOG, CORRECTIONS, OWNER_REQUESTS, INSTRUCTIONS, LEDGER].map((p) =>
     basename(p)
   )
 );
@@ -96,7 +96,7 @@ export function tickOnWrites(
     debounceMs: every.settle,
     dir,
     fallbackMs: every.tick,
-    job: "desk",
+    job: "agent-service",
     named: (n) => AGENT_SERVICE_INPUTS.has(n),
     run: () => {
       const at = now();
@@ -116,7 +116,7 @@ interface TickInputs {
 }
 
 /**
- * One phase of the tick: its name (`desk.tick.<name>` in its error line), its run, the phases it must come after,
+ * One phase of the tick: its name (`agent-service.tick.<name>` in its error line), its run, the phases it must come after,
  * whether it guards the phases after it, and whether it runs only when the poll is due.
  */
 interface TickPhase {
@@ -135,7 +135,7 @@ const failing = new Map<string, string>();
 
 /**
  * Runs `phases` in table order, a poll phase only when the poll is due. One that throws is logged as a `run.error` of
- * step `desk.tick.<name>` (once per phase, error and day; `desk.step_recovered` once it runs again; the crash card
+ * step `agent-service.tick.<name>` (once per phase, error and day; `agent-service.step_recovered` once it runs again; the crash card
  * counts it), and the rest still run. A guard's failure ends them instead and rejects (the helper crashes, as it always
  * did): its later phases would undo what it guards.
  */
@@ -150,7 +150,7 @@ export async function runPhases(
       // biome-ignore lint/performance/noAwaitInLoops: the tick's phases run in order
       await run(agentService, inputs);
       if (failing.delete(name)) {
-        log("desk.step_recovered", { step: `${TICK_STEP}${name}` });
+        log("agent-service.step_recovered", { step: `${TICK_STEP}${name}` });
       }
     } catch (error) {
       if (isGuard) {
@@ -162,7 +162,7 @@ export async function runPhases(
         failing.set(name, seen);
         log("run.error", {
           ...e,
-          command: "desk",
+          command: "agent-service",
           step: `${TICK_STEP}${name}`,
         });
       }
@@ -343,5 +343,7 @@ export function tick(agentService: AgentService, isPollDue = true) {
 
 /** The live helper respects pause; replay and isolated ticks still run their explicit work. */
 export function tickIfOn(agentService: AgentService, isPollDue = true) {
-  return isOn("desk") ? tick(agentService, isPollDue) : Promise.resolve();
+  return isOn("agentService")
+    ? tick(agentService, isPollDue)
+    : Promise.resolve();
 }

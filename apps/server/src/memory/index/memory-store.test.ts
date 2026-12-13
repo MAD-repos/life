@@ -30,7 +30,7 @@ import {
   submitOwnerRequest,
   withdrawRequestsForDeletedSources,
 } from "../owner-requests/submit-owner-request";
-import { DECISIONS } from "../owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../owner-requests/submitted-request-events";
 import { readAll } from "../owner-requests/submitted-request-state";
 import {
   agentQuestionsNow,
@@ -481,7 +481,7 @@ test("situations-hide-not-important-episodes: a not-important or wrong episode n
 
 test("whole-set seq > lastSeq folds (readAll & readLedger) parse only the appended row", async () => {
   try {
-    rmSync(DECISIONS, { force: true });
+    rmSync(OWNER_REQUESTS, { force: true });
     rmSync(LEDGER, { force: true });
     rmSync(INDEX, { force: true });
 
@@ -501,7 +501,7 @@ test("whole-set seq > lastSeq folds (readAll & readLedger) parse only the append
     expect(parseSpy.mock.calls.length).toBeLessThanOrEqual(2);
     parseSpy.mockRestore();
 
-    // Same for readAll() over decisions.jsonl
+    // Same for readAll() over requests-for-owner.jsonl
     const baseAsk = {
       context: "ctx",
       deadline: new Date(NOW.getTime() + 2 * DAY).toISOString(),
@@ -526,7 +526,7 @@ test("whole-set seq > lastSeq folds (readAll & readLedger) parse only the append
     expect(decSpy.mock.calls.length).toBeLessThanOrEqual(2);
     decSpy.mockRestore();
   } finally {
-    rmSync(DECISIONS, { force: true });
+    rmSync(OWNER_REQUESTS, { force: true });
     rmSync(LEDGER, { force: true });
     rmSync(INDEX, { force: true });
   }
@@ -557,7 +557,7 @@ test("decision cross-card parity: lapsed, waiting behind same chat, merged, send
     ...over,
   });
   try {
-    rmSync(DECISIONS, { force: true });
+    rmSync(OWNER_REQUESTS, { force: true });
     rmSync(CORRECTIONS, { force: true });
     rmSync(INDEX, { force: true });
 
@@ -644,7 +644,7 @@ test("decision cross-card parity: lapsed, waiting behind same chat, merged, send
       () => Promise.resolve(chat2Draft("Behind send"))
     );
     appendFileSync(
-      DECISIONS,
+      OWNER_REQUESTS,
       `${JSON.stringify({
         at: new Date(NOW.getTime() + 3600).toISOString(),
         id: sendAhead.id,
@@ -732,7 +732,7 @@ test("decision cross-card parity: lapsed, waiting behind same chat, merged, send
     });
     expect(byRef).toEqual(whole.filter((d) => d.subject === "area:work"));
   } finally {
-    rmSync(DECISIONS, { force: true });
+    rmSync(OWNER_REQUESTS, { force: true });
     rmSync(CORRECTIONS, { force: true });
     rmSync(INDEX, { force: true });
   }

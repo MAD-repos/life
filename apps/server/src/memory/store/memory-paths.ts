@@ -10,7 +10,7 @@ export const UNITS = join(MEMORY, "units");
 export const EXTRACTED = join(MEMORY, "extracted.jsonl");
 export const SUPERSESSIONS = join(MEMORY, "supersessions.jsonl");
 export const LEDGER = join(MEMORY, "ledger.jsonl");
-export const DECISIONS = join(MEMORY, "decisions.jsonl");
+export const OWNER_REQUESTS = join(MEMORY, "requests-for-owner.jsonl");
 
 /** Runs and the search index: generated, rebuildable, not in git. */
 export const OUT = join(LIFE_STATE_DIR, "memory");

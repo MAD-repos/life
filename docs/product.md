@@ -38,11 +38,11 @@ that safe.
 3. Acting without asking is a ladder. Which rung an act takes depends on whether it can be undone and whether it
    is in the person's name or spends their money:
 
-   | Rung | Examples |
-   |---|---|
-   | Do it, leave no trace | reading, sorting, settling what is obvious (a dated step past its day) |
-   | Do it; found when asked | a to-do ticked, a fact corrected, an agent started on a matter |
-   | Do it, say so once | an appointment agreed in a chat, added to the calendar, removable |
+   | Rung                            | Examples                                                                       |
+   | ------------------------------- | ------------------------------------------------------------------------------ |
+   | Do it, leave no trace           | reading, sorting, settling what is obvious (a dated step past its day)         |
+   | Do it; found when asked         | a to-do ticked, a fact corrected, an agent started on a matter                 |
+   | Do it, say so once              | an appointment agreed in a chat, added to the calendar, removable              |
    | Ask first, with the exact thing | anything sent in their name, anything that spends money, anything irreversible |
 
    The top rung is an invariant ([`AGENTS.md`](../AGENTS.md): sends only on a card's draft, on the person's answer).
@@ -53,7 +53,7 @@ that safe.
    should decide more.
 6. Ask well, so as to ask less. One decision per card: what, why, and what each answer does. The likely answer
    ready to tap. Never ask what Life can read, never ask twice what was answered, and never remind someone of what they
-   already know. Code holds the card's part of this (`DECISION_SELF_CHECK`, `memory/owner-requests/request-submission.ts`).
+   already know. Code holds the card's part of this (`OWNER_REQUEST_SELF_CHECK`, `memory/owner-requests/request-submission.ts`).
    But an open step of the person's stays asked until it ended or their word, never hidden by its age, date, sender
    or a stopped agent (his rule of 27 Nov 2026; `open-steps-asked.test.ts` walks every path). Only their own words
    ("don't ask me about code work"), or its being someone else's or their own work done elsewhere, move it to its
@@ -76,13 +76,13 @@ that safe.
    builder's view instead of the person's (a "more details" button, a full view of everything, a toggle just in case)
    is said to be one before it is built (his ask of 23 Nov 2026).
 10. Every ask gets a reply (his "Yes, always reply" of 27 Nov 2026). A spoken "hey Life" shows in the thread as heard at
-   once, then ends in the answer, a card, or a plain line saying what Life couldn't do and why; never silence.
-   Until the answer, one line under his words says where it stands, never "Thinking…" before something thinks:
-   "Sending…", "Life has it", "Waiting for your last ask", then "Thinking…" and
-   each step (4 Dec 2026).
-   Only the latest answer's question buttons can be tapped: once he has said more, an earlier answer's questions are
-   stale and are not drawn (his ask of 5 Dec 2026). When the keyboard opens while he reads the end, the chat and a page ride
-   up with it so their end stays above it; scrolled back to earlier lines, nothing moves (his ask of 6 Dec 2026).
+    once, then ends in the answer, a card, or a plain line saying what Life couldn't do and why; never silence.
+    Until the answer, one line under his words says where it stands, never "Thinking…" before something thinks:
+    "Sending…", "Life has it", "Waiting for your last ask", then "Thinking…" and
+    each step (4 Dec 2026).
+    Only the latest answer's question buttons can be tapped: once he has said more, an earlier answer's questions are
+    stale and are not drawn (his ask of 5 Dec 2026). When the keyboard opens while he reads the end, the chat and a page ride
+    up with it so their end stays above it; scrolled back to earlier lines, nothing moves (his ask of 6 Dec 2026).
 
 ## The phone
 

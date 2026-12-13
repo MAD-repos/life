@@ -3,7 +3,7 @@ import type {
   Ran,
   SubmittedRequestForOwner,
 } from "./submitted-request-events";
-import { DECISIONS_VERSION } from "./submitted-request-events";
+import { OWNER_REQUESTS_VERSION } from "./submitted-request-events";
 
 // The calendar write of a decision's `adds` option (his word of 21 Nov 2026): the host's writer, its limit and the
 // `added` line `answer-submitted-request.ts` stores, once, never retried.
@@ -26,7 +26,7 @@ export const addNeverEndedOf = (
     "may not have been added: the write started and never ended: look in his calendar before asking again",
   id: d.id,
   kind: "added",
-  schemaVersion: DECISIONS_VERSION,
+  schemaVersion: OWNER_REQUESTS_VERSION,
 });
 
 // The same for a `runs` option (his word of 22 Nov 2026): the card's Apify run, started once, never retried.
@@ -49,5 +49,5 @@ export const ranNeverEndedOf = (
     "may have started: the start never ended: look in his Apify console before asking again",
   id: d.id,
   kind: "ran",
-  schemaVersion: DECISIONS_VERSION,
+  schemaVersion: OWNER_REQUESTS_VERSION,
 });

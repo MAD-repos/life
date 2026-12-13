@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import { DAY } from "../../core/clock";
 import { answerIconOf } from "../../wire/answer-icon";
 import { submitOwnerRequest } from "./submit-owner-request";
-import { DECISIONS } from "./submitted-request-events";
+import { OWNER_REQUESTS } from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
 
 // A card's answers: one rule for every agent's card (`answersProblemOf`, `owner-request-problems.ts`) and its icons (`answerIconOf`).
@@ -23,7 +23,7 @@ const ask = (over = {}) => ({
   ...over,
 });
 
-beforeEach(() => rmSync(DECISIONS, { force: true }));
+beforeEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 
 test("a card's answers follow one rule: 2 or 3 options, the later ones short, no repeat, no second Tell, no agent control, no icon of Life's acts", async () => {
   const refused = (options: object[], why: string) =>

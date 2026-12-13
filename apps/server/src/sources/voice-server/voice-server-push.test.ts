@@ -6,7 +6,10 @@ test("phone-push-state-write-never-throws: a push the voice server took but coul
   const call = await import("./voice-server-call");
   const missing = spyOn(call, "voiceServerMissing").mockReturnValue(undefined);
   const write = spyOn(call, "writeVoiceServer");
-  const push = { kind: "decision.new", pushId: "0123456789abcdef" } as const;
+  const push = {
+    kind: "requestForOwner.new",
+    pushId: "0123456789abcdef",
+  } as const;
   try {
     write.mockResolvedValue({ reason: "no_token", sent: false, stored: true });
     expect(await notifyPhone(push)).toBe(false);

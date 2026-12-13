@@ -75,7 +75,7 @@ let book: { mockRestore: () => void };
 beforeAll(async () => {
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   rmSync(CORRECTIONS, { force: true });
-  setSettings({ desk: { defaultRuntime: "claude", runtimes: {} } });
+  setSettings({ agentService: { defaultRuntime: "claude", runtimes: {} } });
   agentService = {
     db: openAgentServiceStore(),
     runtimes: { claude: fake.runtime },
@@ -104,7 +104,7 @@ afterAll(() => {
   book.mockRestore();
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   rmSync(CORRECTIONS, { force: true });
-  setSettings({ desk: null });
+  setSettings({ agentService: null });
 });
 
 // Its asks go through `changeRegisteredAgent`, so they carry the connector's own ref (`connector:<ms>`, set by production).
@@ -157,13 +157,13 @@ test("start-words-brief-not-goal: a start on a matter reports its stages, passes
   const { result, steps } = await start(1, "Test: watch matter 1");
   expect(steps.map((s) => s.step ?? "plan")).toEqual([
     "plan",
-    "desk_accepted",
+    "agent_service_accepted",
     "session_open",
     "turn_begun",
   ]);
   expect(steps[0]).toEqual({
     limitSeconds: 5,
-    plan: ["desk_accepted", "session_open", "turn_begun"],
+    plan: ["agent_service_accepted", "session_open", "turn_begun"],
   });
   expect(goalsSaved()).toEqual([]);
   expect(
@@ -177,7 +177,7 @@ test("start-words-brief-not-goal: a start on a matter reports its stages, passes
   });
   const r = result as { agent: string; stages: { session?: string }[] };
   expect(r.stages.map((s) => (s as { stage: string }).stage)).toEqual([
-    "desk_accepted",
+    "agent_service_accepted",
     "session_open",
     "turn_begun",
   ]);
@@ -233,7 +233,7 @@ test("a runtime that does not answer is not_started at its stage, with nothing r
     failed: {
       reason:
         "claude does not answer: claude: command not found; pi: no runtime pi the agent service drives",
-      stage: "desk_accepted",
+      stage: "agent_service_accepted",
     },
     nothingRunning: true,
     stages: [],
@@ -278,7 +278,7 @@ test("an agent service that does not act within the limit is unconfirmed, at the
   expect(result).toMatchObject({
     failed: {
       reason: "no answer from the agent service in 1 s",
-      stage: "desk_accepted",
+      stage: "agent_service_accepted",
     },
     nothingRunning: false,
     state: "unconfirmed",

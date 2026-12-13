@@ -18,7 +18,7 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
     #expect(row.ref == ben && row.last.kind == .sticker && row.unreadFrom == .network)
     #expect(row.open?.label == "Open in WhatsApp" && row.open?.url.scheme == "whatsapp")
     #expect(row.picture == .one("p_ben") && row.network.archived == nil && row.marks.pinned == nil)
-    #expect(list.networkReach.map(\.reach.state) == [.ok] && list.networkReach.first?.label == "WhatsApp")
+    #expect(list.networkReach.map(\.reach.state) == [.unknown] && list.networkReach.first?.label == "WhatsApp")
 
     let merged = try read(ChatList.self, "read_chat_list_merged")
     let person = try #require(merged.chats.first)
@@ -38,7 +38,7 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
 }
 
 /// Case `chat-row-suggestion-draft-decodes` (demo, 11 Dec 2026): a row whose draft is Life's suggestion names no card
-/// (`decision: null`), and one such row made the whole list fail to decode.
+/// (`requestForOwner: null`), and one such row made the whole list fail to decode.
 @Test internal func chatListDecodesARowWhoseDraftIsASuggestion() throws {
     let list: ChatList = try read(ChatList.self, "read_chat_list_suggestion")
     #expect(list.chats.first?.draft?.preview == "Parfait à 8h alors")
@@ -46,7 +46,7 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
 
 @Test func chatPagesDecodeOneChatAPersonAndAroundAMessage() throws {
     let page = try read(ChatPage.self, "read_messaging_chat_page")
-    #expect(page.chat.ref == ben && page.chat.networkReach.state == .ok && page.isStart)
+    #expect(page.chat.ref == ben && page.chat.networkReach.state == .unknown && page.isStart)
     #expect(page.messages.map(\.kind) == [.sticker, .photo, .text, .voice])
     let photo = page.messages[1]
     #expect(photo.link?.title == "Chez Made-up" && photo.link?.image == "cf_token")
@@ -178,7 +178,7 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
     func status(_ json: String) throws -> String {
         try JSONDecoder.wire.decode(NetworkReach.self, from: Data(json.utf8)).availability
     }
-    #expect(try status(#"{"state":"ok"}"#) == "Status unavailable")
+    #expect(try status(#"{"state":"unknown"}"#) == "Status unavailable")
     #expect(try status(#"{"state":"future"}"#) == "Status unavailable")
     #expect(try status(#"{"state":"connecting"}"#) == "Connecting")
     #expect(try status(#"{"state":"ready"}"#) == "Ready")

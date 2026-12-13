@@ -62,7 +62,7 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
 {
     var fields: [String: Any] = [
         "ref": "dec_a", "state": state, "isOpen": false,
-        "decision": try JSONSerialization.jsonObject(with: Data(card.utf8)),
+        "requestForOwner": try JSONSerialization.jsonObject(with: Data(card.utf8)),
     ]
     fields["at"] = at
     fields["later"] = later
@@ -95,7 +95,7 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
     let inbox = try decoder.decode(Inbox.self, from: Data(wireText("life/read_pending_owner_requests.json").utf8))
-    let step = RequestThreadItem(decision: try #require(inbox.decisions.first { $0.group == .yourMove }))
+    let step = RequestThreadItem(requestForOwner: try #require(inbox.requestsForOwner.first { $0.group == .yourMove }))
     let line = { (pick: String) in
         step.answered(AnswerRequest(ref: step.ref, options: [pick]), at: now.addingTimeInterval(-60))
             .standingLine(now: now, recipient: nil, waitingOn: nil) ?? ""
@@ -103,7 +103,8 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
     #expect(line("drop").hasPrefix("Dropped · "))
     #expect(line("done").hasPrefix("Done · "))
     #expect(step.answered(AnswerRequest(ref: step.ref, options: ["drop"]), at: now).ended(now: now)?.isDropped == true)
-    #expect(step.answered(AnswerRequest(ref: step.ref, options: ["drop"]), at: now).decision == step.decision)
+    #expect(
+        step.answered(AnswerRequest(ref: step.ref, options: ["drop"]), at: now).requestForOwner == step.requestForOwner)
     // Life's closed copy alone, once the card is gone: its options and his answer still say Dropped.
     let closed = try ask(
         "settled",
@@ -122,7 +123,7 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
             == "> Can you call before Friday?\n\n*Ben, 17 Nov*")
     #expect(
         step.answered(AnswerRequest(ref: step.ref, options: ["done"]), at: now).closed?.context
-            == step.decision?.context)
+            == step.requestForOwner?.context)
 }
 
 @Test func aCardsContextLeavesOutWhatTheScreenAlreadySays() throws {

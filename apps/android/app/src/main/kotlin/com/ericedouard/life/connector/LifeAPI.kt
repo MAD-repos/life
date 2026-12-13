@@ -108,7 +108,7 @@ sealed interface ThreadItem {
         override val at: String,
         val state: String,
         val isOpen: Boolean? = null,
-        @SerialName("decision") val card: RequestForOwner? = null,
+        @SerialName("requestForOwner") val card: RequestForOwner? = null,
     ) : ThreadItem {
         val isAnswerable: Boolean get() = state == "needs_you" && isOpen != false && card != null
     }

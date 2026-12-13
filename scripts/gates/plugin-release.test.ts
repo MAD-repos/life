@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,8 +21,8 @@ const ADD_ON_NAMING =
 const PLUGIN = "apps/claude-plugin/";
 // The released payload is bound to its version. A payload change requires a different version and a new digest here.
 const RELEASE = {
-  digest: "8147f0249b44417e03f46155a8e0776a154c93b235042f790feece68140f142b",
-  version: "1.6.1",
+  digest: "7b31982e74791e76b907c8c1fa31a09826816ccbe81d0f803dafc34a5917f251",
+  version: "2.0.0",
 };
 const payloadDigestOf = (files: [string, string][]) => {
   const hash = createHash("sha256");
@@ -69,7 +69,7 @@ const unlistedStepsOf = (
     )
     .map(([key]) => key);
 
-test("addon-wiring: a step add-on missing from ADD_ON_STEPS fails", () => {
+it("addon-wiring: a step add-on missing from ADD_ON_STEPS fails", () => {
   const listed = { kind: "step", step: "listed" };
   const missing = { kind: "step", step: "fifth" };
   expect(
@@ -79,7 +79,7 @@ test("addon-wiring: a step add-on missing from ADD_ON_STEPS fails", () => {
   ).toEqual(["fifth"]);
 });
 
-test("gates-ii-ratchets: payload edits, additions, deletions and version changes invalidate the release pair", () => {
+it("gates-ii-ratchets: payload edits, additions, deletions and version changes invalidate the release pair", () => {
   const files: [string, string][] = [
     ["hooks/example.ts", "one"],
     [".mcp.json", "{}"],
@@ -114,7 +114,7 @@ const shippedOf = (file: string): string => {
   );
 };
 
-test("the Claude plugin payload matches its release version and digest", () => {
+it("the Claude plugin payload matches its release version and digest", () => {
   // Every file the plugin ships: its hooks, skills, wire (`agent-tool-wire.ts`), manifest and marketplace; never a test.
   const files = repoFiles(LIFE_CODE_DIR, [PLUGIN], [""]).filter(
     (file) => !file.endsWith(".test.ts")
@@ -132,7 +132,7 @@ test("the Claude plugin payload matches its release version and digest", () => {
   }).toEqual(RELEASE);
 });
 
-test("every add-on belongs to the single personal/personal-add-ons.ts inventory and no core/host surface duplicates its switches", () => {
+it("every add-on belongs to the single personal/personal-add-ons.ts inventory and no core/host surface duplicates its switches", () => {
   const personal = Settings.shape.personal.unwrap();
   expect(Object.keys(personal.shape).sort()).toEqual(ADD_ON_NAMES);
   // Each page add-on switches its own sections, and the layout asks only for sections a page add-on owns.

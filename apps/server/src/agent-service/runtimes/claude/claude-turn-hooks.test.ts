@@ -49,7 +49,9 @@ test("Claude: past the spending stop every call but the agent tool server's is r
   turn.spent.set("msg_2", usageOf(10_000_000));
   const refused = await hooks.pre(pre("Bash"));
   expect(JSON.stringify(refused)).toContain("Past the spending stop.");
-  expect(await hooks.pre(pre("mcp__desk__finish_assignment"))).toEqual({});
+  expect(await hooks.pre(pre("mcp__agent_service__finish_assignment"))).toEqual(
+    {}
+  );
   await Promise.all([1, 2, 3, 4].map(() => hooks.pre(pre("Read"))));
   expect(ended).toBe(1);
   expect(asked.length).toBe(2);

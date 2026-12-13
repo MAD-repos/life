@@ -33,9 +33,9 @@ public enum NotifiedDraft: Sendable, Equatable {
 
     /// A card read by its push: its chat's page when it is a chat draft (the page draws the draft and its options),
     /// else the card.
-    public static func of(_ decision: RequestForOwner) -> Self {
-        guard let draft = decision.draft, !draft.isMail, let source = draft.channel,
-            let key = decision.networkIdentity?.chat
+    public static func of(_ requestForOwner: RequestForOwner) -> Self {
+        guard let draft = requestForOwner.draft, !draft.isMail, let source = draft.channel,
+            let key = requestForOwner.networkIdentity?.chat
         else { return .card }
         return .chat(.chat(ChatRef(source: source, key: key)), name: draft.to, composer: nil)
     }

@@ -24,8 +24,8 @@ import type { ArrivalFacts } from "../../events/events";
 import { messageRefOf } from "../../memory/corrections/deletions";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
-  DECISIONS,
   isOwnerComposedMessage,
+  OWNER_REQUESTS,
 } from "../../memory/owner-requests/submitted-request-events";
 import { readPeople } from "../../memory/people/read-people";
 import { chatRefOf, parseRef } from "../../memory/refs/refs";
@@ -59,7 +59,7 @@ export interface SuggestionSyncDeps extends SuggestionDeps {
   isBadMoment: () => Promise<boolean>;
   /** Runs `fn` in `ms`; returns its cancel. */
   later: (ms: number, fn: () => void) => () => void;
-  /** Runs `fn` on each change of the decisions file; returns its stop. */
+  /** Runs `fn` on each change of the owner request log; returns its stop. */
   onDecisions: (fn: () => void) => () => void;
   /** Sends one push to his phone (`notifyPhone`); whether the voice server took it. */
   push: (p: Push) => Promise<boolean>;
@@ -87,7 +87,7 @@ const HELD_LOOK_MS = 5 * MIN;
  * for an agent's when no revision came (the pre-check tells). Each made one is recorded and pushed
  * (`chat.suggestions_ready`, passive for a `quiet` chat), or held in a bad moment and pushed once it ends if its chat has
  * not moved; one whose style is still being made is tried again a minute later. A chat whose newest message moves past
- * its suggestion (someone wrote, or he replied) takes its shown push back (`decisions.removed`). Returns `arrived` and its
+ * its suggestion (someone wrote, or he replied) takes its shown push back (`requestsForOwner.removed`). Returns `arrived` and its
  * stop.
  */
 export function startQuickSuggestions(deps: SuggestionSyncDeps) {
@@ -151,7 +151,7 @@ export function startQuickSuggestions(deps: SuggestionSyncDeps) {
     );
     if (removed.length > 0) {
       await deps.push({
-        kind: "decisions.removed",
+        kind: "requestsForOwner.removed",
         removed: removed.slice(0, 100),
       });
     }
@@ -366,7 +366,7 @@ function wakeChatOf(
 const agentServiceValueOf = <T>(read: AgentServiceRead<T>, empty: T) =>
   read.state === "ok" ? read.value : empty;
 
-/** `chat-sync`'s suggestions: timers, the decisions file, the agent service's waits and wakes, the matters' watches. */
+/** `chat-sync`'s suggestions: timers, the owner request log, the agent service's waits and wakes, the matters' watches. */
 export const suggestionSyncDepsNow = (): SuggestionSyncDeps => ({
   ...suggestionDepsNow,
   isBadMoment: async () => (await ownerMomentNow()).badUntil !== undefined,
@@ -376,7 +376,7 @@ export const suggestionSyncDepsNow = (): SuggestionSyncDeps => ({
   },
   onDecisions: (fn) =>
     onFileChange({
-      ...fileAt(DECISIONS),
+      ...fileAt(OWNER_REQUESTS),
       debounceMs: 200,
       fallbackMs: MIN,
       job: "chat-sync.suggestions",

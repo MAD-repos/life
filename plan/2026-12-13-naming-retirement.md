@@ -2,7 +2,7 @@
 
 Created: 2026-12-13
 Updated: 2026-12-13
-Branch: t3/investigate-renaming-merge
+Branch: t3/joint-naming-rehearsal
 Thread: 95406a13-dbd4-4b79-9c05-58847cc196aa
 Worktree: t3-a914f92a-3d1653d85ba5afc4
 PRs: [#3134](https://github.com/eric-edouard/life/pull/3134), [#3137](https://github.com/eric-edouard/life/pull/3137)
@@ -19,7 +19,7 @@ At b32608408, the [naming plan](2026-12-12-life-naming.md#clean-break-amendment-
 records 18 completed milestones. The [retirement plan](2026-12-13-legacy-retirement.md#milestones)
 records one complete and six open. Counts are not estimates of remaining effort. Use both inventories,
 all prior review resolutions and the single [conversion manifest](../docs/plans/2026-12-10-final-archive-migration/2026-12-13-migration-manifest.md)
-as acceptance criteria. Both original recovery schedules are disabled. The two patches apply together. S1 on the restored snapshot passed 75 focused tests and offline validation of all 57 prompt versions including the 42 saved outcomes. The inventory differed only on three newly documented historical inputs. See the verified S1 snapshot below. Host staging landed in #3134. Replay and recovery checks continue on the voice branch.
+as acceptance criteria. Both original recovery schedules are disabled. The two patches apply together. S1 on the restored snapshot passed 75 focused tests and offline validation of all 57 prompt versions including the 42 saved outcomes. The inventory differed only on three newly documented historical inputs. See the verified S1 snapshot below. Host staging landed in #3134. Voice preservation landed in #3137. The combined candidate remains local.
 
 | Evidence                                                                                        | What it proves                                                                                                     | Still open                                                         |
 | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
@@ -97,10 +97,48 @@ as acceptance criteria. Both original recovery schedules are disabled. The two p
   Validate the staged database on resume. Verify a successful restore with independent receipts,
   refuse missing packs and protect unrelated replay timestamps when one turn is removed.
 
-## Open questions
+- D16 · 2026-12-13 · Agent. #3137 merged with the five-second rule enforced. The combined
+  candidate now creates the same v7 service schema as a staged upgrade. Verify v5 and v6 separately.
+  No startup conversion. S4 covers isolated replay, S6 covers installation and approval.
 
-No approval for a live conversion. Present exact affected stores, aggregate counts, downtime, backup verification,
-rollback and unmapped records before activation. No live data, model backfill, archive change or release here.
+- D17 · 2026-12-13 · Agent. The three reply consumers keep different processed prefixes. Test
+  extraction selection and the exact unread suffix of each across staging. Preserve original reply
+  files in place. A move to another inode needs separate cursor reconstruction before activation.
+- D18 · 2026-12-13 · Agent. Under naming D24, D25 and D33, shorten the pending requests tool
+  description to stay within the existing 15,400-character limit. Retain free text, one question
+  at a time, order, pagination and counts. Only its description fingerprint changes. The original
+  17 prompt inputs and offline evaluation receipts still match. No new evaluation spend.
+- D19 · 2026-12-13 · Agent. A synthetic experiment restored original files and Git pointers twice
+  at each of eight interruption points. It tested a recovery sequence outside Life. Still require
+  integrated lock, snapshot, startup, restore and interruption tests before the approved switch.
+
+- D20 · 2026-12-13 · Agent. A repeated owner is admissible only when the sole assignment open at
+  the request instant matches the original first assignment. Reject overlaps, gaps and contradictions.
+  Preserve pins. The private rehearsal passed all four stages. No owner records in this checkout.
+- D21 · 2026-12-13 · Agent. Install only the affected entries while holding writer locks. Leave reply
+  files, corrections and archive in place. Retain originals and a fixed inventory outside the data repo.
+  Recover interrupted publication before startup. A failed release may not restart an incompatible binary.
+  Restore verifies exported bytes first and converts copies before publication. Refuse unsupported stores.
+  Synthetic proof covered all 21 interruption points, restart, a second launch, mixed input, lock contention,
+  Git registration, an older export and refusal before publication. Production remains gated on approval.
+
+- D22 · 2026-12-13 · Agent. The encrypted restore case exceeded five seconds on Sunday.
+  Re-home it in encrypted-restore.test.ts with a fixed weekday and the same six real assertions.
+  The existing Sunday test retains pruning checks. 4.05 s alone versus 5.4 s. See #3004.
+
+- D23 · 2026-12-13 · Owner approved the rehearsed list and activation after recovery tests, review and
+  verified backup. Cover request history, ledger, service history, settings, credentials, registered
+  worktree, chat reachability, spending reports, notification history and phone cache keys.
+  Stop on mismatch. Exclude archive, original recordings and imports.
+- D24 · 2026-12-13 · #3141 review. Refuse unconverted exports, rehome internal paths, validate restored
+  stores, detect unchanged filenames, check both helper generations, reject unknown billing bases and
+  prove exclusion under each writer lock and concurrent startup.
+
+- D25 · 2026-12-13 · Owner includes verified new activity in the same stores. No new stores or unresolved records.
+
+- D26 · 2026-12-13 · #3004. Keep all 21 interrupted switches in a dedicated rollback suite. Separate
+  recovery and lock tests. Re-home encrypted restore with a lower-cost synthetic key. Under two seconds
+  each on the focused run. The owner permits a pause for activation. Leave automatic releases disabled.
 
 ## Milestones
 
@@ -114,13 +152,13 @@ rollback and unmapped records before activation. No live data, model backfill, a
 - [x] S3 Settings and service · D02 D03 D06. Blocked by: S2. Additive PR. Retirement M3, B1–B4 and N1–N2.
       Test historical v5 before v6, WAL snapshots, pins, provider uncertainty, cap attribution, completion times,
       unclaimed requests and disabled connectors. Wire staging under lock only. Keep activation disabled.
-- [ ] S4 Memory and replay · D02 D03. Blocked by: S3. Additive PR. Retirement M4, B5–B7 and N3–N4.
+- [x] S4 Memory and replay · D02 D03. Blocked by: S3. Additive PR. Retirement M4, B5–B7 and N3–N4.
       Reuse B6 fixtures. Prove window order, correction history, pending sends, payment controls, silent inbox,
       ledger snapshots, cursor rebuild and index parity. Never write the archive.
-- [ ] S5 Voice preservation · D02 D03. Blocked by: S4. Additive PR. Retirement M5–M6, B8–B11.
+- [x] S5 Voice preservation · D02 D03. Blocked by: S4. Additive PR. Retirement M5–M6, B8–B11.
       Prove complete audio restoration, source maps, job separation, speaker evidence, stable order, null timings,
       binary contracts and replayed marks without rebilling. Use the Voice REST boundary.
-- [ ] S6 Joint switch · D02 D03 D04. Blocked by: S5 and exact approval before incompatible removal.
+- [ ] S6 Joint switch · D02 D03 D04. Blocked by: S5. D23 authorizes activation after checks.
       One PR for naming M19 and retirement M7. Test fresh, upgrade, restore, interruption between installs,
       whole-root rollback including Git pointers, second run with zero changes, mixed-version refusal and no
       dispatch, send, spend or notification. Verify original and staged bytes separately. Remove old readers,
@@ -128,6 +166,11 @@ rollback and unmapped records before activation. No live data, model backfill, a
       proofs on the combined tree. Require repository checks, independent verdict and post-merge intent verification.
 
 ## Outcome
+
+S4 passed on the staged candidate. The extraction windows selected three, two and zero fixture units.
+Summary, mentions and histories kept two, one and zero unread rows respectively, with no reset.
+The combined client passed 674 connector tests. Its cache budget fell from 419 to 414 lines.
+The v7 candidate remains local. No live files, helper state, archive or pairing were changed.
 
 Host preservation passed the scoped repository gate on b4082e79f with 3371 application tests and
 413 static tests. An additional focused run covered 67 checks on projections, changed periods, derived
@@ -139,7 +182,7 @@ The normal startup path remains unchanged. The original release gate still appli
 
 S2 and S5 local proof. 27 server tests and four phone uploader tests passed, including changed bytes with
 matching size, a corrupt manifest-consistent restore, interrupted upload, restart and pairing changes.
-24 feed tests and 51 naming, voice note and export tests passed. No service restart or live verification. The combined voice PR still needs the repository gate and review.
+24 feed tests and 51 naming, voice note and export tests passed. No service restart or live verification. The reviewed voice PR passed the full landing gate and merged as 076967d73.
 
 S1 local proof only. 674 connector tests, 99 server and gate tests, Android wire tests and iOS Release
 simulator build passed. SwiftLint matched after lowering five counts. The full naming scan returned no

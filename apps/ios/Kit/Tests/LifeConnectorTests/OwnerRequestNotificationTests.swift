@@ -27,7 +27,7 @@ import UserNotifications
         #"{"ref":"dec_who","cardVersion":"0000000000000000","pushId":"1111222233334444","group":"name","title":"Who is Nora?","question":"Who is Nora?","asker":"life","options":[{"id":"yes","label":"Yes"}],"clips":[],"likelyPeople":[],"links":[]}"#
     let note = try #require(OwnerRequestNotification.of(pushId: "1111222233334444", inbox: inbox([raw])))
     #expect(note.category == OwnerRequestNotification.whoCategory)
-    let decision = try #require(OwnerRequestNotification.decision(raw))
+    let decision = try #require(OwnerRequestNotification.decodeRequestForOwner(raw))
     #expect(decision.isAboutWho)
     #expect(!OwnerRequestNotification.actions(decision).contains { $0.identifier == OwnerRequestNotification.later })
     #expect(OwnerRequestNotification.answer(OwnerRequestNotification.later, typed: nil, to: decision) == nil)
@@ -53,7 +53,7 @@ import UserNotifications
         OwnerRequestNotification.of(
             pushId: "0123456789abcdef", inbox: inbox([requestForOwnerJSON(pushId: "0123456789abcdef", asker: "life")])))
     #expect(note.subtitle == "Life")
-    #expect(note.thread == "life-decisions")
+    #expect(note.thread == "life-requests-for-owner")
 }
 
 @Test func aCardNoLongerOpenOrAnUnreadableReplyGivesNone() {
@@ -79,7 +79,7 @@ private let options =
 @Test func aCardWithoutADraftOffersOnlyItsOneTapAnswers() throws {
     let decision = try #require(
         OwnerRequestNotification.card(in: [
-            "decision": requestForOwnerJSON(pushId: "0123456789abcdef").replacingOccurrences(
+            "requestForOwner": requestForOwnerJSON(pushId: "0123456789abcdef").replacingOccurrences(
                 of: #""options":[]"#, with: options)
         ]))
     // Send is offered only under a draft; put-offs ("Not yet") collapse into Later; options taking a person open the card.
@@ -109,7 +109,7 @@ private let options =
 
 @Test func aReplyUsesTheRequestWords() throws {
     let decision = try #require(
-        OwnerRequestNotification.card(in: ["decision": requestForOwnerJSON(pushId: "0123456789abcdef")]))
+        OwnerRequestNotification.card(in: ["requestForOwner": requestForOwnerJSON(pushId: "0123456789abcdef")]))
     #expect(
         OwnerRequestNotification.answer(
             OwnerRequestNotification.reply, typed: "After Friday", to: decision)
@@ -124,7 +124,7 @@ private let options =
             == nil)
     let voice = requestForOwnerJSON(pushId: "0123456789abcdef").replacingOccurrences(
         of: #""group":"agent question""#, with: #""group":"voice""#)
-    let named = try #require(OwnerRequestNotification.card(in: ["decision": voice]))
+    let named = try #require(OwnerRequestNotification.card(in: ["requestForOwner": voice]))
     #expect(
         OwnerRequestNotification.answer(
             OwnerRequestNotification.reply, typed: "Maya", to: named)
@@ -132,7 +132,7 @@ private let options =
     // The Watch shows Reply… on every card; on a new matter it would edit the goal, so it gives nothing there.
     let matter = requestForOwnerJSON(pushId: "0123456789abcdef").replacingOccurrences(
         of: #""group":"agent question""#, with: #""group":"new matter""#)
-    let newMatter = try #require(OwnerRequestNotification.card(in: ["decision": matter]))
+    let newMatter = try #require(OwnerRequestNotification.card(in: ["requestForOwner": matter]))
     #expect(
         OwnerRequestNotification.answer(
             OwnerRequestNotification.reply, typed: "Finish by May", to: newMatter) == nil)
@@ -145,7 +145,7 @@ private let drafted = requestForOwnerJSON(
 .replacingOccurrences(of: #""options":[]"#, with: options)
 
 @Test func aDraftsCardOffersSendUnderItsDraftUnlessItAsksWhoItGoesTo() throws {
-    let card = try #require(OwnerRequestNotification.card(in: ["decision": drafted]))
+    let card = try #require(OwnerRequestNotification.card(in: ["requestForOwner": drafted]))
     #expect(
         OwnerRequestNotification.actions(card).map(\.identifier)
             == [OwnerRequestNotification.send, OwnerRequestNotification.reply, OwnerRequestNotification.later])
@@ -160,7 +160,7 @@ private let drafted = requestForOwnerJSON(
             == nil)
     let asking = drafted.replacingOccurrences(
         of: #""draft":"#, with: #""confirm":[\#(requestForOwnerJSON(pushId: "fedcba9876543210"))],"draft":"#)
-    let unsure = try #require(OwnerRequestNotification.card(in: ["decision": asking]))
+    let unsure = try #require(OwnerRequestNotification.card(in: ["requestForOwner": asking]))
     #expect(
         OwnerRequestNotification.actions(unsure).map(\.identifier)
             == [OwnerRequestNotification.reply, OwnerRequestNotification.later])
@@ -218,8 +218,8 @@ private let drafted = requestForOwnerJSON(
     let wire = try #require(
         JSONSerialization.jsonObject(with: Data(wireText("life/read_pending_owner_requests.json").utf8))
             as? [String: Any])
-    let first = try #require((wire["decisions"] as? [[String: Any]])?.first)
-    let body = wire.merging(["decisions": [first.merging(["pushId": "push-1"]) { $1 }], "total": 1]) { $1 }
+    let first = try #require((wire["requestsForOwner"] as? [[String: Any]])?.first)
+    let body = wire.merging(["requestsForOwner": [first.merging(["pushId": "push-1"]) { $1 }], "total": 1]) { $1 }
     let inbox = String(decoding: try JSONSerialization.data(withJSONObject: body), as: UTF8.self)
     let store = MemoryStore(credentials(host: a))
     _ = Stub.session(host: b) { _ in .json(resultMessage(inbox)) }
@@ -250,26 +250,27 @@ private let drafted = requestForOwnerJSON(
         await OwnerRequestNotification.card(
             pushId: "push-1", kept: kept, life: origin.absoluteString, pairedWith: paired
         ) { _ in throw MCPError.unreachable })
-    let ask = RequestThreadItem(decision: card)
+    let ask = RequestThreadItem(requestForOwner: card)
     #expect(ask.ref == "dec_push-1" && ask.isAnswerable)
     #expect(
-        OwnerRequestNotification.decision(kept, pushId: "push-1", life: "https://other.invalid", pairedWith: paired)
+        OwnerRequestNotification.decodeRequestForOwner(
+            kept, pushId: "push-1", life: "https://other.invalid", pairedWith: paired)
             == nil)
 }
 
 @Test func independentNotificationAsksSurviveOfflineUntilAnAuthoritativeRead() throws {
     let a = try #require(
-        OwnerRequestNotification.card(in: ["decision": requestForOwnerJSON(pushId: "aaaaaaaaaaaaaaaa")]))
+        OwnerRequestNotification.card(in: ["requestForOwner": requestForOwnerJSON(pushId: "aaaaaaaaaaaaaaaa")]))
     let b = try #require(
-        OwnerRequestNotification.card(in: ["decision": requestForOwnerJSON(pushId: "bbbbbbbbbbbbbbbb")]))
+        OwnerRequestNotification.card(in: ["requestForOwner": requestForOwnerJSON(pushId: "bbbbbbbbbbbbbbbb")]))
     let first = Date(timeIntervalSince1970: 10)
     let second = first.addingTimeInterval(2)
     var held = PushedCards()
     var scroll = ThreadScroll()
     let empty = try ThreadRead.parsed(#"{"items":[]}"#)
-    held.hold(RequestThreadItem(decision: a), at: first)
+    held.hold(RequestThreadItem(requestForOwner: a), at: first)
     scroll.go(.focus(a.ref))
-    held.hold(RequestThreadItem(decision: b), at: second)
+    held.hold(RequestThreadItem(requestForOwner: b), at: second)
     scroll.go(.focus(b.ref))
     #expect(held.cards.map(\.ref) == [a.ref, b.ref])
     held.reconcile(empty, asked: first.addingTimeInterval(1), scroll: &scroll)
@@ -283,7 +284,7 @@ private let drafted = requestForOwnerJSON(
 @Test func aCachedNotificationFocusIsReconciledLikeAKeptCard() throws {
     let card = requestForOwnerJSON(pushId: "aaaaaaaaaaaaaaaa")
     let cached = try ThreadRead.parsed(
-        #"{"items":[{"kind":"ask","ref":"dec_aaaaaaaaaaaaaaaa","state":"needs_you","isOpen":true,"decision":\#(card)}]}"#
+        #"{"items":[{"kind":"ask","ref":"dec_aaaaaaaaaaaaaaaa","state":"needs_you","isOpen":true,"requestForOwner":\#(card)}]}"#
     )
     let ask = try #require(cached.cards.first)
     let tap = Date(timeIntervalSince1970: 10)
@@ -311,7 +312,7 @@ private let drafted = requestForOwnerJSON(
         with:
             #""options":[{"id":"decline","label":"Decline","icon":"no"},{"id":"approve","label":"Approve","icon":"done"},{"id":"drop","label":"Drop","icon":"drop"},{"id":"wait","label":"Not now","role":"put-off"}]"#
     )
-    let decision = try #require(OwnerRequestNotification.card(in: ["decision": binary]))
+    let decision = try #require(OwnerRequestNotification.card(in: ["requestForOwner": binary]))
     let actions = OwnerRequestNotification.actions(decision)
     #expect(
         actions.map(\.identifier) == [
@@ -321,7 +322,7 @@ private let drafted = requestForOwnerJSON(
     #expect(actions.count == 4)
 
     // Draft cards keep Send, skip put-offs ("Not yet"), and still include Reply… and Later.
-    let draftCard = try #require(OwnerRequestNotification.card(in: ["decision": drafted]))
+    let draftCard = try #require(OwnerRequestNotification.card(in: ["requestForOwner": drafted]))
     let draftActions = OwnerRequestNotification.actions(draftCard)
     #expect(
         draftActions.map(\.identifier) == [
@@ -333,7 +334,7 @@ private let drafted = requestForOwnerJSON(
         of: #""draft":"#,
         with: #""revision":{"at":"2026-12-06T10:00:00Z","words":"Shorter","state":"redoing"},"draft":"#
     )
-    let redoing = try #require(OwnerRequestNotification.card(in: ["decision": redoingJson]))
+    let redoing = try #require(OwnerRequestNotification.card(in: ["requestForOwner": redoingJson]))
     #expect(!OwnerRequestNotification.actions(redoing).map(\.identifier).contains(OwnerRequestNotification.send))
     #expect(
         OwnerRequestNotification.answer(
@@ -345,7 +346,7 @@ private let drafted = requestForOwnerJSON(
         of: #""options":[]"#,
         with: #""options":[{"id":"drop","label":"Drop","icon":"drop"}]"#
     )
-    let dropCard = try #require(OwnerRequestNotification.card(in: ["decision": droppable]))
+    let dropCard = try #require(OwnerRequestNotification.card(in: ["requestForOwner": droppable]))
     let dropAction = try #require(OwnerRequestNotification.actions(dropCard).first)
     #expect(dropAction.identifier == "option:drop")
     #expect(dropAction.options.contains(.destructive))
@@ -361,7 +362,7 @@ private let drafted = requestForOwnerJSON(
     let note = try #require(
         OwnerRequestNotification.of(pushId: "0123456789abcdef", inbox: inbox([json])))
     #expect(note.body.contains("Line one\nLine two\nLine three"))
-    let card = try #require(OwnerRequestNotification.card(in: ["decision": note.card]))
+    let card = try #require(OwnerRequestNotification.card(in: ["requestForOwner": note.card]))
     #expect(card.draft?.quoted?.text == "Line one\nLine two\nLine three")
     #expect(
         OwnerRequestNotification.actions(card).map(\.identifier) == [
@@ -374,8 +375,8 @@ private let drafted = requestForOwnerJSON(
     let now = Date(timeIntervalSince1970: 1_796_544_000)  // 2026-12-06 08:00:00Z
     let tonightJson = requestForOwnerJSON(pushId: "0123456789abcdef", extra: #","deadline":"2026-12-06T20:00:00Z""#)
     let tomorrowJson = requestForOwnerJSON(pushId: "0123456789abcdef", extra: #","deadline":"2026-12-07T09:00:00Z""#)
-    let tonight = try #require(OwnerRequestNotification.card(in: ["decision": tonightJson]))
-    let tomorrow = try #require(OwnerRequestNotification.card(in: ["decision": tomorrowJson]))
+    let tonight = try #require(OwnerRequestNotification.card(in: ["requestForOwner": tonightJson]))
+    let tomorrow = try #require(OwnerRequestNotification.card(in: ["requestForOwner": tomorrowJson]))
     #expect(tonight.isDeadlineToday(now: now, calendar: cal))
     #expect(!tomorrow.isDeadlineToday(now: now, calendar: cal))
 }
@@ -390,7 +391,7 @@ private let drafted = requestForOwnerJSON(
         with:
             #""options":[{"id":"paid","label":"I’ve paid","looks":true},{"id":"snooze","label":"Later","role":"put-off"}]"#
     )
-    let payment = try #require(OwnerRequestNotification.card(in: ["decision": paymentJson]))
+    let payment = try #require(OwnerRequestNotification.card(in: ["requestForOwner": paymentJson]))
     #expect(payment.needsFoot == "Seen 240 EUR to Studio Nord on 5 Dec")
     #expect(payment.options[1].isPutOff)
     #expect(!payment.options[0].isPutOff)
@@ -409,7 +410,7 @@ private let drafted = requestForOwnerJSON(
             of: #""options":[]"#,
             with: #""options":[{"id":"paid","label":"I’ve paid","looks":true}]"#
         )
-    let tapPayment = try #require(OwnerRequestNotification.card(in: ["decision": tapPaymentJson]))
+    let tapPayment = try #require(OwnerRequestNotification.card(in: ["requestForOwner": tapPaymentJson]))
     #expect(
         OwnerRequestNotification.actions(tapPayment).map(\.identifier) == [
             OwnerRequestNotification.reply, OwnerRequestNotification.later,
@@ -424,7 +425,7 @@ private let drafted = requestForOwnerJSON(
             of: #""options":[]"#,
             with: #""options":[{"id":"at-mac","label":"I’m at my Mac","looks":true}]"#
         )
-    let access = try #require(OwnerRequestNotification.card(in: ["decision": accessJson]))
+    let access = try #require(OwnerRequestNotification.card(in: ["requestForOwner": accessJson]))
     #expect(
         OwnerRequestNotification.actions(access).map(\.identifier)
             == ["option:at-mac", OwnerRequestNotification.reply, OwnerRequestNotification.later])
@@ -441,7 +442,7 @@ private let drafted = requestForOwnerJSON(
             with:
                 #""options":[{"id":"media","label":"TV, video or music"},{"id":"ambient","label":"Background voice"}]"#
         )
-    let voice = try #require(OwnerRequestNotification.card(in: ["decision": voiceJson]))
+    let voice = try #require(OwnerRequestNotification.card(in: ["requestForOwner": voiceJson]))
     #expect(OwnerRequestNotification.actions(voice).isEmpty)
 
     // Name card Organization requires the create sheet in the app; never offer or dispatch from a notification.
@@ -452,7 +453,7 @@ private let drafted = requestForOwnerJSON(
             with:
                 #""options":[{"id":"who","label":"Name","takes":"person or name"},{"id":"organization","label":"Organization","role":"organization"}]"#
         )
-    let nameCard = try #require(OwnerRequestNotification.card(in: ["decision": nameJson]))
+    let nameCard = try #require(OwnerRequestNotification.card(in: ["requestForOwner": nameJson]))
     #expect(OwnerRequestNotification.actions(nameCard).isEmpty)
     #expect(
         OwnerRequestNotification.answer(
@@ -465,7 +466,7 @@ private let drafted = requestForOwnerJSON(
         with:
             #""isPlan":true,"plan":[{"text":"Follow up with the landlord","by":"agent","when":"Friday"}],"draft":"#
     )
-    let mixed = try #require(OwnerRequestNotification.card(in: ["decision": mixedJson]))
+    let mixed = try #require(OwnerRequestNotification.card(in: ["requestForOwner": mixedJson]))
     #expect(mixed.draft != nil)
     #expect(mixed.planSteps.count == 1)
     #expect(
@@ -507,10 +508,10 @@ private let drafted = requestForOwnerJSON(
     #expect(LifeRefPage("person:maya/now") == .profile)
     #expect(LifeRefPage.profileRef(of: "person:maya/now") == "person:maya")
     #expect(LifeRefPage("person:maya", hasHeldAsk: true) == .ask)
-    // Explicit `kind=decision` (every server card deep link) opens `.ask` even on cold launch (`hasHeldAsk: false`),
+    // Explicit `kind=requestForOwner` (every server card deep link) opens `.ask` even on cold launch (`hasHeldAsk: false`),
     // including guessed-person and new-matter cards whose refs look like people or matters.
-    #expect(LifeRefPage("person:inf_kit", kind: "decision", hasHeldAsk: false) == .ask)
-    #expect(LifeRefPage("matter_aaaaaaaaaaaa", kind: "decision", hasHeldAsk: false) == .ask)
+    #expect(LifeRefPage("person:inf_kit", kind: "requestForOwner", hasHeldAsk: false) == .ask)
+    #expect(LifeRefPage("matter_aaaaaaaaaaaa", kind: "requestForOwner", hasHeldAsk: false) == .ask)
     #expect(LifeRefPage("matter_0123456789ab") == .matter)
     // Slash-containing server ask refs stay `.ask`, while paginated evidence paths route directly to `.evidence`.
     #expect(LifeRefPage("fix:signed-out/line") == .ask)
@@ -675,7 +676,7 @@ private let drafted = requestForOwnerJSON(
         pushId: "0123456789abcdef",
         extra: #","lifeLinks":[{"ref":"obs_0123456789ab","kind":"matter"}]"#
     )
-    let linked = try #require(OwnerRequestNotification.card(in: ["decision": linkedJson]))
+    let linked = try #require(OwnerRequestNotification.card(in: ["requestForOwner": linkedJson]))
     #expect(linked.linkKind(for: "obs_0123456789ab") == "matter")
     #expect(LifeRefPage("obs_0123456789ab", kind: linked.linkKind(for: "obs_0123456789ab")) == .matter)
     #expect(OwnerRequestNotification.deepLink(ref: "", life: originA, client: "client-a") == nil)
@@ -684,8 +685,8 @@ private let drafted = requestForOwnerJSON(
     let newMatterJson = requestForOwnerJSON(
         pushId: "0123456789abcdef",
         extra: #","goal":"Renew the apartment lease before June","context":"Check the current notice period first.""#
-    ).replacingOccurrences(of: #""group":"decision""#, with: #""group":"new matter""#)
-    let newMatter = try #require(OwnerRequestNotification.card(in: ["decision": newMatterJson]))
+    ).replacingOccurrences(of: #""group":"agent question""#, with: #""group":"new matter""#)
+    let newMatter = try #require(OwnerRequestNotification.card(in: ["requestForOwner": newMatterJson]))
     #expect(newMatter.goal == "Renew the apartment lease before June")
     #expect(newMatter.contextBeyond([newMatter.title, newMatter.question]) == "Check the current notice period first.")
 }

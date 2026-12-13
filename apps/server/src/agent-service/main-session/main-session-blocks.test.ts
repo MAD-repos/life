@@ -46,9 +46,9 @@ const threadHolding = (
 beforeEach(() => {
   t = setup();
   t.agentService.runtimes = { claude: t.fake.runtime };
-  setSettings({ desk: { defaultRuntime: "claude", runtimes: {} } });
+  setSettings({ agentService: { defaultRuntime: "claude", runtimes: {} } });
 });
-afterAll(() => setSettings({ desk: null }));
+afterAll(() => setSettings({ agentService: null }));
 
 test("the main session receives the gallery's exact text for every answer block", () => {
   for (const [kind, block] of Object.entries(BLOCKS)) {

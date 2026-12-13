@@ -160,7 +160,7 @@ export function registeredAgentToolServer(
 ) {
   const server = lifeServerOf(
     "registered-agent-tools",
-    new McpServer({ name: "desk", version: "1" })
+    new McpServer({ name: "agent_service", version: "1" })
   );
   const role = agentToolRoleOf(agentOf(agentService.db, id));
   const agentTool = ({

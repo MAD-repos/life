@@ -126,14 +126,14 @@ test("a `confirm` setting needs his yes; a `leaves` one is typed only, and needs
 });
 
 test("a switch keeps its part: the agent service off and on again, the connector off keeps its address, an add-on's part goes with it", async (): Promise<void> => {
-  await set("desk", true);
-  expect(readSettings().desk).toStrictEqual({ runtimes: {} });
-  await set("desk.defaultRuntime", "codex");
-  await set("desk.defaultRuntime", null);
+  await set("agentService", true);
+  expect(readSettings().agentService).toStrictEqual({ runtimes: {} });
+  await set("agentService.defaultRuntime", "codex");
+  await set("agentService.defaultRuntime", null);
   // The agent service stays on with nothing else set.
-  expect(readSettings().desk).toStrictEqual({ runtimes: {} });
-  await set("desk", false);
-  expect(readSettings().desk).toMatchObject({ off: true });
+  expect(readSettings().agentService).toStrictEqual({ runtimes: {} });
+  await set("agentService", false);
+  expect(readSettings().agentService).toMatchObject({ off: true });
   await set("connector", false);
   expect(readSettings().connector).toStrictEqual({
     ...BEFORE.connector,
@@ -212,9 +212,9 @@ test("settings-reset-widening-needs-yes: a reset that widens what leaves needs h
   expect(readSettings().engine).toBeUndefined();
   // Already its default: nothing widens.
   await typed("engine", null);
-  await set("desk", true);
-  await set("desk.webSearch", ["brave"]);
-  await expect(typed("desk.webSearch", null)).rejects.toThrow(
+  await set("agentService", true);
+  await set("agentService.webSearch", ["brave"]);
+  await expect(typed("agentService.webSearch", null)).rejects.toThrow(
     '"Are you sure?"'
   );
   await set("pastCalendar", { account: "ada@example.com", calendar: "Life" });
@@ -234,7 +234,7 @@ test("destructiveSettingChangesConfirm: service-disable settings including conne
     "backup",
     "connector",
     "connector.origin",
-    "desk",
+    "agentService",
     "transcription",
     "todoList",
     "mail",
@@ -267,7 +267,7 @@ test("destructiveSettingChangesConfirm: service-disable settings including conne
       `${key} already off`
     ).toBe(def.rules.includes("confirm"));
   }
-  const agentService = settingDefinitionOf("desk");
+  const agentService = settingDefinitionOf("agentService");
   if (!agentService) {
     throw new Error("Missing agent service setting");
   }
@@ -378,7 +378,9 @@ test("readSettingsView omits macStep when the step is absent on this platform (s
 });
 
 test("settings-single-read: readSettingsView reads settings.json once per call and scopes profile and agentPostRepos to their sections", async (): Promise<void> => {
-  setSettings({ desk: { agentPostRepos: ["acme/site"], runtimes: {} } });
+  setSettings({
+    agentService: { agentPostRepos: ["acme/site"], runtimes: {} },
+  });
   const reads = spyOn(fs, "readFileSync");
   try {
     const whole = await readSettingsView({}, async () => new Map());
@@ -410,14 +412,14 @@ test("settings-single-read: readSettingsView reads settings.json once per call a
 });
 
 test("settings-child-off-switch: child writes refuse while their switch is off, and mail is one composite write", async (): Promise<void> => {
-  await set("desk", false);
-  await expect(set("desk.defaultRuntime", "codex")).rejects.toThrow(
-    "Not done: `desk` is off"
+  await set("agentService", false);
+  await expect(set("agentService.defaultRuntime", "codex")).rejects.toThrow(
+    "Not done: `agentService` is off"
   );
-  await expect(set("desk.defaultRuntime", null)).rejects.toThrow(
-    "Not done: `desk` is off"
+  await expect(set("agentService.defaultRuntime", null)).rejects.toThrow(
+    "Not done: `agentService` is off"
   );
-  expect(readSettings().desk).toMatchObject({ off: true });
+  expect(readSettings().agentService).toMatchObject({ off: true });
 
   await set("connector", false);
   await expect(set("connector.origin", "https://life.example")).rejects.toThrow(
@@ -549,12 +551,12 @@ test("structured-settings-editors: mail and every composite value exposes editab
     "pastCalendar",
     "payments.payWith",
     "deviceNames",
-    "desk.roleRuntimes",
-    "desk.runtimes",
-    "desk.claudeLogin",
+    "agentService.roleRuntimes",
+    "agentService.runtimes",
+    "agentService.claudeLogin",
     "personal.histories",
-    "desk.t3Seat",
-    "desk.lifeWork",
+    "agentService.t3Seat",
+    "agentService.lifeWork",
   ]) {
     expect(view.settings.find((s) => s.key === key)?.control).toMatchObject({
       editor: { kind: expect.any(String) },
@@ -618,8 +620,8 @@ test("settings-unreachable-voice-is-unavailable-not-changed", async (): Promise<
 });
 
 test("settings-switches-preserve-config: pause/resume retains every configured service field and legacy input", async (): Promise<void> => {
-  const { desk: agentService } = SettingsSchema.parse({
-    desk: {
+  const { agentService } = SettingsSchema.parse({
+    agentService: {
       agentPostRepos: ["sample/repo"],
       agentsRepo: "/tmp/agents",
       claudeApp: "/Applications/Example.app",
@@ -637,19 +639,21 @@ test("settings-switches-preserve-config: pause/resume retains every configured s
     },
   });
   setSettings({
+    agentService,
     backup: { password: "printf test", repository: "/tmp/restic" },
     connector: { origin: "https://kept.example.test" },
-    desk: agentService,
   });
   const configured = readSettings();
-  async function cycle(key: "desk" | "backup" | "connector") {
+  async function cycle(key: "agentService" | "backup" | "connector") {
     await set(key, false);
     const paused = readSettings();
     expect(paused[key]).toStrictEqual({ ...configured[key], off: true });
     expect(
-      { backup: isBackupOn, connector: isConnectorOn, desk: isAgentServiceOn }[
-        key
-      ](paused)
+      {
+        agentService: isAgentServiceOn,
+        backup: isBackupOn,
+        connector: isConnectorOn,
+      }[key](paused)
     ).toBe(false);
     expect(
       (await readSettingsView({ key }, async () => new Map())).settings[0]
@@ -664,7 +668,7 @@ test("settings-switches-preserve-config: pause/resume retains every configured s
     await set(key, true);
     expect(readSettings()[key]).toStrictEqual(configured[key]);
   }
-  await cycle("desk");
+  await cycle("agentService");
   await cycle("backup");
   await cycle("connector");
   expect(SettingsSchema.parse({ connector: false }).connector).toStrictEqual({

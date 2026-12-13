@@ -7,7 +7,7 @@ import { CONTEST_WAIT, openCardsByChat } from "./draft-contest";
 import { deliveredAtOf } from "./owner-request-delivery";
 import { askRevision } from "./owner-request-revision";
 import { submitOwnerRequest } from "./submit-owner-request";
-import { DECISIONS } from "./submitted-request-events";
+import { OWNER_REQUESTS } from "./submitted-request-events";
 import { settledBetween } from "./submitted-request-state";
 import { agentQuestionsNow } from "./submitted-requests";
 
@@ -44,12 +44,12 @@ const card = (agent: string, over = {}) => ({
   ...over,
 });
 const ask = (agent: string, at = NOW, over = {}) =>
-  submitOwnerRequest("desk", card(agent, over), at, readChat);
+  submitOwnerRequest("agent_service", card(agent, over), at, readChat);
 const of = (id: string, at = NOW) =>
   agentQuestionsNow(at).find((d) => d.id === id);
 
-beforeEach(() => rmSync(DECISIONS, { force: true }));
-afterEach(() => rmSync(DECISIONS, { force: true }));
+beforeEach(() => rmSync(OWNER_REQUESTS, { force: true }));
+afterEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 
 test("a draft into a chat another agent's open card holds waits on it, out of his inbox, and says until when", async () => {
   const held = await ask(HOLDER);
@@ -71,7 +71,7 @@ test("the holder yields: once its card is withdrawn, the waiting card is asked",
   const held = await ask(HOLDER);
   const waiting = await ask(ASKER);
   await submitOwnerRequest(
-    "desk",
+    "agent_service",
     { agent: HOLDER, why: "yours says it", withdraw: held.id },
     later(MIN)
   );
@@ -83,7 +83,7 @@ test("the holder keeps: the waiting card waits past 10 minutes, until the held c
   const held = await ask(HOLDER);
   const waiting = await ask(ASKER);
   await submitOwnerRequest(
-    "desk",
+    "agent_service",
     { agent: HOLDER, keep: waiting.id, why: "mine answers first" },
     later(MIN)
   );
@@ -93,7 +93,7 @@ test("the holder keeps: the waiting card waits past 10 minutes, until the held c
   });
   // Its own asker may still withdraw it.
   await submitOwnerRequest(
-    "desk",
+    "agent_service",
     { agent: ASKER, why: "fine", withdraw: waiting.id },
     later(2 * MIN)
   );
@@ -118,10 +118,10 @@ test("the holder merges: one card for both withdraws its own, and the waiting ca
   expect(settledBetween(list, NOW, later(2 * MIN)).map((d) => d.id)).toEqual([
     waiting.id,
   ]);
-  // One `decision.withdrawn` line for each card the merge withdrew.
+  // One `requestForOwner.withdrawn` line for each card the merge withdrew.
   const withdrawn = logEvents(
     logFileOf(clock().toISOString()),
-    "decision.withdrawn"
+    "requestForOwner.withdrawn"
   ).filter((l) => l.id === held.id || l.id === waiting.id);
   expect(withdrawn.map((l) => [l.id, l.by])).toEqual([
     [held.id, "merge"],
@@ -185,7 +185,7 @@ test("a card asked while his Send of the held card runs waits on it; a merged ca
     via: "connector",
   });
   expect(during).toBe(`waiting on ${held.id}`);
-  rmSync(DECISIONS);
+  rmSync(OWNER_REQUESTS);
   const a = await ask(HOLDER);
   const w = await ask(ASKER);
   const m = await ask(HOLDER, later(MIN), { merges: w.id });
@@ -212,10 +212,10 @@ test("three askers in turn: his Send withdraws every other open card into the ch
   for (const id of [a.id, b.id]) {
     expect(list.find((d) => d.id === id)?.withdrawn?.replacedBy).toBe(c.id);
   }
-  // One `decision.withdrawn` line for each card his Send withdrew.
+  // One `requestForOwner.withdrawn` line for each card his Send withdrew.
   const logged = logEvents(
     logFileOf(clock().toISOString()),
-    "decision.withdrawn"
+    "requestForOwner.withdrawn"
   ).filter((l) => l.id === a.id || l.id === b.id);
   expect(logged.map((l) => [l.id, l.by]).sort()).toEqual(
     [
@@ -255,7 +255,7 @@ test("a redraft replaces only its own asker's card at once; never another's, so 
   ).rejects.toThrow(`${other.id} already waits to ask`);
   expect(of(held.id, later(4 * MIN))?.state).toBe("open");
   await submitOwnerRequest(
-    "desk",
+    "agent_service",
     { agent: ASKER, why: "made up", withdraw: other.id },
     later(5 * MIN)
   );
@@ -283,7 +283,7 @@ test("a card waiting on one he asked to change waits on its revision: its holder
   const second = await revise(first.id, later(3 * MIN));
   expect(of(second.id, later(5 * MIN))?.state).toBe("open");
   await submitOwnerRequest(
-    "desk",
+    "agent_service",
     { agent: HOLDER, keep: waiting.id, why: "mine answers first" },
     later(5 * MIN)
   );

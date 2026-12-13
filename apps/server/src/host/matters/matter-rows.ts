@@ -107,8 +107,8 @@ export async function readPeopleAndOrganizations(
   const read = await readPerson(name, o, async () => {
     const { checks, rows } = await readRowsAndChecksNow();
     return {
-      decisions: checks.map(checkWithEventZones),
       matters: rows.matters,
+      requestsForOwner: checks.map(checkWithEventZones),
     };
   });
   const isNoOne = typeof read === "object" && "noOne" in read;

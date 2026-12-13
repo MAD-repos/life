@@ -91,7 +91,7 @@ test("an agent's 51st open assignment is read and woken like its first", async (
   const opened = Array.from({ length: 51 }, (_, i) =>
     openAssignment(agentService, id, {
       matter: `obs_test_${i}`,
-      openedBy: "desk",
+      openedBy: "agent_service",
     })
   );
   const last = opened.at(-1) ?? "";
@@ -134,7 +134,7 @@ test("a card whose owner row never committed stays with the assignment that aske
     title: "a test",
   });
   seeding(agentService.db).run(
-    "delete from decision_owner where decision_id = ?",
+    "delete from request_owner where request_id = ?",
     [asked.id]
   );
   const card = agentQuestionsNow().find((d) => d.id === asked.id);
@@ -185,7 +185,7 @@ test("a fold onto an agent leaves its own older card on its own assignment", asy
       });
       // Asked before the agent service kept owners.
       seeding(agentService.db).run(
-        "delete from decision_owner where decision_id = ?",
+        "delete from request_owner where request_id = ?",
         [id]
       );
       const card = { agent: worker, id };
@@ -352,7 +352,7 @@ test("a folded card opens its holder's session now, or none: never a session it 
     openedBy: "owner",
   });
   seeding(agentService.db).run(
-    "insert into decision_owner (decision_id, assignment_id) values (?, ?)",
+    "insert into request_owner (request_id, assignment_id) values (?, ?)",
     ["dec_test_fold", held]
   );
   // The asker's session was replaced since it asked (its old link stays on its cards).
@@ -429,7 +429,7 @@ test("a card goes on any matter its agent holds, filed under the assignment hold
       );
       const onB = openAssignment(agentService, worker, {
         matter: b,
-        openedBy: "desk",
+        openedBy: "agent_service",
       });
       const other = standing(agentService);
       const onD = assignmentOf(

@@ -96,14 +96,14 @@ test("the set follows the answer: a command no longer named is stopped, a new on
   answer.supervised = [
     ["archive"],
     ["watch"],
-    ["desk"],
+    ["agent-service"],
     ["voice", "run", "server"],
   ];
   await supervisor.reconcile();
   expect(started).toEqual([
     ["archive"],
     ["watch"],
-    ["desk"],
+    ["agent-service"],
     ["voice", "run", "server"],
   ]);
   expect(stopped).toEqual([]);

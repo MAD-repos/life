@@ -28,7 +28,7 @@ import Wire
         #"""
         {"sections":[],"settings":[],"macSteps":[{"id":"a","label":"A","section":"ai"},
         {"id":"b","label":"B","section":"ai","status":"waiting"}],
-        "pairedApps":[{"client":"c1","name":"Phone","isPhone":true},{"client":"c2","name":"Desk","agent":"agt_1","isPhone":false}]}
+        "pairedApps":[{"client":"c1","name":"Phone","isPhone":true},{"client":"c2","name":"Agent service","agent":"agt_1","isPhone":false}]}
         """#)
     #expect(view.macSteps.map(\.status) == [.unknown, .waiting])
     #expect(!view.needsMac("ai"))

@@ -68,7 +68,7 @@ const serveRelay = (send: Pusher) =>
       expect(rest).toEqual({});
       const answer = await send(token, Push.parse(push));
       return new Response(answer.body, {
-        headers: answer.apnsId ? { "apns-id": answer.apnsId } : {},
+        headers: answer.apnsId?.length ? { "apns-id": answer.apnsId } : {},
         status: answer.status,
       });
     },
@@ -175,7 +175,7 @@ test("a notice's APNs answer is recorded with Life's push id", async () => {
   await phoneNotice(
     env.db,
     push
-  )({ kind: "decision.new", level: "time-sensitive", pushId: PUSH_ID });
+  )({ kind: "requestForOwner.new", level: "time-sensitive", pushId: PUSH_ID });
   const res = await appWith(push).request(
     `/events?since=${new Date(Date.now() - 60_000).toISOString()}`,
     { headers: { Authorization: `Bearer ${OWNER_TOKEN}` } }
@@ -183,7 +183,7 @@ test("a notice's APNs answer is recorded with Life's push id", async () => {
   const seen = (await res.json()) as { fields: object; name: string }[];
   expect(seen.find((e) => e.name === "apns.sent")?.fields).toMatchObject({
     about: "notice",
-    kind: "decision.new",
+    kind: "requestForOwner.new",
     pushId: PUSH_ID,
     reason: "DeviceTokenNotForTopic",
     status: 400,
@@ -305,24 +305,28 @@ test("every kind's push: the words, the category, and no id or word of ours besi
   const headers = (push: Push) => apnsRequestOf(push, TOPIC).headers;
   // A card names its id, can be rewritten by the phone, and joins Life's thread.
   expect(
-    payload({ kind: "decision.new", level: "active", pushId: PUSH_ID })
+    payload({ kind: "requestForOwner.new", level: "active", pushId: PUSH_ID })
   ).toEqual({
     aps: {
       alert: {
         body: "Tap to see what it asks.",
         title: "Life needs your answer",
       },
-      category: "life.decision",
+      category: "life.requestForOwner",
       "interruption-level": "active",
       "mutable-content": 1,
       sound: "default",
-      "thread-id": "life-decisions",
+      "thread-id": "life-requests-for-owner",
     },
-    kind: "decision.new",
+    kind: "requestForOwner.new",
     pushId: PUSH_ID,
   });
   expect(
-    headers({ kind: "decision.new", level: "time-sensitive", pushId: PUSH_ID })
+    headers({
+      kind: "requestForOwner.new",
+      level: "time-sensitive",
+      pushId: PUSH_ID,
+    })
   ).toEqual({
     "apns-collapse-id": PUSH_ID,
     "apns-priority": "10",
@@ -404,7 +408,9 @@ test("every kind's push: the words, the category, and no id or word of ours besi
     "apns-topic": TOPIC,
   });
   // Background: the ids of what left his inbox, or that what waits is ready.
-  expect(payload({ kind: "decisions.removed", removed: [PUSH_ID] })).toEqual({
+  expect(
+    payload({ kind: "requestsForOwner.removed", removed: [PUSH_ID] })
+  ).toEqual({
     aps: { "content-available": 1 },
     removed: [PUSH_ID],
   });
@@ -413,7 +419,7 @@ test("every kind's push: the words, the category, and no id or word of ours besi
     voice: "processing",
   });
   for (const background of [
-    { kind: "decisions.removed", removed: [PUSH_ID] },
+    { kind: "requestsForOwner.removed", removed: [PUSH_ID] },
     { kind: "voice.ready" },
   ] as Push[]) {
     expect(headers(background)).toEqual({
@@ -427,26 +433,35 @@ test("every kind's push: the words, the category, and no id or word of ours besi
 test("the route takes a kind and its id, and refuses any word or a badge", async () => {
   const app = appWith(pusher());
   // With no phone to reach, the push is stored and said unsent (#2603).
-  const unsent = await post(app, { kind: "decision.new", pushId: PUSH_ID });
+  const unsent = await post(app, {
+    kind: "requestForOwner.new",
+    pushId: PUSH_ID,
+  });
   expect(await unsent.json()).toEqual({
     reason: "no_token",
     sent: false,
     stored: true,
   });
   storePushToken(env.db, PUSH_TOKEN);
-  const taken = await post(app, { kind: "decision.new", pushId: PUSH_ID });
+  const taken = await post(app, {
+    kind: "requestForOwner.new",
+    pushId: PUSH_ID,
+  });
   expect(taken.status).toBe(200);
   expect(await taken.json()).toEqual({ sent: true, stored: true });
-  expect(sentBody()).toMatchObject({ kind: "decision.new", pushId: PUSH_ID });
+  expect(sentBody()).toMatchObject({
+    kind: "requestForOwner.new",
+    pushId: PUSH_ID,
+  });
   const refused = await Promise.all(
     [
       { body: "It reached its agent.", title: "Orbit heard you" },
       { badge: 1 },
-      { kind: "decision.new", pushId: PUSH_ID, title: "Life" },
-      { kind: "decision.new", pushId: "Kit's card" },
+      { kind: "requestForOwner.new", pushId: PUSH_ID, title: "Life" },
+      { kind: "requestForOwner.new", pushId: "Kit's card" },
       { kind: "card.added", pushId: PUSH_ID },
       { kind: "voice.waiting", level: "active" },
-      { kind: "decisions.removed", removed: [] },
+      { kind: "requestsForOwner.removed", removed: [] },
     ].map(async (bad) => (await post(app, bad)).status)
   );
   expect(refused).toEqual([400, 400, 400, 400, 400, 400, 400]);
@@ -487,7 +502,10 @@ test("apnsPusher retries transient transport failures up to twice and never retr
       return Promise.resolve();
     }
   );
-  const ok = await flaky(PUSH_TOKEN, { kind: "decision.new", pushId: PUSH_ID });
+  const ok = await flaky(PUSH_TOKEN, {
+    kind: "requestForOwner.new",
+    pushId: PUSH_ID,
+  });
   expect(ok.status).toBe(200);
   expect(attempts).toBe(3);
   expect(delays).toEqual([250, 750]);
@@ -511,7 +529,10 @@ test("apnsPusher retries transient transport failures up to twice and never retr
     },
     () => Promise.resolve()
   );
-  const res = await gone(PUSH_TOKEN, { kind: "decision.new", pushId: PUSH_ID });
+  const res = await gone(PUSH_TOKEN, {
+    kind: "requestForOwner.new",
+    pushId: PUSH_ID,
+  });
   expect(res.status).toBe(410);
   expect(goneAttempts).toBe(1);
 });

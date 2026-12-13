@@ -24,7 +24,7 @@ import {
 } from "../people/at-organization";
 import { withNetworkIdentities } from "../people/network-identity";
 import { samePersonAsksOf, samePersonPairOf } from "../people/same-person";
-import { decisionSubjectOf } from "../people/voice-guesses";
+import { requestSubjectOf } from "../people/voice-guesses";
 import type { OpeningPart } from "../reads/opening-part";
 import { inboxOrderOf, openingPartOf } from "../reads/opening-part";
 import { rankContextOf, rankedMattersOf } from "../reads/read-open-items";
@@ -94,7 +94,7 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
   /** Every open request, but one he deleted what it rests on (`deletionsOf`: its own ref or its step); one on a matter step leaves once the matters holding it have all ended (a step no matter holds now, after a re-group, keeps it). */
   "agent question": (c) => {
     const access = readAccessStatuses();
-    return c.decisions
+    return c.requestsForOwner
       .filter(
         (d) =>
           !isHiddenByDeletion(c.deleted, d) &&
@@ -372,11 +372,11 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
   "your move": (c) => ownerStepRequestsOf(c, c.offered),
 };
 
-/** The subjects (`decisionSubjectOf`) of Life's own questions he said are not worth asking (`decision-dismissed`): never asked again, a voice group's after a new recording too. */
+/** The subjects (`requestSubjectOf`) of Life's own questions he said are not worth asking (`decision-dismissed`): never asked again, a voice group's after a new recording too. */
 const readDismissedChecks = () =>
   new Set(
     readCorrections().flatMap((c) =>
-      c.kind === "decision-dismissed" ? [decisionSubjectOf(c.ref)] : []
+      c.kind === "decision-dismissed" ? [requestSubjectOf(c.ref)] : []
     )
   );
 
@@ -393,7 +393,7 @@ export const requestsForOwnerOf = (
       .flatMap((build) => build(c))
       // One of Life's own questions he dismissed is never asked again.
       .filter(
-        ({ check }) => !inputs.dismissedChecks.has(decisionSubjectOf(check.ref))
+        ({ check }) => !inputs.dismissedChecks.has(requestSubjectOf(check.ref))
       )
       .map(
         ({
@@ -515,7 +515,7 @@ const inboxCache = new BoundedCache<
 const checksKeyOf = (
   held: HeldRead | null,
   voices: RequestInputs["voices"],
-  decisions: readonly SubmittedRequestForOwner[],
+  requestsForOwner: readonly SubmittedRequestForOwner[],
   holders: RequestHoldersById,
   fixes: readonly Fix[],
   contactStores: readonly string[]
@@ -526,7 +526,11 @@ const checksKeyOf = (
     // His Contacts, which the at organization cards read (`readAtOrganizationPairs`).
     matterBookStampOf([...CHECKS_READ, ...contactStores]),
     dayNow(),
-    decisions.map((d) => [d.id, d.revision?.at ?? "", d.draft?.text ?? ""]),
+    requestsForOwner.map((d) => [
+      d.id,
+      d.revision?.at ?? "",
+      d.draft?.text ?? "",
+    ]),
     held && [held.stamp, holders],
     voices,
   ]);
@@ -540,13 +544,13 @@ export async function ownerRequestsAndKeyNow(
   const today = dayNow();
   const fixes = fixesNow(budget, today);
   const voices = await readVoicesScoped(await readNamingQueue());
-  const decisions = readOpenSubmittedRequests();
-  const holders = held?.cardHolders?.(decisions) ?? {};
+  const requestsForOwner = readOpenSubmittedRequests();
+  const holders = held?.cardHolders?.(requestsForOwner) ?? {};
   const contactStores = readContactStores();
   const key = checksKeyOf(
     held,
     voices,
-    decisions,
+    requestsForOwner,
     holders,
     fixes,
     contactStores
@@ -580,8 +584,8 @@ export async function ownerRequestsAndKeyNow(
     waiting,
     held,
     voices,
-    decisions.map((d) => ({ ...d, ...holders[d.id] })),
-    decisions,
+    requestsForOwner.map((d) => ({ ...d, ...holders[d.id] })),
+    requestsForOwner,
     fixes,
     contactStores
   );
@@ -616,7 +620,7 @@ async function readChecks(
   waiting: ReadonlySet<string>,
   held: HeldRead | null,
   voices: RequestInputs["voices"],
-  decisions: RequestInputs["decisions"],
+  requestsForOwner: RequestInputs["requestsForOwner"],
   openCards: SubmittedRequestForOwner[],
   fixes: readonly Fix[],
   contactStores: readonly string[]
@@ -645,7 +649,7 @@ async function readChecks(
   const checks = requestsForOwnerOf({
     ...ask,
     atOrganizations: readContactsScoped(people, contactStores),
-    decisions,
+    requestsForOwner,
     deleted: deletionsNow().refs,
     dismissed: readDismissedMatterIds(),
     dismissedChecks: readDismissedChecks(),
@@ -667,7 +671,7 @@ async function readChecks(
     matterRank: new Map(
       rankedMattersOf(matters.filter(isAwaitingHisWord), people.nameOf, today, {
         ...rankContextOf(people),
-        decisions,
+        requestsForOwner,
       }).map((v, i) => [v.id, i])
     ),
     matters,

@@ -13,7 +13,7 @@ import {
 import type { Descriptor, SendPath } from "../../sources/shared/contract";
 import { resolveDraft } from "../owner-requests/draft-ask";
 import { submitOwnerRequest } from "../owner-requests/submit-owner-request";
-import { DECISIONS } from "../owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../owner-requests/submitted-request-events";
 import { CORRECTIONS } from "../store/memory-paths";
 import type { MessageDraft } from "./draft";
 import { forwardDigestOf } from "./draft";
@@ -243,7 +243,7 @@ test("an edit names his own message still in the chat: anyone else's, or one gon
 });
 
 test("forwards or replacesMessage on a card that is not typed is refused", async () => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   const ask = (draft: object) =>
     submitOwnerRequest(
       "planner",

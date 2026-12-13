@@ -230,7 +230,7 @@ test("undo-step-done: his Undo of Mark step done unticks its item, puts the matt
   const shown = await readThread();
   expect("opening" in shown && shown.opening?.asks).toContainEqual(
     expect.objectContaining({
-      decision: expect.objectContaining({
+      requestForOwner: expect.objectContaining({
         answer: expect.objectContaining({ options: ["done"] }),
         context: "Action needed from you.",
         options: [
@@ -259,7 +259,7 @@ test("undo-step-done: his Undo of Mark step done unticks its item, puts the matt
   const hidden = await readThread();
   expect("opening" in hidden && hidden.opening?.asks).toContainEqual(
     expect.objectContaining({
-      decision: expect.objectContaining({ context: null, said: null }),
+      requestForOwner: expect.objectContaining({ context: null, said: null }),
       ref: REF,
     })
   );
@@ -487,7 +487,7 @@ test("undo-step-done: a deletion while his tap ran, after its words were read, h
   const shown = await readThread();
   expect("opening" in shown && shown.opening?.asks).toContainEqual(
     expect.objectContaining({
-      decision: expect.objectContaining({ said: expect.anything() }),
+      requestForOwner: expect.objectContaining({ said: expect.anything() }),
       ref: REF,
     })
   );
@@ -504,7 +504,7 @@ test("undo-step-done: a deletion while his tap ran, after its words were read, h
   const hidden = await readThread();
   expect("opening" in hidden && hidden.opening?.asks).toContainEqual(
     expect.objectContaining({
-      decision: expect.objectContaining({ context: null, said: null }),
+      requestForOwner: expect.objectContaining({ context: null, said: null }),
       ref: REF,
     })
   );

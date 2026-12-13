@@ -400,10 +400,14 @@ test("replay-reason-of-its-turn: an intent's reason is the last words of the tur
     path,
     [
       told("Woken: the plumber's card is due."),
-      did("mcp__desk__replace_matter_work_notes", { text: "Kit quoted 400" }),
+      did("mcp__agent_service__replace_matter_work_notes", {
+        text: "Kit quoted 400",
+      }),
       said("Waiting on Kit's date."),
       told("Woken: the gift's deadline."),
-      did("mcp__desk__replace_matter_work_notes", { text: "Gift bought" }),
+      did("mcp__agent_service__replace_matter_work_notes", {
+        text: "Gift bought",
+      }),
       said("The gift is bought."),
       told("Woken: a message from Kit."),
       said("Kit can come Friday."),

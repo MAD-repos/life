@@ -92,12 +92,15 @@ test("an agent that fell back to pi works, and says why once in its health: atte
 
 test("the agent service: off, a standing role missing, the plugin off", () => {
   expect(
-    agentServiceHealthOf({ desk: "off", helper: "running", missingRoles: [] })
-      .verdict
+    agentServiceHealthOf({
+      agentService: "off",
+      helper: "running",
+      missingRoles: [],
+    }).verdict
   ).toBe("broken");
   expect(
     agentServiceHealthOf({
-      desk: "ok",
+      agentService: "ok",
       helper: "running",
       isPluginOn: false,
       missingRoles: ["caretaker"],
@@ -110,7 +113,11 @@ test("the agent service: off, a standing role missing, the plugin off", () => {
     ],
   });
   expect(
-    agentServiceHealthOf({ desk: "ok", helper: "running", missingRoles: [] })
+    agentServiceHealthOf({
+      agentService: "ok",
+      helper: "running",
+      missingRoles: [],
+    })
   ).toEqual({ verdict: "fine", why: [] });
 });
 

@@ -17,7 +17,7 @@ struct VoicesFullScreenContent: View {
 
     private var asks: [RequestThreadItem] { life.cards.voiceAsks }
     private var current: RequestForOwner? {
-        asks.first { $0.ref == (selectedRef ?? initialRef) }?.decision ?? asks.first?.decision
+        asks.first { $0.ref == (selectedRef ?? initialRef) }?.requestForOwner ?? asks.first?.requestForOwner
     }
     private var action: ActionState<ActionProof> { current.map { life.state(of: .answer(ref: $0.ref)) } ?? .idle }
     private var isRunning: Bool { action.isRunning }
@@ -112,8 +112,8 @@ struct VoicesFullScreenContent: View {
         .onDisappear { life.cards.closeOpenedAsk(id: presentationID) }
     }
 
-    private func heard(_ decision: RequestForOwner) -> String {
-        guard let latest = decision.clips.max(by: { ($0.at ?? .distantPast) < ($1.at ?? .distantPast) }),
+    private func heard(_ requestForOwner: RequestForOwner) -> String {
+        guard let latest = requestForOwner.clips.max(by: { ($0.at ?? .distantPast) < ($1.at ?? .distantPast) }),
             let at = latest.at
         else { return "Heard" }
         let zone = calendar.atZone(latest.timeZone).timeZone
@@ -151,11 +151,11 @@ struct VoicesFullScreenContent: View {
         .font(.line)
     }
 
-    private func moment(_ decision: RequestForOwner) -> some View {
-        let shown = decision.clips[clip % decision.clips.count].trimmed()
+    private func moment(_ requestForOwner: RequestForOwner) -> some View {
+        let shown = requestForOwner.clips[clip % requestForOwner.clips.count].trimmed()
         return VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            ReadAlong(source: .init(shown)).id("\(decision.ref)-\(clip)")
-            if decision.clips.count > 1 {
+            ReadAlong(source: .init(shown)).id("\(requestForOwner.ref)-\(clip)")
+            if requestForOwner.clips.count > 1 {
                 Button("Another moment") { clip += 1 }
                     .font(.line).fontWeight(.semibold).foregroundStyle(Palette.fg)
                     .identified(AID.voicesAnother)
@@ -167,55 +167,58 @@ struct VoicesFullScreenContent: View {
         .card(Palette.tint)
     }
 
-    private func answers(_ decision: RequestForOwner) -> some View {
-        let guess = suggestion(decision)
+    private func answers(_ requestForOwner: RequestForOwner) -> some View {
+        let guess = suggestion(requestForOwner)
         return VStack(spacing: Metrics.Spacing.s) {
-            if let guess, let option = decision.filled {
+            if let guess, let option = requestForOwner.filled {
                 pill(option.label, .filled, id: option.id) {
                     tapped = option.id
                     let target = life.pairedLife
                     Task {
-                        await life.answerNaming(decision, decision.answer(option), who: guess.name, for: target)
+                        await life.answerNaming(
+                            requestForOwner, requestForOwner.answer(option), who: guess.name, for: target)
                     }
                 }
             } else {
-                pill("Say who it is", .filled, id: "else") { startNaming(decision) }
+                pill("Say who it is", .filled, id: "else") { startNaming(requestForOwner) }
             }
             // Life's own options, its labels as written, then Skip: two to a line, an odd last one the full width.
-            let rest = decision.options.filter {
-                (guess == nil || $0 != decision.filled) && (guess != nil || $0 != decision.namingOption)
+            let rest = requestForOwner.options.filter {
+                (guess == nil || $0 != requestForOwner.filled) && (guess != nil || $0 != requestForOwner.namingOption)
             }
             let quiet = rest.map { ($0.label, $0.id) } + [(UICopy.skip, AppPillID.skip)]
             PairsOrStack(spacing: Metrics.Spacing.s, isStacked: size.isAccessibilitySize) {
                 ForEach(quiet, id: \.1) { label, id in
-                    pill(label, .quiet, id: id) { answer(decision, id) }
+                    pill(label, .quiet, id: id) { answer(requestForOwner, id) }
                 }
             }
         }
     }
 
-    private func answer(_ decision: RequestForOwner, _ id: String) {
-        if id != decision.namingOption?.id, id != AppPillID.skip { tapped = id }
-        if id == decision.namingOption?.id {
-            startNaming(decision)
+    private func answer(_ requestForOwner: RequestForOwner, _ id: String) {
+        if id != requestForOwner.namingOption?.id, id != AppPillID.skip { tapped = id }
+        if id == requestForOwner.namingOption?.id {
+            startNaming(requestForOwner)
         } else if id == AppPillID.skip {
             // The next voice without answering this one: it stays until he says who it is.
             let refs = asks.map(\.ref)
-            if let i = refs.firstIndex(of: decision.ref), i + 1 < refs.count {
+            if let i = refs.firstIndex(of: requestForOwner.ref), i + 1 < refs.count {
                 clip = 0
                 selectedRef = refs[i + 1]
             } else {
                 dismiss()
             }
         } else {
-            let option = decision.options.first { $0.id == id }
+            let option = requestForOwner.options.first { $0.id == id }
             let target = life.pairedLife
-            Task { await life.answerNaming(decision, option.flatMap(decision.answer), who: nil, for: target) }
+            Task {
+                await life.answerNaming(requestForOwner, option.flatMap(requestForOwner.answer), who: nil, for: target)
+            }
         }
     }
 
-    private func suggestion(_ decision: RequestForOwner) -> Party? {
-        decision.filled?.takes == nil ? decision.suggestedParty : nil
+    private func suggestion(_ requestForOwner: RequestForOwner) -> Party? {
+        requestForOwner.filled?.takes == nil ? requestForOwner.suggestedParty : nil
     }
 
     private func pill(
@@ -237,15 +240,17 @@ struct VoicesFullScreenContent: View {
     }
 
     /// The pill that opened the people to pick: it spins while the name he picked goes to Life.
-    private func namingPill(_ decision: RequestForOwner) -> String { suggestion(decision) == nil ? "else" : "this-is" }
+    private func namingPill(_ requestForOwner: RequestForOwner) -> String {
+        suggestion(requestForOwner) == nil ? "else" : "this-is"
+    }
 
-    private func startNaming(_ decision: RequestForOwner) {
-        life.startNaming(decision)
+    private func startNaming(_ requestForOwner: RequestForOwner) {
+        life.startNaming(requestForOwner)
     }
 
     /// The people to pick from; the Ask Life field below is where he types or says the name.
-    private func naming(_ decision: RequestForOwner) -> some View {
-        let (suggested, others, newName) = life.cards.namingPeople(for: decision, among: life.people.value)
+    private func naming(_ requestForOwner: RequestForOwner) -> some View {
+        let (suggested, others, newName) = life.cards.namingPeople(for: requestForOwner, among: life.people.value)
         return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             pill(GlanceCopy.back, .quiet, id: "back") { life.cards.naming = nil }
             PersonPickList(
@@ -254,13 +259,15 @@ struct VoicesFullScreenContent: View {
                     let target = life.pairedLife
                     Task {
                         await life.answerNaming(
-                            decision, decision.answer(naming: .person(party.ref)), who: party.name, for: target)
+                            requestForOwner, requestForOwner.answer(naming: .person(party.ref)), who: party.name,
+                            for: target)
                     }
                 },
                 create: { name in
                     let target = life.pairedLife
                     Task {
-                        await life.answerNaming(decision, decision.answer(naming: .name(name)), who: name, for: target)
+                        await life.answerNaming(
+                            requestForOwner, requestForOwner.answer(naming: .name(name)), who: name, for: target)
                     }
                 }
             )

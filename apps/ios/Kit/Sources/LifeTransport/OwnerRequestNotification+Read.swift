@@ -12,14 +12,16 @@ extension OwnerRequestNotification {
         if PairingStamp(life: life, client: client).isMismatched(paired) {
             return .notFound
         }
-        if let decision = decision(kept, pushId: pushId, life: life, client: client, pairedWith: paired) {
-            return .found(decision)
+        if let requestForOwner = decodeRequestForOwner(
+            kept, pushId: pushId, life: life, client: client, pairedWith: paired)
+        {
+            return .found(requestForOwner)
         }
         guard let paired else { return .notFound }
         do {
             let read = try await readPush(paired)
             switch find(pushId: pushId, in: read) {
-            case .found(let decision, _): return .found(decision)
+            case .found(let requestForOwner, _): return .found(requestForOwner)
             case .notFound: return .notFound
             case .unreadableCard(let message): return .unreadableCard(message)
             case .unreadable(let message): return .failed(message)
@@ -40,10 +42,10 @@ extension OwnerRequestNotification {
         pairedWith paired: PairingTarget?,
         readPush: @Sendable (PairingTarget) async throws -> String
     ) async -> RequestForOwner? {
-        if case .found(let decision) = await lookup(
+        if case .found(let requestForOwner) = await lookup(
             pushId: pushId, kept: kept, life: life, client: client, pairedWith: paired, readPush: readPush)
         {
-            return decision
+            return requestForOwner
         }
         return nil
     }

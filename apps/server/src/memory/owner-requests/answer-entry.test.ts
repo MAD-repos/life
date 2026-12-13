@@ -3,9 +3,9 @@ import { readFileSync, rmSync } from "node:fs";
 import { DAY } from "../../core/clock";
 import { refusalKindOf } from "../../core/refused";
 import { answerSubmittedRequest } from "./answer-submitted-request";
-import { STALE_DECISION } from "./owner-request-version";
+import { STALE_OWNER_REQUEST } from "./owner-request-version";
 import { submitOwnerRequest } from "./submit-owner-request";
-import { DECISIONS } from "./submitted-request-events";
+import { OWNER_REQUESTS } from "./submitted-request-events";
 
 // The answer entry (`answerSubmittedRequest`) checks the card's version his answer names against the card as shown,
 // before any write, and every refusal of a card's answer carries its kind (`life/refusal`), its words unchanged.
@@ -38,13 +38,13 @@ const refusalOf = (p: Promise<unknown>) =>
 
 beforeEach(() => {
   setSystemTime(NOW);
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
 });
 afterEach(() => setSystemTime());
 
 test("answer-entry-refuses-moved-card: a version that is not the shown card's is refused before anything is written", async () => {
   const { id } = await submitRequestForOwner();
-  const before = readFileSync(DECISIONS, "utf8");
+  const before = readFileSync(OWNER_REQUESTS, "utf8");
   expect(
     await refusalOf(
       answerSubmittedRequest(id, ["yes"], undefined, {
@@ -52,7 +52,7 @@ test("answer-entry-refuses-moved-card: a version that is not the shown card's is
         version: { named: "0000000000000000", shown: "1111111111111111" },
       })
     )
-  ).toEqual({ kind: "card_moved", message: STALE_DECISION });
+  ).toEqual({ kind: "card_moved", message: STALE_OWNER_REQUEST });
   // No version named at all: the same refusal.
   expect(
     await refusalOf(
@@ -61,8 +61,8 @@ test("answer-entry-refuses-moved-card: a version that is not the shown card's is
         version: { shown: "1111111111111111" },
       })
     )
-  ).toEqual({ kind: "card_moved", message: STALE_DECISION });
-  expect(readFileSync(DECISIONS, "utf8")).toBe(before);
+  ).toEqual({ kind: "card_moved", message: STALE_OWNER_REQUEST });
+  expect(readFileSync(OWNER_REQUESTS, "utf8")).toBe(before);
   // The version he saw: answered.
   await answerSubmittedRequest(id, ["yes"], undefined, {
     now: NOW,

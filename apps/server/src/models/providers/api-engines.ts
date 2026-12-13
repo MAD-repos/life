@@ -72,7 +72,7 @@ function apiEngine(
   ];
   return {
     ask: askRoutes,
-    basis: "billed",
+    basis: "meteredUsageCost",
     callsAtOnce: API_CALLS_AT_ONCE,
     contextTokens,
     host: new URL(ROUTERS[engine].url).host,

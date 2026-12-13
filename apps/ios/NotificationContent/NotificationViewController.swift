@@ -51,7 +51,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
             draftReady.map { DraftReadyNotification.actions(isSuggestion: $0.suggestion != nil) }
             ?? decision.map(OwnerRequestNotification.actions) ?? []
         let view = NotificationCardView(
-            decision: decision,
+            requestForOwner: decision,
             isDraftReady: draftReady != nil,
             fallbackTitle: content.title,
             fallbackSubtitle: content.subtitle,

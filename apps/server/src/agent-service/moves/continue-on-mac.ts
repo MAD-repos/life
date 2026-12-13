@@ -107,9 +107,16 @@ export async function takeBackIfLeft(a: AgentRow) {
   try {
     process.kill(r.pid, "SIGTERM");
     takenBack.add(r.pid);
-    log("desk.session_taken_back", { agent: a.id, runtime: a.runtime });
+    log("agent-service.session_taken_back", {
+      agent: a.id,
+      runtime: a.runtime,
+    });
   } catch (e) {
-    log("desk.session_taken_back", { agent: a.id, ok: false, ...errorOf(e) });
+    log("agent-service.session_taken_back", {
+      agent: a.id,
+      ok: false,
+      ...errorOf(e),
+    });
   }
 }
 

@@ -28,7 +28,7 @@ export type Ref = { id: string } & (
   | { kind: "appointment" }
   | { kind: "ask" }
   | { chat: string; kind: "chat"; source: SourceName }
-  | { kind: "decision" }
+  | { kind: "requestForOwner" }
   | { kind: "conversation" }
   | { kind: "episode" }
   | { kind: "file"; file: string }
@@ -82,15 +82,18 @@ const BY_FORM: {
   is: (id: string) => boolean;
   kind:
     | "appointment"
-    | "decision"
     | "episode"
     | "instruction"
     | "matter"
     | "observation"
+    | "requestForOwner"
     | "unit";
 }[] = [
   { is: (id) => AppointmentId.safeParse(id).success, kind: "appointment" },
-  { is: (id) => SubmittedRequestId.safeParse(id).success, kind: "decision" },
+  {
+    is: (id) => SubmittedRequestId.safeParse(id).success,
+    kind: "requestForOwner",
+  },
   { is: (id) => EpisodeId.safeParse(id).success, kind: "episode" },
   { is: (id) => InstructionId.safeParse(id).success, kind: "instruction" },
   {
@@ -267,12 +270,12 @@ export function deepLinkOf(ref: string): string | null {
 }
 
 /**
- * Full `life://open?kind=decision&ref=…` deep link for any inbox ask/card ref (`dec_…`, `fix:…`, `move:…`, `obs_…`,
- * `person:inf_…`, `matter_…` new-matter card): stamps `kind=decision` so the phone always routes it to `.ask` even on
+ * Full `life://open?kind=requestForOwner&ref=…` deep link for any inbox ask/card ref (`dec_…`, `fix:…`, `move:…`, `obs_…`,
+ * `person:inf_…`, `matter_…` new-matter card): stamps `kind=requestForOwner` so the phone always routes it to `.ask` even on
  * a cold launch before `ThreadRequests` has loaded. Pure.
  */
 export function askDeepLinkOf(ref: string): string {
-  return `life://open?${new URLSearchParams({ kind: "decision", ref }).toString()}`;
+  return `life://open?${new URLSearchParams({ kind: "requestForOwner", ref }).toString()}`;
 }
 
 /** Why a deletion may not name a ref: a person, a project or an area is his directory's, and that has its own door. */
@@ -285,7 +288,7 @@ export const deletionRefusalOf = (id: string) =>
 const DERIVED_KINDS = new Set<RefKind>([
   "appointment",
   "ask",
-  "decision",
+  "requestForOwner",
   "episode",
   "instruction",
   "observation",

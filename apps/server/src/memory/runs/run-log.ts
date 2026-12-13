@@ -10,8 +10,7 @@ import {
   logFileOf,
   recentEvents,
 } from "../../core/log";
-import type { Quota } from "../../models/model-call";
-import type { ReadCounts, Tokens } from "../../models/model-call";
+import type { Quota, ReadCounts, Tokens } from "../../models/model-call";
 import { add, NONE } from "../../models/model-call";
 import { isPromptVersion } from "../../models/prompt-parts";
 import { processingSince } from "../store/memory-lock";
@@ -382,12 +381,12 @@ export function modelCallsOf(
     const key = e.kind === "model.run" && e.run && groupOf(e);
     const spends = key ? spendsOfLine(e, "daytime") : [];
     // A call is not reported once, whichever of its routers' tries sent no cost.
-    const isNotReported = spends.some((s) => !s.reported);
+    const isNotReported = spends.some((s) => !s.hasCompleteCostData);
     for (const s of spends) {
       by.set(
         key as string,
         addCalls(by.get(key as string) ?? NO_CALLS, {
-          billedUsd: s.basis === "billed" ? (s.usd ?? 0) : 0,
+          billedUsd: s.basis === "meteredUsageCost" ? (s.usd ?? 0) : 0,
           calls: s.calls,
           equivalentUsd: s.equivalentUsd ?? 0,
           notReported: isNotReported && s.calls > 0 ? 1 : 0,

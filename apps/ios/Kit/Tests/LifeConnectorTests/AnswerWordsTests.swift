@@ -12,7 +12,7 @@ import Testing
     life.answers = [
         { _ in
             #"{"ref":"dec_000000000002","kind":"agent question","send":null,"start":null,"changed":"#
-                + #"{"decision":"dec_000000000002","options":["done"],"state":"answered","ended":"#
+                + #"{"requestForOwner":"dec_000000000002","options":["done"],"state":"answered","ended":"#
                 + #"{"at":"2026-11-18T10:00:01.000Z","error":"Reminders did not take the change."}}}"#
         }
     ]
@@ -47,7 +47,7 @@ import Testing
         "draft":{"to":"Maya","channel":"WhatsApp","text":"Thursday works"},\
         "options":[{"id":"send","label":"Send","outgoing":true}]}
         """
-    let decision = try #require(OwnerRequestNotification.decision(raw))
+    let decision = try #require(OwnerRequestNotification.decodeRequestForOwner(raw))
     let request = AnswerRequest(ref: decision.ref, options: ["send"], cardVersion: decision.cardVersion)
 
     // Uncertain send (`may_have_gone` / `pending`): `.failed` with `mayHaveHappened: true`.
@@ -91,7 +91,7 @@ import Testing
     // Calendar addition (`changed.added.error`) or Apify run (`changed.ran.error`) that failed after Life recorded the
     // answer must report "Not done" with Life's reason, never "Done".
     let addDecision = try #require(
-        OwnerRequestNotification.decision(
+        OwnerRequestNotification.decodeRequestForOwner(
             """
             {"ref":"dec_cal","cardVersion":"0000000000000000","pushId":"0123456789abcdef","group":"agent question","title":"Dentist",\
             "question":"Add to calendar?","asker":"life","clips":[],"likelyPeople":[],"links":[],\
@@ -101,7 +101,7 @@ import Testing
         AnswerResult.self,
         from: Data(
             (#"{"ref":"dec_cal","kind":"agent question","send":null,"start":null,"changed":"#
-                + #"{"decision":"dec_cal","options":["add"],"state":"answered","added":{"error":"Calendar denied."}}}"#)
+                + #"{"requestForOwner":"dec_cal","options":["add"],"state":"answered","added":{"error":"Calendar denied."}}}"#)
                 .utf8))
     let calOutcome = ActionState<ActionProof>.succeeded(.answered(addedError), steps: [])
         .notificationOutcome(for: addDecision, request: AnswerRequest(ref: "dec_cal", options: ["add"]))
@@ -109,7 +109,7 @@ import Testing
     #expect(calOutcome.line == "Your answer was recorded. Calendar denied.")
 
     let runDecision = try #require(
-        OwnerRequestNotification.decision(
+        OwnerRequestNotification.decodeRequestForOwner(
             """
             {"ref":"dec_run","cardVersion":"0000000000000000","pushId":"0123456789abcdef","group":"agent question","title":"Flight search",\
             "question":"Run search?","asker":"life","clips":[],"likelyPeople":[],"links":[],\
@@ -119,7 +119,7 @@ import Testing
         AnswerResult.self,
         from: Data(
             (#"{"ref":"dec_run","kind":"agent question","send":null,"start":null,"changed":"#
-                + #"{"decision":"dec_run","options":["run"],"state":"answered","ran":{"error":"Apify limit reached."}}}"#)
+                + #"{"requestForOwner":"dec_run","options":["run"],"state":"answered","ran":{"error":"Apify limit reached."}}}"#)
                 .utf8))
     let runOutcome = ActionState<ActionProof>.succeeded(.answered(ranError), steps: [])
         .notificationOutcome(for: runDecision, request: AnswerRequest(ref: "dec_run", options: ["run"]))
@@ -129,7 +129,7 @@ import Testing
     // "I'm at my Mac" on an access card when permission is still missing (`doneSeen.state = "not_found"`): uses
     // `AnswerOutcome.of` so the notification shows "Asked on your Mac" instead of "Done".
     let accessDecision = try #require(
-        OwnerRequestNotification.decision(
+        OwnerRequestNotification.decodeRequestForOwner(
             """
             {"ref":"dec_access","cardVersion":"0000000000000000","pushId":"0123456789abcdef","group":"fix","title":"Give Life Contacts access",\
             "question":"At your Mac?","asker":"life","doneSeenBy":"access","clips":[],"likelyPeople":[],"links":[],\

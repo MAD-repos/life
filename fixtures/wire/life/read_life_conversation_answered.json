@@ -3,12 +3,16 @@
   "items": [
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "decision": {
+      "isOpen": false,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000001",
+      "requestForOwner": {
         "said": null,
         "since": null,
         "about": [],
-        "agent": "agt_000000000001",
-        "asker": "desk",
+        "agent": "agt_000000000002",
+        "asker": "agent_service",
         "at": "2026-11-18T10:00:00.000Z",
         "cardVersion": "0000000000000001",
         "clips": [],
@@ -55,7 +59,7 @@
         "revised": null,
         "revision": null,
         "question": "Which day suits you?",
-        "ref": "dec_000000000002",
+        "ref": "dec_000000000001",
         "ridesOn": {
           "matterIds": [],
           "matters": 0,
@@ -83,10 +87,6 @@
         },
         "withdrawn": null
       },
-      "isOpen": false,
-      "kind": "ask",
-      "later": null,
-      "ref": "dec_000000000002",
       "state": "under_way",
       "timeZone": "Africa/Lagos"
     }

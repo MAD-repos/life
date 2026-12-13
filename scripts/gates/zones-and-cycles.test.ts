@@ -178,7 +178,7 @@ test("architecture-zone-cycle-ratchet: the voice server bundle never transitivel
     }
     for (const spec of importsOf(source, file)) {
       const target = importedFileOf(file, spec, known);
-      if (target && !seen.has(target)) {
+      if (target !== undefined && target !== "" && !seen.has(target)) {
         queue.push(target);
       }
     }
@@ -309,6 +309,8 @@ const AGENT_SERVICE_READ_ZONE =
 const AGENT_SERVICE_DDL_FILES = new Set([
   "apps/server/src/agent-service-reads/agent-service-schema.ts",
   "apps/server/src/agent-service/store/store-step.ts",
+  // Historical DDL for isolated pre-anchor restore. Never used by current readers.
+  "apps/server/src/agent-service/store/migration-source-schema.ts",
 ]);
 const RESTORE_COPY = "apps/server/src/agent-service-reads/store-copies.ts";
 const RESTORE_WRITER =
@@ -398,7 +400,7 @@ const rowWritersOf = (files: [string, string][]): string[] =>
   );
 
 describe("the agent service store's SQL", () => {
-  it("case desk-store-sql-ownership: agent service SQL outside its zones is refused: a write outside agent-service/store/, DDL outside a step, query_only outside agent-service-writes.ts, a read outside agent-service/ and agent-service-reads/", async () => {
+  it("case agent-service-store-sql-ownership: agent service SQL outside its zones is refused: a write outside agent-service/store/, DDL outside a step, query_only outside agent-service-writes.ts, a read outside agent-service/ and agent-service-reads/", async () => {
     expect([
       AGENT_SERVICE_TABLES.includes("thread_entry"),
       AGENT_SERVICE_TABLES.includes("t"),

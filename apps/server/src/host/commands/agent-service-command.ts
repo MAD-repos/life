@@ -2,8 +2,8 @@ import { Command } from "commander";
 import type { ExitSlot } from "./cli-output";
 import { setExit } from "./cli-output";
 /**
- * Builds `life desk`: the helper kept running by the app, and `life desk report-line '<json>'` which posts a line for
- * the nightly report's Agents section. Zero options on `desk` itself.
+ * Builds `life agent-service`: the helper kept running by the app, and `life agent-service report-line '<json>'` which posts a line for
+ * the nightly report's Agents section. Zero options on `agent-service` itself.
  */
 export function buildAgentServiceCommand(
   slot: ExitSlot,
@@ -12,7 +12,7 @@ export function buildAgentServiceCommand(
     reportLine: (json: string) => number;
   }
 ): Command {
-  const cmd = new Command("desk").description(
+  const cmd = new Command("agent-service").description(
     "The agent service helper and report-line posting"
   );
   cmd

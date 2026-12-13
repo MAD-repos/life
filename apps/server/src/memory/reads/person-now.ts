@@ -36,8 +36,8 @@ export type MatterRowNow = MatterRow & {
 
 /** What a person read is handed, read now by host: the matter rows and his open checks as `read_pending_owner_requests` gives them, each read once. */
 export interface OpenNow {
-  decisions: InboxRequestForOwner[];
   matters: MatterRowNow[];
+  requestsForOwner: InboxRequestForOwner[];
 }
 
 /** Someone on the list: the party, how close (none until judged), their last exchange with him, and whether anything with them needs him. */
@@ -195,8 +195,6 @@ export interface NowInputs {
   communicationStyle: CommunicationStyleLine[];
   /** The style's digest a draft to them carries (`styleDigest`), or that it is being made; none read, none shown. */
   communicationStyleState?: { digest: string } | { state: "being made" };
-  /** His open checks about them on no matter (`requestsWithoutMatterByPartyOf`), as `read_pending_owner_requests` gives them, in its order. */
-  decisions: InboxRequestForOwner[];
   details: DetailLine[];
   episodes: { month: string; titles: string[] }[];
   knows: KnownPart[];
@@ -206,6 +204,8 @@ export interface NowInputs {
   /** The pictures he can pick from for them (`pictureChoicesOf`: one per source); the one in use is the row's `picture`. */
   pictures: PictureIndex[string];
   reach: Reach[];
+  /** His open checks about them on no matter (`requestsWithoutMatterByPartyOf`), as `read_pending_owner_requests` gives them, in its order. */
+  requestsForOwner: InboxRequestForOwner[];
   row: PersonRow;
   situation: SituationPart[];
   today: string;
@@ -213,13 +213,13 @@ export interface NowInputs {
 
 /**
  * `now`'s lists in the order they keep their room: what doesn't fit is cut from each one's end (episodes the oldest
- * months, matters the least pressing), and `more` counts what each lost (`decisions`: `read_pending_owner_requests`; `open`: `read_matters`
+ * months, matters the least pressing), and `more` counts what each lost (`requestsForOwner`: `read_pending_owner_requests`; `open`: `read_matters`
  * with them; `episodes`: the `evidence` part). Reach is not among them: it keeps to its own room (`reachWithin`), the accounts it
  * has no room for given in `details`.
  */
 const KEPT_FIRST = [
   "details",
-  "decisions",
+  "requestsForOwner",
   "knows",
   "situation",
   "open",
@@ -263,7 +263,7 @@ export function personNowOf(i: NowInputs, chars = PART_CHARS) {
     ...(i.communicationStyleState && {
       communicationStyleState: i.communicationStyleState,
     }),
-    decisions: i.decisions,
+    requestsForOwner: i.requestsForOwner,
     details,
     episodes: i.episodes,
     knows: i.knows,

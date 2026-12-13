@@ -43,13 +43,13 @@ const TURN = turnRef(JOB, 0, AT);
 
 beforeEach(() => {
   setSettings({
-    desk: { defaultRuntime: "claude", runtimes: { claude: {} } },
+    agentService: { defaultRuntime: "claude", runtimes: { claude: {} } },
     sources: ["voice"],
   });
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
 });
 afterEach(() => {
-  setSettings({ desk: null, sources: [] });
+  setSettings({ agentService: null, sources: [] });
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   rmSync(CORRECTIONS, { force: true });
   rmSync(INSTRUCTIONS, { force: true });
@@ -124,7 +124,7 @@ test("the agent tool server: the preview lists the entries and instructions hold
       said: "that goes",
     };
     // The agent service off: its copies are found all the same.
-    setSettings({ desk: null });
+    setSettings({ agentService: null });
     const preview = await deleteFromMemoryAndTodoItems(ask);
     expect("askAgain" in preview && preview.copies).toEqual([
       { id: "thread:1", kind: "thread entry" },
@@ -195,7 +195,7 @@ test("the agent tool server: the preview lists the entries and instructions hold
 test("an answer arriving after its entry was deleted writes nothing onto it", async () => {
   const t = setup();
   t.agentService.runtimes = { pi: t.fake.runtime };
-  setSettings({ desk: { runtimes: {} } });
+  setSettings({ agentService: { runtimes: {} } });
   const { answer } = await askedOf(
     t,
     "Forget what I said about the key",
@@ -218,7 +218,7 @@ test("an answer arriving after its entry was deleted writes nothing onto it", as
   ).toEqual([{ answer: "", gone: 1, words: "" }]);
 });
 
-test("desk-deleted-question-waiter: his deletion of the ask a question came from resolves the main session's wait at once", async () => {
+test("agent-service-deleted-question-waiter: his deletion of the ask a question came from resolves the main session's wait at once", async () => {
   const { agent, agentService } = setupWorker();
   const asked = askAssignment(
     agentService,

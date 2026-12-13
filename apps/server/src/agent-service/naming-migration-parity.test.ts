@@ -1,5 +1,7 @@
+import type { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
 import {
+  appendFile,
   chmod,
   mkdir,
   mkdtemp,
@@ -11,14 +13,21 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SCHEMA } from "../agent-service-reads/agent-service-schema";
 import type {
   MigrationReport,
   MigrationRoots,
 } from "../core/final-migration-contract";
 import { openReadOnly, openWritable } from "../core/sqlite";
+import { readConfirmedArrivals } from "../memory/people/read-replies";
+import {
+  advanceFolder,
+  openProjection,
+  peekFolder,
+} from "../memory/store/projection";
 import { RETIRED_MATTER_CORRECTION_KINDS } from "../records/correction";
+import { ModelAnalysisResult } from "../records/model-analysis-result";
 import { inspectNaming, stageNaming, verifyNaming } from "./naming-migration";
+import { V5_SCHEMA } from "./store/migration-source-schema";
 import { stageServiceHistory } from "./store/preserve-service-history";
 import { copyNamingSnapshot } from "./test-support/copy-naming-snapshot";
 
@@ -84,7 +93,7 @@ const finalizeDb = async (dbPath: string, mode: number): Promise<void> => {
 const createPreparedV5Store = async (dbPath: string): Promise<void> => {
   const sqlite = openWritable(dbPath, SQLITE_BUSY_MS, { strict: true });
   try {
-    sqlite.run(SCHEMA);
+    sqlite.run(V5_SCHEMA);
     sqlite.run("pragma user_version = 5");
     sqlite.run("pragma wal_checkpoint(truncate)");
     sqlite.run("pragma journal_mode = delete");
@@ -221,6 +230,45 @@ const doesExist = async (path: string): Promise<boolean> =>
   await stat(path)
     .then(() => true)
     .catch(() => false);
+
+describe("complaint evidence", () => {
+  it.each(["null", '{"decision":"historical text","ref":"ref"}'])(
+    "changes only the complaint envelope and refuses conflicting keys for %s",
+    async (json: string): Promise<void> => {
+      await withPair("complaint-snapshot-", async (src, stg): Promise<void> => {
+        const snapshot: unknown = JSON.parse(json);
+        const write = async (complaint: object): Promise<void> => {
+          const line = LEDGER_OLD_LINE.replace(
+            '"note":"old actor"',
+            `"complaint":${JSON.stringify(complaint)}`
+          );
+          await Promise.all(
+            [src, stg].map(async (roots) => {
+              const dir = join(roots.ownerData, "memory");
+              await mkdir(dir, { recursive: true });
+              await writeFile(join(dir, "ledger.jsonl"), `${line}\n`);
+            })
+          );
+        };
+        await write({ decision: snapshot, requestForOwner: snapshot });
+        expect(blockerCodesOf(await stageNaming(src, stg))).toContain(
+          "invalid_complaint_snapshot"
+        );
+
+        await write({ decision: snapshot, report: false });
+        expect((await stageNaming(src, stg)).blockers).toStrictEqual([]);
+        const record = JSON.parse(
+          await readFile(join(stg.ownerData, "memory", "ledger.jsonl"), "utf8")
+        );
+        expect(record.after.complaint).toStrictEqual({
+          requestForOwner: snapshot,
+          report: false,
+        });
+        expect((await stageNaming(src, stg)).blockers).toStrictEqual([]);
+      });
+    }
+  );
+});
 
 describe("f1 ledger reserved-name collision without other version markers", () => {
   it("refuses ledger containing both old and reserved actors in inspect, stage, and verify", async (): Promise<void> => {
@@ -527,6 +575,108 @@ describe("staged service history", () => {
         ids.map((id) => ({ id, pin: "asg_1" }))
       );
       expect(await readFile(requests, "utf8")).toBe(original);
+    });
+  });
+});
+
+const replayWindows = [
+  "2026-11-01T00:00:00.000Z",
+  "2026-11-01T00:02:00.000Z",
+  "2026-11-03T00:00:00.000Z",
+];
+const unitsInWindows = (folder: string): string[][] =>
+  replayWindows.map((start: string): string[] =>
+    Array.from(
+      new Set(
+        readConfirmedArrivals(start, folder).map((row): string => row.unit)
+      )
+    )
+  );
+const confirmLine = (suffix: string): string =>
+  `${JSON.stringify({
+    schemaVersion: 1,
+    read: "arrival_confirm",
+    at: `2026-11-01T00:0${suffix}:00.000Z`,
+    madeBy: {
+      engine: "codex",
+      model: "test",
+      prompt: "memory-arrival-confirm.v3",
+      run: "r1",
+    },
+    messages: [`whatsapp|edge-${suffix}`],
+    people: [],
+    starts: [0],
+    promptDigest: "0000000000000000",
+    unit: `unit_00000000000${suffix}`,
+    reply: { isActionable: true },
+  })}\n`;
+
+const seedReaders = async (
+  db: Database,
+  folder: string,
+  staged: string
+): Promise<string[]> => {
+  const name = "2026-10.jsonl";
+  const consumers: [string, string, string] = [
+    "index-summary-replies",
+    `mentions:${staged}`,
+    `histories:${staged}`,
+  ];
+  const advance = async (consumer: string, suffix: string): Promise<void> => {
+    const line = confirmLine(suffix);
+    await appendFile(join(folder, name), line);
+    await appendFile(join(staged, name), line);
+    advanceFolder(
+      db,
+      consumer,
+      peekFolder(db, staged, ModelAnalysisResult, consumer)
+    );
+  };
+  const [summary, mentions, histories] = consumers;
+  await advance(summary, "1");
+  await advance(mentions, "2");
+  await advance(histories, "3");
+  return consumers;
+};
+
+const prepareReplay = async (
+  src: MigrationRoots,
+  stg: MigrationRoots
+): Promise<{ folder: string; staged: string }> => {
+  await populatePreparedSnapshot(src);
+  const folder = join(src.ownerData, "memory", "read-replies");
+  const staged = join(stg.ownerData, "memory", "read-replies");
+  await mkdir(folder);
+  await copyNamingSnapshot(src, stg);
+  return { folder, staged };
+};
+describe("historical reply progress", (): void => {
+  it("preserves each reader's exact processed prefix and extraction windows across the naming step", async (): Promise<void> => {
+    await withPair("replay-", async (src, stg): Promise<void> => {
+      const { folder, staged } = await prepareReplay(src, stg);
+      using db = openProjection(join(stg.machine, "read-progress.sqlite"), {
+        schema: "create table replay (id text primary key);",
+        version: 1,
+      }).db;
+      const consumers = await seedReaders(db, folder, staged);
+      const expected = unitsInWindows(folder);
+      expect(expected).toStrictEqual([
+        ["unit_000000000001", "unit_000000000002", "unit_000000000003"],
+        ["unit_000000000002", "unit_000000000003"],
+        [],
+      ]);
+      expect((await stageNaming(src, stg)).blockers).toStrictEqual([]);
+      expect(unitsInWindows(staged)).toStrictEqual(expected);
+      const remaining = consumers.map((name: string) =>
+        peekFolder(db, staged, ModelAnalysisResult, name).changed.map(
+          ({ reset, rows }) => [reset, rows.map((row) => row.messages)]
+        )
+      );
+      expect(remaining).toStrictEqual([
+        [[false, [["whatsapp|edge-2"], ["whatsapp|edge-3"]]]],
+        [[false, [["whatsapp|edge-3"]]]],
+        [],
+      ]);
     });
   });
 });

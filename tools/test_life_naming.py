@@ -306,6 +306,19 @@ class DeskFamilyInventory(unittest.TestCase):
         }
         self.assertIn("immutable_evidence", self.scan_virtual(tampered_key, expected=pinned)["changedEvidence"])
 
+    def test_new_usage_in_real_migration_file_invalidates_review(self):
+        path = "apps/server/src/agent-service/naming-migration-notifications.ts"
+        original = Path(path).read_text()
+        self.assertTrue(script["reviewed_contracts"](path, original))
+        extra = 'const activeReader = "seen-decisions.json";'
+        changed = self.scan_virtual({path: original + "\n" + extra})
+        self.assertIn("seen-decisions.json", [row[3] for row in changed["active"]])
+
+    def test_quoted_plural_keys_and_old_links_are_not_silently_skipped(self):
+        stale = ['wire["decisions"]', '{"decisions":[]}', 'kind: "decision"']
+        result = self.scan_virtual({"apps/ios/ModelsTests.swift": "\n".join(stale)})
+        self.assertEqual(len(result["active"]) + len(result["investigate"]), len(stale))
+
     def test_pinned_evidence_detects_addition_or_copy(self):
         base = {"docs/plans/a.md": "desk note\n"}
         first = self.scan_virtual(base, expected={"history": ""})

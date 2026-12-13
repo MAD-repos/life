@@ -33,7 +33,7 @@ import { removeEventByHisWord } from "./owner-request-event-calendar";
 // After his answer to a card (`answer_request_for_owner`'s `undo` and `rate`): his Undo, which takes the answer back while it did
 // nothing outside Life, and his mark on how Life did. One answer or Undo on a card at a time (`oneAnswerAtATime`).
 
-/** Whether the asker's turn took his answer to `d` (its `decision.answered` handed to a turn): then Undo can't stop it. */
+/** Whether the asker's turn took his answer to `d` (its `requestForOwner.answered` handed to a turn): then Undo can't stop it. */
 const isTakenOf = (d: SubmittedRequestForOwner) => {
   const r = readAgentServiceStore(
     (db) => isEventHandedToTurn(db, requestAnswerEventIdOf(d)),
@@ -173,8 +173,8 @@ async function undo(ref: string, remove: typeof removeEventByHisWord) {
   const line = withdrawAnswer(ref, { removed, unsent });
   return {
     changed: {
-      decision: ref,
       deleted: Boolean(unsent),
+      requestForOwner: ref,
       state: "open",
       ...(removed ? { removed: true } : {}),
     },

@@ -1,7 +1,7 @@
 import type { WebSearchProvider } from "./contract";
 import { askJson } from "./contract";
 
-// SerpAPI's Google engine, only when his `desk.webSearch` names it. It bills by his plan, not by request: its price is
+// SerpAPI's Google engine, only when his `agentService.webSearch` names it. It bills by his plan, not by request: its price is
 // unknown (`usd` undefined), so a turn that used it reports no billed dollars, never a guess.
 
 export const serpapi: WebSearchProvider = {

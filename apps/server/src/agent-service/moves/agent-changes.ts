@@ -444,7 +444,7 @@ export async function applyAgentChanges(agentService: AgentService) {
       failed?: unknown;
     };
     const why = refusal ? { refused: "refused" } : {};
-    log("desk.change", {
+    log("agent-service.change", {
       ask: ask.id,
       ...done,
       ...(failed ? errorOf(failed) : why),
@@ -460,7 +460,7 @@ export async function applyAgentChanges(agentService: AgentService) {
         { agent_id: r.id },
         "he stopped its agent"
       ).catch((e: Error) =>
-        log("desk.change", {
+        log("agent-service.change", {
           ask: ask.id,
           ...errorOf(e),
           what: "withdraw",
@@ -520,7 +520,7 @@ export async function followRuntimeSettings(agentService: AgentService) {
       return { ask, refused: "error" in r };
     })();
     if (done) {
-      log("desk.change", {
+      log("agent-service.change", {
         agent: a?.id,
         ask: done.ask,
         ...(done.refused ? { refused: "refused" } : {}),

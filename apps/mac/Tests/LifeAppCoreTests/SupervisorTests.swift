@@ -249,7 +249,7 @@ func answer(
         "settings-open-at-login-live, settings-switches-preserve-config: hooks and desired commands follow fresh answers"
     )
     func settingsHooksAndCommands() async throws {
-        let info = TestValue(try answer(login: true, wanted: [["gateway"], ["desk"]]))
+        let info = TestValue(try answer(login: true, wanted: [["gateway"], ["agent-service"]]))
         var applied: [Bool] = []
         var launched: [[String]] = []
         var voice = 0
@@ -268,12 +268,13 @@ func answer(
         await supervisor.start()
         info.value = try answer(login: false, wanted: [["gateway"]], fingerprint: "changed", gateway: "changed")
         await supervisor.refresh()
-        info.value = try answer(login: false, wanted: [["gateway"], ["desk"]], fingerprint: "again", gateway: "again")
+        info.value = try answer(
+            login: false, wanted: [["gateway"], ["agent-service"]], fingerprint: "again", gateway: "again")
         await supervisor.refresh()
         try await eventually { voice == 3 }
         #expect(applied == [true, false] && first == 1)
         #expect(launched.filter { $0 == ["gateway"] }.count == 3)
-        #expect(launched.filter { $0 == ["desk"] }.count == 2)
+        #expect(launched.filter { $0 == ["agent-service"] }.count == 2)
         #expect(launched.filter { $0 == ["memory", "nightly"] }.count == 1)
     }
 }

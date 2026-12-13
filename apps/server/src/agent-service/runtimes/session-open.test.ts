@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 const opened = () =>
-  logEvents(logFileOf(clock().toISOString()), "desk.session_open");
+  logEvents(logFileOf(clock().toISOString()), "agent-service.session_open");
 
 test("a due wake on a session open in his Claude app waits, is logged once, and shows on the agent", async () => {
   const { agentService, fake, queue, turns, waiting } = setup();
@@ -64,7 +64,7 @@ test("a due wake on a session open in his Claude app waits, is logged once, and 
   );
   // Waiting for it there: what queued for it, oldest first, in words, at most 10.
   for (let i = 0; i < 12; i += 1) {
-    queue(id, `made-up-${i}`, i === 0 ? "decision.answered" : undefined);
+    queue(id, `made-up-${i}`, i === 0 ? "requestForOwner.answered" : undefined);
   }
   const queued = agentsNow(agentService.db, clock().getTime()).find(
     (x) => x.id === id
@@ -83,7 +83,7 @@ test("a due wake on a session open in his Claude app waits, is logged once, and 
   for (const name of [
     "call.ended",
     "conversation.recorded",
-    "decision.revision_asked",
+    "requestForOwner.revision_asked",
     "main_question",
     "matter.handed_back",
     "matter.woke",

@@ -77,7 +77,9 @@ test("his tap changes a setting, his yes only from his tap; an empty change and 
 });
 
 test("settings-reads-budget: read_settings stays under the reads server's 30 KB budget by omitting info unless key is given, while connector keeps info, profile and agentPostRepos", async () => {
-  setSettings({ desk: { agentPostRepos: ["acme/site"], runtimes: {} } });
+  setSettings({
+    agentService: { agentPostRepos: ["acme/site"], runtimes: {} },
+  });
   const connectorRead = JSON.parse(
     (await call(await his(), "read_settings", {})).text
   );

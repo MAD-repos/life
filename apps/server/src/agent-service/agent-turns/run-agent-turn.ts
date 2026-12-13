@@ -12,6 +12,7 @@ import {
   turnModelOf,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
+
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -239,7 +240,7 @@ function startSession(
   try {
     writeSessionToolCredentialFile(agent.id, session.ref);
   } catch (error) {
-    log("desk.runtime", {
+    log("agent-service.runtime", {
       agent: agent.id,
       ...errorOf(error),
       ok: false,
@@ -395,7 +396,7 @@ export async function runAgentTurn(
       };
     }
     if (context.mode === "wake") {
-      log("desk.runtime", {
+      log("agent-service.runtime", {
         agent: options.agent.id,
         ...errorOf(error),
         ok: false,

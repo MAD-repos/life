@@ -212,7 +212,7 @@ async function steerTurn(
     return true;
   })();
   if (isHanded) {
-    log("desk.turn", {
+    log("agent-service.turn", {
       events: events.length,
       facts: facts.length,
       phase: "steered",

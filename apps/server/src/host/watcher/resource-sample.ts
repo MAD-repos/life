@@ -38,7 +38,13 @@ export const parsePs = (out: string): Proc[] =>
 // one of Life's in its arguments (`grep build/Life.app/…`) is never taken for it.
 const AT = "^(?:/(?:Application Support|[^/ ]+))*";
 /** The helper commands Life.app keeps running (`Supervisor.swift`), and the CLI's from a checkout; any other is `life.other`. */
-const COMMANDS = new Set(["archive", "desk", "gateway", "memory", "watch"]);
+const COMMANDS = new Set([
+  "agent-service",
+  "archive",
+  "gateway",
+  "memory",
+  "watch",
+]);
 const commandOf = (m: RegExpMatchArray) =>
   `life.${COMMANDS.has(m[1] ?? "") ? m[1] : "other"}`;
 /** Which of Life's groups a process is, first rule first; each names a fixed group. */
@@ -72,8 +78,8 @@ const BRIDGES = new Set<string>(
       | "linkedin" => n.name
   )
 );
-/** A registered agent's runtime and its tools (`LIFE_DESK_AGENT`, set at spawn, inherited): taken only under the agent service. */
-const AGENT = /\bLIFE_DESK_AGENT=(agt_[0-9a-f]{12})\b/;
+/** A registered agent's runtime and its tools (`LIFE_AGENT_SERVICE_AGENT`, set at spawn, inherited): taken only under the agent service. */
+const AGENT = /\bLIFE_AGENT_SERVICE_AGENT=(agt_[0-9a-f]{12})\b/;
 
 /** Each read process's command line then its environment (`ps -E`), by pid: only those `envTargetsOf` names. */
 type Envs = ReadonlyMap<number, string>;
@@ -118,7 +124,7 @@ function groupsOf(procs: Proc[], envs: Envs) {
       p && p.ppid > 1 && depth < 64 ? groupOf(p.ppid, depth + 1) : undefined;
     // An agent's runtime is the agent service's child that names it; everything under it is that agent's, whatever it says.
     const agent =
-      above === "life.desk" && p && envOf(p, envs)?.match(AGENT)?.[1];
+      above === "life.agent-service" && p && envOf(p, envs)?.match(AGENT)?.[1];
     const group = above?.startsWith("agent.")
       ? above
       : ((agent ? `agent.${agent}` : undefined) ??
@@ -142,7 +148,8 @@ export function envTargetsOf(procs: Proc[]) {
   return procs
     .filter(
       (p) =>
-        p.cmd.startsWith(BRIDGE_COMMAND) || groups.get(p.ppid) === "life.desk"
+        p.cmd.startsWith(BRIDGE_COMMAND) ||
+        groups.get(p.ppid) === "life.agent-service"
     )
     .map((p) => p.pid);
 }

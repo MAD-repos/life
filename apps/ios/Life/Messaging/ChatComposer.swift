@@ -121,7 +121,7 @@ struct ChatComposer: View {
         // Nothing waits on reach: held Sends go back to the field, never asked later on their own.
         .onChange(of: canSend) { _, can in if !can { sends.stopHolding() } }
         .onChange(of: scenePhase) { _, phase in if phase == .background { typing?.stop() } }
-        .onChange(of: page.read.value?.draft?.decision) { sends.redrafted() }
+        .onChange(of: page.read.value?.draft?.requestForOwner) { sends.redrafted() }
         .onChange(of: page.suggestions) { if page.suggestions?.state == .ready { sends.redrafted() } }
         .onDisappear {
             typing?.stop()
@@ -152,7 +152,7 @@ struct ChatComposer: View {
     private var readySuggestions: QuickSuggestions? {
         let newest = page.messages.last
         let isDraftGoing =
-            switch (page.read.value?.draft.map { life.state(of: .answer(ref: $0.decision)) }) {
+            switch (page.read.value?.draft.map { life.state(of: .answer(ref: $0.requestForOwner)) }) {
             case .running, .succeeded: true
             default: false
             }
@@ -311,7 +311,8 @@ struct ChatComposer: View {
         guard submission.isComplete else { return }
         let ref = submission.edit.ref
         let option =
-            page.read.value?.draft.flatMap { $0.decision == ref ? $0.sendOption : nil } ?? OwnerComposedMessage.send
+            page.read.value?.draft.flatMap { $0.requestForOwner == ref ? $0.sendOption : nil }
+            ?? OwnerComposedMessage.send
         let isChanged =
             if case .byHand(let original) = submission.edit.kind { original != submission.words } else { true }
         if !isChanged { life.cards.cancelDraftEdit(in: target) }

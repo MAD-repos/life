@@ -4,8 +4,8 @@ import { join } from "node:path";
 
 const ROOT = join(import.meta.dir, "../..");
 const read = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
-const SERVER_CATEGORY = /category:\s*"(life\.[a-z.]+)"/g;
-const KIT_CATEGORY = /static let (\w*[Cc]ategory)\s*=\s*"(life\.[a-z.]+)"/g;
+const SERVER_CATEGORY = /category:\s*"(life\.[a-zA-Z.]+)"/g;
+const KIT_CATEGORY = /static let (\w*[Cc]ategory)\s*=\s*"(life\.[a-zA-Z.]+)"/g;
 const REGISTERED_IDENTIFIER =
   /UNNotificationCategory\(\s*identifier:\s*([A-Za-z0-9_.]+)/g;
 const PROJECT_EXT_CATEGORIES =
@@ -17,7 +17,7 @@ const PLIST_STRING = /<string>([^<]+)<\/string>/g;
 // Systemic gate: every APNs notification category emitted by the push relay (`apns-request.ts`) or defined in Kit
 // (`OwnerRequestNotification`, `DraftReadyNotification`, `Appointment`) must be registered in `IncidentNotifier.swift`,
 // and `project.yml` + `NotificationContent/Info.plist` must declare the exact same set of expandable categories
-// covering every `life.decision*` and `life.suggestion*` category defined in Kit.
+// covering every `life.requestForOwner*` and `life.suggestion*` category defined in Kit.
 test("every push notification category is registered in IncidentNotifier and rich categories match Info.plist", () => {
   const apns = read("apps/push-relay/apns-request.ts");
   const notifier = read("apps/ios/Life/Pendant/IncidentNotifier.swift");
@@ -66,7 +66,7 @@ test("every push notification category is registered in IncidentNotifier and ric
   expect(registeredIds).toEqual(allKitIds);
 
   // `project.yml` and `NotificationContent/Info.plist` must agree on the exact set of expandable categories,
-  // and must cover every `life.decision*` and `life.suggestion*` category defined in Kit.
+  // and must cover every `life.requestForOwner*` and `life.suggestion*` category defined in Kit.
   const projectCats = (project.match(PROJECT_EXT_CATEGORIES)?.[1] ?? "")
     .split(",")
     .map((s) => s.trim())
@@ -79,7 +79,8 @@ test("every push notification category is registered in IncidentNotifier and ric
   expect(plistCats).toEqual(projectCats);
 
   const expectedRich = allKitIds.filter(
-    (id) => id.startsWith("life.decision") || id.startsWith("life.suggestion")
+    (id) =>
+      id.startsWith("life.requestForOwner") || id.startsWith("life.suggestion")
   );
   expect(projectCats).toEqual(expectedRich);
 });

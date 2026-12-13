@@ -12,7 +12,7 @@ import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submi
 import { withdrawAnswer } from "../../memory/owner-requests/owner-request-after-answer";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
-import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { laterPartFailed } from "../../sources/shared/chat-takes";
 import { undoAnswer, undoOf } from "./answer-undo";
@@ -26,7 +26,7 @@ const OPTIONS = [
 ];
 const card = () =>
   submitOwnerRequest(
-    "desk",
+    "agent_service",
     {
       agent: "agt_0123456789ab",
       context: "A made-up reason to ask.",
@@ -55,11 +55,11 @@ const card = () =>
 const read = (id: string) =>
   agentQuestionsNow().find((d) => d.id === id) as SubmittedRequestForOwner;
 
-beforeEach(() => rmSync(DECISIONS, { force: true }));
+beforeEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 afterEach(() => {
-  setSettings({ desk: null });
+  setSettings({ agentService: null });
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
 });
 
 test("Undo before its agent acted: the answer is withdrawn and the card open again, his next answer the first; after, refused with nothing written", async () => {
@@ -73,12 +73,14 @@ test("Undo before its agent acted: the answer is withdrawn and the card open aga
   await answerSubmittedRequest(id, ["wait"]);
   expect(read(id).state).toBe("answered");
   // Its agent's turn took the answer: no Undo.
-  setSettings({ desk: { defaultRuntime: "claude", runtimes: { claude: {} } } });
+  setSettings({
+    agentService: { defaultRuntime: "claude", runtimes: { claude: {} } },
+  });
   mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });
   const db = new Database(AGENT_SERVICE_STORE, { create: true, strict: true });
   db.run(SCHEMA);
   db.run(
-    "insert into event values ('asg_test', ?, 'decision.answered', '{}', '2026-11-18T09:00:00.000Z', null, null)",
+    "insert into event values ('asg_test', ?, 'requestForOwner.answered', '{}', '2026-11-18T09:00:00.000Z', null, null)",
     [requestAnswerEventIdOf(read(id))]
   );
   db.run(
@@ -88,10 +90,10 @@ test("Undo before its agent acted: the answer is withdrawn and the card open aga
     "insert into turn_input select 1, 'event', event_id || '@' || received_at, received_at, received_at from event"
   );
   try {
-    const before = readFileSync(DECISIONS, "utf8");
+    const before = readFileSync(OWNER_REQUESTS, "utf8");
     expect(undoOf(read(id))).toBeNull();
     await expect(undoAnswer(id)).rejects.toThrow("already acted");
-    expect(readFileSync(DECISIONS, "utf8")).toBe(before);
+    expect(readFileSync(OWNER_REQUESTS, "utf8")).toBe(before);
   } finally {
     db.close();
   }
@@ -156,10 +158,10 @@ test("Undo while the send his answer started is under way: refused with nothing 
   await delivering;
   expect(read(id).state).toBe("answered");
   expect(read(id).send).toBeUndefined();
-  const before = readFileSync(DECISIONS, "utf8");
+  const before = readFileSync(OWNER_REQUESTS, "utf8");
   expect(undoOf(read(id))).toBeNull();
   await expect(undoAnswer(id)).rejects.toThrow("under way");
-  expect(readFileSync(DECISIONS, "utf8")).toBe(before);
+  expect(readFileSync(OWNER_REQUESTS, "utf8")).toBe(before);
   deliver(["whatsapp:155/1"]);
   await sending;
   expect(read(id).send?.kind).toBe("sent");

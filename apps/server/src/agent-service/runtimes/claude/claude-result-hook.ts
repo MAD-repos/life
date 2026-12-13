@@ -10,7 +10,11 @@ import { resultTextOf } from "../tool-results";
 // a kept result) rewritten in each tool's own shape, and each call that ran kept as an agent's act.
 
 /** Where Claude's long outside results are kept (`tool-results.ts`), a day each. */
-export const CLAUDE_RESULTS = join(LIFE_STATE_DIR, "desk", "claude-results");
+export const CLAUDE_RESULTS = join(
+  LIFE_STATE_DIR,
+  "agent-service",
+  "claude-results"
+);
 
 /** The tools whose output `resultHookOf` rewrites: the shell, the web, MCP servers, and `Read` (of a kept result only). */
 export const OUTSIDE_MATCHER = "Bash|WebFetch|WebSearch|Read|mcp__.*";

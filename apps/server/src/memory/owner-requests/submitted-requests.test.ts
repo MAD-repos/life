@@ -19,11 +19,11 @@ import * as draftSendParts from "./draft-send-parts";
 import { notSentOf } from "./owner-request-after-answer";
 import { submitOwnerRequest } from "./submit-owner-request";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
-import { DECISIONS } from "./submitted-request-events";
+import { OWNER_REQUESTS } from "./submitted-request-events";
 import { lapsedBetween, settledBetween } from "./submitted-request-state";
 import { agentQuestionsNow } from "./submitted-requests";
 
-const DECISION_ID = /^dec_[0-9a-f]{12}$/;
+const OWNER_REQUEST_ID = /^dec_[0-9a-f]{12}$/;
 const NOW = new Date("2026-11-18T09:00:00.000Z");
 const later = (ms: number) => new Date(NOW.getTime() + ms);
 const ask = (over = {}) => ({
@@ -55,12 +55,12 @@ const readChat = () =>
 const stateOf = (id: string, at = NOW) =>
   agentQuestionsNow(at).find((d) => d.id === id)?.state;
 
-beforeEach(() => rmSync(DECISIONS, { force: true }));
+beforeEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 afterEach(() => setSystemTime());
 
 test("a decision is open until its deadline, then lapsed for its asker alone", async () => {
   const { id } = await submitOwnerRequest("planner", ask(), NOW);
-  expect(id).toMatch(DECISION_ID);
+  expect(id).toMatch(OWNER_REQUEST_ID);
   expect(stateOf(id)).toBe("open");
   expect(stateOf(id, later(2 * DAY))).toBe("open");
 });
@@ -298,7 +298,7 @@ test("nothing is sent for another option, his words added, the command line, or 
   expect(stateOf(pastDeadline.id, later(3 * DAY))).toBe("open");
   // A card stored without a resolved chat (asked before Life could send).
   appendFileSync(
-    DECISIONS,
+    OWNER_REQUESTS,
     `${JSON.stringify({
       ...ask({
         draft,
@@ -507,7 +507,7 @@ test("a send that never ended (a crash) is told as such a minute past its path's
   const limit = spyOn(draftSendParts, "sendLimitMs").mockReturnValue(5 * MIN);
   const { id } = await draftCard();
   appendFileSync(
-    DECISIONS,
+    OWNER_REQUESTS,
     `${JSON.stringify({ at: later(HOUR).toISOString(), id, kind: "answered", options: ["send"], schemaVersion: 3, via: "connector" })}\n`
   );
   expect(agentQuestionsNow(later(HOUR + 5 * MIN))[0]?.send).toBeUndefined();
@@ -573,9 +573,9 @@ test("a matter's id as the subject rides on its newest step", async () => {
 });
 
 test("earlier versions' lines in the file are skipped: the old decisions page's, the cards before titles", async () => {
-  mkdirSync(dirname(DECISIONS), { recursive: true });
+  mkdirSync(dirname(OWNER_REQUESTS), { recursive: true });
   appendFileSync(
-    DECISIONS,
+    OWNER_REQUESTS,
     `${JSON.stringify({ at: NOW.toISOString(), data: {}, decision: "daily-1", schemaVersion: 1, step: "asked" })}\n${JSON.stringify({ ...ask(), asker: "planner", at: NOW.toISOString(), id: "dec_00000000000a", kind: "asked", recommended: ["yes"], schemaVersion: 2, why: "Cheapest." })}\n`
   );
   const { id } = await submitOwnerRequest("planner", ask(), NOW);
@@ -779,7 +779,7 @@ test("the asker hears of an end once its outcome is in: a failure carries its er
       id,
     }),
   ]);
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   const hung = await submitEndRequest();
   const never = answerSubmittedRequest(hung.id, ["done"], undefined, {
     end: () => new Promise(() => undefined),

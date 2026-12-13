@@ -13,6 +13,8 @@ import {
 import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
+import { STORE_VERSION } from "../../agent-service-reads/agent-service-shape";
 import { sha256Of } from "../../core/hash";
 import {
   AGENT_SERVICE_STORE,
@@ -150,9 +152,11 @@ async function exportedWithNotes() {
   writeFileSync(notes, "Test notes: waiting on Ana");
   mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });
   const db = new Database(AGENT_SERVICE_STORE, { create: true });
-  // Only the columns the export reads of the agent service's store.
-  db.run("create table assignment (id text, notes_path text)");
-  db.run("insert into assignment values ('asg_000000000001', ?)", [notes]);
+  db.run(`${SCHEMA}; pragma user_version=${STORE_VERSION}`);
+  db.run(
+    "insert into assignment(id,agent_id,opened_at,opened_by,closed_at,notes_path) values ('asg_000000000001','worker','01','owner','02',?)",
+    [notes]
+  );
   db.close();
   let dir = "";
   try {
@@ -532,7 +536,7 @@ test("disposable restore rehearsal: export -> restore to new root -> rehomed not
   const oldAgents = temp("old-agents");
   const stateNote = join(
     LIFE_STATE_DIR,
-    "desk",
+    "agent-service",
     "agents",
     "assignments",
     "asg_state_0001",
@@ -546,13 +550,15 @@ test("disposable restore rehearsal: export -> restore to new root -> rehomed not
 
   mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });
   const agentService = new Database(AGENT_SERVICE_STORE, { create: true });
-  agentService.run("create table assignment (id text, notes_path text)");
-  agentService.run("insert into assignment values ('asg_state_0001', ?)", [
-    stateNote,
-  ]);
-  agentService.run("insert into assignment values ('asg_ext_0001', ?)", [
-    extNote,
-  ]);
+  agentService.run(`${SCHEMA}; pragma user_version=${STORE_VERSION}`);
+  agentService.run(
+    "insert into assignment(id,agent_id,opened_at,opened_by,closed_at,notes_path) values ('asg_state_0001','worker','01','owner','02',?)",
+    [stateNote]
+  );
+  agentService.run(
+    "insert into assignment(id,agent_id,opened_at,opened_by,closed_at,notes_path) values ('asg_ext_0001','worker','01','owner','02',?)",
+    [extNote]
+  );
   agentService.close();
 
   let exportDir = "";
@@ -576,7 +582,7 @@ test("disposable restore rehearsal: export -> restore to new root -> rehomed not
 
   const expectedStateNote = join(
     to.state,
-    "desk",
+    "agent-service",
     "agents",
     "assignments",
     "asg_state_0001",
@@ -595,9 +601,9 @@ test("disposable restore rehearsal: export -> restore to new root -> rehomed not
     "External agentsRepo assignment notes"
   );
 
-  // Verify desk.sqlite stored paths were rehomed to the new root (no old-root paths remain).
+  // Verify agent-service.sqlite stored paths were rehomed to the new root (no old-root paths remain).
   const restoredAgentService = new Database(
-    join(to.state, "desk", "desk.sqlite"),
+    join(to.state, "agent-service", "agent-service.sqlite"),
     {
       readonly: true,
     }
@@ -719,3 +725,32 @@ describe("restore staging", () => {
     }
   });
 });
+
+describe("current service restore", (): void => {
+  for (const statement of [
+    "pragma user_version=99",
+    "create table decision_owner(id text)",
+    "drop table assignment",
+  ]) {
+    it(`refuses an incompatible current store before publication: ${statement}`, async (): Promise<void> => {
+      const to = install();
+      const dir = await incompatibleExport(statement);
+      await expect(restore(dir, to)).rejects.toThrow(
+        "Unsupported restored service store"
+      );
+      expect(
+        [to.state, to.archive, to.data].some((path) => existsSync(path))
+      ).toBe(false);
+    });
+  }
+});
+const incompatibleExport = async (statement: string): Promise<string> => {
+  await mkdir(dirname(AGENT_SERVICE_STORE), { recursive: true });
+  try {
+    using db = new Database(AGENT_SERVICE_STORE, { create: true });
+    db.run(`${SCHEMA};pragma user_version=${STORE_VERSION};${statement}`);
+    return await exported();
+  } finally {
+    await rm(dirname(AGENT_SERVICE_STORE), { recursive: true, force: true });
+  }
+};

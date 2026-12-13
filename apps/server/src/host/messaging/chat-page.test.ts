@@ -99,7 +99,7 @@ const deps: ChatReadDeps = {
   sources,
   sync: (_after, names) => ({
     moved: [],
-    reach: new Map(names.map((n) => [n, { state: "ok" as const }])),
+    reach: new Map(names.map((n) => [n, { state: "unknown" as const }])),
     seq: 0,
   }),
 };

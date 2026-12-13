@@ -16,7 +16,7 @@ import { recordDelivered } from "../../memory/owner-requests/owner-request-deliv
 import * as checks from "../../memory/owner-requests/owner-request-model";
 import { typedRequestOf } from "../../memory/owner-requests/request-submission";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
-import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as memoryLock from "../../memory/store/memory-lock";
@@ -26,7 +26,7 @@ import * as voiceServerPush from "../../sources/voice-server/voice-server-push";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { CHAT_MARKS } from "../messaging/chat-marks";
 import {
-  DECISIONS_TRIGGER,
+  OWNER_REQUESTS_TRIGGER,
   pushLevelOf,
   pushNewRequestsForOwner,
   pushNewRequestsIfChanged,
@@ -54,7 +54,7 @@ const cards = (
   kind?: "agent question" | "voice" | "person" | "name"
 ) => Array.from({ length: n }, (_, i) => card(i + 1, kind));
 const alone = (n: number) => ({
-  kind: "decision.new" as const,
+  kind: "requestForOwner.new" as const,
   level: "active" as const,
   pushId: card(n).pushId,
 });
@@ -64,7 +64,7 @@ let look: ReturnType<typeof spyOn<typeof checks, "readRequestsForOwner">>;
 let push: ReturnType<typeof spyOn<typeof voiceServerPush, "notifyPhone">>;
 const clean = () => {
   rmSync(SEEN, { force: true });
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   rmSync(INSTRUCTIONS, { force: true });
   rmSync(MATTER_LOG, { force: true });
   rmSync(CORRECTIONS, { force: true });
@@ -92,7 +92,20 @@ test("the first run pushes nothing and sees every open card; a new one pushes wi
   expect(push).toHaveBeenCalledTimes(1);
 });
 
-test("every new decision pushes alone, with its id", async () => {
+test("migrated history keeps a whole inbox quiet and pushes a new request only once", async () => {
+  open = cards(1);
+  files.writeJson(SEEN, {
+    open: [card(1).pushId],
+    seen: { [card(1).pushId]: clock().toISOString().slice(0, 10) },
+  });
+  await pushNewRequestsForOwner();
+  expect(push).not.toHaveBeenCalled();
+  open = cards(2);
+  await pushNewRequestsForOwner();
+  await pushNewRequestsForOwner();
+  expect(push.mock.calls).toStrictEqual([[alone(2)]]);
+});
+test("every new request pushes alone, with its id", async () => {
   open = cards(2);
   await pushNewRequestsForOwner();
   open = cards(9);
@@ -132,7 +145,7 @@ test("a voice card whose question changes (a new suggested person, a grown group
   expect(push.mock.calls.slice(before)).toEqual([
     [
       {
-        kind: "decisions.removed",
+        kind: "requestsForOwner.removed",
         removed: [pushIdOf("voice:g1~0a1b2c3d"), pushIdOf("voice:g2~0a1b2c3d")],
       },
     ],
@@ -190,7 +203,7 @@ test("a card that left the inbox (answered, withdrawn, lapsed) is removed from h
   await pushNewRequestsForOwner();
   await pushNewRequestsForOwner();
   expect(push.mock.calls).toEqual([
-    [{ kind: "decisions.removed", removed: [card(3).pushId] }],
+    [{ kind: "requestsForOwner.removed", removed: [card(3).pushId] }],
   ]);
 });
 
@@ -202,7 +215,7 @@ test("a card gone for 31 days is new when it returns", async () => {
   open = cards(2);
   await pushNewRequestsForOwner(later(32));
   expect(push.mock.calls.at(-1)?.[0]).toMatchObject({
-    kind: "decision.new",
+    kind: "requestForOwner.new",
     pushId: card(2).pushId,
   });
 });
@@ -236,7 +249,7 @@ beforeEach(() => {
 afterEach(() => {
   held.mockRestore();
 });
-/** The watcher's state is the process's: a look while a run holds the lock notes the decisions it saw. */
+/** The watcher's state is the process's: a look while a run holds the lock notes the requests it saw. */
 const forget = async () => {
   held.mockReturnValue(true);
   await pushNewRequestsIfChanged();
@@ -265,7 +278,7 @@ test("while a run holds the lock a new decision still pushes, from its own lines
   expect(push.mock.calls).toEqual([
     [
       {
-        kind: "decision.new",
+        kind: "requestForOwner.new",
         level: "active",
         pushId: pushIdOf(id),
       },
@@ -338,7 +351,7 @@ test("a look while a run holds the lock removes nothing and keeps what the last 
   open = cards(2);
   await pushNewRequestsIfChanged();
   expect(push.mock.calls).toContainEqual([
-    { kind: "decisions.removed", removed: [card(3).pushId] },
+    { kind: "requestsForOwner.removed", removed: [card(3).pushId] },
   ]);
 });
 
@@ -348,8 +361,8 @@ test("a new decision line pushes at once through its trigger, once", async () =>
   const stop = onFileChange({
     debounceMs: 50,
     fallbackMs: 60_000,
-    job: "watch.decisions",
-    ...DECISIONS_TRIGGER,
+    job: "watch.requests_for_owner",
+    ...OWNER_REQUESTS_TRIGGER,
     run: pushNewRequestsIfChanged,
   });
   try {
@@ -383,7 +396,7 @@ test("an agent's card pushes once the gate delivered it, never before, and never
   open = cards(1);
   await pushNewRequestsForOwner();
   const asked = (n: number) =>
-    submitOwnerRequest("desk", {
+    submitOwnerRequest("agent_service", {
       agent: "agt_1",
       ask: `Pay invoice ${n}`,
       context: "A made-up reason to ask.",
@@ -444,7 +457,7 @@ test('a project\'s "never push" reaches the push of a card on a matter of that p
   ];
   await pushNewRequestsForOwner();
   expect(push.mock.calls.map(([p]) => p)).toEqual([
-    { kind: "decision.new", level: "passive", pushId: card(7).pushId },
+    { kind: "requestForOwner.new", level: "passive", pushId: card(7).pushId },
   ]);
 });
 
@@ -456,8 +469,8 @@ test("his correction that settles a card removes it from his phone at once, thro
   const stop = onFileChange({
     debounceMs: 50,
     fallbackMs: 60_000,
-    job: "watch.decisions",
-    ...DECISIONS_TRIGGER,
+    job: "watch.requests_for_owner",
+    ...OWNER_REQUESTS_TRIGGER,
     run: pushNewRequestsIfChanged,
   });
   try {
@@ -473,7 +486,7 @@ test("his correction that settles a card removes it from his phone at once, thro
       await Bun.sleep(10);
     }
     expect(push.mock.calls).toEqual([
-      [{ kind: "decisions.removed", removed: [card(2).pushId] }],
+      [{ kind: "requestsForOwner.removed", removed: [card(2).pushId] }],
     ]);
   } finally {
     stop();
@@ -482,7 +495,7 @@ test("his correction that settles a card removes it from his phone at once, thro
 
 const chatCard = (chat: string) =>
   submitOwnerRequest(
-    "desk",
+    "agent_service",
     {
       agent: "agt_0123456789ab",
       context: "A made-up reason to ask.",
@@ -524,7 +537,7 @@ const marked = (
 
 // draft-ready-off-for-muted-chat: an agent's draft into a chat he set to `off` (or muted in Life) stays in his inbox and
 // never pushes; a `quiet` chat's pushes passive. Both card paths: the whole look and, while a run holds the lock, the
-// decisions' own lines.
+// requests’ own lines.
 for (const lock of ["free", "held"] as const) {
   test(`draft-ready-off-for-muted-chat: off and muted chats push nothing, a quiet one passive (lock ${lock})`, async () => {
     rmSync(CHAT_MARKS, { force: true });
@@ -568,12 +581,12 @@ for (const lock of ["free", "held"] as const) {
     }
     expect(push.mock.calls.map(([p]) => p)).toEqual([
       {
-        kind: "decision.new",
+        kind: "requestForOwner.new",
         level: "passive",
         pushId: pushIdOf(asked[2] ?? ""),
       },
       {
-        kind: "decision.new",
+        kind: "requestForOwner.new",
         level: "active",
         pushId: pushIdOf(asked[3] ?? ""),
       },

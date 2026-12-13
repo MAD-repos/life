@@ -166,14 +166,14 @@ export type MainSessionAct =
   | { kind: "done"; matter?: string }
   | { kind: "setting" }
   | { agent: string; kind: "agent"; told: string }
-  | { decision: string; kind: "decision" }
+  | { kind: "requestForOwner"; requestForOwner: string }
   | { kind: "fix" };
 /** Each kind of act, once: a kind added to `MainSessionAct` without its entry here does not compile. */
 const ACTS: Record<MainSessionAct["kind"], true> = {
   agent: true,
-  decision: true,
   done: true,
   fix: true,
+  requestForOwner: true,
   setting: true,
 };
 export const MAIN_SESSION_ACT_KINDS = Object.keys(
@@ -184,7 +184,7 @@ export const MAIN_SESSION_ACT_KINDS = Object.keys(
  * The answer: `reply`, its thread entry (`entry`), its Markdown (`text`, the blocks that passed their checks left in,
  * any other gone), the refs it cites, its acts in order, and Life's reaction to his words, if any; or `error` (what
  * failed; his words are kept on the phone), with its `code` when the phone says it in its own words: Life's agent service is off
- * (`desk_off`) or did not answer (`desk_unreachable`).
+ * (`agent_service_off`) or did not answer (`agent_service_unreachable`).
  */
 export type MainSessionAnswer =
   | {
@@ -196,7 +196,7 @@ export type MainSessionAnswer =
       text: string;
     }
   | {
-      code?: "desk_off" | "desk_unreachable";
+      code?: "agent_service_off" | "agent_service_unreachable";
       entry?: number;
       kind: "error";
       what: string;

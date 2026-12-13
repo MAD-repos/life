@@ -17,12 +17,12 @@ import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import {
   Added,
   Answered,
-  DECISIONS,
-  DECISIONS_VERSION,
   DoneSeen,
   doneSeenShownOf,
   Ended,
   isOwnerComposedMessage,
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
   Ran,
   SendFailed,
   withdrawnOf,
@@ -132,10 +132,10 @@ export function recordDoneSeen(
     at: now.toISOString(),
     id,
     kind: "done-seen",
-    schemaVersion: DECISIONS_VERSION,
+    schemaVersion: OWNER_REQUESTS_VERSION,
     ...outcome,
   };
-  appendJsonl(DECISIONS, DoneSeen, [line]);
+  appendJsonl(OWNER_REQUESTS, DoneSeen, [line]);
   return line;
 }
 
@@ -176,10 +176,10 @@ async function settleOnAnswer(
     at: clock().toISOString(),
     id: d.id,
     kind,
-    schemaVersion: DECISIONS_VERSION,
+    schemaVersion: OWNER_REQUESTS_VERSION,
     ...outcome,
   } as Added | Ended | Ran;
-  appendJsonl(DECISIONS, z.union([Added, Ended, Ran]), [line]);
+  appendJsonl(OWNER_REQUESTS, z.union([Added, Ended, Ran]), [line]);
   onStep?.(kind, "error" in line ? { error: line.error } : undefined);
   return line;
 }
@@ -287,23 +287,28 @@ export async function answerSubmittedRequest(
     kind: "answered",
     ...(note ? { note } : {}),
     options,
-    schemaVersion: DECISIONS_VERSION,
+    schemaVersion: OWNER_REQUESTS_VERSION,
     via,
   };
   // A void worked out only when read (a look that never finished, a send whose turn never came): write its outcome
   // line, so the stored fold voids the old answer too and this one is kept.
   const voidedNow = unstoredVoidOf(d, readAll().get(id)?.answer);
   if (voidedNow?.doneSeen) {
-    appendJsonl(DECISIONS, DoneSeen, [voidedNow.doneSeen]);
+    appendJsonl(OWNER_REQUESTS, DoneSeen, [voidedNow.doneSeen]);
   } else if (voidedNow?.notSent) {
-    appendJsonl(DECISIONS, SendFailed, [voidedNow.notSent]);
+    appendJsonl(OWNER_REQUESTS, SendFailed, [voidedNow.notSent]);
   }
-  appendJsonl(DECISIONS, Answered, [line]);
+  appendJsonl(OWNER_REQUESTS, Answered, [line]);
   const stored = readAll().get(id);
   if (!(stored && isDeepStrictEqual(stored.answer, line))) {
     throw answeredAlready(`${id} was answered already.`);
   }
-  log("decision.answered", { id, note: !!note, options: options.length, via });
+  log("requestForOwner.answered", {
+    id,
+    note: !!note,
+    options: options.length,
+    via,
+  });
   onStep?.("recorded");
   return [
     line,

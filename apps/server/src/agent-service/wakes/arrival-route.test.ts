@@ -172,12 +172,12 @@ test("one-watch-facts-only-wake: a leased matter's until routes facts-only matte
 
   const leasedAsg = openAssignment(s.agentService, worker, {
     matter: leasedId,
-    openedBy: "desk",
+    openedBy: "agent_service",
   });
   const parkedWorker = await s.waiting();
   openAssignment(s.agentService, parkedWorker, {
     matter: parkedId,
-    openedBy: "desk",
+    openedBy: "agent_service",
   });
   parkAgentMatterWork(s.agentService.db, parkedWorker);
 
@@ -248,7 +248,7 @@ test("one-watch-owner-hold-until-hand-back: heldSince / control:owner blocks aut
   const matterId = "matter_00000000b101";
   const asg = openAssignment(s.agentService, worker, {
     matter: matterId,
-    openedBy: "desk",
+    openedBy: "agent_service",
   });
   const t0 = clock().toISOString();
   appendMatterEvent({
@@ -311,7 +311,7 @@ test("observer news wakes the leased worker with facts-only matter.woke; unlease
   const unleasedId = "matter_00000000c302";
   const leasedAsg = openAssignment(s.agentService, worker, {
     matter: leasedId,
-    openedBy: "desk",
+    openedBy: "agent_service",
   });
   const at = clock().toISOString();
   const arrivals = arrivalsOf(
@@ -384,7 +384,7 @@ test("an arrival about someone under his out mode wakes no worker and is marked 
   const kitId = "matter_00000000c401";
   const kitAsg = openAssignment(s.agentService, worker, {
     matter: kitId,
-    openedBy: "desk",
+    openedBy: "agent_service",
   });
   advance(5 * MIN);
   recordInstruction({
@@ -416,7 +416,7 @@ test("out-mode-arrival-chat-key: an arrival in a chat under his out mode wakes n
   const id = "matter_00000000c402";
   const asg = openAssignment(s.agentService, worker, {
     matter: id,
-    openedBy: "desk",
+    openedBy: "agent_service",
   });
   advance(5 * MIN);
   recordInstruction({
@@ -447,7 +447,7 @@ test("arrival-out-on-his-project-pin: an arrival on a matter whose project is un
   const id = "matter_00000000c403";
   const asg = openAssignment(s.agentService, worker, {
     matter: id,
-    openedBy: "desk",
+    openedBy: "agent_service",
   });
   advance(5 * MIN);
   recordInstruction({
@@ -523,7 +523,7 @@ test("out-mode-pauses-handed-out-wakes: under his out mode a handed-out assignme
   ]);
   const handed = openAssignment(s.agentService, "agt_handed", {
     matter: kitId,
-    openedBy: "desk",
+    openedBy: "agent_service",
   });
   const started = openAssignment(s.agentService, "agt_started", {
     matter: kitId,
@@ -580,7 +580,7 @@ test("he answered after an arrival's newest line: no worker wakes; a line of his
   const matterId = "matter_00000000c501";
   const asg = openAssignment(s.agentService, worker, {
     matter: matterId,
-    openedBy: "desk",
+    openedBy: "agent_service",
   });
   const now = clock();
   const event = (id: string, fromMe: boolean, minutes: number) => ({

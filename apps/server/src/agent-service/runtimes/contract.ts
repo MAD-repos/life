@@ -7,7 +7,7 @@ import type { LinePage } from "../../core/file-lines";
 import type { Exchange } from "../../core/session-exchanges";
 
 /** The variable pi's process gets its agent tool server's key in, read by Life's pi extension (its shell strips it). Claude takes the key at `initialize`, never here. */
-export const AGENT_TOOL_KEY_ENV = "LIFE_DESK_KEY";
+export const AGENT_TOOL_KEY_ENV = "LIFE_AGENT_SERVICE_KEY";
 
 /**
  * A model silent this long on a request (no header) fails it, which the runtime's own retry asks again (the v4 plan,

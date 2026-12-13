@@ -84,7 +84,7 @@ extension RequestForOwner: NamesParties {
 }
 
 extension Inbox: NamesParties {
-    public var parties: [Party] { decisions.flatMap(\.parties) }
+    public var parties: [Party] { requestsForOwner.flatMap(\.parties) }
 }
 
 extension MatterRow: NamesParties {
@@ -95,7 +95,7 @@ extension MatterRow: NamesParties {
 
 extension Matter: NamesParties {
     public var parties: [Party] {
-        row.parties + steps.compactMap(\.with) + decisions.flatMap(\.parties) + agents.flatMap(\.parties)
+        row.parties + steps.compactMap(\.with) + requestsForOwner.flatMap(\.parties) + agents.flatMap(\.parties)
     }
 }
 

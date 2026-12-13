@@ -247,7 +247,7 @@ test("what his agents are doing: each with its matter, status, wait, link and am
       [shop ?? ""]
     );
     const r = await readRegisteredAgents();
-    expect(r.desk).toBe("ok");
+    expect(r.agentService).toBe("ok");
     expect(r.helper).toBe("not running");
     const onMatter = r.agents.find(
       (a) => a.matter?.id === "matter_00000000a001"
@@ -327,8 +327,8 @@ test("what his agents are doing: each with its matter, status, wait, link and am
 });
 
 test("the agent service off breaks no read: each says so, and his word is refused", async () => {
-  setSettings({ desk: null });
-  expect((await readRegisteredAgents()).desk).toBe("off");
+  setSettings({ agentService: null });
+  expect((await readRegisteredAgents()).agentService).toBe("off");
   const matters = await import("../../memory/matters/matters");
   const read = spyOn(matters, "readMatterBookAndRecords");
   expect((await readAgentSection(clock().toISOString())).rows).toEqual([]);
@@ -350,14 +350,14 @@ test("the agent service off breaks no read: each says so, and his word is refuse
 });
 
 test("its store unreadable, the reads say so and the report still has its section", async () => {
-  setSettings({ desk: { runtimes: {} } });
+  setSettings({ agentService: { runtimes: {} } });
   agentService.db.close();
   for (const f of ["", "-wal", "-shm"]) {
     rmSync(`${AGENT_SERVICE_STORE}${f}`, { force: true });
   }
   writeFileSync(AGENT_SERVICE_STORE, "not a store");
   const r = await readRegisteredAgents();
-  expect(r.desk).toBe("unreadable");
+  expect(r.agentService).toBe("unreadable");
   expect((await readAgentSection(clock().toISOString())).rows).toEqual([
     { name: "Agents", relation: "Life couldn’t read agent data" },
   ]);

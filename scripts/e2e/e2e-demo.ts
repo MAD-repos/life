@@ -224,7 +224,7 @@ for (const s of openAssignmentsOf(db, id)) writeWait(db, s.id, { events: filters
     ],
     { env }
   );
-  for (const service of ["gateway", "watch", "desk"]) {
+  for (const service of ["gateway", "watch", "agent-service"]) {
     const log = openSync(join(root, `${service}.log`), "w");
     services.push(
       startScriptProcess(["bun", lifeEntry, service], {
@@ -269,7 +269,7 @@ for (const s of openAssignmentsOf(db, id)) writeWait(db, s.id, { events: filters
 
 /** The agent service's turns that ended, from its store. */
 function turnsEnded() {
-  const path = join(env.LIFE_STATE_DIR, "desk/desk.sqlite");
+  const path = join(env.LIFE_STATE_DIR, "agent-service/agent-service.sqlite");
   if (!existsSync(path)) {
     return 0;
   }

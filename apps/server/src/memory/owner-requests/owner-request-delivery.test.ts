@@ -10,7 +10,10 @@ import {
 } from "./owner-request-after-answer";
 import { deliveryOf, recordDelivered } from "./owner-request-delivery";
 import { submitOwnerRequest } from "./submit-owner-request";
-import { DECISIONS, DECISIONS_VERSION } from "./submitted-request-events";
+import {
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
+} from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
 
 // Made-up cards throughout.
@@ -19,7 +22,7 @@ const NOW = new Date("2026-11-18T09:00:00.000Z");
 const later = (ms: number) => new Date(NOW.getTime() + ms);
 const card = (over = {}) =>
   submitOwnerRequest(
-    "desk",
+    "agent_service",
     {
       agent: "agt_0123456789ab",
       ask: "Pick a day for the plumber",
@@ -40,8 +43,8 @@ const card = (over = {}) =>
 const stateOf = (id: string, at = NOW) =>
   agentQuestionsNow(at).find((d) => d.id === id)?.state;
 
-beforeEach(() => rmSync(DECISIONS, { force: true }));
-afterEach(() => rmSync(DECISIONS, { force: true }));
+beforeEach(() => rmSync(OWNER_REQUESTS, { force: true }));
+afterEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 
 test("an agent's card not gated yet is pending yet open; held it is in no list until its time; sent back it never is; delivered, open", async () => {
   const { id } = await card();
@@ -131,8 +134,8 @@ test("his Undo voids his answer and opens the card; an answer whose act wrote ou
     "good"
   );
   appendFileSync(
-    DECISIONS,
-    `${JSON.stringify({ at: NOW.toISOString(), id, kind: "ended", schemaVersion: DECISIONS_VERSION })}\n`
+    OWNER_REQUESTS,
+    `${JSON.stringify({ at: NOW.toISOString(), id, kind: "ended", schemaVersion: OWNER_REQUESTS_VERSION })}\n`
   );
   expect(() => withdrawAnswer(id)).toThrow("already ended");
   expect(stateOf(id)).toBe("answered");
@@ -177,8 +180,8 @@ test("his mark on a card asked on a matter is his feedback on it; taking the mar
     const { id } = await card();
     // Asked on the matter, as the ask's finder would file it.
     writeFileSync(
-      DECISIONS,
-      readFileSync(DECISIONS, "utf8").replace(
+      OWNER_REQUESTS,
+      readFileSync(OWNER_REQUESTS, "utf8").replace(
         `"id":"${id}"`,
         `"id":"${id}","matter":"matter_0123456789ab"`
       )

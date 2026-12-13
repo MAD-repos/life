@@ -2,7 +2,7 @@ import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { tmpdir } from "node:os";
 import { agentOf } from "../../agent-service-reads/agent-service-read";
 import { DAY, HOUR, MIN } from "../../core/clock";
-import { DECISION_ANSWERED, DRAFT_CONTESTED } from "../../events/events";
+import { DRAFT_CONTESTED, OWNER_REQUEST_ANSWERED } from "../../events/events";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { register } from "../assignments/assignment-writes";
@@ -51,7 +51,7 @@ test("his answer starts ahead of three new agents' first turns", async () => {
   );
   // The answer is newer than the three first turns it must beat.
   advance(MIN);
-  queue(id, "dec_3.answered", DECISION_ANSWERED);
+  queue(id, "dec_3.answered", OWNER_REQUEST_ANSWERED);
   await wakeDue(agentService);
   expect(turns(id).at(-1)).toEqual({ cause: "answer", outcome: null });
   expect(fresh.filter((f) => turns(f).length > 0)).toHaveLength(2);
@@ -70,7 +70,7 @@ test("his answer starts ahead of three older contests, which wait for the next t
     queue(c, `dec_c${i}.${DRAFT_CONTESTED}`, DRAFT_CONTESTED);
   }
   advance(MIN);
-  queue(id, "dec_4.answered", DECISION_ANSWERED);
+  queue(id, "dec_4.answered", OWNER_REQUEST_ANSWERED);
   await wakeDue(agentService);
   expect(turns(id).at(-1)).toEqual({ cause: "answer", outcome: null });
   expect(contested.filter((c) => turns(c).length > 1)).toHaveLength(2);
@@ -86,7 +86,7 @@ test("his answer while the session runs elsewhere (his app) starts no second pro
     session.running = true;
   }
   advance(MIN);
-  queue(id, "dec_5.answered", DECISION_ANSWERED);
+  queue(id, "dec_5.answered", OWNER_REQUEST_ANSWERED);
   await wakeDue(agentService);
   expect(turns(id)).toHaveLength(1);
   // His app takes the session between the tick's read and the send: the turn goes, nothing failed or closed.
@@ -105,7 +105,7 @@ test("his answer while its agent is stopped is queued once, and wakes it when he
   const { agentService, turns, waiting } = setup();
   const id = await waiting(DAY);
   pollAnswers(agentService);
-  const { id: dec } = await submitOwnerRequest("desk", {
+  const { id: dec } = await submitOwnerRequest("agent_service", {
     agent: id,
     context: "A made-up reason to ask.",
     deadline: ahead(DAY),
@@ -134,7 +134,7 @@ test("his answer while its agent is stopped is queued once, and wakes it when he
   expect(
     agentService.db
       .query<{ n: number }, []>(
-        `select count(*) as n from event where name = '${DECISION_ANSWERED}'`
+        `select count(*) as n from event where name = '${OWNER_REQUEST_ANSWERED}'`
       )
       .get()?.n
   ).toBe(1);

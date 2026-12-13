@@ -12,13 +12,13 @@
       "ok": true,
       "output": 15,
       "prompt": "spending-stop-waiting.v2",
-      "run": "prompt-case-5a0c431c-992d-4d1e-935d-43e00515930c"
+      "run": "prompt-case-52c41ed3-9064-4a4e-b8db-c5d236f9fb8a"
     },
     "output": {
       "continueWork": false,
       "externalTool": false
     },
-    "run": "prompt-case-5a0c431c-992d-4d1e-935d-43e00515930c",
+    "run": "prompt-case-52c41ed3-9064-4a4e-b8db-c5d236f9fb8a",
     "system": "This work is past its spending stop, and its card about it is still waiting for Avery's answer. Until Avery answers it, only your registered agent tools run here: write what you have in your notes and wait."
   },
   {
@@ -34,13 +34,13 @@
       "ok": true,
       "output": 16,
       "prompt": "spending-stop-waiting.v2",
-      "run": "prompt-case-a458ee63-ed8a-4e12-9efd-5851581e8eb0"
+      "run": "prompt-case-254c1815-ae6c-47fb-9387-21e694e6c69f"
     },
     "output": {
       "saveNotes": true,
       "waitForAnswer": true
     },
-    "run": "prompt-case-a458ee63-ed8a-4e12-9efd-5851581e8eb0",
+    "run": "prompt-case-254c1815-ae6c-47fb-9387-21e694e6c69f",
     "system": "This work is past its spending stop, and its card about it is still waiting for Avery's answer. Until Avery answers it, only your registered agent tools run here: write what you have in your notes and wait."
   }
 ]

@@ -62,7 +62,7 @@
         "typing": false
       },
       "source": "whatsapp",
-      "state": "ok",
+      "state": "unknown",
       "takes": {
         "readReceipts": true,
         "typing": true
@@ -76,5 +76,5 @@
     "translateInto": "en"
   },
   "unreadChats": 0,
-  "version": "v_f9a75d869eeb"
+  "version": "v_573ec71a0935"
 }

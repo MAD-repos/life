@@ -68,10 +68,10 @@ describe("stored network availability", () => {
     const db = new Database(":memory:");
     db.run(NETWORK_REACH_TABLE);
     expect(readStoredNetworkReach(db, ["line"]).get("line")).toStrictEqual({
-      state: "ok",
+      state: "unknown",
     });
     expect(
-      recordNetworkReaches(db, new Map([["line", { state: "ok" }]]))
+      recordNetworkReaches(db, new Map([["line", { state: "unknown" }]]))
     ).toStrictEqual([]);
     const down = {
       reads: true,
@@ -83,7 +83,7 @@ describe("stored network availability", () => {
         db,
         new Map<string, NetworkReach>([
           ["line", down],
-          ["telegram", { state: "ok" }],
+          ["telegram", { state: "unknown" }],
         ])
       )
     ).toStrictEqual(["line"]);
@@ -129,10 +129,12 @@ describe("messaging integration evidence", () => {
     });
   });
 
-  it("a legacy reach gains evidence as the integration connects and becomes ready", () => {
+  it("an unknown reach gains evidence as the integration connects and becomes ready", () => {
     const db = new Database(":memory:");
     db.run(NETWORK_REACH_TABLE);
-    db.run("insert into network_reach (source, state) values ('line', 'ok')");
+    db.run(
+      "insert into network_reach (source, state) values ('line', 'unknown')"
+    );
     for (const state of ["connecting", "ready"] as const) {
       const reach = new Map([["line", { state }]]);
       expect(recordNetworkReaches(db, reach)).toStrictEqual(["line"]);

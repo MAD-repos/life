@@ -117,12 +117,12 @@
     ]
   },
   "spending": {
-    "equivalent": {
+    "estimatedListPriceCost": {
       "amount": 19.0,
-      "basis": "equivalent",
+      "basis": "estimatedListPriceCost",
       "currency": "USD"
     },
-    "reported": true,
+    "hasCompleteCostData": true,
     "tokens": 1400000
   }
 }

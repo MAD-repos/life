@@ -36,7 +36,11 @@ async function readLoginEnv() {
   );
   const [, body] = r.stdout.split(LOGIN_MARK);
   if (r.code !== 0 || body === undefined) {
-    log("desk.runtime", { code: r.code, ok: false, what: "login-env" });
+    log("agent-service.runtime", {
+      code: r.code,
+      ok: false,
+      what: "login-env",
+    });
     return {};
   }
   const env: Record<string, string> = {};
@@ -97,7 +101,7 @@ const readOwnAddresses = () => {
 /** What the guard reads beside a call (`SendFacts`): the hook's environment at each spawn, the agent tool server's `/guard`. */
 export const readSendFacts = (): SendFacts => ({
   ownAddresses: readOwnAddresses(),
-  postRepos: settings().desk?.agentPostRepos ?? [],
+  postRepos: settings().agentService?.agentPostRepos ?? [],
 });
 
 /** The environment the guard's hook reads (`send-guard-hook.ts`), read at each spawn. Throws with no script: no agent starts unguarded. */

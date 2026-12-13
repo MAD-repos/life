@@ -136,7 +136,7 @@ public struct Matter: Decodable, Sendable, Equatable {
     public let steps: [MatterStep]
     public let agents: [RegisteredAgent]
     /// Every open check about it, of every kind (`checksOnMatterOf`, `memory/owner-requests/owner-request-model.ts`).
-    public let decisions: [RequestForOwner]
+    public let requestsForOwner: [RequestForOwner]
     /// What its agents' turns spent of his plans; nil when the agent service can't be read.
     public let spending: TokenSpending?
     /// His words in its conversation, oldest first, as its worker was handed them.
@@ -289,7 +289,7 @@ public struct Matter: Decodable, Sendable, Equatable {
     public var worker: RegisteredAgent? { work.agent.flatMap { id in agents.first { $0.id == id } } }
 
     private enum Key: String, CodingKey {
-        case situation, steps, agents, decisions, spending, told, lifecycle, closed, control, mode, watch, work
+        case situation, steps, agents, requestsForOwner, spending, told, lifecycle, closed, control, mode, watch, work
         case deadline, sources, unknowns
     }
 
@@ -299,7 +299,7 @@ public struct Matter: Decodable, Sendable, Equatable {
         situation = try container.decodeIfPresent([SituationPart].self, forKey: .situation) ?? []
         steps = try container.decode([MatterStep].self, forKey: .steps)
         agents = try container.decode([RegisteredAgent].self, forKey: .agents)
-        decisions = try container.decode([RequestForOwner].self, forKey: .decisions)
+        requestsForOwner = try container.decode([RequestForOwner].self, forKey: .requestsForOwner)
         spending = try container.decodeIfPresent(TokenSpending.self, forKey: .spending)
         told = try container.decodeIfPresent([Told].self, forKey: .told) ?? []
         // A matter the server holds no record of (one only a card names) comes without these: open, Life's, no worker.

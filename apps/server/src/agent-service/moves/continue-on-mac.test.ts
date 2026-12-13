@@ -195,8 +195,10 @@ test("he left it on his Mac: quiet 10 minutes, Life takes it back for a due wake
   queue(id, "whatsapp:m1");
   advance(10 * MIN);
   const taken = () =>
-    logEvents(logFileOf(clock().toISOString()), "desk.session_taken_back")
-      .length;
+    logEvents(
+      logFileOf(clock().toISOString()),
+      "agent-service.session_taken_back"
+    ).length;
   const before = taken();
 
   const busy = await holder(session, 9 * MIN);

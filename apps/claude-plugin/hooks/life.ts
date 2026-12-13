@@ -60,7 +60,7 @@ const hasCredentials = (s: Seen): s is SessionToolCredentials =>
 
 /** Whether the agent service started this run: its agent id environment variable is set (`session-runtime.ts`, `claude-query-options.ts`). */
 const isAgentServiceRunOf = async ($: EngineInterface): Promise<boolean> =>
-  (await $.env.get("LIFE_DESK_AGENT")) !== undefined;
+  (await $.env.get("LIFE_AGENT_SERVICE_AGENT")) !== undefined;
 
 const fetchOf =
   ($: EngineInterface): Fetch =>

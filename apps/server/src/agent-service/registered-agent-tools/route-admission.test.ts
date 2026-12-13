@@ -91,7 +91,7 @@ test("boundary-inventory: the local port answers nothing without the local key",
 test("boundary-inventory: the agent tool server answers none of an agent's paths without its key, nor the main session's without the local key", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-admission-"));
   const agentService: AgentService = {
-    db: openAgentServiceStore(join(dir, "desk.sqlite")),
+    db: openAgentServiceStore(join(dir, "agent-service.sqlite")),
     runtimes: { fake: fakeRuntime().runtime },
   };
   const id = register(agentService, { brief: "Test brief", runtime: "fake" });

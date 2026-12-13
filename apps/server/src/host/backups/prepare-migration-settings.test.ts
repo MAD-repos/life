@@ -28,7 +28,7 @@ describe("migration-settings-preservation", (): void => {
       voice: { speakers: true },
       deviceNames: { agents: "Tablet" },
     });
-    expect(isConnectorOn(Settings.parse(settings))).toBe(false);
+    expect(isConnectorOn(currentSettings(settings))).toBe(false);
     expect(Object.values(counts)).toStrictEqual([1, 1, 1, 1, 1, 1, 1, 1]);
     const repeated = prepareMigrationSettings(settings);
     expect(repeated.settings).toStrictEqual(settings);
@@ -84,3 +84,9 @@ describe("service-history-preservation writer exclusion", (): void => {
     expect(await readdir(root)).toStrictEqual([]);
   });
 });
+
+const currentSettings = ({
+  desk,
+  ...other
+}: Record<string, unknown>): Settings =>
+  Settings.parse({ ...other, agentService: desk });

@@ -122,7 +122,7 @@ export async function openMatter(
   if ("refused" in written) {
     throw notDone(`matter log refused open (${written.refused}).`);
   }
-  log("desk.change", {
+  log("agent-service.change", {
     agent: s.agent_id,
     matter: matterId,
     origin,

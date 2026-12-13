@@ -46,7 +46,7 @@ import {
   readSentences,
   shownStepsOf,
 } from "./owner-request-sentences";
-import { DECISIONS } from "./submitted-request-events";
+import { OWNER_REQUESTS } from "./submitted-request-events";
 
 /**
  * Declared input paths per poll slice (verified by the key-completeness test in `owner-requests-key.test.ts`).
@@ -57,7 +57,13 @@ import { DECISIONS } from "./submitted-request-events";
 export const POLL_SLICE_INPUTS = {
   base: [APPOINTMENTS, CLOSENESS, INSTRUCTIONS, PAGES, ZONES],
   exempt: ["memory/units/"],
-  inbox: [ACCESS_STATUSES, DECISIONS, ICON_PICKS, PROJECT_SITUATIONS, SETTINGS],
+  inbox: [
+    ACCESS_STATUSES,
+    OWNER_REQUESTS,
+    ICON_PICKS,
+    PROJECT_SITUATIONS,
+    SETTINGS,
+  ],
   voices: [EPISODES, READ_REPLIES],
 } as const;
 
@@ -122,7 +128,7 @@ export function readBaseScoped(today: string, force = false) {
   const key = JSON.stringify([
     matterBookStampOf(POLL_SLICE_INPUTS.base),
     today,
-    isOn("desk"),
+    isOn("agentService"),
   ]);
   if (!force) {
     const hit = baseCache.get(key);
@@ -154,7 +160,7 @@ async function buildBaseProjection(today: string) {
   const parked = new Set(matters.filter(isParked).map((v) => v.id));
   const owned = ownerHeldIdsOf(storedMatters);
   const forHandOut = new Set(
-    isOn("desk")
+    isOn("agentService")
       ? matters.filter((v) => isOneOfHis(v, people)).map((v) => v.id)
       : []
   );

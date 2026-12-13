@@ -1,5 +1,5 @@
 {
-  "codeSha256": "103855c5db5d3249dc7c3acaa3e547c9f62138ca0d99eb711f10c536fce6a1b3",
+  "codeSha256": "afad1e374d15497da1f5d4a5378f9032810a8782d5ed5971d1625c1e393ede60",
   "engine": "codex",
   "file": "spending-stop-waiting.v2.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/spending-stop-waiting.calls.json",
-  "outputsSha256": "9077b5e6994b4f09b2130621163f04ceb4380dd1c5d550d05a1b2272393c5a84",
+  "outputsSha256": "eca366e77c3e86ea3a36d1cb4d42720d1ff91110edf8173b07c525bdb11c8e50",
   "promptSha256": "889028a485223482bafd508840273c78258472b098f5e7c8dc26a7f3ceb928d8",
   "realCalls": 2
 }

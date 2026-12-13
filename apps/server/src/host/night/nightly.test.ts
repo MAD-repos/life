@@ -337,7 +337,7 @@ it("case night-order, look-2-lone-step-never-read: held arrivals and the sweep r
   const logged = spyOn(mods.log, "log");
   const spies = [
     spyOn(mods.settings, "settings").mockReturnValue({
-      desk: {},
+      agentService: {},
       engine: "claude",
       sources: [],
     } as never),

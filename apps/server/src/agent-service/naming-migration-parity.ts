@@ -22,6 +22,8 @@ import {
   OLD_AGENT_SERVICE_DIR,
   ZERO_COUNT,
 } from "./naming-migration-roots";
+import type { SpendingDayPlan } from "./naming-migration-spending";
+import { checkSpendingParity } from "./naming-migration-spending";
 import {
   NEW_DB,
   NEW_DOORS,
@@ -329,10 +331,12 @@ const checkPreparedStagingParity = async (options: {
   readonly source: MigrationRoots;
   readonly srcLedger: JsonlPlan | undefined;
   readonly srcRequests: JsonlPlan | undefined;
+  readonly srcSpending: readonly SpendingDayPlan[] | undefined;
   readonly srcStateFormat: NamingFormat;
   readonly staging: MigrationRoots;
   readonly stgLedger: JsonlPlan | undefined;
   readonly stgRequests: JsonlPlan | undefined;
+  readonly stgSpending: readonly SpendingDayPlan[] | undefined;
   readonly stgStateFormat: NamingFormat;
 }): Promise<MigrationBlocker[]> => {
   const [settings, state, chat] = await Promise.all([
@@ -361,6 +365,7 @@ const checkPreparedStagingParity = async (options: {
       "ledger_parity_mismatch"
     ),
     ...chat,
+    ...checkSpendingParity(options.srcSpending, options.stgSpending),
   ];
 };
 

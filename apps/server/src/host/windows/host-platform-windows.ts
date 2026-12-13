@@ -69,7 +69,7 @@ export const WINDOWS_HOST: HostPlatform = {
     ["archive"],
     ["gateway"],
     ["watch"],
-    ...(host.desk ? [["desk"]] : []),
+    ...(host.agentService ? [["agent-service"]] : []),
     ...(host.hasVoiceKey ? [["voice", "run", "server"]] : []),
   ],
   voiceExecutable: "voice-server.exe",

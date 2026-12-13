@@ -31,6 +31,7 @@ import {
 import { AskedChange, changeAskedTodoItem } from "./acts/change-todo-item";
 import { stage } from "./backups/export";
 import { importData } from "./backups/import-data";
+import type { Converter } from "./backups/migration-snapshot";
 import { restore } from "./backups/restore";
 import { buildArchiveCommand } from "./commands/archive-command";
 import { buildBackupCommand } from "./commands/backup-command";
@@ -230,15 +231,16 @@ export type ExtraCommandBuilder = (slot: ExitSlot) => Command;
 
 /**
  * Builds the root `life` Commander tree: zero options on the root or any command with subcommands, `exitOverride()` on
- * every command, and an authoritative `preAction` hook enforcing `OWNER_WRITES` under `LIFE_DESK_AGENT`.
+ * every command, and an authoritative `preAction` hook enforcing `OWNER_WRITES` under `LIFE_AGENT_SERVICE_AGENT`.
  */
 export function buildProgram(
   extra: readonly ExtraCommandBuilder[] = [],
-  slot: ExitSlot = { code: 0 }
+  slot: ExitSlot = { code: 0 },
+  convert?: Converter
 ): Command {
   const program = new Command("life");
   program.hook("preAction", (_thisCommand, actionCommand) => {
-    if (!process.env.LIFE_DESK_AGENT) {
+    if (!process.env.LIFE_AGENT_SERVICE_AGENT) {
       return;
     }
     const chain: string[] = [];
@@ -475,7 +477,7 @@ export function buildProgram(
           );
           return 2;
         }
-        const r = await restore(dir);
+        const r = await restore(dir, undefined, convert);
         console.log(
           `Life: ${r.files} files imported, checked and counted.${typeof r.kept === "string" && r.kept.length > 0 ? ` The archive at ${r.kept} was kept as it was.` : ""} Give by hand: ${Object.values(r.leftOut).flat().join("; ")}`
         );
@@ -594,17 +596,18 @@ export function buildProgram(
  */
 export async function runCli(
   userArgs: readonly string[],
-  extra: readonly ExtraCommandBuilder[] = []
+  extra: readonly ExtraCommandBuilder[] = [],
+  convert?: Converter
 ): Promise<number> {
   // Pre-parse refusal: registered agents are refused before parsing or running any owner-write command.
-  if (process.env.LIFE_DESK_AGENT && isPreParseOwnerWrite(userArgs)) {
+  if (process.env.LIFE_AGENT_SERVICE_AGENT && isPreParseOwnerWrite(userArgs)) {
     console.error("refused: Life's own agents never write as him");
     return 2;
   }
 
   try {
     return await runCommander(
-      (slot) => buildProgram(extra, slot),
+      (slot) => buildProgram(extra, slot, convert),
       [...userArgs]
     );
   } catch (e) {
@@ -621,7 +624,8 @@ export async function runCli(
  * entry: host never imports the agent service).
  */
 export async function main(
-  extra: readonly ExtraCommandBuilder[] = []
+  extra: readonly ExtraCommandBuilder[] = [],
+  convert?: Converter
 ): Promise<void> {
   // The keys the sign-in command made, over the environment's copies: a newer sign-in is never shadowed by an older one.
   loadSignInKeys();
@@ -649,7 +653,7 @@ export async function main(
 
   try {
     prepareVoiceSecrets();
-    const code = await runCli(userArgs, extra);
+    const code = await runCli(userArgs, extra, convert);
     await drainReporting();
     process.exit(code);
   } catch (e) {

@@ -202,16 +202,16 @@ export interface RequestMatterSummary {
 }
 
 /**
- * One thing waiting on his word, the same shape for every kind: Life's guesses and agents' decisions alike. A field
+ * One thing waiting on his word, the same shape for every kind: Life's guesses and agents' requests for the owner alike. A field
  * a kind has nothing for is null or empty. Only open checks exist: his answer and what came of it are kept by each
  * kind's own store (`agentQuestionsNow`, the fact-check answers, the corrections).
  */
 export interface RequestForOwner {
   /** The names and handles the question is about, as his answer takes them (`nameOrHandle`); none but a person's. */
   about: string[];
-  /** The registered agent that asked a decision (the agent service's `agt_…`, `SubmittedRequestForOwner.agent`), which tells apart the agents asking as `desk`; null for every other check. */
+  /** The registered agent that asked a decision (the agent service's `agt_…`, `SubmittedRequestForOwner.agent`), which tells apart the agents asking as `agent_service`; null for every other check. */
   agent?: string | null;
-  /** Who asks: `life` for Life's own guesses, else the agent's pairing or `desk`. */
+  /** Who asks: `life` for Life's own guesses, else the agent's pairing or `agent_service`. */
   asker: string;
   /** When it was asked; null for Life's guesses (worked out when read). */
   at: string | null;
@@ -336,14 +336,14 @@ export type RequestHoldersById = Readonly<
   Record<string, { agent: string; session?: string }>
 >;
 
-/** What registered agents hold, as the inbox reads it from the agent service: a cheap stamp for the key (host's `heldStampOf`), and the facts (`heldByAgents`), read only when the list is read again; null facts when the agent service can't be read then. And his complaints the caretaker holds (host's `complaintsAtWork`: a few rows, in the stamp), as cards show them over the decisions read (host's `beingFixedOf`). */
+/** What registered agents hold, as the inbox reads it from the agent service: a cheap stamp for the key (host's `heldStampOf`), and the facts (`heldByAgents`), read only when the list is read again; null facts when the agent service can't be read then. And his complaints the caretaker holds (host's `complaintsAtWork`: a few rows, in the stamp), as cards show them over the requests for the owner read (host's `beingFixedOf`). */
 export interface HeldRead {
-  /** Each of the open `decisions` a registered agent asked, as its holder's, with that agent's session now (host's `requestHoldersOf`): given the one list the inbox reads, so a card asked meanwhile is never shown without it. */
+  /** Each of the open `requestsForOwner` a registered agent asked, as its holder's, with that agent's session now (host's `requestHoldersOf`): given the one list the inbox reads, so a card asked meanwhile is never shown without it. */
   cardHolders?: (
-    decisions: readonly SubmittedRequestForOwner[]
+    requestsForOwner: readonly SubmittedRequestForOwner[]
   ) => RequestHoldersById;
   complaints?: (
-    decisions: readonly SubmittedRequestForOwner[]
+    requestsForOwner: readonly SubmittedRequestForOwner[]
   ) => readonly BeingFixed[];
   read: () => readonly AgentHold[] | null;
   stamp: string;

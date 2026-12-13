@@ -16,7 +16,7 @@ import { MATTER_INDEX } from "../matters/matter-index";
 import { readMatterById, readOpenMatters } from "../matters/matter-index-reads";
 import { appendMatterEvent } from "../matters/matter-writer";
 import { submitOwnerRequest } from "../owner-requests/submit-owner-request";
-import { DECISIONS } from "../owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../owner-requests/submitted-requests";
 import {
   matterSituationPath,
@@ -457,7 +457,7 @@ it("deleting a middle chat message resolves its unit/facts/cards without collidi
     rmSync(UNITS, { force: true, recursive: true });
     rmSync(OBSERVATIONS, { force: true, recursive: true });
     rmSync(CORRECTIONS, { force: true });
-    rmSync(DECISIONS, { force: true });
+    rmSync(OWNER_REQUESTS, { force: true });
     rmSync(INDEX, { force: true });
     rmSync(PASSAGES, { force: true });
   }

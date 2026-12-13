@@ -438,7 +438,7 @@ test("a history in a shape the code does not know is an error naming the file an
   try {
     said = JSON.stringify(
       await readPerson("test-unknown-shape", { part: "story" }, () =>
-        Promise.resolve({ decisions: [], matters: [] })
+        Promise.resolve({ matters: [], requestsForOwner: [] })
       )
     );
     // The night leaves that person out of its work: one error, no story call to fail again.

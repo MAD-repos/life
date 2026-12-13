@@ -101,7 +101,7 @@ export async function isSessionDone(agentService: AgentService, a: AgentRow) {
 
 /**
  * Agent `a` as it runs now: on pi when it has no session yet and its runtime can't run while pi can (said once in the
- * log, `desk.runtime_fallback`; its home runtime kept in `runtime_fallback` until it goes back); else as it is.
+ * log, `agent-service.runtime_fallback`; its home runtime kept in `runtime_fallback` until it goes back); else as it is.
  * `block` is the caller's, asked once per runtime.
  */
 export async function applyRuntimeFallbackIfNeeded(
@@ -123,7 +123,7 @@ export async function applyRuntimeFallbackIfNeeded(
   runAgentServiceTransaction(agentService.db, () => {
     recordRuntimeFallback(agentService.db, a, BUILT_IN_RUNTIME, now());
   });
-  log("desk.runtime_fallback", {
+  log("agent-service.runtime_fallback", {
     agent: a.id,
     from: a.runtime,
     to: BUILT_IN_RUNTIME,
@@ -196,7 +196,7 @@ export async function returnFromFallbacks(agentService: AgentService) {
     if (!isBack) {
       continue;
     }
-    log("desk.runtime_fallback", {
+    log("agent-service.runtime_fallback", {
       agent: a.id,
       from: BUILT_IN_RUNTIME,
       to: f.from_runtime,
@@ -206,7 +206,7 @@ export async function returnFromFallbacks(agentService: AgentService) {
       await runtimeFor(agentService, BUILT_IN_RUNTIME)
         ?.stop(a.session)
         .catch((e) =>
-          log("desk.runtime_fallback", {
+          log("agent-service.runtime_fallback", {
             agent: a.id,
             ...errorOf(e),
             ok: false,

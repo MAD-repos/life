@@ -10,6 +10,6 @@ import Testing
     let note = try #require(
         OwnerRequestNotification.of(pushId: "0123456789abcdef", inbox: inbox([json])))
     #expect(note.body.contains("Maya: \"boat.jpg\""))
-    let card = try #require(OwnerRequestNotification.card(in: ["decision": note.card]))
+    let card = try #require(OwnerRequestNotification.card(in: ["requestForOwner": note.card]))
     #expect(card.draft?.quoted?.file?.name == "boat.jpg")
 }

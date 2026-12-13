@@ -25,9 +25,9 @@ const ana = people.partyOf(`person:${meant("Test Ana", people).known}`);
 
 const ctx = (over: Partial<WakesOnContext> = {}): WakesOnContext => ({
   channels: EVENT_CHANNELS,
-  decisions: [],
   hasNet: false,
   people,
+  requestsForOwner: [],
   seen: {},
   ...over,
 });
@@ -257,12 +257,12 @@ test("a place gives only the places line, with where; it fires within its radius
 test("the lines keep the filters' order, then the open card (with its deadline), then the wide net", () => {
   const card = {
     deadline: "2026-11-21T09:00:00.000Z",
-    decision: "dec_000000000001",
     question: "Send Ana the quote?",
+    requestForOwner: "dec_000000000001",
   };
   const lines = wakesOnOf(
     [{ text_matches: "a" }, { person: "Test Ana" }],
-    ctx({ decisions: [card], hasNet: true })
+    ctx({ hasNet: true, requestsForOwner: [card] })
   );
   expect(lines.map((l) => l.kind)).toEqual([
     "message",
@@ -272,12 +272,12 @@ test("the lines keep the filters' order, then the open card (with its deadline),
   ]);
   expect(lines[0]).toMatchObject({ words: "a" });
   expect(lines[1]).toMatchObject({ party: ana });
-  expect(wakesOnOf([], ctx({ decisions: [card] }))).toEqual([
+  expect(wakesOnOf([], ctx({ requestsForOwner: [card] }))).toEqual([
     {
       deadline: card.deadline,
-      decision: card.decision,
       kind: "answer",
       question: card.question,
+      requestForOwner: card.requestForOwner,
     },
   ]);
 });

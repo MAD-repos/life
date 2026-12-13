@@ -114,7 +114,7 @@ export interface MatterRow {
 /** A matter's project as the readers give it: its id, name and status as stored in his directory. */
 type MatterProject = Pick<Project, "id" | "name" | "status">;
 
-/** The decisions he has not answered yet, for `nextStepNow`. */
+/** The requests he has not answered yet, for `nextStepNow`. */
 export const openAgentQuestions = () =>
   agentQuestionsNow().filter((d) => d.state === "open");
 
@@ -128,11 +128,11 @@ const nameIn = (list: { id: string; name: string }[], id: string) =>
 function rowOf(
   v: MatterView,
   { partyOf, truth }: Pick<People, "partyOf" | "truth">,
-  decisions: ReturnType<typeof openAgentQuestions>,
+  requestsForOwner: ReturnType<typeof openAgentQuestions>,
   picks: ReturnType<typeof readIconPicks>
 ): MatterRow {
   const project = projectOf(truth)(v);
-  const next = nextStepNow(v, decisions);
+  const next = nextStepNow(v, requestsForOwner);
   const people = Object.fromEntries(
     ROLES.flatMap((role) =>
       v[role].length > 0 ? [[role, v[role].map(partyOf)]] : []
@@ -197,7 +197,7 @@ export const isInScope = (
   return (v: Pick<MatterView, "areas" | "projects">) =>
     (!s.area || v.areas.includes(s.area)) &&
     (!s.project || v.projects.includes(s.project)) &&
-    (!s.noProject || of(v) === undefined);
+    (s.noProject !== true || of(v) === undefined);
 };
 
 /** Which matters a read lists: running (open and not dormant: `isOpenAndNotDormant`), open (the quiet ones too), or closed. */
@@ -255,8 +255,8 @@ export async function rankedMatters<R extends { book: MatterView[] }>(
       (!ref || ROLES.some((role) => v[role].includes(ref))) &&
       isIn(v)
   );
-  const decisions = openAgentQuestions();
-  const base = { ...r, decisions, people, project };
+  const requestsForOwner = openAgentQuestions();
+  const base = { ...r, requestsForOwner, people, project };
   if (q.state === "closed") {
     const [at, id] = (q.before ?? "").split("|");
     const before = at ? closedKeyOf(at, id) : undefined;
@@ -277,7 +277,7 @@ export async function rankedMatters<R extends { book: MatterView[] }>(
     nextBefore: undefined,
     ranked: rankedMattersOf(picked, people.nameOf, today, {
       ...rankContextOf(people),
-      decisions,
+      requestsForOwner,
     }).toSorted((a, b) => sunk(a) - sunk(b)),
   };
 }
@@ -287,7 +287,7 @@ export async function openMatters(
   q: Parameters<typeof rankedMatters>[0],
   agentOf: (matter: string) => string | undefined = () => undefined
 ) {
-  const { book, decisions, nextBefore, people, project, ranked } =
+  const { book, requestsForOwner, nextBefore, people, project, ranked } =
     await rankedMatters(q, async (p, t) => ({
       book: await readMatterBook(p, t),
     }));
@@ -312,7 +312,7 @@ export async function openMatters(
     matters: ranked.map((v) => {
       const heldSince = holders.get(v.id) ?? undefined;
       return {
-        ...rowOf(v, people, decisions, picks),
+        ...rowOf(v, people, requestsForOwner, picks),
         agent: agentOf(v.id),
         // Same form as `read_matter`: `control` ("life" | "owner") + `heldSince` when he holds it.
         control: heldSince ? ("owner" as const) : ("life" as const),
@@ -368,7 +368,6 @@ export type AutomaticAssignmentCandidate = Pick<
 /** What `automaticAssignmentBlockOf` reads besides the matter, all as data (by the matter's id, or `isHeld`: the hold that holds it, `isHeldOf`; `agentFor`: the agent that takes it, `agentForMatterOf`, absent for the new matter check, which waits on none). */
 export interface AutomaticAssignmentFacts {
   agentFor?: (v: AutomaticAssignmentCandidate) => string | undefined;
-  decisions: Parameters<typeof nextStepNow>[1];
   dismissed: ReadonlySet<string>;
   isHeld: (v: AutomaticAssignmentCandidate) => AgentHold | undefined;
   isHis: (id: string) => boolean;
@@ -381,6 +380,7 @@ export interface AutomaticAssignmentFacts {
   isParked: (id: string) => boolean;
   /** Whether the matter waits on its expected fact (`Matter.wait`) until its next look, not yet due (`dueAtOf`): a match or the check makes it due (absent: no). */
   isWaiting?: (id: string) => boolean;
+  requestsForOwner: Parameters<typeof nextStepNow>[1];
 }
 
 /** The first failing hand-out gate, shared with Start and coverage. The ordered checks below are authoritative; null means every gate passed. */
@@ -388,7 +388,7 @@ export function automaticAssignmentBlockOf(
   v: AutomaticAssignmentCandidate,
   f: AutomaticAssignmentFacts
 ): AutomaticAssignmentBlock | null {
-  if (nextStepNow(v, f.decisions)?.kind !== "do") {
+  if (nextStepNow(v, f.requestsForOwner)?.kind !== "do") {
     return "not_do";
   }
   if (f.isParked(v.id)) {
@@ -518,10 +518,10 @@ export async function readMattersForAutomaticAssignment(
   /** The people, when the caller read them already. */
   given?: People
 ) {
-  const { decisions, people, ranked } = await rankedMatters({}, read, given);
-  const isParked = isParkedMatterOf(people.truth);
+  const result = await rankedMatters({}, read, given);
+  const { people, ranked } = result;
   const his = ids(ranked.filter((v) => isOneOfHis(v, people)));
-  const parked = ids(ranked.filter(isParked));
+  const parked = ids(ranked.filter(isParkedMatterOf(people.truth)));
   const stored = readGateMatters(deletionsNow(), people.refOf, MATTER_LOG, {
     storedMatters: readAutomaticAssignmentCandidates(),
   });
@@ -541,7 +541,7 @@ export async function readMattersForAutomaticAssignment(
   );
   return {
     facts: {
-      decisions,
+      requestsForOwner: result.requestsForOwner,
       dismissed: new Set(stored.filter((m) => m.dismissedAt).map((m) => m.id)),
       isHis: (id: string) => his.has(id),
       isMoveHidden: (id: string) => hidden.has(id),
@@ -667,7 +667,7 @@ export const ownerHeldIdsOf = (
 
 export function newMatterOffersOf(
   c: MoveGate & {
-    decisions: AutomaticAssignmentFacts["decisions"];
+    requestsForOwner: AutomaticAssignmentFacts["requestsForOwner"];
     dismissed: ReadonlySet<string>;
     heldByAgents: readonly AgentHold[] | null;
     isForHandOut: (matter: string) => boolean;
@@ -686,7 +686,7 @@ export function newMatterOffersOf(
 ) {
   const hidden = ids(c.matters.filter(isMoveHiddenOf(c)));
   const facts = {
-    decisions: c.decisions,
+    requestsForOwner: c.requestsForOwner,
     dismissed: c.dismissed,
     isHeld: isHeldOf(c.heldByAgents ?? []),
     isHis: () => true,
@@ -697,7 +697,7 @@ export function newMatterOffersOf(
   };
   return new Map(
     c.matters.flatMap((v) => {
-      const next = nextStepNow(v, c.decisions);
+      const next = nextStepNow(v, c.requestsForOwner);
       const lastDay = offerEndOf(v);
       return c.heldByAgents &&
         lastDay &&

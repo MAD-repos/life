@@ -1,4 +1,4 @@
-// The agent service's store (`LIFE_STATE_DIR/desk/desk.sqlite`, WAL): the one state of the agent service. Every rule reads its rows and
+// The agent service's store (`LIFE_STATE_DIR/agent-service/agent-service.sqlite`, WAL): the one state of the agent service. Every rule reads its rows and
 // `clock()` (`wake-rule.ts`); nothing about an agent is kept in memory between ticks. Readers are bounded: active
 // agents, or one agent's rows. The Life thread's entries are here too (`thread_entry`: one per ask of his to the main
 // session, its words and answer blankable in place, the row, its time and `deleted_at` kept), with the work each handed
@@ -8,7 +8,7 @@
 // from any version that differs from a fresh one.
 
 /** The store's whole shape: `openAgentServiceStore` makes a fresh store from it (stamped `STORE_VERSION`), and the shape check (`agent-service-shape.ts`) derives each table's columns from it. */
-export const SCHEMA_BEFORE_TURN_INDEX = `
+const SCHEMA_BEFORE_TURN_INDEX = `
 -- An agent's role is code's one list (\`AgentRole\`), never a check here, so a new role needs no store step.
 create table if not exists agent (
   id text primary key,
@@ -33,7 +33,7 @@ create table if not exists assignment (
   id text primary key,
   agent_id text not null,
   opened_at text not null,
-  opened_by text not null check (opened_by in ('owner', 'desk')),
+  opened_by text not null check (opened_by in ('owner', 'agent_service')),
   said text,
   wait_events text not null default '[]',
   wait_until text,
@@ -95,7 +95,9 @@ create table if not exists turn (
   cost_usd real,
   search_usd real,
   stopped_spending integer,
-  matter_id text
+  matter_id text,
+  runtime text,
+  cap_matter_id text
 );
 create index if not exists turn_by_agent on turn (agent_id, id);
 create index if not exists turn_by_assignment on turn (assignment_id, id);
@@ -139,18 +141,18 @@ create table if not exists agent_change (
   applied_at text not null
 );
 create index if not exists agent_change_by_applied on agent_change (applied_at);
-create table if not exists decision_owner (
-  decision_id text primary key,
+create table if not exists request_owner (
+  request_id text primary key,
   assignment_id text not null
 );
-create table if not exists spending_stop_decision (
-  decision_id text primary key,
+create table if not exists spending_stop_request (
+  request_id text primary key,
   assignment_id text not null,
   turn_id integer not null,
   approve_option text not null,
   asked_at text not null
 );
-create index if not exists spending_stop_decision_by_assignment on spending_stop_decision (assignment_id, turn_id);
+create index if not exists spending_stop_request_by_assignment on spending_stop_request (assignment_id, turn_id);
 create table if not exists main_question (
   id text primary key,
   assignment_id text not null,
@@ -193,6 +195,7 @@ create table if not exists handed_work (
   assignment_id text not null,
   kind text not null,
   handed_at text not null,
+  ended_at text,
   primary key (entry_id, assignment_id)
 );
 create index if not exists handed_work_by_kind on handed_work (kind, handed_at);
@@ -281,7 +284,7 @@ create index if not exists thread_entry_by_turn on thread_entry (turn_id);
 create index if not exists thread_entry_settings_offer on thread_entry (id) where instr(answer, '\`\`\`life:settings') > 0;
 create index if not exists thread_entry_reacted_at on thread_entry (unixepoch(json_extract(reactions, '$[#-1].at'))) where reactions != '[]' and deleted_at is null;
 create index if not exists main_question_by_assignment on main_question (assignment_id);
-create index if not exists decision_owner_by_assignment on decision_owner (assignment_id);
+create index if not exists request_owner_by_assignment on request_owner (assignment_id);
 create index if not exists life_work_follow_untold on life_work_follow (id) where told_at is null;
 create index if not exists assignment_by_opened on assignment (opened_by, opened_at);
 create index if not exists assignment_by_closed_matter on assignment (closed_at, matter_id);`;

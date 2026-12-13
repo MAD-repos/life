@@ -43,7 +43,7 @@ const WIRE_AGENTS_SECTION_EXPORT =
 
 const dir = mkdtempSync(join(tmpdir(), "life-plugin-"));
 const agentService: AgentService = {
-  db: openAgentServiceStore(join(dir, "desk.sqlite")),
+  db: openAgentServiceStore(join(dir, "agent-service.sqlite")),
   runtimes: { fake: fakeRuntime().runtime },
 };
 // His addresses and the repos agents post to, made up: the test never reads this Mac's Mail.
@@ -253,7 +253,7 @@ function engineOf(
   const $ = {
     env: {
       get: async (name: string) =>
-        ({ HOME: home, LIFE_DESK_AGENT: opts.env })[name],
+        ({ HOME: home, LIFE_AGENT_SERVICE_AGENT: opts.env })[name],
     },
     fs: { read: readText },
     http: {
@@ -318,7 +318,7 @@ it("the plugin's module: its registered agent tools are registered and answered 
   expect(r).toHaveProperty("result");
 });
 
-it("the plugin's module: a session the agent service started (LIFE_DESK_AGENT set) passes everything", async () => {
+it("the plugin's module: a session the agent service started (LIFE_AGENT_SERVICE_AGENT set) passes everything", async () => {
   agentWithSession("sess-plugin-3");
   const e = engineOf("sess-plugin-3", { env: "agt_test" });
   expect(

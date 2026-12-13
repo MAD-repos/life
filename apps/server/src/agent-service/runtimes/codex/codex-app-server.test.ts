@@ -28,7 +28,7 @@ test("a server let go once idle is never handed out again, and a request to it r
     () =>
       Promise.resolve({
         command: [fakeCodex, "app-server"],
-        env: { LIFE_DESK_AGENT: "idle-let-go" },
+        env: { LIFE_AGENT_SERVICE_AGENT: "idle-let-go" },
       }),
     () => ({ result: {} }),
     10,
@@ -58,7 +58,7 @@ test("a request in flight keeps the server warm: a thread slower to start than i
     () =>
       Promise.resolve({
         command: [fakeCodex, "app-server"],
-        env: { LIFE_DESK_AGENT: "warm-in-flight" },
+        env: { LIFE_AGENT_SERVICE_AGENT: "warm-in-flight" },
       }),
     () => ({ result: {} }),
     10,

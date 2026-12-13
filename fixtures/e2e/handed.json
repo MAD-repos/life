@@ -33,7 +33,7 @@
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "decision": {
+      "requestForOwner": {
         "about": [],
         "agent": null,
         "asker": "planner",
@@ -132,7 +132,7 @@
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "decision": {
+      "requestForOwner": {
         "about": [],
         "asker": "life",
         "at": null,
@@ -196,7 +196,7 @@
         "networkIdentity": null,
         "openingPart": "questions",
         "pushId": "e17351fad95db35b",
-        "deepLink": "life://open?kind=decision&ref=at%3Aperson%3Atest-bakery%7Eperson%3Ainf_kit%7E89ff3122",
+        "deepLink": "life://open?kind=requestForOwner&ref=at%3Aperson%3Atest-bakery%7Eperson%3Ainf_kit%7E89ff3122",
         "cardVersion": "0000000000000000"
       },
       "isOpen": true,
@@ -208,7 +208,7 @@
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "decision": {
+      "requestForOwner": {
         "about": ["+33600000001"],
         "asker": "life",
         "at": null,
@@ -296,7 +296,7 @@
         },
         "openingPart": "questions",
         "pushId": "a789ea3107eed39b",
-        "deepLink": "life://open?kind=decision&ref=person%3Ainf_kit",
+        "deepLink": "life://open?kind=requestForOwner&ref=person%3Ainf_kit",
         "cardVersion": "0000000000000000"
       },
       "isOpen": true,
@@ -308,7 +308,7 @@
     },
     {
       "at": "2026-11-18T10:00:00.000Z",
-      "decision": {
+      "requestForOwner": {
         "about": ["+33600000001"],
         "asker": "life",
         "at": null,
@@ -372,7 +372,7 @@
         "networkIdentity": null,
         "openingPart": "questions",
         "pushId": "87f3c9ef6bcd1334",
-        "deepLink": "life://open?kind=decision&ref=same%3Aperson%3Ainf_kit%7Eperson%3Apartner",
+        "deepLink": "life://open?kind=requestForOwner&ref=same%3Aperson%3Ainf_kit%7Eperson%3Apartner",
         "cardVersion": "0000000000000000"
       },
       "isOpen": true,
@@ -387,7 +387,7 @@
     "asks": [
       {
         "at": "2026-10-13T09:00:00.000Z",
-        "decision": {
+        "requestForOwner": {
           "about": [],
           "asker": "life",
           "at": "2026-10-13T09:00:00.000Z",
@@ -461,7 +461,7 @@
           "contactsCard": null,
           "openingPart": "done",
           "pushId": "e52ca6decc8abd30",
-          "deepLink": "life://open?kind=decision&ref=matter_aaaaaaaaaaaa",
+          "deepLink": "life://open?kind=requestForOwner&ref=matter_aaaaaaaaaaaa",
           "cardVersion": "0000000000000000"
         },
         "isOpen": true,

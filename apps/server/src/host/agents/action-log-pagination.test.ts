@@ -23,8 +23,8 @@ import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-req
 import {
   Added,
   AnswerWithdrawn,
-  DECISIONS,
-  DECISIONS_VERSION,
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
   Ran,
   Sent,
 } from "../../memory/owner-requests/submitted-request-events";
@@ -81,12 +81,11 @@ const APPT_ACTS = {
   removed: ["appointment withdrawn", "Life's reading: the appointment is gone"],
   restored: ["appointment restored", "his Undo"],
 } as const;
-
 const clear = (): void => {
   for (const f of [
     LEDGER,
     INSTRUCTIONS,
-    DECISIONS,
+    OWNER_REQUESTS,
     OWNER_CHANGES,
     CORRECTIONS,
     FACT_CHECKS,
@@ -100,10 +99,8 @@ const clear = (): void => {
 };
 beforeEach(clear);
 afterEach(clear);
-
 const isoAt = (baseMs: number, offsetSec: number): string =>
   new Date(baseMs + offsetSec * SECOND).toISOString();
-
 const cardOpts = (yesId: string, label: string) => ({
   context: "Context.",
   deadline: new Date(clock().getTime() + DAY).toISOString(),
@@ -113,7 +110,6 @@ const cardOpts = (yesId: string, label: string) => ({
     { id: "drop", label: "Drop" },
   ],
 });
-
 const agentActRow = (
   at: string,
   session: string,
@@ -124,7 +120,7 @@ const agentActRow = (
 const askChange = (at: string, id: string, agent: string): LedgerEntry =>
   action({
     after: {
-      agent: "desk",
+      agent: "agent_service",
       agentChange: { action: "stop", agent },
       confidence: "high",
     },
@@ -363,6 +359,9 @@ function referenceActionLog(
   }
 }
 
+const testSettings = {
+  agentService: { defaultRuntime: "claude", runtimes: { claude: {} } },
+} as const;
 const openTestStore = () => {
   mkdirSync(dirname(storePath), { recursive: true });
   const db = new Database(storePath, { create: true, strict: true });
@@ -371,7 +370,7 @@ const openTestStore = () => {
 };
 
 test("paginated readActionLog matches the whole-history oracle across all 7 sources, ties, overrides and deletions", async (): Promise<void> => {
-  setSettings({ desk: { defaultRuntime: "claude", runtimes: { claude: {} } } });
+  setSettings(testSettings);
   const db = openTestStore();
   db.run(
     "insert into agent (id, name, brief, runtime, folder, status, created_at) values ('agt_0a', 'Garden', '', 'claude', '', 'active', ''), ('agt_0b', null, '', 'claude', '', 'active', '')"
@@ -542,13 +541,13 @@ test("paginated readActionLog matches the whole-history oracle across all 7 sour
     title: "Scraper",
   });
   await answerSubmittedRequest(card1.id, ["yes"]);
-  appendJsonl(DECISIONS, Ran, [
+  appendJsonl(OWNER_REQUESTS, Ran, [
     {
       at: "2026-12-01T00:13:00.000Z",
       id: card1.id,
       kind: "ran",
       runId: "run_1",
-      schemaVersion: DECISIONS_VERSION,
+      schemaVersion: OWNER_REQUESTS_VERSION,
     },
   ]);
   const card2 = await submitOwnerRequest("planner", {
@@ -557,13 +556,13 @@ test("paginated readActionLog matches the whole-history oracle across all 7 sour
     title: "Lunch",
   });
   await answerSubmittedRequest(card2.id, ["add"]);
-  appendJsonl(DECISIONS, Added, [
+  appendJsonl(OWNER_REQUESTS, Added, [
     {
       at: "2026-12-01T00:14:00.000Z",
       eventId: "cal_1",
       id: card2.id,
       kind: "added",
-      schemaVersion: DECISIONS_VERSION,
+      schemaVersion: OWNER_REQUESTS_VERSION,
     },
   ]);
   // Undone card must produce no act.
@@ -573,21 +572,21 @@ test("paginated readActionLog matches the whole-history oracle across all 7 sour
     title: "Undone",
   });
   await answerSubmittedRequest(card3.id, ["send"]);
-  appendJsonl(DECISIONS, Sent, [
+  appendJsonl(OWNER_REQUESTS, Sent, [
     {
       at: "2026-12-01T00:14:30.000Z",
       eventId: "msg_1",
       id: card3.id,
       kind: "sent",
-      schemaVersion: DECISIONS_VERSION,
+      schemaVersion: OWNER_REQUESTS_VERSION,
     },
   ]);
-  appendJsonl(DECISIONS, AnswerWithdrawn, [
+  appendJsonl(OWNER_REQUESTS, AnswerWithdrawn, [
     {
       at: "2026-12-01T00:14:40.000Z",
       id: card3.id,
       kind: "answer-withdrawn",
-      schemaVersion: DECISIONS_VERSION,
+      schemaVersion: OWNER_REQUESTS_VERSION,
       unsent: "msg_1",
     },
   ]);
@@ -630,7 +629,7 @@ test("paginated readActionLog matches the whole-history oracle across all 7 sour
 
 // Regression case: action-log-bounded-cursor-and-turn-join
 test("action-log-bounded-cursor-and-turn-join: readActionLog({ limit: 50 }) keeps rows parsed and SQLite queries flat as history grows 10x", async (): Promise<void> => {
-  setSettings({ desk: { defaultRuntime: "claude", runtimes: { claude: {} } } });
+  setSettings(testSettings);
 
   const seedAndMeasure = async (perSource: number) => {
     clear();
@@ -729,13 +728,13 @@ test("action-log-bounded-cursor-and-turn-join: readActionLog({ limit: 50 }) keep
       title: "Job",
     });
     await answerSubmittedRequest(card.id, ["run"]);
-    appendJsonl(DECISIONS, Ran, [
+    appendJsonl(OWNER_REQUESTS, Ran, [
       {
         at: isoAt(baseMs, perSource * ROW_STRIDE - 1),
         id: card.id,
         kind: "ran",
         runId: "run_seed",
-        schemaVersion: DECISIONS_VERSION,
+        schemaVersion: OWNER_REQUESTS_VERSION,
       },
     ]);
     appendJsonl(FACT_CHECK_ANSWERS, FactCheckAnswer, [

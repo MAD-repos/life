@@ -204,10 +204,10 @@ test("a rule's closures scored per row and elsewhere", () => {
 test("a morning's swap keeps what the copy appended since the last: a grown file's tail, a new file whole, never a rewrite", () => {
   const dir = mkdtempSync(join(tmpdir(), "replay-own-"));
   mkdirSync(join(dir, "episodes"));
-  writeFileSync(join(dir, "decisions.jsonl"), '{"id":"dec_1"}\n');
+  writeFileSync(join(dir, "requests-for-owner.jsonl"), '{"id":"dec_1"}\n');
   writeFileSync(join(dir, "episodes", "2026-03-01.jsonl"), "x".repeat(40));
   const sizes = sizesOf(dir);
-  writeFileSync(join(dir, "decisions.jsonl"), '{"id":"dec_2"}\n', {
+  writeFileSync(join(dir, "requests-for-owner.jsonl"), '{"id":"dec_2"}\n', {
     flag: "a",
   });
   writeFileSync(join(dir, "instructions.jsonl"), '{"id":"ins_1"}\n');
@@ -219,8 +219,8 @@ test("a morning's swap keeps what the copy appended since the last: a grown file
       .map(([p, b]) => [p, b.toString()])
       .toSorted()
   ).toEqual([
-    ["decisions.jsonl", '{"id":"dec_2"}\n'],
     ["instructions.jsonl", '{"id":"ins_1"}\n'],
+    ["requests-for-owner.jsonl", '{"id":"dec_2"}\n'],
   ]);
 });
 
@@ -239,13 +239,15 @@ test("a Life card's preview is not an intent; its ask and an outside agent's car
 });
 
 test("the copy's own lines are kept from its first morning on, never only the last day's", () => {
-  const day1 = keptOf(new Map(), [["decisions.jsonl", Buffer.from("a\n")]]);
+  const day1 = keptOf(new Map(), [
+    ["requests-for-owner.jsonl", Buffer.from("a\n")],
+  ]);
   const day2 = keptOf(day1, [
-    ["decisions.jsonl", Buffer.from("b\n")],
+    ["requests-for-owner.jsonl", Buffer.from("b\n")],
     ["instructions.jsonl", Buffer.from("c\n")],
   ]);
   expect([...day2].map(([p, b]) => [p, b.toString()])).toEqual([
-    ["decisions.jsonl", "a\nb\n"],
+    ["requests-for-owner.jsonl", "a\nb\n"],
     ["instructions.jsonl", "c\n"],
   ]);
 });

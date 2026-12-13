@@ -21,7 +21,7 @@ test("typing never moves the chat list's seq; a receipt does, and names its chat
   try {
     expect(readSyncState(0, ["whatsapp"], path)).toEqual({
       moved: [],
-      reach: new Map([["whatsapp", { state: "ok" }]]),
+      reach: new Map([["whatsapp", { state: "unknown" }]]),
       seq: 0,
     });
     const db = new Database(path);
@@ -38,7 +38,7 @@ test("typing never moves the chat list's seq; a receipt does, and names its chat
     expect(readSyncState(0, ["whatsapp", "line"], path)).toEqual({
       moved: [{ chat: "chat:whatsapp|a", source: "whatsapp" }],
       reach: new Map([
-        ["whatsapp", { state: "ok" }],
+        ["whatsapp", { state: "unknown" }],
         ["line", { state: "signed_out", why: "LINE is signed out" }],
       ]),
       seq: 1,

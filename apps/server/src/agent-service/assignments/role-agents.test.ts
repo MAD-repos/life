@@ -47,7 +47,7 @@ import {
 } from "./role-agents";
 import { sessionAgentFor } from "./session-agent";
 
-// A runtime per role (`desk.roleRuntimes`): a standing role's agent starts on its role's runtime; a role left out takes
+// A runtime per role (`agentService.roleRuntimes`): a standing role's agent starts on its role's runtime; a role left out takes
 // the agent service's default. Made-up briefs.
 
 let agentService: AgentService;
@@ -55,7 +55,7 @@ let agentService: AgentService;
 beforeAll(() => {
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   setSettings({
-    desk: {
+    agentService: {
       defaultRuntime: "pi",
       roleRuntimes: { caretaker: "claude" },
       runtimes: {},
@@ -69,7 +69,7 @@ beforeAll(() => {
 
 afterAll(() => {
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
-  setSettings({ desk: null });
+  setSettings({ agentService: null });
 });
 
 test("a role takes its own runtime from the settings, a role left out the agent service's default", async () => {
@@ -150,7 +150,7 @@ test("a standing role's session is titled by its role until he names it", () => 
   ).toBe("Agent: Mine");
 });
 
-test("case desk-runtime-selector-isolation: the main session uses readMainBrief and low effort; runtimeFor looks up registered runtimes only", () => {
+test("case agent-service-runtime-selector-isolation: the main session uses readMainBrief and low effort; runtimeFor looks up registered runtimes only", () => {
   const a = agentInRole(agentService.db, "main");
   const c = agentInRole(agentService.db, "caretaker");
   if (!(a && c)) {
@@ -173,7 +173,7 @@ test("case desk-runtime-selector-isolation: the main session uses readMainBrief 
 
 test("a fresh install, no runtime or AI provider in its settings: every role and every worker runs on pi; with Codex as his AI, on Codex", () => {
   const { engine } = settings();
-  setSettings({ desk: { runtimes: {} }, engine: null });
+  setSettings({ agentService: { runtimes: {} }, engine: null });
   const { db } = agentService;
   seeding(db).run("delete from assignment");
   seeding(db).run("delete from agent");
@@ -187,7 +187,7 @@ test("a fresh install, no runtime or AI provider in its settings: every role and
   setSettings({ engine: "codex" });
   expect(runtimeOf({ role: "main" })).toBe("codex");
   setSettings({
-    desk: {
+    agentService: {
       defaultRuntime: "pi",
       roleRuntimes: { caretaker: "claude" },
       runtimes: {},

@@ -17,7 +17,7 @@ import {
   stoppedOnRunningOf,
 } from "./agent-service-health";
 
-// The agent service health rules, each pure. Made-up matters, agents, decisions and people.
+// The agent service health rules, each pure. Made-up matters, agents, requests for the owner and people.
 
 const matter = (id: string, over: Partial<MatterView> = {}) =>
   ({
@@ -128,7 +128,7 @@ test("coverage counts the matters to do and those an active agent holds, then na
   };
   const facts: AutomaticAssignmentFacts = {
     agentFor: (v) => (v.id === "n" ? undefined : "agt_1"),
-    decisions: [],
+    requestsForOwner: [],
     dismissed: ids("x"),
     isHeld: (v) => HOLDS[v.id],
     isHis: (id) => id !== "v",

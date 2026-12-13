@@ -28,9 +28,9 @@ let t: TestAgentService;
 beforeEach(() => {
   t = setup();
   t.agentService.runtimes = { pi: t.fake.runtime };
-  setSettings({ desk: { runtimes: {} } });
+  setSettings({ agentService: { runtimes: {} } });
 });
-afterAll(() => setSettings({ desk: null }));
+afterAll(() => setSettings({ agentService: null }));
 
 /** The steered message: Nod's wrapper sentence, then his words. */
 const STEERED =

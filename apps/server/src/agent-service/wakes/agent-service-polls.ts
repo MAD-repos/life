@@ -50,7 +50,7 @@ export function readPeopleOnce(): ReadPeople {
   };
 }
 
-/** Sent draft ids (`eventIdsOf`, including multi-part `moreEventIds`) keyed by each open assignment that already hears `decision.answered` for that card, so its own draft send never double-wakes it. */
+/** Sent draft ids (`eventIdsOf`, including multi-part `moreEventIds`) keyed by each open assignment that already hears `requestForOwner.answered` for that card, so its own draft send never double-wakes it. */
 function sentByAssignmentOf(
   db: AgentService["db"],
   assignments: { id: string; opened_at: string }[],
@@ -219,7 +219,11 @@ export async function pollCalls(
       )
     )();
   } catch (error) {
-    log("desk.runtime", { ...errorOf(error), ok: false, what: "calls" });
+    log("agent-service.runtime", {
+      ...errorOf(error),
+      ok: false,
+      what: "calls",
+    });
   }
 }
 
@@ -279,7 +283,7 @@ export async function pollChannels(
     } catch (error) {
       const why = errorOf(error);
       failed(why.error);
-      log("desk.runtime", { ...why, ok: false, what: c.name });
+      log("agent-service.runtime", { ...why, ok: false, what: c.name });
     }
   }
 }

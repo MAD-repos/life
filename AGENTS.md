@@ -68,7 +68,7 @@ step with its regression case, never a `correct` line, even when he confirms it.
 - To-do item changes go through `bun life change-todo-item '<json>'`, never `remctl`. Deep work goes to his registered
   agents, his words verbatim, through the connector's `change_registered_agent`.
 - Questions about his life: `bun life memory …` (`docs/operations.md`, "Reading the memory"); run
-  `bun life memory decisions` before asking him anything. His word beats the memory.
+  `bun life memory requests-for-owner` before asking him anything. His word beats the memory.
 - A message in his name (any app, mail included) needs his OK on the exact text, and goes only as a card's draft he
   answers (see "Sends" below), never typed into another app.
 - He says something didn't work: audit it (`docs/operations.md`, "Audits"); its fix carries a regression case.

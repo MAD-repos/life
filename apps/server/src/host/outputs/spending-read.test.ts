@@ -37,33 +37,33 @@ it("read_model_spending: a past month's days as held, billed and equivalent apar
     byProvider: [
       {
         ...sum,
-        basis: "billed",
+        basis: "meteredUsageCost",
         billedUsd: 0.25,
+        hasCompleteCostData: true,
         provider: "openrouter",
-        reported: true,
         tokens: 1000,
       },
       {
         ...sum,
-        basis: "equivalent",
+        basis: "estimatedListPriceCost",
         equivalentUsd: 1.5,
+        hasCompleteCostData: true,
         provider: "claude",
-        reported: true,
         tokens: 500_000,
       },
       {
         ...sum,
-        basis: "billed",
+        basis: "meteredUsageCost",
         billedUsd: 0.003,
+        hasCompleteCostData: true,
         provider: "web_search",
-        reported: true,
       },
       {
         ...sum,
-        basis: "billed",
+        basis: "meteredUsageCost",
         billedUsd: 0.05,
+        hasCompleteCostData: true,
         provider: "apify",
-        reported: true,
       },
     ],
     day: "2020-02-01",
@@ -74,10 +74,10 @@ it("read_model_spending: a past month's days as held, billed and equivalent apar
     byProvider: [
       {
         ...sum,
-        basis: "billed",
+        basis: "meteredUsageCost",
         billedUsd: 0.1,
+        hasCompleteCostData: false,
         provider: "elevenlabs",
-        reported: false,
       },
     ],
     day: "2020-02-03",
@@ -87,11 +87,11 @@ it("read_model_spending: a past month's days as held, billed and equivalent apar
     spends: [
       {
         at: "2020-02-29T10:00:00.000Z",
-        basis: "billed",
+        basis: "meteredUsageCost",
         calls: 1,
+        hasCompleteCostData: true,
         kind: "daytime",
         provider: "openrouter",
-        reported: true,
         usd: 0.05,
       },
     ],
@@ -143,7 +143,9 @@ it("read_model_spending: a past month's days as held, billed and equivalent apar
     expect(answer.days.map((d) => d.day)).toEqual(["2020-02-01", "2020-02-03"]);
     expect(answer.month.amount).toBeCloseTo(0.403);
     // Agents' models, web search and Apify: a row each.
-    expect(answer.byKind.map((k) => [k.kind, k.billed?.amount])).toEqual([
+    expect(
+      answer.byKind.map((k) => [k.kind, k.meteredUsageCost?.amount])
+    ).toEqual([
       ["night", 0.25],
       ["agents", undefined],
       ["web_search", 0.003],
@@ -153,11 +155,19 @@ it("read_model_spending: a past month's days as held, billed and equivalent apar
     expect(answer.today.amount).toBe(0.05);
     expect(answer.topMatters).toEqual([
       {
-        billed: { amount: 0.012, basis: "billed", currency: "USD" },
-        equivalent: { amount: 3.6, basis: "equivalent", currency: "USD" },
+        estimatedListPriceCost: {
+          amount: 3.6,
+          basis: "estimatedListPriceCost",
+          currency: "USD",
+        },
+        hasCompleteCostData: true,
         id: "matter_000000000001",
         matter: "Test shop fit-out",
-        reported: true,
+        meteredUsageCost: {
+          amount: 0.012,
+          basis: "meteredUsageCost",
+          currency: "USD",
+        },
         tokens: 501_000,
       },
     ]);
@@ -184,25 +194,29 @@ const mixedRows = (isPaidFirst: boolean): Spend[] => {
   } as const;
   const paid = {
     ...common,
-    basis: "billed" as const,
+    basis: "meteredUsageCost" as const,
     usd: 0.25,
-    reported: true,
+    hasCompleteCostData: true,
   };
   const missing = {
     ...common,
-    basis: "equivalent" as const,
-    reported: false,
+    basis: "estimatedListPriceCost" as const,
+    hasCompleteCostData: false,
   };
   return isPaidFirst ? [paid, missing] : [missing, paid];
 };
 describe("mixed billing bases", () => {
   it.each([true, false])(
-    "unknown provider keeps its charge and unpriced usage, billed first %s",
+    "unknown provider keeps its charge and unpriced usage, meteredUsageCost first %s",
     async (first) => {
       const spending = await import("./spending");
       const rows = mixedRows(first);
       expect(spending.spendingOf(rows).byProvider).toMatchObject([
-        { basis: "billed", billedUsd: 0.25, reported: false },
+        {
+          basis: "meteredUsageCost",
+          billedUsd: 0.25,
+          hasCompleteCostData: false,
+        },
       ]);
       const files = rows.map((row, i) => {
         const day = `2020-03-0${i + 1}`;
@@ -219,7 +233,11 @@ describe("mixed billing bases", () => {
         expect(month).toMatchObject({
           month: { amount: 0.25 },
           byProvider: [
-            { provider: "unknown", billed: { amount: 0.25 }, reported: false },
+            {
+              provider: "unknown",
+              meteredUsageCost: { amount: 0.25 },
+              hasCompleteCostData: false,
+            },
           ],
         });
       } finally {

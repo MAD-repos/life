@@ -504,7 +504,6 @@ async function pageDraftOf(fold: ChatFoldNow, members: Member[]) {
     bubbles: draftBubblesOf(card),
     by: "agent" as const,
     cardVersion,
-    decision: card.id,
     // The matter his words on it go to while he changes it (its worker hears them); none off a matter.
     matter: card.matter ?? null,
     // A remainder card: the answered card whose bubbles stopped, and why the rest was not sent.
@@ -519,6 +518,7 @@ async function pageDraftOf(fold: ChatFoldNow, members: Member[]) {
     // A reaction has no words to change.
     reaction: card.draft?.reaction ?? null,
     remainderOf: card.remainderOf ?? null,
+    requestForOwner: card.id,
     // Its translation into his memory language, one per bubble; none when its words need none.
     translations:
       card.draft?.translations ??
@@ -592,7 +592,7 @@ function headerOf(
       : undefined
   );
   const networkReach = fold.reach.get(head?.source.name ?? "") ?? {
-    state: "ok" as const,
+    state: "unknown" as const,
   };
   if (request.person) {
     const party = fold.people.partyOf(request.person);

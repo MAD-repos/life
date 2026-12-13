@@ -5,6 +5,7 @@ import {
   assignmentOf,
   modelOf,
 } from "../../agent-service-reads/agent-service-read";
+
 import type { AgentRole } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import { isOwnLife } from "../../core/platform";

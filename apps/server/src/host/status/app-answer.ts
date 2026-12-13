@@ -40,7 +40,7 @@ const ownerInfo = () => {
 
 /** What `life app` answers: whether Life is set up, whether a phone is paired, the status page the gateway serves on this Mac with the key that opens it (`localKey`), and the helper commands a host keeps running with how often it runs the nightly and restarts a stopped command (`supervisedOf`), whether Life.app opens at login (`openAtLogin`) and whether its Sparkle looks for updates (`updateChecks`), both read at launch, and the setup catalog its setup window draws (`SETUP_CATALOG`). */
 export function appAnswer() {
-  const agentService = isOn("desk");
+  const agentService = isOn("agentService");
   return {
     gatewayFingerprint: digest(
       "sha256",
@@ -57,7 +57,7 @@ export function appAnswer() {
     started: isSetUp(),
     status: { key: localKey(), url: `http://127.0.0.1:${LOCAL_PORT}/` },
     supervised: supervisedOf({
-      desk: agentService,
+      agentService,
       hasVoiceKey: hasVoiceKey(),
       windows: hostPlatform.windows,
     }),

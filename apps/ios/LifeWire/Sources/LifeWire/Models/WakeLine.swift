@@ -57,7 +57,7 @@ public enum WakeLine: Decodable, Sendable, Equatable {
         /// The open ask's question.
         public let question: String
         /// The ask's decision ref.
-        public let decision: String
+        public let requestForOwner: String
         public let deadline: Date
     }
 

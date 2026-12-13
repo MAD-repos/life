@@ -193,7 +193,7 @@ test("his mode on the matter: `tell` refuses a draft, `out` refuses a card Life 
     agentService.db,
     openAssignment(agentService, agent, {
       matter: "obs_test_kit",
-      openedBy: "desk",
+      openedBy: "agent_service",
     })
   );
   if (!s) {
@@ -275,7 +275,7 @@ test("his mode allows what it allows: `tell` a card without a draft, `out` a car
     agentService.db,
     openAssignment(agentService, agent, {
       matter: "obs_test_kit",
-      openedBy: "desk",
+      openedBy: "agent_service",
     })
   );
   if (!byAgentService) {
@@ -320,7 +320,7 @@ test("the first turn names his mode on its matter: prepare and tell, nothing for
     agentService.db,
     openAssignment(agentService, agent, {
       matter: "mat_test_kit",
-      openedBy: "desk",
+      openedBy: "agent_service",
     })
   );
   if (!s) {
@@ -350,7 +350,7 @@ test("his `no-drafts` refuses a draft to that person; the same subject unanswere
     agentService.db,
     openAssignment(agentService, agent, {
       matter: "obs_test_kit",
-      openedBy: "desk",
+      openedBy: "agent_service",
     })
   );
   if (!s) {
@@ -409,7 +409,7 @@ async function depositMatter() {
       agentService.db,
       openAssignment(agentService, agent, {
         matter: "obs_test_deposit",
-        openedBy: "desk",
+        openedBy: "agent_service",
       })
     );
     if (!s) {
@@ -494,7 +494,7 @@ test("an assignment woken on an arrival that needs nothing finishes with no card
   const { agent, agentService } = setupWorker();
   const id = openAssignment(agentService, agent, {
     matter: "obs_test_thanks",
-    openedBy: "desk",
+    openedBy: "agent_service",
   });
   const s = assignmentOf(agentService.db, id);
   if (!s) {

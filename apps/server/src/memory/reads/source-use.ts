@@ -30,7 +30,7 @@ export interface SourceUse {
   model: { calls: number; step: string }[];
   /** What reads it with no model: `gather`, the tables it is in, the events poll. */
   modelFree: string[];
-  /** Spends of the calls reading it whose amount is not reported (`reported`). */
+  /** Spends of the calls reading it whose cost data is incomplete (`hasCompleteCostData`). */
   notReported: number;
   /** Units the calls read, over the units it formed (null with no unit). */
   readsPerUnit: number | null;

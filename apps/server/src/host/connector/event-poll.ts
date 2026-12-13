@@ -10,16 +10,16 @@ import {
 } from "../../events/channel-events-poll";
 import type { PollParams } from "../../events/events";
 import {
-  DECISION_EVENTS,
   eventTypes,
   MAX_POLL_WAIT_MS,
   MESSAGE_RECEIVED,
+  OWNER_REQUEST_EVENTS,
   pollMessagesReceived,
   pollOwnerRequests,
 } from "../../events/events";
 import type { Reader } from "../../memory/corrections/visibility";
 import { hiddenFor } from "../../memory/corrections/visibility";
-import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { MESSAGES_ARRIVED } from "../../sources/archive/archived";
 import { CHAT_CHANGED, pollChatChanges } from "../messaging/chat-changes";
 import { CHAT_MARKS } from "../messaging/chat-marks";
@@ -27,13 +27,13 @@ import { CHAT_MARKS } from "../messaging/chat-marks";
 // `events/poll`'s one dispatcher (`pollEvents`), its held form (`pollEventsHeld`) and the signal both it and a push
 // stream (`event-stream.ts`) wait on (`watchEventSignal`).
 
-/** `events/list`: messages and decisions (`eventTypes`), calls, payments and arrivals (`channelEventTypes`). */
+/** `events/list`: messages and requests for the owner (`eventTypes`), calls, payments and arrivals (`channelEventTypes`). */
 export const listEvents = () => {
   const list = eventTypes();
   return { ...list, events: [...list.events, ...channelEventTypes()] };
 };
 
-/** `events/poll`: the caller's decisions settled since `cursor` (`pollOwnerRequests`), calls, payments and arrivals (`pollChannelEvents`, without what is hidden from `reader`), else its messages (`pollMessagesReceived`). `agent` is the grant's claim, which decides what is its own; `reader` who the events are handed to. */
+/** `events/poll`: the caller's requests for the owner settled since `cursor` (`pollOwnerRequests`), calls, payments and arrivals (`pollChannelEvents`, without what is hidden from `reader`), else its messages (`pollMessagesReceived`). `agent` is the grant's claim, which decides what is its own; `reader` who the events are handed to. */
 const readEvents = async (
   p: z.infer<typeof PollParams>,
   agent: string | undefined,
@@ -45,7 +45,7 @@ const readEvents = async (
   if (isChannelEvent(p.name)) {
     return await pollChannelEvents(p, () => hiddenFor(reader));
   }
-  return DECISION_EVENTS.includes(p.name)
+  return OWNER_REQUEST_EVENTS.includes(p.name)
     ? pollOwnerRequests(p.name, p.cursor, agent)
     : await pollMessagesReceived(p);
 };
@@ -75,18 +75,18 @@ const HOLD_REPOLL_MS = 10_000;
 
 /**
  * The files each held event is signalled by (each written open-write-close when it happens), none for an event with no
- * file. `decision.lapsed` happens by time: its re-poll finds it; so does a message no archive copied. `chat.changed`
+ * file. `requestForOwner.lapsed` happens by time: its re-poll finds it; so does a message no archive copied. `chat.changed`
  * waits on `chat-sync`'s stamp, never its store's `-wal` (a watch never hears a WAL its writer holds open).
  */
 const signalOf = (name: string): string[] => {
-  if (DECISION_EVENTS.includes(name)) {
-    return [DECISIONS];
+  if (OWNER_REQUEST_EVENTS.includes(name)) {
+    return [OWNER_REQUESTS];
   }
   if (name === MESSAGE_RECEIVED) {
     return [MESSAGES_ARRIVED];
   }
   if (name === CHAT_CHANGED) {
-    return [CHAT_CHANGES_WRITTEN, CHAT_MARKS, DECISIONS];
+    return [CHAT_CHANGES_WRITTEN, CHAT_MARKS, OWNER_REQUESTS];
   }
   return [];
 };

@@ -8,7 +8,7 @@ import type { TurnOutcome } from "../../records/registered-agent";
 import type { Usage } from "../runtimes/contract";
 import { runWrite } from "./agent-service-writes";
 
-// Store write transitions for `turn`, `turn_input`, `spending_stop_decision`, and turn-linked `session` context.
+// Store write transitions for `turn`, `turn_input`, `spending_stop_request`, and turn-linked `session` context.
 // Store functions never open their own `db.transaction(...)`; callers own transaction boundaries.
 
 /** Inserts a claimed open turn row (its agent active and its assignment open: `claimAgentTurn` checks) and optionally links `thread_entry.turn_id`. Returns the new turn id. */
@@ -280,21 +280,21 @@ export const markTurnEventInputsApplied = (
     [at, turnId]
   );
 
-/** Binds spending-stop approval card `decisionId` to assignment `assignmentId` and turn `turnId`. */
+/** Binds spending-stop approval card `requestId` to assignment `assignmentId` and turn `turnId`. */
 export const upsertSpendingStopRequestLink = (
   db: Database,
   d: {
     approveOption: string;
     assignmentId: string;
     askedAt: string;
-    decisionId: string;
+    requestId: string;
     turnId: number;
   }
 ) =>
   runWrite(
     db,
-    "insert or replace into spending_stop_decision (decision_id, assignment_id, turn_id, approve_option, asked_at) values (?, ?, ?, ?, ?)",
-    [d.decisionId, d.assignmentId, d.turnId, d.approveOption, d.askedAt]
+    "insert or replace into spending_stop_request (request_id, assignment_id, turn_id, approve_option, asked_at) values (?, ?, ?, ?, ?)",
+    [d.requestId, d.assignmentId, d.turnId, d.approveOption, d.askedAt]
   );
 
 /** Marks turn `turnId` as stopped for spending in-turn. */

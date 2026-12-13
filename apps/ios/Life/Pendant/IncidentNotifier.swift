@@ -1,5 +1,7 @@
+import LifeCache
 import Wire
 import CaptureTypes
+import LifeTransport
 import LifeUI
 import LifeWire
 import Capture
@@ -25,6 +27,7 @@ final class IncidentNotifier: NSObject {
     private var reducer: IncidentReducer
     private var changes: PendantChangeReducer
     private var macReach: MacReach
+    private let notificationCutover: Date
     /// Opens what a tapped notification points to. Set by the capture store.
     var open: ((NotificationRoute) -> Void)?
     /// A push of Life's cards arrived while the app is in front. Set by the capture store.
@@ -37,7 +40,7 @@ final class IncidentNotifier: NSObject {
     var card:
         (
             (_ pushId: String, _ kept: String?, _ life: String?, _ client: String?) async -> (
-                decision: RequestForOwner, life: PairedLife
+                requestForOwner: RequestForOwner, life: PairedLife
             )?
         )?
     /// Sends a quick suggestion from its notification (`SuggestionNotificationAnswer`): its push id, the ids it kept
@@ -87,6 +90,7 @@ final class IncidentNotifier: NSObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        notificationCutover = ClientNamingMigration.notificationCutover(defaults: defaults, now: .now)
         reducer =
             defaults.data(forKey: Self.stateKey).flatMap {
                 try? JSONDecoder.json().decode(IncidentReducer.self, from: $0)
@@ -263,24 +267,30 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         _: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
         let request = response.notification.request
+        guard
+            let userInfo = try? ClientNamingMigration.responseInfo(
+                request.content.userInfo, delivered: response.notification.date, cutover: notificationCutover
+            )
+        else { return }
         switch response.actionIdentifier {
         case UNNotificationDefaultActionIdentifier, DraftReadyNotification.edit:
-            NotificationRoute(userInfo: request.content.userInfo).map { open?($0) }
+            NotificationRoute(userInfo: userInfo).map { open?($0) }
         case UNNotificationDismissActionIdentifier: break
-        case CalendarNotification.remove, CalendarNotification.openInCalendar: await calendar(response)
-        default: await answer(response)
+        case CalendarNotification.remove, CalendarNotification.openInCalendar:
+            await calendar(response, userInfo: userInfo)
+        default: await answer(response, userInfo: userInfo)
         }
     }
 
     /// An appointment's Open in Calendar (the app is in front: Calendar on its day), or its Remove, in the background:
     /// the notification is replaced by how it went, and a tap still opens Calendar on it. With no appointment kept (Life's
     /// read failed when it came), nothing is removed: it says so.
-    private func calendar(_ response: UNNotificationResponse) async {
+    private func calendar(_ response: UNNotificationResponse, userInfo: [AnyHashable: Any]) async {
         let request = response.notification.request
-        let kept = (request.content.userInfo[CalendarNotification.appointmentKey] as? String)
+        let kept = (userInfo[CalendarNotification.appointmentKey] as? String)
             .flatMap { try? Appointment.parsed($0) }
-        let life = request.content.userInfo[OwnerRequestNotification.lifeKey] as? String
-        let client = request.content.userInfo[OwnerRequestNotification.pairingKey] as? String
+        let life = userInfo[OwnerRequestNotification.lifeKey] as? String
+        let client = userInfo[OwnerRequestNotification.pairingKey] as? String
         guard response.actionIdentifier == CalendarNotification.remove else {
             if canOpenAppointment?(life, client) == true, let url = kept?.calendarURL() {
                 await UIApplication.shared.open(url)
@@ -295,7 +305,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         let words = CalendarNotification.afterRemove(isRemoved: isRemoved, line: kept?.line() ?? request.content.body)
         let content = UNMutableNotificationContent()
         (content.title, content.body) = words
-        content.userInfo = request.content.userInfo
+        content.userInfo = userInfo
         content.categoryIdentifier = isRemoved ? "" : request.content.categoryIdentifier
         content.interruptionLevel = .passive
         try? await center.add(UNNotificationRequest(identifier: request.identifier, content: content, trigger: nil))
@@ -303,28 +313,28 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
 
     /// A card answered from its notification, with the app in the background: the same answer as its screen's, then
     /// the notification is replaced by how it went, in the result screen's words.
-    private func answer(_ response: UNNotificationResponse) async {
+    private func answer(_ response: UNNotificationResponse, userInfo: [AnyHashable: Any]) async {
         let request = response.notification.request
         if case .suggestion(let pushId, _, let life, let client)? = NotificationRoute(
-            userInfo: request.content.userInfo)
+            userInfo: userInfo)
         {
-            await answerSuggestion(response, pushId: pushId, life: life, client: client)
+            await answerSuggestion(response, userInfo: userInfo, pushId: pushId, life: life, client: client)
             return
         }
         // Never the kept card as it is: it may be another pairing's (`OwnerRequestNotification.card`).
-        let found: (decision: RequestForOwner, life: PairedLife)? =
-            if case .decision(let pushId, let kept, let life, let client)? = NotificationRoute(
-                userInfo: request.content.userInfo)
+        let found: (requestForOwner: RequestForOwner, life: PairedLife)? =
+            if case .requestForOwner(let pushId, let kept, let life, let client)? = NotificationRoute(
+                userInfo: userInfo)
             {
                 await card?(pushId, kept, life, client)
             } else { nil }
-        let decision = found?.decision
+        let decision = found?.requestForOwner
         let typed = (response as? UNTextInputNotificationResponse)?.userText
         let awake = Awake()
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "decision answer") { awake.end() }
         defer { awake.end() }
         let result: (word: String, line: String)
-        if let decision, let changed = DraftReadyNotification.refusal(of: decision, in: request.content.userInfo) {
+        if let decision, let changed = DraftReadyNotification.refusal(of: decision, in: userInfo) {
             // A chat-draft card read again with other bubbles than the notification showed: nothing is answered.
             result = (DraftDelivery.notSent.word, changed)
         } else if let found, let decision, let answer,
@@ -336,40 +346,46 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
                 PhoneCopy.IncidentNotification.openToAnswer, PhoneCopy.IncidentNotification.answerFromNotification
             )
         }
-        await replace(request, with: result, subtitle: decision?.title ?? "")
+        await replace(request, userInfo: userInfo, with: result, subtitle: decision?.title ?? "")
     }
 
     /// A quick suggestion's Send, in the background: asked and answered by the app delegate, then the notification is
     /// replaced by how it went.
-    private func answerSuggestion(_ response: UNNotificationResponse, pushId: String, life: String?, client: String?)
+    private func answerSuggestion(
+        _ response: UNNotificationResponse, userInfo: [AnyHashable: Any],
+        pushId: String, life: String?, client: String?
+    )
         async
     {
         let request = response.notification.request
         let awake = Awake()
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "suggestion send") { awake.end() }
         defer { awake.end() }
-        let kept = DraftReadyNotification.kept(in: request.content.userInfo)
+        let kept = DraftReadyNotification.kept(in: userInfo)
         let result =
             if response.actionIdentifier == OwnerRequestNotification.send, let answerSuggestion {
                 await answerSuggestion(pushId, kept, life, client)
             } else {
                 (PhoneCopy.IncidentNotification.openToAnswer, PhoneCopy.IncidentNotification.answerFromNotification)
             }
-        await replace(request, with: result, subtitle: "")
+        await replace(request, userInfo: userInfo, with: result, subtitle: "")
     }
 
     /// The answered notification, in its place: how it went. Still opens its card or chat when tapped; nothing it kept
     /// to answer with stays, so it offers no answers again.
-    private func replace(_ request: UNNotificationRequest, with result: (word: String, line: String), subtitle: String)
+    private func replace(
+        _ request: UNNotificationRequest, userInfo: [AnyHashable: Any],
+        with result: (word: String, line: String), subtitle: String
+    )
         async
     {
         let content = UNMutableNotificationContent()
         content.title = result.word
         content.subtitle = subtitle
         content.body = result.line
-        content.userInfo = request.content.userInfo.filter { $0.key as? String != OwnerRequestNotification.userInfoKey }
+        content.userInfo = userInfo.filter { $0.key as? String != OwnerRequestNotification.userInfoKey }
             .merging([Self.resultKey: true]) { $1 }
-        content.threadIdentifier = request.content.threadIdentifier
+        content.threadIdentifier = ClientNamingMigration.convertedThreadIdentifier(request.content.threadIdentifier)
         content.interruptionLevel = .passive
         try? await center.add(UNNotificationRequest(identifier: request.identifier, content: content, trigger: nil))
     }

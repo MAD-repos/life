@@ -49,6 +49,7 @@ const CODE_TABLES_BY_FILE: Record<string, readonly string[]> = {
   "scripts/gates/swift-toolchain.test.ts": [
     "ESCAPES",
     "APPLE_TARGET_LIMITS",
+    "CACHE_TARGET_LIMITS",
     "MAC_EXCEPTIONS",
   ],
   "scripts/gates/test-only-exports.test.ts": ["KNOWN_TEST_ONLY_EXPORTS"],
@@ -396,6 +397,22 @@ const unlistedOf = (
       !rows.some((r) => r.gate === gate && r.path === path && r.match === match)
   );
 
+/** Compare the historical policy under its current rule ID, preserving every path, method and count. */
+export const baseInventoryOf = (file: string, text: string): unknown => {
+  const from = ":policy_violations:desk-sql:";
+  const to = ":policy_violations:agent-service-sql:";
+  if (
+    file !== "scripts/gates/fallow-policy-baseline.json" ||
+    !text.includes(from)
+  ) {
+    return JSON.parse(text);
+  }
+  if (text.includes(to)) {
+    throw new Error("Mixed agent service SQL rule IDs in the base inventory");
+  }
+  return JSON.parse(text.replaceAll(from, to));
+};
+
 /** Every rise between the base and the head across the registered inventories. Pure over `read`. */
 export function baselineRisesOf(
   read: ReadAt,
@@ -421,7 +438,7 @@ export function baselineRisesOf(
     if (sides) {
       problems.push(
         ...risesOf(
-          JSON.parse(sides.base),
+          baseInventoryOf(file, sides.base),
           withoutNewSwiftRules(
             file,
             JSON.parse(sides.head),

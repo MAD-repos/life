@@ -14,6 +14,7 @@ import {
   turnModelOf,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
+
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -80,7 +81,11 @@ export const markTurnBegun = (db: AgentService["db"], turn: number) =>
       return false;
     }
     beginTurn(db, turn, now());
-    log("desk.turn", { assignment: t.assignment_id, phase: "begun", turn });
+    log("agent-service.turn", {
+      assignment: t.assignment_id,
+      phase: "begun",
+      turn,
+    });
     return true;
   })();
 
@@ -120,7 +125,7 @@ export const hasRunBegun = (
       () => false
     )
     .catch((error: unknown) => {
-      log("desk.runtime", {
+      log("agent-service.runtime", {
         ...errorOf(error),
         ok: false,
         turn,
@@ -149,7 +154,7 @@ export function watchTurnRun(
       return settleAgentTurn(agentService, turn, end);
     })
     .catch((error: unknown) =>
-      log("desk.runtime", {
+      log("agent-service.runtime", {
         ...errorOf(error),
         ok: false,
         turn,
@@ -216,7 +221,7 @@ export const logTurnEnded = (
   outcome: TurnOutcome,
   usage: Usage | undefined
 ) =>
-  log("desk.turn", {
+  log("agent-service.turn", {
     assignment: t.assignment_id,
     ok: outcome !== "failed",
     outcome,
@@ -371,7 +376,7 @@ async function tryRemind(
       return "reminded";
     }
     trackActiveTurn(db, t.id, { isReminding: false });
-    log("desk.runtime", {
+    log("agent-service.runtime", {
       agent: decision.agent.id,
       ...errorOf(error),
       ok: false,

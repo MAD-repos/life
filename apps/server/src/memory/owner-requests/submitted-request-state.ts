@@ -33,8 +33,8 @@ import type {
   Withdrawn,
 } from "./submitted-request-events";
 import {
-  DECISIONS_VERSION,
   doneSeenByOf,
+  OWNER_REQUESTS_VERSION,
   Stored,
 } from "./submitted-request-events";
 
@@ -216,7 +216,7 @@ export function foldSubmittedRequestEvent(
   all: Map<string, Omit<SubmittedRequestForOwner, "state">>,
   l: z.infer<typeof Stored>
 ) {
-  if (l.schemaVersion !== DECISIONS_VERSION) {
+  if (l.schemaVersion !== OWNER_REQUESTS_VERSION) {
     return;
   }
   const d = all.get(l.id);
@@ -264,7 +264,7 @@ export const cardActsOf = (
       ]
     : [];
 
-/** How the decisions index reads `decisions.jsonl`: each card's own lines through the one card fold. */
+/** How the owner request index reads `requests-for-owner.jsonl`: each card's own lines through the one card fold. */
 export const CARD_FOLD: SubmittedRequestFold<z.infer<typeof Stored>> = {
   cardOf: (rows) => {
     const one = new Map<string, Omit<SubmittedRequestForOwner, "state">>();
@@ -279,7 +279,7 @@ export const CARD_FOLD: SubmittedRequestFold<z.infer<typeof Stored>> = {
   chatKeyOf: (channel, chat) =>
     chatKeyOf({ draft: { channel, chat } as never }) ?? `${channel} ${chat}`,
   schema: Stored,
-  version: DECISIONS_VERSION,
+  version: OWNER_REQUESTS_VERSION,
 };
 
 let decisionFoldCache:
@@ -518,7 +518,7 @@ export function withOutcomeOf(
           error: `not sent: ${TURN_NEVER_CAME}`,
           id: d.id,
           kind: "send-failed",
-          schemaVersion: DECISIONS_VERSION,
+          schemaVersion: OWNER_REQUESTS_VERSION,
         });
   }
   const end = actEndsAtOf(d, aheadEnd);
@@ -531,7 +531,7 @@ export function withOutcomeOf(
   const line: Pick<Ended, "at" | "id" | "schemaVersion"> = {
     at: new Date(end).toISOString(),
     id: d.id,
-    schemaVersion: DECISIONS_VERSION,
+    schemaVersion: OWNER_REQUESTS_VERSION,
   };
   // A look that never finished found nothing: the card is open again, as after any `not_found`.
   if (act === "look") {
@@ -588,7 +588,7 @@ export const settledAtOf = (d: SubmittedRequestForOwner) => {
 };
 
 /**
- * The decisions answered, seen done, or withdrawn for their asker (`isWithdrawnForIt`) in [`from`, `to`), by when they
+ * The requests answered, seen done, or withdrawn for their asker (`isWithdrawnForIt`) in [`from`, `to`), by when they
  * settled (`settledAtOf`; the asker's own withdrawal is its own act). Half-open, so a poll's next window starts at this
  * one's end and none is seen twice or skipped. Lapses are `lapsedBetween`'s.
  */
@@ -648,7 +648,7 @@ export const lapsedAtOf = (d: SubmittedRequestForOwner) => {
 };
 
 /**
- * The decisions that lapsed for their asker in [`from`, `to`) (`lapsedAtOf`), by when, his later answer or withdrawal
+ * The requests that lapsed for their asker in [`from`, `to`) (`lapsedAtOf`), by when, his later answer or withdrawal
  * included: a poll after both still hears the lapse first. Half-open like `settledBetween`.
  */
 export const lapsedBetween = (

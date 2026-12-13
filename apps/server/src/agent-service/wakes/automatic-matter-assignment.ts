@@ -47,7 +47,7 @@ export const isAutomaticAssignmentWorking = (
   >,
   hasAsked: boolean
 ) =>
-  a.opened_by === "desk" &&
+  a.opened_by === "agent_service" &&
   a.closed_at === null &&
   !hasAsked &&
   !(a.wait_is_default === 0 && a.wait_reason !== FIRST_TURN_WAIT);

@@ -68,7 +68,7 @@ import { waitOf, withStandingOf } from "../wakes/wake-rule";
 /** The wait a new assignment opens with (`openAssignment`): due at once, never its agent's own. */
 export const FIRST_TURN_WAIT = "first turn";
 
-/** Where a new assignment's notes file goes: in his agents repo (`desk.agentsRepo`), else under the agent service's folders. */
+/** Where a new assignment's notes file goes: in his agents repo (`agentService.agentsRepo`), else under the agent service's folders. */
 const notesPathOf = (id: string) =>
   resolveNotesPath(`assignments/${id}/NOTES.md`);
 
@@ -264,7 +264,7 @@ export async function setWait(
 /**
  * What follows an assignment `s` that ended, derived from the store, never queued: its matter's watch cleared when no
  * open assignment of an active agent carries it any more (`canonicalAssignmentOf`), and its open cards withdrawn (the
- * agent service asked them, as `desk`). Each is checked before its write, so a second run (`reconcileAgentService` after a crash)
+ * agent service asked them, as `agent_service`). Each is checked before its write, so a second run (`reconcileAgentService` after a crash)
  * writes nothing.
  */
 export const clearEndedAssignmentWork = async (
@@ -325,7 +325,7 @@ export async function stopOpenRun(
   await runtimeFor(agentService, agentOf(agentService.db, id)?.runtime ?? "")
     ?.stop(turn.session)
     .catch((error: unknown) =>
-      log("desk.runtime", {
+      log("agent-service.runtime", {
         agent: id,
         ...errorOf(error),
         ok: false,
@@ -335,11 +335,11 @@ export async function stopOpenRun(
 }
 
 /**
- * Commits agent `a`'s home (`agentHomeOf`) and its assignment `s`'s folder in his agents repo (`desk.agentsRepo`) after
+ * Commits agent `a`'s home (`agentHomeOf`) and its assignment `s`'s folder in his agents repo (`agentService.agentsRepo`) after
  * a turn: in code, never left to the agent. A failure is logged, never fatal.
  */
 export function commitAgentFiles(a: AgentRow, s: AssignmentRow) {
-  const repo = settings().desk?.agentsRepo;
+  const repo = settings().agentService?.agentsRepo;
   if (!repo) {
     return;
   }
@@ -357,7 +357,7 @@ export function commitAgentFiles(a: AgentRow, s: AssignmentRow) {
       `agent service: ${a.id}'s turn on ${s.id}`
     );
   } catch (error) {
-    log("desk.runtime", {
+    log("agent-service.runtime", {
       agent: a.id,
       ...errorOf(error),
       ok: false,

@@ -58,7 +58,7 @@ import {
 
 afterEach(() => {
   setSystemTime();
-  setSettings({ desk: null });
+  setSettings({ agentService: null });
 });
 
 /** An agent of the made-up agent service with one open turn on its own assignment: its id, its assignment's, the turn's. */
@@ -130,14 +130,14 @@ it("a run that ends late never closes the turn after its own", async () => {
   expect(turnOf(agentService.db, next)?.ended_at).toBeNull();
 });
 
-it("desk-turn-end-log-after-commit: a settle that throws and rolls back leaves its turn open and no ended line", async () => {
+it("agent-service-turn-end-log-after-commit: a settle that throws and rolls back leaves its turn open and no ended line", async () => {
   const { agentService } = setup();
   const { open } = withTurn(agentService);
   const turn = open();
   const endedLines = () =>
     logEvents<{ phase?: string; turn?: number }>(
       logFileOf(clock().toISOString()),
-      "desk.turn"
+      "agent-service.turn"
     ).filter((l) => l.turn === turn && l.phase === "ended");
   await expect(
     settleAgentTurn(
@@ -280,7 +280,7 @@ it("a reminded turn records each run's usage exactly once, even with racing dupl
 
 it("stopWithdrawn: his Undo removes the answer's queued event, so the agent never hears it and his next answer queues anew", async () => {
   const { agentService } = setup();
-  const { id } = await submitOwnerRequest("desk", {
+  const { id } = await submitOwnerRequest("agent_service", {
     agent: "agt_0123456789ab",
     context: "A made-up reason.",
     deadline: new Date(clock().getTime() + DAY).toISOString(),
@@ -294,7 +294,7 @@ it("stopWithdrawn: his Undo removes the answer's queued event, so the agent neve
   });
   await answerSubmittedRequest(id, ["yes"]);
   seeding(agentService.db).run(
-    "insert into event (assignment_id, event_id, name, payload, received_at) values ('asg_test', ?, 'decision.answered', '{}', ?)",
+    "insert into event (assignment_id, event_id, name, payload, received_at) values ('asg_test', ?, 'requestForOwner.answered', '{}', ?)",
     [`${id}.answered`, new Date().toISOString()]
   );
   expect(await stopWithdrawn(agentService)).toStrictEqual([]);
@@ -313,7 +313,7 @@ it("at the helper's start, the turns a restart cut are closed and their wake is 
   const unbegun = withTurn(agentService);
   const waited = withTurn(agentService);
   seed.run(
-    "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'evt_test', 'decision.answered', '{}', ?)",
+    "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'evt_test', 'requestForOwner.answered', '{}', ?)",
     [begun.s, clock().toISOString()]
   );
   markHanded(agentService, begun.s, "evt_test");

@@ -7,12 +7,12 @@ import {
 } from "../../apps/server/src/memory/owner-requests/owner-request-pages";
 import { requestShownOf } from "../../apps/server/src/memory/owner-requests/owner-request-preview";
 
-// Keeps decision-card docs (`request-submission.ts`) and phone preview (`owner-request-preview.ts`)
+// Keeps owner request docs (`request-submission.ts`) and phone preview (`owner-request-preview.ts`)
 // aligned with the iOS UI (`AskLook.swift`, the card's body `RequestCard.swift` over `CardWords.swift`,
 // `Payment.swift`), so agents never tell the owner to tap a hidden button or miss a card capability.
 
 const askLook = readFileSync("apps/ios/Life/Items/AskLook.swift", "utf8");
-const decisionSwift = readFileSync(
+const requestForOwnerSwift = readFileSync(
   "apps/ios/LifeWire/Sources/LifeWire/Models/RequestForOwner.swift",
   "utf8"
 );
@@ -45,7 +45,7 @@ test("ask/decision resolves with CARD and every detail page resolves", () => {
 
 test("requestShownOf stays aligned with iOS option hiding, footers, and bank apps", () => {
   // Swift consumes canonical roles. Wave 2B annotates the legacy producer cases below with those roles.
-  expect(decisionSwift).toContain("role == .later || role == .putOff");
+  expect(requestForOwnerSwift).toContain("role == .later || role == .putOff");
   expect(askLook).toContain("if option.isPutOff { return false }");
   expect(askLook).not.toContain("if option.looks == true");
 
@@ -103,9 +103,9 @@ test("requestShownOf stays aligned with iOS option hiding, footers, and bank app
       "payment",
     ],
   ];
-  expect(cardBody).toContain("decision.needsFoot");
+  expect(cardBody).toContain("requestForOwner.needsFoot");
   for (const [line, ask, doneSeenBy] of footers) {
-    expect(decisionSwift).toContain(line);
+    expect(requestForOwnerSwift).toContain(line);
     expect(requestShownOf(ask, undefined, doneSeenBy)).toContain(
       `Footer: ${line}`
     );
@@ -140,10 +140,10 @@ test("the preview's order and words are the phone's: its body, its needs, its pl
   // The body's order (`RequestCard`): people, words, needs, bank app, footer, plan.
   const order = [
     "people",
-    "decision.cardWords",
-    "decision.needParts",
-    "decision.bankApp",
-    "decision.needsFoot",
+    "requestForOwner.cardWords",
+    "requestForOwner.needParts",
+    "requestForOwner.bankApp",
+    "requestForOwner.needsFoot",
     "PlanSentence(",
   ].map((part) => cardBody.indexOf(part));
   expect(order.every((at) => at >= 0)).toBe(true);

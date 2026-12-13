@@ -14,10 +14,10 @@ import { integrationFactsOf } from "../integrations/integrations";
 // computes it on its own timer and keeps it in `chat-changes.sqlite`'s `network_reach` table, one row per source;
 // `read_chat_list` reads the stored row, never waiting on a bridge check. Mac asleep is never a network reach.
 
-/** A network's reach: `ready`, `connecting`, `ok` (legacy or no evidence yet), `signed_out` (a sign-in or permission he owes) or `down`; `reads` when it still reads while it can't send. */
+/** A network's reach: `ready`, `connecting`, `unknown` (no evidence yet), `signed_out` (a sign-in or permission he owes) or `down`; `reads` when it still reads while it can't send. */
 export interface NetworkReach {
   reads?: true;
-  state: "ready" | "connecting" | "ok" | "down" | "signed_out";
+  state: "ready" | "connecting" | "unknown" | "down" | "signed_out";
   why?: string;
 }
 
@@ -67,7 +67,7 @@ const reachOfRow = (r: Row): NetworkReach => ({
   ...(r.why ? { why: r.why } : {}),
 });
 
-/** Each source's stored network reach; a source with no row yet reads as ok. */
+/** Each source's stored network reach; a source with no row yet reads as unknown. */
 export function readStoredNetworkReach(
   db: Database,
   sources: readonly string[]
@@ -79,7 +79,10 @@ export function readStoredNetworkReach(
       .map((r) => [r.source, reachOfRow(r)])
   );
   return new Map(
-    sources.map((s) => [s, rows.get(s) ?? ({ state: "ok" } as NetworkReach)])
+    sources.map((s) => [
+      s,
+      rows.get(s) ?? ({ state: "unknown" } as NetworkReach),
+    ])
   );
 }
 

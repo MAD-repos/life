@@ -90,8 +90,12 @@ export function spawnFor(
 ) {
   const child = spawn(command[0] ?? "", command.slice(1), {
     cwd: a.folder,
-    // `LIFE_DESK_AGENT`: the resource sample sums the runtime and every tool it runs under its agent (`agentPidsOf`).
-    env: { ...cliEnv(), ...env, ...(a.id ? { LIFE_DESK_AGENT: a.id } : {}) },
+    // `LIFE_AGENT_SERVICE_AGENT`: the resource sample sums the runtime and every tool it runs under its agent (`agentPidsOf`).
+    env: {
+      ...cliEnv(),
+      ...env,
+      ...(a.id ? { LIFE_AGENT_SERVICE_AGENT: a.id } : {}),
+    },
     // Its stderr goes to the agent service's own process log (~/Library/Logs), never the event log: it quotes the agent.
     stdio: ["pipe", "pipe", "inherit"],
   });
@@ -198,7 +202,7 @@ export function turnSlot<T extends ActiveTurnBase>(
         }
         beginFail(new Error(end.why ?? "it ended before the turn began"));
         if (!end.ok) {
-          log("desk.runtime", {
+          log("agent-service.runtime", {
             agent: a.id,
             ...logged,
             ok: false,
@@ -280,7 +284,7 @@ function promptOf(c: Connection, a: Agent, message: string) {
     : message;
 }
 
-/** Logs an ask's timings (`desk.runtime`, `what: "ask"`): to its first step, its first words and its whole answer, in ms; nothing waits on them. */
+/** Logs an ask's timings (`agent-service.runtime`, `what: "ask"`): to its first step, its first words and its whole answer, in ms; nothing waits on them. */
 function timedAsk(agent: string, onUpdate: (u: Update) => void) {
   const at = performance.now();
   const ms = () => Math.round(performance.now() - at);
@@ -288,7 +292,7 @@ function timedAsk(agent: string, onUpdate: (u: Update) => void) {
   let firstWordsMs: number | undefined;
   return {
     ended: (ok: boolean) =>
-      log("desk.runtime", {
+      log("agent-service.runtime", {
         agent,
         firstStepMs,
         firstWordsMs,

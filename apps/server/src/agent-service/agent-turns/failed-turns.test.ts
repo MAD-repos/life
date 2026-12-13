@@ -2,7 +2,7 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { currentAssignmentOf } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
-import { DECISION_ANSWERED } from "../../events/events";
+import { OWNER_REQUEST_ANSWERED } from "../../events/events";
 import { advance, asgOf, setup } from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
 
@@ -34,7 +34,7 @@ test("W11: an event handed to every failing turn that began is dropped, flagged,
   // Each turn begun and ended is a log line; a failed one is an error.
   const turnLines = logEvents(
     logFileOf(clock().toISOString()),
-    "desk.turn"
+    "agent-service.turn"
   ).filter((l) => l.assignment === asgOf(agentService, id));
   expect(turnLines.filter((l) => l.phase === "begun")).toHaveLength(5);
   expect(
@@ -71,7 +71,7 @@ test("W11: an event handed to every failing turn that began is dropped, flagged,
 test("W11b: offline, turns that never begin drop nothing: his answer stays queued, tried again at the last retry's gap, never at once", async () => {
   const { agentService, eventRow, fake, queue, turns, waiting } = setup();
   const id = await waiting(DAY);
-  queue(id, "dec_1.answered", DECISION_ANSWERED);
+  queue(id, "dec_1.answered", OWNER_REQUEST_ANSWERED);
   fake.isFailing = true;
   for (const wait of [0, 5 * MIN, 10 * MIN, 20 * MIN]) {
     advance(wait);
@@ -107,7 +107,7 @@ test("W11b: offline, turns that never begin drop nothing: his answer stays queue
 test("W11c: a blocked runtime starts no turn, so no try is spent; his answer wakes the agent once it answers", async () => {
   const { agentService, fake, queue, turns, waiting } = setup();
   const id = await waiting(DAY);
-  queue(id, "dec_2.answered", DECISION_ANSWERED);
+  queue(id, "dec_2.answered", OWNER_REQUEST_ANSWERED);
   fake.blocked = "Test: out of quota";
   await wakeDue(agentService);
   advance(HOUR);

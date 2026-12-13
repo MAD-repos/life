@@ -5,7 +5,7 @@ import { DAY, HOUR, MIN } from "../../core/clock";
 import { RequestNeed } from "../asks/needs";
 import { answerSubmittedRequest } from "./answer-submitted-request";
 import { submitOwnerRequest } from "./submit-owner-request";
-import { DECISIONS } from "./submitted-request-events";
+import { OWNER_REQUESTS } from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
 
 // 22 Nov 2026 (his word): an agent may run an Apify actor only on his yes to a card stating it and its cost.
@@ -33,7 +33,7 @@ const card = (over = {}) => ({
 });
 const token = process.env.APIFY_TOKEN;
 beforeEach(() => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   process.env.APIFY_TOKEN = "made-up-token";
 });
 afterEach(() => {

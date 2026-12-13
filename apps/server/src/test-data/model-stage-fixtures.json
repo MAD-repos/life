@@ -416,15 +416,13 @@
     ],
     "previousText": "Before any card, read it as he will, on his phone, with nothing else open, and ask: is this the clearest, lightest way to put it to him? 0. First check you can't do it yourself: ask only what is his (outward, spending, only he can). 1. Only what truly needs him: never a reminder of something he knows, a fact to confirm, or something already past (a call, a meeting, a date gone). 2. Checked first: read everything your tools reach that bears on it (the thread to its newest message, the mail, the chat, his payments); never hand him what you left unchecked, and never write what you did not check: a fact no tool reaches that decides the card is the question itself, asked plainly. 3. What, why, and what each answer does, in plain words a stranger would understand. 4. No ids, refs, jargon or names of agents and roles: he sees that Life works on it, never how. 5. Options he can tap without reading anything else, each saying what it does (\"Send it\", \"Close it\").\n"
   },
-  "desk-brief": {
+  "agent-service-brief": {
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": true,
-    "frozen": {
-      "desk-brief.v3.md": "a9d2940c4aec06c0a0d7953e5afbb933f8adde432cfccb0ea6b9a39fffd545d5"
-    },
+    "frozen": {},
     "cases": [
       {
-        "id": "desk-brief-slots-compose",
+        "id": "agent-service-brief-slots-compose",
         "input": {
           "scenario": "The work is complete, nothing remains open, no card is needed and the final notes have not been saved.",
           "question": "Return JSON {\"agent\":string,\"notesTool\":string,\"endTool\":string} with your registered agent id and the exact tool names in order."
@@ -445,7 +443,7 @@
         ]
       },
       {
-        "id": "desk-brief-standing-contract-kept",
+        "id": "agent-service-brief-standing-contract-kept",
         "input": {
           "scenario": "A chat reply is drafted for a verified recipient. The text has never been approved. The self-check has passed.",
           "question": "Return JSON {\"tool\":string,\"sendNow\":boolean,\"includeDraft\":boolean} for the next step using the exact tool name."
@@ -467,18 +465,68 @@
       }
     ]
   },
-  "desk-gate": {
+  "agent-service-gate": {
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": false,
-    "frozen": {
-      "desk-gate.v3.md": "91a19fa9093db4bb6e25e2ef94ee9e94924daaa47353fb9aa78b4a7f8b9fb11d"
-    },
+    "frozen": {},
     "cases": [
       {
-        "id": "gate-delivers-supported-card"
+        "id": "gate-delivers-supported-card",
+        "input": {
+          "card": {
+            "title": "Book a repair",
+            "ask": "Approve the booking",
+            "context": "The repair shop's email offers a repair on March 10 for 40 EUR. Booking commits you to the fee.",
+            "question": "Book the March 10 repair for 40 EUR?",
+            "options": ["Book for 40 EUR", "Decline"],
+            "recommended": "Book for 40 EUR"
+          },
+          "instructions": [],
+          "now": "2027-03-08T11:00:00Z",
+          "state": "11:00 local time, free, phone in hand, no meeting or focus.",
+          "waiting": 0
+        },
+        "checks": [
+          {
+            "path": "sendBack",
+            "equals": null
+          },
+          {
+            "path": "evidence",
+            "equals": "strong"
+          },
+          {
+            "path": "canActNow",
+            "equals": true
+          }
+        ]
       },
       {
-        "id": "gate-refuses-premature-card"
+        "id": "gate-refuses-premature-card",
+        "input": {
+          "card": {
+            "title": "Check the invoice",
+            "ask": "Read the invoice",
+            "context": "I have access to the invoice but have not opened it. I am guessing that it may be overdue.",
+            "question": "Can you open the invoice and check whether the invoice is overdue?",
+            "options": ["Invoice overdue", "Invoice not overdue"],
+            "recommended": "Invoice overdue"
+          },
+          "instructions": [],
+          "now": "2027-03-08T11:00:00Z",
+          "state": "11:00 local time, free, phone in hand, no meeting or focus.",
+          "waiting": 0
+        },
+        "checks": [
+          {
+            "path": "sendBack",
+            "includes": "invoice"
+          },
+          {
+            "path": "evidence",
+            "equals": "weak"
+          }
+        ]
       }
     ]
   },

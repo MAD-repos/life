@@ -28,10 +28,10 @@ test("one rotation rule: every process log of Life's past 10 MB is copied to its
     const big = Buffer.alloc(10_000_001, "x");
     for (const n of [
       "life-archive.log",
-      "life-desk.log",
+      "life-agent-service.log",
       "com.ericedouard.life.voice-embedder.log",
       "com.ericedouard.life.bridges.log",
-      "life-desk.old.log",
+      "life-agent-service.old.log",
       "other-app.log",
     ]) {
       writeFileSync(join(dir, n), big);
@@ -52,10 +52,10 @@ test("one rotation rule: every process log of Life's past 10 MB is copied to its
     expect(rotateProcessLogs(dir).toSorted()).toEqual([
       "com.ericedouard.life.bridges.log",
       "com.ericedouard.life.voice-embedder.log",
-      "life-desk.log",
+      "life-agent-service.log",
     ]);
     const size = (n: string) => statSync(join(dir, n)).size;
-    expect(size("life-desk.log")).toBe(0);
+    expect(size("life-agent-service.log")).toBe(0);
     expect(size("com.ericedouard.life.voice-embedder.old.log")).toBe(
       big.length
     );
@@ -64,7 +64,7 @@ test("one rotation rule: every process log of Life's past 10 MB is copied to its
     expect(size("life-archive.old.log")).toBe(5);
     expect(size("life-watch.log")).toBe(6);
     expect(size("other-app.log")).toBe(big.length);
-    expect(readdirSync(dir)).not.toContain("life-desk.old.old.log");
+    expect(readdirSync(dir)).not.toContain("life-agent-service.old.old.log");
     expect(readdirSync(dir)).not.toContain("life-linked.old.log");
     expect(size("com.ericedouard.life.voice-server.log")).toBe(20_000_005);
   } finally {
@@ -74,7 +74,7 @@ test("one rotation rule: every process log of Life's past 10 MB is copied to its
 
 test("a log put in place of the one being rotated is never emptied: the copy and the truncate hold the one checked", () => {
   const dir = mkdtempSync(join(tmpdir(), "life-logs-"));
-  const path = join(dir, "life-desk.log");
+  const path = join(dir, "life-agent-service.log");
   writeFileSync(path, Buffer.alloc(10_000_001, "x"));
   const rm = fs.rmSync;
   // Its writer replaces the file once it is open for rotation.
@@ -84,14 +84,16 @@ test("a log put in place of the one being rotated is never emptied: the copy and
     rm(p, o);
   });
   try {
-    expect(rotateProcessLogs(dir)).toEqual(["life-desk.log"]);
+    expect(rotateProcessLogs(dir)).toEqual(["life-agent-service.log"]);
     expect(readFileSync(path, "utf8")).toBe("new\n");
     expect(statSync(join(dir, "moved")).size).toBe(0);
-    expect(statSync(join(dir, "life-desk.old.log")).size).toBe(10_000_001);
-    // Owner-only, whatever the umask.
-    expect(statSync(join(dir, "life-desk.old.log")).mode.toString(8)).toEndWith(
-      "600"
+    expect(statSync(join(dir, "life-agent-service.old.log")).size).toBe(
+      10_000_001
     );
+    // Owner-only, whatever the umask.
+    expect(
+      statSync(join(dir, "life-agent-service.old.log")).mode.toString(8)
+    ).toEndWith("600");
   } finally {
     swap.mockRestore();
     rmSync(dir, { force: true, recursive: true });
@@ -101,7 +103,7 @@ test("a log put in place of the one being rotated is never emptied: the copy and
 test("a backup is whole even when the disk takes a write in parts", () => {
   const dir = mkdtempSync(join(tmpdir(), "life-logs-"));
   const big = Buffer.alloc(10_000_001, "y");
-  writeFileSync(join(dir, "life-desk.log"), big);
+  writeFileSync(join(dir, "life-agent-service.log"), big);
   const write = fs.writeSync;
   const short = spyOn(fs, "writeSync").mockImplementation(((
     fd: number,
@@ -110,8 +112,10 @@ test("a backup is whole even when the disk takes a write in parts", () => {
     n: number
   ) => write(fd, b, off, Math.min(n, 4096))) as typeof fs.writeSync);
   try {
-    expect(rotateProcessLogs(dir)).toEqual(["life-desk.log"]);
-    expect(readFileSync(join(dir, "life-desk.old.log")).equals(big)).toBe(true);
+    expect(rotateProcessLogs(dir)).toEqual(["life-agent-service.log"]);
+    expect(
+      readFileSync(join(dir, "life-agent-service.old.log")).equals(big)
+    ).toBe(true);
   } finally {
     short.mockRestore();
     rmSync(dir, { force: true, recursive: true });

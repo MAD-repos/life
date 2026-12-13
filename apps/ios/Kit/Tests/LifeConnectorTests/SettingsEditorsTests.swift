@@ -7,7 +7,8 @@ import Testing
     let view = try SettingsView.parsed(wireText("life/read_settings.json"))
     for key in [
         "mail", "todoList", "appointmentsCalendar", "pastCalendar", "payments.payWith", "deviceNames",
-        "desk.roleRuntimes", "desk.runtimes", "desk.claudeLogin", "personal.histories", "desk.t3Seat", "desk.lifeWork",
+        "agentService.roleRuntimes", "agentService.runtimes", "agentService.claudeLogin", "personal.histories",
+        "agentService.t3Seat", "agentService.lifeWork",
     ] {
         let setting = try #require(view.setting(key))
         #expect(setting.control == .page)
@@ -98,7 +99,7 @@ import Testing
     #expect(!list.needsConfirm(to: .list([first, second, payment("Wallet app", currency: "GBP")])))
 
     let runtime = try page(
-        "desk.runtimes", .record(["codex": .record(["model": .string("model-a"), "effort": .string("low")])]))
+        "agentService.runtimes", .record(["codex": .record(["model": .string("model-a"), "effort": .string("low")])]))
     #expect(
         runtime.destructiveChange(to: .record(["codex": .record(["model": .string("model-a")])]))
             == .remove("codex.effort"))
@@ -106,7 +107,7 @@ import Testing
         !runtime.needsConfirm(to: .record(["codex": .record(["model": .string("model-b"), "effort": .string("low")])])))
     #expect(runtime.destructiveChange(to: .record([:])) == .reset)
     let seat = try page(
-        "desk.t3Seat",
+        "agentService.t3Seat",
         .record([
             "provider": .string("codex"), "model": .string("model-a"), "options": .record(["effort": .string("low")]),
         ]))

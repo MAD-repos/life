@@ -137,7 +137,7 @@ private var utc: Calendar {
     let card = try JSONDecoder.wire.decode(
         RequestForOwner.self,
         from: Data(
-            (#"{"ref":"dec_mail","cardVersion":"0000000000000000","group":"agent question","title":"Lease","question":"Send this to Helene?","asker":"desk","#
+            (#"{"ref":"dec_mail","cardVersion":"0000000000000000","group":"agent question","title":"Lease","question":"Send this to Helene?","asker":"agent_service","#
                 + #""options":[],"clips":[],"likelyPeople":[],"links":[],"confirm":[\#(guess)],"draft":{"to":"Helene","#
                 + #""channel":"mail","from":"me@example.test","subject":"Re: Lease","text":"Signed.","#
                 + #""files":[{"name":"lease.pdf","size":640000,"mime":"application/pdf"}],"#
@@ -155,7 +155,7 @@ private var utc: Calendar {
         try JSONDecoder.wire.decode(
             RequestForOwner.self,
             from: Data(
-                (#"{"ref":"dec_2","cardVersion":"0000000000000000","group":"agent question","title":"Reply","question":"Send this?","asker":"desk","#
+                (#"{"ref":"dec_2","cardVersion":"0000000000000000","group":"agent question","title":"Reply","question":"Send this?","asker":"agent_service","#
                     + #""options":[],"clips":[],"likelyPeople":[],"links":[],"replaces":\#(replaces),"#
                     + #""draft":{"to":"Jun","text":"Tonight"}}"#).utf8))
     }
@@ -179,7 +179,7 @@ private var utc: Calendar {
 @Test func mailSheetStripsSubjectPrefixAndKeepsRicherBodyTextWhileKeepingTimestamp() throws {
     // Apple Mail `Re: Devis` subject line + distinct resolved sender display name (`Helene` vs raw address).
     let raw = #"""
-        {"ref":"dec_mail_quote","cardVersion":"0000000000000000","group":"decision","title":"Devis","question":"Send reply?","asker":"desk",
+        {"ref":"dec_mail_quote","cardVersion":"0000000000000000","group":"agent question","title":"Devis","question":"Send reply?","asker":"agent_service",
          "options":[],"clips":[],"likelyPeople":[],"links":[],
          "draft":{"to":"helene@example.test","channel":"mail","from":"me@example.test","subject":"Re: Devis","text":"Agreed.",
            "quoted":{"sender":"helene@example.test","subject":"Devis","text":"Re: Devis\n\nFirst line of quote\nSecond line with terms"},
@@ -197,7 +197,7 @@ private var utc: Calendar {
     let longSubject = String(repeating: "Quarterly contract renewal update ", count: 10)  // 340 chars
     let clippedQuote = String(("Re: " + longSubject).prefix(299)) + " "  // 300 UTF-16 units, 299 after trim
     let clippedSubjectRaw = #"""
-        {"ref":"dec_mail_long","cardVersion":"0000000000000000","group":"decision","title":"Update","question":"Send reply?","asker":"desk",
+        {"ref":"dec_mail_long","cardVersion":"0000000000000000","group":"agent question","title":"Update","question":"Send reply?","asker":"agent_service",
          "options":[],"clips":[],"likelyPeople":[],"links":[],
          "draft":{"to":"helene@example.test","channel":"mail","from":"me@example.test","subject":"Re: Long subject","text":"Got it.",
            "quoted":{"sender":"helene@example.test","subject":"\#(longSubject)","text":"\#(clippedQuote)"},
@@ -214,7 +214,7 @@ private var utc: Calendar {
 @Test internal func mailSheetPreservesBodyTextAndRemovesRepeatedGmailSubjects() throws {
     // Legacy body-only quote mentioning the subject word mid-sentence is preserved intact.
     let legacyRaw = #"""
-        {"ref":"dec_mail_legacy","cardVersion":"0000000000000000","group":"decision","title":"Lease","question":"Send reply?","asker":"desk",
+        {"ref":"dec_mail_legacy","cardVersion":"0000000000000000","group":"agent question","title":"Lease","question":"Send reply?","asker":"agent_service",
          "options":[],"clips":[],"likelyPeople":[],"links":[],
          "draft":{"to":"helene@example.test","channel":"mail","from":"me@example.test","subject":"Re: lease","text":"Signed.",
            "quoted":{"sender":"helene@example.test","subject":"lease","text":"The lease terms are acceptable."}}}
@@ -226,7 +226,7 @@ private var utc: Calendar {
 
     // Gmail reply with `Re:` in both `quoted.subject` and `quoted.text` strips the repeated subject line.
     let gmailRaw = #"""
-        {"ref":"dec_mail_gmail","cardVersion":"0000000000000000","group":"decision","title":"Invoice","question":"Send reply?","asker":"desk",
+        {"ref":"dec_mail_gmail","cardVersion":"0000000000000000","group":"agent question","title":"Invoice","question":"Send reply?","asker":"agent_service",
          "options":[],"clips":[],"likelyPeople":[],"links":[],
          "draft":{"to":"helene@example.test","channel":"gmail","from":"me@example.test","subject":"Re: The invoice","text":"Thanks.",
            "quoted":{"sender":"helene@example.test","subject":"Re: The invoice","text":"Re: The invoice\nDone."}}}
@@ -237,7 +237,7 @@ private var utc: Calendar {
 
     // Short legacy reply that is a prefix of the subject (under 300 UTF-16 units) is preserved intact.
     let shortReplyRaw = #"""
-        {"ref":"dec_mail_short","cardVersion":"0000000000000000","group":"decision","title":"Budget","question":"Send reply?","asker":"desk",
+        {"ref":"dec_mail_short","cardVersion":"0000000000000000","group":"agent question","title":"Budget","question":"Send reply?","asker":"agent_service",
          "options":[],"clips":[],"likelyPeople":[],"links":[],
          "draft":{"to":"helene@example.test","channel":"mail","from":"me@example.test","subject":"Re: Approved budget","text":"Great.",
            "quoted":{"sender":"helene@example.test","subject":"Approved budget","text":"Approved"}}}

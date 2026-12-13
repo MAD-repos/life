@@ -615,9 +615,9 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
   const today = localDate(now.toISOString());
   const from = settings().backfillFrom;
   const runtime = runtimeOf({});
-  const shouldCheckCodex = runtime === "codex" && !settings().desk?.off;
+  const shouldCheckCodex = runtime === "codex" && !settings().agentService?.off;
   const agentServiceEngine =
-    shouldCheckCodex || settings().desk?.off
+    shouldCheckCodex || settings().agentService?.off
       ? undefined
       : engineOfRuntime(runtime);
   const needsAgentServiceEngine =
@@ -662,7 +662,7 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
   if (shouldCheckCodex) {
     requirements.push({
       kind: "sign_in",
-      with: "codexDesk",
+      with: "codexAgentService",
       done: !codexBlock,
     });
   }

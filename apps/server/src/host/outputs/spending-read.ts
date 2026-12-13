@@ -25,9 +25,9 @@ import {
   spendingOf,
 } from "./spending";
 
-// `read_model_spending` and the `spending` of an agent's and a matter's reads (decision 83's wire, canvas v126): billed
-// dollars and his plans' tokens at list price (`equivalent`) are two bases, never summed. Agents and matters: their
-// tokens, their plans' equivalent, and what OpenRouter billed for those on pi (`billed`, when any).
+// `read_model_spending` and the `spending` of an agent's and a matter's reads (decision 83's wire, canvas v126): metered
+// usage cost and his plans' tokens at list price (`estimatedListPriceCost`) are two bases, never summed. Agents and matters: their
+// tokens, their plans' list-price estimate, and what OpenRouter charged for those on pi (`meteredUsageCost`, when any).
 
 /** An amount on one basis. */
 interface Amount<B extends Basis> {
@@ -80,10 +80,11 @@ function merged<T extends ProviderSpending | KindSpending>(
             calls: was.calls + t.calls,
             equivalentUsd: was.equivalentUsd + t.equivalentUsd,
             tokens: was.tokens + t.tokens,
-            ...("reported" in was && "reported" in t
+            ...("hasCompleteCostData" in was && "hasCompleteCostData" in t
               ? {
-                  basis: was.basis === "billed" ? was.basis : t.basis,
-                  reported: was.reported && t.reported,
+                  basis: was.basis === "meteredUsageCost" ? was.basis : t.basis,
+                  hasCompleteCostData:
+                    was.hasCompleteCostData && t.hasCompleteCostData,
                 }
               : {}),
           }
@@ -93,12 +94,12 @@ function merged<T extends ProviderSpending | KindSpending>(
   return [...by.values()];
 }
 
-/** The agents' billed dollars (on pi), shown beside their equivalent only when any. */
+/** The agents' metered usage dollars (on pi), shown beside their list-price estimate only when any. */
 const meteredUsageCostWhenPositive = (usd: number) =>
-  usd > 0 ? { billed: amountOf(usd, "billed") } : {};
+  usd > 0 ? { meteredUsageCost: amountOf(usd, "meteredUsageCost") } : {};
 
 /**
- * Turns as `{tokens, equivalent, billed?, reported}`: `billed` when any was billed (pi: models and web searches); `reported` false when one has
+ * Turns as `{tokens, estimatedListPriceCost, meteredUsageCost?, hasCompleteCostData}`: `meteredUsageCost` when any was metered (pi: models and web searches); `hasCompleteCostData` false when one has
  * no price, cost or usage (its amounts a floor).
  */
 const turnSpendingOf = (turns: TurnSpent[]) => {
@@ -108,11 +109,14 @@ const turnSpendingOf = (turns: TurnSpent[]) => {
     (n, s) => n + (s.equivalentUsd ?? 0),
     0
   );
-  const hasCompleteCostData = spends.every((s) => s.reported);
+  const hasCompleteCostData = spends.every((s) => s.hasCompleteCostData);
   return {
     ...meteredUsageCostWhenPositive(meteredUsageCost),
-    equivalent: amountOf(estimatedListPriceCost, "equivalent"),
-    reported: hasCompleteCostData,
+    estimatedListPriceCost: amountOf(
+      estimatedListPriceCost,
+      "estimatedListPriceCost"
+    ),
+    hasCompleteCostData,
     tokens: spends.reduce(
       (n, s) => n + (s.tokens ? s.tokens.input + s.tokens.output : 0),
       0
@@ -193,34 +197,47 @@ export async function readSpending(month = dayNow().slice(0, 7)) {
     byKind: kinds.map((k) => ({
       ...(k.kind === "agents"
         ? {
-            equivalent: amountOf(k.equivalentUsd, "equivalent"),
+            estimatedListPriceCost: amountOf(
+              k.equivalentUsd,
+              "estimatedListPriceCost"
+            ),
             ...meteredUsageCostWhenPositive(k.billedUsd),
           }
-        : { billed: amountOf(k.billedUsd, "billed") }),
+        : {
+            meteredUsageCost: amountOf(k.billedUsd, "meteredUsageCost"),
+          }),
       kind: k.kind as SpendKind,
       ...(k.tokens > 0 ? { tokens: k.tokens } : {}),
     })),
     byProvider: providers.map((p) => ({
       provider: p.provider as SpendProvider,
-      ...(p.basis === "billed"
-        ? { billed: amountOf(p.billedUsd, "billed") }
+      ...(p.basis === "meteredUsageCost"
+        ? { meteredUsageCost: amountOf(p.billedUsd, "meteredUsageCost") }
         : meteredUsageCostWhenPositive(p.billedUsd)),
-      ...(p.basis === "equivalent" || p.equivalentUsd > 0
-        ? { equivalent: amountOf(p.equivalentUsd, "equivalent") }
+      ...(p.basis === "estimatedListPriceCost" || p.equivalentUsd > 0
+        ? {
+            estimatedListPriceCost: amountOf(
+              p.equivalentUsd,
+              "estimatedListPriceCost"
+            ),
+          }
         : {}),
       ...(p.tokens > 0 ? { tokens: p.tokens } : {}),
-      reported: p.reported,
+      hasCompleteCostData: p.hasCompleteCostData,
     })),
     days: held.map((d) => ({
-      billed: amountOf(meteredUsageCostOf(d), "billed"),
       day: d.day,
+      meteredUsageCost: amountOf(meteredUsageCostOf(d), "meteredUsageCost"),
     })),
     month: amountOf(
       held.reduce((n, d) => n + meteredUsageCostOf(d), 0),
-      "billed"
+      "meteredUsageCost"
     ),
     observedAt: clock().toISOString(),
-    today: amountOf(todays ? meteredUsageCostOf(todays) : 0, "billed"),
+    today: amountOf(
+      todays ? meteredUsageCostOf(todays) : 0,
+      "meteredUsageCost"
+    ),
     // Voice work not settled when its day was written (or now, today): not counted, so the month is a floor.
     unsettled: held.reduce((n, d) => n + d.unsettled, 0),
     ...(await readTops(from, to)),

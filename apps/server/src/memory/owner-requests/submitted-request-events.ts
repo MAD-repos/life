@@ -11,14 +11,14 @@ import { isDay, when } from "../time/zone-time";
 import type { DONE_SEEN_BY } from "./request-submission";
 import { Ask } from "./request-submission";
 
-// The decisions' stored lines (`decisions.jsonl`, `submitted-requests.ts` reads and writes them) and a decision as read: one
+// The requests’ stored lines (`requests-for-owner.jsonl`, `submitted-requests.ts` reads and writes them) and a request as read: one
 // `asked` line and the lines after it, each kind's shape here.
 
 // biome-ignore lint/performance/noBarrelFile: re-exports canonical path from memory-paths.ts for existing callers
-export { DECISIONS } from "../store/memory-paths";
+export { OWNER_REQUESTS } from "../store/memory-paths";
 
-/** The version decision lines are written at; earlier lines (the old decisions page's, the cards before titles) are skipped. */
-export const DECISIONS_VERSION = 3;
+/** The version request records use; earlier lines (the old inbox's, the cards before titles) are skipped. */
+export const OWNER_REQUESTS_VERSION = 3;
 const optionalNonemptyText = z.string().min(1).optional();
 export const SubmittedRequestDetails = Ask.extend({
   asker: z.string().min(1),
@@ -48,7 +48,7 @@ export const SubmittedRequestDetails = Ask.extend({
   project: optionalNonemptyText,
   /** A remainder card's: the answered card whose draft bubbles stopped, this one holding the unsent ones (`sendOnAnswer`). */
   remainderOf: SubmittedRequestId.optional(),
-  schemaVersion: z.literal(DECISIONS_VERSION),
+  schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
   /** His typed card's: the newest message his phone showed when he started typing, and those shown in its second (`Cursor`): "someone wrote since" counts from it (`sinceOf`). */
   seenUpTo: Cursor.optional(),
   /** An agent ask's seen chat cursor, or a hand-edit copy's or remainder's original cursor: where "someone wrote since" had reached, carried whole (`sinceOf`). */
@@ -66,7 +66,7 @@ export const Answered = z
     note: optionalNonemptyText,
     /** The option ids he picked; none when he answered in words. */
     options: z.array(z.string()),
-    schemaVersion: z.literal(DECISIONS_VERSION),
+    schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
     /** His app through the connector, or a session's `bun life` command, which never sends. */
     via: z.enum(["connector", "session"]),
   })
@@ -82,7 +82,7 @@ export const Withdrawn = z
     kind: z.literal("withdrawn"),
     /** The card that took its place: the newer card his Send sent (Life's withdrawal), or, worked out, the holder's combined card (`merges`). */
     replacedBy: SubmittedRequestId.optional(),
-    schemaVersion: z.literal(DECISIONS_VERSION),
+    schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
     why: z.string().min(1),
   })
   .strict();
@@ -102,7 +102,7 @@ export const Sent = z
     kind: z.literal("sent"),
     /** The ids of the draft's later parts, in order, when it went as several messages (its next files): absent for one. */
     moreEventIds: z.array(z.string().min(1)).min(1).optional(),
-    schemaVersion: z.literal(DECISIONS_VERSION),
+    schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
   })
   .strict();
 /** Whether `d` is his typed card (`origin: "typed"`): `agentQuestionsNow` leaves it out unless `includeOwnerComposedMessages`. */
@@ -157,7 +157,7 @@ export const SendStarted = z
     at: isoDateTime,
     id: SubmittedRequestId,
     kind: z.literal("send-started"),
-    schemaVersion: z.literal(DECISIONS_VERSION),
+    schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
   })
   .strict();
 /** What his answer's `adds` option did (`addEventByHisWord`): the calendar event written (`eventId`, in `calendar` of `account`, where his Undo removes it), or `error` when it failed or never finished. Written once, never retried. */
@@ -170,7 +170,7 @@ export const Added = z
     eventId: optionalNonemptyText,
     id: SubmittedRequestId,
     kind: z.literal("added"),
-    schemaVersion: z.literal(DECISIONS_VERSION),
+    schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
   })
   .strict();
 /** What his answer's `runs` option started (`runApifyByHisWord`): the Apify run (`runId`), or `error` when it failed or never finished. Written once, never retried. */
@@ -181,7 +181,7 @@ export const Ran = z
     id: SubmittedRequestId,
     kind: z.literal("ran"),
     runId: optionalNonemptyText,
-    schemaVersion: z.literal(DECISIONS_VERSION),
+    schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
   })
   .strict();
 /** What his answer's `ends` option closed (`endByHisWord`): `error` when it failed, or never finished. */
@@ -191,7 +191,7 @@ export const Ended = z
     error: optionalNonemptyText,
     id: SubmittedRequestId,
     kind: z.literal("ended"),
-    schemaVersion: z.literal(DECISIONS_VERSION),
+    schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
   })
   .strict();
 /**
@@ -209,7 +209,7 @@ export const DoneSeen = z
     kind: z.literal("done-seen"),
     paidAt: optionalNonemptyText,
     payee: optionalNonemptyText,
-    schemaVersion: z.literal(DECISIONS_VERSION),
+    schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
     state: z.enum(["seen", "not_found", "maybe"]),
   })
   .strict();
@@ -228,7 +228,7 @@ export const Delivered = z
     note: z.string().min(1).max(DELIVERED_NOTE_MAX).optional(),
     readings: z.looseObject({}).optional(),
     rules: z.array(z.string().min(1)).optional(),
-    schemaVersion: z.literal(DECISIONS_VERSION),
+    schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
     silent: z.literal(true).optional(),
     until: isoDateTime.optional(),
     verdict: z.enum(["deliver", "hold", "send_back"]),
@@ -241,7 +241,7 @@ export const AnswerWithdrawn = z
     id: SubmittedRequestId,
     kind: z.literal("answer-withdrawn"),
     removed: optionalNonemptyText,
-    schemaVersion: z.literal(DECISIONS_VERSION),
+    schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
     unsent: optionalNonemptyText,
   })
   .strict();
@@ -254,7 +254,7 @@ export const RevisionAsked = z
     at: isoDateTime,
     id: SubmittedRequestId,
     kind: z.literal("revision-asked"),
-    schemaVersion: z.literal(DECISIONS_VERSION),
+    schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
     words: z.string().trim().min(1).max(2000),
   })
   .strict();
@@ -266,7 +266,7 @@ export const Rated = z
     id: SubmittedRequestId,
     kind: z.literal("rated"),
     mark: z.enum(MARKS).nullable(),
-    schemaVersion: z.literal(DECISIONS_VERSION),
+    schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
   })
   .strict();
 export const SubmittedRequestEvent = z.discriminatedUnion("kind", [
@@ -327,7 +327,7 @@ export const withdrawnOf = (
   at: now.toISOString(),
   id,
   kind: "withdrawn",
-  schemaVersion: DECISIONS_VERSION,
+  schemaVersion: OWNER_REQUESTS_VERSION,
   why,
 });
 export type SendFailed = z.infer<typeof SendFailed>;

@@ -4,13 +4,13 @@ import { LIFE_CODE_DIR } from "../core/paths";
 import { OWNER_WRITES } from "../core/write-allowlists";
 import { buildProgram, isPreParseOwnerWrite, runCli } from "./cli";
 
-/** Runs `runCli(args)` in-process with `agent` as `LIFE_DESK_AGENT` and captures stderr. */
+/** Runs `runCli(args)` in-process with `agent` as `LIFE_AGENT_SERVICE_AGENT` and captures stderr. */
 async function runInProcess(args: readonly string[], agent?: string) {
-  const prev = process.env.LIFE_DESK_AGENT;
+  const prev = process.env.LIFE_AGENT_SERVICE_AGENT;
   if (agent === undefined) {
-    delete process.env.LIFE_DESK_AGENT;
+    delete process.env.LIFE_AGENT_SERVICE_AGENT;
   } else {
-    process.env.LIFE_DESK_AGENT = agent;
+    process.env.LIFE_AGENT_SERVICE_AGENT = agent;
   }
   const chunks: string[] = [];
   const errSpy = spyOn(console, "error").mockImplementation((...parts) => {
@@ -29,9 +29,9 @@ async function runInProcess(args: readonly string[], agent?: string) {
     writeSpy.mockRestore();
     errSpy.mockRestore();
     if (prev === undefined) {
-      delete process.env.LIFE_DESK_AGENT;
+      delete process.env.LIFE_AGENT_SERVICE_AGENT;
     } else {
-      process.env.LIFE_DESK_AGENT = prev;
+      process.env.LIFE_AGENT_SERVICE_AGENT = prev;
     }
   }
 }
@@ -67,7 +67,7 @@ test("settings-setup-cli-owner-gates: the CLI refuses owner writes by agents bef
     ]),
   ];
   for (const args of cases) {
-    // biome-ignore lint/performance/noAwaitInLoops: shares process.env.LIFE_DESK_AGENT
+    // biome-ignore lint/performance/noAwaitInLoops: shares process.env.LIFE_AGENT_SERVICE_AGENT
     const { code, error } = await runInProcess(args, "test-agent");
     expect(code, args.join(" ")).toBe(2);
     expect(error, args.join(" ")).toContain(
@@ -83,7 +83,7 @@ test("settings-setup-cli-owner-gates: the CLI refuses owner writes by agents bef
       "{}",
     ],
     {
-      env: { ...process.env, LIFE_DESK_AGENT: "test-agent" },
+      env: { ...process.env, LIFE_AGENT_SERVICE_AGENT: "test-agent" },
       stderr: "pipe",
       stdout: "pipe",
     }
@@ -131,7 +131,7 @@ test("cli-owner-writes-all-forms: every OWNER_WRITES entry is refused in 4 forms
   const forms = ownerWriteForms();
   for (const args of forms) {
     expect(isPreParseOwnerWrite(args), args.join(" ")).toBe(true);
-    // biome-ignore lint/performance/noAwaitInLoops: shares process.env.LIFE_DESK_AGENT
+    // biome-ignore lint/performance/noAwaitInLoops: shares process.env.LIFE_AGENT_SERVICE_AGENT
     const { code, error } = await runInProcess(args, "test-agent");
     expect(code, args.join(" ")).toBe(2);
     expect(error, args.join(" ")).toContain(
@@ -139,8 +139,8 @@ test("cli-owner-writes-all-forms: every OWNER_WRITES entry is refused in 4 forms
     );
   }
   // Authoritative preAction hook also refuses when parseAsync runs directly (bypassing main's pre-parse check).
-  const prev = process.env.LIFE_DESK_AGENT;
-  process.env.LIFE_DESK_AGENT = "test-agent";
+  const prev = process.env.LIFE_AGENT_SERVICE_AGENT;
+  process.env.LIFE_AGENT_SERVICE_AGENT = "test-agent";
   try {
     await Promise.all(
       [
@@ -160,9 +160,9 @@ test("cli-owner-writes-all-forms: every OWNER_WRITES entry is refused in 4 forms
     );
   } finally {
     if (prev === undefined) {
-      delete process.env.LIFE_DESK_AGENT;
+      delete process.env.LIFE_AGENT_SERVICE_AGENT;
     } else {
-      process.env.LIFE_DESK_AGENT = prev;
+      process.env.LIFE_AGENT_SERVICE_AGENT = prev;
     }
   }
 });

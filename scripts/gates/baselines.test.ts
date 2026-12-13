@@ -5,6 +5,7 @@ import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import type { ReadAt } from "./baselines";
 import {
+  baseInventoryOf,
   baselineRisesOf,
   biomeOffsOf,
   CODE_TABLES,
@@ -306,4 +307,17 @@ test("baselines: moved control symbols retain their allowance, new or increased 
   expect(changes([{ ...row, count: 2 }])).toHaveLength(1);
   expect(changes([{ ...row, detail: "other" }])).toHaveLength(1);
   expect(changes([])).toEqual([]);
+});
+
+test("renaming the agent service SQL policy preserves the per-method ceiling", () => {
+  const path = "scripts/gates/fallow-policy-baseline.json";
+  const old = '{"x.ts:policy_violations:desk-sql:db.query":1}';
+  const key = "x.ts:policy_violations:agent-service-sql:db.query";
+  const base = baseInventoryOf(path, old);
+  expect(risesOf(base, { [key]: 1 }, "policy", () => true)).toStrictEqual([]);
+  expect(risesOf(base, { [key]: 2 }, "policy", () => true)).toHaveLength(1);
+  expect(
+    risesOf(base, { [key.replace("query", "run")]: 1 }, "policy", () => true)
+  ).toHaveLength(1);
+  expect(baseInventoryOf("other.json", old)).toStrictEqual(JSON.parse(old));
 });

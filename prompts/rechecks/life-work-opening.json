@@ -1,5 +1,5 @@
 {
-  "codeSha256": "103855c5db5d3249dc7c3acaa3e547c9f62138ca0d99eb711f10c536fce6a1b3",
+  "codeSha256": "afad1e374d15497da1f5d4a5378f9032810a8782d5ed5971d1625c1e393ede60",
   "engine": "codex",
   "file": "life-work-opening.v2.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/life-work-opening.calls.json",
-  "outputsSha256": "d93b71a573b8be69fac0c7efa034b6f84b8be53c9ddb5786c8bd26dff0c1e3bc",
+  "outputsSha256": "d6dce3b511c5cc519d5f03f24bc392d8b4fe4e878cb45bd24a5b64edce2820fb",
   "promptSha256": "4fd12789da8ac6b689d202a8ca8650e92337be721961a0da531f4a557fda4705",
   "realCalls": 2
 }

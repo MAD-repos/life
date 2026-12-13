@@ -116,9 +116,9 @@ test("the phone's reads: read_pending_owner_requests, read_matters, read_matter,
       },
       {
         deadline: "2026-10-15T09:00:00.000Z",
-        decision: "dec_000000000001",
         kind: "answer",
         question: "Book the shop?",
+        requestForOwner: "dec_000000000001",
       },
       { kind: "wide_net" },
     ] as WakeLine[],
@@ -331,7 +331,7 @@ test("the phone's reads: read_pending_owner_requests, read_matters, read_matter,
         },
         { ...waiting, matter: null },
       ],
-      desk: "ok",
+      agentService: "ok",
       health: {
         verdict: "broken",
         why: ["No caretaker: your complaints have no one to fix them."],
@@ -391,13 +391,17 @@ test("the phone's reads: read_pending_owner_requests, read_matters, read_matter,
       );
       expect(refreshed.version).not.toBe(JSON.parse(inbox).version);
       expect(
-        refreshed.decisions.find((c: { group: string }) => c.group === "voice")
-          .clips[0].timeZone
+        refreshed.requestsForOwner.find(
+          (c: { group: string }) => c.group === "voice"
+        ).clips[0].timeZone
       ).toBe("Asia/Bangkok");
     } finally {
       zone.mockRestore();
     }
-    const shown = JSON.parse(inbox).decisions as Record<string, unknown>[];
+    const shown = JSON.parse(inbox).requestsForOwner as Record<
+      string,
+      unknown
+    >[];
     expect(
       shown.find((c) => c.group === "contacts card")?.contactsCard
     ).toEqual({ handles: ["+33600000009"], name: "Lou" });

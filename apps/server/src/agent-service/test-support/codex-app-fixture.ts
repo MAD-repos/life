@@ -31,7 +31,7 @@ beforeAll(() => {
   );
 });
 
-// Fake codex app-server script run by Bun: records every incoming JSON-RPC message + LIFE_DESK_AGENT and replies.
+// Fake codex app-server script run by Bun: records every incoming JSON-RPC message + LIFE_AGENT_SERVICE_AGENT and replies.
 const fakeCodex = runtimeFakeProgram(
   `
 import { appendFileSync, existsSync } from "node:fs";
@@ -54,7 +54,7 @@ let buffer = "";
 process.stdin.setEncoding("utf8");
 const send = (m) => process.stdout.write(JSON.stringify(m) + "\\n");
 // Its input's end is Life closing it: a test waits on this line, never on a clock.
-process.stdin.on("end", () => existsSync(log) && appendFileSync(log, JSON.stringify({ agent: process.env.LIFE_DESK_AGENT, msg: { method: "<end>" } }) + "\\n"));
+process.stdin.on("end", () => existsSync(log) && appendFileSync(log, JSON.stringify({ agent: process.env.LIFE_AGENT_SERVICE_AGENT, msg: { method: "<end>" } }) + "\\n"));
 process.stdin.on("data", (chunk) => {
   buffer += chunk;
   const lines = buffer.split("\\n");
@@ -62,7 +62,7 @@ process.stdin.on("data", (chunk) => {
   for (const line of lines) {
     if (!line.trim()) continue;
     const msg = JSON.parse(line);
-    appendFileSync(log, JSON.stringify({ agent: process.env.LIFE_DESK_AGENT, argv: process.argv.slice(2), msg }) + "\\n");
+    appendFileSync(log, JSON.stringify({ agent: process.env.LIFE_AGENT_SERVICE_AGENT, argv: process.argv.slice(2), msg }) + "\\n");
     if (msg.method === "initialize") {
       send({ id: msg.id, result: { userAgent: "fake-codex/1" } });
     } else if (msg.method === "thread/start") {
@@ -97,7 +97,7 @@ process.stdin.on("data", (chunk) => {
         const threadId = msg.params.threadId;
         activeTurn = { threadId, turnId };
         for (let n = 0; n < 5; n++) {
-          const item = { id: "bad"+n, type: "mcpToolCall", server: "desk", tool: "read_note", status: "failed", result: { content: [{type:"text", text:"Input validation error: Invalid arguments for tool read_note: id: Invalid input"}] } };
+          const item = { id: "bad"+n, type: "mcpToolCall", server: "agent_service", tool: "read_note", status: "failed", result: { content: [{type:"text", text:"Input validation error: Invalid arguments for tool read_note: id: Invalid input"}] } };
           send({ method: "item/completed", params: {item, threadId, turnId} });
         }
         send({ id: msg.id, result: { turn: { id: turnId } } });

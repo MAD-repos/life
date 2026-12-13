@@ -15,7 +15,7 @@ import type { RequestForOwner } from "./requests-for-owner";
 
 const ID = "inf_kit";
 const REF = `person:${ID}`;
-const DECISION = {
+const OWNER_REQUEST = {
   asker: "planner",
   at: "2026-11-18T09:00:00.000Z",
   context: "",
@@ -36,7 +36,7 @@ test("“Wrong…” is on Life's own cards alone; its cause holds through a cou
   const guessed = about(REF);
   const of = (over: Partial<RequestInputs> = {}, lines = [n, guessed]) => ({
     ...inputs(lines, {
-      decisions: [DECISION],
+      requestsForOwner: [OWNER_REQUEST],
       inferred: [ID],
       unresolved: [nameRow("Dre", n.id)],
     }),

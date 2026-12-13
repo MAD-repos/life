@@ -33,7 +33,7 @@ describe("pi launch constraints", () => {
   it("a prompt pi takes as a command ends its turn at once", async () => {
     const run = await piRuntime(row, TEST_LAUNCH_WITHIN_MS).start(
       agent,
-      "/life-desk"
+      "/life-agent-service"
     );
     expect(await run.ended).toEqual({
       ok: false,

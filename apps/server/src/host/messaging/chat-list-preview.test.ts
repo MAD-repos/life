@@ -42,7 +42,7 @@ describe("chat-preview-surrogate-pair", () => {
         ],
         sync: () => ({
           moved: [],
-          reach: new Map([["whatsapp", { state: "ok" }]]),
+          reach: new Map([["whatsapp", { state: "unknown" }]]),
           seq: 0,
         }),
       })

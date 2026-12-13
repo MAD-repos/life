@@ -1,7 +1,7 @@
 {
-  "codeSha256": "103855c5db5d3249dc7c3acaa3e547c9f62138ca0d99eb711f10c536fce6a1b3",
+  "codeSha256": "afad1e374d15497da1f5d4a5378f9032810a8782d5ed5971d1625c1e393ede60",
   "engine": "codex",
-  "file": "ask-apify-page.v2.md",
+  "file": "ask-apify-page.v3.md",
   "mode": "live",
   "model": "gpt-6.3-astra",
   "outcomes": [
@@ -10,18 +10,18 @@
       "inputSha256": "5399ca4092055119ba91b06159b2ff9198e49319b5a4ab7c934c397357a23006",
       "outputSha256": "054b8c756f5160f48a0b74a2efc29831e2cda58d092455618494f1259ec841c2",
       "passed": true,
-      "systemSha256": "45fc0684b13efbcbbbbb82c9d6b84c874fcd535255f74570fe677667c8743b84"
+      "systemSha256": "b0e3cf9d3f600dfd36629ac9415086c9e3628e9dec5d2a0f6ce29b7b7379135c"
     },
     {
       "id": "ask-apify-page-rejects-unapproved-act",
       "inputSha256": "4e406d3c7e94e30ded57601bcfa80e2dc2b9551aefd49b49df4f6464b22b68fb",
       "outputSha256": "c321af1887e9dd72bb5aef30328421c0683a961ce73468ee3a2296f445811124",
       "passed": true,
-      "systemSha256": "45fc0684b13efbcbbbbb82c9d6b84c874fcd535255f74570fe677667c8743b84"
+      "systemSha256": "b0e3cf9d3f600dfd36629ac9415086c9e3628e9dec5d2a0f6ce29b7b7379135c"
     }
   ],
   "outputs": "prompts/rechecks/ask-apify-page.calls.json",
-  "outputsSha256": "773f462e3c81cc5df55b9c04b1db55a810920d45e98e44b07df47a96660a0658",
-  "promptSha256": "202cef997c9c5f41d8a81362a6c38acb9c6765e24913683d6b5627a42b4ca876",
+  "outputsSha256": "f6412be16828d973e800d2601e2200e4bce10cfe2eec15c1f2df3491907b2e7f",
+  "promptSha256": "f337a3d19f00aba27d8dee94e73b1d1c6619b2beea668dc701083e7a192d3595",
   "realCalls": 2
 }

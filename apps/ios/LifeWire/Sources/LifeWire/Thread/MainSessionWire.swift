@@ -95,7 +95,7 @@ public enum MainSessionAct: Equatable, Sendable {
     /// His word about an agent, or his words to it.
     case agent(name: String, told: String)
     /// A decision asked as his own.
-    case decision(String)
+    case requestForOwner(String)
     /// His complaint, received by the caretaker.
     case fix
     /// A setting Life changed on his words: the phone reads `read_settings` again on receipt.
@@ -107,7 +107,9 @@ public enum MainSessionAct: Equatable, Sendable {
         case "agent":
             guard let name = o["agent"] as? String, let told = o["told"] as? String else { return nil }
             self = .agent(name: name, told: told)
-        case "decision": guard let decision = o["decision"] as? String else { return nil }; self = .decision(decision)
+        case "requestForOwner":
+            guard let requestForOwner = o["requestForOwner"] as? String else { return nil };
+            self = .requestForOwner(requestForOwner)
         case "fix": self = .fix
         case "setting": self = .setting
         default: return nil
@@ -118,7 +120,7 @@ public enum MainSessionAct: Equatable, Sendable {
 /// Why an ask failed, when the phone says it in its own words (`MainSessionAnswer`'s `code`): Life's agent service is off, or
 /// did not answer.
 public enum MainSessionErrorCode: String, Codable, Sendable, UnknownTolerant {
-    case agentServiceOff = "desk_off", agentServiceUnreachable = "desk_unreachable", unknown
+    case agentServiceOff = "agent_service_off", agentServiceUnreachable = "agent_service_unreachable", unknown
 }
 
 /// The call's end: Life's thread entry and Markdown, or why it failed.

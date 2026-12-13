@@ -71,7 +71,7 @@
   "pairedApps": [
     { "client": "client-phone", "name": "Life for iPhone", "isPhone": true },
     {
-      "client": "client-desk",
+      "client": "client-agent-service",
       "name": "Claude Code",
       "agent": "agt_000000000001",
       "isPhone": false

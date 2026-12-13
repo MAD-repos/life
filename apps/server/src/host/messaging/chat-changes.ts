@@ -38,7 +38,7 @@ const TYPING_ONLY = JSON.stringify(["typing"]);
 
 /**
  * The facts past `after` that are not typing (receipts, in-place unread, reactions: what moves a row), the newest one's
- * `seq`, and each of `sources`' network reach (ok before `chat-sync` wrote one). Nothing while the file is absent.
+ * `seq`, and each of `sources`' network reach (unknown before `chat-sync` wrote one). Nothing while the file is absent.
  */
 export function readSyncState(
   after: number,
@@ -47,7 +47,7 @@ export function readSyncState(
 ): SyncState {
   const none: SyncState = {
     moved: [],
-    reach: new Map(sources.map((s) => [s, { state: "ok" }])),
+    reach: new Map(sources.map((s) => [s, { state: "unknown" }])),
     seq: 0,
   };
   return withReadOnlyDb(
@@ -81,7 +81,7 @@ export const CHAT_CHANGED = "chat.changed";
 /** A `chat.changed` cursor: the `changes` row, the `chat-marks.json` write and the newest card line it has read past. */
 const ChatChangedCursor = z
   .object({
-    decisions: z.string(),
+    requestsForOwner: z.string(),
     file: z.string(),
     marks: z.int().min(0),
     sync: z.int().min(0),
@@ -273,7 +273,7 @@ export function pollChatChanges(
     truncated: false,
   });
   const latest: ChatChangedCursor = {
-    decisions: newestCard,
+    requestsForOwner: newestCard,
     file: read.file,
     marks: marks.seq,
     sync: read.newest,
@@ -320,7 +320,7 @@ export function pollChatChanges(
         (c) =>
           c.draft?.chat &&
           c.draft.channel &&
-          isAfter(movedAtOf(c), was.decisions)
+          isAfter(movedAtOf(c), was.requestsForOwner)
       )
       .map((c) => ({
         at: movedAtOf(c),

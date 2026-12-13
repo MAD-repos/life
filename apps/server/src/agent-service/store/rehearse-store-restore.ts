@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { readCursor } from "../../agent-service-reads/agent-service-read";
@@ -8,11 +9,8 @@ import type {
 import { sha256Of } from "../../core/hash";
 import { copyDb, openReadOnly } from "../../core/sqlite";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
-import {
-  openAgentServiceStore,
-  saveCursor,
-  writing,
-} from "./agent-service-writes";
+import { saveCursor } from "./agent-service-writes";
+import { PREPARED_STORE_VERSION, V5_SCHEMA } from "./migration-source-schema";
 import {
   inspectPreAnchorStoreRestore,
   stagePreAnchorStoreRestore,
@@ -49,8 +47,10 @@ const writeRehearsalEvidence = async (
 
 const snapshotWithPendingWal = (source: string): string => {
   const raw = join(source, "empty.sqlite");
-  using writer = openAgentServiceStore(raw);
-  writing(writer, () => saveCursor(writer, "rehearsal", "committed"));
+  using writer = new Database(raw, { create: true });
+  writer.run("pragma journal_mode = wal");
+  writer.run(`${V5_SCHEMA}; pragma user_version = ${PREPARED_STORE_VERSION}`);
+  saveCursor(writer, "rehearsal", "committed");
   const path = join(source, "backup.sqlite");
   copyDb(raw, path);
   using sealed = openReadOnly(path);

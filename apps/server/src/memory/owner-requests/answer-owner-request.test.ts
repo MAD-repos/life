@@ -20,7 +20,7 @@ import type { InboxRequestForOwner } from "./owner-request-model";
 import { isLaterOptions } from "./owner-request-version";
 import type { RequestForOwner } from "./requests-for-owner";
 import { submitOwnerRequest } from "./submit-owner-request";
-import { DECISIONS } from "./submitted-request-events";
+import { OWNER_REQUESTS } from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
 
 const speakers = await import(
@@ -329,7 +329,7 @@ test("one option offered by the request; an unknown option or a second option is
 });
 
 test("a decision goes to answerSubmittedRequest", async () => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   const { id } = await submitOwnerRequest("planner", {
     context: "A made-up reason to ask.",
     deadline: new Date(Date.now() + DAY).toISOString(),
@@ -344,7 +344,7 @@ test("a decision goes to answerSubmittedRequest", async () => {
   expect(agentQuestionsNow().find((d) => d.id === id)?.answer?.options).toEqual(
     ["yes"]
   );
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
 });
 
 const DANA_ID = "00000000-0000-4000-8000-000000000001";

@@ -1,5 +1,5 @@
 {
-  "decisions": [
+  "requestsForOwner": [
     {
       "said": null,
       "since": null,
@@ -232,7 +232,7 @@
       "contactsCard": null,
       "openingPart": "now",
       "pushId": "a23260946067d0fe",
-      "deepLink": "life://open?kind=decision&ref=dec_000000000001"
+      "deepLink": "life://open?kind=requestForOwner&ref=dec_000000000001"
     },
     {
       "about": [],
@@ -299,7 +299,7 @@
       "networkIdentity": null,
       "openingPart": "questions",
       "pushId": "e17351fad95db35b",
-      "deepLink": "life://open?kind=decision&ref=at%3Aperson%3Atest-bakery%7Eperson%3Ainf_kit%7E89ff3122"
+      "deepLink": "life://open?kind=requestForOwner&ref=at%3Aperson%3Atest-bakery%7Eperson%3Ainf_kit%7E89ff3122"
     },
     {
       "about": ["+33600000001"],
@@ -390,7 +390,7 @@
       },
       "openingPart": "questions",
       "pushId": "a789ea3107eed39b",
-      "deepLink": "life://open?kind=decision&ref=person%3Ainf_kit"
+      "deepLink": "life://open?kind=requestForOwner&ref=person%3Ainf_kit"
     },
     {
       "about": ["+33600000001"],
@@ -457,7 +457,7 @@
       "networkIdentity": null,
       "openingPart": "questions",
       "pushId": "87f3c9ef6bcd1334",
-      "deepLink": "life://open?kind=decision&ref=same%3Aperson%3Ainf_kit%7Eperson%3Apartner"
+      "deepLink": "life://open?kind=requestForOwner&ref=same%3Aperson%3Ainf_kit%7Eperson%3Apartner"
     },
     {
       "said": null,
@@ -637,7 +637,7 @@
       "contactsCard": null,
       "openingPart": "now",
       "pushId": "e6c8ca2f1b9de69c",
-      "deepLink": "life://open?kind=decision&ref=dec_000000000004"
+      "deepLink": "life://open?kind=requestForOwner&ref=dec_000000000004"
     },
     {
       "said": null,
@@ -745,7 +745,7 @@
       "contactsCard": null,
       "openingPart": "now",
       "pushId": "cdc5e5e8356ed8a6",
-      "deepLink": "life://open?kind=decision&ref=dec_000000000002"
+      "deepLink": "life://open?kind=requestForOwner&ref=dec_000000000002"
     },
     {
       "said": null,
@@ -836,7 +836,7 @@
       "contactsCard": null,
       "openingPart": "now",
       "pushId": "f0bf086db1fae378",
-      "deepLink": "life://open?kind=decision&ref=dec_000000000003"
+      "deepLink": "life://open?kind=requestForOwner&ref=dec_000000000003"
     },
     {
       "about": [],
@@ -927,7 +927,7 @@
       "contactsCard": null,
       "openingPart": "done",
       "pushId": "f686b7df91114fb8",
-      "deepLink": "life://open?kind=decision&ref=move%3Amatter_bbbbbbbbbbbb%2Fobs_000000000010"
+      "deepLink": "life://open?kind=requestForOwner&ref=move%3Amatter_bbbbbbbbbbbb%2Fobs_000000000010"
     },
     {
       "said": {
@@ -997,7 +997,7 @@
       "contactsCard": null,
       "openingPart": "questions",
       "pushId": "47c2deda3a5b51cd",
-      "deepLink": "life://open?kind=decision&ref=matter_cccccccccccc"
+      "deepLink": "life://open?kind=requestForOwner&ref=matter_cccccccccccc"
     },
     {
       "about": ["Sam"],
@@ -1104,7 +1104,7 @@
       "networkIdentity": null,
       "openingPart": "now",
       "pushId": "134bc106744b3159",
-      "deepLink": "life://open?kind=decision&ref=name%3Asam"
+      "deepLink": "life://open?kind=requestForOwner&ref=name%3Asam"
     },
     {
       "about": ["+33600000009"],
@@ -1171,7 +1171,7 @@
       "networkIdentity": null,
       "openingPart": "now",
       "pushId": "82723bbf297c00df",
-      "deepLink": "life://open?kind=decision&ref=person%3Acon_lou"
+      "deepLink": "life://open?kind=requestForOwner&ref=person%3Acon_lou"
     },
     {
       "about": [],
@@ -1263,7 +1263,7 @@
       "contactsCard": null,
       "openingPart": "questions",
       "pushId": "0ec1de1a26d04e58",
-      "deepLink": "life://open?kind=decision&ref=voice%3Av1%7Eb9462232"
+      "deepLink": "life://open?kind=requestForOwner&ref=voice%3Av1%7Eb9462232"
     }
   ],
   "counts": {

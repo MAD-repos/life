@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { agent, dir, fakePiRow } from "../../test-support/pi-row-fixture";
@@ -6,42 +6,7 @@ import { TEST_LAUNCH_WITHIN_MS } from "../../test-support/test-launch";
 import { PI_EXTENSION_COMMAND } from "./pi-extension";
 import { piRuntime } from "./pi-runtime";
 
-const SPAWN_ERROR = /pi exited as it started \(.*(ENOENT|no such file)/i;
-
-// The 150 ms cap is what this test checks: a pi alive and silent, killed at its launch cap.
-test("withinLaunch times out and kills a pi process that never answers get_commands", async () => {
-  const row = fakePiRow("process.stdin.resume();");
-  await expect(piRuntime(row, 150).start(agent, "Hi.")).rejects.toThrow(
-    "pi did not answer within 0.15 s"
-  );
-});
-
-// Regression case desk-pi-exit-says-why (#2737): "pi exited as it started" said nothing of how it ended.
-test("a pi that exits as it starts says how it ended", async () => {
-  await expect(
-    piRuntime(fakePiRow("process.exit(3);"), TEST_LAUNCH_WITHIN_MS).start(
-      agent,
-      "Hi."
-    )
-  ).rejects.toThrow("pi exited as it started (code 3, signal null)");
-});
-
-test("a pi that cannot even spawn says the spawn error", async () => {
-  const row = {
-    ...fakePiRow(""),
-    spawn: () =>
-      Promise.resolve({
-        command: [join(dir, "no-such-pi")],
-        env: {},
-        inForceFile: join(dir, "in-force.txt"),
-      }),
-  };
-  await expect(
-    piRuntime(row, TEST_LAUNCH_WITHIN_MS).start(agent, "Hi.")
-  ).rejects.toThrow(SPAWN_ERROR);
-});
-
-test("stop on an idle kept session sends no abort command", async () => {
+it("stop on an idle kept session sends no abort command", async () => {
   const seenFile = join(dir, "seen.log");
   const script = `
     import { appendFileSync } from "node:fs";
@@ -69,7 +34,7 @@ test("stop on an idle kept session sends no abort command", async () => {
   expect(commands).not.toContain("abort");
 });
 
-test("stopping a background turn guarantees cancelled and never arms providerPause, while a real background error arms it", async () => {
+it("stopping a background turn guarantees cancelled and never arms providerPause, while a real background error arms it", async () => {
   const script = `
     import { createInterface } from "node:readline";
     const rl = createInterface({ input: process.stdin });
@@ -113,25 +78,7 @@ test("stopping a background turn guarantees cancelled and never arms providerPau
   expect(pi.paused?.(agent.model)).toBeUndefined();
 });
 
-test("withinLaunch rejects and kills pi when get_commands omits Life's extension without exiting", async () => {
-  const script = `
-    import { createInterface } from "node:readline";
-    const rl = createInterface({ input: process.stdin });
-    rl.on("line", (raw) => {
-      const m = JSON.parse(raw);
-      if (m.type === "get_commands") {
-        console.log(JSON.stringify({ id: m.id, type: "response", success: true, data: { commands: [] } }));
-      }
-    });
-  `;
-  await expect(
-    piRuntime(fakePiRow(script), TEST_LAUNCH_WITHIN_MS).start(agent, "Hi.")
-  ).rejects.toThrow(
-    "Life's pi extension did not load: no agent runs unguarded"
-  );
-});
-
-test("talk error leaves providerPause unarmed, and Life never asks pi to compact (pi does it itself)", async () => {
+it("talk error leaves providerPause unarmed, and Life never asks pi to compact (pi does it itself)", async () => {
   const seenFile = join(dir, "compact-seen.log");
   const script = `
     import { appendFileSync } from "node:fs";

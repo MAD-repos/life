@@ -11,7 +11,7 @@ import { chatListReader } from "./chat-list";
 
 test("network-reach-capability-refresh: shared takes refresh without a chat changing", async () => {
   let enabled = true;
-  let decisions = "first";
+  let requestsForOwner = "first";
   const messaging = fakeMessaging([{ chat: "room", members: [] }]);
   messaging.add("room", { at: "2026-12-10T12:00:00Z", id: "first" });
   const sources: MessagingSource[] = [
@@ -35,7 +35,7 @@ test("network-reach-capability-refresh: shared takes refresh without a chat chan
     chatFoldReader({
       cards: () => [],
       chatPictures: () => ({}),
-      decisionsStamp: () => decisions,
+      decisionsStamp: () => requestsForOwner,
       deletions: () => NO_DELETIONS,
       fileTexts: () => new Map(),
       handlePictures: () => ({}),
@@ -51,7 +51,7 @@ test("network-reach-capability-refresh: shared takes refresh without a chat chan
     "networkReach" in before && before.networkReach[0]?.takes.readReceipts
   ).toBe(true);
   enabled = false;
-  decisions = "second";
+  requestsForOwner = "second";
   const after = await list({}, false);
   expect(
     "networkReach" in after && after.networkReach[0]?.takes.readReceipts

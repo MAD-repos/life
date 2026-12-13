@@ -13,9 +13,9 @@ import type {
   Withdrawn,
 } from "./submitted-request-events";
 import {
-  DECISIONS_VERSION,
   eventIdsOf,
   isOwnerComposedMessage,
+  OWNER_REQUESTS_VERSION,
   withdrawnOf,
 } from "./submitted-request-events";
 
@@ -61,7 +61,7 @@ export const ownerRequestsHearingOf = (
   return merged ? [d, merged] : [d];
 };
 
-/** Whether `a` and `b` were asked by the same asker: every registered agent asks as `desk`, its own `agent` tells them apart. */
+/** Whether `a` and `b` were asked by the same asker: every registered agent asks as `agent_service`, its own `agent` tells them apart. */
 export const isSameAsker = (a: Asker, b: Asker) =>
   a.asker === b.asker && a.agent === b.agent;
 
@@ -178,7 +178,7 @@ export function contestOf(
       id: d.id,
       kind: "withdrawn",
       replacedBy: merger.id,
-      schemaVersion: DECISIONS_VERSION,
+      schemaVersion: OWNER_REQUESTS_VERSION,
       why: `merged into ${merger.id}`,
     };
     return { ...d, state: "withdrawn", withdrawn };
@@ -394,7 +394,7 @@ export const revisionDeliveryOf = (
           id,
           kind: "delivered" as const,
           rules: ["revision"],
-          schemaVersion: DECISIONS_VERSION,
+          schemaVersion: OWNER_REQUESTS_VERSION,
           silent: true,
           verdict: "deliver",
         } satisfies Delivered,
@@ -410,7 +410,7 @@ export function waitingOnOf(
   const waiting = list.find((d) => d.id === id && d.state === "waiting");
   const held =
     waiting && heldNowOf(new Map(list.map((d) => [d.id, d])), waiting.contests);
-  // The agent service checks its agents' cards at its agent tool server (an assignment's, folds included): its agents ask as `desk`.
+  // The agent service checks its agents' cards at its agent tool server (an assignment's, folds included): its agents ask as `agent_service`.
   const isHolder =
     held &&
     (asker.asker === AGENT_SERVICE_ID

@@ -27,14 +27,16 @@ extension ActionState where Proof == ActionProof {
     /// Headline and detail for a notification banner after answering `decision` with `request`: outgoing sends use
     /// `DraftDelivery` so uncertain sends (`may_have_gone` / `pending`) say "May have gone." and a lost final response
     /// after the `confirmed` step says "Sent.", never "Not done".
-    public func notificationOutcome(for decision: RequestForOwner, request: AnswerRequest) -> (
+    public func notificationOutcome(for requestForOwner: RequestForOwner, request: AnswerRequest) -> (
         word: String, line: String
     ) {
-        if decision.options.contains(where: { $0.outgoing == true && request.options.contains($0.id) }) {
-            return sendOutcome(to: decision.draft?.to, title: decision.title, channel: decision.draft?.channel)
+        if requestForOwner.options.contains(where: { $0.outgoing == true && request.options.contains($0.id) }) {
+            return sendOutcome(
+                to: requestForOwner.draft?.to, title: requestForOwner.title, channel: requestForOwner.draft?.channel)
         }
-        let option = decision.options.first { request.options.contains($0.id) }
-        if let outcome = AnswerOutcome.of(self, option: option, needs: decision.needs, doneSeenBy: decision.doneSeenBy)
+        let option = requestForOwner.options.first { request.options.contains($0.id) }
+        if let outcome = AnswerOutcome.of(
+            self, option: option, needs: requestForOwner.needs, doneSeenBy: requestForOwner.doneSeenBy)
         {
             let word =
                 switch outcome.state {
@@ -45,7 +47,7 @@ extension ActionState where Proof == ActionProof {
             return (word, outcome.line)
         }
         if let said = heldAnswerWords(as: "Done") { return (said.isDone ? "Done" : "Not done", said.words) }
-        return ("Not sure.", "Open Life to check \(decision.title) before trying again.")
+        return ("Not sure.", "Open Life to check \(requestForOwner.title) before trying again.")
     }
 
     /// A Send's banner: to `to` (a card's draft, or a quick suggestion's chat), `title` naming what to check.

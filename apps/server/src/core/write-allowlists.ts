@@ -2,7 +2,7 @@
 
 /**
  * The commands that write as him, by the verbs that do (`true`: the command itself): refused under the agent service
- * (`LIFE_DESK_AGENT`, set on every registered agent's tools), as their twin in the send guard (`agent-service/runtimes/send-guard.ts`)
+ * (`LIFE_AGENT_SERVICE_AGENT`, set on every registered agent's tools), as their twin in the send guard (`agent-service/runtimes/send-guard.ts`)
  * refuses them in an agent's shell (`send-guard.test.ts` checks each). Life's own agents never write as him.
  */
 export const OWNER_WRITES: Record<string, true | readonly string[]> = {

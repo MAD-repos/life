@@ -66,7 +66,7 @@ const readAllHisMailTo = (d: StoredDraft | undefined, now: Date) =>
  * of cards and his reactions are no answer, `wroteSince`), or his
  * own mail from any inbox answering a mail draft (`hisAnswerMailOf` over `readHisMail`). His send is his act: the
  * card's matter becomes his (`take`), Life starting nothing on it until his hand-back. Its asker hears
- * `decision.withdrawn`. Run by the watcher every 30 s. Returns the ids withdrawn.
+ * `requestForOwner.withdrawn`. Run by the watcher every 30 s. Returns the ids withdrawn.
  */
 export function withdrawDraftsAnsweredInChat(
   now = clock(),

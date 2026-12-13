@@ -103,9 +103,9 @@ interface ListenLine {
 /** His answer to the agent's open request, or its deadline (always set). */
 interface AnswerLine {
   deadline: string;
-  decision: string;
   kind: "answer";
   question: string;
+  requestForOwner: string;
 }
 
 export type WakeLine = AnswerLine | ListenLine;
@@ -116,9 +116,13 @@ export interface WakesOnContext {
     EventChannel,
     "hasPeople" | "hasPoint" | "name" | "quantities"
   >[];
-  decisions: { decision: string; deadline: string; question: string }[];
   hasNet: boolean;
   people: People;
+  requestsForOwner: {
+    deadline: string;
+    question: string;
+    requestForOwner: string;
+  }[];
   seen: AgentRead["chatsSeen"];
 }
 
@@ -216,28 +220,30 @@ export function wakesOnOf(
   filters: EventFilter[],
   c: WakesOnContext
 ): WakeLine[] {
-  const { decisions, hasNet } = c;
+  const { hasNet, requestsForOwner } = c;
   const lines = filters.flatMap((f): ListenLine[] => [
     ...messageLineOf(f, c),
     ...eventLinesOf(f, c),
   ]);
   return [
     ...lines,
-    ...decisions.map((card) => ({
+    ...requestsForOwner.map((card) => ({
       deadline: card.deadline,
-      decision: card.decision,
       kind: "answer" as const,
       question: card.question,
+      requestForOwner: card.requestForOwner,
     })),
     ...(hasNet ? [{ kind: "wide_net" }] : []),
   ];
 }
 
 /** The open cards and the cards they merged (`ownerRequestsHearingOf`), whose agents wait on them too: the cards whose owners `withWakesOn` needs. */
-const openCardsHeardOf = (decisions: ReturnType<typeof agentQuestionsNow>) =>
-  decisions
+const openCardsHeardOf = (
+  requestsForOwner: ReturnType<typeof agentQuestionsNow>
+) =>
+  requestsForOwner
     .filter((d) => d.state === "open")
-    .flatMap((d) => ownerRequestsHearingOf(d, decisions));
+    .flatMap((d) => ownerRequestsHearingOf(d, requestsForOwner));
 
 /** `agents` without what only `wakesOn` is made of, with it: its lines while it waits, none otherwise (running, stopped, ended). `people` is read once by the caller; the wide net is only for an agent whose matter is found (`hasMatter`, as `netsOf` decides). */
 function withWakesOn(
@@ -247,14 +253,14 @@ function withWakesOn(
   }: { agents: AgentRead[]; owners: ReturnType<typeof requestOwnersOf> },
   people: People,
   hasMatter: (matterId: string | null) => boolean,
-  decisions: ReturnType<typeof agentQuestionsNow>
+  requestsForOwner: ReturnType<typeof agentQuestionsNow>
 ) {
   return agents.map(({ assignment, chatsSeen, filters, ...a }) => {
     // Its open cards: the one its assignment owns now (`requestOwnersOf`), whoever asked it, and any that merged one of its.
-    const open = decisions.filter(
+    const open = requestsForOwner.filter(
       (x) =>
         x.state === "open" &&
-        ownerRequestsHearingOf(x, decisions).some(
+        ownerRequestsHearingOf(x, requestsForOwner).some(
           (c) => owners[c.id]?.assignment === assignment
         )
     );
@@ -264,13 +270,13 @@ function withWakesOn(
         a.status === "waiting"
           ? wakesOnOf(filters, {
               channels: EVENT_CHANNELS,
-              decisions: open.map((d) => ({
-                deadline: d.deadline,
-                decision: d.id,
-                question: d.question,
-              })),
               hasNet: hasMatter(a.matterId),
               people,
+              requestsForOwner: open.map((d) => ({
+                deadline: d.deadline,
+                question: d.question,
+                requestForOwner: d.id,
+              })),
               seen: chatsSeen,
             })
           : [],
@@ -290,8 +296,8 @@ export type RegisteredAgent = Omit<
  * Every registered agent worth showing (`agentsNow`), whether the agent service is on and readable, and whether its helper runs.
  */
 export interface RegisteredAgents {
+  agentService: AgentServiceRead<unknown>["state"];
   agents: RegisteredAgent[];
-  desk: AgentServiceRead<unknown>["state"];
   /** The agent service's own health (`agentServiceHealthOf`): on, its helper, the main session and the caretaker standing, the Life plugin. */
   health: Health;
   helper: "running" | "not running";
@@ -301,29 +307,29 @@ export interface RegisteredAgents {
 
 export async function readRegisteredAgents(
   now = clock(),
-  /** The people, the matter book and the decisions, when the caller read them already (the report reads them once). */
+  /** The people, the matter book and the requests for the owner, when the caller read them already (the report reads them once). */
   given?: {
     book: readonly MatterView[];
-    decisions: ReturnType<typeof agentQuestionsNow>;
+    requestsForOwner: ReturnType<typeof agentQuestionsNow>;
     people: People;
   }
 ): Promise<RegisteredAgents> {
-  const decisions = given?.decisions ?? agentQuestionsNow();
-  const openDecisions = openCardsHeardOf(decisions);
+  const requestsForOwner = given?.requestsForOwner ?? agentQuestionsNow();
+  const openRequestsForOwner = openCardsHeardOf(requestsForOwner);
   const read = readAgentServiceStore(
     (db) => ({
       agents: agentsNow(db, now.getTime(), true),
-      owners: requestOwnersOf(db, openDecisions),
+      owners: requestOwnersOf(db, openRequestsForOwner),
     }),
     { agents: [], owners: {} }
   );
-  const helper = holder("desk") ? "running" : "not running";
+  const helper = holder("agent-service") ? "running" : "not running";
   if (read.state !== "ok") {
     return {
+      agentService: read.state,
       agents: [],
-      desk: read.state,
       health: agentServiceHealthOf({
-        desk: read.state,
+        agentService: read.state,
         helper,
         missingRoles: [],
       }),
@@ -343,7 +349,7 @@ export async function readRegisteredAgents(
     read.value,
     people,
     (id) => Boolean(matterOf(id)),
-    decisions
+    requestsForOwner
   );
   return {
     agents: agents.map(({ matterId, ...a }) => {
@@ -353,9 +359,9 @@ export async function readRegisteredAgents(
         matter: v ? { id: v.id, name: v.name, status: v.status } : null,
       };
     }),
-    desk: "ok",
+    agentService: "ok",
     health: agentServiceHealthOf({
-      desk: "ok",
+      agentService: "ok",
       helper,
       isPluginOn: agents.some(
         (a) =>
@@ -411,20 +417,23 @@ export const agentLine = (a: Parameters<typeof partsOf>[0]) => {
 
 /** The Agents part of a matter's read: the agents on matter `matter`, active first; none while the agent service is off or unreadable. */
 export function readAgentsOnMatter(matter: string, people: People) {
-  const decisions = agentQuestionsNow();
-  const openDecisions = openCardsHeardOf(decisions);
+  const requestsForOwner = agentQuestionsNow();
+  const openRequestsForOwner = openCardsHeardOf(requestsForOwner);
   const read = readAgentServiceStore(
     (db) => ({
       agents: agentsOnMatter(db, matter, clock().getTime(), true),
-      owners: requestOwnersOf(db, openDecisions),
+      owners: requestOwnersOf(db, openRequestsForOwner),
     }),
     null
   );
   // The matter is the one read, found: an agent on it has its wide net. The chosen matter stays the agent service's.
   return read.state === "ok" && read.value
-    ? withWakesOn(read.value, people, (id) => id !== null, decisions).map(
-        ({ matterId: _, ...a }) => a
-      )
+    ? withWakesOn(
+        read.value,
+        people,
+        (id) => id !== null,
+        requestsForOwner
+      ).map(({ matterId: _, ...a }) => a)
     : [];
 }
 
@@ -497,10 +506,14 @@ export async function readAgentSection(since: string, lastNeedsYou?: number) {
     () => undefined
   );
   const book = read?.book ?? [];
-  const decisions = agentQuestionsNow();
-  const r = await readRegisteredAgents(clock(), { book, decisions, people });
+  const requestsForOwner = agentQuestionsNow();
+  const r = await readRegisteredAgents(clock(), {
+    book,
+    requestsForOwner,
+    people,
+  });
   const lines = readAgentServiceStore((db) => reportLinesSince(db, since), []);
-  const tokens = readAgentServiceRows(since, book, decisions);
+  const tokens = readAgentServiceRows(since, book, requestsForOwner);
   const health = read
     ? await readHealth(read, people, r, lastNeedsYou)
     : undefined;
@@ -582,7 +595,7 @@ async function readHealth(
   const needsYou = matterRowsNowOf(
     matters.map((v) => ({
       id: v.id,
-      nextStep: nextStepNow(v, facts.decisions),
+      nextStep: nextStepNow(v, facts.requestsForOwner),
       status: v.status,
     })),
     await readOpenRequests()
@@ -592,7 +605,7 @@ async function readHealth(
     rows: healthRowsOf({
       agents: r.agents,
       book: read.book,
-      decisions: facts.decisions,
+      requestsForOwner: facts.requestsForOwner,
       facts: {
         ...facts,
         agentFor: agentForMatterOf(standing, people.truth),

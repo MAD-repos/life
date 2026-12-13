@@ -69,7 +69,7 @@ export const MAC_HOST: HostPlatform = {
     ["gateway"],
     ["watch"],
     ["chat-sync"],
-    ...(host.desk ? [["desk"]] : []),
+    ...(host.agentService ? [["agent-service"]] : []),
   ],
   voiceExecutable: "voice-server",
   windows: false,

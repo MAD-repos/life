@@ -140,7 +140,10 @@ test("changes about task:<id> is one task's history: its ask, updates and replie
 
 test("his complaint is never fed, nor listed: its words and card reach the caretaker alone", async () => {
   const complaint = action({
-    after: { agent: "desk", complaint: { card: null, ref: "name:dre" } },
+    after: {
+      agent: "agent_service",
+      complaint: { card: null, ref: "name:dre" },
+    },
     id: "entry_00000000000c",
     kind: "ask",
     target: AGENT_WORD,

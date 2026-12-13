@@ -9,7 +9,7 @@ import UIKit
 /// each line is (`chatLines`, `textRuns`, `DraftDelivery`); a reply, a reaction, mentions or a file show only when the
 /// draft carries them, never by network. The look alone is the network's (`ChatLook`).
 public struct DraftBlock: View {
-    public let decision: RequestForOwner
+    public let requestForOwner: RequestForOwner
     public let draft: RequestForOwner.Draft
     /// Where the send stands: the outline goes once the app has it, and the line under the draft says each step. A
     /// draft still waiting for his answer says nothing under it.
@@ -26,13 +26,13 @@ public struct DraftBlock: View {
     @State private var zoomScope = UUID()
 
     public init?(
-        decision: RequestForOwner, delivery: DraftDelivery = .notSent, isBoxed: Bool = true,
+        requestForOwner: RequestForOwner, delivery: DraftDelivery = .notSent, isBoxed: Bool = true,
         maxChatHeight: CGFloat? = nil, openChat: (() -> Void)? = nil
     ) {
-        guard let draft = decision.draft else { return nil }
+        guard let draft = requestForOwner.draft else { return nil }
         (self.maxChatHeight, self.openChat) = (maxChatHeight, openChat)
-        (self.decision, self.draft, self.delivery, self.isBoxed) = (
-            decision, draft, delivery, isBoxed
+        (self.requestForOwner, self.draft, self.delivery, self.isBoxed) = (
+            requestForOwner, draft, delivery, isBoxed
         )
     }
 
@@ -48,13 +48,13 @@ public struct DraftBlock: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            ChatHead(decision: decision, draft: draft, look: look, openChat: openChat).padding(
+            ChatHead(requestForOwner: requestForOwner, draft: draft, look: look, openChat: openChat).padding(
                 .bottom, Metrics.Spacing.s)
-            if decision.replaces != nil {
+            if requestForOwner.replaces != nil {
                 // ponytail: the plain muted line until the final design pass draws it.
                 Text(PhoneCopy.replacesOlderDraft).font(.line).foregroundStyle(Palette.muted)
             }
-            if decision.changed?.contains(.editHand) == true {
+            if requestForOwner.changed?.contains(.editHand) == true {
                 // His hand edit: the words below are his, sent exactly so.
                 Text(PhoneCopy.yourOwnWords).font(.line).foregroundStyle(Palette.muted)
             }
@@ -142,7 +142,7 @@ public struct DraftBlock: View {
         }
     }
 
-    private var network: String { decision.head?.network ?? NetworkName.name(draft.channel) }
+    private var network: String { requestForOwner.head?.network ?? NetworkName.name(draft.channel) }
 
     /// Where the send stands, under his last bubble (or the mail) where the app draws its ticks: nothing while it waits
     /// for him.
@@ -180,7 +180,7 @@ public struct DraftBlock: View {
                     Glyph(.alert, size: 12)
                 }
                 .foregroundStyle(Palette.flag)
-                if let url = decision.networkIdentity?.openUrl {
+                if let url = requestForOwner.networkIdentity?.openUrl {
                     OpenInAppLink("Check in \(NetworkName.app(network))", url: url)
                 }
             }
@@ -244,7 +244,7 @@ public struct DraftBlock: View {
         if let opening {
             let id = "\(zoomScope)/file\(index)"
             Button {
-                opening.open(decision.id, index, file.name, id)
+                opening.open(requestForOwner.id, index, file.name, id)
             } label: {
                 content()
             }
@@ -326,7 +326,7 @@ public struct DraftBlock: View {
     // MARK: Mail
 
     @ViewBuilder private var mail: some View {
-        let sheet = decision.mailSheet
+        let sheet = requestForOwner.mailSheet
         if let thread = sheet?.thread {
             let who = Text(thread.sender).foregroundStyle(Palette.fg).bold()
             let when =
@@ -412,7 +412,7 @@ extension EnvironmentValues {
 /// A draft card's head: the network's mark, the chat's name (Life's guess of who with a "~", no more), and, when the
 /// chat has a link of its network's, the arrow that opens it there.
 private struct ChatHead: View {
-    let decision: RequestForOwner
+    let requestForOwner: RequestForOwner
     let draft: RequestForOwner.Draft
     let look: ChatLook
     /// Opens its chat page (P5): the head's tap, and its menu beside Open in <app>; none where nothing can push a page.
@@ -423,7 +423,7 @@ private struct ChatHead: View {
     @State private var isUnopened = false
 
     var body: some View {
-        let url = decision.networkIdentity?.openUrl
+        let url = requestForOwner.networkIdentity?.openUrl
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             head(url)
             if isUnopened { Text(GlanceCopy.couldnTOpenTheChat).font(.line).foregroundStyle(Palette.flag) }
@@ -478,7 +478,7 @@ private struct ChatHead: View {
     /// The face and who it goes to, on which network.
     private var who: some View {
         HStack(spacing: Metrics.Spacing.m) {
-            if !decision.isRecipientGuessed, let party = decision.networkIdentity?.party {
+            if !requestForOwner.isRecipientGuessed, let party = requestForOwner.networkIdentity?.party {
                 Face(party: party, size: Metrics.disc)
             } else {
                 Face(name: name, size: Metrics.disc)
@@ -508,12 +508,12 @@ private struct ChatHead: View {
         openURL(url) { isUnopened = !$0 }
     }
 
-    private var network: String { decision.head?.network ?? NetworkName.name(draft.channel) }
+    private var network: String { requestForOwner.head?.network ?? NetworkName.name(draft.channel) }
 
     /// Who it goes to, mail as any chat: a face is a person's.
     private var name: String {
-        decision.isRecipientGuessed
-            ? "~ " + (decision.networkIdentity?.shownName ?? draft.to) : decision.head?.name ?? draft.to
+        requestForOwner.isRecipientGuessed
+            ? "~ " + (requestForOwner.networkIdentity?.shownName ?? draft.to) : requestForOwner.head?.name ?? draft.to
     }
 }
 

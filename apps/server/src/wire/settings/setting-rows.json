@@ -803,12 +803,12 @@
     }
   },
   {
-    "key": "desk",
+    "key": "agentService",
     "label": "Run agents",
     "section": "agents",
     "rules": ["disable"],
     "kept": {
-      "object": "desk"
+      "object": "agentService"
     },
     "info": {
       "title": "Run agents",
@@ -818,7 +818,7 @@
     }
   },
   {
-    "key": "desk.defaultRuntime",
+    "key": "agentService.defaultRuntime",
     "label": "Default runtime",
     "section": "agents",
     "choices": [
@@ -850,7 +850,7 @@
     "hasLiveDefault": true
   },
   {
-    "key": "desk.roleRuntimes",
+    "key": "agentService.roleRuntimes",
     "label": "Runtime per role",
     "section": "agents",
     "rules": ["leaves"],
@@ -863,7 +863,7 @@
     "hasLiveDefault": true
   },
   {
-    "key": "desk.runtimes",
+    "key": "agentService.runtimes",
     "label": "Models and effort",
     "section": "agents",
     "rules": ["leaves"],
@@ -875,7 +875,7 @@
     }
   },
   {
-    "key": "desk.webSearch",
+    "key": "agentService.webSearch",
     "label": "Web search order",
     "section": "agents",
     "rules": ["leaves"],
@@ -915,7 +915,7 @@
     ]
   },
   {
-    "key": "desk.agentsRepo",
+    "key": "agentService.agentsRepo",
     "label": "Agent notes folder",
     "caption": "Full folder path",
     "section": "agents",
@@ -941,7 +941,7 @@
     }
   },
   {
-    "key": "desk.claudeApp",
+    "key": "agentService.claudeApp",
     "label": "Claude app",
     "section": "agents",
     "rules": ["leaves"],
@@ -954,7 +954,7 @@
     "default": "/Applications/Claude.app"
   },
   {
-    "key": "desk.claudeLogin",
+    "key": "agentService.claudeLogin",
     "label": "Claude login",
     "caption": "Folder and expected account",
     "section": "agents",
@@ -1172,7 +1172,7 @@
     "hasLiveDefault": true
   },
   {
-    "key": "desk.t3Seat",
+    "key": "agentService.t3Seat",
     "label": "T3 coding seat",
     "caption": "Provider, model, and options",
     "section": "developer",
@@ -1185,7 +1185,7 @@
     }
   },
   {
-    "key": "desk.lifeWork",
+    "key": "agentService.lifeWork",
     "label": "Life work threads",
     "caption": "For bugs and features you ask of Life",
     "section": "developer",

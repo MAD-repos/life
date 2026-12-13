@@ -109,7 +109,7 @@ test(
     const timer = spyOn(performance, "now").mockImplementation(() => later);
     const crash = () =>
       log("run.error", {
-        command: "desk",
+        command: "agent-service",
         error: "TypeError: x is not a function",
         step: "crash",
       });
@@ -137,7 +137,7 @@ test(
 test("a crash loop that fell between two ticks is still in the alert", () => {
   const crashes = ["10:27", "10:28", "10:29", "10:31", "10:32"].map((t) => ({
     at: `2026-11-20T${t}:00.000Z`,
-    command: "desk",
+    command: "agent-service",
     kind: "run.error",
     step: "crash",
   }));

@@ -4,7 +4,7 @@ import {
   inputs,
   voice,
 } from "../../test-data/owner-requests-test-inputs";
-import { decisionSubjectOf } from "../people/voice-guesses";
+import { requestSubjectOf } from "../people/voice-guesses";
 import {
   requestsForOwnerOf,
   requestsWithoutMatterByPartyOf,
@@ -44,7 +44,7 @@ test("a voice question he dismissed is not asked again once its group gains a re
   expect(
     requestsForOwnerOf({
       ...inputs([], { voices: [grown] }),
-      dismissedChecks: new Set([decisionSubjectOf(first)]),
+      dismissedChecks: new Set([requestSubjectOf(first)]),
     })
   ).toEqual([]);
 });

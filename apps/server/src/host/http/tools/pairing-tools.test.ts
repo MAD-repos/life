@@ -194,7 +194,7 @@ test("the terminal revokes only with his words and --yes, and a registered agent
 test("agents-cli-terminal-via: bun life agents change records session/terminal as its ledger source instead of connector/chat", async () => {
   const beforeSettings = readSettings();
   const hadLedger = existsSync(LEDGER) ? readFileSync(LEDGER, "utf8") : null;
-  setSettings({ desk: { runtimes: {} } });
+  setSettings({ agentService: { runtimes: {} } });
   const out = spyOn(console, "log").mockImplementation(() => undefined);
   const err = spyOn(console, "error").mockImplementation(() => undefined);
   try {

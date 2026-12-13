@@ -22,7 +22,7 @@ import type {
   Answered,
   SubmittedRequestForOwner,
 } from "./submitted-request-events";
-import { DECISIONS } from "./submitted-request-events";
+import { OWNER_REQUESTS } from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
 
 // A crash at each step of a card's send (decisions.server.send-once): the started line is written before the send and
@@ -70,7 +70,7 @@ const crashAt = (kind: string) => {
     schema: never,
     rows: { kind?: string }[]
   ) => {
-    if (path === DECISIONS && rows.some((r) => r.kind === kind)) {
+    if (path === OWNER_REQUESTS && rows.some((r) => r.kind === kind)) {
       throw new Crash(`crashed writing ${kind}`);
     }
     return real(path, schema, rows as never);
@@ -105,7 +105,7 @@ async function sendAndCrash(
 let sources: ReturnType<typeof spyOn>;
 beforeEach(() => {
   setSystemTime(NOW);
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   sources = spyOn(sourcesModule, "enabledSources").mockReturnValue([
     source("whatsapp", []),
   ]);
@@ -113,7 +113,7 @@ beforeEach(() => {
 afterEach(() => {
   setSystemTime();
   sources.mockRestore();
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
 });
 
 test("send-crash-after-answer-before-started: his answer stands, nothing was handed off, nothing ever sends it", async () => {

@@ -30,7 +30,7 @@ function setup() {
   const dir = mkdtempSync(join(tmpdir(), "life-open-matter-"));
   dirs.push(dir);
   const agentService: AgentService = {
-    db: openAgentServiceStore(join(dir, "desk.sqlite")),
+    db: openAgentServiceStore(join(dir, "agent-service.sqlite")),
     runtimes: { fake: fakeRuntime().runtime },
   };
   return { agentService, dir };

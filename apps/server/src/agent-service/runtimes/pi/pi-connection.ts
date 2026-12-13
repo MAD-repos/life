@@ -295,10 +295,10 @@ export function runHeard(c: HeardTurn, l: PiLine): RunEnd | undefined {
     : { ok: true, usage: c.usage };
 }
 
-/** Logs what a line measures (`desk.runtime`), nothing waiting on it: a tool call's time and size, the tool schemas' size. */
+/** Logs what a line measures (`agent-service.runtime`), nothing waiting on it: a tool call's time and size, the tool schemas' size. */
 function logMeasures(a: Agent, l: PiLine) {
   if (l.type === "tool_execution_end") {
-    log("desk.runtime", {
+    log("agent-service.runtime", {
       agent: a.id,
       chars: (l.result?.content ?? []).reduce(
         (n, c) => n + (c.text?.length ?? 0),
@@ -311,7 +311,7 @@ function logMeasures(a: Agent, l: PiLine) {
     });
   }
   if (l.type === "entry_appended" && l.entry?.customType === TOOL_SCHEMAS) {
-    log("desk.runtime", {
+    log("agent-service.runtime", {
       agent: a.id,
       ...l.entry.data,
       ok: true,

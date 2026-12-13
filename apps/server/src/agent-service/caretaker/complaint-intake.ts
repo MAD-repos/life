@@ -89,7 +89,7 @@ export async function receiveComplaints(agentService: AgentService) {
   try {
     recordComplaints(pending.map((p) => p.a));
   } catch (error) {
-    log("desk.complaints", { ...errorOf(error), ok: false });
+    log("agent-service.complaints", { ...errorOf(error), ok: false });
     return;
   }
   // A runtime is asked only when a caretaker must be registered (a process, never inside the transaction).
@@ -126,7 +126,7 @@ export async function receiveComplaints(agentService: AgentService) {
     );
   })();
   if (received) {
-    log("desk.complaints", received);
+    log("agent-service.complaints", received);
   }
 }
 
@@ -179,7 +179,7 @@ export async function receivePausedImports(agentService: AgentService) {
     return { assignment: to.assignment, sources: pending.map((p) => p.source) };
   })();
   if (received) {
-    log("desk.imports", received);
+    log("agent-service.imports", received);
   }
 }
 
@@ -199,11 +199,11 @@ export function readComplaint(
   }
   return {
     at: a.at,
-    decision: c.decision,
     // An old press's: whether the card Life read was the one he saw.
     ...(c.isAsShown === undefined ? {} : { isAsShown: c.isAsShown }),
     ref: c.ref,
     report: c.report,
+    requestForOwner: c.requestForOwner,
     words: a.instruction?.quote ?? "",
   };
 }

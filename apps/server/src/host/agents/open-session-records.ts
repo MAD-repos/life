@@ -11,13 +11,17 @@ import { agentServiceClaudeHome } from "../../core/settings";
 // once its process ends. One reader for the agent service (whether a session is open, `isSessionOpen`) and the agents' read
 // (where it is open, `sessionOpenInOf`).
 
-/** Claude's record folders: his default login's and the agent service's own (`desk.claudeLogin`), once when they are one. */
+/** Claude's record folders: his default login's and the agent service's own (`agentService.claudeLogin`), once when they are one. */
 const claudeSessionsDirs = () =>
   [...new Set([CLAUDE_HOME, agentServiceClaudeHome()])].map((h) =>
     join(h, "sessions")
   );
 /** Where Life's Terminal launcher writes its record while pi runs there. */
-export const TERMINAL_SESSIONS = join(LIFE_STATE_DIR, "desk", "open-sessions");
+export const TERMINAL_SESSIONS = join(
+  LIFE_STATE_DIR,
+  "agent-service",
+  "open-sessions"
+);
 /** The `entrypoint` of Life's Terminal launcher's records. */
 export const TERMINAL_ENTRYPOINT = "life-terminal";
 
@@ -113,7 +117,7 @@ export const OPEN_IN_WORDS: Record<SessionOpenIn, string> = {
 /**
  * Where record `r` holds its session open, or null for the agent service's own runs (the agent SDK's `sdk-*`, kept between his
  * asks too). ponytail: an orphaned agent service run is `sdk-*` too, and a `claude --resume` with no record is found only by the
- * agent service's `pgrep`; either shows nothing here though the agent service waits on it (its `desk.session_open` line still says so).
+ * agent service's `pgrep`; either shows nothing here though the agent service waits on it (its `agent-service.session_open` line still says so).
  */
 export const sessionOpenInOf = (
   r: Pick<OpenSessionRecord, "entrypoint">

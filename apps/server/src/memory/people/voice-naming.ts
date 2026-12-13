@@ -72,7 +72,7 @@ import { voicePersonOf } from "./who";
 /** The most calls a night makes: a first build takes several nights, the newest first. */
 export const VOICE_NAMING_CALLS = 40;
 
-/** A queue item's evidence as his card shows it (the decisions' `shownClipsOf`), given by the step's caller. */
+/** A queue item's evidence as his card shows it (the requests’ `shownClipsOf`), given by the step's caller. */
 export type ShownClipsOf = (item: NamingQueueItem) => {
   evidence: NamingQueueItem["evidence"];
 };

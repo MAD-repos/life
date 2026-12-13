@@ -16,9 +16,9 @@ import { buildAgentServiceCommand } from "../host/commands/agent-service-command
 import { postAgentServiceReportLine, runAgentService } from "./agent-service";
 
 it("a frozen copy runs no agent service: its deadlines would never come", (): void => {
-  const dir = mkdtempSync(join(tmpdir(), "frozen-desk-"));
+  const dir = mkdtempSync(join(tmpdir(), "frozen-agent-service-"));
   mkdirSync(join(dir, "state"));
-  writeFileSync(join(dir, "state", "settings.json"), '{"desk":{}}');
+  writeFileSync(join(dir, "state", "settings.json"), '{"agentService":{}}');
   const r = Bun.spawnSync(
     [
       "bun",

@@ -1,11 +1,15 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { turnsEndedIn } from "../../agent-service-reads/agent-service-turn-reads";
+import { V5_SCHEMA } from "./migration-source-schema";
+import { preserveServiceHistory } from "./preserve-service-history";
+import { NAMING_STORE_VERSION, V6_DDL_SQL } from "./store-step";
 
 test("a turn's runtime: its model's, else (before turn.model) its session's, each turn once", () => {
-  const db = new Database(":memory:");
-  db.exec(SCHEMA);
+  using db = new Database(":memory:");
+  db.exec(
+    `${V5_SCHEMA};${V6_DDL_SQL};pragma user_version = ${NAMING_STORE_VERSION}`
+  );
   const session = db.query(
     "insert into session (agent_id, runtime, ref, link, started_at) values ('a', ?, ?, '', '2020-01-01')"
   );
@@ -19,6 +23,7 @@ test("a turn's runtime: its model's, else (before turn.model) its session's, eac
   turn.run("s2", "2020-01-02T02:00:00.000Z", "codex:gpt");
   turn.run("s2", "2020-01-02T03:00:00.000Z", null);
   turn.run("s2", "2020-01-03T00:00:00.000Z", null);
+  preserveServiceHistory(db, []);
   expect(
     turnsEndedIn(
       db,

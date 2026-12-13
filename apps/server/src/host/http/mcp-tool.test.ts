@@ -8,7 +8,7 @@ import { answerPageOf, lifeServerOf, tool, withinBudgetOf } from "./mcp-tool";
 
 test("the budget's cut, measured once per item, is the one halving each whole serialization found", () => {
   const read = {
-    decisions: Array.from({ length: 123 }, (_, i) => ({
+    requestsForOwner: Array.from({ length: 123 }, (_, i) => ({
       ref: `dec_/${i}`,
       text: "x".repeat(i % 7 === 0 ? 300 : 40),
     })),
@@ -17,19 +17,19 @@ test("the budget's cut, measured once per item, is the one halving each whole se
   };
   // The serialization it replaced: the whole cut object at each halving.
   const halvedOf = (budget: number) => {
-    let kept = read.decisions.length;
+    let kept = read.requestsForOwner.length;
     let text = JSON.stringify(read);
     while (text.length > budget && kept > 1) {
       kept = Math.ceil(kept / 2);
       text = JSON.stringify({
         ...read,
         cut: {
-          field: "decisions",
+          field: "requestsForOwner",
           kept,
           of: 123,
           why: `over ${budget} characters: narrow the read (a smaller limit, a filter)`,
         },
-        decisions: read.decisions.slice(0, kept),
+        requestsForOwner: read.requestsForOwner.slice(0, kept),
       });
     }
     return text;

@@ -70,7 +70,7 @@ type BlockCheck = { block: AnswerBlock; dropped: string[] } | { why: string };
 /** A turn's log line for a block that failed (`block.miss`) or lost refs (`block.trim`, the `dropped` ones); none when drawn whole. */
 export function logBlockCheck(entry: number, kind: string, c: BlockCheck) {
   if ("why" in c) {
-    log("desk.turn", {
+    log("agent-service.turn", {
       block: kind,
       entry,
       ok: false,
@@ -78,7 +78,7 @@ export function logBlockCheck(entry: number, kind: string, c: BlockCheck) {
       why: c.why,
     });
   } else if (c.dropped.length > 0) {
-    log("desk.turn", {
+    log("agent-service.turn", {
       block: kind,
       dropped: c.dropped,
       entry,

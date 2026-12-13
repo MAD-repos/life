@@ -164,6 +164,7 @@ let steps: Record<string, string[]> = {
     "-p",
     "test_contract.py",
   ],
+  "naming retirement": ["python3", "tools/life-naming.py", "--check-all"],
   openapi: ["bun", "apps/voice-server/scripts/openapi.ts", "--check"],
   // Every Python file compiles: the identity service and the benches' local runners (their models are not in the gate).
   "py compile": [

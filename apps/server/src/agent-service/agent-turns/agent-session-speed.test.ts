@@ -47,7 +47,7 @@ it("sessionSpeedOf picks fast for interactive starts, cheap for background start
   );
   const agentServiceAsg = openAssignment(agentService, ownerAgent, {
     matter: "obs_bg",
-    openedBy: "desk",
+    openedBy: "agent_service",
   });
   expect(
     sessionSpeedOf(agentService.db, ownerRow, {
@@ -61,7 +61,7 @@ it("sessionSpeedOf picks fast for interactive starts, cheap for background start
   const workerRow = agentOf(agentService.db, worker);
   const workerAsg = openAssignment(agentService, worker, {
     matter: "obs_bg_worker",
-    openedBy: "desk",
+    openedBy: "agent_service",
   });
   if (!workerRow) {
     throw new Error("Test: no worker");

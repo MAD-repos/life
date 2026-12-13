@@ -10,14 +10,14 @@ import {
 } from "./owner-request-store";
 import { submitOwnerRequest } from "./submit-owner-request";
 import {
-  DECISIONS,
-  DECISIONS_VERSION,
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
   SubmittedRequestEvent,
 } from "./submitted-request-events";
 import { CARD_FOLD } from "./submitted-request-state";
 import { readOpenSubmittedRequests } from "./submitted-requests";
 
-// The decisions index stores the one card fold's result and joins a chat's cards by its canonical key at read.
+// The owner request index stores the one card fold's result and joins a chat's cards by its canonical key at read.
 
 /** A scan of every card row, no index: the plan without `(channel, chat)`. */
 const WHOLE_TABLE_SCAN = /\bSCAN decision_cards\b(?! USING)/;
@@ -37,15 +37,15 @@ const ask = (n: number) => ({
   title: `Job ${n}`,
 });
 
-beforeEach(() => rmSync(DECISIONS, { force: true }));
+beforeEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 
 test("inbox-settled-one-definition: a failed send's card settles in the index as the fold settles it", async () => {
   const { id } = await submitOwnerRequest("planner", ask(1), NOW);
   const line = {
     id,
-    schemaVersion: DECISIONS_VERSION as typeof DECISIONS_VERSION,
+    schemaVersion: OWNER_REQUESTS_VERSION as typeof OWNER_REQUESTS_VERSION,
   };
-  appendJsonl(DECISIONS, SubmittedRequestEvent, [
+  appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
     {
       ...line,
       at: at(MIN),
@@ -77,11 +77,11 @@ test("decision-closure-lid-and-phone-jid-same-chat: a chat's cards join by the c
     draft: draft(chat),
     id,
     kind: "asked",
-    schemaVersion: DECISIONS_VERSION,
+    schemaVersion: OWNER_REQUESTS_VERSION,
   }));
   // Raw rows: the index keeps structure only, so this test writes no full `Asked`.
   writeFileSync(
-    DECISIONS,
+    OWNER_REQUESTS,
     `${lines.map((l) => JSON.stringify(l)).join("\n")}\n`
   );
   const mapped = new Map<string, string>();
