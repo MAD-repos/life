@@ -21,8 +21,8 @@ const ADD_ON_NAMING =
 const PLUGIN = "apps/claude-plugin/";
 // The released payload is bound to its version. A payload change requires a different version and a new digest here.
 const RELEASE = {
-  digest: "7b31982e74791e76b907c8c1fa31a09826816ccbe81d0f803dafc34a5917f251",
-  version: "2.0.0",
+  digest: "41dd60b28c4ae7b862de8c7c1cfe86d849cccc595e4077191c7cff3c6f8d69e7",
+  version: "2.0.1",
 };
 const payloadDigestOf = (files: [string, string][]) => {
   const hash = createHash("sha256");
