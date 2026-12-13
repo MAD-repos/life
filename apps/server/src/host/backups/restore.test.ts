@@ -10,7 +10,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { sha256Of } from "../../core/hash";
@@ -688,5 +688,34 @@ describe("developer reporting", (): void => {
     expect(
       readSettings(join(to.state, "settings.json")).reporting
     ).toBeUndefined();
+  });
+});
+
+describe("restore staging", () => {
+  it("refuses an altered staged copy before installing any part", async () => {
+    const dir = await exported();
+    const to = install();
+    const hash = await import("../../core/hash");
+    const real = hash.sha256Of;
+    const spy = spyOn(hash, "sha256Of").mockImplementation(async (path) => {
+      if (path.startsWith(`${to.data}.importing/`)) {
+        await writeFile(path, "changed");
+      }
+      return real(path);
+    });
+    try {
+      await expect(restore(dir, to)).rejects.toThrow("Staged copy of data/");
+      await Promise.all(
+        Object.values(to)
+          .flatMap((path) => [path, `${path}.importing`])
+          .map(async (path) => {
+            await expect(access(path)).rejects.toMatchObject({
+              code: "ENOENT",
+            });
+          })
+      );
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

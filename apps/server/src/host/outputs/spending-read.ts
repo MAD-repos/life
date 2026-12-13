@@ -81,7 +81,10 @@ function merged<T extends ProviderSpending | KindSpending>(
             equivalentUsd: was.equivalentUsd + t.equivalentUsd,
             tokens: was.tokens + t.tokens,
             ...("reported" in was && "reported" in t
-              ? { reported: was.reported && t.reported }
+              ? {
+                  basis: was.basis === "billed" ? was.basis : t.basis,
+                  reported: was.reported && t.reported,
+                }
               : {}),
           }
         : t
@@ -201,7 +204,10 @@ export async function readSpending(month = dayNow().slice(0, 7)) {
       provider: p.provider as SpendProvider,
       ...(p.basis === "billed"
         ? { billed: amountOf(p.billedUsd, "billed") }
-        : { equivalent: amountOf(p.equivalentUsd, "equivalent") }),
+        : meteredUsageCostWhenPositive(p.billedUsd)),
+      ...(p.basis === "equivalent" || p.equivalentUsd > 0
+        ? { equivalent: amountOf(p.equivalentUsd, "equivalent") }
+        : {}),
       ...(p.tokens > 0 ? { tokens: p.tokens } : {}),
       reported: p.reported,
     })),

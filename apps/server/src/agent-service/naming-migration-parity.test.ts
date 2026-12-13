@@ -16,9 +16,10 @@ import type {
   MigrationReport,
   MigrationRoots,
 } from "../core/final-migration-contract";
-import { openWritable } from "../core/sqlite";
+import { openReadOnly, openWritable } from "../core/sqlite";
 import { RETIRED_MATTER_CORRECTION_KINDS } from "../records/correction";
 import { inspectNaming, stageNaming, verifyNaming } from "./naming-migration";
+import { stageServiceHistory } from "./store/preserve-service-history";
 import { copyNamingSnapshot } from "./test-support/copy-naming-snapshot";
 
 type TestStoreAdapter = NonNullable<Parameters<typeof stageNaming>[2]>;
@@ -446,6 +447,86 @@ describe("memory-history-preservation", (): void => {
       expect(await doesExist(join(stg.state, "desk", "desk.sqlite"))).toBe(
         true
       );
+    });
+  });
+});
+
+const seedHistory = async (src: MigrationRoots): Promise<void> => {
+  await populatePreparedSnapshot(src);
+  const path = join(src.state, "desk", "desk.sqlite");
+  const db = openWritable(path, SQLITE_BUSY_MS, { strict: true });
+  try {
+    db.run(
+      "insert into agent (id,brief,runtime,folder,status,created_at) values ('agt_1','test','claude','/external','active','2026-01-01')"
+    );
+    db.run(
+      "insert into assignment (id,agent_id,opened_at,opened_by,wait_until,notes_path) values ('asg_1','agt_1','2026-01-01','desk','2026-02-01','assignments/asg_1.md')"
+    );
+    db.run("pragma wal_checkpoint(truncate)");
+    db.run("pragma journal_mode = delete");
+  } finally {
+    db.close();
+  }
+  await finalizeDb(path, MODE_SECRET);
+};
+const seedRequests = async (
+  src: MigrationRoots
+): Promise<{ ids: string[]; requests: string; original: string }> => {
+  const asked = { ...JSON.parse(REQUEST_ASKED_LINE), agent: "agt_1" };
+  const pending = {
+    ...asked,
+    id: "dec_000000000012",
+    assignment: "asg_1",
+    follow: ["More"],
+    project: "project_1",
+    options: [
+      { id: "start", label: "Start" },
+      { id: "decline", label: "Decline" },
+    ],
+    plan: [{ by: "owner", text: "Check" }],
+    onSilence: "decline",
+  };
+  const original = `${[
+    JSON.stringify({ schemaVersion: 2 }),
+    JSON.stringify(asked),
+    REQUEST_SEND_OUTCOME_LINE,
+    JSON.stringify(pending),
+    JSON.stringify({ ...asked, id: "dec_000000000013", agent: "agt_2" }),
+  ].join("\n")}\n`;
+  const requests = join(src.ownerData, "memory", "decisions.jsonl");
+  await writeFile(requests, original);
+  return { ids: [asked.id, pending.id], requests, original };
+};
+const readPins = (stg: MigrationRoots): unknown[] => {
+  using result = openReadOnly(
+    join(stg.state, "agent-service", "agent-service.sqlite")
+  );
+  return result
+    .query(
+      "select request_id as id,assignment_id as pin from request_owner order by request_id"
+    )
+    .all();
+};
+describe("staged service history", () => {
+  it("pins pending and answered requests from the renamed file and counts raw history", async (): Promise<void> => {
+    await withPair("history-", async (src, stg): Promise<void> => {
+      await seedHistory(src);
+      const { ids, requests, original } = await seedRequests(src);
+      await copyNamingSnapshot(src, stg);
+      const stage = await stageNaming(src, stg);
+      expect(stage.blockers).toStrictEqual([]);
+      expect(stage.counts).toMatchObject({
+        "b5.preV3": 1,
+        "b5.follow": 1,
+        "b5.project": 1,
+        "b5.inferredRoles": 2,
+      });
+      expect((await verifyNaming(stg)).blockers).toStrictEqual([]);
+      expect((await stageServiceHistory(stg)).blockers).toStrictEqual([]);
+      expect(readPins(stg)).toStrictEqual(
+        ids.map((id) => ({ id, pin: "asg_1" }))
+      );
+      expect(await readFile(requests, "utf8")).toBe(original);
     });
   });
 });

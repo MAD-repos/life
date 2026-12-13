@@ -5,7 +5,7 @@ Updated: 2026-12-13
 Branch: t3/investigate-renaming-merge
 Thread: 95406a13-dbd4-4b79-9c05-58847cc196aa
 Worktree: t3-a914f92a-3d1653d85ba5afc4
-PRs: none yet
+PRs: [#3134](https://github.com/eric-edouard/life/pull/3134)
 
 ## Objective
 
@@ -79,6 +79,10 @@ as acceptance criteria. Both original recovery schedules are disabled. The two p
   Compare untouched correction and reply bytes before any service move. Keep all four historical
   reply readers until the full window and period-cursor comparisons pass on converted inputs.
   The in-place index rebuild, original and staged cursor boundaries and activation proof stay open.
+
+- D12 · 2026-12-13 · Review of #3134. Keep billed amounts visible regardless of turn or day order.
+  Test ownership and raw counts through the staged request file. Damage a scratch copy and verify
+  that restore leaves every destination untouched.
 
 ## Open questions
 

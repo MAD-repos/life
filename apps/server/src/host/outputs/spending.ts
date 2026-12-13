@@ -89,7 +89,7 @@ export function spendingOf(spends: Spend[]) {
     const p = providers.get(s.provider);
     providers.set(s.provider, {
       ...sumOf(p ?? NO_SUM, s),
-      basis: s.basis,
+      basis: p?.basis === "billed" ? "billed" : s.basis,
       provider: s.provider,
       reported: (p?.reported ?? true) && s.reported,
     });
