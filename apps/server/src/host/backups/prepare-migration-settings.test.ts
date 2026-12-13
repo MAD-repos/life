@@ -1,5 +1,9 @@
 import { describe, expect, it } from "bun:test";
+import { mkdtempDisposable, readdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { isConnectorOn, Settings } from "../../core/settings";
+import { withMigrationLock } from "./final-migration";
 import { prepareMigrationSettings } from "./prepare-migration-settings";
 
 describe("migration-settings-preservation", (): void => {
@@ -59,5 +63,24 @@ describe("migration-settings-preservation", (): void => {
         Settings.safeParse(prepareMigrationSettings(raw).settings).success
       ).toBe(false);
     }
+  });
+});
+
+describe("service-history-preservation writer exclusion", (): void => {
+  it("refuses a competing writer and releases the scratch lock after failure", async (): Promise<void> => {
+    await using dir = await mkdtempDisposable(join(tmpdir(), "snapshot-lock-"));
+    const root = dir.path;
+    const held = await withMigrationLock(root, () =>
+      withMigrationLock(root, () =>
+        Promise.reject(new Error("unexpected writer"))
+      )
+    );
+    expect(held.blockers).toStrictEqual([
+      { code: "writer_active", step: "snapshot" },
+    ]);
+    await expect(
+      withMigrationLock(root, () => Promise.reject(new Error("interrupted")))
+    ).rejects.toThrow("interrupted");
+    expect(await readdir(root)).toStrictEqual([]);
   });
 });

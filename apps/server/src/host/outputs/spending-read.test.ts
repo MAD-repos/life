@@ -1,8 +1,10 @@
-import { afterAll, expect, test as it, spyOn } from "bun:test";
+import { afterAll, describe, expect, test as it, spyOn } from "bun:test";
 import { rmSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import type { Spend } from "../../memory/runs/spends";
 import { dayNow } from "../../memory/time/zone-store";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { readSpending } from "./spending-read";
@@ -171,4 +173,59 @@ it("read_model_spending: a past month's days as held, billed and equivalent apar
       spy.mockRestore();
     }
   }
+});
+
+const mixedRows = (isPaidFirst: boolean): Spend[] => {
+  const common = {
+    at: "2020-03-01T00:00:00Z",
+    calls: 1,
+    kind: "agents",
+    provider: "unknown",
+  } as const;
+  const paid = {
+    ...common,
+    basis: "billed" as const,
+    usd: 0.25,
+    reported: true,
+  };
+  const missing = {
+    ...common,
+    basis: "equivalent" as const,
+    reported: false,
+  };
+  return isPaidFirst ? [paid, missing] : [missing, paid];
+};
+describe("mixed billing bases", () => {
+  it.each([true, false])(
+    "unknown provider keeps its charge and unpriced usage, billed first %s",
+    async (first) => {
+      const spending = await import("./spending");
+      const rows = mixedRows(first);
+      expect(spending.spendingOf(rows).byProvider).toMatchObject([
+        { basis: "billed", billedUsd: 0.25, reported: false },
+      ]);
+      const files = rows.map((row, i) => {
+        const day = `2020-03-0${i + 1}`;
+        const path = join(DIR, `${day}.json`);
+        writeJson(path, { day, unsettled: 0, ...spending.spendingOf([row]) });
+        return path;
+      });
+      const live = spyOn(spending, "readDaySpends").mockResolvedValue({
+        spends: [],
+        unsettled: 0,
+      });
+      try {
+        const month = await readSpending("2020-03");
+        expect(month).toMatchObject({
+          month: { amount: 0.25 },
+          byProvider: [
+            { provider: "unknown", billed: { amount: 0.25 }, reported: false },
+          ],
+        });
+      } finally {
+        live.mockRestore();
+        await Promise.all(files.map((file) => rm(file, { force: true })));
+      }
+    }
+  );
 });

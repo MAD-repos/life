@@ -30,6 +30,7 @@ import {
   verifyNamingSettings,
   verifyNamingStateTree,
 } from "./naming-migration-state";
+import { compareHistoricalMemory } from "./preserve-memory-history";
 import {
   inspectNamingStore,
   stageNamingStore,
@@ -168,7 +169,9 @@ const preflightStagePair = async (
     stgRequests: stg.requestsPlan,
     stgStateFormat: stg.stateFormat,
   });
-  return migrationReportOf({}, parityBlockers);
+  return parityBlockers.length > ZERO_COUNT
+    ? migrationReportOf({}, parityBlockers)
+    : compareHistoricalMemory(source, staging);
 };
 
 const applyStagedOrder = async (
@@ -218,7 +221,10 @@ const stageNaming = async (
   if (preflight.blockers.length > ZERO_COUNT) {
     return preflight;
   }
-  return await applyStagedOrder(source, staging, store);
+  return mergeMigrationReports([
+    preflight,
+    await applyStagedOrder(source, staging, store),
+  ]);
 };
 
 /** Read-only verification of staged N1–N4 outputs in `staging`. Never writes or touches `finalState`. */

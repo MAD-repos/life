@@ -71,6 +71,9 @@ export type Cut = z.infer<typeof Cut>;
  * again. `withSources`: his word covers the copies in the sources too (raw text in an app's store, the voice server, a backup
  * stays as it is until code can purge it). Never a person, a project or an area: those are `change_directory_entry`'s.
  */
+export const isMatterCardRef = (ref: string): boolean =>
+  ref.startsWith("move:") || ref.startsWith("matter_");
+
 /** Retired matter-override and dismissal correction kinds: ignored at read, refused by writers. */
 export const RETIRED_MATTER_CORRECTION_KINDS: ReadonlySet<string> = new Set([
   "matter-direction",

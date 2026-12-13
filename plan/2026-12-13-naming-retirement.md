@@ -5,7 +5,7 @@ Updated: 2026-12-13
 Branch: t3/investigate-renaming-merge
 Thread: 95406a13-dbd4-4b79-9c05-58847cc196aa
 Worktree: t3-a914f92a-3d1653d85ba5afc4
-PRs: none yet
+PRs: [#3134](https://github.com/eric-edouard/life/pull/3134)
 
 ## Objective
 
@@ -19,7 +19,7 @@ At b32608408, the [naming plan](2026-12-12-life-naming.md#clean-break-amendment-
 records 18 completed milestones. The [retirement plan](2026-12-13-legacy-retirement.md#milestones)
 records one complete and six open. Counts are not estimates of remaining effort. Use both inventories,
 all prior review resolutions and the single [conversion manifest](../docs/plans/2026-12-10-final-archive-migration/2026-12-13-migration-manifest.md)
-as acceptance criteria. Both original recovery schedules are disabled. The two patches apply together. S1 on the restored snapshot passed 75 focused tests and offline validation of all 57 prompt versions including the 42 saved outcomes. The inventory differed only on three newly documented historical inputs. See the verified S1 snapshot below. S2 has local proof. S3 is next.
+as acceptance criteria. Both original recovery schedules are disabled. The two patches apply together. S1 on the restored snapshot passed 75 focused tests and offline validation of all 57 prompt versions including the 42 saved outcomes. The inventory differed only on three newly documented historical inputs. See the verified S1 snapshot below. S2 and S3 have local proof. S4 is under review.
 
 | Evidence                                                                                        | What it proves                                                                                                     | Still open                                                         |
 | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
@@ -66,6 +66,24 @@ as acceptance criteria. Both original recovery schedules are disabled. The two p
   cannot authorize retirement. Keep both job recovery paths. Measure full-library verification cost
   before landing. S5 must prove the remaining reconciliation and refusal cases.
 
+- D10 · 2026-12-13 · Agent. B1 has a fixed historical sequence. N2 owns v6. B3 and B4 share
+  v7 on the isolated copy only. Reject multiple candidate owners without a pin or explicit ID. Keep
+  unclaimed requests unclaimed. Only a unique runtime across matching sessions establishes the provider.
+  Check restored file bytes before rehoming notes. Exercise the memory lock on scratch data only.
+  No real startup registration or permanent writer changes until S6. Reconcile the v5 historical
+  schema, fresh v7 columns, triggers, future writes, provider grouping and v7 repeat checks there.
+
+- D11 · 2026-12-13 · Agent. The first PR combines service and memory preservation. Confirmed
+  identical provider evidence can repeat. The provider is unknown if matching records disagree.
+  Reused both B6 fixtures. The current collection contract uses undefined when file reads are off.
+  Compare untouched correction and reply bytes before any service move. Keep all four historical
+  reply readers until the full window and period-cursor comparisons pass on converted inputs.
+  The in-place index rebuild, original and staged cursor boundaries and activation proof stay open.
+
+- D12 · 2026-12-13 · Review of #3134. Keep billed amounts visible regardless of turn or day order.
+  Test ownership and raw counts through the staged request file. Damage a scratch copy and verify
+  that restore leaves every destination untouched.
+
 ## Open questions
 
 No approval for a live conversion. Present exact affected stores, aggregate counts, downtime, backup verification,
@@ -80,7 +98,7 @@ rollback and unmapped records before activation. No live data, model backfill, a
 - [x] S2 Audio integrity · D02 D03. Blocked by: S1. Additive PR. Finish retirement M2 and B8 in voice backup,
       jobs and phone tests. Reproduce both failures permanently. Verify bytes against independent records on
       list, retry, export and restore. Test partial uploads, restart, re-pairing, imported and pendant jobs.
-- [ ] S3 Settings and service · D02 D03 D06. Blocked by: S2. Additive PR. Retirement M3, B1–B4 and N1–N2.
+- [x] S3 Settings and service · D02 D03 D06. Blocked by: S2. Additive PR. Retirement M3, B1–B4 and N1–N2.
       Test historical v5 before v6, WAL snapshots, pins, provider uncertainty, cap attribution, completion times,
       unclaimed requests and disabled connectors. Wire staging under lock only. Keep activation disabled.
 - [ ] S4 Memory and replay · D02 D03. Blocked by: S3. Additive PR. Retirement M4, B5–B7 and N3–N4.
@@ -97,6 +115,14 @@ rollback and unmapped records before activation. No live data, model backfill, a
       proofs on the combined tree. Require repository checks, independent verdict and post-merge intent verification.
 
 ## Outcome
+
+Host preservation passed the scoped repository gate on b4082e79f with 3371 application tests and
+413 static tests. An additional focused run covered 67 checks on projections, changed periods, derived
+stores, payment preview and indexes. Evidence is synthetic. No production reader was removed.
+
+S3 local proof only. 72 tests passed for restore, staging, settings, spend and timing. The rehearsal
+reads committed WAL state before the writer closes. A project remains open until assignment closure.
+The normal startup path remains unchanged. The original release gate still applies.
 
 S2 local proof only. 25 server tests and four phone uploader tests passed, including changed bytes with
 matching size, a corrupt manifest-consistent restore, interrupted upload, restart and pairing changes.

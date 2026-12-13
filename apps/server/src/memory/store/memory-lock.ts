@@ -10,7 +10,8 @@ import { OUT } from "./memory-paths";
 /** Its name in the data repo's root. */
 const LOCK_NAME = ".nightly.lock";
 /** In the data repo, not in derived/: every worktree shares one lock with production. */
-export const LOCK = join(OWNER_DATA_DIR, LOCK_NAME);
+export const memoryLockPath = (root: string): string => join(root, LOCK_NAME);
+export const LOCK = memoryLockPath(OWNER_DATA_DIR);
 /** The night's own lock beside memory's, held its whole run: `unlockedFor` lets memory's go, never this one. */
 const NIGHT_LOCK = `${LOCK}.night.lock`;
 /** When the run holding memory's lock took it, or null when none holds it. */
@@ -25,7 +26,7 @@ const hold = new AsyncLocalStorage<{ owner: string | null }>();
 export async function locked<T>(run: () => Promise<T>) {
   mkdirSync(OUT, { recursive: true });
   const owner = takeOwned(LOCK);
-  if (!owner) {
+  if (owner === null) {
     console.error("another run is still going");
     return null;
   }
@@ -33,7 +34,7 @@ export async function locked<T>(run: () => Promise<T>) {
   try {
     return await hold.run(mine, run);
   } finally {
-    if (mine.owner) {
+    if (mine.owner !== null) {
       releasePath(LOCK, mine.owner);
     }
   }
@@ -74,7 +75,7 @@ export async function unlockedFor<T>(run: () => Promise<T>, retake = RETAKE) {
   );
   for (let waited = 0; !mine.owner; waited += retake.everyMs) {
     mine.owner = takeOwned(LOCK);
-    if (mine.owner) {
+    if (mine.owner !== null) {
       break;
     }
     if (waited >= retake.waitMs) {

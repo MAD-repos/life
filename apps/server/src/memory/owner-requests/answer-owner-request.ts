@@ -3,6 +3,7 @@ import { oneAtATime } from "../../core/lock";
 import { cardMoved, notDone } from "../../core/refused";
 import type { RequestForOwnerGroup } from "../../core/request-for-owner-group";
 import { readMonthlyUsd } from "../../core/settings";
+import { isMatterCardRef } from "../../records/correction";
 import { PersonRef } from "../../records/fields";
 import {
   answerNamingQueue,
@@ -369,9 +370,6 @@ const checkUntilOf = ({ options, until }: OwnerAnswer) => {
     throw notDone("`until` is not in the future.");
   }
 };
-
-const isMatterCardRef = (ref: string) =>
-  ref.startsWith("move:") || ref.startsWith("matter_");
 
 function deferInLog(
   matterId: string | undefined,

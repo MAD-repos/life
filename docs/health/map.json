@@ -116,6 +116,21 @@
   "repo": "life",
   "inbox": [
     {
+      "command": "rg -n 'basis: s.basis|p.provider|isBilled' apps/server/src/{host/outputs/spending*,memory/runs/spends}.ts",
+      "why": "Check mixed billing bases across turns and days.",
+      "from": "https://github.com/eric-edouard/life/pull/3134"
+    },
+    {
+      "command": "rg -n 'stageServiceHistory|b5.inferredRoles' apps/server/src -g '*.test.ts'",
+      "why": "Check actual request conversion and persisted ownership.",
+      "from": "https://github.com/eric-edouard/life/pull/3134"
+    },
+    {
+      "command": "rg -n 'Staged copy|not as exported' apps/server/src/host/backups",
+      "why": "Check a damaged copy fails before destination changes.",
+      "from": "https://github.com/eric-edouard/life/pull/3134"
+    },
+    {
       "command": "rg -n 'change-directory-entry\\.test\\.ts' openspec",
       "why": "Check evidence links after moving or splitting regression suites.",
       "from": "https://github.com/eric-edouard/life/pull/3111"
