@@ -47,11 +47,20 @@
     },
     "sha256": "d5c496b73828518d7aba0ea16694696f49f04afef9955823e1a73bf926cf89c2"
   },
-  "apps/server/src/agent-service/convert-installation.test.ts": {
+  "apps/server/src/agent-service-reads/store-copies.ts": {
     "contracts": {
-      "desk-family": "refusal-or-source-comparison"
+      "desk-family": "staged-conversion",
+      "n2-store-decision": "staged-conversion"
     },
-    "sha256": "ef142e2cf3365aa41eb080a028e0bfdfe1a82905e4e64e93c9bdcdcc346e8163"
+    "sha256": "052bce70cbcd915023cdf82bf3aee897d26c36ee44e4f04e23f818189608d4c9"
+  },
+  "apps/server/src/agent-service/installation-recovery.test.ts": {
+    "contracts": {
+      "desk-family": "refusal-or-source-comparison",
+      "n4-cost-fields": "refusal-or-source-comparison",
+      "n4-network-reach-ok": "refusal-or-source-comparison"
+    },
+    "sha256": "a6573e43cae3d78d5e61955c039f1adada18b6615fb8b151da439cca51744ef6"
   },
   "apps/server/src/agent-service/naming-migration-data.ts": {
     "contracts": {
@@ -262,6 +271,12 @@
     },
     "sha256": "cebea40e2d00e9140345aeea78591c9e89aba503a67bf45b5d9a1a36f35b357d"
   },
+  "apps/server/src/agent-service/test-support/installation-fixture.ts": {
+    "contracts": {
+      "desk-family": "refusal-or-source-comparison"
+    },
+    "sha256": "ef142e2cf3365aa41eb080a028e0bfdfe1a82905e4e64e93c9bdcdcc346e8163"
+  },
   "apps/server/src/agent-service/test-support/restore-snapshot.ts": {
     "contracts": {
       "desk-family": "staged-conversion"
@@ -280,11 +295,18 @@
     },
     "sha256": "56d020fc2344820d9dc32b481e238e90f1f79077eb2918e4d6ff93558e17b1ff"
   },
-  "apps/server/src/host/backups/encrypted-restore.test.ts": {
+  "apps/server/src/host/backups/export.test.ts": {
     "contracts": {
-      "n4-network-reach-ok": "non-network-status"
+      "desk-family": "refusal-or-source-comparison",
+      "n1-doors": "refusal-or-source-comparison"
     },
-    "sha256": "006ee89c4201910a450a0b2aac10da419719cfe914165d5b78f3a6e1e2918230"
+    "sha256": "9d0738e354816d0454250512a8c3af14d2da5d88a4cd20f8ed5020940952f3d0"
+  },
+  "apps/server/src/host/backups/export.ts": {
+    "contracts": {
+      "desk-family": "refusal-or-source-comparison"
+    },
+    "sha256": "0efd971f54448ff9f82f7eb1481885139a17f8dcb1a08431ee3924aef628e9cd"
   },
   "apps/server/src/host/backups/final-migration.ts": {
     "contracts": {
@@ -317,6 +339,18 @@
       "desk-family": "staged-conversion"
     },
     "sha256": "481dd64e03e0dd03c5e033c4927f421bb90c9842ee3e1aba4f56b393593e8e8c"
+  },
+  "apps/server/src/host/backups/restore.test.ts": {
+    "contracts": {
+      "n2-store-decision": "refusal-or-source-comparison"
+    },
+    "sha256": "381702212daac0f9704cf1c718533653d2562bb6522c14e77a51aef57300c893"
+  },
+  "apps/server/src/host/backups/verified-snapshot.test.ts": {
+    "contracts": {
+      "n4-network-reach-ok": "non-network-status"
+    },
+    "sha256": "006ee89c4201910a450a0b2aac10da419719cfe914165d5b78f3a6e1e2918230"
   },
   "apps/server/src/host/commands/backup-command.test.ts": {
     "contracts": {
@@ -630,5 +664,29 @@
       "n1-doors": "merge-scripts"
     },
     "sha256": "34981c1f3205199b0efd47bba3008c25d68ffea74707e2bf267e045d0a5f8a8a"
+  },
+  "scripts/release/build-and-swap.test.ts": {
+    "contracts": {
+      "desk-family": "refusal-or-source-comparison"
+    },
+    "sha256": "d71033865c5c22d163a3065df1567584ae0e5054d5610ee5f24598214e37a8a4"
+  },
+  "scripts/release/swap-life.test.ts": {
+    "contracts": {
+      "desk-family": "refusal-or-source-comparison"
+    },
+    "sha256": "2936fadc9b45715037ba01a7e1b6d0eac8223dd79286b43800e63c65c3264e36"
+  },
+  "tools/build-and-swap.sh": {
+    "contracts": {
+      "desk-family": "staged-conversion"
+    },
+    "sha256": "1eae5aae2b4b9523d73e38c23256a5adaee9951186d8a1cc451a8d0da8f5264d"
+  },
+  "tools/swap-life.sh": {
+    "contracts": {
+      "desk-family": "staged-conversion"
+    },
+    "sha256": "e53853921a4f6b509b7dff9a32313cd17e4dc70cebd25764eb14cee2d999756b"
   }
 }

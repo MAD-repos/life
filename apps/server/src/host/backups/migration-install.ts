@@ -12,7 +12,7 @@ import type { Converter } from "./migration-snapshot";
 import {
   changes,
   fingerprint,
-  hasPriorSettings,
+  hasPriorInputs,
   readEntryStat,
   snapshot,
   validateParents,
@@ -200,19 +200,23 @@ const locksOf = (root: string): string[] => {
     memory,
   ];
 };
+const takeLocks = (root: string, held: Map<string, string>): void => {
+  for (const path of locksOf(root)) {
+    const token = takeOwned(path);
+    if (token === null) {
+      throw new Error("Migration writer active");
+    }
+    held.set(path, token);
+  }
+};
 const locked = async (
   root: string,
   run: () => Promise<void>
 ): Promise<void> => {
+  await validateParents(root);
   const held = new Map<string, string>();
   try {
-    for (const path of locksOf(root)) {
-      const token = takeOwned(path);
-      if (token === null) {
-        throw new Error("Migration writer active");
-      }
-      held.set(path, token);
-    }
+    takeLocks(root, held);
     await run();
   } finally {
     for (const [path, token] of [...held].reverse()) {
@@ -253,34 +257,34 @@ export const installNaming = async (
   convert: Converter,
   checkpoint: Checkpoint = () => undefined
 ): Promise<void> => {
-  const work = join(root, active);
-  const pending = await readEntryStat(work);
-  const old = await Promise.all(
-    changes
-      .filter(([from, to]) => from !== to)
-      .map(([from]) => readEntryStat(join(root, from)))
-  );
+  const pending = await readEntryStat(join(root, active));
   const saved = await readEntryStat(join(root, backup));
   if (
-    !(
-      pending ||
-      old.some(Boolean) ||
-      (!saved && (await hasPriorSettings(join(root, "state"))))
-    ) &&
-    (!saved || (await readEntryStat(join(root, backup, "complete.json"))))
+    !pending &&
+    saved?.isDirectory() &&
+    (await readEntryStat(join(root, backup, "complete.json")))
   ) {
     return;
   }
-  await validateParents(root);
+  const hasOld =
+    !pending &&
+    (await hasPriorInputs(
+      { state: join(root, "state"), data: join(root, "data") },
+      convert
+    ));
+  if (!(pending || saved || hasOld)) {
+    return;
+  }
   if (
     (pending && !pending.isDirectory()) ||
-    (saved && (!saved.isDirectory() || pending || old.some(Boolean)))
+    (saved && (!saved.isDirectory() || pending || hasOld))
   ) {
     throw new Error("Conflicting migration state");
   }
   await locked(
     root,
-    async (): Promise<void> => await resume(root, work, convert, checkpoint)
+    async (): Promise<void> =>
+      await resume(root, join(root, active), convert, checkpoint)
   );
 };
 

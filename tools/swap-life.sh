@@ -9,6 +9,18 @@ LOGS=${LIFE_LOG_DIR:-"$HOME/Library/Application Support/Life/state/log"}
 PREVIOUS=$(plutil -extract CFBundleVersion raw -o - "$APPS/Life.app/Contents/Info.plist") || exit 1
 [[ -n $PREVIOUS ]] || exit 1
 MACHINE="$HOME/Library/Application Support/Life"
+previous_service=agent-service
+[[ -d "$MACHINE/state/desk" ]] && previous_service=desk
+helpers_ready() {
+  local service=$1 key=agentService h off
+  [[ "$service" = desk ]] && key=desk
+  for h in archive watch; do
+    pgrep -f "Life.app/Contents/Helpers/life ${h}([[:space:]]|$)" >/dev/null || return 1
+  done
+  off=$(plutil -extract "$key.off" raw -o - "$MACHINE/state/settings.json" 2>/dev/null)
+  [[ "$off" = true || "$off" = 1 ]] && return 0
+  pgrep -f "Life.app/Contents/Helpers/life ${service}([[:space:]]|$)" >/dev/null
+}
 had_backup=0
 [[ -d "$MACHINE/naming-backup" ]] && had_backup=1
 rollback() {
@@ -23,9 +35,8 @@ rollback() {
     [[ $(plutil -extract CFBundleVersion raw -o - "$APPS/Life.app/Contents/Info.plist") == $PREVIOUS ]]; then
     START=$(date -u +%Y-%m-%dT%H:%M:%S)
     for i in {1..120}; do
-      sleep 5; local ok=0
-      for h in archive watch agent-service; do pgrep -f "Life.app/Contents/Helpers/life $h" >/dev/null && ok=$((ok+1)); done
-      if (( ok == 3 )); then
+      sleep 5
+      if helpers_ready "$previous_service"; then
         sleep 90
         local crashes
         crashes=$(crashes_since) || break
@@ -62,9 +73,8 @@ ditto "$NEW" $APPS/Life.app && open $APPS/Life.app
 up=0
 # Up to 10 min: the app runs this release's memory migrations (each committed in his data repo) before any helper starts.
 for i in {1..120}; do
-  sleep 5; ok=0
-  for h in archive watch agent-service; do pgrep -f "Life.app/Contents/Helpers/life $h" >/dev/null && ok=$((ok+1)); done
-  [ $ok = 3 ] && { up=$((i*5)); break; }
+  sleep 5
+  helpers_ready agent-service && { up=$((i*5)); break; }
   crashes_since 'app' >/dev/null && rollback "APP START CRASHED"
 done
 [ $up = 0 ] && rollback "HELPERS DID NOT START"

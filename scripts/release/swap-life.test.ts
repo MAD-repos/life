@@ -26,11 +26,13 @@ function swap({
   appCrash,
   wrongVersion = false,
   interrupted = false,
+  disabled = false,
 }: {
   appCrash: boolean;
   helpersUp: boolean;
   wrongVersion?: boolean;
   interrupted?: boolean;
+  disabled?: boolean;
 }) {
   const root = mkdtempSync(join(tmpdir(), "swap-life-"));
   dirs.push(root);
@@ -43,6 +45,7 @@ function swap({
   for (const dir of [
     stubs,
     logs,
+    join(root, "Library/Application Support/Life/state/desk"),
     join(apps, "Life.app"),
     String(fresh),
     ...(interrupted
@@ -68,12 +71,18 @@ function swap({
   }
   stub(
     "plutil",
-    `case "$*" in *new/Life.app*) echo new ;; *) value=$(cat '${apps}/Life.app/version'); if [ "$value" = new ] && [ "${wrongVersion}" = true ]; then echo wrong; else echo "$value"; fi ;; esac`
+    `case "$*" in *settings.json*) echo ${disabled ? "true" : "false"} ;; *new/Life.app*) echo new ;; *) value=$(cat '${apps}/Life.app/version'); if [ "$value" = new ] && [ "${wrongVersion}" = true ]; then echo wrong; else echo "$value"; fi ;; esac`
   );
   stub("ditto", 'cp -R "$1" "$2"');
   stub(
     "pgrep",
-    `test "$(cat '${apps}/Life.app/version')" = previous || exit ${helpersUp ? 0 : 1}`
+    `version=$(cat '${apps}/Life.app/version')
+case "$*" in
+ *"life archive("*|*"life watch"*) [ "$version" = previous ] || exit ${helpersUp ? 0 : 1} ;;
+ *"life desk("*) [ "$version" = previous ] && [ "${disabled}" = false ] ;;
+ *"life agent-service("*) [ "$version" = new ] && [ "${disabled}" = false ] && [ "${helpersUp}" = true ] ;;
+ *) exit 1 ;;
+esac`
   );
   if (appCrash) {
     const day = new Date().toISOString().slice(0, 10);
@@ -126,6 +135,11 @@ describe("application switch", (): void => {
     expect(result.version).toBe("previous");
   });
 
+  it("accepts a disabled agent service without waiting for it", (): void => {
+    expect(
+      swap({ helpersUp: true, appCrash: false, disabled: true }).code
+    ).toBe(0);
+  });
   it("swap-life: healthy helpers keep the new app and exit 0", () => {
     const result = swap({ appCrash: false, helpersUp: true });
     expect(result.out).toContain("SWAP_OK");

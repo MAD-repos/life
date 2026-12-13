@@ -50,10 +50,10 @@ const evidence = [
   memory(READ_REPLIES),
   memory(MATTER_LOG),
 ];
-type Converter = (
-  source: MigrationRoots,
-  stage: MigrationRoots
-) => Promise<void>;
+interface Converter {
+  convert: (source: MigrationRoots, stage: MigrationRoots) => Promise<void>;
+  isPrior: (folders: Folders) => Promise<boolean>;
+}
 const requireConversion = (report: MigrationReport): void => {
   if (report.blockers.length > 0) {
     throw new Error(`Conversion refused: ${report.blockers[0]?.code}`);
@@ -184,6 +184,21 @@ const stagedPath = (side: Folders, name: string): string =>
     name.startsWith("state/") ? side.state : side.data,
     name.slice(name.indexOf("/") + 1)
   );
+const hasPriorInputs = async (
+  side: Folders,
+  adapter?: Converter
+): Promise<boolean> => {
+  const previous = await Promise.all(
+    changes
+      .filter(([from, to]) => from !== to)
+      .map(([from]) => readEntryStat(stagedPath(side, from)))
+  );
+  return (
+    previous.some(Boolean) ||
+    (await hasPriorSettings(side.state)) ||
+    (adapter !== undefined && (await adapter.isPrior(side)))
+  );
+};
 const snapshot = async (
   side: Folders,
   work: string,
@@ -199,7 +214,10 @@ const snapshot = async (
   await prepare(source);
   await cp(source, stage, { recursive: true });
 
-  await convert(rootsOf(source, finalState), rootsOf(stage, finalState));
+  await convert.convert(
+    rootsOf(source, finalState),
+    rootsOf(stage, finalState)
+  );
   await Promise.all([
     normalizeDb(join(stage, chat)),
     normalizeDb(join(stage, destination, "agent-service.sqlite")),
@@ -211,7 +229,7 @@ export {
   changes,
   destination,
   fingerprint,
-  hasPriorSettings,
+  hasPriorInputs,
   readEntryStat,
   requireConversion,
   service,

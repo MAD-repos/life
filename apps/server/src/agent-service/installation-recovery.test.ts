@@ -1,0 +1,297 @@
+import { Database } from "bun:sqlite";
+import { describe, expect, it } from "bun:test";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import {
+  STORE_VERSION,
+  storeVersionOf,
+} from "../agent-service-reads/agent-service-shape";
+import type { MigrationRoots } from "../core/final-migration-contract";
+import { sha256Of } from "../core/hash";
+import { releasePath, takeOwned } from "../core/lock";
+import { filesUnder, stage } from "../host/backups/export";
+import { installNaming } from "../host/backups/migration-install";
+import {
+  destination,
+  fingerprint,
+  service,
+} from "../host/backups/migration-snapshot";
+import { restore } from "../host/backups/restore";
+import { LEDGER } from "../memory/store/memory-paths";
+import { convertInstallation } from "./convert-installation";
+import { fixture } from "./test-support/installation-fixture";
+
+describe("installation recovery", (): void => {
+  it("upgrades once and can recover after process loss before publication", async (): Promise<void> => {
+    await fixture(async (root): Promise<void> => {
+      await installNaming(root, convertInstallation);
+      const published = await fingerprint(root);
+      await installNaming(root, convertInstallation);
+      expect(await fingerprint(root)).toBe(published);
+      expect(
+        await readFile(join(root, "repo/.git/worktrees/sample/gitdir"), "utf8")
+      ).toBe(`${join(root, destination)}/worktrees/sample/.git\n`);
+      expect(
+        JSON.parse(await readFile(join(root, "state/settings.json"), "utf8"))
+      ).toStrictEqual({
+        agentService: { off: true },
+        connector: { off: true },
+      });
+      expect(versionOf(root)).toBe(STORE_VERSION);
+    });
+  });
+  it("restores the original snapshot on restart before publication", async (): Promise<void> => {
+    await fixture(async (root): Promise<void> => {
+      const initial = await fingerprint(root);
+      await installNaming(root, convertInstallation);
+      await rename(
+        join(root, "naming-backup"),
+        join(root, "naming-in-progress")
+      );
+      await expect(installNaming(root, convertInstallation)).rejects.toThrow(
+        "Recovered"
+      );
+      expect(await fingerprint(root)).toBe(initial);
+    });
+  });
+});
+describe("upgrade guards", (): void => {
+  for (const path of [
+    "migration.lock",
+    "state/settings.lock",
+    "desk.lock",
+    "agent-service.lock",
+    "gateway.lock",
+    "watch.lock",
+    "chat-sync.lock",
+    "data/.nightly.lock",
+    "data/.nightly.lock.night.lock",
+  ]) {
+    it(`refuses ${path} without releasing another writer or changing files`, async (): Promise<void> => {
+      await fixture(async (root): Promise<void> => {
+        const lock = join(root, path);
+        const token = takeOwned(lock);
+        if (token === null) {
+          throw new Error("Missing fixture lock");
+        }
+        const initial = await fingerprint(root);
+        await expect(installNaming(root, convertInstallation)).rejects.toThrow(
+          "writer active"
+        );
+        expect(await fingerprint(root)).toBe(initial);
+        expect(releasePath(lock, token)).toBe(true);
+      });
+    });
+  }
+  it("a concurrent launch cannot recover the active transaction", async (): Promise<void> => {
+    await fixture(async (root): Promise<void> => {
+      await installNaming(root, {
+        ...convertInstallation,
+        convert: async (
+          source: MigrationRoots,
+          target: MigrationRoots
+        ): Promise<void> => {
+          const before = await fingerprint(root);
+          await expect(
+            installNaming(root, convertInstallation)
+          ).rejects.toThrow("writer active");
+          expect(await fingerprint(root)).toBe(before);
+          await convertInstallation.convert(source, target);
+        },
+      });
+      expect(versionOf(root)).toBe(STORE_VERSION);
+    });
+  });
+  it("rejects linked files and mixed names", async (): Promise<void> => {
+    await fixture(async (root): Promise<void> => {
+      await mkdir(join(root, destination));
+      await expect(installNaming(root, convertInstallation)).rejects.toThrow(
+        "content changed"
+      );
+      await rm(join(root, destination), { recursive: true });
+      await symlink(join(root, "data"), join(root, service, "link"));
+      await expect(installNaming(root, convertInstallation)).rejects.toThrow(
+        "Unsafe migration entry"
+      );
+    });
+  });
+});
+const versionOf = (root: string): number => {
+  using db = new Database(join(root, destination, "agent-service.sqlite"), {
+    readonly: true,
+  });
+  return storeVersionOf(db);
+};
+
+describe("restore naming", (): void => {
+  it("rehomes prior internal notes and agent folder while keeping external folders", async (): Promise<void> => {
+    await fixture(async (root): Promise<void> => {
+      const state = join(root, "new", "state");
+      await restore(
+        await exported(root),
+        {
+          state,
+          data: join(root, "new/data"),
+          archive: join(root, "new/archive"),
+        },
+        convertInstallation
+      );
+      const folder = join(state, "agent-service/agents/worker");
+      const notes = join(folder, "NOTES.md");
+      using db = new Database(
+        join(state, "agent-service/agent-service.sqlite"),
+        { readonly: true }
+      );
+      expect(
+        db.query("select folder from agent order by id").values()
+      ).toStrictEqual([["/external/worker"], [folder]]);
+      expect(
+        db.query("select notes_path from assignment").values()
+      ).toStrictEqual([[notes]]);
+      expect(await readFile(notes, "utf8")).toBe("before");
+      await writeFile(notes, "after");
+      expect(await readFile(notes, "utf8")).toBe("after");
+    });
+  });
+
+  it("converts verified files before publishing the restore", async (): Promise<void> => {
+    await fixture(async (root): Promise<void> => {
+      const dir = await exported(root);
+      const to = {
+        archive: join(root, "target/archive"),
+        state: join(root, "target/state"),
+        data: join(root, "target/data"),
+      };
+      const before = await fingerprint(dir);
+      await expect(
+        restore(dir, to, {
+          ...convertInstallation,
+          convert: (): Promise<void> => {
+            throw new Error("conversion stopped");
+          },
+        })
+      ).rejects.toThrow("conversion stopped");
+      expect(await fingerprint(to.state)).toBe("absent");
+      await restore(dir, to, convertInstallation);
+      expect(versionOf(join(root, "target"))).toBe(STORE_VERSION);
+      expect(await fingerprint(dir)).toBe(before);
+    });
+  });
+});
+const exported = async (root: string): Promise<string> => {
+  const dir = join(root, "export");
+  const archive = join(root, "archive");
+  await archiveFixture(archive);
+  const m = await stage(dir, archive);
+  await rm(join(dir, "state"), { recursive: true, force: true });
+  await seedNotes(root);
+  await rename(join(root, "state"), join(dir, "state"));
+  const files = await Promise.all(
+    filesUnder(dir)
+      .filter((path) => path.startsWith("state/"))
+      .map(async (path) => ({
+        path,
+        mtime: 0,
+        size: 0,
+        sha256: await sha256Of(join(dir, path)),
+      }))
+  );
+  await writeFile(
+    join(dir, "manifest.json"),
+    JSON.stringify({
+      ...m,
+      files: [
+        ...m.files.filter((file) => !file.path.startsWith("state/")),
+        ...files,
+      ],
+      counts: {
+        ...m.counts,
+        rows: Object.fromEntries(
+          Object.entries(m.counts.rows).filter(([path]) =>
+            path.startsWith("archive/")
+          )
+        ),
+      },
+    })
+  );
+  return dir;
+};
+
+const archiveFixture = async (archive: string): Promise<void> => {
+  await mkdir(archive);
+  using db = new Database(join(archive, "whatsapp.sqlite"), { create: true });
+  db.run(
+    "create table messages(id text);insert into messages values ('sample')"
+  );
+};
+
+const seedNotes = async (root: string): Promise<void> => {
+  const dir = join(root, service);
+  await rm(join(dir, "worktrees"), { recursive: true });
+  await mkdir(join(dir, "agents/worker"), { recursive: true });
+  await writeFile(join(dir, "agents/worker/NOTES.md"), "before");
+  using db = new Database(join(dir, "desk.sqlite"));
+  db.run(
+    "insert into agent(id,brief,runtime,folder,status,created_at) values ('worker','','claude','/old/state/desk/agents/worker','ended','01'),('outside','','claude','/external/worker','ended','01');insert into assignment(id,agent_id,opened_at,closed_at,opened_by,notes_path) values('a','worker','01','02','owner','/old/state/desk/agents/worker/NOTES.md')"
+  );
+};
+
+describe("unchanged filenames on upgrade", (): void => {
+  const seeds: Record<string, (dir: string) => Promise<void> | void> = {
+    ledger: (dir: string) =>
+      writeFile(
+        join(dir, "data/memory", basename(LEDGER)),
+        `${JSON.stringify({ after: { agent: "desk", note: "example" }, at: "2026-02-01T00:00:00Z", id: "entry_000000000001", kind: "ask", result: "ok", schemaVersion: 1, target: "agent", via: "watch", why: "owner request" })}\n`
+      ),
+    chat: (dir: string): void => {
+      using db = new Database(join(dir, "state/chat-changes.sqlite"), {
+        create: true,
+      });
+      db.run(
+        "create table network_reach (source text primary key,state text not null,why text,reads integer);insert into network_reach(source,state) values('whatsapp','ok')"
+      );
+    },
+    spending: (dir: string) =>
+      writeFile(
+        join(dir, "state/spending/2026-12-10.json"),
+        JSON.stringify({ byProvider: [{ basis: "billed", reported: false }] })
+      ),
+  };
+  for (const [name, populate] of Object.entries(seeds)) {
+    it(`detects ${name} alone and converts exactly once`, async (): Promise<void> => {
+      const root = await realpath(await mkdtemp(join(tmpdir(), "unchanged-")));
+      try {
+        const side = await seedOnly(root, populate);
+        expect(await convertInstallation.isPrior(side)).toBe(true);
+        await installNaming(root, convertInstallation);
+        expect(await convertInstallation.isPrior(side)).toBe(false);
+        const before = await fingerprint(root);
+        await installNaming(root, convertInstallation);
+        expect(await fingerprint(root)).toBe(before);
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    });
+  }
+});
+
+const seedOnly = async (
+  root: string,
+  populate: (root: string) => Promise<void> | void
+): Promise<{ data: string; state: string }> => {
+  const side = { state: join(root, "state"), data: join(root, "data") };
+  await mkdir(join(side.data, "memory"), { recursive: true });
+  await mkdir(join(side.state, "spending"), { recursive: true });
+  await populate(root);
+  return side;
+};

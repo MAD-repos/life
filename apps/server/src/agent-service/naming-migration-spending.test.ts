@@ -116,7 +116,6 @@ const SAMPLE_V1_DAY = {
       tokens: 900,
     },
     {
-      basis: "custom_tier",
       billedUsd: 0,
       calls: 1,
       equivalentUsd: 0,
@@ -157,7 +156,6 @@ const EXPECTED_V2_DAY: Record<string, unknown> = {
       tokens: 900,
     },
     {
-      basis: "custom_tier",
       billedUsd: 0,
       calls: 1,
       equivalentUsd: 0,
@@ -198,6 +196,22 @@ const seedBothDays = async (
   ]);
 };
 
+describe("unknown spending basis", (): void => {
+  for (const basis of ["custom_tier", "constructor", "__proto__", 1]) {
+    it(`refuses unsupported basis ${basis} without rewriting the file`, async (): Promise<void> => {
+      await withPair("spend-invalid-", async (src, stg): Promise<void> => {
+        const file = await writeDay(stg, "2026-12-10.json", {
+          byProvider: [{ basis }],
+        });
+        const before = await readFile(file);
+        expect(codesOf(await stageNaming(src, stg))).toContain(
+          "unknown_spending_basis"
+        );
+        expect(await readFile(file)).toStrictEqual(before);
+      });
+    });
+  }
+});
 describe("n4 spending conversion lifecycle and preservation", () => {
   it("converts basis and reported, preserves unknown/missing/totals/modes, and repeats cleanly", async (): Promise<void> => {
     await withPair("spend-ok-", async (src, stg): Promise<void> => {

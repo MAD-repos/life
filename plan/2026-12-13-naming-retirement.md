@@ -126,10 +126,19 @@ as acceptance criteria. Both original recovery schedules are disabled. The two p
   Re-home it in encrypted-restore.test.ts with a fixed weekday and the same six real assertions.
   The existing Sunday test retains pruning checks. 4.05 s alone versus 5.4 s. See #3004.
 
-## Open questions
+- D23 · 2026-12-13 · Owner approved the rehearsed list and activation after recovery tests, review and
+  verified backup. Cover request history, ledger, service history, settings, credentials, registered
+  worktree, chat reachability, spending reports, notification history and phone cache keys.
+  Stop on mismatch. Exclude archive, original recordings and imports.
+- D24 · 2026-12-13 · #3141 review. Refuse unconverted exports, rehome internal paths, validate restored
+  stores, detect unchanged filenames, check both helper generations, reject unknown billing bases and
+  prove exclusion under each writer lock and concurrent startup.
 
-No approval for a live conversion. Present exact affected stores, aggregate counts, downtime, backup verification,
-rollback and unmapped records before activation. No live data, model backfill, archive change or release here.
+- D25 · 2026-12-13 · Owner includes verified new activity in the same stores. No new stores or unresolved records.
+
+- D26 · 2026-12-13 · #3004. Keep all 21 interrupted switches in a dedicated rollback suite. Separate
+  recovery and lock tests. Re-home encrypted restore with a lower-cost synthetic key. Under two seconds
+  each on the focused run. The owner permits a pause for activation. Leave automatic releases disabled.
 
 ## Milestones
 
@@ -149,7 +158,7 @@ rollback and unmapped records before activation. No live data, model backfill, a
 - [x] S5 Voice preservation · D02 D03. Blocked by: S4. Additive PR. Retirement M5–M6, B8–B11.
       Prove complete audio restoration, source maps, job separation, speaker evidence, stable order, null timings,
       binary contracts and replayed marks without rebilling. Use the Voice REST boundary.
-- [ ] S6 Joint switch · D02 D03 D04. Blocked by: S5 and exact approval before incompatible removal.
+- [ ] S6 Joint switch · D02 D03 D04. Blocked by: S5. D23 authorizes activation after checks.
       One PR for naming M19 and retirement M7. Test fresh, upgrade, restore, interruption between installs,
       whole-root rollback including Git pointers, second run with zero changes, mixed-version refusal and no
       dispatch, send, spend or notification. Verify original and staged bytes separately. Remove old readers,

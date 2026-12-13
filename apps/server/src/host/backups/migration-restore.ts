@@ -6,9 +6,8 @@ import { filesUnder } from "./export";
 import type { Converter, Folders } from "./migration-snapshot";
 import {
   changes,
-  hasPriorSettings,
+  hasPriorInputs,
   readEntryStat,
-  service,
   snapshot,
   stagedPath,
 } from "./migration-snapshot";
@@ -56,12 +55,7 @@ const prepareRestore = async (
   m: Manifest,
   convert?: Converter
 ): Promise<Manifest> => {
-  const isPrior = m.files.some(
-    (file) =>
-      file.path.startsWith(`${service}/`) ||
-      changes.some(([from, target]) => from !== target && from === file.path)
-  );
-  if (!(isPrior || (await hasPriorSettings(side.state)))) {
+  if (!(await hasPriorInputs(side, convert))) {
     return m;
   }
   if (!convert) {

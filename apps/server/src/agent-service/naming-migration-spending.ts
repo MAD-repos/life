@@ -76,7 +76,7 @@ const classifyBasis = (
   readonly hasV2: boolean;
   readonly mapped: unknown;
 } => {
-  if (typeof basis === "string" && basis in V1_BASIS_MAP) {
+  if (typeof basis === "string" && Object.hasOwn(V1_BASIS_MAP, basis)) {
     return { hasV1: true, hasV2: false, mapped: V1_BASIS_MAP[basis] };
   }
   return {
@@ -130,6 +130,21 @@ const transformProviderEntry = (entry: unknown): ProviderOutcome => {
     };
   }
   const basisInfo = classifyBasis(entry.basis);
+  if ("basis" in entry && !(basisInfo.hasV1 || basisInfo.hasV2)) {
+    return {
+      blockers: blockerOf(SPENDING_STEP, "unknown_spending_basis"),
+      hasV1: false,
+      hasV2: false,
+      isRewritten: false,
+      transformed: entry,
+    };
+  }
+  return providerOf(entry, basisInfo);
+};
+const providerOf = (
+  entry: Record<string, unknown>,
+  basisInfo: ReturnType<typeof classifyBasis>
+): ProviderOutcome => {
   const reportedInfo = classifyReported(entry);
   const hasV1 = basisInfo.hasV1 || reportedInfo.hasV1;
   const hasV2 = basisInfo.hasV2 || reportedInfo.hasV2;

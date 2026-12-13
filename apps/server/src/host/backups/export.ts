@@ -485,6 +485,10 @@ export async function stage(
   if (!isEmpty(dir)) {
     throw new Error(`${dir} is not empty`);
   }
+  // A checkout can see a pre-upgrade installation. Never copy its credential tree.
+  if (existsSync(join(LIFE_STATE_DIR, "desk"))) {
+    throw new Error("Upgrade the installed app before exporting");
+  }
   const inData = stateInDataOf(OWNER_DATA_DIR, LIFE_STATE_DIR);
   mkdirSync(join(dir, "archive"), { recursive: true });
   const cloned = await locked(() => {

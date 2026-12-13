@@ -599,7 +599,8 @@ const chatFormatOf = (scan: ChatScan): NamingFormat => {
 const inspectNamingChatChanges = async (
   roots: MigrationRoots,
   shouldCheckHardlinks: boolean,
-  isVerify = false
+  isVerify = false,
+  isLiveProbe = false
 ): Promise<
   RowInspection & { readonly mode?: number; readonly okRows: number }
 > => {
@@ -611,7 +612,7 @@ const inspectNamingChatChanges = async (
     ),
   ]);
   const sideBlockers = sideStats.flatMap((stat): MigrationBlocker[] =>
-    stat === undefined
+    stat === undefined || (isLiveProbe && stat.isFile() && stat.nlink === 1)
       ? []
       : blockerOf(
           CHAT_STEP,

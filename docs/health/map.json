@@ -334,6 +334,41 @@
       "command": "rg -n 'canonicalPathOf|realpathFor|isOverlappingPath|isPathOverlap|inspectRegularFile|checkUnlinkedFile' apps/server/src/agent-service",
       "why": "Check that restore and naming share one file and path isolation policy.",
       "from": "https://github.com/eric-edouard/life/pull/3132"
+    },
+    {
+      "command": "rg -n 'KEPT_OUT|SECRET_DIRS|agentServiceKey|piTerminalLaunch' apps/server/src/{core/secret,host/backups/export}.ts",
+      "why": "Protect prior credentials at export boundaries",
+      "from": "https://github.com/eric-edouard/life/pull/3141"
+    },
+    {
+      "command": "rg -n 'pathContextOf|snapshot\\(side|STATE_AGENT_SERVICE_AGENTS' apps/server/src",
+      "why": "Verify internal folder relocation across machines",
+      "from": "https://github.com/eric-edouard/life/pull/3141"
+    },
+    {
+      "command": "rg -n 'isPrior|storeVersionOf|prepareRestore' apps/server/src/host/backups",
+      "why": "Reject unsupported restore shapes before publication",
+      "from": "https://github.com/eric-edouard/life/pull/3141"
+    },
+    {
+      "command": "rg -n 'from !==|hasPriorSettings' apps/server/src/host/backups/migration-*.ts",
+      "why": "Inspect unchanged filenames on upgrade and restore",
+      "from": "https://github.com/eric-edouard/life/pull/3141"
+    },
+    {
+      "command": "rg -n 'sqlite3|archive watch|swapping anyway' tools/{build-and-swap,swap-life}.sh",
+      "why": "Drain and verify the correct service generation",
+      "from": "https://github.com/eric-edouard/life/pull/3141"
+    },
+    {
+      "command": "rg -n 'classifyBasis|custom_tier' apps/server/src/agent-service/naming-migration-spending*.ts",
+      "why": "Reject unrecognized cost bases",
+      "from": "https://github.com/eric-edouard/life/pull/3141"
+    },
+    {
+      "command": "rg -n 'lock|competing' apps/server/src/agent-service/convert-installation.test.ts",
+      "why": "Exercise each competing writer before publication",
+      "from": "https://github.com/eric-edouard/life/pull/3141"
     }
   ],
   "exclude": [
