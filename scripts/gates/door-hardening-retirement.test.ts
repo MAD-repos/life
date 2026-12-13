@@ -1,9 +1,8 @@
 import { expect, test } from "bun:test";
 import {
-  HEAD,
+  focusedReviewOf,
   isDoorMerge,
   makeCommandHarness,
-  verdict,
 } from "./door-hardening-fixture.test";
 
 const commandFixture = makeCommandHarness();
@@ -19,7 +18,11 @@ test("merge-door-retirement-tree: missing and corrupt retirement metadata are li
         f.write("scripts/gates/retiring.json", "{broken");
       }
       f.config.pr.headRefOid = f.commit(true);
-      f.config.pr.body = verdict.replace(HEAD, f.config.pr.headRefOid);
+      f.config.pr.body = focusedReviewOf({
+        base: f.base,
+        head: f.config.pr.headRefOid,
+        mergeBase: f.base,
+      });
       f.git("update-ref", "refs/pull/7/head", f.config.pr.headRefOid);
       f.git("checkout", "main");
       // biome-ignore lint/performance/noAwaitInLoops: each case mutates and checks the same repo before the next case.

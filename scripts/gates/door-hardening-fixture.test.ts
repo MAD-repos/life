@@ -23,8 +23,43 @@ if (gitDir && existsSync(join(gitDir, "git"))) {
 }
 
 const PUBLICATION_RECORD = "LIFE_PUBLICATION_RECORD";
+export const BASE = "1111111111111111111111111111111111111111";
 export const HEAD = "abcdef1234567890abcdef1234567890abcdef12";
-export const verdict = `## Debt verdict\nReviewed-by: example/model\nPlan: matched\nHead: ${HEAD}\nVerdict: debt reduced\n`;
+export const BUILDER_SESSION = "builder-session-1";
+export const REVIEWER_SESSION = "reviewer-session-2";
+export const focusedReviewOf = (
+  opts: {
+    base?: string;
+    checks?: string;
+    coverage?: string;
+    extra?: string;
+    head?: string;
+    mergeBase?: string;
+    result?: string;
+    reviewer?: string;
+    reviewerSession?: string;
+    targetRef?: string;
+  } = {}
+): string => {
+  const base = opts.base ?? BASE;
+  const mergeBase = opts.mergeBase ?? base;
+  const head = opts.head ?? HEAD;
+  const targetRef = opts.targetRef ?? "origin/main";
+  return [
+    "## Focused review",
+    `Reviewer: ${opts.reviewer ?? "example/model"}`,
+    `Reviewer session: ${opts.reviewerSession ?? REVIEWER_SESSION}`,
+    `Target ref: ${targetRef}`,
+    `Reviewed target: ${targetRef} ${base}`,
+    `Reviewed base: ${mergeBase}`,
+    `Reviewed head: ${head}`,
+    `Checks: ${opts.checks ?? "bun run check passed"}`,
+    `Coverage / Gaps: ${opts.coverage ?? "full diff + callers/tests checked; no gaps"}`,
+    `Result: ${opts.result ?? "clear"}`,
+    ...(opts.extra ? [opts.extra] : []),
+    "",
+  ].join("\n");
+};
 
 export function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "life-door-test-"));
@@ -45,7 +80,10 @@ export function fixture() {
     mkdirSync(join(target, ".."), { recursive: true });
     writeFileSync(target, content);
   };
-  const commit = (trackedOnly = false) => {
+  const commit = (
+    trackedOnly = false,
+    message = `fixture\n\nAgent-Model: example/model\nAgent-Thread: ${BUILDER_SESSION} (Fixture)\nAgent-Step: build`
+  ) => {
     git("add", trackedOnly ? "-u" : ".");
     git(
       "-c",
@@ -56,7 +94,7 @@ export function fixture() {
       "commit.gpgsign=false",
       "commit",
       "-qm",
-      "fixture"
+      message
     );
     return git("rev-parse", "HEAD");
   };
@@ -227,7 +265,7 @@ Bun.spawnSync = (cmd, options) => {
       mergeExit: 0,
       pr: {
         baseRefName: "main",
-        body: verdict.replace(HEAD, head),
+        body: focusedReviewOf({ base, head, mergeBase: base }),
         headRefOid: head,
         number: 7,
         title: "Update code",

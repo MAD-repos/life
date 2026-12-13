@@ -136,7 +136,11 @@ class Admission(Fixture):
         def fake(*args):
             return json.dumps(data) if args[0] == "gh" else original(*args)
         with patch.object(turn, "read", fake), patch.object(turn, "DOOR", ("true",)):
-            turn.prepare("7", attempt, 1)
+            with patch.object(turn, "LAND_CHECK", ("false",)):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    turn.prepare("7", attempt, 1)
+            with patch.object(turn, "LAND_CHECK", ("sh", "-c", 'test "$HEAVY_LANE" = land')):
+                turn.prepare("7", attempt, 1)
         self.assertEqual(turn.git("rev-parse", "origin/topic"), head)
         turn.record(self.path, attempt)
         with patch.dict(os.environ, LIFE_PUBLICATION_RECORD=str(self.path)):
@@ -148,6 +152,44 @@ class Admission(Fixture):
         with patch.object(os, "execvp", side_effect=RuntimeError("check-only")):
             with self.assertRaisesRegex(RuntimeError, "check-only"):
                 turn.main("merge", "7", "--check-only")
+
+    def test_landing_refuses_stale_target_changed_head_and_failed_precheck(self):
+        head = self.ready
+        turn.git("push", "-q", "origin", "HEAD:topic")
+        data = dict(state="OPEN", isCrossRepository=False, baseRefName="main",
+                    headRefName="topic", headRefOid=head)
+        original = turn.read
+        def fake(*args):
+            return json.dumps(data) if args[0] == "gh" else original(*args)
+
+        # Stale review evidence rejected by DOOR --check-only --ignore-base stops prepare before push.
+        stale_attempt = dict(head=head, base=self.base, phase="preparing", target="7")
+        with patch.object(turn, "read", fake), patch.object(turn, "DOOR", ("false",)):
+            with self.assertRaises(subprocess.CalledProcessError):
+                turn.prepare("7", stale_attempt, 1)
+
+        # Advance origin/main ahead of topic: prepare must refuse without rebasing or pushing.
+        other = Path.cwd() / ".git/other-main"
+        turn.git("worktree", "add", "-q", "--detach", str(other), self.base)
+        (other / "CHANGELOG.md").write_text("moved main\n")
+        turn.git("-C", str(other), "add", "CHANGELOG.md")
+        turn.git("-C", str(other), "commit", "-qm", "move main")
+        moved_base = turn.git("-C", str(other), "rev-parse", "HEAD")
+        turn.git("-C", str(other), "push", "-q", "origin", "HEAD:refs/heads/main")
+        stale_target = dict(head=head, base=moved_base, phase="preparing", target="7")
+        with patch.object(turn, "read", fake), patch.object(turn, "DOOR", ("true",)):
+            with self.assertRaisesRegex(SystemExit, "behind origin/main"):
+                turn.prepare("7", stale_target, 1)
+        self.assertEqual(turn.git("rev-parse", "HEAD"), head)
+        self.assertEqual(turn.git("rev-parse", "origin/topic"), head)
+
+        # Changed local head (unpushed commit) is also refused before --land.
+        newer = self.commit("local-only")
+        changed_head = dict(head=newer, base=self.base, phase="preparing", target="7")
+        with patch.object(turn, "read", fake), patch.object(turn, "DOOR", ("true",)):
+            with self.assertRaisesRegex(SystemExit, "open same-repository PR"):
+                turn.prepare("7", changed_head, 1)
+        self.assertEqual(turn.git("rev-parse", "origin/topic"), head)
 
 
 if __name__ == "__main__":

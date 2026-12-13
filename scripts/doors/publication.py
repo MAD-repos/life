@@ -8,6 +8,7 @@ import sys
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
+LAND_CHECK = ("bun", "run", "check", "--unless-passed")
 DOOR = ("bun", str(ROOT / "scripts/doors/merge-pr.ts"))
 
 
@@ -67,15 +68,14 @@ def prepare(pr, attempt, fd):
             and data["baseRefName"] == "main" and branch != "main"
             and git("symbolic-ref", "--short", "HEAD") == branch and head == data["headRefOid"],
             "Expected the clean, current branch of an open same-repository PR targeting main.")
+    require(head != base, "No change to land.")
+    require(contains(base, head),
+            "Branch is behind origin/main. Rebase/refresh, push and obtain a fresh ## Focused review before running tools/merge-pr.sh --land.")
     subprocess.run([*DOOR, pr, "--check-only", "--ignore-base"], check=True)
-    if not contains(base, head):
-        subprocess.run(["git", "rebase", base], check=True, pass_fds=(fd,))
-    updated = git("rev-parse", "HEAD")
-    require(updated != base and contains(base, updated), "No change to land or wrong base.")
-    ref = f"refs/heads/{branch}"
-    subprocess.run(["git", "push", f"--force-with-lease={ref}:{head}", "origin", f"{updated}:{ref}"],
+    # The exact reviewed head is already on the remote. Verify the tree without rewriting the branch.
+    subprocess.run(LAND_CHECK,
                    env={**os.environ, "HEAVY_LANE": "land"}, check=True, pass_fds=(fd,))
-    attempt.update(head=updated, tree=git("rev-parse", f"{updated}^{{tree}}"))
+    attempt.update(head=head, tree=git("rev-parse", f"{head}^{{tree}}"))
 
 
 def publish(mode, pr, path, fd):

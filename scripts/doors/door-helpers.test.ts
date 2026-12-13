@@ -1,83 +1,78 @@
 import { describe, expect, it, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import type { BuilderCommit } from "./door-helpers";
 import {
+  checkFocusedReview,
   findUntickedCheckboxes,
-  labelledListOf,
+  focusedReviewSectionOf,
   parseMarkdown,
+  reviewSectionOf,
   unfencedLines,
-  verdictSectionOf,
 } from "./door-helpers";
 
-const LOCAL_GRAMMAR = /\b(?:const|let|var)\s+(?:NONE|HEADING|PREFIX)\s*=/;
+const LOCAL_GRAMMAR = /\b(?:const|let|var)\s+(?:NONE|HEADING|PREFIX)\s*=/u;
+const SHA_LEN = 40;
+const BASE = "1".repeat(SHA_LEN);
+const HEAD = "a".repeat(SHA_LEN);
+const BUILDER_COMMIT: BuilderCommit = {
+  message:
+    "Implement change\n\nAgent-Model: openai/gpt-6.3-astra\nAgent-Thread: builder-session-1 (Build)\nAgent-Step: build",
+  sha: HEAD,
+};
+
+const validReviewBody = (extra = ""): string =>
+  [
+    "## Focused review",
+    "Reviewer: openai/gpt-6.3-astra",
+    "Reviewer session: reviewer-session-2",
+    "Target ref: origin/main",
+    `Reviewed target: origin/main ${BASE}`,
+    `Reviewed base: ${BASE}`,
+    `Reviewed head: ${HEAD}`,
+    "Checks: bun run check passed",
+    "Coverage / Gaps: full diff + callers/tests checked; no gaps",
+    "Result: clear",
+    ...(extra ? [extra] : []),
+  ].join("\n");
 
 // Regression case: merge-door-markdown-hardening
-test("merge-door-markdown-hardening: labelled lists share inline, bold and heading rules", () => {
-  for (const label of ["Fix now", "Track as debt issue"]) {
-    const cases: [string, string[]][] = [
-      [`${label}: none\nTrack: strict`, []],
-      ...[
-        "Signed",
-        "Regression case",
-        "Inventory",
-        "Shape",
-        "State",
-        "Deletes",
-        "Other label",
-      ].map((next): [string, string[]] => [
-        `## ${label}\nnone\n${next}: value`,
-        [],
-      ]),
-      [`**${label}:** none\nFix now: none`, []],
-      [`**${label}**: none\nTrack as debt issue: none`, []],
-      [`## ${label}\nnone\n## Track as debt issue\nnone`, []],
-      [`### ${label}\n- first\n+ second\nTrack: strict`, ["first", "second"]],
-      [`${label}: first\n- not part of inline list`, ["first"]],
-      [`${label}:\n1. first\nFix now: none`, ["first"]],
-      [`${label}:\n- first\nTrack as debt issue: none`, ["first"]],
-    ];
-    for (const [text, expected] of cases) {
-      expect(labelledListOf(unfencedLines(text), label)).toEqual(expected);
-    }
-  }
-  // #2193 puts both labels on one line, with either an empty or a real tracking list.
-  const twoLabels = unfencedLines("Fix now: none. Track as debt issue: none.");
-  expect(labelledListOf(twoLabels, "Fix now")).toEqual([]);
-  expect(labelledListOf(twoLabels, "Track as debt issue")).toEqual([]);
-  expect(
-    labelledListOf(
-      unfencedLines("Fix now: none. Track as debt issue: #7000 real debt"),
-      "Track as debt issue"
-    )
-  ).toEqual(["#7000 real debt"]);
-  // #2795's inline empty lists must not turn the next label into an item.
-  const inline = unfencedLines(
-    "Fix now: none\nTrack as debt issue: none\nTrack: default"
-  );
-  expect(labelledListOf(inline, "Fix now")).toEqual([]);
-  expect(labelledListOf(inline, "Track as debt issue")).toEqual([]);
-  expect(
-    labelledListOf(unfencedLines("```md\nFix now: example\n```"), "Fix now")
-  ).toEqual([]);
-});
-
-test("verdict section stops before other sections and handles an absent heading", () => {
-  const section = verdictSectionOf(
+test("merge-door-markdown-hardening: focused review section stops at next H2, ignores fences and rejects duplicates", () => {
+  const section = focusedReviewSectionOf(
     unfencedLines(
-      "Before\n## Debt verdict\n## Fix now\nnone\nVerdict: debt reduced\n## After\nFollow-up: #7000"
+      "Before\n## Focused review\n### Notes\nResult: clear\n## After\nFollow-up: #7000"
     )
   );
-  expect(section.hasVerdict).toBe(true);
-  expect(section.verdict.map((line) => line.text)).toEqual([
-    "## Fix now",
-    "none",
-    "Verdict: debt reduced",
+  expect(section.hasReview).toBe(true);
+  expect(section.count).toBe(1);
+  expect(section.review.map((line) => line.text)).toEqual([
+    "### Notes",
+    "Result: clear",
   ]);
   expect(section.outside.map((line) => line.text)).toEqual([
     "Before",
     "## After",
     "Follow-up: #7000",
   ]);
-  expect(verdictSectionOf(unfencedLines("Summary")).hasVerdict).toBe(false);
+  expect(focusedReviewSectionOf(unfencedLines("Summary")).hasReview).toBe(
+    false
+  );
+  expect(
+    focusedReviewSectionOf(
+      unfencedLines(
+        "## Focused review\nResult: blocked\n## Focused review\nResult: clear"
+      )
+    ).count
+  ).toBe(2);
+
+  // Historical reader supports both focused review and legacy debt verdict.
+  expect(
+    reviewSectionOf(unfencedLines("## Focused review\nResult: clear")).kind
+  ).toBe("focused");
+  expect(
+    reviewSectionOf(unfencedLines("## Debt verdict\nVerdict: debt reduced"))
+      .kind
+  ).toBe("legacy");
+  expect(reviewSectionOf(unfencedLines("Summary")).kind).toBe("none");
 });
 
 test("merge-door-markdown-hardening: merge-pr imports its NONE, HEADING and PREFIX grammar", () => {
@@ -89,19 +84,52 @@ test("merge-door-markdown-hardening: merge-pr imports its NONE, HEADING and PREF
 });
 
 // Regression case: merge-door-bold-bullet-items
-test("merge-door-bold-bullet-items: raw bullets are items even when their text contains labels", () => {
-  for (const label of ["Fix now", "Track as debt issue"]) {
-    for (const marker of ["-", "1."]) {
-      expect(
-        labelledListOf(
-          unfencedLines(
-            `## ${label}\n${marker} **Title**: description. Other label: detail`
-          ),
-          label
-        )
-      ).toEqual(["Title: description. Other label: detail"]);
-    }
-  }
+test("merge-door-bold-bullet-items: bold bulleted fields and P0-P2 blockers are parsed reliably", () => {
+  const boldBody = [
+    "## Focused review",
+    "- **Reviewer:** openai/gpt-6.3-astra",
+    "- **Reviewer session:** reviewer-session-2",
+    "- **Target ref:** main",
+    `- **Reviewed target:** main ${BASE}`,
+    `- **Reviewed base:** ${BASE}`,
+    `- **Reviewed head:** ${HEAD}`,
+    "- **Checks:** bun run check passed",
+    "- **Coverage / Gaps:** full diff + callers/tests checked; no gaps",
+    "- **Result:** clear",
+  ].join("\n");
+  expect(
+    checkFocusedReview(unfencedLines(boldBody), {
+      baseOid: BASE,
+      baseRefName: "main",
+      builderCommits: [BUILDER_COMMIT],
+      headRefOid: HEAD,
+      mergeBaseOid: BASE,
+    }).errors
+  ).toEqual([]);
+
+  const withBlocker = validReviewBody("- **P1**: stale guard still reachable");
+  expect(
+    checkFocusedReview(unfencedLines(withBlocker), {
+      baseOid: BASE,
+      baseRefName: "main",
+      builderCommits: [BUILDER_COMMIT],
+      headRefOid: HEAD,
+      mergeBaseOid: BASE,
+    }).errors.join("\n")
+  ).toContain("unresolved blocking finding");
+
+  const withNonBlocking = validReviewBody(
+    "- **P3**: tiny cleanup note\nDrift: unrelated.ts:10 — pre-existing"
+  );
+  expect(
+    checkFocusedReview(unfencedLines(withNonBlocking), {
+      baseOid: BASE,
+      baseRefName: "main",
+      builderCommits: [BUILDER_COMMIT],
+      headRefOid: HEAD,
+      mergeBaseOid: BASE,
+    }).errors
+  ).toEqual([]);
 });
 
 describe("merge-door-mixed-fences", () => {
@@ -119,11 +147,13 @@ describe("merge-door-mixed-fences", () => {
       ["~~~", "```"],
       ["```", "~~~"],
     ] as const) {
-      const body = [open, other, "## Debt verdict", "Head: fake"].join("\n");
+      const body = [open, other, "## Focused review", "Result: clear"].join(
+        "\n"
+      );
       expect(parseMarkdown(body).hasOpenFence).toBe(true);
       const closed = parseMarkdown(`${body}\n${open}${open}\nvisible`);
       expect(closed.hasOpenFence).toBe(false);
-      expect(verdictSectionOf(closed.lines).hasVerdict).toBe(false);
+      expect(focusedReviewSectionOf(closed.lines).hasReview).toBe(false);
       expect(closed.lines.map(({ text }) => text)).toStrictEqual(["visible"]);
     }
   });

@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { recordPassed } from "./check-trees";
 import {
-  HEAD,
+  BUILDER_SESSION,
+  focusedReviewOf,
   makeCommandHarness,
-  verdict,
 } from "./door-hardening-fixture.test";
 
 const commandFixture = makeCommandHarness();
@@ -24,12 +24,16 @@ test("merge-door-whole-check: the door refuses a head whose tree never passed th
       "commit.gpgsign=false",
       "commit",
       "-qm",
-      "d"
+      `d\n\nAgent-Model: example/model\nAgent-Thread: ${BUILDER_SESSION}\nAgent-Step: build`
     );
     const unchecked = f.git("rev-parse", "HEAD");
     f.git("update-ref", "refs/pull/7/head", unchecked);
     f.config.pr.headRefOid = unchecked;
-    f.config.pr.body = verdict.replace(HEAD, unchecked);
+    f.config.pr.body = focusedReviewOf({
+      base: f.base,
+      head: unchecked,
+      mergeBase: f.base,
+    });
     const result = await f.run("merge-pr.ts", ["7", "--check-only"]);
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain("never passed the whole check");
