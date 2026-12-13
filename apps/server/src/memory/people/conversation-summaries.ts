@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { DAY } from "../../core/clock";
 import { readChangeStamp } from "../../core/file-stamp";
+import { sha256Hasher } from "../../core/hash";
 import { CONVERSATION_ENDS_AFTER } from "../../core/quiet";
 import { redact } from "../../core/redact";
 import { isPromptFamily } from "../../models/prompt-parts";
@@ -13,7 +14,11 @@ import {
   storeFiles,
   withCaughtUpStore,
 } from "../../sources/voice-server/voice-store";
-import { parseTurnRef, turnRef } from "../../sources/voice-server/voice-turns";
+import {
+  LIVE,
+  parseTurnRef,
+  turnRef,
+} from "../../sources/voice-server/voice-turns";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { deletedAtOf, isCut, isGone } from "../corrections/deletions";
@@ -27,9 +32,8 @@ import { voiceUnitId } from "../units/unit-ids";
 import { transcripts } from "../units/unit-words";
 import { clip } from "../units/units";
 import { turnKey, turnRefOf, voiceNames } from "../units/voice-units";
-import { exchangesOf } from "./exchanges";
 import type { People } from "./read-people";
-import { READS, readReplies } from "./read-replies";
+import { READS, readRepliesOfRead } from "./read-replies";
 import type { SpokenPart, SpokenTurn } from "./spoken-conversations";
 import {
   isSummarised,
@@ -108,90 +112,312 @@ function heldOf(
   };
 }
 
-/** Whether a stored summary line is still valid given the voice store's live turns and the owner's live deletions. */
-function isSummaryValid(
-  line: SummaryLine,
-  turns: readonly SpokenTurn[],
-  order: ReadonlyMap<string, number>,
-  talkOf: ReadonlyMap<string, number>,
-  talkTainted: ReadonlyMap<number, { at: string; idx: number }[]>,
-  d: Deletions
-) {
-  if (!line.messages.every((k) => order.has(k))) {
+const isTurnUnitGone = (
+  k: string,
+  ctx: {
+    d: Deletions;
+    hasDeletedUnit: boolean;
+    order: ReadonlyMap<string, number>;
+    turns: readonly SpokenTurn[];
+  }
+): boolean => {
+  if (!ctx.hasDeletedUnit) {
     return false;
   }
-  if (d.refs.size === 0 && d.cuts.size === 0) {
+  const turn = ctx.turns[ctx.order.get(k) ?? -1];
+  return (
+    turn !== undefined &&
+    isGone(voiceUnitId(turn.conversation, localDate(turn.at)), ctx.d)
+  );
+};
+
+const isTurnInvalidated = (
+  k: string,
+  lineAt: string,
+  ctx: {
+    d: Deletions;
+    hasDeletedUnit: boolean;
+    order: ReadonlyMap<string, number>;
+    turns: readonly SpokenTurn[];
+  }
+): boolean => {
+  const ref = turnRefOf(k);
+  if (isGone(ref, ctx.d) || isTurnUnitGone(k, ctx)) {
     return true;
   }
-  for (const k of line.messages) {
-    const ref = turnRefOf(k);
-    const turn = turns[order.get(k) ?? -1];
-    const unit = turn
-      ? voiceUnitId(turn.conversation, localDate(turn.at))
-      : undefined;
-    if (isGone(ref, d) || (unit !== undefined && isGone(unit, d))) {
-      return false;
-    }
-    if (isCut(ref, d)) {
-      const cutAt = deletedAtOf(ref, d);
-      if (cutAt === undefined || line.at < cutAt) {
-        return false;
-      }
+  if (!isCut(ref, ctx.d)) {
+    return false;
+  }
+  const cutAt = deletedAtOf(ref, ctx.d);
+  return cutAt === undefined || lineAt < cutAt;
+};
+
+/** Whether a stored summary line is still valid given the voice store's live turns and the owner's live deletions. */
+const isSummaryValid = (
+  line: SummaryLine,
+  ctx: {
+    d: Deletions;
+    hasDeletedUnit: boolean;
+    order: ReadonlyMap<string, number>;
+    talkId: Int32Array;
+    talkTainted: ReadonlyMap<number, { at: string; idx: number }[]>;
+    turns: readonly SpokenTurn[];
+  }
+): boolean => {
+  if (line.messages.some((k) => !ctx.order.has(k))) {
+    return false;
+  }
+  if (ctx.d.refs.size === 0 && ctx.d.cuts.size === 0) {
+    return true;
+  }
+  if (line.messages.some((k) => isTurnInvalidated(k, line.at, ctx))) {
+    return false;
+  }
+  const firstIdx = ctx.order.get(line.messages[0] ?? "") ?? 0;
+  const talk = ctx.talkId[firstIdx];
+  return (
+    (talk === undefined ? undefined : ctx.talkTainted.get(talk))?.every(
+      (t) => !(t.idx < firstIdx && line.at < t.at)
+    ) ?? true
+  );
+};
+
+const sortedIndicesOf = (
+  turns: readonly SpokenTurn[]
+): number[] | undefined => {
+  for (let i = 1; i < turns.length; i += 1) {
+    const prev = turns[i - 1];
+    const curr = turns[i];
+    if (prev !== undefined && curr !== undefined && prev.at > curr.at) {
+      return Array.from({ length: turns.length }, (_, idx) => idx).sort(
+        (a, b) => (turns[a]?.at ?? "").localeCompare(turns[b]?.at ?? "")
+      );
     }
   }
-  const firstKey = line.messages[0] as string;
-  const firstIdx = order.get(firstKey) ?? 0;
-  const talk = talkOf.get(firstKey);
-  const earlier = talk === undefined ? undefined : talkTainted.get(talk);
-  return !earlier?.some((t) => t.idx < firstIdx && line.at < t.at);
-}
+  return undefined;
+};
+
+/** Assigns each turn its spoken-conversation index (same cut as `exchangesOf(..., CONVERSATION_ENDS_AFTER)`) in one flat Int32Array. */
+const talkIdsOf = (turns: readonly SpokenTurn[]): Int32Array => {
+  const talkId = new Int32Array(turns.length);
+  const indices = sortedIndicesOf(turns);
+  let latest = Number.NEGATIVE_INFINITY;
+  let talk = -1;
+  for (let i = 0; i < turns.length; i += 1) {
+    const idx = indices === undefined ? i : (indices[i] ?? i);
+    const t = turns[idx];
+    if (t !== undefined) {
+      const atMs = Date.parse(t.at);
+      talk =
+        talk >= 0 && atMs - latest < CONVERSATION_ENDS_AFTER ? talk : talk + 1;
+      talkId[idx] = talk;
+      latest = Math.max(latest, t.end === null ? atMs : Date.parse(t.end));
+    }
+  }
+  return talkId;
+};
+
+const MINUTE_BUCKET_LEN = 16;
+
+const cachedMapGet = (
+  map: Map<string, string>,
+  key: string,
+  make: () => string
+): string => {
+  const existing = map.get(key);
+  if (existing !== undefined) {
+    return existing;
+  }
+  const next = make();
+  map.set(key, next);
+  return next;
+};
+
+const makeUnitLookup = (): ((t: SpokenTurn) => string) => {
+  const minuteDay = new Map<string, string>();
+  const convUnit = new Map<string, string>();
+  return (t: SpokenTurn): string => {
+    const day = cachedMapGet(minuteDay, t.at.slice(0, MINUTE_BUCKET_LEN), () =>
+      localDate(t.at)
+    );
+    return cachedMapGet(convUnit, `${t.conversation}\0${day}`, () =>
+      voiceUnitId(t.conversation, day)
+    );
+  };
+};
+
+const taintedAtOf = (
+  t: SpokenTurn,
+  d: Deletions,
+  hasDeletedUnit: boolean,
+  unitOf: (turn: SpokenTurn) => string
+): string | undefined => {
+  const ref = turnRef(t.jobId, t.turnIndex, t.at);
+  if (isGone(ref, d) || isCut(ref, d)) {
+    return deletedAtOf(ref, d) ?? "\uffff";
+  }
+  if (!hasDeletedUnit) {
+    return undefined;
+  }
+  const unit = unitOf(t);
+  return isGone(unit, d) ? (deletedAtOf(unit, d) ?? "\uffff") : undefined;
+};
 
 /** Maps each spoken conversation id to the `(orderIndex, deletedAt)` pairs of its deleted or cut turns. */
-function talkTaintedOf(
+const talkTaintedOf = (
   turns: readonly SpokenTurn[],
-  talkOf: ReadonlyMap<string, number>,
-  d: Deletions
-) {
+  talkId: Int32Array,
+  d: Deletions,
+  hasDeletedUnit: boolean
+): Map<number, { at: string; idx: number }[]> => {
   const tainted = new Map<number, { at: string; idx: number }[]>();
   if (d.refs.size === 0 && d.cuts.size === 0) {
     return tainted;
   }
-  for (let idx = 0; idx < turns.length; idx += 1) {
-    const t = turns[idx] as SpokenTurn;
-    const ref = turnRef(t.jobId, t.turnIndex, t.at);
-    const unit = voiceUnitId(t.conversation, localDate(t.at));
-    if (!(isGone(ref, d) || isCut(ref, d) || isGone(unit, d))) {
-      continue;
+  const unitOf = makeUnitLookup();
+  for (const [idx, t] of turns.entries()) {
+    const talk = talkId[idx];
+    const at =
+      talk === undefined
+        ? undefined
+        : taintedAtOf(t, d, hasDeletedUnit, unitOf);
+    if (talk !== undefined && at !== undefined) {
+      tainted.set(talk, [...(tainted.get(talk) ?? []), { at, idx }]);
     }
-    const talk = talkOf.get(turnKey(t));
-    if (talk === undefined) {
-      continue;
-    }
-    const at = deletedAtOf(ref, d) ?? deletedAtOf(unit, d) ?? "\uffff";
-    tainted.set(talk, [...(tainted.get(talk) ?? []), { at, idx }]);
   }
   return tainted;
-}
-
-let heldCache:
-  | {
-      key: string;
-      value: { current: HeldSummary[]; stale: Set<string> };
-    }
-  | undefined;
-
-/** What can change a stored summary's validity, even without a new summary reply. */
-export const readSummaryValidationStamp = (): string => {
-  const voiceFile = storeFiles().file;
-  return `${listening()}/${readChangeStamp([voiceFile, `${voiceFile}-wal`, CORRECTIONS])}`;
 };
 
-function heldCacheKeyOf(open: typeof openStore, where: string) {
-  if (open !== openStore && open !== readStore) {
-    return;
-  }
-  return `${where}\n${readChangeStamp([where])}/${readSummaryValidationStamp()}`;
+interface HeldCacheEntry {
+  lines: SummaryLine[];
+  validationStamp: string;
+  value: { current: HeldSummary[]; stale: Set<string> };
+  where: string;
 }
+let heldCache: HeldCacheEntry | undefined;
+
+let voiceStampMemo: { digest: string; key: string } | undefined;
+
+const VOICE_SUMMARY_DIGEST_HEX = 16;
+
+const summaryLinesOf = (where = READ_REPLIES): SummaryLine[] =>
+  readRepliesOfRead(SUMMARY_READ, where)
+    .flat()
+    .filter(
+      (l): l is SummaryLine =>
+        l.read === SUMMARY_READ && isPromptFamily(l.madeBy.prompt, PROMPT)
+    );
+
+/** Latest turn instant referenced by any stored summary, or undefined if any timestamp is not UTC ISO. */
+const maxSummaryAtOf = (lines: readonly SummaryLine[]): string | undefined => {
+  let maxAt = "";
+  for (const line of lines) {
+    for (const key of line.messages) {
+      const ref = turnRefOf(key);
+      const at = ref.slice(ref.indexOf("@") + 1);
+      if (!at.endsWith("Z")) {
+        return undefined;
+      }
+      if (at > maxAt) {
+        maxAt = at;
+      }
+    }
+  }
+  return maxAt === "" ? undefined : maxAt;
+};
+
+const VOICE_DIGEST_COLUMNS =
+  "t.job_id || char(31) || t.turn_index || char(31) || t.conversation_id || char(31) || t.start_at || char(31) || coalesce(t.end_at, '') || char(31) || coalesce(t.person_id, '') || char(31) || coalesce(t.person_name, '') || char(31) || t.is_owner";
+
+const hashStoreTurnsUpTo = (
+  db: ReturnType<typeof readStore>["db"],
+  maxAt: string | undefined
+): string => {
+  const refolding =
+    db
+      .query<{ refolding: number }, []>(
+        "select refolding from feed_state where id = 1"
+      )
+      .get()?.refolding ?? 0;
+  if (refolding !== 0) {
+    return "refolding";
+  }
+  const hash = sha256Hasher();
+  const sql = `select ${VOICE_DIGEST_COLUMNS} as row from turns t join conversations c on c.id = t.conversation_id where ${LIVE}${maxAt === undefined ? "" : " and t.start_at <= ?"} order by t.start_at, t.job_id, t.turn_index`;
+  const rows =
+    maxAt === undefined
+      ? db.query<{ row: string }, []>(sql).iterate()
+      : db.query<{ row: string }, [string]>(sql).iterate(maxAt);
+  for (const { row } of rows) {
+    hash.update(`${row}\n`);
+  }
+  return hash.digest("hex").slice(0, VOICE_SUMMARY_DIGEST_HEX);
+};
+
+/** Streams live turns up to `maxAt` into a sha256 digest without materializing turn objects or re-triggering on newer turns. */
+const readVoiceSummaryDigestFromStore = (maxAt: string | undefined): string => {
+  try {
+    const store = readStore();
+    try {
+      return store.db.transaction(() => hashStoreTurnsUpTo(store.db, maxAt))();
+    } finally {
+      store.db.close();
+    }
+  } catch {
+    const voiceFile = storeFiles().file;
+    const fallbackStamp = readChangeStamp([voiceFile, `${voiceFile}-wal`]);
+    return `err:${fallbackStamp}`;
+  }
+};
+
+const readVoiceSummaryDigest = (maxAt: string | undefined): string => {
+  const voiceFile = storeFiles().file;
+  const fileStamp = readChangeStamp([voiceFile, `${voiceFile}-wal`]);
+  const key = `${fileStamp}\n${maxAt ?? "*"}`;
+  if (voiceStampMemo?.key === key) {
+    return voiceStampMemo.digest;
+  }
+  const digest = readVoiceSummaryDigestFromStore(maxAt);
+  voiceStampMemo = { digest, key };
+  return digest;
+};
+
+/** What can change a stored summary's validity, even without a new summary reply; ignores turns strictly newer than the newest stored summary. */
+export const readSummaryValidationStamp = (
+  where = READ_REPLIES,
+  knownLines?: readonly SummaryLine[]
+): string => {
+  const correctionsStamp = readChangeStamp([CORRECTIONS]);
+  if (!listening()) {
+    return `false/${correctionsStamp}`;
+  }
+  const lines = knownLines ?? summaryLinesOf(where);
+  if (lines.length === 0) {
+    return `true/empty/${correctionsStamp}`;
+  }
+  return `true/${readVoiceSummaryDigest(maxSummaryAtOf(lines))}/${correctionsStamp}`;
+};
+
+const matchesHeldCache = (
+  where: string,
+  validationStamp: string,
+  lines: readonly SummaryLine[]
+): HeldCacheEntry["value"] | undefined => {
+  if (
+    heldCache !== undefined &&
+    heldCache.where === where &&
+    heldCache.validationStamp === validationStamp &&
+    heldCache.lines.length === lines.length &&
+    heldCache.lines.every((l, i) => l === lines[i])
+  ) {
+    return heldCache.value;
+  }
+  return undefined;
+};
+
+const storeHeldCache = (entry: HeldCacheEntry): void => {
+  heldCache = entry;
+};
 
 /**
  * The stored summaries of the current prompt, sorted by when they start: `current` the ones that show (the newest line
@@ -204,36 +430,34 @@ async function heldSummaries(
   where = READ_REPLIES,
   snapshot?: SpokenTurn[]
 ) {
-  const cacheKey = snapshot ? undefined : heldCacheKeyOf(open, where);
-  const lines = readReplies(where)
-    .flat()
-    .filter(
-      (l): l is SummaryLine =>
-        l.read === SUMMARY_READ && isPromptFamily(l.madeBy.prompt, PROMPT)
-    );
+  const lines = summaryLinesOf(where);
   if (lines.length === 0) {
     return { current: [], stale: new Set<string>() };
+  }
+  const validationStamp =
+    snapshot === undefined && (open === openStore || open === readStore)
+      ? readSummaryValidationStamp(where, lines)
+      : undefined;
+  if (validationStamp !== undefined) {
+    const cached = matchesHeldCache(where, validationStamp, lines);
+    if (cached !== undefined) {
+      return cached;
+    }
   }
   const turns =
     snapshot ??
     (listening()
       ? await withCaughtUpStore(
-          (store) =>
-            cacheKey && heldCache?.key === cacheKey
-              ? []
-              : readSpokenTurns(store, new Map()),
+          (store) => readSpokenTurns(store, new Map()),
           open
         ).catch(() => undefined)
       : undefined);
   if (!turns) {
     return { current: storedSummariesOf(lines), stale: new Set<string>() };
   }
-  if (cacheKey && heldCache?.key === cacheKey) {
-    return heldCache.value;
-  }
   const result = heldSummariesOf(lines, turns);
-  if (cacheKey) {
-    heldCache = { key: cacheKey, value: result };
+  if (validationStamp !== undefined) {
+    storeHeldCache({ lines, validationStamp, value: result, where });
   }
   return result;
 }
@@ -266,25 +490,41 @@ function storedSummariesOf(lines: SummaryLine[]) {
     .toSorted((a, b) => a.at.localeCompare(b.at));
 }
 
+const linkNextParts = (
+  current: readonly HeldSummary[],
+  order: ReadonlyMap<string, number>,
+  talkId: Int32Array
+): void => {
+  const startOf = (h: HeldSummary): number => order.get(h.keys[0] ?? "") ?? 0;
+  const talkOfSummary = (h: HeldSummary): number | undefined => {
+    const idx = order.get(h.keys[0] ?? "");
+    return idx === undefined ? undefined : talkId[idx];
+  };
+  for (const h of current) {
+    const last = order.get(h.keys.at(-1) ?? "") ?? 0;
+    const talk = talkOfSummary(h);
+    h.next = current
+      .filter((o) => talkOfSummary(o) === talk && startOf(o) > last)
+      .toSorted((a, b) => startOf(a) - startOf(b))[0]?.ref;
+  }
+};
+
 /** Stored summary validity against one complete voice snapshot. */
 function heldSummariesOf(lines: SummaryLine[], turns: SpokenTurn[]) {
   const d = deletionsNow();
-  const order = new Map(turns.map((t, i) => [turnKey(t), i]));
-  const talkOf = new Map(
-    exchangesOf(turns, CONVERSATION_ENDS_AFTER).flatMap((c, n) =>
-      c.map((t) => [turnKey(t), n] as const)
-    )
-  );
-  const talkTainted = talkTaintedOf(turns, talkOf, d);
+  const hasDeletedUnit = [...d.refs.keys()].some((r) => r.startsWith("unit_"));
+  const order = new Map<string, number>();
+  for (const [i, t] of turns.entries()) {
+    order.set(turnKey(t), i);
+  }
+  const talkId = talkIdsOf(turns);
+  const talkTainted = talkTaintedOf(turns, talkId, d, hasDeletedUnit);
   // One choice for showing and for asking: a line counts when every one of its keys is still its turn's key in
   // the voice server's store and no live deletion/cut (or tainted earlier part) invalidates it; the newest such line
   // wins over any older line sharing a turn.
   const sorted = lines.toSorted((a, b) => b.at.localeCompare(a.at));
-  const validSet = new Set(
-    sorted.filter((l) =>
-      isSummaryValid(l, turns, order, talkOf, talkTainted, d)
-    )
-  );
+  const ctx = { d, hasDeletedUnit, order, talkId, talkTainted, turns };
+  const validSet = new Set(sorted.filter((l) => isSummaryValid(l, ctx)));
   const claimed = new Set<string>();
   const current: HeldSummary[] = [];
   for (const line of validSet) {
@@ -303,24 +543,11 @@ function heldSummariesOf(lines: SummaryLine[], turns: SpokenTurn[]) {
       }
     }
   }
-  // The next part is the one of the same spoken conversation that starts soonest after this one's last turn.
-  const startOf = (h: HeldSummary) => order.get(h.keys[0] as string) ?? 0;
-  for (const h of current) {
-    const [last, talk] = [
-      order.get(h.keys.at(-1) as string) ?? 0,
-      talkOf.get(h.keys[0] as string),
-    ];
-    h.next = current
-      .filter(
-        (o) => talkOf.get(o.keys[0] as string) === talk && startOf(o) > last
-      )
-      .toSorted((a, b) => startOf(a) - startOf(b))[0]?.ref;
-  }
-  const result = {
+  linkNextParts(current, order, talkId);
+  return {
     current: current.toSorted((a, b) => a.at.localeCompare(b.at)),
     stale,
   };
-  return result;
 }
 
 /** The summaries that show now, oldest first. */

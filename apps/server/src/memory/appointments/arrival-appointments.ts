@@ -297,7 +297,11 @@ export function readArrivalAppointments(
 ) {
   const window = iso(now.getTime() - ARRIVAL_APPOINTMENT_DAYS * DAY);
   const since = from && from < window ? from : window;
-  const lines = readRepliesSince(iso(Date.parse(since) - 2 * DAY), where);
+  const lines = readRepliesSince(
+    iso(Date.parse(since) - 2 * DAY),
+    ARRIVAL_APPOINTMENT_READ,
+    where
+  );
   // The sheet sees the same current reading as the watcher, with older replies only filling missing meetings.
   return arrivalAppointmentsOf([
     ...lines.filter((l) => l.at >= window),

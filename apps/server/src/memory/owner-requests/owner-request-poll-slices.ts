@@ -74,14 +74,15 @@ export const CHECKS_READ = [
 
 export type BaseProjection = Awaited<ReturnType<typeof buildBaseProjection>>;
 
+// Stamp-keyed live projections only ever hit on the current filesystem stamp; retaining >1 Promise pins stale snapshots (v8.serialize falls back to 64 B on Promises).
 const voicesCache = new BoundedCache<string, Promise<RequestInputs["voices"]>>(
-  8
+  1
 );
-const baseCache = new BoundedCache<string, Promise<BaseProjection>>(4);
+const baseCache = new BoundedCache<string, Promise<BaseProjection>>(1);
 const contactsCache = new BoundedCache<
   string,
   ReturnType<typeof readAtOrganizationPairs>
->(4);
+>(1);
 
 const voicesKeyOf = (queue: Awaited<ReturnType<typeof readNamingQueue>>) =>
   JSON.stringify([

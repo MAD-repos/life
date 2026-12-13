@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { describe, expect, it, spyOn, test } from "bun:test";
 import {
   appendFileSync,
   closeSync,
@@ -11,6 +11,7 @@ import {
   writeFileSync,
   writeSync,
 } from "node:fs";
+import { appendFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -22,6 +23,7 @@ import type { FileCursor } from "./jsonl";
 import {
   appendJsonl,
   readAppended,
+  readAppendedMatching,
   readFolderSince,
   readLogSince,
   rowsOf,
@@ -681,4 +683,75 @@ test("appended folds use consumed-byte weights without inspecting or copying the
   } finally {
     weights.mockRestore();
   }
+});
+
+const FilteredRowSchema = z.object({
+  kind: z.enum(["a", "b"]),
+  text: z.string(),
+});
+type FilteredRow = z.infer<typeof FilteredRowSchema>;
+const FILLER_LEN = 4000;
+const isKindA = (raw: unknown): boolean =>
+  typeof raw !== "object" ||
+  raw === null ||
+  !("kind" in raw) ||
+  Reflect.get(raw, "kind") === "a";
+
+const readKindA = (path: string): FilteredRow[] =>
+  readAppendedMatching<FilteredRow, FilteredRow[]>(path, FilteredRowSchema, {
+    add: (acc, row) => {
+      acc.push(row);
+    },
+    isMatch: isKindA,
+    key: "a",
+    start: () => [],
+  });
+
+const weightsFor = (
+  calls: readonly [unknown, unknown, number?][],
+  target: FilteredRow[]
+): (number | undefined)[] =>
+  calls
+    .filter(
+      ([, value]) =>
+        typeof value === "object" &&
+        value !== null &&
+        Reflect.get(value, "acc") === target
+    )
+    .map(([, , weight]) => weight);
+
+const runFilteredWeightCheck = async (
+  path: string,
+  weights: ReturnType<typeof spyOn<typeof BoundedCache.prototype, "set">>
+): Promise<{
+  actual: [boolean, FilteredRow[], (number | undefined)[]];
+  expected: [boolean, FilteredRow[], number[]];
+}> => {
+  const bigB = { kind: "b" as const, text: "x".repeat(FILLER_LEN) };
+  const smallA = { kind: "a" as const, text: "keep" };
+  appendJsonl(path, FilteredRowSchema, [bigB, smallA]);
+  const first = readKindA(path);
+  const matchedBytes = Buffer.byteLength(`${JSON.stringify(smallA)}\n`);
+  appendJsonl(path, FilteredRowSchema, [bigB]);
+  const actual: [boolean, FilteredRow[], (number | undefined)[]] = [
+    readKindA(path) === first,
+    first,
+    weightsFor(weights.mock.calls, first),
+  ];
+  await appendFile(path, "{torn json\n");
+  return { actual, expected: [true, [smallA], [matchedBytes, matchedBytes]] };
+};
+
+describe("filtered-read-appended-weight", () => {
+  it("skips unmatched valid rows, weighs matched bytes only, and still rejects corrupt JSON", async () => {
+    const path = tempFile();
+    const weights = spyOn(BoundedCache.prototype, "set");
+    try {
+      const { actual, expected } = await runFilteredWeightCheck(path, weights);
+      expect(actual).toStrictEqual(expected);
+      expect(() => readKindA(path)).toThrow();
+    } finally {
+      weights.mockRestore();
+    }
+  });
 });

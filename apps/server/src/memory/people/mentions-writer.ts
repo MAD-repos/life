@@ -99,7 +99,7 @@ export function writeMentions(deps?: PeriodDeps) {
         throw new Error(`sources failed: ${read.failed.join(", ")}`);
       }
       const mentions = mentionsOf(
-        readRepliesOfMonths(around).flat(),
+        readRepliesOfMonths(around, "mentions").flat(),
         new Map(read.events.map((e) => [eventKey(e), e]))
       ).filter((m) => months.has(monthOf(m.at)));
       kept = mentions.length;

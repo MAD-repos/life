@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { DAY, iso } from "../../core/clock";
 import { digest } from "../../core/hash";
-import { readAppended } from "../../core/jsonl";
+import { readAppended, readAppendedMatching } from "../../core/jsonl";
 import { isPromptFamily } from "../../models/prompt-parts";
 import type { AskedRead, ReadName } from "../../records/model-analysis-result";
 import {
@@ -50,24 +50,66 @@ const readReplyFile = (file: string) =>
     }
   );
 
+const hasReadKind = (parsed: unknown, read: ReadName): boolean => {
+  if (typeof parsed !== "object" || parsed === null) {
+    return true;
+  }
+  return !("read" in parsed) || Reflect.get(parsed, "read") === read;
+};
+
+/** A file's stored lines of one `read` kind, skipping unrelated valid rows before Zod validation so each kind stays within the `readAppended` cache budget. */
+const readReplyFileByRead = (
+  file: string,
+  read: ReadName
+): ModelAnalysisResult[] =>
+  readAppendedMatching<ModelAnalysisResult, ModelAnalysisResult[]>(
+    file,
+    ModelAnalysisResult,
+    {
+      add: (all, line) => {
+        if (line.read === read) {
+          all.push(line);
+        }
+      },
+      isMatch: (parsed) => hasReadKind(parsed, read),
+      key: read,
+      start: () => [],
+    }
+  );
+
 /** The stored lines of each file of the folder `where`, oldest first. */
 export const readReplies = (where = READ_REPLIES) =>
   filesOf(where).map(readReplyFile);
 
+/** The stored lines of one `read` kind from each file of `where`, oldest first. */
+export const readRepliesOfRead = (
+  read: ReadName,
+  where = READ_REPLIES
+): ModelAnalysisResult[][] =>
+  filesOf(where).map((file) => readReplyFileByRead(file, read));
+
 /**
- * The stored lines of the month files an instant window touches (replies are filed by their first message's UTC
- * month): a reader of recent replies never reads every year.
+ * The stored lines of one `read` kind from the month files an instant window touches (replies are filed by their first
+ * message's UTC month): a reader of recent replies never reads every year or unrelated read kinds.
  */
-export const readRepliesSince = (since: string, where = READ_REPLIES) =>
+export const readRepliesSince = (
+  since: string,
+  read: ReadName,
+  where = READ_REPLIES
+): ModelAnalysisResult[] =>
   filesOf(where)
     .filter((f) => f >= readReplyPath(since, where))
-    .flatMap(readReplyFile);
+    .flatMap((file) => readReplyFileByRead(file, read));
 
-/** The stored lines of the month files of `months` (`YYYY-MM`), one list each as `readReplies` gives it (none: empty). */
+/** The stored lines of one `read` kind from the month files of `months` (`YYYY-MM`), one list each (none: empty). */
 export const readRepliesOfMonths = (
   months: readonly string[],
+  read: ReadName,
   where = READ_REPLIES
-) => [...new Set(months)].map((m) => readReplyFile(readReplyPath(m, where)));
+): ModelAnalysisResult[][] =>
+  [...new Set(months)].map((m) =>
+    readReplyFileByRead(readReplyPath(m, where), read)
+  );
 
 /** A confirmed arrival: new lines of a unit his engine confirmed leave something for him (an ask, a promise). */
 export interface ConfirmedArrival {
@@ -122,7 +164,11 @@ export const confirmedArrivalsOf = (
  */
 export const readConfirmedArrivals = (since: string, where = READ_REPLIES) =>
   confirmedArrivalsOf(
-    readRepliesSince(iso(Date.parse(since) - 2 * DAY), where)
+    readRepliesSince(
+      iso(Date.parse(since) - 2 * DAY),
+      ARRIVAL_CONFIRM_READ,
+      where
+    )
   ).filter((a) => a.at >= since);
 
 /** A stored exchange: its place in the line that read it, the keys of its messages, and whether the reply left it out. */

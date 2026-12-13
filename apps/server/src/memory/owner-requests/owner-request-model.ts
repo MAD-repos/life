@@ -502,6 +502,7 @@ export type InboxRequestForOwner = RequestForOwner & {
 const LOCKED_READ_MS = 5000;
 let lockedSeq = 0;
 
+// Stamp-keyed live inbox cache: retaining >1 entry pins stale full request lists behind opaque Promises.
 const inboxCache = new BoundedCache<
   string,
   {
@@ -510,7 +511,7 @@ const inboxCache = new BoundedCache<
     lockedKey?: string;
     waitingKey: string;
   }
->(4);
+>(1);
 
 const ownerRequestsKeyOf = (
   held: HeldRead | null,
