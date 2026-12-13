@@ -95,6 +95,8 @@ Validate one x.y.z version before checkout and keychain access, and pass the sam
 
 **D18 · 2026-12-13 · Staging** The manual and tag environments each have the approved reviewer, admin bypass disabled, one typed ref rule and all seven secret names. Repository copies remain. Approval of this rehearsal is not authorization to delete secrets or enable PR triggers. Check the signed manual run, including Windows, for no attestation or publication. If signing fails, hold releases and correct the environment without falling back to an unprotected ref.
 
+**D19 · 2026-12-13 · Owner** Only the personal repository owner may update main. A separate update ruleset permits only the repository admin role. The sole administrator is the owner. Preserve the independent no-force and no-deletion rules with no bypass. A process using owner credentials has owner access. A separate builder identity must publish through the owner-controlled path. Revisit the admin exception before any ownership or role change.
+
 ## Implementation checkpoints after planning
 
 | Checkpoint                      | What must be true to advance                                                                                                                                                     |
