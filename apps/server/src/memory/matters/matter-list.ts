@@ -646,16 +646,16 @@ function stepsWithUndoOf(v: MatterView, people: People) {
 }
 
 /** Unanswered Start offers inside `NEW_MATTER_DAYS`, with actionable steps and all automatic assignment gates passed. None when Agent service is unavailable; own matters use automatic assignment instead. */
-/** Watches not yet due, including the existing look before his next owed step asks. */
+/** Watches not yet due (excluding actionable `nextStep.kind === "do"` matters), including the look before his next owed step asks. */
 export const waitingIdsOf = (stored: readonly GateMatter[], now: Date) =>
   new Set(
     stored.flatMap((m) => {
-      const ask = askLookOf(m, PREFERENCE_DEFAULTS);
+      const watch = m.nextStep?.kind !== "do" && m.watch;
       const due = Math.min(
         Date.parse(nextLookOfMatter(m)),
-        ask ?? Number.POSITIVE_INFINITY
+        askLookOf(m, PREFERENCE_DEFAULTS) ?? Number.POSITIVE_INFINITY
       );
-      return m.watch && due > now.getTime() ? [m.id] : [];
+      return watch && due > now.getTime() ? [m.id] : [];
     })
   );
 
