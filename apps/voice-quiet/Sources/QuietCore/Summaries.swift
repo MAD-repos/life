@@ -78,12 +78,17 @@ public enum Summaries {
     }
 
     private static func stageFirstTrustedCodex(
-        stagingRoot: String?
+        stagingRoot: String?,
+        discover: (() -> CodexTrust.DiscoveryResult)? = nil,
+        stageCandidate: ((String, String?) -> Result<CodexTrust.StagedBinary, CodexTrust.Rejection>)? = nil
     ) -> Result<CodexTrust.StagedBinary, CodexCallResolution> {
-        let discovery: CodexTrust.DiscoveryResult = CodexTrust.discoverNativeCandidates()
+        let discovery: CodexTrust.DiscoveryResult = discover?() ?? CodexTrust.discoverNativeCandidates()
         var rejections: [CodexTrust.Rejection] = discovery.rejections
         for candidate in discovery.candidates {
-            switch CodexTrust.stageAndVerify(sourcePath: candidate, stagingRoot: stagingRoot) {
+            let result: Result<CodexTrust.StagedBinary, CodexTrust.Rejection> =
+                stageCandidate?(candidate, stagingRoot)
+                ?? CodexTrust.stageAndVerify(sourcePath: candidate, stagingRoot: stagingRoot)
+            switch result {
             case let .success(staged):
                 return .success(staged)
             case let .failure(rejection):
@@ -94,13 +99,19 @@ public enum Summaries {
     }
 
     /// Resolves the Codex executable for browser login (`--setup-codex`).
-    public static func resolveCodexForLogin(mode: CodexCallMode = .bundledDefault) -> CodexCallResolution {
+    public static func resolveCodexForLogin(
+        mode: CodexCallMode = .bundledDefault,
+        discover: (() -> CodexTrust.DiscoveryResult)? = nil,
+        stageCandidate: ((String, String?) -> Result<CodexTrust.StagedBinary, CodexTrust.Rejection>)? = nil
+    ) -> CodexCallResolution {
         switch mode {
         case .bundledDefault:
             if let binary: String = codexBinary() { return .ready(binary) }
             return .missingCli("codex CLI not found")
         case let .verifiedLocal(stagingRoot):
-            switch stageFirstTrustedCodex(stagingRoot: stagingRoot) {
+            switch stageFirstTrustedCodex(
+                stagingRoot: stagingRoot, discover: discover, stageCandidate: stageCandidate)
+            {
             case let .success(staged): return .ready(staged.stagedPath)
             case let .failure(resolution): return resolution
             }

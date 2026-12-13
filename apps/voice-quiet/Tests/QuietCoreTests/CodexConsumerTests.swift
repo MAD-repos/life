@@ -80,6 +80,43 @@ internal struct CodexConsumerTests {
     }
 
     @Test
+    internal func summariesVerifiedLocalLoginReturnsStagedPathAndMapsRejections() throws {
+        let root: URL = FileManager().temporaryDirectory.appending(path: "quiet-login-\(UUID().uuidString)")
+        try FileManager().createDirectory(at: root, withIntermediateDirectories: true)
+        defer {
+            do { try FileManager().removeItem(at: root) } catch { /* Best-effort cleanup. */  }
+        }
+        let fixture: Fixture = Self.makeFixture(in: root)
+        let discover: () -> CodexTrust.DiscoveryResult = {
+            .init(candidates: [fixture.staged.sourcePath], rejections: [])
+        }
+        let readyRes: Summaries.CodexCallResolution = Summaries.resolveCodexForLogin(
+            mode: .verifiedLocal(stagingRoot: root.path),
+            discover: discover
+        ) { _, _ in .success(fixture.staged) }
+        #expect(readyRes == .ready(fixture.staged.stagedPath))
+        #expect(readyRes != .ready(fixture.staged.sourcePath))
+        let stageFailRes: Summaries.CodexCallResolution = Summaries.resolveCodexForLogin(
+            mode: .verifiedLocal(stagingRoot: root.path),
+            discover: discover
+        ) { path, _ in
+            .failure(.init(candidate: path, code: .stageFailed, detail: "permission denied"))
+        }
+        #expect(stageFailRes == .stageFailed("Codex staging failed: permission denied"))
+        let untrustedRes: Summaries.CodexCallResolution = Summaries.resolveCodexForLogin(
+            mode: .verifiedLocal(stagingRoot: root.path),
+            discover: discover
+        ) { path, _ in
+            .failure(.init(candidate: path, code: .untrustedSignature, detail: "bad team id"))
+        }
+        if case .untrustedCli = untrustedRes {
+            // Expected: untrusted signature maps to .untrustedCli, not .missingCli.
+        } else {
+            Issue.record("expected .untrustedCli on signature failure, got \(untrustedRes)")
+        }
+    }
+
+    @Test
     internal func helperModelRefusesLaunchWhenIsolationProbeRejects() async throws {
         let root: URL = FileManager().temporaryDirectory.appending(path: "quiet-launch-\(UUID().uuidString)")
         try FileManager().createDirectory(at: root, withIntermediateDirectories: true)
