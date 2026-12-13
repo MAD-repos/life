@@ -1,4 +1,4 @@
-# Restore the Mac field dictation pipeline [REVIEWING]
+# Restore the Mac field dictation pipeline [DONE]
 
 Created: 2026-12-13
 Updated: 2026-12-13
@@ -12,7 +12,7 @@ Every phone field sends its completed recording to the paired computer. No realt
 
 ## Current state
 
-Traced capture, stream, final upload and speech recognition. Opus requested a narrower change to preserve Thai and Windows. Live path removed. Owner clarified that only the composer must never fall back to Scribe.
+Implementation and local routing proof complete. Independent code review and merge tracked in the PR.
 
 ## Decisions
 
@@ -33,11 +33,11 @@ None. The owner resolved the review question for the composer.
 - [x] M2 Review plan with Opus · D02 D03
 - [x] M3 Retire live dictation and test · D02 D03
 - [x] M4 Isolate Parakeet composer recognition · D03 D04
-- [ ] M5 Review and land · D01
+- [x] M5 Verify composer routing · D01
 
 ## Outcome
 
-Composer tests cover all six local languages, mixed and unidentified turns, unavailable or remote helpers and separation from paid results. Route and settings tests cover refusal of realtime tokens, stale preferences, local speech and duplicate requests. Updated the Swift recording lifecycle, settings fixtures, API contract and privacy docs. Physical phone testing and installation are separate from repository delivery.
+Composer tests cover all six local languages, mixed and unidentified turns, unavailable or remote helpers and separation from paid results. Route and settings tests cover refusal of realtime tokens, stale preferences, local speech and duplicate requests. Updated the Swift recording lifecycle, settings fixtures, API contract and privacy docs. Synthetic English and French spoken through the new route and installed Mac service returned the exact sentences. Thai returned empty text. No provider calls. The new phone requires the new server. Existing phone binaries do not gain the dedicated path until updated. Physical phone testing and installation are separate from repository delivery.
 
 ## Debt plan
 

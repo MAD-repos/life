@@ -37,7 +37,11 @@ extension ServerClient {
     /// Its request. The server may wait 60 s for a Scribe slot, then hear up to 10 minutes of audio: the phone waits
     /// longer than that, so a queued answer isn't lost to its own timeout.
     func dictationRequest(_ target: DictationTarget) throws -> URLRequest {
-        var request = try request(target == .composer ? "dictation/composer" : "dictation/transcript", method: "POST")
+        var request: URLRequest =
+            switch target {
+            case .composer: try self.request("dictation/composer", method: "POST")
+            case .field: try self.request("dictation/transcript", method: "POST")
+            }
         request.setValue("audio/ogg", forHTTPHeaderField: "Content-Type")
         request.timeoutInterval = 300
         return request
