@@ -46,7 +46,6 @@ import { enabledSources, keptStores } from "../../memory/units/sources";
 import { hasQuota, isModelProviderReachable, quota } from "../../models/llm";
 import type { Quota } from "../../models/model-call";
 import type { LedgerEntry } from "../../records/ledger-entry";
-import { isListed } from "../../records/ledger-entry";
 import { checks } from "../../todo-list/backend";
 import { lastNeedsYouOf } from "../agents/agent-service-health";
 import { readAgentSection } from "../agents/registered-agents";
@@ -68,7 +67,10 @@ import { ARCHIVE_LOOKBACK, openIncidents } from "../processes/archive";
 import { snapshot } from "../status/snapshot";
 import { supervisedJob } from "../watcher/job-status";
 import { backfill } from "./backfill";
-import { readRequestsForNightReport } from "./night-reads";
+import {
+  listedActionsForNight,
+  readRequestsForNightReport,
+} from "./night-reads";
 import type { NightOutcome } from "./processing-steps";
 import { runNightProcessing } from "./processing-steps";
 
@@ -84,9 +86,7 @@ async function acted(now: Date, rec: Pick<RunRecorder, "error">) {
     rec.error(e, { step: "memory.nightly.actions" });
   }
   return {
-    actions: actions.filter(
-      (a) => isListed(a) && Date.parse(a.at) >= now.getTime() - DAY
-    ),
+    actions: listedActionsForNight(actions, now),
     problems,
   };
 }

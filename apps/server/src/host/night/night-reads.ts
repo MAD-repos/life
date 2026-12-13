@@ -1,3 +1,4 @@
+import { DAY } from "../../core/clock";
 import {
   isCitedOnlyByFrozen,
   latestReading,
@@ -13,9 +14,18 @@ import type { RunRecorder } from "../../memory/runs/run";
 import { localTime } from "../../memory/time/zone-store";
 import type { Built } from "../../memory/units/units";
 import type { Extracted } from "../../records/extracted";
+import type { LedgerEntry } from "../../records/ledger-entry";
+import { isListed } from "../../records/ledger-entry";
 import type { Observation } from "../../records/observation";
 import { TOP_AT } from "../../records/unit";
 import { readInboxRequestsForOwner } from "../owner-requests/inbox";
+
+/** The nightly report's Actions rows: listed ledger actions from the last 24 h. */
+export const listedActionsForNight = (
+  actions: readonly LedgerEntry[],
+  now: Date
+): LedgerEntry[] =>
+  actions.filter((a) => isListed(a) && Date.parse(a.at) >= now.getTime() - DAY);
 
 export const readRequestsForNightReport = async (
   rec: Pick<RunRecorder, "error">
