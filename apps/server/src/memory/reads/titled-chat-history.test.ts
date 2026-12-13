@@ -294,6 +294,90 @@ const makeLiveStableFixture = (): {
   };
 };
 
+const makeMixedPaginationFixture = (): {
+  indexed: SourceEvent[];
+  liveDesc: Descriptor;
+  newer: SourceEvent;
+} => {
+  const baseMs = Date.parse("2026-04-01T00:00:00.000Z");
+  const indexed = Array.from({ length: PAGE + 1 }, (_, i) =>
+    msg({
+      at: new Date(baseMs + i * HOUR_MS).toISOString(),
+      chat: "!wa-older",
+      chatName: "Harbor Stable",
+      id: `wa-old-${i}`,
+      source: "whatsapp",
+      text: `Older note ${i}`,
+    })
+  );
+  const newerAt = "2026-05-14T08:30:00.000Z";
+  const newer = msg({
+    at: newerAt,
+    chat: "!msgr-newer",
+    chatName: "Harbor Stable",
+    id: "ms-newer",
+    source: "messenger",
+    text: "Newer unindexed booking",
+  });
+  const liveMsgr = fakeMessaging([
+    { chat: "!msgr-newer", members: ["u1"], name: "Harbor Stable" },
+  ]);
+  liveMsgr.add("!msgr-newer", { at: newerAt, id: "ms-newer" });
+  return {
+    indexed,
+    liveDesc: sendableDescriptor(
+      "messenger",
+      "Messenger",
+      ["!msgr-newer"],
+      liveMsgr.reads
+    ),
+    newer,
+  };
+};
+
+const ID_PAD = 3;
+
+const makeTiedUnindexedFixture = (): {
+  events: SourceEvent[];
+  liveDesc: Descriptor;
+} => {
+  const tiedAt = "2026-05-14T10:00:00.000Z";
+  const olderAt = "2026-05-14T09:59:59.000Z";
+  const tied = Array.from({ length: PAGE + EXTRA_OVER_PAGE }, (_, i) =>
+    msg({
+      at: tiedAt,
+      chat: "!msgr-tied",
+      chatName: "Harbor Stable",
+      id: `tie-${String(i).padStart(ID_PAD, "0")}`,
+      source: "messenger",
+      text: `Burst ${i}`,
+    })
+  );
+  const older = msg({
+    at: olderAt,
+    chat: "!msgr-tied",
+    chatName: "Harbor Stable",
+    id: "tie-older",
+    source: "messenger",
+    text: "Earlier message before burst",
+  });
+  const liveMsgr = fakeMessaging([
+    { chat: "!msgr-tied", members: ["u1"], name: "Harbor Stable" },
+  ]);
+  for (const e of [older, ...tied]) {
+    liveMsgr.add("!msgr-tied", { at: e.at, id: e.id });
+  }
+  return {
+    events: [older, ...tied],
+    liveDesc: sendableDescriptor(
+      "messenger",
+      "Messenger",
+      ["!msgr-tied"],
+      liveMsgr.reads
+    ),
+  };
+};
+
 describe("titled chat live discovery for unindexed bridge threads (babysit-2026-12-09-titled-chat-live-discovery)", () => {
   it("discovers unindexed live-bridge chats, reads their messages, and enforces before cutoff without future leaks", async () => {
     const { events, liveDesc } = makeLiveStableFixture();
@@ -310,6 +394,87 @@ describe("titled chat live discovery for unindexed bridge threads (babysit-2026-
       expect(page).toContain("[id ms-unindexed-1]");
       expect(page).not.toContain("!msgr-future");
       expect(page).not.toContain("ms-future-1");
+    });
+  });
+
+  it("merges newer unindexed live messages before paging when indexed chats already hold a full page", async () => {
+    const { indexed, liveDesc, newer } = makeMixedPaginationFixture();
+    const sources = {
+      messenger: sourceOver([newer]),
+      whatsapp: sourceOver(indexed),
+    };
+    await withIndexed(indexed, async () => {
+      const page =
+        (await readChatsPage({ who: "Harbor Stable" }, sources, [liveDesc])) ??
+        "";
+      expect(page).toContain("[id ms-newer]");
+      expect(page).toContain("matched chat: messenger !msgr-newer");
+    });
+  });
+});
+
+describe("titled chat same-day indexed cutoff (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("excludes indexed chats active only after a same-day before cutoff and keeps earlier prior dates", async () => {
+    const all = [
+      msg({
+        at: "2026-12-09T15:00:00.000Z",
+        chat: "!wa-future-day",
+        chatName: "Harbor Stable",
+        id: "wa-fut-1",
+        source: "whatsapp",
+        text: "Later same day",
+      }),
+      msg({
+        at: "2026-12-05T10:00:00.000Z",
+        chat: "!wa-prior-day",
+        chatName: "Harbor Stable",
+        id: "wa-pri-1",
+        source: "whatsapp",
+        text: "Earlier week",
+      }),
+      msg({
+        at: "2026-12-09T15:00:00.000Z",
+        chat: "!wa-prior-day",
+        chatName: "Harbor Stable",
+        id: "wa-pri-2",
+        source: "whatsapp",
+        text: "Later same day update",
+      }),
+    ];
+    await withIndexed(all, async () => {
+      const page =
+        (await readChatsPage(
+          { before: "2026-12-09T12:00:00.000Z", who: "Harbor Stable" },
+          { whatsapp: sourceOver(all) },
+          []
+        )) ?? "";
+      expect(page).not.toContain("!wa-future-day");
+      expect(page).toContain(
+        '(matched chat: whatsapp !wa-prior-day "Harbor Stable", last 2026-12-05)'
+      );
+      expect(page).toContain("[id wa-pri-1]");
+      expect(page).not.toContain("[id wa-pri-2]");
+    });
+  });
+});
+
+describe("titled chat tied-timestamp live pagination (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("pages past tied timestamps in unindexed live chats so older messages remain reachable", async () => {
+    const { events, liveDesc } = makeTiedUnindexedFixture();
+    const sources = { messenger: sourceOver(events) };
+    await withIndexed([], async () => {
+      const firstPage =
+        (await readChatsPage({ who: "Harbor Stable" }, sources, [liveDesc])) ??
+        "";
+      const cursor = BEFORE_CURSOR_RE.exec(firstPage)?.groups?.cursor;
+      expect(cursor).toBe("2026-05-14T10:00:00.000Z");
+      const secondPage =
+        (await readChatsPage(
+          { before: cursor, who: "Harbor Stable" },
+          sources,
+          [liveDesc]
+        )) ?? "";
+      expect(secondPage).toContain("[id tie-older]");
     });
   });
 });

@@ -257,6 +257,61 @@ const daySpansOf = (ats: readonly string[]): Map<string, [string, string]> => {
   return spans;
 };
 
+const keptInstantsOf = (
+  batch: readonly { at: string }[],
+  bounds: { endIso: string; ranges: InstantRange[]; startIso: string }
+): string[] =>
+  batch
+    .filter(
+      (m) =>
+        m.at >= bounds.startIso &&
+        m.at < bounds.endIso &&
+        inRanges(m.at, bounds.ranges)
+    )
+    .map((m) => m.at);
+
+const nextUnindexedCursorOf = (
+  batch: readonly { at: string; id: string }[],
+  cursor: { at: string; id: string },
+  ats: readonly string[],
+  startIso: string
+): { at: string; id: string } | undefined => {
+  const oldest = batch.at(-1);
+  if (
+    batch.length <= PAGE ||
+    oldest === undefined ||
+    oldest.at < startIso ||
+    isNextPageKnown(ats, PAGE) ||
+    (oldest.at === cursor.at && oldest.id === cursor.id)
+  ) {
+    return undefined;
+  }
+  return { at: oldest.at, id: oldest.id };
+};
+
+const readUnindexedInstants = (
+  messaging: NonNullable<Descriptor["messaging"]>,
+  chat: string,
+  span: { end: Date; ranges: InstantRange[]; start: Date }
+): string[] => {
+  const bounds = {
+    endIso: span.end.toISOString(),
+    ranges: span.ranges,
+    startIso: span.start.toISOString(),
+  };
+  const ats: string[] = [];
+  let cursor: { at: string; id: string } | undefined = {
+    at: bounds.endIso,
+    id: "",
+  };
+  while (cursor !== undefined) {
+    const batch = messaging.page(chat, { before: cursor }, PAGE + 1);
+    ats.push(...keptInstantsOf(batch, bounds));
+    cursor = nextUnindexedCursorOf(batch, cursor, ats, bounds.startIso);
+  }
+  return ats;
+};
+
 const readUnindexedChatDays = (
   t: TitledChat,
   span: { end: Date; ranges: InstantRange[]; start: Date },
@@ -273,15 +328,7 @@ const readUnindexedChatDays = (
     return;
   }
   try {
-    const ats = ctx.desc.messaging
-      .page(t.key, { before: { at: span.end.toISOString(), id: "" } }, PAGE + 1)
-      .filter(
-        (m) =>
-          m.at >= span.start.toISOString() &&
-          m.at < span.end.toISOString() &&
-          inRanges(m.at, span.ranges)
-      )
-      .map((m) => m.at);
+    const ats = readUnindexedInstants(ctx.desc.messaging, t.key, span);
     for (const [day, [firstAt, lastAt]] of daySpansOf(ats)) {
       if (!ctx.coveredDays.has(`${t.source}\0${t.key}\0${day}`)) {
         ctx.keep(
@@ -301,21 +348,12 @@ const collectUnindexedTitled = (
   span: { end: Date; ranges: InstantRange[]; start: Date },
   ctx: {
     coveredDays: ReadonlySet<string>;
-    events: ReadonlyMap<string, SourceEvent>;
     failed: Set<string>;
     keep: (list: SourceEvent[]) => void;
     liveSources: readonly Descriptor[];
     sources: Partial<Tables["CHATS"]>;
   }
 ): void => {
-  if (
-    isNextPageKnown(
-      [...ctx.events.values()].map((e) => e.at),
-      PAGE
-    )
-  ) {
-    return;
-  }
   const byName = new Map(ctx.liveSources.map((s) => [s.name, s]));
   for (const t of titled) {
     const desc = byName.get(t.source);
