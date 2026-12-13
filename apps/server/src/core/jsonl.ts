@@ -51,9 +51,10 @@ export const parseLenientJsonlLines = <T>(
 export const rowsOf = <T>(path: string, schema: z.ZodType<T>) =>
   parseJsonlLines(linesOf(path), schema);
 
-const reads = new BoundedCache<string, { acc: unknown; cursor: FileCursor }>(
-  512
-);
+const reads = new BoundedCache<
+  string,
+  { acc: unknown; bytes: number; cursor: FileCursor }
+>(512);
 
 /** Drops every `readAppended` cache entry for `path` (keyed as `${path}\0${start}\0${add}`). */
 function evictReadsFor(path: string) {
@@ -72,6 +73,23 @@ function lineNumberAt(fd: number, at: number) {
   return before.filter((b) => b === 10).length + 1;
 }
 
+const formatLineError = (
+  path: string,
+  fd: number,
+  at: number,
+  error: unknown
+): Error =>
+  new Error(
+    `${path} line ${lineNumberAt(fd, at)}: ${
+      error instanceof z.ZodError
+        ? error.issues
+            .map((i) => `${i.path.join(".")}: ${i.message}`)
+            .join("; ")
+        : String(error)
+    }`,
+    { cause: error }
+  );
+
 /** One JSON line of `path` parsed by `schema`; a bad line throws, named by its file and line (`at` is its byte offset). */
 export function parseLineAt<T>(
   path: string,
@@ -83,18 +101,108 @@ export function parseLineAt<T>(
   try {
     return parseJsonlLine(text, schema);
   } catch (error) {
-    throw new Error(
-      `${path} line ${lineNumberAt(fd, at)}: ${
-        error instanceof z.ZodError
-          ? error.issues
-              .map((i) => `${i.path.join(".")}: ${i.message}`)
-              .join("; ")
-          : String(error)
-      }`,
-      { cause: error }
-    );
+    throw formatLineError(path, fd, at, error);
   }
 }
+
+export interface AppendedMatchFold<T, F> {
+  add: (acc: F, row: T) => void;
+  /** Filter on each parsed JSON value before Zod validation; unmatched valid JSON values are skipped and excluded from cache weight. */
+  isMatch: (parsed: unknown) => boolean;
+  /** Cache partition tag (must be unique per filter predicate). */
+  key: string;
+  start: () => F;
+}
+
+const SKIP = Symbol("skip");
+
+const parseMatchedLine =
+  <T>(
+    path: string,
+    schema: z.ZodType<T>,
+    isMatch: (parsed: unknown) => boolean,
+    onMatched: (byteLength: number) => void
+  ) =>
+  (
+    text: string,
+    at: number,
+    fd: number,
+    byteLength: number
+  ): T | typeof SKIP => {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch (error) {
+      throw formatLineError(path, fd, at, error);
+    }
+    if (!isMatch(parsed)) {
+      return SKIP;
+    }
+    onMatched(byteLength + 1);
+    try {
+      return schema.parse(parsed);
+    } catch (error) {
+      throw formatLineError(path, fd, at, error);
+    }
+  };
+
+const readFoldRows = <T>(
+  path: string,
+  cursor: FileCursor | undefined,
+  schema: z.ZodType<T>,
+  isMatch?: (parsed: unknown) => boolean
+): LogRead<T> & { matchedBytes: number } => {
+  if (isMatch === undefined) {
+    return { ...readLogSince(path, cursor, schema), matchedBytes: 0 };
+  }
+  let matchedBytes = 0;
+  const got = readLogWith(
+    path,
+    cursor,
+    parseMatchedLine(path, schema, isMatch, (n) => {
+      matchedBytes += n;
+    })
+  );
+  return { ...got, matchedBytes };
+};
+
+const foldAppended = <T, F>(
+  path: string,
+  schema: z.ZodType<T>,
+  fold: {
+    add: (acc: F, row: T) => void;
+    isMatch?: (parsed: unknown) => boolean;
+    key?: string;
+    start: () => F;
+  }
+): F => {
+  const key = `${path}\0${fold.start}\0${fold.add}${fold.key === undefined ? "" : `\0${fold.key}`}`;
+  const last = reads.get(key) as
+    | { acc: F; bytes: number; cursor: FileCursor }
+    | undefined;
+  const { cursor, matchedBytes, reset, rows } = readFoldRows(
+    path,
+    last?.cursor,
+    schema,
+    fold.isMatch
+  );
+  if (cursor === undefined) {
+    reads.delete(key);
+    return fold.start();
+  }
+  const acc = !reset && last !== undefined ? last.acc : fold.start();
+  for (const row of rows) {
+    fold.add(acc, row);
+  }
+  if (cursor !== last?.cursor) {
+    const bytes =
+      fold.isMatch === undefined
+        ? cursor.offset
+        : (!reset && last !== undefined ? last.bytes : 0) + matchedBytes;
+    reads.set(key, { acc, bytes, cursor }, bytes);
+  }
+  return acc;
+};
 
 /** A stamp-keyed, byte-bounded fold over the shared cursor reader; rows validate before the prior fold changes. */
 export function readAppended<T, F>(
@@ -103,22 +211,15 @@ export function readAppended<T, F>(
   start: () => F,
   add: (acc: F, row: T) => void
 ): F {
-  const key = `${path}\0${start}\0${add}`;
-  const last = reads.get(key) as { acc: F; cursor: FileCursor } | undefined;
-  const { cursor, reset, rows } = readLogSince(path, last?.cursor, schema);
-  if (!cursor) {
-    reads.delete(key);
-    return start();
-  }
-  const acc = !reset && last ? last.acc : start();
-  for (const row of rows) {
-    add(acc, row);
-  }
-  if (cursor !== last?.cursor) {
-    reads.set(key, { acc, cursor }, cursor.offset);
-  }
-  return acc;
+  return foldAppended(path, schema, { add, start });
 }
+
+/** A filtered `readAppended` fold that skips unmatched valid JSON lines before Zod validation and weighs only matched bytes. */
+export const readAppendedMatching = <T, F>(
+  path: string,
+  schema: z.ZodType<T>,
+  fold: AppendedMatchFold<T, F>
+): F => foldAppended(path, schema, fold);
 
 /** Durable cursor for a JSONL file: inode, birth time, complete-line byte offset, file stat, and tail digest before `offset`. */
 export interface FileCursor extends FileStamp {
@@ -175,7 +276,12 @@ export const readLogSince = <T>(
 const readLogWith = <T>(
   path: string,
   cursor: FileCursor | undefined,
-  rowOf: (text: string, at: number, fd: number) => T,
+  rowOf: (
+    text: string,
+    at: number,
+    fd: number,
+    byteLength: number
+  ) => T | typeof SKIP,
   onReset?: "replay" | "tail"
 ): LogRead<T> => {
   const st = statSync(path, { throwIfNoEntry: false });
@@ -204,7 +310,10 @@ const readLogWith = <T>(
         ? lastNewlineEnd(fd, s.size)
         : readLinesAt(fd, from, s.size, (at, bytes) => {
             if (bytes.length > 0) {
-              rows.push(rowOf(bytes.toString("utf8"), at, fd));
+              const row = rowOf(bytes.toString("utf8"), at, fd, bytes.length);
+              if (row !== SKIP) {
+                rows.push(row);
+              }
             }
           });
     const next: FileCursor = {

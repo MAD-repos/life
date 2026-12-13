@@ -415,13 +415,16 @@ export function dayRecordsOf(lines: ModelAnalysisResult[]) {
   const kept = new Map<string, DayRecordLine>();
   for (const reply of lines) {
     if (
-      reply.read === DAY_RECORD_READ &&
-      isPromptFamily(reply.madeBy.prompt, DAY_RECORD_PROMPT)
+      !(
+        reply.read === DAY_RECORD_READ &&
+        isPromptFamily(reply.madeBy.prompt, DAY_RECORD_PROMPT)
+      )
     ) {
-      const held = kept.get(reply.day);
-      if (!held || held.at < reply.at) {
-        kept.set(reply.day, reply);
-      }
+      continue;
+    }
+    const held = kept.get(reply.day);
+    if (!held || held.at < reply.at) {
+      kept.set(reply.day, reply);
     }
   }
   return kept;
@@ -438,6 +441,7 @@ export const readDayRecord = (date: string, where = READ_REPLIES) =>
           )
         ),
       ],
+      "day_record",
       where
     ).flat()
   ).get(date);

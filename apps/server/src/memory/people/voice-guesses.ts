@@ -28,7 +28,7 @@ import {
   voiceTokensOf,
 } from "../units/voice-units";
 import type { People } from "./read-people";
-import { readReplies, readRepliesOfMonths } from "./read-replies";
+import { readRepliesOfMonths, readRepliesOfRead } from "./read-replies";
 import { voicePersonOf } from "./who";
 
 // The voice guesses (docs/glossary.md, "voice guess"): what the voice naming stored (`memory/people/voice-naming.ts`), read as
@@ -188,7 +188,7 @@ export function readVoiceGuessesOfMonths(
   where = READ_REPLIES
 ) {
   return filterKnownGuesses(
-    newestOfFiles(readRepliesOfMonths(months, where)),
+    newestOfFiles(readRepliesOfMonths(months, "voice_naming", where)),
     people
   );
 }
@@ -202,7 +202,10 @@ export function voiceGuessesNow(
   people: Pick<People, "names" | "refOf">,
   where = READ_REPLIES
 ) {
-  return filterKnownGuesses(newestOfFiles(readReplies(where)), people);
+  return filterKnownGuesses(
+    newestOfFiles(readRepliesOfRead("voice_naming", where)),
+    people
+  );
 }
 
 /**
@@ -368,12 +371,94 @@ export function voiceGroupConsensusOf(
     : { kind: "conflict" };
 }
 
+const hasWantedVoice = (
+  line: ModelAnalysisResult,
+  wantedVoices: ReadonlySet<string>
+): boolean =>
+  line.messages.some(
+    (k) => k.includes(" voice:") && wantedVoices.has(voiceOfKey(k))
+  );
+
+const foldVoiceLine = (
+  line: ModelAnalysisResult,
+  wantedVoices: ReadonlySet<string>,
+  byTurn: Map<string, VoiceGuess>
+): void => {
+  for (const g of voiceGuessesOf(line)) {
+    if (wantedVoices.has(g.voice)) {
+      for (const key of g.keys) {
+        if ((byTurn.get(key)?.at ?? "") <= g.at) {
+          byTurn.set(key, g);
+        }
+      }
+    }
+  }
+};
+
+/** Deduplicates keeping each value's last occurrence so `Object.fromEntries` preserves original sequence precedence. */
+const dedupeLast = <T>(values: Iterable<T>): T[] => {
+  const kept = new Set<T>();
+  for (const v of values) {
+    if (kept.has(v)) {
+      kept.delete(v);
+    }
+    kept.add(v);
+  }
+  return [...kept];
+};
+
+/** Newest surviving unique guesses for `wantedVoices` only, avoiding full-month turn-key maps on queue reads. */
+const newestGuessesForVoices = (
+  files: readonly (readonly ModelAnalysisResult[])[],
+  wantedVoices: ReadonlySet<string>
+): VoiceGuess[] => {
+  if (wantedVoices.size === 0) {
+    return [];
+  }
+  const byTurn = new Map<string, VoiceGuess>();
+  for (const lines of files) {
+    for (const line of lines) {
+      if (hasWantedVoice(line, wantedVoices)) {
+        foldVoiceLine(line, wantedVoices, byTurn);
+      }
+    }
+  }
+  return dedupeLast(byTurn.values());
+};
+
 /**
  * Each queue item as a voice card reads it: with who the voice naming guessed its voices are (`consensus`, `guessed`, with why: `whys`, for
  * `voiceSuggestionOf`: `voiceGroupConsensusOf` over the newest guess of each of its turns, as stored) and the name the voice server gives each
  * of its person ids (`names`, `readVoiceNames`). Reads only the month files its voices' recordings can be filed under
  * (`readJobMonths`, with prior-month boundary buffer); throws when one cannot be read.
  */
+const canonicalizeGuesses = (
+  rawGuesses: readonly VoiceGuess[],
+  people?: Pick<People, "names" | "refOf">
+): VoiceGuess[] =>
+  rawGuesses.flatMap((g) => {
+    if (!people || g.person === "me" || NON_PERSON.has(g.person)) {
+      return [g];
+    }
+    const canonical = people.refOf(g.person);
+    if (!people.names.has(canonical)) {
+      return [];
+    }
+    return [canonical === g.person ? g : { ...g, person: canonical }];
+  });
+
+const itemWhysOf = (
+  voices: readonly { jobId: string; speakerLabel: string }[],
+  byVoice: ReadonlyMap<string, VoiceGuess[]>
+): Record<string, string> =>
+  Object.fromEntries(
+    voices.flatMap((v) =>
+      (byVoice.get(voiceKey(v.jobId, v.speakerLabel)) ?? []).flatMap((g) =>
+        isNamedGuess(g) && g.why ? [[guessRefOf(g.person), g.why] as const] : []
+      )
+    )
+  );
+
 export async function withVoiceGuesses<I extends NamingQueueItem>(
   items: readonly I[],
   where = READ_REPLIES,
@@ -384,23 +469,36 @@ export async function withVoiceGuesses<I extends NamingQueueItem>(
   people?: Pick<People, "names" | "refOf">
 ) {
   const jobs = [...new Set(items.flatMap((i) => i.voices.map((v) => v.jobId)))];
+  const wantedVoices = new Set(
+    items.flatMap((i) => i.voices.map((v) => voiceKey(v.jobId, v.speakerLabel)))
+  );
   const idsOf = (i: I) =>
     [i.personId, ...i.likely].filter((id): id is string => id !== null);
   const [rawGuesses, names] = await Promise.all([
     jobs.length > 0
       ? monthsOf(jobs).then((m) =>
-          newestOfFiles(readRepliesOfMonths(withPriorMonths(m), where))
+          newestGuessesForVoices(
+            readRepliesOfMonths(withPriorMonths(m), "voice_naming", where),
+            wantedVoices
+          )
         )
-      : new Map<string, VoiceGuess>(),
+      : Promise.resolve<VoiceGuess[]>([]),
     namesOf([...new Set(items.flatMap(idsOf))]),
   ]);
-  const guesses = people
-    ? filterKnownGuesses(new Map(rawGuesses), people)
-    : rawGuesses;
-  const guessValues = [...guesses.values()];
-  const byVoice = Map.groupBy(guessValues.filter(isNamedGuess), (g) => g.voice);
+  const byVoice = Map.groupBy(
+    canonicalizeGuesses(rawGuesses, people).filter(
+      (g) => g.confidence !== "weak" && g.person !== "unknown"
+    ),
+    (g) => g.voice
+  );
   return items.map((i) => {
-    const consensus = voiceGroupConsensusOf(guessValues, i.voices);
+    const voiceKeys = [
+      ...new Set(i.voices.map((v) => voiceKey(v.jobId, v.speakerLabel))),
+    ];
+    const consensus = voiceGroupConsensusOf(
+      voiceKeys.flatMap((k) => byVoice.get(k) ?? []),
+      i.voices
+    );
     return {
       ...i,
       consensus,
@@ -412,13 +510,7 @@ export async function withVoiceGuesses<I extends NamingQueueItem>(
       names: Object.fromEntries(
         idsOf(i).flatMap((id) => (names[id] ? [[id, names[id]]] : []))
       ),
-      whys: Object.fromEntries(
-        i.voices.flatMap((v) =>
-          (byVoice.get(voiceKey(v.jobId, v.speakerLabel)) ?? []).flatMap((g) =>
-            g.why ? [[guessRefOf(g.person), g.why] as const] : []
-          )
-        )
-      ),
+      whys: itemWhysOf(i.voices, byVoice),
     };
   });
 }

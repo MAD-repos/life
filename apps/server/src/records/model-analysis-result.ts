@@ -21,16 +21,19 @@ export const ARRIVAL_CONFIRM_READ = "arrival_confirm" as const;
 export const ARRIVAL_APPOINTMENT_READ = "arrival_appointment" as const;
 /** The read that writes a closed day's record the night after it (`memory/reads/day-records.ts`). */
 export const DAY_RECORD_READ = "day_record" as const;
+/** Every stored read discriminator (active and retired), for schema-faithful pre-filtering. */
+export const ALL_READ_NAMES = [
+  MENTIONS_READ,
+  ...RETIRED_MOVE_READS,
+  SUMMARY_READ,
+  VOICE_NAMING_READ,
+  ARRIVAL_TRIGGER_READ,
+  ARRIVAL_CONFIRM_READ,
+  ARRIVAL_APPOINTMENT_READ,
+  DAY_RECORD_READ,
+] as const;
 /** Every read whose replies are stored. */
-export type ReadName =
-  | typeof MENTIONS_READ
-  | (typeof RETIRED_MOVE_READS)[number]
-  | typeof SUMMARY_READ
-  | typeof VOICE_NAMING_READ
-  | typeof ARRIVAL_TRIGGER_READ
-  | typeof ARRIVAL_CONFIRM_READ
-  | typeof ARRIVAL_APPOINTMENT_READ
-  | typeof DAY_RECORD_READ;
+export type ReadName = (typeof ALL_READ_NAMES)[number];
 /** Every read a call still asks (`READS`, `memory/people/read-replies.ts`). */
 export type AskedRead = Exclude<
   ReadName,

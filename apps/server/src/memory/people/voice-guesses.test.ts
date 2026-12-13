@@ -1,5 +1,6 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, describe, expect, it, test } from "bun:test";
 import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setSettings, settings } from "../../core/settings";
@@ -622,4 +623,80 @@ test("a clip in the other occurrence of the same wall minute cannot take the con
     "Station"
   );
   expect(conversationOf([episode], voices, clip("01:12"))).toBeNull();
+});
+
+const SCOPED_DIGEST_LEN = 16;
+const SCOPED_WORDS = 10;
+
+const seedScopedVoices = (folder: string): NamingQueueItem => {
+  storeReply(
+    {
+      at: "2026-10-11T00:00:00.000Z",
+      madeBy: {
+        engine: "codex",
+        model: "test",
+        prompt: READS.mentions.prompt,
+        run: "r-other-read",
+      },
+      messages: ["whatsapp|1"],
+      promptDigest: "0".repeat(SCOPED_DIGEST_LEN),
+      read: "mentions",
+      reply: { exchanges: [] },
+      schemaVersion: 1,
+      starts: [0],
+    },
+    at(0),
+    folder
+  );
+  line(
+    [
+      entry({
+        lines: [1, 3],
+        person: "person:dana",
+        voice: "V1",
+        why: "intro",
+      }),
+      entry({ lines: [2], person: "person:other", voice: "V2", why: "other" }),
+    ],
+    "2026-10-11T01:00:00.000Z",
+    folder
+  );
+  return {
+    clips: [],
+    conversations: 1,
+    evidence: [],
+    id: "g1",
+    isLikely: false,
+    kind: "new_person",
+    likely: [],
+    name: "Dana",
+    personId: "lf-dana",
+    voices: [
+      { conversationId: "c1", jobId: "job-1", speakerLabel: "speaker_1" },
+    ],
+    words: SCOPED_WORDS,
+  };
+};
+
+describe("voice-guesses-ignores-unrelated-reads", () => {
+  it("ignores unrelated read kinds and other voices in the same month", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "vg-scoped-"));
+    try {
+      const item = seedScopedVoices(folder);
+      const [out] = await withVoiceGuesses(
+        [item],
+        folder,
+        () => Promise.resolve(["2026-10"]),
+        () => Promise.resolve({}),
+        people
+      );
+      expect([out?.consensus, out?.guessed, out?.whys]).toStrictEqual([
+        { confidence: "sure", kind: "person", person: "person:dana" },
+        ["person:dana"],
+        { "person:dana": "intro" },
+      ]);
+    } finally {
+      await rm(folder, { force: true, recursive: true });
+    }
+  });
 });

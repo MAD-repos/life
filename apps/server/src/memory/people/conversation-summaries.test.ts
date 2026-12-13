@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it, test } from "bun:test";
 import { existsSync, rmSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -25,6 +25,7 @@ import {
   currentSummaries,
   maxWordsOf,
   readConversationSummaryWork,
+  readSummaryValidationStamp,
   summaryLine,
 } from "./conversation-summaries";
 import { conversationSummaries } from "./conversation-summaries-writer";
@@ -504,4 +505,124 @@ test("voice-off-summary-no-store: stored summaries stay readable without opening
   } finally {
     setSettings({ sources: before });
   }
+});
+
+const STAMP_TURNS = 20;
+const STAMP_TEXT_LEN = 1000;
+const STAMP_BASE_MS = Date.parse("2026-10-10T10:00:00.000Z");
+
+const seedStampStore = (open: () => ReturnType<typeof openStore>): void => {
+  const store = open();
+  store.db.run("update feed_state set refolding = 0 where id = 1");
+  apply(
+    store,
+    pageFixture({
+      conversations: [conversation("c1")],
+      turns: Array.from({ length: STAMP_TURNS }, (_, t) => ({
+        ...turnFixture(
+          t,
+          new Date(STAMP_BASE_MS + t * MIN).toISOString(),
+          "p1",
+          "Dana",
+          "c1",
+          t % 2 === 0
+        ),
+        jobId: "job-stamp-1",
+      })),
+    }),
+    SEEN
+  );
+  store.db.close();
+  server?.close();
+  server = voiceServer({
+    "/conversations/c1": () => ({
+      latestRun: { result: { speakerIdentities: [] } },
+    }),
+    "/transcription-jobs/job-stamp-1/transcript": () => ({
+      turns: Array.from({ length: STAMP_TURNS }, (_, t) => ({
+        speakerId: t % 2 === 1 ? "speaker_1" : "speaker_0",
+        text: `turn ${t} ${"w".repeat(STAMP_TEXT_LEN)}`,
+      })),
+    }),
+  });
+};
+
+const applyStampPage = (
+  open: () => ReturnType<typeof openStore>,
+  page: ReturnType<typeof pageFixture>
+): void => {
+  const store = open();
+  apply(store, page, SEEN);
+  store.db.close();
+};
+
+const stampFollowupPages = (): [
+  ReturnType<typeof pageFixture>,
+  ReturnType<typeof pageFixture>,
+] => [
+  pageFixture({
+    conversations: [conversation("c2")],
+    cursor: "2",
+    turns: [
+      {
+        ...turnFixture(0, "2026-10-11T10:00:00.000Z", "p1", "Dana", "c2", true),
+        jobId: "job-stamp-2",
+      },
+    ],
+  }),
+  pageFixture({
+    conversations: [conversation("c1")],
+    cursor: "3",
+    turns: [
+      {
+        ...turnFixture(
+          1,
+          new Date(STAMP_BASE_MS + MIN).toISOString(),
+          "p2",
+          "Bram",
+          "c1",
+          false
+        ),
+        jobId: "job-stamp-1",
+      },
+    ],
+  }),
+];
+
+const collectStampTransitions = async (
+  open: () => ReturnType<typeof openStore>,
+  where: string
+): Promise<[number, boolean, boolean, unknown[]]> => {
+  const [newerPage, renamePage] = stampFollowupPages();
+  seedStampStore(open);
+  await run({ open, where }, () => SAID);
+  const before = readSummaryValidationStamp(where);
+  const initialCount = (await currentSummaries(undefined, where)).length;
+  applyStampPage(open, newerPage);
+  const afterNewer = readSummaryValidationStamp(where);
+  applyStampPage(open, renamePage);
+  return [
+    initialCount,
+    afterNewer === before,
+    readSummaryValidationStamp(where) !== before,
+    await currentSummaries(undefined, where),
+  ];
+};
+
+describe("summary-validation-stamp-ignores-newer-turns", () => {
+  it("keeps the summary stamp steady on newer turns and invalidates on edits at or before a summary", async () => {
+    const { file, cursor } = storeFiles();
+    const where = join(dir, "stamp-trial");
+    try {
+      expect(
+        await collectStampTransitions(() => openStore(), where)
+      ).toStrictEqual([1, true, true, []]);
+    } finally {
+      await Promise.all(
+        [file, `${file}-wal`, `${file}-shm`, cursor, where].map((p) =>
+          rm(p, { force: true, recursive: true })
+        )
+      );
+    }
+  });
 });

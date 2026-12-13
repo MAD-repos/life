@@ -62,11 +62,16 @@ export const liveUnits = (units: Pick<Unit, "drop" | "id">[]) =>
 /** A unit line as liveness reads it: its id and drop alone (the whole schema on every day's file was most of a read). */
 const UnitLiveness = Unit.pick({ drop: true, id: true }).strip();
 
-const liveIn = keptReader((path) => liveUnits(rowsOf(path, UnitLiveness)));
+// Bounded by both 16,384 day files (~45 years) and BoundedCache's 64 MB weight cap so multi-year histories don't thrash the default 512 cap.
+const LIVE_UNIT_DAYS_CAP = 16_384;
+const liveIn = keptReader(
+  (path) => [...liveUnits(rowsOf(path, UnitLiveness))],
+  LIVE_UNIT_DAYS_CAP
+);
 
 /** The live units (`liveUnits`), a day's file read again only once it changed (`keptReader`). */
 export const readLiveUnits = async () =>
-  new Set((await filesIn(UNITS)).flatMap((n) => [...liveIn(join(UNITS, n))]));
+  new Set((await filesIn(UNITS)).flatMap((n) => liveIn(join(UNITS, n))));
 
 /** The import step's judgments by conversation (`<source>:<id>`, a unit's key): the latest line for each wins. */
 export const readJudgments = (): ReadonlyMap<string, Imported> =>

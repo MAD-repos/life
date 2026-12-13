@@ -135,11 +135,10 @@ export async function nameVoicesOnArrival(
     return 0;
   }
   const asked = new Set(
-    readRepliesSince(held[0]?.turns[0]?.at ?? "", where)
-      .filter((l) => l.read === VOICE_NAMING_READ)
-      .flatMap((l) =>
-        l.messages.filter((k) => k.includes(" voice:")).map(voiceOfKey)
-      )
+    readRepliesSince(held[0]?.turns[0]?.at ?? "", VOICE_NAMING_READ, where)
+      .flatMap((l) => l.messages)
+      .filter((k) => k.includes(" voice:"))
+      .map(voiceOfKey)
   );
   const due: SpokenPart[][] = [];
   const dueRefs: string[] = [];
@@ -154,10 +153,11 @@ export async function nameVoicesOnArrival(
   for (const c of held) {
     // biome-ignore lint/performance/noAwaitInLoops: a few conversations, one fetch of words each
     const parts = await o.spoken(c.turns, people);
-    if (parts.length > 0 && (c.closed || isGroupDue(parts, queue, asked))) {
-      due.push(parts);
-      dueRefs.push(c.ref);
+    if (!(parts.length > 0 && (c.closed || isGroupDue(parts, queue, asked)))) {
+      continue;
     }
+    due.push(parts);
+    dueRefs.push(c.ref);
   }
   if (due.length === 0) {
     return finish(0);

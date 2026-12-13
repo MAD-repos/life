@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ModelAnalysisResult } from "../../records/model-analysis-result";
 import {
   READS,
   readConfirmedArrivals,
+  readRepliesOfRead,
   readReplyIndex,
   replyOf,
 } from "./read-replies";
@@ -530,5 +531,32 @@ describe("confirmation-window-preservation", (): void => {
     expect(
       readConfirmedArrivals("2026-12-01T00:03:00.000Z", where)
     ).toStrictEqual([]);
+  });
+});
+
+const writeRawReply = async (
+  name: string,
+  payload: string
+): Promise<string> => {
+  const where = join(dir, name);
+  await mkdir(where, { recursive: true });
+  await writeFile(join(where, "2026-10.jsonl"), `${payload}\n`);
+  return where;
+};
+
+const BAD_READ_NUM = 42;
+
+describe("read-replies-rejects-unknown-read", () => {
+  it("throws on unknown or non-string read discriminators instead of skipping them", async () => {
+    const typoDir = await writeRawReply(
+      "unknown-read-typo",
+      JSON.stringify({ read: "voice_namng" })
+    );
+    const nonStringDir = await writeRawReply(
+      "unknown-read-bad-type",
+      JSON.stringify({ read: BAD_READ_NUM })
+    );
+    expect(() => readRepliesOfRead("voice_naming", typoDir)).toThrow();
+    expect(() => readRepliesOfRead("voice_naming", nonStringDir)).toThrow();
   });
 });
