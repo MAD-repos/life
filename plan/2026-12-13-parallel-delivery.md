@@ -93,6 +93,8 @@ Stage protected environments only with approval. Before binding them verify revi
 
 Validate one x.y.z version before checkout and keychain access, and pass the same output to Windows, including uploads. The Windows compiler adds a fourth numeric component. No shipped tags or release records exist. Reject suffixes, quotes, extra lines and wrong event/ref pairs. Only manual main and push events for version tags qualify. A manual rehearsal must have no upload, publication or attestation. Keep the approval tied to the exact workflow revision.
 
+**D18 · 2026-12-13 · Staging** The manual and tag environments each have the approved reviewer, admin bypass disabled, one typed ref rule and all seven secret names. Repository copies remain. Approval of this rehearsal is not authorization to delete secrets or enable PR triggers. Check the signed manual run, including Windows, for no attestation or publication. If signing fails, hold releases and correct the environment without falling back to an unprotected ref.
+
 ## Implementation checkpoints after planning
 
 | Checkpoint                      | What must be true to advance                                                                                                                                                     |

@@ -218,6 +218,7 @@ const workflow = z
   .object({
     jobs: z.object({
       release: jobSchema.extend({
+        environment: z.string(),
         if: z.string(),
         outputs: z.object({ version: z.string() }),
       }),
@@ -234,7 +235,10 @@ const version = z
   .parse(release.steps[0]);
 describe("release-ref-boundary", () => {
   it("release-ref-boundary: validates once before credentials and shares the output with Windows", () => {
-    expect(version.id).toBe("version");
+    expect(release.environment).toBe(
+      "$" +
+        "{{ github.event_name == 'push' && 'release-tags' || 'release-manual' }}"
+    );
     expect(release.outputs.version).toBe(
       "$" + "{{ steps.version.outputs.version }}"
     );
