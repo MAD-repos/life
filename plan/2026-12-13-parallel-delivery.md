@@ -61,7 +61,7 @@ The [outside comparisons](../docs/research/2026-12-13-verification-and-merging/i
 - [x] M10 Make runner prerequisites portable · D08. Blocked by: M7. Second builder owns check.ts, slow-tests.ts, flaky-tests.ts, run-step.ts, check-scope.ts test selection and focused runner tests for portable temp paths, scheduling and process parsing.
 - [x] M11 Integrate the first batch and check deployment scope · D08. Blocked by: M8, M9, M10. Coordinator runs focused checks and verifies deployment scope.
 - [x] M12 Reconcile hosted CI policy and test the published runner on Ubuntu · D12. Blocked by: M11.
-- [ ] M13 Validate release refs and versions before signing · D14, D15. Blocked by: M12. Release workflow, release guide and script-helpers tests only. No settings or credential changes in this step. Check refs, credentials, manual inputs and no-publish behavior.
+- [x] M13 Validate release refs and versions before signing · D14, D15. Blocked by: M12. Release workflow, release guide and script-helpers tests only. No settings or credential changes in this step. Check refs, credentials, manual inputs and no-publish behavior.
 - [ ] M14 Protect workflow changes and prove release isolation · D15. Blocked by: M13 and owner authorization. Scope classifier, mirrored policy, hook and merge callers, scope tests, integration settings and denied-ref checks.
 - [ ] M15 Compare portable CI against required local checks · D06, D15. Blocked by: M14 for PR triggers. Portable workflow, shared gate inventory and runner tests. Compare exact trees and failures before proposing branch substitution.
 - [ ] M16 Serialize participating publishers · D04, D16. Blocked by: M13. tools/merge-pr.sh and new tools/push-main.sh for participating direct pushes, shared Git lock, builders guide and disposable Git tests.
@@ -96,6 +96,8 @@ Validate one x.y.z version before checkout and keychain access, and pass the sam
 **D18 · 2026-12-13 · Staging** The manual and tag environments each have the approved reviewer, admin bypass disabled, one typed ref rule and all seven secret names. Repository copies remain. Approval of this rehearsal is not authorization to delete secrets or enable PR triggers. Check the signed manual run, including Windows, for no attestation or publication. If signing fails, hold releases and correct the environment without falling back to an unprotected ref.
 
 **D19 · 2026-12-13 · Owner** Only the personal repository owner may update main. A separate update ruleset permits only the repository admin role. The sole administrator is the owner. Preserve the independent no-force and no-deletion rules with no bypass. A process using owner credentials has owner access. A separate builder identity must publish through the owner-controlled path. Revisit the admin exception before any ownership or role change.
+
+**D20 · 2026-12-13 · Release review** Independent review passed the ref, version, environment and publication guards. The manual path still inherits tag-job token permissions. Keep it limited to reviewed main with owner approval. A successful rehearsal alone does not prove repository secrets are inaccessible to other jobs.
 
 ## Implementation checkpoints after planning
 
