@@ -573,3 +573,30 @@ describe("payment-deleted-whatsapp-account-blocked: plan, gathered, edits and ex
     });
   });
 });
+
+describe("payment-deleted-whatsapp-account-blocked: account bic", () => {
+  it("blocks and strips unverified numeric account numbers in account.bic while allowing real BIC codes", async () => {
+    await withEnv(() => {
+      const liveRef = seedMsg("M_BIC_LIVE", `Account ${NEW_ACCOUNT}`);
+      const bicCard = {
+        context: `Pay supplier ([msg](life:${liveRef})).`,
+        doneSeenBy: "payment",
+        needs: [{ bic: "9876543210", kind: "account", number: NEW_ACCOUNT }],
+      };
+      const validBicCard = {
+        context: `Pay supplier ([msg](life:${liveRef})).`,
+        doneSeenBy: "payment",
+        needs: [{ bic: "KASITHBK", kind: "account", number: NEW_ACCOUNT }],
+      };
+      expect({
+        bicProblem: readPaymentEvidenceProblem(bicCard),
+        bicSanitizedNeeds: withoutUnsafePaymentDetails(bicCard).needs.length,
+        validBicProblem: readPaymentEvidenceProblem(validBicCard),
+      }).toStrictEqual({
+        bicProblem: expect.stringContaining("9876543210"),
+        bicSanitizedNeeds: 0,
+        validBicProblem: undefined,
+      });
+    });
+  });
+});

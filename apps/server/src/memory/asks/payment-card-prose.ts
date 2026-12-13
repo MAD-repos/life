@@ -6,6 +6,7 @@ const REDACTED_DETAIL = "[payment details removed]";
 
 interface PaymentAccountNeed {
   bank?: string;
+  bic?: string;
   holder?: string;
   holderLocalScript?: string;
   kind: "account";
@@ -137,7 +138,7 @@ const planAndEditsProseOf = (card: PaymentEvidenceCard): string[] =>
 /** Extra owner-visible prose fields carried by a need (`account` bank/holder/local script, `qr.source`, or other need labels). */
 const needExtraProseOf = (need: PaymentCardNeed): string[] => {
   if (isAccountNeed(need)) {
-    return [need.bank, need.holder, need.holderLocalScript].filter(
+    return [need.bank, need.bic, need.holder, need.holderLocalScript].filter(
       isNonEmptyString
     );
   }
