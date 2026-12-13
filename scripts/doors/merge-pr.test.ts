@@ -4,22 +4,84 @@ import { execGhWithRetry, isRateLimitError } from "./door-helpers";
 import type { PrMergeInput } from "./merge-pr";
 import { checkPrForMerge, isOpenIssueJson } from "./merge-pr";
 
+const SHORT_LEN = 12;
+const BASE = "1111111111111111111111111111111111111111";
 const HEAD = "abcdef1234567890abcdef1234567890abcdef12";
+const OTHER_SHA = "2222222222222222222222222222222222222222";
 const ALL_OPEN = () => true;
-const validBody = (before = "", verdictExtra = "") =>
-  `${before ? `${before}\n\n` : ""}Summary.\n\n## Debt verdict\nReviewed-by: a/b\nPlan: matched\nHead: abcdef123456\nVerdict: debt reduced\n${verdictExtra}`;
-const check = (
-  body: string,
-  opts: Partial<Omit<PrMergeInput, "body" | "headRefOid">> = {}
-) =>
+const BUILDER_SESSION = "95406a13-dbd4-4b79-9c05-58847cc196aa";
+const REVIEWER_SESSION = "614fcdc4-7585-48d2-9e63-f7bdb8f8676d";
+
+const DEFAULT_COMMITS = [
+  {
+    message: `Implement change\n\nAgent-Model: openai/gpt-6.3-astra (effort: medium)\nAgent-Thread: ${BUILDER_SESSION} (Build PR)\nAgent-Step: build`,
+    sha: HEAD,
+  },
+];
+
+const OMIT = Symbol("omit");
+type FieldOpt = string | typeof OMIT;
+
+interface ReviewOverrides {
+  checks?: FieldOpt;
+  coverage?: FieldOpt;
+  result?: FieldOpt;
+  reviewedBase?: FieldOpt;
+  reviewedHead?: FieldOpt;
+  reviewedTarget?: FieldOpt;
+  reviewer?: FieldOpt;
+  reviewerSession?: FieldOpt;
+  targetRef?: FieldOpt;
+}
+
+const validReview = (overrides: ReviewOverrides = {}, extra = ""): string => {
+  const entries: [string, FieldOpt][] = [
+    ["Reviewer", overrides.reviewer ?? "openai/gpt-6.3-astra"],
+    ["Reviewer session", overrides.reviewerSession ?? REVIEWER_SESSION],
+    ["Target ref", overrides.targetRef ?? "origin/main"],
+    ["Reviewed target", overrides.reviewedTarget ?? `origin/main ${BASE}`],
+    ["Reviewed base", overrides.reviewedBase ?? BASE],
+    ["Reviewed head", overrides.reviewedHead ?? HEAD],
+    [
+      "Checks",
+      overrides.checks ??
+        "bun test scripts/doors/merge-pr.test.ts (pass); bun run check (0 failed)",
+    ],
+    [
+      "Coverage / Gaps",
+      overrides.coverage ?? "full diff + callers/tests checked; no gaps",
+    ],
+    ["Result", overrides.result ?? "clear"],
+  ];
+  return [
+    "## Focused review",
+    ...entries
+      .filter((entry): entry is [string, string] => entry[1] !== OMIT)
+      .map(([name, value]) => `${name}: ${value}`),
+    ...(extra ? [extra] : []),
+  ].join("\n");
+};
+
+const validBody = (
+  before = "",
+  overrides: ReviewOverrides = {},
+  extra = ""
+): string =>
+  `${before ? `${before}\n\n` : ""}Summary.\n\n${validReview(overrides, extra)}\n`;
+
+const check = (body: string, opts: Partial<Omit<PrMergeInput, "body">> = {}) =>
   checkPrForMerge({
+    baseOid: opts.baseOid ?? BASE,
+    baseRefName: opts.baseRefName ?? "main",
     body,
+    builderCommits:
+      "builderCommits" in opts ? opts.builderCommits : DEFAULT_COMMITS,
     closingIssues: opts.closingIssues,
-    commitsAfter: opts.commitsAfter,
     files: opts.files ?? ["apps/server/src/a.ts"],
-    headRefOid: HEAD,
+    headRefOid: opts.headRefOid ?? HEAD,
     isOpenIssue: opts.isOpenIssue ?? ALL_OPEN,
     issueBody: opts.issueBody,
+    mergeBaseOid: opts.mergeBaseOid ?? BASE,
     retiringIssues: opts.retiringIssues,
     title: opts.title,
   });
@@ -32,94 +94,117 @@ describe("merge-door-mixed-fences", () => {
       })[0]
     ).toContain("has unticked checkboxes");
   });
-  it("merge-door-mixed-fences: an unfinished block cannot hide a required fix", () => {
+  it("merge-door-mixed-fences: an unfinished block cannot hide review or deferral text", () => {
     for (const fence of ["~~~", "```"]) {
-      expect(check(validBody("", `${fence}\nFix now: repair`))).toContain(
-        "Unclosed Markdown fence in PR body"
-      );
+      expect(
+        check(validBody("", {}, `${fence}\nFollow-up: unlinked`))
+      ).toContain("Unclosed Markdown fence in PR body");
     }
   });
 });
 
-// Regression case: epic-guards-merge-verdict
-test("verdict passes when valid or pasted from verdict-review; non-production skips verdict", () => {
-  expect(check(validBody())).toEqual([]);
-  for (const file of [
-    ".githooks/pre-push",
-    "tools/merge-pr.sh",
-    "tools/push-main.sh",
-    "scripts/doors/merge-pr.ts",
-    "scripts/doors/door-helpers.ts",
-    "scripts/doors/merge-trace.ts",
-    "scripts/gates/baselines.ts",
-    "scripts/gates/check-trees.ts",
-    "scripts/gates/exemptions.ts",
-    "scripts/gates/retiring.ts",
-    "scripts/doors/publication.py",
-    ".github/workflows/release.yml",
-    ".github/actions/build/action.yml",
-    "scripts/release/release.ts",
-  ]) {
-    expect(check("Docs and tooling", { files: ["README.md", file] })).toContain(
-      "missing ## Debt verdict section in PR body"
-    );
-  }
-  const pasted = [
-    "Part of #2881",
-    "## Debt verdict",
-    "## Fix now",
-    "none",
-    "## Track as debt issue",
-    "1. **Bridge stays** (`carry.ts:10`): needed by E2.",
-    "Reviewed-by: anthropic/claude-opus-5-5",
-    "Head: abcdef123456",
-    "Epic: #2881 open: E2",
-    "Plan: matched",
-    "Compound: next step: leftover: prose in verdict is not scanned",
-    "Verdict: debt added",
-    "Tracked issues: #2901",
-  ].join("\n");
-  expect(check(pasted, { isOpenIssue: (id) => id === "2901" })).toEqual([]);
-  expect(
-    check("Updated mockups.", {
-      files: ["docs/design/home/v1.html", "assets/brand/tokens.css"],
-    })
-  ).toEqual([]);
-  expect(
-    check("Updated workflow and gating scripts.", {
-      files: [
-        "AGENTS.md",
-        ".githooks/pre-commit",
-        ".claude/rules/agent-service.md",
-      ],
-    })
-  ).toEqual([]);
-  expect(
-    isOpenIssueJson('{"state":"OPEN","url":"https://github.com/o/r/issues/1"}')
-  ).toBe(true);
-  expect(
-    isOpenIssueJson(
-      '{"state":"open","url":"https://api.github.com/repos/o/r/issues/1"}'
-    )
-  ).toBe(true);
-  expect(
-    isOpenIssueJson(
-      '{"state":"open","url":"https://api.github.com/repos/o/r/issues/1","pull_request":{"url":"https://api.github.com/repos/o/r/pulls/1"}}'
-    )
-  ).toBe(false);
-  expect(
-    isOpenIssueJson('{"state":"OPEN","url":"https://github.com/o/r/pull/1"}')
-  ).toBe(false);
-  expect(
-    isOpenIssueJson(
-      '{"state":"CLOSED","url":"https://github.com/o/r/issues/1"}'
-    )
-  ).toBe(false);
-  expect(
-    isOpenIssueJson(
-      '{"state":"closed","url":"https://api.github.com/repos/o/r/issues/1"}'
-    )
-  ).toBe(false);
+describe("focused review", () => {
+  // Regression case: epic-guards-merge-verdict
+  it("passes when complete and independent; same model OK; non-production skips review", () => {
+    expect(check(validBody())).toEqual([]);
+    expect(
+      check(
+        validBody("", {
+          reviewedTarget: `main@${BASE}`,
+          targetRef: "main",
+        })
+      )
+    ).toEqual([]);
+    expect(
+      check(
+        validBody("", {
+          reviewedTarget: `refs/heads/main (${BASE})`,
+          targetRef: "refs/heads/main",
+        })
+      )
+    ).toEqual([]);
+    expect(
+      check(validBody(), {
+        builderCommits: [
+          {
+            message: `First\n\nAgent-Thread: ${BUILDER_SESSION}`,
+            sha: OTHER_SHA,
+          },
+          {
+            message: "Second\n\nAgent-Session: codex:builder-second-222222",
+            sha: HEAD,
+          },
+        ],
+      })
+    ).toEqual([]);
+    expect(
+      check("Updated mockups.", {
+        files: ["docs/design/home/v1.html", "assets/brand/tokens.css"],
+      })
+    ).toEqual([]);
+    expect(
+      check("Updated workflow and gating scripts.", {
+        files: [
+          "AGENTS.md",
+          ".githooks/pre-commit",
+          ".claude/rules/agent-service.md",
+        ],
+      })
+    ).toEqual([]);
+  });
+});
+
+describe("release-protected paths and issue json", () => {
+  it("requires focused review for release-protected paths and parses open issue JSON", () => {
+    for (const file of [
+      ".githooks/pre-push",
+      "tools/merge-pr.sh",
+      "tools/push-main.sh",
+      "scripts/doors/merge-pr.ts",
+      "scripts/doors/door-helpers.ts",
+      "scripts/doors/merge-trace.ts",
+      "scripts/gates/baselines.ts",
+      "scripts/gates/check-trees.ts",
+      "scripts/gates/exemptions.ts",
+      "scripts/gates/retiring.ts",
+      "scripts/doors/publication.py",
+      ".github/workflows/release.yml",
+      ".github/actions/build/action.yml",
+      "scripts/release/release.ts",
+    ]) {
+      expect(
+        check("Docs and tooling", { files: ["README.md", file] })
+      ).toContain("missing ## Focused review section in PR body");
+    }
+    expect(
+      isOpenIssueJson(
+        '{"state":"OPEN","url":"https://github.com/o/r/issues/1"}'
+      )
+    ).toBe(true);
+    expect(
+      isOpenIssueJson(
+        '{"state":"open","url":"https://api.github.com/repos/o/r/issues/1"}'
+      )
+    ).toBe(true);
+    expect(
+      isOpenIssueJson(
+        '{"state":"open","url":"https://api.github.com/repos/o/r/issues/1","pull_request":{"url":"https://api.github.com/repos/o/r/pulls/1"}}'
+      )
+    ).toBe(false);
+    expect(
+      isOpenIssueJson('{"state":"OPEN","url":"https://github.com/o/r/pull/1"}')
+    ).toBe(false);
+    expect(
+      isOpenIssueJson(
+        '{"state":"CLOSED","url":"https://github.com/o/r/issues/1"}'
+      )
+    ).toBe(false);
+    expect(
+      isOpenIssueJson(
+        '{"state":"closed","url":"https://api.github.com/repos/o/r/issues/1"}'
+      )
+    ).toBe(false);
+  });
 });
 
 test("gh retry handles rate limits with backoff and skips plain 403/404", () => {
@@ -166,63 +251,208 @@ test("gh retry handles rate limits with backoff and skips plain 403/404", () => 
 test("--ignore-base is refused without --check-only", () => {
   const res = Bun.spawnSync(
     ["bun", "scripts/doors/merge-pr.ts", "7", "--ignore-base"],
-    {
-      stderr: "pipe",
-      stdout: "pipe",
-    }
+    { stderr: "pipe", stdout: "pipe" }
   );
   expect(res.exitCode).toBe(2);
   expect(res.stderr.toString()).toContain("--check-only");
 });
 
-test("verdict refuses missing fields, stale head, or untracked debt added / Track items", () => {
-  const cases: [string, string][] = [
-    ["PASS / LGTM", "missing ## Debt verdict"],
-    [
-      "## Debt verdict\nPlan: matched\nHead: abcdef123456\nVerdict: debt reduced",
-      "Reviewed-by",
-    ],
-    [
-      "## Debt verdict\nReviewed-by: a/b\nHead: abcdef123456\nVerdict: debt reduced",
-      "Plan:",
-    ],
-    [
-      "## Debt verdict\nReviewed-by: a/b\nPlan: matched\nHead: abcdef123456",
-      "Verdict:",
-    ],
-    [
-      "## Debt verdict\nReviewed-by: a/b\nPlan: matched\nVerdict: debt reduced\nHead: 111111111111",
-      "!= PR head",
-    ],
-    [
-      "## Debt verdict\nReviewed-by: a/b\nPlan: matched\nVerdict: debt reduced",
-      "Head: <sha>",
-    ],
-    [
-      "## Debt verdict\nReviewed-by: a/b\nPlan: matched\nHead: abcdef123456\nVerdict: debt added",
-      "Tracked issues: #N",
-    ],
-    [
-      "## Debt verdict\n### Track as debt issue\n- bridge stays\nReviewed-by: a/b\nPlan: matched\nHead: abcdef123456\nVerdict: debt reduced",
-      "Tracked issues: #N",
-    ],
-    [
-      "## Debt verdict\nReviewed-by: a/b\nPlan: matched\nHead: abcdef123456\nVerdict: debt added\nTracked issues: none",
-      "must cite an open tracking issue",
-    ],
-  ];
-  for (const [body, expected] of cases) {
-    expect(check(body)[0]).toContain(expected);
-  }
-  const withEpic = check(
-    "Part of #2881\n## Debt verdict\nReviewed-by: a/b\nPlan: matched\nHead: abcdef123456\nVerdict: debt added\nTracked issues: #2901, #2881",
-    { isOpenIssue: (id) => id === "2901" }
-  );
-  expect(withEpic[0]).toContain("cites parent epic #2881");
+describe("focused review rejections", () => {
+  it("refuses legacy verdicts and missing or duplicate sections and fields", () => {
+    const legacyOnly = `## Debt verdict\nReviewed-by: a/b\nPlan: matched\nHead: ${HEAD}\nVerdict: debt reduced\n`;
+    const cases: [string, string][] = [
+      ["PASS / LGTM", "missing ## Focused review"],
+      [legacyOnly, "missing ## Focused review"],
+      [
+        `${validReview()}\n\n${validReview()}`,
+        "multiple ## Focused review sections",
+      ],
+      [
+        validBody().replace("## Focused review", "## Focused review (round 1)"),
+        "heading must be exact",
+      ],
+      [validBody("", {}, "Result: blocked"), "duplicate `Result:` fields"],
+      [validBody("", { reviewer: OMIT }), "must contain `Reviewer:`"],
+      [
+        validBody("", { reviewerSession: OMIT }),
+        "must contain `Reviewer session:`",
+      ],
+      [validBody("", { targetRef: OMIT }), "must contain `Target ref:`"],
+      [
+        validBody("", { reviewedTarget: OMIT }),
+        "must contain `Reviewed target:`",
+      ],
+      [validBody("", { reviewedBase: OMIT }), "must contain `Reviewed base:`"],
+      [validBody("", { reviewedHead: OMIT }), "must contain `Reviewed head:`"],
+      [validBody("", { checks: OMIT }), "must contain `Checks:`"],
+      [validBody("", { coverage: OMIT }), "must contain `Coverage / Gaps:`"],
+      [validBody("", { result: OMIT }), "must contain `Result:`"],
+    ];
+    for (const [body, expected] of cases) {
+      expect(check(body).join("\n")).toContain(expected);
+    }
+  });
+
+  it("refuses stale, short, wrong or unresolved target, base and head refs", () => {
+    const cases: [string, string][] = [
+      [validBody("", { targetRef: "develop" }), "does not match PR target"],
+      [
+        validBody("", {
+          reviewedTarget: `origin/main ${BASE.slice(0, SHORT_LEN)}`,
+        }),
+        "<40-char tip SHA>",
+      ],
+      [
+        validBody("", { reviewedTarget: `develop ${BASE}` }),
+        "does not match PR target",
+      ],
+      [
+        validBody("", { reviewedTarget: `origin/main ${OTHER_SHA}` }),
+        "target moved",
+      ],
+      [
+        validBody("", { reviewedBase: BASE.slice(0, SHORT_LEN) }),
+        "full 40-char merge-base SHA",
+      ],
+      [validBody("", { reviewedBase: OTHER_SHA }), "base moved"],
+      [
+        validBody("", { reviewedHead: HEAD.slice(0, SHORT_LEN) }),
+        "full 40-char head SHA",
+      ],
+      [validBody("", { reviewedHead: OTHER_SHA }), "head changed"],
+    ];
+    for (const [body, expected] of cases) {
+      expect(check(body).join("\n")).toContain(expected);
+    }
+    expect(check(validBody(), { mergeBaseOid: "" }).join("\n")).toContain(
+      "could not resolve full 40-char merge-base SHA"
+    );
+  });
+
+  it("refuses placeholders, non-concrete checks, incomplete coverage and blocked results", () => {
+    const cases: [string, string][] = [
+      [
+        validBody("", { reviewer: "<provider>/<model>" }),
+        "`Reviewer:` must be",
+      ],
+      [validBody("", { reviewer: "claude" }), "`Reviewer:` must be"],
+      [
+        validBody("", { reviewerSession: "self" }),
+        "non-placeholder session ID",
+      ],
+      [
+        validBody("", { reviewerSession: "<id>" }),
+        "non-placeholder session ID",
+      ],
+      [validBody("", { checks: "pass" }), "concrete checks"],
+      [validBody("", { checks: "LGTM" }), "concrete checks"],
+      [validBody("", { checks: "TBD" }), "unresolved, skipped or failing"],
+      [
+        validBody("", { checks: "bun test failed" }),
+        "unresolved, skipped or failing",
+      ],
+      [
+        validBody("", { checks: "bun test passed; missing target proof" }),
+        "unresolved, skipped or failing",
+      ],
+      [
+        validBody("", { coverage: "full diff checked; no gaps" }),
+        "is incomplete",
+      ],
+      [
+        validBody("", { coverage: "full diff + callers/tests checked" }),
+        "no gaps",
+      ],
+      [
+        validBody("", {
+          coverage: "full diff + callers/tests checked; gaps: missed sweep",
+        }),
+        "unresolved gaps",
+      ],
+      [
+        validBody("", {
+          coverage: "partial diff + callers/tests checked; no gaps",
+        }),
+        "is incomplete",
+      ],
+      [validBody("", { result: "blocked" }), "must be `clear`"],
+      [validBody("", { result: "clear (with caveats)" }), "must be `clear`"],
+      [validBody("", {}, "P1: broken check"), "unresolved blocking finding"],
+    ];
+    for (const [body, expected] of cases) {
+      expect(check(body).join("\n")).toContain(expected);
+    }
+  });
+});
+
+describe("reviewer session independence", () => {
+  it("checks reviewer session independence against all base..head builder trailers", () => {
+    expect(
+      check(
+        validBody("", {
+          reviewer: "anthropic/claude-opus-4-6",
+          reviewerSession: BUILDER_SESSION,
+        })
+      ).join("\n")
+    ).toContain("matches builder commit");
+    expect(
+      check(validBody("", { reviewerSession: `t3:${BUILDER_SESSION}` })).join(
+        "\n"
+      )
+    ).toContain("matches builder commit");
+
+    const earlierId =
+      "65c98bfe6db26d6aea0d61545934c5ecd204bd60d8236d4bd521a45390ca35d1";
+    expect(
+      check(validBody("", { reviewerSession: earlierId }), {
+        builderCommits: [
+          {
+            message: `Earlier build\n\nAgent-Thread: mcp:launch:${earlierId} (CI speedup)\nAgent-Step: build`,
+            sha: OTHER_SHA,
+          },
+          {
+            message: `Later fix\n\nAgent-Thread: ${BUILDER_SESSION}\nAgent-Step: fix-1`,
+            sha: HEAD,
+          },
+        ],
+      }).join("\n")
+    ).toContain("matches builder commit");
+  });
+
+  it("refuses missing, invalid or unreadable builder trailers", () => {
+    expect(
+      check(validBody(), {
+        builderCommits: [
+          ...DEFAULT_COMMITS,
+          { message: "Sneaky unattributed commit", sha: OTHER_SHA },
+        ],
+      }).join("\n")
+    ).toContain("lacks builder session trailer");
+    expect(
+      check(validBody(), {
+        builderCommits: [
+          { message: `Agent-Thread: ${BUILDER_SESSION}`, sha: HEAD },
+        ],
+      }).join("\n")
+    ).toContain("lacks builder session trailer");
+    expect(
+      check(validBody(), {
+        builderCommits: [
+          { message: "Commit\n\nAgent-Thread: unknown", sha: HEAD },
+        ],
+      }).join("\n")
+    ).toContain("invalid builder session trailer");
+    expect(
+      check(validBody(), { builderCommits: undefined }).join("\n")
+    ).toContain("could not read commits");
+    expect(check(validBody(), { builderCommits: [] }).join("\n")).toContain(
+      "no commits in base..head"
+    );
+  });
 });
 
 // Regression case: epic-guards-unlinked-deferral
-test("deferral labels require open non-epic issues; ordinary prose passes", () => {
+test("follow-ups need no ticket, but claimed trackers must be valid", () => {
   for (const label of [
     "Follow-up: x",
     "Follow up: x",
@@ -237,7 +467,7 @@ test("deferral labels require open non-epic issues; ordinary prose passes", () =
     "Next step: x",
     "Next steps: x",
   ]) {
-    expect(check(validBody(label))[0]).toContain("without a tracking issue");
+    expect(check(validBody(label))).toEqual([]);
   }
   expect(
     check(
@@ -250,6 +480,12 @@ test("deferral labels require open non-epic issues; ordinary prose passes", () =
   expect(
     check(validBody("Follow-up: x (#2901)"), { isOpenIssue: () => false })[0]
   ).toContain("not an open issue");
+  expect(
+    check(
+      validBody("Follow-up: https://board.madworks.ai/life/issue/LIFE-247"),
+      { isOpenIssue: () => false }
+    )
+  ).toEqual([]);
 });
 
 test("every closing form is guarded, and an unreadable closed issue refuses", () => {
@@ -278,7 +514,7 @@ test("closing keywords refuse guarded epics, count as parent refs, and retiring 
     });
     expect(boxErr).toHaveLength(2);
     expect(boxErr[0]).toContain("has unticked checkboxes");
-    expect(boxErr[1]).toContain("without a tracking issue");
+    expect(boxErr[1]).toContain("cites parent epic");
     expect(
       check(validBody(kw), { retiringIssues: new Set([2881]) })[0]
     ).toContain("scripts/gates/retiring.json");
@@ -322,41 +558,4 @@ test("closing keywords refuse guarded epics, count as parent refs, and retiring 
       ALL_OPEN
     ).errors[0]
   ).toContain("was deleted");
-});
-
-test("fix commits after the reviewed head pass once listed; anything else needs a new verdict", () => {
-  const stale = (fixes: string) =>
-    `Summary.\n\n## Debt verdict\nReviewed-by: a/b\nPlan: matched\nHead: 111111111111\nVerdict: debt reduced\nFixes after review: ${fixes}`;
-  const fix = "fix lint\n\nAgent-Model: a/b\nAgent-Step: fix-1";
-  const reviewFix = "typo\n\nAgent-Step: review-fix";
-  expect(
-    check(stale("lint"), { commitsAfter: () => [fix, reviewFix] })
-  ).toEqual([]);
-  // [] = the reviewed head after a clean rebase, nothing since.
-  expect(check(stale("none"), { commitsAfter: () => [] })).toEqual([]);
-  for (const [fixes, commitsAfter] of [
-    ["lint", () => [fix, "new feature\n\nAgent-Step: build"]],
-    ["none", () => [fix]],
-    ["lint", () => null],
-  ] as const) {
-    expect(check(stale(fixes), { commitsAfter })[0]).toContain(
-      "Head (111111111111) != PR head"
-    );
-  }
-});
-
-test("a board.madworks.ai debt item counts as a tracking issue", () => {
-  const body = validBody(
-    "",
-    "## Track as debt issue\n- Split the parser (`a.ts:3`)\nTracked issues: https://board.madworks.ai/life/issue/LIFE-247"
-  );
-  expect(check(body, { isOpenIssue: () => false })).toEqual([]);
-  expect(
-    check(
-      validBody(
-        "",
-        "## Track as debt issue\n- Split the parser\nTracked issues: none"
-      )
-    )[0]
-  ).toContain("must cite an open tracking issue");
 });

@@ -33,17 +33,20 @@ describe("closure-sweep", (): void => {
     ]);
   });
 
-  it("ignore fenced verdicts and exempt tooling, fetch files only for candidates", (): void => {
+  it("ignore fenced reviews, accept focused or historical debt reviews and exempt tooling", (): void => {
     const warnings = closureWarnings(
       {
         issues: [],
         merged: [
           {
-            body: ["```", "## Debt verdict", "example", "```"].join("\n"),
+            body: ["```", "## Focused review", "Result: clear", "```"].join(
+              "\n"
+            ),
             number: 1,
           },
           { body: "", number: 2 },
           { body: "## Debt verdict\nVerdict: debt reduced", number: 3 },
+          { body: "## Focused review\nResult: clear", number: 4 },
         ],
       },
       [],
@@ -53,7 +56,7 @@ describe("closure-sweep", (): void => {
       (pr: number): string[] =>
         pr === 2 ? ["tools/sweep.sh"] : ["apps/server/src/example.ts"]
     );
-    expect(warnings).toStrictEqual(["PR #1 · missing debt verdict"]);
+    expect(warnings).toStrictEqual(["PR #1 · missing focused review"]);
   });
 });
 

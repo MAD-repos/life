@@ -51,14 +51,28 @@ if [ -s "$ST/history.jsonl" ]; then
   jq -s --argjson s "$since" '[.[] | select(.at >= $s)] | if length == 0 then empty else
     "  last 24h: \(length) runs, max wait \([.[].wait_s]|max)s, avg wait \(([.[].wait_s]|add/length)|floor)s, failed \([.[]|select(.rc!=0)]|length)" end' -r "$ST/history.jsonl" 2>/dev/null
 fi
-echo "== debt issues open: $(cd ~/Work/life && gh issue list --label debt --state open --limit 500 --json number -q length) (cap 80)"
 echo "== merge trace: commits on main neither the door nor a checked push brought in"
 (cd ~/Work/life && bun scripts/doors/merge-trace.ts --ref origin/main)
 echo "== open PRs"
 cd ~/Work/life && gh pr list --state open --json number,title,mergeable,headRefOid,body,updatedAt --limit 40 |
-  jq -r '.[] | [.number, .mergeable, ((.body|[split("\n")[]|select(startswith("Verdict: "))][0]) // "NO VERDICT"),
-    .headRefOid, .updatedAt[11:16], .title[0:45]] | @tsv' |
+  jq -r '
+    def review_status:
+      (reduce ((. // "") | gsub("\r"; "") | split("\n"))[] as $line
+        ({fence: null, out: []};
+          .fence as $f |
+          if $f != null then
+            if ($line | test("^\\s*" + $f + "\\s*$")) then .fence = null else . end
+          elif ($line | test("^\\s*(`{3,}(?![^`]*`)|~{3,})")) then
+            .fence = ($line | capture("^\\s*(?<f>`{3,}|~{3,})").f)
+          else .out += [$line] end) | .out) as $lines |
+      ([$lines[] | select(test("^\\s*(?:(?:[-*+]|\\d+\\.)\\s+)?(?:\\*\\*)?Result(?:\\*\\*)?:[ \\t]*"))][0]
+        | if . then sub("^\\s*(?:(?:[-*+]|\\d+\\.)\\s+)?(?:\\*\\*)?Result(?:\\*\\*)?:[ \\t]*"; "review: ") else null end) //
+      ([$lines[] | select(test("^\\s*(?:(?:[-*+]|\\d+\\.)\\s+)?(?:\\*\\*)?Verdict(?:\\*\\*)?:[ \\t]*"))][0]
+        | if . then sub("^\\s*(?:(?:[-*+]|\\d+\\.)\\s+)?(?:\\*\\*)?Verdict(?:\\*\\*)?:[ \\t]*"; "legacy: ") else null end) //
+      "NO REVIEW";
+    .[] | [.number, .mergeable, (.body | review_status),
+      .headRefOid, .updatedAt[11:16], .title[0:45]] | @tsv' |
   while IFS=$'\t' read -r n m v h u t; do
     b=""; [ -f "$ST/blocked/$n" ] && [ "$(cat "$ST/blocked/$n")" = "$h" ] && b=" HELD(failed train)"
-    printf '  #%s %-11s %-22s upd %s%s  %s\n' "$n" "$m" "${v#Verdict: }" "$u" "$b" "$t"
+    printf '  #%s %-11s %-22s upd %s%s  %s\n' "$n" "$m" "$v" "$u" "$b" "$t"
   done

@@ -12,10 +12,10 @@ import {
   baseFetchOf,
   readPrFiles,
   readRepository,
+  reviewSectionOf,
   runGhOrExit,
   runOrExit,
   unfencedLines,
-  verdictSectionOf,
 } from "./door-helpers";
 
 interface Closed {
@@ -40,15 +40,16 @@ const closureWarnings = (
     return errors.map((error: string): string => `Issue #${number} · ${error}`);
   });
   for (const pr of merged) {
-    const { verdict } = verdictSectionOf(unfencedLines(pr.body));
+    // Historical audit: accept both current ## Focused review and historical ## Debt verdict on already-merged PRs.
+    const { lines } = reviewSectionOf(unfencedLines(pr.body));
     if (
       !(
-        verdict.some(
+        lines.some(
           ({ text }: { text: string }): boolean => text.trim() !== ""
         ) || isNonProductionOnly(files(pr.number, pr.mergeCommit?.oid))
       )
     ) {
-      warnings.push(`PR #${pr.number} · missing debt verdict`);
+      warnings.push(`PR #${pr.number} · missing focused review`);
     }
   }
   return warnings;

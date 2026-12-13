@@ -27,13 +27,22 @@ test("door-base-in-head: the door refuses a head without the current base", asyn
   const merged = () => f.calls().some(isDoorMerge);
   try {
     f.config.baseOid = commitOn("main", "apps/b.ts", "moved\n");
-    // One at a time: both fetch into the same fixture repo.
+    // One at a time: all fetch into the same fixture repo.
     const checkOnly = await f.run("merge-pr.ts", ["7", "--check-only"]);
+    const ignoreBase = await f.run("merge-pr.ts", [
+      "7",
+      "--check-only",
+      "--ignore-base",
+    ]);
     const merge = await f.run("merge-pr.ts", ["7"]);
     for (const result of [checkOnly, merge]) {
       expect(result.exitCode).toBe(1);
       expect(result.stderr).toContain("lacks main");
+      expect(result.stderr).toContain("target moved");
     }
+    // Even --ignore-base must reject stale target review evidence.
+    expect(ignoreBase.exitCode).toBe(1);
+    expect(ignoreBase.stderr).toContain("target moved");
     expect(merged()).toBe(false);
   } finally {
     f.git("checkout", "-qf", "main");

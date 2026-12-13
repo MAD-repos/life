@@ -6,11 +6,13 @@ import { closureEvidenceOf, evidenceReaderOf } from "../doors/closure-evidence";
 import { baseFetchOf } from "../doors/door-helpers";
 import { checkPrForMerge } from "../doors/merge-pr";
 import {
+  BASE,
+  BUILDER_SESSION,
   fixture,
+  focusedReviewOf,
   HEAD,
   isDoorMerge,
   makeCommandHarness,
-  verdict,
 } from "./door-hardening-fixture.test";
 import {
   checkRetiring,
@@ -21,29 +23,26 @@ import {
   runGitGrep,
 } from "./retiring";
 
+const review = focusedReviewOf();
 const check = (body: string) =>
   checkPrForMerge({
+    baseOid: BASE,
+    baseRefName: "main",
     body,
+    builderCommits: [
+      {
+        message: `fixture\n\nAgent-Model: example/model\nAgent-Thread: ${BUILDER_SESSION}\nAgent-Step: build`,
+        sha: HEAD,
+      },
+    ],
     files: ["apps/a.ts"],
     headRefOid: HEAD,
-    isOpenIssue: () => true,
+    isOpenIssue: (id) => id !== "7001",
+    mergeBaseOid: BASE,
   });
 
 // Regression case: merge-door-markdown-hardening
-test("merge-door-markdown-hardening: tracking anywhere, aliases, labelled deferrals and Fix now stay guarded", () => {
-  expect(
-    check(`## Track as debt issue\n- missing tracker\n${verdict}`).join()
-  ).toContain("Tracked issues: #N");
-  expect(
-    check(
-      `## Track as debt issue\nnone\n## Track as debt issue\n- missing tracker\n${verdict}`
-    ).join()
-  ).toContain("Tracked issues: #N");
-  expect(
-    check(
-      `${verdict}### Track as debt issue\n- debt\nTracked debt issues: #7000`
-    )
-  ).toEqual([]);
+test("merge-door-markdown-hardening: tracking anywhere, aliases, labelled deferrals and focused review stay guarded", () => {
   for (const label of [
     "+ Later: unfinished",
     "1. Deferred: unfinished",
@@ -51,59 +50,35 @@ test("merge-door-markdown-hardening: tracking anywhere, aliases, labelled deferr
     "## Follow-ups\n1. unfinished",
     "Later: unfinished",
   ]) {
-    expect(check(`${verdict}\n## Remaining work\n${label}`).join()).toContain(
-      "without a tracking issue"
-    );
-  }
-  expect(
-    check(
-      `Refs #7000\n${verdict}### Track as debt issue\n- debt\nTracked issues: #7000`
-    )
-  ).toEqual([]);
-  expect(check(`${verdict}### Fix now\n- broken path`).join()).toContain(
-    "Fixes after review:"
-  );
-  expect(
-    check(
-      `${verdict}### Fix now\n- broken path\nFixes after review: none`
-    ).join()
-  ).toContain("Fixes after review:");
-  expect(
-    check(
-      `${verdict}### Fix now\n- broken path\nFixes after review: removed the broken path`
-    )
-  ).toEqual([]);
-  expect(check(`${verdict}### Fix now\nnone`)).toEqual([]);
-  for (const heading of ["##", "###"]) {
     expect(
-      check(`${heading} Fix now\n- real bug\n${verdict}`).join()
-    ).toContain("Fixes after review:");
+      check(`${review}\n## Remaining work\n${label} #7001`).join()
+    ).toContain("not an open issue");
   }
-  expect(check(`${verdict}Fix now: none. Track as debt issue: none.`)).toEqual(
-    []
-  );
   expect(
-    check(
-      `${verdict}Fix now: none. Track as debt issue: #7000 real debt`
-    ).join()
-  ).toContain("Tracked issues:");
-  expect(
-    check(
-      `${verdict}### Track as debt issue\nLater: debt remains\nTracked issues: #7000`
-    )
+    check(`Refs #7000\n${review}\n## Follow-ups\n- tracked #7000`)
   ).toEqual([]);
+  expect(check(`${review}\nTracked issues: #7000`)).toEqual([]);
+  expect(check(`${review}\n## Focused review\nResult: clear`).join()).toContain(
+    "multiple ## Focused review"
+  );
+  expect(check(`${review}Result: blocked`).join()).toContain(
+    "duplicate `Result:`"
+  );
+  expect(check(`\`\`\`\n${review}\n\`\`\``).join()).toContain(
+    "missing ## Focused review"
+  );
 });
 
 // Regression case: merge-door-bold-bullet-items
 test("merge-door-bold-bullet-items: bold title bullets cannot bypass the merge gate", () => {
   for (const marker of ["-", "1."]) {
     const item = `${marker} **Title**: description. Other label: detail`;
-    expect(check(`${verdict}### Fix now\n${item}`).join()).toContain(
-      "Fixes after review:"
+    expect(check(`${review}\n## Follow-ups\n${item} #7001`).join()).toContain(
+      "not an open issue"
     );
-    expect(
-      check(`${verdict}### Track as debt issue\n${item}`).join()
-    ).toContain("Tracked issues:");
+    expect(check(`${review}${marker} **P1**: broken check`).join()).toContain(
+      "unresolved blocking finding"
+    );
   }
 });
 
