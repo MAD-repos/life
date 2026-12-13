@@ -233,6 +233,8 @@ export interface MessagingReads {
   end: () => ChangeCursor;
   /** The file a chat file token names, read now; none when the message or that part is gone. */
   fileOf: (chat: string, id: string, part: FilePart) => ChatFile | undefined;
+  /** True when historical `read()` rows carry the chat's live current title instead of a per-message archived title (e.g. iMessage `chat.display_name`). */
+  hasLiveOnlyChatName?: boolean;
   /**
    * For a store that changes rows in place (iMessage, native WhatsApp): one fingerprint per chat with messages in the
    * last 7 days, read live, over receipts, unread counts, edits and unsends. None where every change is a new row.

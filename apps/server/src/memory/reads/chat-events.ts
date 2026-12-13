@@ -308,23 +308,51 @@ const nextUnindexedCursorOf = (
   return { at: oldest.at, id: oldest.id };
 };
 
+const isAtCovered = (
+  coveredSpans: ReadonlyMap<string, readonly [string, string][]>,
+  key: string,
+  at: string
+): boolean =>
+  (coveredSpans.get(key) ?? []).some(
+    ([start, end]) => at >= start && at <= end
+  );
+
+const addCoveredSpan = (
+  coveredSpans: Map<string, [string, string][]>,
+  key: string,
+  span: [string, string]
+): void => {
+  const list = coveredSpans.get(key);
+  if (list === undefined) {
+    coveredSpans.set(key, [span]);
+    return;
+  }
+  list.push(span);
+};
+
 const readBatchUnindexed = (
   t: TitledChat,
   ats: readonly string[],
   read: (from: Date, to?: Date) => SourceEvent[],
   ctx: {
-    coveredDays: ReadonlySet<string>;
+    coveredSpans: ReadonlyMap<string, readonly [string, string][]>;
     keep: (list: SourceEvent[]) => void;
   }
 ): void => {
-  for (const [day, [firstAt, lastAt]] of daySpansOf(ats)) {
-    if (!ctx.coveredDays.has(`${t.source}\0${t.key}\0${day}`)) {
-      ctx.keep(
-        read(new Date(firstAt), new Date(Date.parse(lastAt) + 1)).filter(
-          (e) => e.source === t.source && e.chat === t.key
-        )
-      );
-    }
+  const uncovered = ats.filter(
+    (at) =>
+      !isAtCovered(
+        ctx.coveredSpans,
+        `${t.source}\0${t.key}\0${localDate(at)}`,
+        at
+      )
+  );
+  for (const [, [firstAt, lastAt]] of daySpansOf(uncovered)) {
+    ctx.keep(
+      read(new Date(firstAt), new Date(Date.parse(lastAt) + 1)).filter(
+        (e) => e.source === t.source && e.chat === t.key
+      )
+    );
   }
 };
 
@@ -333,7 +361,7 @@ const readUnindexedBatches = (
   t: TitledChat,
   read: (from: Date, to?: Date) => SourceEvent[],
   ctx: {
-    coveredDays: ReadonlySet<string>;
+    coveredSpans: ReadonlyMap<string, readonly [string, string][]>;
     events: ReadonlyMap<string, SourceEvent>;
     keep: (list: SourceEvent[]) => void;
     span: { end: Date; ranges: InstantRange[]; start: Date };
@@ -362,7 +390,7 @@ const readUnindexedChatDays = (
   t: TitledChat,
   span: { end: Date; ranges: InstantRange[]; start: Date },
   ctx: {
-    coveredDays: ReadonlySet<string>;
+    coveredSpans: ReadonlyMap<string, readonly [string, string][]>;
     desc: Descriptor;
     events: ReadonlyMap<string, SourceEvent>;
     failed: Set<string>;
@@ -385,7 +413,7 @@ const collectUnindexedTitled = (
   titled: readonly TitledChat[],
   span: { end: Date; ranges: InstantRange[]; start: Date },
   ctx: {
-    coveredDays: ReadonlySet<string>;
+    coveredSpans: ReadonlyMap<string, readonly [string, string][]>;
     events: ReadonlyMap<string, SourceEvent>;
     failed: Set<string>;
     keep: (list: SourceEvent[]) => void;
@@ -416,11 +444,11 @@ const collectAllTitled = (
   const failed = new Set(fresh.failed);
   ctx.keep(fresh.events);
   const today = localDate(new Date(span.end.getTime() - 1).toISOString());
-  const coveredDays = new Set<string>(
-    titled.map((t) => `${t.source}\0${t.key}\0${today}`)
+  const coveredSpans = new Map<string, [string, string][]>(
+    titled.map((t) => [`${t.source}\0${t.key}\0${today}`, [["", "\uffff"]]])
   );
-  collectTitledUnits(titled, span, { ...ctx, coveredDays, failed });
-  collectUnindexedTitled(titled, span, { ...ctx, coveredDays, failed });
+  collectTitledUnits(titled, span, { ...ctx, coveredSpans, failed });
+  collectUnindexedTitled(titled, span, { ...ctx, coveredSpans, failed });
   return failed;
 };
 
@@ -430,7 +458,7 @@ const collectTitledUnits = (
   titled: readonly TitledChat[],
   span: { end: Date; start: Date },
   ctx: {
-    coveredDays: Set<string>;
+    coveredSpans: Map<string, [string, string][]>;
     events: ReadonlyMap<string, SourceEvent>;
     failed: Set<string>;
     keep: (list: SourceEvent[]) => void;
@@ -448,7 +476,10 @@ const collectTitledUnits = (
       count: ROUND,
     });
     for (const u of units) {
-      ctx.coveredDays.add(`${u.source}\0${u.key}\0${u.date}`);
+      addCoveredSpan(ctx.coveredSpans, `${u.source}\0${u.key}\0${u.date}`, [
+        u.start,
+        u.end,
+      ]);
       ctx.keep(readUnitChatEvents(u, ctx.sources, ctx.failed));
     }
     day = listed.at(-1)?.date;

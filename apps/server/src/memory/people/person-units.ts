@@ -337,10 +337,10 @@ const readLiveVisibleLast = (
   }
 };
 
-const readSourceTitleAt = (
+const readSourceTitleIn = (
   source: SourceName,
   chat: string,
-  at: string,
+  span: { fromAt: string; toAt: string },
   o: {
     deletions: Deletions;
     failed?: Set<string>;
@@ -350,13 +350,85 @@ const readSourceTitleAt = (
   try {
     return deletedEventsOf(
       source,
-      o.read(new Date(at), new Date(Date.parse(at) + 1)),
+      o.read(new Date(span.fromAt), new Date(Date.parse(span.toAt) + 1)),
       o.deletions
     )
       .filter((e) => e.source === source && e.chat === chat && e.chatName)
       .at(-1)?.chatName;
   } catch {
     o.failed?.add(source);
+    return "";
+  }
+};
+
+const readBatchSourceTitle = (
+  s: Descriptor,
+  chat: string,
+  batch: ChatMessage[],
+  o: {
+    deletions: Deletions;
+    failed?: Set<string>;
+    read: (from: Date, to?: Date) => SourceEvent[];
+  }
+): string | undefined => {
+  const shown = chatMessagesShownOf(s.name, batch, o.deletions);
+  const [newest] = shown;
+  const oldest = shown.at(-1);
+  if (newest === undefined || oldest === undefined) {
+    return undefined;
+  }
+  return readSourceTitleIn(
+    s.name,
+    chat,
+    { fromAt: oldest.at, toAt: newest.at },
+    o
+  );
+};
+
+const readWalkedSourceTitle = (
+  s: Descriptor,
+  chat: string,
+  startAt: { at: string; id: string },
+  o: {
+    deletions: Deletions;
+    failed?: Set<string>;
+    read: (from: Date, to?: Date) => SourceEvent[];
+  }
+): string | undefined => {
+  let cursor: { at: string; id: string } | undefined = startAt;
+  while (cursor !== undefined) {
+    const batch =
+      s.messaging?.page(chat, { before: cursor }, LIVE_PROBE_PAGE) ?? [];
+    const found = readBatchSourceTitle(s, chat, batch, o);
+    if (found !== undefined) {
+      return found;
+    }
+    cursor = nextProbeCursorOf(batch, cursor);
+  }
+  return undefined;
+};
+
+const readSourceLiveTitle = (
+  s: Descriptor,
+  chat: string,
+  visible: ChatMessage,
+  o: {
+    deletions: Deletions;
+    failed?: Set<string>;
+    read: (from: Date, to?: Date) => SourceEvent[];
+  }
+): string | undefined => {
+  try {
+    return (
+      readSourceTitleIn(
+        s.name,
+        chat,
+        { fromAt: visible.at, toAt: visible.at },
+        o
+      ) ?? readWalkedSourceTitle(s, chat, { at: visible.at, id: visible.id }, o)
+    );
+  } catch {
+    o.failed?.add(s.name);
     return "";
   }
 };
@@ -375,21 +447,21 @@ const readLiveTitleAt = (
   if (visible.id === c.last.id) {
     return c.name ?? "";
   }
+  const indexedTitle = o.indexedTitles.get(`${s.name}\0${c.chat}`);
+  if (s.messaging?.hasLiveOnlyChatName === true) {
+    return indexedTitle ?? "";
+  }
   const read = o.sources?.[s.name];
   const fromSource =
     read === undefined
       ? undefined
-      : readSourceTitleAt(s.name, c.chat, visible.at, {
+      : readSourceLiveTitle(s, c.chat, visible, {
           deletions: o.deletions,
           failed: o.failed,
           read,
         });
-  if (fromSource !== undefined) {
-    return fromSource;
-  }
   return (
-    o.indexedTitles.get(`${s.name}\0${c.chat}`) ??
-    (read === undefined ? (c.name ?? "") : "")
+    fromSource ?? indexedTitle ?? (read === undefined ? (c.name ?? "") : "")
   );
 };
 

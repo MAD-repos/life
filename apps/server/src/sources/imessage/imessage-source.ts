@@ -46,6 +46,7 @@ export const imessageSource: Descriptor = {
   messageAt: (id) => readImessageAt(id),
   messaging: {
     ...imessageMessaging(),
+    hasLiveOnlyChatName: true,
     readTyping: (chat) => readImessageTyping(chat),
   },
   missing: () => unreadable(DB, FULL_DISK),
