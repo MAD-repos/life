@@ -25,6 +25,7 @@ import {
   destination,
   fingerprint,
   service,
+  snapshot,
 } from "../host/backups/migration-snapshot";
 import { restore } from "../host/backups/restore";
 import { LEDGER } from "../memory/store/memory-paths";
@@ -294,4 +295,59 @@ const seedOnly = async (
   await mkdir(join(side.state, "spending"), { recursive: true });
   await populate(root);
   return side;
+};
+
+describe("private SQLite snapshots", (): void => {
+  it("naming-wal-copy: committed WAL rows survive and original sidecars stay unchanged", async (): Promise<void> => {
+    await fixture(async (root): Promise<void> => {
+      const file = join(root, service, `${basename(service)}.sqlite`);
+      using writer = new Database(file);
+      expect(await isRowOnlyInWal(writer, file)).toBe(true);
+      const before = await fingerprint(join(root, "state"));
+      const staged = await stageCopy(root);
+      expect(await fingerprint(join(root, "state"))).toBe(before);
+      expect(
+        await Promise.all(
+          ["-wal", "-shm", "-journal"].map((suffix) =>
+            Bun.file(staged + suffix).exists()
+          )
+        )
+      ).not.toContain(true);
+      using db = new Database(staged, { readonly: true });
+      expect(db.query("select id from agent").values()).toStrictEqual([
+        ["latest"],
+      ]);
+    });
+  });
+  it("naming-wal-copy: stale shared memory on a closed database stays out of the copy", async (): Promise<void> => {
+    await fixture(async (root): Promise<void> => {
+      const index = join(root, service, `${basename(service)}.sqlite-shm`);
+      await writeFile(index, "stale index");
+      const staged = await stageCopy(root);
+      expect(await Bun.file(`${staged}-shm`).exists()).toBe(false);
+      expect(await readFile(index, "utf8")).toBe("stale index");
+    });
+  });
+});
+const stageCopy = async (root: string): Promise<string> => {
+  const work = join(root, "work");
+  await snapshot(
+    { data: join(root, "data"), state: join(root, "state") },
+    work,
+    convertInstallation
+  );
+  return join(work, "stage", destination, "agent-service.sqlite");
+};
+const isRowOnlyInWal = async (
+  writer: Database,
+  file: string
+): Promise<boolean> => {
+  writer.run(
+    "pragma journal_mode=wal; pragma wal_autocheckpoint=0; pragma wal_checkpoint(truncate)"
+  );
+  const main = await sha256Of(file);
+  writer.run(
+    "insert into agent(id,brief,runtime,folder,status,created_at) values ('latest','','claude','/external','ended','01')"
+  );
+  return (await sha256Of(file)) === main;
 };

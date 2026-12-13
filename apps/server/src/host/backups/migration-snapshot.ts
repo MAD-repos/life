@@ -6,6 +6,7 @@ import {
   readdir,
   readFile,
   realpath,
+  unlink,
   writeFile,
 } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
@@ -130,15 +131,43 @@ const rootsOf = (base: string, finalState: string): MigrationRoots => ({
   ownerData: join(base, "data"),
   finalState,
 });
+const finalizeDatabaseCopy = (path: string): void => {
+  using db = new Database(path, { create: false, readwrite: true });
+  if (
+    db.query("pragma journal_mode=delete").values().flat().join() !==
+      "delete" ||
+    db.query("pragma integrity_check").values().flat().join() !== "ok"
+  ) {
+    throw new Error("Damaged or busy database copy");
+  }
+};
+// macOS SQLite can leave the shared index behind after checkpoint and close.
+// Only private copies reach here. Never remove a journal containing data.
+const clearSidecar = async (
+  path: string,
+  suffix: "-wal" | "-shm"
+): Promise<void> => {
+  const sidecar = path + suffix;
+  const stat = await readEntryStat(sidecar);
+  if (!stat) {
+    return;
+  }
+  if (
+    !stat.isFile() ||
+    stat.nlink !== 1 ||
+    (suffix === "-wal" && stat.size > 0)
+  ) {
+    throw new Error("Unexpected SQLite sidecar after checkpoint");
+  }
+  await unlink(sidecar);
+};
 const normalizeDb = async (path: string): Promise<void> => {
   if (!(await readEntryStat(path))) {
     return;
   }
-  using db = new Database(path, { create: false, readwrite: true });
-  db.run("pragma journal_mode=delete");
-  if (db.query("pragma integrity_check").values().flat().join() !== "ok") {
-    throw new Error("Damaged database");
-  }
+  finalizeDatabaseCopy(path);
+  await clearSidecar(path, "-wal");
+  await clearSidecar(path, "-shm");
 };
 const hasPriorSettings = async (state: string): Promise<boolean> => {
   const path = join(state, basename(settings));

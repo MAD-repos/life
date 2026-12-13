@@ -203,3 +203,22 @@ Deletes: aliases, overlapping readers, obsolete recovery paths after parity, tem
 Behavior: reject ambiguous inputs before writes. Preserve original transcripts, external formats and all actions in flight.
 Net lines: naming snapshot +8813 / −4071, replay tests +594 / −4. Measure remaining deltas per PR.
 Regression case: none: coordination only. Each production fix carries its own named case.
+
+### D27 · 2026-12-13 · S6 activation correction
+
+The installed helper refused a copied SQLite shared-memory file before publication. A byte copy reproduced it.
+The owner authorizes verified new activity, the listed stores and a brief pause. Raw files stay under app locks.
+
+## Debt plan
+
+Size: medium
+Risk: strict (migration)
+Signed: codex/gpt-6.3-astra (effort: medium), thread: Investigate Renaming Change Outcome (95406a13-dbd4-4b79-9c05-58847cc196aa)
+Inventory: rg 'normalizeDb|sqlite_sidecar_present|checkDbAndSidecars' under apps/server/src.
+host/backups/migration-snapshot.ts:133,161,219 prepares private copies. agent-service/naming-migration-state.ts:252 and naming-migration-data.ts:621 reject sidecars. migration-install.ts:83 preserves originals.
+Shape: use one copy normalizer. Require confirmed DELETE mode and integrity, close the handle, then remove only disposable shared memory and empty WAL on that private copy. Reject nonempty residual journals. Rehearse using raw files, including WAL.
+State: none
+Deletes: assumption that SQLite deletes every shared-memory file when leaving WAL mode.
+Behavior: preserve the last committed WAL rows and original files on failure. Keep all refusal checks. No new live targets.
+Net lines: expected +54 / -5
+Regression case: naming-wal-copy
