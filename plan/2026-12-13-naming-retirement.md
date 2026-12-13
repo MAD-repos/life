@@ -179,8 +179,8 @@ as acceptance criteria. Both original recovery schedules are disabled. The two p
 
 - [x] S7 Request vocabulary and migration code · D28 D29 D30. Blocked by: S6.
 - [x] S8 Targeted verification · D28 D29 D30. Blocked by: S7. Rehearsal, live synthetic cases and regression tests.
-- [ ] S9 Repository checks · D28 D29 D30. Blocked by: S8.
-- [ ] S10 Review and landing · D28 D29 D30. Blocked by: S9.
+- [x] S9 Repository checks · D28 D29 D30. Blocked by: S8.
+- [x] S10 Review and landing · D28 D29 D30. Blocked by: S9.
 - [ ] S11 Activation and independent verification · D28 D29 D30. Blocked by: S10.
 
 ## Earlier stage results
@@ -284,3 +284,10 @@ fixture. Isolate each process's output, then read and validate all records after
 assertions. Move the Linux case to check-runner-portable.test.ts and follow the path in the scope
 list and its assertion. No change to which tests run or to production scheduling. Verify both OS cases,
 scope selection and the standard push gate. No timing waiver or rule change.
+
+D32 · The owner retired the old review and publication workflow for this migration.
+Use the reviewed tree and an exact-head merge for #3144. The rewritten single commit
+matched the tested tree byte for byte in independent review. No debt verdict carried forward.
+Release 6f31fd497 passed backup verification, startup monitoring, dismissal preservation,
+derived table parity and signed phone download comparison. Independent intent verification
+is recorded separately from publication. Device installation remains an owner action.
