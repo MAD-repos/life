@@ -175,9 +175,13 @@ const expectedCall = ({
     appMarker: "1",
   });
 
-export const testFailures = (): void => {
+export const testFailures = (isMultiword: boolean): void => {
   describe("gate failure events", (): void => {
-    it.each(failures)(
+    it.each(
+      failures.filter(({ mode }): boolean =>
+        isMultiword ? mode === "multiword" : mode !== "multiword"
+      )
+    )(
       "records only the decisive $mode failure",
       async (scenario): Promise<void> => {
         const { code, name, stderr } = scenario;
