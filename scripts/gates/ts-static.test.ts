@@ -61,63 +61,123 @@ const fixtures = JSON.parse(
   plugin?: string;
   category?: string;
 }[];
-for (const fixture of fixtures) {
-  test(`ts-grit-rejections: ${fixture.rule}`, (): void => {
-    const dir = mkdtempSync(join(tmpdir(), "life-grit-"));
-    try {
-      const config = JSON.parse(readFileSync("biome.json", "utf8"));
-      config.vcs = { enabled: false };
-      config.extends = [
-        resolve("node_modules/ultracite/config/biome/core/biome.jsonc"),
-      ];
-      for (const plugin of config.plugins) {
-        plugin.path = resolve(plugin.path);
-      }
-      writeFileSync(join(dir, "biome.json"), JSON.stringify(config));
-      const file = join(
-        dir,
-        fixture.path.endsWith(".ts")
-          ? fixture.path
-          : `${fixture.path}/fixture.ts`
-      );
-      mkdirSync(dirname(file), { recursive: true });
-      for (const [source, fails] of [
-        [fixture.bad, true],
-        [fixture.good, false],
-      ] as const) {
-        writeFileSync(file, source);
-        const result = execSyncResult(
-          [
-            resolve("node_modules/.bin/biome"),
-            "lint",
-            `--config-path=${dir}`,
-            `--only=${fixture.category ?? "plugin"}`,
-            "--reporter=json",
-            "--max-diagnostics=none",
-            file,
-          ],
-          { cwd: dir }
-        );
-        if (!result.stdout) {
-          throw new Error(result.stderr);
-        }
-        const report = JSON.parse(result.stdout);
-        const messages = report.diagnostics.filter(
-          (d: { category: string }): boolean =>
-            d.category === (fixture.category ?? "plugin")
-        );
-        expect(
-          messages.map((d: { message: string }): string => d.message)
-        ).toStrictEqual(
-          fails && fixture.message !== null ? [fixture.message] : []
-        );
-        expect([0, 1]).toContain(result.code);
-      }
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
+type Example = (typeof fixtures)[number];
+interface Diagnostic {
+  category: string;
+  location: { path: string };
+  message: string;
 }
+const results = new Map<Example, string[]>(fixtures.map((f) => [f, []]));
+// Duplicate paths must run in separate invocations. Keep the exact path, category and config for every rule.
+const writeExample = async (file: string, source: string): Promise<void> => {
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, source);
+};
+const runExamples = async (
+  dir: string,
+  examples: Map<string, Example>,
+  kind: "good" | "bad",
+  category: string
+): Promise<void> => {
+  await Promise.all(
+    Array.from(examples, ([file, example]) => writeExample(file, example[kind]))
+  );
+  const result = execSyncResult(
+    [
+      resolve("node_modules/.bin/biome"),
+      "lint",
+      `--config-path=${dir}`,
+      `--only=${category}`,
+      "--reporter=json",
+      "--max-diagnostics=none",
+      ...examples.keys(),
+    ],
+    { cwd: dir }
+  );
+  if (!(result.stdout && [0, 1].includes(result.code))) {
+    throw new Error(result.stderr);
+  }
+  const report: {
+    diagnostics: Diagnostic[];
+    summary: { unchanged: number; diagnosticsNotPrinted: number };
+  } = JSON.parse(result.stdout);
+  if (
+    report.summary.unchanged !== examples.size ||
+    report.summary.diagnosticsNotPrinted
+  ) {
+    throw new Error("Incomplete Biome fixture batch");
+  }
+  const matches = report.diagnostics.filter((row) => row.category === category);
+  for (const diagnostic of matches) {
+    const fixture = examples.get(resolve(dir, diagnostic.location.path));
+    if (!fixture) {
+      throw new Error(diagnostic.location.path);
+    }
+    results.get(fixture)?.push(`${kind}: ${diagnostic.message}`);
+  }
+};
+const addExample = (
+  groups: Map<string, Example>[],
+  file: string,
+  fixture: Example
+): void => {
+  const available = groups.find((group) => !group.has(file));
+  if (available === undefined) {
+    groups.push(new Map([[file, fixture]]));
+  } else {
+    available.set(file, fixture);
+  }
+};
+const batchesOf = (dir: string): Map<string, Map<string, Example>[]> => {
+  const batches = new Map<string, Map<string, Example>[]>();
+  for (const fixture of fixtures) {
+    const category = fixture.category ?? "plugin";
+    const file = join(
+      dir,
+      fixture.path.endsWith(".ts")
+        ? fixture.path
+        : join(fixture.path, "fixture.ts")
+    );
+    const groups = batches.get(category) ?? [];
+    addExample(groups, file, fixture);
+    batches.set(category, groups);
+  }
+  return batches;
+};
+const checkExamples = async (): Promise<void> => {
+  using ws = testWorkspace();
+  await writeConfig(ws.path);
+  for await (const [category, groups] of batchesOf(ws.path)) {
+    for await (const group of groups) {
+      await runExamples(ws.path, group, "bad", category);
+      await runExamples(ws.path, group, "good", category);
+    }
+  }
+};
+const writeConfig = async (dir: string): Promise<void> => {
+  const config = JSON.parse(readFileSync("biome.json", "utf8"));
+  config.vcs = { enabled: false };
+  config.extends = [
+    resolve("node_modules/ultracite/config/biome/core/biome.jsonc"),
+  ];
+  for (const plugin of config.plugins) {
+    plugin.path = resolve(plugin.path);
+  }
+  await writeFile(join(dir, "biome.json"), JSON.stringify(config));
+};
+let checked: Promise<void> | undefined;
+describe("biome fixtures", () => {
+  test.each(fixtures)(
+    "ts-grit-rejections: $rule",
+    async (fixture): Promise<void> => {
+      checked ??= checkExamples();
+      await checked;
+      expect(results.get(fixture)).toStrictEqual(
+        fixture.message === null ? [] : [`bad: ${fixture.message}`]
+      );
+    }
+  );
+});
 
 test("ts-fallow-rejections: every policy rejects its bad file and permits read helpers and Hono queries", (): void => {
   const dir = mkdtempSync(join(tmpdir(), "life-fallow-"));

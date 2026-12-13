@@ -1,5 +1,6 @@
 import { afterAll } from "bun:test";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -8,7 +9,18 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gitOut } from "@life/server/src/core/git";
 import { recordPassed } from "./check-trees";
+
+// Apple Git dispatches every /usr/bin/git process through the developer tool shim.
+const gitDir =
+  Bun.which("git") === "/usr/bin/git" && process.platform === "darwin"
+    ? gitOut(".", ["--exec-path"]).trim()
+    : "";
+const fixtureEnv: NodeJS.ProcessEnv = { ...Bun.env };
+if (gitDir && existsSync(join(gitDir, "git"))) {
+  fixtureEnv.PATH = `${gitDir}:${fixtureEnv.PATH}`;
+}
 
 const PUBLICATION_RECORD = "LIFE_PUBLICATION_RECORD";
 export const HEAD = "abcdef1234567890abcdef1234567890abcdef12";
@@ -19,6 +31,7 @@ export function fixture() {
   const git = (...args: string[]) => {
     const result = Bun.spawnSync(["git", ...args], {
       cwd: dir,
+      env: fixtureEnv,
       stderr: "pipe",
       stdout: "pipe",
     });
@@ -238,7 +251,7 @@ Bun.spawnSync = (cmd, options) => {
         {
           cwd: join(import.meta.dir, "../.."),
           env: {
-            ...process.env,
+            ...fixtureEnv,
             LIFE_CODE_DIR: f.dir,
             LIFE_DOOR_TEST_DIR: f.dir,
             [PUBLICATION_RECORD]: join(f.dir, "attempt.json"),

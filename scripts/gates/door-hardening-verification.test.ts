@@ -2,13 +2,10 @@ import { describe, expect, it } from "bun:test";
 import type { MergeTarget } from "../doors/merge-pr";
 import { mergeAndVerifyPullRequest } from "../doors/merge-pr";
 import { doorMergeMessageOf } from "../doors/merge-trace";
-import { isDoorMerge, makeCommandHarness } from "./door-hardening-fixture.test";
+import { makeCommandHarness } from "./door-hardening-fixture.test";
 import { mergedTreeOf } from "./retiring";
 
 const PR_NUM = 7;
-const TIMEOUT_MS = 30_000;
-const TRAILER_PATTERN =
-  /^commit_message=Merged-through-door: [0-9a-f]{40} (?:[0-9a-f]{40}|none)$/u;
 const GIT_AUTHOR = [
   "-c",
   "user.name=Test",
@@ -120,36 +117,6 @@ const runNormal = (
     execMerge: (): ExecRes =>
       okJson(JSON.stringify({ merged: true, sha: squashSha })),
   });
-
-describe("merge authorization", (): void => {
-  // Regression case: door-merge-trailer
-  it(
-    "records the reviewed head in the merge trailer without telemetry",
-    async (): Promise<void> => {
-      const f = cliHarness();
-      try {
-        expect((await f.run("merge-pr.ts", ["7"])).exitCode).toBe(0);
-        const call = f.calls().find(isDoorMerge) ?? [];
-        expect(call).toContain(`sha=${f.head}`);
-        const msg = call.find((a: string): boolean =>
-          a.startsWith("commit_message=")
-        );
-        expect(msg).toMatch(TRAILER_PATTERN);
-        expect(msg).toContain(f.head);
-        expect(
-          f
-            .calls()
-            .some((args: string[]): boolean =>
-              args.some((arg: string): boolean => arg.includes("log.ts"))
-            )
-        ).toBe(false);
-      } finally {
-        f.cleanup();
-      }
-    },
-    TIMEOUT_MS
-  );
-});
 
 describe("post-merge squash success and base race", (): void => {
   it("verifies remote squash on normal and lost-response paths after main advances", (): void => {

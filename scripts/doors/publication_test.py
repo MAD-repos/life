@@ -12,7 +12,7 @@ from unittest.mock import patch
 import publication as turn
 
 
-class Publication(unittest.TestCase):
+class Fixture(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         seed = tempfile.TemporaryDirectory()
@@ -44,10 +44,11 @@ class Publication(unittest.TestCase):
         os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
                           GIT_AUTHOR_NAME="Test", GIT_COMMITTER_NAME="Test",
                           GIT_AUTHOR_EMAIL="test@example.test", GIT_COMMITTER_EMAIL="test@example.test")
-        turn.git("init", "-q", "-b", "topic")
-        turn.git("init", "-q", "--bare", ".git/remote")
+        turn.git("init", "--template=", "-q", "-b", "topic")
+        turn.git("init", "--template=", "-q", "--bare", ".git/remote")
         cls.base = cls.commit("base")
         turn.git("push", "-q", ".git/remote", "HEAD:main")
+        cls.ready = cls.commit("docs")
 
     @staticmethod
     def commit(text, name="README.md"):
@@ -56,8 +57,10 @@ class Publication(unittest.TestCase):
         turn.git("commit", "-qm", "test")
         return turn.git("rev-parse", "HEAD")
 
+
+class Contention(Fixture):
     def test_refused_hook_releases_turn(self):
-        first = self.commit("docs")
+        first = self.ready
         hook = Path(".git/hooks/pre-push")
         hook.parent.mkdir(exist_ok=True)
         hook.write_text("#!/bin/sh\nexit 1\n")
@@ -80,8 +83,10 @@ class Publication(unittest.TestCase):
         subprocess.run(self.cmd, cwd=cwd, check=True)
         self.assertEqual(turn.fetch_main(), winner)
 
+
+class Recovery(Fixture):
     def test_interrupted_confirmation(self):
-        head = self.commit("ready")
+        head = self.ready
         # Terminate the child after git push returns, before the confirmation fetch.
         code = """import os, publication as p
 fetch = p.fetch_main
@@ -109,7 +114,7 @@ p.main('direct')"""
         self.assertEqual(turn.fetch_main(), self.base)
 
     def test_outside_advance(self):
-        head = self.commit("first")
+        head = self.ready
         def advance():
             other = self.commit("outside")
             turn.git("push", "-q", "origin", "HEAD:main")
@@ -120,7 +125,7 @@ p.main('direct')"""
         self.assertNotEqual(turn.fetch_main(), head)
 
     def test_landing(self):
-        head = self.commit("ready")
+        head = self.ready
         attempt = dict(head=head, base=self.base, phase="preparing", target="7")
         turn.git("push", "-q", "origin", "HEAD:topic")
         data = dict(state="OPEN", isCrossRepository=False, baseRefName="main",
