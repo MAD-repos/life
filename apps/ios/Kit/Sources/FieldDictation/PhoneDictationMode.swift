@@ -62,17 +62,22 @@ public enum PhoneDictationMode: String, Sendable, CaseIterable {
         Self.resolve(stored: defaults.string(forKey: Self.key), pairing: pairing)
     }
 
-    /// Revokes cached Host consent immediately when the owner chooses Apple (or resets to default) in Settings, so a
-    /// failed follow-up `read_settings` after `change_setting` succeeds never leaves Host uploads active.
+    /// Revokes cached Host consent immediately when the owner chooses Apple (or resets to default) in Settings, holding
+    /// `awaitingConsent` so overlapping in-flight `read_settings` refreshes returning stale `host` (or `304 unchanged`)
+    /// cannot restore Host even if the follow-up refresh after `change_setting` fails.
     public static func applyOwnerSelection(
-        settingKey: String, value: SettingValue, in defaults: UserDefaults = .standard
+        settingKey: String, value: SettingValue,
+        lifeOrigin: String?, lifeClientID: String?,
+        in defaults: UserDefaults = .standard
     ) {
         guard settingKey == Self.settingKey,
-            value == .null || value == .string(Self.appleOnDevice.rawValue),
-            let current: String = defaults.string(forKey: Self.key),
-            Self.parseHost(current) != nil
+            value == .null || value == .string(Self.appleOnDevice.rawValue)
         else { return }
-        Self.write(nil, in: defaults)
+        if let lifeID: String = Self.lifeIdentity(origin: lifeOrigin, clientID: lifeClientID) {
+            Self.write(Self.encodedAwaitingConsent(forLifeID: lifeID, voiceServerID: nil), in: defaults)
+        } else if let current: String = defaults.string(forKey: Self.key), Self.parseHost(current) != nil {
+            Self.write(nil, in: defaults)
+        }
     }
 
     /// Applies `phone.dictation` immediately on every `read_settings` (never deferred behind unrelated `noPendant` or

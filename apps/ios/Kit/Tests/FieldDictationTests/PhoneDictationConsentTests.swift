@@ -176,31 +176,46 @@ internal struct PhoneDictationConsentTests {
 
         // Unrelated setting changes must not clear Host.
         PhoneDictationMode.applyOwnerSelection(
-            settingKey: "phone.appearance", value: .string("dark"), in: harness.suite)
+            settingKey: "phone.appearance", value: .string("dark"),
+            lifeOrigin: "https://host-a.example", lifeClientID: "client-a", in: harness.suite)
         #expect(PhoneDictationMode.kept(for: harness.pairingA, in: harness.suite) == .pairedHost)
 
-        // Selecting Apple revokes locally at once even when the follow-up `read_settings` fails (no `applyRead`).
+        // Selecting Apple revokes locally at once, and an overlapping in-flight stale `read_settings` returning Host
+        // (e.g. a foreground refresh or 304 unchanged) must NOT restore Host even if the follow-up refresh fails.
         PhoneDictationMode.applyOwnerSelection(
-            settingKey: PhoneDictationMode.settingKey, value: .string("apple"), in: harness.suite)
+            settingKey: PhoneDictationMode.settingKey, value: .string("apple"),
+            lifeOrigin: "https://host-a.example", lifeClientID: "client-a", in: harness.suite)
+        let staleOverlap: PhoneDictationMode.ReadOutcome = PhoneDictationMode.applyRead(
+            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            for: harness.pairingA, coordinator: &coordinator, in: harness.suite)
+        #expect(staleOverlap.shouldResetHostOnLife)
         #expect(PhoneDictationMode.kept(for: harness.pairingA, in: harness.suite) == .appleOnDevice)
 
-        harness.spy.withLock { state in state.nextAppleResult = .success("local after failed refresh") }
+        harness.spy.withLock { state in state.nextAppleResult = .success("local after overlapping stale read") }
         harness.route(for: harness.pairingA)
         harness.dictation.tap()
         try await until { harness.dictation.phase == .listening }
         harness.dictation.tap()
         try await until {
-            harness.dictation.phase == .rest && harness.dictation.landed?.words == "local after failed refresh"
+            harness.dictation.phase == .rest && harness.dictation.landed?.words == "local after overlapping stale read"
         }
         let spy: PhoneDictationRoutingTests.RoutingSpy = harness.spy.withLock { state in state }
         #expect(spy.appleWordsCalls == [harness.pcmAudio] && spy.hostWordsCalls.isEmpty)
 
-        // Resetting `phone.dictation` to default (`.null`) also revokes Host immediately without a reread.
+        // Once a fresh Apple `read_settings` lands, `awaitingConsent` clears; resetting to `.null` also resists stale Host.
+        _ = PhoneDictationMode.applyRead(
+            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .appleOnDevice),
+            for: harness.pairingA, coordinator: &coordinator, in: harness.suite)
         _ = PhoneDictationMode.applyRead(
             holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
             for: harness.pairingA, coordinator: &coordinator, in: harness.suite)
+        #expect(PhoneDictationMode.kept(for: harness.pairingA, in: harness.suite) == .pairedHost)
         PhoneDictationMode.applyOwnerSelection(
-            settingKey: PhoneDictationMode.settingKey, value: .null, in: harness.suite)
+            settingKey: PhoneDictationMode.settingKey, value: .null,
+            lifeOrigin: "https://host-a.example", lifeClientID: "client-a", in: harness.suite)
+        _ = PhoneDictationMode.applyRead(
+            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            for: harness.pairingA, coordinator: &coordinator, in: harness.suite)
         #expect(PhoneDictationMode.kept(for: harness.pairingA, in: harness.suite) == .appleOnDevice)
     }
 
