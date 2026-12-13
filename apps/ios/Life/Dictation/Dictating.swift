@@ -20,18 +20,20 @@ struct Dictating: ViewModifier {
     @Environment(LifeStore.self) private var life: LifeStore?
     @Environment(SyncStore.self) private var sync
 
-    private var pairingScope: String? {
-        PhoneDictationMode.pairingScope(
+    private var pairing: PhoneDictationMode.Pairing? {
+        PhoneDictationMode.Pairing(
             lifeOrigin: life?.pairedOrigin?.absoluteString,
             lifeClientID: life?.pairedClientID,
             voiceServerID: sync.pairedServerID)
     }
 
     private var mode: PhoneDictationMode {
-        PhoneDictationMode.resolve(stored: storedMode, pairing: pairingScope)
+        PhoneDictationMode.resolve(stored: storedMode, pairing: pairing)
     }
 
-    private var routingKey: String { "\(mode.rawValue)\u{1F}\(pairingScope ?? "")" }
+    private var routingKey: String {
+        "\(mode.rawValue)\u{1F}\(pairing?.lifeID ?? "")\u{1F}\(pairing?.voiceServerID ?? "")"
+    }
 
     func body(content: Content) -> some View {
         let dictation = run.dictation
