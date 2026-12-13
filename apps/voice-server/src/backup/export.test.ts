@@ -507,6 +507,22 @@ const storedNotes = (
   db.select().from(voiceNoteHearings).orderBy(voiceNoteHearings.key).all();
 const sampleLimit = 10;
 describe("historical audio evidence", () => {
+  it("refuses a readable but changed archive on resume", async (): Promise<void> => {
+    const { folder } = await exported();
+    const staged = new Database(join(folder, "archive.sqlite"));
+    staged.run("delete from voice_note_hearings");
+    staged.close();
+    await expect(
+      exportArchive(
+        env.db,
+        join(dir, "audio"),
+        folder,
+        ARCHIVE_COPY_WORKER_URL,
+        undefined,
+        true
+      )
+    ).rejects.toThrow("Staged archive differs");
+  });
   it("preserves missing timing, paid seconds and stable sample order without matching turns", async (): Promise<void> => {
     const { folder } = await exported();
     const to = target();

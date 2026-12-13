@@ -1,7 +1,7 @@
 import "../../test-data/only-in-tests";
 import type { PiProvider } from "../runtimes/pi/pi-extension";
 
-// A made-up OpenAI-shaped model provider for the pi tests (`pi-extension.test.ts`, `pi-runtime.test.ts`): each request
+// A made-up OpenAI-shaped model provider for the pi tests (`pi-extension.test.ts`, `pi-runtime-resume.test.ts`): each request
 // is kept (`asked`, with its key) and answered by the test's `reply`, as one streamed assistant message: its words, its
 // shell calls, or nothing until the request is aborted (`hang`), each billed $0.001 as OpenRouter bills; a text reply may
 // claim a context of `tokens`. `providerOf` is Life's pi provider pointed at it, under a path naming openrouter.ai: pi

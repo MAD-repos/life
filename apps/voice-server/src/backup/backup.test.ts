@@ -13,7 +13,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sha256Hex } from "@life/server/src/core/hash";
-import { countRows } from "@voice/db";
+import { connect, countRows } from "@voice/db";
 import {
   backupFiles,
   searchPassages,
@@ -26,6 +26,7 @@ import { services } from "../services";
 import { archiveFile, rowsIn } from "../store/archive";
 import { diskAudioStore, memoryAudioStore } from "../store/audio-store";
 import {
+  mapJob,
   OWNER_TOKEN,
   oggOpus,
   testConfig,
@@ -516,5 +517,76 @@ describe("voice-verified-restore", () => {
       importArchive(folder, installed, join(dir, "restored"))
     ).rejects.toThrow("audio integrity");
     expect(await Bun.file(installed).exists()).toBe(false);
+  });
+});
+
+const restoredBytes = (dir: string, sha: string): Promise<Uint8Array[]> => {
+  const keys = env.db
+    .select()
+    .from(backupFiles)
+    .all()
+    .map((row) => row.key);
+  if (keys.length !== 2) {
+    throw new Error("Both raw receipts required");
+  }
+  return Promise.all(
+    [...keys, `jobs/${sha}.ogg`].map((key) => Bun.file(join(dir, key)).bytes())
+  );
+};
+describe("voice backup receipt parity", () => {
+  const prepare = async (): Promise<{
+    root: string;
+    source: string;
+    job: ReturnType<typeof completedJob>;
+    audio: ReturnType<typeof diskAudioStore>;
+    folder: string;
+  }> => {
+    const root = join(scratch, randomUUID());
+    const source = join(root, "audio");
+    const audio = diskAudioStore(source);
+    const app = createApp(
+      services(testConfig("http://127.0.0.1:1"), env.db, { audio })
+    );
+    const job = completedJob();
+    mapJob(env.db, job.id, [
+      [Date.parse("2020-01-01T00:00Z"), Date.parse("2020-01-01T00:01Z")],
+    ]);
+    await put(app, `/jobs/${job.id}/audio`, job.data);
+    await put(app, `/backup/packs/${SOURCE}/p1`, pack());
+    await put(app, `/backup/source-db/${SOURCE}`, pack());
+    return { root, source, job, audio, folder: join(root, "out") };
+  };
+  it("restores job audio, source snapshot, pack, receipts and the exact time map", async (): Promise<void> => {
+    const { root, source, job, folder } = await prepare();
+    await exportArchive(env.db, source, folder, ARCHIVE_COPY_WORKER_URL);
+    const restored = join(root, "restored");
+    await importArchive(folder, join(root, "installed.sqlite"), restored);
+    const db = connect(join(root, "installed.sqlite"));
+    using client = db.$client;
+    expect(client.inTransaction).toBe(false);
+    expect(db.select().from(transcriptionJobs).all()).toStrictEqual(
+      env.db.select().from(transcriptionJobs).all()
+    );
+    expect(db.select().from(backupFiles).all()).toStrictEqual(
+      env.db.select().from(backupFiles).all()
+    );
+    expect(await restoredBytes(restored, job.sha)).toStrictEqual(
+      await restoredBytes(source, job.sha)
+    );
+  });
+  it("refuses an export missing raw bytes with a receipt", async (): Promise<void> => {
+    const { audio, source, folder } = await prepare();
+    const [row] = env.db
+      .select()
+      .from(backupFiles)
+      .where(eq(backupFiles.kind, "pack"))
+      .all();
+    if (!row) {
+      throw new Error("Missing pack fixture");
+    }
+    await audio.delete(row.key);
+    await expect(
+      exportArchive(env.db, source, folder, ARCHIVE_COPY_WORKER_URL)
+    ).rejects.toThrow("audio integrity");
   });
 });

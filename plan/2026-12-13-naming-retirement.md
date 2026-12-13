@@ -5,7 +5,7 @@ Updated: 2026-12-13
 Branch: t3/investigate-renaming-merge
 Thread: 95406a13-dbd4-4b79-9c05-58847cc196aa
 Worktree: t3-a914f92a-3d1653d85ba5afc4
-PRs: [#3134](https://github.com/eric-edouard/life/pull/3134)
+PRs: [#3134](https://github.com/eric-edouard/life/pull/3134), [#3137](https://github.com/eric-edouard/life/pull/3137)
 
 ## Objective
 
@@ -92,6 +92,10 @@ as acceptance criteria. Both original recovery schedules are disabled. The two p
   Verification of uploads, exports and imports always reads bytes. No live library benchmark.
   During replay, reject lost timestamps inside the final page transaction. Never report a retained
   owner turn as new. Explicit removals cancel only their own retained mark.
+
+- D15 · 2026-12-13 · Review of #3137. Persist pack invalidation before snapshot success.
+  Validate the staged database on resume. Verify a successful restore with independent receipts,
+  refuse missing packs and protect unrelated replay timestamps when one turn is removed.
 
 ## Open questions
 

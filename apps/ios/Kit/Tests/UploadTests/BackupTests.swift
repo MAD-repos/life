@@ -226,3 +226,23 @@ extension Uploader.BackupStatus {
     /// What is still to send: packs, then old jobs.
     var todo: [Int] { [packs, jobs] }
 }
+
+@Test internal func missingPackRepairSurvivesRestartAfterSnapshot() async throws {
+    let host: String = "repair-\(UUID().uuidString).test"
+    let fixture: ScannerFixture = try ScannerFixture()
+    try await fixture.store(0..<5)
+    try Data("open".utf8).write(to: fixture.directory.appending(path: "source/packs/2.pack"))
+    var uploader: Uploader = try backupUploader(fixture, host: host)
+    try await uploader.backUp(library: fixture.library)
+    #expect(try await uploader.backupStatus().packs == 0)
+    try SQLite(path: fixture.directory.appending(path: "upload/upload.sqlite").path)
+        .run("DELETE FROM backup WHERE kind = 'snapshot'")
+    let unavailable: Int = 503
+    RebuildServer.hosts.withLock { $0[host]?.failures["/backup/packs/pendant-1/1"] = [unavailable] }
+    try await uploader.backUp(library: fixture.library)
+    uploader = try backupUploader(fixture, host: host)
+    #expect(try await uploader.backupStatus().packs == 1)
+    try await uploader.backUp(library: fixture.library)
+    #expect(try await uploader.backupStatus().packs == 0)
+    #expect(puts(host, "/backup/packs/").count == 3)
+}

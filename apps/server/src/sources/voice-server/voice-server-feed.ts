@@ -96,7 +96,7 @@ const ownerRow = (store: Store) =>
   );
 
 /** Whether the voice server credits this turn (a turn ref) to the owner now, as the feed last sent it. */
-export const ownerSpoke = (store: Store, ref: string) => {
+export const ownerSpoke = (store: Store, ref: string): boolean => {
   const t = parseTurnRef(ref);
   return Boolean(t && ownerRow(store).get(t.jobId, t.turnIndex)?.is_owner);
 };

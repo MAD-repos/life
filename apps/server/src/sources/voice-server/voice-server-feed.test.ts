@@ -732,6 +732,33 @@ const restartReplay = async (
   return openStore(dir);
 };
 describe("voice-replay-preservation", (): void => {
+  it("an explicit removal releases only its own replay timestamp", async (): Promise<void> => {
+    await using folder = await mkdtempDisposable(
+      join(tmpdir(), "removed-turn-")
+    );
+    seedReplay(folder.path);
+    const projection = openStore(folder.path);
+    using db = projection.db;
+    db.run(
+      "insert into refold_turn_seen values ('job-1',0,'2023-10-14T10:01:00.000Z')"
+    );
+    apply(
+      projection,
+      pageFixture({ removed: [{ kind: "turn", ref: "job-1:0" }], more: true })
+    );
+    expect(
+      db.query("select turn_index from refold_turn_seen").values()
+    ).toStrictEqual([[1]]);
+    apply(
+      projection,
+      pageFixture({
+        turns: [turnFixture(1, "2023-10-14T10:00:00.000Z", ANNE, "Speaker")],
+      })
+    );
+    expect(
+      db.query("select turn_index,seen_at from turns").values()
+    ).toStrictEqual([[1, "2023-10-14T10:02:00.000Z"]]);
+  });
   it("keeps the previous cursor and missing timestamp across restart even when the final count matches", async (): Promise<void> => {
     await using folder = await mkdtempDisposable(
       join(tmpdir(), "voice-replay-")

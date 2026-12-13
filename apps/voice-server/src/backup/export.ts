@@ -104,6 +104,17 @@ const verifyAudio = async (
   }
 };
 
+const verifyResumedExport = async (
+  folder: string,
+  prior: Manifest,
+  archiveReceipt: Manifest["files"][string]
+): Promise<void> => {
+  if (!(await matches(join(folder, ARCHIVE), archiveReceipt))) {
+    throw new Error("Staged archive differs from the export manifest");
+  }
+  await verifyAudio(join(folder, ARCHIVE), join(folder, AUDIO), prior.files);
+};
+
 // Writes the export into `folder` (made if missing, refused unless empty), safe while the server
 // runs. The archive is copied first, then the audio: a fragment joined meanwhile is missing (the
 // cutter withdraws it and the phone sends it again), never a job's audio. Left out: `.part` files
@@ -131,11 +142,7 @@ export async function exportArchive(
         prior.app === EXPORT_APP &&
         prior.files?.[ARCHIVE]
       ) {
-        await verifyAudio(
-          join(folder, ARCHIVE),
-          join(folder, AUDIO),
-          prior.files
-        );
+        await verifyResumedExport(folder, prior, prior.files[ARCHIVE]);
         return totals(prior);
       }
       await rm(join(folder, "manifest.json"), { force: true });

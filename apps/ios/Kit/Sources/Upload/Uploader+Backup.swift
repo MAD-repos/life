@@ -72,12 +72,12 @@ extension Uploader {
         var snapshot = !(try sent("snapshot").contains(today))
         if snapshot || !packs.isEmpty {
             let held = try await client.backup(source: deviceID)
+            hashes = Dictionary(grouping: held.packs, by: \.name).mapValues { Set($0.map(\.sha256)) }
+            packs = try unsentPacks { name, hash in hashes[name]?.contains(hash) == true }
             if let latest = held.latestSnapshot, latest.date == today {
                 try record("snapshot", today, bytes: latest.bytes, sha256: latest.sha256, "held")
                 snapshot = false
             }
-            hashes = Dictionary(grouping: held.packs, by: \.name).mapValues { Set($0.map(\.sha256)) }
-            packs = try unsentPacks { name, hash in hashes[name]?.contains(hash) == true }
         }
         var skipped: [String] = []
         if snapshot {
@@ -134,8 +134,13 @@ extension Uploader {
             (row.text(0), row.int(1), row.text(2))
         }
         var sent: [String: Int64] = [:]
-        for (name, bytes, hash) in done where bytes == 0 || verified(name, hash) {
-            sent[name] = bytes
+        for (name, bytes, hash) in done {
+            if bytes == 0 || verified(name, hash) {
+                sent[name] = bytes
+            } else {
+                // An interrupted repair must still be due after today's snapshot is recorded.
+                try db.run("DELETE FROM backup WHERE kind = 'pack' AND name = ?1", [.text(name)])
+            }
         }
         return try ids.compactMap { id in
             let url = folder.appending(path: "\(id).pack")
