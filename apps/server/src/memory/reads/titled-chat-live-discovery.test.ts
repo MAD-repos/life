@@ -421,51 +421,48 @@ const makeDeletedLiveFixture = (): {
   };
 };
 
-const makeImessageRenameFixture = (): {
+const makeImessageRenameFixture = (
+  hasLaterMsg = true
+): {
   indexed: SourceEvent[];
   liveDesc: Descriptor;
   liveEvents: SourceEvent[];
 } => {
   const oldAt = "2026-12-05T10:00:00.000Z";
   const afterAt = "2026-12-09T15:00:00.000Z";
-  const indexed = [
-    msg({
-      at: oldAt,
-      chat: "imsg-grp-1",
-      chatName: "Old iMsg",
-      id: "im-1",
-      source: "imessage",
-      text: "Earlier",
-    }),
-  ];
-  // Simulates imessage.ts:252 returning current chat.display_name even on historical rows.
+  const chat = hasLaterMsg ? "imsg-grp-1" : "imsg-quiet";
+  const base = msg({
+    at: oldAt,
+    chat,
+    chatName: "Old iMsg",
+    id: "im-1",
+    source: "imessage",
+    text: "Earlier",
+  });
   const liveEvents = [
-    msg({
-      at: oldAt,
-      chat: "imsg-grp-1",
-      chatName: "Future iMsg",
-      id: "im-1",
-      source: "imessage",
-      text: "Earlier",
-    }),
-    msg({
-      at: afterAt,
-      chat: "imsg-grp-1",
-      chatName: "Future iMsg",
-      id: "im-2",
-      source: "imessage",
-      text: "Renamed later",
-    }),
+    { ...base, chatName: "Future iMsg" },
+    ...(hasLaterMsg
+      ? [
+          msg({
+            at: afterAt,
+            chat,
+            chatName: "Future iMsg",
+            id: "im-2",
+            source: "imessage",
+            text: "Renamed later",
+          }),
+        ]
+      : []),
   ];
   const liveImsg = fakeMessaging([
-    { chat: "imsg-grp-1", members: ["u1"], name: "Future iMsg" },
+    { chat, members: ["u1"], name: "Future iMsg" },
   ]);
   for (const e of liveEvents) {
     liveImsg.add(e.chat, { at: e.at, id: e.id });
   }
   return {
-    indexed,
-    liveDesc: sendableDescriptor("imessage", "iMessage", ["imsg-grp-1"], {
+    indexed: [base],
+    liveDesc: sendableDescriptor("imessage", "iMessage", [chat], {
       ...liveImsg.reads,
       hasLiveOnlyChatName: true,
     }),
@@ -626,7 +623,7 @@ describe("titled chat tied-timestamp and sticker-gap live pagination (babysit-20
 });
 
 describe("titled chat iMessage live-only cutoff titles (babysit-2026-12-09-titled-chat-live-discovery)", () => {
-  it("suppresses live-only future iMessage display_name across cutoff while keeping indexed pre-cutoff title", async () => {
+  it("suppresses live-only future iMessage display_name in headers and body, with or without a later message", async () => {
     const { indexed, liveDesc, liveEvents } = makeImessageRenameFixture();
     const sources = { imessage: sourceOver(liveEvents) };
     await withIndexed(
@@ -646,9 +643,79 @@ describe("titled chat iMessage live-only cutoff titles (babysit-2026-12-09-title
             [liveDesc]
           )) ?? "";
         expect(oldPage).toContain('imessage imsg-grp-1 "Old iMsg"');
+        expect(oldPage).not.toContain("Future iMsg");
       },
       AFTER_DEC9_ISO
     );
+  });
+});
+
+describe("titled chat iMessage quiet rename across cutoff (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("suppresses future iMessage rename across cutoff even when no message arrived after the rename", async () => {
+    const { indexed, liveDesc, liveEvents } = makeImessageRenameFixture(false);
+    const sources = { imessage: sourceOver(liveEvents) };
+    await withIndexed(
+      indexed,
+      async () => {
+        const futurePage =
+          (await readChatsPage(
+            { before: "2026-12-09T12:00:00.000Z", who: "Future iMsg" },
+            sources,
+            [liveDesc]
+          )) ?? "";
+        expect(futurePage).not.toContain("imsg-quiet");
+        const oldPage =
+          (await readChatsPage(
+            { before: "2026-12-09T12:00:00.000Z", who: "Old iMsg" },
+            sources,
+            [liveDesc]
+          )) ?? "";
+        expect(oldPage).toContain('imessage imsg-quiet "Old iMsg"');
+        expect(oldPage).not.toContain("Future iMsg");
+      },
+      AFTER_DEC9_ISO
+    );
+  });
+});
+
+describe("titled chat mixed indexed/live renames (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("supersedes a stale indexed title with a newer unindexed live rename", async () => {
+    const indexedMsg = msgrMsg(
+      "ms-rn-1",
+      "!msgr-rn",
+      "Old Harbor",
+      "2026-05-14T10:00:00.000Z"
+    );
+    const liveRenamed = msgrMsg(
+      "ms-rn-2",
+      "!msgr-rn",
+      "New Harbor",
+      "2026-05-15T10:00:00.000Z"
+    );
+    const liveMsgr = fakeMessaging([
+      { chat: "!msgr-rn", members: ["u1"], name: "New Harbor" },
+    ]);
+    liveMsgr.add("!msgr-rn", { at: indexedMsg.at, id: indexedMsg.id });
+    liveMsgr.add("!msgr-rn", { at: liveRenamed.at, id: liveRenamed.id });
+    const liveDesc = sendableDescriptor(
+      "messenger",
+      "Messenger",
+      ["!msgr-rn"],
+      liveMsgr.reads
+    );
+    const sources = { messenger: sourceOver([indexedMsg, liveRenamed]) };
+    await withIndexed([indexedMsg], async () => {
+      const oldPage =
+        (await readChatsPage({ who: "Old Harbor" }, sources, [liveDesc])) ?? "";
+      expect(oldPage).not.toContain("!msgr-rn");
+      const newPage =
+        (await readChatsPage({ who: "New Harbor" }, sources, [liveDesc])) ?? "";
+      expect(newPage).toContain(
+        'messenger !msgr-rn "New Harbor", last 2026-05-15'
+      );
+      expect(newPage).toContain("[id ms-rn-1]");
+      expect(newPage).toContain("[id ms-rn-2]");
+    });
   });
 });
 

@@ -311,6 +311,31 @@ async function spokenPage(
     : { lines, total: turns.length };
 }
 
+const titledPageEventsOf = (
+  page: readonly SourceEvent[],
+  titled: readonly TitledChat[],
+  liveSources: readonly Descriptor[]
+): SourceEvent[] => {
+  if (titled.length === 0) {
+    return [...page];
+  }
+  const liveOnly = new Set(
+    liveSources
+      .filter((s) => s.messaging?.hasLiveOnlyChatName === true)
+      .map((s) => s.name)
+  );
+  if (liveOnly.size === 0) {
+    return [...page];
+  }
+  const titles = new Map(titled.map((t) => [`${t.source}\0${t.key}`, t.title]));
+  return page.map((e) => {
+    const resolved = liveOnly.has(e.source)
+      ? titles.get(`${e.source}\0${e.chat}`)
+      : undefined;
+    return resolved === undefined ? e : { ...e, chatName: resolved };
+  });
+};
+
 /** Matched-chat header lines for titled `read_chat_history --who` fallbacks, showing each chat's key, last indexed date, and sendability. */
 export const readTitledChatLines = (
   titled: readonly TitledChat[],
@@ -390,7 +415,7 @@ export async function readChatsPage(
     ...(next
       ? [`(earlier not shown: the same call with \`before\` ${next})`]
       : []),
-    ...chatLinesOf(page, people),
+    ...chatLinesOf(titledPageEventsOf(page, titled, liveSources), people),
   ]);
 }
 

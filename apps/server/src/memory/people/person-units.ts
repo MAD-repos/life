@@ -438,18 +438,24 @@ const readLiveTitleAt = (
   c: { chat: string; last: ChatMessage; name: string | null },
   visible: ChatMessage,
   o: {
+    before?: Date;
     deletions: Deletions;
     failed?: Set<string>;
     indexedTitles: ReadonlyMap<string, string>;
     sources?: Partial<Tables["CHATS"]>;
   }
 ): string => {
+  const isHistoricalCutoff =
+    o.before !== undefined && o.before.getTime() < clock().getTime();
+  const indexedTitle = o.indexedTitles.get(`${s.name}\0${c.chat}`);
+  if (
+    s.messaging?.hasLiveOnlyChatName === true &&
+    (isHistoricalCutoff || visible.id !== c.last.id)
+  ) {
+    return indexedTitle ?? "";
+  }
   if (visible.id === c.last.id) {
     return c.name ?? "";
-  }
-  const indexedTitle = o.indexedTitles.get(`${s.name}\0${c.chat}`);
-  if (s.messaging?.hasLiveOnlyChatName === true) {
-    return indexedTitle ?? "";
   }
   const read = o.sources?.[s.name];
   const fromSource =
@@ -474,10 +480,9 @@ interface LiveDiscoveryContext {
   sources?: Partial<Tables["CHATS"]>;
 }
 
-const readLiveChatMatch = (
+const readLiveChatCandidate = (
   s: Descriptor,
   c: { chat: string; last: ChatMessage; name: string | null },
-  title: string,
   o: LiveDiscoveryContext
 ): TitledChat[] => {
   if (c.chat === lifeChat() || (o.chat !== undefined && c.chat !== o.chat)) {
@@ -487,22 +492,18 @@ const readLiveChatMatch = (
   if (visible === undefined) {
     return [];
   }
-  const resolvedTitle = readLiveTitleAt(s, c, visible, o);
-  return holdsName(resolvedTitle, [title])
-    ? [
-        {
-          key: c.chat,
-          lastDate: localDate(visible.at),
-          source: s.name,
-          title: resolvedTitle,
-        },
-      ]
-    : [];
+  return [
+    {
+      key: c.chat,
+      lastDate: localDate(visible.at),
+      source: s.name,
+      title: readLiveTitleAt(s, c, visible, o),
+    },
+  ];
 };
 
 const readLiveChatsForSource = (
   s: Descriptor,
-  title: string,
   o: LiveDiscoveryContext
 ): TitledChat[] => {
   if (s.messaging === undefined) {
@@ -518,15 +519,16 @@ const readLiveChatsForSource = (
     o.failed?.add(s.name);
     return [];
   }
-  return list.flatMap((c) => readLiveChatMatch(s, c, title, o));
+  return list.flatMap((c) => readLiveChatCandidate(s, c, o));
 };
 
 const mergeTitledChats = (
   indexed: readonly TitledChat[],
-  live: readonly TitledChat[]
+  live: readonly TitledChat[],
+  title: string
 ): TitledChat[] => {
   const seen = new Set<string>();
-  const ordered = [...indexed, ...live].sort(
+  const ordered = [...live, ...indexed].sort(
     (a, b) => b.lastDate.localeCompare(a.lastDate) || a.key.localeCompare(b.key)
   );
   return ordered
@@ -538,6 +540,7 @@ const mergeTitledChats = (
       seen.add(id);
       return true;
     })
+    .filter((t) => holdsName(t.title, [title]))
     .slice(0, TITLED);
 };
 
@@ -556,6 +559,9 @@ const readCutoffIndexed = (
   o: { before?: Date; beforeDay: string; indexedTitles: Map<string, string> }
 ): TitledChat[] => {
   if (o.before === undefined) {
+    for (const u of rows) {
+      o.indexedTitles.set(`${u.source}\0${u.chat}`, u.lastTitle);
+    }
     return rows
       .filter((u) => holdsName(u.lastTitle, [title]))
       .map((u) => ({
@@ -674,7 +680,7 @@ export function readChatsTitled(
   const live = (o?.liveSources ?? [])
     .filter((s) => allowed.has(s.name))
     .flatMap((s) =>
-      readLiveChatsForSource(s, title, {
+      readLiveChatsForSource(s, {
         before: o?.before,
         chat,
         deletions,
@@ -683,5 +689,5 @@ export function readChatsTitled(
         sources: o?.sources,
       })
     );
-  return mergeTitledChats(indexed, live);
+  return mergeTitledChats(indexed, live, title);
 }
