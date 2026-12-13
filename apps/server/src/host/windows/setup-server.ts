@@ -67,8 +67,8 @@ const MARK = readFileSync(mark, "utf8").replace(
   'fill="currentColor"'
 );
 
-/** The setup catalog as the page imports it (`setup/setup-catalog.js` names it for Bun): the page can't reach `core/`. */
-const CATALOG_JS = `export default ${JSON.stringify(setupCatalogOf())};\n`;
+/** The setup catalog as the page imports it (`setup/setup-catalog.js` names it for Bun): computed per request so installing Codex and retrying refreshes visibility immediately. */
+const catalogJs = () => `export default ${JSON.stringify(setupCatalogOf())};\n`;
 
 /** The page's server: its address (with the key in its fragment), opening it at a step, and its stop. */
 interface SetupServer {
@@ -187,10 +187,6 @@ const isOwnOrigin = (origin: string | null, port: number) =>
   origin === `http://localhost:${port}`;
 
 const INLINE_FILES: Record<string, { body: string; type: string }> = {
-  "/setup-catalog.js": {
-    body: CATALOG_JS,
-    type: "text/javascript; charset=utf-8",
-  },
   "/tokens.css": { body: TOKENS, type: "text/css; charset=utf-8" },
   "/life-l.svg": { body: MARK, type: "image/svg+xml" },
 };
@@ -198,6 +194,11 @@ const INLINE_FILES: Record<string, { body: string; type: string }> = {
 /** The page's own files, as they are served: the tokens without their font import, the mark in the page's colour, the
  * setup catalog, and the rest of the bundle. Null for anything that is not one of them. */
 function fileOf(pathname: string): Response | null {
+  if (pathname === "/setup-catalog.js") {
+    return new Response(catalogJs(), {
+      headers: { "content-type": "text/javascript; charset=utf-8" },
+    });
+  }
   const file = STATIC[pathname];
   if (file) {
     return new Response(Bun.file(file.file), {

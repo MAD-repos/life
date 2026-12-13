@@ -65,8 +65,9 @@ export const aiIntegration = () => integrationWithId("ai");
 
 export const started = () => S.app?.started === true;
 
-/** Where his words go, and what each costs: the AI's three picks. */
+/** Where his words go, and what each costs: the AI's picks from the latest `/app` refresh, falling back to the initial catalog. */
 export const AI_PICKS = SETUP_CATALOG.aiPicks;
+export const aiPicks = () => S.app?.setup?.aiPicks ?? AI_PICKS;
 
 /** The PC's own language, named in English: what `init --language` writes his memory in. */
 export function memoryLanguage() {

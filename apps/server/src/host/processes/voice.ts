@@ -247,7 +247,10 @@ export const VOICE_LAUNCHES: Record<
     hostPlatformFor(windows).localVoiceLaunch(() => ({
       args: [],
       binary: join(at.helpers, "voice-quiet"),
-      env: { VOICE_CODEX: at.codex, VOICE_URL },
+      env: defined({
+        VOICE_CODEX: at.codex || undefined,
+        VOICE_URL,
+      }),
       readsAtStart: digest(
         "sha256",
         secretOf(secrets, "claudeToken") ?? "",

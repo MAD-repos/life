@@ -1,4 +1,4 @@
-import { expect, test as it, spyOn } from "bun:test";
+import { describe, expect, test as it, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
@@ -116,6 +116,16 @@ it("server.env's ElevenLabs webhook is kept behind a tunnel, dropped without one
     undefined,
     "k",
   ]);
+});
+
+describe("quiet optional VOICE_CODEX", (): void => {
+  it("quiet launches without VOICE_CODEX when no Codex binary path is set so capture and Claude summaries keep running", (): void => {
+    const launch = VOICE_LAUNCHES.quiet(inputs({ at: { ...at, codex: "" } }));
+    const env = typeof launch === "object" ? launch.env : undefined;
+    expect(typeof launch).toBe("object");
+    expect(env?.VOICE_CODEX).toBeUndefined();
+    expect(env?.VOICE_URL).toBeDefined();
+  });
 });
 
 it("on Windows voice is the server alone: no Mac helper, no speaker recognition, no embedder", (): void => {

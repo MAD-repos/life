@@ -52,8 +52,12 @@ import Testing
     #expect(args.contains("model_reasoning_effort=\"medium\""))
     #expect(args.contains("--ignore-user-config") && args.contains("--ignore-rules") && args.contains("--ephemeral"))
     #expect(args.contains("web_search=\"disabled\""))
+    #expect(args.contains("project_doc_max_bytes=0"))
+    #expect(args.contains("skills.include_instructions=false"))
     #expect(args.contains("skip_host_skill_discovery") && args.contains("skills.bundled.enabled=false"))
-    #expect(args.contains("shell_tool") && args.contains("unified_exec") && args.contains("plugins"))
+    #expect(
+        args.contains("shell_tool") && args.contains("unified_exec") && args.contains("plugins")
+            && args.contains("view_image") && args.contains("multi_agent_v2") && args.contains("sleep_tool"))
     var plain = request
     plain.effort = nil
     #expect(!plain.codexArguments(schema: "/s", output: "/o", directory: "/e").contains { $0.contains("effort") })

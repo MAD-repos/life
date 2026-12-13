@@ -1,5 +1,5 @@
 // The codex engine: `codex exec` on his ChatGPT subscription, with no tools, from a home of Life's own; and how full
-// his Codex plan is.
+// his Codex plan is. Also holds injectable verified-binary execution and typed readiness helpers.
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
@@ -7,13 +7,22 @@ import { cliEnv } from "../../core/cli-env";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { CODEX, isOwnLife, MACHINE_DIR } from "../../core/platform";
 import { exec, firstLine, readProgram } from "../../core/proc";
-import type { ModelCall, Provider, Quota, Tier, Tokens } from "../model-call";
-import { AI_VALUE, add, failureOf, NONE } from "../model-call";
-import { CLI_CALLS_AT_ONCE, runModelCli, tokenCountOf } from "./cli-engines";
+import type { ModelCall, Provider, Quota, Tier } from "../model-call";
+import { AI_VALUE, failureOf } from "../model-call";
+import { CLI_CALLS_AT_ONCE, runModelCli } from "./cli-engines";
+import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
+import { resolveTrustedCodexBinary } from "./codex-trust";
+import type { CodexReadiness, CodexVerificationReport } from "./codex-verify";
+import {
+  classifyCodexError,
+  codexMemoryArgsOf,
+  codexTokens,
+  verifyCodexBinary,
+} from "./codex-verify";
 
 // Same model as the voice server. Older codex clients reject it, and this Mac has several (an
 // nvm global, a broken /usr/local one, the app's bundled one), so Life runs the version pinned in package.json, natively
-// (launchd has no node).
+// (launchd has no node), until M4 activates verified local Codex after Windows and zero-tool clearance.
 const SOL: Record<Tier, string> = {
   deep: "gpt-6.1-sol",
   fast: "gpt-6.1-sol",
@@ -35,74 +44,48 @@ const CODEX_EFFORT: Record<Tier, string> = {
   judge: "medium",
   main: "medium",
 };
-// Everything codex could call besides the model itself: recorded speech gets no tools, plugins or memory.
-const CODEX_TOOLS = ["shell_tool", "unified_exec", "code_mode_host"];
-// A second Life's Codex agents keep code mode for their connector, but no shell or sleep tool.
-export const CODEX_AGENT_OFF = ["shell_tool", "unified_exec", "sleep_tool"];
-export const CODEX_OFF =
-  "plugins apps browser_use browser_use_external computer_use image_generation multi_agent hooks goals in_app_browser skill_search tool_suggest memories".split(
-    " "
-  );
 
-/** codex's `--json` events: the tokens of each `turn.completed`, summed. */
-export function codexTokens(jsonl: string): Tokens {
-  return jsonl
-    .split("\n")
-    .flatMap((l) => {
-      try {
-        const e = JSON.parse(l);
-        return e?.type === "turn.completed" ? [e.usage ?? {}] : [];
-      } catch {
-        return [];
-      }
-    })
-    .reduce(
-      (t, u) =>
-        add(t, {
-          cached: tokenCountOf(u.cached_input_tokens),
-          input: tokenCountOf(u.input_tokens),
-          output: tokenCountOf(u.output_tokens),
-        }),
-      NONE
-    );
-}
-
-// A TOML basic string for `-c key=value`; JSON's escapes are TOML's, bar a raw DEL.
-const toml = (s: string) => JSON.stringify(s).replaceAll("\u007f", "");
-
-async function askCodex(call: ModelCall) {
+const runAskCodex = async (
+  call: ModelCall,
+  binary: string,
+  codexHome = CODEX_HOME,
+  source: "bundled" | "local" = "bundled"
+): Promise<{
+  fields: { tokens: ReturnType<typeof codexTokens> | undefined };
+  text: string;
+}> => {
   const { dir, images, input, llm, system, timeoutMs } = call;
-  if (!(await Bun.file(join(CODEX_HOME, "auth.json")).exists())) {
+  if (!(await Bun.file(join(codexHome, "auth.json")).exists())) {
     // codex refuses a CODEX_HOME that doesn't exist, even to log in.
-    await mkdir(CODEX_HOME, { recursive: true });
+    await mkdir(codexHome, { recursive: true });
     throw failureOf(
-      "no_key",
-      `codex has no login in ${CODEX_HOME}: run CODEX_HOME="${CODEX_HOME}" codex login --device-auth`
+      source === "local" ? "signed_out" : "no_key",
+      `codex has no login in ${codexHome}: run CODEX_HOME="${codexHome}" codex login --device-auth`
     );
   }
   const reply = join(dir, "codex.txt");
   const events = await runModelCli(
     "codex",
-    (cwd) => [
-      // The pinned binary, read-only, and none of the extras (CODEX_OFF).
-      ...[CODEX_BIN, "exec", "--skip-git-repo-check", "-s", "read-only"],
-      ...["-C", cwd, "-m", llm.model],
-      ...CODEX_OFF.flatMap((f) => ["--disable", f]),
-      ...["-", "--ephemeral", "--ignore-user-config", "--ignore-rules"],
-      ...[
-        `model_reasoning_effort=${toml(llm.effort ?? "medium")}`,
-        `developer_instructions=${toml(system)}`,
-        "project_doc_max_bytes=0",
-        'web_search="disabled"',
-        "skills.bundled.enabled=false",
-        "skills.include_instructions=false",
-      ].flatMap((c) => ["-c", c]),
-      ...CODEX_TOOLS.flatMap((f) => ["--disable", f]),
-      ...["--json", "-o", reply],
-      ...images.map((i) => `--image=${i}`),
-    ],
+    (cwd: string): string[] =>
+      codexMemoryArgsOf({
+        binary,
+        cwd,
+        effort: llm.effort,
+        images,
+        model: llm.model,
+        reply,
+        system,
+      }),
     {
-      env: { ...cliEnv(), CODEX_HOME },
+      classifyError: (info: {
+        code: number;
+        killed: number | string | null;
+        stderr: string;
+        stdout: string;
+        timedOut: boolean;
+      }): Error | undefined =>
+        classifyCodexError({ ...info, model: llm.model, source }),
+      env: { ...cliEnv(), CODEX_HOME: codexHome },
       stdin: JSON.stringify(input),
       timeoutMs,
     }
@@ -115,7 +98,14 @@ async function askCodex(call: ModelCall) {
     },
     text: await Bun.file(reply).text(),
   };
-}
+};
+
+const askCodex = (
+  call: ModelCall
+): Promise<{
+  fields: { tokens: ReturnType<typeof codexTokens> | undefined };
+  text: string;
+}> => askCodexWith(call, { binary: CODEX_BIN, codexHome: CODEX_HOME });
 
 const RateWindow = z.object({
   resetsAt: z.number().nullish(),
@@ -155,25 +145,35 @@ export function quotaOf(reply = ""): Quota | undefined {
   return undefined;
 }
 
-/** His Codex plan's usage, from Codex's app-server. */
-const codexQuota = async () =>
+/** Reads Codex quota using `program` and `codexHome` (injectable for verified binary tests). */
+const codexQuotaWith = async (
+  program: string,
+  codexHome = CODEX_HOME
+): Promise<Quota | undefined> =>
   quotaOf(
     await firstLine(
-      [CODEX_BIN, "app-server"],
+      [program, "app-server"],
       READ_LIMITS,
-      (l) => JSON.parse(l).id === 2,
-      { env: { ...cliEnv(), CODEX_HOME }, timeout: 15_000 }
+      (l: string): boolean => JSON.parse(l).id === 2,
+      { env: { ...cliEnv(), CODEX_HOME: codexHome }, timeout: 15_000 }
     )
   );
 
+/** His Codex plan's usage, from Codex's app-server. */
+const codexQuota = (): Promise<Quota | undefined> =>
+  codexQuotaWith(CODEX_BIN, CODEX_HOME);
+
 /** His CLI uses its own login. A second Life and the bundled memory engine share Life's private home. */
 type LoginEnv = Record<string, string>;
-export const codexLoginEnvOf: (isOwn: boolean, env?: LoginEnv) => LoginEnv = (
-  isOwn,
-  env = cliEnv()
-): LoginEnv => (isOwn ? env : { ...env, CODEX_HOME });
+export const codexLoginEnvOf: (
+  isOwn: boolean,
+  env?: LoginEnv,
+  codexHome?: string
+) => LoginEnv = (isOwn, env = cliEnv(), codexHome = CODEX_HOME): LoginEnv =>
+  isOwn ? env : { ...env, CODEX_HOME: codexHome };
 
 const LOGIN_ERROR_CHARS = 200;
+const LOGIN_STATUS_TIMEOUT_MS = 5000;
 
 /**
  * Codex's `Runtime.block`: why `<program> login status` fails in the home its sessions run on (his, or Life's own for a
@@ -183,16 +183,179 @@ const LOGIN_ERROR_CHARS = 200;
 export async function readCodexBlock(
   program: string,
   isOwn: boolean,
-  timeout = 5000
+  timeout = LOGIN_STATUS_TIMEOUT_MS,
+  codexHome = CODEX_HOME
 ) {
   const r = await exec([program, "login", "status"], {
-    env: codexLoginEnvOf(isOwn),
+    env: codexLoginEnvOf(isOwn, cliEnv(), codexHome),
     timeout,
   });
   return r.code === 0 || r.timedOut
     ? undefined
     : `codex login status: ${(r.stdout + r.stderr).trim().slice(-LOGIN_ERROR_CHARS) || r.code}`;
 }
+
+export interface VerifiedCodexDeps {
+  /** Direct pre-selected binary path (used by current bundled production mode until M4). */
+  binary?: string;
+  codexHome?: string;
+  readBlock?: (
+    program: string,
+    isOwn: boolean,
+    codexHome?: string
+  ) => Promise<string | undefined>;
+  resolveBinary?: () => Promise<CodexResolveResult>;
+  verifyBinary?: (
+    binary: StagedCodexBinary,
+    model: string,
+    effort?: string
+  ) => Promise<CodexVerificationReport>;
+}
+
+const verificationFailureError = (
+  report: CodexVerificationReport,
+  model: string
+): Error => {
+  const kind = report.failure ?? "unsupported_cli";
+  const message =
+    kind === "timed_out"
+      ? `Codex CLI isolation verification timed out for ${model}: ${report.detail}. Retry once the machine is idle.`
+      : `Codex CLI failed isolation verification for ${model}: ${report.detail}. Update @openai/codex and retry.`;
+  return failureOf(kind, message);
+};
+
+/**
+ * Runs `call` using either an explicit pre-selected binary (`deps.binary`, bundled mode) or a
+ * resolved, staged, isolation-verified local binary (`deps.resolveBinary` / `verifyBinary`).
+ * Never switches providers or downgrades models.
+ */
+const askCodexWith = async (
+  call: ModelCall,
+  deps: VerifiedCodexDeps = {}
+): Promise<Awaited<ReturnType<typeof runAskCodex>>> => {
+  if (deps.binary !== undefined) {
+    return await runAskCodex(call, deps.binary, deps.codexHome, "bundled");
+  }
+  const resolved = await (deps.resolveBinary ?? resolveTrustedCodexBinary)();
+  if (!resolved.ok) {
+    throw failureOf(resolved.kind, resolved.message);
+  }
+  const report = deps.verifyBinary
+    ? await deps.verifyBinary(resolved.binary, call.llm.model, call.llm.effort)
+    : await verifyCodexBinary(resolved.binary, {
+        callerMode: "memory",
+        effort: call.llm.effort,
+        model: call.llm.model,
+      });
+  if (!report.ok) {
+    throw verificationFailureError(report, call.llm.model);
+  }
+  return await runAskCodex(
+    call,
+    resolved.binary.stagedPath,
+    deps.codexHome,
+    "local"
+  );
+};
+
+const readinessOfBlock = (block: string | undefined): CodexReadiness =>
+  block === undefined
+    ? { installed: true, signedIn: true, trusted: true, verified: true }
+    : {
+        failure: "signed_out",
+        installed: true,
+        message: block,
+        signedIn: false,
+        trusted: true,
+        verified: true,
+      };
+
+const readBundledCodexReadiness = async (
+  binary: string,
+  isOwn: boolean,
+  readBlock: (
+    program: string,
+    isOwnFlag: boolean,
+    codexHome?: string
+  ) => Promise<string | undefined>,
+  codexHome?: string
+): Promise<CodexReadiness> => ({
+  installed: await Bun.file(binary).exists(),
+  signedIn: (await readBlock(binary, isOwn, codexHome)) === undefined,
+});
+
+const defaultReadBlock = (
+  program: string,
+  isOwn: boolean,
+  codexHome?: string
+): Promise<string | undefined> =>
+  readCodexBlock(program, isOwn, LOGIN_STATUS_TIMEOUT_MS, codexHome);
+
+const readinessOfVerificationFailure = (
+  report: CodexVerificationReport
+): CodexReadiness => {
+  const kind = report.failure ?? "unsupported_cli";
+  const message =
+    kind === "timed_out"
+      ? `Codex CLI verification timed out: ${report.detail}. Retry once the machine is idle.`
+      : `Installed Codex CLI is unsupported: ${report.detail}. Update @openai/codex and retry.`;
+  return {
+    failure: kind,
+    installed: true,
+    message,
+    signedIn: false,
+    trusted: true,
+    verified: false,
+  };
+};
+
+/**
+ * Computes end-to-end typed Codex readiness distinguishing missing install, untrusted signature,
+ * unsupported build, and missing login (D03). When `deps.binary` is given (bundled mode), preserves
+ * existing installed + login status checks without running local discovery.
+ */
+const readCodexReadiness = async (
+  deps: VerifiedCodexDeps & { isOwn?: boolean; model?: string } = {}
+): Promise<CodexReadiness> => {
+  const readBlock = deps.readBlock ?? defaultReadBlock;
+  if (deps.binary !== undefined) {
+    return await readBundledCodexReadiness(
+      deps.binary,
+      deps.isOwn ?? false,
+      readBlock,
+      deps.codexHome
+    );
+  }
+  const resolved = await (deps.resolveBinary ?? resolveTrustedCodexBinary)();
+  if (!resolved.ok) {
+    return {
+      failure: resolved.kind,
+      installed: resolved.kind === "untrusted_cli",
+      message: resolved.message,
+      signedIn: false,
+      trusted: false,
+      verified: false,
+    };
+  }
+  const report = await (
+    deps.verifyBinary ??
+    ((
+      binary: StagedCodexBinary,
+      model: string
+    ): Promise<CodexVerificationReport> =>
+      verifyCodexBinary(binary, { callerMode: "memory", model }))
+  )(resolved.binary, deps.model ?? SOL.main);
+  if (!report.ok) {
+    return readinessOfVerificationFailure(report);
+  }
+  return readinessOfBlock(
+    await readBlock(
+      resolved.binary.stagedPath,
+      deps.isOwn ?? false,
+      deps.codexHome
+    )
+  );
+};
 
 /** Setup checks each distinct login. Codex opens the browser itself. No login output is forwarded. */
 export const signInCodex: () => Promise<0 | 1> = async (): Promise<0 | 1> => {
@@ -224,10 +387,12 @@ export const signInCodex: () => Promise<0 | 1> = async (): Promise<0 | 1> => {
 // ponytail: Sol's 272k context is a guess, read it if codex runs Life.
 export const codex: Provider = {
   ask: askCodex,
-  check: async () => ({
-    installed: await Bun.file(CODEX_BIN).exists(),
-    signedIn: (await readCodexBlock(CODEX_BIN, false)) === undefined,
-  }),
+  check: async (): Promise<{ installed: boolean; signedIn: boolean }> => {
+    const { installed, signedIn } = await readCodexReadiness({
+      binary: CODEX_BIN,
+    });
+    return { installed, signedIn };
+  },
   basis: "estimatedListPriceCost",
   callsAtOnce: CLI_CALLS_AT_ONCE,
   contextTokens: 272_000,
@@ -248,3 +413,5 @@ export const codex: Provider = {
   quota: codexQuota,
   runtime: "codex",
 };
+
+export { askCodexWith, codexQuotaWith, readCodexReadiness };
