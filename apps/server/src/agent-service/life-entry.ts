@@ -5,6 +5,7 @@ import { buildMigrationRehearsal } from "../host/commands/migration-rehearsal-co
 import { runVelopackHook } from "../host/windows/velopack";
 import { postAgentServiceReportLine, runAgentService } from "./agent-service";
 import { inspectNaming, stageNaming, verifyNaming } from "./naming-migration";
+import { stageServiceHistory } from "./store/preserve-service-history";
 
 import { rehearseStoreRestore } from "./store/rehearse-store-restore";
 
@@ -24,6 +25,7 @@ await main([
       stageNaming,
       verifyNaming,
       rehearseStoreRestore,
+      stageServiceHistory,
     }),
   (slot) =>
     buildAgentServiceCommand(slot, {

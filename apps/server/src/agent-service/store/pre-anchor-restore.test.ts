@@ -36,6 +36,7 @@ import {
   stagePreAnchorStoreRestore,
 } from "./pre-anchor-restore";
 import b1 from "./pre-anchor-restore-fixture.json" with { type: "json" };
+import { stageServiceHistory } from "./preserve-service-history";
 import { rehearseStoreRestore } from "./rehearse-store-restore";
 import {
   agentServiceAnchorsStep,
@@ -722,12 +723,15 @@ describe("pre-anchor restore handoff to naming", (): void => {
       stageNaming,
       verifyNaming,
       rehearseStoreRestore,
+      stageServiceHistory,
     });
-    expect([blockers, counts["b1.stores"], counts["N2.stores"]]).toStrictEqual([
-      [],
-      1,
-      1,
-    ]);
+    expect([
+      blockers,
+      counts["b1.stores"],
+      counts["N2.stores"],
+      counts["b3.stores"],
+      counts["b4.stores"],
+    ]).toStrictEqual([[], 1, 1, 1, 1]);
   });
 
   it("case pre-anchor-restore: naming refuses the preserved open turn without modifying either store", async (): Promise<void> => {

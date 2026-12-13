@@ -1,6 +1,9 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
-import { eventRefOf } from "../../agent-service-reads/agent-service-read";
+import {
+  AGENT_SERVICE_RUN,
+  eventRefOf,
+} from "../../agent-service-reads/agent-service-read";
 import {
   SCHEMA_BEFORE_TURN_INDEX,
   SPENDING_MATTER_AT_UPGRADE_PREFIX,
@@ -292,14 +295,17 @@ export const turnMatterStep: StoreStep = {
       .get() === null,
 };
 
-/** Every store step, in order: step n is the n-th. Append only, never delete; its length is `STORE_VERSION`. */
-export const STORE_STEPS: readonly StoreStep[] = [
+/** The sealed historical handoff to naming always ends with turn attribution at v5. */
+export const HISTORICAL_STORE_STEPS: readonly StoreStep[] = [
   agentServiceAnchorsStep(),
   askToldStep,
   storeIndexesStep,
   schemaCompleteStep,
   turnMatterStep,
 ];
+
+/** Append new live steps here, never to the historical restore sequence. */
+export const STORE_STEPS: readonly StoreStep[] = [...HISTORICAL_STORE_STEPS];
 
 const MIN_STORE_VERSION = 1;
 
@@ -535,6 +541,36 @@ export const resolvePreAnchorAssignments = (
 
 /** This conversion stays v5 to v6 even when subsequent steps join the live list. */
 export const NAMING_STORE_VERSION = 6;
+
+// B3 and B4 run on the verified private v6 copy only. Lookup evidence remains intact until parity passes.
+export const HISTORY_SQL = `
+  alter table turn add column runtime text;
+  alter table turn add column cap_matter_id text;
+  alter table handed_work add column ended_at text;
+  update turn set
+    runtime = (select min(runtime) from session where ref = turn.session
+      having count(distinct runtime) = 1),
+    cap_matter_id = coalesce(matter_id,
+      (select value from cursor where name = '${SPENDING_MATTER_AT_UPGRADE_PREFIX}' || turn.assignment_id));
+  update handed_work as h set ended_at =
+    case when h.kind = 'project' then
+      (select closed_at from assignment where id = h.assignment_id)
+    else
+      (select min(t.ended_at) from turn t where t.assignment_id = h.assignment_id
+        and t.started_at >= h.handed_at and t.ended_at is not null and t.${AGENT_SERVICE_RUN})
+    end;
+  create trigger finish_project_handoff after update of closed_at on assignment
+    when old.closed_at is null and new.closed_at is not null begin
+    update handed_work set ended_at = new.closed_at
+      where assignment_id = new.id and kind = 'project' and ended_at is null;
+  end;
+  create trigger finish_turn_handoff after update of ended_at on turn
+    when new.ended_at is not null and new.${AGENT_SERVICE_RUN} begin
+    update handed_work set ended_at = new.ended_at
+      where assignment_id = new.assignment_id and kind <> 'project' and handed_at <= new.started_at
+        and (ended_at is null or ended_at > new.ended_at);
+  end;
+`;
 
 // Applied only by the isolated naming step until the coordinated cutover.
 export const V6_DDL_SQL = `create table assignment_v6 (id text primary key, agent_id text not null, opened_at text not null, opened_by text not null check (opened_by in ('owner', 'agent_service')), said text, wait_events text not null default '[]', wait_until text, wait_reason text, wait_is_default integer not null default 0, notes_path text not null, closed_at text, outcome text, why_not_started text, matter_id text, check (closed_at is not null or wait_until is not null));

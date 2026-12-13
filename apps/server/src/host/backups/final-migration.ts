@@ -8,6 +8,8 @@ import type {
   MigrationRoots,
 } from "../../core/final-migration-contract";
 import { sha256Of } from "../../core/hash";
+import { releasePath, takeOwned } from "../../core/lock";
+import { memoryLockPath } from "../../memory/store/memory-lock";
 
 import { prepareMigrationSettings } from "./prepare-migration-settings";
 
@@ -21,6 +23,7 @@ interface NamingMigration {
     prepared: MigrationRoots,
     staging: MigrationRoots
   ) => Promise<MigrationReport>;
+  stageServiceHistory: (roots: MigrationRoots) => Promise<MigrationReport>;
   verifyNaming: (staging: MigrationRoots) => Promise<MigrationReport>;
 }
 
@@ -82,7 +85,11 @@ const verifyOutput = async (
     return verified;
   }
   await verifySettings(target);
-  return report;
+  const history = await naming.stageServiceHistory(staging);
+  return {
+    blockers: history.blockers,
+    counts: { ...report.counts, ...history.counts },
+  };
 };
 
 const rehearseNaming = async (
@@ -100,7 +107,9 @@ const rehearseNaming = async (
       JSON.stringify(settings),
       { mode: 0o600 }
     );
-    const report = await rehearsePreparedStore(naming, prepared, base);
+    const report = await withMigrationLock(prepared.ownerData, () =>
+      rehearsePreparedStore(naming, prepared, base)
+    );
     return { ...report, counts: { ...counts, ...report.counts } };
   } finally {
     await rm(base, { recursive: true, force: true });
@@ -145,4 +154,24 @@ const inspectAndStage = async (
   return result;
 };
 
-export { rehearseNaming };
+// The rehearsal owns only its scratch copy. Refuse contention before any step can run.
+const withMigrationLock = async (
+  root: string,
+  run: () => Promise<MigrationReport>
+): Promise<MigrationReport> => {
+  const path = memoryLockPath(root);
+  const owner = takeOwned(path);
+  if (owner === null) {
+    return {
+      blockers: [{ step: "snapshot", code: "writer_active" }],
+      counts: {},
+    };
+  }
+  try {
+    return await run();
+  } finally {
+    releasePath(path, owner);
+  }
+};
+
+export { rehearseNaming, withMigrationLock };

@@ -1,13 +1,18 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { readCursor } from "../../agent-service-reads/agent-service-read";
 import type {
   MigrationReport,
   MigrationRoots,
 } from "../../core/final-migration-contract";
 import { sha256Of } from "../../core/hash";
-import { copyDb } from "../../core/sqlite";
+import { copyDb, openReadOnly } from "../../core/sqlite";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
-import { openAgentServiceStore } from "./agent-service-writes";
+import {
+  openAgentServiceStore,
+  saveCursor,
+  writing,
+} from "./agent-service-writes";
 import {
   inspectPreAnchorStoreRestore,
   stagePreAnchorStoreRestore,
@@ -42,6 +47,19 @@ const writeRehearsalEvidence = async (
   return artifact(log);
 };
 
+const snapshotWithPendingWal = (source: string): string => {
+  const raw = join(source, "empty.sqlite");
+  using writer = openAgentServiceStore(raw);
+  writing(writer, () => saveCursor(writer, "rehearsal", "committed"));
+  const path = join(source, "backup.sqlite");
+  copyDb(raw, path);
+  using sealed = openReadOnly(path);
+  if (readCursor(sealed, "rehearsal") !== "committed") {
+    throw new Error("The snapshot lost committed WAL data");
+  }
+  return path;
+};
+
 // The packaged rehearsal exercises the sealed v5 handoff. Historical schema fixtures stay in tests.
 const rehearseStoreRestore = async (
   base: string,
@@ -49,10 +67,7 @@ const rehearseStoreRestore = async (
 ): Promise<MigrationReport> => {
   const source = join(base, "backup");
   await mkdir(source);
-  const raw = join(source, "empty.sqlite");
-  openAgentServiceStore(raw).close();
-  const path = join(source, "backup.sqlite");
-  copyDb(raw, path);
+  const path = snapshotWithPendingWal(source);
   const evidence = await writeRehearsalEvidence(source);
   const snapshot = {
     backup: {

@@ -7,6 +7,7 @@ import type {
 } from "../core/final-migration-contract";
 import { isObject } from "../core/settings";
 import { openReadOnly, openWritable } from "../core/sqlite";
+import { planRoleOf } from "../memory/owner-requests/owner-request-problems";
 import {
   Stored,
   SubmittedRequestEvent,
@@ -221,6 +222,41 @@ const inspectJsonlFile = async (options: {
   };
 };
 
+const historicalRequestCounts = (
+  lines: readonly string[]
+): Record<string, number> => {
+  const counts = {
+    "b5.preV3": 0,
+    "b5.follow": 0,
+    "b5.project": 0,
+    "b5.inferredRoles": 0,
+  };
+  const count = (line: string): void => {
+    const raw = parseObjectLine(line);
+    if (raw === undefined) {
+      return;
+    }
+    counts["b5.preV3"] += Number(
+      raw.schemaVersion === SCHEMA_V1 || raw.schemaVersion === SCHEMA_V2
+    );
+    counts["b5.follow"] += Number(Object.hasOwn(raw, "follow"));
+    counts["b5.project"] += Number(Object.hasOwn(raw, "project"));
+    if (Array.isArray(raw.plan) && Array.isArray(raw.options)) {
+      counts["b5.inferredRoles"] += raw.options.filter(
+        (o: unknown): boolean =>
+          isObject(o) &&
+          typeof o.id === "string" &&
+          o.role === undefined &&
+          planRoleOf(o.id) !== undefined
+      ).length;
+    }
+  };
+  for (const line of lines) {
+    count(line);
+  }
+  return counts;
+};
+
 const inspectRequestsPaths = async (
   memDir: string,
   shouldCheckHardlinks: boolean
@@ -257,6 +293,7 @@ const inspectRequestsPaths = async (
       plan === undefined
         ? {}
         : {
+            ...historicalRequestCounts(plan.originalLines),
             "n3.requests.rewritten": plan.rewritten,
             "n3.requests.total": plan.total,
           },

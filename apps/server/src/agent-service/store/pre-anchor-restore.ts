@@ -13,7 +13,6 @@ import {
   hasTable,
   isBeforeAgentServiceAnchors,
   isOldShape,
-  STORE_VERSION,
   storeVersionOf,
 } from "../../agent-service-reads/agent-service-shape";
 import { sha256Hex, sha256Of } from "../../core/hash";
@@ -38,10 +37,10 @@ import type {
 import {
   agentServiceAnchorsStep,
   buildVerifiedMatterRefIndex,
+  HISTORICAL_STORE_STEPS,
   projectStoreMatters,
   resolvePreAnchorAssignments,
   runStoreSteps,
-  STORE_STEPS,
 } from "./store-step";
 
 const STEP_ID = "pre-anchor-restore";
@@ -418,13 +417,13 @@ const resolveTargets = async (
 };
 
 const skippedBlockers = (db: Database, stamped: number): Blocker[] => [
-  ...STORE_STEPS.slice(0, stamped)
+  ...HISTORICAL_STORE_STEPS.slice(0, stamped)
     .filter((step: StoreStep): boolean => step.isBefore(db))
     .map(
       (step: StoreStep): Blocker =>
         err("skipped_store_version", "Skipped step", { stepId: step.id })
     ),
-  ...(stamped === STORE_VERSION && isOldShape(db, true)
+  ...(stamped === HISTORICAL_STORE_STEPS.length && isOldShape(db, true)
     ? [err("invalid_store_shape", "Store shape mismatches schema")]
     : []),
 ];
@@ -440,7 +439,11 @@ const anchorBlockers = (issues: readonly AnchorResolutionIssue[]): Blocker[] =>
   );
 
 const validateVersion = (db: Database, ver: number): Blocker[] => {
-  if (!Number.isInteger(ver) || ver < 0 || ver > STORE_VERSION) {
+  if (
+    !Number.isInteger(ver) ||
+    ver < 0 ||
+    ver > HISTORICAL_STORE_STEPS.length
+  ) {
     return [err("invalid_store_version", `Invalid store version ${ver}`)];
   }
   return skippedBlockers(db, ver);
@@ -631,7 +634,7 @@ const runStepsAndFinalize = async (
   try {
     runStoreSteps(stagedPath, stagingDir, [
       agentServiceAnchorsStep(insp.verifiedMatterOf),
-      ...STORE_STEPS.slice(1),
+      ...HISTORICAL_STORE_STEPS.slice(1),
     ]);
     checkpointJournal(stagedPath);
     // SQLite can leave a shared-memory index after switching to DELETE. Never discard a WAL or journal.
@@ -685,12 +688,12 @@ const verifyFinalStaged = async (
     staged,
     (db: Database): Blocker[] => {
       const v = storeVersionOf(db);
-      return v === STORE_VERSION
+      return v === HISTORICAL_STORE_STEPS.length
         ? [...skippedBlockers(db, v), ...verifyStagedRows(db, insp)]
         : [
             err(
               "skipped_store_version",
-              `Staged version ${v} != ${STORE_VERSION}`
+              `Staged version ${v} != ${HISTORICAL_STORE_STEPS.length}`
             ),
           ];
     },
@@ -732,7 +735,7 @@ const runAndVerifyStaged = async (
         resolvedAssignments: insp.resolvedAssignments,
         stagedStorePath: staged,
         stagedStoreSha256: fin.sha256,
-        version: STORE_VERSION,
+        version: HISTORICAL_STORE_STEPS.length,
       };
 };
 
@@ -749,7 +752,7 @@ const inspectPreAnchorStoreRestore = async (
     initialVersion,
     ok: true,
     resolvedAssignments,
-    targetVersion: STORE_VERSION,
+    targetVersion: HISTORICAL_STORE_STEPS.length,
   };
 };
 

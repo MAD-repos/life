@@ -19,12 +19,15 @@ const SPEND_PROVIDERS = [
   "apify",
   "web_search",
 ] as const;
-export type SpendProvider = Engine | (typeof SPEND_PROVIDERS)[number];
+export type SpendProvider =
+  | "unknown"
+  | Engine
+  | (typeof SPEND_PROVIDERS)[number];
 export type Basis = "billed" | "equivalent";
 
-/** Who an agent's turns are spent with, by its runtime (`RUNTIME_CAPABILITIES`' `spentWith`); Claude for one the agent service doesn't know (a test's). */
+/** Who an agent's turns are spent with, by its runtime (`RUNTIME_CAPABILITIES`' `spentWith`); missing or conflicting evidence stays unknown. */
 export const providerOfRuntime = (runtime: string | null): SpendProvider =>
-  capabilitiesOf(runtime ?? "")?.spentWith ?? "claude";
+  capabilitiesOf(runtime ?? "")?.spentWith ?? "unknown";
 export type SpendKind =
   | "night"
   | "daytime"
@@ -203,7 +206,9 @@ export function spendOfTurn(t: Omit<TurnSpent, "id">): Spend {
     output: t.tokens_out ?? 0,
   };
   const provider = providerOfRuntime(t.model?.split(":")[0] ?? t.runtime);
-  const isBilled = billingBasisOf(provider) === "billed";
+  const isBilled =
+    billingBasisOf(provider) === "billed" ||
+    (provider === "unknown" && (t.cost_usd !== null || t.search_usd !== null));
   return {
     agent: t.agent_id,
     assignment: t.assignment_id,

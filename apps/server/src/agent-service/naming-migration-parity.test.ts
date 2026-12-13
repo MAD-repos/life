@@ -17,6 +17,7 @@ import type {
   MigrationRoots,
 } from "../core/final-migration-contract";
 import { openWritable } from "../core/sqlite";
+import { RETIRED_MATTER_CORRECTION_KINDS } from "../records/correction";
 import { inspectNaming, stageNaming, verifyNaming } from "./naming-migration";
 import { copyNamingSnapshot } from "./test-support/copy-naming-snapshot";
 
@@ -385,6 +386,66 @@ describe("f2 lost send outcome and n3/n4 parity refusals", () => {
       const codes = blockerCodesOf(await stageNaming(src, stg));
       expect(codes).toContain("ledger_parity_mismatch");
       expect(codes).toContain("chat_changes_parity_mismatch");
+    });
+  });
+});
+
+const controls = [
+  ...RETIRED_MATTER_CORRECTION_KINDS,
+  "deleted",
+  "move-ended",
+  "matter-reopened",
+].map((kind: string): { kind: string } => ({ kind }));
+const history = `${[
+  ...controls,
+  { kind: "deferred", ref: "move:one" },
+  { kind: "deferred", ref: "contact:other" },
+]
+  .map((row) => JSON.stringify(row))
+  .join("\n")}\n`;
+describe("memory-history-preservation", (): void => {
+  it("counts all raw historical controls, leaving deletion and non-matter Later evidence intact", async (): Promise<void> => {
+    await withPair("controls-", async (src, stg): Promise<void> => {
+      await populatePreparedSnapshot(src);
+      await writeFile(
+        join(src.ownerData, "memory", "corrections.jsonl"),
+        history
+      );
+      await copyNamingSnapshot(src, stg);
+      const result = await stageNaming(src, stg);
+      expect(result.blockers).toStrictEqual([]);
+      for (const { kind } of controls) {
+        expect(result.counts[`b5.${kind}`]).toBe(1);
+      }
+      expect(result.counts).toMatchObject({
+        "b5.matterLater": 1,
+        "b5.otherLater": 1,
+      });
+      expect(
+        await readFile(
+          join(stg.ownerData, "memory", "corrections.jsonl"),
+          "utf8"
+        )
+      ).toBe(history);
+    });
+  });
+  it("refuses changed reply bytes at equal line count before moving the service store", async (): Promise<void> => {
+    await withPair("replies-", async (src, stg): Promise<void> => {
+      await populatePreparedSnapshot(src);
+      const folder = join(src.ownerData, "memory", "read-replies");
+      await mkdir(folder);
+      await writeFile(join(folder, "2026-01.jsonl"), '{"read":"conflict"}\n');
+      await copyNamingSnapshot(src, stg);
+      await writeFile(
+        join(stg.ownerData, "memory", "read-replies", "2026-01.jsonl"),
+        '{"read":"connection"}\n'
+      );
+      expect(blockerCodesOf(await stageNaming(src, stg))).toStrictEqual([
+        "history_mismatch",
+      ]);
+      expect(await doesExist(join(stg.state, "desk", "desk.sqlite"))).toBe(
+        true
+      );
     });
   });
 });

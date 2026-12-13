@@ -36,7 +36,7 @@ const attachLegacyRuntimes = (
   if (legacyRefs.length > 0) {
     for (const r of db
       .query<{ ref: string; runtime: string }, [string]>(
-        "select ref, min(runtime) as runtime from session where ref in (select value from json_each(?)) group by ref"
+        "select ref, min(runtime) as runtime from session where ref in (select value from json_each(?)) group by ref having count(distinct runtime) = 1"
       )
       .all(JSON.stringify(legacyRefs))) {
       runtimeByRef.set(r.ref, r.runtime);

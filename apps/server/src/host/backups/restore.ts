@@ -523,7 +523,13 @@ export async function restore(dir: string, to: Install = HERE) {
       }
       if (part !== "notes" && !(kept && part === "archive")) {
         mkdirSync(dirname(join(side[part], path)), { recursive: true });
-        cpSync(join(dir, f.path), join(side[part], path));
+        const staged = join(side[part], path);
+        cpSync(join(dir, f.path), staged);
+        if ((await sha256Of(staged)) !== f.sha256) {
+          throw new Error(
+            `Staged copy of ${f.path} is not as exported: nothing was changed`
+          );
+        }
       }
     }
     await recount(m, at, kept);
