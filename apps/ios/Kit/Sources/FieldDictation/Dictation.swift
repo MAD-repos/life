@@ -65,7 +65,12 @@ public final class Dictation {
     public struct Landed: Equatable {
         public let id = UUID()
         public let words: String
-        public let sends: Bool
+        internal let sends: Bool
+
+        /// Empty composer dictation must never submit an existing draft.
+        public func shouldSend(to target: ServerClient.DictationTarget) -> Bool {
+            sends && (target == .field || !words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
     }
 
     public typealias Begin = @MainActor (_ ended: @escaping @MainActor () -> Void) async throws -> DictationRun

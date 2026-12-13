@@ -41,11 +41,7 @@ struct Dictating: ViewModifier {
             .onChange(of: resetKey) { run.cancel() }
             .onChange(of: dictation.landed) { _, landed in
                 if let landed {
-                    if target == .composer, landed.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        run.cancel()
-                        return
-                    }
-                    run.land(landed, in: $text, send: send)
+                    run.land(landed, in: $text, target: target, send: send)
                 }
             }
     }

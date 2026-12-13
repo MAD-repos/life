@@ -25,6 +25,16 @@ import Testing
     #expect(request.timeoutInterval > 60 + 120)
 }
 
+@Test internal func emptyDictationKeepsTheComposerDraftUnsent() {
+    for words in ["", "  \n"] {
+        let empty: Dictation.Landed = .init(words: words, sends: true)
+        #expect(!empty.shouldSend(to: .composer))
+        #expect(empty.shouldSend(to: .field))
+    }
+    #expect(Dictation.Landed(words: "hello", sends: true).shouldSend(to: .composer))
+    #expect(!Dictation.Landed(words: "hello", sends: false).shouldSend(to: .composer))
+}
+
 @Test func dictatedWordsGoWhereTheCaretIsWithASpaceWhereAWordWouldTouch() {
     func insert(_ words: String, _ text: String, _ from: Int, _ to: Int? = nil, now: String? = nil) -> (String, Int)? {
         let start = text.index(text.startIndex, offsetBy: from)
@@ -40,7 +50,7 @@ import Testing
     #expect(insert("Keys", "the keys", 0)! == ("Keys the keys", 4))
     #expect(insert("door", "the keys, please", 4, 8)! == ("the door, please", 8), "a selection is replaced")
     #expect(insert("keys", "the keys", 4, 8)! == ("the keys", 8), "the same words over their selection still land")
-    #expect(insert("  ", "same", 2) == nil, "no words, nothing lands, nothing sends")
+    #expect(insert("  ", "same", 2) == nil, "no words, nothing lands")
     #expect(insert("here", "The keys", 4, now: "The kays")! == ("The kays here", 13), "changed text: at the end")
     let composed = "caf\u{E9} now"
     #expect(
@@ -302,7 +312,7 @@ private final class Recording: Sendable {
     try await until { dictation.phase == .listening }
     dictation.pause()
     try await until { dictation.landed != nil }
-    #expect(dictation.landed?.words == "later words" && dictation.landed?.sends == false)
+    #expect(dictation.landed?.words == "later words" && dictation.landed?.shouldSend(to: .composer) == false)
 }
 
 /// Cancelling dictation at rest (e.g. when the composer changes owner or pairing) discards any retained offline retry

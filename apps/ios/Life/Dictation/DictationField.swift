@@ -100,16 +100,17 @@ struct DictationField: View {
 
     /// The words at the caret he left, then, for a run stopped by Send, the Send, which reads the text with them.
     /// Dropped if `cancel()` already cleared `caret` (e.g. re-pair or draft closure mid-transcription).
-    func land(_ landed: Dictation.Landed, in text: Binding<String>, send: (() -> Void)?) {
+    func land(
+        _ landed: Dictation.Landed, in text: Binding<String>, target: ServerClient.DictationTarget, send: (() -> Void)?
+    ) {
         guard let kept = keptCaret else { return }
         caret = nil
-        // A run that heard nothing still sends what the field holds, when it was stopped by Send.
         if let landing = DictatedText.inserting(landed.words, into: text.wrappedValue, at: kept) {
             text.wrappedValue = landing.text
             selection = TextSelection(insertionPoint: landing.caret)
             AccessibilityNotification.Announcement(landed.words).post()
         }
-        if landed.sends { send?() }
+        if landed.shouldSend(to: target) { send?() }
     }
 
     /// Stops the run and drops its words and captured caret.

@@ -89,7 +89,6 @@
   "ListeningLine": "Dictation/ListeningLine.swift",
   "LiveSettingEditor": "Settings/SettingWrites.swift",
   "LiveSettingRow": "Settings/LiveSettingRow.swift",
-  "LiveWordsText": "Dictation/LiveWordsText.swift",
   "LoopingVideo": "Messaging/LoopingVideo.swift",
   "MacStepRows": "Settings/MacStepRows.swift",
   "MarkdownView": "LifeUI/MarkdownView.swift",
