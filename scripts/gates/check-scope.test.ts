@@ -740,6 +740,18 @@ const fixtureHistory = async (
 };
 
 describe("release-clean-output-and-review", () => {
+  it("runs paired tests for protected files on branch pushes", () => {
+    const protectedFiles =
+      Object.keys(NON_IMPORT_EDGES).filter(isProductionFile);
+    for (const file of protectedFiles) {
+      const scope = scopeOf([file]);
+      const tests = NON_IMPORT_EDGES[file] ?? [];
+      for (const paired of tests) {
+        expect(scope?.extra, file).toContain(paired);
+      }
+    }
+  });
+
   it("local imports of signing entry points stay reviewed", async (): Promise<void> => {
     const seen = new Set<string>();
     await checkImports("scripts/release/release.ts", seen);

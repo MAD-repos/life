@@ -342,7 +342,7 @@ const scopeOfFile = (f: string): TestScope | null => {
   const changed = CODE_FILE.test(f);
   return {
     changed,
-    extra: PRODUCTION_STATIC_TESTS,
+    extra: [...PRODUCTION_STATIC_TESTS, ...(NON_IMPORT_EDGES[f] ?? [])],
     voice: changed && f.startsWith("apps/server/src/core/"),
   };
 };
