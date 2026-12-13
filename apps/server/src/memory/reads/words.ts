@@ -20,6 +20,7 @@ import { deletionsNow } from "../corrections/corrections";
 import { OWNER } from "../identity/read-truth";
 import { chatTakesLinesOf } from "../owner-requests/draft-ask";
 import { sentDraftsNow } from "../owner-requests/submitted-requests";
+import type { TitledChat } from "../people/person-units";
 import type { People } from "../people/read-people";
 import { meant, nameRefusalOf, readPeople } from "../people/read-people";
 import { withGuessesShown } from "../people/voice-guesses";
@@ -37,6 +38,7 @@ import {
 } from "../units/recording-cut";
 import type { Tables } from "../units/sources";
 import {
+  enabledSources,
   isDirect,
   kindOf,
   listening,
@@ -308,12 +310,27 @@ async function spokenPage(
     : { lines, total: turns.length };
 }
 
+/** Matched-chat header lines for titled `read_chat_history --who` fallbacks, showing each chat's key, last indexed date, and sendability. */
+export const readTitledChatLines = (
+  titled: readonly TitledChat[],
+  sendSources: ReturnType<typeof enabledSources> = enabledSources()
+): string[] =>
+  titled.map((t) => {
+    const takes = chatTakesLinesOf(
+      t.key,
+      sendSources.filter((s) => s.name === t.source)
+    );
+    const title = redact(t.title).replace(/\s+/gu, " ").trim();
+    const suffix = takes.length > 0 ? ` ${takes.join(" ")}` : "";
+    return `(matched chat: ${t.source} ${t.key} "${title}", last ${t.lastDate}${suffix})`;
+  });
+
 /**
  * `bun life memory chats --who <name|handle> | --chat <id> [--from d] [--to d] [--before instant]`: the latest 200
  * messages inside the range, deleted ones included (marked deleted), today included. `--chat`: that chat, from
  * WhatsApp's and the bridges' archives and iMessage, 7 days without `from`. `--who`: a person (as `read_people_and_organizations` reads a name,
  * `meant`) or a handle no one is known by: their one-to-one chats and what they wrote in groups, found through their
- * units in the index (`readPersonUnits`), all history without `from`; a `--who` no one is known by that titles chats (`readChatsTitled`) reads those chats as `--chat` does. `before` (exclusive) pages back: each answer
+ * units in the index (`readPersonUnits`), all history without `from`; a `--who` no one is known by that titles chats (`readChatsTitled`) reads those chats across all indexed history and lists each matched chat with its sendability. `before` (exclusive) pages back: each answer
  * names the next one.
  */
 export async function readChatsPage(
@@ -339,6 +356,7 @@ export async function readChatsPage(
     failed,
     person,
     start,
+    titled,
   } = readWhoChats(o, known, ref, o, before, sources, people);
   if (person && !known && shown.length === 0) {
     return asData([`(${nameRefusalOf(o.who as string, people)})`]);
@@ -352,8 +370,8 @@ export async function readChatsPage(
   );
   const page = taken.toReversed();
   return asData([
-    `${person ? (o.from ?? "From the first") : localDate(start.toISOString())} to ${localDate(end.toISOString())} (the latest ${PAGE} messages)`,
-    ...(o.from || person
+    `${person || titled.length > 0 ? (o.from ?? "From the first") : localDate(start.toISOString())} to ${localDate(end.toISOString())} (the latest ${PAGE} messages)`,
+    ...(o.from || person || titled.length > 0
       ? []
       : [
           `(no \`from\`: ${Math.round((end.getTime() - start.getTime()) / DAY)} days; give \`from\` to read further back)`,
@@ -361,7 +379,9 @@ export async function readChatsPage(
     ...unread(failed),
     // Drafting starts here: the person's or the chat's communication style (`styleDigest`), what a draft there takes.
     ...(await readChatsStyleLines(o, known && ref, people, sentDraftsNow)),
-    ...chatTakesLinesOf(o.chat),
+    ...(titled.length > 0
+      ? readTitledChatLines(titled)
+      : chatTakesLinesOf(o.chat)),
     ...(next
       ? [`(earlier not shown: the same call with \`before\` ${next})`]
       : []),
