@@ -17,7 +17,7 @@ import { NEED_KINDS, needsShownOf } from "../../memory/asks/needs";
 import { editDraftByHand } from "../../memory/owner-requests/hand-edit";
 import { askRevision } from "../../memory/owner-requests/owner-request-revision";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
-import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import {
   agentQuestionCheckOf,
   submittedRequestOf,
@@ -35,13 +35,13 @@ import {
 // the needs a card holds, Life's answer blocks, and the card parts beyond its question. Written by the server's own code.
 
 beforeEach(() => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   setSettings({
     appointmentsCalendar: { account: "me@example.com", calendar: "Life" },
   });
 });
 afterEach(() => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   setSettings({ appointmentsCalendar: null });
 });
 
@@ -292,7 +292,7 @@ test("every kind of line the main session streams, and the acts its answer repor
         acts: [
           { kind: "done", matter: "mat_000000000001" },
           { agent: "Planner", kind: "agent", told: "Ask Kit about Friday" },
-          { decision: "dec_000000000001", kind: "decision" },
+          { kind: "requestForOwner", requestForOwner: "dec_000000000001" },
           { kind: "fix" },
           { kind: "setting" },
         ],

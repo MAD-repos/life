@@ -66,9 +66,9 @@ public enum DraftReadyNotification {
 
     /// Why a card read again can't be answered from its draft-ready notification: its bubbles are not the ones shown.
     /// Nil for a card the notification kept no digest for (an ordinary card).
-    public static func refusal(of decision: RequestForOwner, in userInfo: [AnyHashable: Any]) -> String? {
+    public static func refusal(of requestForOwner: RequestForOwner, in userInfo: [AnyHashable: Any]) -> String? {
         guard let kept = kept(in: userInfo) else { return nil }
-        return isUnchanged(decision.draft.map(words) ?? [], kept: kept) ? nil : changed
+        return isUnchanged(requestForOwner.draft.map(words) ?? [], kept: kept) ? nil : changed
     }
 
     /// What a draft-ready notification keeps: the suggestion's id (none for a card: its push id names it) and the

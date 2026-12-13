@@ -172,7 +172,7 @@ test("after a move, a card seen done before it does not count as asked, and an a
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
     const { assignment, agentService, old } = await holding();
     seeding(agentService.db).run(
-      "update assignment set opened_by = 'desk' where id = ?",
+      "update assignment set opened_by = 'agent_service' where id = ?",
       [assignment]
     );
     const card = await submitAgentRequest(agentService, on(agentService, old), {

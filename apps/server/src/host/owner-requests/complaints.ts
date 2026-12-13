@@ -61,11 +61,11 @@ export async function complainThroughAskLife(
   report: boolean,
   key: string
 ) {
-  const why = off("desk");
+  const why = off("agentService");
   if (why) {
     throw new Error(`Not done: ${why}`);
   }
-  const decision = ref
+  const requestForOwner = ref
     ? ((await readOpenRequests()).find((c) => c.ref === ref) ?? null)
     : null;
   const asked = ask(
@@ -73,10 +73,12 @@ export async function complainThroughAskLife(
     {
       agent: AGENT_SERVICE_ID,
       complaint: {
-        decision,
+        requestForOwner,
         // The card's own cause as Life reads it now, so it shows as being fixed; none on his words alone.
-        ...(decision?.misread ? { cause: decision.misread.cause } : {}),
-        ...stageOf(decision, {
+        ...(requestForOwner?.misread
+          ? { cause: requestForOwner.misread.cause }
+          : {}),
+        ...stageOf(requestForOwner, {
           inferred: readInferred(),
           prompts: { "matter-observer": MATTER_OBSERVER_PROMPT },
         }),

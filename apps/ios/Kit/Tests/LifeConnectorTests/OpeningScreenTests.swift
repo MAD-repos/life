@@ -1,3 +1,4 @@
+@testable import LifeCache
 @testable import LifeThreadState
 @testable import LifeTransport
 @testable import LifeWire
@@ -14,7 +15,7 @@ private func read(
     state: (String) -> String = { _ in "needs_you" }
 ) throws -> ThreadRead {
     let items = refs.map { ref, group in
-        #"{"kind":"ask","ref":"\#(ref)","state":"\#(state(ref))","isOpen":\#(state(ref) != "settled"),"decision":{"ref":"\#(ref)","cardVersion":"0000000000000000","group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
+        #"{"kind":"ask","ref":"\#(ref)","state":"\#(state(ref))","isOpen":\#(state(ref) != "settled"),"requestForOwner":{"ref":"\#(ref)","cardVersion":"0000000000000000","group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
     }
     func part(_ name: String, _ refs: [String]) -> String {
         #"{"part":"\#(name)","says":"\#(name)","refs":[\#(refs.map { #""\#($0)""# }.joined(separator: ","))]}"#

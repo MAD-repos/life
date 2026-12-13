@@ -60,11 +60,11 @@ export const EVENTS = "io.modelcontextprotocol/events";
 export const DELIVERY = ["poll", "push"];
 export const MESSAGE_RECEIVED = "message.received";
 /** A request the caller submitted got his answer, lapsed unanswered at its deadline, or was withdrawn because he answered in its draft's chat himself: the follow-through to its asker. */
-export const DECISION_ANSWERED = "decision.answered";
-export const DECISION_LAPSED = "decision.lapsed";
-export const DECISION_WITHDRAWN = "decision.withdrawn";
+export const OWNER_REQUEST_ANSWERED = "requestForOwner.answered";
+export const OWNER_REQUEST_LAPSED = "requestForOwner.lapsed";
+export const OWNER_REQUEST_WITHDRAWN = "requestForOwner.withdrawn";
 /** His "Change something…" on a draft card the caller asked: his words, to redo it as a card that `revises` it. */
-export const DECISION_REVISION_ASKED = "decision.revision_asked";
+export const OWNER_REQUEST_REVISION_ASKED = "requestForOwner.revision_asked";
 /** Another asker's card waits on the open card of the agent woken, both drafting into one chat: the agent service's event alone, facts only (the waiting card's id, its asker, the chat, the held card, until when), never words (`pollContests`). */
 export const DRAFT_CONTESTED = "draft.contested";
 /** The holder kept its card against the waiting card of the agent woken: the agent service's event alone, with the holder's why. */
@@ -104,7 +104,7 @@ function requestsOfEventIn(
   from: Date,
   to: Date
 ): { at: string; d: SubmittedRequestForOwner }[] {
-  if (name === DECISION_REVISION_ASKED) {
+  if (name === OWNER_REQUEST_REVISION_ASKED) {
     return all.flatMap((d) => {
       const at = d.revision?.at;
       return at && Date.parse(at) >= +from && Date.parse(at) < +to
@@ -112,7 +112,7 @@ function requestsOfEventIn(
         : [];
     });
   }
-  if (name === DECISION_LAPSED) {
+  if (name === OWNER_REQUEST_LAPSED) {
     return lapsedBetween(all, from, to).map((d) => {
       // Told as it stood at its deadline: none of what his later answer did.
       const lapsed = {
@@ -136,27 +136,27 @@ function requestsOfEventIn(
 }
 
 /** Each decision event: the state it reports and what it tells its asker. */
-const DECISION_EVENT_OF: Record<
+const OWNER_REQUEST_EVENT_OF: Record<
   string,
   { about: string; states: readonly SubmittedRequestForOwner["state"][] }
 > = {
-  [DECISION_ANSWERED]: {
+  [OWNER_REQUEST_ANSWERED]: {
     about:
       "A decision you asked (`submit_request_for_owner`) got his answer: the options he picked and his words; or, with no answer, `doneSeen`: Life saw its step done itself.",
     // A card Life saw done with no answer of his is told as answered: `doneSeen`, no `answer`.
     states: ["answered", "seen"],
   },
-  [DECISION_LAPSED]: {
+  [OWNER_REQUEST_LAPSED]: {
     about:
-      "A decision you asked lapsed unanswered at its deadline: take your `onSilence` option now. It stays his to answer until its asker's newer card that reached him, on its matter, step or chat, takes its place: his later answer comes as `decision.answered`.",
+      "A decision you asked lapsed unanswered at its deadline: take your `onSilence` option now. It stays his to answer until its asker's newer card that reached him, on its matter, step or chat, takes its place: his later answer comes as `requestForOwner.answered`.",
     states: ["lapsed"],
   },
-  [DECISION_REVISION_ASKED]: {
+  [OWNER_REQUEST_REVISION_ASKED]: {
     about: briefText("event-revision-asked.v2", [], { owner: "{{owner}}" }),
     // Still open: the card waits for its revision in its place.
     states: ["open"],
   },
-  [DECISION_WITHDRAWN]: {
+  [OWNER_REQUEST_WITHDRAWN]: {
     about:
       "A decision you asked with a draft was withdrawn for you (`why`): he answered in its chat himself, or another card took its place (`replacedBy`: the newer card he sent, or the holder's card that merged yours, whose answer you hear too): read the chat again, then finish or ask something new.",
     states: ["withdrawn"],
@@ -164,11 +164,11 @@ const DECISION_EVENT_OF: Record<
 };
 /** The decision events, the one list (the connector's poll, the agent service's wake at once). */
 /** The decision events in the order a poll queues them: a lapse first, so a catch-up poll hands an agent its silence before his late answer. */
-export const DECISION_EVENTS = [
-  DECISION_LAPSED,
-  DECISION_ANSWERED,
-  DECISION_REVISION_ASKED,
-  DECISION_WITHDRAWN,
+export const OWNER_REQUEST_EVENTS = [
+  OWNER_REQUEST_LAPSED,
+  OWNER_REQUEST_ANSWERED,
+  OWNER_REQUEST_REVISION_ASKED,
+  OWNER_REQUEST_WITHDRAWN,
 ];
 /** How often an agent should poll when nothing is waiting. */
 const NEXT_POLL_MS = 30_000;
@@ -396,8 +396,8 @@ export const requestAnswerEventMatchOf = (id: string) => ({
 });
 
 /**
- * The decisions `agent` asked, or that merged one it asked (`ownerRequestsHearingOf`), that got his answer (`decision.answered`), lapsed (`decision.lapsed`) or were withdrawn
- * because he answered in the chat (`decision.withdrawn`) since `cursor`
+ * The requests `agent` made, or that merged one it asked (`ownerRequestsHearingOf`), that got his answer (`requestForOwner.answered`), lapsed (`requestForOwner.lapsed`) or were withdrawn
+ * because he answered in the chat (`requestForOwner.withdrawn`) since `cursor`
  * (none: from now), all of them: an agent has few, so one page. The new cursor is now, the window half-open, so an
  * answer recorded in the same instant comes on the next poll.
  */
@@ -410,7 +410,7 @@ export function pollOwnerRequests(
   if (!agent) {
     throw new ProtocolError(
       INVALID_PARAMS,
-      "Only a paired agent waits for its decisions (`bun life pair <agent>`)"
+      "Only a paired agent waits for answers to its requests (`bun life pair <agent>`)"
     );
   }
   const now = clock();
@@ -420,10 +420,10 @@ export function pollOwnerRequests(
     }).at
   );
   const states: readonly SubmittedRequestForOwner["state"][] =
-    DECISION_EVENT_OF[name]?.states ?? [];
+    OWNER_REQUEST_EVENT_OF[name]?.states ?? [];
   const all = cards ?? agentQuestionsNow(now);
   // Its own cards, and the cards that merged one of its own: their answer is its too.
-  const isRevision = name === DECISION_REVISION_ASKED;
+  const isRevision = name === OWNER_REQUEST_REVISION_ASKED;
   const settled = requestsOfEventIn(name, all, from, now).filter(
     ({ d }) =>
       states.includes(d.state) &&
@@ -492,7 +492,7 @@ export function eventTypes() {
         name: MESSAGE_RECEIVED,
         payloadSchema: z.toJSONSchema(MessagePayload),
       },
-      ...Object.entries(DECISION_EVENT_OF).map(([name, { about }]) => ({
+      ...Object.entries(OWNER_REQUEST_EVENT_OF).map(([name, { about }]) => ({
         delivery: DELIVERY,
         description: about.includes("{{owner}}")
           ? about.replaceAll("{{owner}}", readOwnerName())

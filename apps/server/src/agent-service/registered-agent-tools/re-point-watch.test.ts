@@ -15,7 +15,7 @@ afterAll(() => rmSync(MATTER_LOG, { force: true }));
 const watchOf = (id: string) =>
   projectMatterLog().matters.find((m) => m.id === id)?.watch;
 
-test("desk-re-point-clears-left-watch: a re-point clears the previous matter's watch", async () => {
+test("agent-service-re-point-clears-left-watch: a re-point clears the previous matter's watch", async () => {
   const left = "matter_00000000e749";
   const now = clock().toISOString();
   appendMatterEvent({

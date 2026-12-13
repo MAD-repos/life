@@ -50,7 +50,8 @@ private func list(_ name: String) throws -> ChatList {
     }
     #expect(try reach("signed_out").notice == "Telegram is signed out on your computer")
     #expect(try reach("down").notice == "Telegram isn’t connected on your computer")
-    #expect(try reach("ok").notice == nil)
+    #expect(try reach("ready").notice == nil)
+    #expect(try reach("unknown").notice == nil)
 }
 
 @Test func muteSaysUntilWhenInWordsThatFitHowFarAway() throws {

@@ -152,7 +152,7 @@ public struct RegisteredAgents: Decodable, Sendable, Equatable, VersionedRead {
 
     private enum CodingKeys: String, CodingKey {
         case version = "version", agents = "agents", health = "health", helper = "helper", why = "why"
-        case agentServiceState = "desk"
+        case agentServiceState = "agentService"
     }
     public enum AgentServiceState: String, UnknownTolerant, Sendable {
         case ok, off, unreadable

@@ -12,7 +12,6 @@ import { dirname, join } from "node:path";
 import {
   hasTable,
   isBeforeAgentServiceAnchors,
-  isOldShape,
   storeVersionOf,
 } from "../../agent-service-reads/agent-service-shape";
 import { sha256Hex, sha256Of } from "../../core/hash";
@@ -28,6 +27,8 @@ import {
   readCanonicalPath,
   readLstat,
 } from "./migration-directory";
+import { PREPARED_STORE_VERSION } from "./migration-source-schema";
+import { hasPreparedColumns } from "./naming-store-step";
 import type {
   AnchorResolutionIssue,
   MatterMergeIssue,
@@ -423,7 +424,7 @@ const skippedBlockers = (db: Database, stamped: number): Blocker[] => [
       (step: StoreStep): Blocker =>
         err("skipped_store_version", "Skipped step", { stepId: step.id })
     ),
-  ...(stamped === HISTORICAL_STORE_STEPS.length && isOldShape(db, true)
+  ...(stamped === PREPARED_STORE_VERSION && !hasPreparedColumns(db)
     ? [err("invalid_store_shape", "Store shape mismatches schema")]
     : []),
 ];
@@ -439,11 +440,7 @@ const anchorBlockers = (issues: readonly AnchorResolutionIssue[]): Blocker[] =>
   );
 
 const validateVersion = (db: Database, ver: number): Blocker[] => {
-  if (
-    !Number.isInteger(ver) ||
-    ver < 0 ||
-    ver > HISTORICAL_STORE_STEPS.length
-  ) {
+  if (!Number.isInteger(ver) || ver < 0 || ver > PREPARED_STORE_VERSION) {
     return [err("invalid_store_version", `Invalid store version ${ver}`)];
   }
   return skippedBlockers(db, ver);
@@ -688,12 +685,12 @@ const verifyFinalStaged = async (
     staged,
     (db: Database): Blocker[] => {
       const v = storeVersionOf(db);
-      return v === HISTORICAL_STORE_STEPS.length
+      return v === PREPARED_STORE_VERSION
         ? [...skippedBlockers(db, v), ...verifyStagedRows(db, insp)]
         : [
             err(
               "skipped_store_version",
-              `Staged version ${v} != ${HISTORICAL_STORE_STEPS.length}`
+              `Staged version ${v} != ${PREPARED_STORE_VERSION}`
             ),
           ];
     },
@@ -735,7 +732,7 @@ const runAndVerifyStaged = async (
         resolvedAssignments: insp.resolvedAssignments,
         stagedStorePath: staged,
         stagedStoreSha256: fin.sha256,
-        version: HISTORICAL_STORE_STEPS.length,
+        version: PREPARED_STORE_VERSION,
       };
 };
 
@@ -752,7 +749,7 @@ const inspectPreAnchorStoreRestore = async (
     initialVersion,
     ok: true,
     resolvedAssignments,
-    targetVersion: HISTORICAL_STORE_STEPS.length,
+    targetVersion: PREPARED_STORE_VERSION,
   };
 };
 
@@ -770,9 +767,18 @@ const stagePreAnchorStoreRestore = async (
     : runAndVerifyStaged(input, inspected.data);
 };
 
+const isHistoricalStore = (path: string): boolean => {
+  using db = new Database(path, { readonly: true });
+  return storeVersionOf(db) < PREPARED_STORE_VERSION;
+};
+
 export type {
   PreAnchorRestoreInspectResult,
   StagedPreAnchorRestoreInput,
   StagedPreAnchorRestoreResult,
 };
-export { inspectPreAnchorStoreRestore, stagePreAnchorStoreRestore };
+export {
+  inspectPreAnchorStoreRestore,
+  isHistoricalStore,
+  stagePreAnchorStoreRestore,
+};

@@ -88,12 +88,12 @@ test("the night writes each closed day once from its records, billed and equival
       p.basis,
       p.billedUsd,
       p.calls,
-      p.reported,
+      p.hasCompleteCostData,
     ])
   ).toEqual([
-    ["openrouter", "billed", 0.25, 1, true],
-    ["claude", "equivalent", 0, 1, false],
-    ["describer", "billed", 0, 2, true],
+    ["openrouter", "meteredUsageCost", 0.25, 1, true],
+    ["claude", "estimatedListPriceCost", 0, 1, false],
+    ["describer", "meteredUsageCost", 0, 2, true],
   ]);
   isDown = false;
   // A week on, the unsettled day is written with its count; the failed day is read again.
@@ -145,9 +145,9 @@ test("an Apify run counts once its bill is whole; one running or just ended keep
   );
   expect(spends).toEqual([
     expect.objectContaining({
+      hasCompleteCostData: true,
       kind: "apify",
       provider: "apify",
-      reported: true,
       usd: 0.0026,
     }),
   ]);

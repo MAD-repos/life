@@ -50,8 +50,8 @@ type Instruction = ReturnType<typeof instructionsFor>[number];
 // code alone turns them into deliver, hold or send back, inside fixed limits (`gateVerdictOf`). Those limits, and a
 // failed call delivering with no push, are the safety: a model can't talk a card past them, nor its failure push one.
 
-export const GATE_PROMPT = "desk-gate.v3";
-/** A call that takes longer delivers the card with no push; each call's time is on its `desk.gate` line (`ms`). */
+export const GATE_PROMPT = "agent-service-gate.v1";
+/** A call that takes longer delivers the card with no push; each call's time is on its `agent-service.gate` line (`ms`). */
 const GATE_WITHIN_MS = 5000;
 /** The longest hold, and how near its deadline a card is never held. */
 const MAX_HOLD = 12 * HOUR;
@@ -299,7 +299,9 @@ export async function readGate(
 ): Promise<GateReadings | null> {
   let step: Awaited<ReturnType<typeof begin>> | undefined;
   try {
-    step = await begin("desk-gate", "instant", { decision: card.id });
+    step = await begin("agent-service-gate", "instant", {
+      requestForOwner: card.id,
+    });
     const run = step;
     const input = {
       card: {
@@ -334,7 +336,11 @@ export async function readGate(
     step.end({ ok: 1 });
     return GateReadings.parse(reply);
   } catch (e) {
-    log("run.error", { ...errorOf(e), card: card.id, step: "desk.gate" });
+    log("run.error", {
+      ...errorOf(e),
+      card: card.id,
+      step: "agent-service.gate",
+    });
     // Its run is closed too (a late call still logs its own `model.run` line when it ends).
     step?.end({ ok: 0 });
     return null;
@@ -342,7 +348,9 @@ export async function readGate(
 }
 
 /** The event a card sent back wakes its agent with: the card's id only; the agent reads the gate's note at its agent tool server. */
-export const SENT_BACK = "decision.sent_back";
+export const SENT_BACK = "requestForOwner.sent_back";
+// A held cursor can replay a pre-upgrade delivery. Its deduplication ID is permanent.
+const sentBackEventIdOf = (id: string): string => `${id}.decision.sent_back`;
 /** The turns whose cards follow what he just did (his answer, his question, his ask): never gated. */
 const FOLLOW_UP_CAUSES = new Set(["answer", MAIN_QUESTION, MAIN_ASK]);
 
@@ -440,7 +448,13 @@ export const queueSentBacks = (
     const assignment = cards.owners.get(d.id);
     isOwned &&= assignment !== undefined;
     return assignment
-      ? [{ assignment, eventId: `${d.id}.${SENT_BACK}`, payload: { id: d.id } }]
+      ? [
+          {
+            assignment,
+            eventId: sentBackEventIdOf(d.id),
+            payload: { id: d.id },
+          },
+        ]
       : [];
   });
   db.transaction(() => {
@@ -530,7 +544,11 @@ export async function checkPendingOwnerRequests(
         now
       ).catch((error: unknown) => {
         // One card that fails never holds the others, nor itself: it goes through, with no push.
-        log("desk.gate", { ...errorOf(error), decision: d.id, ok: false });
+        log("agent-service.gate", {
+          ...errorOf(error),
+          ok: false,
+          requestForOwner: d.id,
+        });
         recordDelivered(d.id, {
           rules: ["gate failed"],
           silent: true,
@@ -599,9 +617,9 @@ async function gateCard(
     { ...line, ...(readings ? { readings } : {}), verdict: v.verdict },
     clock()
   );
-  log("desk.gate", {
-    decision: d.id,
+  log("agent-service.gate", {
     ...(ms === undefined ? {} : { ms }),
+    requestForOwner: d.id,
     rules: v.rules,
     verdict: v.verdict,
   });

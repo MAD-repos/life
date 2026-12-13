@@ -2,16 +2,16 @@ import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY, MIN } from "../../core/clock";
 import {
-  DECISION_ANSWERED,
-  DECISION_REVISION_ASKED,
-  DECISION_WITHDRAWN,
+  OWNER_REQUEST_ANSWERED,
+  OWNER_REQUEST_REVISION_ASKED,
+  OWNER_REQUEST_WITHDRAWN,
   ownerRequestCursorOf,
   pollOwnerRequests,
 } from "../../events/events";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { askRevision } from "../../memory/owner-requests/owner-request-revision";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
-import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { REVISION_WAIT } from "../../memory/owner-requests/submitted-request-state";
 import { submittedRequestOf } from "../../memory/owner-requests/submitted-request-summary";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
@@ -54,11 +54,11 @@ const card = (asker: string, more: object = {}) =>
 const at = (minutes: number) => new Date(START.getTime() + minutes * MIN);
 
 beforeEach(() => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   setSystemTime(START);
 });
 afterEach(() => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   setSystemTime();
 });
 
@@ -83,7 +83,7 @@ test("his change goes to the card's own asker, and its revision takes the card's
   // Its asker hears his words, and only its asker.
   setSystemTime(at(2));
   const revisions = (agent: string) =>
-    pollOwnerRequests(DECISION_REVISION_ASKED, cursor, agent).events;
+    pollOwnerRequests(OWNER_REQUEST_REVISION_ASKED, cursor, agent).events;
   const heard = revisions(AGENT);
   expect(heard.map((e) => e.data.revision?.words)).toEqual([revisionWords]);
   expect(revisions("another-agent")).toEqual([]);
@@ -110,7 +110,7 @@ test("his change goes to the card's own asker, and its revision takes the card's
   expect(all.filter((d) => d.state === "open")).toHaveLength(1);
   // Its own revision is no withdrawal its asker must hear.
   expect(
-    pollOwnerRequests(DECISION_WITHDRAWN, cursor, AGENT).events.map(
+    pollOwnerRequests(OWNER_REQUEST_WITHDRAWN, cursor, AGENT).events.map(
       (e) => e.data.id
     )
   ).toEqual([]);
@@ -166,10 +166,11 @@ test("his change of a card that merged another agent's is heard by its own asker
   askRevision(merged.id, "In Thai, please");
   setSystemTime(at(2));
   expect(
-    pollOwnerRequests(DECISION_REVISION_ASKED, cursor, AGENT).events
+    pollOwnerRequests(OWNER_REQUEST_REVISION_ASKED, cursor, AGENT).events
   ).toHaveLength(1);
   expect(
-    pollOwnerRequests(DECISION_REVISION_ASKED, cursor, "another-agent").events
+    pollOwnerRequests(OWNER_REQUEST_REVISION_ASKED, cursor, "another-agent")
+      .events
   ).toEqual([]);
   // Its revision settles for both: the merged card's asker still hears his answer.
   const revised = await card(AGENT, {
@@ -179,8 +180,10 @@ test("his change of a card that merged another agent's is heard by its own asker
   await answerSubmittedRequest(revised.id, ["no"]);
   setSystemTime(at(3));
   expect(
-    pollOwnerRequests(DECISION_ANSWERED, cursor, "another-agent").events.map(
-      (e) => e.data.id
-    )
+    pollOwnerRequests(
+      OWNER_REQUEST_ANSWERED,
+      cursor,
+      "another-agent"
+    ).events.map((e) => e.data.id)
   ).toEqual([revised.id]);
 });

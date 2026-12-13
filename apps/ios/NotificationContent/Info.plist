@@ -24,9 +24,9 @@
 		<dict>
 			<key>UNNotificationExtensionCategory</key>
 			<array>
-				<string>life.decision</string>
-				<string>life.decision.send</string>
-				<string>life.decision.who</string>
+				<string>life.requestForOwner</string>
+				<string>life.requestForOwner.send</string>
+				<string>life.requestForOwner.who</string>
 				<string>life.suggestion</string>
 				<string>life.suggestion.send</string>
 			</array>

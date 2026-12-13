@@ -181,7 +181,7 @@
       "from": "https://github.com/eric-edouard/life/pull/3109"
     },
     {
-      "command": "rg -A20 'async function (readChangeFacts|readRunnableAgent)' apps/server/src/desk",
+      "command": "rg -A20 'async function (readChangeFacts|readRunnableAgent)' apps/server/src/agent-service",
       "why": "Names must describe opening sessions or changing runtimes.",
       "from": "https://github.com/eric-edouard/life/pull/3109"
     },
@@ -266,17 +266,17 @@
       "from": "https://github.com/eric-edouard/life/pull/3112"
     },
     {
-      "command": "rg -n 'billed|listPriceDescription|meteredUsageCost' apps/ios/LifeWire/Sources/LifeWire/Models/ModelSpending.swift fixtures/wire/life/read_model_spending.json",
+      "command": "rg -n 'meteredUsageCost|estimatedListPriceCost|listPriceDescription' apps/ios/LifeWire/Sources/LifeWire/Models/ModelSpending.swift fixtures/wire/life/read_model_spending.json",
       "why": "Check mixed usage shows the metered charge and plan estimate separately, even with zero tokens.",
       "from": "https://github.com/eric-edouard/life/pull/3115"
     },
     {
-      "command": "rg -n 'reported: false|complete: kind.kind' apps/server/src/memory/runs/spends.ts apps/ios/LifeWire/Sources/LifeWire/Models/ModelSpending.swift",
+      "command": "rg -n 'hasCompleteCostData: false|complete: kind.kind' apps/server/src/memory/runs/spends.ts apps/ios/LifeWire/Sources/LifeWire/Models/ModelSpending.swift",
       "why": "Check missing prices and partial totals by category, including web searches and voice jobs.",
       "from": "https://github.com/eric-edouard/life/pull/3115"
     },
     {
-      "command": "rg -n 'Desk health|the desk has not queued' apps/server/src/host",
+      "command": "rg -n 'Agent service health|the agent service has not queued' apps/server/src/host",
       "why": "Check owner-visible reports and pending answer reasons still use the agent service terminology.",
       "from": "https://github.com/eric-edouard/life/pull/3115"
     },
@@ -286,7 +286,7 @@
       "from": "https://github.com/eric-edouard/life/pull/3115"
     },
     {
-      "command": "rg -n 'decisions/|door/|desk-tests|\\bdoor\\b' docs/architecture.md .claude/rules/agent-service.md apps/server/src/host/http",
+      "command": "rg -n 'owner-requests/|registered-agent-tools/|agent-service' docs/architecture.md .claude/rules/agent-service.md apps/server/src/host/http",
       "why": "Distinguish obsolete layer references from accurate security and merge terminology.",
       "from": "https://github.com/eric-edouard/life/pull/3123"
     },
@@ -548,7 +548,7 @@
         "scripts/gates/decision*.ts",
         "scripts/gates/imports.test.ts"
       ],
-      "owns": ["decisions.jsonl"]
+      "owns": ["requests-for-owner.jsonl"]
     },
     {
       "key": "matters",
@@ -590,7 +590,7 @@
       "owns": ["personas/", "histories/"]
     },
     {
-      "key": "desk",
+      "key": "agent-service",
       "kinds": ["agent", "server"],
       "grows": true,
       "scope": [
@@ -617,8 +617,8 @@
         "scripts/gates/surfaces.test.ts"
       ],
       "owns": [
-        "the desk store (desk.sqlite)",
-        "the ask files beside the desk store",
+        "the agent service store (agent-service.sqlite)",
+        "the ask files beside the agent service store",
         "agent-acts.jsonl"
       ]
     },
@@ -3972,7 +3972,7 @@
         {
           "id": "readers",
           "grade": "B",
-          "ask": "Does every reader (phone, connector, desk, gate) take state from it?",
+          "ask": "Does every reader (phone, connector, agent service, gate) take state from it?",
           "probe": {
             "command": "bun scripts/gates/ts-probes.ts 1"
           },
@@ -4430,7 +4430,7 @@
         {
           "id": "most",
           "grade": "C",
-          "ask": "Do the desk, the connector and the phone reads use them?",
+          "ask": "Do the agent service, the connector and the phone reads use them?",
           "mode": "global"
         },
         {
@@ -4481,7 +4481,7 @@
         {
           "id": "all",
           "grade": "B",
-          "ask": "Do the desk, the connector and the phone reads all derive subjects and effects from it?",
+          "ask": "Do the agent service, the connector and the phone reads all derive subjects and effects from it?",
           "probe": {
             "command": "bun scripts/gates/ts-probes.ts 53"
           },
@@ -5098,9 +5098,9 @@
     },
     {
       "id": "desk.structure.zone-folders",
-      "area": "desk",
+      "area": "agent-service",
       "angle": "structure",
-      "question": "Does each desk folder hold only what its zone is named for, with tests beside their folder?",
+      "question": "Does each agent service folder hold only what its zone is named for, with tests beside their folder?",
       "labels": {
         "A": "every file in its zone, tests beside",
         "B": "zones clean, small top level",
@@ -5112,25 +5112,25 @@
         {
           "id": "zones",
           "grade": "D",
-          "ask": "Does the desk have zone folders?",
+          "ask": "Does the agent service have zone folders?",
           "mode": "any"
         },
         {
           "id": "placed",
           "grade": "C",
-          "ask": "Does every desk file sit in the zone its job belongs to?",
+          "ask": "Does every agent service file sit in the zone its job belongs to?",
           "mode": "all"
         },
         {
           "id": "top",
           "grade": "B",
-          "ask": "Does the desk's top level hold only the helper, the tick and entry points?",
+          "ask": "Does the agent service's top level hold only the helper, the tick and entry points?",
           "mode": "all"
         },
         {
           "id": "names",
           "grade": "B",
-          "ask": "Does each desk folder name carry one meaning across the server?",
+          "ask": "Does each agent service folder name carry one meaning across the server?",
           "mode": "global"
         },
         {
@@ -5143,9 +5143,9 @@
     },
     {
       "id": "desk.modularity.dispatch-spine",
-      "area": "desk",
+      "area": "agent-service",
       "angle": "modularity",
-      "question": "Is the desk the single dispatcher, through an ordered lifecycle spine?",
+      "question": "Is the agent service the single dispatcher, through an ordered lifecycle spine?",
       "labels": {
         "A": "explicit phase inputs and outputs",
         "B": "ordered phases own dispatch",
@@ -5155,9 +5155,9 @@
       },
       "checks": [
         {
-          "id": "desk",
+          "id": "agent-service",
           "grade": "D",
-          "ask": "Is there one desk dispatcher?",
+          "ask": "Is there one agent service dispatcher?",
           "mode": "global"
         },
         {
@@ -5182,7 +5182,7 @@
     },
     {
       "id": "desk.modularity.turn-context",
-      "area": "desk",
+      "area": "agent-service",
       "angle": "modularity",
       "question": "Are wake and ask turns explicit compositions of shared lifecycle pieces?",
       "labels": {
@@ -5224,9 +5224,9 @@
     },
     {
       "id": "desk.modularity.sql-ownership",
-      "area": "desk",
+      "area": "agent-service",
       "angle": "modularity",
-      "question": "Is writable desk SQL confined to named store owners?",
+      "question": "Is writable agent service SQL confined to named store owners?",
       "labels": {
         "A": "domain transitions, no writable handle outside",
         "B": "named store modules own writes",
@@ -5238,19 +5238,19 @@
         {
           "id": "store",
           "grade": "D",
-          "ask": "Is there a desk store module?",
+          "ask": "Is there an agent service store module?",
           "mode": "any"
         },
         {
           "id": "central",
           "grade": "C",
-          "ask": "Are desk table writes in store modules?",
+          "ask": "Are agent service table writes in store modules?",
           "mode": "all"
         },
         {
           "id": "all",
           "grade": "B",
-          "ask": "Is every desk write statement inside a named store module?",
+          "ask": "Is every agent service write statement inside a named store module?",
           "mode": "all"
         },
         {
@@ -5263,9 +5263,9 @@
     },
     {
       "id": "desk.modularity.runtime-isolation",
-      "area": "desk",
+      "area": "agent-service",
       "angle": "modularity",
-      "question": "How many runtime names or runtime process details does the surface gate (scripts/gates/surfaces.test.ts) count in the desk outside runtimes/?",
+      "question": "How many runtime names or runtime process details does the surface gate (scripts/gates/surfaces.test.ts) count in the agent service outside runtimes/?",
       "measured": {
         "verify": "bun test --isolate ./scripts/gates/surfaces.test.ts",
         "command": "bun -e 'const t=await Bun.file(\"scripts/gates/surfaces.test.ts\").text();const lit=n=>(0,eval)(\"(\"+t.match(new RegExp(\"\\\\nconst \"+n+\"[^=]*=\\\\s*([\\\\[{][^\\\\n]*[\\\\]}]|[\\\\[{][\\\\s\\\\S]*?\\\\n[\\\\]}]);\"))[1]+\")\");console.log(Object.entries(lit(\"CAPS\")).filter(([k])=>k.includes(\":runtime:\")).reduce((s,[,v])=>s+v,0))'",
@@ -5278,16 +5278,16 @@
         }
       },
       "labels": {
-        "A": "No runtime names in the desk outside runtimes/",
-        "B": "1 runtime name in the desk outside runtimes/",
-        "C": "2 to 4 runtime names in the desk outside runtimes/",
-        "D": "5 to 10 runtime names in the desk outside runtimes/",
-        "E": "11 to 25 runtime names in the desk outside runtimes/"
+        "A": "No runtime names in the agent service outside runtimes/",
+        "B": "1 runtime name in the agent service outside runtimes/",
+        "C": "2 to 4 runtime names in the agent service outside runtimes/",
+        "D": "5 to 10 runtime names in the agent service outside runtimes/",
+        "E": "11 to 25 runtime names in the agent service outside runtimes/"
       }
     },
     {
       "id": "desk.reuse.store-operations",
-      "area": "desk",
+      "area": "agent-service",
       "angle": "reuse",
       "question": "Do wait and assignment transitions use canonical store operations?",
       "labels": {
@@ -5332,7 +5332,7 @@
     },
     {
       "id": "desk.reuse.runtime-selection",
-      "area": "desk",
+      "area": "agent-service",
       "angle": "reuse",
       "question": "Is runtime lookup and session configuration assembled once?",
       "labels": {
@@ -5371,9 +5371,9 @@
     },
     {
       "id": "desk.scale.event-retention",
-      "area": "desk",
+      "area": "agent-service",
       "angle": "scale",
-      "question": "Does consumed desk-event history stay out of tick work, every row kept?",
+      "question": "Does consumed agent-service-event history stay out of tick work, every row kept?",
       "labels": {
         "A": "old rows never touch tick work, plan-tested",
         "B": "indexed reads bound event work",
@@ -5410,7 +5410,7 @@
     },
     {
       "id": "desk.scale.card-work",
-      "area": "desk",
+      "area": "agent-service",
       "angle": "scale",
       "question": "Does one tick avoid repeated card rebuilding and per-card SQL?",
       "labels": {
@@ -5461,7 +5461,7 @@
     },
     {
       "id": "desk.scale.spend-thread-reads",
-      "area": "desk",
+      "area": "agent-service",
       "angle": "scale",
       "question": "Are spend and thread reads scoped to the relevant sessions and entries?",
       "labels": {
@@ -5500,9 +5500,9 @@
     },
     {
       "id": "desk.gating.store-zones",
-      "area": "desk",
+      "area": "agent-service",
       "angle": "gating",
-      "question": "Do executable checks enforce desk SQL ownership and the dependency zones?",
+      "question": "Do executable checks enforce agent service SQL ownership and the dependency zones?",
       "labels": {
         "A": "zones and SQL scan over every module, with rejections",
         "B": "zones and SQL owners checked",
@@ -5514,19 +5514,19 @@
         {
           "id": "direction",
           "grade": "D",
-          "ask": "Does the check enforce top-level import direction for the desk?",
+          "ask": "Does the check enforce top-level import direction for the agent service?",
           "mode": "any"
         },
         {
           "id": "zones",
           "grade": "C",
-          "ask": "Does the check enforce the desk's internal zones?",
+          "ask": "Does the check enforce the agent service's internal zones?",
           "mode": "any"
         },
         {
           "id": "sql",
           "grade": "B",
-          "ask": "Does the check fail on a desk write statement outside the store modules?",
+          "ask": "Does the check fail on an agent service write statement outside the store modules?",
           "mode": "any"
         },
         {
@@ -5546,7 +5546,7 @@
     },
     {
       "id": "desk.gating.lifecycle-work",
-      "area": "desk",
+      "area": "agent-service",
       "angle": "gating",
       "question": "Do tests stop lifecycle inconsistency and unbounded tick work?",
       "labels": {
@@ -5591,7 +5591,7 @@
     },
     {
       "id": "desk.agent.content-is-data",
-      "area": "desk",
+      "area": "agent-service",
       "angle": "agent",
       "question": "Can recorded content reach an agent only as data, with words choosing a wake only from the listed kinds?",
       "labels": {
@@ -5651,7 +5651,7 @@
     },
     {
       "id": "desk.agent.spending-stops",
-      "area": "desk",
+      "area": "agent-service",
       "angle": "agent",
       "question": "Does every agent turn run under a spending stop checked before the spend?",
       "labels": {
@@ -5702,7 +5702,7 @@
     },
     {
       "id": "desk.agent.turn-evals",
-      "area": "desk",
+      "area": "agent-service",
       "angle": "agent",
       "question": "Do behaviour checks (question cases, replays) catch a regression in an agent's brief or a runtime's turn?",
       "labels": {
@@ -5747,9 +5747,9 @@
     },
     {
       "id": "desk.server.store-steps",
-      "area": "desk",
+      "area": "agent-service",
       "angle": "server",
-      "question": "Does the desk store change shape only by ordered, versioned store steps that are safe to repeat and to restore over?",
+      "question": "Does the agent service store change shape only by ordered, versioned store steps that are safe to repeat and to restore over?",
       "labels": {
         "A": "numbered, idempotent, tested from every version",
         "B": "ordered steps, repeat-safe",
@@ -5813,7 +5813,7 @@
     },
     {
       "id": "desk.server.tick-recovery",
-      "area": "desk",
+      "area": "agent-service",
       "angle": "server",
       "question": "Is each tick step safe to repeat after a crash, without double-starting an agent or losing a turn?",
       "labels": {
@@ -5858,9 +5858,9 @@
     },
     {
       "id": "desk.simplicity.earned-machinery",
-      "area": "desk",
+      "area": "agent-service",
       "angle": "simplicity",
-      "question": "Is the desk's machinery (flags, policies, runtime seams, caches) only what its live runtimes and agents need?",
+      "question": "Is the agent service's machinery (flags, policies, runtime seams, caches) only what its live runtimes and agents need?",
       "labels": {
         "A": "every flag and seam live and reasoned",
         "B": "machinery matches use",

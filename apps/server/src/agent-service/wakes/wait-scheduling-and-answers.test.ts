@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test";
 import { openTurn } from "../../agent-service-reads/agent-service-read";
 import { DAY, HOUR, MIN } from "../../core/clock";
-import { DECISION_ANSWERED, DECISION_LAPSED } from "../../events/events";
+import {
+  OWNER_REQUEST_ANSWERED,
+  OWNER_REQUEST_LAPSED,
+} from "../../events/events";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
@@ -67,20 +70,20 @@ test("W14: his answer starts a turn at once, ahead of older deadlines, with no 1
   const id = await waiting(DAY);
   const lapsed = await waiting(DAY);
   advance(2 * HOUR);
-  queue(id, "dec_1.answered", DECISION_ANSWERED);
-  queue(lapsed, "dec_2.lapsed", DECISION_LAPSED);
+  queue(id, "dec_1.answered", OWNER_REQUEST_ANSWERED);
+  queue(lapsed, "dec_2.lapsed", OWNER_REQUEST_LAPSED);
   await wakeDue(agentService);
   expect(turns(id).at(-1)).toEqual({ cause: "answer", outcome: null });
   expect(turns(lapsed).at(-1)).toEqual({ cause: "answer", outcome: null });
   expect(others.filter((o) => openTurn(agentService.db, o))).toHaveLength(1);
 });
 
-test("his answer, read from his decisions, is queued for the agent that asked it and wakes it", async () => {
+test("his answer, read from the request log, is queued for the agent that asked it and wakes it", async () => {
   const { agentService, turns, waiting } = setup();
   const id = await waiting(DAY);
   const other = await waiting(DAY);
   pollAnswers(agentService);
-  const { id: dec } = await submitOwnerRequest("desk", {
+  const { id: dec } = await submitOwnerRequest("agent_service", {
     agent: id,
     context: "A made-up reason to ask.",
     deadline: ahead(DAY),
@@ -103,9 +106,9 @@ test("his answer, read from his decisions, is queued for the agent that asked it
     agentService.db
       .query("select event_id, name from event where assignment_id = ?")
       .all(asgOf(agentService, id))
-  ).toEqual([{ event_id: `${dec}.answered`, name: DECISION_ANSWERED }]);
+  ).toEqual([{ event_id: `${dec}.answered`, name: OWNER_REQUEST_ANSWERED }]);
   // Its deadline passing unanswered is a lapse, queued the same way.
-  const { id: lapsing } = await submitOwnerRequest("desk", {
+  const { id: lapsing } = await submitOwnerRequest("agent_service", {
     agent: other,
     context: "A made-up reason to ask.",
     deadline: ahead(2 * HOUR),
@@ -122,5 +125,5 @@ test("his answer, read from his decisions, is queued for the agent that asked it
     agentService.db
       .query("select event_id, name from event where assignment_id = ?")
       .all(asgOf(agentService, other))
-  ).toEqual([{ event_id: `${lapsing}.lapsed`, name: DECISION_LAPSED }]);
+  ).toEqual([{ event_id: `${lapsing}.lapsed`, name: OWNER_REQUEST_LAPSED }]);
 });

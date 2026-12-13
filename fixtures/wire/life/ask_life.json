@@ -40,8 +40,8 @@
           "told": "Ask Kit about Friday"
         },
         {
-          "decision": "dec_000000000001",
-          "kind": "decision"
+          "requestForOwner": "dec_000000000001",
+          "kind": "requestForOwner"
         },
         {
           "kind": "fix"

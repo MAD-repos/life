@@ -38,9 +38,9 @@ let t: TestAgentService;
 beforeEach(() => {
   t = setup();
   t.agentService.runtimes = { pi: t.fake.runtime };
-  setSettings({ desk: { runtimes: {} } });
+  setSettings({ agentService: { runtimes: {} } });
 });
-afterAll(() => setSettings({ desk: null }));
+afterAll(() => setSettings({ agentService: null }));
 
 const asked = (words: string, play: (ref: string) => unknown) =>
   askedOf(t, words, play);

@@ -94,7 +94,7 @@ export const stoppedOnRunningOf = (
 
 /** Each open request on a matter that is not running: a card on a closed matter. */
 export const requestOnIdleMatterOf = (
-  decisions: readonly {
+  requestsForOwner: readonly {
     id: string;
     matter?: string;
     question: string;
@@ -102,7 +102,7 @@ export const requestOnIdleMatterOf = (
   }[],
   find: Find
 ) =>
-  decisions.flatMap((d) => {
+  requestsForOwner.flatMap((d) => {
     const v = d.subject ? find([d.subject], d.matter) : undefined;
     return v && !isOpenAndNotDormant(v)
       ? [
@@ -176,7 +176,7 @@ export const needsYouRowOf = (now: number, lastNeedsYou?: number): Row => ({
 export function healthRowsOf(i: {
   agents: readonly HealthAgent[];
   book: readonly MatterView[];
-  decisions: readonly {
+  requestsForOwner: readonly {
     id: string;
     matter?: string;
     question: string;
@@ -193,7 +193,7 @@ export function healthRowsOf(i: {
     ...activeOnIdleMatterOf(i.agents, find),
     ...heldByTwoOf(i.book, i.holds),
     ...stoppedOnRunningOf(i.agents, find),
-    ...requestOnIdleMatterOf(i.decisions, find),
+    ...requestOnIdleMatterOf(i.requestsForOwner, find),
     ...agentCoverageOf(i.matters, i.facts),
     needsYouRowOf(i.needsYou, i.lastNeedsYou),
   ];

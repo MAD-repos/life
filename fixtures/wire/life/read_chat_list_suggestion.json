@@ -4,7 +4,7 @@
     {
       "draft": {
         "by": "suggestion",
-        "decision": null,
+        "requestForOwner": null,
         "preview": "Parfait à 8h alors"
       },
       "isGroup": false,
@@ -66,7 +66,7 @@
         "typing": false
       },
       "source": "whatsapp",
-      "state": "ok",
+      "state": "unknown",
       "takes": {
         "readReceipts": true,
         "typing": true
@@ -80,5 +80,5 @@
     "translateInto": "en"
   },
   "unreadChats": 0,
-  "version": "v_a73bdd034f94"
+  "version": "v_516f5a74e58b"
 }

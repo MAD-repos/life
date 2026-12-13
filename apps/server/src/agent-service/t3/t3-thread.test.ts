@@ -123,17 +123,17 @@ function madeUpRepo() {
 }
 
 const SEAT = { model: "test-model", provider: "testProvider" };
-const was = settings().desk;
+const was = settings().agentService;
 
 afterEach(() => {
-  setSettings({ desk: was ?? null });
+  setSettings({ agentService: was ?? null });
   rmSync(MATTER_LOG, { force: true });
   setSystemTime();
 });
 
 function onSeat(isOn = true) {
   setSettings({
-    desk: {
+    agentService: {
       ...was,
       runtimes: was?.runtimes ?? {},
       t3Seat: isOn ? SEAT : undefined,

@@ -67,9 +67,9 @@ let t: TestAgentService;
 beforeEach(() => {
   t = setup();
   t.agentService.runtimes = { pi: t.fake.runtime };
-  setSettings({ desk: { runtimes: {} } });
+  setSettings({ agentService: { runtimes: {} } });
 });
-afterAll(() => setSettings({ desk: null }));
+afterAll(() => setSettings({ agentService: null }));
 
 const main = () => agentInRole(t.agentService.db, "main");
 const turnsOf = (id: string) =>
@@ -251,7 +251,7 @@ test("a failed run answers a plain line, its raw reason only in the log, and end
     kind: "error",
     what: COULD_NOT_FINISH,
   });
-  expect(logged).toHaveBeenCalledWith("desk.turn", {
+  expect(logged).toHaveBeenCalledWith("agent-service.turn", {
     ok: false,
     what: "main.failed",
     why: "rate_limit",
@@ -531,7 +531,7 @@ test("on his words the main session acts through its agent tool server: each act
   const complaint = readLedger().find(isComplaint);
   expect(complaint?.instruction?.quote).toBe("The names keep coming out wrong");
   expect(complaintOf(complaint as never)).toMatchObject({
-    decision: null,
+    requestForOwner: null,
     ref: "",
     report: false,
   });
@@ -541,7 +541,7 @@ test("on his words the main session acts through its agent tool server: each act
       acts: [
         { agent: "Test brief", kind: "agent", told: "book the dentist" },
         { agent: "Test brief", kind: "agent", told: "then stop it" },
-        { decision: expect.any(String), kind: "decision" },
+        { kind: "requestForOwner", requestForOwner: expect.any(String) },
         { kind: "fix" },
       ],
     })
@@ -600,10 +600,10 @@ test("an answer carries its turn's acts: an agent told (handed work, Life's eyes
     reply("**On it**.", {
       acts: [
         {
-          decision:
+          kind: "requestForOwner",
+          requestForOwner:
             agentQuestionsNow().find((d) => d.question === "The dentist bill?")
               ?.id ?? "",
-          kind: "decision",
         },
       ],
     })

@@ -26,7 +26,7 @@ import { registerWebFetch, registerWebSearch } from "./web-tools";
 // The extension every pi session of the agent service loads (`pi -e`, `pi-runtime.ts`): inside the pi process, before every tool
 // call, whatever its name, Life's send guard (`send-guard.ts`); after each, its result as the model reads it
 // (`tool-results.ts`: data wrapped, a long one kept in a file); on every request, what holds on every turn (`inForce`);
-// the agent's agent tool server as MCP server `desk`; and Life's model provider, `PI_PROVIDER`, whose models carry Life's routing
+// the agent's agent tool server as MCP server `agent_service`; and Life's model provider, `PI_PROVIDER`, whose models carry Life's routing
 // (`compat.openRouterRouting`), which pi puts on every request of the provider, compaction's included (the owner's
 // decision 3 of 22 Nov 2026, `docs/plans/pi-runtime.md`). For an agent of his own Life also his Claude hooks after the
 // guard, on shell calls (`claude-hooks.ts`), and `web_fetch` (`web-tools.ts`). Everything comes from the spawn's environment. pi blocks a
@@ -35,7 +35,7 @@ import { registerWebFetch, registerWebSearch } from "./web-tools";
 // (`stopAtSpendingStop`): past it, only the registered agent tools run, so the turn ends with its notes and its card.
 
 /** The command this extension registers: the runtime starts no turn on a pi that does not list it. */
-export const PI_EXTENSION_COMMAND = "life-desk";
+export const PI_EXTENSION_COMMAND = "life-agent-service";
 
 /** The provider this extension registers: the runtime runs pi with `--provider` this. */
 export const PI_PROVIDER = "life";
@@ -43,7 +43,7 @@ export const PI_PROVIDER = "life";
 /** What the runtime puts in pi's environment for this extension. */
 export const PI_EXTENSION_ENV = {
   agentToolKey: AGENT_TOOL_KEY_ENV,
-  agentToolUrl: "LIFE_DESK_URL",
+  agentToolUrl: "LIFE_AGENT_SERVICE_URL",
   facts: SEND_FACTS_ENV,
   /** His Claude `PreToolUse` hooks (JSON), for his own Life (`claude-hooks.ts`). */
   hooks: "LIFE_PI_HOOKS",
@@ -61,7 +61,7 @@ export const PI_EXTENSION_ENV = {
   roots: "LIFE_PI_ROOTS",
   /** The agent's rules (`Agent.rules`): a section of every run's system prompt. */
   rules: "LIFE_PI_RULES",
-  /** The providers `web_search` asks, in order (JSON, `desk.webSearch`), for his own Life. */
+  /** The providers `web_search` asks, in order (JSON, `agentService.webSearch`), for his own Life. */
   search: "LIFE_PI_SEARCH",
   /** The agent service's session ref: its agents' acts are kept under it (`core/agent-acts.ts`), its subagents' too. */
   session: "LIFE_PI_SESSION",
@@ -72,7 +72,7 @@ export const PI_EXTENSION_ENV = {
 /** The provider as the runtime gives it (`LIFE_PI_PROVIDER`): everything but its key. */
 export type PiProvider = Omit<ProviderConfig, "apiKey">;
 
-/** The custom entry that records the tool schemas' size once per process (`desk.tool_schemas`, `pi-runtime.ts`). */
+/** The custom entry that records the tool schemas' size once per process (`agent-service.tool_schemas`, `pi-runtime.ts`). */
 export const TOOL_SCHEMAS = "life-tool-schemas";
 
 /** pi's shell tools, each read by the guard as Claude's `Bash` (both take `command`). */
@@ -176,8 +176,8 @@ export function configOfEnv(): LifeAgentServiceConfig {
   };
 }
 
-/** The system prompt section holding the agent's rules (`<life-desk>`). */
-const RULES_SECTION = "life-desk";
+/** The system prompt section holding the agent's rules (`<life-agent-service>`). */
+const RULES_SECTION = "life-agent-service";
 
 /** An old tool answer kept whole up to this many characters: a note of it would not be much shorter. */
 const OLD_ANSWER_KEPT = 1000;
@@ -347,7 +347,7 @@ function keepRecordOnCompaction(
   });
 }
 
-/** What a spending tool's result (`SPENDING_TOOLS`) billed: its model calls and its searches, as the turn's end counts them. */
+/** What a spending tool's result (`SPENDING_TOOLS`) cost: its model calls and its searches, as the turn's end counts them. */
 const spendingToolUsdOf = (toolName: string, details: unknown): number => {
   const spent: SpentDetails | undefined = SPENDING_TOOLS.includes(toolName)
     ? (details ?? undefined)
@@ -457,7 +457,7 @@ export const lifeAgentServiceOf =
     // A repo's own `.pi` (extensions, MCP servers, settings) never loads beside this one: it could rewrite a request.
     pi.on("project_trust", () => ({ trusted: "no" }));
     if (config.agentToolConnection) {
-      pi.registerMcpServer("desk", {
+      pi.registerMcpServer("agent_service", {
         exposure: "direct",
         headers: { Authorization: `Bearer ${config.agentToolConnection.key}` },
         url: config.agentToolConnection.url,

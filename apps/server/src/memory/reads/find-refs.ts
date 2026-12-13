@@ -173,10 +173,10 @@ export async function findTurn(
 
 /** Why a ref of a kind read elsewhere is never fetched. */
 const NOT_FETCHED = {
-  decision: (id: string) =>
-    `a decision (${id}) is his to answer in Life, not to fetch`,
   instruction: (id: string) =>
     `an instruction (${id}) is read with read_instructions, not fetched`,
+  requestForOwner: (id: string) =>
+    `a request for the owner (${id}) is his to answer in Life, not to fetch`,
 };
 const isNotFetched = (
   ref: Ref

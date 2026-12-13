@@ -77,8 +77,8 @@ class LifeWireTest {
         assertEquals(AskResult.Reply(3, "Hi"), AskResult.parse("""{"kind":"reply","entry":3,"text":"Hi","refs":[]}"""))
         assertEquals(AskResult.Working, AskResult.parse("""{"entry":3}"""))
         assertEquals(
-            AskResult.Error("Run agents is off (settings: desk)"),
-            AskResult.parse("""{"kind":"error","what":"Run agents is off (settings: desk)","code":"desk_off"}"""),
+            AskResult.Error("Run agents is off (settings: agentService)"),
+            AskResult.parse("""{"kind":"error","what":"Run agents is off (settings: agentService)","code":"agent_service_off"}"""),
         )
     }
 

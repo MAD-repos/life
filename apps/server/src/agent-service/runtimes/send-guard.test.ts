@@ -53,7 +53,7 @@ const REFUSED: [string, GuardedCall][] = [
     "x__save_owner_words_to_memory",
     "x__ask_life",
     // A server id holding `__` is not the agent tool server, however it starts.
-    "desk__x__submit_request_for_owner",
+    "agent_service__x__submit_request_for_owner",
     // Codex's shortened names (`<what is left>_<12 hex>`): a write cut to fit, told apart from a twin, or cut whole.
     "codex_apps__a_long_life_connector_name__change_registe_0123456789ab",
     "codex_apps__life__save_owner_words_to_memory_abcdef012345",
@@ -68,11 +68,11 @@ const REFUSED: [string, GuardedCall][] = [
   ["Codex's Gmail plugin send", mcp("codex_apps__gmail_send_email")],
   ["Beeper's send", mcp("beeper__send_message", { chatID: "x" })],
   // A server id holding `__` is not the agent tool server, however it starts.
-  ["a send behind a door-like id", mcp("desk__x__send_message")],
+  ["a send behind a door-like id", mcp("agent_service__x__send_message")],
   // Only Life work's hand-off passes: any other send-named tool, even through the agent tool server, is refused.
   [
     "a send named through the agent tool server",
-    mcp("desk__send_message", { text: "hi" }),
+    mcp("agent_service__send_message", { text: "hi" }),
   ],
   ["an answer to an invitation", mcp("cal__respond_to_event")],
   [
@@ -111,7 +111,7 @@ const REFUSED: [string, GuardedCall][] = [
   [
     "his word from a shell, its env cleared",
     bash(
-      "env -u LIFE_DESK_AGENT bun apps/server/src/agent-service/life-entry.ts ask hi"
+      "env -u LIFE_AGENT_SERVICE_AGENT bun apps/server/src/agent-service/life-entry.ts ask hi"
     ),
   ],
   ["gog's mail send", bash("gog --account x gmail send --to a@b.co --body hi")],
@@ -202,7 +202,7 @@ const LET_THROUGH: [string, GuardedCall][] = [
   ["his connector's read, shortened by pi", mcp("life__read_matt_0123abcd")],
   [
     "Life's own card",
-    mcp("desk__submit_request_for_owner", { question: "Send?" }),
+    mcp("agent_service__submit_request_for_owner", { question: "Send?" }),
   ],
   [
     "a web page",
@@ -231,27 +231,28 @@ const LET_THROUGH: [string, GuardedCall][] = [
   ],
 ];
 
-test("every kind of send is refused, with a reason that names a card", () => {
-  for (const [what, call] of REFUSED) {
-    expect([what, sendRefusalOf(call, facts)]).toEqual([
-      what,
-      expect.stringContaining("Life's send guard refused this"),
-    ]);
-  }
-});
+describe("send restrictions", () => {
+  it("every kind of send is refused, with a reason that names a card", () => {
+    for (const [what, call] of REFUSED) {
+      expect([what, sendRefusalOf(call, facts)]).toEqual([
+        what,
+        expect.stringContaining("Life's send guard refused this"),
+      ]);
+    }
+  });
 
-test("reads, drafts, Life's own card and what goes to him alone are let through", () => {
-  for (const [what, call] of LET_THROUGH) {
-    expect([what, sendRefusalOf(call, facts)]).toEqual([what, undefined]);
-  }
-});
+  it("reads, drafts, Life's own card and what goes to him alone are let through", () => {
+    for (const [what, call] of LET_THROUGH) {
+      expect([what, sendRefusalOf(call, facts)]).toEqual([what, undefined]);
+    }
+  });
 
-test("a refused GitHub post says what to fix", () => {
-  expect(
-    sendRefusalOf(bash(`gh pr comment 3 --repo acme/hub --body "x"`), facts)
-  ).toContain(AGENT_POST_SIGNATURE);
+  it("a refused GitHub post says what to fix", () => {
+    expect(
+      sendRefusalOf(bash(`gh pr comment 3 --repo acme/hub --body "x"`), facts)
+    ).toContain(AGENT_POST_SIGNATURE);
+  });
 });
-
 test("the hook's own command: exit 2 with the reason for a send, 0 for a read, 2 when its facts are missing (fails closed)", async () => {
   const run = (call: GuardedCall, env: Record<string, string>) =>
     exec(["sh", "-c", SEND_GUARD_HOOK.command], {
@@ -270,7 +271,7 @@ test("the hook's own command: exit 2 with the reason for a send, 0 for a read, 2
     expect.stringContaining("a send command"),
   ]);
   expect(
-    await run(mcp("desk__send_message", { text: "hi" }), withFacts)
+    await run(mcp("agent_service__send_message", { text: "hi" }), withFacts)
   ).toMatchObject({
     code: 2,
     stderr: expect.stringContaining("Agents don't send"),
@@ -285,7 +286,7 @@ test("the hook's own command: exit 2 with the reason for a send, 0 for a read, 2
 test("a helper's call to the agent tool server is refused, the agent's own and a helper's other calls are not", async () => {
   const agentToolConnection = {
     tool_input: {},
-    tool_name: "mcp__desk__finish_assignment",
+    tool_name: "mcp__agent_service__finish_assignment",
   };
   expect(
     sendRefusalOf({ ...agentToolConnection, isHelper: true }, facts)
@@ -293,7 +294,7 @@ test("a helper's call to the agent tool server is refused, the agent's own and a
   expect(sendRefusalOf(agentToolConnection, facts)).toBeUndefined();
   // Codex runs the guard on every tool its matcher names: MCP servers' too, the agent tool server's and any other.
   for (const tool of [
-    "mcp__desk__finish_assignment",
+    "mcp__agent_service__finish_assignment",
     "mcp__made_up__send",
     "Bash",
   ]) {
@@ -312,7 +313,7 @@ test("a helper's call to the agent tool server is refused, the agent's own and a
     );
     return file;
   };
-  const run = (transcript_path: string) =>
+  const run = (transcriptPath: string) =>
     exec(["sh", "-c", SEND_GUARD_HOOK.command], {
       env: {
         LIFE_BUN: process.execPath,
@@ -320,7 +321,10 @@ test("a helper's call to the agent tool server is refused, the agent's own and a
         LIFE_SEND_GUARD: join(import.meta.dir, "send-guard-hook.ts"),
         PATH: process.env.PATH ?? "",
       },
-      stdin: JSON.stringify({ ...agentToolConnection, transcript_path }),
+      stdin: JSON.stringify({
+        ...agentToolConnection,
+        transcript_path: transcriptPath,
+      }),
     });
   const helper = fileOf({
     id: "t2",
@@ -404,7 +408,7 @@ test("a Codex turn past its spending stop has every call but the agent tool serv
     (
       await run({
         tool_input: {},
-        tool_name: "mcp__desk__finish_assignment",
+        tool_name: "mcp__agent_service__finish_assignment",
         turn_id: "turn-1",
       })
     ).code
@@ -453,6 +457,9 @@ test("an agent's act names the programs a shell ran and the files written, never
   ).toEqual([]);
   // A secret in a subcommand's place has digits: never kept.
   expect(programsOf("deploy tok3n")).toEqual(["deploy"]);
+});
+
+test("tool activity omits read-only calls and private arguments", () => {
   expect(
     agentActOf({ tool_input: { command: "rm -rf build" }, tool_name: "Bash" })
   ).toEqual({ target: "rm", tool: "Bash" });
@@ -479,14 +486,16 @@ test("an agent's act names the programs a shell ran and the files written, never
       tool_name: "mcp__made_up__create_issue",
     })
   ).toEqual({ target: "", tool: "mcp__made_up__create_issue" });
-  for (const tool_name of [
+  for (const toolName of [
     "mcp__made_up__read_page",
-    "mcp__desk__finish_assignment",
+    "mcp__agent_service__finish_assignment",
     "mcp__life_connector__read_chat_history",
     "Read",
     "WebFetch",
   ]) {
-    expect(agentActOf({ tool_input: { url: "u" }, tool_name })).toBeUndefined();
+    expect(
+      agentActOf({ tool_input: { url: "u" }, tool_name: toolName })
+    ).toBeUndefined();
   }
 });
 
@@ -554,13 +563,24 @@ describe("tool-rename-authority", () => {
       "forward_owner_ask_to_agent",
       "send_coding_brief_to_t3",
     ]) {
-      const agentToolConnection = mcp(`desk__${name}`);
+      const agentToolConnection = mcp(`agent_service__${name}`);
       expect(sendRefusalOf(agentToolConnection, facts)).toBeUndefined();
       expect(
         sendRefusalOf({ ...agentToolConnection, isHelper: true }, facts)
       ).toBeDefined();
       expect(sendRefusalOf(mcp(`other__${name}`), facts)).toBeDefined();
-      expect(sendRefusalOf(mcp(`desk__other__${name}`), facts)).toBeDefined();
+      expect(
+        sendRefusalOf(mcp(`agent_service__other__${name}`), facts)
+      ).toBeDefined();
+    }
+  });
+  it("refuses the retired MCP namespace for handoffs and writes", () => {
+    for (const name of [
+      "forward_owner_ask_to_agent",
+      "send_coding_brief_to_t3",
+      ...CONNECTOR_WRITES,
+    ]) {
+      expect(sendRefusalOf(mcp(`desk__${name}`), facts)).toBeDefined();
     }
   });
   it("refuses connector writes in full and shortened forms", () => {

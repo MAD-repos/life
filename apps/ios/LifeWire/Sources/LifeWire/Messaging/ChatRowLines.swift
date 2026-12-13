@@ -55,7 +55,7 @@ extension NetworkReach {
         switch state {
         case .ready: "Ready"
         case .connecting: "Connecting"
-        case .ok, .unknown: "Status unavailable"
+        case .unknown: "Status unavailable"
         case .down: reads ? "Read only" : "Disconnected"
         case .signedOut: "Signed out"
         }
@@ -64,7 +64,7 @@ extension NetworkReach {
     /// Ready and unknown states have no warning.
     public func notice(_ label: String) -> String? {
         switch state {
-        case .ready, .ok, .unknown: nil
+        case .ready, .unknown: nil
         case .connecting: "\(label) is connecting"
         case .down where reads: "\(label) is read only"
         case .signedOut: "\(label) is signed out on your computer"

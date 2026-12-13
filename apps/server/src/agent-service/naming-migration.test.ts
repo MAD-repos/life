@@ -13,7 +13,6 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SCHEMA } from "../agent-service-reads/agent-service-schema";
 import type {
   MigrationReport,
   MigrationRoots,
@@ -21,6 +20,7 @@ import type {
 import { openReadOnly, openWritable } from "../core/sqlite";
 import { inspectNaming, stageNaming, verifyNaming } from "./naming-migration";
 import { modeBitsOf } from "./naming-migration-roots";
+import { V5_SCHEMA } from "./store/migration-source-schema";
 import { copyNamingSnapshot } from "./test-support/copy-naming-snapshot";
 
 type TestStoreAdapter = NonNullable<Parameters<typeof stageNaming>[2]>;
@@ -730,7 +730,7 @@ const prepareSnapshot = async (roots: MigrationRoots): Promise<void> => {
   });
   try {
     db.run("drop table markers");
-    db.run(SCHEMA);
+    db.run(V5_SCHEMA);
     db.run("pragma user_version = 5");
   } finally {
     db.close();

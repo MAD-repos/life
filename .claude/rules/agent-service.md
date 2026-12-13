@@ -78,7 +78,7 @@ matter is marked offered for the hand-out (`pollMatterWakes`).
 
 ## Life starts and wakes his registered agents, and nothing else of Life does
 
-His yes. The agent service (`apps/server/src/agent-service/`, off until his `desk` setting) is the only dispatcher.
+His yes. The agent service (`apps/server/src/agent-service/`, off until his `agentService` setting) is the only dispatcher.
 
 - It creates an agent only on his word. It wakes a session on its events, his answer or its deadline.
 - An agent's quiet line is written only by the agent tool server (`set_assignment_wake_conditions`, `replace_matter_work_notes`), never by the caretaker.
@@ -107,7 +107,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `des
 - A matter's conversation (`tellMatter`, `ask_life` with `matter`): his words go by code to its open
   assignment, a `redraft` while one of its cards holds a draft; no main session turn, never routed by meaning; with none open, an ask about that matter, answered like any. A
   redraft's wake lists every change he asked of its drafts and his hand-edited card (`hisDraftChangesOf`).
-- His "Change something…" on a card (a revision) is his answer to it: `decision.revision_asked` wakes the
+- His "Change something…" on a card (a revision) is his answer to it: `requestForOwner.revision_asked` wakes the
   card's own assignment first, on a matter he holds too; its agent answers with a card that `revises` it.
 - Cards never block one another: an agent keeps one pending card per matter, any number across matters.
 - The fold: a matter's open assignment moves to its agent; an agent left with nothing open ends.
@@ -116,12 +116,12 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `des
   worktree (`codingFolderOf`, `agent-service/assignments/coding-worktree.ts`), never his checkout; a Claude or Codex session begun elsewhere
   starts fresh there (#2111); made failing, the session does not start. pi starts
   no run whose route may keep data (`zdr`, `data_collection: deny`; `pi-runtime.ts`). T3 Code is never needed.
-- His T3 seat (`desk.t3Seat`, `agent-service/t3/t3-thread.ts`): only while set, and never a second Life's, the worker on a matter's coding step in one of
+- His T3 seat (`agentService.t3Seat`, `agent-service/t3/t3-thread.ts`): only while set, and never a second Life's, the worker on a matter's coding step in one of
   his repos may hand its edits to one T3 thread per assignment (`send_coding_brief_to_t3`), never a runtime of Life's (T3 spawns its own
   agent: no agent tool server, no send guard). The agent service follows it by reading (`t3_thread.changed`, facts only), sends at most once
   per turn and never while it runs or he holds the matter; his typing there (T3's store, `createdBy`, read-only; never
   the text) is his take, and his hand-back in Life resumes the same thread.
-- Life work (`desk.lifeWork`, `agent-service/t3/life-work.ts`): only while set, and never a second Life's, the main
+- Life work (`agentService.lifeWork`, `agent-service/t3/life-work.ts`): only while set, and never a second Life's, the main
   session, on his words reporting a bug in Life or asking a feature of it, sends them to one of his two T3 threads
   working on Life's code (`delegate_life_change_to_t3`: `ui` for look and screens only, else `core`), once per ask; so does the
   caretaker, for a complaint whose cause is in Life's code. Life sends once: one row per ask (`life_work_handoff`, so a turn re-run after a restart never sends it again), no wake; on his yes (`notify_when_life_change_is_live`, the main session's on his words) it tells him once it is live, by what the running code and the phone's build carry (`life-work-shipped.json`), never by reading T3 or GitHub; he follows it in T3.
@@ -132,7 +132,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `des
   `pi-subagent.ts`, `web_search`). The rest is its runtime's permissions and his rules.
 - An agent of his own Life is one of his sessions in full (`readLoginEnv`, `permissionMode: "bypassPermissions"` on Claude, `approvalPolicy: "never"` + `sandbox: "danger-full-access"` on Codex), held back only
   by the send guard (`agent-service/runtimes/send-guard.ts`, `claude-query-options.ts`'s `hooks.PreToolUse`, `codex-app-runtime.ts`'s startup `-c hooks=...` + `readCodexHooksTrust`, `pi-extension.ts`): no send outside a card's draft,
-  none of his connector's writes (`CONNECTOR_WRITES`) but at the `desk` agent tool server. No agent starts without it.
+  none of his connector's writes (`CONNECTOR_WRITES`) but at the `agent_service` agent tool server. No agent starts without it.
   A `bun life` command that writes as him (like `ask`) gets its own refusal there, beside its connector twin.
 - The wake rule (when an assignment wakes and why, what holds it, the wait contract) is one file of rules over the
   agent service's store and the settle preference (it reads them, never writes), `agent-service/wakes/wake-rule.ts`, its own fallow zone
@@ -186,7 +186,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `des
 - Each such act takes `said` from his words of that ask (`hisWordsIn`): proof the words are his, not that the act
   matches them. `forward_owner_ask_to_agent` goes to one assignment, never routed by meaning. The send guard still applies.
 - Its answer's blocks are checked as they close and dropped when wrong (`wire/answer-blocks.ts`).
-- An agent's state lives in `desk.sqlite`, never `memory/`; an assignment's notes are a file in `desk.agentsRepo`.
+- An agent's state lives in `agent-service.sqlite`, never `memory/`; an assignment's notes are a file in `agentService.agentsRepo`.
 - A first turn that never began closes its assignment (`why_not_started`), never retried; one cut by a restart is due
   again (`endTurnsCutByRestart`). An agent ends with its last open assignment.
 - An agent is known by its pairing or its agent tool server key, never by what it says. Nothing branches on an agent's name.

@@ -9,7 +9,7 @@ import SwiftUI
 /// The whole card scrolls when taller than the expanded viewport so long email drafts and attachments remain fully
 /// readable before Send.
 struct NotificationCardView: View {
-    let decision: RequestForOwner?
+    let requestForOwner: RequestForOwner?
     /// A draft-ready notification: its title, then every bubble (`fallbackBody`, one per line) dashed, as `DraftBlock`
     /// draws a draft, with no chat strip, picture or "See full chat" row.
     var isDraftReady = false
@@ -18,7 +18,7 @@ struct NotificationCardView: View {
     let fallbackBody: String
 
     var body: some View {
-        let isChatDraft = isDraftReady || (decision?.draft.map { !$0.isMail } ?? false)
+        let isChatDraft = isDraftReady || (requestForOwner?.draft.map { !$0.isMail } ?? false)
         ViewThatFits(in: .vertical) {
             cardStack
             ScrollView { cardStack }.defaultScrollAnchor(isChatDraft ? .bottom : .top)
@@ -27,8 +27,8 @@ struct NotificationCardView: View {
 
     private var cardStack: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            if let decision {
-                cardContent(decision)
+            if let requestForOwner {
+                cardContent(requestForOwner)
             } else if isDraftReady {
                 draftReadyContent
             } else {
@@ -41,26 +41,26 @@ struct NotificationCardView: View {
 
     // MARK: Card
 
-    @ViewBuilder private func cardContent(_ decision: RequestForOwner) -> some View {
-        header(for: decision)
+    @ViewBuilder private func cardContent(_ requestForOwner: RequestForOwner) -> some View {
+        header(for: requestForOwner)
 
-        if let question = decision.leadQuestion(beside: decision.title, drawsPeople: false) {
+        if let question = requestForOwner.leadQuestion(beside: requestForOwner.title, drawsPeople: false) {
             Text(question)
                 .font(.body15)
                 .foregroundStyle(Palette.fg)
                 .fixedSize(horizontal: false, vertical: true)
         }
 
-        if let context = decision.leadContext(beside: decision.title) {
+        if let context = requestForOwner.leadContext(beside: requestForOwner.title) {
             MarkdownView(text: context, paragraph: .line, tone: Palette.muted)
         }
 
-        if let draftView = DraftBlock(decision: decision, isBoxed: false) {
+        if let draftView = DraftBlock(requestForOwner: requestForOwner, isBoxed: false) {
             draftView
         }
-        RequestCard(decision: decision)
+        RequestCard(requestForOwner: requestForOwner)
 
-        if let deadlineLine = decision.deadlineLine() {
+        if let deadlineLine = requestForOwner.deadlineLine() {
             Text(deadlineLine)
                 .font(.meta)
                 .foregroundStyle(Palette.muted)
@@ -68,11 +68,11 @@ struct NotificationCardView: View {
         }
     }
 
-    @ViewBuilder private func header(for decision: RequestForOwner) -> some View {
-        let matter = decision.shownMatter
+    @ViewBuilder private func header(for requestForOwner: RequestForOwner) -> some View {
+        let matter = requestForOwner.shownMatter
         let lead = matter?.name ?? GlanceCopy.life
-        let deadline = decision.deadline.map { DeadlineWords.when($0) }
-        let isUrgent = decision.isDeadlineToday()
+        let deadline = requestForOwner.deadline.map { DeadlineWords.when($0) }
+        let isUrgent = requestForOwner.isDeadlineToday()
 
         VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
             HStack(spacing: Metrics.Spacing.s) {
@@ -95,7 +95,7 @@ struct NotificationCardView: View {
                         .lineLimit(1)
                 }
             }
-            Text(decision.title)
+            Text(requestForOwner.title)
                 .font(.header)
                 .foregroundStyle(Palette.fg)
                 .fixedSize(horizontal: false, vertical: true)

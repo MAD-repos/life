@@ -34,14 +34,14 @@ public struct OwnerRequestNotification: Sendable, Equatable {
 
     /// The card `pushId` names in a `read_pending_owner_requests` reply, as its notification; nil when it is not open (or unreadable).
     public static func of(pushId: String, inbox: String) -> Self? {
-        if case .found(let decision, let card) = find(pushId: pushId, in: inbox) {
-            return of(decision, card: card)
+        if case .found(let requestForOwner, let card) = find(pushId: pushId, in: inbox) {
+            return of(requestForOwner, card: card)
         }
         return nil
     }
 
     public enum InboxLookup {
-        case found(decision: RequestForOwner, card: String)
+        case found(requestForOwner: RequestForOwner, card: String)
         case notFound
         case unreadableCard(String)
         case unreadable(String)
@@ -52,86 +52,87 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     public static func find(pushId: String, in inbox: String) -> InboxLookup {
         guard
             let read = try? JSONSerialization.jsonObject(with: Data(inbox.utf8)) as? [String: Any],
-            let decisions = read["decisions"] as? [[String: Any]]
+            let requests = read["requestsForOwner"] as? [[String: Any]]
         else {
             return .unreadable("Couldn’t read Life’s reply.")
         }
-        guard let matched = decisions.first(where: { $0["pushId"] as? String == pushId }) else {
+        guard let matched = requests.first(where: { $0["pushId"] as? String == pushId }) else {
             return .notFound
         }
         do {
             let data = try JSONSerialization.data(withJSONObject: matched)
-            let decision = try JSONDecoder.wire.decode(RequestForOwner.self, from: data)
-            return .found(decision: decision, card: String(decoding: data, as: UTF8.self))
+            let requestForOwner = try JSONDecoder.wire.decode(RequestForOwner.self, from: data)
+            return .found(requestForOwner: requestForOwner, card: String(decoding: data, as: UTF8.self))
         } catch {
             return .unreadableCard("Couldn’t read this card.")
         }
     }
 
-    static func of(_ decision: RequestForOwner, card: String) -> Self {
+    static func of(_ requestForOwner: RequestForOwner, card: String) -> Self {
         let category =
-            decision.isAboutWho
+            requestForOwner.isAboutWho
             ? whoCategory
-            : mainButton(decision)?.id == send ? sendCategory : Self.category
-        let thread = decision.matter?.id ?? "life-decisions"
-        if let draft = decision.draft, case let words = DraftReadyNotification.words(of: draft), !words.isEmpty {
+            : mainButton(requestForOwner)?.id == send ? sendCategory : Self.category
+        let thread = requestForOwner.matter?.id ?? "life-requests-for-owner"
+        if let draft = requestForOwner.draft, case let words = DraftReadyNotification.words(of: draft), !words.isEmpty {
             return Self(
                 title: DraftReadyNotification.title(to: draft.to), subtitle: "",
                 body: DraftReadyNotification.body(words),
                 thread: thread, card: card, category: category,
                 draftReady: .init(digest: DraftReadyNotification.digest(of: words)))
         }
-        let who = decision.agentName(runtime: nil) ?? "Life"
-        let subtitle = [who, decision.matter?.name, decision.deadline.map { DeadlineWords.when($0) }].compactMap(\.self)
+        let who = requestForOwner.agentName(runtime: nil) ?? "Life"
+        let subtitle = [who, requestForOwner.matter?.name, requestForOwner.deadline.map { DeadlineWords.when($0) }]
+            .compactMap(\.self)
             .joined(separator: " · ")
         return Self(
-            title: clipped(decision.title, to: titleLimit),
+            title: clipped(requestForOwner.title, to: titleLimit),
             subtitle: clipped(subtitle, to: subtitleLimit),
-            body: decision.draft.map(drafted) ?? clipped(decision.question, to: bodyLimit),
+            body: requestForOwner.draft.map(drafted) ?? clipped(requestForOwner.question, to: bodyLimit),
             thread: thread, card: card, category: category)
     }
 
     // MARK: Answering from the notification
 
     /// The category every card's push names (`ALERTS`, `apps/push-relay/apns-request.ts`).
-    public static let category = "life.decision"
+    public static let category = "life.requestForOwner"
     /// A card it can send from: its category's actions, which the Watch shows, are Send and Later.
-    public static let sendCategory = "life.decision.send"
+    public static let sendCategory = "life.requestForOwner.send"
     /// A card about who someone is: no Later or Reply… on the Watch or collapsed notification.
-    public static let whoCategory = "life.decision.who"
+    public static let whoCategory = "life.requestForOwner.who"
     /// The action that sends the card's draft.
     public static let send = "send"
-    /// The action that answers in his own words, typed or dictated (a decision's, `RequestForOwner.takesOwnWords`).
+    /// The action that answers in his own words, typed or dictated (a request's, `RequestForOwner.takesOwnWords`).
     public static let reply = "reply"
     /// The action that holds the card for later: Life picks until when.
     public static let later = "later"
     private static let optionPrefix = "option:"
-    /// Where the service extension keeps the decision in its notification's `userInfo`.
-    public static let userInfoKey = "decision"
-    /// Where it keeps the origin of the Life the decision was read from.
-    public static let lifeKey = "decisionLife"
+    /// Where the service extension keeps the request in its notification's `userInfo`.
+    public static let userInfoKey = "requestForOwner"
+    /// Where it keeps the origin of the Life the request was read from.
+    public static let lifeKey = "requestForOwnerLife"
     /// Where it keeps the nonsecret pairing identifier (`endpoint.clientID`) so two Mac Link Macs sharing a loopback
     /// origin remain distinguishable.
-    public static let pairingKey = "decisionClient"
+    public static let pairingKey = "requestForOwnerClient"
     /// Sentinel written to `pairingKey` when the service extension receives a push while the phone is unpaired, so a
     /// subsequent pairing to the same Mac never authorizes actions on that notification.
     public static let unpairedStamp = "unpaired"
 
-    /// The decision kept with its notification (`userInfo[userInfoKey]`, written by the service extension).
+    /// The request kept with its notification (`userInfo[userInfoKey]`, written by the service extension).
     public static func card(in userInfo: [AnyHashable: Any]) -> RequestForOwner? {
-        (userInfo[userInfoKey] as? String).flatMap(decision)
+        (userInfo[userInfoKey] as? String).flatMap(decodeRequestForOwner)
     }
 
     /// The card a notification kept, if it is this push's and its stamp matches `paired`; nil otherwise, including an
-    /// older notification that lacks `decisionClient` when `paired` holds one so the caller resolves `pushId` against
+    /// older notification that lacks `requestForOwnerClient` when `paired` holds one so the caller resolves `pushId` against
     /// the current Mac before using any card.
-    public static func decision(
+    public static func decodeRequestForOwner(
         _ card: String?, pushId: String, life: String?, client: String? = nil, pairedWith paired: PairingTarget?
     ) -> RequestForOwner? {
         guard let card, PairingStamp(life: life, client: client).matches(paired),
-            let decision = decision(card), decision.pushId == pushId
+            let requestForOwner = decodeRequestForOwner(card), requestForOwner.pushId == pushId
         else { return nil }
-        return decision
+        return requestForOwner
     }
 
     /// Outcome of resolving a notification's `pushId` against the current pairing.
@@ -145,19 +146,21 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     }
 
     /// The card as kept (its JSON), if this build reads it.
-    public static func decision(_ card: String) -> RequestForOwner? {
+    public static func decodeRequestForOwner(_ card: String) -> RequestForOwner? {
         try? JSONDecoder.wire.decode(RequestForOwner.self, from: Data(card.utf8))
     }
 
     /// Eligible non-put-off notification action pairs (`id`, `option`) in the card's display order: one source of truth
     /// for `mainButton` and `actions`.
-    private static func eligibleActions(_ decision: RequestForOwner) -> [(id: String, option: RequestForOwner.Option)] {
-        decision.optionsInOrder.compactMap { opt in
+    private static func eligibleActions(_ requestForOwner: RequestForOwner) -> [(
+        id: String, option: RequestForOwner.Option
+    )] {
+        requestForOwner.optionsInOrder.compactMap { opt in
             guard !opt.isPutOff else { return nil }
-            if isOneTap(opt, of: decision) {
+            if isOneTap(opt, of: requestForOwner) {
                 return ("\(optionPrefix)\(opt.id)", opt)
             }
-            if isSend(opt, of: decision) {
+            if isSend(opt, of: requestForOwner) {
                 return (send, opt)
             }
             return nil
@@ -169,23 +172,24 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     /// the card shows, a voice card needs its audio clips, a name card's Organization opens the create sheet, and
     /// `looks` actions are allowed only on explicit `.access` cards ("I'm at my Mac"): payment checks (whether
     /// delivered as `.payment` or `.tap`) stay in the app so stale notifications never confirm live bank matches.
-    public static func isOneTap(_ option: RequestForOwner.Option, of decision: RequestForOwner) -> Bool {
+    public static func isOneTap(_ option: RequestForOwner.Option, of requestForOwner: RequestForOwner) -> Bool {
         // A multi-select card's ticks need the app: only its plain no is one tap.
-        (!decision.isMultiSelect || option.plainNo == true)
-            && decision.group != .voice && option.takes == nil && option.outgoing != true && option.ends == nil
-            && (option.looks != true || decision.doneSeenBy == .access)
-            && !decision.isHandOver(option) && !decision.createsOrganizationBySheet(option)
+        (!requestForOwner.isMultiSelect || option.plainNo == true)
+            && requestForOwner.group != .voice && option.takes == nil && option.outgoing != true && option.ends == nil
+            && (option.looks != true || requestForOwner.doneSeenBy == .access)
+            && !requestForOwner.isHandOver(option) && !requestForOwner.createsOrganizationBySheet(option)
     }
 
     /// Sends the card's draft, shown whole above it; never on a card that asks who its recipient is (`confirm`) or
     /// while its draft is being redone.
-    private static func isSend(_ option: RequestForOwner.Option, of decision: RequestForOwner) -> Bool {
-        option.outgoing == true && option.takes == nil && decision.draft != nil && !decision.isRecipientGuessed
-            && !decision.isRedoing
+    private static func isSend(_ option: RequestForOwner.Option, of requestForOwner: RequestForOwner) -> Bool {
+        option.outgoing == true && option.takes == nil && requestForOwner.draft != nil
+            && !requestForOwner.isRecipientGuessed
+            && !requestForOwner.isRedoing
     }
 
-    private static func sendOption(_ decision: RequestForOwner) -> RequestForOwner.Option? {
-        decision.options.first { isSend($0, of: decision) }
+    private static func sendOption(_ requestForOwner: RequestForOwner) -> RequestForOwner.Option? {
+        requestForOwner.options.first { isSend($0, of: requestForOwner) }
     }
 
     /// The send category's Send (the Watch shows it), for the phone or Watch unlocked; the expanded view builds its own
@@ -213,24 +217,24 @@ public struct OwnerRequestNotification: Sendable, Equatable {
 
     /// Use the same main option as the open card. If it needs input, never promote a different action to its place.
     private static func mainButton(
-        _ decision: RequestForOwner, among eligible: [(id: String, option: RequestForOwner.Option)]? = nil
+        _ requestForOwner: RequestForOwner, among eligible: [(id: String, option: RequestForOwner.Option)]? = nil
     ) -> (id: String, option: RequestForOwner.Option)? {
-        guard let targetId = decision.recommended ?? decision.filled?.id else { return nil }
-        return (eligible ?? eligibleActions(decision)).first { $0.option.id == targetId }
+        guard let targetId = requestForOwner.recommended ?? requestForOwner.filled?.id else { return nil }
+        return (eligible ?? eligibleActions(requestForOwner)).first { $0.option.id == targetId }
     }
 
     /// Up to 4 smart actions for the expanded notification: the recommended/main option first, then other eligible
     /// one-tap options (in card order), then Reply… (when the card takes his own words, drafts included), then Later
     /// (never on a card about who someone is).
-    public static func actions(_ decision: RequestForOwner) -> [UNNotificationAction] {
+    public static func actions(_ requestForOwner: RequestForOwner) -> [UNNotificationAction] {
         let maxActions = 4
         // A card about who someone is has no Later: it waits until he says.
-        let later = decision.isAboutWho ? [] : [laterAction]
-        let trailing: [UNNotificationAction] = (decision.takesOwnWords ? [replyAction] : []) + later
+        let later = requestForOwner.isAboutWho ? [] : [laterAction]
+        let trailing: [UNNotificationAction] = (requestForOwner.takesOwnWords ? [replyAction] : []) + later
         let optionSlots = max(0, maxActions - trailing.count)
 
-        let eligible = eligibleActions(decision)
-        let main = mainButton(decision, among: eligible)
+        let eligible = eligibleActions(requestForOwner)
+        let main = mainButton(requestForOwner, among: eligible)
         let ordered =
             (main.map { [$0] } ?? [])
             + eligible.filter { item in main.map { $0.id != item.id } ?? true }
@@ -247,22 +251,23 @@ public struct OwnerRequestNotification: Sendable, Equatable {
 
     /// The answer a tapped action gives: one of `buttons`, or his words through `reply`; nil when the card can't be
     /// answered that way from its notification.
-    public static func answer(_ action: String, typed: String?, to decision: RequestForOwner) -> AnswerRequest? {
+    public static func answer(_ action: String, typed: String?, to requestForOwner: RequestForOwner) -> AnswerRequest? {
         if action == reply {
-            guard decision.takesOwnWords, let typed, !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            guard requestForOwner.takesOwnWords, let typed,
+                !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             else {
                 return nil
             }
-            return decision.answer(words: typed)
+            return requestForOwner.answer(words: typed)
         }
-        if action == later { return decision.isAboutWho ? nil : .later(decision.ref) }
+        if action == later { return requestForOwner.isAboutWho ? nil : .later(requestForOwner.ref) }
         if action == send {
-            return sendOption(decision).flatMap(decision.answer)
+            return sendOption(requestForOwner).flatMap(requestForOwner.answer)
         }
-        guard let option = decision.options.first(where: { "\(optionPrefix)\($0.id)" == action }),
-            isOneTap(option, of: decision)
+        guard let option = requestForOwner.options.first(where: { "\(optionPrefix)\($0.id)" == action }),
+            isOneTap(option, of: requestForOwner)
         else { return nil }
-        return decision.answer(option)
+        return requestForOwner.answer(option)
     }
 
     /// Every part of the draft, one per line, as Life's nightly report writes it (`draftWords`): on the Watch it is all

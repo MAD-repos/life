@@ -36,12 +36,12 @@
         "status": "moving"
       },
       "spending": {
-        "equivalent": {
+        "estimatedListPriceCost": {
           "amount": 0,
-          "basis": "equivalent",
+          "basis": "estimatedListPriceCost",
           "currency": "USD"
         },
-        "reported": true,
+        "hasCompleteCostData": true,
         "tokens": 0,
         "provider": "claude",
         "since": null
@@ -135,7 +135,7 @@
         },
         {
           "deadline": "2026-10-15T09:00:00.000Z",
-          "decision": "dec_000000000001",
+          "requestForOwner": "dec_000000000001",
           "kind": "answer",
           "question": "Book the shop?"
         },
@@ -145,23 +145,23 @@
       ],
       "matter": null,
       "spending": {
-        "equivalent": {
+        "estimatedListPriceCost": {
           "amount": 0,
-          "basis": "equivalent",
+          "basis": "estimatedListPriceCost",
           "currency": "USD"
         },
-        "reported": true,
+        "hasCompleteCostData": true,
         "tokens": 0,
         "provider": "claude",
         "since": null
       }
     }
   ],
-  "desk": "ok",
+  "agentService": "ok",
   "health": {
     "verdict": "broken",
     "why": ["No caretaker: your complaints have no one to fix them."]
   },
   "helper": "running",
-  "version": "87ef10f8a3b122f1"
+  "version": "24d0258e507f90f9"
 }

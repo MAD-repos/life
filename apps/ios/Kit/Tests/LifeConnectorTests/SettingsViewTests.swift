@@ -244,7 +244,9 @@ import Testing
     #expect(try withValue(photosFrom, value: .null).destructiveChange(to: .null) == nil)
 
     // All eight service-disable settings confirm `.turnOff` when disabling (false/null/off), never when already off.
-    let services = ["backup", "connector", "desk", "transcription", "todoList", "mail", "autoAdd", "voice.speakers"]
+    let services = [
+        "backup", "connector", "agentService", "transcription", "todoList", "mail", "autoAdd", "voice.speakers",
+    ]
     for key in services {
         let def = try #require(wire.setting(key), "missing \(key)")
         #expect(def.rules.contains(.disable), "\(key) must carry .disable")

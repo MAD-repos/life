@@ -3,16 +3,16 @@ import { rmSync } from "node:fs";
 import { HOUR } from "../../core/clock";
 import { notSent } from "../../core/refused";
 import {
-  DECISION_ANSWERED,
-  DECISION_EVENTS,
-  DECISION_LAPSED,
-  DECISION_WITHDRAWN,
+  OWNER_REQUEST_ANSWERED,
+  OWNER_REQUEST_EVENTS,
+  OWNER_REQUEST_LAPSED,
+  OWNER_REQUEST_WITHDRAWN,
 } from "../../events/events";
 import type { Reader } from "../../memory/corrections/visibility";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { withdrawDraftsAnsweredInChat } from "../../memory/owner-requests/answered-himself";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
-import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import type { SourceEvent } from "../../records/source";
 import { pollEvents } from "./event-poll";
 
@@ -24,7 +24,7 @@ const readerOf = (agent?: string): Reader =>
   agent ? { id: agent, kind: "agent" } : { clientId: "test", kind: "app" };
 
 test("a decision that lapsed wakes its own asker once, with what it said it takes on silence; another agent or a plain app gets nothing", async () => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   const start = new Date("2026-11-18T09:00:00.000Z");
   setSystemTime(start);
   try {
@@ -41,7 +41,7 @@ test("a decision that lapsed wakes its own asker once, with what it said it take
     });
     const poll = (agent: string | undefined, cursor: string | null) =>
       pollEvents(
-        { arguments: {}, cursor, name: DECISION_LAPSED },
+        { arguments: {}, cursor, name: OWNER_REQUEST_LAPSED },
         agent,
         readerOf(agent)
       );
@@ -50,19 +50,19 @@ test("a decision that lapsed wakes its own asker once, with what it said it take
     setSystemTime(new Date(start.getTime() + 2 * HOUR));
     const lapsed = await poll("planner", first.cursor);
     expect(lapsed.events).toMatchObject([
-      { data: { id, onSilence: "wait" }, name: DECISION_LAPSED },
+      { data: { id, onSilence: "wait" }, name: OWNER_REQUEST_LAPSED },
     ]);
     expect((await poll("planner", lapsed.cursor)).events).toEqual([]);
     expect((await poll("atlas", first.cursor)).events).toEqual([]);
     await expect(poll(undefined, first.cursor)).rejects.toThrow("paired agent");
   } finally {
     setSystemTime();
-    rmSync(DECISIONS, { force: true });
+    rmSync(OWNER_REQUESTS, { force: true });
   }
 });
 
 test("his answer that sends a card's draft wakes its asker with the send's outcome", async () => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   const start = new Date("2026-11-18T09:00:00.000Z");
   setSystemTime(start);
   try {
@@ -96,7 +96,7 @@ test("his answer that sends a card's draft wakes its asker with the send's outco
         })
     );
     const first = await pollEvents(
-      { arguments: {}, cursor: null, name: DECISION_ANSWERED },
+      { arguments: {}, cursor: null, name: OWNER_REQUEST_ANSWERED },
       "planner",
       readerOf("planner")
     );
@@ -106,7 +106,7 @@ test("his answer that sends a card's draft wakes its asker with the send's outco
     });
     setSystemTime(new Date(start.getTime() + 1000));
     const answered = await pollEvents(
-      { arguments: {}, cursor: first.cursor, name: DECISION_ANSWERED },
+      { arguments: {}, cursor: first.cursor, name: OWNER_REQUEST_ANSWERED },
       "planner",
       readerOf("planner")
     );
@@ -115,12 +115,12 @@ test("his answer that sends a card's draft wakes its asker with the send's outco
     ]);
   } finally {
     setSystemTime();
-    rmSync(DECISIONS, { force: true });
+    rmSync(OWNER_REQUESTS, { force: true });
   }
 });
 
 test("a draft card withdrawn because he answered in its chat wakes its asker once, with why; its asker's own withdrawal makes no event", async () => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   const start = new Date("2026-11-18T09:00:00.000Z");
   setSystemTime(start);
   const card = (
@@ -175,7 +175,7 @@ test("a draft card withdrawn because he answered in its chat wakes its asker onc
     );
     const poll = (agent: string, cursor: string | null) =>
       pollEvents(
-        { arguments: {}, cursor, name: DECISION_WITHDRAWN },
+        { arguments: {}, cursor, name: OWNER_REQUEST_WITHDRAWN },
         agent,
         readerOf(agent)
       );
@@ -200,21 +200,21 @@ test("a draft card withdrawn because he answered in its chat wakes its asker onc
       {
         data: { id, why: "he answered in the chat himself" },
         eventId: `${id}.withdrawn`,
-        name: DECISION_WITHDRAWN,
+        name: OWNER_REQUEST_WITHDRAWN,
       },
     ]);
     expect((await poll("planner", withdrawn.cursor)).events).toEqual([]);
     expect((await poll("atlas", atlas.cursor)).events).toEqual([]);
   } finally {
     setSystemTime();
-    rmSync(DECISIONS, { force: true });
+    rmSync(OWNER_REQUESTS, { force: true });
   }
 });
 
 // Regression card-past-deadline: past its deadline a card stays his; a poll after his late Send hears the lapse first, as
 // it stood at the deadline (no answer, no send), then his answer with its send.
 test("card-past-deadline: a catch-up poll after his late Send hears the lapse at the deadline first, then the answer", async () => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   const start = new Date("2026-11-18T09:00:00.000Z");
   const deadline = new Date(start.getTime() + HOUR).toISOString();
   setSystemTime(start);
@@ -255,8 +255,8 @@ test("card-past-deadline: a catch-up poll after his late Send hears the lapse at
         readerOf("planner")
       );
     const cursors = {
-      answered: (await poll(DECISION_ANSWERED, null)).cursor,
-      lapsed: (await poll(DECISION_LAPSED, null)).cursor,
+      answered: (await poll(OWNER_REQUEST_ANSWERED, null)).cursor,
+      lapsed: (await poll(OWNER_REQUEST_LAPSED, null)).cursor,
     };
     setSystemTime(new Date(start.getTime() + 90 * 60_000));
     await answerSubmittedRequest(id, ["send"], undefined, {
@@ -264,24 +264,24 @@ test("card-past-deadline: a catch-up poll after his late Send hears the lapse at
       via: "connector",
     });
     setSystemTime(new Date(start.getTime() + 2 * HOUR));
-    expect(DECISION_EVENTS[0]).toBe(DECISION_LAPSED);
-    const [lapse] = (await poll(DECISION_LAPSED, cursors.lapsed)).events;
+    expect(OWNER_REQUEST_EVENTS[0]).toBe(OWNER_REQUEST_LAPSED);
+    const [lapse] = (await poll(OWNER_REQUEST_LAPSED, cursors.lapsed)).events;
     expect(lapse).toMatchObject({
       data: { at: deadline, id, onSilence: "no" },
     });
     expect(lapse?.data).not.toHaveProperty("answer");
     expect(lapse?.data).not.toHaveProperty("send");
     expect(
-      (await poll(DECISION_ANSWERED, cursors.answered)).events
+      (await poll(OWNER_REQUEST_ANSWERED, cursors.answered)).events
     ).toMatchObject([{ data: { id, send: { eventId: "$event1" } } }]);
   } finally {
     setSystemTime();
-    rmSync(DECISIONS, { force: true });
+    rmSync(OWNER_REQUESTS, { force: true });
   }
 });
 
 test("card-past-deadline: his late Send that was not sent never tells the lapse again", async () => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   const start = new Date("2026-11-18T09:00:00.000Z");
   setSystemTime(start);
   try {
@@ -316,7 +316,7 @@ test("card-past-deadline: his late Send that was not sent never tells the lapse 
     );
     const poll = (cursor: string | null) =>
       pollEvents(
-        { arguments: {}, cursor, name: DECISION_LAPSED },
+        { arguments: {}, cursor, name: OWNER_REQUEST_LAPSED },
         "planner",
         readerOf("planner")
       );
@@ -333,6 +333,6 @@ test("card-past-deadline: his late Send that was not sent never tells the lapse 
     expect((await poll(lapsed.cursor)).events).toEqual([]);
   } finally {
     setSystemTime();
-    rmSync(DECISIONS, { force: true });
+    rmSync(OWNER_REQUESTS, { force: true });
   }
 });

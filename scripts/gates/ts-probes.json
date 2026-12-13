@@ -632,7 +632,7 @@
     "command": [
       "rg",
       "-n",
-      "desk_meta|STORE_STEPS|user_version|CREATE TABLE",
+      "STORE_STEPS|user_version|CREATE TABLE",
       "apps/server/src/agent-service-reads",
       "apps/server/src/agent-service/store",
       "--glob",

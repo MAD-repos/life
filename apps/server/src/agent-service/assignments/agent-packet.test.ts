@@ -56,7 +56,7 @@ const TRUTH = join(OWNER_DATA_DIR, "truth");
 const BACKUP = `${TRUTH}.packet-backup`;
 const dir = mkdtempSync(join(tmpdir(), "life-packet-"));
 const agentService: AgentService = {
-  db: openAgentServiceStore(join(dir, "desk.sqlite")),
+  db: openAgentServiceStore(join(dir, "agent-service.sqlite")),
   runtimes: { fake: fakeRuntime().runtime },
 };
 

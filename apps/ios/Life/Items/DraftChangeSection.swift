@@ -6,7 +6,7 @@ import SwiftUI
 /// hand edit, one row per bubble), both in the one Ask Life field (`ThreadRequests.draftEdits`), and the card's quick edits.
 struct DraftChangeSection: View {
     let ask: RequestThreadItem
-    let decision: RequestForOwner
+    let requestForOwner: RequestForOwner
     let action: ActionState<ActionProof>
     let isEditingThisDraft: Bool
     /// Answered on this screen (never Later): its controls stay in place, off.
@@ -30,14 +30,16 @@ struct DraftChangeSection: View {
 
     @ViewBuilder private var content: some View {
         let delivery: DraftDelivery = ask.closed?.sent != nil ? .sent : DraftDelivery(action)
-        let change = decision.change(sent: life.cards.sentChange(ask.ref))
+        let change = requestForOwner.change(sent: life.cards.sentChange(ask.ref))
         if let change {
             changeAbove(change)
         }
-        let openChat = decision.chatPage.map { target in
-            { door.open(.chatPage(ChatPagePresentation(target: target, name: decision.head?.name))) }
+        let openChat = requestForOwner.chatPage.map { target in
+            { door.open(.chatPage(ChatPagePresentation(target: target, name: requestForOwner.head?.name))) }
         }
-        if let draft = DraftBlock(decision: decision, delivery: delivery, isBoxed: false, openChat: openChat) {
+        if let draft = DraftBlock(
+            requestForOwner: requestForOwner, delivery: delivery, isBoxed: false, openChat: openChat)
+        {
             draft
         }
         controls(change)
@@ -48,36 +50,37 @@ struct DraftChangeSection: View {
         // While his answer goes and once it went, the chips stay where they are, off, so nothing under the draft moves.
         let isAnswering = action.isRunning || isAnswered
         let isOpen = (ask.isAnswerable || isAnswering) && !life.cards.isQueued(ask.ref) && !isEditingThisDraft
-        let canEdit = isOpen && decision.canHandEdit && change?.state != .redoing
-        let canChange = isOpen && decision.canRevise && change?.state != .redoing
-        let availableEdits = (decision.edits ?? []).filter {
+        let canEdit = isOpen && requestForOwner.canHandEdit && change?.state != .redoing
+        let canChange = isOpen && requestForOwner.canRevise && change?.state != .redoing
+        let availableEdits = (requestForOwner.edits ?? []).filter {
             !quickEdits.used.contains($0) || ($0 == quickEdits.editing && life.thread.isWorking)
         }
         let edits = isOpen ? availableEdits : []
         if canEdit || canChange || !edits.isEmpty {
-            let title = AskLook(decision: decision).title(fallback: ask.title)
+            let title = AskLook(requestForOwner: requestForOwner).title(fallback: ask.title)
             EditChips(edits: edits, busy: life.thread.isWorking ? quickEdits.editing : nil) { label in
                 quickEdits.editing = label
                 quickEdits.used.insert(label)
                 _ = life.thread.ask(
                     label, screen: MainSessionScreen(open: ask.ref, tab: "thread"), tap: true,
-                    matter: decision.conversationMatter)
+                    matter: requestForOwner.conversationMatter)
             } more: {
                 if canChange {
                     QuietChip("Change something…", isMuted: true) {
                         tapped = nil
                         life.cards.beginDraftEdit(
-                            .init(ref: ask.ref, title: title, matter: decision.conversationMatter, kind: .byWords))
+                            .init(
+                                ref: ask.ref, title: title, matter: requestForOwner.conversationMatter, kind: .byWords))
                     }
                     .fixedSize()
                 }
-                if canEdit, let words = decision.draft?.bubbleWords {
+                if canEdit, let words = requestForOwner.draft?.bubbleWords {
                     QuietChip(GlanceCopy.edit, symbol: "pencil", isMuted: true) {
                         tapped = nil
                         life.cards.beginDraftEdit(
                             .init(
-                                ref: ask.ref, title: title, matter: decision.conversationMatter,
-                                kind: .byHand(original: words), cardVersion: decision.cardVersion))
+                                ref: ask.ref, title: title, matter: requestForOwner.conversationMatter,
+                                kind: .byHand(original: words), cardVersion: requestForOwner.cardVersion))
                     }
                     .fixedSize()
                 }

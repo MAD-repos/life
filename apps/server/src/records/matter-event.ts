@@ -416,8 +416,10 @@ export interface MatterNowStep {
   text?: string;
 }
 
+type Opening = Extract<MatterEvent, { kind: "opened" }>;
 /** A matter as its events read now (`projectMatterEvents`): the one view readers use. */
-export interface MatterNow {
+export interface MatterNow
+  extends Pick<Opening, "people" | "primary" | "projects"> {
   areas?: string[];
   closed?: {
     at: string;
@@ -455,10 +457,7 @@ export interface MatterNow {
   /** Its opening's instant. */
   openedAt?: string;
   origin: z.infer<typeof MatterOrigin>;
-  people: string[];
   policyHash?: string;
-  primary: RawRef;
-  projects: string[];
   /** The closing refs his reopen rejected for good: none of them closes it again. */
   rejectedClosures?: string[];
   /** His latest reopen's instant: a delivery mark older than it counts as none (`deliveredHoldsOf`). */

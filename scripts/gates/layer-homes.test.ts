@@ -422,7 +422,7 @@ const STORED_IN: Record<string, string> = {
   "project.ts": "truth/projects/",
   "publication.ts": "memory/publications.jsonl",
   "model-analysis-result.ts": "memory/read-replies/",
-  "registered-agent.ts": "desk.sqlite (agents, waits, quiet lines)",
+  "registered-agent.ts": "agent-service.sqlite (agents, waits, quiet lines)",
   "situation.ts": "memory/situations/",
   "source.ts": "the archive and imports' source events",
   "supersession.ts": "memory/supersessions.jsonl",

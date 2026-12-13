@@ -12,6 +12,7 @@ import {
   threadEntryRefOf,
 } from "./refs";
 
+const REQUEST_LINK = "life://open?kind=requestForOwner&ref=";
 test("parseRef: one grammar, each kind from its ref", () => {
   const kind = (id: string) => {
     const r = parseRef(id);
@@ -30,7 +31,7 @@ test("parseRef: one grammar, each kind from its ref", () => {
   expect(kind("claude:w1")).toBe("conversation");
   // What a deletion may name: an episode, a decision.
   expect(kind("ep_0123456789ab")).toBe("episode");
-  expect(kind("dec_0123456789ab")).toBe("decision");
+  expect(kind("dec_0123456789ab")).toBe("requestForOwner");
   expect(kind("person:test-ana")).toContain("not a read part ref");
   expect(kind("msg:nowhere|x")).toContain("not a message ref");
   expect(kind("msg:whatsapp|")).toContain("not a message ref");
@@ -118,9 +119,7 @@ test("lifeRefsOf: link destinations as Markdown reads them, never in code, perce
   ]);
   expect(lifeLinksOf(null)).toEqual([]);
   // Regression case answer-deep-link-no-ref: the app's own deep link is never read as a ref to resolve.
-  expect(
-    lifeRefsOf("[Open it](life://open?kind=decision&ref=dec_0123456789ab)")
-  ).toEqual([]);
+  expect(lifeRefsOf(`[Open it](${REQUEST_LINK}dec_0123456789ab)`)).toEqual([]);
   // An image's destination too: the phone opens it as a link.
   expect(lifeRefsOf("![a record](life:obs_0123456789ab)")).toEqual([
     "obs_0123456789ab",
@@ -137,7 +136,7 @@ test("a deletion refuses a person, a project or an area: his directory has its o
 
 test("deepLinkOf derives kind from parseRef, accepts bare party refs, and refuses docs pages and malformed refs", () => {
   expect(deepLinkOf("dec_0123456789ab")).toBe(
-    "life://open?kind=decision&ref=dec_0123456789ab"
+    `${REQUEST_LINK}dec_0123456789ab`
   );
   expect(deepLinkOf("matter_0123456789ab")).toBe(
     "life://open?kind=matter&ref=matter_0123456789ab"
@@ -161,13 +160,13 @@ test("deepLinkOf derives kind from parseRef, accepts bare party refs, and refuse
   expect(deepLinkOf("msg:nowhere|x")).toBeNull();
   expect(deepLinkOf("")).toBeNull();
   expect(askDeepLinkOf("fix:signed-out/line")).toBe(
-    "life://open?kind=decision&ref=fix%3Asigned-out%2Fline"
+    `${REQUEST_LINK}fix%3Asigned-out%2Fline`
   );
   expect(askDeepLinkOf("dec_0123456789ab")).toBe(
-    "life://open?kind=decision&ref=dec_0123456789ab"
+    `${REQUEST_LINK}dec_0123456789ab`
   );
   expect(askDeepLinkOf("person:inf_kit")).toBe(
-    "life://open?kind=decision&ref=person%3Ainf_kit"
+    `${REQUEST_LINK}person%3Ainf_kit`
   );
 });
 

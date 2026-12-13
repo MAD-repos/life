@@ -11,7 +11,6 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { STORE_VERSION } from "../../agent-service-reads/agent-service-shape";
 import { sha256Hex, sha256Of } from "../../core/hash";
 import { APP_FOLDERS } from "../../core/platform";
 import { copyDb, openWritable } from "../../core/sqlite";
@@ -25,7 +24,7 @@ import {
   jsonlOf,
   stateOf,
 } from "../test-support/restore-snapshot";
-import { openAgentServiceStore } from "./agent-service-writes";
+import { PREPARED_STORE_VERSION } from "./migration-source-schema";
 import type {
   PreAnchorRestoreInspectResult,
   StagedPreAnchorRestoreInput,
@@ -53,7 +52,7 @@ const AT = "2026-12-01T09:00:00.000Z";
 const WAIT_MS = 5000;
 const MODE_MOD = 0o1000;
 const PRIVATE_MODE = 0o700;
-const BAD_VERSION_HIGH: number = STORE_VERSION + 1;
+const BAD_VERSION_HIGH: number = PREPARED_STORE_VERSION + 1;
 const V2_VERSION = 2;
 const openEvt = (
   id: string,
@@ -454,12 +453,11 @@ const runMultiHopScenario = async (make: MakeDir): Promise<unknown> => {
   ];
 };
 
-const reopenAndRepeat = (
+const repeatHistoricalSteps = (
   res: StagedPreAnchorRestoreResult,
   dir: string
 ): void => {
   if (res.ok) {
-    openAgentServiceStore(res.stagedStorePath).close();
     runStoreSteps(res.stagedStorePath, dir);
   }
 };
@@ -481,9 +479,9 @@ const runRestartScenario = async (make: MakeDir): Promise<unknown> => {
     stagePreAnchorStoreRestore({ ...fx, stagingDir: repeatDir }),
     stagePreAnchorStoreRestore(v2Fx),
   ]);
-  reopenAndRepeat(run1, fx.stagingDir);
+  repeatHistoricalSteps(run1, fx.stagingDir);
   const backups = (await readdir(fx.stagingDir)).filter((f: string): boolean =>
-    f.startsWith("desk-before-")
+    f.startsWith("agent-service-before-")
   ).length;
   return [
     codesOf(dirty),
@@ -532,8 +530,8 @@ const runVersionRefusals = async (make: MakeDir): Promise<string[][]> => {
     makeSteppedSnapshot(make, 0, [`pragma user_version = ${BAD_VERSION_HIGH}`]),
     makeSteppedSnapshot(make, 0, ["pragma user_version = 1"]),
     makeSteppedSnapshot(make, 1, ["pragma user_version = 2"]),
-    makeSteppedSnapshot(make, STORE_VERSION - 1, [
-      `pragma user_version = ${STORE_VERSION}`,
+    makeSteppedSnapshot(make, PREPARED_STORE_VERSION - 1, [
+      `pragma user_version = ${PREPARED_STORE_VERSION}`,
     ]),
   ]);
   return (await Promise.all(snaps.map(stagePreAnchorStoreRestore))).map(
@@ -558,7 +556,7 @@ describe("pre-anchor restore preflight and link guards", () => {
         resolvedAssignments: [
           { assignmentId: "asg_v", matterId: "matter_00000000b102" },
         ],
-        targetVersion: STORE_VERSION,
+        targetVersion: PREPARED_STORE_VERSION,
       },
       [],
       true,
@@ -784,10 +782,10 @@ describe("pre-anchor restore multi-hop, restart and idempotence", (): void => {
   it("case pre-anchor-restore: proves coordinator restart by discarding partial scratch and replaying to identical v5", async () => {
     expect(await withTempRoot(runRestartScenario)).toStrictEqual([
       ["non_empty_staging_dir"],
-      [STORE_VERSION, b1.expectedV5],
-      [STORE_VERSION, b1.expectedV5],
-      [V2_VERSION, STORE_VERSION],
-      STORE_VERSION,
+      [PREPARED_STORE_VERSION, b1.expectedV5],
+      [PREPARED_STORE_VERSION, b1.expectedV5],
+      [V2_VERSION, PREPARED_STORE_VERSION],
+      PREPARED_STORE_VERSION,
       true,
     ]);
   });

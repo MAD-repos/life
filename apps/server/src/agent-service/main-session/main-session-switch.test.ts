@@ -36,13 +36,13 @@ let t: TestAgentService;
 beforeEach(() => {
   t = setup();
   t.agentService.runtimes = { pi: t.fake.runtime };
-  setSettings({ desk: { runtimes: {} } });
+  setSettings({ agentService: { runtimes: {} } });
 });
 afterEach(() => {
-  setSettings({ desk: null });
+  setSettings({ agentService: null });
   setSystemTime();
 });
-afterAll(() => setSettings({ desk: null }));
+afterAll(() => setSettings({ agentService: null }));
 
 const main = () => agentInRole(t.agentService.db, "main");
 

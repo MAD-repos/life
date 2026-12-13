@@ -16,10 +16,10 @@ import { openAgentServiceStore } from "./agent-service-writes";
 // have him in Jakarta (UTC+7) until 6 Oct 2026.
 
 rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
-setSettings({ desk: { defaultRuntime: "claude", runtimes: {} } });
+setSettings({ agentService: { defaultRuntime: "claude", runtimes: {} } });
 afterAll(() => {
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
-  setSettings({ desk: null });
+  setSettings({ agentService: null });
 });
 
 const turn = (agent_id: string, ended_at: string, i: number, c = 0, o = 0) => ({

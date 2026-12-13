@@ -101,7 +101,7 @@ async function withSubject({
 
 /** What the connector reports for a start, in order: the agent service's three facts. */
 export const START_STAGES = [
-  "desk_accepted",
+  "agent_service_accepted",
   "session_open",
   "turn_begun",
 ] as const satisfies readonly ProgressStep[];
@@ -277,7 +277,7 @@ export async function changeRegisteredAgent(
   limitMs = WAIT_MS,
   source: AgentChangeSource = { via: "connector" }
 ) {
-  const why = off("desk");
+  const why = off("agentService");
   if (why) {
     throw new Error(`Not done: ${why}`);
   }

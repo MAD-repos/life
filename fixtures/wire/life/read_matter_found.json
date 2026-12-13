@@ -122,7 +122,7 @@
         },
         {
           "deadline": "2026-10-15T09:00:00.000Z",
-          "decision": "dec_000000000001",
+          "requestForOwner": "dec_000000000001",
           "kind": "answer",
           "question": "Book the shop?"
         },
@@ -135,12 +135,12 @@
   "communicationStyles": [],
   "situation": [],
   "spending": {
-    "equivalent": {
+    "estimatedListPriceCost": {
       "amount": 0,
-      "basis": "equivalent",
+      "basis": "estimatedListPriceCost",
       "currency": "USD"
     },
-    "reported": true,
+    "hasCompleteCostData": true,
     "tokens": 0
   },
   "steps": [],
@@ -148,7 +148,7 @@
   "needsYou": false,
   "nowDecisions": 0,
   "told": [],
-  "decisions": [
+  "requestsForOwner": [
     {
       "said": {
         "at": "2026-10-12",
@@ -217,7 +217,7 @@
       "contactsCard": null,
       "openingPart": "questions",
       "pushId": "47c2deda3a5b51cd",
-      "deepLink": "life://open?kind=decision&ref=matter_cccccccccccc"
+      "deepLink": "life://open?kind=requestForOwner&ref=matter_cccccccccccc"
     }
   ]
 }

@@ -230,12 +230,12 @@ test("a REST read is replayed by its method, path and query, its content type ke
 });
 
 const LIFE_TOOLS = [
-  { name: "mcp__desk__set_assignment_wake_conditions" },
+  { name: "mcp__agent_service__set_assignment_wake_conditions" },
   { name: "mcp__life_connector__search" },
 ];
 test("Life's servers' instructions count in a fingerprint, in the system text or a reminder; the rest of Claude Code's text does not", () => {
   const section = (reads: string, other = "Other server's words.") =>
-    `# MCP Server Instructions\n\nThe following MCP servers have provided instructions:\n\n## desk\nThe door.\n\n## life_connector\n${reads}\nCite ids\n\n## zz_other\n${other}\n\nClaude Code's closing words.`;
+    `# MCP Server Instructions\n\nThe following MCP servers have provided instructions:\n\n## agent_service\nThe door.\n\n## life_connector\n${reads}\nCite ids\n\n## zz_other\n${other}\n\nClaude Code's closing words.`;
   const inSystem = (
     reads: string,
     own = "You are Claude Code.",

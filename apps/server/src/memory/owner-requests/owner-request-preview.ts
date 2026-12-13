@@ -2,6 +2,7 @@ import type { z } from "zod";
 import { sliceWellFormedOf } from "../../core/clip-words";
 import { digest as hexHash } from "../../core/hash";
 import { SourceName } from "../../core/source-name";
+import { optionRoleOf } from "../../wire/answer-icon";
 import type { StoredDraft } from "../asks/draft";
 import { bubblesOf, quotedWordsOf, sizeWords } from "../asks/draft";
 import { needsShownOf } from "../asks/needs";
@@ -9,7 +10,6 @@ import { sourceOf } from "../units/sources";
 import type { HisMail } from "./draft-ask";
 import { readHisMailTo } from "./draft-ask";
 import { readRequestSelfCheck } from "./owner-request-pages";
-import { planRoleOf } from "./owner-request-problems";
 import type { Ask, DONE_SEEN_BY, Option } from "./request-submission";
 import { doneSeenByOf } from "./submitted-request-events";
 
@@ -65,11 +65,11 @@ const hiddenReasonOf = (option: z.infer<typeof Option>): string | undefined =>
     ? "his phone shows its own Later button"
     : undefined;
 
-/** Bank app card inferred on iOS from the first `account` need's `scheme` (`Payment.swift:bankApp`), suppressed only on legacy `start` plan cards (`filled?.role == .start`). */
+/** A start option leads a plan on the phone, hiding the bank link (Payment.swift). */
 const bankAppLineOf = (ask: z.infer<typeof Ask>): string | undefined => {
   if (
     ask.plan?.length &&
-    ask.options.some((o) => planRoleOf(o.id) === "start")
+    ask.options.some((o) => optionRoleOf(ask, o) === "start")
   ) {
     return undefined;
   }

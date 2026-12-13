@@ -15,6 +15,7 @@ import {
   SPENDING_STOP,
   selectQueuedEvents,
 } from "../../agent-service-reads/agent-service-read";
+
 import { moveOn } from "../../agent-service-reads/move-read";
 import { DAY, iso, MIN, SECOND } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
@@ -22,13 +23,13 @@ import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { readPreferences } from "../../core/settings";
 import {
   ASK_TOLD,
-  DECISION_ANSWERED,
-  DECISION_EVENTS,
-  DECISION_REVISION_ASKED,
   DRAFT_CONTESTED,
   DRAFT_KEPT,
   MAIN_QUESTION,
   MATTER_HANDED_BACK,
+  OWNER_REQUEST_ANSWERED,
+  OWNER_REQUEST_EVENTS,
+  OWNER_REQUEST_REVISION_ASKED,
   REPLY_REACTED,
   T3_THREAD_CHANGED,
 } from "../../events/events";
@@ -194,7 +195,7 @@ export const isBeginLate = (t: TurnRow, now: number) =>
   !(t.begun_at || t.ended_at) && now - at(t.started_at) > BEGIN_WITHIN_MS;
 
 const AT_ONCE = [
-  ...DECISION_EVENTS,
+  ...OWNER_REQUEST_EVENTS,
   DRAFT_CONTESTED,
   DRAFT_KEPT,
   ASK_TOLD,
@@ -208,7 +209,11 @@ const AT_ONCE = [
 export const HIS_WORDS = [ASK_TOLD, MAIN_QUESTION, REPLY_REACTED];
 
 /** What still wakes an agent on a matter he holds: his own words or answer, never an arrival, a lapse or its deadline. */
-const HIS_OWN = [DECISION_ANSWERED, DECISION_REVISION_ASKED, ...HIS_WORDS];
+const HIS_OWN = [
+  OWNER_REQUEST_ANSWERED,
+  OWNER_REQUEST_REVISION_ASKED,
+  ...HIS_WORDS,
+];
 
 /**
  * Whether assignment `s` holds his words (`HIS_WORDS`) its worker has not ended a turn on: an event neither consumed
@@ -322,14 +327,14 @@ export function readIsHeld(): IsHeld {
   const { isOut, isOwnerHolding } = readMatterHolds();
   return (s) =>
     isOwnerHolding(s.matter_id) ||
-    (s.opened_by === "desk" && isOut(s.matter_id));
+    (s.opened_by === "agent_service" && isOut(s.matter_id));
 }
 
 /** Whether his `direct` holds on an event of an assignment on `matter` (`readIsDirect`, read once a tick). */
 export type IsDirect = ReturnType<typeof readIsDirect>;
 
 /** The events of his own answer to a card: they wake its agent first. */
-const HIS_ANSWER = [DECISION_ANSWERED, DECISION_REVISION_ASKED];
+const HIS_ANSWER = [OWNER_REQUEST_ANSWERED, OWNER_REQUEST_REVISION_ASKED];
 
 /**
  * When assignment `s` would next wake and why (`nextWakeOf`), as read now, with its rank: his answer 0, a first turn 1,

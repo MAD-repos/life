@@ -16,7 +16,7 @@ test("withinLaunch times out and kills a pi process that never answers get_comma
   );
 });
 
-// Regression case desk-pi-exit-says-why (#2737): "pi exited as it started" said nothing of how it ended.
+// Regression case agent-service-pi-exit-says-why (#2737): "pi exited as it started" said nothing of how it ended.
 test("a pi that exits as it starts says how it ended", async () => {
   await expect(
     piRuntime(fakePiRow("process.exit(3);"), TEST_LAUNCH_WITHIN_MS).start(

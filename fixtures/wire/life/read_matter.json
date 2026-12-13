@@ -166,7 +166,7 @@
         },
         {
           "deadline": "2026-10-15T09:00:00.000Z",
-          "decision": "dec_000000000001",
+          "requestForOwner": "dec_000000000001",
           "kind": "answer",
           "question": "Book the shop?"
         },
@@ -191,12 +191,12 @@
     }
   ],
   "spending": {
-    "equivalent": {
+    "estimatedListPriceCost": {
       "amount": 0,
-      "basis": "equivalent",
+      "basis": "estimatedListPriceCost",
       "currency": "USD"
     },
-    "reported": true,
+    "hasCompleteCostData": true,
     "tokens": 0
   },
   "steps": [
@@ -259,7 +259,7 @@
     }
   ],
   "told": [],
-  "decisions": [
+  "requestsForOwner": [
     {
       "said": null,
       "since": null,
@@ -492,7 +492,7 @@
       "contactsCard": null,
       "openingPart": "now",
       "pushId": "a23260946067d0fe",
-      "deepLink": "life://open?kind=decision&ref=dec_000000000001"
+      "deepLink": "life://open?kind=requestForOwner&ref=dec_000000000001"
     },
     {
       "about": [],
@@ -575,7 +575,7 @@
       "contactsCard": null,
       "openingPart": "done",
       "pushId": "e52ca6decc8abd30",
-      "deepLink": "life://open?kind=decision&ref=matter_aaaaaaaaaaaa"
+      "deepLink": "life://open?kind=requestForOwner&ref=matter_aaaaaaaaaaaa"
     },
     {
       "about": [],
@@ -642,7 +642,7 @@
       "networkIdentity": null,
       "openingPart": "questions",
       "pushId": "e17351fad95db35b",
-      "deepLink": "life://open?kind=decision&ref=at%3Aperson%3Atest-bakery%7Eperson%3Ainf_kit%7E89ff3122"
+      "deepLink": "life://open?kind=requestForOwner&ref=at%3Aperson%3Atest-bakery%7Eperson%3Ainf_kit%7E89ff3122"
     },
     {
       "about": ["+33600000001"],
@@ -733,7 +733,7 @@
       },
       "openingPart": "questions",
       "pushId": "a789ea3107eed39b",
-      "deepLink": "life://open?kind=decision&ref=person%3Ainf_kit"
+      "deepLink": "life://open?kind=requestForOwner&ref=person%3Ainf_kit"
     },
     {
       "about": ["+33600000001"],
@@ -800,7 +800,7 @@
       "networkIdentity": null,
       "openingPart": "questions",
       "pushId": "87f3c9ef6bcd1334",
-      "deepLink": "life://open?kind=decision&ref=same%3Aperson%3Ainf_kit%7Eperson%3Apartner"
+      "deepLink": "life://open?kind=requestForOwner&ref=same%3Aperson%3Ainf_kit%7Eperson%3Apartner"
     }
   ]
 }

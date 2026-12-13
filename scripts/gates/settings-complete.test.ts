@@ -25,9 +25,10 @@ const NOT_SETTINGS: Record<string, string> = {
     "set with the backup's key by its Mac step; `backup` turns it off",
   "connector.off":
     "connector's existing service switch preserves its configuration",
-  "desk.agentPostRepos":
+  "agentService.agentPostRepos":
     "the send guard's: its own writer, never Ask Life (B2)",
-  "desk.off": "desk's existing service switch preserves its configuration",
+  "agentService.off":
+    "agentService's existing service switch preserves its configuration",
   lifeChat: "legacy: the retired bot's chat key, read only, never a want",
 };
 
@@ -42,7 +43,8 @@ const NOT_VOICE_SETTINGS: Record<string, string> = {
 const NOT_SETTING_ENV: Record<string, string> = {
   LIFE_BRIDGES_DIR: "a path override for a checkout or a test",
   LIFE_CODE_DIR: "where Life's own code is: the app sets it",
-  LIFE_DESK_AGENT: "marks a registered agent's process (the CLI's refusal)",
+  LIFE_AGENT_SERVICE_AGENT:
+    "marks a registered agent's process (the CLI's refusal)",
   LIFE_DRIVER_PID: "the supervising process, internal",
   LIFE_EVENTKIT: "a process override for the EventKit tool",
   LIFE_LLAMA_SERVER: "a developer's local model server",
@@ -65,14 +67,14 @@ const MUST_LEAVE = [
   "appointmentsCalendar",
   "backfillEngine",
   "connector.origin",
-  "desk.agentsRepo",
-  "desk.claudeApp",
-  "desk.claudeLogin",
-  "desk.defaultRuntime",
-  "desk.roleRuntimes",
-  "desk.runtimes",
-  "desk.t3Seat",
-  "desk.webSearch",
+  "agentService.agentsRepo",
+  "agentService.claudeApp",
+  "agentService.claudeLogin",
+  "agentService.defaultRuntime",
+  "agentService.roleRuntimes",
+  "agentService.runtimes",
+  "agentService.t3Seat",
+  "agentService.webSearch",
   "engine",
   "githubRepos",
   "mail",
@@ -274,6 +276,11 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   pendantKind: "paired pendant device kind",
   pendantPeripheral: "paired Bluetooth peripheral id",
   pendantSnapshot: "widget cache of pendant status",
+  "clientNamingMigration.chatList.v1":
+    "encrypted chat list conversion completed",
+  "clientNamingMigration.notifications.v1":
+    "timestamp separating pre-upgrade notification responses",
+  "clientNamingMigration.reads.v1": "cached settings conversion completed",
   phoneSettingsMoved: "one-time settings migration marker",
   phoneSettingsMovedKeys: "per-key settings migration markers",
   playbackEvictedAt: "last playback-cache eviction time",

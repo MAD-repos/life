@@ -22,7 +22,7 @@ import { bubbleDigestsOf, cursorAt } from "../../../memory/asks/draft";
 import * as draftAsk from "../../../memory/owner-requests/draft-ask";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the send
 import * as draftSend from "../../../memory/owner-requests/draft-send";
-import { STALE_DECISION } from "../../../memory/owner-requests/owner-request-version";
+import { STALE_OWNER_REQUEST } from "../../../memory/owner-requests/owner-request-version";
 import {
   TYPED_ANSWER_REFUSAL,
   TYPED_ONLY_REFUSAL,
@@ -30,8 +30,8 @@ import {
 } from "../../../memory/owner-requests/request-submission";
 import { submitOwnerRequest } from "../../../memory/owner-requests/submit-owner-request";
 import {
-  DECISIONS,
-  DECISIONS_VERSION,
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
 } from "../../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../../memory/owner-requests/submitted-requests";
@@ -84,7 +84,7 @@ let resolved: ReturnType<typeof spyOn>;
 let sends: ReturnType<typeof spyOn>;
 let seen: ReturnType<typeof spyOn>;
 beforeEach(() => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   resolved = spyOn(draftAsk, "resolveDraft").mockImplementation(readChat);
   sends = spyOn(draftSend, "sendDraft").mockResolvedValue(["$ev1"]);
   // The messages his page showed, as WhatsApp's archive keeps them: `166/…` in Mai's chat, `177/…` in another one.
@@ -102,7 +102,7 @@ afterEach(() => {
   resolved.mockRestore();
   sends.mockRestore();
   seen.mockRestore();
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
 });
 
 test("typed-card-only-from-his-app: asked only by his phone's token, never by an agent, another app on his token or a forged origin (the agent tool server: `shared-writes.test.ts`)", async () => {
@@ -312,8 +312,8 @@ for (const asker of ["planner", OWNER_ASKER]) {
     );
     // His Send, its send still running: answered, no `sent` line yet.
     appendFileSync(
-      DECISIONS,
-      `${JSON.stringify({ at: now.toISOString(), id: typed.id, kind: "answered", options: ["send"], schemaVersion: DECISIONS_VERSION, via: "connector" })}\n`
+      OWNER_REQUESTS,
+      `${JSON.stringify({ at: now.toISOString(), id: typed.id, kind: "answered", options: ["send"], schemaVersion: OWNER_REQUESTS_VERSION, via: "connector" })}\n`
     );
     const card = await submitOwnerRequest(
       asker,
@@ -564,7 +564,7 @@ describe("connector-answer-says-names-card-version", () => {
       { options: ["send"], ref },
       PHONE
     );
-    expect(without.content[0]?.text).toBe(STALE_DECISION);
+    expect(without.content[0]?.text).toBe(STALE_OWNER_REQUEST);
     expect(sends).not.toHaveBeenCalled();
     const sent = await call(
       "answer_request_for_owner",

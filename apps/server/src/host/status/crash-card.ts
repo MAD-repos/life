@@ -4,7 +4,7 @@ import type { Card } from "./card";
 import { firstOf } from "./card";
 
 // The status card "Crashes": Life's helpers crashing (`main`'s catch, host/cli.ts, logs each as a `run.error` of step
-// `crash`), and an agent service tick's step failing (logged once per failure, of step `desk.tick.<name>`). Red on a crash loop now ("looping"), amber after one earlier in the day ("looped") or any crash. The tick's
+// `crash`), and an agent service tick's step failing (logged once per failure, of step `agent-service.tick.<name>`). Red on a crash loop now ("looping"), amber after one earlier in the day ("looped") or any crash. The tick's
 // alert (`redCards`) takes either, keyed to the loop's own day (`alertKeyOf`), so a loop between two ticks is mailed once.
 
 type ErrorLine = Pick<LogEvent, "at" | "kind" | "step"> & {
@@ -12,7 +12,7 @@ type ErrorLine = Pick<LogEvent, "at" | "kind" | "step"> & {
 };
 
 /** The prefix of an agent service tick step's name in its error line. */
-export const TICK_STEP = "desk.tick.";
+export const TICK_STEP = "agent-service.tick.";
 
 /** A helper's crash, or an agent service tick's step failing: its log line. */
 const isCrash = (e: ErrorLine) =>
@@ -54,7 +54,7 @@ export function crashCard(errors: ErrorLine[], now: number): Card {
   const commands = [
     ...new Set(
       loop.map(({ command }) =>
-        command === "desk" ? "Agent service" : String(command)
+        command === "agent-service" ? "Agent service" : String(command)
       )
     ),
   ].join(", ");

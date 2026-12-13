@@ -14,10 +14,10 @@ import { effectOf } from "../../memory/ledger/instructions";
 import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
 import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
 import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
-import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPeople } from "../../memory/people/read-people";
-import { decisionSubjectOf } from "../../memory/people/voice-guesses";
+import { requestSubjectOf } from "../../memory/people/voice-guesses";
 import { chatRefOf } from "../../memory/refs/refs";
 import { isLocked } from "../../memory/store/memory-lock";
 import { CORRECTIONS, MEMORY } from "../../memory/store/memory-paths";
@@ -35,15 +35,15 @@ import {
 import { readInboxRequestsForOwner } from "./inbox";
 
 // A push for each agent's card the gate delivers, once, the only push of cards (the v4 plan, bundle E; Life's own checks
-// wait in the list and push nothing, his yes of 25 Nov 2026, question 18): its kind (`decision.new`), its level
+// wait in the list and push nothing, his yes of 25 Nov 2026, question 18): its kind (`requestForOwner.new`), its level
 // (`pushLevelOf`) and its `pushId` (an HMAC of its ref under a key that never leaves the Mac). Never a word, a title, a
 // question, a name, a count or a ref: it goes through Apple (SECURITY.md). The
 // phone reads the card from `read_pending_owner_requests` and writes the notification's text. A card that left his inbox (answered
 // anywhere, withdrawn, lapsed) goes as its `pushId` in a background push, and the phone removes its notification. What
-// was seen is a small state file of the watcher's, outside `memory/`. A card notifies once per subject (`decisionSubjectOf`):
+// was seen is a small state file of the watcher's, outside `memory/`. A card notifies once per subject (`requestSubjectOf`):
 // one whose ref changes with its question (a voice card's suggested person) is new to the inbox, never to his phone.
 
-export const SEEN = join(WATCH, "seen-decisions.json");
+export const SEEN = join(WATCH, "seen-requests-for-owner.json");
 /** A card not open for this many days is forgotten, so one that returns is new again. */
 const FORGET_DAYS = 30;
 
@@ -66,11 +66,11 @@ type Open = Pick<
 };
 
 /** The one push a card has: its kind and its id, never a word of it. */
-type CardPush = Extract<Push, { kind: "decision.new" }>;
+type CardPush = Extract<Push, { kind: "requestForOwner.new" }>;
 
 /** The id a card's subject is seen under: its `pushId` when the subject is its ref. */
 const subjectIdOf = (c: Open) => {
-  const subject = decisionSubjectOf(c.ref);
+  const subject = requestSubjectOf(c.ref);
   return subject === c.ref ? c.pushId : pushIdOf(subject);
 };
 const isSeen = (c: Open, seen: Seen["seen"]) =>
@@ -171,7 +171,7 @@ async function pushNew(
   // ponytail: past REMOVED_MAX at once, the phone's next whole read of the inbox removes the rest.
   if (removed.length > 0) {
     await notifyPhone({
-      kind: "decisions.removed",
+      kind: "requestsForOwner.removed",
       removed: removed.slice(0, REMOVED_MAX),
     });
   }
@@ -188,7 +188,7 @@ async function pushNew(
       ? []
       : [
           {
-            kind: "decision.new" as const,
+            kind: "requestForOwner.new" as const,
             level: pushLevelOf(
               { deadline: c.deadline, notify: chat },
               requestInstructionsOf({
@@ -238,13 +238,16 @@ export async function cardNotifyNow(now: Date) {
 
 /**
  * One at a time, in his inbox's order: the phone shows them as they come. Each one the voice server took is a
- * `decision.push_accepted` line (the voice server may still skip Apple), by its push id; Apple's answer is its `apns.sent` event there.
+ * `requestForOwner.push_accepted` line (the voice server may still skip Apple), by its push id; Apple's answer is its `apns.sent` event there.
  */
 async function pushInOrder(pushes: CardPush[]) {
   for (const p of pushes) {
     // biome-ignore lint/performance/noAwaitInLoops: in his inbox's order
     if (await notifyPhone(p)) {
-      log("decision.push_accepted", { loudness: p.level, pushId: p.pushId });
+      log("requestForOwner.push_accepted", {
+        loudness: p.level,
+        pushId: p.pushId,
+      });
     }
   }
 }
@@ -277,20 +280,20 @@ const pushNewSubmittedRequests = () =>
 
 /** What makes the watcher look at once (`onFileChange`): a decision line, or his correction that settles a card (a
  * guessed person named), so its removal reaches his phone in a moment, not at the minute's look. */
-export const DECISIONS_TRIGGER = {
+export const OWNER_REQUESTS_TRIGGER = {
   dir: MEMORY,
   named: (n: string) =>
-    n === basename(DECISIONS) || n === basename(CORRECTIONS),
+    n === basename(OWNER_REQUESTS) || n === basename(CORRECTIONS),
 };
 
 /**
- * On a new decision line or his correction (`DECISIONS_TRIGGER`) and every minute: `pushNewRequestsForOwner`, whose inbox is read again only when what it is read from changed (`readRequestsForOwner`),
+ * On a new decision line or his correction (`OWNER_REQUESTS_TRIGGER`) and every minute: `pushNewRequestsForOwner`, whose inbox is read again only when what it is read from changed (`readRequestsForOwner`),
  * a run's end, an agent service start and a new day included. A run holding the memory lock (a night's writes are half done) is not
  * read: only a new open request still pushes, from the requests' lines; the run's end shows as the next full look.
  */
 export async function pushNewRequestsIfChanged() {
   const failed = (e: Error) =>
-    log("run.error", { ...errorOf(e), step: "watch.decisions" });
+    log("run.error", { ...errorOf(e), step: "watch.requests_for_owner" });
   // Every minute, not only on a new line: a waiting card that opens after `CONTEST_WAIT` writes none.
   if (isLocked()) {
     await pushNewSubmittedRequests().catch(failed);

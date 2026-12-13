@@ -35,7 +35,7 @@ const EXAMPLES = new Map<string, Record<string, unknown>>([
   ["read_area_page_by_area_or_project", { name: "Health" }],
   ["read_day", { date: "2026-12-01" }],
   ["read_matter", { id: "mtr_madeup" }],
-  ["read_events_since_cursor", { event: "decision.answered" }],
+  ["read_events_since_cursor", { event: "requestForOwner.answered" }],
   ["read_observation", { id: "obs_000000000001" }],
   ["read_payments", { from: "2026-11-01" }],
   ["read_people_and_organization_pictures", { ids: ["0".repeat(HASH_LENGTH)] }],

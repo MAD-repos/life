@@ -233,7 +233,7 @@ export function codexServerOf(
       await withinLaunch(
         s.request("initialize", {
           capabilities: { experimentalApi: true },
-          clientInfo: { name: "life-desk", version: "1" },
+          clientInfo: { name: "life-agent-service", version: "1" },
         }),
         "codex app-server",
         launchWithin,

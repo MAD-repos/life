@@ -34,7 +34,10 @@ import { ACT_GRACE, TURN_NEVER_CAME } from "./owner-request-send";
 import { typedRequestOf } from "./request-submission";
 import { submitOwnerRequest } from "./submit-owner-request";
 import type { Answered } from "./submitted-request-events";
-import { DECISIONS, DECISIONS_VERSION } from "./submitted-request-events";
+import {
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
+} from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
 
 // One send per chat (chats-tab spec §5.1): a send into a chat another send runs into waits its turn, says `queued`,
@@ -188,7 +191,7 @@ const flush = async () => {
 
 let sources: ReturnType<typeof spyOn>;
 beforeEach(() => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   rmSync(MATTER_LOG, { force: true });
   sources = spyOn(sourcesModule, "enabledSources").mockReturnValue([maiChat()]);
 });
@@ -197,7 +200,7 @@ afterEach(() => {
   isIdReadFailing = false;
   jest.useRealTimers();
   sources.mockRestore();
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
 });
 
 test("typed-n-plus-one-during-send: card N+1 asked while N's send runs is asked at once, waits its turn saying `queued`, never reads as never ended, and sends after N's outcome, not refused by N's own message", async () => {
@@ -321,8 +324,8 @@ test("one send per chat, as read: a send waiting its turn whose process died is 
   const at = (ms: number) => new Date(t0.getTime() + ms).toISOString();
   const line = (o: object) =>
     appendFileSync(
-      DECISIONS,
-      `${JSON.stringify({ schemaVersion: DECISIONS_VERSION, ...o })}\n`
+      OWNER_REQUESTS,
+      `${JSON.stringify({ schemaVersion: OWNER_REQUESTS_VERSION, ...o })}\n`
     );
   const ahead = await typedCard(t0);
   const behind = await typedCard(t0, {
@@ -360,7 +363,7 @@ test("one send per chat, as read: a send waiting its turn whose process died is 
 describe("queued-send-void-persisted", () => {
   /** His Send of card `id` at `at`, written as its line. */
   const answeredLine = (id: string, at: Date): string =>
-    `${JSON.stringify({ at: at.toISOString(), id, kind: "answered", options: ["send"], schemaVersion: DECISIONS_VERSION, via: "connector" })}\n`;
+    `${JSON.stringify({ at: at.toISOString(), id, kind: "answered", options: ["send"], schemaVersion: OWNER_REQUESTS_VERSION, via: "connector" })}\n`;
   /** An agent card answered behind a typed send that started and never ended, and an instant past that send's turn. */
   const queuedBehindDeadSend = async (): Promise<{
     id: string;
@@ -370,8 +373,8 @@ describe("queued-send-void-persisted", () => {
     const ahead = await typedCard(t0);
     const behind = await agentCard(t0);
     await appendFile(
-      DECISIONS,
-      `${answeredLine(ahead.id, t0)}${JSON.stringify({ at: t0.toISOString(), id: ahead.id, kind: "send-started", schemaVersion: DECISIONS_VERSION })}\n${answeredLine(behind.id, t0)}`
+      OWNER_REQUESTS,
+      `${answeredLine(ahead.id, t0)}${JSON.stringify({ at: t0.toISOString(), id: ahead.id, kind: "send-started", schemaVersion: OWNER_REQUESTS_VERSION })}\n${answeredLine(behind.id, t0)}`
     );
     return {
       id: behind.id,
@@ -402,7 +405,7 @@ describe("queued-send-void-persisted", () => {
       id,
       kind: "answered",
       options: ["wait"],
-      schemaVersion: DECISIONS_VERSION,
+      schemaVersion: OWNER_REQUESTS_VERSION,
       via: "connector",
     };
     expect(last?.notSent).toBeDefined();
@@ -416,8 +419,8 @@ test("one send per chat, as read: a card behind a 730 s send waits as long as th
   const t0 = new Date();
   const line = (o: object) =>
     appendFileSync(
-      DECISIONS,
-      `${JSON.stringify({ schemaVersion: DECISIONS_VERSION, ...o })}\n`
+      OWNER_REQUESTS,
+      `${JSON.stringify({ schemaVersion: OWNER_REQUESTS_VERSION, ...o })}\n`
     );
   const ahead = await typedCard(t0);
   const behind = await typedCard(t0, {

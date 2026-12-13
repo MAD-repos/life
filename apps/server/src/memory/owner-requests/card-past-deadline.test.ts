@@ -4,7 +4,7 @@ import { DAY, MIN } from "../../core/clock";
 import { answerSubmittedRequest } from "./answer-submitted-request";
 import { submitOwnerRequest } from "./submit-owner-request";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
-import { DECISIONS } from "./submitted-request-events";
+import { OWNER_REQUESTS } from "./submitted-request-events";
 import {
   lapsedBetween,
   settledAtOf,
@@ -31,7 +31,7 @@ const cardAt = (id: string, at: Date) =>
   agentQuestionsNow(at).find((d) => d.id === id);
 const idsOf = (list: SubmittedRequestForOwner[]) => list.map((d) => d.id);
 
-beforeEach(() => rmSync(DECISIONS, { force: true }));
+beforeEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 
 // Regression card-past-deadline (7 Dec 2026): two cards he opened showed only "Out of date" once their deadline passed,
 // with nothing he could do. Past its deadline a card stays open for him (its asker alone takes its silence, then hears his
@@ -67,7 +67,7 @@ test("card-past-deadline: past its deadline a card stays his; a poll after his l
 const asked = (id: string, over: Partial<SubmittedRequestForOwner> = {}) =>
   ({
     agent: "agt_0a0a",
-    asker: "desk",
+    asker: "agent_service",
     at: NOW.toISOString(),
     deadline: NOW.toISOString(),
     id,
@@ -123,7 +123,7 @@ test("card-past-deadline: only its asker's newer card on its matter, step or cha
 
 const draftCard = (agent: string, at: Date, over = {}, chat = "120363@g.us") =>
   submitOwnerRequest(
-    "desk",
+    "agent_service",
     {
       agent,
       ...over,
@@ -158,7 +158,7 @@ test("card-past-deadline: a draft its holder keeps waiting stays waiting past th
   const held = await draftCard("agt_0a0a", NOW);
   const waiting = await draftCard("agt_0b0b", NOW);
   await submitOwnerRequest(
-    "desk",
+    "agent_service",
     { agent: "agt_0a0a", keep: waiting.id, why: "mine answers first" },
     later(MIN)
   );
@@ -207,7 +207,7 @@ const withStepMatter = async (run: () => Promise<void>) => {
 const onStep = { subject: "obs_000000000001" };
 const stepCard = (agent: string, at: Date) =>
   submitOwnerRequest(
-    "desk",
+    "agent_service",
     {
       ...ask(onStep),
       agent,
@@ -221,7 +221,7 @@ test("card-past-deadline: a draft its holder kept is asked once a newer card of 
     const held = await draftCard("agt_0a0a", NOW, onStep);
     const waiting = await draftCard("agt_0b0b", NOW);
     await submitOwnerRequest(
-      "desk",
+      "agent_service",
       { agent: "agt_0a0a", keep: waiting.id, why: "mine answers first" },
       later(MIN)
     );
@@ -239,7 +239,7 @@ test("card-past-deadline: a kept draft released after its own asker's newer card
     await draftCard("agt_0a0a", NOW, onStep);
     const waiting = await draftCard("agt_0b0b", NOW, onStep);
     await submitOwnerRequest(
-      "desk",
+      "agent_service",
       { agent: "agt_0a0a", keep: waiting.id, why: "mine answers first" },
       later(MIN)
     );
@@ -271,7 +271,7 @@ test("card-past-deadline: its holder merges no waiting draft into a card past it
   const held = await draftCard("agt_0a0a", NOW);
   const waiting = await draftCard("agt_0b0b", NOW);
   await submitOwnerRequest(
-    "desk",
+    "agent_service",
     { agent: "agt_0a0a", keep: waiting.id, why: "mine answers first" },
     later(MIN)
   );
@@ -298,14 +298,14 @@ test("card-past-deadline: a release in one chat that replaces a card holding ano
     const holder = await draftCard("agt_0a0a", NOW, onStep);
     const kept = await draftCard("agt_0c0c", NOW);
     await submitOwnerRequest(
-      "desk",
+      "agent_service",
       { agent: "agt_0a0a", keep: kept.id, why: "mine answers first" },
       later(MIN)
     );
     await draftCard("agt_0b0b", NOW, onStep, chat2);
     const holdersNewer = await draftCard("agt_0a0a", later(DAY), onStep, chat2);
     await submitOwnerRequest(
-      "desk",
+      "agent_service",
       { agent: "agt_0b0b", keep: holdersNewer.id, why: "mine answers first" },
       later(DAY + MIN)
     );

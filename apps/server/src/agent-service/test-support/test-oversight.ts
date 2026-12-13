@@ -24,7 +24,7 @@ export function setupOversight() {
   const folder = mkdtempSync(join(tmpdir(), "life-oversight-"));
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   setSettings({
-    desk: {
+    agentService: {
       defaultRuntime: "claude",
       runtimes: { claude: { model: "test-model" } },
     },
@@ -48,7 +48,7 @@ export function setupOversight() {
     rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
     // A start on a matter saves its goal.
     rmSync(CORRECTIONS, { force: true });
-    setSettings({ desk: null });
+    setSettings({ agentService: null });
   });
 
   /**

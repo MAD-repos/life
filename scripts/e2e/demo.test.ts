@@ -42,7 +42,7 @@ test("the demo's new matter is his, so the hand-out takes it (the one `bun run e
         "../../apps/server/src/agent-service/life-entry.ts"
       ),
       "memory",
-      "decisions",
+      "requests-for-owner",
     ],
     {
       env: {

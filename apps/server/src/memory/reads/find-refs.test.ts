@@ -51,7 +51,7 @@ import { readEpisode } from "../episodes/person-episodes";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as readEpisodesModule from "../episodes/read-episodes";
 import { submitOwnerRequest } from "../owner-requests/submit-owner-request";
-import { DECISIONS } from "../owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../owner-requests/submitted-request-events";
 import type { Ref } from "../refs/refs";
 import { parseRef } from "../refs/refs";
 import { reindex } from "../search/index-writer";
@@ -317,7 +317,7 @@ it("fetch prints a miss as before", async () => {
 });
 
 it("a card's context is required Markdown, at most 20,000 characters, and its life: links must open", async () => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   const now = new Date("2026-11-18T09:00:00.000Z");
   const ask = (context: string) => ({
     context,
@@ -363,7 +363,7 @@ it("a card's context is required Markdown, at most 20,000 characters, and its li
   expect(
     (await submitOwnerRequest("planner", qr("ask/draft"), now)).id
   ).toStartWith("dec_");
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
 });
 
 /** The archive of a comment an issue of `o/r` got, as the copier left it: GitHub's own dates, without milliseconds. */

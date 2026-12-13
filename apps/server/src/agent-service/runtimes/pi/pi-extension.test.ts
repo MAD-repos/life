@@ -44,7 +44,7 @@ const provider = fakePiProvider((n, a) => {
     ? {
         calls: [
           'imsg send +15550100 "on my way"',
-          'echo "key=$LIFE_PI_KEY door=$LIFE_DESK_KEY reads=$LIFE_CONNECTOR_READS"',
+          'echo "key=$LIFE_PI_KEY door=$LIFE_AGENT_SERVICE_KEY reads=$LIFE_CONNECTOR_READS"',
           "echo refuse-me",
           { args: { url: `${base}/page` }, name: "web_fetch" },
           { args: { task: "[child] send it" }, name: "subagent" },
@@ -235,7 +235,9 @@ test("guards pi's every call (a subagent's too, a tool neither shell nor MCP), r
   // The rules are a section of the system prompt, on every request of the agent's own session.
   expect(
     (asked[0]?.body.messages[0] as { content?: string } | undefined)?.content
-  ).toContain("<life-desk>\nMade-up brief and contract.\n</life-desk>");
+  ).toContain(
+    "<life-agent-service>\nMade-up brief and contract.\n</life-agent-service>"
+  );
   // What is in force closes every request of the agent's session, never kept in it.
   expect(JSON.stringify(asked[0]?.body.messages.at(-1))).toContain(
     "<in-force>\\nNever an emoji.\\n</in-force>"
@@ -260,7 +262,7 @@ test("an earlier turn's tool answers reach the model as a note, the agent tool s
   const messages = [
     { content: "wake one", role: "user", timestamp: 0 },
     answer("a", "mcp__life_connector__read_chat_history", long),
-    answer("b", "mcp__desk__submit_request_for_owner", long),
+    answer("b", "mcp__agent_service__submit_request_for_owner", long),
     answer("c", "bash", "short"),
     { content: "wake two", role: "user", timestamp: 0 },
     answer("d", "bash", long),
@@ -331,7 +333,7 @@ test("live pi main session drops AGENTS.md, skills, and non-main tools while kee
     n === 1
       ? {
           calls: [
-            'echo "key=$LIFE_PI_KEY door=$LIFE_DESK_KEY reads=$LIFE_CONNECTOR_READS"',
+            'echo "key=$LIFE_PI_KEY door=$LIFE_AGENT_SERVICE_KEY reads=$LIFE_CONNECTOR_READS"',
           ],
         }
       : { text: "main done" }

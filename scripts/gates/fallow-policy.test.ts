@@ -113,7 +113,7 @@ describe("fallow policy", (): void => {
   it("fallow-store-sql: SQL and its driver outside a store are rejected, inside one allowed", async (): Promise<void> => {
     expect(
       await rulesOn(`${SERVER}agent-service/moves/sql-bad.ts`)
-    ).toStrictEqual(["desk-sql", "store-driver"]);
+    ).toStrictEqual(["agent-service-sql", "store-driver"]);
     expect(await rulesOn(`${VOICE}cut/sql-bad.ts`)).toStrictEqual([
       "voice-sql",
     ]);

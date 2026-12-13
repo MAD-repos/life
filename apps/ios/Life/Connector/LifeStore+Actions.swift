@@ -110,10 +110,11 @@ extension LifeStore {
     /// A screen's answer, his send tap (`SendTap`): a chat draft's answer out of reach is never queued, nothing is
     /// called and the out-of-reach notice stands. False when nothing was called.
     @discardableResult
-    func answerTapped(_ request: AnswerRequest, on decision: RequestForOwner?, for target: PairedLife? = nil) async
+    func answerTapped(_ request: AnswerRequest, on requestForOwner: RequestForOwner?, for target: PairedLife? = nil)
+        async
         -> Bool
     {
-        let delivery = SendTap.delivery(on: decision)
+        let delivery = SendTap.delivery(on: requestForOwner)
         if delivery == .sendNow, isOutOfReach { return false }
         let request = request.retried(after: state(of: .answer(ref: request.ref)))
         await answer(request, for: target, delivery: delivery)
@@ -122,20 +123,20 @@ extension LifeStore {
 
     /// His answer naming who an ask is about: who it is (`who`) or no one (`who` nil).
     func answerNaming(
-        _ decision: RequestForOwner, _ request: AnswerRequest?, who: String?, for target: PairedLife? = nil
+        _ requestForOwner: RequestForOwner, _ request: AnswerRequest?, who: String?, for target: PairedLife? = nil
     )
         async
     {
         guard let request else { return }
         let life = target ?? pairedLife
         guard let life, life.generation == parties.generation.current else { return }
-        cards.named(decision, who: who)
+        cards.named(requestForOwner, who: who)
         await answer(request, for: life, delivery: .queueIfOutOfReach)
     }
 
     /// Starts naming who `decision` is about: his directory is read for the Ask Life field's search.
-    func startNaming(_ decision: RequestForOwner) {
-        cards.startNaming(decision)
+    func startNaming(_ requestForOwner: RequestForOwner) {
+        cards.startNaming(requestForOwner)
         Task { await refreshPeople() }
     }
 

@@ -247,7 +247,8 @@ import Testing
     let sharedHost = "maclink-shared.test"
     let sharedOrigin = testURL("https://\(sharedHost)")
     let keptCard = requestForOwnerJSON(pushId: "push-shared")
-    let openAsk = RequestThreadItem(decision: try #require(OwnerRequestNotification.card(in: ["decision": keptCard])))
+    let openAsk = RequestThreadItem(
+        requestForOwner: try #require(OwnerRequestNotification.card(in: ["requestForOwner": keptCard])))
     let sharedClientB = PairingTarget(origin: sharedOrigin, clientID: "client-b")
     asks.hold(openAsk, at: epoch)
     #expect(
@@ -264,7 +265,7 @@ import Testing
     }
     #expect(mismatchedAnswer == nil && readCountOnMismatch.withLock { $0 } == 0)
 
-    // Pre-upgrade origin-only notification (`decisionLife` present without `decisionClient`) is rejected before any read when
+    // Pre-upgrade origin-only notification (`requestForOwnerLife` present without `requestForOwnerClient`) is rejected before any read when
     // the phone holds a `clientID`, so a same-origin re-pair never answers an old notification.
     let readCountOnPartialStamp = Mutex(0)
     let partialStampAnswer = await OwnerRequestNotification.card(
@@ -288,7 +289,7 @@ import Testing
     }
     #expect(fallbackAnswer == nil && readCountOnFallbackMismatch.withLock { $0 } == 0)
 
-    // Push received while unpaired (`decisionClient == OwnerRequestNotification.unpairedStamp`) is rejected before any read after
+    // Push received while unpaired (`requestForOwnerClient == OwnerRequestNotification.unpairedStamp`) is rejected before any read after
     // re-pairing to the same Mac.
     let readCountOnUnpaired = Mutex(0)
     let unpairedAnswer = await OwnerRequestNotification.card(
@@ -373,7 +374,7 @@ import Testing
     let undecodableCard = await OwnerRequestNotification.lookup(
         pushId: "push-future", kept: nil, life: nil, client: nil,
         pairedWith: sharedClientB
-    ) { _ in #"{"decisions":[{"pushId":"push-future","unexpected":true}]}"# }
+    ) { _ in #"{"requestsForOwner":[{"pushId":"push-future","unexpected":true}]}"# }
     if case .unreadableCard = undecodableCard {
         #expect(
             LifeLinkRead.combineNotificationMiss(targeted: undecodableCard, thread: .failed("Thread failed"))
@@ -389,9 +390,9 @@ import Testing
     // its delivered notification from Notification Center, and notification resolution reports unreadable rather than
     // "Already handled" even when the targeted lookup failed.
     let unreadableThread = try ThreadRead.parsed(
-        #"{"items":[{"kind":"ask","ref":"dec_future","state":"needs_you","isOpen":true,"decision":{"pushId":"push-future","unexpected":true}}]}"#
+        #"{"items":[{"kind":"ask","ref":"dec_future","state":"needs_you","isOpen":true,"requestForOwner":{"pushId":"push-future","unexpected":true}}]}"#
     )
-    #expect(unreadableThread.cards.first?.decision == nil)
+    #expect(unreadableThread.cards.first?.requestForOwner == nil)
     #expect(unreadableThread.cards.first?.openPushId == "push-future")
     #expect(
         LifeLinkRead.finalizeNotificationMiss(
@@ -410,7 +411,7 @@ import Testing
     let emptyInbox = await OwnerRequestNotification.lookup(
         pushId: "push-gone", kept: nil, life: nil, client: nil,
         pairedWith: sharedClientB
-    ) { _ in #"{"decisions":[]}"# }
+    ) { _ in #"{"requestsForOwner":[]}"# }
     #expect(emptyInbox == .notFound)
 
     // Opening a kept notification for a card already withdrawn on the Mac: once the parallel thread read reconciles
@@ -442,7 +443,7 @@ import Testing
     #expect(liveOpened?.ref == "dec_live")
     liveAsks.changeOpenedAsk(id: overlayID, .open("dec_live"))
     let presentRead = try ThreadRead.parsed(
-        #"{"items":[{"kind":"ask","ref":"dec_live","title":"Live card","state":"needs_you","isOpen":true,"decision":\#(liveCard)}]}"#
+        #"{"items":[{"kind":"ask","ref":"dec_live","title":"Live card","state":"needs_you","isOpen":true,"requestForOwner":\#(liveCard)}]}"#
     )
     liveAsks.read.apply(.succeeded(presentRead, epoch.addingTimeInterval(1)))
     liveAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(1), scroll: &scroll)
@@ -482,8 +483,8 @@ import Testing
     raceAsks.registerOpenedAsk(id: raceOverlayID)
     raceAsks.read.apply(.succeeded(emptyRead, epoch.addingTimeInterval(2)))
     raceAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(2), scroll: &scroll)
-    let lateDecision = try #require(OwnerRequestNotification.decision(liveCard))
-    #expect(!raceAsks.hold(RequestThreadItem(decision: lateDecision), at: epoch.addingTimeInterval(1)))
+    let lateDecision = try #require(OwnerRequestNotification.decodeRequestForOwner(liveCard))
+    #expect(!raceAsks.hold(RequestThreadItem(requestForOwner: lateDecision), at: epoch.addingTimeInterval(1)))
     #expect(raceAsks.ask("dec_live") == nil)
     #expect(raceAsks.isWithdrawn("dec_live"))
 
@@ -492,8 +493,8 @@ import Testing
     let twoTapAsks = ThreadRequests(cache: nil)
     twoTapAsks.read.apply(.succeeded(emptyRead, epoch.addingTimeInterval(2)))
     twoTapAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(2), scroll: &scroll)
-    #expect(twoTapAsks.hold(RequestThreadItem(decision: lateDecision), at: epoch.addingTimeInterval(3)))
-    #expect(twoTapAsks.hold(RequestThreadItem(decision: lateDecision), at: epoch.addingTimeInterval(1)))
+    #expect(twoTapAsks.hold(RequestThreadItem(requestForOwner: lateDecision), at: epoch.addingTimeInterval(3)))
+    #expect(twoTapAsks.hold(RequestThreadItem(requestForOwner: lateDecision), at: epoch.addingTimeInterval(1)))
     #expect(twoTapAsks.ask("dec_live") != nil && !twoTapAsks.isWithdrawn("dec_live"))
 
     // Clearing a settled overlay drops the composer's matter context even if an old cached card remains in `items`,
@@ -571,7 +572,7 @@ import Testing
     closedAsks.beginDraftEdit(
         .init(ref: "dec_live", title: "Live card", matter: "m_closed", kind: .byHand(original: ["Original"])))
     let closedRead = try ThreadRead.parsed(
-        #"{"items":[{"kind":"ask","ref":"dec_live","title":"Live card","state":"done","isOpen":false,"decision":\#(liveCard)}]}"#
+        #"{"items":[{"kind":"ask","ref":"dec_live","title":"Live card","state":"done","isOpen":false,"requestForOwner":\#(liveCard)}]}"#
     )
     closedAsks.read.apply(.succeeded(closedRead, epoch.addingTimeInterval(8)))
     closedAsks.reconcile(closedRead, asked: epoch.addingTimeInterval(8), scroll: &scroll)

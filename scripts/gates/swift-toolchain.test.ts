@@ -11,10 +11,10 @@ const SWIFT_DEPENDENCY_NAME = /"(\w+)"/g;
 const RETIRED_CONNECTOR_TARGET = /name:\s*"LifeConnector"/;
 const CAPTURE_RUNTIME_IMPORT = /\bimport\s+Capture\b/;
 const PRESENTATION_RUNTIME_IMPORT =
-  /\bimport\s+(?:LifeTransport|LifeReadState|LifeMessaging|LifeThreadState|MacLink)\b/;
+  /\bimport\s+(?:LifeCache|LifeTransport|LifeReadState|LifeMessaging|LifeThreadState|MacLink)\b/;
 const YAML_TARGET_BOUNDARY = /\n {2}[A-Z]\w*:/;
 const FORBIDDEN_ACCESSORY_LINK =
-  /product:\s*(?:LifeMessaging|LifeThreadState|LifeTransport|LifeReadState|Capture|MacLinkFramework)\b/;
+  /product:\s*(?:LifeCache|LifeMessaging|LifeThreadState|LifeTransport|LifeReadState|Capture|MacLinkFramework)\b/;
 const BACKGROUND_CASES = /^\s*case (discovery, capturePoll[^\n]*)/gm;
 const CASE_SEPARATOR = /,\s*/;
 const LOSSY_EVENT_BUFFER = /buffering(?:Newest|Oldest)/;
@@ -231,18 +231,22 @@ const APPLE_TARGET_LIMITS: Record<string, number> = {
   LifeNavigation: 398,
   LifeOnboarding: 109,
   LifeReadState: 542,
-  LifeThreadState: 1922,
-  LifeTransport: 1488,
-  LifeWire: 9863,
+  LifeThreadState: 1918,
+  LifeTransport: 1394,
+  LifeWire: 9856,
 };
+// The new cache owner has its own lower-only budget from the first revision.
+const CACHE_TARGET_LIMITS = { LifeCache: 414 };
 const APPLE_SOURCES = "apps/ios/Kit/Sources/";
 const APPLE_DEPENDENCIES: Record<string, string[]> = {
   BackgroundWork: [],
   CaptureTypes: ["PendantProtocol"],
   LifeActions: ["LifeReadState", "LifeTransport", "LifeWire"],
+  LifeCache: ["LifeTransport", "LifeWire"],
   LifeMessaging: [
     "BackgroundWork",
     "LifeActions",
+    "LifeCache",
     "LifeNavigation",
     "LifeReadState",
     "LifeTransport",
@@ -253,6 +257,7 @@ const APPLE_DEPENDENCIES: Record<string, string[]> = {
   LifeReadState: ["LifeTransport", "LifeWire"],
   LifeThreadState: [
     "LifeActions",
+    "LifeCache",
     "LifeNavigation",
     "LifeReadState",
     "LifeTransport",
@@ -298,7 +303,9 @@ test("split Kit targets have exact line budgets and compiler-enforced one-way re
       0
     );
   }
-  expect(lineBudgetErrors(counts, APPLE_TARGET_LIMITS)).toEqual([]);
+  expect(
+    lineBudgetErrors(counts, { ...APPLE_TARGET_LIMITS, ...CACHE_TARGET_LIMITS })
+  ).toEqual([]);
   expect(lineBudgetErrors({ A: 11 }, { A: 10 })).toEqual([["A", 11]]);
   expect(lineBudgetErrors({ A: 9 }, { A: 10 })).toEqual([["A", 9]]);
   const manifest = readFileSync(

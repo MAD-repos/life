@@ -45,7 +45,7 @@ test("first-turn-primary-channel-instruction: revised sources keep the primary c
       {
         id: "assignment-test-primary",
         matter_id: matterId,
-        opened_by: "desk",
+        opened_by: "agent_service",
       }
     )
   ).toContain("Test's mode here is prepare");

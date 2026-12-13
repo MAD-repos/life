@@ -144,7 +144,7 @@ export const unchangedOf = (version: string) => ({
   version,
 });
 
-/** Attaches each connector request card's `deepLink` (`life://open?kind=decision&ref=…`), never on `read_life_conversation`. */
+/** Attaches each connector request card's `deepLink` (`life://open?kind=requestForOwner&ref=…`), never on `read_life_conversation`. */
 const withRequestDeepLink = <C extends Partial<RequestForOwner>>(c: C) => {
   const shown = withRequestChatFiles(c);
   return shown.ref ? { ...shown, deepLink: askDeepLinkOf(shown.ref) } : shown;
@@ -182,7 +182,7 @@ export async function readInbox(
     ? shown.filter((c) => c.pushId === o.pushId)
     : shown.slice(from, from + limit);
   return {
-    decisions: requestsForReaderOf(page, o.his).map(withRequestDeepLink),
+    requestsForOwner: requestsForReaderOf(page, o.his).map(withRequestDeepLink),
     ...counts,
     version,
   };

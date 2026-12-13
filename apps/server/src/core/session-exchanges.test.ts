@@ -225,7 +225,7 @@ test("delta-command-outcomes: each runtime's command result read as its outcome,
           {
             id: "t3",
             input: { text: "Kit" },
-            name: "mcp__desk__replace_matter_work_notes",
+            name: "mcp__agent_service__replace_matter_work_notes",
             type: "tool_use",
           },
         ],
@@ -434,7 +434,7 @@ test("codex-code-mode-delta: an exec script's commands, patches and outcomes rea
     output("e4", "Script failed", "TypeError"),
     exec(
       "e5",
-      "// check what's done (it's quick)\n/* tools.fake(1) */await tools.mcp__desk__finish_assignment({said:\"cmd: 'no'\"})"
+      "// check what's done (it's quick)\n/* tools.fake(1) */await tools.mcp__agent_service__finish_assignment({said:\"cmd: 'no'\"})"
     ),
     exec("e6", "text(ALL_TOOLS.length)"),
   ]);
@@ -487,7 +487,7 @@ test("codex-code-mode-delta: an exec script's commands, patches and outcomes rea
       failing: undefined,
       files: undefined,
       outcome: undefined,
-      text: "mcp__desk__finish_assignment",
+      text: "mcp__agent_service__finish_assignment",
     },
     {
       command: undefined,

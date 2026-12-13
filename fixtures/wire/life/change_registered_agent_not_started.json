@@ -4,7 +4,7 @@
   "ask": "entry_000000000001",
   "failed": {
     "reason": "claude does not answer: claude: command not found; pi: no runtime pi the agent service drives",
-    "stage": "desk_accepted"
+    "stage": "agent_service_accepted"
   },
   "model": null,
   "nothingRunning": true,

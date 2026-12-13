@@ -41,7 +41,7 @@ const events = () =>
 
 beforeAll(() => {
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
-  setSettings({ desk: { runtimes: {} } });
+  setSettings({ agentService: { runtimes: {} } });
   agentService = {
     db: openAgentServiceStore(),
     runtimes: { pi: fake.runtime },
@@ -50,7 +50,7 @@ beforeAll(() => {
 
 afterAll(() => {
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
-  setSettings({ desk: null });
+  setSettings({ agentService: null });
 });
 
 test("a paused import queues one event on the caretaker's assignment, its payload the shape report and source only", async () => {

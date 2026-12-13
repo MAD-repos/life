@@ -1,6 +1,7 @@
-import { beforeEach, expect, spyOn, test } from "bun:test";
+import { beforeEach, describe, expect, it, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import type { StoredDraft } from "../asks/draft";
+import { shownCardOf } from "../refs/refs";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its reader
 import * as draftAsk from "./draft-ask";
 import { readHisMailTo } from "./draft-ask";
@@ -8,7 +9,7 @@ import type { OwnerRequestPreview } from "./owner-request-preview";
 import { requestShownOf } from "./owner-request-preview";
 import type { Ask } from "./request-submission";
 import { submitOwnerRequest } from "./submit-owner-request";
-import { DECISIONS } from "./submitted-request-events";
+import { OWNER_REQUESTS } from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
 
 const NOW = new Date("2026-11-18T09:00:00.000Z");
@@ -54,7 +55,7 @@ const previewOf = (text: string, seen: string | null) =>
     (e: OwnerRequestPreview) => e
   );
 
-beforeEach(() => rmSync(DECISIONS, { force: true }));
+beforeEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 
 // His load (22 Nov 2026): a card the agent tool server previews shows its draft with the chat's last messages, and a new message
 // in that chat previews it again, nothing asked meanwhile.
@@ -394,4 +395,42 @@ test("qr-other-amount-not-watched: the preview reads in the phone's order and wo
     "tap"
   );
   expect(plain).toContain("pay.example.com\n4,500 THB\nReference: DEP-12");
+});
+
+describe("option-role-matches-kit: payment preview and wire", () => {
+  const start = { id: "start", label: "Begin" };
+  const decline = { id: "decline", label: "No" };
+  const paid = { id: "paid", label: "Paid" };
+  const steps = [{ by: "agent" as const, text: "Check payment" }];
+  it.each(["iban", "swift", "promptpay", "th_account"] as const)(
+    "shows the %s bank link unless a plan start leads",
+    (scheme) => {
+      for (const plan of [undefined, steps]) {
+        for (const options of [
+          [start, decline],
+          [decline, start],
+          [decline, paid],
+          [paid],
+        ]) {
+          const ask = baseAsk({
+            needs: [{ kind: "account", number: "1234", scheme }],
+            options,
+            plan,
+          });
+          const shown = shownCardOf({
+            ...ask,
+            context: "Details here.",
+            group: "agent question" as const,
+          });
+          const hasStart = shown.options.some(
+            (option) => "role" in option && option.role === "start"
+          );
+          expect(hasStart).toBe(Boolean(plan && options.includes(start)));
+          expect(
+            requestShownOf(ask, undefined, "tap").includes("Bank app:")
+          ).toBe(!hasStart);
+        }
+      }
+    }
+  );
 });

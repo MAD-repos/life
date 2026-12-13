@@ -625,9 +625,9 @@ export async function deleteFromMemory(ask: unknown, host: DeletionHostReads) {
           .join("; ") || undefined;
   log("memory.deleted", {
     days: plan.days.length,
-    decisions: withdrawn.length,
     refs: request.refs.length,
     reindexed: rebuild?.reindexed ?? false,
+    requestsForOwner: withdrawn.length,
   });
   return {
     at: deleted.at,

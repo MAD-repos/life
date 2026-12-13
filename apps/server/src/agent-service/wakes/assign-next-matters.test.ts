@@ -13,7 +13,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, HOUR, iso, MIN } from "../../core/clock";
 import { setSettings, settings } from "../../core/settings";
-import { ASK_TOLD, DECISION_ANSWERED } from "../../events/events";
+import { ASK_TOLD, OWNER_REQUEST_ANSWERED } from "../../events/events";
 import { answerWithResult } from "../../host/owner-requests/answer-result";
 import { readCorrections } from "../../memory/corrections/corrections";
 import {
@@ -23,7 +23,7 @@ import {
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as checks from "../../memory/owner-requests/owner-request-model";
-import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as findRefs from "../../memory/reads/find-refs";
@@ -69,14 +69,12 @@ import { wakeDue } from "./wake-due";
 
 // The hand-out's step of the tick, over a fake runtime and a made-up book of matters.
 
-const was = settings().desk;
-/** The decisions his inbox hides (a card on a matter that closed): every other open one is shown. */
+const was = settings().agentService;
+/** The requests his inbox hides (a card on a matter that closed): every other open one is shown. */
 let hidden = new Set<string>();
 let inbox: ReturnType<typeof spyOn>;
 beforeEach(() => {
-  setSettings({
-    desk: { defaultRuntime: "claude", runtimes: {} },
-  });
+  setSettings({ agentService: { defaultRuntime: "claude", runtimes: {} } });
   hidden = new Set();
   // His inbox, made up: the open requests it shows, as the agent service asked them.
   inbox = spyOn(checks, "readRequestsForOwner").mockImplementation(async () =>
@@ -100,9 +98,9 @@ beforeEach(() => {
 });
 afterEach(() => {
   inbox.mockRestore();
-  setSettings({ desk: was ?? null });
+  setSettings({ agentService: was ?? null });
   setSystemTime();
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   rmSync(MATTER_LOG, { force: true });
 });
 
@@ -115,7 +113,7 @@ const matterOf = (id: string, at = AT) => ({
 });
 /** The gates' facts when every matter passes them. */
 const OPEN = {
-  decisions: [],
+  requestsForOwner: [],
   dismissed: new Set<string>(),
   isHis: () => true,
   isParked: () => false,
@@ -151,7 +149,7 @@ const agentServiceOf = (t = setup()) => {
 const handedOf = (agentService: ReturnType<typeof agentServiceOf>) =>
   agentService.db
     .query<{ agent_id: string; id: string }, []>(
-      "select id, agent_id from assignment where opened_by = 'desk' order by rowid"
+      "select id, agent_id from assignment where opened_by = 'agent_service' order by rowid"
     )
     .all();
 /** Assignment `id`'s row: what the registered agent tools take. */
@@ -316,7 +314,7 @@ test("a handed-out agent's packet says Life handed it the matter, a plain agent'
   for (const packet of [one, two]) {
     expect(packet).not.toContain("Start the plan");
   }
-  expect(byId(agentService, handed ?? "").opened_by).toBe("desk");
+  expect(byId(agentService, handed ?? "").opened_by).toBe("agent_service");
 });
 
 /** The matters the hand-out may start an agent on (no gate, no hold: `automaticAssignmentBlockOf`), as the real read gives them. */
@@ -397,7 +395,7 @@ test("Done on an `ends: matter` card closes the matter: off the matters to do; i
       expect((await readToDo()).matters).toEqual([]);
       setSystemTime(new Date(clock().getTime() + 1000));
       pollAnswers(agentService);
-      expect(queued(agentService, handed)).toEqual([DECISION_ANSWERED]);
+      expect(queued(agentService, handed)).toEqual([OWNER_REQUEST_ANSWERED]);
       await endAgentsOnOverMatters(agentService);
       expect(byId(agentService, handed).outcome).toBe(MATTER_DONE_OUTCOME);
       expect(agentOf(agentService.db, worker)?.status).toBe("active");
@@ -459,11 +457,11 @@ test("a card on a step another agent holds stays with its asker: its slot, and h
       pollAnswers(agentService);
       // His plan's answer is each one's first; the card's answer is the asker's second, never the holder's.
       expect(queued(agentService, asgOf(agentService, asker))).toEqual([
-        DECISION_ANSWERED,
-        DECISION_ANSWERED,
+        OWNER_REQUEST_ANSWERED,
+        OWNER_REQUEST_ANSWERED,
       ]);
       expect(queued(agentService, asgOf(agentService, holder))).toEqual([
-        DECISION_ANSWERED,
+        OWNER_REQUEST_ANSWERED,
       ]);
       await withdrawOpenRequests(
         agentService.db,
@@ -552,7 +550,7 @@ test("an assignment on a closed matter is closed; one on an open matter stays op
     });
   }
   const startOn = (matter: string) =>
-    openAssignment(agentService, worker, { matter, openedBy: "desk" });
+    openAssignment(agentService, worker, { matter, openedBy: "agent_service" });
   const ended = startOn(closed);
   const stays = startOn(open);
   appendMatterEvent({

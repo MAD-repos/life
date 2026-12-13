@@ -23,8 +23,8 @@ import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import {
-  DECISIONS,
-  DECISIONS_VERSION,
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
   Ran,
 } from "../../memory/owner-requests/submitted-request-events";
 import {
@@ -46,7 +46,7 @@ const clear = () => {
   for (const f of [
     LEDGER,
     INSTRUCTIONS,
-    DECISIONS,
+    OWNER_REQUESTS,
     OWNER_CHANGES,
     CORRECTIONS,
     APPOINTMENT_EVENTS,
@@ -158,7 +158,7 @@ test("his settings, his agents, his corrections and deletions, and his calendar'
   appendJsonl(LEDGER, LedgerEntry, [
     action({
       after: {
-        agent: "desk",
+        agent: "agent_service",
         agentChange: { action: "stop", agent: "agt_0a" },
         confidence: "high",
       },
@@ -247,7 +247,9 @@ test("his settings, his agents, his corrections and deletions, and his calendar'
 });
 
 test("what his agents did beyond reading is an act, with the words he gave its assignment; an act no turn holds is not", () => {
-  setSettings({ desk: { defaultRuntime: "claude", runtimes: { claude: {} } } });
+  setSettings({
+    agentService: { defaultRuntime: "claude", runtimes: { claude: {} } },
+  });
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });
   const db = new Database(AGENT_SERVICE_STORE, { create: true, strict: true });
@@ -482,13 +484,13 @@ describe("card-act pagination", () => {
       title: "Scraper",
     });
     await answerSubmittedRequest(card.id, ["yes"]);
-    appendJsonl(DECISIONS, Ran, [
+    appendJsonl(OWNER_REQUESTS, Ran, [
       {
         at: tied,
         id: card.id,
         kind: "ran",
         runId: `run_${i}`,
-        schemaVersion: DECISIONS_VERSION,
+        schemaVersion: OWNER_REQUESTS_VERSION,
       },
     ]);
     return card.id;

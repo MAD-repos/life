@@ -336,14 +336,14 @@ const readAgentStageSystem = async (
     return caretakerBriefOf({ core: "fixture-core", ui: "fixture-ui" });
   }
   if (
-    stage === "desk-brief" ||
+    stage === "agent-service-brief" ||
     stage === "answer-first" ||
     stage === "main-session"
   ) {
     const { readMainBrief, rulesOf } = await import(
       "@life/server/src/agent-service/assignments/agent-packet"
     );
-    return stage === "desk-brief"
+    return stage === "agent-service-brief"
       ? rulesOf(context.worker, false)
       : readMainBrief();
   }

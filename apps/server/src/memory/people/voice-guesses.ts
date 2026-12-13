@@ -585,5 +585,5 @@ export const voiceConfirmationRefOf = (
 };
 
 /** What a card asks about, its ref less what binds it to the question shown: a voice card's group (`voiceConfirmationRefOf`), else the ref. A push notifies once per subject (`pushNewRequestsForOwner`). */
-export const decisionSubjectOf = (ref: string) =>
+export const requestSubjectOf = (ref: string) =>
   ref.startsWith("voice:") ? (ref.split("~")[0] ?? ref) : ref;

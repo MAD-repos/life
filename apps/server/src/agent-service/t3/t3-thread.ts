@@ -30,7 +30,7 @@ import {
   t3Of,
 } from "./t3-seat";
 
-// A matter's coding step in T3 Code (plan step 7, #2040): with his `desk.t3Seat` set, an agent in his repo hands its edits
+// A matter's coding step in T3 Code (plan step 7, #2040): with his `agentService.t3Seat` set, an agent in his repo hands its edits
 // to one T3 thread per assignment (`send_coding_brief_to_t3`) and reads it back (`read_t3_thread`, data). The agent service follows the thread
 // each poll: a run ended, a question or a pull request's change wakes the agent (`t3_thread.changed`, facts only), and
 // his own typing in it (T3's record of who wrote it, never the text) is his "I'm handling it" on the matter. Only his
@@ -251,7 +251,11 @@ export async function pollT3Threads(
   const threads = await Promise.all(
     rows.map((r) =>
       readT3Thread(t3, r.thread_id).catch((error: unknown) => {
-        log("desk.t3", { ...errorOf(error), ok: false, thread: r.thread_id });
+        log("agent-service.t3", {
+          ...errorOf(error),
+          ok: false,
+          thread: r.thread_id,
+        });
       })
     )
   );

@@ -63,7 +63,7 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
     /// Until when his Later holds it.
     public let later: Date?
     /// The open card, while it can be answered.
-    public let decision: RequestForOwner?
+    public let requestForOwner: RequestForOwner?
     /// Raw `pushId` preserved when an open request failed to decode on this build, so notification cleanup never
     /// removes a delivered notification for an open request it couldn't decode.
     public let rawPushId: String?
@@ -74,13 +74,13 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
 
     public var id: String { ref }
 
-    private enum CodingKeys: String, CodingKey { case ref, at, state, later, decision, isOpen }
+    private enum CodingKeys: String, CodingKey { case ref, at, state, later, requestForOwner, isOpen }
     private struct PushIDOnly: Decodable { let pushId: String? }
 
     /// A notification's open card, until the next whole thread read.
-    public init(decision: RequestForOwner) {
-        (ref, at, state, later, self.decision, rawPushId, closed, asked) = (
-            decision.ref, decision.at, .needsYou, nil, decision, decision.pushId, nil, nil
+    public init(requestForOwner: RequestForOwner) {
+        (ref, at, state, later, self.requestForOwner, rawPushId, closed, asked) = (
+            requestForOwner.ref, requestForOwner.at, .needsYou, nil, requestForOwner, requestForOwner.pushId, nil, nil
         )
     }
 
@@ -92,26 +92,26 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
         later = try? c.decodeIfPresent(Date.self, forKey: .later)
         // A missing `isOpen` reads as open, so an ask is never dropped.
         let isOpen = try c.decodeIfPresent(Bool.self, forKey: .isOpen) ?? true
-        let decodedRequest = isOpen ? try? c.decodeIfPresent(RequestForOwner.self, forKey: .decision) : nil
-        decision = decodedRequest
+        let decodedRequest = isOpen ? try? c.decodeIfPresent(RequestForOwner.self, forKey: .requestForOwner) : nil
+        requestForOwner = decodedRequest
         if let id = decodedRequest?.pushId {
             rawPushId = id
         } else if isOpen {
-            rawPushId = (try? c.decodeIfPresent(PushIDOnly.self, forKey: .decision))?.pushId
+            rawPushId = (try? c.decodeIfPresent(PushIDOnly.self, forKey: .requestForOwner))?.pushId
         } else {
             rawPushId = nil
         }
-        closed = isOpen ? nil : try? c.decodeIfPresent(Closed.self, forKey: .decision)
-        asked = isOpen ? nil : try? c.decodeIfPresent(RequestForOwner.self, forKey: .decision)
+        closed = isOpen ? nil : try? c.decodeIfPresent(Closed.self, forKey: .requestForOwner)
+        asked = isOpen ? nil : try? c.decodeIfPresent(RequestForOwner.self, forKey: .requestForOwner)
     }
 
     /// The words of the ask: the card's title, open or closed.
-    public var title: String { decision?.title ?? closed?.title ?? "" }
-    public var question: String { decision?.question ?? closed?.question ?? "" }
+    public var title: String { requestForOwner?.title ?? closed?.title ?? "" }
+    public var question: String { requestForOwner?.question ?? closed?.question ?? "" }
     /// Whether he can answer it now.
-    public var isAnswerable: Bool { state == .needsYou && decision != nil }
+    public var isAnswerable: Bool { state == .needsYou && requestForOwner != nil }
     /// The card's push ID while still open (`needs_you`), preserved even if this build could not decode its `RequestForOwner`.
-    public var openPushId: String? { state == .needsYou ? (decision?.pushId ?? rawPushId) : nil }
+    public var openPushId: String? { state == .needsYou ? (requestForOwner?.pushId ?? rawPushId) : nil }
     /// This ask as he left it once his answer (`request`, at `at`) went through: settled, in place, with what he
     /// picked and when, until Life's read says otherwise.
     public func answered(_ request: AnswerRequest, at: Date) -> Self {
@@ -120,10 +120,12 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
         ask.closed =
             closed
             ?? Closed(
-                title: title, ask: nil, question: question, context: decision?.context, options: decision?.options,
+                title: title, ask: nil, question: question, context: requestForOwner?.context,
+                options: requestForOwner?.options,
                 answer: .init(at: at, note: request.note, options: request.options),
                 rate: nil,
-                sent: decision?.options.contains { $0.outgoing == true && request.options.contains($0.id) } == true
+                sent: requestForOwner?.options.contains { $0.outgoing == true && request.options.contains($0.id) }
+                    == true
                     ? Closed.Sent(at: at) : nil,
                 undo: nil, withdrawn: nil, added: nil, ran: nil)
         return ask
@@ -289,7 +291,7 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
         byRef = Dictionary(cards.map { ($0.ref, $0) }) { first, _ in first }
     }
 
-    public var parties: [Party] { cards.flatMap { $0.decision?.parties ?? [] } }
+    public var parties: [Party] { cards.flatMap { $0.requestForOwner?.parties ?? [] } }
     public func ask(_ ref: String) -> RequestThreadItem? { byRef[ref] }
     /// What waits on him right now (the opening screen's `now` part), still answerable: the round button's count and the
     /// app's badge (his ask of 26 Nov 2026: the badge counts only what needs him now, never every open ask).
@@ -297,7 +299,7 @@ public struct ThreadRead: Decodable, Sendable, Equatable, ParsedRead, NamesParti
         (opening?.parts.first { $0.part == .now }?.refs ?? []).compactMap(ask).filter(\.isAnswerable)
     }
     /// The voices he can name now: they fold into one row of the opening screen's questions (`CardRow.voices`).
-    public var voices: [RequestThreadItem] { cards.filter { $0.isAnswerable && $0.decision?.group == .voice } }
+    public var voices: [RequestThreadItem] { cards.filter { $0.isAnswerable && $0.requestForOwner?.group == .voice } }
 }
 
 /// His answers taken while Life was out of reach, kept to go in order when it is back: each with the key of its tap and
@@ -366,13 +368,13 @@ public enum LifeRefPage: Sendable, Equatable {
             self = .chat
             return
         }
-        if hasHeldAsk || kind == "decision" || ref.hasPrefix("fix:") || ref.hasPrefix("move:") {
+        if hasHeldAsk || kind == "requestForOwner" || ref.hasPrefix("fix:") || ref.hasPrefix("move:") {
             self = .ask
             return
         }
         let read = LifeRef(ref)
         switch kind.flatMap(LifeRef.Kind.init(rawValue:)) ?? read.kind {
-        case .decision: self = .ask
+        case .requestForOwner: self = .ask
         case .matter: self = read.isThread ? .evidence : .matter
         case .person where ref.hasPrefix("person:") && (read.part == nil || read.part == "now"): self = .profile
         default: self = .evidence

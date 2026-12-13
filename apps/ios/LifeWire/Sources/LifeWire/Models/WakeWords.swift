@@ -35,7 +35,7 @@ public struct WakeClause: Equatable, Sendable {
     /// A small muted line under it: "or Thu 18:00 passes".
     public let aside: String?
     /// The ask it opens, by its decision ref.
-    public let decision: String?
+    public let requestForOwner: String?
     /// Why it can never fire, in the app's words: the clause stays in place, muted.
     public let brokenReason: String?
 
@@ -43,14 +43,14 @@ public struct WakeClause: Equatable, Sendable {
 
     init(
         pieces: [Piece], glyph: Glyph, apps: [String] = [], source: String? = nil, aside: String? = nil,
-        decision: String? = nil, brokenReason: String? = nil
+        requestForOwner: String? = nil, brokenReason: String? = nil
     ) {
         self.pieces = pieces
         self.glyph = glyph
         self.apps = apps
         self.source = source
         self.aside = aside
-        self.decision = decision
+        self.requestForOwner = requestForOwner
         self.brokenReason = brokenReason
     }
 }
@@ -172,7 +172,8 @@ extension WakeLine.Answer {
     func clause(locale: Locale, timeZone: TimeZone) -> WakeClause {
         .init(
             pieces: [.plain("You answer "), .figure("“\(question)”")], glyph: .answer,
-            aside: "or \(DeadlineWords.when(deadline, locale: locale, timeZone: timeZone)) passes", decision: decision)
+            aside: "or \(DeadlineWords.when(deadline, locale: locale, timeZone: timeZone)) passes",
+            requestForOwner: requestForOwner)
     }
 }
 

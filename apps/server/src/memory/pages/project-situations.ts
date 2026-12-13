@@ -62,7 +62,7 @@ export interface MatterRules<V extends SituationMatter> {
   isOpenMatter: (v: V) => boolean;
   nextStepNow: (
     v: V,
-    decisions: OpenOwnerRequests
+    requestsForOwner: OpenOwnerRequests
   ) => { text: string } | undefined;
 }
 
@@ -80,11 +80,11 @@ const SHOWN_CHARS = 200;
  */
 const shownOf = <V extends SituationMatter>(
   v: V,
-  decisions: OpenOwnerRequests,
+  requestsForOwner: OpenOwnerRequests,
   withOf: (ref: string) => string,
   { nextStepNow }: Pick<MatterRules<V>, "nextStepNow">
 ) => {
-  const next = nextStepNow(v, decisions);
+  const next = nextStepNow(v, requestsForOwner);
   return {
     ...(v.goal ? { goal: v.goal.text } : {}),
     ...(next ? { next_step: next.text } : {}),
@@ -119,7 +119,7 @@ const shownStepsOf = (v: SituationMatter) => [
 export const projectTargetsOf = <V extends SituationMatter>(
   book: readonly V[],
   people: People,
-  decisions: OpenOwnerRequests,
+  requestsForOwner: OpenOwnerRequests,
   rules: MatterRules<V>
 ) => {
   const { truth } = people;
@@ -140,7 +140,7 @@ export const projectTargetsOf = <V extends SituationMatter>(
         at: (v) => v.steps.at(-1)?.at ?? "",
         size: (v) =>
           JSON.stringify({
-            ...shownOf(v, decisions, people.nameOf, rules),
+            ...shownOf(v, requestsForOwner, people.nameOf, rules),
             name: v.name,
             status: v.status,
           }).length,
@@ -158,7 +158,7 @@ interface Target<V extends SituationMatter> {
 /** What a project's digest holds: its directory entry's facts and its matters' words by refs, never a name, a status or the clock. */
 export const projectInputOf = <V extends SituationMatter>(
   t: Target<V>,
-  decisions: OpenOwnerRequests,
+  requestsForOwner: OpenOwnerRequests,
   rules: Pick<MatterRules<V>, "nextStepNow">
 ) => ({
   entry: {
@@ -167,7 +167,7 @@ export const projectInputOf = <V extends SituationMatter>(
     project: t.project.id,
     status: t.project.status,
   },
-  matters: t.matters.map((v) => shownOf(v, decisions, String, rules)),
+  matters: t.matters.map((v) => shownOf(v, requestsForOwner, String, rules)),
 });
 
 /** `matters`: the matter book as of a day and his open cards, read by the step's edge, with the matters' rules. */
@@ -175,20 +175,20 @@ export async function projectSituations<V extends SituationMatter>(
   people: People,
   {
     book,
-    decisions: readDecisions,
+    requestsForOwner: readRequestsForOwner,
     ...rules
   }: MatterRules<V> & {
     book: (today: string) => Promise<readonly V[]>;
-    decisions: () => OpenOwnerRequests;
+    requestsForOwner: () => OpenOwnerRequests;
   }
 ) {
   const mayKeep = readMayKeep();
   const step = await begin("project-situation", "main", { prompt: PROMPT });
-  const decisions = readDecisions();
+  const requestsForOwner = readRequestsForOwner();
   const targets = projectTargetsOf(
     await book(step.today),
     people,
-    decisions,
+    requestsForOwner,
     rules
   );
   const writer = derivedRecordWriter();
@@ -196,7 +196,7 @@ export async function projectSituations<V extends SituationMatter>(
     step.attempt(
       async () => {
         const { project: p } = t;
-        const { entry, matters } = projectInputOf(t, decisions, rules);
+        const { entry, matters } = projectInputOf(t, requestsForOwner, rules);
         // His words on what Life may keep are an input, like the person situation's.
         const inputs = inputsOf(promptNameNow(PROMPT, mayKeep), {
           entry,
@@ -215,7 +215,7 @@ export async function projectSituations<V extends SituationMatter>(
         const input = {
           entry: { ...entry, name: t.project.name },
           matters: t.matters.map((v) => ({
-            ...shownOf(v, decisions, people.nameOf, rules),
+            ...shownOf(v, requestsForOwner, people.nameOf, rules),
             name: v.name,
             status: v.status,
           })),

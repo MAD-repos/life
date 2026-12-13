@@ -532,7 +532,7 @@ test("disposable restore rehearsal: export -> restore to new root -> rehomed not
   const oldAgents = temp("old-agents");
   const stateNote = join(
     LIFE_STATE_DIR,
-    "desk",
+    "agent-service",
     "agents",
     "assignments",
     "asg_state_0001",
@@ -576,7 +576,7 @@ test("disposable restore rehearsal: export -> restore to new root -> rehomed not
 
   const expectedStateNote = join(
     to.state,
-    "desk",
+    "agent-service",
     "agents",
     "assignments",
     "asg_state_0001",
@@ -595,9 +595,9 @@ test("disposable restore rehearsal: export -> restore to new root -> rehomed not
     "External agentsRepo assignment notes"
   );
 
-  // Verify desk.sqlite stored paths were rehomed to the new root (no old-root paths remain).
+  // Verify agent-service.sqlite stored paths were rehomed to the new root (no old-root paths remain).
   const restoredAgentService = new Database(
-    join(to.state, "desk", "desk.sqlite"),
+    join(to.state, "agent-service", "agent-service.sqlite"),
     {
       readonly: true,
     }

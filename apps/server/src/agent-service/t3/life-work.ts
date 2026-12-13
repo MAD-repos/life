@@ -11,7 +11,7 @@ import {
 import type { T3 } from "./t3-seat";
 import { sendT3, t3Of } from "./t3-seat";
 
-// Life work (his word of 5 Dec 2026): on the Life of the one who builds it (`desk.lifeWork`), a bug he reports or a
+// Life work (his word of 5 Dec 2026): on the Life of the one who builds it (`agentService.lifeWork`), a bug he reports or a
 // feature he asks of Life in Ask Life goes, from the main session's `delegate_life_change_to_t3`, to one of his two T3 threads
 // working on Life's code: `ui` when only its look or screens change, else `core`. So does a complaint whose cause the
 // caretaker finds in Life's code, instead of a mail to the developer (`caretakerBriefOf`). Life sends it once; on his
@@ -20,7 +20,7 @@ import { sendT3, t3Of } from "./t3-seat";
 
 /** His Life work threads, read afresh; never a second Life's. */
 export const readLifeWork = (isOwn = isOwnLife()) =>
-  isOwn ? settings().desk?.lifeWork : undefined;
+  isOwn ? settings().agentService?.lifeWork : undefined;
 
 export const lifeWorkOpeningOf = (lifeWorkId: string): string =>
   briefText("life-work-opening.v2", [], { lifeWorkId });

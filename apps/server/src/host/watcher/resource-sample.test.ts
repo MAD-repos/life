@@ -17,16 +17,16 @@ const PS = `
   100     1   2.0  51200 /Applications/Life.app/Contents/MacOS/Life
   101   100  10.5 102400 /Applications/Life.app/Contents/Helpers/life watch
   102   101   4.5  20480 /usr/bin/git status
-  103   100   1.0  10240 /Applications/Life.app/Contents/Helpers/life desk
+  103   100   1.0  10240 /Applications/Life.app/Contents/Helpers/life agent-service
   104   103  30.0 204800 claude --output-format stream-json
   105   104   5.0  10240 /bin/zsh -c ls
-  107   104   1.0  10240 /usr/bin/grep LIFE_DESK_AGENT=agt_0c0c0c0c0c0c x
+  107   104   1.0  10240 /usr/bin/grep LIFE_AGENT_SERVICE_AGENT=agt_0c0c0c0c0c0c x
   203     1   6.0  81920 /Users/x/Library/Application Support/Life/voice/identity/venv/bin/python3 /Applications/Life.app/Contents/Resources/identity/app.py
   300     1   0.5  40960 .venv/bin/python -m synapse.app.homeserver -c homeserver.yaml
   301     1   0.2  20480 ./bridge -c config.yaml
   400     1  50.0 999999 /Applications/Safari.app/Contents/MacOS/Safari
   401     1   9.0  10240 /opt/bin/rg life-entry.ts docs /Applications/Life.app/Contents/Helpers/life watch
-  402     1   9.0  10240 /usr/bin/grep LIFE_DESK_AGENT=agt_0b0b0b0b0b0b ./bridge -c config.yaml
+  402     1   9.0  10240 /usr/bin/grep LIFE_AGENT_SERVICE_AGENT=agt_0b0b0b0b0b0b ./bridge -c config.yaml
   403     1   9.0  10240 /usr/bin/grep Life.app/Contents/Helpers/life watch LIFE_BRIDGE=whatsapp
   404     1   9.0  10240 /usr/bin/grep build/Life.app/Contents/Helpers/life example
   405   100   1.0  10240 /Applications/Life.app/Contents/Helpers/life example
@@ -38,9 +38,9 @@ const procs = parsePs(PS);
 
 // As `ps -Eww -p` shows the processes `envTargetsOf` names: the command line, then the environment.
 const ENVS = parseEnvs(`
-  104 claude --output-format stream-json HOME=/x LIFE_DESK_AGENT=agt_0a0a0a0a0a0a
-  105 /bin/zsh -c ls HOME=/x LIFE_DESK_AGENT=agt_0a0a0a0a0a0a
-  107 /usr/bin/grep LIFE_DESK_AGENT=agt_0c0c0c0c0c0c x HOME=/x LIFE_DESK_AGENT=agt_0a0a0a0a0a0a
+  104 claude --output-format stream-json HOME=/x LIFE_AGENT_SERVICE_AGENT=agt_0a0a0a0a0a0a
+  105 /bin/zsh -c ls HOME=/x LIFE_AGENT_SERVICE_AGENT=agt_0a0a0a0a0a0a
+  107 /usr/bin/grep LIFE_AGENT_SERVICE_AGENT=agt_0c0c0c0c0c0c x HOME=/x LIFE_AGENT_SERVICE_AGENT=agt_0a0a0a0a0a0a
   301 ./bridge -c config.yaml HOME=/x LIFE_BRIDGE=whatsapp
 `);
 
@@ -51,7 +51,7 @@ test("a process counts under its nearest named program, an agent's tools under t
     embedder: [10, 100],
     homeserver: [0.5, 40],
     "life.app": [2, 50],
-    "life.desk": [1, 10],
+    "life.agent-service": [1, 10],
     "life.other": [1, 10],
     "life.watch": [15, 120],
     "voice.identity": [6, 80],
@@ -69,12 +69,12 @@ test("resource-sample-reused-pid: the environment is read for the agent service'
   // live, are still their agent's.
   const gone = new Map([...ENVS].filter(([pid]) => pid !== 104));
   const exited = resourceGroupsOf(procs, gone);
-  expect(exited["life.desk"]).toEqual([31, 210]);
+  expect(exited["life.agent-service"]).toEqual([31, 210]);
   expect(exited["agent.agt_0a0a0a0a0a0a"]).toEqual([6, 20]);
   // Its pid reused by the agent service's own `--version` child: the live environment is another command's, read as none.
   const reused = new Map(ENVS).set(
     104,
-    "claude --version HOME=/x LIFE_DESK_AGENT=agt_0d0d0d0d0d0d"
+    "claude --version HOME=/x LIFE_AGENT_SERVICE_AGENT=agt_0d0d0d0d0d0d"
   );
   expect(
     resourceGroupsOf(procs, reused)["agent.agt_0d0d0d0d0d0d"]

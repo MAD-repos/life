@@ -6,8 +6,8 @@ import type { Deletions } from "../corrections/deletions";
 import { readCardActs } from "./owner-request-actions";
 import { submitOwnerRequest } from "./submit-owner-request";
 import {
-  DECISIONS,
-  DECISIONS_VERSION,
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
   SubmittedRequestEvent,
 } from "./submitted-request-events";
 
@@ -41,9 +41,9 @@ async function sentCards(n: number, sentAt: (i: number) => string) {
     const { id } = await submitOwnerRequest("planner", ask(i), NOW);
     const line = {
       id,
-      schemaVersion: DECISIONS_VERSION as typeof DECISIONS_VERSION,
+      schemaVersion: OWNER_REQUESTS_VERSION as typeof OWNER_REQUESTS_VERSION,
     };
-    appendJsonl(DECISIONS, SubmittedRequestEvent, [
+    appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
       {
         ...line,
         at: at(MIN),
@@ -58,7 +58,7 @@ async function sentCards(n: number, sentAt: (i: number) => string) {
   return ids;
 }
 
-beforeEach(() => rmSync(DECISIONS, { force: true }));
+beforeEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 
 test("card-acts-page-never-short-past-deleted: the newest deleted are skipped and the page refilled", async () => {
   const ids = await sentCards(30, (i) => at(HOUR + i * MIN));
@@ -99,12 +99,12 @@ test("card-acts-all-deleted-terminates: every candidate deleted reads none, once
 test("card-acts-voided-row-deleted: an answer his Undo took back leaves no act", async () => {
   const [id] = (await sentCards(1, () => at(HOUR))) as [string];
   expect(readCardActs({ limit: 5 }, NONE, NOW).acts).toHaveLength(1);
-  appendJsonl(DECISIONS, SubmittedRequestEvent, [
+  appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
     {
       at: at(2 * HOUR),
       id,
       kind: "answer-withdrawn",
-      schemaVersion: DECISIONS_VERSION,
+      schemaVersion: OWNER_REQUESTS_VERSION,
     },
   ]);
   expect(readCardActs({ limit: 5 }, NONE, NOW).acts).toEqual([]);

@@ -28,13 +28,13 @@ export const logLevelOf = (e: Record<string, unknown>): LogLevel => {
 
 /** Who a line is about: a fixed few, as the phone lists them; a kind's prefix maps here, a run's step's first word if it is one. */
 const PROCESSES = new Set([
+  "agent-service",
   "archive",
-  "decision",
-  "desk",
   "draft",
   "mcp",
   "memory",
   "model",
+  "requestForOwner",
   "source",
   "watch",
 ]);
@@ -76,7 +76,7 @@ const SHOWN = [
   ["via", "via {via}"],
   ["by", "by {by}"],
   ["options", "{options} options"],
-  ["decisions", "{decisions} decisions"],
+  ["requestsForOwner", "{requestsForOwner} requests"],
   ["loudness", "{loudness}"],
   ["count", "{count} rows"],
   ["errorType", "failed: {errorType}"],

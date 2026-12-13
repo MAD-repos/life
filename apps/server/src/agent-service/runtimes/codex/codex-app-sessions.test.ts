@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { RULES_HEADING } from "../../../core/life-names";
 import { CODEX_HOME } from "../../../models/runtime-auth";
@@ -22,7 +22,7 @@ import {
 } from "./codex-app-runtime";
 import { CODEX_GUARD_KEY } from "./codex-sessions";
 
-test("codexHooksArgOf formats startup -c hooks=... matching CODEX_GUARD_KEY", () => {
+it("codexHooksArgOf formats startup -c hooks=... matching CODEX_GUARD_KEY", () => {
   const arg = codexHooksArgOf({
     [CODEX_GUARD_KEY]: { trusted_hash: "sha256:abc" },
   });
@@ -31,7 +31,7 @@ test("codexHooksArgOf formats startup -c hooks=... matching CODEX_GUARD_KEY", ()
   expect(arg).toContain('trusted_hash="sha256:abc"');
 });
 
-test("the server's spec and a thread's params configure own Life vs second Life isolation, hooks, mcp_servers, developerInstructions and the thread's agent", async () => {
+it("the server's spec and a thread's params configure own Life vs second Life isolation, hooks, mcp_servers, developerInstructions and the thread's agent", async () => {
   const own = await codexServerSpecOf(true, {
     readCodexHooksTrust: async () => ({
       [CODEX_GUARD_KEY]: { trusted_hash: "sha256:abc" },
@@ -46,7 +46,7 @@ test("the server's spec and a thread's params configure own Life vs second Life 
   expect(own.env.CODEX_API_KEY).toBeUndefined();
   expect(own.env.OPENAI_API_KEY).toBeUndefined();
   expect(own.env.LIFE_SEND_GUARD).toBeTruthy();
-  expect(own.env.LIFE_DESK_AGENT).toBeUndefined();
+  expect(own.env.LIFE_AGENT_SERVICE_AGENT).toBeUndefined();
   const ownThread = codexThreadParamsOf(agent, true);
   expect(
     (ownThread.config as { shell_environment_policy: object })
@@ -54,7 +54,7 @@ test("the server's spec and a thread's params configure own Life vs second Life 
   ).toEqual({
     ignore_default_excludes: true,
     inherit: "all",
-    set: { LIFE_DESK_AGENT: agent.id },
+    set: { LIFE_AGENT_SERVICE_AGENT: agent.id },
   });
   // An agent's thread compacts past 300k (`AGENT_CONTEXT_TOKENS`).
   expect(
@@ -68,7 +68,7 @@ test("the server's spec and a thread's params configure own Life vs second Life 
   );
   expect(
     (ownThread.config as { mcp_servers: Record<string, unknown> }).mcp_servers
-      .desk
+      .agent_service
   ).toEqual({
     http_headers: { Authorization: `Bearer ${agent.agentToolConnection.key}` },
     url: agent.agentToolConnection.url,
@@ -85,7 +85,7 @@ test("the server's spec and a thread's params configure own Life vs second Life 
     expect(
       (secondThread.config as { shell_environment_policy: object })
         .shell_environment_policy
-    ).toEqual({ set: { LIFE_DESK_AGENT: agent.id } });
+    ).toEqual({ set: { LIFE_AGENT_SERVICE_AGENT: agent.id } });
     expect(second.command).toEqual(["/usr/local/bin/codex", "app-server"]);
     expect(second.env.CODEX_HOME).toBe(CODEX_HOME);
     expect(second.env.LIFE_SEND_GUARD).toBeUndefined();
@@ -110,7 +110,7 @@ test("the server's spec and a thread's params configure own Life vs second Life 
   }
 });
 
-test("approvalReplyOf accepts for own Life and declines all approvals for second Life", () => {
+it("approvalReplyOf accepts for own Life and declines all approvals for second Life", () => {
   expect(
     approvalReplyOf("item/commandExecution/requestApproval", {}, true)
   ).toEqual({ result: { decision: "accept" } });
@@ -129,7 +129,7 @@ test("approvalReplyOf accepts for own Life and declines all approvals for second
   ).toEqual({ result: { permissions: {}, scope: "turn" } });
 });
 
-test("codexAppRuntime runs start, thread/resume with mcp_servers, talk, usage, and LIFE_DESK_AGENT against fake app-server", async () => {
+it("codexAppRuntime runs start, thread/resume with mcp_servers, talk, usage, and LIFE_AGENT_SERVICE_AGENT against fake app-server", async () => {
   const rt = codexAppRuntime(false, TEST_LAUNCH_WITHIN_MS, 5000, {
     readProgram: () => fakeCodex,
   });
@@ -204,7 +204,7 @@ test("codexAppRuntime runs start, thread/resume with mcp_servers, talk, usage, a
   expect(await bg.ended).toEqual({ ok: false, why: "cancelled" });
   expect(rt.paused?.(agent.model)).toBeUndefined();
 
-  // Verify RPC log: initialize had experimentalApi: true, thread/resume carried mcp_servers.desk + developerInstructions, and LIFE_DESK_AGENT was set.
+  // Verify RPC log: initialize had experimentalApi: true, thread/resume carried mcp_servers.agent_service + developerInstructions, and LIFE_AGENT_SERVICE_AGENT was set.
   const entries = readFileSync(logFile, "utf8")
     .trim()
     .split("\n")
@@ -239,11 +239,11 @@ test("codexAppRuntime runs start, thread/resume with mcp_servers, talk, usage, a
       resumed?.msg.params?.config as
         | { mcp_servers?: Record<string, unknown> }
         | undefined
-    )?.mcp_servers?.desk
+    )?.mcp_servers?.agent_service
   ).toBeDefined();
 });
 
-test("two agents' threads share one server, each hears only its own, and a closed one is unsubscribed while the other runs on", async () => {
+it("two agents' threads share one server, each hears only its own, and a closed one is unsubscribed while the other runs on", async () => {
   writeFileSync(logFile, "");
   const rt = codexAppRuntime(false, TEST_LAUNCH_WITHIN_MS, 5000, {
     readProgram: () => fakeCodex,

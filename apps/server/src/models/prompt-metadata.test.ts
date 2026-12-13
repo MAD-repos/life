@@ -16,8 +16,8 @@ test("q4-import-without-truth / q4-metadata-keeps-owner-slot / q4-owner-name-ref
     const {needPageOf} = await import("./apps/server/src/memory/asks/needs.ts");
     const metadata = JSON.stringify(SUBMIT_REQUEST_FOR_OWNER);
     assert(metadata.includes("{{owner}}"));
-    assert(request.DECISION_RULES.includes("{{owner}}"));
-    assert(request.DECISION_SELF_CHECK.includes("{{owner}}"));
+    assert(request.OWNER_REQUEST_RULES.includes("{{owner}}"));
+    assert(request.OWNER_REQUEST_SELF_CHECK.includes("{{owner}}"));
     assert(needPageOf("access").includes("{{owner}}"));
     assert.throws(() => request.readAskPage("ask/decision"), /ENOENT/);
     assert(request.readAskPage("ask/link").includes("https"));

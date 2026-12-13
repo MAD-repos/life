@@ -15,7 +15,7 @@ import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submi
 import { rateSubmittedRequest } from "../../memory/owner-requests/owner-request-after-answer";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
-import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionCheckOf } from "../../memory/owner-requests/submitted-request-summary";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { HOW_ASKED } from "../../memory/reads/opening-part";
@@ -35,8 +35,10 @@ import {
 const spies: ReturnType<typeof spyOn>[] = [];
 let db: Database;
 beforeEach(async () => {
-  rmSync(DECISIONS, { force: true });
-  setSettings({ desk: { defaultRuntime: "claude", runtimes: { claude: {} } } });
+  rmSync(OWNER_REQUESTS, { force: true });
+  setSettings({
+    agentService: { defaultRuntime: "claude", runtimes: { claude: {} } },
+  });
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });
   db = new Database(AGENT_SERVICE_STORE, { create: true, strict: true });
@@ -63,9 +65,9 @@ afterEach(() => {
   for (const s of spies.splice(0)) {
     s.mockRestore();
   }
-  setSettings({ desk: null });
+  setSettings({ agentService: null });
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
 });
 
 const entry = (words: string, refs: string[]) =>
@@ -104,23 +106,23 @@ test("a thread item's one state: open needs him unless his Later holds it; answe
   ).toBe("later");
   const answered = { state: "answered" as const };
   expect(
-    itemStateOf({ decision: answered, isOpen: false, running: true })
+    itemStateOf({ isOpen: false, requestForOwner: answered, running: true })
   ).toBe("under_way");
   expect(
     itemStateOf({
-      decision: answered,
       isOpen: false,
       matterStatus: "waiting_on_someone",
+      requestForOwner: answered,
       running: false,
     })
   ).toBe("waiting_on_someone");
   expect(
-    itemStateOf({ decision: answered, isOpen: false, running: false })
+    itemStateOf({ isOpen: false, requestForOwner: answered, running: false })
   ).toBe("settled");
   expect(
     itemStateOf({
-      decision: { state: "withdrawn" },
       isOpen: false,
+      requestForOwner: { state: "withdrawn" },
       running: false,
     })
   ).toBe("outdated");
@@ -401,7 +403,7 @@ test("an entry his deletion names is hidden at read, before the agent service bl
 test("How am I doing? shows on the first card he answered in the app that day, with his mark", async () => {
   const now = new Date(Date.now() - 3_600_000);
   const { id } = await submitOwnerRequest(
-    "desk",
+    "agent_service",
     {
       agent: "agt_0123456789ab",
       ask: "Pick a day for the plumber",
@@ -426,14 +428,18 @@ test("How am I doing? shows on the first card he answered in the app that day, w
   rateSubmittedRequest(id, "good", now);
   // The asker's turn has not taken his answer yet.
   db.run(
-    "insert into event (assignment_id, event_id, name, payload, received_at) values ('asg_a', ?, 'decision.answered', '{}', '')",
+    "insert into event (assignment_id, event_id, name, payload, received_at) values ('asg_a', ?, 'requestForOwner.answered', '{}', '')",
     [`${id}.answered`]
   );
   const page = (await readThread()) as {
-    items: { decision: { rate?: unknown }; ref?: string; state?: string }[];
+    items: {
+      ref?: string;
+      requestForOwner: { rate?: unknown };
+      state?: string;
+    }[];
   };
   const answered = page.items.find((i) => i.ref === id);
-  expect(answered?.decision.rate).toEqual({ mark: "good" });
+  expect(answered?.requestForOwner.rate).toEqual({ mark: "good" });
   expect(answered?.state).toBe("under_way");
   expectWire(
     "read_life_conversation_answered",
@@ -445,7 +451,7 @@ test("How am I doing? shows on the first card he answered in the app that day, w
 test("a closed card on the page: a second poll with nothing changed reads no people (#2569)", async () => {
   const now = new Date(Date.now() - 3_600_000);
   const { id } = await submitOwnerRequest(
-    "desk",
+    "agent_service",
     {
       agent: "agt_0123456789ab",
       ask: "Pick a day for the plumber",
@@ -478,7 +484,7 @@ test("a closed card on the page: a second poll with nothing changed reads no peo
 test("an old open card shows only on the first page; after it closes it belongs to its dated page", async () => {
   const asked = new Date(Date.now() - 10 * 86_400_000);
   const { id } = await submitOwnerRequest(
-    "desk",
+    "agent_service",
     {
       context: "A made-up reason to ask.",
       deadline: new Date(Date.now() + 2 * 86_400_000).toISOString(),
@@ -517,11 +523,13 @@ test("an old open card shows only on the first page; after it closes it belongs 
   await answerSubmittedRequest(id, ["yes"], undefined, { via: "connector" });
   checks.mockResolvedValue([]);
   const closed = (await readThread({ before })) as {
-    items: { decision?: { options?: unknown }; ref?: string }[];
+    items: { requestForOwner?: { options?: unknown }; ref?: string }[];
   };
   expect(closed.items.map((i) => i.ref)).toContain(id);
   // The closed copy keeps each option's icon, so his phone still tells a drop from a done once the card is gone.
-  expect(closed.items.find((i) => i.ref === id)?.decision?.options).toEqual([
+  expect(
+    closed.items.find((i) => i.ref === id)?.requestForOwner?.options
+  ).toEqual([
     { id: "yes", label: "Yes", takes: null },
     { icon: "drop", id: "no", label: "No", takes: null },
   ]);
@@ -602,7 +610,7 @@ test("other-message-files-open: read_life_conversation mints recent and quoted c
   const now = new Date(clock().getTime() - SECOND);
   const file = { kind: "photo", name: "picture.jpg" };
   const { id } = await submitOwnerRequest(
-    "desk",
+    "agent_service",
     {
       context: "A made-up reply with a photo.",
       deadline: new Date(now.getTime() + DAY).toISOString(),
@@ -664,7 +672,8 @@ test("other-message-files-open: read_life_conversation mints recent and quoted c
   const cardWire = z.object({
     items: z.array(
       z.object({
-        decision: z
+        ref: z.string().optional(),
+        requestForOwner: z
           .object({
             draft: z.object({
               quoted: z.object({ file: z.object({ token: z.string() }) }),
@@ -674,12 +683,13 @@ test("other-message-files-open: read_life_conversation mints recent and quoted c
             }),
           })
           .optional(),
-        ref: z.string().optional(),
       })
     ),
   });
   const first = await readThread();
-  const card = cardWire.parse(first).items.find((i) => i.ref === id)?.decision;
+  const card = cardWire
+    .parse(first)
+    .items.find((i) => i.ref === id)?.requestForOwner;
   expect(parseChatFileToken(card?.draft.recent[0]?.file.token ?? "")).toEqual({
     c: "+15550001111",
     i: "imessage:recent",
@@ -711,7 +721,7 @@ test("other-message-files-open: read_life_conversation mints recent and quoted c
   open.mockResolvedValue([]);
   const closed = cardWire
     .parse(await readThread())
-    .items.find((i) => i.ref === id)?.decision;
+    .items.find((i) => i.ref === id)?.requestForOwner;
   expect(closed?.draft.recent[0]?.file.token).toStartWith("cf_");
   expect(closed?.draft.quoted.file.token).toStartWith("cf_");
 });

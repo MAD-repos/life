@@ -108,7 +108,7 @@ test("Codex's sign-in check runs in the home its sessions run on: his, or Life's
   expect(await readCodexBlock(probe, true)).toBe("codex login status: home=");
 });
 
-// Regression case desk-codex-block-ignores-timeout (#2726): under load a signed-in Codex's `login status` outlasted the
+// Regression case agent-service-codex-block-ignores-timeout (#2726): under load a signed-in Codex's `login status` outlasted the
 // probe's 5 s and read as blocked.
 test("a Codex sign-in check that times out is no block", async () => {
   const slow = runtimeFakeShell("exec sleep 1");
@@ -126,7 +126,7 @@ test("the main session's Codex on his own Life is slim: his MCP servers off (nev
   expect(main).not.toHaveProperty("web_search");
   expect(main.mcp_servers.made_up).toBeUndefined();
   // Life's own agent tool server wins over a server of his named the same.
-  expect(main.mcp_servers.desk).toEqual({
+  expect(main.mcp_servers.agent_service).toEqual({
     http_headers: { Authorization: `Bearer ${agent.agentToolConnection.key}` },
     url: agent.agentToolConnection.url,
   });

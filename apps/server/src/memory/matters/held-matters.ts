@@ -26,7 +26,7 @@ export interface AgentHold {
 const isHolding = (h: AgentHold, newest: string) =>
   h.closedAt === null ||
   (h.outcome !== MATTER_OVER_OUTCOME &&
-    (h.whyNotStarted === null || h.openedBy === "desk") &&
+    (h.whyNotStarted === null || h.openedBy === "agent_service") &&
     newest <= h.closedAt);
 
 /** The test of "an agent holds this matter", over `holds`: the first hold of `v.id` that holds it, or undefined. Pure. */

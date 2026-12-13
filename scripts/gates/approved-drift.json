@@ -735,12 +735,12 @@
     "ruling": "Owner requested shipping Codex parity (12 Dec 2026). Offer Codex setup and sign-in, sharing the engine choices with Windows setup."
   },
   {
-    "after": ["sha256:bf35cfa4daa46991"],
+    "after": ["sha256:0934203b7678e387"],
     "before": [
       "{\"claude\":\"Sign in to Claude.\",\"google\":\"Sign in with Google.\",\"network\":\"Sign in in Life on your Mac.\"}"
     ],
     "key": "const:SIGN_IN_WHY",
-    "ruling": "Owner requested shipping Codex parity (12 Dec 2026). Offer Codex setup and sign-in, sharing the engine choices with Windows setup."
+    "ruling": "Owner requested shipping Codex parity (12 Dec 2026). Offer Codex setup and sign-in, sharing the engine choices with Windows setup. Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
   },
   {
     "after": null,
@@ -831,15 +831,15 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:9f8ef666971558fe"],
+    "after": ["sha256:1497c8a734efedf3"],
     "before": ["sha256:a9d2940c4aec06c0"],
-    "key": "prompt:prompts/desk-brief.v5.md",
+    "key": "prompt:prompts/agent-service-brief.v1.md",
     "ruling": "Owner-approved agent service and registered tool terminology, 2026-12-12, D02 and D14"
   },
   {
-    "after": ["sha256:0f4871ba1615a3c4"],
+    "after": ["sha256:70eaef778c6b42e2"],
     "before": ["sha256:5f249cf877ab464a"],
-    "key": "prompt:prompts/first-turn.v3.md",
+    "key": "prompt:prompts/first-turn.v4.md",
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
@@ -861,7 +861,7 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:2f99bf780b215488"],
+    "after": ["sha256:57a2d85c778c884e"],
     "before": ["sha256:c05f37081180ec99"],
     "key": "tool:answer_request_for_owner",
     "ruling": "Owner-approved naming plan D01 and D02 clarifies request direction in tool help. B-CARDS Finding 5 (connector-answer-says-names-card-version), Fable-approved plan section 4.5: one clause naming `cardVersion` added (answer_decision's short line: `Pass the card's cardVersion when acting.`, shortened to fit the 15,400-character description budget; both tools' pages: `Pass each card's cardVersion back with an acting answer.`); no other word changes.; Owner-approved naming switch, 2026-12-12 (D16–D20)"
@@ -903,10 +903,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:4c0a4dec316a65c4"],
+    "after": ["sha256:82cef21acb2cac82"],
     "before": ["sha256:90b9178216403f0a"],
     "key": "tool:read_pending_owner_requests",
-    "ruling": "Owner-approved naming plan D01 and D02 clarifies request direction in tool help. B-CARDS Finding 5 (connector-answer-says-names-card-version), Fable-approved plan section 4.5: one clause naming `cardVersion` added (answer_decision's short line: `Pass the card's cardVersion when acting.`, shortened to fit the 15,400-character description budget; both tools' pages: `Pass each card's cardVersion back with an acting answer.`); no other word changes.; Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming plan D01 and D02 clarifies request direction in tool help. B-CARDS Finding 5 (connector-answer-says-names-card-version), Fable-approved plan section 4.5: one clause naming `cardVersion` added (answer_decision's short line: `Pass the card's cardVersion when acting.`, shortened to fit the 15,400-character description budget; both tools' pages: `Pass each card's cardVersion back with an acting answer.`); no other word changes.; Owner-approved naming switch, 2026-12-12 (D16–D20) Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
   },
   {
     "after": ["sha256:e7b169a32f082856"],
@@ -915,10 +915,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:f4c5695b90bfee54"],
+    "after": ["sha256:0034e6517a232a3d"],
     "before": ["sha256:23ab59a65427799d"],
     "key": "tool:read_matter",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved matter at turn start and spending attribution (#2789); M1 (D01): align read_matter help with the three proofs accepted by MatterEventBy"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved matter at turn start and spending attribution (#2789); M1 (D01): align read_matter help with the three proofs accepted by MatterEventBy Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
   },
   {
     "after": ["sha256:fd8f96aae2469a86"],
@@ -927,10 +927,10 @@
     "ruling": "round-1-unaudited: Wave 4 audit; Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:dc702e91c61ded9d"],
+    "after": ["sha256:693a9c10a84fa195"],
     "before": ["sha256:3aa2c835ab21b216"],
     "key": "tool:read_events_since_cursor",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20) Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
   },
   {
     "after": ["sha256:55e5075c79dd9bed"],
@@ -957,10 +957,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:3152200751e82c53"],
+    "after": ["sha256:0bbcd66cf1bfb4d1"],
     "before": ["sha256:22f14a88b87fc0c4"],
     "key": "tool:read_registered_agents",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved service, tool and request terminology (D02, D14)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved service, tool and request terminology (D02, D14) Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
   },
   {
     "after": ["sha256:2f22a3803b1caa68"],
@@ -975,10 +975,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:53a042b44a04f453"],
+    "after": ["sha256:6b151a0558c490a6"],
     "before": ["sha256:ad19158e459a0daa"],
     "key": "tool:submit_request_for_owner",
-    "ruling": "Owner-approved naming plan D01 and D02 clarifies request direction in tool help. Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved service, tool and request terminology (D02, D14); Owner-approved service, tool and request terminology (D02, D14)"
+    "ruling": "Owner-approved naming plan D01 and D02 clarifies request direction in tool help. Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved service, tool and request terminology (D02, D14); Owner-approved service, tool and request terminology (D02, D14) Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
   },
   {
     "after": ["sha256:a9e1a12ba7b66c65"],
@@ -1057,10 +1057,10 @@
     "ruling": "Owner-approved service, tool and request terminology (D02, D14)"
   },
   {
-    "after": ["sha256:af1e21cd61148b4e"],
+    "after": ["sha256:a759b78003763324"],
     "before": ["sha256:76576be0497a90dc"],
     "key": "tool:read_contested_request",
-    "ruling": "Owner-approved service, tool and request terminology (D02, D14)"
+    "ruling": "Owner-approved service, tool and request terminology (D02, D14) Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
   },
   {
     "after": ["sha256:4100ccc2b14b224b"],
@@ -1069,16 +1069,191 @@
     "ruling": "Owner-approved service, tool and request terminology (D02, D14)"
   },
   {
-    "after": ["sha256:bb638b3397613c4b"],
+    "after": ["sha256:338469d78ffadde0"],
     "before": ["sha256:c5fa73f92ef21853"],
     "key": "tool:read_model_spending",
-    "ruling": "Owner-approved matter at turn start and spending attribution (#2789)"
+    "ruling": "Owner-approved matter at turn start and spending attribution (#2789) Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
   },
   {
     "after": ["sha256:045b72b4608d6702"],
     "before": ["sha256:6ceb8cd99c7ec341"],
     "key": "tool:set_assignment_wake_conditions",
     "ruling": "Owner-approved service, tool and request terminology (D02, D14)"
+  },
+  {
+    "after": [
+      "{\"agent\":true,\"done\":true,\"fix\":true,\"requestForOwner\":true,\"setting\":true}"
+    ],
+    "before": [
+      "{\"agent\":true,\"decision\":true,\"done\":true,\"fix\":true,\"setting\":true}"
+    ],
+    "key": "const:ACTS",
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
+  },
+  {
+    "after": [
+      "\"/\\\\bLIFE_AGENT_SERVICE_AGENT=(agt_[0-9a-f]{12})\\\\b/\"",
+      "\"agent:\""
+    ],
+    "before": ["\"/\\\\bLIFE_DESK_AGENT=(agt_[0-9a-f]{12})\\\\b/\""],
+    "key": "const:AGENT",
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
+  },
+  {
+    "after": [
+      "\"/&&|\\\\|\\\\||[;|\\\\n()`]|(?<!>)&(?!>)/\"",
+      "[\"agent-service\",\"archive\",\"gateway\",\"memory\",\"watch\"]"
+    ],
+    "before": ["[\"archive\",\"desk\",\"gateway\",\"memory\",\"watch\"]"],
+    "key": "const:COMMANDS",
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
+  },
+  {
+    "after": ["\"agent_service\""],
+    "before": ["\"desk\""],
+    "key": "const:AGENT_SERVICE_ID",
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
+  },
+  {
+    "after": ["\"LIFE_AGENT_SERVICE_KEY\""],
+    "before": ["\"LIFE_DESK_KEY\""],
+    "key": "const:AGENT_TOOL_KEY_ENV",
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
+  },
+  {
+    "after": ["\"mcp__agent_service__\""],
+    "before": ["\"mcp__desk__\""],
+    "key": "const:AGENT_TOOL_PREFIX",
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
+  },
+  {
+    "after": ["\"agent-service-gate.v1\""],
+    "before": ["\"desk-gate.v3\""],
+    "key": "const:GATE_PROMPT",
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
+  },
+  {
+    "after": ["\"life-agent-service\""],
+    "before": ["\"life-desk\""],
+    "key": "const:PI_EXTENSION_COMMAND",
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
+  },
+  {
+    "after": ["\"life-agent-service\""],
+    "before": ["\"life-desk\""],
+    "key": "const:RULES_SECTION",
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
+  },
+  {
+    "after": ["{\"agentService\":false,\"backup\":false,\"connector\":true}"],
+    "before": ["{\"backup\":false,\"connector\":true,\"desk\":false}"],
+    "key": "const:SERVICE_DEFAULTS",
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
+  },
+  {
+    "after": ["[\"agent_service_accepted\",\"session_open\",\"turn_begun\"]"],
+    "before": ["[\"desk_accepted\",\"session_open\",\"turn_begun\"]"],
+    "key": "const:START_STAGES",
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
+  },
+  {
+    "after": ["\"/(?:^|\\\\/)agent-service\\\\/agents\\\\/(.+)$/\""],
+    "before": ["\"/(?:^|\\\\/)desk\\\\/agents\\\\/(.+)$/\""],
+    "key": "const:STATE_AGENT_SERVICE_AGENTS",
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
+  },
+  {
+    "after": ["\"agent-service.tick.\""],
+    "before": ["\"desk.tick.\""],
+    "key": "const:TICK_STEP",
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
+  },
+  {
+    "after": ["sha256:5568dc60acea5da0"],
+    "before": ["sha256:087405f4dd1d95d6"],
+    "key": "const:ALERTS",
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use request names in push notifications, polling, logs and memory references."
+  },
+  {
+    "after": ["\"requestForOwner.answered\""],
+    "before": ["\"decision.answered\""],
+    "key": "const:OWNER_REQUEST_ANSWERED",
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use request names in push notifications, polling, logs and memory references."
+  },
+  {
+    "after": ["\"requestForOwner.lapsed\""],
+    "before": ["\"decision.lapsed\""],
+    "key": "const:OWNER_REQUEST_LAPSED",
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use request names in push notifications, polling, logs and memory references."
+  },
+  {
+    "after": ["\"requestForOwner.revision_asked\""],
+    "before": ["\"decision.revision_asked\""],
+    "key": "const:OWNER_REQUEST_REVISION_ASKED",
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use request names in push notifications, polling, logs and memory references."
+  },
+  {
+    "after": ["\"requestForOwner.withdrawn\""],
+    "before": ["\"decision.withdrawn\""],
+    "key": "const:OWNER_REQUEST_WITHDRAWN",
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use request names in push notifications, polling, logs and memory references."
+  },
+  {
+    "after": [
+      "[\"appointment\",\"ask\",\"requestForOwner\",\"episode\",\"instruction\",\"observation\",\"person\"]"
+    ],
+    "before": [
+      "[\"appointment\",\"ask\",\"decision\",\"episode\",\"instruction\",\"observation\",\"person\"]"
+    ],
+    "key": "const:DERIVED_KINDS",
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use request names in push notifications, polling, logs and memory references."
+  },
+  {
+    "after": [
+      "[\"details\",\"requestsForOwner\",\"knows\",\"situation\",\"open\",\"communicationStyle\",\"people\",\"domains\",\"episodes\"]"
+    ],
+    "before": [
+      "[\"details\",\"decisions\",\"knows\",\"situation\",\"open\",\"communicationStyle\",\"people\",\"domains\",\"episodes\"]"
+    ],
+    "key": "const:KEPT_FIRST",
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use request names in push notifications, polling, logs and memory references."
+  },
+  {
+    "after": [
+      "[\"agent-service\",\"archive\",\"draft\",\"mcp\",\"memory\",\"model\",\"requestForOwner\",\"source\",\"watch\"]"
+    ],
+    "before": [
+      "[\"archive\",\"decision\",\"desk\",\"draft\",\"mcp\",\"memory\",\"model\",\"source\",\"watch\"]"
+    ],
+    "key": "const:PROCESSES",
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use request names in push notifications, polling, logs and memory references."
+  },
+  {
+    "after": ["\"requestForOwner.sent_back\""],
+    "before": ["\"decision.sent_back\""],
+    "key": "const:SENT_BACK",
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use request names in push notifications, polling, logs and memory references."
+  },
+  {
+    "after": [
+      "\"a.ZTRASHEDSTATE = 0 and a.ZHIDDEN = 0 and a.ZISDETECTEDSCREENSHOT = 0 and a.ZVISIBILITYSTATE = 0 and a.ZDATECREATED > 0\"",
+      "sha256:bcc95e10d78b97b0"
+    ],
+    "before": ["sha256:2306d938f95b3cb7"],
+    "key": "const:SHOWN",
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use request names in push notifications, polling, logs and memory references."
+  },
+  {
+    "after": ["sha256:3bb13c89e0cdc94f"],
+    "before": ["sha256:029800774cea0b8c"],
+    "key": "tool:read_apify_run",
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
+  },
+  {
+    "after": ["sha256:9ded4be3e6348bcf"],
+    "before": ["sha256:c2ae4071c25630df"],
+    "key": "tool:read_complaint",
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
   },
   {
     "after": [

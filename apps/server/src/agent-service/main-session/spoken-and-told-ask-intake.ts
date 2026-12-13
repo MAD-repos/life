@@ -159,7 +159,7 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
       outcome(x.kind === "error" ? "thread.failed" : "thread.answered")()
     )
     .catch((error: unknown) =>
-      log("desk.asks", { ...errorOf(error), ok: false, what: "main" })
+      log("agent-service.asks", { ...errorOf(error), ok: false, what: "main" })
     );
 }
 
@@ -228,7 +228,7 @@ export async function receiveSpokenAndForwardedOwnerAsks(
       })();
     } catch (error) {
       // Registering the worker failed: its asks wait for the next tick.
-      log("desk.asks", { ...errorOf(error), ok: false });
+      log("agent-service.asks", { ...errorOf(error), ok: false });
     }
   }
   // The cursor as it stands now (an assignment that closed meanwhile gave asks back into it), in one transaction.
@@ -249,7 +249,10 @@ export async function receiveSpokenAndForwardedOwnerAsks(
     return ids;
   })();
   if (all.length > 0) {
-    log("desk.asks", { received: all.length - waiting.length, waiting });
+    log("agent-service.asks", {
+      received: all.length - waiting.length,
+      waiting,
+    });
   }
 }
 

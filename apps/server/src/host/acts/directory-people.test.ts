@@ -46,7 +46,7 @@ test("an organization is added and edited in full; its file is made on the first
     action: "edit",
     aliases: ["The Garage"],
     domains: ["garage.example"],
-    handles: { email: ["desk@garage.example"] },
+    handles: { email: ["service@garage.example"] },
     id: "test-garage",
     kind: "organization",
     people: [{ id: "test-ana", role: "mechanic" }],
@@ -64,7 +64,7 @@ test("an organization is added and edited in full; its file is made on the first
   expect(garage).toStrictEqual({
     aliases: ["The Garage"],
     domains: ["garage.example"],
-    handles: { email: ["desk@garage.example"], phone: [], whatsapp: [] },
+    handles: { email: ["service@garage.example"], phone: [], whatsapp: [] },
     id: "test-garage",
     name: "Test Garage",
     people: [{ id: "test-ana", role: "manager", until: 2025 }],

@@ -454,7 +454,7 @@
         }
       ]
     },
-    "main-session act: decision": {},
+    "main-session act: requestForOwner": {},
     "main-session act: done": {},
     "main-session act: fix": {},
     "main-session line: answer": {
@@ -664,13 +664,13 @@
     "phone change: apple_health": {},
     "phone change: appearance": {},
     "phone change: opened": {},
-    "push kind: decision.new": {},
+    "push kind: requestForOwner.new": {},
     "push kind: calendar.added": {},
     "push kind: thread.heard": {},
     "push kind: thread.answered": {},
     "push kind: thread.failed": {},
     "push kind: voice.waiting": {},
-    "push kind: decisions.removed": {},
+    "push kind: requestsForOwner.removed": {},
     "push kind: voice.ready": {},
     "setting change: backfillFrom": {},
     "setting change: budget.monthlyUsd": {

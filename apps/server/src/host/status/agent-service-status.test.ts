@@ -15,12 +15,12 @@ const card = (parkedAt: string, now: string) => {
 };
 
 afterEach(() => {
-  setSettings({ desk: null });
+  setSettings({ agentService: null });
   rmSync(AGENT_SERVICE_PARKED, { force: true });
 });
 
 test("store-step-park-reported: a store step that failed since the helper started turns the card red with its error, days later too (#2630); one before does not", async () => {
-  setSettings({ desk: { runtimes: {} } });
+  setSettings({ agentService: { runtimes: {} } });
   const live = spyOn(await import("../../core/lock"), "holder").mockReturnValue(
     {
       note: "",
@@ -45,7 +45,7 @@ test("store-step-park-reported: a store step that failed since the helper starte
     expect(
       card("2026-12-08T09:59:59.000Z", "2026-12-08T11:00:00.000Z")
     ).toMatchObject({ tone: "idle", word: "0 active" });
-    setSettings({ desk: null });
+    setSettings({ agentService: null });
     expect(
       card("2026-12-08T10:30:00.000Z", "2026-12-08T11:00:00.000Z")
     ).toMatchObject({ tone: "idle", word: "off" });

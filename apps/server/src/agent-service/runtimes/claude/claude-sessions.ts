@@ -42,14 +42,14 @@ export async function isSessionOpen(ref: string) {
   );
 }
 
-/** Opens his Claude app (`desk.claudeApp`) on session `ref` by its own import of a CLI session (`claude://resume`), in front or not: `open`'s exit code. */
+/** Opens his Claude app (`agentService.claudeApp`) on session `ref` by its own import of a CLI session (`claude://resume`), in front or not: `open`'s exit code. */
 const openInClaudeApp = async (ref: string, isInFront: boolean) =>
   (
     await exec([
       "open",
       ...(isInFront ? [] : ["-g"]),
       "-a",
-      settings().desk?.claudeApp ?? "/Applications/Claude.app",
+      settings().agentService?.claudeApp ?? "/Applications/Claude.app",
       `claude://resume?session=${ref}`,
     ])
   ).code;
@@ -80,7 +80,12 @@ export async function listInClaudeApp(a: Agent, ref: string) {
   }
   const code = await openInClaudeApp(ref, false);
   if (code !== 0) {
-    log("desk.runtime", { agent: a.id, code, ok: false, what: "list" });
+    log("agent-service.runtime", {
+      agent: a.id,
+      code,
+      ok: false,
+      what: "list",
+    });
   }
 }
 

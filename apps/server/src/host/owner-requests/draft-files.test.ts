@@ -10,7 +10,7 @@ import { editDraftByHand } from "../../memory/owner-requests/hand-edit";
 import { typedRequestOf } from "../../memory/owner-requests/request-submission";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
-import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import {
   ConnectorDraft,
@@ -27,12 +27,12 @@ const at = (ms: number) => new Date(NOW.getTime() + ms);
 
 beforeEach(() => {
   rmSync(DRAFT_FILES_DIR, { force: true, recursive: true });
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   setSystemTime(NOW);
 });
 afterEach(() => {
   setSystemTime();
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
 });
 
 const uploaded = async (bytes: string, name: string, type = "image/jpeg") => {

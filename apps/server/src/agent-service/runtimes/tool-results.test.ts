@@ -51,7 +51,10 @@ test("shell and web results are outside on pi and on Claude", () => {
 test("the agent tool server's answers stay as they are, even long; a short own result too", () => {
   expect(
     resultTextOf(
-      call("mcp__desk__set_assignment_wake_conditions", "x".repeat(30_000)),
+      call(
+        "mcp__agent_service__set_assignment_wake_conditions",
+        "x".repeat(30_000)
+      ),
       dir
     )
   ).toBeUndefined();
@@ -102,7 +105,7 @@ test("bug 5: reading a kept result back is outside data, never kept out again; r
 
 describe("his recorded data", () => {
   const roots = {
-    own: [join(LIFE_STATE_DIR, "desk", "agents")],
+    own: [join(LIFE_STATE_DIR, "agent-service", "agents")],
     recorded: [OWNER_DATA_DIR, LIFE_STATE_DIR],
   };
   const readOf = (path: string, toolName = "Read"): string | undefined =>
@@ -125,7 +128,9 @@ describe("his recorded data", () => {
 
   it("rejecting: the agent's own notes, a skill, Life's code and a read with no path stay as they are", () => {
     expect([
-      readOf(join(LIFE_STATE_DIR, "desk", "agents", "agt_x", "NOTES.md")),
+      readOf(
+        join(LIFE_STATE_DIR, "agent-service", "agents", "agt_x", "NOTES.md")
+      ),
       readOf(join(LIFE_CODE_DIR, ".claude", "skills", "x", "SKILL.md")),
       readOf(join(LIFE_CODE_DIR, "apps", "server", "src", "core", "paths.ts")),
       resultTextOf(

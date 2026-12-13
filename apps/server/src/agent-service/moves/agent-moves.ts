@@ -213,7 +213,7 @@ export function recordReassignmentOrRuntimeSwitch(
 /** Move `m` failed before its commit, or rolled back: why (`MoveFailure`). */
 function fail(db: AgentService["db"], m: MoveRow, failure: MoveFailure) {
   markMoveFailed(db, m.ask, failure, now());
-  log("desk.move", { ask: m.ask, failure, ok: false });
+  log("agent-service.move", { ask: m.ask, failure, ok: false });
 }
 
 /** A matter move's commit: the agent he named, or a new one on its runtime in the old agent's folder, named after the matter (`name`); the matter's assignment moved to it and due now. */
@@ -228,12 +228,12 @@ function commitMatterMove(
     return fail(db, m, "target_ended");
   }
   if (!m.to_agent && isFull(db)) {
-    return fail(db, m, "desk_full");
+    return fail(db, m, "agent_service_full");
   }
   if (!m.to_agent && runtimeBlocksOf(db)[m.to_runtime ?? ""]) {
     return fail(db, m, "target_blocked");
   }
-  const decisions = agentQuestionsNow();
+  const requestsForOwner = agentQuestionsNow();
   db.transaction(() => {
     const to =
       m.to_agent ??
@@ -243,7 +243,7 @@ function commitMatterMove(
         name,
         runtime: m.to_runtime ?? "",
       }).id;
-    moveAssignment(db, m.assignment_id ?? "", to, decisions);
+    moveAssignment(db, m.assignment_id ?? "", to, requestsForOwner);
     markAssignmentDueNow(db, m.assignment_id ?? "", "moved to you");
     markMoveCompleted(db, m.ask, to, now());
   })();
@@ -341,7 +341,7 @@ async function advanceCommit(agentService: AgentService, m: MoveRow) {
       await runtimeFor(agentService, a.runtime)
         ?.stop(a.session)
         .catch((e) =>
-          log("desk.move", {
+          log("agent-service.move", {
             ask: m.ask,
             ...errorOf(e),
             ok: false,
@@ -359,10 +359,10 @@ function rollback(
   failure: MoveFailure
 ) {
   const { db } = agentService;
-  const decisions = agentQuestionsNow();
+  const requestsForOwner = agentQuestionsNow();
   db.transaction(() => {
     if (m.assignment_id) {
-      moveAssignment(db, m.assignment_id, m.agent_id, decisions);
+      moveAssignment(db, m.assignment_id, m.agent_id, requestsForOwner);
       markAssignmentDueNow(db, m.assignment_id, "his move did not go");
       if (m.to_runtime && m.to_agent) {
         endWhenIdle(db, m.to_agent, "ended", "its move did not start");
@@ -394,7 +394,7 @@ async function startFresh(agentService: AgentService, m: MoveRow, a: AgentRow) {
       "its runtime changed"
     );
   })();
-  log("desk.move", { ask: m.ask, ok: false, what: "resume" });
+  log("agent-service.move", { ask: m.ask, ok: false, what: "resume" });
 }
 
 /** Whether switch `m` reopened agent `a`'s parked session `ref` (it started before the commit; a fresh one after). */
@@ -452,7 +452,12 @@ async function advanceStarting(agentService: AgentService, m: MoveRow) {
     await runtimeFor(agentService, switched.runtime)
       ?.stop(switched.session)
       .catch((e: Error) =>
-        log("desk.move", { ask: m.ask, ...errorOf(e), ok: false, what: "stop" })
+        log("agent-service.move", {
+          ask: m.ask,
+          ...errorOf(e),
+          ok: false,
+          what: "stop",
+        })
       );
     if (!(await isSessionDone(agentService, switched))) {
       return;

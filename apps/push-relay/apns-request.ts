@@ -240,7 +240,7 @@ export function apnsPusherFrom(
 
 /** The words an alert shows, per kind: the one place they live (a card's own text is written by the phone, from the connector). */
 const ALERTS: Record<
-  Exclude<Push["kind"], "decisions.removed" | "voice.ready">,
+  Exclude<Push["kind"], "requestsForOwner.removed" | "voice.ready">,
   { body: string; category?: string; thread?: string; title: string }
 > = {
   "calendar.added": {
@@ -254,10 +254,10 @@ const ALERTS: Record<
     category: "life.suggestion",
     title: "Life",
   },
-  "decision.new": {
+  "requestForOwner.new": {
     body: "Tap to see what it asks.",
-    category: "life.decision",
-    thread: "life-decisions",
+    category: "life.requestForOwner",
+    thread: "life-requests-for-owner",
     title: "Life needs your answer",
   },
   "thread.answered": {
@@ -298,7 +298,7 @@ export const apnsRequestOf = (
   push: Push,
   topic: string
 ): Omit<PushRequest, "path"> => {
-  if (push.kind === "decisions.removed") {
+  if (push.kind === "requestsForOwner.removed") {
     return backgroundOf(topic, { removed: push.removed });
   }
   if (push.kind === "voice.ready") {

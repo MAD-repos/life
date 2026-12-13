@@ -6,7 +6,7 @@ import type { EventChannel } from "../../events/event-channels";
 import { EVENT_CHANNELS } from "../../events/event-channels";
 import { matcherOf } from "../../events/event-match";
 import {
-  DECISION_ANSWERED,
+  OWNER_REQUEST_ANSWERED,
   ownerRequestCursorOf,
   pollOwnerRequests,
 } from "../../events/events";
@@ -22,8 +22,8 @@ import {
 } from "../../memory/owner-requests/owner-request-pages";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import {
-  DECISIONS,
   doneSeenByOf,
+  OWNER_REQUESTS,
 } from "../../memory/owner-requests/submitted-request-events";
 import { submittedRequestOf } from "../../memory/owner-requests/submitted-request-summary";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
@@ -85,7 +85,7 @@ let reads: ReturnType<typeof spyOn>;
 let listed: ReturnType<typeof spyOn>;
 
 beforeEach(async () => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   setSettings({ payments: { backend: "money" } });
   booked = [];
   reads = spyOn(money, "between").mockImplementation(() =>
@@ -116,7 +116,7 @@ afterEach(() => {
   listed.mockRestore();
   setSettings({ payments: null });
 });
-afterAll(() => rmSync(DECISIONS, { force: true }));
+afterAll(() => rmSync(OWNER_REQUESTS, { force: true }));
 
 /** His answer through `answer_request_for_owner`, with every step it reports. */
 const answer = async (ref: string, options: string[], note?: string) => {
@@ -136,7 +136,7 @@ const answer = async (ref: string, options: string[], note?: string) => {
 const eventsOf = async (from: Date) => {
   await Bun.sleep(5);
   return pollOwnerRequests(
-    DECISION_ANSWERED,
+    OWNER_REQUEST_ANSWERED,
     ownerRequestCursorOf(from),
     "planner"
   ).events;
@@ -240,7 +240,7 @@ test("a payment of its amount to a name Life can't read is put to him once; his 
   });
   // Put to him once, not on every look.
   expect(
-    (await Bun.file(DECISIONS).text()).match(/"state":"maybe"/g)
+    (await Bun.file(OWNER_REQUESTS).text()).match(/"state":"maybe"/g)
   ).toHaveLength(1);
   expect(await eventsOf(from)).toEqual([]);
   const { r } = await answer(id, ["paid"]);
@@ -533,7 +533,7 @@ test("a failed read is not found with its error; a look that never finished (a c
   const crashed = await transfer();
   const at = new Date();
   appendFileSync(
-    DECISIONS,
+    OWNER_REQUESTS,
     `${JSON.stringify({ at: at.toISOString(), id: crashed.id, kind: "answered", options: ["paid"], schemaVersion: 3, via: "connector" })}\n`
   );
   expect(agentQuestionsNow(at).find((d) => d.id === crashed.id)?.state).toBe(
@@ -672,7 +672,7 @@ test("his second answer after a look that never finished is the one kept, its re
   const { id } = await transfer();
   const at = new Date(Date.now() - 5 * 60_000);
   appendFileSync(
-    DECISIONS,
+    OWNER_REQUESTS,
     `${JSON.stringify({ at: at.toISOString(), id, kind: "answered", options: ["paid"], schemaVersion: 3, via: "connector" })}\n`
   );
   const { r } = await answer(id, ["paid"]);

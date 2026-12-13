@@ -41,7 +41,7 @@ describe("codex recovery", () => {
     const run = await rt.start(agent, "[early-invalid]");
     expect(await run.ended).toMatchObject({
       ok: false,
-      why: "mcp__desk__read_note was called wrong 5 times",
+      why: "mcp__agent_service__read_note was called wrong 5 times",
     });
     await rt.stop(run.ref);
   });

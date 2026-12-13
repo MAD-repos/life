@@ -1,3 +1,4 @@
+import LifeCache
 import BackgroundWork
 import LifeActions
 import LifeNavigation
@@ -149,7 +150,7 @@ public final class MessagingStore {
     public var isUnpairedToSend: Bool { list.read.value?.owner?.sendsFromHere == false }
 
     /// Whether `target` may send through `source` now: this phone paired to send, Life in reach and that network accepting attempts,
-    /// as its page (else the list) last said. Connecting and legacy ok allow the same attempts as before.
+    /// as its page (else the list) last said. Connecting still allows a send attempt. Unknown reach does not.
     public func canSend(in target: ChatPageTarget, through source: String) -> Bool {
         guard !isOutOfReach(), !isUnpairedToSend else { return false }
         let chat = pages[target]?.read.value?.chat
@@ -157,7 +158,7 @@ public final class MessagingStore {
             chat?.ref?.source == source
             ? chat?.networkReach.state
             : list.read.value?.networkReach.first { $0.source == source }?.reach.state
-        return state == .ready || state == .connecting || state == .ok
+        return state == .ready || state == .connecting
     }
 
     /// The one Messaging answer entry (§10.3): Life's and the chat network's reach (Life's alone for an answer that

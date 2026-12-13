@@ -34,7 +34,7 @@ import { openStore } from "../../sources/voice-server/voice-store";
 import { hostObserverReaders } from "../matters/observer-readers";
 import { readOpenRequests } from "../owner-requests/inbox";
 import {
-  DECISIONS_TRIGGER,
+  OWNER_REQUESTS_TRIGGER,
   pushNewRequestsIfChanged,
 } from "../owner-requests/owner-request-push";
 import { readRunning, untilNewCode } from "../processes/running-code";
@@ -89,7 +89,7 @@ const TODAY_EVERY = 5 * MIN;
 /** A burst of messages archived builds today's units once. */
 const TODAY_SETTLE_MS = 5000;
 /** How soon a new decision line runs the card push: its appends come in bursts. */
-const DECISIONS_SETTLE_MS = 200;
+const OWNER_REQUESTS_SETTLE_MS = 200;
 /**
  * How often the draft cards he answered in their chat himself are looked for without news (iMessage and Apple Mail,
  * never archived, have only this): a message archived (`MESSAGES_ARRIVED`) looks at once. The card push's trigger then
@@ -178,7 +178,7 @@ const startArrivalReader = supervisedJob({
       people,
       { readers: hostObserverReaders() }
     );
-    if (!isOn("desk")) {
+    if (!isOn("agentService")) {
       recordInboxDelivered();
     }
     if (res.appointmentReads > 0) {
@@ -229,10 +229,10 @@ export async function watch(
     // A new decision pushes at once, and so does his correction that settles a card (a guessed person named): its removal
     // reaches his phone at once. The minute look also opens a card waiting past `CONTEST_WAIT`, which writes no line.
     onFileChange({
-      debounceMs: DECISIONS_SETTLE_MS,
-      ...DECISIONS_TRIGGER,
+      debounceMs: OWNER_REQUESTS_SETTLE_MS,
+      ...OWNER_REQUESTS_TRIGGER,
       fallbackMs: MIN,
-      job: "watch.decisions",
+      job: "watch.requests_for_owner",
       run: pushNewRequestsIfChanged,
     }),
     stopTodoListRead,

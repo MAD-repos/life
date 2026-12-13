@@ -53,8 +53,6 @@ export interface Night {
   backup: string;
   /** The birthdays of the coming week (`readBirthdaysNear`): a name and when. */
   birthdays: { name: string; relation: string }[];
-  /** What waits on his word (`readRequestsForNightReport`: all but the ending checks), in his inbox's order (`inboxOrderOf`): every one, none left out. */
-  decisions: RequestForOwner[];
   /** The matters that ended on the night's day (`doneOf`), and how: what got done, whoever closed it. */
   done: { name: string; relation: string }[];
   /** The days whose episodes were read again, and how many episodes they hold. */
@@ -73,6 +71,8 @@ export interface Night {
   paged: Result<typeof pages>;
   /** His engine's quota as the night ended (`quotaLine`), when it has one. */
   quota?: string;
+  /** What waits on his word (`readRequestsForNightReport`: all but the ending checks), in his inbox's order (`inboxOrderOf`): every one, none left out. */
+  requestsForOwner: RequestForOwner[];
   /** Observations retired since the last good night: hand runs' included. */
   retired: number;
   /** Yesterday's time in front of each screen (`screenLine`); empty with none. */
@@ -173,10 +173,12 @@ export function successReport(day: string, ms: number, n: Night) {
   const { changes } = n.paged;
   const { actions: done, problems } = n.acted;
   const a = n.episodes.agreement;
-  const decisions = n.decisions.flatMap((c) =>
+  const requestsForOwner = n.requestsForOwner.flatMap((c) =>
     c.kind === "agent question" ? [waitingRow(c)] : []
   );
-  const lifesDecisions = n.decisions.filter((c) => c.kind !== "agent question");
+  const lifesDecisions = n.requestsForOwner.filter(
+    (c) => c.kind !== "agent question"
+  );
   const models = [
     ...new Set([n.episodes, n.extracted, n.paged].map((s) => s.model)),
   ].join(", ");
@@ -220,7 +222,7 @@ export function successReport(day: string, ms: number, n: Night) {
       ],
       preheader: `${count(n.keyObservations.length, "new key observation")} on ${count(changes.length, "page")}, ${count(n.episodes.people.length, "new person")}. Verdicts agree ${percent(a.agreement)}.`,
       sections: [
-        { kind: "pairs", list: decisions, title: "Waiting on you" },
+        { kind: "pairs", list: requestsForOwner, title: "Waiting on you" },
         { kind: "pairs", list: n.agents, title: "Agents" },
         { kind: "pairs", list: n.birthdays, title: "Birthdays" },
         { kind: "pairs", list: n.done, title: "Done" },

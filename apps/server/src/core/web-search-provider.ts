@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-/** A web search provider, by the name his `desk.webSearch` gives it (`web-search/backend.ts`). */
+/** A web search provider, by the name his `agentService.webSearch` gives it (`web-search/backend.ts`). */
 export const WebSearchProviderName = z.enum([
   "brave",
   "perplexity-search",

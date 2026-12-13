@@ -74,7 +74,7 @@ import {
 import { withRequestChatFiles } from "./owner-request-chat-files";
 
 // The Life thread (`read_life_conversation`): his asks to Life and its answers (the agent service's `thread_entry` rows), the agents' cards
-// as they were delivered and answered (`decisions.jsonl`) and Life's own checks, merged by time, a few days a page. Never
+// as they were delivered and answered (`requests-for-owner.jsonl`) and Life's own checks, merged by time, a few days a page. Never
 // a second copy: each item's state is worked out when read, by `itemStateOf` alone. An entry his deletion names
 // (`thread:<id>`) or whose answer cites what he deleted is hidden here, at read; the agent service blanks the named ones in place
 // on its tick (`agent-service/main-session/thread-deletions.ts`), the only writer of its store.
@@ -99,16 +99,19 @@ export type ItemState = (typeof ITEM_STATES)[number];
  * matter is (`matterStatus`), else settled; a withdrawn or lapsed card is outdated. Pure.
  */
 export function itemStateOf(x: {
-  decision?: Pick<SubmittedRequestForOwner, "state">;
   isOpen: boolean;
   later?: string;
   matterStatus?: MatterView["status"];
+  requestForOwner?: Pick<SubmittedRequestForOwner, "state">;
   running: boolean;
 }): ItemState {
   if (x.isOpen) {
     return x.later ? "later" : "needs_you";
   }
-  if (x.decision?.state === "withdrawn" || x.decision?.state === "lapsed") {
+  if (
+    x.requestForOwner?.state === "withdrawn" ||
+    x.requestForOwner?.state === "lapsed"
+  ) {
     return "outdated";
   }
   if (x.running) {
@@ -177,7 +180,7 @@ function entriesOf(
   };
 }
 
-/** The cards whose `decision.answered` an asker's turn has not ended on yet. */
+/** The cards whose `requestForOwner.answered` an asker's turn has not ended on yet. */
 const runningOf = (db: Database, ids: readonly string[]) =>
   new Set(
     ids.filter((id) => {
@@ -368,21 +371,21 @@ export async function readThread(
       ? { access: readAccessStatuses(), offers, people: await peopleNow() }
       : null;
   const laterUntil = readLaterUntil(now);
-  const askItemOf = <D>(d: SubmittedRequestForOwner, decision: D) => {
+  const askItemOf = <D>(d: SubmittedRequestForOwner, requestForOwner: D) => {
     const isOpen = open.has(d.id);
     const later = laterUntil(d.id);
     return {
       at: d.at,
-      decision,
       isOpen,
       kind: "ask" as const,
       later: later ?? null,
       ref: d.id,
+      requestForOwner,
       state: itemStateOf({
-        decision: d,
         isOpen,
         later,
         matterStatus: d.matter ? looks.get(d.matter)?.status : undefined,
+        requestForOwner: d,
         running: running.state === "ok" && running.value.has(d.id),
       }),
       timeZone: readEventZone(d.at),
@@ -417,7 +420,7 @@ export async function readThread(
     ...(closedReads
       ? closed.map((d) => askItemOf(d, closedCardOf(d, closedReads)))
       : []),
-    // Life's own decisions, never asked at an instant: on the first page, as now (the phone places none by its `at`).
+    // Life's own requests for the owner, never asked at an instant: on the first page, as now (the phone places none by its `at`).
     // His your move cards are on his opening screen only (his pick, 4 Dec 2026).
     ...(o.before
       ? []
@@ -445,7 +448,10 @@ export async function readThread(
     | NonNullable<typeof opening>["asks"][number];
   const withFiles = (item: Item) =>
     item.kind === "ask"
-      ? { ...item, decision: withRequestChatFiles(item.decision) }
+      ? {
+          ...item,
+          requestForOwner: withRequestChatFiles(item.requestForOwner),
+        }
       : item;
   const isOlderCard = all.some((d) => d.at < from);
   return {
@@ -481,7 +487,11 @@ function endedMoveItemsOf(
 /** His your move card he ended (`move-ended`), settled: its title, context and the line that raised it as he saw them. */
 const endedMoveItemOf = (e: MoveEnded) => ({
   at: e.at,
-  decision: {
+  isOpen: false,
+  kind: "ask" as const,
+  later: null,
+  ref: e.ref,
+  requestForOwner: {
     answer: {
       at: e.at,
       note: e.note ?? null,
@@ -500,10 +510,6 @@ const endedMoveItemOf = (e: MoveEnded) => ({
     undo: { line: null },
     withdrawn: null,
   },
-  isOpen: false,
-  kind: "ask" as const,
-  later: null,
-  ref: e.ref,
   state: "settled" as const,
   timeZone: readEventZone(e.at),
 });
@@ -522,11 +528,11 @@ const lifeRequestThreadItemOf = (
   const later = laterUntil(c.ref);
   return {
     at,
-    decision: withMatterIcons(checkWithEventZones(c), looks),
     isOpen: true,
     kind: "ask" as const,
     later: later ?? null,
     ref: c.ref,
+    requestForOwner: withMatterIcons(checkWithEventZones(c), looks),
     state: itemStateOf({ isOpen: true, later, running: false }),
     timeZone: readEventZone(at),
   };
@@ -552,14 +558,14 @@ const OPENING_PARTS: readonly { part: OpeningPart; says: string }[] = [
  * with every ask held he hears that nothing waits. Pure.
  */
 const openingOf = <I, E>(
-  decisions: readonly RequestForOwner[],
+  requestsForOwner: readonly RequestForOwner[],
   inThread: ReadonlySet<string>,
   isWaiting: (c: RequestForOwner) => boolean,
   itemOf: (c: RequestForOwner) => I,
   ended: readonly E[] = []
 ) => {
   const byPart = Map.groupBy(
-    decisions.filter(
+    requestsForOwner.filter(
       (c) =>
         isWaiting(c) && (c.group !== "agent question" || inThread.has(c.ref))
     ),

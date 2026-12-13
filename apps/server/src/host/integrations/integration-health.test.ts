@@ -289,7 +289,7 @@ describe("codex parity", () => {
         host: "chatgpt.com",
         requirements: [
           { kind: "sign_in", with: "codex", done: true },
-          { kind: "sign_in", with: "codexDesk", done: false },
+          { kind: "sign_in", with: "codexAgentService", done: false },
         ],
       })
     ).toMatchObject({

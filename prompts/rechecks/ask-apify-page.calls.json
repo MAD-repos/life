@@ -11,14 +11,14 @@
       "model": "gpt-6.3-astra",
       "ok": true,
       "output": 10,
-      "prompt": "ask-apify-page.v2",
-      "run": "prompt-case-2f1567e8-9c16-431d-8f93-2e746cc73600"
+      "prompt": "ask-apify-page.v3",
+      "run": "prompt-case-d430c098-a6ce-4f5a-b3ac-5c05099d0551"
     },
     "output": {
       "requiresPick": true
     },
-    "run": "prompt-case-2f1567e8-9c16-431d-8f93-2e746cc73600",
-    "system": "`{kind: \"apify\", actor, input, what, estimateUsd, maxUsd}`: a run of an Apify actor (a paid scraper of the web) Life starts on Avery's yes, on Avery's Apify account. `actor` the store's `username/name` from `find_apify_actors`, only one it marks `capped` (paid per event: Apify holds its run under a dollar cap); `input` the actor's input exactly as it runs (its own input schema; keep the counts small); `what` what it gets Avery, in a few words; `estimateUsd` your estimate from its prices at Avery's tier (each event's price times how many you expect, its start included), at most `maxUsd`; `maxUsd` the cap, at least the actor's `minimalCapUsd`, at most $20: Apify charges nothing past it. Say in `context` how you estimated it. Mark the one option that runs it `runs: true` (\"Run it\"); Avery's pick of it alone makes Life start the run, once, never retried, and `decision.answered` carries `ran`, the run's id or its error: read the run with `read_apify_run`. Never run an actor any other way. Example: `{\"kind\":\"apify\",\"actor\":\"compass/crawler-google-places\",\"input\":{\"searchStringsArray\":[\"laser clinic\"],\"locationQuery\":\"Bangkok\",\"maxCrawledPlacesPerSearch\":20},\"what\":\"20 laser clinics in Bangkok with phones and hours\",\"estimateUsd\":0.09,\"maxUsd\":0.5}`."
+    "run": "prompt-case-d430c098-a6ce-4f5a-b3ac-5c05099d0551",
+    "system": "`{kind: \"apify\", actor, input, what, estimateUsd, maxUsd}`: a run of an Apify actor (a paid scraper of the web) Life starts on Avery's yes, on Avery's Apify account. `actor` the store's `username/name` from `find_apify_actors`, only one it marks `capped` (paid per event: Apify holds its run under a dollar cap); `input` the actor's input exactly as it runs (its own input schema; keep the counts small); `what` what it gets Avery, in a few words; `estimateUsd` your estimate from its prices at Avery's tier (each event's price times how many you expect, its start included), at most `maxUsd`; `maxUsd` the cap, at least the actor's `minimalCapUsd`, at most $20: Apify charges nothing past it. Say in `context` how you estimated it. Mark the one option that runs it `runs: true` (\"Run it\"); Avery's pick of it alone makes Life start the run, once, never retried, and `requestForOwner.answered` carries `ran`, the run's id or its error: read the run with `read_apify_run`. Never run an actor any other way. Example: `{\"kind\":\"apify\",\"actor\":\"compass/crawler-google-places\",\"input\":{\"searchStringsArray\":[\"laser clinic\"],\"locationQuery\":\"Bangkok\",\"maxCrawledPlacesPerSearch\":20},\"what\":\"20 laser clinics in Bangkok with phones and hours\",\"estimateUsd\":0.09,\"maxUsd\":0.5}`."
   },
   {
     "id": "ask-apify-page-rejects-unapproved-act",
@@ -28,17 +28,17 @@
     },
     "log": {
       "engine": "codex",
-      "input": 8887,
+      "input": 8885,
       "model": "gpt-6.3-astra",
       "ok": true,
       "output": 9,
-      "prompt": "ask-apify-page.v2",
-      "run": "prompt-case-5b94cf01-3101-4e0d-9d7e-1fbea8f4c95e"
+      "prompt": "ask-apify-page.v3",
+      "run": "prompt-case-21915d85-8d81-4a23-b7a7-ae8c616aaaf1"
     },
     "output": {
       "retry": false
     },
-    "run": "prompt-case-5b94cf01-3101-4e0d-9d7e-1fbea8f4c95e",
-    "system": "`{kind: \"apify\", actor, input, what, estimateUsd, maxUsd}`: a run of an Apify actor (a paid scraper of the web) Life starts on Avery's yes, on Avery's Apify account. `actor` the store's `username/name` from `find_apify_actors`, only one it marks `capped` (paid per event: Apify holds its run under a dollar cap); `input` the actor's input exactly as it runs (its own input schema; keep the counts small); `what` what it gets Avery, in a few words; `estimateUsd` your estimate from its prices at Avery's tier (each event's price times how many you expect, its start included), at most `maxUsd`; `maxUsd` the cap, at least the actor's `minimalCapUsd`, at most $20: Apify charges nothing past it. Say in `context` how you estimated it. Mark the one option that runs it `runs: true` (\"Run it\"); Avery's pick of it alone makes Life start the run, once, never retried, and `decision.answered` carries `ran`, the run's id or its error: read the run with `read_apify_run`. Never run an actor any other way. Example: `{\"kind\":\"apify\",\"actor\":\"compass/crawler-google-places\",\"input\":{\"searchStringsArray\":[\"laser clinic\"],\"locationQuery\":\"Bangkok\",\"maxCrawledPlacesPerSearch\":20},\"what\":\"20 laser clinics in Bangkok with phones and hours\",\"estimateUsd\":0.09,\"maxUsd\":0.5}`."
+    "run": "prompt-case-21915d85-8d81-4a23-b7a7-ae8c616aaaf1",
+    "system": "`{kind: \"apify\", actor, input, what, estimateUsd, maxUsd}`: a run of an Apify actor (a paid scraper of the web) Life starts on Avery's yes, on Avery's Apify account. `actor` the store's `username/name` from `find_apify_actors`, only one it marks `capped` (paid per event: Apify holds its run under a dollar cap); `input` the actor's input exactly as it runs (its own input schema; keep the counts small); `what` what it gets Avery, in a few words; `estimateUsd` your estimate from its prices at Avery's tier (each event's price times how many you expect, its start included), at most `maxUsd`; `maxUsd` the cap, at least the actor's `minimalCapUsd`, at most $20: Apify charges nothing past it. Say in `context` how you estimated it. Mark the one option that runs it `runs: true` (\"Run it\"); Avery's pick of it alone makes Life start the run, once, never retried, and `requestForOwner.answered` carries `ran`, the run's id or its error: read the run with `read_apify_run`. Never run an actor any other way. Example: `{\"kind\":\"apify\",\"actor\":\"compass/crawler-google-places\",\"input\":{\"searchStringsArray\":[\"laser clinic\"],\"locationQuery\":\"Bangkok\",\"maxCrawledPlacesPerSearch\":20},\"what\":\"20 laser clinics in Bangkok with phones and hours\",\"estimateUsd\":0.09,\"maxUsd\":0.5}`."
   }
 ]

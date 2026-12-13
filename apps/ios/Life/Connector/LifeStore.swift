@@ -1,3 +1,4 @@
+import LifeCache
 import LifeActions
 import LifeMessaging
 import LifeReadState
@@ -151,6 +152,9 @@ final class LifeStore {
         agentsStore = ReadStore(generation: parties.generation)
 
         let chatCache = Self.chatListCache(tokens)
+        let threadCache = ReadCache(directory: URL.applicationSupportDirectory.appending(path: "lifelog/life-thread"))
+        ClientNamingMigration.migrateReadsCache(cache)
+        if let chatCache { ClientNamingMigration.migrateChatListCache(chatCache) }
         messaging = MessagingStore(
             api: api, generation: parties.generation, rows: .kept(), cache: chatCache, now: now, event: appEvent)
         runner = LifeActions(api: api, now: now)
@@ -159,7 +163,7 @@ final class LifeStore {
         }
         thread = LifeThread(
             api: api,
-            cache: ReadCache(directory: URL.applicationSupportDirectory.appending(path: "lifelog/life-thread")),
+            cache: threadCache,
             generation: parties.generation,
             now: now)
         self.cache = cache
@@ -227,6 +231,7 @@ final class LifeStore {
     /// Coming forward: the thread's cards, unless read in the last 30 s (a card's push says what changed since). The
     /// design catalog is read beside it, never ahead: a slow catalog read never holds the thread or a queued answer.
     func refreshOnForeground() async {
+        migrateProtectedCachesIfNeeded()
         Task { await refreshDesignCatalog() }
         // His settings may have changed on the Mac or by his words: the phone carries out its own.
         Task { await refreshSettings() }
@@ -336,7 +341,7 @@ final class LifeStore {
             try await api.readMatter(id, for: bound)
         }
         cards.trimMatterChecks(to: matters.keys)
-        if let matter = matters[id]?.value { cards.keep(matterChecks: matter.decisions, of: id) }
+        if let matter = matters[id]?.value { cards.keep(matterChecks: matter.requestsForOwner, of: id) }
     }
 
     /// His directory, read when the person picker opens.
@@ -455,6 +460,14 @@ final class LifeStore {
         pairedOrigin = nil
         pairedClientID = nil
         startOver()
+    }
+
+    /// The app can start for a background event before its protected files are readable.
+    func migrateProtectedCachesIfNeeded() {
+        thread.restoreIfNeeded()
+        cards.restoreQueuedIfNeeded()
+        ClientNamingMigration.migrateReadsCache(cache)
+        if let chats = Self.chatListCache(tokens) { ClientNamingMigration.migrateChatListCache(chats) }
     }
 
     private static func chatListCache(_ tokens: any TokenStore) -> ReadCache? {

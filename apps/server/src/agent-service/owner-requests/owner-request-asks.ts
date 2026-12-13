@@ -45,14 +45,14 @@ import { recordSpendingStopRequest, spendingStopTurnOf } from "./spending-stop";
  */
 const keptTickCards = new WeakMap<AgentService["db"], TickCards>();
 
-/** The cards assignments `ids` own: their `decision_owner` rows, and the unsettled cards owned by the legacy rule (`TickCards`), each with its own. */
+/** The cards assignments `ids` own: their `request_owner` rows, and the unsettled cards owned by the legacy rule (`TickCards`), each with its own. */
 const ownedCardsOf = (
   db: AgentService["db"],
   ids: ReadonlySet<string>,
   cards: TickCards
 ): Map<string, string> => {
   const owned = new Map(
-    ownedRequestsOf(db, [...ids]).map((r) => [r.decisionId, r.assignmentId])
+    ownedRequestsOf(db, [...ids]).map((r) => [r.requestId, r.assignmentId])
   );
   for (const [card, assignment] of cards.owners) {
     if (ids.has(assignment) && !owned.has(card)) {
@@ -148,7 +148,7 @@ export const askedAssignmentsOf = (
   );
 };
 
-/** Withdraws the open cards of assignment `s`, or of every assignment of its agent when `s` names none (the agent service asked them, as `desk`): it closed or its agent stopped, so no answer could reach them. */
+/** Withdraws the open cards of assignment `s`, or of every assignment of its agent when `s` names none (the agent service asked them, as `agent_service`): it closed or its agent stopped, so no answer could reach them. */
 export async function withdrawOpenRequests(
   db: AgentService["db"],
   s: { agent_id: string; id?: string },
@@ -267,7 +267,7 @@ export async function submitAgentRequest(
   const claim = (
     on: string | undefined,
     onMatter: string | undefined,
-    decision: string,
+    requestId: string,
     merging: string | undefined,
     write: (stamps: { assignment: string; sourceVersions?: string }) => void
   ) => {
@@ -307,11 +307,11 @@ export async function submitAgentRequest(
       );
     }
     db.transaction(() => {
-      recordRequestAssignment(db, decision, home.id);
+      recordRequestAssignment(db, requestId, home.id);
       if ("options" in ask) {
         recordSpendingStopRequest(db, home, ask, {
-          decision,
           expectedTurn: stop?.id,
+          requestId,
         });
       }
       write({ assignment: home.id, sourceVersions });

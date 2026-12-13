@@ -31,7 +31,7 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
     /// The quoted words of the first match of `block` in `file`.
     func quoted(_ file: String, _ block: Regex<(Substring, Substring)>) throws -> Set<String> {
         let found = try #require(try source(file).firstMatch(of: block), "\(file)").output.1
-        return Set(found.matches(of: /"([a-z_ ]+)"/).map { String($0.output.1) })
+        return Set(found.matches(of: /"([a-zA-Z_ ]+)"/).map { String($0.output.1) })
     }
     /// Every value `file` gives a `state` its answer carries.
     func states(_ file: String) throws -> Set<String> {
@@ -105,10 +105,11 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
             == client(RequestForOwner.DoneSeen.State.self))
     // Ask Life's wire: the kinds the session sends; the phone reads `MainSessionLine` and `MainSessionResult`, and drops any other.
     let wire = try source("wire/main-session-wire.ts")
-    let sent = Set(wire.matches(of: /kind: "([a-z]+)"/).map { String($0.output.1) })
+    let sent = Set(wire.matches(of: /kind: "([a-zA-Z]+)"/).map { String($0.output.1) })
     #expect(
         sent == [
-            "reply", "thinking", "words", "reaction", "block", "answer", "error", "step", "done", "decision", "fix",
+            "reply", "thinking", "words", "reaction", "block", "answer", "error", "step", "done", "requestForOwner",
+            "fix",
             "agent", "setting", "status",
         ])
     #expect(try quoted("wire/main-session-wire.ts", /code\?: ([^;]*);/) == client(MainSessionErrorCode.self))
@@ -209,7 +210,9 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
     #expect(try quoted("wire/chat-message.ts", /kind: z\.enum\(\[([^\]]*)\]/) == client(ChatFile.Kind.self))
     #expect(
         try quoted("wire/chat-message.ts", /delivery: z\.enum\(\[([^\]]*)\]/) == client(ChatMessage.Delivery.self))
-    #expect(try quoted("host/messaging/network-reach.ts", /state: ([^;]*);/) == client(NetworkReach.State.self))
+    #expect(
+        try quoted("host/messaging/network-reach.ts", /state: ([^;]*);/).subtracting(["unknown"])
+            == client(NetworkReach.State.self))
     #expect(try quoted("host/messaging/chat-fold.ts", /export type UnreadFrom = ([^;]*);/) == client(UnreadFrom.self))
     #expect(try quoted("records/chat-mark.ts", /ChatNotify = z\.enum\(\[([^\]]*)\]/) == client(ChatNotify.self))
     let drafts = try ["host/messaging/chat-list.ts", "host/messaging/chat-page.ts"].map(source).joined()

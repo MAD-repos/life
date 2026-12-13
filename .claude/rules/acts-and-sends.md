@@ -176,7 +176,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 
 Its message poll first hears voice notes with no line (`hearVoiceNotes`): reading, not an act.
 
-The repos his agents may post to (`desk.agentPostRepos`) are part of the send guard, never a setting: changed only by
+The repos his agents may post to (`agentService.agentPostRepos`) are part of the send guard, never a setting: changed only by
 `changeAgentPostRepos` (`host/agents/agent-post-repos.ts`) from the terminal (`bun life send-guard repos`), never by Ask
 Life, the connector or an agent (`OWNER_WRITES` and the send guard refuse it).
 

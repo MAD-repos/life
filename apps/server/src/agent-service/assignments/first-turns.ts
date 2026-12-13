@@ -25,5 +25,5 @@ export const firstTurnOf = (
   const m = id ? readMatterById(id) : undefined;
   const of = m ? matterSubjectOf(m) : { matter: id };
   const mode = modeOf(instructionsFor(of));
-  return briefText("first-turn.v3", [s.opened_by, mode]);
+  return briefText("first-turn.v4", [s.opened_by, mode]);
 };

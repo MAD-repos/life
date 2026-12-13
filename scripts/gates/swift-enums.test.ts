@@ -2,7 +2,7 @@
 import { describe, expect, it } from "bun:test";
 import { readFile } from "node:fs/promises";
 
-const SOURCE_PATTERN = /"(?<capture1>[a-z_ ]+)"/gu;
+const SOURCE_PATTERN = /"(?<capture1>[a-zA-Z_ ]+)"/gu;
 const SOURCE_PATTERN_2 = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"/gu;
 const SOURCE_PATTERN_3 = /[^\n]/gu;
 const ENUM_STRUCT_CLASS_PATTERN =
@@ -19,7 +19,7 @@ const SOURCE_PATTERN_7 = /(?<capture1>\w+):/gu;
 const SOURCE_PATTERN_8 = /by: "(?<capture1>[a-z]+)" as const/gu;
 const CHANGES_PATTERN = /changes: \[(?<capture1>[^\]]*)\]/gu;
 const SOURCE_PATTERN_9 = /"(?<capture1>[a-zA-Z]+)"/gu;
-const KIND_PATTERN_2 = /kind: "(?<capture1>[a-z]+)"/gu;
+const KIND_PATTERN_2 = /kind: "(?<capture1>[a-zA-Z]+)"/gu;
 const CONTROLOF_PATTERN = /export function controlOf(?<capture1>.*?)\n}\n/s;
 const SOURCE_PATTERN_10 = /"(?<capture1>[a-z]+)"/gu;
 const LET_OFFERED_RUNTIMENAME_PATTERN =
@@ -348,7 +348,7 @@ describe("swift-enum-parity: computed wire 8", (): void => {
         "error",
         "step",
         "done",
-        "decision",
+        "requestForOwner",
         "fix",
         "agent",
         "setting",
@@ -440,7 +440,7 @@ describe("swift parity assertions cannot change without updating the bun port", 
     );
     expect(new Bun.CryptoHasher("sha256").update(source).digest("hex")).toBe(
       // biome-ignore lint/security/noSecrets: fingerprint of the checked-in Swift test, not a credential
-      "880a1f2a9b95d01db31b9750ee1ecbb79cbb2747fbf75d9029f35e552ef76f74"
+      "e07bc2d5949b0ccabf44b26bf4e6b29b50cd0c71b3d8cb23fa5348920a1ecaf7"
     );
   });
 });

@@ -12,7 +12,7 @@ const hold = (over: Partial<AgentHold> = {}): AgentHold => ({
   agent: "agt_000000000001",
   closedAt: END,
   matterId: "matter_h",
-  openedBy: "desk",
+  openedBy: "agent_service",
   outcome: "nothing left for me",
   status: "ended",
   whyNotStarted: null,

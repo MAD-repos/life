@@ -18,7 +18,10 @@ import {
   readUnsettledRequestIds,
 } from "./owner-request-store";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
-import { DECISIONS, isOwnerComposedMessage } from "./submitted-request-events";
+import {
+  isOwnerComposedMessage,
+  OWNER_REQUESTS,
+} from "./submitted-request-events";
 import {
   actEndsAtOf,
   CARD_FOLD,
@@ -32,7 +35,7 @@ import {
   withOutcomeOf,
 } from "./submitted-request-state";
 
-// The decisions: a question an agent puts to him, as one card: a title and a question of one line each, the exact
+// A request for the owner is a question an agent puts to him, as one card: a title and a question of one line each, the exact
 // draft he approves when there is one, 2 or 3 options (the recommended one first; older lines hold up to 4), its
 // context folded, a deadline. Append-only, one synchronous line each, outside the lock like a correction: `asked`
 // (`submitOwnerRequest`), his `answered` (`answerSubmittedRequest`, answer-submitted-request.ts: the first wins; his own words alone are his "something else"), the asker's
@@ -235,7 +238,7 @@ export function readSubmittedRequestById(
 /** The stamp of every file the fold reads: a poll whose stamp and clock window are unchanged does no work. */
 const foldStampOf = () =>
   JSON.stringify([
-    readFileStamp(DECISIONS),
+    readFileStamp(OWNER_REQUESTS),
     readFileStamp(MATTER_LOG),
     readFileStamp(CORRECTIONS),
   ]);

@@ -15,7 +15,7 @@ export interface ToolCall {
 /** Every step an action reports as it passes (the wire's `step`; his app's `ActionStepKind`): a card's answer's, an agent start's, a main-session line's kind, a to-do item's or a sign-in's. */
 export type ProgressStep =
   | CardStep
-  | "desk_accepted"
+  | "agent_service_accepted"
   | "session_open"
   | "turn_begun"
   | MainSessionLine["kind"]

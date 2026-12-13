@@ -1,180 +1,180 @@
 {
   "month": {
     "amount": 8.96,
-    "basis": "billed",
+    "basis": "meteredUsageCost",
     "currency": "USD"
   },
   "today": {
     "amount": 0.42,
-    "basis": "billed",
+    "basis": "meteredUsageCost",
     "currency": "USD"
   },
   "days": [
     {
       "day": "2026-11-01",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0.31,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       }
     },
     {
       "day": "2026-11-02",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0.44,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       }
     },
     {
       "day": "2026-11-03",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0.28,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       }
     },
     {
       "day": "2026-11-04",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0.52,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       }
     },
     {
       "day": "2026-11-05",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0.39,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       }
     },
     {
       "day": "2026-11-06",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0.61,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       }
     },
     {
       "day": "2026-11-07",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0.35,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       }
     },
     {
       "day": "2026-11-08",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0.29,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       }
     },
     {
       "day": "2026-11-09",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0.47,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       }
     },
     {
       "day": "2026-11-10",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0.83,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       }
     },
     {
       "day": "2026-11-11",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0.41,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       }
     },
     {
       "day": "2026-11-12",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0.38,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       }
     },
     {
       "day": "2026-11-13",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0.33,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       }
     },
     {
       "day": "2026-11-14",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0.56,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       }
     },
     {
       "day": "2026-11-15",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0.44,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       }
     },
     {
       "day": "2026-11-16",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0.37,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       }
     },
     {
       "day": "2026-11-17",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0.49,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       }
     },
     {
       "day": "2026-11-18",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0.36,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       }
     },
     {
       "day": "2026-11-19",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0.4,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       }
     },
     {
       "day": "2026-11-20",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0.31,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       }
     },
     {
       "day": "2026-11-21",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0.42,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       }
     }
@@ -182,105 +182,105 @@
   "byProvider": [
     {
       "provider": "openrouter",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 4.04,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       },
       "tokens": 9200000,
-      "reported": true
+      "hasCompleteCostData": true
     },
     {
       "provider": "allmodels",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 2.04,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       },
       "tokens": 3100000,
-      "reported": true
+      "hasCompleteCostData": true
     },
     {
       "provider": "elevenlabs",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 1.42,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       },
-      "reported": true
+      "hasCompleteCostData": true
     },
     {
       "provider": "describer",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       },
-      "reported": true
+      "hasCompleteCostData": true
     },
     {
       "provider": "apple",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       },
-      "reported": true
+      "hasCompleteCostData": true
     },
     {
       "provider": "claude",
-      "equivalent": {
+      "estimatedListPriceCost": {
         "amount": 61,
-        "basis": "equivalent",
+        "basis": "estimatedListPriceCost",
         "currency": "USD"
       },
       "tokens": 4100000,
-      "reported": true
+      "hasCompleteCostData": true
     },
     {
       "provider": "codex",
-      "equivalent": {
+      "estimatedListPriceCost": {
         "amount": 17,
-        "basis": "equivalent",
+        "basis": "estimatedListPriceCost",
         "currency": "USD"
       },
       "tokens": 1300000,
-      "reported": true
+      "hasCompleteCostData": true
     },
     {
       "provider": "apify",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0.86,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       },
-      "reported": true
+      "hasCompleteCostData": true
     },
     {
       "provider": "web_search",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0.6,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       },
-      "reported": true
+      "hasCompleteCostData": true
     }
   ],
   "byKind": [
     {
       "kind": "night",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 4.61,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       },
       "tokens": 10400000
     },
     {
       "kind": "daytime",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 1.47,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       },
       "tokens": 1900000
@@ -288,33 +288,33 @@
     {
       "kind": "agents",
       "tokens": 5400000,
-      "equivalent": {
+      "estimatedListPriceCost": {
         "amount": 78,
-        "basis": "equivalent",
+        "basis": "estimatedListPriceCost",
         "currency": "USD"
       }
     },
     {
       "kind": "voice",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 1.42,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       }
     },
     {
       "kind": "web_search",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0.6,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       }
     },
     {
       "kind": "apify",
-      "billed": {
+      "meteredUsageCost": {
         "amount": 0.86,
-        "basis": "billed",
+        "basis": "meteredUsageCost",
         "currency": "USD"
       }
     }
@@ -324,45 +324,45 @@
     {
       "matter": "Kitchen quote, Halden house",
       "id": "matter_000000000001",
-      "equivalent": {
+      "estimatedListPriceCost": {
         "amount": 19,
-        "basis": "equivalent",
+        "basis": "estimatedListPriceCost",
         "currency": "USD"
       },
-      "reported": true,
+      "hasCompleteCostData": true,
       "tokens": 1400000
     },
     {
       "matter": "Table for Mum's 60th",
       "id": "matter_000000000002",
-      "equivalent": {
+      "estimatedListPriceCost": {
         "amount": 12,
-        "basis": "equivalent",
+        "basis": "estimatedListPriceCost",
         "currency": "USD"
       },
-      "reported": true,
+      "hasCompleteCostData": true,
       "tokens": 900000
     },
     {
       "matter": "Passport renewal",
       "id": "matter_000000000004",
-      "equivalent": {
+      "estimatedListPriceCost": {
         "amount": 9,
-        "basis": "equivalent",
+        "basis": "estimatedListPriceCost",
         "currency": "USD"
       },
-      "reported": true,
+      "hasCompleteCostData": true,
       "tokens": 900000
     },
     {
       "matter": "Bookshelf delivery",
       "id": "matter_000000000003",
-      "equivalent": {
+      "estimatedListPriceCost": {
         "amount": 3,
-        "basis": "equivalent",
+        "basis": "estimatedListPriceCost",
         "currency": "USD"
       },
-      "reported": true,
+      "hasCompleteCostData": true,
       "tokens": 200000
     }
   ],

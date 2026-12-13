@@ -52,7 +52,7 @@ export type Cut = z.infer<typeof Cut>;
  * word that it won't be done and is no longer wanted, his Drop; absent, the reason is not said): each is retired as history, by itself; `keep-mine` is a page line that stays as written; `this-is` says a handle or name is a person (everywhere, or only in the one conversation `inConversation` names),
  * `not-this-person` that it is not, `same-person` that two person refs are one (`from` folds into `to`); `reread`
  * says units were read wrong (a fact under the wrong person, say): each is extracted again when its day is next read.
- * `decision-dismissed` is his word that one of Life's own questions (`DISMISSABLE_DECISIONS`) is not worth asking, by its ref
+ * `decision-dismissed` is his word that one of Life's own questions (`DISMISSIBLE_OWNER_REQUESTS`) is not worth asking, by its ref
  * (his "I don't care", tapped or said): it is never asked again (`readRequestsForOwner`); his word only. A name's is `name:<nameKey>`.
  * `matter-reopened` is historical observation restoration, identified by steps (`PINNED`, read only): every `outdated` on them
  * before it is lifted (`outdatedBy`), and a link whose evidence came before it ends nothing (`readMatterRecords`);

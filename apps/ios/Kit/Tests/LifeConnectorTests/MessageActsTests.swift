@@ -216,9 +216,10 @@ private final class Box<T>: @unchecked Sendable {
     // Ben's photo (2) stamped in the same second as his sticker (3), the newest.
     life.paged = { _ in
         try wireText("life/read_messaging_chat_page.json").replacingOccurrences(
-            of: "09:12:00.000Z", with: "09:13:00.400Z")
+            of: "09:12:00.000Z", with: "09:13:00.400Z"
+        ).replacingOccurrences(of: #""state": "unknown""#, with: #""state": "ready""#)
     }
-    // Ben's page never opened: only the list says WhatsApp is ok.
+    // Ben's page never opened: only the list says WhatsApp is ready.
     let store = MessagingStore(api: life, generation: PairingGeneration()) { Date(timeIntervalSince1970: 0) }
     store.pairedLife = { PairedLife(origin: lifeA, generation: 0) }
     store.isOutOfReach = { false }
@@ -249,7 +250,7 @@ private final class Box<T>: @unchecked Sendable {
     let life = FakeLife()
     life.paged = { _ in
         try wireText("life/read_messaging_chat_page.json").replacingOccurrences(
-            of: "\"state\": \"ok\"", with: "\"state\": \"down\"")
+            of: "\"state\": \"unknown\"", with: "\"state\": \"down\"")
     }
     let store = await messaging(life)
     let mine = try message(1)
@@ -297,15 +298,15 @@ extension Array {
     fileprivate var only: Element? { count == 1 ? first : nil }
 }
 
-@Test @MainActor internal func networkReadinessDoesNotChangePermissionToAttemptASend() async throws {
-    for state in ["ok", "connecting", "ready", "down", "signed_out", "future"] {
+@Test @MainActor internal func onlyConnectingAndReadyPermitASendAttempt() async throws {
+    for state in ["unknown", "ok", "connecting", "ready", "down", "signed_out", "future"] {
         let life = FakeLife()
         life.paged = { _ in
             try wireText("life/read_messaging_chat_page.json").replacingOccurrences(
-                of: #""state": "ok""#, with: #""state": "\#(state)""#)
+                of: #""state": "unknown""#, with: #""state": "\#(state)""#)
         }
         let store = await messaging(life)
-        let accepted: Bool = ["ok", "connecting", "ready"].contains(state)
+        let accepted: Bool = ["connecting", "ready"].contains(state)
         #expect(store.canSend(in: .chat(ben), through: "whatsapp") == accepted)
     }
 }

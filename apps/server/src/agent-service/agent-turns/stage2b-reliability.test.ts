@@ -13,7 +13,7 @@ import { clock, HOUR, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { setSettings } from "../../core/settings";
 import {
-  DECISION_ANSWERED,
+  OWNER_REQUEST_ANSWERED,
   ownerRequestCursorOf,
   pollOwnerRequests,
   requestAnswerEventIdOf,
@@ -25,7 +25,7 @@ import {
 } from "../../memory/owner-requests/answer-submitted-request";
 import { withdrawAnswer } from "../../memory/owner-requests/owner-request-after-answer";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
-import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { register, setWait } from "../assignments/assignment-writes";
 import { askAssignment, readQuestion } from "../main-session/main-questions";
@@ -62,8 +62,8 @@ import { markTurnBegun, settleAgentTurn } from "./settle-agent-turn";
 
 afterEach(() => {
   setSystemTime();
-  setSettings({ budget: null, desk: null });
-  rmSync(DECISIONS, { force: true });
+  setSettings({ budget: null, agentService: null });
+  rmSync(OWNER_REQUESTS, { force: true });
 });
 
 const spendingCardInput = (title = "Test bakery spending stop") => ({
@@ -82,7 +82,7 @@ const spendingCardInput = (title = "Test bakery spending stop") => ({
 test("durable askLifeRefOf keys handoffs by durable ask key rather than numeric turn, and Ask Life retries never duplicate handoffs", async () => {
   const t = setup();
   t.agentService.runtimes = { pi: t.fake.runtime };
-  setSettings({ desk: { runtimes: {} } });
+  setSettings({ agentService: { runtimes: {} } });
   const worker = register(t.agentService, {
     brief: "Test worker for bakery quotes",
     runtime: "pi",
@@ -259,7 +259,7 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
   pollAnswers(agentService);
   const v0Row = agentService.db
     .query<{ event_id: string; payload: string }, [string]>(
-      "select event_id, payload from event where assignment_id = ? and name = 'decision.answered'"
+      "select event_id, payload from event where assignment_id = ? and name = 'requestForOwner.answered'"
     )
     .all(s.id);
   expect(v0Row.map((r) => r.event_id)).toEqual([`${card.id}.answered`]);
@@ -277,7 +277,7 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
   expect(requestAnswerEventIdOf(d1)).toBe(`${card.id}.answered#v1`);
   // Public MCP pollOwnerRequests still exposes `${card.id}.answered`.
   const pub = pollOwnerRequests(
-    DECISION_ANSWERED,
+    OWNER_REQUEST_ANSWERED,
     ownerRequestCursorOf(start),
     AGENT_SERVICE_ID
   );
@@ -289,7 +289,7 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
   pollAnswers(agentService);
   const v1Rows = agentService.db
     .query<{ event_id: string; payload: string }, [string]>(
-      "select event_id, payload from event where assignment_id = ? and name = 'decision.answered'"
+      "select event_id, payload from event where assignment_id = ? and name = 'requestForOwner.answered'"
     )
     .all(s.id);
   expect(v1Rows.map((r) => r.event_id)).toEqual([`${card.id}.answered#v1`]);
@@ -310,7 +310,7 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
   pollAnswers(agentService);
   const v2Rows = agentService.db
     .query<{ event_id: string; payload: string }, [string]>(
-      "select event_id, payload from event where assignment_id = ? and name = 'decision.answered'"
+      "select event_id, payload from event where assignment_id = ? and name = 'requestForOwner.answered'"
     )
     .all(s.id);
   expect(v2Rows.map((r) => r.event_id)).toEqual([`${card.id}.answered#v2`]);
@@ -597,7 +597,7 @@ test("stopWithdrawn preserves doneSeen (state === 'seen') delivery after a prior
   await stopWithdrawn(agentService);
   const rows = agentService.db
     .query<{ event_id: string }, [string]>(
-      "select event_id from event where assignment_id = ? and name = 'decision.answered' and consumed_at is null and dropped_at is null"
+      "select event_id from event where assignment_id = ? and name = 'requestForOwner.answered' and consumed_at is null and dropped_at is null"
     )
     .all(s.id);
   expect(rows.map((r) => r.event_id)).toEqual([`${card.id}.answered#v1`]);

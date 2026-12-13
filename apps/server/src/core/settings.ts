@@ -152,7 +152,7 @@ export const Settings = z
      * code, by id: a bug he reports or a feature he asks of Life in Ask Life goes to `ui` when only its look or screens
      * change, else to `core` (`agent-service/t3/life-work.ts`). Left out, the main session hands a bug to the caretaker.
      */
-    desk: z
+    agentService: z
       .object({
         agentPostRepos: z
           .array(z.string().regex(/^[\w.-]+\/[\w.-]+$/))
@@ -374,23 +374,24 @@ export const settings = () => readKeptSettings(SETTINGS);
 export const isServiceOn = (value: unknown, defaultOn: boolean) =>
   value === undefined ? defaultOn : isObject(value) && value.off !== true;
 export const SERVICE_DEFAULTS = {
+  agentService: false,
   backup: false,
   connector: true,
-  desk: false,
 } as const;
-export const isAgentServiceOn = (s: Pick<Settings, "desk">) =>
-  isServiceOn(s.desk, SERVICE_DEFAULTS.desk);
+export const isAgentServiceOn = (s: Pick<Settings, "agentService">) =>
+  isServiceOn(s.agentService, SERVICE_DEFAULTS.agentService);
 export const isBackupOn = (s: Pick<Settings, "backup">) =>
   isServiceOn(s.backup, SERVICE_DEFAULTS.backup);
 export const isConnectorOn = (s: Pick<Settings, "connector">) =>
   isServiceOn(s.connector, SERVICE_DEFAULTS.connector);
 
-/** The Claude Code folder his own agents' Claude sessions live in (`desk.claudeLogin`), else Claude Code's default. */
+/** The Claude Code folder his own agents' Claude sessions live in (`agentService.claudeLogin`), else Claude Code's default. */
 export const agentServiceClaudeHome = () =>
-  settings().desk?.claudeLogin?.configDir ?? CLAUDE_HOME;
+  settings().agentService?.claudeLogin?.configDir ?? CLAUDE_HOME;
 
-/** Whether his Claude app sees the agent service's Claude sessions: only on Claude Code's default login (no `desk.claudeLogin`), the one it reads. */
-export const isUsingOwnerClaudeLogin = () => !settings().desk?.claudeLogin;
+/** Whether his Claude app sees the agent service's Claude sessions: only on Claude Code's default login (no `agentService.claudeLogin`), the one it reads. */
+export const isUsingOwnerClaudeLogin = () =>
+  !settings().agentService?.claudeLogin;
 
 type SettingsInput = z.input<typeof Settings>;
 type SettingsParts = {

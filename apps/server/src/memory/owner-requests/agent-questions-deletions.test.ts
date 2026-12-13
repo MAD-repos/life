@@ -5,7 +5,7 @@ import {
   submitOwnerRequest,
   withdrawRequestsForDeletedSources,
 } from "./submit-owner-request";
-import { DECISIONS } from "./submitted-request-events";
+import { OWNER_REQUESTS } from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
 
 // A card a deletion reaches is withdrawn by Life (docs/glossary.md, "deletion"): nothing is asked from what he deleted.
@@ -29,7 +29,7 @@ const ask = () => ({
 const stateOf = (id: string) =>
   agentQuestionsNow(NOW).find((d) => d.id === id)?.state;
 
-beforeEach(() => rmSync(DECISIONS, { force: true }));
+beforeEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 afterEach(() => setSystemTime());
 
 test("a card a deletion reaches is withdrawn by Life, once: nothing is asked from what he deleted", async () => {

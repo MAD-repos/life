@@ -46,7 +46,7 @@ let wa: ReturnType<typeof fakeMessaging>;
 let im: ReturnType<typeof fakeMessaging>;
 let state: {
   cards: ReturnType<ChatReadDeps["cards"]>;
-  decisions: string;
+  requestsForOwner: string;
   deletions: Deletions;
   handlePictures: Record<string, Record<string, string>>;
   people: ChatPeople;
@@ -70,7 +70,7 @@ const source = (
 const deps: ChatReadDeps = {
   cards: () => state.cards,
   chatPictures: () => state.pictures,
-  decisionsStamp: () => state.decisions,
+  decisionsStamp: () => state.requestsForOwner,
   deletions: () => state.deletions,
   fileTexts: () => new Map(),
   handlePictures: () => state.handlePictures,
@@ -83,7 +83,9 @@ const deps: ChatReadDeps = {
   sources: () => state.sources,
   sync: (after, names) => ({
     moved: after >= state.sync.seq ? [] : state.sync.moved,
-    reach: new Map(names.map((n) => [n, state.reach[n] ?? { state: "ok" }])),
+    reach: new Map(
+      names.map((n) => [n, state.reach[n] ?? { state: "unknown" }])
+    ),
     seq: state.sync.seq,
   }),
 };
@@ -113,7 +115,7 @@ beforeEach(() => {
   im.add(BEN_IM, { at: ago(0, -5), id: "imessage:i1", sender: BEN_IM });
   state = {
     cards: [],
-    decisions: "d0",
+    requestsForOwner: "d0",
     deletions: NO_DELETIONS,
     handlePictures: {},
     people: fakePeople(
@@ -465,7 +467,7 @@ test("chat-list-version-moves-in-place: on an in-place change, a card, the peopl
     "chats" in answer &&
       answer.chats.find((r) => r.ref === chatRefOf("whatsapp", BEN))?.unread
   ).toBe(4);
-  state.decisions = "d1";
+  state.requestsForOwner = "d1";
   const v2 = await versionOf();
   expect(v2).not.toBe(v1);
   state.peopleStamp = "s1";
@@ -570,7 +572,7 @@ test("chat-fold-rekeys-drifted-chat: a draft to a `@lid` chat moves to its phone
   const drafts = (a: ChatListAnswer) =>
     ("chats" in a ? a.chats : []).map((x) => [
       x.ref,
-      x.draft?.decision ?? null,
+      x.draft?.requestForOwner ?? null,
     ]);
   expect(drafts(await list({}))).toEqual([
     [chatRefOf("whatsapp", LID), "dec_000000000009"],
@@ -675,8 +677,8 @@ test("an open card shows as its chat's draft", async () => {
       answer.chats.find((r) => r.ref === chatRefOf("whatsapp", ANA))?.draft
   ).toEqual({
     by: "agent",
-    decision: "dec_000000000001",
     preview: "See you at 8",
+    requestForOwner: "dec_000000000001",
   });
 });
 

@@ -72,38 +72,33 @@ export const LIFE_STATE_DIR = real(
     ? join(OWNER_DATA_DIR, "state")
     : (process.env.LIFE_STATE_DIR ?? join(LIFE_CODE_DIR, "derived"))
 );
+const stateFile = (name: string): string => join(LIFE_STATE_DIR, name);
+const agentServicePath = (name: string): string =>
+  join(LIFE_STATE_DIR, "agent-service", name);
 /** The agent service's store (`apps/server/src/agent-service/`): his registered agents, their waits, turns and queued events. Host reads it read-only. */
-export const AGENT_SERVICE_STORE = join(LIFE_STATE_DIR, "desk", "desk.sqlite");
+export const AGENT_SERVICE_STORE = agentServicePath("agent-service.sqlite");
 /** Why the agent service's helper last parked: the store step's error and when (`agent-service.ts`); the Agents card reads it against the helper's start. */
-export const AGENT_SERVICE_PARKED = join(LIFE_STATE_DIR, "desk", "parked.json");
+export const AGENT_SERVICE_PARKED = agentServicePath("parked.json");
 /** Chat changes (`host/messaging/chat-changes.ts`): `chat-sync`'s one file of `chat.changed` facts; rebuildable, never exported. */
-export const CHAT_CHANGES = join(LIFE_STATE_DIR, "chat-changes.sqlite");
+export const CHAT_CHANGES = stateFile("chat-changes.sqlite");
 /** Rewritten by `chat-sync` after each commit to `CHAT_CHANGES`: the held poll's signal (a watch never hears SQLite's WAL). No content. */
-export const CHAT_CHANGES_WRITTEN = join(LIFE_STATE_DIR, "chat-changes.stamp");
+export const CHAT_CHANGES_WRITTEN = stateFile("chat-changes.stamp");
 /** Quick suggestions (`host/messaging/quick-suggestions.ts`): one file per chat state, written once whole, swept after 14 days; rebuildable, never exported. */
 export const QUICK_SUGGESTIONS = join(LIFE_STATE_DIR, "quick-suggestions");
 /** The suggestion pushes, by `pushId`: written by `chat-sync` alone (`host/messaging/suggestion-sync.ts`), read by the gateway; never exported. */
-export const SUGGESTION_PUSHES = join(LIFE_STATE_DIR, "suggestion-pushes.json");
+export const SUGGESTION_PUSHES = stateFile("suggestion-pushes.json");
 /** The chats his phone has open now: `{<chat ref>: <until ms>}`, a 60 s lease each `read_messaging_chat_page {watch: true}` takes (`host/messaging/chat-leases.ts`, the gateway its one writer), read by `chat-sync` for iMessage typing. Rebuildable. */
-export const CHAT_LEASES = join(LIFE_STATE_DIR, "chat-leases.json");
+export const CHAT_LEASES = stateFile("chat-leases.json");
 /** Agents' acts beyond reading, one line each (`core/agent-acts.ts`). */
-export const AGENT_ACTS = join(LIFE_STATE_DIR, "desk", "agent-acts.jsonl");
+export const AGENT_ACTS = agentServicePath("agent-acts.jsonl");
 /** Where an agent started with no folder runs: a folder of its own, `<agt_…>`, made by the agent service. */
-export const AGENT_SERVICE_AGENT_FOLDERS = join(
-  LIFE_STATE_DIR,
-  "desk",
-  "agents"
-);
+export const AGENT_SERVICE_AGENT_FOLDERS = agentServicePath("agents");
 /** A coding agent's own git worktree of its project's repo, on any runtime, `<agt_…>` (`agent-service/t3/coding-worktree.ts`): where its sessions run, never his checkout. */
-export const AGENT_SERVICE_WORKTREES = join(
-  LIFE_STATE_DIR,
-  "desk",
-  "worktrees"
-);
+export const AGENT_SERVICE_WORKTREES = agentServicePath("worktrees");
 /** One-off projects' work folders, `<id>/` each with its own repo: where its agent's sessions run, made when it registers, kept after it ends (the owner, 28 Nov 2026: outside his agents repo). */
 export const PROJECT_WORK_FOLDERS = join(LIFE_STATE_DIR, "projects");
 /** Where the agent service's pi keeps its sessions (`sessions/`) and its agent folder (`agent-service/runtimes/pi/pi-runtime.ts`). */
-export const PI_DIR = join(LIFE_STATE_DIR, "desk", "pi");
+export const PI_DIR = agentServicePath("pi");
 /** Where `imessage-cli` is unpacked once he turns iMessage automation on, and keeps its own state. */
 export const IMESSAGE_CLI_DIR = join(LIFE_STATE_DIR, "imessage-cli");
 // ponytail: each run leaves its ~24 KB copy for the OS to clear (an exit hook doesn't fire under bun test); delete

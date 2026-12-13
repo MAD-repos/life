@@ -60,7 +60,7 @@ export const runNightlyMatterSweep = async (now: Date) => {
   await sweepMatters({ now, readers: hostObserverReaders(now) }).catch(
     (e: Error) => log("run.error", { ...errorOf(e), step: "matter.sweep" })
   );
-  if (!isOn("desk")) {
+  if (!isOn("agentService")) {
     recordInboxDelivered(now);
   }
 };

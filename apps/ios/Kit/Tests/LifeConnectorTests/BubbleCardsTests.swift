@@ -1,3 +1,4 @@
+@testable import LifeCache
 @testable import LifeThreadState
 @testable import LifeTransport
 @testable import LifeWire
@@ -13,7 +14,7 @@ private let at = Date(timeIntervalSince1970: 1_800_000_000)
 private func inboxCard(_ ref: String) throws -> RequestForOwner {
     let inbox = try JSONDecoder.wire.decode(
         Inbox.self, from: Data(wireText("life/read_pending_owner_requests.json").utf8))
-    return try #require(inbox.decisions.first { $0.ref == ref })
+    return try #require(inbox.requestsForOwner.first { $0.ref == ref })
 }
 
 /// Case `bubbles-card-shown-whole`: the server's bubbles card decodes with every bubble and no `text`; its notification

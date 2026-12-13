@@ -52,10 +52,10 @@ const agentService = Bun.serve({
   port: 0,
 });
 const url = `http://127.0.0.1:${agentService.port}/main-session`;
-setSettings({ desk: { runtimes: {} } });
+setSettings({ agentService: { runtimes: {} } });
 afterAll(() => {
   agentService.stop(true);
-  setSettings({ desk: null });
+  setSettings({ agentService: null });
 });
 
 test("his words go to the agent service with his key and screen; each streamed line is reported, and the call ends on the answer", async () => {
@@ -88,7 +88,7 @@ test("no words is his presence; an agent service that is off, ends with no answe
   expect(
     await askLifeMainSession({ words: "silent" }, () => undefined, url)
   ).toEqual({
-    code: "desk_unreachable",
+    code: "agent_service_unreachable",
     kind: "error",
     what: "Life’s agent service ended with no answer.",
   });
@@ -97,17 +97,20 @@ test("no words is his presence; an agent service that is off, ends with no answe
     () => undefined,
     "http://127.0.0.1:9/main-session"
   );
-  expect(gone).toMatchObject({ code: "desk_unreachable", kind: "error" });
+  expect(gone).toMatchObject({
+    code: "agent_service_unreachable",
+    kind: "error",
+  });
   expect((gone as { what: string }).what).toStartWith(
     "Life’s agent service can't be reached"
   );
-  setSettings({ desk: null });
+  setSettings({ agentService: null });
   expect(
     await askLifeMainSession({ words: "Hello" }, () => undefined, url)
   ).toEqual({
-    code: "desk_off",
+    code: "agent_service_off",
     kind: "error",
-    what: "Run agents is off (settings: desk)",
+    what: "Run agents is off (settings: agentService)",
   });
-  setSettings({ desk: { runtimes: {} } });
+  setSettings({ agentService: { runtimes: {} } });
 });

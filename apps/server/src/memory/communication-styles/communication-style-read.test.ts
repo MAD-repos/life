@@ -12,7 +12,7 @@ import { bubbleDigestsOf, cursorAt } from "../asks/draft";
 import { typedRequestOf } from "../owner-requests/request-submission";
 import { submitOwnerRequest } from "../owner-requests/submit-owner-request";
 import type { SubmittedRequestForOwner } from "../owner-requests/submitted-request-events";
-import { DECISIONS } from "../owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../owner-requests/submitted-request-events";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the drafts Life sent
 import * as agentQuestions from "../owner-requests/submitted-requests";
 import { chatRefOf } from "../refs/refs";
@@ -41,7 +41,7 @@ const SENT = { sentDrafts: (now?: Date) => agentQuestions.sentDraftsNow(now) };
 // takes, the want a read leaves, the refusal of an agent's draft without the style's digest, and what teaches a style.
 
 const NOW = new Date("2026-12-09T09:00:00.000Z");
-const DECISION_ID = /^dec_/;
+const OWNER_REQUEST_ID = /^dec_/;
 const MAIL_STYLE_FILE = /\/mail-[0-9a-f]{8}\.json$/;
 const DIGEST = /^[0-9a-f]{12}$/;
 const GROUP = "120363@g.us";
@@ -108,7 +108,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   rmSync(STYLE_WANTS, { force: true });
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   rmSync(COMMUNICATION_STYLES, { force: true, recursive: true });
 });
 
@@ -208,7 +208,9 @@ test("drafts-always-styled: a group and an unpaged 1:1 take a chat style, a page
   await refused.catch((e: Error) =>
     expect(e.message).not.toContain(style.digest)
   );
-  expect((await ask({ styleDigest: style.digest })).id).toMatch(DECISION_ID);
+  expect((await ask({ styleDigest: style.digest })).id).toMatch(
+    OWNER_REQUEST_ID
+  );
 
   // The main session asking as the owner carries it too; only his typed card is exempt (`typed`).
   await expect(
@@ -227,7 +229,7 @@ test("drafts-always-styled: a group and an unpaged 1:1 take a chat style, a page
     intoChat(GROUP),
     { seenUpTo: cursorAt(NOW), typed: true }
   );
-  expect(typed.id).toMatch(DECISION_ID);
+  expect(typed.id).toMatch(OWNER_REQUEST_ID);
 });
 
 test("drafts-always-styled: a read over a read-only styles folder writes nothing there, and only appends its want", async () => {

@@ -54,7 +54,10 @@ export interface HostPlatform {
     stop: typeof import("./launchd-mac").stopRunning
   ) => Promise<void>;
   supervise: (runWindows: () => Promise<number>) => Promise<number>;
-  supervised: (host: { desk: boolean; hasVoiceKey: boolean }) => string[][];
+  supervised: (host: {
+    agentService: boolean;
+    hasVoiceKey: boolean;
+  }) => string[][];
   voiceExecutable: string;
   windows: boolean;
   words: (text: string) => string;

@@ -8,7 +8,7 @@ import { asDataOf } from "../../core/data-tag";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { rateSubmittedRequest } from "../../memory/owner-requests/owner-request-after-answer";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
-import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { seeding } from "../test-support/test-agent-service";
 import { marksLinesOf } from "./packet-records";
@@ -18,7 +18,7 @@ import { marksLinesOf } from "./packet-records";
 const NOW = new Date("2026-11-18T09:00:00.000Z");
 const at = (h: number) => new Date(NOW.getTime() + h * 3_600_000);
 
-beforeEach(() => rmSync(DECISIONS, { force: true }));
+beforeEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 
 test("his mark on an assignment's card reaches its next turn once, and a mark taken back says so", async () => {
   const db = openAgentServiceStore(
@@ -29,7 +29,7 @@ test("his mark on an assignment's card reaches its next turn once, and a mark ta
     [NOW.toISOString(), at(48).toISOString()]
   );
   const { id } = await submitOwnerRequest(
-    "desk",
+    "agent_service",
     {
       agent: "agt_0123456789ab",
       ask: "Pick a day for the plumber",
@@ -47,7 +47,7 @@ test("his mark on an assignment's card reaches its next turn once, and a mark ta
     NOW
   );
   seeding(db).run(
-    "insert into decision_owner (decision_id, assignment_id) values (?, 'asg_a')",
+    "insert into request_owner (request_id, assignment_id) values (?, 'asg_a')",
     [id]
   );
   await answerSubmittedRequest(id, ["tue"], undefined, {

@@ -53,9 +53,9 @@ export interface SpendingSum {
 }
 export interface ProviderSpending extends SpendingSum {
   basis: Basis;
-  provider: SpendProvider;
   /** False when one of its spends came without its amount: its sums are a floor. */
-  reported: boolean;
+  hasCompleteCostData: boolean;
+  provider: SpendProvider;
 }
 export interface KindSpending extends SpendingSum {
   kind: SpendKind;
@@ -75,7 +75,7 @@ const NO_SUM: SpendingSum = {
   tokens: 0,
 };
 const sumOf = (a: SpendingSum, s: Spend): SpendingSum => ({
-  billedUsd: a.billedUsd + (s.basis === "billed" ? (s.usd ?? 0) : 0),
+  billedUsd: a.billedUsd + (s.basis === "meteredUsageCost" ? (s.usd ?? 0) : 0),
   calls: a.calls + s.calls,
   equivalentUsd: a.equivalentUsd + (s.equivalentUsd ?? 0),
   tokens: a.tokens + (s.tokens ? s.tokens.input + s.tokens.output : 0),
@@ -89,9 +89,10 @@ export function spendingOf(spends: Spend[]) {
     const p = providers.get(s.provider);
     providers.set(s.provider, {
       ...sumOf(p ?? NO_SUM, s),
-      basis: p?.basis === "billed" ? "billed" : s.basis,
+      basis: p?.basis === "meteredUsageCost" ? "meteredUsageCost" : s.basis,
+      hasCompleteCostData:
+        (p?.hasCompleteCostData ?? true) && s.hasCompleteCostData,
       provider: s.provider,
-      reported: (p?.reported ?? true) && s.reported,
     });
     kinds.set(s.kind, {
       ...sumOf(kinds.get(s.kind) ?? NO_SUM, s),
@@ -313,7 +314,10 @@ export async function spendGuard(engine?: Engine, today = dayNow()) {
     : [];
   const spent =
     (month?.spent ?? 0) +
-    live.reduce((sum, s) => sum + (s.basis === "billed" ? (s.usd ?? 0) : 0), 0);
+    live.reduce(
+      (sum, s) => sum + (s.basis === "meteredUsageCost" ? (s.usd ?? 0) : 0),
+      0
+    );
   if (month && spent >= month.monthly) {
     throw new Error(
       `this month's amount is spent: $${spent.toFixed(2)} of $${month.monthly}`

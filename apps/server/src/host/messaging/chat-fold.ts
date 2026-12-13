@@ -13,8 +13,8 @@ import {
 } from "../../memory/identity/party";
 import { openCardsByChat } from "../../memory/owner-requests/draft-contest";
 import {
-  DECISIONS,
   eventIdsOf,
+  OWNER_REQUESTS,
 } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPeopleStamp } from "../../memory/people/people-stamp";
@@ -138,7 +138,7 @@ export const chatReadDepsNow: ChatReadDeps = {
   cards: () =>
     agentQuestionsNow(clock(), { includeOwnerComposedMessages: true }),
   chatPictures: readChatPictureIndex,
-  decisionsStamp: () => JSON.stringify(readFileStamp(DECISIONS) ?? null),
+  decisionsStamp: () => JSON.stringify(readFileStamp(OWNER_REQUESTS) ?? null),
   deletions: () => deletionsNow(),
   fileTexts: readFiles,
   handlePictures: readHandlePictureIndex,

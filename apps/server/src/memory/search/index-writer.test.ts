@@ -27,7 +27,7 @@ import { TRUTH } from "../identity/read-truth";
 import { readObservationById } from "../index/memory-reads";
 import { readUnitQuoteDaysIndexed } from "../index/memory-store";
 import { ICON_PICKS } from "../ledger/icon-picks";
-import { DECISIONS } from "../owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../owner-requests/submitted-request-events";
 import {
   APPOINTMENTS,
   CORRECTIONS,
@@ -63,7 +63,7 @@ test("incremental reindex returns false when unchanged and ignores non-indexed l
     // Case index-1-files-self-trigger & non-indexed ledgers never trigger reindex work.
     for (const nonIndexed of [
       FILES,
-      DECISIONS,
+      OWNER_REQUESTS,
       PUBLICATIONS,
       APPOINTMENTS,
       ICON_PICKS,
@@ -79,7 +79,7 @@ test("incremental reindex returns false when unchanged and ignores non-indexed l
     // Search never acknowledges the full voice-unit resync owed to truth edits.
     expect(hasTruthChanged()).toBe(true);
   } finally {
-    rmSync(DECISIONS, { force: true });
+    rmSync(OWNER_REQUESTS, { force: true });
     rmSync(PUBLICATIONS, { force: true });
     rmSync(APPOINTMENTS, { force: true });
     rmSync(ICON_PICKS, { force: true });

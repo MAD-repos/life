@@ -17,7 +17,10 @@ import {
   submitOwnerRequest,
   withdrawRequestsForDeletedSources,
 } from "./submit-owner-request";
-import { DECISIONS, DECISIONS_VERSION } from "./submitted-request-events";
+import {
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
+} from "./submitted-request-events";
 import { CARD_FOLD } from "./submitted-request-state";
 import {
   readOpenSubmittedRequests,
@@ -44,7 +47,7 @@ const ask = (n: number) => ({
   title: `Job ${n}`,
 });
 
-beforeEach(() => rmSync(DECISIONS, { force: true }));
+beforeEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 afterAll(() => reads.mockRestore());
 
 test("decisions-poll-work: unchanged polls read the closure once; a line or a clock boundary reads it again", async () => {
@@ -80,7 +83,7 @@ describe("card-poll-read-budget", () => {
     to: "Mai Tran",
   };
   const line = (o: object): string =>
-    `${JSON.stringify({ schemaVersion: DECISIONS_VERSION, ...o })}\n`;
+    `${JSON.stringify({ schemaVersion: OWNER_REQUESTS_VERSION, ...o })}\n`;
   const asked = (id: string): string =>
     line({
       ...ask(1),
@@ -92,12 +95,12 @@ describe("card-poll-read-budget", () => {
     });
   /** Cards read, rows of the card index and records decoded to read the open card, with `history` settled cards before it in its chat. */
   const readsWith = async (history: number): Promise<number[]> => {
-    await rm(DECISIONS, { force: true });
+    await rm(OWNER_REQUESTS, { force: true });
     const old = Array.from({ length: history }, (_, i) => {
       const id = `dec_${i.toString(hex).padStart(idDigits, "0")}`;
       return `${asked(id)}${line({ at: NOW.toISOString(), id, kind: "withdrawn", why: "old" })}`;
     });
-    await appendFile(DECISIONS, `${old.join("")}${asked(openId)}`);
+    await appendFile(OWNER_REQUESTS, `${old.join("")}${asked(openId)}`);
     // The index caught up first: what is counted is the poll's read, not the mirror's catch-up.
     store.readUnsettledRequestIds(CARD_FOLD);
     let read: string[] = [];

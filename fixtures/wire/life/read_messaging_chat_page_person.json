@@ -63,7 +63,7 @@
     ],
     "name": "Ben",
     "networkReach": {
-      "state": "ok"
+      "state": "unknown"
     },
     "open": null,
     "person": "person:ben",

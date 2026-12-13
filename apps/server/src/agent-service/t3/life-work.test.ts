@@ -142,11 +142,11 @@ test("an ask handed before a restart is never handed again after it", async () =
 
 test("through the agent tool server: the main session alone, on his own words, sends it once per ask", async () => {
   const { dir, sends } = fakeT3();
-  const was = { desk: settings().desk, path: process.env.PATH };
+  const was = { agentService: settings().agentService, path: process.env.PATH };
   process.env.PATH = `${dir}:${process.env.PATH}`;
   // His own Life: a second Life never offers it (`readLifeWork`).
   const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
-  setSettings({ desk: { lifeWork: WORK, runtimes: {} } });
+  setSettings({ agentService: { lifeWork: WORK, runtimes: {} } });
   try {
     const t = setup();
     t.agentService.runtimes = { pi: t.fake.runtime };
@@ -202,7 +202,7 @@ test("through the agent tool server: the main session alone, on his own words, s
   } finally {
     own.mockRestore();
     process.env.PATH = was.path;
-    setSettings({ desk: was.desk ?? null });
+    setSettings({ agentService: was.agentService ?? null });
   }
 });
 
@@ -210,10 +210,10 @@ test("through the agent tool server: the main session alone, on his own words, s
 // any piece of that string passed as his words, so a card's title could stand as his word for an act.
 test("told about a card, its title never passes as his words; his own words do", async () => {
   const { dir, sends } = fakeT3();
-  const was = { desk: settings().desk, path: process.env.PATH };
+  const was = { agentService: settings().agentService, path: process.env.PATH };
   process.env.PATH = `${dir}:${process.env.PATH}`;
   const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
-  setSettings({ desk: { lifeWork: WORK, runtimes: {} } });
+  setSettings({ agentService: { lifeWork: WORK, runtimes: {} } });
   try {
     const t = setup();
     t.agentService.runtimes = { pi: t.fake.runtime };
@@ -251,6 +251,6 @@ test("told about a card, its title never passes as his words; his own words do",
   } finally {
     own.mockRestore();
     process.env.PATH = was.path;
-    setSettings({ desk: was.desk ?? null });
+    setSettings({ agentService: was.agentService ?? null });
   }
 });

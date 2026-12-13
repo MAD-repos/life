@@ -23,7 +23,7 @@ extension RequestThreadItem {
     /// `card`: the card as he answered it, once Life's read gives only its closed copy.
     public func ended(now: Date, card: RequestForOwner? = nil) -> Ended? {
         guard state == .settled, closed?.sent == nil else { return nil }
-        let picked = ((decision ?? card)?.options ?? closed?.options)?.first {
+        let picked = ((requestForOwner ?? card)?.options ?? closed?.options)?.first {
             closed?.answer?.options.contains($0.id) == true
         }
         return Ended(

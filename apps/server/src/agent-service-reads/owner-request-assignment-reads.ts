@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-// Batched decision-owner lookups over `decision_owner` (and legacy first-assignment fallback).
+// Batched decision-owner lookups over `request_owner` (and legacy first-assignment fallback).
 
 export interface RequestAssignmentLookup {
   agent?: string;
@@ -31,7 +31,7 @@ function firstAssignmentsOf(
 
 /**
  * Resolves the owning assignment id for each card in `cards` that has an `agent`, in at most two SQL queries:
- * 1) one batched lookup in `decision_owner`, falling back to `d.assignment`,
+ * 1) one batched lookup in `request_owner`, falling back to `d.assignment`,
  * 2) one batched fallback lookup of each remaining legacy agent's first assignment.
  */
 export function requestAssignmentsOf(
@@ -46,11 +46,11 @@ export function requestAssignmentsOf(
   const ids = [...new Set(agentCards.map((d) => d.id))];
   const stored = new Map(
     db
-      .query<{ assignment_id: string; decision_id: string }, [string]>(
-        "select decision_id, assignment_id from decision_owner where decision_id in (select value from json_each(?))"
+      .query<{ assignment_id: string; request_id: string }, [string]>(
+        "select request_id, assignment_id from request_owner where request_id in (select value from json_each(?))"
       )
       .all(JSON.stringify(ids))
-      .map((row) => [row.decision_id, row.assignment_id] as const)
+      .map((row) => [row.request_id, row.assignment_id] as const)
   );
   const missingAgents = new Set<string>();
   for (const d of agentCards) {
@@ -90,15 +90,15 @@ export function openAssignmentAgentsOf(
   );
 }
 
-/** The `decision_owner` rows of assignments `ids` (`decision_owner_by_assignment`): the cards each asked, settled ones too. */
+/** The `request_owner` rows of assignments `ids` (`request_owner_by_assignment`): the cards each asked, settled ones too. */
 export const ownedRequestsOf = (
   db: Database,
   ids: readonly string[]
-): { assignmentId: string; decisionId: string }[] =>
+): { assignmentId: string; requestId: string }[] =>
   ids.length === 0
     ? []
     : db
-        .query<{ assignmentId: string; decisionId: string }, [string]>(
-          "select decision_id as decisionId, assignment_id as assignmentId from decision_owner where assignment_id in (select value from json_each(?))"
+        .query<{ assignmentId: string; requestId: string }, [string]>(
+          "select request_id as requestId, assignment_id as assignmentId from request_owner where assignment_id in (select value from json_each(?))"
         )
         .all(JSON.stringify(ids));

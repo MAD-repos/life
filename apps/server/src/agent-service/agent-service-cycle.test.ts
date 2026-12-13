@@ -20,7 +20,7 @@ import {
   writeSettings,
 } from "../core/settings";
 import { crashCard, TICK_STEP } from "../host/status/crash-card";
-import { DECISIONS } from "../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../memory/owner-requests/submitted-request-events";
 import { scriptedWatch } from "../test-data/file-trigger-test-watch";
 import {
   runPhases,
@@ -29,7 +29,7 @@ import {
   tickOnWrites,
 } from "./agent-service-cycle";
 
-// Regression case: desk-ticks-on-his-answer. His answer started its turn only at the clock's next tick (p50 4 s).
+// Regression case: agent-service-ticks-on-his-answer. His answer started its turn only at the clock's next tick (p50 4 s).
 
 const stops: (() => void)[] = [];
 
@@ -57,7 +57,7 @@ afterEach(() => {
 /** The agent service's input events are scripted; real-watch delivery is covered in file-trigger.test.ts. */
 async function started(clock = { at: 0 }) {
   const watch = scriptedWatch();
-  const dir = mkdtempSync(join(tmpdir(), "desk-ticks-"));
+  const dir = mkdtempSync(join(tmpdir(), "agent-service-ticks-"));
   const ticks: boolean[] = [];
   let next = Promise.withResolvers<void>();
   stops.push(
@@ -75,14 +75,14 @@ async function started(clock = { at: 0 }) {
   await next.promise;
   const answer = async () => {
     next = Promise.withResolvers<void>();
-    appendFileSync(join(dir, basename(DECISIONS)), "{}\n");
-    watch.hear(basename(DECISIONS));
+    appendFileSync(join(dir, basename(OWNER_REQUESTS)), "{}\n");
+    watch.hear(basename(OWNER_REQUESTS));
     await next.promise;
   };
   return { answer, ticks, watch };
 }
 
-test("desk-ticks-on-his-answer: his answer written to decisions ticks the agent service at once, not at the clock", async () => {
+test("agent-service-ticks-on-his-answer: his answer written to the request log ticks the agent service at once, not at the clock", async () => {
   const { answer, ticks } = await started();
   expect(ticks).toEqual([true]);
   await answer();
@@ -97,7 +97,7 @@ test("a file that is none of its inputs ticks nothing", async () => {
   expect(ticks).toEqual([true]);
 });
 
-test("desk-poll-clock-after-input: the messages' poll is due by time since the last poll, whatever woke the tick", async () => {
+test("agent-service-poll-clock-after-input: the messages' poll is due by time since the last poll, whatever woke the tick", async () => {
   const clock = { at: 0 };
   const { answer, ticks } = await started(clock);
   await answer();
@@ -107,7 +107,7 @@ test("desk-poll-clock-after-input: the messages' poll is due by time since the l
   expect(ticks).toEqual([true, false, true, false]);
 });
 
-test("desk-tick-step-throws: a step that throws is logged once and the rest still run; a failing guard runs nothing after it", async () => {
+test("agent-service-tick-step-throws: a step that throws is logged once and the rest still run; a failing guard runs nothing after it", async () => {
   const errors = () =>
     logEvents<{ at: string; kind: string; step: string }>(
       logFileOf(lifeClock().toISOString()),
@@ -146,7 +146,7 @@ test("desk-tick-step-throws: a step that throws is logged once and the rest stil
   expect(
     logEvents<{ step: string }>(
       logFileOf(lifeClock().toISOString()),
-      "desk.step_recovered"
+      "agent-service.step_recovered"
     ).map((e) => e.step)
   ).toContain(`${TICK_STEP}test_boom`);
   // His Stop (`applyAgentChanges`) failing wakes no agent he may have stopped: the tick ends there.
@@ -173,7 +173,7 @@ test("desk-tick-step-throws: a step that throws is logged once and the rest stil
   expect(woken).toEqual([]);
 });
 
-test("desk-tick-step-fails-past-midnight: a step failing with the same error past UTC midnight logs once more, in the new day's log", async () => {
+test("agent-service-tick-step-fails-past-midnight: a step failing with the same error past UTC midnight logs once more, in the new day's log", async () => {
   const errorsOn = (day: string) =>
     logEvents<{ step: string }>(logFileOf(day), "run.error").filter(
       (e) => e.step === `${TICK_STEP}test_midnight`
@@ -241,7 +241,7 @@ describe("the tick's phase table", () => {
 test("settings-switches-preserve-config: a paused agent service tick never reads or dispatches work", async () => {
   const before = readSettings();
   try {
-    setSettings({ desk: { ...before.desk, off: true } });
+    setSettings({ agentService: { ...before.agentService, off: true } });
     let reads = 0;
     await tickIfOn({
       get db(): never {

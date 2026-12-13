@@ -11,8 +11,8 @@ import type { ListenedSource } from "../../events/events";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import {
-  DECISIONS,
-  DECISIONS_VERSION,
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
   SendFailed,
   Sent,
 } from "../../memory/owner-requests/submitted-request-events";
@@ -128,7 +128,7 @@ test("a draft sent by Life never double-wakes the assignment that owns its card 
       title,
     });
     seeding(agentService.db).run(
-      "insert into decision_owner (decision_id, assignment_id) values (?, ?)",
+      "insert into request_owner (request_id, assignment_id) values (?, ?)",
       [asked.id, senderAsg]
     );
     await answerSubmittedRequest(asked.id, ["send"]);
@@ -136,7 +136,7 @@ test("a draft sent by Life never double-wakes the assignment that owns its card 
   };
   const card = await askAndAnswer("Send the file to Ana");
   const mailCard = await askAndAnswer("Mail the contract to Ana");
-  appendJsonl(DECISIONS, Sent, [
+  appendJsonl(OWNER_REQUESTS, Sent, [
     {
       // The assignment's opening instant in another offset: compare instants, not ISO strings.
       at: "2026-11-18T01:00:00-08:00",
@@ -144,11 +144,11 @@ test("a draft sent by Life never double-wakes the assignment that owns its card 
       id: card.id,
       kind: "sent",
       moreEventIds: ["whatsapp:card-send-1-text"],
-      schemaVersion: DECISIONS_VERSION,
+      schemaVersion: OWNER_REQUESTS_VERSION,
     },
   ]);
   // The mail went half: its line is a failure that keeps the id of what went, heard as his own send all the same.
-  appendJsonl(DECISIONS, SendFailed, [
+  appendJsonl(OWNER_REQUESTS, SendFailed, [
     {
       at: clock().toISOString(),
       error:
@@ -156,7 +156,7 @@ test("a draft sent by Life never double-wakes the assignment that owns its card 
       eventId: "gmail:g-msg-42",
       id: mailCard.id,
       kind: "send-failed",
-      schemaVersion: DECISIONS_VERSION,
+      schemaVersion: OWNER_REQUESTS_VERSION,
     },
   ]);
 
@@ -195,7 +195,7 @@ test("a draft sent by Life never double-wakes the assignment that owns its card 
   });
   await pollMessages(agentService, readPeopleOnce());
 
-  // Sender already got decision.answered for this card, so neither sent draft wakes it again.
+  // Sender already got requestForOwner.answered for this card, so neither sent draft wakes it again.
   expect(queuedEvents(agentService.db, senderAsg)).toEqual([]);
   // A different agent watching Ana still wakes on all sent parts.
   expect(

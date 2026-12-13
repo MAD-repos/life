@@ -70,7 +70,7 @@ test("his standing intention opens one assignment of the worker, anchored on it,
   expect(intentions()).toHaveLength(1);
 });
 
-test("an intention's card is its assignment's by decision_owner, on the matter holding its intention, and adds no anchor", async () => {
+test("an intention's card is its assignment's by request_owner, on the matter holding its intention, and adds no anchor", async () => {
   const t = setup();
   t.agentService.runtimes = { claude: t.fake.runtime };
   register(t.agentService, {

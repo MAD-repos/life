@@ -7,9 +7,9 @@ const PROJECTS = join(homedir(), ".claude", "projects");
 const NAMED_IN_FULL = 200;
 /** The slug of a second Life's agents folder under `state`. */
 const slugOf = (state: string) =>
-  join(state, "desk/agents").replace(/[^A-Za-z0-9]/g, "-");
+  join(state, "agent-service/agents").replace(/[^A-Za-z0-9]/g, "-");
 
-/** Whether an agent's folder under `state` (`desk/agents/agt_` and 12 hex) is named in full, so its transcripts can be found. */
+/** Whether an agent's folder under `state` (`agent-service/agents/agt_` and 12 hex) is named in full, so its transcripts can be found. */
 export const isTranscriptFolderNamedInFull = (state: string) =>
   `${slugOf(state)}-agt-000000000000`.length <= NAMED_IN_FULL;
 

@@ -32,8 +32,8 @@ test("a corrupt settings file throws instead of switching engine; a missing one 
 test("settings-refuses-retired-keys / asks-answerer-retired: a retired key refuses the whole settings file", () => {
   const dir = mkdtempSync(join(tmpdir(), "life-settings-"));
   for (const [i, retired] of [
-    { desk: { asksAnsweredBy: "t3-test", runtimes: {} } },
-    { desk: { handOut: { aDay: 3, cardsWaiting: 5 } } },
+    { agentService: { asksAnsweredBy: "t3-test", runtimes: {} } },
+    { agentService: { handOut: { aDay: 3, cardsWaiting: 5 } } },
     { personal: { personas: {}, relationshipReads: {} } },
     { voice: { backups: true, speakers: false } },
     { agents: {} },
@@ -101,7 +101,11 @@ test("the renamed settings parse, and the old names are refused", () => {
 
 test("a malformed file is refused: a non-object part", () => {
   const dir = mkdtempSync(join(tmpdir(), "life-settings-"));
-  for (const [i, bad] of [{ desk: true }, { personal: [] }, []].entries()) {
+  for (const [i, bad] of [
+    { agentService: true },
+    { personal: [] },
+    [],
+  ].entries()) {
     const path = join(dir, `${i}.json`);
     writeFileSync(path, JSON.stringify(bad));
     expect(() => readSettings(path)).toThrow();

@@ -533,7 +533,6 @@ test("the chat page's wire: what a chat takes from its send path, and its open c
     bubbles: ["Perfect, see you there"],
     by: "agent",
     cardVersion: expect.stringMatching(CARD_VERSION_HEX),
-    decision: "dec_000000000001",
     matter: "mat_000000000001",
     notSent: null,
     onMessage: id("2"),
@@ -543,6 +542,7 @@ test("the chat page's wire: what a chat takes from its send path, and its open c
     ],
     reaction: null,
     remainderOf: null,
+    requestForOwner: "dec_000000000001",
     translations: null,
   });
   expectWire("read_messaging_chat_page_draft", steadyTokens(page));
@@ -585,7 +585,6 @@ test("multi-bubble-remainder-never-resends: the page's draft names a remainder c
     );
     expect(page.draft).toMatchObject({
       bubbles: ["On my way", "5 min"],
-      decision: "dec_00000000000b",
       notSent: "Ben wrote since",
       // A remainder card is in no `read_life_conversation`: its answers come with it.
       options: [
@@ -593,6 +592,7 @@ test("multi-bubble-remainder-never-resends: the page's draft names a remainder c
         { id: "later", label: "Later", outgoing: null },
       ],
       remainderOf: "dec_00000000000a",
+      requestForOwner: "dec_00000000000b",
     });
     expectWire("read_messaging_chat_page_remainder", page.draft);
   } finally {

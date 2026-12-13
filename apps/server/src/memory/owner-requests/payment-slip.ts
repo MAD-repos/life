@@ -9,7 +9,7 @@ import { readSubmittedRequestById } from "./submitted-requests";
 // A payment card's slip (`payment-slip:<dec_id>`, `fetch`): the images in his Photos library that may be its bank's
 // slip, for the asker to put on a draft to whoever asked for proof. Read when fetched, never stored.
 
-/** The ref `fetch` opens for `card`'s slip, which `decision.answered` carries beside a paid card's `doneSeen`. */
+/** The ref `fetch` opens for `card`'s slip, which `requestForOwner.answered` carries beside a paid card's `doneSeen`. */
 export const slipRefOf = (card: string) => `payment-slip:${card}`;
 
 /** A slip is saved from when the card was asked until this long after it was paid. */
@@ -19,10 +19,10 @@ const AFTER_PAID = 15 * MIN;
 export function readPaymentSlip(
   card: string,
   library?: string,
-  decisions?: readonly SubmittedRequestForOwner[]
+  requestsForOwner?: readonly SubmittedRequestForOwner[]
 ): { slips: PaymentSlipCandidate[]; why?: string } | { refused: string } {
-  const d = decisions
-    ? decisions.find((x) => x.id === card)
+  const d = requestsForOwner
+    ? requestsForOwner.find((x) => x.id === card)
     : readSubmittedRequestById(card);
   const amount = d && amountOf(d.needs);
   const paidAt = d && isPaidRequestOf(d) && settledAtOf(d);

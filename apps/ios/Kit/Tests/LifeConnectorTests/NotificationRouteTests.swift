@@ -15,24 +15,26 @@ import Testing
     let one: [AnyHashable: Any] = [
         "aps": [
             "alert": ["title": "Life needs your answer", "body": "Tap to see what it asks."],
-            "thread-id": "life-decisions",
-            "category": "life.decision",
+            "thread-id": "life-requests-for-owner",
+            "category": "life.requestForOwner",
         ],
-        "kind": "decision.new", "pushId": "9f2c41d07ab35e68",
+        "kind": "requestForOwner.new", "pushId": "9f2c41d07ab35e68",
     ]
-    #expect(NotificationRoute(userInfo: one) == .decision("9f2c41d07ab35e68", decision: nil, life: nil))
+    #expect(NotificationRoute(userInfo: one) == .requestForOwner("9f2c41d07ab35e68", requestForOwner: nil, life: nil))
     // The card the service extension kept with it comes along, with its Life, so the tap shows it before any read.
-    let kept = one.merging(["decision": "{\"ref\":\"c1\"}", "decisionLife": "https://life.example.test"]) { $1 }
+    let kept = one.merging(["requestForOwner": "{\"ref\":\"c1\"}", "requestForOwnerLife": "https://life.example.test"])
+    { $1 }
     #expect(
         NotificationRoute(userInfo: kept)
-            == .decision("9f2c41d07ab35e68", decision: "{\"ref\":\"c1\"}", life: "https://life.example.test"))
+            == .requestForOwner(
+                "9f2c41d07ab35e68", requestForOwner: "{\"ref\":\"c1\"}", life: "https://life.example.test"))
     // A thread id alone names nothing to open.
-    #expect(NotificationRoute(userInfo: ["aps": ["thread-id": "life-decisions"]]) == nil)
+    #expect(NotificationRoute(userInfo: ["aps": ["thread-id": "life-requests-for-owner"]]) == nil)
 }
 
 @Test func cardsThatLeftTheInboxAreRemoved() {
     let gone: [AnyHashable: Any] = [
-        "aps": ["content-available": 1], "kind": "decisions.removed",
+        "aps": ["content-available": 1], "kind": "requestsForOwner.removed",
         "removed": ["9f2c41d07ab35e68", "0123456789abcdef"],
     ]
     #expect(NotificationRoute(userInfo: gone) == .removed(["9f2c41d07ab35e68", "0123456789abcdef"]))
@@ -48,7 +50,8 @@ import Testing
     // The appointment the service extension kept comes along with its issuing pairing, so the tap opens Calendar on it
     // only under that exact pairing.
     let kept = added.merging([
-        "appointment": "{\"id\":\"a1\"}", "decisionLife": "http://127.0.0.1:4242", "decisionClient": "client-a",
+        "appointment": "{\"id\":\"a1\"}", "requestForOwnerLife": "http://127.0.0.1:4242",
+        "requestForOwnerClient": "client-a",
     ]) { $1 }
     #expect(
         NotificationRoute(userInfo: kept)

@@ -43,7 +43,7 @@ import {
 // sees (his decisions of 27 Nov 2026: "The main session", "Yes, always reply"); his words the main session told one
 // agent, to that agent. Made-up words.
 
-afterEach(() => setSettings({ desk: null }));
+afterEach(() => setSettings({ agentService: null }));
 
 let n = 0;
 /** His spoken ask, recorded now as the hearing records it. */
@@ -74,7 +74,7 @@ const spoken = (
 function agentServiceOf() {
   const s = setup();
   s.agentService.runtimes = { pi: s.fake.runtime };
-  setSettings({ desk: { runtimes: {} } });
+  setSettings({ agentService: { runtimes: {} } });
   const lines = existsSync(LEDGER)
     ? readFileSync(LEDGER, "utf8").split("\n").length - 1
     : 0;
@@ -299,7 +299,7 @@ test("a spoken ask from over an hour ago never starts a turn: it ends with a lin
 test("his words told to one agent go there; its agent ended, to a worker the agent service registers, with no role", async () => {
   const d = agentServiceOf();
   d.s.agentService.runtimes.claude = d.s.fake.runtime;
-  setSettings({ desk: { defaultRuntime: "claude", runtimes: {} } });
+  setSettings({ agentService: { defaultRuntime: "claude", runtimes: {} } });
   const events = () =>
     d.s.agentService.db
       .query<{ assignment_id: string; event_id: string; payload: string }, []>(
@@ -412,7 +412,7 @@ test("plain-failure-line: an ask Life fails on for a reason of its own ends with
         .get("typed-plain-1")?.error
     ).toBe(COULD_NOT_START);
     const reasons = logged.mock.calls.flatMap(([kind, fields]) =>
-      kind === "desk.turn" && fields?.what === "main.failed"
+      kind === "agent-service.turn" && fields?.what === "main.failed"
         ? [String(fields.why)]
         : []
     );
@@ -442,7 +442,7 @@ test("plain-failure-line: a launch that throws ends with the plain line; the raw
     expect(
       logged.mock.calls.some(
         ([kind, fields]) =>
-          kind === "desk.turn" &&
+          kind === "agent-service.turn" &&
           fields?.what === "main.failed" &&
           String(fields.why).includes("ENOENT")
       )

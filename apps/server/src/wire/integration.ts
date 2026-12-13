@@ -20,7 +20,7 @@ export type Requirement =
   | { kind: "permission"; check: "full_disk_access" }
   | {
       kind: "sign_in";
-      with: "google" | "network" | "claude" | "codex" | "codexDesk";
+      with: "google" | "network" | "claude" | "codex" | "codexAgentService";
     }
   | { kind: "key"; name: string; opens: string; optional?: true }
   | { kind: "credits"; with: "openrouter" }

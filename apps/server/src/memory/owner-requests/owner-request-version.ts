@@ -43,10 +43,10 @@ export const CARD_VERSION = /^[0-9a-f]{16}$/;
  * `host/http/mcp.ts` -> Kit `MCPClient.swift` `MCPError.refused` -> `LifeStore+Actions.swift` which shows it and calls
  * `refreshItems()`, and by CLI `host/command.ts`).
  */
-export const STALE_DECISION =
+export const STALE_OWNER_REQUEST =
   "Not done: this card changed since you saw it; read it again.";
-/** `STALE_DECISION`'s words, as `cardMoved` carries them (kind `card_moved`). */
-export const STALE_WORDS = STALE_DECISION.slice("Not done: ".length);
+/** `STALE_OWNER_REQUEST`'s words, as `cardMoved` carries them (kind `card_moved`). */
+export const STALE_WORDS = STALE_OWNER_REQUEST.slice("Not done: ".length);
 
 /** Shared Zod fields for `answer_request_for_owner` (MCP) and `bun life memory answer-decision` (CLI). */
 export const OwnerAnswerFields = {

@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import { DAY } from "../../core/clock";
 import { setSettings } from "../../core/settings";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
-import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { expectWire } from "../../test-data/connector/wire-fixture";
@@ -13,7 +13,7 @@ import { afterAnswer } from "./answer-undo";
 // What his pick of an `adds` or `runs` option and his mark on a card write: made-up ids throughout.
 let listed: ReturnType<typeof spyOn>;
 beforeEach(async () => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   rmSync(CORRECTIONS, { force: true });
   listed = spyOn(
     await import("../../memory/owner-requests/owner-request-model"),
@@ -37,7 +37,7 @@ beforeEach(async () => {
 });
 afterEach(() => listed.mockRestore());
 afterAll(() => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   rmSync(CORRECTIONS, { force: true });
 });
 

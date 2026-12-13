@@ -35,6 +35,8 @@ import {
   readDataHead,
   rowsIn,
 } from "./export";
+import { prepareRestore } from "./migration-restore";
+import type { Converter } from "./migration-snapshot";
 
 // A Life export (`stage`, export.ts) put back: a new install's data, state and archive, and the agent service's notes files at the
 // paths its store names (refused over a different file there). All or nothing: refused at
@@ -383,11 +385,11 @@ async function proveOccupiedArchive(
   }
 }
 
-/** Reads the restored settings' `desk.agentsRepo` (expanded for this machine), if configured. */
+/** Reads the restored settings' `agentService.agentsRepo` (expanded for this machine), if configured. */
 function readRestoredAgentsRepo(stateDir: string) {
-  const raw = readJson<{ desk?: { agentsRepo?: string } }>(
+  const raw = readJson<{ agentService?: { agentsRepo?: string } }>(
     join(stateDir, "settings.json")
-  )?.desk?.agentsRepo;
+  )?.agentService?.agentsRepo;
   return raw ? expand(raw) : undefined;
 }
 
@@ -500,7 +502,11 @@ const putState = async (
  * secrets, for the owner to give by hand (a project's files that could not be copied are its `projectFilesLeftOut`,
  * named at export and not returned here).
  */
-export async function restore(dir: string, to: Install = HERE) {
+export async function restore(
+  dir: string,
+  to: Install = HERE,
+  convert?: Converter
+) {
   const m = JSON.parse(
     readFileSync(join(dir, "manifest.json"), "utf8")
   ) as Manifest;
@@ -533,7 +539,8 @@ export async function restore(dir: string, to: Install = HERE) {
       }
     }
     await recount(m, at, kept);
-    await putState(dir, m, side.state, to);
+    const prepared = await prepareRestore(side, to, m, convert);
+    await putState(dir, prepared, side.state, to);
     for (const p of kept
       ? ["data" as const]
       : ["archive" as const, "data" as const]) {

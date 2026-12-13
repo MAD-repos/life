@@ -20,7 +20,7 @@ let t: TestAgentService;
 const claude = fakeRuntime();
 const roles = (main: RuntimeName, caretaker: RuntimeName = "pi") =>
   setSettings({
-    desk: { roleRuntimes: { caretaker, main }, runtimes: {} },
+    agentService: { roleRuntimes: { caretaker, main }, runtimes: {} },
   });
 beforeEach(() => {
   t = setup();
@@ -30,8 +30,8 @@ beforeEach(() => {
   standUp(t.agentService, "main", "Test main brief.");
   standUp(t.agentService, "caretaker", "Test caretaker brief.");
 });
-afterEach(() => setSettings({ desk: null }));
-afterAll(() => setSettings({ desk: null }));
+afterEach(() => setSettings({ agentService: null }));
+afterAll(() => setSettings({ agentService: null }));
 
 const agent = (role: "main" | "caretaker") =>
   agentInRole(t.agentService.db, role) ?? { id: "", runtime: "" };

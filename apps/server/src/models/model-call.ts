@@ -140,8 +140,8 @@ export interface ProviderCheck {
 
 export interface Provider {
   ask: (call: ModelCall) => Promise<Answer>;
-  /** Cash billed by an API, or a subscription equivalent kept apart from cash. */
-  basis: "billed" | "equivalent";
+  /** Cash metered by an API, or a subscription list-price estimate kept apart from cash. */
+  basis: "meteredUsageCost" | "estimatedListPriceCost";
   /** How many of its calls a step runs at once (`inBatches`). */
   callsAtOnce: number;
   /** What it reads of its own terms' requirements (its program, its sign-in, its credits); none: all met. */

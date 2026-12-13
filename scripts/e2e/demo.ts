@@ -84,7 +84,7 @@ const RUNTIME = process.env.LIFE_DEMO_RUNTIME ?? "claude";
 writeFileSync(
   join(state, "settings.json"),
   JSON.stringify({
-    desk: {
+    agentService: {
       defaultRuntime: RUNTIME,
       runtimes: { [RUNTIME]: RUNTIME === "claude" ? { model: "sonnet" } : {} },
     },

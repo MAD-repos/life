@@ -64,7 +64,8 @@ import Wire
             let card =
                 (isItem ? nil : link.props).map { String(decoding: $0, as: UTF8.self) }
                 ?? CatalogView.cardJSON("whatsapp", group: link.list == "decision group" ? link.kind : "agent question")
-            let wrapped = #"{"ref":"dec_link","state":"\#(isItem ? link.kind : "needs_you")","decision":\#(card)}"#
+            let wrapped =
+                #"{"ref":"dec_link","state":"\#(isItem ? link.kind : "needs_you")","requestForOwner":\#(card)}"#
             return try? JSONDecoder.wire.decode(
                 RequestThreadItem.self, from: (isItem ? link.props : nil) ?? Data(wrapped.utf8))
         }

@@ -347,7 +347,7 @@ const matterOf = (
   }) as unknown as AutomaticAssignmentCandidate;
 const open: AutomaticAssignmentFacts = {
   agentFor: () => "agt_000000000001",
-  decisions: [],
+  requestsForOwner: [],
   dismissed: new Set(),
   isHeld: () => undefined,
   isHis: () => true,
@@ -400,9 +400,9 @@ test("each gate names itself, in order: not_do, project_parked, dismissed, held,
   );
   expect(gate({ agentFor: () => undefined })).toBe("no_agent");
   // An open request on one of its steps makes its next step his decision: not to do.
-  expect(gate({ decisions: [{ question: "Which?", subject: "obs_m1" }] })).toBe(
-    "not_do"
-  );
+  expect(
+    gate({ requestsForOwner: [{ question: "Which?", subject: "obs_m1" }] })
+  ).toBe("not_do");
 });
 
 test("a matter is parked when it has projects and none is underway; one with no project, or one underway, is not", () => {

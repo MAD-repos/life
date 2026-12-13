@@ -15,7 +15,7 @@ struct ItemRow: View {
     @Environment(\.isInThread) private var isInThread
     @State private var row = UUID()
 
-    private var look: AskLook? { ask.decision.map(AskLook.init) }
+    private var look: AskLook? { ask.requestForOwner.map(AskLook.init) }
 
     private var title: String {
         isOnTheirMatter && !ask.question.isEmpty ? ask.question : look?.title(fallback: ask.title) ?? ask.title
@@ -23,7 +23,7 @@ struct ItemRow: View {
 
     /// What a tap opens: the app its draft goes through, a person to confirm, its own icon, its matter's, else a bubble.
     private var face: ItemFace {
-        guard let decision = ask.decision else { return .mark(.bubble) }
+        guard let decision = ask.requestForOwner else { return .mark(.bubble) }
         if let draft = decision.draft { return draft.channel.map { .network($0) } ?? .mark(.bubble) }
         if decision.isAboutWho { return .mark(.person) }
         if let key = [decision.icon, decision.shownMatter?.icon].compactMap(\.self).first(where: LifeIcon.has) {
@@ -34,7 +34,7 @@ struct ItemRow: View {
 
     private var lead: String? {
         guard isBrought else { return nil }
-        return ask.decision?.context.map { words in
+        return ask.requestForOwner?.context.map { words in
             let line = words.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !line.contains("\n") else { return line }
             return (line.hasSuffix(".") ? String(line.dropLast()) : line) + ":"
@@ -45,7 +45,7 @@ struct ItemRow: View {
     /// needs more than the tap.
     @ViewBuilder private var menu: some View {
         Button(GlanceCopy.open) { door?.open(.ask(.ref(ask.ref))) }
-        if let decision = ask.decision, ask.isAnswerable, !life.isOutOfReach {
+        if let decision = ask.requestForOwner, ask.isAnswerable, !life.isOutOfReach {
             ForEach(decision.options.filter { $0.ends != nil && $0.takes == nil && $0.outgoing != true }, id: \.id) {
                 o in
                 Button(o.label) {

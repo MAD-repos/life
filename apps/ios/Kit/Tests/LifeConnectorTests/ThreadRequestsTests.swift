@@ -1,3 +1,4 @@
+@testable import LifeCache
 import LifeReadState
 @testable import LifeThreadState
 @testable import LifeTransport
@@ -682,7 +683,7 @@ private func matterCheck(_ ref: String, draft: String? = nil) throws -> RequestF
 /// A thread read listing `ref` as an open ask.
 private func threadListing(_ ref: String) throws -> ThreadRead {
     try ThreadRead.parsed(
-        #"{"items":[{"kind":"ask","ref":""# + ref + #"","state":"needs_you","isOpen":true,"decision":"#
+        #"{"items":[{"kind":"ask","ref":""# + ref + #"","state":"needs_you","isOpen":true,"requestForOwner":"#
             + matterCheckJSON(ref) + "}]}")
 }
 
@@ -697,8 +698,8 @@ private func threadListing(_ ref: String) throws -> ThreadRead {
     let empty = try ThreadRead.parsed(#"{"items":[]}"#)
     cards.read.apply(.succeeded(empty, at))
     cards.keep(matterChecks: [ending, hidden], of: matter)
-    #expect(cards.askOnAMatter(matter)?.decision?.ref == matter)
-    #expect(cards.askOnAMatter(hidden.ref)?.decision?.draft != nil)
+    #expect(cards.askOnAMatter(matter)?.requestForOwner?.ref == matter)
+    #expect(cards.askOnAMatter(hidden.ref)?.requestForOwner?.draft != nil)
     #expect(cards.ask(matter) == nil && cards.ask(hidden.ref) == nil)
     #expect(LifeRefPage(matter, hasHeldAsk: cards.ask(matter) != nil) == .matter)
     #expect(CardRow.itemsRows(of: [matter], ask: cards.ask) == [.matter(matter)])

@@ -26,7 +26,7 @@ import {
 } from "../../memory/communication-styles/style-wants";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
-  DECISIONS,
+  OWNER_REQUESTS,
   Stored as RawSubmittedRequestEvent,
 } from "../../memory/owner-requests/submitted-request-events";
 import {
@@ -49,7 +49,7 @@ import { CHAT_CHANGES_SCHEMA } from "../messaging/chat-changes";
 //
 // Events, read past cursors kept by the pass (a pass reads only what is new, whatever the history's length):
 // `chat-changes.sqlite`'s `message` rows past its `seq` (the chats that moved), each counted from its style's `built` on
-// the chat's `(chat, at)` index, at most `NEW_MESSAGES` rows; and `decisions.jsonl`'s lines past its byte offset: his
+// the chat's `(chat, at)` index, at most `NEW_MESSAGES` rows; and `requests-for-owner.jsonl`'s lines past its byte offset: his
 // sent typed card, his hand edit. Each due `DEBOUNCE` after the last; a target made within a day is not made again; at
 // most `REFRESHES_AN_HOUR` event refreshes an hour.
 
@@ -87,7 +87,7 @@ const depsNow = (): StyleRefreshDeps => ({
   cards: () =>
     agentQuestionsNow(clock(), { includeOwnerComposedMessages: true }),
   changesPath: CHAT_CHANGES,
-  decisionsPath: DECISIONS,
+  decisionsPath: OWNER_REQUESTS,
   // Quiet while a run holds it: `locked` would say so every 10 s of a night.
   locked: (run) => (isLocked() ? Promise.resolve(null) : locked(run)),
   make: (want) => makeCommunicationStyle(want, { sentDrafts: sentDraftsNow }),
@@ -104,7 +104,7 @@ interface Due {
 
 /** The maker's state across passes, and its pass. */
 export function styleRefresher(deps: StyleRefreshDeps = depsNow()) {
-  let cursor: { decisions?: FileCursor; seq: number } | undefined;
+  let cursor: { requestsForOwner?: FileCursor; seq: number } | undefined;
   const due = new Map<string, Due>();
   const refreshed: number[] = [];
   const failed = new Map<string, { at: number; count: number }>();
@@ -113,14 +113,14 @@ export function styleRefresher(deps: StyleRefreshDeps = depsNow()) {
   /** The events past the cursors, each due `DEBOUNCE` on; a first pass or cursor reset takes EOF only (no historical re-run). */
   async function readEvents(now: Date) {
     const changes = readChangedChats(deps.changesPath, cursor?.seq);
-    const decisions = readLogSince(
+    const requestsForOwner = readLogSince(
       deps.decisionsPath,
-      cursor?.decisions,
+      cursor?.requestsForOwner,
       RawSubmittedRequestEvent,
       "tail"
     );
-    cursor = { decisions: decisions.cursor, seq: changes.to };
-    if (changes.chats.length === 0 && decisions.rows.length === 0) {
+    cursor = { requestsForOwner: requestsForOwner.cursor, seq: changes.to };
+    if (changes.chats.length === 0 && requestsForOwner.rows.length === 0) {
       return;
     }
     const people = readOnce(deps.people);
@@ -151,7 +151,7 @@ export function styleRefresher(deps: StyleRefreshDeps = depsNow()) {
       }
     }
     for (const { chatRef, ref } of await targetsOf(
-      hisWritingIn(decisions.rows, deps.cards)
+      hisWritingIn(requestsForOwner.rows, deps.cards)
     )) {
       due.set(ref, { at: later, sample: chatRef });
     }

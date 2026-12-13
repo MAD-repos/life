@@ -93,7 +93,7 @@ export async function checkLaterByHisWord(
 }
 
 /** Life's own questions about who someone is: the checks his word may dismiss for good. Cards with answers of their own never are. */
-const DISMISSABLE_DECISIONS: ReadonlySet<RequestForOwnerGroup> = new Set([
+const DISMISSIBLE_OWNER_REQUESTS: ReadonlySet<RequestForOwnerGroup> = new Set([
   "at organization",
   "contacts card",
   "guessed person",
@@ -115,7 +115,7 @@ export async function dismissRequestByOwnerInstruction(
     throw notDone("give the question's `ref`.");
   }
   const check = await readOpenRequestForOwner(ref);
-  if (!DISMISSABLE_DECISIONS.has(check.group)) {
+  if (!DISMISSIBLE_OWNER_REQUESTS.has(check.group)) {
     throw notDone(
       `a ${check.group} decision is answered with its own options; his Later (\`deferred\`) puts it off.`
     );

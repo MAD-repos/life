@@ -442,7 +442,7 @@ private typealias Flag = Box<Bool>
 @Test @MainActor func aNetworkDownMutesOnlyTheAnswersThatSend() async throws {
     let life = FakeLife()
     let down = try wireText("life/read_messaging_chat_page.json").replacingOccurrences(
-        of: #""state": "ok""#, with: #""state": "down""#)
+        of: #""state": "unknown""#, with: #""state": "down""#)
     life.paged = { _ in down }
     let outOfReach = Flag(false)
     let store = await messaging(life, outOfReach: outOfReach)

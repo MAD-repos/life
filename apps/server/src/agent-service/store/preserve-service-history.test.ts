@@ -1,12 +1,10 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
-import {
-  SCHEMA,
-  SPENDING_MATTER_AT_UPGRADE_PREFIX,
-} from "../../agent-service-reads/agent-service-schema";
+import { SPENDING_MATTER_AT_UPGRADE_PREFIX } from "../../agent-service-reads/agent-service-schema";
 import { storeVersionOf } from "../../agent-service-reads/agent-service-shape";
 import { turnsEndedIn } from "../../agent-service-reads/agent-service-turn-reads";
 import { spendOfTurn } from "../../memory/runs/spends";
+import { V5_SCHEMA } from "./migration-source-schema";
 import { preserveServiceHistory } from "./preserve-service-history";
 import {
   HISTORICAL_STORE_STEPS,
@@ -16,7 +14,7 @@ import {
 
 const fixture = (): Database => {
   const db = new Database(":memory:");
-  db.run(SCHEMA);
+  db.run(V5_SCHEMA);
   db.run(V6_DDL_SQL);
   db.run(`pragma user_version = ${NAMING_STORE_VERSION};
     insert into assignment(id, agent_id,opened_at,opened_by,notes_path,closed_at,wait_until,matter_id)
@@ -51,6 +49,37 @@ describe("service-history-preservation", (): void => {
       ["legacy", "c"],
       ["pinned", "a"],
     ]);
+  });
+
+  it("refuses a request assigned to a different agent", (): void => {
+    using db = fixture();
+    expect(() =>
+      preserveServiceHistory(db, [
+        { id: "wrong", agent: "solo", assignment: "b" },
+      ])
+    ).toThrow("Unresolved request assignment");
+    expect(storeVersionOf(db)).toBe(NAMING_STORE_VERSION);
+  });
+
+  it("request-owner-at-ask: require agreement between original order and the sole open assignment", (): void => {
+    using db = fixture();
+    db.run(
+      "update assignment set opened_at='2026-01-01', closed_at='2026-01-04' where id='a'; update assignment set opened_at='2026-01-03' where id='b'"
+    );
+    const request = { agent: "worker", id: "prior" };
+    for (const at of ["2026-01-03", "2026-01-05", "2025-12-31"]) {
+      expect(() => preserveServiceHistory(db, [{ ...request, at }])).toThrow(
+        "Unresolved"
+      );
+    }
+    preserveServiceHistory(db, [{ ...request, at: "2026-01-02" }]);
+    expect(
+      db
+        .query(
+          "select assignment_id from request_owner where request_id='prior'"
+        )
+        .values()
+    ).toStrictEqual([["a"]]);
   });
 
   it("rejects ambiguous ownership atomically before any version change", (): void => {
@@ -111,6 +140,7 @@ describe("service-history-preservation spending", (): void => {
     db.run(
       "update session set runtime = 'codex' where runtime = 'first'; update turn set cost_usd = 0.25 where id = 2"
     );
+    preserveServiceHistory(db, []);
     const turns = turnsEndedIn(db, "00", "10");
     const costs = turns.map(spendOfTurn);
     expect(costs.map((row) => row.provider)).toStrictEqual([
@@ -119,16 +149,18 @@ describe("service-history-preservation spending", (): void => {
       "unknown",
       "unknown",
     ]);
-    expect(costs.find((row) => row.basis === "billed")).toMatchObject({
-      provider: "unknown",
-      usd: 0.25,
-      reported: true,
-    });
+    expect(costs.find((row) => row.basis === "meteredUsageCost")).toMatchObject(
+      {
+        provider: "unknown",
+        usd: 0.25,
+        hasCompleteCostData: true,
+      }
+    );
     expect(costs.at(-1)).toMatchObject({
       provider: "unknown",
-      reported: false,
+      hasCompleteCostData: false,
     });
-    preserveServiceHistory(db, []);
+    db.run("delete from session");
     expect(turnsEndedIn(db, "00", "10").map(spendOfTurn)).toStrictEqual(costs);
   });
 });

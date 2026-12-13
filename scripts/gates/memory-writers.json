@@ -36,7 +36,7 @@
   },
   {
     "locked": "single-line",
-    "stored": "decisions.jsonl",
+    "stored": "requests-for-owner.jsonl",
     "writers": [
       "memory/owner-requests/answer-submitted-request.ts:answerSubmittedRequest",
       "memory/owner-requests/answer-submitted-request.ts:recordDoneSeen",

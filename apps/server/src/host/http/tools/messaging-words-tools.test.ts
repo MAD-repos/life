@@ -205,8 +205,8 @@ test("read_quick_suggestions answers a chat's suggestions, or its notification's
   const listed = await toolAnswerOf("read_chat_list", {});
   expect(listed.chats[0].draft).toEqual({
     by: "suggestion",
-    decision: null,
     preview: "Parfait à 8h alors",
+    requestForOwner: null,
   });
   expectWire("read_chat_list_suggestion", listed);
   expectWire(

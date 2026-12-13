@@ -1,7 +1,7 @@
 {
-  "codeSha256": "103855c5db5d3249dc7c3acaa3e547c9f62138ca0d99eb711f10c536fce6a1b3",
+  "codeSha256": "afad1e374d15497da1f5d4a5378f9032810a8782d5ed5971d1625c1e393ede60",
   "engine": "codex",
-  "file": "first-turn.v3.md",
+  "file": "first-turn.v4.md",
   "mode": "live",
   "model": "gpt-6.3-astra",
   "outcomes": [
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/first-turn.calls.json",
-  "outputsSha256": "348faf0f4cd9846a1143f97a24533e31c4e420017d43c76ab43b6818c8ca78df",
-  "promptSha256": "0f4871ba1615a3c47725dfea686bd817120c3c5482ba89051848eee92ae1098e",
+  "outputsSha256": "9439031477592cd9683e9ead476629edc103b9d58ec0a9db515bceabc04c8c5f",
+  "promptSha256": "70eaef778c6b42e24c706e8e0b75db780b0988328bb0d1593d28e643e1935403",
   "realCalls": 2
 }

@@ -20,7 +20,7 @@ import {
 } from "../../memory/owner-requests/hand-edit";
 import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
-import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { NO_MESSAGE_ACTS } from "../../sources/shared/chat-takes";
@@ -114,9 +114,9 @@ const draftCard = (to: string, text: string) => ({
 
 afterEach(() => {
   rmSync(MATTER_LOG, { force: true });
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   setSystemTime();
-  setSettings({ desk: null });
+  setSettings({ agentService: null });
 });
 
 /** An agent service with one worker on the dispute, no turn of it running (the worker's turns are played by the test). */
@@ -325,7 +325,7 @@ test("his words on a matter no agent works on are an ask about it, answered with
   // with "start an agent first"; "Done" was also too short for the main session's `said` gate.
   const t = setup();
   t.agentService.runtimes = { pi: t.fake.runtime };
-  setSettings({ desk: { runtimes: {} } });
+  setSettings({ agentService: { runtimes: {} } });
   seedMatterEvents([matter()]);
   const ask = { key: "k9", matter: MATTER, words: "Done" };
   const lines: MainSessionLine[] = [];

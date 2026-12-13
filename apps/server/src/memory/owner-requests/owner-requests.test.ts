@@ -258,7 +258,7 @@ test("open requests come first, soonest deadline first, each naming the agent th
     with: [REF],
   });
   const base = inputs([about(REF), about(REF)], {
-    decisions: [
+    requestsForOwner: [
       {
         ...decision("dec_00000000000a", "2026-11-20T09:00:00.000Z", o.id),
         agent: "agt_0123456789ab",
@@ -522,7 +522,7 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
     }),
     // An open request on one of its steps: its next step is his decision.
     none({
-      decisions: [
+      requestsForOwner: [
         decision(
           "dec_00000000000c",
           "2026-11-25T09:00:00.000Z",
@@ -673,7 +673,7 @@ test("a decision whose draft goes to a guessed person carries that guess; a matt
     draft,
   };
   const base = inputs([about(REF)], {
-    decisions: [sent],
+    requestsForOwner: [sent],
     inferred: [ID],
     matters: [m],
   });
@@ -691,13 +691,15 @@ test("a decision whose draft goes to a guessed person carries that guess; a matt
   expect(
     requestsForOwnerOf({
       ...base,
-      decisions: [{ ...sent, draft: { ...draft, chat: "room-1" } }],
+      requestsForOwner: [{ ...sent, draft: { ...draft, chat: "room-1" } }],
     })[0]?.confirm
   ).toEqual([]);
   // A check on a matter by its subject, or by what rides on it.
   const onMatter = requestsForOwnerOf({
     ...base,
-    decisions: [decision("dec_00000000000d", "2026-11-20T09:00:00.000Z", o.id)],
+    requestsForOwner: [
+      decision("dec_00000000000d", "2026-11-20T09:00:00.000Z", o.id),
+    ],
   });
   expect(requestsOnMatterOf(onMatter, m.id).map((c) => c.ref)).toEqual([
     "dec_00000000000d",

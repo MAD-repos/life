@@ -66,7 +66,7 @@ function withoutGroups(
   const refOf = (r: string) => over.folds?.[r] ?? r;
   return {
     atOrganizations: [],
-    decisions: [],
+    requestsForOwner: [],
     deleted: new Set(),
     dismissed: new Set(),
     dismissedChecks: new Set(),

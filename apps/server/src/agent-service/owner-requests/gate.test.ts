@@ -17,8 +17,8 @@ import {
 import * as problems from "../../memory/owner-requests/owner-request-problems";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import {
-  DECISIONS,
   DELIVERED_NOTE_MAX,
+  OWNER_REQUESTS,
 } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { replyHourOf } from "../../memory/people/exchange-counts";
@@ -365,7 +365,7 @@ test('a bad moment holds a card until it ends, never stretched by the model\'s o
   ).toBe("deliver");
 });
 
-afterEach(() => rmSync(DECISIONS, { force: true }));
+afterEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 
 test("a failing gate never keeps a card from him nor pushes it: a failed call delivers it with no push, and so does a card whose gating throws", async () => {
   const agentService = {
@@ -375,7 +375,7 @@ test("a failing gate never keeps a card from him nor pushes it: a failed call de
     runtimes: {},
   };
   const ask = (n: number) =>
-    submitOwnerRequest("desk", {
+    submitOwnerRequest("agent_service", {
       agent: "agt_0123456789ab",
       ask: `Pick a day ${n}`,
       context: "A made-up reason to ask.",
@@ -427,7 +427,7 @@ test("a burst is gated in one tick: every pending card gets its verdict, none le
   };
   const cards = await Promise.all(
     Array.from({ length: 15 }, (_, n) =>
-      submitOwnerRequest("desk", {
+      submitOwnerRequest("agent_service", {
         agent: "agt_0123456789ab",
         ask: `Pick a day ${n}`,
         context: "A made-up reason to ask.",
@@ -461,7 +461,7 @@ test("a bad moment's hold that ended is read again in code, on its stored readin
     ),
     runtimes: {},
   };
-  const d = await submitOwnerRequest("desk", {
+  const d = await submitOwnerRequest("agent_service", {
     agent: "agt_0123456789ab",
     ask: "Pick a day",
     context: "A made-up reason to ask.",
@@ -511,7 +511,7 @@ test("a batch hold that ended is read against the moment now only, never held ag
     scope: "all",
     text: "9:00 and 18:00",
   });
-  const d = await submitOwnerRequest("desk", {
+  const d = await submitOwnerRequest("agent_service", {
     agent: "agt_0123456789ab",
     ask: "Pick a day",
     context: "A made-up reason to ask.",
@@ -561,7 +561,7 @@ test("gate-long-note: a send-back note too long is clipped, an empty one is none
     runtimes: {},
   };
   const ask = (n: number) =>
-    submitOwnerRequest("desk", {
+    submitOwnerRequest("agent_service", {
       agent: "agt_0123456789ab",
       ask: `Pick a day ${n}`,
       context: "A made-up reason to ask.",
@@ -627,9 +627,9 @@ test("the gate runs on the provider he chose: no engine pinned, so a Life with n
       "local time 10:00"
     );
     expect(begin.mock.calls[0]).toEqual([
-      "desk-gate",
+      "agent-service-gate",
       "instant",
-      { decision: "dec_made_up" },
+      { requestForOwner: "dec_made_up" },
     ]);
   } finally {
     begin.mockRestore();
@@ -646,7 +646,7 @@ test("thread-card-above-ask: a follow-up card is delivered at the moment its lin
   const tickStart = new Date("2026-12-04T08:00:00.000Z");
   try {
     setSystemTime(tickStart);
-    const card = await submitOwnerRequest("desk", {
+    const card = await submitOwnerRequest("agent_service", {
       agent: "agt_0123456789ab",
       ask: "Pick a day",
       context: "A made-up reason to ask.",
@@ -693,8 +693,8 @@ test("thread-card-above-ask: a follow-up card is delivered at the moment its lin
   }
 });
 
-// Regression case: desk-gate-send-back-crash (a crash after recordDelivered(send_back) and before queuing SENT_BACK permanently dropped the agent's wake).
-test("desk-gate-send-back-crash: top-of-tick reconcile queues SENT_BACK once from a crashed send_back card on disk", async () => {
+// Regression case: agent-service-gate-send-back-crash (a crash after recordDelivered(send_back) and before queuing SENT_BACK permanently dropped the agent's wake).
+test("agent-service-gate-send-back-crash: top-of-tick reconcile queues SENT_BACK once from a crashed send_back card on disk", async () => {
   const dir = mkdtempSync(join(tmpdir(), "life-gate-crash-"));
   const agentService = {
     db: openAgentServiceStore(join(dir, "d.sqlite")),
@@ -720,7 +720,7 @@ test("desk-gate-send-back-crash: top-of-tick reconcile queues SENT_BACK once fro
         join(dir, "notes.md"),
       ]
     );
-    const card = await submitOwnerRequest("desk", {
+    const card = await submitOwnerRequest("agent_service", {
       agent: agentId,
       ask: "Send a note",
       context: "A made-up reason to ask.",
@@ -733,7 +733,7 @@ test("desk-gate-send-back-crash: top-of-tick reconcile queues SENT_BACK once fro
       recommended: "yes",
       title: "Send a note",
     });
-    // Crash state on disk: delivered(send_back) is persisted in DECISIONS, but no SENT_BACK row exists in the agent service store.
+    // Crash state on disk: delivered(send_back) is persisted in OWNER_REQUESTS, but no SENT_BACK row exists in the agent service store.
     recordDelivered(
       card.id,
       { note: "Add the source.", rules: ["send back"], verdict: "send_back" },
@@ -750,7 +750,7 @@ test("desk-gate-send-back-crash: top-of-tick reconcile queues SENT_BACK once fro
     );
     expect(afterFirst).toHaveLength(1);
     expect(afterFirst[0]).toMatchObject({
-      event_id: `${card.id}.${SENT_BACK}`,
+      event_id: `${card.id}.decision.sent_back`,
       name: SENT_BACK,
     });
 

@@ -101,7 +101,7 @@ test("a matter moves: a new agent on the other runtime takes it, told its notes 
 test("a move waits for the turn running on its matter to end, then commits", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
     const { assignment, agentService, end, fake, old, queue } = await holding();
-    queue(old, "dec_test.answered", "decision.answered");
+    queue(old, "dec_test.answered", "requestForOwner.answered");
     await wakeDue(agentService);
     move(agentService, { runtime: "other", steps: [STEP] });
     await advanceReassignmentsAndRuntimeSwitches(agentService);
@@ -198,7 +198,7 @@ test("a new agent whose first turn never begins rolls the move back: the old one
 test("a turn running on what moves past 10 minutes is stopped, and the matter moves", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
     const { assignment, agentService, fake, old, queue } = await holding();
-    queue(old, "dec_test.answered", "decision.answered");
+    queue(old, "dec_test.answered", "requestForOwner.answered");
     await wakeDue(agentService);
     move(agentService, { runtime: "other", steps: [STEP] });
     await advanceReassignmentsAndRuntimeSwitches(agentService);

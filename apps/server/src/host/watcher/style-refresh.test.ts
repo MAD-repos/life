@@ -75,7 +75,7 @@ let make: (w: Pick<StyleWant, "ref" | "sample">) => Promise<StyleMade>;
 const deps = (): StyleRefreshDeps => ({
   cards: () => cards,
   changesPath: join(dir, "chat-changes.sqlite"),
-  decisionsPath: join(dir, "decisions.jsonl"),
+  decisionsPath: join(dir, "requests-for-owner.jsonl"),
   locked: async (run) => {
     if (isHeld) {
       return null;
@@ -163,7 +163,10 @@ const decisionLine = (line: {
       ? { draft: { to: "Avery", ...(line.draft as object) } }
       : {}),
   });
-  appendFileSync(join(dir, "decisions.jsonl"), `${JSON.stringify(stored)}\n`);
+  appendFileSync(
+    join(dir, "requests-for-owner.jsonl"),
+    `${JSON.stringify(stored)}\n`
+  );
 };
 
 test("styles-written-only-under-lock: a want is made only under the lock, once, however many asked; a want appended while the file is rewritten is kept", async () => {
@@ -316,7 +319,7 @@ test("style-refresh-on-events: a pass at 10 years of history reads only the chat
   ]);
 });
 
-test("style-refresh-cursor-reset: replacing decisions.jsonl takes EOF and triggers no historical model re-run", async () => {
+test("style-refresh-cursor-reset: replacing requests-for-owner.jsonl takes EOF and triggers no historical model re-run", async () => {
   await writeStyle(ref("a"), T0 - 2 * DAY);
   cards = [
     {

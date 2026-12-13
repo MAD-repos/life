@@ -99,7 +99,7 @@ test("init seeds where he is by the phone's zone first", async () => {
 }, 20_000);
 
 test("each engine choice is its own changes: memory on Claude, on OpenRouter, or OpenRouter with the agent service on Claude", () => {
-  const agentService = { key: "desk", value: true };
+  const agentService = { key: "agentService", value: true };
   expect(engineChangesOf("codex")).toStrictEqual(
     engineChangesOf("claude").map((row) =>
       row.key === "engine" ? { key: row.key, value: "codex" } : row
@@ -108,7 +108,7 @@ test("each engine choice is its own changes: memory on Claude, on OpenRouter, or
   expect(engineChangesOf("claude")).toEqual([
     agentService,
     { key: "engine", value: "claude" },
-    { key: "desk.defaultRuntime", value: null },
+    { key: "agentService.defaultRuntime", value: null },
   ]);
   const cap = {
     key: "budget.monthlyUsd",
@@ -117,7 +117,7 @@ test("each engine choice is its own changes: memory on Claude, on OpenRouter, or
   expect(engineChangesOf("both")).toEqual([
     agentService,
     { key: "engine", value: "openrouter" },
-    { key: "desk.defaultRuntime", value: "claude" },
+    { key: "agentService.defaultRuntime", value: "claude" },
     cap,
   ]);
   // A budget already set is kept; `initialChangesOf` seeds zero-setup sources (`told-life`, `agent`) once.
@@ -130,7 +130,7 @@ test("each engine choice is its own changes: memory on Claude, on OpenRouter, or
   ).toEqual([
     agentService,
     { key: "engine", value: "openrouter" },
-    { key: "desk.defaultRuntime", value: null },
+    { key: "agentService.defaultRuntime", value: null },
     { key: "memoryLanguage", value: "French" },
     { key: "sources", value: [...DEFAULT_SOURCES] },
   ]);
@@ -153,7 +153,7 @@ test("readOwner reads the owner's persisted name, email and phone synchronously 
   });
 }, 20_000);
 
-test("ai-preserves-configured-desk: choosing an engine again keeps paused agents and their runtime", async () => {
+test("ai-preserves-configured-agent-service: choosing an engine again keeps paused agents and their runtime", async () => {
   const before = readSettings();
   try {
     const agentService = {
@@ -161,28 +161,33 @@ test("ai-preserves-configured-desk: choosing an engine again keeps paused agents
       off: true,
       runtimes: { codex: { model: "sample" } },
     };
-    setSettings({ budget: { monthlyUsd: 40 }, desk: agentService });
+    setSettings({ agentService, budget: { monthlyUsd: 40 } });
     await changeSetting(
       engineChangesOf("claude", readSettings()),
       "setup AI",
       "setup",
       { by: "tap" }
     );
-    expect(readSettings().desk).toEqual(agentService);
+    expect(readSettings().agentService).toEqual(agentService);
     expect(readSettings().engine).toBe("claude");
     expect(readSettings().budget).toEqual({ monthlyUsd: 40 });
-    expect(engineChangesOf("both", { desk: { runtimes: {} } })).toContainEqual({
-      key: "desk.defaultRuntime",
+    expect(
+      engineChangesOf("both", { agentService: { runtimes: {} } })
+    ).toContainEqual({
+      key: "agentService.defaultRuntime",
       value: "claude",
     });
     expect(
-      engineChangesOf("both", { desk: { off: true, runtimes: {} } })
-    ).not.toContainEqual({ key: "desk.defaultRuntime", value: "claude" });
-    expect(engineChangesOf("both", { desk: agentService })).not.toContainEqual({
-      key: "desk.defaultRuntime",
+      engineChangesOf("both", { agentService: { off: true, runtimes: {} } })
+    ).not.toContainEqual({
+      key: "agentService.defaultRuntime",
       value: "claude",
     });
-    expect(engineChangesOf("openrouter", { desk: agentService })).toEqual([
+    expect(engineChangesOf("both", { agentService })).not.toContainEqual({
+      key: "agentService.defaultRuntime",
+      value: "claude",
+    });
+    expect(engineChangesOf("openrouter", { agentService })).toEqual([
       { key: "engine", value: "openrouter" },
       { key: "budget.monthlyUsd", value: DEFAULT_OPENROUTER_BUDGET_USD },
     ]);

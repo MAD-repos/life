@@ -62,7 +62,7 @@ test("push-relay-not-found: health is a 200, and nothing else is served", async 
 test("push-relay-ids-only: any word, a badge, an unknown kind or a bad body is refused", async () => {
   const { fetch, sent } = relayOf();
   const push = pushTo(fetch);
-  const card = { kind: "decision.new", pushId: PUSH_ID, token: TOKEN };
+  const card = { kind: "requestForOwner.new", pushId: PUSH_ID, token: TOKEN };
   const refused = await Promise.all(
     [
       {
@@ -70,16 +70,23 @@ test("push-relay-ids-only: any word, a badge, an unknown kind or a bad body is r
         token: TOKEN,
       },
       {
-        push: { badge: 1, kind: "decision.new", pushId: PUSH_ID },
+        push: { badge: 1, kind: "requestForOwner.new", pushId: PUSH_ID },
         token: TOKEN,
       },
       {
-        push: { kind: "decision.new", level: "critical", pushId: PUSH_ID },
+        push: {
+          kind: "requestForOwner.new",
+          level: "critical",
+          pushId: PUSH_ID,
+        },
         token: TOKEN,
       },
       { push: { kind: "card.added", pushId: PUSH_ID }, token: TOKEN },
-      { push: { kind: "decision.new", pushId: "Kit's card" }, token: TOKEN },
-      { push: { kind: "decisions.removed", removed: [] }, token: TOKEN },
+      {
+        push: { kind: "requestForOwner.new", pushId: "Kit's card" },
+        token: TOKEN,
+      },
+      { push: { kind: "requestsForOwner.removed", removed: [] }, token: TOKEN },
       { push: { kind: "voice.ready" }, token: "not hex" },
       // 640 characters: past the longest token the server stores.
       { push: { kind: "voice.ready" }, token: TOKEN.repeat(4) },
@@ -117,13 +124,13 @@ test("push-relay-unstamped-caller: a request Fly did not stamp with a caller's a
 
 test("every kind is forwarded as it came, and APNs' answer and id come back as they are", async () => {
   const pushes: Push[] = [
-    { kind: "decision.new", level: "time-sensitive", pushId: PUSH_ID },
+    { kind: "requestForOwner.new", level: "time-sensitive", pushId: PUSH_ID },
     { kind: "calendar.added", level: "passive", pushId: PUSH_ID },
     { kind: "thread.heard", pushId: PUSH_ID },
     { kind: "thread.answered", pushId: PUSH_ID },
     { kind: "thread.failed", pushId: PUSH_ID },
     { kind: "voice.waiting" },
-    { kind: "decisions.removed", removed: [PUSH_ID] },
+    { kind: "requestsForOwner.removed", removed: [PUSH_ID] },
     { kind: "voice.ready" },
   ];
   for (const push of pushes) {
@@ -162,7 +169,7 @@ test("the relay's own pusher sends to APNs production, for the app's own topic",
     APNS_TEAM_ID: teamId,
     APNS_TOPIC: APP_TOPIC,
   };
-  const request = { kind: "decision.new", pushId: PUSH_ID } as const;
+  const request = { kind: "requestForOwner.new", pushId: PUSH_ID } as const;
   const fetch = pushRelayOf(
     env,
     apnsPusher(
@@ -192,12 +199,12 @@ test("the relay's own pusher sends to APNs production, for the app's own topic",
         body: "Tap to see what it asks.",
         title: "Life needs your answer",
       },
-      category: "life.decision",
+      category: "life.requestForOwner",
       "mutable-content": 1,
       sound: "default",
-      "thread-id": "life-decisions",
+      "thread-id": "life-requests-for-owner",
     },
-    kind: "decision.new",
+    kind: "requestForOwner.new",
     pushId: PUSH_ID,
   });
   // No key in its env: it refuses to start, rather than holding a relay that sends nothing.

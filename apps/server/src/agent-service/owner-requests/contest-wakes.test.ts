@@ -11,9 +11,9 @@ import { rmSync } from "node:fs";
 import * as agentServiceRead from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, MIN } from "../../core/clock";
 import {
-  DECISION_ANSWERED,
   DRAFT_CONTESTED,
   DRAFT_KEPT,
+  OWNER_REQUEST_ANSWERED,
   ownerRequestCursorOf,
   pollOwnerRequests,
 } from "../../events/events";
@@ -23,7 +23,7 @@ import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submi
 import * as draftAsk from "../../memory/owner-requests/draft-ask";
 import { CONTEST_WAIT } from "../../memory/owner-requests/draft-contest";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
-import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import {
   advance,
   ahead,
@@ -38,7 +38,7 @@ import { readContestedRequest, submitAgentRequest } from "./owner-request-asks";
 
 // The agent service's side of a draft's contest, made up: two agents each draft into Noa's group chat.
 
-beforeEach(() => rmSync(DECISIONS, { force: true }));
+beforeEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 afterEach(() => {
   setSystemTime();
 });
@@ -71,7 +71,7 @@ const card = (agent: string, over = {}) => ({
   ...over,
 });
 const ask = (agent: string, over = {}) =>
-  submitOwnerRequest("desk", card(agent, over), undefined, readChat);
+  submitOwnerRequest("agent_service", card(agent, over), undefined, readChat);
 const eventsOf = (
   agentService: ReturnType<typeof setup>["agentService"],
   agent: string
@@ -120,7 +120,7 @@ test("a waiting request wakes its holder once, at once, with facts only; the hol
     kept: null,
   });
   const other = await submitOwnerRequest(
-    "desk",
+    "agent_service",
     card(asker, {
       draft: undefined,
       options: [
@@ -153,6 +153,23 @@ test("a waiting request wakes its holder once, at once, with facts only; the hol
   ).toBe("mine answers first");
 });
 
+const waitingRequestIds = async (
+  db: ReturnType<typeof setup>["agentService"]["db"],
+  asker: string
+): Promise<string[] | undefined> => {
+  const read = spyOn(
+    agentServiceRead,
+    "readAgentServiceStore"
+  ).mockImplementation((r) => ({ state: "ok", value: r(db) }) as never);
+  const { agents } = await readRegisteredAgents();
+  read.mockRestore();
+  return agents
+    .find((a) => a.id === asker)
+    ?.wakesOn.flatMap((l) =>
+      "requestForOwner" in l ? [l.requestForOwner] : []
+    );
+};
+
 test("a merged request's answer wakes both agents", async () => {
   const resolved = spyOn(draftAsk, "resolveDraft").mockImplementation(
     readChat as never
@@ -183,19 +200,10 @@ test("a merged request's answer wakes both agents", async () => {
       { id: "b", label: "B" },
     ],
   });
-  const read = spyOn(
-    agentServiceRead,
-    "readAgentServiceStore"
-  ).mockImplementation(
-    (r) => ({ state: "ok", value: r(agentService.db) }) as never
-  );
-  const { agents } = await readRegisteredAgents();
-  read.mockRestore();
-  expect(
-    agents
-      .find((a) => a.id === asker)
-      ?.wakesOn.flatMap((l) => ("decision" in l ? [l.decision] : []))
-  ).toEqual([merged.id, later.id]);
+  expect(await waitingRequestIds(agentService.db, asker)).toEqual([
+    merged.id,
+    later.id,
+  ]);
   await answerSubmittedRequest(merged.id, ["skip"]);
   advance(MIN);
   pollAnswers(agentService);
@@ -205,7 +213,7 @@ test("a merged request's answer wakes both agents", async () => {
   );
   expect(
     eventsOf(agentService, asker)
-      .filter((e) => e.name === DECISION_ANSWERED)
+      .filter((e) => e.name === OWNER_REQUEST_ANSWERED)
       .map((e) => e.event_id)
   ).toEqual([answered]);
   resolved.mockRestore();
@@ -225,7 +233,7 @@ const askPaired = (over = {}) => {
 /** The answers a paired agent's poll from `from` hears, with their words. */
 const pairedHears = (from: Date) =>
   pollOwnerRequests(
-    DECISION_ANSWERED,
+    OWNER_REQUEST_ANSWERED,
     ownerRequestCursorOf(from),
     PAIRED
   ).events.map((e) => [
@@ -239,7 +247,7 @@ const answersOf = (
   agent: string
 ) =>
   eventsOf(agentService, agent)
-    .filter((e) => e.name === DECISION_ANSWERED)
+    .filter((e) => e.name === OWNER_REQUEST_ANSWERED)
     .map((e) => {
       const p = JSON.parse(e.payload);
       return [e.event_id, p.question, p.onSilence, p.answer?.options];

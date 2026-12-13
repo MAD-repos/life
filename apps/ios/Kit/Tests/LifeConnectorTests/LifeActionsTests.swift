@@ -107,6 +107,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     /// Fakes a phone paired to send (the fixtures were written without its claim); a test of the unpaired phone sets its own.
     var listed: @Sendable (ChatListAsk) async throws -> String = {
         try wireText($0.archived ? "life/read_chat_list_archived.json" : "life/read_chat_list.json")
+            .replacingOccurrences(of: #""state": "unknown""#, with: #""state": "ready""#)
             .replacingOccurrences(of: "\"sendsFromHere\": false", with: "\"sendsFromHere\": true")
     }
     func readChatList(archived: Bool, before: String?, ifNot: String?, merged: Bool, sources: [String]?)
@@ -120,7 +121,8 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     /// Each `read_messaging_chat_page` asked, and what it answers (the fixture by default).
     let pageAsks = Mutex<[ChatPageAsk]>([])
     var paged: @Sendable (ChatPageAsk) async throws -> String = { _ in
-        try wireText("life/read_messaging_chat_page.json")
+        try wireText("life/read_messaging_chat_page.json").replacingOccurrences(
+            of: #""state": "unknown""#, with: #""state": "ready""#)
     }
     func readChatPage(_ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?)
         async throws -> ChatPage
@@ -610,7 +612,7 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
         try JSONDecoder().decode(
             RequestThreadItem.self,
             from: Data(
-                #"{"ref":"dec_1","state":"settled","isOpen":false,"decision":{"title":"T","question":"Q","undo":\#(undo)}}"#
+                #"{"ref":"dec_1","state":"settled","isOpen":false,"requestForOwner":{"title":"T","question":"Q","undo":\#(undo)}}"#
                     .utf8))
     }
     #expect(try ask(#"{"line":"It will be deleted"}"#).undoLine == "It will be deleted")
@@ -625,8 +627,8 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
         {"earlier":"2026-11-20","version":"v1","items":[
          {"kind":"entry","id":"e1","at":"2026-11-21T10:00:00Z","words":"hi"},
          {"kind":"ask","ref":"dec_1","at":"2026-11-21T10:00:00Z","state":"later","isOpen":true,"later":"2026-11-22T10:00:00Z",
-          "decision":{"title":"T","question":"Q","undo":null}},
-         {"kind":"ask","ref":"dec_2","state":"from_the_future","isOpen":false,"decision":{"title":"U"}},
+          "requestForOwner":{"title":"T","question":"Q","undo":null}},
+         {"kind":"ask","ref":"dec_2","state":"from_the_future","isOpen":false,"requestForOwner":{"title":"U"}},
          {"kind":"future"}]}
         """#)
     #expect(page.cards.map(\.ref) == ["dec_1", "dec_2"])
@@ -639,14 +641,14 @@ private func repairedDuringTheCall() -> (actions: LifeActions, a: URL, reachedB:
 // his steps resolved from `opening.cards`, never the thread.
 @Test func whatWaitsOnHimIsTheNowPartStillOpen() throws {
     func card(_ ref: String, _ group: String, state: String = "needs_you") -> String {
-        #"{"kind":"ask","ref":"\#(ref)","state":"\#(state)","isOpen":\#(state != "settled"),"decision":{"ref":"\#(ref)","cardVersion":"0000000000000000","group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
+        #"{"kind":"ask","ref":"\#(ref)","state":"\#(state)","isOpen":\#(state != "settled"),"requestForOwner":{"ref":"\#(ref)","cardVersion":"0000000000000000","group":"\#(group)","title":"T","question":"Q","asker":"Life","options":[],"clips":[],"likelyPeople":[],"links":[]}}"#
     }
     let page = try ThreadRead.parsed(
         #"{"items":[\#(card("fix:signed-out/chat", "fix")),\#(card("dec_1", "agent question", state: "settled"))],"#
             + #""opening":{"greeting":"Hi Kit!","asks":[\#(card("move:m1", "your move"))],"#
             + #""parts":[{"part":"now","says":"S","refs":["fix:signed-out/chat","dec_1","move:m1"]}]}}"#)
     #expect(page.cards.map(\.ref) == ["fix:signed-out/chat", "dec_1", "move:m1"])
-    #expect(page.opening?.greeting == "Hi Kit!" && page.ask("move:m1")?.decision?.group == .yourMove)
+    #expect(page.opening?.greeting == "Hi Kit!" && page.ask("move:m1")?.requestForOwner?.group == .yourMove)
     #expect(page.nowAsks.map(\.ref) == ["fix:signed-out/chat", "move:m1"])
 }
 

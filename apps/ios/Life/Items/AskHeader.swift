@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The Ask screen's head: its matter's link, whom it is about, its title, and where it stands.
 struct AskHeader: View {
-    let decision: RequestForOwner?
+    let requestForOwner: RequestForOwner?
     /// The card as last open, once Life's read no longer holds it.
     let keptDecision: RequestForOwner?
     let look: AskLook?
@@ -21,8 +21,9 @@ struct AskHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             // Easy one-tap jump from any Ask into its full-screen Matter view.
-            if let matterId = decision?.matterID ?? keptDecision?.matterID {
-                let matterName = decision?.shownMatter?.name ?? keptDecision?.shownMatter?.name ?? GlanceCopy.matter
+            if let matterId = requestForOwner?.matterID ?? keptDecision?.matterID {
+                let matterName =
+                    requestForOwner?.shownMatter?.name ?? keptDecision?.shownMatter?.name ?? GlanceCopy.matter
                 MatterBreadcrumbLink(title: matterName) {
                     door?.open(
                         .matter(
@@ -38,7 +39,9 @@ struct AskHeader: View {
 
             // Only show a real person's face or network mark when meaningful (never a generic icon disc).
             // A draft names its chat in its head, a person check its person in its identity row.
-            if decision?.draft == nil, !(decision?.group == .guessedPerson && decision?.networkIdentity != nil) {
+            if requestForOwner?.draft == nil,
+                !(requestForOwner?.group == .guessedPerson && requestForOwner?.networkIdentity != nil)
+            {
                 if case .party(let party)? = look?.face {
                     HStack(spacing: Metrics.Spacing.s) {
                         Face(party: party, size: Metrics.Spacing.xl)

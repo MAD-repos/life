@@ -228,14 +228,14 @@ export async function readResolvedTarget(
     }
     case "matter":
       return named("matter", matterTitleOf(id));
-    case "decision": {
+    case "requestForOwner": {
       const card = readSubmittedRequestById(id, clock(), {
         includeOwnerComposedMessages: true,
       });
       if (!card) {
-        throw new Error(`Not done: no decision ${id}.`);
+        throw new Error(`Not done: no request ${id}.`);
       }
-      return named("decision", card.title);
+      return named("requestForOwner", card.title);
     }
     case "instruction":
       return resolvedInstruction(id);

@@ -58,7 +58,7 @@ private let britain = Locale(identifier: "en_GB")
 
 /// A month's read of these kinds and providers, and nothing else, as the page's lines.
 private func lines(_ kinds: String, providers: String = "[]", unsettled: Int = 0) throws -> [SpendLine] {
-    let zero = #"{"amount":0,"basis":"billed","currency":"USD"}"#
+    let zero = #"{"amount":0,"basis":"meteredUsageCost","currency":"USD"}"#
     return try decoded(
         ModelSpending.self,
         #"{"today":\#(zero),"month":\#(zero),"days":[],"byKind":\#(kinds),"byProvider":\#(providers),"unsettled":\#(unsettled),"topMatters":[],"observedAt":"2026-11-18T10:00:00.000Z"}"#
@@ -67,7 +67,8 @@ private func lines(_ kinds: String, providers: String = "[]", unsettled: Int = 0
 
 /// The Mac's own models are one row at $0, naming what ran there.
 @Test func theMacsModelsAreOneRow() throws {
-    let free = #""billed":{"amount":0,"basis":"billed","currency":"USD"},"reported":true"#
+    let free =
+        #""meteredUsageCost":{"amount":0,"basis":"meteredUsageCost","currency":"USD"},"hasCompleteCostData":true"#
     let mac = try lines("[]", providers: #"[{"provider":"describer",\#(free)},{"provider":"apple",\#(free)}]"#)
     #expect(
         mac == [SpendLine(title: "On your computer", value: "$0", detail: "Photos, the arrival reader", isZero: true)])
@@ -80,8 +81,8 @@ private func lines(_ kinds: String, providers: String = "[]", unsettled: Int = 0
         try lines(#"[{"kind":"agents","tokens":500000}]"#) == [
             SpendLine(title: "Work on your matters", value: "0.5 M tokens", detail: "Not billed")
         ])
-    let price = #""equivalent":{"amount":1.2,"basis":"equivalent","currency":"USD"}"#
-    let plans = #"[{"provider":"codex",\#(price),"tokens":500000,"reported":false}]"#
+    let price = #""estimatedListPriceCost":{"amount":1.2,"basis":"estimatedListPriceCost","currency":"USD"}"#
+    let plans = #"[{"provider":"codex",\#(price),"tokens":500000,"hasCompleteCostData":false}]"#
     let agents = #"[{"kind":"agents","tokens":500000,\#(price)}]"#
     #expect(
         try lines(agents, providers: plans).last?.detail
@@ -105,8 +106,8 @@ private func lines(_ kinds: String, providers: String = "[]", unsettled: Int = 0
         JSONSerialization.jsonObject(with: Data(wireText("life/read_registered_agents.json").utf8)) as? [String: Any])
     var rows = try #require(wire["agents"] as? [[String: Any]])
     rows[0]["spending"] = [
-        "tokens": 2_200_000, "reported": true, "provider": "claude", "since": "2026-11-14T10:00:00.000Z",
-        "equivalent": ["amount": 30.2, "basis": "equivalent", "currency": "USD"],
+        "tokens": 2_200_000, "hasCompleteCostData": true, "provider": "claude", "since": "2026-11-14T10:00:00.000Z",
+        "estimatedListPriceCost": ["amount": 30.2, "basis": "estimatedListPriceCost", "currency": "USD"],
     ]
     wire["agents"] = rows
     let spent = try decoded(
@@ -116,35 +117,39 @@ private func lines(_ kinds: String, providers: String = "[]", unsettled: Int = 0
             == "This session, since 14 Nov: 2.2 M tokens on Claude, ≈ $30 at list price, not billed")
     let matter = try decoded(Matter.self, wireText("life/read_matter.json"))
     #expect(matter.spending?.tokens == 0 && matter.spendingLine == nil)
-    let none = #""equivalent":{"amount":0,"basis":"equivalent","currency":"USD"}"#
-    let unreported = try decoded(TokenSpending.self, #"{"tokens":0,"reported":false,\#(none)}"#)
+    let none = #""estimatedListPriceCost":{"amount":0,"basis":"estimatedListPriceCost","currency":"USD"}"#
+    let unreported = try decoded(TokenSpending.self, #"{"tokens":0,"hasCompleteCostData":false,\#(none)}"#)
     #expect(unreported.words() == "0 tokens, Cost unavailable")
 }
 
 @Test internal func meteredAndPlanUsageRemainSeparate() throws {
     let mixed: TokenSpending = try decoded(
-        TokenSpending.self, #"{"tokens":42,"reported":true,"billed":{"amount":2},"equivalent":{"amount":3}}"#)
+        TokenSpending.self,
+        #"{"tokens":42,"hasCompleteCostData":true,"meteredUsageCost":{"amount":2},"estimatedListPriceCost":{"amount":3}}"#
+    )
     #expect(mixed.words() == "42 tokens, $2.00 metered, ≈ $3 at list price, not billed")
     let charge: TokenSpending = try decoded(
-        TokenSpending.self, #"{"tokens":0,"reported":true,"billed":{"amount":2},"equivalent":{"amount":0}}"#)
+        TokenSpending.self,
+        #"{"tokens":0,"hasCompleteCostData":true,"meteredUsageCost":{"amount":2},"estimatedListPriceCost":{"amount":0}}"#
+    )
     #expect(charge.hasUsage && charge.words() == "0 tokens, $2.00 metered")
 }
 
 @Test internal func missingChargesDoNotClaimZero() throws {
     let kinds: String =
-        #"[{"kind":"web_search","billed":{"amount":0}},{"kind":"voice","billed":{"amount":2}},{"kind":"night","billed":{"amount":0}}]"#
+        #"[{"kind":"web_search","meteredUsageCost":{"amount":0}},{"kind":"voice","meteredUsageCost":{"amount":2}},{"kind":"night","meteredUsageCost":{"amount":0}}]"#
     let providers: String =
-        #"[{"provider":"web_search","billed":{"amount":0},"reported":false},{"provider":"elevenlabs","billed":{"amount":2},"reported":false}]"#
+        #"[{"provider":"web_search","meteredUsageCost":{"amount":0},"hasCompleteCostData":false},{"provider":"elevenlabs","meteredUsageCost":{"amount":2},"hasCompleteCostData":false}]"#
     let rows: [SpendLine] = try lines(kinds, providers: providers)
     #expect(rows.suffix(3).map(\.value) == ["$0", "Cost unavailable", "At least $2.00"])
     #expect(rows.suffix(3).map(\.isZero) == [true, false, false])
 }
 
 @Test internal func missingMeteredPriceKeepsAgentAndMatterCostsUncertain() throws {
-    let providers: String = #"[{"provider":"openrouter","reported":false,"billed":{"amount":0}}]"#
+    let providers: String = #"[{"provider":"openrouter","hasCompleteCostData":false,"meteredUsageCost":{"amount":0}}]"#
     for (amount, expected) in [(0, "Cost unavailable"), (3, "At least $3.00 at list price, incomplete cost data")] {
-        let usage: String = #""tokens":42,"equivalent":{"amount":\#(amount)}"#
-        let session: TokenSpending = try decoded(TokenSpending.self, #"{\#(usage),"reported":false}"#)
+        let usage: String = #""tokens":42,"estimatedListPriceCost":{"amount":\#(amount)}"#
+        let session: TokenSpending = try decoded(TokenSpending.self, #"{\#(usage),"hasCompleteCostData":false}"#)
         #expect(session.words(on: "OpenRouter") == "42 tokens on OpenRouter, " + expected)
         #expect(session.words() == "42 tokens, " + expected)
         let categories: [SpendLine] = try lines(#"[{"kind":"agents",\#(usage)}]"#, providers: providers)

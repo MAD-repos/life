@@ -1,6 +1,9 @@
 import { Database } from "bun:sqlite";
-import { join } from "node:path";
-import { storeVersionOf } from "../../agent-service-reads/agent-service-shape";
+import { basename, join } from "node:path";
+import {
+  STORE_VERSION,
+  storeVersionOf,
+} from "../../agent-service-reads/agent-service-shape";
 import type { RequestAssignmentLookup } from "../../agent-service-reads/owner-request-assignment-reads";
 import { readLinesReverse } from "../../core/file-lines";
 import type {
@@ -8,9 +11,10 @@ import type {
   MigrationRoots,
 } from "../../core/final-migration-contract";
 import {
-  DECISIONS_VERSION,
+  OWNER_REQUESTS_VERSION,
   Stored,
 } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../../memory/store/memory-paths";
 import { AGENT_SERVICE_DIR } from "./naming-store-parity";
 import { verifyNamingStore } from "./naming-store-step";
 import {
@@ -19,11 +23,11 @@ import {
   NAMING_STORE_VERSION,
 } from "./store-step";
 
-const HISTORY_VERSION: number = NAMING_STORE_VERSION + 1;
+type HistoricalRequest = RequestAssignmentLookup & { at?: string };
 
 const preserveOwners = (
   db: Database,
-  requests: Iterable<RequestAssignmentLookup>
+  requests: Iterable<HistoricalRequest>
 ): void => {
   const pin = db.query(
     "insert into request_owner (request_id,assignment_id) values (?,?)"
@@ -34,8 +38,14 @@ const preserveOwners = (
   const candidates = db.query<{ id: string }, [string]>(
     "select id from assignment where agent_id = ? order by opened_at,rowid limit 2"
   );
-  const exists = db.query("select 1 from assignment where id = ?");
-  const preserve = (request: RequestAssignmentLookup): void => {
+  // Preserve the historical reader's first assignment only when it was uniquely open at the ask.
+  const atAsk = db.query<{ id: string }, [string, string]>(
+    "select id from assignment where agent_id = ?1 and julianday(opened_at) <= julianday(?2) and (closed_at is null or julianday(closed_at) >= julianday(?2)) limit 2"
+  );
+  const exists = db.query(
+    "select 1 from assignment where id = ? and agent_id = ?"
+  );
+  const preserve = (request: HistoricalRequest): void => {
     if (request.agent === undefined || stored.get(request.id)) {
       return;
     }
@@ -44,7 +54,13 @@ const preserveOwners = (
         ? candidates.all(request.agent)
         : [{ id: request.assignment }];
     const [first] = rows;
-    if (rows.length > 1 || (first && !exists.get(first.id))) {
+    const active =
+      rows.length > 1 && request.at !== undefined
+        ? atAsk.all(request.agent, request.at)
+        : [];
+    const isAmbiguous =
+      rows.length > 1 && (active.length !== 1 || active[0]?.id !== first?.id);
+    if (isAmbiguous || (first && !exists.get(first.id, request.agent))) {
       throw new Error("Unresolved request assignment");
     }
     if (first) {
@@ -58,10 +74,10 @@ const preserveOwners = (
 
 const preserveServiceHistory = (
   db: Database,
-  requests: Iterable<RequestAssignmentLookup>
+  requests: Iterable<HistoricalRequest>
 ): void => {
   const version = storeVersionOf(db);
-  if (version === HISTORY_VERSION) {
+  if (version === STORE_VERSION) {
     return;
   }
   if (version !== NAMING_STORE_VERSION) {
@@ -78,26 +94,28 @@ const preserveServiceHistory = (
         store.run(HISTORY_SQL);
       },
     },
-    HISTORY_VERSION,
+    STORE_VERSION,
     { isRequired: true }
   );
 };
 
 const readOwners = function* readOwners(
   roots: MigrationRoots
-): Generator<RequestAssignmentLookup> {
-  const path = join(roots.ownerData, "memory", "requests-for-owner.jsonl");
+): Generator<HistoricalRequest> {
+  const path = join(roots.ownerData, "memory", basename(OWNER_REQUESTS));
   const lines = readLinesReverse(path, undefined, { withTail: true });
   for (const line of lines) {
     const row =
       line.trim().length === 0 ? undefined : Stored.parse(JSON.parse(line));
     if (
-      row?.schemaVersion === DECISIONS_VERSION &&
+      row?.schemaVersion === OWNER_REQUESTS_VERSION &&
       row.kind === "asked" &&
-      row.agent
+      row.agent !== undefined &&
+      row.agent !== ""
     ) {
       yield {
         agent: row.agent,
+        at: row.at,
         id: row.id,
         ...(row.assignment === undefined ? {} : { assignment: row.assignment }),
       };

@@ -34,7 +34,7 @@ import {
   upsertSpendingStopRequestLink,
 } from "../store/turn-writes";
 
-// Per-assignment spending-stop evaluation and wait binding (`spending_stop_decision`): holds non-answer wakes only while
+// Per-assignment spending-stop evaluation and wait binding (`spending_stop_request`): holds non-answer wakes only while
 // a visible approval card for this exact assignment is open, and raises the stop only on his visible approval of that
 // card's `approve_option` since the latest budget instruction.
 
@@ -66,9 +66,9 @@ export function recordSpendingStopRequest(
   home: AssignmentRow,
   ask: { options?: readonly { id: string }[] },
   {
-    decision,
     expectedTurn,
-  }: { decision: string; expectedTurn: number | undefined }
+    requestId,
+  }: { expectedTurn: number | undefined; requestId: string }
 ): void {
   const turn = spendingStopTurnOf(db, home);
   if (turn?.id !== expectedTurn) {
@@ -86,7 +86,7 @@ export function recordSpendingStopRequest(
     approveOption: KEEP_GOING,
     askedAt: clock().toISOString(),
     assignmentId: home.id,
-    decisionId: decision,
+    requestId,
     turnId: turn.id,
   });
 }
@@ -129,7 +129,7 @@ const readAssignmentSpend = (
 
 /**
  * What assignment `id` cost on this matter (billed, else its models' list price), whether it currently awaits his answer on a visible
- * `spending_stop_decision` owned by `id` (never a sent-back, withdrawn, lapsed, or missing card), and `stoppedAtUsd`:
+ * `spending_stop_request` owned by `id` (never a sent-back, withdrawn, lapsed, or missing card), and `stoppedAtUsd`:
  * what it had spent through the stopped turn of the latest visible card he approved with its `approve_option` on or
  * after `since` (0 with none; a new budget instruction starts afresh).
  */
@@ -144,19 +144,19 @@ function spentOf(db: AgentService["db"], scope: SpendScope, since?: string) {
   const now = clock();
   const byId = new Map(
     readSubmittedRequestsByIds(
-      bound.map((row) => row.decisionId),
+      bound.map((row) => row.requestId),
       now
     ).map((d) => [d.id, d])
   );
   const boundCards = bound.flatMap((row) => {
-    const d = byId.get(row.decisionId);
+    const d = byId.get(row.requestId);
     return d ? [d] : [];
   });
   const owners = requestAssignmentsOf(db, boundCards);
   let isWaitingApproval = false;
   let approvedTurn = -1;
   for (const row of bound) {
-    const d = byId.get(row.decisionId);
+    const d = byId.get(row.requestId);
     if (
       !d ||
       owners.get(d.id) !== scope.id ||
@@ -260,7 +260,7 @@ export const spendingGateOf = (
  * null otherwise, and for his own words (his asks,
  * `HIS_ASK_CAUSES`, and his answer to the main session: its background turns stop like any agent's), no turn, or a
  * turn already stopped for spending. The turn keeps its cause and records `stopped_spending = 1` so its
- * `submit_request_for_owner` call binds its card in `spending_stop_decision`.
+ * `submit_request_for_owner` call binds its card in `spending_stop_request`.
  */
 export function spendingStopInTurn(
   { db }: AgentService,
@@ -291,7 +291,11 @@ export function spendingStopInTurn(
     return null;
   }
   markTurnStoppedSpending(db, t.id);
-  log("desk.turn", { agent, turn: t.id, what: "spending_stop.in_turn" });
+  log("agent-service.turn", {
+    agent,
+    turn: t.id,
+    what: "spending_stop.in_turn",
+  });
   return stop.line;
 }
 

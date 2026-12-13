@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { cliEnv } from "../../../core/cli-env";
-import { RULES_HEADING } from "../../../core/life-names";
+import { AGENT_SERVICE_ID, RULES_HEADING } from "../../../core/life-names";
 import { errorOf, fromModel } from "../../../core/log-line";
 import { isOwnLife } from "../../../core/platform";
 import { readProgram } from "../../../core/proc";
@@ -52,7 +52,7 @@ import {
 // server (`codex-server.ts`), kept warm across its runs (`session-runtime.ts`). Passes Life's send guard + trust via the
 // server's startup `-c hooks=...` so `CODEX_GUARD_KEY` matches; per thread, `a.rules` via native
 // `developerInstructions`, `mcp_servers` (its own agent tool server key) on both `thread/start` and `thread/resume`, and its agent on
-// its tools' environment (`LIFE_DESK_AGENT`).
+// its tools' environment (`LIFE_AGENT_SERVICE_AGENT`).
 
 const CODEX_ENGINE_KEYS = ["CODEX_API_KEY", "OPENAI_API_KEY"];
 
@@ -148,7 +148,7 @@ export function codexThreadParamsOf(a: Agent, isOwn: boolean) {
   const reads = hostReadsOf(a, isOwn);
   const isSlim = isOwn && a.isMainSession;
   const mcpServers: Record<string, unknown> = {
-    desk: {
+    [AGENT_SERVICE_ID]: {
       http_headers: { Authorization: `Bearer ${a.agentToolConnection.key}` },
       url: a.agentToolConnection.url,
     },
@@ -161,8 +161,8 @@ export function codexThreadParamsOf(a: Agent, isOwn: boolean) {
         }
       : {}),
   };
-  // `LIFE_DESK_AGENT`: the resource sample sums every tool the thread runs under its agent (`agentPidsOf`).
-  const agentEnv = { set: { LIFE_DESK_AGENT: a.id } };
+  // `LIFE_AGENT_SERVICE_AGENT`: the resource sample sums every tool the thread runs under its agent (`agentPidsOf`).
+  const agentEnv = { set: { LIFE_AGENT_SERVICE_AGENT: a.id } };
   const config: Record<string, unknown> = {
     ...(isOwn
       ? {

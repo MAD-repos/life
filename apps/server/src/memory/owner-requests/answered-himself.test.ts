@@ -25,7 +25,7 @@ import {
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "./draft-send";
 import { submitOwnerRequest } from "./submit-owner-request";
-import { DECISIONS } from "./submitted-request-events";
+import { OWNER_REQUESTS } from "./submitted-request-events";
 import { settledBetween } from "./submitted-request-state";
 import { agentQuestionsNow } from "./submitted-requests";
 
@@ -118,7 +118,7 @@ const mailCard = (over = {}) =>
   );
 
 beforeEach(() => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   rmSync(MATTER_LOG, { force: true });
 });
 afterEach(() => setSystemTime());

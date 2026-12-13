@@ -40,9 +40,9 @@ import type {
   SubmittedRequestDetails,
 } from "./submitted-request-events";
 import {
-  DECISIONS,
-  DECISIONS_VERSION,
   Kept,
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
   SubmittedRequestEvent,
   Withdrawn,
   withdrawnOf,
@@ -81,16 +81,16 @@ export function withdrawRequestsForDeletedSources(
   return lines.map((l) => l.id);
 }
 
-/** Withdrawals appended in one write, each one `decision.withdrawn` line by `by` (who withdrew it). */
+/** Withdrawals appended in one write, each one `requestForOwner.withdrawn` line by `by` (who withdrew it). */
 export function appendWithdrawals(lines: Withdrawn[], by: string) {
-  appendJsonl(DECISIONS, Withdrawn, lines);
+  appendJsonl(OWNER_REQUESTS, Withdrawn, lines);
   logWithdrawn(by, lines);
 }
 
-/** One `decision.withdrawn` line for each card withdrawn, by `by` (who withdrew it). */
+/** One `requestForOwner.withdrawn` line for each card withdrawn, by `by` (who withdrew it). */
 const logWithdrawn = (by: string, cards: { id: string }[]) => {
   for (const { id } of cards) {
-    log("decision.withdrawn", { by, id });
+    log("requestForOwner.withdrawn", { by, id });
   }
 };
 
@@ -104,12 +104,12 @@ function keepDraft(asker: string, request: object, now: Date) {
     agent: k.data.agent,
     asker,
   });
-  appendJsonl(DECISIONS, Kept, [
+  appendJsonl(OWNER_REQUESTS, Kept, [
     {
       at: now.toISOString(),
       id: waiting.id,
       kind: "kept",
-      schemaVersion: DECISIONS_VERSION,
+      schemaVersion: OWNER_REQUESTS_VERSION,
       why: k.data.why,
     },
   ]);
@@ -129,7 +129,7 @@ function withdrawRequestForOwner(asker: string, request: object, now: Date) {
     isWaitingToo: true,
   });
   const isHis = asker === OWNER_ASKER;
-  // Every registered agent asks as `desk`: its own `agent` tells them apart.
+  // Every registered agent asks as `agent_service`: its own `agent` tells them apart.
   if (!isHis && (d.asker !== asker || d.agent !== w.data.agent)) {
     throw notDone(`${d.id} was asked by another agent.`);
   }
@@ -142,7 +142,7 @@ function withdrawRequestForOwner(asker: string, request: object, now: Date) {
 }
 
 /**
- * Records a decision `asker` (an agent's pairing, or `desk`) asks, or its withdrawal by that same asker, or its keep
+ * Records a decision `asker` (an agent's pairing, or `agent_service`) asks, or its withdrawal by that same asker, or its keep
  * (`keepDraft`). A draft's chat is resolved now (`readChat`), so his card names it and nothing is sent to a chat he
  * didn't see; into a chat another asker's open card holds, the card waits on it (`waits`). `held`, the agent service's for an
  * assignment's card: its `claim`, `prefer` (its matter, taken on a tie) and the `instructions` in force on it.
@@ -315,7 +315,7 @@ async function submitRequestForOwner(
   const write = (
     stamps: Pick<SubmittedRequestDetails, "assignment" | "sourceVersions">
   ) =>
-    appendJsonl(DECISIONS, SubmittedRequestEvent, [
+    appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
       ...mergeWithdrawalsOf(merged, id, now, replacing), // In the same append as its card.
       {
         ...given,
@@ -335,7 +335,7 @@ async function submitRequestForOwner(
         deadline: new Date(ask.deadline).toISOString(),
         id,
         kind: "asked",
-        schemaVersion: DECISIONS_VERSION,
+        schemaVersion: OWNER_REQUESTS_VERSION,
       },
       ...revisionDeliveryOf(revised, id, now),
       // His typed card is never pushed nor in his inbox: delivered silently in its own append, so no reader ever sees it undelivered.
@@ -379,12 +379,12 @@ const silentDeliveryOf = (id: string, at: string): Delivered => ({
   at,
   id,
   kind: "delivered",
-  schemaVersion: DECISIONS_VERSION,
+  schemaVersion: OWNER_REQUESTS_VERSION,
   silent: true,
   verdict: "deliver",
 });
 
-/** A card's `decision.asked` line, after the `decision.withdrawn` lines of the cards a merge or a redraft withdraws. */
+/** A card's `requestForOwner.asked` line, after the `requestForOwner.withdrawn` lines of the cards a merge or a redraft withdraws. */
 function logAsked(
   ask: z.infer<typeof Ask>,
   asker: string,
@@ -394,7 +394,7 @@ function logAsked(
 ) {
   logWithdrawn("merge", withdrawn);
   const options = ask.options.length;
-  log("decision.asked", {
+  log("requestForOwner.asked", {
     agent: ask.agent,
     asker,
     draft: hasDraft,

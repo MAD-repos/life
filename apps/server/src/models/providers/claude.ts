@@ -78,9 +78,9 @@ const claudeEnvOf = (configDir?: string): Record<string, string> => ({
   ...(configDir === undefined ? {} : { CLAUDE_CONFIG_DIR: configDir }),
 });
 
-/** The login Life's own claude calls run on: the agent service's (`desk.claudeLogin`), else Claude Code's default. */
+/** The login Life's own claude calls run on: the agent service's (`agentService.claudeLogin`), else Claude Code's default. */
 const readClaudeLoginDir = (): string | undefined =>
-  settings().desk?.claudeLogin?.configDir;
+  settings().agentService?.claudeLogin?.configDir;
 
 /** Privacy: Claude Code asks Anthropic for usage only, with its own login; no memory text/token enters Life. Off: choose another engine. */
 async function readClaudeQuota() {
@@ -207,7 +207,7 @@ export async function readClaudeAuthStatus(
 // Claude Code's models hold 200k tokens (as listed 9 Nov 2026).
 export const claude: Provider = {
   ask: askClaude,
-  basis: "equivalent",
+  basis: "estimatedListPriceCost",
   callsAtOnce: CLI_CALLS_AT_ONCE,
   // readProgram gives a bare name back when `Bun.which` finds nothing.
   check: async () => {

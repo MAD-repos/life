@@ -3,9 +3,9 @@ import { appendJsonl } from "../../core/jsonl";
 import { notDone } from "../../core/refused";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import {
-  DECISIONS,
-  DECISIONS_VERSION,
   Delivered,
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
 } from "./submitted-request-events";
 
 // The gate's verdict on an agent's card (`delivered` lines, written by bundle E's gate), read back by one rule,
@@ -106,8 +106,8 @@ export function recordDelivered(
     at: now.toISOString(),
     id,
     kind: "delivered",
-    schemaVersion: DECISIONS_VERSION,
+    schemaVersion: OWNER_REQUESTS_VERSION,
   };
-  appendJsonl(DECISIONS, Delivered, [line]);
+  appendJsonl(OWNER_REQUESTS, Delivered, [line]);
   return line;
 }

@@ -7,10 +7,10 @@ import {
   withMemoryStore,
 } from "../index/memory-store";
 import { lifeRefsOf } from "../refs/refs";
-import { DECISIONS } from "../store/memory-paths";
+import { OWNER_REQUESTS } from "../store/memory-paths";
 import { readProjectionStamp } from "../store/projection";
 
-// Incremental decisions store inside `derived/memory/index.sqlite` (`decision_lines`, `decision_cards`,
+// Incremental owner request store inside `derived/memory/index.sqlite` (`decision_lines`, `decision_cards`,
 // `decision_refs`, `decision_acts`): raw lines stored as stored; each card's own state is the one card fold's result
 // (`SubmittedRequestFold.cardOf`), stored, never a second rule; cross-card settlement and deletions run in JS.
 
@@ -30,7 +30,7 @@ export interface SubmittedRequestFold<T> {
   version: number;
 }
 
-/** Raw shape read from `decisions.jsonl` for structural indexing (full `Stored` validation runs in `agent-question-state`). */
+/** Raw shape read from `requests-for-owner.jsonl` for structural indexing (full `Stored` validation runs in `agent-question-state`). */
 type RawSubmittedRequestEvent = Partial<
   Record<
     | "contests"
@@ -307,7 +307,7 @@ export function readRequestClosureEvents<T>(
   seedIds: readonly string[],
   fold: SubmittedRequestFold<T>,
   mergedMattersFor?: (matter: string) => readonly string[],
-  file = DECISIONS,
+  file = OWNER_REQUESTS,
   indexPath = INDEX_PATH
 ): { orderedIds: string[]; rows: T[] } {
   if (seedIds.length === 0) {
@@ -342,7 +342,7 @@ export function readRequestClosureEvents<T>(
 /** Returns IDs of unsettled (potentially open/waiting/in-flight) decision cards from `index.sqlite`. */
 export function readUnsettledRequestIds<T>(
   fold: SubmittedRequestFold<T>,
-  file = DECISIONS,
+  file = OWNER_REQUESTS,
   indexPath = INDEX_PATH
 ): string[] {
   return withMemoryStore((db) => {
@@ -360,7 +360,7 @@ export function readUnsettledRequestIds<T>(
 export function readSubmittedRequestIdsForRefs<T>(
   refs: readonly string[],
   fold: SubmittedRequestFold<T>,
-  file = DECISIONS,
+  file = OWNER_REQUESTS,
   indexPath = INDEX_PATH
 ): string[] {
   if (refs.length === 0) {
@@ -401,7 +401,7 @@ export function readSubmittedRequestEventsSinceSeq<T>(
   afterSeq: number,
   expectedEpoch: string,
   fold: SubmittedRequestFold<T>,
-  file = DECISIONS,
+  file = OWNER_REQUESTS,
   indexPath = INDEX_PATH
 ): { epoch: string; lastSeq: number; reset: boolean; rows: T[] } {
   return withMemoryStore((db) => {
@@ -438,7 +438,7 @@ export function readCardActRows<T>(
     limit: number;
   },
   fold: SubmittedRequestFold<T>,
-  file = DECISIONS,
+  file = OWNER_REQUESTS,
   indexPath = INDEX_PATH
 ): CardActRow[] {
   return withMemoryStore((db) => {

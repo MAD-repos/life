@@ -4,9 +4,9 @@ import { clock, DAY } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
 import { answerSubmittedRequest } from "./answer-submitted-request";
 import { submitOwnerRequest } from "./submit-owner-request";
-import { DECISIONS } from "./submitted-request-events";
+import { OWNER_REQUESTS } from "./submitted-request-events";
 
-afterEach(() => rmSync(DECISIONS, { force: true }));
+afterEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 
 const ask = () => ({
   context: "Kit's quote came in at 400 euros.",
@@ -29,14 +29,25 @@ test("a card asked, answered or withdrawn is one log line each: ids and counts, 
     why: "Kit cancelled",
     withdraw: withdrawn.id,
   });
-  const lines = logEvents(logFileOf(clock().toISOString()), "decision.").filter(
-    (l) => l.id === answered.id || l.id === withdrawn.id
-  );
+  const lines = logEvents(
+    logFileOf(clock().toISOString()),
+    "requestForOwner."
+  ).filter((l) => l.id === answered.id || l.id === withdrawn.id);
   expect(lines).toMatchObject([
-    { asker: "planner", draft: false, id: answered.id, kind: "decision.asked" },
-    { id: answered.id, kind: "decision.answered", note: true, options: 1 },
-    { id: withdrawn.id, kind: "decision.asked" },
-    { by: "asker", id: withdrawn.id, kind: "decision.withdrawn" },
+    {
+      asker: "planner",
+      draft: false,
+      id: answered.id,
+      kind: "requestForOwner.asked",
+    },
+    {
+      id: answered.id,
+      kind: "requestForOwner.answered",
+      note: true,
+      options: 1,
+    },
+    { id: withdrawn.id, kind: "requestForOwner.asked" },
+    { by: "asker", id: withdrawn.id, kind: "requestForOwner.withdrawn" },
   ]);
   expect(JSON.stringify(lines)).not.toContain("Kit");
 });

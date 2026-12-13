@@ -333,10 +333,6 @@ function accessProblemOf(ask: z.infer<typeof Ask>, looks: number) {
   );
 }
 
-/** An old plan card's option `id` as his app's role of it, `start` or `decline` (plan cards asked before 25 Nov 2026 may still be open); none for another id. */
-export const planRoleOf = (id: string) =>
-  (["start", "decline"] as const).find((r) => r === id);
-
 /** A Markdown numbered-list line, outside quotes and code: a plan's step written as text. */
 const NUMBERED_LINE = /^ {0,3}\d{1,2}[.)]\s/;
 const CODE_BLOCK = /```[\s\S]*?```/g;

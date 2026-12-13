@@ -16,7 +16,7 @@ const PAUSE_FIRST_MS = 30_000;
 const PAUSE_MOST_MS = 30 * MIN;
 
 /** Every runtime's windows, by `<runtime>:<model>` (`turn.model`'s key), written whole on each change. */
-const PAUSE_FILE = join(LIFE_STATE_DIR, "desk", "provider-pause.json");
+const PAUSE_FILE = join(LIFE_STATE_DIR, "agent-service", "provider-pause.json");
 
 /** HTTP statuses that say the provider can't answer now (auth, billing, rate, timeout, its own fault); a 400, 404, 413 or 422 is the request's. */
 const isProviderStatus = (status: number) =>

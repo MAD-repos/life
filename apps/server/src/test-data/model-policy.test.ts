@@ -41,9 +41,13 @@ test("provider registration supplies every tier, spend basis and runtime without
   expect(engineOfRuntime("claude")).toBe("claude");
   expect(engineOfRuntime("pi")).toBeUndefined();
   const before = PROVIDERS.allmodels;
-  PROVIDERS.allmodels = { ...before, basis: "equivalent", runtime: "codex" };
+  PROVIDERS.allmodels = {
+    ...before,
+    basis: "estimatedListPriceCost",
+    runtime: "codex",
+  };
   try {
-    expect(billingBasisOf("allmodels")).toBe("equivalent");
+    expect(billingBasisOf("allmodels")).toBe("estimatedListPriceCost");
     expect(runtimeOfEngine("allmodels")).toBe("codex");
   } finally {
     PROVIDERS.allmodels = before;

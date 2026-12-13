@@ -12,6 +12,7 @@ import {
   verifyNamingLedger,
   verifyNamingRequests,
 } from "./naming-migration-data";
+import { notificationHistory } from "./naming-migration-notifications";
 import { checkPreparedStagingParity } from "./naming-migration-parity";
 import type { NamingFormat } from "./naming-migration-roots";
 import {
@@ -23,6 +24,12 @@ import {
   validateStagingRootsPair,
   ZERO_COUNT,
 } from "./naming-migration-roots";
+import type { SpendingDayPlan } from "./naming-migration-spending";
+import {
+  inspectNamingSpending,
+  stageNamingSpending,
+  verifyNamingSpending,
+} from "./naming-migration-spending";
 import {
   inspectNamingSettings,
   inspectNamingStateTree,
@@ -50,8 +57,10 @@ interface NamingStoreAdapter {
 
 interface SnapshotInspection {
   readonly ledgerPlan?: JsonlPlan;
+  readonly notificationFingerprint?: string;
   readonly report: MigrationReport;
   readonly requestsPlan?: JsonlPlan;
+  readonly spendingPlans?: readonly SpendingDayPlan[];
   readonly stateFormat: NamingFormat;
   readonly version: "unknown" | "v1" | "v2";
 }
@@ -93,37 +102,37 @@ const inspectSnapshot = async (
   store: NamingStoreAdapter | undefined,
   shouldCheckHardlinks: boolean
 ): Promise<SnapshotInspection> => {
-  const [settings, state, requests, chat] = await Promise.all([
-    inspectNamingSettings(roots, shouldCheckHardlinks),
-    inspectNamingStateTree(roots, shouldCheckHardlinks),
-    inspectNamingRequests(roots, shouldCheckHardlinks),
-    inspectNamingChatChanges(roots, shouldCheckHardlinks),
-  ]);
+  const [settings, state, requests, chat, spending, notifications] =
+    await Promise.all([
+      inspectNamingSettings(roots, shouldCheckHardlinks),
+      inspectNamingStateTree(roots, shouldCheckHardlinks),
+      inspectNamingRequests(roots, shouldCheckHardlinks),
+      inspectNamingChatChanges(roots, shouldCheckHardlinks),
+      inspectNamingSpending(roots, shouldCheckHardlinks),
+      notificationHistory(roots, "inspect"),
+    ]);
   const storeReport = await inspectStoreRow(
     roots,
     store,
     state.format,
     state.report.blockers.length > ZERO_COUNT
   );
-  const expected = inferredVersionOf([
-    settings.format,
-    state.format,
-    requests.format,
-    chat.format,
-  ]);
+  const formats = [
+    settings,
+    state,
+    requests,
+    chat,
+    spending,
+    notifications,
+  ].map((row) => row.format);
   const ledger = await inspectNamingLedger(
     roots,
     shouldCheckHardlinks,
-    expected
+    inferredVersionOf(formats)
   );
-  const allFormats = [
-    settings.format,
-    state.format,
-    requests.format,
-    ledger.format,
-    chat.format,
-  ];
+  const allFormats = [...formats, ledger.format];
   return {
+    notificationFingerprint: notifications.fingerprint,
     ledgerPlan: ledger.plan,
     report: mergeMigrationReports([
       settings.report,
@@ -132,9 +141,12 @@ const inspectSnapshot = async (
       requests.report,
       ledger.report,
       chat.report,
+      spending.report,
+      notifications.report,
       migrationReportOf({}, checkCrossRowVersions(allFormats, NAMING_STEP)),
     ]),
     requestsPlan: requests.plan,
+    spendingPlans: spending.plans,
     stateFormat: state.format,
     version: inferredVersionOf(allFormats),
   };
@@ -159,18 +171,36 @@ const preflightStagePair = async (
       blockerOf(NAMING_STEP, "staging_version_behind_source")
     );
   }
+  return comparePreparedHistory(source, staging, src, stg);
+};
+
+const comparePreparedHistory = async (
+  source: MigrationRoots,
+  staging: MigrationRoots,
+  src: SnapshotInspection,
+  stg: SnapshotInspection
+): Promise<MigrationReport> => {
   const parityBlockers = await checkPreparedStagingParity({
     source,
     srcLedger: src.ledgerPlan,
     srcRequests: src.requestsPlan,
+    srcSpending: src.spendingPlans,
     srcStateFormat: src.stateFormat,
     staging,
     stgLedger: stg.ledgerPlan,
     stgRequests: stg.requestsPlan,
+    stgSpending: stg.spendingPlans,
     stgStateFormat: stg.stateFormat,
   });
-  return parityBlockers.length > ZERO_COUNT
-    ? migrationReportOf({}, parityBlockers)
+  const blockers =
+    src.notificationFingerprint === stg.notificationFingerprint
+      ? parityBlockers
+      : [
+          ...parityBlockers,
+          ...blockerOf(NAMING_STEP, "notification_history_mismatch"),
+        ];
+  return blockers.length > ZERO_COUNT
+    ? migrationReportOf({}, blockers)
     : compareHistoricalMemory(source, staging);
 };
 
@@ -187,7 +217,11 @@ const applyStagedOrder = async (
   if (n2Report.blockers.length > ZERO_COUNT) {
     return mergeMigrationReports([n1Report, n2Report]);
   }
-  const n3N4Report = await stageN3AndN4(staging);
+  const n3N4Report = mergeMigrationReports([
+    await stageN3AndN4(staging),
+    await stageNamingSpending(staging),
+    (await notificationHistory(staging, "stage")).report,
+  ]);
   return mergeMigrationReports([n1Report, n2Report, n3N4Report]);
 };
 
@@ -236,15 +270,25 @@ const verifyNaming = async (
   if (rootBlockers.length > ZERO_COUNT) {
     return migrationReportOf({}, rootBlockers);
   }
-  const [settings, state, storeReport, requests, ledger, chat] =
-    await Promise.all([
-      verifyNamingSettings(staging),
-      verifyNamingStateTree(staging),
-      store.verify(staging),
-      verifyNamingRequests(staging),
-      verifyNamingLedger(staging),
-      verifyNamingChatChanges(staging),
-    ]);
+  const [
+    settings,
+    state,
+    storeReport,
+    requests,
+    ledger,
+    chat,
+    spending,
+    notifications,
+  ] = await Promise.all([
+    verifyNamingSettings(staging),
+    verifyNamingStateTree(staging),
+    store.verify(staging),
+    verifyNamingRequests(staging),
+    verifyNamingLedger(staging),
+    verifyNamingChatChanges(staging),
+    verifyNamingSpending(staging),
+    notificationHistory(staging, "verify"),
+  ]);
   return mergeMigrationReports([
     settings,
     state,
@@ -252,6 +296,8 @@ const verifyNaming = async (
     requests,
     ledger,
     chat,
+    spending,
+    notifications.report,
   ]);
 };
 

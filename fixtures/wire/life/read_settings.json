@@ -1512,7 +1512,7 @@
         "what": "Turns Life's background agent runner on or off."
       },
       "isChanged": false,
-      "key": "desk",
+      "key": "agentService",
       "label": "Run agents",
       "rules": ["disable"],
       "section": "agents",
@@ -1550,7 +1550,7 @@
         "what": "The default program new registered agents run in."
       },
       "isChanged": false,
-      "key": "desk.defaultRuntime",
+      "key": "agentService.defaultRuntime",
       "label": "Default runtime",
       "rules": ["leaves"],
       "section": "agents",
@@ -1577,7 +1577,7 @@
         "what": "Overrides the runtime for specific standing agent roles."
       },
       "isChanged": false,
-      "key": "desk.roleRuntimes",
+      "key": "agentService.roleRuntimes",
       "label": "Runtime per role",
       "rules": ["leaves"],
       "section": "agents",
@@ -1620,7 +1620,7 @@
         "what": "Sets the preferred model and reasoning effort for each runtime."
       },
       "isChanged": false,
-      "key": "desk.runtimes",
+      "key": "agentService.runtimes",
       "label": "Models and effort",
       "rules": ["leaves"],
       "section": "agents",
@@ -1663,7 +1663,7 @@
         "what": "The fallback order Life uses when an agent searches the web."
       },
       "isChanged": false,
-      "key": "desk.webSearch",
+      "key": "agentService.webSearch",
       "label": "Web search order",
       "rules": ["leaves"],
       "section": "agents",
@@ -1686,7 +1686,7 @@
         "what": "The full path to a git folder on your Mac where agents keep their home and each task's notes."
       },
       "isChanged": false,
-      "key": "desk.agentsRepo",
+      "key": "agentService.agentsRepo",
       "label": "Agent notes folder",
       "rules": ["leaves"],
       "section": "agents",
@@ -1723,7 +1723,7 @@
         "what": "The path to the Claude app on your Mac that opens when you tap Continue on your Mac for a Claude agent session."
       },
       "isChanged": false,
-      "key": "desk.claudeApp",
+      "key": "agentService.claudeApp",
       "label": "Claude app",
       "rules": ["leaves"],
       "section": "agents",
@@ -1765,7 +1765,7 @@
         "what": "The Claude Code login folder and the account it must be signed into for your agents' Claude sessions and Life's own Claude calls."
       },
       "isChanged": false,
-      "key": "desk.claudeLogin",
+      "key": "agentService.claudeLogin",
       "label": "Claude login",
       "rules": ["leaves"],
       "section": "agents",
@@ -2098,7 +2098,7 @@
         "what": "Uses your T3 Code app to run coding steps on your matters, along with the provider, model, and options each thread uses."
       },
       "isChanged": false,
-      "key": "desk.t3Seat",
+      "key": "agentService.t3Seat",
       "label": "T3 coding seat",
       "rules": ["developer", "leaves"],
       "section": "developer",
@@ -2138,7 +2138,7 @@
         "what": "Your two T3 Code threads for working on Life itself, one for look and screens and one for everything else."
       },
       "isChanged": false,
-      "key": "desk.lifeWork",
+      "key": "agentService.lifeWork",
       "label": "Life work threads",
       "rules": ["developer"],
       "section": "developer",

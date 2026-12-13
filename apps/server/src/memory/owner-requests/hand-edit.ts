@@ -9,8 +9,8 @@ import { takeMattersHeAnswered } from "./answered-himself";
 import { sinceOf } from "./owner-request-send";
 import {
   askedCopyOf,
-  DECISIONS,
-  DECISIONS_VERSION,
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
   SubmittedRequestEvent,
   withdrawnOf,
 } from "./submitted-request-events";
@@ -123,10 +123,10 @@ export function editDraftByHand(
     draft: edited,
     id: next,
     kind: "asked",
-    schemaVersion: DECISIONS_VERSION,
+    schemaVersion: OWNER_REQUESTS_VERSION,
     since: sinceOf(d),
   });
-  appendJsonl(DECISIONS, SubmittedRequestEvent, [
+  appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
     withdrawnOf(id, now, EDITED_BY_HAND, { replacedBy: next }),
     copy,
     // His own card is never gated, held or pushed: delivered, silent, at his edit (the instant the unread refusal reads).
@@ -135,13 +135,13 @@ export function editDraftByHand(
       id: next,
       kind: "delivered",
       rules: ["hand edit"],
-      schemaVersion: DECISIONS_VERSION,
+      schemaVersion: OWNER_REQUESTS_VERSION,
       silent: true,
       verdict: "deliver",
     },
   ]);
-  log("decision.withdrawn", { by: "owner", id });
-  log("decision.asked", {
+  log("requestForOwner.withdrawn", { by: "owner", id });
+  log("requestForOwner.asked", {
     agent: d.agent,
     asker: d.asker,
     draft: true,

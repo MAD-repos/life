@@ -198,7 +198,7 @@ const Row = z
       .union([
         z
           .object({
-            object: z.enum(["backup", "connector", "desk"]),
+            object: z.enum(["agentService", "backup", "connector"]),
             whenSetUp: z.string().min(1).optional(),
           })
           .strict(),

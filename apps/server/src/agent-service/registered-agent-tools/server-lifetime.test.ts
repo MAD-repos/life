@@ -73,7 +73,7 @@ describe("server-lifetime", () => {
   it("compiles each registered agent tool once across per-request servers", async () => {
     const dir = await mkdtemp(join(tmpdir(), "life-lifetime-"));
     const agentService = {
-      db: openAgentServiceStore(join(dir, "desk.sqlite")),
+      db: openAgentServiceStore(join(dir, "agent-service.sqlite")),
       runtimes: { fake: fakeRuntime().runtime },
     };
     const id = register(agentService, { brief: "Test brief", runtime: "fake" });

@@ -11,7 +11,7 @@ import {
   readRegisteredAgents,
 } from "../../host/agents/registered-agents";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
-import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readPeople } from "../../memory/people/read-people";
 import type { EventFilter } from "../../records/registered-agent";
 import { register } from "../assignments/assignment-writes";
@@ -33,11 +33,11 @@ const filter = (f: Partial<EventFilter>): EventFilter => ({
 
 const folder = mkdtempSync(join(tmpdir(), "life-wakes-on-"));
 rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
-setSettings({ desk: { defaultRuntime: "claude", runtimes: {} } });
+setSettings({ agentService: { defaultRuntime: "claude", runtimes: {} } });
 afterAll(() => {
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
-  rmSync(DECISIONS, { force: true });
-  setSettings({ desk: null });
+  rmSync(OWNER_REQUESTS, { force: true });
+  setSettings({ agentService: null });
 });
 
 test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by status", async () => {
@@ -161,9 +161,9 @@ test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by 
     },
     {
       deadline,
-      decision: card.id,
       kind: "answer",
       question: "Send Ben the quote?",
+      requestForOwner: card.id,
     },
     { kind: "wide_net" },
   ]);

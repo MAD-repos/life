@@ -7,7 +7,7 @@ import { clock, DAY } from "../../core/clock";
 import { linesOf } from "../../core/file-lines";
 import { LOG_DIR, logFileOf } from "../../core/log";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
-import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import type { ToolCall } from "../connector/tool-call";
 import { buildServer } from "./mcp";
@@ -22,7 +22,7 @@ const META = {
 };
 
 test("answer_request_for_owner streams its plan and steps on a progress token, and a repeat of the tap (its answer key) writes nothing", async () => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   const { id } = await submitOwnerRequest("planner", {
     context: "A made-up reason to ask.",
     deadline: new Date(Date.now() + 2 * DAY).toISOString(),
@@ -114,7 +114,7 @@ test("answer_request_for_owner streams its plan and steps on a progress token, a
     expect(agentQuestionsNow()[0]?.answer?.answerKey).toBe("tap-1");
   } finally {
     listed.mockRestore();
-    rmSync(DECISIONS, { force: true });
+    rmSync(OWNER_REQUESTS, { force: true });
   }
 });
 

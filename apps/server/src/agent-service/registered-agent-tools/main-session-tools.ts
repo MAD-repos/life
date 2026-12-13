@@ -70,24 +70,24 @@ export function mainSessionToolsOf(
       access: "write",
       allowedAgentRoles: ["main"],
       input: z.object({
-        decision: z.string().min(1).max(200).optional(),
         report: z.boolean().optional(),
+        requestForOwner: z.string().min(1).max(200).optional(),
         said: z.string().min(1).max(8000),
       }),
       name: "report_life_problem",
-      run: async ({ decision, report, said }, _, turn, caller) => {
+      run: async ({ report, requestForOwner, said }, _, turn, caller) => {
         const result = await complainThroughAskLife(
           caller.hisWords(said),
-          decision,
+          requestForOwner,
           report ?? false,
           askLifeRefOf(agentService, turn?.id, "complain", {
-            decision: decision ?? "",
+            decision: requestForOwner ?? "",
           })
         );
         caller.acted({ kind: "fix" });
         return result;
       },
-      says: "Main session only. Report a memory error to the caretaker for an owner-approved fix. `said`: his exact words from this ask. For bugs or features use `delegate_life_change_to_t3` when available. `decision`: affected on-screen request ref, if any. `report`: he requested an anonymized developer report. One per ask and request. Repeats return the same ask. Returns `{ask, reached}` immediately: `pending_caretaker_receipt` means recorded, `caretaker` confirms receipt. Neither confirms a fix.",
+      says: "Main session only. Report a memory error to the caretaker for an owner-approved fix. `said`: his exact words from this ask. For bugs or features use `delegate_life_change_to_t3` when available. `requestForOwner`: affected on-screen request ref, if any. `report`: he requested an anonymized developer report. One per ask and request. Repeats return the same ask. Returns `{ask, reached}` immediately: `pending_caretaker_receipt` means recorded, `caretaker` confirms receipt. Neither confirms a fix.",
     }),
     // His Life work threads (`life-work.ts`): offered only while set, on the Life of the one who builds it.
     registeredAgentTool({

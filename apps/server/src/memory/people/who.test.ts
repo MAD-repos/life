@@ -23,7 +23,7 @@ import { nameKey } from "../identity/unit-names";
 import { LEDGER, UNRESOLVED } from "../store/memory-paths";
 import { readPeopleStamp } from "./people-stamp";
 import { meant } from "./read-people";
-import { decisionSubjectOf, voiceConfirmationRefOf } from "./voice-guesses";
+import { requestSubjectOf, voiceConfirmationRefOf } from "./voice-guesses";
 import {
   chatHandles,
   foldsOf,
@@ -416,9 +416,9 @@ test("a voice card's subject is its ref up to the first ~, whatever suggestion i
   const no = { names: new Map(), refOf: (r: string) => r, resolve: () => null };
   const item = { id: "g1", voices: [{ jobId: "j1", speakerLabel: "A" }] };
   const ref = voiceConfirmationRefOf(no as never, item as never);
-  expect(decisionSubjectOf(ref)).toBe("voice:g1");
-  expect(ref.startsWith(`${decisionSubjectOf(ref)}~`)).toBe(true);
-  expect(decisionSubjectOf("dec_1")).toBe("dec_1");
+  expect(requestSubjectOf(ref)).toBe("voice:g1");
+  expect(ref.startsWith(`${requestSubjectOf(ref)}~`)).toBe(true);
+  expect(requestSubjectOf("dec_1")).toBe("dec_1");
 });
 
 test("a line's speaker with no name set is labelled by the name of its ref, never by an id a model would copy", () => {

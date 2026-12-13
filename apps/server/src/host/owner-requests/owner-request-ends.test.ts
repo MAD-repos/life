@@ -4,7 +4,7 @@ import { DAY } from "../../core/clock";
 import { readCorrections } from "../../memory/corrections/corrections";
 import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
-import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { answerWithResult } from "./answer-result";
@@ -29,7 +29,7 @@ beforeEach(async () => {
     await import("../../memory/reads/find-refs"),
     "readRequestRefsProblem"
   ).mockResolvedValue(undefined);
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   rmSync(CORRECTIONS, { force: true });
   listed = spyOn(
     await import("../../memory/owner-requests/owner-request-model"),
@@ -57,7 +57,7 @@ afterEach(() => {
   bookAndSteps.mockRestore();
 });
 afterAll(() => {
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   rmSync(CORRECTIONS, { force: true });
 });
 
@@ -132,7 +132,7 @@ test("an `ends` option: the plan counts the ticks, the matter closes by his word
       { kind: "outdated", note, observations: ["obs_000000000001"] },
     ]);
     expect(r).toMatchObject({
-      changed: { decision: id, ended: {}, state: "answered" },
+      changed: { ended: {}, requestForOwner: id, state: "answered" },
       done: [{ kind: "answered" }, { kind: "ended" }],
       send: null,
     });

@@ -103,7 +103,7 @@
           "where": "Halden house"
         },
         {
-          "decision": "dec_plan",
+          "requestForOwner": "dec_plan",
           "question": "Go with this plan?",
           "deadline": "2026-11-19T18:00:00",
           "kind": "answer"
@@ -113,13 +113,13 @@
         }
       ],
       "spending": {
-        "equivalent": {
+        "estimatedListPriceCost": {
           "amount": 8.6,
-          "basis": "equivalent",
+          "basis": "estimatedListPriceCost",
           "currency": "USD"
         },
         "provider": "claude",
-        "reported": true,
+        "hasCompleteCostData": true,
         "since": "2026-11-17T10:12:00",
         "tokens": 640000
       },
@@ -177,7 +177,7 @@
           "where": "Halden house"
         },
         {
-          "decision": "dec_plan",
+          "requestForOwner": "dec_plan",
           "question": "Go with this plan?",
           "deadline": "2026-11-20T18:00:00",
           "kind": "answer"
@@ -187,13 +187,13 @@
         }
       ],
       "spending": {
-        "equivalent": {
+        "estimatedListPriceCost": {
           "amount": 30.0,
-          "basis": "equivalent",
+          "basis": "estimatedListPriceCost",
           "currency": "USD"
         },
         "provider": "codex",
-        "reported": true,
+        "hasCompleteCostData": true,
         "since": "2026-11-14T09:00:00",
         "tokens": 2200000
       },
@@ -201,7 +201,7 @@
       "short": "Halden house"
     }
   ],
-  "desk": "ok",
+  "agentService": "ok",
   "helper": "running",
   "refused": []
 }

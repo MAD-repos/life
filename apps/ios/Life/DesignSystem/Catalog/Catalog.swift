@@ -435,7 +435,7 @@ import Wire
                             id: \.offset
                         ) {
                             _, phase in
-                            DraftBlock(decision: decision, delivery: phase)
+                            DraftBlock(requestForOwner: decision, delivery: phase)
                         }
                     }
                     // A draft of three messages, each with its translation: waiting, then stopped after the first.
@@ -443,12 +443,12 @@ import Wire
                     ForEach(
                         Array([DraftDelivery.notSent, .partlySent(sent: 1, of: 3)].enumerated()), id: \.offset
                     ) { _, phase in
-                        DraftBlock(decision: bubbles, delivery: phase) {}
+                        DraftBlock(requestForOwner: bubbles, delivery: phase) {}
                     }
                     // Drafts to copy: Life can't send into the chat, so each bubble (a mail's words) has its copy mark.
                     ForEach(["whatsapp", "mail"], id: \.self) { channel in
                         DraftBlock(
-                            decision: Self.draft(
+                            requestForOwner: Self.draft(
                                 channel, isMail: channel == "mail", hasBubbles: channel != "mail", isToCopy: true))
                     }
                 },
@@ -503,11 +503,11 @@ import Wire
                     ])
                 },
                 Sample("RequestCard") {
-                    let decision: RequestForOwner = Self.fixture(
+                    let requestForOwner: RequestForOwner = Self.fixture(
                         String(Self.cardJSON("whatsapp").dropLast())
                             + #","needs":[{"kind":"amount","line":"180 €","value":"180"}]}"#
                     )
-                    RequestCard(decision: decision)
+                    RequestCard(requestForOwner: requestForOwner)
                 },
                 Sample("AmountBox") { AmountBox(text: "180 €", copy: "180") },
                 Sample("CopyButton") { CopyButton(text: "180", label: "Copy the amount") },
@@ -516,11 +516,11 @@ import Wire
                     QRImage(text: "catalog sample").frame(width: Metrics.payCode, height: Metrics.payCode)
                 },
                 Sample("PayCodeBox") {
-                    let decision: RequestForOwner = Self.fixture(
+                    let requestForOwner: RequestForOwner = Self.fixture(
                         String(Self.cardJSON("whatsapp").dropLast())
                             + #","needs":[{"kind":"qr","line":"Payment code","source":"Invoice 214","payload":"catalog sample"}]}"#
                     )
-                    if let code = decision.payCode { PayCodeBox(code: code) }
+                    if let code = requestForOwner.payCode { PayCodeBox(code: code) }
                 },
                 Sample("EventBox") {
                     EventBox(rows: [
@@ -626,7 +626,8 @@ import Wire
                 : isMail
                     ? #"{\#(blocked)"to":"Helene","channel":"mail","from":"me@example.test","subject":"Re: Lease","text":"Signed, attached."}"#
                     : #"{\#(blocked)"to":"Lena","channel":"\#(channel)","text":"Yes, I'll be there by 10:15. Sorry!","recent":\#(recent)}"#
-            return #"{"ref":"dec_catalog","group":"\#(group)","title":"Reply","question":"Send this?","asker":"desk","#
+            return
+                #"{"ref":"dec_catalog","group":"\#(group)","title":"Reply","question":"Send this?","asker":"agent_service","#
                 + #""options":[],"clips":[],"likelyPeople":[],"links":[],"draft":\#(draft)}"#
         }
 

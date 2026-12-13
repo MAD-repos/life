@@ -15,7 +15,7 @@ import * as who from "../people/read-people";
 import { ownerRequestsAndKeyNow } from "./owner-request-model";
 import { CHECKS_READ, POLL_SLICE_INPUTS } from "./owner-request-poll-slices";
 import { submitOwnerRequest } from "./submit-owner-request";
-import { DECISIONS } from "./submitted-request-events";
+import { OWNER_REQUESTS } from "./submitted-request-events";
 
 test("h2-decisions-locked-reuse: locked poll reuses within 5s, refreshes past 5s with new #lock- key, and settles unlocked on release", async () => {
   const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
@@ -62,7 +62,7 @@ test("scoped poll slices: a card-only change refreshes inbox without re-running 
   const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
   const peopleSpy = spyOn(who, "readPeople");
   try {
-    rmSync(DECISIONS, { force: true });
+    rmSync(OWNER_REQUESTS, { force: true });
     await ownerRequestsAndKeyNow(null);
     peopleSpy.mockClear();
     await submitOwnerRequest("planner", {
@@ -81,7 +81,7 @@ test("scoped poll slices: a card-only change refreshes inbox without re-running 
     expect(res.checks.some((c) => c.title === "Scoped card")).toBe(true);
     expect(peopleSpy).not.toHaveBeenCalled();
   } finally {
-    rmSync(DECISIONS, { force: true });
+    rmSync(OWNER_REQUESTS, { force: true });
     queue.mockRestore();
     peopleSpy.mockRestore();
   }

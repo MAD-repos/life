@@ -44,7 +44,7 @@ const TABLES = [
   "turn_input",
   "thread_entry",
   "assignment",
-  "decision_owner",
+  "request_owner",
   "main_question",
   "life_work_handoff",
   "life_work_follow",
@@ -99,7 +99,7 @@ const readEveryAgentServiceRead = (
   read("lastTurnsOf", () => reads.lastTurnsOf(db, ["assignment"], LAST_TURNS));
   read("ownedRequestsOf", () => ownedRequestsOf(db, ["assignment"]));
   read(sentBackCardIdsOf.name, () =>
-    sentBackCardIdsOf(db, ["assignment"], "decision.sent_back")
+    sentBackCardIdsOf(db, ["assignment"], "requestForOwner.sent_back")
   );
   read("spendStampOf", () => turns.spendStampOf(db, "assignment"));
   read("complaintsAtWork", () => reads.complaintsAtWork(db));
@@ -284,7 +284,7 @@ const seedAssignments = (
         id,
         r.pick(agents),
         atMinute(i),
-        r.pick(["desk", "owner"]),
+        r.pick(["agent_service", "owner"]),
         atMinute(i),
         r.chance() < HALF ? "" : atMinute(i + CLOSED_LATER),
         r.chance() < HALF ? "" : `mat_${i % MATTERS}`,
@@ -396,14 +396,14 @@ const randomAgentService = (seed: number): Database => {
 
 const DAY_MS = 86_400_000;
 
-/** The queries as they were before B-DESK rewrote them, each its reference. */
+/** The queries as they were before B-AGENT-SERVICE rewrote them, each its reference. */
 const OLD_HANDED_END = `(case when h.kind = 'project' then (select s.closed_at from assignment s where s.id = h.assignment_id) else (select min(t.ended_at) from turn t where t.assignment_id = h.assignment_id and t.started_at >= h.handed_at and t.ended_at is not null and ${reads.AGENT_SERVICE_RUN}) end)`;
 const OLD = {
   complaintsAtWork:
     "select e.event_id as ask, e.received_at as since, e.assignment, (select count(*) from event x where x.assignment_id = e.assignment and x.name = 'complaint.received') = 1 as alone from (select e.*, s.closed_at, s.id as assignment from event e join assignment s on s.id = e.assignment_id join agent a on a.id = s.agent_id where a.role = 'caretaker' and e.name = 'complaint.received' and s.closed_at is null and e.dropped_at is null) e order by e.received_at, e.event_id",
   estimateOf: `select (julianday(${OLD_HANDED_END}) - julianday(h.handed_at)) * ${DAY_MS} as ms from handed_work h where h.kind = ? order by h.handed_at desc limit 20`,
   readOpenAutomaticAssignmentsForActiveAgents:
-    "select s.*, (select min(t.begun_at) from turn t where t.assignment_id = s.id and t.id > (select coalesce(max(o.id), 0) from turn o where o.assignment_id = s.id and o.agent_id <> s.agent_id)) as first_begun_at from assignment s join agent a on a.id = s.agent_id where s.opened_by = 'desk' and s.closed_at is null and a.status = 'active'",
+    "select s.*, (select min(t.begun_at) from turn t where t.assignment_id = s.id and t.id > (select coalesce(max(o.id), 0) from turn o where o.assignment_id = s.id and o.agent_id <> s.agent_id)) as first_begun_at from assignment s join agent a on a.id = s.agent_id where s.opened_by = 'agent_service' and s.closed_at is null and a.status = 'active'",
   handedWorkOfEntry: `select h.kind, h.handed_at, h.assignment_id, (select s.matter_id from assignment s where s.id = h.assignment_id) as matter, ${OLD_HANDED_END} is null as running from handed_work h where h.entry_id = ? order by h.handed_at`,
   turnInputCleanup:
     "delete from turn_input where source = 'event' and turn_id in (select id from turn where assignment_id = ?1) and ref in (select e.event_id || '@' || e.received_at from event e where e.assignment_id = ?1 and (e.consumed_at is not null or e.dropped_at is not null))",

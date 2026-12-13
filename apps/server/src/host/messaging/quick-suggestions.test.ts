@@ -26,7 +26,7 @@ import {
 } from "../../memory/corrections/deletions";
 import { chatKeyOf } from "../../memory/owner-requests/draft-contest";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
-import { DECISIONS_VERSION } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { chatMessage, fakeMessaging } from "../../test-data/messaging-fake";
 import type {
@@ -163,7 +163,7 @@ describe("answered-without-send-holds-nothing", () => {
         id: "q_1",
         kind: "answered",
         options: picked,
-        schemaVersion: DECISIONS_VERSION,
+        schemaVersion: OWNER_REQUESTS_VERSION,
         via: "connector",
         ...(note === undefined ? {} : { note }),
       },
@@ -333,7 +333,14 @@ const syncDeps = (more: Partial<SuggestionSyncDeps> = {}) => {
   /** The chats a suggestion push was recorded for. */
   const made = () =>
     Object.values(readSuggestionPushes(d.pushes)).map((p) => p.chat);
-  return { d, decisions: () => onDecisions(), fire, made, pushed, timers };
+  return {
+    d,
+    requestsForOwner: () => onDecisions(),
+    fire,
+    made,
+    pushed,
+    timers,
+  };
 };
 
 test("suggestions-only-when-needed: an arrival waits past any agent's wake, once per burst, never for a watched or woken chat", async () => {
@@ -371,7 +378,7 @@ test("fresh-draft-after-block: his typed card's block suggests at once, an agent
   ];
   const s = syncDeps({ cards: () => cards });
   startQuickSuggestions(s.d);
-  s.decisions();
+  s.requestsForOwner();
   expect(
     s.timers.filter((t) => t.ms !== 60 * 60 * 1000 && t.ms !== 5 * MIN)
   ).toHaveLength(0);
@@ -383,13 +390,13 @@ test("fresh-draft-after-block: his typed card's block suggests at once, an agent
       origin: "typed",
     })
   );
-  s.decisions();
+  s.requestsForOwner();
   await s.fire(0);
   expect(s.made()).toEqual([REF]);
 
   cards.push(card({ id: "q_agent", notSent: blockedAt(ago(0)) as never }));
-  s.decisions();
-  s.decisions();
+  s.requestsForOwner();
+  s.requestsForOwner();
   expect(s.timers.filter((t) => t.ms === 2 * MIN)).toHaveLength(1);
 });
 
@@ -482,7 +489,7 @@ test("stale-suggestion-push-removed: a newer message, or his own reply, takes th
     q.arrived([REF]);
     await flush();
     expect(s.pushed.slice(1)).toEqual([
-      { kind: "decisions.removed", removed: [PUSH_M2] },
+      { kind: "requestsForOwner.removed", removed: [PUSH_M2] },
     ]);
     // The phone decodes it as it does a card's removal: the same payload, a suggestion's pushId in it.
     expectWire("push_decisions_removed_suggestion", {

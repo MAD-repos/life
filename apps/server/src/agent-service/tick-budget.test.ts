@@ -3,7 +3,7 @@ import { describe, expect, it, spyOn } from "bun:test";
 import { appendFile, rm } from "node:fs/promises";
 import { clock, HOUR, iso } from "../core/clock";
 import { submitOwnerRequest } from "../memory/owner-requests/submit-owner-request";
-import { DECISIONS } from "../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../memory/owner-requests/submitted-request-events";
 // biome-ignore lint/performance/noNamespaceImport: the gate's model call is stubbed
 import * as run from "../memory/runs/run";
 import type { ExplainedQuery } from "../test-data/query-plan-fixture";
@@ -31,7 +31,7 @@ const TICK_TABLES = [
   "turn_input",
   "thread_entry",
   "assignment",
-  "decision_owner",
+  "request_owner",
   "main_question",
   "life_work_handoff",
   "life_work_follow",
@@ -80,7 +80,7 @@ const settledCardLinesOf = (
   JSON.stringify({
     agent,
     ask: "Old ask",
-    asker: "desk",
+    asker: "agent_service",
     at,
     context: "Made-up card.",
     deadline: deadlineOf(),
@@ -130,7 +130,7 @@ const seedClosed = (db: Database, i: number, at: string): string[] => {
     [agent, at, at]
   );
   seeding(db).run(
-    "insert into assignment (id, agent_id, opened_at, opened_by, wait_until, notes_path, closed_at, outcome) values (?, ?, ?, 'desk', ?, '/n', ?, 'done')",
+    "insert into assignment (id, agent_id, opened_at, opened_by, wait_until, notes_path, closed_at, outcome) values (?, ?, ?, 'agent_service', ?, '/n', ?, 'done')",
     [s, agent, at, at, at]
   );
   seedWork(db, agent, i, at);
@@ -164,12 +164,12 @@ const seedHistory = async (
       seedClosed(agentService.db, i, at)
     ).flat()
   )();
-  await appendFile(DECISIONS, `${lines.join("\n")}\n`);
+  await appendFile(OWNER_REQUESTS, `${lines.join("\n")}\n`);
 };
 
 /** A fresh test agent service with an empty card log. */
 const freshAgentService = async (): Promise<TestAgentService> => {
-  await rm(DECISIONS, { force: true });
+  await rm(OWNER_REQUESTS, { force: true });
   return setup();
 };
 
@@ -190,7 +190,7 @@ const seedLive = async (t: TestAgentService): Promise<void> => {
   );
   for (const [i, agent] of live.slice(0, LIVE_CARDS).entries()) {
     // biome-ignore lint/performance/noAwaitInLoops: one append at a time
-    const card = await submitOwnerRequest("desk", {
+    const card = await submitOwnerRequest("agent_service", {
       agent,
       ask: `Live ask ${i}`,
       context: "Made-up card.",

@@ -115,16 +115,18 @@ extension LifeStore {
                 pushId: pushId, kept: kept, life: origin, client: client,
                 pairedWith: paired.target, readPush: readNotifiedPush(pushId))
             if case .found(let decision) = targeted, paired.generation == parties.generation.current {
-                return cards.hold(RequestThreadItem(decision: decision), at: at) ? .ask(decision.ref) : .notFound
+                return cards.hold(RequestThreadItem(requestForOwner: decision), at: at) ? .ask(decision.ref) : .notFound
             }
         } else {
             targeted = .notFound
         }
         let outcome = await whole.value
         guard cards.pairing == startPairing else { return .stalePairing }
-        let matchedAsk = cards.read.value?.cards.first { $0.openPushId == pushId || $0.decision?.pushId == pushId }
-        let threadRef = matchedAsk?.decision != nil ? matchedAsk?.ref : nil
-        let threadUnreadable = matchedAsk != nil && matchedAsk?.decision == nil
+        let matchedAsk = cards.read.value?.cards.first {
+            $0.openPushId == pushId || $0.requestForOwner?.pushId == pushId
+        }
+        let threadRef = matchedAsk?.requestForOwner != nil ? matchedAsk?.ref : nil
+        let threadUnreadable = matchedAsk != nil && matchedAsk?.requestForOwner == nil
         return LifeLinkRead.finalizeNotificationMiss(
             targeted: targeted, thread: outcome, threadRef: threadRef,
             threadUnreadable: threadUnreadable)
@@ -136,7 +138,7 @@ extension LifeStore {
     /// notification's button cards it first, so none reaches another Life's card.
     func notifiedCard(
         pushId: String, kept: String?, life: String?, client: String? = nil
-    ) async -> (decision: RequestForOwner, life: PairedLife)? {
+    ) async -> (requestForOwner: RequestForOwner, life: PairedLife)? {
         guard let paired = pairedLife,
             let decision = await OwnerRequestNotification.card(
                 pushId: pushId, kept: kept, life: life, client: client,

@@ -1,13 +1,11 @@
 import { Database } from "bun:sqlite";
 import { lstat, realpath } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
-import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import {
   columnsOf,
   hasTable,
   isBeforeAgentServiceAnchors,
   isBeforeAskTold,
-  isOldShape,
   storeVersionOf,
 } from "../../agent-service-reads/agent-service-shape";
 import { clock } from "../../core/clock";
@@ -18,6 +16,7 @@ import type {
 } from "../../core/final-migration-contract";
 import { pathInside } from "../../core/path-inside";
 import { inspectMigrationDirectory } from "./migration-directory";
+import { PREPARED_STORE_VERSION, V5_SCHEMA } from "./migration-source-schema";
 import type {
   ParitySnapshot,
   PathContext,
@@ -30,6 +29,7 @@ import {
   isStagedV6ParityMatch,
   ONE,
   pathContextOf,
+  REQUEST_EVENT_RENAMES,
   readV5ParitySnapshot,
   remapDeskPath,
   ZERO,
@@ -44,7 +44,7 @@ import { applyStoreStep, NAMING_STORE_VERSION, V6_DDL_SQL } from "./store-step";
 
 const STEP_ID = "N2";
 const V6_VERSION: number = NAMING_STORE_VERSION;
-const V5_VERSION: number = V6_VERSION - ONE;
+const V5_VERSION: number = PREPARED_STORE_VERSION;
 const SQLITE_BUSY_MS = 5000;
 const SIDECAR_SUFFIXES = ["-journal", "-wal", "-shm"] as const;
 const SPACES_RE = /\s+/gu;
@@ -86,22 +86,30 @@ const CLAUDE_RESET_SQL =
 const ORPHAN_BASE = `(select count(*) from assignment s where not exists (select 1 from agent a where a.id = s.agent_id)) + (select count(*) from matter_work w where not exists (select 1 from agent a where a.id = w.agent_id)) + (select count(*) from turn t where not exists (select 1 from agent a where a.id = t.agent_id) or not exists (select 1 from assignment s where s.id = t.assignment_id)) + (select count(*) from session s where not exists (select 1 from agent a where a.id = s.agent_id)) + (select count(*) from turn_input i where not exists (select 1 from turn t where t.id = i.turn_id))
 + (select count(*) from event e where not exists (select 1 from assignment s where s.id = e.assignment_id)) + (select count(*) from anchor n where not exists (select 1 from assignment s where s.id = n.assignment_id)) + (select count(*) from main_question q where not exists (select 1 from assignment s where s.id = q.assignment_id)) + (select count(*) from quiet_line q where not exists (select 1 from assignment s where s.id = q.assignment_id)) + (select count(*) from t3_thread t where not exists (select 1 from assignment s where s.id = t.assignment_id))
 + (select count(*) from handed_work h where not exists (select 1 from assignment s where s.id = h.assignment_id) or not exists (select 1 from thread_entry e where e.id = h.entry_id)) + (select count(*) from thread_entry_file f where not exists (select 1 from thread_entry e where e.id = f.entry_id)) + (select count(*) from move m where not exists (select 1 from agent a where a.id = m.agent_id) or (m.assignment_id is not null and not exists (select 1 from assignment s where s.id = m.assignment_id)))`;
+const V5_REQUEST_EVENTS_SQL = [...REQUEST_EVENT_RENAMES.keys()]
+  .map((name: string) => `'${name}'`)
+  .join(", ");
+const V6_REQUEST_EVENTS_SQL = [...REQUEST_EVENT_RENAMES.values()]
+  .map((name: string) => `'${name}'`)
+  .join(", ");
 const RESERVED_AGENT_IDS_SQL = "('agent_service', 'desk', 'owner', 'life')";
 const RESERVED_AGENT_COLLISION_EXPR = `((select count(*) from agent where lower(trim(id)) in ${RESERVED_AGENT_IDS_SQL}) + (select count(*) from agent_change where agent_id is not null and lower(trim(agent_id)) in ${RESERVED_AGENT_IDS_SQL}) + (select count(*) from move where to_agent is not null and lower(trim(to_agent)) in ${RESERVED_AGENT_IDS_SQL}) + (select count(*) from runtime_fallback where lower(trim(agent_id)) in ${RESERVED_AGENT_IDS_SQL})) as reserved_name_collision`;
 const IN_FLIGHT_EXPR =
   "(select count(*) from turn where ended_at is null) as open_turn_present, (select count(*) from matter_work where lease = 'running') as running_matter_lease, (select count(*) from move m left join agent_change c on c.ask = m.ask where (c.ask is null or c.error is null) and m.failed is null and (m.moved_at is null or not exists (select 1 from turn t where t.agent_id = coalesce(m.to_agent, m.agent_id) and t.move = m.ask and t.begun_at is not null))) as in_flight_move_present";
 const V5_CHECKS_SQL = `select ${IN_FLIGHT_EXPR}, ${RESERVED_AGENT_COLLISION_EXPR},
-(select count(*) from assignment where opened_by not in ('owner', 'desk')) as mixed_assignment_opened_by, (select count(*) from move where failed = 'agent_service_full') as mixed_move_failed,
+(select count(*) from assignment where opened_by not in ('owner', 'desk')) as mixed_assignment_opened_by, (select count(*) from move where failed = 'agent_service_full') as mixed_move_failed, (select count(*) from event where name in (${V6_REQUEST_EVENTS_SQL})) as mixed_event_names, (select count(*) from cursor where name in (${V6_REQUEST_EVENTS_SQL})) as mixed_cursor_names,
 (${ORPHAN_BASE} + (select count(*) from decision_owner d where not exists (select 1 from assignment s where s.id = d.assignment_id)) + (select count(*) from spending_stop_decision d where not exists (select 1 from assignment s where s.id = d.assignment_id) or not exists (select 1 from turn t where t.id = d.turn_id))) as orphan_reference_present`;
 const V6_CHECKS_SQL = `select ${IN_FLIGHT_EXPR}, ${RESERVED_AGENT_COLLISION_EXPR},
-(select count(*) from assignment where opened_by not in ('owner', 'agent_service')) as v5_opened_by_remaining, (select count(*) from move where failed = 'desk_full') as v5_move_failed_remaining, (select count(*) from anchor where step not like 'ins\\_%' escape '\\') as pre_anchor_rows_present, (select count(*) from event where name = 'ask.spoken') as pre_v5_ask_told_present,
+(select count(*) from assignment where opened_by not in ('owner', 'agent_service')) as v5_opened_by_remaining, (select count(*) from move where failed = 'desk_full') as v5_move_failed_remaining, (select count(*) from event where name in (${V5_REQUEST_EVENTS_SQL})) as v5_event_names_remaining, (select count(*) from cursor where name in (${V5_REQUEST_EVENTS_SQL})) as v5_cursor_names_remaining, (select count(*) from anchor where step not like 'ins\\_%' escape '\\') as pre_anchor_rows_present, (select count(*) from event where name = 'ask.spoken') as pre_v5_ask_told_present,
 ((select count(*) from agent where runtime = 'claude' and status in ('active', 'stopped') and (session is not null or link is not null)) + (select count(*) from session where runtime = 'claude' and (ended_at is null or why_ended in ('runtime', 'fallback'))) + (select count(*) from matter_work where session is not null and (agent_id in (select id from agent where runtime = 'claude' and status in ('active', 'stopped')) or session in (select ref from session where runtime = 'claude')))) as claude_resumable_session_remaining,
 (${ORPHAN_BASE} + (select count(*) from request_owner r where not exists (select 1 from assignment s where s.id = r.assignment_id)) + (select count(*) from spending_stop_request r where not exists (select 1 from assignment s where s.id = r.assignment_id) or not exists (select 1 from turn t where t.id = r.turn_id))) as orphan_reference_present`;
 
 const V5_COUNTS_SQL = `select 1 as "N2.stores", (select count(*) from assignment where opened_by = 'desk') as "N2.assignmentsOpenedBy", (select count(*) from agent where runtime = 'claude' and status in ('active', 'stopped') and (session is not null or link is not null)) as "N2.claudeAgentsCleared", (select count(*) from matter_work where session is not null and (agent_id in (select id from agent where runtime = 'claude' and status in ('active', 'stopped')) or session in (select ref from session where runtime = 'claude'))) as "N2.claudeMatterWorkCleared",
-(select count(*) from session where runtime = 'claude' and why_ended in ('runtime', 'fallback')) as "N2.claudeParkedSessionsCleared", (select count(*) from session where runtime = 'claude' and ended_at is null) as "N2.claudeSessionsClosed", (select count(*) from move where failed = 'desk_full') as "N2.moveDeskFull", (select count(*) from decision_owner) as "N2.requestOwners", (select count(*) from spending_stop_decision) as "N2.spendingStopRequests"`;
+(select count(*) from session where runtime = 'claude' and why_ended in ('runtime', 'fallback')) as "N2.claudeParkedSessionsCleared", (select count(*) from session where runtime = 'claude' and ended_at is null) as "N2.claudeSessionsClosed", (select count(*) from move where failed = 'desk_full') as "N2.moveDeskFull",
+(select count(*) from event where name in (${V5_REQUEST_EVENTS_SQL})) as "N2.requestEvents", (select count(*) from cursor where name in (${V5_REQUEST_EVENTS_SQL})) as "N2.requestEventCursors", (select count(*) from decision_owner) as "N2.requestOwners", (select count(*) from spending_stop_decision) as "N2.spendingStopRequests"`;
 const V6_COUNTS_SQL = `select 1 as "N2.stores", (select count(*) from assignment where opened_by = 'agent_service') as "N2.assignmentsOpenedBy", 0 as "N2.claudeAgentsCleared", 0 as "N2.claudeMatterWorkCleared", 0 as "N2.claudeParkedSessionsCleared",
-(select count(*) from session where runtime = 'claude' and why_ended = 'migration') as "N2.claudeSessionsClosed", (select count(*) from move where failed = 'agent_service_full') as "N2.moveDeskFull", (select count(*) from request_owner) as "N2.requestOwners", (select count(*) from spending_stop_request) as "N2.spendingStopRequests"`;
+(select count(*) from session where runtime = 'claude' and why_ended = 'migration') as "N2.claudeSessionsClosed", (select count(*) from move where failed = 'agent_service_full') as "N2.moveDeskFull",
+(select count(*) from event where name in (${V6_REQUEST_EVENTS_SQL})) as "N2.requestEvents", (select count(*) from cursor where name in (${V6_REQUEST_EVENTS_SQL})) as "N2.requestEventCursors", (select count(*) from request_owner) as "N2.requestOwners", (select count(*) from spending_stop_request) as "N2.spendingStopRequests"`;
 
 const V5_TBL_SQL =
   "select count(*) as n from sqlite_master where type = 'table' and name in ('decision_owner','spending_stop_decision','assignment_v6','project_handoff','answerer_event')";
@@ -152,7 +160,7 @@ let cachedSummaries: readonly [Summary, Summary] | undefined;
 const expectedSummaryOf = (isV6: boolean): Summary => {
   if (!cachedSummaries) {
     const mem = new Database(":memory:");
-    mem.run(SCHEMA);
+    mem.run(V5_SCHEMA);
     const v5 = readSchemaSummary(mem);
     mem.run(V6_DDL_SQL);
     cachedSummaries = [v5, readSchemaSummary(mem)];
@@ -365,6 +373,16 @@ const readStoreCounts = (
   "N2.assignmentNotesPaths": notes,
 });
 
+const hasDifferentColumns = (
+  expected: Summary["columns"],
+  actual: Summary["columns"]
+): boolean =>
+  actual.size !== expected.size ||
+  [...expected].some(([table, names]) => actual.get(table) !== names);
+
+const hasPreparedColumns = (db: Database): boolean =>
+  !hasDifferentColumns(expectedSummaryOf(false).columns, columnsOf(db));
+
 const checkV5VersionAndShape = (
   db: Database,
   isSource: boolean
@@ -392,7 +410,7 @@ const checkV5VersionAndShape = (
       "pre_anchor_rows_present",
     ],
     [queryCount(db, MIXED_SCHEMA_SQL) > ZERO, "mixed_schema_tables"],
-    [isOldShape(db, true), "store_shape_not_v5"],
+    [!hasPreparedColumns(db), "store_shape_not_v5"],
   ]);
 };
 
@@ -423,11 +441,7 @@ const inspectV5Db = (
 const checkV6Schema = (db: Database): MigrationBlocker[] => {
   const expected = expectedSummaryOf(true);
   const actual = readSchemaSummary(db);
-  const hasShape =
-    actual.columns.size !== expected.columns.size ||
-    [...expected.columns.entries()].some(
-      ([t, c]) => actual.columns.get(t) !== c
-    );
+  const hasShape = hasDifferentColumns(expected.columns, actual.columns);
   const hasIdx = [...expected.indexes.entries()].some(
     ([n, d]) => actual.indexes.get(n) !== d
   );
@@ -518,11 +532,25 @@ const remapColumn = (
   }
 };
 
+const renameRequestEvents = (tx: Database): void => {
+  const updateEvent = tx.prepare<unknown, [string, string]>(
+    "update event set name = ? where name = ?"
+  );
+  const updateCursor = tx.prepare<unknown, [string, string]>(
+    "update cursor set name = ? where name = ?"
+  );
+  for (const [fromName, toName] of REQUEST_EVENT_RENAMES) {
+    updateEvent.run(toName, fromName);
+    updateCursor.run(toName, fromName);
+  }
+};
+
 const createNamingStoreStep = (ctx: PathContext): StoreStep => ({
   change: (tx: Database): void => {
     tx.run(V6_DDL_SQL);
     remapColumn(tx, ctx, "agent", "folder");
     remapColumn(tx, ctx, "assignment", "notes_path");
+    renameRequestEvents(tx);
     tx.run(
       "update session set ended_at = ?, why_ended = 'migration' where runtime = 'claude' and ended_at is null",
       [clock().toISOString()]
@@ -738,4 +766,9 @@ const verifyNamingStore = async (
   );
 };
 
-export { inspectNamingStore, stageNamingStore, verifyNamingStore };
+export {
+  hasPreparedColumns,
+  inspectNamingStore,
+  stageNamingStore,
+  verifyNamingStore,
+};

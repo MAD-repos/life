@@ -4,7 +4,7 @@
     "told": "not_told"
   },
   "changed": {
-    "decision": "dec_000000000001",
+    "requestForOwner": "dec_000000000001",
     "options": ["send"],
     "state": "open"
   },

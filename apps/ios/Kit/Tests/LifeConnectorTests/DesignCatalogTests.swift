@@ -1,3 +1,4 @@
+@testable import LifeCache
 @testable import LifeReadState
 @testable import LifeTransport
 @testable import LifeWire

@@ -207,7 +207,7 @@ struct RootView: View {
             guard let route = capture.routeToOpen else { return }
             capture.routeToOpen = nil
             dismissKeyboard()
-            if case .decision(let pushId, let card, let origin, let client) = route {
+            if case .requestForOwner(let pushId, let card, let origin, let client) = route {
                 // No card kept (a chat-draft card, or the service timed out): read first, to land on its chat page.
                 if card == nil {
                     door.replace(with: .draftLanding(.init(pushId: pushId, kind: .card, life: origin, client: client)))
@@ -270,7 +270,7 @@ struct RootView: View {
                     } else {
                         nil
                     }
-                let kind = activeAskRef.flatMap { life.cards.askOnAMatter($0)?.decision?.linkKind(for: ref) }
+                let kind = activeAskRef.flatMap { life.cards.askOnAMatter($0)?.requestForOwner?.linkKind(for: ref) }
                 open(ref, name: URL.lifeName(url), kind: kind)
                 return .handled
             }
@@ -336,9 +336,10 @@ struct RootView: View {
             if life.cards.isOpenedAskSettled(id: presentation.id) { return nil }
             guard let ref = life.cards.openedAsk(for: presentation.id) else { return nil }
             let ask = life.cards.askOnAMatter(ref)
-            let decision = ask?.decision
+            let decision = ask?.requestForOwner
             let title =
-                decision.map { AskLook(decision: $0).title(fallback: ask?.title ?? "") } ?? ask?.title ?? "this ask"
+                decision.map { AskLook(requestForOwner: $0).title(fallback: ask?.title ?? "") } ?? ask?.title
+                ?? "this ask"
             let prompt =
                 decision?.draft != nil
                 ? "Ask Life to change this draft…"
@@ -506,7 +507,7 @@ struct RootView: View {
                 !life.state(of: .answer(ref: submission.edit.ref)).isRunning
             else { return }
             let target = life.pairedLife
-            let delivery = SendTap.delivery(on: life.cards.ask(submission.edit.ref)?.decision)
+            let delivery = SendTap.delivery(on: life.cards.ask(submission.edit.ref)?.requestForOwner)
             Task { await life.commitDraftEdit(submission, for: target, delivery: delivery) }
             return
         }

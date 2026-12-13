@@ -409,7 +409,7 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
             ctx.records ?? (await readMatterRecords(people)),
             today
           ),
-        decisions: openAgentQuestions,
+        requestsForOwner: openAgentQuestions,
         isOpenMatter,
         isOpenAndNotDormant,
         nextStepNow,

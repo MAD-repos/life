@@ -28,7 +28,7 @@ import {
 } from "./store/agent-service-writes";
 import { runStoreSteps } from "./store/store-step";
 
-// The agent service's helper, `life desk`: its own process (Life.app's supervisor keeps it while `desk` is set), its own lock in
+// The agent service's helper, `life agent-service`: its own process (Life.app's supervisor keeps it while `agentService` is set), its own lock in
 // `MACHINE_DIR`, its own store and its agent tool server; never the memory lock. Off, it returns before any of them.
 
 /** The runtimes the agent service drives, by name. */
@@ -45,7 +45,7 @@ export const replayRuntimes = (): Record<string, Runtime> => ({
 /** A tick past this has hung: the helper exits, and the supervisor starts it again. */
 const HUNG_AFTER = 5 * MIN;
 
-/** What `life desk report-line` takes: who posts it (a scheduled task, a session), the line, its link, its day (today by default). */
+/** What `life agent-service report-line` takes: who posts it (a scheduled task, a session), the line, its link, its day (today by default). */
 const ReportLinePosted = z
   .object({
     day: z.iso.date().optional(),
@@ -56,7 +56,7 @@ const ReportLinePosted = z
   .strict();
 
 export async function runAgentService(): Promise<number> {
-  const why = off("desk");
+  const why = off("agentService");
   if (why) {
     console.log(why);
     return 0;
@@ -75,7 +75,11 @@ export async function runAgentService(): Promise<number> {
         `${clock().toISOString()} agent service: a tick passed 5 minutes`
       );
       // A crash like any other, so the crash card counts it.
-      log("run.error", { command: "desk", error: "hung", step: "crash" });
+      log("run.error", {
+        command: "agent-service",
+        error: "hung",
+        step: "crash",
+      });
       process.exit(1);
     }
   }, MIN);
@@ -84,7 +88,11 @@ export async function runAgentService(): Promise<number> {
     since = performance.now();
     return tickIfOn(d, isPollDue).catch((error: unknown) => {
       console.error(`${clock().toISOString()} agent service: ${String(error)}`);
-      log("run.error", { ...errorOf(error), command: "desk", step: "crash" });
+      log("run.error", {
+        ...errorOf(error),
+        command: "agent-service",
+        step: "crash",
+      });
       process.exit(1);
     });
   });
@@ -93,7 +101,7 @@ export async function runAgentService(): Promise<number> {
 
 /** Posts a validated report line for the nightly, unless the agent service is off. */
 export const postAgentServiceReportLine = (json: string): 0 => {
-  const why = off("desk");
+  const why = off("agentService");
   if (why) {
     console.log(why);
     return 0;
@@ -109,7 +117,7 @@ export const postAgentServiceReportLine = (json: string): 0 => {
  * helper's loop and the replay's one event (`replay-agent-service.ts`) both start here.
  */
 export async function openAgentService(): Promise<AgentService> {
-  await hold("desk");
+  await hold("agent-service");
   // The store's shape, then its open (a store it can't open parks too). A failure leaves the agent service parked, saying why, and the helper idle until
   // the app starts it again (its next start, or a change of his settings): one try per start, never a loop.
   let db: AgentService["db"];
@@ -125,7 +133,7 @@ export async function openAgentService(): Promise<AgentService> {
     });
     log("run.error", {
       ...errorOf(error),
-      command: "desk",
+      command: "agent-service",
       step: "store_step",
     });
     console.error(`${clock().toISOString()} agent service: ${String(error)}`);

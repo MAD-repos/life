@@ -21,9 +21,9 @@ import type {
 import {
   answerRevisionOf,
   askedCopyOf,
-  DECISIONS,
-  DECISIONS_VERSION,
   isOwnerComposedMessage,
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
   SendStarted,
   SubmittedRequestEvent,
   sentIdsOf,
@@ -84,7 +84,7 @@ export const sendNeverEndedOf = (id: string, at: string): Send => ({
     "may have gone: a send started and never ended: read the chat before asking again",
   id,
   kind: "send-failed",
-  schemaVersion: DECISIONS_VERSION,
+  schemaVersion: OWNER_REQUESTS_VERSION,
 });
 
 /** Each chat's sends in turn, by `chatKeyOf` (in this process: the CLI never sends). */
@@ -111,10 +111,10 @@ function appendOutcome(
   const sent = {
     at: clock().toISOString(),
     id: d.id,
-    schemaVersion: DECISIONS_VERSION,
+    schemaVersion: OWNER_REQUESTS_VERSION,
     ...outcome,
   } as Send;
-  appendJsonl(DECISIONS, SubmittedRequestEvent, [
+  appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
     sent,
     ...remainderLinesOf(d, sent),
   ]);
@@ -175,7 +175,7 @@ function remainderLinesOf(
       id,
       kind: "asked",
       remainderOf: d.id,
-      schemaVersion: DECISIONS_VERSION,
+      schemaVersion: OWNER_REQUESTS_VERSION,
       since: sinceOf({ ...d, notSent: line }),
     }),
     {
@@ -183,7 +183,7 @@ function remainderLinesOf(
       id,
       kind: "delivered",
       rules: ["remainder"],
-      schemaVersion: DECISIONS_VERSION,
+      schemaVersion: OWNER_REQUESTS_VERSION,
       silent: true,
       verdict: "deliver",
     } as const,
@@ -218,9 +218,9 @@ async function sendInTurn(
     at: clock().toISOString(),
     id: d.id,
     kind: "send-started",
-    schemaVersion: DECISIONS_VERSION,
+    schemaVersion: OWNER_REQUESTS_VERSION,
   };
-  appendJsonl(DECISIONS, SendStarted, [started]);
+  appendJsonl(OWNER_REQUESTS, SendStarted, [started]);
   running.set(key, Date.parse(started.at) + sendLimitMs(d.draft) + ACT_GRACE);
   try {
     const rev = answerRevisionOf(d);

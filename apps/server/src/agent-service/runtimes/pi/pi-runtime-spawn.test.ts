@@ -86,13 +86,13 @@ test("his own agent's spawn carries his instructions, hooks, own mark and the co
   expect(second.env[PI_EXTENSION_ENV.session]).toBeUndefined();
   expect(second.env[AGENT_ACTS_ENV]).toBeUndefined();
   // Its registered agent tools alone: no built-in tool, no `web_fetch` or `subagent`.
-  expect(second.command.join(" ")).toContain("--tools mcp__desk__*");
+  expect(second.command.join(" ")).toContain("--tools mcp__agent_service__*");
   const copy = await asFrozenCopy(() =>
     piRowOf(false, place).spawn(agent, "ref-copy", true)
   );
   expect(copy.env[PI_EXTENSION_ENV.reads]).toBe(connectorReadsOf(agent).url);
   expect(copy.command.join(" ")).toContain(
-    "--tools mcp__desk__*,mcp__life_connector__*"
+    "--tools mcp__agent_service__*,mcp__life_connector__*"
   );
   expect(own.env[PI_EXTENSION_ENV.reads]).toBe(connectorReadsOf(agent).url);
   expect(
@@ -247,7 +247,7 @@ test("main session on pi runs with isolated tools, no skills, hooks or context f
   expect(main.command).toContain("--no-context-files");
   expect(main.command).toContain("--no-skills");
   expect(main.command.join(" ")).toContain(
-    "--tools bash,read,web_fetch,web_search,mcp__desk__*,mcp__life_connector__*"
+    "--tools bash,read,web_fetch,web_search,mcp__agent_service__*,mcp__life_connector__*"
   );
   expect(main.env[PI_EXTENSION_ENV.own]).toBe("1");
   expect(main.env[PI_EXTENSION_ENV.main]).toBe("1");

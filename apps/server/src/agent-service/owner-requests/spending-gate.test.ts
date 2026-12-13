@@ -6,6 +6,7 @@ import {
   openTurn,
   SPENDING_STOP,
 } from "../../agent-service-reads/agent-service-read";
+
 import {
   assignmentSpendOf,
   matterDirectTurnsOf,
@@ -287,7 +288,7 @@ const gate = ({
     cause: "event",
     isHisAnswer: false,
   });
-describe("desk-turn-matter", () => {
+describe("agent-service-turn-matter", () => {
   it("rejects a spending card for a different matter after a mid-turn switch", async () => {
     const { agentService, agent } = stoppedWork();
     await withMatters(views, async () => {
@@ -324,7 +325,7 @@ describe("desk-turn-matter", () => {
     expect(gate(t)).toMatchObject({ line: expect.stringContaining("1.00") });
   });
 });
-describe("desk-turn-matter persistence", () => {
+describe("agent-service-turn-matter persistence", () => {
   it("keeps spend-only turns on their original matter after restart and switching back", () => {
     const t = setupWork();
     spendOnMac(t, 2);

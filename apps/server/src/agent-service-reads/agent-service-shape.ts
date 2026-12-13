@@ -8,7 +8,7 @@ import { SCHEMA } from "./agent-service-schema";
 // `isBefore` probes here place an unstamped store (version 0) among the steps.
 
 /** The store's version: how many store steps made it (`agent-service/store/store-step.ts`'s `STORE_STEPS`). */
-export const STORE_VERSION = 5;
+export const STORE_VERSION = 7;
 
 /** The store's `pragma user_version`: 0 for one never stamped. */
 export const storeVersionOf = (db: Database): number =>
@@ -21,7 +21,7 @@ export const hasTable = (db: Database, table: string) =>
     .get(table) !== null;
 
 /**
- * Whether the store is before the desk-anchors step (`agent-service/store/store-step.ts`): a thread entry without `told`, an agent
+ * Whether the store is before the agent-service-anchors step (`agent-service/store/store-step.ts`): a thread entry without `told`, an agent
  * still with a `project` column or the retired `personal` role, an assignment with the unused `plan_done`, or the empty
  * `project_handoff` table still there.
  */

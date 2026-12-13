@@ -7,7 +7,7 @@ import { clock, iso } from "./clock";
 // not reported, never guessed from here. ponytail: equivalents use the standard short-context rates (no cache-write or
 // long-prompt rates: the usage kept can't tell them apart); a comparison, never a bill.
 
-/** Dollars per million tokens: a subscription model's list price (`<runtime>:<model>`), for its `equivalent` only. */
+/** Dollars per million tokens: a subscription model's list price (`<runtime>:<model>`), for its `estimatedListPriceCost` only. */
 interface TokenPrice {
   cached: number;
   input: number;

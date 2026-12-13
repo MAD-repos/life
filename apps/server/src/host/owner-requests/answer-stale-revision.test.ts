@@ -10,11 +10,11 @@ import {
   CARD_VERSION,
   cardVersionOf,
   OwnerAnswerInput,
-  STALE_DECISION,
+  STALE_OWNER_REQUEST,
 } from "../../memory/owner-requests/owner-request-version";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
-import { DECISIONS } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { runCommander } from "../commands/cli-output";
@@ -28,7 +28,7 @@ const savedBudget = settings().budget;
 afterEach(() => {
   setSystemTime();
   setSettings({ budget: savedBudget ?? null });
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   rmSync(CORRECTIONS, { force: true });
 });
 
@@ -158,7 +158,7 @@ test("answer-stale-revision: unchanged card read at two times gives one cardVers
   );
 });
 
-test("answer-stale-revision: stale or missing cardVersion refuses with STALE_DECISION and zero side effects; later/not-now pass; fix:budget raise succeeds cleanly", async () => {
+test("answer-stale-revision: stale or missing cardVersion refuses with STALE_OWNER_REQUEST and zero side effects; later/not-now pass; fix:budget raise succeeds cleanly", async () => {
   setSystemTime(NOW);
   setSettings({ budget: { monthlyUsd: 50 } });
 
@@ -189,7 +189,7 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_DEC
           changeSetting(changes, allowedBy, "card", { by: "card" }),
       }
     )
-  ).rejects.toThrow(STALE_DECISION);
+  ).rejects.toThrow(STALE_OWNER_REQUEST);
   expect(readMonthlyUsd()).toBe(50);
 
   // Missing cardVersion also refuses.
@@ -203,7 +203,7 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_DEC
           changeSetting(changes, allowedBy, "card", { by: "card" }),
       }
     )
-  ).rejects.toThrow(STALE_DECISION);
+  ).rejects.toThrow(STALE_OWNER_REQUEST);
   expect(readMonthlyUsd()).toBe(50);
 
   // Matching cardVersion doubles budget and returns non-empty done (no post-mutation throw).
@@ -231,7 +231,7 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_DEC
       { cardVersion: "ffffffffffffffff", options: ["this-is"] },
       "connector"
     )
-  ).rejects.toThrow(STALE_DECISION);
+  ).rejects.toThrow(STALE_OWNER_REQUEST);
   expect(readCorrections()).toEqual([]);
 
   const deferred = await answerRequestForOwner(
@@ -270,7 +270,7 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_DEC
         },
       }
     )
-  ).rejects.toThrow(STALE_DECISION);
+  ).rejects.toThrow(STALE_OWNER_REQUEST);
   expect(endedCalled).toBe(false);
 
   const notNow = await answerRequestForOwner(
@@ -306,7 +306,7 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_DEC
         },
       }
     )
-  ).rejects.toThrow(STALE_DECISION);
+  ).rejects.toThrow(STALE_OWNER_REQUEST);
   expect(started).toBe(false);
 
   // 5. editDraftWithVersion — stale or missing cardVersion withdraws nothing and creates no copy.
@@ -349,7 +349,7 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_DEC
       { bubbles: [{ i: 0, text: "See you at 9" }] },
       "1111111111111111"
     )
-  ).rejects.toThrow(STALE_DECISION);
+  ).rejects.toThrow(STALE_OWNER_REQUEST);
   expect(readAll().size).toBe(countBefore);
   expect(readAll().get(asked.id)?.withdrawn).toBeUndefined();
 });
@@ -369,7 +369,7 @@ test("answer-stale-revision: CLI answer-decision validates --version format via 
     }).success
   ).toBe(true);
 
-  // CLI rejects missing --version (runtime STALE_DECISION / missing card) and malformed --version (Zod format).
+  // CLI rejects missing --version (runtime STALE_OWNER_REQUEST / missing card) and malformed --version (Zod format).
   expect(
     await runCommander(buildMemoryCommand, [
       "answer-decision",

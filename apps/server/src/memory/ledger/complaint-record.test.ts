@@ -15,9 +15,9 @@ const STAGE_INPUTS = {
 };
 const complaint = (n: number, card: unknown): LedgerEntry => ({
   after: {
-    agent: "desk",
+    agent: "agent_service",
     complaint: {
-      card,
+      requestForOwner: card,
       cause: "c",
       isAsShown: true,
       ref: "r",

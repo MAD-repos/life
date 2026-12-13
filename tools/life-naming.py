@@ -16,7 +16,7 @@ import subprocess
 import sys
 
 PLAN = "plan/2026-12-12-life-naming.md"
-CHECKS = {"tools/life-naming.py", "tools/test_life_naming.py"}
+CHECKS = {"tools/naming-evidence.json", "tools/life-naming.py", "tools/test_life_naming.py"}
 HISTORY = ("plan/", "docs/plans/", "docs/research/", "docs/handoff/", "openspec/changes/archive/")
 BINARY_EXTENSIONS = {".png", ".jpg", ".ogg", ".ttf", ".bin", ".m4a", ".ico", ".jar", ".wav", ".onnx"}
 BINARY_PATHS = {"apps/server/src/test-data/restic-empty/config"}
@@ -33,17 +33,17 @@ CONTRACT_OTHER_SCAN = re.compile(
     r"(?P<n1_doors>(?<![A-Za-z0-9_])[dD][oO][oO][rR][sS](?![A-Za-z0-9_]))"
     r"|(?P<n2_store_decision>\b(?:decision_owner(?:_by_assignment)?|spending_stop_decision|decision_id|decisionOwner|spendingStopDecision|decisionId)\b)"
     r"|(?P<n3_decisions_jsonl>\bdecisions\.jsonl\b)"
-    r"|(?P<d33_notification>\b(?:life\.decision(?:\.[A-Za-z0-9_.-]+)?|decision(?:Life|Client)|life-decisions|decision\.(?:new|answered|withdrawn|lapsed|revision_asked|asked)|decisions\.removed)\b)"
+    r"|(?P<d33_notification>\b(?:seen-decisions\.json|watch\.decisions|life\.decision(?:\.[A-Za-z0-9_.-]+)?|decision(?:Life|Client)|life-decisions|decision\.(?:new|answered|withdrawn|lapsed|revision_asked|asked|sent_back|push_accepted)|decisions\.removed)\b)"
     r"""|(?P<n4_network_reach_ok>["']state["']\s*:\s*["']ok["']|\bstate\s*(?::|===?)\s*["']ok["']|\breach\(["']ok["']\)|\bnetwork_reach\b[^\n]*["']ok["']|\bcase\s+\.?ok\b(?:\s*=\s*"ok"|\s*[,:]))"""
     r"""|(?P<n4_cost_fields>(?<=["'`.])(?:billed|equivalent|reported)(?=["'`]|[^A-Za-z0-9_]|$)|(?<![A-Za-z0-9_-])(?:billed|equivalent|reported)(?=\s*:(?!=)))"""
-    r"""|(?P<n4_decision_payload>(?<=["'])decision(?=["']\s*:)|(?<=@SerialName\(")decision(?="\))|(?<=userInfoKey = ")decision(?=")|(?<=o\[")decision(?="\])|(?<=\[")decision(?=":\s)|(?<=read_contested_request", \{ )decision(?=\s*\})|(?<![A-Za-z0-9_-])decision(?=\s*:(?!=)))"""
+    r"""|(?P<n4_decision_payload>(?<=complaint\.)decision\b|(?<=complaint\[")decision(?="\])|(?<=memory )decisions\b|(?<=["'])decisions?(?=["']\s*\])|(?<=["'])decisions(?=["']\s*:)|(?<=kind: ")decision(?=")|(?<=["'])decision(?=["']\s*:)|(?<=@SerialName\(")decision(?="\))|(?<=userInfoKey = ")decision(?=")|(?<=o\[")decision(?="\])|(?<=\[")decision(?=":\s)|(?<=read_contested_request", \{ )decision(?=\s*\})|(?<![A-Za-z0-9_-])decision(?=\s*:(?!=)))"""
 )
-CODING_KEYS_DECISION = re.compile(r"\bCodingKeys\b[^\n]*\b(decision)\b")
+CODING_KEYS_DECISION = re.compile(r"\bCodingKeys\b[^\n]*\b(decisions?)\b")
 PATH_CONTRACT_SCAN = re.compile(
     r"(?P<n1_doors>(?<![A-Za-z0-9_])[dD][oO][oO][rR][sS](?![A-Za-z0-9_]))"
     r"|(?P<n2_store_decision>\b(?:decision_owner|spending_stop_decision|decision_id)\b)"
     r"|(?P<n3_decisions_jsonl>\bdecisions\.jsonl\b)"
-    r"|(?P<d33_notification>\b(?:life\.decision(?:\.[A-Za-z0-9_.-]+)?|decision(?:Life|Client)|life-decisions)\b)"
+    r"|(?P<d33_notification>\b(?:seen-decisions\.json|watch\.decisions|life\.decision(?:\.[A-Za-z0-9_.-]+)?|decision(?:Life|Client)|life-decisions)\b)"
 )
 
 # Truly immutable frozen baseline snapshots and opaque case-id ledger only.
@@ -221,10 +221,10 @@ def scan(pairs, paths):
 # Exact matching lines only. A new hit in a plan, a gate or a test must fail.
 # Digest the multiset, so moving lines in a document is harmless, copying one is not.
 EVIDENCE = {
-    "history": "2906cfdec980f2040795659cb1e014fdbf3c3a555055acad0ad3a6b953fe6e8c",
+    "history": "5e0306a0d49dc77bed6229c6e62f2f76d3140af9e6f99f4340bbce4869f05be3",
     "verification fixtures": "fa5cecd61ecaea0414ffef9a6caa2cd9d854e3987bb425f17e1ef6147970992d",
     "persistent identity": "cdcfff520aaa0c1ad2aa28aed1499b2de9b0d7fda0f6518e8e912d13f3b00f4b",
-    "unrelated literal": "b841ae0d4c9cc7199d3490e82d1929bc67d7dd1f5d019ba5ef71135838e39a80",
+    "unrelated literal": "cdacd663ac28b0fca9b6a543bc2367f343e074702e51557c35c155b93ab32afd",
 }
 
 
@@ -287,11 +287,11 @@ def retirement(pairs, paths, skipped):
 
 # Pinned multiset digests for non-active retirement evidence (no counts, no broad exclusions).
 FAMILY_EVIDENCE = {
-    "history": "68c2a2616c80082bfe66b47f4322620fb1322e64052d51ac660f66aeaed7df1c",
-    "immutable_evidence": "bb15db92a7219717bf2e097bd46074bbc998cd2c931df41382b79075e77ac983",
-    "migration_input": "109b72cd74e3195f7ab93d2cefb727b18f05548fa311c45ad276b01490983667",
-    "negative_test": "bac3b648734161477d616819a4eaed0e5a027fa2eaeb011727b831d6c3cdcc61",
-    "unrelated_domain": "bf1673c3edbbbeaeda1eb902eaea8438c8dcf85c8ce05e8fa429c5a0bcd5465c",
+    "history": "8a4222882d2a3db11c00448fa338e455f83898ffa8ffba0413243ed2fab25dde",
+    "immutable_evidence": "ee27d07068dc72c1d8ebd55598ff374f5808592b6bf98c0f06a25f4b110f80b3",
+    "migration_input": "1b9c9e3dcacf231203d0cd41905195c5eeb5bb45dc1f24347d0e7d332c91f32c",
+    "negative_test": "0a67f7696ef5f5ef32ffb903dc9f0be20462e0cdac48fa84d61a6934f12207ca",
+    "unrelated_domain": "893c3ec2dfd5002b7cfb3c5fb372fee98eb076205d982b879beaf5e49bb2c315",
 }
 
 
@@ -419,7 +419,33 @@ def classify_desk_hit(path, line, start, token, context, drift_field=None):
     return "active", desk_surface(path)
 
 
-def classify_contract_hit(path, line, start, token, contract, context, drift_field=None):
+# Only the reviewed matching lines in each named file qualify. A new, edited
+# or duplicated match invalidates its file and prints the locations for review.
+REVIEWED_CONTEXTS = json.loads(Path(__file__).with_name("naming-evidence.json").read_text())
+
+
+def reviewed_contracts(path, text):
+    entry = REVIEWED_CONTEXTS.get(path)
+    if entry is None:
+        return {}
+    matches = [(token, contract, "<path>") for _, token, contract in path_contract_matches(path)]
+    for line in text.splitlines():
+        matches.extend((token, contract, line) for _, token, contract in line_contract_matches(line, True, True))
+    return entry["contracts"] if signature(matches) == entry["sha256"] else {}
+
+
+EVIDENCE_KIND = {
+    "staged-conversion": "migration_input",
+    "refusal-or-source-comparison": "negative_test",
+    "stable-event-or-idempotency-key": "immutable_evidence",
+    "frozen-record": "immutable_evidence",
+}
+
+
+def classify_contract_hit(path, line, start, token, contract, context, drift_field=None, reviewed=None):
+    reason = (reviewed or {}).get(contract)
+    if reason and classify_shared_evidence(path, line, start, token, context, drift_field) is None:
+        return EVIDENCE_KIND.get(reason, "unrelated_domain"), reason
     if contract == "desk-family":
         return classify_desk_hit(path, line, start, token, context, drift_field)
     shared = classify_shared_evidence(path, line, start, token, context, drift_field)
@@ -491,10 +517,11 @@ def desk_inventory(paths, context=None, expected_evidence=None):
                 records[category].append((path, evidence_line))
 
     for path in ordered:
-        for start, token, contract in path_contract_matches(path):
-            category, reason = classify_contract_hit(path, None, start, token, contract, ctx)
-            record(path, 0, start + 1, token, contract, category, reason, "<path>")
         loaded = read_tracked_text(path, skipped)
+        reviewed = reviewed_contracts(path, loaded[1] if loaded else "")
+        for start, token, contract in path_contract_matches(path):
+            category, reason = classify_contract_hit(path, None, start, token, contract, ctx, reviewed=reviewed)
+            record(path, 0, start + 1, token, contract, category, reason, "<path>")
         if loaded is None:
             continue
         data, text = loaded
@@ -513,7 +540,7 @@ def desk_inventory(paths, context=None, expected_evidence=None):
                 if fm:
                     drift_field = fm.group(1)
             for start, token, contract in line_contract_matches(line, has_desk, has_other):
-                category, reason = classify_contract_hit(path, line, start, token, contract, ctx, drift_field)
+                category, reason = classify_contract_hit(path, line, start, token, contract, ctx, drift_field, reviewed)
                 ev = line[:json_key_end(line)] if reason == "behaviour-rename-frozen-key" else line
                 record(path, number, start + 1, token, contract, category, reason, ev)
 
@@ -541,16 +568,55 @@ def desk_inventory(paths, context=None, expected_evidence=None):
     )
 
 
+REQUEST_IDENTIFIERS = {
+    "DECISIONS": "OWNER_REQUESTS",
+    "DECISION": "OWNER_REQUEST",
+    "DISMISSABLE_DECISIONS": "DISMISSIBLE_OWNER_REQUESTS",
+    "STALE_DECISION": "STALE_OWNER_REQUEST",
+    "DECISIONS_FILENAME": "V1_REQUESTS_FILENAME",
+    "DECISION_ANSWERED": "OWNER_REQUEST_ANSWERED",
+    "DECISION_LAPSED": "OWNER_REQUEST_LAPSED",
+    "DECISION_REVISION_ASKED": "OWNER_REQUEST_REVISION_ASKED",
+    "DECISION_WITHDRAWN": "OWNER_REQUEST_WITHDRAWN",
+    "DECISION_EVENTS": "OWNER_REQUEST_EVENTS",
+    "DECISION_EVENT_OF": "OWNER_REQUEST_EVENT_OF",
+    "DECISION_RULES": "OWNER_REQUEST_RULES",
+    "DECISION_SELF_CHECK": "OWNER_REQUEST_SELF_CHECK",
+    "DECISION_ID": "OWNER_REQUEST_ID",
+    "DECISIONS_TRIGGER": "OWNER_REQUESTS_TRIGGER",
+    "DECISIONS_SETTLE_MS": "OWNER_REQUESTS_SETTLE_MS",
+    "DECISIONS_VERSION": "OWNER_REQUESTS_VERSION"
+}
+REQUEST_IDENTIFIER = re.compile(r"\b(?:" + "|".join(REQUEST_IDENTIFIERS) + r")\b")
+
+
+def request_patch(paths):
+    for path in paths:
+        if not (path.startswith("apps/server/src/") and path.endswith(".ts") or
+                path.startswith("docs/") and path.count("/") == 1 and path.endswith(".md") or
+                path in {"scripts/gates/names.test.ts", "scripts/gen/prompt-catalog.ts"}):
+            continue
+        text = Path(path).read_text()
+        updated = REQUEST_IDENTIFIER.sub(lambda match: REQUEST_IDENTIFIERS[match[0]], text)
+        if updated != text:
+            yield from difflib.unified_diff(text.splitlines(True), updated.splitlines(True), "a/"+path, "b/"+path)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--patch", type=Path)
+    mode.add_argument("--request-identifiers-patch", action="store_true")
     mode.add_argument("--verify", action="store_true")
+    mode.add_argument("--check-all", action="store_true", help="Check tool registrations and all retired contracts")
     mode.add_argument("--desk-inventory", "--retirement-inventory", dest="desk_inventory", action="store_true")
     mode.add_argument("--desk-check", "--retirement-check", dest="desk_check", action="store_true")
     args = parser.parse_args()
     paths = git("ls-files", "-z").rstrip("\0").split("\0")
     revision = git("rev-parse", "HEAD").strip()
+    if args.request_identifiers_patch:
+        sys.stdout.writelines(request_patch(paths))
+        return False
     if args.desk_inventory or args.desk_check:
         result = desk_inventory(paths)
         mode_name = "check" if args.desk_check else "inventory"
@@ -561,7 +627,7 @@ def main():
     pairs, kept = mapping(Path(PLAN).read_text())
     files, skipped, changes, definitions = scan(pairs, paths)
     switched = set(pairs.values()) <= definitions.keys()
-    expected = set(kept) | {"web_search", "web_fetch"} | set(pairs.values() if args.verify or switched else pairs)
+    expected = set(kept) | {"web_search", "web_fetch"} | set(pairs.values() if args.verify or args.check_all or switched else pairs)
     unexpected = sorted(definitions.keys() - expected)
     duplicates = sorted(name for name, count in definitions.items() if count > 1)
     missing = sorted(expected - definitions.keys())
@@ -576,6 +642,15 @@ def main():
         for path, (before, after) in changes.items():
             for line in difflib.unified_diff(before, after, "a/"+path, "b/"+path):
                 sys.stdout.write(line if line.endswith("\n") else line+"\n\\ No newline at end of file\n")
+    elif args.check_all:
+        old = retirement(pairs, paths, set(skipped))
+        contracts = desk_inventory(paths)
+        failures = dict(missing=missing, unexpected=unexpected, duplicates=duplicates,
+                        tools=old["unresolved"], toolEvidence=old["changedEvidence"],
+                        active=contracts["active"], investigate=contracts["investigate"],
+                        contractEvidence=contracts["changedEvidence"])
+        print(json.dumps({key: value for key, value in failures.items() if value}, indent=2))
+        return any(failures.values())
     elif args.verify:
         result = retirement(pairs, paths, set(skipped))
         print(json.dumps(dict(missing=missing, unexpected=unexpected, duplicates=duplicates, **result), indent=2))

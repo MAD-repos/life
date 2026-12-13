@@ -27,7 +27,7 @@ const phone: typeof HIS_APP = { ...HIS_APP, extra: { phone: true } };
 const args = { q: "dinner", limit: 1 };
 describe("phone reporting", (): void => {
   useMessagingToolsSetup();
-  setSettings({ desk: { runtimes: {} } });
+  setSettings({ agentService: { runtimes: {} } });
   it("only answered phone asks count", async (): Promise<void> => {
     const send = spyOn(
       await import("../../core/developer-reporting"),

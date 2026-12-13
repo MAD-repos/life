@@ -1,3 +1,4 @@
+@testable import LifeCache
 @testable import LifeReadState
 @testable import LifeThreadState
 @testable import LifeTransport
@@ -74,7 +75,7 @@ import Wire
 @Test func aFailedAskSaysItsReasonInPlainWords() {
     var entry = ThreadEntry(id: UUID(), at: Date(), words: "Hi", key: "", phase: .failed)
     #expect(entry.failure == "I couldn’t answer that.")
-    (entry.why, entry.code) = ("Run agents is off (settings: desk)", .agentServiceOff)
+    (entry.why, entry.code) = ("Run agents is off (settings: agentService)", .agentServiceOff)
     #expect(entry.failure == "Life’s agents are off, so nothing can answer yet.")
     (entry.why, entry.code) = ("The Mac is asleep.", nil)
     #expect(entry.failure == "The Mac is asleep.")
@@ -387,20 +388,20 @@ private func wireEntry(
     #expect(thread.entries[0].ownerReaction == "👍")
 }
 
-/// Regression case `desk-error-by-code`: a failed ask is said in the phone's words by the server's `code`, never by
+/// Regression case `agent-service-error-by-code`: a failed ask is said in the phone's words by the server's `code`, never by
 /// matching its text; a line with no code (or one this phone doesn't know) is shown as Life wrote it.
 @MainActor @Test func aFailedAsksWordsComeFromItsCodeNotItsText() async throws {
     let answers = [
         (
-            #"{"kind":"error","what":"Run agents is off (settings: desk)","code":"desk_off"}"#,
+            #"{"kind":"error","what":"Run agents is off (settings: agentService)","code":"agent_service_off"}"#,
             "Life’s agents are off, so nothing can answer yet."
         ),
         (
-            #"{"kind":"error","what":"Life’s agent service refused: 502","code":"desk_unreachable"}"#,
+            #"{"kind":"error","what":"Life’s agent service refused: 502","code":"agent_service_unreachable"}"#,
             "Life’s agents did not answer. Try again in a moment."
         ),
         (
-            #"{"kind":"error","what":"Run agents is off, as it said.","code":"desk_asleep"}"#,
+            #"{"kind":"error","what":"Run agents is off, as it said.","code":"agent_service_asleep"}"#,
             "Run agents is off, as it said."
         ),
         (

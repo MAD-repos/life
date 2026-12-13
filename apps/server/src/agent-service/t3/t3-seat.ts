@@ -10,7 +10,7 @@ import { settings } from "../../core/settings";
 // and `t3-thread.ts` go through it). A matter's agent may hand its
 // coding step to one T3 thread, through the `t3` CLI of his own T3 install, and Life follows that thread by reading it.
 // Privacy: the brief (the goal, the repo, the acceptance condition and the references the agent gives) goes to the
-// local T3 server, and from there to the provider his T3 runs that thread on; off when `desk.t3Seat` is unset.
+// local T3 server, and from there to the provider his T3 runs that thread on; off when `agentService.t3Seat` is unset.
 // Who wrote a message (his typing vs. Life's sends) is on no T3 interface Life can call: it is read from T3's own store,
 // read-only, and any change to that store's shape turns the seat off (`readT3Block`), never a guess from the text.
 
@@ -32,9 +32,9 @@ export interface T3 {
   store: string;
 }
 
-/** His T3 seat (`desk.t3Seat`), read afresh: set or unset without a restart of the agent service's polls. Never a second Life's: his T3 is his. */
+/** His T3 seat (`agentService.t3Seat`), read afresh: set or unset without a restart of the agent service's polls. Never a second Life's: his T3 is his. */
 export const readT3Seat = (isOwn = isOwnLife()) =>
-  isOwn ? settings().desk?.t3Seat : undefined;
+  isOwn ? settings().agentService?.t3Seat : undefined;
 
 export const t3Of = (): T3 => ({
   bin: readProgram("t3"),
@@ -97,7 +97,7 @@ export async function readT3Block(t = t3Of()): Promise<string | undefined> {
   return undefined;
 }
 
-/** The seat's thread settings (`desk.t3Seat`): T3's provider instance, model and model options. */
+/** The seat's thread settings (`agentService.t3Seat`): T3's provider instance, model and model options. */
 export interface Seat {
   model: string;
   options?: Record<string, string>;

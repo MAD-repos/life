@@ -183,7 +183,6 @@ type Step = Pick<
 
 /** What the cards are worked out from: a part of the checks' inputs (`RequestInputs`). */
 export interface YourMoveInputs extends MoveGate {
-  decisions: readonly { matter?: string; question: string; subject?: string }[];
   /** The ids of the matters he dismissed as new matter offers: no Start on their card either. */
   dismissed: ReadonlySet<string>;
   heldByAgents: readonly AgentHold[] | null;
@@ -209,6 +208,11 @@ export interface YourMoveInputs extends MoveGate {
   payWith?: PayWith;
   /** The places of appointments by the observation they were read from (`readPlaces`). */
   places?: ReadonlyMap<string, string>;
+  requestsForOwner: readonly {
+    matter?: string;
+    question: string;
+    subject?: string;
+  }[];
 }
 
 /**
@@ -228,11 +232,11 @@ export function yourMovesOf(c: YourMoveInputs) {
       const shown = isOpenMatter(v)
         ? yourMoveOf({ openSteps: v.openSteps ?? [] }, askOf(c, v))
         : undefined;
-      const next = nextStepNow(v, c.decisions);
+      const next = nextStepNow(v, c.requestsForOwner);
       const held = Boolean(isHeld(v));
       return shown &&
         next?.kind !== "wait_decision" &&
-        !c.decisions.some((d) => d.matter === v.id) &&
+        !c.requestsForOwner.some((d) => d.matter === v.id) &&
         !c.isParked(v.id) &&
         (!isWorkedOn(v) || next?.kind === "wait_owner")
         ? [[v.id, { held, ...shown }] as const]

@@ -185,9 +185,9 @@ const SEND_RULES: {
       const tool = parts.at(-1) ?? "";
       // pi cuts the whole `mcp__<server>__<tool>`: cut inside the server's id, nothing of the tool is left to read.
       const isCutInServer = parts.length < 3 && SHORTENED.test(tool);
-      // The agent tool server is `desk` (`claude-query-options.ts`, `codex-app-runtime.ts`), named whole: a server id that only starts with `desk__` is not it.
+      // The agent tool server is `agent_service` (`claude-query-options.ts`, `codex-app-runtime.ts`), named whole: a server id that only starts with `agent_service__` is not it.
       return c.tool_name.startsWith("mcp__") &&
-        c.tool_name !== `mcp__desk__${tool}` &&
+        c.tool_name !== `mcp__agent_service__${tool}` &&
         (isCutInServer || isConnectorWrite(tool))
         ? "Agents don't write as him through his Life connector. Ask him through your registered agent tools (`submit_request_for_owner` there). If your registered agent tools are missing, say so in one line and stop."
         : undefined;

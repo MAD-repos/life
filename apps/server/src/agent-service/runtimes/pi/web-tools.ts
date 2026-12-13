@@ -6,7 +6,7 @@ import { webFetch } from "../web-fetch";
 
 // `web_fetch` and `web_search` for an agent of his own Life on pi (Claude Code has its own), given by Life's pi
 // extension (`pi-extension.ts`). The web is free to his own agents (SECURITY.md, "Agents"). Search is Life's web search
-// (`web-search/`) over the providers his `desk.webSearch` names; never OpenRouter's web plugin, which its
+// (`web-search/`) over the providers his `agentService.webSearch` names; never OpenRouter's web plugin, which its
 // zero-retention routing does not cover. Each paid search comes back as a call's usage of no tokens, added to the
 // turn's billed dollars (`pi-runtime.ts`).
 

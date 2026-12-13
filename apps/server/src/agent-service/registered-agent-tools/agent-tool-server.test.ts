@@ -41,7 +41,7 @@ import { agentToolRequestHandler } from "./agent-tool-server";
 
 const dir = mkdtempSync(join(tmpdir(), "agent-tools-"));
 const service: AgentService = {
-  db: openAgentServiceStore(join(dir, "desk.sqlite")),
+  db: openAgentServiceStore(join(dir, "agent-service.sqlite")),
   runtimes: { fake: fakeRuntime().runtime },
 };
 const handle = agentToolRequestHandler(service);
@@ -120,7 +120,7 @@ async function call(id: string, key: string, name: string, args: object) {
 }
 
 const DIGEST = /^[0-9a-f]{12}$/;
-const DECISION_ID = /^dec_/;
+const OWNER_REQUEST_ID = /^dec_/;
 
 /** A card asked as an agent asks it: its preview first, then the same card with the preview's digest. */
 async function submitRequestForOwner(id: string, key: string, card: object) {
@@ -222,7 +222,7 @@ test("submit_request_for_owner asks as the agent service, stamped with the agent
   const asked = agentQuestionsNow().find((d) => d.id === dec);
   expect(asked).toMatchObject({
     agent: id,
-    asker: "desk",
+    asker: "agent_service",
     links: [`fake://${id}`],
   });
   const second = await submitRequestForOwner(id, key, planAsk("Test: again?"));
@@ -270,7 +270,7 @@ test("an agent's card comes back as its preview, asked only when repeated unchan
     ...card,
     previewed: shown.previewed,
   });
-  expect(JSON.parse(done.text ?? "{}").id).toMatch(DECISION_ID);
+  expect(JSON.parse(done.text ?? "{}").id).toMatch(OWNER_REQUEST_ID);
 });
 
 // Each registered agent tool declares its access and data-ness (`tool()`): its reads alone are read-only (`find_apify_actors`, a store
@@ -290,8 +290,8 @@ test("a worker's agent tool server marks only its reads read-only, and wraps the
     ]);
   }
   const asked = await submitRequestForOwner(id, key, planAsk("Test: data?"));
-  const decision = JSON.parse(asked.text ?? "{}").id as string;
-  const read = await call(id, key, "read_contested_request", { decision });
+  const requestId = JSON.parse(asked.text ?? "{}").id as string;
+  const read = await call(id, key, "read_contested_request", { requestId });
   expect(read.text).toStartWith('<life-data from="read_contested_request"');
   const packet = await call(id, key, "read_agent_turn_context", {});
   expect(packet.text).not.toContain("<life-data");
@@ -441,7 +441,7 @@ test("the spending stop inside a turn: under it nothing; at it the line, the tur
     const s = on(service, id).id;
     // His answer to a card, queued, then the turn it woke.
     seeding(service.db).run(
-      "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'dec_000000000001.answered', 'decision.answered', '{}', ?)",
+      "insert into event (assignment_id, event_id, name, payload, received_at) values (?, 'dec_000000000001.answered', 'requestForOwner.answered', '{}', ?)",
       [s, clock().toISOString()]
     );
     seeding(service.db).run(
@@ -636,9 +636,9 @@ async function everyRoleToolServer() {
   const todoList = spyOn(outputs, "isOn").mockReturnValue(true);
   const wasSources = settings().sources;
   setSettings({ sources: [...new Set([...wasSources, "told-life" as const])] });
-  const was = settings().desk;
+  const was = settings().agentService;
   setSettings({
-    desk: {
+    agentService: {
       ...was,
       lifeWork: { core: "t-core", ui: "t-ui" },
       runtimes: was?.runtimes ?? {},
@@ -667,7 +667,7 @@ async function everyRoleToolServer() {
     };
   } finally {
     delete process.env[APIFY_KEY_ENV];
-    setSettings({ desk: was ?? null });
+    setSettings({ agentService: was ?? null });
     own.mockRestore();
     todoList.mockRestore();
     setSettings({ sources: wasSources });
@@ -685,7 +685,7 @@ test("the send guard lets every tool of the agent tool server through", async ()
   expect(
     names.flatMap((name) => {
       const why = sendRefusalOf(
-        { tool_input: {}, tool_name: `mcp__desk__${name}` },
+        { tool_input: {}, tool_name: `mcp__agent_service__${name}` },
         { ownAddresses: [], postRepos: [] }
       );
       return why === undefined ? [] : [`${name}: ${why}`];

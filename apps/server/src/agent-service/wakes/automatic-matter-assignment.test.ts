@@ -54,7 +54,7 @@ const pick = (
   return nextMatterAssignmentsOf({
     facts: {
       agentFor: () => "agt_000000000001",
-      decisions: [],
+      requestsForOwner: [],
       dismissed: new Set(over.dismissed),
       isHeld: over.isHeld ?? heldOn(),
       isHis: () => true,
@@ -108,7 +108,7 @@ test("a look takes the first matters that qualify, as many as its room", () => {
   const ids = (room: number) =>
     nextMatterAssignmentsOf({
       facts: {
-        decisions: [],
+        requestsForOwner: [],
         dismissed: new Set(),
         isHeld: heldOn("mat_b"),
         isHis: () => true,
@@ -133,7 +133,7 @@ test("a handed-out agent whose first turn began 2 hours ago is overdue when it n
     first_begun_at: new Date(
       now - FIRST_REQUEST_OR_WAIT_DEADLINE_MS
     ).toISOString(),
-    opened_by: "desk" as const,
+    opened_by: "agent_service" as const,
     wait_is_default: 1,
     wait_reason: "default wait" as string | null,
   };

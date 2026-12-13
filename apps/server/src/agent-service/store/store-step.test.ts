@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import {
+  isBeforeAgentServiceAnchors,
   isOldShape,
   NOT_MIGRATED,
   STORE_VERSION,
@@ -21,6 +22,7 @@ import { sha256Hex, sha256Of } from "../../core/hash";
 import { openWritable } from "../../core/sqlite";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
+import { convertPrepared } from "../test-support/convert-prepared-store";
 import {
   buildFixture,
   readV0Schema,
@@ -28,9 +30,10 @@ import {
 } from "../test-support/restore-snapshot";
 import { openAgentServiceStore, queue, writing } from "./agent-service-writes";
 import { repointAssignmentToMatter } from "./agent-session-writes";
-
+import { PREPARED_STORE_VERSION, V5_SCHEMA } from "./migration-source-schema";
 import { stagePreAnchorStoreRestore } from "./pre-anchor-restore";
 import b1 from "./pre-anchor-restore-fixture.json" with { type: "json" };
+
 import type { StoreStep } from "./store-step";
 import {
   agentServiceAnchorsStep,
@@ -47,9 +50,10 @@ import {
 
 // A made-up registry over a fresh store in a temp folder, never his.
 
-const COPY_OF_FIRST = /^desk-before-first-.*\.sqlite$/;
-const COPY_OF_SECOND = /^desk-before-second-.*\.sqlite$/;
-const COPY_BEFORE_ASK_TOLD = /^desk-before-2026-12-09-ask-told-.*\.sqlite$/;
+const COPY_OF_FIRST = /^agent-service-before-first-.*\.sqlite$/;
+const COPY_OF_SECOND = /^agent-service-before-second-.*\.sqlite$/;
+const COPY_BEFORE_ASK_TOLD =
+  /^agent-service-before-2026-12-09-ask-told-.*\.sqlite$/;
 const dirs: string[] = [];
 afterEach(() => {
   for (const dir of dirs.splice(0)) {
@@ -97,7 +101,7 @@ test("store steps run in order, each behind its own copy, and skip once done", (
   expect(ran).toEqual(["first", "second"]);
   expect(
     readdirSync(dir)
-      .filter((f) => f.startsWith("desk-before-"))
+      .filter((f) => f.startsWith("agent-service-before-"))
       .sort()
   ).toEqual([
     expect.stringMatching(COPY_OF_FIRST),
@@ -144,7 +148,7 @@ describe("applyStoreStep", () => {
     expect([
       ran,
       (await readdir(dir)).filter((f: string): boolean =>
-        f.startsWith("desk-before-")
+        f.startsWith("agent-service-before-")
       ),
     ]).toStrictEqual([["shared-next"], []]);
   });
@@ -184,8 +188,12 @@ function expectNoAgentWithoutWork(db: Database) {
   ).toEqual([]);
 }
 
-test("the desk-anchors step binds a mapped assignment, closes an unmapped one, keeps intentions, and runs once", async () => {
+test("the historical assignment anchor step binds a mapped assignment, closes an unmapped one, keeps intentions, and runs once", async () => {
   const { dir, path } = fresh();
+  await rm(path);
+  const original = new Database(path, { create: true });
+  original.run(V5_SCHEMA);
+  original.close();
   const log = join(dir, "matter-log.jsonl");
   const matter = "matter_00000000d201";
   const at = "2026-12-01T09:00:00.000Z";
@@ -270,11 +278,12 @@ test("the desk-anchors step binds a mapped assignment, closes an unmapped one, k
   runStoreSteps(path, dir, steps);
   expect(
     readdirSync(dir).filter((f) =>
-      f.startsWith("desk-before-2026-12-09-desk-anchors-")
+      f.startsWith("agent-service-before-2026-12-09-desk-anchors-")
     )
   ).toHaveLength(1);
   const after = openWritable(path, 5000, { strict: true });
-  expect(isOldShape(after)).toBe(false);
+  expect(isBeforeAgentServiceAnchors(after)).toBe(false);
+  expect(isOldShape(after)).toBe(true);
   expect(
     after.query("select id, role, status from agent order by id").all()
   ).toEqual([
@@ -418,7 +427,7 @@ const AT = "2026-12-01T09:00:00.000Z";
 const WAIT_MS = 5000;
 const SPACES = /\s+/gu;
 const VERSIONS = Array.from(
-  { length: STORE_VERSION + 1 },
+  { length: NAMING_STORE_VERSION },
   (_: unknown, version: number): number => version
 );
 const MAPPED_ROWS = {
@@ -495,13 +504,14 @@ const shapeOf = (db: Database): StoreShape => ({
     })),
 });
 
-const FRESH = ((): StoreShape => {
+const schemaShapeOf = (schema: string): StoreShape => {
   const db = new Database(":memory:");
-  db.run(SCHEMA);
+  db.run(schema);
   const shape = shapeOf(db);
   db.close();
   return shape;
-})();
+};
+const FRESH = schemaShapeOf(SCHEMA);
 
 /** The store at `path`: its shape, version and the rows the steps map. */
 const storeOf = (
@@ -539,10 +549,11 @@ const steppedFrom = async (
 }> => {
   const { dir, path, steps } = await storeAt(version, isStamped);
   runStoreSteps(path, dir, steps);
-  const db = openAgentServiceStore(path);
+  const target = await convertPrepared(dir, path);
+  const db = openAgentServiceStore(target);
   const opened = storeVersionOf(db);
   db.close();
-  return { from: `${version} ${isStamped}`, opened, store: storeOf(path) };
+  return { from: `${version} ${isStamped}`, opened, store: storeOf(target) };
 };
 
 const STAMPINGS = [true, false];
@@ -563,7 +574,7 @@ const changesRunAgain = (path: string, steps: StoreStep[]): number[] => {
 
 const copiesIn = async (dir: string): Promise<string[]> =>
   (await readdir(dir)).filter((f: string): boolean =>
-    f.startsWith("desk-before-")
+    f.startsWith("agent-service-before-")
   );
 
 const isRefused = (path: string): boolean => {
@@ -586,8 +597,9 @@ const restoredFrom = async (
   await copyFile(old.path, live.path);
   const refused = isRefused(live.path);
   runStoreSteps(live.path, live.dir, old.steps);
-  openAgentServiceStore(live.path).close();
-  const { shape, version: now } = storeOf(live.path);
+  const target = await convertPrepared(live.dir, live.path);
+  openAgentServiceStore(target).close();
+  const { shape, version: now } = storeOf(target);
   return { refused, shape, version: now };
 };
 
@@ -603,14 +615,14 @@ const upgradeWithSpend = async (): Promise<{ dir: string; path: string }> => {
     values ('asg_v', 'old', 1, 'keep_going', '${AT}')`);
   before.close();
   runStoreSteps(path, dir);
-  return { dir, path };
+  return { dir, path: await convertPrepared(dir, path) };
 };
 
 describe("desk-turn-matter", () => {
   it("backs up the unscoped history before adding the matter column", async () => {
     const { dir } = await upgradeWithSpend();
     const copies = (await copiesIn(dir)).filter((name) =>
-      name.startsWith(`desk-before-${turnMatterStep.id}-`)
+      name.startsWith(`agent-service-before-${turnMatterStep.id}-`)
     );
     expect(copies).toHaveLength(1);
     const backup = new Database(join(dir, copies[0] ?? ""), { readonly: true });
@@ -681,7 +693,7 @@ describe("agent service store versions", () => {
       copies,
       store: once,
     });
-    expect(copies).toHaveLength(STORE_VERSION);
+    expect(copies).toHaveLength(STORE_STEPS.length);
   });
 });
 
@@ -697,16 +709,16 @@ describe("agent service store versions: restores and shape fixtures", () => {
   });
 
   it("case desk-store-steps-from-every-version: a step SCHEMA lacks, or SCHEMA with an index no step makes, fails the fresh-equals-stepped comparison", async () => {
-    const extra: StoreStep = {
-      change: (db: Database): void => {
-        db.run("create index test_extra on agent (name)");
-      },
-      id: "test-extra",
-      isBefore: (): boolean => true,
-    };
     const stepped = await storeAt(0, false);
-    runStoreSteps(stepped.path, stepped.dir, [...stepped.steps, extra]);
-    expect(storeOf(stepped.path).shape).not.toStrictEqual(FRESH);
+    runStoreSteps(stepped.path, stepped.dir, stepped.steps);
+    const current = await convertPrepared(stepped.dir, stepped.path);
+    const db = openWritable(current, WAIT_MS, { strict: true });
+    db.run("create index test_extra on agent (name)");
+    db.close();
+    expect(storeOf(current).shape).not.toStrictEqual(FRESH);
+  });
+
+  it("a fresh schema with an unstepped index differs from the migrated shape", () => {
     const unstepped = new Database(":memory:");
     unstepped.run(`${SCHEMA};\ncreate index test_unstepped on agent (name);`);
     expect(shapeOf(unstepped)).not.toStrictEqual(FRESH);
@@ -725,16 +737,15 @@ describe("b1 pre-anchor restore regression", () => {
     const v5 = await stagePreAnchorStoreRestore(fx);
     const s = v5.ok ? v5.stagedStorePath : "";
     if (v5.ok) {
-      openAgentServiceStore(s).close();
       runStoreSteps(s, fx.stagingDir);
     }
     expect([
-      v5.ok ? [v5.version, storeOf(s).shape, stateOf(s)] : v5,
+      v5.ok ? [v5.version, storeOf(s).shape, stateOf(s), isRefused(s)] : v5,
       (await copiesIn(fx.stagingDir)).length,
       await sha256Of(fx.backup.database.path),
     ]).toStrictEqual([
-      [STORE_VERSION, FRESH, b1.expectedV5],
-      STORE_VERSION,
+      [PREPARED_STORE_VERSION, schemaShapeOf(V5_SCHEMA), b1.expectedV5, true],
+      PREPARED_STORE_VERSION,
       fx.backup.database.sha256,
     ]);
   });

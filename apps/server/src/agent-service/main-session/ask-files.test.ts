@@ -24,8 +24,8 @@ import { setSettings } from "../../core/settings";
 import { askFileRoutes } from "../../host/http/ask-files-routes";
 import { admittedPort } from "../../host/http/auth";
 import {
-  DECISIONS,
-  DECISIONS_VERSION,
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
   SubmittedRequestEvent,
 } from "../../memory/owner-requests/submitted-request-events";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
@@ -46,7 +46,9 @@ const app = admittedPort(askFileRoutes(), verify);
 const FILE_ID = /^file_[0-9a-f]{64}$/;
 let db: Database;
 beforeEach(() => {
-  setSettings({ desk: { defaultRuntime: "claude", runtimes: { claude: {} } } });
+  setSettings({
+    agentService: { defaultRuntime: "claude", runtimes: { claude: {} } },
+  });
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   db = openAgentServiceStore();
 });
@@ -54,8 +56,8 @@ afterEach(() => {
   setSystemTime();
   db.close();
   rmSync(CORRECTIONS, { force: true });
-  rmSync(DECISIONS, { force: true });
-  setSettings({ desk: null });
+  rmSync(OWNER_REQUESTS, { force: true });
+  setSettings({ agentService: null });
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
 });
 
@@ -155,7 +157,7 @@ test("a card's draft file is downloaded by its card and place, only as stamped w
   const path = join(mkdtempSync(join(tmpdir(), "card-file-")), "quote.pdf");
   writeFileSync(path, "made-up quote");
   const card = "dec_00000000c0f1";
-  appendJsonl(DECISIONS, SubmittedRequestEvent, [
+  appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
     {
       asker: "t3-test",
       at: new Date().toISOString(),
@@ -186,7 +188,7 @@ test("a card's draft file is downloaded by its card and place, only as stamped w
         { id: "no", label: "No" },
       ],
       question: "Send this?",
-      schemaVersion: DECISIONS_VERSION,
+      schemaVersion: OWNER_REQUESTS_VERSION,
       subject: "step:made-up",
       title: "Send the quote",
     },

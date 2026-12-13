@@ -24,7 +24,7 @@ const RECORD_PROJECTION = /^([A-Z]\w*)\.(?:pick|omit)\(/;
 const PERSISTED_CALL = /appendJsonl|readAppended|readLogSince|rowsOf/;
 const TEST_FILE = /\.test\.ts$|\/test-data\//;
 const ROOT = "apps/server/src/";
-const DECISIONS = `${ROOT}memory/owner-requests/submitted-request-events.ts`;
+const OWNER_REQUESTS = `${ROOT}memory/owner-requests/submitted-request-events.ts`;
 
 /** Exact symbols outside records/: decision members are exercised through every Line discriminant; ToldLife through its real reader. */
 const COVERED = [
@@ -43,7 +43,7 @@ const COVERED = [
     "Delivered",
     "SendStarted",
     "SendFailed",
-  ].map((name) => `${DECISIONS}#${name}`),
+  ].map((name) => `${OWNER_REQUESTS}#${name}`),
   `${ROOT}memory/ledger/complaint-record.ts#ComplaintRow`,
   `${ROOT}memory/ledger/instructions.ts#OwnerInstruction`,
   `${ROOT}memory/units/told-life.ts#ToldLife`,
@@ -223,7 +223,7 @@ test("every schema persisted outside records/ is covered, including imported ali
     if (symbol === "ToldLife") {
       continue;
     }
-    const name = key.startsWith(DECISIONS) ? "DecisionLine" : symbol;
+    const name = key.startsWith(OWNER_REQUESTS) ? "DecisionLine" : symbol;
     expect(ROWS.some((row) => row.name === name)).toBe(true);
   }
 });

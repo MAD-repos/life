@@ -65,7 +65,7 @@ test("a deadline wake that starts a fresh session (the old one is gone) carries 
   expect(start).toContain(`Your last turn ended at ${endedAt}: sweep`);
 });
 
-test("desk-since-line-skips-failed: a failed turn and five cut ones after it never move the since-line", async () => {
+test("agent-service-since-line-skips-failed: a failed turn and five cut ones after it never move the since-line", async () => {
   const { agentService, fake, waiting } = setup();
   const id = await waiting(HOUR);
   const endedAt = clock().toISOString();

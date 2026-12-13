@@ -30,7 +30,8 @@ public struct LifeRef: Sendable, Equatable {
         if ref.hasPrefix("payment-slip:") { return (.slip, nil, false) }
         // Ids told by their form: a prefix, then 12 lowercase hex. A to-do item's key opens the matter holding it.
         let forms: [(String, Kind)] = [
-            ("apt_", .appointment), ("dec_", .decision), ("ep_", .episode), ("matter_", .matter), ("entry_", .matter),
+            ("apt_", .appointment), ("dec_", .requestForOwner), ("ep_", .episode), ("matter_", .matter),
+            ("entry_", .matter),
             ("obs_", .observation), ("unit_", .unit),
         ]
         if let form = forms.first(where: { ref.hasPrefix($0.0) && isHex12(ref.dropFirst($0.0.count)) }) {

@@ -315,8 +315,11 @@ export function makeCopy(dir: string, at: string) {
   cpSync(join(LIFE_STATE_DIR, "settings.json"), settings);
   writeMeasuredSettings(settings);
   // Life's agent service on pi: Life's pi route, the outside agents' model (`piRouteOf`).
-  const s = readJson<{ desk?: object }>(settings) ?? {};
-  writeJson(settings, { ...s, desk: { ...s.desk, defaultRuntime: "pi" } });
+  const s = readJson<{ agentService?: object }>(settings) ?? {};
+  writeJson(settings, {
+    ...s,
+    agentService: { ...s.agentService, defaultRuntime: "pi" },
+  });
   for (const p of [INDEX, PASSAGES, VECTORS]) {
     const to = join(state, p.slice(LIFE_STATE_DIR.length));
     mkdirSync(dirname(to), { recursive: true });

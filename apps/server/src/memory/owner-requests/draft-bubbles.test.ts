@@ -16,7 +16,7 @@ import { FRESHEN_MS, sendLimitMs } from "./draft-send-parts";
 import { editDraftByHand } from "./hand-edit";
 import { typedRequestOf } from "./request-submission";
 import { submitOwnerRequest } from "./submit-owner-request";
-import { DECISIONS } from "./submitted-request-events";
+import { OWNER_REQUESTS } from "./submitted-request-events";
 import { readAll } from "./submitted-request-state";
 import { agentQuestionsNow } from "./submitted-requests";
 
@@ -164,7 +164,7 @@ const texts = () => [...archived, ...network].map((e) => e.text);
 let sources: ReturnType<typeof spyOn>;
 beforeEach(() => {
   jest.useFakeTimers();
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   rmSync(MATTER_LOG, { force: true });
   network = [];
   archived = [];
@@ -176,7 +176,7 @@ beforeEach(() => {
 afterEach(() => {
   jest.useRealTimers();
   sources.mockRestore();
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
 });
 
 test("bubbles go in order, each with its own txn (`<id>.b<i>`, `<id>.v<n>.b<i>` after a voided answer), so a homeserver deduping txns still gets every one; progress names each part; the limit counts every bubble and gap", async () => {

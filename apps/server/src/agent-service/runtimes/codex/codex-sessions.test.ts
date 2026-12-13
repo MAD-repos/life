@@ -124,7 +124,9 @@ test("Codex's guard hook after a call gives the notice by the tool's name alone:
     return new Response(p.stdout).text();
   };
   expect(
-    await run({ tool_name: "mcp__desk__set_assignment_wake_conditions" })
+    await run({
+      tool_name: "mcp__agent_service__set_assignment_wake_conditions",
+    })
   ).toBe("");
   // The connector's reads come wrapped from their source.
   expect(
@@ -132,7 +134,7 @@ test("Codex's guard hook after a call gives the notice by the tool's name alone:
   ).toBe("");
   const out = await run({
     tool_name: "mcp__made_up__read",
-    tool_response: '{"tool_name":"mcp__desk__x"}',
+    tool_response: '{"tool_name":"mcp__agent_service__x"}',
   });
   expect(JSON.parse(out).hookSpecificOutput.additionalContext).toBe(
     OUTSIDE_NOTICE

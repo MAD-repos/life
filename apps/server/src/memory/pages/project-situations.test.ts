@@ -220,7 +220,9 @@ test("an open request shows as his pending decision, not the draft next step", (
   const m = matter({
     nextStep: { kind: "do", text: "Send the quote" },
   } as Partial<MatterView>);
-  const decisions = [{ question: "Approve the quote?", subject: S1 }] as never;
+  const requestsForOwner = [
+    { question: "Approve the quote?", subject: S1 },
+  ] as never;
   expect(
     JSON.stringify(
       projectInputOf(
@@ -228,7 +230,7 @@ test("an open request shows as his pending decision, not the draft next step", (
           ...targetOf(m),
           matters: [m],
         },
-        decisions,
+        requestsForOwner,
         RULES
       )
     )
@@ -253,7 +255,7 @@ test("a night with nothing changed asks once: a built situation is not asked aga
   try {
     const night = {
       book: () => Promise.resolve([book]),
-      decisions: () => [],
+      requestsForOwner: () => [],
       ...RULES,
     };
     await projectSituations(p, night);

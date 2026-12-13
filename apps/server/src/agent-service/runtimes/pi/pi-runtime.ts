@@ -302,7 +302,7 @@ export function isolationFlagsOf(
       "--no-skills",
       "--tools",
       [
-        "mcp__desk__*",
+        "mcp__agent_service__*",
         ...(isSecondLifeReading() ? [`mcp__${READS_SERVER}__*`] : []),
       ].join(","),
     ];
@@ -315,7 +315,7 @@ export function isolationFlagsOf(
       "--no-context-files",
       "--no-skills",
       "--tools",
-      `bash,read,web_fetch,${canSearch ? "web_search," : ""}mcp__desk__*,mcp__${READS_SERVER}__*`,
+      `bash,read,web_fetch,${canSearch ? "web_search," : ""}mcp__agent_service__*,mcp__${READS_SERVER}__*`,
     ];
   }
   return [];
@@ -497,7 +497,7 @@ export function piRowOf(
       window
     );
     const inForceFile = join(place.dir, "in-force", `${ref}.md`);
-    const search = settings().desk?.webSearch ?? WEB_SEARCH_CHAIN;
+    const search = settings().agentService?.webSearch ?? WEB_SEARCH_CHAIN;
     return {
       command: [
         process.execPath,

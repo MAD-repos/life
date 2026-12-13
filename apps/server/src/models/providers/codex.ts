@@ -228,7 +228,7 @@ export const codex: Provider = {
     installed: await Bun.file(CODEX_BIN).exists(),
     signedIn: (await readCodexBlock(CODEX_BIN, false)) === undefined,
   }),
-  basis: "equivalent",
+  basis: "estimatedListPriceCost",
   callsAtOnce: CLI_CALLS_AT_ONCE,
   contextTokens: 272_000,
   effort: CODEX_EFFORT,

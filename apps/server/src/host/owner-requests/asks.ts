@@ -15,7 +15,7 @@ import {
 } from "../../records/ledger-entry";
 import { entryId } from "../acts/change-todo-item";
 
-// His asks of the agent service (the built-in agent `desk`, `AGENT_SERVICE_ID`): each "hey Life" (`hear.ts`, a spoken ask), his word
+// His asks of the agent service (the built-in agent `agent_service`, `AGENT_SERVICE_ID`): each "hey Life" (`hear.ts`, a spoken ask), his word
 // about a registered agent (`change_registered_agent`) and his complaint is one `ask` line in memory/ledger.jsonl, which
 // the agent service reads itself (`agent-service/moves/agent-changes.ts`, `agent-service/main-session/spoken-and-told-ask-intake.ts`, `agent-service/caretaker/complaint-intake.ts`). The rest
 // of Life keeps no state of an ask past that line (his word, 2 Nov 2026); the agents' updates and replies before it stay

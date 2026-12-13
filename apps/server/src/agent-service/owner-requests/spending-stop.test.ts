@@ -6,7 +6,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { clock, MIN } from "../../core/clock";
 import { setSettings } from "../../core/settings";
-import { DECISION_ANSWERED } from "../../events/events";
+import { OWNER_REQUEST_ANSWERED } from "../../events/events";
 import { register } from "../assignments/assignment-writes";
 import { repointAssignmentToMatter } from "../store/agent-session-writes";
 import {
@@ -21,7 +21,7 @@ import { spendingStopInTurn } from "./spending-stop";
 
 afterEach(() => {
   setSystemTime();
-  setSettings({ budget: null, desk: null });
+  setSettings({ budget: null, agentService: null });
 });
 
 it("his own ask never stops nor counts toward the stop; the main session's background turn stops, saying used, not billed", async () => {
@@ -102,7 +102,9 @@ it("stop-loses-to-answer: his answer arriving while the spending stop is read ta
     // Lands after the wake's first read, while the stop is read.
     fake.paused = (): undefined => {
       fake.paused = undefined;
-      queueMicrotask(() => queue(agent, "dec_1.answered", DECISION_ANSWERED));
+      queueMicrotask(() =>
+        queue(agent, "dec_1.answered", OWNER_REQUEST_ANSWERED)
+      );
     };
   }
   await wakeDue(agentService);
@@ -113,7 +115,7 @@ it("stop-loses-to-answer: his answer arriving while the spending stop is read ta
 });
 
 describe("spending at claim", () => {
-  it("desk-turn-matter: a switch after the spending read cancels the stale claim", async () => {
+  it("agent-service-turn-matter: a switch after the spending read cancels the stale claim", async () => {
     const { agentService } = setup();
     const agent = register(agentService, {
       brief: "Test brief",

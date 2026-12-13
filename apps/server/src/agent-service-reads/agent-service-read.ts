@@ -27,7 +27,7 @@ import {
   requestAssignmentsOf,
 } from "./owner-request-assignment-reads";
 
-// Every read of the agent service's store (`LIFE_STATE_DIR/desk/desk.sqlite`), its rows' shapes and the rules worked out from
+// Every read of the agent service's store (`LIFE_STATE_DIR/agent-service/agent-service.sqlite`), its rows' shapes and the rules worked out from
 // them: the agent service reads through these, and host reads the store read-only (`readAgentServiceStore`), so the agent service off or its store
 // unreadable never breaks a read, the report or the status. Only the agent service writes it (`agent-service/store/agent-service-writes.ts`). Readers are
 // bounded: active agents (50 at most), a window of days, or one agent's rows.
@@ -65,7 +65,7 @@ export interface AssignmentRow {
   id: string;
   /** The matter he (or the hand-out) chose, by its id when it was opened or re-pointed: the finder's tie-breaker between matters sharing its anchors (`matterFinderOf`'s `prefer`). Null: none chosen (an agent's own, or opened before 21 Nov 2026), or an id a re-group has since replaced. */
   matter_id: string | null;
-  /** Where its notes are: a file in his agents repo (`desk.agentsRepo`), else under the agent service's folders. */
+  /** Where its notes are: a file in his agents repo (`agentService.agentsRepo`), else under the agent service's folders. */
   notes_path: string;
   opened_at: string;
   opened_by: OpenedBy;
@@ -148,7 +148,7 @@ export const readAutomaticAssignmentsSince = (db: Database, since: string) =>
       Pick<AssignmentRow, "closed_at" | "id" | "matter_id" | "why_not_started">,
       [string]
     >(
-      "select id, closed_at, matter_id, why_not_started from assignment where opened_by = 'desk' and opened_at >= ? order by opened_at"
+      "select id, closed_at, matter_id, why_not_started from assignment where opened_by = 'agent_service' and opened_at >= ? order by opened_at"
     )
     .all(since);
 
@@ -156,8 +156,8 @@ export const readAutomaticAssignmentsSince = (db: Database, since: string) =>
 export const readOpenAutomaticAssignmentsForActiveAgents = (db: Database) =>
   db
     .query<AssignmentRow & { first_begun_at: string | null }, []>(
-      "select s.*, min(case when t.id > coalesce(o.last, 0) then t.begun_at end) as first_begun_at from agent a cross join assignment s on s.agent_id = a.id and s.closed_at is null and +s.opened_by = 'desk' " +
-        "left join (select x.assignment_id, max(x.id) as last from agent b cross join assignment y on y.agent_id = b.id and y.closed_at is null and +y.opened_by = 'desk' cross join turn x on x.assignment_id = y.id and x.agent_id <> y.agent_id where b.status = 'active' group by x.assignment_id) o on o.assignment_id = s.id left join turn t on t.assignment_id = s.id where a.status = 'active' group by s.id"
+      "select s.*, min(case when t.id > coalesce(o.last, 0) then t.begun_at end) as first_begun_at from agent a cross join assignment s on s.agent_id = a.id and s.closed_at is null and +s.opened_by = 'agent_service' " +
+        "left join (select x.assignment_id, max(x.id) as last from agent b cross join assignment y on y.agent_id = b.id and y.closed_at is null and +y.opened_by = 'agent_service' cross join turn x on x.assignment_id = y.id and x.agent_id <> y.agent_id where b.status = 'active' group by x.assignment_id) o on o.assignment_id = s.id left join turn t on t.assignment_id = s.id where a.status = 'active' group by s.id"
     )
     .all();
 
@@ -320,7 +320,7 @@ export const agentWaitOf = (a: AgentRow, s: AssignmentRow) =>
       }
     : null;
 
-const STATE_AGENT_SERVICE_AGENTS = /(?:^|\/)desk\/agents\/(.+)$/;
+const STATE_AGENT_SERVICE_AGENTS = /(?:^|\/)agent-service\/agents\/(.+)$/;
 const ASSIGNMENTS_SUBPATH = /(?:^|\/)(assignments\/.+)$/;
 const EXTERNAL_ASSIGNMENT_NOTES = /(?:^|\/)(assignments\/[^/]+\/NOTES\.md)$/;
 
@@ -344,15 +344,15 @@ const rehomeUnder = (root: string, rel: string, original: string) => {
 };
 
 /**
- * Resolves a stored assignment `notes_path` against the current state dir and `desk.agentsRepo`:
- * state-internal paths (`.../desk/agents/...`) always rehome under `stateDir`, external assignment notes rehome under
- * `agentsRepo` when configured, and relative `assignments/...` paths resolve under `agentsRepo ?? <stateDir>/desk/agents`.
+ * Resolves a stored assignment `notes_path` against the current state dir and `agentService.agentsRepo`:
+ * state-internal paths (`.../agent-service/agents/...`) always rehome under `stateDir`, external assignment notes rehome under
+ * `agentsRepo` when configured, and relative `assignments/...` paths resolve under `agentsRepo ?? <stateDir>/agent-service/agents`.
  * Rejects any traversal (empty, `.`, or `..` segments) or path escaping its target root.
  */
 export function resolveNotesPath(
   notesPath: string,
   {
-    agentsRepo = settings().desk?.agentsRepo,
+    agentsRepo = settings().agentService?.agentsRepo,
     stateDir = LIFE_STATE_DIR,
   }: { agentsRepo?: string; stateDir?: string } = {}
 ) {
@@ -363,14 +363,14 @@ export function resolveNotesPath(
   const inAgentServiceAgents = STATE_AGENT_SERVICE_AGENTS.exec(normalized);
   if (inAgentServiceAgents?.[1]) {
     return rehomeUnder(
-      join(stateDir, "desk", "agents"),
+      join(stateDir, "agent-service", "agents"),
       inAgentServiceAgents[1],
       notesPath
     );
   }
   if (!isAbsolute(notesPath) && normalized.startsWith("assignments/")) {
     return rehomeUnder(
-      agentsRepo ?? join(stateDir, "desk", "agents"),
+      agentsRepo ?? join(stateDir, "agent-service", "agents"),
       normalized,
       notesPath
     );
@@ -686,14 +686,14 @@ export const runtimeOf = (
   c: Pick<AgentChange, "runtime"> & { role?: AgentRole | null }
 ) =>
   c.runtime ??
-  (c.role ? settings().desk?.roleRuntimes?.[c.role] : undefined) ??
-  settings().desk?.defaultRuntime ??
+  (c.role ? settings().agentService?.roleRuntimes?.[c.role] : undefined) ??
+  settings().agentService?.defaultRuntime ??
   runtimeOfEngine(settings().engine);
 
 /** The model and effort agent `a` runs with: its own, else its runtime's in the agent service's settings, else the runtime's default (none). */
 export function modelOf(a: Pick<AgentRow, "effort" | "model" | "runtime">) {
   const runtimes: Partial<Record<string, { effort?: string; model?: string }>> =
-    settings().desk?.runtimes ?? {};
+    settings().agentService?.runtimes ?? {};
   const set = runtimes[a.runtime];
   return {
     effort: a.effort ?? set?.effort ?? null,
@@ -706,7 +706,7 @@ export const turnModelOf = (
   a: Pick<AgentRow, "effort" | "model" | "runtime">
 ) => `${a.runtime}:${modelOf(a).model ?? "default"}`;
 
-/** A line a scheduled task or a session posted for the report (`bun life desk report-line`): one per source per day. */
+/** A line a scheduled task or a session posted for the report (`bun life agent-service report-line`): one per source per day. */
 export interface ReportLine {
   day: string;
   line: string;
@@ -723,7 +723,7 @@ export const reportLinesSince = (db: Database, since: string) =>
     .all(since);
 
 /**
- * Each assignment's notes file kept outside `state` (his agents repo, `desk.agentsRepo`), read from the store at `path`:
+ * Each assignment's notes file kept outside `state` (his agents repo, `agentService.agentsRepo`), read from the store at `path`:
  * what an export carries beside Life's state and a restore puts back (`stage`, `restore`). None for a store without
  * assignments.
  */
@@ -756,7 +756,7 @@ export function readAgentServiceStore<T>(
   // A history read (spending) reads the store even while the agent service is off.
   isEvenOff = false
 ): AgentServiceRead<T> {
-  if (off("desk") && !isEvenOff) {
+  if (off("agentService") && !isEvenOff) {
     return { state: "off" };
   }
   if (!existsSync(AGENT_SERVICE_STORE)) {

@@ -19,7 +19,7 @@ import type { Usage } from "./contract";
 /** Codex turns past their spending stop, a file `<turn id>` holding its line each: the guard hook refuses their calls (`send-guard-hook.ts`). */
 export const SPENDING_STOPS_DIR = join(
   LIFE_STATE_DIR,
-  "desk",
+  "agent-service",
   "spending-stops"
 );
 
@@ -56,7 +56,7 @@ export function runningUsdOf(
   const item = `${runtime}:${model ?? "default"}`;
   if (!(isPricedOn(item, at.slice(0, 10)) || unpricedLogged.has(item))) {
     unpricedLogged.add(item);
-    log("desk.turn", { model: item, what: "unpriced_model" });
+    log("agent-service.turn", { model: item, what: "unpriced_model" });
   }
   const spend = spendOfTurn({
     agent_id: "",

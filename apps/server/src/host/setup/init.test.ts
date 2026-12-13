@@ -45,8 +45,8 @@ it("life ai initializes the agent service once; later engine choices preserve it
     const states = [];
     for (const args of JSON.parse(process.argv[1])) {
       const code = await runCli(args);
-      const { engine, desk } = await Bun.file(process.env.LIFE_STATE_DIR + "/settings.json").json();
-      states.push([code, engine, desk?.defaultRuntime === undefined ? "unset" : desk.defaultRuntime]);
+      const { agentService, engine } = await Bun.file(process.env.LIFE_STATE_DIR + "/settings.json").json();
+      states.push([code, engine, agentService?.defaultRuntime === undefined ? "unset" : agentService.defaultRuntime]);
     }
     await Bun.write(process.env.LIFE_STATE_DIR + "/states.json", JSON.stringify(states));
   `,

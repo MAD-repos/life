@@ -292,8 +292,8 @@ test("after a turn the agent service commits the agent's home and the assignment
   mkdirSync(join(repo, "worker"));
   writeFileSync(join(repo, "worker", "AGENTS.md"), "Test rules");
   writeFileSync(join(repo, "elsewhere.md"), "not the agent service's");
-  const was = settings().desk;
-  setSettings({ desk: { agentsRepo: repo, runtimes: {} } });
+  const was = settings().agentService;
+  setSettings({ agentService: { agentsRepo: repo, runtimes: {} } });
   try {
     const { agentService, end } = setup();
     const id = register(agentService, {
@@ -319,7 +319,7 @@ test("after a turn the agent service commits the agent's home and the assignment
       "worker/AGENTS.md",
     ]);
   } finally {
-    setSettings({ desk: was ?? null });
+    setSettings({ agentService: was ?? null });
   }
 });
 
@@ -560,7 +560,7 @@ test("a turn ending after a re-point keeps nothing of the old subject: its matte
 test("a card whose owner cannot be written is never written", async () => {
   const { agentService, id, onA } = await twoAssignments();
   seeding(agentService.db).run(
-    "create trigger test_no_card before insert on decision_owner begin select raise(abort, 'test: no write'); end"
+    "create trigger test_no_card before insert on request_owner begin select raise(abort, 'test: no write'); end"
   );
   await withMatters(MATTERS, async () => {
     await expect(
@@ -631,7 +631,7 @@ test("the agent service's store syncs every commit to disk", () => {
 // takes back only its own rows, at once.
 test("a card whose write fails leaves no owner, and the next ask on that step holds it", async () => {
   const { agentService, id, onA, own } = await twoAssignments();
-  const plans = agentService.db.query("select * from decision_owner").all();
+  const plans = agentService.db.query("select * from request_owner").all();
   const files = await import("../../core/jsonl");
   const write = spyOn(files, "appendJsonl").mockImplementationOnce(() => {
     throw new Error("test: disk full");
@@ -642,7 +642,7 @@ test("a card whose write fails leaves no owner, and the next ask on that step ho
         submitAgentRequest(agentService, onA(), yesNo("obs_a2"))
       ).rejects.toThrow("test: disk full");
       expect(
-        agentService.db.query("select * from decision_owner").all()
+        agentService.db.query("select * from request_owner").all()
       ).toEqual(plans);
       const { id: card } = await submitAgentRequest(
         agentService,
@@ -715,7 +715,7 @@ test("a step goes to its sibling assignment while that one is open, and is free 
 test("two asks at once on one assignment give it exactly one card", async () => {
   const { agentService, id, onA } = await twoAssignments();
   const plans = agentService.db
-    .query("select * from decision_owner")
+    .query("select * from request_owner")
     .all().length;
   await withMatters(MATTERS, async () => {
     const asks = await Promise.allSettled([
@@ -728,7 +728,7 @@ test("two asks at once on one assignment give it exactly one card", async () => 
     agentQuestionsNow().filter((d) => d.agent === id && d.title === "a test")
   ).toHaveLength(1);
   expect(
-    agentService.db.query("select * from decision_owner").all()
+    agentService.db.query("select * from request_owner").all()
   ).toHaveLength(plans + 1);
 });
 

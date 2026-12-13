@@ -56,7 +56,7 @@ afterEach(() => {
 it("c1-matter-work-lease: turn claim, rollback, settle, park/unpark, move, and close keep matter_work in sync", () => {
   setSystemTime(new Date("2026-12-06T12:00:00.000Z"));
   const dir = tempDir("life-mw-live-");
-  const db = openAgentServiceStore(join(dir, "desk.sqlite"));
+  const db = openAgentServiceStore(join(dir, "agent-service.sqlite"));
   const agentService: AgentService = {
     db,
     runtimes: { fake: fakeRuntime().runtime },
@@ -74,7 +74,7 @@ it("c1-matter-work-lease: turn claim, rollback, settle, park/unpark, move, and c
 
   const asgId = openAssignment(agentService, a1, {
     matter: "matter_live",
-    openedBy: "desk",
+    openedBy: "agent_service",
   });
   expect(matterWorkOf(db, "matter_live")).toMatchObject({
     agent_id: a1,

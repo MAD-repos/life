@@ -20,7 +20,7 @@ import { resolveDraft } from "./draft-ask";
 import { wroteSince } from "./draft-send";
 import { typedRequestOf } from "./request-submission";
 import { submitOwnerRequest } from "./submit-owner-request";
-import { DECISIONS } from "./submitted-request-events";
+import { OWNER_REQUESTS } from "./submitted-request-events";
 import { isSendingOf } from "./submitted-request-state";
 import { agentQuestionsNow } from "./submitted-requests";
 
@@ -104,10 +104,10 @@ function useChat(name: "imessage" | "line") {
   sources = spyOn(sourcesModule, "enabledSources").mockReturnValue([c.source]);
   return c;
 }
-beforeEach(() => rmSync(DECISIONS, { force: true }));
+beforeEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 afterEach(() => {
   sources?.mockRestore();
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
 });
 
 const readChat = (d: MessageDraft) =>

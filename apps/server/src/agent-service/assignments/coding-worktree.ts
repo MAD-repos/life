@@ -64,7 +64,7 @@ function readRepoFolder(project: Pick<Truth["projects"][number], "repos">) {
 
 /** Whether agent `a` may hold a coding step: no standing role, its folder outside Life's own folders and his agents repo. */
 const isCodingAgent = (a: Pick<AgentRow, "folder" | "role">) => {
-  const agentsRepo = settings().desk?.agentsRepo;
+  const agentsRepo = settings().agentService?.agentsRepo;
   return !(
     a.role ||
     [LIFE_STATE_DIR, agentsRepo].some(

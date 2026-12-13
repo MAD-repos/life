@@ -12,8 +12,8 @@ import type {
 } from "./submitted-request-events";
 import {
   AnswerWithdrawn,
-  DECISIONS,
-  DECISIONS_VERSION,
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
   Rated,
 } from "./submitted-request-events";
 import { actDueOf, actOutcomeOf, readAll } from "./submitted-request-state";
@@ -21,7 +21,7 @@ import { actDueOf, actOutcomeOf, readAll } from "./submitted-request-state";
 /**
  * The cards "How am I doing?" asks about, with his mark so far (null: none): sampled by code, at most one a day, the first
  * agent's card he answered in Life's app that local day (`via` connector: the app open, so a free moment), never one the
- * gate read as sensitive (`silent`). Worked out from the decisions; nothing is stored, so dismiss and silence write nothing.
+ * gate read as sensitive (`silent`). Worked out from the requests for the owner; nothing is stored, so dismiss and silence write nothing.
  */
 export function rateOffersOf(
   all: readonly Pick<
@@ -81,9 +81,9 @@ export function rateSubmittedRequest(
     id,
     kind: "rated" as const,
     mark,
-    schemaVersion: DECISIONS_VERSION,
+    schemaVersion: OWNER_REQUESTS_VERSION,
   };
-  appendJsonl(DECISIONS, Rated, [line]);
+  appendJsonl(OWNER_REQUESTS, Rated, [line]);
   // On the matter it was folded into, if it was.
   const matter = d.matter && readMergedInto()(d.matter);
   if (matter) {
@@ -133,12 +133,12 @@ export function withdrawAnswer(
     at: now.toISOString(),
     id,
     kind: "answer-withdrawn",
-    schemaVersion: DECISIONS_VERSION,
+    schemaVersion: OWNER_REQUESTS_VERSION,
     ...(removed ? { removed } : {}),
     ...(unsent ? { unsent } : {}),
   };
-  appendJsonl(DECISIONS, AnswerWithdrawn, [line]);
-  log("decision.answered", {
+  appendJsonl(OWNER_REQUESTS, AnswerWithdrawn, [line]);
+  log("requestForOwner.answered", {
     id,
     removed: Boolean(removed),
     undone: true,

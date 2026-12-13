@@ -14,7 +14,6 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import {
   NOT_MIGRATED,
   STORE_VERSION,
@@ -25,6 +24,7 @@ import type {
   MigrationRoots,
 } from "../../core/final-migration-contract";
 import { openAgentServiceStore } from "./agent-service-writes";
+import { V5_SCHEMA } from "./migration-source-schema";
 import {
   inspectNamingStore,
   stageNamingStore,
@@ -93,7 +93,7 @@ const makeFixture = async (setup?: SetupFn): Promise<Fixture> => {
   ]);
   if (setup) {
     const db = new Database(f.sourceDbPath, { strict: true });
-    db.run(SCHEMA);
+    db.run(V5_SCHEMA);
     db.run("pragma user_version = 5");
     setup(db, { finalState: f.finalState, srcState: f.source.state });
     db.close();
@@ -195,6 +195,8 @@ const EXPECTED_RICH_COUNTS: Readonly<Record<string, number>> = {
   "N2.claudeParkedSessionsCleared": TWO,
   "N2.claudeSessionsClosed": THREE,
   "N2.moveDeskFull": ONE,
+  "N2.requestEventCursors": ZERO,
+  "N2.requestEvents": ZERO,
   "N2.requestOwners": TWO,
   "N2.spendingStopRequests": ONE,
   "N2.stores": ONE,
@@ -351,7 +353,7 @@ describe("naming-store-step N2 remapping and table migrations", () => {
 });
 
 describe("naming-store-step N2 Claude sessions, constraints, and live readers", () => {
-  it("resets Claude sessions, preserves transcripts, enforces v6 CHECK, and keeps live readers inactive", async () => {
+  it("resets Claude sessions, preserves transcripts, enforces v6 CHECK, and opens with the current reader", async () => {
     await withFixture(seedRichV5, async (f: Fixture): Promise<void> => {
       await stageNamingStore(f.source, f.staging);
       expect(
@@ -379,7 +381,8 @@ describe("naming-store-step N2 Claude sessions, constraints, and live readers", 
       expect(
         queryValues(f.stagedDbPath, "select ask, failed from move order by ask")
       ).toStrictEqual([["ask_m1", "agent_service_full"]]);
-      expect(STORE_VERSION).toBe(V5);
+      expect(STORE_VERSION).toBe(V6 + ONE);
+      expect(() => openAgentServiceStore(f.sourceDbPath)).toThrow(NOT_MIGRATED);
       expect(() => openAgentServiceStore(f.stagedDbPath)).toThrow(NOT_MIGRATED);
       const copyPath = join(f.base, "probe.sqlite");
       await copyFile(f.stagedDbPath, copyPath);

@@ -5,29 +5,19 @@ import { readCode } from "./gate-source.test";
 
 const RETIRED =
   /\b(?:answerCheck|answer_check|read_checks|request_check)\b|\b(?:ask|request)[-_ ](?:card|decision)[-_ ]for[-_ ]owner\b/giu;
+const RETIRED_REQUEST_CONSTANT =
+  /\b(?:DECISIONS|DECISION|DISMISSABLE_DECISIONS|STALE_DECISION|DECISIONS_FILENAME|DECISION_ANSWERED|DECISION_LAPSED|DECISION_REVISION_ASKED|DECISION_WITHDRAWN|DECISION_EVENTS|DECISION_EVENT_OF|DECISION_RULES|DECISION_SELF_CHECK|DECISION_ID|DECISIONS_TRIGGER|DECISIONS_SETTLE_MS|DECISIONS_VERSION)\b/u;
 const RETIRED_SYMBOL =
   /\b(?:REQUEST_DECISION|DECISION_TOOLS|ASKS_CARD|DecisionPreview|askCard|askCardAtConnector|askCardOf|readContestedDecision|TestDesk|DeskRead|DoorRole|LifeDeskConfig|DeskHealthFacts|askDesk|reconcileDesk|isDeskOn|runDeskDaemon|doorRoles|DESK_STORE|DOOR_TOOL|DecisionRequest|DecisionOwnerLookup|askDecision|requestDecision|readDecisionPreview|LIFE_DECISIONS|readPacket|isIntegrationWorking)\b/u;
 const JOINED = /(?<lower>[a-z])(?<upper>[A-Z])/gu;
 const STALE_LAYER = /`(?:(?:desk|decisions|door)\/|desk-tests)`/u;
-// Prose can name the service without referencing a tool. Stored settings, CLI names and case IDs stay stable.
+// Prose can name the service without referencing a tool. Historical case IDs stay stable.
 const STALE_RECEIPT = /\breached["']?\s*:\s*["']desk["']/u;
 const STALE_SERVICE_PROSE =
   /\b(?:the|this|its|life['’]s|whose|running|signed-out|owner['’]s) desk\b(?!-)|\bdesk-(?:polled|opened|started|reads|turn packets)\b|(?<!B-)\bdesk\s+(?!report-line\b|runtime \{what\})[a-z]+\b|archive\/watch\/desk\b|phone, desk, or host|`desk\/`/iu;
-const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*)/u;
-const QUOTED_DESK = /[`'"]desk[`'"]/iu;
-// Still-active M19 contracts in code comments: setting key, stored actor/opened_by literal, MCP server name, CLI verb.
-const ACTIVE_COMMENT_DESK_CONTRACT =
-  /\bwhile `desk` is set\b|(?:asks?|asking|as|or) `desk`|\(`desk`, the hand-out\)|built-in agent `desk`|MCP server `desk`|agent tool server is `desk`|options on `desk` itself/u;
-// Quoted stale parameter or service prose in docs or comments without relying on a trailing verb list.
-const STALE_QUOTED_PROSE =
-  /\b(?:the|this|its|life['’]s|whose|running|signed-out|owner['’]s)\s+`desk`(?!\s+(?:setting|agent tool server|MCP server)\b)|\b(?:on|for|from|into|through|under|using|given)\s+`desk`(?!\s+itself\b)(?:\s*[,:;.]|\s+[a-z])|`desk`\s*['’]s\b|`desk`\s+(?!(?:is\s+(?:set|off)\b|setting\b|agent tool server\b|MCP server\b|says\b|and\s+`helper`|or\s+`owner`|itself\b|unset\b))[a-z]+\b|@param\s+(?:\{[^}]*\}\s+)?`?desk`?\b/iu;
+const QUOTED_DESK =
+  /`desk`|^\s*(?:\/\/|\/\*|\*).*["']desk["']|@param\s+desk\b/iu;
 const STALE_SUBSYSTEM = /(?:^|\/)desk-store\//u;
-
-const isStaleQuotedDesk = (line: string): boolean =>
-  (COMMENT_LINE.test(line) &&
-    QUOTED_DESK.test(line) &&
-    !ACTIVE_COMMENT_DESK_CONTRACT.test(line)) ||
-  STALE_QUOTED_PROSE.test(line);
 
 const retiredUses = (path: string, text: string): string[] => {
   const result = STALE_SUBSYSTEM.test(path) ? [path] : [];
@@ -36,8 +26,9 @@ const retiredUses = (path: string, text: string): string[] => {
     if (
       STALE_RECEIPT.test(line) ||
       STALE_SERVICE_PROSE.test(line) ||
-      isStaleQuotedDesk(line) ||
+      QUOTED_DESK.test(line) ||
       RETIRED_SYMBOL.test(line) ||
+      RETIRED_REQUEST_CONSTANT.test(line) ||
       line.match(RETIRED) ||
       words.match(RETIRED)
     ) {
@@ -83,14 +74,14 @@ describe("retired request vocabulary", () => {
     expect(
       retiredUses(
         "payments.ts",
-        "Check a payment card. Ask Life for a fact check. Keep `desk.sqlite`, desk_off, Run agents is off (settings: desk) and life desk report-line."
+        "Check a payment card. Ask Life for a fact check. Open the desktop app."
       )
     ).toStrictEqual([]);
   });
 });
 
 describe("quoted parameter prose", (): void => {
-  it("catches quoted stale parameter prose without rejecting active M19 contract comments", (): void => {
+  it("catches quoted stale parameter prose and obsolete contract comments", (): void => {
     const stale = [
       "/** The runtime `desk` drives for `name`, if registered. */",
       "/** On `desk`, agent `id` sends one MCP request. */",
@@ -107,7 +98,7 @@ describe("quoted parameter prose", (): void => {
       "runtime.ts:5",
       "runtime.ts:6",
     ]);
-    const activeContracts = [
+    const retiredContracts = [
       "// kept while `desk` is set",
       "/** Every registered agent asks as `desk`, its own `agent` tells them apart. */",
       "// the agent tool server as MCP server `desk`;",
@@ -117,7 +108,9 @@ describe("quoted parameter prose", (): void => {
       "Off until his `desk` setting.",
       "On any server but its own `desk` agent tool server.",
     ].join("\n");
-    expect(retiredUses("active.ts", activeContracts)).toStrictEqual([]);
+    expect(retiredUses("active.ts", retiredContracts)).toHaveLength(
+      retiredContracts.split("\n").length
+    );
   });
 });
 

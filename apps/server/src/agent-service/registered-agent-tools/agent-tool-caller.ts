@@ -59,7 +59,10 @@ export function agentToolCallerOf(
     submitRequestForOwner: requestSubmitterOf({
       addedTo: (asked, settled): Record<string, unknown> => {
         if (word === "his" && !settled) {
-          acted({ decision: String(asked.id), kind: "decision" });
+          acted({
+            kind: "requestForOwner",
+            requestForOwner: String(asked.id),
+          });
         }
         return {};
       },

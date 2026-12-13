@@ -16,7 +16,7 @@ const linesOf = (id: string) =>
     .split("\n")
     .filter((l) => l.includes(id)).length;
 
-test("desk-matter-watch-clears: a time-only wait and a finish clear the matter's watch; a stale carry cannot put it back", async () => {
+test("agent-service-matter-watch-clears: a time-only wait and a finish clear the matter's watch; a stale carry cannot put it back", async () => {
   const { agentService, dir } = setup();
   const matterId = "matter_00000000d662";
   const now = clock().toISOString();

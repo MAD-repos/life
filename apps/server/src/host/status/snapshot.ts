@@ -42,7 +42,7 @@ import { safe } from "./safe-read";
 
 // --- reads: each redone at most every `ms` (one nightly run reads them all) -------------------------------------------
 
-/** Open decisions still to answer. */
+/** Open requests for the owner still to answer. */
 const pendingRequestsLeft = () =>
   safe(async () => (await readInboxRequestsForOwner()).length);
 

@@ -202,8 +202,8 @@ export const draftBubblesOf = (card: Card) => {
 /** A row's draft: an agent's open card, or a suggestion Life made (no card). */
 interface RowDraft {
   by: "agent" | "suggestion";
-  decision: string | null;
   preview: string;
+  requestForOwner: string | null;
 }
 
 /** A chat's open card, newest first: the list's draft. */
@@ -212,8 +212,8 @@ const rowDraftOf = (cards: Card[] | undefined): RowDraft | null => {
   return card
     ? {
         by: "agent",
-        decision: card.id,
         preview: clippedOf(draftBubblesOf(card).join(" ")),
+        requestForOwner: card.id,
       }
     : null;
 };
@@ -527,7 +527,11 @@ function listedRowOf(
   const draft: RowDraft | null =
     row.draft ??
     (made && made.forMessage === row.last.id
-      ? { by: "suggestion", decision: null, preview: clippedOf(made.preview) }
+      ? {
+          by: "suggestion",
+          preview: clippedOf(made.preview),
+          requestForOwner: null,
+        }
       : null);
   return {
     ...row,
@@ -541,7 +545,7 @@ function listedRowOf(
 /** Each listed source's network reach. */
 function listedReachesOf(fold: ChatFoldNow): ListedReach[] {
   return fold.sources.map((s) => {
-    const reach: NetworkReach = fold.reach.get(s.name) ?? { state: "ok" };
+    const reach: NetworkReach = fold.reach.get(s.name) ?? { state: "unknown" };
     const chats = [...fold.entries.values()].filter((e) => e.source === s.name);
     const unread = chats
       .filter(

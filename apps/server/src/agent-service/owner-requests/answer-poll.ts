@@ -5,11 +5,11 @@ import {
 } from "../../agent-service-reads/owner-request-assignment-reads";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import {
-  DECISION_ANSWERED,
-  DECISION_EVENTS,
-  DECISION_REVISION_ASKED,
   DRAFT_CONTESTED,
   DRAFT_KEPT,
+  OWNER_REQUEST_ANSWERED,
+  OWNER_REQUEST_EVENTS,
+  OWNER_REQUEST_REVISION_ASKED,
   pollOwnerRequests,
   requestAnswerEventIdOf,
 } from "../../events/events";
@@ -29,7 +29,7 @@ import {
 // His answers to the agents' cards, polled into their queues each tick (`agent-service-cycle.ts`).
 
 /**
- * Queues his answers to the agents' decisions, their lapses and their withdrawals (for them), for the open assignment
+ * Queues his answers to the agents' requests for the owner, their lapses and their withdrawals (for them), for the open assignment
  * that owns each (`assignmentOfOwnerRequest`) and the one whose card it merged (`merges`), whatever its agent's status (a
  * stopped holder, or one a move is leaving, reads it at its next wake), in the transaction that saves each cursor: read
  * through `pollOwnerRequests`, as the agent service (every registered agent asks as it). Then each card's contest, facts only:
@@ -38,7 +38,7 @@ import {
  */
 export function pollAnswers({ db }: AgentService) {
   const all = agentQuestionsNow();
-  const reads = DECISION_EVENTS.map((name) => ({
+  const reads = OWNER_REQUEST_EVENTS.map((name) => ({
     name,
     read: pollOwnerRequests(name, readCursor(db, name), AGENT_SERVICE_ID, all),
   }));
@@ -71,7 +71,7 @@ export function pollAnswers({ db }: AgentService) {
     for (const e of read.events) {
       need(e.data.id);
       const card = cards.get(e.data.id);
-      if (card && name !== DECISION_REVISION_ASKED) {
+      if (card && name !== OWNER_REQUEST_REVISION_ASKED) {
         for (const m of hearingOf(card)) {
           needed.set(m.id, m);
         }
@@ -101,7 +101,7 @@ export function pollAnswers({ db }: AgentService) {
     });
   for (const { name, read } of reads) {
     db.transaction(() => {
-      if (name === DECISION_ANSWERED) {
+      if (name === OWNER_REQUEST_ANSWERED) {
         // Supersede any stale unconsumed earlier-revision answer rows when a card was undone and re-answered.
         for (const e of read.events) {
           const card = cards.get(e.data.id);
@@ -120,12 +120,14 @@ export function pollAnswers({ db }: AgentService) {
         read.events.flatMap((e) => {
           const card = cards.get(e.data.id);
           const deliveryId =
-            name === DECISION_ANSWERED && card
+            name === OWNER_REQUEST_ANSWERED && card
               ? requestAnswerEventIdOf(card)
               : e.eventId;
           // His change of a card is for its own agent alone (`pollOwnerRequests`).
           const [, ...merged] =
-            card && name !== DECISION_REVISION_ASKED ? hearingOf(card) : [];
+            card && name !== OWNER_REQUEST_REVISION_ASKED
+              ? hearingOf(card)
+              : [];
           return [
             ...wakesOf([e.data.id], deliveryId, e.data),
             // The merged card's agent hears his answer, never the holder's words or its `onSilence`.

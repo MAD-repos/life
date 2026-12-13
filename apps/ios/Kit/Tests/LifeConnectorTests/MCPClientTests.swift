@@ -149,7 +149,7 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
     let card =
         #"{"ref":"dec_000000000001","group":"agent question","title":"t","question":"q","asker":"a","options":[],"context":"> \#(String(repeating: "word ", count: 120))\n\n*someone*\n\n\#(String(repeating: "more ", count: 200))"}"#
     let text =
-        #"{"decisions":[\#(Array(repeating: card, count: 265).joined(separator: ","))],"counts":{},"total":265,"deadlinesToday":0}"#
+        #"{"requestsForOwner":[\#(Array(repeating: card, count: 265).joined(separator: ","))],"counts":{},"total":265,"deadlinesToday":0}"#
     let body = Data(resultMessage(text).utf8)
     let chunks = stride(from: 0, to: body.count, by: 16_384).map { body[$0..<min($0 + 16_384, body.count)] }
     let mcp = client(host: newHost()) { _ in

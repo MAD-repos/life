@@ -21,7 +21,7 @@ let t: TestAgentService;
 beforeEach(() => {
   t = setup();
   t.agentService.runtimes = { pi: t.fake.runtime };
-  setSettings({ desk: { runtimes: {} } });
+  setSettings({ agentService: { runtimes: {} } });
   writeSecret(
     "oauth",
     JSON.stringify({
@@ -35,7 +35,7 @@ afterEach(() =>
     ? rmSync(SECRETS.oauth, { force: true })
     : writeSecret("oauth", kept)
 );
-afterAll(() => setSettings({ desk: null }));
+afterAll(() => setSettings({ agentService: null }));
 
 test("the main session revokes an app on his typed words, never on words he did not say", async () => {
   const main = () => agentInRole(t.agentService.db, "main")?.id ?? "";

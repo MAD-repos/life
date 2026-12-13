@@ -9,7 +9,7 @@ import { isPending } from "../memory/owner-requests/draft-contest";
 import { agentQuestionsNow } from "../memory/owner-requests/submitted-requests";
 // biome-ignore lint/performance/noNamespaceImport: the tick's model call is stubbed
 import * as run from "../memory/runs/run";
-import { DECISIONS } from "../memory/store/memory-paths";
+import { OWNER_REQUESTS } from "../memory/store/memory-paths";
 import { tick } from "./agent-service-cycle";
 import { reconcileAgentService } from "./agent-turns/recover-agent-turns";
 import { settleAgentTurn } from "./agent-turns/settle-agent-turn";
@@ -206,7 +206,7 @@ const outcomeOf = async (
       .get()?.n ?? 0),
   // Its card withdrawn exactly once when one was asked (a life cut before its card asks none).
   withdrawnOnce:
-    (await Bun.file(DECISIONS).text())
+    (await Bun.file(OWNER_REQUESTS).text())
       .split("\n")
       .filter(
         (l) => l.includes(`"id":"${card}"`) && l.includes('"kind":"withdrawn"')

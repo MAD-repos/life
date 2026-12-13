@@ -95,7 +95,7 @@ const night = (facts: number) =>
     archive: "Archive: no failure",
     backup: "Last backup: 2026-10-15 05:00, 5.5 GB",
     birthdays: [],
-    decisions: [],
+    requestsForOwner: [],
     done: [],
     episodes: {
       agreement: { agreement: 0.75, labeled: 40 },
@@ -268,7 +268,7 @@ test("the Checks section lists every row in the order given, after Birthdays, wi
   expect(none.text).not.toContain("Checks (");
   expect(none.text).not.toContain("tell Life in a chat");
   n.birthdays = [{ name: "Ana", relation: "17 Oct" }];
-  n.decisions = Array.from({ length: 40 }, (_, i) =>
+  n.requestsForOwner = Array.from({ length: 40 }, (_, i) =>
     check(`Life thinks this is Zed ${i}, a plumber (80% sure)`, {
       matterIds: [],
       matters: i === 0 ? 2 : 0,
@@ -328,7 +328,7 @@ test("Waiting on you comes first with every open request; the Checks section hol
     title: `Fix the boiler ${i}`,
   });
   n.birthdays = [{ name: "Ana", relation: "17 Oct" }];
-  n.decisions = [
+  n.requestsForOwner = [
     ...Array.from({ length: 9 }, (_, i) => decision(i)),
     check("Life thinks this is Zed, a plumber (80% sure)", {
       matterIds: [],

@@ -5,6 +5,7 @@ import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 
 // `read_pending_owner_requests` over made-up checks: its counts, its pages, its version and a push's one card.
 
+const REQUEST_LINK = "life://open?kind=requestForOwner";
 test("read_pending_owner_requests: every open ask; counts by group, those that block, those due by the end of his day and the total", async () => {
   const checks = await import(
     "../../memory/owner-requests/owner-request-model"
@@ -41,26 +42,26 @@ test("read_pending_owner_requests: every open ask; counts by group, those that b
     expect(first).toEqual({
       counts: { "agent question": 2, "guessed person": 1 },
       deadlinesToday: 1,
-      decisions: [
+      now: 2,
+      requestsForOwner: [
         {
           ...check("a", "agent question", now),
-          deepLink: "life://open?kind=decision&ref=a",
+          deepLink: `${REQUEST_LINK}&ref=a`,
         },
         {
           ...check("b", "guessed person"),
-          deepLink: "life://open?kind=decision&ref=b",
+          deepLink: `${REQUEST_LINK}&ref=b`,
         },
       ],
-      now: 2,
       total: 3,
       version: expect.any(String),
     });
     // The next page, after the last card shown; one that left the inbox is refused (read from the start).
     const next = JSON.parse((await read({ after: "b" })).content[0].text);
-    expect(next.decisions).toEqual([
+    expect(next.requestsForOwner).toEqual([
       {
         ...check("c", "agent question", "2099-01-01T09:00:00.000Z"),
-        deepLink: "life://open?kind=decision&ref=c",
+        deepLink: `${REQUEST_LINK}&ref=c`,
       },
     ]);
     expect((await read({ after: "gone" })).isError).toBe(true);
@@ -106,15 +107,15 @@ test("read_pending_owner_requests with a pushId: that one card or none, the whol
     expect(one).toEqual({
       counts: { "agent question": 1, "guessed person": 1 },
       deadlinesToday: 0,
-      decisions: [{ ...second, deepLink: "life://open?kind=decision&ref=b" }],
       now: 1,
+      requestsForOwner: [{ ...second, deepLink: `${REQUEST_LINK}&ref=b` }],
       total: 2,
       version: expect.any(String),
     });
     const none = JSON.parse(
       (await read({ pushId: "f".repeat(16) })).content[0].text
     );
-    expect(none.decisions).toEqual([]);
+    expect(none.requestsForOwner).toEqual([]);
     expect(none.counts).toEqual(one.counts);
     expect(none.total).toBe(2);
     expect((await read({ pushId: "nope" })).isError).toBe(true);

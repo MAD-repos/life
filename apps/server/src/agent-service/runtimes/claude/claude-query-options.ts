@@ -6,7 +6,7 @@ import type {
 } from "@anthropic-ai/claude-agent-sdk";
 import { cliEnv } from "../../../core/cli-env";
 import { clock } from "../../../core/clock";
-import { RULES_HEADING } from "../../../core/life-names";
+import { AGENT_SERVICE_ID, RULES_HEADING } from "../../../core/life-names";
 import { exec } from "../../../core/proc";
 import { settings } from "../../../core/settings";
 import { readClaudeAuthStatus } from "../../../models/runtime-auth";
@@ -48,7 +48,7 @@ export const MAIN_SESSION_TOOLS = ["Bash", "Read", "WebSearch", "WebFetch"];
 
 /**
  * The oldest Claude Code the agent service runs: it takes the agent tool server's servers at `initialize`, their key never in its arguments
- * or environment, so an agent's shell can't read it. An older one would need the key in `LIFE_DESK_KEY`: refused.
+ * or environment, so an agent's shell can't read it. An older one would need the key in `LIFE_AGENT_SERVICE_KEY`: refused.
  */
 const MIN_CLAUDE_VERSION = [2, 1, 261] as const;
 
@@ -74,13 +74,13 @@ const claudeBlocks = new Map<string, Promise<string | undefined>>();
 
 /**
  * Why Claude Code at `program` can't run agents: its version's block (`readVersionBlock`), or the agent service's login
- * (`desk.claudeLogin`) signed out or on another account than the one named, so no session ever runs on the wrong
+ * (`agentService.claudeLogin`) signed out or on another account than the one named, so no session ever runs on the wrong
  * account (26 Nov 2026: hours of "monthly spend limit" on the wrong one). The login is asked afresh each time (a local
  * read, ~150 ms): at each open and once a poll (`writeRuntimeBlocks`).
  */
 export async function readClaudeBlock(program: string, timeout = 5000) {
   const block = await readVersionBlock(program, timeout);
-  const login = settings().desk?.claudeLogin;
+  const login = settings().agentService?.claudeLogin;
   if (block || !login) {
     return block;
   }
@@ -183,7 +183,7 @@ function claudeMcpServersOf(
   // Given at `initialize`, never in Claude's arguments or environment (`MIN_CLAUDE_VERSION`).
   const bearer = `Bearer ${a.agentToolConnection.key}`;
   return {
-    desk: {
+    [AGENT_SERVICE_ID]: {
       headers: { Authorization: bearer },
       type: "http",
       url: a.agentToolConnection.url,
@@ -205,18 +205,18 @@ async function readClaudeSessionEnv(
   isOwn: boolean
 ): Promise<Record<string, string | undefined>> {
   const proxy = isOwn ? undefined : replayProxyOf();
-  const login = settings().desk?.claudeLogin;
+  const login = settings().agentService?.claudeLogin;
   return {
     ...cliEnv(),
     ...(isOwn ? await loginEnvLess(CLAUDE_ENGINE_KEYS) : {}),
-    // The agent service's login (`desk.claudeLogin`), as `readClaudeBlock` checked it.
+    // The agent service's login (`agentService.claudeLogin`), as `readClaudeBlock` checked it.
     ...(login ? { CLAUDE_CONFIG_DIR: login.configDir } : {}),
     // An agent's session compacts past `AGENT_CONTEXT_TOKENS`, in a turn and idle between wakes (Claude Code's own: near
     // 400k in a turn, 200k idle).
     CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(AGENT_CONTEXT_TOKENS),
     CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: String(AGENT_CONTEXT_TOKENS),
     CLAUDE_STREAM_FIRST_BYTE_TIMEOUT_MS: String(SILENT_MODEL_MS),
-    LIFE_DESK_AGENT: a.id,
+    LIFE_AGENT_SERVICE_AGENT: a.id,
     ...(isOwn && a.isMainSession
       ? { CLAUDE_CODE_DISABLE_CLAUDE_MDS: "1" }
       : {}),
@@ -254,7 +254,7 @@ export async function readClaudeQueryOptions(
   const allowedPrefixes = isOwn
     ? undefined
     : [
-        "mcp__desk__",
+        "mcp__agent_service__",
         ...(isSecondLifeReading() ? [`mcp__${READS_SERVER}__`] : []),
       ];
   const facts = isOwn ? readSendFacts() : { ownAddresses: [], postRepos: [] };
@@ -320,7 +320,7 @@ export async function readClaudeQueryOptions(
         }
       : {
           allowedTools: [
-            "mcp__desk",
+            "mcp__agent_service",
             ...(isSecondLifeReading() ? [`mcp__${READS_SERVER}`] : []),
           ],
           permissionMode: "default" as const,

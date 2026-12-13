@@ -8,8 +8,8 @@ import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-req
 import {
   Added,
   AnswerWithdrawn,
-  DECISIONS,
-  DECISIONS_VERSION,
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
   Ran,
   Withdrawn,
   withdrawnOf,
@@ -150,31 +150,33 @@ beforeEach(async () => {
       "readRequestsForOwner"
     ).mockResolvedValue([])
   );
-  rmSync(DECISIONS, { force: true });
-  setSettings({ desk: { defaultRuntime: "claude", runtimes: { claude: {} } } });
+  rmSync(OWNER_REQUESTS, { force: true });
+  setSettings({
+    agentService: { defaultRuntime: "claude", runtimes: { claude: {} } },
+  });
 });
 afterEach(() => {
   for (const s of spies.splice(0)) {
     s.mockRestore();
   }
-  setSettings({ desk: null });
-  rmSync(DECISIONS, { force: true });
+  setSettings({ agentService: null });
+  rmSync(OWNER_REQUESTS, { force: true });
 });
 
 test("an open draft card, a sent iMessage draft with no Undo and a card that went outdated, as read_life_conversation gives them", async () => {
   open = [await card("whatsapp", "Ask Kit")];
   expectWire("read_life_conversation_draft", await thread(), true);
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   const sent = await card("imessage", "Ask Kit");
   open = [sent];
   const openPage = (await thread()) as {
-    items: { decision?: { cardVersion: string; ref: string } }[];
+    items: { requestForOwner?: { cardVersion: string; ref: string } }[];
   };
   await answerWithResult(
     sent,
     {
-      cardVersion: openPage.items.find((i) => i.decision?.ref === sent)
-        ?.decision?.cardVersion,
+      cardVersion: openPage.items.find((i) => i.requestForOwner?.ref === sent)
+        ?.requestForOwner?.cardVersion,
       options: ["send"],
     },
     {
@@ -191,9 +193,9 @@ test("an open draft card, a sent iMessage draft with no Undo and a card that wen
   expect(JSON.stringify(settled)).toContain('"text":"Can you come Friday?"');
   expect(JSON.stringify(settled)).toContain('"head":{"name":"Kit Moreau"');
   expectWire("read_life_conversation_settled_imessage", settled, true);
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
   const gone = await card("whatsapp", "Ask Kit");
-  appendJsonl(DECISIONS, Withdrawn, [
+  appendJsonl(OWNER_REQUESTS, Withdrawn, [
     withdrawnOf(gone, new Date(), "Kit wrote since"),
   ]);
   const outdated = await thread();
@@ -222,13 +224,13 @@ test("closed-card-keeps-outcome: a closed card carries what his answer added and
   const id = await card("whatsapp", "Ask Kit");
   open = [id];
   const openPage = (await thread()) as {
-    items: { decision?: { cardVersion: string; ref: string } }[];
+    items: { requestForOwner?: { cardVersion: string; ref: string } }[];
   };
   await answerWithResult(
     id,
     {
-      cardVersion: openPage.items.find((i) => i.decision?.ref === id)?.decision
-        ?.cardVersion,
+      cardVersion: openPage.items.find((i) => i.requestForOwner?.ref === id)
+        ?.requestForOwner?.cardVersion,
       options: ["wait"],
     },
     {
@@ -239,11 +241,11 @@ test("closed-card-keeps-outcome: a closed card carries what his answer added and
   );
   open = [];
   const at = new Date().toISOString();
-  const line = { at, id, schemaVersion: DECISIONS_VERSION } as const;
-  appendJsonl(DECISIONS, Added, [
+  const line = { at, id, schemaVersion: OWNER_REQUESTS_VERSION } as const;
+  appendJsonl(OWNER_REQUESTS, Added, [
     { ...line, eventId: "ev-made-up", kind: "added" as const },
   ]);
-  appendJsonl(DECISIONS, Ran, [
+  appendJsonl(OWNER_REQUESTS, Ran, [
     { ...line, kind: "ran" as const, runId: "run-made-up" },
   ]);
   const closed = await thread();
@@ -255,10 +257,10 @@ test("closed-card-keeps-outcome: a closed card carries what his answer added and
   );
   expectWire("read_life_conversation_closed_outcomes", closed, true);
   // His Undo voids the answer; the card then goes: what that answer made is no outcome of the closed card.
-  appendJsonl(DECISIONS, AnswerWithdrawn, [
+  appendJsonl(OWNER_REQUESTS, AnswerWithdrawn, [
     { ...line, kind: "answer-withdrawn" as const },
   ]);
-  appendJsonl(DECISIONS, Withdrawn, [
+  appendJsonl(OWNER_REQUESTS, Withdrawn, [
     withdrawnOf(id, new Date(), "Kit wrote since"),
   ]);
   const voided = JSON.stringify(await thread());

@@ -10,7 +10,7 @@ bun install >/dev/null 2>&1 || { echo INSTALL_FAILED; exit 1; }
 rm -rf $S/life-build && mkdir -p $S/life-build
 LIFE_SIGN_IDENTITY=$LIFE_SIGN_IDENTITY bun scripts/packaging/app.ts $S/life-build 2>&1 | bun scripts/gates/scrub-check.ts --mask > $S/build.log || { echo BUILD_BAD; exit 1; }
 codesign --verify --deep --strict $S/life-build/Life.app || { echo BUILD_BAD; exit 1; }
-D="$HOME/Library/Application Support/Life/state/desk/desk.sqlite"
+D="$HOME/Library/Application Support/Life/state/agent-service/agent-service.sqlite"
 # Wait (6 min at most) for running turns, his asks' included (swap-wait.sql).
 for i in {1..36}; do n=$(sqlite3 "$D" < "$SP/swap-wait.sql"); [ "$n" = "0" ] && break; sleep 10; done
 [ "$n" = "0" ] || echo "swapping anyway after 6 min: $n turn(s) still running"
