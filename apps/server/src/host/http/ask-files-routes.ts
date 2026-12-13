@@ -1,26 +1,26 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
 import {
   liveAskFileOf,
   MAX_ASK_FILE_BYTES,
   storeAskFile,
-} from "../../desk-store/ask-files";
-import { readDesk } from "../../desk-store/desk-read";
-import { AgentQuestionId } from "../../memory/decisions/agent-question-lines";
+} from "../../agent-service-reads/ask-files";
+import { MAX_FILES } from "../../memory/asks/draft";
+import { deletionsNow } from "../../memory/corrections/corrections";
+import { readVerifiedFile } from "../../memory/owner-requests/draft-send-parts";
 import {
   isHiddenByDeletion,
   readAll,
-} from "../../memory/decisions/agent-question-state";
-import { MAX_FILES } from "../../memory/draft";
-import { readVerifiedFile } from "../../memory/draft-send";
-import { deletionsNow } from "../../memory/memory-files";
-import { isGoneOf } from "../life-thread";
-import { isHis, type Verify } from "./auth";
-import { text } from "./http";
+} from "../../memory/owner-requests/submitted-request-state";
+import { SubmittedRequestId } from "../../memory/refs/ref-kinds";
+import { text } from "../connector/connector-http";
+import { isGoneOf } from "../owner-requests/life-thread";
+import type { Admitted } from "./auth";
 
 // Ask Life's files on the connector (his ask of 5 Dec 2026), his app's token only, never a paired agent's: `POST /files`
 // keeps the body's bytes (up to 25 MiB, its own cap before Life's 256 KiB one) and answers `{id, size}`, which his
-// next `ask_main_session` names in `files`; `GET /files/<id>` gives back the bytes of a file an entry of his thread
+// next `ask_life` names in `files`; `GET /files/<id>` gives back the bytes of a file an entry of his thread
 // still shows, as a download; `GET /files/<card>/<n>` the bytes of a card's draft's file `n` (his ask of 8 Dec 2026),
 // only as stamped when asked and while his deletion hides neither the card nor its step. With `/chat-files`
 // (`chat-files-routes.ts`), the only routes beside `/mcp` that take his token (.claude/rules/acts-and-sends.md, "Life
@@ -28,9 +28,9 @@ import { text } from "./http";
 
 const ID = /^file_[0-9a-f]{64}$/;
 
-/** `/files` behind `verify`: his own app's token (no agent claim), else 401 or 403. */
-export function askFileRoutes(verify: Verify) {
-  return new Hono()
+/** `/files`, his own app's token only (`PUBLIC_PORT_ROUTES`). */
+export function askFileRoutes() {
+  return new Hono<Admitted>()
     .post(
       "/files",
       bodyLimit({
@@ -38,10 +38,6 @@ export function askFileRoutes(verify: Verify) {
         onError: () => text("over 25 MiB", 413),
       }),
       async (c) => {
-        const refused = await isHis(verify, c.req.header("authorization"));
-        if (refused) {
-          return refused;
-        }
         const bytes = new Uint8Array(await c.req.arrayBuffer());
         if (bytes.byteLength === 0) {
           return text("empty", 400);
@@ -49,15 +45,11 @@ export function askFileRoutes(verify: Verify) {
         return c.json(await storeAskFile(bytes));
       }
     )
-    .get("/files/:id", async (c) => {
-      const refused = await isHis(verify, c.req.header("authorization"));
-      if (refused) {
-        return refused;
-      }
+    .get("/files/:id", (c) => {
       const id = c.req.param("id");
       const gone = deletionsNow().refs;
       const read = ID.test(id)
-        ? readDesk(
+        ? readAgentServiceStore(
             (db) => liveAskFileOf(db, id, (e) => isGoneOf(gone, e)),
             undefined
           )
@@ -69,14 +61,10 @@ export function askFileRoutes(verify: Verify) {
       return downloadOf(Bun.file(file.path), file.name, file.type);
     })
     .get("/files/:card/:n", async (c) => {
-      const refused = await isHis(verify, c.req.header("authorization"));
-      if (refused) {
-        return refused;
-      }
       const card = c.req.param("card");
       const n = Number(c.req.param("n"));
       const stored =
-        AgentQuestionId.safeParse(card).success &&
+        SubmittedRequestId.safeParse(card).success &&
         Number.isInteger(n) &&
         n >= 0 &&
         n < MAX_FILES

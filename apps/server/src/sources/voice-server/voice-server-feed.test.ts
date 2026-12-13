@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { describe, expect, it, test } from "bun:test";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempDisposable, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -62,7 +63,7 @@ test("a name given to one turn names that turn, not the whole voice", () => {
   ).toEqual([null, "Anne-Sophie", null]);
 });
 
-test("a turn is his while the store credits him now: one lifelog later names someone else, or no one, is not", () => {
+test("a turn is his while the store credits him now: one voice server later names someone else, or no one, is not", () => {
   const s = store();
   const at = "2026-10-14T10:00:00.000Z";
   const ref = `job-1:0@${at}`;
@@ -103,7 +104,7 @@ test("a conversation holds its turns, in order, with the names the directory giv
   ]);
 });
 
-test("a conversation with words is read whatever its state, with its state and lifelog's closed; a silent one is not", () => {
+test("a conversation with words is read whatever its state, with its state and voice server's closed; a silent one is not", () => {
   const s = store();
   apply(
     s,
@@ -167,7 +168,7 @@ test("applying a page twice changes nothing, and an empty store is no conversati
 
 test("a page touches from the earliest start it writes or replaces: a conversation moved later touches its old start; a row never stored, nothing", () => {
   const s = store();
-  const on = (at: string) =>
+  const on = (at: string): ReturnType<typeof pageFixture> =>
     pageFixture({
       conversations: [conversation("c1", { startAt: at })],
       turns: [turnFixture(0, at, null, null)],
@@ -391,7 +392,7 @@ test("a feed page with a turn not yet in a conversation and a conversation retir
   expect(readConversations(s, since)).toEqual([]);
 });
 
-test("a feed page parses with or without lifelog's generated title, and a store made with a title column drops it", () => {
+test("a feed page parses with or without voice server's generated title, and a store made with a title column drops it", () => {
   for (const extra of [{}, { ownerTitle: null, title: "Plumber" }]) {
     expect(
       Page.parse(pageFixture({ conversations: [conversation("c1", extra)] }))
@@ -424,7 +425,7 @@ test("a feed page parses with or without lifelog's generated title, and a store 
   }
 });
 
-test("visits: lifelog's 404 (no place the phone named matches) is no stays", async () => {
+test("visits: voice server's 404 (no place the phone named matches) is no stays", async () => {
   // No route: the test server answers 404, as the voice server does when nothing matches.
   const server = voiceServer({});
   try {
@@ -434,7 +435,7 @@ test("visits: lifelog's 404 (no place the phone named matches) is no stays", asy
   }
 });
 
-test("a turn holds the marks whose wake it is, as lifelog has the turn now: regrouped, named or gone", () => {
+test("a turn holds the marks whose wake it is, as voice server has the turn now: regrouped, named or gone", () => {
   const s = store();
   const R0 = "job-1:0@2026-10-14T10:01:00.000Z";
   const R1 = "job-1:1@2026-10-14T10:06:00.000Z";
@@ -514,7 +515,7 @@ test("a hearing replaces only the marks of turns holding a wake it knows: an old
   ).toEqual([[R0], []]);
 });
 
-test("lifelog's /status is read whatever its untyped objects hold: absent, null, or partly there", () => {
+test("voice server's /status is read whatever its untyped objects hold: absent, null, or partly there", () => {
   expect(VoiceServerStatus.parse({})).toEqual({});
   expect(
     VoiceServerStatus.parse({ other: 1, pendant: null, phoneHeartbeat: null })
@@ -573,7 +574,7 @@ test("the newest turn is read without creating or changing the store: no store, 
   rmSync(dir, { force: true, recursive: true });
 });
 
-test("the name lifelog gave a person id is the newest one, and no name leaves the id out", () => {
+test("the name voice server gave a person id is the newest one, and no name leaves the id out", () => {
   const names = voiceNamesOf([
     { at: "2026-10-02T00:00:00.000Z", id: "p1", name: "Dana" },
     { at: "2026-10-01T00:00:00.000Z", id: "p1", name: "Dani" },
@@ -581,4 +582,201 @@ test("the name lifelog gave a person id is the newest one, and no name leaves th
     { at: "2026-10-01T00:00:00.000Z", id: "p2", name: null },
   ]);
   expect([...names]).toEqual([["p1", "Dana"]]);
+});
+
+test("voice-store-refold: an old projection restarts at zero and refills upgraded columns", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-refold-"));
+  const files = storeFiles(dir);
+  const old = new Database(files.file);
+  old.run(`create table conversations (id text primary key, closed integer);
+    insert into conversations values ('c1', null);
+    create table transcription_jobs (id text primary key, state text);
+    insert into transcription_jobs values ('job-1', null);
+    create table chapters (id text);
+    create table turns (job_id text, turn_index integer, seen_at text);
+    insert into turns values ('job-1', 0, '2023-10-14T10:01:00.000Z');
+    create table marks (job_id text not null, turn_index integer not null, refs text not null, primary key (job_id, turn_index));
+    insert into marks values ('job-1', 0, '["old-hearing-mark"]');`);
+  old.close();
+  writeFileSync(files.cursor, JSON.stringify({ cursor: "99" }));
+  const server = voiceServer({
+    "/changes": (_body, params) => {
+      expect(params.get("since")).toBe("0");
+      return pageFixture({
+        conversations: [conversation("c1", { closed: true })],
+        jobs: [
+          {
+            captureEnd: "2026-10-14T10:01:00.000Z",
+            captureStart: "2026-10-14T10:00:00.000Z",
+            endedOnSilence: true,
+            id: "job-1",
+            pages: [[1, 2]],
+            sourceId: "source-1",
+            state: "done",
+          },
+        ],
+        turns: [
+          turnFixture(
+            0,
+            "2023-10-14T10:00:00.000Z",
+            ANNE,
+            "Anne-Sophie",
+            "c1",
+            true
+          ),
+          turnFixture(1, "2023-10-14T10:02:00.000Z", ANNE, "Anne-Sophie"),
+        ],
+      });
+    },
+  });
+  // Reopening before the replay proves the retained local timestamps survive a watcher restart.
+  openStore(dir).db.close();
+  const upgraded = openStore(dir);
+  try {
+    expect(existsSync(files.cursor)).toBe(false);
+    expect(upgraded.db.query("select * from conversations").all()).toEqual([]);
+    expect((await poll(upgraded, 0)).owner).toStrictEqual([]);
+    expect(server.seen[0]?.path).toContain("/changes");
+    expect(
+      upgraded.db
+        .query(
+          "select refs from marks where job_id = 'job-1' and turn_index = 0"
+        )
+        .get()
+    ).toEqual({ refs: '["old-hearing-mark"]' });
+    expect(
+      upgraded.db
+        .query("select turn_index, seen_at from turns order by turn_index")
+        .all()
+    ).toEqual([
+      { seen_at: "2023-10-14T10:01:00.000Z", turn_index: 0 },
+      { seen_at: "2023-10-14T10:02:00.000Z", turn_index: 1 },
+    ]);
+    expect(upgraded.db.query("select * from refold_turn_seen").all()).toEqual(
+      []
+    );
+    // Later, genuinely new feed turns still use their arrival time.
+    apply(
+      upgraded,
+      pageFixture({
+        turns: [
+          turnFixture(2, "2023-10-14T10:03:00.000Z", ANNE, "Anne-Sophie"),
+        ],
+      }),
+      "2026-12-01T00:00:00.000Z"
+    );
+    expect(
+      upgraded.db.query("select seen_at from turns where turn_index = 2").get()
+    ).toEqual({ seen_at: "2026-12-01T00:00:00.000Z" });
+    expect(isConversationClosed(upgraded, "c1")).toBe(true);
+    expect(upgraded.db.query("select * from transcription_jobs").get()).toEqual(
+      {
+        capture_end: "2026-10-14T10:01:00.000Z",
+        capture_start: "2026-10-14T10:00:00.000Z",
+        ended_on_silence: 1,
+        first_page: 1,
+        id: "job-1",
+        last_page: 2,
+        source_id: "source-1",
+        state: "done",
+      }
+    );
+    expect(
+      upgraded.db
+        .query("select name from sqlite_master where name = 'chapters'")
+        .get()
+    ).toBeNull();
+    const reopened = openStore(dir);
+    expect(
+      reopened.db.query("select count(*) as n from conversations").get()
+    ).toEqual({ n: 1 });
+    expect(existsSync(files.cursor)).toBe(true);
+    reopened.db.close();
+  } finally {
+    upgraded.db.close();
+    server.close();
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+const seedReplay = (dir: string): void => {
+  const initial = openStore(dir);
+  initial.db.run("update feed_state set refolding=1 where id=1");
+  initial.db.run(
+    "insert into refold_turn_seen values ('job-1',1,'2023-10-14T10:02:00.000Z')"
+  );
+  initial.db.close();
+};
+const replayServer = (): ReturnType<typeof voiceServer> =>
+  voiceServer({
+    "/changes": (_body, params) =>
+      params.get("since") === "0"
+        ? pageFixture({ more: true })
+        : pageFixture({
+            cursor: "2",
+            turns: [
+              turnFixture(0, "2023-10-14T10:00:00.000Z", ANNE, "Speaker"),
+            ],
+          }),
+  });
+const restartReplay = async (
+  dir: string
+): Promise<ReturnType<typeof openStore>> => {
+  seedReplay(dir);
+  const first = openStore(dir);
+  try {
+    await poll(first, 0);
+  } finally {
+    first.db.close();
+  }
+  return openStore(dir);
+};
+describe("voice-replay-preservation", (): void => {
+  it("an explicit removal releases only its own replay timestamp", async (): Promise<void> => {
+    await using folder = await mkdtempDisposable(
+      join(tmpdir(), "removed-turn-")
+    );
+    seedReplay(folder.path);
+    const projection = openStore(folder.path);
+    using db = projection.db;
+    db.run(
+      "insert into refold_turn_seen values ('job-1',0,'2023-10-14T10:01:00.000Z')"
+    );
+    apply(
+      projection,
+      pageFixture({ removed: [{ kind: "turn", ref: "job-1:0" }], more: true })
+    );
+    expect(
+      db.query("select turn_index from refold_turn_seen").values()
+    ).toStrictEqual([[1]]);
+    apply(
+      projection,
+      pageFixture({
+        turns: [turnFixture(1, "2023-10-14T10:00:00.000Z", ANNE, "Speaker")],
+      })
+    );
+    expect(
+      db.query("select turn_index,seen_at from turns").values()
+    ).toStrictEqual([[1, "2023-10-14T10:02:00.000Z"]]);
+  });
+  it("keeps the previous cursor and missing timestamp across restart even when the final count matches", async (): Promise<void> => {
+    await using folder = await mkdtempDisposable(
+      join(tmpdir(), "voice-replay-")
+    );
+    const server = replayServer();
+    try {
+      const projection = await restartReplay(folder.path);
+      using db = projection.db;
+      await expect(poll(projection, 0)).rejects.toThrow(
+        "Incomplete voice replay"
+      );
+      expect({
+        cursor: JSON.parse(await readFile(projection.cursor, "utf8")),
+        retained: db.query("select turn_index from refold_turn_seen").values(),
+        turns: db.query("select turn_index from turns").values(),
+      }).toStrictEqual({ cursor: { cursor: "1" }, retained: [[1]], turns: [] });
+    } finally {
+      server.close();
+    }
+  });
 });

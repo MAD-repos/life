@@ -7,15 +7,15 @@ the pairing page, the Mac app (its menu bar and setup window), the iPhone app an
 
 One source: [`assets/brand/tokens.css`](../assets/brand/tokens.css), its fonts' `@import` included, so a page that
 inlines or links it first gets them. Pages inline it or link it (first, before any rule of their own); the surfaces
-that can't read CSS variables copy its values, and `scripts/brand.test.ts` fails when a copy drifts:
+that can't read CSS variables copy its values, and `scripts/gates/brand.test.ts` fails when a copy drifts:
 
-| Surface | How it takes the tokens |
-| --- | --- |
-| The pairing page | `TOKENS` (`apps/server/src/host/http/http.ts`) inlined in its styles (`oauth.ts`) |
-| What the agent makes for the owner | `<origin>/docs/brand.md` and `<origin>/assets/brand/tokens.css`, served open (`apps/server/src/host/http/server.ts`) |
-| Every email (the nightly, the reports, the alerts) | `C`, `RADIUS` and `SANS` in `apps/server/src/memory/email.ts`, copied (mail takes no variables), light only |
-| The Mac app (parked) | `Brand` and `Tone.color` in `apps/mac/Sources/LifeApp/Brand.swift`: its colours copied; its fonts are still the old ones |
-| The iPhone app, widgets and Watch | `Palette` in `apps/voice/apps/ios/Shared/Palette.swift`: the thirteen colours, dark and light, copied, `tint`, `glass`, `wash` and the face hues (`faceHues`); the app follows his Appearance setting: Auto, Dark or Light |
+| Surface                                            | How it takes the tokens                                                                                                                                                                                         |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The pairing page                                   | `TOKENS` (`apps/server/src/host/connector/connector-http.ts`) inlined in its styles (`oauth.ts`)                                                                                                                |
+| What the agent makes for the owner                 | `<origin>/docs/brand.md` and `<origin>/assets/brand/tokens.css`, served open (`apps/server/src/host/http/server.ts`)                                                                                            |
+| Every email (the nightly, the reports, the alerts) | `C`, `RADIUS` and `SANS` in `apps/server/src/memory/units/email.ts`, copied (mail takes no variables), light only                                                                                               |
+| The Mac app (parked)                               | `Brand` and `Tone.color` in `apps/mac/Sources/LifeApp/Brand.swift`: its colours copied; its fonts are still the old ones                                                                                        |
+| The iPhone app, widgets and Watch                  | `Palette` in `apps/ios/Shared/Palette.swift`: the thirteen colours, dark and light, copied, `tint`, `glass`, `wash` and the face hues (`faceHues`); the app follows his Appearance setting: Auto, Dark or Light |
 
 No other file writes a colour: the test also fails on a hex colour anywhere else in `apps/server/src`, `assets`, `apps/mac/Sources` or the iPhone app's `Shared`.
 
@@ -62,7 +62,7 @@ No other file writes a colour: the test also fails on a hex colour anywhere else
   handed on work.
 - **Parked (30 Oct 2026).** The Mac app's UI is the exception to the type, shape and wording rules of this page until
   it is unparked: it keeps its old layout, fonts, capital labels and strokes (`Brand.swift`), with the colours above.
-  Android keeps the old look (`Brand.kt`, the voice layer's `docs/design.md`).
+  Android keeps the old look (`Brand.kt`, the voice layer's `docs/design/sources-of-truth.md`).
 - **Not yet in code (19 Nov 2026).** Three surfaces predate the rules of 19 Nov, and each follows with its next
   change: the phone's capital labels; the pairing page's outlined button and thin title (`oauth.ts`); and the text of
   the asks the server writes, which predates the wording below.
@@ -80,7 +80,7 @@ without the person answering slower or worse goes.
   (an agent).
 - The interface says "you": never the person's own name. Life may say "I" in its sentences ("I'm on it"); a button
   never does (owner, 26 Nov 2026). One exception, his ruling of 26 Nov 2026: the opening screen's greeting, "Hi" and
-  the first name Life holds for him (`read_thread`'s `owner`).
+  the first name Life holds for him (`read_life_conversation`'s `owner`).
 - A button is the answer, in three words at most, and one word has one meaning everywhere ("Yes", "No", "Someone
   else…", "Skip", "Undo"). Words go on an ask's and a question's answers, a confirm's two choices, draft quick-edit chips (Warmer, Shorter, In French),
   Later, Tell Life and permission Allow/Why?; keep destination words ("Maps", "Open app") where they clarify the action.
@@ -90,7 +90,7 @@ without the person answering slower or worse goes.
   amount and a time pass.
 - A thing is said once across title, question and button.
 - The default is never described, unless it costs something at a known time.
-- None of the system's own words in what the person reads: fact, guess, handle, step, turn, desk, episode, card.
+- None of the system's own words in what the person reads: fact, guess, handle, step, turn, agent service, episode, card.
 - A name is four words at most. With no name the question is "Who is this?", and the description is one answer.
 - What opens says what is behind it.
 - A result is one word and one line, and the next thing comes by itself. Only what leaves the device (a send, a
@@ -113,7 +113,7 @@ move, and a long task is a still ring, never a spinner (owner, 26 Nov 2026). It 
   them). No surface sets it as text, so Cormorant ships nowhere. Leave one x-height clear around it.
 - **Icon.** The white L on ink, a rounded square with 22% corners: [`assets/icon/icon.svg`](../assets/icon/icon.svg)
   (the README's, `/icon.svg`, rendered to `icon-512.png`), and `app.svg`, the same on macOS's icon grid.
-  `scripts/app.ts` renders `app.svg` into `Life.icns`, and `life-l.svg` (the L alone, the menu bar's) and `life.svg`
+  `scripts/packaging/app.ts` renders `app.svg` into `Life.icns`, and `life-l.svg` (the L alone, the menu bar's) and `life.svg`
   (the `Wordmark` view's) into template PDFs. The iPhone's icon (`AppIcon.icon`) is the same L, cream on ink in every
   appearance (owner, 19 Nov 2026).
 

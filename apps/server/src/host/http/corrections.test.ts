@@ -1,12 +1,13 @@
 import { afterAll, expect, spyOn, test } from "bun:test";
 import { clock } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
-import { readCorrections } from "../../memory/memory-files";
+import { readCorrections } from "../../memory/corrections/corrections";
 import { forward } from "../../sources/voice-server/voice-server-corrections";
 import { correct } from "../../test-data/connector/correct-at-connector";
+import { expectWire } from "../../test-data/connector/wire-fixture";
 import { voiceServer } from "../../test-data/store-fixtures";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as inbox from "../inbox";
+import * as inbox from "../owner-requests/inbox";
 
 const server = voiceServer({
   "/conversations/c1/title": () => ({ id: "c1" }),
@@ -55,16 +56,19 @@ test("correct names what is missing and sends a merge as lifelog takes it", asyn
   });
 });
 
-// Regression case connector-dismiss-check: his token's `correct_memory` writes what the main session's door writes for
-// his "I don't care" (`decision-dismissed`), not "no matter undefined".
+// Regression case connector-dismiss-check: his token's `correct_memory` writes what the main session's agent tool server writes for
+// his "I don't care" (`owner-request-dismissed`), not "no matter undefined".
 test("connector-dismiss-check: his token dismisses one of Life's own questions as Ask Life does; an agent may not", async () => {
-  const open = spyOn(inbox, "openDecisionOf").mockResolvedValue({
+  const open = spyOn(inbox, "readOpenRequestForOwner").mockResolvedValue({
     group: "guessed person",
     kind: "guessed person",
     ref: "person:inf_kit",
   } as never);
   try {
-    const correction = { kind: "decision-dismissed", ref: "person:inf_kit" };
+    const correction = {
+      kind: "owner-request-dismissed",
+      ref: "person:inf_kit",
+    };
     await expect(
       correct({ correction, kind: "memory" }, "agt_000000000001")
     ).rejects.toThrow();
@@ -75,11 +79,11 @@ test("connector-dismiss-check: his token dismisses one of Life's own questions a
   }
 });
 
-test("a memory correction answers the lines it wrote, as the door's does; one with no `correction` is refused", async () => {
+test("a memory correction answers the lines it wrote, as it does through the agent tool server; one with no `correction` is refused", async () => {
   const correction = { kind: "wrong", observations: ["obs_000000000001"] };
-  expect(await correct({ correction, kind: "memory" })).toMatchObject({
-    done: [correction],
-  });
+  const done = await correct({ correction, kind: "memory" });
+  expectWire("correct_memory", done, true);
+  expect(done).toMatchObject({ done: [correction] });
   await expect(correct({ kind: "memory" })).rejects.toThrow(
     "give the `correction`"
   );

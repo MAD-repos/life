@@ -1,16 +1,8 @@
 import { newestWithin } from "../../core/lists";
 import type { Observation } from "../../records/observation";
 import type { Situation } from "../../records/situation";
-import { shownKeyOf } from "../deletions";
-import { meContext } from "../model-context";
-import { OWNER, readMayKeep } from "../read-truth";
-import {
-  begin,
-  derivedRecordWriter,
-  inBatches,
-  inputsOf,
-  readsOf,
-} from "../run";
+import { shownKeyOf } from "../corrections/deletions";
+import { OWNER, readMayKeep } from "../identity/read-truth";
 import {
   MATTER_SITUATIONS,
   matterSituationPath,
@@ -18,17 +10,21 @@ import {
   promptNameNow,
   readStoredSituation,
   situationPartsOf,
-} from "../situation-parts";
-import { clip } from "../units";
-import type { People } from "../who";
-import { dayNow } from "../zones";
-import { laterShownOf, matterPeopleOf } from "./matter-steps";
+} from "../pages/situation-parts";
+import type { People } from "../people/read-people";
+import { meContext } from "../runs/model-context";
 import {
-  type MatterView,
-  matterBookAgain,
-  readMatterBookAndRecords,
-  type readMatterRecords,
-} from "./matters";
+  begin,
+  derivedRecordWriter,
+  inBatches,
+  inputsOf,
+  readsOf,
+} from "../runs/run";
+import { dayNow } from "../time/zone-store";
+import { clip } from "../units/units";
+import { laterShownOf, matterPeopleOf } from "./matter-steps";
+import type { MatterView, readMatterRecords } from "./matters";
+import { liveMatterBook, readMatterBookAndRecords } from "./matters";
 
 const NIGHT_CHARS = 120_000;
 const SHOWN_STEPS = 12;
@@ -54,7 +50,6 @@ const matterShownOf = (
   ...(v.goal
     ? {
         goal: {
-          by: v.goal.by === "owner" ? "owner" : "draft",
           text: v.goal.text,
         },
       }
@@ -142,7 +137,7 @@ export async function matterSituations(
 ) {
   const mayKeep = readMayKeep();
   const { book, records: read } = records
-    ? { book: matterBookAgain(records, today), records }
+    ? { book: liveMatterBook(records, today), records }
     : await readMatterBookAndRecords(people, today);
   const paged = book.filter(isPaged);
   const due = paged.flatMap((v) => {

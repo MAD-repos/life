@@ -1,10 +1,10 @@
 import { expect, spyOn, test } from "bun:test";
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { voiceServer } from "../../test-data/store-fixtures";
-import { quietestAt, toneOf } from "../integration-health";
+import { quietestAt, toneOf } from "../integrations/integration-health";
+import { alertKeyOf, redCards } from "../outputs/report";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as macAccess from "../mac-access";
-import { alertKeyOf, redCards } from "../report";
+import * as macAccess from "../setup/mac-access";
 import { crashCard } from "./crash-card";
 import { snapshot } from "./snapshot";
 
@@ -99,7 +99,7 @@ test(
   MIN
 );
 
-// 20 Nov 2026: the desk crashed once every 7 s for 67 minutes, and only "Agents not running" was mailed.
+// 20 Nov 2026: the agent service crashed once every 7 s for 67 minutes, and only "Agents not running" was mailed.
 test(
   "a crash loop is red, so the tick mails it, naming the helper; a crash alone is amber",
   async () => {
@@ -109,7 +109,7 @@ test(
     const timer = spyOn(performance, "now").mockImplementation(() => later);
     const crash = () =>
       log("run.error", {
-        command: "desk",
+        command: "agent-service",
         error: "TypeError: x is not a function",
         step: "crash",
       });
@@ -123,7 +123,7 @@ test(
       later += HOUR;
       const red = redCards(await snapshot()).find((c) => c.id === "crashes");
       expect(red).toMatchObject({
-        headline: "desk crashed 5 times in 30 min",
+        headline: "Agent service crashed 5 times in 30 min",
         word: "looping",
       });
     } finally {
@@ -137,7 +137,7 @@ test(
 test("a crash loop that fell between two ticks is still in the alert", () => {
   const crashes = ["10:27", "10:28", "10:29", "10:31", "10:32"].map((t) => ({
     at: `2026-11-20T${t}:00.000Z`,
-    command: "desk",
+    command: "agent-service",
     kind: "run.error",
     step: "crash",
   }));
@@ -148,7 +148,7 @@ test("a crash loop that fell between two ticks is still in the alert", () => {
   const later = crashCard(crashes, at("11:00"));
   expect(later).toMatchObject({
     at: crashes[4]?.at,
-    headline: "desk crashed 5 times in 30 min",
+    headline: "Agent service crashed 5 times in 30 min",
     tone: "warn",
     word: "looped",
   });

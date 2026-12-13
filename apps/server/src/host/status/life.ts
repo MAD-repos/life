@@ -1,20 +1,23 @@
 import { statSync } from "node:fs";
 import { clock } from "../../core/clock";
-import { INDEX } from "../../memory/memory-files";
-import { processingSince } from "../../memory/memory-lock";
-import { latestRuns, PROCESSING_RUNS, type Run } from "../../memory/run-log";
+import type { Run } from "../../memory/runs/run-log";
+import { latestRuns, PROCESSING_RUNS } from "../../memory/runs/run-log";
 import {
   MAX_ATTEMPTS,
   nextNight,
   readState,
   scheduleAt,
-} from "../../memory/schedule";
-import { keptStores, listening } from "../../memory/sources";
-import { lastCopied } from "../archive";
-import { polling, readHealth } from "../health";
+} from "../../memory/runs/schedule";
+import { processingSince } from "../../memory/store/memory-lock";
+import { INDEX } from "../../memory/store/memory-paths";
+import { keptStores, listening } from "../../memory/units/sources";
+import { readBackup } from "../backups/backup";
+import { lastCopied } from "../processes/archive";
+import { readJobStatuses } from "../watcher/job-status";
+import { isWatcherPolling, readWatcherHealth } from "../watcher/watcher-health";
 
-// Life's status, for the status snapshot, the connector and `bun life memory status`: whether it works, how fresh its memory is
-// and what runs next, from the runs (memory/run-log.ts), the archive's copies and the watcher's health.
+// Life's status, for the status snapshot, the connector and `bun life status`: whether it works, how fresh its memory is
+// and what runs next, from the runs (memory/runs/run-log.ts), the archive's copies and the watcher's health.
 
 /** Each archive store's last copy (`lastCopied`), by store name. */
 const copiedByStore = (): Record<string, string | null> =>
@@ -45,24 +48,30 @@ function lastOf(list: Run[], step: string) {
  * (pages: nightly) and the index (rebuilt by the watcher on any change from the voice server and by every processing run: a new index is not new memory).
  * A missing record is "unknown", never healthy.
  */
+const watcherStateOf = (
+  health: ReturnType<typeof readWatcherHealth>,
+  isListening: boolean,
+  now: number
+): Record<string, unknown> => {
+  if (!isListening) {
+    return { state: "off" };
+  }
+  return health
+    ? { ...health, state: isWatcherPolling(health, now) ? "ok" : "not-polling" }
+    : { state: "unknown" };
+};
+
 export async function lifeStatus(now = clock()) {
-  const health = readHealth();
+  const health = readWatcherHealth();
   const lock = processingSince();
   // Read the system's current zone even when this long-running process started in another one.
   const tick = scheduleAt(now);
   const night = readState(tick);
   const list = await latestRuns(STATUS_DAYS, lock);
   const running = list.filter((r) => r.outcome === "running");
-  let watcher: Record<string, unknown> = { state: "unknown" };
-  if (!listening()) {
-    watcher = { state: "off" };
-  } else if (health) {
-    watcher = {
-      ...health,
-      state: polling(health, now.getTime()) ? "ok" : "not-polling",
-    };
-  }
+  const watcher = watcherStateOf(health, listening(), now.getTime());
   return {
+    backup: readBackup() ?? null,
     capture: {
       archive: copiedByStore(),
       // The key keeps its name for the status reads' contract: the verdicts are the episodes step's since 18 Oct.
@@ -72,6 +81,7 @@ export async function lifeStatus(now = clock()) {
     consolidation: lastOf(list, "memory.pages"),
     extraction: lastOf(list, "memory.extract"),
     indexBuiltAt: dbTime(INDEX),
+    jobs: readJobStatuses(now.getTime()),
     lookbackDays: STATUS_DAYS,
     nightly: {
       ...lastOf(list, "memory.nightly"),

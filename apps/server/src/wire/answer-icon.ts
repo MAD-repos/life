@@ -1,0 +1,103 @@
+import { z } from "zod";
+import type { RequestForOwnerGroup } from "../core/request-for-owner-group";
+
+// An answer icon (docs/glossary.md): the icon on one answer of a card, one key of this fixed set; the phone maps a key
+// to its symbol and draws nothing for a key it doesn't know. An agent picks one for an option (`Option.icon`), never
+// one of Life's acts (`LIFE_ACT_ICONS`): those say what Life itself does on his tap, so nothing else looks like them.
+// A key is stored on an asked card's option, so removing or renaming one is a rename with its migration.
+
+/** Life's acts: it sends the draft, writes the event, closes the step or looks for it done, starts an agent. */
+export const LIFE_ACT_ICONS = [
+  "send",
+  "add_to_calendar",
+  "done",
+  "agent",
+] as const;
+
+/** Every key: Life's acts, then the ones an agent may pick (an array: the formatter sorts object keys). */
+export const ANSWER_ICONS = [
+  ...LIFE_ACT_ICONS,
+  "start",
+  "no",
+  "later",
+  "drop",
+  "open",
+  "person",
+  "people",
+  "organization",
+  "link",
+  "hide",
+  "date",
+  "place",
+] as const;
+
+export const AnswerIcon = z.enum(ANSWER_ICONS);
+export type AnswerIcon = z.infer<typeof AnswerIcon>;
+
+/** Whether `icon` is one of Life's acts, which only Life draws. */
+export const isLifeActIcon = (icon: string) =>
+  (LIFE_ACT_ICONS as readonly string[]).includes(icon);
+
+/** An option's marks, as far as its icon goes (a request's `Option`, Life's own `OwnerAnswerOption`). */
+interface Marked {
+  adds?: true;
+  ends?: "matter" | "step";
+  icon?: AnswerIcon;
+  looks?: true;
+  outgoing?: true;
+}
+
+/**
+ * The one rule for an answer's icon: Life's act when the option is one (sends, adds, looks), else the icon given (the
+ * agent's, or Life's own pick on its cards), else the done check when it closes a step or matter. An `ends` option
+ * keeps a given icon so a plain drop ("Drop it", which closes the matter unwanted) reads as one, not as done.
+ */
+export const answerIconOf = (o: Marked): AnswerIcon | undefined =>
+  (o.outgoing && "send") ||
+  (o.adds && "add_to_calendar") ||
+  (o.looks && "done") ||
+  o.icon ||
+  (o.ends && "done") ||
+  undefined;
+
+/** What an option is to his app, so it reads no id or label (`option role`, docs/glossary.md). */
+export type OptionRole =
+  | "decline"
+  | "later"
+  | "organization"
+  | "put-off"
+  | "send"
+  | "start";
+
+const PUT_OFF_IDS = new Set(["not-now", "wait"]);
+const PUT_OFF_LABELS = new Set(["Later", "Not now", "Not yet"]);
+
+/** The one rule for an option's role on the wire: a plan's start or decline, the start of a new matter or a your move, a name card's organization, the Later pick (`isLaterOptions` on his app's side), any other put-off (by icon, id or label), a send. Pure. */
+export const optionRoleOf = (
+  card: { group?: RequestForOwnerGroup | null; plan?: unknown },
+  o: { icon?: AnswerIcon; id: string; label: string; outgoing?: true }
+): OptionRole | undefined => {
+  if (card.plan && (o.id === "start" || o.id === "decline")) {
+    return o.id;
+  }
+  if (
+    o.id === "start" &&
+    (card.group === "new matter" || card.group === "your move")
+  ) {
+    return "start";
+  }
+  if (card.group === "name" && o.id === "organization") {
+    return "organization";
+  }
+  if (o.id === "later" || (card.group === "your move" && o.id === "not-now")) {
+    return "later";
+  }
+  if (
+    o.icon === "later" ||
+    PUT_OFF_IDS.has(o.id) ||
+    PUT_OFF_LABELS.has(o.label)
+  ) {
+    return "put-off";
+  }
+  return o.outgoing ? "send" : undefined;
+};

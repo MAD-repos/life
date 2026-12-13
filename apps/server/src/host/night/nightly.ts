@@ -1,0 +1,468 @@
+import { rmSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { clock, DAY, daysBefore, iso } from "../../core/clock";
+import { filesIn } from "../../core/files";
+import { holder, isOtherLife } from "../../core/lock";
+import { LOG_DIR, log, logDays, recentEvents } from "../../core/log";
+import { errorOf } from "../../core/log-line";
+import { readLedger } from "../../memory/ledger/read-ledger";
+import { readMatterBook } from "../../memory/matters/matters";
+import { readBirthdaysNear } from "../../memory/people/details";
+import { readPeople } from "../../memory/people/read-people";
+import { doneOf } from "../../memory/reads/read-open-items";
+import { screenLine } from "../../memory/reads/screen-blocks";
+import { readSourceUse, sourceUseLine } from "../../memory/reads/source-use";
+import type { Metered, RunRecorder } from "../../memory/runs/run";
+import { metered, trackProcessingSteps } from "../../memory/runs/run";
+import type { Run } from "../../memory/runs/run-log";
+import { runs, spendLines } from "../../memory/runs/run-log";
+import {
+  AFTER_NIGHT_HOUR,
+  afterNightDue,
+  decide,
+  FIRST_HOUR,
+  isDoneFor,
+  isOutOfTries,
+  quotaLine,
+  readState,
+  recordState,
+  scheduleAt,
+} from "../../memory/runs/schedule";
+import { commitMemory } from "../../memory/store/commit-memory";
+import { locked, nightLocked } from "../../memory/store/memory-lock";
+import { OUT } from "../../memory/store/memory-paths";
+import { noteZone } from "../../memory/time/note-zones";
+import {
+  dayNow,
+  dayStart,
+  lastDays,
+  localTime,
+  readZoneHere,
+  readZones,
+  windowRanges,
+} from "../../memory/time/zone-store";
+import type { Window } from "../../memory/time/zone-time";
+import { enabledSources, keptStores } from "../../memory/units/sources";
+import { hasQuota, isModelProviderReachable, quota } from "../../models/llm";
+import type { Quota } from "../../models/model-call";
+import type { LedgerEntry } from "../../records/ledger-entry";
+import { isListed } from "../../records/ledger-entry";
+import { checks } from "../../todo-list/backend";
+import { lastNeedsYouOf } from "../agents/agent-service-health";
+import { readAgentSection } from "../agents/registered-agents";
+import { backup, backupLine } from "../backups/backup";
+import { healBridges } from "../messaging/bridges";
+import { syncPast } from "../outputs/past-calendar";
+import type { Mail } from "../outputs/report";
+import {
+  alertKeyOf,
+  failureReport,
+  redCards,
+  redReport,
+  reportKey,
+  sendReport,
+  successReport,
+} from "../outputs/report";
+import { writeSpendingDays } from "../outputs/spending";
+import { ARCHIVE_LOOKBACK, openIncidents } from "../processes/archive";
+import { snapshot } from "../status/snapshot";
+import { supervisedJob } from "../watcher/job-status";
+import { backfill } from "./backfill";
+import { readRequestsForNightReport } from "./night-reads";
+import type { NightOutcome } from "./processing-steps";
+import { runNightProcessing } from "./processing-steps";
+
+/** The report's Actions: what Life did in the last 24 h and what stops it from acting. Never fails the night: a failure is one more problem. */
+async function acted(now: Date, rec: Pick<RunRecorder, "error">) {
+  const problems = await checks();
+  let actions: readonly LedgerEntry[] = [];
+  try {
+    actions = readLedger();
+  } catch (e) {
+    const { message } = e as Error;
+    problems.push(`ledger.jsonl: ${message}`);
+    rec.error(e, { step: "memory.nightly.actions" });
+  }
+  return {
+    actions: actions.filter(
+      (a) => isListed(a) && Date.parse(a.at) >= now.getTime() - DAY
+    ),
+    problems,
+  };
+}
+
+/** The report's Done: the matters that ended on `day`, and how. Never fails the night: a failure is logged and the report has none. */
+export async function readDoneFor(
+  rec: Pick<RunRecorder, "error">,
+  day: string
+) {
+  try {
+    const book = await readMatterBook(await readPeople(), dayNow());
+    return doneOf(book, day).map(({ how, matter }) => ({
+      name: matter.name,
+      relation: how,
+    }));
+  } catch (e) {
+    rec.error(e, { step: "memory.nightly.done" });
+    return [];
+  }
+}
+
+/** The report's Agents section since the last night, and the night's number of matters that need him (shown beside last night's, read from its `run.end`). Never fails the night: a failure is logged and it has no rows. */
+async function readAgentsFor(rec: Pick<RunRecorder, "error">, since: string) {
+  try {
+    return await readAgentSection(
+      since,
+      lastNeedsYouOf(await recentEvents(ARCHIVE_LOOKBACK))
+    );
+  } catch (e) {
+    rec.error(e, { step: "memory.nightly.agents" });
+    return { needsYou: undefined, rows: [] };
+  }
+}
+
+/** Yesterday's line on his screens (`screenLine`): one local day of stints. Never fails the night. */
+function screenYesterday(day: string, rec: Pick<RunRecorder, "error">) {
+  try {
+    const y = daysBefore(day, 1);
+    const line = screenLine(
+      windowRanges({ from: y, to: y }, readZones()).flatMap(({ from, to }) =>
+        enabledSources().flatMap(
+          (s) =>
+            s.stints?.(from ? new Date(from) : new Date(0), new Date(to)) ?? []
+        )
+      )
+    );
+    return line && `Screens yesterday: ${line}`;
+  } catch (e) {
+    rec.error(e as Error, { step: "memory.nightly.screen" });
+    return "";
+  }
+}
+
+/** The nightly's line on the archive: the incidents that started since `since` (an ISO instant) or are still open. */
+export async function archiveLine(since: string) {
+  const lines = await recentEvents(ARCHIVE_LOOKBACK);
+  const still = new Set(openIncidents(lines).values());
+  const kept = new Set(keptStores().map((s) => `archive.${s.name}`));
+  const listed = lines
+    .filter(
+      (e) =>
+        e.kind === "run.error" &&
+        kept.has(e.step) &&
+        (e.at >= since || still.has(e))
+    )
+    .map(
+      (e) =>
+        `${e.step.slice("archive.".length)} from ${localTime(e.at)}${still.has(e) ? ", still failing" : ""}: ${String(e.error)}`
+    );
+  return `Archive: ${listed.length > 0 ? `FAILED: ${listed.join("; ")}` : "no failure"}`;
+}
+
+/** Every card in red on the status snapshot, the one judge of Life's health: an email when a card's problem is new
+ * that day. After the turn, so no run waits on it; a failure only logs. */
+const alertRedCards = async (): Promise<void> => {
+  try {
+    const red = redCards(await snapshot());
+    if (red.length > 0) {
+      await sendReport(
+        red.map((c) => alertKeyOf(c, clock())),
+        redReport(clock().toISOString(), red)
+      );
+    }
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "alert" });
+  }
+};
+
+const isBackfillTurn = (
+  tick: ReturnType<typeof scheduleAt>,
+  night: ReturnType<typeof readState>
+): boolean =>
+  tick.hour >= FIRST_HOUR &&
+  tick.hour < AFTER_NIGHT_HOUR &&
+  isDoneFor(tick, night);
+
+/**
+ * Repo map, episodes (who the unknown people are too), extract, pages, index, then one commit "Memory: <date>" and one report email. A failed
+ * step stops the run with nothing committed; the next run resumes (every step caches). launchd starts it every 30
+ * minutes; unless `force`, a start does nothing before 05:00, once the day is ok, or after 3 failures (schedule.ts), and
+ * a failure email goes once no try is left (`isOutOfTries`). Today, before its night, is the watcher's
+ * (`publishTodayUnits`): its units, raw, no episodes or facts until the night (his decision, 11 Nov 2026). Then the daily backup, when it is due
+ * (`afterNightDue`: the night is done, on this tick or before).
+ */
+async function runNightly(
+  days: number,
+  force = false,
+  emit: (event: NightEvent) => void = () => undefined
+): Promise<{ failed: number }> {
+  // Another install's watcher runs on this Mac (the move to the app, or a copy's own state): only that install's ticks
+  // run (two would each send a report and fight over the Past calendar). Only a hand `--force` runs beside it.
+  const live = holder("watch");
+  if (!force && isOtherLife(live)) {
+    emit({ kind: "other-install", note: live?.note });
+    return { failed: 0 };
+  }
+  // Offline (`isModelProviderReachable`): the tick runs nothing, so it spends no try and alerts nothing.
+  if (!(force || (await isModelProviderReachable()))) {
+    log("offline");
+    emit({ kind: "offline" });
+    return { failed: 0 };
+  }
+  const now = clock();
+  // Each tick is a fresh process: the place to notice he moved (`readZoneHere`, never a TZ variable). The phone's
+  // zone is read before the lock: a network read never holds memory.
+  const here = await readZoneHere();
+  await locked(() => noteZone(here, now));
+  const tick = scheduleAt(now);
+  // `force` skips the day's schedule, never the lock: two nights must not write memory/ at once. A hand run never backs up.
+  const isNight = force || decide(tick, readState(tick)) === "run";
+  let code = 0;
+  if (isNight) {
+    code =
+      (await nightLocked(() => runNight(days, tick, force, emit)))?.failed ??
+      Number(force);
+  }
+  // The Past calendar follows the episodes each tick, those ending in the last 3 days, and the whole of it after the
+  // night (past-calendar.ts); a failure only logs, the next tick tries again.
+  await syncPast(
+    isNight ? undefined : new Date(now.getTime() - 3 * DAY),
+    now
+  ).then(
+    (r) => {
+      if (r) {
+        emit({ kind: "past", result: r });
+      }
+    },
+    (e) => log("run.error", { ...errorOf(e), step: "past" })
+  );
+  // The bridges' daily restart (`healBridges`), before the source alert judges them; a failure only logs.
+  const night = readState(tick);
+  if (!force && afterNightDue(tick, night, readState(tick, "bridges"))) {
+    const healed = await healBridges().then(
+      () => true,
+      (e) => {
+        log("run.error", { ...errorOf(e), step: "bridges" });
+        return false;
+      }
+    );
+    recordState(tick, healed, "bridges");
+  }
+  await alertRedCards();
+  if (!force && afterNightDue(tick, night, readState(tick, "backup"))) {
+    // Recorded even when it throws, so a day never tries more than 3 times.
+    let backedUp = 1;
+    try {
+      const result = await backup();
+      backedUp = Number(result.state === "failed");
+      if (result.state === "failed") {
+        log("run.error", { error: result.error, step: "backup" });
+      }
+    } finally {
+      recordState(tick, backedUp === 0, "backup");
+    }
+    code = Math.max(code, backedUp);
+  }
+  // The backfill drains over nights, one twenty-minute turn per tick: only once the day's night is done (`isDoneFor`,
+  // never while a failed try waits its turn) and before the daily jobs stop waiting for it (`AFTER_NIGHT_HOUR`), so it never holds
+  // memory's lock when the night's first try comes. A failure only logs; the next turn retries it.
+  if (!force && isBackfillTurn(tick, night)) {
+    await backfill(now).catch((e: Error) =>
+      log("run.error", { ...errorOf(e), step: "backfill" })
+    );
+  }
+  return { failed: code };
+}
+
+/** A failure while offline is the network's, not the run's: it spends no try and mails nothing; the next online tick runs it again. */
+const isOfflineFailure = async (failure: unknown) =>
+  Boolean(failure) && !(await isModelProviderReachable());
+
+/**
+ * What the model calls of the last 24 h spent, oldest first: a line per run, a processing run's steps each under it (every row,
+ * no cap); this night's quota to `now`, the reading just made for the email.
+ */
+async function spent(rec: Metered, now: Quota | undefined) {
+  const since = new Date(rec.now.getTime() - DAY).toISOString();
+  const recent: Run[] = [];
+  let cursor: string | null = null;
+  do {
+    // biome-ignore lint/performance/noAwaitInLoops: each page starts where the last ended
+    const page = await runs({ cursor: cursor ?? undefined, everyStep: true });
+    recent.push(...page.items);
+    ({ cursor } = page);
+  } while (cursor && (recent.at(-1)?.startedAt ?? "") >= since);
+  const id = `memory.nightly/${rec.run}`;
+  const use = recent.find((r) => r.id === id)?.use;
+  return {
+    lines: [
+      ...spendLines(recent, since, { id, quota: now }),
+      ...sourceUseLine(await readSourceUse(1)),
+    ],
+    // The night's own spending for its `run.end`: dollars billed and his plans' tokens at list price, apart.
+    spending: use && {
+      billedUsd: use.billedUsd,
+      equivalentUsd: use.equivalentUsd,
+      notReported: use.notReported,
+      tokens: use.tokens.input + use.tokens.output,
+    },
+  };
+}
+
+/**
+ * Deletes what no one reads past an age: each run's model files (`OUT/runs`) and each eval's judge calls (`OUT/evals`) after 30 days, the event log's
+ * days after a year (its readers look back weeks; the backups keep 24 months).
+ */
+export async function dropOld(now: Date) {
+  for (const dir of ["runs", "evals"].map((d) => join(OUT, d))) {
+    for (const name of await filesIn(dir, "")) {
+      const at = statSync(join(dir, name), { throwIfNoEntry: false });
+      if (at && at.mtimeMs < now.getTime() - 30 * DAY) {
+        rmSync(join(dir, name), { force: true, recursive: true });
+      }
+    }
+  }
+  const yearAgo = `${iso(now.getTime() - 365 * DAY).slice(0, 10)}.jsonl`;
+  const days = await logDays();
+  for (const name of days) {
+    if (name < yearAgo) {
+      rmSync(join(LOG_DIR, name), { force: true });
+    }
+  }
+}
+
+/** The days of `window` that closed: every one before `today`. */
+const closedDays = (window: Window, today: string) => {
+  const days: string[] = [];
+  for (let d = window.from; d < today; d = daysBefore(d, -1)) {
+    days.push(d);
+  }
+  return days;
+};
+
+/** The open matters for Life's icons: from the night's records when they were read, else read again. */
+
+const reportInputOf = <T>(outcome: NightOutcome<T> | undefined): T => {
+  if (outcome?.state !== "ok") {
+    throw new Error("night processing did not produce its report inputs");
+  }
+  return outcome.result;
+};
+
+export async function runNight(
+  days: number,
+  tick: ReturnType<typeof scheduleAt>,
+  force: boolean,
+  emit: (event: NightEvent) => void = () => undefined
+) {
+  // Recorded inside the lock (not at `now`, from before it), so a night in progress reads as running.
+  const { now } = tick;
+  const window = lastDays(now, days);
+  const day = window.to;
+  const rec = await metered("memory.nightly", { ...window, force });
+  // Lines first cited since the last good night (with no night state, the window) are new in this report, a hand run's too.
+  const last = readState(tick);
+  const since =
+    last?.okAt ?? last?.lastAt ?? dayStart(window.from).toISOString();
+  const steps = trackProcessingSteps(rec);
+  let mail: Mail;
+  // The observations the report lists, in the run record: an audit can tell what he was told.
+  let listed: string[] = [];
+  let needsYou: number | undefined;
+  let spending: Awaited<ReturnType<typeof spent>>["spending"];
+  let failure: ReturnType<typeof steps.failed> | undefined;
+  try {
+    const stepCtx: Parameters<typeof runNightProcessing>[1] = {
+      closedDays: closedDays(window, day),
+      now,
+      since,
+      window,
+    };
+    const results = await runNightProcessing(steps, stepCtx);
+    const evidence = reportInputOf(results.gather);
+    const found = reportInputOf(results.episodes);
+    const extracted = reportInputOf(results.extract);
+    const paged = reportInputOf(results.pages);
+    const facts = reportInputOf(results["report-facts"]);
+    const { keyObservations, marked, observed, retired } = facts;
+    steps.at = "actions";
+    const report = await acted(now, rec);
+    const archive = await archiveLine(since);
+    steps.at = "commit";
+    await commitMemory(["memory", "truth"], `Memory: ${day}`);
+    steps.at = "spending";
+    await writeSpendingDays();
+    await dropOld(now);
+    const q = await quota();
+    const used = await spent(rec, q);
+    ({ spending } = used);
+    const agents = await readAgentsFor(rec, since);
+    ({ needsYou } = agents);
+    mail = successReport(day, rec.ms(), {
+      acted: report,
+      agents: agents.rows,
+      archive,
+      backup: backupLine(now),
+      birthdays: (await readBirthdaysNear(await readPeople(), dayNow())).map(
+        (b) => ({ name: b.name, relation: b.text })
+      ),
+      requestsForOwner: await readRequestsForNightReport(rec),
+      done: await readDoneFor(rec, day),
+      episodes: found,
+      extracted,
+      files: evidence.files,
+      from: window.from,
+      keyObservations,
+      marked,
+      observed,
+      paged,
+      quota: hasQuota() ? quotaLine(q) : undefined,
+      retired,
+      screen: screenYesterday(day, rec),
+      spent: used.lines,
+    });
+    listed = keyObservations.map((f) => f.id);
+  } catch (e) {
+    failure = steps.failed(e);
+    mail = failureReport(
+      clock().toISOString(),
+      rec.ms(),
+      failure.failedAt,
+      failure.error
+    );
+  }
+  if (await isOfflineFailure(failure)) {
+    await rec.end({ ...failure, offline: true });
+    return { failed: 1 };
+  }
+  const { attempts } = recordState(tick, !failure);
+  await rec.end({
+    attempts,
+    listed,
+    needsYou,
+    spending,
+    ...(failure ?? { outcome: "ok" }),
+  });
+  if (!failure || force || isOutOfTries(attempts)) {
+    const id = await sendReport(reportKey(rec.run), mail);
+    emit({ id, kind: "report" });
+  }
+  return { failed: Number(Boolean(failure)) };
+}
+
+export type NightEvent =
+  | { kind: "offline" }
+  | { kind: "other-install"; note?: string }
+  | { kind: "past"; result: NonNullable<Awaited<ReturnType<typeof syncPast>>> }
+  | { kind: "report"; id: string | null };
+
+const nightJob = supervisedJob({
+  every: 30 * 60_000,
+  failureOf: (result) =>
+    result.failed > 0 ? "nightly work failed" : undefined,
+  name: "nightly",
+  run: runNightly,
+});
+export async function nightly(...args: Parameters<typeof runNightly>) {
+  return (await nightJob.perform(...args)) ?? { failed: 0 };
+}

@@ -1,7 +1,8 @@
-import { type LedgerEntry, stands } from "../records/ledger-entry";
+import type { LedgerEntry } from "../records/ledger-entry";
+import { stands } from "../records/ledger-entry";
 
 // His items (to-do items, Google tasks) as the ledger holds them: what Life wrote (`changeTodoItem`, its intents too) and what it read
-// back as his (`via: "todo_list"`, apps/server/src/host/inbound.ts), walked in order. An item's target is `<prefix>:<id>`.
+// back as his (`via: "todo_list"`, apps/server/src/host/watcher/inbound.ts), walked in order. An item's target is `<prefix>:<id>`.
 
 /** What `inbound` compares with the backend. `lost`: neither in his lists nor in Recently Deleted. */
 export const COMPARED = [
@@ -93,8 +94,10 @@ function apply(it: LedgerTodoItem, a: LedgerEntry) {
 }
 
 /** Every item Life links, by its target now: what the ledger says Life left on it, and the fields it tried to write that are not settled. */
-export function todoItemsOf(actions: readonly LedgerEntry[]) {
-  const items = new Map<string, LedgerTodoItem>();
+export function todoItemsOf(
+  actions: readonly LedgerEntry[],
+  items = new Map<string, LedgerTodoItem>()
+) {
   for (const a of actions) {
     const n = a.target;
     // A move can give a new id: the line's `before` has the old one (in the same backend).
@@ -104,8 +107,15 @@ export function todoItemsOf(actions: readonly LedgerEntry[]) {
         : `${n.slice(0, n.indexOf(":"))}:${a.before.id}`;
     const opens =
       (a.kind === "add" || a.kind === "import") && a.result === "ok";
+    const previous = items.get(from);
     const it: LedgerTodoItem | undefined =
-      items.get(from) ??
+      (previous
+        ? {
+            ...previous,
+            fields: { ...previous.fields },
+            tried: new Set(previous.tried),
+          }
+        : undefined) ??
       (opens
         ? {
             at: a.at,
@@ -116,6 +126,9 @@ export function todoItemsOf(actions: readonly LedgerEntry[]) {
             tried: new Set(),
           }
         : undefined);
+    if (previous && it) {
+      items.set(from, it);
+    }
     if (
       it &&
       a.target.includes(":") &&

@@ -5,23 +5,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY, HOUR, iso } from "../core/clock";
 import { setSettings, settings } from "../core/settings";
-import { sourceOf } from "../memory/sources";
-import { readPeople } from "../memory/who";
+import { readPeople } from "../memory/people/read-people";
+import { sourceOf } from "../memory/units/sources";
 import type { SourceEvent } from "../records/source";
-import { ARCHIVE, archiveDb } from "../sources/archived";
-import { openBridged, readEndedBridgedCalls } from "../sources/bridged";
-import { toAppleS } from "../sources/imessage";
-import { NETWORKS } from "../sources/networks";
-import { copyWhatsapp, readEndedWhatsappCalls } from "../sources/whatsapp";
+import { openBridged } from "../sources/archive/archive-store";
+import { ARCHIVE, archiveDb } from "../sources/archive/archived";
+import { readEndedBridgedCalls } from "../sources/bridges/bridged-reads";
+import { NETWORKS } from "../sources/shared/networks";
+import { toAppleS } from "../sources/shared/normalize";
+import { readEndedWhatsappCalls } from "../sources/whatsapp/whatsapp";
+import { copyWhatsapp } from "../sources/whatsapp/whatsapp-copy";
 import { proto, whatsappFixture } from "../test-data/store-fixtures";
 import { callMatchableOf, readEndedCalls } from "./ended-calls";
 import { matcherOf } from "./event-match";
-import {
-  isWaitable,
-  type ListenedSource,
-  MESSAGE_RECEIVED,
-  pollMessagesReceived,
-} from "./events";
+import type { ListenedSource } from "./events";
+import { isWaitable, MESSAGE_RECEIVED, pollMessagesReceived } from "./events";
 
 /** A source whose store holds `list`, row by row from 1, as `incoming` and `read` see it. */
 function fake(

@@ -6,7 +6,7 @@ Voice is Life's voice layer: your phone records your conversations through the p
 transcribes them, tells the speakers apart and keeps where you were, and Life turns them into voice units. Life keeps
 short quotes, not transcripts, with one exception: what you ask your agent out loud is kept word for word (up to
 50,000 characters), so the agent gets your exact request.
-The phone app and the voice server are in this repository: [their README](../../apps/voice/README.md) sets them up.
+The phone app and the voice server are in this repository: [their README](../../docs/voice/README.md) sets them up.
 This page assumes they run.
 
 With voice on, Life also gets:
@@ -21,8 +21,8 @@ With voice on, Life also gets:
 1. Open Life. Its setup asks which languages you speak; when ElevenLabs has to hear any of them, it asks for your
    ElevenLabs key there. Its **Continue** starts voice and turns on **Pendant**, Life's name for the voice source.
    Life.app runs voice on this Mac from then on, even while Life is closed. To bring recordings
-   from another Mac, use **Voice**, **Import an export…** in Life's menu.
-2. Setup's last step shows a QR code (later: **Open Life on your phone** in Life's menu). Scan it with your iPhone's
+   from another Mac, use **Voice**, **Import recordings from an export…** in Life's menu.
+2. Setup's last step shows a QR code (later: **Pair an app…** in Life's menu). Scan it with your iPhone's
    Camera: one scan pairs the phone with Life and with voice.
 
 Life's menu shows **Voice** and **Pendant**, each with a dot, red when something is wrong. A conversation's words are

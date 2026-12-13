@@ -2,8 +2,11 @@
   "name": "@life/web-relay",
   "private": true,
   "type": "module",
+  "exports": {
+    "./wire": "./wire.ts"
+  },
   "dependencies": {
-    "@number0/iroh": "1.2.0",
+    "@number0/iroh": "catalog:",
     "zod": "catalog:"
   }
 }

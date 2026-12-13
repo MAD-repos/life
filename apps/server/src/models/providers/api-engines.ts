@@ -1,10 +1,12 @@
-// The API engines, OpenRouter and allmodels: their models by tier, as routes through the routers (`routers.ts`), and
+// The API engines, OpenRouter and allmodels: their models by tier, as routes through the routers (`api-routes.ts`), and
 // OpenRouter's balance.
 import { z } from "zod";
 import { OPENROUTER_DEEPSEEK } from "../../core/prices";
-import type { IntegrationTerms } from "../../records/integration";
-import { AI_VALUE, type Provider, type Tier } from "../model-call";
-import { askRoutes, ROUTERS, type Router, routesOf } from "../routers";
+import type { IntegrationTerms } from "../../wire/integration";
+import type { Provider, Tier } from "../model-call";
+import { AI_VALUE } from "../model-call";
+import type { Router } from "./api-routes";
+import { askRoutes, ROUTERS, routesOf } from "./api-routes";
 
 /**
  * allmodels' model for every tier, his choice of 28 Oct 2026: DeepSeek V4.1 Flash 1017 abliterated, on the hosts after
@@ -70,6 +72,7 @@ function apiEngine(
   ];
   return {
     ask: askRoutes,
+    basis: "meteredUsageCost",
     callsAtOnce: API_CALLS_AT_ONCE,
     contextTokens,
     host: new URL(ROUTERS[engine].url).host,
@@ -98,18 +101,16 @@ export const allmodels = apiEngine(
     value: AI_VALUE,
   }
 );
-export const openrouter = apiEngine(
-  "openrouter",
-  OPENROUTER_MODELS,
-  1_048_576,
-  "OpenRouter",
-  {
+export const openrouter: Provider = {
+  ...apiEngine("openrouter", OPENROUTER_MODELS, 1_048_576, "OpenRouter", {
     privacy:
       "What Life reads goes to OpenRouter, only to hosts that keep no data, paid from your OpenRouter credits.",
     requirements: [{ kind: "credits", with: "openrouter" }],
     value: AI_VALUE,
-  }
-);
+  }),
+  check: async () => ({ credits: await creditsNow() }),
+  pricedAs: OPENROUTER_DEEPSEEK,
+};
 
 /** OpenRouter's credits, as its API reports them: the total he bought and the total he spent. */
 const Credits = z.object({
@@ -135,4 +136,33 @@ export async function creditsNow() {
   } catch {
     return null;
   }
+}
+
+/** OpenRouter routing speed for pi sessions: `fast` (interactive and its follow-throughs) or `cheap` (background). */
+export type RouteSpeed = "cheap" | "fast";
+
+const CHAT_COMPLETIONS = /\/chat\/completions$/;
+
+/**
+ * What the agent service's pi agents run on (the owner's decisions of 22 Nov 2026, `docs/plans/pi-runtime.md`, and #1931): the
+ * memory's main-tier OpenRouter model and effort, on its zero-retention hosts — `fast` (priority hosts, falling back
+ * to cheap) for interactive sessions and their follow-throughs, `cheap` for background sessions.
+ */
+export function piRouteOf(speed: RouteSpeed = "cheap") {
+  const [base] = routesOf(OPENROUTER_MODELS.main, "openrouter").filter(
+    (r) => r.router === "openrouter"
+  );
+  if (!base) {
+    throw new Error("the OpenRouter engine names no OpenRouter host");
+  }
+  const hosts = (
+    speed === "fast" ? OPENROUTER_FAST_HOSTS : OPENROUTER_CHEAP_HOSTS
+  ).split(",");
+  return {
+    baseUrl: ROUTERS.openrouter.url.replace(CHAT_COMPLETIONS, ""),
+    contextTokens: openrouter.contextTokens,
+    effort: base.effort,
+    hosts,
+    model: base.model,
+  };
 }

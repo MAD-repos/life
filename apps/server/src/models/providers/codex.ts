@@ -2,26 +2,14 @@
 // his Codex plan is.
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { z } from "zod";
+import { cliEnv } from "../../core/cli-env";
 import { LIFE_CODE_DIR } from "../../core/paths";
-import { CODEX, MACHINE_DIR } from "../../core/platform";
-import { firstLine } from "../../core/proc";
-import {
-  AI_VALUE,
-  add,
-  failureOf,
-  type ModelCall,
-  NONE,
-  type Provider,
-  type Tier,
-  type Tokens,
-} from "../model-call";
-import { quotaOf, READ_LIMITS } from "../quota";
-import {
-  CLI_CALLS_AT_ONCE,
-  modelEnv,
-  runModelCli,
-  tokenCountOf,
-} from "./cli-engines";
+import { CODEX, isOwnLife, MACHINE_DIR } from "../../core/platform";
+import { exec, firstLine, readProgram } from "../../core/proc";
+import type { ModelCall, Provider, Quota, Tier, Tokens } from "../model-call";
+import { AI_VALUE, add, failureOf, NONE } from "../model-call";
+import { CLI_CALLS_AT_ONCE, runModelCli, tokenCountOf } from "./cli-engines";
 
 // Same model as the voice server. Older codex clients reject it, and this Mac has several (an
 // nvm global, a broken /usr/local one, the app's bundled one), so Life runs the version pinned in package.json, natively
@@ -113,7 +101,11 @@ async function askCodex(call: ModelCall) {
       ...["--json", "-o", reply],
       ...images.map((i) => `--image=${i}`),
     ],
-    { env: modelEnv({ CODEX_HOME }), stdin: JSON.stringify(input), timeoutMs }
+    {
+      env: { ...cliEnv(), CODEX_HOME },
+      stdin: JSON.stringify(input),
+      timeoutMs,
+    }
   );
   return {
     fields: {
@@ -125,6 +117,44 @@ async function askCodex(call: ModelCall) {
   };
 }
 
+const RateWindow = z.object({
+  resetsAt: z.number().nullish(),
+  usedPercent: z.number(),
+});
+const RateLimits = z.object({
+  result: z.object({
+    rateLimits: z.object({
+      primary: RateWindow.nullish(),
+      secondary: RateWindow.nullish(),
+    }),
+  }),
+});
+// The app-server's JSON-RPC (`codex app-server generate-json-schema`): initialized first, then the one read.
+const READ_LIMITS = `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"life","version":"1"}}}
+{"method":"initialized"}
+{"id":2,"method":"account/rateLimits/read"}
+`;
+
+/** The quota in the app-server's answer to `account/rateLimits/read`; undefined for no window or no answer. */
+export function quotaOf(reply = ""): Quota | undefined {
+  try {
+    const { primary, secondary } = RateLimits.parse(JSON.parse(reply)).result
+      .rateLimits;
+    const [w] = [primary, secondary]
+      .flatMap((x) => (x ? [x] : []))
+      .sort((a, b) => b.usedPercent - a.usedPercent);
+    return (
+      w && {
+        resetsAt: w.resetsAt ? new Date(w.resetsAt * 1000).toISOString() : null,
+        used: w.usedPercent,
+      }
+    );
+  } catch {
+    // No answer, or not this one: unread.
+  }
+  return undefined;
+}
+
 /** His Codex plan's usage, from Codex's app-server. */
 const codexQuota = async () =>
   quotaOf(
@@ -132,13 +162,73 @@ const codexQuota = async () =>
       [CODEX_BIN, "app-server"],
       READ_LIMITS,
       (l) => JSON.parse(l).id === 2,
-      { env: modelEnv({ CODEX_HOME }), timeout: 15_000 }
+      { env: { ...cliEnv(), CODEX_HOME }, timeout: 15_000 }
     )
   );
+
+/** His CLI uses its own login. A second Life and the bundled memory engine share Life's private home. */
+type LoginEnv = Record<string, string>;
+export const codexLoginEnvOf: (isOwn: boolean, env?: LoginEnv) => LoginEnv = (
+  isOwn,
+  env = cliEnv()
+): LoginEnv => (isOwn ? env : { ...env, CODEX_HOME });
+
+const LOGIN_ERROR_CHARS = 200;
+
+/**
+ * Codex's `Runtime.block`: why `<program> login status` fails in the home its sessions run on (his, or Life's own for a
+ * second Life), none once signed in. A probe that times out (a loaded Mac) is no sign-out: none, and a Codex that really
+ * hangs fails its launch with its own reason.
+ */
+export async function readCodexBlock(
+  program: string,
+  isOwn: boolean,
+  timeout = 5000
+) {
+  const r = await exec([program, "login", "status"], {
+    env: codexLoginEnvOf(isOwn),
+    timeout,
+  });
+  return r.code === 0 || r.timedOut
+    ? undefined
+    : `codex login status: ${(r.stdout + r.stderr).trim().slice(-LOGIN_ERROR_CHARS) || r.code}`;
+}
+
+/** Setup checks each distinct login. Codex opens the browser itself. No login output is forwarded. */
+export const signInCodex: () => Promise<0 | 1> = async (): Promise<0 | 1> => {
+  const program = readProgram("codex");
+  if (program === "codex") {
+    return 1;
+  }
+  await mkdir(CODEX_HOME, { recursive: true, mode: 0o700 });
+  const isSignedIn = async (cli: string, isOwn: boolean): Promise<boolean> => {
+    const env = codexLoginEnvOf(isOwn);
+    const status = await exec([cli, "login", "status"], {
+      env,
+      timeout: 15_000,
+    });
+    if (status.timedOut) {
+      return false;
+    }
+    return (
+      status.code === 0 ||
+      (await exec([cli, "login"], { env, timeout: 600_000 })).code === 0
+    );
+  };
+  return (await isSignedIn(program, isOwnLife())) &&
+    (await isSignedIn(CODEX_BIN, false))
+    ? 0
+    : 1;
+};
 
 // ponytail: Sol's 272k context is a guess, read it if codex runs Life.
 export const codex: Provider = {
   ask: askCodex,
+  check: async () => ({
+    installed: await Bun.file(CODEX_BIN).exists(),
+    signedIn: (await readCodexBlock(CODEX_BIN, false)) === undefined,
+  }),
+  basis: "estimatedListPriceCost",
   callsAtOnce: CLI_CALLS_AT_ONCE,
   contextTokens: 272_000,
   effort: CODEX_EFFORT,
@@ -146,11 +236,15 @@ export const codex: Provider = {
   integration: {
     privacy:
       "What Life reads goes to OpenAI through your ChatGPT subscription, by the Codex app on this computer.",
-    requirements: [],
+    requirements: [
+      { kind: "install", what: "codex" },
+      { kind: "sign_in", with: "codex" },
+    ],
     value: AI_VALUE,
   },
   keys: [],
   label: "Codex",
   models: SOL,
   quota: codexQuota,
+  runtime: "codex",
 };

@@ -1,0 +1,180 @@
+{
+  "archivedCount": 0,
+  "chats": [
+    {
+      "draft": null,
+      "isGroup": false,
+      "last": {
+        "at": "2026-12-09T09:20:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:telegram|telegram:4400000001/7",
+        "kind": "text",
+        "preview": "On my way",
+        "senderName": "Ben"
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T09:20:00.000Z",
+        "id": "msg:telegram|telegram:4400000001/7"
+      },
+      "marks": {
+        "archived": false,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 2,
+      "merged": [
+        {
+          "last": {
+            "at": "2026-12-09T09:20:00.000Z",
+            "id": "msg:telegram|telegram:4400000001/7"
+          },
+          "lastIncoming": {
+            "at": "2026-12-09T09:20:00.000Z",
+            "id": "msg:telegram|telegram:4400000001/7"
+          },
+          "ref": "chat:telegram|4400000001",
+          "unread": 0,
+          "signals": {
+            "readReceipts": false
+          },
+          "takes": {
+            "readReceipts": false
+          }
+        },
+        {
+          "last": {
+            "at": "2026-12-09T09:13:00.000Z",
+            "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3"
+          },
+          "lastIncoming": {
+            "at": "2026-12-09T09:13:00.000Z",
+            "id": "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3"
+          },
+          "ref": "chat:whatsapp|33600000001@s.whatsapp.net",
+          "unread": 1,
+          "signals": {
+            "readReceipts": false
+          },
+          "takes": {
+            "readReceipts": true
+          }
+        }
+      ],
+      "name": "Ben",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "person": "person:ben",
+      "picture": {
+        "id": "p_ben"
+      },
+      "ref": null,
+      "source": "telegram",
+      "unread": 1,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": false
+      },
+      "open": null
+    },
+    {
+      "draft": null,
+      "isGroup": true,
+      "last": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|whatsapp:120360000000000001@g.us/1",
+        "kind": "text",
+        "preview": "Who's in for dinner?",
+        "senderName": "Cleo"
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "id": "msg:whatsapp|whatsapp:120360000000000001@g.us/1"
+      },
+      "marks": {
+        "archived": false,
+        "markedUnread": false,
+        "mutedUntil": null,
+        "notify": null,
+        "pinned": null
+      },
+      "members": 3,
+      "merged": null,
+      "name": "Dinner club",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": {
+        "stack": ["p_ben", "p_cleo"]
+      },
+      "ref": "chat:whatsapp|120360000000000001@g.us",
+      "source": "whatsapp",
+      "unread": 0,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": {
+        "label": "Open WhatsApp",
+        "url": "whatsapp://"
+      }
+    }
+  ],
+  "earlier": null,
+  "networkReach": [
+    {
+      "label": "WhatsApp",
+      "notify": null,
+      "signals": {
+        "readReceipts": false,
+        "typing": false
+      },
+      "source": "whatsapp",
+      "state": "unknown",
+      "takes": {
+        "readReceipts": true,
+        "typing": true
+      },
+      "unread": 1
+    },
+    {
+      "label": "Telegram",
+      "notify": null,
+      "signals": {
+        "readReceipts": false,
+        "typing": false
+      },
+      "source": "telegram",
+      "state": "unknown",
+      "takes": {
+        "readReceipts": false,
+        "typing": false
+      },
+      "unread": 0
+    }
+  ],
+  "owner": {
+    "languages": null,
+    "sendsFromHere": false,
+    "translateInto": "en"
+  },
+  "unreadChats": 1,
+  "version": "v_cbd8025d7a85"
+}

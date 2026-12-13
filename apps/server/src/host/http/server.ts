@@ -1,21 +1,30 @@
 import { join } from "node:path";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { off } from "../../core/outputs";
+import { isOn, off } from "../../core/outputs";
 import { LIFE_CODE_DIR } from "../../core/paths";
 import { isOwnLife } from "../../core/platform";
 import { settings } from "../../core/settings";
 import { MAX_POLL_WAIT_MS } from "../../events/events";
 import { VOICE_URL } from "../../sources/voice-server/voice-server-call";
+import {
+  connector,
+  HEADERS,
+  LOCAL_PORT,
+  PUBLIC_PORT,
+  WEB_PORT,
+} from "../connector/connector-http";
+import { keyRefusal } from "../connector/local-key";
+import { isPairedClient } from "../connector/oauth-store";
 import { askFileRoutes } from "./ask-files-routes";
-import { ownerTokens } from "./auth";
+import type { Admitted } from "./auth";
+import { admittedPort, ownerTokens } from "./auth";
 import { chatFileRoutes } from "./chat-files-routes";
-import { connector, HEADERS, LOCAL_PORT, PUBLIC_PORT, WEB_PORT } from "./http";
-import { keyRefusal } from "./local-key";
 import { startMacLinkOnceKeyed } from "./mac-link";
 import { createMcp } from "./mcp";
-import { createIssuer, isPairedClient } from "./oauth";
+import { createIssuer } from "./oauth";
 import { createStatusReads } from "./status-reads";
+import { warmChatFold } from "./tools/messaging-tools";
 import { forwardToVoice } from "./voice-forward";
 import { startWebAddress, webAddressRoutes } from "./web-address";
 
@@ -66,6 +75,8 @@ export function serve() {
     web?.stop();
     web = listen(WEB_PORT, routes, undefined, PUBLIC_IDLE_S, tls);
   });
+  // Off the start's own turn: the fold's whole read (~2 s) never holds the ports before they answer once.
+  setTimeout(warmChatFold, 0);
 }
 
 /**
@@ -200,18 +211,23 @@ export function publicPortRoutes(
     ownerSub: life.owner,
     resource,
   });
-  const app = new Hono();
+  const routes = new Hono<Admitted>();
   if (voice) {
-    app.all("/voice/*", forwardToVoice(voice));
+    routes.all("/voice/*", forwardToVoice(voice));
   }
   // Ask Life's files keep their own cap, so they come before Life's own.
-  app.route("/", askFileRoutes(verify));
-  app.route("/", chatFileRoutes(verify));
-  app.route("/", webAddressRoutes(verify));
-  return app
+  routes
+    .route("/", askFileRoutes())
+    .route("/", chatFileRoutes())
+    .route("/", webAddressRoutes())
     .use(bodyLimit({ maxSize: BODY }))
     .route("/", life.app)
-    .route("/", createMcp(verify, life.issuer))
-    .route("/", brand)
-    .notFound(notFound);
+    .route("/", createMcp(life.issuer))
+    .route("/", brand);
+  const app = new Hono().use(async (_c, next) =>
+    isOn("connector")
+      ? await next()
+      : new Response(off("connector"), { status: 503 })
+  );
+  return admittedPort(routes, verify, app).notFound(notFound);
 }

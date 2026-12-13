@@ -4,17 +4,18 @@ import { join } from "node:path";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { SignJWT } from "jose";
 import { DAY } from "../../core/clock";
-import { linesOf } from "../../core/files";
+import { linesOf } from "../../core/file-lines";
 import { LOG_DIR } from "../../core/log";
-import { CONNECTOR_WRITES } from "../../core/names";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
-import { DECISIONS } from "../../memory/decisions/agent-question-lines";
-import { agentQuestionsNow } from "../../memory/decisions/agent-questions";
-import { placesOf } from "../../memory/places";
-import { readToldLife, TOLD_LIFE } from "../../memory/told-life";
+import { CONNECTOR_WRITES } from "../../core/write-allowlists";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import { readPlacesVisited } from "../../memory/people/places";
+import { readToldLife, TOLD_LIFE } from "../../memory/units/told-life";
 import { apply } from "../../sources/voice-server/voice-server-feed";
 import type { Stay } from "../../sources/voice-server/voice-server-places";
+import { CONNECTOR_TOOL_SIGNATURES } from "../../test-data/connector/connector-tool-signatures";
 import {
   mcpConnector as connector,
   ISSUER,
@@ -32,16 +33,16 @@ import {
   turnFixture,
   voiceStore,
 } from "../../test-data/store-fixtures";
-import { hisDecisionsOf } from "../inbox";
+import { requestsForReaderOf } from "../owner-requests/inbox";
 import { buildServer } from "./mcp";
-import { isHisRead, NOT_HIS, withinBudgetOf } from "./mcp-tool";
+import { capabilitiesAtConnector, notHis, withinBudgetOf } from "./mcp-tool";
 
 const CHALLENGE = `Bearer resource_metadata="${metadata}", scope="life:read offline_access"`;
 const HIS_ONLY = [
   "read_integrations",
-  "read_resource_samples",
-  "read_spending",
-  "read_thread",
+  "read_system_resource_samples",
+  "read_model_spending",
+  "read_life_conversation",
 ];
 
 test("no token: 401 with the challenge that names the metadata", async () => {
@@ -106,7 +107,7 @@ test("a token signed with a key the issuer lacks is the token's fault", async ()
   );
 });
 
-test("tools/list: the read-only tools; `correct_memory`, `answer_decision`, `change_registered_agent` and `revoke_paired_app` ask for approval, `change_directory_entry`, `change_todo_item`, `tell_life` and `ask_main_session` write but are not destructive", async () => {
+test("tools/list: the read-only tools; `correct_memory`, `answer_request_for_owner`, `change_registered_agent` and `revoke_paired_app` ask for approval, `change_directory_entry`, `change_todo_item`, `save_owner_words_to_memory` and `ask_life` write but are not destructive", async () => {
   const { json } = await rpc(await token(), "tools/list");
   const tools: {
     annotations: Record<string, boolean>;
@@ -122,55 +123,7 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision`, `cha
             .join(",")})`
       )
       .sort()
-  ).toEqual([
-    "answer_decision(edit,name,note,options,person,rate,ref,revise,undo,until)",
-    "ask_main_session(catalog,files,matter,phoneChanges,react,screen,stop,tap,words,wroteAt)",
-    "change_appointment(action,appointment)",
-    "change_chat_marks(archived,chats,hide,markedUnread,mutedUntil,notify,person,pinned,source,unhide)",
-    "change_design(change,said)",
-    "change_directory_entry(action,aliases,area,called,domains,goal,handles,id,kind,language,name,number,order,people,pictureFrom,projects,relation,repos,said,status,text)",
-    "change_registered_agent(action,agent,effort,folder,model,name,runtime,said,step)",
-    "change_setting(changes,confirmed,said)",
-    "change_todo_item(due,kind,list,notes,obs,priority,prompt,recurrence,said,section,subtasks,target,title,urgent)",
-    "correct_memory(aliases,correction,id,jobId,kind,label,name,newName,personId,title,to,turnIndex)",
-    "delete_from_memory(about,confirm,cuts,refs,said,withSources)",
-    "fetch(at,fromTurn,id,limit,until)",
-    "open_mac_step(said,step)",
-    "read_action_log(before,limit)",
-    "read_appointments(appointment,pushId)",
-    "read_area_page(name)",
-    "read_chat_list(archived,before,ifNot,limit,merged,sources)",
-    "read_chat_page(after,around,before,chat,limit,person)",
-    "read_chats(before,chat,from,to,who)",
-    "read_day(date)",
-    "read_design_catalog(ifNot)",
-    "read_inbox(after,ifNot,limit,pushId)",
-    "read_instructions(history,query)",
-    "read_integrations()",
-    "read_life_status()",
-    "read_matter(id)",
-    "read_matters(area,before,ifNot,noProject,person,project,state)",
-    "read_memory_changes(about,cursor,limit,run,since,types)",
-    "read_message_versions(message)",
-    "read_new_events(arguments,cursor,event,limit)",
-    "read_observation(id)",
-    "read_open_todo_items(list)",
-    "read_people_and_organizations(before,name,query)",
-    "read_person_pictures(ids)",
-    "read_places_visited(at,from,latitude,longitude,place,radiusM,to)",
-    "read_processing_runs(cursor,limit,steps)",
-    "read_registered_agents()",
-    "read_resource_samples()",
-    "read_settings(key,section)",
-    "read_spending(month)",
-    "read_thread(before,ifNot)",
-    "record_instruction(effect,replaces,said,scope,text,until,via)",
-    "request_decision(ask,changed,context,deadline,doneSeenBy,draft,edits,gathered,keep,links,merges,multiSelect,needs,onSilence,options,plan,previewed,question,recommended,revises,subject,title,why,withdraw)",
-    "revoke_paired_app(client,confirmed,said)",
-    "search(from,query,to)",
-    "search_chat_messages(before,chat,limit,q,sources)",
-    "tell_life(asked,said)",
-  ]);
+  ).toEqual(CONNECTOR_TOOL_SIGNATURES);
   // Clients see each tool's real schema, though `tool()` validates the arguments itself.
   const byName = (n: string) =>
     json.result.tools.find((t: { name: string }) => t.name === n);
@@ -194,8 +147,9 @@ test("tools/list: the read-only tools; `correct_memory`, `answer_decision`, `cha
   for (const name of CONNECTOR_WRITES) {
     expect(tools.find((t) => t.name === name)?.annotations).toMatchObject({
       destructiveHint: [
+        "act_in_chat",
         "correct_memory",
-        "answer_decision",
+        "answer_request_for_owner",
         "change_registered_agent",
         "delete_from_memory",
         "revoke_paired_app",
@@ -224,14 +178,14 @@ test("the status reads: refused without the owner's token, JSON with it", async 
   expect(bad.json.result).toMatchObject({ isError: true });
 });
 
-test("Events: `events/poll` and `read_new_events` are one poll; an unknown event is refused", async () => {
+test("Events: `events/poll` and `read_events_since_cursor` are one poll; an unknown event is refused", async () => {
   const bearer = await token();
   const poll = (await rpc(bearer, "events/poll", { name: "message.received" }))
     .json.result;
   expect(poll).toMatchObject({ events: [], hasMore: false });
   const tool = await rpc(bearer, "tools/call", {
     arguments: { cursor: poll.cursor, event: "message.received" },
-    name: "read_new_events",
+    name: "read_events_since_cursor",
   });
   expect(JSON.parse(tool.json.result.content[0].text)).toMatchObject({
     cursor: poll.cursor,
@@ -239,12 +193,12 @@ test("Events: `events/poll` and `read_new_events` are one poll; an unknown event
   });
   const unknown = await rpc(bearer, "tools/call", {
     arguments: { event: "no.such.event" },
-    name: "read_new_events",
+    name: "read_events_since_cursor",
   });
   expect(unknown.json.result).toMatchObject({ isError: true });
 });
 
-// 21 Nov 2026: the log promised metadata only, yet kept a call's arguments (his words in `tell_life`, a card's draft)
+// 21 Nov 2026: the log promised metadata only, yet kept a call's arguments (his words in `save_owner_words_to_memory`, a card's draft)
 // and a refusal's text (which can quote them).
 test("a call logs who asked, its arguments' names, and what surfaced without its text", async () => {
   const logged = async (name: string, args: object) => {
@@ -269,12 +223,15 @@ test("a call logs who asked, its arguments' names, and what surfaced without its
     tool: "read_observation",
   });
   const words = "Tell Mia I'm at Lyon station at 6";
-  const told = await logged("tell_life", { asked: "x", said: words });
+  const told = await logged("save_owner_words_to_memory", {
+    asked: "x",
+    said: words,
+  });
   expect(told).toMatchObject({ args: ["asked", "said"], refused: "not_done" });
   expect(JSON.stringify(told)).not.toContain("Lyon");
 });
 
-test("his token only: an agent's read of read_resource_samples or read_spending is refused", async () => {
+test("his token only: an agent's read of read_system_resource_samples or read_model_spending is refused", async () => {
   const call = async (over: Record<string, unknown>, name: string) =>
     (await rpc(await token(over), "tools/call", { arguments: {}, name })).json
       .result;
@@ -286,8 +243,8 @@ test("his token only: an agent's read of read_resource_samples or read_spending 
   }
   expect(
     JSON.parse(
-      (await call({ agent: undefined }, "read_resource_samples")).content[0]
-        .text
+      (await call({ agent: undefined }, "read_system_resource_samples"))
+        .content[0].text
     )
   ).toMatchObject({ hour: [] });
 });
@@ -409,7 +366,7 @@ test("the server is named Life, carries its icons, and its instructions fit in 5
   });
   expect(json.result.serverInfo).toMatchObject({ name: "Life", title: "Life" });
   const { instructions } = json.result;
-  expect(instructions).toStartWith("Life is the owner's memory");
+  expect(instructions).toStartWith("Life is Test's memory");
   expect(instructions.length).toBeLessThanOrEqual(512);
   expect(
     json.result.serverInfo.icons.map((i: { src: string }) => i.src)
@@ -457,17 +414,17 @@ test("places: each stay lists the conversations recorded during it", async () =>
     visits: () => Promise.resolve(stays),
     where: () => Promise.resolve([]),
   };
-  const answer = await placesOf({ place: "cafe" }, read, open);
+  const answer = await readPlacesVisited({ place: "cafe" }, read, open);
   expect(answer).toContain("Stays (2");
   expect(answer).toContain("Chatuchak Cafe (13.7563, 100.5018)");
   expect(answer).toContain("c1");
   expect(answer).toContain("c1 Conversation at");
   // The 13 Oct stay has no conversation, and the 12 Oct one is outside both stays.
   expect(answer).not.toContain("Elsewhere");
-  expect(await placesOf({}, read, open)).toBeNull();
+  expect(await readPlacesVisited({}, read, open)).toBeNull();
   // A date is his day where he was then, not where the phone is now: 6 Oct began in Jakarta and ended in Berlin.
   const asked: unknown[] = [];
-  await placesOf(
+  await readPlacesVisited(
     { at: "2026-10-06" },
     {
       visits: (q) => {
@@ -498,20 +455,20 @@ test("with the to-do list off, the connector offers no Reminders tool", async ()
     const names = json.result.tools.map((t: { name: string }) => t.name);
     expect(names).not.toContain("change_todo_item");
     expect(names).not.toContain("read_open_todo_items");
-    expect(names).toContain("read_inbox");
+    expect(names).toContain("read_pending_owner_requests");
   } finally {
     setSettings({ todoList: on });
   }
 });
 
 // Regression case paired-agent-card-previewed: a paired agent's card was asked at once, with no preview, no self-check
-// and no check of his own mail to its recipients, while a desk agent's was previewed (his word of 22 Nov 2026).
-test("a paired agent's card is previewed before it is asked; only he answers it, through answer_decision; the agent is told by its own event, another agent is not", async () => {
-  rmSync(DECISIONS, { force: true });
+// and no check of his own mail to its recipients, while a registered agent's was previewed (his word of 22 Nov 2026).
+test("a paired agent's card is previewed before it is asked; only he answers it, through answer_request_for_owner; the agent is told by its own event, another agent is not", async () => {
+  rmSync(OWNER_REQUESTS, { force: true });
   const call = async (name: string, args: object, over = {}) =>
     (await rpc(await token(over), "tools/call", { arguments: args, name })).json
       .result;
-  const decision = {
+  const ownerRequest = {
     context: "A made-up reason to ask.",
     deadline: new Date(Date.now() + DAY).toISOString(),
     options: [
@@ -521,7 +478,7 @@ test("a paired agent's card is previewed before it is asked; only he answers it,
     question: "Send Kit the signed quote?",
     title: "He asked for it by Friday.",
   };
-  const first = await call("request_decision", decision);
+  const first = await call("submit_request_for_owner", ownerRequest);
   expect(first.isError).toBe(false);
   const {
     asked: isAsked,
@@ -531,55 +488,73 @@ test("a paired agent's card is previewed before it is asked; only he answers it,
   expect(isAsked).toBe(false);
   expect(preview).toContain("Hidden on phone: [Not now]");
   expect(agentQuestionsNow()).toEqual([]);
-  const changed = await call("request_decision", {
-    ...decision,
+  const changed = await call("submit_request_for_owner", {
+    ...ownerRequest,
     previewed: "not its digest",
   });
   expect(JSON.parse(changed.content[0].text).asked).toBe(false);
   expect(agentQuestionsNow()).toEqual([]);
-  const asked = await call("request_decision", { ...decision, previewed });
+  const asked = await call("submit_request_for_owner", {
+    ...ownerRequest,
+    previewed,
+  });
   expect(asked.isError).toBe(false);
   const { cursor, deepLink, id } = JSON.parse(asked.content[0].text);
-  expect(deepLink).toBe(`life://open?kind=decision&ref=${id}`);
+  expect(deepLink).toBe(`life://open?kind=requestForOwner&ref=${id}`);
   expect(cursor).toBeString();
   const his = { agent: undefined };
   const inbox = async () =>
-    JSON.parse((await call("read_inbox", {})).content[0].text).decisions;
+    JSON.parse((await call("read_pending_owner_requests", {})).content[0].text)
+      .requestsForOwner;
   const [listed] = await inbox();
   expect(listed).toMatchObject({
     asker: "Orbit",
     group: "agent question",
-    question: decision.question,
+    question: ownerRequest.question,
     ref: id,
   });
-  const yes = { options: ["yes"], ref: id };
-  expect(await call("answer_decision", yes)).toMatchObject({ isError: true });
-  // Its old name, kept one release for his phone and paired agents, is the same tool, refused the same way.
-  expect(await call("answer_decision", yes)).toMatchObject({ isError: true });
+  const yes = { cardVersion: listed.cardVersion, options: ["yes"], ref: id };
+  expect(await call("answer_request_for_owner", yes)).toMatchObject({
+    isError: true,
+  });
   // His edit or change comes alone, never beside a pick; an unknown argument (the parked `value`) is refused, never dropped.
   const refuse = (over: object) =>
-    call("answer_decision", { ...yes, ...over }, his);
+    call("answer_request_for_owner", { ...yes, ...over }, his);
   expect(await refuse({ revise: "Hi" })).toMatchObject({ isError: true });
   expect(await refuse({ value: "go" })).toMatchObject({ isError: true });
-  // His edit alone answers with the new card's ref, the shape his phone decodes.
-  const hand = await import("../../memory/hand-edit");
-  using _edit = spyOn(hand, "editDraftByHand").mockReturnValue("dec_new");
-  const edited = await call("answer_decision", { edit: "Hi", ref: id }, his);
-  expect(edited.content[0].text).toBe('{"kind":"edited","ref":"dec_new"}');
+  // His edit alone answers with the new card's ref and cardVersion, the shape his phone decodes.
+  const answerResult = await import("../owner-requests/answer-result");
+  using _edit = spyOn(answerResult, "editDraftWithVersion").mockResolvedValue({
+    cardVersion: "0000000000000000",
+    kind: "edited",
+    ref: "dec_new",
+  });
+  const edited = await call(
+    "answer_request_for_owner",
+    {
+      cardVersion: listed.cardVersion,
+      edit: { bubbles: [{ i: 0, text: "Hi" }] },
+      ref: id,
+    },
+    his
+  );
+  expect(edited.content[0].text).toBe(
+    '{"cardVersion":"0000000000000000","kind":"edited","ref":"dec_new"}'
+  );
   expect(
-    await call("answer_decision", { ...yes, note: "go" }, his)
+    await call("answer_request_for_owner", { ...yes, note: "go" }, his)
   ).toMatchObject({ isError: false });
   expect(logged().at(-1)).toMatchObject({
     steps: [{ step: "plan" }, { step: "recorded" }],
-    tool: "answer_decision",
+    tool: "answer_request_for_owner",
   });
   expect(await inbox()).toEqual([]);
   const poll = async (over = {}) =>
     JSON.parse(
       (
         await call(
-          "read_new_events",
-          { cursor, event: "decision.answered" },
+          "read_events_since_cursor",
+          { cursor, event: "requestForOwner.answered" },
           over
         )
       ).content[0].text
@@ -587,15 +562,15 @@ test("a paired agent's card is previewed before it is asked; only he answers it,
   expect(await poll()).toMatchObject([
     {
       data: { answer: { note: "go", options: ["yes"] }, id },
-      name: "decision.answered",
+      name: "requestForOwner.answered",
     },
   ]);
   expect(await poll({ agent: "Atlas" })).toEqual([]);
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
 });
 
-test("his own app asks a decision as the owner, with no cursor, and answers it itself once he said so in its chat", async () => {
-  rmSync(DECISIONS, { force: true });
+test("his own app asks a request as the owner, with no cursor, and answers it itself once he said so in its chat", async () => {
+  rmSync(OWNER_REQUESTS, { force: true });
   const call = async (name: string, args: object) =>
     (
       await rpc(await token({ agent: undefined }), "tools/call", {
@@ -603,7 +578,7 @@ test("his own app asks a decision as the owner, with no cursor, and answers it i
         name,
       })
     ).json.result;
-  const asked = await call("request_decision", {
+  const asked = await call("submit_request_for_owner", {
     context: "A made-up reason to ask.",
     deadline: new Date(Date.now() + DAY).toISOString(),
     options: [
@@ -618,15 +593,16 @@ test("his own app asks a decision as the owner, with no cursor, and answers it i
   expect(reply.cursor).toBeUndefined();
   expect(reply.shown).toContain("Hidden on phone: [Not now]");
   const [listed] = JSON.parse(
-    (await call("read_inbox", {})).content[0].text
-  ).decisions;
+    (await call("read_pending_owner_requests", {})).content[0].text
+  ).requestsForOwner;
   expect(listed).toMatchObject({ asker: "owner", ref: reply.id });
   const withdrawn = await rpc(await token(), "tools/call", {
     arguments: { why: "mine", withdraw: reply.id },
-    name: "request_decision",
+    name: "submit_request_for_owner",
   });
   expect(withdrawn.json.result).toMatchObject({ isError: true });
-  const answered = await call("answer_decision", {
+  const answered = await call("answer_request_for_owner", {
+    cardVersion: listed.cardVersion,
     options: ["yes"],
     ref: reply.id,
   });
@@ -634,10 +610,10 @@ test("his own app asks a decision as the owner, with no cursor, and answers it i
   expect(JSON.parse(answered.content[0].text)).toMatchObject({
     asker: { name: "owner", told: "recorded" },
   });
-  rmSync(DECISIONS, { force: true });
+  rmSync(OWNER_REQUESTS, { force: true });
 });
 
-test("tell_life keeps his words verbatim, marked, the question as the assistant's line; an agent's call is refused", async () => {
+test("save_owner_words_to_memory keeps his words verbatim, marked, the question as the assistant's line; an agent's call is refused", async () => {
   rmSync(TOLD_LIFE, { force: true });
   const tell = async (over: Record<string, unknown>) =>
     (
@@ -646,7 +622,7 @@ test("tell_life keeps his words verbatim, marked, the question as the assistant'
           asked: "Where did you grow up?",
           said: "In Lyon, until 12.",
         },
-        name: "tell_life",
+        name: "save_owner_words_to_memory",
       })
     ).json.result;
   expect(await tell({})).toMatchObject({ isError: true });
@@ -664,13 +640,13 @@ test("tell_life keeps his words verbatim, marked, the question as the assistant'
   });
 });
 
-test("ask_main_session refuses an agent's token before anything reaches the desk", async () => {
+test("ask_life refuses an agent's token before anything reaches the agent service", async () => {
   const { json } = await rpc(await token({}), "tools/call", {
     arguments: { words: "Hello" },
-    name: "ask_main_session",
+    name: "ask_life",
   });
   expect(json.result).toMatchObject({
-    content: [{ text: NOT_HIS }],
+    content: [{ text: notHis().message }],
     isError: true,
   });
 });
@@ -766,30 +742,42 @@ test("delete_from_memory is his: an agent's token is refused, and `said` is requ
   expect(missing.content[0].text).toContain("said");
 });
 
+/** Whether a call to `server` by `agent` is his own read (`capabilitiesAtConnector`). */
+const isHisRead = (...a: Parameters<typeof capabilitiesAtConnector>): boolean =>
+  capabilitiesAtConnector(...a).isHisRead;
+
 test("only his own app's read gets his payment cards' payee IBAN: never an agent's claim, never the reads-only server", () => {
   expect(isHisRead(buildServer())).toBe(true);
   expect(isHisRead(buildServer(), "agent_1")).toBe(false);
   expect(isHisRead(buildServer("reads"))).toBe(false);
   const card = { kind: "your move", needs: [], subject: "obs_000000000091" };
-  expect(hisDecisionsOf([card], false)).toEqual([card]);
+  expect(requestsForReaderOf([card], false)).toEqual([card]);
 });
 
-test("an agent's read over its budget keeps the head of its longest list, in its order, and says what it cut; within it, or with no list, it is whole", () => {
+test("an agent's read over its budget keeps the head of its longest list, in its order, and says what it cut; within it, it is whole and an oversized object without a list asks to narrow the read", () => {
   const read = {
-    decisions: Array.from({ length: 40 }, (_, i) => ({
+    requestsForOwner: Array.from({ length: 40 }, (_, i) => ({
       ref: `dec_/${i}`,
       text: "x".repeat(90),
     })),
     total: 40,
   };
   const cut = JSON.parse(withinBudgetOf(read, 1500));
-  expect(cut.decisions.map((c: { ref: string }) => c.ref)).toEqual(
+  expect(cut.requestsForOwner.map((c: { ref: string }) => c.ref)).toEqual(
     Array.from({ length: 10 }, (_, i) => `dec_/${i}`)
   );
-  expect(cut.cut).toMatchObject({ field: "decisions", kept: 10, of: 40 });
+  expect(cut.cut).toMatchObject({
+    field: "requestsForOwner",
+    kept: 10,
+    of: 40,
+  });
   expect(cut.total).toBe(40);
   expect(withinBudgetOf(read, 100_000)).toBe(JSON.stringify(read));
-  expect(withinBudgetOf({ text: "y".repeat(2000) }, 1500)).toBe(
-    JSON.stringify({ text: "y".repeat(2000) })
-  );
+  expect(
+    JSON.parse(withinBudgetOf({ text: "y".repeat(2000) }, 1500))
+  ).toMatchObject({
+    cut: {
+      why: "over 1500 characters: narrow the read (a smaller limit, a filter)",
+    },
+  });
 });

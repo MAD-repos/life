@@ -6,49 +6,60 @@
   "workspaces": {
     "packages": [
       "apps/*",
-      "apps/voice/apps/*",
-      "apps/voice/packages/*",
       "packages/*"
     ],
     "catalog": {
-      "@modelcontextprotocol/server": "2.3.1",
+      "@number0/iroh": "1.2.0",
       "@types/bun": "1.4.3",
-      "drizzle-kit": "0.31.11",
+      "commander": "^15.1.0",
       "drizzle-orm": "0.45.3",
+      "hono": "4.13.13",
       "zod": "^4.6.5"
     }
   },
   "scripts": {
-    "bench": "bun scripts/bench.ts",
-    "check": "bun scripts/check.ts",
+    "bench": "bun scripts/bench/bench.ts",
+    "check": "bun scripts/gates/check.ts",
+    "check:biome": "bun scripts/gates/ts-static.ts biome",
+    "check:dupes": "bun scripts/gates/ts-static.ts dupes",
+    "check:fallow": "bun scripts/gates/ts-static.ts fallow",
+    "check:fallow-coverage-gaps": "fallow health --coverage-gaps",
+    "check:fallow-flags": "fallow flags --retirement",
+    "check:fallow-security": "fallow security",
+    "check:gates": "bun scripts/gates/structural-check.ts",
+    "check:periphery": "bun scripts/gates/swift-periphery.ts",
+    "check:sg": "bun scripts/gates/swift-ast.ts",
+    "check:similar": "fallow-similar-code --version && fallow similar-code",
+    "check:swiftlint": "bun scripts/gates/swift-lint.ts",
+    "check:swiftlint-analyze": "tools/heavy.sh bun scripts/gates/swift-analyze.ts",
     "design": "bun run --cwd apps/design dev",
-    "e2e:demo": "bun scripts/e2e-demo.ts",
-    "e2e:phone": "bun scripts/e2e-phone.ts",
-    "events": "bun apps/voice/scripts/events.ts",
-    "fix": "bun x --bun ultracite fix && swift format --in-place --recursive apps/voice/apps/ios apps/voice/apps/mac-quiet",
-    "install:phone": "bun apps/voice/scripts/install-phone.ts",
-    "install:phone:dev": "bun scripts/install-phone-ota.ts --dev",
-    "install:phone:ota": "bun scripts/install-phone-ota.ts",
-    "ios:project": "cd apps/voice/apps/ios && xcodegen generate --quiet",
-    "life": "bun apps/server/src/desk/life-entry.ts",
+    "e2e:demo": "bun scripts/e2e/e2e-demo.ts",
+    "e2e:phone": "bun scripts/e2e/e2e-phone.ts",
+    "events": "bun scripts/voice/events.ts",
+    "fix": "bun x --bun ultracite fix && swift format --in-place --recursive apps/ios apps/voice-quiet apps/mac",
+    "install:phone": "bun scripts/release/install-phone.ts",
+    "ios:project": "cd apps/ios && xcodegen generate --quiet",
+    "life": "bun apps/server/src/agent-service/life-entry.ts",
     "prepare": "git config core.hooksPath .githooks",
-    "symbolicate": "bun apps/voice/scripts/symbolicate.ts"
+    "symbolicate": "bun scripts/voice/symbolicate.ts"
   },
   "dependencies": {
+    "@life/push-relay": "workspace:*",
     "@life/server": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@babel/parser": "7.29.9",
-    "@biomejs/biome": "2.5.15",
-    "@life/config": "workspace:*",
+    "@biomejs/biome": "2.6.10",
     "@types/bun": "catalog:",
-    "fallow": "3.32.0",
+    "commander": "catalog:",
+    "fallow": "3.56.0",
+    "fallow-similar-code": "3.56.0",
+    "fallow-type-aware": "3.56.0",
     "lucide-static": "1.89.0",
-    "playwright": "1.63.0",
     "svgpath": "2.7.1",
     "typescript": "7.0.2",
-    "ultracite": "7.12.4"
+    "ultracite": "8.3.2"
   },
   "packageManager": "bun@1.4.2",
   "patchedDependencies": {

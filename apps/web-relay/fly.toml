@@ -3,8 +3,21 @@
 #
 # Secrets (`fly secrets set -a hostedbyme`): RELAY_KEY (its iroh key, 64 hex; the id Life.app pins), RELAY_SECRET (64
 # hex, signs its challenges), APP_ID
-# (`TEAMID.<the iPhone app's bundle id>`), PORKBUN_API_KEY, PORKBUN_SECRET_API_KEY.
-# Deploy from the repo root, with the owner's yes: `fly deploy -a hostedbyme --remote-only --config apps/web-relay/fly.toml .`
+# (`TEAMID.<the iPhone app's bundle id>`), PORKBUN_API_KEY, PORKBUN_SECRET_API_KEY; for the new-name mail and its kill
+# switch (admin.ts): RELAY_ADMIN_SECRET (64 hex, signs the kill links), RELAY_ALERT_RESEND_KEY, RELAY_ALERT_EMAIL_FROM,
+# RELAY_ALERT_EMAIL_TO. The kill switch's page is served on 8443 behind Fly's TLS, under a Fly certificate for
+# relay.hostedbyme.app (`fly certs add relay.hostedbyme.app -a hostedbyme`, proved by the DNS-01 CNAME it prints, since
+# 80 and 443 reach the relay raw).
+# Deploy from the repo root, the image built from this folder alone and labelled with its commit:
+# `fly deploy apps/web-relay -a hostedbyme --remote-only --image-label $(git rev-parse HEAD)`. tools/release-main.sh
+# runs it after each merge that touches the relay (the owner's yes of 10 Dec 2026 to deploy it after merge), then checks
+# that 443 answers.
+# Roll back: `tools/relay-rollback.sh apps/web-relay` puts the previous release's image back with its own commit's
+# fly.toml (each deploy's image is labelled with its commit), since an image and this file go together (443's PROXY line).
+# Once only: the first rollback after the release that added the PROXY line meets an unlabelled image; restore it by
+# hand with `fly deploy -a hostedbyme --image <its ImageRef> --config <0d69a96ff's apps/web-relay/fly.toml>`.
+# The `relay_data` volume (its names) is kept across both: never change the store's shape in a way the previous image
+# cannot read.
 app = "hostedbyme"
 primary_region = "sin"
 
@@ -13,6 +26,7 @@ primary_region = "sin"
 
 [env]
   STORE_PATH = "/data/relay.sqlite"
+  RELAY_PUBLIC_ORIGIN = "https://relay.hostedbyme.app:8443"
 
 [mounts]
   source = "relay_data"
@@ -23,8 +37,20 @@ primary_region = "sin"
   protocol = "tcp"
   auto_stop_machines = "off"
   min_machines_running = 1
+  # Fly's proxy writes a PROXY v1 line (its default version) with the visitor's address before the visitor's bytes: the
+  # relay's limits count by it (relay.ts `serveTls`). Its hard limit sits above the relay's `MAX_TLS`, so the relay sees
+  # the next connection and closes the idlest for it.
+  [services.concurrency]
+    type = "connections"
+    hard_limit = 2500
   [[services.ports]]
     port = 443
+    handlers = ["proxy_proto"]
+  # Fly restarts the machine when 443 stops accepting connections.
+  [[services.tcp_checks]]
+    interval = "15s"
+    timeout = "2s"
+    grace_period = "10s"
 
 [[services]]
   internal_port = 80
@@ -33,6 +59,16 @@ primary_region = "sin"
   min_machines_running = 1
   [[services.ports]]
     port = 80
+
+# The kill switch (admin.ts): Fly ends TLS here, so its links are HTTPS while 80 and 443 stay raw.
+[[services]]
+  internal_port = 8080
+  protocol = "tcp"
+  auto_stop_machines = "off"
+  min_machines_running = 1
+  [[services.ports]]
+    port = 8443
+    handlers = ["tls", "http"]
 
 [[vm]]
   size = "shared-cpu-1x"

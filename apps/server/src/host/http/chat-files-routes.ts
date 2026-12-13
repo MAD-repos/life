@@ -11,20 +11,17 @@ import {
 import { extname, join } from "node:path";
 import { gunzipSync, inflateRawSync } from "node:zlib";
 import { Hono } from "hono";
-import {
-  CHAT_FILES,
-  type ChatFileNamed,
-  parseChatFileToken,
-} from "../../core/chat-file-token";
+import type { ChatFileNamed } from "../../core/chat-file-token";
+import { CHAT_FILES, parseChatFileToken } from "../../core/chat-file-token";
 import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
-import { chatFileShownOf } from "../../memory/chat-deletions";
-import { toJpeg } from "../../memory/message-files";
-import type { ChatFile } from "../../records/chat-message";
-import { ffmpegInto } from "../../sources/chat-voice-notes";
-import { chatReadDepsNow } from "../chat-fold";
-import { isHis, type Verify } from "./auth";
-import { text } from "./http";
+import { chatFileShownOf } from "../../memory/corrections/chat-deletions";
+import { toJpeg } from "../../memory/units/message-files";
+import { ffmpegInto } from "../../sources/voice-server/voice-notes";
+import type { ChatFile } from "../../wire/chat-message";
+import { text } from "../connector/connector-http";
+import { chatReadDepsNow } from "../messaging/chat-fold";
+import type { Admitted } from "./auth";
 
 // A chat message's file for Messaging (`GET /chat-files/<token>?form=…`, glossary "chat file token"), his app's token
 // only (`isHis`), never a paired agent's. The token is the only key: it is opened, its source reads the file now, and
@@ -264,10 +261,12 @@ function wasJsonOf(zip: Buffer) {
 }
 
 /** A Lottie sticker's JSON: a `.tgs` gunzipped, a `.was` unzipped, each within its caps (the file itself too); none when it isn't a Lottie. */
-async function lottieOf(f: ChatFile) {
-  const path = f.path as string;
+async function readLottie(
+  f: ChatFile,
+  path: string
+): Promise<string | undefined> {
   if (statSync(path).size > LOTTIE_MAX) {
-    return;
+    return undefined;
   }
   const ext = extname(f.name ?? path).toLowerCase();
   const bytes = Buffer.from(await Bun.file(path).bytes());
@@ -281,16 +280,17 @@ async function lottieOf(f: ChatFile) {
   } catch {
     // Not a Lottie, or past a cap: the phone shows the sticker's alt.
   }
+  return undefined;
 }
 
 /** One served form of the file, as a path and its type; none when it can't be made. */
-async function formOf(
+async function readServedChatFileForm(
   deps: ChatFilesDeps,
   named: ChatFileNamed,
   f: ChatFile,
+  path: string,
   form: string
 ): Promise<{ path: string; type: string } | undefined> {
-  const path = f.path as string;
   if (form === "full") {
     return { path, type: f.mime || "application/octet-stream" };
   }
@@ -303,25 +303,19 @@ async function formOf(
   if (form === "playable") {
     return playableOf(deps, named, f, path);
   }
-  if (form === "lottie") {
-    const made = await cachedOf(deps, named, "lottie", "json", async (out) => {
-      const json = await lottieOf(f);
-      return json !== undefined && (await Bun.write(out, json)) > 0;
-    });
-    return made ? { path: made, type: "application/json" } : undefined;
-  }
+  const made =
+    form === "lottie"
+      ? await cachedOf(deps, named, "lottie", "json", async (out) => {
+          const json = await readLottie(f, path);
+          return json !== undefined && (await Bun.write(out, json)) > 0;
+        })
+      : undefined;
+  return made ? { path: made, type: "application/json" } : undefined;
 }
 
-/** `/chat-files/<token>` behind `verify`: his own app's token (no agent claim), else 401 or 403. */
-export function chatFileRoutes(
-  verify: Verify,
-  deps: ChatFilesDeps = chatFilesDepsNow
-) {
-  return new Hono().get("/chat-files/:token", async (c) => {
-    const refused = await isHis(verify, c.req.header("authorization"));
-    if (refused) {
-      return refused;
-    }
+/** `/chat-files/<token>`, his own app's token only (`PUBLIC_PORT_ROUTES`). */
+export function chatFileRoutes(deps: ChatFilesDeps = chatFilesDepsNow) {
+  return new Hono<Admitted>().get("/chat-files/:token", async (c) => {
     const named = parseChatFileToken(c.req.param("token"), deps.key);
     const file = named && fileNow(named, deps);
     if (!(named && file)) {
@@ -333,16 +327,17 @@ export function chatFileRoutes(
     if (!(file.path && existsSync(file.path))) {
       return notFound();
     }
-    const served = await formOf(
+    const served = await readServedChatFileForm(
       deps,
       named,
       file,
+      file.path,
       c.req.query("form") ?? "full"
     );
     return served
       ? new Response(Bun.file(served.path), {
           headers: {
-            "cache-control": "no-store",
+            "cache-control": "private, max-age=604800, immutable",
             "content-type": served.type,
           },
         })

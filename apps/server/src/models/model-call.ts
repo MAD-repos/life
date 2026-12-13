@@ -1,9 +1,16 @@
 // What every model runner shares: the call it gets, the answer it gives, the tokens it spent, the JSON in its reply,
 // and the shape of a provider's entry.
 import { MIN } from "../core/clock";
-import type { Engine, SourceName } from "../core/names";
-import type { IntegrationTerms } from "../records/integration";
-import type { Quota } from "./quota";
+import type { Engine } from "../core/engine";
+import type { RuntimeName } from "../core/runtimes";
+import type { SourceName } from "../core/source-name";
+import type { IntegrationTerms } from "../wire/integration";
+
+/** The fullest unexpired subscription window, expressed by its own provider. */
+export interface Quota {
+  resetsAt: string | null;
+  used: number;
+}
 
 const FENCED = /```(?:json)?\s*\n(\{[\s\S]*?\})\s*\n```/g;
 export const MODEL_TIMEOUT_MS = 60 * MIN;
@@ -64,7 +71,7 @@ export const add = (a: Tokens, b: Tokens): Tokens => ({
 
 /**
  * What a call was shown, by source: the number of distinct units whose content it read (`memory`: Life's own lines
- * only). Counts only, never ids or text; made only by `readsOf` (memory/run.ts), required by `askOnce`.
+ * only). Counts only, never ids or text; made only by `readsOf` (memory/runs/run.ts), required by `askOnce`.
  */
 export type CallReads = ReadCounts & { readonly [MADE_BY_READS_OF]: true };
 /** Units read, counted by source: a call's (`CallReads`) or a sum of them. */
@@ -112,9 +119,11 @@ export interface AskOnceOptions {
   input: unknown;
   llm: Llm;
   prompt: string;
-  /** The units it is shown, counted by source (`readsOf`, memory/run.ts). */
+  /** The units it is shown, counted by source (`readsOf`, memory/runs/run.ts). */
   reads: CallReads;
   run: string;
+  /** Already composed standing instructions for a fabricated-copy evaluation only. */
+  system?: string;
   timeoutMs?: number;
 }
 
@@ -122,23 +131,38 @@ export interface AskOnceOptions {
  * Every model provider, one entry each (`PROVIDERS`, `models/llm.ts`): its models by tier, its effort, its call, its
  * key's name when it takes one, and how full its quota is when it has one.
  */
+/** A provider's requirements as read now: credits is null when its balance is unknown or not one of them. */
+export interface ProviderCheck {
+  credits: number | null;
+  installed: boolean;
+  signedIn: boolean;
+}
+
 export interface Provider {
   ask: (call: ModelCall) => Promise<Answer>;
+  /** Cash metered by an API, or a subscription list-price estimate kept apart from cash. */
+  basis: "meteredUsageCost" | "estimatedListPriceCost";
   /** How many of its calls a step runs at once (`inBatches`). */
   callsAtOnce: number;
+  /** What it reads of its own terms' requirements (its program, its sign-in, its credits); none: all met. */
+  check?: () => Promise<Partial<ProviderCheck>>;
   /** Tokens one call can hold, the smallest of its models and routes (fallback included). */
   contextTokens: number;
   effort?: Record<Tier, string>;
-  /** Where its calls go first: `isOnline` asks it. */
+  /** Where its calls go first: `isModelProviderReachable` asks it. */
   host: string;
-  /** Its terms as an integration (`records/integration.ts`): what leaves the computer and what it takes. */
+  /** Its terms as an integration (`wire/integration.ts`): what leaves the computer and what it takes. */
   integration: IntegrationTerms;
   /** The keys it takes, one per router of its routes, each with the page where it is made; a fallback router's is optional. */
   keys: { name: string; opens: string; optional?: true }[];
   /** What he calls it. */
   label: string;
   models: Record<Tier, string>;
+  /** The price row (`core/prices.ts`) an estimate of its spend is priced at; absent on a subscription. */
+  pricedAs?: string;
   quota?: () => Promise<Quota | undefined>;
+  /** The agent service runtime sharing this provider's sign-in. */
+  runtime?: RuntimeName;
 }
 
 /** What the AI is good for, the same whichever engine runs it: one example ask and the gist of Life's answer. */

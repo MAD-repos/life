@@ -1,0 +1,668 @@
+import { expect, test } from "bun:test";
+import { repoFiles } from "@life/server/src/core/git";
+import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import type { SyntaxNode } from "./gate-source.test";
+import {
+  importsOf,
+  nameOf,
+  nodesIn,
+  nodesOf,
+  ROOT,
+  readCode,
+  swiftCodeOf,
+  TEST_FILE,
+  targetOf,
+  textOf,
+} from "./gate-source.test";
+
+const VIEW_DECLARATION = /\b(?:struct|enum)\s+\w+[^\n{]*:\s*[^\n{]*\bView\b/;
+const VIEW_OWNED_READ = /\blife\.api\.|@State[^\n]*ReadState</;
+
+const SWIFT_DEPENDENCY =
+  /\bimport\s+(?:ServerAPI|MacLink|Capture|Upload)\b|\b(?:LifeStore|SyncStore|CaptureStore)\b/g;
+
+// Every public surface under sources/ requires a recorded reason here; capture source internals stay behind Descriptor.
+const PUBLIC_SERVICE_REASONS: Record<string, string> = {
+  "archive/archived":
+    "Shared archive database paths, arrival/deletion queries, and checkpoint helpers used across layers.",
+  "calendar/google-calendar-events":
+    "Live Google Calendar appointments/events service; not an archived message Descriptor.",
+  "contacts/contacts":
+    "Live address-book directory service (Apple Contacts + Google Contacts); not an event-stream Descriptor.",
+  "matrix/matrix-service":
+    "Narrow public facade for the local Matrix homeserver and bridge sign-in/lifecycle platform.",
+  "shared/chat-takes":
+    "What a chat takes and the one window and mention rules, shared by send paths and asks.",
+  "shared/contract":
+    "The Descriptor contract, shared normalization primitives, and pure cross-source format helpers.",
+  "shared/networks":
+    "Static messaging network metadata (labels, links, login flows) shared by host and memory.",
+  "shared/normalize":
+    "Canonical parsers every adapter composes (Apple time, phone digits, mail ids, MIME, accounts).",
+};
+const PUBLIC_SOURCE = new RegExp(
+  `^apps/server/src/sources/(?:${Object.keys(PUBLIC_SERVICE_REASONS).join("|")}|voice-server/.*)$`
+);
+// Each importer/target or runtime literal is counted exactly. Delete an entry as its seam is repaired.
+const CAPS: Record<string, number> = {};
+// Existing single-layer helpers stay until moved to their owning layer; each exception states its reason.
+const CORE_REASONS: Record<string, { layer: string; reason: string }> = {
+  "apps/server/src/core/helper-environment": {
+    layer: "host",
+    reason:
+      "Process bootstrap for core/paths and core/platform, host compiled-worker selection and the voice development build; it must run before path constants, below every caller.",
+  },
+  "apps/server/src/core/session-exchanges": {
+    layer: "agent-service",
+    reason:
+      "The agent service records agent exchanges; scripts/replay-log reads them back, and scripts may not import the agent service.",
+  },
+  "apps/server/src/core/json": {
+    layer: "sources",
+    reason:
+      "External JSON from bridges, mail and calendar is validated at the source adapter boundary; core holds the shared Zod parse helper only.",
+  },
+};
+
+const layerOf = (file: string) => {
+  if (TEST_FILE.test(file) || !file.startsWith("apps/")) {
+    return;
+  }
+  return file.startsWith(ROOT)
+    ? file.slice(ROOT.length).split("/")[0]
+    : file.split("/").slice(0, 2).join("/");
+};
+function surfaceImportsOf(file: string, nodes: SyntaxNode[]) {
+  return importsOf(nodes)
+    .map((spec) => targetOf(file, spec))
+    .filter(
+      (target) =>
+        !file.startsWith(`${ROOT}sources/`) &&
+        file !== `${ROOT}memory/units/source-registry.ts` &&
+        target.startsWith(`${ROOT}sources/`) &&
+        !PUBLIC_SOURCE.test(target)
+    );
+}
+const RUNTIME = /\bpi-terminal\b|^(?:claude|codex|openrouter)$/;
+const runtimeNamesOf = (nodes: SyntaxNode[]) =>
+  nodes.flatMap((node) => {
+    const value =
+      node.type === "RegExpLiteral" ? (node.pattern as string) : textOf(node);
+    return value && RUNTIME.test(value) ? [value] : [];
+  });
+const directRuntimeLookupsOf = (nodes: SyntaxNode[]) =>
+  nodes.filter(
+    (node) =>
+      node.type === "MemberExpression" &&
+      node.computed === true &&
+      (node.object as SyntaxNode | undefined)?.type === "MemberExpression" &&
+      ((node.object as SyntaxNode).property as SyntaxNode | undefined)?.name ===
+        "runtimes"
+  );
+const swiftNamesOf = (text: string) =>
+  [...swiftCodeOf(text).matchAll(SWIFT_DEPENDENCY)].map((match) => match[0]);
+
+const productionFiles = () =>
+  repoFiles(LIFE_CODE_DIR, ["apps"], [".ts", ".tsx"]).filter((file) =>
+    layerOf(file)
+  );
+
+const sources = productionFiles().map((file) => ({
+  file,
+  nodes: nodesOf(readCode(file), file),
+}));
+
+test("gates-ii-ratchets: public surfaces see type imports, re-exports, aliases and Swift names outside comments", () => {
+  expect(
+    surfaceImportsOf(
+      `${ROOT}memory/example.ts`,
+      nodesOf(`import type { Read as Alias } from "../sources/private";
+    export { value } from "../sources/shared/contract"; export * from "../sources/another";`)
+    )
+  ).toEqual([`${ROOT}sources/private`, `${ROOT}sources/another`]);
+  expect(
+    surfaceImportsOf(
+      `${ROOT}memory/units/source-registry.ts`,
+      nodesOf('export * from "../sources/private"')
+    )
+  ).toEqual([]);
+  expect(
+    surfaceImportsOf(
+      `${ROOT}host/example.ts`,
+      nodesOf('const value = import("../sources/private")')
+    )
+  ).toEqual([`${ROOT}sources/private`]);
+  expect(
+    runtimeNamesOf(nodesOf('// "claude"\nconst runtime = "claude";'))
+  ).toEqual(["claude"]);
+  expect(
+    swiftNamesOf(
+      "// import Capture\nimport LifeUI\nlet store: LifeStore\n/* SyncStore */"
+    )
+  ).toEqual(["LifeStore"]);
+  expect(runtimeNamesOf(nodesOf("const launcher = /pi-terminal/;"))).toEqual([
+    "pi-terminal",
+  ]);
+  expect(
+    directRuntimeLookupsOf(
+      nodesOf("const r = agentService.runtimes[a.runtime];")
+    ).length
+  ).toBe(1);
+  expect(
+    directRuntimeLookupsOf(
+      nodesOf("const r = runtimeFor(agentService, a.runtime);")
+    ).length
+  ).toBe(0);
+  expect(
+    layerOf(`${ROOT}agent-service/test-support/example.ts`)
+  ).toBeUndefined();
+  expect(layerOf("scripts/example.ts")).toBeUndefined();
+});
+
+test("source internals, runtime details and Swift stores stay behind their public surfaces", () => {
+  const service = sources.filter(({ file }) =>
+    file.startsWith(`${ROOT}agent-service/`)
+  );
+  expect(service.map(({ file }) => file)).toContain(
+    `${ROOT}agent-service/agent-service-cycle.ts`
+  );
+  const found: Record<string, number> = {};
+  const add = (key: string) => {
+    found[key] = (found[key] ?? 0) + 1;
+  };
+  for (const { file, nodes } of sources) {
+    for (const target of surfaceImportsOf(file, nodes)) {
+      add(`${file} -> ${target}`);
+    }
+  }
+  for (const { file, nodes } of service) {
+    // The helper composes the runtimes; the source registry composes the sources.
+    if (
+      !file.startsWith(`${ROOT}agent-service/runtimes/`) &&
+      file !== `${ROOT}agent-service/agent-service.ts`
+    ) {
+      for (const name of runtimeNamesOf(nodes)) {
+        add(`${file}:runtime:${name}`);
+      }
+    }
+  }
+  for (const file of repoFiles(
+    LIFE_CODE_DIR,
+    ["apps/ios/Life/DesignSystem", "apps/ios/LifeUI"],
+    [".swift"]
+  )) {
+    for (const name of swiftNamesOf(readCode(file))) {
+      add(`${file}:${name}`);
+    }
+  }
+  expect(found).toEqual(CAPS);
+  const directLookups = service.flatMap(({ file, nodes }) =>
+    file !== `${ROOT}agent-service/runtimes/runtime-fallback.ts` &&
+    directRuntimeLookupsOf(nodes).length > 0
+      ? [file]
+      : []
+  );
+  expect(directLookups).toEqual([]);
+});
+
+/**
+ * Each core module whose importers sit in one production layer, with that layer. An importer inside `core/` does not
+ * count: a core file read only by core and one layer is that layer's. Pure over `edges` (importer, imported).
+ */
+export function singleLayerCoreOf(edges: [string, string][]) {
+  const importers = new Map<string, Set<string>>();
+  for (const [file, target] of edges) {
+    const layer = layerOf(file);
+    if (
+      !target.startsWith(`${ROOT}core/`) ||
+      target.endsWith(".json") ||
+      layer === "core"
+    ) {
+      continue;
+    }
+    importers.set(
+      target,
+      (importers.get(target) ?? new Set<string>()).add(layer as string)
+    );
+  }
+  return Object.fromEntries(
+    [...importers]
+      .filter(([, layers]) => layers.size === 1)
+      .map(([file, layers]) => [file, [...layers][0]])
+  );
+}
+
+test("single-layer core: an importer inside core does not make a helper shared", () => {
+  expect(
+    singleLayerCoreOf([
+      [`${ROOT}core/y.ts`, `${ROOT}core/x`],
+      [`${ROOT}host/z.ts`, `${ROOT}core/x`],
+      [`${ROOT}host/z.ts`, `${ROOT}core/w`],
+      [`${ROOT}memory/v.ts`, `${ROOT}core/w`],
+    ])
+  ).toEqual({ [`${ROOT}core/x`]: "host" });
+});
+
+test("a core helper with importers in only one production layer has a recorded reason", () => {
+  const found = singleLayerCoreOf(
+    sources.flatMap(({ file, nodes }) =>
+      importsOf(nodes).map((spec): [string, string] => [
+        file,
+        targetOf(file, spec),
+      ])
+    )
+  );
+  expect(found).toEqual(
+    Object.fromEntries(
+      Object.entries(CORE_REASONS).map(([file, entry]) => [file, entry.layer])
+    )
+  );
+  for (const { reason } of Object.values(CORE_REASONS)) {
+    expect(reason.trim().length).toBeGreaterThan(0);
+  }
+});
+
+const CAPTURE_ENV_DIRS = [
+  `${ROOT}sources/`,
+  `${ROOT}apify/`,
+  `${ROOT}web-search/`,
+  `${ROOT}todo-list/`,
+  `${ROOT}payments/`,
+];
+const envReadsOf = (nodes: SyntaxNode[]) =>
+  nodes.filter((node) => {
+    const obj = node.object as SyntaxNode | undefined;
+    const prop = node.property as SyntaxNode | undefined;
+    return (
+      node.type === "MemberExpression" &&
+      (obj?.name === "process" || obj?.name === "Bun") &&
+      prop?.name === "env"
+    );
+  });
+const copyFileSyncCallsOf = (nodes: SyntaxNode[]) =>
+  nodes.filter((node) => {
+    const imported = node.imported as SyntaxNode | undefined;
+    return (
+      (node.type === "Identifier" && node.name === "copyFileSync") ||
+      (node.type === "ImportSpecifier" && imported?.name === "copyFileSync")
+    );
+  });
+
+// The canonical parsers live in sources/shared/normalize.ts alone: phone digits, Message-ID brackets, mail:/gmail: id prefixes.
+const NORMALIZE = `${ROOT}sources/shared/normalize.ts`;
+const inlineNormalizersOf = (nodes: SyntaxNode[]) => {
+  const isCallTo = (node: SyntaxNode, name: string) =>
+    node.type === "CallExpression" &&
+    (
+      (node.callee as SyntaxNode | undefined)?.property as
+        | SyntaxNode
+        | undefined
+    )?.name === name;
+  const regexes = nodes.filter(
+    (node) =>
+      node.type === "RegExpLiteral" &&
+      ((node.pattern === "\\D" && String(node.flags).includes("g")) ||
+        node.pattern === "^<|>$")
+  );
+  const prefixes = nodes.filter(
+    (node) =>
+      isCallTo(node, "startsWith") &&
+      ["mail:", "gmail:"].includes(
+        String(((node.arguments as SyntaxNode[])[0] as SyntaxNode).value)
+      )
+  );
+  return [
+    ...regexes,
+    ...(nodes.some((node) => isCallTo(node, "slice")) ? prefixes : []),
+  ];
+};
+
+test("capture-normalizers-one-home: only sources/shared/normalize.ts strips phone digits, Message-ID brackets or a mail:/gmail: prefix", () => {
+  expect(
+    inlineNormalizersOf(nodesOf('const d = handle.replace(/\\D/g, "");')).length
+  ).toBe(1);
+  expect(
+    inlineNormalizersOf(nodesOf('const id = header.replace(/^<|>$/g, "");'))
+      .length
+  ).toBe(1);
+  expect(
+    inlineNormalizersOf(
+      nodesOf('const h = id.startsWith("mail:") ? id.slice(5) : undefined;')
+    ).length
+  ).toBe(1);
+  expect(
+    inlineNormalizersOf(
+      nodesOf("// handle.replace(/\\D/g, '')\nconst d = digitsOf(handle);")
+    ).length
+  ).toBe(0);
+  const found = sources
+    .filter(
+      ({ file }) =>
+        file.startsWith(`${ROOT}sources/`) &&
+        file !== NORMALIZE &&
+        !TEST_FILE.test(file)
+    )
+    .flatMap(({ file, nodes }) =>
+      inlineNormalizersOf(nodes).length > 0 ? [file] : []
+    );
+  expect(found).toEqual([]);
+});
+
+test("capture-no-capture-env: capture sources and API backends never read process.env or Bun.env directly", () => {
+  expect(envReadsOf(nodesOf("const k = process.env.APIFY_TOKEN;")).length).toBe(
+    1
+  );
+  expect(envReadsOf(nodesOf("const k = Bun.env.VOICE_TOKEN;")).length).toBe(1);
+  expect(
+    envReadsOf(nodesOf("// process.env.X\nconst k = envSecret('APIFY_TOKEN');"))
+      .length
+  ).toBe(0);
+  const found = sources
+    .filter(({ file }) => CAPTURE_ENV_DIRS.some((dir) => file.startsWith(dir)))
+    .flatMap(({ file, nodes }) => (envReadsOf(nodes).length > 0 ? [file] : []));
+  expect(found).toEqual([]);
+});
+
+test("capture-no-source-copyfilesync: sources never call copyFileSync directly (use cloneFileAtomically)", () => {
+  expect(
+    copyFileSyncCallsOf(
+      nodesOf('import { copyFileSync } from "node:fs"; copyFileSync(a, b);')
+    ).length
+  ).toBeGreaterThan(0);
+  expect(
+    copyFileSyncCallsOf(
+      nodesOf("// copyFileSync(a, b)\ncloneFileAtomically(a, b);")
+    ).length
+  ).toBe(0);
+  const found = sources
+    .filter(({ file }) => file.startsWith(`${ROOT}sources/`))
+    .flatMap(({ file, nodes }) =>
+      copyFileSyncCallsOf(nodes).length > 0 ? [file] : []
+    );
+  expect(found).toEqual([]);
+});
+
+const ARCHIVE_WRITERS = new Set([`${ROOT}sources/archive/archive-store.ts`]);
+// Derived or external SQLite stores owned outside archive/: voice server, Apple Health derived copy, photo descriptions,
+// and chat-reads' in-memory temp table compatibility shim.
+const NON_ARCHIVE_SQLITE_SOURCES = new Set([
+  `${ROOT}sources/health/apple-health-sync.ts`,
+  `${ROOT}sources/shared/chat-reads.ts`,
+  `${ROOT}sources/photos/photos-descriptions.ts`,
+]);
+// An explicit SQLite temp schema cannot target the archive. Check every statement in a batch.
+const ARCHIVE_DDL_OR_DML =
+  /\b(?:create\s+(?:table|view|(?:unique\s+)?index)|insert\s+(?:or\s+(?:ignore|replace)\s+)?into|delete\s+from)\b(?!\s+temp\.)/iu;
+const ARCHIVE_OPEN_OR_INSERT =
+  /^(?:open(?:Archive|Bridged|Gmail|Notes|Phone|Screen|Whatsapp)|insertDetails|insertRecords)$/;
+const archiveWriteViolationsOf = (nodes: SyntaxNode[]) =>
+  nodes.filter((node) => {
+    const imported = node.imported as SyntaxNode | undefined;
+    if (
+      (node.type === "Identifier" &&
+        ARCHIVE_OPEN_OR_INSERT.test(String(node.name ?? ""))) ||
+      (node.type === "ImportSpecifier" &&
+        ARCHIVE_OPEN_OR_INSERT.test(String(imported?.name ?? "")))
+    ) {
+      return true;
+    }
+    const text = textOf(node);
+    return Boolean(text && ARCHIVE_DDL_OR_DML.test(text));
+  });
+
+test("capture-archive-store-ownership: only archive-store.ts owns archive DDL and writes", () => {
+  expect(
+    archiveWriteViolationsOf(nodesOf('openArchive(dir, "x", sql);')).length
+  ).toBeGreaterThan(0);
+  expect(
+    archiveWriteViolationsOf(
+      nodesOf('db.run("insert or ignore into messages values (?)");')
+    ).length
+  ).toBeGreaterThan(0);
+  expect(
+    archiveWriteViolationsOf(
+      nodesOf("// insert into messages\ndb.query('select * from messages');")
+    ).length
+  ).toBe(0);
+  expect(
+    archiveWriteViolationsOf(
+      nodesOf('import { openWhatsapp } from "./archive-store";')
+    ).length
+  ).toBeGreaterThan(0);
+  expect(
+    archiveWriteViolationsOf(
+      nodesOf('db.run("insert into temp.staged values (?)");')
+    )
+  ).toStrictEqual([]);
+  expect(
+    archiveWriteViolationsOf(
+      nodesOf(
+        'db.exec("insert into temp.staged values (?); insert into main.messages values (?)");'
+      )
+    ).length
+  ).toBeGreaterThan(0);
+  const found = sources
+    .filter(
+      ({ file }) =>
+        file.startsWith(`${ROOT}sources/`) &&
+        !file.startsWith(`${ROOT}sources/voice-server/`) &&
+        !ARCHIVE_WRITERS.has(file) &&
+        !NON_ARCHIVE_SQLITE_SOURCES.has(file)
+    )
+    .flatMap(({ file, nodes }) =>
+      archiveWriteViolationsOf(nodes).length > 0 ? [file] : []
+    );
+  expect(found).toEqual([]);
+});
+
+// Copiers hold typed handles (`with<Store>Archive`), never a database: archive-store.ts' exports name no `Database` or
+// `SQLQueryBindings`, and its SQL never rewrites an archived row; only the one-row cursors move.
+const ARCHIVE_STORE = `${ROOT}sources/archive/archive-store.ts`;
+const RAW_SQLITE_TYPE = /^(?:Database|SQLQueryBindings)$/;
+const exportedRawTypesOf = (nodes: SyntaxNode[]) =>
+  nodes
+    .filter((node) => node.type === "ExportNamedDeclaration")
+    .flatMap((node) => nodesIn(node))
+    .filter(
+      (node) =>
+        node.type === "TSTypeReference" &&
+        RAW_SQLITE_TYPE.test(nameOf(node.typeName) ?? "")
+    );
+const CURSOR_WRITES = [
+  "delete from copied",
+  "on conflict (account) do update set page = excluded.page, done = excluded.done",
+];
+const ROW_REWRITE = /\b(?:update|insert\s+or\s+replace|delete\s+from)\b/i;
+const rowRewritesOf = (nodes: SyntaxNode[]) =>
+  nodes.flatMap((node) => {
+    const text = CURSOR_WRITES.reduce(
+      (left, cursor) => left.replaceAll(cursor, ""),
+      (textOf(node) ?? "").replace(/\s+/g, " ")
+    );
+    return ROW_REWRITE.test(text) ? [text] : [];
+  });
+
+test("capture-archive-handles: archive-store.ts exports no raw database and never rewrites an archived row", () => {
+  expect(
+    exportedRawTypesOf(
+      nodesOf("export const openX = (dir: string): Database => open(dir);")
+    ).length
+  ).toBe(1);
+  expect(
+    rowRewritesOf(nodesOf('db.run("delete from messages where id = ?");'))
+  ).toHaveLength(1);
+  expect(rowRewritesOf(nodesOf('db.run("delete from copied");'))).toEqual([]);
+  const store = nodesOf(readCode(ARCHIVE_STORE), ARCHIVE_STORE);
+  expect(
+    exportedRawTypesOf(store).map((node) => nameOf(node.typeName))
+  ).toEqual([]);
+  expect(rowRewritesOf(store)).toEqual([]);
+});
+
+// Only Life's own archive/derived SQLite modules may call raw openReadOnly / readOnlyKept under sources/.
+// Every external OS or app SQLite store must open through openNativeStore, readOnlyNativeKept, or withReadOnlyDb(..., native).
+const OWN_SQLITE_READERS = new Set([
+  `${ROOT}sources/health/apple-health.ts`,
+  `${ROOT}sources/archive/archived.ts`,
+  `${ROOT}sources/shared/chat-reads.ts`,
+  `${ROOT}sources/instagram/instagram-export-copy.ts`,
+  `${ROOT}sources/photos/photos-descriptions.ts`,
+  `${ROOT}sources/whatsapp/whatsapp-export.ts`,
+]);
+const RAW_SQLITE_OPEN = /^(?:openReadOnly|readOnlyKept)$/;
+const rawSqliteOpensOf = (nodes: SyntaxNode[]) =>
+  nodes.filter((node) => {
+    if (
+      node.type === "NewExpression" &&
+      (node.callee as SyntaxNode | undefined)?.name === "Database"
+    ) {
+      return true;
+    }
+    if (
+      node.type === "CallExpression" &&
+      RAW_SQLITE_OPEN.test(
+        String((node.callee as SyntaxNode | undefined)?.name ?? "")
+      )
+    ) {
+      return true;
+    }
+    return false;
+  });
+
+test("capture-native-store-opener-gate: native external SQLite stores open only through the asserting opener", () => {
+  expect(
+    rawSqliteOpensOf(nodesOf('const db = openReadOnly("/tmp/chat.db");')).length
+  ).toBe(1);
+  expect(
+    rawSqliteOpensOf(nodesOf('const db = new Database("/tmp/chat.db");')).length
+  ).toBe(1);
+  expect(
+    rawSqliteOpensOf(
+      nodesOf('const db = openNativeStore("/tmp/chat.db", "imessage", shape);')
+    ).length
+  ).toBe(0);
+  const found = sources
+    .filter(
+      ({ file }) =>
+        file.startsWith(`${ROOT}sources/`) &&
+        !file.startsWith(`${ROOT}sources/voice-server/`) &&
+        !OWN_SQLITE_READERS.has(file)
+    )
+    .flatMap(({ file, nodes }) =>
+      rawSqliteOpensOf(nodes).length > 0 ? [file] : []
+    );
+  expect(found).toEqual([]);
+});
+
+const optionalDescriptorMembersOf = (code: string) => {
+  const start = code.indexOf("export type Descriptor =");
+  if (start < 0) {
+    return [];
+  }
+  // Scan until the closing `);\n` of `export type Descriptor = { ... } & (...)`.
+  const end = code.indexOf("export const isActivity", start);
+  const block = code.slice(start, end > start ? end : undefined);
+  return [...block.matchAll(/^\s{2,6}([a-zA-Z]\w*)\?:/gm)].map(
+    (m) => m[1] as string
+  );
+};
+
+test("capture-descriptor-members-read: every optional Descriptor member and public service is live and documented", () => {
+  for (const reason of Object.values(PUBLIC_SERVICE_REASONS)) {
+    expect(reason.trim().length).toBeGreaterThan(0);
+  }
+  const contractCode = readCode(`${ROOT}sources/shared/contract.ts`);
+  const members = optionalDescriptorMembersOf(contractCode);
+  expect(members.length).toBeGreaterThan(20);
+  const consumerCode = sources
+    .filter(({ file }) => !file.startsWith(`${ROOT}sources/`))
+    .map(({ file }) => readCode(file))
+    .join("\n");
+  const unread = members.filter(
+    (name) => !new RegExp(`(?:\\.|\\b)${name}\\b`).test(consumerCode)
+  );
+  expect(unread).toEqual([]);
+  // Rejecting check: a synthetic unused optional Descriptor member is flagged.
+  expect(
+    optionalDescriptorMembersOf(
+      "export type Descriptor = {\n  unusedDemoCap?: () => void;\n};\nexport const isActivity"
+    ).filter((name) => !new RegExp(`(?:\\.|\\b)${name}\\b`).test(consumerCode))
+  ).toEqual(["unusedDemoCap"]);
+});
+
+const SQL_LIMIT = /\blimit\s+\?/i;
+const BOUNDED_EVENT_READ =
+  /deletedReadOf\(s\.name,\s*s\.read\)\(\s*new Date\(since\),\s*before\s*\)/;
+
+const hasSqlLimit = (code: string, fnName: string) => {
+  const start = code.indexOf(`export function ${fnName}(`);
+  if (start < 0) {
+    return false;
+  }
+  const end = code.indexOf("\nexport ", start + 1);
+  const body = code.slice(start, end > start ? end : undefined);
+  return SQL_LIMIT.test(body);
+};
+
+test("capture-bounded-ingest-and-incremental-copies: arrival queries carry SQL LIMIT, events.ts bounds read, and local copiers stamp-gate unchanged polls", () => {
+  // Rejecting checks for SQL LIMIT detector.
+  expect(
+    hasSqlLimit(
+      'export function incomingDemo() { return db.query("select rowid from m order by rowid").all(); }',
+      "incomingDemo"
+    )
+  ).toBe(false);
+  expect(
+    hasSqlLimit(
+      'export function incomingDemo() { return db.query("select rowid from m order by rowid limit ?").all(); }',
+      "incomingDemo"
+    )
+  ).toBe(true);
+  // Every incoming arrival query carries SQL LIMIT.
+  expect(
+    hasSqlLimit(
+      readCode(`${ROOT}sources/archive/archived.ts`),
+      "incomingArchived"
+    )
+  ).toBe(true);
+  expect(
+    hasSqlLimit(
+      readCode(`${ROOT}sources/imessage/imessage.ts`),
+      "incomingImessage"
+    )
+  ).toBe(true);
+  expect(
+    hasSqlLimit(readCode(`${ROOT}sources/mail/mail.ts`), "incomingMail")
+  ).toBe(true);
+  // events.ts passes an explicit upper time bound to deletedReadOf(s.name, s.read)(new Date(since), before).
+  expect(readCode(`${ROOT}events/events.ts`)).toMatch(BOUNDED_EVENT_READ);
+  // Local archive copiers gate unchanged polls on readStoreStamp or persisted header counts.
+  for (const [file, token] of [
+    [`${ROOT}sources/notes/notes-copy.ts`, "readStoreStamp"],
+    [`${ROOT}sources/phone/phone-copy.ts`, "readStoreStamp"],
+    [`${ROOT}sources/whatsapp/whatsapp-copy.ts`, "readStoreStamp"],
+    [`${ROOT}sources/screen/screen-copy.ts`, "readHeadCount"],
+  ] as const) {
+    expect(readCode(file), file).toContain(token);
+  }
+});
+
+const viewFetchErrors = (files: Record<string, string>) =>
+  Object.entries(files).flatMap(([file, text]) =>
+    VIEW_DECLARATION.test(text) && VIEW_OWNED_READ.test(text) ? [file] : []
+  );
+test("phone views project read stores instead of owning network lifecycles", () => {
+  const files = repoFiles(LIFE_CODE_DIR, ["apps/ios/Life"], [".swift"]);
+  expect(
+    viewFetchErrors(
+      Object.fromEntries(files.map((file) => [file, readCode(file)]))
+    )
+  ).toEqual([]);
+  expect(
+    viewFetchErrors({
+      "Also.swift":
+        "struct Also: View { var body: some View { life.api.readPeople() } }",
+      "Bad.swift": "struct Bad: View { @State var read = ReadState<Page>() }",
+    })
+  ).toEqual(["Also.swift", "Bad.swift"]);
+});

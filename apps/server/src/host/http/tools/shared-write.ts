@@ -1,45 +1,108 @@
 import type { z } from "zod";
-import { clock } from "../../../core/clock";
-import { OWNER_ASKER } from "../../../core/names";
-import { decisionCursorOf } from "../../../events/events";
-import { requestDecision } from "../../../memory/decisions/agent-questions";
-import { askedOrPreviewOf } from "../../../memory/decisions/decision-preview";
-import type { DecisionRequest } from "../../../memory/decisions/decision-request";
-import { askDeepLinkOf } from "../../../memory/refs";
-import type { MainSessionAct } from "../../../records/main-session-wire";
-import type { Caller, ConnectorTool, Tool, ToolDefinition } from "../mcp-tool";
+import { notDone } from "../../../core/refused";
+import type { MainSessionAct } from "../../../wire/main-session-wire";
+import type { Caller } from "../../connector/tool-call";
+import type { ChatMarksBy } from "../../messaging/chat-marks";
+import type { ConnectorTool, Tool, ToolDefinition } from "../mcp-tool";
+import type { Card } from "./submit-request-for-owner";
+import { submitRequestAtConnector } from "./submit-request-for-owner";
 
-// A shared write: one of the writes both the connector and the desk's door offer (`correct_memory`, `tell_life`…), one
+// A shared write: one of the writes both the connector and the agent tool server offer (`correct_memory`, `save_owner_words_to_memory`…), one
 // definition with one `run`. Who calls it, and how his words are found, is its `WriteCaller`, which each surface builds
-// once per call: the connector here (`connectorCallerOf`), the door in `desk/door/door-caller.ts`.
-
-/** A card as `request_decision` takes it. */
-type Card = z.infer<typeof DecisionRequest>;
+// once per call: the connector here (`connectorCallerOf`), the agent tool server in `agent-service/registered-agent-tools/agent-tool-caller.ts`.
 
 /**
- * Who calls a shared write: `surface`, the connector or the door; `word`, whose word it acts on (`his`: his own token,
- * or the main session on a turn of his words; `complaint`: the caretaker, on his complaint's; `agent`: anyone else);
- * `hisWords`, his words `said` holds, as he said them (the connector takes them as given; the door finds them in his
+ * Who calls a shared write, as what it may do (never which surface it came through; whose word it acts on is its
+ * `can.word`): `hisWords`, his words `said` holds, as he said them (the connector takes them as given; the agent tool server finds them in his
  * turn or complaint, refusing words he never said); `isSpoken`, whether they were spoken to Life; `acted`, the act kept
- * as the main session's answer (nothing elsewhere); `askCard`, a card asked as this caller asks it (`request_decision`);
- * `askLifeRefOf`, the ask a change is recorded under (the main session's alone); `agentNameOf`, an agent as he reads it.
+ * as the main session's answer (nothing elsewhere); `submitRequestForOwner`, a request submitted on behalf of this caller (`submit_request_for_owner`);
+ * `askLifeRefOf`, the ask a change is recorded under (the main session's alone); `agentNameOf`, an agent as he reads it;
+ * `canContinueOnMac`, it may open an agent on his Mac (his app's alone); `needsTapConfirm`, a revoke waits on his
+ * "Are you sure?" tap (the connector's); `byOf`, who a chat mark is by (an app, or his words); `askedVia`, how a to-do
+ * change was asked (a chat at the connector, or Ask Life).
  */
 export interface WriteCaller extends Caller {
   acted: (act: MainSessionAct) => void;
   agentNameOf: (agent: string | null | undefined) => string;
-  askCard: (ask: Card, previewed?: string) => Promise<Record<string, unknown>>;
+  askedVia: { via: "connector" | "session"; why: string };
   askLifeRefOf: (
     tool: string,
     detail: Record<string, unknown>
   ) => string | undefined;
+  byOf: (said: string | undefined) => ChatMarksBy;
+  canContinueOnMac: boolean;
   hisWords: (said: string | undefined) => string;
   isSpoken: (said: string) => boolean;
-  surface: "connector" | "door";
-  word: "agent" | "complaint" | "his";
+  needsTapConfirm: boolean;
+  submitRequestForOwner: (
+    ask: Card,
+    previewed?: string
+  ) => Promise<Record<string, unknown>>;
 }
 
-/** Which agents' door lists a tool: the main session's, the caretaker's, or a worker's (every other agent). */
-export type DoorRole = "caretaker" | "main" | "worker";
+/** Only a phone token proves a UI tap. Other callers must carry his words and cannot manufacture a confirmation. */
+export function writeAuthorizationOf(
+  caller: WriteCaller,
+  said?: string,
+  confirmed?: boolean
+) {
+  if (said === undefined) {
+    if (!caller.isHisPhone) {
+      throw notDone(
+        "only his phone may claim a tap; provide his words in `said`."
+      );
+    }
+    return {
+      confirmed: confirmed ? { by: "tap" as const } : undefined,
+      from: "tap" as const,
+      words: "his tap in his app",
+    };
+  }
+  if (confirmed && !caller.isHisPhone) {
+    throw notDone("only his phone may claim a confirmation.");
+  }
+  const words = caller.hisWords(said);
+  return {
+    confirmed: undefined,
+    from: caller.isSpoken(words) ? ("spoken" as const) : ("typed" as const),
+    words,
+  };
+}
+
+/** Which agents' agent tool server lists a tool: the main session's, the caretaker's, or a worker's (every other agent). */
+export type AgentToolRole = "caretaker" | "main" | "worker";
+
+/**
+ * What a registered agent tool is to its agent's turn (`refusalOf` reads it, never a tool's name): `isActOf`, its call is an act
+ * that waits on his words (`finish_assignment`; a card asked, not a withdrawal or a keep); `waitsForQuestion`, it ends or parks the
+ * turn, so it waits until his question to it is read (`set_assignment_wake_conditions`, `finish_assignment`); `whileInactive`, it answers an agent that
+ * is not active; `notesOffTurn`, outside an agent service turn its answer opens with that fact (`read_agent_turn_context`'s both).
+ */
+export interface TurnRules {
+  isActOf?: (args: { keep?: unknown; withdraw?: unknown }) => boolean;
+  notesOffTurn?: true;
+  waitsForQuestion?: true;
+  whileInactive?: true;
+}
+
+/** No turn rule: the main session's turn check alone. */
+export const ANY_TURN: TurnRules = {};
+/** Parks the turn (`set_assignment_wake_conditions`). */
+export const PARKS_TURN: TurnRules = { waitsForQuestion: true };
+/** Ends the work, an act on his words (`finish_assignment`). */
+export const ENDS_WORK: TurnRules = {
+  isActOf: () => true,
+  waitsForQuestion: true,
+};
+/** Asks a card, an act on his words unless it withdraws or keeps one (`submit_request_for_owner`). */
+export const SUBMITS_OWNER_REQUEST: TurnRules = {
+  isActOf: (args) => !(args.withdraw || args.keep),
+};
+/** The agent's packet: read even while inactive, and noting a call outside an agent service turn (`read_agent_turn_context`). */
+export const READS_PACKET: TurnRules = {
+  notesOffTurn: true,
+  whileInactive: true,
+};
 
 /** What one surface shows of a shared write's `input`: without the fields in `omit`, with `fields` as that surface declares them. */
 interface SurfaceInput {
@@ -49,88 +112,57 @@ interface SurfaceInput {
 
 /**
  * A shared write: its `input`, every field its `run` reads (one only a surface shows optional there), and what each
- * surface shows of it (`connector`, `door`: `inputAt`); `says`, its one text: the connector shows its line and opens its
- * page, the door shows its role line then its whole text (`wholeTextOf`); a clause true at one surface alone says so
- * ("Ask Life only", "the connector only"); `access`, the connector's (every tool at the door but a read is a `write`);
- * `doorRoles`, the agents whose door lists it.
+ * surface shows of it (`connector`, `agentTool`: `inputAt`); `says`, its one text: the connector shows its line and opens its
+ * tool page, the agent tool server shows its role line then the same (`readsServerOf`, `agent-service/registered-agent-tools/agent-tool-mcp.ts`), or its whole text
+ * to an agent with no reads beside its agent tool server; a clause true at one surface alone says so
+ * ("Ask Life only", "the connector only"); `access`, the connector's (every tool through the agent tool server but a read is a `write`);
+ * `allowedAgentRoles`, the agents whose agent tool server lists it; `turnRules`, what it is to an agent tool server agent's turn (`TurnRules`).
  */
 export interface SharedWrite<S extends z.ZodObject>
   extends Omit<ToolDefinition<S>, "isData" | "run"> {
+  agentTool?: SurfaceInput;
+  allowedAgentRoles: readonly AgentToolRole[];
   connector?: SurfaceInput;
-  door?: SurfaceInput;
-  doorRoles: readonly DoorRole[];
   run: (args: z.infer<S>, caller: WriteCaller) => ReturnType<Tool<S>>;
+  turnRules?: TurnRules;
 }
-
-/** A shared write's whole text: its page, else its one line (a write with no page). */
-export const wholeTextOf = ({ says }: SharedWrite<z.ZodObject>) => {
-  if (typeof says === "string") {
-    return says;
-  }
-  const [, page] = says;
-  return typeof page === "string" ? page : page();
-};
 
 /** `def` as its family lists it, its `run` typed by its own `input`. */
 export const sharedWrite = <S extends z.ZodObject>(
   def: SharedWrite<S>
-): SharedWrite<z.ZodObject> => def as unknown as SharedWrite<z.ZodObject>;
+): SharedWrite<z.ZodObject> => def;
 
 /** The schema one surface shows of `input` (`SurfaceInput`). */
 export const inputAt = (input: z.ZodObject, at?: SurfaceInput) =>
   at
-    ? input
-        .omit(
-          Object.fromEntries((at.omit ?? []).map((k) => [k, true])) as never
-        )
-        .extend(at.fields ?? {})
+    ? input.clone({
+        ...input.def,
+        shape: {
+          ...Object.fromEntries(
+            Object.entries(input.shape).filter(([k]) => !at.omit?.includes(k))
+          ),
+          ...at.fields,
+        },
+      })
     : input;
-
-/**
- * A card asked from the connector: his token's as his own (`owner`), at once; a paired agent's as its, previewed first
- * like any agent's (asked only when repeated unchanged with its preview's digest, `previewed`), with a `cursor` for its
- * answer. A withdraw or keep is never previewed.
- */
-async function askCardAtConnector(
-  agent: string | undefined,
-  { keep, withdraw, why, ...ask }: Card,
-  previewed: string | undefined
-) {
-  // Taken before the ask, so its answer is past the cursor.
-  const cursor = agent && decisionCursorOf(clock());
-  const asked = await askedOrPreviewOf(
-    requestDecision(
-      agent ?? OWNER_ASKER,
-      withdraw || keep ? { ...(keep ? { keep } : { withdraw }), why } : ask,
-      undefined,
-      undefined,
-      agent ? { seen: previewed ?? null } : undefined
-    )
-  );
-  if ("preview" in asked) {
-    return asked;
-  }
-  return {
-    ...asked,
-    ...(!(withdraw || keep) && "id" in asked && typeof asked.id === "string"
-      ? { deepLink: askDeepLinkOf(asked.id) }
-      : {}),
-    ...(cursor ? { cursor } : {}),
-  };
-}
 
 /** The connector's caller: his token's word, or a paired agent's; `said` as given; no turn to keep an act on. */
 export const connectorCallerOf = (call: Caller): WriteCaller => ({
   ...call,
   acted: () => undefined,
-  // No desk here to read its name from: its id.
+  // No agent service here to read its name from: its id.
   agentNameOf: (agent) => agent ?? "A new agent",
-  askCard: (ask, previewed) => askCardAtConnector(call.agent, ask, previewed),
+  submitRequestForOwner: (ask, previewed) =>
+    submitRequestAtConnector(call, ask, previewed),
+  askedVia: { via: "connector", why: "asked in a chat" },
   askLifeRefOf: () => undefined,
+  byOf: () => ({
+    clientId: call.reader.kind === "app" ? call.reader.clientId : "",
+  }),
+  canContinueOnMac: true,
   hisWords: (said) => said ?? "",
   isSpoken: () => false,
-  surface: "connector",
-  word: call.agent ? "agent" : "his",
+  needsTapConfirm: true,
 });
 
 /** A shared write as the connector registers it. */

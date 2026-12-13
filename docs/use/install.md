@@ -12,7 +12,7 @@ Xcode, and `rsvg-convert` (`brew install librsvg`).
 git clone https://github.com/eric-edouard/life.git
 cd life
 bun install
-bun scripts/app.ts      # builds dist/Life.app; set LIFE_SIGN_IDENTITY to sign it, else ad hoc
+bun scripts/packaging/app.ts      # builds dist/Life.app; set LIFE_SIGN_IDENTITY to sign it, else ad hoc
 open dist/Life.app
 ```
 
@@ -20,7 +20,7 @@ Life appears in the menu bar as an **L**, and its setup window opens: answer it 
 build loses its Keychain items and Full Disk Access each time you rebuild it, unless you sign it
 ([apps/mac/README.md](../../apps/mac/README.md)).
 
-For the phone, set your own Apple developer team (`DEVELOPMENT_TEAM` in `apps/voice/apps/ios/project.yml`) and your
+For the phone, set your own Apple developer team (`DEVELOPMENT_TEAM` in `apps/ios/project.yml`) and your
 iPhone's id (`VOICE_PHONE_UDID` in `.env`), then run `bun run install:phone -- --no-watch`. Open Life on the phone and
 scan the QR code the setup window shows.
 

@@ -1,38 +1,24 @@
 import { clock } from "../../core/clock";
 import type { MatterNow } from "../../records/matter-event";
+import type { EventFilter } from "../../records/registered-agent";
+import { deletionsNow } from "../corrections/corrections";
 import {
-  type InstructionSubject,
   instructionsNow,
   instructionsOn,
   isDirectOn,
   isLiveOf,
   readInstructions,
-} from "../instructions";
-import { deletionsNow } from "../memory-files";
-import { subjectOfMatter } from "./matter-filter";
-import { readMatterNow } from "./matter-folds";
-import { readOpenMattersIndexed } from "./matter-index";
+} from "../ledger/instructions";
+import { matterSubjectOf } from "./matter-filter";
+import { readMergedInto, readOpenMatters } from "./matter-index-reads";
 
-// Where his `direct` holds (his word of 7 Dec 2026, "answer this person's messages directly"): on a desk event, by its
+// Where his `direct` holds (his word of 7 Dec 2026, "answer this person's messages directly"): on an agent service event, by its
 // assignment's matter and its own facts. Read once a tick; its wake skips the settle (`nextWakeOf`) and its matter's
 // watch hears each message of its people (`openWatchesOf`).
 
-/** An open matter as his instructions hold on it (`subjectOfMatter`): its id, people, projects and channels. Pure. */
-export const subjectOfMatterNow = (m: MatterNow): InstructionSubject =>
-  subjectOfMatter({
-    id: m.id,
-    people: m.people,
-    projects: m.projects,
-    sources: (m.sources ?? [m.primary]).map(({ ref, ...r }) => ({
-      ...r,
-      sourceRef: ref,
-    })),
-    ...(m.watch ? { wait: { ...m.watch, events: m.watch.triggers } } : {}),
-  });
-
 /**
- * Whether his `direct` holds on a desk event, read once (a tick's): on its assignment's matter (merged ids followed;
- * `subjectOfMatterNow`) or the event's own person, people, chat, source or matter. With no `direct` line in force,
+ * Whether his `direct` holds on an agent service event, read once (a tick's): on its assignment's matter (merged ids followed;
+ * `matterSubjectOf`) or the event's own person, people, chat, source or matter. With no `direct` line in force,
  * false at the cost of reading the instruction file.
  */
 export function readIsDirect(now = clock()) {
@@ -44,12 +30,11 @@ export function readIsDirect(now = clock()) {
   const lines = instructionsNow(now).filter(
     (i) => i.effect === "direct" || i.effect === "no-direct"
   );
-  // ponytail: folds the matter log again beside `instructionsNow`'s, only while a `direct` line is in force; share one fold if a tick feels it.
-  const matterNow = readMatterNow(deletionsNow());
-  const open = new Map(readOpenMattersIndexed().map((m) => [m.id, m]));
+  const matterNow = readMergedInto(deletionsNow());
+  const open = new Map(readOpenMatters().map((m) => [m.id, m]));
   return (matter: string | null | undefined, payload = "{}") => {
     const m = matter ? open.get(matterNow(matter)) : undefined;
-    const of = m ? subjectOfMatterNow(m) : {};
+    const of = m ? matterSubjectOf(m) : {};
     const e = payloadSubjectOf(payload);
     return isDirectOn(
       instructionsOn(lines, {
@@ -62,7 +47,17 @@ export function readIsDirect(now = clock()) {
   };
 }
 
-/** Who and where a desk event is about, from its payload's facts (`person`, `people`, `chat`, `source`, `matter`). Pure. */
+/** One watch trigger expansion rule for both `host/matters/matter-waits.ts` and `agent-service-reads/matter-wake-reads.ts` (#2254 incoming-only default). Pure. */
+export const watchTriggersOf = (
+  m: Pick<MatterNow, "people" | "watch">,
+  isDirect: boolean
+): EventFilter[] =>
+  [
+    ...(m.watch?.triggers ?? []),
+    ...(isDirect ? m.people.map((person) => ({ person })) : []),
+  ].map((f) => ({ from_me: false, ...f }));
+
+/** Who and where an agent service event is about, from its payload's facts (`person`, `people`, `chat`, `source`, `matter`). Pure. */
 function payloadSubjectOf(payload: string) {
   let p: Record<string, unknown> = {};
   try {

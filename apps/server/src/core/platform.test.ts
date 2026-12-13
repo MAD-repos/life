@@ -22,8 +22,8 @@ test("his own Life is the app's data folder (any install) or ~/Life; any other f
 });
 
 test("a path is inside a folder only below it: never above it, nor on another Windows drive", () => {
-  expect(pathInside("/state", "/state/desk/notes.md", posix)).toBe(
-    "desk/notes.md"
+  expect(pathInside("/state", "/state/agent-service/notes.md", posix)).toBe(
+    "agent-service/notes.md"
   );
   expect(pathInside("/state", "/state", posix)).toBe("");
   expect(pathInside("/state", "/agents/notes.md", posix)).toBeNull();

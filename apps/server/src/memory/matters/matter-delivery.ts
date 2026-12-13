@@ -1,165 +1,284 @@
-import { PREFERENCE_DEFAULTS, type Preferences } from "../../core/preferences";
-import type { Matter } from "../../records/matter-version";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { clock, DAY } from "../../core/clock";
+import { readJson, writeJson } from "../../core/files";
+import { digest } from "../../core/hash";
+import { withSyncLock } from "../../core/lock";
+import { PREFERENCE_DEFAULTS } from "../../core/preferences";
+import { readPreferences } from "../../core/settings";
+import type { MatterNow } from "../../records/matter-event";
+import { sourcesOfMatter } from "../../records/matter-event";
+import { deletionsNow } from "../corrections/corrections";
+import type { Deletions } from "../corrections/deletions";
+import { matterOverridesNow } from "../ledger/instructions";
+import { MATTER_LOG, OUT } from "../store/memory-paths";
+import type { MatterOverrides, MinImpact } from "./matter-attention";
 import {
-  effectOf,
-  instructionsOn,
-  type OwnerInstruction,
-} from "../instructions";
-import { subjectOfMatter } from "./matter-filter";
-import { isOpen, sourceVersionsOf } from "./matter-state";
+  askLookAtOf,
+  attentionGateOf,
+  changedSinceShownOf,
+  interruptsOf,
+  withAttentionInstructions,
+} from "./matter-attention";
+import { isOwedByHim } from "./matter-due";
+import { isOpenMatter } from "./matter-events";
+import { matterSubjectOf } from "./matter-filter";
+import {
+  readHiddenClosures,
+  readOpenMatters,
+  resolveMatterPeople,
+} from "./matter-index-reads";
 
-// The delivery gate: whether a matter is hidden from his inbox, whether it interrupts him now, and its mark once shown.
-// Pure.
+export type { MatterOverrides } from "./matter-attention";
 
-/** What a matter's last showing and its change since read (`hasChangedSinceShown`). */
-type Shown = Pick<
-  Matter,
-  | "deadline"
-  | "materialChange"
-  | "notifiedDeadline"
-  | "notifiedVersions"
-  | "sources"
->;
+/** Life's mark that it showed him a matter (offered, pushed, or his Later): when, and the deadline and sources shown. */
+export interface DeliveryMark {
+  at: string;
+  deadline: string | null;
+  versions: string;
+}
 
-type Gated = Shown &
-  Pick<
-    Matter,
-    | "deferredAt"
-    | "delivery"
-    | "evidence"
-    | "id"
-    | "impact"
-    | "people"
-    | "projects"
-    | "snoozedUntil"
-    | "wait"
-  >;
+/** A matter as the gate reads it: its latest delivery mark beside it (`readGateMatters`). */
+export type GateMatter = MatterNow & { delivered: DeliveryMark | undefined };
 
-/** His `offer`/`private` and `high-impact`/`low-impact` instructions in force (`matterOverridesNow`). */
-export type MatterOverrides = readonly Pick<
-  OwnerInstruction,
-  "at" | "effect" | "scope"
->[];
+// Delivery marks are Life's own record of telling him, never memory (#2443): derived state, not rebuildable.
+export const MATTER_DELIVERIES = join(OUT, "matter-deliveries.json");
+export const deliveriesFileOf = (file: string) =>
+  file === MATTER_LOG ? MATTER_DELIVERIES : `${file}.deliveries.json`;
 
-/**
- * `m` as his overrides in its scope read it (the one precedence, `effectOf`): `offer` or `private` replaces its
- * delivery, `high-impact` or `low-impact` its impact. Applied at read, never stored: replacing or deleting the line
- * gives back the observer's reading at once. Pure.
- */
-export function withOverridesOf<M extends Gated>(
-  m: M,
-  overrides: MatterOverrides
-): M {
-  const on = instructionsOn(overrides, subjectOfMatter(m));
-  if (on.length === 0) {
-    return m;
-  }
-  const offer = effectOf(on, "offer", "private");
-  const high = effectOf(on, "high-impact", "low-impact");
+/** Deterministic fingerprint of `m`'s sorted primary-first `(ref, at)` source versions. Pure. */
+export function sourceVersionsOfMatter(
+  m: Pick<MatterNow, "primary" | "sources">
+): string {
+  const pairs = sourcesOfMatter(m)
+    .map((s) => [s.ref, s.at] as const)
+    .toSorted(
+      ([ak, aa], [bk, ba]) => ak.localeCompare(bk) || aa.localeCompare(ba)
+    );
+  return digest("sha256", JSON.stringify(pairs), 16);
+}
+
+/** Baseline mark when the marks file is missing: treats open matters as delivered now while preserving Later and future snooze. */
+export function baselineMarkOf(m: MatterNow, now: Date): DeliveryMark {
+  const at =
+    m.deferredAt && (!m.reopenedAt || m.deferredAt >= m.reopenedAt)
+      ? m.deferredAt
+      : now.toISOString();
   return {
-    ...m,
-    ...(offer === undefined ? {} : { delivery: offer ? "offer" : "private" }),
-    ...(high === undefined ? {} : { impact: high ? "high" : "low" }),
+    at,
+    deadline: m.deadline ?? null,
+    versions: sourceVersionsOfMatter(m),
   };
 }
 
-/**
- * How `m`'s move is gated: `hidden` (matter page only) while he snoozed it or deferred it by his Later and nothing about
- * it changed since (`hasChangedSinceShown`, whoever is told of the change); `quiet` (in his inbox, at its bottom, never
- * blocking, offered or handed out: his inbox is his to clean, his rule of 6 Dec 2026) when private, uncertain or of
- * an impact below his `minInterruptImpact`, as his `overrides` read it (`withOverridesOf`; uncertain stays quiet
- * whatever they say); else none.
- */
-export function matterGateOf(
-  stored: Gated,
-  now: Date,
-  minImpact: MinImpact = PREFERENCE_DEFAULTS.minInterruptImpact,
-  overrides: MatterOverrides = []
-): "hidden" | "quiet" | undefined {
-  const m = withOverridesOf(stored, overrides);
-  if (
-    (m.deferredAt && !hasChangedSinceShown(m)) ||
-    (m.snoozedUntil !== null && Date.parse(m.snoozedUntil) > now.getTime())
-  ) {
-    return "hidden";
+/** Each matter's latest delivery mark by id; undefined when the file is missing (baseline open matters at now). */
+export function readMatterDeliveries(
+  file = MATTER_LOG
+): Readonly<Partial<Record<string, DeliveryMark>>> | undefined {
+  const path = deliveriesFileOf(file);
+  if (!existsSync(path)) {
+    return undefined;
   }
-  return m.delivery === "private" ||
-    m.evidence === "uncertain" ||
-    IMPACTS.indexOf(m.impact) < IMPACTS.indexOf(minImpact)
-    ? "quiet"
-    : undefined;
+  return readJson<Partial<Record<string, DeliveryMark>>>(path) ?? {};
 }
 
-type MinImpact = NonNullable<Preferences["minInterruptImpact"]>;
-const IMPACTS: readonly MinImpact[] = ["low", "medium", "high"];
-
-/** Whether `m` never interrupts him (`matterGateOf` names a gate): no push, no wake, no offer. */
-export const isMatterMoveHidden = (
-  m: Gated,
-  now: Date,
-  minImpact?: MinImpact,
-  overrides?: MatterOverrides
-) => matterGateOf(m, now, minImpact, overrides) !== undefined;
-
-/**
- * Server-enforced delivery gate: whether `m` interrupts the inbox or wakes an agent at `now`: open, not his to move
- * (`ownerHoldsSince`), not hidden (`isMatterMoveHidden`), and never offered before, its snooze just ended, or a
- * material change with new source versions (deferred: only that, never time alone).
- */
-export function shouldInterrupt(
-  m: Matter,
-  now: Date,
-  minImpact?: MinImpact,
-  overrides?: MatterOverrides
-): boolean {
-  if (
-    !isOpen(m) ||
-    m.ownerHoldsSince ||
-    isMatterMoveHidden(m, now, minImpact, overrides)
-  ) {
-    return false;
+/** Mark open matters delivered, baselining missing state first to avoid mass re-offers. Reopens invalidate older marks; closed matters receive none. Returns the count marked. */
+export function recordMatterDelivered(
+  matters: readonly MatterNow[],
+  at: string,
+  file = MATTER_LOG
+): number {
+  const path = deliveriesFileOf(file);
+  if (matters.length === 0 && existsSync(path)) {
+    return 0;
   }
-  return (
-    m.deferredAt !== undefined ||
-    m.notifiedAt === null ||
-    m.snoozedUntil !== null ||
+  return withSyncLock(`${path}.lock`, () => {
+    const openList = readOpenMatters(deletionsNow(), file);
+    const open = new Set(openList.map((m) => m.id));
+    const existing = readMatterDeliveries(file);
+    const base =
+      existing === undefined
+        ? Object.fromEntries(
+            openList.map((m) => [m.id, baselineMarkOf(m, new Date(at))])
+          )
+        : Object.fromEntries(
+            Object.entries(existing).filter(([id]) => open.has(id))
+          );
+    const marked = matters.filter((m) => open.has(m.id));
+    writeJson(path, {
+      ...base,
+      ...Object.fromEntries(
+        marked.map((m) => [
+          m.id,
+          {
+            at,
+            deadline: m.deadline ?? null,
+            versions: sourceVersionsOfMatter(m),
+          },
+        ])
+      ),
+    });
+    return marked.length;
+  });
+}
+
+/** Delivery holds: a reopen invalidates older marks; Later and snooze last until a mark reaches their end. */
+export function deliveredHoldsOf(
+  m: Pick<MatterNow, "deferredAt" | "reopenedAt" | "snoozedUntil">,
+  mark: DeliveryMark | undefined
+) {
+  const at = mark ? Date.parse(mark.at) : Number.NEGATIVE_INFINITY;
+  return {
+    deferredAt:
+      m.deferredAt && at <= Date.parse(m.deferredAt) ? m.deferredAt : undefined,
+    shown:
+      mark && !(m.reopenedAt && at < Date.parse(m.reopenedAt))
+        ? mark
+        : undefined,
+    snoozedUntil:
+      m.snoozedUntil && at < Date.parse(m.snoozedUntil)
+        ? m.snoozedUntil
+        : undefined,
+  };
+}
+
+/** His instructions applied at read, never written back as a reading. */
+export const withOverridesOf = (m: MatterNow, overrides: MatterOverrides) =>
+  withAttentionInstructions(m, matterSubjectOf(m), overrides);
+
+export const hasChangedSinceShown = (m: GateMatter) =>
+  changedSinceShownOf(
+    sourceVersionsOfMatter(m),
+    deliveredHoldsOf(m, m.delivered).shown,
+    m.materialChange,
+    m.deadline
+  );
+
+/** One matter's hidden/quiet attention gate, its holds read against its delivery mark. */
+export const matterGateOf = (
+  m: GateMatter,
+  now: Date,
+  minImpact?: MinImpact,
+  overrides: MatterOverrides = []
+) =>
+  attentionGateOf(
+    {
+      ...withOverridesOf(m, overrides),
+      ...deliveredHoldsOf(m, m.delivered),
+      evidence:
+        m.evidence ?? (m.origin === "inferred" ? "uncertain" : "strong"),
+    },
+    hasChangedSinceShown(m),
+    now,
+    minImpact
+  );
+
+export type AskPreferences = Pick<
+  typeof PREFERENCE_DEFAULTS,
+  "askWithinDays" | "minInterruptImpact"
+> & { overrides?: MatterOverrides };
+
+/** When Life looks before an owed step asks him, under `prefs` (`look-1-asked-before-looked`): the sweep's and the waiting list's one rule. Pure. */
+export const askLookOf = (
+  m: GateMatter,
+  {
+    askWithinDays,
+    minInterruptImpact,
+    overrides,
+  }: AskPreferences = PREFERENCE_DEFAULTS
+): number | undefined =>
+  askLookAtOf(
+    m.steps.flatMap((s) =>
+      s.due && isOwedByHim(s.kind ?? "to_do") && !s.ending ? [s.due] : []
+    ),
+    m.lastEventAt,
+    askWithinDays,
+    (when) => matterGateOf(m, when, minInterruptImpact, overrides) !== undefined
+  );
+
+/** Whether an indexed open matter may interrupt or wake its leased worker. */
+export const shouldInterrupt = (
+  m: GateMatter,
+  now: Date,
+  minImpact?: MinImpact,
+  overrides: MatterOverrides = []
+) => {
+  const holds = deliveredHoldsOf(m, m.delivered);
+  return interruptsOf(
+    isOpenMatter(m),
+    m.control === "owner",
+    matterGateOf(m, now, minImpact, overrides),
+    holds.deferredAt !== undefined,
+    holds.shown !== undefined,
+    holds.snoozedUntil !== undefined,
     hasChangedSinceShown(m)
   );
+};
+
+/** Open/closing attention facts with their delivery marks, only echoes of truly hidden closures made private. */
+export function readGateMatters(
+  d: Deletions = deletionsNow(),
+  refOf?: (ref: string) => string,
+  file = MATTER_LOG,
+  {
+    now = clock(),
+    storedMatters = readOpenMatters(d, file),
+  }: { now?: Date; storedMatters?: readonly MatterNow[] } = {}
+): GateMatter[] {
+  const resolve = (people: readonly string[]) => [
+    ...new Set(people.map((p) => (refOf ? refOf(p) : p))),
+  ];
+  const closures = readHiddenClosures(d, file).map((c) => ({
+    ...c,
+    people: resolve(c.people),
+  }));
+  const marks = readMatterDeliveries(file);
+  return storedMatters.map((stored) => {
+    const resolved = refOf ? resolveMatterPeople(stored, refOf) : stored;
+    const m: GateMatter = {
+      ...resolved,
+      delivered:
+        marks === undefined ? baselineMarkOf(stored, now) : marks[stored.id],
+    };
+    const made = Date.parse(m.openedAt ?? m.lastEventAt);
+    const urgent =
+      (m.evidence ?? (m.origin === "inferred" ? "uncertain" : "strong")) ===
+        "strong" &&
+      m.impact === "high" &&
+      !!m.deadline;
+    const echo =
+      !urgent &&
+      closures.some(
+        (c) =>
+          made > c.closedAt &&
+          made <= c.closedAt + 30 * DAY &&
+          c.people.length > 0 &&
+          m.people.length === c.people.length &&
+          m.people.every((p) => c.people.includes(p)) &&
+          sourcesOfMatter(m).some(
+            (s) => s.channel && c.channels.includes(s.channel)
+          )
+      );
+    return echo ? { ...m, delivery: "private" as const } : m;
+  });
 }
 
-/** New source versions since it was last shown, with a material change (a deadline only when it moved earlier). Pure. */
-export function hasChangedSinceShown(m: Shown): boolean {
-  if (
-    m.notifiedVersions === sourceVersionsOf(m.sources) ||
-    m.materialChange === "none"
-  ) {
-    return false;
+/** Marks the matters that would interrupt him shown when Agent service is off, so the inbox never re-offers them; how many. */
+export function recordInboxDelivered(
+  now: Date = clock(),
+  file = MATTER_LOG,
+  matters?: readonly GateMatter[]
+): number {
+  if (matters === undefined && !existsSync(deliveriesFileOf(file))) {
+    return recordMatterDelivered([], now.toISOString(), file);
   }
-  if (m.materialChange !== "deadline_advanced") {
-    return true;
-  }
-  const deadlineMs = m.deadline ? Date.parse(m.deadline) : null;
-  const prevDeadlineMs = m.notifiedDeadline
-    ? Date.parse(m.notifiedDeadline)
-    : null;
-  return (
-    deadlineMs !== null &&
-    prevDeadlineMs !== null &&
-    deadlineMs < prevDeadlineMs
+  const live =
+    matters ?? readGateMatters(deletionsNow(), undefined, file, { now });
+  const { minInterruptImpact } = readPreferences();
+  const overrides = matterOverridesNow(now);
+  return recordMatterDelivered(
+    live.filter((m) => shouldInterrupt(m, now, minInterruptImpact, overrides)),
+    now.toISOString(),
+    file
   );
-}
-
-/** Marks a matter as offered/notified at `at`, recording `notifiedVersions` and clearing `snoozedUntil`. */
-export function markOffered(m: Matter, at: string): Matter {
-  const { deferredAt: _d, ...rest } = m;
-  return {
-    ...rest,
-    at,
-    notifiedAt: at,
-    notifiedDeadline: m.deadline,
-    notifiedVersions: sourceVersionsOf(m.sources),
-    rev: m.rev + 1,
-    snoozedUntil: null,
-    state: "offered",
-  };
 }

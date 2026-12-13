@@ -1,11 +1,12 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { envSecret } from "../../core/env-secret";
 import { log } from "../../core/log";
 import { isOwnLife, WINDOWS } from "../../core/platform";
 import { refuseOutwardInCopy } from "../../core/replay";
 import { SECRETS } from "../../core/secret";
 import { settings } from "../../core/settings";
 
-/** Voice's server, on loopback only (`host/voice.ts` runs it there); Life's origin forwards `/voice` to it. */
+/** Voice's server, on loopback only (`host/processes/voice.ts` runs it there); Life's origin forwards `/voice` to it. */
 export const VOICE_URL = "http://127.0.0.1:47613";
 
 /** `file`'s text, none when there is none; a file group or others can access is refused (on the Mac: Windows has no mode bits). */
@@ -37,18 +38,18 @@ export const secretOf = (secrets: Record<string, unknown>, key: string) => {
   return typeof v === "string" && v.trim() ? v.trim() : undefined;
 };
 
-/** The voice server (REST API): its address from settings, else voice's; its token voice's device token (his own Life only) (the routes Life calls, apple-health, notifications and the naming queue included), else `VOICE_TOKEN`. */
+/** The voice server (REST API): its address from settings, else voice's; its token Life's own scoped token (his own Life only), else `VOICE_TOKEN`. */
 const voiceServerUrl = () => settings().voice?.url ?? VOICE_URL;
 const voiceServerToken = () =>
-  (isOwnLife() ? secretOf(readVoiceSecrets(), "deviceToken") : undefined) ??
-  process.env.VOICE_TOKEN;
+  (isOwnLife() ? secretOf(readVoiceSecrets(), "lifeToken") : undefined) ??
+  envSecret("VOICE_TOKEN");
 
 /** What keeps the voice server from being read: its address or its token missing, or its secrets file unsafe; nothing when it is set up. */
 export function voiceServerMissing() {
   try {
     return voiceServerUrl() && voiceServerToken()
       ? undefined
-      : "voice server not set up (settings: voice; voice's deviceToken or env VOICE_TOKEN)";
+      : "voice server not set up (settings: voice; voice's lifeToken or env VOICE_TOKEN)";
   } catch (e) {
     return (e as Error).message;
   }
@@ -63,8 +64,25 @@ export function readVoiceServerConfig() {
   return { token: voiceServerToken() ?? "", url: voiceServerUrl() ?? "" };
 }
 
-/** The reads Life sends a body to: POST, yet they change nothing the voice server keeps for the owner. */
-const READS_BY_POST = ["/search", "/voice-notes/transcript"];
+/** Every read Life makes, with the least token scope that opens it in voice's published contract. */
+export const VOICE_SERVER_READS = {
+  "GET /apple-health": "life",
+  "GET /changes": "reader",
+  "GET /conversations/{id}": "reader",
+  "GET /naming-queue": "life",
+  "GET /recorded": "reader",
+  "GET /speakers/voices": "reader",
+  "GET /spending": "reader",
+  "GET /status/live": "reader",
+  "GET /switches": "life",
+  "GET /transcription-jobs/{id}/transcript": "reader",
+  "GET /turns/clip": "life",
+  "GET /visits": "reader",
+  "GET /vocabulary": "life",
+  "GET /where": "reader",
+  "POST /search": "reader",
+  "POST /voice-notes/transcript": "corrections",
+} as const;
 
 /**
  * Every write Life makes to the voice server, as `METHOD /path/{param}` from its contract (`openapi.json`); any other is
@@ -80,11 +98,12 @@ export const VOICE_SERVER_WRITES = [
   "PUT /switches",
   "PUT /vocabulary",
 ];
-// Twin of the voice server's `opening` (apps/voice/apps/server/src/app.ts): a `{param}` is one path segment. Copied, since
+// Twin of the voice server's `opening` (apps/voice-server/src/app.ts): a `{param}` is one path segment. Copied, since
 // Life reads the voice server only through its contract.
-const WRITE_PATTERNS = VOICE_SERVER_WRITES.map(
-  (r) => new RegExp(`^${r.replaceAll(/\{[^}]+\}/g, "[^/]+")}$`)
-);
+export const voiceRoutePattern = (route: string) =>
+  new RegExp(`^${route.replaceAll(/\{[^}]+\}/g, "[^/]+")}$`);
+const WRITE_PATTERNS = VOICE_SERVER_WRITES.map(voiceRoutePattern);
+const READ_PATTERNS = Object.keys(VOICE_SERVER_READS).map(voiceRoutePattern);
 const routeOf = (path: string) => path.split("?")[0] ?? path;
 
 interface Sent {
@@ -124,12 +143,13 @@ async function send(
 
 /** One read: GET `path`, or POST `body` to one of the reads by POST. Writes go through `writeVoiceServer`. */
 export async function call(path: string, read: Sent = {}) {
-  if (read.body !== undefined && !READS_BY_POST.includes(routeOf(path))) {
+  const method = read.body === undefined ? "GET" : "POST";
+  if (!READ_PATTERNS.some((p) => p.test(`${method} ${routeOf(path)}`))) {
     throw new Error(
-      `voice server POST ${routeOf(path)}: not a read; writes go through writeVoiceServer`
+      `voice server ${method} ${routeOf(path)}: not a read in VOICE_SERVER_READS`
     );
   }
-  return await send(read.body === undefined ? "GET" : "POST", path, read);
+  return await send(method, path, read);
 }
 
 export interface Write {

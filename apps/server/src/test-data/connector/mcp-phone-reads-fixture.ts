@@ -1,8 +1,9 @@
-import type { DecisionInputs } from "../../memory/decisions/decision-context";
-import { nameGroupsOf } from "../../memory/decisions/decision-sentences";
-import { networkIdentityOf } from "../../memory/network-identity";
-import { partyOf } from "../../memory/party";
-import { nameRow } from "../decisions-test-inputs";
+import "../only-in-tests";
+import { partyOf } from "../../memory/identity/party";
+import type { RequestInputs } from "../../memory/owner-requests/owner-request-context";
+import { nameGroupsOf } from "../../memory/owner-requests/owner-request-sentences";
+import { networkIdentityOf } from "../../memory/people/network-identity";
+import { nameRow } from "../owner-requests-test-inputs";
 
 // The made-up records behind the phone's reads (`mcp-phone-reads.test.ts`).
 
@@ -32,8 +33,8 @@ const lines = [
   line("obs_000000000008", "Sam fixed the strap"),
 ];
 const matter = {
+  lifecycle: "open" as const,
   lone: false,
-  open: true,
   owedTo: [],
   projects: [] as string[],
   status: "moving" as const,
@@ -103,8 +104,8 @@ export const kitOnWhatsapp = new Map([
     },
   ],
 ]);
-/** One check of every kind: a decision with a draft to a guessed person, an ending, a new matter, a guessed person, a Contacts card, a name, a voice, a same person. */
-export const madeUpBase: Omit<DecisionInputs, "nameGroups"> = {
+/** One check of every kind: a request with a draft to a guessed person, an ending, a new matter, a guessed person, a Contacts card, a name, a voice, a same person. */
+export const madeUpBase: Omit<RequestInputs, "nameGroups"> = {
   atOrganizations: [
     {
       evidence: "Their Contacts card says “Owner, Test Bakery”.",
@@ -113,7 +114,7 @@ export const madeUpBase: Omit<DecisionInputs, "nameGroups"> = {
       role: "Owner",
     },
   ],
-  decisions: [
+  requestsForOwner: [
     {
       asker: "Orbit",
       at: "2026-10-13T09:00:00.000Z",
@@ -161,6 +162,32 @@ export const madeUpBase: Omit<DecisionInputs, "nameGroups"> = {
       state: "open",
       subject: "obs_000000000005",
       title: "Kit is waiting for the quote.",
+    },
+    // A draft in bubbles, each with its translation: the inbox gives every bubble and no `text`.
+    {
+      asker: "Orbit",
+      at: "2026-10-13T09:30:00.000Z",
+      context: "",
+      deadline: "2099-01-01T09:00:00.000Z",
+      draft: {
+        bubbles: ["Bien reçu", "Je signe ce soir"],
+        channel: "whatsapp",
+        chat: "33600000001@s.whatsapp.net",
+        to: "Kit",
+        translations: ["Got it", "I'll sign tonight"],
+      },
+      id: "dec_000000000004",
+      kind: "asked",
+      links: [],
+      onSilence: "no",
+      options: [
+        { id: "yes", label: "Send it", outgoing: true },
+        { id: "no", label: "Not now" },
+      ],
+      question: "Tell Kit you'll sign tonight?",
+      schemaVersion: 3,
+      state: "open",
+      title: "Kit asked when you'll sign.",
     },
     // A transfer whose "I've paid" Life looked for and did not find yet: open again.
     {
@@ -248,7 +275,7 @@ export const madeUpBase: Omit<DecisionInputs, "nameGroups"> = {
     },
   ],
   deleted: new Set(),
-  dismissed: [],
+  dismissed: new Set(),
   dismissedChecks: new Set(),
   heldByAgents: [
     {
@@ -264,44 +291,27 @@ export const madeUpBase: Omit<DecisionInputs, "nameGroups"> = {
   // The ending: a matter Life holds as probably done, on a message it quotes, that a later look asked him about.
   heldMatter: [
     {
-      areas: [],
-      at: "2026-10-12T09:00:00.000Z",
-      closedAt: "2026-10-13T09:00:00.000Z",
-      closingRefs: ["msg:whatsapp|m5"],
-      deadline: null,
-      delivery: "offer",
-      endingAskedAt: "2026-10-14T09:00:00.000Z",
-      evidence: "uncertain",
-      feedback: null,
+      closingRefs: [{ at: "2026-10-13T09:00:00.000Z", ref: "msg:whatsapp|m5" }],
+      control: "life",
       goal: "The shop has fixed the strap",
       id: "matter_aaaaaaaaaaaa",
-      impact: "low",
-      materialChange: "none",
-      matterKey: "strap",
-      nextLook: null,
-      notifiedAt: null,
-      notifiedDeadline: null,
-      notifiedVersions: null,
+      lastEventAt: "2026-10-12T09:00:00.000Z",
+      lifecycle: "closing",
+      origin: "inferred",
       people: [],
-      policyHash: "0".repeat(16),
+      primary: {
+        at: "2026-10-13T09:00:00.000Z",
+        quote: "Called them.",
+        ref: "msg:whatsapp|m5",
+      },
       projects: [],
-      rev: 1,
-      schemaVersion: 1,
-      snoozedUntil: null,
-      sources: [
-        {
-          at: "2026-10-13T09:00:00.000Z",
-          quote: "Called them.",
-          sourceRef: "msg:whatsapp|m5",
-        },
-      ],
-      state: "ending_unconfirmed",
-      steps: [{ kind: "to_do", ref: "obs_000000000005" }],
+      revision: 1,
+      splitInto: [],
+      steps: [],
       title: "Mend the strap",
-      unknowns: [],
     },
   ],
-  isForHandOut: () => false,
+  isForAutomaticAssignment: () => false,
   isParked: () => false,
   kept: new Set(lines.map((l) => l.id)),
   lines,
@@ -523,7 +533,7 @@ export const madeUpBase: Omit<DecisionInputs, "nameGroups"> = {
     ],
   ]),
 };
-export const madeUpInbox: DecisionInputs = {
+export const madeUpInbox: RequestInputs = {
   ...madeUpBase,
   nameGroups: nameGroupsOf({
     ...madeUpBase,

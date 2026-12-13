@@ -11,15 +11,19 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateRawSync, gzipSync } from "node:zlib";
-import { chatFileTokenOf, type FilePart } from "../../core/chat-file-token";
+import type { FilePart } from "../../core/chat-file-token";
+import { chatFileTokenOf } from "../../core/chat-file-token";
 import { digest } from "../../core/hash";
-import { type Deletions, NO_DELETIONS } from "../../memory/deletions";
-import { toJpeg } from "../../memory/message-files";
-import type { ChatFile } from "../../records/chat-message";
+import type { Deletions } from "../../memory/corrections/deletions";
+import { NO_DELETIONS } from "../../memory/corrections/deletions";
+import { toJpeg } from "../../memory/units/message-files";
 import { token, verify } from "../../test-data/connector/mcp-test-harness";
 import { fakeMessaging } from "../../test-data/messaging-fake";
-import type { MessagingSource } from "../chat-fold";
-import { type ChatFilesDeps, chatFileRoutes } from "./chat-files-routes";
+import type { ChatFile } from "../../wire/chat-message";
+import type { MessagingSource } from "../messaging/chat-fold";
+import { admittedPort } from "./auth";
+import type { ChatFilesDeps } from "./chat-files-routes";
+import { chatFileRoutes } from "./chat-files-routes";
 
 // chat-files-forms-and-gone (§4.4, D10): a chat file token opens to the file its source reads now, in the form asked,
 // on fixture files; what he deleted, a file gone, a token Life didn't seal, and every cap on these untrusted files.
@@ -199,9 +203,11 @@ async function get(
   deps = depsOf(),
   over: Record<string, unknown> = { agent: undefined }
 ) {
-  const res = await chatFileRoutes(verify, deps).request(
+  const res = await admittedPort(chatFileRoutes(deps), verify).request(
     `/chat-files/${t}${form ? `?form=${form}` : ""}`,
-    { headers: { authorization: `Bearer ${await token(over)}` } }
+    {
+      headers: { authorization: `Bearer ${await token(over)}` },
+    }
   );
   const body = Buffer.from(await res.arrayBuffer());
   return { body, res };
@@ -237,7 +243,9 @@ test.skipIf(!hasTools)(
     const t = tokenOf("photo", { file: 0 });
     const thumb = await get(t, "thumb");
     expect(thumb.res.headers.get("content-type")).toBe("image/jpeg");
-    expect(thumb.res.headers.get("cache-control")).toBe("no-store");
+    expect(thumb.res.headers.get("cache-control")).toBe(
+      "private, max-age=604800, immutable"
+    );
     const out = join(cache, readdirSync(cache)[0] as string);
     const size = (await Bun.$`sips -g pixelWidth -g pixelHeight ${out}`.text())
       .match(/(?<=pixel(?:Width|Height): )\d+/g)

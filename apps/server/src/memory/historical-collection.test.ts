@@ -3,22 +3,18 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { daysBefore, iso, MIN } from "../core/clock";
 import { readSettings, setSettings } from "../core/settings";
-import { gather } from "./gather";
 import { collectHistorical, historicalWindow } from "./historical-collection";
-import { reindex } from "./index-writer";
-import {
-  INDEX,
-  MEMORY,
-  PUBLICATIONS,
-  readIndex,
-  readUnitsOf,
-  UNITS,
-} from "./memory-files";
-import { readPassages } from "./passages";
-import { loadTruth } from "./read-truth";
-import { SOURCES } from "./sources";
-import { publishUnits, writeUnits } from "./unit-writer";
-import { dayNow, dayStart, monthsOf, unitDays } from "./zones";
+import { loadTruth } from "./identity/read-truth";
+import { reindex } from "./search/index-writer";
+import { INDEX, MEMORY, PUBLICATIONS, UNITS } from "./store/memory-paths";
+import { readIndex } from "./store/read-index";
+import { dayNow, dayStart } from "./time/zone-store";
+import { monthsOf, unitDays } from "./time/zone-time";
+import { gather } from "./units/gather";
+import { readPassages } from "./units/passages";
+import { readUnitDays } from "./units/read-units";
+import { SOURCES } from "./units/sources";
+import { publishUnits, writeUnits } from "./units/unit-writer";
 
 const window = { from: "2024-01-31", to: "2024-03-02" };
 
@@ -107,11 +103,11 @@ test("historical collection has no voice/files model step; failed publication le
         to: date,
       }
     );
-    expect(readUnitsOf([date]).map((u) => u.id)).toEqual([voice.id, chat.id]);
+    expect(readUnitDays([date]).map((u) => u.id)).toEqual([voice.id, chat.id]);
     await publishUnits({ ...evidence, skipped: ["voice"] });
-    expect(readUnitsOf([date])).toEqual([voice]);
+    expect(readUnitDays([date])).toEqual([voice]);
     await publishUnits({ ...evidence, skipped: ["voice"] });
-    expect(readUnitsOf([date])).toEqual([voice]);
+    expect(readUnitDays([date])).toEqual([voice]);
     expect(snapshot()).toEqual(before);
   } finally {
     setSettings({ sources });
@@ -173,7 +169,7 @@ test("a failed later month preserves its files and reindexes the already publish
       months: 1,
       sources: ["told-life"],
     });
-    const [unit] = readUnitsOf([date]);
+    const [unit] = readUnitDays([date]);
     expect(unit).toBeDefined();
     expect(
       readIndex(

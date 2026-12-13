@@ -1,0 +1,281 @@
+import SwiftUI
+
+/// Spacing and corner radii from the approved mockups. Use these rather than numbers.
+public enum Metrics {
+    /// Side margin of a full page (the profile's 20); the thread, its wash and the field use `Spacing.l`, the prototype's 16.
+    public static let gutter: CGFloat = 20
+
+    /// The state dot beside a status word.
+    public static let dot: CGFloat = 9
+    /// A count's badge on an icon, at its smallest.
+    public static let countBadge: CGFloat = 18
+    /// The smallest tap target.
+    public static let tapTarget: CGFloat = 44
+    /// A quiet chip's capsule (`QuietChip`), inside its `tapTarget`.
+    public static let chip: CGFloat = 32
+    /// A row of a list (a grouped inset card): the asks, the matters, the people.
+    public static let listRow: CGFloat = 60
+    /// The height of Spending's bars, a day each.
+
+    /// A round icon disc leading a thread row; a reaction's corner mark; a still pie (small, and in a line); a colour swatch.
+    public static let disc: CGFloat = 40
+    /// A profile's face.
+    public static let profileFace: CGFloat = 96
+    public static let reactionMark: CGFloat = 24
+    /// The disc that opens an ask on its own.
+    public static let askDisc: CGFloat = 48
+    /// The cancel disc of the armed "Tell Life" bar over the field.
+    public static let cancelDisc: CGFloat = 32
+    /// A photo or file waiting in the field's tray, and its remove disc.
+    nonisolated public static let attachTile: CGFloat = 88
+    public static let attachRemove: CGFloat = 24
+    public static let pie: CGFloat = 18
+    public static let pieSmall: CGFloat = 12
+    /// Handed work's pie never reads full while it runs, and the time left never reads under a minute.
+    public static let handedPieMost = 0.9
+    public static let handedLeastSeconds: TimeInterval = 60
+    /// A small mark (the needs-you dot); a rating's tap mark.
+    public static let flagDot: CGFloat = 7
+    public static let ratingMark: CGFloat = 36
+    /// The catalog's phone width.
+    public static let phoneWidth: CGFloat = 393
+
+    /// How faded a thing goes: an outdated row, an answer beside a busy one, a draft redrafted past.
+    public enum Opacity {
+        public static let faded = 0.4
+        public static let dim = 0.5
+        public static let earlier = 0.35
+        /// A chat bubble that did not go, still in its place.
+        public static let notSent = 0.7
+        /// A bubble of his on its way, until it went.
+        public static let pending = 0.6
+        /// A draft's fill before it is sent, and the open-the-app link's.
+        public static let wash = 0.14
+        /// A lit state dot at the dimmest point of its breath.
+        public static let breathDim: CGFloat = 0.45
+    }
+
+    /// Drop shadows beside marks and dots.
+    public enum Shadow {
+        /// A live state dot's shadow radius.
+        public static let stateDot: CGFloat = 4
+    }
+
+    /// Stroke widths and quote rules.
+    public enum Stroke {
+        /// A draft quote's leading rule width.
+        public static let quoteBar: CGFloat = 3
+        /// The live QR reticle while the camera runs.
+        public static let reticleLive: CGFloat = 2
+        /// The idle QR reticle before camera access.
+        public static let reticleIdle: CGFloat = 1.6
+    }
+
+    /// Messaging's sizes: a chat row's face and its network badge, a group's stacked faces, the chat page's head, a
+    /// sticker, a photo's longest side.
+    public enum Chat {
+        public static let rowFace: CGFloat = 52
+        public static let badge: CGFloat = 16
+        public static let stackedFace: CGFloat = 20
+        public static let headFace: CGFloat = 28
+        /// The widest a chat head's name and subline run in the bar before they truncate.
+        public static let headWords: CGFloat = 220
+        /// A lifted message's menu.
+        public static let focusMenu: CGFloat = 250
+        public static let sticker: CGFloat = 120
+        public static let thumb: CGFloat = 260
+        /// A video thumb's play disc.
+        public static let playDisc: CGFloat = 56
+        /// How many faces a group shows before "+N".
+        public static let facesShown = 3
+    }
+
+    /// The Pendant sheet's indicator size.
+    public enum Tile {
+        public static let light: CGFloat = 84
+    }
+
+    /// Corner radii (docs/brand.md, Shape): a button is a full pill, the other three are these.
+    public enum Radius {
+        /// A small control, a quote inside a draft, a thumbnail, a field.
+        public static let control: CGFloat = 12
+        /// A block in the thread: an option card, a box, a settings block, a draft, a row group.
+        public static let block: CGFloat = 18
+        /// A sheet, a panel, the floating player.
+        public static let sheet: CGFloat = 22
+        /// A floating capsule pill concentric with a 36 pt button at 8 pt inset (18 + 8 = 26).
+        public static let pill: CGFloat = 26
+    }
+
+    /// Space between and inside elements: the 4-point grid and its optical insets.
+    public enum Spacing {
+        /// No gap between adjoining surfaces.
+        public static let zero: CGFloat = 0
+        /// One-point separation or optical adjustment.
+        public static let hairlineGap: CGFloat = 1
+        /// A half-step optical inset.
+        public static let optical: CGFloat = 2
+        /// The inset beside a quote’s leading rule.
+        public static let tight: CGFloat = 3
+        public static let xs: CGFloat = 4
+        /// A compact badge or chip inset.
+        public static let compact: CGFloat = 6
+        public static let s: CGFloat = 8
+        /// Vertical room inside a flat row.
+        public static let row: CGFloat = 10
+        public static let m: CGFloat = 12
+        /// Content inset inside a small card.
+        public static let content: CGFloat = 14
+        public static let l: CGFloat = 16
+        public static let xl: CGFloat = 24
+        public static let xxl: CGFloat = 48
+    }
+
+    /// The icon disc of a permission's preview row in onboarding.
+    public static let permissionDisc: CGFloat = 34
+    /// A payment code's QR.
+    public static let payCode: CGFloat = 168
+    /// The Watch remote's buttons, at their smallest.
+    public static let watchButton: CGFloat = 54
+    /// The dictation waveform.
+    public static let waveform: CGFloat = 26
+
+    /// Onboarding's progress capsules.
+    public enum Progress {
+        /// A capsule's height.
+        public static let height: CGFloat = 5
+        /// A step's width.
+        public static let width: CGFloat = 6
+        /// The current step's width.
+        public static let currentWidth: CGFloat = 18
+    }
+
+    /// The boxes the catalog frames whole-screen samples in.
+    public enum CatalogFrame {
+        /// A toolbar item's box.
+        public static let toolbar: CGFloat = 96
+        /// The ambient glow's box.
+        public static let glow: CGFloat = 120
+        /// The launch splash's box.
+        public static let splash: CGFloat = 140
+        /// A sheet header's box.
+        public static let sheet: CGFloat = 180
+        /// A focused page's box.
+        public static let page: CGFloat = 200
+    }
+
+    /// The dot before a matter’s current step.
+    public static let stepDot: CGFloat = 5
+
+    /// The most lines a quoted message, reply or suggestion preview shows at accessibility sizes.
+    public static let messagePreviewLines: Int = 3
+    /// A settings row outside a grouped list: one line or two, at least this tall.
+    public static let settingsRow: CGFloat = 52
+
+    /// Life's compact tab bar under the field.
+    public enum CompactTab {
+        /// The pill behind the selected tab.
+        public static let pill: CGFloat = 72
+        /// A tab icon's size.
+        public static let icon: CGFloat = 24
+    }
+
+    /// Onboarding-only sizes from the pairing flow mockups.
+    public enum Onboarding {
+        /// The QR viewfinder frame.
+        public static let viewfinder: CGFloat = 224
+        /// A reticle corner arm length.
+        nonisolated public static let reticleArm: CGFloat = 24
+        /// A reticle corner radius.
+        public static let reticleCorner: CGFloat = 12
+        /// The reticle shape corner radius.
+        nonisolated public static let reticleShapeCorner: CGFloat = 14
+        /// The menu-bar instruction chip radius.
+        public static let menuBarChipRadius: CGFloat = 6
+        /// The menu-bar glyph size.
+        public static let menuBarGlyph: CGFloat = 13
+        /// Where the ambient glow starts.
+        public static let ambientGlowStart: CGFloat = 12
+        /// Where the ambient glow ends.
+        public static let ambientGlowEnd: CGFloat = 340
+        /// An option card's pressed scale.
+        public static let optionCardPressScale: CGFloat = 0.98
+    }
+
+    /// A chat voice note bubble.
+    public enum VoiceNote {
+        /// The play disc diameter.
+        public static let playDisc: CGFloat = 36
+        /// One waveform bar width.
+        public static let waveformBar: CGFloat = 3
+        /// Waveform bar amplitude cap.
+        public static let waveformAmplitude: CGFloat = 18
+        /// Bars drawn per second of audio.
+        public static let barsPerSecond: Int = 2
+        /// Minimum bar count in the bubble.
+        public static let minBars: Int = 12
+        /// Maximum bar count in the bubble.
+        public static let maxBars: Int = 28
+    }
+
+    /// The dictation level bars in the microphone disc.
+    public enum VoiceMark {
+        /// One level bar width.
+        public static let bar: CGFloat = 2.6
+        /// Divisor for bar spacing from disc size.
+        public static let spacingDivisor: CGFloat = 4.8
+    }
+
+    /// The dictation microphone control.
+    public enum Dictation {
+        /// Minimum card disc diameter.
+        public static let cardDiscMin: CGFloat = 38
+        /// Stop glyph size on the card disc.
+        public static let cardStopGlyph: CGFloat = 15
+        /// Mic glyph size on the card disc.
+        public static let cardMicGlyph: CGFloat = 21
+        /// Mic glyph size in the field.
+        public static let fieldMicGlyph: CGFloat = 18
+        /// Scale while held.
+        public static let holdScale: CGFloat = 1.12
+        /// Scale when dismissed.
+        public static let goneScale: CGFloat = 0.6
+        /// Extra flight distance when sent.
+        public static let sendFlightExtra: CGFloat = 24
+        /// Lift of the hold hint.
+        public static let holdHintLift: CGFloat = 18
+    }
+
+    /// Pictures block face sizes.
+    public enum Pictures {
+        /// The leading face diameter.
+        public static let leadFace: CGFloat = 72
+        /// A secondary face diameter.
+        public static let face: CGFloat = 56
+    }
+
+    /// Ask-field attachment tiles.
+    public enum Attachment {
+        /// Thumbnail size multiplier.
+        nonisolated public static let thumbMultiplier: CGFloat = 3
+        /// Sent image width multiplier.
+        public static let sentImageMultiplier: CGFloat = 1.4
+        /// Sent thumb multiplier.
+        public static let sentThumbMultiplier: CGFloat = 4
+        /// Sent file tile max multiplier.
+        public static let sentFileMaxMultiplier: CGFloat = 2.5
+        /// File glyph size.
+        public static let fileGlyph: CGFloat = 20
+    }
+
+    /// The thinking dots beside "Thinking…".
+    public enum Thinking {
+        /// One thinking dot diameter.
+        public static let dot: CGFloat = 4
+        /// Spacing scale between dots.
+        public static let spacingScale: CGFloat = 0.8
+    }
+
+    /// An unknown host's mark on a link card.
+    public static let linkHostMarkRadius: CGFloat = disc / 4
+}

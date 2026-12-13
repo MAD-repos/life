@@ -1,0 +1,167 @@
+{
+  "agents": [
+    {
+      "amber": [],
+      "doing": null,
+      "effort": "medium",
+      "eta": null,
+      "health": {
+        "verdict": "fine",
+        "why": []
+      },
+      "id": "agt_000000000001",
+      "lastTurn": {
+        "cause": "start",
+        "endedAt": null,
+        "outcome": null,
+        "startedAt": "2026-10-13T09:00:00.000Z"
+      },
+      "link": "https://agents.example.test/s/1",
+      "model": "model-one",
+      "notes": "Gran's watch: the shop quotes by Friday.",
+      "notStarted": null,
+      "outcome": null,
+      "role": null,
+      "runtime": "claude",
+      "sessionOpenIn": null,
+      "sessionOpenSince": null,
+      "status": "running",
+      "statusSince": "2026-10-13T09:00:00.000Z",
+      "title": "Get Gran's watch mended",
+      "wait": null,
+      "wakesOn": [],
+      "matter": {
+        "id": "matter_aaaaaaaaaaaa",
+        "name": "Mend Gran's watch",
+        "status": "moving"
+      },
+      "spending": {
+        "estimatedListPriceCost": {
+          "amount": 0,
+          "basis": "estimatedListPriceCost",
+          "currency": "USD"
+        },
+        "hasCompleteCostData": true,
+        "tokens": 0,
+        "provider": "claude",
+        "since": null
+      }
+    },
+    {
+      "amber": [],
+      "doing": null,
+      "effort": "medium",
+      "eta": null,
+      "health": {
+        "verdict": "attention",
+        "why": [
+          "Open in your Claude app since 09:02: its wakes wait until you close it there."
+        ]
+      },
+      "id": "agt_000000000002",
+      "lastTurn": {
+        "cause": "start",
+        "endedAt": null,
+        "outcome": null,
+        "startedAt": "2026-10-13T09:00:00.000Z"
+      },
+      "link": null,
+      "model": null,
+      "notes": "Gran's watch: the shop quotes by Friday.",
+      "notStarted": null,
+      "outcome": null,
+      "role": null,
+      "runtime": "claude",
+      "sessionOpenIn": null,
+      "sessionOpenSince": null,
+      "status": "waiting",
+      "statusSince": "2026-10-14T09:00:00.000Z",
+      "title": "Get Gran's watch mended",
+      "wait": {
+        "isDefault": false,
+        "reason": "his answer",
+        "until": "2026-10-16T09:00:00.000Z"
+      },
+      "wakesOn": [
+        {
+          "calls": true,
+          "kind": "message",
+          "party": {
+            "kind": "person",
+            "line": "Your grandmother",
+            "name": "Gran",
+            "picture": {
+              "id": "00000000000000000000000000000a02"
+            },
+            "ref": "person:gran"
+          },
+          "personAsWritten": "Gran"
+        },
+        {
+          "apps": ["whatsapp"],
+          "calls": true,
+          "chat": {
+            "app": "whatsapp",
+            "group": true,
+            "name": "Shop fit-out"
+          },
+          "kind": "message"
+        },
+        {
+          "broken": "unknown_person",
+          "calls": true,
+          "kind": "message",
+          "personAsWritten": "Kit"
+        },
+        {
+          "calls": false,
+          "fromHim": true,
+          "kind": "message",
+          "words": "quote"
+        },
+        {
+          "above": 100,
+          "kind": "payments",
+          "quantity": "eur_out",
+          "words": "shop"
+        },
+        {
+          "kind": "places",
+          "near": {
+            "latitude": 10.5,
+            "longitude": 20.5,
+            "radius_m": 100
+          }
+        },
+        {
+          "deadline": "2026-10-15T09:00:00.000Z",
+          "requestForOwner": "dec_000000000001",
+          "kind": "answer",
+          "question": "Book the shop?"
+        },
+        {
+          "kind": "wide_net"
+        }
+      ],
+      "matter": null,
+      "spending": {
+        "estimatedListPriceCost": {
+          "amount": 0,
+          "basis": "estimatedListPriceCost",
+          "currency": "USD"
+        },
+        "hasCompleteCostData": true,
+        "tokens": 0,
+        "provider": "claude",
+        "since": null
+      }
+    }
+  ],
+  "agentService": "ok",
+  "health": {
+    "verdict": "broken",
+    "why": ["No caretaker: your complaints have no one to fix them."]
+  },
+  "helper": "running",
+  "version": "24d0258e507f90f9"
+}

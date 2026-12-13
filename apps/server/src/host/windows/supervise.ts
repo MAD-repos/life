@@ -1,14 +1,18 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MIN } from "../../core/clock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { APP_MACHINE_DIR, SETUP_PAGE_FILE, WINDOWS } from "../../core/platform";
-import { rereadSettings, settings } from "../../core/settings";
-import { appAnswer } from "../app-answer";
-import { integrationsNow } from "../integrations";
-import { NIGHTLY_EVERY_MINUTES, RESTART_AFTER_SECONDS } from "../supervised";
-import { readVoiceServerFingerprint } from "../voice";
+import { integrationsNow } from "../integrations/integrations";
 import {
-  type Child,
+  NIGHTLY_EVERY_MINUTES,
+  RESTART_AFTER_SECONDS,
+} from "../processes/supervised";
+import { readVoiceServerFingerprint } from "../processes/voice";
+import { appAnswer } from "../status/app-answer";
+import type { Child } from "./children";
+import {
   onLines,
   openInBrowser,
   runHelper,
@@ -17,14 +21,9 @@ import {
 } from "./children";
 import { supervisorJob } from "./job-object";
 import { removeRunKey, writeRunKey } from "./launch-at-login";
-import { type SetupServer, serveSetup } from "./setup-server";
-import {
-  clickOf,
-  type TrayClick,
-  type TrayMenu,
-  trayMenuOf,
-  trayMessageOf,
-} from "./tray";
+import { serveSetup } from "./setup-server";
+import type { TrayClick, TrayMenu } from "./tray";
+import { clickOf, trayMenuOf, trayMessageOf } from "./tray";
 import trayIcon from "./tray.ico" with { type: "file" };
 import trayScript from "./tray.ps1" with { type: "file" };
 import trayBrokenIcon from "./tray-broken.ico" with { type: "file" };
@@ -34,6 +33,10 @@ import { updateLoopOf } from "./update";
 // children (its Mac twin is Life.app's Supervisor.swift), runs the nightly on its interval, and shows the tray
 // (`tray.ps1`: the Mac's menu bar here). Windows-only: nothing but the CLI entry imports this folder.
 
+const reportSupervisorError = (error: unknown): void => {
+  log("run.error", { ...errorOf(error), step: "supervisor" });
+};
+
 /** Where PowerShell reads its script and icons from: Life's own folder, beside the supervisor's other files, never the source tree. */
 const TRAY_DIR = join(APP_MACHINE_DIR, "tray");
 
@@ -42,7 +45,9 @@ export const QUIT_WAITS_FOR_NIGHTLY_MS = 30 * MIN;
 
 /** `life app`'s answer as the supervisor needs it: what to keep running, and how often to run the nightly and restart a child. */
 export interface SupervisorAnswer {
+  gatewayFingerprint?: string;
   nightlyEveryMinutes: number;
+  openAtLogin?: boolean;
   /** No phone paired yet: setup's page opens by itself, as the Mac's window does. */
   phonePaired: boolean;
   restartAfterSeconds: number;
@@ -55,6 +60,7 @@ export interface SupervisorAnswer {
 export interface SupervisorMachine {
   /** `life app`'s answer, read in process (`appAnswer`). */
   app: () => Promise<SupervisorAnswer>;
+  applyOpenAtLogin?: (on: boolean) => void;
   /** Effective launch fingerprints by child name (e.g. `"voice run server"`): a change restarts that child. */
   fingerprints?: () => Promise<Partial<Record<string, string>>>;
   /** The tray's menu: the integrations now (`trayMenuOf`). */
@@ -84,7 +90,15 @@ export function supervisorOf(machine: SupervisorMachine) {
   let queue: Promise<unknown> = Promise.resolve();
   /** Quit began: no read of `life app` starts anything again. */
   let isQuitting = false;
+  let appliedLogin: boolean | undefined;
 
+  const applyLogin = (on: boolean) => {
+    if (appliedLogin === on) {
+      return;
+    }
+    machine.applyOpenAtLogin?.(on);
+    appliedLogin = on;
+  };
   const nameOf = (args: string[]) => args.join(" ");
 
   /** Starts `args` as `name`, and again `restartAfterSeconds` after it stops, while it is still wanted. */
@@ -113,16 +127,24 @@ export function supervisorOf(machine: SupervisorMachine) {
     return next !== undefined && prev !== undefined && next !== prev;
   };
 
+  async function readSupervisorFingerprints(
+    next: SupervisorAnswer
+  ): Promise<Partial<Record<string, string>>> {
+    return {
+      ...(next.gatewayFingerprint ? { gateway: next.gatewayFingerprint } : {}),
+      ...((await machine.fingerprints?.()) ?? {}),
+    };
+  }
+
   /** The set of children as `life app` answers it now: what went is stopped, what changed config is restarted, what came is started. */
   async function reconcileNow(): Promise<SupervisorAnswer> {
-    // Setup commands run in separate processes: always reread settings inside the serialized turn.
-    rereadSettings();
     const next = await machine.app();
-    const nextFingerprints = (await machine.fingerprints?.()) ?? {};
+    const nextFingerprints = await readSupervisorFingerprints(next);
     // A read that was under way when Quit began: what it answers is no longer wanted.
     if (isQuitting) {
       return answer;
     }
+    applyLogin(next.openAtLogin !== false);
     answer = next;
     wanted = new Map(
       (answer.started ? answer.supervised : []).map((args) => [
@@ -154,7 +176,8 @@ export function supervisorOf(machine: SupervisorMachine) {
   /** Serializes concurrent reconciles (`minute` and setup mutations) so an older read never overwrites a newer one. */
   function reconcile(): Promise<SupervisorAnswer> {
     const run = queue.then(reconcileNow, reconcileNow);
-    queue = run.catch(() => undefined);
+    // The caller observes its rejection; the next reconcile handles either completion above.
+    queue = run;
     return run;
   }
 
@@ -255,7 +278,7 @@ export function quitOf(steps: QuitSteps) {
     steps.hideTray();
     steps
       .stopChildren()
-      .catch(() => undefined)
+      .catch(reportSupervisorError)
       .then(() => {
         steps.release();
         steps.exit();
@@ -297,12 +320,9 @@ function writeTrayFiles() {
   }
 }
 
-/** The page this supervisor serves: setup's window, until it is quit (`serveSetup`). */
-let page: SetupServer | undefined;
-
-/** Shows setup's page at `step` in his browser; which step it lands on is the page's own business when none is asked. */
-function openSetup(step?: string) {
-  page?.open(step);
+/** Pairing has its own destination even before setup finishes. */
+export function trayStepOf(click: Exclude<TrayClick, "quit">) {
+  return click === "pair-an-app" ? "pair" : undefined;
 }
 
 /** The tray's clicks, one JSON line each on its stdout, handed to `onClick`. */
@@ -339,19 +359,20 @@ export async function superviseCommand(): Promise<number> {
   // Never before the check above: a second start would overwrite the files the running tray reads.
   writeTrayFiles();
   mkdirSync(APP_MACHINE_DIR, { recursive: true });
-  // Life starts at login unless his `openAtLogin` is off: its own path, rewritten every start (an update moves it).
-  if (settings().openAtLogin === false) {
-    removeRunKey();
-  } else {
-    writeRunKey();
-  }
   let reconcileOnMutate = () => undefined;
   // Setup's page, on a port of the system's choosing, its key in the address's fragment.
-  page = serveSetup(runHelper, () => reconcileOnMutate());
+  const page = serveSetup(runHelper, () => reconcileOnMutate());
   writeFileSync(SETUP_PAGE_FILE, page.url);
 
   const supervisor = supervisorOf({
     app: () => Promise.resolve(appAnswer()),
+    applyOpenAtLogin: (on) => {
+      if (on) {
+        writeRunKey();
+      } else {
+        removeRunKey();
+      }
+    },
     fingerprints: async () => {
       const voice = await readVoiceServerFingerprint();
       return voice ? { "voice run server": voice } : {};
@@ -362,7 +383,7 @@ export async function superviseCommand(): Promise<number> {
     wait: (ms) => Bun.sleep(ms),
   });
   reconcileOnMutate = () => {
-    supervisor.reconcile().catch(() => undefined);
+    supervisor.reconcile().catch(reportSupervisorError);
   };
 
   const tray = Bun.spawn(
@@ -396,7 +417,7 @@ export async function superviseCommand(): Promise<number> {
       tray.kill();
     },
     release: () => {
-      page?.close();
+      page.close();
       rmSync(SETUP_PAGE_FILE, { force: true });
     },
     stopChildren: () => supervisor.stop(),
@@ -406,17 +427,14 @@ export async function superviseCommand(): Promise<number> {
     if (click === "quit") {
       quit();
     } else {
-      // The phone step only once Life is started: before it, the page's own step is the right one.
-      openSetup(supervisor.latestAnswer().started ? "phone" : undefined);
+      page.open(trayStepOf(click));
     }
   });
 
   // Setup's page by itself while Life isn't set up or no phone is paired, as the Mac's window opens.
-  // Setup's `init` runs in its own process: read the settings it changed, not this process's first read.
-  rereadSettings();
   const first = await supervisor.reconcile();
   if (!(first.started && first.phonePaired)) {
-    openSetup(first.started ? "phone" : undefined);
+    page.open(first.started ? "pair" : undefined);
   }
   tell(await supervisor.menu());
   supervisor.nightly();
@@ -434,7 +452,7 @@ export async function superviseCommand(): Promise<number> {
       .minute()
       .then(() => supervisor.menu())
       .then(tell)
-      .catch(() => undefined);
+      .catch(reportSupervisorError);
     updates.tick();
   }, MIN);
 

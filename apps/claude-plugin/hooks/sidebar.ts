@@ -1,11 +1,9 @@
-// Files Life's agent sessions in his Claude app's sidebar: every session titled "Agent: …" (the desk's titles,
-// `desk/agent-turns/settle-agent-turn.ts`) goes into the "Life Agents" section, made when it is missing (his ask of 26 Nov 2026). Only the
+// Files Life's agent sessions in his Claude app's sidebar: every session titled "Agent: …" (the agent service's titles,
+// `agent-service/agent-turns/settle-agent-turn.ts`) goes into the "Life Agents" section, made when it is missing (his ask of 26 Nov 2026). Only the
 // Claude app serves the sidebar's tools (`ccd_sidebar`, `ccd_session_mgmt`); anywhere else the first call fails and
 // nothing happens. The app's tools give no way to order sections, so a new one sits where the app puts it.
 
-/** The sidebar section his agents sit in: the server's `AGENTS_GROUP` (`host/claude-app-listing.ts`), which reads it. */
-export const AGENTS_SECTION = "Life Agents";
-const AGENT_TITLE = "Agent: ";
+import { AGENT_TITLE, AGENTS_SECTION } from "../agent-tool-wire";
 
 /** `$.mcp.call` as the module gets it: a tool's result as MCP returns it. */
 export type McpCall = (
@@ -26,7 +24,7 @@ interface Session {
 }
 
 /** A tool's answer, the JSON in its first text block; a refusal throws. */
-async function jsonOf<T>(
+async function readMcpToolJson<T>(
   call: McpCall,
   server: string,
   tool: string,
@@ -46,13 +44,13 @@ const sectionIdOf = (sections: Section[]) =>
 /** Moves every agent session not yet in the Life Agents section into it, making the section first if missing. */
 export async function fileAgentSessions(call: McpCall) {
   const listSections = () =>
-    jsonOf<Section[]>(call, "ccd_sidebar", "list_sections");
+    readMcpToolJson<Section[]>(call, "ccd_sidebar", "list_sections");
   let id = sectionIdOf(await listSections());
   const [others, self] = await Promise.all([
-    jsonOf<Session[]>(call, "ccd_session_mgmt", "list_sessions", {
+    readMcpToolJson<Session[]>(call, "ccd_session_mgmt", "list_sessions", {
       limit: 100,
     }),
-    jsonOf<Session>(call, "ccd_session_mgmt", "get_session", {
+    readMcpToolJson<Session>(call, "ccd_session_mgmt", "get_session", {
       session_id: "self",
     }),
   ]);

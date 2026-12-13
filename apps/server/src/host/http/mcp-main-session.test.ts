@@ -1,14 +1,14 @@
 import { afterAll, expect, test } from "bun:test";
 import { setSettings } from "../../core/settings";
-import type { MainSessionLine } from "../../records/main-session-wire";
-import { localKey } from "./local-key";
-import { askDesk } from "./tools/agent-tools";
+import type { MainSessionLine } from "../../wire/main-session-wire";
+import { localKey } from "../connector/local-key";
+import { askLifeMainSession } from "./tools/agent-tools";
 
-// `ask_main_session`'s relay against a made-up desk on a port of its own (never the live door): the key it shows, each
-// streamed line reported, the answer returned, presence (or Stop, or a reaction) as JSON, a desk gone or silent answering an error.
+// `ask_life`'s relay against a made-up agent service on a port of its own (never the live agent tool server): the key it shows, each
+// streamed line reported, the answer returned, presence (or Stop, or a reaction) as JSON, an agent service gone or silent answering an error.
 
 const asks: unknown[] = [];
-const desk = Bun.serve({
+const agentService = Bun.serve({
   async fetch(req) {
     if (req.headers.get("authorization") !== `Bearer ${localKey()}`) {
       return new Response("local only", { status: 401 });
@@ -51,16 +51,16 @@ const desk = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
 });
-const url = `http://127.0.0.1:${desk.port}/main-session`;
-setSettings({ desk: { runtimes: {} } });
+const url = `http://127.0.0.1:${agentService.port}/main-session`;
+setSettings({ agentService: { runtimes: {} } });
 afterAll(() => {
-  desk.stop(true);
-  setSettings({ desk: null });
+  agentService.stop(true);
+  setSettings({ agentService: null });
 });
 
-test("his words go to the desk with his key and screen; each streamed line is reported, and the call ends on the answer", async () => {
+test("his words go to the agent service with his key and screen; each streamed line is reported, and the call ends on the answer", async () => {
   const reported: MainSessionLine[] = [];
-  const answer = await askDesk(
+  const answer = await askLifeMainSession(
     { key: "tap-1", screen: { tab: "inbox" }, words: "Where is my passport?" },
     (l) => reported.push(l),
     url
@@ -74,34 +74,43 @@ test("his words go to the desk with his key and screen; each streamed line is re
   });
 });
 
-test("keyed Stop relays { key, stop: true } to the desk and returns { done: true }", async () => {
+test("keyed Stop relays { key, stop: true } to the agent service and returns { done: true }", async () => {
   expect(
-    await askDesk({ key: "tap-2", stop: true }, () => undefined, url)
+    await askLifeMainSession({ key: "tap-2", stop: true }, () => undefined, url)
   ).toEqual({ done: true });
   expect(asks.at(-1)).toEqual({ key: "tap-2", stop: true });
 });
 
-test("no words is his presence; a desk that is off, ends with no answer, or is gone, answers an error", async () => {
-  expect(await askDesk({}, () => undefined, url)).toEqual({ done: true });
-  expect(await askDesk({ words: "silent" }, () => undefined, url)).toEqual({
-    code: "desk_unreachable",
-    kind: "error",
-    what: "Life's desk ended with no answer.",
+test("no words is his presence; an agent service that is off, ends with no answer, or is gone, answers an error", async () => {
+  expect(await askLifeMainSession({}, () => undefined, url)).toEqual({
+    done: true,
   });
-  const gone = await askDesk(
+  expect(
+    await askLifeMainSession({ words: "silent" }, () => undefined, url)
+  ).toEqual({
+    code: "agent_service_unreachable",
+    kind: "error",
+    what: "Life’s agent service ended with no answer.",
+  });
+  const gone = await askLifeMainSession(
     { words: "Hello" },
     () => undefined,
     "http://127.0.0.1:9/main-session"
   );
-  expect(gone).toMatchObject({ code: "desk_unreachable", kind: "error" });
-  expect((gone as { what: string }).what).toStartWith(
-    "Life's desk can't be reached"
-  );
-  setSettings({ desk: null });
-  expect(await askDesk({ words: "Hello" }, () => undefined, url)).toEqual({
-    code: "desk_off",
+  expect(gone).toMatchObject({
+    code: "agent_service_unreachable",
     kind: "error",
-    what: "Desk is off (settings: desk)",
   });
-  setSettings({ desk: { runtimes: {} } });
+  expect((gone as { what: string }).what).toStartWith(
+    "Life’s agent service can't be reached"
+  );
+  setSettings({ agentService: null });
+  expect(
+    await askLifeMainSession({ words: "Hello" }, () => undefined, url)
+  ).toEqual({
+    code: "agent_service_off",
+    kind: "error",
+    what: "Run agents is off (settings: agentService)",
+  });
+  setSettings({ agentService: { runtimes: {} } });
 });

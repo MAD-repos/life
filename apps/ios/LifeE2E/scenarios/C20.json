@@ -1,0 +1,24 @@
+{
+  "name": "How am I doing",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/rate.json"
+      }
+    }
+  ],
+  "answers": [
+    {
+      "ref": "dec_000000000001",
+      "options": [],
+      "then": "wire/life/answer_request_for_owner_rated.json"
+    }
+  ],
+  "items": [
+    "dec_000000000001"
+  ],
+  "text": "Sam asked about the hedge:"
+}

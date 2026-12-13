@@ -1,5 +1,6 @@
+import { sliceWellFormedOf } from "./clip-words";
 // A session's exchanges as its runtime's own file holds them (Claude's transcript, Codex's rollout, pi's session file),
-// read by code for a move's delta (`moveDeltaOf`, `desk/moves/moved-lines.ts`; after Cindy's delta handoff): what the session was told, what
+// read by code for a move's delta (`moveDeltaOf`, `agent-service/moves/moved-lines.ts`; after Cindy's delta handoff): what the session was told, what
 // its model said and each tool it called, with when. No model reads or summarizes them here.
 
 /**
@@ -32,7 +33,7 @@ type Parsed = (Exchange & { id?: string }) | ToolResult;
 const EXCHANGE_MAX = 600;
 
 const cut = (s: string) =>
-  s.length > EXCHANGE_MAX ? `${s.slice(0, EXCHANGE_MAX)}…` : s;
+  s.length > EXCHANGE_MAX ? `${sliceWellFormedOf(s, EXCHANGE_MAX)}…` : s;
 
 const parsed = (line: string): Record<string, unknown> | undefined => {
   try {
@@ -393,6 +394,7 @@ function codexToolOf(at: unknown, p: CodexItem): Parsed[] | undefined {
     const failed = resultTextOf(p.output).startsWith("Script failed");
     return resultOf(p.call_id, p.output, failed || undefined);
   }
+  return undefined;
 }
 
 /** Codex's rollout lines: its `response_item` messages (the developer's skipped), tool calls and their outputs (`codexToolOf`). */

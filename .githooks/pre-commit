@@ -1,0 +1,26 @@
+#!/bin/sh
+# Fast staged-files-only auto-fix: formatting, import order, `import type`, and Swift formatting.
+# Skips files with unstaged working-tree edits so partial staging or disk deletions are never clobbered.
+# Set LIFE_NO_AUTOFIX=1 to skip.
+[ "${LIFE_NO_AUTOFIX:-0}" = "1" ] && exit 0
+
+cd "$(git rev-parse --show-toplevel)" || exit 0
+staged=$(git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR |
+  while IFS= read -r f; do git diff --quiet -- "$f" && printf '%s\n' "$f"; done)
+[ -z "$staged" ] && exit 0
+
+ts_files=$(printf '%s\n' "$staged" | grep -E '\.(tsx?|json)$' || true)
+if [ -n "$ts_files" ] && [ -x ./node_modules/.bin/biome ]; then
+  printf '%s\n' "$ts_files" | tr '\n' '\0' | xargs -0 ./node_modules/.bin/biome check --write --only=assist/source/organizeImports --only=style/useImportType >/dev/null 2>&1 || true
+  printf '%s\n' "$ts_files" | tr '\n' '\0' | xargs -0 ./node_modules/.bin/biome format --write >/dev/null 2>&1 || true
+  printf '%s\n' "$ts_files" | tr '\n' '\0' | xargs -0 git add --
+fi
+
+swift_files=$(printf '%s\n' "$staged" | grep -E '\.swift$' || true)
+if [ -n "$swift_files" ]; then
+  if command -v swift >/dev/null 2>&1; then
+    printf '%s\n' "$swift_files" | tr '\n' '\0' | xargs -0 swift format --in-place >/dev/null 2>&1 || true
+  fi
+  # File-local SwiftLint fixes can seal a base class or hide members used by other files. Lint in the gate.
+  printf '%s\n' "$swift_files" | tr '\n' '\0' | xargs -0 git add --
+fi

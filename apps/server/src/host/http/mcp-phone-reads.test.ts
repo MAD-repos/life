@@ -1,11 +1,10 @@
 import { expect, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readChangeStamp, writeJson } from "../../core/files";
+import { readChangeStamp } from "../../core/file-stamp";
+import { writeJson } from "../../core/files";
 import { setSettings } from "../../core/settings";
-import { MATTER_LOG } from "../../memory/memory-files";
-import { withNetworkIdentity } from "../../memory/network-identity";
-import { PERSON_PICTURES, pictureFileOf } from "../../memory/party";
+import { PERSON_PICTURES, pictureFileOf } from "../../memory/identity/party";
 import {
   MATTER_SITUATION_PROMPT,
   matterSituationPath,
@@ -13,7 +12,9 @@ import {
   PROJECT_SITUATIONS,
   projectSituationPath,
   promptNameNow,
-} from "../../memory/situation-parts";
+} from "../../memory/pages/situation-parts";
+import { withNetworkIdentity } from "../../memory/people/network-identity";
+import { MATTER_LOG } from "../../memory/store/memory-paths";
 import {
   GRAN_PICTURE,
   kitOnWhatsapp,
@@ -24,18 +25,20 @@ import {
 } from "../../test-data/connector/mcp-phone-reads-fixture";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
-import { seedMatters } from "../../test-data/test-matters";
-import type { WakeLine } from "../registered-agents";
+import { seedMatterEvents } from "../../test-data/test-matters";
+import type { WakeLine } from "../agents/registered-agents";
 
 // The phone's reads, as real answers (`wire-fixture.ts`).
 
-test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_agents and read_person_pictures answer what Kit's models decode", async () => {
-  const checks = await import("../../memory/decisions/decisions");
-  const who = await import("../../memory/who");
+test("the phone's reads: read_pending_owner_requests, read_matters, read_matter, read_registered_agents and read_people_and_organization_pictures answer what Kit's models decode", async () => {
+  const requestsForOwner = await import(
+    "../../memory/owner-requests/owner-request-model"
+  );
+  const who = await import("../../memory/people/read-people");
   const book = await import("../../memory/matters/matters");
-  const icons = await import("../../memory/icon-picks");
-  const items = await import("../../memory/read-open-items");
-  const agents = await import("../registered-agents");
+  const icons = await import("../../memory/ledger/icon-picks");
+  const items = await import("../../memory/reads/read-open-items");
+  const agents = await import("../agents/registered-agents");
   // On: the transfer's look is a payment's (`doneSeenByOf`).
   setSettings({ payments: { backend: "money" } });
   const agent = {
@@ -113,9 +116,9 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
       },
       {
         deadline: "2026-10-15T09:00:00.000Z",
-        decision: "dec_000000000001",
         kind: "answer",
         question: "Book the shop?",
+        requestForOwner: "dec_000000000001",
       },
       { kind: "wide_net" },
     ] as WakeLine[],
@@ -142,8 +145,8 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
   };
   const view = (over: object) => ({
     areas: [],
+    lifecycle: "open",
     lone: false,
-    open: true,
     openSteps: [],
     owedTo: [],
     projects: [],
@@ -152,23 +155,25 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
     ...over,
   });
   const spies = [
-    // Every kind of check, as Life's own builders make them over made-up records (`decisionsOf`), never by hand.
-    spyOn(checks, "decisionsAndKeyNow").mockImplementation(async () => ({
-      // As the inbox shows them (`inboxDecisionsOf`: push ids, urgency), under a made-up key.
-      checks: checks.inboxDecisionsOf(
-        checks.decisionsOf(madeUpInbox).map((c) =>
-          // Kit's guess, as its newest WhatsApp chat shows it (`networkIdentityOf` over a made-up chat-day).
-          withNetworkIdentity(c, kitOnWhatsapp, {
-            nameOf: () => "Dana",
-            partyOf: madeUpPartyOf,
-            resolve: madeUpBase.people.resolve,
-          })
+    // Every kind of check, as Life's own builders make them over made-up records (`requestsForOwnerOf`), never by hand.
+    spyOn(requestsForOwner, "ownerRequestsAndKeyNow").mockImplementation(
+      async () => ({
+        // As the inbox shows them (`inboxRequestsForOwnerOf`: push ids, urgency), under a made-up key.
+        requestsForOwner: requestsForOwner.inboxRequestsForOwnerOf(
+          requestsForOwner.requestsForOwnerOf(madeUpInbox).map((c) =>
+            // Kit's guess, as its newest WhatsApp chat shows it (`networkIdentityOf` over a made-up chat-day).
+            withNetworkIdentity(c, kitOnWhatsapp, {
+              nameOf: () => "Dana",
+              partyOf: madeUpPartyOf,
+              resolve: madeUpBase.people.resolve,
+            })
+          ),
+          "0".repeat(64)
         ),
-        "0".repeat(64)
-      ),
-      // The key moves with the project situations, as the real one does (`CHECKS_READ`).
-      key: `the phone's reads ${readChangeStamp([PROJECT_SITUATIONS])}`,
-    })),
+        // The key moves with the project situations, as the real one does (`CHECKS_READ`).
+        key: `the phone's reads ${readChangeStamp([PROJECT_SITUATIONS])}`,
+      })
+    ),
     spyOn(who, "readPeople").mockResolvedValue({
       isGuess: () => false,
       isKnownToHim: () => true,
@@ -236,7 +241,6 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
           waitsOn: "the shop",
         },
         owedTo: ["person:gran"],
-        ownerIcon: "tools",
         projects: ["shop-fit-out"],
         status: "moving",
         steps,
@@ -265,8 +269,8 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
       // Closed: his Drop ended it; and one a link ended, probably done until his word.
       view({
         id: "matter_dddddddddddd",
+        lifecycle: "closed",
         name: "Return the old drill",
-        open: false,
         projects: ["old-shop"],
         status: "done",
         steps: [
@@ -288,9 +292,9 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
       }),
       view({
         id: "matter_eeeeeeeeeeee",
+        lifecycle: "closing",
         name: "Fix the gate",
-        open: false,
-        status: "probably_done",
+        status: "closing",
         steps: [
           {
             ...step(
@@ -329,7 +333,7 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
         },
         { ...waiting, matter: null },
       ],
-      desk: "ok",
+      agentService: "ok",
       health: {
         verdict: "broken",
         why: ["No caretaker: your complaints have no one to fix them."],
@@ -375,25 +379,31 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
       expect(json.result.isError, JSON.stringify(json.result)).toBe(false);
       return json.result.content[0].text as string;
     };
-    const inbox = await read("read_inbox");
-    expectWire("read_inbox", inbox);
+    const inbox = await read("read_pending_owner_requests");
+    expectWire("read_pending_owner_requests", inbox);
     const zone = spyOn(
-      await import("../../memory/zones"),
+      await import("../../memory/time/zone-store"),
       "readEventZone"
     ).mockReturnValue("Asia/Bangkok");
     try {
       const refreshed = JSON.parse(
-        await read("read_inbox", { ifNot: JSON.parse(inbox).version })
+        await read("read_pending_owner_requests", {
+          ifNot: JSON.parse(inbox).version,
+        })
       );
       expect(refreshed.version).not.toBe(JSON.parse(inbox).version);
       expect(
-        refreshed.decisions.find((c: { group: string }) => c.group === "voice")
-          .clips[0].timeZone
+        refreshed.requestsForOwner.find(
+          (c: { group: string }) => c.group === "voice"
+        ).clips[0].timeZone
       ).toBe("Asia/Bangkok");
     } finally {
       zone.mockRestore();
     }
-    const shown = JSON.parse(inbox).decisions as Record<string, unknown>[];
+    const shown = JSON.parse(inbox).requestsForOwner as Record<
+      string,
+      unknown
+    >[];
     expect(
       shown.find((c) => c.group === "contacts card")?.contactsCard
     ).toEqual({ handles: ["+33600000009"], name: "Lou" });
@@ -406,6 +416,13 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
       name: "Kit",
       network: "WhatsApp",
     });
+    // bubbles-card-shown-whole: every bubble, never a joined `text`.
+    const bubbled = shown.find((c) => c.ref === "dec_000000000004")?.draft;
+    expect(bubbled).toMatchObject({
+      bubbles: ["Bien reçu", "Je signe ce soir"],
+      translations: ["Got it", "I'll sign tonight"],
+    });
+    expect(bubbled).not.toHaveProperty("text");
     // "Wrong…" shows on Life's own cards alone, by their cause; a nested confirm's is its twin's at the top.
     const ownCards = shown.filter((c) => c.misread);
     expect(ownCards.length).toBeGreaterThan(0);
@@ -422,7 +439,7 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
     const rows: { icon?: object; name: string }[] = JSON.parse(matters).matters;
     expect(Object.fromEntries(rows.map((m) => [m.name, m.icon]))).toEqual({
       "Frame Gran's photo": undefined,
-      "Mend Gran's watch": { by: "owner", key: "tools" },
+      "Mend Gran's watch": undefined,
       "Renew the lease": { by: "life", key: "key" },
     });
     // The open read adds the quiet ones, last; the closed read lists the ended ones, newest ended first, paged back.
@@ -445,7 +462,7 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
         ]
       )
     ).toEqual([
-      ["Fix the gate", "probably_done", "2026-10-06T10:00:00.000Z"],
+      ["Fix the gate", "closing", "2026-10-06T10:00:00.000Z"],
       ["Return the old drill", "dropped", "2026-10-03T10:00:00.000Z"],
     ]);
     expect(
@@ -533,40 +550,21 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
       subject: "matter_aaaaaaaaaaaa",
     });
     // Stored, so its read carries the v2 fields too (#2443: `lifecycle`, `control`, `mode`, `watch`, `work`, `history`).
-    seedMatters([
+    seedMatterEvents([
       {
-        areas: [],
         at: "2026-10-12T10:00:00.000Z",
-        deadline: null,
-        delivery: "offer",
-        evidence: "strong",
-        feedback: null,
         goal: "Gran has her watch back",
         id: "matter_aaaaaaaaaaaa",
-        impact: "medium",
-        materialChange: "none",
         matterKey: "matter_aaaaaaaaaaaa",
         nextLook: "2026-10-17T09:00:00.000Z",
-        notifiedAt: null,
-        notifiedDeadline: null,
-        notifiedVersions: null,
-        people: [],
-        policyHash: "0123456789abcdef",
-        projects: [],
-        rev: 1,
-        schemaVersion: 1,
-        snoozedUntil: null,
-        sources: [
-          { at: "2026-10-02T10:00:00.000Z", sourceRef: "msg:whatsapp|g1" },
-        ],
-        state: "open",
-        steps: [],
+        primary: { at: "2026-10-02T10:00:00.000Z", ref: "msg:whatsapp|g1" },
         title: "Mend Gran's watch",
-        unknowns: [],
-        wait: {
-          events: [{ from_me: false, person: "person:test-shop" }],
+        watch: {
+          ends: false,
           expects: "The shop's quote",
           since: "2026-10-12T10:00:00.000Z",
+          triggers: [{ from_me: false, person: "person:test-shop" }],
+          until: "2026-10-17T09:00:00.000Z",
         },
       },
     ]);
@@ -587,8 +585,8 @@ test("the phone's reads: read_inbox, read_matters, read_matter, read_registered_
       new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
     );
     expectWire(
-      "read_person_pictures",
-      await read("read_person_pictures", {
+      "read_people_and_organization_pictures",
+      await read("read_people_and_organization_pictures", {
         ids: [GRAN_PICTURE, ROBIN_PICTURE],
       })
     );

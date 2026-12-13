@@ -1,0 +1,27 @@
+{
+  "codeSha256": "3a048cfb7a3d355f27587d61f1cbd83436d344188b1f70b045e61d27c37173fe",
+  "engine": "codex",
+  "file": "caretaker-brief.v2.md",
+  "mode": "live",
+  "model": "gpt-6.3-astra",
+  "outcomes": [
+    {
+      "id": "caretaker-brief-slots-compose",
+      "inputSha256": "84ed72536627a12e5bee925fb94ad83e9ae301b0469641501b0c81dfbdb052f3",
+      "outputSha256": "c622c694c1b8f11e6990f977bf7bb53453d2bc57b8dbef992d16cc070a57e20d",
+      "passed": true,
+      "systemSha256": "d3b4cd005c42fcf39d7ede9236b9e30b5390c3c0898c8189a15f6741912104ec"
+    },
+    {
+      "id": "caretaker-brief-standing-contract-kept",
+      "inputSha256": "8e3a0d7b5a4996445c69ab80cf91ced1b0d28c0afff0f5936b1e87d6cc75b1c9",
+      "outputSha256": "cbf0aa7000cb117ffefbe9c5fa2f763c3f13d5c7b1eaa9878bdafa5f561fe600",
+      "passed": true,
+      "systemSha256": "d3b4cd005c42fcf39d7ede9236b9e30b5390c3c0898c8189a15f6741912104ec"
+    }
+  ],
+  "outputs": "prompts/rechecks/caretaker-brief.calls.json",
+  "outputsSha256": "0d02950b8cdb905fe35dc16e5d24b180ece8e2de904481e8fdf22c9af0b67b3c",
+  "promptSha256": "21aeae9a102f063a2a17377e1dc973a07353e46335bb01eef329bf59d2d2d23d",
+  "realCalls": 2
+}
