@@ -1,4 +1,4 @@
-# Speed up parallel delivery in Life [BLOCKED]
+# Speed up parallel delivery in Life [DONE]
 
 Created: 2026-12-13
 Updated: 2026-12-13
@@ -60,7 +60,7 @@ The [outside comparisons](../docs/research/2026-12-13-verification-and-merging/i
 - [x] M9 Verify publication against remote squash · D08. Blocked by: M7. First builder owns scripts/doors/merge-pr.ts and focused door tests for normal, lost-response and mismatch results.
 - [x] M10 Make runner prerequisites portable · D08. Blocked by: M7. Second builder owns check.ts, slow-tests.ts, flaky-tests.ts, run-step.ts, check-scope.ts test selection and focused runner tests for portable temp paths, scheduling and process parsing.
 - [x] M11 Integrate the first batch and check deployment scope · D08. Blocked by: M8, M9, M10. Coordinator runs focused checks and verifies deployment scope.
-- [ ] M12 Reconcile hosted CI policy and test the published runner on Ubuntu · D12. Blocked by: M11.
+- [x] M12 Reconcile hosted CI policy and test the published runner on Ubuntu · D12. Blocked by: M11.
 
 **D08 · 2026-12-13 · Owner** Ship the ready pieces together with parallel Gemini builders. Gate tooling and builder guidance are direct-main changes under the existing workflow. Keep the live secret boundary, mandatory checks and approval rules intact. Preserve separately gated rollout steps below.
 
@@ -72,7 +72,7 @@ The [outside comparisons](../docs/research/2026-12-13-verification-and-merging/i
 
 **D12 · 2026-12-13 · Delivery review** Independent verification found Release was the only active workflow. Open the hosted trial on already published main for runner and dependency changes only. No PR trigger, arbitrary ref input, secret, signing step, persisted checkout token, shared build output or merge authority. Compare GNU process discovery and the two synthetic test files against the Mac. Keep automatic publication conditional on observed races and recovery tests. Disabled historical workflow records are retained for audit.
 
-**D13 · 2026-12-13 · Hosted trial** The workflow is active. The Mac found its process and passed 24 tests with 114 assertions. GitHub declined the [first job](https://github.com/eric-edouard/life/actions/runs/49028083236) before allocating a runner. Recheck the same revision after account access is restored. No Linux test result or timing exists yet. Keep M12 open.
+**D13 · 2026-12-13 · Hosted trial** The workflow is active. The Mac found its process and passed 24 tests with 114 assertions. GitHub declined the [first job](https://github.com/eric-edouard/life/actions/runs/49028083236) before allocating a runner. [Attempt 3](https://github.com/eric-edouard/life/actions/runs/49028083236/attempts/3) on the same revision passed live GNU process discovery and all 24 tests with 114 assertions on Ubuntu. Bun 1.4.2 ran the tests in 2.21 seconds. The job took 15 seconds excluding queue time. This single sample establishes compatibility for those two test files only.
 
 ## Implementation checkpoints after planning
 
