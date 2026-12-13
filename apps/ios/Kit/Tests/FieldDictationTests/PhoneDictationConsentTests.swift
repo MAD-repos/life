@@ -161,4 +161,96 @@ internal struct PhoneDictationConsentTests {
         #expect(coordinator.finishFirstMove(accepted: false) == .none)
         #expect(PhoneDictationMode.kept(for: pairingA, in: suite) == .appleOnDevice)
     }
+
+    @MainActor
+    @Test
+    internal func switchingToAppleRevokesHostEvenWhenFollowUpSettingsRefreshFails() async throws {
+        let harness: PhoneDictationRoutingTests.Harness = try PhoneDictationRoutingTests.Harness.make()
+        defer { harness.cleanUp() }
+        var coordinator: PhoneSettingsCoordinator = harness.makeCoordinator()
+
+        _ = PhoneDictationMode.applyRead(
+            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            for: harness.pairingA, coordinator: &coordinator, in: harness.suite)
+        #expect(PhoneDictationMode.kept(for: harness.pairingA, in: harness.suite) == .pairedHost)
+
+        // Unrelated setting changes must not clear Host.
+        PhoneDictationMode.applyOwnerSelection(
+            settingKey: "phone.appearance", value: .string("dark"), in: harness.suite)
+        #expect(PhoneDictationMode.kept(for: harness.pairingA, in: harness.suite) == .pairedHost)
+
+        // Selecting Apple revokes locally at once even when the follow-up `read_settings` fails (no `applyRead`).
+        PhoneDictationMode.applyOwnerSelection(
+            settingKey: PhoneDictationMode.settingKey, value: .string("apple"), in: harness.suite)
+        #expect(PhoneDictationMode.kept(for: harness.pairingA, in: harness.suite) == .appleOnDevice)
+
+        harness.spy.withLock { state in state.nextAppleResult = .success("local after failed refresh") }
+        harness.route(for: harness.pairingA)
+        harness.dictation.tap()
+        try await until { harness.dictation.phase == .listening }
+        harness.dictation.tap()
+        try await until {
+            harness.dictation.phase == .rest && harness.dictation.landed?.words == "local after failed refresh"
+        }
+        let spy: PhoneDictationRoutingTests.RoutingSpy = harness.spy.withLock { state in state }
+        #expect(spy.appleWordsCalls == [harness.pcmAudio] && spy.hostWordsCalls.isEmpty)
+
+        // Resetting `phone.dictation` to default (`.null`) also revokes Host immediately without a reread.
+        _ = PhoneDictationMode.applyRead(
+            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            for: harness.pairingA, coordinator: &coordinator, in: harness.suite)
+        PhoneDictationMode.applyOwnerSelection(
+            settingKey: PhoneDictationMode.settingKey, value: .null, in: harness.suite)
+        #expect(PhoneDictationMode.kept(for: harness.pairingA, in: harness.suite) == .appleOnDevice)
+    }
+
+    @MainActor
+    @Test
+    internal func lifeOnlyRepairAndPartialDualQRRefuseHostUploadsToRetainedVoiceServer() async throws {
+        let harness: PhoneDictationRoutingTests.Harness = try PhoneDictationRoutingTests.Harness.make()
+        defer { harness.cleanUp() }
+        var coordinator: PhoneSettingsCoordinator = harness.makeCoordinator()
+        let lifeBWithVoiceA: PhoneDictationMode.Pairing = try #require(
+            PhoneDictationMode.Pairing(
+                lifeOrigin: "https://host-b.example", lifeClientID: "client-b",
+                voiceServerID: "https://voice-a.example"))
+
+        // 1. Life-only re-pair (or dual-QR where Life B succeeds and Voice B fails, retaining Voice A).
+        PhoneDictationMode.noteLifePaired(
+            origin: "https://host-b.example", clientID: "client-b",
+            retainedVoiceServerID: "https://voice-a.example", in: harness.suite)
+        let partialLifeOutcome: PhoneDictationMode.ReadOutcome = PhoneDictationMode.applyRead(
+            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            for: lifeBWithVoiceA, coordinator: &coordinator, in: harness.suite)
+        #expect(partialLifeOutcome.shouldResetHostOnLife)
+        #expect(PhoneDictationMode.kept(for: lifeBWithVoiceA, in: harness.suite) == .appleOnDevice)
+
+        harness.spy.withLock { state in state.nextAppleResult = .success("apple on partial life b") }
+        harness.route(for: lifeBWithVoiceA)
+        harness.dictation.tap()
+        try await until { harness.dictation.phase == .listening }
+        harness.dictation.tap()
+        try await until {
+            harness.dictation.phase == .rest && harness.dictation.landed?.words == "apple on partial life b"
+        }
+        #expect(harness.spy.withLock { state in state.hostWordsCalls.isEmpty && state.appleBeginCalls == 1 })
+
+        // 2. When Voice B also succeeds (complete dual-QR swap to Computer B), Life B's choice applies cleanly.
+        let fullSwapOutcome: PhoneDictationMode.ReadOutcome = PhoneDictationMode.applyRead(
+            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            for: harness.olderPairingB, coordinator: &coordinator, in: harness.suite)
+        #expect(!fullSwapOutcome.shouldResetHostOnLife)
+        #expect(PhoneDictationMode.kept(for: harness.olderPairingB, in: harness.suite) == .pairedHost)
+
+        // 3. Defense in depth: without `noteLifePaired`, Life change with retained Voice server still blocks transfer.
+        let lifeCWithVoiceB: PhoneDictationMode.Pairing = try #require(
+            PhoneDictationMode.Pairing(
+                lifeOrigin: "https://host-c.example", lifeClientID: "client-c",
+                voiceServerID: "https://voice-b.example"))
+        let defenseOutcome: PhoneDictationMode.ReadOutcome = PhoneDictationMode.applyRead(
+            holdsPhoneSettings: true, phone: PhoneSettingValues(dictation: .pairedHost),
+            for: lifeCWithVoiceB, coordinator: &coordinator, in: harness.suite)
+        #expect(defenseOutcome.shouldResetHostOnLife)
+        #expect(PhoneDictationMode.kept(for: lifeCWithVoiceB, in: harness.suite) == .appleOnDevice)
+    }
 }

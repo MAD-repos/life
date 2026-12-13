@@ -1,3 +1,4 @@
+import FieldDictation
 import LifeCache
 import LifeActions
 import LifeMessaging
@@ -10,6 +11,7 @@ import LifeUI
 import MacLink
 import Observation
 import os
+import ServerAPI
 import SwiftUI
 import UserNotifications
 
@@ -511,6 +513,10 @@ final class LifeStore {
         tokens.save(credentials)
         pairedOrigin = credentials.endpoint.origin
         pairedClientID = credentials.endpoint.clientID
+        PhoneDictationMode.noteLifePaired(
+            origin: credentials.endpoint.origin.absoluteString,
+            clientID: credentials.endpoint.clientID,
+            retainedVoiceServerID: DeviceToken.app.pinned?.serverID)
         // Another Life may be this one: nothing of the last one stays.
         startOver()
         onStep(.reading)

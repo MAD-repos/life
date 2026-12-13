@@ -218,4 +218,34 @@ internal struct PhoneDictationRoutingTests {
         #expect(afterHost.hostBeginCalls == 1 && afterHost.hostWordsCalls == [harness.oggAudio])
         #expect(afterHost.appleBeginCalls == 1 && afterHost.appleWordsCalls == [harness.pcmAudio])
     }
+
+    @MainActor
+    @Test
+    internal func queuedRetryFollowedImmediatelyByRerouteNeverInvokesReplacementDestination() async throws {
+        let harness: Harness = try Harness.make()
+        defer { harness.cleanUp() }
+
+        harness.route(for: harness.pairingA)
+        harness.dictation.tap()
+        try await until { harness.dictation.phase == .listening }
+        harness.dictation.tap()
+        try await until {
+            harness.dictation.phase == .rest && harness.dictation.problem == .localUnavailable(harness.pcmAudio)
+        }
+
+        // Queue a local retry and immediately reroute to Host on the same MainActor turn before yielding.
+        harness.spy.withLock { state in state.nextHostResult = .success("host should never see pcm") }
+        harness.dictation.fix { _ = () }
+        harness.dictation.route(to: .pairedHost, apple: harness.apple, host: harness.host)
+
+        await Task.yield()
+        await Task.yield()
+        try await Task.sleep(for: .milliseconds(20))
+
+        #expect(harness.dictation.phase == .rest)
+        #expect(harness.dictation.landed == nil)
+        let afterCancel: RoutingSpy = harness.spy.withLock { state in state }
+        #expect(afterCancel.hostWordsCalls.isEmpty, "cancelled local retry must never invoke Host closure")
+        #expect(afterCancel.appleWordsCalls == [harness.pcmAudio])
+    }
 }

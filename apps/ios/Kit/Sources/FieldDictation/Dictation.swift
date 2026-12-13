@@ -267,14 +267,19 @@ public final class Dictation {
     }
 
     private func write(_ audio: Data, _ current: Int) async {
+        guard run == current, !Task.isCancelled else { return }
+        let words = words
+        let localRun: Bool = isLocal
         do {
-            let words = words
-            let text = try await bounded { try await words(audio) }
-            guard run == current else { return }
+            let text = try await bounded {
+                try Task.checkCancellation()
+                return try await words(audio)
+            }
+            guard run == current, !Task.isCancelled else { return }
             land(text)
         } catch {
-            guard run == current else { return }
-            fail(Problem.forFailure(error, audio: audio, isLocal: isLocal))
+            guard run == current, !Task.isCancelled else { return }
+            fail(Problem.forFailure(error, audio: audio, isLocal: localRun))
         }
     }
 

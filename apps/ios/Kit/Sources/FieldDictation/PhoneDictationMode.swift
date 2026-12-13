@@ -5,8 +5,9 @@ import LifeWire
 /// built-in Apple on-device speech by default, or the paired host transcription pipeline.
 ///
 /// A `.pairedHost` opt-in is bound to the exact active `(lifeOrigin, lifeClientID, voiceServerID)` pairing. Re-pairing
-/// with another computer (including an older host that omits `phone.dictation`), unpairing, or swapping only the Voice
-/// server resolves back to `.appleOnDevice` until that pairing explicitly consents to Host.
+/// with another computer (including an older host that omits `phone.dictation`), unpairing, or swapping either half
+/// alone (Voice-only or Life-only, including partial dual-QR pairing) resolves back to `.appleOnDevice` until that
+/// pairing explicitly consents to Host.
 public enum PhoneDictationMode: String, Sendable, CaseIterable {
     case appleOnDevice = "apple"
     case pairedHost = "host"
@@ -36,12 +37,14 @@ public enum PhoneDictationMode: String, Sendable, CaseIterable {
     public struct ReadOutcome: Equatable, Sendable {
         /// Next coordinator action for unrelated phone settings (`appearance`, `noPendant`, etc.).
         public let action: PhoneSettingsCoordinator.Action
-        /// True when Life still says `host` after a Voice-only pairing change and should be reset to `apple` on Life.
+        /// True when Life still says `host` after a partial pairing change and should be reset to `apple` on Life.
         public let shouldResetHostOnLife: Bool
     }
 
     /// Where the phone keeps the pairing-scoped choice (`@AppStorage`), followed by `PhoneSettings`.
     public static let key: String = "dictation.mode"
+    /// Life's `read_settings` / `change_setting` key for phone dictation mode.
+    public static let settingKey: String = "phone.dictation"
 
     private static let awaitingConsentPrefix: String = "awaitingConsent"
     private static let separator: String = "\u{1F}"
@@ -57,6 +60,19 @@ public enum PhoneDictationMode: String, Sendable, CaseIterable {
     /// Reads the effective mode for `pairing` from `defaults`.
     public static func kept(for pairing: Pairing?, in defaults: UserDefaults = .standard) -> Self {
         Self.resolve(stored: defaults.string(forKey: Self.key), pairing: pairing)
+    }
+
+    /// Revokes cached Host consent immediately when the owner chooses Apple (or resets to default) in Settings, so a
+    /// failed follow-up `read_settings` after `change_setting` succeeds never leaves Host uploads active.
+    public static func applyOwnerSelection(
+        settingKey: String, value: SettingValue, in defaults: UserDefaults = .standard
+    ) {
+        guard settingKey == Self.settingKey,
+            value == .null || value == .string(Self.appleOnDevice.rawValue),
+            let current: String = defaults.string(forKey: Self.key),
+            Self.parseHost(current) != nil
+        else { return }
+        Self.write(nil, in: defaults)
     }
 
     /// Applies `phone.dictation` immediately on every `read_settings` (never deferred behind unrelated `noPendant` or
@@ -82,7 +98,20 @@ public enum PhoneDictationMode: String, Sendable, CaseIterable {
         guard let stored: String = defaults.string(forKey: Self.key),
             let host: (lifeID: String, voiceServerID: String) = Self.parseHost(stored)
         else { return }
-        Self.write(Self.encodedAwaitingConsent(forLifeID: host.lifeID), in: defaults)
+        Self.write(Self.encodedAwaitingConsent(forLifeID: host.lifeID, voiceServerID: nil), in: defaults)
+    }
+
+    /// Records that a Life pairing completed while a previous Voice server is still paired (Life-only re-pair or the
+    /// Life half of a combined pairing whose Voice half later fails): requires fresh consent before allowing Life's
+    /// `host` setting to upload to that retained Voice server.
+    public static func noteLifePaired(
+        origin: String?, clientID: String?, retainedVoiceServerID: String?, in defaults: UserDefaults = .standard
+    ) {
+        guard let lifeID: String = Self.lifeIdentity(origin: origin, clientID: clientID),
+            let retainedVoiceServerID, !retainedVoiceServerID.isEmpty
+        else { return }
+        Self.write(
+            Self.encodedAwaitingConsent(forLifeID: lifeID, voiceServerID: retainedVoiceServerID), in: defaults)
     }
 
     /// Requires fresh Host consent for the active Life pairing after a Voice-only pairing change, even when no prior
@@ -91,12 +120,12 @@ public enum PhoneDictationMode: String, Sendable, CaseIterable {
         forLifeOrigin lifeOrigin: String?, lifeClientID: String?, in defaults: UserDefaults = .standard
     ) {
         guard let lifeID: String = Self.lifeIdentity(origin: lifeOrigin, clientID: lifeClientID) else { return }
-        Self.write(Self.encodedAwaitingConsent(forLifeID: lifeID), in: defaults)
+        Self.write(Self.encodedAwaitingConsent(forLifeID: lifeID, voiceServerID: nil), in: defaults)
     }
 
     /// Applies `choice` from `read_settings` for `pairing` to `defaults`.
-    /// Returns true when Life still holds `host` while a Voice-only change requires fresh consent, signaling the caller
-    /// to reset `phone.dictation` back to `apple` on Life.
+    /// Returns true when Life still holds `host` while a partial pairing change requires fresh consent, signaling the
+    /// caller to reset `phone.dictation` back to `apple` on Life.
     internal static func applyChoice(_ choice: Self?, for pairing: Pairing?, in defaults: UserDefaults) -> Bool {
         let current: String? = defaults.string(forKey: Self.key)
         guard choice == .pairedHost else {
@@ -105,23 +134,36 @@ public enum PhoneDictationMode: String, Sendable, CaseIterable {
         }
         guard let pairing else {
             if let current, let host: (lifeID: String, voiceServerID: String) = Self.parseHost(current) {
-                Self.write(Self.encodedAwaitingConsent(forLifeID: host.lifeID), in: defaults)
+                Self.write(Self.encodedAwaitingConsent(forLifeID: host.lifeID, voiceServerID: nil), in: defaults)
             }
             return false
         }
         if let current {
-            if Self.parseAwaitingConsent(current) == pairing.lifeID {
+            if Self.isBlockedByAwaitingConsent(current, pairing: pairing) {
                 return true
             }
-            if let host: (lifeID: String, voiceServerID: String) = Self.parseHost(current),
-                host.lifeID == pairing.lifeID, host.voiceServerID != pairing.voiceServerID
-            {
-                Self.write(Self.encodedAwaitingConsent(forLifeID: pairing.lifeID), in: defaults)
-                return true
+            if let host: (lifeID: String, voiceServerID: String) = Self.parseHost(current) {
+                if host.lifeID == pairing.lifeID, host.voiceServerID != pairing.voiceServerID {
+                    Self.write(Self.encodedAwaitingConsent(forLifeID: pairing.lifeID, voiceServerID: nil), in: defaults)
+                    return true
+                }
+                if host.voiceServerID == pairing.voiceServerID, host.lifeID != pairing.lifeID {
+                    Self.write(
+                        Self.encodedAwaitingConsent(forLifeID: pairing.lifeID, voiceServerID: pairing.voiceServerID),
+                        in: defaults)
+                    return true
+                }
             }
         }
         Self.write(Self.encodedHost(for: pairing), in: defaults)
         return false
+    }
+
+    private static func isBlockedByAwaitingConsent(_ stored: String, pairing: Pairing) -> Bool {
+        guard let consent: (lifeID: String, voiceServerID: String?) = Self.parseAwaitingConsent(stored),
+            consent.lifeID == pairing.lifeID
+        else { return false }
+        return consent.voiceServerID == nil || consent.voiceServerID == pairing.voiceServerID
     }
 
     private static func lifeIdentity(origin: String?, clientID: String?) -> String? {
@@ -133,8 +175,8 @@ public enum PhoneDictationMode: String, Sendable, CaseIterable {
         "\(Self.pairedHost.rawValue)\(Self.separator)\(pairing.scope)"
     }
 
-    private static func encodedAwaitingConsent(forLifeID lifeID: String) -> String {
-        "\(Self.awaitingConsentPrefix)\(Self.separator)\(lifeID)"
+    private static func encodedAwaitingConsent(forLifeID lifeID: String, voiceServerID: String?) -> String {
+        "\(Self.awaitingConsentPrefix)\(Self.separator)\(lifeID)\(Self.separator)\(voiceServerID ?? "")"
     }
 
     private static func parseHost(_ stored: String) -> (lifeID: String, voiceServerID: String)? {
@@ -152,17 +194,18 @@ public enum PhoneDictationMode: String, Sendable, CaseIterable {
         return ("\(origin)\(Self.separator)\(clientID)", String(voiceServerID))
     }
 
-    private static func parseAwaitingConsent(_ stored: String) -> String? {
+    private static func parseAwaitingConsent(_ stored: String) -> (lifeID: String, voiceServerID: String?)? {
         let parts: [Substring] = stored.split(separator: Character(Self.separator), omittingEmptySubsequences: false)
         var iter: IndexingIterator<[Substring]> = parts.makeIterator()
         guard let tag: Substring = iter.next(),
             let origin: Substring = iter.next(),
             let clientID: Substring = iter.next(),
+            let voiceServerID: Substring = iter.next(),
             iter.next() == nil,
             tag == Substring(Self.awaitingConsentPrefix),
             !origin.isEmpty
         else { return nil }
-        return "\(origin)\(Self.separator)\(clientID)"
+        return ("\(origin)\(Self.separator)\(clientID)", voiceServerID.isEmpty ? nil : String(voiceServerID))
     }
 
     private static func write(_ value: String?, in defaults: UserDefaults) {
