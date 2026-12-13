@@ -5,6 +5,21 @@ import { isoDateTime, MadeBy } from "./fields";
 // The actions ledger (memory/ledger.jsonl, docs/SCHEMA.md): what Life did on his request, his changes read back,
 // and the agent's tasks.
 
+/** A derived told ask forwarding follow-up words from a Start on a held matter; the Start itself is already listed. */
+const isDerivedStartHeldAsk = (a: LedgerEntry): boolean => {
+  const ref = a.instruction?.ref;
+  return (
+    a.kind === "ask" &&
+    a.after.agent === AGENT_SERVICE_ID &&
+    a.after.agentChange === undefined &&
+    typeof a.after.to === "string" &&
+    a.after.to.length > 0 &&
+    typeof ref === "string" &&
+    ref.startsWith(START_HELD_REF_PREFIX) &&
+    ref.length > START_HELD_REF_PREFIX.length
+  );
+};
+
 export const TASK_LINES = ["update", "reply", "nudge", "steer"] as const;
 
 /** What `changeTodoItem` does to a to-do item. undone: ticked back open; restore: a removed one back from Recently Deleted, into `list`. */
@@ -141,9 +156,17 @@ export interface Complaint {
 export const complaintOf = (a: LedgerEntry) =>
   isComplaint(a) ? (a.after.complaint as Complaint) : undefined;
 
-/** What the day's and the nightly's Actions list: neither a task's own line, bookkeeping nor his complaint. */
+/** Instruction ref prefix for a follow-up told ask derived from a Start on an already-held matter (`startOnHisWords`). */
+export const START_HELD_REF_PREFIX = "start-held:";
+
+/** What the day's, the nightly's, the action log's and a matter's Actions list: neither a task's own line, bookkeeping, his complaint nor a derived start-held forward. */
 export const isListed = (a: LedgerEntry) =>
-  !(isTaskLine(a) || isBookkeeping(a) || isComplaint(a));
+  !(
+    isTaskLine(a) ||
+    isBookkeeping(a) ||
+    isComplaint(a) ||
+    isDerivedStartHeldAsk(a)
+  );
 
 /** A line whose outcome stands: done, or found already done. */
 export const stands = (a: LedgerEntry) =>

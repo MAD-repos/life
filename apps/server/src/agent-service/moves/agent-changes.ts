@@ -31,6 +31,7 @@ import { readMatterBook } from "../../memory/matters/matters";
 import { projectOf } from "../../memory/pages/situation-parts";
 import { readPeople } from "../../memory/people/read-people";
 import { dayNow } from "../../memory/time/zone-store";
+import { START_HELD_REF_PREFIX } from "../../records/ledger-entry";
 import { AgentChange, hasFixedSubject } from "../../records/registered-agent";
 import { stopAndSettleOpenTurn } from "../agent-turns/recover-agent-turns";
 import {
@@ -145,7 +146,7 @@ export function startOnHisWords(
         brief !== open.said
       ) {
         tellAssignment(agentService, open.id, brief, {
-          ref: `start-held:${askId}`,
+          ref: `${START_HELD_REF_PREFIX}${askId}`,
         });
       }
       return { id: holder };
