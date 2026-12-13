@@ -199,6 +199,7 @@ export interface VerifiedCodexDeps {
   /** Direct pre-selected binary path (used by current bundled production mode until M4). */
   binary?: string;
   codexHome?: string;
+  loginTimeoutMs?: number;
   readBlock?: (
     program: string,
     isOwn: boolean,
@@ -258,6 +259,64 @@ const askCodexWith = async (
   );
 };
 
+type CodexLoginProbe =
+  | { ok: true }
+  | {
+      detail: string;
+      isMissingBinary?: boolean;
+      kind: "signed_out" | "timed_out" | "cli_error";
+      ok: false;
+    };
+
+const MISSING_BINARY_RE = /ENOENT|Executable not found|No such file/iu;
+
+const readVerifiedLoginStatus = async (
+  program: string,
+  isOwn: boolean,
+  codexHome = CODEX_HOME,
+  timeout = LOGIN_STATUS_TIMEOUT_MS
+): Promise<CodexLoginProbe> => {
+  const r = await exec([program, "login", "status"], {
+    env: codexLoginEnvOf(isOwn, cliEnv(), codexHome),
+    timeout,
+  });
+  if (r.timedOut) {
+    return {
+      detail: `codex login status timed out after ${timeout}ms`,
+      kind: "timed_out",
+      ok: false,
+    };
+  }
+  if (r.code === 0) {
+    return { ok: true };
+  }
+  const detail = `codex login status: ${(r.stdout + r.stderr).trim().slice(-LOGIN_ERROR_CHARS) || r.code}`;
+  if (r.code < 0 || r.killed !== null) {
+    return {
+      detail,
+      isMissingBinary: MISSING_BINARY_RE.test(r.stderr),
+      kind: "cli_error",
+      ok: false,
+    };
+  }
+  return { detail, kind: "signed_out", ok: false };
+};
+
+const readinessOfLoginProbe = (probe: CodexLoginProbe): CodexReadiness => {
+  if (probe.ok) {
+    return { installed: true, signedIn: true, trusted: true, verified: true };
+  }
+  const isPresent = probe.isMissingBinary !== true;
+  return {
+    failure: probe.kind,
+    installed: isPresent,
+    message: probe.detail,
+    signedIn: false,
+    trusted: isPresent,
+    verified: isPresent,
+  };
+};
+
 const readinessOfBlock = (block: string | undefined): CodexReadiness =>
   block === undefined
     ? { installed: true, signedIn: true, trusted: true, verified: true }
@@ -309,20 +368,39 @@ const readinessOfVerificationFailure = (
   };
 };
 
+const readLocalLoginReadiness = async (
+  stagedPath: string,
+  deps: VerifiedCodexDeps & { isOwn?: boolean }
+): Promise<CodexReadiness> => {
+  const isOwn = deps.isOwn ?? false;
+  if (deps.readBlock !== undefined) {
+    return readinessOfBlock(
+      await deps.readBlock(stagedPath, isOwn, deps.codexHome)
+    );
+  }
+  return readinessOfLoginProbe(
+    await readVerifiedLoginStatus(
+      stagedPath,
+      isOwn,
+      deps.codexHome,
+      deps.loginTimeoutMs
+    )
+  );
+};
+
 /**
  * Computes end-to-end typed Codex readiness distinguishing missing install, untrusted signature,
- * unsupported build, and missing login (D03). When `deps.binary` is given (bundled mode), preserves
- * existing installed + login status checks without running local discovery.
+ * unsupported build, staging/execution error, timeout, and missing login (D03). When `deps.binary`
+ * is given (bundled mode), preserves existing installed + login status checks without running local discovery.
  */
 const readCodexReadiness = async (
   deps: VerifiedCodexDeps & { isOwn?: boolean; model?: string } = {}
 ): Promise<CodexReadiness> => {
-  const readBlock = deps.readBlock ?? defaultReadBlock;
   if (deps.binary !== undefined) {
     return await readBundledCodexReadiness(
       deps.binary,
       deps.isOwn ?? false,
-      readBlock,
+      deps.readBlock ?? defaultReadBlock,
       deps.codexHome
     );
   }
@@ -330,7 +408,7 @@ const readCodexReadiness = async (
   if (!resolved.ok) {
     return {
       failure: resolved.kind,
-      installed: resolved.kind === "untrusted_cli",
+      installed: resolved.kind !== "missing_cli",
       message: resolved.message,
       signedIn: false,
       trusted: false,
@@ -345,16 +423,9 @@ const readCodexReadiness = async (
     ): Promise<CodexVerificationReport> =>
       verifyCodexBinary(binary, { callerMode: "memory", model }))
   )(resolved.binary, deps.model ?? SOL.main);
-  if (!report.ok) {
-    return readinessOfVerificationFailure(report);
-  }
-  return readinessOfBlock(
-    await readBlock(
-      resolved.binary.stagedPath,
-      deps.isOwn ?? false,
-      deps.codexHome
-    )
-  );
+  return report.ok
+    ? await readLocalLoginReadiness(resolved.binary.stagedPath, deps)
+    : readinessOfVerificationFailure(report);
 };
 
 /** Setup checks each distinct login. Codex opens the browser itself. No login output is forwarded. */

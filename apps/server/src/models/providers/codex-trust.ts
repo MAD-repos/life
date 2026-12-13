@@ -556,7 +556,9 @@ const runTempStage = async (ctx: {
       },
     };
   } finally {
-    await rm(tmpDir, { force: true, recursive: true });
+    await rm(tmpDir, { force: true, recursive: true }).catch((): void => {
+      // Best-effort temp dir cleanup (e.g. ENOTDIR if stagingRoot itself is unwritable).
+    });
   }
 };
 
@@ -612,17 +614,19 @@ const findFirstTrusted = async (
   return await findFirstTrusted(candidates, index + 1, opts, rejections);
 };
 
-/**
- * Discovers local native Codex installations in priority order and returns the first
- * publisher-verified, privately staged executable. Never runs an unverified binary.
- */
-const resolveTrustedCodexBinary = async (
-  opts: CodexBinaryOps = {}
-): Promise<CodexResolveResult> => {
-  const { candidates, rejections } = await discoverCodexCandidates(opts);
-  const binary = await findFirstTrusted(candidates, 0, opts, rejections);
-  if (binary !== undefined) {
-    return { binary, ok: true, rejections };
+const resolveFailureOf = (
+  rejections: CodexDiscoveryRejection[]
+): Extract<CodexResolveResult, { ok: false }> => {
+  const stageFailure = rejections.find(
+    (r: CodexDiscoveryRejection): boolean => r.code === "stage_failed"
+  );
+  if (stageFailure !== undefined) {
+    return {
+      kind: "cli_error",
+      message: `Found a Codex binary, but staging it into Life's private directory failed: ${stageFailure.detail}. Check folder permissions or disk space and retry.`,
+      ok: false,
+      rejections,
+    };
   }
   const hasUntrusted = rejections.some(
     (r: CodexDiscoveryRejection): boolean =>
@@ -640,6 +644,21 @@ const resolveTrustedCodexBinary = async (
     ok: false,
     rejections,
   };
+};
+
+/**
+ * Discovers local native Codex installations in priority order and returns the first
+ * publisher-verified, privately staged executable. Never runs an unverified binary.
+ */
+const resolveTrustedCodexBinary = async (
+  opts: CodexBinaryOps = {}
+): Promise<CodexResolveResult> => {
+  const { candidates, rejections } = await discoverCodexCandidates(opts);
+  const binary = await findFirstTrusted(candidates, 0, opts, rejections);
+  if (binary !== undefined) {
+    return { binary, ok: true, rejections };
+  }
+  return resolveFailureOf(rejections);
 };
 
 export {

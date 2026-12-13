@@ -127,4 +127,34 @@ internal struct CodexTrustProbeTests {
             staged: staged, model: "gpt-6.1-sol", effort: "low")
         #expect(cached == report)
     }
+
+    @Test
+    internal func rejectsSymlinkIntroducedDuringStagingCopy() throws {
+        CodexTrust.clearCaches()
+        let root: URL = try Self.makeTempDir("quiet-symlink-stage-")
+        defer {
+            do { try FileManager().removeItem(at: root) } catch { /* Best-effort cleanup. */  }
+        }
+        let src: URL = root.appending(path: "codex")
+        try CodexTrustTests.TestMachO.fakeMachO(.arm64, tag: "SRC").write(to: src)
+        var isVerifyCalled: Bool = false
+        let result: Result<CodexTrust.StagedBinary, CodexTrust.Rejection> = CodexTrust.stageAndVerify(
+            sourcePath: src.path,
+            stagingRoot: root.appending(path: "staged").path,
+            arch: .arm64,
+            verifySignature: { _ in
+                isVerifyCalled = true
+                return CodexTrust.SignatureResult(isValid: true)
+            },
+            copyItem: { source, dest in
+                try FileManager().createSymbolicLink(atPath: dest, withDestinationPath: source)
+            }
+        )
+        #expect(!isVerifyCalled)
+        if case let .failure(rejection) = result {
+            #expect(rejection.code == .stageFailed)
+        } else {
+            Issue.record("expected stageFailed when staging copy produces a symlink")
+        }
+    }
 }

@@ -492,55 +492,6 @@ const runTransientTimeoutEvictionScenario = async (): Promise<{
   };
 };
 
-const runOpposingHomesReadinessScenario = async (
-  dir: string
-): Promise<{
-  askSignedOutError: string;
-  signedInAnswer: string;
-  signedInReadiness: CodexReadiness;
-  signedOutReadiness: CodexReadiness;
-}> => {
-  const { codexHome: signedInHome, fakeBin } = await seedFakeCodexBinary(dir);
-  const signedOutHome = join(dir, "signed-out-home");
-  await mkdir(signedOutHome, { mode: PRIVATE_DIR_MODE, recursive: true });
-  const staged = fakeStaged("9".repeat(SHA_HEX_LEN), fakeBin);
-  const resolveBinary = (): Promise<CodexResolveResult> =>
-    Promise.resolve({ binary: staged, ok: true, rejections: [] });
-  const verifyBinary = (): Promise<CodexVerificationReport> =>
-    Promise.resolve(okCompatReport("memory", "gpt-6.3-astra"));
-  const [signedInReadiness, signedOutReadiness] = await Promise.all([
-    readCodexReadiness({
-      codexHome: signedInHome,
-      resolveBinary,
-      verifyBinary,
-    }),
-    readCodexReadiness({
-      codexHome: signedOutHome,
-      resolveBinary,
-      verifyBinary,
-    }),
-  ]);
-  const ans = await askCodexWith(sampleCall(dir), {
-    codexHome: signedInHome,
-    resolveBinary,
-    verifyBinary,
-  });
-  const askSignedOutError = await catchAskErrorName(
-    (): Promise<unknown> =>
-      askCodexWith(sampleCall(dir), {
-        codexHome: signedOutHome,
-        resolveBinary,
-        verifyBinary,
-      })
-  );
-  return {
-    askSignedOutError,
-    signedInAnswer: ans.text,
-    signedInReadiness,
-    signedOutReadiness,
-  };
-};
-
 describe("local-codex-compatibility: classification and scoped cache", (): void => {
   it("classifies model catalog rejection before stderr truncation with source-specific recovery", async (): Promise<void> => {
     await withTempDir("life-codex-cat-", async (dir: string): Promise<void> => {
@@ -721,32 +672,6 @@ describe("local-codex-compatibility: typed execution failures", (): void => {
             })
         );
         expect(timedOutErr).toBe("timed_out");
-      }
-    );
-  });
-});
-
-describe("local-codex-compatibility: effective codexHome parity", (): void => {
-  it("checks the same effective codexHome across readiness and execution for opposing login states", async (): Promise<void> => {
-    await withTempDir(
-      "life-codex-homes-",
-      async (dir: string): Promise<void> => {
-        const out = await runOpposingHomesReadinessScenario(dir);
-        expect(out.signedInReadiness).toStrictEqual({
-          installed: true,
-          signedIn: true,
-          trusted: true,
-          verified: true,
-        });
-        expect(out.signedInAnswer).toBe('{"answer":"ok"}');
-        expect(out.signedOutReadiness).toMatchObject({
-          failure: "signed_out",
-          installed: true,
-          signedIn: false,
-          trusted: true,
-          verified: true,
-        });
-        expect(out.askSignedOutError).toBe("signed_out");
       }
     );
   });

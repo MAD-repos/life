@@ -5,6 +5,13 @@ import Security
 import Synchronization
 
 extension CodexTrust {
+    private struct TempCopySpec {
+        let realSource: String
+        let stagingRoot: String
+        let tmpDir: String
+        let tmpPath: String
+    }
+
     private static let hashChunkBytes: Int = 1_048_576
     private static let configDigestPrefixBytes: Int = 8
     private static let privateDirPermissions: Int = 0o700
@@ -32,9 +39,14 @@ extension CodexTrust {
         return hasher.finalize().map { byte in String(format: "%02x", byte) }.joined()
     }
 
+    private static func isRegularFileNoFollow(_ path: String) -> Bool {
+        var fileStat: stat = .init()
+        return lstat(path, &fileStat) == 0 && (fileStat.st_mode & S_IFMT) == S_IFREG
+    }
+
     private static func identityOf(path: String) -> BinaryIdentity? {
         var fileStat: stat = .init()
-        guard stat(path, &fileStat) == 0, (fileStat.st_mode & S_IFMT) == S_IFREG else { return nil }
+        guard lstat(path, &fileStat) == 0, (fileStat.st_mode & S_IFMT) == S_IFREG else { return nil }
         guard let digest: String = sha256Hex(at: path) else { return nil }
         return BinaryIdentity(
             path: path,
@@ -96,28 +108,34 @@ extension CodexTrust {
     }
 
     private static func copyIntoPrivateTemp(
-        realSource: String,
-        stagingRoot: String,
-        tmpDir: String,
-        tmpPath: String,
-        files: FileManager
+        spec: TempCopySpec,
+        files: FileManager,
+        copyItem: ((String, String) throws -> Void)?
     ) -> Rejection? {
         do {
             try files.createDirectory(
-                atPath: stagingRoot,
+                atPath: spec.stagingRoot,
                 withIntermediateDirectories: true,
                 attributes: [.posixPermissions: Self.privateDirPermissions]
             )
             try files.createDirectory(
-                atPath: tmpDir,
+                atPath: spec.tmpDir,
                 withIntermediateDirectories: true,
                 attributes: [.posixPermissions: Self.privateDirPermissions]
             )
-            try files.copyItem(atPath: realSource, toPath: tmpPath)
-            try files.setAttributes([.posixPermissions: Self.readOnlyExecPermissions], ofItemAtPath: tmpPath)
+            if let copyItem {
+                try copyItem(spec.realSource, spec.tmpPath)
+            } else {
+                try files.copyItem(atPath: spec.realSource, toPath: spec.tmpPath)
+            }
+            guard isRegularFileNoFollow(spec.tmpPath) else {
+                return Rejection(
+                    candidate: spec.realSource, code: .stageFailed, detail: "staged temp copy is not a regular file")
+            }
+            try files.setAttributes([.posixPermissions: Self.readOnlyExecPermissions], ofItemAtPath: spec.tmpPath)
             return nil
         } catch {
-            return Rejection(candidate: realSource, code: .stageFailed, detail: error.localizedDescription)
+            return Rejection(candidate: spec.realSource, code: .stageFailed, detail: error.localizedDescription)
         }
     }
 
@@ -144,6 +162,11 @@ extension CodexTrust {
                 try files.removeItem(atPath: finalPath)
             }
             try files.moveItem(atPath: tmpPath, toPath: finalPath)
+            guard isRegularFileNoFollow(finalPath) else {
+                return .failure(
+                    Rejection(candidate: realSource, code: .stageFailed, detail: "published file is not a regular file")
+                )
+            }
             try files.setAttributes([.posixPermissions: Self.readOnlyExecPermissions], ofItemAtPath: finalPath)
         } catch {
             return .failure(
@@ -162,7 +185,8 @@ extension CodexTrust {
         sourcePath: String,
         stagingRoot: String? = nil,
         arch: Architecture = .current,
-        verifySignature: (String) -> SignatureResult = verifyAppleSignature
+        verifySignature: (String) -> SignatureResult = verifyAppleSignature,
+        copyItem: ((String, String) throws -> Void)? = nil
     ) -> Result<StagedBinary, Rejection> {
         let files: FileManager = .init()
         let resolvedRoot: String = stagingRoot ?? Summaries.folder.appending(path: "codex-verified").path
@@ -179,9 +203,9 @@ extension CodexTrust {
             do { try files.removeItem(atPath: tmpDir) } catch { /* Best-effort temp cleanup. */  }
         }
 
-        if let err: Rejection = copyIntoPrivateTemp(
-            realSource: realSource, stagingRoot: resolvedRoot, tmpDir: tmpDir, tmpPath: tmpPath, files: files
-        ) {
+        let copySpec: TempCopySpec = .init(
+            realSource: realSource, stagingRoot: resolvedRoot, tmpDir: tmpDir, tmpPath: tmpPath)
+        if let err: Rejection = copyIntoPrivateTemp(spec: copySpec, files: files, copyItem: copyItem) {
             return .failure(err)
         }
         if let err: Rejection = checkMachO(at: tmpPath, arch: arch) { return .failure(err) }

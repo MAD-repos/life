@@ -52,7 +52,7 @@ type CodexResolveResult =
       rejections: CodexDiscoveryRejection[];
     }
   | {
-      kind: "missing_cli" | "untrusted_cli";
+      kind: "missing_cli" | "untrusted_cli" | "cli_error";
       message: string;
       ok: false;
       rejections: CodexDiscoveryRejection[];

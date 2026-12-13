@@ -528,6 +528,33 @@ describe("codex-binary rejects untrusted PATH executables", (): void => {
       }
     );
   });
+
+  it("propagates unwritable staging destination as cli_error instead of missing_cli", async (): Promise<void> => {
+    await withTempDir(
+      "life-codex-stage-err-",
+      async (root: string): Promise<void> => {
+        const binDir = join(root, "bin");
+        await mkdir(binDir, { mode: PRIVATE_DIR_MODE, recursive: true });
+        await writeFile(join(binDir, "codex"), fakeMachO("arm64", "VALID"));
+        await chmod(join(binDir, "codex"), PRIVATE_DIR_MODE);
+        const blockingFile = join(root, "not-a-dir");
+        await writeFile(blockingFile, "blocked");
+        const res = await resolveTrustedCodexBinary({
+          appBinaries: [],
+          arch: "arm64",
+          env: envOf([["PATH", binDir]]),
+          home: root,
+          platform: "darwin",
+          publisherCache: new Map(),
+          stagingRoot: blockingFile,
+          systemDirs: [],
+        });
+        expect(res).toMatchObject({ kind: "cli_error", ok: false });
+        expect(res.ok ? "" : res.message).toContain("staging");
+        expect(res.ok ? "" : res.message).not.toContain("npm install -g");
+      }
+    );
+  });
 });
 
 const winPsExpected = (root: string): [string, string] => [
