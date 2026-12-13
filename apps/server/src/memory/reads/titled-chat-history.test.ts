@@ -55,13 +55,14 @@ const writeIndexedUnits = async (events: SourceEvent[]): Promise<void> => {
   await mkdir(UNITS, { recursive: true });
   await mkdir(dirname(INDEX), { recursive: true });
   const byDay = Map.groupBy(units, (u) => u.date);
-  for (const [day, list] of byDay) {
-    // biome-ignore lint/performance/noAwaitInLoops: test fixture setup writes a few day files
-    await writeFile(
-      join(UNITS, `${day}.jsonl`),
-      list.map((u) => `${JSON.stringify(u)}\n`).join("")
-    );
-  }
+  await Promise.all(
+    [...byDay].map(([day, list]) =>
+      writeFile(
+        join(UNITS, `${day}.jsonl`),
+        list.map((u) => `${JSON.stringify(u)}\n`).join("")
+      )
+    )
+  );
   await reindex();
 };
 
