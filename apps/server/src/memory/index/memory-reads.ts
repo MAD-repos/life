@@ -495,6 +495,9 @@ export const readStepObservations = <S extends Observation>(
   people: PeopleReads<S>,
   indexPath = INDEX_PATH
 ): ReturnType<typeof readHydratedObservations<S>> => {
+  if (refs.length === 0) {
+    return emptyHydratedObservations(people, indexPath);
+  }
   const keys = JSON.stringify(refs);
   return readHydratedObservations(people, indexPath, (db, collect) => {
     collect(
@@ -509,6 +512,57 @@ export const readStepObservations = <S extends Observation>(
       )
     );
   });
+};
+
+/** Refs matching `refs` plus every observation and unit id sharing their source lines (for `readThreadBook`). */
+export const readStepObservationRefs = async <S extends Observation>(
+  refs: readonly string[],
+  people: PeopleReads<S>,
+  indexPath = INDEX_PATH
+): Promise<string[]> => {
+  const { all } = await readStepObservations(refs, people, indexPath);
+  return [...refs, ...all.flatMap((o) => [o.id, o.unit])];
+};
+
+/** Step observations with source siblings, external superseding timestamps via `readObservationsByIds`, and step episodes. */
+export const readStepBookInputs = async <S extends Observation>(
+  refs: readonly string[],
+  people: PeopleReads<S>,
+  indexPath = INDEX_PATH
+): Promise<{
+  episodes: Episode[];
+  now: Awaited<ReturnType<typeof readStepObservations<S>>> & {
+    extraAtById: Map<string, string>;
+  };
+}> => {
+  const now = await readStepObservations(refs, people, indexPath);
+  const loadedIds = new Set(now.observations.map((o) => o.id));
+  const external = [...now.statusInputs.retired.values()]
+    .filter((r) => r.by !== r.observation)
+    .map((r) => r.by);
+  const obsIds = [
+    ...new Set(
+      external.filter((by) => by.startsWith("obs_") && !loadedIds.has(by))
+    ),
+  ];
+  const epIds = [...new Set(external.filter((by) => by.startsWith("ep_")))];
+  const supBy =
+    obsIds.length > 0
+      ? await readObservationsByIds(obsIds, people, indexPath)
+      : undefined;
+  return {
+    episodes: readEpisodesForUnits(
+      { extraIds: epIds, unitIds: refs },
+      people.corrections,
+      indexPath
+    ),
+    now: {
+      ...now,
+      extraAtById: new Map(
+        (supBy?.observations ?? []).map((o): [string, string] => [o.id, o.at])
+      ),
+    },
+  };
 };
 
 /** Observations by `ids` as `observationsNow(people)` shows them filtered to those ids, in its shape (C2). */
@@ -699,30 +753,6 @@ export function readObservationsForExtract<S extends Observation>(
       }
     }
   );
-}
-
-/** Observations at or above `minImportance` matching `subjects`. */
-export function readObservationsForSubjects<S extends Observation>(
-  people: PeopleReads<S>,
-  query: {
-    minImportance: number;
-    subjects: readonly string[];
-  },
-  indexPath = INDEX_PATH
-) {
-  if (query.subjects.length === 0) {
-    return emptyHydratedObservations(people, indexPath);
-  }
-  return readHydratedObservations(people, indexPath, (db, collect) => {
-    collect(
-      readObservationRows(
-        db,
-        `id in (select obs_id from obs_subjects_raw where subject ${IN}) and importance >= ? order by seq`,
-        JSON.stringify(rawSubjectsFor(db, people, query.subjects)),
-        query.minImportance
-      )
-    );
-  });
 }
 
 /** Voice/chapter units mentioning any person in `subjects` (for `personal/personas.ts`, replacing whole `readUnits()`). */

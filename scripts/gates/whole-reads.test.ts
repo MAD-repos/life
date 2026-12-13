@@ -41,7 +41,6 @@ const REQUIRED_BOUND_MIN_ARGS: Record<string, number> = {
   readObservationsForDays: 2,
   readObservationsForExtract: 2,
   readObservationsForRefs: 1,
-  readObservationsForSubjects: 2,
   readObservationsForUnits: 2,
   readObservationsInRange: 2,
   readPastEvents: 2,
@@ -303,7 +302,7 @@ test("architecture-whole-read-ratchet: every epoch constructor counts regardless
     wholeReadsOf(`import { readObservations as r } from './memory';
     r(); readUnits(); readLedger(); episodesWhere((m) => m.day > d); readReplies(); readReplies(where);
     currentSummaries(readStore); readKeptObservationRows(db);
-    readObservationsForSubjects(people, { minImportance: 2, subjects });`)
+    readObservationsForDays(people, { dates });`)
   ).toEqual({
     calls: [
       "currentSummaries",

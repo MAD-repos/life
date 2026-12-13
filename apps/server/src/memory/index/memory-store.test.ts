@@ -58,7 +58,6 @@ import {
   readObservationsByIds,
   readObservationsForDays,
   readObservationsForExtract,
-  readObservationsForSubjects,
   readObservationsInRange,
   readRecentEpisodesForPeople,
   readStepObservations,
@@ -404,11 +403,6 @@ test("h2-deleted-at-read and observations-by-ids-parity: narrow episode, observa
       unitIds: [u1.id, u2.id],
     });
     expect(forExt.observations).toEqual(wholeObs.observations);
-    const forSubj = await readObservationsForSubjects(peopleReadsOf(people), {
-      minImportance: 2,
-      subjects: ["person:test-ana"],
-    });
-    expect(forSubj.observations).toEqual(wholeObs.observations);
 
     // observations-by-ids-parity: a superseded (o1), a deleted (o2) and an outdated (o3) one, as the whole fold shows them.
     const byIds = await readObservationsByIds(

@@ -2,6 +2,7 @@ import "../../test-data/only-in-tests";
 import type { Changes, Database, SQLQueryBindings } from "bun:sqlite";
 import { expect, onTestFinished, setSystemTime, spyOn } from "bun:test";
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { appendFile, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -20,6 +21,7 @@ import {
   CORRECTIONS,
   MATTER_LOG,
   OBSERVATIONS,
+  UNITS,
 } from "../../memory/store/memory-paths";
 import { dayNow } from "../../memory/time/zone-store";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -27,6 +29,7 @@ import * as readUnitsModule from "../../memory/units/read-units";
 import type { Observation } from "../../records/observation";
 import type { SourceEvent } from "../../records/source";
 import { TOP_AT } from "../../records/unit";
+import { unit } from "../../test-data/record-fixtures";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import type {
   MainSessionAsk,
@@ -458,12 +461,24 @@ export async function withBook(
     }))
   );
   mkdirSync(OBSERVATIONS, { recursive: true });
+  await mkdir(UNITS, { recursive: true });
   for (const o of observations) {
     appendFileSync(
       join(OBSERVATIONS, `${o.date.slice(0, 7)}.jsonl`),
       `${JSON.stringify(o)}\n`
     );
   }
+  const byUnit = new Map(observations.map((o) => [o.unit, o]));
+  await Promise.all(
+    [...byUnit.values()].map((o) =>
+      appendFile(
+        join(UNITS, `${o.date}.jsonl`),
+        `${JSON.stringify(
+          unit({ date: o.date, end: o.at, id: o.unit, start: o.at })
+        )}\n`
+      )
+    )
+  );
   const live = spyOn(readUnitsModule, "readLiveUnits").mockResolvedValue(
     new Set(observations.map((o) => o.unit))
   );
@@ -472,6 +487,7 @@ export async function withBook(
   } finally {
     live.mockRestore();
     rmSync(OBSERVATIONS, { force: true, recursive: true });
+    await rm(UNITS, { force: true, recursive: true });
     rmSync(MATTER_LOG, { force: true });
     rmSync(CORRECTIONS, { force: true });
   }
