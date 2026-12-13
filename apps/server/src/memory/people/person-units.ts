@@ -456,7 +456,12 @@ const readLiveTitleAt = (
   ) {
     return indexedTitle ?? "";
   }
-  if (visible.id === c.last.id && visible.kind !== "sticker") {
+  if (
+    visible.id === c.last.id &&
+    visible.kind !== "sticker" &&
+    !isHistoricalCutoff &&
+    o.deletions.refs.size === 0
+  ) {
     return c.name ?? "";
   }
   const read = o.sources?.[s.name];

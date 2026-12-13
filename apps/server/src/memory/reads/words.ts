@@ -321,17 +321,22 @@ const liveOnlySourcesOf = (liveSources: readonly Descriptor[]): Set<string> =>
 const titledPageEventsOf = (
   page: readonly SourceEvent[],
   titled: readonly TitledChat[],
-  liveOnly: ReadonlySet<string>
+  liveOnly: ReadonlySet<string>,
+  isHistorical: boolean
 ): SourceEvent[] => {
-  if (titled.length === 0 || liveOnly.size === 0) {
+  if (liveOnly.size === 0 || (titled.length === 0 && !isHistorical)) {
     return [...page];
   }
   const titles = new Map(titled.map((t) => [`${t.source}\0${t.key}`, t.title]));
   return page.map((e) => {
-    const resolved = liveOnly.has(e.source)
-      ? titles.get(`${e.source}\0${e.chat}`)
-      : undefined;
-    return resolved === undefined ? e : { ...e, chatName: resolved };
+    if (!liveOnly.has(e.source)) {
+      return e;
+    }
+    const resolved = titles.get(`${e.source}\0${e.chat}`);
+    if (resolved !== undefined) {
+      return { ...e, chatName: resolved };
+    }
+    return isHistorical ? { ...e, chatName: undefined } : e;
   });
 };
 
@@ -401,6 +406,7 @@ export async function readChatsPage(
     end,
     events: shown,
     failed,
+    isHistoricalBefore,
     person,
     start,
     titled,
@@ -434,7 +440,10 @@ export async function readChatsPage(
       ? readTitledChatLines(titled, liveSources)
       : chatTakesLinesOf(o.chat)),
     ...nextPageLinesOf(next, titled, liveOnly),
-    ...chatLinesOf(titledPageEventsOf(page, titled, liveOnly), people),
+    ...chatLinesOf(
+      titledPageEventsOf(page, titled, liveOnly, isHistoricalBefore),
+      people
+    ),
   ]);
 }
 

@@ -122,6 +122,7 @@ export function readWhoChats(
     return {
       ...first,
       failed: [...new Set([...first.failed, ...discoveryFailed])],
+      isHistoricalBefore,
       person: !!o.who,
       titled,
     };
@@ -133,6 +134,7 @@ export function readWhoChats(
   return {
     ...found,
     failed: [...new Set([...found.failed, ...discoveryFailed])],
+    isHistoricalBefore,
     person: false,
     titled,
   };

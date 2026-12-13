@@ -15,11 +15,11 @@ const PAD = 3;
 const CURSOR_RE = /`chat` (?<chat>[^\s]+) with `before` (?<cursor>[^\s)]+)/u;
 
 const chatEvent = (
-  source: "imessage" | "messenger",
+  source: "imessage" | "messenger" | "whatsapp",
   o: {
     at: string;
     chat: string;
-    chatName: string;
+    chatName?: string;
     id: string;
     isReaction?: boolean;
     text: string;
@@ -27,7 +27,7 @@ const chatEvent = (
 ): SourceEvent => ({
   at: o.at,
   chat: o.chat,
-  chatName: o.chatName,
+  ...(o.chatName === undefined ? {} : { chatName: o.chatName }),
   fromMe: false,
   id: o.id,
   ...(o.isReaction ? { isReaction: true } : {}),
@@ -36,13 +36,19 @@ const chatEvent = (
   text: o.text,
 });
 
+const LABELS: Record<"imessage" | "messenger" | "whatsapp", string> = {
+  imessage: "iMessage",
+  messenger: "Messenger",
+  whatsapp: "WhatsApp",
+};
+
 const liveSourceDesc = (
-  name: "imessage" | "messenger",
+  name: "imessage" | "messenger" | "whatsapp",
   held: readonly string[],
   messaging: Descriptor["messaging"]
 ): Descriptor => ({
   kind: "chat",
-  label: name === "imessage" ? "iMessage" : "Messenger",
+  label: LABELS[name],
   messaging,
   name,
   send: {
@@ -220,6 +226,8 @@ describe("titled chat two-page unindexed iMessage pagination (babysit-2026-12-09
           [liveDesc]
         )) ?? "";
       expect(secondPage).toContain("[id im-000]");
+      expect(secondPage).toContain("## imsg-big (imessage, chat imsg-big)");
+      expect(secondPage).not.toContain("Harbor iMsg");
       const historicalWho =
         (await readChatsPage(
           { before: match?.cursor, who: "Harbor iMsg" },
@@ -274,5 +282,75 @@ describe("titled chat unindexed bridge reactions (babysit-2026-12-09-titled-chat
       expect(page).toContain("[id rx-same-day]");
       expect(page).toContain("[id rx-next-day]");
     });
+  });
+});
+
+const makeWhatsappSummaryDivergenceFixture = (): {
+  events: SourceEvent[];
+  liveDesc: Descriptor;
+} => {
+  const events = [
+    chatEvent("whatsapp", {
+      at: "2026-05-14T09:00:00.000Z",
+      chat: "!wa-rename-evt",
+      chatName: "Old Group",
+      id: "wa-1",
+      text: "Pre-cutoff message",
+    }),
+    chatEvent("whatsapp", {
+      at: "2026-05-14T09:00:00.000Z",
+      chat: "!wa-del-named",
+      chatName: "Deleted Group",
+      id: "wa-del",
+      text: "Named row deleted by owner",
+    }),
+    chatEvent("whatsapp", {
+      at: "2026-05-14T10:00:00.000Z",
+      chat: "!wa-del-named",
+      id: "wa-unnamed",
+      text: "Unnamed message after deleted named row",
+    }),
+  ];
+  const live = fakeMessaging([
+    { chat: "!wa-rename-evt", members: ["u1"], name: "Future Group" },
+    { chat: "!wa-del-named", members: ["u2"], name: "Deleted Group" },
+  ]);
+  for (const e of events) {
+    live.add(e.chat, { at: e.at, id: e.id });
+  }
+  return {
+    events,
+    liveDesc: liveSourceDesc(
+      "whatsapp",
+      ["!wa-rename-evt", "!wa-del-named"],
+      live.reads
+    ),
+  };
+};
+
+describe("titled chat summary-name divergence across cutoff and deletions (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("resolves surviving source titles instead of trusting summary names from post-cutoff or deleted rows", async () => {
+    const { events, liveDesc } = makeWhatsappSummaryDivergenceFixture();
+    const sources = { whatsapp: filterByWindow(events) };
+    await withCleanStore(async () => {
+      const futurePage =
+        (await readChatsPage(
+          { before: "2026-12-06T00:00:00.000Z", who: "Future Group" },
+          sources,
+          [liveDesc]
+        )) ?? "";
+      expect(futurePage).not.toContain("!wa-rename-evt");
+      const oldPage =
+        (await readChatsPage(
+          { before: "2026-12-06T00:00:00.000Z", who: "Old Group" },
+          sources,
+          [liveDesc]
+        )) ?? "";
+      expect(oldPage).toContain('whatsapp !wa-rename-evt "Old Group"');
+      const deletedPage =
+        (await readChatsPage({ who: "Deleted Group" }, sources, [liveDesc])) ??
+        "";
+      expect(deletedPage).not.toContain("!wa-del-named");
+    }, ["msg:whatsapp|wa-del"]);
   });
 });
