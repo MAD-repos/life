@@ -1,0 +1,278 @@
+import { describe, expect, it, setSystemTime } from "bun:test";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
+import type { SourceEvent } from "../../records/source";
+import type { Descriptor } from "../../sources/shared/contract";
+import { fakeMessaging, TAKES_ALL } from "../../test-data/messaging-fake";
+import { CORRECTIONS, INDEX, UNITS } from "../store/memory-paths";
+import { PAGE } from "./chat-events";
+import { readChatsPage } from "./words";
+
+const NOW_ISO = "2026-12-07T12:00:00.000Z";
+const MINUTE_MS = 60_000;
+const EXTRA = 5;
+const PAD = 3;
+const CURSOR_RE = /`chat` (?<chat>[^\s]+) with `before` (?<cursor>[^\s)]+)/u;
+
+const chatEvent = (
+  source: "imessage" | "messenger",
+  o: {
+    at: string;
+    chat: string;
+    chatName: string;
+    id: string;
+    isReaction?: boolean;
+    text: string;
+  }
+): SourceEvent => ({
+  at: o.at,
+  chat: o.chat,
+  chatName: o.chatName,
+  fromMe: false,
+  id: o.id,
+  ...(o.isReaction ? { isReaction: true } : {}),
+  sender: "Sam Porter",
+  source,
+  text: o.text,
+});
+
+const liveSourceDesc = (
+  name: "imessage" | "messenger",
+  held: readonly string[],
+  messaging: Descriptor["messaging"]
+): Descriptor => ({
+  kind: "chat",
+  label: name === "imessage" ? "iMessage" : "Messenger",
+  messaging,
+  name,
+  send: {
+    block: (): Promise<undefined> => Promise.resolve(undefined),
+    holds: (ids: readonly string[]): string[] =>
+      ids.filter((id) => held.includes(id)),
+    limitMs: (): number => MINUTE_MS,
+    refusal: (): Promise<undefined> => Promise.resolve(undefined),
+    send: (): Promise<string[]> => Promise.resolve(["sent_edge"]),
+    takes: (): typeof TAKES_ALL => TAKES_ALL,
+  },
+  silentAfter: 0,
+});
+
+const filterByWindow =
+  (events: readonly SourceEvent[]) =>
+  (from: Date, to?: Date): SourceEvent[] =>
+    events.filter(
+      (e) =>
+        e.at >= from.toISOString() &&
+        (to === undefined || e.at < to.toISOString())
+    );
+
+const writeDeletedRefs = async (refs: readonly string[]): Promise<void> => {
+  if (refs.length === 0) {
+    return;
+  }
+  await mkdir(dirname(CORRECTIONS), { recursive: true });
+  await writeFile(
+    CORRECTIONS,
+    `${JSON.stringify({
+      at: "2026-12-06T00:00:00.000Z",
+      cuts: [],
+      kind: "deleted",
+      oldHashes: [],
+      refs,
+      said: "drop message",
+      schemaVersion: 1,
+      shown: [],
+      withSources: false,
+    })}\n`
+  );
+};
+
+const withCleanStore = async (
+  run: () => Promise<void>,
+  deletedRefs: readonly string[] = []
+): Promise<void> => {
+  setSystemTime(new Date(NOW_ISO));
+  await rm(UNITS, { force: true, recursive: true });
+  await rm(INDEX, { force: true });
+  await writeDeletedRefs(deletedRefs);
+  try {
+    await run();
+  } finally {
+    setSystemTime();
+    await rm(CORRECTIONS, { force: true });
+    await rm(UNITS, { force: true, recursive: true });
+    await rm(INDEX, { force: true });
+  }
+};
+
+const makeDeletedStickerFixture = (): {
+  events: SourceEvent[];
+  liveDesc: Descriptor;
+} => {
+  const events = [
+    chatEvent("messenger", {
+      at: "2026-05-14T09:00:00.000Z",
+      chat: "!msgr-stk-surv",
+      chatName: "Harbor Stable",
+      id: "m-surv",
+      text: "Surviving message",
+    }),
+    chatEvent("messenger", {
+      at: "2026-05-14T10:00:00.000Z",
+      chat: "!msgr-stk-surv",
+      chatName: "Deleted Title",
+      id: "m-del",
+      text: "Deleted message",
+    }),
+    chatEvent("messenger", {
+      at: "2026-05-14T10:00:00.000Z",
+      chat: "!msgr-stk-only",
+      chatName: "Deleted Title",
+      id: "m-del-only",
+      text: "Deleted only message",
+    }),
+  ];
+  const live = fakeMessaging([
+    { chat: "!msgr-stk-surv", members: ["u1"], name: "Deleted Title" },
+    { chat: "!msgr-stk-only", members: ["u2"], name: "Deleted Title" },
+  ]);
+  live.add("!msgr-stk-surv", { at: "2026-05-14T09:00:00.000Z", id: "m-surv" });
+  live.add("!msgr-stk-surv", { at: "2026-05-14T10:00:00.000Z", id: "m-del" });
+  live.add("!msgr-stk-surv", {
+    at: "2026-05-14T10:05:00.000Z",
+    id: "stk-1",
+    kind: "sticker",
+  });
+  live.add("!msgr-stk-only", {
+    at: "2026-05-14T10:00:00.000Z",
+    id: "m-del-only",
+  });
+  live.add("!msgr-stk-only", {
+    at: "2026-05-14T10:05:00.000Z",
+    id: "stk-2",
+    kind: "sticker",
+  });
+  return {
+    events,
+    liveDesc: liveSourceDesc(
+      "messenger",
+      ["!msgr-stk-surv", "!msgr-stk-only"],
+      live.reads
+    ),
+  };
+};
+
+describe("titled chat deleted title behind sticker (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("never exposes a deleted message's title through a newer surviving sticker", async () => {
+    const { events, liveDesc } = makeDeletedStickerFixture();
+    const sources = { messenger: filterByWindow(events) };
+    await withCleanStore(async () => {
+      const deletedPage =
+        (await readChatsPage({ who: "Deleted Title" }, sources, [liveDesc])) ??
+        "";
+      expect(deletedPage).not.toContain("!msgr-stk-surv");
+      expect(deletedPage).not.toContain("!msgr-stk-only");
+      const survivingPage =
+        (await readChatsPage({ who: "Harbor Stable" }, sources, [liveDesc])) ??
+        "";
+      expect(survivingPage).toContain(
+        'messenger !msgr-stk-surv "Harbor Stable"'
+      );
+      expect(survivingPage).toContain("[id m-surv]");
+    }, ["msg:messenger|m-del", "msg:messenger|m-del-only"]);
+  });
+});
+
+describe("titled chat two-page unindexed iMessage pagination (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("paginates an unindexed iMessage chat by stable chat id without exposing live-only historical titles", async () => {
+    const baseMs = Date.parse("2026-05-14T08:00:00.000Z");
+    const events = Array.from({ length: PAGE + EXTRA }, (_, i) =>
+      chatEvent("imessage", {
+        at: new Date(baseMs + i * MINUTE_MS).toISOString(),
+        chat: "imsg-big",
+        chatName: "Harbor iMsg",
+        id: `im-${String(i).padStart(PAD, "0")}`,
+        text: `Line ${i}`,
+      })
+    );
+    const live = fakeMessaging([
+      { chat: "imsg-big", members: ["u1"], name: "Harbor iMsg" },
+    ]);
+    for (const e of events) {
+      live.add("imsg-big", { at: e.at, id: e.id });
+    }
+    const liveDesc = liveSourceDesc("imessage", ["imsg-big"], {
+      ...live.reads,
+      hasLiveOnlyChatName: true,
+    });
+    const sources = { imessage: filterByWindow(events) };
+    await withCleanStore(async () => {
+      const firstPage =
+        (await readChatsPage({ who: "Harbor iMsg" }, sources, [liveDesc])) ??
+        "";
+      const match = CURSOR_RE.exec(firstPage)?.groups;
+      expect(match?.chat).toBe("imsg-big");
+      expect(match?.cursor).toBeDefined();
+      const secondPage =
+        (await readChatsPage(
+          { before: match?.cursor, chat: match?.chat },
+          sources,
+          [liveDesc]
+        )) ?? "";
+      expect(secondPage).toContain("[id im-000]");
+      const historicalWho =
+        (await readChatsPage(
+          { before: match?.cursor, who: "Harbor iMsg" },
+          sources,
+          [liveDesc]
+        )) ?? "";
+      expect(historicalWho).not.toContain("imsg-big");
+    });
+  });
+});
+
+describe("titled chat unindexed bridge reactions (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("reads reactions after the day's last message and on reaction-only days", async () => {
+    const events = [
+      chatEvent("messenger", {
+        at: "2026-05-14T10:00:00.000Z",
+        chat: "!msgr-rx",
+        chatName: "Harbor Stable",
+        id: "m-base",
+        text: "Original booking",
+      }),
+      chatEvent("messenger", {
+        at: "2026-05-14T11:30:00.000Z",
+        chat: "!msgr-rx",
+        chatName: "Harbor Stable",
+        id: "rx-same-day",
+        isReaction: true,
+        text: "reacted 👍",
+      }),
+      chatEvent("messenger", {
+        at: "2026-05-15T09:00:00.000Z",
+        chat: "!msgr-rx",
+        chatName: "Harbor Stable",
+        id: "rx-next-day",
+        isReaction: true,
+        text: "reacted ❤️",
+      }),
+    ];
+    const live = fakeMessaging([
+      { chat: "!msgr-rx", members: ["u1"], name: "Harbor Stable" },
+    ]);
+    live.add("!msgr-rx", { at: "2026-05-14T10:00:00.000Z", id: "m-base" });
+    const liveDesc = liveSourceDesc("messenger", ["!msgr-rx"], live.reads);
+    await withCleanStore(async () => {
+      const page =
+        (await readChatsPage(
+          { who: "Harbor Stable" },
+          { messenger: filterByWindow(events) },
+          [liveDesc]
+        )) ?? "";
+      expect(page).toContain("[id m-base]");
+      expect(page).toContain("[id rx-same-day]");
+      expect(page).toContain("[id rx-next-day]");
+    });
+  });
+});

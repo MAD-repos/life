@@ -456,7 +456,7 @@ const readLiveTitleAt = (
   ) {
     return indexedTitle ?? "";
   }
-  if (visible.id === c.last.id) {
+  if (visible.id === c.last.id && visible.kind !== "sticker") {
     return c.name ?? "";
   }
   const read = o.sources?.[s.name];

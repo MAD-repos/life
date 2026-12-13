@@ -311,20 +311,19 @@ async function spokenPage(
     : { lines, total: turns.length };
 }
 
-const titledPageEventsOf = (
-  page: readonly SourceEvent[],
-  titled: readonly TitledChat[],
-  liveSources: readonly Descriptor[]
-): SourceEvent[] => {
-  if (titled.length === 0) {
-    return [...page];
-  }
-  const liveOnly = new Set(
+const liveOnlySourcesOf = (liveSources: readonly Descriptor[]): Set<string> =>
+  new Set(
     liveSources
       .filter((s) => s.messaging?.hasLiveOnlyChatName === true)
       .map((s) => s.name)
   );
-  if (liveOnly.size === 0) {
+
+const titledPageEventsOf = (
+  page: readonly SourceEvent[],
+  titled: readonly TitledChat[],
+  liveOnly: ReadonlySet<string>
+): SourceEvent[] => {
+  if (titled.length === 0 || liveOnly.size === 0) {
     return [...page];
   }
   const titles = new Map(titled.map((t) => [`${t.source}\0${t.key}`, t.title]));
@@ -334,6 +333,27 @@ const titledPageEventsOf = (
       : undefined;
     return resolved === undefined ? e : { ...e, chatName: resolved };
   });
+};
+
+const nextPageLinesOf = (
+  next: string | undefined,
+  titled: readonly TitledChat[],
+  liveOnly: ReadonlySet<string>
+): string[] => {
+  if (next === undefined) {
+    return [];
+  }
+  const liveOnlyTitled = titled.filter((t) => liveOnly.has(t.source));
+  if (liveOnlyTitled.length === 0) {
+    return [`(earlier not shown: the same call with \`before\` ${next})`];
+  }
+  const byChat = liveOnlyTitled.map((t) => `\`chat\` ${t.key}`).join(", ");
+  if (liveOnlyTitled.length === titled.length && titled.length === 1) {
+    return [`(earlier not shown: read ${byChat} with \`before\` ${next})`];
+  }
+  return [
+    `(earlier not shown: the same call with \`before\` ${next}; read ${byChat} with \`before\` ${next} for unindexed live-titled chats)`,
+  ];
 };
 
 /** Matched-chat header lines for titled `read_chat_history --who` fallbacks, showing each chat's key, last indexed date, and sendability. */
@@ -399,6 +419,7 @@ export async function readChatsPage(
     before
   );
   const page = taken.toReversed();
+  const liveOnly = liveOnlySourcesOf(liveSources);
   return asData([
     `${person || titled.length > 0 ? (o.from ?? "From the first") : localDate(start.toISOString())} to ${localDate(end.toISOString())} (the latest ${PAGE} messages)`,
     ...(o.from || person || titled.length > 0
@@ -412,10 +433,8 @@ export async function readChatsPage(
     ...(titled.length > 0
       ? readTitledChatLines(titled, liveSources)
       : chatTakesLinesOf(o.chat)),
-    ...(next
-      ? [`(earlier not shown: the same call with \`before\` ${next})`]
-      : []),
-    ...chatLinesOf(titledPageEventsOf(page, titled, liveSources), people),
+    ...nextPageLinesOf(next, titled, liveOnly),
+    ...chatLinesOf(titledPageEventsOf(page, titled, liveOnly), people),
   ]);
 }
 

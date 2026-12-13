@@ -192,15 +192,25 @@ const freshTitledOf = (
   titled: readonly TitledChat[],
   end: Date,
   sources: Partial<Tables["CHATS"]>
-): { events: SourceEvent[]; failed: string[] } => {
+): {
+  events: SourceEvent[];
+  failed: string[];
+  spans: [string, string][];
+} => {
+  const endIso = end.toISOString();
   const today = localDate(new Date(end.getTime() - 1).toISOString());
   const freshSources = titledSourcesOf(titled, sources);
-  const reads = windowRanges({ from: today, to: today }, readZones())
-    .filter(({ from }) => from !== undefined && from < end.toISOString())
-    .map((r) => readChatHistory(r, freshSources));
+  const windows = windowRanges({ from: today, to: today }, readZones()).filter(
+    ({ from }) => from !== undefined && from < endIso
+  );
+  const reads = windows.map((r) => readChatHistory(r, freshSources));
   return {
     events: reads.flatMap((r) => r.events),
     failed: reads.flatMap((r) => r.failed),
+    spans: windows.map((r) => [
+      r.from ?? "",
+      r.to !== undefined && r.to < endIso ? r.to : endIso,
+    ]),
   };
 };
 
@@ -259,29 +269,6 @@ const titledChats = (
   };
 };
 
-const daySpansOf = (ats: readonly string[]): Map<string, [string, string]> => {
-  const spans = new Map<string, [string, string]>();
-  const grouped = Map.groupBy(ats, (at) => localDate(at));
-  for (const [day, list] of grouped) {
-    const sorted = list.toSorted((a, b) => a.localeCompare(b));
-    spans.set(day, [sorted[0] ?? "", sorted.at(-1) ?? ""]);
-  }
-  return spans;
-};
-
-const keptInstantsOf = (
-  batch: readonly { at: string }[],
-  bounds: { endIso: string; ranges: InstantRange[]; startIso: string }
-): string[] =>
-  batch
-    .filter(
-      (m) =>
-        m.at >= bounds.startIso &&
-        m.at < bounds.endIso &&
-        inRanges(m.at, bounds.ranges)
-    )
-    .map((m) => m.at);
-
 const newerRetainedAtsOf = (
   events: ReadonlyMap<string, SourceEvent>,
   t: TitledChat,
@@ -310,14 +297,27 @@ const nextUnindexedCursorOf = (
   return { at: oldest.at, id: oldest.id };
 };
 
-const isAtCovered = (
-  coveredSpans: ReadonlyMap<string, readonly [string, string][]>,
-  key: string,
-  at: string
-): boolean =>
-  (coveredSpans.get(key) ?? []).some(
-    ([start, end]) => at >= start && at <= end
-  );
+const laterOf = (a: string, b: string): string =>
+  a.localeCompare(b) > 0 ? a : b;
+
+const uncoveredSpansOf = (
+  fromIso: string,
+  toIso: string,
+  covered: readonly [string, string][]
+): [string, string][] => {
+  const out: [string, string][] = [];
+  let cur = fromIso;
+  const sorted = covered
+    .filter(([s, e]) => e > fromIso && s < toIso)
+    .toSorted((a, b) => a[0].localeCompare(b[0]));
+  for (const [s, e] of sorted) {
+    if (s > cur) {
+      out.push([cur, s]);
+    }
+    cur = laterOf(e, cur);
+  }
+  return cur < toIso ? [...out, [cur, toIso]] : out;
+};
 
 const addCoveredSpan = (
   coveredSpans: Map<string, [string, string][]>,
@@ -332,30 +332,35 @@ const addCoveredSpan = (
   list.push(span);
 };
 
-const readBatchUnindexed = (
+const readBatchInterval = (
   t: TitledChat,
-  ats: readonly string[],
+  bounds: { oldestAt: string | undefined; startIso: string; upperIso: string },
   read: (from: Date, to?: Date) => SourceEvent[],
   ctx: {
     coveredSpans: ReadonlyMap<string, readonly [string, string][]>;
     keep: (list: SourceEvent[]) => void;
   }
-): void => {
-  const uncovered = ats.filter(
-    (at) =>
-      !isAtCovered(
-        ctx.coveredSpans,
-        `${t.source}\0${t.key}\0${localDate(at)}`,
-        at
-      )
+): string => {
+  if (bounds.oldestAt === undefined) {
+    return bounds.upperIso;
+  }
+  const fromIso = laterOf(bounds.oldestAt, bounds.startIso);
+  if (fromIso >= bounds.upperIso) {
+    return bounds.upperIso;
+  }
+  const spans = uncoveredSpansOf(
+    fromIso,
+    bounds.upperIso,
+    ctx.coveredSpans.get(`${t.source}\0${t.key}`) ?? []
   );
-  for (const [, [firstAt, lastAt]] of daySpansOf(uncovered)) {
+  for (const [s, e] of spans) {
     ctx.keep(
-      read(new Date(firstAt), new Date(Date.parse(lastAt) + 1)).filter(
-        (e) => e.source === t.source && e.chat === t.key
+      read(new Date(s), new Date(e)).filter(
+        (ev) => ev.source === t.source && ev.chat === t.key
       )
     );
   }
+  return fromIso;
 };
 
 const readUnindexedBatches = (
@@ -369,22 +374,21 @@ const readUnindexedBatches = (
     span: { end: Date; ranges: InstantRange[]; start: Date };
   }
 ): void => {
-  const bounds = {
-    endIso: ctx.span.end.toISOString(),
-    ranges: ctx.span.ranges,
-    startIso: ctx.span.start.toISOString(),
-  };
+  const startIso = ctx.span.start.toISOString();
+  let upperIso = ctx.span.end.toISOString();
   let cursor: { at: string; id: string } | undefined = {
-    at: bounds.endIso,
+    at: upperIso,
     id: "",
   };
   while (cursor !== undefined) {
     const batch = messaging.page(t.key, { before: cursor }, PAGE + 1);
-    readBatchUnindexed(t, keptInstantsOf(batch, bounds), read, ctx);
-    cursor = nextUnindexedCursorOf(batch, cursor, ctx.events, {
-      startIso: bounds.startIso,
+    upperIso = readBatchInterval(
       t,
-    });
+      { oldestAt: batch.at(-1)?.at, startIso, upperIso },
+      read,
+      ctx
+    );
+    cursor = nextUnindexedCursorOf(batch, cursor, ctx.events, { startIso, t });
   }
 };
 
@@ -445,9 +449,8 @@ const collectAllTitled = (
   const fresh = freshTitledOf(titled, span.end, ctx.sources);
   const failed = new Set(fresh.failed);
   ctx.keep(fresh.events);
-  const today = localDate(new Date(span.end.getTime() - 1).toISOString());
   const coveredSpans = new Map<string, [string, string][]>(
-    titled.map((t) => [`${t.source}\0${t.key}\0${today}`, [["", "\uffff"]]])
+    titled.map((t) => [`${t.source}\0${t.key}`, [...fresh.spans]])
   );
   collectTitledUnits(titled, span, { ...ctx, coveredSpans, failed });
   collectUnindexedTitled(titled, span, { ...ctx, coveredSpans, failed });
@@ -478,9 +481,9 @@ const collectTitledUnits = (
       count: ROUND,
     });
     for (const u of units) {
-      addCoveredSpan(ctx.coveredSpans, `${u.source}\0${u.key}\0${u.date}`, [
+      addCoveredSpan(ctx.coveredSpans, `${u.source}\0${u.key}`, [
         u.start,
-        u.end,
+        new Date(Date.parse(u.end) + 1).toISOString(),
       ]);
       ctx.keep(readUnitChatEvents(u, ctx.sources, ctx.failed));
     }
