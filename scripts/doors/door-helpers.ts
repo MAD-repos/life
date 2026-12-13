@@ -179,8 +179,7 @@ const REVIEWED_TARGET =
 const RESULT_CLEAR = /^clear$/iu;
 const ANGLE_BRACKET = /[<>]/u;
 // Positive attestations only. Detailed command output belongs outside the review fields.
-const BLOCKING_FINDING =
-  /\[P[0-2]\]|^\s*(?:(?:[-*+]|\d+\.)\s+|#{2,6}\s+)?(?:\[ \]\s+)?(?:\*\*|\[)*P[0-2]\b|:\s*(?:\*\*)?P[0-2]\b/iu;
+const BLOCKING_FINDING = /\bP[0-2]\b/iu;
 const PARAGRAPH_BREAK = /\n[ \t]*\n/u;
 const TRAILER_LINE = /^(?<key>[A-Za-z][A-Za-z0-9-]*):[ \t]*(?<value>.*)$/u;
 const BUILDER_TRAILER_KEY = /^Agent-(?:Thread|Session)$/iu;

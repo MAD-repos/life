@@ -423,6 +423,8 @@ describe("affirmative review evidence", () => {
       "## Follow-ups\n- [ ] [P1] data loss",
       "## Remaining work\nFollow-up: [P1] data loss",
       "Deferred: P2 regression",
+      "## Follow-ups\n- **Follow-up:** P1 data loss",
+      "| P1 | Data loss |",
     ]) {
       expect(check(`${validBody()}\n${note}`).join()).toContain(
         "unresolved blocking finding"

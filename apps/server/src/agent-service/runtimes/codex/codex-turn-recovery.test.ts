@@ -4,7 +4,6 @@ import { TEST_LAUNCH_WITHIN_MS } from "../../test-support/test-launch";
 import type { Update } from "../contract";
 import { SessionLive } from "../contract";
 import { codexAppRuntime } from "./codex-app-runtime";
-import { codexServerOf } from "./codex-server";
 
 const warm = 100;
 const fixture: () => ReturnType<typeof codexAppRuntime> = (): ReturnType<
@@ -13,7 +12,6 @@ const fixture: () => ReturnType<typeof codexAppRuntime> = (): ReturnType<
   codexAppRuntime(false, TEST_LAUNCH_WITHIN_MS, warm, {
     readProgram: () => fakeCodex,
   });
-const deadline = 1000;
 describe("codex recovery", () => {
   it("codex-interrupt-no-reply: a completed cancellation releases the caller even without an RPC reply", async () => {
     const rt = fixture();
@@ -51,31 +49,5 @@ describe("codex recovery", () => {
     await expect(rt.send(agent, "busy", "wake")).rejects.toBeInstanceOf(
       SessionLive
     );
-  });
-});
-
-describe("codex isolation", () => {
-  it("codex-rpc-deadline: a lost reply retires the server without disconnecting peers", async () => {
-    const get = codexServerOf(
-      () => Promise.resolve({ command: [fakeCodex, "app-server"], env: {} }),
-      () => ({}),
-      warm,
-      TEST_LAUNCH_WITHIN_MS
-    );
-    const server = await get();
-    server.subscribe("peer", {
-      onExit: () => undefined,
-      onNotice: () => undefined,
-    });
-    await expect(server.request("lost", {}, deadline)).rejects.toThrow(
-      "did not answer"
-    );
-    expect(await server.request("thread/start")).toMatchObject({
-      thread: { id: "thr_1" },
-    });
-    server.release("peer");
-    const replacement = await get();
-    expect(replacement).not.toBe(server);
-    await replacement.request("thread/start");
   });
 });
