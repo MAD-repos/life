@@ -78,9 +78,11 @@ interface MarkdownLine {
 export function parseMarkdown(body: string): {
   lines: MarkdownLine[];
   hasOpenFence: boolean;
+  fenceLine: number;
 } {
   const out: MarkdownLine[] = [];
   let fence = "";
+  let fenceLine = 0;
   for (const [i, text] of body.replaceAll("\r\n", "\n").split("\n").entries()) {
     const m = FENCE.exec(text);
     const ticks = m?.[1] ?? "";
@@ -92,23 +94,34 @@ export function parseMarkdown(body: string): {
     }
     if (ticks) {
       fence = ticks;
+      fenceLine = i + 1;
       continue;
     }
     out.push({ line: i + 1, text });
   }
-  return { lines: out, hasOpenFence: Boolean(fence) };
+  return { lines: out, hasOpenFence: Boolean(fence), fenceLine };
 }
 
 export const unfencedLines = (body: string): MarkdownLine[] =>
   parseMarkdown(body).lines;
 
-export const checkboxesOf = (body: string) =>
-  unfencedLines(body).flatMap(({ line, text }) => {
+export const checkboxesOf = (body: string) => {
+  const { lines, hasOpenFence, fenceLine } = parseMarkdown(body);
+  const boxes = lines.flatMap(({ line, text }) => {
     const match = BOX.exec(text);
     return match
       ? [{ isTicked: match[1] !== " ", line, text: (match[2] ?? "").trim() }]
       : [];
   });
+  if (hasOpenFence) {
+    boxes.push({
+      isTicked: false,
+      line: fenceLine,
+      text: "Unclosed Markdown fence in issue body",
+    });
+  }
+  return boxes;
+};
 
 export const findUntickedCheckboxes = (body: string) =>
   checkboxesOf(body)

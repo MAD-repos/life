@@ -25,6 +25,13 @@ const check = (
   });
 
 describe("merge-door-mixed-fences", () => {
+  it("rejects a closing reference with hidden work", () => {
+    expect(
+      check(validBody("Closes #2900"), {
+        issueBody: () => "- [x] a #1\n~~~\n- [ ] b",
+      })[0]
+    ).toContain("has unticked checkboxes");
+  });
   it("merge-door-mixed-fences: an unfinished block cannot hide a required fix", () => {
     for (const fence of ["~~~", "```"]) {
       expect(check(validBody("", `${fence}\nFix now: repair`))).toContain(
