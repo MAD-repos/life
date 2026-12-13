@@ -4,6 +4,7 @@ import { newestDays } from "../../core/lists";
 import { redact } from "../../core/redact";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
+import type { Descriptor } from "../../sources/shared/contract";
 import type { openStore } from "../../sources/voice-server/voice-store";
 import {
   readStore,
@@ -313,7 +314,7 @@ async function spokenPage(
 /** Matched-chat header lines for titled `read_chat_history --who` fallbacks, showing each chat's key, last indexed date, and sendability. */
 export const readTitledChatLines = (
   titled: readonly TitledChat[],
-  sendSources: ReturnType<typeof enabledSources> = enabledSources()
+  sendSources: readonly Descriptor[] = enabledSources()
 ): string[] =>
   titled.map((t) => {
     const takes = chatTakesLinesOf(
@@ -341,7 +342,8 @@ export async function readChatsPage(
     to?: string;
     who?: string;
   },
-  sources: Partial<Tables["CHATS"]> = tables().CHATS
+  sources: Partial<Tables["CHATS"]> = tables().CHATS,
+  liveSources: readonly Descriptor[] = enabledSources()
 ) {
   if (!(o.who || o.chat)) {
     return null;
@@ -357,7 +359,7 @@ export async function readChatsPage(
     person,
     start,
     titled,
-  } = readWhoChats(o, known, ref, o, before, sources, people);
+  } = readWhoChats(o, known, ref, o, before, sources, people, liveSources);
   if (person && !known && shown.length === 0) {
     return asData([`(${nameRefusalOf(o.who as string, people)})`]);
   }
@@ -380,7 +382,7 @@ export async function readChatsPage(
     // Drafting starts here: the person's or the chat's communication style (`styleDigest`), what a draft there takes.
     ...(await readChatsStyleLines(o, known && ref, people, sentDraftsNow)),
     ...(titled.length > 0
-      ? readTitledChatLines(titled)
+      ? readTitledChatLines(titled, liveSources)
       : chatTakesLinesOf(o.chat)),
     ...(next
       ? [`(earlier not shown: the same call with \`before\` ${next})`]

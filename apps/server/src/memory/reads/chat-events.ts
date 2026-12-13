@@ -2,6 +2,7 @@ import { clock, DAY, daysBefore } from "../../core/clock";
 import { isNextPageKnown } from "../../core/lists";
 import type { SourceEvent } from "../../records/source";
 import { chatGroups, eventKey } from "../../records/source";
+import type { Descriptor } from "../../sources/shared/contract";
 import type { TitledChat } from "../people/person-units";
 import {
   chatHeldOf,
@@ -21,6 +22,7 @@ import {
 import type { DayRange, InstantRange } from "../time/zone-time";
 import { inRanges } from "../time/zone-time";
 import type { Tables } from "../units/sources";
+import { enabledSources } from "../units/sources";
 import { isLifeOutput, UNKNOWN } from "../units/units";
 
 // Reading chat messages from their sources for `read_chat_history` (`readChatsPage`, words.ts): a range of days, or one person's.
@@ -75,7 +77,8 @@ export function readWhoChats(
   asked: DayRange,
   before: string | undefined,
   sources: Partial<Tables["CHATS"]>,
-  people: People
+  people: People,
+  liveSources: readonly Descriptor[] = enabledSources()
 ) {
   const now = clock();
   const limit = before && before < now.toISOString() ? new Date(before) : now;
@@ -105,13 +108,19 @@ export function readWhoChats(
   );
   const titled =
     o.who && !known && first.events.length === 0
-      ? readChatsTitled(o.who, Object.keys(sources), o.chat)
+      ? readChatsTitled(o.who, Object.keys(sources), o.chat, {
+          before: limit,
+          liveSources,
+        })
       : [];
   if (titled.length === 0) {
     return { ...first, person: !!o.who, titled };
   }
   return {
-    ...keep(titledChats(titled, { range, ranges, sources }), isChosen),
+    ...keep(
+      titledChats(titled, { liveSources, range, ranges, sources }),
+      isChosen
+    ),
     person: false,
     titled,
   };
@@ -208,6 +217,7 @@ const makeTitledKeeper = (
 const titledChats = (
   titled: readonly TitledChat[],
   o: {
+    liveSources: readonly Descriptor[];
     range: DayRange;
     ranges: InstantRange[];
     sources: Partial<Tables["CHATS"]>;
@@ -226,12 +236,8 @@ const titledChats = (
   );
   const failed = collectAllTitled(
     titled,
-    { end, start },
-    {
-      events,
-      keep,
-      sources: o.sources,
-    }
+    { end, ranges: o.ranges, start },
+    { events, keep, liveSources: o.liveSources, sources: o.sources }
   );
   return {
     end,
@@ -241,19 +247,103 @@ const titledChats = (
   };
 };
 
+const daySpansOf = (ats: readonly string[]): Map<string, [string, string]> => {
+  const spans = new Map<string, [string, string]>();
+  const grouped = Map.groupBy(ats, (at) => localDate(at));
+  for (const [day, list] of grouped) {
+    const sorted = list.toSorted((a, b) => a.localeCompare(b));
+    spans.set(day, [sorted[0] ?? "", sorted.at(-1) ?? ""]);
+  }
+  return spans;
+};
+
+const readUnindexedChatDays = (
+  t: TitledChat,
+  span: { end: Date; ranges: InstantRange[]; start: Date },
+  ctx: {
+    coveredDays: ReadonlySet<string>;
+    desc: Descriptor;
+    failed: Set<string>;
+    keep: (list: SourceEvent[]) => void;
+    sources: Partial<Tables["CHATS"]>;
+  }
+): void => {
+  const read = ctx.sources[t.source];
+  if (ctx.desc.messaging === undefined || read === undefined) {
+    return;
+  }
+  try {
+    const ats = ctx.desc.messaging
+      .page(t.key, { before: { at: span.end.toISOString(), id: "" } }, PAGE + 1)
+      .filter(
+        (m) =>
+          m.at >= span.start.toISOString() &&
+          m.at < span.end.toISOString() &&
+          inRanges(m.at, span.ranges)
+      )
+      .map((m) => m.at);
+    for (const [day, [firstAt, lastAt]] of daySpansOf(ats)) {
+      if (!ctx.coveredDays.has(`${t.source}\0${t.key}\0${day}`)) {
+        ctx.keep(
+          read(new Date(firstAt), new Date(Date.parse(lastAt) + 1)).filter(
+            (e) => e.source === t.source && e.chat === t.key
+          )
+        );
+      }
+    }
+  } catch {
+    ctx.failed.add(t.source);
+  }
+};
+
+const collectUnindexedTitled = (
+  titled: readonly TitledChat[],
+  span: { end: Date; ranges: InstantRange[]; start: Date },
+  ctx: {
+    coveredDays: ReadonlySet<string>;
+    events: ReadonlyMap<string, SourceEvent>;
+    failed: Set<string>;
+    keep: (list: SourceEvent[]) => void;
+    liveSources: readonly Descriptor[];
+    sources: Partial<Tables["CHATS"]>;
+  }
+): void => {
+  if (
+    isNextPageKnown(
+      [...ctx.events.values()].map((e) => e.at),
+      PAGE
+    )
+  ) {
+    return;
+  }
+  const byName = new Map(ctx.liveSources.map((s) => [s.name, s]));
+  for (const t of titled) {
+    const desc = byName.get(t.source);
+    if (desc !== undefined) {
+      readUnindexedChatDays(t, span, { ...ctx, desc });
+    }
+  }
+};
+
 const collectAllTitled = (
   titled: readonly TitledChat[],
-  span: { end: Date; start: Date },
+  span: { end: Date; ranges: InstantRange[]; start: Date },
   ctx: {
     events: ReadonlyMap<string, SourceEvent>;
     keep: (list: SourceEvent[]) => void;
+    liveSources: readonly Descriptor[];
     sources: Partial<Tables["CHATS"]>;
   }
 ): Set<string> => {
   const fresh = freshTitledOf(titled, span.end, ctx.sources);
   const failed = new Set(fresh.failed);
   ctx.keep(fresh.events);
-  collectTitledUnits(titled, span, { ...ctx, failed });
+  const today = localDate(new Date(span.end.getTime() - 1).toISOString());
+  const coveredDays = new Set<string>(
+    titled.map((t) => `${t.source}\0${t.key}\0${today}`)
+  );
+  collectTitledUnits(titled, span, { ...ctx, coveredDays, failed });
+  collectUnindexedTitled(titled, span, { ...ctx, coveredDays, failed });
   return failed;
 };
 
@@ -263,6 +353,7 @@ const collectTitledUnits = (
   titled: readonly TitledChat[],
   span: { end: Date; start: Date },
   ctx: {
+    coveredDays: Set<string>;
     events: ReadonlyMap<string, SourceEvent>;
     failed: Set<string>;
     keep: (list: SourceEvent[]) => void;
@@ -280,6 +371,7 @@ const collectTitledUnits = (
       count: ROUND,
     });
     for (const u of units) {
+      ctx.coveredDays.add(`${u.source}\0${u.key}\0${u.date}`);
       ctx.keep(readUnitChatEvents(u, ctx.sources, ctx.failed));
     }
     day = listed.at(-1)?.date;

@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { DAY } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
 import type { ChatTakes, Descriptor } from "../../sources/shared/contract";
+import { fakeMessaging } from "../../test-data/messaging-fake";
 import type { TitledChat } from "../people/person-units";
 import { readChatsTitled, readChatUnits } from "../people/person-units";
 import { readPeople } from "../people/read-people";
@@ -96,10 +97,12 @@ const CHAT_TAKES: ChatTakes = {
 const sendableDescriptor = (
   name: "messenger" | "whatsapp",
   label: string,
-  heldChats: readonly string[]
+  heldChats: readonly string[],
+  messaging?: Descriptor["messaging"]
 ): Descriptor => ({
   kind: "chat",
   label,
+  ...(messaging === undefined ? {} : { messaging }),
   name,
   send: {
     block: (): Promise<undefined> => Promise.resolve(undefined),
@@ -245,6 +248,68 @@ describe("titled chat sendability and source isolation (babysit-2026-12-09-title
         lines.find((l) => l.includes("whatsapp !shared-key"))
       ).not.toContain("(WhatsApp:");
       return Promise.resolve();
+    });
+  });
+});
+
+const makeLiveStableFixture = (): {
+  events: SourceEvent[];
+  liveDesc: Descriptor;
+} => {
+  const oldAt = "2026-05-14T08:30:00.000Z";
+  const afterAt = "2026-12-13T10:00:00.000Z";
+  const events = [
+    msg({
+      at: oldAt,
+      chat: "!msgr-unindexed",
+      chatName: "Harbor Stable",
+      id: "ms-unindexed-1",
+      source: "messenger",
+      text: "Private riding course details",
+    }),
+    msg({
+      at: afterAt,
+      chat: "!msgr-future",
+      chatName: "Harbor Stable",
+      id: "ms-future-1",
+      source: "messenger",
+      text: "Future message after cutoff",
+    }),
+  ];
+  const liveMsgr = fakeMessaging([
+    { chat: "!msgr-unindexed", members: ["u1"], name: "Harbor Stable" },
+    { chat: "!msgr-future", members: ["u2"], name: "Harbor Stable" },
+  ]);
+  liveMsgr.add("!msgr-unindexed", { at: oldAt, id: "ms-unindexed-1" });
+  liveMsgr.add("!msgr-unindexed", { at: afterAt, id: "ms-unindexed-2" });
+  liveMsgr.add("!msgr-future", { at: afterAt, id: "ms-future-1" });
+  return {
+    events,
+    liveDesc: sendableDescriptor(
+      "messenger",
+      "Messenger",
+      ["!msgr-unindexed"],
+      liveMsgr.reads
+    ),
+  };
+};
+
+describe("titled chat live discovery for unindexed bridge threads (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("discovers unindexed live-bridge chats, reads their messages, and enforces before cutoff without future leaks", async () => {
+    const { events, liveDesc } = makeLiveStableFixture();
+    await withIndexed([], async () => {
+      const page =
+        (await readChatsPage(
+          { before: "2026-12-09T13:35:00.000Z", who: "Harbor Stable" },
+          { messenger: sourceOver(events) },
+          [liveDesc]
+        )) ?? "";
+      expect(page).toContain(
+        '(matched chat: messenger !msgr-unindexed "Harbor Stable", last 2026-05-14 (Messenger:'
+      );
+      expect(page).toContain("[id ms-unindexed-1]");
+      expect(page).not.toContain("!msgr-future");
+      expect(page).not.toContain("ms-future-1");
     });
   });
 });

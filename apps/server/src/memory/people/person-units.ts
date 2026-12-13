@@ -1,3 +1,4 @@
+import { clock, DAY } from "../../core/clock";
 import type { SourceName } from "../../core/source-name";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
@@ -5,6 +6,7 @@ import type { Descriptor } from "../../sources/shared/contract";
 import { OWNER } from "../identity/read-truth";
 import { holdsName } from "../identity/unit-names";
 import { readIndex } from "../store/read-index";
+import { localDate } from "../time/zone-store";
 import { readUnitDays } from "../units/read-units";
 import { isDirect, kindOf, SOURCES, sourceOf } from "../units/sources";
 import type { Resolve } from "../units/units";
@@ -265,18 +267,82 @@ export const readChatUnitFiles = (
   return { listed, units };
 };
 
-/**
- * The newest `TITLED` chats of `sources` (those readable now), less Life's own and, when given, all but `chat`, whose
- * newest title holds `title` as a whole word run (`holdsName`), each with its source, key, newest title and last indexed
- * date: the fallback of `read_chat_history` with a `who` no unit of anyone holds. One query of the index, a chat once
- * however many days or names it has, two rooms of one title two chats; all those filters come before the cap. An index
- * from before `units.chat` throws `REBUILDING`.
- */
-export function readChatsTitled(
+const readLiveLastDate = (
+  s: Descriptor,
+  chat: string,
+  lastAt: string,
+  before?: Date
+): string | undefined => {
+  if (before === undefined || lastAt < before.toISOString()) {
+    return localDate(lastAt);
+  }
+  const prior = s.messaging?.page(
+    chat,
+    { before: { at: before.toISOString(), id: "" } },
+    1
+  )[0];
+  return prior === undefined ? undefined : localDate(prior.at);
+};
+
+/** Ten-year bounded horizon for on-demand live titled-chat discovery (`readLiveChatsForSource`). */
+const LIVE_TITLED_DAYS = 3650;
+
+const readLiveChatsForSource = (
+  s: Descriptor,
+  title: string,
+  o: { before?: Date; chat?: string }
+): TitledChat[] => {
+  if (s.messaging === undefined) {
+    return [];
+  }
+  const since = new Date(
+    (o.before ?? clock()).getTime() - LIVE_TITLED_DAYS * DAY
+  );
+  try {
+    return s.messaging.chatList(since).flatMap((c) => {
+      const name = c.name ?? "";
+      if (
+        c.chat === lifeChat() ||
+        (o.chat !== undefined && c.chat !== o.chat) ||
+        !holdsName(name, [title])
+      ) {
+        return [];
+      }
+      const lastDate = readLiveLastDate(s, c.chat, c.last.at, o.before);
+      return lastDate === undefined
+        ? []
+        : [{ key: c.chat, lastDate, source: s.name, title: name }];
+    });
+  } catch {
+    return [];
+  }
+};
+
+const mergeTitledChats = (
+  indexed: readonly TitledChat[],
+  live: readonly TitledChat[]
+): TitledChat[] => {
+  const seen = new Set<string>();
+  const ordered = [...indexed, ...live].sort(
+    (a, b) => b.lastDate.localeCompare(a.lastDate) || a.key.localeCompare(b.key)
+  );
+  return ordered
+    .filter((t) => {
+      const id = `${t.source}\0${t.key}`;
+      if (seen.has(id)) {
+        return false;
+      }
+      seen.add(id);
+      return true;
+    })
+    .slice(0, TITLED);
+};
+
+const readIndexedTitled = (
   title: string,
   sources: readonly string[],
-  chat?: string
-): TitledChat[] {
+  o: { beforeDay: string; chat?: string }
+): TitledChat[] => {
   try {
     return (
       readIndex((db) =>
@@ -288,18 +354,17 @@ export function readChatsTitled(
               source: SourceName;
               title: string;
             },
-            [string]
+            [string, string]
           >(
-            "select source, chat, coalesce(title, '') as title, max(date) as lastDate from units where chat is not null and source in (select value from json_each(?)) group by source, chat order by max(date) desc"
+            "select source, chat, coalesce(title, '') as title, max(date) as lastDate from units where chat is not null and source in (select value from json_each(?1)) and (?2 = '' or date <= ?2) group by source, chat order by max(date) desc"
           )
-          .all(JSON.stringify(sources))
+          .all(JSON.stringify(sources), o.beforeDay)
           .filter(
             (u) =>
               u.chat !== lifeChat() &&
-              (chat === undefined || u.chat === chat) &&
+              (o.chat === undefined || u.chat === o.chat) &&
               holdsName(u.title, [title])
           )
-          .slice(0, TITLED)
           .map((u) => ({
             key: u.chat,
             lastDate: u.lastDate,
@@ -315,4 +380,29 @@ export function readChatsTitled(
     }
     throw e;
   }
+};
+
+/**
+ * The newest `TITLED` chats of `sources` (those readable now), less Life's own and, when given, all but `chat`, whose
+ * newest title holds `title` as a whole word run (`holdsName`), each with its source, key, newest title and last date:
+ * the fallback of `read_chat_history` with a `who` no unit of anyone holds. Merges indexed units with live messaging
+ * chat lists (`liveSources`) so unindexed historical bridge threads are discovered too. An index from before
+ * `units.chat` throws `REBUILDING`.
+ */
+export function readChatsTitled(
+  title: string,
+  sources: readonly string[],
+  chat?: string,
+  o?: { before?: Date; liveSources?: readonly Descriptor[] }
+): TitledChat[] {
+  const beforeDay =
+    o?.before === undefined ? "" : localDate(o.before.toISOString());
+  const indexed = readIndexedTitled(title, sources, { beforeDay, chat });
+  const allowed = new Set(sources);
+  const live = (o?.liveSources ?? [])
+    .filter((s) => allowed.has(s.name))
+    .flatMap((s) =>
+      readLiveChatsForSource(s, title, { before: o?.before, chat })
+    );
+  return mergeTitledChats(indexed, live);
 }
