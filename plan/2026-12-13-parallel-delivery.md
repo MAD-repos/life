@@ -1,10 +1,10 @@
-# Speed up parallel delivery in Life [DONE]
+# Speed up parallel delivery in Life [IMPLEMENTING]
 
 Created: 2026-12-13
 Updated: 2026-12-13
 Branch: t3/synthesize-life-engineering-research
 Worktree: t3-8089746e-68784ce105acf027
-PRs: none for this direct-main tooling batch
+PRs: none for the first tooling batch. Subsequent changes follow the active path rules.
 
 ## Objective
 
@@ -61,6 +61,13 @@ The [outside comparisons](../docs/research/2026-12-13-verification-and-merging/i
 - [x] M10 Make runner prerequisites portable · D08. Blocked by: M7. Second builder owns check.ts, slow-tests.ts, flaky-tests.ts, run-step.ts, check-scope.ts test selection and focused runner tests for portable temp paths, scheduling and process parsing.
 - [x] M11 Integrate the first batch and check deployment scope · D08. Blocked by: M8, M9, M10. Coordinator runs focused checks and verifies deployment scope.
 - [x] M12 Reconcile hosted CI policy and test the published runner on Ubuntu · D12. Blocked by: M11.
+- [ ] M13 Validate release refs and versions before signing · D14, D15. Blocked by: M12. Release workflow, release guide and script-helpers tests only. No settings or credential changes in this step. Check refs, credentials, manual inputs and no-publish behavior.
+- [ ] M14 Protect workflow changes and prove release isolation · D15. Blocked by: M13 and owner authorization. Scope classifier, mirrored policy, hook and merge callers, scope tests, integration settings and denied-ref checks.
+- [ ] M15 Compare portable CI against required local checks · D06, D15. Blocked by: M14 for PR triggers. Portable workflow, shared gate inventory and runner tests. Compare exact trees and failures before proposing branch substitution.
+- [ ] M16 Serialize participating publishers · D04, D16. Blocked by: M13. tools/merge-pr.sh and new tools/push-main.sh for participating direct pushes, shared Git lock, builders guide and disposable Git tests.
+- [ ] M17 Consolidate review findings and early checks · D03, D16. Blocked by: M16. Review handoff, baseline and door precheck helpers and focused tests. Retain independent verdicts.
+- [ ] M18 Trial deterministic reuse without skipping checks · D16. Blocked by: M17. Gate timing and tree helpers, invalidation tests and private comparison results.
+- [ ] M19 Validate selection and measure throughput · D16. Blocked by: M18. Scope and test inventory, mobile journey evidence, sweep reporting and matched outcomes.
 
 **D08 · 2026-12-13 · Owner** Ship the ready pieces together with parallel Gemini builders. Gate tooling and builder guidance are direct-main changes under the existing workflow. Keep the live secret boundary, mandatory checks and approval rules intact. Preserve separately gated rollout steps below.
 
@@ -73,6 +80,18 @@ The [outside comparisons](../docs/research/2026-12-13-verification-and-merging/i
 **D12 · 2026-12-13 · Delivery review** Independent verification found Release was the only active workflow. Open the hosted trial on already published main for runner and dependency changes only. No PR trigger, arbitrary ref input, secret, signing step, persisted checkout token, shared build output or merge authority. Compare GNU process discovery and the two synthetic test files against the Mac. Keep automatic publication conditional on observed races and recovery tests. Disabled historical workflow records are retained for audit.
 
 **D13 · 2026-12-13 · Hosted trial** The workflow is active. The Mac found its process and passed 24 tests with 114 assertions. GitHub declined the [first job](https://github.com/eric-edouard/life/actions/runs/49028083236) before allocating a runner. [Attempt 3](https://github.com/eric-edouard/life/actions/runs/49028083236/attempts/3) on the same revision passed live GNU process discovery and all 24 tests with 114 assertions on Ubuntu. Bun 1.4.2 ran the tests in 2.21 seconds. The job took 15 seconds excluding queue time. This single sample establishes compatibility for those two test files only.
+
+**D14 · 2026-12-13 · Owner** Implement sequentially in one checkout. Use fresh Opus Overflow reviewers. No parallel builders for this rollout. Work down the list, advancing independent local work when an external approval blocks a step.
+
+**D15 · 2026-12-13 · Release boundary** The current release workflow accepts manual builds from any ref, persists checkout credentials and writes a version to the runner environment without validating it first. Restrict dispatch to main, preserve pushed version tags and validate both against existing release consumers before use. Turn off persisted checkout credentials. Test the actual YAML and execute the version step on synthetic inputs, including newlines. These are local safeguards only. Do not attach an unprotected environment or mistake an in-file guard for protection against a modified workflow.
+
+Stage protected environments only with approval. Before binding them verify reviewer, bypass and tag versus branch restrictions through GitHub. Use the existing authorized sources without printing secrets. Require owner approval for the manual nonpublishing rehearsal. Remove repository secrets only with separate authorization after proof. A missing recovery source, an unverified agent identity, or an untested denied ref keeps PR execution off. Keep the current main-only synthetic job available. Do not grant release or administrator access to a new identity. Keep the existing release path recoverable throughout.
+
+**D16 · 2026-12-13 · Local delivery** Use the publication recovery contract below. Exercise two publishers with one common Git directory and an outside writer. Preserve check-only and direct docs behavior. Keep review automation advisory and derive one handoff from current proof. Trial reuse by comparing one deterministic step with actual results. Do not use cache hits or graph edges to skip proof. Use synthetic trials if no authorized campaign is active and label unmeasured production outcomes. Do not resume paused work.
+
+**D17 · 2026-12-13 · Owner and review amendment** Minimize review count with cohesive sequential batches. The owner approved staging the seven credentials in protected tag and manual environments and running a nonpublishing rehearsal. Keep live staging separate from the ref validation change. Require explicit approval to delete repository copies, enable PR execution or replace local proof. Move the scope tests and policy mirror together. Keep raw pushes outside the coordinated protocol and detect their effects.
+
+Validate one x.y.z version before checkout and keychain access, and pass the same output to Windows, including uploads. The Windows compiler adds a fourth numeric component. No shipped tags or release records exist. Reject suffixes, quotes, extra lines and wrong event/ref pairs. Only manual main and push events for version tags qualify. A manual rehearsal must have no upload, publication or attestation. Keep the approval tied to the exact workflow revision.
 
 ## Implementation checkpoints after planning
 
@@ -159,4 +178,5 @@ Shape: keep one test inventory and one publication authority. Reuse existing eve
 State: no new service. Coordinator owns the handoff. Existing gate owns local evidence. Hosted results remain advisory until separately accepted.
 Deletes: remove blind merge retries and the load-only hold advice.
 Behavior: current production and privacy rules stay effective throughout rollout.
-Net lines: about +1,170 including +931 in tests and fixtures. No new dependency or service.
+Regression case: release-ref-boundary covers manual ref restrictions, version injection and publish conditions.
+Net lines: first batch about +1,170 including +931 in tests and fixtures. No new dependency or service.

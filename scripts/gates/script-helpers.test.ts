@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { Glob, YAML } from "bun";
+import { z } from "zod";
 import { packageManager } from "../../package.json" with { type: "json" };
+import { testWorkspace } from "../shared/test-workspace";
 import { readCode } from "./gate-source.test";
 
 const BUN_OVERRIDE = /"bun-(?:version(?:-file)?|download-url)":/u;
@@ -197,11 +199,116 @@ const missingScriptRefs = (text: string): string[] =>
     .map(([path]) => path)
     .filter((path) => !existsSync(join(LIFE_CODE_DIR, path)));
 
+const releaseWorkflow = readCode(".github/workflows/release.yml");
+const mainRef = "refs/heads/main";
+
+// Regression case: release-ref-boundary
+const jobSchema = z.object({
+  steps: z.array(
+    z.object({
+      id: z.string().optional(),
+      if: z.string().optional(),
+      run: z.string().optional(),
+      uses: z.string().optional(),
+      with: z.record(z.string(), z.unknown()).optional(),
+    })
+  ),
+});
+const workflow = z
+  .object({
+    jobs: z.object({
+      release: jobSchema.extend({
+        if: z.string(),
+        outputs: z.object({ version: z.string() }),
+      }),
+      windows: jobSchema.extend({
+        needs: z.string(),
+        env: z.record(z.string(), z.string()),
+      }),
+    }),
+  })
+  .parse(YAML.parse(releaseWorkflow));
+const { release, windows }: typeof workflow.jobs = workflow.jobs;
+const version = z
+  .object({ id: z.literal("version"), run: z.string() })
+  .parse(release.steps[0]);
+describe("release-ref-boundary", () => {
+  it("release-ref-boundary: validates once before credentials and shares the output with Windows", () => {
+    expect(version.id).toBe("version");
+    expect(release.outputs.version).toBe(
+      "$" + "{{ steps.version.outputs.version }}"
+    );
+    expect(windows.needs).toBe("release");
+    expect(windows.env.LIFE_VERSION).toBe(
+      "$" + "{{ needs.release.outputs.version }}"
+    );
+    expect(releaseWorkflow.split("inputs.version")).toHaveLength(2);
+    expect(release.if).toContain("!github.event.deleted");
+  });
+  it("keeps publishing and attestation exclusive to tag pushes", () => {
+    for (const job of [release, windows]) {
+      const checkout = job.steps.find((s) =>
+        s.uses?.startsWith("actions/checkout@")
+      );
+      expect(checkout?.with?.["persist-credentials"]).toBe(false);
+      const publish = job.steps.filter(
+        (s) =>
+          s.uses?.startsWith("actions/attest-") ||
+          s.run?.includes("release.ts publish") ||
+          s.run?.includes("gh release upload")
+      );
+      expect(publish.map((s) => s.if)).toStrictEqual([
+        "github.event_name == 'push'",
+        "github.event_name == 'push'",
+      ]);
+    }
+  });
+});
+describe("release version inputs", () => {
+  it.each([
+    ["workflow_dispatch", mainRef, "1.2.3", true],
+    ["push", "refs/tags/v1.2.3", "ignored", true],
+    ["workflow_dispatch", "refs/tags/v1.2.3", "1.2.3", false],
+    ["workflow_dispatch", "refs/heads/other", "1.2.3", false],
+    ["workflow_dispatch", mainRef, '1.2.3"', false],
+    ["workflow_dispatch", mainRef, "1.2.3\nOTHER=1", false],
+    ["push", "refs/tags/v1.2.3-beta", "", false],
+    ["push", mainRef, "1.2.3", false],
+  ] as const)("checks %s %s %j", async (event, ref, input, valid) => {
+    using dir = testWorkspace();
+    const child = Bun.spawn(
+      [
+        "env",
+        "GITHUB_ENV=env",
+        "GITHUB_OUTPUT=output",
+        `GITHUB_EVENT_NAME=${event}`,
+        `GITHUB_REF=${ref}`,
+        `INPUT_VERSION=${input}`,
+        "bash",
+        "-ec",
+        version.run,
+      ],
+      { cwd: dir.path }
+    );
+    expect(await child.exited).toBe(valid ? 0 : 1);
+    const output = Bun.file(join(dir.path, "output"));
+    const env = Bun.file(join(dir.path, "env"));
+    expect(await output.exists()).toBe(valid);
+    expect(await env.exists()).toBe(valid);
+    expect(valid ? await output.text() : "").toBe(
+      valid ? "version=1.2.3\n" : ""
+    );
+    expect(valid ? await env.text() : "").toBe(
+      valid ? "LIFE_VERSION=1.2.3\n" : ""
+    );
+  });
+});
 describe("script-helpers 3", () => {
   it("release jobs inherit the pinned Bun version from package.json", () => {
     expect(packageManager).toMatch(BUN_PIN);
-    const workflow = YAML.parse(readCode(".github/workflows/release.yml"));
-    expect(JSON.stringify(workflow)).not.toMatch(BUN_OVERRIDE);
+    expect(JSON.stringify(YAML.parse(releaseWorkflow))).not.toMatch(
+      BUN_OVERRIDE
+    );
   });
 
   it("workflow-scripts-run: current workflows execute with fake hooks and active script references resolve", async () => {
