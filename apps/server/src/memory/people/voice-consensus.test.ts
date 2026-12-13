@@ -1,5 +1,6 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { NamingQueueItem } from "../../sources/voice-server/voice-server-speakers";
@@ -235,4 +236,104 @@ test("withVoiceGuesses with people drops retired refs and canonicalizes folded r
   } finally {
     rmSync(folder, { force: true, recursive: true });
   }
+});
+
+const OVERLAP_DIGEST_LEN = 16;
+const OVERLAP_WORDS = 10;
+const OVERLAP_SECOND_LINE = 2;
+const OVERLAP_THIRD_LINE = 3;
+
+const storeOverlapReply = (
+  folder: string,
+  opts: {
+    at: string;
+    lines: number[];
+    messages: string[];
+    run: string;
+    why: string;
+  }
+): void => {
+  storeReply(
+    {
+      at: opts.at,
+      madeBy: {
+        engine: "codex",
+        model: "m",
+        prompt: READS.voice_naming.prompt,
+        run: opts.run,
+      },
+      messages: opts.messages,
+      promptDigest: "0".repeat(OVERLAP_DIGEST_LEN),
+      read: "voice_naming",
+      reply: {
+        voices: [
+          {
+            confidence: "sure",
+            lines: opts.lines,
+            person: "person:dana",
+            voice: "V1",
+            why: opts.why,
+          },
+        ],
+      },
+      schemaVersion: 1,
+      starts: [0],
+    },
+    "2026-10-10T10:00:00.000Z",
+    folder
+  );
+};
+
+const seedOverlappingWhys = (folder: string): NamingQueueItem => {
+  const t1 = unnamedTurnKey("j-ov:1@2026-10-10T10:01:00.000Z", "speaker_1");
+  const t2 = unnamedTurnKey("j-ov:2@2026-10-10T10:02:00.000Z", "speaker_1");
+  const t3 = unnamedTurnKey("j-ov:3@2026-10-10T10:03:00.000Z", "speaker_1");
+  storeOverlapReply(folder, {
+    at: "2026-10-11T00:00:00.000Z",
+    lines: [1, OVERLAP_SECOND_LINE, OVERLAP_THIRD_LINE],
+    messages: ["j-ov:0@2026-10-10T10:00:00.000Z me", t1, t2, t3],
+    run: "r-ov-1",
+    why: "first-span",
+  });
+  storeOverlapReply(folder, {
+    at: "2026-10-11T01:00:00.000Z",
+    lines: [0],
+    messages: [t2],
+    run: "r-ov-2",
+    why: "middle-turn",
+  });
+  return {
+    clips: [],
+    conversations: 1,
+    evidence: [],
+    id: "g-overlap",
+    isLikely: false,
+    kind: "new_person",
+    likely: [],
+    name: "Dana",
+    personId: "lf-dana",
+    voices: [
+      { conversationId: "c1", jobId: "j-ov", speakerLabel: "speaker_1" },
+    ],
+    words: OVERLAP_WORDS,
+  };
+};
+
+describe("voice-guesses-preserves-last-why", () => {
+  it("preserves last-occurrence explanation precedence when a later guess supersedes only a middle turn", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "vg-overlap-"));
+    try {
+      const item = seedOverlappingWhys(folder);
+      const [out] = await withVoiceGuesses(
+        [item],
+        folder,
+        () => Promise.resolve(["2026-10"]),
+        () => Promise.resolve({}),
+        PEOPLE
+      );
+      expect(out?.whys).toStrictEqual({ "person:dana": "first-span" });
+    } finally {
+      await rm(folder, { force: true, recursive: true });
+    }
+  });
 });

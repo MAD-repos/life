@@ -395,6 +395,18 @@ const foldVoiceLine = (
   }
 };
 
+/** Deduplicates keeping each value's last occurrence so `Object.fromEntries` preserves original sequence precedence. */
+const dedupeLast = <T>(values: Iterable<T>): T[] => {
+  const kept = new Set<T>();
+  for (const v of values) {
+    if (kept.has(v)) {
+      kept.delete(v);
+    }
+    kept.add(v);
+  }
+  return [...kept];
+};
+
 /** Newest surviving unique guesses for `wantedVoices` only, avoiding full-month turn-key maps on queue reads. */
 const newestGuessesForVoices = (
   files: readonly (readonly ModelAnalysisResult[])[],
@@ -411,7 +423,7 @@ const newestGuessesForVoices = (
       }
     }
   }
-  return [...new Set(byTurn.values())];
+  return dedupeLast(byTurn.values());
 };
 
 /**

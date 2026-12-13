@@ -6,6 +6,7 @@ import { readAppended, readAppendedMatching } from "../../core/jsonl";
 import { isPromptFamily } from "../../models/prompt-parts";
 import type { AskedRead, ReadName } from "../../records/model-analysis-result";
 import {
+  ALL_READ_NAMES,
   ARRIVAL_CONFIRM_READ,
   LeftReply,
   ModelAnalysisResult,
@@ -50,14 +51,17 @@ const readReplyFile = (file: string) =>
     }
   );
 
-const hasReadKind = (parsed: unknown, read: ReadName): boolean => {
-  if (typeof parsed !== "object" || parsed === null) {
+const KNOWN_READS: readonly unknown[] = ALL_READ_NAMES;
+
+const isRequestedOrUnknownRead = (parsed: unknown, read: ReadName): boolean => {
+  if (typeof parsed !== "object" || parsed === null || !("read" in parsed)) {
     return true;
   }
-  return !("read" in parsed) || Reflect.get(parsed, "read") === read;
+  const kind = Reflect.get(parsed, "read");
+  return kind === read || !KNOWN_READS.includes(kind);
 };
 
-/** A file's stored lines of one `read` kind, skipping unrelated valid rows before Zod validation so each kind stays within the `readAppended` cache budget. */
+/** A file's stored lines of one `read` kind, skipping recognized unrelated rows before Zod validation while still validating unknown discriminators. */
 const readReplyFileByRead = (
   file: string,
   read: ReadName
@@ -71,7 +75,7 @@ const readReplyFileByRead = (
           all.push(line);
         }
       },
-      isMatch: (parsed) => hasReadKind(parsed, read),
+      isMatch: (parsed) => isRequestedOrUnknownRead(parsed, read),
       key: read,
       start: () => [],
     }
