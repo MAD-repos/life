@@ -361,7 +361,10 @@ export async function readChatsPage(
     titled,
   } = readWhoChats(o, known, ref, o, before, sources, people, liveSources);
   if (person && !known && shown.length === 0) {
-    return asData([`(${nameRefusalOf(o.who as string, people)})`]);
+    return asData([
+      ...unread(failed),
+      `(${nameRefusalOf(o.who as string, people)})`,
+    ]);
   }
   // Newest first by instant, the edge instant kept whole: `before` names where the next page starts.
   const { next, taken } = newestDays(

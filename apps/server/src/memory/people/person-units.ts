@@ -271,17 +271,22 @@ const readLiveLastDate = (
   s: Descriptor,
   chat: string,
   lastAt: string,
-  before?: Date
+  o: { before?: Date; failed?: Set<string> }
 ): string | undefined => {
-  if (before === undefined || lastAt < before.toISOString()) {
+  if (o.before === undefined || lastAt < o.before.toISOString()) {
     return localDate(lastAt);
   }
-  const prior = s.messaging?.page(
-    chat,
-    { before: { at: before.toISOString(), id: "" } },
-    1
-  )[0];
-  return prior === undefined ? undefined : localDate(prior.at);
+  try {
+    const prior = s.messaging?.page(
+      chat,
+      { before: { at: o.before.toISOString(), id: "" } },
+      1
+    )[0];
+    return prior === undefined ? undefined : localDate(prior.at);
+  } catch {
+    o.failed?.add(s.name);
+    return undefined;
+  }
 };
 
 /** Ten-year bounded horizon for on-demand live titled-chat discovery (`readLiveChatsForSource`). */
@@ -290,7 +295,7 @@ const LIVE_TITLED_DAYS = 3650;
 const readLiveChatsForSource = (
   s: Descriptor,
   title: string,
-  o: { before?: Date; chat?: string }
+  o: { before?: Date; chat?: string; failed?: Set<string> }
 ): TitledChat[] => {
   if (s.messaging === undefined) {
     return [];
@@ -298,24 +303,27 @@ const readLiveChatsForSource = (
   const since = new Date(
     (o.before ?? clock()).getTime() - LIVE_TITLED_DAYS * DAY
   );
+  let list: ReturnType<NonNullable<Descriptor["messaging"]>["chatList"]>;
   try {
-    return s.messaging.chatList(since).flatMap((c) => {
-      const name = c.name ?? "";
-      if (
-        c.chat === lifeChat() ||
-        (o.chat !== undefined && c.chat !== o.chat) ||
-        !holdsName(name, [title])
-      ) {
-        return [];
-      }
-      const lastDate = readLiveLastDate(s, c.chat, c.last.at, o.before);
-      return lastDate === undefined
-        ? []
-        : [{ key: c.chat, lastDate, source: s.name, title: name }];
-    });
+    list = s.messaging.chatList(since);
   } catch {
+    o.failed?.add(s.name);
     return [];
   }
+  return list.flatMap((c) => {
+    const name = c.name ?? "";
+    if (
+      c.chat === lifeChat() ||
+      (o.chat !== undefined && c.chat !== o.chat) ||
+      !holdsName(name, [title])
+    ) {
+      return [];
+    }
+    const lastDate = readLiveLastDate(s, c.chat, c.last.at, o);
+    return lastDate === undefined
+      ? []
+      : [{ key: c.chat, lastDate, source: s.name, title: name }];
+  });
 };
 
 const mergeTitledChats = (
@@ -341,40 +349,43 @@ const mergeTitledChats = (
 interface IndexedTitledRow {
   chat: string;
   lastDate: string;
+  lastTitle: string;
   priorDate: string;
+  priorTitle: string;
   source: SourceName;
-  title: string;
 }
 
 const readCutoffIndexed = (
   rows: readonly IndexedTitledRow[],
-  before: Date | undefined,
-  beforeDay: string
+  title: string,
+  o: { before?: Date; beforeDay: string }
 ): TitledChat[] => {
-  if (before === undefined) {
-    return rows.map((u) => ({
-      key: u.chat,
-      lastDate: u.lastDate,
-      source: u.source,
-      title: u.title,
-    }));
+  if (o.before === undefined) {
+    return rows
+      .filter((u) => holdsName(u.lastTitle, [title]))
+      .map((u) => ({
+        key: u.chat,
+        lastDate: u.lastDate,
+        source: u.source,
+        title: u.lastTitle,
+      }));
   }
-  const hasCutoffHit = rows.some((u) => u.lastDate === beforeDay);
-  const cutoffIso = before.toISOString();
-  const cutoffKeys = hasCutoffHit
+  const cutoffIso = o.before.toISOString();
+  const cutoffKeys = rows.some((u) => u.lastDate === o.beforeDay)
     ? new Set(
-        readUnitDays([beforeDay])
+        readUnitDays([o.beforeDay])
           .filter((unit) => unit.start < cutoffIso)
           .map((unit) => `${unit.source}\0${unit.key}`)
       )
     : new Set<string>();
   return rows.flatMap((u): TitledChat[] => {
     const isBeforeOnCutoff =
-      u.lastDate !== beforeDay || cutoffKeys.has(`${u.source}\0${u.chat}`);
+      u.lastDate !== o.beforeDay || cutoffKeys.has(`${u.source}\0${u.chat}`);
     const lastDate = isBeforeOnCutoff ? u.lastDate : u.priorDate;
-    return lastDate === ""
+    const pickedTitle = isBeforeOnCutoff ? u.lastTitle : u.priorTitle;
+    return lastDate === "" || !holdsName(pickedTitle, [title])
       ? []
-      : [{ key: u.chat, lastDate, source: u.source, title: u.title }];
+      : [{ key: u.chat, lastDate, source: u.source, title: pickedTitle }];
   });
 };
 
@@ -388,24 +399,39 @@ const readIndexedTitled = (
       readIndex((db) =>
         db
           .query<IndexedTitledRow, [string, string]>(
-            `select source, chat, coalesce(title, '') as title, max(date) as lastDate,
-                    coalesce(max(case when ?2 != '' and date < ?2 then date end), '') as priorDate
-               from units
-              where chat is not null
-                and source in (select value from json_each(?1))
-                and (?2 = '' or date <= ?2)
-              group by source, chat
-              order by max(date) desc`
+            `with ranked as (
+               select source, chat, date, coalesce(title, '') as title,
+                      row_number() over (partition by source, chat order by date desc, id desc) as rn
+                 from units
+                where chat is not null
+                  and source in (select value from json_each(?1))
+                  and (?2 = '' or date <= ?2)
+             ),
+             prior as (
+               select source, chat, date, coalesce(title, '') as title,
+                      row_number() over (partition by source, chat order by date desc, id desc) as rn
+                 from units
+                where chat is not null
+                  and source in (select value from json_each(?1))
+                  and ?2 != '' and date < ?2
+             )
+             select r.source, r.chat, r.date as lastDate, r.title as lastTitle,
+                    coalesce(p.date, '') as priorDate, coalesce(p.title, '') as priorTitle
+               from ranked r
+               left join prior p on p.source = r.source and p.chat = r.chat and p.rn = 1
+              where r.rn = 1
+              order by r.date desc`
           )
           .all(JSON.stringify(sources), o.beforeDay)
           .filter(
             (u) =>
               u.chat !== lifeChat() &&
               (o.chat === undefined || u.chat === o.chat) &&
-              holdsName(u.title, [title])
+              (holdsName(u.lastTitle, [title]) ||
+                (u.priorDate !== "" && holdsName(u.priorTitle, [title])))
           )
       ) ?? [];
-    return readCutoffIndexed(rows, o.before, o.beforeDay);
+    return readCutoffIndexed(rows, title, o);
   } catch (e) {
     // Only an index from before `units.chat` is rebuilding; any other failure is itself.
     if (String(e).includes("no such column: chat")) {
@@ -426,7 +452,11 @@ export function readChatsTitled(
   title: string,
   sources: readonly string[],
   chat?: string,
-  o?: { before?: Date; liveSources?: readonly Descriptor[] }
+  o?: {
+    before?: Date;
+    failed?: Set<string>;
+    liveSources?: readonly Descriptor[];
+  }
 ): TitledChat[] {
   const beforeDay =
     o?.before === undefined ? "" : localDate(o.before.toISOString());
@@ -439,7 +469,11 @@ export function readChatsTitled(
   const live = (o?.liveSources ?? [])
     .filter((s) => allowed.has(s.name))
     .flatMap((s) =>
-      readLiveChatsForSource(s, title, { before: o?.before, chat })
+      readLiveChatsForSource(s, title, {
+        before: o?.before,
+        chat,
+        failed: o?.failed,
+      })
     );
   return mergeTitledChats(indexed, live);
 }

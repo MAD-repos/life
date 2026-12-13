@@ -69,9 +69,10 @@ const writeIndexedUnits = async (events: SourceEvent[]): Promise<void> => {
 
 const withIndexed = async (
   events: SourceEvent[],
-  run: () => Promise<void>
+  run: () => Promise<void>,
+  nowIso = NOW_ISO
 ): Promise<void> => {
-  setSystemTime(new Date(NOW_ISO));
+  setSystemTime(new Date(nowIso));
   try {
     await writeIndexedUnits(events);
     await run();
@@ -413,52 +414,220 @@ describe("titled chat live discovery for unindexed bridge threads (babysit-2026-
   });
 });
 
-describe("titled chat same-day indexed cutoff (babysit-2026-12-09-titled-chat-live-discovery)", () => {
-  it("excludes indexed chats active only after a same-day before cutoff and keeps earlier prior dates", async () => {
-    const all = [
-      msg({
-        at: "2026-12-09T15:00:00.000Z",
-        chat: "!wa-future-day",
-        chatName: "Harbor Stable",
-        id: "wa-fut-1",
-        source: "whatsapp",
-        text: "Later same day",
-      }),
-      msg({
-        at: "2026-12-05T10:00:00.000Z",
-        chat: "!wa-prior-day",
-        chatName: "Harbor Stable",
-        id: "wa-pri-1",
-        source: "whatsapp",
-        text: "Earlier week",
-      }),
-      msg({
-        at: "2026-12-09T15:00:00.000Z",
-        chat: "!wa-prior-day",
-        chatName: "Harbor Stable",
-        id: "wa-pri-2",
-        source: "whatsapp",
-        text: "Later same day update",
-      }),
-    ];
-    await withIndexed(all, async () => {
-      const page =
-        (await readChatsPage(
-          { before: "2026-12-09T12:00:00.000Z", who: "Harbor Stable" },
-          { whatsapp: sourceOver(all) },
-          []
-        )) ?? "";
-      expect(page).not.toContain("!wa-future-day");
-      expect(page).toContain(
-        '(matched chat: whatsapp !wa-prior-day "Harbor Stable", last 2026-12-05)'
-      );
-      expect(page).toContain("[id wa-pri-1]");
-      expect(page).not.toContain("[id wa-pri-2]");
+const AFTER_DEC9_ISO = "2026-12-10T12:00:00.000Z";
+const MINUTE_MS = 60_000;
+
+const makeSameDayCutoffEvents = (): SourceEvent[] => [
+  msg({
+    at: "2026-12-09T11:59:59.000Z",
+    chat: "!wa-before",
+    chatName: "Harbor Stable",
+    id: "wa-bef-1",
+    source: "whatsapp",
+    text: "Just before cutoff",
+  }),
+  msg({
+    at: "2026-12-09T12:00:00.000Z",
+    chat: "!wa-exact",
+    chatName: "Harbor Stable",
+    id: "wa-ex-1",
+    source: "whatsapp",
+    text: "At exact cutoff",
+  }),
+  msg({
+    at: "2026-12-09T15:00:00.000Z",
+    chat: "!wa-future-day",
+    chatName: "Harbor Stable",
+    id: "wa-fut-1",
+    source: "whatsapp",
+    text: "Later same day",
+  }),
+  msg({
+    at: "2026-12-05T10:00:00.000Z",
+    chat: "!wa-prior-day",
+    chatName: "Harbor Stable",
+    id: "wa-pri-1",
+    source: "whatsapp",
+    text: "Earlier week",
+  }),
+  msg({
+    at: "2026-12-09T15:00:00.000Z",
+    chat: "!wa-prior-day",
+    chatName: "Harbor Stable",
+    id: "wa-pri-2",
+    source: "whatsapp",
+    text: "Later same day update",
+  }),
+];
+
+const makeRenamedCutoffEvents = (): SourceEvent[] => [
+  msg({
+    at: "2026-12-05T10:00:00.000Z",
+    chat: "!wa-renamed-before",
+    chatName: "Old Harbor",
+    id: "wa-rb-1",
+    source: "whatsapp",
+    text: "Old title",
+  }),
+  msg({
+    at: "2026-12-09T10:00:00.000Z",
+    chat: "!wa-renamed-before",
+    chatName: "New Harbor",
+    id: "wa-rb-2",
+    source: "whatsapp",
+    text: "Renamed before cutoff",
+  }),
+  msg({
+    at: "2026-12-05T10:00:00.000Z",
+    chat: "!wa-renamed-after",
+    chatName: "Old Quay",
+    id: "wa-ra-1",
+    source: "whatsapp",
+    text: "Prior name",
+  }),
+  msg({
+    at: "2026-12-09T15:00:00.000Z",
+    chat: "!wa-renamed-after",
+    chatName: "New Harbor",
+    id: "wa-ra-2",
+    source: "whatsapp",
+    text: "Renamed after cutoff",
+  }),
+];
+
+const makeStickerGapFixture = (): {
+  events: SourceEvent[];
+  liveDesc: Descriptor;
+} => {
+  const olderAt = "2026-05-14T08:00:00.000Z";
+  const baseMs = Date.parse("2026-05-14T09:00:00.000Z");
+  const realMsg = msg({
+    at: olderAt,
+    chat: "!msgr-stickers",
+    chatName: "Harbor Stable",
+    id: "ms-real-old",
+    source: "messenger",
+    text: "Actual booking text behind stickers",
+  });
+  const liveMsgr = fakeMessaging([
+    { chat: "!msgr-stickers", members: ["u1"], name: "Harbor Stable" },
+  ]);
+  liveMsgr.add("!msgr-stickers", { at: olderAt, id: "ms-real-old" });
+  for (let i = 0; i < PAGE + EXTRA_OVER_PAGE; i += 1) {
+    liveMsgr.add("!msgr-stickers", {
+      at: new Date(baseMs + i * MINUTE_MS).toISOString(),
+      id: `stk-${String(i).padStart(ID_PAD, "0")}`,
     });
+  }
+  return {
+    events: [realMsg],
+    liveDesc: sendableDescriptor(
+      "messenger",
+      "Messenger",
+      ["!msgr-stickers"],
+      liveMsgr.reads
+    ),
+  };
+};
+
+const makePartialProbeFailureFixture = (): {
+  events: SourceEvent[];
+  liveDesc: Descriptor;
+} => {
+  const oldAt = "2026-05-14T08:30:00.000Z";
+  const afterAt = "2026-12-13T10:00:00.000Z";
+  const okEvent = msg({
+    at: oldAt,
+    chat: "!msgr-ok",
+    chatName: "Harbor Stable",
+    id: "ms-ok-1",
+    source: "messenger",
+    text: "Healthy chat survives sibling probe error",
+  });
+  const liveMsgr = fakeMessaging([
+    { chat: "!msgr-boom", members: ["u1"], name: "Harbor Stable" },
+    { chat: "!msgr-ok", members: ["u2"], name: "Harbor Stable" },
+  ]);
+  liveMsgr.add("!msgr-boom", { at: afterAt, id: "ms-boom-1" });
+  liveMsgr.add("!msgr-ok", { at: oldAt, id: "ms-ok-1" });
+  const reads = {
+    ...liveMsgr.reads,
+    page: (
+      chat: string,
+      at: Parameters<NonNullable<Descriptor["messaging"]>["page"]>[1],
+      limit: number
+    ): ReturnType<NonNullable<Descriptor["messaging"]>["page"]> => {
+      if (chat === "!msgr-boom") {
+        throw new Error("boom");
+      }
+      return liveMsgr.reads.page(chat, at, limit);
+    },
+  };
+  return {
+    events: [okEvent],
+    liveDesc: sendableDescriptor("messenger", "Messenger", ["!msgr-ok"], reads),
+  };
+};
+
+describe("titled chat same-day indexed cutoff (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("enforces exclusive same-day before cutoff for before, exact, and after timestamps", async () => {
+    const all = makeSameDayCutoffEvents();
+    await withIndexed(
+      all,
+      async () => {
+        const page =
+          (await readChatsPage(
+            { before: "2026-12-09T12:00:00.000Z", who: "Harbor Stable" },
+            { whatsapp: sourceOver(all) },
+            []
+          )) ?? "";
+        expect(page).toContain(
+          '(matched chat: whatsapp !wa-before "Harbor Stable", last 2026-12-09)'
+        );
+        expect(page).toContain("[id wa-bef-1]");
+        expect(page).not.toContain("!wa-exact");
+        expect(page).not.toContain("!wa-future-day");
+        expect(page).toContain(
+          '(matched chat: whatsapp !wa-prior-day "Harbor Stable", last 2026-12-05)'
+        );
+        expect(page).toContain("[id wa-pri-1]");
+        expect(page).not.toContain("[id wa-pri-2]");
+      },
+      AFTER_DEC9_ISO
+    );
+  });
+
+  it("picks the newest eligible title deterministically across renames before and after cutoff", async () => {
+    const all = makeRenamedCutoffEvents();
+    await withIndexed(
+      all,
+      async () => {
+        const newPage =
+          (await readChatsPage(
+            { before: "2026-12-09T12:00:00.000Z", who: "New Harbor" },
+            { whatsapp: sourceOver(all) },
+            []
+          )) ?? "";
+        expect(newPage).toContain(
+          '(matched chat: whatsapp !wa-renamed-before "New Harbor", last 2026-12-09)'
+        );
+        expect(newPage).not.toContain("!wa-renamed-after");
+        const oldQuayPage =
+          (await readChatsPage(
+            { before: "2026-12-09T12:00:00.000Z", who: "Old Quay" },
+            { whatsapp: sourceOver(all) },
+            []
+          )) ?? "";
+        expect(oldQuayPage).toContain(
+          '(matched chat: whatsapp !wa-renamed-after "Old Quay", last 2026-12-05)'
+        );
+      },
+      AFTER_DEC9_ISO
+    );
   });
 });
 
-describe("titled chat tied-timestamp live pagination (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+describe("titled chat tied-timestamp and sticker-gap live pagination (babysit-2026-12-09-titled-chat-live-discovery)", () => {
   it("pages past tied timestamps in unindexed live chats so older messages remain reachable", async () => {
     const { events, liveDesc } = makeTiedUnindexedFixture();
     const sources = { messenger: sourceOver(events) };
@@ -475,6 +644,61 @@ describe("titled chat tied-timestamp live pagination (babysit-2026-12-09-titled-
           [liveDesc]
         )) ?? "";
       expect(secondPage).toContain("[id tie-older]");
+    });
+  });
+
+  it("keeps paging past non-materialized messaging rows such as stickers until real source events fill the page", async () => {
+    const { events, liveDesc } = makeStickerGapFixture();
+    await withIndexed([], async () => {
+      const page =
+        (await readChatsPage(
+          { who: "Harbor Stable" },
+          { messenger: sourceOver(events) },
+          [liveDesc]
+        )) ?? "";
+      expect(page).toContain("[id ms-real-old]");
+    });
+  });
+});
+
+describe("titled chat live discovery failure isolation (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("keeps healthy matches when one chat cutoff probe throws and reports the failed source", async () => {
+    const { events, liveDesc } = makePartialProbeFailureFixture();
+    await withIndexed(
+      [],
+      async () => {
+        const page =
+          (await readChatsPage(
+            { before: "2026-12-09T12:00:00.000Z", who: "Harbor Stable" },
+            { messenger: sourceOver(events) },
+            [liveDesc]
+          )) ?? "";
+        expect(page).toContain("matched chat: messenger !msgr-ok");
+        expect(page).toContain("[id ms-ok-1]");
+        expect(page).toContain("(could not read: messenger)");
+      },
+      AFTER_DEC9_ISO
+    );
+  });
+
+  it("reports unread source when live chatList throws instead of looking like an empty list", async () => {
+    const liveMsgr = fakeMessaging([]);
+    const failingDesc = sendableDescriptor("messenger", "Messenger", [], {
+      ...liveMsgr.reads,
+      chatList: (): ReturnType<
+        NonNullable<Descriptor["messaging"]>["chatList"]
+      > => {
+        throw new Error("bridge offline");
+      },
+    });
+    await withIndexed([], async () => {
+      const page =
+        (await readChatsPage(
+          { who: "Harbor Stable" },
+          { messenger: sourceOver([]) },
+          [failingDesc]
+        )) ?? "";
+      expect(page).toContain("(could not read: messenger)");
     });
   });
 });
