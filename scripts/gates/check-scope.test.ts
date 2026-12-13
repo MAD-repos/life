@@ -12,6 +12,7 @@ import {
   isProductionFile,
   isPureMoveOf,
   isReleasePath,
+  isStrictReleasePath,
   isVendoredSkill,
   NON_IMPORT_EDGES,
   nonProductionStepsOf,
@@ -29,7 +30,6 @@ import {
 } from "./check-swift-targets";
 
 const DOOR_HARDENING_HEAVY_PATTERN = /door-hardening|heavy-lane/u;
-
 const MERGE_TOOL_TESTS =
   Object.entries(NON_IMPORT_EDGES).find(
     ([path]: [string, string[]]): boolean => path === "tools/merge-pr.sh"
@@ -666,7 +666,7 @@ describe("check-scope 13", () => {
     }
     expect(
       paths.filter(
-        (file) => isReleasePath(file) && !isMatch(mirror.strict, file)
+        (file) => isStrictReleasePath(file) && !isMatch(mirror.strict, file)
       )
     ).toStrictEqual([]);
     const missingApp = mirror.production.filter((p) => p !== "apps/**");
