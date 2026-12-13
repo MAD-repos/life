@@ -34,6 +34,33 @@ export const isReleasePath = (file: string): boolean =>
   file.startsWith("scripts/release/") ||
   file.startsWith("scripts/packaging/");
 
+/**
+ * Positively identified private dev OTA presentation server files: remain production and blocked from direct main
+ * pushes (`isReleasePath`), sit outside `strict` for presentation-only fixes (`isStrictReleasePath`), and qualify for
+ * base-bound scripts-isolated landings when no other files change.
+ */
+export const SCRIPTS_ISOLATED_LANDING_FILES: ReadonlySet<string> = new Set([
+  "scripts/release/ota-server.ts",
+  "scripts/release/ota-server.test.ts",
+]);
+
+const PLAN_DOC_FILE = /^plan\/[^/]+\.md$/u;
+
+/** Release paths requiring strict planning/review (mirrors `.work-on-code.json` `strict`). */
+export const isStrictReleasePath = (file: string): boolean =>
+  isReleasePath(file) && !SCRIPTS_ISOLATED_LANDING_FILES.has(file);
+
+/**
+ * Whether a landing diff touches ONLY explicitly allowlisted dev OTA server files (plus optional plan docs).
+ * Signing, installer, publishing, packaging, gates, shared scripts, apps, packages and unknown scripts return false.
+ */
+export const isScriptsIsolatedLanding = (files: string[]): boolean =>
+  files.some((f: string): boolean => SCRIPTS_ISOLATED_LANDING_FILES.has(f)) &&
+  files.every(
+    (f: string): boolean =>
+      SCRIPTS_ISOLATED_LANDING_FILES.has(f) || PLAN_DOC_FILE.test(f)
+  );
+
 const PRODUCTION_ROOT_FILE =
   /^(?:package\.json|bun\.lock|tsconfig\.json|bunfig\.toml)$/u;
 const FULL_SUITE =
@@ -161,6 +188,7 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
     "./scripts/gates/door-hardening-authorization.test.ts",
     "./scripts/gates/door-hardening-verification.test.ts",
     "./scripts/gates/door-hardening-rebase.test.ts",
+    "./scripts/gates/door-hardening-scripts-isolated.test.ts",
     "./scripts/gates/door-hardening-whole-check.test.ts",
   ],
   "tools/relay-rollback.sh": ["./scripts/release/relay-rollback.test.ts"],

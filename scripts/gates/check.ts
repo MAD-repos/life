@@ -24,6 +24,7 @@ import {
   isNonProductionOnly,
   isPhoneFile,
   isPureMoveOf,
+  isScriptsIsolatedLanding,
   nonProductionStepsOf,
   OWN_SKILLS,
   renamesOf,
@@ -337,13 +338,20 @@ const { targets, isSwiftRead } = swiftTargetsOf();
 // The steps that read his data outside the tree: a clean tree that passed (as fully as this run would) runs only these
 // again (`--unless-passed`, below).
 const LIVE = ["baselines", "cases", "scrub", "voice eval"];
+const FULL_SHA = /^[0-9a-f]{40}$/u;
 // Without main to compare with (a clone with no origin), every step runs.
 const { baseRef, changed } = readCheckChanges(".");
 // A scoped run: affected TS tests via `bun test --changed`, non-import edge tests, lint and types on what changed, and live steps (check-scope.ts).
 const files = (changed ?? []).filter(Boolean);
+const isScriptsLanding: boolean =
+  landing &&
+  !fullFlag &&
+  FULL_SHA.test(baseRef) &&
+  isScriptsIsolatedLanding(files);
+const isWholeLanding: boolean = full && !isScriptsLanding;
 const testRoots = await testRootsOf(TEST_ROOTS, fullFlag ? null : changed);
 steps.test = testStep(testRoots);
-const scope = full || !changed ? null : scopeOf(files);
+const scope = isWholeLanding || !changed ? null : scopeOf(files);
 if (scope) {
   steps = scopedSteps(steps, files, scope, {
     baseRef,
@@ -352,6 +360,9 @@ if (scope) {
     testStep,
     voiceTestStep,
   });
+  if (isScriptsLanding) {
+    steps["release tests"] = testStep(["./scripts/release/"]);
+  }
 }
 // Each test file the push adds runs 10 times and each it edits 3, so a flaky one fails its own push (scripts/gates/flaky-tests.ts).
 const isTestFile = (f: string): boolean =>
@@ -447,7 +458,12 @@ const why = swiftSkipReason({
 });
 const tree = readCleanTree(".");
 const swift = why === null;
-const run = { full, platform: process.platform, swift };
+const run = {
+  full: isWholeLanding,
+  platform: process.platform,
+  ...(isScriptsLanding ? { scriptsBase: baseRef } : {}),
+  swift,
+};
 const passed = tree !== null && unlessPassed && hasPassed(".", tree, run);
 if (scope && !passed) {
   console.log(

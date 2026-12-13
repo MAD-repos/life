@@ -92,6 +92,8 @@
     ".github/workflows/**",
     ".github/actions/**",
     "scripts/release/**",
+    "!scripts/release/ota-server.ts",
+    "!scripts/release/ota-server.test.ts",
     "scripts/packaging/**",
     ".githooks/pre-push",
     "tools/merge-pr.sh",

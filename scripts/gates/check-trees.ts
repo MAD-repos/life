@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { git, gitOut } from "@life/server/src/core/git";
 import { withSyncLock } from "@life/server/src/core/lock";
-import { isSwiftFile } from "./check-scope";
+import { isScriptsIsolatedLanding, isSwiftFile } from "./check-scope";
 
 /** HEAD's tree when the working tree is clean (untracked files count as changes); null otherwise. */
 export const readCleanTree = (cwd: string): string | null =>
@@ -33,29 +33,39 @@ const readPassed = (cwd: string): string[] => {
   }
 };
 
-// An entry records a clean tree, whether it was a full check, the platform it ran on, and whether Swift ran:
-// `<tree> full=<0|1> platform=<platform> swift=<0|1>`. Every tree is kept: the merge door reads a head's whole pass
-// however many trees passed since (`hasPassedWhole`).
+// An entry records a clean tree, whether it was a whole check, the platform it ran on, whether Swift ran, and an
+// optional comparison base SHA for a scripts-isolated landing pass:
+// `<tree> full=<0|1> platform=<platform> swift=<0|1> [scriptsBase=<40-hex>]`.
+// Every tree is kept: the merge door reads a head's whole (or base-matched scripts-isolated) pass (`hasPassedWhole`).
 export interface CheckRun {
   full: boolean;
   platform?: NodeJS.Platform;
+  scriptsBase?: string | undefined;
   swift?: boolean;
 }
 
 interface PassedEntry {
   full: boolean;
   platform: NodeJS.Platform;
+  scriptsBase?: string | undefined;
   swift: boolean;
   tree: string;
 }
 
 const WHITESPACE = /\s+/u;
+const FULL_SHA = /^[0-9a-f]{40}$/u;
 
-const ENTRY_KEYS = new Set(["full", "platform", "swift"]);
+const ENTRY_KEYS = new Set(["full", "platform", "scriptsBase", "swift"]);
 
-const parseMeta = (
-  parts: string[]
-): { full: boolean; platform: NodeJS.Platform; swift: boolean } | undefined => {
+const normalizeSha = (raw: string | undefined): string | undefined => {
+  if (raw === undefined) {
+    return undefined;
+  }
+  const lower = raw.toLowerCase();
+  return FULL_SHA.test(lower) ? lower : undefined;
+};
+
+const readKv = (parts: string[]): Map<string, string> | undefined => {
   const kv = new Map<string, string>();
   for (const part of parts) {
     const eq = part.indexOf("=");
@@ -68,19 +78,40 @@ const parseMeta = (
     }
     kv.set(key, part.slice(eq + 1));
   }
+  return kv;
+};
+
+const parseMeta = (
+  parts: string[]
+):
+  | {
+      full: boolean;
+      platform: NodeJS.Platform;
+      scriptsBase?: string | undefined;
+      swift: boolean;
+    }
+  | undefined => {
+  const kv = readKv(parts);
+  if (kv === undefined) {
+    return undefined;
+  }
   const full = kv.get("full");
   const platform = kv.get("platform");
   const swift = kv.get("swift");
-  if (
+  const rawBase = kv.get("scriptsBase");
+  const scriptsBase = normalizeSha(rawBase);
+  const isInvalid =
     !platform ||
     (full !== "0" && full !== "1") ||
-    (swift !== "0" && swift !== "1")
-  ) {
+    (swift !== "0" && swift !== "1") ||
+    (rawBase !== undefined && scriptsBase === undefined);
+  if (isInvalid) {
     return undefined;
   }
   return {
     full: full === "1",
     platform: platform as NodeJS.Platform,
+    ...(full === "0" && scriptsBase !== undefined ? { scriptsBase } : {}),
     swift: swift === "1",
   };
 };
@@ -94,20 +125,32 @@ const parseEntry = (line: string): PassedEntry | undefined => {
   return meta ? { ...meta, tree } : undefined;
 };
 
-const formatEntry = (entry: PassedEntry): string =>
-  `${entry.tree} full=${entry.full ? 1 : 0} platform=${entry.platform} swift=${entry.swift ? 1 : 0}`;
+const formatEntry = (entry: PassedEntry): string => {
+  const base =
+    entry.full || entry.scriptsBase === undefined
+      ? ""
+      : ` scriptsBase=${entry.scriptsBase}`;
+  return `${entry.tree} full=${entry.full ? 1 : 0} platform=${entry.platform} swift=${entry.swift ? 1 : 0}${base}`;
+};
 
 const normalizeRun = (
   run: boolean | CheckRun
-): { full: boolean; platform: NodeJS.Platform; swift: boolean } => {
+): {
+  full: boolean;
+  platform: NodeJS.Platform;
+  scriptsBase?: string | undefined;
+  swift: boolean;
+} => {
   if (typeof run === "boolean") {
     const { platform } = process;
     return { full: run, platform, swift: run && platform === "darwin" };
   }
   const platform = run.platform ?? process.platform;
+  const scriptsBase = run.full ? undefined : normalizeSha(run.scriptsBase);
   return {
     full: run.full,
     platform,
+    ...(scriptsBase === undefined ? {} : { scriptsBase }),
     swift: run.swift ?? (run.full && platform === "darwin"),
   };
 };
@@ -159,7 +202,7 @@ export const macPushTargetsOf = (
       )
     : [];
 
-/** Whether `tree` passed with at least the requested scope, platform, and Swift coverage. */
+/** Whether `tree` passed with at least the requested scope, platform, base and Swift coverage. */
 export const hasPassed = (
   cwd: string,
   tree: string,
@@ -176,6 +219,12 @@ export const hasPassed = (
     if (need.full && !entry.full) {
       return false;
     }
+    if (
+      need.scriptsBase !== undefined &&
+      !(entry.full || entry.scriptsBase === need.scriptsBase)
+    ) {
+      return false;
+    }
     if (need.swift && !entry.swift) {
       return false;
     }
@@ -185,23 +234,30 @@ export const hasPassed = (
 };
 
 /**
- * Whether `tree` passed the whole check: the merge door's evidence (`scripts/doors/merge-pr.ts`). Any platform, unless
- * the PR touches Swift or what its tests read (`swift`): then only a macOS whole pass that ran Swift counts.
+ * Whether `tree` passed the whole check (or, when `scriptsBase` is supplied for an allowlisted scripts-isolated PR,
+ * passed the scripts-isolated landing check against that exact comparison base): the merge door's evidence.
  */
 export const hasPassedWhole = (
   cwd: string,
   tree: string,
-  { swift = false }: { swift?: boolean | undefined } = {}
-): boolean =>
-  readPassed(cwd).some((line: string): boolean => {
+  {
+    scriptsBase,
+    swift = false,
+  }: { scriptsBase?: string | undefined; swift?: boolean | undefined } = {}
+): boolean => {
+  const needBase = normalizeSha(scriptsBase);
+  return readPassed(cwd).some((line: string): boolean => {
     const entry = parseEntry(line);
+    if (entry === undefined || entry.tree !== tree) {
+      return false;
+    }
+    const isScopeOk =
+      entry.full || (needBase !== undefined && entry.scriptsBase === needBase);
     return (
-      entry !== undefined &&
-      entry.tree === tree &&
-      entry.full &&
-      (!swift || (entry.swift && entry.platform === "darwin"))
+      isScopeOk && (!swift || (entry.swift && entry.platform === "darwin"))
     );
   });
+};
 
 /** Records a passed tree, one entry per tree, serialized across concurrent checks. */
 export const recordPassed = (
@@ -218,16 +274,23 @@ export const recordPassed = (
         (e: PassedEntry | undefined): e is PassedEntry => e !== undefined
       );
     const existing = before.find((e: PassedEntry): boolean => e.tree === tree);
-    // One entry per tree; merge stronger flags when the platform matches, otherwise keep the new platform's record.
-    const entry: PassedEntry =
-      existing && existing.platform === recorded.platform
-        ? {
-            full: existing.full || recorded.full,
-            platform: recorded.platform,
-            swift: existing.swift || recorded.swift,
-            tree,
-          }
-        : { ...recorded, tree };
+    // One entry per tree; whole coverage always subsumes scripts-isolated coverage regardless of recording order.
+    let entry: PassedEntry;
+    if (existing && existing.platform === recorded.platform) {
+      const full = existing.full || recorded.full;
+      const scriptsBase = full
+        ? undefined
+        : (recorded.scriptsBase ?? existing.scriptsBase);
+      entry = {
+        full,
+        platform: recorded.platform,
+        ...(scriptsBase === undefined ? {} : { scriptsBase }),
+        swift: existing.swift || recorded.swift,
+        tree,
+      };
+    } else {
+      entry = { ...recorded, tree };
+    }
     const kept = [
       ...before
         .filter((e: PassedEntry): boolean => e.tree !== tree)
@@ -281,15 +344,10 @@ export const checkLaneOf = (
 ): "" | "light" | "land" => {
   const platform = opts.platform ?? process.platform;
   const tree = opts.unlessPassed ? readCleanTree(cwd) : null;
+  let baseRef = "";
   let changed: string[] | null = null;
-  if (
-    tree !== null &&
-    tree.length > 0 &&
-    platform === "darwin" &&
-    opts.landing &&
-    !opts.full
-  ) {
-    ({ changed } = readCheckChanges(cwd));
+  if (tree !== null && tree.length > 0 && opts.landing && !opts.full) {
+    ({ baseRef, changed } = readCheckChanges(cwd));
   }
   const isSwiftRead = isSwiftFile;
   const swift =
@@ -300,10 +358,18 @@ export const checkLaneOf = (
       landing: opts.landing,
       platform,
     }) === null;
+  const scriptsBase =
+    opts.landing &&
+    !opts.full &&
+    changed !== null &&
+    isScriptsIsolatedLanding(changed)
+      ? normalizeSha(baseRef)
+      : undefined;
+  const isFullNeeded = opts.full || (opts.landing && scriptsBase === undefined);
   if (
     tree !== null &&
     tree.length > 0 &&
-    hasPassed(cwd, tree, { full: opts.full || opts.landing, platform, swift })
+    hasPassed(cwd, tree, { full: isFullNeeded, platform, scriptsBase, swift })
   ) {
     return "light";
   }

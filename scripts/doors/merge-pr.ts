@@ -1,7 +1,11 @@
 import process from "node:process";
 import { git as runGitProc } from "@life/server/src/core/git";
 import { checkBaselinesMerge } from "../gates/baselines";
-import { isNonProductionOnly, isSwiftFile } from "../gates/check-scope";
+import {
+  isNonProductionOnly,
+  isScriptsIsolatedLanding,
+  isSwiftFile,
+} from "../gates/check-scope";
 import { hasPassedWhole } from "../gates/check-trees";
 import type { RetiringEntry } from "../gates/retiring";
 import {
@@ -286,7 +290,8 @@ const readHeadProblems = (
   const repo = runOrExit(["git", "rev-parse", "--show-toplevel"]).trim();
   const tree = runOrExit(["git", "rev-parse", `${headRefOid}^{tree}`]).trim();
   const swift = files.some(isSwiftFile);
-  if (!hasPassedWhole(repo, tree, { swift })) {
+  const scriptsBase = isScriptsIsolatedLanding(files) ? baseOid : undefined;
+  if (!hasPassedWhole(repo, tree, { scriptsBase, swift })) {
     problems.push(
       `head ${head} never passed the whole check${swift ? " with Swift on macOS" : ""}: push on the land lane or run HEAVY_LANE=land bun run check --unless-passed`
     );
