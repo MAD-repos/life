@@ -5,9 +5,9 @@
 
 import { json, readJson, runCommand } from "./setup-run.js";
 import {
-  AI_PICKS,
   aiCommand,
   aiIntegration,
+  aiPicks,
   creditsDone,
   ELEVEN_KEYS,
   enterPair,
@@ -92,8 +92,8 @@ function go(by) {
 // MARK: - Drawing
 
 const stepContext = {
-  AI_PICKS,
   aiIntegration,
+  aiPicks,
   FAR,
   hasEnabledSources,
   integrationWithId,
@@ -137,7 +137,7 @@ function draw() {
   }
   wire();
   if (stepNow() === "pair" && S.link && !phoneOriginProblem()) {
-    showQR();
+    showQr();
   }
 }
 /** The state as one string: what a redraw depends on, so a poll that changed nothing keeps his focus and his scroll. */
@@ -217,7 +217,7 @@ function tap(el) {
   if (el.dataset.addGoogle !== undefined) {
     connectAnotherGoogle();
   } else if (el.dataset.ai) {
-    pickAI(el.dataset.ai);
+    pickAi(el.dataset.ai);
   } else if (el.dataset.bk) {
     S.folder = S.folders.find((f) => f.path === el.dataset.bk) ?? null;
     draw();
@@ -433,9 +433,7 @@ async function startVoice() {
 async function readFolders() {
   const out = await command(["backup", "folders"]);
   S.folders = out.code === 0 ? (json(out.out) ?? []) : [];
-  if (!S.folder) {
-    S.folder = S.folders[0] ?? null;
-  }
+  S.folder ??= S.folders[0] ?? null;
   draw();
 }
 /** "Back up here": the helper mints the key and prints it once; that key is the page's whole body until he saved it. */
@@ -478,6 +476,8 @@ async function runFlow(id) {
       S.openedUrl = "";
     },
   });
+  await readState();
+  draw();
 }
 /** Opens `page` in his browser: a flow's sign-in or payment, where his passwords and 1Password are. */
 function openPage(page) {
@@ -569,7 +569,7 @@ function providerLines(choice) {
   return lines;
 }
 /** He picked how Life thinks: the flow's lines, then the command it starts with. A tap while the flow runs changes nothing. */
-function pickAI(choice) {
+function pickAi(choice) {
   if (S.flows.ai?.running === true) {
     return;
   }
@@ -706,7 +706,7 @@ function hideCode() {
   draw();
 }
 /** The QR itself, drawn by the page's own server (`GET /qr`, behind the key): creams between the squares. */
-async function showQR() {
+async function showQr() {
   /** @type {HTMLElement | null} */
   const box = document.getElementById("qr");
   if (!box || box.firstChild) {

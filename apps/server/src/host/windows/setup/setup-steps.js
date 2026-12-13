@@ -176,6 +176,7 @@ export function createStepsUI(ctx) {
     LANGS,
     S,
     aiIntegration,
+    aiPicks,
     hasEnabledSources,
     integrationWithId,
     phoneOriginProblem,
@@ -186,16 +187,20 @@ export function createStepsUI(ctx) {
   return {
     ai() {
       const running = S.flows.ai?.running === true;
-      const cards = AI_PICKS.map((pick) =>
-        optionCard({
-          chosen: String(S.ai === pick.id),
-          data: `data-ai="${pick.id}"`,
-          fig: pick.fig,
-          figSmall: pick.figSmall,
-          text: pick.line,
-          title: pick.name,
-        })
-      ).join("");
+      const picks =
+        typeof aiPicks === "function" ? aiPicks() : (AI_PICKS ?? []);
+      const cards = picks
+        .map((pick) =>
+          optionCard({
+            chosen: String(S.ai === pick.id),
+            data: `data-ai="${pick.id}"`,
+            fig: pick.fig,
+            figSmall: pick.figSmall,
+            text: pick.line,
+            title: pick.name,
+          })
+        )
+        .join("");
       const flow = S.flows.ai
         ? `<div class="tile">${flowLines(S, "ai")}</div>`
         : "";

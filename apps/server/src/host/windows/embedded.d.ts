@@ -35,6 +35,13 @@ declare module "*/setup-state.js" {
   export const LANGS: string[];
   export const STEPS: string[];
   export const S: Record<string, unknown>;
+  export const aiPicks: () => {
+    fig?: string;
+    figSmall?: string;
+    id: string;
+    line: string;
+    name: string;
+  }[];
   export const live: () => string[];
   export const phoneOriginProblem: () => string;
   export const savedStepOf: (id: string) => string;
@@ -46,6 +53,7 @@ declare module "*/setup-state.js" {
 declare module "*/setup-steps.js" {
   const path: string;
   export function createStepsUI(ctx: Record<string, unknown>): {
+    ai: () => string;
     pair: () => string;
   };
   export function stepAnswerOf(

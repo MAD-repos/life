@@ -6,6 +6,42 @@ import { join } from "node:path";
 import { exec } from "../../core/proc";
 import { failureOf, MODEL_TIMEOUT_MS } from "../model-call";
 
+const cliErrorOf = (
+  name: string,
+  info: {
+    code: number;
+    killed: number | string | null;
+    stderr: string;
+    stdout: string;
+    timedOut: boolean;
+  },
+  timeout: number,
+  classifyError?: (info: {
+    code: number;
+    killed: number | string | null;
+    stderr: string;
+    stdout: string;
+    timedOut: boolean;
+  }) => Error | undefined
+): Error => {
+  const classified = classifyError?.(info);
+  if (classified !== undefined) {
+    return classified;
+  }
+  // claude reports its errors on stdout, codex on stderr: keep the tail of both.
+  const detail = [info.stderr, info.stdout]
+    .map((t: string): string => t.trim().slice(-300))
+    .filter(Boolean)
+    .join(" | ");
+  const how = info.timedOut
+    ? `timed out after ${timeout / 1000} s`
+    : `exited ${info.killed ?? info.code}`;
+  return failureOf(
+    info.timedOut ? "timed_out" : "cli_error",
+    `${name} ${how}: ${detail}`
+  );
+};
+
 // An engine that starts a program on the Mac for each call is held to a few (an API engine's: `API_CALLS_AT_ONCE`).
 export const CLI_CALLS_AT_ONCE = 4;
 
@@ -19,7 +55,18 @@ export const tokenCountOf = (v: unknown) => (typeof v === "number" ? v : 0);
 export async function runModelCli(
   name: string,
   args: (cwd: string) => string[],
-  o: { env: Record<string, string>; stdin: string; timeoutMs?: number }
+  o: {
+    classifyError?: (info: {
+      code: number;
+      killed: number | string | null;
+      stderr: string;
+      stdout: string;
+      timedOut: boolean;
+    }) => Error | undefined;
+    env: Record<string, string>;
+    stdin: string;
+    timeoutMs?: number;
+  }
 ) {
   const cwd = await mkdtemp(join(tmpdir(), "life-llm-"));
   const timeout = o.timeoutMs ?? MODEL_TIMEOUT_MS;
@@ -36,17 +83,11 @@ export async function runModelCli(
     const timedOut =
       result.timedOut ||
       (code === 143 && performance.now() - started >= timeout);
-    // claude reports its errors on stdout, codex on stderr: keep the tail of both.
-    const detail = [stderr, stdout]
-      .map((t) => t.trim().slice(-300))
-      .filter(Boolean)
-      .join(" | ");
-    const how = timedOut
-      ? `timed out after ${timeout / 1000} s`
-      : `exited ${killed ?? code}`;
-    throw failureOf(
-      timedOut ? "timed_out" : "cli_error",
-      `${name} ${how}: ${detail}`
+    throw cliErrorOf(
+      name,
+      { code, killed, stderr, stdout, timedOut },
+      timeout,
+      o.classifyError
     );
   }
   return stdout;

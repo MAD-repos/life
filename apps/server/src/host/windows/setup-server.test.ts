@@ -1,4 +1,7 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, describe, expect, it, test } from "bun:test";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   isLoopbackOrigin,
   phonePairProblemOf,
@@ -314,6 +317,106 @@ test("setup serves setup.js and every module it imports as JavaScript", async ()
     expect(r.type).toContain("text/javascript");
     expect(r.length).toBeGreaterThan(0);
   }
+});
+
+const installFakeCodex = async (binDir: string): Promise<void> => {
+  const fakeCodex = join(binDir, "codex");
+  const execMode = 0o700;
+  await writeFile(fakeCodex, "#!/bin/sh\nexit 0\n");
+  await chmod(fakeCodex, execMode);
+};
+
+const readAppState = async (): Promise<unknown> =>
+  await (
+    await fetch(at("/app"), {
+      headers: { authorization: `Bearer ${key}` },
+    })
+  ).json();
+
+const loadSetupPageAiRenderer = async (): Promise<{
+  renderAi: () => string;
+  setApp: (app: unknown) => void;
+  stateApp: () => unknown;
+}> => {
+  const [stateMod, stepsMod] = await Promise.all([
+    import("./setup/setup-state.js"),
+    import("./setup/setup-steps.js"),
+  ]);
+  const ui = stepsMod.createStepsUI({
+    aiPicks: stateMod.aiPicks,
+    S: stateMod.S,
+  });
+  return {
+    renderAi: (): string => ui.ai(),
+    setApp: (app: unknown): void => {
+      stateMod.S.app = app;
+    },
+    stateApp: (): unknown => stateMod.S.app,
+  };
+};
+
+const snapshotSetupChoices = async (page: {
+  renderAi: () => string;
+  setApp: (app: unknown) => void;
+}): Promise<{ catalog: string; html: string }> => {
+  const [catalog, app] = await Promise.all([
+    fetch(at("/setup-catalog.js")).then(
+      (r: Response): Promise<string> => r.text()
+    ),
+    readAppState(),
+  ]);
+  page.setApp(app);
+  return { catalog, html: page.renderAi() };
+};
+
+const measureRefreshAcrossInstall = async (
+  binDir: string,
+  page: { renderAi: () => string; setApp: (app: unknown) => void }
+): Promise<{
+  afterCatalog: string;
+  afterHtml: string;
+  beforeCatalog: string;
+  beforeHtml: string;
+}> => {
+  Bun.env.PATH = binDir;
+  const before = await snapshotSetupChoices(page);
+  await installFakeCodex(binDir);
+  const after = await snapshotSetupChoices(page);
+  return {
+    afterCatalog: after.catalog,
+    afterHtml: after.html,
+    beforeCatalog: before.catalog,
+    beforeHtml: before.html,
+  };
+};
+
+const runSetupPageRetryRefreshScenario = async (): Promise<{
+  afterCatalog: string;
+  afterHtml: string;
+  beforeCatalog: string;
+  beforeHtml: string;
+}> => {
+  const prevPath = Bun.env.PATH;
+  const binDir = await mkdtemp(join(tmpdir(), "life-setup-codex-"));
+  const page = await loadSetupPageAiRenderer();
+  const prevApp = page.stateApp();
+  try {
+    return await measureRefreshAcrossInstall(binDir, page);
+  } finally {
+    page.setApp(prevApp);
+    Bun.env.PATH = prevPath;
+    await rm(binDir, { force: true, recursive: true });
+  }
+};
+
+describe("dynamic /setup-catalog.js and running page AI choices refresh", (): void => {
+  it("refreshes /setup-catalog.js and rendered AI choices on retry without reloading the setup page", async (): Promise<void> => {
+    const out = await runSetupPageRetryRefreshScenario();
+    expect(out.beforeCatalog).not.toContain('"id":"codex"');
+    expect(out.afterCatalog).toContain('"id":"codex"');
+    expect(out.beforeHtml).not.toContain('data-ai="codex"');
+    expect(out.afterHtml).toContain('data-ai="codex"');
+  });
 });
 
 test("Windows setup flow sets flow.done on completion and unlocks AI Continue, voice key field, and step answers", async () => {

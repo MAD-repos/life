@@ -20,15 +20,20 @@ extension LLMRequest {
             "--no-daemon", "exec", "-", "--ephemeral", "--ignore-user-config", "--ignore-rules",
             "--skip-git-repo-check",
             "-s", "read-only", "-C", directory, "-m", model,
-            "-c", "developer_instructions=\(Self.tomlString(system))", "-c", "web_search=\"disabled\"",
-            "-c", "skills.bundled.enabled=false", "--enable", "skip_host_skill_discovery",
+            "-c", "developer_instructions=\(Self.tomlString(system))",
+            "-c", "project_doc_max_bytes=0",
+            "-c", "web_search=\"disabled\"",
+            "-c", "skills.bundled.enabled=false",
+            "-c", "skills.include_instructions=false",
+            "--enable", "skip_host_skill_discovery",
             "--output-schema", schema, "-o", output, "--json",
         ]
         if let effort { arguments += ["-c", "model_reasoning_effort=\(Self.tomlString(effort))"] }
         for feature in [
             "shell_tool", "unified_exec", "plugins", "apps", "browser_use", "browser_use_external",
-            "computer_use", "image_generation", "multi_agent", "hooks", "goals", "in_app_browser",
-            "code_mode_host", "skill_search", "tool_suggest", "sleep_tool", "memories",
+            "computer_use", "image_generation", "multi_agent", "multi_agent_v2", "hooks", "goals",
+            "in_app_browser", "code_mode_host", "skill_search", "tool_suggest", "sleep_tool",
+            "view_image", "memories",
         ] {
             arguments += ["--disable", feature]
         }

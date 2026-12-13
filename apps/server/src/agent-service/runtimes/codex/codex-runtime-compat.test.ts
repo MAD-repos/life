@@ -1,0 +1,272 @@
+import { describe, expect, it } from "bun:test";
+import {
+  access,
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readlink,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { isMac } from "../../../core/platform";
+import { discoverCodexCandidates } from "../../../models/providers/codex-binary";
+import { stageAndVerifyCodexBinary } from "../../../models/providers/codex-trust";
+import { CODEX_HOME } from "../../../models/runtime-auth";
+import type { Agent } from "../contract";
+import { sendRefusalOf } from "../send-guard";
+import {
+  approvalReplyOf,
+  codexServerSpecOf,
+  codexThreadParamsOf,
+  MAIN_SESSION_CODEX,
+  SECOND_LIFE_CODEX,
+} from "./codex-app-runtime";
+import {
+  CODEX_GUARD_KEY,
+  mainCodexHome,
+  readCodexHooksTrust,
+} from "./codex-sessions";
+
+const PRIVATE_DIR_MODE = 0o700;
+const MIN_SPEC_ARGS = 4;
+
+const withTempDir = async <T>(
+  prefix: string,
+  fn: (dir: string) => Promise<T>
+): Promise<T> => {
+  const dir = await mkdtemp(join(tmpdir(), prefix));
+  await chmod(dir, PRIVATE_DIR_MODE);
+  try {
+    return await fn(dir);
+  } finally {
+    await rm(dir, { force: true, recursive: true });
+  }
+};
+
+const isPresent = async (p: string): Promise<boolean> => {
+  try {
+    await access(p);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const makeEnv = (dir: string): Record<string, string> =>
+  Object.fromEntries([
+    ["CODEX_HOME", dir],
+    ["HOME", dir],
+    ["PATH", "/usr/bin:/bin"],
+  ]);
+
+const writeFakeHooksScript = async (
+  filePath: string,
+  jsonReply: string
+): Promise<void> => {
+  const script = [
+    "#!/bin/sh",
+    "read l1",
+    "read l2",
+    "read l3",
+    `printf '%s\\n' '${jsonReply}'`,
+    "exit 0",
+    "",
+  ].join("\n");
+  await writeFile(filePath, script);
+  await chmod(filePath, PRIVATE_DIR_MODE);
+};
+
+const makeSampleAgent = (dir: string, isMainSession: boolean): Agent => ({
+  agentToolConnection: { key: "k", url: "http://127.0.0.1:9999/mcp" },
+  effort: "low",
+  folder: dir,
+  id: "agent_1",
+  isMainSession,
+  model: "gpt-6.1-sol",
+  title: "Test Agent",
+});
+
+const inspectMainHomeLinks = async (
+  dir: string
+): Promise<{
+  authLink: string;
+  created: string;
+  hasAgents: boolean;
+  hasConfig: boolean;
+  isAuthLink: boolean;
+  isSessLink: boolean;
+  mainHome: string;
+  sourceHome: string;
+}> => {
+  const sourceHome = join(dir, "user-codex");
+  const mainHome = join(dir, "main-codex");
+  await mkdir(sourceHome, { mode: PRIVATE_DIR_MODE, recursive: true });
+  await Promise.all([
+    writeFile(join(sourceHome, "auth.json"), '{"ok":true}'),
+    writeFile(join(sourceHome, "AGENTS.md"), "PERSONAL_RULES_MUST_NOT_LINK"),
+    writeFile(join(sourceHome, "config.toml"), "model = 'custom'\n"),
+  ]);
+  const created = await mainCodexHome(sourceHome, mainHome);
+  const [authStat, authLink, sessStat, hasAgents, hasConfig] =
+    await Promise.all([
+      lstat(join(mainHome, "auth.json")),
+      readlink(join(mainHome, "auth.json")),
+      lstat(join(mainHome, "sessions")),
+      isPresent(join(mainHome, "AGENTS.md")),
+      isPresent(join(mainHome, "config.toml")),
+    ]);
+  return {
+    authLink,
+    created,
+    hasAgents,
+    hasConfig,
+    isAuthLink: authStat.isSymbolicLink(),
+    isSessLink: sessStat.isSymbolicLink(),
+    mainHome,
+    sourceHome,
+  };
+};
+
+describe("agent-service Codex compatibility: hooks trust and send guard", (): void => {
+  it("refuses to start an agent when Codex omits CODEX_GUARD_KEY from hooks/list", async (): Promise<void> => {
+    await withTempDir(
+      "life-agent-nohook-",
+      async (dir: string): Promise<void> => {
+        const fakeNoHooks = join(dir, "codex-no-hooks.sh");
+        await writeFakeHooksScript(
+          fakeNoHooks,
+          '{"id":2,"result":{"data":[{"hooks":[]}]}}'
+        );
+        await expect(
+          readCodexHooksTrust(fakeNoHooks, makeEnv(dir))
+        ).rejects.toThrow("no agent starts unguarded");
+      }
+    );
+  });
+
+  it("discovers CODEX_GUARD_KEY via hooks/list and injects trusted_hash into startup -c hooks=...", async (): Promise<void> => {
+    await withTempDir(
+      "life-agent-hook-",
+      async (dir: string): Promise<void> => {
+        const fakeHooks = join(dir, "codex-with-hooks.sh");
+        await writeFakeHooksScript(
+          fakeHooks,
+          `{"id":2,"result":{"data":[{"hooks":[{"key":"${CODEX_GUARD_KEY}","currentHash":"abc123hash"}]}]}}`
+        );
+        const spec = await codexServerSpecOf(true, {
+          readProgram: (): string => fakeHooks,
+        });
+        const [bin, sub, flag, configArg] = spec.command;
+        expect(spec.command.length).toBeGreaterThanOrEqual(MIN_SPEC_ARGS);
+        expect([bin, sub, flag]).toStrictEqual([fakeHooks, "app-server", "-c"]);
+        expect(configArg).toContain("PreToolUse");
+        expect(configArg).toContain(CODEX_GUARD_KEY);
+        expect(configArg).toContain('trusted_hash="abc123hash"');
+      }
+    );
+  });
+
+  it("enforces PreToolUse send-guard denial on outbound commands while allowing read-only commands", (): void => {
+    const facts = { ownAddresses: ["owner@example.com"], postRepos: [] };
+    const blockedInput = Object.fromEntries([
+      [
+        "tool_input",
+        { command: "gog gmail send --to someone@example.com --body hi" },
+      ],
+      ["tool_name", "Bash"],
+    ]);
+    const allowedInput = Object.fromEntries([
+      ["tool_input", { command: "git status --short" }],
+      ["tool_name", "Bash"],
+    ]);
+    const blocked = sendRefusalOf(blockedInput, facts);
+    expect(blocked).toBeDefined();
+    expect(blocked).toContain("send guard");
+    expect(sendRefusalOf(allowedInput, facts)).toBeUndefined();
+  });
+});
+
+describe("agent-service Codex compatibility: main-session and second-Life isolation", (): void => {
+  it("isolates main-session home by linking only auth.json and sessions", async (): Promise<void> => {
+    await withTempDir(
+      "life-agent-home-",
+      async (dir: string): Promise<void> => {
+        const res = await inspectMainHomeLinks(dir);
+        expect(res.created).toBe(res.mainHome);
+        expect(res.isAuthLink).toBe(true);
+        expect(res.authLink).toBe(join(res.sourceHome, "auth.json"));
+        expect(res.isSessLink).toBe(true);
+        expect([res.hasAgents, res.hasConfig]).toStrictEqual([false, false]);
+      }
+    );
+  });
+
+  it("keeps second-Life on Life CODEX_HOME with workspace-write and declined approvals", async (): Promise<void> => {
+    await withTempDir("life-agent-2nd-", async (dir: string): Promise<void> => {
+      const secondSpec = await codexServerSpecOf(false, {
+        readProgram: (): string => "/verified/codex",
+      });
+      expect(secondSpec.env.CODEX_HOME).toBe(CODEX_HOME);
+      expect(secondSpec.command).toStrictEqual([
+        "/verified/codex",
+        "app-server",
+      ]);
+      const secondParams = codexThreadParamsOf(
+        makeSampleAgent(dir, false),
+        false
+      );
+      expect(secondParams.approvalPolicy).toBe("on-request");
+      expect(secondParams.sandbox).toBe("workspace-write");
+      expect(secondParams.config).toMatchObject(SECOND_LIFE_CODEX);
+      expect(
+        JSON.stringify(
+          approvalReplyOf("item/commandExecution/requestApproval", {}, false)
+            .result
+        )
+      ).toContain('"decline"');
+      const mainParams = codexThreadParamsOf(makeSampleAgent(dir, true), true);
+      expect(mainParams.config).toMatchObject(MAIN_SESSION_CODEX);
+    });
+  });
+});
+
+describe.skipIf(!isMac)(
+  "agent-service Codex compatibility: live local app-server hooks/list",
+  (): void => {
+    it("real staged local Codex app-server returns a valid CODEX_GUARD_KEY trust hash", async (): Promise<void> => {
+      const { candidates } = await discoverCodexCandidates();
+      const [realLocal] = candidates;
+      await withTempDir(
+        "life-agent-real-",
+        async (dir: string): Promise<void> => {
+          const home = join(dir, "home");
+          await mkdir(home, { mode: PRIVATE_DIR_MODE, recursive: true });
+          const staged =
+            realLocal === undefined
+              ? undefined
+              : await stageAndVerifyCodexBinary(realLocal, {
+                  publisherCache: new Map(),
+                  stagingRoot: join(dir, "stage"),
+                });
+          const trust =
+            staged?.ok === true
+              ? await readCodexHooksTrust(
+                  staged.binary.stagedPath,
+                  makeEnv(home)
+                )
+              : {};
+          const hash = trust[CODEX_GUARD_KEY]?.trusted_hash;
+          expect(
+            realLocal === undefined ||
+              (staged?.ok === true &&
+                typeof hash === "string" &&
+                hash.length > 0)
+          ).toBe(true);
+        }
+      );
+    });
+  }
+);

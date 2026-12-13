@@ -25,7 +25,8 @@ import { extractJson, TIERS } from "./model-call";
 import { piRouteOf } from "./providers/api-engines";
 import { routesOf } from "./providers/api-routes";
 import { claudeTokens } from "./providers/claude";
-import { codexTokens, quotaOf } from "./providers/codex";
+import { quotaOf } from "./providers/codex";
+import { codexTokens } from "./providers/codex-verify";
 
 test("the engine is the one chosen; a Life set up before the choice keeps claude", () => {
   expect(readEngine({ engine: "openrouter" } as Settings)).toBe("openrouter");
@@ -459,6 +460,15 @@ async function spawnBoth() {
 const after = (argv: string[], flag: string) => argv[argv.indexOf(flag) + 1];
 const inside = (dir: string, root: string) => `${dir}/`.startsWith(`${root}/`);
 
+const DISABLED_CODEX_TOOLS = [
+  "shell_tool",
+  "unified_exec",
+  "code_mode_host",
+  "view_image",
+  "sleep_tool",
+  "multi_agent_v2",
+];
+
 test("a model call has no tools, no MCP, no settings, no secrets, and runs in an empty folder outside the repo and his data", async () => {
   const [claude, codex] = await spawnBoth();
   // A subscription call is not billed: claude's list-price equivalent is worked out when read (memory/runs/spends.ts).
@@ -477,7 +487,7 @@ test("a model call has no tools, no MCP, no settings, no secrets, and runs in an
   expect(after(claude.argv, "--setting-sources")).toBe("");
   expect(after(codex.argv, "-s")).toBe("read-only");
   expect(after(codex.argv, "-C")).toBe(codex.cwd);
-  for (const tool of ["shell_tool", "unified_exec", "code_mode_host"]) {
+  for (const tool of DISABLED_CODEX_TOOLS) {
     expect(codex.argv[codex.argv.indexOf(tool) - 1]).toBe("--disable");
   }
   expect(codex.argv.join(" ")).not.toContain("mcp_servers");
