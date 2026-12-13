@@ -419,6 +419,25 @@ describe("reviewer session independence", () => {
     ).toContain("matches builder commit");
   });
 
+  it("recognizes encoded T3 delegate IDs and prevents reuse of the same session", () => {
+    const encoded =
+      "thread:delegated-task:command%3Amcp%3Atest%3Adelegate-task%3A29c44303-b4ec-49e4-9b9a-61ee1f9de81f";
+    const builderCommits = [
+      { message: `Build\n\nAgent-Thread: ${encoded}`, sha: HEAD },
+    ];
+    expect(check(validBody(), { builderCommits })).toEqual([]);
+    expect(
+      check(
+        validBody("", {
+          reviewerSession: "29c44303-b4ec-49e4-9b9a-61ee1f9de81f",
+        }),
+        {
+          builderCommits,
+        }
+      ).join()
+    ).toContain("matches builder commit");
+  });
+
   it("refuses missing, invalid or unreadable builder trailers", () => {
     expect(
       check(validBody(), {

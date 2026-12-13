@@ -321,7 +321,9 @@ const parseSessionId = (raw: string): ParsedSession | undefined => {
   if (!trimmed || ANGLE_BRACKET.test(trimmed) || NONE.test(trimmed)) {
     return undefined;
   }
-  const id = SESSION_VALUE.exec(trimmed)?.groups?.id?.toLowerCase();
+  const id = SESSION_VALUE.exec(
+    trimmed.replace(/%3a/giu, ":")
+  )?.groups?.id?.toLowerCase();
   const core = id?.replace(SESSION_PREFIX, "") ?? "";
   if (
     !(id && core) ||
