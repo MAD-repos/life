@@ -18,6 +18,8 @@ import {
 import type { OtaBuild, OtaEvent } from "./ota-server";
 import { otaHandlerOf, otaLandingHtml, statusOf } from "./ota-server";
 
+import { normalizeHexSerial } from "./ota-signing";
+
 it("otaTargetsOf defines the full Life app targets", () => {
   expect(otaTargetsOf("com.example.life").map((t) => t.bundleId)).toEqual([
     "com.example.life",
@@ -161,6 +163,9 @@ it("statusOf: lastDownload records the last whole download; an install under way
     { at: at(0.5), build: "2", kind: "downloading" },
   ];
   const sending = { sent: 5, total: 10 };
+  expect(
+    statusOf({ ...latest, build: "3" }, events, now, sending).progress
+  ).toBeNull();
   expect(statusOf(latest, events, now, sending)).toEqual({
     lastDownload: { at: at(60), build: "1", commit: "a" },
     latest,
@@ -187,6 +192,10 @@ const statusJson =
 const target = parseOtaTarget(statusJson, DEFAULT_PORT);
 
 describe("private phone downloads", () => {
+  it("normalizeHexSerial strips leading zeroes and punctuation", () => {
+    expect(normalizeHexSerial("00:08:ec:f3")).toBe("8ECF3");
+    expect(normalizeHexSerial("08ECF3")).toBe("8ECF3");
+  });
   it("pins the self IP only for the private HTTPS name", () => {
     expect(target).toStrictEqual({
       baseUrl: "https://my-mac.tailnet.ts.net:8445",
@@ -244,38 +253,89 @@ class PageElement {
     this.href = "";
   };
   replaceChildren = noop;
-  addEventListener = noop;
+  click: () => void = noop;
+  addEventListener = (event: string, action: () => void): void => {
+    if (event === "click") {
+      this.click = action;
+    }
+  };
 }
 
+interface PageFixture {
+  at: string;
+  element: (id: string) => PageElement;
+  latest: OtaBuild;
+  page: { render: (status: object) => boolean; refresh: () => Promise<void> };
+}
+const fixture = (): PageFixture => {
+  const html = otaLandingHtml({ title: "Life", hint: "" });
+  const elements = new Map<string, PageElement>();
+  const element = (id: string): PageElement => {
+    const el = elements.get(id) ?? new PageElement();
+    elements.set(id, el);
+    return el;
+  };
+  const at = new Date().toISOString();
+  const latest = {
+    build: "2",
+    commit: "abc",
+    bytes: 42,
+    installUrl: "itms-services://example",
+    builtAt: at,
+    changes: [],
+  };
+  const context = {
+    document: { getElementById: element, addEventListener: noop },
+    addEventListener: noop,
+    setTimeout: (): number => 0,
+    clearTimeout: noop,
+    AbortController,
+    fetch: async (): Promise<{ ok: boolean }> => ({ ok: false }),
+  };
+  const page: PageFixture["page"] = runInNewContext(
+    `${html.split("<script>")[1]?.split("</script>")[0]}\n;({render,refresh})`,
+    context
+  );
+  page.render({ latest });
+  return { at, latest, element, page };
+};
 describe("phone install page", () => {
-  it("shared downloads never establish phone state and a failed refresh removes Install", async () => {
-    const html = otaLandingHtml({ title: "Life", hint: "" });
-    const elements = new Map<string, PageElement>();
-    const element = (id: string): PageElement => {
-      const el = elements.get(id) ?? new PageElement();
-      elements.set(id, el);
-      return el;
-    };
+  it("shows transfer progress only after Install and resets on completion", () => {
+    const { latest, element, page } = fixture();
+    const install = element("install");
+    install.click();
     const at = new Date().toISOString();
-    const latest = {
-      build: "2",
-      bytes: 42,
-      installUrl: "itms-services://example",
-      builtAt: at,
-      changes: [],
-    };
-    const context = {
-      document: { getElementById: element, addEventListener: () => undefined },
-      addEventListener: () => undefined,
-      setTimeout: () => 0,
-      clearTimeout: () => undefined,
-      AbortController,
-      fetch: async () => ({ ok: false }),
-    };
-    const page = runInNewContext(
-      `${html.split("<script>")[1]?.split("</script>")[0]}\n;({render,refresh})`,
-      context
-    );
+    expect(
+      page.render({
+        latest,
+        progress: { at, kind: "downloading", sent: 1, total: 2 },
+      })
+    ).toBe(true);
+    expect(element("progress").textContent).toBe("Downloading 50%");
+    expect(
+      page.render({ latest, lastDownload: { at, build: latest.build } })
+    ).toBe(false);
+    expect(element("progress").textContent).toContain("Download complete");
+    expect(install.busy).toBe(false);
+  });
+  it("stops tracking after a cut or a replacement build", () => {
+    const { latest, element, page } = fixture();
+    const install = element("install");
+    install.click();
+    const progress = { at: new Date().toISOString(), kind: "cut" };
+    expect(page.render({ latest, progress })).toBe(false);
+    expect(element("progress").textContent).toContain("stopped");
+    install.click();
+    expect(
+      page.render({
+        latest: { ...latest, build: "3", installUrl: "itms-services://new" },
+      })
+    ).toBe(false);
+    expect(install.href).toBe("itms-services://new");
+    expect(element("progress").textContent).toBe("");
+  });
+  it("shared downloads never establish phone state and a failed refresh removes Install", async () => {
+    const { at, latest, element, page } = fixture();
     await page.refresh();
     for (const event of [
       { progress: { at, kind: "asked" } },
