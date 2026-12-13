@@ -6,7 +6,11 @@ import { clock, DAY, MIN, SECOND } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { readSettings, setSettings } from "../../core/settings";
 import { openReadOnly } from "../../core/sqlite";
+import { matterRowsNowOf } from "../../host/matters/matter-rows";
 import {
+  readOpenRequestForOwner,
+  readOpenRequests,
+  readOpenRequestsAndKey,
   readPendingOwnerRequests,
   requestsForReaderOf,
 } from "../../host/owner-requests/inbox";
@@ -627,6 +631,107 @@ describe("payment-post-deletion: closed text need labels", () => {
       expect(sanitizedLegacy.needs).toStrictEqual([
         { kind: "text", label: "Reference", text: "INV-2041" },
       ]);
+      return Promise.resolve();
+    });
+  });
+});
+
+const readOpenAndMatterSnapshot = async (
+  id: string
+): Promise<{
+  inKey: boolean;
+  inOpen: boolean;
+  key: string;
+  needsYou: boolean | undefined;
+  pendingCount: number | undefined;
+}> => {
+  const open = await readOpenRequests();
+  const keyed = await readOpenRequestsAndKey();
+  const [row] = matterRowsNowOf(
+    [{ id: "matter_000000003072", status: "moving" }],
+    open.map((c) => ({
+      ...c,
+      matter: { id: "matter_000000003072", name: "Coral invoice" },
+    }))
+  );
+  return {
+    inKey: keyed.requestsForOwner.some((c) => c.ref === id),
+    inOpen: open.some((c) => c.ref === id),
+    key: keyed.key,
+    needsYou: row?.needsYou,
+    pendingCount: row?.pendingOwnerRequestCount,
+  };
+};
+
+describe("payment-post-deletion: open request readers and matter counts", () => {
+  it("withholds deleted-source payment cards from readOpenRequests, readOpenRequestForOwner, readOpenRequestsAndKey and matter counts", async () => {
+    await withEnv(async () => {
+      const id = await submitDeliveredPaymentWithContext(
+        `Pay ${LIVE_ACCOUNT} from [live message](life:${msgRef("M_LIVE")}).`
+      );
+      const before = await readOpenAndMatterSnapshot(id);
+      deleteMsg("M_LIVE");
+      const after = await readOpenAndMatterSnapshot(id);
+      expect({
+        afterInKey: after.inKey,
+        afterInOpen: after.inOpen,
+        afterNeedsYou: after.needsYou,
+        afterPendingCount: after.pendingCount,
+        beforeInOpen: before.inOpen,
+        beforeNeedsYou: before.needsYou,
+        beforePendingCount: before.pendingCount,
+        keyChanged: after.key !== before.key,
+      }).toStrictEqual({
+        afterInKey: false,
+        afterInOpen: false,
+        afterNeedsYou: false,
+        afterPendingCount: 0,
+        beforeInOpen: true,
+        beforeNeedsYou: true,
+        beforePendingCount: 1,
+        keyChanged: true,
+      });
+      await expect(readOpenRequestForOwner(id)).rejects.toThrow(
+        "no longer open"
+      );
+    });
+  });
+});
+
+describe("payment-post-deletion: draft bank details", () => {
+  it("blocks and redacts unverified bank details in payment card drafts while leaving owner-typed cards intact", async () => {
+    await withEnv(() => {
+      deleteMsg("M_LIVE");
+      const card = {
+        context: `[deleted](life:${msgRef("M_LIVE")})`,
+        doneSeenBy: "payment",
+        draft: {
+          bubbles: [`Transfer to ${LIVE_ACCOUNT}`],
+          subject: `Pay ${LIVE_ACCOUNT}`,
+          text: `Paid to Kasikorn ${LIVE_ACCOUNT}`,
+          translation: `Transferring to ${LIVE_ACCOUNT}`,
+          translations: [`Sending to ${LIVE_ACCOUNT}`],
+        },
+      };
+      const sanitizedDraft = JSON.stringify(
+        withoutUnsafePaymentDetails(card).draft
+      );
+      const typed = { ...card, origin: "typed" as const };
+      expect({
+        hasRedacted: sanitizedDraft.includes("[payment details removed]"),
+        leakedAccount: sanitizedDraft.includes(LIVE_ACCOUNT),
+        problem: readPaymentEvidenceProblem(card)?.includes(
+          "cites a deleted source"
+        ),
+        typedProblem: readPaymentEvidenceProblem(typed),
+        typedUnchanged: withoutUnsafePaymentDetails(typed),
+      }).toStrictEqual({
+        hasRedacted: true,
+        leakedAccount: false,
+        problem: true,
+        typedProblem: undefined,
+        typedUnchanged: typed,
+      });
       return Promise.resolve();
     });
   });

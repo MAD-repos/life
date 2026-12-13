@@ -53,10 +53,19 @@ interface PaymentCardOption {
   label: string;
 }
 
+interface PaymentCardDraft {
+  bubbles?: readonly string[];
+  subject?: string;
+  text?: string;
+  translation?: string;
+  translations?: readonly string[];
+}
+
 interface PaymentEvidenceCard {
   ask?: string | null;
   context?: string | null;
   doneSeenBy?: string | null;
+  draft?: PaymentCardDraft | null;
   needs?: readonly (
     | PaymentAccountNeed
     | PaymentQrNeed
@@ -64,6 +73,7 @@ interface PaymentEvidenceCard {
     | { kind: string }
   )[];
   options?: readonly PaymentCardOption[];
+  origin?: string;
   question?: string | null;
   title?: string | null;
 }
@@ -94,12 +104,27 @@ const isPaymentCard = (card: PaymentEvidenceCard): boolean =>
     (n) => n.kind === "account" || n.kind === "qr" || n.kind === "amount"
   ) === true;
 
-/** Owner-visible prose fields (including option labels and extra need labels) scanned for bank details. */
+/** Non-empty prose strings carried inside a card's `draft` (`text`, `translation`, `subject`, `bubbles`, `translations`). */
+const draftProseOf = (draft: PaymentCardDraft | null | undefined): string[] => {
+  if (!draft) {
+    return [];
+  }
+  return [
+    draft.text,
+    draft.translation,
+    draft.subject,
+    ...(draft.bubbles ?? []),
+    ...(draft.translations ?? []),
+  ].filter((s): s is string => typeof s === "string" && s.length > 0);
+};
+
+/** Owner-visible prose fields (including option labels, draft text/translations and extra need labels) scanned for bank details. */
 const ownerProseFieldsOf = (card: PaymentEvidenceCard): string[] => [
   ...[card.context, card.question, card.title, card.ask].filter(
     (s): s is string => typeof s === "string" && s.length > 0
   ),
   ...(card.options ?? []).map((o) => o.label),
+  ...draftProseOf(card.draft),
   ...(card.needs ?? []).flatMap((n) => {
     if (isAccountNeed(n)) {
       return [n.bank, n.holder].filter(
@@ -521,7 +546,7 @@ const accountsToCheckOf = (card: PaymentEvidenceCard): AccountCheck[] => [
 const readPaymentEvidenceProblem = (
   card: PaymentEvidenceCard
 ): string | undefined => {
-  if (!hasPaymentEvidenceNeeds(card)) {
+  if (card.origin === "typed" || !hasPaymentEvidenceNeeds(card)) {
     return undefined;
   }
   const qrNeeds = (card.needs ?? []).filter(isQrNeed);
@@ -607,9 +632,36 @@ const sanitizeOptions = (
     label: sanitizeProse(o.label, shouldIncludeNumbers, live),
   }));
 
+/** Sanitizes owner-visible prose fields on a closed card's `draft` when payment evidence failed. */
+const sanitizeDraft = <D extends PaymentCardDraft>(
+  draft: D | null | undefined,
+  shouldIncludeNumbers: boolean,
+  live: readonly Extract<LiveSource, { ok: true }>[]
+): D | null | undefined => {
+  if (!draft) {
+    return draft;
+  }
+  const clean = (value: string): string =>
+    sanitizeProse(value, shouldIncludeNumbers, live);
+  return {
+    ...draft,
+    ...(draft.bubbles === undefined
+      ? {}
+      : { bubbles: draft.bubbles.map(clean) }),
+    ...(draft.subject === undefined ? {} : { subject: clean(draft.subject) }),
+    ...(draft.text === undefined ? {} : { text: clean(draft.text) }),
+    ...(draft.translation === undefined
+      ? {}
+      : { translation: clean(draft.translation) }),
+    ...(draft.translations === undefined
+      ? {}
+      : { translations: draft.translations.map(clean) }),
+  };
+};
+
 /**
  * Strips unverified payment details (`account`, `qr`, bank `text` needs and unverified prose account numbers across
- * `context`, `question`, `title`, `ask` and `options[].label`) from a closed card whose source was deleted or cannot
+ * `context`, `question`, `title`, `ask`, `draft` and `options[].label`) from a closed card whose source was deleted or cannot
  * be verified, preserving the card and its historical outcome.
  */
 const withoutUnsafePaymentDetails = <T extends PaymentEvidenceCard>(
@@ -634,6 +686,9 @@ const withoutUnsafePaymentDetails = <T extends PaymentEvidenceCard>(
     ...(card.context === undefined
       ? {}
       : { context: sanitizeField(card.context, isPayment, live) }),
+    ...(card.draft === undefined
+      ? {}
+      : { draft: sanitizeDraft(card.draft, isPayment, live) }),
     ...(card.needs === undefined
       ? {}
       : {
