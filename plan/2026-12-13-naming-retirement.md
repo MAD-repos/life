@@ -19,15 +19,15 @@ At b32608408, the [naming plan](2026-12-12-life-naming.md#clean-break-amendment-
 records 18 completed milestones. The [retirement plan](2026-12-13-legacy-retirement.md#milestones)
 records one complete and six open. Counts are not estimates of remaining effort. Use both inventories,
 all prior review resolutions and the single [conversion manifest](../docs/plans/2026-12-10-final-archive-migration/2026-12-13-migration-manifest.md)
-as acceptance criteria. Both original recovery schedules are disabled. The two patches apply together. S1 on the restored snapshot passed 75 focused tests and offline validation of all 57 prompt versions including the 42 saved outcomes. The inventory differed only on three newly documented historical inputs. See the verified S1 snapshot below. S2 is next.
+as acceptance criteria. Both original recovery schedules are disabled. The two patches apply together. S1 on the restored snapshot passed 75 focused tests and offline validation of all 57 prompt versions including the 42 saved outcomes. The inventory differed only on three newly documented historical inputs. See the verified S1 snapshot below. S2 has local proof. S3 is next.
 
-| Evidence | What it proves | Still open |
-| --- | --- | --- |
-| #3123 at 112b7ebf4, #3126 at 1c4da04be | Earlier rename and closure attribution landed | Persisted state and active contracts |
-| #3131 at 9ffda01c8, #3132 at 56e1ecf5f | Isolated staging, disabled settings and historical assignment protection | Startup, restore and rollback |
+| Evidence                                                                                        | What it proves                                                                                                     | Still open                                                         |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| #3123 at 112b7ebf4, #3126 at 1c4da04be                                                          | Earlier rename and closure attribution landed                                                                      | Persisted state and active contracts                               |
+| #3131 at 9ffda01c8, #3132 at 56e1ecf5f                                                          | Isolated staging, disabled settings and historical assignment protection                                           | Startup, restore and rollback                                      |
 | Naming v4 on f96675b6f, SHA256 52800e6709f8218aeda4abb523d07b0c23189620a573e2eae21c08809e26943f | 722 files, includes B5 once. Prior verification found 42 passing saved outcomes for 21 stages and 70 offline tests | No merge. Verify against current tree. Never stack earlier patches |
-| B6 replay tests, SHA256 1af0e4c894f0cee20746de11836577af78c060b5a0050312748ecccc269941ee | Two unmerged test files, previously tested in isolation | Integrate at memory step, prove converted behavior |
-| Manifest B8 and retirement D15 | Missing pack falsely held, retry failed to restore it. Corrupt job bytes survived retry and restore | No repair patch. Preserve both recovery paths until proven |
+| B6 replay tests, SHA256 1af0e4c894f0cee20746de11836577af78c060b5a0050312748ecccc269941ee        | Two unmerged test files, previously tested in isolation                                                            | Integrate at memory step, prove converted behavior                 |
+| Manifest B8 and retirement D15                                                                  | Missing pack falsely held, retry failed to restore it. Corrupt job bytes survived retry and restore                | No repair patch. Preserve both recovery paths until proven         |
 
 ## Decisions
 
@@ -60,6 +60,12 @@ as acceptance criteria. Both original recovery schedules are disabled. The two p
   Verified reverse and reapply. Keep the private patch outside Git until S6. This supersedes v4, preserves
   B5 and excludes the separate B6 fixtures. Recheck all overlapping files before integration.
 
+- D09 · 2026-12-13 · Agent. S2 stays with S5 for one voice PR. Test a failed pendant upload after
+  the imported job succeeds, restart and re-pair. Reconcile sealed packs on the next server inventory.
+  Export and import check bytes independently against snapshot receipts. SQL status counts alone
+  cannot authorize retirement. Keep both job recovery paths. Measure full-library verification cost
+  before landing. S5 must prove the remaining reconciliation and refusal cases.
+
 ## Open questions
 
 No approval for a live conversion. Present exact affected stores, aggregate counts, downtime, backup verification,
@@ -68,29 +74,33 @@ rollback and unmapped records before activation. No live data, model backfill, a
 ## Milestones
 
 - [x] S1 Naming candidate · D01 D02 D04 D06. Blocked by: none. Local proof only. Reconcile v4 with main.
-  Fix Swift lint and target budgets without increasing allowances. Verify client cache conversion, original
-  pairing, locked-device retry, tap-only notifications, iOS and Android wire fixtures, prompt receipts,
-  reserved names, send guard, CLI denial and retirement scan. Preserve navigation, cost and readiness behavior.
-- [ ] S2 Audio integrity · D02 D03. Blocked by: S1. Additive PR. Finish retirement M2 and B8 in voice backup,
-  jobs and phone tests. Reproduce both failures permanently. Verify bytes against independent records on
-  list, retry, export and restore. Test partial uploads, restart, re-pairing, imported and pendant jobs.
+      Fix Swift lint and target budgets without increasing allowances. Verify client cache conversion, original
+      pairing, locked-device retry, tap-only notifications, iOS and Android wire fixtures, prompt receipts,
+      reserved names, send guard, CLI denial and retirement scan. Preserve navigation, cost and readiness behavior.
+- [x] S2 Audio integrity · D02 D03. Blocked by: S1. Additive PR. Finish retirement M2 and B8 in voice backup,
+      jobs and phone tests. Reproduce both failures permanently. Verify bytes against independent records on
+      list, retry, export and restore. Test partial uploads, restart, re-pairing, imported and pendant jobs.
 - [ ] S3 Settings and service · D02 D03 D06. Blocked by: S2. Additive PR. Retirement M3, B1–B4 and N1–N2.
-  Test historical v5 before v6, WAL snapshots, pins, provider uncertainty, cap attribution, completion times,
-  unclaimed requests and disabled connectors. Wire staging under lock only. Keep activation disabled.
+      Test historical v5 before v6, WAL snapshots, pins, provider uncertainty, cap attribution, completion times,
+      unclaimed requests and disabled connectors. Wire staging under lock only. Keep activation disabled.
 - [ ] S4 Memory and replay · D02 D03. Blocked by: S3. Additive PR. Retirement M4, B5–B7 and N3–N4.
-  Reuse B6 fixtures. Prove window order, correction history, pending sends, payment controls, silent inbox,
-  ledger snapshots, cursor rebuild and index parity. Never write the archive.
+      Reuse B6 fixtures. Prove window order, correction history, pending sends, payment controls, silent inbox,
+      ledger snapshots, cursor rebuild and index parity. Never write the archive.
 - [ ] S5 Voice preservation · D02 D03. Blocked by: S4. Additive PR. Retirement M5–M6, B8–B11.
-  Prove complete audio restoration, source maps, job separation, speaker evidence, stable order, null timings,
-  binary contracts and replayed marks without rebilling. Use the Voice REST boundary.
+      Prove complete audio restoration, source maps, job separation, speaker evidence, stable order, null timings,
+      binary contracts and replayed marks without rebilling. Use the Voice REST boundary.
 - [ ] S6 Joint switch · D02 D03 D04. Blocked by: S5 and exact approval before incompatible removal.
-  One PR for naming M19 and retirement M7. Test fresh, upgrade, restore, interruption between installs,
-  whole-root rollback including Git pointers, second run with zero changes, mixed-version refusal and no
-  dispatch, send, spend or notification. Verify original and staged bytes separately. Remove old readers,
-  temporary rehearsal and allowances only after parity. Repeat affected client, migration and permission
-  proofs on the combined tree. Require repository checks, independent verdict and post-merge intent verification.
+      One PR for naming M19 and retirement M7. Test fresh, upgrade, restore, interruption between installs,
+      whole-root rollback including Git pointers, second run with zero changes, mixed-version refusal and no
+      dispatch, send, spend or notification. Verify original and staged bytes separately. Remove old readers,
+      temporary rehearsal and allowances only after parity. Repeat affected client, migration and permission
+      proofs on the combined tree. Require repository checks, independent verdict and post-merge intent verification.
 
 ## Outcome
+
+S2 local proof only. 25 server tests and four phone uploader tests passed, including changed bytes with
+matching size, a corrupt manifest-consistent restore, interrupted upload, restart and pairing changes.
+No service restart or live verification. The combined voice PR still needs the repository gate and review.
 
 S1 local proof only. 674 connector tests, 99 server and gate tests, Android wire tests and iOS Release
 simulator build passed. SwiftLint matched after lowering five counts. The full naming scan returned no
