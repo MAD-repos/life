@@ -13,7 +13,7 @@ import { recordDelivered } from "../../memory/owner-requests/owner-request-deliv
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { register } from "../assignments/assignment-writes";
 import {
-  askMainSession,
+  askLife,
   isAsking,
   STOP_NEEDS_KEY,
   STOPPED,
@@ -92,7 +92,7 @@ test("post-dispatch restart: cut main_ask turn leaves turn_id intact so retry re
   const t = setup();
   t.agentService.runtimes = { pi: t.fake.runtime };
   setSettings({ agentService: { runtimes: {} } });
-  const inFlight = askMainSession(
+  const inFlight = askLife(
     t.agentService,
     { key: "k-cut", words: "Book the flight" },
     () => undefined
@@ -107,7 +107,7 @@ test("post-dispatch restart: cut main_ask turn leaves turn_id intact so retry re
   expect(entry?.answered_at).toBeNull();
   expect(turnOf(restarted.db, entry?.turn_id ?? 0)?.outcome).toBe("cut");
 
-  const retried = await askMainSession(
+  const retried = await askLife(
     restarted,
     { key: "k-cut", words: "Book the flight" },
     () => undefined
@@ -142,14 +142,14 @@ test("keyed Stop: cancels queued ask immediately, cancels opening ask before pro
   // The queue's Stop: a runtime that can't steer, so the second ask waits its turn.
   t.fake.isSteerless = true;
 
-  const ask1 = askMainSession(
+  const ask1 = askLife(
     t.agentService,
     { key: "k-1", words: "First" },
     () => undefined
   );
   await flush();
   const ref = t.fake.said[0]?.ref ?? "";
-  const ask2 = askMainSession(
+  const ask2 = askLife(
     t.agentService,
     { key: "k-2", words: "Second" },
     () => undefined
@@ -162,7 +162,7 @@ test("keyed Stop: cancels queued ask immediately, cancels opening ask before pro
   expect(await ask1).toMatchObject({ kind: "reply", text: "Done 1." });
   expect(t.fake.said).toHaveLength(1);
 
-  const ask3 = askMainSession(
+  const ask3 = askLife(
     t.agentService,
     { key: "k-3", words: "Third" },
     () => undefined
@@ -179,7 +179,7 @@ test("keyed Stop: cancels queued ask immediately, cancels opening ask before pro
   t.fake.duringTalk = async () => {
     await openingGate.promise;
   };
-  const ask4 = askMainSession(
+  const ask4 = askLife(
     t.agentService,
     { key: "k-4", words: "Fourth" },
     () => undefined
@@ -193,7 +193,7 @@ test("keyed Stop: cancels queued ask immediately, cancels opening ask before pro
   expect(askEntryOf(t.agentService.db, "k-4")?.turn_id).toBeNull();
   t.fake.duringTalk = undefined;
 
-  const ask5 = askMainSession(
+  const ask5 = askLife(
     t.agentService,
     { key: "k-5", words: "Fifth" },
     () => undefined
@@ -288,7 +288,7 @@ test("endUnbegunTurns leaves watched MAIN_ASK turns to main-session's own limit 
   t.agentService.runtimes = { pi: t.fake.runtime };
   setSettings({ agentService: { runtimes: {} } });
   t.fake.holdBegun();
-  const pending = askMainSession(
+  const pending = askLife(
     t.agentService,
     { key: "k-unbegun", words: "Still thinking" },
     () => undefined

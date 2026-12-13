@@ -36,9 +36,9 @@ import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
 import {
   endAssignment,
   register,
-  setWait,
+  setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
-import { askMainSession } from "../main-session/main-session";
+import { askLife } from "../main-session/main-session";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import { agentToolRequestHandler } from "../registered-agent-tools/agent-tool-server";
 import { refuseAgentToolCall } from "../registered-agent-tools/turn-refusal";
@@ -184,7 +184,7 @@ export function setup() {
       runtime: "fake",
     });
     await wakeDue(agentService);
-    await setWait(agentService, on(agentService, id), {
+    await setAssignmentWakeConditions(agentService, on(agentService, id), {
       events: [ANA],
       reason: "Ana's reply",
       until: ahead(until),
@@ -485,7 +485,7 @@ export async function askedOf(
   key?: string
 ) {
   const lines: MainSessionLine[] = [];
-  const answer = askMainSession(
+  const answer = askLife(
     t.agentService,
     typeof words === "string" ? { key, words } : words,
     (l) => lines.push(l)

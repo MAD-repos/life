@@ -27,7 +27,7 @@ import {
   recordToldWork,
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
-import { askMainSession, isAsking } from "./main-session";
+import { askLife, isAsking } from "./main-session";
 import {
   askEntryOf,
   endEntryWith,
@@ -40,7 +40,7 @@ import {
 // its old name, `spoken-asks`. Every spoken ask is one ask of the main session, as his words through Ask Life are (his decision of 27 Nov
 // 2026: "The main session"; it hands work on with `forward_owner_ask_to_agent`), and always ends with something he sees (his "Yes,
 // always reply" of that day): its thread entry, opened with one push that Life heard him, then its
-// answer or its error (`askMainSession`). Its receipt is that entry (`ask_key`: the ask's id), so an ask is asked once;
+// answer or its error (`askLife`). Its receipt is that entry (`ask_key`: the ask's id), so an ask is asked once;
 // it waits in the cursor until its entry is answered. One cut by a restart (its turn begun, held by no process) ends
 // with a line saying so, never asked again (`storedAnswerOf`): its acts would run twice. His words the main session handed to one agent
 // (`after.to`, `forward_owner_ask_to_agent`) go to that assignment, else its agent's open one, else (its agent ended) to the default
@@ -113,7 +113,7 @@ export const NOT_SURE =
 /**
  * Spoken ask `a`, asked of the main session unless this process waits on it: one push that Life heard him, which its
  * outcome replaces (the same `pushId`, a kind of `apps/push-relay/push.ts`; never a word of his or Life's through Apple). Words
- * heard with low confidence run no turn; one a restart cut ends in `askMainSession` (`storedAnswerOf`). Each ends with
+ * heard with low confidence run no turn; one a restart cut ends in `askLife` (`storedAnswerOf`). Each ends with
  * a line.
  */
 function askSpoken(agentService: AgentService, a: LedgerEntry) {
@@ -143,7 +143,7 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
     return;
   }
   // Not waited for: a turn of minutes never holds the tick.
-  const answered = askMainSession(
+  const answered = askLife(
     agentService,
     {
       key: a.id,
@@ -258,7 +258,7 @@ export async function receiveSpokenAndForwardedOwnerAsks(
 
 /**
  * His thread entry told ask `a` came from: `after.entry`, else, for an ask told before it was kept (28 Nov 2026), the
- * work `tellAgent` handed at the ask's own instant. ponytail: drop the second once no such ask stays open (from 2027).
+ * work `forwardOwnerAskToAgent` handed at the ask's own instant. ponytail: drop the second once no such ask stays open (from 2027).
  */
 const entryOfAsk = (db: AgentService["db"], a: LedgerEntry) =>
   typeof a.after.entry === "number"

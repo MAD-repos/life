@@ -28,11 +28,7 @@ import {
   seeding,
   setup,
 } from "../test-support/test-agent-service";
-import {
-  askMainSession,
-  COULD_NOT_START,
-  CUT_BY_RESTART,
-} from "./main-session";
+import { askLife, COULD_NOT_START, CUT_BY_RESTART } from "./main-session";
 import {
   NOT_SURE,
   receiveSpokenAndForwardedOwnerAsks,
@@ -398,7 +394,7 @@ test("plain-failure-line: an ask Life fails on for a reason of its own ends with
       kind: "thread.failed",
     });
     // A typed ask the same: his line, the entry left open for a retry under its key.
-    const typed = await askMainSession(
+    const typed = await askLife(
       d.s.agentService,
       { key: "typed-plain-1", words: "add test eggs" },
       () => undefined

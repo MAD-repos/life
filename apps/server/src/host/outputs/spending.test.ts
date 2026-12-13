@@ -5,7 +5,7 @@ import { daysBefore } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { LOG_DIR } from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { recordInstruction } from "../../memory/ledger/apply-instruction";
+import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { ZONES } from "../../memory/store/memory-paths";
 import { noteZones } from "../../memory/time/note-zones";
@@ -213,7 +213,7 @@ test("nightly spending charges the two visits to a local date and the gap only o
 test("all-budget-without-matter: a piece of work's budget: in time order a later, narrower cap replaces a broader one; across the rest the smallest", () => {
   const said = "a made-up budget";
   const budget = (scope: string, text: string) =>
-    recordInstruction({ effect: "budget", said, scope, text });
+    appendOwnerInstruction({ effect: "budget", said, scope, text });
   try {
     budget("all", "$9");
     expect(budgetOf("m1")?.text).toBe("$9");

@@ -10,7 +10,10 @@ import {
 } from "../../agent-service-reads/move-read";
 import { clock, DAY } from "../../core/clock";
 import type { AgentChange } from "../../records/registered-agent";
-import { register, setWait } from "../assignments/assignment-writes";
+import {
+  register,
+  setAssignmentWakeConditions,
+} from "../assignments/assignment-writes";
 import { recordReassignmentOrRuntimeSwitch } from "../moves/agent-moves";
 import type { AgentService } from "../store/agent-service-writes";
 import { wakeDue } from "../wakes/wake-due";
@@ -32,7 +35,7 @@ export async function holding() {
     runtime: "fake",
   });
   await wakeDue(t.agentService);
-  await setWait(t.agentService, on(t.agentService, old), {
+  await setAssignmentWakeConditions(t.agentService, on(t.agentService, old), {
     events: [ANA],
     reason: "Ana's reply",
     until: ahead(DAY),

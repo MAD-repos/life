@@ -33,7 +33,7 @@ it (G1), and that a module exporting a writer exports no read, nor a read module
 | `histories/*` | `personal/histories.ts:write` | always |
 | `icon-picks.jsonl` | `memory/ledger/pick-icons.ts:pickIcons` | single synchronous append calls |
 | `imported.jsonl` | `memory/intake/record-imported.ts:recordImported` | always |
-| `instructions.jsonl` | `memory/ledger/apply-instruction.ts:recordInstruction` | single synchronous append calls |
+| `instructions.jsonl` | `memory/ledger/apply-instruction.ts:appendOwnerInstruction` | single synchronous append calls |
 | `ledger.jsonl` | `host/acts/change-todo-item.ts:attempt`, `host/acts/change-todo-item.ts:changeTodoItem`, `host/acts/change-todo-item.ts:setAutoAdd`, `host/owner-requests/asks.ts:ask`, `host/watcher/todo-list-read.ts:readTodoList` | single synchronous append calls |
 | `matter-log.jsonl` | `memory/matters/matter-writer.ts:appendMatterEvents` | single synchronous append calls |
 | `matter-situations/*` | `memory/matters/matter-situations.ts:matterSituations` | always |
@@ -62,7 +62,7 @@ What each writer is for, and a line is never rewritten:
 
 - `ledger.jsonl`: `changeTodoItem`, `setAutoAdd`, `ask`, the sync pass (`inbound`). The `read_memory_changes` cursor
   counts its lines: a line never moves.
-- `instructions.jsonl`: `recordInstruction` (`memory/ledger/apply-instruction.ts`; a correction `replaces` a line), called only by
+- `instructions.jsonl`: `appendOwnerInstruction` (`memory/ledger/apply-instruction.ts`; a correction `replaces` a line), called only by
   `applyInstruction` (`memory/ledger/apply-instruction.ts`, every door's one way in), read only by
   `instructionsFor` and `inForceOf`, and whole by the action log (`readActionLog`, each line with his words).
 - `complaints.jsonl`: `recordComplaints`, run by the agent service; it may drop only a torn last line.
@@ -129,7 +129,7 @@ and `histories/` never remove a file.
   at read (`isGone`, `instructionsNow`), its line never rewritten and nothing cut from other layers; it reads no day
   again and rebuilds no index.
 - Copies outside `memory/` are hidden at read: his instructions (`instructionsFor`) and the Life thread's entries
-  (listed in the delete preview but outside its digest; `readThread`, blanked by `agent-service/main-session/thread-deletions.ts`; an answer never writes back onto one), and an agent's quiet line quoting them (`quiet:<assignment>@<rev>`: that line only, found with the agent service off too;
+  (listed in the delete preview but outside its digest; `readLifeConversation`, blanked by `agent-service/main-session/thread-deletions.ts`; an answer never writes back onto one), and an agent's quiet line quoting them (`quiet:<assignment>@<rev>`: that line only, found with the agent service off too;
   hidden by `quietLineOf` and the thread, deleted by the agent service's tick).
 - The words stay in their sources, backups and git history; no code purges them (`SECURITY.md`).
 

@@ -18,7 +18,7 @@ import { AGENT_ACTS, AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { readCorrections } from "../../memory/corrections/corrections";
 import { cutOf, deletionsOf } from "../../memory/corrections/deletions";
-import { recordInstruction } from "../../memory/ledger/apply-instruction";
+import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
@@ -68,7 +68,7 @@ test("each act carries his words, newest first; a failed change or a card that d
       result: "failed",
     }),
   ]);
-  const rule = recordInstruction({
+  const rule = appendOwnerInstruction({
     effect: "no-drafts",
     said: "never draft to Kit",
     scope: "person:kit",
@@ -117,7 +117,7 @@ test("each act carries his words, newest first; a failed change or a card that d
 test("what he deleted or cut is no act: an instruction by its id, a ledger line by the words it quotes", () => {
   mkdirSync(dirname(LEDGER), { recursive: true });
   appendJsonl(LEDGER, LedgerEntry, [action()]);
-  const rule = recordInstruction({
+  const rule = appendOwnerInstruction({
     said: "keep it short",
     scope: "all",
     text: "Short",

@@ -14,12 +14,15 @@ import {
 import { clock, HOUR } from "../../core/clock";
 import { setSettings } from "../../core/settings";
 import { MAIN_QUESTION } from "../../events/events";
-import { recordInstruction } from "../../memory/ledger/apply-instruction";
+import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
-import { register, setWait } from "../assignments/assignment-writes";
+import {
+  register,
+  setAssignmentWakeConditions,
+} from "../assignments/assignment-writes";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { repointAssignmentToMatter } from "../store/agent-session-writes";
@@ -115,7 +118,7 @@ const tickAnHourOn = async (agentService: AgentService): Promise<void> => {
 
 /** Agent `agent`'s turn ends on a wait whose deadline then passes: its next wake is due. */
 const endOnWait = async (t: TestAgentService, agent: string): Promise<void> => {
-  await setWait(t.agentService, on(t.agentService, agent), {
+  await setAssignmentWakeConditions(t.agentService, on(t.agentService, agent), {
     events: [ANA],
     reason: "Ana's reply",
     until: ahead(HOUR),
@@ -211,7 +214,7 @@ const usage = {
   tokensCached: 0,
 };
 const budget = (matter: string, text: string): void => {
-  recordInstruction({
+  appendOwnerInstruction({
     effect: "budget",
     scope: `matter:${matter}`,
     text,

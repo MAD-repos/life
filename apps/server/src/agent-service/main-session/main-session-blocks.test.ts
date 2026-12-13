@@ -32,7 +32,7 @@ const threadHolding = (
   asks: { isOpen?: boolean; later?: string; ref: string }[],
   opening: { ref: string }[] = []
 ) =>
-  spyOn(lifeThread, "readThread").mockResolvedValue({
+  spyOn(lifeThread, "readLifeConversation").mockResolvedValue({
     items: asks.map((a) => ({ isOpen: true, kind: "ask", later: null, ...a })),
     opening: {
       asks: opening.map((a) => ({

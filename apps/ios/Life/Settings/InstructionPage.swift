@@ -137,7 +137,7 @@ struct InstructionPage: View {
         door.record(request) {
             isSaving = true
             Task {
-                failure = await life.recordInstruction(request)
+                failure = await life.applyOwnerInstruction(request)
                 isSaving = false
                 if failure == nil { if let saved { saved() } else { dismiss() } }
             }

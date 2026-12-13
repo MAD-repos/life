@@ -95,7 +95,7 @@ class ThreadModel(private val api: () -> LifeAPI?, private val keys: AnswerKeys,
     suspend fun refresh() {
         val api = current() ?: return
         try {
-            val read = api.readThread()
+            val read = api.readLifeConversation()
             if (holds(api)) {
                 page = read
                 problem = null
@@ -112,7 +112,7 @@ class ThreadModel(private val api: () -> LifeAPI?, private val keys: AnswerKeys,
         asking = Asking(words, key, "Sending…")
         scope.launch {
             val failure = try {
-                val result = api.askMainSession(words, key) { line ->
+                val result = api.askLife(words, key) { line ->
                     if (holds(api)) asking = asking?.copy(line = lineOf(line))
                 }
                 (result as? AskResult.Error)?.what

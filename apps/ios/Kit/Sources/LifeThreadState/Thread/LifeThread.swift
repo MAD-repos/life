@@ -435,7 +435,7 @@ public final class LifeThread {
         guard let running = pending.first(where: { $0.phase == .sending && !stopped.contains($0.id) }) else { return }
         stopped.insert(running.id)
         guard pairing == currentPairing else { return }
-        _ = try? await api.askMainSession(.stop, answerKey: running.key) { _ in }
+        _ = try? await api.askLife(.stop, answerKey: running.key) { _ in }
     }
 
     /// His reaction to an answer (one emoji; the same again takes it off the screen only, Life keeps its copy).
@@ -446,12 +446,12 @@ public final class LifeThread {
         update(id) { $0.ownerReaction = emoji }
         save()
         guard pairing == currentPairing else { return }
-        _ = try? await api.askMainSession(.react(entry: number, with: emoji), answerKey: nil) { _ in }
+        _ = try? await api.askLife(.react(entry: number, with: emoji), answerKey: nil) { _ in }
     }
 
     /// His presence on the screen: the session is kept warm, so his first words start at once.
     public func keepWarm() async {
-        _ = try? await api.askMainSession(.present, answerKey: nil) { _ in }
+        _ = try? await api.askLife(.present, answerKey: nil) { _ in }
     }
 
     private func deliver(_ id: UUID, screen: MainSessionScreen, in pairing: (Int, Int)) async {
@@ -473,7 +473,7 @@ public final class LifeThread {
         let sent = e.matter == nil ? changes : []
         let outcome: Result<MainSessionResult, any Error>
         do {
-            let text = try await api.askMainSession(
+            let text = try await api.askLife(
                 .ask(
                     e.words, files: e.files ?? [], screen: e.screen ?? screen, tap: e.tap == true, wroteAt: e.at,
                     phoneChanges: sent, matter: e.matter),

@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { recordInstruction } from "./apply-instruction";
+import { appendOwnerInstruction } from "./apply-instruction";
 import type { EFFECTS } from "./instructions";
 import {
   decidingOf,
@@ -19,21 +19,25 @@ afterEach(() => rmSync(INSTRUCTIONS, { force: true }));
 const said = "made-up words of his";
 
 test("the reader holds an instruction to its scope, its `until` and what replaces it", () => {
-  const all = recordInstruction({ said, scope: "all", text: "Keep it short" });
-  const kit = recordInstruction({
+  const all = appendOwnerInstruction({
+    said,
+    scope: "all",
+    text: "Keep it short",
+  });
+  const kit = appendOwnerInstruction({
     effect: "no-drafts",
     said,
     scope: "person:kit",
     text: "Never draft to Kit",
   });
-  recordInstruction({
+  appendOwnerInstruction({
     said,
     scope: "project:boat",
     text: "Old",
     until: "2020-01-01T00:00:00.000Z",
   });
-  const old = recordInstruction({ said, scope: "matter:m1", text: "Old" });
-  const fix = recordInstruction({
+  const old = appendOwnerInstruction({ said, scope: "matter:m1", text: "Old" });
+  const fix = appendOwnerInstruction({
     replaces: old.id,
     said,
     scope: "matter:m1",
@@ -47,7 +51,7 @@ test("the reader holds an instruction to its scope, its `until` and what replace
   expect(ids({ projects: ["boat"] })).toEqual([all.id]);
   expect(ids({ matter: "m1" })).toEqual([all.id, fix.id]);
   expect(() =>
-    recordInstruction({ said, scope: "anyone", text: "x" })
+    appendOwnerInstruction({ said, scope: "anyone", text: "x" })
   ).toThrow();
 });
 
@@ -111,19 +115,19 @@ test("a later narrower line decides; within a scope the latest line; across the 
 });
 
 test("what is in force on every request: the voice, then every style and sensitive instruction, whatever its scope", () => {
-  recordInstruction({
+  appendOwnerInstruction({
     effect: "style",
     said,
     scope: "all",
     text: "Never an emoji",
   });
-  recordInstruction({
+  appendOwnerInstruction({
     effect: "sensitive",
     said,
     scope: "person:kit",
     text: "The lawsuit",
   });
-  recordInstruction({
+  appendOwnerInstruction({
     effect: "out",
     said,
     scope: "project:boat",
@@ -162,19 +166,19 @@ test("the mode: none is handle; a later narrower line decides, its latest line; 
 });
 
 test("a newer scoped grant leaves older restrictions elsewhere intact", () => {
-  recordInstruction({
+  appendOwnerInstruction({
     effect: "no-drafts",
     said,
     scope: "person:kit",
     text: "Never draft to Kit",
   });
-  recordInstruction({
+  appendOwnerInstruction({
     effect: "out",
     said,
     scope: "project:boat",
     text: "Leave the boat",
   });
-  recordInstruction({
+  appendOwnerInstruction({
     effect: "handle",
     said,
     scope: "matter:m1",

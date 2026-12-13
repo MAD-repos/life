@@ -27,7 +27,7 @@ import {
   reply,
   setup,
 } from "../test-support/test-agent-service";
-import { askMainSession } from "./main-session";
+import { askLife } from "./main-session";
 
 // Switching the main session's runtime (his `hand_over`): its turns run only on his words, so its switch waits for them
 // and their turn carries the move, as a worker's first turn does. Made-up words.
@@ -90,13 +90,9 @@ test("main-session-switch-sticks: his switch of the main session waits for his n
   const m = latestMoveOf(t.agentService.db, { agent: id });
   expect(m?.failed).toBeNull();
   expect(main()?.runtime).toBe("other");
-  const answer = askMainSession(
-    t.agentService,
-    { words: "Where was I?" },
-    () => {
-      // Its lines are not this test's.
-    }
-  );
+  const answer = askLife(t.agentService, { words: "Where was I?" }, () => {
+    // Its lines are not this test's.
+  });
   for (let i = 0; i < 40 && !other.said.length; i += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: a poll
     await flush();

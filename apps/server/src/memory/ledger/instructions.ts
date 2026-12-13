@@ -14,7 +14,7 @@ import { MEMORY } from "../store/memory-paths";
 
 // What he wants of Life, in his words (an instruction: "never draft to my landlord", "keep it short"), each held to a
 // scope and, when code enforces it, one effect of a closed list. Append-only, one synchronous line each, outside the
-// lock like a correction (his yes of 25 Nov 2026, question 5). `recordInstruction` is the one writer (every door calls it
+// lock like a correction (his yes of 25 Nov 2026, question 5). `appendOwnerInstruction` is the one writer (every door calls it
 // through `applyInstruction`), `instructionsFor` the one reader; a line is never rewritten: a correction is a new line that `replaces` an older one.
 
 export const INSTRUCTIONS = join(MEMORY, "instructions.jsonl");
@@ -80,7 +80,7 @@ export const NO_EFFECT_LABEL = "Life follows this";
 /** Where an instruction holds: everything, or one person, project, matter or channel (a source, or a chat by its key). */
 const SCOPE = /^(all|(person|project|matter|channel):\S+)$/;
 
-/** What an asker gives `recordInstruction`: his instruction, its scope and words, and what it replaces. */
+/** What an asker gives `appendOwnerInstruction`: his instruction, its scope and words, and what it replaces. */
 export const InstructionRequest = z
   .object({
     effect: z.enum(EFFECTS).optional(),

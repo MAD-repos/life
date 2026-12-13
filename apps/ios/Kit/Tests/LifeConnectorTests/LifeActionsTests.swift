@@ -19,11 +19,11 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     /// Awaited before each `read_people_and_organization_pictures` answers: a test holds a call there.
     var picturesHeld: @Sendable () async -> Void = {}
 
-    func readInbox(pushId _: String, for _: PairingTarget) -> String { "{}" }
+    func readPendingOwnerRequests(pushId _: String, for _: PairingTarget) -> String { "{}" }
     func readDesignCatalog(ifNot _: String?) async throws -> VersionedReadResponse<DesignCatalog> {
         try await VersionedReadResponse.decoded("{}", parse: DesignCatalog.parsed)
     }
-    func readThread(before _: String?, ifNot _: String?) async throws -> VersionedReadResponse<ThreadRead> {
+    func readLifeConversation(before _: String?, ifNot _: String?) async throws -> VersionedReadResponse<ThreadRead> {
         try await VersionedReadResponse.decoded("{}", parse: ThreadRead.parsed)
     }
     /// What `fetch` answers: a test holds it, or fails it.
@@ -54,7 +54,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readInstructions(history _: Bool, ifNot _: String?) async throws -> VersionedReadResponse<InstructionsView> {
         try await VersionedReadResponse.decoded(try designText("read_instructions"), parse: InstructionsView.parsed)
     }
-    func recordInstruction(_: InstructionRequest) -> String { "{}" }
+    func applyOwnerInstruction(_: InstructionRequest) -> String { "{}" }
     func openMacStep(_: String) -> String { "{}" }
     func revokePairedApp(_: String, confirmed _: Bool) -> String { "{}" }
     func changeDesign(_: DesignChange) -> String { "{}" }
@@ -86,7 +86,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func closeMatter(_: String, isDropped _: Bool, for _: PairingTarget) -> String {
         #"{"done":[]}"#
     }
-    func askMainSession(
+    func askLife(
         _ request: MainSessionRequest, answerKey: String?, onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String {
         askedKeys.withLock { $0.append(answerKey) }
@@ -124,7 +124,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         try wireText("life/read_messaging_chat_page.json").replacingOccurrences(
             of: #""state": "unknown""#, with: #""state": "ready""#)
     }
-    func readChatPage(_ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?)
+    func readMessagingChatPage(
+        _ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?
+    )
         async throws -> ChatPage
     {
         let ask = ChatPageAsk(target: target, before: before, after: after, around: around, limit: limit)

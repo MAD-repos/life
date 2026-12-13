@@ -391,7 +391,7 @@ export const recordHandedWork = (
 
 /**
  * The work told ask `a` handed on (`forward_owner_ask_to_agent`: his thread entry and its kind, `after.entry` and `after.kind`, kept with
- * the ask): written by `tellAgent` at once and again by the intake when it queues the ask, so a crash between the ledger
+ * the ask): written by `forwardOwnerAskToAgent` at once and again by the intake when it queues the ask, so a crash between the ledger
  * and the store loses nothing. An ask from before they were kept writes nothing.
  */
 export function recordToldWork(db: Database, a: LedgerEntry) {

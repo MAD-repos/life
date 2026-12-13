@@ -24,7 +24,7 @@ import { agentToolCapabilitiesOf } from "./registered-agent-tool";
 // Opens a matter directly from the owner's verbatim words (via `said` on a main-session turn, or a received
 // `ask.told` event for a worker). Never writes `truth/` and never starts or registers an agent.
 
-export interface OpenMatterInput {
+export interface CreateMatterInput {
   /** A worker's received `ask.told` event id (non-main sessions). */
   ask?: string;
   /** Short plain title for the matter; defaults to the first line of his words. */
@@ -42,7 +42,7 @@ function verifiedAskOf(
   agentService: AgentService,
   s: AssignmentRow,
   turn: TurnRow | null | undefined,
-  o: OpenMatterInput
+  o: CreateMatterInput
 ): {
   at: string;
   origin: "agent" | "ask";
@@ -81,11 +81,11 @@ function verifiedAskOf(
  * `appendMatterEvent` (single matter-log writer). Idempotent per `sourceRef`: repeating the same ask returns the
  * existing open matter. Never writes `truth/` and never starts or registers an agent.
  */
-export async function openMatter(
+export async function createMatter(
   agentService: AgentService,
   s: AssignmentRow,
   turn: TurnRow | null | undefined,
-  o: OpenMatterInput
+  o: CreateMatterInput
 ) {
   const { at, origin, sourceRef, words } = verifiedAskOf(
     agentService,

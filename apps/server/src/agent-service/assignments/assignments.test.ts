@@ -52,8 +52,8 @@ import { wakeDue } from "../wakes/wake-due";
 import {
   openAssignment,
   register,
-  setWait,
-  writeNotes,
+  replaceMatterWorkNotes,
+  setAssignmentWakeConditions,
   writeSubject,
 } from "./assignment-writes";
 
@@ -89,7 +89,7 @@ test("a turn on one assignment never consumes another's events", async () => {
       "select assignment_id from turn order by id desc limit 1"
     )
     .get()?.assignment_id;
-  await setWait(agentService, on(agentService, id), {
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
     events: [],
     reason: "r",
     until: ahead(HOUR),
@@ -153,7 +153,7 @@ function onMatter(
   );
   const row = assignmentOf(agentService.db, s);
   if (row) {
-    writeNotes(agentService, row, `Notes of matter ${x}`);
+    replaceMatterWorkNotes(agentService, row, `Notes of matter ${x}`);
   }
   return s;
 }
@@ -232,7 +232,7 @@ test("an assignment whose deadline passes gets a deadline turn naming its matter
     expect(wake).not.toContain("mat_b");
     expect(wake).not.toContain("Notes of matter b");
     expect(wake).not.toContain("sweep what happened");
-    await setWait(agentService, on(agentService, id), {
+    await setAssignmentWakeConditions(agentService, on(agentService, id), {
       events: [],
       reason: "r",
       until: ahead(DAY),
@@ -302,8 +302,8 @@ test("after a turn the agent service commits the agent's home and the assignment
       runtime: "fake",
     });
     await wakeDue(agentService);
-    writeNotes(agentService, on(agentService, id), "Test notes");
-    await setWait(agentService, on(agentService, id), {
+    replaceMatterWorkNotes(agentService, on(agentService, id), "Test notes");
+    await setAssignmentWakeConditions(agentService, on(agentService, id), {
       events: [],
       reason: "r",
       until: ahead(HOUR),
@@ -483,7 +483,7 @@ test("a wake lists the matter's steps the assignment was never shown: one learne
   await end(id, true);
   // Failed: handed again.
   expect(await wakeOnA(["obs_a1", "obs_a2"])).toContain("obs_a2 (to_do)");
-  await setWait(agentService, onA(), {
+  await setAssignmentWakeConditions(agentService, onA(), {
     events: [],
     reason: "r",
     until: ahead(HOUR),
@@ -526,7 +526,7 @@ test("a resumed wake shows the newest 8 of 12 new steps; the other 4 are listed 
   expect(first).toContain("obs_a5 (to_do)");
   expect(first).not.toContain("obs_a4 (to_do)");
   expect(first).toContain("(and 4 older, listed next time");
-  await setWait(t.agentService, t.onA(), {
+  await setAssignmentWakeConditions(t.agentService, t.onA(), {
     events: [],
     reason: "r",
     until: ahead(HOUR),
@@ -544,7 +544,7 @@ test("a turn ending after a re-point keeps nothing of the old subject: its matte
   const t = await twoAssignments();
   await deadlineWake(t, MATTERS);
   writeSubject(t.agentService, t.id, t.onA().id, "mat_b");
-  await setWait(t.agentService, t.onA(), {
+  await setAssignmentWakeConditions(t.agentService, t.onA(), {
     events: [],
     reason: "r",
     until: ahead(HOUR),
@@ -602,7 +602,7 @@ test("a fresh turn counts as shown exactly the steps its packet held, though the
   try {
     const id = await started(t.agentService, "obs_f1");
     const packet = t.fake.said.at(-1)?.message ?? "";
-    await setWait(t.agentService, on(t.agentService, id), {
+    await setAssignmentWakeConditions(t.agentService, on(t.agentService, id), {
       events: [],
       reason: "r",
       until: ahead(HOUR),

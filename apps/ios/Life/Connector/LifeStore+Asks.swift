@@ -161,7 +161,7 @@ extension LifeStore {
     private func readNotifiedPush(_ pushId: String) -> @Sendable (PairingTarget) async throws -> String {
         { [api] target in
             try await self.readNotingReach {
-                try await api.readInbox(pushId: pushId, for: target)
+                try await api.readPendingOwnerRequests(pushId: pushId, for: target)
             }
         }
     }

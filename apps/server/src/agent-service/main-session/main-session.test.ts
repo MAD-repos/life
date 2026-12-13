@@ -51,7 +51,7 @@ import {
   setup,
 } from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
-import { askMainSession, keepMainSession } from "./main-session";
+import { askLife, keepMainSession } from "./main-session";
 import { SETUP_INTERVIEW } from "./main-session-prompt";
 import { COULD_NOT_FINISH } from "./main-turn-limit";
 import {
@@ -146,7 +146,7 @@ test("his next words go to the same session without its brief, with his screen's
     "update agent set brief = 'old' where role = 'main'"
   );
   const lines: MainSessionLine[] = [];
-  const next = askMainSession(
+  const next = askLife(
     t.agentService,
     { screen: { open: "matter:mat_x", tab: "inbox" }, words: "And this one?" },
     (l) => lines.push(l)
@@ -170,7 +170,7 @@ test("the setup interview's line comes after his screen only while his phone's t
   const first = await asked("Hello", (r) =>
     t.fake.hear(r, { kind: "words", text: "Hi." })
   );
-  const next = askMainSession(
+  const next = askLife(
     t.agentService,
     {
       screen: { tab: SETUP_INTERVIEW },
@@ -190,7 +190,7 @@ test("the setup interview's line comes after his screen only while his phone's t
   t.fake.exit(first.ref);
   expect(await next).toEqual(reply("Lisbon, then."));
   // Any other tab: his words and the agent service's timings alone.
-  const other = askMainSession(
+  const other = askLife(
     t.agentService,
     { screen: { tab: "thread" }, words: "And this one?" },
     () => undefined
@@ -208,17 +208,13 @@ test("an ask its session would not take keeps no retry key: the retry asks again
   t.fake.runtime.talk = () =>
     Promise.reject(new SessionLive("session is running"));
   expect(
-    await askMainSession(
-      t.agentService,
-      { key: "k", words: "Again" },
-      () => undefined
-    )
+    await askLife(t.agentService, { key: "k", words: "Again" }, () => undefined)
   ).toMatchObject({
     kind: "error",
     what: "Life's main session is busy or closed: send your words again.",
   });
   t.fake.runtime.talk = talk;
-  const again = askMainSession(
+  const again = askLife(
     t.agentService,
     { key: "k", words: "Again" },
     () => undefined
@@ -239,11 +235,7 @@ test("a failed run answers a plain line, its raw reason only in the log, and end
     t.fake.hear(r, { kind: "thinking" })
   );
   expect(answer).toMatchObject({ kind: "error", what: "Life gave no answer." });
-  const failing = askMainSession(
-    t.agentService,
-    { words: "Again" },
-    () => undefined
-  );
+  const failing = askLife(t.agentService, { words: "Again" }, () => undefined);
   await flush();
   const logged = spyOn(lifeLog, "log");
   t.fake.exit(t.fake.said[1]?.ref ?? "", false, { why: "rate_limit" });
@@ -293,7 +285,7 @@ test("presence registers nothing; a turn launching is never ended by the lost tu
     await endLostTurns(t.agentService);
     return await state(ref);
   }) as typeof state;
-  const next = askMainSession(
+  const next = askLife(
     t.agentService,
     { key: "k2", words: "Again" },
     () => undefined
@@ -302,7 +294,7 @@ test("presence registers nothing; a turn launching is never ended by the lost tu
   t.fake.runtime.state = state;
   expect(openTurn(t.agentService.db, main()?.id ?? "")?.ended_at).toBeNull();
   expect(
-    await askMainSession(
+    await askLife(
       t.agentService,
       { key: "k2", words: "Other" },
       () => undefined
@@ -342,11 +334,7 @@ test("the main session with no session, its runtime unable to run, answers on pi
     "update agent set runtime = 'claude', session = null where id = ?",
     [id]
   );
-  const answer = askMainSession(
-    t.agentService,
-    { words: "Again" },
-    () => undefined
-  );
+  const answer = askLife(t.agentService, { words: "Again" }, () => undefined);
   for (let i = 0; i < 20 && t.fake.said.length < 2; i += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: a poll
     await flush();

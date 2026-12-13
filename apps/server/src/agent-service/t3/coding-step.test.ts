@@ -16,7 +16,10 @@ import { recordMatterControl } from "../../memory/matters/matter-controls";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { MatterSeed } from "../../test-data/test-matters";
 import { seedMatterEvents } from "../../test-data/test-matters";
-import { register, setWait } from "../assignments/assignment-writes";
+import {
+  register,
+  setAssignmentWakeConditions,
+} from "../assignments/assignment-writes";
 // biome-ignore lint/performance/noNamespaceImport: test spies on readMatterCodingRepo
 import * as codingWorktree from "../assignments/coding-worktree";
 import { codingFolderOf } from "../assignments/coding-worktree";
@@ -146,7 +149,7 @@ it("take, edit in the worktree, hand back: the coding agent wakes at once in the
   await wakeDue(agentService);
   const tree = join(AGENT_SERVICE_WORKTREES, id);
   expect(folders).toEqual([tree]);
-  await setWait(agentService, on(agentService, id), {
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
     events: [],
     reason: "his review",
     until: ahead(DAY),
@@ -198,7 +201,7 @@ it("a session its own file places in another folder (his checkout, before the wo
   const tree = join(AGENT_SERVICE_WORKTREES, id);
   expect(starts).toEqual([tree]);
   const wakeAgain = async () => {
-    await setWait(agentService, on(agentService, id), {
+    await setAssignmentWakeConditions(agentService, on(agentService, id), {
       events: [],
       reason: "a check",
       until: ahead(MIN * 10),
@@ -266,7 +269,7 @@ it("case agent-service-session-agent-folder-preserved: wakeDue uses the matter c
     expect(existsSync(matterTree)).toBe(false);
 
     // Finish the reminded turn, then continueOnMac: keeps `codingFolderOf(a)` (agentDir) and creates no matter worktree.
-    await setWait(agentService, on(agentService, id), {
+    await setAssignmentWakeConditions(agentService, on(agentService, id), {
       events: [],
       reason: "waiting",
       until: ahead(DAY),

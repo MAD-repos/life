@@ -5,7 +5,7 @@ import { matterOpsOf } from "../../../memory/matters/matter-catch";
 import { readInstructionsView } from "../../../memory/reads/instructions-view";
 import { recordToldLife } from "../../../memory/units/record-told-life";
 import { enabledSources } from "../../../memory/units/sources";
-import { TellLife } from "../../../memory/units/told-life";
+import { SaveOwnerWordsToMemoryInput } from "../../../memory/units/told-life";
 import { hostObserverReaders } from "../../matters/observer-readers";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite, writeAuthorizationOf } from "./shared-write";
@@ -43,7 +43,7 @@ export const READ_INSTRUCTIONS = connectorTool({
 });
 
 /** His instruction kept and applied (`applyInstruction`): his token's (his tap: `via` `tap`), or the main session's on his words. */
-export const RECORD_INSTRUCTION = sharedWrite({
+export const APPLY_OWNER_INSTRUCTION = sharedWrite({
   // Undone by a line that replaces or ends it, a matter it closed by his Undo: not destructive.
   access: "reversible",
   agentTool: { omit: ["via"] },
@@ -76,10 +76,10 @@ export const RECORD_INSTRUCTION = sharedWrite({
 export const INSTRUCTION_TOOLS = [READ_INSTRUCTIONS];
 
 // What he tells Life in a chat, only while the `told-life` source is on: off, nothing would read it.
-export const TELL_LIFE = sharedWrite({
+export const SAVE_OWNER_WORDS_TO_MEMORY = sharedWrite({
   access: "reversible",
   allowedAgentRoles: ["main"],
-  input: TellLife,
+  input: SaveOwnerWordsToMemoryInput,
   isHisOnly: true,
   isOffered: () => enabledSources().some((s) => s.toldLife),
   name: "save_owner_words_to_memory",

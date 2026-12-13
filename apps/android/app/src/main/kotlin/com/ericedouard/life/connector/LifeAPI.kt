@@ -24,10 +24,10 @@ import java.time.Instant
  */
 class LifeAPI(private val client: MCPClient, val pairingId: String) {
     /** The newest page of his thread. */
-    suspend fun readThread(): ThreadPage = parseThread(client.call(pairingId, "read_life_conversation"))
+    suspend fun readLifeConversation(): ThreadPage = parseThread(client.call(pairingId, "read_life_conversation"))
 
     /** Ask Life (`ask_life`): his words; each line it streams goes to `onLine`, the call ends on its answer. */
-    suspend fun askMainSession(words: String, answerKey: String, onLine: (MainSessionLine) -> Unit): AskResult {
+    suspend fun askLife(words: String, answerKey: String, onLine: (MainSessionLine) -> Unit): AskResult {
         val arguments = buildJsonObject {
             put("words", words)
             put("wroteAt", Instant.now().toString())

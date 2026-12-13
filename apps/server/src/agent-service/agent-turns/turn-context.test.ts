@@ -1,7 +1,7 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { agentOf } from "../../agent-service-reads/agent-service-read";
 import { HOUR } from "../../core/clock";
-import { setWait } from "../assignments/assignment-writes";
+import { setAssignmentWakeConditions } from "../assignments/assignment-writes";
 import {
   advance,
   ahead,
@@ -28,7 +28,7 @@ test("a turn's context is kept as its run reports it, the session's first call o
     tokensOut: 3,
   });
   const wait = () =>
-    setWait(agentService, on(agentService, id), {
+    setAssignmentWakeConditions(agentService, on(agentService, id), {
       events: [],
       reason: "r",
       until: ahead(HOUR),
@@ -67,7 +67,7 @@ test("a first turn that is reminded still sets the session's first call, from it
   // Ends with no set_assignment_wake_conditions: reminded, its run starts later in the conversation.
   fake.exit(ref, true, { usage: usage(30_000) });
   await flush();
-  await setWait(agentService, on(agentService, id), {
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
     events: [],
     reason: "r",
     until: ahead(HOUR),
@@ -89,7 +89,7 @@ test("a reminded turn's billed cost and search cost each add up over its runs, a
     for (const [i, billedUsd] of runs.entries()) {
       if (i === runs.length - 1) {
         // biome-ignore lint/performance/noAwaitInLoops: the last run sets its wait, the earlier are reminded
-        await setWait(agentService, on(agentService, id), {
+        await setAssignmentWakeConditions(agentService, on(agentService, id), {
           events: [],
           reason: "r",
           until: ahead(HOUR),

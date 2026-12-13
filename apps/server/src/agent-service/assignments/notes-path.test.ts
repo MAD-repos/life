@@ -9,7 +9,7 @@ import {
 import { AGENT_SERVICE_AGENT_FOLDERS, LIFE_STATE_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
 import { openAgentServiceStore } from "../store/agent-service-writes";
-import { writeNotes } from "./assignment-writes";
+import { replaceMatterWorkNotes } from "./assignment-writes";
 
 test("resolveNotesPath rehomes state-internal and external agentsRepo paths across roots", () => {
   expect(
@@ -50,7 +50,7 @@ test("resolveNotesPath rejects traversal, dot, and empty path segments across al
   }
 });
 
-test("writeNotes and readNotes resolve stale old-machine notes_path into the current root", () => {
+test("replaceMatterWorkNotes and readNotes resolve stale old-machine notes_path into the current root", () => {
   const dir = mkdtempSync(join(tmpdir(), "life-notes-rehome-"));
   const prevAgentService = settings().agentService;
   const db = openAgentServiceStore(join(dir, "agent-service.sqlite"));
@@ -74,7 +74,7 @@ test("writeNotes and readNotes resolve stale old-machine notes_path into the cur
       wait_until: null,
       why_not_started: null,
     };
-    writeNotes(agentService, row, "rehomed state note");
+    replaceMatterWorkNotes(agentService, row, "rehomed state note");
     const expectedState = join(
       AGENT_SERVICE_AGENT_FOLDERS,
       "assignments",
@@ -98,7 +98,11 @@ test("writeNotes and readNotes resolve stale old-machine notes_path into the cur
       notes_path:
         "/Users/old-machine/Work/agents/assignments/asg_rehome_2/NOTES.md",
     };
-    writeNotes(agentService, staleExternal, "rehomed external note");
+    replaceMatterWorkNotes(
+      agentService,
+      staleExternal,
+      "rehomed external note"
+    );
     expect(
       readFileSync(
         join(newRepo, "assignments", "asg_rehome_2", "NOTES.md"),

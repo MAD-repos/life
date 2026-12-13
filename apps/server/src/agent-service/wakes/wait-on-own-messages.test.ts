@@ -18,7 +18,7 @@ import {
 } from "../../memory/owner-requests/submitted-request-events";
 import type { SourceEvent } from "../../records/source";
 import { readGmail } from "../../sources/mail/gmail-archive";
-import { setWait } from "../assignments/assignment-writes";
+import { setAssignmentWakeConditions } from "../assignments/assignment-writes";
 import {
   advance,
   ahead,
@@ -58,16 +58,20 @@ test("a wait omitting `from_me` wakes on the owner's own message; `from_me: fals
   agentService.sources = [sourceOf("whatsapp", "chat", list)];
   const both = await waiting();
   const incomingOnly = await waiting();
-  await setWait(agentService, on(agentService, both), {
+  await setAssignmentWakeConditions(agentService, on(agentService, both), {
     events: [{ chat: "Test Ana" }],
     reason: "follow Ana chat",
     until: ahead(HOUR),
   });
-  await setWait(agentService, on(agentService, incomingOnly), {
-    events: [{ chat: "Test Ana", from_me: false }],
-    reason: "only Ana's reply",
-    until: ahead(HOUR),
-  });
+  await setAssignmentWakeConditions(
+    agentService,
+    on(agentService, incomingOnly),
+    {
+      events: [{ chat: "Test Ana", from_me: false }],
+      reason: "only Ana's reply",
+      until: ahead(HOUR),
+    }
+  );
   await pollMessages(agentService, readPeopleOnce());
   advance(MIN);
   list.push({
@@ -106,7 +110,7 @@ test("a draft sent by Life never double-wakes the assignment that owns its card 
 
   for (const agent of [sender, watcher]) {
     // biome-ignore lint/performance/noAwaitInLoops: two agents set waits sequentially
-    await setWait(agentService, on(agentService, agent), {
+    await setAssignmentWakeConditions(agentService, on(agentService, agent), {
       events: [{ chat: "Test Ana" }, { person: "Test Ana" }],
       reason: "watch Ana",
       until: ahead(HOUR),

@@ -47,7 +47,7 @@ import * as backend from "../../todo-list/backend";
 import * as todo from "../acts/change-todo-item";
 import { endByHisWord, recordHisCorrection } from "../matters/correct-matter";
 import { undoAnswer } from "./answer-undo";
-import { readThread } from "./life-thread";
+import { readLifeConversation } from "./life-thread";
 
 // Regression undo-step-done (7 Dec 2026): he marked a step done on its your move card and asked for an Undo; `undo` on a
 // `move:` ref threw "has no answer of his to undo", as a your move card stores no answer. His tap now leaves one
@@ -227,7 +227,7 @@ test("undo-step-done: his Undo of Mark step done unticks its item, puts the matt
     moveEndToUndoOf(readCorrections(), REF, isStoreBack, new Set())
   ).toBeDefined();
   // His opening screen keeps the card, settled, with its Undo.
-  const shown = await readThread();
+  const shown = await readLifeConversation();
   expect("opening" in shown && shown.opening?.asks).toContainEqual(
     expect.objectContaining({
       requestForOwner: expect.objectContaining({
@@ -256,7 +256,7 @@ test("undo-step-done: his Undo of Mark step done unticks its item, puts the matt
     shown: [],
     withSources: false,
   });
-  const hidden = await readThread();
+  const hidden = await readLifeConversation();
   expect("opening" in hidden && hidden.opening?.asks).toContainEqual(
     expect.objectContaining({
       requestForOwner: expect.objectContaining({ context: null, said: null }),
@@ -292,7 +292,7 @@ test("undo-step-done: his Undo of Mark step done unticks its item, puts the matt
   expect(
     moveEndToUndoOf(readCorrections(), REF, isStoreBack, new Set())
   ).toBeUndefined();
-  const after = await readThread();
+  const after = await readLifeConversation();
   expect(
     "opening" in after &&
       after.opening?.asks.some((a) => "ref" in a && a.ref === REF && !a.isOpen)
@@ -311,7 +311,7 @@ test("undo-step-done: an item deleted from his list since, or a matter Life chan
   expect(
     moveEndToUndoOf(readCorrections(), REF, isMoveEndBack, new Set())
   ).toBeUndefined();
-  const shown = await readThread();
+  const shown = await readLifeConversation();
   expect(
     "opening" in shown &&
       shown.opening?.asks.some((a) => "ref" in a && a.ref === REF)
@@ -484,7 +484,7 @@ test("undo-step-done: a deletion while his tap ran, after its words were read, h
       wordsReadAt: "2000-01-01T00:00:00.000Z",
     }
   );
-  const shown = await readThread();
+  const shown = await readLifeConversation();
   expect("opening" in shown && shown.opening?.asks).toContainEqual(
     expect.objectContaining({
       requestForOwner: expect.objectContaining({ said: expect.anything() }),
@@ -501,7 +501,7 @@ test("undo-step-done: a deletion while his tap ran, after its words were read, h
     shown: [],
     withSources: false,
   });
-  const hidden = await readThread();
+  const hidden = await readLifeConversation();
   expect("opening" in hidden && hidden.opening?.asks).toContainEqual(
     expect.objectContaining({
       requestForOwner: expect.objectContaining({ context: null, said: null }),
@@ -632,7 +632,7 @@ test("undo-reads-log-event-ids: a new tap with no accepted end has no settled ro
   expect(
     moveEndToUndoOf(readCorrections(), REF, isMoveEndBack, new Set())
   ).toBeUndefined();
-  const thread = await readThread();
+  const thread = await readLifeConversation();
   expect(
     "opening" in thread &&
       thread.opening?.asks.some((a) => "ref" in a && a.ref === REF && !a.isOpen)

@@ -13,8 +13,8 @@ import { LOCK } from "../../memory/store/memory-lock";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
 import {
   endAssignment,
-  setWait,
-  writeNotes,
+  replaceMatterWorkNotes,
+  setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
 import {
   advance,
@@ -49,7 +49,7 @@ test("a run's end ends its turn, once: the lost-turn check leaves a healthy watc
   advance(HOUR);
   await wakeDue(agentService);
   const ref = agentOf(agentService.db, id)?.session ?? "";
-  await setWait(agentService, on(agentService, id), {
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
     events: [],
     reason: "r",
     until: ahead(HOUR),
@@ -67,7 +67,7 @@ test("W16: a wake into a session that is gone starts a fresh one from the packet
   const old = agentOf(agentService.db, id);
   expect(fake.said.at(-1)?.title).toBe("Agent: Test brief: follow up with Ana");
   fake.sessions.delete(old?.session ?? "");
-  writeNotes(
+  replaceMatterWorkNotes(
     agentService,
     on(agentService, id),
     "Test notes: Ana may answer Friday"

@@ -49,7 +49,7 @@ import { asData, unitLines } from "../units/unit-lines";
 import { transcripts, turnsOnUnitDay, voiceLines } from "../units/unit-words";
 import { clip, UNKNOWN } from "../units/units";
 import { voiceNames } from "../units/voice-units";
-import { PAGE, readChats, readWhoChats } from "./chat-events";
+import { PAGE, readChatHistory, readWhoChats } from "./chat-events";
 import { findTurn, findUnit } from "./find-refs";
 import type { Candidate } from "./open-items";
 import { owed } from "./open-items";
@@ -383,7 +383,10 @@ const WROTE_DAYS = 60;
 export async function repliesOwed(end: Date): Promise<Candidate[]> {
   const people = await readPeople();
   const from = new Date(end.getTime() - WROTE_DAYS * DAY).toISOString();
-  const { events } = readChats({ from, to: end.toISOString() }, tables().CHATS);
+  const { events } = readChatHistory(
+    { from, to: end.toISOString() },
+    tables().CHATS
+  );
   const direct = (e: SourceEvent, others: number) =>
     isDirect(e.source, e.chat, others);
   return owed(events, direct).map((e) => ({

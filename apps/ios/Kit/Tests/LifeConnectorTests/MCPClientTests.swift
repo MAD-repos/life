@@ -173,9 +173,10 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
         return .json(resultMessage(#"{"items":[],"earlier":null}"#))
     }
     let api = MCPLifeAPI(client: mcp)
-    _ = try await api.readInbox(pushId: "0123456789abcdef", for: PairingTarget(origin: testURL("https://\(host)")))
-    _ = try await api.readThread(before: nil, ifNot: nil)
-    _ = try await api.readThread(before: "2026-11-20", ifNot: "v1")
+    _ = try await api.readPendingOwnerRequests(
+        pushId: "0123456789abcdef", for: PairingTarget(origin: testURL("https://\(host)")))
+    _ = try await api.readLifeConversation(before: nil, ifNot: nil)
+    _ = try await api.readLifeConversation(before: "2026-11-20", ifNot: "v1")
     let arguments = try sent.withLock {
         try $0.map { try #require(JSONSerialization.jsonObject(with: $0) as? [String: Any]) }
     }

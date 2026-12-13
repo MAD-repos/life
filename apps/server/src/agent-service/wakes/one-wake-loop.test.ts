@@ -9,7 +9,7 @@ import type { EventChannel } from "../../events/event-channels";
 import { agentsNow } from "../../host/agents/agents-now";
 import type { MatterWake } from "../../host/matters/matter-waits";
 import { MATTER_WOKE } from "../../host/matters/matter-waits";
-import { recordInstruction } from "../../memory/ledger/apply-instruction";
+import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
@@ -41,7 +41,7 @@ afterEach(() => {
 });
 
 /** An open matter of `people` in the log, its watch on `triggers` when given (none: no watch). */
-function openMatter(
+function seedOpenMatter(
   id: string,
   people: string[],
   triggers?: EventFilter[],
@@ -119,7 +119,7 @@ const agentEvents = (t: ReturnType<typeof setup>, id: string) =>
 test("agent-service-one-wake-per-message: a leased matter's agent, its own assignment hearing the same chat, wakes once for one message", async () => {
   const t = setup();
   const matter = "matter_00000000e101";
-  openMatter(matter, [], [{ chat: "Test Ana" }]);
+  seedOpenMatter(matter, [], [{ chat: "Test Ana" }]);
   const { id, onMatter } = workerOn(t, matter, [ANA]);
   await pollMessages(t.agentService, readPeopleOnce());
   advance(MIN);
@@ -139,8 +139,8 @@ test("agent-service-one-wake-per-message: a leased matter's agent, its own assig
 test("agent-service-one-wake-per-message: a leased matter he handles directly hears its person's message once, though its wait names another chat", async () => {
   const t = setup();
   const matter = "matter_00000000e102";
-  openMatter(matter, ["person:test-ana"]);
-  recordInstruction({
+  seedOpenMatter(matter, ["person:test-ana"]);
+  appendOwnerInstruction({
     effect: "direct",
     said: "answer Test Ana directly",
     scope: "person:test-ana",
@@ -163,7 +163,7 @@ test("agent-service-one-wake-per-message: a model's watch deadline on a leased m
   const t = setup();
   const matter = "matter_00000000e103";
   const until = new Date(clock().getTime() + MIN).toISOString();
-  openMatter(matter, [], [{ chat: "Test Ana" }], until);
+  seedOpenMatter(matter, [], [{ chat: "Test Ana" }], until);
   const { id } = workerOn(t, matter, [ANA]);
   advance(2 * MIN);
   const wake: MatterWake = {
@@ -183,7 +183,11 @@ test("agent-service-one-wake-per-message: a model's watch deadline on a leased m
 test("agent-service-agents-now-hears-matter-watch / agents-now-shows-only-heard-wakes: leased matter triggers stay out of the view; assignment channel waits remain heard", async () => {
   const t = setup();
   const matter = "matter_00000000e768";
-  openMatter(matter, [], [{ channels: ["test-off"] }, { chat: "chat-e768" }]);
+  seedOpenMatter(
+    matter,
+    [],
+    [{ channels: ["test-off"] }, { chat: "chat-e768" }]
+  );
   const { id, onMatter } = workerOn(t, matter, []);
   // The matter's assignment is the one it is read by.
   seeding(t.agentService.db).run(
@@ -228,8 +232,8 @@ test("merged-matter-wake-filter-heard: an assignment on a merged matter hears th
   const t = setup();
   const source = "matter_00000000277a";
   const target = "matter_00000000277b";
-  openMatter(source, []);
-  openMatter(target, [], [{ chat: "Test Ana" }]);
+  seedOpenMatter(source, []);
+  seedOpenMatter(target, [], [{ chat: "Test Ana" }]);
   const { id, onMatter } = workerOn(t, source, []);
   appendMatterEvent({
     at: new Date(clock().getTime() + MIN).toISOString(),

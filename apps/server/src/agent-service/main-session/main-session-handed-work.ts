@@ -22,7 +22,7 @@ import { ownAssignmentOf } from "../assignments/role-agents";
 import { pendingOwnerRequestsOf } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
 import { askAssignment, QUESTION_WAIT } from "./main-questions";
-import { askMainSession, isAsking, storedAnswerOf } from "./main-session";
+import { askLife, isAsking, storedAnswerOf } from "./main-session";
 import { askLifeRefOf, entryOfTurn, eyesOn } from "./main-session-turn-state";
 import { answerEntry, openEntry } from "./thread-entries";
 
@@ -59,7 +59,7 @@ function placeOf(agentService: AgentService, agent: string, to?: string) {
  * and on the ask (`after.entry`, `after.kind`: `recordToldWork`, for `estimateOf`, the item under way and `promote`), with
  * Life's eyes on his words.
  */
-export async function tellAgent(
+export async function forwardOwnerAskToAgent(
   agentService: AgentService,
   agent: string,
   said: string,
@@ -106,7 +106,7 @@ async function handOn(
  * His words in matter `matter`'s conversation (`ask_life` with `matter`): with a worker, told to it, the open
  * assignment on it, never routed by meaning and with no main session turn: a change he asks while one of its cards holds
  * a draft (`redraft`, which withdraws it), else `other`. His thread entry keeps them under his ask's key, so a retry
- * tells once. With none, they are an ask about that matter, answered like any (`askMainSession`, its lines `hear`d):
+ * tells once. With none, they are an ask about that matter, answered like any (`askLife`, its lines `hear`d):
  * his word on a matter always changes it, never a dead end (4 Dec 2026).
  */
 export async function tellMatter(
@@ -124,7 +124,7 @@ export async function tellMatter(
     !(s && a?.status === "active") ||
     (ask.key && isAsking(agentService, ask.key))
   ) {
-    return await askMainSession(
+    return await askLife(
       agentService,
       { ...ask, screen: ask.screen ?? { open: ask.matter } },
       hear
@@ -254,7 +254,7 @@ export function assignmentRecordOf({ db }: AgentService, id: string) {
 }
 
 /** `read_assignment_origin_conversation`: the talk around his thread entry `entry` (`conversationAroundOf`), only when it was handed to one of this agent's assignments. Data, never his word for an act. */
-export function readHandedConversation(
+export function readAssignmentOriginConversation(
   { db }: AgentService,
   s: Pick<AssignmentRow, "agent_id">,
   entry: number

@@ -5,10 +5,10 @@ import Wire
 /// Connector operations and their wire names. Cache original JSON, decode with JSONDecoder.wire and pass ifNot on versioned reads.
 public protocol LifeAPI: Sendable {
     /// The card a push names, from `target` (nil: the Life paired now).
-    func readInbox(pushId: String, for target: PairingTarget) async throws -> String
-    /// A page of his thread, newest 3 days first (`before`: the page `earlier` named); `ifNot` the version held.
+    func readPendingOwnerRequests(pushId: String, for target: PairingTarget) async throws -> String
     func readDesignCatalog(ifNot: String?) async throws -> VersionedReadResponse<DesignCatalog>
-    func readThread(before: String?, ifNot: String?) async throws -> VersionedReadResponse<ThreadRead>
+    /// A page of his thread, newest 3 days first (`before`: the page `earlier` named); `ifNot` the version held.
+    func readLifeConversation(before: String?, ifNot: String?) async throws -> VersionedReadResponse<ThreadRead>
     /// What a `life:` link names, opened by its ref from `target` (nil: the Life paired now).
     func fetch(_ ref: String, for target: PairingTarget) async throws -> String
     /// The pictures these ids name (a party's `picture.id`), at most 64 (`PictureCache`).
@@ -26,7 +26,7 @@ public protocol LifeAPI: Sendable {
     /// His instructions (`read_instructions`), with the lines replaced or ended when `history`.
     func readInstructions(history: Bool, ifNot: String?) async throws -> VersionedReadResponse<InstructionsView>
     /// His instruction from the screen (`apply_owner_instruction`, `via` `tap`).
-    func recordInstruction(_ request: InstructionRequest) async throws -> String
+    func applyOwnerInstruction(_ request: InstructionRequest) async throws -> String
     /// His Delete of an instruction (`delete_from_memory` on its id): a preview, then the write on its `confirm`.
     func deleteInstruction(_ id: String, said: String) async throws -> String
     /// His tap on a Mac step: it opens on his Mac (`open_mac_setup_step`).
@@ -47,19 +47,15 @@ public protocol LifeAPI: Sendable {
     ) async throws -> String
     /// His Remove (`isOn` false) or Undo (`isOn` true) of one, from `target`.
     func changeAppointment(_ appointment: String, isOn: Bool, for target: PairingTarget) async throws -> String
-    /// Who moves next on matter `id` (`correct_memory` `matter-holder`): he (`isHis`, his "I'm handling it") or Life
-    /// (his hand-back), bound to `target`.
+    /// Set the next actor on `target` to the owner when `isHis`, otherwise Life (`correct_memory`, `matter-holder`).
     func holdMatter(_ id: String, isHis: Bool, for target: PairingTarget) async throws -> String
-    /// His word that matter `id` is done, or dropped (`isDropped`: it won't be done): every open step ends
-    /// (`correct_memory` `outdated` with `matter`), bound to `target`.
+    /// Mark the matter done or dropped on `target`, ending all open steps (`correct_memory`, `outdated`).
     func closeMatter(_ id: String, isDropped: Bool, for target: PairingTarget) async throws -> String
-    /// Ask Life (`ask_life`): his words, his Stop, his reaction or his presence. The lines of an ask stream to
-    /// `onProgress`; the call ends on its answer.
-    func askMainSession(
+    /// `ask_life` streams progress until the answer, and also handles Stop, reactions and presence.
+    func askLife(
         _ request: MainSessionRequest, answerKey: String?, onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String
-    /// A photo's or file's bytes kept on Life's Mac for his next ask (`POST /files`), bound to `target`:
-    /// Life's id for them.
+    /// Upload bytes to `target` for the next ask (`POST /files`) and return their file ID.
     func uploadFile(_ data: Data, type: String, for target: PairingTarget) async throws -> String
     /// The bytes of a file an entry of his thread shows (`GET /files/<id>`), bound to `target`.
     func readFile(_ id: String, for target: PairingTarget) async throws -> Data
@@ -74,7 +70,9 @@ public protocol LifeAPI: Sendable {
     func readChatList(archived: Bool, before: String?, ifNot: String?, merged: Bool, sources: [String]?)
         async throws -> VersionedReadResponse<ChatList>
     /// One chat page (`read_messaging_chat_page`), as `ChatPage`: the newest, or before or after a cursor, or around a message.
-    func readChatPage(_ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?)
+    func readMessagingChatPage(
+        _ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?
+    )
         async throws -> ChatPage
     /// His messages matching `q` (`search_chat_messages`), as `ChatSearch`, before `earlier`, only these networks.
     func searchChatMessages(q: String, before: String?, sources: [String]?) async throws -> ChatSearch
@@ -82,8 +80,7 @@ public protocol LifeAPI: Sendable {
     func readMessageVersions(message: MessageRef) async throws -> VersionedReadResponse<MessageVersions>
     /// His Life-only marks changed (`change_local_chat_state`), as `ChatMarksResult`.
     func changeChatMarks(_ change: ChatMarksChange) async throws -> String
-    /// One of his chat signals set for every network (`change_setting` of `messaging.<signal>`, by source), as
-    /// `ChatSignalsResult`.
+    /// Set one messaging signal by network with `change_setting` and return `ChatSignalsResult`.
     func changeSetting(_ signal: ChatSignal, sources: [String: Bool]) async throws -> String
     /// Poll chat changes from cursor or now. Allow 15 seconds beyond the requested wait.
     func pollChatChanges(cursor: String?, wait: Duration) async throws -> ChatChangedPoll
@@ -114,11 +111,13 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     /// Only the card a push names (none once answered), with the inbox's counts: what a notification reads.
-    public func readInbox(pushId: String, for target: PairingTarget) async throws -> String {
-        try await readInbox(pushId: pushId, for: target, timeout: nil)
+    public func readPendingOwnerRequests(pushId: String, for target: PairingTarget) async throws -> String {
+        try await readPendingOwnerRequests(pushId: pushId, for: target, timeout: nil)
     }
     /// Notification-extension read of a push's card with a custom timeout budget (within iOS's ~28 s window).
-    public func readInbox(pushId: String, for target: PairingTarget, timeout: TimeInterval?) async throws -> String {
+    public func readPendingOwnerRequests(pushId: String, for target: PairingTarget, timeout: TimeInterval?) async throws
+        -> String
+    {
         try await client.call("read_pending_owner_requests", ["pushId": pushId], for: target, timeout: timeout)
     }
     public func readDesignCatalog(ifNot: String?) async throws -> VersionedReadResponse<DesignCatalog> {
@@ -126,7 +125,8 @@ public struct MCPLifeAPI: LifeAPI {
             try await client.call("read_design_catalog", ifNot.map { ["ifNot": $0] } ?? [:]),
             parse: DesignCatalog.parsed)
     }
-    public func readThread(before: String?, ifNot: String?) async throws -> VersionedReadResponse<ThreadRead> {
+    public func readLifeConversation(before: String?, ifNot: String?) async throws -> VersionedReadResponse<ThreadRead>
+    {
         let arguments: [String: String] = ["before": before, "ifNot": ifNot].compactMapValues { $0 }
         return try await VersionedReadResponse.decoded(
             try await client.call("read_life_conversation", arguments), parse: ThreadRead.parsed)
@@ -163,7 +163,7 @@ public struct MCPLifeAPI: LifeAPI {
             try await readPages("read_instructions", field: "history", ifNot: ifNot, history: history),
             parse: InstructionsView.parsed)
     }
-    public func recordInstruction(_ request: InstructionRequest) async throws -> String {
+    public func applyOwnerInstruction(_ request: InstructionRequest) async throws -> String {
         try await client.call("apply_owner_instruction", request)
     }
     public func deleteInstruction(_ id: String, said: String) async throws -> String {
@@ -250,7 +250,7 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     @preconcurrency
-    public func askMainSession(
+    public func askLife(
         _ request: MainSessionRequest, answerKey: String?, onProgress: @escaping @Sendable (Data) -> Void
     ) async throws -> String {
         // Even his presence takes the stream's 15 s idle limit: a cold session opens in about 8.
@@ -287,7 +287,7 @@ public struct MCPLifeAPI: LifeAPI {
                     sources: sources)), parse: ChatList.parsed)
     }
 
-    public func readChatPage(
+    public func readMessagingChatPage(
         _ target: ChatPageTarget, before: String?, after: String?, around: MessageRef?, limit: Int?
     ) async throws -> ChatPage {
         var arguments = ChatPageArguments(before: before, after: after, around: around, limit: limit)

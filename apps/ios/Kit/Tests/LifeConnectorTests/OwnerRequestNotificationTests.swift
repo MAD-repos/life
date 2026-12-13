@@ -231,7 +231,7 @@ private let drafted = requestForOwnerJSON(
     let origin = testURL("https://\(a)")
     let target = PairingTarget(origin: origin)
     let read = await OwnerRequestNotification.read(pushId: "push-1", pairedWith: target) {
-        try await api.readInbox(pushId: "push-1", for: $0)
+        try await api.readPendingOwnerRequests(pushId: "push-1", for: $0)
     }
     #expect(read?.life == origin && read?.card.title.isEmpty == false)
     // The badge a notification carries is the read's own count of what blocks, never a push's: the fixture's `now`.
@@ -239,7 +239,7 @@ private let drafted = requestForOwnerJSON(
     // Paired with B between the push and its read: the read refuses rather than reading B under A's name.
     store.save(credentials(host: b, access: "access-b"))
     let crossed = await OwnerRequestNotification.read(pushId: "push-1", pairedWith: target) {
-        try await api.readInbox(pushId: "push-1", for: $0)
+        try await api.readPendingOwnerRequests(pushId: "push-1", for: $0)
     }
     #expect(crossed == nil && !Stub.requested(b))
 }

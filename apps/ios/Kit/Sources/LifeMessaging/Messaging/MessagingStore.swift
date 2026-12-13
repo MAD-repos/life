@@ -112,7 +112,8 @@ public final class MessagingStore {
                     let (answer, _) = await reads.answer(
                         "prefetch \(row.target)",
                         { [api] in
-                            try await api.readChatPage(row.target, before: nil, after: nil, around: nil, limit: 20)
+                            try await api.readMessagingChatPage(
+                                row.target, before: nil, after: nil, around: nil, limit: 20)
                         }), !Task.isCancelled, reads.generation.current == pairing,
                     case .success(let value) = answer
                 else { continue }
@@ -161,10 +162,8 @@ public final class MessagingStore {
         return state == .ready || state == .connecting
     }
 
-    /// The one Messaging answer entry (§10.3): Life's and the chat network's reach (Life's alone for an answer that
-    /// sends nothing) are asked before each call, and out
-    /// of reach nothing more is called (no queue, no repeat), so the words go back to the composer. A typed card is
-    /// asked seen up to the messages of its second the page shows (`sameSecond`), and `asked` told its ref at once.
+    /// Check Life and, for sends, the network before each call. Return unreachable drafts without queuing or retrying.
+    /// Typed cards include visible `sameSecond` messages and report the new ref immediately through `asked`.
     @preconcurrency
     public func answerSend(
         _ answer: ChatAnswer, in target: ChatPageTarget, asked: @MainActor (String, String) -> Void = { _, _ in }
@@ -235,7 +234,8 @@ public final class MessagingStore {
         let outcome = await forwardReads.read(
             key: chat.description, now: now,
             fetch: { [api] _ in
-                let page = try await api.readChatPage(.chat(chat), before: nil, after: nil, around: nil, limit: 30)
+                let page = try await api.readMessagingChatPage(
+                    .chat(chat), before: nil, after: nil, around: nil, limit: 30)
                 let second = page.messages.first.map { $0.at.timeIntervalSince1970.rounded(.down) }
                 return .value(
                     Array(page.messages.prefix { $0.at.timeIntervalSince1970.rounded(.down) == second }), raw: "")

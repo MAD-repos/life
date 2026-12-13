@@ -9,7 +9,7 @@ import { deletionsOf, isDeleted } from "../../memory/corrections/deletions";
 import { observationStatusOf } from "../../memory/corrections/status-folds";
 import { readObservationStatusInputs } from "../../memory/observations/observation-status";
 import { wroteSince } from "../../memory/owner-requests/draft-send";
-import { readChats } from "../../memory/reads/chat-events";
+import { readChatHistory } from "../../memory/reads/chat-events";
 import { readFetch } from "../../memory/reads/words";
 import { chatHits } from "../../memory/search/chat-hits";
 import { reindex } from "../../memory/search/index-writer";
@@ -366,7 +366,9 @@ test("a voice turn's words cut, then a message gone: gone from every read, the s
       read: source.read,
     } as unknown as Descriptor;
     expect(
-      readChats(range, tablesOf([chatSource]).CHATS).events.map((e) => e.id)
+      readChatHistory(range, tablesOf([chatSource]).CHATS).events.map(
+        (e) => e.id
+      )
     ).toEqual(["S2"]);
     // A fact read from it again, under a new id and its unit's new hash, stays hidden: `withSources` false records that
     // the copies in the sources stay as they are, never that what memory reads from them comes back.

@@ -28,8 +28,8 @@ extension LifeStore {
     }
 
     /// His instruction from the screen. Nil when done, else why not.
-    func recordInstruction(_ request: InstructionRequest) async -> String? {
-        await write({ try await $0.recordInstruction(request) }) { await self.refreshInstructions() }
+    func applyOwnerInstruction(_ request: InstructionRequest) async -> String? {
+        await write({ try await $0.applyOwnerInstruction(request) }) { await self.refreshInstructions() }
     }
 
     /// His Delete of an instruction, `said` the line's own words. Nil when done, else why not.

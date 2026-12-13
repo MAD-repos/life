@@ -4,7 +4,7 @@ import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { DAY } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { ENDS_WORK, PARKS_TURN } from "../../host/http/tools/shared-write";
-import { recordInstruction } from "../../memory/ledger/apply-instruction";
+import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
@@ -215,7 +215,7 @@ test("his mode on the matter: `tell` refuses a draft, `out` refuses a card Life 
     title: "Mend the watch",
     ...over,
   });
-  recordInstruction({
+  appendOwnerInstruction({
     effect: "tell",
     said: "made-up words of his",
     scope: "matter:mat_test_kit",
@@ -224,7 +224,7 @@ test("his mode on the matter: `tell` refuses a draft, `out` refuses a card Life 
   await expect(
     withMatters(views, () => submitAgentRequest(agentService, s, card()))
   ).rejects.toThrow("his mode here is tell");
-  recordInstruction({
+  appendOwnerInstruction({
     effect: "out",
     said: "made-up words of his",
     scope: "matter:mat_test_kit",
@@ -265,7 +265,7 @@ test("his mode allows what it allows: `tell` a card without a draft, `out` a car
   const { agent, agentService } = setupWorker();
   const views = [matterView("mat_test_kit", ["obs_test_kit"])];
   const card = depositRequest();
-  recordInstruction({
+  appendOwnerInstruction({
     effect: "tell",
     said: "made-up words of his",
     scope: "matter:mat_test_kit",
@@ -289,7 +289,7 @@ test("his mode allows what it allows: `tell` a card without a draft, `out` a car
     withdraw: told.id,
   });
   await closeAssignment(agentService, byAgentService.id, "made-up");
-  recordInstruction({
+  appendOwnerInstruction({
     effect: "out",
     said: "made-up words of his",
     scope: "matter:mat_test_kit",
@@ -328,14 +328,14 @@ test("the first turn names his mode on its matter: prepare and tell, nothing for
   }
   const first = () => firstTurnOf({ role: null }, s);
   expect(first()).not.toContain("Test's mode here");
-  recordInstruction({
+  appendOwnerInstruction({
     effect: "prepare",
     said: "made-up words of his",
     scope: "matter:mat_test_kit",
     text: "Prepare it",
   });
   expect(first()).toContain("Test's mode here is prepare");
-  recordInstruction({
+  appendOwnerInstruction({
     effect: "tell",
     said: "made-up words of his",
     scope: "matter:mat_test_kit",
@@ -357,7 +357,7 @@ test("his `no-drafts` refuses a draft to that person; the same subject unanswere
     throw new Error("no assignment");
   }
   const views = [matterView("mat_test_kit", ["obs_test_kit"])];
-  recordInstruction({
+  appendOwnerInstruction({
     effect: "no-drafts",
     said: "made-up words of his",
     scope: "person:kit",

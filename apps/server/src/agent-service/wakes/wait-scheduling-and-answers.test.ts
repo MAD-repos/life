@@ -8,7 +8,7 @@ import {
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
-import { setWait } from "../assignments/assignment-writes";
+import { setAssignmentWakeConditions } from "../assignments/assignment-writes";
 import { pollAnswers } from "../owner-requests/answer-poll";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
@@ -34,7 +34,7 @@ test("W12: a 9-hour jump over 5 deadlines runs all 5, 3 at a time, oldest first"
   expect(running()).toEqual(ids.filter((_, i) => [1, 3, 4].includes(i)));
   for (const id of running()) {
     // biome-ignore lint/performance/noAwaitInLoops: one turn's end at a time
-    await setWait(agentService, on(agentService, id), {
+    await setAssignmentWakeConditions(agentService, on(agentService, id), {
       events: [],
       reason: "r",
       until: ahead(DAY),

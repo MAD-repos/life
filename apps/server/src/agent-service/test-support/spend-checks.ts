@@ -4,7 +4,10 @@ import { openTurn } from "../../agent-service-reads/agent-service-read";
 import { HOUR } from "../../core/clock";
 import { endTurnsCutByRestart } from "../agent-turns/recover-agent-turns";
 import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
-import { register, setWait } from "../assignments/assignment-writes";
+import {
+  register,
+  setAssignmentWakeConditions,
+} from "../assignments/assignment-writes";
 import type { RunEnd, Runtime } from "../runtimes/contract";
 import { wakeDue } from "../wakes/wake-due";
 import { ANA, ahead, on, setup } from "./test-agent-service";
@@ -57,7 +60,7 @@ export const expectSpendRecorded = (row: SpendRow): SpendRow => {
 /** A turn that ends as `end` (a runtime's own end): its row. A completed one set its wait first, as the agent tool server does. */
 export const readRecordedSpend = async (end: RunEnd): Promise<SpendRow> => {
   const { agentService, id, read, turn } = await claimTurn();
-  await setWait(agentService, on(agentService, id), {
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
     events: [ANA],
     reason: "Ana's reply",
     until: ahead(HOUR),

@@ -479,7 +479,7 @@ test("the spending stop inside a turn: under it nothing; at it the line, the tur
 });
 
 test("a matter's cap is its latest budget: at it the line offers one more step from what was spent; his answer gives it (spending-step-spent-before-start); a budget recorded after a stop is its own number", async () => {
-  const { recordInstruction } = await import(
+  const { appendOwnerInstruction } = await import(
     "../../memory/ledger/apply-instruction"
   );
   const { answerSubmittedRequest } = await import(
@@ -507,7 +507,7 @@ test("a matter's cap is its latest budget: at it the line offers one more step f
           ["matter_00000000b001", s.id]
         );
         const cap = (text: string) =>
-          recordInstruction({
+          appendOwnerInstruction({
             effect: "budget",
             said: text,
             scope: "matter:matter_00000000b001",

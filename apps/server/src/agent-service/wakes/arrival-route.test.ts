@@ -11,7 +11,7 @@ import { MATTER_HANDED_BACK } from "../../events/events";
 import type { MatterWake } from "../../host/matters/matter-waits";
 import { MATTER_WOKE } from "../../host/matters/matter-waits";
 import { NO_DELETIONS, sourceRefOf } from "../../memory/corrections/deletions";
-import { recordInstruction } from "../../memory/ledger/apply-instruction";
+import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import {
@@ -387,7 +387,7 @@ test("an arrival about someone under his out mode wakes no worker and is marked 
     openedBy: "agent_service",
   });
   advance(5 * MIN);
-  recordInstruction({
+  appendOwnerInstruction({
     effect: "out",
     said: "Leave everything about Kit to my other assistant",
     scope: "person:test-kit",
@@ -419,7 +419,7 @@ test("out-mode-arrival-chat-key: an arrival in a chat under his out mode wakes n
     openedBy: "agent_service",
   });
   advance(5 * MIN);
-  recordInstruction({
+  appendOwnerInstruction({
     effect: "out",
     said: "Leave the chat with Ana to my other assistant",
     scope: "channel:ana-chat",
@@ -450,7 +450,7 @@ test("arrival-out-on-his-project-pin: an arrival on a matter whose project is un
     openedBy: "agent_service",
   });
   advance(5 * MIN);
-  recordInstruction({
+  appendOwnerInstruction({
     effect: "out",
     said: "Leave the boat project to my other assistant",
     scope: "project:test-boat",
@@ -493,7 +493,7 @@ test("out-mode-holds-chat-key: his out mode on a chat holds a matter from that c
     { ...unitOf(), key: "ana-chat", refs: ["whatsapp:13"] },
   ]);
   try {
-    recordInstruction({
+    appendOwnerInstruction({
       effect: "out",
       said: "Leave the chat with Ana to my other assistant",
       scope: "channel:ana-chat",
@@ -547,7 +547,7 @@ test("out-mode-pauses-handed-out-wakes: under his out mode a handed-out assignme
     ) !== null;
   // Each first turn is due.
   expect([wakes(handed), wakes(started)]).toEqual([true, true]);
-  recordInstruction({
+  appendOwnerInstruction({
     effect: "out",
     said: "Leave everything about Kit to my other assistant",
     scope: "person:test-kit",

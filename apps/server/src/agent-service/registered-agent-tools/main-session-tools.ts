@@ -8,7 +8,7 @@ import { followLifeWork, LIFE_WORK_ID } from "../main-session/life-work-live";
 import {
   askAgent,
   assignmentRecordOf,
-  tellAgent,
+  forwardOwnerAskToAgent,
 } from "../main-session/main-session-handed-work";
 import {
   askLifeRefOf,
@@ -44,7 +44,7 @@ export function mainSessionToolsOf(
         if (kind === "question") {
           return await askAgent(agentService, agent, words, turn?.id, to);
         }
-        const told = await tellAgent(
+        const told = await forwardOwnerAskToAgent(
           agentService,
           agent,
           words,

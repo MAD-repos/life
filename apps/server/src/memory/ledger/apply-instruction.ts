@@ -23,7 +23,7 @@ export type InstructionMatterOps = Parameters<
 };
 
 /**
- * Keeps his instruction `r` (`recordInstruction`), then, while it holds, applies it: a `suppress` or `out` closes the open
+ * Keeps his instruction `r` (`appendOwnerInstruction`), then, while it holds, applies it: a `suppress` or `out` closes the open
  * matters it covers, a `catch` re-reads its scope's last days in the background (`isCatchUpAwaited`: before it returns,
  * for a command that exits after). No model runs for any other effect; a line already ended (End: `until` now) changes
  * nothing more. Returns the line and the matters it closed.
@@ -33,7 +33,7 @@ export async function applyInstruction(
   { startCatchUp, ...apply }: InstructionMatterOps,
   isCatchUpAwaited = false
 ) {
-  const line = recordInstruction(r);
+  const line = appendOwnerInstruction(r);
   if (!isLiveOf(line, new Set(), clock())) {
     return { closed: [], line };
   }
@@ -46,7 +46,7 @@ export async function applyInstruction(
 }
 
 /** Appends his instruction `r`, stamped now; `until: "now"` stamps that same instant on Life's clock. */
-export function recordInstruction(r: z.input<typeof InstructionRequest>) {
+export function appendOwnerInstruction(r: z.input<typeof InstructionRequest>) {
   const { until, ...parsed } = InstructionRequest.parse(r);
   const at = clock().toISOString();
   const line: OwnerInstruction = {

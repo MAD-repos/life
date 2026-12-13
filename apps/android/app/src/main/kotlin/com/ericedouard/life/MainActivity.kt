@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity() {
             startForegroundService(Intent(this, SyncService::class.java))
         }
         // Life hears sync on only once it runs; Nearby devices refused, it is off there too, so no open asks again.
-        if (SyncSetting.shouldNotifyLife(notifyLifeOnPermission, permissionRefused = !isGranted)) tellLife(isGranted)
+        if (SyncSetting.shouldNotifyLife(notifyLifeOnPermission, permissionRefused = !isGranted)) updateSyncSettingOnLife(isGranted)
         notifyLifeOnPermission = true
     }
 
@@ -159,7 +159,7 @@ class MainActivity : ComponentActivity() {
         try {
             val on = (api.readSetting(SYNC_ON) as? JsonPrimitive)?.booleanOrNull
             val decision = SyncSetting.of(store.isSyncOnKept, store.isSyncOn, on)
-            decision.tellLife?.let { api.changeSetting(SYNC_ON, JsonPrimitive(it)) }
+            decision.syncOnForLife?.let { api.changeSetting(SYNC_ON, JsonPrimitive(it)) }
             decision.syncHere?.let { sync(it, notifyLife = false) }
             store.isSyncOnKept = true
         } catch (_: LifeError) {
@@ -167,7 +167,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Life told his switch now stands at `on`; unreachable, the next open follows Life's. */
-    private fun tellLife(on: Boolean) {
+    private fun updateSyncSettingOnLife(on: Boolean) {
         lifecycleScope.launch {
             store.load()?.let { LifeAPI(client, it.pairingId) }?.let { api ->
                 try {
@@ -191,7 +191,7 @@ class MainActivity : ComponentActivity() {
         } else {
             store.isSyncOn = false
             stopService(Intent(this, SyncService::class.java))
-            if (SyncSetting.shouldNotifyLife(notifyLife)) tellLife(false)
+            if (SyncSetting.shouldNotifyLife(notifyLife)) updateSyncSettingOnLife(false)
         }
     }
 

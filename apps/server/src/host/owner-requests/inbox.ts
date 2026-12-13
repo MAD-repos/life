@@ -156,7 +156,7 @@ const withRequestDeepLink = <C extends Partial<RequestForOwner>>(c: C) => {
  * the version does. Answered ones leave, so reading again shows the next. With `pushId` (a push's), only that card, or
  * none when it is answered; the counts stay the whole inbox's. With `ifNot` its version, only `unchangedOf` it.
  */
-export async function readInbox(
+export async function readPendingOwnerRequests(
   limit: number,
   o: { after?: string; his?: boolean; ifNot?: string; pushId?: string } = {}
 ) {

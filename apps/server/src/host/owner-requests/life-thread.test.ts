@@ -25,7 +25,7 @@ import { Correction } from "../../records/correction";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import {
   itemStateOf,
-  readThread,
+  readLifeConversation,
   STALLED,
   withMatterIcons,
 } from "./life-thread";
@@ -89,7 +89,7 @@ test("an ask with no answer past ten minutes reads as ended unanswered; a newer 
     );
   ask(11);
   ask(1);
-  const { items } = (await readThread()) as {
+  const { items } = (await readLifeConversation()) as {
     items: { error: string | null }[];
   };
   expect(items.map((i) => i.error)).toEqual([STALLED, null]);
@@ -153,7 +153,7 @@ test("the opening screen: a plain greeting, and each part's asks in the inbox's 
       check("ending:m2", "ending"),
     ])
   );
-  const first = (await readThread()) as {
+  const first = (await readLifeConversation()) as {
     items: { ref?: string }[];
     opening: { asks: { ref: string }[] };
   };
@@ -189,7 +189,7 @@ test("the opening screen: a plain greeting, and each part's asks in the inbox's 
     "ending:m2",
     "move:later",
   ]);
-  const older = await readThread({ before: new Date().toISOString() });
+  const older = await readLifeConversation({ before: clock().toISOString() });
   expect((older as { opening?: unknown }).opening).toBeUndefined();
 });
 
@@ -206,7 +206,7 @@ test("an entry whose answer cites what he deleted is hidden; a blanked entry is 
       "deletionsNow"
     ).mockReturnValue({ refs: new Set(["obs_000000000001"]) } as never)
   );
-  const page = (await readThread()) as {
+  const page = (await readLifeConversation()) as {
     earlier: string | null;
     items: { kind: string; words?: string }[];
     version: string;
@@ -214,7 +214,7 @@ test("an entry whose answer cites what he deleted is hidden; a blanked entry is 
   expect(page.items.map((i) => i.words)).toEqual(["When is the dentist?"]);
   expect(page.earlier).toBeNull();
   expectWire("read_life_conversation", { ...page, version: "fixed" }, true);
-  expect(await readThread({ ifNot: page.version })).toMatchObject({
+  expect(await readLifeConversation({ ifNot: page.version })).toMatchObject({
     unchanged: true,
   });
 });
@@ -226,10 +226,10 @@ test("a correction to an entry's event zone refreshes the thread version", async
     "readEventZone"
   ).mockReturnValue("Asia/Bangkok");
   spies.push(zone);
-  const first = await readThread();
+  const first = await readLifeConversation();
   expect(first).toMatchObject({ items: [{ timeZone: "Asia/Bangkok" }] });
   zone.mockReturnValue("Europe/Paris");
-  const next = await readThread({ ifNot: first.version });
+  const next = await readLifeConversation({ ifNot: first.version });
   expect(next).toMatchObject({ items: [{ timeZone: "Europe/Paris" }] });
   expect(next.version).not.toBe(first.version);
 });
@@ -240,7 +240,7 @@ test("an agent's late reply is an entry of its own that follows his ask", async 
     "insert into thread_entry (asked_at, answer, answered_at, follows) values (?1, 'The plumber comes Thursday.', ?1, 1)",
     [new Date(Date.now() - 30_000).toISOString()]
   );
-  const page = (await readThread()) as {
+  const page = (await readLifeConversation()) as {
     items: { follows?: number | null; words?: string | null }[];
   };
   expect(page.items.map((i) => [i.words, i.follows])).toEqual([
@@ -275,7 +275,7 @@ test("an entry carries its handed work (kind, estimate, whether it runs, its mat
     "insert into turn (agent_id, assignment_id, cause, started_at, ended_at) values ('agt_b', 'asg_b', 'start', ?, ?)",
     [new Date(Date.now() - 40_000).toISOString(), new Date().toISOString()]
   );
-  const page = (await readThread()) as {
+  const page = (await readLifeConversation()) as {
     items: {
       handed: { kind: string; matter: string | null; running: boolean }[];
     }[];
@@ -312,7 +312,7 @@ test("a project's handed work runs until its assignment closes, and shows its ag
   );
   const handed = async () =>
     (
-      (await readThread()) as {
+      (await readLifeConversation()) as {
         items: {
           handed: {
             doing: string | null;
@@ -393,7 +393,7 @@ test("an entry his deletion names is hidden at read, before the agent service bl
     },
   ]);
   try {
-    const page = await readThread();
+    const page = await readLifeConversation();
     expect("items" in page && page.items).toEqual([]);
   } finally {
     rmSync(CORRECTIONS, { force: true });
@@ -431,7 +431,7 @@ test("How am I doing? shows on the first card he answered in the app that day, w
     "insert into event (assignment_id, event_id, name, payload, received_at) values ('asg_a', ?, 'requestForOwner.answered', '{}', '')",
     [`${id}.answered`]
   );
-  const page = (await readThread()) as {
+  const page = (await readLifeConversation()) as {
     items: {
       ref?: string;
       requestForOwner: { rate?: unknown };
@@ -473,9 +473,9 @@ test("a closed card on the page: a second poll with nothing changed reads no peo
     via: "connector",
   });
   const readPeople = spies[1] as ReturnType<typeof spyOn>;
-  const first = (await readThread()) as { version: string };
+  const first = (await readLifeConversation()) as { version: string };
   const reads = readPeople.mock.calls.length;
-  expect(await readThread({ ifNot: first.version })).toMatchObject({
+  expect(await readLifeConversation({ ifNot: first.version })).toMatchObject({
     version: first.version,
   });
   expect(readPeople.mock.calls.length).toBe(reads);
@@ -511,18 +511,18 @@ test("an old open card shows only on the first page; after it closes it belongs 
       ref: id,
     },
   ] as never);
-  const first = (await readThread()) as {
+  const first = (await readLifeConversation()) as {
     items: { ref?: string }[];
     opening: { parts: { refs: string[] }[] };
   };
   expect(first.items.map((i) => i.ref)).toContain(id);
   expect(first.opening.parts[0]?.refs).toEqual([id]);
   const before = new Date(asked.getTime() + 86_400_000).toISOString();
-  const older = (await readThread({ before })) as typeof first;
+  const older = (await readLifeConversation({ before })) as typeof first;
   expect(older.items.map((i) => i.ref)).not.toContain(id);
   await answerSubmittedRequest(id, ["yes"], undefined, { via: "connector" });
   checks.mockResolvedValue([]);
-  const closed = (await readThread({ before })) as {
+  const closed = (await readLifeConversation({ before })) as {
     items: { requestForOwner?: { options?: unknown }; ref?: string }[];
   };
   expect(closed.items.map((i) => i.ref)).toContain(id);
@@ -554,7 +554,7 @@ test("an open fix check is on the first page with 100 older asks; ending checks 
     ...["a", "b", "c"].map((m) => check(`ending:${m}`, "ending", null)),
   ];
   spyOn(await import("./inbox"), "readOpenRequests").mockResolvedValue(checks);
-  const { items } = (await readThread()) as {
+  const { items } = (await readLifeConversation()) as {
     items: { ref?: string; state: string }[];
   };
   expect(items.some((i) => i.ref === "fix:signed-out/line")).toBe(true);
@@ -573,7 +573,7 @@ test("a due your move card opens his screen, never the thread", async () => {
       [HOW_ASKED]: { isBlocking: true, isMoveHidden: false },
     },
   ] as never);
-  const { items, opening } = (await readThread()) as {
+  const { items, opening } = (await readLifeConversation()) as {
     items: { at: string; kind: string; ref?: string }[];
     opening: { asks: { ref: string }[]; parts: { refs: string[] }[] };
   };
@@ -686,7 +686,7 @@ test("other-message-files-open: read_life_conversation mints recent and quoted c
       })
     ),
   });
-  const first = await readThread();
+  const first = await readLifeConversation();
   const card = cardWire
     .parse(first)
     .items.find((i) => i.ref === id)?.requestForOwner;
@@ -711,7 +711,7 @@ test("other-message-files-open: read_life_conversation mints recent and quoted c
     ),
     true
   );
-  expect(await readThread({ ifNot: first.version })).toMatchObject({
+  expect(await readLifeConversation({ ifNot: first.version })).toMatchObject({
     unchanged: true,
   });
   await answerSubmittedRequest(id, ["wait"], undefined, {
@@ -720,7 +720,7 @@ test("other-message-files-open: read_life_conversation mints recent and quoted c
   });
   open.mockResolvedValue([]);
   const closed = cardWire
-    .parse(await readThread())
+    .parse(await readLifeConversation())
     .items.find((i) => i.ref === id)?.requestForOwner;
   expect(closed?.draft.recent[0]?.file.token).toStartWith("cf_");
   expect(closed?.draft.quoted.file.token).toStartWith("cf_");

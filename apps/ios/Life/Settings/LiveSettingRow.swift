@@ -29,7 +29,7 @@ struct LiveSettingRow: View {
             door.record(request, context: .defaultMode) {
                 (pending, failure) = (shown, nil)
                 Task {
-                    failure = await life.recordInstruction(request)
+                    failure = await life.applyOwnerInstruction(request)
                     pending = nil
                 }
             }

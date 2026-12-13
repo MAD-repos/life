@@ -16,7 +16,7 @@ import type { MatterNow } from "../../records/matter-event";
 import { MatterEvent } from "../../records/matter-event";
 import { inputs } from "../../test-data/owner-requests-test-inputs";
 import { NO_DELETIONS } from "../corrections/deletions";
-import { recordInstruction } from "../ledger/apply-instruction";
+import { appendOwnerInstruction } from "../ledger/apply-instruction";
 import { INSTRUCTIONS } from "../ledger/instructions";
 import { requestsForOwnerOf } from "../owner-requests/owner-request-model";
 import {
@@ -297,7 +297,7 @@ test("matter-gate-source-hash-stable: indexed card scopes and repeat refusal pre
   s.open(A);
   copyFileSync(s.file, MATTER_LOG);
   try {
-    recordInstruction({
+    appendOwnerInstruction({
       effect: "quiet",
       said: "Keep this quiet",
       scope: "person:old",
