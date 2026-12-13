@@ -12,6 +12,7 @@ struct Dictating: ViewModifier {
     let listens: Bool
     let focused: FocusState<Bool>.Binding?
     let resetKey: String
+    internal let target: ServerClient.DictationTarget
     let send: (() -> Void)?
 
     @Environment(\.library) private var library
@@ -33,13 +34,19 @@ struct Dictating: ViewModifier {
             .sensoryFeedback(.error, trigger: dictation.problem) { _, new in new != nil }
             .onAppear {
                 dictation.begin = DictationCapture.run(library: library, sync: sync)
-                dictation.words = { [sync] in try await sync.dictationWords($0) }
+                dictation.words = { [sync, target] in try await sync.dictationWords($0, target: target) }
                 if listens { run.start(text: text, focused: focused) }
             }
             .onDisappear { dictation.cancel() }
             .onChange(of: resetKey) { run.cancel() }
             .onChange(of: dictation.landed) { _, landed in
-                if let landed { run.land(landed, in: $text, send: send) }
+                if let landed {
+                    if target == .composer, landed.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        run.cancel()
+                        return
+                    }
+                    run.land(landed, in: $text, send: send)
+                }
             }
     }
 }

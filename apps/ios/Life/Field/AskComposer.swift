@@ -85,8 +85,10 @@ struct AskComposer<Plus: View>: View {
             .frame(minHeight: Metrics.Chat.rowFace)
             .motion(Motion.keyboard, value: isStacked)
         }
-        .dictating(
-            run, text: $text, listens: false, focused: focused, resetKey: resetKey, send: send
+        .modifier(
+            Dictating(
+                run: run, text: $text, listens: false, focused: focused, resetKey: resetKey, target: .composer,
+                send: send)
         )
         .onChange(of: focused.wrappedValue) { _, isFocused in
             Motion.animate(Motion.keyboard) { isFocusShown = isFocused }

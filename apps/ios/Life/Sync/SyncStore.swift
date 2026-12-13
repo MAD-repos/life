@@ -1,6 +1,5 @@
 import AudioPipeline
 import BackgroundTasks
-import FieldDictation
 import Foundation
 import Library
 import MacLink
@@ -106,9 +105,9 @@ final class SyncStore {
     nonisolated var client: ServerClient? { fence.client(DeviceToken.app.pinned, session: Self.session) }
 
     /// The Mac's words for a dictation's audio (`Dictation.words`).
-    nonisolated func dictationWords(_ audio: Data) async throws -> String {
+    nonisolated func dictationWords(_ audio: Data, target: ServerClient.DictationTarget) async throws -> String {
         guard let client else { throw ServerClient.ClientError.notPaired }
-        return try await client.dictationWords(audio)
+        return try await client.dictationWords(audio, target: target)
     }
 
     /// Since when the owner has been dictating to the Mac, as the feed last said.

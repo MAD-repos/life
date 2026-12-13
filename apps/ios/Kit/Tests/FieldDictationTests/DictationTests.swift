@@ -18,7 +18,9 @@ import Testing
 
 @Test func theAnswerOutwaitsTheServersSlotWaitAndItsHearing() throws {
     let client = ServerClient(server: { URL(string: "https://wire.test") }) { "t" }
-    let request = try client.dictationRequest()
+    let composer: URLRequest = try client.dictationRequest(.composer)
+    #expect(composer.url?.path() == "/dictation/composer" && composer.httpMethod == "POST")
+    let request = try client.dictationRequest(.field)
     #expect(request.url?.path() == "/dictation/transcript" && request.httpMethod == "POST")
     #expect(request.timeoutInterval > 60 + 120)
 }

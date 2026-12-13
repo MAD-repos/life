@@ -214,7 +214,13 @@ its slot until its words are stored or its claim dropped; Life hanging up stops 
 
 ### A field's dictation
 
-The phone shows a waveform while recording. It streams no audio. When recording stops it sends one file
+The phone shows a waveform while recording. It streams no audio. After stop, the Life composer uses
+`POST /dictation/composer` with the device token. Only the local speech helper can answer it. Parakeet Ultra
+supplies the words. If any turn is unsupported or unidentified, the result is empty and the draft stays put,
+even on Send. Turns under a second have no language label. A missing or busy helper leaves the recording
+available for retry. The server caches the answer separately from other fields for ten minutes.
+
+Other fields send one file after stop
 (Ogg Opus, at most 10 minutes and 16 MB) to
 `POST /dictation/transcript`, device token only. It is heard like a voice note (`hearFirst`, then `hearRouted`),
 kept on the Mac in local mode with the speech service, otherwise routed by language mode and location. It has priority: the speech service's interactive place

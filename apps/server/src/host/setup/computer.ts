@@ -1,8 +1,8 @@
+import { LOCAL_SPEECH_LANGUAGES } from "../../core/local-speech-languages";
 import {
   baseLanguageOf,
   languageCodeOf,
 } from "../../memory/identity/languages";
-import { LOCAL_LANGUAGES } from "../platform/computer-facts";
 import { hostPlatform } from "../platform/host-platform";
 
 // What this computer is, for setup's first step: its name, chip, memory and free space, and whether it can hear his
@@ -17,12 +17,14 @@ export type LanguageMode = (typeof LANGUAGE_MODES)[number];
 
 const codesOf = (names: readonly string[]) =>
   new Set(names.flatMap((n) => languageCodeOf(n) ?? []));
-const LOCAL_CODES = codesOf(LOCAL_LANGUAGES);
+const LOCAL_CODES = new Set<string>(
+  LOCAL_SPEECH_LANGUAGES.map(([code]) => code)
+);
 const ROUTED_CODES = codesOf(ROUTED_LANGUAGES);
 
 /**
  * Voice's automatic language mode (`transcriber` switch) from his BCP 47 `languages`: `scribe` when this computer
- * cannot hear speech locally, when no languages are listed, or when any falls outside `LOCAL_LANGUAGES` and
+ * cannot hear speech locally, when no languages are listed, or when any falls outside `LOCAL_SPEECH_LANGUAGES` and
  * `ROUTED_LANGUAGES`; `local` when all are local; `speech` when local plus routed. Pure.
  */
 export function automaticLanguageModeOf(

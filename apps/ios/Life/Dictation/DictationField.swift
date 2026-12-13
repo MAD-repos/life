@@ -55,7 +55,9 @@ struct DictationField: View {
                     send: send, start: { run.start(text: text, focused: focused) })
             }
         }
-        .dictating(run, text: $text, listens: listens, focused: focused, send: send)
+        .modifier(
+            Dictating(
+                run: run, text: $text, listens: listens, focused: focused, resetKey: "", target: .field, send: send))
     }
 
     @ViewBuilder private var field: some View {
@@ -119,20 +121,6 @@ struct DictationField: View {
     func fix(_ problem: Dictation.Problem, text: String, focused: FocusState<Bool>.Binding?) {
         if problem == .notWritten { keepCaret(text: text, focused: focused) }  // Speak again starts a run
         dictation.fix(openSettings: openAppSettings)
-    }
-}
-
-extension View {
-    /// What every dictating field does around its run: the motion and haptics of its phases, the run begun as it appears
-    /// (and started at once when it `listens`), ended as it goes, and its words landed.
-    func dictating(
-        _ run: FieldDictationRun, text: Binding<String>, listens: Bool, focused: FocusState<Bool>.Binding?,
-        resetKey: String = "", send: (() -> Void)?
-    ) -> some View {
-        modifier(
-            Dictating(
-                run: run, text: text, listens: listens, focused: focused, resetKey: resetKey,
-                send: send))
     }
 }
 

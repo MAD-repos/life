@@ -247,7 +247,8 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   speech service (Windows; a Mac with speaker recognition off) the whole note goes to Scribe instead, with vocabulary hints
   that can name people, billed per use, past notes a backfill reads included (his pick of 30 Nov 2026, #1708); the
   transcription switch off stops it, and every other Scribe send.
-- Phone field dictation goes to the voice server once recording stops (`POST /dictation/transcript`). No live audio is streamed.
+- Life composer dictation goes to the paired Mac after stop (`POST /dictation/composer`). Only its loopback Parakeet service receives audio. No provider fallback. Unsupported or unidentified speech returns no words.
+- Other phone field dictation goes to the voice server once recording stops (`POST /dictation/transcript`). No live audio is streamed.
   With the Mac speech service and local mode, all audio stays on the Mac after upload. Other modes can send Thai turns or
   the whole recording to ElevenLabs Scribe with vocabulary hints that may name people. Without the speech service
   (Windows or speaker recognition off), Scribe hears it all under ordinary retention. Turning transcription off stops processing.

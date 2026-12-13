@@ -1,25 +1,56 @@
-// A field's dictation on the phone: the owner's words, heard while he waits at the field, ahead of
-// every other request. The speech service hears it where one is set (its interactive place), Scribe
-// only the turns it routes as Thai; with no speech service set, all of it goes to Scribe. The voice server
-// keeps no audio and no words, only operational events (its length, route, billable seconds, turns
-// left unheard, Scribe's outcome); Scribe keeps what it is sent under its ordinary policy (zero
-// retention is enterprise-only). Its words are whole or not given: a lost or partial answer is said
-// again (the phone shows "Not written. Please say it again."), never asked of Scribe twice. An
-// answer the phone stopped waiting for (a stalled Mac) is kept in memory ten minutes by the
-// recording's hash: his Try again sends the same bytes and gets it, never a second hearing.
+// The Life composer uses Parakeet alone. Other fields retain the configured language routing.
+// Both keep results in separate in-memory retry caches. Neither persists recordings or text.
+
 import { randomUUID } from "node:crypto";
 import { clock } from "@life/server/src/core/clock";
 import { digest } from "@life/server/src/core/hash";
+import { LOCAL_SPEECH_LANGUAGES } from "@life/server/src/core/local-speech-languages";
 import type { Db } from "@voice/db";
 import { blockKeyterms, record } from "../store/index";
 import type { TranscriptionConfig } from "./config";
 import { hearFirst, hearRouted, textFrom } from "./hear-routed";
 import type { JobWorker } from "./jobs";
+import { transcribeComposer } from "./speech-service";
 
 // The owner waits at the field: a Scribe slot frees when any send ends, and dictation goes first.
 const SLOT_WAIT_MS = 60_000;
 // How long a hearing answers the same recording again: past the phone's own wait, in memory only.
 const ANSWER_KEPT_MS = 10 * 60_000;
+type Hearing = (
+  bytes: Uint8Array,
+  seconds: number,
+  since: number
+) => Promise<Said>;
+function oncePerRecording(hear: Hearing): Hearing {
+  const hearings = new Map<string, Promise<Said>>();
+  // One hearing per recording: run to its end even when the phone hung up, so a repeat of the same
+  // bytes joins it or gets its answer; one that billed nothing (busy) or threw is forgotten at once.
+  return function hearOnce(
+    bytes: Uint8Array,
+    seconds: number,
+    since: number
+  ): Promise<Said> {
+    const key = digest("sha256", bytes, 64);
+    const kept = hearings.get(key);
+    if (kept) {
+      return kept;
+    }
+    const hearing = hear(bytes, seconds, since);
+    hearings.set(key, hearing);
+    const forget = (): void => {
+      hearings.delete(key);
+    };
+    hearing.then(
+      (said) =>
+        "error" in said && said.error === "identity_busy"
+          ? forget()
+          : setTimeout(forget, ANSWER_KEPT_MS).unref(),
+      forget
+    );
+    return hearing;
+  };
+}
+
 export type Said =
   | { text: string }
   | {
@@ -36,41 +67,15 @@ export function fieldDictation({
   config: TranscriptionConfig;
   db: Db;
   worker: JobWorker;
-}) {
-  const hearings = new Map<string, Promise<Said>>();
-  // One hearing per recording: run to its end even when the phone hung up, so a repeat of the same
-  // bytes joins it or gets its answer; one that billed nothing (busy) or threw is forgotten at once.
-  function hearOnce(bytes: Uint8Array, seconds: number, since: number) {
-    const key = digest("sha256", bytes, 64);
-    const kept = hearings.get(key);
-    if (kept) {
-      return kept;
-    }
-    const hearing = hear(bytes, {
-      seconds,
-      signal: new AbortController().signal,
-      since,
-    });
-    hearings.set(key, hearing);
-    const forget = () => hearings.delete(key);
-    hearing.then(
-      (said) =>
-        "error" in said && said.error === "identity_busy"
-          ? forget()
-          : setTimeout(forget, ANSWER_KEPT_MS).unref(),
-      forget
-    );
-    return hearing;
-  }
+}): Hearing {
+  return oncePerRecording(hear);
 
   async function hear(
     bytes: Uint8Array,
-    {
-      seconds,
-      signal,
-      since,
-    }: { seconds: number; signal: AbortSignal; since: number }
+    seconds: number,
+    since: number
   ): Promise<Said> {
+    const { signal } = new AbortController();
     const sentAt = performance.now();
     const said = await hearFirst({ config, db }, bytes, seconds, {
       at: clock(),
@@ -134,6 +139,45 @@ export function fieldDictation({
         }
       : { text: textFrom(heard.transcript) };
   }
-
-  return hearOnce;
 }
+export const composerDictation = ({
+  config,
+  db,
+}: {
+  config: TranscriptionConfig;
+  db: Db;
+}): Hearing => {
+  return oncePerRecording(async (bytes, seconds, since): Promise<Said> => {
+    const start = performance.now();
+    const result = await transcribeComposer(config, bytes);
+    if ("error" in result) {
+      return result.error === "invalid_audio"
+        ? { error: "invalid_audio", message: "invalid recording" }
+        : {
+            error: "identity_busy",
+            message: "local speech service unavailable",
+          };
+    }
+    const { turns, words } = result.answer;
+    // Do not turn an unsupported utterance into plausible text or send a partial prompt.
+    const isSupported =
+      turns.length > 0 &&
+      turns.every(({ language }) =>
+        LOCAL_SPEECH_LANGUAGES.some(([code]) => code === language)
+      );
+    record(db, "dictation.heard", {
+      route: "local",
+      seconds,
+      speechMs: Math.round(performance.now() - start),
+      totalMs: Math.round(performance.now() - since),
+    });
+    return {
+      text: isSupported
+        ? words
+            .map((w) => w.text)
+            .join(" ")
+            .trim()
+        : "",
+    };
+  });
+};

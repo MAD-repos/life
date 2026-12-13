@@ -1098,7 +1098,7 @@
   },
   {
     "after": [
-      "[\"/apple-health\",\"/search\",\"/health/heartbeat\",\"/events\",\"/diagnostics\",\"/dictation/transcript\",\"/switches\"]"
+      "[\"/apple-health\",\"/search\",\"/health/heartbeat\",\"/events\",\"/diagnostics\",\"/dictation/composer\",\"/dictation/transcript\",\"/switches\"]"
     ],
     "before": [
       "[\"/apple-health\",\"/search\",\"/health/heartbeat\",\"/events\",\"/diagnostics\",\"/dictation/transcript\",\"/live-words/token\",\"/switches\"]"
@@ -1111,5 +1111,13 @@
     "before": ["1"],
     "key": "route:POST /live-words/token",
     "ruling": "Owner 2026-12-13: retire live field transcription and its setting"
+  },
+  {
+    "after": null,
+    "before": [
+      "[\"English\",\"French\",\"German\",\"Spanish\",\"Italian\",\"Portuguese\"]"
+    ],
+    "key": "const:LOCAL_LANGUAGES",
+    "ruling": "Owner 2026-12-13: composer uses the same Parakeet languages as setup, now derived from one list of code and name pairs"
   }
 ]
