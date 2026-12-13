@@ -219,6 +219,7 @@ const workflow = z
   .object({
     jobs: z.object({
       release: jobSchema.extend({
+        env: z.record(z.string(), z.string()),
         environment: z.string(),
         if: z.string(),
         outputs: z.object({ version: z.string() }),
@@ -234,23 +235,52 @@ const { release, windows }: typeof workflow.jobs = workflow.jobs;
 const version = z
   .object({ id: z.literal("version"), run: z.string() })
   .parse(release.steps[0]);
-describe("release-ref-boundary", () => {
+const setupGo = /^actions\/setup-go@[a-f0-9]{40}$/u;
+describe("release prerequisites", () => {
+  const preflightIndex = release.steps.findIndex((s) =>
+    s.run?.includes("brew install librsvg")
+  );
+  const preflight = release.steps[preflightIndex];
   it("release-icon-prerequisite: installs and checks the renderer before signing", () => {
-    const index = release.steps.findIndex((s) =>
-      s.run?.includes("brew install librsvg")
-    );
     const keychain = release.steps.findIndex((s) =>
       s.run?.includes("security create-keychain")
     );
-    expect(index).toBeGreaterThanOrEqual(0);
-    expect(index).toBeLessThan(keychain);
-    const setup = release.steps[index];
-    expect(setup?.env).toBeUndefined();
-    expect(setup?.if).toBeUndefined();
-    expect(setup?.run?.trim()).toBe(
+    expect(preflightIndex).toBeGreaterThanOrEqual(0);
+    expect(preflightIndex).toBeLessThan(keychain);
+    expect(preflight?.env).toBeUndefined();
+    expect(preflight?.if).toBeUndefined();
+    expect(preflight?.run).not.toContain("secrets.");
+    expect(preflight?.run).toContain(
       "HOMEBREW_NO_AUTO_UPDATE=1 brew install librsvg\nrsvg-convert --version"
     );
   });
+  it("release-toolchain: selects pinned Go before checking the compiler", () => {
+    const go = release.steps.findIndex((s) =>
+      s.uses?.startsWith("actions/setup-go@")
+    );
+    expect(release.steps[go]?.uses).toMatch(setupGo);
+    expect(release.steps[go]?.with).toMatchObject({
+      "go-version": "1.27.4",
+      cache: false,
+    });
+    expect(release.steps[go]?.if).toBeUndefined();
+    expect(go).toBeLessThan(preflightIndex);
+    expect(release.env.GOTOOLCHAIN).toBe("local");
+    expect(preflight?.run).toContain('test "$(go env GOVERSION)" = go1.27.4');
+  });
+  it("release-toolchain: validates the three release packages with the selected Xcode", () => {
+    expect(release.env.DEVELOPER_DIR).toBe(
+      "/Applications/Xcode_26.3.app/Contents/Developer"
+    );
+    expect(preflight?.run).toContain(
+      "apps/mac apps/voice-quiet apps/ios/LifeWire"
+    );
+    expect(preflight?.run).toContain(
+      'swift package --package-path "$package" dump-package'
+    );
+  });
+});
+describe("release-ref-boundary", () => {
   it("release-ref-boundary: validates once before credentials and shares the output with Windows", () => {
     expect(release.environment).toBe(
       "$" +

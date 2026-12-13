@@ -28,6 +28,9 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      GOTOOLCHAIN: local
     timeout-minutes: 120
     steps:
       - name: Validate release version
@@ -51,8 +54,25 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - run: bun install --frozen-lockfile
 
-      - name: Prepare the Mac icon renderer
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: "1.27.4"
+          cache: false
+      - name: Check the Mac release toolchain
         run: |
+          test -d "$DEVELOPER_DIR"
+          xcodebuild -version
+          swift --version
+          go version
+          test "$(go env GOVERSION)" = go1.27.4
+          for tool in bun cc make git tar bunzip2 ditto iconutil codesign security hdiutil openssl; do
+            command -v "$tool"
+          done
+          xcrun --find notarytool
+          xcrun --find stapler
+          for package in apps/mac apps/voice-quiet apps/ios/LifeWire; do
+            swift package --package-path "$package" dump-package >/dev/null
+          done
           HOMEBREW_NO_AUTO_UPDATE=1 brew install librsvg
           rsvg-convert --version
 

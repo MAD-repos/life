@@ -281,3 +281,20 @@ Deletes: remove the implicit dependency on the runner image supplying the conver
 Behavior: fail early if the converter is unavailable. Keep the existing icon renderer and release commands.
 Net lines: estimated +18 / -0 excluding this record.
 Regression case: release-icon-prerequisite
+
+**D31 · M14b · Select the hosted compilers**
+
+[Rehearsal three](https://github.com/eric-edouard/life/actions/runs/49064391806) passed icon setup and keychain creation, then failed running Go for messaging bridges. Cleanup succeeded. Attestation, publication and Windows were skipped. The [exact runner image](https://github.com/actions/runner-images/blob/macos-15-arm64/20261207.0585/images/macos/macos-15-arm64-Readme.md) caches Go but defaults to Xcode 16.4. The mac, voice-quiet and LifeWire manifests require Swift tools 6.2.
+
+## Debt plan for the release toolchain
+
+Size: medium
+Risk: strict (release workflow)
+Signed: codex/gpt-6.3-astra (effort: medium), thread: CI speedup
+Inventory: .github/workflows/release.yml:30, scripts/packaging/bundled-tools.ts:205, app.ts:199, helper.ts:106, scripts/release/release.ts:136, scripts/gates/script-helpers.test.ts:237 and docs/releasing.md:74. Traced build subprocesses, Go and C compiler discovery, Swift manifests and signing tools.
+Shape: select the image's Xcode 26.3 through job DEVELOPER_DIR and Go 1.27.4 through SHA-pinned actions/setup-go with dependency caching off. The pinned Mautrix modules request go1.27.4. Set GOTOOLCHAIN=local and verify the version so the compiler cannot switch during signing. Extend pre-keychain setup to check compiler and packaging commands, resolve notarization tools and parse both Swift roots plus LifeWire. Test workflow ordering and run the portable part locally. Document prerequisites.
+State: ephemeral Mac runner only. No changes to privileges, credentials, approvals, triggers, Windows or publication.
+Deletes: replace the icon-only setup and implicit compiler defaults with one toolchain preflight.
+Behavior: diagnose missing prerequisites before signing credentials load. A fresh manual rehearsal on reviewed main still needs owner approval.
+Net lines: estimated +38 / -8 excluding the plan.
+Regression case: release-toolchain
