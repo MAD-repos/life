@@ -1,11 +1,11 @@
-# Finish naming and retire legacy state [IMPLEMENTING]
+# Finish naming and retire legacy state [DONE]
 
 Created: 2026-12-13
 Updated: 2026-12-13
 Branch: t3/joint-naming-rehearsal
 Thread: 95406a13-dbd4-4b79-9c05-58847cc196aa
 Worktree: t3-a914f92a-3d1653d85ba5afc4
-PRs: [#3134](https://github.com/eric-edouard/life/pull/3134), [#3137](https://github.com/eric-edouard/life/pull/3137)
+PRs: [#3134](https://github.com/eric-edouard/life/pull/3134), [#3137](https://github.com/eric-edouard/life/pull/3137), [#3141](https://github.com/eric-edouard/life/pull/3141), [#3143](https://github.com/eric-edouard/life/pull/3143)
 
 ## Objective
 
@@ -13,7 +13,19 @@ Give fresh installs, upgrades and restores the same vocabulary and behavior. Pre
 permissions and pending work. No silent changes to who can act, spend or send. One coordinator owns
 delivery. This plan supersedes both execution queues and retains their detailed requirements.
 
-## Current state
+## Delivery
+
+The joint switch landed in #3141. The first Mac startup refused a residual SQLite shared-memory
+index before publishing any files. The previous app resumed. #3143 fixed normalization on private
+copies and added regression coverage for both stale indexes and committed WAL rows.
+
+A raw snapshot passed all 21 interruption checkpoints and an unchanged second run. The installed
+app completed the conversion after a verified backup. Database integrity, record counts, worktree
+registration, local Git isolation, helper startup and the 90-second stability check passed.
+The phone updates its local cache on first launch of the matching client. Automatic releases stay off.
+Post-delivery intent verification is tracked separately in the coordinating thread.
+
+## Starting state
 
 At b32608408, the [naming plan](2026-12-12-life-naming.md#clean-break-amendment--2026-12-13)
 records 18 completed milestones. The [retirement plan](2026-12-13-legacy-retirement.md#milestones)
@@ -158,14 +170,14 @@ as acceptance criteria. Both original recovery schedules are disabled. The two p
 - [x] S5 Voice preservation · D02 D03. Blocked by: S4. Additive PR. Retirement M5–M6, B8–B11.
       Prove complete audio restoration, source maps, job separation, speaker evidence, stable order, null timings,
       binary contracts and replayed marks without rebilling. Use the Voice REST boundary.
-- [ ] S6 Joint switch · D02 D03 D04. Blocked by: S5. D23 authorizes activation after checks.
+- [x] S6 Joint switch · D02 D03 D04. Blocked by: S5. D23 authorizes activation after checks.
       One PR for naming M19 and retirement M7. Test fresh, upgrade, restore, interruption between installs,
       whole-root rollback including Git pointers, second run with zero changes, mixed-version refusal and no
       dispatch, send, spend or notification. Verify original and staged bytes separately. Remove old readers,
       temporary rehearsal and allowances only after parity. Repeat affected client, migration and permission
       proofs on the combined tree. Require repository checks, independent verdict and post-merge intent verification.
 
-## Outcome
+## Earlier stage results
 
 S4 passed on the staged candidate. The extraction windows selected three, two and zero fixture units.
 Summary, mentions and histories kept two, one and zero unread rows respectively, with no reset.
