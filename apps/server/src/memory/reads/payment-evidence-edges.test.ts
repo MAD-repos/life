@@ -525,3 +525,78 @@ describe("payment-deleted-whatsapp-account-blocked: IBAN followed by domestic ac
     });
   });
 });
+
+describe("payment-deleted-whatsapp-account-blocked: plan, gathered, edits and extra need prose", () => {
+  it("blocks and redacts unverified bank details in plan, gathered, edits, onSilence and need labels", async () => {
+    await withEnv(() => {
+      const liveRef = seedMsg("M_PLAN_LIVE", `Account ${NEW_ACCOUNT}`);
+      const card = {
+        context: `Pay supplier ([msg](life:${liveRef})).`,
+        doneSeenBy: "payment",
+        edits: [`Use ${OLD_ACCOUNT}`],
+        gathered: { text: `From chat: Kasikorn ${OLD_ACCOUNT}` },
+        needs: [
+          { kind: "link", url: "https://example.com", vendor: OLD_ACCOUNT },
+          {
+            holderLocalScript: `บัญชี ${OLD_ACCOUNT}`,
+            kind: "account",
+            number: NEW_ACCOUNT,
+          },
+        ],
+        onSilence: `Pay ${OLD_ACCOUNT}`,
+        plan: [
+          {
+            text: `Transfer to Kasikorn ${OLD_ACCOUNT}`,
+            when: `Before ${OLD_ACCOUNT}`,
+          },
+        ],
+      };
+      const sanitized = withoutUnsafePaymentDetails(card);
+      const serialized = JSON.stringify({
+        edits: sanitized.edits,
+        gathered: sanitized.gathered,
+        needs: sanitized.needs,
+        onSilence: sanitized.onSilence,
+        plan: sanitized.plan,
+      });
+      expect({
+        hasRedacted: serialized.includes("[payment details removed]"),
+        leakedAccount: serialized.includes(OLD_ACCOUNT),
+        needsRemaining: sanitized.needs.length,
+        problem: readPaymentEvidenceProblem(card),
+      }).toStrictEqual({
+        hasRedacted: true,
+        leakedAccount: false,
+        needsRemaining: 0,
+        problem: expect.stringContaining(OLD_ACCOUNT),
+      });
+    });
+  });
+});
+
+describe("payment-deleted-whatsapp-account-blocked: account bic", () => {
+  it("blocks and strips unverified numeric account numbers in account.bic while allowing real BIC codes", async () => {
+    await withEnv(() => {
+      const liveRef = seedMsg("M_BIC_LIVE", `Account ${NEW_ACCOUNT}`);
+      const bicCard = {
+        context: `Pay supplier ([msg](life:${liveRef})).`,
+        doneSeenBy: "payment",
+        needs: [{ bic: "9876543210", kind: "account", number: NEW_ACCOUNT }],
+      };
+      const validBicCard = {
+        context: `Pay supplier ([msg](life:${liveRef})).`,
+        doneSeenBy: "payment",
+        needs: [{ bic: "KASITHBK", kind: "account", number: NEW_ACCOUNT }],
+      };
+      expect({
+        bicProblem: readPaymentEvidenceProblem(bicCard),
+        bicSanitizedNeeds: withoutUnsafePaymentDetails(bicCard).needs.length,
+        validBicProblem: readPaymentEvidenceProblem(validBicCard),
+      }).toStrictEqual({
+        bicProblem: expect.stringContaining("9876543210"),
+        bicSanitizedNeeds: 0,
+        validBicProblem: undefined,
+      });
+    });
+  });
+});

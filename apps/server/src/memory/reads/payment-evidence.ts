@@ -1,6 +1,24 @@
 import { daysBefore } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
+import type {
+  PaymentCardNeed,
+  PaymentEvidenceCard,
+  PaymentQrNeed,
+  PaymentTextNeed,
+} from "../asks/payment-card-prose";
+import {
+  isAccountNeed,
+  isPaymentCard,
+  isQrNeed,
+  isTextNeed,
+  needExtraProseOf,
+  ownerProseFieldsOf,
+  sanitizeDraft,
+  sanitizeField,
+  sanitizeOptions,
+  sanitizePlanAndEdits,
+} from "../asks/payment-card-prose";
 import type { AccountCheck } from "../asks/payment-text";
 import {
   bankDetailsInTextOf,
@@ -10,7 +28,6 @@ import {
   isPureReferenceTextNeed,
   parseIbanCandidate,
   proseAccountChecksOf,
-  scanProseMatches,
 } from "../asks/payment-text";
 import { deletionsNow } from "../corrections/corrections";
 import { isDeleted } from "../corrections/deletions";
@@ -28,63 +45,6 @@ import { hasReader, sourceOf } from "../units/sources";
 // unit or observation (fail closed on missing, deleted or unreadable sources). Synchronous so inbox and matter
 // readers preserve their synchronous contracts.
 
-interface PaymentAccountNeed {
-  bank?: string;
-  holder?: string;
-  kind: "account";
-  number: string;
-}
-
-interface PaymentQrNeed {
-  kind: "qr";
-  payload?: string;
-  ref?: string;
-  source?: string;
-}
-
-interface PaymentTextNeed {
-  kind: "text";
-  label?: string;
-  text: string;
-}
-
-interface PaymentCardOption {
-  id: string;
-  label: string;
-}
-
-interface PaymentCardDraft {
-  bubbles?: readonly string[];
-  quoted?: {
-    subject?: string;
-    text?: string;
-  };
-  recent?: readonly {
-    text?: string;
-  }[];
-  subject?: string;
-  text?: string;
-  translation?: string;
-  translations?: readonly string[];
-}
-
-interface PaymentEvidenceCard {
-  ask?: string | null;
-  context?: string | null;
-  doneSeenBy?: string | null;
-  draft?: PaymentCardDraft | null;
-  needs?: readonly (
-    | PaymentAccountNeed
-    | PaymentQrNeed
-    | PaymentTextNeed
-    | { kind: string }
-  )[];
-  options?: readonly PaymentCardOption[];
-  origin?: string;
-  question?: string | null;
-  title?: string | null;
-}
-
 type LiveSource =
   | { ok: true; text: string }
   | { deleted?: true; ok: false; why: string };
@@ -101,52 +61,7 @@ interface IndexedObsSource {
   unit: string | null;
 }
 
-const REDACTED_DETAIL = "[payment details removed]";
 const RECENT_UNIT_DAYS = 7;
-
-/** Whether `card` is a payment card (explicit `doneSeenBy: "payment"` or carries an `account`, `qr` or `amount` need). */
-const isPaymentCard = (card: PaymentEvidenceCard): boolean =>
-  card.doneSeenBy === "payment" ||
-  card.needs?.some(
-    (n) => n.kind === "account" || n.kind === "qr" || n.kind === "amount"
-  ) === true;
-
-/** Non-empty prose strings carried inside a card's `draft` (body, translations, subject, bubbles, and stored `quoted`/`recent` previews). */
-const draftProseOf = (draft: PaymentCardDraft | null | undefined): string[] => {
-  if (!draft) {
-    return [];
-  }
-  return [
-    draft.text,
-    draft.translation,
-    draft.subject,
-    draft.quoted?.text,
-    draft.quoted?.subject,
-    ...(draft.bubbles ?? []),
-    ...(draft.translations ?? []),
-    ...(draft.recent ?? []).map((r) => r.text),
-  ].filter((s): s is string => typeof s === "string" && s.length > 0);
-};
-
-/** Owner-visible prose fields (including option labels, draft text/translations and extra need labels) scanned for bank details. */
-const ownerProseFieldsOf = (card: PaymentEvidenceCard): string[] => [
-  ...[card.context, card.question, card.title, card.ask].filter(
-    (s): s is string => typeof s === "string" && s.length > 0
-  ),
-  ...(card.options ?? []).map((o) => o.label),
-  ...draftProseOf(card.draft),
-  ...(card.needs ?? []).flatMap((n) => {
-    if (isAccountNeed(n)) {
-      return [n.bank, n.holder].filter(
-        (s): s is string => typeof s === "string" && s.length > 0
-      );
-    }
-    if (isQrNeed(n) && typeof n.source === "string" && n.source.length > 0) {
-      return [n.source];
-    }
-    return [];
-  }),
-];
 
 /** Account checks extracted from a `kind: "text"` need (both `label` and `text`, scoped to payment cards or explicit bank cues). */
 const textNeedChecksOf = (
@@ -503,41 +418,6 @@ const isVerifiedInLive = (
     hasAffirmativeAccountInText(r.text, detail, requiresAccountCue)
   );
 
-/** Replaces unverified IBANs and (on payment cards) 9–20 digit account runs in prose, leaving links intact. */
-const sanitizeProse = (
-  text: string,
-  shouldIncludeNumbers: boolean,
-  live: readonly Extract<LiveSource, { ok: true }>[]
-): string => {
-  const matches = scanProseMatches(text, shouldIncludeNumbers);
-  if (matches.length === 0) {
-    return text;
-  }
-  const parts: string[] = [];
-  let cursor = 0;
-  for (const m of matches) {
-    parts.push(
-      text.slice(cursor, m.start),
-      isVerifiedInLive(m.number, live, m.requiresAccountCue)
-        ? text.slice(m.start, m.end)
-        : REDACTED_DETAIL
-    );
-    cursor = m.end;
-  }
-  parts.push(text.slice(cursor));
-  return parts.join("");
-};
-
-/** Sanitizes an optional prose field if it is a string. */
-const sanitizeField = (
-  value: string | null | undefined,
-  shouldIncludeNumbers: boolean,
-  live: readonly Extract<LiveSource, { ok: true }>[]
-): string | null | undefined =>
-  typeof value === "string"
-    ? sanitizeProse(value, shouldIncludeNumbers, live)
-    : value;
-
 /** All structured and unstructured account numbers that must be backed by cited live evidence. */
 const accountsToCheckOf = (card: PaymentEvidenceCard): AccountCheck[] => [
   ...(card.needs ?? []).filter(isAccountNeed).map(
@@ -573,22 +453,9 @@ const readPaymentEvidenceProblem = (
     .find((p): p is string => p !== undefined);
 };
 
-/** Type guards for structured payment needs checked during provenance and redaction. */
-const isQrNeed = (
-  need: NonNullable<PaymentEvidenceCard["needs"]>[number]
-): need is PaymentQrNeed => need.kind === "qr";
-
-const isAccountNeed = (
-  need: NonNullable<PaymentEvidenceCard["needs"]>[number]
-): need is PaymentAccountNeed => need.kind === "account" && "number" in need;
-
-const isTextNeed = (
-  need: NonNullable<PaymentEvidenceCard["needs"]>[number]
-): need is PaymentTextNeed => need.kind === "text" && "text" in need;
-
 /** Whether a single need on a closed card stays safe to display after provenance checking. */
 const isSafeClosedNeed = (
-  need: NonNullable<PaymentEvidenceCard["needs"]>[number],
+  need: PaymentCardNeed,
   ctx: {
     citedRefs: readonly string[];
     isPayment: boolean;
@@ -609,9 +476,9 @@ const isSafeClosedNeed = (
     );
   }
   if (isAccountNeed(need)) {
-    const extraChecks = [need.bank, need.holder]
-      .filter((s): s is string => typeof s === "string" && s.length > 0)
-      .flatMap((s) => proseAccountChecksOf(s, ctx.isPayment));
+    const extraChecks = needExtraProseOf(need).flatMap((s) =>
+      proseAccountChecksOf(s, ctx.isPayment)
+    );
     return (
       accountNeedProblemOf(
         { number: need.number, requiresAccountCue: true },
@@ -628,71 +495,15 @@ const isSafeClosedNeed = (
       isVerifiedInLive(c.number, ctx.live, c.requiresAccountCue)
     );
   }
-  return true;
-};
-
-/** Sanitizes owner-visible option labels on a closed card whose payment evidence failed. */
-const sanitizeOptions = (
-  options: readonly PaymentCardOption[] | undefined,
-  shouldIncludeNumbers: boolean,
-  live: readonly Extract<LiveSource, { ok: true }>[]
-): readonly PaymentCardOption[] | undefined =>
-  options?.map((o) => ({
-    ...o,
-    label: sanitizeProse(o.label, shouldIncludeNumbers, live),
-  }));
-
-/** Sanitizes stored `quoted` preview strings on a closed card's `draft`. */
-const sanitizeQuotedDraft = <Q extends NonNullable<PaymentCardDraft["quoted"]>>(
-  quoted: Q,
-  clean: (value: string) => string
-): Q => ({
-  ...quoted,
-  ...(quoted.subject === undefined ? {} : { subject: clean(quoted.subject) }),
-  ...(quoted.text === undefined ? {} : { text: clean(quoted.text) }),
-});
-
-/** Sanitizes owner-visible prose fields on a closed card's `draft` (including stored `quoted` and `recent` previews) when payment evidence failed. */
-const sanitizeDraft = <D extends PaymentCardDraft>(
-  draft: D | null | undefined,
-  shouldIncludeNumbers: boolean,
-  live: readonly Extract<LiveSource, { ok: true }>[]
-): D | null | undefined => {
-  if (!draft) {
-    return draft;
-  }
-  const clean = (value: string): string =>
-    sanitizeProse(value, shouldIncludeNumbers, live);
-  return {
-    ...draft,
-    ...(draft.bubbles === undefined
-      ? {}
-      : { bubbles: draft.bubbles.map(clean) }),
-    ...(draft.quoted === undefined
-      ? {}
-      : { quoted: sanitizeQuotedDraft(draft.quoted, clean) }),
-    ...(draft.recent === undefined
-      ? {}
-      : {
-          recent: draft.recent.map((r) =>
-            r.text === undefined ? r : { ...r, text: clean(r.text) }
-          ),
-        }),
-    ...(draft.subject === undefined ? {} : { subject: clean(draft.subject) }),
-    ...(draft.text === undefined ? {} : { text: clean(draft.text) }),
-    ...(draft.translation === undefined
-      ? {}
-      : { translation: clean(draft.translation) }),
-    ...(draft.translations === undefined
-      ? {}
-      : { translations: draft.translations.map(clean) }),
-  };
+  return needExtraProseOf(need)
+    .flatMap((s) => proseAccountChecksOf(s, ctx.isPayment))
+    .every((c) => isVerifiedInLive(c.number, ctx.live, c.requiresAccountCue));
 };
 
 /**
  * Strips unverified payment details (`account`, `qr`, bank `text` needs and unverified prose account numbers across
- * `context`, `question`, `title`, `ask`, `draft` and `options[].label`) from a closed card whose source was deleted or cannot
- * be verified, preserving the card and its historical outcome.
+ * `context`, `question`, `title`, `ask`, `plan`, `gathered`, `edits`, `onSilence`, `draft` and `options[].label`)
+ * from a closed card whose source was deleted or cannot be verified, preserving the card and its historical outcome.
  */
 const withoutUnsafePaymentDetails = <T extends PaymentEvidenceCard>(
   card: T
@@ -707,18 +518,21 @@ const withoutUnsafePaymentDetails = <T extends PaymentEvidenceCard>(
     .map((ref) => resolve(ref))
     .filter((r): r is Extract<LiveSource, { ok: true }> => r.ok);
   const isPayment = isPaymentCard(card);
+  const isVerified = (number: string, requiresAccountCue: boolean): boolean =>
+    isVerifiedInLive(number, live, requiresAccountCue);
   const needCtx = { citedRefs, isPayment, live, resolve };
   return {
     ...card,
+    ...sanitizePlanAndEdits(card, isPayment, isVerified),
     ...(card.ask === undefined
       ? {}
-      : { ask: sanitizeField(card.ask, isPayment, live) }),
+      : { ask: sanitizeField(card.ask, isPayment, isVerified) }),
     ...(card.context === undefined
       ? {}
-      : { context: sanitizeField(card.context, isPayment, live) }),
+      : { context: sanitizeField(card.context, isPayment, isVerified) }),
     ...(card.draft === undefined
       ? {}
-      : { draft: sanitizeDraft(card.draft, isPayment, live) }),
+      : { draft: sanitizeDraft(card.draft, isPayment, isVerified) }),
     ...(card.needs === undefined
       ? {}
       : {
@@ -726,15 +540,15 @@ const withoutUnsafePaymentDetails = <T extends PaymentEvidenceCard>(
         }),
     ...(card.options === undefined
       ? {}
-      : { options: sanitizeOptions(card.options, isPayment, live) }),
+      : { options: sanitizeOptions(card.options, isPayment, isVerified) }),
     ...(card.question === undefined
       ? {}
-      : { question: sanitizeField(card.question, isPayment, live) }),
+      : { question: sanitizeField(card.question, isPayment, isVerified) }),
     ...(card.title === undefined
       ? {}
-      : { title: sanitizeField(card.title, isPayment, live) }),
+      : { title: sanitizeField(card.title, isPayment, isVerified) }),
   };
 };
 
-export type { PaymentEvidenceCard };
+export type { PaymentEvidenceCard } from "../asks/payment-card-prose";
 export { readPaymentEvidenceProblem, withoutUnsafePaymentDetails };
