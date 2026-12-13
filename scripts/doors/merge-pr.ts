@@ -56,7 +56,8 @@ const field = (name: string, val: string): RegExp =>
 
 const TRACKED = field("Tracked (?:debt )?issues", "");
 const INLINE_CODE = /`[^`]*`/gu;
-const ISSUE_REF = /#(?<capture1>\d+)\b/gu;
+const ISSUE_REF =
+  /(?:#|https:\/\/github\.com\/eric-edouard\/life\/issues\/)(?<capture1>\d+)\b/giu;
 const PARENT_EPIC = /\b(?:Part of|Epic):?\s+#(?<capture1>\d+)\b/giu;
 const CLOSING_REF =
   /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:[\w.-]+\/[\w.-]+#|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/|#)(?<capture1>\d+)\b/giu;
@@ -122,8 +123,8 @@ const checkDeferrals = (
     const heading = HEADING.test(entry.text)
       ? DEFERRAL_HEADING.exec(entry.text)
       : null;
-    if (HEADING.test(entry.text)) {
-      deferralHeading = Boolean(heading);
+    if (TRACKED.test(entry.text) || HEADING.test(entry.text)) {
+      deferralHeading = TRACKED.test(entry.text) || Boolean(heading);
     }
     if (heading && !heading[1]?.trim()) {
       continue;

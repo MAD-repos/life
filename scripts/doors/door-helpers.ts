@@ -180,7 +180,7 @@ const RESULT_CLEAR = /^clear$/iu;
 const ANGLE_BRACKET = /[<>]/u;
 // Positive attestations only. Detailed command output belongs outside the review fields.
 const BLOCKING_FINDING =
-  /^\s*(?:(?:[-*+]|\d+\.)\s+|#{2,6}\s+)?(?:\*\*|\[)*P[0-2]\b/iu;
+  /\[P[0-2]\]|^\s*(?:(?:[-*+]|\d+\.)\s+|#{2,6}\s+)?(?:\[ \]\s+)?(?:\*\*|\[)*P[0-2]\b/iu;
 const PARAGRAPH_BREAK = /\n[ \t]*\n/u;
 const TRAILER_LINE = /^(?<key>[A-Za-z][A-Za-z0-9-]*):[ \t]*(?<value>.*)$/u;
 const BUILDER_TRAILER_KEY = /^Agent-(?:Thread|Session)$/iu;
@@ -392,7 +392,7 @@ const fieldErrorsOf = (
 
 export const reviewStatusOf = (
   body: string
-): "ambiguous" | "legacy" | "no review" | "reported clear" | "not clear" => {
+): "ambiguous" | "legacy" | "no review" | "review: clear" | "not clear" => {
   const { lines, hasOpenFence } = parseMarkdown(body);
   const section = reviewSectionOf(lines);
   if (hasOpenFence || section.count > 1) {
@@ -405,9 +405,10 @@ export const reviewStatusOf = (
     return "no review";
   }
   const { values, duplicates } = extractReviewFields(section.lines);
-  return fieldErrorsOf(duplicates, values).length === 0 &&
+  return section.lines.every(({ text }) => !BLOCKING_FINDING.test(text)) &&
+    fieldErrorsOf(duplicates, values).length === 0 &&
     values.get("Result") === "clear"
-    ? "reported clear"
+    ? "review: clear"
     : "not clear";
 };
 

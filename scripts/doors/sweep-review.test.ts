@@ -39,7 +39,15 @@ describe("review handoff", () => {
   it("reads only the review result even when a smoke test reports clear", () => {
     const body = BASE_PR.body.replace("Result: clear", "Result: blocked");
     expect(reviewStatusOf(`Result: clear\n${body}`)).toBe("not clear");
-    expect(reviewStatusOf(BASE_PR.body)).toBe("reported clear");
+    expect(
+      reviewStatusOf(
+        BASE_PR.body.replace(
+          "Result: clear",
+          "Result: clear\n- [P1] unresolved"
+        )
+      )
+    ).toBe("not clear");
+    expect(reviewStatusOf(BASE_PR.body)).toBe("review: clear");
   });
   it("reports focused review fields and ignores fenced or outside examples", () => {
     const summary = reviewSummaryOf(BASE_PR, "tree", false);

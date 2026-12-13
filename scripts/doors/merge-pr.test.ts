@@ -395,16 +395,27 @@ describe("affirmative review evidence", () => {
         })
       ).join()
     ).toContain("incomplete");
-    for (const severity of ["- [P1] Release loses data", "P2 failure"]) {
+    for (const severity of [
+      "- [P1] Release loses data",
+      "P2 failure",
+      "Follow-up: [P1] data loss",
+      "- [ ] [P1] broken",
+    ]) {
       expect(check(validBody("", {}, severity)).join()).toContain(
         "unresolved blocking finding"
       );
     }
-    expect(
-      check(validBody("", {}, "Tracked issues: #7001"), {
-        isOpenIssue: () => false,
-      }).join()
-    ).toContain("not an open issue");
+    for (const tracker of [
+      "#7001",
+      "https://github.com/eric-edouard/life/issues/7001",
+      "\n- #7001",
+    ]) {
+      expect(
+        check(validBody("", {}, `Tracked issues: ${tracker}`), {
+          isOpenIssue: () => false,
+        }).join()
+      ).toContain("not an open issue");
+    }
   });
 
   it("recognizes encoded T3 delegate IDs and prevents reuse of the same session", () => {
