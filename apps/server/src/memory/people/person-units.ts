@@ -454,7 +454,7 @@ const readLiveTitleAt = (
     s.messaging?.hasLiveOnlyChatName === true &&
     (isHistoricalCutoff || visible.id !== c.last.id)
   ) {
-    return indexedTitle ?? "";
+    return "";
   }
   if (
     visible.id === c.last.id &&
@@ -677,8 +677,19 @@ export function readChatsTitled(
 ): TitledChat[] {
   const beforeDay =
     o?.before === undefined ? "" : localDate(o.before.toISOString());
+  const isHistoricalCutoff =
+    o?.isHistoricalBefore ??
+    (o?.before !== undefined && o.before.getTime() < clock().getTime());
+  const liveOnlySources = new Set<string>(
+    (o?.liveSources ?? [])
+      .filter((s) => s.messaging?.hasLiveOnlyChatName === true)
+      .map((s) => s.name)
+  );
+  const indexedSources = isHistoricalCutoff
+    ? sources.filter((s) => !liveOnlySources.has(s))
+    : sources;
   const indexedTitles = new Map<string, string>();
-  const indexed = readIndexedTitled(title, sources, {
+  const indexed = readIndexedTitled(title, indexedSources, {
     before: o?.before,
     beforeDay,
     chat,

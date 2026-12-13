@@ -332,11 +332,11 @@ const titledPageEventsOf = (
     if (!liveOnly.has(e.source)) {
       return e;
     }
-    const resolved = titles.get(`${e.source}\0${e.chat}`);
-    if (resolved !== undefined) {
-      return { ...e, chatName: resolved };
+    if (isHistorical) {
+      return { ...e, chatName: undefined };
     }
-    return isHistorical ? { ...e, chatName: undefined } : e;
+    const resolved = titles.get(`${e.source}\0${e.chat}`);
+    return resolved === undefined ? e : { ...e, chatName: resolved };
   });
 };
 

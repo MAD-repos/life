@@ -424,14 +424,11 @@ const makeImessageRenameFixture = (
   for (const e of liveEvents) {
     liveImsg.add(e.chat, { at: e.at, id: e.id });
   }
-  return {
-    indexed: [base],
-    liveDesc: sendableDescriptor("imessage", "iMessage", [chat], {
-      ...liveImsg.reads,
-      hasLiveOnlyChatName: true,
-    }),
-    liveEvents,
-  };
+  const liveDesc = sendableDescriptor("imessage", "iMessage", [chat], {
+    ...liveImsg.reads,
+    hasLiveOnlyChatName: true,
+  });
+  return { indexed: [base], liveDesc, liveEvents };
 };
 
 const withDeletions = async (
@@ -587,11 +584,11 @@ describe("titled chat tied-timestamp and sticker-gap live pagination (babysit-20
 });
 
 describe("titled chat iMessage live-only cutoff titles (babysit-2026-12-09-titled-chat-live-discovery)", () => {
-  it("suppresses live-only future iMessage display_name in headers and body, with or without a later message", async () => {
-    const { indexed, liveDesc, liveEvents } = makeImessageRenameFixture();
+  it("suppresses backfilled post-rename iMessage titles across cutoff and falls back to chat id on explicit chat reads", async () => {
+    const { liveDesc, liveEvents } = makeImessageRenameFixture();
     const sources = { imessage: sourceOver(liveEvents) };
     await withIndexed(
-      indexed,
+      liveEvents.slice(0, 1),
       async () => {
         const futurePage =
           (await readChatsPage(
@@ -600,14 +597,15 @@ describe("titled chat iMessage live-only cutoff titles (babysit-2026-12-09-title
             [liveDesc]
           )) ?? "";
         expect(futurePage).not.toContain("imsg-grp-1");
-        const oldPage =
+        const byChat =
           (await readChatsPage(
-            { before: "2026-12-09T12:00:00.000Z", who: "Old iMsg" },
+            { before: "2026-12-09T12:00:00.000Z", chat: "imsg-grp-1" },
             sources,
             [liveDesc]
           )) ?? "";
-        expect(oldPage).toContain('imessage imsg-grp-1 "Old iMsg"');
-        expect(oldPage).not.toContain("Future iMsg");
+        expect(byChat).toContain("## imsg-grp-1 (imessage, chat imsg-grp-1)");
+        expect(byChat).toContain("[id im-1]");
+        expect(byChat).not.toContain("Future iMsg");
       },
       AFTER_DEC9_ISO
     );
@@ -660,14 +658,14 @@ describe("titled chat iMessage quiet rename and live advancing clock (babysit-20
             [liveDesc]
           )) ?? "";
         expect(futurePage).not.toContain("imsg-quiet");
-        const oldPage =
+        const byChat =
           (await readChatsPage(
-            { before: "2026-12-09T12:00:00.000Z", who: "Old iMsg" },
+            { before: "2026-12-09T12:00:00.000Z", chat: "imsg-quiet" },
             sources,
             [liveDesc]
           )) ?? "";
-        expect(oldPage).toContain('imessage imsg-quiet "Old iMsg"');
-        expect(oldPage).not.toContain("Future iMsg");
+        expect(byChat).toContain("## imsg-quiet (imessage, chat imsg-quiet)");
+        expect(byChat).not.toContain("Future iMsg");
       },
       AFTER_DEC9_ISO
     );
