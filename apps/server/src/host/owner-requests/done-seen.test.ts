@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { appendFileSync, rmSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { clock, DAY, iso } from "../../core/clock";
 import { setSettings } from "../../core/settings";
 import type { EventChannel } from "../../events/event-channels";
@@ -31,6 +32,8 @@ import { openById } from "../../memory/reads/open-by-id";
 import { localDate } from "../../memory/time/zone-store";
 import type { Payment } from "../../payments/contract";
 import { money } from "../../payments/money";
+import { openWhatsapp } from "../../sources/archive/archive-store";
+import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { answerWithResult } from "./answer-result";
 import { lookForDone, lookForPaymentsDone, readSeenDone } from "./done-seen";
@@ -53,9 +56,41 @@ const OPTIONS = [
   { id: "paid", label: "I've paid", looks: true },
   { id: "drop", label: "Drop it" },
 ];
+const WA_CHAT = "155@s.whatsapp.net";
+const WA_REF: string = `msg:whatsapp|whatsapp:${WA_CHAT}/M1`;
+const qrOf = (amount: string): string =>
+  `00020101021229370016A000000677${"01011101130066"}812345678530376454${String(amount.length).padStart(2, "0")}${amount}5802TH`;
+const QR_SAME: string = qrOf("4500.00");
+const QR_OTHER: string = qrOf("4800.50");
+const removeWhatsappArchive = async (): Promise<void> => {
+  const base = archiveDb("whatsapp");
+  await Promise.all(
+    ["", "-wal", "-shm"].map((s) => rm(`${base}${s}`, { force: true }))
+  );
+};
+const seedPaymentSource = async (): Promise<void> => {
+  await removeWhatsappArchive();
+  const db = openWhatsapp(ARCHIVE);
+  try {
+    db.run(
+      "insert into messages (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt) values ('M1', ?, 'Blue Reef', ?, 'Blue Reef', 0, '2026-10-14T08:00:00.000Z', 0, ?, '', '2026-10-14T08:00:01.000Z'), ('M2', ?, 'Blue Reef', ?, 'Blue Reef', 0, '2026-10-14T08:01:00.000Z', 0, ?, '', '2026-10-14T08:01:01.000Z')",
+      [
+        WA_CHAT,
+        WA_CHAT,
+        `Blue Reef Test Co. account 012-3-45678-9\n${QR_SAME}`,
+        WA_CHAT,
+        WA_CHAT,
+        `Blue Reef Test Co. updated QR\n${QR_OTHER}`,
+      ]
+    );
+  } finally {
+    db.close();
+  }
+};
+
 const transfer = (over = {}) =>
   submitOwnerRequest("planner", {
-    context: "A made-up reason to ask.",
+    context: `Deposit details from [Blue Reef's WhatsApp](life:${WA_REF}).`,
     deadline: new Date(Date.now() + 2 * DAY).toISOString(),
     doneSeenBy: "payment",
     needs: NEEDS,
@@ -86,7 +121,8 @@ let listed: ReturnType<typeof spyOn>;
 
 beforeEach(async () => {
   rmSync(OWNER_REQUESTS, { force: true });
-  setSettings({ payments: { backend: "money" } });
+  await seedPaymentSource();
+  setSettings({ payments: { backend: "money" }, sources: ["whatsapp"] });
   booked = [];
   reads = spyOn(money, "between").mockImplementation(() =>
     Promise.resolve(booked)
@@ -116,7 +152,10 @@ afterEach(() => {
   listed.mockRestore();
   setSettings({ payments: null });
 });
-afterAll(() => rmSync(OWNER_REQUESTS, { force: true }));
+afterAll(async () => {
+  rmSync(OWNER_REQUESTS, { force: true });
+  await removeWhatsappArchive();
+});
 
 /** His answer through `answer_request_for_owner`, with every step it reports. */
 const answer = async (ref: string, options: string[], note?: string) => {
@@ -702,13 +741,14 @@ test("a payment's text for waits is its merchant, category and note, the empty o
 });
 
 test("qr-other-amount-not-watched: a PromptPay code asking another amount than the card's is shown so and never watched", async () => {
-  const code = (amount: string) => ({
+  const code = (payload: string, msgId: string) => ({
     kind: "qr",
-    payload: `00020101021229370016A00000067701011101130066812345678530376454${String(amount.length).padStart(2, "0")}${amount}5802TH`,
+    payload,
+    ref: `msg:whatsapp|whatsapp:${WA_CHAT}/${msgId}`,
     source: "their WhatsApp of Tue",
   });
-  const same = await transfer({ needs: [...NEEDS, code("4500.00")] });
-  const other = await transfer({ needs: [...NEEDS, code("4800.50")] });
+  const same = await transfer({ needs: [...NEEDS, code(QR_SAME, "M1")] });
+  const other = await transfer({ needs: [...NEEDS, code(QR_OTHER, "M2")] });
   const cardOf = (id: string) =>
     agentQuestionsNow().find((d) => d.id === id) as NonNullable<
       ReturnType<typeof agentQuestionsNow>[number]

@@ -11,7 +11,10 @@ import {
   isSameAsker,
   isSameChat,
 } from "./draft-contest";
-import { deliveryOf, deliveryTransitionsOf } from "./owner-request-delivery";
+import {
+  deliveryTransitionsOf,
+  isVisibleToOwner,
+} from "./owner-request-delivery";
 import {
   readRequestClosureEvents,
   readSubmittedRequestIdsForRefs,
@@ -385,7 +388,7 @@ export function withSupersededOf<D extends SubmittedRequestForOwner>(
         isSameAsker(x, d) &&
         x.state !== "waiting" &&
         x.state !== "withdrawn" &&
-        deliveryOf(x, now).state === "delivered" &&
+        isVisibleToOwner(x, now) &&
         ((d.matter !== undefined && x.matter === d.matter) ||
           (isOnMatter(d.subject) && x.subject === d.subject) ||
           isSameChat(x, d))

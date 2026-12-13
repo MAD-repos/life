@@ -44,7 +44,7 @@ import type { MoveEnded } from "../../memory/matters/move-ended";
 import { shownMoveEndsOf } from "../../memory/matters/move-ended";
 import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
 import { rateOffersOf } from "../../memory/owner-requests/owner-request-after-answer";
-import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
+import { isVisibleToOwner } from "../../memory/owner-requests/owner-request-delivery";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import { LIFE_OWNER_REQUESTS } from "../../memory/owner-requests/requests-for-owner";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
@@ -60,6 +60,10 @@ import {
   isInboxRequestForOwner,
   openingPartOf,
 } from "../../memory/reads/opening-part";
+import {
+  readPaymentEvidenceProblem,
+  withoutUnsafePaymentDetails,
+} from "../../memory/reads/payment-evidence";
 import { shownCardOf, threadEntryRefOf } from "../../memory/refs/refs";
 import { dayNow, readEventZone } from "../../memory/time/zone-store";
 import type { Correction } from "../../records/correction";
@@ -67,6 +71,7 @@ import { answerIconOf } from "../../wire/answer-icon";
 import { undoOf } from "./answer-undo";
 import {
   answerVersionOf,
+  isSafePaymentCard,
   readOpenRequests,
   requestWithEventZones,
   unchangedOf,
@@ -269,9 +274,10 @@ const closedCardOf = (
   d: SubmittedRequestForOwner,
   { access, offers, people }: ClosedCardReads
 ) => {
+  const safe = withoutUnsafePaymentDetails(d);
   const card = withNetworkIdentity(
     requestWithEventZones({
-      ...agentQuestionCheckOf(d, access, settings().payments?.payWith),
+      ...agentQuestionCheckOf(safe, access, settings().payments?.payWith),
       confirm: [],
     }),
     new Map(),
@@ -343,17 +349,19 @@ export async function readLifeConversation(
   const all = agentQuestionsNow(now);
   const offers = rateOffersOf(all);
   // An ending check shows on its matter's page, never in the thread or its count (`isInboxRequestForOwner`).
-  const allOpen = await readOpenRequests();
+  const allOpen = (await readOpenRequests()).filter(isSafePaymentCard);
   const open = new Map(
     allOpen.filter(isInboxRequestForOwner).map((c) => [c.ref, c])
   );
   // Every card still open belongs to the first page, however old: what waits on him is never a page away.
+  // Filter unsafe open payment cards before splitting `open` vs `closed` so withheld cards never reappear via `closedCardOf`.
   const cards = all.filter(
     (d) =>
       (open.has(d.id) ? !o.before : d.at >= from) &&
       d.at < to &&
-      deliveryOf(d, now).state === "delivered" &&
-      !gone.has(d.id)
+      isVisibleToOwner(d, now) &&
+      !gone.has(d.id) &&
+      !(d.state === "open" && readPaymentEvidenceProblem(d) !== undefined)
   );
   const running = readAgentServiceStore(
     (db) =>

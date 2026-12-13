@@ -6,6 +6,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { clock } from "../../core/clock";
@@ -16,8 +17,12 @@ import { openWritable } from "../../core/sqlite";
 import { Correction } from "../../records/correction";
 import type { Episode } from "../../records/episode";
 import type { SourceEvent } from "../../records/source";
-import { matrixArchive } from "../../sources/archive/archive-store";
 import {
+  matrixArchive,
+  openWhatsapp,
+} from "../../sources/archive/archive-store";
+import {
+  ARCHIVE,
   archiveDb,
   readArchivedMessageAt,
 } from "../../sources/archive/archived";
@@ -316,6 +321,33 @@ it("fetch prints a miss as before", async () => {
   );
 });
 
+const seedQrWaRow = (): void => {
+  const wa = openWhatsapp(ARCHIVE);
+  try {
+    wa.run(
+      "insert into messages (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt) values ('QR1', '155@s.whatsapp.net', 'Reef', '155@s.whatsapp.net', 'Reef', 0, '2026-10-14T08:00:00.000Z', 0, 'PromptPay QR attached', '', '2026-10-14T08:00:01.000Z')"
+    );
+  } finally {
+    wa.close();
+  }
+};
+
+const withLiveQrMessage = async (body: () => Promise<void>): Promise<void> => {
+  const prevSources = readSettings().sources;
+  seedQrWaRow();
+  setSettings({ sources: [...new Set([...prevSources, "whatsapp" as const])] });
+  try {
+    await body();
+  } finally {
+    setSettings({ sources: prevSources });
+    const waBase = archiveDb("whatsapp");
+    await Promise.all([
+      ...["", "-wal", "-shm"].map((s) => rm(`${waBase}${s}`, { force: true })),
+      rm(OWNER_REQUESTS, { force: true }),
+    ]);
+  }
+};
+
 it("a card's context is required Markdown, at most 20,000 characters, and its life: links must open", async () => {
   rmSync(OWNER_REQUESTS, { force: true });
   const now = new Date("2026-11-18T09:00:00.000Z");
@@ -352,7 +384,7 @@ it("a card's context is required Markdown, at most 20,000 characters, and its li
     now
   );
   expect(asked.id).toStartWith("dec_");
-  // A QR's message ref must open too; one that opens is kept for his card's source chip.
+  // A QR's message ref must open and resolve to live evidence; non-evidence refs are refused, live messages pass.
   const qr = (ref: string) => ({
     ...ask("Reef sent the code."),
     needs: [{ kind: "qr", ref, source: "Reef's WhatsApp of Tue" }],
@@ -360,10 +392,15 @@ it("a card's context is required Markdown, at most 20,000 characters, and its li
   await expect(
     submitOwnerRequest("planner", qr("unit_0000000000ff"), now)
   ).rejects.toThrow("the qr need's `ref` unit_0000000000ff opens nothing");
-  expect(
-    (await submitOwnerRequest("planner", qr("ask/draft"), now)).id
-  ).toStartWith("dec_");
-  rmSync(OWNER_REQUESTS, { force: true });
+  await expect(
+    submitOwnerRequest("planner", qr("ask/draft"), now)
+  ).rejects.toThrow("is not a message, file, unit or observation ref");
+  await withLiveQrMessage(async () => {
+    const liveQr = qr("msg:whatsapp|whatsapp:155@s.whatsapp.net/QR1");
+    expect((await submitOwnerRequest("planner", liveQr, now)).id).toStartWith(
+      "dec_"
+    );
+  });
 });
 
 /** The archive of a comment an issue of `o/r` got, as the copier left it: GitHub's own dates, without milliseconds. */

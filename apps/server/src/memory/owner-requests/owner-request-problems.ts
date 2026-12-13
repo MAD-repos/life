@@ -8,6 +8,7 @@ import { sourcesOfMatter } from "../../records/matter-event";
 import { isLifeActIcon } from "../../wire/answer-icon";
 import type { StoredDraft } from "../asks/draft";
 import { accessOf, eventOf, NEED_KINDS, payeeNamesOf } from "../asks/needs";
+import { isBankTextNeed } from "../asks/payment-text";
 import { effectOf, instructionsFor, modeOf } from "../ledger/instructions";
 import { sourceVersionsOfMatter } from "../matters/matter-delivery";
 import { matterSubjectOf } from "../matters/matter-filter";
@@ -304,6 +305,11 @@ function lookProblemOf(
 
 /** What breaks a payment card's rules (`doneSeenBy: "payment"`, `fetch("ask/payment")`); false when nothing does. */
 function paymentProblemOf(ask: z.infer<typeof Ask>) {
+  const isPayment =
+    ask.doneSeenBy === "payment" ||
+    ask.needs?.some(
+      (n) => n.kind === "amount" || n.kind === "account" || n.kind === "qr"
+    ) === true;
   return (
     (ask.doneSeenBy === "payment" &&
       ask.needs?.filter((n) => n.kind === "amount").length !== 1 &&
@@ -312,6 +318,11 @@ function paymentProblemOf(ask: z.infer<typeof Ask>) {
       (n) => n.kind === "account" && n.holderLocalScript && !n.holder
     ) &&
       'an `account`\'s `holderLocalScript` goes with its `holder`, the name his card shows (fetch("ask/account"))') ||
+    (ask.needs?.some((n) => n.kind === "qr" && !n.ref) &&
+      'every `qr` need must cite its source message or file in `ref` (fetch("ask/qr"))') ||
+    (isPayment &&
+      ask.needs?.some((n) => n.kind === "text" && isBankTextNeed(n)) &&
+      'bank or account details go in an `account` need, never `text` (fetch("ask/account"))') ||
     (ask.doneSeenBy === "payment" &&
       payeeNamesOf(ask.needs).length === 0 &&
       '`doneSeenBy: "payment"` needs the payee\'s name as the bank shows it: the `account`\'s `holder` or the `link`\'s `vendor` (fetch("ask/payment"))')

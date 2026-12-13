@@ -21,6 +21,44 @@ import {
 /** How long an agent's card waits for the gate before it counts as delivered all the same: the agent service off or failing, never a slow tick (the gate reads a whole burst at once). */
 const PENDING_FOR = 10 * MIN;
 
+/** Whether a held card stays visible in his inbox and thread while its push waits out a bad moment. */
+const isVisibleWhileHeld = (
+  d: Pick<SubmittedRequestForOwner, "delivered">
+): boolean => {
+  const l = d.delivered;
+  const r = l?.readings;
+  return (
+    l?.verdict === "hold" &&
+    l.rules?.length === 1 &&
+    l.rules[0] === "bad moment" &&
+    r?.urgency === "high" &&
+    r.importance === "high" &&
+    r.canActNow === true &&
+    r.evidence === "strong" &&
+    r.sensitive !== true
+  );
+};
+
+const holdDeliveryOf = (
+  d: Pick<SubmittedRequestForOwner, "delivered">,
+  until: string | undefined,
+  now: Date
+):
+  | { silent?: true; state: "delivered" }
+  | { state: "held"; until: string; visibleInInbox?: true }
+  | { state: "pending"; visibleInInbox?: true } => {
+  const visible = isVisibleWhileHeld(d)
+    ? ({ visibleInInbox: true } as const)
+    : {};
+  const hasUntil = until !== undefined && until.length > 0;
+  if (hasUntil && Date.parse(until) > now.getTime()) {
+    return { state: "held", until, ...visible };
+  }
+  return hasUntil && now.getTime() - Date.parse(until) < PENDING_FOR
+    ? { state: "pending", ...visible }
+    : { silent: true, state: "delivered" };
+};
+
 /** Clock boundaries that can change this card's delivery without another ledger line. */
 export function deliveryTransitionsOf(
   d: Pick<SubmittedRequestForOwner, "agent" | "ask" | "at" | "delivered">
@@ -41,9 +79,9 @@ export function deliveryOf(
   now = clock()
 ):
   | { silent?: true; state: "delivered" }
-  | { state: "held"; until: string }
+  | { state: "held"; until: string; visibleInInbox?: true }
   | { note?: string; state: "sent_back" }
-  | { state: "pending" } {
+  | { state: "pending"; visibleInInbox?: true } {
   const l = d.delivered;
   if (!l) {
     // An agent's card ungated past `PENDING_FOR` (the agent service off, its tick failing): delivered with no push, so no card
@@ -55,16 +93,11 @@ export function deliveryOf(
       ? { state: "pending" }
       : { silent: true, state: "delivered" };
   }
-  if (l.verdict === "hold" && l.until && Date.parse(l.until) > now.getTime()) {
-    return { state: "held", until: l.until };
-  }
   // A hold ended ("not now", `quiet`, `batch`, a reply hour, a bad moment): the gate looks at the moment again (in code,
   // on its readings) before it pushes, never a push while he still sleeps; not read again by `PENDING_FOR` after it
   // ended (the agent service off), delivered with no push, like an ungated card.
   if (l.verdict === "hold") {
-    return l.until && now.getTime() - Date.parse(l.until) < PENDING_FOR
-      ? { state: "pending" }
-      : { silent: true, state: "delivered" };
+    return holdDeliveryOf(d, l.until, now);
   }
   if (l.verdict === "send_back") {
     return { state: "sent_back", ...(l.note ? { note: l.note } : {}) };
@@ -72,15 +105,36 @@ export function deliveryOf(
   return { state: "delivered", ...(l.silent ? { silent: true } : {}) };
 }
 
+/** Whether card `d` is visible to him now in his inbox and thread (delivered, or an actionable urgent card waiting out a bad moment or its pending reassessment for its push). */
+export const isVisibleToOwner = (
+  d: Pick<SubmittedRequestForOwner, "agent" | "ask" | "at" | "delivered">,
+  now: Date = clock()
+): boolean => {
+  const state = deliveryOf(d, now);
+  return (
+    state.state === "delivered" ||
+    ((state.state === "held" || state.state === "pending") &&
+      state.visibleInInbox === true)
+  );
+};
+
 /**
- * When card `d` came into his thread and lists (`deliveryOf` became `delivered`): the gate's verdict, past `PENDING_FOR`
- * after a hold ended or an agent's card went ungated, else when it was asked; null while it is not delivered.
+ * When card `d` came into his thread and lists (`deliveryOf` became `delivered`, or `held`/`pending` with `visibleInInbox`):
+ * the gate's verdict, past `PENDING_FOR` after a hold ended or an agent's card went ungated, else when it was asked;
+ * null while it is not visible.
  */
 export function deliveredAtOf(
   d: Pick<SubmittedRequestForOwner, "agent" | "ask" | "at" | "delivered">,
   now = clock()
 ) {
-  if (deliveryOf(d, now).state !== "delivered") {
+  const state = deliveryOf(d, now);
+  if (
+    !(
+      state.state === "delivered" ||
+      ((state.state === "held" || state.state === "pending") &&
+        state.visibleInInbox)
+    )
+  ) {
     return null;
   }
   const after = (at: string) =>
@@ -88,6 +142,9 @@ export function deliveredAtOf(
   const l = d.delivered;
   if (!l) {
     return d.agent && d.ask ? after(d.at) : d.at;
+  }
+  if (state.state === "held" || state.state === "pending") {
+    return l.at;
   }
   return l.verdict === "hold" && l.until ? after(l.until) : l.at;
 }

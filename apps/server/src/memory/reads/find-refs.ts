@@ -45,6 +45,7 @@ import {
   readySources,
   tables,
 } from "../units/sources";
+import { readPaymentEvidenceProblem } from "./payment-evidence";
 import type { AppointmentReads, AppointmentSheet } from "./read-appointments";
 import { readAppointmentSheet } from "./read-appointments";
 
@@ -437,19 +438,20 @@ export function contextProblemOf(context: string, reads: SharedReads) {
   );
 }
 
-/** Why a card can't be asked for its refs: its `context`'s (`contextProblemOf`), then its needs' (a QR's message); none when all open. */
+/** Why a card can't be asked for its refs: its `context`'s (`contextProblemOf`), its needs' (a QR's message), and live payment provenance; none when all pass. */
 export async function readRequestRefsProblem(
   ask: { context: string; needs?: RequestNeed[] },
   reads: SharedReads
 ) {
   return (
     (await contextProblemOf(ask.context, reads)) ??
-    readRefsProblem(
+    (await readRefsProblem(
       needRefsOf(ask.needs),
       reads,
       (ref) => `the qr need's \`ref\` ${ref}`,
       "a QR's `ref`"
-    )
+    )) ??
+    readPaymentEvidenceProblem(ask)
   );
 }
 

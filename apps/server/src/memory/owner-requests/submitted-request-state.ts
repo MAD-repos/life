@@ -330,9 +330,12 @@ export const stateOf = (
   if (d.withdrawn) {
     return "withdrawn";
   }
-  const delivery = deliveryOf(d, now).state;
-  if (delivery === "held" || delivery === "sent_back") {
-    return delivery;
+  const delivery = deliveryOf(d, now);
+  if (
+    delivery.state === "sent_back" ||
+    (delivery.state === "held" && !delivery.visibleInInbox)
+  ) {
+    return delivery.state;
   }
   // Past its deadline it stays his to answer (his ruling of 7 Dec 2026): only its asker takes its silence (`askerStateOf`).
   return "open";

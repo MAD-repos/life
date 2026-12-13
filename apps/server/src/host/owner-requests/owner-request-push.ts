@@ -18,6 +18,7 @@ import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-ev
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPeople } from "../../memory/people/read-people";
 import { requestSubjectOf } from "../../memory/people/voice-guesses";
+import { readPaymentEvidenceProblem } from "../../memory/reads/payment-evidence";
 import { chatRefOf } from "../../memory/refs/refs";
 import { isLocked } from "../../memory/store/memory-lock";
 import { CORRECTIONS, MEMORY } from "../../memory/store/memory-paths";
@@ -77,15 +78,16 @@ const isSeen = (c: Open, seen: Seen["seen"]) =>
   c.pushId in seen || subjectIdOf(c) in seen;
 
 /**
- * The open cards the gate has not read yet (`pending`), those it delivered never to push (`silent`, a sensitive
- * subject), and each one's asking agent's project (`projects`), which his instructions on it hold on as at its gate.
+ * The open cards not yet delivered (`pending` or `held`, including visible-while-held cards waiting out a bad moment),
+ * those delivered never to push (`silent`, a sensitive subject), and each one's asking agent's project (`projects`),
+ * which his instructions on it hold on as at its gate.
  */
 function gateStatesOf(now: Date) {
   const open = agentQuestionsNow(now).filter((d) => d.state === "open");
   const states = open.map((d) => [d.id, deliveryOf(d, now)] as const);
   return {
-    pending: new Set(
-      states.flatMap(([id, x]) => (x.state === "pending" ? [id] : []))
+    notDelivered: new Set(
+      states.flatMap(([id, x]) => (x.state === "delivered" ? [] : [id]))
     ),
     projects: new Map(
       open.flatMap((d) => (d.project ? [[d.id, d.project] as const] : []))
@@ -254,19 +256,24 @@ async function pushInOrder(pushes: CardPush[]) {
 
 /** Pushes what is new in his inbox. */
 export async function pushNewRequestsForOwner(now = clock()) {
-  // A card the gate has not read yet is neither seen nor pushed: it pushes once delivered.
-  const { pending } = gateStatesOf(now);
+  // A card the gate has not delivered yet (`pending` or `held`) is neither seen nor pushed: it pushes once delivered.
+  const { notDelivered } = gateStatesOf(now);
   const open = (await readInboxRequestsForOwner()).filter(
-    (c) => !pending.has(c.ref)
+    (c) => !notDelivered.has(c.ref)
   );
   await pushNew(open, true, now);
 }
 
 /** Pushes the new open requests alone, from the requests' lines: no `readRequestsForOwner`, for while a run holds the memory lock. */
-const pushNewSubmittedRequests = () =>
+const pushNewSubmittedRequests = (now = clock()) =>
   pushNew(
-    agentQuestionsNow()
-      .filter((d) => d.state === "open" && deliveryOf(d).state !== "pending")
+    agentQuestionsNow(now)
+      .filter(
+        (d) =>
+          d.state === "open" &&
+          deliveryOf(d, now).state === "delivered" &&
+          readPaymentEvidenceProblem(d) === undefined
+      )
       .map((d) => ({
         deadline: d.deadline,
         draft: d.draft,
@@ -275,7 +282,8 @@ const pushNewSubmittedRequests = () =>
         pushId: pushIdOf(d.id),
         ref: d.id,
       })),
-    false
+    false,
+    now
   );
 
 /** What makes the watcher look at once (`onFileChange`): a request line, or his correction that settles a card (a
