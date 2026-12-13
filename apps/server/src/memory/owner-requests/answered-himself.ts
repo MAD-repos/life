@@ -61,7 +61,7 @@ const readAllHisMailTo = (d: StoredDraft | undefined, now: Date) =>
   readHisMailTo(d, now, enabledSources(), Number.POSITIVE_INFINITY);
 
 /**
- * Withdraws each open card he answered himself, by code: his message in its draft's chat since it was asked
+ * Withdraws each open or delivery-held card he answered himself, by code: his message in its draft's chat since it was asked
  * (`sinceOf`; only that he wrote acts, `fromMe`, never what; anyone else's leaves it open, its send refused; his sends
  * of cards and his reactions are no answer, `wroteSince`), or his
  * own mail from any inbox answering a mail draft (`hisAnswerMailOf` over `readHisMail`). His send is his act: the
@@ -76,10 +76,13 @@ export function withdrawDraftsAnsweredInChat(
     now: Date
   ) => HisMail[] = readAllHisMailTo
 ) {
-  const { all, open } = readOpenSubmittedRequestsWithClosure(now, {
+  const { all } = readOpenSubmittedRequestsWithClosure(now, {
     includeOwnerComposedMessages: true,
   });
-  const inChats = open.flatMap((d) =>
+  const candidates = all.filter(
+    (d) => d.state === "open" || d.state === "held"
+  );
+  const inChats = candidates.flatMap((d) =>
     d.draft?.chat ? [{ d, draft: d.draft }] : []
   );
   // His sends of cards are no answer of his own in the chat: left out by id (`ownIdsOf`).
@@ -96,7 +99,7 @@ export function withdrawDraftsAnsweredInChat(
       his.set(d.id, at);
     }
   });
-  for (const d of open) {
+  for (const d of candidates) {
     const mail = his.has(d.id)
       ? undefined
       : hisAnswerMailOf(
@@ -113,7 +116,7 @@ export function withdrawDraftsAnsweredInChat(
   );
   appendWithdrawals(lines, "life");
   takeMattersHeAnswered(
-    open.flatMap((d) => (his.has(d.id) ? [d.matter] : [])),
+    candidates.flatMap((d) => (his.has(d.id) ? [d.matter] : [])),
     now
   );
   return lines.map((l) => l.id);

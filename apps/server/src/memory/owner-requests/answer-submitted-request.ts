@@ -196,7 +196,10 @@ function preemptChatOf(d: Omit<SubmittedRequestForOwner, "state">, now: Date) {
   }
   const preempted = agentQuestionsNow(now, {
     includeOwnerComposedMessages: true,
-  }).filter((x) => x.id !== d.id && isPending(x) && isSameChat(x, d));
+  }).filter(
+    (x) =>
+      x.id !== d.id && (isPending(x) || x.state === "held") && isSameChat(x, d)
+  );
   appendWithdrawals(
     preempted.map((x) =>
       withdrawnOf(x.id, now, "he sent a newer draft into its chat instead", {
