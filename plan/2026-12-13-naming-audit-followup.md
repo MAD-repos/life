@@ -29,6 +29,8 @@ D07 · 2026-12-13 · Current workflow. Use focused review on the current merge b
 
 D08 · 2026-12-13 · Owner approved reusing verified prompt evidence, merging after checks and installing both fixes. Document the exact prior source revision and hashes. Keep original model calls unchanged. Revert to the prior signed build on failed installation. No data changes.
 
+D10 · 2026-12-13 · Focused review. Restore ordinary verification verbs in the helper reference and exercise the real retirement scanner on caller spellings and the narrow health query exception. Recheck the new head before landing.
+
 ## Open questions
 
 External v5 is managed separately by Codex Apps. No binding to the local deployment was established. Leave it unchanged and direct agents to local discovery.
