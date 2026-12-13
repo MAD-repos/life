@@ -4,7 +4,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { setSettings, settings } from "../core/settings";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as google from "../host/outputs/google-calendar";
-import { readAppointments } from "../memory/appointments/appointments";
+import { readStoredAppointments } from "../memory/appointments/appointments";
 import { appointments } from "../memory/appointments/build-appointments";
 import type { People } from "../memory/people/read-people";
 import { READS } from "../memory/people/read-replies";
@@ -270,7 +270,7 @@ export async function readNightAppointments(
   try {
     setSystemTime(at);
     await appointments();
-    return readAppointments()?.appointments ?? [];
+    return readStoredAppointments()?.appointments ?? [];
   } finally {
     setSystemTime();
     reply.mockRestore();

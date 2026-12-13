@@ -20,7 +20,7 @@ import {
   callAgentToolOf,
   setup,
 } from "../test-support/test-agent-service";
-import { handLifeWork, readLifeWork } from "./life-work";
+import { delegateLifeChangeToT3, readLifeWork } from "./life-work";
 import type { T3 } from "./t3-seat";
 
 // Life work on a made-up `t3`: his words sent once per ask to his `ui` or `core` thread, after Life's rules; nothing when off.
@@ -52,7 +52,7 @@ test("his words go to his ui or core thread after Life's rules, once per ask", a
   const { sends, t3 } = fakeT3();
   const { agentService } = setup();
   expect(
-    await handLifeWork(
+    await delegateLifeChangeToT3(
       agentService,
       "1 the font is too small",
       "ui",
@@ -66,7 +66,7 @@ test("his words go to his ui or core thread after Life's rules, once per ask", a
   expect(sends()).toContain("The answer's font is too small");
   // A repeat of the same ask gets the first send, never a second message.
   expect(
-    await handLifeWork(
+    await delegateLifeChangeToT3(
       agentService,
       "1 the font is too small",
       "core",
@@ -76,7 +76,7 @@ test("his words go to his ui or core thread after Life's rules, once per ask", a
     )
   ).toMatchObject({ thread: "t-ui" });
   // Another ask steered into the same turn is its own send.
-  await handLifeWork(
+  await delegateLifeChangeToT3(
     agentService,
     "1 add a weekly summary",
     "core",
@@ -86,7 +86,7 @@ test("his words go to his ui or core thread after Life's rules, once per ask", a
   );
   expect(countOf(sends())).toBe(2);
   expect(sends()).toContain("to t-core\n");
-  await handLifeWork(
+  await delegateLifeChangeToT3(
     agentService,
     "2 the font is too small",
     "ui",
@@ -102,20 +102,34 @@ test("off, on a second Life, or with T3 not answering: nothing sent; a failed se
   const { agentService } = setup();
   expect(readLifeWork(false)).toBeUndefined();
   await expect(
-    handLifeWork(agentService, "1 fix it", "core", "brief", undefined, t3)
+    delegateLifeChangeToT3(
+      agentService,
+      "1 fix it",
+      "core",
+      "brief",
+      undefined,
+      t3
+    )
   ).rejects.toThrow("no Life work threads");
   await expect(
-    handLifeWork(agentService, "2 fix it", "core", "brief", WORK, {
+    delegateLifeChangeToT3(agentService, "2 fix it", "core", "brief", WORK, {
       ...t3,
       bin: "/nonexistent/t3",
     })
   ).rejects.toThrow("did not confirm");
   // T3 may have taken it before its reply was lost: the same ask never sends again, his next one does.
   await expect(
-    handLifeWork(agentService, "2 fix it", "core", "brief", WORK, t3)
+    delegateLifeChangeToT3(agentService, "2 fix it", "core", "brief", WORK, t3)
   ).rejects.toThrow("did not confirm");
   expect(sends()).toBe("");
-  await handLifeWork(agentService, "3 fix it", "core", "brief", WORK, t3);
+  await delegateLifeChangeToT3(
+    agentService,
+    "3 fix it",
+    "core",
+    "brief",
+    WORK,
+    t3
+  );
   expect(countOf(sends())).toBe(1);
 });
 
@@ -124,17 +138,45 @@ test("off, on a second Life, or with T3 not answering: nothing sent; a failed se
 test("an ask handed before a restart is never handed again after it", async () => {
   const { sends, t3 } = fakeT3();
   const { agentService, path } = setup();
-  await handLifeWork(agentService, "ask:k1 fix it", "core", "brief", WORK, t3);
+  await delegateLifeChangeToT3(
+    agentService,
+    "ask:k1 fix it",
+    "core",
+    "brief",
+    WORK,
+    t3
+  );
   const restarted = { ...agentService, db: openAgentServiceStore(path) };
   expect(
-    await handLifeWork(restarted, "ask:k1 fix it", "core", "brief", WORK, t3)
+    await delegateLifeChangeToT3(
+      restarted,
+      "ask:k1 fix it",
+      "core",
+      "brief",
+      WORK,
+      t3
+    )
   ).toMatchObject({ thread: "t-core" });
   expect(countOf(sends())).toBe(1);
   // Two calls of one ask at once: one message; the second, like one cut by a crash before T3 confirmed, is told it may
   // not have reached the thread.
   const both = await Promise.allSettled([
-    handLifeWork(agentService, "ask:k2 fix it", "core", "brief", WORK, t3),
-    handLifeWork(agentService, "ask:k2 fix it", "core", "brief", WORK, t3),
+    delegateLifeChangeToT3(
+      agentService,
+      "ask:k2 fix it",
+      "core",
+      "brief",
+      WORK,
+      t3
+    ),
+    delegateLifeChangeToT3(
+      agentService,
+      "ask:k2 fix it",
+      "core",
+      "brief",
+      WORK,
+      t3
+    ),
   ]);
   expect(both.map((r) => r.status)).toEqual(["fulfilled", "rejected"]);
   expect(countOf(sends())).toBe(2);

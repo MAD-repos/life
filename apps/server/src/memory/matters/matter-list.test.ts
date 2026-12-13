@@ -343,7 +343,7 @@ test("a matter needs him when its next step is his answer or only his to do, unl
   ).toBe(true);
 });
 
-// The hand-out's gates, in order. Made-up matters.
+// Automatic assignment's gates, in order. Made-up matters.
 const matterOf = (
   id: string,
   over: Partial<AutomaticAssignmentCandidate> = {}
@@ -370,7 +370,7 @@ test("a matter that passes every gate has none", () => {
   expect(gate({})).toBeNull();
 });
 
-test("a matter he holds is not handed out until his hand-back, after an agent's hold and before its wait", () => {
+test("a matter he holds is not assigned automatically until his hand-back, after an agent's hold and before its wait", () => {
   expect(gate({ isOwnerHolding: () => true })).toBe("owner_holds");
   expect(
     gate({ isHeld: () => ({}) as never, isOwnerHolding: () => true })
@@ -381,7 +381,7 @@ test("a matter he holds is not handed out until his hand-back, after an agent's 
 });
 
 // Card sort (28 Nov 2026): his own work done elsewhere, or someone else's, is never handed to an agent; no reading, no gate.
-test("a matter whose your move card is hidden is not handed out, after one whose mode is out", () => {
+test("a matter whose your move card is hidden is not assigned automatically, after one whose mode is out", () => {
   expect(gate({ isMoveHidden: () => true })).toBe("move_hidden");
   expect(gate({ isMoveHidden: () => true, isOut: () => true })).toBe("out");
   expect(gate({ isMoveHidden: () => false })).toBeNull();

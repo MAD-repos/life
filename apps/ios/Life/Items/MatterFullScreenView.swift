@@ -105,7 +105,7 @@ struct MatterFullScreenView: View {
 
             if let closed = matter.closed { MatterProof(closed: closed) }
 
-            // His word on the whole matter: an ask's Mark step done ends its step alone (4 Dec 2026).
+            // Mark step done also closes the matter when it completes the last open step.
             if matter.canChangeResponsibility {
                 HStack(spacing: Metrics.Spacing.s) {
                     closeChip(matter, title: "Mark matter done", isDropped: false)

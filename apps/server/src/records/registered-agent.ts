@@ -189,7 +189,7 @@ export const hasFixedSubject = (role: AgentRole | null) =>
 export const isWokenOnlyByHisWords = (role: AgentRole | null) =>
   role === "main";
 
-/** Who opened an assignment: he did (`owner`: his word, his Start), or the agent service did itself (`agent_service`, the hand-out). */
+/** Who opened an assignment: he did (`owner`: his word, his Start), or the agent service did itself (`agent_service`, automatic assignment). */
 export type OpenedBy = "owner" | "agent_service";
 
 /** How an agent turn ended: it set a wait or finished, the agent service set the default wait, it failed (its process failed, or ended unheard), the main session replied to his words (`replied`), or the agent service helper was stopped under it (`cut`: not a failure, its wake is owed again). */

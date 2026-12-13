@@ -568,16 +568,16 @@ export async function runMatterArrival(
     c.itemRefs.every((r) => nextSeen[r] === stamp || r in seen)
   );
   const ready = settled.filter((c) => !c.keys.every((k) => k in kept));
-  const readAppointments =
+  const readCandidates =
     opts.appointments ??
     ((c: AppointmentCandidate[]) =>
       runAppointmentReads(c, opts.where ?? READ_REPLIES));
   const { failed, stored: appointmentReads } =
-    readAppointments && ready.length > 0
-      ? await readAppointments(ready)
+    readCandidates && ready.length > 0
+      ? await readCandidates(ready)
       : { failed: [], stored: 0 };
   for (const c of settled) {
-    if (failed.includes(c) || (!readAppointments && ready.includes(c))) {
+    if (failed.includes(c) || (!readCandidates && ready.includes(c))) {
       continue;
     }
     for (const k of c.keys) {

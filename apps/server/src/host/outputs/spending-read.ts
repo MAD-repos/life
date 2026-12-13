@@ -21,7 +21,7 @@ import type { DaySpending, KindSpending, ProviderSpending } from "./spending";
 import {
   meteredUsageCostOf,
   readDaySpends,
-  readSpendingDay,
+  readModelSpendingDay,
   spendingOf,
 } from "./spending";
 
@@ -44,11 +44,11 @@ const amountOf = <B extends Basis>(usd: number, basis: B): Amount<B> => ({
 const TOP = 5;
 
 /** A local day's spending: its file, else read live from its records (today, or a closed day the night has not rolled up). A live read that fails throws: never a day shown as $0. */
-async function readSpendingDayLive(
+async function readModelSpendingDayLive(
   day: string,
   isLive: boolean
 ): Promise<DaySpending | undefined> {
-  const kept = readSpendingDay(day);
+  const kept = readModelSpendingDay(day);
   if (kept || !isLive) {
     return kept;
   }
@@ -166,7 +166,7 @@ async function readTops(from: string, to: string) {
 }
 
 /** `read_model_spending`: his month (default the current one), each day held, today always; billed and equivalent apart. A read that fails throws. */
-export async function readSpending(month = dayNow().slice(0, 7)) {
+export async function readModelSpending(month = dayNow().slice(0, 7)) {
   const today = dayNow();
   const isCurrent = month === today.slice(0, 7);
   // A past month ends the day before the next month's first.
@@ -178,11 +178,11 @@ export async function readSpending(month = dayNow().slice(0, 7)) {
     days.push(d);
   }
   const held = (
-    await Promise.all(days.map((d) => readSpendingDayLive(d, isCurrent)))
+    await Promise.all(days.map((d) => readModelSpendingDayLive(d, isCurrent)))
   ).flatMap((d) => (d ? [d] : []));
   const todays = isCurrent
     ? held.find((d) => d.day === today)
-    : await readSpendingDayLive(today, true);
+    : await readModelSpendingDayLive(today, true);
   const providers = merged(
     held.flatMap((d) => d.byProvider),
     (p) => p.provider

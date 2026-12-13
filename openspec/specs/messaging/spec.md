@@ -203,9 +203,9 @@ Capability: Changes
 
 [Implementation and checks](evidence.md#life-j045)
 
-#### Scenario: The owner chooses Delete for me
+#### Scenario: The owner chooses Hide in Life
 
-- **WHEN** the owner chooses Delete for me
+- **WHEN** the owner chooses Hide in Life
 - **THEN** Life will hide the item only in Life.
 
 #### Scenario: The owner requests unsend of an eligible message

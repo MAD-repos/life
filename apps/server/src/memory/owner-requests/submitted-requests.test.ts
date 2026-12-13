@@ -593,7 +593,7 @@ test("settled in a half-open window: an answer at a window's end comes in the ne
 });
 
 // 20 Nov 2026: "Done" on an agent's card ended nothing in Life; an option marked `ends` is his word that it is done.
-const OPEN_MATTER = {
+const UNFINISHED_MATTER = {
   id: "matter_aaaaaaaaaaaa",
   lifecycle: "open",
   steps: [
@@ -609,7 +609,7 @@ const OPEN_MATTER = {
 const DONE = { ends: "step", id: "done", label: "Done" };
 const withMatter = async <T>(
   run: () => Promise<T>,
-  matters: object[] = [OPEN_MATTER]
+  matters: object[] = [UNFINISHED_MATTER]
 ) => {
   const book = spyOn(
     await import("../matters/matters"),

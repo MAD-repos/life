@@ -226,7 +226,7 @@ test("set_assignment_wake_conditions on a matter assignment writes the matter's 
   expect(closedAsg?.outcome).toBe(MATTER_DONE_OUTCOME);
 });
 
-test("a closing matter ends a handed-out agent as over while his own keeps going; closing the matter ends both", async () => {
+test("a closing matter ends an automatically assigned agent as over while his own keeps going; closing the matter ends both", async () => {
   const { agent, agentService } = setup();
   openLoggedMatter(MATTER_A);
   const handed = register(agentService, {
@@ -684,10 +684,10 @@ test("merged-aliases-keep-one-assignment: both owner-started aliases stay open",
   ).toBe(first);
 });
 
-// Compound: the hand-out must refuse every id that wake routing gives to a live carrier.
+// Compound: automatic assignment must refuse every id that wake routing gives to a live carrier.
 for (const chained of [false, true]) {
   for (const id of [MATTER_A, ALIAS_B, MERGE_TARGET]) {
-    test(`merged-aliases-keep-one-assignment: hand-out refuses ${id} (${chained ? "chain" : "parallel"})`, async () => {
+    test(`merged-aliases-keep-one-assignment: automatic assignment refuses ${id} (${chained ? "chain" : "parallel"})`, async () => {
       const { agentService, first } = mergedAssignments(chained);
       await endAgentsOnOverMatters(agentService);
       const agentServiceRead = await import(

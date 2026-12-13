@@ -208,7 +208,7 @@ export async function readDaySpends(
 const fileOf = (day: string) => join(SPENDING_DIR, `${day}.json`);
 
 /** A day's spending as the night wrote it, or undefined. */
-export const readSpendingDay = (day: string) =>
+export const readModelSpendingDay = (day: string) =>
   readJson<DaySpending>(fileOf(day));
 
 /**
@@ -283,7 +283,8 @@ export function monthBudgetOf(today = dayNow()) {
   }
   const closed = closedDaysOfMonth(today);
   const spent = closed.reduce(
-    (n, d) => n + meteredUsageCostOf(readSpendingDay(d) ?? { byProvider: [] }),
+    (n, d) =>
+      n + meteredUsageCostOf(readModelSpendingDay(d) ?? { byProvider: [] }),
     0
   );
   const [y = 0, m = 0] = today.split("-").map(Number);

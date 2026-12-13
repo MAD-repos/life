@@ -14,7 +14,7 @@ import { enabledSources } from "../../memory/units/sources";
 import { windowProblemOf } from "../../sources/shared/chat-takes";
 import type { Descriptor, SendPath } from "../../sources/shared/contract";
 import { recordOwnerChange } from "../settings/owner-changes";
-import { changeChatMarks, chatOf, readIdOf } from "./chat-marks";
+import { changeLocalChatState, chatOf, readIdOf } from "./chat-marks";
 
 // His chat acts (docs/glossary.md "chat act"): content-free acts of his in a chat, on his tap, from his phone alone
 // (`act_in_chat`): remove his chat reaction, unsend his own message for everyone, send a read receipt, show his typing.
@@ -117,7 +117,7 @@ async function read(
   sources: Descriptor[]
 ): Promise<ChatActAnswer> {
   messageIdOf(a, s.name);
-  await changeChatMarks(
+  await changeLocalChatState(
     {
       chats: [{ chat: a.chat, readInLifeThrough: a.message }],
       markedUnread: false,

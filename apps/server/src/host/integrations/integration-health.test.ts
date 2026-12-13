@@ -1,5 +1,6 @@
-import { describe, expect, it, test } from "bun:test";
+import { describe, expect, it, spyOn, test } from "bun:test";
 import { DAY, HOUR, MIN } from "../../core/clock";
+import { isModelProviderReachable } from "../../models/llm";
 import {
   integrationHealthOf,
   toneOf,
@@ -199,7 +200,24 @@ test("the voice engine not answering carries its line", () => {
   });
 });
 
-test("the AI offline is broken, and says where it could not reach", () => {
+test("a 503 proves reachability only and an offline AI names the unreachable host", async () => {
+  const probe = spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response("busy", { status: 503 })
+  );
+  try {
+    const online = await isModelProviderReachable("codex");
+    expect(
+      integrationHealthOf({
+        host: "chatgpt.com",
+        kind: "ai",
+        on: true,
+        online,
+        requirements: [],
+      }).word
+    ).toBe("reachable");
+  } finally {
+    probe.mockRestore();
+  }
   expect(
     integrationHealthOf({
       host: "api.anthropic.com",

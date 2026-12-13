@@ -176,7 +176,7 @@ export async function runPhases(
  *    standing role (`followRuntimeSettings`), and each move one step on (`advanceReassignmentsAndRuntimeSwitches`);
  * 2. the standing main session and caretaker (`standUp`), the main session taken back from his Mac, and compacted;
  * 3. his complaints and paused imports for the caretaker, and his spoken asks for the main session (before the
- *    hand-out may take the last place);
+ *    automatic assignment may take the last place);
  * 4. his intentions (`openIntentions`), then `assignNextMatters` fills available assignment slots every 10 minutes without starting agents;
  * 5. his deleted thread entries blanked, and, when the poll is due, the ask files swept;
  * 6. his Undo (`stopWithdrawn`, a guard: what he took back is never queued nor woken), his answers (`pollAnswers`)
@@ -186,7 +186,7 @@ export async function runPhases(
  *    waiting for it) and the gate on the cards left;
  * 8. when the poll is due: each runtime's block, the messages (then the matter wakes, once caught up), the calls that
  *    ended (after the messages, so a chat's messages and its call are one burst), the event channels a wait names,
- *    the T3 threads, Life work he asked to hear about, the assignments whose matter is over for them, the hand-outs
+ *    the T3 threads, Life work he asked to hear about, the assignments whose matter is over for them, automatic assignments
  *    with no card in time, the turns lost to a restart (what they queue is woken next tick), and what the polls
  *    brought for the running turns.
  */

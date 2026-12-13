@@ -3,11 +3,11 @@ import { clock } from "../../core/clock";
 import { pushIdOf } from "../../core/push-id";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 
-// `read_pending_owner_requests` over made-up checks: its counts, its pages, its version and a push's one card.
+// `read_pending_owner_requests` over made-up requests: its counts, its pages, its version and a push's one card.
 
 const REQUEST_LINK = "life://open?kind=requestForOwner";
 test("read_pending_owner_requests: every open ask; counts by group, those that block, those due by the end of his day and the total", async () => {
-  const checks = await import(
+  const requestsForOwner = await import(
     "../../memory/owner-requests/owner-request-model"
   );
   const check = (
@@ -22,13 +22,16 @@ test("read_pending_owner_requests: every open ask; counts by group, those that b
     ref,
   });
   const now = clock().toISOString();
-  const spy = spyOn(checks, "ownerRequestsAndKeyNow").mockResolvedValue({
-    checks: [
+  const spy = spyOn(
+    requestsForOwner,
+    "ownerRequestsAndKeyNow"
+  ).mockResolvedValue({
+    requestsForOwner: [
       check("a", "agent question", now),
       check("b", "guessed person"),
       check("c", "agent question", "2099-01-01T09:00:00.000Z"),
     ],
-    key: "three checks",
+    key: "three requests",
   } as never);
   const read = async (arguments_: object) =>
     (
@@ -78,7 +81,7 @@ test("read_pending_owner_requests: every open ask; counts by group, those that b
 });
 
 test("read_pending_owner_requests with a pushId: that one card or none, the whole inbox's counts; a malformed id is refused", async () => {
-  const checks = await import(
+  const requestsForOwner = await import(
     "../../memory/owner-requests/owner-request-model"
   );
   const card = (ref: string, group: string) => ({
@@ -89,8 +92,11 @@ test("read_pending_owner_requests with a pushId: that one card or none, the whol
   });
   const second = card("b", "guessed person");
   const list = [card("a", "agent question"), second];
-  const spy = spyOn(checks, "ownerRequestsAndKeyNow").mockResolvedValue({
-    checks: list,
+  const spy = spyOn(
+    requestsForOwner,
+    "ownerRequestsAndKeyNow"
+  ).mockResolvedValue({
+    requestsForOwner: list,
     key: "two cards",
   } as never);
   const read = async (arguments_: object) =>
@@ -127,7 +133,7 @@ test("read_pending_owner_requests with a pushId: that one card or none, the whol
 // life#779: while a run holds the memory lock a card can change under the same files' stamp, so the version is the
 // list's own: a version read before the change never answers "unchanged" after it.
 test("read_pending_owner_requests's version is its list's: a card changed under the same key gets a new version", async () => {
-  const checks = await import(
+  const requestsForOwner = await import(
     "../../memory/owner-requests/owner-request-model"
   );
   const card = (text: string) => ({
@@ -136,8 +142,11 @@ test("read_pending_owner_requests's version is its list's: a card changed under 
     ref: "a",
     text,
   });
-  const spy = spyOn(checks, "ownerRequestsAndKeyNow").mockResolvedValue({
-    checks: [card("before")],
+  const spy = spyOn(
+    requestsForOwner,
+    "ownerRequestsAndKeyNow"
+  ).mockResolvedValue({
+    requestsForOwner: [card("before")],
     key: "one stamp",
   } as never);
   const read = async (arguments_: object) =>
@@ -152,7 +161,7 @@ test("read_pending_owner_requests's version is its list's: a card changed under 
   try {
     const { version } = await read({});
     spy.mockResolvedValue({
-      checks: [card("after")],
+      requestsForOwner: [card("after")],
       key: "one stamp",
     } as never);
     const after = await read({ ifNot: version });
@@ -167,7 +176,9 @@ test("read_pending_owner_requests's version is its list's: a card changed under 
     const zone = spyOn(zones, "zoneNow").mockReturnValue("UTC");
     try {
       spy.mockResolvedValue({
-        checks: [{ ...card("after"), deadline: "2026-06-02T12:00:00.000Z" }],
+        requestsForOwner: [
+          { ...card("after"), deadline: "2026-06-02T12:00:00.000Z" },
+        ],
         key: "one stamp",
       } as never);
       setSystemTime(new Date("2026-06-01T23:59:00.000Z"));

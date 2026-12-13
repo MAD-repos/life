@@ -51,7 +51,7 @@ import {
   startQuickSuggestions,
   sweepSuggestions,
 } from "./suggestion-sync";
-import { translateDepsNow, translateText } from "./translate-text";
+import { adaptMessageToChatLanguage, translateDepsNow } from "./translate-text";
 
 // Quick suggestions (host/messaging/quick-suggestions.ts, host/messaging/suggestion-sync.ts): made-up chats and cards, a fake clock and timers.
 
@@ -684,7 +684,7 @@ test("chat-read-applies-deletions (suggestions, translate): a deleted newest mes
   };
   await suggestionsFor(REF, { ...deps(), chat: read });
   const translated: unknown[] = [];
-  await translateText(
+  await adaptMessageToChatLanguage(
     { chat: REF, into: "th", text: "see you there" },
     {
       ask: (input) => {

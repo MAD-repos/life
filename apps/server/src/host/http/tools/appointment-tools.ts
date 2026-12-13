@@ -15,7 +15,7 @@ import { sharedWrite } from "./shared-write";
 // The appointments Life added to his calendar: `read_life_calendar_appointment` (the event sheet) and his Remove or Undo.
 
 // His Remove or Undo of one, on his own tap or words.
-export const CHANGE_APPOINTMENT = sharedWrite({
+export const REMOVE_OR_RESTORE_LIFE_APPOINTMENT = sharedWrite({
   access: "reversible",
   connector: { omit: ["said"] },
   agentTool: {

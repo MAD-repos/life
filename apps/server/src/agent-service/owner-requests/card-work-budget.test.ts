@@ -188,7 +188,7 @@ const pendingCard = (agent: string): ReturnType<typeof submitOwnerRequest> =>
 const executionsOf = async (work: () => Promise<void>): Promise<number> =>
   (await explainedOf(work)).reduce((n, q) => n + (q.runs ?? 0), 0);
 
-/** The card work of one tick (answers, gate, hand-out's closes) on an agent service with `cards` settled cards and `closed` closed assignments, in statements. */
+/** The card work of one tick (answers, gate, automatic assignment's closes) on an agent service with `cards` settled cards and `closed` closed assignments, in statements. */
 const cardWorkFor = async (
   cards: number,
   closed: number,

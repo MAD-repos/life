@@ -78,7 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         supervisor.stop()
     }
 
-    /// A Mac step opened from his phone, Ask Life or the terminal (`openMacStep`, `host/setup/mac-steps.ts`):
+    /// A Mac step opened from his phone, Ask Life or the terminal (`openMacSetupStep`, `host/setup/mac-steps.ts`):
     /// `life-setup://<page>` opens setup's window at that page, where he takes the key or sign-in.
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls where url.scheme == "life-setup" {

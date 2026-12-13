@@ -78,7 +78,9 @@ test("scoped poll slices: a card-only change refreshes inbox without re-running 
       title: "Scoped card",
     });
     const res = await ownerRequestsAndKeyNow(null);
-    expect(res.checks.some((c) => c.title === "Scoped card")).toBe(true);
+    expect(res.requestsForOwner.some((c) => c.title === "Scoped card")).toBe(
+      true
+    );
     expect(peopleSpy).not.toHaveBeenCalled();
   } finally {
     rmSync(OWNER_REQUESTS, { force: true });
@@ -89,7 +91,7 @@ test("scoped poll slices: a card-only change refreshes inbox without re-running 
 
 // A project head's answer (`read_matters` of a project) is kept under this key: its situation is a file of its own, so
 // one written, or rebuilt, gives a new key and an `ifNot` read never answers `unchanged` with the old one.
-test("the checks' key moves when a project's situation is written", async () => {
+test("the owner request key moves when a project's situation is written", async () => {
   const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
   const path = projectSituationPath("test-key-project");
   try {
@@ -107,7 +109,7 @@ test("the checks' key moves when a project's situation is written", async () => 
 
 // Regression case preferences-inbox-rereads: his inbox was kept under a key that never saw `settings.json`, so a
 // preference he changed (`askWithinDays`, `minInterruptImpact`) showed only once another file moved.
-test("preferences-inbox-rereads: the checks' key moves when he changes a preference", async () => {
+test("preferences-inbox-rereads: the owner request key moves when he changes a preference", async () => {
   const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
   try {
     const { key } = await ownerRequestsAndKeyNow(null);
@@ -175,7 +177,7 @@ test("poll key completeness: every data/state path read by ownerRequestsAndKeyNo
     join(LIFE_STATE_DIR, "person-pictures"),
     join(LIFE_STATE_DIR, "push-id.key"),
     join(LIFE_STATE_DIR, "secrets"),
-    // Read by `fixesNow` on every poll and serialized directly into `checksKeyOf`:
+    // Read by `fixesNow` on every poll and serialized directly into `ownerRequestsKeyOf`:
     join(LIFE_STATE_DIR, "imessage-automation.json"),
     join(LIFE_STATE_DIR, "phone-push-failing.json"),
     join(

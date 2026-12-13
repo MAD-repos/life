@@ -159,7 +159,7 @@ async function buildBaseProjection(today: string) {
   const isParked = isParkedMatterOf(people.truth);
   const parked = new Set(matters.filter(isParked).map((v) => v.id));
   const owned = ownerHeldIdsOf(storedMatters);
-  const forHandOut = new Set(
+  const forAutomaticAssignment = new Set(
     isOn("agentService")
       ? matters.filter((v) => isOneOfHis(v, people)).map((v) => v.id)
       : []
@@ -189,7 +189,7 @@ async function buildBaseProjection(today: string) {
   });
   return {
     ask,
-    forHandOut,
+    forAutomaticAssignment,
     kept,
     lines,
     matters,

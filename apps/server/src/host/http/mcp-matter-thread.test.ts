@@ -93,7 +93,7 @@ test("a matter's thread: the lines its facts cite, its moments with their paymen
         ? ({ event: events[id], found: true, kind: "message" } as never)
         : { found: false, why: "gone" }
     ),
-    spyOn(appointments, "readAppointments").mockReturnValue({
+    spyOn(appointments, "readStoredAppointments").mockReturnValue({
       appointments: [
         {
           id: "apt_000000000001",

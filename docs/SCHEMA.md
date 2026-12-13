@@ -860,7 +860,7 @@ migrated: machine state, from which an access card's steps are worked out when r
 
 ## Mac steps opened (not in memory/)
 
-`LIFE_STATE_DIR/mac-steps-opened.json`: `{<step id>: {at, was}}`, the Mac steps last opened on his Mac (`openMacStep`,
+`LIFE_STATE_DIR/mac-steps-opened.json`: `{<step id>: {at, was}}`, the Mac steps last opened on his Mac (`openMacSetupStep`,
 `host/setup/mac-steps.ts`): when (ms), and the step's status then. A step reads `waiting` while its status is still `was` (not
 `done`), an hour at most. Rewritten whole on each opening, never migrated: machine state.
 
@@ -888,7 +888,7 @@ paired apps or the repos his agents may post to:
 `agentService.agentPostRepos`, `allowedBy` his words (`said`), his app's tap ("his tap in <the
 app's OAuth client name>"), or his answer to a card; `from` (a setting's, since 9 Dec 2026; older lines have none) the
 door it came through: `tap`, `typed`, `spoken`, `terminal`, `setup` or `card`. Written only inside `changeSetting` (`host/settings/settings-gate.ts`),
-`designCatalogAt().change` (`host/design/design-catalog-store.ts`), `changeDirectoryEntry` (`host/acts/change-directory-entry.ts`), `changeChatMarks` (`host/messaging/chat-marks.ts`), `revokePairedApp`
+`designCatalogAt().change` (`host/design/design-catalog-store.ts`), `changeDirectoryEntry` (`host/acts/change-directory-entry.ts`), `changeLocalChatState` (`host/messaging/chat-marks.ts`), `revokePairedApp`
 (`host/http/oauth.ts`), `changeAgentPostRepos` (`host/agents/agent-post-repos.ts`) and, for his phone's
 settings (applied by his phone), the main session's `change_setting` agent tool server, through
 `recordOwnerChange` (`host/settings/owner-changes.ts`); read only by the action log (`host/agents/action-log.ts`). Never rewritten or
@@ -896,7 +896,7 @@ migrated.
 
 ## Chat marks (not in memory/)
 
-`LIFE_STATE_DIR/chat-marks.json`, written whole by its one writer, `changeChatMarks` (`host/messaging/chat-marks.ts`; schema
+`LIFE_STATE_DIR/chat-marks.json`, written whole by its one writer, `changeLocalChatState` (`host/messaging/chat-marks.ts`; schema
 `records/chat-mark.ts`): `{seq, changed: [{seq, scope}], chats: {<chat ref>: {pinned?, mutedUntil?, archived?,
 markedUnread?, hidden?, notify?}}, people: {<person ref>: {notify}}, sources: {<source>: {notify}}}`. `pinned` is an
 order (1 the top), `mutedUntil` an instant or `"always"` (a past instant reads as unmuted), `hidden` at most 500 read

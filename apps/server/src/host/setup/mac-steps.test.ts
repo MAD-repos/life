@@ -8,7 +8,7 @@ import {
 import {
   macStepStatusOf,
   macStepsOf,
-  openMacStep,
+  openMacSetupStep,
   readMacStepStatuses,
 } from "./mac-steps";
 
@@ -45,7 +45,7 @@ test("a Mac step opened reads waiting until its status changes, an hour at most;
     throw new Error("no pair step");
   }
   expect((await readMacStepStatuses([pair], now)).get("pair")).toBe("needed");
-  expect(await openMacStep("pair", now, open)).toEqual({
+  expect(await openMacSetupStep("pair", now, open)).toEqual({
     id: "pair",
     status: "waiting",
   });
@@ -56,7 +56,7 @@ test("a Mac step opened reads waiting until its status changes, an hour at most;
   expect((await readMacStepStatuses([pair], now + HOUR)).get("pair")).toBe(
     "needed"
   );
-  await expect(openMacStep("password", now, open)).rejects.toThrow(
+  await expect(openMacSetupStep("password", now, open)).rejects.toThrow(
     "no Mac step `password`"
   );
   expect(opened).toEqual(["pair"]);

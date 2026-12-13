@@ -455,7 +455,7 @@ export function readActiveAgentOf() {
   });
 }
 
-/** The tokens of agents' turns as report rows: one per local day of his (`localDate` of the turn's end), then one per matter (`matterOf`: its assignment's matter, the one rule `readSpending`'s top matters follow, else null: "no matter"), keyed by the matter's id. Pure; every row. */
+/** The tokens of agents' turns as report rows: one per local day of his (`localDate` of the turn's end), then one per matter (`matterOf`: its assignment's matter, the one rule `readModelSpending`'s top matters follow, else null: "no matter"), keyed by the matter's id. Pure; every row. */
 export function tokenRowsOf(
   turns: readonly TurnTokens[],
   matterOf: (assignmentId: string) => { id: string; name: string } | undefined
@@ -619,24 +619,24 @@ async function readHealth(
   };
 }
 
-/** The automatic matter assignments since the last report as rows, by assignment: how many started and how many have an answered card, then each that never began, or closed having never asked a card (`everAsked`: a card withdrawn at its end still counts, unlike the agent tool server's `hasAsked`), by its matter's name. Pure; every row; none when nothing was handed out. */
+/** The automatic matter assignments since the last report as rows, by assignment: how many started and how many have an answered card, then each that never began, or closed having never asked a card (`everAsked`: a card withdrawn at its end still counts, unlike the agent tool server's `hasAsked`), by its matter's name. Pure; every row; none when nothing was assigned automatically. */
 export function automaticAssignmentReportRowsOf(
-  handOuts: readonly Pick<
+  automaticAssignments: readonly Pick<
     AssignmentRow,
     "closed_at" | "id" | "why_not_started"
   >[],
   cards: { answered: ReadonlySet<string>; everAsked: ReadonlySet<string> },
   matterOf: (assignment: string) => { name: string } | undefined
 ) {
-  if (handOuts.length === 0) {
+  if (automaticAssignments.length === 0) {
     return [];
   }
   return [
     {
       name: "Automatic matter assignments",
-      relation: `${handOuts.length} started · ${handOuts.filter((s) => cards.answered.has(s.id)).length} answered`,
+      relation: `${automaticAssignments.length} started · ${automaticAssignments.filter((s) => cards.answered.has(s.id)).length} answered`,
     },
-    ...handOuts.flatMap((s) => {
+    ...automaticAssignments.flatMap((s) => {
       const why =
         s.why_not_started === null
           ? s.closed_at !== null &&
@@ -655,7 +655,7 @@ export function automaticAssignmentReportRowsOf(
   ];
 }
 
-/** The nightly's hand-out and token rows since `since`: the agent service read once, over the matter book `book` read already. */
+/** The nightly's automatic assignment and token rows since `since`: the agent service read once, over the matter book `book` read already. */
 function readAgentServiceRows(
   since: string,
   book: readonly MatterView[],
@@ -671,7 +671,7 @@ function readAgentServiceRows(
         return s ? [{ assignment: s, state: d.state }] : [];
       }),
       handed,
-      // A turn by the matter of the assignment it worked on; a hand-out by its own.
+      // A turn by the matter of the assignment it worked on; an automatic assignment by its own.
       matters: [
         ...[...new Set(turns.map((t) => t.assignment_id))].map(
           (id) => [id, assignmentOf(db, id)?.matter_id] as const

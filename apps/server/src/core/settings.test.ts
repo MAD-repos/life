@@ -26,7 +26,7 @@ test("a corrupt settings file throws instead of switching engine; a missing one 
   expect(() => readSettings(path)).toThrow();
 });
 
-// asks-answerer-retired (9 Dec 2026; rebuild, 10 Dec): the retired keys (the asks answerer, the hand-out pace, the
+// asks-answerer-retired (9 Dec 2026; rebuild, 10 Dec): the retired keys (the asks answerer, automatic assignment pace, the
 // relationship reads, voice's own backup switch) are no longer read; the strict schema refuses a file still holding one,
 // and the rebuild's one migration drops them (docs/plans/2026-12-10-rebuild-data-changes.md).
 test("settings-refuses-retired-keys / asks-answerer-retired: a retired key refuses the whole settings file", () => {

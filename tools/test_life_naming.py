@@ -11,6 +11,17 @@ pairs, kept = script["mapping"](plan)
 
 
 class ToolNaming(unittest.TestCase):
+    def test_retired_caller_spellings(self):
+        symbols = script["retired_symbols"](pairs)
+        for name in pairs:
+            first, *rest = name.split("_")
+            if rest:
+                camel = first + "".join(part.title() for part in rest)
+                self.assertTrue(symbols.fullmatch(camel))
+                self.assertTrue(symbols.fullmatch(name.upper()))
+                self.assertFalse(symbols.search(camel + "Extra"))
+        self.assertFalse(symbols.search("stream.finish()"))
+
     def test_collision(self):
         with self.assertRaises(ValueError):
             script["mapping"](plan.replace("`finish_assignment`", "`ask_life`"))

@@ -4,7 +4,7 @@ import { paymentLineOf } from "../../payments/contract";
 import type { MatterStepKind, RawRef } from "../../records/matter-event";
 import type { ProjectShown } from "../../records/project";
 import { projectsShownOf } from "../../records/project";
-import { readAppointments } from "../appointments/appointments";
+import { readStoredAppointments } from "../appointments/appointments";
 import { deletionsNow } from "../corrections/corrections";
 import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
@@ -89,7 +89,7 @@ export function defaultObserverReaders(
   return {
     appointments: () => {
       try {
-        const stored = readAppointments();
+        const stored = readStoredAppointments();
         if (!stored) {
           return Promise.resolve(unavailable({ kind: "appointments" }));
         }

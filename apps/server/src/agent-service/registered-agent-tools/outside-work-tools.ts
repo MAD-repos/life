@@ -5,7 +5,7 @@ import { ANY_TURN } from "../../host/http/tools/shared-write";
 import type { AgentService } from "../store/agent-service-writes";
 import { inQuietLineOrder } from "../store/agent-service-writes";
 import { readT3Seat } from "../t3/t3-seat";
-import { codeInT3, readT3ThreadOf } from "../t3/t3-thread";
+import { readT3ThreadOf, sendCodingBriefToT3 } from "../t3/t3-thread";
 import { readApifyRun } from "./apify-reads";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
 import { registeredAgentTool } from "./registered-agent-tool";
@@ -28,7 +28,7 @@ export function outsideWorkToolsOf(
       name: "send_coding_brief_to_t3",
       run: (args, s, turn) =>
         inQuietLineOrder(agentService.db, s.id, () =>
-          codeInT3(
+          sendCodingBriefToT3(
             agentService,
             agentOf(agentService.db, id) as NonNullable<
               ReturnType<typeof agentOf>

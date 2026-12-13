@@ -3,7 +3,7 @@ import { AUTOMATION_ACTS } from "../../core/imessage-automation";
 import WORDS from "./mac-step-words.json";
 import type { SettingSection } from "./setting-sections";
 
-// A Mac step: a sign-in, key or permission only his Mac can take, opened from his phone's Settings (`openMacStep`,
+// A Mac step: a sign-in, key or permission only his Mac can take, opened from his phone's Settings (`openMacSetupStep`,
 // `host/setup/mac-steps.ts`); not an access card, which is a request for a permission. The closed list: each step has a pane
 // to open, setup's page (Life.app's setup window, or Windows' setup page) or a permission's (the permissions helper).
 // Its words are Gemini's (`mac-step-words.json`). No phone field ever takes a key or a sign-in: it is a Mac step.

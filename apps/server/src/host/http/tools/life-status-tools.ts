@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { changeFeed } from "../../../memory/reads/changes";
-import { readResourceSamples, runs } from "../../../memory/runs/run-log";
+import { readSystemResourceSamples, runs } from "../../../memory/runs/run-log";
 import { MAX_PAGE } from "../../../memory/store/page-cursor";
 import { isoDateTime } from "../../../records/fields";
 import { readActionLog } from "../../agents/action-log";
@@ -99,7 +99,7 @@ export const LIFE_STATUS_TOOLS = [
     input: z.object({}),
     isHisOnly: true,
     name: "read_system_resource_samples",
-    run: async () => readResourceSamples(),
+    run: async () => readSystemResourceSamples(),
     says: [
       "What loads his Mac, for his app, not questions about his life (JSON): the last hour's samples, one a minute, and `latest`: CPU and memory per group of Life's processes, load, free memory, swap, disk, battery, power, thermal; null where its tool failed.",
       "What loads his Mac, for his app, not for questions about his life (JSON): `hour`, the last hour's samples at one a minute, oldest first, and `latest`. A sample: `time`; `procs`, per group of Life's processes (`life.<command>`, `voice.<helper>`, `embedder`, `describer`, `homeserver`, `bridge.<network>`, `agent.<id>`) `[cpu %, rss MB]`; `load` (1, 5, 15 min), `memFree` (%), `swapMb`, `diskFreeGb`, `battery` (%), `power` (`ac`, `battery`), `thermal` (`nominal` or a warning level); any of them null when its tool failed.",

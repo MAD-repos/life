@@ -22,7 +22,7 @@ export interface CitedReceipt {
   unverified?: boolean;
 }
 
-export const readAppointments = () =>
+export const readStoredAppointments = () =>
   Appointments.safeParse(readJson(APPOINTMENTS)).data ?? null;
 
 /**

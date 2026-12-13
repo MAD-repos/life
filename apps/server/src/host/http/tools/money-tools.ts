@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { readPaymentDays } from "../../../memory/reads/payments-read";
 import { payments } from "../../../payments/backend";
-import { readSpending } from "../../outputs/spending-read";
+import { readModelSpending } from "../../outputs/spending-read";
 import { connectorTool, Day } from "../mcp-tool";
 
 // The connector's money: his payments, only while they are on (`payments()`: off, the connector offers no such tool),
@@ -30,7 +30,7 @@ export const MONEY_TOOLS = [
     input: z.object({ month: z.string().regex(MONTH).optional() }),
     isHisOnly: true,
     name: "read_model_spending",
-    run: ({ month }) => readSpending(month),
+    run: ({ month }) => readModelSpending(month),
     says: [
       "What Life costs, for his app, not questions about his life (JSON), in one `month` (default his current one): `meteredUsageCost` dollars and `estimatedListPriceCost` plan tokens at list price, two bases never added; by day, provider, kind and top matters. Fails when a day or the agent service can't be read.",
       [

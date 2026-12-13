@@ -12,7 +12,7 @@ import type { ChatMarksBy } from "./chat-marks";
 import {
   CHAT_MARKS,
   CHAT_READ_THROUGH,
-  changeChatMarks,
+  changeLocalChatState,
   chatNotifyOf,
   MARKED_CHATS_MAX,
   readChatMarks,
@@ -72,9 +72,9 @@ const atMinute = (n: number) =>
   new Date(Date.UTC(2026, 11, 9, 10, n)).toISOString();
 
 const change = (
-  c: Parameters<typeof changeChatMarks>[0],
+  c: Parameters<typeof changeLocalChatState>[0],
   by: ChatMarksBy = PHONE
-) => changeChatMarks(c, by, messagingOf);
+) => changeLocalChatState(c, by, messagingOf);
 const marksFile = () => JSON.parse(readFileSync(CHAT_MARKS, "utf8"));
 
 let keptOauth: Buffer | null = null;
@@ -276,7 +276,7 @@ test("an unreadable network keeps its read-through entries and blocks no read el
           },
         } as MessagingReads)
       : fake;
-  await changeChatMarks(
+  await changeLocalChatState(
     {
       chats: [{ chat: MAI, readInLifeThrough: "msg:line|m2" }],
       markedUnread: false,
@@ -286,7 +286,7 @@ test("an unreadable network keeps its read-through entries and blocks no read el
   );
   expect(marksFile().chats[MAI]).toBeUndefined();
   expect(readChatReadThrough(lineDown).chats[MAI]?.id).toBe("m2");
-  await changeChatMarks(
+  await changeLocalChatState(
     { chats: [{ chat: BEN, readInLifeThrough: "msg:whatsapp|m3" }] },
     PHONE,
     lineDown
@@ -374,7 +374,7 @@ const beforeLidMap = () =>
   ({ ...fake, readChatKeyOf: () => (key: string) => key }) as MessagingReads;
 
 test("stored keys fold through readChatKeyOf at read: marks under a @lid apply to its phone-JID chat", async () => {
-  await changeChatMarks(
+  await changeLocalChatState(
     { chats: [{ chat: LID }], markedUnread: true, pinned: 2 },
     PHONE,
     beforeLidMap
@@ -386,7 +386,7 @@ test("stored keys fold through readChatKeyOf at read: marks under a @lid apply t
 });
 
 test("whatsapp-lid-key-drift: marks stored under a @lid are undone through the phone-JID ref", async () => {
-  await changeChatMarks(
+  await changeLocalChatState(
     {
       archived: true,
       chats: [{ chat: LID }],
@@ -397,7 +397,7 @@ test("whatsapp-lid-key-drift: marks stored under a @lid are undone through the p
     PHONE,
     beforeLidMap
   );
-  await changeChatMarks(
+  await changeLocalChatState(
     { chats: [{ chat: LID }], hide: ["msg:whatsapp|m1"] },
     PHONE,
     beforeLidMap
@@ -430,12 +430,12 @@ test("two concurrent changes both land", async () => {
 test("stored keys that fold to one chat keep its hidden messages within HIDDEN_MAX, so the file stays readable and unhide works", async () => {
   const ids = (from: number) =>
     Array.from({ length: 300 }, (_, i) => `msg:whatsapp|h${from + i}`);
-  await changeChatMarks(
+  await changeLocalChatState(
     { chats: [{ chat: LID }], hide: ids(0) },
     PHONE,
     beforeLidMap
   );
-  await changeChatMarks(
+  await changeLocalChatState(
     { chats: [{ chat: BEN }], hide: ids(300) },
     PHONE,
     beforeLidMap

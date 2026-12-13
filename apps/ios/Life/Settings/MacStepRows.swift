@@ -53,7 +53,7 @@ struct MacStepRows: View {
     private func open(_ step: MacStep) {
         (opening, failure) = (step.id, nil)
         Task {
-            failure = await life.openMacStep(step.id)
+            failure = await life.openMacSetupStep(step.id)
             opening = nil
         }
     }

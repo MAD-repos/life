@@ -12,14 +12,14 @@ import { deepLinkOf } from "../../memory/refs/refs";
 import { readPerson } from "../../personal/person-parts";
 import {
   answerVersionOf,
-  checkWithEventZones,
   readOpenRequestsAndKey,
+  requestWithEventZones,
 } from "../owner-requests/inbox";
 
 // A matter row as every reader gives it (`read_matters`, `read_matter`, the agent service's count, a person's read): the row with
-// how many of its open checks are in his `now` part and whether it needs him, over his open checks read once (`readOpenRequests`).
+// how many of its open requests for the owner are in his `now` part and whether it needs him, over his open requests for the owner read once (`readOpenRequests`).
 
-/** Each row with `pendingOwnerRequestCount` (its inbox checks in the `now` part, `requestsOnMatterOf`) and `needsYou` (`needsYouOf`, the one rule): a check on its page only (`isInboxRequestForOwner`) counts in neither. Pure. */
+/** Each row with `pendingOwnerRequestCount` (its inbox requests for the owner in the `now` part, `requestsOnMatterOf`) and `needsYou` (`needsYouOf`, the one rule): a check on its page only (`isInboxRequestForOwner`) counts in neither. Pure. */
 export const matterRowsNowOf = <
   R extends { id: string; nextStep?: { kind: string }; status: string },
 >(
@@ -58,28 +58,28 @@ async function readRows(
   return { ...answer, version: answerVersionOf(JSON.stringify(answer)) };
 }
 
-/** The rows read for `keptFor` (the checks' key: its moving drops them all), by the query and the agents. */
+/** The rows read for `keptFor` (the owner request key: its moving drops them all), by the query and the agents. */
 let kept:
   | { keptFor: string; rows: Map<string, ReturnType<typeof readRows>> }
   | undefined;
 
 /**
- * The matters as rows now (`openMatters`: running, or open or closed as asked, of one person, project or area when given), over his open checks read
+ * The matters as rows now (`openMatters`: running, or open or closed as asked, of one person, project or area when given), over his open requests for the owner read
  * once; each with its icon (`iconNow`) and `agentOf`'s agent: `read_matters` and a person's
- * read alike. Of one project, its page's head too (`project`). Read again only when its key changed: the checks' key
+ * read alike. Of one project, its page's head too (`project`). Read again only when its key changed: the owner request key
  * (`ownerRequestsAndKeyNow`: it covers the matter book's files and his day), the query, and the agents' stamp. `version` is the answer's own digest
  * (`answerVersionOf`): two processes giving the same version give the same rows.
  */
 export const readMatterRowsNow = async (
-  ...args: Parameters<typeof readRowsAndChecksNow>
-) => (await readRowsAndChecksNow(...args)).rows;
+  ...args: Parameters<typeof readRowsAndRequestsNow>
+) => (await readRowsAndRequestsNow(...args)).rows;
 
-/** The matter rows (`readMatterRowsNow`) and the open checks they were read over, one read of each. */
-async function readRowsAndChecksNow(
+/** The matter rows (`readMatterRowsNow`) and the open requests for the owner they were read over, one read of each. */
+async function readRowsAndRequestsNow(
   q: Parameters<typeof openMatters>[0] = {},
   agentOf?: NonNullable<Parameters<typeof openMatters>[1]> & { stamp: string }
 ) {
-  const { checks: open, key } = await readOpenRequestsAndKey();
+  const { requestsForOwner: open, key } = await readOpenRequestsAndKey();
   const keptFor = key;
   const rest = JSON.stringify([q, agentOf?.stamp ?? null]);
   if (kept?.keptFor !== keptFor) {
@@ -92,12 +92,12 @@ async function readRowsAndChecksNow(
     rows.set(rest, read);
     read.catch(() => rows.delete(rest));
   }
-  return { checks: open, rows: await read };
+  return { requestsForOwner: open, rows: await read };
 }
 
 /**
  * `read_people_and_organizations` and `bun life memory person`: the person read (`readPerson`) with the matter rows and
- * his open checks read now (the same list `read_pending_owner_requests` reads). A mail address no paged person has carries the style a
+ * his open requests for the owner read now (the same list `read_pending_owner_requests` reads). A mail address no paged person has carries the style a
  * mail to it takes (`readMailStyleNow`): in its person's `now` when someone goes by it, else as the whole answer.
  */
 export async function readPeopleAndOrganizations(
@@ -105,10 +105,10 @@ export async function readPeopleAndOrganizations(
   o: Parameters<typeof readPerson>[1] = {}
 ) {
   const read = await readPerson(name, o, async () => {
-    const { checks, rows } = await readRowsAndChecksNow();
+    const { requestsForOwner, rows } = await readRowsAndRequestsNow();
     return {
       matters: rows.matters,
-      requestsForOwner: checks.map(checkWithEventZones),
+      requestsForOwner: requestsForOwner.map(requestWithEventZones),
     };
   });
   const isNoOne = typeof read === "object" && "noOne" in read;

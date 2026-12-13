@@ -41,7 +41,7 @@ import {
 import type { MessagingOf } from "../../messaging/chat-marks";
 import {
   ChatMarksChange,
-  changeChatMarks,
+  changeLocalChatState,
   chatOf,
 } from "../../messaging/chat-marks";
 import { chatPageReader } from "../../messaging/chat-page";
@@ -57,9 +57,9 @@ import {
 } from "../../messaging/quick-suggestions";
 import type { TranslateDeps } from "../../messaging/translate-text";
 import {
+  adaptMessageToChatLanguage,
   TranslateRequest,
   translateDepsNow,
-  translateText,
 } from "../../messaging/translate-text";
 import { connectorTool, IfNot } from "../mcp-tool";
 import { sharedWrite } from "./shared-write";
@@ -110,10 +110,10 @@ function sealedOf(m: PageMessage, key?: string) {
 }
 
 /**
- * His Life-only chat marks through their one writer (`changeChatMarks`): his tap in his app at the connector, or his
+ * His Life-only chat marks through their one writer (`changeLocalChatState`): his tap in his app at the connector, or his
  * words of this ask at Ask Life's agent tool server (`said`); `bun life chat-marks` is the terminal's agent tool server.
  */
-const changeChatMarksOf = (
+const changeLocalChatStateOf = (
   messagingOf: MessagingOf,
   isOffered: () => boolean
 ) =>
@@ -134,7 +134,7 @@ const changeChatMarksOf = (
     isOffered,
     name: "change_local_chat_state",
     run: async ({ said, ...change }, caller) => {
-      const done = await changeChatMarks(
+      const done = await changeLocalChatState(
         change,
         caller.byOf(said),
         messagingOf
@@ -149,14 +149,15 @@ const changeChatMarksOf = (
   });
 
 /** His chat marks over the messaging sources of `deps` (a test's, or his live ones). */
-export const changeChatMarksOver = (deps: ChatReadDeps) =>
-  changeChatMarksOf(
+export const changeLocalChatStateOver = (deps: ChatReadDeps) =>
+  changeLocalChatStateOf(
     (source) => deps.sources().find((s) => s.name === source)?.messaging,
     () => deps.sources().length > 0
   );
 
 /** His chat marks over his live sources, at the connector and Ask Life's agent tool server (`SHARED_WRITES`). */
-export const CHANGE_CHAT_MARKS = changeChatMarksOver(chatReadDepsNow);
+export const CHANGE_LOCAL_CHAT_STATE =
+  changeLocalChatStateOver(chatReadDepsNow);
 
 /** What the model-calling reads use beside the chat reads (`SuggestionDeps`, `TranslateDeps`), a test's or Life's. */
 interface ModelReads {
@@ -335,7 +336,7 @@ export function messagingToolsOf(
       isHisOnly: true,
       isOffered,
       name: "adapt_message_to_chat_language",
-      run: (a) => translateText(a, model.translate),
+      run: (a) => adaptMessageToChatLanguage(a, model.translate),
       says: [
         "His words in a chat's language, as he writes there.",
         "On his tap of Better wording: his `text` written in `into` (a BCP 47 code) the way he writes in `chat`. His words, the target, the chat's last 10 messages and its style go to his provider (off: don't tap it). Answers `{text}`; nothing is stored.",

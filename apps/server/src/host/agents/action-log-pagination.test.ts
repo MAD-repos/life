@@ -316,7 +316,7 @@ function referenceActionLog(
       if (t.said) {
         allowedBy = clip(t.said, MAX_WHAT);
       } else if (t.matter) {
-        allowedBy = `Life's hand-out of matter ${t.matter}`;
+        allowedBy = `Life's automatic assignment of matter ${t.matter}`;
       }
       return [
         {

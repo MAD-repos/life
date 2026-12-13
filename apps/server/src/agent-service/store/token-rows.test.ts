@@ -92,7 +92,7 @@ test("a turn running across a report is not listed; once ended it shows in the n
   ).toEqual([9]);
 });
 
-test("the hand-out rows: how many started, how many have an answered card, and each that never began or ended having asked no card", () => {
+test("automatic assignment rows: how many started, how many have an answered card, and each that never began or ended having asked no card", () => {
   const agents = [
     { closed_at: null, id: "a", why_not_started: null },
     { closed_at: "2026-11-20T10:00:00Z", id: "b", why_not_started: null },

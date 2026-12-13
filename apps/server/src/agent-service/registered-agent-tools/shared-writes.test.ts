@@ -9,7 +9,7 @@ import * as platform from "../../core/platform";
 import { readMessagingSignals, setSettings } from "../../core/settings";
 import type { Caller } from "../../host/connector/tool-call";
 import { descriptionOf, saysOf } from "../../host/http/mcp-tool";
-import { CHANGE_CHAT_MARKS } from "../../host/http/tools/messaging-tools";
+import { CHANGE_LOCAL_CHAT_STATE } from "../../host/http/tools/messaging-tools";
 import { CHANGE_SETTING } from "../../host/http/tools/setting-tools";
 import { SHARED_WRITES as SHARED } from "../../host/http/tools/shared-writes";
 import {
@@ -200,7 +200,7 @@ test("chat-marks-his-words: the agent tool server's change_local_chat_state writ
     {} as Caller
   );
   await expect(
-    CHANGE_CHAT_MARKS.run({ ...quiet, said: "Make Mai quiet" }, agentTool)
+    CHANGE_LOCAL_CHAT_STATE.run({ ...quiet, said: "Make Mai quiet" }, agentTool)
   ).rejects.toThrow("Not done");
   const acted: unknown[] = [];
   const askLife = {
@@ -208,7 +208,10 @@ test("chat-marks-his-words: the agent tool server's change_local_chat_state writ
     byOf: (said?: string) => ({ from: "spoken", said: said ?? "" }),
   } as never;
   try {
-    await CHANGE_CHAT_MARKS.run({ ...quiet, said: "Make Mai quiet" }, askLife);
+    await CHANGE_LOCAL_CHAT_STATE.run(
+      { ...quiet, said: "Make Mai quiet" },
+      askLife
+    );
     expect(readChatMarks().people["person:mai"]).toEqual({ notify: "quiet" });
     expect(
       rowsOf(OWNER_CHANGES, OwnerChange)

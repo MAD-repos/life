@@ -58,8 +58,8 @@ The dated rulings below say what each step may and may not do.
   - the matter pipeline's real-time arrival observer (`memory/matters/matter-arrival.ts`, `memory/matters/matter-observer.ts`,
     `agent-service/wakes/arrival-route.ts`, `pollMatterWakes`): an open matter with `shouldInterrupt: true` wakes only the worker
     holding its `matter_work` lease, as a facts-only `matter.woke`; an unleased one is marked offered for the
-    hand-out. None once he wrote in its chat after another person's lines, while he
-    holds it, or while his mode on it is `out` (`isOutOf`, also the hand-out's).
+    automatic assignment. None once he wrote in its chat after another person's lines, while he
+    holds it, or while his mode on it is `out` (`isOutOf`, also automatic assignment's).
 - His spoken ask (`wakeOf` high, `host/watcher/hear-wake-words.ts`) wakes no agent: it is an ask of the main session, like Ask Life
   (`agent-service/main-session/spoken-and-told-ask-intake.ts`), which hands work on with `forward_owner_ask_to_agent` (`ask.told`: facts only).
 - His `direct` instruction (his word of 7 Dec 2026, "answer this person directly") only quickens: an event on its subject
@@ -74,7 +74,7 @@ The dated rulings below say what each step may and may not do.
 ## Every incoming message is screened, and news for a matter always reaches someone who can act
 
 what the arrival gate holds, the night screens (`screenHeldArrivals`); a stopped agent holds no news: its
-matter is marked offered for the hand-out (`pollMatterWakes`).
+matter is marked offered for automatic assignment (`pollMatterWakes`).
 
 ## Life starts and wakes his registered agents, and nothing else of Life does
 
@@ -92,13 +92,13 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   closed when replaced or past `until`).
 - A matter is never an agent: it is an assignment of the worker that takes it (`selectWorkerOf`: his pick, a coding
   worker for a repo, the matter's last active worker in that pool, else the first).
-- An agent gets a matter on his Start, or from the hand-out, only one of his (`isOneOfHis`, `nextMatterAssignmentsOf`,
-  `agent-service/wakes/automatic-matter-assignment.ts`), while fewer than `MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS` handed-out assignments still work and within
+- An agent gets a matter on his Start, or from automatic assignment, only one of his (`isOneOfHis`, `nextMatterAssignmentsOf`,
+  `agent-service/wakes/automatic-matter-assignment.ts`), while fewer than `MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS` automatic assignments still work and within
   the month's amount; no pace setting (#2038). His own new matter gets no Start card; another's waits for
-  his Start. A matter waiting on its expected fact (its `wait`, before its next look) is not handed out.
+  his Start. A matter waiting on its expected fact (its `wait`, before its next look) is not assigned automatically.
 - Who moves next (plan step 6): a matter he holds (`heldSince`: his "I'm handling it", `matter-holder`
-  on `correct_memory`, or his own send) is never handed out, offered or interrupted about, and its agent wakes only on
-  his own words or answer, handed them alone; the rest waits. Under his `out` mode on a matter, an assignment Life handed out waits the same way (`readIsHeld`, #2302); one he started keeps working. Only his hand-back returns it: never idle time or
+  on `correct_memory`, or his own send) is never assigned automatically, offered or interrupted about, and its agent wakes only on
+  his own words or answer, handed them alone; the rest waits. Under his `out` mode on a matter, an assignment Life started automatically waits the same way (`readIsHeld`, #2302); one he started keeps working. Only his hand-back returns it: never idle time or
   `takeBackIfLeft`, which frees only a session's process. His hand-back wakes the matter's agent at once
   (`matter.handed_back`, `agent-service/wakes/hand-back.ts`), facts only. A worker never asks a card or finishes while his words
   wait unread (`refusalOf`, the agent tool server's one read-only rule), and his ask for a change (`forward_owner_ask_to_agent` `redraft`) withdraws the matter's
@@ -160,7 +160,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   from incoming events, do all local prep (finding assets, filling, writing, signing on this Mac), and hand him the
   finished draft on a card rather than the chore (his ruling of 9 Dec 2026). An agent service brief edit that grants agents a new power lands with its
   `agent-service.md`/`SECURITY.md` line and the owner's dated ruling in the same PR.
-- A handed-out assignment that neither asked nor waits in two hours closes (`isFirstRequestOrWaitOverdue`). A turn holding the main
+- An automatic assignment that neither asked nor waits in two hours closes (`isFirstRequestOrWaitOverdue`). A turn holding the main
   session's question ends only once it read his words (`main_question`).
 - The caretaker says nothing technical, fixes memory itself with `correct_memory` (`said` from the
   complaint, `complaintWordsIn`), and sends a fault in Life's code only as an anonymized card mailed to
@@ -169,7 +169,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   export Life cannot read yet, its shape report (no words) offered as a mail to the developer; the import resumes by
   itself after an update.
 - The main session (`agent-service/main-session/main-session.ts`, one at most) wakes only on his words, never the clock, an
-  event or the hand-out; low-confidence words run no turn. His words are its prompt as he sent them (a fresh
+  event or automatic assignment; low-confidence words run no turn. His words are its prompt as he sent them (a fresh
   session's opens with his last exchanges, as data). It stays small and quick (glossary, "main session"; on Codex `MAIN_SESSION_CODEX` in its own config home with only login and sessions linked): on Claude and pi,
   never give it his connectors, global instruction files, skills, or (on Claude) his own Claude settings, plugins and hooks back (`settingSources: []`; only shell, read and web tools: `MAIN_SESSION_TOOLS` on Claude, `bash`/`read`/`web_fetch`/`web_search` + `LIFE_PI_MAIN` (no `subagent`) on pi; the web for a public fact he asks, his word of 8 Dec 2026); a session past a quarter of an agent's window and quiet 10 minutes is compacted in the background (`compactMainSession`, from the tick; Claude's `/compact` runs in its own process, the only one without `disable-slash-commands`, so his words never run a command); one past half the window, or past a quarter and quiet over an hour with no compaction since, starts fresh; an ask during a compaction stops it and starts fresh, never waits.
   Its agent tool server's extra writers (`SECURITY.md`, "Agents"; also `read_assignment`) are no other

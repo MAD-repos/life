@@ -95,7 +95,7 @@ export const MATTER_TOOLS = [
       };
     },
     says: [
-      "One matter, by its id or a step's (JSON): its `read_matters` fields, then its open checks, Life's `situation`, every step in time order, its agents and what wakes them, how he writes with its people (a draft to them follows it), its spending, and his words told to its worker. Its thread: `fetch(\"<id>/thread\")`.",
+      "One matter, by its id or a step's (JSON): its `read_matters` fields, then its open requests for the owner, Life's `situation`, every step in time order, its agents and what wakes them, how he writes with its people (a draft to them follows it), its spending, and his words told to its worker. Its thread: `fetch(\"<id>/thread\")`.",
       [
         "One matter, by the id `read_matters` or `read_day` gives (JSON): its fields as `read_matters` gives them (`pendingOwnerRequestCount` included; `nextStep` also has `context`, Markdown with `life:<ref>` links, when his word or Life's draft gave one), then `requestsForOwner` (every open request about it, each as `read_pending_owner_requests` gives it: a new matter's offer to work on it included; in the order they were asked, the newest last, Life's own guesses after), `situation` (Life's reading of what it is and",
         'where it stands, Markdown parts written to him as "you", each with the refs it `cites`; empty until the night makes it, for a matter of two steps or more), `steps`, every step in time order (the episodes, observations and to-do items that belong to it: `ref`, `day`, `kind`, `text`, `quote`, `when`, `with` (a party), and `ending` once it ended: `by` record (retired, `why`), ticked, or link (probably done, `quote`: the later words, until his word); its thread, the messages,',

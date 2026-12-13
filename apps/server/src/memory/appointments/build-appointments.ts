@@ -22,8 +22,8 @@ import {
   isAppointmentEvent,
   readAppointmentCalendar,
   readAppointmentEvents,
-  readAppointments,
   readCalendarArrivals,
+  readStoredAppointments,
 } from "./appointments";
 import type {
   ArrivalAppointment,
@@ -498,7 +498,7 @@ export async function appointments() {
   const step = await begin("appointments", "main", {
     prompt: APPOINTMENTS_PROMPT,
   });
-  const last = readAppointments();
+  const last = readStoredAppointments();
   const held = last?.appointments ?? [];
   // Present civil date (not the historical pending-cut date) determines which meetings are still ahead.
   const presentToday = dayNow(step.now);

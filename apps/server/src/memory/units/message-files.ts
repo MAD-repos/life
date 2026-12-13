@@ -12,7 +12,7 @@ import { isPromptFamily } from "../../models/prompt-parts";
 import type { FileEntry } from "../../records/file-entry";
 import type { SourceEvent, SourceFile } from "../../records/source";
 import {
-  readVoiceNoteWords,
+  readVoiceNoteTranscript,
   toOggOpus,
 } from "../../sources/voice-server/voice-notes";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
@@ -236,7 +236,10 @@ async function prepare(
     const heard =
       ogg &&
       !isFileDeleted(f.ref) &&
-      (await readVoiceNoteWords(ogg, { at, key: digest("sha256", bytes, 64) }));
+      (await readVoiceNoteTranscript(ogg, {
+        at,
+        key: digest("sha256", bytes, 64),
+      }));
     if (!heard) {
       for (const ref of refs) {
         voiceAskedAt.set(ref, clock().getTime());

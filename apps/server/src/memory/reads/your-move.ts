@@ -4,7 +4,7 @@ import { parseIban } from "../../core/redact";
 import type { PayWith } from "../../core/settings";
 import { readPreferences } from "../../core/settings";
 import { isoDate } from "../../records/fields";
-import { readAppointments } from "../appointments/appointments";
+import { readStoredAppointments } from "../appointments/appointments";
 import { locationOf, mapUrlsOf } from "../appointments/calendar-events";
 import type { RequestNeed } from "../asks/needs";
 import { amountOf, needsShownOf, parseAmount } from "../asks/needs";
@@ -44,7 +44,7 @@ const dueOf = (when?: string) =>
 
 type MoveStep = Pick<MatterStepNow, "at" | "day" | "kind" | "when" | "with">;
 
-/** How your-move cards and the hand-out gate open steps, with his day. */
+/** How your-move cards and automatic assignment gate open steps, with his day. */
 export interface MoveGate {
   /** His `askWithinDays` (`askOfStep`); absent, its default. */
   askWithinDays?: number;
@@ -75,7 +75,7 @@ type AskedMatter = Pick<MatterView, "id"> & {
  * How each of matter `v`'s steps is asked (`askOfStep`): on its page only (hidden, never blocking) when `c`'s attention
  * gate hides it or it waits on an event (someone else's move, a date: never his move; case wait-shown-as-his-move);
  * quiet (his inbox's bottom, never blocking) when its gate is `quiet`. Every path asks through it: the cards, the
- * hand-out's `move_hidden`, the sentences the checks read. Pure.
+ * automatic assignment's `move_hidden`, the sentences the checks read. Pure.
  */
 const askOf =
   (c: MoveGate, v: AskedMatter) =>
@@ -116,7 +116,7 @@ export function yourMoveOf<S extends MoveStep>(
   return first && since ? { ...first, since } : undefined;
 }
 
-/** Whether the matter gate holds matter `v` back (hidden or quiet), or its card shows a hidden step (`yourMoveOf`: every step he owes on it is), whether or not a step is his: the hand-out's `move_hidden`. Pure. */
+/** Whether the matter gate holds matter `v` back (hidden or quiet), or its card shows a hidden step (`yourMoveOf`: every step he owes on it is), whether or not a step is his: automatic assignment's `move_hidden`. Pure. */
 export const isMoveHiddenOf =
   (c: MoveGate) =>
   (v: AskedMatter & { openSteps?: readonly (Step & MoveStep)[] }) =>
@@ -165,7 +165,7 @@ export function observationPlacesOf(
 
 /** The places of the night's appointments (`observationPlacesOf`). */
 export const readPlaces = () =>
-  observationPlacesOf(readAppointments()?.appointments ?? []);
+  observationPlacesOf(readStoredAppointments()?.appointments ?? []);
 
 type Step = Pick<
   MatterStepNow,
@@ -186,8 +186,8 @@ export interface YourMoveInputs extends MoveGate {
   /** The ids of the matters he dismissed as new matter offers: no Start on their card either. */
   dismissed: ReadonlySet<string>;
   heldByAgents: readonly AgentHold[] | null;
-  /** Whether the hand-out takes a matter: then no Start on its card (as for the new matter offer). */
-  isForHandOut: (matter: string) => boolean;
+  /** Whether automatic assignment takes a matter: then no Start on its card (as for the new matter offer). */
+  isForAutomaticAssignment: (matter: string) => boolean;
   isParked: (matter: string) => boolean;
   /** Each open matter's place in his ranking (`rankedMattersOf`, as `read_matters` orders), by id: the order of the cards. */
   matterRank?: ReadonlyMap<string, number>;
@@ -219,7 +219,7 @@ export interface YourMoveInputs extends MoveGate {
  * Each open matter whose step is his, by id: it has one (`yourMoveOf`), no open request is on it (an agent's card
  * already asks him), its project is not parked (his own word), and no active agent's open assignment holds it (one that
  * can work on it now: a stopped agent's, or any while the agent service is off, holds nothing here), or its agent waits on him
- * (`wait_owner`). A matter waiting on an event (`wait_event`) keeps its card on its page only. A closed try holds nothing here (`isHeldOf`'s rule for the hand-out stays its own).
+ * (`wait_owner`). A matter waiting on an event (`wait_event`) keeps its card on its page only. A closed try holds nothing here (`isHeldOf`'s rule for automatic assignment stays its own).
  * `held`: any open assignment holds it (then no Start); `isMoveHidden` and `isBlocking`: how its step is asked
  * (`askOfStep`, worked out here once per card). Pure.
  */
@@ -303,7 +303,7 @@ const amountNeedOf = (
  * its matter's page only, a quiet one (`isQuiet`) at his inbox's bottom, neither with a Start; its step
  * as the question and `subject`, the matter's next step and what it waits on in its context, a `place` need from an
  * appointment read from its step, its `when` as the deadline; Mark step done closes the matter only after its last open step, Hand over starts one
- * on the matter (only while the agent service is readable, no agent holds it, he did not dismiss its offer and the hand-out does
+ * on the matter (only while the agent service is readable, no agent holds it, he did not dismiss its offer and automatic assignment does
  * not take it), Not now hides it. Ranked by the matter's place in his ranking (`matterRank`), then `since`. Pure.
  */
 export function ownerStepRequestsOf(
@@ -335,13 +335,13 @@ export function ownerStepRequestsOf(
     // A place name `redact` would hide part of is not shown at all.
     const place = locationOf({ name: c.places?.get(step.ref) ?? null });
     const urls = place ? mapUrlsOf({ name: place }) : undefined;
-    // The hand-out takes only a running matter of his: a dormant one keeps its Start.
+    // Automatic assignment takes only a running matter of his: a dormant one keeps its Start.
     const canStart =
       !(isMoveHidden || isQuiet) &&
       c.heldByAgents !== null &&
       !held &&
       !noStart.has(v.id) &&
-      !(c.isForHandOut(v.id) && isOpenAndNotDormant(v));
+      !(c.isForAutomaticAssignment(v.id) && isOpenAndNotDormant(v));
     const check: Omit<
       RequestForOwner,
       "cardVersion" | "confirm" | "lifeLinks" | "matter"

@@ -27,7 +27,11 @@ import { register } from "../assignments/assignment-writes";
 import { asgOf, seeding, setup } from "../test-support/test-agent-service";
 import type { T3 } from "./t3-seat";
 import { readT3Seat } from "./t3-seat";
-import { codeInT3, pollT3Threads, readT3ThreadOf } from "./t3-thread";
+import {
+  pollT3Threads,
+  readT3ThreadOf,
+  sendCodingBriefToT3,
+} from "./t3-thread";
 
 // The T3 seat (plan step 7, #2040), on a made-up `t3` and T3 store: one thread across his takeover in T3 and his
 // hand-back in Life, each send once, facts only in the wake, and nothing at all with the seat unset.
@@ -153,7 +157,7 @@ function onSeat(isOn = true) {
   seedMatterEvents([matter()]);
   const t = fakeT3(isOn ? SEAT : undefined);
   const call = (turn: number, brief: string) =>
-    codeInT3(
+    sendCodingBriefToT3(
       agentService,
       agentOf(agentService.db, id) as NonNullable<ReturnType<typeof agentOf>>,
       assignmentOf(agentService.db, asg) as NonNullable<
@@ -253,7 +257,7 @@ test("with the seat unset, or T3 not answering, nothing runs", async () => {
 
   const down = onSeat();
   await expect(
-    codeInT3(
+    sendCodingBriefToT3(
       down.agentService,
       agentOf(
         down.agentService.db,

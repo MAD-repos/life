@@ -11,7 +11,7 @@ import { OWNER_CHANGES } from "../settings/owner-changes";
 import { buildChatMarksCommand } from "./chat-marks-command";
 import { runCommander } from "./cli-output";
 
-// chat-marks-his-words: `bun life chat-marks` writes through `changeChatMarks` on his words. Made-up people.
+// chat-marks-his-words: `bun life chat-marks` writes through `changeLocalChatState` on his words. Made-up people.
 
 afterEach(() => {
   for (const f of [CHAT_MARKS, CHAT_READ_THROUGH, OWNER_CHANGES]) {

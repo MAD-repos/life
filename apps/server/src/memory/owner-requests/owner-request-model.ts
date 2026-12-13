@@ -84,7 +84,7 @@ import {
 import { isOnMatter, readOpenSubmittedRequests } from "./submitted-requests";
 import { voiceConfirmationsOf } from "./voice-owner-requests";
 
-// The checks: everything waiting on his word, in one shape, with no limit: a guess of Life's his word would settle,
+// Requests for the owner: everything waiting on his word, in one shape, with no limit: a guess of Life's his word would settle,
 // shown with its evidence while something rides on it (Life uses its guess meanwhile), a request an agent asks, or a
 // new matter Life offers an agent for. Derived when read, never stored: his answer (`answerRequestForOwner`) goes to its kind's own
 // store: a correction, a fact-check answer, the request's answer, the voice server's naming queue, or the agent service (a Start).
@@ -455,7 +455,7 @@ export const byAsked = (
   Number(a.at === null) - Number(b.at === null) ||
   (a.at && b.at ? Date.parse(a.at) - Date.parse(b.at) : 0);
 
-/** The checks about matter `id`: every kind, open matters they ride on and the one holding their subject (an ending is about a matter that reads probably done). */
+/** The requests for the owner about matter `id`: every kind, open matters they ride on and the one holding their subject (an ending is about a matter that reads probably done). */
 export const requestsOnMatterOf = <
   C extends Pick<RequestForOwner, "matter" | "ridesOn">,
 >(
@@ -477,7 +477,7 @@ const partiesOf = (c: CheckParties) =>
   ].filter((r) => r.startsWith("person:"));
 
 /**
- * The open checks on no matter (`matter` null; one on a matter reaches its people through the matter's row), by each
+ * The open requests for the owner on no matter (`matter` null; one on a matter reaches its people through the matter's row), by each
  * party they are about now (`partiesOf`, folded by `canon`): a person's or an organization's read lists them, and their
  * row's `needsYou` counts them. Pure.
  */
@@ -512,7 +512,7 @@ const inboxCache = new BoundedCache<
   }
 >(4);
 
-const checksKeyOf = (
+const ownerRequestsKeyOf = (
   held: HeldRead | null,
   voices: RequestInputs["voices"],
   requestsForOwner: readonly SubmittedRequestForOwner[],
@@ -547,7 +547,7 @@ export async function ownerRequestsAndKeyNow(
   const requestsForOwner = readOpenSubmittedRequests();
   const holders = held?.cardHolders?.(requestsForOwner) ?? {};
   const contactStores = readContactStores();
-  const key = checksKeyOf(
+  const key = ownerRequestsKeyOf(
     held,
     voices,
     requestsForOwner,
@@ -575,11 +575,11 @@ export async function ownerRequestsAndKeyNow(
       : hit.lockedAt === undefined)
   ) {
     return {
-      checks: await hit.list,
+      requestsForOwner: await hit.list,
       key: isLockedNow ? (hit.lockedKey as string) : baseKey,
     };
   }
-  const list = readChecks(
+  const list = readOpenOwnerRequests(
     base,
     waiting,
     held,
@@ -598,7 +598,7 @@ export async function ownerRequestsAndKeyNow(
         inboxCache.delete(key);
       }
     });
-    return { checks: await list, key: lockedKey };
+    return { requestsForOwner: await list, key: lockedKey };
   }
   inboxCache.set(key, { list, waitingKey });
   list.catch(() => {
@@ -606,16 +606,16 @@ export async function ownerRequestsAndKeyNow(
       inboxCache.delete(key);
     }
   });
-  return { checks: await list, key: baseKey };
+  return { requestsForOwner: await list, key: baseKey };
 }
 
 /** What waits on his word now (`ownerRequestsAndKeyNow`), without its key. */
 export const readRequestsForOwner = async (
   held: HeldRead | null,
   budget?: MonthBudget
-) => (await ownerRequestsAndKeyNow(held, budget)).checks;
+) => (await ownerRequestsAndKeyNow(held, budget)).requestsForOwner;
 
-async function readChecks(
+async function readOpenOwnerRequests(
   base: BaseProjection,
   waiting: ReadonlySet<string>,
   held: HeldRead | null,
@@ -627,7 +627,7 @@ async function readChecks(
 ): Promise<InboxRequestForOwner[]> {
   const {
     ask,
-    forHandOut,
+    forAutomaticAssignment,
     kept,
     lines,
     matters,
@@ -646,7 +646,7 @@ async function readChecks(
     where,
   } = base;
   const key = secretIn("pushIdKey");
-  const checks = requestsForOwnerOf({
+  const openRequests = requestsForOwnerOf({
     ...ask,
     atOrganizations: readContactsScoped(people, contactStores),
     requestsForOwner,
@@ -662,7 +662,7 @@ async function readChecks(
         (m.closingRefs?.length ?? 0) > 0 &&
         Boolean(m.closingAskedAt)
     ),
-    isForHandOut: (id) => forHandOut.has(id),
+    isForAutomaticAssignment: (id) => forAutomaticAssignment.has(id),
     isOwnerHolding: (id) => owned.has(id),
     isParked: (id) => parked.has(id),
     isWaiting: (id) => waiting.has(id),
@@ -693,7 +693,10 @@ async function readChecks(
     where,
   });
   return inboxRequestsForOwnerOf(
-    await withNetworkIdentities(withIconPicks(checks, readIconPicks()), people),
+    await withNetworkIdentities(
+      withIconPicks(openRequests, readIconPicks()),
+      people
+    ),
     key
   );
 }

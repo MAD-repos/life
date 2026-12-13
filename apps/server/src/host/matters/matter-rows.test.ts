@@ -14,7 +14,7 @@ import {
   readPeopleAndOrganizations,
 } from "./matter-rows";
 
-// The one matter row composition, on made-up matters and checks.
+// The one matter row composition, on made-up matters and requests for the owner.
 
 const row = (id: string, kind = "do", status = "moving") => ({
   id,
@@ -67,23 +67,32 @@ test("the agent service's count: an open request on a matter's step makes its ne
   expect(r?.needsYou).toBe(true);
 });
 
-test("a person's read and read_matters take their rows from one reader, read again only when the checks' key moves", async () => {
+test("a person's read and read_matters take their rows from one reader, read again only when the owner request key moves", async () => {
   const open = spyOn(matterList, "openMatters").mockResolvedValue({
     matters: [],
   } as never);
-  const checks = spyOn(inbox, "readOpenRequestsAndKey").mockResolvedValue({
-    checks: [],
+  const requestsForOwner = spyOn(
+    inbox,
+    "readOpenRequestsAndKey"
+  ).mockResolvedValue({
+    requestsForOwner: [],
     key: "one reader",
   });
   try {
     const first = await readMatterRowsNow();
-    // Read once per key: the same key reads nothing again; a new checks' key (it covers Life's icon picks) reads
+    // Read once per key: the same key reads nothing again; a new owner request key (it covers Life's icon picks) reads
     // again. The version is the answer's: the same rows, the same version.
     expect(await readMatterRowsNow()).toBe(first);
     expect(open).toHaveBeenCalledTimes(1);
-    checks.mockResolvedValue({ checks: [], key: "a new reader" });
+    requestsForOwner.mockResolvedValue({
+      requestsForOwner: [],
+      key: "a new reader",
+    });
     expect((await readMatterRowsNow()).version).toBe(first.version);
-    checks.mockResolvedValue({ checks: [], key: "a pick landed" });
+    requestsForOwner.mockResolvedValue({
+      requestsForOwner: [],
+      key: "a pick landed",
+    });
     open.mockResolvedValue({
       matters: [{ id: "matter_000000000001" }],
     } as never);
@@ -91,7 +100,7 @@ test("a person's read and read_matters take their rows from one reader, read aga
     expect(open).toHaveBeenCalledTimes(3);
   } finally {
     open.mockRestore();
-    checks.mockRestore();
+    requestsForOwner.mockRestore();
   }
 });
 

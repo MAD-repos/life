@@ -119,7 +119,7 @@ extension ChatListStore {
             for act in receipts { group.addTask { [api] in try await api.actInChat(act) } }
             if !remaining.isEmpty {
                 group.addTask { [api] in
-                    try await api.changeChatMarks(ChatMarksChange(.chats(remaining), markedUnread: false))
+                    try await api.changeLocalChatState(ChatMarksChange(.chats(remaining), markedUnread: false))
                 }
             }
             var text = "{}"
@@ -163,7 +163,7 @@ extension ChatListStore {
         let picked: ChatNotify?? = if case .notify(let notify) = mark { .some(notify) } else { nil }
         let call: @Sendable () async throws -> String = { [self, api, change] in
             if mark == .read { return try await recordRead(through: chats, receipts: receipts) }
-            let text = try await api.changeChatMarks(change)
+            let text = try await api.changeLocalChatState(change)
             if let picked { try Self.confirm(text, notify: picked) }
             return text
         }
@@ -288,7 +288,7 @@ extension ChatListStore {
     public func notify(_ notify: ChatNotify?, for scope: NotifyScope) async -> Bool {
         let change = ChatMarksChange(scope.marksScope, notify: notify.map { .set($0) } ?? .clear)
         let call: @Sendable () async throws -> String = { [api] in
-            let text = try await api.changeChatMarks(change)
+            let text = try await api.changeLocalChatState(change)
             try Self.confirm(text, notify: notify)
             return text
         }
@@ -330,7 +330,7 @@ extension ChatListStore {
     }
 
     private func write(_ key: ChatMarkKey, _ change: ChatMarksChange, show: () -> (() -> Void)) async -> Bool {
-        await write(key, { [api] in try await api.changeChatMarks(change) }, show: show)
+        await write(key, { [api] in try await api.changeLocalChatState(change) }, show: show)
     }
 
     /// One tap's write under `key`: refused out of reach before any call; else `show` draws it at once and gives back

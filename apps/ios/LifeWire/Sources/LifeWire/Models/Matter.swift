@@ -135,7 +135,7 @@ public struct Matter: Decodable, Sendable, Equatable {
     public let situation: [SituationPart]
     public let steps: [MatterStep]
     public let agents: [RegisteredAgent]
-    /// Every open check about it, of every kind (`checksOnMatterOf`, `memory/owner-requests/owner-request-model.ts`).
+    /// Every open request for the owner about this matter (`requestsOnMatterOf`, `memory/owner-requests/owner-request-model.ts`).
     public let requestsForOwner: [RequestForOwner]
     /// What its agents' turns spent of his plans; nil when the agent service can't be read.
     public let spending: TokenSpending?

@@ -82,7 +82,7 @@ const PICTURE_ID = /^[0-9a-f]{32}$/;
 const MAX_IDS = 64;
 
 /** The kept pictures `ids` name, as base64 JPEGs, and the ids no picture is kept for (gone since, or never kept). */
-function readPersonPictures(ids: readonly string[]) {
+function readPeopleAndOrganizationPictures(ids: readonly string[]) {
   const pictures: { data: string; id: string; mime: "image/jpeg" }[] = [];
   const missing: string[] = [];
   for (const id of new Set(ids)) {
@@ -218,7 +218,7 @@ export const MEMORY_READ_TOOLS = [
     }),
     isHisOnly: true,
     name: "read_people_and_organization_pictures",
-    run: async (a) => readPersonPictures(a.ids),
+    run: async (a) => readPeopleAndOrganizationPictures(a.ids),
     says: `The pictures people and organizations show (JSON), by the picture ids a party carries (\`picture.id\`, in \`read_matters\`, \`read_matter\`, \`read_pending_owner_requests\`), at most ${MAX_IDS}: \`pictures\` (\`id\`, \`mime\`, \`data\`: a 216 px JPEG as base64) and \`missing\` (ids with no picture now: read the party again).`,
     surfaces: ["connector"],
   }),

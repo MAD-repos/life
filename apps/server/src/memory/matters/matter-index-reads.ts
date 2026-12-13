@@ -124,7 +124,7 @@ export const readSweepMatters = (
     )
   ) ?? [];
 
-/** Only open matters with a do direction can pass the hand-out gate. */
+/** Only open matters with a do direction can pass automatic assignment gate. */
 export const readAutomaticAssignmentCandidates = (
   d: Deletions = deletionsNow(),
   file = MATTER_LOG

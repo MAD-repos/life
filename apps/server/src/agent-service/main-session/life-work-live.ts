@@ -66,7 +66,7 @@ export const isLifeWorkLiveOf = (
  * ask's entry `entry` with `what` (Life's one line naming the work). Refused for work never handed on or not confirmed;
  * a repeat is the first.
  */
-export function followLifeWork(
+export function notifyWhenLifeChangeIsLive(
   { db }: AgentService,
   id: string,
   what: string,

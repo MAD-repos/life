@@ -67,8 +67,8 @@ import { answerIconOf } from "../../wire/answer-icon";
 import { undoOf } from "./answer-undo";
 import {
   answerVersionOf,
-  checkWithEventZones,
   readOpenRequests,
+  requestWithEventZones,
   unchangedOf,
 } from "./inbox";
 import { withRequestChatFiles } from "./owner-request-chat-files";
@@ -270,7 +270,7 @@ const closedCardOf = (
   { access, offers, people }: ClosedCardReads
 ) => {
   const card = withNetworkIdentity(
-    checkWithEventZones({
+    requestWithEventZones({
       ...agentQuestionCheckOf(d, access, settings().payments?.payWith),
       confirm: [],
     }),
@@ -417,7 +417,7 @@ export async function readLifeConversation(
         ? [
             askItemOf(
               d,
-              withMatterIcons(checkWithEventZones(ownerRequest), looks)
+              withMatterIcons(requestWithEventZones(ownerRequest), looks)
             ),
           ]
         : [];
@@ -537,7 +537,7 @@ const lifeRequestThreadItemOf = (
     kind: "ask" as const,
     later: later ?? null,
     ref: c.ref,
-    requestForOwner: withMatterIcons(checkWithEventZones(c), looks),
+    requestForOwner: withMatterIcons(requestWithEventZones(c), looks),
     state: itemStateOf({ isOpen: true, later, running: false }),
     timeZone: readEventZone(at),
   };

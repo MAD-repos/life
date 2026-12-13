@@ -31,7 +31,10 @@ import {
   register,
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
-import { askAssignment, readQuestion } from "../main-session/main-questions";
+import {
+  askAssignment,
+  readAssignmentQuestion,
+} from "../main-session/main-questions";
 import { askLife } from "../main-session/main-session";
 import { forwardOwnerAskToAgent } from "../main-session/main-session-handed-work";
 import { askLifeRefOf } from "../main-session/main-session-turn-state";
@@ -345,7 +348,7 @@ test("question lifetime: failed unbegun turn retains main_question row for retry
     [agent, s.id, at, at]
   );
   expect(finishRefusal()?.message).toContain("read it");
-  expect(readQuestion(agentService, s, asked.id)).toEqual({
+  expect(readAssignmentQuestion(agentService, s, asked.id)).toEqual({
     words: "Did the bakery confirm?",
   });
 
@@ -367,7 +370,9 @@ test("question lifetime: failed unbegun turn retains main_question row for retry
     [at2, q2.id]
   );
   expect(finishRefusal()).toBeNull();
-  expect(() => readQuestion(agentService, s, q2.id)).toThrow("is no question");
+  expect(() => readAssignmentQuestion(agentService, s, q2.id)).toThrow(
+    "is no question"
+  );
 });
 
 test("spend-approval wait binding: unpublished, sent-back, declined, or unrelated cards never authorize spend or wedge the assignment", async () => {

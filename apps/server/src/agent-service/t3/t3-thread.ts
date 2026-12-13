@@ -59,7 +59,7 @@ const WAIT = "wait for `t3_thread.changed`";
 const HE_HOLDS =
   "Not done: he holds this matter: Life sends its T3 thread nothing until his hand-back.";
 
-/** What `codeInT3` sends with, or why it may not send now (each refusal its own error). */
+/** What `sendCodingBriefToT3` sends with, or why it may not send now (each refusal its own error). */
 async function readSendable(
   agentService: AgentService,
   a: AgentRow,
@@ -106,7 +106,7 @@ async function readSendable(
  * Refused with the seat unset or blocked, outside one of his repos, while he holds the matter, while the thread runs,
  * and a second time in one turn (T3 never dedupes). Run inside the assignment's order (`inQuietLineOrder`).
  */
-export async function codeInT3(
+export async function sendCodingBriefToT3(
   agentService: AgentService,
   a: AgentRow,
   s: AssignmentRow,

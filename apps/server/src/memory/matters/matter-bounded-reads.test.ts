@@ -79,7 +79,7 @@ const detailsOf = (db: Database, sql: string): string[] =>
     .all({ $now: NOW.getTime(), $ask: NOW.getTime(), $changed: NOW.getTime() })
     .map((r) => r.detail);
 describe("bounded matter readers", () => {
-  it("matters-bounded-due-index-query: routine sweep and hand-out reads exclude unrelated future matters", async () => {
+  it("matters-bounded-due-index-query: routine sweep and automatic assignment reads exclude unrelated future matters", async () => {
     await using s = await fixture();
     const sweep = await countReads(() =>
       expect(
@@ -94,7 +94,7 @@ describe("bounded matter readers", () => {
     );
     expect(rowsFrom(hand, "matters")).toBeLessThanOrEqual([C].length + 1);
   });
-  it("matters-bounded-due-index-query: due, changed and hand-out plans use their indexes", async () => {
+  it("matters-bounded-due-index-query: due, changed and automatic assignment plans use their indexes", async () => {
     await using s = await fixture();
     const details = detailsOf(
       s.db,

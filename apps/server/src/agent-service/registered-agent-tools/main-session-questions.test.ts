@@ -4,10 +4,10 @@ import { ENDS_WORK } from "../../host/http/tools/shared-write";
 import { endTurnsCutByRestart } from "../agent-turns/recover-agent-turns";
 import { register } from "../assignments/assignment-writes";
 import {
-  answerQuestion,
+  answerAssignmentQuestion,
   askAssignment,
   QUESTION_WAIT,
-  readQuestion,
+  readAssignmentQuestion,
 } from "../main-session/main-questions";
 import { react } from "../main-session/thread-entries";
 import { openAgentServiceStore } from "../store/agent-service-writes";
@@ -43,9 +43,9 @@ test("the main session's question wakes its agent at once; its turn ends only on
     )?.message
   ).toContain("read it (`read_assignment_question`)");
   expect(() =>
-    readQuestion(agentService, { id: "asg_other" }, asked.id)
+    readAssignmentQuestion(agentService, { id: "asg_other" }, asked.id)
   ).toThrow("is no question to asg_other");
-  expect(readQuestion(agentService, s, asked.id)).toEqual({
+  expect(readAssignmentQuestion(agentService, s, asked.id)).toEqual({
     words: "Where are we with the plumber?",
   });
   expect(
@@ -58,7 +58,7 @@ test("the main session's question wakes its agent at once; its turn ends only on
       s
     )
   ).toBeNull();
-  answerQuestion(
+  answerAssignmentQuestion(
     agentService,
     s,
     asked.id,
@@ -95,7 +95,7 @@ test("the main session's question wakes its agent at once; its turn ends only on
       s
     )
   ).toBeNull();
-  expect(() => readQuestion(agentService, s, late.id)).toThrow(
+  expect(() => readAssignmentQuestion(agentService, s, late.id)).toThrow(
     "is no question"
   );
   // A reply after the main session stopped waiting lands as an entry of its own that follows his ask.
@@ -106,7 +106,7 @@ test("the main session's question wakes its agent at once; its turn ends only on
   }
   roof.late();
   expect(
-    await answerQuestion(agentService, s, roof.id, "Fixed on Monday.")
+    await answerAssignmentQuestion(agentService, s, roof.id, "Fixed on Monday.")
   ).toEqual({
     answered: roof.id,
     late: true,
@@ -127,7 +127,7 @@ test("the main session's question wakes its agent at once; its turn ends only on
   }
   again.late();
   // A block that fails its checks is dropped, as in any answer.
-  await answerQuestion(
+  await answerAssignmentQuestion(
     agentService,
     s,
     again.id,
@@ -143,7 +143,7 @@ test("the main session's question wakes its agent at once; its turn ends only on
     throw new Error(blanked.error);
   }
   blanked.late();
-  await answerQuestion(agentService, s, blanked.id, "Painted.");
+  await answerAssignmentQuestion(agentService, s, blanked.id, "Painted.");
   expect(
     agentService.db
       .query(
@@ -193,11 +193,11 @@ test("the main session's question outlives a restart of the agent service; its r
       s
     )?.message
   ).toContain("read it");
-  expect(readQuestion(restarted, s, asked.id)).toEqual({
+  expect(readAssignmentQuestion(restarted, s, asked.id)).toEqual({
     words: "And the roof?",
   });
   expect(
-    await answerQuestion(restarted, s, asked.id, "Fixed on Monday.")
+    await answerAssignmentQuestion(restarted, s, asked.id, "Fixed on Monday.")
   ).toEqual({ answered: asked.id, late: true });
   expect(
     restarted.db
@@ -227,7 +227,7 @@ test("his reaction on an agent's late reply reaches that agent and wakes it at o
     "insert into turn (agent_id, assignment_id, cause, started_at, begun_at) values (?1, ?2, 'main_question', ?3, ?3)",
     [agent, s.id, new Date().toISOString()]
   );
-  await answerQuestion(agentService, s, asked.id, "Fixed on Monday.");
+  await answerAssignmentQuestion(agentService, s, asked.id, "Fixed on Monday.");
   seeding(agentService.db).run("update event set consumed_at = ?1", [
     new Date().toISOString(),
   ]);

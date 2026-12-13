@@ -35,7 +35,7 @@ import { readFiles, showFiles } from "../../memory/units/read-files";
 import { monthBudgetOf } from "../outputs/spending";
 import { withRequestChatFiles } from "./owner-request-chat-files";
 
-// The open checks as every reader sees them (the connector, the app's answers, pushes, the nightly report, the status, the CLI):
+// The open requests for the owner as every reader sees them (the connector, the app's answers, pushes, the nightly report, the status, the CLI):
 // `readRequestsForOwner` over what registered agents hold, read from the agent service's store, which memory cannot read: a cheap stamp for
 // its key, the facts only when the list is read again; and his complaints the caretaker holds (a few rows, in its key),
 // shown with the caretaker's open card among the requests the list is read from.
@@ -98,7 +98,7 @@ function readHeld(): HeldRead | null {
 export const readOpenRequests = () =>
   readRequestsForOwner(readHeld(), monthBudgetOf());
 
-/** His inbox now: the open checks it shows (`isInboxRequestForOwner`: an ending check shows on its matter's page only). The badge, pushes, the status's `left`, the nightly and his phone's inbox read it. */
+/** His inbox now: the open requests for the owner it shows (`isInboxRequestForOwner`: an ending check shows on its matter's page only). The badge, pushes, the status's `left`, the nightly and his phone's inbox read it. */
 export const readInboxRequestsForOwner = async () =>
   (await readOpenRequests()).filter(isInboxRequestForOwner);
 
@@ -116,7 +116,7 @@ export async function readOpenRequestForOwner(ref: string) {
 }
 
 /** Where a clip or quoted message was recorded. Only the read copy is enriched; the draft he approves stays as stamped. */
-export function checkWithEventZones<C extends Partial<RequestForOwner>>(
+export function requestWithEventZones<C extends Partial<RequestForOwner>>(
   c: C
 ): C {
   const stamped = <T extends { at: string | null }>(value: T) => {
@@ -131,7 +131,7 @@ export function checkWithEventZones<C extends Partial<RequestForOwner>>(
     ...(c.said && { said: stamped(c.said) }),
     ...(c.since && { since: stamped(c.since) }),
     ...(c.draft && { draft: draftOf(c.draft) }),
-    ...(c.confirm?.length && { confirm: c.confirm.map(checkWithEventZones) }),
+    ...(c.confirm?.length && { confirm: c.confirm.map(requestWithEventZones) }),
   };
 }
 
@@ -151,7 +151,7 @@ const withRequestDeepLink = <C extends Partial<RequestForOwner>>(c: C) => {
 };
 
 /**
- * `read_pending_owner_requests`: `limit` checks of his inbox, after the card `after` (else from the first), what blocks first, then most
+ * `read_pending_owner_requests`: `limit` requests from his inbox, after the card `after` (else from the first), what blocks first, then most
  * pressing, with how many there are of each group and how many block, and the inbox's `version`: its order holds while
  * the version does. Answered ones leave, so reading again shows the next. With `pushId` (a push's), only that card, or
  * none when it is answered; the counts stay the whole inbox's. With `ifNot` its version, only `unchangedOf` it.
@@ -160,9 +160,9 @@ export async function readPendingOwnerRequests(
   limit: number,
   o: { after?: string; his?: boolean; ifNot?: string; pushId?: string } = {}
 ) {
-  const shown = (await readOpenRequestsAndKey()).checks
+  const shown = (await readOpenRequestsAndKey()).requestsForOwner
     .filter(isInboxRequestForOwner)
-    .map(checkWithEventZones);
+    .map(requestWithEventZones);
   const from = o.after ? shown.findIndex((c) => c.ref === o.after) + 1 : 0;
   if (from === 0 && o.after) {
     throw new Error(
@@ -213,7 +213,7 @@ export const matterRequestsForOwnerOf = (
   his: boolean
 ) =>
   requestsForReaderOf(
-    requestsOnMatterOf(open, id).map(checkWithEventZones),
+    requestsOnMatterOf(open, id).map(requestWithEventZones),
     his
   )
     .map(withRequestDeepLink)

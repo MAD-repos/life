@@ -15,17 +15,19 @@ extension LifeStore {
         guard let paired = pairedLife, PairingStamp(life: life, client: client).matches(paired) else {
             return .failed(ActionFailure(.notPaired), steps: [])
         }
-        return await changeAppointment(id, isOn: false, for: paired.target)
+        return await removeOrRestoreLifeAppointment(id, isOn: false, for: paired.target)
     }
 
     /// His Remove (`isOn` false) or Undo of one, from its sheet or its notification: Life's `failed` fails it, with
     /// Life's reason.
     @discardableResult
-    func changeAppointment(_ id: String, isOn: Bool, for target: PairingTarget) async -> ActionState<ActionProof> {
+    func removeOrRestoreLifeAppointment(_ id: String, isOn: Bool, for target: PairingTarget) async -> ActionState<
+        ActionProof
+    > {
         let api = api
         await runs.perform(.appointment(id)) { [runner] in
             await runner.record(emit: $0) { _ in
-                let text = try await api.changeAppointment(id, isOn: isOn, for: target)
+                let text = try await api.removeOrRestoreLifeAppointment(id, isOn: isOn, for: target)
                 try AppointmentChange.checked(text, isOn: isOn)
                 return text
             }

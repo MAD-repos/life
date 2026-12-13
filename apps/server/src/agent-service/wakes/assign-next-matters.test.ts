@@ -67,7 +67,7 @@ import {
 } from "./close-over-matter-assignments";
 import { wakeDue } from "./wake-due";
 
-// The hand-out's step of the tick, over a fake runtime and a made-up book of matters.
+// Automatic assignment's step of the tick, over a fake runtime and a made-up book of matters.
 
 const was = settings().agentService;
 /** The requests his inbox hides (a card on a matter that closed): every other open one is shown. */
@@ -145,7 +145,7 @@ const agentServiceOf = (t = setup()) => {
   );
   return t.agentService;
 };
-/** The assignments the agent service opened itself (the hand-out), oldest first. */
+/** The assignments the agent service opened itself (automatic assignment), oldest first. */
 const handedOf = (agentService: ReturnType<typeof agentServiceOf>) =>
   agentService.db
     .query<{ agent_id: string; id: string }, []>(
@@ -196,7 +196,7 @@ test("a look gives the top matters to the agent that takes them, as assignments 
   expect(reads.n).toBe(1);
 });
 
-// Regression (the agents and matters plan, PR 3): the hand-out only assigns. And the work in flight is its one bound
+// Regression (the agents and matters plan, PR 3): automatic assignment only assigns. And the work in flight is its one bound
 // (his yes of 3 Dec 2026: no pace of cards or of his day): `MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS` at work, a look with no room reads no book.
 test("ten matters: a look opens MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS, no agent row and no session; a full look reads nothing; a card frees a slot", async () => {
   const agentService = agentServiceOf();
@@ -223,7 +223,7 @@ test("ten matters: a look opens MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS, no agent r
   );
 });
 
-test("with no agent that takes matters nothing is handed out, no book is read, and the look still counts", async () => {
+test("with no agent that takes matters nothing is assigned automatically, no book is read, and the look still counts", async () => {
   const agentService = agentServiceOf();
   seeding(agentService.db).run(
     "update agent set status = 'stopped' where id = ?",
@@ -264,9 +264,9 @@ const ask = (agentService: ReturnType<typeof agentServiceOf>, id: string) =>
       title: "a test",
     })
   );
-// Finding 3 of the action pipeline review (20 Nov 2026): a hand-out that ended held its matter 7 days, then the same
-// matter, unchanged, was handed out again and he was asked the same thing twice.
-test("a matter whose hand-out ended is not handed out again a week later without a new step, and is after one", async () => {
+// Finding 3 of the action pipeline review (20 Nov 2026): an automatic assignment that ended held its matter 7 days, then the same
+// matter, unchanged, was assigned automatically again and he was asked the same thing twice.
+test("a matter whose automatic assignment ended is not assigned automatically again a week later without a new step, and is after one", async () => {
   const agentService = agentServiceOf();
   const [first = ""] = await assignNextMatters(agentService, book().read);
   await endAssignment(
@@ -287,7 +287,7 @@ test("a matter whose hand-out ended is not handed out again a week later without
   }
 });
 
-test("a handed-out agent's packet says Life handed it the matter, a plain agent's that he gave it; neither asks a plan card", async () => {
+test("an automatically assigned agent's packet says Life handed it the matter, a plain agent's that he gave it; neither asks a plan card", async () => {
   const agentService = agentServiceOf();
   const [handed] = await assignNextMatters(agentService, book().read);
   const plain = register(agentService, {
@@ -305,7 +305,7 @@ test("a handed-out agent's packet says Life handed it the matter, a plain agent'
     false
   );
   expect(one).toContain("Life handed you this matter");
-  // Every card of a handed-out agent lets him drop the matter: it closes in Life on his pick.
+  // Every card of an automatically assigned agent lets him drop the matter: it closes in Life on his pick.
   expect(one).toContain(
     'Such a card also offers Drop it, marked `ends: "matter"`'
   );
@@ -317,7 +317,7 @@ test("a handed-out agent's packet says Life handed it the matter, a plain agent'
   expect(byId(agentService, handed ?? "").opened_by).toBe("agent_service");
 });
 
-/** The matters the hand-out may start an agent on (no gate, no hold: `automaticAssignmentBlockOf`), as the real read gives them. */
+/** The matters automatic assignment may start an agent on (no gate, no hold: `automaticAssignmentBlockOf`), as the real read gives them. */
 const readToDo = async () => {
   const { facts, matters } = await readMattersForAutomaticAssignment();
   return {
@@ -342,8 +342,8 @@ const queued = (agentService: ReturnType<typeof agentServiceOf>, id: string) =>
     .all(id)
     .map((r) => r.name);
 
-// Regression, 20 Nov 2026: he answered "Done" on a handed-out agent's card about what only he could do; nothing closed
-// in Life, so the matter stayed at the top of his ranking and the hand-out would start an agent on it again. His answer
+// Regression, 20 Nov 2026: he answered "Done" on an automatically assigned agent's card about what only he could do; nothing closed
+// in Life, so the matter stayed at the top of his ranking and automatic assignment would start an agent on it again. His answer
 // may wake the agent for one turn; closing its assignment on its matter is `endAgentsOnOverMatters`' alone
 // (`matterEndOutcomeOf`): closed matters end any assignment, closing ones only assignments opened by the agent service; missing matters close
 // with MATTER_MISSING_OUTCOME only with a usable, nonempty index. Merged ids follow their target; the standing agent stays.
@@ -567,7 +567,7 @@ test("an assignment on a closed matter is closed; one on an open matter stays op
   expect(agentOf(agentService.db, worker)?.status).toBe("active");
 });
 
-// The give-back: a handed-out assignment that asked no card in time is closed; its agent stays.
+// The give-back: an automatic assignment that asked no card in time is closed; its agent stays.
 
 /** Hand-out `id`'s first turn, begun now: its assignment's id. */
 const begin = async (
@@ -631,7 +631,7 @@ test("an agent he started himself is never ended for asking no card", async () =
   expect(agentOf(agentService.db, id)?.status).toBe("active");
 });
 
-test("a hand-out whose first turn never began is not picked again", async () => {
+test("an automatic assignment whose first turn never began is not picked again", async () => {
   const agentService = agentServiceOf();
   const { read } = book();
   MATTERS = [matterOf("mat_a")];

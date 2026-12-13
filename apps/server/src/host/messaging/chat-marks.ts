@@ -53,7 +53,7 @@ export const ChatMarksChange = z
 export type ChatMarksChange = z.infer<typeof ChatMarksChange>;
 
 // Chat marks (glossary, `records/chat-mark.ts`): Life-only state of a chat, person or network, written by one writer,
-// `changeChatMarks`, under one cross-process lock. `chat-marks.json` holds the marks; `chat-read-through.json` where Life
+// `changeLocalChatState`, under one cross-process lock. `chat-marks.json` holds the marks; `chat-read-through.json` where Life
 // read each chat through, apart so a chat opened never rewrites the marks (nor wakes the held poll waiting on them).
 // Each mark he sets is one owner change naming his tap's app or his words; a read and an unhide are none. Stored keys are chat
 // refs folded through their source's chat key rule (`readChatKeyOf`) when read; a write folds the stored keys and its own refs first, so a
@@ -508,7 +508,7 @@ function writeMarks(after: ChatMarksFile, c: ChatMarksChange, by: ChatMarksBy) {
  * named in each owner change. Its doors: the connector (his tap), Ask Life (his words) and `bun life chat-marks`.
  * Answers each listed scope's marks now.
  */
-export function changeChatMarks(
+export function changeLocalChatState(
   change: ChatMarksChange,
   by: ChatMarksBy,
   messaging: MessagingOf = messagingNow
