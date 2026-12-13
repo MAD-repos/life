@@ -96,9 +96,11 @@ function readHeld(): HeldRead | null {
   };
 }
 
-/** Every open check now (`readRequestsForOwner`), of every kind: his inbox, in its order (`inboxOrderOf`). The status's `left` counts them; the badge, what blocks (`nowCountOf`). */
-export const readOpenRequests = () =>
-  readRequestsForOwner(readHeld(), monthBudgetOf());
+/** Every open check now (`readRequestsForOwner`), of every kind, excluding agent payment cards whose cited evidence fails live provenance. */
+export const readOpenRequests = async () =>
+  (await readRequestsForOwner(readHeld(), monthBudgetOf())).filter(
+    isSafePaymentCard
+  );
 
 /** Whether a card's payment needs (if an agent supplied any) still pass live non-deleted provenance. */
 export const isSafePaymentCard = (
@@ -108,13 +110,28 @@ export const isSafePaymentCard = (
 
 /** His inbox now: the open requests for the owner it shows (`isInboxRequestForOwner`: an ending check shows on its matter's page only). The badge, pushes, the status's `left`, the nightly and his phone's inbox read it. */
 export const readInboxRequestsForOwner = async () =>
-  (await readOpenRequests()).filter(
-    (c) => isInboxRequestForOwner(c) && isSafePaymentCard(c)
-  );
+  (await readOpenRequests()).filter(isInboxRequestForOwner);
 
-/** Every open check now with the key it was read from (`ownerRequestsAndKeyNow`): for the connector's versioned reads. */
-export const readOpenRequestsAndKey = () =>
-  ownerRequestsAndKeyNow(readHeld(), monthBudgetOf());
+/** Every open check now with the key it was read from (`ownerRequestsAndKeyNow`): for the connector's versioned reads, withholding unsafe payment cards and folding withheld refs into the key. */
+export const readOpenRequestsAndKey = async () => {
+  const { key, requestsForOwner } = await ownerRequestsAndKeyNow(
+    readHeld(),
+    monthBudgetOf()
+  );
+  const safe: typeof requestsForOwner = [];
+  const withheld: string[] = [];
+  for (const c of requestsForOwner) {
+    if (isSafePaymentCard(c)) {
+      safe.push(c);
+    } else if (c.ref) {
+      withheld.push(c.ref);
+    }
+  }
+  return {
+    key: withheld.length > 0 ? `${key}|withheld:${withheld.join(",")}` : key,
+    requestsForOwner: safe,
+  };
+};
 
 /** The open request `ref`; throws when none is open. */
 export async function readOpenRequestForOwner(ref: string) {

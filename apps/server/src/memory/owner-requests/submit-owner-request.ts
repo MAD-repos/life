@@ -270,7 +270,7 @@ async function submitRequestForOwner(
   // A step no open matter holds would never be listed: refused, so no question goes unseen. A matter's own id rides on
   // its newest step: a step outlives a re-group, a matter id doesn't.
   const reads = readsOnce();
-  const contextProblem = await readRequestRefsProblem(ask, reads);
+  const contextProblem = await readRequestRefsProblem(ask, reads, { typed });
   if (contextProblem !== undefined) {
     throw notDone(`${contextProblem}.`);
   }
