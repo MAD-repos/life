@@ -46,16 +46,13 @@ const startCheck = async (
     }));
   `
   );
-  return Bun.spawn(
-    [process.execPath, "--no-env-file", "--preload", preload, check],
-    {
-      cwd: f.cwd,
-      env: fixtureEnv(f, mode, [["LIFE_CHECK_PREFLIGHT_DONE", "1"]]),
-      stderr: "pipe",
-      stdout: "ignore",
-      timeout: TIMEOUT_MS,
-    }
-  );
+  return Bun.spawn([...f.runner, "--preload", preload, check], {
+    cwd: f.cwd,
+    env: fixtureEnv(f, mode, [["LIFE_CHECK_PREFLIGHT_DONE", "1"]]),
+    stderr: "pipe",
+    stdout: "ignore",
+    timeout: TIMEOUT_MS,
+  });
 };
 
 const SIGTERM_EXIT = 143;
@@ -119,32 +116,15 @@ const signalResult = async (
   }
 };
 
-describe("check runner failure visibility and cleanup", () => {
-  it(
-    "skips slow-tests when a sibling step already failed and still fails the check",
-    async () => {
-      const f = await setupFixture();
-      try {
-        const proc = await startCheck(f, "sibling-fail");
-        const [code, stderr] = await Promise.all([
-          proc.exited,
-          new Response(proc.stderr).text(),
-        ]);
-        expect(code).toBe(1);
-        expect(stderr).toContain("baselines");
-        expect(await hasPath(join(f.marker, "slow-called"))).toBe(false);
-      } finally {
-        await rm(f.root, { force: true, recursive: true });
-      }
-    },
-    TIMEOUT_MS
-  );
-
-  for (const mode of ["sigterm", "slow-sigterm"]) {
+const verifySignal = (
+  runner: string[],
+  mode: "sigterm" | "slow-sigterm"
+): void => {
+  describe("runner signal cleanup", () => {
     it(
       `terminates the detached child and removes its temp dir (${mode})`,
       async () => {
-        const f = await setupFixture();
+        const f = await setupFixture(runner);
         try {
           const { running, ...outcome } = await signalResult(f, mode);
           expect(outcome).toStrictEqual({
@@ -160,5 +140,7 @@ describe("check runner failure visibility and cleanup", () => {
       },
       SIGTERM_TIMEOUT_MS
     );
-  }
-});
+  });
+};
+
+export { startCheck, verifySignal };

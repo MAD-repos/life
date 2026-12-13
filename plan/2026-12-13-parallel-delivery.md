@@ -325,7 +325,7 @@ The D32 check failed at load 32. The publication recovery group exceeded 30 seco
 Size: medium
 Risk: strict (test selection)
 Signed: codex/gpt-6.3-astra (effort: medium), thread: CI speedup
-Inventory: scripts/doors/publication-recovery.test.ts and publication_test.py, scripts/gates/check-runner-cleanup.test.ts and check-runner-fixture.ts, check-scope.ts and its test. Searched both old filenames and traced the signal, slow-step, publication and scope paths.
+Inventory: publication-recovery.test.ts and publication_test.py, scripts/gates/check-runner-cleanup.test.ts and check-runner-fixture.ts, check-scope.ts and its test. Searched both old filenames and traced the signal, slow-step, publication and scope paths.
 Shape: retire both failing test files. Keep the interrupted Git push and reconciliation real. Separate it from guard, outside advance and landing assertions, reducing repeated process setup. Exercise actual runner cancellation in a minimal fixture with only the required steps, publish the temp path before readiness, and always reap the runner on failure. Keep sibling failure and both detached child cases. Update every affected test edge and assertion.
 State: disposable fixtures only. No changes to production runtime, approval, timeouts, enforcement or the publication commands.
 Deletes: remove both flaky wrappers, unnecessary work in the fixture and duplicated assertions. Keep named regressions and real process checks.
@@ -333,3 +333,9 @@ Behavior: retain early branch coverage of every affected gate. Run focused cases
 Acceptance: under five seconds per replacement file alone, plus the landing repetitions. Wait on process readiness or exit.
 Net lines: target no growth in fixture code.
 Regression case: publication-turn-recovery
+
+**D34 · M14b · Landing findings**
+
+Use a neutral fictional sender for the notification test. Replaying the previous publication test paths in memory restored every prior naming fingerprint. Refresh only the unrelated-domain fingerprint for the replacement paths. No classifier or exception changes.
+
+The next gate measured 6.1 s and 5.6 s for the combined signal and platform files. Apply D33's isolation per child process. Keep all five scenarios, share their test edges in one list, and preserve timeouts and full landing repeats.

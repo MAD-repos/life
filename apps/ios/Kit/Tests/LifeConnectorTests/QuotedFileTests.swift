@@ -20,7 +20,7 @@ internal func draftNotificationPreservesEveryLine() throws {
         ,"draft":{
           "to":"Team","bubbles":["First","Second"],"files":[{"name":"notes.pdf","size":2048}],
           "quoted":{"sender":"Editor","text":"Ready?"},"mentions":[{"name":"Author"},{"name":"Editor"}],
-          "from":"Desk","cc":"Review","subject":"Proof"
+          "from":"Publisher","cc":"Review","subject":"Proof"
         }
         """#
     let pushId: String = "0123456789abcdef"
@@ -34,7 +34,7 @@ internal func draftNotificationPreservesEveryLine() throws {
             File notes.pdf (\(size))
             Reply to Editor: "Ready?"
             Mentions Author, Editor
-            From Desk
+            From Publisher
             Cc Review
             Subject Proof
             """)
