@@ -9,8 +9,8 @@ const BASE = "1111111111111111111111111111111111111111";
 const HEAD = "abcdef1234567890abcdef1234567890abcdef12";
 const OTHER_SHA = "2222222222222222222222222222222222222222";
 const ALL_OPEN = () => true;
-const BUILDER_SESSION = "95406a13-dbd4-4b79-9c05-58847cc196aa";
-const REVIEWER_SESSION = "614fcdc4-7585-48d2-9e63-f7bdb8f8676d";
+const BUILDER_SESSION = "fixture-builder-session";
+const REVIEWER_SESSION = "fixture-reviewer-session";
 
 const DEFAULT_COMMITS = [
   {
@@ -418,6 +418,21 @@ describe("affirmative review evidence", () => {
     }
   });
 
+  it("rejects blocking findings anywhere outside fenced examples", () => {
+    for (const note of [
+      "## Follow-ups\n- [ ] [P1] data loss",
+      "## Remaining work\nFollow-up: [P1] data loss",
+      "Deferred: P2 regression",
+    ]) {
+      expect(check(`${validBody()}\n${note}`).join()).toContain(
+        "unresolved blocking finding"
+      );
+    }
+    expect(check(validBody("~~~\n[P1] sample only\n~~~"))).toStrictEqual([]);
+  });
+});
+
+describe("delegated sessions", () => {
   it("recognizes encoded T3 delegate IDs and prevents reuse of the same session", () => {
     const id = "fixture-session-123";
     const encoded = `thread:delegated-task:command%3Amcp%3Atest%3Adelegate-task%3A${id}`;
@@ -447,13 +462,12 @@ describe("reviewer session independence", () => {
       )
     ).toContain("matches builder commit");
 
-    const earlierId =
-      "65c98bfe6db26d6aea0d61545934c5ecd204bd60d8236d4bd521a45390ca35d1";
+    const earlierId = "earlier-session-id";
     expect(
       check(validBody("", { reviewerSession: earlierId }), {
         builderCommits: [
           {
-            message: `Earlier build\n\nAgent-Thread: mcp:launch:${earlierId} (CI speedup)\nAgent-Step: build`,
+            message: `Earlier build\n\nAgent-Thread: mcp:launch:${earlierId} (First change)\nAgent-Step: build`,
             sha: OTHER_SHA,
           },
           {

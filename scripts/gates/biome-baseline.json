@@ -202,7 +202,7 @@
   "lint/performance/noImgElement": 1,
   "lint/performance/noJsxPropsBind": 22,
   "lint/performance/noReExportAll": 5,
-  "lint/security/noSecrets": 378,
+  "lint/security/noSecrets": 377,
   "lint/security/useIframeSandbox": 2,
   "lint/style/noContinue": 252,
   "lint/style/noDefaultExport": 20,

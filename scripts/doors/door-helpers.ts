@@ -180,7 +180,7 @@ const RESULT_CLEAR = /^clear$/iu;
 const ANGLE_BRACKET = /[<>]/u;
 // Positive attestations only. Detailed command output belongs outside the review fields.
 const BLOCKING_FINDING =
-  /\[P[0-2]\]|^\s*(?:(?:[-*+]|\d+\.)\s+|#{2,6}\s+)?(?:\[ \]\s+)?(?:\*\*|\[)*P[0-2]\b/iu;
+  /\[P[0-2]\]|^\s*(?:(?:[-*+]|\d+\.)\s+|#{2,6}\s+)?(?:\[ \]\s+)?(?:\*\*|\[)*P[0-2]\b|:\s*(?:\*\*)?P[0-2]\b/iu;
 const PARAGRAPH_BREAK = /\n[ \t]*\n/u;
 const TRAILER_LINE = /^(?<key>[A-Za-z][A-Za-z0-9-]*):[ \t]*(?<value>.*)$/u;
 const BUILDER_TRAILER_KEY = /^Agent-(?:Thread|Session)$/iu;
@@ -405,7 +405,7 @@ export const reviewStatusOf = (
     return "no review";
   }
   const { values, duplicates } = extractReviewFields(section.lines);
-  return section.lines.every(({ text }) => !BLOCKING_FINDING.test(text)) &&
+  return lines.every(({ text }) => !BLOCKING_FINDING.test(text)) &&
     fieldErrorsOf(duplicates, values).length === 0 &&
     values.get("Result") === "clear"
     ? "review: clear"
@@ -638,11 +638,11 @@ export const checkFocusedReview = (
   }
   const { duplicates, values } = extractReviewFields(section.review);
   const scalar = checkReviewScalarFields(values);
-  const blocking = section.review
+  const blocking = lines
     .filter((line) => BLOCKING_FINDING.test(line.text))
     .map(
       (line) =>
-        `## Focused review line ${line.line} lists an unresolved blocking finding (P0–P2): ${line.text.trim()}`
+        `PR body line ${line.line} lists an unresolved blocking finding (P0–P2): ${line.text.trim()}`
     );
   return {
     errors: [

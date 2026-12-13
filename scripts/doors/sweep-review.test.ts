@@ -47,6 +47,9 @@ describe("review handoff", () => {
         )
       )
     ).toBe("not clear");
+    expect(
+      reviewStatusOf(`${BASE_PR.body}\n## Follow-ups\n- [ ] [P1] unresolved`)
+    ).toBe("not clear");
     expect(reviewStatusOf(BASE_PR.body)).toBe("review: clear");
   });
   it("reports focused review fields and ignores fenced or outside examples", () => {
