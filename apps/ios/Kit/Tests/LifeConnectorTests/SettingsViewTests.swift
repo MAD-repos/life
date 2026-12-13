@@ -114,11 +114,16 @@ import Testing
     #expect(
         phone
             == PhoneSettingValues(
-                appearance: .dark, messagingRows: .person, pendantLight: 35, pendantBatteryWarning: 20,
-                pendantStorageWarning: 80, hasNoPendant: false))
+                appearance: .dark, dictation: .appleOnDevice, messagingRows: .person, pendantLight: 35,
+                pendantBatteryWarning: 20, pendantStorageWarning: 80, hasNoPendant: false))
     let older = try SettingsView.parsed(#"{"sections":[],"settings":[]}"#)
     #expect(!older.holdsPhoneSettings)
     #expect(older.phone == PhoneSettingValues())
+    let partial: SettingsView = try SettingsView.parsed(
+        #"{"sections":[],"settings":[{"key":"phone.appearance","label":"Theme","section":"appearance","control":{"kind":"pills"},"default":"auto","value":"dark","isChanged":true,"rules":[]}]}"#
+    )
+    #expect(partial.holdsPhoneSettings)
+    #expect(partial.phone.appearance == .dark && partial.phone.dictation == nil)
 }
 
 /// His picks made on the phone go up to Life: once, only where Life still has its default; after, any that differs.
@@ -126,17 +131,18 @@ import Testing
 @Test func thePhonesOwnPicksGoUpOnlyWhereLifeDiffersAndOffersThem() throws {
     let view = try SettingsView.parsed(designText("read_settings"))
     let local = PhoneSettingValues(
-        appearance: .light, messagingRows: .chat, pendantLight: 100, pendantBatteryWarning: 30,
+        appearance: .light, dictation: .pairedHost, messagingRows: .chat, pendantLight: 100, pendantBatteryWarning: 30,
         pendantStorageWarning: 80, hasNoPendant: true)
     #expect(
         view.phoneChanges(to: local, onlyUnset: true) == [
+            .init(key: "phone.dictation", value: .string("host")),
             .init(key: "phone.pendantBatteryWarning", value: .number(30)),
             .init(key: "phone.noPendant", value: .bool(true)),
         ])
     #expect(
         view.phoneChanges(to: local, onlyUnset: false).map(\.key) == [
-            "phone.appearance", "phone.messagingRows", "phone.pendantLight", "phone.pendantBatteryWarning",
-            "phone.noPendant",
+            "phone.appearance", "phone.dictation", "phone.messagingRows", "phone.pendantLight",
+            "phone.pendantBatteryWarning", "phone.noPendant",
         ])
     let off = PhoneSettingValues(pendantLight: 0)
     #expect(view.phoneChanges(to: off, onlyUnset: false).isEmpty)

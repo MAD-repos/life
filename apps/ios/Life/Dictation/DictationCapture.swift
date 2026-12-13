@@ -55,12 +55,16 @@ final class DictationCapture {
         return task
     }
 
-    /// Asks for the microphone, stores the stretch, then opens it, unless the caller went away meanwhile. `ended` is
-    /// told once the microphone closed on its own (the cap, a call, the microphone lost, playback taking the session).
+    /// Runs optional local preflight, asks for the microphone, stores the stretch, then opens it, unless the caller
+    /// went away meanwhile. `ended` is told once the microphone closed on its own (the cap, a call, the microphone
+    /// lost, playback taking the session).
     static func begin(
-        library: LibraryStore?, sync: SyncStore?, ended: @escaping @MainActor () -> Void
+        library: LibraryStore?, sync: SyncStore?, encoding: DictationRecording.Encoding,
+        preflight: (@Sendable () async throws -> Void)?,
+        ended: @escaping @MainActor () -> Void
     ) async throws -> DictationCapture {
         let tapped = Date.now
+        if let preflight { try await preflight() }
         guard await AVAudioApplication.requestRecordPermission() else { throw Failure.denied }
         // Taken once he allowed it: the time the permission sheet stays up is never left out.
         let (start, opened) = (CaptureInstant(.now), ContinuousClock.now)
@@ -68,7 +72,7 @@ final class DictationCapture {
         try Task.checkCancellation()
         await recover(library: library)
         let capture = DictationCapture(
-            library: library, sync: sync, mic: try MicCapture(), start: start, opened: opened,
+            library: library, sync: sync, mic: try MicCapture(encoding: encoding), start: start, opened: opened,
             ended: ended)
         try await library.setQuiet(
             .dictation, capture.stretch(until: start.advanced(by: DictationRecording.capMillis)), open: true)
@@ -93,13 +97,21 @@ final class DictationCapture {
     func level() -> Float { mic.recording.takeLevel() }
 
     /// One run of a field's dictation (`Dictation`), its start's failures in the field's words.
-    static func run(library: LibraryStore?, sync: SyncStore?) -> Dictation.Begin {
+    static func run(
+        library: LibraryStore?, sync: SyncStore?, encoding: DictationRecording.Encoding,
+        preflight: (@Sendable () async throws -> Void)?
+    ) -> Dictation.Begin {
         { ended in
             let capture: DictationCapture
             do {
-                capture = try await begin(library: library, sync: sync, ended: ended)
+                capture = try await begin(
+                    library: library, sync: sync, encoding: encoding, preflight: preflight, ended: ended)
             } catch Failure.denied {
                 throw Dictation.StartFailure.refused
+            } catch AppleDictationError.unsupportedDevice {
+                throw Dictation.StartFailure.unsupportedDevice
+            } catch AppleDictationError.unsupportedLanguage {
+                throw Dictation.StartFailure.unsupportedLanguage
             } catch Failure.noLibrary, Failure.tooLate {
                 throw Dictation.StartFailure.notStarted
             } catch is CancellationError {

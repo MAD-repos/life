@@ -1,6 +1,7 @@
+import Capture
+import FieldDictation
 import LifeMessaging
 import LifeWire
-import Capture
 import OwnerSettings
 import SwiftUI
 
@@ -34,7 +35,7 @@ import SwiftUI
 
     private static var storedMoved: Set<String> {
         if let keys = UserDefaults.standard.stringArray(forKey: movedKeysKey) { return Set(keys) }
-        let first = Set(PhoneSettingValues.keys).subtracting(["phone.messagingRows"])
+        let first = Set(PhoneSettingValues.keys).subtracting(["phone.messagingRows", "phone.dictation"])
         return UserDefaults.standard.bool(forKey: firstMoveKey) ? first : []
     }
 
@@ -93,6 +94,11 @@ import SwiftUI
         if let appearance = phone.appearance.map(Appearance.init), appearance != Appearance.stored {
             UserDefaults.standard.set(appearance.rawValue, forKey: Appearance.key)
         }
+        if let dictation = phone.dictation.flatMap({ PhoneDictationMode(rawValue: $0.rawValue) }),
+            dictation != PhoneDictationMode.kept()
+        {
+            UserDefaults.standard.set(dictation.rawValue, forKey: PhoneDictationMode.key)
+        }
         // Kept on the phone too, the shape the chat list starts in; both lists read again in the new one.
         if let rows = phone.messagingRows, rows != MessagingRows.kept() {
             UserDefaults.standard.set(rows.rawValue, forKey: MessagingRows.key)
@@ -118,6 +124,7 @@ import SwiftUI
         let alerts = Settings.shared.alerts
         return PhoneSettingValues(
             appearance: PhoneSettingValues.Appearance(rawValue: Appearance.stored.rawValue.lowercased()),
+            dictation: PhoneSettingValues.Dictation(rawValue: PhoneDictationMode.kept().rawValue),
             messagingRows: MessagingRows.kept(), pendantLight: Settings.shared.lightBrightnessLevel,
             pendantBatteryWarning: alerts.lowBatteryWarning,
             pendantStorageWarning: alerts.storageFullWarning, hasNoPendant: onboarding.record.hasNoPendant)

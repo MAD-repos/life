@@ -703,3 +703,40 @@ describe("developer reporting", (): void => {
     expect(readSettings().reporting?.diagnostics?.[0]).not.toBe(first?.[0]);
   });
 });
+
+describe("phone dictation", (): void => {
+  it("ios-apple-local-dictation: defaults to apple, requires typed words and switches to host", async (): Promise<void> => {
+    const {
+      settings: [before],
+    } = await readSettingsView({ key: "phone.dictation" });
+    expect(before).toMatchObject({
+      default: "apple",
+      isChanged: false,
+      section: "general",
+      value: "apple",
+    });
+    await expect(
+      changeSetting([{ key: "phone.dictation", value: "host" }], "t", "spoken")
+    ).rejects.toThrow("typed words");
+    await expect(set("phone.dictation", "cloud")).rejects.toThrow(NOT_DONE);
+    await set("phone.dictation", "host");
+    expect(readSettings().phone?.dictation).toBe("host");
+    await set("phone.dictation", undefined);
+    expect(readSettings().phone).toBeUndefined();
+  });
+
+  it("ios-apple-local-dictation: projects Mac label to Computer on Windows", async (): Promise<void> => {
+    const {
+      settings: [win],
+    } = await readSettingsView(
+      { key: "phone.dictation" },
+      async () => new Map(),
+      true
+    );
+    expect(win?.choices?.map((c) => c.label)).toStrictEqual([
+      "Apple on-device",
+      "Computer",
+    ]);
+    expect(JSON.stringify(win)).not.toContain("Mac");
+  });
+});

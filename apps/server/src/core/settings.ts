@@ -274,6 +274,8 @@ export const Settings = z
         /** Android only: the Omi sync runs, and starts again after a restart. */
         androidSyncOn: z.boolean().optional(),
         appearance: z.enum(["auto", "dark", "light"]).optional(),
+        /** How the iPhone turns field dictation into words after stop: Apple on-device Speech (`apple`, default) or the paired host pipeline (`host`). */
+        dictation: z.enum(["apple", "host"]).optional(),
         /** How Messaging lists his chats: one row per chat, or one per person, their 1:1 chats merged. */
         messagingRows: z.enum(["chat", "person"]).optional(),
         /** Hides the pendant's controls and warnings. */
