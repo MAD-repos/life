@@ -9,7 +9,7 @@ import type { TitledChat } from "../people/person-units";
 import { readChatsTitled, readChatUnits } from "../people/person-units";
 import { readPeople } from "../people/read-people";
 import { reindex } from "../search/index-writer";
-import { INDEX, UNITS } from "../store/memory-paths";
+import { CORRECTIONS, INDEX, UNITS } from "../store/memory-paths";
 import { messageUnits } from "../units/build-units";
 import { PAGE } from "./chat-events";
 import { readChatsPage, readTitledChatLines } from "./words";
@@ -417,82 +417,56 @@ describe("titled chat live discovery for unindexed bridge threads (babysit-2026-
 const AFTER_DEC9_ISO = "2026-12-10T12:00:00.000Z";
 const MINUTE_MS = 60_000;
 
+const waMsg = (
+  id: string,
+  chat: string,
+  chatName: string,
+  at: string
+): SourceEvent => msg({ at, chat, chatName, id, source: "whatsapp", text: id });
+
 const makeSameDayCutoffEvents = (): SourceEvent[] => [
-  msg({
-    at: "2026-12-09T11:59:59.000Z",
-    chat: "!wa-before",
-    chatName: "Harbor Stable",
-    id: "wa-bef-1",
-    source: "whatsapp",
-    text: "Just before cutoff",
-  }),
-  msg({
-    at: "2026-12-09T12:00:00.000Z",
-    chat: "!wa-exact",
-    chatName: "Harbor Stable",
-    id: "wa-ex-1",
-    source: "whatsapp",
-    text: "At exact cutoff",
-  }),
-  msg({
-    at: "2026-12-09T15:00:00.000Z",
-    chat: "!wa-future-day",
-    chatName: "Harbor Stable",
-    id: "wa-fut-1",
-    source: "whatsapp",
-    text: "Later same day",
-  }),
-  msg({
-    at: "2026-12-05T10:00:00.000Z",
-    chat: "!wa-prior-day",
-    chatName: "Harbor Stable",
-    id: "wa-pri-1",
-    source: "whatsapp",
-    text: "Earlier week",
-  }),
-  msg({
-    at: "2026-12-09T15:00:00.000Z",
-    chat: "!wa-prior-day",
-    chatName: "Harbor Stable",
-    id: "wa-pri-2",
-    source: "whatsapp",
-    text: "Later same day update",
-  }),
+  waMsg("wa-bef-1", "!wa-before", "Harbor Stable", "2026-12-09T11:59:59.000Z"),
+  waMsg("wa-ex-1", "!wa-exact", "Harbor Stable", "2026-12-09T12:00:00.000Z"),
+  waMsg(
+    "wa-fut-1",
+    "!wa-future-day",
+    "Harbor Stable",
+    "2026-12-09T15:00:00.000Z"
+  ),
+  waMsg(
+    "wa-pri-1",
+    "!wa-prior-day",
+    "Harbor Stable",
+    "2026-12-05T10:00:00.000Z"
+  ),
+  waMsg(
+    "wa-pri-2",
+    "!wa-prior-day",
+    "Harbor Stable",
+    "2026-12-09T15:00:00.000Z"
+  ),
 ];
 
 const makeRenamedCutoffEvents = (): SourceEvent[] => [
-  msg({
-    at: "2026-12-05T10:00:00.000Z",
-    chat: "!wa-renamed-before",
-    chatName: "Old Harbor",
-    id: "wa-rb-1",
-    source: "whatsapp",
-    text: "Old title",
-  }),
-  msg({
-    at: "2026-12-09T10:00:00.000Z",
-    chat: "!wa-renamed-before",
-    chatName: "New Harbor",
-    id: "wa-rb-2",
-    source: "whatsapp",
-    text: "Renamed before cutoff",
-  }),
-  msg({
-    at: "2026-12-05T10:00:00.000Z",
-    chat: "!wa-renamed-after",
-    chatName: "Old Quay",
-    id: "wa-ra-1",
-    source: "whatsapp",
-    text: "Prior name",
-  }),
-  msg({
-    at: "2026-12-09T15:00:00.000Z",
-    chat: "!wa-renamed-after",
-    chatName: "New Harbor",
-    id: "wa-ra-2",
-    source: "whatsapp",
-    text: "Renamed after cutoff",
-  }),
+  waMsg(
+    "wa-rb-1",
+    "!wa-renamed-before",
+    "Old Harbor",
+    "2026-12-05T10:00:00.000Z"
+  ),
+  waMsg(
+    "wa-rb-2",
+    "!wa-renamed-before",
+    "New Harbor",
+    "2026-12-09T10:00:00.000Z"
+  ),
+  waMsg("wa-ra-1", "!wa-renamed-after", "Old Quay", "2026-12-05T10:00:00.000Z"),
+  waMsg(
+    "wa-ra-2",
+    "!wa-renamed-after",
+    "New Harbor",
+    "2026-12-09T15:00:00.000Z"
+  ),
 ];
 
 const makeStickerGapFixture = (): {
@@ -569,6 +543,98 @@ const makePartialProbeFailureFixture = (): {
   };
 };
 
+const makeRenamedLiveDesc = (events: readonly SourceEvent[]): Descriptor => {
+  const liveWa = fakeMessaging([
+    { chat: "!wa-renamed-before", members: ["u1"], name: "New Harbor" },
+    { chat: "!wa-renamed-after", members: ["u2"], name: "New Harbor" },
+  ]);
+  for (const e of events) {
+    liveWa.add(e.chat, { at: e.at, id: e.id });
+  }
+  return sendableDescriptor(
+    "whatsapp",
+    "WhatsApp",
+    ["!wa-renamed-before", "!wa-renamed-after"],
+    liveWa.reads
+  );
+};
+
+const makeDeletedLiveFixture = (): {
+  events: SourceEvent[];
+  liveDesc: Descriptor;
+} => {
+  const oldAt = "2026-05-14T08:30:00.000Z";
+  const newerAt = "2026-12-05T10:00:00.000Z";
+  const events = [
+    msg({
+      at: oldAt,
+      chat: "!msgr-del-all",
+      chatName: "Harbor Stable",
+      id: "m-del-all",
+      source: "messenger",
+      text: "Only message, deleted by owner",
+    }),
+    msg({
+      at: oldAt,
+      chat: "!msgr-del-latest",
+      chatName: "Harbor Stable",
+      id: "m-surv-1",
+      source: "messenger",
+      text: "Surviving earlier booking",
+    }),
+    msg({
+      at: newerAt,
+      chat: "!msgr-del-latest",
+      chatName: "Deleted Harbor",
+      id: "m-del-latest",
+      source: "messenger",
+      text: "Deleted newer message",
+    }),
+  ];
+  const liveMsgr = fakeMessaging([
+    { chat: "!msgr-del-all", members: ["u1"], name: "Harbor Stable" },
+    { chat: "!msgr-del-latest", members: ["u2"], name: "Deleted Harbor" },
+  ]);
+  for (const e of events) {
+    liveMsgr.add(e.chat, { at: e.at, id: e.id });
+  }
+  return {
+    events,
+    liveDesc: sendableDescriptor(
+      "messenger",
+      "Messenger",
+      ["!msgr-del-all", "!msgr-del-latest"],
+      liveMsgr.reads
+    ),
+  };
+};
+
+const withDeletions = async (
+  refs: readonly string[],
+  run: () => Promise<void>
+): Promise<void> => {
+  await mkdir(dirname(CORRECTIONS), { recursive: true });
+  await writeFile(
+    CORRECTIONS,
+    `${JSON.stringify({
+      at: "2026-12-06T00:00:00.000Z",
+      cuts: [],
+      kind: "deleted",
+      oldHashes: [],
+      refs,
+      said: "remove messages",
+      schemaVersion: 1,
+      shown: [],
+      withSources: false,
+    })}\n`
+  );
+  try {
+    await run();
+  } finally {
+    await rm(CORRECTIONS, { force: true });
+  }
+};
+
 describe("titled chat same-day indexed cutoff (babysit-2026-12-09-titled-chat-live-discovery)", () => {
   it("enforces exclusive same-day before cutoff for before, exact, and after timestamps", async () => {
     const all = makeSameDayCutoffEvents();
@@ -597,33 +663,63 @@ describe("titled chat same-day indexed cutoff (babysit-2026-12-09-titled-chat-li
     );
   });
 
-  it("picks the newest eligible title deterministically across renames before and after cutoff", async () => {
+  it("resolves historical titles across renames before and after cutoff with live messaging enabled", async () => {
     const all = makeRenamedCutoffEvents();
+    const liveWa = makeRenamedLiveDesc(all);
+    const sources = { whatsapp: sourceOver(all) };
     await withIndexed(
       all,
       async () => {
         const newPage =
           (await readChatsPage(
             { before: "2026-12-09T12:00:00.000Z", who: "New Harbor" },
-            { whatsapp: sourceOver(all) },
-            []
+            sources,
+            [liveWa]
           )) ?? "";
         expect(newPage).toContain(
-          '(matched chat: whatsapp !wa-renamed-before "New Harbor", last 2026-12-09)'
+          '(matched chat: whatsapp !wa-renamed-before "New Harbor", last 2026-12-09'
         );
         expect(newPage).not.toContain("!wa-renamed-after");
         const oldQuayPage =
           (await readChatsPage(
             { before: "2026-12-09T12:00:00.000Z", who: "Old Quay" },
-            { whatsapp: sourceOver(all) },
-            []
+            sources,
+            [liveWa]
           )) ?? "";
         expect(oldQuayPage).toContain(
-          '(matched chat: whatsapp !wa-renamed-after "Old Quay", last 2026-12-05)'
+          '(matched chat: whatsapp !wa-renamed-after "Old Quay", last 2026-12-05'
         );
       },
       AFTER_DEC9_ISO
     );
+  });
+});
+
+describe("titled chat live discovery honors owner deletions (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("hides fully deleted unindexed chats and walks back to the newest surviving message metadata", async () => {
+    const { events, liveDesc } = makeDeletedLiveFixture();
+    const sources = { messenger: sourceOver(events) };
+    await withIndexed([], async () => {
+      await withDeletions(
+        ["msg:messenger|m-del-all", "msg:messenger|m-del-latest"],
+        async () => {
+          const stablePage =
+            (await readChatsPage({ who: "Harbor Stable" }, sources, [
+              liveDesc,
+            ])) ?? "";
+          expect(stablePage).not.toContain("!msgr-del-all");
+          expect(stablePage).toContain(
+            '(matched chat: messenger !msgr-del-latest "Harbor Stable", last 2026-05-14'
+          );
+          expect(stablePage).toContain("[id m-surv-1]");
+          const deletedTitlePage =
+            (await readChatsPage({ who: "Deleted Harbor" }, sources, [
+              liveDesc,
+            ])) ?? "";
+          expect(deletedTitlePage).not.toContain("!msgr-del-latest");
+        }
+      );
+    });
   });
 });
 

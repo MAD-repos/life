@@ -3,11 +3,17 @@ import type { SourceName } from "../../core/source-name";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/shared/contract";
+import type { ChatMessage } from "../../wire/chat-message";
+import { chatMessagesShownOf } from "../corrections/chat-deletions";
+import { deletionsNow } from "../corrections/corrections";
+import type { Deletions } from "../corrections/deletions";
+import { deletedEventsOf } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
 import { holdsName } from "../identity/unit-names";
 import { readIndex } from "../store/read-index";
 import { localDate } from "../time/zone-store";
 import { readUnitDays } from "../units/read-units";
+import type { Tables } from "../units/sources";
 import { isDirect, kindOf, SOURCES, sourceOf } from "../units/sources";
 import type { Resolve } from "../units/units";
 import { lifeChat, oneToOnePersonOf, UNKNOWN } from "../units/units";
@@ -267,35 +273,165 @@ export const readChatUnitFiles = (
   return { listed, units };
 };
 
-const readLiveLastDate = (
+/** Batch size when walking backward past owner-deleted or post-cutoff messages in live discovery. */
+const LIVE_PROBE_PAGE = 50;
+
+/** Ten-year bounded horizon for on-demand live titled-chat discovery (`readLiveChatsForSource`). */
+const LIVE_TITLED_DAYS = 3650;
+
+const nextProbeCursorOf = (
+  batch: readonly { at: string; id: string }[],
+  cursor: { at: string; id: string } | undefined
+): { at: string; id: string } | undefined => {
+  const oldest = batch.at(-1);
+  if (
+    batch.length < LIVE_PROBE_PAGE ||
+    oldest === undefined ||
+    (cursor !== undefined && oldest.at === cursor.at && oldest.id === cursor.id)
+  ) {
+    return undefined;
+  }
+  return { at: oldest.at, id: oldest.id };
+};
+
+const readVisiblePageMessage = (
   s: Descriptor,
   chat: string,
-  lastAt: string,
-  o: { before?: Date; failed?: Set<string> }
-): string | undefined => {
-  if (o.before === undefined || lastAt < o.before.toISOString()) {
-    return localDate(lastAt);
+  deletions: Deletions,
+  before?: Date
+): ChatMessage | undefined => {
+  let step: { at: string; id: string } | "first" | undefined =
+    before === undefined ? "first" : { at: before.toISOString(), id: "" };
+  while (step !== undefined) {
+    const cursor = step === "first" ? undefined : step;
+    const batch =
+      s.messaging?.page(
+        chat,
+        cursor === undefined ? {} : { before: cursor },
+        LIVE_PROBE_PAGE
+      ) ?? [];
+    const [shown] = chatMessagesShownOf(s.name, batch, deletions);
+    if (shown !== undefined) {
+      return shown;
+    }
+    step = nextProbeCursorOf(batch, cursor);
+  }
+  return undefined;
+};
+
+const readLiveVisibleLast = (
+  s: Descriptor,
+  chat: string,
+  last: ChatMessage,
+  o: { before?: Date; deletions: Deletions; failed?: Set<string> }
+): ChatMessage | undefined => {
+  const isBefore = o.before === undefined || last.at < o.before.toISOString();
+  if (isBefore && chatMessagesShownOf(s.name, [last], o.deletions).length > 0) {
+    return last;
   }
   try {
-    const prior = s.messaging?.page(
-      chat,
-      { before: { at: o.before.toISOString(), id: "" } },
-      1
-    )[0];
-    return prior === undefined ? undefined : localDate(prior.at);
+    return readVisiblePageMessage(s, chat, o.deletions, o.before);
   } catch {
     o.failed?.add(s.name);
     return undefined;
   }
 };
 
-/** Ten-year bounded horizon for on-demand live titled-chat discovery (`readLiveChatsForSource`). */
-const LIVE_TITLED_DAYS = 3650;
+const readSourceTitleAt = (
+  source: SourceName,
+  chat: string,
+  at: string,
+  o: {
+    deletions: Deletions;
+    failed?: Set<string>;
+    read: (from: Date, to?: Date) => SourceEvent[];
+  }
+): string | undefined => {
+  try {
+    return deletedEventsOf(
+      source,
+      o.read(new Date(at), new Date(Date.parse(at) + 1)),
+      o.deletions
+    )
+      .filter((e) => e.source === source && e.chat === chat && e.chatName)
+      .at(-1)?.chatName;
+  } catch {
+    o.failed?.add(source);
+    return "";
+  }
+};
+
+const readLiveTitleAt = (
+  s: Descriptor,
+  c: { chat: string; last: ChatMessage; name: string | null },
+  visible: ChatMessage,
+  o: {
+    deletions: Deletions;
+    failed?: Set<string>;
+    indexedTitles: ReadonlyMap<string, string>;
+    sources?: Partial<Tables["CHATS"]>;
+  }
+): string => {
+  if (visible.id === c.last.id) {
+    return c.name ?? "";
+  }
+  const read = o.sources?.[s.name];
+  const fromSource =
+    read === undefined
+      ? undefined
+      : readSourceTitleAt(s.name, c.chat, visible.at, {
+          deletions: o.deletions,
+          failed: o.failed,
+          read,
+        });
+  if (fromSource !== undefined) {
+    return fromSource;
+  }
+  return (
+    o.indexedTitles.get(`${s.name}\0${c.chat}`) ??
+    (read === undefined ? (c.name ?? "") : "")
+  );
+};
+
+interface LiveDiscoveryContext {
+  before?: Date;
+  chat?: string;
+  deletions: Deletions;
+  failed?: Set<string>;
+  indexedTitles: ReadonlyMap<string, string>;
+  sources?: Partial<Tables["CHATS"]>;
+}
+
+const readLiveChatMatch = (
+  s: Descriptor,
+  c: { chat: string; last: ChatMessage; name: string | null },
+  title: string,
+  o: LiveDiscoveryContext
+): TitledChat[] => {
+  if (c.chat === lifeChat() || (o.chat !== undefined && c.chat !== o.chat)) {
+    return [];
+  }
+  const visible = readLiveVisibleLast(s, c.chat, c.last, o);
+  if (visible === undefined) {
+    return [];
+  }
+  const resolvedTitle = readLiveTitleAt(s, c, visible, o);
+  return holdsName(resolvedTitle, [title])
+    ? [
+        {
+          key: c.chat,
+          lastDate: localDate(visible.at),
+          source: s.name,
+          title: resolvedTitle,
+        },
+      ]
+    : [];
+};
 
 const readLiveChatsForSource = (
   s: Descriptor,
   title: string,
-  o: { before?: Date; chat?: string; failed?: Set<string> }
+  o: LiveDiscoveryContext
 ): TitledChat[] => {
   if (s.messaging === undefined) {
     return [];
@@ -310,20 +446,7 @@ const readLiveChatsForSource = (
     o.failed?.add(s.name);
     return [];
   }
-  return list.flatMap((c) => {
-    const name = c.name ?? "";
-    if (
-      c.chat === lifeChat() ||
-      (o.chat !== undefined && c.chat !== o.chat) ||
-      !holdsName(name, [title])
-    ) {
-      return [];
-    }
-    const lastDate = readLiveLastDate(s, c.chat, c.last.at, o);
-    return lastDate === undefined
-      ? []
-      : [{ key: c.chat, lastDate, source: s.name, title: name }];
-  });
+  return list.flatMap((c) => readLiveChatMatch(s, c, title, o));
 };
 
 const mergeTitledChats = (
@@ -358,7 +481,7 @@ interface IndexedTitledRow {
 const readCutoffIndexed = (
   rows: readonly IndexedTitledRow[],
   title: string,
-  o: { before?: Date; beforeDay: string }
+  o: { before?: Date; beforeDay: string; indexedTitles: Map<string, string> }
 ): TitledChat[] => {
   if (o.before === undefined) {
     return rows
@@ -379,10 +502,11 @@ const readCutoffIndexed = (
       )
     : new Set<string>();
   return rows.flatMap((u): TitledChat[] => {
-    const isBeforeOnCutoff =
-      u.lastDate !== o.beforeDay || cutoffKeys.has(`${u.source}\0${u.chat}`);
+    const id = `${u.source}\0${u.chat}`;
+    const isBeforeOnCutoff = u.lastDate !== o.beforeDay || cutoffKeys.has(id);
     const lastDate = isBeforeOnCutoff ? u.lastDate : u.priorDate;
     const pickedTitle = isBeforeOnCutoff ? u.lastTitle : u.priorTitle;
+    o.indexedTitles.set(id, lastDate === "" ? "" : pickedTitle);
     return lastDate === "" || !holdsName(pickedTitle, [title])
       ? []
       : [{ key: u.chat, lastDate, source: u.source, title: pickedTitle }];
@@ -392,7 +516,12 @@ const readCutoffIndexed = (
 const readIndexedTitled = (
   title: string,
   sources: readonly string[],
-  o: { before?: Date; beforeDay: string; chat?: string }
+  o: {
+    before?: Date;
+    beforeDay: string;
+    chat?: string;
+    indexedTitles: Map<string, string>;
+  }
 ): TitledChat[] => {
   try {
     const rows =
@@ -456,23 +585,30 @@ export function readChatsTitled(
     before?: Date;
     failed?: Set<string>;
     liveSources?: readonly Descriptor[];
+    sources?: Partial<Tables["CHATS"]>;
   }
 ): TitledChat[] {
   const beforeDay =
     o?.before === undefined ? "" : localDate(o.before.toISOString());
+  const indexedTitles = new Map<string, string>();
   const indexed = readIndexedTitled(title, sources, {
     before: o?.before,
     beforeDay,
     chat,
+    indexedTitles,
   });
   const allowed = new Set(sources);
+  const deletions = deletionsNow();
   const live = (o?.liveSources ?? [])
     .filter((s) => allowed.has(s.name))
     .flatMap((s) =>
       readLiveChatsForSource(s, title, {
         before: o?.before,
         chat,
+        deletions,
         failed: o?.failed,
+        indexedTitles,
+        sources: o?.sources,
       })
     );
   return mergeTitledChats(indexed, live);

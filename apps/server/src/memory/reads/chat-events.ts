@@ -113,6 +113,7 @@ export function readWhoChats(
           before: limit,
           failed: discoveryFailed,
           liveSources,
+          sources,
         })
       : [];
   if (titled.length === 0) {
