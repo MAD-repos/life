@@ -1,6 +1,6 @@
 {
   "name": "life",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Life on this Mac: its connector, and in a registered agent's session you open by hand, the registered agent tools, turn context and send guard.",
   "userConfig": {
     "connector_url": {

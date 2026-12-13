@@ -24,8 +24,13 @@ still on file. You never type a card number, a password or a code, and you never
    app, never a guessed link). Options: "Done, I added it" and "Drop it" (`icon: "drop"`); `doneSeenBy: "tap"`;
    `ends: "matter"` on Drop only when nothing else is left. A sign-in that is his hand rides on the same card: the
    link, and "sign in first".
-4. **After his Done, re-verify every listed service** as in step 2. Close each fixed service's matter you hold (`finish_assignment`). Any still showing
-   the old method: one short follow-up card for those only, once; then drop it. Never ask twice for a service already fixed.
+4. **After his Done, recheck each service** as in step 2. Ask once more in a single follow-up card only for services
+   still showing the old method. Wait for his answer. Recheck after Done and report anything still unresolved
+   without asking again. Never treat an answer as proof that the payment method changed.
+5. **Finish the current assignment.** If open steps remain, follow the agent brief and let the owner close the step
+   or matter on a card. Never finish while waiting for an answer. Once nothing remains open, call
+   `finish_assignment` with a one-line `outcome`. It releases your hold and withdraws outstanding requests
+   for this assignment. It does not close the matter.
 
 Rules: the web and his Mac are free, the card is the gate. Never fill a payment form, retry a charge or accept a new
 terms page for him. Say in the card what you could not read rather than guessing. Never put card digits beyond the

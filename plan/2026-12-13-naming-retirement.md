@@ -298,3 +298,9 @@ tests, writer registry and active guidance. Distinguish appending an instruction
 one and syncing a recorder setting from saving words. Extend the naming scan to reject the
 retired identifiers. Preserve wire strings, prompts, historical evidence, stored data and actions.
 Run the naming, client and repository checks. Review the full diff and publish matching builds.
+
+D34 · The rebill skill must distinguish finishing the current assignment from closing a matter.
+Follow the agent brief for open steps. Keep any follow-up pending until answered, and do not retry
+payments. Check the remaining active guidance against the writer. Publish the plugin with a new
+version and matching payload digest, update its installed copy and verify it against the release.
+The third unsuccessful independent check stops automatic verification retries.
