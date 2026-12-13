@@ -1,0 +1,92 @@
+# Finish naming and retire legacy state [REVIEWING]
+
+Created: 2026-12-13
+Updated: 2026-12-13
+Branch: t3/investigate-renaming-merge
+Thread: 95406a13-dbd4-4b79-9c05-58847cc196aa
+Worktree: t3-a914f92a-3d1653d85ba5afc4
+PRs: none yet
+
+## Objective
+
+Give fresh installs, upgrades and restores the same vocabulary and behavior. Preserve evidence, audio,
+permissions and pending work. No silent changes to who can act, spend or send. One coordinator owns
+delivery. This plan supersedes both execution queues and retains their detailed requirements.
+
+## Current state
+
+At b32608408, the [naming plan](2026-12-12-life-naming.md#clean-break-amendment--2026-12-13)
+records 18 completed milestones. The [retirement plan](2026-12-13-legacy-retirement.md#milestones)
+records one complete and six open. Counts are not estimates of remaining effort. Use both inventories,
+all prior review resolutions and the single [conversion manifest](../docs/plans/2026-12-10-final-archive-migration/2026-12-13-migration-manifest.md)
+as acceptance criteria. No production change in this takeover yet.
+
+| Evidence | What it proves | Still open |
+| --- | --- | --- |
+| #3123 at 112b7ebf4, #3126 at 1c4da04be | Earlier rename and closure attribution landed | Persisted state and active contracts |
+| #3131 at 9ffda01c8, #3132 at 56e1ecf5f | Isolated staging, disabled settings and historical assignment protection | Startup, restore and rollback |
+| Naming v4 on f96675b6f, SHA256 52800e6709f8218aeda4abb523d07b0c23189620a573e2eae21c08809e26943f | 722 files, includes B5 once. Prior verification found 42 passing saved outcomes for 21 stages and 70 offline tests | No merge. Verify against current tree. Never stack earlier patches |
+| B6 replay tests, SHA256 1af0e4c894f0cee20746de11836577af78c060b5a0050312748ecccc269941ee | Two unmerged test files, previously tested in isolation | Integrate at memory step, prove converted behavior |
+| Manifest B8 and retirement D15 | Missing pack falsely held, retry failed to restore it. Corrupt job bytes survived retry and restore | No repair patch. Preserve both recovery paths until proven |
+
+## Decisions
+
+- D01 · 2026-12-13 · Owner. One plan, sequential work. Retire the two timers. A child owns one bounded result.
+  Record a blocker and its release condition once. Recheck only on new evidence. No autonomous retry schedule.
+- D02 · 2026-12-13 · Owner. One current model. Retain old names only as conversion inputs, refusal cases,
+  immutable evidence or external formats. Preserve transcripts as history and start fresh sessions after the move.
+  Keep naming D24–D33 and retirement D01–D19 except prior parallel orchestration. No unapproved live migration.
+- D03 · 2026-12-13 · Agent. Validate naming in isolation first. Keep that candidate out of intermediate releases.
+  Land additive preservation work on current main in dependency order. Reapply the candidate once to the result,
+  resolve shared paths semantically and verify the exact combined revision before the one reader switch.
+- D04 · 2026-12-13 · Agent. Keep the 17 evaluation inputs under the D19 digest. Verify saved receipts offline
+  before any refresh. On drift identify the change and authorization first. Never repeat an unchanged paid run.
+
+## Open questions
+
+No approval for a live conversion. Present exact affected stores, aggregate counts, downtime, backup verification,
+rollback and unmapped records before activation. No live data, model backfill, archive change or release here.
+
+## Milestones
+
+- [ ] S1 Naming candidate · D01 D02 D04. Blocked by: none. Local proof only. Reconcile v4 with main.
+  Fix Swift lint and target budgets without increasing allowances. Verify client cache conversion, original
+  pairing, locked-device retry, tap-only notifications, iOS and Android wire fixtures, prompt receipts,
+  reserved names, send guard, CLI denial and retirement scan. Preserve navigation, cost and readiness behavior.
+- [ ] S2 Audio integrity · D02 D03. Blocked by: S1. Additive PR. Finish retirement M2 and B8 in voice backup,
+  jobs and phone tests. Reproduce both failures permanently. Verify bytes against independent records on
+  list, retry, export and restore. Test partial uploads, restart, re-pairing, imported and pendant jobs.
+- [ ] S3 Settings and service · D02 D03. Blocked by: S2. Additive PR. Retirement M3, B1–B4 and N1–N2.
+  Test historical v5 before v6, WAL snapshots, pins, provider uncertainty, cap attribution, completion times,
+  unclaimed requests and disabled connectors. Wire staging under lock only. Keep activation disabled.
+- [ ] S4 Memory and replay · D02 D03. Blocked by: S3. Additive PR. Retirement M4, B5–B7 and N3–N4.
+  Reuse B6 fixtures. Prove window order, correction history, pending sends, payment controls, silent inbox,
+  ledger snapshots, cursor rebuild and index parity. Never write the archive.
+- [ ] S5 Voice preservation · D02 D03. Blocked by: S4. Additive PR. Retirement M5–M6, B8–B11.
+  Prove complete audio restoration, source maps, job separation, speaker evidence, stable order, null timings,
+  binary contracts and replayed marks without rebilling. Use the Voice REST boundary.
+- [ ] S6 Joint switch · D02 D03 D04. Blocked by: S5 and exact approval before incompatible removal.
+  One PR for naming M19 and retirement M7. Test fresh, upgrade, restore, interruption between installs,
+  whole-root rollback including Git pointers, second run with zero changes, mixed-version refusal and no
+  dispatch, send, spend or notification. Verify original and staged bytes separately. Remove old readers,
+  temporary rehearsal and allowances only after parity. Repeat affected client, migration and permission
+  proofs on the combined tree. Require repository checks, independent verdict and post-merge intent verification.
+
+## Outcome
+
+Pending. Record landed revisions separately from migration or release.
+
+## Debt plan
+
+Size: big
+Risk: strict (stored data, permissions, sends, backup and restore)
+Signed: codex/gpt-6.3-astra (effort: medium), thread: Investigate Renaming Change Outcome (95406a13-dbd4-4b79-9c05-58847cc196aa)
+Inventory: rg 'rehearseNaming|stageNaming' apps/server/src/host/backups/final-migration.ts:67,88,
+scripts/gates/swift-toolchain.test.ts:234–235, apps/voice-server/src/backup/backup.test.ts:90.
+Use the full caller inventories in both linked debt plans and manifest rows N1–N4 and B1–B11.
+Shape: one host coordinator, versioned store steps, one vocabulary across callers, typed conversion at the boundary.
+State: existing store owners retain writes. Only the host owns the activation journal and sealed snapshot inventory.
+Deletes: aliases, overlapping readers, obsolete recovery paths after parity, temporary synthetic command and allowances.
+Behavior: reject ambiguous inputs before writes. Preserve original transcripts, external formats and all actions in flight.
+Net lines: naming snapshot +8813 / −4071, replay tests +594 / −4. Measure remaining deltas per PR.
+Regression case: none: coordination only. Each production fix carries its own named case.
