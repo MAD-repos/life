@@ -66,8 +66,8 @@ The [outside comparisons](../docs/research/2026-12-13-verification-and-merging/i
 - [ ] M14b Verify the protected rehearsal and release isolation · D15, D21. Blocked by: M14a. Repeat the manual dry run on published main. Require approval for signing and separate permission for removing repository copies. Prove denied refs and separate agent identity before PR execution.
 - [ ] M15 Compare portable CI against required local checks · D06, D15. Blocked by: M14b for PR triggers. Portable workflow, shared gate inventory and runner tests. Compare exact trees and failures before proposing branch substitution.
 - [x] M16 Serialize participating publishers · D04, D16. Blocked by: M13. tools/merge-pr.sh and new tools/push-main.sh for participating direct pushes, shared Git lock, builders guide and disposable Git tests.
-- [ ] M17 Consolidate review findings and early checks · D03, D16. Blocked by: M16. Review handoff, baseline and door precheck helpers and focused tests. Retain independent verdicts.
-- [ ] M18 Trial deterministic reuse without skipping checks · D16. Blocked by: M17. Gate timing and tree helpers, invalidation tests and private comparison results.
+- [x] M17 Consolidate review findings and early checks · D03, D16. Blocked by: M16. Review handoff, baseline and door precheck helpers and focused tests. Retain independent verdicts.
+- [x] M18 Trial deterministic reuse without skipping checks · D16. Blocked by: M17. Gate timing and tree helpers, invalidation tests and private comparison results.
 - [ ] M19 Validate selection and measure throughput · D16. Blocked by: M18. Scope and test inventory, mobile journey evidence, sweep reporting and matched outcomes.
 
 **D08 · 2026-12-13 · Owner** Ship the ready pieces together with parallel Gemini builders. Gate tooling and builder guidance are direct-main changes under the existing workflow. Keep the live secret boundary, mandatory checks and approval rules intact. Preserve separately gated rollout steps below.
@@ -173,13 +173,13 @@ Gemini requested a reshape. The revised sequence puts repository attribution fir
 
 ## Open questions
 
-Hosted synthetic CI is selected. Separate decisions remain before removing mandatory local checks, changing the direct-main exception, or changing release signing permissions. No organization or paid runners are prerequisites.
+The owner must approve the [nonpublishing rehearsal](https://github.com/eric-edouard/life/actions/runs/49057733370). Keep the seven repository copies until separate deletion approval. Before PR execution, prove ref restrictions and identity separation and confirm the policy change. Replacing required local checks needs its own decision.
 
 ## Outcome
 
-First batch only. Personal ownership restored and Actions pinned. Two builders can use the documented single-publisher protocol and local timing trace. The merge command checks the published squash and stops on uncertain results. Runner portability has a dedicated advisory Ubuntu job. Independent delivery verification follows publication.
+17 of 20 milestones complete. [#3135](https://github.com/eric-edouard/life/pull/3135) repaired clean builds and protected sensitive paths. [#3136](https://github.com/eric-edouard/life/pull/3136) serialized participating pushes and landings across worktrees sharing a Git directory. Other clones, raw pushes and GitHub writes can still race. [#3138](https://github.com/eric-edouard/life/pull/3138) added the review summary, early lint warnings and replay evidence. All three published squash trees matched local proof.
 
-No automatic queue, hosted PR workflow or removal of local checks. Release isolation and full cross-platform parity remain open. The campaign remains paused. No throughput improvement has been measured yet.
+Signing isolation, hosted parity and end-to-end measurement remain open. PR execution stays off. The campaign remains paused.
 
 ## Debt plan for release isolation
 
@@ -258,3 +258,10 @@ Deletes: replace the backtick-only fence counter and retire direct eligibility f
 Behavior: door-helpers.ts and the other five merge dependencies require strict review instead of direct pushes. Fenced review examples cannot act as a verdict. Scoped reductions warn without changing counts. No new mandatory checks or hosted execution.
 Net lines: estimated +370 / -20 with evidence and tests.
 Regression case: merge-door-mixed-fences
+
+**D29 · 2026-12-13 · Verification checkpoint**
+
+- Review caught an unfinished Markdown fence hiding unchecked work in linked issues. The shared checklist reader now blocks both closure paths. The corrected [#3138](https://github.com/eric-edouard/life/pull/3138) landed as `2714aa26e` after whole-tree checks.
+- One scoped check for #3138 waited 75 seconds and ran for 40 seconds. Queue time alone exceeded execution time here. Keep measuring them separately. This does not establish thermal throttling or a campaign-wide bottleneck ranking. The 2.09 s median baseline replay saving ceiling does not justify a new cache.
+- Compared the [Ubuntu run](https://github.com/eric-edouard/life/actions/runs/49028083236/attempts/3) with a fresh Mac export of the same revision `75df82686` using a frozen install. All 24 passing test names matched, with 114 assertions each. Test time was 2.21 s on Ubuntu and 16.63 s on the Mac. A separate Mac run on `2714aa26e` took 2.66 s. These samples exclude setup and queueing and cover only two files. They cannot establish a hosted speedup or equivalent failure detection.
+- Keep phone pairing in scope despite the missing file match. M19 still needs a working iOS destination and four comparable campaign pairs before evaluating throughput and cost per outcome.
