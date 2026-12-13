@@ -23,13 +23,13 @@ import {
   labelledListOf,
   NONE,
   PREFIX,
+  parseMarkdown,
   parseMergeArgs,
   readPrFiles,
   readRepository,
   reportDoorResult,
   runGhOrExit,
   runOrExit,
-  unfencedLines,
   verdictSectionOf,
 } from "./door-helpers";
 import { doorMergeMessageOf } from "./merge-trace";
@@ -232,7 +232,10 @@ const checkDeferrals = (
 };
 
 export const checkPrForMerge = (input: PrMergeInput): string[] => {
-  const lines = unfencedLines(input.body);
+  const { lines, hasOpenFence } = parseMarkdown(input.body);
+  if (hasOpenFence) {
+    return ["Unclosed Markdown fence in PR body"];
+  }
   const flat = lines
     .map((l: TextLine): string => l.text.replace(INLINE_CODE, ""))
     .join("\n");

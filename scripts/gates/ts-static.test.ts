@@ -16,7 +16,11 @@ import {
   findingCountsOf,
   risingFindingsOf,
 } from "./findings-baseline";
-import { biomeFindingsOf, scopedBiomeProblemsOf } from "./ts-static";
+import {
+  biomeFindingsOf,
+  reductionsOf,
+  scopedBiomeProblemsOf,
+} from "./ts-static";
 
 describe("ts-static 1", () => {
   test("ts-gate-exact-baselines: additions, stale counts and invalid counts fail", (): void => {
@@ -266,6 +270,12 @@ describe("scoped-biome-keeps-local-allowances: global baselines cannot hide a ne
     };
     expect(scopedBiomeProblemsOf([finding], [finding])).toStrictEqual([]);
     expect(scopedBiomeProblemsOf([finding], [])).toStrictEqual([]);
+    expect(reductionsOf([finding, finding], [finding])).toStrictEqual([
+      "lint/rule (-1)",
+    ]);
+    expect(reductionsOf([finding], [])).toStrictEqual(["lint/rule (-1)"]);
+    expect(reductionsOf([], [finding])).toStrictEqual([]);
+    expect(reductionsOf([finding], [finding])).toStrictEqual([]);
     expect(scopedBiomeProblemsOf([], [finding])).toHaveLength(1);
     expect(scopedBiomeProblemsOf([finding], [finding, finding])).toHaveLength(
       1

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { checkRetiringMerge } from "../gates/retiring";
 import { execGhWithRetry, isRateLimitError } from "./door-helpers";
 import type { PrMergeInput } from "./merge-pr";
@@ -24,6 +24,16 @@ const check = (
     title: opts.title,
   });
 
+describe("merge-door-mixed-fences", () => {
+  it("merge-door-mixed-fences: an unfinished block cannot hide a required fix", () => {
+    for (const fence of ["~~~", "```"]) {
+      expect(check(validBody("", `${fence}\nFix now: repair`))).toContain(
+        "Unclosed Markdown fence in PR body"
+      );
+    }
+  });
+});
+
 // Regression case: epic-guards-merge-verdict
 test("verdict passes when valid or pasted from verdict-review; non-production skips verdict", () => {
   expect(check(validBody())).toEqual([]);
@@ -32,6 +42,12 @@ test("verdict passes when valid or pasted from verdict-review; non-production sk
     "tools/merge-pr.sh",
     "tools/push-main.sh",
     "scripts/doors/merge-pr.ts",
+    "scripts/doors/door-helpers.ts",
+    "scripts/doors/merge-trace.ts",
+    "scripts/gates/baselines.ts",
+    "scripts/gates/check-trees.ts",
+    "scripts/gates/exemptions.ts",
+    "scripts/gates/retiring.ts",
     "scripts/doors/publication.py",
     ".github/workflows/release.yml",
     ".github/actions/build/action.yml",

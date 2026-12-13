@@ -202,6 +202,18 @@ const reportScopedBiome = (problems: string[], count: number): void => {
   }
 };
 
+const EXAMPLE_LIMIT = 3;
+const reductionsOf = (
+  before: GateFinding[],
+  after: GateFinding[]
+): string[] => {
+  const current = findingCountsOf(after);
+  return Object.entries(findingCountsOf(before)).flatMap(([key, count]) => {
+    const drop = count - (current[key] ?? 0);
+    return drop > 0 ? [`${key} (-${drop})`] : [];
+  });
+};
+
 const checkScopedBiome = async (paths: string[]): Promise<void> => {
   const current = await presentPathsOf(paths, process.cwd());
   const findings = current.length > 0 ? readBiomeFindings(current) : [];
@@ -219,6 +231,12 @@ const checkScopedBiome = async (paths: string[]): Promise<void> => {
   }
   const before =
     previous.length > 0 ? readBiomeFindings(previous, snapshot) : [];
+  const reductions = reductionsOf(before, findings);
+  if (reductions.length > 0) {
+    process.stderr.write(
+      `Possible stale Biome baseline: ${reductions.length} decreases in changed files, including ${reductions.slice(0, EXAMPLE_LIMIT).join(", ")}. Confirm with bun scripts/gates/shrink-baselines.ts biome and inspect the diff before review.\n`
+    );
+  }
   reportScopedBiome(scopedBiomeProblemsOf(before, findings), paths.length);
 };
 
@@ -385,6 +403,7 @@ export {
   readBiomeFindings,
   readDupeFindings,
   readFallowFindings,
+  reductionsOf,
   scopedBiomeProblemsOf,
   suppressionFindingsOf,
   TS_BASELINES,

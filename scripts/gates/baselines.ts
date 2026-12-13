@@ -105,7 +105,7 @@ export const JSON_TABLES = [
 const LINE_CAPS = "scripts/gates/line-caps.json";
 const RETIRING = "scripts/gates/retiring.json";
 const EXEMPTIONS = "scripts/gates/exemptions.json";
-const DRIFT = "scripts/gates/approved-drift.json";
+const APPROVED_DRIFT_PATH = "scripts/gates/approved-drift.json";
 export const UNAUDITED = "round-1-unaudited";
 
 const isIdentifier = (name: string | symbol) =>
@@ -572,7 +572,7 @@ export function baselineRisesOf(
       )
     );
   }
-  const drift = both(read, DRIFT);
+  const drift = both(read, APPROVED_DRIFT_PATH);
   if (drift) {
     const count = (raw: string) =>
       (JSON.parse(raw) as { ruling?: string }[]).filter((line) =>
@@ -582,7 +582,7 @@ export function baselineRisesOf(
       ...risesOf(
         count(drift.base),
         count(drift.head),
-        `${DRIFT} ${UNAUDITED} lines`,
+        `${APPROVED_DRIFT_PATH} ${UNAUDITED} lines`,
         () => true
       )
     );

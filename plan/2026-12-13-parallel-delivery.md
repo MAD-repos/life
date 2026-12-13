@@ -65,7 +65,7 @@ The [outside comparisons](../docs/research/2026-12-13-verification-and-merging/i
 - [x] M14a Repair clean Mac packaging and enforce release path review · D21. Blocked by: M13. One PR owns scripts/packaging/{app,helper,helper.test}.ts, scripts/gates/check-scope{,.test}.ts, AGENTS.md, the pre-push hook and its range tests, policy mirror and builder and operations docs.
 - [ ] M14b Verify the protected rehearsal and release isolation · D15, D21. Blocked by: M14a. Repeat the manual dry run on published main. Require approval for signing and separate permission for removing repository copies. Prove denied refs and separate agent identity before PR execution.
 - [ ] M15 Compare portable CI against required local checks · D06, D15. Blocked by: M14b for PR triggers. Portable workflow, shared gate inventory and runner tests. Compare exact trees and failures before proposing branch substitution.
-- [ ] M16 Serialize participating publishers · D04, D16. Blocked by: M13. tools/merge-pr.sh and new tools/push-main.sh for participating direct pushes, shared Git lock, builders guide and disposable Git tests.
+- [x] M16 Serialize participating publishers · D04, D16. Blocked by: M13. tools/merge-pr.sh and new tools/push-main.sh for participating direct pushes, shared Git lock, builders guide and disposable Git tests.
 - [ ] M17 Consolidate review findings and early checks · D03, D16. Blocked by: M16. Review handoff, baseline and door precheck helpers and focused tests. Retain independent verdicts.
 - [ ] M18 Trial deterministic reuse without skipping checks · D16. Blocked by: M17. Gate timing and tree helpers, invalidation tests and private comparison results.
 - [ ] M19 Validate selection and measure throughput · D16. Blocked by: M18. Scope and test inventory, mobile journey evidence, sweep reporting and matched outcomes.
@@ -206,7 +206,7 @@ Use an atomic private attempt record alongside the permanent lock. Persist ident
 
 **D25 · Review amendment** Require strict review for both shell entry points, merge-pr.ts and the publication helper. Reserve the turn through the HEAVY_LANE=land push. Docs wait behind active landings but keep lightweight checks. Record PID, process start, attempt ID, worktree, PR or ref, head, base, tree and phase. Once the lock is free discard abandoned preparation. Freeze uncertain publishing, including termination after a write. Test that and duplicate requests. Replace manual ordering and pre-land instructions in docs/builders.md.
 
-## Debt plan
+## Debt plan for the publication turn
 
 Size: medium
 Risk: strict (publication and scope)
@@ -218,3 +218,43 @@ Deletes: replace manual coordination and the gap between final fetch and confirm
 Behavior: docs wait for publication but keep lightweight checks. Check-only remains unlocked. Unresolved publication freezes new writers pending reconciliation.
 Net lines: estimated +350 / -15 including disposable Git tests.
 Regression case: publication-turn-recovery
+
+**D26 · 2026-12-13 · Advisory work** [#3136](https://github.com/eric-edouard/life/pull/3136) used the new landing turn and published the verified tree. The last push reused that local tree and reran four live checks. A separate scoped run failed under overlapping load in 89 seconds and passed after draining the other job. Keep absolute times distinct from causal savings.
+
+For M17 surface potential Biome reductions from the already computed changed-file inventories. Show one read-only review summary from the existing PR verdict, proof for the head tree only and the early door check. Neither proves base freshness. For M18 replay immutable base and candidate objects through the existing baseline comparison twice, retaining one successful result only in memory and comparing the next actual outcome. M19 pairs each historical change with itself, reports selection and journey evidence, and keeps device and campaign outcomes separate. These non-production diagnostics grant no merge credit, change no thresholds and produce no hosted writes.
+
+### Local replay results · 13 December 2026
+
+On the uncommitted diff against 5953c2001, `tools/sweep.sh --review NUMBER` reads the existing verdict, never writes it, and runs the door precheck without acquiring the publication lock. On #3136 the summary showed the reviewed head, the different current head, the three listed fixes and whole-tree proof. A synthetic tilde-fenced example had been mistaken for a real review. Both the handoff and the shared parser now ignore it. No body authenticates a reviewer. Scoped lint reductions are hints only. An unrelated count increase still fails, and global shrink remains manual.
+
+Run `tools/heavy.sh bun scripts/bench/delivery.ts a31e64ed3 961f1337f 1bd57a075 4b0b145d1`. Each row compares the current baseline checker on one local parent and candidate tree with a second actual execution on exactly that pair. Inputs include platform, Bun and Git. The checker stays loaded in one process. No persistent cache, gate skips or authority to merge. Current scope rules count both sides of renames. Extra entries are selection inputs, not counts of executed tests.
+
+| Change | Paths | Swift selected | Extra entries | First / repeat, ms | Journey IDs from exact paths |
+| ------ | ----: | -------------- | ------------: | -----------------: | ---------------------------- |
+| #3107  |    10 | No             |            66 |        2121 / 2090 | J033                         |
+| #3108  |     8 | Yes            |             1 |        2205 / 2129 | J004, J034, J035             |
+| #3120  |    31 | Yes            |            69 |        2185 / 2049 | J007, J009, J011, J014, J054 |
+| #3121  |    16 | No             |            66 |        2119 / 2090 | J011                         |
+
+All eight baseline runs returned zero errors. The median repeat was 2.09 seconds, an upper bound on avoided work in this small sample before lookup cost. No basis for cross-tree reuse. Synthetic tests rejected unknown prior success and changes to base, environment, fixtures, generated content, lockfile, config, moves and deletions. Neither the four replays nor the actual landing of #3136 establish a campaign speedup, cost per closure or p95. Keep the four matched end-to-end comparisons for an authorized campaign.
+
+Replayed [the mobile evidence method](../docs/research/2026-12-13-verification-and-merging/mobile.md) with both sides of moves. #3120 still missed J008. Retain it for the host pairing contract. On the Mac, Bun ran the Windows setup-state tests (unknown, stopped and started), network-sign-in and style-refresh tests including cursor replacement. All 23 tests passed. The iOS S2 test for preserving a prior pairing could not start because Xcode had no matching destination and the device list was empty. No simulator or device claim. Keep the journey open.
+
+Fallow 3.56.0 audit against 5953c2001 on the eleven-file advisory diff took 11.86 s. Its audit verdict passed but the required type-aware analysis failed. The test-only export scan took 13.12 s and reported 72 candidates with the same incomplete analysis. Both exited 1. Keep existing gate coverage. No deletion or new required scanner.
+
+**D27 · 2026-12-13 · Strict review amendment** The advisory audit found that the shared Markdown parser determines what the merge door accepts. Treat this whole batch as strict. Protect scripts/doors/door-helpers.ts in the release set and mirror with the same review as merge-pr.ts. Directly test mixed, longer and tilde fences in door-helpers.test.ts, retaining existing backtick semantics. Test the input matcher against every mutated Git tree. Run the existing door precheck before the summary to fetch missing refs. Report the summary even on a failed precheck, preserve the failed exit and explicitly label proof as head-only. The early check does not establish base freshness or authenticate authors. No automatic approvals or skipped checks.
+
+**D28 · Plan review** The merge entry point imports six previously unprotected scripts including the shared exemptions reader. Protect all six and walk local imports in the scope test. An unfinished fence makes the PR body ambiguous. Reject it before reading the verdict, including when it hides a required fix.
+
+## Debt plan
+
+Size: medium
+Risk: strict (shared publication parser)
+Signed: codex/gpt-6.3-astra (effort: medium)
+Inventory: scripts/doors/door-helpers.ts:5,74,158, scripts/doors/merge-pr.ts:235, scripts/gates/check-scope.ts:11, .work-on-code.json:28, scripts/gates/check.ts:247, scripts/gates/ts-static.ts:205, scripts/gates/baselines.ts:696 and tools/sweep.sh:4. Searched unfencedLines, verdictSectionOf, RELEASE_FILES, scopedBiomeProblemsOf and checkBaselinesMerge.
+Shape: share the verdict parser and existing preflight. Keep the benchmark separate from pass records.
+State: no new durable state. Hold the first successful baseline result only for the paired replay.
+Deletes: replace the backtick-only fence counter and retire direct eligibility for the shared publication helper.
+Behavior: door-helpers.ts and the other five merge dependencies require strict review instead of direct pushes. Fenced review examples cannot act as a verdict. Scoped reductions warn without changing counts. No new mandatory checks or hosted execution.
+Net lines: estimated +370 / -20 with evidence and tests.
+Regression case: merge-door-mixed-fences
