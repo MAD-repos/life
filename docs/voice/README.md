@@ -1,8 +1,8 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/icon-dark.png" />
-  <img src="assets/icon-light.png" alt="Life" width="112" height="112" />
+  <source media="(prefers-color-scheme: dark)" srcset="assets/icon-dark.png">
+  <img src="assets/icon-light.png" alt="Life" width="112" height="112">
 </picture>
 
 # Life Voice
@@ -102,7 +102,7 @@ bun scripts/packaging/app.ts          # builds Life.app (ad hoc signed without L
 ```
 
 Move it to Applications and open it. Its setup turns voice on: paste your ElevenLabs key, then **Start fresh** or
-**Import an export…**. There is no reach to choose: the phone reaches the Mac over the Mac link carried by its
+**Import recordings from an export…**. There is no reach to choose: the phone reaches the Mac over the Mac link carried by its
 pairing QR (iroh, encrypted end to end), and Life's connector for other clients goes on your tailnet with
 `bun life connect`. Life.app then keeps the voice server and the Mac
 helper running as launchd jobs (`apps/server/src/host/processes/voice.ts`), even while Life is closed. Under **Settings ›
@@ -151,20 +151,20 @@ Contributor and agent rules, with the invariants no change may break: [AGENTS.md
 
 ## Docs
 
-| | |
-|---|---|
-| [Architecture](architecture.md) | The pieces, who owns what, how a page becomes a chapter, where a feature goes |
-| [Decisions](decisions.md) | The choices that shape Life's voice layer and why |
-| [Sync](sync.md) | What the phone, the server and the Mac each own, and the feed |
-| [Processing](processing.md) | From speech to words, conversations, speakers and summaries |
-| [Transcription server](transcription-server.md) | Jobs, paying once, running the server, export and backups |
-| [Pendant](pendant.md) | The Bluetooth protocol, the drain, ACK and the button |
-| [Timeline](timeline.md) | Capture time, the speech rules and grouping |
-| [Formats](formats.md) | The export format and the raw backup |
-| [Providers](providers.md) | What each outside service sees and keeps |
-| [Voice-source contract](voice-source.md) | The read API for other programs |
-| [Design](design.md) | The look and each screen |
-| [The Mac helper](../../apps/voice-quiet/README.md) | How it runs, its sign-in, its log |
+|                                                    |                                                                               |
+| -------------------------------------------------- | ----------------------------------------------------------------------------- |
+| [Architecture](architecture.md)                    | The pieces, who owns what, how a page becomes a chapter, where a feature goes |
+| [Decisions](decisions.md)                          | The choices that shape Life's voice layer and why                             |
+| [Sync](sync.md)                                    | What the phone, the server and the Mac each own, and the feed                 |
+| [Processing](processing.md)                        | From speech to words, conversations, speakers and summaries                   |
+| [Transcription server](transcription-server.md)    | Jobs, paying once, running the server, export and backups                     |
+| [Pendant](pendant.md)                              | The Bluetooth protocol, the drain, ACK and the button                         |
+| [Timeline](timeline.md)                            | Capture time, the speech rules and grouping                                   |
+| [Formats](formats.md)                              | The export format and the raw backup                                          |
+| [Providers](providers.md)                          | What each outside service sees and keeps                                      |
+| [Voice-source contract](voice-source.md)           | The read API for other programs                                               |
+| [Design](design.md)                                | The look and each screen                                                      |
+| [The Mac helper](../../apps/voice-quiet/README.md) | How it runs, its sign-in, its log                                             |
 
 ## Security
 

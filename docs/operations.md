@@ -420,7 +420,7 @@ Passages (`memory/passages.sqlite`) are derived source text, rebuilt with `bun l
 re-embedded. Neither is an archive store or a secret. Excluding these caches also excludes their WAL/SHM sidecars;
 stores kept in the export are copied consistently with SQLite's `VACUUM INTO`.
 
-`bun life import <export>` (the app's Import an export…) brings one into a new install only: checked against its
+`bun life import <export>` (the app's Import recordings from an export…) brings one into a new install only: checked against its
 manifest, never over existing data, never into an existing archive. Setting up a backup and restoring one, step by
 step: [Back up and restore](use/backup.md).
 

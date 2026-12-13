@@ -61,7 +61,7 @@ public final class PictureCache {
         for start in stride(from: 0, to: missing.count, by: Self.batch) {
             let ids = Array(missing[start..<min(start + Self.batch, missing.count)])
             guard isCurrent() else { return }
-            guard let read = try? await api.readPersonPictures(ids)
+            guard let read = try? await api.readPeopleAndOrganizationPictures(ids)
             else {
                 if isCurrent() { forget(asked: ids) }
                 continue

@@ -655,7 +655,7 @@ test("hasPairedPhone requires a usable non-agent OAuth refresh for the same phon
 
 test("phone-link-oauth-taps: native link redemption authorizes Windows iPhone and Android without Mac-link proof", async () => {
   const before = readSettings();
-  const pane = spyOn(macSteps, "openMacStep").mockResolvedValue({
+  const pane = spyOn(macSteps, "openMacSetupStep").mockResolvedValue({
     id: "pair",
     status: "waiting",
   });

@@ -7,7 +7,7 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import type { Spend } from "../../memory/runs/spends";
 import { dayNow } from "../../memory/time/zone-store";
 import { expectWire } from "../../test-data/connector/wire-fixture";
-import { readSpending } from "./spending-read";
+import { readModelSpending } from "./spending-read";
 
 // `read_model_spending` on made-up day files of a month long past, today and the month's agents and matters mocked: the
 // phone's fixture (`read_model_spending`).
@@ -139,7 +139,7 @@ it("read_model_spending: a past month's days as held, billed and equivalent apar
   ] as never);
   const people = spyOn(who, "readPeople").mockResolvedValue({} as never);
   try {
-    const answer = await readSpending("2020-02");
+    const answer = await readModelSpending("2020-02");
     expect(answer.days.map((d) => d.day)).toEqual(["2020-02-01", "2020-02-03"]);
     expect(answer.month.amount).toBeCloseTo(0.403);
     // Agents' models, web search and Apify: a row each.
@@ -175,7 +175,7 @@ it("read_model_spending: a past month's days as held, billed and equivalent apar
     expect(answer.unsettled).toBe(1);
     expectWire("read_model_spending", answer, true);
     // The current month: every day from the 1st to today, each read live while the night has not rolled it up.
-    const now = await readSpending();
+    const now = await readModelSpending();
     expect(now.days.at(-1)?.day).toBe(dayNow());
     expect(now.days.length).toBe(Number(dayNow().slice(8)));
   } finally {
@@ -229,7 +229,7 @@ describe("mixed billing bases", () => {
         unsettled: 0,
       });
       try {
-        const month = await readSpending("2020-03");
+        const month = await readModelSpending("2020-03");
         expect(month).toMatchObject({
           month: { amount: 0.25 },
           byProvider: [

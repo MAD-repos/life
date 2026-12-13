@@ -126,7 +126,7 @@ test("a matter that waits until its next look is skipped", () => {
   expect(pick({ isWaiting: (id) => id === "mat_a" })).toBe("mat_b");
 });
 
-test("a handed-out agent whose first turn began 2 hours ago is overdue when it neither asked a card nor waits", () => {
+test("an automatically assigned agent whose first turn began 2 hours ago is overdue when it neither asked a card nor waits", () => {
   const now = clock().getTime();
   const a = {
     closed_at: null as string | null,

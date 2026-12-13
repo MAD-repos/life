@@ -327,5 +327,39 @@
       }
     ],
     "diff": "diff --git a/apps/server/src/desk/assignments/agent-packet.ts b/apps/server/src/desk/assignments/agent-packet.ts\nindex b03216af3..c1a1e9ded 100644\n--- a/apps/server/src/desk/assignments/agent-packet.ts\n+++ b/apps/server/src/desk/assignments/agent-packet.ts\n@@ -32,7 +32,6 @@ import { readPacketMatter } from \"../../memory/matters/matter-list\";\n import { clip } from \"../../memory/units/units\";\n import { briefText } from \"../../models/prompt-parts\";\n import { BLOCKS, blockGuideOf } from \"../../wire/answer-blocks\";\n-import { pendingDecisionsOf } from \"../decisions/decision-asks\";\n import { isSecondLifeReading } from \"../runtimes/connector-reads\";\n import type { Desk } from \"../store/desk-writes\";\n import { readLifeWork } from \"../t3/life-work\";\n@@ -41,8 +40,7 @@ import { firstTurnOf } from \"./first-turns\";\n import {\n   handStepsTo,\n   intentionLineOf,\n-  marksLinesOf,\n-  othersOnProjectsOf,\n+  readPacketRecords,\n } from \"./packet-records\";\n import { caretakerBriefOf } from \"./role-agents\";\n \n@@ -204,7 +202,11 @@ export async function readPacket(\n   const projects = ids.map((p, i) =>\n     projectContextOf(truth, p, situations[i] ?? \"\")\n   );\n-  const others = othersOnProjectsOf(db, s, ids, book);\n+  const { others, pending, marks } = readPacketRecords(db, s, {\n+    book,\n+    ids,\n+    turn,\n+  });\n   return [\n     subjectLineOf(a, matter, steps, intention),\n     ...saidLineOf(s, matter?.goal?.text),\n@@ -225,11 +227,7 @@ export async function readPacket(\n         ]\n       : []),\n     `Events waiting:\\n${eventsDataOf(queued)[0] ?? \"(none)\"}`,\n-    `Your open decisions: ${\n-      pendingDecisionsOf(db, s)\n-        .map((d) => d.id)\n-        .join(\", \") || \"none\"\n-    }`,\n-    ...marksLinesOf(db, s, turn),\n+    `Your open decisions: ${pending.map((d) => d.id).join(\", \") || \"none\"}`,\n+    ...marks,\n   ].join(\"\\n\\n\");\n }\ndiff --git a/apps/server/src/events/events.ts b/apps/server/src/events/events.ts\nindex ddef9dc43..473971539 100644\n--- a/apps/server/src/events/events.ts\n+++ b/apps/server/src/events/events.ts\n@@ -405,7 +405,8 @@ export const decisionAnswerEventMatchOf = (id: string) => ({\n export function pollDecisions(\n   name: string,\n   cursor: string | null,\n-  agent: string | undefined\n+  agent: string | undefined,\n+  cards?: AgentQuestion[]\n ) {\n   if (!agent) {\n     throw new ProtocolError(\n@@ -421,7 +422,7 @@ export function pollDecisions(\n   );\n   const states: readonly AgentQuestion[\"state\"][] =\n     DECISION_EVENT_OF[name]?.states ?? [];\n-  const all = agentQuestionsNow(now);\n+  const all = cards ?? agentQuestionsNow(now);\n   // Its own cards, and the cards that merged one of its own: their answer is its too.\n   const isRevision = name === DECISION_REVISION_ASKED;\n   const settled = decisionsOfEventIn(name, all, from, now).filter(\n"
+  },
+  "namingAudit": {
+    "kind": "source-only-receipt-reattestation",
+    "sourceCommit": "421d2ca058fb526a94860130690ca3a79a510657",
+    "beforeCodeSha256": "5062db18c33893b4e5d1925456339e0765c71c97cb0626dd9a353b07b9c0c934",
+    "afterCodeSha256": "3a048cfb7a3d355f27587d61f1cbd83436d344188b1f70b045e61d27c37173fe",
+    "reason": "Owner approved reuse on 2026-12-13. The only source changes across 17 inputs are Swift file references in preview comments and the exported Life change delegation function name. Prompt text, inputs, outputs, logs and evaluation logic are unchanged. Verified 21 original receipts and 42 GPT-6.3 Astra calls against the source commit. No new calls.",
+    "receipts": [
+      "prompts/rechecks/agent-service-brief.json",
+      "prompts/rechecks/agent-service-gate.json",
+      "prompts/rechecks/answer-first.json",
+      "prompts/rechecks/ask-access-page.json",
+      "prompts/rechecks/ask-account-page.json",
+      "prompts/rechecks/ask-apify-page.json",
+      "prompts/rechecks/ask-pages.json",
+      "prompts/rechecks/ask-qr-page.json",
+      "prompts/rechecks/caretaker-brief.json",
+      "prompts/rechecks/connector-instructions.json",
+      "prompts/rechecks/event-message.json",
+      "prompts/rechecks/event-revision-asked.json",
+      "prompts/rechecks/first-turn.json",
+      "prompts/rechecks/life-work-opening.json",
+      "prompts/rechecks/main-session.json",
+      "prompts/rechecks/matter-words.json",
+      "prompts/rechecks/owner-request-rules.json",
+      "prompts/rechecks/owner-request-self-check.json",
+      "prompts/rechecks/setup-interview.json",
+      "prompts/rechecks/spending-stop-waiting.json",
+      "prompts/rechecks/spending-stop.json"
+    ],
+    "changedFiles": [
+      "apps/server/src/memory/owner-requests/owner-request-preview.ts",
+      "apps/server/src/agent-service/t3/life-work.ts"
+    ]
   }
 }

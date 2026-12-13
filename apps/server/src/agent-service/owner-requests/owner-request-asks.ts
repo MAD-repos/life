@@ -101,7 +101,7 @@ export interface TickCards {
   owners: ReadonlyMap<string, string>;
 }
 
-/** The tick's cards now (`TickCards`): built once while nothing changed, so the gate, the hand-out and an unchanged tick share one read. */
+/** The tick's cards now (`TickCards`): built once while nothing changed, so the gate, automatic assignment and an unchanged tick share one read. */
 export const tickCardsOf = (
   db: AgentService["db"],
   now = clock()
@@ -119,7 +119,7 @@ export const tickCardsOf = (
 };
 
 /**
- * The assignments among `rows` with a card he was asked (`countsAsAskedOf`): one handed out with neither card nor wait in
+ * The assignments among `rows` with a card he was asked (`countsAsAskedOf`): one assigned automatically with neither card nor wait in
  * time closes (`isFirstRequestOrWaitOverdue`). Their cards (`ownedCardsOf`) are the tick's, else read by id: never the whole fold.
  */
 export const askedAssignmentsOf = (

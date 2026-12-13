@@ -6,7 +6,7 @@ import {
   SettingsQuery,
 } from "../settings/settings-gate";
 import { SETUP_SETTINGS } from "../settings/setup-settings";
-import { openMacStep } from "../setup/mac-steps";
+import { openMacSetupStep } from "../setup/mac-steps";
 import type { ExitSlot } from "./cli-output";
 import { addSub, printJson, refusingCommand } from "./cli-output";
 
@@ -54,7 +54,7 @@ export function buildSettingsCommand(slot: ExitSlot): Command {
     )
   );
   addSub(cmd, "mac-step <step>", slot, (step: string) =>
-    refusingCommand(async () => printJson(await openMacStep(step)))
+    refusingCommand(async () => printJson(await openMacSetupStep(step)))
   );
   addSub(
     cmd,

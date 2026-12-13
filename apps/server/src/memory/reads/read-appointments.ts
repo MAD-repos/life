@@ -6,7 +6,7 @@ import type { SourceEvent } from "../../records/source";
 import {
   readAppointmentCalendar,
   readAppointmentEvents,
-  readAppointments,
+  readStoredAppointments,
 } from "../appointments/appointments";
 import type { PublishedMeeting } from "../appointments/arrival-appointments";
 import {
@@ -101,7 +101,7 @@ async function writtenAppointmentOf(
     undefined,
     firstAt && iso(Date.parse(firstAt) - ARRIVAL_APPOINTMENT_DAYS * DAY)
   );
-  const night = readAppointments()?.appointments ?? [];
+  const night = readStoredAppointments()?.appointments ?? [];
   // A different published arrival can look like this meeting in the current zone. Use the watcher's bounds for the join.
   const calendar =
     readPublished &&

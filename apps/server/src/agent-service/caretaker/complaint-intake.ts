@@ -29,7 +29,7 @@ import {
 } from "../store/agent-service-writes";
 
 // The agent service's intake of his complaints (his words through Ask Life, asks of the agent service in the ledger,
-// `host/owner-requests/complaints.ts`), each tick before the hand-out, so a start of its own never takes the caretaker's last place.
+// `host/owner-requests/complaints.ts`), each tick before automatic assignment, so a start of its own never takes the caretaker's last place.
 // From its own cursor over the ledger's lines (at most `ROWS_PER_TICK` a tick), each complaint is received once for the
 // caretaker: queued as an event of its assignment, in one transaction with the cursor. That event row is its receipt
 // (`complaintReceiptOf`), looked for across every caretaker it ever had, so a complaint received by one that has since

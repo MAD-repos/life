@@ -69,7 +69,7 @@ export async function toOggOpus(path: string, mime: string) {
  * note is paid for once). Not audio the voice server can hear: no words, for good. Busy, down or not set up: nothing (logged),
  * asked again later.
  */
-export async function readVoiceNoteWords(
+export async function readVoiceNoteTranscript(
   ogg: Uint8Array,
   { at, key }: { at: string; key: string }
 ): Promise<
@@ -118,7 +118,7 @@ export async function readChatVoiceNoteWords(
     }
     return (
       ogg &&
-      (await readVoiceNoteWords(ogg, {
+      (await readVoiceNoteTranscript(ogg, {
         at,
         key: digest("sha256", Buffer.from(bytes), 64),
       }))

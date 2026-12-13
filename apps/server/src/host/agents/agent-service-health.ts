@@ -114,7 +114,7 @@ export const requestOnIdleMatterOf = (
       : [];
   });
 
-/** What `agentCoverageOf` calls each reason a matter to do is not handed out, in the order of the gates (an array: key order carries no meaning), ending with a matter that passes them all. */
+/** What `agentCoverageOf` calls each reason a matter to do is not assigned automatically, in the order of the gates (an array: key order carries no meaning), ending with a matter that passes them all. */
 const REASONS: readonly [AutomaticAssignmentBlock | null, string][] = [
   ["project_parked", "project parked"],
   ["dismissed", "dismissed"],
@@ -128,13 +128,13 @@ const REASONS: readonly [AutomaticAssignmentBlock | null, string][] = [
   ["waiting", "waits on its expected fact until its next look"],
   ["not_his", "not one of his"],
   ["no_agent", "no active registered agent takes it"],
-  [null, "ready: the hand-out takes it once fewer are at work"],
+  [null, "ready: automatic assignment takes it once fewer are at work"],
 ];
 
 /**
  * Agent coverage: of the running matters (`matters`, his ranking), how many have a next step to do and how many of
- * those an active agent holds, then for each of the others the first gate it fails (`automaticAssignmentBlockOf`, the hand-out's own
- * rule, so the report never disagrees with it), one row per reason with its matters' names. `facts` are the hand-out's.
+ * those an active agent holds, then for each of the others the first gate it fails (`automaticAssignmentBlockOf`, automatic assignment's own
+ * rule, so the report never disagrees with it), one row per reason with its matters' names. `facts` are automatic assignment's.
  */
 export function agentCoverageOf(
   matters: readonly MatterView[],

@@ -5,7 +5,7 @@ import { writeJson } from "../../core/files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as party from "../../memory/identity/party";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as checks from "../../memory/owner-requests/owner-request-model";
+import * as requestsForOwner from "../../memory/owner-requests/owner-request-model";
 import { promptNameNow } from "../../memory/pages/situation-parts";
 import { readPeople } from "../../memory/people/read-people";
 import { reindex } from "../../memory/search/index-writer";
@@ -110,15 +110,17 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
         { id: "00000000000000000000000000000a02", source: "whatsapp" },
       ],
     }),
-    spyOn(checks, "ownerRequestsAndKeyNow").mockImplementation(async () => ({
-      checks: checks.inboxRequestsForOwnerOf(
-        checks
-          .requestsForOwnerOf(atBakery)
-          .filter((c) => c.ref.startsWith("at:")),
-        "0".repeat(64)
-      ),
-      key: "the phone's people reads",
-    })),
+    spyOn(requestsForOwner, "ownerRequestsAndKeyNow").mockImplementation(
+      async () => ({
+        requestsForOwner: requestsForOwner.inboxRequestsForOwnerOf(
+          requestsForOwner
+            .requestsForOwnerOf(atBakery)
+            .filter((c) => c.ref.startsWith("at:")),
+          "0".repeat(64)
+        ),
+        key: "the phone's people reads",
+      })
+    ),
   ];
   try {
     const read = async (name: string, args: object = {}) => {

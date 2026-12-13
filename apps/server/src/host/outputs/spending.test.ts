@@ -13,7 +13,7 @@ import { dayStart } from "../../memory/time/zone-store";
 import {
   apifySpendsOf,
   budgetOf,
-  readSpendingDay,
+  readModelSpendingDay,
   spendingStopOf,
   writeSpendingDays,
 } from "./spending";
@@ -77,11 +77,11 @@ test("the night writes each closed day once from its records, billed and equival
       ? Promise.reject(new Error("down"))
       : Promise.resolve(from.startsWith("2020-01-04") ? unsettled : none);
   expect(await writeSpendingDays("2020-01-05", voice)).toEqual(["2020-01-03"]);
-  expect(readSpendingDay("2020-01-03")).toMatchObject({
+  expect(readModelSpendingDay("2020-01-03")).toMatchObject({
     byKind: [{ billedUsd: 0.25, kind: "daytime", tokens: 2000 }],
     unsettled: 0,
   });
-  const providers = readSpendingDay("2020-01-03")?.byProvider ?? [];
+  const providers = readModelSpendingDay("2020-01-03")?.byProvider ?? [];
   expect(
     providers.map((p) => [
       p.provider,
@@ -101,7 +101,7 @@ test("the night writes each closed day once from its records, billed and equival
     "2020-01-04",
     "2020-01-02",
   ]);
-  expect(readSpendingDay("2020-01-04")?.unsettled).toBe(1);
+  expect(readModelSpendingDay("2020-01-04")?.unsettled).toBe(1);
   expect(await writeSpendingDays("2020-01-12", voice)).toEqual([]);
 });
 
@@ -125,7 +125,7 @@ test("a day is read only once its next local midnight has passed, whatever today
   const second = await writeSpendingDays("2020-03-15", none);
   expect(second[0]).toBe("2020-03-14");
   expect(second.filter((d) => first.includes(d))).toEqual([]);
-  expect(readSpendingDay("2020-03-14")?.unsettled).toBe(0);
+  expect(readModelSpendingDay("2020-03-14")?.unsettled).toBe(0);
 });
 
 test("an Apify run counts once its bill is whole; one running or just ended keeps its day unsettled", () => {
@@ -194,10 +194,10 @@ test("nightly spending charges the two visits to a local date and the gap only o
       voiceNotes: [],
     });
     await writeSpendingDays("2020-04-04", voice);
-    expect(readSpendingDay(day)?.byProvider).toMatchObject([
+    expect(readModelSpendingDay(day)?.byProvider).toMatchObject([
       { billedUsd: 5, calls: 2 },
     ]);
-    expect(readSpendingDay(prior)?.byProvider).toMatchObject([
+    expect(readModelSpendingDay(prior)?.byProvider).toMatchObject([
       { billedUsd: 2, calls: 1 },
     ]);
   } finally {

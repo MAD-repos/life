@@ -16,8 +16,8 @@ import { doneSeenByOf } from "./submitted-request-events";
 // The request preview: a request as his phone shows it, in text, handed to the asking agent before it is asked (any
 // agent's `submit_request_for_owner`, through the agent tool server or the connector, his word of 22 Nov 2026: put yourself in his shoes, then ask
 // whether that is the lightest way to put it) and returned as `shown` on his own card. It mirrors the iOS app in its order
-// and words (the push, `OwnerRequestNotification.swift`; the card, `AskFullScreenView.swift`, `DraftBlock.swift` and its body,
-// `CardBody.swift` over `CardWords.swift` and `Payment.swift`) without clipping, so the asker reads every word and knows
+// and words (the push, `OwnerRequestNotification.swift`; the card, `CardFullScreenView.swift`, `DraftBlock.swift` and its body,
+// `RequestCard.swift` over `CardWords.swift` and `Payment.swift`) without clipping, so the asker reads every word and knows
 // which buttons are hidden or replaced on his phone. `scripts/gates/owner-request-preview-parity.test.ts` keeps this aligned with Swift.
 
 /** The preview returned before submission. The caller must repeat the request with its digest. */
@@ -133,7 +133,7 @@ const hisMailLinesOf = (hisMail: readonly HisMail[]) =>
         ),
       ];
 
-/** Answer pills and any phone-hidden options with reasons (`AskLook.swift`, `AskFullScreenView.swift`, `AskComponents.swift`). */
+/** Answer pills and any phone-hidden options with reasons (`AskLook.swift`, `CardFullScreenView.swift`, `AskComponents.swift`). */
 function answerLinesOf(ask: z.infer<typeof Ask>) {
   const shown: z.infer<typeof Option>[] = [];
   const hidden: string[] = [];

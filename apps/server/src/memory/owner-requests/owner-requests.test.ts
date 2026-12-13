@@ -490,11 +490,11 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
         closedAt: "2026-11-17T09:00:00.000Z",
       }),
     }),
-    // The hand-out is on and it is one of his: the hand-out takes it, no Start.
-    none({ isForHandOut: (id) => id === matter.id }),
+    // Automatic assignment is on and it is one of his: automatic assignment takes it, no Start.
+    none({ isForAutomaticAssignment: (id) => id === matter.id }),
     none({ dismissed: new Set([matter.id]) }),
     none({ isParked: () => true }),
-    // It waits on its expected fact until its next look: neither handed out nor offered.
+    // It waits on its expected fact until its next look: neither assigned automatically nor offered.
     none({ isWaiting: (id) => id === matter.id }),
     none({ matters: [{ ...matter, goal: undefined }] }),
     none({ matters: [{ ...matter, nextStep: wait }] }),

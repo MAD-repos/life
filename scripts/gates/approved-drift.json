@@ -915,7 +915,19 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:063ff063fe12c980"],
+    "after": ["sha256:7d99557f9e445106"],
+    "before": ["sha256:62f86c9fff8d3dd5"],
+    "key": "const:REASONS",
+    "ruling": "Owner naming audit follow-up D03, 2026-12-13. Describe automatic assignment in agent coverage."
+  },
+  {
+    "after": ["sha256:eb3525c005417311"],
+    "before": ["sha256:733d26b1dbb9681b"],
+    "key": "tool:apply_owner_instruction",
+    "ruling": "Owner naming audit follow-up D03, 2026-12-13. Name automatic assignment in instruction help."
+  },
+  {
+    "after": ["sha256:31f345ce44056f02"],
     "before": ["sha256:23ab59a65427799d"],
     "key": "tool:read_matter",
     "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"

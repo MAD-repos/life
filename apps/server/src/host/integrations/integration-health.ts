@@ -264,10 +264,10 @@ function paymentsHealthOf(f: PaymentsFacts): IntegrationHealth {
   };
 }
 
-/** The AI's health: offline when its host can't be reached, else ready. */
+/** The AI's health: offline when its host can't be reached, otherwise the host is reachable. No model request is made. */
 function aiHealthOf(f: AiFacts): IntegrationHealth {
   return f.online
-    ? { state: "working", tone: "ok", word: "ready" }
+    ? { state: "working", tone: "ok", word: "reachable" }
     : {
         state: "broken",
         tone: "bad",

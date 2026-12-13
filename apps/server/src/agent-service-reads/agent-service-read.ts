@@ -63,7 +63,7 @@ export interface AssignmentRow {
   agent_id: string;
   closed_at: string | null;
   id: string;
-  /** The matter he (or the hand-out) chose, by its id when it was opened or re-pointed: the finder's tie-breaker between matters sharing its anchors (`matterFinderOf`'s `prefer`). Null: none chosen (an agent's own, or opened before 21 Nov 2026), or an id a re-group has since replaced. */
+  /** The matter he (or automatic assignment) chose, by its id when it was opened or re-pointed: the finder's tie-breaker between matters sharing its anchors (`matterFinderOf`'s `prefer`). Null: none chosen (an agent's own, or opened before 21 Nov 2026), or an id a re-group has since replaced. */
   matter_id: string | null;
   /** Where its notes are: a file in his agents repo (`agentService.agentsRepo`), else under the agent service's folders. */
   notes_path: string;

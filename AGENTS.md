@@ -112,7 +112,7 @@ doc named.
   agent's only limit from Life is the send guard (`agent-service/runtimes/send-guard.ts`). Every spoken ask ends with something he sees.
   `agent-service.md`, `SECURITY.md` "Agents".
 - **Life acts in one place**: his one to-do list backend through `changeTodoItem`, his calendar's Life events, and a
-  card's event or Apify run on his pick; Life-only chat marks (`changeChatMarks`); his account's joins to bridged rooms,
+  card's event or Apify run on his pick; Life-only chat marks (`changeLocalChatState`); his account's joins to bridged rooms,
   only a card's send into its one room or, after the one-room join proof passed, `chat-sync`'s joins of invited
   portals and double puppeting per network, off again by code on a failure; his read receipts and typing on networks
   he switched on. `acts-and-sends.md`.

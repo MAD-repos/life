@@ -6,7 +6,7 @@ import {
   readSettingsView,
   SettingsQuery,
 } from "../../settings/settings-gate";
-import { openMacStep } from "../../setup/mac-steps";
+import { openMacSetupStep } from "../../setup/mac-steps";
 import { connectorTool } from "../mcp-tool";
 import { sharedWrite, writeAuthorizationOf } from "./shared-write";
 
@@ -108,10 +108,10 @@ export const CHANGE_SETTING = sharedWrite({
 
 export const SETTING_TOOLS = [READ_SETTINGS];
 
-// A Mac step opened on his Mac (`openMacStep`), his token only: Mac setup is one of his settings. It never takes a key or a
+// A Mac step opened on his Mac (`openMacSetupStep`), his token only: Mac setup is one of his settings. It never takes a key or a
 // sign-in: those are Mac steps, taken on the Mac.
 /** His ask to open a Mac step on his Mac: changes nothing itself. */
-export const OPEN_MAC_STEP = sharedWrite({
+export const OPEN_MAC_SETUP_STEP = sharedWrite({
   access: "reversible",
   agentTool: { fields: { said: z.string().min(1).max(2000) } },
   allowedAgentRoles: ["main"],
@@ -134,7 +134,7 @@ export const OPEN_MAC_STEP = sharedWrite({
   name: "open_mac_setup_step",
   run: async ({ said, step }, caller) => {
     writeAuthorizationOf(caller, said);
-    const opened = await openMacStep(step);
+    const opened = await openMacSetupStep(step);
     caller.acted({ kind: "done" });
     return opened;
   },

@@ -222,7 +222,7 @@ def scan(pairs, paths):
 # Digest the multiset, so moving lines in a document is harmless, copying one is not.
 EVIDENCE = {
     "history": "02336108490293e5209c62c7756612f0c1d51df58d6d895f2414e4ff870e0a3b",
-    "verification fixtures": "fa5cecd61ecaea0414ffef9a6caa2cd9d854e3987bb425f17e1ef6147970992d",
+    "verification fixtures": "31455b89408a063f1d40192cdeebb9eb403ce5582a14acd865c4d584f61911e3",
     "persistent identity": "cdcfff520aaa0c1ad2aa28aed1499b2de9b0d7fda0f6518e8e912d13f3b00f4b",
     "unrelated literal": "cdacd663ac28b0fca9b6a543bc2367f343e074702e51557c35c155b93ab32afd",
 }
@@ -257,7 +257,18 @@ def evidence(path, line, match):
     return "unrelated verb"
 
 
+def retired_symbols(pairs):
+    # Simple verbs are ordinary identifiers too. Their tool uses are checked in retirement.
+    names = []
+    for name in pairs:
+        first, *rest = name.split("_")
+        if rest:
+            names.extend((name.upper(), first + "".join(part.title() for part in rest)))
+    return re.compile(r"\b(?:" + "|".join(map(re.escape, names)) + r")\b")
+
+
 def retirement(pairs, paths, skipped):
+    symbols = retired_symbols(pairs)
     # Include names embedded in longer fixture identifiers and qualified calls.
     # The canonical area reader contains the old reader as a prefix.
     multi = "|".join(name for name in pairs if "_" in name)
@@ -273,9 +284,16 @@ def retirement(pairs, paths, skipped):
         if path in skipped:
             continue
         text = Path(path).read_text()
-        if not pattern.search(text):
+        check_symbols = not path.startswith(HISTORY) and path not in CHECKS and symbols.search(text)
+        if not check_symbols and not pattern.search(text):
             continue
         for number, line in enumerate(text.splitlines(), 1):
+            if check_symbols:
+                for m in symbols.finditer(line):
+                    if path == "docs/health/map.json" and line.strip().startswith('"command": "rg ') and m[0] == "REQUEST_DECISION":
+                        continue
+                    if evidence(path, line, m) not in ("history", "verification fixtures"):
+                        hits["active"].append((path, number, m.start()+1, m[0]))
             for m in pattern.finditer(line):
                 category = evidence(path, line, m)
                 hits[category].append((path, number, m.start()+1, m[0]))

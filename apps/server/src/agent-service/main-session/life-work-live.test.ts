@@ -8,8 +8,8 @@ import { Correction } from "../../records/correction";
 import { lifeWorkIdOf } from "../t3/life-work";
 import { seeding, setup } from "../test-support/test-agent-service";
 import {
-  followLifeWork,
   isLifeWorkLiveOf,
+  notifyWhenLifeChangeIsLive,
   phoneLifeWorkOf,
   tellLiveLifeWork,
 } from "./life-work-live";
@@ -64,20 +64,30 @@ test("his yes on one of two offers keeps that one; unknown or unconfirmed work i
   const { agentService, yes } = handed();
   const one = lifeWorkIdOf("ask 1");
   expect(
-    followLifeWork(agentService, one, "Place cards open in Maps", yes)
+    notifyWhenLifeChangeIsLive(
+      agentService,
+      one,
+      "Place cards open in Maps",
+      yes
+    )
   ).toEqual({
     following: one,
   });
   // A repeat is the first.
-  followLifeWork(agentService, one, "something else", yes);
+  notifyWhenLifeChangeIsLive(agentService, one, "something else", yes);
   expect(
     agentService.db.query("select id, what from life_work_follow").all()
   ).toEqual([{ id: one, what: "Place cards open in Maps" }]);
   expect(() =>
-    followLifeWork(agentService, lifeWorkIdOf("never handed"), "x", yes)
+    notifyWhenLifeChangeIsLive(
+      agentService,
+      lifeWorkIdOf("never handed"),
+      "x",
+      yes
+    )
   ).toThrow("no Life work");
   expect(() =>
-    followLifeWork(agentService, lifeWorkIdOf("ask 3"), "x", yes)
+    notifyWhenLifeChangeIsLive(agentService, lifeWorkIdOf("ask 3"), "x", yes)
   ).toThrow("no Life work");
 });
 
@@ -85,8 +95,18 @@ test("told once it runs where it changed, once, never while the phone lacks it, 
   const { agentService, yes } = handed();
   const mac = lifeWorkIdOf("ask 2");
   const phone = lifeWorkIdOf("ask 1");
-  followLifeWork(agentService, mac, "Checkout answers cite their source", yes);
-  followLifeWork(agentService, phone, "Place cards open in Maps", yes);
+  notifyWhenLifeChangeIsLive(
+    agentService,
+    mac,
+    "Checkout answers cite their source",
+    yes
+  );
+  notifyWhenLifeChangeIsLive(
+    agentService,
+    phone,
+    "Place cards open in Maps",
+    yes
+  );
   const shipped = {
     [mac]: ["mac" as const],
     [phone]: ["mac" as const, "phone" as const],
@@ -120,7 +140,12 @@ test("told once it runs where it changed, once, never while the phone lacks it, 
 test("his yes deleted: its line goes, never told", async () => {
   const { agentService, yes } = handed();
   const mac = lifeWorkIdOf("ask 2");
-  followLifeWork(agentService, mac, "Place cards open in Maps", yes);
+  notifyWhenLifeChangeIsLive(
+    agentService,
+    mac,
+    "Place cards open in Maps",
+    yes
+  );
   appendJsonl(CORRECTIONS, Correction, [
     {
       at: new Date().toISOString(),

@@ -1,7 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { writeWhole } from "../../core/files";
-import { readAppointments } from "../../memory/appointments/appointments";
+import { readStoredAppointments } from "../../memory/appointments/appointments";
 import { arrivalIdOf } from "../../memory/appointments/arrival-appointments";
 import { readAppointmentSheet } from "../../memory/reads/read-appointments";
 import {
@@ -167,7 +167,7 @@ test.each([
       expect(other?.id).toBe("apt_2e0b15099191");
       expect(same?.id).toBe(originalId);
       // While the night holds only Tokyo, its sheet must not borrow the Paris arrival's link.
-      const file = readAppointments();
+      const file = readStoredAppointments();
       if (!(file && other)) {
         throw new Error("missing nightly appointments");
       }
@@ -372,7 +372,7 @@ test.each(["unlisted", "refused", "recent refusal"] as const)(
         original.props.lifeAppointment = "apt_0000000000ff";
         expect(await readNightAppointments(later, readings)).toEqual([]);
         original.props.lifeAppointment = id;
-        expect(readAppointments()?.inputs).toBe("i");
+        expect(readStoredAppointments()?.inputs).toBe("i");
         expect(events.size).toBe(1);
       }
       // The night never creates one (his answer 4): the Lagos meeting is one Life holds.

@@ -3,7 +3,7 @@ import type { AgentHold } from "./held-matters";
 import { isHeldOf, MATTER_OVER_OUTCOME, selectWorkerOf } from "./held-matters";
 import { agentForMatterOf } from "./matter-list";
 
-// The one rule of "held", for the hand-out and the new matter check alike. Made-up steps and agents.
+// The one rule of "held", for automatic assignment and the new matter check alike. Made-up steps and agents.
 
 const END = "2026-11-10T09:00:00.000Z";
 const BEFORE = "2026-11-09T09:00:00.000Z";
@@ -30,7 +30,7 @@ test("an active or stopped agent holds its matter, however new its steps", () =>
 });
 
 // Finding 3 of the action pipeline review (20 Nov 2026): a try was remembered for 7 days only, so a matter nobody moved
-// was handed out again a week later and he was asked the same thing twice.
+// was assigned automatically again a week later and he was asked the same thing twice.
 test("an ended agent holds its matter until it has a step newer than its end, however long ago it ended", () => {
   expect(isHeld(hold())).toBe(true);
   expect(isHeld(hold(), END)).toBe(true);
@@ -42,7 +42,7 @@ test("an agent ended because its matter looked over holds nothing", () => {
   expect(isHeld(hold({ outcome: MATTER_OVER_OUTCOME }))).toBe(false);
 });
 
-test("one he asked for that never began holds nothing; a hand-out that never began holds like a try", () => {
+test("one he asked for that never began holds nothing; an automatic assignment that never began holds like a try", () => {
   expect(isHeld(hold({ openedBy: "owner", whyNotStarted: "test" }))).toBe(
     false
   );
@@ -140,7 +140,7 @@ test("c1-reply-owed-default-agent: with no agent of a role, reply-owed matters r
 });
 
 // Regression (solocal-parity-2026-12-09): a matter whose previous worker closed stays with that worker on restart or
-// hand-out instead of falling back to the first worker in the list; ownerPick and coding capability still take priority.
+// automatic assignment instead of falling back to the first worker in the list; ownerPick and coding capability still take priority.
 test("solocal-parity-2026-12-09: selectWorkerOf and agentForMatterOf prefer lastWorker within the matching capability pool", () => {
   const standing = [
     { canCode: true, id: "agt_000000000001", name: "First", role: null },

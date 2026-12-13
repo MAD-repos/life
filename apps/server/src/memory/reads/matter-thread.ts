@@ -7,7 +7,7 @@ import type { Episode } from "../../records/episode";
 import type { Observation } from "../../records/observation";
 import type { SourceEvent } from "../../records/source";
 import { eventKey } from "../../records/source";
-import { readAppointments } from "../appointments/appointments";
+import { readStoredAppointments } from "../appointments/appointments";
 import type { Party } from "../identity/party";
 import { readEpisodesOverlapping } from "../index/memory-reads";
 import type { MatterStepNow } from "../matters/matter-steps";
@@ -318,7 +318,7 @@ const readMatterThread = async (
     matter.steps,
     (f) => observations.get(f),
     (e) => episodes.get(e),
-    readAppointments()?.appointments ?? []
+    readStoredAppointments()?.appointments ?? []
   );
   const { next, taken } = newestDays(
     plan.toReversed(),

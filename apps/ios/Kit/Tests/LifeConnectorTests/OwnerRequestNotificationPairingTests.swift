@@ -526,7 +526,7 @@ import Testing
         _ = try await sharedAPI.readAppointment(.pushId("apt-push-1"), for: sharedClientA)
     }
     await #expect(throws: MCPError.notPaired) {
-        _ = try await sharedAPI.changeAppointment("apt_1", isOn: false, for: sharedClientA)
+        _ = try await sharedAPI.removeOrRestoreLifeAppointment("apt_1", isOn: false, for: sharedClientA)
     }
     #expect(!Stub.requested(sharedHost))
 

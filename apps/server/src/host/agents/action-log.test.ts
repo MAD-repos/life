@@ -284,7 +284,7 @@ test("what his agents did beyond reading is an act, with the words he gave its a
     ).toEqual([
       {
         act: "agent act",
-        allowedBy: "Life's hand-out of matter mat_9",
+        allowedBy: "Life's automatic assignment of matter mat_9",
         at: "2026-12-03T09:40:00.000Z",
         ref: "asg_2",
         what: "agt_0b: Write /r/a.ts",

@@ -383,7 +383,7 @@ export interface AutomaticAssignmentFacts {
   requestsForOwner: Parameters<typeof nextStepNow>[1];
 }
 
-/** The first failing hand-out gate, shared with Start and coverage. The ordered checks below are authoritative; null means every gate passed. */
+/** The first failing automatic assignment gate, shared with Start and coverage. The ordered checks below are authoritative; null means every gate passed. */
 export function automaticAssignmentBlockOf(
   v: AutomaticAssignmentCandidate,
   f: AutomaticAssignmentFacts
@@ -421,7 +421,7 @@ export function automaticAssignmentBlockOf(
 const hasChannelOut = (live: ReturnType<typeof instructionsNow>) =>
   live.some((i) => i.effect === "out" && i.scope.startsWith("channel:"));
 
-/** His out mode on the stored subject plus the displayed projects, people and supplied chat keys. Shared by hand-out and wakes. */
+/** His out mode on the stored subject plus the displayed projects, people and supplied chat keys. Shared by automatic assignment and wakes. */
 export const isOutOf =
   (
     live: ReturnType<typeof instructionsNow>,
@@ -500,7 +500,7 @@ export const agentForMatterOf = (
     })?.id;
 };
 
-/** Rank indexed hand-out candidates and compute the shared gates; assignment holds remain the agent service's. A caller may supply an already-read book. */
+/** Rank indexed automatic assignment candidates and compute the shared gates; assignment holds remain the agent service's. A caller may supply an already-read book. */
 export async function readMattersForAutomaticAssignment(
   read: (
     people: People,
@@ -645,7 +645,7 @@ function stepsWithUndoOf(v: MatterView, people: People) {
   }));
 }
 
-/** Unanswered Start offers inside `NEW_MATTER_DAYS`, with actionable steps and all hand-out gates passed. None when Agent service is unavailable; own matters use hand-out instead. */
+/** Unanswered Start offers inside `NEW_MATTER_DAYS`, with actionable steps and all automatic assignment gates passed. None when Agent service is unavailable; own matters use automatic assignment instead. */
 /** Watches not yet due, including the existing look before his next owed step asks. */
 export const waitingIdsOf = (stored: readonly GateMatter[], now: Date) =>
   new Set(
@@ -669,7 +669,7 @@ export function newMatterOffersOf(
     requestsForOwner: AutomaticAssignmentFacts["requestsForOwner"];
     dismissed: ReadonlySet<string>;
     heldByAgents: readonly AgentHold[] | null;
-    isForHandOut: (matter: string) => boolean;
+    isForAutomaticAssignment: (matter: string) => boolean;
     isOwnerHolding?: (matter: string) => boolean;
     isParked: (matter: string) => boolean;
     isWaiting?: (matter: string) => boolean;
@@ -707,7 +707,7 @@ export function newMatterOffersOf(
         next &&
         isOpenAndNotDormant(v) &&
         automaticAssignmentBlockOf(v, facts) === null &&
-        !c.isForHandOut(v.id)
+        !c.isForAutomaticAssignment(v.id)
         ? [[v.id, { lastDay, next }] as const]
         : [];
     })

@@ -7,7 +7,7 @@ import type { AuthInfo } from "@modelcontextprotocol/server";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { lifeServerOf, tool } from "../host/http/mcp-tool";
 import {
-  changeChatMarksOver,
+  changeLocalChatStateOver,
   messagingToolsOf,
 } from "../host/http/tools/messaging-tools";
 import { connectorWriteOf } from "../host/http/tools/shared-write";
@@ -292,7 +292,7 @@ export async function callTool(
   );
   for (const t of [
     ...messagingToolsOf(deps, KEY, model()),
-    connectorWriteOf(changeChatMarksOver(deps)),
+    connectorWriteOf(changeLocalChatStateOver(deps)),
   ]) {
     tool(server, t);
   }

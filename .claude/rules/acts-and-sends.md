@@ -53,7 +53,7 @@ Models return JSON that zod validates; every quote is checked against its source
 - His Undo of a sent draft (`undoAnswer`, his token only) deletes it only where the chat itself allows a
   delete for everyone (`deleteLineOf`, never a table of Life's).
 - His chat marks (`change_local_chat_state`, his token only): Life-only state of a chat, person or network, written by
-  `changeChatMarks` alone, never the network's own marks and never memory. Its three doors: his tap in his app (the
+  `changeLocalChatState` alone, never the network's own marks and never memory. Its three doors: his tap in his app (the
   connector), his words at Ask Life (the main session's agent tool server, `said`) and `bun life chat-marks '<change>' --said '…'`
   (`host/commands/chat-marks-command.ts`, one of `OWNER_WRITES`: never a registered agent); each mark one action-log line naming the
   app or his words.
@@ -159,13 +159,13 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 - Messaging's reads, `read_chat_list`, `read_messaging_chat_page`, `read_message_versions`, `search_chat_messages`,
   `read_quick_suggestions`, `adapt_message_to_chat_language` and `read_voice_note_transcript` (his token:
   any of his apps, a model's connector included, never an agent; `SECURITY.md`, "What leaves the Mac"), and
-  `change_local_chat_state`, a write of Life-only state (`changeChatMarks`, `host/messaging/chat-marks.ts`), his token or the main
+  `change_local_chat_state`, a write of Life-only state (`changeLocalChatState`, `host/messaging/chat-marks.ts`), his token or the main
   session through the agent tool server on his words (`bun life chat-marks` too), never a network; each mark one line in the action log
   naming the app that set it or his words
 - `act_in_chat` (his chat acts, above) and `change_setting`'s `messaging.readReceipts` and `messaging.typing` (his receipts and typing
   switches, the gate's `phone` rule), his phone's app only (the `phone` claim)
 - `open_mac_setup_step` (his token, or the main session through the agent tool server on his words): opens one Mac step's pane on his Mac
-  (`openMacStep`, `host/setup/mac-steps.ts`) and changes nothing itself; `revoke_paired_app` (his token after his "Are you
+  (`openMacSetupStep`, `host/setup/mac-steps.ts`) and changes nothing itself; `revoke_paired_app` (his token after his "Are you
   sure?" tap, or the main session on his typed words): one paired app's tokens end at once (`revokePairedApp`,
   `host/http/oauth.ts`); `change_design` (his token, or the main session on his words): a thread design basic
   (`designCatalogAt().change`). All three his yes of 9 Dec 2026, each also `bun life` (`settings mac-step`, `pair revoke`)

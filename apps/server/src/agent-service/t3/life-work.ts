@@ -34,7 +34,7 @@ export const lifeWorkIdOf = (key: string) => `lw_${digest("sha256", key, 10)}`;
  * outcome, failed or not, never a second message (T3 may have taken one whose reply was lost). Refused when off.
  * Its id (`lifeWorkIdOf`) is what `notify_when_life_change_is_live` takes.
  */
-export async function handLifeWork(
+export async function delegateLifeChangeToT3(
   { db }: AgentService,
   key: string,
   to: "core" | "ui",

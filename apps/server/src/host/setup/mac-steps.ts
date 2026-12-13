@@ -31,7 +31,7 @@ import { hostPlatform } from "../platform/host-platform";
 import { hasElevenLabsKeyOf } from "../processes/voice";
 import { readAccessNow } from "./mac-access";
 
-// The Mac steps on this computer (`wire/settings/mac-step-catalog.ts`): each one's status, read live, and `openMacStep`, the one way
+// The Mac steps on this computer (`wire/settings/mac-step-catalog.ts`): each one's status, read live, and `openMacSetupStep`, the one way
 // his phone, Ask Life and the terminal open one: setup's page in Life.app (its `life-setup://<page>` link) or Windows'
 // setup page, or a permission's pane through the permissions helper, as an access card's `lookAtMac` does. Nothing
 // leaves the computer; a key or sign-in is then taken on it, never on the phone.
@@ -177,7 +177,7 @@ async function openPane(step: MacStep, access?: AccessStatuses) {
  * Windows' setup page), a notification says so in case the Mac is locked, and the step reads `waiting` until its
  * status changes. Changes nothing itself: the key or sign-in is taken there. Refused for a step not on the list.
  */
-export async function openMacStep(
+export async function openMacSetupStep(
   id: string,
   now = clock().getTime(),
   open = openPane

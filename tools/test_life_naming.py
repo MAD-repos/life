@@ -11,6 +11,31 @@ pairs, kept = script["mapping"](plan)
 
 
 class ToolNaming(unittest.TestCase):
+    def test_retired_caller_spellings(self):
+        symbols = script["retired_symbols"](pairs)
+        for name in pairs:
+            first, *rest = name.split("_")
+            if rest:
+                camel = first + "".join(part.title() for part in rest)
+                self.assertTrue(symbols.fullmatch(camel))
+                self.assertTrue(symbols.fullmatch(name.upper()))
+                self.assertFalse(symbols.search(camel + "Extra"))
+        self.assertFalse(symbols.search("stream.finish()"))
+
+    def test_retirement_reports_callers_and_limits_health_query_exception(self):
+        from unittest.mock import patch
+        retirement = script["retirement"]
+        query = '"command": "rg REQUEST_DECISION"'
+        with tempfile.TemporaryDirectory() as directory:
+            caller = Path(directory) / "caller.ts"
+            caller.write_text("api.readPersonPictures()\nuse(OPEN_MAC_STEP)\n" + query)
+            hits = retirement(pairs, [str(caller)], set())["unresolved"]
+            self.assertEqual([(line, name) for _, line, _, name in hits],
+                             [(1, "readPersonPictures"), (2, "OPEN_MAC_STEP"), (3, "REQUEST_DECISION")])
+        with patch.object(Path, "read_text", return_value=query + '\n"key": "REQUEST_DECISION"'):
+            hits = retirement(pairs, ["docs/health/map.json"], set())["unresolved"]
+            self.assertEqual([(line, name) for _, line, _, name in hits], [(2, "REQUEST_DECISION")])
+
     def test_collision(self):
         with self.assertRaises(ValueError):
             script["mapping"](plan.replace("`finish_assignment`", "`ask_life`"))

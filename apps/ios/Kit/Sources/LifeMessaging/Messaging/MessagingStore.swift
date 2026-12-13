@@ -271,9 +271,9 @@ public final class MessagingStore {
 
     /// A voice note's word timings (`read_voice_note_transcript`), nil when it has none or can't be heard now.
     public func voiceNoteWords(of message: MessageRef) async -> [[Int64]]? {
-        guard !isOutOfReach(), let heard = try? await api.readVoiceNoteWords(message: message), !heard.words.isEmpty
+        guard !isOutOfReach(), let note = try? await api.readVoiceNoteTranscript(message: message), !note.words.isEmpty
         else { return nil }
-        return heard.words
+        return note.words
     }
 
     /// "Better wording" (§6.3): his `text` in `language` as he writes in `chat`, from his provider; the reason when not.
@@ -281,7 +281,7 @@ public final class MessagingStore {
     {
         guard !isOutOfReach() else { return .failure(.unreachable) }
         do {
-            let answer = try await api.translateText(text, into: language, chat: chat)
+            let answer = try await api.adaptMessageToChatLanguage(text, into: language, chat: chat)
             return .success(answer.text)
         } catch {
             return .failure(MCPError.of(error))

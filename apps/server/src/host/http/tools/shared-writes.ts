@@ -1,5 +1,5 @@
 import { CHANGE_REGISTERED_AGENT } from "./agent-tools";
-import { CHANGE_APPOINTMENT } from "./appointment-tools";
+import { REMOVE_OR_RESTORE_LIFE_APPOINTMENT } from "./appointment-tools";
 import { CHANGE_DESIGN } from "./design-tools";
 import { CHANGE_DIRECTORY_ENTRY } from "./directory-tools";
 import {
@@ -7,10 +7,10 @@ import {
   SAVE_OWNER_WORDS_TO_MEMORY,
 } from "./instruction-tools";
 import { CORRECT_MEMORY, DELETE_FROM_MEMORY } from "./memory-correction-tools";
-import { CHANGE_CHAT_MARKS } from "./messaging-tools";
+import { CHANGE_LOCAL_CHAT_STATE } from "./messaging-tools";
 import { SUBMIT_REQUEST_FOR_OWNER } from "./owner-request-tools";
 import { REVOKE_PAIRED_APP } from "./pairing-tools";
-import { CHANGE_SETTING, OPEN_MAC_STEP } from "./setting-tools";
+import { CHANGE_SETTING, OPEN_MAC_SETUP_STEP } from "./setting-tools";
 import { CHANGE_TODO_ITEM } from "./todo-list-tools";
 
 // The one list of the writes the connector and the agent tool server share (`SharedWrite`): the connector registers each
@@ -23,13 +23,13 @@ export const SHARED_WRITES = [
   CORRECT_MEMORY,
   DELETE_FROM_MEMORY,
   CHANGE_TODO_ITEM,
-  CHANGE_APPOINTMENT,
+  REMOVE_OR_RESTORE_LIFE_APPOINTMENT,
   SAVE_OWNER_WORDS_TO_MEMORY,
   CHANGE_SETTING,
   CHANGE_DIRECTORY_ENTRY,
   APPLY_OWNER_INSTRUCTION,
-  CHANGE_CHAT_MARKS,
+  CHANGE_LOCAL_CHAT_STATE,
   CHANGE_DESIGN,
-  OPEN_MAC_STEP,
+  OPEN_MAC_SETUP_STEP,
   REVOKE_PAIRED_APP,
 ];

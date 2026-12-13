@@ -53,7 +53,7 @@ export const translateDepsNow: TranslateDeps = {
 };
 
 /** His `text` in `into`, written as he writes in `chat`; refused while the chat's style is being made. */
-export async function translateText(
+export async function adaptMessageToChatLanguage(
   a: TranslateRequest,
   deps: TranslateDeps = translateDepsNow
 ) {

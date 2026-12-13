@@ -38,8 +38,8 @@ extension LifeStore {
     }
 
     /// His tap on a Mac step: it opens on his Mac, and reads `waiting` until it changes.
-    func openMacStep(_ step: String) async -> String? {
-        await write({ try await $0.openMacStep(step) }) { await self.refreshSettings() }
+    func openMacSetupStep(_ step: String) async -> String? {
+        await write({ try await $0.openMacSetupStep(step) }) { await self.refreshSettings() }
     }
 
     /// His revoke of a paired app, after "Are you sure?".

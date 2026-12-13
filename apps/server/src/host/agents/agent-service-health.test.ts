@@ -153,7 +153,7 @@ test("coverage counts the matters to do and those an active agent holds, then na
       relation: "1: Matter n",
     },
     {
-      name: "Agent coverage · ready: the hand-out takes it once fewer are at work",
+      name: "Agent coverage · ready: automatic assignment takes it once fewer are at work",
       relation: "1: Matter r",
     },
   ]);

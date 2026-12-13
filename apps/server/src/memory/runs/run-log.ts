@@ -536,7 +536,7 @@ const SAMPLE = '"kind":"resource.sample"';
  * The resource samples of the last hour (`sampleResources`), oldest first, and the latest: read back from the end of
  * today's log file (and yesterday's, across midnight) until a line older than the hour, never a whole day.
  */
-export function readResourceSamples(now = clock(), dir = LOG_DIR) {
+export function readSystemResourceSamples(now = clock(), dir = LOG_DIR) {
   const since = new Date(now.getTime() - HOUR).toISOString();
   const observedAt = now.toISOString();
   const files = [now, new Date(now.getTime() - HOUR)]

@@ -23,7 +23,7 @@ import { followEntry } from "./thread-entries";
 
 // The main session's question to an agent about its matter (agents together, his yes of 25 Nov 2026): the agent's
 // side. One turn at once (`main_question`, woken like his answer), his words read through the agent tool server as data
-// (`readQuestion`), the reply handed back (`answerQuestion`); research stays in the agent's context. Its `finish_assignment` and
+// (`readAssignmentQuestion`), the reply handed back (`answerAssignmentQuestion`); research stays in the agent's context. Its `finish_assignment` and
 // `set_assignment_wake_conditions` are refused while his words are unread (`refusalOf`). A reply past `QUESTION_WAIT`, once the main
 // session answered from the record, lands in his thread as an entry that follows his ask (`follows`, v4.1); a question
 // stays answerable until a turn of its assignment that began after it ends, in the store across a restart of the helper.
@@ -94,7 +94,7 @@ function dropExpired(db: AgentService["db"]) {
 /**
  * Asks open assignment `assignment` his words `words` (the main session's, found in his ask of thread entry `entry`):
  * queues `main_question`, which wakes its agent at once. Its id, the reply, which settles when the agent answers
- * (`answerQuestion`) before `late` is called (`null` when his deletion took the question), and `late`: the main session stops waiting, so a reply after it is an
+ * (`answerAssignmentQuestion`) before `late` is called (`null` when his deletion took the question), and `late`: the main session stops waiting, so a reply after it is an
  * entry of its own that follows `entry`. Refused for an assignment not open, or the main session's own.
  */
 export function askAssignment(
@@ -150,7 +150,7 @@ function questionOf(db: AgentService["db"], s: { id: string }, id: string) {
 }
 
 /** `read_assignment_question`: his words of question `id` to assignment `s`, as data; read, its turn may then end. */
-export function readQuestion(
+export function readAssignmentQuestion(
   { db }: AgentService,
   s: { id: string },
   id: string
@@ -165,7 +165,7 @@ export function readQuestion(
  * thread entry of the reply alone (its blocks checked, `checkedTextOf`) that follows his ask, while that entry stands
  * (none for an ask with no entry, or one deleted or blanked). The question is done.
  */
-export async function answerQuestion(
+export async function answerAssignmentQuestion(
   { db }: AgentService,
   s: { id: string },
   id: string,

@@ -2311,7 +2311,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [event-message](#event-message) | v2 | A client lists the connector's events: the `message.received` event's description (`eventTypes`, `events/events.ts`). |
 | [first-turn](#first-turn) | v4 | An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`). |
 | [life-voice](#life-voice) | v1 | Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `inForceOf`). |
-| [life-work-opening](#life-work-opening) | v2 | Each message Life sends one of his Life work threads in T3 (`handLifeWork`, `agent-service/t3/life-work.ts`). |
+| [life-work-opening](#life-work-opening) | v2 | Each message Life sends one of his Life work threads in T3 (`delegateLifeChangeToT3`, `agent-service/t3/life-work.ts`). |
 | [main-session](#main-session) | v5 | The main session's rules (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [main-session-carried](#main-session-carried) | v1 | A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`). |
 | [main-session-steer](#main-session-steer) | v1 | His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`). |
@@ -2496,7 +2496,7 @@ Life's voice, in every answer to {{owner}} and on every card: warm and plain, th
 | | |
 |---|---|
 | File | [prompts/life-work-opening.v2.md](../prompts/life-work-opening.v2.md), v2 |
-| Used when | Each message Life sends one of his Life work threads in T3 (`handLifeWork`, `agent-service/t3/life-work.ts`). |
+| Used when | Each message Life sends one of his Life work threads in T3 (`delegateLifeChangeToT3`, `agent-service/t3/life-work.ts`). |
 | Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage life-work-opening: life-work-opening-slots-compose, life-work-opening-standing-contract-kept; 2/2 passed (live codex/gpt-6.3-astra) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/agent-service/t3/life-work.ts](../apps/server/src/agent-service/t3/life-work.ts) |
 | Frame | [An agent's standing text](#brief-frame) |

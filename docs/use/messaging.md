@@ -7,11 +7,11 @@ menu under it. Swipe a message right to reply.
 
 - **React:** a tap on an emoji reacts; a tap on your own takes it back. "+" opens the emoji keyboard, where the chat
   takes any emoji. Your reaction shows faint until the network has it.
-- **Reply, Edit, Unsend, Forward…:** only where the chat takes them now. Edit and Unsend show on your own messages,
-  only inside the window the chat allows; Unsend asks first.
+- **Reply, Edit, Unsend for everyone, Forward…:** only where the chat takes them now. Edit and Unsend for everyone show on your own messages,
+  only inside the window the chat allows; Unsend for everyone asks first.
   Forward… lists your chats, shows the one you pick with its newest message, and sends exactly what it shows.
 - **Translate:** a message in a language you don't read shows it in your memory language underneath, translated on the phone.
-- **Copy, Delete for me, Open in <app>.** Delete for me hides it in Life only.
+- **Copy, Hide in Life, Open in <app>.** Hide in Life leaves the original message alone. Choose **Show in Life again** to restore it.
 
 Every send, a reaction included, goes as an answer to a card, exactly as shown, as any of Life's sends do.
 

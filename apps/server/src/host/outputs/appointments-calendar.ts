@@ -16,8 +16,8 @@ import {
   isAppointmentEvent,
   readAppointmentCalendar,
   readAppointmentEvents,
-  readAppointments,
   readCalendarArrivals,
+  readStoredAppointments,
 } from "../../memory/appointments/appointments";
 import type { PublishedMeeting } from "../../memory/appointments/arrival-appointments";
 import {
@@ -301,7 +301,7 @@ async function sync(now: Date) {
     return null;
   }
   refuseOutwardInCopy("a write to his calendar");
-  const file = readAppointments();
+  const file = readStoredAppointments();
   if (!file && existsSync(APPOINTMENTS)) {
     return null;
   }

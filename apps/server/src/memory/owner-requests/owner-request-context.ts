@@ -68,13 +68,13 @@ export interface RequestInputs {
   heldByAgents: readonly AgentHold[] | null;
   /** Closing matters with a closing ref surface as ending checks until confirmed or rejected. */
   heldMatter?: readonly MatterNow[];
-  /** Whether the hand-out takes a matter (by its id): the agent service is on and it is one of his (`isOneOfHis`); it then gets no Start. */
-  isForHandOut: (matter: string) => boolean;
-  /** Whether he holds a matter (by its id, `ownerHeldIdsOf`): not offered until his hand-back, as the hand-out. */
+  /** Whether automatic assignment takes a matter (by its id): the agent service is on and it is one of his (`isOneOfHis`); it then gets no Start. */
+  isForAutomaticAssignment: (matter: string) => boolean;
+  /** Whether he holds a matter (by its id, `ownerHeldIdsOf`): not offered until his hand-back, as automatic assignment. */
   isOwnerHolding?: (matter: string) => boolean;
-  /** Whether a matter (by its id) is of a parked or done project (`isParkedMatterOf`): the hand-out starts none, nor is one offered, nor is his move asked. */
+  /** Whether a matter (by its id) is of a parked or done project (`isParkedMatterOf`): automatic assignment starts none, nor is one offered, nor is his move asked. */
   isParked: (matter: string) => boolean;
-  /** Whether a matter (by its id) waits on its expected fact (`waitingIdsOf`): not offered until its next look, as the hand-out. */
+  /** Whether a matter (by its id) waits on its expected fact (`waitingIdsOf`): not offered until its next look, as automatic assignment. */
   isWaiting?: (matter: string) => boolean;
   /** Every observation that shows, and the ids of those that are kept: active, at or above `KEEP_AT`. */
   kept: ReadonlySet<string>;

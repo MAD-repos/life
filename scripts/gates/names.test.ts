@@ -71,22 +71,12 @@ const CAPS: Record<string, Record<string, number>> = {
     "decisionName:agentQuestionCheckOf": 3,
     "decisionName:check": 5,
   },
-  "apps/server/src/host/owner-requests/inbox.ts": {
-    "decisionName:checks": 1,
-    "decisionName:checkWithEventZones": 4,
-  },
   "apps/server/src/host/owner-requests/life-thread.ts": {
     "decisionName:agentQuestionCheckOf": 3,
-    "decisionName:checkWithEventZones": 5,
   },
   "apps/server/src/host/matters/correct-matter.ts": {
     "decisionName:check": 3,
     "decisionName:checkLaterByHisWord": 2,
-  },
-  "apps/server/src/host/matters/matter-rows.ts": {
-    "decisionName:checks": 5,
-    "decisionName:checkWithEventZones": 3,
-    "decisionName:readRowsAndChecksNow": 4,
   },
   // Kept until B-CARDS splits `memory/owner-requests/submitted-requests.ts`, its one caller, and renames it there (#3005).
   "apps/server/src/memory/communication-styles/record-style-wants.ts": {

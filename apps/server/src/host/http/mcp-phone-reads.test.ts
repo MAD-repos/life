@@ -31,7 +31,7 @@ import type { WakeLine } from "../agents/registered-agents";
 // The phone's reads, as real answers (`wire-fixture.ts`).
 
 test("the phone's reads: read_pending_owner_requests, read_matters, read_matter, read_registered_agents and read_people_and_organization_pictures answer what Kit's models decode", async () => {
-  const checks = await import(
+  const requestsForOwner = await import(
     "../../memory/owner-requests/owner-request-model"
   );
   const who = await import("../../memory/people/read-people");
@@ -156,22 +156,24 @@ test("the phone's reads: read_pending_owner_requests, read_matters, read_matter,
   });
   const spies = [
     // Every kind of check, as Life's own builders make them over made-up records (`requestsForOwnerOf`), never by hand.
-    spyOn(checks, "ownerRequestsAndKeyNow").mockImplementation(async () => ({
-      // As the inbox shows them (`inboxRequestsForOwnerOf`: push ids, urgency), under a made-up key.
-      checks: checks.inboxRequestsForOwnerOf(
-        checks.requestsForOwnerOf(madeUpInbox).map((c) =>
-          // Kit's guess, as its newest WhatsApp chat shows it (`networkIdentityOf` over a made-up chat-day).
-          withNetworkIdentity(c, kitOnWhatsapp, {
-            nameOf: () => "Dana",
-            partyOf: madeUpPartyOf,
-            resolve: madeUpBase.people.resolve,
-          })
+    spyOn(requestsForOwner, "ownerRequestsAndKeyNow").mockImplementation(
+      async () => ({
+        // As the inbox shows them (`inboxRequestsForOwnerOf`: push ids, urgency), under a made-up key.
+        requestsForOwner: requestsForOwner.inboxRequestsForOwnerOf(
+          requestsForOwner.requestsForOwnerOf(madeUpInbox).map((c) =>
+            // Kit's guess, as its newest WhatsApp chat shows it (`networkIdentityOf` over a made-up chat-day).
+            withNetworkIdentity(c, kitOnWhatsapp, {
+              nameOf: () => "Dana",
+              partyOf: madeUpPartyOf,
+              resolve: madeUpBase.people.resolve,
+            })
+          ),
+          "0".repeat(64)
         ),
-        "0".repeat(64)
-      ),
-      // The key moves with the project situations, as the real one does (`CHECKS_READ`).
-      key: `the phone's reads ${readChangeStamp([PROJECT_SITUATIONS])}`,
-    })),
+        // The key moves with the project situations, as the real one does (`CHECKS_READ`).
+        key: `the phone's reads ${readChangeStamp([PROJECT_SITUATIONS])}`,
+      })
+    ),
     spyOn(who, "readPeople").mockResolvedValue({
       isGuess: () => false,
       isKnownToHim: () => true,

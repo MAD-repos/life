@@ -78,7 +78,7 @@ What each writer is for, and a line is never rewritten:
   it). A model's event rests on its run's reads (`evidence`: a raw read, no made-up long number). Delivery marks live
   outside memory in `derived/memory/matter-deliveries.json` (`recordMatterDelivered`, `matter-delivery.ts`; missing file
   baselines open matters as delivered now). The gate reads
-  indexed `MatterNow` (`readGateMatters`: arrivals, inbox marks, requests and hand-out), adding the hidden closure's
+  indexed `MatterNow` (`readGateMatters`: arrivals, inbox marks, requests and automatic assignment), adding the hidden closure's
   mark at read (`HiddenClosure`: channels, people and close instant, never words) so a new matter echoing a deleted
   closure within 30 days reads `private`, unless strong, high impact and with a deadline. Life's reading (title,
   evidence, impact, delivery, deadline, areas, next step, unknowns, sources with quotes, key, policy, next look) is the

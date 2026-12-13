@@ -311,7 +311,7 @@ export const madeUpBase: Omit<RequestInputs, "nameGroups"> = {
       title: "Mend the strap",
     },
   ],
-  isForHandOut: () => false,
+  isForAutomaticAssignment: () => false,
   isParked: () => false,
   kept: new Set(lines.map((l) => l.id)),
   lines,

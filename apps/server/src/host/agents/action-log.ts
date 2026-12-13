@@ -10,7 +10,7 @@ import { MIN } from "../../core/clock";
 import { readLinesReverse } from "../../core/file-lines";
 import { parseJsonlLine } from "../../core/jsonl";
 import { AGENT_ACTS } from "../../core/paths";
-import { readAppointments } from "../../memory/appointments/appointments";
+import { readStoredAppointments } from "../../memory/appointments/appointments";
 import { bubblesOf, shownRecipientOf } from "../../memory/asks/draft";
 import {
   CORRECTION_NON_REF_FIELDS,
@@ -240,7 +240,7 @@ function agentActOf(
   if (typeof t.said === "string" && t.said.length > 0) {
     allowedBy = clip(t.said, MAX_WHAT);
   } else if (typeof t.matter === "string" && t.matter.length > 0) {
-    allowedBy = `Life's hand-out of matter ${t.matter}`;
+    allowedBy = `Life's automatic assignment of matter ${t.matter}`;
   }
   return {
     act: "agent act",
@@ -519,7 +519,7 @@ function* appointmentActsGen(
     before
   )) {
     titles ??= new Map(
-      readAppointments()?.appointments.map((a) => [a.id, a.title]) ?? []
+      readStoredAppointments()?.appointments.map((a) => [a.id, a.title]) ?? []
     );
     yield* resolveAppointmentInstant(group, deleted, titles);
   }

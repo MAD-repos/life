@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readResourceSamples } from "../../memory/runs/run-log";
+import { readSystemResourceSamples } from "../../memory/runs/run-log";
 import {
   envTargetsOf,
   parseEnvs,
@@ -157,7 +157,7 @@ test("the last hour of samples is read back from the end of the log, across midn
       sample("2026-11-21T00:20:00.001Z", 5),
     ].join("\n")}\n${sample("2026-11-21T00:15:00.000Z", 6)}`
   );
-  const read = readResourceSamples(now, dir);
+  const read = readSystemResourceSamples(now, dir);
   expect(read.hour.map((s) => (s.load as number[])[0])).toEqual([2, 3, 4]);
   expect(read.latest).toEqual({
     load: [4, 0, 0],

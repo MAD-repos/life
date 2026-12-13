@@ -33,7 +33,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         fetchedOrigins.append(target.origin)
         return try await fetched()
     }
-    func readPersonPictures(_ ids: [String]) async throws -> PersonPictures {
+    func readPeopleAndOrganizationPictures(_ ids: [String]) async throws -> PersonPictures {
         pictureCalls.withLock { $0.append(ids) }
         await picturesHeld()
         if picturesDown.withLock({ $0 }) { throw MCPError.unreachable }
@@ -55,7 +55,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         try await VersionedReadResponse.decoded(try designText("read_instructions"), parse: InstructionsView.parsed)
     }
     func applyOwnerInstruction(_: InstructionRequest) -> String { "{}" }
-    func openMacStep(_: String) -> String { "{}" }
+    func openMacSetupStep(_: String) -> String { "{}" }
     func revokePairedApp(_: String, confirmed _: Bool) -> String { "{}" }
     func changeDesign(_: DesignChange) -> String { "{}" }
     func changeDirectoryEntry(_: DirectoryEntryChange) -> String { "{}" }
@@ -69,7 +69,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         matterOrigins.append(target.origin)
         return try wireText("life/read_matter.json")
     }
-    func changeAppointment(_: String, isOn _: Bool, for _: PairingTarget) throws -> String {
+    func removeOrRestoreLifeAppointment(_: String, isOn _: Bool, for _: PairingTarget) throws -> String {
         try wireText("life/remove_or_restore_life_appointment_removed.json")
     }
 
@@ -166,7 +166,7 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         }
         return String(decoding: try JSONSerialization.data(withJSONObject: ["marks": kept]), as: UTF8.self)
     }
-    func changeChatMarks(_ change: ChatMarksChange) async throws -> String {
+    func changeLocalChatState(_ change: ChatMarksChange) async throws -> String {
         markChanges.withLock { $0.append(change) }
         return try await marksChanged(change)
     }
@@ -204,11 +204,11 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         chatActs.withLock { $0.append(act) }
         return try await actAnswer(act)
     }
-    func readVoiceNoteWords(message _: MessageRef) async throws -> VoiceNoteWords {
+    func readVoiceNoteTranscript(message _: MessageRef) async throws -> VoiceNoteWords {
         try await decodeWire(try wireText("life/read_voice_note_transcript.json"), as: VoiceNoteWords.self)
     }
     let translations = Mutex<[(text: String, into: String)]>([])
-    func translateText(_ text: String, into: String, chat _: ChatRef) async throws -> TranslatedText {
+    func adaptMessageToChatLanguage(_ text: String, into: String, chat _: ChatRef) async throws -> TranslatedText {
         translations.withLock { $0.append((text, into)) }
 
         return try await decodeWire(try wireText("life/adapt_message_to_chat_language.json"), as: TranslatedText.self)

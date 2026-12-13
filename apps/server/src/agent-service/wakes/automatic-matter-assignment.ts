@@ -7,12 +7,12 @@ import type {
 import { automaticAssignmentBlockOf } from "../../memory/matters/matter-list";
 import { FIRST_TURN_WAIT } from "../assignments/assignment-writes";
 
-// The hand-out: what the agent service gives an agent by itself, on every matter of his that needs work (his word of 20 Nov
+// Automatic assignment: what the agent service gives an agent by itself, on every matter of his that needs work (his word of 20 Nov
 // 2026, and of 3 Dec 2026: Life starts on his matters without his Start, within the spending stop; the agent service on is the
-// hand-out on). Code picks the matters from his ranking and the worker that takes each (`agentForMatterOf`); the agent reads
+// automatic assignment on). Code picks the matters from his ranking and the worker that takes each (`agentForMatterOf`); the agent reads
 // the matter as data. Pure, as `wake-rule.ts`'s wait contract is: the tick (`assign-next-matters.ts`) reads and assigns.
 
-/** How many matters the hand-out keeps at work at once (`isAutomaticAssignmentWorking`): the work in flight, never his cards or his day. */
+/** How many matters automatic assignment keeps at work at once (`isAutomaticAssignmentWorking`): the work in flight, never his cards or his day. */
 export const MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS = 3;
 
 /**
@@ -29,7 +29,7 @@ export function nextMatterAssignmentsOf(i: {
     .slice(0, Math.max(0, i.room));
 }
 
-/** How long a handed-out agent has to ask a card or set a wait, from its first turn's beginning. */
+/** How long an automatically assigned agent has to ask a card or set a wait, from its first turn's beginning. */
 export const FIRST_REQUEST_OR_WAIT_DEADLINE_MS = 2 * HOUR;
 
 /** The outcome of an assignment closed for neither asking nor waiting in time. */

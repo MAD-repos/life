@@ -4,7 +4,10 @@ import { notDone } from "../../core/refused";
 import { RegisteredAgentChange } from "../../host/agents/change-registered-agent";
 import { complainThroughAskLife } from "../../host/owner-requests/complaints";
 import { complaintWordsIn } from "../caretaker/complaint-intake";
-import { followLifeWork, LIFE_WORK_ID } from "../main-session/life-work-live";
+import {
+  LIFE_WORK_ID,
+  notifyWhenLifeChangeIsLive,
+} from "../main-session/life-work-live";
 import {
   askAgent,
   assignmentRecordOf,
@@ -16,7 +19,7 @@ import {
   hisWordsEntryOf,
 } from "../main-session/main-session-turn-state";
 import type { AgentService } from "../store/agent-service-writes";
-import { handLifeWork, readLifeWork } from "../t3/life-work";
+import { delegateLifeChangeToT3, readLifeWork } from "../t3/life-work";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
 import { registeredAgentTool } from "./registered-agent-tool";
 
@@ -106,7 +109,7 @@ export function mainSessionToolsOf(
           caller.can.word === "complaint"
             ? `complaint ${complaintWordsIn(agentService, s, said).ask}`
             : hisAskRefOf(agentService, turn?.id, said, "hand_life_work");
-        const done = await handLifeWork(agentService, key, to, brief);
+        const done = await delegateLifeChangeToT3(agentService, key, to, brief);
         caller.acted({ kind: "fix" });
         return done;
       },
@@ -132,7 +135,7 @@ export function mainSessionToolsOf(
         if (entry === undefined) {
           throw notDone("no ask of his holds this turn.");
         }
-        return followLifeWork(agentService, work, what, entry);
+        return notifyWhenLifeChangeIsLive(agentService, work, what, entry);
       },
       says: 'The main session only, on his words (`said`, his own words of this ask, verbatim): his yes to be told when Life work he handed on is live. `id`: what `delegate_life_change_to_t3` returned for that work, the one he says yes to; `what`: one short line naming the change as he will read it ("Place cards open in Maps"). Once it runs in his app (and on his phone when it changed there), Life writes "Live now: <what>" under this ask, with a push, once. Never promise it otherwise.',
     }),

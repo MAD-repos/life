@@ -71,7 +71,7 @@ function withoutGroups(
     dismissed: new Set(),
     dismissedChecks: new Set(),
     heldByAgents: [],
-    isForHandOut: () => false,
+    isForAutomaticAssignment: () => false,
     isParked: () => false,
     kept: new Set(lines.map((l) => l.id)),
     lines,

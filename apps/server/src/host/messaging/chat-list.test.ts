@@ -26,7 +26,11 @@ import { chatFoldReader } from "./chat-fold";
 import type { ChatListAnswer, ChatListRequest } from "./chat-list";
 import { chatListReader, chatRowsOf } from "./chat-list";
 import type { MessagingOf } from "./chat-marks";
-import { CHAT_MARKS, CHAT_READ_THROUGH, changeChatMarks } from "./chat-marks";
+import {
+  CHAT_MARKS,
+  CHAT_READ_THROUGH,
+  changeLocalChatState,
+} from "./chat-marks";
 import type { NetworkReach } from "./network-reach";
 
 // The chat list fold (host/messaging/chat-list.ts): made-up chats on made-up sources, made-up people.
@@ -149,8 +153,8 @@ const reader = () => {
   const read = chatListReader(fold);
   return { fold, list: (r: ChatListRequest) => read(r, false) };
 };
-const mark = (c: Parameters<typeof changeChatMarks>[0]) =>
-  changeChatMarks(c, { clientId: "phone" }, messagingOf);
+const mark = (c: Parameters<typeof changeLocalChatState>[0]) =>
+  changeLocalChatState(c, { clientId: "phone" }, messagingOf);
 const refsOf = (a: ChatListAnswer) =>
   ("chats" in a ? a.chats : []).map((r) => r.ref ?? r.person);
 

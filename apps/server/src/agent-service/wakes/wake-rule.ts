@@ -356,7 +356,7 @@ export function assignmentWakeOf(
   // A committed move's turns name it until one begins (`unfinishedMoves`): its first, or a fresh one after a failed resume.
   const move = m ? m.ask : null;
   const turns = lastTurns(db, s.id);
-  // On a matter he holds, or a handed-out one under his `out`, only his own words or answer wake it and are handed: no
+  // On a matter he holds, or an automatic one under his `out`, only his own words or answer wake it and are handed: no
   // deadline, no arrival; the rest stays queued for after his hand-back or his `out` lifted.
   const held = isHeld(s);
   const selectedEvents = wakingEventsOf(selectQueuedEvents(db, s.id), held);

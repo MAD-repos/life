@@ -34,7 +34,7 @@ import {
   nextMatterAssignmentsOf,
 } from "./automatic-matter-assignment";
 
-// The hand-out's step of the agent service's tick (`automatic-matter-assignment.ts` decides): a look at most every `LOOK_EVERY`, opening as many
+// Automatic assignment's step of the agent service's tick (`automatic-matter-assignment.ts` decides): a look at most every `LOOK_EVERY`, opening as many
 // assignments as `MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS` leaves room for, each gate cheaper than the next, so a look with no room reads no
 // matter book. It starts no agent: it gives each matter to the worker that takes it (`agentForMatterOf`).
 

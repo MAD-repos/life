@@ -177,7 +177,7 @@ test("wait-shown-as-his-move: a matter waiting on an event never asks him; its c
   });
   expect(waiting.filter(isInboxRequestForOwner)).toEqual([]);
   expect(waiting.map(openingPartOf)).toEqual([null]);
-  // The hand-out reads the same rule: no Start offered on a card that is not asked.
+  // Automatic assignment reads the same rule: no Start offered on a card that is not asked.
   expect(
     isMoveHiddenOf({ today })({
       ...MATTER,
@@ -220,17 +220,22 @@ test("an active agent working on it holds it; an agent waiting on him shows his 
   expect(moves({ heldByAgents: closed }).map(idsOf)).toEqual([
     ["done", "start", "not-now", "drop"],
   ]);
-  const handOut = { isForHandOut: (id: string) => id === MATTER.id };
+  const automaticAssignment = {
+    isForAutomaticAssignment: (id: string) => id === MATTER.id,
+  };
   for (const over of [
     { heldByAgents: null },
-    // He dismissed its offer, or the hand-out takes it (a running matter of his): Done and Not now stay.
+    // He dismissed its offer, or automatic assignment takes it (a running matter of his): Done and Not now stay.
     { dismissed: new Set([MATTER.id]) },
-    { ...handOut, matters: [{ ...MATTER, status: "moving" as const }] },
+    {
+      ...automaticAssignment,
+      matters: [{ ...MATTER, status: "moving" as const }],
+    },
   ]) {
     expect(moves(over).map(idsOf)).toEqual([["done", "not-now", "drop"]]);
   }
-  // The hand-out never takes a dormant matter: it keeps its Start.
-  expect(moves(handOut).map(idsOf)).toEqual([
+  // Automatic assignment never takes a dormant matter: it keeps its Start.
+  expect(moves(automaticAssignment).map(idsOf)).toEqual([
     ["done", "start", "not-now", "drop"],
   ]);
 });
@@ -470,7 +475,7 @@ test("private-matter-never-in-inbox: a quiet matter's card is in his inbox, afte
     matters: [{ ...solo.matters[0], steps: [OWN, { ...WAIT, ref: msg }] }],
   } as never);
   expect(bare?.context).toContain(`Last mentioned [21 Oct](life:${msg}).`);
-  // Never handed out, even with no step of his.
+  // Never assigned automatically, even with no step of his.
   const hidden = isMoveHiddenOf({
     matterGateOf: () => "quiet",
     today: "2026-11-28",

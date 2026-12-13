@@ -474,7 +474,7 @@ test("arrival-out-on-his-project-pin: an arrival on a matter whose project is un
   expect(readMatterDeliveries(ARRIVAL_FILE)?.[id]).toBeDefined();
 });
 
-// Regression case: out-mode-holds-chat-key (#2752): the hand-out and `readMatterHolds` checked his out mode without the
+// Regression case: out-mode-holds-chat-key (#2752): automatic assignment and `readMatterHolds` checked his out mode without the
 // matter's chat key, so `channel:<chat key>` held on arrival wakes only.
 test("out-mode-holds-chat-key: his out mode on a chat holds a matter from that chat in readMatterHolds", () => {
   const id = "matter_00000000c403";
@@ -509,7 +509,7 @@ test("out-mode-holds-chat-key: his out mode on a chat holds a matter from that c
 });
 
 // Regression case: out-mode-pauses-handed-out-wakes
-test("out-mode-pauses-handed-out-wakes: under his out mode a handed-out assignment wakes only on his words; one he started still wakes (#2302)", () => {
+test("out-mode-pauses-handed-out-wakes: under his out mode an automatic assignment wakes only on his words; one he started still wakes (#2302)", () => {
   const s = setup();
   const kitId = "matter_00000000c402";
   seedMatterEvents([
@@ -687,7 +687,7 @@ test("an arrival's id is the message's own SourceEvent id, the one `message.rece
 });
 
 // stopped-agent-holds-news: with no active leased worker, unleased news is queued for no one, on any poll: its matter
-// offered, left for the hand-out.
+// offered, left for automatic assignment.
 test("a stopped agent holds no news: unleased news queues nothing, its matter offered", async () => {
   const s = setup();
   s.agentService.runtimes.claude = s.fake.runtime;
