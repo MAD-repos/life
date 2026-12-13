@@ -54,6 +54,10 @@ const sensitivePaths = [
   "scripts/release/new.ts",
   "scripts/packaging/reporting-flags.ts",
   ".githooks/pre-push",
+  "tools/merge-pr.sh",
+  "tools/push-main.sh",
+  "scripts/doors/merge-pr.ts",
+  "scripts/doors/publication.py",
   ".work-on-code.json",
   "scripts/gates/check-scope.ts",
   "scripts/shared/script-cli.ts",
@@ -94,7 +98,6 @@ const nonProductionPaths = [
   ".claude/skills/life-design/SKILL.md",
   ".claude/agents/ios-builder.md",
   ".claude/workflows/life-architecture-audit.js",
-  "tools/merge-pr.sh",
   "tools/close-epic.sh",
   "docs/builders.md",
   "docs/operations.md",
@@ -103,7 +106,6 @@ const nonProductionPaths = [
   "assets/readme/hero.png",
   "apps/design/src/catalog.ts",
   "scripts/gates/check.ts",
-  "scripts/doors/merge-pr.ts",
   "scripts/doors/close-epic.ts",
   "scripts/gates/retiring.json",
   "scripts/gates/check-scope.test.ts",
@@ -174,7 +176,6 @@ test("non-production scopes stay empty; Swift, fixtures and global configs keep 
     ".claude/skills/life-design/SKILL.md",
     "biome.json",
     ".fallowrc.json",
-    "scripts/doors/merge-pr.ts",
     "apps/design/src/catalog.ts",
   ]) {
     expect(scopeOf([f])).toStrictEqual({
@@ -246,8 +247,6 @@ test("a scoped run keeps what the diff needs; non-production keeps scrub only (p
   expect(
     run([
       "AGENTS.md",
-      "tools/merge-pr.sh",
-      "scripts/doors/merge-pr.ts",
       ".claude/rules/agent-service.md",
       "apps/design/src/a.tsx",
     ])
@@ -420,7 +419,7 @@ test("non-production-diff-runs-gate-tests: gate code runs lint, types and its te
   const gate = nonProduction([
     "scripts/e2e/x.ts",
     "scripts/e2e/gone.ts",
-    "tools/merge-pr.sh",
+    "tools/close-epic.sh",
   ]);
   expect(Object.keys(gate).sort()).toStrictEqual([
     "baselines",
@@ -442,7 +441,10 @@ test("non-production-diff-runs-gate-tests: gate code runs lint, types and its te
     "--changed=abc123",
     "./scripts/",
   ]);
-  expect(gate["tool tests"]).toStrictEqual(["test", ...MERGE_TOOL_TESTS]);
+  expect(gate["tool tests"]).toStrictEqual([
+    "test",
+    "./scripts/doors/close-epic.test.ts",
+  ]);
   expect(nonProduction([".fallowrc.json"]).fallow).toStrictEqual(["fallow"]);
   expect(nonProduction(["biome.json"]).biome).toStrictEqual(["biome"]);
   expect(nonProduction(["docs/design/a.html"]).test).toStrictEqual([
@@ -740,6 +742,17 @@ const fixtureHistory = async (
 };
 
 describe("release-clean-output-and-review", () => {
+  it("keeps the publication test and current landing instructions connected", async (): Promise<void> => {
+    expect(
+      nonProduction(["scripts/doors/publication_test.py"])["tool tests"]
+    ).toStrictEqual(["test", "./scripts/doors/publication.test.ts"]);
+    const operations = await Bun.file(
+      join(LIFE_CODE_DIR, "docs/operations.md")
+    ).text();
+    expect(operations).toContain("tools/merge-pr.sh --land");
+    expect(operations).not.toContain("head-of-queue");
+  });
+
   it("runs paired tests for protected files on branch pushes", () => {
     const protectedFiles =
       Object.keys(NON_IMPORT_EDGES).filter(isProductionFile);

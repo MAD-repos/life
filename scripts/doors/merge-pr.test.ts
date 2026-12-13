@@ -29,6 +29,10 @@ test("verdict passes when valid or pasted from verdict-review; non-production sk
   expect(check(validBody())).toEqual([]);
   for (const file of [
     ".githooks/pre-push",
+    "tools/merge-pr.sh",
+    "tools/push-main.sh",
+    "scripts/doors/merge-pr.ts",
+    "scripts/doors/publication.py",
     ".github/workflows/release.yml",
     ".github/actions/build/action.yml",
     "scripts/release/release.ts",
@@ -62,8 +66,6 @@ test("verdict passes when valid or pasted from verdict-review; non-production sk
     check("Updated workflow and gating scripts.", {
       files: [
         "AGENTS.md",
-        "tools/merge-pr.sh",
-        "scripts/doors/merge-pr.ts",
         ".githooks/pre-commit",
         ".claude/rules/agent-service.md",
       ],

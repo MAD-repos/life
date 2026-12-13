@@ -606,6 +606,16 @@ export const mergeAndVerifyPullRequest = (
 };
 
 const mergePullRequest = (target: MergeTarget): never => {
+  runOrExit([
+    "python3",
+    `${import.meta.dir}/publication.py`,
+    "mark",
+    String(target.number),
+    target.baseRefName,
+    target.admittedBaseOid,
+    target.headRefOid,
+    target.expectedTree,
+  ]);
   const { exitCode, stderr, stdout } = mergeAndVerifyPullRequest(target);
   process.stdout.write(stdout);
   process.stderr.write(stderr);
