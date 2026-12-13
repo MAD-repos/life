@@ -295,7 +295,7 @@ export function queue(
 }
 
 /**
- * Deletes unconsumed/undropped `requestForOwner.answered` rows of decision `requestId` other than `keepEventId` (returning affected
+ * Deletes unconsumed/undropped `requestForOwner.answered` rows of request `requestId` other than `keepEventId` (returning affected
  * `assignment_id`s): shared by `stopWithdrawn` and `pollAnswers`.
  */
 export function deleteStaleRequestAnswers(
@@ -521,7 +521,7 @@ export function closeOpenAssignment(
 
 /**
  * Moves open assignment `id` to agent `to`, rebinding `matter_work`, with its wait, times, events, notes file and cards: both agents'
- * cards asked before the agent service kept owners are pinned to their owners first (`assignmentOfOwnerRequest` over `decisions`), since
+ * cards asked before the agent service kept owners are pinned to their owners first (`assignmentOfOwnerRequest` over `requests`), since
  * a move changes which assignment is either agent's first. What the old agent's sessions were shown of it is shown
  * again to the new one (`forgetShownSteps`). The agent it leaves is the caller's to end (`endWhenIdle`). In the caller's
  * transaction. The agent it left, or null when nothing moved.
@@ -530,7 +530,7 @@ export function moveAssignment(
   db: Database,
   id: string,
   to: string,
-  decisions: readonly Pick<SubmittedRequestForOwner, "agent" | "id">[]
+  ownerRequests: readonly Pick<SubmittedRequestForOwner, "agent" | "id">[]
 ) {
   const row = db
     .query<{ agent_id: string; matter_id: string | null }, [string]>(
@@ -541,7 +541,7 @@ export function moveAssignment(
   if (!from || from === to) {
     return null;
   }
-  const candidates = decisions.filter(
+  const candidates = ownerRequests.filter(
     (d) => d.agent === from || d.agent === to
   );
   const owners = requestAssignmentsOf(db, candidates);

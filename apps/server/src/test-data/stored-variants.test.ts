@@ -3,8 +3,8 @@ import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { writeWhole } from "../core/files";
 import {
-  SubmittedRequestEvent as DecisionLine,
-  Stored as StoredDecisionLine,
+  SubmittedRequestEvent as OwnerRequestLine,
+  Stored as StoredOwnerRequestLine,
 } from "../memory/owner-requests/submitted-request-events";
 import { newestToldLife, TOLD_LIFE } from "../memory/units/told-life";
 import { Correction } from "../records/correction";
@@ -19,11 +19,11 @@ import {
 } from "./stored-record-fixtures";
 import { AT } from "./stored-record-schemas";
 
-test("every correction, matter-event and decision-line discriminant retains its literal historical shape and rejects unknown keys", () => {
+test("every correction, matter-event and request-line discriminant retains its literal historical shape and rejects unknown keys", () => {
   for (const [name, schema] of [
     ["Correction", Correction],
     ["MatterEvent", MatterEvent],
-    ["DecisionLine", DecisionLine],
+    ["OwnerRequestLine", OwnerRequestLine],
   ] as const) {
     const fixtures = HISTORICAL_DISCRIMINATED_LINES.filter(
       (f) => f.schema === name
@@ -94,15 +94,15 @@ test("retired reads, ledger acts and pre-version labels retain their historical 
   }
 });
 
-test("the existing decision reader still accepts and skips old v1/v2 lines; current unknown keys remain errors", () => {
+test("the existing request reader still accepts and skips old v1/v2 lines; current unknown keys remain errors", () => {
   for (const schemaVersion of [1, 2] as const) {
     const line = {
       historical: "made-up history",
-      kind: "old-decision",
+      kind: "old-request",
       schemaVersion,
     };
-    expect(StoredDecisionLine.parse(line)).toEqual(line);
-    expect(DecisionLine.safeParse(line).success).toBe(false);
+    expect(StoredOwnerRequestLine.parse(line)).toEqual(line);
+    expect(OwnerRequestLine.safeParse(line).success).toBe(false);
   }
   const current = {
     at: AT,
@@ -113,5 +113,5 @@ test("the existing decision reader still accepts and skips old v1/v2 lines; curr
     unexpected: true,
     via: "session",
   };
-  expect(StoredDecisionLine.safeParse(current).success).toBe(false);
+  expect(StoredOwnerRequestLine.safeParse(current).success).toBe(false);
 });

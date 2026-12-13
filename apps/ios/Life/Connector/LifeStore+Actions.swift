@@ -134,7 +134,7 @@ extension LifeStore {
         await answer(request, for: life, delivery: .queueIfOutOfReach)
     }
 
-    /// Starts naming who `decision` is about: his directory is read for the Ask Life field's search.
+    /// Starts naming who `requestForOwner` is about: his directory is read for the Ask Life field's search.
     func startNaming(_ requestForOwner: RequestForOwner) {
         cards.startNaming(requestForOwner)
         Task { await refreshPeople() }
@@ -142,8 +142,8 @@ extension LifeStore {
 
     /// The field's Send while naming.
     func nameTyped(for target: PairedLife? = nil) async {
-        guard let (decision, request, who) = cards.typedName(among: people.value) else { return }
-        await answerNaming(decision, request, who: who, for: target)
+        guard let (ownerRequest, request, who) = cards.typedName(among: people.value) else { return }
+        await answerNaming(ownerRequest, request, who: who, for: target)
     }
 
     /// His change of a draft sent: by hand, Life replaces the card with his exact text (ordered after any in-flight

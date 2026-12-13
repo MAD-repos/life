@@ -43,7 +43,7 @@ import {
 // His answer to a card (submitted-requests.ts) and the act it runs, each with its outcome line: his Send of its draft
 // (`sendDraft`, the only caller), withdrawing every other card into its chat first; an end, an add, a run or a look.
 
-/** Closes the step or matter of the decision `d` by his word (host: `endByHisWord`); throws when it could not. */
+/** Closes the step or matter of the request `d` by his word (host: `endByHisWord`); throws when it could not. */
 export type EndByHisWord = (
   d: Omit<SubmittedRequestForOwner, "state">
 ) => Promise<unknown>;

@@ -75,7 +75,7 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
     // A recent message's file: `KINDS`' kinds, else a document.
     #expect(
         try quoted("memory/units/read-files.ts", /const KINDS([^;]*);/).union(["document"]) == client(FileKind.self))
-    // On Life's own decisions and on a decision's options alike.
+    // On Life's own requests and on a request's options alike.
     #expect(
         try quoted("memory/owner-requests/requests-for-owner.ts", /ends\?: ([^;]*);/)
             == client(RequestForOwner.Option.Ends.self)
@@ -122,9 +122,9 @@ private let apps = URL(filePath: #filePath).deletingLastPathComponent().deleting
         try quoted("agent-service-reads/agent-service-turn-reads.ts", /HANDED_KINDS = \[([^\]]*)\]/)
             .union(quoted("agent-service-reads/agent-service-turn-reads.ts", /type HandedKind = ([^;]*);/))
             == client(ThreadWireEntry.Handed.Kind.self))
-    // `wait_decision` is worked out when read (`nextStepNow`), never stored.
+    // `wait_owner_request` is worked out when read (`nextStepNow`), never stored.
     #expect(
-        try quoted("records/matter.ts", /NextStepKind = z\.enum\(\[([^\]]*)\]/).union(["wait_decision"])
+        try quoted("records/matter.ts", /NextStepKind = z\.enum\(\[([^\]]*)\]/).union(["wait_owner_request"])
             == client(MatterRow.StepKind.self))
     #expect(
         try quoted("memory/matters/matter-steps.ts", /(?s)type StepEnding = (.*?)\n\);/)

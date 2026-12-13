@@ -72,7 +72,7 @@ struct CardFullScreenView: View {
     @State private var rated: Reaction?
     @State private var isRatingClosed = false
     @State private var earlierDraft: String?
-    @State private var keptDecision: RequestForOwner?
+    @State private var keptRequest: RequestForOwner?
     @State private var keptTo: String?
     // periphery:ignore - read through `$`, which Periphery misses on `@State`
     @State private var quickEdits = DraftChangeSection.QuickEdits()
@@ -174,7 +174,7 @@ struct CardFullScreenView: View {
                     open(latest)
                 }
                 // A new draft on the same card or on the card that replaced it: the one before stays above it.
-                .onChange(of: ask?.requestForOwner?.draft?.bubbleWords ?? keptDecision?.draft?.bubbleWords) {
+                .onChange(of: ask?.requestForOwner?.draft?.bubbleWords ?? keptRequest?.draft?.bubbleWords) {
                     old, new in
                     // Its words as he read them, each bubble its own paragraph.
                     if let old, !old.isEmpty, new != nil, old != new {
@@ -182,7 +182,7 @@ struct CardFullScreenView: View {
                     }
                 }
                 .onChange(of: ask?.requestForOwner?.ref, initial: true) {
-                    if let decision = ask?.requestForOwner { keptDecision = decision }
+                    if let ownerRequest = ask?.requestForOwner { keptRequest = ownerRequest }
                     if let to = ask?.requestForOwner?.draft?.to { keptTo = to }
                 }
                 .task(id: presentation.id) {
@@ -199,8 +199,8 @@ struct CardFullScreenView: View {
     /// Non-nil once the user's answer or outgoing send is confirmed done: drives the 1-second settle -> auto-return.
     private var autoReturnToken: String? {
         guard let ask, let tapped, !isConfirmingUndo, !isEditingThisDraft else { return nil }
-        let decision = ask.requestForOwner ?? keptDecision
-        let isSend = decision?.options.first { $0.id == tapped }?.outgoing == true
+        let ownerRequest = ask.requestForOwner ?? keptRequest
+        let isSend = ownerRequest?.options.first { $0.id == tapped }?.outgoing == true
         guard life.state(of: .answer(ref: ask.ref)).isConfirmed(isSend: isSend) else { return nil }
         return "\(ask.ref):\(tapped)"
     }
@@ -334,10 +334,10 @@ struct CardFullScreenView: View {
     // MARK: Editorial Content
 
     @ViewBuilder private func askBody(_ ask: RequestThreadItem) -> some View {
-        let decision = ask.requestForOwner
+        let ownerRequest = ask.requestForOwner
         // The card as Life has it, else as he was asked it (the read's), else as it stood when he tapped: answered, it
         // keeps its shape with its controls off.
-        let card = decision ?? ask.asked ?? keptDecision
+        let card = ownerRequest ?? ask.asked ?? keptRequest
         let look = card.map(AskLook.init)
         let title = look?.title(fallback: ask.title) ?? ask.title
         let outcome = outcome(of: ask)
@@ -349,7 +349,7 @@ struct CardFullScreenView: View {
 
         VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
             AskHeader(
-                requestForOwner: card, keptDecision: keptDecision, look: look, title: title, state: state,
+                requestForOwner: card, keptRequest: keptRequest, look: look, title: title, state: state,
                 line: stateBadgeLine(of: ask, look: look, outcome: outcome),
                 ended: endedBlock(of: ask, outcome: outcome))
 
@@ -370,9 +370,9 @@ struct CardFullScreenView: View {
                     askExtras(ask: ask, requestForOwner: card, look: look)
                         .disabled(isAnswered || action.isRunning)
                 }
-            } else if let decision, isShown {
-                nonDraftLead(requestForOwner: decision, title: title)
-                askExtras(ask: ask, requestForOwner: decision, look: look)
+            } else if let ownerRequest, isShown {
+                nonDraftLead(requestForOwner: ownerRequest, title: title)
+                askExtras(ask: ask, requestForOwner: ownerRequest, look: look)
                     .disabled(isAnswered || action.isRunning)
             } else if let card {
                 // Answered: what it was and what raised it, as the card showed it, its answers off.
@@ -393,8 +393,8 @@ struct CardFullScreenView: View {
 
             // Option A: primary Ask actions sit inline right beneath the draft / card, above the persistent AskField;
             // while he names who it is, the people to pick stand in their place.
-            if life.cards.naming == ask.ref, let decision = card {
-                naming(decision)
+            if life.cards.naming == ask.ref, let ownerRequest = card {
+                naming(ownerRequest)
             } else {
                 // Keyed by the card: going through people, the next one starts fresh (no Later menu left open).
                 AskActionsSection(
@@ -416,7 +416,7 @@ struct CardFullScreenView: View {
                         let target = life.pairedLife
                         Task {
                             await life.answerTapped(
-                                .rating(ask.ref, RatingMark.of(reaction)), on: ask.requestForOwner ?? keptDecision,
+                                .rating(ask.ref, RatingMark.of(reaction)), on: ask.requestForOwner ?? keptRequest,
                                 for: target)
                             if case .succeeded = life.state(of: .answer(ref: ask.ref)) {
                                 rated = reaction
@@ -508,28 +508,28 @@ struct CardFullScreenView: View {
 
     /// His tap on the answer `id`: Later, the contacts card's guess, else the option with his words when it takes them.
     private func answer(_ id: String, ask: RequestThreadItem) {
-        guard let decision = ask.requestForOwner ?? keptDecision else { return }
+        guard let ownerRequest = ask.requestForOwner ?? keptRequest else { return }
         if id == AnswerPills.later { later(ask, until: nil); return }
         if id == AppPillID.guess {
-            guard let guess = AskLook(requestForOwner: decision).guess,
-                let request = decision.answer(naming: .person(guess.ref))
+            guard let guess = AskLook(requestForOwner: ownerRequest).guess,
+                let request = ownerRequest.answer(naming: .person(guess.ref))
             else { return }
-            tap(request, on: decision)
+            tap(request, on: ownerRequest)
             return
         }
-        guard let option = decision.options.first(where: { $0.id == id }) else { return }
+        guard let option = ownerRequest.options.first(where: { $0.id == id }) else { return }
         // "Someone else…" opens the people to pick; the Ask Life field searches them, and its Send names who it is.
         if option.takes == .personOrName {
             tapped = option.id
-            Motion.animate { life.startNaming(decision) }
+            Motion.animate { life.startNaming(ownerRequest) }
             return
         }
         let isLater = option.role == .later || option.role == .putOff
         tap(
             AnswerRequest(
                 ref: ask.ref, options: [option.id], note: option.takes == .note ? words : nil,
-                cardVersion: isLater ? nil : decision.cardVersion),
-            on: decision)
+                cardVersion: isLater ? nil : ownerRequest.cardVersion),
+            on: ownerRequest)
     }
 
     /// His tap, through the one in-app gate (`LifeStore.answerTapped`): its pill shows at once, and goes back to
@@ -545,9 +545,9 @@ struct CardFullScreenView: View {
 
     /// His Done on a multi-select card: every option he ticked, in one answer.
     private func answerPicks(_ ids: [String], ask: RequestThreadItem) {
-        let decision = ask.requestForOwner ?? keptDecision
+        let ownerRequest = ask.requestForOwner ?? keptRequest
         tap(
-            AnswerRequest(ref: ask.ref, options: ids, cardVersion: decision?.cardVersion), on: decision,
+            AnswerRequest(ref: ask.ref, options: ids, cardVersion: ownerRequest?.cardVersion), on: ownerRequest,
             showing: AppPillID.donePicks)
     }
 
@@ -583,8 +583,8 @@ struct CardFullScreenView: View {
     private func outcome(of ask: RequestThreadItem) -> AnswerOutcome? {
         AnswerOutcome.shown(
             live: AnswerOutcome.of(
-                life.state(of: .answer(ref: ask.ref)), option: keptDecision?.options.first { $0.id == tapped },
-                needs: keptDecision?.needs, doneSeenBy: keptDecision?.doneSeenBy),
+                life.state(of: .answer(ref: ask.ref)), option: keptRequest?.options.first { $0.id == tapped },
+                needs: keptRequest?.needs, doneSeenBy: keptRequest?.doneSeenBy),
             ask: ask)
     }
 
@@ -608,7 +608,7 @@ struct CardFullScreenView: View {
     }
 
     /// Only shown when the ask has an active state badge (settled, queued, later, waiting, outdated, or live outcome).
-    /// Never duplicates `decision.question` under the title.
+    /// Never duplicates `request.question` under the title.
     private func stateBadgeLine(of ask: RequestThreadItem, look: AskLook?, outcome: AnswerOutcome?) -> String? {
         if life.cards.isQueued(ask.ref) { return UICopy.queued }
         // A look that keeps the card open says what it saw; otherwise, after his tap, only the answer's own pill moves.
@@ -623,7 +623,7 @@ struct CardFullScreenView: View {
     /// A step he ended, as its own block once his tap's pill is gone: what he picked, then what came of it, else when.
     private func endedBlock(of ask: RequestThreadItem, outcome: AnswerOutcome?) -> RequestThreadItem.Ended? {
         guard tapped == nil, outcome.map({ $0.state == .settled }) ?? true, !life.cards.isQueued(ask.ref),
-            var ended = ask.ended(now: life.now(), card: ask.requestForOwner ?? ask.asked ?? keptDecision)
+            var ended = ask.ended(now: life.now(), card: ask.requestForOwner ?? ask.asked ?? keptRequest)
         else { return nil }
         ended.when = outcome?.line ?? ended.when
         return ended

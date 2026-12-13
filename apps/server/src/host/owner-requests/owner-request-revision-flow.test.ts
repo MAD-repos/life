@@ -66,7 +66,7 @@ test("his change goes to the card's own asker, and its revision takes the card's
   const cursor = ownerRequestCursorOf(START);
   const { id } = await card(AGENT);
   setSystemTime(at(1));
-  const revisionWords = "In Thai, please: it's not my decision";
+  const revisionWords = "In Thai, please: it's not my request";
   askRevision(id, revisionWords);
 
   // The card stays, being redone: his Send waits for the new draft.

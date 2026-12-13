@@ -355,7 +355,7 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
 }
 
 /// The full-screen page a `life:` ref opens: a `chat:` ref its chat page (`.chat`), whatever its `kind` or a held ask;
-/// its card while one is held, or when the caller says `decision` (every card's deep link) or the ref is a fix's or a
+/// its card while one is held, or when the caller says `requestForOwner` (every card's deep link) or the ref is a fix's or a
 /// your move card's (`fix:`, `move:`, which the grammar doesn't name); else by its kind, the caller's when given (an
 /// inbox `obs_` link is labeled `matter`), else the server's grammar (`LifeRef`): a whole matter `.matter`, a person
 /// whole or `/now` `.profile`, and anything else `.evidence`, read by `fetch` (a thread, a person's other parts, a

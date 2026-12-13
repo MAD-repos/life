@@ -228,7 +228,7 @@
   ],
   "deepLink": "life://open?kind=matter&ref=matter_aaaaaaaaaaaa",
   "needsYou": true,
-  "nowDecisions": 1,
+  "pendingOwnerRequestCount": 1,
   "control": "life",
   "history": [
     {

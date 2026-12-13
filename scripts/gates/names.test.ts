@@ -1,4 +1,4 @@
-import { expect, test as it } from "bun:test";
+import { describe, expect, test as it } from "bun:test";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { SourceName } from "../../apps/server/src/core/source-name";
@@ -15,6 +15,8 @@ import {
 
 const OLD_SWIFT_TYPE =
   /\b(?:struct|class|enum|actor|protocol|typealias)\s+((?:Thread)?Ask(?:s|Row|List|FullScreenView)|ThreadAsk)\b/g;
+const OLD_REQUEST_BINDING =
+  /\b(?:let|var|func)\s+(?<name>decision(?:s|[A-Z]\w*)?)\b/gu;
 const PURE_SUFFIX = /Of$/;
 const DECISION_CONTEXT = /decision|inbox/i;
 const CHECK_NAME = /check/i;
@@ -358,9 +360,9 @@ function namesOf(file: string, text: string) {
   const found: Record<string, number> = {};
   const nodes = file.endsWith(".swift") ? [] : nodesOf(text, file);
   const names = file.endsWith(".swift")
-    ? [...swiftCodeOf(text).matchAll(OLD_SWIFT_TYPE)].map(
-        (match) => `swift:${match[1]}`
-      )
+    ? [OLD_SWIFT_TYPE, OLD_REQUEST_BINDING]
+        .flatMap((pattern) => Array.from(swiftCodeOf(text).matchAll(pattern)))
+        .map((match) => `swift:${match[1]}`)
     : [
         ...exportedAsyncNames(nodes),
         ...ioNamesOf(file, nodes),
@@ -447,5 +449,13 @@ it("names: a ledger reader's second `rowsOf` call, or a reader site gone, fails"
   );
   expect(withoutReaderSites({})).toMatchObject({
     [reader]: { "rowsOf:ZONES": -1 },
+  });
+});
+
+describe("request vocabulary", () => {
+  it("request-vocabulary: reject retired Swift request bindings", () => {
+    expect(
+      namesOf("Example.swift", "if let decision = result.requestForOwner {}")
+    ).toStrictEqual({ "swift:decision": 1 });
   });
 });

@@ -86,7 +86,7 @@ public struct OpeningScreen: Codable, Equatable, Sendable {
     }
 
     /// Takes a read of the thread: the first after an opening sets its parts; a later one only brings what newly waits
-    /// on him, so a fix or a decision shows at once and nothing he is answering moves.
+    /// on him, so a fix or a request shows at once and nothing he is answering moves.
     public mutating func take(_ read: ThreadRead, at now: Date) {
         guard let opening = read.opening else { return }
         guard hasRows else {

@@ -130,7 +130,7 @@
       "needsYou": true,
       "nextStep": {
         "by": "life",
-        "kind": "wait_decision",
+        "kind": "wait_owner_request",
         "text": "Send Hélène the signed lease."
       },
       "openedDaysAgo": 9,

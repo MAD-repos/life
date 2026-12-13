@@ -325,7 +325,7 @@ function* instructionActsGen(
   }
 }
 
-/** Each card's canonical fold and continuation live in the decision reader. */
+/** Each card's canonical fold and continuation live in the request reader. */
 function* cardActsGen(
   before: string | undefined,
   deleted: Deletions,

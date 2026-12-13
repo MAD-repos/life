@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { sha256Of } from "../../core/hash";
 import type { Manifest } from "./export";
 import { filesUnder } from "./export";
+import { migrateRequestDismissals } from "./migrate-request-dismissals";
 import type { Converter, Folders } from "./migration-snapshot";
 import {
   changes,
@@ -55,6 +56,7 @@ const prepareRestore = async (
   m: Manifest,
   convert?: Converter
 ): Promise<Manifest> => {
+  await migrateRequestDismissals(side.data);
   if (!(await hasPriorInputs(side, convert))) {
     return m;
   }

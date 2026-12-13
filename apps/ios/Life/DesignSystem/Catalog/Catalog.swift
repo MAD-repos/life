@@ -429,13 +429,13 @@ import Wire
             [
                 Sample("DraftBlock", route: ("asks", 1)) {
                     ForEach(["whatsapp", "imessage", "mail"], id: \.self) { channel in
-                        let decision = Self.draft(channel, isMail: channel == "mail")
+                        let ownerRequest = Self.draft(channel, isMail: channel == "mail")
                         ForEach(
                             Array([DraftDelivery.notSent, .handed(bubbles: 1), .sent, .mayHaveGone].enumerated()),
                             id: \.offset
                         ) {
                             _, phase in
-                            DraftBlock(requestForOwner: decision, delivery: phase)
+                            DraftBlock(requestForOwner: ownerRequest, delivery: phase)
                         }
                     }
                     // A draft of three messages, each with its translation: waiting, then stopped after the first.
@@ -600,13 +600,13 @@ import Wire
         ) -> RequestForOwner {
             // The JSON is this file's own; it decodes or the catalog is wrong.
             guard
-                let decision = try? JSONDecoder.wire.decode(
+                let ownerRequest = try? JSONDecoder.wire.decode(
                     RequestForOwner.self,
                     from: Data(cardJSON(channel, isMail: isMail, hasBubbles: hasBubbles, isToCopy: isToCopy).utf8))
             else {
                 preconditionFailure("the catalog's own card does not decode")
             }
-            return decision
+            return ownerRequest
         }
 
         /// That card's JSON, also a component link's default card (`ComponentLinkView`).

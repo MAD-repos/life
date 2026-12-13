@@ -94,7 +94,7 @@ export const MAIN_QUESTION = "main_question";
 /** His reaction on an agent's late reply (`thread-entries.ts`, `react`), to the assignment whose turn wrote it: the agent service's event alone, facts only (the entry, the ask it follows, his reaction). */
 export const REPLY_REACTED = "reply.reacted";
 /**
- * The cards of decision event `name` in [`from`, `to`), each with its instant: his change asked (a revision), a lapse
+ * The cards of request event `name` in [`from`, `to`), each with its instant: his change asked (a revision), a lapse
  * (`lapsedBetween`: past its deadline it is still his, its lapse its asker's alone, heard even once he answered, so told
  * with no answer of his), or a settling (`settledBetween`).
  */
@@ -135,35 +135,35 @@ function requestsOfEventIn(
   }));
 }
 
-/** Each decision event: the state it reports and what it tells its asker. */
+/** Each request event: the state it reports and what it tells its asker. */
 const OWNER_REQUEST_EVENT_OF: Record<
   string,
   { about: string; states: readonly SubmittedRequestForOwner["state"][] }
 > = {
   [OWNER_REQUEST_ANSWERED]: {
     about:
-      "A decision you asked (`submit_request_for_owner`) got his answer: the options he picked and his words; or, with no answer, `doneSeen`: Life saw its step done itself.",
+      "A request you asked (`submit_request_for_owner`) got his answer: the options he picked and his words; or, with no answer, `doneSeen`: Life saw its step done itself.",
     // A card Life saw done with no answer of his is told as answered: `doneSeen`, no `answer`.
     states: ["answered", "seen"],
   },
   [OWNER_REQUEST_LAPSED]: {
     about:
-      "A decision you asked lapsed unanswered at its deadline: take your `onSilence` option now. It stays his to answer until its asker's newer card that reached him, on its matter, step or chat, takes its place: his later answer comes as `requestForOwner.answered`.",
+      "A request you asked lapsed unanswered at its deadline: take your `onSilence` option now. It stays his to answer until its asker's newer card that reached him, on its matter, step or chat, takes its place: his later answer comes as `requestForOwner.answered`.",
     states: ["lapsed"],
   },
   [OWNER_REQUEST_REVISION_ASKED]: {
-    about: briefText("event-revision-asked.v2", [], { owner: "{{owner}}" }),
+    about: briefText("event-revision-asked.v3", [], { owner: "{{owner}}" }),
     // Still open: the card waits for its revision in its place.
     states: ["open"],
   },
   [OWNER_REQUEST_WITHDRAWN]: {
     about:
-      "A decision you asked with a draft was withdrawn for you (`why`): he answered in its chat himself, or another card took its place (`replacedBy`: the newer card he sent, or the holder's card that merged yours, whose answer you hear too): read the chat again, then finish or ask something new.",
+      "A request you asked with a draft was withdrawn for you (`why`): he answered in its chat himself, or another card took its place (`replacedBy`: the newer card he sent, or the holder's card that merged yours, whose answer you hear too): read the chat again, then finish or ask something new.",
     states: ["withdrawn"],
   },
 };
-/** The decision events, the one list (the connector's poll, the agent service's wake at once). */
-/** The decision events in the order a poll queues them: a lapse first, so a catch-up poll hands an agent its silence before his late answer. */
+/** The request events, the one list (the connector's poll, the agent service's wake at once). */
+/** The request events in the order a poll queues them: a lapse first, so a catch-up poll hands an agent its silence before his late answer. */
 export const OWNER_REQUEST_EVENTS = [
   OWNER_REQUEST_LAPSED,
   OWNER_REQUEST_ANSWERED,
@@ -297,7 +297,7 @@ const OwnerRequestEventPayload = z.object({
     ),
   id: z
     .string()
-    .describe("The decision's id, as `submit_request_for_owner` gave it"),
+    .describe("The request's id, as `submit_request_for_owner` gave it"),
   onSilence: z
     .string()
     .nullable()
@@ -316,7 +316,7 @@ const OwnerRequestEventPayload = z.object({
     .string()
     .optional()
     .describe(
-      "Withdrawn because another decision took its place: the newer one he sent, or the holder's that merged yours"
+      "Withdrawn because another request took its place: the newer one he sent, or the holder's that merged yours"
     ),
   revision: z
     .object({ at: z.iso.datetime(), words: z.string() })
@@ -341,7 +341,7 @@ const OwnerRequestEventPayload = z.object({
 const sentShownOf = (s: NonNullable<SubmittedRequestForOwner["send"]>) =>
   s.kind === "sent" ? sentIdsOf(eventIdsOf(s)) : { error: s.error };
 
-/** What came of a settled decision besides his answer: Life saw its step done (`doneSeen`), its end, its send. */
+/** What came of a settled request besides his answer: Life saw its step done (`doneSeen`), its end, its send. */
 const outcomesOf = (
   d: SubmittedRequestForOwner
 ): Pick<
@@ -371,7 +371,7 @@ const outcomesOf = (
   ...(d.send ? { send: sentShownOf(d.send) } : {}),
 });
 
-/** A decision events cursor: the instant the next window starts at (`submit_request_for_owner` returns one at the asking instant). */
+/** A request events cursor: the instant the next window starts at (`submit_request_for_owner` returns one at the asking instant). */
 export const ownerRequestCursorOf = (at: Date) => encode({ at: at.getTime() });
 
 /**

@@ -1,7 +1,7 @@
 import { chatFileTokenOf } from "../../core/chat-file-token";
 import type { RecentMessage, StoredDraft } from "../../memory/asks/draft";
 
-/** A decision read mints tokens for archived chat files; the asked line and approved draft remain untouched. */
+/** A request read mints tokens for archived chat files; the asked line and approved draft remain untouched. */
 export function withRequestChatFiles<C extends object>(
   requestForOwner: C & { draft?: StoredDraft | null },
   token = chatFileTokenOf

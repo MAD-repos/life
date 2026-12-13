@@ -278,10 +278,18 @@ it("prompts moved out of code render byte for byte as the code said them", () =>
 });
 
 const pageVersions = new Map([
+  ["owner-request-rules", "owner-request-rules.v1"],
+  ["owner-request-self-check", "owner-request-self-check.v1"],
+  ["event-revision-asked", "event-revision-asked.v3"],
   ["ask-pages", "ask-pages.v5"],
   ["ask-access-page", "ask-access-page.v3"],
   ["ask-apify-page", "ask-apify-page.v3"],
 ]);
+
+const named = (text: string): string =>
+  text
+    .replaceAll("decision.answered", "requestForOwner.answered")
+    .replaceAll("decision.lapsed", "requestForOwner.lapsed");
 
 it("Q4 changes only approved owner references, retaining the frozen moved-text baseline", () => {
   for (const [stage, fixture] of Object.entries(STAGES)) {
@@ -289,7 +297,8 @@ it("Q4 changes only approved owner references, retaining the frozen moved-text b
       continue;
     }
     const old = fixture.previousText;
-    expect(fixture.frozen[`${stage}.v1.md`]).toBe(sha256Hex(old));
+    const historical = stage.replace("owner-request-", "decision-");
+    expect(fixture.frozen[`${historical}.v1.md`]).toBe(sha256Hex(old));
     const v2 = approvedOwnerText(old);
     const frozen = fixture.frozen[`${stage}.v2.md`];
     const current = pageVersions.get(stage) ?? `${stage}.v${frozen ? 3 : 2}`;
@@ -297,12 +306,12 @@ it("Q4 changes only approved owner references, retaining the frozen moved-text b
       join(LIFE_CODE_DIR, "prompts", `${current}.md`),
       "utf8"
     );
-    const named = (text: string): string =>
-      text
-        .replaceAll("decision.answered", "requestForOwner.answered")
-        .replaceAll("decision.lapsed", "requestForOwner.lapsed");
+    const ownerText =
+      stage === "event-revision-asked"
+        ? next.replace("a request you submitted", "a decision you asked")
+        : next;
     expect(sha256Hex(v2)).toBe(
-      frozen ?? sha256Hex(next.replaceAll("requestForOwner.", "decision."))
+      frozen ?? sha256Hex(ownerText.replaceAll("requestForOwner.", "decision."))
     );
     const expected = frozen
       ? v2
@@ -314,7 +323,7 @@ it("Q4 changes only approved owner references, retaining the frozen moved-text b
           .replace("What runs:", "Running:")
           .replace("Mark as done", "Mark step done")
       : v2;
-    expect([stage, next]).toEqual([stage, named(expected)]);
+    expect([stage, ownerText]).toEqual([stage, named(expected)]);
     const rendered = briefText(current, [], {
       answerIcons: "yes",
       apifyRunMaxUsd: String(APIFY_RUN_MAX_USD),

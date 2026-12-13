@@ -29,14 +29,14 @@ import Wire
                 } else {
                     notLinkable
                 }
-            case ("item state", _), ("decision group", _), ("draft field", _), ("card change", _), ("option flag", _),
+            case ("item state", _), ("request group", _), ("draft field", _), ("card change", _), ("option flag", _),
                 ("need kind", _):
                 if let ask {
                     ItemRow(ask: ask)
                 } else {
                     notLinkable
                 }
-            case ("decision line", "sent"): SentLine(to: value("to") ?? "Lena", phase: sentPhase)
+            case ("request line", "sent"): SentLine(to: value("to") ?? "Lena", phase: sentPhase)
             case ("rating mark", _): RatingRow()
             case ("main-session line", "step"):
                 StepsLine(verb: value("verb") ?? "Looking at", what: value("what") ?? "your calendar")
@@ -63,7 +63,7 @@ import Wire
             let isItem = link.list == "item state"
             let card =
                 (isItem ? nil : link.props).map { String(decoding: $0, as: UTF8.self) }
-                ?? CatalogView.cardJSON("whatsapp", group: link.list == "decision group" ? link.kind : "agent question")
+                ?? CatalogView.cardJSON("whatsapp", group: link.list == "request group" ? link.kind : "agent question")
             let wrapped =
                 #"{"ref":"dec_link","state":"\#(isItem ? link.kind : "needs_you")","requestForOwner":\#(card)}"#
             return try? JSONDecoder.wire.decode(

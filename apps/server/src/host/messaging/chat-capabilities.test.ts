@@ -35,7 +35,7 @@ test("network-reach-capability-refresh: shared takes refresh without a chat chan
     chatFoldReader({
       cards: () => [],
       chatPictures: () => ({}),
-      decisionsStamp: () => requestsForOwner,
+      ownerRequestsStamp: () => requestsForOwner,
       deletions: () => NO_DELETIONS,
       fileTexts: () => new Map(),
       handlePictures: () => ({}),

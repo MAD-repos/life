@@ -104,7 +104,7 @@ const found = async (id: string) => {
 };
 
 it("each kind: a live ref is found, a dead one says why", async () => {
-  expect(await found("ask/decision")).toBe(true);
+  expect(await found("ask/owner_request")).toBe(true);
   expect(await found("ask/draft")).toBe(true);
   expect(await found("ask/nope")).toContain("no page ask/nope");
   expect(await found("person:test-ana/now")).toBe(true);
@@ -148,7 +148,7 @@ it("openable-matches-fetchable: every ref a card's link may name (`isOpenableRef
   const ids = [
     ...SourceName.options.map((s) => `msg:${s}|x1`),
     "chat:whatsapp|120@g.us",
-    "ask/decision",
+    "ask/owner_request",
     "ask/nope",
     "person:test-ana/now",
     "person:test-ana/persona",
@@ -312,7 +312,7 @@ it("fetch prints a miss as before", async () => {
     await openById("unit_000000000000", undefined, undefined, none)
   ).toContain("(no unit unit_000000000000)");
   expect(await openById("ask/nope", undefined, undefined, none)).toContain(
-    "(no page ask/nope: ask/decision, ask/draft"
+    "(no page ask/nope: ask/owner_request, ask/draft"
   );
 });
 

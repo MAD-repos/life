@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import {
-  decision,
   inputs,
   line,
+  request,
   stepsOf,
 } from "../../test-data/owner-requests-test-inputs";
 import { requestsForOwnerOf } from "./owner-request-model";
@@ -26,8 +26,8 @@ test("a card's matter carries his important mark, in `matter` and `onMatters`; a
   const plain = line({ id: "obs_bbbbbbbbbbbb", text: "Call the bank." });
   const base = inputs([marked, plain], {
     requestsForOwner: [
-      decision("dec_00000000000a", "2026-11-25T09:00:00.000Z", marked.id),
-      decision("dec_00000000000b", "2026-11-25T09:00:00.000Z", plain.id),
+      request("dec_00000000000a", "2026-11-25T09:00:00.000Z", marked.id),
+      request("dec_00000000000b", "2026-11-25T09:00:00.000Z", plain.id),
     ],
     kept: new Set(),
     matters: [

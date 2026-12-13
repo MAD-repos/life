@@ -191,7 +191,7 @@ const LINE_ID = /^- (\S+) /;
 
 /** The kinds a deletion names, one by one (`namedOf`); a search's person, conversation or voice lines are none of them. */
 const DELETABLE = new Set([
-  "decision",
+  "requestForOwner",
   "episode",
   "file",
   "matter",

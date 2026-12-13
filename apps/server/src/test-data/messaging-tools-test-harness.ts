@@ -63,7 +63,7 @@ export const SENT_CARDS = [
 export const deps: ChatReadDeps = {
   cards: () => cards,
   chatPictures: () => ({}),
-  decisionsStamp: () => "d0",
+  ownerRequestsStamp: () => "d0",
   deletions: () => deletions,
   fileTexts: () =>
     new Map([[`${id("0")}#1`, { text: "On arrive dans 10 minutes" }]]),

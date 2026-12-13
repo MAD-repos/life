@@ -1,4 +1,11 @@
-import { access, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import {
+  access,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -33,8 +40,8 @@ exit 0
 
 const fakeBun = `#!/bin/sh
 if [ "$MODE" = portable-pass ]; then
-  printf '%s\\t%s\\t%s\\n' "$*" "$TMPDIR" "\${HEAVY_HELD:-}" >> "$MARKER_DIR/steps.log"
-  exit 0
+  printf '%s\\t%s\\t%s' "$*" "$TMPDIR" "\${HEAVY_HELD:-}" > "$MARKER_DIR/step-$$"
+  exit $?
 fi
 case "$MODE:$*" in
   sibling-fail:scripts/gates/baselines.ts) exit 6 ;;
@@ -158,11 +165,22 @@ const fixtureEnv = (
     ...extra,
   ]);
 
-const readRecordedSteps = async (marker: string): Promise<string[][]> =>
-  (await readFile(join(marker, "steps.log"), "utf8"))
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => line.split("\t"));
+// Concurrent children publish separate records. A trailing tab means no heavy lane.
+const STEP_FIELDS = 3;
+const readRecordedSteps = async (marker: string): Promise<string[][]> => {
+  const files = (await readdir(marker)).filter((name) =>
+    name.startsWith("step-")
+  );
+  return Promise.all(
+    files.map(async (name): Promise<string[]> => {
+      const fields = (await readFile(join(marker, name), "utf8")).split("\t");
+      if (fields.length !== STEP_FIELDS) {
+        throw new Error("Malformed check step");
+      }
+      return fields;
+    })
+  );
+};
 
 const runPortableCheck = async (
   f: Fixture,

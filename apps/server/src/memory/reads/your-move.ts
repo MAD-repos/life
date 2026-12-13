@@ -235,7 +235,7 @@ export function yourMovesOf(c: YourMoveInputs) {
       const next = nextStepNow(v, c.requestsForOwner);
       const held = Boolean(isHeld(v));
       return shown &&
-        next?.kind !== "wait_decision" &&
+        next?.kind !== "wait_owner_request" &&
         !c.requestsForOwner.some((d) => d.matter === v.id) &&
         !c.isParked(v.id) &&
         (!isWorkedOn(v) || next?.kind === "wait_owner")

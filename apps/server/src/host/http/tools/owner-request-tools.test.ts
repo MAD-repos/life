@@ -235,7 +235,7 @@ test("typed-card-only-from-his-app: his open typed card is answered from his pho
   using errors = spyOn(console, "error").mockImplementation(() => undefined);
   expect(
     await runCommander(buildMemoryCommand, [
-      "answer-decision",
+      "answer-request-for-owner",
       ref,
       "send",
       "--version",

@@ -47,7 +47,7 @@ public struct OwnerRequestNotification: Sendable, Equatable {
         case unreadable(String)
     }
 
-    /// Distinguishes an authoritative absence (valid `decisions` array without `pushId`) from an unreadable inbox reply
+    /// Distinguishes an authoritative absence (valid `requestsForOwner` array without `pushId`) from an unreadable inbox reply
     /// or a positively matched card this build cannot decode.
     public static func find(pushId: String, in inbox: String) -> InboxLookup {
         guard

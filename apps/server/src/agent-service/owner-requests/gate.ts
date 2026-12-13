@@ -408,7 +408,7 @@ const gateCardOf = (d: SubmittedRequestForOwner): RequestGateResult => ({
   title: d.title,
 });
 
-/** How far the gate queued sent-back cards: the card index's position (`decision_lines` seq) and its epoch. */
+/** How far the gate queued sent-back cards: the card index's position (`owner_request_lines` seq) and its epoch. */
 const SENT_BACK_CURSOR = "gate:sent_back";
 /** The tick cards each store last queued sent-back cards through, all of them owned: an unchanged tick reads nothing. */
 const queuedThrough = new WeakMap<AgentService["db"], TickCards["all"]>();

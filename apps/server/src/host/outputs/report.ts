@@ -176,7 +176,7 @@ export function successReport(day: string, ms: number, n: Night) {
   const requestsForOwner = n.requestsForOwner.flatMap((c) =>
     c.kind === "agent question" ? [waitingRow(c)] : []
   );
-  const lifesDecisions = n.requestsForOwner.filter(
+  const lifeRequests = n.requestsForOwner.filter(
     (c) => c.kind !== "agent question"
   );
   const models = [
@@ -190,7 +190,7 @@ export function successReport(day: string, ms: number, n: Night) {
       models,
       notes: [
         `Corrections applied: ${n.paged.corrections}; observations retired: ${n.retired}`,
-        ...(lifesDecisions.length > 0
+        ...(lifeRequests.length > 0
           ? [
               "Checks: Life keeps using its guesses; to settle one, tell Life in a chat or the app.",
             ]
@@ -228,7 +228,7 @@ export function successReport(day: string, ms: number, n: Night) {
         { kind: "pairs", list: n.done, title: "Done" },
         {
           kind: "pairs",
-          list: lifesDecisions.map((c) => ({
+          list: lifeRequests.map((c) => ({
             name: c.question,
             relation: `${c.context ? `${c.context} · ` : ""}${ridesText(c.ridesOn)}`,
           })),

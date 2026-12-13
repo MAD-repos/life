@@ -19,12 +19,12 @@ test("q4-import-without-truth / q4-metadata-keeps-owner-slot / q4-owner-name-ref
     assert(request.OWNER_REQUEST_RULES.includes("{{owner}}"));
     assert(request.OWNER_REQUEST_SELF_CHECK.includes("{{owner}}"));
     assert(needPageOf("access").includes("{{owner}}"));
-    assert.throws(() => request.readAskPage("ask/decision"), /ENOENT/);
+    assert.throws(() => request.readAskPage("ask/owner_request"), /ENOENT/);
     assert(request.readAskPage("ask/link").includes("https"));
     const file = process.env.LIFE_OWNER_DATA_DIR + "/truth/people.yaml";
     const owner = called => writeFileSync(file, "schemaVersion: 1\\npeople:\\n  - id: me\\n    name: Avery Example\\n    called: " + called + "\\n");
     owner("Avery");
-    for(const kind of ["decision", "draft", "access", "account", "apify", "qr"]) {
+    for(const kind of ["owner_request", "draft", "access", "account", "apify", "qr"]) {
       const page = request.readAskPage("ask/" + kind);
       assert(page.includes("Avery"));
       assert(!page.includes("{{owner}}"));

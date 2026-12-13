@@ -23,6 +23,7 @@ import {
   readMatterProjectIds,
   waitingIdsOf,
 } from "./matter-list";
+import { nextStepNow } from "./matters";
 
 /** A made-up party, named by its id. */
 const party = (ref: string) => ({
@@ -316,11 +317,20 @@ test("a matter with a person or an organization of his directory or of his Conta
 });
 
 // What needs him, moved from the phone's Kit (its tests of the rule).
-test("a matter needs him when its next step is his decision or only his to do, unless stuck, or a check about it blocks him", () => {
+test("a matter needs him when its next step is his answer or only his to do, unless stuck, or a check about it blocks him", () => {
   const next = (kind: string) => ({ nextStep: { kind }, status: "moving" });
   expect(needsYouOf(next("do"), 1)).toBe(true);
   expect(needsYouOf(next("wait_owner"), 0)).toBe(true);
-  expect(needsYouOf(next("wait_decision"), 0)).toBe(true);
+  expect(
+    nextStepNow({ steps: [{ ref: "step" }] }, [
+      { question: "When?", subject: "step" },
+    ])
+  ).toStrictEqual({
+    kind: "wait_owner_request",
+    text: "When?",
+    waitsOn: "his answer",
+  });
+  expect(needsYouOf(next("wait_owner_request"), 0)).toBe(true);
   expect(needsYouOf(next("do"), 0)).toBe(false);
   expect(needsYouOf(next("wait_event"), 0)).toBe(false);
   expect(needsYouOf({ status: "moving" }, 0)).toBe(false);
@@ -399,7 +409,7 @@ test("each gate names itself, in order: not_do, project_parked, dismissed, held,
     "not_his"
   );
   expect(gate({ agentFor: () => undefined })).toBe("no_agent");
-  // An open request on one of its steps makes its next step his decision: not to do.
+  // An open request on one of its steps makes its next step his answer: not to do.
   expect(
     gate({ requestsForOwner: [{ question: "Which?", subject: "obs_m1" }] })
   ).toBe("not_do");

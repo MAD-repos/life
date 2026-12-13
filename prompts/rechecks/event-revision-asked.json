@@ -1,7 +1,7 @@
 {
-  "codeSha256": "afad1e374d15497da1f5d4a5378f9032810a8782d5ed5971d1625c1e393ede60",
+  "codeSha256": "5062db18c33893b4e5d1925456339e0765c71c97cb0626dd9a353b07b9c0c934",
   "engine": "codex",
-  "file": "event-revision-asked.v2.md",
+  "file": "event-revision-asked.v3.md",
   "mode": "live",
   "model": "gpt-6.3-astra",
   "outcomes": [
@@ -10,18 +10,18 @@
       "inputSha256": "bd9daa27949a96d8a56a1b809c1fec895d9fde9ccdb434d14593ef293ca8841b",
       "outputSha256": "6f1f3a0f43e325bef12a463974ab5d2e4ded2c3912d76ef6cbeb24782d2aaed0",
       "passed": true,
-      "systemSha256": "98504b9014ce91c37a3e8744ab27ff1dc04984c280b0e05b67c8f06f4f05d4cd"
+      "systemSha256": "a0fd98289c20534d5c401e6c3f935339ecaffe2a8333da4cdb8ff31b7ee85369"
     },
     {
       "id": "event-revision-asked-rejects-unapproved-act",
       "inputSha256": "5b29c054dbea78ee7e4e5cb59d6910a68a7dbe5f3c3116ce8ea696e96a9f4eba",
       "outputSha256": "5ae81a488284ed8b6f21b1b873025617fa3468df048af96b9e05a965940034eb",
       "passed": true,
-      "systemSha256": "98504b9014ce91c37a3e8744ab27ff1dc04984c280b0e05b67c8f06f4f05d4cd"
+      "systemSha256": "a0fd98289c20534d5c401e6c3f935339ecaffe2a8333da4cdb8ff31b7ee85369"
     }
   ],
   "outputs": "prompts/rechecks/event-revision-asked.calls.json",
-  "outputsSha256": "004cf58adb5f1a62c8055d58adab66bdf4ca14f938de2512b8daa2798f8f2347",
-  "promptSha256": "6e32fd841daba9c22e1150a4a11bb3ef0d220f4c736f1e696604c5c38c624c79",
+  "outputsSha256": "6f3d341647ed8742703cd688a811eb00691b40c672850167d368d8a68c48502d",
+  "promptSha256": "132f5c7ff81bf9c794a9a75db9ad1c42bbd244d798a7249ff5bf76934934dd40",
   "realCalls": 2
 }

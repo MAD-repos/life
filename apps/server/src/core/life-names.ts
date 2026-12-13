@@ -26,7 +26,7 @@ export const DEVELOPER_CONTACT = "feedback@ericedouard.com";
 /** Who asks Life's own checks (its guesses). */
 export const LIFE_ASKER = "life";
 
-/** Who asked a decision from his own app's token (no agent claim): a role, like `LIFE_ASKER`, never an agent's name. */
+/** Who asked a request from his own app's token (no agent claim): a role, like `LIFE_ASKER`, never an agent's name. */
 export const OWNER_ASKER = "owner";
 
 /** The askers that are roles, not agents: none may name one of his agents, or it would read and withdraw their cards. */

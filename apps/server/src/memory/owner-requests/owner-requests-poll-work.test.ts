@@ -50,7 +50,7 @@ const ask = (n: number) => ({
 beforeEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 afterAll(() => reads.mockRestore());
 
-test("decisions-poll-work: unchanged polls read the closure once; a line or a clock boundary reads it again", async () => {
+test("requests-poll-work: unchanged polls read the closure once; a line or a clock boundary reads it again", async () => {
   const { id } = await submitOwnerRequest("planner", ask(1), NOW);
   reads.mockClear();
   for (let i = 0; i < 50; i += 1) {
@@ -107,7 +107,7 @@ describe("card-poll-read-budget", () => {
     const count = await countReads(() => {
       read = readSubmittedRequestsByIds([openId], later(MIN)).map((d) => d.id);
     });
-    return [read.length, rowsFrom(count, "decision_cards"), count.decoded];
+    return [read.length, rowsFrom(count, "owner_request_cards"), count.decoded];
   };
 
   it("an open draft card's read takes its chat's unsettled cards and recent lines, never the chat's settled history", async () => {

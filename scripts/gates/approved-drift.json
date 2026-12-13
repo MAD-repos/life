@@ -831,10 +831,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:1497c8a734efedf3"],
+    "after": ["sha256:e84f66a05ba3f2ac"],
     "before": ["sha256:a9d2940c4aec06c0"],
-    "key": "prompt:prompts/agent-service-brief.v1.md",
-    "ruling": "Owner-approved agent service and registered tool terminology, 2026-12-12, D02 and D14"
+    "key": "prompt:prompts/agent-service-brief.v2.md",
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
   },
   {
     "after": ["sha256:70eaef778c6b42e2"],
@@ -843,10 +843,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:fea28777140bf95c"],
+    "after": ["sha256:c9213d0b1b92e987"],
     "before": ["sha256:eedde19733cc509b"],
-    "key": "prompt:prompts/main-session.v4.md",
-    "ruling": "Owner-approved agent service and registered tool terminology, 2026-12-12, D02 and D14"
+    "key": "prompt:prompts/main-session.v5.md",
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
   },
   {
     "after": ["sha256:4c15a2a78e11e695"],
@@ -861,10 +861,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:57a2d85c778c884e"],
+    "after": ["sha256:3162a3bf14da4639"],
     "before": ["sha256:c05f37081180ec99"],
     "key": "tool:answer_request_for_owner",
-    "ruling": "Owner-approved naming plan D01 and D02 clarifies request direction in tool help. B-CARDS Finding 5 (connector-answer-says-names-card-version), Fable-approved plan section 4.5: one clause naming `cardVersion` added (answer_decision's short line: `Pass the card's cardVersion when acting.`, shortened to fit the 15,400-character description budget; both tools' pages: `Pass each card's cardVersion back with an acting answer.`); no other word changes.; Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
   },
   {
     "after": ["sha256:c5ec63f4bc5e62c9"],
@@ -879,10 +879,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:ee3ab2ed6c497fd8"],
+    "after": ["sha256:62747fe867740706"],
     "before": ["sha256:553ddeba6a96924f"],
     "key": "tool:correct_memory",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
   },
   {
     "after": ["sha256:8a02346255489625"],
@@ -915,22 +915,22 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:0034e6517a232a3d"],
+    "after": ["sha256:063ff063fe12c980"],
     "before": ["sha256:23ab59a65427799d"],
     "key": "tool:read_matter",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved matter at turn start and spending attribution (#2789); M1 (D01): align read_matter help with the three proofs accepted by MatterEventBy Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
   },
   {
-    "after": ["sha256:fd8f96aae2469a86"],
+    "after": ["sha256:e480a75cb682155b"],
     "before": ["sha256:f434193b30d825f6"],
     "key": "tool:read_matters",
-    "ruling": "round-1-unaudited: Wave 4 audit; Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
   },
   {
-    "after": ["sha256:693a9c10a84fa195"],
+    "after": ["sha256:94623f4d49f9f43a"],
     "before": ["sha256:3aa2c835ab21b216"],
     "key": "tool:read_events_since_cursor",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20) Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
   },
   {
     "after": ["sha256:55e5075c79dd9bed"],
@@ -975,10 +975,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:6b151a0558c490a6"],
+    "after": ["sha256:c4fa988c5d03a3b4"],
     "before": ["sha256:ad19158e459a0daa"],
     "key": "tool:submit_request_for_owner",
-    "ruling": "Owner-approved naming plan D01 and D02 clarifies request direction in tool help. Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved service, tool and request terminology (D02, D14); Owner-approved service, tool and request terminology (D02, D14) Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
   },
   {
     "after": ["sha256:a9e1a12ba7b66c65"],
@@ -1039,7 +1039,7 @@
     "ruling": "Owner-approved service, tool and request terminology (D02, D14)"
   },
   {
-    "after": ["sha256:a983c2e230017e14"],
+    "after": ["sha256:7a7dffa1ba5c41d0"],
     "before": ["sha256:16526c6fa4de4faf"],
     "key": "tool:ask_life",
     "ruling": "Owner-approved service, tool and request terminology (D02, D14)"
@@ -1288,5 +1288,27 @@
     ],
     "key": "const:LOCAL_LANGUAGES",
     "ruling": "Owner 2026-12-13: composer uses the same Parakeet languages as setup, now derived from one list of code and name pairs"
+  },
+  {
+    "key": "const:DELETABLE",
+    "before": [
+      "[\"decision\",\"episode\",\"file\",\"matter\",\"message\",\"observation\",\"turn\",\"unit\"]"
+    ],
+    "after": [
+      "[\"requestForOwner\",\"episode\",\"file\",\"matter\",\"message\",\"observation\",\"turn\",\"unit\"]"
+    ],
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
+  },
+  {
+    "key": "const:HIS_ONLY_KINDS",
+    "before": ["[\"matter-reopened\",\"deferred\",\"decision-dismissed\"]"],
+    "after": ["[\"matter-reopened\",\"deferred\",\"owner-request-dismissed\"]"],
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
+  },
+  {
+    "key": "const:HIS_WORD_ALONE",
+    "before": ["sha256:a6334bc64452762a"],
+    "after": ["sha256:3162fd21e1eeafd1"],
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
   }
 ]

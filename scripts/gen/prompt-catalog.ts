@@ -134,14 +134,14 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Briefs",
     when: "Every client of the connector, at its start: the rules every tool shares, said once (`createMcp`, `host/http/mcp.ts`).",
   },
-  "decision-rules": {
+  "owner-request-rules": {
     frame: "brief",
     input:
       "Fills: the self-check (`selfCheck`), the `changes`, the kinds of need (`needKinds`) and `doneSeenBy`.",
     subgroup: "Cards",
-    when: "Every tool that asks a card shows it: the connector's and the door's `submit_request_for_owner`, and `fetch(\"ask/decision\")` (`OWNER_REQUEST_RULES`, `memory/owner-requests/owner-request-pages.ts`).",
+    when: "Every tool that asks a card shows it: the connector's and the door's `submit_request_for_owner`, and `fetch(\"ask/owner_request\")` (`OWNER_REQUEST_RULES`, `memory/owner-requests/owner-request-pages.ts`).",
   },
-  "decision-self-check": {
+  "owner-request-self-check": {
     frame: "brief",
     subgroup: "Cards",
     when: "First in the card's rules, and in the preview of a card an agent asks (`OWNER_REQUEST_SELF_CHECK`, `memory/owner-requests/owner-request-pages.ts`; `memory/owner-requests/owner-request-preview.ts`).",

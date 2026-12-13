@@ -145,16 +145,16 @@ const kitPeople = {
   resolve: (h: string) => (h === "+33600000001" ? "person:inf_kit" : null),
 };
 
-test("a decision's guess beside it gets its identity too; a check none was found for gets null", () => {
+test("a request's guess beside it gets its identity too; a check none was found for gets null", () => {
   const identity = networkIdentityOf(unit(), [message({})], "Dana");
   interface Shown extends NetworkIdentified {
     confirm: Shown[];
     ref: string;
   }
   const guess: Shown = { confirm: [], ref: "person:inf_kit" };
-  const decision: Shown = { confirm: [guess], ref: "dec_000000000001" };
+  const ownerRequest: Shown = { confirm: [guess], ref: "dec_000000000001" };
   const shown = withNetworkIdentity(
-    decision,
+    ownerRequest,
     new Map([["person:inf_kit", identity]]),
     kitPeople
   );
@@ -392,7 +392,7 @@ test("with no 1:1 chat, a card's handle finds its newest message across its grou
   }
 });
 
-test("a decision's draft gets its chat as its network shows it, reading nothing; mail and a draft with no chat get null", () => {
+test("a request's draft gets its chat as its network shows it, reading nothing; mail and a draft with no chat get null", () => {
   const draft = {
     channel: "whatsapp",
     chat: "33600000001@s.whatsapp.net",

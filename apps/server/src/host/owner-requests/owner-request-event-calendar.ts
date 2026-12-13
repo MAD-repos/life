@@ -23,7 +23,7 @@ export const addEventByHisWord: AddEventByHisWord = async (d) => {
     throw new Error("the calendar is off in his settings");
   }
   if (!event) {
-    throw new Error("the decision holds no event");
+    throw new Error("the request holds no event");
   }
   refuseOutwardInCopy("a card's calendar event");
   const eventId = await googleCalendar(s.calendar, s.account).create(
@@ -43,6 +43,7 @@ export const addEventByHisWord: AddEventByHisWord = async (d) => {
       summary: event.title,
       to: event.end,
     },
+    // Existing calendar metadata identifies the event across upgrades.
     { lifeDecision: d.id, lifeOutput: "decision" }
   );
   return { account: s.account, calendar: s.calendar, eventId };

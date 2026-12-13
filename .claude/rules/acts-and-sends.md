@@ -19,7 +19,7 @@ first, one change at a time across processes (`oneAtATimeAcross`). Its doors:
 
 - the connector's `change_directory_entry`, his app's taps included (a project's status, a picture: `said` is the
   tap's words or the line he tapped)
-- his token's `answer_request_for_owner`: a new person or organization he names answering a decision, when no one holds that name
+- his token's `answer_request_for_owner`: a new person or organization he names answering a request, when no one holds that name
   (`addDirectoryEntryByHisWord`, life#721), and his Yes on an at organization card
   (`addOrganizationPersonByHisWord`, life#874)
 - the main session's `change_directory_entry`, `said` found in his words of that ask (`hisWordsIn`)
@@ -115,7 +115,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   `phone` claim) by the connector's `typed` part, delivered silent in the same append as its ask (never pushed, never
   in his inbox); a new-message typed card preempts an agent's pending card in that chat through the existing Send
   withdrawal, a reaction or edit never contests; it checks the chat from its `seenUpTo`, his own sends exempt by id
-  (`ownIdsOf`); one send per chat at a time (`oneAtATimePer`, the `send-started` line). `bun life memory answer-decision`
+  (`ownIdsOf`); one send per chat at a time (`oneAtATimePer`, the `send-started` line). `bun life memory answer-request-for-owner`
   refuses a chat Send and any typed card.
 - An edit of his own sent message (`replacesMessage`, typed cards only, within `takes(chat).edit`) and a forward of a
   message into another chat of his (`forwards`, its text and files copied and stamped at ask) are typed cards' drafts.

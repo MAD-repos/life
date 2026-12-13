@@ -17,7 +17,7 @@ import { CHECKS_READ, POLL_SLICE_INPUTS } from "./owner-request-poll-slices";
 import { submitOwnerRequest } from "./submit-owner-request";
 import { OWNER_REQUESTS } from "./submitted-request-events";
 
-test("h2-decisions-locked-reuse: locked poll reuses within 5s, refreshes past 5s with new #lock- key, and settles unlocked on release", async () => {
+test("h2-requests-locked-reuse: locked poll reuses within 5s, refreshes past 5s with new #lock- key, and settles unlocked on release", async () => {
   const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
   const peopleSpy = spyOn(who, "readPeople");
   let locked = true;

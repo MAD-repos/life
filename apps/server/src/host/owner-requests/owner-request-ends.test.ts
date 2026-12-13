@@ -9,7 +9,7 @@ import { agentQuestionsNow } from "../../memory/owner-requests/submitted-request
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { answerWithResult } from "./answer-result";
 
-// His answer to a decision's `ends` option, with its proof (`answerWithResult`). Made-up matters and steps throughout.
+// His answer to a request's `ends` option, with its proof (`answerWithResult`). Made-up matters and steps throughout.
 
 let listed: ReturnType<typeof spyOn>;
 // `closingOf` reads the book with his owner steps: it reads each test's `readMatterBook` spy, no owner step.

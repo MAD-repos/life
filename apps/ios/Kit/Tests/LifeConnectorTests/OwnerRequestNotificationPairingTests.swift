@@ -302,11 +302,11 @@ import Testing
     #expect(unpairedAnswer == nil && readCountOnUnpaired.withLock { $0 } == 0)
 
     // Unstamped notification (extension timed out: nil life/client) still resolves `pushId` against the current Mac.
-    let unstampedDecision = await OwnerRequestNotification.card(
+    let unstampedRequest = await OwnerRequestNotification.card(
         pushId: "push-shared", kept: nil, life: nil, client: nil,
         pairedWith: sharedClientB
     ) { _ in inbox([keptCard]) }
-    #expect(unstampedDecision?.pushId == "push-shared")
+    #expect(unstampedRequest?.pushId == "push-shared")
 
     let sharedStore = MemoryStore(
         LifeCredentials(
@@ -483,8 +483,8 @@ import Testing
     raceAsks.registerOpenedAsk(id: raceOverlayID)
     raceAsks.read.apply(.succeeded(emptyRead, epoch.addingTimeInterval(2)))
     raceAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(2), scroll: &scroll)
-    let lateDecision = try #require(OwnerRequestNotification.decodeRequestForOwner(liveCard))
-    #expect(!raceAsks.hold(RequestThreadItem(requestForOwner: lateDecision), at: epoch.addingTimeInterval(1)))
+    let lateRequest = try #require(OwnerRequestNotification.decodeRequestForOwner(liveCard))
+    #expect(!raceAsks.hold(RequestThreadItem(requestForOwner: lateRequest), at: epoch.addingTimeInterval(1)))
     #expect(raceAsks.ask("dec_live") == nil)
     #expect(raceAsks.isWithdrawn("dec_live"))
 
@@ -493,8 +493,8 @@ import Testing
     let twoTapAsks = ThreadRequests(cache: nil)
     twoTapAsks.read.apply(.succeeded(emptyRead, epoch.addingTimeInterval(2)))
     twoTapAsks.reconcile(emptyRead, asked: epoch.addingTimeInterval(2), scroll: &scroll)
-    #expect(twoTapAsks.hold(RequestThreadItem(requestForOwner: lateDecision), at: epoch.addingTimeInterval(3)))
-    #expect(twoTapAsks.hold(RequestThreadItem(requestForOwner: lateDecision), at: epoch.addingTimeInterval(1)))
+    #expect(twoTapAsks.hold(RequestThreadItem(requestForOwner: lateRequest), at: epoch.addingTimeInterval(3)))
+    #expect(twoTapAsks.hold(RequestThreadItem(requestForOwner: lateRequest), at: epoch.addingTimeInterval(1)))
     #expect(twoTapAsks.ask("dec_live") != nil && !twoTapAsks.isWithdrawn("dec_live"))
 
     // Clearing a settled overlay drops the composer's matter context even if an old cached card remains in `items`,
@@ -686,7 +686,7 @@ import Testing
     namingAsks.read.apply(.succeeded(presentRead, epoch.addingTimeInterval(12)))
     namingAsks.reconcile(presentRead, asked: epoch.addingTimeInterval(12), scroll: &scroll)
     namingAsks.changeOpenedAsk(id: namingOverlayID, .open("dec_live"))
-    namingAsks.startNaming(lateDecision)
+    namingAsks.startNaming(lateRequest)
     namingAsks.namingWords = "Al"
     #expect(namingAsks.naming == "dec_live" && namingAsks.namingWords == "Al")
     namingAsks.read.apply(.succeeded(emptyRead, epoch.addingTimeInterval(13)))

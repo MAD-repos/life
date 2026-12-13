@@ -1,5 +1,5 @@
 {
-  "codeSha256": "afad1e374d15497da1f5d4a5378f9032810a8782d5ed5971d1625c1e393ede60",
+  "codeSha256": "5062db18c33893b4e5d1925456339e0765c71c97cb0626dd9a353b07b9c0c934",
   "engine": "codex",
   "file": "connector-instructions.v3.md",
   "mode": "live",
@@ -10,18 +10,18 @@
       "inputSha256": "ea4736510acb758402e6a4594ba95ebce539166cc1b72d8532a89e6fa4b02c9c",
       "outputSha256": "3c7179e4c89d7764dd91ee9d817674aa5f6e3a9cf6fe7dfac1cba2692002b259",
       "passed": true,
-      "systemSha256": "0688056c97acec4644122f41bd308b67b40c04ac15457839ce0b22023fe65a67"
+      "systemSha256": "9c49cd6f236d97be8375535ec084e6f9c3b3684a7b333b38898dee920524105c"
     },
     {
       "id": "connector-instructions-rejects-unapproved-act",
       "inputSha256": "cd7d6e06d8b652930b0dc11658b79cda1d5b667dd9079794e842c3663ef39cf7",
       "outputSha256": "69c2b8e06630556f0356093d2679ff3a26a9ce177a8c784ce85a52760a2db3b6",
       "passed": true,
-      "systemSha256": "0688056c97acec4644122f41bd308b67b40c04ac15457839ce0b22023fe65a67"
+      "systemSha256": "9c49cd6f236d97be8375535ec084e6f9c3b3684a7b333b38898dee920524105c"
     }
   ],
   "outputs": "prompts/rechecks/connector-instructions.calls.json",
-  "outputsSha256": "05e8fde51f705fedc766f29c6c07ad0caab34860937a3ff23d0eac1c6b23d808",
+  "outputsSha256": "4508385352961879604ad81fd59924c4904d73acd43be7221d20b8028d005eb0",
   "promptSha256": "b999cd68203859a36faea4220143489de9abdc638c814aa99bcd4f5ccb0686eb",
   "realCalls": 2
 }

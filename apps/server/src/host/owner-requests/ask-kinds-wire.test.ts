@@ -250,7 +250,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
   ]);
   // Each as the inbox holds it (the shape `read_life_conversation` gives an open ask's `card`).
   expectWire(
-    "ask_decision_parts",
+    "ask_request_parts",
     open.map((d) => ({
       about: [],
       agent: null,

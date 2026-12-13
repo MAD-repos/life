@@ -55,7 +55,7 @@ extension RequestForOwner {
         /// An access card's steps, each as Life read it on the Mac (until the card's own view, life#1558).
         public let steps: [AccessStep]?
 
-        /// An access card's step: what Life decisions silently (`check`, `freeGb` for free space) and its `status`.
+        /// An access card's step: what Life requests silently (`check`, `freeGb` for free space) and its `status`.
         public struct AccessStep: Decodable, Sendable, Equatable {
             public let text: String
             public let check: String

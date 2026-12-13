@@ -75,7 +75,7 @@ const SHOWN_CHARS = 200;
 
 /**
  * A matter as the call is shown it, its words bounded so a large matter still fits: the goal, the next step as it reads
- * now (`nextStepNow`: his pending decision while a card is open), its newest open steps and steps. `withOf` names who a
+ * now (`nextStepNow`: his pending request while a card is open), its newest open steps and steps. `withOf` names who a
  * step is with: the call's names, the digest's refs. Never its name or status: those move with a rename or the clock.
  */
 const shownOf = <V extends SituationMatter>(

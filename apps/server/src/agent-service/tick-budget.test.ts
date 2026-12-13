@@ -12,7 +12,7 @@ import { countReads } from "../test-data/read-counter";
 import { tick } from "./agent-service-cycle";
 import { register } from "./assignments/assignment-writes";
 // biome-ignore lint/performance/noNamespaceImport: a test counts the tick's card snapshots
-import * as decisionAsks from "./owner-requests/owner-request-asks";
+import * as ownerRequestAsks from "./owner-requests/owner-request-asks";
 import { queue, recordRequestAssignment } from "./store/agent-service-writes";
 import type { TestAgentService } from "./test-support/test-agent-service";
 import { asgOf, seeding, setup } from "./test-support/test-agent-service";
@@ -221,8 +221,8 @@ const unchangedTickOf = async (
   t: TestAgentService
 ): Promise<{ queries: ExplainedQuery[]; rebuilt: number }> => {
   await tick(t.agentService, true);
-  const kept = decisionAsks.tickCardsOf(t.agentService.db);
-  const snapshots = spyOn(decisionAsks, "tickCardsOf");
+  const kept = ownerRequestAsks.tickCardsOf(t.agentService.db);
+  const snapshots = spyOn(ownerRequestAsks, "tickCardsOf");
   const unchanged = await explainedOf(
     () => tick(t.agentService, false),
     "tick"

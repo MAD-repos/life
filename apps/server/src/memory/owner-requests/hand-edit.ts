@@ -112,7 +112,7 @@ export function editDraftByHand(
   const edited = editedDraftOf(draft, edit.bubbles);
   const stored = readAll().get(id);
   if (!stored) {
-    throw notDone(`no decision ${id}.`);
+    throw notDone(`no request ${id}.`);
   }
   const next = newId("dec");
   const copy = SubmittedRequestEvent.parse({

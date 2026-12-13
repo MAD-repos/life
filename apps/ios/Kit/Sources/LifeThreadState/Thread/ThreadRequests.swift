@@ -135,7 +135,7 @@ public final class ThreadRequests {
     /// Sessions awaiting hand-back cannot reacquire a hold during submission.
     @ObservationIgnored private var committingDraftSessions: Set<UUID> = []
     private var pushedCards = PushedCards()
-    /// Keep answered rows settled in place even after Life drops its own decisions from the read.
+    /// Keep answered rows settled in place even after Life drops its own requests from the read.
     private var answeredAsks: [String: RequestThreadItem] = [:]
     /// Only the matter page supplies ending checks and hidden your-move cards absent from the thread.
     private var matterChecks: [String: [RequestThreadItem]] = [:]
@@ -404,7 +404,7 @@ public final class ThreadRequests {
 
     // MARK: Naming
 
-    /// Starts naming who `decision` is about: the Ask Life field becomes the search.
+    /// Starts naming who `requestForOwner` is about: the Ask Life field becomes the search.
     public func startNaming(_ requestForOwner: RequestForOwner) {
         namingWords = ""
         naming = requestForOwner.ref

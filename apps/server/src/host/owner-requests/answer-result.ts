@@ -102,7 +102,7 @@ const POLL_MS = 500;
 
 const at = () => clock().toISOString();
 
-/** Whether the agent service has the answer of decision `d` queued for its registered agent (one read, no wait), else why not. */
+/** Whether the agent service has the answer of request `d` queued for its registered agent (one read, no wait), else why not. */
 function askerOf(d: SubmittedRequestForOwner) {
   // Not answered: a `not sent:` outcome reopened the card, and the asker hears only once it really settles.
   if (!d.answer) {
@@ -232,7 +232,7 @@ async function readSubmittedRequestVersion(
   return agentQuestionVersionOf(d, closingSteps);
 }
 
-/** One decision card by `ref` from the live list (including typed cards). */
+/** One request card by `ref` from the live list (including typed cards). */
 const questionOf = (ref: string) =>
   agentQuestionsNow(clock(), { includeOwnerComposedMessages: true }).find(
     (x) => x.id === ref
@@ -264,7 +264,7 @@ function draftSentOf(
   };
 }
 
-/** The answer's proof for a decision, composed from what is stored. */
+/** The answer's proof for a request, composed from what is stored. */
 async function ownerRequestResult(ref: string, key?: string) {
   let d = questionOf(ref) as SubmittedRequestForOwner;
   // A repeat arrives while the first call's send still runs or waits its turn in its chat (a dropped stream): wait for
@@ -362,7 +362,7 @@ function changedOf(c: RequestForOwner, a: OwnerAnswer, done: unknown[]) {
   };
 }
 
-/** A non-decision answer's result by check and answer, kept in memory a while: a repeat after a dropped connection gets it, not "no open check". */
+/** A non-request answer's result by check and answer, kept in memory a while: a repeat after a dropped connection gets it, not "no open check". */
 const TAP_MEMORY_MS = 10 * MIN;
 const taps = new Map<string, { at: number; result: Record<string, unknown> }>();
 
@@ -391,7 +391,7 @@ function rememberTap(key: string, result: Record<string, unknown>) {
   taps.set(key, { at: t, result });
 }
 
-/** The steps an answer will report, in order: a decision's (and its send's, or its end's ticks), a new matter's Start (the agent service's start stages), else Life's guesses' (a your move's ticks, or removals on Drop: `isDropped`). */
+/** The steps an answer will report, in order: a request's (and its send's, or its end's ticks), a new matter's Start (the agent service's start stages), else Life's guesses' (a your move's ticks, or removals on Drop: `isDropped`). */
 function planOf(
   known: SubmittedRequestForOwner | undefined,
   act: ReturnType<typeof actOf>,
@@ -558,7 +558,7 @@ const readRequestForAnswer = (ref: string, known?: SubmittedRequestForOwner) =>
       }
     : readOpenRequestForOwner(ref);
 
-/** The stored result of a repeat, or undefined: the same answer again to an answered decision (under any key: nothing written, nothing sent; another answer is refused as before), or a tap a `not sent:` outcome voided. */
+/** The stored result of a repeat, or undefined: the same answer again to an answered request (under any key: nothing written, nothing sent; another answer is refused as before), or a tap a `not sent:` outcome voided. */
 function repeatOf(
   known: SubmittedRequestForOwner | undefined,
   ref: string,
@@ -660,7 +660,7 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
       : undefined,
     end,
     endYourMove: () => {
-      // As a decision's end: a step neither open nor ended is refused, never "recorded" with nothing closed.
+      // As a request's end: a step neither open nor ended is refused, never "recorded" with nothing closed.
       if (moveProblem) {
         throw new Error(moveProblem);
       }
@@ -763,7 +763,7 @@ export function oneAnswerAtATime(
 
 /**
  * Records his answer to the open check `ref` (`answerRequestForOwner`) and returns the proof: `done` (the lines written),
- * `changed`, `send`, `asker`. A repeat of an answered decision's answer, under any key, returns its first result and
+ * `changed`, `send`, `asker`. A repeat of an answered request's answer, under any key, returns its first result and
  * writes and sends nothing (`call.answerKey` finds the tap of a send a `not sent:` outcome voided). A second call on the
  * same check while one runs is `oneAnswerAtATime`'s, whatever its key (none, or the same tap's).
  */

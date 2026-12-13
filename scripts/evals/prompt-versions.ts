@@ -395,15 +395,15 @@ export async function readStageSystem(stage: string, file: string) {
     return agentText;
   }
   if (
-    stage === "decision-rules" ||
+    stage === "owner-request-rules" ||
     stage === "ask-pages" ||
     stage.startsWith("ask-")
   ) {
     const { readAskPage } = await import(
       "@life/server/src/memory/owner-requests/owner-request-pages"
     );
-    if (stage === "decision-rules") {
-      return readAskPage("ask/decision") ?? "";
+    if (stage === "owner-request-rules") {
+      return readAskPage("ask/owner_request") ?? "";
     }
     if (stage === "ask-pages") {
       return [readAskPage("ask/draft"), readAskPage("ask/options")].join(
@@ -412,7 +412,7 @@ export async function readStageSystem(stage: string, file: string) {
     }
     return readAskPage(`ask/${stage.slice(4, -5)}`) ?? "";
   }
-  if (stage === "decision-self-check") {
+  if (stage === "owner-request-self-check") {
     const { readOwnerRequestPreview } = await import(
       "@life/server/src/memory/owner-requests/owner-request-preview"
     );

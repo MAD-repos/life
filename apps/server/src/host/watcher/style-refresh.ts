@@ -73,12 +73,12 @@ export interface StyleRefreshDeps {
     "draft" | "id" | "origin"
   >[];
   changesPath: string;
-  decisionsPath: string;
   /** Runs `run` under the memory lock, or gives null without running while a run holds it. */
   locked: <T>(run: () => Promise<T>) => Promise<T | null>;
   make: (want: Pick<StyleWant, "ref" | "sample">) => Promise<StyleMade>;
   messagingOf: (source: string) => MessagingReads | undefined;
   now: () => Date;
+  ownerRequestsPath: string;
   people: () => Promise<StylePeople>;
   wantsPath: string;
 }
@@ -87,7 +87,7 @@ const depsNow = (): StyleRefreshDeps => ({
   cards: () =>
     agentQuestionsNow(clock(), { includeOwnerComposedMessages: true }),
   changesPath: CHAT_CHANGES,
-  decisionsPath: OWNER_REQUESTS,
+  ownerRequestsPath: OWNER_REQUESTS,
   // Quiet while a run holds it: `locked` would say so every 10 s of a night.
   locked: (run) => (isLocked() ? Promise.resolve(null) : locked(run)),
   make: (want) => makeCommunicationStyle(want, { sentDrafts: sentDraftsNow }),
@@ -114,7 +114,7 @@ export function styleRefresher(deps: StyleRefreshDeps = depsNow()) {
   async function readEvents(now: Date) {
     const changes = readChangedChats(deps.changesPath, cursor?.seq);
     const requestsForOwner = readLogSince(
-      deps.decisionsPath,
+      deps.ownerRequestsPath,
       cursor?.requestsForOwner,
       RawSubmittedRequestEvent,
       "tail"

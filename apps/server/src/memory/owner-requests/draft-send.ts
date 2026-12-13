@@ -215,7 +215,7 @@ const checkNextBubble = (
   });
 
 /**
- * Sends a stored draft once per `txn` (its decision's id, `<id>.v<n>` once an answer of his was voided, `answerRevisionOf`), exactly as the card showed it: a file's bytes are read now and
+ * Sends a stored draft once per `txn` (its request's id, `<id>.v<n>` once an answer of his was voided, `answerRevisionOf`), exactly as the card showed it: a file's bytes are read now and
  * must hash to its stamp, and (`isChatCheckedOf`: all but his typed reaction or edit) a chat nobody wrote in past `since` (`sinceOf`; his own messages
  * count, but not his sends `ownIds`) else nothing goes; draft bubbles one by one, checked again before each (`sendBubbles`).
  * `onStep` hears `chat_checked` (a chat only), `handed` and `confirmed`. Returns the sent messages' ids, in order (Life's own where the path knows them). Throws why not:

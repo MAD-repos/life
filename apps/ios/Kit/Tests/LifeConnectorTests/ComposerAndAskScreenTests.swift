@@ -127,7 +127,7 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
 }
 
 @Test func aCardsContextLeavesOutWhatTheScreenAlreadySays() throws {
-    func decision(context: String) throws -> RequestForOwner {
+    func ownerRequest(context: String) throws -> RequestForOwner {
         let fields: [String: Any] = [
             "ref": "dec_1", "cardVersion": "0000000000000000", "group": "agent question", "title": "Book the movers",
             "question": "Book them?",
@@ -137,8 +137,8 @@ private func ask(_ state: String, card: String = "{}", at: String? = nil, later:
         return try JSONDecoder().decode(RequestForOwner.self, from: JSONSerialization.data(withJSONObject: fields))
     }
     let shown = ["Book the movers", "Book them?"]
-    let context = try decision(context: "\n Book the movers \n\nThey quoted 300.\n\nbook them?")
+    let context = try ownerRequest(context: "\n Book the movers \n\nThey quoted 300.\n\nbook them?")
     #expect(context.contextBeyond(shown) == "They quoted 300.")
-    #expect(try decision(context: "Book them?").contextBeyond(shown) == nil)
-    #expect(try decision(context: "  ").contextBeyond(shown) == nil)
+    #expect(try ownerRequest(context: "Book them?").contextBeyond(shown) == nil)
+    #expect(try ownerRequest(context: "  ").contextBeyond(shown) == nil)
 }

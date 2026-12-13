@@ -145,13 +145,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         capture.notifier.card = { [weak self] pushId, kept, life, client in
             await self?.life.notifiedCard(pushId: pushId, kept: kept, life: life, client: client)
         }
-        capture.notifier.answer = { [weak self] decision, request, life in
-            guard let self else { return ("Not sure.", "Open Life to check \(decision.title) before trying again.") }
+        capture.notifier.answer = { [weak self] ownerRequest, request, life in
+            guard let self else {
+                return ("Not sure.", "Open Life to check \(ownerRequest.title) before trying again.")
+            }
             let ended = await self.life.answer(request, for: life, delivery: .sendNow)
             if self.life.pairedLife?.generation == life.generation {
                 self.life.forget(.answer(ref: request.ref))
             }
-            return ended.notificationOutcome(for: decision, request: request)
+            return ended.notificationOutcome(for: ownerRequest, request: request)
         }
         capture.notifier.removeAppointment = { [weak self] id, life, client in
             guard case .succeeded? = await self?.life.removeNotifiedAppointment(id, life: life, client: client) else {

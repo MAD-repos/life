@@ -557,14 +557,14 @@ test("your move takes its place among every ask by deadline, then importance, th
       [HOW_ASKED]: { isBlocking: true, isMoveHidden: false },
     },
     card("guess", "guessed person"),
-    card("decision", "agent question"),
-    // A name on the same important matter as a dated move: the move never rides ahead of the decision with it.
+    card("request", "agent question"),
+    // A name on the same important matter as a dated move: the move never rides ahead of the request with it.
     card("name", "name", { important: true, matter: "matter_shared" }),
   ];
   // His agent's ask first, even undated (his pick of 4 Dec 2026: 62 missed days of his own buried his agents' fresh
   // asks); then the dated move (its matter's name with it), the next deadline, the important one, the longest waiting.
   expect(inboxOrderOf(list, clock()).map((c) => c.ref)).toEqual([
-    "decision",
+    "request",
     "move-due",
     "name",
     "move-due-later",

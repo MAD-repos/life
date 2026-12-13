@@ -32,15 +32,15 @@ const paymentSwift = readFileSync(
   "utf8"
 );
 
-test("ask/decision resolves with CARD and every detail page resolves", () => {
-  const cardPage = readAskPage("ask/decision");
+test("ask/owner_request resolves with CARD and every detail page resolves", () => {
+  const cardPage = readAskPage("ask/owner_request");
   expect(cardPage).toBeDefined();
   expect(cardPage).toContain(readRequestRules());
   for (const page of ASK_DETAIL_PAGES) {
     expect(readAskPage(page)).toBeDefined();
     expect(cardPage).toContain(page);
   }
-  expect(cardPage).not.toContain("Pages: ask/decision");
+  expect(cardPage).not.toContain("Pages: ask/owner_request");
 });
 
 test("requestShownOf stays aligned with iOS option hiding, footers, and bank apps", () => {

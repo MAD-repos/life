@@ -25,7 +25,7 @@ import type {
 import { OWNER_REQUESTS } from "./submitted-request-events";
 import { agentQuestionsNow } from "./submitted-requests";
 
-// A crash at each step of a card's send (decisions.server.send-once): the started line is written before the send and
+// A crash at each step of a card's send (requests.server.send-once): the started line is written before the send and
 // its outcome after; a crash between leaves the send unknown ("may have gone") and nothing ever sends it again. The
 // crash is the process dying at one append (`appendJsonl` throws), the send itself the injected `deliver`.
 

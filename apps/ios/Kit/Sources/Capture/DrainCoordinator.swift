@@ -9,11 +9,11 @@ import Timeline
 /// Owns one Pendant: connection, drain and recording control, and publishes `CaptureStatus`.
 ///
 /// Every connection gets a generation number and every drain an id. Anything that awaits (the sink, a write,
-/// a timer) re-decisions both afterwards, so work from an old connection can never ACK on a newer one.
+/// a timer) re-checks both afterwards, so work from an old connection can never ACK on a newer one.
 ///
 /// Background: download mode stays on after the first drain of a connection, so pages the Pendant seals may arrive
 /// by themselves, each notification waking the app (UNVERIFIED on hardware that the firmware keeps pushing them).
-/// Every Pendant event (a status push, a recording change, a live storage-session marker, a reconnect) also decisions
+/// Every Pendant event (a status push, a recording change, a live storage-session marker, a reconnect) also checks
 /// for pages the stream did not bring (`catchUp`). No timer drives background work.
 public actor DrainCoordinator {
     /// Pendant `soc` from status when 0x2A19 did not answer: treated as percent; outside this range is ignored (UNVERIFIED).

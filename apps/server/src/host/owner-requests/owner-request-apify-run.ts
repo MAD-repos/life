@@ -9,7 +9,7 @@ import type { RunApifyByHisWord } from "../../memory/owner-requests/owner-reques
 export const runApifyByHisWord: RunApifyByHisWord = async (d) => {
   const run = apifyRunOf(d.needs);
   if (!run) {
-    throw new Error("the decision holds no Apify run");
+    throw new Error("the request holds no Apify run");
   }
   return await startRun(run.actor, run.input, run.maxUsd);
 };

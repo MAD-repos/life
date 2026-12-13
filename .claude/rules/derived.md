@@ -15,7 +15,7 @@ nor the state above, and on one this file does not name:
 
 - `memory/index.sqlite` (and its `-wal`/`-shm`): the unified cursor-maintained memory & search index, a projection
   (`memory/store/projection.ts`, `memory/index/memory-store.ts`, `memory/search/index-writer.ts`) holding raw mirrors,
-  `unit_quotes`, `ledger_lines`, `decision_lines`/`decision_cards`/`decision_refs` and projected search tables;
+  `unit_quotes`, `ledger_lines`, `owner_request_lines`/`owner_request_cards`/`owner_request_refs` and projected search tables;
   rebuilt by the `index` step, compared equal to the night-by-night build by the gate.
 - `memory/passages.sqlite`: search passages, rebuilt by the `passages` step from his sources.
 - `memory/vectors.sqlite`: search by meaning's vectors; the watcher's embed timer embeds every searched text again.

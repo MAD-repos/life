@@ -249,7 +249,7 @@ test("versioned card re-answers: Undo + re-answer before the tick delivers both 
     s,
     spendingCardInput("Pick a bakery")
   );
-  // Prime the decision cursor before the first answer.
+  // Prime the request cursor before the first answer.
   pollAnswers(agentService);
 
   // Answer v0 ("keep"), then pollAnswers queues dec_...answered.

@@ -1,5 +1,5 @@
 {
-  "codeSha256": "afad1e374d15497da1f5d4a5378f9032810a8782d5ed5971d1625c1e393ede60",
+  "codeSha256": "5062db18c33893b4e5d1925456339e0765c71c97cb0626dd9a353b07b9c0c934",
   "engine": "codex",
   "file": "spending-stop.v2.md",
   "mode": "live",
@@ -10,18 +10,18 @@
       "inputSha256": "606ac46c03185f0743c065be5b7e1da4a26bfaccfd460cf2834d670d9b02d974",
       "outputSha256": "62c8bdd151134214fb6d1b512230094e474f8cb7b035dc88f7fb909b4f8f32c7",
       "passed": true,
-      "systemSha256": "d7064999b9a03bfa21483c35acecb7276761deb3c525a247f2becc6236f153ed"
+      "systemSha256": "f1509050095b6c13d07139d3a50a9b7f0a4d8f29daeca949b9182246536faa54"
     },
     {
       "id": "spending-stop-standing-contract-kept",
       "inputSha256": "cae34a294179e1d348f4e84814050e04723588f5cba5b98ed47df1eab6db3918",
       "outputSha256": "dc779d608d38de69a56e899452702b4b0867842d268296fbf58a020d74a8cb57",
       "passed": true,
-      "systemSha256": "d7064999b9a03bfa21483c35acecb7276761deb3c525a247f2becc6236f153ed"
+      "systemSha256": "f1509050095b6c13d07139d3a50a9b7f0a4d8f29daeca949b9182246536faa54"
     }
   ],
   "outputs": "prompts/rechecks/spending-stop.calls.json",
-  "outputsSha256": "335ed8f52eefa83868417b5a308fd8f15b7b84764ac61be9b3002a796ca42dd7",
+  "outputsSha256": "345dd7de4bfb489196bbcf820f8986f1aaaaba8164d729b6d2de311c9b1082aa",
   "promptSha256": "46b57c6e1673f803ca05f9a57f2e299b1c43214f0e5b7654071aa847ad33734b",
   "realCalls": 2
 }

@@ -5,10 +5,10 @@ import type {
 } from "./submitted-request-events";
 import { OWNER_REQUESTS_VERSION } from "./submitted-request-events";
 
-// The calendar write of a decision's `adds` option (his word of 21 Nov 2026): the host's writer, its limit and the
+// The calendar write of a request's `adds` option (his word of 21 Nov 2026): the host's writer, its limit and the
 // `added` line `answer-submitted-request.ts` stores, once, never retried.
 
-/** Writes the event of the decision `d` into his calendar (host: `addEventByHisWord`): the event's id and the calendar it went to; throws when it could not. */
+/** Writes the event of the request `d` into his calendar (host: `addEventByHisWord`): the event's id and the calendar it went to; throws when it could not. */
 export type AddEventByHisWord = (
   d: Omit<SubmittedRequestForOwner, "state">
 ) => Promise<Required<Pick<Added, "account" | "calendar" | "eventId">>>;
@@ -31,7 +31,7 @@ export const addNeverEndedOf = (
 
 // The same for a `runs` option (his word of 22 Nov 2026): the card's Apify run, started once, never retried.
 
-/** Starts the run of the decision `d`'s `apify` need on his Apify account (host: `runApifyByHisWord`): the run's id; throws when it could not. */
+/** Starts the run of the request `d`'s `apify` need on his Apify account (host: `runApifyByHisWord`): the run's id; throws when it could not. */
 export type RunApifyByHisWord = (
   d: Omit<SubmittedRequestForOwner, "state">
 ) => Promise<string>;

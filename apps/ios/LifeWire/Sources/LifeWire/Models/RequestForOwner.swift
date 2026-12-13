@@ -1,7 +1,7 @@
 import Foundation
 import Wire
 
-/// What a decision is, for counting and for the card's look (`RequestForOwnerGroup`, `core/request-for-owner-group.ts`).
+/// What a request is, for counting and for the card's look (`RequestForOwnerGroup`, `core/request-for-owner-group.ts`).
 public enum RequestForOwnerGroup: String, UnknownTolerant, Sendable {
     case ending, name, voice, fix
     case agentQuestion = "agent question"
@@ -207,7 +207,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
         public let handles: [String]
     }
 
-    /// Who a person check is about, or the chat a decision's draft goes into, as the network shows it (`NetworkIdentity`, `memory/network-identity.ts`).
+    /// Who a person check is about, or the chat a request's draft goes into, as the network shows it (`NetworkIdentity`, `memory/network-identity.ts`).
     public struct NetworkIdentity: Decodable, Sendable, Equatable {
         public struct Newest: Decodable, Sendable, Equatable {
             public let at: Date?
@@ -273,7 +273,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     public let title: String
     public let question: String
     public let asker: String
-    /// The registered agent that asked a decision (its `RegisteredAgent.id`); nil for Life's own decisions, an agent
+    /// The registered agent that asked a request (its `RegisteredAgent.id`); nil for Life's own requests, an agent
     /// asking through its own pairing, or from a Life that predates it.
     public let agent: String?
     public let at: Date?
@@ -288,10 +288,10 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     public let head: Head?
     /// The older draft card into the same chat that this one replaces (his Send withdraws it); nil for most cards.
     public let replaces: String?
-    /// A decision that is a plan card: it gives `plan`, its steps; nil on other kinds, or from a Life that predates
+    /// A request that is a plan card: it gives `plan`, its steps; nil on other kinds, or from a Life that predates
     /// it.
     public let isPlan: Bool?
-    /// A plan card's steps, in order; nil on an older plan card, which shows as any decision.
+    /// A plan card's steps, in order; nil on an older plan card, which shows as any request.
     public let plan: [PlanStep]?
     /// A plan card's one line on what its plan rests on: the source chip that opens `context`.
     public let gathered: Gathered?
@@ -325,7 +325,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     }
 
     /// The steps the card draws, whenever it holds them; a card with no steps (an older plan card too) draws as any
-    /// decision.
+    /// request.
     public var planSteps: [PlanStep] { plan ?? [] }
     /// The names a name check asks about, as they were said: shown in bold in `said`.
     public let about: [String]?
@@ -360,19 +360,19 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     public let icon: String?
     public let subject: String?
     public let ridesOn: RidesOn?
-    /// Who a person check is about, or the chat a decision's draft goes into, as the network shows it; nil for other kinds,
+    /// Who a person check is about, or the chat a request's draft goes into, as the network shows it; nil for other kinds,
     /// when none was found, or from a Life that predates it.
     public let networkIdentity: NetworkIdentity?
     /// A Contacts card's own name and handles; nil for every other kind, or from a Life that predates it.
     public let contactsCard: ContactsCard?
-    /// A decision whose draft goes to someone Life only guesses: that guess, asked beside it. A decision holding one is a RequestForOwner itself, so it is an array.
+    /// A request whose draft goes to someone Life only guesses: that guess, asked beside it. A request holding one is a RequestForOwner itself, so it is an array.
     public let confirm: [Self]?
     /// What he needs in hand to do the step, each drawn as rows (`Need`); nil from a Life that predates it.
     public let needs: [Need]?
     /// Life's outcome when it sees the step done itself (a payment it looks for); nil when it does not.
     public let doneSeen: DoneSeen?
-    /// How Life sees a decision's step done now: `payment`, it looks in his accounts while the card is open; `access`, it
-    /// decisions his Mac for each step; `tap`, only his word; nil on every other kind.
+    /// How Life sees a request's step done now: `payment`, it looks in his accounts while the card is open; `access`, it
+    /// checks his Mac for each step; `tap`, only his word; nil on every other kind.
     public let doneSeenBy: DoneSeenBy?
 
     public enum DoneSeenBy: String, UnknownTolerant, Sendable {
@@ -660,7 +660,7 @@ extension RequestForOwner {
         }
     }
 
-    /// His own words: with the option he picked that takes them (`option`), else a decision's note (no option); a new
+    /// His own words: with the option he picked that takes them (`option`), else a request's note (no option); a new
     /// matter's goal goes with its own option that takes them.
     public func answer(words: String, option: String? = nil) -> AnswerRequest? {
         let picked = options.first { $0.takes == .note && (group == .agentQuestion ? $0.id == option : true) }
@@ -671,7 +671,7 @@ extension RequestForOwner {
             ? AnswerRequest(ref: ref, options: [], note: words, cardVersion: cardVersion) : nil
     }
 
-    /// Whether "Something else" is offered: an agent reads a decision's own words; Life's own decisions take only their
+    /// Whether "Something else" is offered: an agent reads a request's own words; Life's own requests take only their
     /// options.
     public var takesOwnWords: Bool { group == .agentQuestion }
 
@@ -744,7 +744,7 @@ extension String {
 }
 
 /// An answer icon: each key Life sends (`ANSWER_ICONS`, `apps/server/src/records/answer-icon.ts`: `LifesEnumsTests`
-/// decisions), with its SF Symbol; `agent` is the asking agent's mark, drawn by the app. A key this build doesn't know
+/// requests), with its SF Symbol; `agent` is the asking agent's mark, drawn by the app. A key this build doesn't know
 /// draws nothing.
 public enum AnswerIcon: String, UnknownTolerant, Sendable {
     case send, done, agent, start, no, later, drop, open, person, people, organization, link, hide, date, place

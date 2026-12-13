@@ -27,7 +27,7 @@ export const Option = z
     /** Its icon, the asker's pick (`answerIconOf` draws Life's own on the options Life acts on). */
     icon: AnswerIcon.optional(),
     /** Never under `life.`: the phone keeps those ids for its own pills (Skip, Done, a guess's Yes), so a tap on one of
-     * Life's options is never taken for them (`DecisionNotification.Pill`, Kit). */
+     * Life's options is never taken for them (`OwnerRequestNotification.Pill`, Kit). */
     id: z
       .string()
       .min(1)
@@ -188,7 +188,7 @@ export const Withdrawal = z
   .object({
     agent: Ask.shape.agent,
     why: z.string().min(1).max(300),
-    withdraw: z.string().describe("A decision id you asked, to withdraw it"),
+    withdraw: z.string().describe("A request id you asked, to withdraw it"),
   })
   .strict();
 /** The holder's keep: the card waiting on its own (`draft.contested`) waits until its own settles, and its asker hears `why`. */

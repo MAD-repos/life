@@ -85,9 +85,9 @@ import { isOnMatter, readOpenSubmittedRequests } from "./submitted-requests";
 import { voiceConfirmationsOf } from "./voice-owner-requests";
 
 // The checks: everything waiting on his word, in one shape, with no limit: a guess of Life's his word would settle,
-// shown with its evidence while something rides on it (Life uses its guess meanwhile), a decision an agent asks, or a
+// shown with its evidence while something rides on it (Life uses its guess meanwhile), a request an agent asks, or a
 // new matter Life offers an agent for. Derived when read, never stored: his answer (`answerRequestForOwner`) goes to its kind's own
-// store: a correction, a fact-check answer, the decision's answer, the voice server's naming queue, or the agent service (a Start).
+// store: a correction, a fact-check answer, the request's answer, the voice server's naming queue, or the agent service (a Start).
 
 /** Each kind of check, from what is stored. A new kind (a voice, a tie, an appointment, a line with a doubt of its own) is one more entry. */
 const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
@@ -216,7 +216,7 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
         ? {}
         : { versionAct: { budgetMonthly: f.budgetMonthly } }),
     })),
-  /** Each new matter offer (`newMatterOffersOf`). No deadline: it never outranks an agent's decision; on silence nothing starts and it leaves after its last day. */
+  /** Each new matter offer (`newMatterOffersOf`). No deadline: it never outranks an agent's request; on silence nothing starts and it leaves after its last day. */
   "new matter": (c) =>
     c.matters.flatMap((v) => {
       const [first] = v.steps;
@@ -372,11 +372,11 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
   "your move": (c) => ownerStepRequestsOf(c, c.offered),
 };
 
-/** The subjects (`requestSubjectOf`) of Life's own questions he said are not worth asking (`decision-dismissed`): never asked again, a voice group's after a new recording too. */
+/** The subjects (`requestSubjectOf`) of Life's own questions he said are not worth asking (`owner-request-dismissed`): never asked again, a voice group's after a new recording too. */
 const readDismissedChecks = () =>
   new Set(
     readCorrections().flatMap((c) =>
-      c.kind === "decision-dismissed" ? [requestSubjectOf(c.ref)] : []
+      c.kind === "owner-request-dismissed" ? [requestSubjectOf(c.ref)] : []
     )
   );
 

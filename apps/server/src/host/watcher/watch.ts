@@ -88,7 +88,7 @@ export function afterPoll(
 const TODAY_EVERY = 5 * MIN;
 /** A burst of messages archived builds today's units once. */
 const TODAY_SETTLE_MS = 5000;
-/** How soon a new decision line runs the card push: its appends come in bursts. */
+/** How soon a new request line runs the card push: its appends come in bursts. */
 const OWNER_REQUESTS_SETTLE_MS = 200;
 /**
  * How often the draft cards he answered in their chat himself are looked for without news (iMessage and Apple Mail,
@@ -226,7 +226,7 @@ export async function watch(
   }
   const timers = WATCH_JOBS.map((job) => setInterval(job.run, job.every));
   const stops = [
-    // A new decision pushes at once, and so does his correction that settles a card (a guessed person named): its removal
+    // A new request pushes at once, and so does his correction that settles a card (a guessed person named): its removal
     // reaches his phone at once. The minute look also opens a card waiting past `CONTEST_WAIT`, which writes no line.
     onFileChange({
       debounceMs: OWNER_REQUESTS_SETTLE_MS,

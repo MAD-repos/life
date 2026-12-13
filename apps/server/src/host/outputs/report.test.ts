@@ -293,7 +293,7 @@ test("Waiting on you comes first with every open request; the Checks section hol
   expect(successReport("2026-10-15", 1000, n).text).not.toContain(
     "Waiting on you"
   );
-  const decision = (i: number): RequestForOwner => ({
+  const ownerRequest = (i: number): RequestForOwner => ({
     about: [],
     asker: "planner",
     at: "2026-10-15T08:00:00.000Z",
@@ -329,7 +329,7 @@ test("Waiting on you comes first with every open request; the Checks section hol
   });
   n.birthdays = [{ name: "Ana", relation: "17 Oct" }];
   n.requestsForOwner = [
-    ...Array.from({ length: 9 }, (_, i) => decision(i)),
+    ...Array.from({ length: 9 }, (_, i) => ownerRequest(i)),
     check("Life thinks this is Zed, a plumber (80% sure)", {
       matterIds: [],
       matters: 0,

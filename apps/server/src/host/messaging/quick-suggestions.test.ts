@@ -298,7 +298,7 @@ const syncDeps = (more: Partial<SuggestionSyncDeps> = {}) => {
   pushFiles += 1;
   const timers: Timer[] = [];
   const pushed: Push[] = [];
-  let onDecisions: () => void = () => undefined;
+  let onOwnerRequests: () => void = () => undefined;
   const d: SuggestionSyncDeps = {
     ...deps(),
     isBadMoment: () => Promise.resolve(false),
@@ -309,8 +309,8 @@ const syncDeps = (more: Partial<SuggestionSyncDeps> = {}) => {
         t.stopped = true;
       };
     },
-    onDecisions: (fn) => {
-      onDecisions = fn;
+    onOwnerRequests: (fn) => {
+      onOwnerRequests = fn;
       return () => undefined;
     },
     push: (p) => {
@@ -335,7 +335,7 @@ const syncDeps = (more: Partial<SuggestionSyncDeps> = {}) => {
     Object.values(readSuggestionPushes(d.pushes)).map((p) => p.chat);
   return {
     d,
-    requestsForOwner: () => onDecisions(),
+    requestsForOwner: () => onOwnerRequests(),
     fire,
     made,
     pushed,
@@ -492,7 +492,7 @@ test("stale-suggestion-push-removed: a newer message, or his own reply, takes th
       { kind: "requestsForOwner.removed", removed: [PUSH_M2] },
     ]);
     // The phone decodes it as it does a card's removal: the same payload, a suggestion's pushId in it.
-    expectWire("push_decisions_removed_suggestion", {
+    expectWire("push_owner_requests_removed_suggestion", {
       ...s.pushed[1],
       // A pushId is keyed per Mac: steady in the fixture.
       removed: ["0123456789abcdef"],

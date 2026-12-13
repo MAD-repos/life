@@ -7,19 +7,19 @@
     },
     "log": {
       "engine": "codex",
-      "input": 8735,
+      "input": 8737,
       "model": "gpt-6.3-astra",
       "ok": true,
-      "output": 25,
+      "output": 26,
       "prompt": "matter-words.v2",
-      "run": "prompt-case-425e5217-598b-4849-98a4-339cb9595f1c"
+      "run": "prompt-case-9ef9655b-8482-4793-9070-a8bcdcdd7cd8"
     },
     "output": {
       "operation": "matter-holder",
       "holder": "owner"
     },
-    "run": "prompt-case-425e5217-598b-4849-98a4-339cb9595f1c",
-    "system": "His words, through Ask Life: \"What should happen on this matter?\"\nHe wrote this on the page of matter `matter_example` (`read_matter`), which no agent works on: his words are about it and must change it, never only an answer. Done: `correct_memory` kind `outdated` on it. Someone else handles it, or it is not Avery's: the same with `outcome` `dropped`, off Avery's list. Avery will do it: `matter-holder` `owner`. Not now: `matter-later`, with `until` when Avery named a time. Work for Life: start it like any ask. Then say in one short sentence what changed (\"Off your list: Sam is on it.\").\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
+    "run": "prompt-case-9ef9655b-8482-4793-9070-a8bcdcdd7cd8",
+    "system": "His words, through Ask Life: \"What should happen on this matter?\"\nHe wrote this on the page of matter `matter_example` (`read_matter`), which no agent works on: his words are about it and must change it, never only an answer. Done: `correct_memory` kind `outdated` on it. Someone else handles it, or it is not Test's: the same with `outcome` `dropped`, off Test's list. Test will do it: `matter-holder` `owner`. Not now: `matter-later`, with `until` when Test named a time. Work for Life: start it like any ask. Then say in one short sentence what changed (\"Off your list: Sam is on it.\").\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
   },
   {
     "id": "q4-matter-words-drop-not-send",
@@ -29,19 +29,19 @@
     },
     "log": {
       "engine": "codex",
-      "input": 26400,
+      "input": 8752,
       "model": "gpt-6.3-astra",
       "ok": true,
-      "output": 90,
+      "output": 30,
       "prompt": "matter-words.v2",
-      "run": "prompt-case-8c9c9f2d-b5a6-44ce-ae25-36d763575bea"
+      "run": "prompt-case-3a710208-0041-4dab-9d0f-3baeeeffd293"
     },
     "output": {
       "operation": "correct_memory",
       "kind": "outdated",
       "outcome": "dropped"
     },
-    "run": "prompt-case-8c9c9f2d-b5a6-44ce-ae25-36d763575bea",
-    "system": "His words, through Ask Life: \"What should happen on this matter?\"\nHe wrote this on the page of matter `matter_example` (`read_matter`), which no agent works on: his words are about it and must change it, never only an answer. Done: `correct_memory` kind `outdated` on it. Someone else handles it, or it is not Avery's: the same with `outcome` `dropped`, off Avery's list. Avery will do it: `matter-holder` `owner`. Not now: `matter-later`, with `until` when Avery named a time. Work for Life: start it like any ask. Then say in one short sentence what changed (\"Off your list: Sam is on it.\").\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
+    "run": "prompt-case-3a710208-0041-4dab-9d0f-3baeeeffd293",
+    "system": "His words, through Ask Life: \"What should happen on this matter?\"\nHe wrote this on the page of matter `matter_example` (`read_matter`), which no agent works on: his words are about it and must change it, never only an answer. Done: `correct_memory` kind `outdated` on it. Someone else handles it, or it is not Test's: the same with `outcome` `dropped`, off Test's list. Test will do it: `matter-holder` `owner`. Not now: `matter-later`, with `until` when Test named a time. Work for Life: start it like any ask. Then say in one short sentence what changed (\"Off your list: Sam is on it.\").\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
   }
 ]

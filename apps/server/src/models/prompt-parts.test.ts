@@ -59,7 +59,7 @@ test("with every part on, each prompt keeps its own name", () => {
 
 /** Agents' standing texts (`briefText`): no owner rule; the two whole briefs open with their own line of who {{owner}} is. */
 const BRIEFS = new Set([
-  "event-revision-asked.v2",
+  "event-revision-asked.v3",
   "event-message.v2",
   "connector-instructions.v3",
   "ask-qr-page.v3",
@@ -68,19 +68,19 @@ const BRIEFS = new Set([
   "ask-access-page.v3",
   "answer-first.v2",
   "ask-pages.v5",
-  "decision-rules.v2",
-  "decision-self-check.v2",
+  "owner-request-rules.v1",
+  "owner-request-self-check.v1",
   "matter-words.v2",
   "caretaker-brief.v2",
   "caretaker-first-turn.v1",
-  "agent-service-brief.v1",
+  "agent-service-brief.v2",
   "first-turn.v4",
   "life-voice.v1",
   "life-work-opening.v2",
   "move-lines.v1",
   "main-session-carried.v1",
   "main-session-steer.v1",
-  "main-session.v4",
+  "main-session.v5",
   "setup-interview.v3",
   "spending-stop.v2",
   "spending-stop-waiting.v2",
@@ -322,7 +322,7 @@ test("extract-3-pledge-not-promise: the facts prompt keeps a pledge about his be
 });
 
 test("an agent service brief starts with who {{owner}} is and names him, filled", () => {
-  const brief = briefText("main-session.v4", [], {
+  const brief = briefText("main-session.v5", [], {
     answerFirst: "",
     blockGuide: "",
     designHelper: "",

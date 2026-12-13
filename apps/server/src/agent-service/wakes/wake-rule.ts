@@ -275,7 +275,7 @@ export function nextWakeOf(
       cause: "retry",
     };
   }
-  // His answer to its decision, its lapse or its withdrawal, a card's contest (`draft.contested`, 10 minutes to act) and
+  // His answer to its request, its lapse or its withdrawal, a card's contest (`draft.contested`, 10 minutes to act) and
   // his spoken ask, and the main session's question (its own cause): each wakes the agent at once.
   // His answer first; an event on what he said to handle directly is at once too, as an event (`causeOf`).
   const answer =

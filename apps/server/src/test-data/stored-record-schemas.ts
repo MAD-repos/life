@@ -5,7 +5,7 @@ import { WakePointer } from "../core/replay-wake";
 import { StyleWant } from "../memory/communication-styles/style-wants";
 import { ComplaintRow } from "../memory/ledger/complaint-record";
 import { OwnerInstruction } from "../memory/ledger/instructions";
-import { SubmittedRequestEvent as DecisionLine } from "../memory/owner-requests/submitted-request-events";
+import { SubmittedRequestEvent as OwnerRequestLine } from "../memory/owner-requests/submitted-request-events";
 import { Appointments } from "../records/appointment";
 import { AppointmentEvent } from "../records/appointment-event";
 import { AreasFile } from "../records/areas";
@@ -101,8 +101,8 @@ export const ROWS: Row[] = [
     "sample"
   ),
   row(
-    "DecisionLine",
-    DecisionLine,
+    "OwnerRequestLine",
+    OwnerRequestLine,
     {
       at: AT,
       id: "dec_0123456789ab",

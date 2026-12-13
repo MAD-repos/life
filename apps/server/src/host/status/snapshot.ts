@@ -313,7 +313,7 @@ function outputCards(r: Reads): Card[] {
         : { tone: "bad", word: "unreadable" }),
       group: "outputs",
       headline: left.ok ? `${left.value} to answer` : clip(left.error, 200),
-      id: "decision",
+      id: "fact-checks",
       name: "Fact checks",
     },
   ];

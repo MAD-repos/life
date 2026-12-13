@@ -91,7 +91,7 @@ test("a guessed person: that's right confirms it by one name, someone else folds
       person: guess.ref,
     },
     { from: guess.ref, kind: "same-person", to: "person:kit" },
-    { kind: "decision-dismissed", ref: guess.ref },
+    { kind: "owner-request-dismissed", ref: guess.ref },
   ]);
 });
 
@@ -276,8 +276,8 @@ test("dont-care-one-question: I don't care on a name or a guess dismisses that q
   await answerRequest(name, { options: ["not-relevant"] });
   await answerRequest(guess, { options: ["not-relevant"] });
   expect(said()).toEqual([
-    { kind: "decision-dismissed", ref: name.ref },
-    { kind: "decision-dismissed", ref: guess.ref },
+    { kind: "owner-request-dismissed", ref: name.ref },
+    { kind: "owner-request-dismissed", ref: guess.ref },
   ]);
 });
 
@@ -328,7 +328,7 @@ test("one option offered by the request; an unknown option or a second option is
   expect(said()).toEqual([]);
 });
 
-test("a decision goes to answerSubmittedRequest", async () => {
+test("a request goes to answerSubmittedRequest", async () => {
   rmSync(OWNER_REQUESTS, { force: true });
   const { id } = await submitOwnerRequest("planner", {
     context: "A made-up reason to ask.",
@@ -703,7 +703,7 @@ test("your move: Mark step done ends its matter through host, Not now is his Lat
       answerRequest({ ...move, options: [{ id: "done" }] } as never, {
         options: ["start"],
       })
-    ).rejects.toThrow("while the decision offers it");
+    ).rejects.toThrow("while the request offers it");
   } finally {
     book.mockRestore();
     people.mockRestore();

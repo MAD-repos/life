@@ -105,22 +105,22 @@ test("Not now with no time of its own defers the matter (no lapse brings it back
   expect(laterUntilOf(mine.ref)).toBeUndefined();
   expect(readMatterById("matter_000000000093")?.snoozedUntil).toBeUndefined();
   expect(await liftLaterOf(mine.ref)).toBeUndefined();
-  // A decision's Later holds its matter too: its Undo lifts the matter its `deferred` line named, not its ref.
+  // A request's Later holds its matter too: its Undo lifts the matter its `deferred` line named, not its ref.
   seedMatterEvents([matter("matter_000000000094")]);
-  const decision = {
+  const ownerRequest = {
     ...moveOf("matter_000000000094"),
     group: "agent question",
     kind: "agent question",
     ref: "dec_000000000094",
   } as unknown as InboxRequestForOwner;
   await answerRequestForOwner(
-    decision,
+    ownerRequest,
     { options: ["later"], until: his },
     "session"
   );
   expect(readMatterById("matter_000000000094")?.snoozedUntil).toBe(his);
   expect(said().at(-1)).toMatchObject({ matter: "matter_000000000094" });
-  await liftLaterOf(decision.ref);
+  await liftLaterOf(ownerRequest.ref);
   expect(readMatterById("matter_000000000094")?.snoozedUntil).toBeUndefined();
 });
 
@@ -130,14 +130,14 @@ test("later-undo-folded-matter: Undo of a Later on a matter folded since lifts t
     matter("matter_000000000096"),
   ]);
   const his = new Date(clock().getTime() + 3_600_000).toISOString();
-  const decision = {
+  const ownerRequest = {
     ...moveOf("matter_000000000095"),
     group: "agent question",
     kind: "agent question",
     ref: "dec_000000000095",
   } as unknown as InboxRequestForOwner;
   await answerRequestForOwner(
-    decision,
+    ownerRequest,
     { options: ["later"], until: his },
     "session"
   );
@@ -149,7 +149,7 @@ test("later-undo-folded-matter: Undo of a Later on a matter folded since lifts t
     matterId: "matter_000000000095",
   });
   recordMatterControl("matter_000000000096", { kind: "snooze", until: his });
-  await liftLaterOf(decision.ref);
+  await liftLaterOf(ownerRequest.ref);
   expect(readMatterById("matter_000000000096")?.snoozedUntil).toBeUndefined();
 });
 

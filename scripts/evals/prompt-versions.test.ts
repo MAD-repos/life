@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "@life/server/src/core/paths";
@@ -22,8 +23,21 @@ const filesNow = () =>
     text: readFileSync(join(LIFE_CODE_DIR, "prompts", file), "utf8"),
   }));
 
-test("every prompt file is frozen by its digest, with its re-check recorded", () => {
+test("every prompt file is frozen by its digest, with its re-check recorded", async (): Promise<void> => {
   expect(versionProblemsOf(filesNow(), readPromptVersions())).toEqual([]);
+  const folder = join(LIFE_CODE_DIR, "prompts/rechecks");
+  const examples = (await readdir(folder)).filter((file) =>
+    file.endsWith(".calls.json")
+  );
+  await Promise.all(
+    examples.map(async (name: string): Promise<void> => {
+      const receipt = await readFile(join(folder, name), "utf8");
+      expect([
+        name,
+        receipt.includes("/Users/") || receipt.includes("/home/"),
+      ]).toStrictEqual([name, false]);
+    })
+  );
 });
 
 test("stage coverage has no exemption: every family has one suite and two distinct named cases", () => {

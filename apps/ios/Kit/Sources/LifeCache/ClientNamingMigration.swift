@@ -16,12 +16,12 @@ public enum ClientNamingMigration {
         static let deskActor: String = "desk"
         static let deskSettingKey: String = "desk"
         static let deskSettingPrefix: String = "desk."
-        static let decisionKey: String = "decision"
-        static let decisionKind: String = "decision"
-        static let decisionNewKind: String = "decision.new"
-        static let decisionLifeKey: String = "decisionLife"
-        static let decisionClientKey: String = "decisionClient"
-        static let decisionThread: String = "life-decisions"
+        static let requestKey: String = "decision"
+        static let requestKind: String = "decision"
+        static let requestNewKind: String = "decision.new"
+        static let requestLifeKey: String = "decisionLife"
+        static let requestClientKey: String = "decisionClient"
+        static let requestThread: String = "life-decisions"
         static let networkReachOK: String = "ok"
     }
 
@@ -118,21 +118,21 @@ public enum ClientNamingMigration {
         guard delivered < cutover else { return info }
         var next: [AnyHashable: Any] = info
         for (old, current) in [
-            (PreviousKeys.decisionLifeKey, OwnerRequestNotification.lifeKey),
-            (PreviousKeys.decisionClientKey, OwnerRequestNotification.pairingKey),
-            (PreviousKeys.decisionKey, OwnerRequestNotification.userInfoKey),
+            (PreviousKeys.requestLifeKey, OwnerRequestNotification.lifeKey),
+            (PreviousKeys.requestClientKey, OwnerRequestNotification.pairingKey),
+            (PreviousKeys.requestKey, OwnerRequestNotification.userInfoKey),
         ] {
             guard let value = next.removeValue(forKey: old) else { continue }
             guard next[current] == nil else { throw CocoaError(.coderInvalidValue) }
-            if old != PreviousKeys.decisionKey { next[current] = value }
+            if old != PreviousKeys.requestKey { next[current] = value }
         }
-        if next["kind"] as? String == PreviousKeys.decisionNewKind { next["kind"] = Canonical.requestForOwnerNewKind }
+        if next["kind"] as? String == PreviousKeys.requestNewKind { next["kind"] = Canonical.requestForOwnerNewKind }
         return next
     }
 
     /// Maps a legacy thread identifier (`life-decisions`) to its canonical value (`life-requests-for-owner`).
     public static func convertedThreadIdentifier(_ threadIdentifier: String) -> String {
-        threadIdentifier == PreviousKeys.decisionThread ? Canonical.requestForOwnerThread : threadIdentifier
+        threadIdentifier == PreviousKeys.requestThread ? Canonical.requestForOwnerThread : threadIdentifier
     }
 
     /// Converts a persisted `LifeThread.Kept` JSON string; returns `nil` when unchanged or malformed.
@@ -224,7 +224,7 @@ public enum ClientNamingMigration {
     }
 
     private static func migrateAskItem(_ item: inout [String: Any]) -> Bool {
-        let prior: Any? = item.removeValue(forKey: PreviousKeys.decisionKey)
+        let prior: Any? = item.removeValue(forKey: PreviousKeys.requestKey)
         let key: String = Canonical.requestForOwnerKey
         if item[key] == nil { item[key] = prior }
         if var card = item[key] as? [String: Any], migrateRequestForOwnerObject(&card) {
@@ -242,7 +242,7 @@ public enum ClientNamingMigration {
         }
         if var links = object["lifeLinks"] as? [[String: Any]] {
             var linksChanged: Bool = false
-            for index in links.indices where links[index]["kind"] as? String == PreviousKeys.decisionKind {
+            for index in links.indices where links[index]["kind"] as? String == PreviousKeys.requestKind {
                 links[index]["kind"] = Canonical.requestForOwnerKind
                 linksChanged = true
             }

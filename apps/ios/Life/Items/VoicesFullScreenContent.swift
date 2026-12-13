@@ -24,25 +24,25 @@ struct VoicesFullScreenContent: View {
 
     var body: some View {
         Group {
-            if let decision = current {
+            if let ownerRequest = current {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
                     VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                         Text("Who is this?")
                             .font(.header)
                             .foregroundStyle(Palette.fg)
-                        Text(heard(decision))
+                        Text(heard(ownerRequest))
                             .font(.line)
                             .foregroundStyle(Palette.muted)
                     }
 
-                    if let last = life.cards.namedVoice, last.ref != decision.ref { lastLine(last) }
+                    if let last = life.cards.namedVoice, last.ref != ownerRequest.ref { lastLine(last) }
                     if hasHeld { heldLine }
-                    if !decision.clips.isEmpty { moment(decision) }
+                    if !ownerRequest.clips.isEmpty { moment(ownerRequest) }
 
-                    let isNaming = life.cards.naming == decision.ref
+                    let isNaming = life.cards.naming == ownerRequest.ref
                     if !isNaming,
-                        let why = suggestion(decision).flatMap({ guess in
-                            decision.voiceGuesses?.first { $0.person.ref == guess.ref }?.why
+                        let why = suggestion(ownerRequest).flatMap({ guess in
+                            ownerRequest.voiceGuesses?.first { $0.person.ref == guess.ref }?.why
                         })
                     {
                         Text(why)
@@ -51,9 +51,9 @@ struct VoicesFullScreenContent: View {
                     }
 
                     if isNaming {
-                        naming(decision)
+                        naming(ownerRequest)
                     } else {
-                        answers(decision)
+                        answers(ownerRequest)
                     }
                     // His last tap that did not go through, until he taps again.
                     if case .failed(let failure, _) = action {
@@ -61,23 +61,23 @@ struct VoicesFullScreenContent: View {
                             .font(.line)
                             .foregroundStyle(Palette.flag)
                             .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier(AID.askFailure(decision.ref))
+                            .accessibilityIdentifier(AID.askFailure(ownerRequest.ref))
                     }
                 }
                 .allowsHitTesting(!isRunning)
                 .motion(Motion.standard, value: life.cards.naming)
-                .motion(Motion.standard, value: decision.ref)
-                .onChange(of: decision.ref) { previous, _ in
+                .motion(Motion.standard, value: ownerRequest.ref)
+                .onChange(of: ownerRequest.ref) { previous, _ in
                     clip = 0
                     if life.cards.naming == previous { life.cards.naming = nil }
                     tapped = nil
                 }
                 // A name picked or typed (the list, or Ask Life's Send) leaves the people: the pill that opened them spins.
                 .onChange(of: life.cards.naming) { previous, current in
-                    if previous == decision.ref, current == nil { tapped = namingPill(decision) }
+                    if previous == ownerRequest.ref, current == nil { tapped = namingPill(ownerRequest) }
                 }
                 .onDisappear {
-                    if life.cards.naming == decision.ref { life.cards.naming = nil }
+                    if life.cards.naming == ownerRequest.ref { life.cards.naming = nil }
                 }
             } else {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.l) {

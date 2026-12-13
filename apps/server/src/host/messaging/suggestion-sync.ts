@@ -60,7 +60,7 @@ export interface SuggestionSyncDeps extends SuggestionDeps {
   /** Runs `fn` in `ms`; returns its cancel. */
   later: (ms: number, fn: () => void) => () => void;
   /** Runs `fn` on each change of the owner request log; returns its stop. */
-  onDecisions: (fn: () => void) => () => void;
+  onOwnerRequests: (fn: () => void) => () => void;
   /** Sends one push to his phone (`notifyPhone`); whether the voice server took it. */
   push: (p: Push) => Promise<boolean>;
   /** The suggestion pushes file (`SUGGESTION_PUSHES`). */
@@ -237,7 +237,7 @@ export function startQuickSuggestions(deps: SuggestionSyncDeps) {
       });
     }
   };
-  const stopDecisions = deps.onDecisions(blocked);
+  const stopOwnerRequests = deps.onOwnerRequests(blocked);
   let stopSweep: () => void = () => undefined;
   const sweep = () => {
     sweepSuggestions(deps.now(), deps.dir, deps.pushes).catch(failed);
@@ -252,7 +252,7 @@ export function startQuickSuggestions(deps: SuggestionSyncDeps) {
       }
     },
     stop: () => {
-      stopDecisions();
+      stopOwnerRequests();
       stopSweep();
       stopHeld();
       for (const t of timers.values()) {
@@ -374,7 +374,7 @@ export const suggestionSyncDepsNow = (): SuggestionSyncDeps => ({
     const t = setTimeout(fn, ms);
     return () => clearTimeout(t);
   },
-  onDecisions: (fn) =>
+  onOwnerRequests: (fn) =>
     onFileChange({
       ...fileAt(OWNER_REQUESTS),
       debounceMs: 200,

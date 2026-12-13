@@ -128,19 +128,19 @@ struct MatterFullScreenView: View {
     }
 
     @ViewBuilder private func matterBody(_ matter: Matter) -> some View {
-        let draftDecision = matter.requestsForOwner.first { $0.draft != nil }
-        let remainingDecisions = matter.requestsForOwner.filter { $0.ref != draftDecision?.ref }
+        let draftRequest = matter.requestsForOwner.first { $0.draft != nil }
+        let remainingRequests = matter.requestsForOwner.filter { $0.ref != draftRequest?.ref }
 
         matterHeader(matter)
 
         // 3. Current Draft (if one is waiting)
-        if let draftDecision, let draft = DraftBlock(requestForOwner: draftDecision, isBoxed: false) {
+        if let draftRequest, let draft = DraftBlock(requestForOwner: draftRequest, isBoxed: false) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                 HStack {
                     MatterSectionHeading("Current draft")
                     Spacer(minLength: 0)
                     QuietChip("Review & edit") {
-                        door?.open(.ask(.ref(draftDecision.ref)), zoomFrom: zoomID(zoomScope)) {
+                        door?.open(.ask(.ref(draftRequest.ref)), zoomFrom: zoomID(zoomScope)) {
                             refreshMatter()
                         }
                     }
@@ -151,11 +151,11 @@ struct MatterFullScreenView: View {
         }
 
         // 4. Other open requests for the owner on this matter
-        if !remainingDecisions.isEmpty {
+        if !remainingRequests.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 MatterSectionHeading("Waiting on you")
                 CardList(
-                    rows: CardRow.rows(of: remainingDecisions.map(\.ref), ask: life.cards.askOnAMatter),
+                    rows: CardRow.rows(of: remainingRequests.map(\.ref), ask: life.cards.askOnAMatter),
                     isOnTheirMatter: true)
             }
         }

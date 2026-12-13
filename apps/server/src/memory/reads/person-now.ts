@@ -30,7 +30,7 @@ import { unitLines } from "../units/unit-lines";
 export type MatterRowNow = MatterRow & {
   agent?: string;
   deepLink?: string;
-  nowDecisions: number;
+  pendingOwnerRequestCount: number;
   needsYou: boolean;
 };
 

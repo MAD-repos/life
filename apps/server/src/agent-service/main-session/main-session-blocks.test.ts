@@ -197,7 +197,7 @@ test("an items block citing an open ask by its inbox ref is drawn; one citing an
   }
 });
 
-// items-card-refs: "what's waiting on me?" drew no list: each card's ref was refused as a decision no read fetches.
+// items-card-refs: "what's waiting on me?" drew no list: each card's ref was refused as a request no read fetches.
 test("items-card-refs: an items block citing open cards by their inbox ref is drawn; a card not open is dropped", async () => {
   const open = threadHolding([
     { ref: "dec_0a0a0a0a0a0a" },

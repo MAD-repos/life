@@ -24,7 +24,7 @@ describe("chat-preview-surrogate-pair", () => {
       chatFoldReader({
         cards: () => [],
         chatPictures: () => ({}),
-        decisionsStamp: () => "d0",
+        ownerRequestsStamp: () => "d0",
         deletions: () => NO_DELETIONS,
         fileTexts: () => new Map(),
         handlePictures: () => ({}),

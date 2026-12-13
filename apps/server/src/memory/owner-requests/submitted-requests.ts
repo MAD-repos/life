@@ -126,7 +126,7 @@ const keptQuestions = new Map<
 >();
 
 /**
- * Every decision with where it stands at `now`: open (past its deadline too: his until he answers), waiting (on another
+ * Every request with where it stands at `now`: open (past its deadline too: his until he answers), waiting (on another
  * card holding its chat), answered, seen (Life saw its step done, no answer of his), lapsed (a newer card took its place
  * past its deadline: `supersededBy`) or withdrawn. His typed cards (`isOwnerComposedMessage`: his phone's composer) are left out
  * unless `includeOwnerComposedMessages`: only the readers of what is true of a chat or a record take them (chats-tab spec §5.1, the
@@ -222,7 +222,7 @@ export const readSubmittedRequestsByIds = (
 ): SubmittedRequestForOwner[] =>
   settleSeedsOf(ids, now, includeOwnerComposedMessages).settled;
 
-/** Single decision card by required `id`, with full cross-card settlement parity (lapsed, waiting, merged, send-ahead). */
+/** Single request card by required `id`, with full cross-card settlement parity (lapsed, waiting, merged, send-ahead). */
 export function readSubmittedRequestById(
   id: string,
   now = clock(),
@@ -278,7 +278,7 @@ export function readOpenSubmittedRequestsWithClosure(
   return { all, open: all.filter((d) => d.state === "open") };
 }
 
-/** Currently open request cards (`state === "open"`), loaded via `decision_cards` open index + closed cross-card neighborhood. */
+/** Currently open request cards (`state === "open"`), loaded via `owner_request_cards` open index + closed cross-card neighborhood. */
 export function readOpenSubmittedRequests(
   now = clock(),
   opts: { includeOwnerComposedMessages?: boolean } = {}
@@ -404,7 +404,7 @@ export function readOpenSubmittedRequest(
     (x) => x.id === id
   );
   if (!d) {
-    throw notDone(`no decision ${id}.`);
+    throw notDone(`no request ${id}.`);
   }
   if (d.supersededBy) {
     throw noLongerOpen(`${id} was replaced by ${d.supersededBy}.`);
@@ -417,6 +417,6 @@ export function readOpenSubmittedRequest(
   return d;
 }
 
-/** Whether a decision's subject is a matter step (else a project, an area or none). */
+/** Whether a request's subject is a matter step (else a project, an area or none). */
 export const isOnMatter = (subject?: string): subject is string =>
   subject !== undefined && !PROJECT_OR_AREA.test(subject);

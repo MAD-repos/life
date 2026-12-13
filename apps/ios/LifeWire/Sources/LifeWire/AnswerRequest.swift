@@ -7,7 +7,7 @@ public enum RatingMark: String, UnknownTolerant, Encodable, Sendable {
     case unknown
 }
 
-/// His answer to one decision (`answer_request_for_owner`'s arguments).
+/// His answer to one request (`answer_request_for_owner`'s arguments).
 public struct AnswerRequest: Codable, Sendable, Equatable {
     public var ref: String
     public var options: [String]

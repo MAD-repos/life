@@ -6,7 +6,7 @@ import SwiftUI
 struct AskHeader: View {
     let requestForOwner: RequestForOwner?
     /// The card as last open, once Life's read no longer holds it.
-    let keptDecision: RequestForOwner?
+    let keptRequest: RequestForOwner?
     let look: AskLook?
     let title: String
     let state: ItemState
@@ -21,9 +21,9 @@ struct AskHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
             // Easy one-tap jump from any Ask into its full-screen Matter view.
-            if let matterId = requestForOwner?.matterID ?? keptDecision?.matterID {
+            if let matterId = requestForOwner?.matterID ?? keptRequest?.matterID {
                 let matterName =
-                    requestForOwner?.shownMatter?.name ?? keptDecision?.shownMatter?.name ?? GlanceCopy.matter
+                    requestForOwner?.shownMatter?.name ?? keptRequest?.shownMatter?.name ?? GlanceCopy.matter
                 MatterBreadcrumbLink(title: matterName) {
                     door?.open(
                         .matter(
