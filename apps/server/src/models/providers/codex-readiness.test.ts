@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { askCodexWith, readCodexReadiness } from "./codex";
+import { askCodexWith, readCodexReadiness, signInCodex } from "./codex";
 import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
 import type { CodexReadiness, CodexVerificationReport } from "./codex-verify";
 import { verifyCodexBinary } from "./codex-verify";
@@ -305,6 +305,126 @@ describe("codex verified readiness: transient launch failure recovery", (): void
           verified: false,
         });
         expect(readiness.message).not.toContain("Update @openai/codex");
+      }
+    );
+  });
+});
+
+const runUncreatedHomeCases = async (
+  dir: string
+): Promise<[CodexReadiness, CodexReadiness, CodexReadiness]> => {
+  const missingHomeBin = join(dir, "missing-home-codex.sh");
+  const incompatibleBin = join(dir, "exit-2-codex.sh");
+  await Promise.all([
+    writeFile(
+      missingHomeBin,
+      '#!/bin/sh\necho "Error: CODEX_HOME points to \\"$CODEX_HOME\\", but that path does not exist" >&2\nexit 1\n'
+    ),
+    writeFile(
+      incompatibleBin,
+      '#!/bin/sh\necho "error: unexpected argument login" >&2\nexit 2\n'
+    ),
+  ]);
+  await Promise.all([
+    chmod(missingHomeBin, PRIVATE_DIR_MODE),
+    chmod(incompatibleBin, PRIVATE_DIR_MODE),
+  ]);
+  const uncreatedHome = join(dir, "never-created-home");
+  const probeAt = (binPath: string): Promise<CodexReadiness> =>
+    readCodexReadiness({
+      codexHome: uncreatedHome,
+      resolveBinary: (): Promise<CodexResolveResult> =>
+        Promise.resolve({
+          binary: stagedAt("5", binPath),
+          ok: true,
+          rejections: [],
+        }),
+      verifyBinary: verifiedReport,
+    });
+  return await Promise.all([
+    probeAt(missingHomeBin),
+    probeAt(incompatibleBin),
+    probeAt(join(dir, "vanished-bin")),
+  ]);
+};
+
+describe("uncreated-codex-home-login-status: codex verified readiness", (): void => {
+  it("classifies exit-1 missing home as signed_out while keeping exit-2 and vanished binary as cli_error", async (): Promise<void> => {
+    await withTempDir(
+      "life-codex-uncreated-",
+      async (dir: string): Promise<void> => {
+        const [signedOut, exitTwo, missingBin] =
+          await runUncreatedHomeCases(dir);
+        expect(signedOut).toMatchObject({
+          failure: "signed_out",
+          installed: true,
+          signedIn: false,
+          trusted: true,
+          verified: true,
+        });
+        expect(exitTwo).toMatchObject({
+          failure: "cli_error",
+          installed: true,
+          signedIn: false,
+          trusted: true,
+          verified: true,
+        });
+        expect(missingBin).toMatchObject({
+          failure: "cli_error",
+          installed: false,
+          signedIn: false,
+          trusted: false,
+          verified: false,
+        });
+      }
+    );
+  });
+});
+
+describe("codex verified sign-in", (): void => {
+  it("refuses sign-in on untrusted local binary and uses verified stagedPath for distinct homes", async (): Promise<void> => {
+    await withTempDir(
+      "life-codex-signin-",
+      async (dir: string): Promise<void> => {
+        const calls: [string, string | undefined][] = [];
+        const runExec = (
+          cmd: string[],
+          opts?: { env?: Record<string, string | undefined> }
+        ): Promise<{ code: 0; timedOut: false }> => {
+          calls.push([cmd[0] ?? "", opts?.env?.CODEX_HOME]);
+          return Promise.resolve({ code: 0, timedOut: false });
+        };
+        const untrustedCode = await signInCodex({
+          codexHome: join(dir, "home"),
+          isOwn: true,
+          resolveBinary: (): Promise<CodexResolveResult> =>
+            Promise.resolve({
+              kind: "untrusted_cli",
+              message: "bad sig",
+              ok: false,
+              rejections: [],
+            }),
+          runExec,
+        });
+        expect(untrustedCode).toBe(1);
+        expect(calls).toStrictEqual([]);
+        const homeDir = join(dir, "life-home");
+        const okCode = await signInCodex({
+          codexHome: homeDir,
+          isOwn: true,
+          resolveBinary: (): Promise<CodexResolveResult> =>
+            Promise.resolve({
+              binary: stagedAt("4", "/staged/verified-codex"),
+              ok: true,
+              rejections: [],
+            }),
+          runExec,
+        });
+        expect(okCode).toBe(0);
+        expect(calls).toStrictEqual([
+          ["/staged/verified-codex", undefined],
+          ["/staged/verified-codex", homeDir],
+        ]);
       }
     );
   });

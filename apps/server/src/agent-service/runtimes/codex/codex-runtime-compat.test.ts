@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isMac } from "../../../core/platform";
+import type { CodexResolveResult } from "../../../models/providers/codex-binary";
 import { discoverCodexCandidates } from "../../../models/providers/codex-binary";
 import { stageAndVerifyCodexBinary } from "../../../models/providers/codex-trust";
 import { CODEX_HOME } from "../../../models/runtime-auth";
@@ -19,6 +20,7 @@ import type { Agent } from "../contract";
 import { sendRefusalOf } from "../send-guard";
 import {
   approvalReplyOf,
+  codexAppRuntime,
   codexServerSpecOf,
   codexThreadParamsOf,
   MAIN_SESSION_CODEX,
@@ -32,6 +34,9 @@ import {
 
 const PRIVATE_DIR_MODE = 0o700;
 const MIN_SPEC_ARGS = 4;
+const SHA_LEN = 64;
+const BIN_SIZE = 128;
+const TIMEOUT_MS = 1000;
 
 const withTempDir = async <T>(
   prefix: string,
@@ -230,6 +235,53 @@ describe("agent-service Codex compatibility: main-session and second-Life isolat
       const mainParams = codexThreadParamsOf(makeSampleAgent(dir, true), true);
       expect(mainParams.config).toMatchObject(MAIN_SESSION_CODEX);
     });
+  });
+});
+
+describe("agent-service Codex compatibility: verified local binary injection", (): void => {
+  it("uses injectable resolveBinary for staged launch, hooks trust, and typed failure blocks", async (): Promise<void> => {
+    const trustedPaths: string[] = [];
+    const stagedBin = {
+      identity: {
+        ctimeMs: 1,
+        dev: 1,
+        ino: 1,
+        mtimeMs: 1,
+        path: "/staged/codex",
+        sha256: "a".repeat(SHA_LEN),
+        size: BIN_SIZE,
+      },
+      sourcePath: "/src/codex",
+      stagedPath: "/staged/codex",
+    };
+    const spec = await codexServerSpecOf(true, {
+      readCodexHooksTrust: (program: string) => {
+        trustedPaths.push(program);
+        return Promise.resolve({
+          [CODEX_GUARD_KEY]: Object.fromEntries([["trusted_hash", "h1"]]),
+        });
+      },
+      resolveBinary: (): Promise<CodexResolveResult> =>
+        Promise.resolve({ binary: stagedBin, ok: true, rejections: [] }),
+    });
+    expect([spec.command[0], trustedPaths]).toStrictEqual([
+      "/staged/codex",
+      ["/staged/codex"],
+    ]);
+    const untrustedResolve = (): Promise<CodexResolveResult> =>
+      Promise.resolve({
+        kind: "untrusted_cli",
+        message: "bad signature",
+        ok: false,
+        rejections: [],
+      });
+    await expect(
+      codexServerSpecOf(false, { resolveBinary: untrustedResolve })
+    ).rejects.toMatchObject({ name: "untrusted_cli" });
+    const rt = codexAppRuntime(false, TIMEOUT_MS, TIMEOUT_MS, {
+      resolveBinary: untrustedResolve,
+    });
+    expect(await rt.block()).toContain("untrusted_cli");
   });
 });
 

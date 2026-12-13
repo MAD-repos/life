@@ -4,11 +4,11 @@ import { AGENT_SERVICE_ID, RULES_HEADING } from "../../../core/life-names";
 import { errorOf, fromModel } from "../../../core/log-line";
 import { isOwnLife } from "../../../core/platform";
 import { readProgram } from "../../../core/proc";
+import type { CodexResolveResult } from "../../../models/runtime-auth";
 import {
   CODEX_AGENT_OFF,
   CODEX_OFF,
   codexLoginEnvOf,
-  readCodexBlock,
 } from "../../../models/runtime-auth";
 import { hostReadsOf } from "../connector-reads";
 import type { Agent, Run, Runtime, Update, Usage } from "../contract";
@@ -33,9 +33,11 @@ import {
   mainCodexHome,
   readCodexExchanges,
   readCodexHooksTrust,
+  readCodexSessionBlock,
   readCodexSessionFolder,
   readCodexSessionState,
   readCodexSpentSince,
+  resolveCodexRuntimeProgram,
 } from "./codex-sessions";
 import type { ActiveTurn, TokenBreakdown } from "./codex-turn-watch";
 import {
@@ -101,6 +103,8 @@ export interface CodexAppDeps {
     program: string
   ) => Promise<Record<string, { trusted_hash?: string }>>;
   readProgram?: (name: string) => string;
+  /** Optional trusted local Codex binary resolver (M2/M3 injectable path; default keeps `readProgram` until M4). */
+  resolveBinary?: () => Promise<CodexResolveResult>;
   /** `SILENT_CODEX_MS`, shorter in tests. */
   silentWithin?: number;
 }
@@ -111,7 +115,10 @@ export async function codexServerSpecOf(
   deps: CodexAppDeps = {},
   mainHome?: string
 ) {
-  const program = (deps.readProgram ?? readProgram)("codex");
+  const program = await resolveCodexRuntimeProgram(
+    deps.readProgram ?? readProgram,
+    deps.resolveBinary
+  );
   const configHome: Record<string, string> = {};
   if (mainHome !== undefined) {
     configHome.CODEX_HOME = mainHome;
@@ -720,9 +727,11 @@ const openOf =
 const codexSessionRow = (
   isOwn: boolean,
   program: string,
-  probeWithin?: number
+  probeWithin?: number,
+  resolveBinary?: () => Promise<CodexResolveResult>
 ): SessionRow => ({
-  block: () => readCodexBlock(program, isOwn, probeWithin),
+  block: () =>
+    readCodexSessionBlock(isOwn, program, probeWithin, resolveBinary),
   canCompact: true,
   link: (ref) => `codex://threads/${ref}`,
   readExchanges: (ref, page) => readCodexExchanges(ref, isOwn, page),
@@ -760,7 +769,8 @@ export const codexAppRuntime = (
       codexSessionRow(
         isOwn,
         (deps.readProgram ?? readProgram)("codex"),
-        deps.probeWithin
+        deps.probeWithin,
+        deps.resolveBinary
       ),
       openOf(
         isOwn,

@@ -17,4 +17,9 @@ export {
   readCodexBlock,
   signInCodex,
 } from "./providers/codex";
-export { CODEX_AGENT_OFF, CODEX_OFF } from "./providers/codex-verify";
+export type { CodexResolveResult } from "./providers/codex-binary";
+export {
+  CODEX_AGENT_OFF,
+  CODEX_OFF,
+  type CodexReadiness,
+} from "./providers/codex-verify";

@@ -1,6 +1,6 @@
 // The codex engine: `codex exec` on his ChatGPT subscription, with no tools, from a home of Life's own; and how full
 // his Codex plan is. Also holds injectable verified-binary execution and typed readiness helpers.
-import { mkdir } from "node:fs/promises";
+import { lstat, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { cliEnv } from "../../core/cli-env";
@@ -289,16 +289,27 @@ const MISSING_BINARY_RE = /ENOENT|Executable not found|No such file/iu;
 const SIGNED_OUT_RE =
   /^(?:not logged in|not signed in|login required|unauthenticated)\.?$/imu;
 
-const readVerifiedLoginStatus = async (
-  program: string,
+const isEnoentError = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  error.code === "ENOENT";
+
+const isMissingCodexHomeDir = async (codexHome: string): Promise<boolean> => {
+  try {
+    await lstat(codexHome);
+    return false;
+  } catch (error) {
+    return isEnoentError(error);
+  }
+};
+
+const classifyLoginExit = async (
+  r: Awaited<ReturnType<typeof exec>>,
   isOwn: boolean,
-  codexHome = CODEX_HOME,
-  timeout = LOGIN_STATUS_TIMEOUT_MS
+  codexHome: string,
+  timeout: number
 ): Promise<CodexLoginProbe> => {
-  const r = await exec([program, "login", "status"], {
-    env: codexLoginEnvOf(isOwn, cliEnv(), codexHome),
-    timeout,
-  });
   if (r.timedOut) {
     return {
       detail: `codex login status timed out after ${timeout}ms`,
@@ -319,9 +330,23 @@ const readVerifiedLoginStatus = async (
       ok: false,
     };
   }
-  return SIGNED_OUT_RE.test(combined)
+  return SIGNED_OUT_RE.test(combined) ||
+    (r.code === 1 && !isOwn && (await isMissingCodexHomeDir(codexHome)))
     ? { detail, kind: "signed_out", ok: false }
     : { detail, kind: "cli_error", ok: false };
+};
+
+const readVerifiedLoginStatus = async (
+  program: string,
+  isOwn: boolean,
+  codexHome = CODEX_HOME,
+  timeout = LOGIN_STATUS_TIMEOUT_MS
+): Promise<CodexLoginProbe> => {
+  const r = await exec([program, "login", "status"], {
+    env: codexLoginEnvOf(isOwn, cliEnv(), codexHome),
+    timeout,
+  });
+  return await classifyLoginExit(r, isOwn, codexHome, timeout);
 };
 
 const readinessOfLoginProbe = (probe: CodexLoginProbe): CodexReadiness => {
@@ -448,29 +473,79 @@ const readCodexReadiness = async (
     : readinessOfVerificationFailure(report);
 };
 
-/** Setup checks each distinct login. Codex opens the browser itself. No login output is forwarded. */
-export const signInCodex: () => Promise<0 | 1> = async (): Promise<0 | 1> => {
+type SignInExec = (
+  cmd: string[],
+  opts?: { env?: Record<string, string | undefined>; timeout?: number }
+) => Promise<{ code: number; timedOut: boolean }>;
+
+interface SignInCodexDeps {
+  codexHome?: string;
+  isOwn?: boolean;
+  resolveBinary?: () => Promise<CodexResolveResult>;
+  runExec?: SignInExec;
+}
+
+const SIGN_IN_STATUS_TIMEOUT_MS = 15_000;
+const SIGN_IN_FLOW_TIMEOUT_MS = 600_000;
+const PRIVATE_HOME_MODE = 0o700;
+
+const isCodexHomeSignedIn = async (
+  cli: string,
+  isOwn: boolean,
+  codexHome: string,
+  runExec: SignInExec
+): Promise<boolean> => {
+  const env = codexLoginEnvOf(isOwn, cliEnv(), codexHome);
+  const status = await runExec([cli, "login", "status"], {
+    env,
+    timeout: SIGN_IN_STATUS_TIMEOUT_MS,
+  });
+  if (status.timedOut) {
+    return false;
+  }
+  return (
+    status.code === 0 ||
+    (await runExec([cli, "login"], { env, timeout: SIGN_IN_FLOW_TIMEOUT_MS }))
+      .code === 0
+  );
+};
+
+const resolveSignInClis = async (
+  resolveBinary?: () => Promise<CodexResolveResult>
+): Promise<{ agentCli: string; memoryCli: string } | undefined> => {
+  if (resolveBinary !== undefined) {
+    const resolved = await resolveBinary();
+    return resolved.ok
+      ? {
+          agentCli: resolved.binary.stagedPath,
+          memoryCli: resolved.binary.stagedPath,
+        }
+      : undefined;
+  }
   const program = readProgram("codex");
-  if (program === "codex") {
+  return program === "codex"
+    ? undefined
+    : { agentCli: program, memoryCli: CODEX_BIN };
+};
+
+/** Setup checks each distinct login. Codex opens the browser itself. No login output is forwarded. */
+export const signInCodex: (deps?: SignInCodexDeps) => Promise<0 | 1> = async (
+  deps: SignInCodexDeps = {}
+): Promise<0 | 1> => {
+  const codexHome = deps.codexHome ?? CODEX_HOME;
+  const runExec = deps.runExec ?? exec;
+  const isOwn = deps.isOwn ?? isOwnLife();
+  const clis = await resolveSignInClis(deps.resolveBinary);
+  if (clis === undefined) {
     return 1;
   }
-  await mkdir(CODEX_HOME, { recursive: true, mode: 0o700 });
-  const isSignedIn = async (cli: string, isOwn: boolean): Promise<boolean> => {
-    const env = codexLoginEnvOf(isOwn);
-    const status = await exec([cli, "login", "status"], {
-      env,
-      timeout: 15_000,
-    });
-    if (status.timedOut) {
-      return false;
-    }
-    return (
-      status.code === 0 ||
-      (await exec([cli, "login"], { env, timeout: 600_000 })).code === 0
-    );
-  };
-  return (await isSignedIn(program, isOwnLife())) &&
-    (await isSignedIn(CODEX_BIN, false))
+  await mkdir(codexHome, { mode: PRIVATE_HOME_MODE, recursive: true });
+  return (await isCodexHomeSignedIn(
+    clis.agentCli,
+    isOwn,
+    codexHome,
+    runExec
+  )) && (await isCodexHomeSignedIn(clis.memoryCli, false, codexHome, runExec))
     ? 0
     : 1;
 };

@@ -42,8 +42,12 @@ func runOneShotCommand() throws {
     }
 
     if CommandLine.arguments.contains("--setup-codex") {
-        guard let binary = Summaries.codexBinary() else {
-            print("Codex CLI not found.")
+        let binary: String
+        switch Summaries.resolveCodexForLogin() {
+        case let .ready(path):
+            binary = path
+        case let .missingCli(why), let .untrustedCli(why), let .unsupportedCli(why), let .stageFailed(why):
+            print(why)
             exit(1)
         }
         try Summaries.makeCodexHome()

@@ -114,7 +114,7 @@
   "lint/nursery/noImpliedEval": 1,
   "lint/nursery/noJsonUnsafeValues": 2,
   "lint/nursery/noMapSpread": 210,
-  "lint/nursery/noMisleadingReturnType": 11,
+  "lint/nursery/noMisleadingReturnType": 10,
   "lint/nursery/noMisusedPromises": 10,
   "lint/nursery/noMisusedSpread": 6,
   "lint/nursery/noMixedReturns": 185,
