@@ -9,7 +9,7 @@ import { watchTurnRun } from "../agent-turns/settle-agent-turn";
 import {
   openAssignment,
   register,
-  setWait,
+  setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
 import {
   ANA,
@@ -51,7 +51,7 @@ test("an event queued mid-turn steers the running turn, once, and its end consum
   expect(fake.steered[0]?.ref).toBe(ref);
   expect(fake.steered[0]?.text).toContain("message.received {}");
   expect(eventRow(id, "whatsapp:m1")?.handed).toBe(1);
-  await setWait(agentService, on(agentService, id), {
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
     events: [ANA],
     reason: "Ana's reply",
     until: ahead(60_000 * 60),
@@ -82,7 +82,7 @@ test("his own spoken ask steers the running turn too, handed to it like any even
 
 test("a turn that already set its wait takes no steer: the event stays for its next wake", async () => {
   const { agentService, eventRow, fake, id, queue } = await running();
-  await setWait(agentService, on(agentService, id), {
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
     events: [ANA],
     reason: "Ana's reply",
     until: ahead(60_000 * 60),
@@ -99,7 +99,7 @@ test("steer-taken-as-turn-acts: a steer taken as its turn sets its wait is consu
   const { agentService, end, eventRow, fake, id, queue } = await running();
   fake.duringSteer = async () => {
     fake.duringSteer = undefined;
-    await setWait(agentService, on(agentService, id), {
+    await setAssignmentWakeConditions(agentService, on(agentService, id), {
       events: [ANA],
       reason: "Ana's reply",
       until: ahead(60_000 * 60),
@@ -122,7 +122,7 @@ test("reaction-finished-away: his reaction mid-turn refuses finish_assignment; t
   await expect(finishAssignmentViaTool(agentService, id)).rejects.toThrow(
     "he said more"
   );
-  await setWait(agentService, on(agentService, id), {
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
     events: [ANA],
     reason: "Ana's reply",
     until: ahead(60_000 * 60),
@@ -157,7 +157,7 @@ test("steered-words-kept: his steered words no refusal applied stay queued when 
   const { agentService, end, eventRow, id, queue } = await running();
   queue(id, "react_1", "reply.reacted");
   await steerRunningTurns(agentService);
-  await setWait(agentService, on(agentService, id), {
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
     events: [ANA],
     reason: "Ana's reply",
     until: ahead(60_000 * 60),
@@ -304,7 +304,7 @@ test("what is due on the busy agent's other assignment goes into its running tur
       )
       .get(other)?.n
   ).toBe(0);
-  await setWait(agentService, on(agentService, id), {
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
     events: [ANA],
     reason: "Ana's reply",
     until: ahead(60_000 * 60),
@@ -325,7 +325,7 @@ test("steered-words-same-step-end: finish_assignment refused and set_assignment_
     queue(id, "react_1", "reply.reacted");
     await steerRunningTurns(agentService);
     const wait = () =>
-      setWait(agentService, on(agentService, id), {
+      setAssignmentWakeConditions(agentService, on(agentService, id), {
         events: [ANA],
         reason: "Ana's reply",
         until: ahead(60_000 * 60),

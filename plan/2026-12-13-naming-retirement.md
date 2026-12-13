@@ -291,3 +291,10 @@ matched the tested tree byte for byte in independent review. No debt verdict car
 Release 6f31fd497 passed backup verification, startup monitoring, dismissal preservation,
 derived table parity and signed phone download comparison. Independent intent verification
 is recorded separately from publication. Device installation remains an owner action.
+
+D33 · Independent verification found retired method names wrapping the current wire tools.
+Rename internal symbols and their references together across both phone clients, the server,
+tests, writer registry and active guidance. Distinguish appending an instruction from applying
+one and syncing a recorder setting from saving words. Extend the naming scan to reject the
+retired identifiers. Preserve wire strings, prompts, historical evidence, stored data and actions.
+Run the naming, client and repository checks. Review the full diff and publish matching builds.

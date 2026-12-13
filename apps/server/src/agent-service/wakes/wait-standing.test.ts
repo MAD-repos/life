@@ -3,7 +3,7 @@ import { filtersOf } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, HOUR, iso, MIN, SECOND } from "../../core/clock";
 import { setSettings, settings } from "../../core/settings";
 import { matterWatchOf } from "../../records/matter-event";
-import { setWait } from "../assignments/assignment-writes";
+import { setAssignmentWakeConditions } from "../assignments/assignment-writes";
 import { queue } from "../store/agent-service-writes";
 import {
   ANA,
@@ -75,20 +75,20 @@ test("standing-watch: a standing filter stays through later waits until end_stan
   const whole = { chat: "Test Ana", standing: true as const };
   const keyword = { ...ANA, text_matches: "quote" };
   expect(
-    await setWait(agentService, on(agentService, id), {
+    await setAssignmentWakeConditions(agentService, on(agentService, id), {
       events: [whole],
       reason: "he asked to watch this whole chat",
       until: ahead(HOUR),
     })
   ).toHaveProperty("wait");
   // A later wait that forgets it keeps it, once.
-  await setWait(agentService, on(agentService, id), {
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
     events: [keyword],
     reason: "the quote",
     until: ahead(HOUR),
   });
   // Named again without the flag, it still stands.
-  await setWait(agentService, on(agentService, id), {
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
     events: [keyword, { chat: "Test Ana" }],
     reason: "the quote, again",
     until: ahead(HOUR),
@@ -96,7 +96,7 @@ test("standing-watch: a standing filter stays through later waits until end_stan
   const filters = () => filtersOf(on(agentService, id));
   expect(filters()).toEqual([keyword, whole]);
   // He lifts it.
-  await setWait(agentService, on(agentService, id), {
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
     end_standing: true,
     events: [keyword],
     reason: "he said stop watching",
@@ -104,7 +104,7 @@ test("standing-watch: a standing filter stays through later waits until end_stan
   });
   expect(filters()).toEqual([keyword]);
   // Past 20 filters with its standing ones kept, the wait is refused and the old one stands.
-  await setWait(agentService, on(agentService, id), {
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
     events: [whole],
     reason: "he asked again",
     until: ahead(HOUR),
@@ -114,7 +114,7 @@ test("standing-watch: a standing filter stays through later waits until end_stan
     text_matches: `word${i}`,
   }));
   expect(
-    await setWait(agentService, on(agentService, id), {
+    await setAssignmentWakeConditions(agentService, on(agentService, id), {
       events: many,
       reason: "too many",
       until: ahead(HOUR),
@@ -122,7 +122,7 @@ test("standing-watch: a standing filter stays through later waits until end_stan
   ).toHaveProperty("error");
   expect(filters()).toEqual([whole]);
   // A filter's settle_seconds reaches the wake rule through set_assignment_wake_conditions.
-  await setWait(agentService, on(agentService, id), {
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
     events: [{ ...ANA, settle_seconds: 600 }],
     reason: "a chatty chat",
     until: ahead(DAY),

@@ -2,7 +2,10 @@ import { CHANGE_REGISTERED_AGENT } from "./agent-tools";
 import { CHANGE_APPOINTMENT } from "./appointment-tools";
 import { CHANGE_DESIGN } from "./design-tools";
 import { CHANGE_DIRECTORY_ENTRY } from "./directory-tools";
-import { RECORD_INSTRUCTION, TELL_LIFE } from "./instruction-tools";
+import {
+  APPLY_OWNER_INSTRUCTION,
+  SAVE_OWNER_WORDS_TO_MEMORY,
+} from "./instruction-tools";
 import { CORRECT_MEMORY, DELETE_FROM_MEMORY } from "./memory-correction-tools";
 import { CHANGE_CHAT_MARKS } from "./messaging-tools";
 import { SUBMIT_REQUEST_FOR_OWNER } from "./owner-request-tools";
@@ -21,10 +24,10 @@ export const SHARED_WRITES = [
   DELETE_FROM_MEMORY,
   CHANGE_TODO_ITEM,
   CHANGE_APPOINTMENT,
-  TELL_LIFE,
+  SAVE_OWNER_WORDS_TO_MEMORY,
   CHANGE_SETTING,
   CHANGE_DIRECTORY_ENTRY,
-  RECORD_INSTRUCTION,
+  APPLY_OWNER_INSTRUCTION,
   CHANGE_CHAT_MARKS,
   CHANGE_DESIGN,
   OPEN_MAC_STEP,

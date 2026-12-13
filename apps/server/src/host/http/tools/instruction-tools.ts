@@ -43,7 +43,7 @@ export const READ_INSTRUCTIONS = connectorTool({
 });
 
 /** His instruction kept and applied (`applyInstruction`): his token's (his tap: `via` `tap`), or the main session's on his words. */
-export const RECORD_INSTRUCTION = sharedWrite({
+export const APPLY_OWNER_INSTRUCTION = sharedWrite({
   // Undone by a line that replaces or ends it, a matter it closed by his Undo: not destructive.
   access: "reversible",
   agentTool: { omit: ["via"] },
@@ -76,7 +76,7 @@ export const RECORD_INSTRUCTION = sharedWrite({
 export const INSTRUCTION_TOOLS = [READ_INSTRUCTIONS];
 
 // What he tells Life in a chat, only while the `told-life` source is on: off, nothing would read it.
-export const TELL_LIFE = sharedWrite({
+export const SAVE_OWNER_WORDS_TO_MEMORY = sharedWrite({
   access: "reversible",
   allowedAgentRoles: ["main"],
   input: TellLife,

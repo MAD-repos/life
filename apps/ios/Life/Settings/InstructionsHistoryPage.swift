@@ -28,6 +28,6 @@ struct InstructionsHistoryPage: View {
         .navigationTitle(GlanceCopy.history)
         .navigationBarTitleDisplayMode(.inline)
     }
-    private func restore(_ request: InstructionRequest) { Task { failure = await life.recordInstruction(request) } }
+    private func restore(_ request: InstructionRequest) { Task { failure = await life.applyOwnerInstruction(request) } }
 
 }

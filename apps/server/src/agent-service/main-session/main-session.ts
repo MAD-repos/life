@@ -696,7 +696,7 @@ export async function stopMainSession(
  * the session (busy, no place, a session that would not take it) is not kept, but a spoken one ends there, its error
  * his line.
  */
-export function askMainSession(
+export function askLife(
   agentService: AgentService,
   ask: Ask,
   hear: (l: MainSessionLine) => void

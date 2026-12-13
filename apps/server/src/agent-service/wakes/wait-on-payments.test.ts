@@ -9,7 +9,7 @@ import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
 import {
   openAssignment,
   register,
-  setWait,
+  setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
 import { writeWait } from "../store/agent-service-writes";
 import {
@@ -73,7 +73,7 @@ async function waitingOn(...filters: Partial<EventFilter>[]) {
   });
   await wakeDue(s.agentService);
   const rewait = (...events: Partial<EventFilter>[]) =>
-    setWait(s.agentService, on(s.agentService, id), {
+    setAssignmentWakeConditions(s.agentService, on(s.agentService, id), {
       events,
       reason: "a payment",
       until: ahead(HOUR),

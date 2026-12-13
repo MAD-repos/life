@@ -9,8 +9,8 @@ import { MOVE_REASONS } from "../../agent-service-reads/move-read";
 import { clock, DAY, HOUR, iso, MIN } from "../../core/clock";
 import {
   register,
-  setWait,
-  writeNotes,
+  replaceMatterWorkNotes,
+  setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
 import {
   askedAssignmentsOf,
@@ -43,7 +43,7 @@ import { advanceReassignmentsAndRuntimeSwitches } from "./agent-moves";
 test("a matter moves: a new agent on the other runtime takes it, told its notes and what the old session did since them, and the old one ends at done", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
     const { assignment, agentService, fake, old, other } = await holding();
-    writeNotes(
+    replaceMatterWorkNotes(
       agentService,
       on(agentService, old),
       "Test notes: the plumber comes Tuesday"
@@ -106,7 +106,7 @@ test("a move waits for the turn running on its matter to end, then commits", asy
     move(agentService, { runtime: "other", steps: [STEP] });
     await advanceReassignmentsAndRuntimeSwitches(agentService);
     expect(assignmentOf(agentService.db, assignment)?.agent_id).toBe(old);
-    await setWait(agentService, on(agentService, old), {
+    await setAssignmentWakeConditions(agentService, on(agentService, old), {
       events: [ANA],
       reason: "Ana's reply",
       until: ahead(DAY),

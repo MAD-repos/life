@@ -38,7 +38,7 @@ export const between = (events: SourceEvent[], start: Date, end: Date) =>
     .sort((a, b) => a.at.localeCompare(b.at));
 
 /** Source-backed chat reads: the explicit end is exclusive, including backward pagination. */
-export function readChats(
+export function readChatHistory(
   range: DayRange,
   sources: Partial<Tables["CHATS"]>,
   days?: number
@@ -83,7 +83,7 @@ export function readWhoChats(
     to: ranges.at(-1)?.to ?? limit.toISOString(),
   };
   const days = () => {
-    const read = readChats(range, sources, before ? undefined : 7);
+    const read = readChatHistory(range, sources, before ? undefined : 7);
     return {
       ...read,
       events: read.events.filter((e) => inRanges(e.at, ranges)),
@@ -145,7 +145,7 @@ function personChats(
   // The end's day is read whole, so who a chat is with is known before it is cut to the range asked.
   const fresh = windowRanges({ from: today, to: today }, readZones())
     .filter(({ from }) => !!from && from < end.toISOString())
-    .map((r) => readChats(r, sources));
+    .map((r) => readChatHistory(r, sources));
   const failed = new Set(fresh.flatMap((r) => r.failed));
   // That day's chats: one with them alone whole (`isWithThemAlone`), another their own words.
   const events = new Map<string, SourceEvent>();

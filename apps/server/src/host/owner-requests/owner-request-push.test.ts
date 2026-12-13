@@ -9,7 +9,7 @@ import * as jsonl from "../../core/jsonl";
 import { OWNER_ASKER } from "../../core/life-names";
 import { pushIdOf } from "../../core/push-id";
 import { cursorAt } from "../../memory/asks/draft";
-import { recordInstruction } from "../../memory/ledger/apply-instruction";
+import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
@@ -442,7 +442,7 @@ test('a project\'s "never push" reaches the push of a card on a matter of that p
       title: "Deposit",
     },
   ]);
-  recordInstruction({
+  appendOwnerInstruction({
     effect: "quiet",
     said: "never push me about the flat",
     scope: "project:made-up-flat",

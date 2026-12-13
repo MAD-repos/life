@@ -214,7 +214,7 @@ export function writeMatterWatch(
  * cannot be read, keys a filter's channels cannot answer, a person who is no one Life knows, or an account not his.
  * On a matter assignment, also records the matter's `watch` event (its triggers, or none) in `matter-log.jsonl`.
  */
-export async function setWait(
+export async function setAssignmentWakeConditions(
   agentService: AgentService,
   s: AssignmentRow,
   input: unknown,
@@ -367,7 +367,7 @@ export function commitAgentFiles(a: AgentRow, s: AssignmentRow) {
 }
 
 /** `replace_matter_work_notes`: replaces assignment `s`'s notes file, which opens its next packet and every wake's record (`resumedRecordOf`, `packet-records.ts`). */
-export function writeNotes(
+export function replaceMatterWorkNotes(
   agentService: AgentService,
   s: AssignmentRow,
   text: string

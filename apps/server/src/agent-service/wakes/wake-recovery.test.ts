@@ -16,7 +16,7 @@ import { endLostTurns } from "../agent-turns/recover-agent-turns";
 import {
   endAssignment,
   register,
-  setWait,
+  setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
@@ -40,7 +40,7 @@ test("a turn that ends before its runtime's send returns is closed, and the next
   const { agentService, end, fake, turns, waiting } = setup();
   const id = await waiting();
   fake.duringSend = async () => {
-    await setWait(agentService, on(agentService, id), {
+    await setAssignmentWakeConditions(agentService, on(agentService, id), {
       events: [],
       reason: "r",
       until: ahead(HOUR),

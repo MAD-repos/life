@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { appendJsonl } from "../../core/jsonl";
 import { Correction } from "../../records/correction";
-import { recordInstruction } from "../ledger/apply-instruction";
+import { appendOwnerInstruction } from "../ledger/apply-instruction";
 import {
   INSTRUCTIONS,
   instructionsNow,
@@ -127,8 +127,13 @@ test("matter-override-out-wins: his out mode and his hold still block a matter h
   expect(
     shouldInterrupt({ ...live(), control: "owner" }, NOW, undefined, lift)
   ).toBe(false);
-  recordInstruction({ effect: "offer", said: SAID, scope: "all", text: "x" });
-  recordInstruction({
+  appendOwnerInstruction({
+    effect: "offer",
+    said: SAID,
+    scope: "all",
+    text: "x",
+  });
+  appendOwnerInstruction({
     effect: "out",
     said: SAID,
     scope: "person:kit",
@@ -147,14 +152,14 @@ test("matter-override-undo: replacing or deleting his override gives back the ob
     : null;
   const stored = structuredClone(quietOne);
   const gate = () => matterGateOf(stored, NOW, "low", matterOverridesNow());
-  const line = recordInstruction({
+  const line = appendOwnerInstruction({
     effect: "offer",
     said: SAID,
     scope: "matter:mat_x",
     text: "Show me this one",
   });
   expect(gate()).toBeUndefined();
-  const back = recordInstruction({
+  const back = appendOwnerInstruction({
     effect: "private",
     replaces: line.id,
     said: SAID,
@@ -162,7 +167,7 @@ test("matter-override-undo: replacing or deleting his override gives back the ob
     text: "Keep it quiet after all",
   });
   expect(gate()).toBe("quiet");
-  const again = recordInstruction({
+  const again = appendOwnerInstruction({
     effect: "offer",
     replaces: back.id,
     said: SAID,

@@ -18,7 +18,7 @@ class SyncSettingTest {
         for (kept in listOf(false, true)) for (local in listOf(false, true)) {
             for (remote in listOf(null, false, true)) {
                 val expected = when {
-                    !kept && local && remote != true -> SyncSetting(tellLife = true)
+                    !kept && local && remote != true -> SyncSetting(syncOnForLife = true)
                     remote != null && remote != local -> SyncSetting(syncHere = remote)
                     else -> SyncSetting()
                 }

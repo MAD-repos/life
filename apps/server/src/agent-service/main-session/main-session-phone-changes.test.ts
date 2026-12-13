@@ -9,7 +9,7 @@ import {
   flush,
   setup,
 } from "../test-support/test-agent-service";
-import { askMainSession } from "./main-session";
+import { askLife } from "./main-session";
 import { hisWordsIn } from "./main-session-turn-state";
 
 // What changed on his phone and when he wrote, in the main session's prompt: data beside his words, never his words;
@@ -44,7 +44,7 @@ test("phone changes and a late send are written into the prompt as data; the `sa
     t.fake.hear(r, { kind: "words", text: "Hi." })
   );
   const at = new Date(clock().getTime() - 3 * 3_600_000).toISOString();
-  const next = askMainSession(
+  const next = askLife(
     t.agentService,
     {
       phoneChanges: [
@@ -78,7 +78,7 @@ test("phone changes and a late send are written into the prompt as data; the `sa
   t.fake.exit(first.ref);
   expect(await next).toEqual(reply("Yes."));
   // Sent at once (written under a minute ago): no times, and no changes, no line.
-  const now = askMainSession(
+  const now = askLife(
     t.agentService,
     { words: "Thanks", wroteAt: clock().toISOString() },
     () => undefined

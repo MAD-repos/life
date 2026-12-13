@@ -7,7 +7,10 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { flagsOf } from "../../host/agents/agents-now";
-import { register, setWait } from "../assignments/assignment-writes";
+import {
+  register,
+  setAssignmentWakeConditions,
+} from "../assignments/assignment-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import {
   ANA,
@@ -36,7 +39,7 @@ test("W2: a wait under 5 minutes or over 7 days is refused, and the old wait sta
   const before = currentAssignmentOf(agentService.db, id)?.wait_until;
   const refused = await Promise.all(
     [ahead(2 * MIN), ahead(8 * DAY)].map((until) =>
-      setWait(agentService, on(agentService, id), {
+      setAssignmentWakeConditions(agentService, on(agentService, id), {
         events: [],
         reason: "r",
         until,
@@ -48,7 +51,7 @@ test("W2: a wait under 5 minutes or over 7 days is refused, and the old wait sta
   }
   // A filter on someone Life doesn't know would never match: refused, as the connector's poll refuses it.
   expect(
-    await setWait(agentService, on(agentService, id), {
+    await setAssignmentWakeConditions(agentService, on(agentService, id), {
       events: [{ from_me: false, person: "Nobody Madeup" }],
       reason: "r",
       until: ahead(HOUR),
@@ -56,7 +59,7 @@ test("W2: a wait under 5 minutes or over 7 days is refused, and the old wait sta
   ).toEqual({ error: "No one goes by Nobody Madeup" });
   // A part of a name resolves no one: the refusal says who it could be (her whole name resolves: events.test.ts).
   expect(
-    await setWait(agentService, on(agentService, id), {
+    await setAssignmentWakeConditions(agentService, on(agentService, id), {
       events: [{ from_me: false, person: "Ana" }],
       reason: "r",
       until: ahead(HOUR),
@@ -87,7 +90,7 @@ test("W4: a turn ending with no set_assignment_wake_conditions is reminded once;
   await wakeDue(agentService);
   await end(id);
   expect(fake.said.at(-1)?.message).toContain("set_assignment_wake_conditions");
-  await setWait(agentService, on(agentService, id), {
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
     events: [],
     reason: "r",
     until: ahead(HOUR),
@@ -158,7 +161,7 @@ test("W8: an event during a turn waits in the queue; a turn starts after the fir
   await wakeDue(agentService);
   const m = write();
   await pollMessages(agentService, readPeopleOnce());
-  await setWait(agentService, on(agentService, id), {
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
     events: [ANA],
     reason: "r",
     until: ahead(DAY),

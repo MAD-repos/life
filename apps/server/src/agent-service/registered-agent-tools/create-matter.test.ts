@@ -10,7 +10,7 @@ import { ask } from "../../host/owner-requests/asks";
 import { projectMatterLog } from "../../memory/matters/matter-events";
 import { LEDGER, MATTER_LOG } from "../../memory/store/memory-paths";
 import { openAssignment, register } from "../assignments/assignment-writes";
-import { readHandedConversation } from "../main-session/main-session-handed-work";
+import { readAssignmentOriginConversation } from "../main-session/main-session-handed-work";
 import { turnsIn } from "../main-session/main-session-turn-state";
 import { answerEntry, openEntry } from "../main-session/thread-entries";
 import type { AgentService } from "../store/agent-service-writes";
@@ -20,7 +20,7 @@ import {
 } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { on, seeding } from "../test-support/test-agent-service";
-import { openMatter } from "./create-matter";
+import { createMatter } from "./create-matter";
 
 const T0 = Date.UTC(2026, 11, 6, 9, 0);
 const dirs: string[] = [];
@@ -83,11 +83,11 @@ test("c1-open-matter-no-truth: main session create_matter opens a matter from ve
 
   // Words not in his ask are refused.
   expect(
-    openMatter(agentService, s, turn, { said: "Buy a yacht instead" })
+    createMatter(agentService, s, turn, { said: "Buy a yacht instead" })
   ).rejects.toThrow("must be his own words");
 
   // Verbatim words open a matter with his verbatim goal.
-  const first = await openMatter(agentService, s, turn, {
+  const first = await createMatter(agentService, s, turn, {
     name: "Notary near station",
     said: words,
   });
@@ -96,7 +96,7 @@ test("c1-open-matter-no-truth: main session create_matter opens a matter from ve
   expect(id).toStartWith("matter_");
 
   // Idempotent on repeat for the same ask.
-  const again = await openMatter(agentService, s, turn, {
+  const again = await createMatter(agentService, s, turn, {
     name: "Notary near station",
     said: words,
   });
@@ -161,14 +161,14 @@ test("c1-open-matter-no-truth: worker create_matter requires a received ask.told
 
   // Unreceived ask is refused.
   expect(
-    openMatter(agentService, s, null, { ask: "ask_unknown" })
+    createMatter(agentService, s, null, { ask: "ask_unknown" })
   ).rejects.toThrow("Not done: no told ask ask_unknown was received here.");
 
   // Received ask opens the matter with verbatim words and is idempotent.
-  const opened = await openMatter(agentService, s, null, { ask: asked.id });
+  const opened = await createMatter(agentService, s, null, { ask: asked.id });
   expect(opened).toMatchObject({ state: "opened" });
   const id = "id" in opened ? opened.id : "";
-  expect(await openMatter(agentService, s, null, { ask: asked.id })).toEqual({
+  expect(await createMatter(agentService, s, null, { ask: asked.id })).toEqual({
     id,
     state: "already_open",
   });
@@ -184,7 +184,7 @@ test("c1-open-matter-no-truth: worker create_matter requires a received ask.told
   agentService.db.close();
 });
 
-test("readHandedConversation returns the handed entry and prior same-day thread entries, refusing unrelated entries", () => {
+test("readAssignmentOriginConversation returns the handed entry and prior same-day thread entries, refusing unrelated entries", () => {
   const { agentService } = setup();
   const worker = register(agentService, { brief: "Worker", runtime: "fake" });
   const s = on(agentService, worker);
@@ -203,15 +203,15 @@ test("readHandedConversation returns the handed entry and prior same-day thread 
     new Date(T0 + 2 * MIN).toISOString()
   );
 
-  const conv = readHandedConversation(agentService, s, e3);
+  const conv = readAssignmentOriginConversation(agentService, s, e3);
   expect("entries" in conv ? conv.entries?.map((x) => x.id) : []).toEqual([
     e1,
     e2,
     e3,
   ]);
-  expect(readHandedConversation(agentService, s, eOther)).toHaveProperty(
-    "error"
-  );
+  expect(
+    readAssignmentOriginConversation(agentService, s, eOther)
+  ).toHaveProperty("error");
   agentService.db.close();
 });
 
@@ -236,7 +236,7 @@ test("a handed conversation carries the chats Life's answer cited", () => {
     "other",
     new Date(T0 + MIN).toISOString()
   );
-  const conv = readHandedConversation(agentService, s, e2);
+  const conv = readAssignmentOriginConversation(agentService, s, e2);
   expect("entries" in conv ? conv.entries?.map((x) => x.refs) : []).toEqual([
     ["msg:whatsapp|chat-a|m1"],
     [],

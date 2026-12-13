@@ -27,10 +27,13 @@ import { withdrawAnswer } from "../../memory/owner-requests/owner-request-after-
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
-import { register, setWait } from "../assignments/assignment-writes";
+import {
+  register,
+  setAssignmentWakeConditions,
+} from "../assignments/assignment-writes";
 import { askAssignment, readQuestion } from "../main-session/main-questions";
-import { askMainSession } from "../main-session/main-session";
-import { tellAgent } from "../main-session/main-session-handed-work";
+import { askLife } from "../main-session/main-session";
+import { forwardOwnerAskToAgent } from "../main-session/main-session-handed-work";
 import { askLifeRefOf } from "../main-session/main-session-turn-state";
 import { pollAnswers } from "../owner-requests/answer-poll";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
@@ -87,7 +90,7 @@ test("durable askLifeRefOf keys handoffs by durable ask key rather than numeric 
     brief: "Test worker for bakery quotes",
     runtime: "pi",
   });
-  const ask1 = askMainSession(
+  const ask1 = askLife(
     t.agentService,
     { key: "ask-durable-1", words: "Ask the worker to check bakery hours" },
     () => undefined
@@ -106,13 +109,13 @@ test("durable askLifeRefOf keys handoffs by durable ask key rather than numeric 
   expect(refA).toContain("ask:ask-durable-1");
   expect(refA).not.toContain(`:${turn1}:`);
 
-  const told1 = await tellAgent(
+  const told1 = await forwardOwnerAskToAgent(
     t.agentService,
     worker,
     "Ask the worker to check bakery hours",
     turn1
   );
-  const told2 = await tellAgent(
+  const told2 = await forwardOwnerAskToAgent(
     t.agentService,
     worker,
     "Ask the worker to check bakery hours",
@@ -150,7 +153,7 @@ test("durable askLifeRefOf keys handoffs by durable ask key rather than numeric 
   });
   const restarted = { ...t.agentService, db: openAgentServiceStore(t.path) };
   expect(
-    await askMainSession(
+    await askLife(
       restarted,
       { key: "ask-durable-1", words: "Ask the worker to check bakery hours" },
       () => undefined
@@ -192,7 +195,7 @@ test("durable turn-input membership settles exact handed events after restart wh
     [s.id, nowIso]
   );
   // Agent sets wait, then helper restarts before watchTurnRun settles.
-  await setWait(agentService, s, {
+  await setAssignmentWakeConditions(agentService, s, {
     events: [],
     reason: "waiting",
     until: new Date(clock().getTime() + HOUR).toISOString(),

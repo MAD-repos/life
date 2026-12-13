@@ -7,7 +7,7 @@ import * as agentServiceRead from "../../agent-service-reads/agent-service-read"
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as requestAssignments from "../../agent-service-reads/owner-request-assignment-reads";
 import { clock, HOUR, iso } from "../../core/clock";
-import { recordInstruction } from "../../memory/ledger/apply-instruction";
+import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import {
   deliveryOf,
@@ -505,7 +505,7 @@ test("a batch hold that ended is read against the moment now only, never held ag
   };
   // Regression (case ended-hold-held-again): re-running his `batch` line on the read again found the next batch moment
   // and held it for good.
-  recordInstruction({
+  appendOwnerInstruction({
     effect: "batch",
     said: "made up",
     scope: "all",

@@ -27,7 +27,10 @@ import type { MessagingReads } from "../../sources/shared/contract";
 import { chatMessage, fakeMessaging } from "../../test-data/messaging-fake";
 import type { MatterSeed } from "../../test-data/test-matters";
 import { seedMatterEvents } from "../../test-data/test-matters";
-import { register, setWait } from "../assignments/assignment-writes";
+import {
+  register,
+  setAssignmentWakeConditions,
+} from "../assignments/assignment-writes";
 import { queue } from "../store/agent-service-writes";
 import { ahead, on, seeding, setup } from "../test-support/test-agent-service";
 import { wakeDue } from "./wake-due";
@@ -128,7 +131,7 @@ test("suggestions-only-when-needed: a chat an agent's wait or a matter watches i
   });
   await wakeDue(agentService);
   expect(isChatWatchedByAgent(agentService.db, probe, people)).toBe(false);
-  await setWait(agentService, on(agentService, id), {
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
     events: [{ person: "test-ana" }],
     reason: "Ana's answer",
     until: ahead(HOUR),

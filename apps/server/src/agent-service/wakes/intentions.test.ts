@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { assignmentOfOwnerRequest } from "../../agent-service-reads/agent-service-read";
 import { DAY } from "../../core/clock";
-import { recordInstruction } from "../../memory/ledger/apply-instruction";
+import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { register } from "../assignments/assignment-writes";
@@ -33,7 +33,7 @@ test("his standing intention opens one assignment of the worker, anchored on it,
     runtime: "claude",
   });
   const said = "remind me to call Test Ana on her birthday";
-  const i = recordInstruction({
+  const i = appendOwnerInstruction({
     effect: "intention",
     said,
     scope: "person:test-ana",
@@ -58,7 +58,7 @@ test("his standing intention opens one assignment of the worker, anchored on it,
   expect(intentions()).toEqual([
     { agent_id: worker, closed_at: null, opened_by: "owner", said },
   ]);
-  recordInstruction({
+  appendOwnerInstruction({
     replaces: i.id,
     said,
     scope: "person:test-ana",
@@ -78,7 +78,7 @@ test("an intention's card is its assignment's by request_owner, on the matter ho
     folder: t.dir,
     runtime: "claude",
   });
-  const i = recordInstruction({
+  const i = appendOwnerInstruction({
     effect: "intention",
     said: "remind me to call Test Ana on her birthday",
     scope: "person:test-ana",

@@ -18,8 +18,8 @@ import {
 } from "../../owner-requests/answer-result";
 import { AFTER_ANSWER, afterAnswer } from "../../owner-requests/answer-undo";
 import { ConnectorDraft } from "../../owner-requests/draft-files";
-import { readInbox } from "../../owner-requests/inbox";
-import { readThread } from "../../owner-requests/life-thread";
+import { readPendingOwnerRequests } from "../../owner-requests/inbox";
+import { readLifeConversation } from "../../owner-requests/life-thread";
 import { connectorTool, IfNot } from "../mcp-tool";
 import { SUBMITS_OWNER_REQUEST, sharedWrite } from "./shared-write";
 import { TypedPart } from "./submit-request-for-owner";
@@ -89,7 +89,12 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
     }),
     name: "read_pending_owner_requests",
     run: ({ after, ifNot, limit = 50, pushId }, { can }) =>
-      readInbox(limit, { after, his: can.isHisRead, ifNot, pushId }),
+      readPendingOwnerRequests(limit, {
+        after,
+        his: can.isHisRead,
+        ifNot,
+        pushId,
+      }),
     says: [
       "What waits on the owner's word (JSON): `requestsForOwner`, the first `limit` (default 50) in his order, with `counts`, `total`, `now` (the badge) and `deadlinesToday`. Includes agent requests, people and voices to identify, likely completed steps, new matters and his moves. Ask one at a time, allow free text and record each answer with `answer_request_for_owner`. `pushId`: just that card; `after` pages.",
       [
@@ -131,7 +136,7 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
     isHisOnly: true,
     name: "read_life_conversation",
     run: ({ beforeId, before, ifNot }) =>
-      readThread({ beforeId, before, ifNot }),
+      readLifeConversation({ beforeId, before, ifNot }),
     says: [
       "His thread with Life, a page of 3 days, oldest first (JSON `items`: his asks with Life's answers and the work handed on, and cards with their state); `earlier` as `before` pages back; the first page also has `opening`, his phone's opening screen.",
       [

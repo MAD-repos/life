@@ -284,7 +284,7 @@ final class LifeStore {
     func refreshItemsChecked(sparingResults: Bool = false) async -> ReadOutcome {
         hasReadSinceLaunch = true
         let outcome = await read(cards.readStore, keep: { self.thread.keep(read: $0, at: $1) }) { [api] in
-            try await api.readThread(before: nil, ifNot: $0)
+            try await api.readLifeConversation(before: nil, ifNot: $0)
         }
         updateBadge()
         // Only a whole read that succeeded says what is no longer open: a cached or failed one does not.

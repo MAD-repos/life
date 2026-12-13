@@ -22,7 +22,10 @@ import { setSettings } from "../../core/settings";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
 import { withdrawAnswer } from "../../memory/owner-requests/owner-request-after-answer";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
-import { register, setWait } from "../assignments/assignment-writes";
+import {
+  register,
+  setAssignmentWakeConditions,
+} from "../assignments/assignment-writes";
 import { spendingGateOf } from "../owner-requests/spending-stop";
 import type { Runtime } from "../runtimes/contract";
 import { openAgentServiceStore } from "../store/agent-service-writes";
@@ -453,7 +456,7 @@ it("exact event selection & settlement: late same-instant events and replacement
   expect(eventRow(id, "evt_late_same_instant")?.handed).toBe(0);
 
   // Set wait and end the turn: only evt_1 is consumed; evt_late_same_instant remains unconsumed for its own turn.
-  await setWait(agentService, on(agentService, id), {
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
     events: [],
     reason: "next",
     until: ahead(HOUR),
@@ -494,7 +497,7 @@ it("a settled event keeps its state on its own row: the turn-input ledger forget
   await wakeDue(agentService);
   await flush();
   expect(eventRow(id, "evt_settled")?.handed).toBe(1);
-  await setWait(agentService, on(agentService, id), {
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
     events: [],
     reason: "next",
     until: ahead(HOUR),
@@ -582,7 +585,7 @@ it("concurrent Run-1 settleAgentTurn during async reminder send never falls thro
       )
       .get(turn)?.tokens_out
   ).toBe(5);
-  await setWait(agentService, on(agentService, id), {
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
     events: [],
     reason: "done",
     until: ahead(HOUR),
@@ -626,7 +629,7 @@ it("SessionLive reminder park preserves handedEvents in-process so Run 2 still c
     sess.running = false;
   }
   await endLostTurns(agentService);
-  await setWait(agentService, on(agentService, id), {
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
     events: [],
     reason: "done after park",
     until: ahead(HOUR),

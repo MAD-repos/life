@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { recordInstruction } from "../../memory/ledger/apply-instruction";
+import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
@@ -33,7 +33,7 @@ test("first-turn-primary-channel-instruction: revised sources keep the primary c
     matterId,
     refs: [{ at, channel: "mail", ref: "msg:mail|revision-test" }],
   });
-  recordInstruction({
+  appendOwnerInstruction({
     effect: "prepare",
     said: "Prepare messages in this channel",
     scope: "channel:whatsapp",

@@ -24,11 +24,7 @@ import {
   setup,
   turnsUntil,
 } from "../test-support/test-agent-service";
-import {
-  askMainSession,
-  compactMainSession,
-  keepMainSession,
-} from "./main-session";
+import { askLife, compactMainSession, keepMainSession } from "./main-session";
 
 // The main session's size rules (`main-session-fresh.ts`): big and quiet, it is compacted in the background; past its size,
 // or big and quiet over an hour with no compaction, the next ask starts a fresh one from the brief and his last exchanges.
@@ -47,7 +43,7 @@ const asked = (words: string, play: (ref: string) => unknown) =>
 
 /** His next ask, answered "Ok." once the test plays it: the message its session was given. */
 const next = (words: string) => {
-  const answered = askMainSession(t.agentService, { words }, () => undefined);
+  const answered = askLife(t.agentService, { words }, () => undefined);
   return async () => {
     await flush();
     const said = t.fake.said.at(-1);

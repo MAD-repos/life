@@ -17,8 +17,8 @@ import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
 import {
   openAssignment,
   register,
-  setWait,
-  writeNotes,
+  replaceMatterWorkNotes,
+  setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
 import type { AgentService } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
@@ -97,7 +97,7 @@ async function commitRuntimeSwitch(
   notes?: string
 ) {
   if (notes) {
-    writeNotes(agentService, on(agentService, id), notes);
+    replaceMatterWorkNotes(agentService, on(agentService, id), notes);
   }
   expect(move(agentService, { agent: id, runtime: to }, ask)).toEqual({ id });
   await advanceReassignmentsAndRuntimeSwitches(agentService);
@@ -116,7 +116,7 @@ async function holding() {
     runtime: "fake",
   });
   await wakeDue(t.agentService);
-  await setWait(t.agentService, on(t.agentService, old), {
+  await setAssignmentWakeConditions(t.agentService, on(t.agentService, old), {
     events: [ANA],
     reason: "Ana's reply",
     until: ahead(DAY),
@@ -136,7 +136,7 @@ test("switching A -> B -> A resumes A's prior idle session with fresh NOTES.md o
     runtime: "fake",
   });
   await wakeDue(agentService);
-  await setWait(agentService, on(agentService, id), {
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
     events: [ANA],
     reason: "waiting",
     until: ahead(DAY),
@@ -154,7 +154,7 @@ test("switching A -> B -> A resumes A's prior idle session with fresh NOTES.md o
   // The old runtime's kept process for that session is closed at the commit, not left warm.
   expect(fake.stopped).toEqual([String(first?.session)]);
   await wakeDue(agentService);
-  await setWait(agentService, on(agentService, id), {
+  await setAssignmentWakeConditions(agentService, on(agentService, id), {
     events: [ANA],
     reason: "waiting on other",
     until: ahead(DAY),
@@ -233,7 +233,7 @@ test.each(["gone", "running"] as const)(
     const firstSession = agentOf(agentService.db, old)?.session ?? "";
     await commitRuntimeSwitch(agentService, old, "other", `ask_1_${state}`);
     await wakeDue(agentService);
-    await setWait(agentService, on(agentService, old), {
+    await setAssignmentWakeConditions(agentService, on(agentService, old), {
       events: [ANA],
       reason: "waiting on other",
       until: ahead(DAY),
@@ -265,7 +265,7 @@ test("a switch whose reopened session fails to resume starts fresh; only a fresh
   await commitRuntimeSwitch(agentService, old, "other", "ask_to_other");
   await wakeDue(agentService);
   const otherSession = agentOf(agentService.db, old)?.session ?? "";
-  await setWait(agentService, on(agentService, old), {
+  await setAssignmentWakeConditions(agentService, on(agentService, old), {
     events: [ANA],
     reason: "waiting on other",
     until: ahead(DAY),
@@ -320,7 +320,7 @@ test("a switch whose reopened session fails to resume goes on fresh and is done 
   advance(MIN);
   await commitRuntimeSwitch(agentService, old, "other", "ask_to_other");
   await wakeDue(agentService);
-  await setWait(agentService, on(agentService, old), {
+  await setAssignmentWakeConditions(agentService, on(agentService, old), {
     events: [ANA],
     reason: "waiting on other",
     until: ahead(DAY),
@@ -372,7 +372,7 @@ test("a parked session comes back with the model and effort it ran on, and only 
     ref: firstSession,
   });
   await wakeDue(agentService);
-  await setWait(agentService, on(agentService, old), {
+  await setAssignmentWakeConditions(agentService, on(agentService, old), {
     events: [ANA],
     reason: "waiting on other",
     until: ahead(DAY),
@@ -399,7 +399,7 @@ test("a switch back within a day reopens the parked session on the model and eff
   const firstSession = agentOf(agentService.db, old)?.session ?? "";
   await commitRuntimeSwitch(agentService, old, "other", "ask_to_other");
   await wakeDue(agentService);
-  await setWait(agentService, on(agentService, old), {
+  await setAssignmentWakeConditions(agentService, on(agentService, old), {
     events: [ANA],
     reason: "waiting on other",
     until: ahead(DAY),
@@ -428,7 +428,7 @@ test("switching a matter holder back to its prior idle session forgets the steps
       "ask_matter_to_other"
     );
     await wakeDue(agentService);
-    await setWait(agentService, asg, {
+    await setAssignmentWakeConditions(agentService, asg, {
       events: [ANA],
       reason: "waiting on other",
       until: ahead(DAY),
@@ -476,7 +476,7 @@ test("a secondary isOwn assignment waking after move clears still receives NOTES
   if (!own) {
     throw new Error("missing own assignment");
   }
-  await setWait(agentService, own, {
+  await setAssignmentWakeConditions(agentService, own, {
     events: [ANA],
     reason: "own wait",
     until: ahead(HOUR),
@@ -485,7 +485,7 @@ test("a secondary isOwn assignment waking after move clears still receives NOTES
   // Switch to other.
   await commitRuntimeSwitch(agentService, old, "other", "ask_sec_to_other");
   await wakeDue(agentService);
-  await setWait(agentService, on(agentService, old), {
+  await setAssignmentWakeConditions(agentService, on(agentService, old), {
     events: [ANA],
     reason: "matter wait",
     until: ahead(DAY),
@@ -495,19 +495,23 @@ test("a secondary isOwn assignment waking after move clears still receives NOTES
   advance(HOUR + MIN);
   await wakeDue(agentService);
   expect(openTurn(agentService.db, old)?.assignment_id).toBe(ownId);
-  await setWait(agentService, own, {
+  await setAssignmentWakeConditions(agentService, own, {
     events: [ANA],
     reason: "own wait",
     until: ahead(2 * DAY),
   });
   await endOn(agentService, other, old);
-  writeNotes(agentService, own, "Test notes: own assignment update from other");
+  replaceMatterWorkNotes(
+    agentService,
+    own,
+    "Test notes: own assignment update from other"
+  );
 
   // Switch back to fake (reusing firstSession): own's last turn ran on other's distinct session.
   await commitRuntimeSwitch(agentService, old, "fake", "ask_sec_back");
   expect(agentOf(agentService.db, old)?.session).toBe(firstSession);
   await wakeDue(agentService);
-  await setWait(agentService, on(agentService, old), {
+  await setAssignmentWakeConditions(agentService, on(agentService, old), {
     events: [ANA],
     reason: "matter done",
     until: ahead(5 * DAY),
@@ -527,7 +531,7 @@ test("a secondary isOwn assignment waking after move clears still receives NOTES
   expect(ownResumed?.message).toContain(
     "Test notes: own assignment update from other"
   );
-  await setWait(agentService, own, {
+  await setAssignmentWakeConditions(agentService, own, {
     events: [ANA],
     reason: "own next",
     until: ahead(DAY),

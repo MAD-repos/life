@@ -598,7 +598,7 @@ export async function deleteFromMemory(ask: unknown, host: DeletionHostReads) {
         kind: "deleted",
         oldHashes: plan.oldHashes,
         // An instruction line or a thread entry holding the words goes whole, applied at read (`instructionsFor`,
-        // `readThread`); the agent service blanks the entry on its tick, and the instructions' file is never rewritten.
+        // `readLifeConversation`); the agent service blanks the entry on its tick, and the instructions' file is never rewritten.
         refs: refsToWrite,
         // His words could quote what he deleted: the record keeps their digest, never them.
         said: digest("sha256", request.said, 16),

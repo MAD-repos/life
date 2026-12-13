@@ -11,7 +11,7 @@ import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
 import {
   openAssignment,
   register,
-  setWait,
+  setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
 import type { AgentService } from "../store/agent-service-writes";
 import { writeWait } from "../store/agent-service-writes";
@@ -91,7 +91,7 @@ export const endOnWaitOf = async (
   fake: ReturnType<typeof fakeRuntime>,
   { id, s }: { id: string; s: AssignmentRow }
 ): Promise<void> => {
-  await setWait(agentService, s, {
+  await setAssignmentWakeConditions(agentService, s, {
     events: [],
     reason: "r",
     until: ahead(DAY),

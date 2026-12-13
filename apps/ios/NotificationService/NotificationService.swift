@@ -79,7 +79,7 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
                 pushId: pushId, pairedWith: target
             ) { readTarget in
                 try await Self.readWithRetry {
-                    try await Self.api.readInbox(
+                    try await Self.api.readPendingOwnerRequests(
                         pushId: pushId, for: readTarget, timeout: Self.readBudgetSeconds)
                 }
             }

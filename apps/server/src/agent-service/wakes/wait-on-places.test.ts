@@ -8,7 +8,10 @@ import {
 import type { EventFilter } from "../../records/registered-agent";
 import type { Stay } from "../../sources/voice-server/voice-server-places";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
-import { register, setWait } from "../assignments/assignment-writes";
+import {
+  register,
+  setAssignmentWakeConditions,
+} from "../assignments/assignment-writes";
 import {
   advance,
   ahead,
@@ -65,7 +68,7 @@ async function waitingOn(...filters: Partial<EventFilter>[]) {
   });
   await wakeDue(s.agentService);
   const rewait = (...events: Partial<EventFilter>[]) =>
-    setWait(s.agentService, on(s.agentService, id), {
+    setAssignmentWakeConditions(s.agentService, on(s.agentService, id), {
       events,
       reason: "an arrival",
       until: ahead(HOUR),

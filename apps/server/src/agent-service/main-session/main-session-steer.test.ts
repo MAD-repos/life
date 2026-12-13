@@ -8,11 +8,7 @@ import type { MainSessionLine } from "../../wire/main-session-wire";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import { flush, reply, setup } from "../test-support/test-agent-service";
-import {
-  askMainSession,
-  stopMainSession,
-  storedAnswerOf,
-} from "./main-session";
+import { askLife, stopMainSession, storedAnswerOf } from "./main-session";
 import {
   hisAskRefOf,
   hisWordsEntryOf,
@@ -37,7 +33,7 @@ const STEERED =
   /^Test sent this while you were working\..*"Tuesday, not Monday"/s;
 
 test("an ask while one runs goes into its turn (steered, his words of it now the turn's), no mark on it; it ends with that turn, answered there", async () => {
-  const first = askMainSession(
+  const first = askLife(
     t.agentService,
     { words: "Book the plumber" },
     () => undefined
@@ -45,7 +41,7 @@ test("an ask while one runs goes into its turn (steered, his words of it now the
   await flush();
   const ref = t.fake.said[0]?.ref ?? "";
   const queued: MainSessionLine[] = [];
-  const second = askMainSession(
+  const second = askLife(
     t.agentService,
     { words: "Tuesday, not Monday" },
     (l) => queued.push(l)
@@ -71,24 +67,24 @@ test("an ask while one runs goes into its turn (steered, his words of it now the
 });
 
 test("every ask while a turn opens or runs steers it: one sent while it opens, a spoken one, a third in line; spoken words never set his phone", async () => {
-  const first = askMainSession(
+  const first = askLife(
     t.agentService,
     { words: "Book the plumber" },
     () => undefined
   );
   // Sent before the turn's runtime has it: waits for the launch, then steers.
-  const opening = askMainSession(
+  const opening = askLife(
     t.agentService,
     { words: "Tuesday, not Monday" },
     () => undefined
   );
   await flush();
-  const spoken = askMainSession(
+  const spoken = askLife(
     t.agentService,
     { spoken: {}, words: "Make it the morning" },
     () => undefined
   );
-  const third = askMainSession(
+  const third = askLife(
     t.agentService,
     { words: "And ask for a quote" },
     () => undefined
@@ -118,7 +114,7 @@ test("every ask while a turn opens or runs steers it: one sent while it opens, a
 });
 
 test("a steered ask's words are the turn's `said` while it runs; Stop under its key, even while the steer is on its way, stops that turn", async () => {
-  const first = askMainSession(
+  const first = askLife(
     t.agentService,
     { words: "Book the plumber" },
     () => undefined
@@ -130,7 +126,7 @@ test("a steered ask's words are the turn's `said` while it runs; Stop under its 
     t.agentService.db,
     agentInRole(t.agentService.db, "main")?.id ?? ""
   )?.id;
-  const second = askMainSession(
+  const second = askLife(
     t.agentService,
     { key: "k-2", words: "Tuesday, not Monday" },
     () => undefined
@@ -162,16 +158,14 @@ test("a steered ask's words are the turn's `said` while it runs; Stop under its 
 test("an ask while one runs on a runtime that can't steer waits its turn with no mark on it; a retry under its key replays its lines and ends with the same answer, asking once", async () => {
   t.fake.isSteerless = true;
   const lines: MainSessionLine[] = [];
-  const first = askMainSession(
-    t.agentService,
-    { key: "k1", words: "One" },
-    (l) => lines.push(l)
+  const first = askLife(t.agentService, { key: "k1", words: "One" }, (l) =>
+    lines.push(l)
   );
   await flush();
   const ref = t.fake.said[0]?.ref ?? "";
   t.fake.hear(ref, { kind: "words", text: "Yes." });
   const queued: MainSessionLine[] = [];
-  const second = askMainSession(t.agentService, { words: "Two" }, (l) =>
+  const second = askLife(t.agentService, { words: "Two" }, (l) =>
     queued.push(l)
   );
   await flush();
@@ -181,10 +175,8 @@ test("an ask while one runs on a runtime that can't steer waits its turn with no
     { kind: "status", state: "queued" },
   ]);
   const replayed: MainSessionLine[] = [];
-  const retry = askMainSession(
-    t.agentService,
-    { key: "k1", words: "One" },
-    (l) => replayed.push(l)
+  const retry = askLife(t.agentService, { key: "k1", words: "One" }, (l) =>
+    replayed.push(l)
   );
   t.fake.hear(ref, { kind: "words", text: " Done." });
   t.fake.exit(ref);
@@ -198,18 +190,10 @@ test("an ask while one runs on a runtime that can't steer waits its turn with no
     db: openAgentServiceStore(t.agentService.db.filename),
   };
   expect(
-    await askMainSession(
-      restarted,
-      { key: "k1", words: "One" },
-      () => undefined
-    )
+    await askLife(restarted, { key: "k1", words: "One" }, () => undefined)
   ).toEqual(reply("Yes. Done."));
   expect(
-    await askMainSession(
-      restarted,
-      { key: "k1", words: "Uno" },
-      () => undefined
-    )
+    await askLife(restarted, { key: "k1", words: "Uno" }, () => undefined)
   ).toEqual({ kind: "error", what: "Not done: this key asked other words." });
   // The second runs once the first ended, on the same session.
   for (let i = 0; i < 20 && t.fake.said.length < 2; i += 1) {
@@ -241,7 +225,7 @@ test("an ask while one runs on a runtime that can't steer waits its turn with no
 // Regression case `same-words-two-asks-two-acts`: an act's ref was found by its quote, so a repeated act could step
 // from one ask onto another. Each act binds to one ask: asks worded the same are one request (the oldest), never two.
 test("an act binds to one ask of the turn: the same words twice are one request, a part of two asks is refused", async () => {
-  const first = askMainSession(
+  const first = askLife(
     t.agentService,
     { key: "k-1", words: "Fix the export button" },
     () => undefined
@@ -252,13 +236,13 @@ test("an act binds to one ask of the turn: the same words twice are one request,
     agentInRole(t.agentService.db, "main")?.id ?? ""
   )?.id;
   const ref = t.fake.said[0]?.ref ?? "";
-  const second = askMainSession(
+  const second = askLife(
     t.agentService,
     { key: "k-2", words: "Fix the export button" },
     () => undefined
   );
   await flush();
-  const third = askMainSession(
+  const third = askLife(
     t.agentService,
     { key: "k-3", words: "Don't fix the export button yet" },
     () => undefined
@@ -279,7 +263,7 @@ test("an act binds to one ask of the turn: the same words twice are one request,
 // Regression case `steered-ask-not-replayed-after-restart`: an ask steered into a running turn kept no link to it, so
 // after a restart his phone's retry ran it again as a new ask, and its act (a Life work handoff) went out twice.
 test("an ask steered into a running turn is that turn's: a retry after a restart is refused, never run again", async () => {
-  const first = askMainSession(
+  const first = askLife(
     t.agentService,
     { key: "k-1", words: "Fix the export button" },
     () => undefined
@@ -290,7 +274,7 @@ test("an ask steered into a running turn is that turn's: a retry after a restart
     agentInRole(t.agentService.db, "main")?.id ?? ""
   )?.id;
   const ref = t.fake.said[0]?.ref ?? "";
-  const second = askMainSession(
+  const second = askLife(
     t.agentService,
     { key: "k-2", words: "Fix the export button" },
     () => undefined
@@ -317,7 +301,7 @@ test("an ask steered into a running turn is that turn's: a retry after a restart
 // so "Fix this" about two cards handed the first and the second never went. The same words about different screens are
 // refused, never guessed; about the same screen, one request.
 test("the same words about two different things on his screen are refused, never taken for one ask", async () => {
-  const first = askMainSession(
+  const first = askLife(
     t.agentService,
     { key: "k-1", screen: { open: "card:a" }, words: "Fix this" },
     () => undefined
@@ -328,7 +312,7 @@ test("the same words about two different things on his screen are refused, never
     agentInRole(t.agentService.db, "main")?.id ?? ""
   )?.id;
   const ref = t.fake.said[0]?.ref ?? "";
-  const again = askMainSession(
+  const again = askLife(
     t.agentService,
     { key: "k-2", screen: { open: "card:a" }, words: "Fix this" },
     () => undefined
@@ -337,7 +321,7 @@ test("the same words about two different things on his screen are refused, never
   expect(hisAskRefOf(t.agentService, turn, "Fix this", "x")).toBe(
     "tell-life:ask:k-1:x"
   );
-  const other = askMainSession(
+  const other = askLife(
     t.agentService,
     { key: "k-3", screen: { open: "card:b" }, words: "Fix this" },
     () => undefined

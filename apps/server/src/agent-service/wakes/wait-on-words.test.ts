@@ -4,7 +4,10 @@ import { appendJsonl } from "../../core/jsonl";
 import { FILES } from "../../memory/store/memory-paths";
 import { FileEntry } from "../../records/file-entry";
 import type { SourceEvent } from "../../records/source";
-import { register, setWait } from "../assignments/assignment-writes";
+import {
+  register,
+  setAssignmentWakeConditions,
+} from "../assignments/assignment-writes";
 import {
   advance,
   ahead,
@@ -35,11 +38,15 @@ async function waitingOnWords() {
     runtime: "fake",
   });
   await wakeDue(s.agentService);
-  const set = await setWait(s.agentService, on(s.agentService, id), {
-    events: [FILTER],
-    reason: "an invitation",
-    until: ahead(HOUR),
-  });
+  const set = await setAssignmentWakeConditions(
+    s.agentService,
+    on(s.agentService, id),
+    {
+      events: [FILTER],
+      reason: "an invitation",
+      until: ahead(HOUR),
+    }
+  );
   await s.end(id);
   await pollMessages(s.agentService, readPeopleOnce());
   const arrive = async (...texts: (string | SourceEvent["files"])[]) => {
@@ -111,7 +118,7 @@ test("a voice note's words wake a wait on words, as every reader sees them", asy
 test("a wait refuses a pattern that does not compile or is over 200 characters", async () => {
   const { agentService, id } = await waitingOnWords();
   const refused = ["(", "a".repeat(201)].map((text_matches) =>
-    setWait(agentService, on(agentService, id), {
+    setAssignmentWakeConditions(agentService, on(agentService, id), {
       events: [{ text_matches }],
       reason: "r",
       until: ahead(HOUR),

@@ -21,7 +21,7 @@ import {
 import { withNetworkIdentity } from "../../memory/people/network-identity";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { answerWithResult } from "./answer-result";
-import { readThread } from "./life-thread";
+import { readLifeConversation } from "./life-thread";
 
 // The thread as the phone's end-to-end tests read it (`apps/ios/E2E`): one made-up draft card in each state.
 // Made-up people and chats throughout.
@@ -85,7 +85,7 @@ let open: string[] = [];
 
 /** `read_life_conversation` with the cards of `open` as the inbox holds them (`submittedRequestOf`: the card's own part). */
 const thread = async () => {
-  const page = (await readThread()) as { items: unknown[] };
+  const page = (await readLifeConversation()) as { items: unknown[] };
   return { ...page, version: "fixed" };
 };
 

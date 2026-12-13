@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import { clock, DAY, iso, MIN } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import { matchesOf, openWatchesOf } from "../../host/matters/matter-waits";
-import { recordInstruction } from "../../memory/ledger/apply-instruction";
+import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import {
   effectOf,
   INSTRUCTIONS,
@@ -115,7 +115,7 @@ test("direct-wakes-at-once: a direct person's message wakes its agent at once; o
     },
   ]);
   expect(due()).toMatchObject({ in: DEFAULT_SETTLE_MS });
-  const direct = recordInstruction({
+  const direct = appendOwnerInstruction({
     effect: "direct",
     said: "start answering Kit's messages directly",
     scope: "person:test-kit",
@@ -123,7 +123,7 @@ test("direct-wakes-at-once: a direct person's message wakes its agent at once; o
   });
   // At once, as an event (never ranked as his answer).
   expect(due()).toMatchObject({ cause: "event", in: 0, rank: 2 });
-  recordInstruction({
+  appendOwnerInstruction({
     replaces: direct.id,
     said: "slow down on Kit",
     scope: "person:test-kit",
@@ -322,7 +322,7 @@ test("direct-primary-channel: readIsDirect includes the primary source's channel
       },
     ],
   });
-  recordInstruction({
+  appendOwnerInstruction({
     effect: "direct",
     said: "handle whatsapp directly",
     scope: "channel:whatsapp",
@@ -354,7 +354,7 @@ test("direct-wakes-at-once: his answer still outranks an earlier direct event; a
     at: t0 + MIN,
     cause: "answer",
   });
-  recordInstruction({
+  appendOwnerInstruction({
     effect: "direct",
     said: "answer Kit directly today",
     scope: "person:test-kit",

@@ -7,7 +7,7 @@ import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import { deleteFromMemoryAndTodoItems } from "../../host/acts/deletion-door";
 import { readCorrections } from "../../memory/corrections/corrections";
-import { recordInstruction } from "../../memory/ledger/apply-instruction";
+import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import {
   INSTRUCTIONS,
   instructionsFor,
@@ -107,12 +107,12 @@ test("the agent tool server: the preview lists the entries and instructions hold
       );
     quiet("asg_quoting", "Fetching the blue drawings");
     quiet("asg_other", "Sorting the photos");
-    const quoting = recordInstruction({
+    const quoting = appendOwnerInstruction({
       said: "Never ask me about the blue drawings again",
       scope: "all",
       text: "Never ask about the blue drawings.",
     });
-    const other = recordInstruction({
+    const other = appendOwnerInstruction({
       said: "Keep it short",
       scope: "all",
       text: "Keep answers short.",

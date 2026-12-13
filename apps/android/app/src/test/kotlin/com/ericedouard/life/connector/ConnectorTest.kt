@@ -145,7 +145,7 @@ class ConnectorTest {
         // A tool's text that isn't the thread: a LifeError from the API too.
         life.mcp = null
         life.answer = { "not json" }
-        assertTrue(failure { LifeAPI(client, credentials.pairingId).readThread() } is LifeError.Failed)
+        assertTrue(failure { LifeAPI(client, credentials.pairingId).readLifeConversation() } is LifeError.Failed)
         assertTrue(failure { LifeAPI(client, credentials.pairingId).answerRequestForOwner("dec_1", "send", "tap-1") } is LifeError.Failed)
     }
 

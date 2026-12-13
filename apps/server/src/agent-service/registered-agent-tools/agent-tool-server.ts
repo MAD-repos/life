@@ -18,7 +18,7 @@ import type { LifeServer } from "../../host/http/mcp-tool";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import { isAskOf, MainSessionAsk } from "../../wire/main-session-wire";
 import {
-  askMainSession,
+  askLife,
   keepMainSession,
   reactToEntry,
   STOP_NEEDS_KEY,
@@ -120,7 +120,7 @@ async function mainSessionFetch(
                 { ...ask.data, matter, words },
                 say
               )
-            : await askMainSession(agentService, ask.data, say),
+            : await askLife(agentService, ask.data, say),
         kind: "answer",
       });
       try {

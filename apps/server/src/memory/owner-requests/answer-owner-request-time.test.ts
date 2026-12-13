@@ -2,7 +2,7 @@ import { expect, setSystemTime, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { writeWhole } from "../../core/files";
 import { readCorrections } from "../corrections/corrections";
-import { recordInstruction } from "../ledger/apply-instruction";
+import { appendOwnerInstruction } from "../ledger/apply-instruction";
 import { INSTRUCTIONS } from "../ledger/instructions";
 import { CORRECTIONS, ZONES } from "../store/memory-paths";
 import { noteZones } from "../time/note-zones";
@@ -67,7 +67,7 @@ test("keeping a fix ask holds it until next month in the new owner zone", async 
 test("his Later on a matter holds over a later one on everything (a broader line never lifts a narrower one)", () => {
   const now = new Date("2026-11-02T08:00:00.000Z");
   const later = (scope: string, text: string) =>
-    recordInstruction({ effect: "later", said: "made up", scope, text });
+    appendOwnerInstruction({ effect: "later", said: "made up", scope, text });
   try {
     later("matter:m1", "tonight");
     later("all", "morning");
@@ -83,7 +83,7 @@ test("his Later on a matter holds over a later one on everything (a broader line
 test("his Later reads the instructions the gate reads: the card's agent's project and its draft's person, not its matter alone", () => {
   const now = new Date("2026-11-02T08:00:00.000Z");
   const later = (scope: string, text: string) =>
-    recordInstruction({ effect: "later", said: "made up", scope, text });
+    appendOwnerInstruction({ effect: "later", said: "made up", scope, text });
   try {
     later("project:p1", "tonight");
     later("person:ana-example", "this afternoon");

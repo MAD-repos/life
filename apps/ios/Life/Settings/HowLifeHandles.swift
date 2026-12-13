@@ -65,7 +65,7 @@ struct HowLifeHandles: View {
                         ) {
                             failure = nil
                             Task {
-                                failure = await life.recordInstruction(request)
+                                failure = await life.applyOwnerInstruction(request)
                                 if failure == nil { await modeChanged() }
                             }
                         }

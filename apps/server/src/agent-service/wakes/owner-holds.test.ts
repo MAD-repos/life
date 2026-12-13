@@ -15,7 +15,7 @@ import { seedMatterEvents } from "../../test-data/test-matters";
 import { register } from "../assignments/assignment-writes";
 import {
   CHANGE_ASKED,
-  tellAgent,
+  forwardOwnerAskToAgent,
 } from "../main-session/main-session-handed-work";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import {
@@ -203,7 +203,14 @@ test("his ask for a change withdraws the matter's pending card at once: the old 
     submitAgentRequest(agentService, on(agentService, id), testRequest())
   );
   await withMatters([view], () =>
-    tellAgent(agentService, id, "Make it shorter", undefined, s.id, "redraft")
+    forwardOwnerAskToAgent(
+      agentService,
+      id,
+      "Make it shorter",
+      undefined,
+      s.id,
+      "redraft"
+    )
   );
   expect(agentQuestionsNow().find((d) => d.id === card)?.withdrawn?.why).toBe(
     CHANGE_ASKED

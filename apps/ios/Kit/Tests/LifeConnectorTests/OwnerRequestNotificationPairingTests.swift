@@ -330,7 +330,7 @@ import Testing
     let sharedClientA = PairingTarget(origin: sharedOrigin, clientID: "client-a")
     let sharedLifeA = PairedLife(origin: sharedOrigin, clientID: "client-a", generation: 0)
     await #expect(throws: MCPError.notPaired) {
-        _ = try await sharedAPI.readInbox(pushId: "push-shared", for: sharedClientA)
+        _ = try await sharedAPI.readPendingOwnerRequests(pushId: "push-shared", for: sharedClientA)
     }
     await #expect(throws: MCPError.notPaired) {
         _ = try await sharedAPI.fetch("msg:1", for: sharedClientA)

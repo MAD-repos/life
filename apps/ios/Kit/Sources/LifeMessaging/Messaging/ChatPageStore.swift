@@ -269,7 +269,7 @@ public final class ChatPageStore {
             let (answer, asked) = await reads.answer(
                 slot,
                 { [api, target] in
-                    try await api.readChatPage(target, before: nil, after: nil, around: message, limit: nil)
+                    try await api.readMessagingChatPage(target, before: nil, after: nil, around: message, limit: nil)
                 }), mine == opening
         else { return }
         guard let page = parsed(answer) else { return }
@@ -316,7 +316,7 @@ public final class ChatPageStore {
             let (answer, _) = await reads.answer(
                 "\(slot) earlier",
                 { [api, target] in
-                    try await api.readChatPage(target, before: cursor, after: nil, around: nil, limit: nil)
+                    try await api.readMessagingChatPage(target, before: cursor, after: nil, around: nil, limit: nil)
                 }), mine == opening, pages.first?.earlier == cursor, let page = parsed(answer)
         else { return }
         let held = Set(messages.map(\.id))
@@ -338,7 +338,7 @@ public final class ChatPageStore {
             let (answer, _) = await reads.answer(
                 "\(slot) later",
                 { [api, target] in
-                    try await api.readChatPage(target, before: nil, after: cursor, around: nil, limit: nil)
+                    try await api.readMessagingChatPage(target, before: nil, after: cursor, around: nil, limit: nil)
                 }), mine == opening, later == cursor, let page = parsed(answer)
         else { return }
         let held = Set(messages.map(\.id))
@@ -459,7 +459,7 @@ public final class ChatPageStore {
             let (answer, asked) = await reads.answer(
                 "\(slot) newest",
                 { [api, target] in
-                    try await api.readChatPage(target, before: nil, after: resume, around: nil, limit: nil)
+                    try await api.readMessagingChatPage(target, before: nil, after: resume, around: nil, limit: nil)
                 }), mine == opening, later == nil, !pages.isEmpty
         else { return }
         if resume != nil, case .failure(.refused) = answer {

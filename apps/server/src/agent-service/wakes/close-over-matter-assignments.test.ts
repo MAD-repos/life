@@ -33,7 +33,7 @@ import { tick } from "../agent-service-cycle";
 import {
   openAssignment,
   register,
-  setWait,
+  setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
 import type { AgentService } from "../store/agent-service-writes";
 import {
@@ -190,7 +190,7 @@ test("set_assignment_wake_conditions on a matter assignment writes the matter's 
     )
     .get(asgId) as ReturnType<typeof on>;
   const until = new Date(T0 + DAY).toISOString();
-  const set = await setWait(agentService, asg, {
+  const set = await setAssignmentWakeConditions(agentService, asg, {
     events: [{ chat: "chat-shop", from_me: false }],
     reason: "Waiting for shop delivery confirmation",
     until,
