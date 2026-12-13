@@ -165,7 +165,7 @@ const runLoginOperationalStates = async (
     writeFile(slowBin, "#!/bin/sh\nexec sleep 2\n"),
     writeFile(
       brokenConfigBin,
-      '#!/bin/sh\necho "Error loading config: not a directory" >&2\nexit 1\n'
+      '#!/bin/sh\necho "Error loading config at /dev/null/no auth: not a directory" >&2\nexit 1\n'
     ),
   ]);
   await Promise.all([

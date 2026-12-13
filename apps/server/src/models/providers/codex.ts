@@ -270,7 +270,7 @@ type CodexLoginProbe =
 
 const MISSING_BINARY_RE = /ENOENT|Executable not found|No such file/iu;
 const SIGNED_OUT_RE =
-  /not logged in|not signed in|no (?:credentials|login|auth)|login required|unauthenticated/iu;
+  /^(?:not logged in|not signed in|login required|unauthenticated)\.?$/imu;
 
 const readVerifiedLoginStatus = async (
   program: string,
