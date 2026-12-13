@@ -298,3 +298,38 @@ Deletes: replace the icon-only setup and implicit compiler defaults with one too
 Behavior: diagnose missing prerequisites before signing credentials load. A fresh manual rehearsal on reviewed main still needs owner approval.
 Net lines: estimated +38 / -8 excluding the plan.
 Regression case: release-toolchain
+
+**D32 · M14b · Swift release compiler recovery**
+
+[Rehearsal four](https://github.com/eric-edouard/life/actions/runs/49065503312) passed toolchain validation and keychain setup. Xcode 26.3 could not type-check the notification draft expression at OwnerRequestNotification.swift:277. Cleanup succeeded. Windows, attestation and publication were skipped. The earlier approval covered that run only. After a failed rehearsal, continue the authorized repair and review through the next protected run. Stop at the deployment approval or a concrete blocker.
+
+## Debt plan for notification draft compilation
+
+Size: medium
+Risk: normal (formatting implementation, no copy or action changes)
+Signed: codex/gpt-6.3-astra (effort: medium), thread: CI speedup
+Inventory: LifeWire OwnerRequestNotification.drafted and its caller, DraftReadyNotification.words, Kit QuotedFileTests and the shared owner request fixtures.
+Shape: append concrete strings in display order. Exercise the public notification path with a quoted draft and check the entire body.
+State: no shared state, transport, send or storage changes.
+Deletes: replace the long mixed-type expression with concrete rows and a separate optional detail group.
+Behavior: preserve bubbles, files, quote fallback, reactions, mentions and mail fields. Check local Swift tests, then the approved hosted build for compiler compatibility.
+Net lines: estimated +32 / -14 excluding this record.
+Regression case: notification-draft-release-compiler
+
+**D33 · M14b · Required repair during verification**
+
+The D32 check failed at load 32. The publication recovery group exceeded 30 seconds and two signal tests exceeded 10 seconds waiting for a marker. All passed twice alone. Follow [the existing flake rule](../docs/builders.md) and [tracker](https://github.com/eric-edouard/life/issues/3004) in this push. No timeout increases, waivers or dropped scenarios.
+
+## Debt plan for the verification repair
+
+Size: medium
+Risk: strict (test selection)
+Signed: codex/gpt-6.3-astra (effort: medium), thread: CI speedup
+Inventory: scripts/doors/publication-recovery.test.ts and publication_test.py, scripts/gates/check-runner-cleanup.test.ts and check-runner-fixture.ts, check-scope.ts and its test. Searched both old filenames and traced the signal, slow-step, publication and scope paths.
+Shape: retire both failing test files. Keep the interrupted Git push and reconciliation real. Separate it from guard, outside advance and landing assertions, reducing repeated process setup. Exercise actual runner cancellation in a minimal fixture with only the required steps, publish the temp path before readiness, and always reap the runner on failure. Keep sibling failure and both detached child cases. Update every affected test edge and assertion.
+State: disposable fixtures only. No changes to production runtime, approval, timeouts, enforcement or the publication commands.
+Deletes: remove both flaky wrappers, unnecessary work in the fixture and duplicated assertions. Keep named regressions and real process checks.
+Behavior: retain early branch coverage of every affected gate. Run focused cases before the scoped check, then the reviewed landing.
+Acceptance: under five seconds per replacement file alone, plus the landing repetitions. Wait on process readiness or exit.
+Net lines: target no growth in fixture code.
+Regression case: publication-turn-recovery

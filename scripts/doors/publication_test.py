@@ -84,7 +84,7 @@ class Contention(Fixture):
         self.assertEqual(turn.fetch_main(), winner)
 
 
-class Recovery(Fixture):
+class Interruption(Fixture):
     def test_interrupted_confirmation(self):
         head = self.ready
         # Terminate the child after git push returns, before the confirmation fetch.
@@ -103,16 +103,6 @@ p.main('direct')"""
         with self.assertRaisesRegex(SystemExit, "Reconcile"):
             turn.main("direct")
 
-    def test_guard(self):
-        Path("dirty").touch()
-        with self.assertRaisesRegex(SystemExit, "local changes"):
-            turn.main("direct")
-        Path("dirty").unlink()
-        head = self.commit("production", "package.json")
-        with self.assertRaises(subprocess.CalledProcessError):
-            turn.direct(self.path, dict(head=head, base=self.base), 1)
-        self.assertEqual(turn.fetch_main(), self.base)
-
     def test_outside_advance(self):
         head = self.ready
         def advance():
@@ -123,6 +113,18 @@ p.main('direct')"""
         with patch.object(turn, "fetch_main", advance):
             turn.direct(self.path, attempt, 1)
         self.assertNotEqual(turn.fetch_main(), head)
+
+
+class Admission(Fixture):
+    def test_guard(self):
+        Path("dirty").touch()
+        with self.assertRaisesRegex(SystemExit, "local changes"):
+            turn.main("direct")
+        Path("dirty").unlink()
+        head = self.commit("production", "package.json")
+        with self.assertRaises(subprocess.CalledProcessError):
+            turn.direct(self.path, dict(head=head, base=self.base), 1)
+        self.assertEqual(turn.fetch_main(), self.base)
 
     def test_landing(self):
         head = self.ready

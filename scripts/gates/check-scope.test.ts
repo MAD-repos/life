@@ -618,7 +618,7 @@ describe("tool edges retain every door and lane test 12", (): void => {
 
   it("spawned-by-path runner scripts select their tests on non-production diffs", (): void => {
     expect(nonProduction(["scripts/gates/check.ts"])["tool tests"]).toContain(
-      "./scripts/gates/check-runner-cleanup.test.ts"
+      "./scripts/gates/check-runner-signals.test.ts"
     );
     expect(
       nonProduction(["scripts/gates/check-runner.ts"])["tool tests"]
@@ -748,7 +748,8 @@ describe("release-clean-output-and-review", () => {
     ).toStrictEqual([
       "test",
       "./scripts/doors/publication-contention.test.ts",
-      "./scripts/doors/publication-recovery.test.ts",
+      "./scripts/doors/publication-admission.test.ts",
+      "./scripts/doors/publication-interruption.test.ts",
     ]);
     const operations = await Bun.file(
       join(LIFE_CODE_DIR, "docs/operations.md")

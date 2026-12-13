@@ -100,7 +100,8 @@ const SWIFT_GATE_CONFIG =
 
 const publicationTests = [
   "./scripts/doors/publication-contention.test.ts",
-  "./scripts/doors/publication-recovery.test.ts",
+  "./scripts/doors/publication-admission.test.ts",
+  "./scripts/doors/publication-interruption.test.ts",
 ];
 /** Non-import edges: tools, hooks, and spawned-by-path runner scripts paired with the tests that run them. */
 export const NON_IMPORT_EDGES: Record<string, string[]> = {
@@ -110,21 +111,21 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
     "./scripts/gates/check-logger-preflight.test.ts",
     "./scripts/gates/check-logger-multiword.test.ts",
     "./scripts/gates/check-logger-availability.test.ts",
-    "./scripts/gates/check-runner-cleanup.test.ts",
+    "./scripts/gates/check-runner-signals.test.ts",
     "./scripts/gates/check-runner-platforms.test.ts",
   ],
   "scripts/gates/check-runner.ts": [
     "./scripts/gates/check-logger-preflight.test.ts",
     "./scripts/gates/check-logger-multiword.test.ts",
     "./scripts/gates/check-logger-availability.test.ts",
-    "./scripts/gates/check-runner-cleanup.test.ts",
+    "./scripts/gates/check-runner-signals.test.ts",
     "./scripts/gates/check-runner-platforms.test.ts",
   ],
   "scripts/gates/check.ts": [
     "./scripts/gates/check-logger-preflight.test.ts",
     "./scripts/gates/check-logger-multiword.test.ts",
     "./scripts/gates/check-logger-availability.test.ts",
-    "./scripts/gates/check-runner-cleanup.test.ts",
+    "./scripts/gates/check-runner-signals.test.ts",
     "./scripts/gates/check-runner-platforms.test.ts",
     "./scripts/gates/check-scope.test.ts",
     "./scripts/gates/workspace-types.test.ts",
@@ -136,7 +137,7 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
     "./scripts/gates/check-logger-preflight.test.ts",
     "./scripts/gates/check-logger-multiword.test.ts",
     "./scripts/gates/check-logger-availability.test.ts",
-    "./scripts/gates/check-runner-cleanup.test.ts",
+    "./scripts/gates/check-runner-signals.test.ts",
     "./scripts/gates/check-runner-platforms.test.ts",
     "./scripts/gates/run-step.test.ts",
   ],
@@ -144,7 +145,7 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
     "./scripts/gates/check-logger-preflight.test.ts",
     "./scripts/gates/check-logger-multiword.test.ts",
     "./scripts/gates/check-logger-availability.test.ts",
-    "./scripts/gates/check-runner-cleanup.test.ts",
+    "./scripts/gates/check-runner-signals.test.ts",
     "./scripts/gates/check-runner-platforms.test.ts",
     "./scripts/gates/slow-tests.test.ts",
   ],

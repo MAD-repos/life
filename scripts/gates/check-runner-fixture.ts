@@ -53,8 +53,9 @@ case "$MODE:$*" in
     exit 0
     ;;
   sigterm:scripts/gates/baselines.ts)
-    echo $$ > "$MARKER_DIR/child.pid"
     echo "$TMPDIR" > "$MARKER_DIR/run.tmp"
+    echo $$ > "$MARKER_DIR/staging"
+    mv "$MARKER_DIR/staging" "$MARKER_DIR/child.pid"
     exec sleep 30
     ;;
   slow-sigterm:test*--reporter-outfile=*/test-*.xml*)
@@ -68,8 +69,9 @@ case "$MODE:$*" in
     exit 0
     ;;
   slow-sigterm:scripts/gates/slow-tests.ts*)
-    echo $$ > "$MARKER_DIR/child.pid"
     echo "$TMPDIR" > "$MARKER_DIR/run.tmp"
+    echo $$ > "$MARKER_DIR/staging"
+    mv "$MARKER_DIR/staging" "$MARKER_DIR/child.pid"
     exec sleep 30
     ;;
 esac
