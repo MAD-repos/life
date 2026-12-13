@@ -1,4 +1,4 @@
-import { access, mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -53,8 +53,9 @@ case "$MODE:$*" in
     exit 0
     ;;
   sigterm:scripts/gates/baselines.ts)
-    echo $$ > "$MARKER_DIR/child.pid"
     echo "$TMPDIR" > "$MARKER_DIR/run.tmp"
+    echo $$ > "$MARKER_DIR/staging"
+    mv "$MARKER_DIR/staging" "$MARKER_DIR/child.pid"
     exec sleep 30
     ;;
   slow-sigterm:test*--reporter-outfile=*/test-*.xml*)
@@ -68,8 +69,9 @@ case "$MODE:$*" in
     exit 0
     ;;
   slow-sigterm:scripts/gates/slow-tests.ts*)
-    echo $$ > "$MARKER_DIR/child.pid"
     echo "$TMPDIR" > "$MARKER_DIR/run.tmp"
+    echo $$ > "$MARKER_DIR/staging"
+    mv "$MARKER_DIR/staging" "$MARKER_DIR/child.pid"
     exec sleep 30
     ;;
 esac
@@ -83,6 +85,7 @@ interface Fixture {
   home: string;
   marker: string;
   root: string;
+  runner: string[];
   state: string;
   tmp: string;
 }
@@ -96,9 +99,10 @@ const hasPath = async (path: string): Promise<boolean> => {
   }
 };
 
-const setupFixture = async (): Promise<Fixture> => {
+const setupFixture = async (runner: string[]): Promise<Fixture> => {
   const root = await mkdtemp(join(tmpdir(), "life-check-runner-"));
   const f: Fixture = {
+    runner,
     bin: join(root, "bin"),
     cwd: join(root, "repo"),
     gitCommon: join(root, "git-common"),
@@ -154,6 +158,34 @@ const fixtureEnv = (
     ...extra,
   ]);
 
+const readRecordedSteps = async (marker: string): Promise<string[][]> =>
+  (await readFile(join(marker, "steps.log"), "utf8"))
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => line.split("\t"));
+
+const runPortableCheck = async (
+  f: Fixture,
+  preload?: string
+): Promise<{ code: number; stderr: string; stepLines: string[][] }> => {
+  const args =
+    preload === undefined
+      ? [...f.runner, check]
+      : [...f.runner, "--preload", preload, check];
+  const proc = Bun.spawn(args, {
+    cwd: f.cwd,
+    env: fixtureEnv(f, "portable-pass", [["HEAVY_HELD", ""]]),
+    stderr: "pipe",
+    stdout: "ignore",
+    timeout: TIMEOUT_MS,
+  });
+  const [code, stderr] = await Promise.all([
+    proc.exited,
+    new Response(proc.stderr).text(),
+  ]);
+  return { code, stderr, stepLines: await readRecordedSteps(f.marker) };
+};
+
 export {
   check,
   type Fixture,
@@ -161,6 +193,7 @@ export {
   hasPath,
   POLL_EVERY_MS,
   POLL_LIMIT_MS,
+  runPortableCheck,
   SIGTERM_TIMEOUT_MS,
   setupFixture,
   TIMEOUT_MS,

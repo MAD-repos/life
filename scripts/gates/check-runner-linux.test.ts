@@ -3,9 +3,7 @@ import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Fixture } from "./check-runner-fixture";
 import {
-  check,
-  fixtureEnv,
-  hasPath,
+  runPortableCheck,
   setupFixture,
   TIMEOUT_MS,
   tree,
@@ -17,34 +15,6 @@ const LIVE_STEP_MARKERS = [
   "scripts/gates/scrub-check.ts",
   "apps/voice-server/scripts/eval-voices.ts",
 ] as const;
-
-const readRecordedSteps = async (marker: string): Promise<string[][]> =>
-  (await readFile(join(marker, "steps.log"), "utf8"))
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => line.split("\t"));
-
-const runPortableCheck = async (
-  f: Fixture,
-  preload?: string
-): Promise<{ code: number; stderr: string; stepLines: string[][] }> => {
-  const args =
-    preload === undefined
-      ? [process.execPath, "--no-env-file", check]
-      : [process.execPath, "--no-env-file", "--preload", preload, check];
-  const proc = Bun.spawn(args, {
-    cwd: f.cwd,
-    env: fixtureEnv(f, "portable-pass", [["HEAVY_HELD", ""]]),
-    stderr: "pipe",
-    stdout: "ignore",
-    timeout: TIMEOUT_MS,
-  });
-  const [code, stderr] = await Promise.all([
-    proc.exited,
-    new Response(proc.stderr).text(),
-  ]);
-  return { code, stderr, stepLines: await readRecordedSteps(f.marker) };
-};
 
 const hasAllLiveSteps = (stepLines: string[][]): boolean => {
   const commands = stepLines.map(([cmd]) => cmd ?? "");
@@ -88,7 +58,7 @@ describe("check runner portability off Darwin", () => {
   it(
     "skips Mac heavy scheduler off Darwin, uses OS TMPDIR, keeps live steps intact, and records platform=linux",
     async () => {
-      const f = await setupFixture();
+      const f = await setupFixture([process.execPath, "--no-env-file"]);
       try {
         const res = await runLinuxPortableScenario(f);
         expect(res.code, res.stderr).toBe(0);
@@ -111,29 +81,6 @@ describe("check runner portability off Darwin", () => {
           tmpEntries: [],
           usesOsTmpWithoutHeavy: true,
         });
-      } finally {
-        await rm(f.root, { force: true, recursive: true });
-      }
-    },
-    TIMEOUT_MS
-  );
-});
-
-describe("check runner Mac heavy scheduler policy", () => {
-  it(
-    "preserves Mac heavy scheduler queueing on Darwin when HEAVY_HELD is unset",
-    async () => {
-      const f = await setupFixture();
-      try {
-        const { code, stderr, stepLines } = await runPortableCheck(f);
-        const isDarwin = process.platform === "darwin";
-        expect(code, stderr).toBe(0);
-        expect(await hasPath(join(f.state, "queue"))).toBe(isDarwin);
-        expect(await readdir(f.tmp)).toStrictEqual([]);
-        const liveStep = stepLines.find(([cmd]) =>
-          (cmd ?? "").includes("scripts/gates/baselines.ts")
-        );
-        expect(liveStep?.[2]).toBe(isDarwin ? "1" : "");
       } finally {
         await rm(f.root, { force: true, recursive: true });
       }

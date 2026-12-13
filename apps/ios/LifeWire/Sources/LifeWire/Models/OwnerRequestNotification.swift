@@ -277,19 +277,19 @@ public struct OwnerRequestNotification: Sendable, Equatable {
         let reacts = draft.reaction.map { "Reaction \($0)" }
         // Each bubble whole on its own line, the first after who it goes to: never clipped, never "To Mai" alone.
         let words = draft.bubbleWords.map { "\"\($0)\"" }
-        let head: [String?] = [to + (words.first.map { ": \($0)" } ?? "")] + words.dropFirst().map(\.self)
-        return
-            (head
-            + (draft.files ?? []).map { "File \($0.name) (\($0.size.formatted(.byteCount(style: .file))))" }
-            + [
-                draft.quoted.map {
-                    "\(reacts.map { "\($0) to" } ?? "Reply to") \($0.sender): \"\($0.text.isEmpty ? ($0.file?.name ?? "") : $0.text)\""
-                }
-                    ?? reacts
-            ]
-            + [draft.mentions.flatMap { $0.isEmpty ? nil : "Mentions " + $0.map(\.name).joined(separator: ", ") }]
-            + [draft.from.map { "From \($0)" }, draft.cc.map { "Cc \($0)" }, draft.subject.map { "Subject \($0)" }])
-            .compactMap(\.self).joined(separator: "\n")
+        var lines: [String] = [to + (words.first.map { ": \($0)" } ?? "")] + words.dropFirst()
+        lines += (draft.files ?? []).map { "File \($0.name) (\($0.size.formatted(.byteCount(style: .file))))" }
+        let quote: String? = draft.quoted.map {
+            let text: String = $0.text.isEmpty ? ($0.file?.name ?? "") : $0.text
+            return "\(reacts.map { "\($0) to" } ?? "Reply to") \($0.sender): \"\(text)\""
+        }
+        if let context = quote ?? reacts { lines.append(context) }
+        let names: [String] = draft.mentions?.map(\.name) ?? []
+        if !names.isEmpty { lines.append("Mentions " + names.joined(separator: ", ")) }
+        if let from = draft.from { lines.append("From \(from)") }
+        if let copies = draft.cc { lines.append("Cc \(copies)") }
+        if let subject = draft.subject { lines.append("Subject \(subject)") }
+        return lines.joined(separator: "\n")
     }
 
     /// Builds the app's registered `life://open?ref=<ref>&life=<origin>&client=<clientID>[&kind=<kind>]` deep link for

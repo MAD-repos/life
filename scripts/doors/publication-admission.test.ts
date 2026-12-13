@@ -1,3 +1,3 @@
 import { publicationTests } from "./publication-fixture";
 
-publicationTests("Recovery");
+publicationTests("Admission");
