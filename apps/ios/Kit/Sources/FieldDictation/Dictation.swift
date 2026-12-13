@@ -20,43 +20,81 @@ public struct DictationRun: Sendable {
 public final class Dictation {
     public enum Phase: Equatable { case rest, starting, listening, writing }
 
-    /// Why a run couldn't open the microphone (thrown by `begin`).
-    public enum StartFailure: Error { case refused, busy, notStarted }
+    /// Why a run couldn't open the microphone or start dictation (thrown by `begin`).
+    public enum StartFailure: Error {
+        case busy
+        case notStarted
+        case refused
+        case unsupportedDevice
+        case unsupportedLanguage
+    }
 
     /// Why the last press brought no words, said on the field's top line, with what fixes it.
     public enum Problem: Equatable {
+        case busy
+        /// On-device Apple Speech could not finish (model asset download failed or timed out); the same RAM recording
+        /// may be retried locally without touching the host.
+        case localUnavailable(Data)
         /// Nothing reached the paid step, or its answer was lost on the way: the same recording may go again
         /// (`DictationFailure`).
         case notReached(Data)
-        case notWritten, refused, busy, notStarted
-
-        init(_ failure: StartFailure) {
-            switch failure {
-            case .refused: self = .refused
-            case .busy: self = .busy
-            case .notStarted: self = .notStarted
-            }
-        }
+        case notStarted
+        case notWritten
+        case refused
+        case unsupportedDevice
+        case unsupportedLanguage
 
         public var line: String {
             switch self {
             case .notReached: "Your computer did not answer."
+            case .localUnavailable: "On-device dictation isn’t ready. Check your connection and try again."
             case .notWritten: "Not written. Please say it again."
             case .refused: "Life cannot use the microphone."
             case .busy: "The microphone is busy. Try again after your call."
             case .notStarted: "Dictation could not start. Try again."
+            case .unsupportedDevice: "On-device dictation isn’t supported on this iPhone."
+            case .unsupportedLanguage: "On-device dictation doesn’t support this language."
             }
         }
 
-        /// The quiet link after the line, when one fixes it: "Try again" sends the same recording, which is never heard
-        /// twice (`DictationFailure`); "Speak again" opens the microphone, since those words aren't whole.
+        /// The quiet link after the line, when one fixes it: "Try again" retries the same recording locally or on the
+        /// host (never billed twice, `DictationFailure`); "Speak again" opens the microphone, since those words aren't
+        /// whole.
         public var fix: (title: String, symbol: String)? {
             switch self {
-            case .notReached: ("Try again", "mic")
+            case .notReached, .localUnavailable: ("Try again", "mic")
             case .notWritten: ("Speak again", "mic")
             case .refused: ("Open Settings", "arrow.up.right")
-            case .busy, .notStarted: nil
+            case .busy, .notStarted, .unsupportedDevice, .unsupportedLanguage: nil
             }
+        }
+
+        internal init(_ failure: StartFailure) {
+            switch failure {
+            case .refused: self = .refused
+            case .busy: self = .busy
+            case .notStarted: self = .notStarted
+            case .unsupportedDevice: self = .unsupportedDevice
+            case .unsupportedLanguage: self = .unsupportedLanguage
+            }
+        }
+
+        internal static func forFailure(_ error: any Error, audio: Data, isLocal: Bool) -> Self {
+            if let apple: AppleDictationError = error as? AppleDictationError {
+                switch apple {
+                case .unsupportedDevice: return .unsupportedDevice
+                case .unsupportedLanguage: return .unsupportedLanguage
+                case .modelUnavailable: return .localUnavailable(audio)
+                case .transcriptionFailed: return .notWritten
+                }
+            }
+            if isLocal {
+                if let urlError: URLError = error as? URLError, urlError.code == .timedOut {
+                    return .localUnavailable(audio)
+                }
+                return .notWritten
+            }
+            return DictationFailure(error) == .notReached ? .notReached(audio) : .notWritten
         }
     }
 
@@ -95,8 +133,10 @@ public final class Dictation {
 
     /// Opens the microphone, asking for it the first time; the field sets it once its environment is known.
     public var begin: Begin
-    /// Asks the Mac for a run's words; the field sets it with `begin`.
+    /// Transcribes a completed run's audio into final text; the field sets it with `begin`.
     public var words: @Sendable (Data) async throws -> String
+    /// True when `words` runs on-device Apple Speech (never surfaces host reachability errors).
+    public var isLocal: Bool = false
     private let refused: @MainActor () -> Bool
     /// The current run; a task of any other changes nothing.
     private var run = 0
@@ -214,27 +254,32 @@ public final class Dictation {
     /// The problem line's link.
     public func fix(openSettings: () -> Void) {
         switch problem {
-        case .notReached(let ogg):
+        case .notReached(let audio), .localUnavailable(let audio):
             guard phase == .rest else { return }
             run += 1
             let current = run
             (problem, phase) = (nil, .writing)
-            writing = Task { await write(ogg, current) }
+            writing = Task { await write(audio, current) }
         case .notWritten: start()
         case .refused: openSettings()
-        case .busy, .notStarted, nil: break
+        case .busy, .notStarted, .unsupportedDevice, .unsupportedLanguage, nil: break
         }
     }
 
-    private func write(_ ogg: Data, _ current: Int) async {
+    private func write(_ audio: Data, _ current: Int) async {
+        guard run == current, !Task.isCancelled else { return }
+        let words = words
+        let localRun: Bool = isLocal
         do {
-            let words = words
-            let text = try await bounded { try await words(ogg) }
-            guard run == current else { return }
+            let text = try await bounded {
+                try Task.checkCancellation()
+                return try await words(audio)
+            }
+            guard run == current, !Task.isCancelled else { return }
             land(text)
         } catch {
-            guard run == current else { return }
-            fail(DictationFailure(error) == .notReached ? .notReached(ogg) : .notWritten)
+            guard run == current, !Task.isCancelled else { return }
+            fail(Problem.forFailure(error, audio: audio, isLocal: localRun))
         }
     }
 

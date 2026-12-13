@@ -1,5 +1,29 @@
 [
   {
+    "key": "phone.dictation",
+    "label": "Dictation",
+    "section": "general",
+    "default": "apple",
+    "choices": [
+      {
+        "label": "Apple on-device",
+        "value": "apple"
+      },
+      {
+        "label": "Mac",
+        "value": "host"
+      }
+    ],
+    "info": {
+      "title": "Dictation",
+      "what": "Chooses how Life turns spoken field dictation into text after you stop speaking.",
+      "effect": "Apple on-device transcribes locally on your iPhone without sending audio to your Mac. Mac sends recorded dictation to your Mac's transcription pipeline instead.",
+      "default": "Apple on-device, keeping dictation fast and private on your iPhone.",
+      "note": "Switching to Mac sends field dictation audio to your Mac after you stop speaking."
+    },
+    "rules": ["typed"]
+  },
+  {
     "key": "reporting.diagnostics",
     "label": "Share error reports",
     "caption": "Send error categories to PostHog EU",

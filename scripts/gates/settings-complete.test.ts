@@ -242,6 +242,7 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   appearance: "local cache of phone.appearance for first paint",
   "apple-health.syncedThrough.\\(kind.rawValue)":
     "per-kind Health import cursor",
+  "dictation.mode": "local cache of phone.dictation, followed by PhoneSettings",
   e2eAwayLimit: "debug end-to-end launch argument, not a production preference",
   e2eClock: "debug end-to-end launch argument, not a production preference",
   e2eDir: "debug end-to-end launch argument, not a production preference",

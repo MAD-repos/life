@@ -1,5 +1,6 @@
 import AudioPipeline
 import BackgroundTasks
+import FieldDictation
 import Foundation
 import Library
 import MacLink
@@ -294,6 +295,7 @@ final class SyncStore {
         let afterServerID = DeviceToken.app.pinned?.serverID
         await stopPairingWork()
         if beforeServerID != afterServerID {
+            PhoneDictationMode.noteVoiceServerChanged()
             capture.notifier.pairedAnotherMac()
             try? await library?.resetServerState()
             if let uploader = driver?.uploader {
@@ -312,6 +314,7 @@ final class SyncStore {
     func forgetPairing() async {
         await stopPairingWork()
         DeviceToken.app.clear()
+        PhoneDictationMode.noteVoiceServerChanged()
         resetPairingRead()
     }
 
@@ -516,6 +519,12 @@ final class SyncStore {
 extension SyncStore {
     /// The session `client` sends on: the one for this launch, as each driver makes its own (`makeSession`).
     nonisolated private static let session = makeSession()
+
+    /// The pinned Voice server identity for the active pairing; observed through `generation`.
+    internal var pairedServerID: String? {
+        _ = generation
+        return server == nil ? nil : DeviceToken.app.pinned?.serverID
+    }
 
     /// A client's session. In DEBUG, `-offline` or `-serverFlaky` fail every request (`OfflineProtocol`).
     nonisolated private static func makeSession() -> URLSession {

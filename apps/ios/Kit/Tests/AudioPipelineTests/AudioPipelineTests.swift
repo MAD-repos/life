@@ -494,3 +494,20 @@ extension Array {
     }
     #expect(overrun.millis > 0)
 }
+
+@Test internal func pcmDictationRecordingClampsEncodesTracksLevelAndCapsInMemory() throws {
+    let recording: DictationRecording = try DictationRecording(encoding: .pcm16kMono)
+    try recording.append([-2.0, -0.5, 0.0, 0.5, 2.0])
+    #expect(recording.takeLevel() > 0.5)
+    let data: Data = try recording.finish()
+    let ints: [Int16] = data.withUnsafeBytes { raw in
+        raw.bindMemory(to: Int16.self).map(Int16.init(littleEndian:))
+    }
+    #expect(ints == [-Int16.max, -16_384, 0, 16_384, Int16.max])
+
+    let capped: DictationRecording = try DictationRecording(encoding: .pcm16kMono)
+    let chunk: [Float] = .init(repeating: 0.1, count: 160_000)
+    for _ in 0..<65 { try capped.append(chunk) }
+    #expect(capped.millis == DictationRecording.capMillis)
+    #expect(try capped.finish().count == Int(DictationRecording.capMillis) * PendantAudio.samplesPerMilli * 2)
+}

@@ -135,7 +135,11 @@ struct DictationField: View {
             }
             ListeningLine(dictation: .catalogSample(.writing, sends: true))
             ForEach(
-                Array([Dictation.Problem.refused, .busy, .notStarted, .notWritten, .notReached(Data())].enumerated()),
+                Array(
+                    [
+                        Dictation.Problem.refused, .busy, .notStarted, .unsupportedDevice, .unsupportedLanguage,
+                        .notWritten, .localUnavailable(Data()), .notReached(Data()),
+                    ].enumerated()),
                 id: \.offset
             ) { _, problem in
                 ProblemLine(problem: problem) {}

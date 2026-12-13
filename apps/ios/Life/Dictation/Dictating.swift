@@ -15,8 +15,25 @@ struct Dictating: ViewModifier {
     internal let target: ServerClient.DictationTarget
     let send: (() -> Void)?
 
+    @AppStorage(PhoneDictationMode.key) private var storedMode: String = ""
     @Environment(\.library) private var library
+    @Environment(LifeStore.self) private var life: LifeStore?
     @Environment(SyncStore.self) private var sync
+
+    private var pairing: PhoneDictationMode.Pairing? {
+        PhoneDictationMode.Pairing(
+            lifeOrigin: life?.pairedOrigin?.absoluteString,
+            lifeClientID: life?.pairedClientID,
+            voiceServerID: sync.pairedServerID)
+    }
+
+    private var mode: PhoneDictationMode {
+        PhoneDictationMode.resolve(stored: storedMode, pairing: pairing)
+    }
+
+    private var routingKey: String {
+        "\(mode.rawValue)\u{1F}\(pairing?.lifeID ?? "")\u{1F}\(pairing?.voiceServerID ?? "")"
+    }
 
     func body(content: Content) -> some View {
         let dictation = run.dictation
@@ -33,16 +50,33 @@ struct Dictating: ViewModifier {
             .sensoryFeedback(.success, trigger: dictation.landed)
             .sensoryFeedback(.error, trigger: dictation.problem) { _, new in new != nil }
             .onAppear {
-                dictation.begin = DictationCapture.run(library: library, sync: sync)
-                dictation.words = { [sync, target] in try await sync.dictationWords($0, target: target) }
+                configure()
                 if listens { run.start(text: text, focused: focused) }
             }
             .onDisappear { dictation.cancel() }
             .onChange(of: resetKey) { run.cancel() }
+            .onChange(of: routingKey) {
+                run.cancel()
+                configure()
+            }
             .onChange(of: dictation.landed) { _, landed in
                 if let landed {
                     run.land(landed, in: $text, target: target, send: send)
                 }
             }
+    }
+
+    private func configure() {
+        let appleBegin: Dictation.Begin = DictationCapture.run(library: library, sync: sync, encoding: .pcm16kMono) {
+            try await AppleSpeechDictation.live.checkAvailability()
+        }
+        let appleWords: Dictation.Words = { try await AppleSpeechDictation.live.transcribe(pcm16kMono: $0) }
+        let hostBegin: Dictation.Begin = DictationCapture.run(
+            library: library, sync: sync, encoding: .oggOpus, preflight: nil)
+        let hostWords: Dictation.Words = { [sync, target] in try await sync.dictationWords($0, target: target) }
+        run.dictation.route(
+            to: mode,
+            apple: DictationDestination(begin: appleBegin, words: appleWords),
+            host: DictationDestination(begin: hostBegin, words: hostWords))
     }
 }

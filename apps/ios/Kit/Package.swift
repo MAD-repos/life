@@ -130,9 +130,14 @@ let package = Package(
             name: "ServerAPI",
             dependencies: ["Library", "MacLink", "Timeline", .product(name: "Wire", package: "LifeWire")],
             swiftSettings: kSettings),
-        .target(name: "FieldDictation", dependencies: ["ServerAPI"], swiftSettings: kSettings),
+        .target(
+            name: "FieldDictation",
+            dependencies: ["ServerAPI", .product(name: "LifeWire", package: "LifeWire")],
+            swiftSettings: kSettings),
         .testTarget(
-            name: "FieldDictationTests", dependencies: ["FieldDictation", "ServerAPI"], swiftSettings: kSettings),
+            name: "FieldDictationTests",
+            dependencies: ["FieldDictation", "ServerAPI", .product(name: "LifeWire", package: "LifeWire")],
+            swiftSettings: kSettings),
         // How the phone reaches the Mac from anywhere: the pairing link, and requests over iroh to a Mac with a key.
         .target(
             name: "MacLink", dependencies: [.product(name: "IrohLib", package: "iroh-ffi")], swiftSettings: kSettings),

@@ -1,3 +1,4 @@
+import FieldDictation
 import LifeTransport
 import LifeWire
 
@@ -8,7 +9,10 @@ extension LifeStore {
     /// His tap on `setting`: `value` (null: its default), `confirmed` once he said "Are you sure?". Nil when done, else
     /// why not.
     func changeSetting(_ setting: Setting, to value: SettingValue, confirmed: Bool) async -> String? {
-        await write({
+        PhoneDictationMode.applyOwnerSelection(
+            settingKey: setting.key, value: value,
+            lifeOrigin: pairedOrigin?.absoluteString, lifeClientID: pairedClientID)
+        return await write({
             try await $0.changeSetting(SettingChangeRequest(key: setting.key, value: value, confirmed: confirmed))
         }) {
             await self.refreshSettings()

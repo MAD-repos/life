@@ -233,7 +233,7 @@ const APPLE_TARGET_LIMITS: Record<string, number> = {
   LifeReadState: 542,
   LifeThreadState: 1918,
   LifeTransport: 1394,
-  LifeWire: 9856,
+  LifeWire: 9850,
 };
 // The new cache owner has its own lower-only budget from the first revision.
 const CACHE_TARGET_LIMITS = { LifeCache: 414 };
