@@ -525,3 +525,51 @@ describe("payment-deleted-whatsapp-account-blocked: IBAN followed by domestic ac
     });
   });
 });
+
+describe("payment-deleted-whatsapp-account-blocked: plan, gathered, edits and extra need prose", () => {
+  it("blocks and redacts unverified bank details in plan, gathered, edits, onSilence and need labels", async () => {
+    await withEnv(() => {
+      const liveRef = seedMsg("M_PLAN_LIVE", `Account ${NEW_ACCOUNT}`);
+      const card = {
+        context: `Pay supplier ([msg](life:${liveRef})).`,
+        doneSeenBy: "payment",
+        edits: [`Use ${OLD_ACCOUNT}`],
+        gathered: { text: `From chat: Kasikorn ${OLD_ACCOUNT}` },
+        needs: [
+          { kind: "link", url: "https://example.com", vendor: OLD_ACCOUNT },
+          {
+            holderLocalScript: `บัญชี ${OLD_ACCOUNT}`,
+            kind: "account",
+            number: NEW_ACCOUNT,
+          },
+        ],
+        onSilence: `Pay ${OLD_ACCOUNT}`,
+        plan: [
+          {
+            text: `Transfer to Kasikorn ${OLD_ACCOUNT}`,
+            when: `Before ${OLD_ACCOUNT}`,
+          },
+        ],
+      };
+      const sanitized = withoutUnsafePaymentDetails(card);
+      const serialized = JSON.stringify({
+        edits: sanitized.edits,
+        gathered: sanitized.gathered,
+        needs: sanitized.needs,
+        onSilence: sanitized.onSilence,
+        plan: sanitized.plan,
+      });
+      expect({
+        hasRedacted: serialized.includes("[payment details removed]"),
+        leakedAccount: serialized.includes(OLD_ACCOUNT),
+        needsRemaining: sanitized.needs.length,
+        problem: readPaymentEvidenceProblem(card),
+      }).toStrictEqual({
+        hasRedacted: true,
+        leakedAccount: false,
+        needsRemaining: 0,
+        problem: expect.stringContaining(OLD_ACCOUNT),
+      });
+    });
+  });
+});
