@@ -331,7 +331,7 @@ const classifyLoginExit = async (
     };
   }
   return SIGNED_OUT_RE.test(combined) ||
-    (!isOwn && (await isMissingCodexHomeDir(codexHome)))
+    (r.code === 1 && !isOwn && (await isMissingCodexHomeDir(codexHome)))
     ? { detail, kind: "signed_out", ok: false }
     : { detail, kind: "cli_error", ok: false };
 };

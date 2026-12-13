@@ -1,0 +1,120 @@
+import Foundation
+import Testing
+
+@testable import QuietCore
+
+@Suite
+internal struct CodexConsumerTests {
+    internal struct Fixture {
+        internal let staged: CodexTrust.StagedBinary
+        internal let rejected: CodexTrust.VerificationReport
+        internal let passed: CodexTrust.VerificationReport
+    }
+
+    private static func makeFixture(in root: URL) -> Fixture {
+        let stagedPath: String = root.appending(path: "staged-codex").path
+        let staged: CodexTrust.StagedBinary = .init(
+            sourcePath: "/src/codex",
+            stagedPath: stagedPath,
+            identity: .init(
+                path: stagedPath,
+                sha256: String(repeating: "c", count: 64),
+                dev: 1,
+                ino: 1,
+                size: 128,
+                mtimeSec: 1,
+                mtimeNsec: 0,
+                ctimeSec: 1,
+                ctimeNsec: 0
+            )
+        )
+        let rejected: CodexTrust.VerificationReport = .init(
+            isPassed: false,
+            model: "gpt-6.3-astra",
+            exposedTools: ["collaboration.spawn_agent"],
+            executedTools: [],
+            leakedSentinels: [],
+            detail: "exposed tools: collaboration.spawn_agent"
+        )
+        let passed: CodexTrust.VerificationReport = .init(
+            isPassed: true,
+            model: "gpt-6.3-astra",
+            exposedTools: [],
+            executedTools: [],
+            leakedSentinels: [],
+            detail: "verified"
+        )
+        return Fixture(staged: staged, rejected: rejected, passed: passed)
+    }
+
+    @Test
+    internal func summariesVerifiedLocalResolutionUsesCodexTrustAndFailsClosed() throws {
+        CodexTrust.clearCaches()
+        let root: URL = FileManager().temporaryDirectory.appending(path: "quiet-consumer-\(UUID().uuidString)")
+        try FileManager().createDirectory(at: root, withIntermediateDirectories: true)
+        defer {
+            do { try FileManager().removeItem(at: root) } catch { /* Best-effort cleanup. */  }
+        }
+        let fixture: Fixture = Self.makeFixture(in: root)
+        let rejectedRes: Summaries.CodexCallResolution = Summaries.resolveCodexForCall(
+            model: "gpt-6.3-astra",
+            effort: "low",
+            mode: .verifiedLocal(stagingRoot: root.path),
+            stage: { _ in .success(fixture.staged) },
+            verify: { _, _, _ in fixture.rejected }
+        )
+        #expect(
+            rejectedRes
+                == .unsupportedCli(
+                    "Codex CLI failed isolation verification for gpt-6.3-astra: exposed tools: collaboration.spawn_agent"
+                )
+        )
+        let readyRes: Summaries.CodexCallResolution = Summaries.resolveCodexForCall(
+            model: "gpt-6.3-astra",
+            effort: "low",
+            mode: .verifiedLocal(stagingRoot: root.path),
+            stage: { _ in .success(fixture.staged) },
+            verify: { _, _, _ in fixture.passed }
+        )
+        #expect(readyRes == .ready(fixture.staged.stagedPath))
+    }
+
+    @Test
+    internal func helperModelRefusesLaunchWhenIsolationProbeRejects() async throws {
+        let root: URL = FileManager().temporaryDirectory.appending(path: "quiet-launch-\(UUID().uuidString)")
+        try FileManager().createDirectory(at: root, withIntermediateDirectories: true)
+        defer {
+            do { try FileManager().removeItem(at: root) } catch { /* Best-effort cleanup. */  }
+        }
+        let fixture: Fixture = Self.makeFixture(in: root)
+        let helper: Helper = .init(
+            server: "http://127.0.0.1:1",
+            outboxFile: root.appending(path: "outbox.jsonl"),
+            secrets: Secrets()
+        ) { _ in /* silent test logger */ }
+        let message: String =
+            #"{"type":"llm","id":"req-reject-1","engine":"codex","effort":"low","model":"gpt-6.3-astra","system":"sys","prompt":"hi","maxTokens":64,"timeoutMs":5000,"schema":{"type":"object"}}"#
+        let request: LLMRequest = try #require(LLMRequest(message: message))
+        let output: LLMOutput = await withCheckedContinuation { continuation in
+            helper.model(
+                request,
+                codexMode: .verifiedLocal(stagingRoot: root.path),
+                resolveCodex: { model, effort, mode in
+                    Summaries.resolveCodexForCall(
+                        model: model,
+                        effort: effort,
+                        mode: mode,
+                        stage: { _ in .success(fixture.staged) },
+                        verify: { _, _, _ in fixture.rejected }
+                    )
+                },
+                then: { out in continuation.resume(returning: out) }
+            )
+        }
+        if case let .unrun(id, signedOut, why) = output {
+            #expect(id == "req-reject-1" && !signedOut && why.contains("failed isolation verification"))
+        } else {
+            Issue.record("expected Helper.model to refuse launch on rejected isolation probe, got \(output)")
+        }
+    }
+}

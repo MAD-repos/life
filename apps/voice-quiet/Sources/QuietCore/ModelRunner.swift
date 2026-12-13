@@ -18,17 +18,24 @@ extension Helper {
     func run(_ request: LLMRequest) {
         let started = Date.now
         running.insert(request.id)
-        model(request, codexMode: .bundledDefault) { [self] output in
-            running.remove(request.id)
-            let ms = Int(Date.now.timeIntervalSince(started) * 1000)
-            switch output {
-            case let .ran(id, _, _, _, status, timedOut):
-                log("llm \(id) \(ms) ms: \(timedOut ? "killed at its timeout" : "exit \(status)")")
-            case let .unrun(id, _, why):
-                log("llm \(id): not run (\(why))")
+        model(
+            request,
+            codexMode: .bundledDefault,
+            resolveCodex: { model, effort, mode in
+                Summaries.resolveCodexForCall(model: model, effort: effort, mode: mode)
+            },
+            then: { [self] output in
+                running.remove(request.id)
+                let ms = Int(Date.now.timeIntervalSince(started) * 1000)
+                switch output {
+                case let .ran(id, _, _, _, status, timedOut):
+                    log("llm \(id) \(ms) ms: \(timedOut ? "killed at its timeout" : "exit \(status)")")
+                case let .unrun(id, _, why):
+                    log("llm \(id): not run (\(why))")
+                }
+                answer(output)
             }
-            answer(output)
-        }
+        )
     }
 
     /// On the open socket, or once one is: a send that fails keeps the output for the next socket.
@@ -46,7 +53,8 @@ extension Helper {
 
     private func resolveLaunch(
         for request: LLMRequest,
-        codexMode: Summaries.CodexCallMode
+        codexMode: Summaries.CodexCallMode,
+        resolveCodex: (String, String?, Summaries.CodexCallMode) -> Summaries.CodexCallResolution
     ) -> Result<ResolvedLaunch, LaunchFailure> {
         if request.engine == .claude {
             guard let token: String = secrets.claudeToken else {
@@ -57,7 +65,7 @@ extension Helper {
             }
             return .success(ResolvedLaunch(binary: claudeBin, token: token))
         }
-        switch Summaries.resolveCodexForCall(model: request.model, effort: request.effort, mode: codexMode) {
+        switch resolveCodex(request.model, request.effort, codexMode) {
         case let .ready(path):
             guard Summaries.codexSignedIn else {
                 return .failure(LaunchFailure(signedOut: true, why: "sign in: Life → Settings → Voice"))
@@ -74,10 +82,11 @@ extension Helper {
     func model(
         _ request: LLMRequest,
         codexMode: Summaries.CodexCallMode,
+        resolveCodex: (String, String?, Summaries.CodexCallMode) -> Summaries.CodexCallResolution,
         then done: @escaping @Sendable (LLMOutput) -> Void
     ) {
         let launch: ResolvedLaunch
-        switch resolveLaunch(for: request, codexMode: codexMode) {
+        switch resolveLaunch(for: request, codexMode: codexMode, resolveCodex: resolveCodex) {
         case let .success(resolved):
             launch = resolved
         case let .failure(failure):

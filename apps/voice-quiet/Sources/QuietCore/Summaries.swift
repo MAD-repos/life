@@ -111,19 +111,24 @@ public enum Summaries {
     public static func resolveCodexForCall(
         model: String,
         effort: String?,
-        mode: CodexCallMode = .bundledDefault
+        mode: CodexCallMode = .bundledDefault,
+        stage: ((String?) -> Result<CodexTrust.StagedBinary, CodexCallResolution>)? = nil,
+        verify: ((CodexTrust.StagedBinary, String, String?) -> CodexTrust.VerificationReport)? = nil
     ) -> CodexCallResolution {
         switch mode {
         case .bundledDefault:
             if let binary: String = codexBinary() { return .ready(binary) }
             return .missingCli("codex CLI not found")
         case let .verifiedLocal(stagingRoot):
-            switch stageFirstTrustedCodex(stagingRoot: stagingRoot) {
+            let stageResult: Result<CodexTrust.StagedBinary, CodexCallResolution> =
+                stage?(stagingRoot) ?? stageFirstTrustedCodex(stagingRoot: stagingRoot)
+            switch stageResult {
             case let .failure(resolution):
                 return resolution
             case let .success(staged):
-                let report: CodexTrust.VerificationReport = CodexTrust.verifyIsolation(
-                    staged: staged, model: model, effort: effort)
+                let report: CodexTrust.VerificationReport =
+                    verify?(staged, model, effort)
+                    ?? CodexTrust.verifyIsolation(staged: staged, model: model, effort: effort)
                 if report.isPassed { return .ready(staged.stagedPath) }
                 return .unsupportedCli("Codex CLI failed isolation verification for \(model): \(report.detail)")
             }
