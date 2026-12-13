@@ -126,6 +126,7 @@ function withdrawRequestForOwner(asker: string, request: object, now: Date) {
     throw notDone(`${z.prettifyError(w.error)}`);
   }
   const d = readOpenSubmittedRequest(w.data.withdraw, now, {
+    isHeldToo: true,
     isWaitingToo: true,
   });
   const isHis = asker === OWNER_ASKER;

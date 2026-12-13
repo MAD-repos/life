@@ -397,11 +397,15 @@ export function withSupersededOf<D extends SubmittedRequestForOwner>(
   });
 }
 
-/** RequestForOwner `id` while it is open (`isWaitingToo`: or waiting; `includeOwnerComposedMessages`: his typed cards too, `agentQuestionsNow`); throws otherwise. */
+/** RequestForOwner `id` while it is open (`isWaitingToo`: or waiting; `isHeldToo`: or held by the delivery gate; `includeOwnerComposedMessages`: his typed cards too, `agentQuestionsNow`); throws otherwise. */
 export function readOpenSubmittedRequest(
   id: string,
   now: Date,
-  { isWaitingToo = false, includeOwnerComposedMessages = false } = {}
+  {
+    isHeldToo = false,
+    isWaitingToo = false,
+    includeOwnerComposedMessages = false,
+  } = {}
 ) {
   const d = agentQuestionsNow(now, { includeOwnerComposedMessages }).find(
     (x) => x.id === id
@@ -412,7 +416,13 @@ export function readOpenSubmittedRequest(
   if (d.supersededBy) {
     throw noLongerOpen(`${id} was replaced by ${d.supersededBy}.`);
   }
-  if (!(d.state === "open" || (isWaitingToo && d.state === "waiting"))) {
+  if (
+    !(
+      d.state === "open" ||
+      (isWaitingToo && d.state === "waiting") ||
+      (isHeldToo && d.state === "held")
+    )
+  ) {
     throw noLongerOpen(
       `${id} is ${d.state}${d.answer ? ` (${d.answer.at})` : ""}.`
     );

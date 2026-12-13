@@ -62,6 +62,9 @@ const ownedCardsOf = (
   return owned;
 };
 
+const isWithdrawable = (d: Pick<SubmittedRequestForOwner, "state">): boolean =>
+  isPending(d) || d.state === "held";
+
 /** The cards of assignment `s.id`, else of every assignment agent `s.agent_id` holds (`requestAssignmentsOf`): a card folded with its assignment is its new agent's. */
 export function assignmentRequestsOf(
   db: AgentService["db"],
@@ -148,13 +151,13 @@ export const askedAssignmentsOf = (
   );
 };
 
-/** Withdraws the open cards of assignment `s`, or of every assignment of its agent when `s` names none (the agent service asked them, as `agent_service`): it closed or its agent stopped, so no answer could reach them. */
+/** Withdraws the open, waiting, or delivery-held cards of assignment `s`, or of every assignment of its agent when `s` names none (the agent service asked them, as `agent_service`): it closed or its agent stopped, so no answer could reach them. */
 export async function withdrawOpenRequests(
   db: AgentService["db"],
   s: { agent_id: string; id?: string },
   why: string
 ) {
-  const pending = agentQuestionsNow().filter(isPending);
+  const pending = agentQuestionsNow().filter(isWithdrawable);
   for (const d of assignmentRequestsOf(db, s, pending)) {
     // As the agent that asked it, a folded card's included: the agent service checked it is this assignment's.
     // biome-ignore lint/performance/noAwaitInLoops: one append at a time
@@ -167,14 +170,15 @@ export async function withdrawOpenRequests(
 }
 
 /**
- * What a crash left after an assignment closed or an agent stopped (`reconcileAgentService`): each of his pending cards
- * whose owning assignment is closed, or whose agent is stopped, withdrawn as the live path would have; a card
- * withdrawn is pending no more, so a second run writes nothing. Bounded by his pending cards. The cards it reached.
+ * What a crash left after an assignment closed or an agent stopped (`reconcileAgentService`): each of his pending or
+ * delivery-held cards whose owning assignment is closed, or whose agent is stopped, withdrawn as the live path would
+ * have; a card withdrawn is withdrawable no more, so a second run writes nothing. Bounded by his unsettled cards. The
+ * cards it reached.
  */
 export const withdrawOrphanedRequests = async (
   db: AgentService["db"]
 ): Promise<string[]> => {
-  const pending = agentQuestionsNow().filter(isPending);
+  const pending = agentQuestionsNow().filter(isWithdrawable);
   const owners = requestAssignmentsOf(db, pending);
   const orphans = pending.flatMap((d) => {
     const s = assignmentOf(db, owners.get(d.id) ?? "");
