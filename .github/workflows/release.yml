@@ -51,6 +51,11 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - run: bun install --frozen-lockfile
 
+      - name: Prepare the Mac icon renderer
+        run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install librsvg
+          rsvg-convert --version
+
       # The keychain scripts/release/release.ts signs from, made for this run alone.
       - name: Release keychain
         env:

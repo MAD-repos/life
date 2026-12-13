@@ -173,7 +173,7 @@ Gemini requested a reshape. The revised sequence puts repository attribution fir
 
 ## Open questions
 
-The owner must approve the [nonpublishing rehearsal](https://github.com/eric-edouard/life/actions/runs/49057733370). Keep the seven repository copies until separate deletion approval. Before PR execution, prove ref restrictions and identity separation and confirm the policy change. Replacing required local checks needs its own decision.
+The next nonpublishing rehearsal needs fresh owner approval after the icon repair. Keep the seven repository copies until separate deletion approval. Before PR execution, prove ref restrictions and identity separation and confirm the policy change. Replacing required local checks needs its own decision.
 
 ## Outcome
 
@@ -265,3 +265,19 @@ Regression case: merge-door-mixed-fences
 - One scoped check for #3138 waited 75 seconds and ran for 40 seconds. Queue time alone exceeded execution time here. Keep measuring them separately. This does not establish thermal throttling or a campaign-wide bottleneck ranking. The 2.09 s median baseline replay saving ceiling does not justify a new cache.
 - Compared the [Ubuntu run](https://github.com/eric-edouard/life/actions/runs/49028083236/attempts/3) with a fresh Mac export of the same revision `75df82686` using a frozen install. All 24 passing test names matched, with 114 assertions each. Test time was 2.21 s on Ubuntu and 16.63 s on the Mac. A separate Mac run on `2714aa26e` took 2.66 s. These samples exclude setup and queueing and cover only two files. They cannot establish a hosted speedup or equivalent failure detection.
 - Keep phone pairing in scope despite the missing file match. M19 still needs a working iOS destination and four comparable campaign pairs before evaluating throughput and cost per outcome.
+
+**D30 · M14b · Release icon prerequisite**
+
+The owner approved [the second rehearsal](https://github.com/eric-edouard/life/actions/runs/49057733370). Keychain setup passed. The Mac build failed because `rsvg-convert` was missing. Cleanup passed, publishing and attestation were skipped and Windows never started. Both protected environments still have seven secrets and the repository copies remain. Resume with a new manual run on the reviewed main revision after the repair. Each run requires fresh owner approval.
+
+## Debt plan for the hosted icon prerequisite
+
+Size: medium
+Risk: strict (release workflow)
+Inventory: .github/workflows/release.yml:52, scripts/packaging/app.ts:327, scripts/gates/script-helpers.test.ts:205 and docs/releasing.md:71. Searched converter calls, packaged tools and job setup. The existing icon builder needs PNG and PDF output.
+Shape: install [librsvg](https://formulae.brew.sh/formula/librsvg) with Homebrew on the Mac runner and check rsvg-convert before keychain setup. Extend the workflow test to require setup before credentials. Smoke-test both real icon formats locally. Document the prerequisite.
+State: runner only. Homebrew supplies the converter version from its current formula. Skip the automatic update. No new cache, credential or permission. No changes to triggers, Windows, publication or the signing approval boundary.
+Deletes: remove the implicit dependency on the runner image supplying the converter.
+Behavior: fail early if the converter is unavailable. Keep the existing icon renderer and release commands.
+Net lines: estimated +18 / -0 excluding this record.
+Regression case: release-icon-prerequisite

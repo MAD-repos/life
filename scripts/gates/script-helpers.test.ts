@@ -207,6 +207,7 @@ const jobSchema = z.object({
   steps: z.array(
     z.object({
       id: z.string().optional(),
+      env: z.unknown().optional(),
       if: z.string().optional(),
       run: z.string().optional(),
       uses: z.string().optional(),
@@ -234,6 +235,22 @@ const version = z
   .object({ id: z.literal("version"), run: z.string() })
   .parse(release.steps[0]);
 describe("release-ref-boundary", () => {
+  it("release-icon-prerequisite: installs and checks the renderer before signing", () => {
+    const index = release.steps.findIndex((s) =>
+      s.run?.includes("brew install librsvg")
+    );
+    const keychain = release.steps.findIndex((s) =>
+      s.run?.includes("security create-keychain")
+    );
+    expect(index).toBeGreaterThanOrEqual(0);
+    expect(index).toBeLessThan(keychain);
+    const setup = release.steps[index];
+    expect(setup?.env).toBeUndefined();
+    expect(setup?.if).toBeUndefined();
+    expect(setup?.run?.trim()).toBe(
+      "HOMEBREW_NO_AUTO_UPDATE=1 brew install librsvg\nrsvg-convert --version"
+    );
+  });
   it("release-ref-boundary: validates once before credentials and shares the output with Windows", () => {
     expect(release.environment).toBe(
       "$" +
