@@ -19,7 +19,7 @@ At b32608408, the [naming plan](2026-12-12-life-naming.md#clean-break-amendment-
 records 18 completed milestones. The [retirement plan](2026-12-13-legacy-retirement.md#milestones)
 records one complete and six open. Counts are not estimates of remaining effort. Use both inventories,
 all prior review resolutions and the single [conversion manifest](../docs/plans/2026-12-10-final-archive-migration/2026-12-13-migration-manifest.md)
-as acceptance criteria. Both original recovery schedules are disabled. The two patches apply together. S1 on the restored snapshot passed 75 focused tests and offline validation of all 57 prompt versions including the 42 saved outcomes. The inventory differed only on three newly documented historical inputs. Mobile verification remains open.
+as acceptance criteria. Both original recovery schedules are disabled. The two patches apply together. S1 on the restored snapshot passed 75 focused tests and offline validation of all 57 prompt versions including the 42 saved outcomes. The inventory differed only on three newly documented historical inputs. See the verified S1 snapshot below. S2 is next.
 
 | Evidence | What it proves | Still open |
 | --- | --- | --- |
@@ -51,6 +51,15 @@ as acceptance criteria. Both original recovery schedules are disabled. The two p
   S3 must bound historical steps at v5, reserve v6 for naming, and stage B3 and B4 only after v6.
   Test an old backup with later steps registered, fresh parity and a no-op repeat. No startup registration until S6.
 
+- D07 · 2026-12-13 · Agent. Cache files, client upgrades and conversion of old notification taps belong to
+  LifeCache. The new target has its own measured 419-line ratchet. Transport, thread state and wire limits
+  fell. No existing allowance rose. Decode durable asks before writing, withhold writes while protected,
+  retry on unlock and foreground. A pairing reset must never revive the old queue.
+- D08 · 2026-12-13 · Agent. Use only naming v5 on bf6ba80d2, SHA256
+  da2c54ed1f7752e84e63e623994b4ec1b4922d532ce8986de22e59fcbc0622bb.
+  Verified reverse and reapply. Keep the private patch outside Git until S6. This supersedes v4, preserves
+  B5 and excludes the separate B6 fixtures. Recheck all overlapping files before integration.
+
 ## Open questions
 
 No approval for a live conversion. Present exact affected stores, aggregate counts, downtime, backup verification,
@@ -58,7 +67,7 @@ rollback and unmapped records before activation. No live data, model backfill, a
 
 ## Milestones
 
-- [ ] S1 Naming candidate · D01 D02 D04 D06. Blocked by: none. Local proof only. Reconcile v4 with main.
+- [x] S1 Naming candidate · D01 D02 D04 D06. Blocked by: none. Local proof only. Reconcile v4 with main.
   Fix Swift lint and target budgets without increasing allowances. Verify client cache conversion, original
   pairing, locked-device retry, tap-only notifications, iOS and Android wire fixtures, prompt receipts,
   reserved names, send guard, CLI denial and retirement scan. Preserve navigation, cost and readiness behavior.
@@ -83,7 +92,10 @@ rollback and unmapped records before activation. No live data, model backfill, a
 
 ## Outcome
 
-Pending. Record landed revisions separately from migration or release.
+S1 local proof only. 674 connector tests, 99 server and gate tests, Android wire tests and iOS Release
+simulator build passed. SwiftLint matched after lowering five counts. The full naming scan returned no
+violations. Verified 57 prompt version records offline with no paid refresh. The Release build preceded
+the final decoder access modifier and test cleanup. Rerun on S6. No reader switch shipped.
 
 ## Debt plan
 
