@@ -269,6 +269,8 @@ type CodexLoginProbe =
     };
 
 const MISSING_BINARY_RE = /ENOENT|Executable not found|No such file/iu;
+const SIGNED_OUT_RE =
+  /not logged in|not signed in|no (?:credentials|login|auth)|login required|unauthenticated/iu;
 
 const readVerifiedLoginStatus = async (
   program: string,
@@ -290,7 +292,8 @@ const readVerifiedLoginStatus = async (
   if (r.code === 0) {
     return { ok: true };
   }
-  const detail = `codex login status: ${(r.stdout + r.stderr).trim().slice(-LOGIN_ERROR_CHARS) || r.code}`;
+  const combined = `${r.stdout}\n${r.stderr}`.trim();
+  const detail = `codex login status: ${combined.slice(-LOGIN_ERROR_CHARS) || r.code}`;
   if (r.code < 0 || r.killed !== null) {
     return {
       detail,
@@ -299,7 +302,9 @@ const readVerifiedLoginStatus = async (
       ok: false,
     };
   }
-  return { detail, kind: "signed_out", ok: false };
+  return SIGNED_OUT_RE.test(combined)
+    ? { detail, kind: "signed_out", ok: false }
+    : { detail, kind: "cli_error", ok: false };
 };
 
 const readinessOfLoginProbe = (probe: CodexLoginProbe): CodexReadiness => {

@@ -153,13 +153,25 @@ const runOpposingHomesScenario = async (
 
 const runLoginOperationalStates = async (
   dir: string
-): Promise<[CodexReadiness, CodexReadiness, CodexReadiness]> => {
+): Promise<
+  [CodexReadiness, CodexReadiness, CodexReadiness, CodexReadiness]
+> => {
   const emptyHome = join(dir, "empty-home");
   const slowBin = join(dir, "slow-login.sh");
+  const brokenConfigBin = join(dir, "broken-config-login.sh");
   await mkdir(emptyHome, { mode: PRIVATE_DIR_MODE, recursive: true });
   const fakeBin = await writeLoginAwareFakeCodex(dir);
-  await writeFile(slowBin, "#!/bin/sh\nexec sleep 2\n");
-  await chmod(slowBin, PRIVATE_DIR_MODE);
+  await Promise.all([
+    writeFile(slowBin, "#!/bin/sh\nexec sleep 2\n"),
+    writeFile(
+      brokenConfigBin,
+      '#!/bin/sh\necho "Error loading config: not a directory" >&2\nexit 1\n'
+    ),
+  ]);
+  await Promise.all([
+    chmod(slowBin, PRIVATE_DIR_MODE),
+    chmod(brokenConfigBin, PRIVATE_DIR_MODE),
+  ]);
   const resolveAt =
     (binPath: string): (() => Promise<CodexResolveResult>) =>
     (): Promise<CodexResolveResult> =>
@@ -183,6 +195,11 @@ const runLoginOperationalStates = async (
     readCodexReadiness({
       codexHome: emptyHome,
       resolveBinary: resolveAt(join(dir, "vanished-codex")),
+      verifyBinary: verifiedReport,
+    }),
+    readCodexReadiness({
+      codexHome: emptyHome,
+      resolveBinary: resolveAt(brokenConfigBin),
       verifyBinary: verifiedReport,
     }),
   ]);
@@ -215,11 +232,11 @@ describe("codex verified readiness: effective codexHome parity", (): void => {
 });
 
 describe("codex verified readiness: operational login states", (): void => {
-  it("distinguishes login auth rejection, timeout, and missing-binary execution failure", async (): Promise<void> => {
+  it("distinguishes login auth rejection, timeout, missing binary, and exit-1 config failure", async (): Promise<void> => {
     await withTempDir(
       "life-codex-login-ops-",
       async (dir: string): Promise<void> => {
-        const [authReject, timedOut, execFail] =
+        const [authReject, timedOut, execFail, configFail] =
           await runLoginOperationalStates(dir);
         expect(authReject).toMatchObject({
           failure: "signed_out",
@@ -241,6 +258,13 @@ describe("codex verified readiness: operational login states", (): void => {
           signedIn: false,
           trusted: false,
           verified: false,
+        });
+        expect(configFail).toMatchObject({
+          failure: "cli_error",
+          installed: true,
+          signedIn: false,
+          trusted: true,
+          verified: true,
         });
       }
     );
