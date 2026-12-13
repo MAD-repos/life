@@ -19,8 +19,8 @@ import {
 import { episodesWhere, readBy } from "../episodes/read-episodes";
 import { OWNER } from "../identity/read-truth";
 import {
-  readEpisodesForUnits,
-  readStepObservations,
+  readStepBookInputs,
+  readStepObservationRefs,
 } from "../index/memory-reads";
 import { matterOverridesNow } from "../ledger/instructions";
 import { readLedger } from "../ledger/read-ledger";
@@ -102,7 +102,9 @@ export async function readMatterRecords(
 const recordsOf = (
   people: People,
   episodes: Awaited<ReturnType<typeof episodesWhere>>,
-  now: Awaited<ReturnType<typeof observationsNow>>,
+  now: Awaited<ReturnType<typeof observationsNow>> & {
+    extraAtById?: ReadonlyMap<string, string>;
+  },
   ledger: ReturnType<typeof readLedger>
 ): Omit<MatterRecords, "observations"> & {
   episodes: typeof episodes;
@@ -118,6 +120,7 @@ const recordsOf = (
   const atOf = new Map<string, string>([
     ...episodes.map((e): [string, string] => [e.id, episodeAt(e)]),
     ...observations.map((o): [string, string] => [o.id, o.at]),
+    ...(now.extraAtById ?? []),
   ]);
   const reopenedAt = reopenedAtOf(people.corrections);
   const succeeded = new Set(observations.flatMap((o) => o.succeeds ?? []));
@@ -153,53 +156,52 @@ const recordsOf = (
   };
 };
 
+const readBookFor = async (
+  stored: readonly MatterNow[],
+  people: People,
+  today: string,
+  ledger = readLedger()
+): Promise<
+  { book: MatterView[]; records: ReturnType<typeof recordsOf> } | undefined
+> => {
+  if (stored.length === 0) {
+    return undefined;
+  }
+  const { episodes, now } = await readStepBookInputs(
+    stored.flatMap((m) => m.steps.map(stepRefOf)),
+    peopleReadsOf(people)
+  );
+  const records = recordsOf(people, episodes, now, ledger);
+  return { book: liveMatterBook(records, today, stored), records };
+};
+
 /** Only the stored lines that can hold this thread, projected by the same rules as the whole book. */
 export const readThreadBook = async (
   id: string,
   people: People,
   today: string
-): Promise<
-  { book: MatterView[]; records: ReturnType<typeof recordsOf> } | undefined
-> => {
+): Promise<Awaited<ReturnType<typeof readBookFor>>> => {
   const ledger = readLedger();
-  const reader = peopleReadsOf(people);
-  const holders = async (): Promise<MatterNow[]> => {
-    if (id.startsWith("matter_")) {
-      const row = readMatterById(id);
-      return row && row.mergedInto === undefined ? [row] : [];
-    }
-    const linked = ledger.find((a) => a.id === id)?.instruction?.ref;
-    const refs = linked ? [id, linked] : [id];
-    const { all } = await readStepObservations(refs, reader);
-    return readStepHolders([...refs, ...all.flatMap((o) => [o.id, o.unit])]);
-  };
-  const stored = await holders();
-  if (stored.length === 0) {
-    return undefined;
-  }
-  const refs = stored.flatMap((m) => m.steps.map(stepRefOf));
-  const records = recordsOf(
-    people,
-    readEpisodesForUnits({ unitIds: refs }, people.corrections),
-    await readStepObservations(refs, reader),
-    ledger
-  );
-  const book = matterBookOf(
-    stored.map((m) => resolveMatterPeople(m, people.refOf)),
-    records,
-    today,
-    matterOverridesNow(clock())
-  );
-  return { book, records };
+  const row = id.startsWith("matter_") ? readMatterById(id) : undefined;
+  const linked = ledger.find((a) => a.id === id)?.instruction?.ref;
+  const stored = id.startsWith("matter_")
+    ? [row].filter((m): m is MatterNow =>
+        Boolean(m && m.mergedInto === undefined)
+      )
+    : readStepHolders(
+        await readStepObservationRefs(
+          linked ? [id, linked] : [id],
+          peopleReadsOf(people)
+        )
+      );
+  return readBookFor(stored, people, today, ledger);
 };
 
 export const isMatterRecordsCurrent = ({ stamp }: { stamp?: string }) =>
   stamp === matterRecordsStampOf(readPeopleStamp());
-
 /** Every matter on `today`, with the records it was read from and his owner steps (`ownerStepsOf`). */
 export const readMatterBookAndRecords = async (people: People, today: string) =>
   matterBookAndRecordsOf(await readMatterRecords(people), today);
-
 /** Every matter on `today` and his owner steps, from records already read (`readMatterBookAndRecords`). Pure. */
 export const matterBookAndRecordsOf = (
   records: Awaited<ReturnType<typeof readMatterRecords>>,
@@ -210,7 +212,6 @@ export const matterBookAndRecordsOf = (
 };
 /** The book, his owner steps and the records they were read from (`readMatterBookAndRecords`). */
 export type MatterBookAndRecords = ReturnType<typeof matterBookAndRecordsOf>;
-
 /** His owner steps on `today` beside `book` (`ownerStepsOf`), from records already read. */
 export const ownerStepsAgain = (
   records: MatterRecords,
@@ -222,11 +223,13 @@ export const ownerStepsAgain = (
     new Set(book.flatMap((v) => v.steps.map((s) => s.ref))),
     today
   );
-
 /** Every matter on `today`, as the stored lines and the records say now. */
-export const readMatterBook = async (people: People, today: string) =>
-  (await readMatterBookAndRecords(people, today)).book;
-
+export const readMatterBook = async (
+  people: People,
+  today: string
+): Promise<MatterView[]> =>
+  (await readBookFor(readUnmergedMatters(deletionsNow()), people, today))
+    ?.book ?? [];
 /** How many days from its first step a new matter is offered: Life's "Start an agent on this?" lapses after them, and nothing starts. */
 export const NEW_MATTER_DAYS = 7;
 /** The last day of a matter's offer window (`NEW_MATTER_DAYS` from its first step's day); none for a matter with no step. Pure. */
@@ -257,31 +260,23 @@ export function nextStepNow(
 }
 
 const uniq = <T>(list: readonly T[]) => [...new Set(list)];
-
-const MATTER_RECORD_READS = [
-  EPISODES,
-  EXTRACTED,
-  LEDGER,
-  OBSERVATIONS,
-  SUPERSESSIONS,
-  UNRESOLVED,
-];
-
 const matterRecordsStampOf = (
   peopleStamp: string,
   extra: readonly string[] = []
-) => `${peopleStamp}/${readChangeStamp([...MATTER_RECORD_READS, ...extra])}`;
-
+) =>
+  `${peopleStamp}/${readChangeStamp([EPISODES, EXTRACTED, LEDGER, OBSERVATIONS, SUPERSESSIONS, UNRESOLVED, ...extra])}`;
 /** What last changed in what the matter book is read from (the records and the matter log), units aside, with `extra`: one key for every cache of the book. */
 export const matterBookStampOf = (extra: readonly string[] = []) =>
   matterRecordsStampOf(readPeopleStamp(), [MATTER_LOG, ...extra]);
 
 /** The live matter book: the indexed matter log projected with his instructions and the records. */
-export const liveMatterBook = (records: MatterRecords, today: string) =>
+export const liveMatterBook = (
+  records: MatterRecords,
+  today: string,
+  stored: readonly MatterNow[] = readUnmergedMatters(deletionsNow())
+): MatterView[] =>
   matterBookOf(
-    readUnmergedMatters(deletionsNow()).map((m) =>
-      resolveMatterPeople(m, records.refOf)
-    ),
+    stored.map((m) => resolveMatterPeople(m, records.refOf)),
     records,
     today,
     matterOverridesNow(clock())
@@ -303,15 +298,6 @@ export function matterGatesOf(
 
 const stepRefOf = (s: MatterNowStep) => s.refs[0]?.ref ?? s.id;
 
-const isLifeClosed = (m: MatterNow) =>
-  Boolean(m.closed && m.closed.proof !== "owner");
-
-const linkEndingOf = (m: MatterNow): MatterStepNow["ending"] => ({
-  at: m.lastEventAt,
-  by: "link",
-  quote: sourcesOfMatter(m).at(-1)?.quote ?? titleOfMatter(m),
-});
-
 const recordEndingOf = (
   at: string,
   isDrop: boolean,
@@ -328,20 +314,28 @@ function stepEndingFromMatter(
   step?: MatterNowStep
 ): MatterStepNow["ending"] {
   const at = m.closed?.at ?? m.lastEventAt;
+  const isLifeClosed = Boolean(m.closed && m.closed.proof !== "owner");
   if (step?.ending) {
     const isDrop = step.ending === "dropped";
-    const isHisDrop = isDrop && (step.endedBy === "owner" || !isLifeClosed(m));
-    return recordEndingOf(at, isDrop, isHisDrop);
+    return recordEndingOf(
+      at,
+      isDrop,
+      isDrop && (step.endedBy === "owner" || !isLifeClosed)
+    );
   }
   if (isOpenMatter(m)) {
     return undefined;
   }
   if (isClosingMatter(m)) {
-    return linkEndingOf(m);
+    return {
+      at: m.lastEventAt,
+      by: "link",
+      quote: sourcesOfMatter(m).at(-1)?.quote ?? titleOfMatter(m),
+    };
   }
   // His Drop only: Life's own dismissal (`closed.proof !== "owner"`) is no word of his (case life-dismissal-read-as-his-drop).
   const isDrop = m.closed?.ending === "dropped";
-  return recordEndingOf(at, isDrop, isDrop && !isLifeClosed(m));
+  return recordEndingOf(at, isDrop, isDrop && !isLifeClosed);
 }
 
 function synthesizeStep(

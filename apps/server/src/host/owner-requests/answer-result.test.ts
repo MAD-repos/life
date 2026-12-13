@@ -127,19 +127,22 @@ const call = (
   return { result, steps };
 };
 
-/** `readPeople` and `readMatterBookAndRecords` mocked, the book as `matters`; gives their restore. */
+/** `readPeople`, `readMatterBook` and `readMatterBookAndRecords` mocked, the book as `matters`; gives their restore. */
 const withBook = async (matters: unknown[]) => {
   const people = spyOn(
     await import("../../memory/people/read-people"),
     "readPeople"
   );
-  const book = spyOn(
-    await import("../../memory/matters/matters"),
-    "readMatterBookAndRecords"
-  );
+  const mattersMod = await import("../../memory/matters/matters");
+  const book = spyOn(mattersMod, "readMatterBookAndRecords");
+  const list = spyOn(mattersMod, "readMatterBook");
   people.mockResolvedValue({} as never);
   book.mockResolvedValue({ book: matters, ownerSteps: [] } as never);
+  list.mockImplementation((p, t) =>
+    mattersMod.readMatterBookAndRecords(p, t).then((r) => r.book)
+  );
   return () => {
+    list.mockRestore();
     book.mockRestore();
     people.mockRestore();
   };

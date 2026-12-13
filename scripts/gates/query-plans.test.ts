@@ -16,7 +16,6 @@ import {
   readObservationsForDays,
   readObservationsForExtract,
   readObservationsForRefs,
-  readObservationsForSubjects,
   readObservationsForUnits,
   readObservationsInRange,
   readRecentEpisodesForPeople,
@@ -140,8 +139,6 @@ const MEMORY_TABLES = [
 const SCAN_OK: Record<string, string> = {
   "readObservationsForExtract: SCAN obs_subjects_raw USING COVERING INDEX idx_obs_subjects_raw_subj":
     "rawSubjectsFor reads every distinct raw subject to fold it to today's person (#3005: a canon table keyed by person)",
-  "readObservationsForSubjects: SCAN obs_subjects_raw USING COVERING INDEX idx_obs_subjects_raw_subj":
-    "rawSubjectsFor reads every distinct raw subject to fold it to today's person (#3005: a canon table keyed by person)",
   "readRecentEpisodesForPeople: SCAN episode_people_raw USING INDEX idx_episode_people_raw_person":
     "every distinct raw person folded to today's person, as rawSubjectsFor (#3005)",
   "readVoiceUnitsForPeople: SCAN unit_people_raw USING COVERING INDEX idx_unit_people_raw_person":
@@ -261,12 +258,6 @@ test("memory-query-plans-real-calls: the index's readers, search, reindex's dirt
           priorSubjects: ["person:test-ana"],
           recentFromDay: "2032-02-01",
           unitIds: units,
-        })
-      )),
-      ...(await named("readObservationsForSubjects", () =>
-        readObservationsForSubjects(reads, {
-          minImportance: 2,
-          subjects: ["person:test-ana"],
         })
       )),
       ...(await named("readVoiceUnitsForPeople", () =>
