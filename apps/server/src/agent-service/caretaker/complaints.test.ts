@@ -363,7 +363,10 @@ test("the caretaker reads a complaint through its agent tool server only on the 
       "a Later on his inbox is his word"
     );
     const dismissed = await call("correct_memory", {
-      correction: { kind: "decision-dismissed", ref: "check:guessed-test" },
+      correction: {
+        kind: "owner-request-dismissed",
+        ref: "check:guessed-test",
+      },
       said: "Dre is my cousin Mina",
     });
     expect(dismissed.content[0]?.text).toContain(

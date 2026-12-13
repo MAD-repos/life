@@ -203,7 +203,7 @@ function buildMemoryCommand(slot: ExitSlot): Command {
 
   addSub(
     m,
-    "answer-decision <ref> <option> [note...]",
+    "answer-request-for-owner <ref> <option> [note...]",
     slot,
     (
       ref: string,
@@ -225,13 +225,13 @@ function buildMemoryCommand(slot: ExitSlot): Command {
           if (stored && isOwnerComposedMessage(stored)) {
             throw new Error(TYPED_ANSWER_REFUSAL);
           }
-          return readOpenRequestForOwner(ref).then((decision) => ({
-            decision,
+          return readOpenRequestForOwner(ref).then((ownerRequest) => ({
+            ownerRequest,
             parsed,
           }));
         })
-          .then(({ decision, parsed }) =>
-            answerRequestForOwner(decision, parsed, "session", {
+          .then(({ ownerRequest, parsed }) =>
+            answerRequestForOwner(ownerRequest, parsed, "session", {
               changeSetting: (changes, allowedBy) =>
                 changeSetting(changes, allowedBy, "card", { by: "card" }),
             })

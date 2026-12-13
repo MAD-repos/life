@@ -78,7 +78,7 @@ const sources = (): MessagingSource[] => [
 const deps: ChatReadDeps = {
   cards: (): never[] => [],
   chatPictures: () => ({}),
-  decisionsStamp: (): string => "d",
+  ownerRequestsStamp: (): string => "d",
   deletions: () => deletions,
   fileTexts: () =>
     new Map([["f-voice", { durationMs: 12_345, text: "meet at Joe's bar" }]]),

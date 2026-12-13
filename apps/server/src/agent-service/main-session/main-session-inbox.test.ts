@@ -92,7 +92,7 @@ test("`correct_memory` `deferred` on a question of his inbox writes his Later on
 
 // Regression case main-session-dismiss-check: his "I don't care" answering one of Life's own questions dismisses it
 // for good; an agent's card is answered with its own options, never dismissed.
-test("`correct_memory` `decision-dismissed` on one of Life's own questions writes it never asked again; an agent's card is refused", async () => {
+test("`correct_memory` `owner-request-dismissed` on one of Life's own questions writes it never asked again; an agent's card is refused", async () => {
   const open = spyOn(inbox, "readOpenRequestForOwner").mockResolvedValue({
     group: "guessed person",
     kind: "guessed person",
@@ -102,12 +102,15 @@ test("`correct_memory` `decision-dismissed` on one of Life's own questions write
     await asked(
       "About Who's messaging you about the test matter?: I don't care",
       simulateAgentToolServer("correct_memory", {
-        correction: { kind: "decision-dismissed", ref: "check:guessed-test" },
+        correction: {
+          kind: "owner-request-dismissed",
+          ref: "check:guessed-test",
+        },
         said: "I don't care",
       })
     );
     expect(readCorrections().at(-1)).toMatchObject({
-      kind: "decision-dismissed",
+      kind: "owner-request-dismissed",
       note: "I don't care",
       ref: "check:guessed-test",
     });
@@ -120,7 +123,10 @@ test("`correct_memory` `decision-dismissed` on one of Life's own questions write
     await asked(
       "About Pay the test plumber?: I don't care",
       simulateAgentToolServer("correct_memory", {
-        correction: { kind: "decision-dismissed", ref: "dec_000000000001" },
+        correction: {
+          kind: "owner-request-dismissed",
+          ref: "dec_000000000001",
+        },
         said: "I don't care",
       })
     );

@@ -151,7 +151,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - A second Life's agent (`isOwnLife` false) gets its agent tool server alone: none of his settings, tools or environment
   (`claude-query-options.ts`, `codex-app-runtime.ts`, `pi-runtime.ts`), never in his Claude or Codex app; a Codex one runs in Life's own Codex home.
   A frozen copy's agent (a question case's, `isSecondLifeReading`) also gets the connector's reads of that copy.
-- The brief's one gate: nothing outward in his name without his yes on the exact thing, asked as a decision. No plan
+- The brief's one gate: nothing outward in his name without his yes on the exact thing, asked as a request. No plan
   card: an agent asks only what is his, and may `set_assignment_wake_conditions` with none, or `finish_assignment` with none when nothing remains open
   (when it completes the work on a matter that still has open steps, it asks a short closing card with `ends`;
   `agent-service/assignments/first-turns.ts`). On his own Life, when a sign-in needs a password it does not hold and it has

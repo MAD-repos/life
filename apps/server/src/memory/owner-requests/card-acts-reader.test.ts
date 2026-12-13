@@ -11,7 +11,7 @@ import {
   SubmittedRequestEvent,
 } from "./submitted-request-events";
 
-// The action log's card acts (`readCardActs`): read from the index's `decision_acts`, newest first, a page never short
+// The action log's card acts (`readCardActs`): read from the index's `owner_request_acts`, newest first, a page never short
 // past deleted cards, ties at one instant neither skipped nor repeated.
 
 const NOW = new Date("2026-11-18T09:00:00.000Z");

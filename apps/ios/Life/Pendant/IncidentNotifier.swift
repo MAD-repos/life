@@ -57,7 +57,7 @@ final class IncidentNotifier: NSObject {
     /// Whether an appointment notification stamped with `(life, client)` belongs to the currently paired Life.
     var canOpenAppointment: ((String?, String?) -> Bool)?
 
-    /// Life's cards: Reply… (a decision's own words), the only action shown where the expanded notification isn't (the
+    /// Life's cards: Reply… (a request's own words), the only action shown where the expanded notification isn't (the
     /// Watch, a collapsed one); the expanded one adds the card's one-tap answers (`NotificationContent`). Every answer
     /// asks for an unlocked phone or Watch.
     private static let cardCategory = UNNotificationCategory(
@@ -328,25 +328,25 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
             {
                 await card?(pushId, kept, life, client)
             } else { nil }
-        let decision = found?.requestForOwner
+        let ownerRequest = found?.requestForOwner
         let typed = (response as? UNTextInputNotificationResponse)?.userText
         let awake = Awake()
-        awake.id = UIApplication.shared.beginBackgroundTask(withName: "decision answer") { awake.end() }
+        awake.id = UIApplication.shared.beginBackgroundTask(withName: "owner request answer") { awake.end() }
         defer { awake.end() }
         let result: (word: String, line: String)
-        if let decision, let changed = DraftReadyNotification.refusal(of: decision, in: userInfo) {
+        if let ownerRequest, let changed = DraftReadyNotification.refusal(of: ownerRequest, in: userInfo) {
             // A chat-draft card read again with other bubbles than the notification showed: nothing is answered.
             result = (DraftDelivery.notSent.word, changed)
-        } else if let found, let decision, let answer,
-            let answering = OwnerRequestNotification.answer(response.actionIdentifier, typed: typed, to: decision)
+        } else if let found, let ownerRequest, let answer,
+            let answering = OwnerRequestNotification.answer(response.actionIdentifier, typed: typed, to: ownerRequest)
         {
-            result = await answer(decision, answering, found.life)
+            result = await answer(ownerRequest, answering, found.life)
         } else {
             result = (
                 PhoneCopy.IncidentNotification.openToAnswer, PhoneCopy.IncidentNotification.answerFromNotification
             )
         }
-        await replace(request, userInfo: userInfo, with: result, subtitle: decision?.title ?? "")
+        await replace(request, userInfo: userInfo, with: result, subtitle: ownerRequest?.title ?? "")
     }
 
     /// A quick suggestion's Send, in the background: asked and answered by the app delegate, then the notification is

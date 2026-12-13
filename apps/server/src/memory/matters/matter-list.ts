@@ -175,16 +175,16 @@ function rowOf(
   };
 }
 
-/** Whether he must act: an owner/decision wait, a stuck matter, a now decision or an open your-move card. Shared by list flags, filters and night counts. */
+/** A current request or an open your-move card needs him. A step waiting for him counts only when the matter is not stuck. */
 export const needsYouOf = (
   m: { nextStep?: { kind: string }; status: string },
-  nowDecisions: number,
+  pendingOwnerRequestCount: number,
   isYourMove = false
 ) =>
   (m.status !== "stuck" &&
-    (m.nextStep?.kind === "wait_decision" ||
+    (m.nextStep?.kind === "wait_owner_request" ||
       m.nextStep?.kind === "wait_owner")) ||
-  nowDecisions > 0 ||
+  pendingOwnerRequestCount > 0 ||
   isYourMove;
 
 /** A matter's steps' ids: what an agent working on it is anchored on. */
@@ -606,9 +606,8 @@ export async function oneMatter<A, S = undefined>(
     return;
   }
   const row = rowOf(v, people, openAgentQuestions(), readIconPicks());
-  // The next step's context (his or Life's), on one matter's read only (never in the list); none on a wait for his decision.
-  const context =
-    row.nextStep?.kind === "wait_decision" ? undefined : v.nextStep?.context;
+  const isWaiting = row.nextStep?.kind === "wait_owner_request";
+  const context = isWaiting ? undefined : v.nextStep?.context;
   return {
     ...row,
     ...(context && row.nextStep

@@ -45,7 +45,7 @@ export interface NetworkIdentified {
   networkIdentity?: NetworkIdentity | null;
 }
 
-/** The parts of a check this reads: a person check (`kind` `person`) has a network identity, and so does a decision whose draft names a chat. */
+/** The parts of a check this reads: a person check (`kind` `person`) has a network identity, and so does a request whose draft names a chat. */
 interface PersonCheck {
   about: string[];
   confirm: PersonCheck[];
@@ -139,7 +139,7 @@ const refsOf = (c: PersonCheck, refOf: People["refOf"]) =>
   ]);
 
 /**
- * Each person check's network identity, by its ref (a decision's `confirm` guesses too). Reads one bounded query of
+ * Each person check's network identity, by its ref (a request's `confirm` guesses too). Reads one bounded query of
  * the index for each check's chat-days, the unit files of at most three of them each (`chatUnitsFor`), and the chosen chat-day
  * again from its source (`unitLines`) once: never a whole source. A check with no 1:1 chat Life holds has none.
  */

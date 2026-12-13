@@ -575,9 +575,9 @@ test("multi-bubble-remainder-never-resends: the page's draft names a remainder c
       state: "open",
     },
   ] as unknown as ReturnType<ChatReadDeps["cards"]>;
-  const was = { cards: deps.cards, stamp: deps.decisionsStamp };
+  const was = { cards: deps.cards, stamp: deps.ownerRequestsStamp };
   deps.cards = () => remainderCards;
-  deps.decisionsStamp = () => "d-remainder";
+  deps.ownerRequestsStamp = () => "d-remainder";
   try {
     const page = await toolAnswerOf(
       "read_messaging_chat_page",
@@ -597,7 +597,7 @@ test("multi-bubble-remainder-never-resends: the page's draft names a remainder c
     expectWire("read_messaging_chat_page_remainder", page.draft);
   } finally {
     deps.cards = was.cards;
-    deps.decisionsStamp = was.stamp;
+    deps.ownerRequestsStamp = was.stamp;
   }
 });
 

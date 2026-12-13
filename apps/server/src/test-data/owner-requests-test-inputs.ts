@@ -171,8 +171,8 @@ export const holdOn = (
   ...over,
 });
 
-/** An open yes-or-no decision `id`, asked by "planner" until `deadline`, on `subject` when given. */
-export const decision = (id: string, deadline: string, subject?: string) => ({
+/** An open yes-or-no request `id`, asked by "planner" until `deadline`, on `subject` when given. */
+export const request = (id: string, deadline: string, subject?: string) => ({
   asker: "planner",
   at: "2026-11-18T09:00:00.000Z",
   context: "",

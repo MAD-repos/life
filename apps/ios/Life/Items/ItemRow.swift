@@ -23,10 +23,10 @@ struct ItemRow: View {
 
     /// What a tap opens: the app its draft goes through, a person to confirm, its own icon, its matter's, else a bubble.
     private var face: ItemFace {
-        guard let decision = ask.requestForOwner else { return .mark(.bubble) }
-        if let draft = decision.draft { return draft.channel.map { .network($0) } ?? .mark(.bubble) }
-        if decision.isAboutWho { return .mark(.person) }
-        if let key = [decision.icon, decision.shownMatter?.icon].compactMap(\.self).first(where: LifeIcon.has) {
+        guard let ownerRequest = ask.requestForOwner else { return .mark(.bubble) }
+        if let draft = ownerRequest.draft { return draft.channel.map { .network($0) } ?? .mark(.bubble) }
+        if ownerRequest.isAboutWho { return .mark(.person) }
+        if let key = [ownerRequest.icon, ownerRequest.shownMatter?.icon].compactMap(\.self).first(where: LifeIcon.has) {
             return .icon(key)
         }
         return .mark(.bubble)
@@ -45,19 +45,20 @@ struct ItemRow: View {
     /// needs more than the tap.
     @ViewBuilder private var menu: some View {
         Button(GlanceCopy.open) { door?.open(.ask(.ref(ask.ref))) }
-        if let decision = ask.requestForOwner, ask.isAnswerable, !life.isOutOfReach {
-            ForEach(decision.options.filter { $0.ends != nil && $0.takes == nil && $0.outgoing != true }, id: \.id) {
+        if let ownerRequest = ask.requestForOwner, ask.isAnswerable, !life.isOutOfReach {
+            ForEach(ownerRequest.options.filter { $0.ends != nil && $0.takes == nil && $0.outgoing != true }, id: \.id)
+            {
                 o in
                 Button(o.label) {
                     let target = life.pairedLife
                     Task {
                         await life.answerTapped(
-                            AnswerRequest(ref: ask.ref, options: [o.id], cardVersion: decision.cardVersion),
-                            on: decision, for: target)
+                            AnswerRequest(ref: ask.ref, options: [o.id], cardVersion: ownerRequest.cardVersion),
+                            on: ownerRequest, for: target)
                     }
                 }
             }
-            if !decision.isAboutWho {
+            if !ownerRequest.isAboutWho {
                 Button(UICopy.later) {
                     let target = life.pairedLife
                     Task { await life.later(ask.ref, for: target) }

@@ -66,7 +66,7 @@ struct DraftLandingPage: View {
         switch presentation.kind {
         case .card:
             switch await life.lookUpNotifiedCard(pushId: pushId, life: origin, client: client) {
-            case .found(let decision): return NotifiedDraft.of(decision)
+            case .found(let ownerRequest): return NotifiedDraft.of(ownerRequest)
             case .unreachable: throw MCPError.unreachable
             case .notFound, .unreadableCard, .failed: return nil
             }

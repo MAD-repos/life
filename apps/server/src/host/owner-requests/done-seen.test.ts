@@ -625,7 +625,7 @@ test("the card's rules are short and each part's are a fetch away", async () => 
   expect(
     await openById("ask/visit", undefined, undefined, () => Promise.resolve(""))
   ).toContain(
-    "no page ask/visit: ask/decision, ask/draft, ask/options, ask/payment, ask/plan"
+    "no page ask/visit: ask/owner_request, ask/draft, ask/options, ask/payment, ask/plan"
   );
 });
 

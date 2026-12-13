@@ -104,7 +104,7 @@ export const kitOnWhatsapp = new Map([
     },
   ],
 ]);
-/** One check of every kind: a decision with a draft to a guessed person, an ending, a new matter, a guessed person, a Contacts card, a name, a voice, a same person. */
+/** One check of every kind: a request with a draft to a guessed person, an ending, a new matter, a guessed person, a Contacts card, a name, a voice, a same person. */
 export const madeUpBase: Omit<RequestInputs, "nameGroups"> = {
   atOrganizations: [
     {

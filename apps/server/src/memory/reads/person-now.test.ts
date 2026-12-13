@@ -62,7 +62,7 @@ const matter = (n: number, over: Partial<MatterRowNow> = {}): MatterRowNow => ({
   id: `matter_${String(n).padStart(12, "0")}`,
   name: `Matter ${n}: ${"an errand with a long name ".repeat(4)}`,
   needsYou: false,
-  nowDecisions: 0,
+  pendingOwnerRequestCount: 0,
   people: { with: [party("person:ana", "Ana")] },
   status: "moving",
   ...over,

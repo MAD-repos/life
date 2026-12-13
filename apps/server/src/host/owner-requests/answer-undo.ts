@@ -138,7 +138,7 @@ async function undo(ref: string, remove: typeof removeEventByHisWord) {
         ref,
       };
     }
-    // His Later is the one answer to a check that isn't a decision Undo takes back.
+    // His Later is the one answer to a check that isn't a request Undo takes back.
     const lifted = await liftLaterOf(ref);
     if (lifted) {
       forgetTaps(ref);

@@ -15,17 +15,18 @@ import { CHANGES, DONE_SEEN_BY } from "./request-submission";
 
 /** The self-check every asker runs on a card before asking it, in his voice (his word of 22 Nov 2026: put yourself in his shoes; what is surfaced must cut his load); `loadProblemOf` (`owner-request-problems.ts`) refuses what code can see of it. */
 export const OWNER_REQUEST_SELF_CHECK = briefText(
-  "decision-self-check.v2",
+  "owner-request-self-check.v1",
   [],
   {
     owner: "{{owner}}",
   }
 );
 /** Rendered only for a request, never while a connector's static tool catalog loads. */
-export const readRequestSelfCheck = () => briefText("decision-self-check.v2");
+export const readRequestSelfCheck = () =>
+  briefText("owner-request-self-check.v1");
 
 /** The card's rules in words, for every tool that asks one (the connector's `submit_request_for_owner`, the agent tool server's). */
-export const OWNER_REQUEST_RULES = briefText("decision-rules.v2", [], {
+export const OWNER_REQUEST_RULES = briefText("owner-request-rules.v1", [], {
   changes: CHANGES.filter((c) => c !== "edit:hand").join(", "),
   doneSeenBy: DONE_SEEN_BY.map((b) => `\`${b}\``).join(", "),
   needKinds: NEED_KINDS_LINE,
@@ -57,15 +58,15 @@ const PAGES: Record<string, string> = Object.fromEntries(
     })
 );
 
-/** All detail pages `fetch("ask/<name>")` opens (excluding `ask/decision` itself). */
+/** All detail pages `fetch("ask/<name>")` opens (excluding `ask/owner_request` itself). */
 export const ASK_DETAIL_PAGES = [...Object.keys(PAGES), ...NEED_KINDS].map(
   (p) => `ask/${p}`
 );
 
-/** The page `fetch("ask/<name>")` opens: `ask/decision` (the full owner request rules and page index), a part's rules, or a need kind's; none for another name. */
+/** The page `fetch("ask/<name>")` opens: `ask/owner_request` (the full owner request rules and page index), a part's rules, or a need kind's; none for another name. */
 export function readAskPage(id: string) {
   const name = ASK_PAGE.exec(id)?.[1] ?? "";
-  if (name === "decision") {
+  if (name === "owner_request") {
     return `${readRequestRules()}\n\nPages: ${ASK_DETAIL_PAGES.join(", ")}`;
   }
   const page = Object.hasOwn(PAGES, name) ? PAGES[name] : needPageOf(name);
@@ -76,4 +77,4 @@ export function readAskPage(id: string) {
 
 /** Why an ask page opens nothing: the pages there are, the calling server's tool pages (`tools`, by name) among them. */
 export const noAskPageOf = (id: string, tools: readonly string[] = []) =>
-  `no page ${id}: ${["ask/decision", ...ASK_DETAIL_PAGES, ...tools.map((t) => `ask/${t}`)].join(", ")}`;
+  `no page ${id}: ${["ask/owner_request", ...ASK_DETAIL_PAGES, ...tools.map((t) => `ask/${t}`)].join(", ")}`;

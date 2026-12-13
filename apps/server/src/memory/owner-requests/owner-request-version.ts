@@ -48,7 +48,7 @@ export const STALE_OWNER_REQUEST =
 /** `STALE_OWNER_REQUEST`'s words, as `cardMoved` carries them (kind `card_moved`). */
 export const STALE_WORDS = STALE_OWNER_REQUEST.slice("Not done: ".length);
 
-/** Shared Zod fields for `answer_request_for_owner` (MCP) and `bun life memory answer-decision` (CLI). */
+/** Shared Zod fields for `answer_request_for_owner` (MCP) and `bun life memory answer-request-for-owner` (CLI). */
 export const OwnerAnswerFields = {
   cardVersion: z
     .string()
@@ -88,7 +88,7 @@ export const isLaterOptions = (
     ((group === undefined || group === "your move") &&
       options[0] === "not-now"));
 
-/** Shared Zod input parser for acting answers (CLI `answer-decision` and direct callers); `answerRequestForOwner` enforces `cardVersion` at runtime. */
+/** Shared Zod input parser for acting answers (CLI `answer-request-for-owner` and direct callers); `answerRequestForOwner` enforces `cardVersion` at runtime. */
 export const OwnerAnswerInput = z.object(OwnerAnswerFields).strict();
 
 /** Act-only inputs outside `RequestForOwner`'s own fields that an acting answer reads (`cardVersionOf`). */

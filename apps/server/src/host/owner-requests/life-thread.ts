@@ -311,7 +311,7 @@ const closedWhyOf = (d: SubmittedRequestForOwner) => {
  * `read_life_conversation`: the thread's page of `PAGE_DAYS` days ending at `before` (none: now), oldest first: his entries (but
  * one whose answer cites what he deleted) and the cards delivered in it, each with its state (`itemStateOf`); the
  * first page also holds Life's own open checks, as now (`c.at` when one has it), never a your move card
- * (his pick of 4 Dec 2026: on his opening screen and its matter's page only) or a decision. `earlier`: pass it as
+ * (his pick of 4 Dec 2026: on his opening screen and its matter's page only) or a request. `earlier`: pass it as
  * `before` for the page before, null when there is none. The first page also holds `opening`, what his phone's opening
  * screen shows (`openingOf`). With `ifNot` its version, only `unchangedOf` it.
  */
@@ -412,9 +412,14 @@ export async function readThread(
         words: e.words,
       })),
     ...cards.flatMap((d) => {
-      const decision = open.get(d.id);
-      return decision
-        ? [askItemOf(d, withMatterIcons(checkWithEventZones(decision), looks))]
+      const ownerRequest = open.get(d.id);
+      return ownerRequest
+        ? [
+            askItemOf(
+              d,
+              withMatterIcons(checkWithEventZones(ownerRequest), looks)
+            ),
+          ]
         : [];
     }),
     ...(closedReads
@@ -514,7 +519,7 @@ const endedMoveItemOf = (e: MoveEnded) => ({
   timeZone: readEventZone(e.at),
 });
 
-/** Life's own decision that shows in his thread: every one but an agent's decision (its card is placed by its delivery) and his your move card. */
+/** Life's own request that shows in his thread: every one but an agent's request (its card is placed by its delivery) and his your move card. */
 const isLifeThreadRequest = (c: RequestForOwner) =>
   c.group !== "agent question" && c.group !== "your move";
 
@@ -553,7 +558,7 @@ const OPENING_PARTS: readonly { part: OpeningPart; says: string }[] = [
  * `parts`, each of `OPENING_PARTS` with its line and the refs of the open checks in it (`openingPartOf`), in his inbox's
  * order (`inboxOrderOf`), an empty one left out; `asks`, the item (`itemOf`) of each of those refs `inThread` lacks (a
  * your move card, an ending check), so the phone draws every row from this read, then his your move cards he ended
- * still to undo (`ended`, settled, on no part). An agent's decision shows only once
+ * still to undo (`ended`, settled, on no part). An agent's request shows only once
  * delivered (in the thread): the gate may hold it; an ask his Later holds (`isWaiting` false) shows on no part, so
  * with every ask held he hears that nothing waits. Pure.
  */

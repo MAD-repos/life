@@ -602,7 +602,7 @@
     "why": "Replaced by decision 95: a project is parked from its chip's menu (DuoFoldProjectsParked) or its Details."
   },
   "DuoFoldProjectTellLife": {
-    "why": "Its card (StackPlan, the kitchen's plan) is not in the design data: the ready line stands over his words on a decision whose matter has a project underway."
+    "why": "Its card (StackPlan, the kitchen's plan) is not in the design data: the ready line stands over his words on a request whose matter has a project underway."
   },
   "DuoFoldProjects": {
     "args": ["-fixtureLife", "ok", "-fixtureTab", "projects"]
@@ -612,7 +612,7 @@
     "taps": ["Home"]
   },
   "DuoFoldProjectsAsk": {
-    "why": "The design data holds no decision on a Halden house matter, so its header has no question to open; any project's question opens the same sheet."
+    "why": "The design data holds no request on a Halden house matter, so its header has no question to open; any project's question opens the same sheet."
   },
   "DuoFoldProjectsMenu": {
     "why": "A long press: design:shots presses labels only. By hand: -fixtureLife ok -fixtureTab projects, then a long press on Halden house."
@@ -1011,7 +1011,7 @@
     "why": "The app has no project-level agent start yet: a project's head shows its agents only, with no \"Start an agent for\" row or New agent sheet."
   },
   "ProjectTellLife": {
-    "why": "Its card (StackPlan, the kitchen's plan) is not in the design data and the stack's sheet is not built: Tell the agent… is written on the card, and the ready line stands over his words there on a decision whose matter has a project underway."
+    "why": "Its card (StackPlan, the kitchen's plan) is not in the design data and the stack's sheet is not built: Tell the agent… is written on the card, and the ready line stands over his words there on a request whose matter has a project underway."
   },
   "StackApprove": {
     "why": "A sign-in to approve in another app: no need on the wire names an app to open without an account (a server gap), so the card has no Open K PLUS."

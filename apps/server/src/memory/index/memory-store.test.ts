@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { expect, spyOn, test } from "bun:test";
 import {
   appendFileSync,
@@ -152,6 +153,25 @@ test("case quote-day-index: unit_quotes in index.sqlite tracks quoted refs incre
     expect(readUnitQuoteDaysIndexed(["msg:whatsapp|m2"])).toEqual([
       "2031-07-04",
     ]);
+    // request-vocabulary: rebuild the previous schema and reopen an unrelated projection.
+    {
+      using previous = new Database(INDEX);
+      previous.run("pragma user_version = 5");
+      previous.run("alter table owner_request_lines rename to decision_lines");
+    }
+    expect(readUnitQuoteDaysIndexed(["msg:whatsapp|m2"])).toStrictEqual([
+      "2031-07-04",
+    ]);
+    {
+      using rebuilt = new Database(INDEX, { readonly: true });
+      expect(
+        rebuilt
+          .query(
+            "select name from sqlite_master where name in ('decision_lines','owner_request_lines')"
+          )
+          .values()
+      ).toStrictEqual([["owner_request_lines"]]);
+    }
     // Corrupt index.sqlite (clearing WAL/SHM so SQLite reads the corrupted main file): next read rebuilds cleanly and drops stale unit-quotes.sqlite*.
     writeFileSync(staleQuotes, "stale");
     writeFileSync(`${staleQuotes}-wal`, "stale");
@@ -532,7 +552,7 @@ test("whole-set seq > lastSeq folds (readAll & readLedger) parse only the append
   }
 });
 
-test("decision cross-card parity: lapsed, waiting behind same chat, merged, send-ahead, and deleted match agentQuestionsNow", async () => {
+test("request cross-card parity: lapsed, waiting behind same chat, merged, send-ahead, and deleted match agentQuestionsNow", async () => {
   const askDraft = (text: string) => ({
     channel: "whatsapp" as const,
     styleDigest: "none",
@@ -544,7 +564,7 @@ test("decision cross-card parity: lapsed, waiting behind same chat, merged, send
     chat: "33600000099@s.whatsapp.net",
   });
   const makeAsk = (over: Record<string, unknown> = {}) => ({
-    context: "Context for the decision.",
+    context: "Context for the request.",
     deadline: new Date(NOW.getTime() + 2 * DAY).toISOString(),
     links: [],
     onSilence: "skip" as const,

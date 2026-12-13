@@ -55,9 +55,9 @@ import type {
   RequestForOwner,
 } from "./requests-for-owner";
 
-// His answer to a check (`answer_request_for_owner`, `bun life memory answer-decision`): one call for every kind. Each option goes to
-// the writer its kind already has, and the line written names the check it settled (the decision's id, the fact
-// check's ref, the person, card or name, the matter's steps). A new matter's Start and a decision's `ends` option are
+// His answer to a check (`answer_request_for_owner`, `bun life memory answer-request-for-owner`): one call for every kind. Each option goes to
+// the writer its kind already has, and the line written names the check it settled (the request's id, the fact
+// check's ref, the person, card or name, the matter's steps). A new matter's Start and a request's `ends` option are
 // the answers that act through host: it hands them in (`startAgent`, `end`, `addDirectoryEntry`), since only host reaches the
 // agent service, the to-do list and his directory.
 
@@ -68,7 +68,7 @@ export interface OwnerAnswer {
   name?: string;
   /** His words, verbatim; on a new matter's Start, the goal he saw. */
   note?: string;
-  /** The option ids he picked: one for a guess of Life's; a decision takes several, or none with `note`. */
+  /** The option ids he picked: one for a guess of Life's; a request takes several, or none with `note`. */
   options: string[];
   /** Who it is (`person:<id>`, or a name Life knows), for an option that names someone. */
   person?: string;
@@ -203,9 +203,9 @@ const correct = (said: object[], a: OwnerAnswer) =>
     )
   );
 
-/** His "I don't care" on one of Life's own questions: that question (`ref`) is never asked again (`decision-dismissed`), as his words through Ask Life dismiss it. */
+/** His "I don't care" on one of Life's own questions: that question (`ref`) is never asked again (`owner-request-dismissed`), as his words through Ask Life dismiss it. */
 const dismissedOf = (c: Pick<RequestForOwner, "ref">, a: OwnerAnswer) =>
-  correct([{ kind: "decision-dismissed", ref: c.ref }], a);
+  correct([{ kind: "owner-request-dismissed", ref: c.ref }], a);
 
 /** His answer's refusal when the ask he saw is gone (answered, or changed since it was shown), in words his app shows as they are. */
 export const NO_LONGER_OPEN =
@@ -653,7 +653,7 @@ const WRITERS: {
     start: async (c, a, x) => {
       if (!(x.startAgent && c.options.some((o) => o.id === "start"))) {
         throw notDone(
-          "Hand over comes only through his own answer_request_for_owner, while the decision offers it."
+          "Hand over comes only through his own answer_request_for_owner, while the request offers it."
         );
       }
       return [await x.startAgent(c, a.note ?? c.goal ?? c.title)];
@@ -662,10 +662,10 @@ const WRITERS: {
 };
 
 /**
- * Records his answer to the open check `check` (host finds it: `readOpenRequestForOwner`) through its kind's writer (a decision's
+ * Records his answer to the open check `check` (host finds it: `readOpenRequestForOwner`) through its kind's writer (a request's
  * draft is sent only `via` his app); returns the check, the lines written and, for a voice, its queue item. `onStep`
  * hears `recorded` once they are, and a send's or a start's own steps; `answerKey` is his app's key for this tap, kept on a
- * decision's answer; `startAgent` (a new matter's Start), `end` (a decision's `ends` option), `look` (its `looks` option) and `addDirectoryEntry` (a new
+ * request's answer; `startAgent` (a new matter's Start), `end` (a request's `ends` option), `look` (its `looks` option) and `addDirectoryEntry` (a new
  * person or organization he names, `partyNamed`), `addOrganizationPerson` (an at organization card's Yes) and `checkMessagesAutomation` (the Messages automation fix ask's At my Mac, his phone's alone) are given only for his own token's `answer_request_for_owner`. Throws when the
  * option is not one of its own.
  */

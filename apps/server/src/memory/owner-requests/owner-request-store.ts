@@ -10,8 +10,8 @@ import { lifeRefsOf } from "../refs/refs";
 import { OWNER_REQUESTS } from "../store/memory-paths";
 import { readProjectionStamp } from "../store/projection";
 
-// Incremental owner request store inside `derived/memory/index.sqlite` (`decision_lines`, `decision_cards`,
-// `decision_refs`, `decision_acts`): raw lines stored as stored; each card's own state is the one card fold's result
+// Incremental owner request store inside `derived/memory/index.sqlite` (`owner_request_lines`, `owner_request_cards`,
+// `owner_request_refs`, `owner_request_acts`): raw lines stored as stored; each card's own state is the one card fold's result
 // (`SubmittedRequestFold.cardOf`), stored, never a second rule; cross-card settlement and deletions run in JS.
 
 /** One act his answer did outside Life, as the card fold reads it. */
@@ -84,13 +84,13 @@ function applySubmittedRequestRows<T>(
   fold: SubmittedRequestFold<T>
 ) {
   const insLine = db.prepare(
-    "insert into decision_lines (id, kind, raw_json) values (?, ?, ?) returning seq"
+    "insert into owner_request_lines (id, kind, raw_json) values (?, ?, ?) returning seq"
   );
   const putCard = db.prepare(
-    "insert into decision_cards (id, first_seq, is_settled, is_typed, subject, matter, channel, chat, contests, merges) values (?, ?, 0, ?, ?, ?, ?, ?, ?, ?)"
+    "insert into owner_request_cards (id, first_seq, is_settled, is_typed, subject, matter, channel, chat, contests, merges) values (?, ?, 0, ?, ?, ?, ?, ?, ?, ?)"
   );
   const insRef = db.prepare(
-    "insert or ignore into decision_refs values (?, ?)"
+    "insert or ignore into owner_request_refs values (?, ?)"
   );
   // Each touched card's lines in this batch, whole when it was asked in it (a rebuild re-parses nothing).
   const touched = new Map<string, { isWhole: boolean; rows: T[] }>();
@@ -122,13 +122,13 @@ function refoldCards<T>(
   fold: SubmittedRequestFold<T>
 ) {
   const linesOf = db.prepare<{ raw_json: string }, [string]>(
-    "select raw_json from decision_lines where id = ? order by seq"
+    "select raw_json from owner_request_lines where id = ? order by seq"
   );
   const setSettled = db.prepare(
-    "update decision_cards set is_settled = ? where id = ?"
+    "update owner_request_cards set is_settled = ? where id = ?"
   );
-  const dropActs = db.prepare("delete from decision_acts where card = ?");
-  const putAct = db.prepare("insert into decision_acts values (?, ?, ?)");
+  const dropActs = db.prepare("delete from owner_request_acts where card = ?");
+  const putAct = db.prepare("insert into owner_request_acts values (?, ?, ?)");
   for (const [id, batch] of touched) {
     const { acts, isSettled } = fold.cardOf(
       batch.isWhole
@@ -149,10 +149,10 @@ function syncSubmittedRequestsInDb<T>(
   file: string
 ): boolean {
   return syncLogInDb(db, file, fold.schema, {
-    epochKey: "decisions_epoch",
+    epochKey: "owner_requests_epoch",
     onReset: () => {
       db.run(
-        "delete from decision_lines; delete from decision_cards; delete from decision_refs; delete from decision_acts;"
+        "delete from owner_request_lines; delete from owner_request_cards; delete from owner_request_refs; delete from owner_request_acts;"
       );
     },
     onRows: (rows) => applySubmittedRequestRows(db, rows, fold),
@@ -203,7 +203,7 @@ function expandByColumn(
   return addCards(
     db
       .query<CardMeta, [string]>(
-        `select ${CARD_META_COLS} from decision_cards where ${column} in (select value from json_each(?))`
+        `select ${CARD_META_COLS} from owner_request_cards where ${column} in (select value from json_each(?))`
       )
       .all(JSON.stringify(fresh)),
     byId
@@ -235,7 +235,7 @@ function expandBySameChat<T>(
   for (const [channel, wanted] of keys) {
     const chats = db
       .query<{ chat: string }, [string]>(
-        "select distinct chat from decision_cards where channel = ?"
+        "select distinct chat from owner_request_cards where channel = ?"
       )
       .all(channel)
       .map((r) => r.chat)
@@ -244,9 +244,9 @@ function expandBySameChat<T>(
     // card taking its place): never the chat's older history, which no unsettled card's read depends on.
     const rows = db
       .query<CardMeta, [string, string]>(
-        `select ${CARD_META_COLS} from decision_cards c where channel = ?1 and chat in (select value from json_each(?2))
-         and (is_settled = 0 or (select max(seq) from decision_lines l where l.id = c.id) >= (
-           select min(first_seq) from decision_cards where channel = ?1 and chat in (select value from json_each(?2)) and is_settled = 0))`
+        `select ${CARD_META_COLS} from owner_request_cards c where channel = ?1 and chat in (select value from json_each(?2))
+         and (is_settled = 0 or (select max(seq) from owner_request_lines l where l.id = c.id) >= (
+           select min(first_seq) from owner_request_cards where channel = ?1 and chat in (select value from json_each(?2)) and is_settled = 0))`
       )
       .all(channel, JSON.stringify(chats));
     grew = addCards(rows, byId) || grew;
@@ -301,7 +301,7 @@ function expandSubmittedRequestClosure<T>(
 /**
  * Expands `seedIds` to the closed cross-card neighborhood needed for exact `submitted-requests.ts` parity
  * (same-chat send-ahead & contest, `contests`/`merges` chains, and later same-matter/subject/chat supersession),
- * then returns all `decision_lines` for those cards in `seq` order.
+ * then returns all `owner_request_lines` for those cards in `seq` order.
  */
 export function readRequestClosureEvents<T>(
   seedIds: readonly string[],
@@ -331,7 +331,7 @@ export function readRequestClosureEvents<T>(
       .map((c) => c.id);
     const rows = db
       .query<{ raw_json: string }, [string]>(
-        "select raw_json from decision_lines where id in (select value from json_each(?)) order by seq"
+        "select raw_json from owner_request_lines where id in (select value from json_each(?)) order by seq"
       )
       .all(JSON.stringify(orderedIds))
       .map((r) => JSON.parse(r.raw_json) as T);
@@ -339,7 +339,7 @@ export function readRequestClosureEvents<T>(
   }, indexPath);
 }
 
-/** Returns IDs of unsettled (potentially open/waiting/in-flight) decision cards from `index.sqlite`. */
+/** Returns IDs of unsettled (potentially open/waiting/in-flight) request cards from `index.sqlite`. */
 export function readUnsettledRequestIds<T>(
   fold: SubmittedRequestFold<T>,
   file = OWNER_REQUESTS,
@@ -349,14 +349,14 @@ export function readUnsettledRequestIds<T>(
     syncSubmittedRequestsInDb(db, fold, file);
     return db
       .query<{ id: string }, []>(
-        "select id from decision_cards where is_settled = 0 order by first_seq"
+        "select id from owner_request_cards where is_settled = 0 order by first_seq"
       )
       .all()
       .map((r) => r.id);
   }, indexPath);
 }
 
-/** Returns IDs of decision cards matching any ref in `refs` (by id, subject, or `decision_refs` context links). */
+/** Returns IDs of request cards matching any ref in `refs` (by id, subject, or `owner_request_refs` context links). */
 export function readSubmittedRequestIdsForRefs<T>(
   refs: readonly string[],
   fold: SubmittedRequestFold<T>,
@@ -373,17 +373,17 @@ export function readSubmittedRequestIdsForRefs<T>(
     const keyJson = JSON.stringify(keys);
     const byCard = db
       .query<{ id: string }, [string]>(
-        "select id from decision_cards where id in (select value from json_each(?))"
+        "select id from owner_request_cards where id in (select value from json_each(?))"
       )
       .all(rawJson);
     const bySubj = db
       .query<{ id: string }, [string]>(
-        "select id from decision_cards where subject in (select value from json_each(?))"
+        "select id from owner_request_cards where subject in (select value from json_each(?))"
       )
       .all(rawJson);
     const byRef = db
       .query<{ card: string }, [string]>(
-        "select distinct card from decision_refs where ref in (select value from json_each(?))"
+        "select distinct card from owner_request_refs where ref in (select value from json_each(?))"
       )
       .all(keyJson);
     return [
@@ -396,7 +396,7 @@ export function readSubmittedRequestIdsForRefs<T>(
   }, indexPath);
 }
 
-/** Reads `decision_lines` strictly past `afterSeq` (`seq > afterSeq`) for incremental in-process folds (1 append parses 1 row). */
+/** Reads `owner_request_lines` strictly past `afterSeq` (`seq > afterSeq`) for incremental in-process folds (1 append parses 1 row). */
 export function readSubmittedRequestEventsSinceSeq<T>(
   afterSeq: number,
   expectedEpoch: string,
@@ -406,12 +406,12 @@ export function readSubmittedRequestEventsSinceSeq<T>(
 ): { epoch: string; lastSeq: number; reset: boolean; rows: T[] } {
   return withMemoryStore((db) => {
     syncSubmittedRequestsInDb(db, fold, file);
-    const epoch = `${readProjectionStamp(db, "db_id") ?? "0"}:${readProjectionStamp(db, "decisions_epoch") ?? "0"}`;
+    const epoch = `${readProjectionStamp(db, "db_id") ?? "0"}:${readProjectionStamp(db, "owner_requests_epoch") ?? "0"}`;
     const reset = epoch !== expectedEpoch;
     const fromSeq = reset ? 0 : afterSeq;
     const rows = db
       .query<{ raw_json: string; seq: number }, [number]>(
-        "select seq, raw_json from decision_lines where seq > ? order by seq"
+        "select seq, raw_json from owner_request_lines where seq > ? order by seq"
       )
       .all(fromSeq);
     const lastSeq = rows.at(-1)?.seq ?? fromSeq;
@@ -424,7 +424,7 @@ export function readSubmittedRequestEventsSinceSeq<T>(
   }, indexPath);
 }
 
-/** One row of `decision_acts`: a card and one act it did, at its instant. */
+/** One row of `owner_request_acts`: a card and one act it did, at its instant. */
 export type CardActRow = CardAct & { card: string };
 
 /**
@@ -443,7 +443,7 @@ export function readCardActRows<T>(
 ): CardActRow[] {
   return withMemoryStore((db) => {
     syncSubmittedRequestsInDb(db, fold, file);
-    const cols = "select card, act, at from decision_acts";
+    const cols = "select card, act, at from owner_request_acts";
     const order = "order by at desc, card desc, act desc limit ?";
     if (q.after) {
       return db

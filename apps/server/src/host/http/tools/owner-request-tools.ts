@@ -61,7 +61,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
   },
   says: [
     [
-      'Ask the owner by inbox card (`read_pending_owner_requests`, a push). Send only its `draft` when he picks the outgoing option (in his own app, by `answer_request_for_owner` once he approved the exact text in this chat). Rules and self-check: `fetch("ask/decision")`. Agents get a preview. Repeat it unchanged with `previewed` to ask. Or `withdraw` (yours, or any on his word) or `keep`, with `why`. Returns its id and, to an agent,',
+      'Ask the owner by inbox card (`read_pending_owner_requests`, a push). Send only its `draft` when he picks the outgoing option (in his own app, by `answer_request_for_owner` once he approved the exact text in this chat). Rules and self-check: `fetch("ask/owner_request")`. Agents get a preview. Repeat it unchanged with `previewed` to ask. Or `withdraw` (yours, or any on his word) or `keep`, with `why`. Returns its id and, to an agent,',
       "a `cursor` for `read_events_since_cursor`. Held chats, returns: its page.",
     ].join(" "),
     [
@@ -212,7 +212,7 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
         "Record the owner's answer to a request listed by `read_pending_owner_requests`, only as he gave it in this chat (pass each card's `cardVersion` back with an acting answer): `ref`, `options` (the ids of the options he picked, matched by their `label`: one for Life's own requests; an agent question may take several, or none when he answered in his own words, which go to its agent), `note` (his words, verbatim; on a new matter's or a your move's `start`, the goal he saw, so leave it out unless he restated the goal), and what the option `takes`: `person`",
         "(`person:<id>`, or a name Life knows), `name` (a new person's or organization's name), or `note`. Life acts on it at once and returns the lines written. An agent question's asker is told; his pick of a draft's one `outgoing` option alone sends that draft, exactly, into its chat (only on his own answer in this chat); what the other option marks do: `fetch(\"ask/options\")`. Each alone: `options: [\"later\"]`, his Later (with `until`, his own time; without, Life picks; it shows",
         'as `later` in `read_life_conversation`); a draft\'s `edit` (`{"bubbles": [{"i", "text", "translation"?}]}`, each bubble he changed, `i` 0 for one message: a copy replaces the card, files and reply kept;',
-        'returns `kind` `edited` and the new request\'s `ref`, the one to answer next) or `revise: "<his words>"` (his "Change something…", to its agent; returns `kind` `revising`); on an answered decision, `rate` or `undo` as `read_life_conversation` offers them (`undo` first deletes a sent message for everyone where its chat allows it now: `changed.deleted`).',
+        'returns `kind` `edited` and the new request\'s `ref`, the one to answer next) or `revise: "<his words>"` (his "Change something…", to its agent; returns `kind` `revising`); on an answered request, `rate` or `undo` as `read_life_conversation` offers them (`undo` first deletes a sent message for everyone where its chat allows it now: `changed.deleted`).',
       ].join(" "),
     ],
     surfaces: ["connector"],

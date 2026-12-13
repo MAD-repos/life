@@ -19,8 +19,11 @@ import {
 import type { MigrationRoots } from "../core/final-migration-contract";
 import { sha256Of } from "../core/hash";
 import { releasePath, takeOwned } from "../core/lock";
-import { filesUnder, stage } from "../host/backups/export";
-import { installNaming } from "../host/backups/migration-install";
+import { filesUnder, linesIn, stage } from "../host/backups/export";
+import {
+  installNaming,
+  upgradeInstallation,
+} from "../host/backups/migration-install";
 import {
   destination,
   fingerprint,
@@ -30,9 +33,81 @@ import {
 import { restore } from "../host/backups/restore";
 import { LEDGER } from "../memory/store/memory-paths";
 import { convertInstallation } from "./convert-installation";
+import { OLD_DB } from "./naming-migration-state";
 import { fixture } from "./test-support/installation-fixture";
+import { B1_HIST_TEXT, buildV0Snapshot } from "./test-support/restore-snapshot";
 
+const correctionFile = "data/memory/corrections.jsonl";
+const historicalDismissal = JSON.stringify({
+  at: "2026-01-01T00:00:00Z",
+  kind: "decision-dismissed",
+  ref: "dec_000000000001",
+  schemaVersion: 1,
+});
+const runningGateway = async (): Promise<
+  AsyncDisposable & { root: string; path: string; token: string }
+> => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "helper-setup-")));
+  await upgradeInstallation(root, convertInstallation);
+  await mkdir(join(root, "data/memory"), { recursive: true });
+  await mkdir(join(root, "state"), { recursive: true });
+  await writeFile(
+    join(root, correctionFile),
+    historicalDismissal.replace("decision-dismissed", "owner-request-dismissed")
+  );
+  const path = join(root, "gateway.lock");
+  const token = takeOwned(path);
+  if (token === null) {
+    throw new Error("Missing gateway lock");
+  }
+  return {
+    root,
+    path,
+    token,
+    [Symbol.asyncDispose]: (): Promise<void> =>
+      rm(root, { force: true, recursive: true }),
+  };
+};
+describe("helper startup", (): void => {
+  it("request-vocabulary: a second helper with current corrections leaves the gateway running", async (): Promise<void> => {
+    await using gateway = await runningGateway();
+    const before = await fingerprint(gateway.root);
+    await upgradeInstallation(gateway.root, convertInstallation);
+    expect(await fingerprint(gateway.root)).toBe(before);
+    await writeFile(join(gateway.root, correctionFile), historicalDismissal);
+    await expect(
+      upgradeInstallation(gateway.root, convertInstallation)
+    ).rejects.toThrow("writer active");
+    expect(releasePath(gateway.path, gateway.token)).toBe(true);
+  });
+});
 describe("installation recovery", (): void => {
+  it("request-vocabulary: fresh setup starts before lock directories exist", async (): Promise<void> => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), "first-setup-")));
+    try {
+      const before = await fingerprint(root);
+      await upgradeInstallation(root, convertInstallation);
+      expect(await fingerprint(root)).toBe(before);
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  });
+  it("request-vocabulary: pre-anchor upgrades read converted evidence without changing the source", async (): Promise<void> => {
+    await fixture(async (root): Promise<void> => {
+      const { path } = await buildV0Snapshot(
+        (prefix: string): Promise<string> => mkdtemp(join(root, prefix)),
+        ["update turn set ended_at=started_at where ended_at is null"]
+      );
+      await rename(path, join(root, service, OLD_DB));
+      await writeFile(join(root, "data/memory/matter-log.jsonl"), B1_HIST_TEXT);
+      await writeFile(join(root, correctionFile), historicalDismissal);
+      await installNaming(root, convertInstallation);
+      expect(versionOf(root)).toBe(STORE_VERSION);
+      expect(await readFile(join(root, correctionFile), "utf8")).toBe(
+        historicalDismissal
+      );
+    });
+  });
   it("upgrades once and can recover after process loss before publication", async (): Promise<void> => {
     await fixture(async (root): Promise<void> => {
       await installNaming(root, convertInstallation);
@@ -184,22 +259,33 @@ describe("restore naming", (): void => {
       ).rejects.toThrow("conversion stopped");
       expect(await fingerprint(to.state)).toBe("absent");
       await restore(dir, to, convertInstallation);
+      expect(await readFile(join(root, "target", correctionFile), "utf8")).toBe(
+        historicalDismissal.replace(
+          "decision-dismissed",
+          "owner-request-dismissed"
+        )
+      );
       expect(versionOf(join(root, "target"))).toBe(STORE_VERSION);
       expect(await fingerprint(dir)).toBe(before);
     });
   });
 });
+const isReplaced = (path: string): boolean =>
+  path === correctionFile || path.startsWith("state/");
 const exported = async (root: string): Promise<string> => {
   const dir = join(root, "export");
   const archive = join(root, "archive");
   await archiveFixture(archive);
   const m = await stage(dir, archive);
   await rm(join(dir, "state"), { recursive: true, force: true });
-  await seedNotes(root);
+  await Promise.all([
+    seedNotes(root),
+    writeFile(join(dir, correctionFile), historicalDismissal),
+  ]);
   await rename(join(root, "state"), join(dir, "state"));
   const files = await Promise.all(
     filesUnder(dir)
-      .filter((path) => path.startsWith("state/"))
+      .filter(isReplaced)
       .map(async (path) => ({
         path,
         mtime: 0,
@@ -211,12 +297,10 @@ const exported = async (root: string): Promise<string> => {
     join(dir, "manifest.json"),
     JSON.stringify({
       ...m,
-      files: [
-        ...m.files.filter((file) => !file.path.startsWith("state/")),
-        ...files,
-      ],
+      files: [...m.files.filter((file) => !isReplaced(file.path)), ...files],
       counts: {
         ...m.counts,
+        lines: linesIn(join(dir, "data")),
         rows: Object.fromEntries(
           Object.entries(m.counts.rows).filter(([path]) =>
             path.startsWith("archive/")

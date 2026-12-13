@@ -51,7 +51,7 @@
       "control": "life",
       "deepLink": "life://open?kind=matter&ref=matter_aaaaaaaaaaaa",
       "needsYou": true,
-      "nowDecisions": 1
+      "pendingOwnerRequestCount": 1
     }
   ],
   "project": {
@@ -66,5 +66,5 @@
     ],
     "status": "active"
   },
-  "version": "788e87733090c8d0"
+  "version": "cc0e731b2aa2eb6e"
 }

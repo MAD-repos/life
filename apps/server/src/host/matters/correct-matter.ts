@@ -56,7 +56,7 @@ export const ticksLimitMsOf = (open: readonly MatterStepNow[]) =>
 const HIS_ONLY_KINDS = new Set([
   "matter-reopened",
   "deferred",
-  "decision-dismissed",
+  "owner-request-dismissed",
 ]);
 
 /** Whether a memory correction is his alone (his token, or his words through Ask Life), through `correctMatter`: one on a whole matter, or one of his marks. */
@@ -75,7 +75,7 @@ export async function checkLaterByHisWord(
 ) {
   const { ref, until } = correction;
   if (typeof ref !== "string") {
-    throw notDone("give the decision's `ref`.");
+    throw notDone("give the request's `ref`.");
   }
   if (until !== undefined && !isoDateTime.safeParse(until).success) {
     throw notDone("`until` is a time to come (ISO), or left out.");
@@ -104,7 +104,7 @@ const DISMISSIBLE_OWNER_REQUESTS: ReadonlySet<RequestForOwnerGroup> = new Set([
 
 /**
  * His word that the open question `ref` is not worth asking ("I don't care", answering it through Ask Life): one
- * `decision-dismissed` line, `note` his words; it is never asked again. Refused for a card with answers of its own.
+ * `owner-request-dismissed` line, `note` his words; it is never asked again. Refused for a card with answers of its own.
  */
 export async function dismissRequestByOwnerInstruction(
   correction: Record<string, unknown>,
@@ -117,15 +117,17 @@ export async function dismissRequestByOwnerInstruction(
   const check = await readOpenRequestForOwner(ref);
   if (!DISMISSIBLE_OWNER_REQUESTS.has(check.group)) {
     throw notDone(
-      `a ${check.group} decision is answered with its own options; his Later (\`deferred\`) puts it off.`
+      `a ${check.group} request is answered with its own options; his Later (\`deferred\`) puts it off.`
     );
   }
-  return [await recordCorrection({ kind: "decision-dismissed", note, ref })];
+  return [
+    await recordCorrection({ kind: "owner-request-dismissed", note, ref }),
+  ];
 }
 
 /**
  * His correction, through the connector (his token) or Ask Life's door (`words`, his own words of the ask): his Later
- * on a check (`deferred`), his dismissal of one of Life's own questions (`decision-dismissed`), a mark or change on a
+ * on a check (`deferred`), his dismissal of one of Life's own questions (`owner-request-dismissed`), a mark or change on a
  * whole matter (`correctMatter`), else written as given. Returns the lines written.
  */
 export async function correctByHisWord(
@@ -137,7 +139,7 @@ export async function correctByHisWord(
   if (correction.kind === "deferred") {
     return await checkLaterByHisWord(correction, words);
   }
-  if (correction.kind === "decision-dismissed") {
+  if (correction.kind === "owner-request-dismissed") {
     return await dismissRequestByOwnerInstruction(correction, words);
   }
   if (!isHisOnly(correction)) {

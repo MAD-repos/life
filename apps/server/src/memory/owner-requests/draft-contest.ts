@@ -417,7 +417,7 @@ export function waitingOnOf(
       ? held.asker === AGENT_SERVICE_ID
       : isSameAsker(held, asker));
   if (!(waiting && isHolder && held?.state === "open")) {
-    throw notDone(`${id} is no decision waiting on one of yours.`);
+    throw notDone(`${id} is no request waiting on one of yours.`);
   }
   return { held, waiting };
 }

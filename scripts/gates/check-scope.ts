@@ -110,7 +110,7 @@ const runnerTests = [
   "./scripts/gates/check-runner-detached.test.ts",
   "./scripts/gates/check-runner-slow.test.ts",
   "./scripts/gates/check-runner-sibling.test.ts",
-  "./scripts/gates/check-runner-linux.test.ts",
+  "./scripts/gates/check-runner-portable.test.ts",
   "./scripts/gates/check-runner-darwin.test.ts",
 ];
 /** Non-import edges: tools, hooks, and spawned-by-path runner scripts paired with the tests that run them. */

@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import {
-  decision,
   inputs,
   line,
+  request,
 } from "../../test-data/owner-requests-test-inputs";
 import { requestsForOwnerOf } from "./owner-request-model";
 
@@ -11,8 +11,8 @@ import { requestsForOwnerOf } from "./owner-request-model";
 test("a card he deleted what it rests on never shows: not its own ref, not its step's", () => {
   const o = line({ text: "Send the quote." });
   const cards = [
-    decision("dec_0000000000aa", "2026-11-20T09:00:00.000Z"),
-    decision("dec_0000000000bb", "2026-11-20T09:00:00.000Z", o.id),
+    request("dec_0000000000aa", "2026-11-20T09:00:00.000Z"),
+    request("dec_0000000000bb", "2026-11-20T09:00:00.000Z", o.id),
   ];
   const shown = (deleted: string[]) =>
     requestsForOwnerOf(

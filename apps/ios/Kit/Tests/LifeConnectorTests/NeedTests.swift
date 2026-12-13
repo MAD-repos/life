@@ -73,8 +73,8 @@ private func need(_ json: String) throws -> RequestForOwner.Need {
 @Test func lifesDoneSeenOnACardDecodesAndAnUnknownStateIsTolerated() throws {
     let card =
         #"{"ref":"dec_1","cardVersion":"0000000000000000","group":"agent question","title":"t","question":"q","asker":"a","options":[],"clips":[],"likelyPeople":[],"links":[],"doneSeen":{"state":"not_found","line":"Not in your accounts yet"}}"#
-    let decision = try JSONDecoder().decode(RequestForOwner.self, from: Data(card.utf8))
-    #expect(decision.doneSeen == RequestForOwner.DoneSeen(state: .notFound, line: "Not in your accounts yet"))
+    let ownerRequest = try JSONDecoder().decode(RequestForOwner.self, from: Data(card.utf8))
+    #expect(ownerRequest.doneSeen == RequestForOwner.DoneSeen(state: .notFound, line: "Not in your accounts yet"))
     let later = card.replacingOccurrences(of: "not_found", with: "refunded")
     #expect(try JSONDecoder().decode(RequestForOwner.self, from: Data(later.utf8)).doneSeen?.state == .unknown)
 }
@@ -82,29 +82,30 @@ private func need(_ json: String) throws -> RequestForOwner.Need {
 @Test func anUnknownTakesStillLetsHimAnswerInWordsOnAnAgentsCard() throws {
     let card =
         #"{"ref":"dec_1","cardVersion":"0000000000000000","group":"agent question","title":"t","question":"q","asker":"a","options":[{"id":"slip","label":"Send the slip","takes":"file"}],"clips":[],"likelyPeople":[],"links":[]}"#
-    let decision = try JSONDecoder().decode(RequestForOwner.self, from: Data(card.utf8))
-    #expect(decision.options[0].takes == .unknown)
-    #expect(decision.answer(decision.options[0]) == nil)
-    #expect(decision.takesOwnWords)
+    let ownerRequest = try JSONDecoder().decode(RequestForOwner.self, from: Data(card.utf8))
+    #expect(ownerRequest.options[0].takes == .unknown)
+    #expect(ownerRequest.answer(ownerRequest.options[0]) == nil)
+    #expect(ownerRequest.takesOwnWords)
 }
 
 @Test func hisWordThatAStepIsDoneIsHeldAndNeverANotificationButton() throws {
     let card =
         #"{"ref":"dec_1","cardVersion":"0000000000000000","group":"agent question","title":"t","question":"Is it done?","asker":"a","options":[{"id":"done","label":"It’s done","ends":"step"},{"id":"later","label":"Later","role":"later"}],"clips":[],"likelyPeople":[],"links":[]}"#
-    let decision = try JSONDecoder().decode(RequestForOwner.self, from: Data(card.utf8))
-    #expect(decision.options[0].ends == .step)
-    #expect(decision.isEnding(AnswerRequest(ref: "dec_1", options: ["done"])))
-    #expect(!decision.isEnding(AnswerRequest(ref: "dec_1", options: ["done"], note: "and paid")))
-    #expect(!decision.isEnding(AnswerRequest(ref: "dec_1", options: ["later"])))
-    let ids = OwnerRequestNotification.actions(decision).map(\.identifier)
+    let ownerRequest = try JSONDecoder().decode(RequestForOwner.self, from: Data(card.utf8))
+    #expect(ownerRequest.options[0].ends == .step)
+    #expect(ownerRequest.isEnding(AnswerRequest(ref: "dec_1", options: ["done"])))
+    #expect(!ownerRequest.isEnding(AnswerRequest(ref: "dec_1", options: ["done"], note: "and paid")))
+    #expect(!ownerRequest.isEnding(AnswerRequest(ref: "dec_1", options: ["later"])))
+    let ids = OwnerRequestNotification.actions(ownerRequest).map(\.identifier)
     #expect(ids == ["reply", "later"])
-    #expect(OwnerRequestNotification.answer("option:done", typed: nil, to: decision) == nil)
+    #expect(OwnerRequestNotification.answer("option:done", typed: nil, to: ownerRequest) == nil)
     #expect(
-        OwnerRequestNotification.answer("later", typed: nil, to: decision)
-            == .later(decision.ref))
+        OwnerRequestNotification.answer("later", typed: nil, to: ownerRequest)
+            == .later(ownerRequest.ref))
     #expect(
-        OwnerRequestNotification.answer("reply", typed: "Still waiting", to: decision)
-            == AnswerRequest(ref: decision.ref, options: [], note: "Still waiting", cardVersion: decision.cardVersion))
+        OwnerRequestNotification.answer("reply", typed: "Still waiting", to: ownerRequest)
+            == AnswerRequest(
+                ref: ownerRequest.ref, options: [], note: "Still waiting", cardVersion: ownerRequest.cardVersion))
 }
 
 @Test func aPlaceShowsItsNameThenEachHttpsLinkByATap() throws {
@@ -178,7 +179,7 @@ func aLinkIsAKindOnlyByItsOwnHost(link: String, entry: String, expected: Bool) t
 }
 
 @Test func aPaymentShowsOnlyThePayeeItsAccountNames() throws {
-    func decision(holder: String) throws -> RequestForOwner {
+    func ownerRequest(holder: String) throws -> RequestForOwner {
         let party = #"{"ref":"person:paul","name":"Paul Garnier","kind":"person","line":null,"picture":null}"#
         let need = #"{"kind":"account","line":"x","number":"FR76 3000","holder":"\#(holder)"}"#
         let json = """
@@ -190,6 +191,6 @@ func aLinkIsAKindOnlyByItsOwnHost(link: String, entry: String, expected: Bool) t
         decoder.dateDecodingStrategy = .iso8601
         return try decoder.decode(RequestForOwner.self, from: Data(json.utf8))
     }
-    #expect(try decision(holder: "Paul Garnier").namedPayee?.ref == "person:paul")
-    #expect(try decision(holder: "Plomberie Garnier").namedPayee == nil)
+    #expect(try ownerRequest(holder: "Paul Garnier").namedPayee?.ref == "person:paul")
+    #expect(try ownerRequest(holder: "Plomberie Garnier").namedPayee == nil)
 }

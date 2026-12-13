@@ -14,7 +14,7 @@ const ID = "inf_kit";
 const REF = `person:${ID}`;
 
 // Regression case main-session-dismiss-check: a question he dismissed ("I don't care") is never asked again.
-test("a question he dismissed (`decision-dismissed`, by its ref) is never asked again", () => {
+test("a question he dismissed (`owner-request-dismissed`, by its ref) is never asked again", () => {
   const lines = [about(REF), about(REF)];
   expect(
     requestsForOwnerOf(inputs(lines, { inferred: [ID] })).map((c) => c.ref)

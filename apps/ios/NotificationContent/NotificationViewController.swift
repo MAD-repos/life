@@ -5,10 +5,10 @@ import UIKit
 import UserNotifications
 import UserNotificationsUI
 
-/// A card's expanded notification: renders any decision richly (`NotificationCardView` — drafts as their full platform
+/// A card's expanded notification: renders any request richly (`NotificationCardView` — drafts as their full platform
 /// chat strip, plans, payments/QR codes, events, paid runs, links, and questions) with zero duplicated default text
 /// (`UNNotificationExtensionDefaultContentHidden = true`), and sets up to 4 smart per-card action buttons
-/// (`OwnerRequestNotification.actions`). It reads nothing from Life: the decision came with the notification, and a
+/// (`OwnerRequestNotification.actions`). It reads nothing from Life: the request came with the notification, and a
 /// draft-ready notification (a chat-draft card, a quick suggestion) is drawn from the title and body the service wrote. Links and a
 /// draft's chat header open in their app (`UNNotificationExtensionUserInteractionEnabled`). Every answer is given by
 /// the app (`IncidentNotifier`).
@@ -18,7 +18,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
     private var lastMeasuredWidth: CGFloat = 0
     private var currentLife: String?
     private var currentClient: String?
-    private var currentDecision: RequestForOwner?
+    private var currentRequest: RequestForOwner?
     private static let maxExpandedHeight: CGFloat = 520
 
     override func viewDidLoad() {
@@ -43,15 +43,15 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         let content = notification.request.content
         currentLife = content.userInfo[OwnerRequestNotification.lifeKey] as? String
         currentClient = content.userInfo[OwnerRequestNotification.pairingKey] as? String
-        let decision = OwnerRequestNotification.card(in: content.userInfo)
-        currentDecision = decision
+        let ownerRequest = OwnerRequestNotification.card(in: content.userInfo)
+        currentRequest = ownerRequest
         // A draft-ready notification keeps no card: Send, Edit… and (a card's) Later, its words its title and body.
         let draftReady = DraftReadyNotification.kept(in: content.userInfo)
         extensionContext?.notificationActions =
             draftReady.map { DraftReadyNotification.actions(isSuggestion: $0.suggestion != nil) }
-            ?? decision.map(OwnerRequestNotification.actions) ?? []
+            ?? ownerRequest.map(OwnerRequestNotification.actions) ?? []
         let view = NotificationCardView(
-            requestForOwner: decision,
+            requestForOwner: ownerRequest,
             isDraftReady: draftReady != nil,
             fallbackTitle: content.title,
             fallbackSubtitle: content.subtitle,
@@ -83,7 +83,7 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         if let ref = URL.lifeRef(url) {
             guard
                 let deep = OwnerRequestNotification.deepLink(
-                    ref: ref, life: currentLife, client: currentClient, kind: currentDecision?.linkKind(for: ref))
+                    ref: ref, life: currentLife, client: currentClient, kind: currentRequest?.linkKind(for: ref))
             else {
                 extensionContext?.performNotificationDefaultAction()
                 return

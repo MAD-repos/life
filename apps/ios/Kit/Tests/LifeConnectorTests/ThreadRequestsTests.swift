@@ -716,10 +716,10 @@ private func threadListing(_ ref: String) throws -> ThreadRead {
     #expect(cards.askOnAMatter(matter) == nil)
 }
 
-/// Regression case `matter-checks-withdrawn`: a decision the thread lists stays the thread's even when its matter's
+/// Regression case `matter-checks-withdrawn`: a request the thread lists stays the thread's even when its matter's
 /// page lists it too (kept before or after the thread's first read): withdrawn from the thread, an Ask page open on it
 /// says so, and no stale copy of it is served.
-@MainActor @Test func aThreadDecisionOnAMatterIsWithdrawnWithTheThread() throws {
+@MainActor @Test func aThreadRequestOnAMatterIsWithdrawnWithTheThread() throws {
     let matter = "matter_00000000000a"
     let ref = "dec_00000000000c"
     let empty = try ThreadRead.parsed(#"{"items":[]}"#)

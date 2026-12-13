@@ -37,8 +37,6 @@ import shownKindsFile from "../../docs/design/shown-kinds.json";
 export const ASK_KINDS: Record<string, readonly string[]> = {
   "answer block": Object.keys(BLOCKS),
   "card change": CHANGES,
-  "decision group": RequestForOwnerGroup.options,
-  "decision line": LINE_KINDS,
   "draft field": Object.keys(MessageDraft.shape),
   "item state": ITEM_STATES,
   "main-session act": MAIN_SESSION_ACT_KINDS,
@@ -46,6 +44,8 @@ export const ASK_KINDS: Record<string, readonly string[]> = {
   "need kind": NEED_KINDS,
   "option flag": Object.keys(Option.shape),
   "rating mark": MARKS,
+  "request group": RequestForOwnerGroup.options,
+  "request line": LINE_KINDS,
 };
 
 const IOS = join(import.meta.dir, "../../apps/ios");
@@ -91,15 +91,6 @@ export const drawnAs: Record<string, RegExp> = {
   "card change: edit:tap": /\btap: true\b/,
   "card change: edit:words": /\blife\.cards\.threadScreen\b/,
   "card change: message": /\bDraftBlock\(/,
-  "decision group: agent question": /\bCardFullScreenView\(/,
-  "decision group: at organization": /\.atOrganization\b/,
-  "decision group: contacts card": /case \.contactsCard\b/,
-  "decision group: ending": /case [^:\n]*\.ending[,:]/,
-  "decision group: name": /\.personOrName\b/,
-  "decision group: new matter": /case \.newMatter:/,
-  "decision group: same person": /\.samePerson\b/,
-  "decision group: voice": /case \.voice:/,
-  "decision line: sent": /\bSentLine\(/,
   // Kit folds `text` and `bubbles` into `bubbleWords`, and `translation` and `translations` into `bubbleTranslations`.
   "draft field: bubbles": /\bdraft\??\.bubbleWords\b/,
   "draft field: channel": /\bdraft\.channel\b/,
@@ -144,6 +135,15 @@ export const drawnAs: Record<string, RegExp> = {
   "rating mark: bad": /\bRatingMark\.of\b/,
   "rating mark: good": /\bRatingMark\.of\b/,
   "rating mark: okay": /\bRatingMark\.of\b/,
+  "request group: agent question": /\bCardFullScreenView\(/,
+  "request group: at organization": /\.atOrganization\b/,
+  "request group: contacts card": /case \.contactsCard\b/,
+  "request group: ending": /case [^:\n]*\.ending[,:]/,
+  "request group: name": /\.personOrName\b/,
+  "request group: new matter": /case \.newMatter:/,
+  "request group: same person": /\.samePerson\b/,
+  "request group: voice": /case \.voice:/,
+  "request line: sent": /\bSentLine\(/,
 };
 
 const ROOT = join(import.meta.dir, "../..");
@@ -163,22 +163,25 @@ export const readAppViews = () =>
 /** The lists read from Swift: the app draws each of their kinds by definition. */
 const SWIFT_ONLY = new Set(["capture condition"]);
 
+const CARD_GROUP = "Asks & cards";
+const THREAD_GROUP = "The thread";
+
 /** Each list's group in the designs app's In code section, in the section's order. */
 export const GROUP_OF: Record<string, string> = {
   "answer block": "Answers",
   "capture condition": "Connection",
-  "card change": "Asks & cards",
-  "decision group": "Asks & cards",
-  "decision line": "The thread",
-  "draft field": "Asks & cards",
+  "card change": CARD_GROUP,
+  "draft field": CARD_GROUP,
   "item state": "Items",
-  "main-session act": "The thread",
-  "main-session line": "The thread",
-  "need kind": "Asks & cards",
-  "option flag": "Asks & cards",
+  "main-session act": THREAD_GROUP,
+  "main-session line": THREAD_GROUP,
+  "need kind": CARD_GROUP,
+  "option flag": CARD_GROUP,
   "phone change": "Settings",
   "push kind": "Notifications",
-  "rating mark": "Asks & cards",
+  "rating mark": CARD_GROUP,
+  "request group": CARD_GROUP,
+  "request line": THREAD_GROUP,
   "setting change": "Settings",
 };
 
@@ -197,18 +200,18 @@ const SCHEMA_OF: Record<string, (kind: string) => z.ZodType | undefined> = {
     ])
   ),
   "answer block": (k) => BLOCKS[k as keyof typeof BLOCKS]?.body,
-  "decision line": (k) =>
-    SubmittedRequestEvent.options.find((o) => kindOf(o) === k),
   "need kind": (k) => RequestNeed.options.find((o) => kindOf(o) === k),
   "push kind": (k) => Push.options.find((o) => kindOf(o) === k),
+  "request line": (k) =>
+    SubmittedRequestEvent.options.find((o) => kindOf(o) === k),
   "setting change": (k) => settingDefinitionOf(k)?.value,
 };
 /** The field of a fixture's object that names its kind, by list (else `kind`). */
 const KEY_OF: Record<string, string> = {
   "card change": "changed",
-  "decision group": "group",
   "item state": "state",
   "rating mark": "mark",
+  "request group": "group",
 };
 
 /** A shown kind's name split into its list and its kind (`shownKindOf`, backwards). */

@@ -535,7 +535,7 @@ export function chatTakesLinesOf(chat?: string, sources = enabledSources()) {
 }
 
 /**
- * Who a decision's draft goes to, as a person ref: its stored chat's handle (its source's `handleOf`), or a mail's `to`,
+ * Who a request's draft goes to, as a person ref: its stored chat's handle (its source's `handleOf`), or a mail's `to`,
  * read through `resolve`. Null for a source whose chat keys hold no handle, a draft not yet resolved to a chat, or a
  * handle no one has.
  */
@@ -549,7 +549,7 @@ function draftPersonOf(people: Pick<People, "resolve">, d: StoredDraft) {
     : null;
 }
 
-/** Each card with its `confirm`: on a decision whose draft goes to someone Life only guesses (`draftPersonOf`), that guess's card, one check asked beside it; none on every other card. */
+/** Each card with its `confirm`: on a request whose draft goes to someone Life only guesses (`draftPersonOf`), that guess's card, one check asked beside it; none on every other card. */
 export function withDraftConfirms<
   C extends { draft?: StoredDraft | null; group: string; ref: string },
 >(cards: C[], people: Pick<People, "refOf" | "resolve">) {

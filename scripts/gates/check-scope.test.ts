@@ -622,7 +622,7 @@ describe("tool edges retain every door and lane test 12", (): void => {
     );
     expect(
       nonProduction(["scripts/gates/check-runner.ts"])["tool tests"]
-    ).toContain("./scripts/gates/check-runner-linux.test.ts");
+    ).toContain("./scripts/gates/check-runner-portable.test.ts");
     expect(
       nonProduction(["scripts/gates/note-test-file.ts"])["tool tests"]
     ).toContain("./scripts/gates/run-step.test.ts");

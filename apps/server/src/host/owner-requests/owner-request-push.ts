@@ -278,7 +278,7 @@ const pushNewSubmittedRequests = () =>
     false
   );
 
-/** What makes the watcher look at once (`onFileChange`): a decision line, or his correction that settles a card (a
+/** What makes the watcher look at once (`onFileChange`): a request line, or his correction that settles a card (a
  * guessed person named), so its removal reaches his phone in a moment, not at the minute's look. */
 export const OWNER_REQUESTS_TRIGGER = {
   dir: MEMORY,
@@ -287,7 +287,7 @@ export const OWNER_REQUESTS_TRIGGER = {
 };
 
 /**
- * On a new decision line or his correction (`OWNER_REQUESTS_TRIGGER`) and every minute: `pushNewRequestsForOwner`, whose inbox is read again only when what it is read from changed (`readRequestsForOwner`),
+ * On a new request line or his correction (`OWNER_REQUESTS_TRIGGER`) and every minute: `pushNewRequestsForOwner`, whose inbox is read again only when what it is read from changed (`readRequestsForOwner`),
  * a run's end, an agent service start and a new day included. A run holding the memory lock (a night's writes are half done) is not
  * read: only a new open request still pushes, from the requests' lines; the run's end shows as the next full look.
  */

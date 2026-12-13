@@ -8,6 +8,7 @@ import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../core/paths";
 import { APP_FOLDERS, APP_MACHINE_DIR, isAppState } from "../../core/platform";
 import { commitMemory } from "../../memory/store/commit-memory";
 import { memoryLockPath } from "../../memory/store/memory-lock";
+import { finishDismissals } from "./migrate-request-dismissals";
 import type { Converter } from "./migration-snapshot";
 import {
   changes,
@@ -288,6 +289,14 @@ export const installNaming = async (
   );
 };
 
+export const upgradeInstallation = async (
+  root: string,
+  converter: Converter
+): Promise<void> => {
+  await installNaming(root, converter);
+  await finishDismissals(root, locked);
+};
+
 export const upgradeApp = async (
   convertInstallation: Converter
 ): Promise<void> => {
@@ -297,6 +306,6 @@ export const upgradeApp = async (
     LIFE_STATE_DIR === APP_FOLDERS.state &&
     OWNER_DATA_DIR === APP_FOLDERS.data
   ) {
-    await installNaming(APP_MACHINE_DIR, convertInstallation);
+    await upgradeInstallation(APP_MACHINE_DIR, convertInstallation);
   }
 };

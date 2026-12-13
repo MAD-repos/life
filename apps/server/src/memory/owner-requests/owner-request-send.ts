@@ -29,7 +29,7 @@ import {
   sentIdsOf,
 } from "./submitted-request-events";
 
-// The send of a decision's draft on his answer (`answerSubmittedRequest`, which hands it `sendDraft`, the one send): once, with
+// The send of a request's draft on his answer (`answerSubmittedRequest`, which hands it `sendDraft`, the one send): once, with
 // every check of its own, one `sent` or `send-failed` line. Nothing sends twice: only a `not sent:` (nothing went) opens
 // the card again (`submitted-request-state.ts`); one that sent anything, or may have, stays answered. One send per chat:
 // a send into a chat another send runs into waits its turn (`queued`), then writes `send-started` and goes. Draft bubbles

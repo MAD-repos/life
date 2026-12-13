@@ -94,7 +94,7 @@ public enum MainSessionAct: Equatable, Sendable {
     case done(matter: String?)
     /// His word about an agent, or his words to it.
     case agent(name: String, told: String)
-    /// A decision asked as his own.
+    /// A request asked as his own.
     case requestForOwner(String)
     /// His complaint, received by the caretaker.
     case fix

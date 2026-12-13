@@ -26,7 +26,7 @@ const TEST_FILE = /\.test\.ts$|\/test-data\//;
 const ROOT = "apps/server/src/";
 const OWNER_REQUESTS = `${ROOT}memory/owner-requests/submitted-request-events.ts`;
 
-/** Exact symbols outside records/: decision members are exercised through every Line discriminant; ToldLife through its real reader. */
+/** Exact symbols outside records/: request members are exercised through every Line discriminant; ToldLife through its real reader. */
 const COVERED = [
   `${ROOT}core/replay-intent.ts#Intent`,
   `${ROOT}core/replay-wake.ts#WakePointer`,
@@ -223,7 +223,7 @@ test("every schema persisted outside records/ is covered, including imported ali
     if (symbol === "ToldLife") {
       continue;
     }
-    const name = key.startsWith(OWNER_REQUESTS) ? "DecisionLine" : symbol;
+    const name = key.startsWith(OWNER_REQUESTS) ? "OwnerRequestLine" : symbol;
     expect(ROWS.some((row) => row.name === name)).toBe(true);
   }
 });

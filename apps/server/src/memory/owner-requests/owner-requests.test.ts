@@ -7,11 +7,11 @@ import type { Correction } from "../../records/correction";
 import {
   about,
   DANA_ID,
-  decision,
   holdOn,
   inputs,
   line,
   nameRow,
+  request,
   stepsOf,
   voice,
 } from "../../test-data/owner-requests-test-inputs";
@@ -160,7 +160,7 @@ test("his word, this-is, same-person or I don't care to the guess, removes the c
   expect(checks([thisIs, refused])).toHaveLength(1);
   expect(checks([confirmed])).toEqual([]);
   expect(checks([merged])).toEqual([]);
-  // His "I don't care" on this guess (`decision-dismissed`, by its ref): never asked again.
+  // His "I don't care" on this guess (`owner-request-dismissed`, by its ref): never asked again.
   expect(
     requestsForOwnerOf(
       inputs(lines, { dismissedChecks: new Set([REF]), inferred: [ID] })
@@ -260,14 +260,10 @@ test("open requests come first, soonest deadline first, each naming the agent th
   const base = inputs([about(REF), about(REF)], {
     requestsForOwner: [
       {
-        ...decision("dec_00000000000a", "2026-11-20T09:00:00.000Z", o.id),
+        ...request("dec_00000000000a", "2026-11-20T09:00:00.000Z", o.id),
         agent: "agt_0123456789ab",
       },
-      decision(
-        "dec_00000000000b",
-        "2026-11-19T09:00:00.000Z",
-        "project:boiler"
-      ),
+      request("dec_00000000000b", "2026-11-19T09:00:00.000Z", "project:boiler"),
     ],
     inferred: [ID],
     matters: [matter(true)],
@@ -294,14 +290,14 @@ test("open requests come first, soonest deadline first, each naming the agent th
   expect(
     requestsForOwnerOf({ ...base, matters: [matter(false)] }).map((c) => c.ref)
   ).toEqual(["dec_00000000000b"]);
-  // Probably done (a link, or Life reads it over) still waits on his word: its decision stays, on its matter.
+  // Probably done (a link, or Life reads it over) still waits on his word: its request stays, on its matter.
   expect(
     requestsForOwnerOf({
       ...base,
       matters: [{ ...matter(false), lifecycle: "closing" as never }],
     }).find((c) => c.ref === "dec_00000000000a")?.matter
   ).toMatchObject({ id: "matter_bbbbbbbbbbbb" });
-  // A step no matter holds any more (a re-group) keeps its decision; the guess, with no open matter, is not asked.
+  // A step no matter holds any more (a re-group) keeps its request; the guess, with no open matter, is not asked.
   expect(
     requestsForOwnerOf({ ...base, matters: [] }).map((c) => c.ref)
   ).toEqual(["dec_00000000000b", "dec_00000000000a"]);
@@ -467,7 +463,7 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
       title: "Life found a new matter: Boiler service",
     },
   ]);
-  // Its last day is the 7th from its first step; it never outranks an agent's decision.
+  // Its last day is the 7th from its first step; it never outranks an agent's request.
   expect(requestsForOwnerOf({ ...base, today: "2026-11-22" })).toHaveLength(1);
   // An agent that ended holds its matter until a newer step.
   expect(
@@ -520,10 +516,10 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
         },
       ],
     }),
-    // An open request on one of its steps: its next step is his decision.
+    // An open request on one of its steps: its next step is his answer.
     none({
       requestsForOwner: [
-        decision(
+        request(
           "dec_00000000000c",
           "2026-11-25T09:00:00.000Z",
           "obs_000000000071"
@@ -649,7 +645,7 @@ test("a matter whose direction looks over, or is not checked against what happen
   expect(offered(over)).toBe(0);
 });
 
-test("a decision whose draft goes to a guessed person carries that guess; a matter finds the checks riding on it", () => {
+test("a request whose draft goes to a guessed person carries that guess; a matter finds the checks riding on it", () => {
   const o = line();
   const m = {
     id: "matter_cccccccccccc",
@@ -669,7 +665,7 @@ test("a decision whose draft goes to a guessed person carries that guess; a matt
     to: "Kit",
   };
   const sent = {
-    ...decision("dec_00000000000c", "2026-11-20T09:00:00.000Z"),
+    ...request("dec_00000000000c", "2026-11-20T09:00:00.000Z"),
     draft,
   };
   const base = inputs([about(REF)], {
@@ -698,7 +694,7 @@ test("a decision whose draft goes to a guessed person carries that guess; a matt
   const onMatter = requestsForOwnerOf({
     ...base,
     requestsForOwner: [
-      decision("dec_00000000000d", "2026-11-20T09:00:00.000Z", o.id),
+      request("dec_00000000000d", "2026-11-20T09:00:00.000Z", o.id),
     ],
   });
   expect(requestsOnMatterOf(onMatter, m.id).map((c) => c.ref)).toEqual([

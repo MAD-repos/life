@@ -319,7 +319,7 @@ export const TICK_PHASES: readonly TickPhase[] = [
   {
     after: [],
     isPoll: true,
-    name: "without_decision",
+    name: "without_owner_request",
     run: closeOverdueAutomaticAssignments,
   },
   { after: ["wake_due"], isPoll: true, name: "lost_turns", run: endLostTurns },

@@ -24,7 +24,7 @@ extension ActionState where Proof == ActionProof {
         .failed(ActionFailure(reason: anotherAnswerRunningReason, retry: .allowed), steps: [])
     }
 
-    /// Headline and detail for a notification banner after answering `decision` with `request`: outgoing sends use
+    /// Headline and detail for a notification banner after answering `requestForOwner` with `request`: outgoing sends use
     /// `DraftDelivery` so uncertain sends (`may_have_gone` / `pending`) say "May have gone." and a lost final response
     /// after the `confirmed` step says "Sent.", never "Not done".
     public func notificationOutcome(for requestForOwner: RequestForOwner, request: AnswerRequest) -> (

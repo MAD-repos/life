@@ -7,7 +7,7 @@ import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import { CARD_FOLD } from "./submitted-request-state";
 import { readSubmittedRequestsByIds } from "./submitted-requests";
 
-// The action log's card acts: what his answers did outside Life, read from the owner request index (`decision_acts`).
+// The action log's card acts: what his answers did outside Life, read from the owner request index (`owner_request_acts`).
 
 /**
  * His answers' acts outside Life (a sent message, a calendar event added, an Apify run), newest first, strictly before

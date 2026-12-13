@@ -25,7 +25,7 @@ interface Rankable {
   [HOW_ASKED]?: HowAsked;
 }
 
-/** What waits on him right now: something broken (`fix`), an agent's decision, what Life cannot answer at all (a name with no person, an ambiguous Contacts card). */
+/** What waits on him right now: something broken (`fix`), an agent's request, what Life cannot answer at all (a name with no person, an ambiguous Contacts card). */
 const NOW = new Set<RequestForOwnerGroup>([
   "fix",
   "agent question",
@@ -84,7 +84,7 @@ const isImportant = (c: Orderable) =>
   c.importance === "high" || Boolean(c.matter?.important);
 
 interface Orderable extends Rankable {
-  /** When it was asked (a decision's `at`), a your move card's step's day, else its newest evidence. */
+  /** When it was asked (a request's `at`), a your move card's step's day, else its newest evidence. */
   day: string;
   /** An agent's card the gate read as high stakes. */
   importance?: "high";

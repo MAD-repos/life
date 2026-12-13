@@ -41,7 +41,7 @@ export type LaterOn = Pick<RequestForOwner, "deadline"> & {
   project?: string | null;
 };
 
-/** Check `c` as his Later reads it: its matter (a new matter's is its ref), its draft, its decision's agent's project. */
+/** Check `c` as his Later reads it: its matter (a new matter's is its ref), its draft, its request's agent's project. */
 export const laterOnOf = (c: RequestForOwner): LaterOn => ({
   deadline: c.deadline,
   draft: c.draft,

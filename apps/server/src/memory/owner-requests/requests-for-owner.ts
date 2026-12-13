@@ -21,7 +21,7 @@ import type {
 /**
  * One answer he can give: its id, as `answer_request_for_owner` takes it; its label, his button's words; whether it acts outside
  * Life, sending, paying, booking, deleting or changing something (`outgoing`), closes the card's step or matter in
- * Life (`ends`, a decision's), or makes Life look for the step done (`looks`, a decision's); and what his answer must carry besides it (`takes`): who it is as
+ * Life (`ends`, a request's), or makes Life look for the step done (`looks`, a request's); and what his answer must carry besides it (`takes`): who it is as
  * `person` (`person:<id>`), someone known as `person` or a new person's `name` (a voice's, or someone he adds to his
  * directory), his words as `note`; null: nothing.
  */
@@ -209,7 +209,7 @@ export interface RequestMatterSummary {
 export interface RequestForOwner {
   /** The names and handles the question is about, as his answer takes them (`nameOrHandle`); none but a person's. */
   about: string[];
-  /** The registered agent that asked a decision (the agent service's `agt_…`, `SubmittedRequestForOwner.agent`), which tells apart the agents asking as `agent_service`; null for every other check. */
+  /** The registered agent that asked a request (the agent service's `agt_…`, `SubmittedRequestForOwner.agent`), which tells apart the agents asking as `agent_service`; null for every other check. */
   agent?: string | null;
   /** Who asks: `life` for Life's own guesses, else the agent's pairing or `agent_service`. */
   asker: string;
@@ -230,7 +230,7 @@ export interface RequestForOwner {
     /** Its words as the voice server times them (`TimedWords`): [start, end, length] each, in ms from the clip's start and UTF-16 units of `text` with the spacing before it, for lighting them while it plays. */
     words: number[][];
   }[];
-  /** The guess about who a decision's draft goes to, when Life only guesses who that is: asked beside it, answered on its own; none for every other check. */
+  /** The guess about who a request's draft goes to, when Life only guesses who that is: asked beside it, answered on its own; none for every other check. */
   confirm: RequestForOwner[];
   /** A Contacts card's own name and handles, from the one `ContactNow`; null for every other kind. Never a network identity (a card has no chat). */
   contactsCard?: { handles: string[]; name: string } | null;
@@ -240,13 +240,13 @@ export interface RequestForOwner {
   conversations?: number;
   /** By when he answers; null: no deadline. */
   deadline: string | null;
-  /** Life's outcome on a decision whose step it looks for (`doneSeenBy`): while the card is open, a look that found nothing (`not_found`) or one payment it puts to him (`maybe`), with Life's words; absent on every other kind or when it never looked. */
+  /** Life's outcome on a request whose step it looks for (`doneSeenBy`): while the card is open, a look that found nothing (`not_found`) or one payment it puts to him (`maybe`), with Life's words; absent on every other kind or when it never looked. */
   doneSeen?: ReturnType<typeof doneSeenShownOf>;
-  /** How Life sees a decision's step done now (`doneSeenByOf`): `payment`, `access` (its Mac steps), or `tap` (only his word); absent on every other kind. */
+  /** How Life sees a request's step done now (`doneSeenByOf`): `payment`, `access` (its Mac steps), or `tap` (only his word); absent on every other kind. */
   doneSeenBy?: "access" | "payment" | "tap";
   /** The exact message he approves (to whom, on which channel, its text), shown in full; null: none. */
   draft: StoredDraft | null;
-  /** On a plan card: what its plan was gathered from, one line (the source chip), which opens its `context`; null on a decision with none; absent on every other kind. */
+  /** On a plan card: what its plan was gathered from, one line (the source chip), which opens its `context`; null on a request with none; absent on every other kind. */
   gathered?: { text: string } | null;
   /** A new matter's goal, the one his Start hands the agent (the question words it too); null for every other kind. */
   goal: string | null;
@@ -257,7 +257,7 @@ export interface RequestForOwner {
   icon?: LifeIconKey;
   /** An agent's card the gate read as high stakes (its `delivered` line's readings): first among cards of the same deadline; absent on every other. */
   importance?: "high";
-  /** Whether a decision is a plan card: it gives `plan`, its steps; absent on every other kind. */
+  /** Whether a request is a plan card: it gives `plan`, its steps; absent on every other kind. */
   isPlan?: boolean;
   kind: RequestForOwnerKind;
   /** The `life:` links of its `context`, each with its kind (`lifeLinksOf`): worked out when read, never stored. */
@@ -270,9 +270,9 @@ export interface RequestForOwner {
   matter: RequestMatterSummary | null;
   /** On Life's own cards only (none of an agent's, the caretaker's included): `cause`, what its guess rests on (`causeOf`), which shows his "Wrong…" (to Ask Life) and marks it being fixed; null on an agent's. */
   misread?: { cause: string } | null;
-  /** What he needs in hand to do a decision's step (or a fix's: a sign-in's PIN), each with Life's `line` of it, in the order to show them; absent on every other kind. */
+  /** What he needs in hand to do a request's step (or a fix's: a sign-in's PIN), each with Life's `line` of it, in the order to show them; absent on every other kind. */
   needs?: ReturnType<typeof needsShownOf>;
-  /** A decision whose draft his last answer did not send (nothing went): when, why, and whether the same tap could work again; null: none. */
+  /** A request whose draft his last answer did not send (nothing went): when, why, and whether the same tap could work again; null: none. */
   notSent: {
     at: string;
     canRetry: boolean;
@@ -284,15 +284,15 @@ export interface RequestForOwner {
   onMatters: RequestMatterSummary[];
   /** The option the agent takes when he does not answer; null: none is taken (Life keeps using its guess, never writing it). */
   onSilence: string | null;
-  /** What he can answer (`OwnerAnswerOption`: his button's label and what his answer takes); with two or more, the first is the one recommended (Life: its guess). Besides them he can always answer in his own words (a decision's `note`; on Life's own cards, his complaint, `misread`). */
+  /** What he can answer (`OwnerAnswerOption`: his button's label and what his answer takes); with two or more, the first is the one recommended (Life: its guess). Besides them he can always answer in his own words (a request's `note`; on Life's own cards, his complaint, `misread`). */
   options: OwnerAnswerOption[];
-  /** A plan card's steps, in order (`PlanStep`); null on a decision with none (an older plan card: its plan is in `context`); absent on every other kind. */
+  /** A plan card's steps, in order (`PlanStep`); null on a request with none (an older plan card: its plan is in `context`); absent on every other kind. */
   plan?: z.infer<typeof PlanStep>[] | null;
   /** What he decides, in one sentence (a guess's worded by a template, no model). */
   question: string;
-  /** What his answer acts on: a decision's id, an observation id (ending), a person ref (a guessed person, a card), or `name:<nameKey>` (a name not placed). */
+  /** What his answer acts on: a request's id, an observation id (ending), a person ref (a guessed person, a card), or `name:<nameKey>` (a name not placed). */
   ref: string;
-  /** A decision asked after another agent's card held its draft's chat for `CONTEST_WAIT`: that older card's id ("Replaces an older draft"; his Send withdraws it); null: none. Absent on every other kind. */
+  /** A request asked after another agent's card held its draft's chat for `CONTEST_WAIT`: that older card's id ("Replaces an older draft"; his Send withdraws it); null: none. Absent on every other kind. */
   replaces?: string | null;
   /** What uses it today, counted from what is stored. */
   ridesOn: {
@@ -305,7 +305,7 @@ export interface RequestForOwner {
   };
   /** The sentence the ask is about, as said: a name's own line (verbatim), a guessed person's message its guess rests on, the open step of an ending, the step a new matter began with; null for every other kind. */
   said: Said | null;
-  /** A decision's session, what its "Open in" opens: a registered agent's card, its holder's session now (host's `requestHoldersOf`), never a link it was asked with; any other ask, its first link; absent when none, and on every other kind. */
+  /** A request's session, what its "Open in" opens: a registered agent's card, its holder's session now (host's `requestHoldersOf`), never a link it was asked with; any other ask, its first link; absent when none, and on every other kind. */
   session?: string;
   /** What follows the open step an ending check asks about, "since then": what makes Life think it is done, with who said it and when; null for every other kind. */
   since: Said | null;

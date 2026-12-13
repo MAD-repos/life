@@ -235,23 +235,23 @@ export const offerEndOf = (v: { steps: readonly { day: string }[] }) => {
   return first && daysBefore(first.day, 1 - NEW_MATTER_DAYS);
 };
 
-/** Read the next step, substituting a derived `wait_decision` while an unanswered decision names one of its steps. */
+/** Read the next step, substituting a derived `wait_owner_request` while an unanswered request names one of its steps. */
 export function nextStepNow(
   v: Pick<MatterView, "nextStep"> & { steps: readonly { ref: string }[] },
   openRequestsForOwner: readonly { question: string; subject?: string }[]
 ):
   | (Omit<NextStep, "kind"> & {
       by?: "life";
-      kind: NextStep["kind"] | "wait_decision";
+      kind: NextStep["kind"] | "wait_owner_request";
     })
   | undefined {
   const refs = new Set(v.steps.map((s) => s.ref));
   const d = openRequestsForOwner.find((x) => x.subject && refs.has(x.subject));
   return d
     ? {
-        kind: "wait_decision" as const,
+        kind: "wait_owner_request" as const,
         text: d.question,
-        waitsOn: "his decision",
+        waitsOn: "his answer",
       }
     : v.nextStep;
 }

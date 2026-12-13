@@ -11,7 +11,7 @@
       "control": "life",
       "deepLink": "life://open?kind=matter&ref=matter_eeeeeeeeeeee",
       "needsYou": false,
-      "nowDecisions": 0
+      "pendingOwnerRequestCount": 0
     },
     {
       "endedAt": "2026-10-03T10:00:00.000Z",
@@ -30,8 +30,8 @@
       "control": "life",
       "deepLink": "life://open?kind=matter&ref=matter_dddddddddddd",
       "needsYou": false,
-      "nowDecisions": 0
+      "pendingOwnerRequestCount": 0
     }
   ],
-  "version": "51e7a403cdc9daa3"
+  "version": "f5e0fb03fd8cd607"
 }

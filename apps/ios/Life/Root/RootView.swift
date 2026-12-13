@@ -336,18 +336,18 @@ struct RootView: View {
             if life.cards.isOpenedAskSettled(id: presentation.id) { return nil }
             guard let ref = life.cards.openedAsk(for: presentation.id) else { return nil }
             let ask = life.cards.askOnAMatter(ref)
-            let decision = ask?.requestForOwner
+            let ownerRequest = ask?.requestForOwner
             let title =
-                decision.map { AskLook(requestForOwner: $0).title(fallback: ask?.title ?? "") } ?? ask?.title
+                ownerRequest.map { AskLook(requestForOwner: $0).title(fallback: ask?.title ?? "") } ?? ask?.title
                 ?? "this ask"
             let prompt =
-                decision?.draft != nil
+                ownerRequest?.draft != nil
                 ? "Ask Life to change this draft…"
-                : decision?.isAboutWho == true ? "Who is this person?" : "Ask about this…"
+                : ownerRequest?.isAboutWho == true ? "Who is this person?" : "Ask about this…"
             return OverlayContext(
                 ref: ref,
                 title: title,
-                matter: decision?.conversationMatter,
+                matter: ownerRequest?.conversationMatter,
                 prompt: prompt
             )
         case .matter(let presentation):

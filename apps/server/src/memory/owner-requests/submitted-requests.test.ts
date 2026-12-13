@@ -58,7 +58,7 @@ const stateOf = (id: string, at = NOW) =>
 beforeEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 afterEach(() => setSystemTime());
 
-test("a decision is open until its deadline, then lapsed for its asker alone", async () => {
+test("a request is open until its deadline, then lapsed for its asker alone", async () => {
   const { id } = await submitOwnerRequest("planner", ask(), NOW);
   expect(id).toMatch(OWNER_REQUEST_ID);
   expect(stateOf(id)).toBe("open");
@@ -88,7 +88,7 @@ test("an answer is option ids, or none with his words; an unknown option is refu
   expect(agentQuestionsNow(NOW)[0]?.answer?.note).toBe("Ask Ana first");
 });
 
-test("only its asker or his own word withdraws a decision, while it is open", async () => {
+test("only its asker or his own word withdraws a request, while it is open", async () => {
   const { id } = await submitOwnerRequest("planner", ask(), NOW);
   await expect(
     submitOwnerRequest("other", { why: "done", withdraw: id }, NOW)
@@ -572,11 +572,11 @@ test("a matter's id as the subject rides on its newest step", async () => {
   }
 });
 
-test("earlier versions' lines in the file are skipped: the old decisions page's, the cards before titles", async () => {
+test("earlier versions' lines in the file are skipped: the old requests page's, the cards before titles", async () => {
   mkdirSync(dirname(OWNER_REQUESTS), { recursive: true });
   appendFileSync(
     OWNER_REQUESTS,
-    `${JSON.stringify({ at: NOW.toISOString(), data: {}, decision: "daily-1", schemaVersion: 1, step: "asked" })}\n${JSON.stringify({ ...ask(), asker: "planner", at: NOW.toISOString(), id: "dec_00000000000a", kind: "asked", recommended: ["yes"], schemaVersion: 2, why: "Cheapest." })}\n`
+    `${JSON.stringify({ at: NOW.toISOString(), data: {}, request: "daily-1", schemaVersion: 1, step: "asked" })}\n${JSON.stringify({ ...ask(), asker: "planner", at: NOW.toISOString(), id: "dec_00000000000a", kind: "asked", recommended: ["yes"], schemaVersion: 2, why: "Cheapest." })}\n`
   );
   const { id } = await submitOwnerRequest("planner", ask(), NOW);
   expect(agentQuestionsNow(NOW).map((d) => d.id)).toEqual([id]);

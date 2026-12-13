@@ -416,7 +416,7 @@ test("the contract: his own Life's agent is told the Mac is its own; a second Li
     expect(text).toContain("Test is here, so answer and ask Test in the chat");
     expect(text).toContain("never by Test's yes in the chat");
     expect(text).toContain(
-      "every question or decision that needs Test's answer goes as a card"
+      "every question or request that needs Test's answer goes as a card"
     );
     expect(text).toContain("never a question left in the chat");
     expect(text).toContain(

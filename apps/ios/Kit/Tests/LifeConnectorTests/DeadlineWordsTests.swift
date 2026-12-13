@@ -7,7 +7,7 @@ private let english = Locale(identifier: "en_GB")
 /// Thursday 19 November 2026, 18:00 UTC.
 private let thursday = Date(timeIntervalSince1970: 1_795_111_200)
 
-private func decision(_ extra: String, group: String = "agent question") throws -> RequestForOwner {
+private func ownerRequest(_ extra: String, group: String = "agent question") throws -> RequestForOwner {
     let json = """
         {"ref":"c1","cardVersion":"0000000000000000","group":"\(group)","title":"t","question":"q","asker":"Codex","openingPart":"now",
          "options":[{"id":"go","label":"Go"},{"id":"stop","label":"Stop"}],"clips":[],"likelyPeople":[],"links":[],
@@ -26,13 +26,13 @@ private func decision(_ extra: String, group: String = "agent question") throws 
 
 @Test func aRowSaysWhoTheChatThenAVoiceDayThenTheMatterItServes() throws {
     let chat = #","networkIdentity":{"shownName":"~ Idris B.","network":"WhatsApp"},"matter":{"id":"m","name":"Lease"}"#
-    #expect(try decision(chat).rowWho() == "~ Idris B., WhatsApp")
-    let voice = try decision(#","at":"2026-11-14T10:00:00Z""#, group: "voice")
+    #expect(try ownerRequest(chat).rowWho() == "~ Idris B., WhatsApp")
+    let voice = try ownerRequest(#","at":"2026-11-14T10:00:00Z""#, group: "voice")
     #expect(voice.rowWho(locale: english, timeZone: utc) == "A voice, Sat 14 Nov")
-    #expect(try decision(#","onMatters":[{"id":"m","name":"Lease"}]"#).rowWho() == "Lease")
+    #expect(try ownerRequest(#","onMatters":[{"id":"m","name":"Lease"}]"#).rowWho() == "Lease")
     // A your-move card's title is its matter: the row does not say it twice.
-    #expect(try decision(#","matter":{"id":"m","name":"t"}"#, group: "your move").rowWho() == nil)
-    #expect(try decision("").rowWho() == nil)
+    #expect(try ownerRequest(#","matter":{"id":"m","name":"t"}"#, group: "your move").rowWho() == nil)
+    #expect(try ownerRequest("").rowWho() == nil)
 }
 
 @Test func aRowsDayIsTodayTomorrowAWeekdayOrADate() {
@@ -51,25 +51,25 @@ private func decision(_ extra: String, group: String = "agent question") throws 
 }
 
 @Test func onlyHisOwnStepIsATaskAndAFixNamesItsNetwork() throws {
-    #expect(try decision("", group: "your move").isTask)
-    #expect(try !decision("").isTask)
+    #expect(try ownerRequest("", group: "your move").isTask)
+    #expect(try !ownerRequest("").isTask)
     let fix = try JSONDecoder().decode(
         RequestForOwner.self,
         from: Data(
             #"{"ref":"fix:signed-out/line","cardVersion":"0000000000000000","group":"fix","title":"t","question":"q","asker":"life","options":[],"clips":[],"likelyPeople":[],"links":[]}"#
                 .utf8))
     #expect(fix.signInNetwork == "line")
-    #expect(try decision("").signInNetwork == nil)
+    #expect(try ownerRequest("").signInNetwork == nil)
 }
 
 @Test func anAskSaysAnswerByOrWhatItGoesWithAfter() throws {
-    #expect(try decision("").deadlineLine(locale: english, timeZone: utc) == "Answer by Thu 18:00")
+    #expect(try ownerRequest("").deadlineLine(locale: english, timeZone: utc) == "Answer by Thu 18:00")
     #expect(
-        try decision(#","onSilence":"go""#).deadlineLine(locale: english, timeZone: utc)
+        try ownerRequest(#","onSilence":"go""#).deadlineLine(locale: english, timeZone: utc)
             == "After Thu 18:00 it goes ahead")
     #expect(
-        try decision(#","onSilence":"stop""#).deadlineLine(locale: english, timeZone: utc)
+        try ownerRequest(#","onSilence":"stop""#).deadlineLine(locale: english, timeZone: utc)
             == "After Thu 18:00 it goes with Stop")
     let draft = #","onSilence":"go","draft":{"to":"Hélène"}"#
-    #expect(try decision(draft).deadlineLine(locale: english, timeZone: utc) == "Answer by Thu 18:00")
+    #expect(try ownerRequest(draft).deadlineLine(locale: english, timeZone: utc) == "Answer by Thu 18:00")
 }

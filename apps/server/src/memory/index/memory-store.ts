@@ -38,7 +38,7 @@ import {
 // `searched_texts`). Any `PRAGMA user_version` mismatch or corrupt DB deletes and rebuilds cleanly. Every sync of a raw
 // table, whoever runs it (a reader too), leaves the ids it touched in `index_dirty`, so `reindex` re-projects them later.
 
-export const MEMORY_STORE_VERSION = 5;
+export const MEMORY_STORE_VERSION = 6;
 
 const OUT_DIR = join(LIFE_STATE_DIR, "memory");
 export const INDEX_PATH = join(OUT_DIR, "index.sqlite");
@@ -152,22 +152,22 @@ create index idx_ledger_lines_target on ledger_lines (target) where target is no
 create index idx_ledger_lines_todo on ledger_lines (todo_key) where todo_key is not null;
 create index idx_ledger_lines_ask_ins on ledger_lines (kind, has_instruction) where kind = 'ask' and has_instruction = 1;
 
-create table decision_lines (
+create table owner_request_lines (
   seq integer primary key autoincrement, id text not null, kind text not null, raw_json text not null);
-create index idx_decision_lines_id on decision_lines (id);
-create table decision_cards (
+create index idx_owner_request_lines_id on owner_request_lines (id);
+create table owner_request_cards (
   id text primary key, first_seq integer not null, is_settled integer not null, is_typed integer not null,
   subject text, matter text, channel text, chat text, contests text, merges text);
-create index idx_decision_cards_open on decision_cards (is_settled) where is_settled = 0;
-create index idx_decision_cards_subj on decision_cards (subject) where subject is not null;
-create index idx_decision_cards_matter on decision_cards (matter) where matter is not null;
-create index idx_decision_cards_chat on decision_cards (channel, chat);
-create index idx_decision_cards_contests on decision_cards (contests) where contests is not null;
-create index idx_decision_cards_merges on decision_cards (merges) where merges is not null;
-create table decision_acts (card text not null, act text not null, at text not null, primary key (card, act));
-create index idx_decision_acts_at on decision_acts (at desc, card desc, act desc);
-create table decision_refs (card text not null, ref text not null, primary key (card, ref));
-create index idx_decision_refs_ref on decision_refs (ref);
+create index idx_owner_request_cards_open on owner_request_cards (is_settled) where is_settled = 0;
+create index idx_owner_request_cards_subj on owner_request_cards (subject) where subject is not null;
+create index idx_owner_request_cards_matter on owner_request_cards (matter) where matter is not null;
+create index idx_owner_request_cards_chat on owner_request_cards (channel, chat);
+create index idx_owner_request_cards_contests on owner_request_cards (contests) where contests is not null;
+create index idx_owner_request_cards_merges on owner_request_cards (merges) where merges is not null;
+create table owner_request_acts (card text not null, act text not null, at text not null, primary key (card, act));
+create index idx_owner_request_acts_at on owner_request_acts (at desc, card desc, act desc);
+create table owner_request_refs (card text not null, ref text not null, primary key (card, ref));
+create index idx_owner_request_refs_ref on owner_request_refs (ref);
 
 create table observations (
   id text primary key, unit text, date text, at text, type text, area text, importance integer, confidence real,

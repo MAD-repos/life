@@ -122,12 +122,12 @@ export interface ChatEntry {
 export interface ChatReadDeps {
   cards: () => ReturnType<typeof agentQuestionsNow>;
   chatPictures: () => Record<string, string>;
-  decisionsStamp: () => string;
   deletions: () => Deletions;
   /** What Life read off each file (`readFiles`): a voice note's transcript. */
   fileTexts: () => ReadonlyMap<string, { durationMs?: number; text?: string }>;
   handlePictures: () => HandlePictureIndex;
   now: () => Date;
+  ownerRequestsStamp: () => string;
   people: () => Promise<ChatPeople>;
   peopleStamp: () => string;
   sources: () => MessagingSource[];
@@ -138,7 +138,8 @@ export const chatReadDepsNow: ChatReadDeps = {
   cards: () =>
     agentQuestionsNow(clock(), { includeOwnerComposedMessages: true }),
   chatPictures: readChatPictureIndex,
-  decisionsStamp: () => JSON.stringify(readFileStamp(OWNER_REQUESTS) ?? null),
+  ownerRequestsStamp: () =>
+    JSON.stringify(readFileStamp(OWNER_REQUESTS) ?? null),
   deletions: () => deletionsNow(),
   fileTexts: readFiles,
   handlePictures: readHandlePictureIndex,
@@ -188,11 +189,11 @@ interface Fold {
   cards: Map<string, Card[]>;
   /** Each source's `changed` cursor, and its stores' stamp read before it was drained there (`storesStampOf`). */
   cursors: Map<string, { at: ChangeCursor; stores: string | undefined }>;
-  decisionsStamp: string;
   deletions: Deletions;
   entries: Map<string, ChatEntry>;
   life: Record<string, ChatCursor>;
   marks: Record<string, ChatMarks>;
+  ownerRequestsStamp: string;
   people: ChatPeople;
   peopleStamp: string;
   /** `sentByCardOf` every card, read with `cards`. */
@@ -571,7 +572,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       sources.map((s) => s.name)
     );
     const peopleStamp = deps.peopleStamp();
-    const decisionsStamp = deps.decisionsStamp();
+    const ownerRequestsStamp = deps.ownerRequestsStamp();
     const pictures = deps.chatPictures();
     const handlePictures = deps.handlePictures();
     if (fold) {
@@ -591,13 +592,17 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       refoldMoved(fold.entries, sources, moved, at);
       // A re-keyed chat's cards move with it: its source's chat key rule changed with the people stamp. Which card sent
       // what is read per source.
-      if (decisionsStamp !== fold.decisionsStamp || isPeopleMoved || isTurned) {
+      if (
+        ownerRequestsStamp !== fold.ownerRequestsStamp ||
+        isPeopleMoved ||
+        isTurned
+      ) {
         const all = deps.cards();
         fold.cards = cardsByRef(all);
         fold.sentBy = sentByCardOf(all, sources);
       }
       Object.assign(fold, {
-        decisionsStamp,
+        ownerRequestsStamp,
         deletions: d,
         life: through.chats,
         marks,
@@ -610,7 +615,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       fold = {
         ...foldWhole(sources, named, at),
         cards: cardsByRef(all),
-        decisionsStamp,
+        ownerRequestsStamp,
         deletions: d,
         life: through.chats,
         marks,
@@ -645,7 +650,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
         notifyPeople,
         notifySources,
         peopleStamp,
-        decisionsStamp,
+        ownerRequestsStamp,
         sync.seq,
         [...sync.reach],
         contentStampOf(d),

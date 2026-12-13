@@ -40,7 +40,7 @@ public struct MatterRow: Decodable, Sendable, Equatable, Identifiable {
         case `do`
         case waitEvent = "wait_event"
         case waitOwner = "wait_owner"
-        case waitDecision = "wait_decision"
+        case waitOwnerRequest = "wait_owner_request"
         case unknown
     }
 

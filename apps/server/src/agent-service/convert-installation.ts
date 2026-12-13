@@ -1,5 +1,6 @@
 import { basename, dirname, join } from "node:path";
 import type { MigrationRoots } from "../core/final-migration-contract";
+import { migrateRequestDismissals } from "../host/backups/migrate-request-dismissals";
 import type { Converter, Folders } from "../host/backups/migration-snapshot";
 import { requireConversion } from "../host/backups/migration-snapshot";
 import { LEDGER } from "../memory/store/memory-paths";
@@ -17,6 +18,9 @@ const convert = async (
   source: MigrationRoots,
   stage: MigrationRoots
 ): Promise<void> => {
+  // The pre-anchor reader validates every correction on this private evidence copy.
+  await migrateRequestDismissals(source.ownerData);
+  await migrateRequestDismissals(stage.ownerData);
   await prepareHistoricalStore(source, stage);
   requireConversion(await inspectNaming(source));
   requireConversion(await stageNaming(source, stage));

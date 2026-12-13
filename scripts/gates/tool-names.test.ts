@@ -46,7 +46,7 @@ const VALUES = new Set([
   "hand_over",
   "hand_back",
   "stop_here",
-  "wait_decision",
+  "wait_owner_request",
   "wait_event",
   "wait_owner",
   "wait_until",

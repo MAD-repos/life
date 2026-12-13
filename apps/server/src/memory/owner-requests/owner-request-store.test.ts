@@ -20,7 +20,7 @@ import { readOpenSubmittedRequests } from "./submitted-requests";
 // The owner request index stores the one card fold's result and joins a chat's cards by its canonical key at read.
 
 /** A scan of every card row, no index: the plan without `(channel, chat)`. */
-const WHOLE_TABLE_SCAN = /\bSCAN decision_cards\b(?! USING)/;
+const WHOLE_TABLE_SCAN = /\bSCAN owner_request_cards\b(?! USING)/;
 const NOW = new Date("2026-11-18T09:00:00.000Z");
 const at = (ms: number) => new Date(NOW.getTime() + ms).toISOString();
 
@@ -65,7 +65,7 @@ test("inbox-settled-one-definition: a failed send's card settles in the index as
   expect(readOpenSubmittedRequests(NOW).map((d) => d.id)).toEqual([]);
 });
 
-test("decision-closure-lid-and-phone-jid-same-chat: a chat's cards join by the canonical key, even one learned later", () => {
+test("request-closure-lid-and-phone-jid-same-chat: a chat's cards join by the canonical key, even one learned later", () => {
   const draft = (chat: string) => ({ channel: "whatsapp", chat });
   const lines = [
     { chat: "111@lid", id: "dec_000000000001" },
@@ -102,16 +102,16 @@ test("decision-closure-lid-and-phone-jid-same-chat: a chat's cards join by the c
   ).toEqual(["dec_000000000001", "dec_000000000002"]);
 });
 
-test("decision-closure-uses-channel-chat-index: the same-chat read seeks the (channel, chat) index", () => {
+test("request-closure-uses-channel-chat-index: the same-chat read seeks the (channel, chat) index", () => {
   const { db } = openMemoryStore();
   const plan = db
     .query<{ detail: string }, [string]>(
-      "explain query plan select distinct chat from decision_cards where channel = ?"
+      "explain query plan select distinct chat from owner_request_cards where channel = ?"
     )
     .all("whatsapp")
     .map((r) => r.detail)
     .join(" ");
   db.close();
-  expect(plan).toContain("idx_decision_cards_chat");
+  expect(plan).toContain("idx_owner_request_cards_chat");
   expect(plan).not.toMatch(WHOLE_TABLE_SCAN);
 });

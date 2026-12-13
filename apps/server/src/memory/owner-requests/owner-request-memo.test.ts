@@ -8,7 +8,7 @@ import { agentQuestionsNow } from "./submitted-requests";
 const now = new Date("2026-12-01T09:00:00Z");
 const later = (ms: number) => new Date(now.getTime() + ms);
 beforeEach(() => rmSync(OWNER_REQUESTS, { force: true }));
-test("decision-memo-clock-and-ledger: unchanged reads reuse the fold until a boundary or append", async () => {
+test("request-memo-clock-and-ledger: unchanged reads reuse the fold until a boundary or append", async () => {
   const ask = {
     context: "A quote arrived.",
     deadline: later(2 * DAY).toISOString(),

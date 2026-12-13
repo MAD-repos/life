@@ -221,7 +221,7 @@ def scan(pairs, paths):
 # Exact matching lines only. A new hit in a plan, a gate or a test must fail.
 # Digest the multiset, so moving lines in a document is harmless, copying one is not.
 EVIDENCE = {
-    "history": "5e0306a0d49dc77bed6229c6e62f2f76d3140af9e6f99f4340bbce4869f05be3",
+    "history": "02336108490293e5209c62c7756612f0c1d51df58d6d895f2414e4ff870e0a3b",
     "verification fixtures": "fa5cecd61ecaea0414ffef9a6caa2cd9d854e3987bb425f17e1ef6147970992d",
     "persistent identity": "cdcfff520aaa0c1ad2aa28aed1499b2de9b0d7fda0f6518e8e912d13f3b00f4b",
     "unrelated literal": "cdacd663ac28b0fca9b6a543bc2367f343e074702e51557c35c155b93ab32afd",
@@ -288,10 +288,10 @@ def retirement(pairs, paths, skipped):
 # Pinned multiset digests for non-active retirement evidence (no counts, no broad exclusions).
 FAMILY_EVIDENCE = {
     "history": "8a4222882d2a3db11c00448fa338e455f83898ffa8ffba0413243ed2fab25dde",
-    "immutable_evidence": "ee27d07068dc72c1d8ebd55598ff374f5808592b6bf98c0f06a25f4b110f80b3",
-    "migration_input": "33d4245cceba593ce3e7a8867c0fdee18cabf4daeb3db37cbf2fcf53c64918d2",
-    "negative_test": "ff8ed5313a5c7c55e9ce8112e30e893c7e9970acc3616677441bd7a442d4ea81",
-    "unrelated_domain": "43600d891b99df4b511aedeb5508a7b5bfb1dd24e9a51ee97c8624d81f864b72",
+    "immutable_evidence": "92b250c81fb626e96ca3562b2905352b252687f2038edc7c0fd0a24d211c9e75",
+    "migration_input": "f250ea743aa8af441a6339c610222aeceda496ff93d471492ee005cdd2117512",
+    "negative_test": "f26344ed2b0fb617945eb3e0c46f040c64e12962d4a3027a4cd0fd6d95e4a197",
+    "unrelated_domain": "68b23d68af9007be196bb71bcfc965bbc3662b8d6c225c19b9d06a368095ef0c",
 }
 
 

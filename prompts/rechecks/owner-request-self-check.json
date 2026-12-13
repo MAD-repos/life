@@ -1,7 +1,7 @@
 {
-  "codeSha256": "afad1e374d15497da1f5d4a5378f9032810a8782d5ed5971d1625c1e393ede60",
+  "codeSha256": "5062db18c33893b4e5d1925456339e0765c71c97cb0626dd9a353b07b9c0c934",
   "engine": "codex",
-  "file": "decision-self-check.v2.md",
+  "file": "owner-request-self-check.v1.md",
   "mode": "live",
   "model": "gpt-6.3-astra",
   "outcomes": [
@@ -10,18 +10,18 @@
       "inputSha256": "6b91c29db1ec11e4aec66ea0238cff7b88f670580b54f2820cc7a85fc06ad49f",
       "outputSha256": "ba8c3c89a11181cf4b8f173ede5c535bc1e153f8eb7a34099c6dc599c95f44c7",
       "passed": true,
-      "systemSha256": "708675d3f0e0ae7e17b5d73485b080c32271c8a3fd2b1a12e20a496b77964beb"
+      "systemSha256": "db35e748b630f4b10c0b622755ac9e1a875a54680968f902a2b90141a187f77a"
     },
     {
       "id": "q4-self-check-owner-only-choice",
       "inputSha256": "cc192a425976630381a9af574974f67ff5aa490d4a3d05bd70cecd61c3090a49",
       "outputSha256": "6567970cafff25244d7db0532aded8d788d07414f628b93be3045a067961d66c",
       "passed": true,
-      "systemSha256": "708675d3f0e0ae7e17b5d73485b080c32271c8a3fd2b1a12e20a496b77964beb"
+      "systemSha256": "db35e748b630f4b10c0b622755ac9e1a875a54680968f902a2b90141a187f77a"
     }
   ],
-  "outputs": "prompts/rechecks/decision-self-check.calls.json",
-  "outputsSha256": "e65ba97bc86fc8113a424d9137faeb3eefc1432200b1379c219f5c55d2fad942",
+  "outputs": "prompts/rechecks/owner-request-self-check.calls.json",
+  "outputsSha256": "97710382a68aa707c5957428fb064b23504d8b58797dae5f538876c900c5c0de",
   "promptSha256": "5143e6c7a3684fea4c96e4ff91716506c1238c63b72a8b6c8bfd6c2f77e6bf83",
   "realCalls": 2
 }

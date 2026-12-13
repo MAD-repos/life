@@ -104,7 +104,7 @@ private func failed(_ send: String) throws -> ActionFailure? {
 }
 
 @Test func hisNewestChangeToADraftComesFirst() throws {
-    let cards = try decoded([RequestForOwner].self, wireText("life/ask_decision_parts.json"))
+    let cards = try decoded([RequestForOwner].self, wireText("life/ask_request_parts.json"))
     let match: RequestForOwner? = cards.first(where: \.isRedoing)
     let redoing = try #require(match)
     let revised = try #require(cards.first { $0.revised != nil })

@@ -5,7 +5,7 @@ import { join } from "node:path";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as agentServiceRead from "../../agent-service-reads/agent-service-read";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as decisionOwners from "../../agent-service-reads/owner-request-assignment-reads";
+import * as requestAssignments from "../../agent-service-reads/owner-request-assignment-reads";
 import { clock, HOUR, iso } from "../../core/clock";
 import { recordInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
@@ -660,7 +660,7 @@ test("thread-card-above-ask: a follow-up card is delivered at the moment its lin
       title: "Book the plumber",
     });
     const assignment = spyOn(
-      decisionOwners,
+      requestAssignments,
       "requestAssignmentsOf"
     ).mockReturnValue(new Map([[card.id, "asg_x"]]));
     const turns = spyOn(agentServiceRead, "lastTurnsOf").mockReturnValue(

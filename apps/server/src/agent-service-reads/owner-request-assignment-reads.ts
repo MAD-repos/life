@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-// Batched decision-owner lookups over `request_owner` (and legacy first-assignment fallback).
+// Batched request-owner lookups over `request_owner` (and legacy first-assignment fallback).
 
 export interface RequestAssignmentLookup {
   agent?: string;

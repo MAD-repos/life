@@ -15,7 +15,7 @@ private func route(
         isOutOfReach: isOutOfReach)
 }
 
-/// Regression case answer-route-decision-table: every branch of `LifeStore.answer`'s gate, as it stood in the app.
+/// Regression case answer-route-request-table: every branch of `LifeStore.answer`'s gate, as it stood in the app.
 @Test func anAnswerIsRefusedUnpairedAndNotPairedOnAStalePairing() {
     #expect(route(for: nil) == .refused)
     // Decided for no Life while one runs: the running answer's card is left as it is.

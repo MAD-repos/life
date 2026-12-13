@@ -291,7 +291,7 @@ export const HISTORICAL_STORED_LINES = [
   },
   {
     line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"answered","options":["yes"],"schemaVersion":3,"via":"session"}',
-    name: "DecisionLine",
+    name: "OwnerRequestLine",
     reject:
       '{"at":"not an instant","id":"dec_0123456789ab","kind":"answered","options":["yes"],"schemaVersion":3,"via":"session","extra":true}',
     source: "5cb86cd05:unchanged outside-records stored schema",
@@ -370,8 +370,8 @@ export const HISTORICAL_DISCRIMINATED_LINES = [
     schema: "Correction",
   },
   {
-    kind: "decision-dismissed",
-    line: '{"at":"2026-10-09T10:00:00.000Z","schemaVersion":1,"kind":"decision-dismissed","ref":"made-up-ref"}',
+    kind: "owner-request-dismissed",
+    line: '{"at":"2026-10-09T10:00:00.000Z","schemaVersion":1,"kind":"owner-request-dismissed","ref":"made-up-ref"}',
     schema: "Correction",
   },
   {
@@ -467,77 +467,77 @@ export const HISTORICAL_DISCRIMINATED_LINES = [
   {
     kind: "asked",
     line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"asked","schemaVersion":3,"asker":"made-up-agent","deadline":"2026-10-10T10:00:00.000Z","question":"Which day?","title":"Pick a day","options":[{"id":"a","label":"Monday"},{"id":"b","label":"Tuesday"}]}',
-    schema: "DecisionLine",
+    schema: "OwnerRequestLine",
   },
   {
     kind: "answered",
     line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"answered","schemaVersion":3,"options":["a"],"via":"session"}',
-    schema: "DecisionLine",
+    schema: "OwnerRequestLine",
   },
   {
     kind: "withdrawn",
     line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"withdrawn","schemaVersion":3,"why":"Made-up change."}',
-    schema: "DecisionLine",
+    schema: "OwnerRequestLine",
   },
   {
     kind: "kept",
     line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"kept","schemaVersion":3,"why":"Made-up unchanged draft."}',
-    schema: "DecisionLine",
+    schema: "OwnerRequestLine",
   },
   {
     kind: "sent",
     line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"sent","schemaVersion":3,"eventId":"made-up-message"}',
-    schema: "DecisionLine",
+    schema: "OwnerRequestLine",
   },
   {
     kind: "send-failed",
     line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"send-failed","schemaVersion":3,"error":"made-up error"}',
-    schema: "DecisionLine",
+    schema: "OwnerRequestLine",
   },
   {
     kind: "send-started",
     line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"send-started","schemaVersion":3}',
-    schema: "DecisionLine",
+    schema: "OwnerRequestLine",
   },
   {
     kind: "ended",
     line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"ended","schemaVersion":3}',
-    schema: "DecisionLine",
+    schema: "OwnerRequestLine",
   },
   {
     kind: "added",
     line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"added","schemaVersion":3}',
-    schema: "DecisionLine",
+    schema: "OwnerRequestLine",
   },
   {
     kind: "ran",
     line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"ran","schemaVersion":3}',
-    schema: "DecisionLine",
+    schema: "OwnerRequestLine",
   },
   {
     kind: "done-seen",
     line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"done-seen","schemaVersion":3,"state":"not_found"}',
-    schema: "DecisionLine",
+    schema: "OwnerRequestLine",
   },
   {
     kind: "delivered",
     line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"delivered","schemaVersion":3,"verdict":"deliver"}',
-    schema: "DecisionLine",
+    schema: "OwnerRequestLine",
   },
   {
     kind: "answer-withdrawn",
     line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"answer-withdrawn","schemaVersion":3}',
-    schema: "DecisionLine",
+    schema: "OwnerRequestLine",
   },
   {
     kind: "rated",
     line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"rated","schemaVersion":3,"mark":"good"}',
-    schema: "DecisionLine",
+    schema: "OwnerRequestLine",
   },
   {
     kind: "revision-asked",
     line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"revision-asked","schemaVersion":3,"words":"Made-up revision words."}',
-    schema: "DecisionLine",
+    schema: "OwnerRequestLine",
   },
 ] as const;
 

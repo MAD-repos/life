@@ -3,7 +3,7 @@ import { keptReader } from "../../core/file-read-cache";
 import { rowsOf } from "../../core/jsonl";
 import { Correction } from "../../records/correction";
 import type { Episode } from "../../records/episode";
-import { FactCheck, isEndingDecision } from "../../records/fact-check";
+import { FactCheck, isEndingFactCheck } from "../../records/fact-check";
 import { FactCheckAnswer } from "../../records/fact-check-answer";
 import { MemoryLabel } from "../../records/memory-label";
 import {
@@ -89,7 +89,7 @@ export const readAnsweredCorrections = (): Correction[] => {
     return [];
   }
   const endings = readFactChecks().flatMap((s) =>
-    isEndingDecision(s) ? [s.ref] : []
+    isEndingFactCheck(s) ? [s.ref] : []
   );
   return answeredFactCheckCorrections(answers, new Set(endings));
 };
@@ -169,7 +169,7 @@ export const readFactChecks = () => readAppendedList(FACT_CHECKS, FactCheck);
 export function answeredFactChecks() {
   const answers = readFactCheckAnswers();
   return readFactChecks().flatMap((s) => {
-    const answer = isEndingDecision(s) ? null : answers.get(s.ref)?.answer;
+    const answer = isEndingFactCheck(s) ? null : answers.get(s.ref)?.answer;
     const fact = answer ? ANSWERS[answer].fact : null;
     return answer && fact !== null
       ? [

@@ -124,7 +124,7 @@ test("the order: his agents' asks first, then deadlines soonest, then important,
     [
       ask("ending", "ending", { day: "2026-11-01" }),
       ask("offer", "new matter", { day: "2026-11-04" }),
-      ask("decision-new", "agent question", { day: "2026-11-03" }),
+      ask("request-new", "agent question", { day: "2026-11-03" }),
       ask("due-late", "agent question", { deadline: "2026-11-09" }),
       ask("due-soon", "voice", { deadline: "2026-11-07" }),
       Object.assign(ask("high", "agent question", { day: "2026-11-05" }), {
@@ -143,7 +143,7 @@ test("the order: his agents' asks first, then deadlines soonest, then important,
   expect(order).toEqual([
     "due-late",
     "high",
-    "decision-new",
+    "request-new",
     "due-soon",
     "marked",
     "name-on-m1",

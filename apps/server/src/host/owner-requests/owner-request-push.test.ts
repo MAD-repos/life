@@ -267,7 +267,7 @@ test("the watcher's minute reads the inbox (`readRequestsForOwner` decides wheth
   expect(look).toHaveBeenCalledTimes(2);
 });
 
-test("while a run holds the lock a new decision still pushes, from its own lines and without a look", async () => {
+test("while a run holds the lock a new request still pushes, from its own lines and without a look", async () => {
   open = cards(2);
   await pushNewRequestsForOwner();
   await forget();
@@ -284,7 +284,7 @@ test("while a run holds the lock a new decision still pushes, from its own lines
       },
     ],
   ]);
-  // The lock is released with the decision open: the full look finds it seen, and pushes nothing more.
+  // The lock is released with the request open: the full look finds it seen, and pushes nothing more.
   open = [
     ...cards(2),
     {
@@ -355,7 +355,7 @@ test("a look while a run holds the lock removes nothing and keeps what the last 
   ]);
 });
 
-test("a new decision line pushes at once through its trigger, once", async () => {
+test("a new request line pushes at once through its trigger, once", async () => {
   open = cards(1);
   await pushNewRequestsIfChanged();
   const stop = onFileChange({

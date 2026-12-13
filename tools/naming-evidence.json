@@ -22,7 +22,7 @@
       "d33-notification": "staged-conversion",
       "desk-family": "staged-conversion"
     },
-    "sha256": "ed34fdb44110850e830c83b36c47e040766c57840a7398c72e710b848e4309d4"
+    "sha256": "893dd6d16e0dbaf67536b5eefe9e68e9bcac22431be2ac2d5a8985e5f60b6117"
   },
   "apps/ios/Kit/Tests/LifeConnectorTests/ClientNamingMigrationFixtures.swift": {
     "contracts": {
@@ -400,29 +400,11 @@
     },
     "sha256": "af9734719839ac8439338a1b27874c713e683e1a17af5169c1d440329216848f"
   },
-  "apps/server/src/memory/matters/matter-list.test.ts": {
-    "contracts": {
-      "n4-decision-payload": "ordinary-choice"
-    },
-    "sha256": "8ec41896424a3ed9af3b48e2af5838fea39c0363fb3e1df7fc8a08a8939c5a00"
-  },
-  "apps/server/src/memory/owner-requests/submitted-requests.test.ts": {
-    "contracts": {
-      "n4-decision-payload": "frozen-record"
-    },
-    "sha256": "0ebc2ccdf5468d3295c85543fb156f34e4c810b767208f8d90934e46dc1d7ba4"
-  },
   "apps/server/src/memory/people/mentions.test.ts": {
     "contracts": {
       "n4-cost-fields": "observation-modality"
     },
     "sha256": "be4ba56af59ac0ef6ce0564b464bbc5b42f6d19dab2acd6f812d78051514ec73"
-  },
-  "apps/server/src/memory/people/network-identity.test.ts": {
-    "contracts": {
-      "n4-decision-payload": "ordinary-choice"
-    },
-    "sha256": "78d148b974d14d84e1ad4f0513306ac5b32397f63d6eea8dddf1502e9f9546fd"
   },
   "apps/server/src/memory/reads/instructions-view.ts": {
     "contracts": {
@@ -657,7 +639,7 @@
     "contracts": {
       "d33-notification": "refusal-or-source-comparison"
     },
-    "sha256": "beb95623d3b413a7086e5a04e731e963ed3948da3d78ae6c4ee4d0adfd25a3a3"
+    "sha256": "285dec42b53698b0076dc453c9fbede4e8523c73f1bee81430ce01b21b5571a2"
   },
   "scripts/gates/script-folders.test.ts": {
     "contracts": {

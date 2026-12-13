@@ -19,7 +19,7 @@ import {
 // A matter row as every reader gives it (`read_matters`, `read_matter`, the agent service's count, a person's read): the row with
 // how many of its open checks are in his `now` part and whether it needs him, over his open checks read once (`readOpenRequests`).
 
-/** Each row with `nowDecisions` (its inbox checks in the `now` part, `requestsOnMatterOf`) and `needsYou` (`needsYouOf`, the one rule): a check on its page only (`isInboxRequestForOwner`) counts in neither. Pure. */
+/** Each row with `pendingOwnerRequestCount` (its inbox checks in the `now` part, `requestsOnMatterOf`) and `needsYou` (`needsYouOf`, the one rule): a check on its page only (`isInboxRequestForOwner`) counts in neither. Pure. */
 export const matterRowsNowOf = <
   R extends { id: string; nextStep?: { kind: string }; status: string },
 >(
@@ -31,7 +31,7 @@ export const matterRowsNowOf = <
 ) =>
   rows.map((m) => {
     const on = requestsOnMatterOf(open.filter(isInboxRequestForOwner), m.id);
-    const nowDecisions = nowCountOf(on);
+    const pendingOwnerRequestCount = nowCountOf(on);
     const isYourMove = on.some(
       (c) => c.group === "your move" && !c[HOW_ASKED]?.isQuiet
     );
@@ -39,8 +39,8 @@ export const matterRowsNowOf = <
     return {
       ...m,
       ...(deepLink && { deepLink }),
-      needsYou: needsYouOf(m, nowDecisions, isYourMove),
-      nowDecisions,
+      needsYou: needsYouOf(m, pendingOwnerRequestCount, isYourMove),
+      pendingOwnerRequestCount,
     };
   });
 

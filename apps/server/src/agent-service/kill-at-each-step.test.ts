@@ -15,7 +15,7 @@ import { reconcileAgentService } from "./agent-turns/recover-agent-turns";
 import { settleAgentTurn } from "./agent-turns/settle-agent-turn";
 import { endAssignment, register } from "./assignments/assignment-writes";
 // biome-ignore lint/performance/noNamespaceImport: a step is cut where it is called
-import * as decisionAsks from "./owner-requests/owner-request-asks";
+import * as ownerRequestAsks from "./owner-requests/owner-request-asks";
 import {
   submitAgentRequest,
   withdrawOrphanedRequests,
@@ -55,7 +55,7 @@ const STEPS: [string, StepModule, string][] = [
   ["record session", agentServiceWrites, "recordSession"],
   ["begin", turnWrites, "beginTurn"],
   ["end assignment", agentServiceWrites, "closeOpenAssignment"],
-  ["withdraw cards", decisionAsks, "withdrawOpenRequests"],
+  ["withdraw cards", ownerRequestAsks, "withdrawOpenRequests"],
   ["settle", turnWrites, "closeTurn"],
 ];
 

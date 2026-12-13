@@ -348,10 +348,10 @@ test("architecture-query-plan-ratchet: the ledger and decision tables' lookups i
   db.run(MEMORY_STORE_SCHEMA);
   const tables = [
     "ledger_lines",
-    "decision_lines",
-    "decision_cards",
-    "decision_refs",
-    "decision_acts",
+    "owner_request_lines",
+    "owner_request_cards",
+    "owner_request_refs",
+    "owner_request_acts",
   ];
   try {
     const queries = explainedOf(() => {
@@ -365,29 +365,29 @@ test("architecture-query-plan-ratchet: the ledger and decision tables' lookups i
         "select seq, id, raw_json from ledger_lines where kind = 'ask' and has_instruction = 1"
       ).all();
       db.query(
-        "select raw_json from decision_lines where id = ? order by seq"
+        "select raw_json from owner_request_lines where id = ? order by seq"
       ).all("dec_1");
       db.query(
-        "select raw_json from decision_lines where seq > ? order by seq"
+        "select raw_json from owner_request_lines where seq > ? order by seq"
       ).all(10);
       db.query(
-        "select id from decision_cards where is_settled = 0 order by first_seq"
+        "select id from owner_request_cards where is_settled = 0 order by first_seq"
       ).all();
       db.query(
-        "select distinct chat from decision_cards where channel = ?"
+        "select distinct chat from owner_request_cards where channel = ?"
       ).all("whatsapp");
       db.query(
-        "select id from decision_cards where channel = ? and chat in (select value from json_each(?))"
+        "select id from owner_request_cards where channel = ? and chat in (select value from json_each(?))"
       ).all("whatsapp", '["c1"]');
       db.query(
-        "select card, act, at from decision_acts where at < ? order by at desc, card desc, act desc limit ?"
+        "select card, act, at from owner_request_acts where at < ? order by at desc, card desc, act desc limit ?"
       ).all("2026-10-02", 10);
       db.query(
-        "select card, act, at from decision_acts where (at, card, act) < (?, ?, ?) order by at desc, card desc, act desc limit ?"
+        "select card, act, at from owner_request_acts where (at, card, act) < (?, ?, ?) order by at desc, card desc, act desc limit ?"
       ).all("2026-10-02", "dec_1", "sent", 10);
-      db.query("select distinct card from decision_refs where ref = ?").all(
-        "obs_1"
-      );
+      db.query(
+        "select distinct card from owner_request_refs where ref = ?"
+      ).all("obs_1");
     }, "memory-index");
     expect(queries).toHaveLength(11);
     expect(queryProblemsOf(queries, tables)).toEqual({});

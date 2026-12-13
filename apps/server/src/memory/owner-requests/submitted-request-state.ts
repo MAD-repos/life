@@ -38,7 +38,7 @@ import {
   Stored,
 } from "./submitted-request-events";
 
-// A decision as stored, read: its lines folded in order into `SubmittedRequestForOwner`s (the first answer, withdrawal and end
+// A request as stored, read: its lines folded in order into `SubmittedRequestForOwner`s (the first answer, withdrawal and end
 // stand; a `not sent:` or a `not_found` voids the answer).
 
 /** `d` with its answer voided by the `not sent:` or `not_found` outcome `l`, or his Undo: the card is open again, the answer kept in `voided`. */
@@ -119,7 +119,7 @@ function withDoneSeen(d: Omit<SubmittedRequestForOwner, "state">, l: DoneSeen) {
     : d;
 }
 
-/** The lines kept whole on the decision, by their field. */
+/** The lines kept whole on the request, by their field. */
 const FIELD_OF = {
   added: "added",
   delivered: "delivered",
@@ -211,7 +211,7 @@ export const isHiddenByDeletion = (
   d: { id: string; subject?: string | undefined }
 ) => deleted.has(d.id) || (d.subject !== undefined && deleted.has(d.subject));
 
-/** Folds one validated `Stored` line into `all` (shared by `readAll` and narrow decision readers). */
+/** Folds one validated `Stored` line into `all` (shared by `readAll` and narrow request readers). */
 export function foldSubmittedRequestEvent(
   all: Map<string, Omit<SubmittedRequestForOwner, "state">>,
   l: z.infer<typeof Stored>
@@ -230,7 +230,7 @@ export function foldSubmittedRequestEvent(
 /**
  * Whether card `d` is settled: answered with its act done or none due, else withdrawn or seen done (his answer comes
  * first, as in `stateOf`). The one settlement rule, on stored lines and on a read card alike: the index stores it
- * (`decision_cards.is_settled`), the poll reads only the unsettled, and a read keeps a settled card (`agentQuestionsNow`).
+ * (`owner_request_cards.is_settled`), the poll reads only the unsettled, and a read keeps a settled card (`agentQuestionsNow`).
  */
 export const isSettledOf = (d: Omit<SubmittedRequestForOwner, "state">) => {
   const act = actDueOf(d);
@@ -282,7 +282,7 @@ export const CARD_FOLD: SubmittedRequestFold<z.infer<typeof Stored>> = {
   version: OWNER_REQUESTS_VERSION,
 };
 
-let decisionFoldCache:
+let ownerRequestFoldCache:
   | {
       cards: Map<string, Omit<SubmittedRequestForOwner, "state">>;
       epoch: string;
@@ -290,28 +290,28 @@ let decisionFoldCache:
     }
   | undefined;
 
-/** Every decision as stored, by id, in the order asked: fed incrementally by `seq > lastSeq` from `index.sqlite` (1 append parses 1 row). */
+/** Every request as stored, by id, in the order asked: fed incrementally by `seq > lastSeq` from `index.sqlite` (1 append parses 1 row). */
 export function readAll(): ReadonlyMap<
   string,
   Omit<SubmittedRequestForOwner, "state">
 > {
   const got = readSubmittedRequestEventsSinceSeq(
-    decisionFoldCache?.lastSeq ?? 0,
-    decisionFoldCache?.epoch ?? "",
+    ownerRequestFoldCache?.lastSeq ?? 0,
+    ownerRequestFoldCache?.epoch ?? "",
     CARD_FOLD
   );
-  if (!decisionFoldCache || got.reset) {
-    decisionFoldCache = {
+  if (!ownerRequestFoldCache || got.reset) {
+    ownerRequestFoldCache = {
       cards: new Map(),
       epoch: got.epoch,
       lastSeq: 0,
     };
   }
   for (const l of got.rows) {
-    foldSubmittedRequestEvent(decisionFoldCache.cards, l);
+    foldSubmittedRequestEvent(ownerRequestFoldCache.cards, l);
   }
-  decisionFoldCache.lastSeq = got.lastSeq;
-  return decisionFoldCache.cards;
+  ownerRequestFoldCache.lastSeq = got.lastSeq;
+  return ownerRequestFoldCache.cards;
 }
 
 // Where each card stands, worked out when read (`agentQuestionsNow`, `submitted-requests.ts`): its state, the act his answer is due to
@@ -568,7 +568,7 @@ const isWithdrawnForIt = (w?: Withdrawn) =>
   (w?.replacedBy !== undefined && w.why !== CHANGED_DRAFT);
 
 /**
- * When a decision settled, as its asker hears it: its act's outcome when his answer sent its draft or ended its step
+ * When a request settled, as its asker hears it: its act's outcome when his answer sent its draft or ended its step
  * (none while the act runs), else his answer's instant, the withdrawal's line (never his message's instant, which a
  * poll's window may have passed), or the deadline for a lapse.
  */

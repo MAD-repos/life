@@ -75,7 +75,7 @@ let make: (w: Pick<StyleWant, "ref" | "sample">) => Promise<StyleMade>;
 const deps = (): StyleRefreshDeps => ({
   cards: () => cards,
   changesPath: join(dir, "chat-changes.sqlite"),
-  decisionsPath: join(dir, "requests-for-owner.jsonl"),
+  ownerRequestsPath: join(dir, "requests-for-owner.jsonl"),
   locked: async (run) => {
     if (isHeld) {
       return null;
@@ -136,7 +136,7 @@ const messageMoved = (...chats: string[]) => {
   }
   db.close();
 };
-const decisionLine = (line: {
+const ownerRequestLine = (line: {
   id: string;
   kind: "sent" | "asked";
   [field: string]: unknown;
@@ -235,10 +235,10 @@ test("style-refresh-on-events: his sends debounce 10 min after the last, the 30t
     id: `dec_00000000000${n}`,
     origin: "typed" as const,
   }));
-  decisionLine({ id: "dec_000000000001", kind: "sent" });
+  ownerRequestLine({ id: "dec_000000000001", kind: "sent" });
   await pass();
   now = T0 + 5 * MIN;
-  decisionLine({ id: "dec_000000000002", kind: "sent" });
+  ownerRequestLine({ id: "dec_000000000002", kind: "sent" });
   await pass();
   now = T0 + 10 * MIN;
   await pass();
@@ -247,7 +247,7 @@ test("style-refresh-on-events: his sends debounce 10 min after the last, the 30t
   await pass();
   expect(made).toEqual([ref("typed")]);
   // A hand edit the same day: none, the style is a day from being made again.
-  decisionLine({
+  ownerRequestLine({
     changed: ["edit:hand"],
     draft: { channel: "whatsapp", chat: "typed" },
     id: "dec_000000000003",
@@ -336,25 +336,25 @@ test("style-refresh-cursor-reset: replacing requests-for-owner.jsonl takes EOF a
     kind: "sent",
     schemaVersion: 3,
   });
-  const { decisionsPath } = deps();
+  const { ownerRequestsPath } = deps();
   const line = JSON.stringify(sent);
   // Parsing even one historical line would throw, both at startup and on replacement.
   const historicalRows = 10_000;
   const history = "invalid history\n".repeat(historicalRows);
-  writeWhole(decisionsPath, `${history}${line}\n`);
+  writeWhole(ownerRequestsPath, `${history}${line}\n`);
   await pass();
-  writeWhole(decisionsPath, `${history}${line}\n${line}\n`);
+  writeWhole(ownerRequestsPath, `${history}${line}\n${line}\n`);
   await pass();
   now += 10 * MIN;
   await pass();
   expect(made).toEqual([]);
 
-  await appendFile(decisionsPath, "invalid append\n");
+  await appendFile(ownerRequestsPath, "invalid append\n");
   await expect(pass()).rejects.toThrow("line 10003");
   // Truncate in place and finish the new event on the next pass.
-  await Bun.write(decisionsPath, `old\n${line.slice(0, -1)}`);
+  await Bun.write(ownerRequestsPath, `old\n${line.slice(0, -1)}`);
   await pass();
-  await appendFile(decisionsPath, "}\n");
+  await appendFile(ownerRequestsPath, "}\n");
   await pass();
   now += 10 * MIN;
   await pass();

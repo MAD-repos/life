@@ -354,7 +354,7 @@ test("answer-stale-revision: stale or missing cardVersion refuses with STALE_OWN
   expect(readAll().get(asked.id)?.withdrawn).toBeUndefined();
 });
 
-test("answer-stale-revision: CLI answer-decision validates --version format via OwnerAnswerInput and enforces presence at runtime", async () => {
+test("answer-stale-revision: CLI answer-request-for-owner validates --version format via OwnerAnswerInput and enforces presence at runtime", async () => {
   expect(
     OwnerAnswerInput.safeParse({
       cardVersion: "not-hex",
@@ -364,7 +364,7 @@ test("answer-stale-revision: CLI answer-decision validates --version format via 
   expect(OwnerAnswerInput.safeParse({ options: [LATER] }).success).toBe(true);
   expect(
     OwnerAnswerInput.safeParse({
-      cardVersion: "0123456789abcdef",
+      cardVersion: "aaaaaaaaaaaaaaaa",
       options: ["yes"],
     }).success
   ).toBe(true);
@@ -372,14 +372,14 @@ test("answer-stale-revision: CLI answer-decision validates --version format via 
   // CLI rejects missing --version (runtime STALE_OWNER_REQUEST / missing card) and malformed --version (Zod format).
   expect(
     await runCommander(buildMemoryCommand, [
-      "answer-decision",
+      "answer-request-for-owner",
       "person:inf_kit",
       "this-is",
     ])
   ).toBe(1);
   expect(
     await runCommander(buildMemoryCommand, [
-      "answer-decision",
+      "answer-request-for-owner",
       "person:inf_kit",
       "this-is",
       "--version",

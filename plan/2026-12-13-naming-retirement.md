@@ -1,4 +1,4 @@
-# Finish naming and retire legacy state [DONE]
+# Finish naming and retire legacy state [IMPLEMENTING]
 
 Created: 2026-12-13
 Updated: 2026-12-13
@@ -177,6 +177,12 @@ as acceptance criteria. Both original recovery schedules are disabled. The two p
       temporary rehearsal and allowances only after parity. Repeat affected client, migration and permission
       proofs on the combined tree. Require repository checks, independent verdict and post-merge intent verification.
 
+- [x] S7 Request vocabulary and migration code · D28 D29 D30. Blocked by: S6.
+- [x] S8 Targeted verification · D28 D29 D30. Blocked by: S7. Rehearsal, live synthetic cases and regression tests.
+- [ ] S9 Repository checks · D28 D29 D30. Blocked by: S8.
+- [ ] S10 Review and landing · D28 D29 D30. Blocked by: S9.
+- [ ] S11 Activation and independent verification · D28 D29 D30. Blocked by: S10.
+
 ## Earlier stage results
 
 S4 passed on the staged candidate. The extraction windows selected three, two and zero fixture units.
@@ -234,3 +240,47 @@ Deletes: assumption that SQLite deletes every shared-memory file when leaving WA
 Behavior: preserve the last committed WAL rows and original files on failure. Keep all refusal checks. No new live targets.
 Net lines: expected +54 / -5
 Regression case: naming-wal-copy
+
+### D28 · 2026-12-13 · Active request vocabulary
+
+Independent verification found the old noun in the phone's naming callback. Reopen S6 for a
+contextual scan of the same concept in client and server code, current examples, help and tests.
+Preserve unrelated choices, API terms controlled by providers, immutable evidence and historical inputs.
+No changes to external calendar identities or existing user-authored content. A derived index rebuild
+and any correction label conversion require separate approval before activation.
+
+## Debt plan
+
+Size: medium
+Risk: strict (agent service, owner request callers)
+Signed: codex/gpt-6.3-astra (effort: medium), thread: Investigate Renaming Change Outcome (95406a13-dbd4-4b79-9c05-58847cc196aa)
+Inventory: rg -i decision apps packages scripts. LifeStore+Actions.swift:145 binds the request from ThreadRequests.swift:439.
+NotificationViewController.swift:46 and CardFullScreenView.swift:373 name the same model.
+memory/owner-requests/submitted-request-state.ts and host/matters/matter-rows.ts:42 name request folds and counts.
+Shape: reuse RequestForOwner and the existing vocabulary consistently. Inspect compound identifiers and prose separately.
+State: no new source of truth. Stored formats remain gated on approval.
+Deletes: private synonyms for owner requests and obsolete references in help.
+Behavior: preserve delivery, action handling, privacy, IDs and test intent. No replay or backfill.
+Net lines: expected +550 / -550
+Regression case: request-vocabulary
+
+D29 · Owner approves rebuilding only the four request tables and related indexes through the
+existing derived index version change (memory/index/memory-store.ts:41,155–170) and coordinated
+client names for the computed wait state (memory/matters/matters.ts:238 and Matter.swift:43).
+No model run. Use the app's rebuild of that single derived database and prove parity.
+
+D30 · Owner requests a clean break including the nine historical dismissals. Change only the kind
+of each matching correction, preserve all other values, order and bytes of untouched lines. Stage under
+the existing app startup locks, save the original first, commit only the correction log, verify before
+marking complete and support interrupted retry. Apply the same conversion to verified import scratch.
+Retain no alias in current readers. Keep original calendar metadata as external idempotency evidence.
+D29 clarification: four table definitions and related indexes change. The version change rebuilds the
+entire single derived index, including unrelated projections. Check their reads after rebuild and reopen.
+Include live docs, glossary, test fixtures and tool help in the scan.
+
+D31 · The branch push found an intermittent off-Darwin runner failure. The original test passed
+twice alone. Multiple fake child processes append tab-separated fields to one log in the portable
+fixture. Isolate each process's output, then read and validate all records after exit, keeping all
+assertions. Move the Linux case to check-runner-portable.test.ts and follow the path in the scope
+list and its assertion. No change to which tests run or to production scheduling. Verify both OS cases,
+scope selection and the standard push gate. No timing waiver or rule change.

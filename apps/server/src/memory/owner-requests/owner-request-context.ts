@@ -159,7 +159,7 @@ export interface Ranked {
     RequestForOwner,
     "cardVersion" | "confirm" | "lifeLinks" | "matter"
   >;
-  /** For the order (`inboxOrderOf`): when a decision was asked, else the newest day among the lines it rides on; a decision's `matter` as its ask resolved it, the finder's pick on a tie. */
+  /** For the order (`inboxOrderOf`): when a request was asked, else the newest day among the lines it rides on; a request's `matter` as its ask resolved it, the finder's pick on a tie. */
   day: string;
   matter?: string;
   /** For the order: a your move card's matter's place in his ranking (`YourMoveInputs.matterRank`). */
@@ -295,7 +295,7 @@ export function ranked(
     : [];
 }
 
-/** A decision's session (`RequestForOwner.session`): a registered agent's card, its holder's now, or none; any other ask, its first link. */
+/** A request's session (`RequestForOwner.session`): a registered agent's card, its holder's now, or none; any other ask, its first link. */
 export const sessionOf = (
   d: Omit<SubmittedRequestForOwner, "state"> & { session?: string }
 ) => {

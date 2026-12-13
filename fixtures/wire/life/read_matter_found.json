@@ -146,7 +146,7 @@
   "steps": [],
   "deepLink": "life://open?kind=matter&ref=matter_cccccccccccc",
   "needsYou": false,
-  "nowDecisions": 0,
+  "pendingOwnerRequestCount": 0,
   "told": [],
   "requestsForOwner": [
     {

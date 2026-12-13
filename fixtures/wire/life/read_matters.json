@@ -51,7 +51,7 @@
       "control": "life",
       "deepLink": "life://open?kind=matter&ref=matter_aaaaaaaaaaaa",
       "needsYou": true,
-      "nowDecisions": 1
+      "pendingOwnerRequestCount": 1
     },
     {
       "id": "matter_cccccccccccc",
@@ -60,7 +60,7 @@
       "control": "life",
       "deepLink": "life://open?kind=matter&ref=matter_cccccccccccc",
       "needsYou": false,
-      "nowDecisions": 0
+      "pendingOwnerRequestCount": 0
     },
     {
       "icon": {
@@ -73,8 +73,8 @@
       "control": "life",
       "deepLink": "life://open?kind=matter&ref=matter_bbbbbbbbbbbb",
       "needsYou": true,
-      "nowDecisions": 0
+      "pendingOwnerRequestCount": 0
     }
   ],
-  "version": "bfbf6b3daafdddf2"
+  "version": "a3d7925451c5b468"
 }

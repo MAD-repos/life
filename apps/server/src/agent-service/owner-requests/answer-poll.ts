@@ -42,7 +42,7 @@ export function pollAnswers({ db }: AgentService) {
     name,
     read: pollOwnerRequests(name, readCursor(db, name), AGENT_SERVICE_ID, all),
   }));
-  // Read after the polls, so every decision they return is known.
+  // Read after the polls, so every request they return is known.
   // Every answer poll uses the same snapshot, including this ownership lookup.
   const cards = new Map(all.map((d) => [d.id, d]));
   const waiting = [...cards.values()].filter((d) => d.state === "waiting");

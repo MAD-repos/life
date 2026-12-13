@@ -222,7 +222,7 @@ export type NameRow = Pick<
  * while the person matters (his word of 20 Nov 2026, life#724): it was seen on `NAME_ASKED_AFTER_DAYS` days or more (any
  * row), or he exchanged with them (they spoke in a unit holding his words too: `hisUnitsOf`, asked once for the names
  * still in doubt); never a description unless its sender wrote it (this rule decides: the extraction prompt only keeps new rows clean).
- * His "I don't care" on a name's question is a dismissed check (`decision-dismissed`, `requestsForOwnerOf`). A card needs a row with an observation; a name not asked stays as
+ * His "I don't care" on a name's question is a dismissed check (`owner-request-dismissed`, `requestsForOwnerOf`). A card needs a row with an observation; a name not asked stays as
  * written, and is asked again when it returns.
  */
 export function nameGroupsOf<L extends NameLine>(c: {

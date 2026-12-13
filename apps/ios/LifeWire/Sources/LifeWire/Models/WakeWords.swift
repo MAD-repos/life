@@ -34,7 +34,7 @@ public struct WakeClause: Equatable, Sendable {
     public let source: String?
     /// A small muted line under it: "or Thu 18:00 passes".
     public let aside: String?
-    /// The ask it opens, by its decision ref.
+    /// The ask it opens, by its request ref.
     public let requestForOwner: String?
     /// Why it can never fire, in the app's words: the clause stays in place, muted.
     public let brokenReason: String?

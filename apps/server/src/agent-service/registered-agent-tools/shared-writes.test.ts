@@ -32,71 +32,13 @@ import {
   seeding,
 } from "../test-support/test-agent-service";
 import { agentToolCallerOf } from "./agent-tool-caller";
+import DIGESTS from "./shared-write-digests.json" with { type: "json" };
 
 // The fourteen writes the connector and the agent tool server share (one definition each, `host/http/tools/shared-write.ts`): what each
 // surface lists for them, name, description, schema and annotations, pinned as a digest of its `tools/list` entry. A
 // digest changes only with a deliberate change of what a client reads: update it in that change's PR. Each has one text
 // (`says`): the connector's line, and through the agent tool server its role line then that line, or its whole text to an agent with no
 // reads beside its agent tool server.
-
-const DIGESTS: Record<string, Record<"connector" | "agentTool", string>> = {
-  remove_or_restore_life_appointment: {
-    connector: "defbab0da31fcf53",
-    agentTool: "560b6af4b0ad5aa9",
-  },
-  change_local_chat_state: {
-    connector: "e1f5f5bc4324bbad",
-    agentTool: "562be4357237bc66",
-  },
-  change_design: {
-    connector: "371eb2a55cb5fbab",
-    agentTool: "ffb574d4a6b73047",
-  },
-  change_directory_entry: {
-    connector: "7e4da3841166e1ff",
-    agentTool: "17a71724883ee531",
-  },
-  change_registered_agent: {
-    connector: "dbf451932c56595b",
-    agentTool: "d04ed4aa3afecc4b",
-  },
-  change_setting: {
-    connector: "8ae3b6b4cb94aeab",
-    agentTool: "44dffa406987b16b",
-  },
-  change_todo_item: {
-    connector: "2e1826c58bd6e3c0",
-    agentTool: "698d753a6b9d21c9",
-  },
-  correct_memory: {
-    connector: "02282b86d0b724fa",
-    agentTool: "9e68f18c5076c013",
-  },
-  delete_from_memory: {
-    connector: "f5c3224766a79d7c",
-    agentTool: "7e06a0087b8d8ff0",
-  },
-  open_mac_setup_step: {
-    connector: "46c5c01237d45895",
-    agentTool: "a6214bf933ad8304",
-  },
-  apply_owner_instruction: {
-    connector: "d74589954daa5977",
-    agentTool: "1811e3cbafcc6d61",
-  },
-  submit_request_for_owner: {
-    connector: "1000b93d88d9619a",
-    agentTool: "b6bcfbf6aa369f1c",
-  },
-  revoke_paired_app: {
-    connector: "718c7d3092860c8c",
-    agentTool: "909af9aa46aaa20e",
-  },
-  save_owner_words_to_memory: {
-    connector: "e35601b97390c331",
-    agentTool: "ba05fc4142d6bfca",
-  },
-};
 
 const dir = mkdtempSync(join(tmpdir(), "life-shared-writes-"));
 const agentService: AgentService = {

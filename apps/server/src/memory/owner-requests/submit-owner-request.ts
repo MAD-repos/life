@@ -142,7 +142,7 @@ function withdrawRequestForOwner(asker: string, request: object, now: Date) {
 }
 
 /**
- * Records a decision `asker` (an agent's pairing, or `agent_service`) asks, or its withdrawal by that same asker, or its keep
+ * Records a request `asker` (an agent's pairing, or `agent_service`) asks, or its withdrawal by that same asker, or its keep
  * (`keepDraft`). A draft's chat is resolved now (`readChat`), so his card names it and nothing is sent to a chat he
  * didn't see; into a chat another asker's open card holds, the card waits on it (`waits`). `held`, the agent service's for an
  * assignment's card: its `claim`, `prefer` (its matter, taken on a tie) and the `instructions` in force on it.

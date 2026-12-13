@@ -468,7 +468,7 @@ test("a paired agent's card is previewed before it is asked; only he answers it,
   const call = async (name: string, args: object, over = {}) =>
     (await rpc(await token(over), "tools/call", { arguments: args, name })).json
       .result;
-  const decision = {
+  const ownerRequest = {
     context: "A made-up reason to ask.",
     deadline: new Date(Date.now() + DAY).toISOString(),
     options: [
@@ -478,7 +478,7 @@ test("a paired agent's card is previewed before it is asked; only he answers it,
     question: "Send Kit the signed quote?",
     title: "He asked for it by Friday.",
   };
-  const first = await call("submit_request_for_owner", decision);
+  const first = await call("submit_request_for_owner", ownerRequest);
   expect(first.isError).toBe(false);
   const {
     asked: isAsked,
@@ -489,13 +489,13 @@ test("a paired agent's card is previewed before it is asked; only he answers it,
   expect(preview).toContain("Hidden on phone: [Not now]");
   expect(agentQuestionsNow()).toEqual([]);
   const changed = await call("submit_request_for_owner", {
-    ...decision,
+    ...ownerRequest,
     previewed: "not its digest",
   });
   expect(JSON.parse(changed.content[0].text).asked).toBe(false);
   expect(agentQuestionsNow()).toEqual([]);
   const asked = await call("submit_request_for_owner", {
-    ...decision,
+    ...ownerRequest,
     previewed,
   });
   expect(asked.isError).toBe(false);
@@ -510,7 +510,7 @@ test("a paired agent's card is previewed before it is asked; only he answers it,
   expect(listed).toMatchObject({
     asker: "Orbit",
     group: "agent question",
-    question: decision.question,
+    question: ownerRequest.question,
     ref: id,
   });
   const yes = { cardVersion: listed.cardVersion, options: ["yes"], ref: id };
@@ -569,7 +569,7 @@ test("a paired agent's card is previewed before it is asked; only he answers it,
   rmSync(OWNER_REQUESTS, { force: true });
 });
 
-test("his own app asks a decision as the owner, with no cursor, and answers it itself once he said so in its chat", async () => {
+test("his own app asks a request as the owner, with no cursor, and answers it itself once he said so in its chat", async () => {
   rmSync(OWNER_REQUESTS, { force: true });
   const call = async (name: string, args: object) =>
     (

@@ -7,19 +7,19 @@
       "issue": 1558
     },
     {
-      "kind": "decision group: fix",
+      "kind": "request group: fix",
       "lacks": ["view"],
       "reason": "awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
     },
     {
-      "kind": "decision group: guessed person",
+      "kind": "request group: guessed person",
       "lacks": ["view"],
       "reason": "awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
     },
     {
-      "kind": "decision group: your move",
+      "kind": "request group: your move",
       "lacks": ["view"],
       "reason": "awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
@@ -61,7 +61,7 @@
       "issue": 1411
     },
     {
-      "kind": "decision line: send-started",
+      "kind": "request line: send-started",
       "lacks": ["fixture", "decode", "view"],
       "reason": "server-only line of one send per chat: the phone sees its card's queued progress, never the line",
       "issue": 1411
@@ -121,73 +121,73 @@
       "issue": 1411
     },
     {
-      "kind": "decision line: asked",
+      "kind": "request line: asked",
       "lacks": ["fixture", "view"],
       "reason": "no server test writes a fixture with it yet; no view shows it: awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
     },
     {
-      "kind": "decision line: answered",
+      "kind": "request line: answered",
       "lacks": ["view"],
       "reason": "awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
     },
     {
-      "kind": "decision line: withdrawn",
+      "kind": "request line: withdrawn",
       "lacks": ["view"],
       "reason": "awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
     },
     {
-      "kind": "decision line: kept",
+      "kind": "request line: kept",
       "lacks": ["fixture", "view"],
       "reason": "no server test writes a fixture with it yet; awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
     },
     {
-      "kind": "decision line: send-failed",
+      "kind": "request line: send-failed",
       "lacks": ["decode", "view"],
       "reason": "the Kit does not name it yet; awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
     },
     {
-      "kind": "decision line: ended",
+      "kind": "request line: ended",
       "lacks": ["fixture", "view"],
       "reason": "no server test writes a fixture with it yet; awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
     },
     {
-      "kind": "decision line: added",
+      "kind": "request line: added",
       "lacks": ["view"],
       "reason": "awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
     },
     {
-      "kind": "decision line: ran",
+      "kind": "request line: ran",
       "lacks": ["view"],
       "reason": "awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
     },
     {
-      "kind": "decision line: done-seen",
+      "kind": "request line: done-seen",
       "lacks": ["view"],
       "reason": "awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
     },
     {
-      "kind": "decision line: delivered",
+      "kind": "request line: delivered",
       "lacks": ["view"],
       "reason": "no server test writes a fixture with it yet (the fixtures' \"delivered\" is read_messaging_chat_page's readThrough key, which the string match counts); awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
     },
     {
-      "kind": "decision line: answer-withdrawn",
+      "kind": "request line: answer-withdrawn",
       "lacks": ["fixture", "decode", "view"],
       "reason": "no server test writes a fixture with it yet; the Kit does not name it yet; awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411
     },
     {
-      "kind": "decision line: revision-asked",
+      "kind": "request line: revision-asked",
       "lacks": ["fixture", "decode", "view"],
       "reason": "read as a card's `revision`, never shown as a line; the card's look is the iOS UI thread's (4 Dec 2026)",
       "issue": 1411
@@ -223,7 +223,7 @@
       "issue": 1411
     },
     {
-      "kind": "decision line: rated",
+      "kind": "request line: rated",
       "lacks": ["view"],
       "reason": "Life's rated line is an agent-side record: the phone sends the mark but no view shows the line; awaiting the owner's design approval (design lab, PR #1410)",
       "issue": 1411

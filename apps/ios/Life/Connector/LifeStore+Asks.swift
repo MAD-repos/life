@@ -114,8 +114,9 @@ extension LifeStore {
             targeted = await OwnerRequestNotification.lookup(
                 pushId: pushId, kept: kept, life: origin, client: client,
                 pairedWith: paired.target, readPush: readNotifiedPush(pushId))
-            if case .found(let decision) = targeted, paired.generation == parties.generation.current {
-                return cards.hold(RequestThreadItem(requestForOwner: decision), at: at) ? .ask(decision.ref) : .notFound
+            if case .found(let ownerRequest) = targeted, paired.generation == parties.generation.current {
+                return cards.hold(RequestThreadItem(requestForOwner: ownerRequest), at: at)
+                    ? .ask(ownerRequest.ref) : .notFound
             }
         } else {
             targeted = .notFound
@@ -140,11 +141,11 @@ extension LifeStore {
         pushId: String, kept: String?, life: String?, client: String? = nil
     ) async -> (requestForOwner: RequestForOwner, life: PairedLife)? {
         guard let paired = pairedLife,
-            let decision = await OwnerRequestNotification.card(
+            let ownerRequest = await OwnerRequestNotification.card(
                 pushId: pushId, kept: kept, life: life, client: client,
                 pairedWith: paired.target, readPush: readNotifiedPush(pushId))
         else { return nil }
-        return (decision, paired)
+        return (ownerRequest, paired)
     }
 
     /// A draft-ready card tap's read (`DraftLandingPage`): `notifiedCard`'s lookup with its miss kept, so a Mac out of

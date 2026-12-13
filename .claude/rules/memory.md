@@ -58,7 +58,7 @@ it (G1), and that a module exporting a writer exports no read, nor a read module
 What each writer is for, and a line is never rewritten:
 
 - `corrections.jsonl`: `recordCorrection`, `recordCorrections` (`memory/corrections/record-corrections.ts`), and
-  `deleteFromMemory`, the only builder of a `deleted` line.
+  `deleteFromMemory`, the only builder of a `deleted` line. The approved dismissal migration in `host/backups/migrate-request-dismissals.ts` replaces only the dismissal kind under the startup locks or on verified restore scratch.
 
 - `ledger.jsonl`: `changeTodoItem`, `setAutoAdd`, `ask`, the sync pass (`inbound`). The `read_memory_changes` cursor
   counts its lines: a line never moves.
@@ -78,7 +78,7 @@ What each writer is for, and a line is never rewritten:
   it). A model's event rests on its run's reads (`evidence`: a raw read, no made-up long number). Delivery marks live
   outside memory in `derived/memory/matter-deliveries.json` (`recordMatterDelivered`, `matter-delivery.ts`; missing file
   baselines open matters as delivered now). The gate reads
-  indexed `MatterNow` (`readGateMatters`: arrivals, inbox marks, decisions and hand-out), adding the hidden closure's
+  indexed `MatterNow` (`readGateMatters`: arrivals, inbox marks, requests and hand-out), adding the hidden closure's
   mark at read (`HiddenClosure`: channels, people and close instant, never words) so a new matter echoing a deleted
   closure within 30 days reads `private`, unless strong, high impact and with a deadline. Life's reading (title,
   evidence, impact, delivery, deadline, areas, next step, unknowns, sources with quotes, key, policy, next look) is the
@@ -112,7 +112,7 @@ and `histories/` never remove a file.
 ## What he deletes is one correction, applied at read
 
 - `unit_quotes` inside `derived/memory/index.sqlite` is the cursor-maintained ref-to-day index (`readUnitQuoteDaysIndexed`, `memory/index/memory-store.ts`; replaces `unit-quotes.sqlite`). Deletion seeks quoted ids and rebuilds only reached days, grouped into consecutive runs.
-- `derived/memory/index.sqlite` (`user_version = 5`) holds raw JSONL mirrors (`episode_lines`, `observation_lines`, `extracted_lines`, `supersession_lines`, `unit_lines`, `unit_quotes`, `ledger_lines`, `decision_lines` / `decision_cards` / `decision_refs` / `decision_acts`; a card's `is_settled` and acts are the one card fold's, `CARD_FOLD`) maintained by the projection engine's cursors (`memory/store/projection.ts`, the one JSONL→SQLite mirror) alongside projected search tables maintained by one incremental `reindex()`. Deletions and corrections stay applied at read time.
+- `derived/memory/index.sqlite` (`user_version = 6`) holds raw JSONL mirrors (`episode_lines`, `observation_lines`, `extracted_lines`, `supersession_lines`, `unit_lines`, `unit_quotes`, `ledger_lines`, `owner_request_lines` / `owner_request_cards` / `owner_request_refs` / `owner_request_acts`; a card's `is_settled` and acts are the one card fold's, `CARD_FOLD`) maintained by the projection engine's cursors (`memory/store/projection.ts`, the one JSONL→SQLite mirror) alongside projected search tables maintained by one incremental `reindex()`. Deletions and corrections stay applied at read time.
 - Deleting a message also reads again the later-day units whose `quotes` name it (`planDeletion`).
 - A deletion is one `deleted` line in `corrections.jsonl`, never a rewrite of `memory/`.
 - Every read of words goes through `deletedWordsOf`, of a source's messages through `deletedReadOf`. What was read
@@ -171,9 +171,9 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
 ## Decisions and what blocks him
 
 - What the memory holds, in words, is `memoryLinesNow` (`doubts.ts`); a line is doubtful only by `guessedOf`, never
-  stored. What he is asked comes only from `readRequestsForOwner` (`requests-for-owner.ts`), never stored: one decision per guess, no limit.
+  stored. What he is asked comes only from `readRequestsForOwner` (`requests-for-owner.ts`), never stored: one request per guess, no limit.
 - An unplaced name is asked only while the person matters, never a description (`nameGroupsOf`, life#724). His "I
-  don't care", tapped or said, is one `decision-dismissed` on that question's ref, never on a name. A sure guess (`INFERRED_SURE_AT`) or an organization (`isSettledGuess`) is never asked;
+  don't care", tapped or said, is one `owner-request-dismissed` on that question's ref, never on a name. A sure guess (`INFERRED_SURE_AT`) or an organization (`isSettledGuess`) is never asked;
   another guessed person only while an open matter rides on it (his choice), else Life goes by its guess.
 - What needs him comes only from `openingPartOf` (`opening-part.ts`; his three parts: `now`, `questions`,
   `done`, "Done, or still on?": ending checks, then every step of his not due). His inbox holds every open ask but an
@@ -181,12 +181,12 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
   (private, uncertain, below his `minInterruptImpact`: `matterGateOf`) comes last, never blocking, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`
   says so). `askOfStep` is the one rule for his steps: it blocks when
   due within his `askWithinDays` (3 by default).
-- An agent's card pushes once, when the gate delivers it (`agent-service/owner-requests/gate.ts`); Life's own decisions push nothing. Time-sensitive only within his `urgentWithinHours` (3 by default) of its deadline, else per his `interrupt` or `quiet` instruction
+- An agent's card pushes once, when the gate delivers it (`agent-service/owner-requests/gate.ts`); Life's own requests push nothing. Time-sensitive only within his `urgentWithinHours` (3 by default) of its deadline, else per his `interrupt` or `quiet` instruction
   (`pushLevelOf`, by the one precedence `effectOf`: by time, a later narrower line replacing a broader one, a
   refusal beating a grant), never for a sensitive subject; low importance or weak evidence only under
   his `interrupt`. A card into a chat whose notifications are `off` (`chatNotifyOf`: chat over person over network, a
   Life mute counting as off) never pushes and one into a `quiet` chat is passive, both decided in `pushNew`, which both
-  card paths reach (the whole look and, while a run holds the lock, the decisions' own lines). None of his words go
+  card paths reach (the whole look and, while a run holds the lock, the requests' own lines). None of his words go
   through Apple.
 - His answer is the only thing written, with the check as shown (`fact-checks.jsonl`).
 

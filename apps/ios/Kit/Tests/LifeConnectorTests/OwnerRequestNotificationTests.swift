@@ -27,10 +27,11 @@ import UserNotifications
         #"{"ref":"dec_who","cardVersion":"0000000000000000","pushId":"1111222233334444","group":"name","title":"Who is Nora?","question":"Who is Nora?","asker":"life","options":[{"id":"yes","label":"Yes"}],"clips":[],"likelyPeople":[],"links":[]}"#
     let note = try #require(OwnerRequestNotification.of(pushId: "1111222233334444", inbox: inbox([raw])))
     #expect(note.category == OwnerRequestNotification.whoCategory)
-    let decision = try #require(OwnerRequestNotification.decodeRequestForOwner(raw))
-    #expect(decision.isAboutWho)
-    #expect(!OwnerRequestNotification.actions(decision).contains { $0.identifier == OwnerRequestNotification.later })
-    #expect(OwnerRequestNotification.answer(OwnerRequestNotification.later, typed: nil, to: decision) == nil)
+    let ownerRequest = try #require(OwnerRequestNotification.decodeRequestForOwner(raw))
+    #expect(ownerRequest.isAboutWho)
+    #expect(
+        !OwnerRequestNotification.actions(ownerRequest).contains { $0.identifier == OwnerRequestNotification.later })
+    #expect(OwnerRequestNotification.answer(OwnerRequestNotification.later, typed: nil, to: ownerRequest) == nil)
 }
 
 @Test func aDraftShowsWhoItGoesToAndItsWords() throws {
@@ -77,50 +78,51 @@ private let options =
     #""options":[{"id":"send","label":"Send","outgoing":true},{"id":"later","label":"Not yet","role":"later"},{"id":"who","label":"Someone else…","takes":"person"}]"#
 
 @Test func aCardWithoutADraftOffersOnlyItsOneTapAnswers() throws {
-    let decision = try #require(
+    let ownerRequest = try #require(
         OwnerRequestNotification.card(in: [
             "requestForOwner": requestForOwnerJSON(pushId: "0123456789abcdef").replacingOccurrences(
                 of: #""options":[]"#, with: options)
         ]))
     // Send is offered only under a draft; put-offs ("Not yet") collapse into Later; options taking a person open the card.
     #expect(
-        OwnerRequestNotification.actions(decision).map(\.identifier) == [
+        OwnerRequestNotification.actions(ownerRequest).map(\.identifier) == [
             OwnerRequestNotification.reply, OwnerRequestNotification.later,
         ]
     )
     #expect(
         OwnerRequestNotification.answer(
-            "option:later", typed: nil, to: decision)
-            == AnswerRequest(ref: decision.ref, options: ["later"]))
+            "option:later", typed: nil, to: ownerRequest)
+            == AnswerRequest(ref: ownerRequest.ref, options: ["later"]))
     // Send is offered only under a draft; one that takes a person opens the card.
     #expect(
         OwnerRequestNotification.answer(
-            "option:send", typed: nil, to: decision)
+            "option:send", typed: nil, to: ownerRequest)
             == nil)
     #expect(
         OwnerRequestNotification.answer(
-            "option:who", typed: nil, to: decision)
+            "option:who", typed: nil, to: ownerRequest)
             == nil)
     #expect(
         OwnerRequestNotification.answer(
-            "option:gone", typed: nil, to: decision)
+            "option:gone", typed: nil, to: ownerRequest)
             == nil)
 }
 
 @Test func aReplyUsesTheRequestWords() throws {
-    let decision = try #require(
+    let ownerRequest = try #require(
         OwnerRequestNotification.card(in: ["requestForOwner": requestForOwnerJSON(pushId: "0123456789abcdef")]))
     #expect(
         OwnerRequestNotification.answer(
-            OwnerRequestNotification.reply, typed: "After Friday", to: decision)
-            == AnswerRequest(ref: decision.ref, options: [], note: "After Friday", cardVersion: decision.cardVersion))
+            OwnerRequestNotification.reply, typed: "After Friday", to: ownerRequest)
+            == AnswerRequest(
+                ref: ownerRequest.ref, options: [], note: "After Friday", cardVersion: ownerRequest.cardVersion))
     #expect(
         OwnerRequestNotification.answer(
-            OwnerRequestNotification.reply, typed: nil, to: decision)
+            OwnerRequestNotification.reply, typed: nil, to: ownerRequest)
             == nil)
     #expect(
         OwnerRequestNotification.answer(
-            OwnerRequestNotification.reply, typed: "  ", to: decision)
+            OwnerRequestNotification.reply, typed: "  ", to: ownerRequest)
             == nil)
     let voice = requestForOwnerJSON(pushId: "0123456789abcdef").replacingOccurrences(
         of: #""group":"agent question""#, with: #""group":"voice""#)
@@ -312,8 +314,8 @@ private let drafted = requestForOwnerJSON(
         with:
             #""options":[{"id":"decline","label":"Decline","icon":"no"},{"id":"approve","label":"Approve","icon":"done"},{"id":"drop","label":"Drop","icon":"drop"},{"id":"wait","label":"Not now","role":"put-off"}]"#
     )
-    let decision = try #require(OwnerRequestNotification.card(in: ["requestForOwner": binary]))
-    let actions = OwnerRequestNotification.actions(decision)
+    let ownerRequest = try #require(OwnerRequestNotification.card(in: ["requestForOwner": binary]))
+    let actions = OwnerRequestNotification.actions(ownerRequest)
     #expect(
         actions.map(\.identifier) == [
             "option:approve", "option:decline", OwnerRequestNotification.reply, OwnerRequestNotification.later,

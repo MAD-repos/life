@@ -23,7 +23,7 @@ import { pollEvents } from "./event-poll";
 const readerOf = (agent?: string): Reader =>
   agent ? { id: agent, kind: "agent" } : { clientId: "test", kind: "app" };
 
-test("a decision that lapsed wakes its own asker once, with what it said it takes on silence; another agent or a plain app gets nothing", async () => {
+test("a request that lapsed wakes its own asker once, with what it said it takes on silence; another agent or a plain app gets nothing", async () => {
   rmSync(OWNER_REQUESTS, { force: true });
   const start = new Date("2026-11-18T09:00:00.000Z");
   setSystemTime(start);

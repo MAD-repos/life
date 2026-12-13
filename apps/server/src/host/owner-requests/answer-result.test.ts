@@ -193,7 +193,7 @@ test("a send: the plan first, the steps in order, the lines written, the send an
 });
 
 // 19 Nov 2026: the phone showed a failed send that had gone out; the second tap carried a new key and was refused.
-test("an answered decision asked the same answer again under a new key: its first result, nothing sent, nothing written; another answer is refused", async () => {
+test("an answered request asked the same answer again under a new key: its first result, nothing sent, nothing written; another answer is refused", async () => {
   sends.mockResolvedValue(["$ev9"]);
   const { id } = await card();
   const first = await call(id, ["send"], "tap-1").result;
@@ -358,7 +358,7 @@ test("two calls at once naming different people, or a new person by another name
   expect(readCorrections()).toMatchObject([{ person: "person:gran" }]);
 });
 
-test("a decision without a send: its plan has no send steps", async () => {
+test("a request without a send: its plan has no send steps", async () => {
   const { id } = await card();
   const { result, steps } = call(id, ["wait"]);
   const r = await result;

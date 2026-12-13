@@ -91,7 +91,7 @@ final class LifeStore {
     /// Every action as it runs, by what it acts on, and which answer runs on each card.
     let runs: ActionRuns<ActionKey>
 
-    /// A pairing link he opened (the Camera, a paste): the pairing turn cards it, then decisions it (`PairingCard`). A link
+    /// A pairing link he opened (the Camera, a paste): the pairing turn cards it, then checks it (`PairingCard`). A link
     /// could come from anywhere, so nothing is kept until he says so there.
     var pairOffer: PairOffer?
 
