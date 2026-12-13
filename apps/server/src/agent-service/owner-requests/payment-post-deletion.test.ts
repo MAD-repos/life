@@ -707,6 +707,11 @@ describe("payment-post-deletion: draft bank details", () => {
         doneSeenBy: "payment",
         draft: {
           bubbles: [`Transfer to ${LIVE_ACCOUNT}`],
+          quoted: {
+            subject: `Account ${LIVE_ACCOUNT}`,
+            text: `Use Kasikorn ${LIVE_ACCOUNT}`,
+          },
+          recent: [{ text: `Bank account ${LIVE_ACCOUNT}` }],
           subject: `Pay ${LIVE_ACCOUNT}`,
           text: `Paid to Kasikorn ${LIVE_ACCOUNT}`,
           translation: `Transferring to ${LIVE_ACCOUNT}`,
@@ -731,6 +736,47 @@ describe("payment-post-deletion: draft bank details", () => {
         problem: true,
         typedProblem: undefined,
         typedUnchanged: typed,
+      });
+      return Promise.resolve();
+    });
+  });
+});
+
+describe("payment-post-deletion: draft quoted and recent previews", () => {
+  it("blocks and redacts deleted bank details appearing only in stored draft quoted/recent previews after resolution", async () => {
+    await withEnv(() => {
+      const card = {
+        context: `Confirm reply ([live](life:${msgRef("M_LIVE")})).`,
+        doneSeenBy: "payment",
+        draft: {
+          quoted: {
+            subject: `Invoice ref ${LIVE_ACCOUNT}`,
+            text: `Please pay Kasikorn ${LIVE_ACCOUNT}`,
+          },
+          recent: [{ text: `Account ${LIVE_ACCOUNT}` }],
+          text: "Confirming transfer now.",
+        },
+      };
+      const beforeProblem = readPaymentEvidenceProblem(card);
+      deleteMsg("M_LIVE");
+      const afterProblem = readPaymentEvidenceProblem(card);
+      const sanitized = withoutUnsafePaymentDetails(card);
+      expect({
+        afterProblem: afterProblem?.includes("cites a deleted source"),
+        beforeProblem,
+        quotedHasAccount: JSON.stringify(sanitized.draft.quoted).includes(
+          LIVE_ACCOUNT
+        ),
+        recentHasAccount: JSON.stringify(sanitized.draft.recent).includes(
+          LIVE_ACCOUNT
+        ),
+        textPreserved: sanitized.draft.text,
+      }).toStrictEqual({
+        afterProblem: true,
+        beforeProblem: undefined,
+        quotedHasAccount: false,
+        recentHasAccount: false,
+        textPreserved: "Confirming transfer now.",
       });
       return Promise.resolve();
     });

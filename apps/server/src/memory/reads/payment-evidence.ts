@@ -55,6 +55,13 @@ interface PaymentCardOption {
 
 interface PaymentCardDraft {
   bubbles?: readonly string[];
+  quoted?: {
+    subject?: string;
+    text?: string;
+  };
+  recent?: readonly {
+    text?: string;
+  }[];
   subject?: string;
   text?: string;
   translation?: string;
@@ -104,7 +111,7 @@ const isPaymentCard = (card: PaymentEvidenceCard): boolean =>
     (n) => n.kind === "account" || n.kind === "qr" || n.kind === "amount"
   ) === true;
 
-/** Non-empty prose strings carried inside a card's `draft` (`text`, `translation`, `subject`, `bubbles`, `translations`). */
+/** Non-empty prose strings carried inside a card's `draft` (body, translations, subject, bubbles, and stored `quoted`/`recent` previews). */
 const draftProseOf = (draft: PaymentCardDraft | null | undefined): string[] => {
   if (!draft) {
     return [];
@@ -113,8 +120,11 @@ const draftProseOf = (draft: PaymentCardDraft | null | undefined): string[] => {
     draft.text,
     draft.translation,
     draft.subject,
+    draft.quoted?.text,
+    draft.quoted?.subject,
     ...(draft.bubbles ?? []),
     ...(draft.translations ?? []),
+    ...(draft.recent ?? []).map((r) => r.text),
   ].filter((s): s is string => typeof s === "string" && s.length > 0);
 };
 
@@ -632,7 +642,17 @@ const sanitizeOptions = (
     label: sanitizeProse(o.label, shouldIncludeNumbers, live),
   }));
 
-/** Sanitizes owner-visible prose fields on a closed card's `draft` when payment evidence failed. */
+/** Sanitizes stored `quoted` preview strings on a closed card's `draft`. */
+const sanitizeQuotedDraft = <Q extends NonNullable<PaymentCardDraft["quoted"]>>(
+  quoted: Q,
+  clean: (value: string) => string
+): Q => ({
+  ...quoted,
+  ...(quoted.subject === undefined ? {} : { subject: clean(quoted.subject) }),
+  ...(quoted.text === undefined ? {} : { text: clean(quoted.text) }),
+});
+
+/** Sanitizes owner-visible prose fields on a closed card's `draft` (including stored `quoted` and `recent` previews) when payment evidence failed. */
 const sanitizeDraft = <D extends PaymentCardDraft>(
   draft: D | null | undefined,
   shouldIncludeNumbers: boolean,
@@ -648,6 +668,16 @@ const sanitizeDraft = <D extends PaymentCardDraft>(
     ...(draft.bubbles === undefined
       ? {}
       : { bubbles: draft.bubbles.map(clean) }),
+    ...(draft.quoted === undefined
+      ? {}
+      : { quoted: sanitizeQuotedDraft(draft.quoted, clean) }),
+    ...(draft.recent === undefined
+      ? {}
+      : {
+          recent: draft.recent.map((r) =>
+            r.text === undefined ? r : { ...r, text: clean(r.text) }
+          ),
+        }),
     ...(draft.subject === undefined ? {} : { subject: clean(draft.subject) }),
     ...(draft.text === undefined ? {} : { text: clean(draft.text) }),
     ...(draft.translation === undefined
