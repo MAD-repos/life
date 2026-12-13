@@ -219,7 +219,7 @@
   "lint/style/noTopLevelLiterals": 1,
   "lint/style/useBlockStatements": 5,
   "lint/style/useComponentExportOnlyModules": 6,
-  "lint/style/useConsistentTestIt": 4612,
+  "lint/style/useConsistentTestIt": 4609,
   "lint/style/useConsistentTypeDefinitions": 1,
   "lint/style/useDestructuring": 1,
   "lint/style/useDomQuerySelector": 12,

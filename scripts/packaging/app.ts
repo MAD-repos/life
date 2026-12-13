@@ -21,7 +21,7 @@ import {
   bundleGit,
   bundleGog,
 } from "./bundled-tools";
-import { buildHelper } from "./helper";
+import { buildHelper, writeEntitlements } from "./helper";
 
 // Life.app, assembled: the menu-bar app (apps/mac/, Swift) as its executable, the helper (scripts/packaging/helper.ts) in
 // Contents/Helpers with its files in Contents/Resources/life, and what voice's launchd jobs run (`host/processes/voice.ts`): its
@@ -177,8 +177,14 @@ const helpers = join(contents, "Helpers");
 const resources = join(contents, "Resources");
 const framework = join(contents, "Frameworks", "Sparkle.framework");
 const tools = join(helpers, "tools");
-const entitlements = join(out, "helper.entitlements");
-const appEntitlements = join(out, "app.entitlements");
+const {
+  appEntitlements,
+  entitlements,
+}: Awaited<ReturnType<typeof writeEntitlements>> = await writeEntitlements(
+  out,
+  HELPER_ENTITLEMENTS,
+  APP_ENTITLEMENTS
+);
 
 await rm(app, { force: true, recursive: true });
 await Promise.all([
@@ -186,8 +192,6 @@ await Promise.all([
   mkdir(helpers, { recursive: true }),
   mkdir(resources, { recursive: true }),
   mkdir(join(contents, "Frameworks"), { recursive: true }),
-  writeFile(entitlements, HELPER_ENTITLEMENTS),
-  writeFile(appEntitlements, APP_ENTITLEMENTS),
 ]);
 
 const buildMacApp = async (): Promise<void> => {

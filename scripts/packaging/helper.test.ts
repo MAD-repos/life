@@ -1,9 +1,28 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test as it } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BUNDLES, COMPILE_FLAGS } from "./helper";
+import { testWorkspace } from "../shared/test-workspace";
+import { BUNDLES, COMPILE_FLAGS, writeEntitlements } from "./helper";
+
+describe("release inputs", () => {
+  it("release-clean-output-and-review: signing inputs on clean and repeated builds", async () => {
+    using dir = testWorkspace();
+    const out = join(dir.path, "new", "dist");
+    const verify = async (value: string): Promise<void> => {
+      await writeEntitlements(out, value, `app-${value}`);
+      expect(await Bun.file(join(out, "helper.entitlements")).text()).toBe(
+        value
+      );
+      expect(await Bun.file(join(out, "app.entitlements")).text()).toBe(
+        `app-${value}`
+      );
+    };
+    await verify("first");
+    await verify("again");
+  });
+});
 
 const WORKER_PATHS = /\?\s*"(\.\/[^"]+)"\s*:\s*"(\.\/[^"]+)"/;
 
@@ -11,7 +30,7 @@ const WORKER_PATHS = /\?\s*"(\.\/[^"]+)"\s*:\s*"(\.\/[^"]+)"/;
 // `bunfig.toml`. Compiled for real, since the default (Bun reads both) is Bun's, not ours. A real compile at load 34
 // outlived the check's own `--timeout 30000` (#2736): it gets 3 minutes, and runs async so bun's timer can still fire.
 
-test("a compiled Life started in a folder with its own .env never reads it", async () => {
+it("a compiled Life started in a folder with its own .env never reads it", async () => {
   const dir = await mkdtemp(join(tmpdir(), "life-compile-"));
   try {
     const probe = join(dir, "probe.ts");
@@ -40,7 +59,7 @@ test("a compiled Life started in a folder with its own .env never reads it", asy
 }, 180_000);
 
 // A bundle's source is a string path: a wrong one fails only when the app is built, and then no agent starts guarded.
-test("every bundle the helper builds has its source", () => {
+it("every bundle the helper builds has its source", () => {
   const missing = BUNDLES.filter(
     (at) =>
       !existsSync(
@@ -52,7 +71,7 @@ test("every bundle the helper builds has its source", () => {
 
 // The search worker is its own bundle entry: the compiled app finds it under the src root, a source run beside its
 // caller. A move that strands either path fails only in the built app.
-test("the search worker's compiled and source paths both exist", () => {
+it("the search worker's compiled and source paths both exist", () => {
   const src = join(import.meta.dir, "../..", "apps", "server", "src");
   const caller = readFileSync(
     join(src, "host/search/search-in-worker.ts"),

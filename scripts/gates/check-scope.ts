@@ -8,8 +8,22 @@ const CODE_FILE = /\.(?:tsx?|jsx?|mjs|cjs|json)$/u;
 // The voice server imports the push relay's wire, so a push-relay change runs voice's tests too.
 const VOICE_TS = /^(?:apps\/(?:voice-server|push-relay)|packages\/voice-db)\//u;
 const PRODUCTION_ASSET = /^assets\/(?:fonts|icon|marks)\//u;
-const PRODUCTION_BUILD_SCRIPT =
-  /^scripts\/packaging\/(?:app|bundled-tools|helper|windows)\.ts$/u;
+const RELEASE_FILES = new Set([
+  ".githooks/pre-push",
+  ".work-on-code.json",
+  "scripts/gates/check-scope.ts",
+  "scripts/shared/script-cli.ts",
+  "scripts/gates/heavy-lane.ts",
+  "tools/heavy.sh",
+  "tools/memory-guard.sh",
+]);
+export const isReleasePath = (file: string): boolean =>
+  RELEASE_FILES.has(file) ||
+  file.startsWith(".github/workflows/") ||
+  file.startsWith(".github/actions/") ||
+  file.startsWith("scripts/release/") ||
+  file.startsWith("scripts/packaging/");
+
 const PRODUCTION_ROOT_FILE =
   /^(?:package\.json|bun\.lock|tsconfig\.json|bunfig\.toml)$/u;
 const FULL_SUITE =
@@ -36,7 +50,7 @@ export const isDesignFile = (f: string) =>
 
 /**
  * Strict production code: shipped apps (not the dev-only designs viewer), runtime prompts and assets, patches,
- * dependency/compiler config, and the packaging scripts that build Life.app / life.exe.
+ * dependency/compiler config, and the release path and its review guard.
  */
 export const isProductionFile = (f: string) =>
   (f.startsWith("apps/") && !f.startsWith("apps/design/")) ||
@@ -46,10 +60,10 @@ export const isProductionFile = (f: string) =>
   f.startsWith("patches/") ||
   PRODUCTION_ASSET.test(f) ||
   PRODUCTION_ROOT_FILE.test(f) ||
-  PRODUCTION_BUILD_SCRIPT.test(f);
+  isReleasePath(f);
 
 /**
- * Whether a diff touches no strict production code (owner's ruling, 10 Dec 2026: workflows, merging, gating, agent
+ * Whether a diff touches no strict production code (owner's ruling, 10 Dec 2026: ordinary tooling, agent
  * rules/prompts/skills, hooks, tools, docs, designs, lint configs, dev/gating scripts — skips checks, debt review and
  * PRs, clear to push directly to main).
  */
@@ -328,7 +342,7 @@ const scopeOfFile = (f: string): TestScope | null => {
   const changed = CODE_FILE.test(f);
   return {
     changed,
-    extra: PRODUCTION_STATIC_TESTS,
+    extra: [...PRODUCTION_STATIC_TESTS, ...(NON_IMPORT_EDGES[f] ?? [])],
     voice: changed && f.startsWith("apps/server/src/core/"),
   };
 };
@@ -467,3 +481,31 @@ export const PRODUCTION_STATIC_TESTS = [
   ...STATIC_TESTS,
   ...CONNECTOR_STATIC_TESTS,
 ];
+
+// Inspect every outgoing commit, including intermediate edits and both sides of renames.
+if (import.meta.main) {
+  const git = await import("@life/server/src/core/git");
+  const pushes: string[] = (await Bun.stdin.text()).trim().split("\n");
+  const mainPushes: string[] = pushes.filter(
+    (push) => push.split(" ")[2] === "refs/heads/main"
+  );
+  for (const line of mainPushes) {
+    const [, head, , base] = line.split(" ");
+    const files = git.gitOut(".", [
+      "log",
+      "--format=",
+      "--name-only",
+      "-z",
+      "--no-renames",
+      "--diff-merges=first-parent",
+      `${base}..${head}`,
+      "--",
+    ]);
+    const sensitive = files.split("\0").find(isReleasePath);
+    if (sensitive) {
+      throw new Error(
+        `Direct main push refused: ${sensitive} requires a reviewed PR`
+      );
+    }
+  }
+}

@@ -1,15 +1,17 @@
 import { describe, expect, it, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { gitOut } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { testWorkspace } from "../shared/test-workspace";
 import {
   DESIGN_TESTS,
   isNonProductionOnly,
   isPhoneFile,
   isProductionFile,
   isPureMoveOf,
+  isReleasePath,
   isVendoredSkill,
   NON_IMPORT_EDGES,
   nonProductionStepsOf,
@@ -46,7 +48,21 @@ describe("check-scope 1", () => {
   });
 });
 
-const productionPaths = [
+const sensitivePaths = [
+  ".github/workflows/release.yml",
+  ".github/actions/sign/action.yml",
+  "scripts/release/new.ts",
+  "scripts/packaging/reporting-flags.ts",
+  ".githooks/pre-push",
+  ".work-on-code.json",
+  "scripts/gates/check-scope.ts",
+  "scripts/shared/script-cli.ts",
+  "scripts/gates/heavy-lane.ts",
+  "tools/heavy.sh",
+  "tools/memory-guard.sh",
+];
+const productionPaths: string[] = [
+  ...sensitivePaths,
   "apps/server/src/host/http/server.ts",
   "apps/mac/Sources/LifeApp/LifeApp.swift",
   "apps/ios/Kit/A.swift",
@@ -71,16 +87,13 @@ const nonProductionPaths = [
   "CLAUDE.md",
   "README.md",
   "SECURITY.md",
-  ".work-on-code.json",
   "biome.json",
   ".fallowrc.json",
-  ".githooks/pre-push",
-  ".github/workflows/release.yml",
+  ".github/ISSUE_TEMPLATE/help.md",
   ".claude/rules/agent-service.md",
   ".claude/skills/life-design/SKILL.md",
   ".claude/agents/ios-builder.md",
   ".claude/workflows/life-architecture-audit.js",
-  "tools/heavy.sh",
   "tools/merge-pr.sh",
   "tools/close-epic.sh",
   "docs/builders.md",
@@ -90,16 +103,14 @@ const nonProductionPaths = [
   "assets/readme/hero.png",
   "apps/design/src/catalog.ts",
   "scripts/gates/check.ts",
-  "scripts/gates/check-scope.ts",
   "scripts/doors/merge-pr.ts",
   "scripts/doors/close-epic.ts",
-  "scripts/gates/heavy-lane.ts",
   "scripts/gates/retiring.json",
   "scripts/gates/check-scope.test.ts",
 ];
 
 describe("check-scope 2", () => {
-  test("only strict productionPaths code counts as productionPaths; workflows, merging, gating, rules, hooks, tools, docs and dev scripts bypass checks", (): void => {
+  test("release paths require review while ordinary tooling and docs stay direct", (): void => {
     for (const f of productionPaths) {
       expect(isProductionFile(f)).toBe(true);
     }
@@ -158,16 +169,12 @@ test("non-production scopes stay empty; Swift, fixtures and global configs keep 
     "AGENTS.md",
     "SECURITY.md",
     "docs/glossary.md",
-    "tools/heavy.sh",
-    ".githooks/pre-push",
-    ".github/workflows/release.yml",
+    ".github/ISSUE_TEMPLATE/help.md",
     ".claude/rules/agent-service.md",
     ".claude/skills/life-design/SKILL.md",
-    ".work-on-code.json",
     "biome.json",
     ".fallowrc.json",
     "scripts/doors/merge-pr.ts",
-    "scripts/gates/check-scope.ts",
     "apps/design/src/catalog.ts",
   ]) {
     expect(scopeOf([f])).toStrictEqual({
@@ -241,7 +248,6 @@ test("a scoped run keeps what the diff needs; non-production keeps scrub only (p
       "AGENTS.md",
       "tools/merge-pr.sh",
       "scripts/doors/merge-pr.ts",
-      ".githooks/pre-push",
       ".claude/rules/agent-service.md",
       "apps/design/src/a.tsx",
     ])
@@ -409,7 +415,7 @@ test("non-production-diff-runs-gate-tests: gate code runs lint, types and its te
     "what leaves": ["what leaves"],
   });
   expect(
-    Object.keys(nonProduction([".github/workflows/release.yml"])).sort()
+    Object.keys(nonProduction([".github/ISSUE_TEMPLATE/help.md"])).sort()
   ).toStrictEqual(["baselines", "scrub", "what leaves"]);
   const gate = nonProduction([
     "scripts/e2e/x.ts",
@@ -625,7 +631,7 @@ describe("check-scope 13", () => {
   test("work-on-code scope mirror follows isProductionFile for tracked and future paths", () => {
     const mirror = JSON.parse(
       readFileSync(join(LIFE_CODE_DIR, ".work-on-code.json"), "utf8")
-    ) as { production: string[]; directToMain: string[] };
+    ) as { production: string[]; directToMain: string[]; strict: string[] };
     const isMatch = (patterns: string[], path: string): boolean => {
       const last = patterns.findLast((pattern) =>
         new Bun.Glob(
@@ -636,6 +642,7 @@ describe("check-scope 13", () => {
     };
     const paths = [
       ...gitOut(LIFE_CODE_DIR, ["ls-files", "-z"]).split("\0").filter(Boolean),
+      ...sensitivePaths,
       "apps/future/new.ts",
       "apps/design/new.ts",
       "apps/push-relay/new.ts",
@@ -655,7 +662,116 @@ describe("check-scope 13", () => {
         path
       ).toBe(false);
     }
+    expect(
+      paths.filter(
+        (file) => isReleasePath(file) && !isMatch(mirror.strict, file)
+      )
+    ).toStrictEqual([]);
     const missingApp = mirror.production.filter((p) => p !== "apps/**");
     expect(isMatch(missingApp, "apps/future/new.ts")).toBe(false);
+  });
+});
+
+const pushGuard = (
+  cwd: string,
+  base: string,
+  ref = "main"
+): Promise<number> => {
+  const head = gitOut(cwd, ["rev-parse", "HEAD"]);
+  return Bun.spawn(
+    [process.execPath, join(LIFE_CODE_DIR, "scripts/gates/check-scope.ts")],
+    {
+      cwd,
+      stderr: "pipe",
+      stdin: Buffer.from(`HEAD ${head} refs/heads/${ref} ${base}\n`),
+    }
+  ).exited;
+};
+
+const scanner = new Bun.Transpiler({ loader: "ts" });
+const checkImports = async (file: string, seen: Set<string>): Promise<void> => {
+  if (seen.has(file) || !file.endsWith(".ts")) {
+    return;
+  }
+  seen.add(file);
+  const path = join(LIFE_CODE_DIR, file);
+  const imports = scanner.scanImports(await Bun.file(path).text());
+  await Promise.all(
+    imports
+      .filter(
+        ({ path: name }) => name.startsWith(".") || name.startsWith("@life/")
+      )
+      .map(async ({ path: name }) =>
+        checkImports(
+          relative(LIFE_CODE_DIR, await Bun.resolve(name, dirname(path))),
+          seen
+        )
+      )
+  );
+};
+
+const commitFixture = (cwd: string): string => {
+  gitOut(cwd, ["add", "."]);
+  gitOut(cwd, [
+    "-c",
+    "user.name=Test",
+    "-c",
+    "user.email=test@example.test",
+    "-c",
+    "commit.gpgsign=false",
+    "commit",
+    "-qm",
+    "fixture",
+  ]);
+  return gitOut(cwd, ["rev-parse", "HEAD"]);
+};
+
+const fixtureHistory = async (
+  cwd: string
+): Promise<{ base: string; docs: string; docsExit: number; added: string }> => {
+  gitOut(cwd, ["init", "-q"]);
+  await Bun.write(join(cwd, "README.md"), "base");
+  const base = commitFixture(cwd);
+  await Bun.write(join(cwd, "README.md"), "docs");
+  const docs = commitFixture(cwd);
+  const docsExit = await pushGuard(cwd, base);
+  await Bun.write(join(cwd, ".github/workflows/test.yml"), "test");
+  return { base, docs, docsExit, added: commitFixture(cwd) };
+};
+
+describe("release-clean-output-and-review", () => {
+  it("runs paired tests for protected files on branch pushes", () => {
+    const protectedFiles =
+      Object.keys(NON_IMPORT_EDGES).filter(isProductionFile);
+    for (const file of protectedFiles) {
+      const scope = scopeOf([file]);
+      const tests = NON_IMPORT_EDGES[file] ?? [];
+      for (const paired of tests) {
+        expect(scope?.extra, file).toContain(paired);
+      }
+    }
+  });
+
+  it("local imports of signing entry points stay reviewed", async (): Promise<void> => {
+    const seen = new Set<string>();
+    await checkImports("scripts/release/release.ts", seen);
+    await checkImports("scripts/packaging/app.ts", seen);
+    await checkImports("scripts/packaging/windows.ts", seen);
+    expect([...seen].filter((file) => !isProductionFile(file))).toStrictEqual(
+      []
+    );
+  });
+
+  it("checks outgoing main history including intermediate edits and moves", async (): Promise<void> => {
+    using dir = testWorkspace();
+    const history = await fixtureHistory(dir.path);
+    expect(history.docsExit).toBe(0);
+    expect(await pushGuard(dir.path, history.base)).toBe(1);
+    expect(await pushGuard(dir.path, history.base, "topic")).toBe(0);
+    gitOut(dir.path, ["mv", ".github/workflows/test.yml", "test.yml"]);
+    commitFixture(dir.path);
+    expect(await pushGuard(dir.path, history.added)).toBe(1);
+    expect(await pushGuard(dir.path, history.docs)).toBe(1);
+    expect(await pushGuard(dir.path, "missing")).toBe(1);
   });
 });

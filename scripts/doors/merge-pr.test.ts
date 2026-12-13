@@ -27,6 +27,16 @@ const check = (
 // Regression case: epic-guards-merge-verdict
 test("verdict passes when valid or pasted from verdict-review; non-production skips verdict", () => {
   expect(check(validBody())).toEqual([]);
+  for (const file of [
+    ".githooks/pre-push",
+    ".github/workflows/release.yml",
+    ".github/actions/build/action.yml",
+    "scripts/release/release.ts",
+  ]) {
+    expect(check("Docs and tooling", { files: ["README.md", file] })).toContain(
+      "missing ## Debt verdict section in PR body"
+    );
+  }
   const pasted = [
     "Part of #2881",
     "## Debt verdict",
@@ -54,7 +64,7 @@ test("verdict passes when valid or pasted from verdict-review; non-production sk
         "AGENTS.md",
         "tools/merge-pr.sh",
         "scripts/doors/merge-pr.ts",
-        ".githooks/pre-push",
+        ".githooks/pre-commit",
         ".claude/rules/agent-service.md",
       ],
     })

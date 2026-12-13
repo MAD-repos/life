@@ -6,6 +6,7 @@ cd "$(git rev-parse --show-toplevel)" || exit 1
 # whole in the land lane on a landing push (`HEAVY_LANE=land`).
 pushed=$(cat)
 unset $(git rev-parse --local-env-vars)
+printf '%s\n' "$pushed" | bun scripts/gates/check-scope.ts || exit 1
 if ! bun run check --unless-passed; then
   echo "Push blocked: bun run check failed."
   exit 1

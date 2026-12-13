@@ -590,12 +590,6 @@
     "ruling": "B-CARDS M7, Fable-approved plan criterion 20 (connector.modularity.door-wire): the same paths, now with named groups and the u flag as the strict lint asks, read through doorUrlsAt in door-wire.ts; behaviour unchanged."
   },
   {
-    "after": null,
-    "before": ["\"/^UUID: ([0-9A-F-]{36}) \\\\((\\\\w+)\\\\) (.+)$/gm\""],
-    "key": "const:UUID_LINE",
-    "ruling": "owner 11 Dec 2026 folder cleanup: dsyms.ts moved unchanged from scripts/voice/ to scripts/release/, outside the baseline's scope"
-  },
-  {
     "after": [
       "\"Life can't read this registered agent's session credentials: Life's send guard refuses every shell and MCP call until it can.\""
     ],

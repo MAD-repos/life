@@ -62,8 +62,9 @@ The [outside comparisons](../docs/research/2026-12-13-verification-and-merging/i
 - [x] M11 Integrate the first batch and check deployment scope · D08. Blocked by: M8, M9, M10. Coordinator runs focused checks and verifies deployment scope.
 - [x] M12 Reconcile hosted CI policy and test the published runner on Ubuntu · D12. Blocked by: M11.
 - [x] M13 Validate release refs and versions before signing · D14, D15. Blocked by: M12. Release workflow, release guide and script-helpers tests only. No settings or credential changes in this step. Check refs, credentials, manual inputs and no-publish behavior.
-- [ ] M14 Protect workflow changes and prove release isolation · D15. Blocked by: M13 and owner authorization. Scope classifier, mirrored policy, hook and merge callers, scope tests, integration settings and denied-ref checks.
-- [ ] M15 Compare portable CI against required local checks · D06, D15. Blocked by: M14 for PR triggers. Portable workflow, shared gate inventory and runner tests. Compare exact trees and failures before proposing branch substitution.
+- [ ] M14a Repair clean Mac packaging and enforce release path review · D21. Blocked by: M13. One PR owns scripts/packaging/{app,helper,helper.test}.ts, scripts/gates/check-scope{,.test}.ts, AGENTS.md, the pre-push hook and its range tests, policy mirror and builder and operations docs.
+- [ ] M14b Verify the protected rehearsal and release isolation · D15, D21. Blocked by: M14a. Repeat the manual dry run on published main. Require approval for signing and separate permission for removing repository copies. Prove denied refs and separate agent identity before PR execution.
+- [ ] M15 Compare portable CI against required local checks · D06, D15. Blocked by: M14b for PR triggers. Portable workflow, shared gate inventory and runner tests. Compare exact trees and failures before proposing branch substitution.
 - [ ] M16 Serialize participating publishers · D04, D16. Blocked by: M13. tools/merge-pr.sh and new tools/push-main.sh for participating direct pushes, shared Git lock, builders guide and disposable Git tests.
 - [ ] M17 Consolidate review findings and early checks · D03, D16. Blocked by: M16. Review handoff, baseline and door precheck helpers and focused tests. Retain independent verdicts.
 - [ ] M18 Trial deterministic reuse without skipping checks · D16. Blocked by: M17. Gate timing and tree helpers, invalidation tests and private comparison results.
@@ -98,6 +99,12 @@ Validate one x.y.z version before checkout and keychain access, and pass the sam
 **D19 · 2026-12-13 · Owner** Only the personal repository owner may update main. A separate update ruleset permits only the repository admin role. The sole administrator is the owner. Preserve the independent no-force and no-deletion rules with no bypass. A process using owner credentials has owner access. A separate builder identity must publish through the owner-controlled path. Revisit the admin exception before any ownership or role change.
 
 **D20 · 2026-12-13 · Release review** Independent review passed the ref, version, environment and publication guards. The manual path still inherits tag-job token permissions. Keep it limited to reviewed main with owner approval. A successful rehearsal alone does not prove repository secrets are inaccessible to other jobs.
+
+**D21 · 2026-12-13 · Owner and rehearsal** The owner requires review for workflows, local Actions and release scripts. The [first dry run](https://github.com/eric-edouard/life/actions/runs/49055458952) failed before notarization. No tag or release was created. The output parent was missing when entitlement writes raced recursive child directory creation. Keep existing app cleanup and Sparkle-only behavior. In the packaging helper, await creation of the output root before writing either entitlement, with both writes still parallel. Exercise a missing nested directory and an existing one with synthetic strings. Rerun the real manual build only after landing.
+
+Classify .github/workflows/**, .github/actions/** and scripts/release/** once in the existing classifier and mirror in production, strict and direct exceptions. Keep issue templates and ordinary docs direct. Apply that predicate to the outgoing main range before expensive work. Use hook-provided OIDs, fail closed on unresolved ranges, include both sides of moves and intermediate commits, and cover non-main pushes, additions, deletion, move-out, mixed docs, and change-then-revert in disposable Git. Keep the merge door's existing previous_filename treatment. This is local review enforcement. A GitHub admin can still act outside the hook. No changes to account permissions, PR triggers or credential copies in this PR.
+
+**D22 · 2026-12-13 · Review amendment** Protect the pre-push guard itself, scope policy, packaging, imported CLI and lane helpers, and the two scheduler scripts executed by the Mac packager. Check local imports from all three build entry points and the strict mirror. Move output setup to helper.ts and exercise it from helper.test.ts. No parallel builders.
 
 ## Implementation checkpoints after planning
 
@@ -176,13 +183,13 @@ No automatic queue, hosted PR workflow or removal of local checks. Release isola
 
 ## Debt plan
 
-Size: big
-Risk: strict (authorization, public execution and private proof)
+Size: medium
+Risk: strict (release packaging and review boundary)
 Signed: codex/gpt-6.3-astra (effort: medium)
-Inventory: AGENTS.md:195, .githooks/pre-push:9, scripts/gates/check.ts:337, scripts/gates/check-trees.ts:10, scripts/doors/merge-pr.ts:355, docs/builders.md:53. Searched for hasPassedWhole, LIVE, isProductionFile and merge_method.
-Shape: keep one test inventory and one publication authority. Reuse existing event and review mechanisms.
-State: no new service. Coordinator owns the handoff. Existing gate owns local evidence. Hosted results remain advisory until separately accepted.
-Deletes: remove blind merge retries and the load-only hold advice.
-Behavior: current production and privacy rules stay effective throughout rollout.
-Regression case: release-ref-boundary covers manual ref restrictions, version injection and publish conditions.
-Net lines: first batch about +1,170 including +931 in tests and fixtures. No new dependency or service.
+Inventory: scripts/packaging/app.ts:180-191, scripts/release/release.ts:148, scripts/gates/check-scope.ts:41, scripts/doors/door-helpers.ts:184, .githooks/pre-push:7, .work-on-code.json:11. Searched helper.entitlements, isProductionFile, previous_filename, directToMain and --no-renames.
+Shape: one ordered packaging step and one release-path predicate shared by local check selection and the outgoing main guard. Preserve the existing merge door.
+State: no durable state. The packaging caller owns the output directory.
+Deletes: retire the stale UUID_LINE exception now that release/dsyms.ts is scanned again. Remove unordered entitlement writes and broad direct-push eligibility for signing and CI paths.
+Behavior: fresh directories work on local and hosted builds. Sensitive changes require the normal reviewed PR path. Ordinary docs and owner access are unchanged.
+Net lines: about +286 / -76 including tests, policy and docs.
+Regression case: release-clean-output-and-review
