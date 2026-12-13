@@ -2,10 +2,12 @@ import { clock, DAY, daysBefore } from "../../core/clock";
 import { isNextPageKnown } from "../../core/lists";
 import type { SourceEvent } from "../../records/source";
 import { chatGroups, eventKey } from "../../records/source";
+import type { TitledChat } from "../people/person-units";
 import {
   chatHeldOf,
   isWithThemAlone,
   readChatsTitled,
+  readChatUnitFiles,
   readPersonUnitFiles,
 } from "../people/person-units";
 import type { People } from "../people/read-people";
@@ -63,8 +65,8 @@ export function readChatHistory(
 
 /**
  * What `readChatsPage` reads: `who`'s units (all history), or the days of `chat` and the like; a `who` no one is known by whose
- * units hold nothing falls back to the chats its words title, read as `chat` reads them (7 days without `from`). `chat`
- * and the titles both narrow, never one for the other.
+ * units hold nothing falls back to the chats its words title, read across all indexed history (plus today's fresh window).
+ * `chat` and the titles both narrow, never one for the other.
  */
 export function readWhoChats(
   o: { chat?: string; who?: string },
@@ -106,15 +108,183 @@ export function readWhoChats(
       ? readChatsTitled(o.who, Object.keys(sources), o.chat)
       : [];
   if (titled.length === 0) {
-    return { ...first, person: !!o.who };
+    return { ...first, person: !!o.who, titled };
   }
-  const isTitled = (e: SourceEvent) =>
-    titled.some((t) => t.source === e.source && t.key === e.chat);
   return {
-    ...keep(days(), (e) => isChosen(e) && isTitled(e)),
+    ...keep(titledChats(titled, { range, ranges, sources }), isChosen),
     person: false,
+    titled,
   };
 }
+
+/** Sources subset holding any chat in `titled`, so fresh-day reads never touch unrelated chat sources. */
+const titledSourcesOf = (
+  titled: readonly TitledChat[],
+  sources: Partial<Tables["CHATS"]>
+): Partial<Tables["CHATS"]> => {
+  const subset: Partial<Tables["CHATS"]> = {};
+  for (const t of titled) {
+    const read = sources[t.source];
+    if (read !== undefined) {
+      subset[t.source] = read;
+    }
+  }
+  return subset;
+};
+
+const isPageFullForDay = (
+  events: ReadonlyMap<string, SourceEvent>,
+  day: string
+): boolean => {
+  const keys = [...events.values()].map((e) => e.at);
+  const edge = keys.toSorted((a, b) => a.localeCompare(b)).at(-PAGE);
+  return (
+    edge !== undefined &&
+    isNextPageKnown(keys, PAGE) &&
+    Date.parse(edge) >= Date.parse(day) + DAY
+  );
+};
+
+const readUnitChatEvents = (
+  u: ReturnType<typeof readChatUnitFiles>["units"][number],
+  sources: Partial<Tables["CHATS"]>,
+  failed: Set<string>
+): SourceEvent[] => {
+  const read = sources[u.source];
+  try {
+    return (
+      read?.(new Date(u.start), new Date(Date.parse(u.end) + 1)) ?? []
+    ).filter(
+      (e) =>
+        e.source === u.source &&
+        e.chat === u.key &&
+        e.at <= u.end &&
+        localDate(e.at) === u.date
+    );
+  } catch {
+    failed.add(u.source);
+    return [];
+  }
+};
+
+const freshTitledOf = (
+  titled: readonly TitledChat[],
+  end: Date,
+  sources: Partial<Tables["CHATS"]>
+): { events: SourceEvent[]; failed: string[] } => {
+  const today = localDate(new Date(end.getTime() - 1).toISOString());
+  const freshSources = titledSourcesOf(titled, sources);
+  const reads = windowRanges({ from: today, to: today }, readZones())
+    .filter(({ from }) => from !== undefined && from < end.toISOString())
+    .map((r) => readChatHistory(r, freshSources));
+  return {
+    events: reads.flatMap((r) => r.events),
+    failed: reads.flatMap((r) => r.failed),
+  };
+};
+
+const makeTitledKeeper = (
+  titled: readonly TitledChat[],
+  span: { end: Date; ranges: InstantRange[]; start: Date },
+  events: Map<string, SourceEvent>
+): ((list: SourceEvent[]) => void) => {
+  const matched = new Set(titled.map((t) => `${t.source}\0${t.key}`));
+  return (list: SourceEvent[]): void => {
+    for (const e of between(list, span.start, span.end)) {
+      if (
+        inRanges(e.at, span.ranges) &&
+        matched.has(`${e.source}\0${e.chat}`)
+      ) {
+        events.set(eventKey(e), e);
+      }
+    }
+  };
+};
+
+/**
+ * Titled chats' messages in `range`, oldest first: today's fresh window plus bounded backward walk over indexed chat
+ * units (`readChatUnitFiles`) until a full page and next-page cursor are known.
+ */
+const titledChats = (
+  titled: readonly TitledChat[],
+  o: {
+    range: DayRange;
+    ranges: InstantRange[];
+    sources: Partial<Tables["CHATS"]>;
+  }
+): { end: Date; events: SourceEvent[]; failed: string[]; start: Date } => {
+  const end = o.range.to ? new Date(o.range.to) : clock();
+  const start = new Date(o.range.from ?? 0);
+  if (o.ranges.length === 0 || start >= end) {
+    return { end, events: [], failed: [], start };
+  }
+  const events = new Map<string, SourceEvent>();
+  const keep = makeTitledKeeper(
+    titled,
+    { end, ranges: o.ranges, start },
+    events
+  );
+  const failed = collectAllTitled(
+    titled,
+    { end, start },
+    {
+      events,
+      keep,
+      sources: o.sources,
+    }
+  );
+  return {
+    end,
+    events: [...events.values()].sort((a, b) => a.at.localeCompare(b.at)),
+    failed: [...failed],
+    start,
+  };
+};
+
+const collectAllTitled = (
+  titled: readonly TitledChat[],
+  span: { end: Date; start: Date },
+  ctx: {
+    events: ReadonlyMap<string, SourceEvent>;
+    keep: (list: SourceEvent[]) => void;
+    sources: Partial<Tables["CHATS"]>;
+  }
+): Set<string> => {
+  const fresh = freshTitledOf(titled, span.end, ctx.sources);
+  const failed = new Set(fresh.failed);
+  ctx.keep(fresh.events);
+  collectTitledUnits(titled, span, { ...ctx, failed });
+  return failed;
+};
+
+const UTC_END_MARGIN_DAYS = -2;
+
+const collectTitledUnits = (
+  titled: readonly TitledChat[],
+  span: { end: Date; start: Date },
+  ctx: {
+    events: ReadonlyMap<string, SourceEvent>;
+    failed: Set<string>;
+    keep: (list: SourceEvent[]) => void;
+    sources: Partial<Tables["CHATS"]>;
+  }
+): void => {
+  const oldest = daysBefore(wall(span.start.toISOString(), "UTC").day, 1);
+  let day: string | undefined = daysBefore(
+    wall(span.end.toISOString(), "UTC").day,
+    UTC_END_MARGIN_DAYS
+  );
+  while (day && day > oldest && !isPageFullForDay(ctx.events, day)) {
+    const { listed, units } = readChatUnitFiles(titled, {
+      before: day,
+      count: ROUND,
+    });
+    for (const u of units) {
+      ctx.keep(readUnitChatEvents(u, ctx.sources, ctx.failed));
+    }
+    day = listed.at(-1)?.date;
+  }
+};
 
 /** How many of a person's chat units one round reads from the index: whole days, until a page is full. */
 const ROUND = 40;
