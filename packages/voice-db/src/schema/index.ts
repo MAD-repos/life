@@ -4,8 +4,6 @@ export { appleHealth } from "./apple-health";
 export * from "./conversations-and-runs";
 export * from "./device-reports";
 export {
-  type DictationHeard,
-  dictationHearings,
   type MacEngine,
   macEngines,
   processingSwitches,

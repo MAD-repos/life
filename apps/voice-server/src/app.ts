@@ -11,7 +11,6 @@ import {
   conversationRoutes,
   dictationRoutes,
   healthRoutes,
-  liveWordsRoutes,
   MAC_SOCKET_PATH,
   pageRoutes,
   placeRoutes,
@@ -65,10 +64,10 @@ export const DEVICE = [
   "PATCH /people/{id}",
   "POST /apple-health",
   "POST /diagnostics",
+  "POST /dictation/composer",
   "POST /dictation/transcript",
   "POST /events",
   "POST /health/heartbeat",
-  "POST /live-words/token",
   "POST /location-history",
   "POST /naming-queue/answer",
   "POST /people/{id}/merge",
@@ -144,8 +143,8 @@ const UNSEARCHED = new Set([
   "/events",
   "/diagnostics",
   // Nothing of it is kept.
+  "/dictation/composer",
   "/dictation/transcript",
-  "/live-words/token",
   // It sweeps itself when AI comes back on.
   "/switches",
 ]);
@@ -246,7 +245,6 @@ export function createApp(s: Services) {
     .route("/", speechRoutes(s))
     .route("/", voiceNoteRoutes(s))
     .route("/", dictationRoutes(s))
-    .route("/", liveWordsRoutes(s))
     .route("/", pageRoutes(s))
     .route("/", backupRoutes(s))
     .route("/", speakerRoutes(s))

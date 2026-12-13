@@ -73,7 +73,6 @@ const MUST_LEAVE = [
   "desk.runtimes",
   "desk.t3Seat",
   "desk.webSearch",
-  "dictationHeard",
   "engine",
   "githubRepos",
   "mail",

@@ -24,25 +24,26 @@ public enum DictationFailure: Error, Equatable {
 }
 
 extension ServerClient {
+    /// An older server must refuse the composer request, never route it through a paid field endpoint.
+    public enum DictationTarget: Sendable { case composer, field }
+
     /// The words of one run of a field's dictation (Ogg Opus), heard ahead of all other work, once: the same bytes
     /// sent again get the first hearing's answer (`DictationFailure`).
-    public func dictationWords(_ ogg: Data) async throws -> String {
+    public func dictationWords(_ ogg: Data, target: DictationTarget) async throws -> String {
         struct Words: Decodable { var text: String }
-        return try decode(Words.self, try await send(try dictationRequest(), body: ogg)).text
+        return try decode(Words.self, try await send(try dictationRequest(target), body: ogg)).text
     }
 
     /// Its request. The server may wait 60 s for a Scribe slot, then hear up to 10 minutes of audio: the phone waits
     /// longer than that, so a queued answer isn't lost to its own timeout.
-    func dictationRequest() throws -> URLRequest {
-        var request = try request("dictation/transcript", method: "POST")
+    func dictationRequest(_ target: DictationTarget) throws -> URLRequest {
+        var request: URLRequest =
+            switch target {
+            case .composer: try self.request("dictation/composer", method: "POST")
+            case .field: try self.request("dictation/transcript", method: "POST")
+            }
         request.setValue("audio/ogg", forHTTPHeaderField: "Content-Type")
         request.timeoutInterval = 300
         return request
-    }
-
-    /// A single-use ElevenLabs realtime token (`POST /live-words/token`): the key stays on the Mac.
-    public func liveWordsToken() async throws -> String {
-        struct Token: Decodable { var token: String }
-        return try decode(Token.self, try await send(try request("live-words/token", method: "POST"))).token
     }
 }

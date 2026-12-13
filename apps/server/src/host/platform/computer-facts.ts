@@ -1,16 +1,11 @@
+import { LOCAL_SPEECH_LANGUAGES } from "../../core/local-speech-languages";
+
 const GB = 1e9;
 const GB_PER_TB = 1000;
 
 const APPLE = /^Apple /;
 
-export const LOCAL_LANGUAGES = [
-  "English",
-  "French",
-  "German",
-  "Spanish",
-  "Italian",
-  "Portuguese",
-] as const;
+export const LOCAL_LANGUAGES = LOCAL_SPEECH_LANGUAGES.map(([, name]) => name);
 
 export const freeSpaceOf = (bytes: number) => {
   const gigabytes = bytes / GB;

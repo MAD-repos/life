@@ -7,8 +7,6 @@ import SwiftUI
 struct ListeningLine: View {
 
     let dictation: Dictation
-    let live: LiveWords?
-    var isOnTheMac = false
 
     var body: some View {
         HStack(spacing: Metrics.Spacing.s) {
@@ -22,21 +20,16 @@ struct ListeningLine: View {
                 Text(status(at: context.date)).font(.line).monospacedDigit().foregroundStyle(Palette.muted)
             }
             .fixedSize()
-            if let live, !live.words.isEmpty, !live.hasFailed {
-                LiveWordsText(words: live.words).accessibleLineLimit(accessibility: Metrics.liveWordsLines)
-                    .truncationMode(.head)
-            } else {
-                DictationStream(dictation: dictation).opacity(dictation.phase == .writing ? 0.35 : 1)
-            }
+            DictationStream(dictation: dictation).opacity(dictation.phase == .writing ? 0.35 : 1)
         }
     }
 
     private func status(at now: Date) -> String {
         if dictation.phase == .writing {
             if dictation.isSending { return UICopy.sending }
-            return isOnTheMac ? "Writing on your computer…" : "Writing…"
+            return "Writing…"
         }
-        return isOnTheMac ? "\(elapsed(at: now)) · On your computer" : elapsed(at: now)
+        return elapsed(at: now)
     }
 
     private func elapsed(at now: Date) -> String {

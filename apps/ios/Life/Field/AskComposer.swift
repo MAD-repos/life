@@ -6,8 +6,7 @@ import SwiftUI
 /// Ask Life's field (`ask-strip-2026-11-22.md`, "Live dictation on nav v3"), inside `AskField`'s glass: one line (the +,
 /// the words, the keys) that grows upward with the words, its foot row never moving; once he is in it or it holds words,
 /// the words take their own full-width row over the + and the keys (as ChatGPT's and Claude's composers do). While he
-/// dictates, the cross takes the +'s place, the sound meter the empty middle of the foot row, and the live words fade in
-/// over the field where its words stand: nothing is added or removed, so nothing shifts. Its dictation is the same run
+/// dictates, the cross replaces + and the sound meter fills the middle of the foot row. It uses the same run
 /// as every field's (`FieldDictationRun`); its keys are Kit's rule (`Composer.keys`).
 struct AskComposer<Plus: View>: View {
     let prompt: String
@@ -52,31 +51,19 @@ struct AskComposer<Plus: View>: View {
                     }
                 }
                 .padding(.vertical, Metrics.Spacing.xs)
-                // The field never leaves, so its placeholder and caret glide with the layout; the live words fade in
-                // over it in the same place.
-                ZStack(alignment: .topLeading) {
-                    TextField(prompt, text: $text, selection: $run.selection, axis: .vertical).tint(Palette.fg)
-                        .accessibilityLabel(prompt)
-                        .focused(focused)
-                        .lineLimit(isStacked ? 8 : 1)
-                        .padding(.vertical, Metrics.Spacing.xs)
-                        .frame(minHeight: Metrics.ratingMark, alignment: .center)
-                        .opacity(run.isLive ? 0 : 1)
-                        .allowsHitTesting(!isDictationShown)
-                    if run.isLive {
-                        let (head, tail) = DictatedText.parts(in: text, at: run.keptCaret)
-                        run.liveWords(head: head, tail: tail).lineLimit(8).truncationMode(.head)
-                            .padding(.vertical, Metrics.Spacing.xs)
-                            .frame(minHeight: Metrics.ratingMark, alignment: .center)
-                            .transition(.opacity)
-                    }
-                }
-                // Stacked, the words sit right on the + row: no gap of their own below.
-                .padding(.top, Metrics.Spacing.s)
-                .padding(.bottom, isStacked ? Metrics.Spacing.zero : Metrics.Spacing.s)
-                .padding(.leading, isStacked ? wordsLeadingInset : Metrics.Spacing.zero)
-                .padding(.trailing, isStacked ? Metrics.Spacing.m : Metrics.Spacing.zero)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                TextField(prompt, text: $text, selection: $run.selection, axis: .vertical).tint(Palette.fg)
+                    .accessibilityLabel(prompt)
+                    .focused(focused)
+                    .lineLimit(isStacked ? 8 : 1)
+                    .padding(.vertical, Metrics.Spacing.xs)
+                    .frame(minHeight: Metrics.ratingMark, alignment: .center)
+                    .allowsHitTesting(!isDictationShown)
+                    // Stacked, the words sit right on the + row: no gap of their own below.
+                    .padding(.top, Metrics.Spacing.s)
+                    .padding(.bottom, isStacked ? Metrics.Spacing.zero : Metrics.Spacing.s)
+                    .padding(.leading, isStacked ? wordsLeadingInset : Metrics.Spacing.zero)
+                    .padding(.trailing, isStacked ? Metrics.Spacing.m : Metrics.Spacing.zero)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 // Stop and the keys trade places as a scale and fade in the same spot, as the Back button does.
                 ZStack {
                     switch keys {
@@ -98,8 +85,10 @@ struct AskComposer<Plus: View>: View {
             .frame(minHeight: Metrics.Chat.rowFace)
             .motion(Motion.keyboard, value: isStacked)
         }
-        .dictating(
-            run, text: $text, listens: false, focused: focused, resetKey: resetKey, send: send
+        .modifier(
+            Dictating(
+                run: run, text: $text, listens: false, focused: focused, resetKey: resetKey, target: .composer,
+                send: send)
         )
         .onChange(of: focused.wrappedValue) { _, isFocused in
             Motion.animate(Motion.keyboard) { isFocusShown = isFocused }

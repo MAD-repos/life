@@ -15,13 +15,9 @@ extension ServerClient {
         /// Minutes the Pendant's audio may wait on the phone, while it records, before a notification asks him to open
         /// the app; 0 is never.
         public var openAppAfterMinutes: Int
-        /// Where a field's dictation is heard: on the Mac after each pause (the default), or instantly by ElevenLabs'
-        /// realtime Scribe as he speaks (`LiveWords`), whose token the Mac mints only then.
-        public enum DictationHeard: String, Sendable, Codable, UnknownTolerant { case mac, instant, unknown }
-        public var dictationHeard: DictationHeard
 
         private enum CodingKeys: String, CodingKey {
-            case transcription, ai, engine, openAppAfterMinutes, dictationHeard
+            case transcription, ai, engine, openAppAfterMinutes
         }
 
         public init(from decoder: any Decoder) throws {
@@ -30,7 +26,6 @@ extension ServerClient {
             ai = try values.decode(Bool.self, forKey: .ai)
             engine = try values.decodeIfPresent(Engine.self, forKey: .engine) ?? .claude
             openAppAfterMinutes = try values.decode(Int.self, forKey: .openAppAfterMinutes)
-            dictationHeard = try values.decodeIfPresent(DictationHeard.self, forKey: .dictationHeard) ?? .mac
         }
 
     }

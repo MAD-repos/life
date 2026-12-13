@@ -23,24 +23,19 @@ final class DictationCapture {
     /// closes by `opened + cap` on the monotonic clock, both taken once the microphone is allowed, before the stretch.
     private let start: CaptureInstant
     private let opened: ContinuousClock.Instant
-    /// When he pressed the microphone: the events time the opening and the first live word from it.
-    private let tapped: Date
     private let mic: MicCapture
     private var lease: AudioSessionOwner.Lease?
     private var deadline: Task<Void, Never>?
     private var closing: Task<Data, any Error>?
-    /// This run's instant dictation stream (nil when heard on the Mac), and, once closed, its words coming back.
-    private var liveRun: Int?
-    private var instantWords: Task<String?, Never>?
     /// Told once when it stopped on its own; the caller then takes the words with `finish`.
     private let ended: @MainActor () -> Void
 
     private init(
         library: LibraryStore, sync: SyncStore?, mic: MicCapture, start: CaptureInstant,
-        opened: ContinuousClock.Instant, tapped: Date, ended: @escaping @MainActor () -> Void
+        opened: ContinuousClock.Instant, ended: @escaping @MainActor () -> Void
     ) {
-        (self.library, self.sync, self.mic, self.start, self.opened, self.tapped, self.ended) =
-            (library, sync, mic, start, opened, tapped, ended)
+        (self.library, self.sync, self.mic, self.start, self.opened, self.ended) =
+            (library, sync, mic, start, opened, ended)
     }
 
     private static func ms(from start: Date, to end: Date = .now) -> Int { Int(end.timeIntervalSince(start) * 1000) }
@@ -66,46 +61,23 @@ final class DictationCapture {
         library: LibraryStore?, sync: SyncStore?, ended: @escaping @MainActor () -> Void
     ) async throws -> DictationCapture {
         let tapped = Date.now
-        // Another run's words never show in this field while it opens.
-        sync?.liveWords.clear()
         guard await AVAudioApplication.requestRecordPermission() else { throw Failure.denied }
         // Taken once he allowed it: the time the permission sheet stays up is never left out.
         let (start, opened) = (CaptureInstant(.now), ContinuousClock.now)
         guard let library else { throw Failure.noLibrary }
         try Task.checkCancellation()
-        let isInstant =
-            sync?.isPaired != false && sync?.feed.switches?.dictationHeard != .mac
-            && sync?.feed.switches?.transcription != false
-        // Start the realtime socket before local DB/audio setup so its handshake overlaps with AVAudioSession
-        // activation and AVAudioEngine startup.
-        let liveRun: Int?
-        if isInstant, let live = sync?.liveWords, let client = sync?.client {
-            live.begin { try await client.liveWordsToken() }
-            liveRun = live.run
-        } else {
-            liveRun = nil
-        }
-        let capture: DictationCapture
-        do {
-            await recover(library: library)
-            capture = DictationCapture(
-                library: library, sync: sync, mic: try MicCapture(), start: start, opened: opened, tapped: tapped,
-                ended: ended)
-            try await library.setQuiet(
-                .dictation, capture.stretch(until: start.advanced(by: DictationRecording.capMillis)), open: true)
-        } catch {
-            if let liveRun { sync?.liveWords.cancel(liveRun) }
-            throw error
-        }
+        await recover(library: library)
+        let capture = DictationCapture(
+            library: library, sync: sync, mic: try MicCapture(), start: start, opened: opened,
+            ended: ended)
+        try await library.setQuiet(
+            .dictation, capture.stretch(until: start.advanced(by: DictationRecording.capMillis)), open: true)
         do {
             try Task.checkCancellation()
             guard ContinuousClock.now < opened + cap else { throw Failure.tooLate }
             capture.lease = try AudioSessionOwner.shared.take(.recording) { [weak capture] in capture?.stopOnItsOwn() }
-            if let liveRun, let live = sync?.liveWords { capture.mic.onSamples = { live.feed($0, for: liveRun) } }
             try capture.mic.start { [weak capture] in capture?.stopOnItsOwn() }
-            capture.liveRun = liveRun
         } catch {
-            if let liveRun { sync?.liveWords.cancel(liveRun) }
             _ = try? await capture.finish()
             throw error
         }
@@ -138,7 +110,7 @@ final class DictationCapture {
                 // The stretch's write, the encoder: nothing a call explains.
                 throw Dictation.StartFailure.notStarted
             }
-            return DictationRun(level: capture.level, finish: capture.finish, heard: capture.heard)
+            return DictationRun(level: capture.level, finish: capture.finish)
         }
     }
 
@@ -157,9 +129,6 @@ final class DictationCapture {
         return try await closing.value
     }
 
-    /// Instant dictation's words, once the microphone closed; nil when heard on the Mac or the stream failed.
-    func heard() async -> String? { await instantWords?.value }
-
     /// The microphone closes itself before the field, or playback taking the session, hears of it.
     private func stopOnItsOwn() {
         guard closing == nil else { return }
@@ -172,18 +141,6 @@ final class DictationCapture {
         deadline?.cancel()
         let heard: Result<Data, any Error>
         do { heard = .success(try await mic.stop()) } catch { heard = .failure(error) }
-        // After the microphone's last samples have gone to the socket; it runs to its end even when nobody waits.
-        if let run = liveRun, let sync {
-            let tapped = tapped
-            instantWords = Task {
-                let words = await sync.liveWords.finish(run)
-                if words != nil { sync.syncLiveWords() }
-                if let shown = sync.liveWords.firstWordShown, shown.run == run {
-                    appEvent("dictation.live", ["firstWordMs": "\(Self.ms(from: tapped, to: shown.at))"])
-                }
-                return words
-            }
-        }
         lease.map(AudioSessionOwner.shared.release)
         lease = nil
         // From the monotonic clock: a wall clock set back can't make the stretch end before it starts.

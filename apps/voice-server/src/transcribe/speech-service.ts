@@ -95,8 +95,13 @@ async function post<T>(
   schema: z.ZodType<T>,
   {
     headers = {},
+    redirect,
     signal,
-  }: { headers?: Record<string, string>; signal?: AbortSignal } = {}
+  }: {
+    headers?: Record<string, string>;
+    signal?: AbortSignal;
+    redirect?: RequestRedirect;
+  } = {}
 ): Promise<{ answer: T } | Unanswered> {
   if (!switches().transcription) {
     return { error: "identity_busy", retryAfter: "3600" };
@@ -117,6 +122,7 @@ async function post<T>(
         ...headers,
       },
       method: "POST",
+      redirect,
       // A caller that left closes the connection: the service drops its work before it runs.
       signal: AbortSignal.any([
         AbortSignal.timeout(130_000),
@@ -206,3 +212,27 @@ export async function transcribeBlock(
   });
   return "answer" in said ? { heard: said.answer } : said;
 }
+
+// Composer recordings may only reach the speech helper on this computer, even on a redirect.
+export const transcribeComposer = async (
+  config: IdentityConfig,
+  ogg: Uint8Array
+): Promise<{ answer: Heard } | Unanswered> => {
+  if (
+    !(
+      speechServiceSet(config) &&
+      ["127.0.0.1", "localhost", "[::1]"].includes(
+        new URL(config.IDENTITY_URL).hostname
+      )
+    )
+  ) {
+    return {
+      error: "identity_unavailable",
+      message: "No local speech service",
+    };
+  }
+  return await post(config, "/transcribe", ogg, Heard, {
+    headers: { "X-Priority": "interactive" },
+    redirect: "error",
+  });
+};

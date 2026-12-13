@@ -1,11 +1,7 @@
 // The owner's switches for paid processing (switches.ts), set through Life's settings gate, and
 // the words he wants spelled right (vocabulary.ts).
 import { createRoute, z } from "@hono/zod-openapi";
-import {
-  dictationHearings,
-  macEngines,
-  transcriberChoices,
-} from "@voice/db/schema";
+import { macEngines, transcriberChoices } from "@voice/db/schema";
 import type { Services } from "../services";
 import {
   Keyterm,
@@ -22,13 +18,6 @@ export const SwitchesView = z
       .boolean()
       .describe(
         "Summaries and titles on the Mac, off by default. Off: they wait"
-      ),
-    dictationHeard: z
-      .enum(dictationHearings)
-      .describe(
-        "Where a field's dictation on the phone is heard: `mac` (the default), on the Mac after each " +
-          "pause; `instant`, the phone streams it to ElevenLabs' realtime Scribe as he speaks, with a " +
-          "single-use token the Mac mints only then"
       ),
     engine: z
       .enum(macEngines)

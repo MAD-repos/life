@@ -1,4 +1,12 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  test,
+} from "bun:test";
 import { createApp } from "../app";
 import { setSwitches } from "../store/switches";
 import {
@@ -38,8 +46,12 @@ beforeEach(() => {
 const LONG = 60_000;
 const servicesWith = (overrides: Record<string, string | undefined> = {}) =>
   speechServices(scribe, speech, env.db, overrides);
-const dictate = (a = createApp(servicesWith()), audio = pendantOgg(60)) =>
-  a.request("/dictation/transcript", {
+const dictate = (
+  a = createApp(servicesWith()),
+  audio = pendantOgg(60),
+  path = "/dictation/transcript"
+) =>
+  a.request(path, {
     body: audio as BodyInit,
     headers: {
       Authorization: `Bearer ${OWNER_TOKEN}`,
@@ -293,6 +305,18 @@ test("the same recording sent again, its answer lost to a stalled Mac: heard onc
   expect(sends()).toHaveLength(1);
 });
 
+test("mac-only-field-dictation: even with Scribe available the phone cannot mint a streaming token", async () => {
+  const response = await createApp(servicesWith()).request(
+    "/live-words/token",
+    {
+      headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
+      method: "POST",
+    }
+  );
+  expect(response.status).toBe(403);
+  expect(scribe.calls).toHaveLength(0);
+});
+
 test("local mode with a speech service never sends even Thai dictation to Scribe", async () => {
   speech.heard = MIXED_HEARD;
   scribe.respond = scribeThai;
@@ -305,4 +329,76 @@ test("local mode with a speech service never sends even Thai dictation to Scribe
   } finally {
     setSwitches(env.db, { transcriber: "speech" });
   }
+});
+
+const duration = 3;
+const ok = 200;
+const unavailable = 503;
+const compose = (app = createApp(servicesWith())): Promise<Response> =>
+  Promise.resolve(dictate(app, pendantOgg(duration), "/dictation/composer"));
+describe("mac-only-field-dictation", () => {
+  it.each(["en", "fr", "de", "es", "it", "pt"])(
+    "uses Parakeet alone with cloud selected (%s)",
+    async (language) => {
+      setSwitches(env.db, { transcriber: "scribe" });
+      try {
+        speech.heard = {
+          durationSeconds: 3,
+          models: {},
+          turns: [{ ...spokenTurn(0, duration, "en"), language }],
+          words: [spokenWord(0, "One"), spokenWord(1, "two.")],
+        };
+        const app = createApp(servicesWith());
+        expect(await (await compose(app)).json()).toStrictEqual({
+          text: "One two.",
+        });
+        expect(await (await compose(app)).json()).toStrictEqual({
+          text: "One two.",
+        });
+        expect(speech.blocks).toBe(1);
+        expect(scribe.calls).toHaveLength(0);
+      } finally {
+        setSwitches(env.db, { transcriber: "speech" });
+      }
+    }
+  );
+
+  const english = spokenTurn(0, 2, "en");
+  it.each([
+    { turns: [spokenTurn(0, duration, "th")] },
+    { turns: [english, spokenTurn(2, duration, "th")] },
+    { turns: [{ ...english, language: "ja" }] },
+    { turns: [{ ...english, language: "und" }] },
+    { turns: [] },
+  ])(
+    "unsupported or unidentified speech leaves the prompt unchanged %#",
+    async ({ turns }) => {
+      speech.heard = {
+        durationSeconds: 3,
+        models: {},
+        turns: [...turns],
+        words: [spokenWord(0, "unreliable")],
+      };
+      expect(await (await compose()).json()).toStrictEqual({ text: "" });
+      expect(scribe.calls).toHaveLength(0);
+    }
+  );
+});
+describe("composer isolation", () => {
+  it("never shares the paid field result", async () => {
+    const app = createApp(servicesWith(NO_SPEECH_SERVICE));
+    scribe.respond = scribeThai;
+    expect((await dictate(app, pendantOgg(duration))).status).toBe(ok);
+    const calls = scribe.calls.length;
+    expect(calls).toBeGreaterThan(0);
+    expect((await compose(app)).status).toBe(unavailable);
+    expect(scribe.calls).toHaveLength(calls);
+  });
+  it("refuses a remote speech service", async () => {
+    const remote = servicesWith();
+    remote.config.IDENTITY_URL = "https://example.invalid";
+    expect((await compose(createApp(remote))).status).toBe(unavailable);
+    expect(scribe.calls).toHaveLength(0);
+    expect(speech.blocks).toBe(0);
+  });
 });
