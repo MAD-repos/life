@@ -151,6 +151,14 @@ const seedUnitsAndEpisodes = (): void => {
   appendJsonl(join(UNITS, `${DAY_ONE}.jsonl`), Unit, units);
   appendJsonl(join(EPISODES, `${DAY_ONE}.jsonl`), Episode, [
     makeEp({ id: "ep_000000000001", units: ["unit_000000000001"] }),
+    makeEp({
+      day: DAY_TWO,
+      end: `${DAY_TWO} 10:00`,
+      id: "ep_000000000002",
+      start: `${DAY_TWO} 09:00`,
+      title: "Wrong episode",
+      units: ["unit_000000000001"],
+    }),
   ]);
   const extracted = [
     {
@@ -198,8 +206,13 @@ const seedPrimaryObservations = (path: string): void => {
     makeObs({
       id: "obs_000000000002",
       sourceRef: "msg:whatsapp|m2",
-      speaker: "unknown:agent-report",
+      speaker: "agent:nightly-helper",
       text: "Agent note",
+    }),
+    makeObs({
+      id: "obs_000000000003",
+      sourceRef: "msg:whatsapp|m3",
+      text: "Deleted studio task",
     }),
     makeObs({
       id: "obs_000000000010",
@@ -259,6 +272,43 @@ const seedObservations = (): void => {
   ]);
 };
 
+const seedCorrections = (): void => {
+  appendJsonl(CORRECTIONS, Correction, [
+    {
+      at: `${DAY_TWO}T18:00:00.000Z`,
+      kind: "wrong",
+      note: "Wrong parking note and episode",
+      observations: ["obs_000000000021", "ep_000000000002"],
+      schemaVersion: 1,
+    },
+    {
+      at: `${DAY_TWO}T18:02:00.000Z`,
+      cuts: [],
+      kind: "deleted",
+      oldHashes: [],
+      refs: ["obs_000000000003"],
+      said: "remove synthetic task",
+      schemaVersion: 1,
+      shown: [],
+      withSources: false,
+    },
+    {
+      at: `${DAY_TWO}T18:05:00.000Z`,
+      kind: "outdated",
+      note: "Already signed",
+      observations: ["obs_000000000030"],
+      schemaVersion: 1,
+    },
+    {
+      at: `${DAY_TWO}T18:10:00.000Z`,
+      kind: "matter-reopened",
+      note: "Still waiting",
+      schemaVersion: 1,
+      steps: ["obs_000000000031"],
+    },
+  ]);
+};
+
 const seedSupersessionsAndCorrections = (): void => {
   appendJsonl(SUPERSESSIONS, Supersession, [
     {
@@ -298,29 +348,7 @@ const seedSupersessionsAndCorrections = (): void => {
       why: "Hidden replacement",
     },
   ]);
-  appendJsonl(CORRECTIONS, Correction, [
-    {
-      at: `${DAY_TWO}T18:00:00.000Z`,
-      kind: "wrong",
-      note: "Wrong parking note",
-      observations: ["obs_000000000021"],
-      schemaVersion: 1,
-    },
-    {
-      at: `${DAY_TWO}T18:05:00.000Z`,
-      kind: "outdated",
-      note: "Already signed",
-      observations: ["obs_000000000030"],
-      schemaVersion: 1,
-    },
-    {
-      at: `${DAY_TWO}T18:10:00.000Z`,
-      kind: "matter-reopened",
-      note: "Still waiting",
-      schemaVersion: 1,
-      steps: ["obs_000000000031"],
-    },
-  ]);
+  seedCorrections();
 };
 const seedLedger = (): void => {
   appendJsonl(LEDGER, LedgerEntry, [
@@ -409,6 +437,41 @@ const seedMatters = (): string[] => {
   return seeds.map((s) => s.id);
 };
 
+const paritySnapshotOf = (
+  indexedBook: Awaited<ReturnType<typeof readMatterBook>>,
+  full: Awaited<ReturnType<typeof readMatterBookAndRecords>>,
+  threadBooks: readonly { full: unknown; thread: unknown }[]
+): Record<string, unknown> => {
+  const byId = new Map(indexedBook.map((m) => [m.id, m]));
+  const studio = byId.get("matter_00000000a001");
+  const studioRefs = studio?.steps.map((s) => s.ref) ?? [];
+  const agentEnding = studio?.steps.find(
+    (s) => s.ref === "obs_000000000002"
+  )?.ending;
+  return {
+    agentReportEndingWhy:
+      agentEnding?.by === "record" ? agentEnding.why : undefined,
+    bookMatchesFull: indexedBook,
+    bookMatchesLive: indexedBook,
+    hasDeletedObs: studioRefs.includes("obs_000000000003"),
+    hasLiveEp: studioRefs.includes("ep_000000000001"),
+    hasUncitedOwnerStep: full.ownerSteps.some(
+      (s) => s.id === "obs_000000000099"
+    ),
+    hasWrongEp: studioRefs.includes("ep_000000000002"),
+    parkingEndingAt: byId
+      .get("matter_00000000a003")
+      ?.steps.find((s) => s.ref === "obs_000000000020")?.ending?.at,
+    plumberEndingAt: byId
+      .get("matter_00000000a002")
+      ?.steps.find((s) => s.ref === "obs_000000000010")?.ending?.at,
+    plumberStepRefs: byId.get("matter_00000000a002")?.steps.map((s) => s.ref),
+    threadBooksMatch: threadBooks.every(
+      (t) => JSON.stringify(t.thread) === JSON.stringify(t.full)
+    ),
+  };
+};
+
 describe("matters-indexed-book-parity", () => {
   it("matches full readMatterRecords projection and thread reads across supersession, hidden replacements, succession, corrections and preserves uncited ownerSteps", async () => {
     await clearMemory();
@@ -426,26 +489,14 @@ describe("matters-indexed-book-parity", () => {
         thread: (await readThreadBook(id, people, TODAY))?.book,
       }))
     );
-    const plumber = indexedBook.find((m) => m.id === "matter_00000000a002");
-    const parking = indexedBook.find((m) => m.id === "matter_00000000a003");
-    expect({
-      bookMatchesFull: indexedBook,
-      bookMatchesLive: indexedBook,
-      hasUncitedOwnerStep: full.ownerSteps.some(
-        (s) => s.id === "obs_000000000099"
-      ),
-      parkingEndingAt: parking?.steps.find((s) => s.ref === "obs_000000000020")
-        ?.ending?.at,
-      plumberEndingAt: plumber?.steps.find((s) => s.ref === "obs_000000000010")
-        ?.ending?.at,
-      plumberStepRefs: plumber?.steps.map((s) => s.ref),
-      threadBooksMatch: threadBooks.every(
-        (t) => JSON.stringify(t.thread) === JSON.stringify(t.full)
-      ),
-    }).toStrictEqual({
+    expect(paritySnapshotOf(indexedBook, full, threadBooks)).toStrictEqual({
+      agentReportEndingWhy: "His agents' report: never a step he owes.",
       bookMatchesFull: full.book,
       bookMatchesLive: liveMatterBook(records, TODAY),
+      hasDeletedObs: false,
+      hasLiveEp: true,
       hasUncitedOwnerStep: true,
+      hasWrongEp: false,
       parkingEndingAt: `${DAY_TWO}T17:00:00.000Z`,
       plumberEndingAt: `${DAY_TWO}T11:30:00.000Z`,
       plumberStepRefs: ["obs_000000000010"],
