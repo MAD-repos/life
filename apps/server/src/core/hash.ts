@@ -1,13 +1,20 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { clock, isMeasuredCopy } from "./clock";
 
 /** The first `n` hex of a hash of `s`: how ids and content hashes are made. */
-export const digest = (algo: string, s: string | Buffer, n: number) =>
+export const digest = (algo: string, s: string | Uint8Array, n: number) =>
   createHash(algo).update(s).digest("hex").slice(0, n);
+
+/** SHA-256 hex shared by Life's host and the voice server's token authentication. */
+export const sha256Hex = (data: string | ArrayBuffer | Uint8Array) =>
+  sha256Hasher().update(data).digest("hex");
+
+/** The one streaming SHA-256 constructor; multipart callers keep their existing byte order. */
+export const sha256Hasher = () => new Bun.CryptoHasher("sha256");
 
 /** A file's sha256, read as a stream. */
 export async function sha256Of(path: string) {
-  const hasher = new Bun.CryptoHasher("sha256");
+  const hasher = sha256Hasher();
   for await (const chunk of Bun.file(path).stream()) {
     hasher.update(chunk);
   }
@@ -30,4 +37,13 @@ export function newId(prefix: string) {
       )
     : randomBytes(6).toString("hex");
   return `${prefix}_${hex}`;
+}
+
+/** Constant-time byte equality, never for an empty secret. */
+export function sameSecret(
+  given: string | Uint8Array,
+  want: string | Uint8Array
+) {
+  const [x, y] = [Buffer.from(given), Buffer.from(want)];
+  return y.length > 0 && x.length === y.length && timingSafeEqual(x, y);
 }

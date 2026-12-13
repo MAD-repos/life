@@ -1,23 +1,21 @@
 import { daysBefore } from "../core/clock";
-import { DAYS, gather } from "./gather";
+import { readPeople } from "./people/read-people";
+import { reindex } from "./search/index-writer";
+import { dayNow, localDate, wall } from "./time/zone-store";
+import {
+  contiguousDayWindows,
+  isDay,
+  monthsOf,
+  unitDays,
+} from "./time/zone-time";
+import { DAYS, gather } from "./units/gather";
 import {
   prepareHistoricalZones,
   readHistoricalZones,
-} from "./historical-zones";
-import { reindex } from "./index-writer";
-import { preparePassages } from "./passages";
-import { earliestOf, readySources } from "./sources";
-import { publishUnits } from "./unit-writer";
-import { readPeople } from "./who";
-import {
-  dayNow,
-  isDay,
-  localDate,
-  monthsOf,
-  unitDays,
-  type Window,
-  wall,
-} from "./zones";
+} from "./units/historical-zones";
+import { preparePassages } from "./units/passage-writer";
+import { earliestOf, readySources } from "./units/sources";
+import { publishUnits } from "./units/unit-writer";
 
 /** A requested historical range ends before the nightly's seven local days. */
 export function historicalWindow(
@@ -95,15 +93,9 @@ export async function collectHistorical(
       }
       // A deferred day (a quarter-hour photo, a travel day) gets no units; it is never replaced by a guess.
       const deferred = new Set(zones.deferred);
-      const ranges: Window[] = [];
-      for (const day of unitDays(month).filter((d) => !deferred.has(d))) {
-        const last = ranges.at(-1);
-        if (last && daysBefore(day, 1) === last.to) {
-          last.to = day;
-        } else {
-          ranges.push({ from: day, to: day });
-        }
-      }
+      const ranges = contiguousDayWindows(
+        unitDays(month).filter((d) => !deferred.has(d))
+      );
       const publications = ranges.map((range) => {
         const collected = {
           ...evidence,

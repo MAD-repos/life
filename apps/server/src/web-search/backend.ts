@@ -1,4 +1,5 @@
-import type { WebSearchProviderName } from "../core/names";
+import { envSecret } from "../core/env-secret";
+import type { WebSearchProviderName } from "../core/web-search-provider";
 import { brave } from "./brave";
 import type { Searched, WebResult, WebSearchProvider } from "./contract";
 import { perplexitySearch } from "./perplexity-search";
@@ -8,7 +9,7 @@ import { tavily } from "./tavily";
 
 // The web search providers by name, and his chain over them: the one way Life searches the web.
 
-/** Every provider, by the name his `desk.webSearch` gives it: a new one is its file and its line here. */
+/** Every provider, by the name his `agentService.webSearch` gives it: a new one is its file and its line here. */
 const WEB_SEARCH_PROVIDERS: Record<WebSearchProviderName, WebSearchProvider> = {
   brave,
   "perplexity-search": perplexitySearch,
@@ -19,9 +20,9 @@ const WEB_SEARCH_PROVIDERS: Record<WebSearchProviderName, WebSearchProvider> = {
 
 /** The providers of `order` whose key is in this environment: the ones a search can ask. */
 export const searchableOf = (order: WebSearchProviderName[]) =>
-  order.filter((n) => process.env[WEB_SEARCH_PROVIDERS[n].keyEnv]);
+  order.filter((n) => Boolean(envSecret(WEB_SEARCH_PROVIDERS[n].keyEnv)));
 
-/** The chain when his `desk.webSearch` names none (the owner's word of 22 Nov 2026). */
+/** The chain when his `agentService.webSearch` names none (the owner's word of 22 Nov 2026). */
 export const WEB_SEARCH_CHAIN: WebSearchProviderName[] = [
   "tavily",
   "serper",
@@ -55,7 +56,7 @@ export async function webSearch(
   const whys: string[] = [];
   for (const provider of order) {
     const p = WEB_SEARCH_PROVIDERS[provider];
-    const key = process.env[p.keyEnv];
+    const key = envSecret(p.keyEnv);
     if (!key) {
       whys.push(`${provider}: no ${p.keyEnv}`);
       continue;

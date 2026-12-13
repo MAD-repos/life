@@ -1,5 +1,5 @@
-import { resolveTxt } from "node:dns/promises";
-import { DOMAIN } from "./names";
+import { resolveTxt as resolveTxtByDns } from "node:dns/promises";
+import { DOMAIN, isNameShape } from "./names";
 
 // The relay's DNS: one CAA record per name, so only the Mac's own ACME account can get a certificate for it, over
 // HTTP-01 (RFC 8657), beside a copy of the wildcard's A and AAAA records (a name with a record of its own no longer
@@ -26,9 +26,15 @@ const ACCOUNT_URI =
 export const isAccountUri = (uri: string) => ACCOUNT_URI.test(uri);
 
 const PORKBUN = "https://api.porkbun.com/api/json/v3/dns";
+/** A domain's TXT lookup gives up after this: a slow DNS server only ever holds its own Mac's ask. */
+const TXT_WAIT_MS = 5000;
 
 /** Porkbun's DNS API v3 for `DOMAIN`, with the relay's key pair. */
-export function porkbunDns(apikey: string, secretapikey: string): Dns {
+export function porkbunDns(
+  apikey: string,
+  secretapikey: string,
+  { resolveTxt = resolveTxtByDns, txtWaitMs = TXT_WAIT_MS } = {}
+): Dns {
   const call = async (path: string, body: Record<string, string> = {}) => {
     const answer = await fetch(`${PORKBUN}/${path}`, {
       body: JSON.stringify({ apikey, secretapikey, ...body }),
@@ -49,6 +55,9 @@ export function porkbunDns(apikey: string, secretapikey: string): Dns {
     // The new record first, then the name's others: never a moment with no record of its own, when the zone's
     // (Let's Encrypt, any account) would apply. A failed create leaves the old record as it was.
     async setNameRecords(name, record) {
+      if (!isNameShape(name)) {
+        throw new Error(`invalid name for DNS record: "${name}"`);
+      }
       const before =
         (await call(`retrieveByNameType/${DOMAIN}/CAA/${name}`)).records ?? [];
       // A retry after a failed delete finds its record already there: no second create.
@@ -98,6 +107,13 @@ export function porkbunDns(apikey: string, secretapikey: string): Dns {
       }
     },
     txt: async (host) =>
-      (await resolveTxt(host).catch(() => [])).map((parts) => parts.join("")),
+      (
+        await Promise.race([
+          resolveTxt(host),
+          new Promise<never>((_, reject) =>
+            setTimeout(reject, txtWaitMs).unref()
+          ),
+        ]).catch(() => [])
+      ).map((parts) => parts.join("")),
   };
 }

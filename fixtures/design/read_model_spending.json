@@ -1,0 +1,370 @@
+{
+  "month": {
+    "amount": 8.96,
+    "basis": "meteredUsageCost",
+    "currency": "USD"
+  },
+  "today": {
+    "amount": 0.42,
+    "basis": "meteredUsageCost",
+    "currency": "USD"
+  },
+  "days": [
+    {
+      "day": "2026-11-01",
+      "meteredUsageCost": {
+        "amount": 0.31,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      }
+    },
+    {
+      "day": "2026-11-02",
+      "meteredUsageCost": {
+        "amount": 0.44,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      }
+    },
+    {
+      "day": "2026-11-03",
+      "meteredUsageCost": {
+        "amount": 0.28,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      }
+    },
+    {
+      "day": "2026-11-04",
+      "meteredUsageCost": {
+        "amount": 0.52,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      }
+    },
+    {
+      "day": "2026-11-05",
+      "meteredUsageCost": {
+        "amount": 0.39,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      }
+    },
+    {
+      "day": "2026-11-06",
+      "meteredUsageCost": {
+        "amount": 0.61,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      }
+    },
+    {
+      "day": "2026-11-07",
+      "meteredUsageCost": {
+        "amount": 0.35,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      }
+    },
+    {
+      "day": "2026-11-08",
+      "meteredUsageCost": {
+        "amount": 0.29,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      }
+    },
+    {
+      "day": "2026-11-09",
+      "meteredUsageCost": {
+        "amount": 0.47,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      }
+    },
+    {
+      "day": "2026-11-10",
+      "meteredUsageCost": {
+        "amount": 0.83,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      }
+    },
+    {
+      "day": "2026-11-11",
+      "meteredUsageCost": {
+        "amount": 0.41,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      }
+    },
+    {
+      "day": "2026-11-12",
+      "meteredUsageCost": {
+        "amount": 0.38,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      }
+    },
+    {
+      "day": "2026-11-13",
+      "meteredUsageCost": {
+        "amount": 0.33,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      }
+    },
+    {
+      "day": "2026-11-14",
+      "meteredUsageCost": {
+        "amount": 0.56,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      }
+    },
+    {
+      "day": "2026-11-15",
+      "meteredUsageCost": {
+        "amount": 0.44,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      }
+    },
+    {
+      "day": "2026-11-16",
+      "meteredUsageCost": {
+        "amount": 0.37,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      }
+    },
+    {
+      "day": "2026-11-17",
+      "meteredUsageCost": {
+        "amount": 0.49,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      }
+    },
+    {
+      "day": "2026-11-18",
+      "meteredUsageCost": {
+        "amount": 0.36,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      }
+    },
+    {
+      "day": "2026-11-19",
+      "meteredUsageCost": {
+        "amount": 0.4,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      }
+    },
+    {
+      "day": "2026-11-20",
+      "meteredUsageCost": {
+        "amount": 0.31,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      }
+    },
+    {
+      "day": "2026-11-21",
+      "meteredUsageCost": {
+        "amount": 0.42,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      }
+    }
+  ],
+  "byProvider": [
+    {
+      "provider": "openrouter",
+      "meteredUsageCost": {
+        "amount": 4.04,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      },
+      "tokens": 9200000,
+      "hasCompleteCostData": true
+    },
+    {
+      "provider": "allmodels",
+      "meteredUsageCost": {
+        "amount": 2.04,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      },
+      "tokens": 3100000,
+      "hasCompleteCostData": true
+    },
+    {
+      "provider": "elevenlabs",
+      "meteredUsageCost": {
+        "amount": 1.42,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      },
+      "hasCompleteCostData": true
+    },
+    {
+      "provider": "describer",
+      "meteredUsageCost": {
+        "amount": 0,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      },
+      "hasCompleteCostData": true
+    },
+    {
+      "provider": "apple",
+      "meteredUsageCost": {
+        "amount": 0,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      },
+      "hasCompleteCostData": true
+    },
+    {
+      "provider": "claude",
+      "estimatedListPriceCost": {
+        "amount": 61,
+        "basis": "estimatedListPriceCost",
+        "currency": "USD"
+      },
+      "tokens": 4100000,
+      "hasCompleteCostData": true
+    },
+    {
+      "provider": "codex",
+      "estimatedListPriceCost": {
+        "amount": 17,
+        "basis": "estimatedListPriceCost",
+        "currency": "USD"
+      },
+      "tokens": 1300000,
+      "hasCompleteCostData": true
+    },
+    {
+      "provider": "apify",
+      "meteredUsageCost": {
+        "amount": 0.86,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      },
+      "hasCompleteCostData": true
+    },
+    {
+      "provider": "web_search",
+      "meteredUsageCost": {
+        "amount": 0.6,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      },
+      "hasCompleteCostData": true
+    }
+  ],
+  "byKind": [
+    {
+      "kind": "night",
+      "meteredUsageCost": {
+        "amount": 4.61,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      },
+      "tokens": 10400000
+    },
+    {
+      "kind": "daytime",
+      "meteredUsageCost": {
+        "amount": 1.47,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      },
+      "tokens": 1900000
+    },
+    {
+      "kind": "agents",
+      "tokens": 5400000,
+      "estimatedListPriceCost": {
+        "amount": 78,
+        "basis": "estimatedListPriceCost",
+        "currency": "USD"
+      }
+    },
+    {
+      "kind": "voice",
+      "meteredUsageCost": {
+        "amount": 1.42,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      }
+    },
+    {
+      "kind": "web_search",
+      "meteredUsageCost": {
+        "amount": 0.6,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      }
+    },
+    {
+      "kind": "apify",
+      "meteredUsageCost": {
+        "amount": 0.86,
+        "basis": "meteredUsageCost",
+        "currency": "USD"
+      }
+    }
+  ],
+  "unsettled": 0,
+  "topMatters": [
+    {
+      "matter": "Kitchen quote, Halden house",
+      "id": "matter_000000000001",
+      "estimatedListPriceCost": {
+        "amount": 19,
+        "basis": "estimatedListPriceCost",
+        "currency": "USD"
+      },
+      "hasCompleteCostData": true,
+      "tokens": 1400000
+    },
+    {
+      "matter": "Table for Mum's 60th",
+      "id": "matter_000000000002",
+      "estimatedListPriceCost": {
+        "amount": 12,
+        "basis": "estimatedListPriceCost",
+        "currency": "USD"
+      },
+      "hasCompleteCostData": true,
+      "tokens": 900000
+    },
+    {
+      "matter": "Passport renewal",
+      "id": "matter_000000000004",
+      "estimatedListPriceCost": {
+        "amount": 9,
+        "basis": "estimatedListPriceCost",
+        "currency": "USD"
+      },
+      "hasCompleteCostData": true,
+      "tokens": 900000
+    },
+    {
+      "matter": "Bookshelf delivery",
+      "id": "matter_000000000003",
+      "estimatedListPriceCost": {
+        "amount": 3,
+        "basis": "estimatedListPriceCost",
+        "currency": "USD"
+      },
+      "hasCompleteCostData": true,
+      "tokens": 200000
+    }
+  ],
+  "observedAt": "2026-11-21T10:00:00.000Z"
+}

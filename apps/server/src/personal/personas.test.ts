@@ -1,13 +1,29 @@
-import { expect, test } from "bun:test";
-import { rmSync } from "node:fs";
-import { DAY } from "../core/clock";
-import { exchangeCountsOf, pairCountsOf } from "../memory/exchange-counts";
-import { personaPath } from "../memory/memory-files";
-import type { Truth } from "../memory/read-truth";
-import { inputsOf, isDue } from "../memory/run";
+import { describe, expect, it, spyOn, test } from "bun:test";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { dirname } from "node:path";
+import { clock, DAY } from "../core/clock";
+import { setSettings, settings } from "../core/settings";
+import type { Truth } from "../memory/identity/read-truth";
+import { OWNER } from "../memory/identity/read-truth";
+// biome-ignore lint/performance/noNamespaceImport: test spies on indexed voice reader
+import * as memoryReads from "../memory/index/memory-reads";
+// biome-ignore lint/performance/noNamespaceImport: test spies on pagedNow
+import * as closeness from "../memory/people/closeness";
+import {
+  exchangeCountsOf,
+  pairCountsOf,
+} from "../memory/people/exchange-counts";
+// biome-ignore lint/performance/noNamespaceImport: test spies on readPeople
+import * as readPeopleModule from "../memory/people/read-people";
+import { inputsOf, isDue } from "../memory/runs/run";
+// biome-ignore lint/performance/noNamespaceImport: test spies on OWN_WRITING table
+import * as sources from "../memory/units/sources";
+import type { AskOnceOptions } from "../models/model-call";
 import type { SourceEvent } from "../records/source";
 import type { Unit } from "../records/unit";
 import { apply } from "../sources/voice-server/voice-server-feed";
+import { periodWorld } from "../test-data/period-world";
 import { unit as unitFixture } from "../test-data/record-fixtures";
 import {
   conversation,
@@ -22,14 +38,16 @@ import {
   groupDaysOf,
   personaBlock,
   personaLines,
+  personaPath,
   personaRecordingsOf,
   personaShownOf,
+  personas,
   personaWindowOf,
   readingsOf,
   readPersona,
+  readSpoken,
   sampleOf,
   shownDaysOf,
-  spokenOf,
 } from "./personas";
 
 const whoOf = (e: SourceEvent) => (e.fromMe ? "me" : "Dad");
@@ -260,6 +278,35 @@ test("a group chat-day goes to whoever wrote in it, with only his and their line
   expect(of(["person:7"])).toEqual([]);
 });
 
+describe("addons-stored-shape-unknown", () => {
+  it("a persona of an unknown version, or its own version broken, throws instead of reading as none", async () => {
+    const ref = "person:unknown-shape";
+    const write = (fields: object): Promise<number> =>
+      Bun.write(
+        personaPath(ref),
+        JSON.stringify({
+          built: "2026-11-08T00:00:00.000Z",
+          gist: "g",
+          inputs: "a",
+          lines: [],
+          madeBy: { model: "m", prompt: "p", run: "r" },
+          page: ref,
+          ...fields,
+        })
+      );
+    try {
+      await write({ schemaVersion: 2 });
+      expect(readPersona(ref)?.gist).toBe("g");
+      await write({ schemaVersion: 3 });
+      expect(() => readPersona(ref)).toThrow("an unknown stored shape");
+      await write({ schemaVersion: 2, surprise: true });
+      expect(() => readPersona(ref)).toThrow("an unknown stored shape");
+    } finally {
+      await rm(personaPath(ref), { force: true });
+    }
+  });
+});
+
 test("a persona in an older shape reads as none, so it is due at the next run (no migration)", async () => {
   const ref = "person:older-shape";
   await Bun.write(
@@ -320,7 +367,7 @@ test("an old chapter is read by its words while lifelog holds its turns, by its 
       title: "Sink",
     });
   try {
-    const { days, recorded } = await spokenOf(
+    const { days, recorded } = await readSpoken(
       personaRecordingsOf(
         [chapter("c1", "heard"), chapter("gone", "gone")],
         new Set(["unknown:Plumber"])
@@ -396,4 +443,195 @@ test("a persona's window is 3 years ending at the newest day of all four lists, 
     "2024-02-01",
   ]);
   expect(digest(later)).not.toBe(base);
+});
+
+test("personas skips OWN_WRITING and voice-unit reads when every paged person is within REBUILD_AFTER", async () => {
+  const anaRef = "person:test-ana";
+  const builtNow = clock().toISOString();
+  const writeFresh = (ref: string) => {
+    const p = personaPath(ref);
+    mkdirSync(dirname(p), { recursive: true });
+    writeFileSync(
+      p,
+      `${JSON.stringify({
+        built: builtNow,
+        gist: "Fresh persona",
+        inputs: "0000000000000001",
+        lines: [],
+        madeBy: {
+          engine: "claude",
+          model: "m",
+          prompt: "memory-persona.v3",
+          run: "r",
+        },
+        page: ref,
+        schemaVersion: 2,
+      })}\n`
+    );
+  };
+  const pagedSpy = spyOn(closeness, "pagedNow").mockResolvedValue(
+    new Set([OWNER, anaRef])
+  );
+  const voiceSpy = spyOn(memoryReads, "readVoiceUnitsForPeople");
+  const tablesSpy = spyOn(sources, "tables");
+  try {
+    writeFresh(OWNER);
+    writeFresh(anaRef);
+    const res = await personas();
+    expect(res.written).toBe(0);
+    expect(voiceSpy).not.toHaveBeenCalled();
+    expect(tablesSpy).not.toHaveBeenCalled();
+  } finally {
+    pagedSpy.mockRestore();
+    voiceSpy.mockRestore();
+    tablesSpy.mockRestore();
+    rmSync(personaPath(OWNER), { force: true });
+    rmSync(personaPath(anaRef), { force: true });
+  }
+});
+
+test("personas-due-same-with-cursor: each night the people asked through the cursor are those a cold read of every month asks", async () => {
+  const ana = "person:test-pa";
+  const bo = "person:test-pb";
+  const real = await readPeopleModule.readPeople();
+  const people = {
+    ...real,
+    nameOf: (r: string) =>
+      ({ [ana]: "Test Pa", [bo]: "Test Pb" })[r] ?? real.nameOf(r),
+    resolve: (s: string) => ({ "+1": ana, "+2": bo })[s] ?? real.resolve(s),
+  } as typeof real;
+  const peopleSpy = spyOn(readPeopleModule, "readPeople").mockResolvedValue(
+    people
+  );
+  const pagedSpy = spyOn(closeness, "pagedNow").mockResolvedValue(
+    new Set([OWNER, ana, bo])
+  );
+  const voiceSpy = spyOn(
+    memoryReads,
+    "readVoiceUnitsForPeople"
+  ).mockReturnValue([]);
+  const models = await import("../models/llm");
+  let isWriting = false;
+  const asked: string[] = [];
+  const textCalls: { askOnce: (opts: AskOnceOptions) => Promise<unknown> } =
+    models;
+  const askSpy = spyOn(textCalls, "askOnce").mockImplementation((opts) => {
+    const input = opts.input as { days: { lines: string[] }[]; person: string };
+    asked.push(input.person);
+    const text = input.days[0]?.lines[0]?.split(": ").slice(1).join(": ") ?? "";
+    return Promise.resolve(
+      isWriting
+        ? {
+            gist: "Kind.",
+            lines: [
+              { facet: "pattern", quotes: [text], text: "Writes often." },
+            ],
+          }
+        : {}
+    );
+  });
+  const was = settings().personal;
+  const warm = periodWorld();
+  const chat = (who: string, day: string, n: number) =>
+    msg(day, n, n % 2 === 0, `${who} ${day} ${n}`, {
+      chat: who,
+      id: `${who}:${day}:${n}`,
+      sender: n % 2 === 0 ? "me" : who,
+    });
+  let events = [
+    chat("+1", "2026-08-01", 0),
+    chat("+1", "2026-08-01", 1),
+    chat("+2", "2026-08-02", 0),
+    chat("+2", "2026-08-02", 1),
+  ];
+  // Him not eligible: his persona is fresh.
+  const writeOwner = () => {
+    mkdirSync(dirname(personaPath(OWNER)), { recursive: true });
+    writeFileSync(
+      personaPath(OWNER),
+      `${JSON.stringify({ built: clock().toISOString(), gist: "g", inputs: "x", lines: [], madeBy: { engine: "claude", model: "m", prompt: "memory-persona.v3", run: "r" }, page: OWNER, schemaVersion: 2 })}\n`
+    );
+  };
+  const night = async () => {
+    // The cold twin first, writing nothing (its replies are refused): what a read of every month makes due.
+    const cold = periodWorld();
+    cold.set(events);
+    isWriting = false;
+    asked.length = 0;
+    await personas({}, cold.deps);
+    const coldAsked = [...asked].sort();
+    warm.set(events);
+    isWriting = true;
+    asked.length = 0;
+    await personas({}, warm.deps);
+    expect([...asked].sort()).toEqual(coldAsked);
+    return coldAsked;
+  };
+  const age = (ref: string, inputs?: string) => {
+    const p = readPersona(ref);
+    if (p) {
+      writeFileSync(
+        personaPath(ref),
+        `${JSON.stringify({ ...p, built: new Date(clock().getTime() - 8 * DAY).toISOString(), ...(inputs && { inputs }) })}\n`
+      );
+    }
+  };
+  const movedWhileWaiting = async (): Promise<void> => {
+    // addons-persona-moved-while-waiting: Pa's new line lands while only Pb is eligible; the cursor moves past it, and
+    // Pa is still read once a week old.
+    events = [...events, chat("+1", "2026-10-01", 3)];
+    age(bo);
+    expect(await night()).toStrictEqual([]);
+    age(ana);
+    expect(await night()).toStrictEqual(["Test Pa"]);
+  };
+  const ownerWeekly = async (): Promise<void> => {
+    // addons-persona-owner-weekly: his persona a week old with nothing new is read whole once, then not every night.
+    age(OWNER);
+    expect(await night()).toStrictEqual([OWNER]);
+    age(OWNER);
+    expect(await night()).toStrictEqual([]);
+    const tablesSpy = spyOn(sources, "tables");
+    try {
+      await personas({}, warm.deps);
+      expect(tablesSpy).not.toHaveBeenCalled();
+    } finally {
+      tablesSpy.mockRestore();
+    }
+  };
+  // His persona gone: read again now, though he was read in full within the week.
+  const ownerGone = async (): Promise<void> => {
+    await rm(personaPath(OWNER));
+    expect(await night()).toStrictEqual([OWNER]);
+  };
+  try {
+    setSettings({ personal: { personas: {} } });
+    writeOwner();
+    expect(await night()).toEqual(["Test Pa", "Test Pb"]);
+    // Nothing moved, a week passed (REBUILD_AFTER): no one is due, the quiet ones read nothing again.
+    age(ana);
+    age(bo);
+    expect(await night()).toEqual([]);
+    // A new line with Pa; a prompt bump for Pb (another prompt's inputs stored).
+    events = [...events, chat("+1", "2026-09-01", 2)];
+    age(bo, "an older prompt's");
+    expect(await night()).toEqual(["Test Pa", "Test Pb"]);
+    // Just built: within REBUILD_AFTER, a new line waits.
+    events = [...events, chat("+2", "2026-09-02", 2)];
+    expect(await night()).toEqual([]);
+    age(bo);
+    expect(await night()).toEqual(["Test Pb"]);
+    await movedWhileWaiting();
+    await ownerWeekly();
+    await ownerGone();
+  } finally {
+    setSettings({ personal: was ?? null });
+    peopleSpy.mockRestore();
+    pagedSpy.mockRestore();
+    voiceSpy.mockRestore();
+    askSpy.mockRestore();
+    for (const r of [OWNER, ana, bo]) {
+      rmSync(personaPath(r), { force: true });
+    }
+  }
 });

@@ -11,10 +11,21 @@
   <a href="SECURITY.md#what-leaves-the-mac"><img src="https://img.shields.io/badge/memory-on%20your%20computer-59636e?style=flat-square&labelColor=1f2328" alt="Memory on your computer"></a>
 </p>
 
+<!-- codebase-health:start -->
+<p align="center">
+  <a href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md"><img src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/health.svg" alt="Health"></a>
+  <a href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md#latest-matrix"><img src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/grade.svg" alt="Grade"></a>
+  <a href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md#systemic-risks"><img src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/risks.svg" alt="Risks"></a>
+  <a href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md"><img src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/audited.svg" alt="Audited"></a>
+</p>
+<!-- codebase-health:end -->
+
 <p align="center">
   <a href="#install">Install</a>
   &nbsp;·&nbsp;
   <a href="#how-it-works">How it works</a>
+  &nbsp;·&nbsp;
+  <a href="#product-map">Product map</a>
   &nbsp;·&nbsp;
   <a href="docs/README.md">Docs</a>
 </p>
@@ -117,6 +128,18 @@ Install Life from https://github.com/eric-edouard/life on this Mac, following do
 ```
 
 Then open Life on your phone, and ask it the first thing: **"What did I do this week?"**
+
+## Product map
+
+**Capture → Memory → Action.** A recording catches up after a disconnection. You check the
+original words, then turn a promise into a task.
+
+[Browse all 60 journeys in OpenSpec](openspec/README.md) or [follow an example path](openspec/paths.md).
+
+For a visual tour, open [Understand Anything](https://github.com/Egonex-AI/Understand-Anything).
+After [local analysis](openspec/README.md#explore-locally), double-click
+[product-map.command](tools/product-map.command) in Finder. Choose **Domain** for selected
+flows or **Structural → Learn → Start Tour** for the code.
 
 ## Learn more
 

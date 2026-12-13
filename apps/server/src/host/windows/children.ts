@@ -1,9 +1,11 @@
 import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { clock } from "../../core/clock";
+import { linesFrom } from "../../core/line-stream";
 import { selfCommandOf } from "../../core/paths";
 import { LOGS } from "../../core/platform";
-import { type Containment, supervisorJob } from "./job-object";
+import type { Containment } from "./job-object";
+import { supervisorJob } from "./job-object";
 
 // The Windows host's processes: its children started, stopped and read, and a page opened in his browser. Nothing of
 // setup's page here (`setup-server.ts` serves it, `supervise.ts` runs the supervisor).
@@ -32,23 +34,13 @@ export const openInBrowser = (
 ) => spawn(["explorer.exe", url]).exited;
 
 /** Lines of a stream, each handed to `onLine` as it comes: a command's output, the tray's clicks. A web stream, as
- * `Bun.spawn` gives one: the desk's own reader takes a Node stream and strips CR (`pi-connection.ts`). */
+ * `Bun.spawn` gives one: the agent service's own reader takes a Node stream and strips CR (`pi-connection.ts`). */
 export async function onLines(
   stream: ReadableStream<Uint8Array>,
   onLine: (line: string) => void
 ) {
-  const decoder = new TextDecoder();
-  let buffer = "";
-  for await (const chunk of stream) {
-    buffer += decoder.decode(chunk, { stream: true });
-    const lines = buffer.split("\n");
-    buffer = lines.pop() ?? "";
-    for (const line of lines) {
-      onLine(line);
-    }
-  }
-  if (buffer) {
-    onLine(buffer);
+  for await (const line of linesFrom(stream)) {
+    onLine(line);
   }
 }
 
@@ -153,3 +145,7 @@ export function stopChild(child: Pick<Child, "pid">) {
     windowsHide: true,
   });
 }
+
+/** Setup's address, optionally targeting one page; the local key stays in its fragment. */
+export const setupPageUrlOf = (url: string, step?: string) =>
+  step ? `${url}&step=${encodeURIComponent(step)}` : url;

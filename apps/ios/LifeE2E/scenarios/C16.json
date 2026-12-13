@@ -1,0 +1,22 @@
+{
+  "name": "Outdated while open",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/draft.json"
+      }
+    },
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/outdated.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [
+    "dec_000000000001"
+  ]
+}

@@ -9,7 +9,7 @@ budgets. On top of it come:
 - from the invariants draft: "words leave only as a card", one writer for content-free chat acts, pure-move splits
   first, the `decisions.jsonl` growth bound, the redaction exception, and the send-guard pointer fix.
 
-Paths are repo-relative. `server/` means `apps/server/src/`, `ios/` means `apps/voice/apps/ios/`. Every path below was
+Paths are repo-relative. `server/` means `apps/server/src/`, `ios/` means `apps/ios/`. Every path below was
 checked against this tree. Where `research.md` or `open-questions.md` cite pre-audit paths, the current ones are used:
 
 | Thing | Current path |
@@ -31,14 +31,17 @@ checked against this tree. Where `research.md` or `open-questions.md` cite pre-a
 3. **Life-only state never reaches a network.** Mute, pin, archive, marked unread, read in Life, hidden ("delete for
    me") and notify levels are labelled "Only in Life".
 
-The memory pipeline (`SourceEvent`, units, extraction) is **not changed** by this feature, with one forward-only
-exception in PR B: `isLifeOutput` also drops iMessage automation's test rows, by the ids the test recorded (§5.7),
-and `readImessage` marks tapback rows with a new optional `SourceEvent.isReaction`, from the one tapback predicate,
-without changing their text or units (§5.1). Nothing is re-processed.
-This holds by construction: no new row of any kind enters an archive's `messages` table (chat reactions and bridged
-stickers have their own tables, §3.2), so `LATEST_VERSIONS`, `readBridged`, `readArchived` and `incomingArchived` read
-exactly what they read today, and PR A proves it by diffing `read` and `incoming` output on a copy before and after
-its backfills (`memory-reads-unchanged`, §12).
+**Reaction memory (owner, 10 Dec 2026).** “All reactions should be part of memory, they're like messages.”
+This supersedes the earlier exclusions in §1.2, §3.3 and §5.1. Sources emit active reactions as
+`SourceEvent {isReaction: true, reaction: {key, onId?, onText?, onSender?}}`; units own the one line: who reacted, the emoji, the target author,
+and a short quote of its target. Removals produce no line. Target deletions and cuts scrub that quote through `onId`.
+Reactions never enter an archive's `messages`, wake an agent as `message.received`, count as "wrote since", or enter
+style samples and cards' recent-message previews. Stickers stay in Messaging. `memory-reads-unchanged` pins unchanged
+messages and incoming events while `readBridged` includes active reactions.
+
+This is prospective: no migration, prompt-version bump or historical backfill. The nightly's normal seven-day window
+naturally rebuilds recent days. Episodes and extraction are measured before and after on two or three days of a data
+copy, never the live memory. iMessage automation's test rows stay excluded.
 
 **One id rule** (pinned by `chat-ids-are-read-refs`): a chat message's id is `messageRefOf(source, <the id `read`
 gives>)` (`memory/deletions.ts:164`), so deletions, cards' `onMessage`/`seenUpTo`, `read_chats`, deep links and
@@ -46,7 +49,7 @@ gives>)` (`memory/deletions.ts:164`), so deletions, cards' `onMessage`/`seenUpTo
 
 | Source | The id `read` gives | Chat message id |
 |---|---|---|
-| Bridged | `archivedMessageId(source, chat, m.id)` = `<source>:<room>/<stream number>` (`sources/archived.ts:195`; `m.id` is the stream ordering, `sources/bridged.ts:178`) | `msg:line\|line:!abc:life.local/48211` |
+| Bridged | `archivedMessageId(source, chat, m.id)` = `<source>:<room>/<stream number>` (`sources/archive/archived.ts:195`; `m.id` is the stream ordering, `sources/bridges/bridged.ts:178`) | `msg:line\|line:!abc:life.local/48211` |
 | WhatsApp | `archivedMessageId("whatsapp", chat, stanza)` | `msg:whatsapp\|whatsapp:33600000000@s.whatsapp.net/3EB0A1` |
 | iMessage | `messageIdOf` = `imessage:<guid>` | `msg:imessage\|imessage:<guid>` |
 
@@ -84,7 +87,7 @@ shape from its own row: `<source>:<room>/<stream number of the sticker event>`, 
 | D20 | Notifications per platform, chat and person; "Draft for X is ready: <draft>"; the tap opens that chat with the draft and a loading state, never the last screen | §8, §9.1 | B, D |
 | D21 | New archive tables (reactions, replies, read state, stickers, typing): yes | §3.1. Reactions and details are built. Read state and typing need no history, so they are read live and those tables are not built (the yes stays unspent). WhatsApp reactions change in place in ChatStorage, so they are read live too, as iMessage tapbacks are (§3.2) | A |
 | D22 | What he types is his own card, Send is his answer; it replaces an agent's open draft | §5.1 typed card (asked only from his app's token), owner preemption at his Send for cards carrying new words (reactions and edits never contest) | B |
-| D23 | Face ID on send: a user preference | §5.1, §8.3: the one existing switch `face_id_before_send` (on/off) stays; D makes the app ask it at every Send-like tap, the inbox's included | D |
+| D23 | Superseded 9 Dec: no Face ID on send | §5.1, §8.3: the one existing switch `face_id_before_send` (on/off) stays; D makes the app ask it at every Send-like tap, the inbox's included | D |
 | D24 | Several messages in a row send as he goes | §5.1 typed cards in a row: his own typed cards never block each other's ask, one send per chat at a time, own sends exempt by id; the phone answers N+1 after N's `sent` | B, D |
 | D25 | Drafts: no monthly cap; only when contextually needed | §7.1 triggers, §7.4 cost | B |
 | D26 | Translating his text through his provider: OK; prefer on-device | §6.3 | B, D |
@@ -126,7 +129,7 @@ Open-questions defaults taken (`open-questions.md` §3):
 | A stored chat-list table, and read-state and typing tables | A cache and live reads are enough (§3.5) |
 | A phone-side disk cache of message text | Nothing of his at rest on the phone |
 | Polls and locations beyond their text line | |
-| Changing what memory reads (iMessage tapbacks stay as today's lines in units) | Would re-cut units: "Ask first" re-processing. A debt issue is filed (§3.3) |
+| Historical reaction backfill | Not requested; reaction memory follows the normal seven-day window (§1.2, owner decision of 10 Dec) |
 
 ---
 
@@ -147,8 +150,8 @@ These words are already taken, so the new names avoid them:
 | Word | Line | PR |
 |---|---|---|
 | Messaging | The phone's second tab: his chats on every source that offers messaging reads, newest first, each opening its chat page. Not his inbox (his asks), not mail, not Ask Life. | C |
-| messaging reads | A chat source's descriptor capability `messaging` (`sources/contract.ts`): chat list, page, read state, changes. Code asks for the capability, never the source's name. Not a listened source (below). | A |
-| calls with | A descriptor capability `callsWith` (`sources/contract.ts`): a source with calls but no messaging reads (Phone & FaceTime) gives its calls with given contact keys, which merge into the 1:1 chat page of the same contact key (§3.3). Code asks for the capability, never the source's name. | A |
+| messaging reads | A chat source's descriptor capability `messaging` (`sources/shared/contract.ts`): chat list, page, read state, changes. Code asks for the capability, never the source's name. Not a listened source (below). | A |
+| calls with | A descriptor capability `callsWith` (`sources/shared/contract.ts`): a source with calls but no messaging reads (Phone & FaceTime) gives its calls with given contact keys, which merge into the 1:1 chat page of the same contact key (§3.3). Code asks for the capability, never the source's name. | A |
 | listened source | A chat or mail source whose new messages reach agents as `message.received` (`ListenedSource`, `listenedSources()`, `events/events.ts`). Renamed in A from `Messaging`/`messaging()`, which would collide with messaging reads. | A |
 | chat file token | `cf_` plus a sealed (AEAD) payload naming one message file, link-preview image or sticker, issued by a thread read and served by `/chat-files` (§4.4). Not a push id. | A |
 | chat changes | `derived/chat-changes.sqlite`: the bounded log of `chat.changed` facts, typing, receipt fingerprints, network reach and the `/sync` position, written only by `chat-sync`, read by the gateway's held poll (§4.7). | A |
@@ -213,8 +216,8 @@ At 10 years, plan for about 600k messages and 4k chats. A bench in PR A (`script
 
 | Read | p95 warm | Cold |
 |---|---|---|
-| `read_chat_list`, 50 rows | 20 ms (cache) | 250 ms |
-| `read_chat_page`, 50 messages | 15 ms | 40 ms |
+| `read_chat_list`, 50 rows | 4 ms (10 Dec 2026) | 250 ms |
+| `read_chat_page`, 50 messages | 2 ms (10 Dec 2026) | 40 ms |
 | Merged person (up to 4 chats) | 40 ms | 100 ms |
 | `search_chat_messages`, 30 hits | 50 ms | |
 | `chat.changed` latency, bridged typing or receipt | < 1 s | |
@@ -234,14 +237,14 @@ The rules kept:
 - Rows are appended, never rewritten.
 - No unique key on a field an edit changes (#1928); code dedupes against the latest row.
 - **No new row of any kind enters `messages`.** Its readers (`LATEST_VERSIONS`, `readBridged`, `readArchived`,
-  `incomingArchived`, `sources/archived.ts:232`, `:320`) have no type filter, so a new row there would reach units and
+  `incomingArchived`, `sources/archive/archived.ts:232`, `:320`) have no type filter, so a new row there would reach units and
   arrive as `message.received` (a backfilled sticker years old would wake agents and withdraw drafts through
   `withdrawDraftsAnsweredInChat`). Reactions and bridged stickers go to their own tables, read only by the chat reader.
 - **Only the archive process writes an archive.** Every copy, backfill included, runs inside `bun life archive`, which
   holds `hold("archive")` for its life (`host/archive.ts:453`). Nothing else calls a store's `copy()` (§4.7).
 
-**Matrix-shaped archives** (LINE, Instagram, Messenger, LinkedIn, Telegram): `matrixArchive` in `sources/archived.ts`,
-opened by `openBridged` in `sources/bridged.ts`. Appended to the schema:
+**Matrix-shaped archives** (LINE, Instagram, Messenger, LinkedIn, Telegram): `matrixArchive` in `sources/archive/archived.ts`,
+opened by `openBridged` in `sources/bridges/bridged.ts`. Appended to the schema:
 
 ```sql
 create index if not exists messages_by_chat_at on messages (chat, at);
@@ -297,7 +300,7 @@ reader still reads it removed. A Matrix reaction is never re-added under the sam
 (`copied`), so a crash between them repeats nothing. Tested in `bridged-details.test.ts` and `whatsapp-details.test.ts`:
 two passes over one window add no details row.
 
-Changes to the copy in `sources/bridged.ts`:
+Changes to the copy in `sources/bridges/bridged.ts`:
 
 - The copier's type filter (`bridged.ts:293`) widens to `('m.room.message','m.room.redaction','m.sticker','m.reaction')`.
 - `versionOf` (`bridged.ts:359`) routes by event type before anything reaches `archivedVersion`: `m.reaction` to
@@ -316,7 +319,7 @@ Changes to the copy in `sources/bridged.ts`:
 - `MESSAGES_ARRIVED` is touched only when `messages` rows were written (as today: `copied` counts message versions). A
   pass that wrote only reactions, stickers or details touches `CHATS_CHANGED` (`ARCHIVE/chats.stamp`, new; §4.7)
   instead, so it wakes no unit build. **Who touches it:** `host/archive.ts`'s `ended`, the one place that touches
-  `MESSAGES_ARRIVED` today. `AppStore.copy` (`sources/contract.ts:39`) returns `{ messages, chatRows }` instead of a
+  `MESSAGES_ARRIVED` today. `AppStore.copy` (`sources/shared/contract.ts:39`) returns `{ messages, chatRows }` instead of a
   number (every store's `copy` adapted in the same step; a store with no chat tables returns `chatRows: 0`), and `ended`
   touches `MESSAGES_ARRIVED` when `messages > 0` (chat and mail, as today) and `CHATS_CHANGED` when `chatRows > 0`. The
   copiers never touch a stamp themselves.
@@ -343,7 +346,7 @@ Changes to the copy in `sources/bridged.ts`:
   exact to the copier's 5 s. No rowid or `Z_PK` comparison (two unrelated number spaces).
 - **iMessage:** `date_edited` and `message_summary_info`'s dates, exact.
 
-**WhatsApp archive** (`WHATSAPP_SCHEMA`, `sources/whatsapp.ts:558`) gets the same index and `message_details`, keyed
+**WhatsApp archive** (`WHATSAPP_SCHEMA`, `sources/whatsapp/whatsapp.ts:558`) gets the same index and `message_details`, keyed
 `(chat, id)` instead of `eventId` (its `stream` is the archive rowid of the message's first version, its `editedAt`
 always null). No `reactions` table (they are read live, below). No `stickers` table: WhatsApp stickers (type 15), GIFs (11)
 and voice notes (3) are already `messages` rows with their `type`, so `kind` is derived from `type` at read and never
@@ -370,11 +373,12 @@ copied into `message_details`. The copier (`copyWhatsapp`, `:611`) fills:
   of the message's first version (a quote and a preview are set at send, never by an edit), so it orders with the live
   copier's rows. It writes no `messages` row.
 
-The ChatStorage columns for reactions and the quoted parent are **unverified**. PR A's first commit probes a copy
-read-only (schema plus 20 rows, no text logged) and records the columns in the reader's comment. The table shapes don't
-depend on the answer. Fallback: no WhatsApp reactions until a probe finds where ChatStorage keeps them (never
-through the 43 bridged portals: their reactions name Matrix events, while WhatsApp pages are ChatStorage stanzas), and
-replies shown with no quote.
+**Pinned on 10 Dec 2026 from a read-only SQLite backup.** Reactions live in
+`ZWAMESSAGEINFO.ZRECEIPTINFO` field 7. Its repeated field 1 holds stanza (1), sender JID (2), emoji (3) and epoch ms (4);
+field 2 holds his own stanza (1), emoji (2) and epoch ms (3). An empty emoji removes it; field 3 is counts, never a
+second reaction. A quoted parent is `ZWAMEDIAITEM.ZMETADATA` field 5, checked against its chat's stanza ids.
+The reader comments pin these fields. An absent or older store gives no live reactions; bridged portals are never
+used to stand in for ChatStorage stanzas. The probe copy is deleted after use.
 
 **WhatsApp scan fix** (a query change only; the 13,058 churned copies stay, per D34). `sqlOf`'s correlated version
 subquery (`whatsapp.ts:62-64`) becomes one window over the same rows, with the old subquery's own filter inside the
@@ -406,7 +410,7 @@ The rows are the old query's: a pair none of whose versions is at or after `sinc
 is, so pre-filtering it changes nothing; the chosen version is still ranked over all of its pair's versions. `read`
 pays one table pass for `touched` (no `at` index, as the old outer bound did) plus the ranking of the few pairs it
 finds. This takes the churned scan from 51 s to 0.25 s and keeps short windows near today's cost. The test
-(`whatsapp-churned-row-reads-fast`, `sources/whatsapp-window.test.ts`, since `whatsapp.test.ts` is at the line cap) runs
+(`whatsapp-churned-row-reads-fast`, `sources/whatsapp/whatsapp-window.test.ts`, since `whatsapp.test.ts` is at the line cap) runs
 the old and new queries on one fixture and asserts identical rows, and asserts the new query's `EXPLAIN QUERY PLAN`
 has no correlated subquery and searches `messages_by_id`/`messages_by_chat_at` (never wall time, which is flaky under
 the gate). The fixture holds a null chat (the churned row's shape, many versions), a type-14 placeholder sharing an id
@@ -431,7 +435,7 @@ are unchanged.
 
 ### 3.3 The seam: messaging reads per source
 
-`sources/contract.ts` gains one optional descriptor capability. Code outside `sources/` asks for it, never a source's
+`sources/shared/contract.ts` gains one optional descriptor capability. Code outside `sources/` asks for it, never a source's
 name (wave 2's guard, #2599). Anything that differs per source (WhatsApp read by its app but sent through its bridge,
 iMessage never signed out) is said by the descriptor, never decided by a branch in `host/`.
 
@@ -483,7 +487,7 @@ export interface MessagingReads {
   fileOf: (chat: string, id: string, part: FilePart) => ChatFile | undefined;
 }
 // Descriptor gains: messaging?: MessagingReads, and callsWith?: (keys: string[], since: Date, before: Date) => SourceEvent[]
-// Picture (`sources/contract.ts`, interface Picture) gains: chat?: string. A group chat's own image is a Picture like any other.
+// Picture (`sources/shared/contract.ts`, interface Picture) gains: chat?: string. A group chat's own image is a Picture like any other.
 ```
 
 - `Cursor = { at: string; id: string }`, `id` the read id (§ "One id rule"). A bridged read id is
@@ -491,7 +495,7 @@ export interface MessagingReads {
   tie on the parsed stream number, never the string (`"…/9"` sorts after `"…/10"`). The paging test covers a
   same-millisecond tie.
 - `ChatFile` (`records/chat-message.ts`) is the chat reader's one file record: `{ref, kind, mime, name?, size?, width?,
-  height?, present, path?}`. `SourceFile` can't carry it: `sourceFile` (`sources/contract.ts`) drops `path` whenever
+  height?, present, path?}`. `SourceFile` can't carry it: `sourceFile` (`sources/shared/contract.ts`) drops `path` whenever
   the file isn't on disk, so it can't tell offloaded to iCloud (`present: false`, 410) from gone from disk
   (`present: true` and no file at `path`, 404), and it has no size or dimensions. The readers build it beside the
   `SourceFile` `read` makes, from the same row.
@@ -503,9 +507,9 @@ export interface MessagingReads {
 
 | Source (descriptor file; chat reader file) | `chatList` | `page` | Reactions, replies, edits | `readThrough` |
 |---|---|---|---|---|
-| Bridged (`bridgedSource`, `bridged.ts:618`; reader `sources/bridged-chats.ts`, new) | `group by chat, max(at)` over `LATEST_VERSIONS` and `stickers` on the new indexes, with `asReadOf(readHomeserverRooms())` (`bridged.ts:391`) so history the bridge backfilled before a cutover never shows twice beside the export rows; names from `chatName` | `m.chat = ? and (m.at, m.id) < (?, ?) order by m.at desc, m.id desc limit ?` over `LATEST_VERSIONS` with `asReadOf`, unioned with that chat's `stickers` rows in the same range, joined to `reactions` and `message_details` by `eventId` (read per field, §3.2); `edited` = more than one visible text version | archive tables | his `event_push_summary.unread_count` (never `notif_count`, which stays 0 once his real-app mute becomes a push rule) and `m.read` in `receipts_linearized`, ghosts' `m.read`; read-only through `withHomeserver` |
-| WhatsApp (`sources/whatsapp-source.ts`; reader `sources/whatsapp-chats.ts`, new) | the window-function `sqlOf`, grouped by the chat's **canonical key** (below) | the same, keyset `(at, id)`, `m.chat in (<the chat's keys>)`; calls are its own type-59 rows (`kind: "call"` from the `call` column `sqlOf` joins), no second stream; reactions read live (§3.2); `kind` from `type` (15 sticker, 11 GIF, 3 voice) | archive tables | live `ChatStorage.sqlite`, read-only: `ZWACHATSESSION.ZUNREADCOUNT` (-1 = marked unread), `ZARCHIVED`, `ZWACHATPUSHCONFIG.ZMUTEDUNTIL`; theirs from `ZMESSAGESTATUS` (values verified in A's probe) |
-| iMessage (`imessageSource`, `sources/messages-app.ts:268`; reader `sources/imessage-chats.ts`, new) | per `chat_identifier` (below): the newest `associated_message_type = 0` row over the union of its `chat` ROWIDs' `chat_message_join` rows (a tapback is never a chat's `last` and never moves its sort) | per `chat_identifier`, `associated_message_type = 0` rows over the union of its ROWIDs, `(date, guid)` keyset | tapbacks 2000–2006 add, 3000–3006 remove, 2006 with `associated_message_emoji`; replies `thread_originator_guid`; edit `date_edited > 0`; unsend = `date_retracted > 0` or edited with empty body, retracted parts in `message_summary_info` (`core/bplist.ts`); sticker `is_sticker`; voice `is_audio_message`; preview `payload_data` (`LPLinkMetadata`) | over the union of its ROWIDs: `is_read`, the max `chat.last_read_message_timestamp`, `is_archived` when every ROWID is; theirs `date_read`, `date_delivered` |
+| Bridged (`bridgedSource`, `bridged.ts:618`; reader `sources/bridges/bridged-chats.ts`, new) | `group by chat, max(at)` over `LATEST_VERSIONS` and `stickers` on the new indexes, with `asReadOf(readHomeserverRooms())` (`bridged.ts:391`) so history the bridge backfilled before a cutover never shows twice beside the export rows; names from `chatName` | `m.chat = ? and (m.at, m.id) < (?, ?) order by m.at desc, m.id desc limit ?` over `LATEST_VERSIONS` with `asReadOf`, unioned with that chat's `stickers` rows in the same range, joined to `reactions` and `message_details` by `eventId` (read per field, §3.2); `edited` = more than one visible text version | archive tables | his `event_push_summary.unread_count` (never `notif_count`, which stays 0 once his real-app mute becomes a push rule) and `m.read` in `receipts_linearized`, ghosts' `m.read`; read-only through `withHomeserver` |
+| WhatsApp (`sources/whatsapp/whatsapp-source.ts`; reader `sources/whatsapp/whatsapp-chats.ts`, new) | the window-function `sqlOf`, grouped by the chat's **canonical key** (below) | the same, keyset `(at, id)`, `m.chat in (<the chat's keys>)`; calls are its own type-59 rows (`kind: "call"` from the `call` column `sqlOf` joins), no second stream; reactions read live (§3.2); `kind` from `type` (15 sticker, 11 GIF, 3 voice) | archive tables | live `ChatStorage.sqlite`, read-only: `ZWACHATSESSION.ZUNREADCOUNT` (-1 = marked unread), `ZARCHIVED`, `ZWACHATPUSHCONFIG.ZMUTEDUNTIL`; theirs from `ZMESSAGESTATUS` (values verified in A's probe) |
+| iMessage (`imessageSource`, `sources/messages-app.ts:268`; reader `sources/imessage/imessage-chats.ts`, new) | per `chat_identifier` (below): the newest `associated_message_type = 0` row over the union of its `chat` ROWIDs' `chat_message_join` rows (a tapback is never a chat's `last` and never moves its sort) | per `chat_identifier`, `associated_message_type = 0` rows over the union of its ROWIDs, `(date, guid)` keyset | tapbacks 2000–2006 add, 3000–3006 remove, 2006 with `associated_message_emoji`; replies `thread_originator_guid`; edit `date_edited > 0`; unsend = `date_retracted > 0` or edited with empty body, retracted parts in `message_summary_info` (`core/bplist.ts`); sticker `is_sticker`; voice `is_audio_message`; preview `payload_data` (`LPLinkMetadata`) | over the union of its ROWIDs: `is_read`, the max `chat.last_read_message_timestamp`, `is_archived` when every ROWID is; theirs `date_read`, `date_delivered` |
 | Phone & FaceTime | no `messaging` (D6) | its calls merge into the 1:1 chat page of the same contact key, through `callsWith` (below) | | |
 
 **One chat, one key.** A chat is what the memory reads as one chat, never a store's row:
@@ -526,7 +530,7 @@ export interface MessagingReads {
 
 **Phone & FaceTime calls in a 1:1 page.** No `calls` kind exists (`phoneSource` is `kind: "chat"`, name `phone`), so
 the capability is named: `callsWith(keys, since, before)` on the descriptor (glossary "calls with"), the calls whose
-other party's contact key is one of `keys`, through `deletedReadOf`. `phoneSource` gains it (`sources/phone.ts`): its
+other party's contact key is one of `keys`, through `deletedReadOf`. `phoneSource` gains it (`sources/phone/phone.ts`): its
 chat keys are raw handles (`hasPhoneHandles`), so it keys each call's handle by `writtenContactKeyOf`. WhatsApp and
 bridged sources don't have it: their calls are already in their own pages. The merge belongs to the host page read
 (`host/chat-page.ts`, `readChatPage`, new): for a 1:1 chat with one handle, it keys that handle by the same
@@ -541,7 +545,7 @@ chat `+33600000000`; an email chat gets none.
 
 | Source | Calls in `page` (`kind:"call"`, D6) | `versions` | `inPlace` | Network marks (`network`, §3.6) |
 |---|---|---|---|---|
-| Bridged | Notices pass the network's `callOf` (`sources/networks.ts`: `lineCallOf` for LINE, `metaCallOf` for Instagram and Messenger) through `collectNotice` and `withCalls` (`sources/bridge-calls.ts`), exactly as units read them. A matched start becomes one `call: {seconds, video, missed}` message; its end notice is dropped, as `withCalls` drops it. To pair across a page edge, the reader also reads that chat's notices `CALL_CONTEXT` (12 h) past both ends of the page (`earlierCallNotices` for the older side), and returns only the page's rows. LinkedIn's bridge sends no call notices. A notice no `callOf` reads stays `kind:"system"`. Telegram: below | the archive's visible text versions for that `eventId` in rowid order, oldest first, consecutive repeats only collapsed (an A→B→A edit is 3 texts, #1928) | none (`/sync`) | his own account data, read-only through `withHomeserver`, live once double puppeting carries his app's state (PR A step 10): `room_tags` `m.favourite` (pinned, `order`) and the archive tag the bridge writes (expected `m.lowpriority`, confirmed in A's probe after L7); `room_account_data` `m.marked_unread`; a room push rule on his user that does not notify (`push_rules`, `push_rules_enable`) as muted |
+| Bridged | Notices pass the network's `callOf` (`sources/shared/networks.ts`: `lineCallOf` for LINE, `metaCallOf` for Instagram and Messenger) through `collectNotice` and `withCalls` (`sources/bridge-calls.ts`), exactly as units read them. A matched start becomes one `call: {seconds, video, missed}` message; its end notice is dropped, as `withCalls` drops it. To pair across a page edge, the reader also reads that chat's notices `CALL_CONTEXT` (12 h) past both ends of the page (`earlierCallNotices` for the older side), and returns only the page's rows. LinkedIn's bridge sends no call notices. A notice no `callOf` reads stays `kind:"system"`. Telegram: below | the archive's visible text versions for that `eventId` in rowid order, oldest first, consecutive repeats only collapsed (an A→B→A edit is 3 texts, #1928) | none (`/sync`) | his own account data, read-only through `withHomeserver`, live once double puppeting carries his app's state (PR A step 10): `room_tags` `m.favourite` (pinned, `order`) and the archive tag the bridge writes (expected `m.lowpriority`, confirmed in A's probe after L7); `room_account_data` `m.marked_unread`; a room push rule on his user that does not notify (`push_rules`, `push_rules_enable`) as muted |
 | WhatsApp | its type-59 rows, already in the page (`sqlOf` returns every call as a `messages` row with its `phone_calls` details in `call`): one line per call, no merge | archive rows for `(chat, id)` in rowid order, consecutive repeats collapsed, oldest first | live `ChatStorage.sqlite`, read-only: per `ZCHATSESSION` (folded to the canonical key), `ZUNREADCOUNT` plus the max `ZMESSAGESTATUS` and count of his messages per status over `ZMESSAGEDATE ≥ now − 7 d`, and the count and a digest of that window's reactions (§3.2) | `ZARCHIVED`, `ZMUTEDUNTIL` (pin unverified, `open-questions.md`) |
 | iMessage | none (Phone & FaceTime calls merge in, above) | `message_summary_info` (`core/bplist.ts` `readBplist`): its edited-content parts with their dates, each decoded like `attributedBody` (`textFromAttributedBody`), then the current text | per `chat_identifier` over `chat_message_join(chat_id, message_date ≥ now − 7 d)` of its ROWIDs: max `date_read`, max `date_delivered`, count of unread incoming (`is_read = 0`, `is_from_me = 0`), **max `date_edited` and count of `date_retracted > 0`**. An edit or unsend changes its row in place (`incomingImessage`), so without the last two no `edit`/`delete` event would fire and the search index would keep the pre-edit text | `is_archived` |
 
@@ -552,29 +556,27 @@ read-only on a copy, the notice rows in `telegram.sqlite` that `telegramCallOf` 
 nothing is re-processed. If not, `telegramCallOf` is wired into the chat reader only and units keep reading Telegram
 with no `callOf`, with a debt issue for his OK (it would re-cut those days), like the iMessage tapbacks below.
 
-**The iMessage tapback fix lives only in this reader.** `readImessage` and `incomingImessage` (`imessage.ts:101`,
-`:178`; their `item_type = 0` filters at `:123` and `:194`) are untouched, so units still read tapback lines as today.
-The chat reader classifies them as chat reactions. No unit changes, so nothing is re-processed.
-
-A debt issue is filed: "iMessage tapbacks reach units as message text (3,494 rows)". It carries its measurement plan:
-extraction before and after on 3 sample days, on a copy. It is for his OK, since it re-cuts units.
+**Reaction memory.** The owner's 10 Dec decision (§1.2) supersedes the earlier tapback-unit exclusion.
+`readImessage` classifies tapbacks once, drops removals, and supplies the target id and words; `readBridged` reads
+active archive reactions, joining targets without a since bound; `readWhatsapp` reads active receipt metadata from
+ChatStorage read-only and folds lids. Units format all three alike. No historical archive is reprocessed.
 
 **Files under the 800-line cap** (fallow enforces it; `matrix.ts` is at 800, `whatsapp.ts` 733, `bridged.ts` 655,
 `events/events.ts` 751). Everything A adds goes into new files, after pure moves:
 
-- `sources/matrix.ts` splits flat, matching the existing `matrix-*` names: `sources/matrix-homeserver.ts` (reads, room
-  features, receipts, unread, avatars, `readOwnerAccount`, and the new `/sync` and `/join` calls), `sources/matrix-login.ts`, and `sources/matrix-send.ts`
+- `sources/matrix.ts` splits flat, matching the existing `matrix-*` names: `sources/matrix/matrix-homeserver.ts` (reads, room
+  features, receipts, unread, avatars, `readOwnerAccount`, and the new `/sync` and `/join` calls), `sources/matrix/matrix-login.ts`, and `sources/matrix/matrix-send.ts`
   (`MATRIX_SEND`); `matrix.ts` keeps what is left. `matrix.test.ts` (800 lines) splits along the same lines in the same
   step. `scripts/imports.test.ts` re-pins `running(MATRIX_SEND)` to
-  `sources/matrix-send.ts`. No `sources/bridges/` folder: the bridge family stays flat in `sources/`. The audit (report item 7) recommended one;
+  `sources/matrix/matrix-send.ts`. No `sources/bridges/` folder: the bridge family stays flat in `sources/`. The audit (report item 7) recommended one;
   A keeps it flat on purpose because the existing `matrix-*`, `bridged*`, `bridge-calls.ts` and `networks.ts` files, and
   the `scripts/imports.test.ts` pins on them, are already flat, and a folder move in the same PR as behaviour changes
   would bury the split's review in import churn. A's docs step writes this reason into `docs/architecture.md` ("The
   code"), so the next audit doesn't reopen it; a folder is a later pure move if the family grows.
-- New readers beside their sources: `sources/bridged-chats.ts` (page, list, read through, versions, network marks, call
-  pairing), `sources/bridged-details.ts` (reactions, stickers and details copy and the backfill),
-  `sources/whatsapp-chats.ts` (page, list, read through, `inPlace`, chat keys), `sources/whatsapp-details.ts`
-  (details copy and the one-time fill), `sources/imessage-chats.ts`. `bridged.ts` and `whatsapp.ts` gain
+- New readers beside their sources: `sources/bridges/bridged-chats.ts` (page, list, read through, versions, network marks, call
+  pairing), `sources/bridges/bridged-details.ts` (reactions, stickers and details copy and the backfill),
+  `sources/whatsapp/whatsapp-chats.ts` (page, list, read through, `inPlace`, chat keys), `sources/whatsapp/whatsapp-details.ts`
+  (details copy and the one-time fill), `sources/imessage/imessage-chats.ts`. `bridged.ts` and `whatsapp.ts` gain
   only the calls into them.
 - Tests sit beside the new readers (`whatsapp.test.ts` is at 767 non-blank lines of Biome's 800, `matrix.test.ts` at
   773, `bridged.test.ts` 683): `bridged-chats.test.ts`, `bridged-details.test.ts`, `whatsapp-chats.test.ts`,
@@ -754,7 +756,7 @@ ceiling. Its cost: one whole write of a small file per advance, at most one ever
 
 ### 3.7 Chat pictures
 
-`Picture` (`sources/contract.ts`) gains an optional `chat`, and each source's existing `pictures()` also gives its
+`Picture` (`sources/shared/contract.ts`) gains an optional `chat`, and each source's existing `pictures()` also gives its
 group chats' own images (bridged: portal `avatar_mxc` of non-DM rooms via `mediaOf`; WhatsApp: `ZWAPROFILEPICTUREITEM`
 for `@g.us`; iMessage: `chat.properties` `groupPhotoGuid` → `attachment.filename`). `writePersonPictures`
 (`memory/person-pictures.ts`, hourly), which already reads `pictures()`, writes a `chat` picture as the same 216 px
@@ -767,7 +769,7 @@ which needs no new data.
 ### 3.8 Voice-note words with timings
 
 - The voice server's `POST /voice-notes/transcript` adds `words: TimedWords` to its answer. The schema already exists
-  at `apps/voice/apps/server/src/routes/common.ts:71`. Files to change: `routes/voice-notes.ts`, `openapi.json`, and
+  at `apps/voice-server/src/routes/common.ts:71`. Files to change: `routes/voice-notes.ts`, `openapi.json`, and
   `voice-server-contract.test.ts`.
 - A second ask with the same key answers from the voice server's stored hearing at no new Scribe cost. This is unit-tested
   (PR B tests, case `voice-note-words-timed`) and verified live in PR B (L11).
@@ -1269,10 +1271,10 @@ and desk as separate processes, and the archive process alone may copy (§3.2). 
 
 **Producers, all in `chat-sync`:**
 
-1. **Matrix `/sync`** as his account (`readOwnerAccount`, moved to `sources/matrix-homeserver.ts` by A's step 1),
+1. **Matrix `/sync`** as his account (`readOwnerAccount`, moved to `sources/matrix/matrix-homeserver.ts` by A's step 1),
    `timeout=30000`, resuming from the `next_batch` stored in `cursors` (`matrix-sync`) after each answer, so a restart
    never runs an initial sync of every joined room. The `/sync` and `/join` HTTP calls live in
-   `sources/matrix-homeserver.ts`; `host/chat-sync.ts` only calls them. The `/sync` loop does only this producer's
+   `sources/matrix/matrix-homeserver.ts`; `host/chat-sync.ts` only calls them. The `/sync` loop does only this producer's
    work: network reach, the search index's first build and the in-place passes run on their own timers, never awaited
    by it, so typing and receipts keep their 1 s budget.
    - Filter: `room.ephemeral` `m.typing` and `m.receipt`, plus `room.timeline` event ids only.
@@ -1286,9 +1288,9 @@ and desk as separate processes, and the archive process alone may copy (§3.2). 
    - A timeline id asks a copy of the source that claimed its room (`COPY_NOW_DIR/<source>.stamp`, above): for a
      WhatsApp portal room that is WhatsApp's store (read from ChatStorage, only sent through its bridge).
    - **Portal joins: two paths, one function, one gate for Life's own joins.** Every `/join` call goes through one
-     function, `joinRoom(room)` in `sources/matrix-homeserver.ts`; `scripts/imports.test.ts` pins the `/join/` endpoint
+     function, `joinRoom(room)` in `sources/matrix/matrix-homeserver.ts`; `scripts/imports.test.ts` pins the `/join/` endpoint
      to that file and `joinRoom`'s callers to exactly two:
-     - **a card's send joins its one room** (`matrixSend`, `sources/matrix-send.ts`: today's
+     - **a card's send joins its one room** (`matrixSend`, `sources/matrix/matrix-send.ts`: today's
        `POST /join/<room>` before every card send, `sources/matrix.ts:489-494`, moved to call `joinRoom`). This path
        is not gated: it runs only on his answer to a card naming that chat, and joining that one room is part of that
        send (most rooms the bridges made only invite him);
@@ -1374,7 +1376,7 @@ and desk as separate processes, and the archive process alone may copy (§3.2). 
 **The one new push kind**, `chat.suggestions_ready` (`core/push.ts`, `alertSchemaOf`), ids only (§8.1):
 
 - `pushId` = `pushIdOf(chat ref + newest message id)`.
-- Fixed alert words in `apps/voice/apps/server/src/apns-request.ts`: "A draft is ready". The phone rewrites them.
+- Fixed alert words in `apps/voice-server/src/apns-request.ts`: "A draft is ready". The phone rewrites them.
 - No push for incoming messages, ever.
 - **Its removal** reuses `decisions.removed` (the background push the phone already turns into `.removed`): when a chat
   with a shown suggestion push gets a newer message, or his own reply, `chat-sync` (§4.7 step 2) sends that pushId in
@@ -1385,6 +1387,8 @@ and desk as separate processes, and the archive process alone may copy (§3.2). 
 ## 5. Sends and acts
 
 ### 5.1 The typed card (D22, D16, D23, D24)
+
+**Its Face ID parts were superseded 9 Dec: no Face ID.**
 
 **Path.** Unchanged, and still pinned by `scripts/imports.test.ts` ("only `agent-questions.ts` imports `sendDraft`"):
 
@@ -1510,21 +1514,12 @@ message:
   open and unchanged, and an edit after Mai wrote is sent. Its test runs on a Matrix chat **and** an iMessage chat (the
   tapback row, then an unreact row, within 30 s of the agent's ask: `withdrawDraftsAnsweredInChat` withdraws nothing
   and records no `take`).
-- **A reaction is never "wrote since", on any source.** Today `readImessage` reads every `item_type = 0` row
-  (`sources/imessage.ts:123`), tapbacks and un-tapbacks (`associated_message_type` 2000 to 3999) included, as `fromMe`
-  text. B selects `associated_message_type` there and sets `isReaction: true` on those events (text, ids and units
-  unchanged: A's before-and-after unit diff is re-run in B); `wroteSince` skips `isReaction` events. Bridged reactions
-  are never in `messages`, so every source agrees: Mai's 👍 never blocks his send, and his own 👍 or unreact never
-  withdraws an agent's draft as "he answered himself".
-  - **One classifier.** A's `sources/imessage-chats.ts` already tells tapbacks by `associated_message_type`. B moves
-    that test into one exported predicate in `sources/imessage.ts` (`isTapbackType(type)`, and the SQL fragment built
-    from it), and both `imessage-chats.ts` and `readImessage` call it; no second range is written.
-  - **The new field is named.** `SourceEvent` is `.strict()` (`records/source.ts:50-100`), so `isReaction` is a new
-    optional field on it, set only by `readImessage`, read only by `wroteSince`; units never copy it (the re-run unit
-    diff proves it). `docs/SCHEMA.md` and B's debt plan name it.
-  - **A's pin moves in the same PR.** A's `imessage-tapback-is-chat-reaction` test pins "`readImessage` unchanged"; B
-    rewrites that row and its test to "`readImessage`'s text, ids and units unchanged; tapback rows carry `isReaction`
-    from the one predicate", never leaving a pin it breaks.
+- **A reaction is never "wrote since", on any source.** Each source sets `isReaction: true` and structured
+  `reaction: {key, onId?, onText?, onSender?}` on its active reactions. `wroteSince` and `recentOf` skip them; `incoming*` never
+  includes them. Neither another person's emoji nor his own reaction or unreact blocks a send or withdraws a draft.
+  Units retain additions in their own line format (§1.2), with deleted-target quotes scrubbed, and drop removals.
+  The one tapback classifier (`isTapbackType`, `sources/imessage/imessage.ts`) and emoji mapping serve both iMessage readers.
+  `reaction-units-all-sources` covers all three sources, removals and deleted/cut target quotes.
 - **Agents' own reaction and edit answers keep today's rule.** An agent card is never a `replacesMessage` (typed only);
   an agent's reaction card answered by him is "his answer to that agent's card", not a new message, so it withdraws
   nothing either (step 3).
@@ -1546,7 +1541,7 @@ message:
      asked line has `origin: "typed"` unless the caller passes `withTyped: true`. One filter, in the one reader, safe by
      default: a reader that forgets it never leaks his composer into agents' polls, matters, Ask Life or a push.
      - **`withTyped: true`, the only keepers** (what is true of the chat or the record): `memory/decisions/agent-questions.ts`
-       (`heldChatOf`, the contest, the Send withdrawal, "One send per chat"), `memory/decisions/answer-send.ts` (step 1's
+       (`heldChatOf`, the contest, the Send withdrawal, "One send per chat"), `memory/decisions/answer-agent-question.ts` (step 1's
        move), `memory/decisions/decision-send.ts` and `memory/decisions/agent-question-state.ts` (`withOutcomeOf`),
        `memory/answered-himself.ts` (`withdrawDraftsAnsweredInChat`), `memory/hand-edit.ts`,
        `memory/communication-styles.ts` (`sentDraftsOf`, §7.3), `memory/delete-from-memory.ts` (a deleted message
@@ -1583,7 +1578,7 @@ message:
    - **One chat, one key, whatever its id form.** Today `isSameChat` compares `${channel} ${draft.chat}` raw
      (`draft-contest.ts:60-70`), so an agent card stored under a WhatsApp `@lid` and his typed card under the phone JID
      (A's canonical key, §3.3) are two chats to the contest, while the send path already treats them as one
-     (`keysOf`, `sources/contract.ts:95`, read by `wroteSince`). B folds the key once: `draft-contest.ts`'s
+     (`keysOf`, `sources/shared/contract.ts:95`, read by `wroteSince`). B folds the key once: `draft-contest.ts`'s
      `chatKeyOf(d)` becomes `${channel} ${canonical}` with `canonical` the source's `messaging.chatKeyOf(draft.chat)`
      (A's seam, `sources/`, which `memory/` may import), else the first of `keysOf(draft.chat)`, else `draft.chat`.
      `isSameChat`, `heldChatOf`, the Send withdrawal, `withdrawDraftsAnsweredInChat`, `ownIdsOf(chat)` and the
@@ -1786,7 +1781,7 @@ last). So no third splitter is written. The loop owns the gap, the send ids and 
 **Stops.** A failure or a new message after `k` of `n` bubbles stops the rest.
 
 - **The answered card stays answered.** Its outcome is a `send-failed` line worded by `laterPartFailed`
-  (`sources/contract.ts:69`): `may have gone: <k> of its <n> parts were sent, the next was not sent (<why>)`, with
+  (`sources/shared/contract.ts:69`): `may have gone: <k> of its <n> parts were sent, the next was not sent (<why>)`, with
   `eventId`/`moreEventIds` naming what went when the next was surely not sent (a new message, or a `not sent:` failure). It never
   starts with `not sent:`, so `isNothingSentOf` never voids it and nothing already sent goes twice.
 - **The remainder card.** When the rest was surely not sent, the same `appendJsonl` in `sendOnAnswer` (already a
@@ -1894,7 +1889,9 @@ When a send is blocked because someone wrote:
 
 ### 5.5 Words-carrying acts, as card draft kinds
 
-**The `SendPath` contract** (`sources/contract.ts`). Four optional members are new and one is widened. Each takes the
+**Its Face ID parts were superseded 9 Dec: no Face ID.**
+
+**The `SendPath` contract** (`sources/shared/contract.ts`). Four optional members are new and one is widened. Each takes the
 message `id` as `read` gives it (each path maps it to its network's event or guid, as `eventOf` already does), resolves
 once the network or Messages **confirms** (the echo read back from the archive, the homeserver or chat.db), and is
 never retried. A member is absent where the source can't do it at all; a chat that can't do it now is told by
@@ -1915,7 +1912,7 @@ markRead?: (chat: string, id: string) => Promise<void>;
 typing?: (chat: string, on: boolean) => Promise<void>;
 /**
  * Widened from "His Undo of a send": deletes any of his own messages `id` for everyone. Whether it may now is decided
- * only by the existing `unsendLine(chat, sentAt, now)` (`sources/contract.ts:116-117`; Matrix's `deleteLineOf`,
+ * only by the existing `unsendLine(chat, sentAt, now)` (`sources/shared/contract.ts:116-117`; Matrix's `deleteLineOf`,
  * `matrix.ts:797`), which the caller asks first, as `unsendDraft` already does. Called by `unsendDraft` (his Undo) and
  * `actInChatByHisWord` only. Throws today's `not deleted: …` (`matrix-redact.ts`, `NOT_DELETED` in `draft-send.ts:713-735`).
  * The comment's "(iMessage, mail)" becomes "(mail; iMessage only through iMessage automation)".
@@ -1937,7 +1934,7 @@ unsend?: (chat: string, id: string) => Promise<void>;
   and `typing` only from `host/chat-acts.ts`; `unsend` only from `memory/draft-send.ts` (`unsendDraft`, which stays
   there) and `host/chat-acts.ts`.
 - `takes(chat).typing` and `takes(chat).readReceipts` for a bridged room read his account's joined state
-  **synchronously**: `SendPath.takes` is synchronous (`sources/contract.ts:107`) and is called per row by `read_chats`,
+  **synchronously**: `SendPath.takes` is synchronous (`sources/shared/contract.ts:107`) and is called per row by `read_chats`,
   the refusal and `read_chat_list`, so no HTTP call can sit there. It is one read of the homeserver's database
   (`local_current_membership` for his user and that room, the same SQLite the archive copier already opens), never pins
   or a cache (R8). B benches it on a 100-row `read_chat_list` page at 10 years (within R1's 250 ms budget; past it,
@@ -1952,7 +1949,7 @@ unsend?: (chat: string, id: string) => Promise<void>;
 (`whatsapp-source.ts`), so it shares the Matrix column; a WhatsApp chat with no portal room throws
 `not done: WhatsApp has no bridged room for this chat` (and `takes` says no, so the phone hides the item).
 
-| Member | Matrix (`matrixSend`, `sources/matrix-send.ts`; also WhatsApp) | iMessage (`messagesAppSend`, `sources/messages-app.ts`) |
+| Member | Matrix (`matrixSend`, `sources/matrix/matrix-send.ts`; also WhatsApp) | iMessage (`messagesAppSend`, `sources/messages-app.ts`) |
 |---|---|---|
 | `send`, reaction draft | existing `m.reaction` with `m.annotation` | automation `react <guid> <key>` (a tapback or an emoji); confirmed by the new 2000-range row whose `associated_message_guid` is the target; returns that row's guid as the send's id, like every send (read format by `messageIdOf`, §5.1 check 4) |
 | `send`, reply (`onMessage` + text) | existing `m.in_reply_to` | automation `reply <guid> "<text>"`; confirmed by the new row's `thread_originator_guid`; returns that row's guid as the send's id, so the own-send exemption covers his reply. A reply with files is refused by `takes` ("Messages replies carry text only"); files without `onMessage` go by osascript as today |
@@ -2004,7 +2001,7 @@ They are read from `RoomFeatures` (`matrix-content.ts:10`, widened to `edit`, `e
 
 - delivered silently like every typed card (never pushed, never in his inbox: check 2);
 - never preempts nor waits on another card in that chat, and skips `wroteSince` (§5.1 checks 3 and 4);
-- Face ID per `face_id_before_send`, asked before `request_decision` (§5.1 check 5): `on` asks it, `off` doesn't
+- Superseded 9 Dec: no Face ID. Previously: Face ID per `face_id_before_send`, asked before `request_decision` (§5.1 check 5): `on` asks it, `off` doesn't
   (§8.3; named for his veto, §13);
 - the answer runs in `LifeActions` with one `life/answerKey` made at his tap, so a dropped answer repeated is never sent
   twice (`ios/AGENTS.md`).
@@ -2025,7 +2022,7 @@ There is one writer, `actInChatByHisWord` (`server/host/chat-acts.ts`, new):
 
 | Act | Path | Checks | Switch | SECURITY |
 |---|---|---|---|---|
-| `unreact` | Matrix redaction of his own reaction event (`sources/matrix-send.ts`); iMessage automation | his reaction exists and is not removed | none (it removes what he added) | S4 |
+| `unreact` | Matrix redaction of his own reaction event (`sources/matrix/matrix-send.ts`); iMessage automation | his reaction exists and is not removed | none (it removes what he added) | S4 |
 | `unsend` | Matrix redaction, as Undo (`unsendDraft` generalized from "his answer's message" to any message of his); iMessage automation | `fromMe`, `unsendLine` says nothing (§5.5), `confirmed: true` from the phone's confirmation sheet that names the window | none (a confirmation, no card: no words leave) | S4 |
 | `read` | Matrix `POST /rooms/{id}/receipt/m.read/{event}` as his user (joined room); WhatsApp through its bridge for portal chats; iMessage automation `mark-read` | `takes.readReceipts` | `messaging.readReceipts[source]`, **off by default** | S5 |
 | `typing` | Matrix `PUT /rooms/{id}/typing/{user}` `{typing, timeout: 15000}`; iMessage automation | `takes.typing` | `messaging.typing[source]`, **off by default** | S5 |
@@ -2266,8 +2263,8 @@ parts (`suggestionInputOf`, the output schema) sit beside it.
 **Triggers.** A code pre-check must hold first:
 
 - the newest message is theirs, unanswered (no `fromMe` after it);
-- the chat is not muted or archived in Life;
-- 1:1, or a group whose newest message names him, replies to him or asks a question;
+- the chat is not muted or archived in Life, nor its notifications off (on open too: one off switch);
+- on arrival only, 1:1 or a group whose newest message names him, replies to him or asks a question; opening a chat is his explicit look, so the model decides for groups there (10 Dec 2026);
 - newest message less than 14 days old;
 - no card holding the chat (an open or sending agent card, or a sending typed card; an open typed card holds nothing,
   §5.1), except an agent card blocked by that newest message (`not sent: … wrote since`) with no `revises` card asked
@@ -2298,8 +2295,7 @@ Then it runs:
 **Prompt.** `prompts/messaging-quick-suggestions.v1.md` (new). It names `{{owner}}`, never a pronoun, and has no tools.
 It goes through his chosen provider by the metered seam every memory call uses: `begin("messaging-suggestions", …)`
 and `step.ask` with reads made by `readsOf` (`memory/run.ts`), so its spend reaches `read_spending` under the run's
-step name (`spendsOfLine`, `memory/spends.ts`). `scripts/imports.test.ts`'s `askOnce` pin (`run.ts`, `tally.ts`,
-`memory-pilot.ts`) is **not** widened. It is catalogued in `scripts/prompts-doc.ts`. `translate_text`
+step name (`spendsOfLine`, `memory/spends.ts`). `scripts/imports.test.ts`'s `askOnce` pin (`run.ts`, `tally.ts`) is **not** widened. It is catalogued in `scripts/prompts-doc.ts`. `translate_text`
 (`messaging-translate`) and the chat-style prompt (`chat-style`) go the same way. `begin` makes one folder under
 `derived/memory/runs/` per call (`memory/run.ts:148`); at 40 to 60 suggestions and a few Better wording taps a day,
 the existing nightly sweep `dropOld` (`host/nightly.ts:562`, runs over 30 days) bounds them at about 2,000 folders. No
@@ -2376,11 +2372,10 @@ is not involved.
   makes each style under `locked`, model call included, as the night does. While the lock is held (a night run), it
   waits and retries every 10 s; nothing is made outside the lock and no style lives anywhere but
   `memory/communication-styles/`.
-- Reads never write: `read_chats`, the door packet (`desk/assignments/agent-packet.ts`; the desk never takes the memory
-  lock), the `request_decision` refusal, quick suggestions and `translate_text` only read, and when a chat has no style
+- Style readers never write memory: `read_chats`, the `request_decision` refusal, quick suggestions and `translate_text`
+  only read, and when a chat has no style
   they append one line `{ "ref": "chat:…", "at": "…" }` to `LIFE_STATE_DIR/style-wants.jsonl` (state, not memory;
-  single-line appends under `oneAtATimeAcross("style-wants")`). The desk process can append it; it takes no memory
-  lock.
+  single-line appends under `oneAtATimeAcross("style-wants")`). The agent packet reads no styles and appends no wants.
 - `host/style-refresh.ts` drains the wants first, then the event refreshes (below), makes each style (one call each;
   the 20-an-hour cap applies to event refreshes only, never to a want), and rewrites the wants file without the refs
   it persisted **under the same `oneAtATimeAcross("style-wants")`** the appenders take, so no append is lost to the
@@ -2405,7 +2400,7 @@ is not involved.
     is being made; try again in a minute".
   - **An agent's draft** is refused at ask: "Not asked: this chat's communication style is being made: read it with
     `read_chats` again in a minute". The want is made within the minute outside a night run, once per chat.
-    `read_chats` (and the packet, `read_matter`, `read_people_and_organizations`) say `style: {state: "being made"}`
+    `read_chats` (and `read_matter`, `read_people_and_organizations`) say `style: {state: "being made"}`
     with no digest meanwhile, so an agent that reads first never wastes a call.
 - Case `drafts-always-styled` (merging `chat-draft-carries-style`, `group-gets-chat-style`,
   `chat-style-for-unpaged-one-to-one` and `style-made-once-on-demand` into one case, one test file): every
@@ -2423,13 +2418,12 @@ tool, never the value: "Not asked: the chat's communication style changed or was
 (`chat`) and draft with it". An agent can't copy a digest back without re-reading.
 
 - **Every place an agent reads a style gives its digest**, read only: `read_chats`, `read_matter`'s
-  `communicationStyles` (`memory/matters/matter-list.ts:639`), `read_people_and_organizations` (`communicationStyle`), and
-  the door packet. The `ask/draft` page (`decision-request.ts:154`) documents `styleDigest` and where to read it, so no
+  `communicationStyles` (`memory/matters/matter-list.ts:639`), `read_people_and_organizations` (`communicationStyle`).
+  The `ask/draft` page (`decision-request.ts:154`) documents `styleDigest` and where to read it, so no
   agent's first draft after B is refused for want of knowing the field.
-- **The agent packet carries no style today** (`desk/assignments/agent-packet.ts`), against `decisions.md`'s premise.
-  B adds it: a new desk read of memory (`styleForChat`, a pure read), named in the PR body and `docs/architecture.md`.
-  The desk only appends wants to `style-wants.jsonl` (state, `oneAtATimeAcross`), never under the memory lock and
-  never into `memory/`.
+- **The agent packet stays style-free** (`desk/assignments/agent-packet.ts`). Agents read the target chat's style and
+  digest through the connector before drafting; `draftStyleRefusalOf` enforces that digest. The packet neither
+  reads styles nor appends wants.
 - His typed cards are exempt by the caller's `typed` flag (never by asker: the main session asks as `OWNER_ASKER` too
   and is checked).
 - Covered by case `drafts-always-styled` (above).
@@ -2498,6 +2492,8 @@ The spend shows in `read_spending` under the run step `memory.messaging-suggesti
 ## 8. Notifications and settings (D20)
 
 ### 8.1 What notifies
+
+**Its Face ID parts were superseded 9 Dec: no Face ID.**
 
 - **Messages never push.** The real apps do.
 - **An agent's chat draft** is the existing `decision.new`.
@@ -2601,6 +2597,8 @@ Case `draft-ready-off-for-muted-chat` runs once with the lock free and once with
 - Case `draft-ready-off-for-muted-chat`.
 
 ### 8.3 Settings
+
+**Its Face ID parts were superseded 9 Dec: no Face ID.**
 
 **Phone settings** (`PHONE_SETTINGS`, `records/main-session-wire.ts:49`):
 
@@ -2772,7 +2770,7 @@ Kit test `LifeRefPageTests`: `chat:whatsapp|x` → `.chat`, `msg:whatsapp|x/1` �
 
 The chat page's out-link is a new descriptor member, `chatOpenOf?(chat, handles)` (the exact thread in the app on
 the phone) with `appOpenUrl` (the app root), set where `chatLinkOf` is set today (the `Network` data in
-`server/sources/networks.ts`, passed through by `bridged.ts`; the iMessage and WhatsApp descriptors their own), and read
+`server/sources/shared/networks.ts`, passed through by `bridged.ts`; the iMessage and WhatsApp descriptors their own), and read
 only by `read_chat_list` and `read_chat_page`'s `open`.
 
 **`chatLinkOf` stays as it is.** It is a different thing: a handle's link that opens anywhere (`https://wa.me`,
@@ -2803,8 +2801,8 @@ his phone; not `chatLinkOf`, a handle's link that opens anywhere").
     chat page is the full conversation (D3's other half).
 - Each exact link is proven live on the phone in PR D (one 1:1 per network, plus an Instagram group); a link that
   lands anywhere but the thread drops to the root for that network and is recorded in the list above. The drop is
-  D's change to that network's `chatOpenOf` (bridged networks in `server/sources/networks.ts`; WhatsApp in
-  `server/sources/whatsapp-source.ts`; iMessage in `server/sources/messages-app.ts`, a send-path file under strict
+  D's change to that network's `chatOpenOf` (bridged networks in `server/sources/shared/networks.ts`; WhatsApp in
+  `server/sources/whatsapp/whatsapp-source.ts`; iMessage in `server/sources/messages-app.ts`, a send-path file under strict
   review) with its row in `networks.test.ts` moved to the root, and the shortfall line in `docs/use/messaging.md`, all
   in PR D.
 
@@ -2812,7 +2810,7 @@ his phone; not `chatLinkOf`, a handle's link that opens anywhere").
   the app only, so he knows where the tap lands. `fallback` is the table's Fallback root, sent exactly when `url` is
   `https` (Instagram, LinkedIn): `canOpenURL` of an `https` URL is always true, so the phone gates the button on
   `canOpenURL(fallback)` and opens `fallback` when `.universalLinksOnly` fails. A custom-scheme `url` carries none.
-- **Tested in PR B** (`sources/networks.test.ts`, case `chat-open-link-exact-or-root`), one row per table line:
+- **Tested in PR B** (`sources/shared/networks.test.ts`, case `chat-open-link-exact-or-root`), one row per table line:
   - WhatsApp 1:1 from a phone handle gives `whatsapp://send?phone=<digits>`; an `@lid` handle or a group gives the root;
   - iMessage 1:1 gives `sms:<handle>`, a group `sms:/open?addresses=a,b` from its members' handles;
   - Telegram with a username gives `tg://resolve?domain=<user>`; no username, or a group, gives `tg://`;
@@ -3010,7 +3008,7 @@ path.
     queued pass, which runs the first queuer's closure: "a" runs, "ab" queues, "abc" joins "ab", and "abc" is never
     read. So search, chat-page and list reads each take a latest token when asked (the query; the open page's id and
     cursor; the list's shape and filter) and run side by side; an answer applies only if its token is still the
-    latest. `ReadFlights` keeps only the held poll (one of a kind, same request). The 250 ms debounce stays, for cost
+    latest. `ReadFlights` keeps only the held poll (one of a kind, same request). The 150 ms debounce stays, for cost
     only. `ios/AGENTS.md`'s phone rule ("every read runs one at a time per kind, `ReadFlights`") gains this exception
     in C (§11.5);
   - a pairing change (and `LifeStore.startOver()`) empties the store;
@@ -3147,7 +3145,7 @@ Messaging "Show chats by" row in C, §8.3):
 - "Messages": face, name, chat, date, and the snippet with its `\u0002…\u0003` spans in `fg` semibold, the rest
   muted. A hit always opens its own chat's page (not the merged page), `around` the hit with a flash.
 
-Debounced 250 ms.
+Debounced 150 ms.
 
 ### 10.3 Out of reach (D18, pick P6)
 
@@ -3291,7 +3289,7 @@ one shape):
   the typer (the server's own expiry, §4.7), so the dots never stick.
 - **An open draft** (agent or suggestion) and incoming translation are D's (§10.5, §6.2): C draws neither.
 
-**Long press a bubble (C).** The system context menu lifts the bubble. Its items, each shown only where it applies:
+**Long press a bubble (C).** `MessageFocus` lifts the bubble with its reaction bar and menu. Its items, each shown only where it applies:
 
 - Copy / Copy image
 - Delete for me ("Only in Life"), or Unhide on a hidden message shown (§10.4 "Hidden messages")
@@ -3301,6 +3299,8 @@ D adds the reaction bar, Reply, Forward…, Edit, Unsend and Translate / Show or
 swipe to reply with the reply bar. C ships no gesture or item whose target is D's.
 
 ### 10.5 Composer and sends (D)
+
+**Superseded 9 Dec: no Face ID.**
 
 **The field on a chat page.** The chat page's destination in `MessagingTab` takes `.safeAreaBar(edge: .bottom) {
 field(.chat(ref)) }`, the `AskField` view built by RootView and passed in, bound to that chat's slot in
@@ -3563,7 +3563,7 @@ that sends or edits anything beyond this list", line 88, and its list of routes,
   (reads, his token: any of his apps, a model's connector included, never an agent; SECURITY S1) and `change_chat_marks` (a write of Life-only state, his token, never a network; each line in the action log names the app that made it);
 - **"Life serves no page"** adds `/chat-files` (his app's token; a sealed token is the only key);
 - **"Life acts in one place"** adds Life-only chat marks, and his account's joins to bridged rooms, which take exactly
-  two paths through one function (`joinRoom`, `sources/matrix-homeserver.ts`): a card's send joins its one room (as
+  two paths through one function (`joinRoom`, `sources/matrix/matrix-homeserver.ts`): a card's send joins its one room (as
   today), and `chat-sync` joins the other invited portals, and double puppeting (which joins them) is turned on per
   network, only after `portal-joins.json`'s proof passed, and off again by code when it fails;
 - `docs/tasks.md` "The connector" is mirrored.
@@ -3650,11 +3650,11 @@ that sends or edits anything beyond this list", line 88, and its list of routes,
 
 1. Pure moves and renames, no behaviour change. This commit touches strict paths (`desk/`), so its review is a
    strict-path review even though it is a move:
-   - `sources/matrix.ts` splits flat into `sources/matrix-homeserver.ts`, `sources/matrix-login.ts` and
-     `sources/matrix-send.ts` (§3.3), and `matrix.test.ts` with it; `scripts/imports.test.ts` re-pins `running(MATRIX_SEND)` to `sources/matrix-send.ts`;
-   - the `/join` call moves out of `matrixSend` into `joinRoom(room)` in `sources/matrix-homeserver.ts`, which
+   - `sources/matrix.ts` splits flat into `sources/matrix/matrix-homeserver.ts`, `sources/matrix/matrix-login.ts` and
+     `sources/matrix/matrix-send.ts` (§3.3), and `matrix.test.ts` with it; `scripts/imports.test.ts` re-pins `running(MATRIX_SEND)` to `sources/matrix/matrix-send.ts`;
+   - the `/join` call moves out of `matrixSend` into `joinRoom(room)` in `sources/matrix/matrix-homeserver.ts`, which
      `matrixSend` calls exactly as before; `scripts/imports.test.ts` pins the `/join/` endpoint to that file and
-     `joinRoom`'s callers to `sources/matrix-send.ts` (and, from step 9, `host/chat-sync.ts`) (§4.7 step 1);
+     `joinRoom`'s callers to `sources/matrix/matrix-send.ts` (and, from step 9, `host/chat-sync.ts`) (§4.7 step 1);
    - `setRegistration(network, on)` (`host/bridges.ts`) takes the registration's path instead (callers pass
      `join(BRIDGES, network, "registration.yaml")`), so step 10's registration goes through the same one writer of
      `app_service_config_files`;
@@ -3680,23 +3680,23 @@ that sends or edits anything beyond this list", line 88, and its list of routes,
    - each pinned bridge's source: the double-puppet join path (bridgev2 portal sync, legacy `ensureUserInvited`), the
      lines recorded in the PR body (§4.7 step 1); and each live bridge config's current `tag_only_on_create` and
      `mute_only_on_create` values, the values the gate restores (step 10);
-   - **his real-app messages' sender under double puppeting**: what `archivedVersion` (`sources/bridged.ts:174`) would
+   - **his real-app messages' sender under double puppeting**: what `archivedVersion` (`sources/bridges/bridged.ts:174`) would
      store as `messages.sender` for a message he sent from the real app once double puppeting is on (the raw
      `@owner:life.local` rather than his ghost's network id), recorded for step 10;
    - the `read` and `incoming` baseline for `memory-reads-unchanged` (below), on a `sqlite3 .backup` copy.
 3. The WhatsApp window-function query, with a page's bounded range (§3.2); the churn's fix and its case if step 2 found
    the cause, else its debt issue.
 4. Archive schema and copy, in the archive process only: `archived.ts` (schema, `message_details.stream` and
-   `editedAt`), `sources/bridged-details.ts` (reactions, stickers, details deduped and in the copier's transaction,
+   `editedAt`), `sources/bridges/bridged-details.ts` (reactions, stickers, details deduped and in the copier's transaction,
    `versionOf` routing, every edit's details row with its `editedAt`, the backfill on its own cursor writing each row's
-   own `stream`), `sources/whatsapp-details.ts` (details deduped null-safe, the one-time fill); `AppStore.copy` returns
+   own `stream`), `sources/whatsapp/whatsapp-details.ts` (details deduped null-safe, the one-time fill); `AppStore.copy` returns
    `{ messages, chatRows }` for every store and `host/archive.ts`'s `ended` touches `MESSAGES_ARRIVED` and
    `CHATS_CHANGED` from it (§3.2); the archive loop's copy asks (`COPY_NOW_DIR`, one stamp per source, coalesced to one
    copy per store per second, `host/archive.ts`).
 5. `MessagingReads` (with `chatOfRoom` and `inPlaceFiles`) and `Picture.chat` in `contract.ts`,
    `records/chat-message.ts` (with `sticker.format` and the list's `lastIncoming`, §4.1, §4.2), the `chat` `RefKind` in
-   `memory/refs.ts` (§9.1), and the chat readers (`sources/bridged-chats.ts`, `sources/whatsapp-chats.ts`,
-   `sources/imessage-chats.ts`) with chat keys (`chatKeyOf`), `chatOfRoom`, call lines, live WhatsApp reactions,
+   `memory/refs.ts` (§9.1), and the chat readers (`sources/bridges/bridged-chats.ts`, `sources/whatsapp/whatsapp-chats.ts`,
+   `sources/imessage/imessage-chats.ts`) with chat keys (`chatKeyOf`), `chatOfRoom`, call lines, live WhatsApp reactions,
    `versions`, `inPlace` and `ChatFile`; `callsWith` on `phoneSource` (§3.3); `telegramCallOf` in `networks.ts` (wired
    as step 2's count decides); `memory/chat-deletions.ts` (`chatMessagesShownOf`).
 6. `host/chat-marks.ts` and `records/chat-marks.ts` (with `seq`/`changed`; `chat-read-through.json`, its own `seq`, its
@@ -3756,7 +3756,7 @@ that sends or edits anything beyond this list", line 88, and its list of routes,
     - before a network's first rewrite, its config is copied once to `config.yaml.<date>`, then the one job restarts
       and each bridge must answer (`healBridges`' existing check);
     - **his sender stays the same**: once double puppeting is on, his real-app messages arrive from `@owner:life.local`
-      rather than his ghost. `archivedVersion` (`sources/bridged.ts:174`) maps a sender equal to his own Matrix user
+      rather than his ghost. `archivedVersion` (`sources/bridges/bridged.ts:174`) maps a sender equal to his own Matrix user
       (`readOwnerAccount`) to his ghost's id for that network (the id `hisIds` already knows), so `messages.sender` is
       written exactly as before and `memory-reads-unchanged`'s "same sender words" holds by this code, checked against
       step 2's probe;
@@ -3774,7 +3774,7 @@ that sends or edits anything beyond this list", line 88, and its list of routes,
 
 **Tests:**
 
-- **Memory untouched** (`memory-reads-unchanged`, `sources/memory-reads-unchanged.test.ts`): on a fixture homeserver
+- **Memory untouched** (`memory-reads-unchanged`, `sources/tests/memory-reads-unchanged.test.ts`): on a fixture homeserver
   and WhatsApp store, `read` and `incoming` output for every bridged source and WhatsApp is identical before and after
   the backfills, the one-time WhatsApp fill and a live copy that carries reactions and stickers; his own real-app
   message copied after double puppeting (sender `@owner:life.local`, not his ghost) is stored with his ghost's id by
@@ -3804,7 +3804,7 @@ that sends or edits anything beyond this list", line 88, and its list of routes,
   store (WhatsApp's 7-day re-read does not run); asks inside one second coalesce into one copy after it;
   `scripts/imports.test.ts` pins that only `host/archive.ts` calls a store's `copy()`. `host/archive.test.ts`: a pass
   that wrote only `chatRows` touches `CHATS_CHANGED` and not `MESSAGES_ARRIVED`.
-- `bridged-details.test.ts` (`sources/bridged-details.ts`): reaction add and remove (a removal is a `removed = 1` row; a change, redact then add, shows only the new key); two passes over one window add no details row; sticker to `stickers`, never `messages`,
+- `bridged-details.test.ts` (`sources/bridges/bridged-details.ts`): reaction add and remove (a removal is a `removed = 1` row; a change, redact then add, shows only the new key); two passes over one window add no details row; sticker to `stickers`, never `messages`,
   and its redaction; reply, preview, a `fi.mau.gif` event `kind:"gif"`, an MSC3245 voice event `kind:"voice"`,
   `thumbnail_url` in `thumbnail`; an edit carrying a new preview and no `in_reply_to` keeps `replyTo` (per-field read);
   every edit writes a details row with its `stream` and its own `editedAt`; two passes over a null-chat WhatsApp row
@@ -3951,7 +3951,7 @@ that sends or edits anything beyond this list", line 88, and its list of routes,
   every other bridge's config is unchanged; the registration's `sender_localpart` is unique among the homeserver's
   registrations; the registration, every bridge config written and each dated copy are mode 0600, and the
   registration's path is in `SECRETS`.
-- `sources/bridged.test.ts` addition (`owner-sender-mapped`): a message from `@owner:life.local` in a LINE room is
+- `sources/bridges/bridged.test.ts` addition (`owner-sender-mapped`): a message from `@owner:life.local` in a LINE room is
   stored with his LINE ghost's id as `sender`, as before double puppeting.
 - `memory/chat-search-index.test.ts` (D28):
   - the first build fills from each source's `changed` cursor and stores the cursors; a new message advances its
@@ -4012,12 +4012,12 @@ right after the merge and runs `cases-check` once.
 
 | Case | Bug fixed | Test |
 |---|---|---|
-| `whatsapp-churned-row-reads-fast` | today's WhatsApp read takes 51 s over the churned row (correlated subquery) | `sources/whatsapp-window.test.ts`: identical rows to the old query, and a query plan with no correlated subquery; never wall time |
-| `whatsapp-null-chat-copied-once` | only if step 2 finds the copier's cause: the null-chat row copied 13,059 times | `sources/whatsapp-details.test.ts`: two passes over a fixture null-chat row add one row |
+| `whatsapp-churned-row-reads-fast` | today's WhatsApp read takes 51 s over the churned row (correlated subquery) | `sources/whatsapp/whatsapp-window.test.ts`: identical rows to the old query, and a query plan with no correlated subquery; never wall time |
+| `whatsapp-null-chat-copied-once` | only if step 2 finds the copier's cause: the null-chat row copied 13,059 times | `sources/whatsapp/whatsapp-details.test.ts`: two passes over a fixture null-chat row add one row |
 
 `memory-reads-unchanged` and `imessage-tapback-is-chat-reaction` guard invariants and fix no bug (no test fails before
-A), so they are **plain named tests**, not cases: `sources/memory-reads-unchanged.test.ts` and
-`sources/imessage-chats.test.ts`. Every other test above is a plain test too. A's `## Debt plan` ends with
+A), so they are **plain named tests**, not cases: `sources/tests/memory-reads-unchanged.test.ts` and
+`sources/imessage/imessage-chats.test.ts`. Every other test above is a plain test too. A's `## Debt plan` ends with
 `Regression case: whatsapp-churned-row-reads-fast` (plus `whatsapp-null-chat-copied-once` when step 2 found it).
 
 **Measurement:**
@@ -4048,8 +4048,8 @@ A), so they are **plain named tests**, not cases: `sources/memory-reads-unchange
    remainder lines** (about 5 lines a typed send); past 100 ms, the settled-ids index is built in step 3.
 1. **Pure moves, before any file passes 800 lines** (`scripts/imports.test.ts:61-70`'s guard):
    `memory/draft-send.ts` (785) into `draft-send.ts` and `draft-send-parts.ts`; `memory/decisions/agent-questions.ts`
-   (678, gaining the `typed` flag, the one-append silent delivery and the narrowed preemption) moves the answer's send
-   branch (`answerAgentQuestion`'s Send path, preemption included) into `memory/decisions/answer-send.ts`;
+   (678, gaining the `typed` flag, the one-append silent delivery and the narrowed preemption) moves the answer path
+   (`answerAgentQuestion`, its Send path and preemption included, and its other acts) into `memory/decisions/answer-agent-question.ts`;
    `host/watch.ts` (787, gaining the `draft-files/` sweep and `style-refresh`) moves its job table into
    `host/watch-jobs.ts`, so each new job is one import and one row. Each move is its own commit, with no change.
 2. Draft fields, `bubblesOf`, `draftProblemOf`, `resolveDraft` (forwards); `host/draft-files.ts` (uploads resolved in
@@ -4098,7 +4098,7 @@ A), so they are **plain named tests**, not cases: `sources/memory-reads-unchange
    maker: wants first, on each append, made and written under `locked`, the wants file rewritten under the appenders'
    `oneAtATimeAcross`, event refresh from the `chat-changes.sqlite` cursor), `style-wants.jsonl`, the
    style-digest refusal by the `typed` flag with "being made" (`decision-request.ts` and its `ask/draft` page,
-   `agent-packet.ts`, `read_chats`, `read_matter`, `read_people_and_organizations`), `sentDraftsOf` per bubble.
+   `read_chats`, `read_matter`, `read_people_and_organizations`), `sentDraftsOf` per bubble.
 9. `host/quick-suggestions.ts` with `prompts/messaging-quick-suggestions.v1.md` through `begin`/`step.ask`, waiting
    up to 60 s for the maker's style; in the `chat-sync` process: the arrival debounce (`isChatWatchedByAgent`, `max(45 s, settle +
    15 s)` and its re-check), the after-block timer (watching `DECISIONS`), `suggestion-pushes.json` and its removals;
@@ -4117,9 +4117,9 @@ A), so they are **plain named tests**, not cases: `sources/memory-reads-unchange
     `chat-acts.test.ts`), the typed card's `request_decision` answer, the `answer_decision` result with
     `{kind: "edited", ref}`, and a stopped bubble run's result with `stopped: {sent: 1, of: 3, remainder: "dec_…", why}`
     (`decision-tools.test.ts`), the `decisions.removed` payload with a suggestion pushId,
-    and `language-rule.json` (`languages.test.ts`, §6.2). All are written to `apps/voice/fixtures/wire/life/` (checked
-    in this tree); D's Kit decode tests, under `apps/voice/apps/ios/Kit/Tests/LifeConnectorTests/`, read each. (Every
-    `ios/…` path in this spec, §8, §9 and B's included, is `apps/voice/apps/ios/…`, per the note at the top.)
+    and `language-rule.json` (`languages.test.ts`, §6.2). All are written to `fixtures/wire/life/` (checked
+    in this tree); D's Kit decode tests, under `apps/ios/Kit/Tests/LifeConnectorTests/`, read each. (Every
+    `ios/…` path in this spec, §8, §9 and B's included, is `apps/ios/…`, per the note at the top.)
 14. Docs: S3 to S10, S12 (rewritten to the `phone` claim), S14, acts-and-sends, AGENTS.md (send-guard pointer,
     invariant, strict paths), tasks.md, memory.md (both new `sendOnAnswer` writes, the `send-started` line and the
     remainder's `asked` line, and no new withdrawn reason), one-way.md (the switches line), derived.md, SCHEMA.md
@@ -4211,7 +4211,7 @@ for one on the `deliveryOf` push gap (§5.1 check 2) and, only if it exists, add
   `desk-store` import under `memory/`, fallow); a hand-edit copy and a remainder keep a file the sweep would otherwise
   remove; a file no card names and older than 1 h is removed by the next sweep, and one copied a minute ago is kept;
   the stamped file keeps its name and mime;
-- styles' writer (§7.3): `styleForChat`, `read_chats`, the door packet and the refusal never write under
+- styles' writer (§7.3): `styleForChat`, `read_chats` and the refusal never write under
   `memory/communication-styles/` (a test over a read-only folder); a missing style with no writing reads `"none"`; one
   with writing appends one want and reads "being made"; `host/style-refresh.ts` makes it under `locked`, and with the
   lock held (fake) makes nothing until it frees, then makes it once; wants appended from the gateway, `chat-sync` and
@@ -4269,7 +4269,7 @@ for one on the `deliveryOf` push gap (§5.1 check 2) and, only if it exists, add
     reply, sends its pushId once in a `decisions.removed` push; a pushId with no newer message sends none; two
     concurrent writes of `suggestion-pushes.json` (two passes, `oneAtATimeAcross`) both land;
   - the same `(chat, newestId, styleDigest, promptVersion)` is never paid twice.
-- out-links (D3): `sources/networks.test.ts`, every case listed in §9.2 "Tested in PR B"; `chatLinkOf`'s outputs
+- out-links (D3): `sources/shared/networks.test.ts`, every case listed in §9.2 "Tested in PR B"; `chatLinkOf`'s outputs
   unchanged; `fetch("chat:…")` resolving to the agents' view, and on an agent's token holding no Messaging-only field;
 - languages: `changeDirectoryEntry` with `languages` writes the list and drops `language`, never writes `language`;
   an old `language: x` entry parses as `languages: [x]`; `languageCodeOf` has a code for every memory-language name;
@@ -4402,7 +4402,7 @@ tab's list shows its first load only inside the unmerged branch.
 | Screens | `ios/Life/Messaging/` (`MessagingTab.swift`, the list and its archived page, search, `ChatPage.swift`, the info sheet): screens only |
 | Components | `ios/Life/DesignSystem/` (C's column of §10.7, with `ChatPageHead`); in LifeUI only `ChatLook` (made public in `DraftBlock.swift`) and `MessageBubble`, moved with its bubble and side shapes into its own `LifeUI/MessageBubble.swift`, so `DraftBlock.swift`'s padding count drops by what moved and the new file's cap is exactly that count (no geometry hidden, no total raised); `ChatHead` stays private in `DraftBlock.swift`; `Life/Items/Notices.swift` and `ThreadComponents.swift` (`OutOfReachNotice.of`: the shared title, mark and Messaging's line per reason); `project.yml` `packages` gains lottie-ios, pinned exact (§10.4 Sticker) |
 | Settings | `ios/Life/Settings/` Settings → Messaging with its one C row, "Show chats by" (§8.3); `PhoneSettings.swift` (`.messagingRows`) |
-| E2E | `ios/LifeE2E/scenarios/*.json` and `ios/LifeE2E/Flows.swift` (the flows); `ios/Life/E2E/E2ELife.swift`: `FakeLife.tool` (`:350`) answers `read_chat_list` and `read_chat_page` from the named fixtures, and the held poll with no events after a short hold (never an error, so the flows don't retry-loop), and its route switch (`:276`) answers `/chat-files/` with a fixture image as it does `/files/dec_`. The scenarios point at A's and B's server-written fixtures, `apps/voice/fixtures/wire/life/read_chat_list*.json` and `read_chat_page*.json`, as `L2.json` already points at `wire/life/answer_decision_added.json`: no hand-made chat reads, which `scripts/e2e-asks.test.ts` (asks' `isOpen` and that named fixtures exist) would never check against the zod records |
+| E2E | `ios/LifeE2E/scenarios/*.json` and `ios/LifeE2E/Flows.swift` (the flows); `ios/Life/E2E/E2ELife.swift`: `FakeLife.tool` (`:350`) answers `read_chat_list` and `read_chat_page` from the named fixtures, and the held poll with no events after a short hold (never an error, so the flows don't retry-loop), and its route switch (`:276`) answers `/chat-files/` with a fixture image as it does `/files/dec_`. The scenarios point at A's and B's server-written fixtures, `fixtures/wire/life/read_chat_list*.json` and `read_chat_page*.json`, as `L2.json` already points at `wire/life/answer_decision_added.json`: no hand-made chat reads, which `scripts/e2e-asks.test.ts` (asks' `isOpen` and that named fixtures exist) would never check against the zod records |
 | Docs and design | `project.yml` schemes (`LSApplicationQueriesSchemes`, generated into `Life/Info.plist`); `ios/AGENTS.md` (§11.5); root `AGENTS.md` (the tab bar line, §11.4); `SECURITY.md` S13; `docs/glossary.md` (the "Messaging" line of §2, plus `AppTab` "the app's two tabs, Life and Messaging; not a page", launch tab "the tab the app opens on"; the stale "People tab" line (`:529`, a third tab not in the tree) deleted, and "page stack" (`:531`, `PageStack` and `AppRouter`, neither in the tree) rewritten as the one name for the door's pages per tab: "page stack (`TabbedPages`, Kit): each tab's pushed pages, and the modals over both; opening a page of the other tab selects it. Not the tab's list", so no second name is added); `docs/design/philosophy.md` picks P1 (with the lines 73 and 773 scopes), P2, P3, P6 (with its "one inline mark, not a toast" reading of D18), P7; `docs/design/not-designed-yet.json`, gallery; life-design skill; a debt issue for the in-app Face ID gap (§8.3) |
 
 **Tests** (all Kit, fake `LifeAPI`, fake clock where timed; no snapshot harness: the looks are proved by the UI
@@ -4511,7 +4511,7 @@ review's screenshots, D29). Each regression case below is named by exactly one t
 - `thread-covers.test.ts`: each new case has its `.open(` caller; `MessagingTab.swift` layers nothing;
   `Messaging/ChatPage.swift` layers exactly the "3 new" pill's overlay; the new `replace` pin; the `Notices()` pin
   unchanged (§10.1).
-- E2E (`ios/LifeE2E`, over A's and B's wire fixtures in `apps/voice/fixtures/wire/life/`): cold launch lands on Life; a
+- E2E (`ios/LifeE2E`, over A's and B's wire fixtures in `fixtures/wire/life/`): cold launch lands on Life; a
   `chat:` link lands on a chat page; a `chat:` link in an answer, and one in a card's context with its `kind`, land on
   the chat page in Messaging; a `msg:` link still lands on evidence.
 
@@ -4533,7 +4533,7 @@ app's first third-party package (§10.4).
 
 ### PR D: phone rest (depends on B and C)
 
-`ios/…` paths are relative to `apps/voice/apps/` (as everywhere in this spec); `Kit/…`, `Life/…`, `LifeUI/…`,
+`ios/…` paths are relative to `apps/` (as everywhere in this spec); `Kit/…`, `Life/…`, `LifeUI/…`,
 `NotificationService/…` and `NotificationContent/…` are under `ios/`.
 
 **Files:**
@@ -4549,7 +4549,7 @@ app's first third-party package (§10.4).
 | Voice | `VoiceNoteBubble`; `ReadAlongSource` (Kit, `Kit/Sources/LifeConnector/Messaging/ReadAlongSource.swift`: `.clip(job)` or `.chatFile(token)`, its `words`, `litWord(at:)` over `spokenIndex(at:)` and `seekTime(ofWord:)` = `words[i][0]`), read by `ios/Life/DesignSystem/ReadAlong.swift`; `MemoryAudioAsset` (Kit, `Kit/Sources/LifeConnector/Messaging/MemoryAudioAsset.swift`: an `AVURLAsset` over a custom scheme whose `AVAssetResourceLoaderDelegate` serves the bytes from memory); `Life/Playback/PlaybackStore.swift` (`play(_ data: Data, …)` builds a `MemoryAudioAsset` for the one `AVPlayer`, `setRate(_:)`, never `ClipAudio` or `AVAudioPlayer`) |
 | Settings | Settings → Messaging's rows beyond C's "Show chats by" (its Face ID row links to `FaceIDRow`); info-sheet notifications and switches (Face ID to turn on, through `MessagingStore.changeSignal`) |
 | Notifications and links | `ios/NotificationService/NotificationService.swift` (branches on `categoryIdentifier`, as its calendar branch; a chat-draft card and a suggestion keep only `DraftReadyNotification.keptKey`, never `card.card` at `:148` for a chat-draft card), `NotificationContent/NotificationViewController.swift` and `NotificationCardView.swift` (a draft-ready notification drawn from `content.title` and `content.body` only, every bubble, no strip, no picture, no Life read; no entitlement or dialer change), `project.yml` (`UNNotificationExtensionCategory` gains `life.suggestion`, `life.suggestion.send`, `:326`; never the generated plist), `Kit/Sources/LifeConnector/Models/DraftReadyNotification.swift` (new, beside `DecisionNotification.swift`: `keptKey`, `{suggestion?, digest}`, the digest function, the title and body words), `Kit/.../Models/DecisionNotification.swift` (`drafted` over `bubbleWords`, never clipped; the digest checked on the re-read card before an answer), `Kit/.../Models/NotificationRoute.swift` (`.suggestion`) and the landing resolver of §9.1 (read, out-of-reach notice, re-read on reach, 15 s end), `Life/Root/IncidentNotifier.swift` (the categories; `answer` for `.suggestion` through `answerSuggestion`: re-read by `pushId`, digest checked, `queueIfOutOfReach: false`), `Life/Root/LifeApp.swift` (sets `capture.notifier.answerSuggestion` beside `answer`, `:139-145`), `Life/Root/RootView.swift` (the landings of §9.1: every chat-draft card on its chat page) |
-| Out-links | `chatOpenOf` for any link the live proof drops to the root (§9.2): `server/sources/networks.ts`, `server/sources/whatsapp-source.ts`, `server/sources/messages-app.ts` (strict path), with `networks.test.ts` |
+| Out-links | `chatOpenOf` for any link the live proof drops to the root (§9.2): `server/sources/shared/networks.ts`, `server/sources/whatsapp/whatsapp-source.ts`, `server/sources/messages-app.ts` (strict path), with `networks.test.ts` |
 | Languages | `server/records/truth.ts`: the parse-only `language` → `languages` fold deleted, with its test, once `bun life validate` shows no `language` key, run **from the live checkout only, never D's worktree** (root `AGENTS.md`), its output quoted in the PR body; else kept with a filed `debt` issue blocked on the 19 writes (§6.1) |
 | Docs and design | P8 in `docs/design/philosophy.md`; the life-design skill's P8 line; `SECURITY.md` S1's notification clause (§11.2); `docs/design/not-designed-yet.json` and the Component Gallery for `ReactionBar`, `VoiceNoteBubble`, `TranslationRow`, `SuggestionChips`, `NotSentBubble`, `ForwardPreview`, the generalized `editBar` and `MessagingSettings`' D rows; `docs/product.md` (the draft-ready notification, its words and landings); `docs/use/messaging.md` (out-link shortfalls from the live proof); glossary lines it adds (`send tap`: "his one tap that sends or acts in a chat from the app, where Face ID per his switch is asked once; not the answer that follows"; `draft-ready notification` gains "keeps the words shown and ids only") |
 
@@ -4745,7 +4745,7 @@ Every proof runs on his Mac or phone, with made-up or note-to-self chats only.
 | L1 | platform-imessage on macOS 27.2.1 (UI automation; clipboard; touching his Messages window) | `proveAutomation` on note-to-self, on his tap, watched once with Messages open; his clipboard restored after | iMessage keeps text and files; menu items absent by `takes` |
 | L1a | No `imessage-cli` release binary | Check the pinned release in B | Build from the pinned tag into Life.app |
 | L2 | Accessibility grant waits on him | The setup step shows its state; the phone shows the access card | As L1 |
-| L3 | WhatsApp reactions and quote columns unknown | A's read-only probe on a copy | No WhatsApp reactions until a probe finds them (read live, never through the portals); replies with no quote |
+| L3 | A WhatsApp version changes its receipt or quote fields | Fields pinned from a read-only SQLite backup on 10 Dec (§3.2), with reaction change/removal and quoted-parent tests | Absent stores give no live reactions; a quoted stanza must exist in its own chat |
 | L4 | Joining 255 invited portals shows something on a network | Join one Messenger and one WhatsApp portal (`bun life chat-sync join-proof`); watch the other side and the bridge log for 10 min; record `--pass` or `--fail` in `portal-joins.json` (§4.7) | No joins: typing and receipts only in joined rooms |
 | L5 | Meta `read_receipts` flag absent but handler present | One Messenger receipt to a test chat with the switch on | Not offered there |
 | L6 | WhatsApp typing while presence is unavailable | Type to note-to-self from another device | Typing shows none for WhatsApp (no fake) |
@@ -4775,7 +4775,7 @@ Every proof runs on his Mac or phone, with made-up or note-to-self chats only.
    Thai translated; the 18 contacts as lists), and the mail says so with the words quoted. Only if those words could
    not be found does the mail ask him to say it in his own session, which writes the 19 entries with his words as
    `said` (§6.1).
-5. The filed debt issue on iMessage tapbacks in units, for his OK to re-cut (it re-processes data).
+5. Nothing for reaction memory: his 10 Dec decision is prospective; no historical backfill is requested.
 6. A veto, if he wants one, on what the plan review approved for him by name (D31, B step 0): editing his sent
    messages, unsending his own messages for everyone, and the iMessage automation test's messages (S3, S4, S14); and
    his yes on any of the three it parked.

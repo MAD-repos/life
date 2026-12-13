@@ -1,48 +1,18 @@
 import type { MatterNow } from "../../records/matter-event";
-import type { Deletions } from "../deletions";
-import { deletionsNow, MATTER_LOG } from "../memory-files";
-import { projectMatterLog } from "./matter-events";
-import { MATTER_INDEX, readOpenMattersIndexed } from "./matter-index";
+import { deletionsNow } from "../corrections/corrections";
+import { MATTER_LOG } from "../store/memory-paths";
+import { isOpenMatter } from "./matter-events";
+import { readMergedInto, readOpenMatters } from "./matter-index-reads";
 
 // Where a merged matter went (`mergedInto`, the log's `merged_into`): what was keyed to its id before (a card's `matter`,
 // an instruction's `matter:` scope) holds on the matter it went into. And who holds each open matter, read from the
-// open-matter index.
-
-/**
- * Where each matter is now, read once: the one it was merged into (through every later merge); itself otherwise. An
- * absent matter (a card on none) stays absent.
- */
-// ponytail: folds the whole log per call, as `readMattersNow`; keep merges in the open-matter index if it ever costs.
-export function readMatterNow(
-  d: Deletions = deletionsNow(),
-  file = MATTER_LOG
-) {
-  const folds = new Map(
-    projectMatterLog(d, undefined, file).matters.flatMap((m) =>
-      m.mergedInto ? [[m.id, m.mergedInto] as const] : []
-    )
-  );
-  return <T extends string | undefined>(id: T): T => {
-    let now = id;
-    for (const seen = new Set([id]); now !== undefined && folds.has(now); ) {
-      now = folds.get(now) as T;
-      if (seen.has(now)) {
-        break;
-      }
-      seen.add(now);
-    }
-    return now;
-  };
-}
+// matter index.
 
 /** Each open matter by its id, with since when he holds it (`control` his: its last event; null: Life holds it), read once. */
-export const readOpenMatterHolders = (
-  file = MATTER_LOG,
-  indexFile = MATTER_INDEX
-) =>
+export const readOpenMatterHolders = (file = MATTER_LOG, indexFile?: string) =>
   new Map(
-    readOpenMattersIndexed(deletionsNow(), file, indexFile)
-      .filter((m) => m.lifecycle === "open")
+    readOpenMatters(deletionsNow(), file, indexFile)
+      .filter(isOpenMatter)
       .map((m) => [m.id, m.control === "owner" ? m.lastEventAt : null])
   );
 
@@ -56,7 +26,7 @@ export const isOwnerHoldingOf = (
 ) => {
   const held = new Set(
     open.flatMap((m) =>
-      m.lifecycle === "open" && m.control === "owner" ? [m.id] : []
+      isOpenMatter(m) && m.control === "owner" ? [m.id] : []
     )
   );
   return (id: string | null | undefined) =>
@@ -64,13 +34,10 @@ export const isOwnerHoldingOf = (
 };
 
 /** Whether he holds a matter now (`isOwnerHoldingOf`), read once. */
-export function readIsOwnerHolding(
-  file = MATTER_LOG,
-  indexFile = MATTER_INDEX
-) {
+export function readIsOwnerHolding(file = MATTER_LOG, indexFile?: string) {
   const d = deletionsNow();
   return isOwnerHoldingOf(
-    readOpenMattersIndexed(d, file, indexFile),
-    readMatterNow(d, file)
+    readOpenMatters(d, file, indexFile),
+    readMergedInto(d, file, indexFile)
   );
 }

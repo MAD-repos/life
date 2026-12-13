@@ -4,8 +4,8 @@ paths:
   - "apps/server/src/personal/**"
   - "apps/server/src/records/**"
   - "apps/server/src/host/**"
-  - "apps/server/src/desk-store/**"
-  - "apps/server/src/desk/store/store-step*.ts"
+  - "apps/server/src/agent-service-reads/**"
+  - "apps/server/src/agent-service/store/store-step*.ts"
   - "prompts/**"
 ---
 
@@ -13,72 +13,124 @@ paths:
 
 ## Memory is append-only and expensive
 
-Never hand-edit or wipe `memory/`, except appending his corrections or labels. Its writers, and a line is never rewritten:
+Never hand-edit or wipe `memory/`, except appending his corrections or labels. Every write to it comes from the one
+named writer of its file, under the lock (`always`) or as single synchronous append calls; `memory-writers.test.ts` checks
+it (G1), and that a module exporting a writer exports no read, nor a read module imports one (G2):
+
+<!-- WRITERS: generated from scripts/gates/memory-writers.test.ts; edit the table there -->
+| File | Its named writers | Lock |
+|---|---|---|
+| `appointment-events.jsonl` | `host/outputs/appointments-calendar.ts:appendEvent` | single synchronous append calls |
+| `appointments.json` | `memory/appointments/build-appointments.ts:appointments` | always |
+| `closeness.jsonl` | `memory/people/record-closeness.ts:recordCloseness` | always |
+| `communication-styles/*` | `memory/communication-styles/communication-styles.ts:writeStyle` | always |
+| `complaints.jsonl` | `memory/ledger/complaint-record.ts:mendTail`, `memory/ledger/complaint-record.ts:recordComplaints` | single synchronous append calls |
+| `corrections.jsonl` | `memory/corrections/record-corrections.ts:recordCorrections` | single synchronous append calls |
+| `requests-for-owner.jsonl` | `memory/owner-requests/answer-submitted-request.ts:answerSubmittedRequest`, `memory/owner-requests/answer-submitted-request.ts:recordDoneSeen`, `memory/owner-requests/answer-submitted-request.ts:settleOnAnswer`, `memory/owner-requests/owner-request-after-answer.ts:rateSubmittedRequest`, `memory/owner-requests/owner-request-after-answer.ts:withdrawAnswer`, `memory/owner-requests/submit-owner-request.ts:appendWithdrawals`, `memory/owner-requests/submit-owner-request.ts:submitRequestForOwner`, `memory/owner-requests/submit-owner-request.ts:keepDraft`, `memory/owner-requests/owner-request-delivery.ts:recordDelivered`, `memory/owner-requests/owner-request-revision.ts:askRevision`, `memory/owner-requests/owner-request-send.ts:appendOutcome`, `memory/owner-requests/owner-request-send.ts:sendInTurn`, `memory/owner-requests/hand-edit.ts:editDraftByHand` | single synchronous append calls |
+| `episodes/*` | `memory/episodes/episodes.ts:writeDay` | always |
+| `extracted.jsonl` | `memory/observations/record-reading.ts:recordReading` | always |
+| `files.jsonl` | `memory/units/record-files.ts:recordFiles` | single synchronous append calls |
+| `histories/*` | `personal/histories.ts:write` | always |
+| `icon-picks.jsonl` | `memory/ledger/pick-icons.ts:pickIcons` | single synchronous append calls |
+| `imported.jsonl` | `memory/intake/record-imported.ts:recordImported` | always |
+| `instructions.jsonl` | `memory/ledger/apply-instruction.ts:appendOwnerInstruction` | single synchronous append calls |
+| `ledger.jsonl` | `host/acts/change-todo-item.ts:attempt`, `host/acts/change-todo-item.ts:changeTodoItem`, `host/acts/change-todo-item.ts:setAutoAdd`, `host/owner-requests/asks.ts:ask`, `host/watcher/todo-list-read.ts:readTodoList` | single synchronous append calls |
+| `matter-log.jsonl` | `memory/matters/matter-writer.ts:appendMatterEvents` | single synchronous append calls |
+| `matter-situations/*` | `memory/matters/matter-situations.ts:matterSituations` | always |
+| `observations/*` | `memory/observations/record-reading.ts:recordReading` | always |
+| `pages/rejects.json` | `memory/pages/pages.ts:buildOne` | always |
+| `people-contacts.jsonl` | `memory/people/record-contact-people.ts:recordContactPeople` | always |
+| `people-inferred.jsonl` | `memory/episodes/record-inferred.ts:recordInferred` | always |
+| `personas/*` | `personal/personas.ts:personas` | always |
+| `project-situations/*` | `memory/pages/project-situations.ts:projectSituations` | always |
+| `publications.jsonl` | `memory/units/record-publication.ts:recordPublication` | always |
+| `read-replies/*` | `memory/people/store-reply.ts:storeReply` | single synchronous append calls |
+| `situations/*` | `memory/pages/situations.ts:situations` | always |
+| `state:passages.sqlite` | `memory/units/passage-writer.ts:preparePassages`, `memory/units/passage-writer.ts:publishPassageRows`, `memory/units/passage-writer.ts:preparePassageTexts` | always |
+| `state:period-cursors.sqlite` | `memory/units/period-writer.ts:openPeriodCursors`, `memory/units/period-writer.ts:writeChats`, `memory/units/period-writer.ts:writeCursor`, `memory/units/period-writer.ts:refreshDirectory`, `memory/units/period-writer.ts:writeCells`, `memory/units/period-writer.ts:prepareChangedPeriods`, `memory/units/period-writer.ts:forgetPeriodConsumer`, `memory/units/period-writer.ts:dropDryCopy` | always |
+| `supersessions.jsonl` | `memory/observations/record-reading.ts:recordReading` | always |
+| `told-life.jsonl` | `memory/units/record-told-life.ts:recordToldLife` | single synchronous append calls |
+| `unresolved.jsonl` | `memory/observations/record-reading.ts:recordReading` | always |
+| `verdicts.jsonl` | `memory/units/record-verdicts.ts:appendVerdicts` | always |
+| `zones.jsonl` | `memory/time/note-zones.ts:noteZones` | always |
+<!-- /WRITERS -->
+
+What each writer is for, and a line is never rewritten:
+
+- `corrections.jsonl`: `recordCorrection`, `recordCorrections` (`memory/corrections/record-corrections.ts`), and
+  `deleteFromMemory`, the only builder of a `deleted` line. The approved dismissal migration in `host/backups/migrate-request-dismissals.ts` replaces only the dismissal kind under the startup locks or on verified restore scratch.
 
 - `ledger.jsonl`: `changeTodoItem`, `setAutoAdd`, `ask`, the sync pass (`inbound`). The `read_memory_changes` cursor
   counts its lines: a line never moves.
-- `instructions.jsonl`: `recordInstruction` (`memory/instructions.ts`; a correction `replaces` a line), called only by
-  `applyInstruction` (`memory/apply-instruction.ts`, every door's one way in), read only by
+- `instructions.jsonl`: `appendOwnerInstruction` (`memory/ledger/apply-instruction.ts`; a correction `replaces` a line), called only by
+  `applyInstruction` (`memory/ledger/apply-instruction.ts`, every door's one way in), read only by
   `instructionsFor` and `inForceOf`, and whole by the action log (`readActionLog`, each line with his words).
-- `complaints.jsonl`: `recordComplaints`, run by the desk; it may drop only a torn last line.
-- `publications.jsonl`: `publishUnits`.
-- `icon-picks.jsonl`: `pickIcons` (matters' and asks' icons, steps' lines). His `matter-icon` or `matter-direction` correction wins.
-- `matter-versions.jsonl`: read-only history since #2443 (E2b-2): nothing writes it, `init` makes none. Read only by
-  the migration (`readMatters`: `migrateMatterLog`, `enrichMatterLog`) and a deletion's preview (`matterShownLayers`,
-  `keptMatterVersionsOf`). (`matters.jsonl`, `links.jsonl`, `matter-directions.jsonl`, and `step-readings.jsonl` are
-  retired; only the replay's past step reads the first three, `scripts/replay-matters-migrate.ts`, deleted once the
-  replay window starts after 4 Dec 2026.)
-- `matter-log.jsonl` (#2443), matters' one live store: `appendMatterEvent` (`memory/matters/matter-events.ts`), his
-  controls (`recordMatterControl`), the step endings of ended records (`endStepsOnRecords`, from the to-do ledger's
-  writers and `recordHisCorrection`; never a close: that is the night's `closeRetiredMatters`), and `appendMatter`/`appendMatters` (`matter-store.ts`: the observer, the night's
-  sweep, an offer mark), which write a version as the narrow events that bring the log's matter to it
-  (`appendMatterAsEvents`, `matter-carry.ts`) and drop a stale one (its `rev`, the log's revision, moved since it was
-  read) so his controls always win; single-line synchronous appends of narrow `MatterEvent`s, read by
-  `projectMatterLog` (folded by `projectMatterEvents`: his event on a field beats Life's later ones on it; Life never
-  closes on the raising line alone; after his reopen, a close of Life's needs a raw ref newer than it), which both
-  writers check against too, so a race settles at read. A model's event rests on its run's reads (`evidence`: a raw
-  read, no made-up long number). The migration (`migrateMatterLog`, E1) moved every matter in once, and
-  `enrichMatterLog` gives a matter moved before E2b-2 its full reading and marks once. Every reader reads the log
-  (`readMattersNow`). Only the gate's read (`readMattersForGateNow`: the push, the inbox mark, decisions, matter reads)
-  adds the hidden closure's mark, never written back: a matter he closed himself or marked not useful that a deletion
-  took whole leaves ids only (`HiddenClosure`: its channels and people, never `matterKey`), so a new matter on those
-  with those people within 30 days reads `private`, unless strong, high impact and with a deadline. Life's reading (title, evidence, impact,
-  delivery, deadline, areas, next step, unknowns, sources with quotes, key, policy, next look) is the `opened` and
-  `revised` events'; delivery marks are `notified` events, his feedback and rejected closures his pins. A matter
-  is admitted only when Life owes a result (his ask, an agent on his words, or an obligation inferred from raw evidence with an identifiable ending); an owed observation
+- `complaints.jsonl`: `recordComplaints`, run by the agent service; it may drop only a torn last line.
+- `publications.jsonl`: `recordPublication`, from `publishUnits`.
+- `icon-picks.jsonl`: `pickIcons` (`memory/ledger/pick-icons.ts`; matters' and asks' icons, steps' lines).
+- `matter-versions.jsonl`: retired history, never read or written; `init` makes none. Old corrections' version keys
+  and `keptMatterVersions` remain parseable but have no matter reader.
+- `matter-log.jsonl` (#2443), matters' one live store: `appendMatterEvents` (`memory/matters/matter-writer.ts`: validated on the touched index rows under the index lock, a busy index refuses `busy`; Life's `revised`/`watch` that change nothing are refused), his
+  controls (`recordMatterControl`), and the step endings of ended records (`endStepsOnRecords`, from the to-do ledger's
+  writers and `recordHisCorrection`); single-line synchronous appends of narrow `MatterEvent`s, read through the SQLite
+  matter index (`matter-index-reads.ts`, backed by `projectMatterEvents`: his event on a field beats Life's later ones
+  on it; Life never closes on the raising line alone; after his reopen, a close of Life's needs a raw ref newer than
+  it). A model's event rests on its run's reads (`evidence`: a raw read, no made-up long number). Delivery marks live
+  outside memory in `derived/memory/matter-deliveries.json` (`recordMatterDelivered`, `matter-delivery.ts`; missing file
+  baselines open matters as delivered now). The gate reads
+  indexed `MatterNow` (`readGateMatters`: arrivals, inbox marks, requests and automatic assignment), adding the hidden closure's
+  mark at read (`HiddenClosure`: channels, people and close instant, never words) so a new matter echoing a deleted
+  closure within 30 days reads `private`, unless strong, high impact and with a deadline. Life's reading (title,
+  evidence, impact, delivery, deadline, areas, next step, unknowns, sources with quotes, key, policy, next look) is the
+  `opened` and `revised` events'; his feedback, rejected closures and new-matter dismissals are `control` events
+  (`feedback`, `reject_close`, `dismissed`; retired `notified`, `legacy` and `pin` kinds are removed). A matter is admitted
+  only when Life owes a result (his ask, an agent on his words, or an obligation inferred from raw evidence with an
+  identifiable ending); an owed observation
   alone stays his step. Every open matter carries a watch, a step he owes, or a live lease (`uncarriedOpenMattersOf`).
-  Readers of open matters read the open-matter index (`readOpenMattersIndexed`, `matter-index.ts`), never the whole log.
-- `read-replies/`: only through `storeReply` (`memory/read-replies.ts`), by the night's reads and, by day, voice naming
+  Readers read the matter index (`matter-index.ts`), never the whole log: one rebuildable derived SQLite store (`derived/memory/matter-index.sqlite`, WAL, never exported, keyed on `PRAGMA user_version`) with one row per matter (`id`, `position`, `status` `open`/`closing`/`closed`/`merged`, `merged_into`, `primary_ref`, nullable integer `latest_ref_at`, integer `changed_at` (the sweep reads open, closing and recently closed rows by it, never the closed history), folded `MatterNow` JSON including revision, holds, accepted event ids), the projection engine's cursor and `deletions` stamp (`memory/store/projection.ts`), and `log_refs` (so unrelated deletions never rebuild). By-id and by-key reads distinguish an absent matter (`undefined`) from an unavailable log or an index holding no matters (`null`); the agent service closes no assignments on the latter. Grow and full rebuild each run in one `BEGIN IMMEDIATE` transaction (re-reading `user_version` and the cursor inside it); a kept non-`opened` event naming an absent matter triggers a full rebuild in that transaction.
+  Each SQLite connection and corrupt-file recovery holds the sibling `.lock` through close (`withSyncLock`); lock timeout or SQLite busy answers a read from the last committed snapshot and refuses a write as `busy`, never reading the log whole. Custom logs default to `<log>.sqlite` inside the index readers. Extraction's read uses the partial `latest_ref_at` index: null for merged/dropped matters, else the newest source or first step-ref instant, compared numerically with its earliest input unit/message instant.
+  Remaining whole-log readers are counted by `scripts/gates/retiring.json` (#2881); controls and Undo read the index, with Undo authorized by its accepted end event id and restoration events citing it (`undoes`).
+- `read-replies/`: only through `storeReply` (`memory/people/store-reply.ts`), by the night's reads and, by day, voice naming
   on arrival and appointment extraction.
-- `decisions.jsonl`: `requestDecision`, `answerAgentQuestion` (sends: `sendOnAnswer`, `memory/decisions/decision-send.ts`),
-  `withdrawDraftsAnsweredInChat` (`memory/answered-himself.ts`), `editDraftByHand` (`memory/hand-edit.ts`), `askRevision` (`memory/decisions/decision-revision.ts`), `withdrawDeletedDecisions`, `recordDoneSeen`, the gate's `recordDelivered`,
-  `withdrawAnswer` and `rateDecision` (`memory/decisions/decision-after-answer.ts`; the rest `memory/decisions/agent-questions.ts`). Older schema
-  versions' lines stay, skipped.
+- `observations-restored` corrections lift outdated facts after Reopen/Undo; historical `matter-reopened` lines stay readable for observations but WritableCorrection refuses them at correction writes.
+- `requests-for-owner.jsonl`: `answerSubmittedRequest` and `recordDoneSeen` (`memory/owner-requests/answer-submitted-request.ts`; sends: `sendOnAnswer`, `memory/owner-requests/owner-request-send.ts`, its `send-started` and outcome lines, and a remainder card's `asked` and `delivered` lines),
+  `withdrawDraftsAnsweredInChat` (`memory/owner-requests/answered-himself.ts`), `editDraftByHand` (`memory/owner-requests/hand-edit.ts`), `askRevision` (`memory/owner-requests/owner-request-revision.ts`), `withdrawRequestsForDeletedSources`, the gate's `recordDelivered`,
+  `withdrawAnswer` and `rateSubmittedRequest` (`memory/owner-requests/owner-request-after-answer.ts`), `submitOwnerRequest` and the withdrawals (`memory/owner-requests/submit-owner-request.ts`). Older schema
+  versions' lines stay, skipped. His typed card's `asked` line carries `origin: typed` (written only from the
+  connector's flag, never from a request's body) with its silent `delivered` line in the same append; a remainder card's
+  `asked` line its `remainderOf` and `since`, in the same append as its silent `delivered`; a hand-edit copy its `since`;
+  a send blocked by a message its `SendFailed.wrote.id` and `sameSecond`. No new `withdrawn` reason: his Send's
+  preemption keeps "he sent a newer draft into its chat instead", for new-message drafts only. No `sends.jsonl`.
 
 Code rewrites only `units/`, `episodes/<day>.jsonl`, `situations/`, `project-situations/`, `matter-situations/`,
 `personas/`, `communication-styles/`, `histories/` (a month or story only by its re-read), `appointments.json` (whole),
-and a migration's backfill. The three situation folders and `personas/` prune stale files; `communication-styles/`
+and a migration's backfill (`communication-styles/` also holds chat styles and mail styles: written only by `memory/communication-styles/communication-styles.ts` under
+`locked`, from the night and from `host/watcher/style-refresh.ts`, the one maker of a style want; a read never writes a style, it appends
+a want to `LIFE_STATE_DIR/style-wants.jsonl` under `oneAtATimeAcross` (the want-leaving reads live in `memory/communication-styles/record-style-wants.ts`), which the maker's rewrite takes too). The three situation folders and `personas/` prune stale files; `communication-styles/`
 and `histories/` never remove a file.
 
 ## What he deletes is one correction, applied at read
 
+- `unit_quotes` inside `derived/memory/index.sqlite` is the cursor-maintained ref-to-day index (`readUnitQuoteDaysIndexed`, `memory/index/memory-store.ts`; replaces `unit-quotes.sqlite`). Deletion seeks quoted ids and rebuilds only reached days, grouped into consecutive runs.
+- `derived/memory/index.sqlite` (`user_version = 6`) holds raw JSONL mirrors (`episode_lines`, `observation_lines`, `extracted_lines`, `supersession_lines`, `unit_lines`, `unit_quotes`, `ledger_lines`, `owner_request_lines` / `owner_request_cards` / `owner_request_refs` / `owner_request_acts`; a card's `is_settled` and acts are the one card fold's, `CARD_FOLD`) maintained by the projection engine's cursors (`memory/store/projection.ts`, the one JSONL→SQLite mirror) alongside projected search tables maintained by one incremental `reindex()`. Deletions and corrections stay applied at read time.
+- Deleting a message also reads again the later-day units whose `quotes` name it (`planDeletion`).
 - A deletion is one `deleted` line in `corrections.jsonl`, never a rewrite of `memory/`.
 - Every read of words goes through `deletedWordsOf`, of a source's messages through `deletedReadOf`. What was read
   from deleted words is gone, never replaced (`isDeleted`).
 - A send path reads the source raw, as he approved it (`draft-send.ts`).
-- A matter it reaches is decided at the door: it reads on without the sources and steps that go (`keptMatterVersions`,
-  `keptMatterVersionsOf`), unless what it is about or its close rests on goes (its id, primary source, a lone step's step, `closingRefs`, as written or by channel) or its own
-  words (its wait's text matches too) hold the deleted words or a fact's quote of them; then it is hidden whole. Deletions before 6 Dec 2026 keep hiding.
-  In the matter log a deletion takes single events, never a matter's snapshot: one citing what goes or holding the
-  deleted words, named by id among its refs (`matterEventsReachedOf`); an opening taken takes its matter.
+- A deletion's matter layers read the SQLite matter index; `matterEventsReachedOf` matches the log's individual
+  events by bare or channel-qualified evidence refs, rejected closures, quoted and written words, and `said`.
+  The door records reached event ids among its refs; taking an opening hides its matter, another event alone does not.
+  A rejected-closure pin keeps its other refs when one is deleted; the index tracks every ref for invalidation.
+  Old version keys and `keptMatterVersions` stay parseable only; a deletion never reads version history.
 - Its one door is `deleteFromMemory` (his token, the main session on his words, `bun life memory delete`): a preview,
   then the write only on its digest.
 - One of his instructions he deletes (`ins_…`, a bare ref like `obs_`) is one `deleted` correction naming its id, hidden
   at read (`isGone`, `instructionsNow`), its line never rewritten and nothing cut from other layers; it reads no day
   again and rebuilds no index.
 - Copies outside `memory/` are hidden at read: his instructions (`instructionsFor`) and the Life thread's entries
-  (listed in the delete preview but outside its digest; `readThread`, blanked by `desk/main-session/thread-deletions.ts`; an answer never writes back onto one), and an agent's quiet line quoting them (`quiet:<assignment>@<rev>`: that line only, found with the desk off too;
-  hidden by `quietLineOf` and the thread, deleted by the desk's tick).
+  (listed in the delete preview but outside its digest; `readLifeConversation`, blanked by `agent-service/main-session/thread-deletions.ts`; an answer never writes back onto one), and an agent's quiet line quoting them (`quiet:<assignment>@<rev>`: that line only, found with the agent service off too;
+  hidden by `quietLineOf` and the thread, deleted by the agent service's tick).
 - The words stay in their sources, backups and git history; no code purges them (`SECURITY.md`).
 
 ## The voice server's chapter units stay as stored
@@ -88,9 +140,7 @@ goes only with its conversation (`frozenUnits`, `units.ts`).
 
 ## A rename or a new field backfills
 
-- Renaming anything stored (field, enum value, id, file, a unit id's recipe) or adding a field ships one migration in
-  `host/migrate.ts` (each step removed once run on his data), with his OK on the list. The app runs it at its next
-  start, under the lock, before anything appends (the lock-free appenders never wait on it); never by hand or from a worktree (a checkout only on a copy). Machine-folder migrations guard positively on `!isCheckout && isOwnLife(dir)` (never a double-negated checkout check that leaks onto copies/demos) and preserve launchd plists (`keepPlist: true`) when stopping jobs before a move so `voice start --refresh` restarts them.
+- Under the 10 Dec 2026 rebuild ruling, live-data release steps (the retired startup migration module) are deleted once run; record each PR's stored-shape changes in its own file under `docs/plans/2026-12-10-rebuild-data-changes/<pr-or-batch>.md` (one file per PR avoids GitHub merge conflicts) for the single end-of-rebuild migration. Outside a rebuild, renaming anything stored (field, enum value, id, file, a unit id's recipe) or adding a field ships one run-once release step with his OK on the list, run under the lock at app start (never by hand or from a worktree; a checkout only on a copy), deleted once run on his data.
 - A new memory has nothing to migrate: `init` builds it whole in a folder beside it and moves it in at the end, so no
   other `life` process ever sees it half-made. Its one-time steps run and tick themselves on the first start.
 - It keeps each file's line count and order, writes it whole (`writeWhole`, never in place), commits in the data repo; then the code
@@ -98,43 +148,51 @@ goes only with its conversation (`frozenUnits`, `units.ts`).
 - A renamed value the models return keeps its prompt's version; cached outputs are backfilled.
 - Not a rename: a new recipe for new units only. A migration may drop lines of a day's episode file.
 - No migration: an optional field old lines truly lack, on a latest-line-wins file or where lacking it is true.
-- The desk's store (`desk.sqlite`) changes shape only by a step appended to `STORE_STEPS` (`desk/store/store-step.ts`),
-  run in order by `runStoreSteps` at the helper's start, each behind a dated copy, in one transaction, never on the app's
-  state from a checkout (`isAppState`); each is deleted once run. `openDesk` never migrates. A new table needs no step:
-  `SCHEMA` makes it. A step's new columns go in `SCHEMA`: a store whose columns differ is refused (`isOldShape`, derived
-  from `SCHEMA`, `desk-store/desk-shape.ts`) until it runs. A failed step parks the helper and turns the Agents card red.
+- The agent service's store (`agent-service.sqlite`) changes shape only by a numbered step appended to `STORE_STEPS`
+  (`agent-service/store/store-step.ts`; step n stamps `pragma user_version` n, `STORE_VERSION` raised with it), the same change
+  made in `SCHEMA`, run in order by `runStoreSteps` at the helper's start, each behind a dated copy, in one transaction,
+  never on the app's state from a checkout (`isAppState`); steps are kept forever. `openAgentServiceStore` never migrates: it makes a
+  fresh store from `SCHEMA` and refuses one below `STORE_VERSION` or of another shape (`isOldShape`,
+  `agent-service-reads/agent-service-shape.ts`). `store-step.test.ts` steps every version to a fresh store's shape. Its handle is
+  query-only: every write goes through `writing` (`agent-service/store/agent-service-writes.ts`). A failed step parks the helper and turns
+  the Agents card red.
 - A store step that spreads old state over turns writes nothing on an open turn (it may still end, fail or be cut);
   its test's fixture has an open turn and asserts it got only its own rows.
 
 ## One lock
 
-Everything that writes `memory/` holds `locked` (`memory-lock.ts`), except single-line synchronous appends: his
+Everything that writes `memory/` holds `locked` (`memory-lock.ts`), except single synchronous append calls: his
 corrections, `told-life.jsonl`, `instructions.jsonl`,
-`complaints.jsonl`, `decisions.jsonl`, `matter-log.jsonl`, `files.jsonl`, the by-day `read-replies/` lines, `ledger.jsonl`'s writers, the
+`complaints.jsonl`, `requests-for-owner.jsonl`, `matter-log.jsonl`, `files.jsonl`, the by-day `read-replies/` lines, `ledger.jsonl`'s writers, the
 watcher's `icon-picks.jsonl` lines (skipped while the lock is held) and `appointment-events.jsonl` (one chain across
-processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the watcher and the desk each hold a lock in
-`MACHINE_DIR` (`docs/operations.md`); the desk never takes the memory lock.
+processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the watcher and the agent service each hold a lock in
+`MACHINE_DIR` (`docs/operations.md`); the agent service never takes the memory lock.
 
 ## Decisions and what blocks him
 
 - What the memory holds, in words, is `memoryLinesNow` (`doubts.ts`); a line is doubtful only by `guessedOf`, never
-  stored. What he is asked comes only from `decisionsNow` (`decisions.ts`), never stored: one decision per guess, no limit.
+  stored. What he is asked comes only from `readRequestsForOwner` (`requests-for-owner.ts`), never stored: one request per guess, no limit.
 - An unplaced name is asked only while the person matters, never a description (`nameGroupsOf`, life#724). His "I
-  don't care", tapped or said, is one `decision-dismissed` on that question's ref, never on a name. A sure guess (`INFERRED_SURE_AT`) or an organization (`isSettledGuess`) is never asked;
+  don't care", tapped or said, is one `owner-request-dismissed` on that question's ref, never on a name. A sure guess (`INFERRED_SURE_AT`) or an organization (`isSettledGuess`) is never asked;
   another guessed person only while an open matter rides on it (his choice), else Life goes by its guess.
 - What needs him comes only from `openingPartOf` (`opening-part.ts`; his three parts: `now`, `questions`,
   `done`, "Done, or still on?": ending checks, then every step of his not due). His inbox holds every open ask but an
-  ending check (`isInboxDecision`) and a your move card the matter gate hides (his snooze or Later); a quiet one
+  ending check (`isInboxRequestForOwner`) and a your move card the matter gate hides (his snooze or Later); a quiet one
   (private, uncertain, below his `minInterruptImpact`: `matterGateOf`) comes last, never blocking, in `inboxOrderOf`'s order; the badge counts the `now` part (a your move card only when `askOfStep`
   says so). `askOfStep` is the one rule for his steps: it blocks when
   due within his `askWithinDays` (3 by default).
-- An agent's card pushes once, when the gate delivers it (`desk/decisions/gate.ts`); Life's own decisions push nothing. Time-sensitive only within his `urgentWithinHours` (3 by default) of its deadline, else per his `interrupt` or `quiet` instruction
+- An agent's card pushes once, when the gate delivers it (`agent-service/owner-requests/gate.ts`); Life's own requests push nothing. Time-sensitive only within his `urgentWithinHours` (3 by default) of its deadline, else per his `interrupt` or `quiet` instruction
   (`pushLevelOf`, by the one precedence `effectOf`: by time, a later narrower line replacing a broader one, a
   refusal beating a grant), never for a sensitive subject; low importance or weak evidence only under
-  his `interrupt`. None of his words go through Apple.
+  his `interrupt`. A card into a chat whose notifications are `off` (`chatNotifyOf`: chat over person over network, a
+  Life mute counting as off) never pushes and one into a `quiet` chat is passive, both decided in `pushNew`, which both
+  card paths reach (the whole look and, while a run holds the lock, the requests' own lines). None of his words go
+  through Apple.
 - His answer is the only thing written, with the check as shown (`fact-checks.jsonl`).
 
 ## Reading
+
+- `passages.ts`, `changed-periods.ts` and memory `read-*.ts` modules never write, take no value from a writer module (a named writer's above, or one taking a value from it), and hand back no write (`memory-read-purity.test.ts`). `passage-writer.ts` publishes passages; `period-writer.ts` prepares or refreshes the directory before `readChangedPeriods` or `readChatDirectory`, which return data only: the consumer advances its cursor with its prepared directory's `commit(periods.top, state)`, after its output is stored. A night step that writes beside a read lives in its own `*-writer.ts` (`closeness-writer.ts`, `mentions-writer.ts`, `exchange-counts-writer.ts`, `conversation-summaries-writer.ts`, `contact-people-writer.ts`, `recorded-days-writer.ts`), and `message-files.ts` (the describer) beside `read-files.ts`. `state:` rows above name rebuildable stores in the state folder, never the append-only memory repo.
 
 - Facts are read by episode (`episodes.ts`, then `extract.ts` over its unread units); a grown chat for its new lines
   (`Extracted.lines`), earlier facts a reading to correct, never evidence.
@@ -157,11 +215,13 @@ processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the wat
 - `callCharsOf` bounds one call; it is not a budget. A summary growing with the years is built from closed periods'
   summaries or its last version plus what is new.
 - A `readAppended` fold reads only its own file: its cache keys on that file alone, so anything from another file (a
-  fold's `readMatterNow`) is applied after it, never inside.
-- Readers (a connector call, the status snapshot, the watcher's tick, the desk's poll, the withdrawal step) read an
+  fold's `readMergedInto`) is applied after it, never inside.
+- Readers (a connector call, the status snapshot, the watcher's tick, the agent service's poll, the withdrawal step) read an
   index, a cursor or a window, never a whole `memory/` folder or every recorded turn.
+- A reader never assumes an append log's file order is its `at` order unless every writer stamps at the append (`hear-wake-words.ts`
+  and `todo-list-read.ts` stamp before awaits, and other processes append concurrently): buffer a slack window or fold.
 - Model output is cached by unit hash and prompt version (`docs/architecture.md`). Bump a version only when its meaning
   changes; ask before re-running the archive. An add-on's prompt variant shares the base's cache (`isPromptVersion`,
   `models/prompt-parts.ts`).
-- `decisionsNow` and `fixesNow` only read, in every process that calls them: an act a fix ask needs (LINE's sign-back-in,
+- `readRequestsForOwner` and `fixesNow` only read, in every process that calls them: an act a fix ask needs (LINE's sign-back-in,
   `signBackIn`) runs in the watcher alone and leaves its state in a file the readers read.

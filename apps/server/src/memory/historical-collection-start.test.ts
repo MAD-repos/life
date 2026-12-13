@@ -3,10 +3,10 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { archiveDb, readArchivedHolding } from "../sources/archived";
-import { readImessageHolding, toAppleNs } from "../sources/imessage";
-import { readMailHolding } from "../sources/mail";
-import { hasReader, SOURCES } from "./sources";
+import { archiveDb, readArchivedHolding } from "../sources/archive/archived";
+import { readImessageHolding, toAppleNs } from "../sources/imessage/imessage";
+import { readMailHolding } from "../sources/mail/mail";
+import { hasReader, SOURCES } from "./units/sources";
 
 test("every source with a reader says what it holds, without reading events", () => {
   for (const source of SOURCES) {

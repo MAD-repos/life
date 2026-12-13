@@ -1,6 +1,6 @@
 # A release built from a tagged commit on GitHub's runner, with a build provenance attestation: verify a downloaded file
 # with `gh attestation verify <file> --repo eric-edouard/life`. The secrets it reads are listed in docs/releasing.md;
-# scripts/release.ts does the building, signing and notarizing, then, once the files are attested, the publishing.
+# scripts/release/release.ts does the building, signing and notarizing, then, once the files are attested, the publishing.
 name: Release
 
 on:
@@ -21,16 +21,62 @@ permissions:
 
 jobs:
   release:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !github.event.deleted)
+    environment: ${{ github.event_name == 'push' && 'release-tags' || 'release-manual' }}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      GOTOOLCHAIN: local
     timeout-minutes: 120
     steps:
+      - name: Validate release version
+        id: version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
+            workflow_dispatch:refs/heads/main) version="$INPUT_VERSION" ;;
+            push:refs/tags/v*) version="${GITHUB_REF#refs/tags/v}" ;;
+            *) exit 1 ;;
+          esac
+          [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] || exit 1
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "LIFE_VERSION=$version" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.2
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - run: bun install --frozen-lockfile
 
-      # The keychain scripts/release.ts signs from, made for this run alone.
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: "1.27.4"
+          cache: false
+      - name: Check the Mac release toolchain
+        run: |
+          test -d "$DEVELOPER_DIR"
+          xcodebuild -version
+          swift --version
+          go version
+          test "$(go env GOVERSION)" = go1.27.4
+          for tool in bun cc make git tar bunzip2 ditto iconutil codesign security hdiutil openssl; do
+            command -v "$tool"
+          done
+          xcrun --find notarytool
+          xcrun --find stapler
+          for package in apps/mac apps/voice-quiet apps/ios/LifeWire; do
+            swift package --package-path "$package" dump-package >/dev/null
+          done
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install librsvg
+          rsvg-convert --version
+
+      # The keychain scripts/release/release.ts signs from, made for this run alone.
       - name: Release keychain
         env:
           DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
@@ -46,31 +92,20 @@ jobs:
           security import "$RUNNER_TEMP/id.p12" -k "$KEYCHAIN" -P "$DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple: -s -k "$PASSWORD" "$KEYCHAIN"
           # The runner's own keychains stay in the search list beside it.
-          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | xargs)
+          security list-keychains -d user > "$RUNNER_TEMP/keychains"
+          xargs security list-keychains -d user -s "$KEYCHAIN" < "$RUNNER_TEMP/keychains"
           rm -f "$RUNNER_TEMP/id.p12"
-
-      # A tag's name without its leading "v"; a manual run's input, published nothing.
-      - name: Version
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          REF_NAME: ${{ github.ref_name }}
-          INPUT_VERSION: ${{ inputs.version }}
-        run: |
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-            echo "LIFE_VERSION=$INPUT_VERSION" >> "$GITHUB_ENV"
-          else
-            echo "LIFE_VERSION=${REF_NAME#v}" >> "$GITHUB_ENV"
-          fi
 
       - name: Build, sign, notarize
         env:
+          POSTHOG_PROJECT_TOKEN: ${{ vars.POSTHOG_PROJECT_TOKEN }}
           LIFE_RELEASES_REPO: ${{ github.repository }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
           LIFE_GOOGLE_CLIENT_JSON: ${{ secrets.LIFE_GOOGLE_CLIENT_JSON }}
-        run: bun scripts/release.ts build
+        run: bun scripts/release/release.ts build
 
       # A manual run is a dry run: nothing attested, nothing published. A failed attestation publishes nothing.
       - if: github.event_name == 'push'
@@ -85,25 +120,27 @@ jobs:
         env:
           LIFE_RELEASES_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        run: bun scripts/release.ts publish
+        run: bun scripts/release/release.ts publish
 
       - name: Remove the release keychain
         if: always()
         run: |
           security delete-keychain "$HOME/Library/Keychains/life-signing.keychain-db" || true
 
-  # The Windows package, on the Mac job's release: life.exe and its files packed by Velopack's vpk (`scripts/windows.ts`),
+  # The Windows package, on the Mac job's release: life.exe and its files packed by Velopack's vpk (`scripts/packaging/windows.ts`),
   # uploaded to the same tag. A manual run builds it and publishes nothing. It runs on Windows so Bun writes the exe's
   # icon, version and hidden console, which it only does when compiling there.
   windows:
     runs-on: windows-latest
     timeout-minutes: 60
     needs: release
+    env:
+      LIFE_VERSION: ${{ needs.release.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.2
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       # vpk 1.x needs the .NET runtime; it lands in %USERPROFILE%\.dotnet\tools\vpk.exe.
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.0.0
         with:
@@ -115,10 +152,9 @@ jobs:
       - name: Build the Windows package
         shell: bash
         env:
+          POSTHOG_PROJECT_TOKEN: ${{ vars.POSTHOG_PROJECT_TOKEN }}
           LIFE_RELEASES_REPO: ${{ github.repository }}
-          REF_NAME: ${{ github.ref_name }}
-          INPUT_VERSION: ${{ inputs.version }}
-        run: bun scripts/windows.ts "${INPUT_VERSION:-${REF_NAME#v}}"
+        run: bun scripts/packaging/windows.ts
 
       # A manual run is a dry run: nothing attested, nothing published. A failed attestation publishes nothing.
       - if: github.event_name == 'push'
@@ -131,6 +167,5 @@ jobs:
       - if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
-          REF_NAME: ${{ github.ref_name }}
         shell: bash
-        run: gh release upload "v${REF_NAME#v}" dist/windows/releases/* --repo "${{ github.repository }}"
+        run: gh release upload "v$LIFE_VERSION" dist/windows/releases/* --repo "${{ github.repository }}"

@@ -2,14 +2,18 @@ import { existsSync } from "node:fs";
 import { clock, DAY, iso } from "../core/clock";
 import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
-import type { SourceName } from "../core/names";
-import { callSpanOf } from "../memory/call-line";
-import { overlappingPhoneCallsOf } from "../memory/naming-context";
-import { deletedReadOf, enabledSources, readySources } from "../memory/sources";
-import type { People } from "../memory/who";
+import type { SourceName } from "../core/source-name";
+import { overlappingPhoneCallsOf } from "../memory/people/naming-context";
+import type { People } from "../memory/people/read-people";
+import { callSpanOf } from "../memory/units/call-line";
+import {
+  deletedReadOf,
+  enabledSources,
+  readySources,
+} from "../memory/units/sources";
 import type { EventFilter } from "../records/registered-agent";
 import type { SourceEvent } from "../records/source";
-import type { Descriptor } from "../sources/contract";
+import type { Descriptor } from "../sources/shared/contract";
 import {
   pickedUpCallEndOf,
   recordingsOf,
@@ -22,16 +26,11 @@ import {
 } from "../sources/voice-server/voice-store";
 import { EVENT_CHANNELS } from "./event-channels";
 import type { Matchable } from "./event-match";
-import {
-  isGroupOf,
-  isWaitable,
-  type ListenedSource,
-  type MessagePayload,
-  messagePayloadOf,
-} from "./events";
+import type { ListenedSource, MessagePayload } from "./events";
+import { isGroupOf, isWaitable, messagePayloadOf } from "./events";
 
 // Calls of his that ended (`call.ended`): read from each chat app's own records, heard once the voice server holds
-// their words. One reader for the desk's wakes (`pollCalls`) and the connector's poll (`channel-events-poll.ts`).
+// their words. One reader for the agent service's wakes (`pollCalls`) and the connector's poll (`channel-events-poll.ts`).
 
 /** How far back an ended call can be recovered: each poll asks again, so a late pendant sync still wakes. */
 export const CALLS_BACK = 7 * DAY;
@@ -54,7 +53,7 @@ const EVENT_CHANNEL_NAMES = new Set(EVENT_CHANNELS.map((c) => c.name));
  * their calls): one naming a person hears that person's calls in any app, one naming a chat (and no person) that chat's,
  * each within its window, whatever its words, side, account or group. Any other hears the calls its own keys let
  * through: none with words, his own side or an account (a call has none). None for a quantity, a place, or only event
- * channels. One rule for the desk's call wakes (`pollCalls`) and what a wait is shown to hear (`messageLineOf`). Pure.
+ * channels. One rule for the agent service's call wakes (`pollCalls`) and what a wait is shown to hear (`messageLineOf`). Pure.
  */
 export const callFilterOf = (f: EventFilter): EventFilter | null => {
   const apps = f.channels?.filter((n) => !EVENT_CHANNEL_NAMES.has(n));
@@ -213,7 +212,7 @@ export const canHearCalls = (watchDir = WATCH) =>
  * A call not settled yet (no turn inside and the store not past it, or one still to come) is left out, to be asked
  * again. None while voice is off or has no store yet.
  */
-export async function heardCallsOf<
+export async function readSettledCallsWithRecordings<
   T extends Pick<CallPayload, "at" | "id" | "until">,
 >(calls: T[], watchDir = WATCH): Promise<(T & { recordings: Recordings })[]> {
   if (calls.length === 0 || !canHearCalls(watchDir)) {

@@ -1,17 +1,13 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, describe, expect, it, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Matter, MatterUpsert } from "../../records/matter-version";
-import { seedMatters } from "../../test-data/test-matters";
-import { NO_DELETIONS } from "../deletions";
-import type { Truth } from "../read-truth";
-import type { Built } from "../units";
-import { catchUpOnRule } from "./matter-catch";
-import { recordMatterControl } from "./matter-controls";
-import { readMatterLog } from "./matter-events";
-import { applyUpsert } from "./matter-state";
-import { readMattersNow } from "./matter-store";
+import { NO_DELETIONS } from "../corrections/deletions";
+import type { Built } from "../units/units";
+import { catchUpOnRule, MAX_CATCH_CHUNKS } from "./matter-catch";
+import { readOpenMatters } from "./matter-index-reads";
+import type { ObserverReaders } from "./matter-observer-readers";
+import { unavailable } from "./matter-reread";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -20,237 +16,200 @@ afterEach(() => {
   }
 });
 
-const unitOf = (
-  id: string,
-  person: string,
-  at: string,
-  text: string
-): Built => ({
-  messages: [{ at, fromMe: false, id, sender: person, text }],
-  text,
-  unit: {
-    date: at.slice(0, 10),
-    end: at,
-    hash: "0000000000000000",
-    id: `unit_${id.padStart(12, "0")}`,
-    key: `chat-${id}`,
-    people: [person],
-    refs: [],
-    schemaVersion: 1,
-    source: "whatsapp",
-    start: at,
-    stats: { chars: text.length, fromMe: 0, items: 1 },
-    title: "Chat",
-  },
-});
-
-const people = {
-  nameOf: (ref: string) => ref,
-  refOf: (ref: string) => ref,
-  resolve: (s: string) => s,
-  truth: {} as Truth,
+const stubReaders: ObserverReaders = {
+  appointments: () => Promise.resolve(unavailable({ kind: "appointments" })),
+  openSteps: () => Promise.resolve(new Map()),
+  payments: (req) => Promise.resolve(unavailable(req)),
+  projects: () => Promise.resolve([]),
+  search: (req) => Promise.resolve(unavailable(req)),
+  source: () => Promise.resolve(undefined),
+  unit: (req) => Promise.resolve(unavailable(req)),
 };
 
-/** A recorded conversation-day with p-one; `fromMe` when he spoke in it. */
-const voiceOf = (id: string, fromMe: number): Built => {
-  const b = unitOf(id, "person:p-one", "2026-12-03T09:00:00.000Z", "");
+test("catchUpOnRule filters units by instruction scope and persists event-native matters", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-catch-"));
+  dirs.push(dir);
+  const file = join(dir, "matter-log.jsonl");
+  const indexFile = join(dir, "matter-index.sqlite");
+  const built: Built[] = [
+    {
+      messages: [
+        {
+          at: "2026-12-02T09:00:00.000Z",
+          fromMe: false,
+          id: "m1",
+          sender: "person:p-one",
+          text: "Please send the signed contract today.",
+        },
+      ],
+      text: "Please send the signed contract today.",
+      unit: {
+        date: "2026-12-02",
+        end: "2026-12-02T09:00:00.000Z",
+        hash: "0".repeat(16),
+        id: "unit_000000000001",
+        key: "chat-p-one",
+        people: ["person:p-one"],
+        refs: ["m1"],
+        schemaVersion: 1,
+        source: "whatsapp",
+        start: "2026-12-02T09:00:00.000Z",
+        stats: { chars: 40, fromMe: 0, items: 1 },
+        title: "P One",
+      },
+    },
+  ];
+  const res = await catchUpOnRule(
+    { scope: "person:p-one" },
+    { built },
+    {
+      nameOf: (r) => r,
+      refOf: (r) => r,
+      resolve: (s) => s,
+      truth: {
+        areas: [],
+        chats: [],
+        me: { text: "" },
+        organizations: [],
+        people: [],
+        projects: [],
+      },
+    },
+    {
+      file,
+      filterAsk: () => Promise.resolve({ review: true }),
+      indexFile,
+      now: new Date("2026-12-02T10:00:00Z"),
+      observerAsk: () =>
+        Promise.resolve({
+          actions: [
+            {
+              action: "open",
+              delivery: "offer",
+              evidence: "strong",
+              goal: "Send signed contract to P One",
+              impact: "high",
+              matterKey: "signed-contract-p-one",
+              people: ["person:p-one"],
+              sources: [
+                {
+                  at: "2026-12-02T09:00:00.000Z",
+                  channel: "whatsapp",
+                  quote: "Please send the signed contract today.",
+                  ref: "msg:whatsapp|m1",
+                },
+              ],
+              steps: [
+                {
+                  kind: "to_do",
+                  ref: "msg:whatsapp|m1",
+                  text: "Send signed contract",
+                },
+              ],
+              title: "Send signed contract",
+              watch: {
+                ends: false,
+                expects: "Contract sent",
+                triggers: [{ person: "person:p-one" }],
+              },
+            },
+          ],
+        }),
+      readers: stubReaders,
+    }
+  );
+  expect(res).toStrictEqual({ applied: 1, cut: 0, items: 1, unseen: 0 });
+  const open = readOpenMatters(NO_DELETIONS, file, indexFile);
+  expect(open).toHaveLength(1);
+  expect(open[0]?.title).toBe("Send signed contract");
+});
+/** A made-up chat's pace: lines per minute, and the clock's minutes per hour and lines per hour. */
+const LINES_PER_MINUTE = 10;
+const MINUTES_PER_HOUR = 60;
+const LINES_PER_HOUR = LINES_PER_MINUTE * MINUTES_PER_HOUR;
+/** Lines per screened chunk, the cap he set, and the chunks past it a long chat cuts. */
+const CHUNK_LINES = 40;
+const CATCH_CAP = 25;
+const CUT_CHUNKS = 5;
+const CATCH_TRUTH = {
+  areas: [],
+  chats: [],
+  me: { text: "" },
+  organizations: [],
+  people: [],
+  projects: [],
+};
+const chatOf = (n: number): Built => {
+  const messages = Array.from({ length: n }, (_, i) => ({
+    at: `2026-12-02T0${Math.floor(i / LINES_PER_HOUR)}:${String(Math.floor(i / LINES_PER_MINUTE) % MINUTES_PER_HOUR).padStart(2, "0")}:00.000Z`,
+    fromMe: false,
+    id: `m${i}`,
+    sender: "person:p-one",
+    text: `Line ${i}`,
+  }));
   return {
-    ...b,
+    messages,
+    text: messages.map((m) => m.text).join("\n"),
     unit: {
-      ...b.unit,
-      key: `conv-${id}`,
-      source: "voice",
-      stats: { ...b.unit.stats, fromMe },
+      date: "2026-12-02",
+      end: "2026-12-02T09:00:00.000Z",
+      hash: "0".repeat(16),
+      id: "unit_000000000002",
+      key: "chat-p-one",
+      people: ["person:p-one"],
+      refs: messages.map((m) => m.id),
+      schemaVersion: 1,
+      source: "whatsapp",
+      start: "2026-12-02T00:00:00.000Z",
+      stats: { chars: LINES_PER_MINUTE * n, fromMe: 0, items: n },
+      title: "P One",
     },
   };
 };
-
-test("a catch rule screens again the days already seen, in its scope only, newest first", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "life-attn-catch-"));
-  dirs.push(dir);
-  const screened: string[][] = [];
+const catchCalls = async (
+  scope: string,
+  built: Built[]
+): Promise<{
+  calls: number;
+  res: Awaited<ReturnType<typeof catchUpOnRule>>;
+}> => {
+  const dir = join(tmpdir(), `life-catch-${crypto.randomUUID()}`);
+  let calls = 0;
   const res = await catchUpOnRule(
-    { scope: "person:p-one" },
+    { scope },
+    { built },
     {
-      built: [
-        unitOf(
-          "1",
-          "person:p-one",
-          "2026-11-22T10:00:00.000Z",
-          "The boiler quote is 900."
-        ),
-        unitOf("2", "person:p-two", "2026-11-30T10:00:00.000Z", "Lunch?"),
-        // A note in scope never arrives: never screened.
-        {
-          ...unitOf(
-            "4",
-            "person:p-one",
-            "2026-12-02T10:00:00.000Z",
-            "Note: call the plumber."
-          ),
-          unit: {
-            ...unitOf("4", "person:p-one", "2026-12-02T10:00:00.000Z", "x")
-              .unit,
-            source: "notes",
-          },
-        },
-        // He replied after it: the arrival's gate would drop the line; a catch reads it.
-        {
-          ...unitOf(
-            "3",
-            "person:p-one",
-            "2026-12-01T10:00:00.000Z",
-            "The plumber comes Friday."
-          ),
-          messages: [
-            {
-              at: "2026-12-01T10:00:00.000Z",
-              fromMe: false,
-              id: "3",
-              sender: "person:p-one",
-              text: "The plumber comes Friday.",
-            },
-            {
-              at: "2026-12-01T10:05:00.000Z",
-              fromMe: true,
-              id: "3b",
-              sender: "owner",
-              text: "Ok",
-            },
-          ],
-        },
-        voiceOf("5", 1),
-        // A conversation he never spoke in (the TV, the next table): never screened, as on arrival.
-        voiceOf("6", 0),
-      ],
+      nameOf: (r: string): string => r,
+      refOf: (r: string): string => r,
+      resolve: (x: string): string => x,
+      truth: CATCH_TRUTH,
     },
-    people,
     {
       file: join(dir, "matter-log.jsonl"),
-      filterAsk: (input) => {
-        screened.push(
-          (input as { items: { text: string }[] }).items.map((i) => i.text)
-        );
+      filterAsk: () => {
+        calls += 1;
         return Promise.resolve({ review: false });
       },
-      now: new Date("2026-12-04T10:00:00.000Z"),
-      spoken: (units) =>
-        Promise.resolve(
-          new Map(
-            units.map((u) => [
-              u.id,
-              [
-                {
-                  at: "2026-12-03T09:00:00.000Z",
-                  ref: `job-${u.key}:0@2026-12-03T09:00:00.000Z`,
-                  speaker: "person:p-one",
-                  text: "Bring the boiler receipt.",
-                },
-              ],
-            ])
-          )
-        ),
+      indexFile: join(dir, "matter-index.sqlite"),
+      now: new Date("2026-12-02T10:00:00Z"),
+      readers: stubReaders,
     }
   );
-  expect(res).toEqual({ applied: 0, cut: 0, items: 4, unseen: 0 });
-  expect(screened).toHaveLength(1);
-  const [spoken, reply, first, second] = screened[0] ?? [];
-  expect(spoken).toContain("receipt");
-  expect(reply).toContain("Ok");
-  expect(first).toContain("plumber");
-  expect(second).toContain("boiler");
-});
+  return { calls, res };
+};
 
-test("a chunk whose write went stale (his Dismiss during the call) is screened again at once, writing only what was dropped", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "life-attn-catch-"));
-  dirs.push(dir);
-  const file = join(dir, "matter-log.jsonl");
-  const now = new Date("2026-12-04T10:00:00.000Z");
-  const text = "The boiler quote is 900.";
-  const upsertOf = (matterKey: string, id?: string) => ({
-    delivery: "offer",
-    evidence: "strong",
-    goal: `Handle ${matterKey}`,
-    ...(id ? { id } : {}),
-    impact: "medium",
-    matterKey,
-    nextStep: { kind: "do", text: `Settle ${matterKey}` },
-    sources: [
-      {
-        at: "2026-11-30T10:00:00.000Z",
-        channel: "whatsapp",
-        quote: text,
-        sourceRef: "msg:whatsapp|7",
-      },
-    ],
-    steps: [{ kind: "to_do", ref: "msg:whatsapp|7" }],
-    title: matterKey,
+describe("catch caps (finding 11b)", () => {
+  it("matter-catch-chunk-cap-25: a catch screens at most 25 chunks, newest first; the older ones are cut", async () => {
+    const { calls, res } = await catchCalls("project:p-x", [
+      chatOf((CATCH_CAP + CUT_CHUNKS) * CHUNK_LINES),
+    ]);
+    expect(MAX_CATCH_CHUNKS).toBe(CATCH_CAP);
+    expect(calls).toBe(CATCH_CAP);
+    expect(res.cut).toBe(CUT_CHUNKS);
   });
-  const made = applyUpsert(undefined, MatterUpsert.parse(upsertOf("old")), {
-    at: "2026-11-30T11:00:00.000Z",
-    policyHash: "0000000000000000",
+
+  it("matter-catch-unit-blind-only-unit-rules: an area rule still scopes units by the instruction; only project and matter rules see every unit", async () => {
+    expect((await catchCalls("area:health", [chatOf(3)])).calls).toBe(0);
+    expect((await catchCalls("project:p-x", [chatOf(3)])).calls).toBe(1);
   });
-  if (!made.ok) {
-    throw new Error("expected ok");
-  }
-  const [old] = seedMatters([made.matter], file) as [Matter];
-  let observed = 0;
-  const res = await catchUpOnRule(
-    { scope: "person:p-one" },
-    { built: [unitOf("7", "person:p-one", "2026-11-30T10:00:00.000Z", text)] },
-    people,
-    {
-      file,
-      filterAsk: async () => ({ review: true }),
-      now,
-      observerAsk: () => {
-        observed += 1;
-        if (observed === 1) {
-          recordMatterControl(old.id, { kind: "dismiss" }, { file, now });
-        }
-        const created = readMattersNow(NO_DELETIONS, undefined, file).find(
-          (m) => m.matterKey === "new"
-        );
-        return Promise.resolve({
-          upserts: [upsertOf("new", created?.id), upsertOf("old", old.id)],
-        });
-      },
-      readers: {
-        appointments: async () => ({
-          fresh: {},
-          request: { kind: "appointments" },
-          status: "unavailable",
-        }),
-        openSteps: async () => new Map(),
-        payments: async (req) => ({
-          fresh: {},
-          request: req,
-          status: "unavailable",
-        }),
-        projects: async () => [],
-        search: async (req) => ({
-          fresh: {},
-          request: req,
-          status: "unavailable",
-        }),
-        source: async () => undefined,
-        unit: async (req) => ({
-          fresh: {},
-          request: req,
-          status: "unavailable",
-        }),
-      },
-    }
-  );
-  expect(observed).toBe(2);
-  expect(res).toMatchObject({ applied: 1, unseen: 0 });
-  const live = readMattersNow(NO_DELETIONS, undefined, file);
-  expect(live.find((m) => m.id === old.id)?.state).toBe("dismissed");
-  // The new matter was written once: the re-screen opened nothing again.
-  const added = live.find((m) => m.matterKey === "new");
-  expect(
-    readMatterLog(file).filter(
-      (e) => e.kind === "opened" && e.matterId === added?.id
-    )
-  ).toHaveLength(1);
 });

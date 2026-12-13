@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
-import { LOCAL_PORT } from "./http";
-import { keyRefusal, localKey } from "./local-key";
+import { notDone } from "../../core/refused";
+import { LOCAL_PORT } from "../connector/connector-http";
+import { keyRefusal, localKey } from "../connector/local-key";
 import { publicPortRoutes } from "./server";
 import { createStatusReads } from "./status-reads";
 
@@ -99,12 +100,33 @@ test("POST /network/sign-in requires local key, rejects Origin/rebound Host, san
     }),
     { authorization: `Bearer ${key}` }
   );
-  expect(bad.status).toBe(400);
+  const badRequest = 400;
+  expect(bad.status).toBe(badRequest);
   const badText = await bad.text();
   expect(badText).not.toContain(secret);
   expect(JSON.parse(badText)).toEqual({
     error: "Not done: invalid sign-in request.",
   });
+
+  const rejected = (error: Error): Response | Promise<Response> =>
+    createStatusReads(keyRefusal(), LOCAL_PORT, () =>
+      Promise.reject(error)
+    ).request(`http://127.0.0.1:${LOCAL_PORT}/network/sign-in`, {
+      body: JSON.stringify({ network: "line" }),
+      headers: {
+        authorization: `Bearer ${key}`,
+        "content-type": "application/json",
+      },
+      method: "POST",
+    });
+  const raw = await rejected(new Error(`Not done: ${secret}`));
+  expect(raw.status).toBe(badRequest);
+  expect(await raw.json()).toStrictEqual({
+    error: "Not done: Life couldn't sign in right now.",
+  });
+  const safe = await rejected(notDone("Try again."));
+  expect(safe.status).toBe(badRequest);
+  expect(await safe.json()).toStrictEqual({ error: "Not done: Try again." });
 
   // Never reachable on the public port (tunnel / MacLink).
   const pub = publicPortRoutes(undefined);

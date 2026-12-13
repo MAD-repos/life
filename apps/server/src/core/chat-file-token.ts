@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac } from "node:crypto";
 import { join } from "node:path";
 import { z } from "zod";
 import { LIFE_STATE_DIR } from "./paths";
@@ -45,12 +45,20 @@ export function chatFileTokenOf(
   named: ChatFileNamed,
   key = secretIn("chatFileKey")
 ) {
-  const iv = randomBytes(IV);
+  const canonical = JSON.stringify({
+    c: named.c,
+    i: named.i,
+    p: typeof named.p === "object" ? { file: named.p.file } : named.p,
+    s: named.s,
+  });
+  // The domain-separated nonce depends on every plaintext byte, so only identical plaintext reuses it.
+  const iv = createHmac("sha256", keyOf(key))
+    .update("chat-file-iv-v1\0")
+    .update(canonical)
+    .digest()
+    .subarray(0, IV);
   const cipher = createCipheriv("aes-256-gcm", keyOf(key), iv);
-  const sealed = Buffer.concat([
-    cipher.update(JSON.stringify(named)),
-    cipher.final(),
-  ]);
+  const sealed = Buffer.concat([cipher.update(canonical), cipher.final()]);
   return (
     PREFIX +
     Buffer.concat([iv, sealed, cipher.getAuthTag()]).toString("base64url")
@@ -63,11 +71,11 @@ export function parseChatFileToken(
   key = secretIn("chatFileKey")
 ): ChatFileNamed | undefined {
   if (!token.startsWith(PREFIX)) {
-    return;
+    return undefined;
   }
   const bytes = Buffer.from(token.slice(PREFIX.length), "base64url");
   if (bytes.length <= IV + TAG) {
-    return;
+    return undefined;
   }
   try {
     const decipher = createDecipheriv(
@@ -85,4 +93,5 @@ export function parseChatFileToken(
   } catch {
     // Tampered, or sealed under another key: GCM's tag fails.
   }
+  return undefined;
 }

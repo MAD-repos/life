@@ -8,13 +8,17 @@ import { createReadStream, existsSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig, type Plugin } from "vite";
+import type { Plugin } from "vite";
+import { defineConfig } from "vite";
 import {
   APP,
   LIFE_UI,
   readComponentOverview,
-} from "../../scripts/component-overview";
-import { checkShownKind, readShownKindPages } from "../../scripts/shown-kinds";
+} from "../../scripts/gen/component-overview";
+import {
+  checkShownKind,
+  readShownKindPages,
+} from "../../scripts/gen/shown-kinds";
 import {
   BRIEF_FILE,
   CHECK_URL,

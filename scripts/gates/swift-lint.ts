@@ -1,0 +1,61 @@
+import type { GateFinding } from "./findings-baseline";
+import { checkFindingBaseline, runFindingGate } from "./findings-baseline";
+import { isSwiftTest, swiftCommand, swiftPath } from "./swift-baseline";
+import ceilings from "./swift-ceilings.json" with { type: "json" };
+
+export const SWIFT_LINT_ZEROS = [
+  "production/force_try",
+  "production/force_unwrapping",
+];
+const LAST_NUMBER = /(?<size>\d+)\D*$/u;
+/** The longest, most nested thing each size rule may meet, production and tests apart: the codebase's worst on the day
+ * each was set. The baseline only counts violations of SwiftLint's own limits, so without these one could grow without
+ * bound. Never rises (baselines.ts). */
+const CEILINGS: Record<string, { production: number; tests: number }> =
+  ceilings;
+
+export const ceilingFindingsOf = (findings: GateFinding[]): GateFinding[] =>
+  findings.flatMap((finding: GateFinding): GateFinding[] => {
+    const ceiling =
+      CEILINGS[finding.key]?.[
+        isSwiftTest(finding.path) ? "tests" : "production"
+      ];
+    const size = Number(LAST_NUMBER.exec(finding.message)?.groups?.size);
+    return ceiling === undefined || size <= ceiling
+      ? []
+      : [{ ...finding, key: `ceiling/${finding.key}` }];
+  });
+
+export function readSwiftLintFindings() {
+  if (swiftCommand(["swiftlint", "version"]).trim() !== "0.65.1") {
+    throw new Error("SwiftLint 0.65.1 required");
+  }
+  const rows = JSON.parse(
+    swiftCommand(
+      ["swiftlint", "lint", "--quiet", "--no-cache", "--reporter", "json"],
+      [0, 2]
+    )
+  ) as { file: string; line: number; reason: string; rule_id: string }[];
+  const findings = rows.map((row) => {
+    const path = swiftPath(row.file);
+    const isSafety = ["force_try", "force_unwrapping"].includes(row.rule_id);
+    return {
+      key: isSafety
+        ? `${isSwiftTest(path) ? "tests" : "production"}/${row.rule_id}`
+        : row.rule_id,
+      line: row.line,
+      message: `${row.rule_id}: ${row.reason}`,
+      path,
+    };
+  });
+  return [...findings, ...ceilingFindingsOf(findings)];
+}
+if (import.meta.main) {
+  runFindingGate(() =>
+    checkFindingBaseline(
+      "scripts/gates/swiftlint-baseline.json",
+      readSwiftLintFindings(),
+      SWIFT_LINT_ZEROS
+    )
+  );
+}

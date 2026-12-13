@@ -170,10 +170,6 @@ export function takeOwned(path: string, note?: string): string | null {
   }
 }
 
-/** Creates the lock file `path` for this process atomically; a stale one (see `held`) is safely taken over. */
-export const take = (path: string, note?: string): boolean =>
-  takeOwned(path, note) !== null;
-
 /**
  * Releases `path` only when it still belongs to this process (and, when `owner` is given, to that exact acquisition):
  * a stale holder can never delete a newer holder's lock.
@@ -190,9 +186,16 @@ export function releasePath(path: string, owner?: string): boolean {
   return true;
 }
 
-type Service = "archive" | "gateway" | "watch" | "desk";
+export const SERVICES = [
+  "archive",
+  "gateway",
+  "watch",
+  "agent-service",
+  "chat-sync",
+] as const;
+type Service = (typeof SERVICES)[number];
 /** A service's lock: one per Mac, so two installs never run the same service at once (two archivers, two gateways, two
- * watchers, two desks). */
+ * watchers, two agent services). */
 const serviceLock = (name: Service) => join(MACHINE_DIR, `${name}.lock`);
 const serviceOwners = new Map<Service, string>();
 
@@ -271,6 +274,35 @@ export function oneAtATime() {
   };
 }
 
+/**
+ * `oneAtATime` per key, within this process: calls with the same key never overlap, a failure included; calls with
+ * different keys run side by side. A call with nothing ahead under its key starts at once, in the caller's tick. A key
+ * is forgotten once its last call ends.
+ */
+export function oneAtATimePer() {
+  const tails = new Map<string, Promise<void>>();
+  return <T>(key: string, run: () => Promise<T>) => {
+    const tail = tails.get(key);
+    const next = tail ? tail.then(run) : Promise.try(run);
+    const settled = next.then(
+      () => undefined,
+      () => undefined
+    );
+    tails.set(key, settled);
+    settled.then(() => {
+      if (tails.get(key) === settled) {
+        tails.delete(key);
+      }
+    });
+    return next;
+  };
+}
+
+/** A synchronous lock stayed held past its acquisition deadline. */
+export class SyncLockTimeout extends Error {
+  override name = "SyncLockTimeout";
+}
+
 const SYNC_WAIT = new Int32Array(new SharedArrayBuffer(4));
 
 /**
@@ -289,7 +321,7 @@ export function withSyncLock<T>(
   while (!owner) {
     const left = deadline - performance.now();
     if (left <= 0) {
-      throw new Error(`lock held for ${timeoutMs} ms: ${path}`);
+      throw new SyncLockTimeout(`lock held for ${timeoutMs} ms: ${path}`);
     }
     Atomics.wait(SYNC_WAIT, 0, 0, Math.min(every, Math.ceil(left)));
     owner = takeOwned(path);

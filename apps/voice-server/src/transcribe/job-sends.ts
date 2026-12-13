@@ -1,0 +1,104 @@
+// How a job's send changes once it was read: queued again, failed, sent again or settled, only while it
+// is still that send (jobs.ts and job-results.ts read it, then change it here).
+
+import { clock } from "@life/server/src/core/clock";
+import type { Db } from "@voice/db";
+import type { Send } from "../store/index";
+import { changeUnbilledSend, onSend } from "../store/index";
+
+const BUSY_RETRY_MINUTES = 1;
+// Not sent after all (ElevenLabs busy, the audio store unreachable): queued again, not an attempt.
+export const back = (
+  db: Db,
+  send: Send,
+  error: string | null,
+  billedError = error
+) =>
+  changeUnbilledSend(
+    db,
+    send,
+    {
+      error,
+      lastAttemptAt: clock(),
+      nextAttemptAt: new Date(clock().getTime() + BUSY_RETRY_MINUTES * 60_000),
+      requestSentAt: null,
+      state: "queued",
+    },
+    billedError
+  );
+
+// Never sent again: ElevenLabs refused this audio, the audio store lost it, a send that may have been
+// billed was never answered or reported failed, or every attempt failed. Its pages stay with the
+// job (`holderOf`), so nothing buys them again.
+export const fail = (db: Db, send: Send, error: string) =>
+  onSend(db, send, { error, state: "failed" });
+
+// A send that surely bought nothing (lost by ElevenLabs, a failure it reported) goes again, from
+// the audio store, after 1 then 2 minutes; the third such failure fails it, so a failure that repeats
+// never loops. Its provider ids are cleared, so nothing about the earlier send is taken for the next
+// one's.
+export const MAX_ATTEMPTS = 3;
+export function retry(db: Db, send: Send, error: string) {
+  const attempts = send.attempts + 1;
+  if (attempts >= MAX_ATTEMPTS) {
+    return changeUnbilledSend(
+      db,
+      send,
+      {
+        attempts,
+        error: `${error} (${attempts} attempts: not sent again)`,
+        state: "failed",
+      },
+      error
+    );
+  }
+  return changeUnbilledSend(
+    db,
+    send,
+    {
+      attempts,
+      error,
+      lastAttemptAt: clock(),
+      nextAttemptAt: new Date(clock().getTime() + 2 ** send.attempts * 60_000),
+      providerRequestId: null,
+      providerTranscriptionId: null,
+      requestSentAt: null,
+      state: "queued",
+    },
+    error
+  );
+}
+
+/**
+ * Handles a failed speech-service call for `send`: queues again on busy, retries up to `MAX_ATTEMPTS`, and in
+ * `localOnly` mode fails locally instead of falling back to Scribe (`"fallback"` only when not `localOnly`).
+ */
+export function onSpeechError(
+  db: Db,
+  send: Send,
+  said:
+    | { error: "identity_busy" }
+    | { error: "identity_unavailable" | "invalid_audio"; message: string },
+  localOnly: boolean
+): "fallback" | "failed" | "queued" {
+  if (said.error === "identity_busy") {
+    return back(db, send, "the speech service is busy") === "failed"
+      ? "failed"
+      : "queued";
+  }
+  const reason = `the speech service: ${said.message.slice(0, 200)}`;
+  if (localOnly) {
+    const failed =
+      said.error === "invalid_audio"
+        ? fail(db, send, reason)
+        : retry(db, send, reason) === "failed";
+    return failed ? "failed" : "queued";
+  }
+  if (
+    said.error === "identity_unavailable" &&
+    send.attempts + 1 < MAX_ATTEMPTS
+  ) {
+    return retry(db, send, reason) === "failed" ? "failed" : "queued";
+  }
+  return "fallback";
+}

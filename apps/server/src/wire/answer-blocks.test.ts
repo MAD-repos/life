@@ -1,0 +1,211 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { AnswerBlock } from "./answer-blocks";
+import {
+  BLOCKS,
+  blockSplitter,
+  PHONE_PAGES,
+  parseBlock,
+  valueProblemOf,
+} from "./answer-blocks";
+
+const PHONE_PAGE_ENUM = /enum PhonePage\b[^}]*}/;
+const PHONE_PAGE_CASES = /^\s*case ([^\n]+)/gm;
+const GUIDE_PAGES = /a page of his phone \(([^)]+)\)/;
+
+// The answer's blocks: a written value must be in its source whole, and no `life:` fence reaches his phone as words.
+// Made-up receipts.
+
+const SOURCE =
+  "Bead House, 2026-11-20. Tila 19 bags, Half Tila 14 bags. Total 14,820 baht.";
+const table = (rows: (string | number)[][]): AnswerBlock => ({
+  body: { columns: ["Bead", "Bags"], from: "life:obs_000000000001", rows },
+  kind: "table",
+});
+
+test('a number is matched whole: 820, 11 from a date, and "4,820" as text are not in a source that writes 14,820', () => {
+  expect(valueProblemOf(table([["Tila", 19]]), SOURCE)).toBeUndefined();
+  expect(valueProblemOf(table([["Total", 14_820]]), SOURCE)).toBeUndefined();
+  expect(valueProblemOf(table([["Total", "14,820"]]), SOURCE)).toBeUndefined();
+  expect(valueProblemOf(table([["Total", 820]]), SOURCE)).toBeDefined();
+  expect(valueProblemOf(table([["Total", "4,820"]]), SOURCE)).toBeDefined();
+  expect(valueProblemOf(table([["Day", 11]]), SOURCE)).toBeDefined();
+  // A number keeps its sign: money in is never money out.
+  expect(valueProblemOf(table([["Refund", "-4,820"]]), SOURCE)).toBeDefined();
+  expect(valueProblemOf(table([["Refund", -14_820]]), SOURCE)).toBeDefined();
+  expect(
+    valueProblemOf(table([["Refund", -3]]), "Refund (-3 bags)")
+  ).toBeUndefined();
+  expect(
+    valueProblemOf(table([["Bags", 3]]), "Refund (-3 bags)")
+  ).toBeDefined();
+  // Text matches whole words only.
+  expect(valueProblemOf(table([["Half Tila", 14]]), SOURCE)).toBeUndefined();
+  expect(valueProblemOf(table([["alf Til", 14]]), SOURCE)).toBeDefined();
+});
+
+/** What a splitter hears of `chunks`: its words and its blocks' kinds. */
+function split(chunks: string[]) {
+  const heard = { blocks: [] as string[], words: "" };
+  const s = blockSplitter({
+    block: (f, isOpen) => heard.blocks.push(isOpen ? `open ${f.kind}` : f.kind),
+    words: (t) => {
+      heard.words += t;
+    },
+  });
+  for (const c of chunks) {
+    s.push(c);
+  }
+  s.end();
+  return heard;
+}
+
+test("every `life:` fence is a block, never words: indented (its space a chunk of its own), tildes, words after its kind", () => {
+  const body = '{"answers":["Yes","No"]}';
+  expect(
+    split(["Hi.\n", " ", "```life:question\n", body, "\n```\nBye."])
+  ).toEqual({
+    blocks: ["question"],
+    words: "Hi.\nBye.",
+  });
+  expect(split([`~~~life:question\n${body}\n~~~\n`])).toEqual({
+    blocks: ["question"],
+    words: "",
+  });
+  expect(split([`\`\`\`\` life:question json\n${body}\n\`\`\`\`\n`])).toEqual({
+    blocks: ["question"],
+    words: "",
+  });
+  // Closed by the same character only; never closed, it is a miss, not words.
+  expect(split([`~~~life:question\n${body}\n\`\`\`\n`])).toEqual({
+    blocks: ["open question"],
+    words: "",
+  });
+  // Inside a blockquote, a fence is a block too, its body with it.
+  expect(
+    split([`Look:\n> \`\`\`life:question\n> ${body}\n> \`\`\`\nDone.`])
+  ).toEqual({ blocks: ["question"], words: "Look:\nDone." });
+  // A marker split across chunks mid-line is still seen whole: its line is dropped, the words before it stream.
+  expect(split(["Here ``", "`li", "fe:table\n", "Next."])).toEqual({
+    blocks: [],
+    words: "Here Next.",
+  });
+  // A marker that is no fence (mid-line) is dropped from the words; ordinary code stays.
+  expect(split(["See ```life:table here\n```js\nx\n```\n"])).toEqual({
+    blocks: [],
+    words: "```js\nx\n```\n",
+  });
+});
+
+test("a reply that ends on its closing fence, with no newline, is one closed block", () => {
+  const got: { closed: boolean; kind: string }[] = [];
+  const s = blockSplitter({
+    block: (b, miss) => got.push({ closed: !miss, kind: b.kind }),
+    words: () => undefined,
+  });
+  s.push('```life:question\n{"a":1}\n```');
+  s.end();
+  expect(got).toEqual([{ closed: true, kind: "question" }]);
+});
+
+test("settings-phone-backup-route: the settings block names settings' keys or his phone's pages, as the phone lists them; anything else is not drawn", () => {
+  expect(
+    parseBlock(
+      { json: '{"keys":["phone.appearance","connection"]}', kind: "settings" },
+      1
+    )
+  ).toEqual({
+    body: { keys: ["phone.appearance", "connection"] },
+    kind: "settings",
+  });
+  for (const json of ['{"keys":["appear"]}', '{"aura":{}}']) {
+    expect(parseBlock({ json, kind: "settings" }, 1)).toEqual({
+      error: "shape",
+    });
+  }
+  // The phone's own pages are these (`PhonePage`).
+  const swift = readFileSync(
+    join(
+      import.meta.dir,
+      "../../../ios/Kit/Sources/LifeNavigation/Navigation/SettingsRoutes.swift"
+    ),
+    "utf8"
+  );
+  const cases = [
+    ...(swift.match(PHONE_PAGE_ENUM)?.[0] ?? "").matchAll(PHONE_PAGE_CASES),
+  ]
+    .flatMap((match) => (match[1] ?? "").split(","))
+    .map((name) =>
+      name.includes("=")
+        ? name.split("=")[1]?.trim().replaceAll('"', "")
+        : name.trim()
+    );
+  expect(cases.sort()).toEqual([...PHONE_PAGES].sort());
+  // The main session's guide names the same pages: a page the phone dropped is never offered.
+  const named = BLOCKS.settings.guide.match(GUIDE_PAGES)?.[1];
+  expect(named?.split(",").map((p) => p.trim().replaceAll("`", ""))).toEqual([
+    ...PHONE_PAGES,
+  ]);
+});
+
+test("an items block of bare refs, as read_pending_owner_requests gives them, is drawn as life: refs (the 26 Nov block.miss shape)", () => {
+  const json = '["fix:signed-out/line","fix:signed-out/messenger"]';
+  expect(parseBlock({ json, kind: "items" })).toEqual({
+    body: ["life:fix:signed-out/line", "life:fix:signed-out/messenger"],
+    kind: "items",
+  });
+  expect(parseBlock({ json: '["life:dec_1"]', kind: "items" })).toEqual({
+    body: ["life:dec_1"],
+    kind: "items",
+  });
+  expect(parseBlock({ json: '[""]', kind: "items" })).toEqual({
+    error: "shape",
+  });
+});
+
+test("a which_person block of 2 to 4 faces is drawn on a phone of catalog 2, and dropped on one of catalog 1", () => {
+  const json =
+    '{"people":[{"name":"Ana Rivera","line":"Google contact"},{"name":"Ana Costa","line":"your sister"}]}';
+  expect(parseBlock({ json, kind: "which_person" }, 2)).toEqual({
+    body: {
+      people: [
+        { line: "Google contact", name: "Ana Rivera" },
+        { line: "your sister", name: "Ana Costa" },
+      ],
+    },
+    kind: "which_person",
+  });
+  expect(parseBlock({ json, kind: "which_person" }, 1)).toEqual({
+    error: "kind",
+  });
+  // One face asks nothing, and a face's own fields are all it takes.
+  expect(
+    parseBlock(
+      {
+        json: '{"people":[{"name":"Ana","line":"Google contact"}]}',
+        kind: "which_person",
+      },
+      2
+    )
+  ).toEqual({ error: "shape" });
+  expect(
+    parseBlock(
+      {
+        json: '{"people":[{"name":"Ana","line":"one"},{"name":"Bo","line":"two","ref":"life:person:1"}]}',
+        kind: "which_person",
+      },
+      2
+    )
+  ).toEqual({ error: "shape" });
+  // The same person twice asks nothing: each person once.
+  expect(
+    parseBlock(
+      {
+        json: '{"people":[{"name":"Ana","line":"one"},{"name":"Ana","line":"one"}]}',
+        kind: "which_person",
+      },
+      2
+    )
+  ).toEqual({ error: "shape" });
+});

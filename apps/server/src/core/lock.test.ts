@@ -16,8 +16,9 @@ import {
   holder,
   isOtherLife,
   oneAtATimeAcross,
+  oneAtATimePer,
   releasePath,
-  take,
+  SyncLockTimeout,
   takeOwned,
   withSyncLock,
 } from "./lock";
@@ -32,7 +33,7 @@ test("one archiver per Mac: a live holder keeps the lock, a dead one's is taken 
     // Another install's archiver, alive (this test's process), on its own state dir.
     writeFileSync(lock, `${process.pid}\n/elsewhere/state`);
     expect(holder("archive")).toMatchObject({ note: "/elsewhere/state" });
-    expect(take(lock, LIFE_STATE_DIR)).toBe(false);
+    expect(takeOwned(lock, LIFE_STATE_DIR)).toBeNull();
     // It crashed: its pid is gone, so the next start takes the lock with its own state dir.
     writeFileSync(lock, "999999\n/elsewhere/state");
     expect(holder("archive")).toBeNull();
@@ -74,6 +75,29 @@ test("two chains on one lock file (as two processes would hold) never overlap, a
   ).toEqual(seen.filter((_, i) => i % 2 === 1).map((s) => s.split(" ")[0]));
   expect(seen).toHaveLength(6);
   rmSync(path, { force: true });
+});
+
+test("oneAtATimePer: calls under one key never overlap, a failure included; another key runs beside them", async () => {
+  const inTurn = oneAtATimePer();
+  const seen: string[] = [];
+  const step =
+    (name: string, fail = false) =>
+    async () => {
+      seen.push(`${name} in`);
+      // One turn: another key's call gets in, a same key's waits.
+      await Promise.resolve();
+      seen.push(`${name} out`);
+      if (fail) {
+        throw new Error(name);
+      }
+    };
+  await Promise.allSettled([
+    inTurn("a", step("a1", true)),
+    inTurn("b", step("b1")),
+    inTurn("a", step("a2")),
+  ]);
+  expect(seen.indexOf("a2 in")).toBeGreaterThan(seen.indexOf("a1 out"));
+  expect(seen.indexOf("b1 in")).toBeLessThan(seen.indexOf("a1 out"));
 });
 
 test("zero-byte and corrupt PID lock files are treated as stale and safely taken over", () => {
@@ -248,7 +272,7 @@ test("withSyncLock times out when held by a live owner, and releases cleanly whe
     expect(owner).not.toBeNull();
     try {
       expect(() => withSyncLock(path, () => "never", 5, 40)).toThrow(
-        `lock held for 40 ms: ${path}`
+        SyncLockTimeout
       );
       expect(held(path)).toMatchObject({
         note: "holder",

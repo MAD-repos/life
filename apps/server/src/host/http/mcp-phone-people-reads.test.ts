@@ -3,15 +3,15 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { writeJson } from "../../core/files";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as checks from "../../memory/decisions/decisions";
-import { buildIndex, reindexUnits } from "../../memory/index-writer";
-import { INDEX, situationPath, UNITS } from "../../memory/memory-files";
+import * as party from "../../memory/identity/party";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as party from "../../memory/party";
-import { promptNameNow } from "../../memory/situation-parts";
+import * as requestsForOwner from "../../memory/owner-requests/owner-request-model";
+import { promptNameNow } from "../../memory/pages/situation-parts";
+import { readPeople } from "../../memory/people/read-people";
+import { reindex } from "../../memory/search/index-writer";
+import { INDEX, situationPath, UNITS } from "../../memory/store/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as sources from "../../memory/sources";
-import { readPeople } from "../../memory/who";
+import * as sources from "../../memory/units/sources";
 import { madeUpInbox } from "../../test-data/connector/mcp-phone-reads-fixture";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
@@ -39,13 +39,8 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
     join(UNITS, "2026-11-17.jsonl"),
     `${JSON.stringify(exchange)}\n`
   );
-  buildIndex([], INDEX, {
-    corrections: [],
-    live: new Set(),
-    retired: new Map(),
-    standing: new Map(),
-  });
-  await reindexUnits([exchange]);
+  rmSync(INDEX, { force: true });
+  await reindex();
   writeJson(situationPath(ANA), {
     built: "2026-11-15T00:00:00.000Z",
     inputs: "0123456789abcdef",
@@ -71,7 +66,7 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
     source: "whatsapp",
     text,
   });
-  // An open ask about her on no matter, made by Life's own builder (`decisionsOf`) over a made-up kept line.
+  // An open ask about her on no matter, made by Life's own builder (`requestsForOwnerOf`) over a made-up kept line.
   const directory = await readPeople();
   const atBakery = {
     ...madeUpInbox,
@@ -115,13 +110,17 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
         { id: "00000000000000000000000000000a02", source: "whatsapp" },
       ],
     }),
-    spyOn(checks, "decisionsAndKeyNow").mockImplementation(async () => ({
-      checks: checks.inboxDecisionsOf(
-        checks.decisionsOf(atBakery).filter((c) => c.ref.startsWith("at:")),
-        "0".repeat(64)
-      ),
-      key: "the phone's people reads",
-    })),
+    spyOn(requestsForOwner, "ownerRequestsAndKeyNow").mockImplementation(
+      async () => ({
+        requestsForOwner: requestsForOwner.inboxRequestsForOwnerOf(
+          requestsForOwner
+            .requestsForOwnerOf(atBakery)
+            .filter((c) => c.ref.startsWith("at:")),
+          "0".repeat(64)
+        ),
+        key: "the phone's people reads",
+      })
+    ),
   ];
   try {
     const read = async (name: string, args: object = {}) => {

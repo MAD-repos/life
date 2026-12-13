@@ -29,7 +29,7 @@ pointed at Life.app's settings:
    follow its link, then run it again.
 2. Copy the address it prints, ending in `/mcp`.
 
-When your assistant asks for a pairing code, open Life's menu and press **Open Life on your phone**, then type the six
+When your assistant asks for a pairing code, open Life's menu and press **Pair an app…**, then type the six
 characters under the QR code. A code lasts 5 minutes and works once.
 
 ## Claude.ai and the Claude apps
@@ -54,7 +54,7 @@ claude mcp add --transport http life https://your-mac.your-tailnet.ts.net/mcp
 Run `/mcp` in Claude Code, pick life and authenticate: the approval page opens in your browser.
 
 Or install Life's plugin for Claude, which carries the same connector (it asks for the address once) and, in a session
-of one of your agents that you open yourself, gives the agent its door, its packet and the send guard:
+of one of your agents that you open yourself, gives the agent its agent tool server, its packet and the send guard:
 
 ```sh
 claude plugin marketplace add <your Life checkout>/apps/claude-plugin
@@ -63,7 +63,7 @@ claude plugin install life@life
 
 Use one or the other, not both.
 
-With your agents on (the desk), Life keeps two of them from the start: Ask Life's main session and the caretaker, who
+With your agents on (the agent service), Life keeps two of them from the start: Ask Life's main session and the caretaker, who
 fixes what you complain about. Each agent's session on Claude is listed in your Claude app after its first turn; drag
 them into a group named "Life Agents" to keep them together. Leave an agent's session closed in the app when you are
 done with it: while the app holds it open, that agent's wakes wait. Settings › Diagnostics on your phone shows each

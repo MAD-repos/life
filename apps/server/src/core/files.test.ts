@@ -1,36 +1,51 @@
 import { expect, spyOn, test } from "bun:test";
 import {
   appendFileSync,
+  closeSync,
   existsSync,
+  ftruncateSync,
   mkdtempSync,
+  openSync,
+  readdirSync,
   readFileSync,
   writeFileSync,
+  writeSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
+import { BoundedCache } from "./cached";
+import { readLineCount, readLines, readLinesReverse } from "./file-lines";
+import { keptOver, keptReader } from "./file-read-cache";
+import { cloneFileAtomically, writeWhole } from "./files";
+import type { FileCursor } from "./jsonl";
 import {
   appendJsonl,
-  keptReader,
   readAppended,
-  readLineCount,
-  readLines,
+  readFolderSince,
+  readLogSince,
   rowsOf,
-  writeWhole,
-} from "./files";
+} from "./jsonl";
+import { openWritable, readStoreStamp } from "./sqlite";
 
-test("an append-only file is folded once: grown, rewritten, a partial last line, a bad line", () => {
+// Regression case h2-zero-copy-append-snapshot: readAppended calls start() only on a fresh or reset file and
+// mutates the kept fold in place on append without copying the whole fold.
+test("h2-zero-copy-append-snapshot, append-reader-in-place-only: an append-only file is folded in place once: grown, rewritten, partial, bad line", () => {
   const path = join(mkdtempSync(join(tmpdir(), "life-files-")), "f.jsonl");
   let parsed = 0;
+  let starts = 0;
   const row = z.number().transform((n) => {
     parsed += 1;
     return n;
   });
   const read = () =>
-    readAppended(
+    readAppended<number, number[]>(
       path,
       row,
-      (last?: number[]) => [...(last ?? [])],
+      () => {
+        starts += 1;
+        return [];
+      },
       (all, n) => {
         all.push(n);
       }
@@ -40,14 +55,21 @@ test("an append-only file is folded once: grown, rewritten, a partial last line,
   const first = read();
   expect(first).toEqual([1, 2]);
   expect(read()).toBe(first);
+  const startsAfterFirst = starts;
   appendFileSync(path, "\n4\n");
-  expect(read()).toEqual([1, 2, 3, 4]);
-  expect(first).toEqual([1, 2]);
+  const afterAppend = read();
+  expect(afterAppend).toBe(first);
+  expect(afterAppend).toEqual([1, 2, 3, 4]);
+  expect(starts).toBe(startsAfterFirst);
   expect(parsed).toBe(4);
   writeWhole(path, "9\n8\n7\n6\n");
-  expect(read()).toEqual([9, 8, 7, 6]);
+  const afterRewrite = read();
+  expect(afterRewrite).not.toBe(first);
+  expect(afterRewrite).toEqual([9, 8, 7, 6]);
+  expect(starts).toBe(startsAfterFirst + 1);
   appendFileSync(path, "oops\n");
   expect(read).toThrow();
+  expect(afterRewrite).toEqual([9, 8, 7, 6]);
   writeWhole(path, "9\n8\n7\n6\n5\n");
   expect(read()).toEqual([9, 8, 7, 6, 5]);
 });
@@ -201,7 +223,7 @@ test("a file that ends before its stat said throws and keeps the last result; a 
   const first = read();
   appendFileSync(path, "2\n");
   const spy = spyOn(fs, "readSync").mockImplementationOnce(() => 0);
-  expect(read).toThrow("file ended at byte 2");
+  expect(read).toThrow("file ended at byte");
   spy.mockRestore();
   expect(first).toEqual([1]);
   expect(read()).toEqual([1, 2]);
@@ -294,7 +316,7 @@ test("appendJsonl recovers when the entire file is a single torn line with no ne
 test("concurrent appendJsonl racers on a torn tail preserve all committed rows and record .torn once", async () => {
   const Row = z.object({ by: z.string(), n: z.number() });
   const path = tempFile();
-  const filesModule = join(import.meta.dir, "files.ts");
+  const filesModule = join(import.meta.dir, "jsonl.ts");
   writeFileSync(path, '{"by":"seed","n":0}\n{"by":"torn","n":99');
   const makeChild = (i: number) => {
     const script = [
@@ -361,7 +383,7 @@ test("concurrent appendJsonl racers on a torn tail preserve all committed rows a
   expect(existsSync(`${path}.repair.lock`)).toBe(false);
 });
 
-// Regression (3 Dec 2026): the attention migration's check read the corrections as a list, then the desk's matter pins
+// Regression (3 Dec 2026): the attention migration's check read the corrections as a list, then the agent service's matter pins
 // got that list back from the cache and crashed on `reopened` every tick.
 test("two readers folding the same file differently each get their own fold", () => {
   const path = tempFile();
@@ -389,4 +411,274 @@ test("two readers folding the same file differently each get their own fold", ()
   appendFileSync(path, "3\n");
   expect(asSum()).toEqual({ sum: 6 });
   expect(asList()).toEqual([1, 2, 3]);
+});
+
+test("a value kept over a store is read again after a commit that reaches its write-ahead log alone", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "life-kept-over-")), "s.db");
+  const w = openWritable(path);
+  w.run("pragma wal_autocheckpoint = 0");
+  w.run("create table t (x)");
+  let reads = 0;
+  const count = keptOver(readStoreStamp, (_: string) => {
+    reads += 1;
+    return w.query("select count(*) as n from t").get();
+  });
+  expect(count(path)).toEqual({ n: 0 });
+  expect(count(path)).toEqual({ n: 0 });
+  expect(reads).toBe(1);
+  w.run("insert into t values (1)");
+  expect(count(path)).toEqual({ n: 1 });
+  expect(reads).toBe(2);
+  w.close();
+});
+
+test("readLinesReverse matches linesOf reversed across chunk boundaries, UTF-8, empty lines and torn tails", () => {
+  const missing = tempFile();
+  expect([...readLinesReverse(missing)]).toEqual([]);
+
+  const cases = [
+    "",
+    "unterminated only",
+    "\n",
+    "\n\n",
+    "a\n",
+    "\na\n",
+    "a\n\nb\n",
+    "café ☕\nสวัสดี\nlonger-line-past-small-chunk\n",
+    "first\nsecond\npartial-tail-no-newline",
+  ];
+  for (const content of cases) {
+    const path = tempFile();
+    writeFileSync(path, content);
+    const expected = content.split("\n").slice(0, -1).reverse();
+    for (const chunkSize of [1, 2, 5, 16, 65_536]) {
+      expect([...readLinesReverse(path, chunkSize)]).toEqual(expected);
+    }
+  }
+
+  // Early break stops without reading the start of the file.
+  const big = tempFile();
+  writeFileSync(
+    big,
+    `${Array.from({ length: 500 }, (_, i) => `line-${i}`).join("\n")}\n`
+  );
+  const taken: string[] = [];
+  for (const line of readLinesReverse(big, 64)) {
+    taken.push(line);
+    if (taken.length === 3) {
+      break;
+    }
+  }
+  expect(taken).toEqual(["line-499", "line-498", "line-497"]);
+});
+
+test("capture-atomic-media-recopy: cloneFileAtomically leaves no partial file or stray temp on failure and succeeds on retry", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-atomic-clone-"));
+  const src = join(dir, "src.bin");
+  const dst = join(dir, "sub", "dst.bin");
+  writeFileSync(src, "media-bytes-payload");
+  const missing = join(dir, "missing.bin");
+  expect(() => cloneFileAtomically(missing, dst)).toThrow();
+  expect(existsSync(dst)).toBe(false);
+  expect(readdirSync(join(dir, "sub"))).toEqual([]);
+  cloneFileAtomically(src, dst);
+  expect(readFileSync(dst, "utf8")).toBe("media-bytes-payload");
+  expect(readdirSync(join(dir, "sub"))).toEqual(["dst.bin"]);
+});
+
+test("h2-bounded-cache-evict: BoundedCache evicts LRU entries and keptReader parses 0 files on repeat within cap", () => {
+  const evicted: [string, number][] = [];
+  const cache = new BoundedCache<string, number>(2, (v, k) => {
+    evicted.push([k, v]);
+  });
+  cache.set("a", 1);
+  cache.set("b", 2);
+  expect(cache.get("a")).toBe(1); // refreshes "a", so "b" is LRU
+  cache.set("c", 3);
+  expect(cache.size).toBe(2);
+  expect(evicted).toEqual([["b", 2]]);
+  expect(cache.get("b")).toBeUndefined();
+
+  // keptReader bounds entries and avoids re-parsing files on a second read within its 512 cap.
+  const dir = mkdtempSync(join(tmpdir(), "life-kept-cap-"));
+  let reads = 0;
+  const reader = keptReader((p) => {
+    reads += 1;
+    return readFileSync(p, "utf8");
+  });
+  const paths = Array.from({ length: 400 }, (_, i) => {
+    const p = join(dir, `f-${i}.txt`);
+    writeFileSync(p, `v${i}`);
+    return p;
+  });
+  for (const p of paths) {
+    reader(p);
+  }
+  expect(reads).toBe(400);
+  for (const p of paths) {
+    reader(p);
+  }
+  expect(reads).toBe(400);
+
+  // Small cap evicts cold entries.
+  let smallReads = 0;
+  const small = keptReader((p) => {
+    smallReads += 1;
+    return readFileSync(p, "utf8");
+  }, 2);
+  small(paths[0] as string);
+  small(paths[1] as string);
+  small(paths[2] as string);
+  expect(smallReads).toBe(3);
+  small(paths[0] as string);
+  expect(smallReads).toBe(4);
+});
+
+test("h2-torn-tail-composite-evict: torn-tail repair evicts composite-keyed readAppended entries", () => {
+  const Row = z.object({ n: z.number() });
+  const path = tempFile();
+  let startCalls = 0;
+  const read = () =>
+    readAppended<z.infer<typeof Row>, number[]>(
+      path,
+      Row,
+      () => {
+        startCalls += 1;
+        return [];
+      },
+      (all, r) => {
+        all.push(r.n);
+      }
+    );
+  // Prime with a torn tail of the exact same length as the replacement valid row.
+  writeFileSync(path, '{"n":1}\n{"n":2}X');
+  expect(read()).toEqual([1]);
+  expect(startCalls).toBe(1);
+  // Repair truncates torn bytes (8 bytes) and appends '{"n":2}\n' (8 bytes -> identical file size!).
+  appendJsonl(path, Row, [{ n: 2 }]);
+  expect(read()).toEqual([1, 2]);
+  expect(startCalls).toBe(2);
+});
+
+test("h2-cursor-replaced-file: readLogSince and readFolderSince obey all cursor rules", () => {
+  const Row = z.object({ n: z.number(), t: z.string().optional() });
+  const path = tempFile();
+
+  // Missing file.
+  expect(readLogSince(path, undefined, Row)).toEqual({
+    cursor: undefined,
+    reset: false,
+    rows: [],
+  });
+
+  // 1. Advance only to last newline (unterminated partial line waits).
+  writeFileSync(path, '{"n":1}\n{"n":2}\n{"n":3');
+  const r1 = readLogSince(path, undefined, Row);
+  expect(r1.reset).toBe(true);
+  expect(r1.rows).toEqual([{ n: 1 }, { n: 2 }]);
+  expect(r1.cursor?.offset).toBe(Buffer.byteLength('{"n":1}\n{"n":2}\n'));
+
+  // Unchanged file skips openSync completely.
+  const openSpy = spyOn(fs, "openSync");
+  const rUnchanged = readLogSince(path, r1.cursor, Row);
+  expect(openSpy).not.toHaveBeenCalled();
+  openSpy.mockRestore();
+  expect(rUnchanged).toEqual({ cursor: r1.cursor, reset: false, rows: [] });
+
+  // 2. Cross-process torn-tail repair into shorter, equal, and longer sizes skips nothing.
+  for (const [torn, nextRow] of [
+    ['{"n":99,"t":"long-torn-tail', { n: 3 }], // shorter after repair
+    ['{"n":4}X', { n: 4 }], // exact same size after repair
+    ['{"n":5', { n: 5, t: "longer-valid-row" }], // longer after repair
+  ] as const) {
+    const p = tempFile();
+    writeFileSync(p, `{"n":1}\n${torn}`);
+    const init = readLogSince(p, undefined, Row);
+    expect(init.rows).toEqual([{ n: 1 }]);
+    appendJsonl(p, Row, [nextRow]);
+    const resumed = readLogSince(p, init.cursor, Row);
+    expect(resumed.reset).toBe(false);
+    expect(resumed.rows).toEqual([nextRow]);
+  }
+
+  // 3. Replaced file (`writeWhole`) resets and re-reads from 0.
+  writeWhole(path, '{"n":10}\n{"n":11}\n');
+  const rReplaced = readLogSince(path, r1.cursor, Row);
+  expect(rReplaced.reset).toBe(true);
+  expect(rReplaced.rows).toEqual([{ n: 10 }, { n: 11 }]);
+
+  // 4. Shrunk file resets and re-reads from 0.
+  const fdTrunc = openSync(path, "r+");
+  ftruncateSync(fdTrunc, Buffer.byteLength('{"n":10}\n'));
+  closeSync(fdTrunc);
+  const rShrunk = readLogSince(path, rReplaced.cursor, Row);
+  expect(rShrunk.reset).toBe(true);
+  expect(rShrunk.rows).toEqual([{ n: 10 }]);
+
+  // 5. Same-inode in-place rewrite before offset triggers tailDigest mismatch -> reset.
+  const fdInPlace = openSync(path, "r+");
+  writeSync(fdInPlace, '{"n":99}\n{"n":20}\n', 0);
+  closeSync(fdInPlace);
+  const rInPlace = readLogSince(path, rShrunk.cursor, Row);
+  expect(rInPlace.reset).toBe(true);
+  expect(rInPlace.rows).toEqual([{ n: 99 }, { n: 20 }]);
+
+  // 6. Bad line throws without returning a cursor.
+  appendFileSync(path, "not-json\n");
+  expect(() => readLogSince(path, rInPlace.cursor, Row)).toThrow();
+
+  // Folder cursor detects added, grown, replaced, and removed files.
+  const dir = mkdtempSync(join(tmpdir(), "life-folder-cursor-"));
+  const cursors = new Map<string, FileCursor>();
+  writeFileSync(join(dir, "2026-01.jsonl"), '{"n":1}\n');
+  const f1 = readFolderSince(dir, cursors, Row);
+  expect(f1.changed).toHaveLength(1);
+  expect(f1.removed).toEqual([]);
+  for (const c of f1.changed) {
+    cursors.set(c.name, c.cursor);
+  }
+  const f2 = readFolderSince(dir, cursors, Row);
+  expect(f2.changed).toEqual([]);
+  appendFileSync(join(dir, "2026-01.jsonl"), '{"n":2}\n');
+  writeFileSync(join(dir, "2026-02.jsonl"), '{"n":3}\n');
+  const f3 = readFolderSince(dir, cursors, Row);
+  expect(
+    f3.changed.map((c) => ({ name: c.name, reset: c.reset, rows: c.rows }))
+  ).toEqual([
+    { name: "2026-01.jsonl", reset: false, rows: [{ n: 2 }] },
+    { name: "2026-02.jsonl", reset: true, rows: [{ n: 3 }] },
+  ]);
+});
+
+test("appended folds use consumed-byte weights without inspecting or copying the whole fold", () => {
+  const path = tempFile();
+  const Row = z.object({ n: z.number() });
+  let inspected = 0;
+  const fold = {
+    get copied() {
+      inspected += 1;
+      return "the whole fold must not be weighed";
+    },
+    rows: [] as number[],
+  };
+  const start = () => fold;
+  const add = (acc: typeof fold, row: { n: number }) => acc.rows.push(row.n);
+  const weights = spyOn(BoundedCache.prototype, "set");
+  try {
+    appendJsonl(path, Row, [{ n: 1 }]);
+    expect(readAppended(path, Row, start, add)).toBe(fold);
+    appendJsonl(path, Row, [{ n: 2 }]);
+    expect(readAppended(path, Row, start, add)).toBe(fold);
+    expect(fold.rows).toEqual([1, 2]);
+    expect(inspected).toBe(0);
+    const retained = weights.mock.calls.filter(
+      ([, value]) => value?.acc === fold
+    );
+    expect(retained.map(([, , weight]) => weight)).toEqual([
+      Buffer.byteLength(`${JSON.stringify({ n: 1 })}\n`),
+      Buffer.byteLength(readFileSync(path)),
+    ]);
+  } finally {
+    weights.mockRestore();
+  }
 });

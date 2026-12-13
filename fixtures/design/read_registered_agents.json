@@ -1,0 +1,207 @@
+{
+  "agents": [
+    {
+      "amber": [],
+      "id": "agt_lease",
+      "link": "https://agents.example.test/s/1",
+      "matter": {
+        "id": "matter_lease",
+        "name": "Lease renewal, rue des Carmes",
+        "status": "moving"
+      },
+      "notes": "Lease renewal.",
+      "outcome": null,
+      "runtime": "claude",
+      "status": "waiting",
+      "statusSince": "2026-11-19T14:02:00",
+      "steps": [],
+      "title": "Get the lease signed and back to Hélène Aubert",
+      "wait": {
+        "isDefault": false,
+        "reason": "Hélène sends the signed lease.",
+        "until": "2026-11-21T18:00:00"
+      },
+      "wakesOn": [
+        {
+          "calls": true,
+          "kind": "message",
+          "party": {
+            "kind": "person",
+            "name": "Hélène Aubert",
+            "ref": "person:helène_aubert"
+          }
+        },
+        {
+          "apps": ["whatsapp"],
+          "calls": true,
+          "kind": "message",
+          "party": {
+            "kind": "person",
+            "name": "Camille Vidal",
+            "ref": "person:camille_vidal"
+          }
+        },
+        {
+          "apps": ["whatsapp"],
+          "calls": true,
+          "chat": {
+            "app": "whatsapp",
+            "group": true,
+            "name": "Carmes building"
+          },
+          "kind": "message"
+        },
+        {
+          "broken": "unknown_person",
+          "calls": true,
+          "kind": "message",
+          "personAsWritten": "Léa Marchetti"
+        },
+        {
+          "calls": true,
+          "chat": {
+            "app": "line",
+            "group": null,
+            "name": null
+          },
+          "kind": "message"
+        },
+        {
+          "calls": false,
+          "kind": "message",
+          "party": {
+            "kind": "person",
+            "name": "Hélène Aubert",
+            "ref": "person:helène_aubert"
+          },
+          "words": "bail"
+        },
+        {
+          "apps": ["mail"],
+          "calls": false,
+          "kind": "message",
+          "words": "devis"
+        },
+        {
+          "calls": false,
+          "chat": {
+            "app": "whatsapp",
+            "group": true,
+            "name": "Carmes building"
+          },
+          "fromHim": true,
+          "kind": "message"
+        },
+        {
+          "above": 100,
+          "below": 500,
+          "kind": "payments",
+          "quantity": "eur_out"
+        },
+        {
+          "kind": "places",
+          "where": "Halden house"
+        },
+        {
+          "requestForOwner": "dec_plan",
+          "question": "Go with this plan?",
+          "deadline": "2026-11-19T18:00:00",
+          "kind": "answer"
+        },
+        {
+          "kind": "wide_net"
+        }
+      ],
+      "spending": {
+        "estimatedListPriceCost": {
+          "amount": 8.6,
+          "basis": "estimatedListPriceCost",
+          "currency": "USD"
+        },
+        "provider": "claude",
+        "hasCompleteCostData": true,
+        "since": "2026-11-17T10:12:00",
+        "tokens": 640000
+      },
+      "name": "Errands agent",
+      "short": "Errands",
+      "role": null
+    },
+    {
+      "amber": [],
+      "id": "agt_kitchen",
+      "link": null,
+      "matter": {
+        "id": "matter_kitchen",
+        "name": "Kitchen quote, Halden house",
+        "status": "waiting_on_someone"
+      },
+      "notes": "Kitchen quote.",
+      "outcome": null,
+      "runtime": "codex",
+      "status": "waiting",
+      "statusSince": "2026-11-19T14:02:00",
+      "steps": [],
+      "title": "Get the kitchen supplier price",
+      "wait": {
+        "isDefault": true,
+        "reason": "a message",
+        "until": "2026-11-20T18:00:00"
+      },
+      "wakesOn": [
+        {
+          "calls": true,
+          "kind": "message",
+          "party": {
+            "kind": "person",
+            "name": "Idris Benali",
+            "ref": "person:idris",
+            "picture": {
+              "id": "59400481f8a16e09515dc886a44c1393"
+            }
+          }
+        },
+        {
+          "apps": ["mail"],
+          "calls": false,
+          "kind": "message",
+          "words": "devis"
+        },
+        {
+          "above": 500,
+          "kind": "payments",
+          "quantity": "eur_out"
+        },
+        {
+          "kind": "places",
+          "where": "Halden house"
+        },
+        {
+          "requestForOwner": "dec_plan",
+          "question": "Go with this plan?",
+          "deadline": "2026-11-20T18:00:00",
+          "kind": "answer"
+        },
+        {
+          "kind": "wide_net"
+        }
+      ],
+      "spending": {
+        "estimatedListPriceCost": {
+          "amount": 30.0,
+          "basis": "estimatedListPriceCost",
+          "currency": "USD"
+        },
+        "provider": "codex",
+        "hasCompleteCostData": true,
+        "since": "2026-11-14T09:00:00",
+        "tokens": 2200000
+      },
+      "name": "Halden house agent",
+      "short": "Halden house"
+    }
+  ],
+  "agentService": "ok",
+  "helper": "running",
+  "refused": []
+}

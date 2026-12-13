@@ -1,16 +1,19 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { z } from "zod";
+import type { NewName } from "./admin";
 import { clientDataHashOf, verifyAttestation } from "./app-attest";
-import { caaOf, type Dns, isAccountUri } from "./dns";
+import type { Dns } from "./dns";
+import { caaOf, isAccountUri } from "./dns";
 import {
-  type BlockedReason,
   blockedReasonOf,
   DOMAIN,
   isNameShape,
   nearNamesOf,
   randomName,
 } from "./names";
+import { slotsOf } from "./slots";
 import type { Store } from "./store";
+import type { NameStatus, RelayAnswer, SignupRequest } from "./wire";
+import { MacRequest } from "./wire";
 
 // What a Mac asks the relay on `life/signup/1`, one JSON request per stream, answered with one JSON object. The Mac is
 // known by its iroh key alone (`macId`, the connection's remote id): nothing it says can stand for another Mac.
@@ -19,65 +22,37 @@ import type { Store } from "./store";
 const CHALLENGE_MS = 24 * 3_600_000;
 const DAY_MS = 24 * 3_600_000;
 /**
- * New names in all per week: under Let's Encrypt's 50 new certificates a week. No limit per IP address: Macs reach the
- * relay through iroh's relay server, so it never sees theirs; the App Attest proof, once per pairing, is the gate.
+ * New names in all per week (the owner's ruling on #3019: sign-ups are invite only), each one mailed to him with a kill
+ * switch (admin.ts). No limit per IP address: Macs reach the relay through iroh's relay server, so it never sees theirs;
+ * the App Attest proof, once per pairing, is the gate.
  */
-const NEW_PER_WEEK = 40;
+const NEW_PER_WEEK = 10;
 /** Keys a limit keeps before it drops the ones with nothing in their window. */
 const LIMIT_KEYS = 10_000;
 /** Requests per Mac per minute: the setup screen checks as he types. */
 const ASKS_PER_MINUTE = 60;
-
-/** A Mac's request, read with zod: anything else is refused before any rule runs. */
-const REQUEST = z.discriminatedUnion("op", [
-  z.object({ op: z.literal("challenge") }),
-  z.object({ name: z.string().max(64), op: z.literal("check") }),
-  z.object({
-    accountUri: z.string().max(200),
-    attestation: z.string().max(16_384),
-    challenge: z.string().max(64),
-    keyId: z.string().max(64),
-    name: z.string().max(64).optional(),
-    op: z.literal("signup"),
-  }),
-  z.object({ domain: z.string().max(253), op: z.literal("own-domain") }),
-]);
-
-export type Request = z.infer<typeof REQUEST>;
-type SignupRequest = Extract<Request, { op: "signup" }>;
+/** Sign-ups and domain moves waiting their turn: one per Mac, this many in all. */
+const MAX_PENDING_WRITES = 32;
 
 const DOMAIN_SHAPE = /^(?=.{4,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/;
-
-export type NameStatus =
-  | { status: "free" }
-  | { status: "taken"; suggestions: string[] }
-  | { status: "retired" }
-  | { reason: BlockedReason; status: "blocked" }
-  | { status: "malformed" };
-
-export type Answer =
-  | { challenge: string }
-  | NameStatus
-  | { address: string; name: string }
-  | { domain: string }
-  | { error: string };
 
 /**
  * Counts of recent events per key within `windowMs`, in memory only (a restart forgets them): `take` is whether one more
  * is allowed now, counting it if so. Keys are client-chosen (a Mac id is a free key), so at `LIMIT_KEYS` the keys with
- * nothing left in their window are dropped, then the oldest: it never holds more.
+ * nothing left in their window are dropped, then the one used least recently: it never holds more, and dropping a key
+ * only forgets its count, never refuses it.
  */
 export function limitOf(max: number, windowMs: number, maxKeys = LIMIT_KEYS) {
   const times = new Map<string, number[]>();
   return {
     take(key: string, now = Date.now()) {
-      if (times.size >= maxKeys) {
+      // Room is made only for a new key: a key already held keeps its count.
+      if (times.size >= maxKeys && !times.has(key)) {
         for (const [k, list] of times) {
           if (list.every((t) => now - t >= windowMs)) {
             times.delete(k);
           }
         }
-        // ponytail: an evicted busy key starts afresh; a cap per key class if floods ever push out real Macs.
         for (const k of times.keys()) {
           if (times.size < maxKeys) {
             break;
@@ -87,6 +62,8 @@ export function limitOf(max: number, windowMs: number, maxKeys = LIMIT_KEYS) {
       }
       const recent = (times.get(key) ?? []).filter((t) => now - t < windowMs);
       const allowed = recent.length < max;
+      // Re-inserted, so the Map's order is last use and the first key is the one used least recently.
+      times.delete(key);
       times.set(key, allowed ? [...recent, now] : recent);
       return allowed;
     },
@@ -97,6 +74,8 @@ export interface SignupDeps {
   appId: string;
   dns: Dns;
   now?: () => Date;
+  /** Told of each new name once it is stored; never awaited, so it can't hold up or fail a sign-up. */
+  onNewName?: (name: NewName) => void;
   rootPem?: string;
   /** The relay's own key its challenges are signed with: nothing is kept per challenge, so a restart loses none. */
   secret: Uint8Array;
@@ -111,10 +90,25 @@ export function signupDesk(deps: SignupDeps) {
   const signedAt = (macId: string, at: Buffer) =>
     createHmac("sha256", deps.secret).update(at).update(macId).digest();
   const asks = limitOf(ASKS_PER_MINUTE, 60_000);
-  const perWeek = limitOf(NEW_PER_WEEK, 7 * DAY_MS);
-  /** Sign-ups and domain moves, one at a time: two asking for one name never both write its CAA record. */
+  /** Sign-ups and domain moves under way, bounded per Mac and in all. */
+  const pending = slotsOf(1, MAX_PENDING_WRITES);
+  const bounded = async (
+    macId: string,
+    run: () => Promise<RelayAnswer>
+  ): Promise<RelayAnswer> => {
+    const slot = pending.take(macId);
+    if (!slot) {
+      return { error: "too many requests" };
+    }
+    try {
+      return await run();
+    } finally {
+      slot.release();
+    }
+  };
+  /** Sign-ups one at a time: two asking for one name never both write its CAA record. */
   let writes: Promise<unknown> = Promise.resolve();
-  const oneAtATime = <T>(run: () => Promise<T>): Promise<T> => {
+  const oneAtATime = (run: () => Promise<RelayAnswer>) => {
     const next = writes.then(run, run);
     writes = next.catch(() => undefined);
     return next;
@@ -184,7 +178,7 @@ export function signupDesk(deps: SignupDeps) {
   async function signup(
     request: SignupRequest,
     macId: string
-  ): Promise<Answer> {
+  ): Promise<RelayAnswer> {
     const { accountUri, name } = request;
     if (!isAccountUri(accountUri)) {
       return { error: "not a Let's Encrypt account" };
@@ -194,8 +188,10 @@ export function signupDesk(deps: SignupDeps) {
       return { error: "this Mac's address was retired" };
     }
     if (held && held.account_uri === accountUri) {
-      store.seen(macId);
       return addressOf(held.name);
+    }
+    if (held === null && store.isSignupsPaused()) {
+      return { error: "signups paused" };
     }
     const refused = refusalOf(request, macId);
     if (refused) {
@@ -205,45 +201,61 @@ export function signupDesk(deps: SignupDeps) {
       // A returning Mac with a new ACME account: same name, its CAA record now names the new account.
       await dns.setNameRecords(held.name, caaOf(accountUri));
       store.setAccount(macId, accountUri);
-      store.seen(macId);
       return addressOf(held.name);
     }
-    if (name && statusOf(name).status !== "free") {
+    if (name !== undefined && statusOf(name).status !== "free") {
       return { error: "name not free" };
     }
-    const at = now().getTime();
-    if (!perWeek.take("all", at)) {
+    const at = now();
+    const since = new Date(at.getTime() - 7 * DAY_MS).toISOString();
+    const count = store.countCreatedSince(since);
+    if (count >= NEW_PER_WEEK) {
       return { error: "too many new addresses, try later" };
     }
     const picked = name ?? freshName();
     // The record first: a name stored with no CAA would let any Let's Encrypt account have it.
     await dns.setNameRecords(picked, caaOf(accountUri));
-    store.add(picked, macId, accountUri);
+    store.add(picked, macId, accountUri, at.toISOString());
+    deps.onNewName?.({
+      at,
+      cap: NEW_PER_WEEK,
+      count: count + 1,
+      macId,
+      name: picked,
+    });
     return addressOf(picked);
   }
 
   const freshName = () => {
     for (;;) {
       const name = randomName();
-      if (!store.byName(name)) {
+      if (!(store.byName(name) || blockedReasonOf(name))) {
         return name;
       }
     }
   };
 
-  async function ownDomain(domain: string, macId: string): Promise<Answer> {
+  async function ownDomain(
+    domain: string,
+    macId: string
+  ): Promise<RelayAnswer> {
     const held = store.byMac(macId);
     if (!held || held.retired_at) {
       return { error: "no address yet" };
     }
     const host = domain.toLowerCase();
-    if (!DOMAIN_SHAPE.test(host) || host.endsWith(`.${DOMAIN}`)) {
+    if (
+      !DOMAIN_SHAPE.test(host) ||
+      host === DOMAIN ||
+      host.endsWith(`.${DOMAIN}`)
+    ) {
       return { error: "not a domain" };
     }
     if (!(await dns.txt(`_hostedbyme.${host}`)).includes(macId)) {
       return { error: `TXT _hostedbyme.${host} doesn't hold this Mac's id` };
     }
-    // The TXT record is the proof: whichever Mac it names now holds the domain.
+    // The TXT record is the proof: whichever Mac it names now holds the domain. Only the lookup waits, outside the
+    // sign-ups' turn; the store's writes below are synchronous.
     const before = store.macOfHost(null, host);
     if (before && before !== macId) {
       store.setOwnDomain(before, null);
@@ -254,11 +266,11 @@ export function signupDesk(deps: SignupDeps) {
 
   return {
     /** One request from the Mac `macId`, its iroh key. */
-    async answer(raw: unknown, macId: string): Promise<Answer> {
+    async answer(raw: unknown, macId: string): Promise<RelayAnswer> {
       if (!asks.take(macId, now().getTime())) {
         return { error: "too many requests" };
       }
-      const parsed = REQUEST.safeParse(raw);
+      const parsed = MacRequest.safeParse(raw);
       if (!parsed.success) {
         return { error: "malformed request" };
       }
@@ -276,9 +288,11 @@ export function signupDesk(deps: SignupDeps) {
         case "check":
           return statusOf(request.name);
         case "signup":
-          return await oneAtATime(() => signup(request, macId));
+          return await bounded(macId, () =>
+            oneAtATime(() => signup(request, macId))
+          );
         default:
-          return await oneAtATime(() => ownDomain(request.domain, macId));
+          return await bounded(macId, () => ownDomain(request.domain, macId));
       }
     },
   };

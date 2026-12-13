@@ -1,8 +1,12 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, spyOn, test } from "bun:test";
+import { appendFile, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { readLinePage } from "./file-lines";
+import type { Exchange } from "./session-exchanges";
 import {
   claudeExchangesOf,
   codexExchangesOf,
-  type Exchange,
   piExchangesOf,
   turnsOf,
 } from "./session-exchanges";
@@ -190,7 +194,7 @@ test("a tool call's changed files and command, read the same way from each runti
 });
 
 // delta-command-outcomes (#2167): a handoff carries each command's outcome and failing test paths, Codex's
-// `local_shell_call` included; a tool is known by its runtime's own name for it, so the door's `write_notes` and a
+// `local_shell_call` included; a tool is known by its runtime's own name for it, so the door's `replace_matter_work_notes` and a
 // `execute_sql` change no file and run no command.
 test("delta-command-outcomes: each runtime's command result read as its outcome, with failing test paths", () => {
   const outcomes = (xs: Exchange[]) =>
@@ -221,7 +225,7 @@ test("delta-command-outcomes: each runtime's command result read as its outcome,
           {
             id: "t3",
             input: { text: "Kit" },
-            name: "mcp__desk__write_notes",
+            name: "mcp__agent_service__replace_matter_work_notes",
             type: "tool_use",
           },
         ],
@@ -368,14 +372,17 @@ test("replay-reason-of-its-turn: a session's turns cut at each message it was to
     turnsOf([
       { at: AT, kind: "said", text: "Left from the turn before." },
       { at: AT, kind: "told", text: "Woken: the plumber." },
-      { at: AT, kind: "did", text: 'write_notes {"text":"Kit"}' },
+      { at: AT, kind: "did", text: 'replace_matter_work_notes {"text":"Kit"}' },
       { at: AT, kind: "said", text: "Waiting on Kit." },
       { at: AT, kind: "told", text: "Woken: the gift." },
       { at: AT, kind: "said", text: "The gift is bought." },
     ])
   ).toEqual([
     { calls: [], said: "Left from the turn before." },
-    { calls: ['write_notes {"text":"Kit"}'], said: "Waiting on Kit." },
+    {
+      calls: ['replace_matter_work_notes {"text":"Kit"}'],
+      said: "Waiting on Kit.",
+    },
     { calls: [], said: "The gift is bought." },
   ]);
 });
@@ -427,7 +434,7 @@ test("codex-code-mode-delta: an exec script's commands, patches and outcomes rea
     output("e4", "Script failed", "TypeError"),
     exec(
       "e5",
-      "// check what's done (it's quick)\n/* tools.fake(1) */await tools.mcp__desk__finish({said:\"cmd: 'no'\"})"
+      "// check what's done (it's quick)\n/* tools.fake(1) */await tools.mcp__agent_service__finish_assignment({said:\"cmd: 'no'\"})"
     ),
     exec("e6", "text(ALL_TOOLS.length)"),
   ]);
@@ -480,7 +487,7 @@ test("codex-code-mode-delta: an exec script's commands, patches and outcomes rea
       failing: undefined,
       files: undefined,
       outcome: undefined,
-      text: "mcp__desk__finish",
+      text: "mcp__agent_service__finish_assignment",
     },
     {
       command: undefined,
@@ -490,4 +497,69 @@ test("codex-code-mode-delta: an exec script's commands, patches and outcomes rea
       text: "exec",
     },
   ]);
+});
+
+const fs: typeof import("node:fs") = await import("node:fs");
+const SESSION_ROWS = 10_000;
+const PAGE_BYTES_MAX = 150_000;
+const sessionRowOf = (n: number): string =>
+  JSON.stringify({
+    type: "message",
+    timestamp: AT,
+    message: { role: "user", content: `row ${n}` },
+  });
+const sessionFixtureOf = async (): Promise<{
+  file: string;
+  [Symbol.asyncDispose]: () => Promise<void>;
+}> => {
+  const dir = await mkdtemp(join(tmpdir(), "session-page-"));
+  const file = join(dir, "session.jsonl");
+  await writeFile(
+    file,
+    `${Array.from({ length: SESSION_ROWS }, (_, i) => sessionRowOf(i)).join("\n")}\n`
+  );
+  return {
+    file,
+    [Symbol.asyncDispose]: () => rm(dir, { recursive: true, force: true }),
+  };
+};
+
+describe("desk-session-exchanges-bounded-page", () => {
+  it("parses a tail page and only appended bytes plus its sparse block after growth", async () => {
+    await using fixture = await sessionFixtureOf();
+    const sessionFile = fixture.file;
+    expect(
+      piExchangesOf(readLinePage(sessionFile, { limit: 2 })).map((e) => e.text)
+    ).toStrictEqual(["row 9998", "row 9999"]);
+    const read = spyOn(fs, "readSync");
+    try {
+      await appendFile(sessionFile, `${sessionRowOf(SESSION_ROWS)}\n`);
+      expect(
+        piExchangesOf(readLinePage(sessionFile, { limit: 1 })).map(
+          (e) => e.text
+        )
+      ).toStrictEqual([`row ${SESSION_ROWS}`]);
+      expect(
+        read.mock.calls.reduce(
+          (sum, call): number => sum + Number(Reflect.get(call, "3")),
+          0
+        )
+      ).toBeLessThan(PAGE_BYTES_MAX);
+    } finally {
+      read.mockRestore();
+    }
+  });
+  it("reads an explicit cursor and ignores a torn tail", async () => {
+    await using fixture = await sessionFixtureOf();
+    const sessionFile = fixture.file;
+    expect(
+      piExchangesOf(readLinePage(sessionFile, { cursor: 100, limit: 2 })).map(
+        (e) => e.text
+      )
+    ).toStrictEqual(["row 100", "row 101"]);
+    await appendFile(sessionFile, sessionRowOf(SESSION_ROWS));
+    expect(
+      piExchangesOf(readLinePage(sessionFile, { limit: 1 }))[0]?.text
+    ).toBe(`row ${SESSION_ROWS - 1}`);
+  });
 });

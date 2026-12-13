@@ -1,0 +1,365 @@
+{
+  "kind": "cli-only-receipt-reattestation",
+  "reason": "Approved parseScriptArgs substitution only; paid outputs, cases, evaluation functions and provider logs unchanged. No paid rerun.",
+  "beforeCodeSha256": "73440159e20fc672b8260718d83350c15d7c23b62683dbae31622fc2e6cc30aa",
+  "afterCodeSha256": "b6ab0a96bfcfd95549e67e3e12694248377f3b9bb2f259b0ffef95384a773bda",
+  "beforeRunnerSha256": "bffb845f26f7be5472cc2462daf31ae06f616746946738b8e2193e5dfd1bd7f9",
+  "afterRunnerSha256": "2dd6a1691b1355d1feb14f958f8073eb5dadb749b1a9e6ba824e6cad09b3ee9d",
+  "receipts": [
+    "prompts/rechecks/answer-first.json",
+    "prompts/rechecks/ask-access-page.json",
+    "prompts/rechecks/ask-account-page.json",
+    "prompts/rechecks/ask-apify-page.json",
+    "prompts/rechecks/ask-pages.json",
+    "prompts/rechecks/ask-qr-page.json",
+    "prompts/rechecks/connector-instructions.json",
+    "prompts/rechecks/decision-rules.json",
+    "prompts/rechecks/decision-self-check.json",
+    "prompts/rechecks/event-message.json",
+    "prompts/rechecks/event-revision-asked.json",
+    "prompts/rechecks/matter-words.json"
+  ],
+  "diff": "--- runner-before-cli-cleanup\n+++ runner-after-cli-cleanup\n@@ -7,6 +7,7 @@\n import { askOnce, llmFor } from \"@life/server/src/models/llm\";\n import { z } from \"zod\";\n import stageData from \"../../apps/server/src/test-data/model-stage-fixtures.json\";\n+import { parseScriptArgs } from \"../shared/script-cli\";\n \n /** A prompt file's frozen record in `prompts/versions.json`: its text's digest and the cases re-run when it was made\n  * (or `none: <why>`). */\n@@ -502,11 +503,10 @@\n }\n \n if (import.meta.main) {\n-  const { parseArgs } = await import(\"node:util\");\n-  const { values } = parseArgs({\n-    args: process.argv.slice(2),\n+  const { values } = parseScriptArgs({\n     options: { \"run-cases\": { type: \"boolean\" }, stage: { type: \"string\" } },\n-    strict: true,\n+    usage:\n+      \"Usage: bun scripts/evals/prompt-versions.ts --run-cases --stage <stage>\",\n   });\n   if (!(values[\"run-cases\"] && values.stage)) {\n     throw new Error(\n",
+  "reviewFix": {
+    "kind": "comment-only-receipt-reattestation",
+    "reason": "Fable F4: rename only the stale askPageOf name in a comment to readAskPage. Prompt text, evaluation functions, paid outputs and provider logs unchanged; no paid rerun.",
+    "beforeCodeSha256": "b6ab0a96bfcfd95549e67e3e12694248377f3b9bb2f259b0ffef95384a773bda",
+    "afterCodeSha256": "2231590223326c94516a36b9cea2c5e4bb4da9af99e12c9736e939a81a390ec1",
+    "file": "apps/server/src/memory/decisions/decision-request.ts",
+    "beforeFileSha256": "967ca200fafb2f22ae04cf013b30ef4b71c3dae83e4596bb15a9c4bf0687ff2b",
+    "afterFileSha256": "37ed997f924c481b108e3e8c90d69b82c2ea871449e04e004237ec145e602c36",
+    "diff": "--- decision-request-before-comment-rename\n+++ decision-request-after-comment-rename\n@@ -15,7 +15,7 @@\n // What an asker gives for a card (`requestDecision`, `agent-questions.ts`): its shape (`Ask`, strict), the tool's arguments\n // (`DecisionRequest`, derived from it, loose where the contract grows), and how an agent learns to ask one, a little at\n // a time (the asks contract): `DECISION_RULES`, the short rules every tool that asks one shows, names each part in one line; the\n-// details of each come from `fetch(\"ask/<name>\")` (`askPageOf`), so an agent reads only what it uses. The pages here are\n+// details of each come from `fetch(\"ask/<name>\")` (`readAskPage`), so an agent reads only what it uses. The pages here are\n // the parts that are no need's kind (`needs.ts` holds those).\n \n /** How Life can see a card's step done (`doneSeenBy`). */\n"
+  },
+  "captureRebase": {
+    "kind": "import-only-receipt-reattestation",
+    "reason": "B-CAPTURE extracted accountsLineOf from sources/contract.ts to sources/normalize.ts unchanged. Only its import path in events.ts differs among receipt-digested files. Paid outputs, cases, prompt text, evaluation and provider logs preserved; no paid rerun.",
+    "base": "814fec637",
+    "beforeCodeSha256": "2231590223326c94516a36b9cea2c5e4bb4da9af99e12c9736e939a81a390ec1",
+    "afterCodeSha256": "0f8c5af83ca11b95ef14b43c560556e2035b0de8f66206adae752f2b862214d7",
+    "file": "apps/server/src/events/events.ts",
+    "beforeFileSha256": "8ca4730d240985f52161a84f092dd2fe85bbec615c78d83d74e86437c50c1ca6",
+    "afterFileSha256": "dc2e26641cbdc0a76ae0ef90f3feebe196d5a60ead044d626baf91beb608d0eb",
+    "diff": "--- events-before-capture-rebase\n+++ events-after-capture-rebase\n@@ -51,7 +51,8 @@\n import { EventFilter } from \"../records/registered-agent\";\n import { eventKey, type SourceEvent } from \"../records/source\";\n import type { Unit } from \"../records/unit\";\n-import { accountsLineOf, type Descriptor } from \"../sources/contract\";\n+import type { Descriptor } from \"../sources/contract\";\n+import { accountsLineOf } from \"../sources/normalize\";\n import { EVENT_CHANNELS } from \"./event-channels\";\n import { type Matchable, matcherOf, unknownInFilterOf } from \"./event-match\";\n import { windowRefusalOf } from \"./wait-filters\";\n"
+  },
+  "memoryRefactor": {
+    "kind": "import-only-receipt-reattestation",
+    "reason": "B-MEMORY moved the page-cursor codec (decode, encode, MAX_PAGE, PAGE) to memory/store/page-cursor.ts and the ask-page pattern (ASK_PAGE, isAskPage) unchanged to memory/refs/ref-kinds.ts. Among receipt-digested files only import lines and those 4 moved lines differ. Prompt text, rendered inputs, cases, evaluation, paid outputs and provider logs preserved; no paid rerun.",
+    "base": "17a285dab",
+    "beforeCodeSha256": "0f8c5af83ca11b95ef14b43c560556e2035b0de8f66206adae752f2b862214d7",
+    "afterCodeSha256": "1e36fbfd2243a0ce3e2d5009364de8c38e1685b621071480785f89f849e5a5bd",
+    "files": {
+      "apps/server/src/events/events.ts": {
+        "beforeFileSha256": "dc2e26641cbdc0a76ae0ef90f3feebe196d5a60ead044d626baf91beb608d0eb",
+        "afterFileSha256": "0b11d020dd35b7344ebe94c3333f4054730e6981555d5042d4f199aefd0a6e77"
+      },
+      "apps/server/src/memory/decisions/decision-request.ts": {
+        "beforeFileSha256": "37ed997f924c481b108e3e8c90d69b82c2ea871449e04e004237ec145e602c36",
+        "afterFileSha256": "ca2d3f9c1bb2295b5919a6528579ee7ae099ff3ecfebaba09bd135d5afd0860c"
+      }
+    },
+    "diff": "diff --git a/apps/server/src/events/events.ts b/apps/server/src/events/events.ts\nindex 5480a58d3..d304963a7 100644\n--- a/apps/server/src/events/events.ts\n+++ b/apps/server/src/events/events.ts\n@@ -24,15 +24,8 @@ import { OWNER } from \"../memory/identity/read-truth\";\n import { directChats } from \"../memory/people/closeness\";\n import type { People } from \"../memory/people/read-people\";\n import { readPeople } from \"../memory/people/read-people\";\n-import {\n-  decode,\n-  encode,\n-  feedPage,\n-  MAX_PAGE,\n-  PAGE,\n-  parseCursor,\n-  type Source,\n-} from \"../memory/reads/changes\";\n+import { feedPage, parseCursor, type Source } from \"../memory/reads/changes\";\n+import { decode, encode, MAX_PAGE, PAGE } from \"../memory/store/page-cursor\";\n import {\n   hearVoiceNotes,\n   readFiles,\ndiff --git a/apps/server/src/memory/decisions/decision-request.ts b/apps/server/src/memory/decisions/decision-request.ts\nindex 1e7d27831..88276f821 100644\n--- a/apps/server/src/memory/decisions/decision-request.ts\n+++ b/apps/server/src/memory/decisions/decision-request.ts\n@@ -11,6 +11,7 @@ import {\n } from \"../../wire/answer-icon\";\n import { MessageDraft, oneLine } from \"../asks/draft\";\n import { NEED_KINDS, NEED_KINDS_LINE, Need, needPageOf } from \"../asks/needs\";\n+import { ASK_PAGE } from \"../refs/ref-kinds\";\n \n // What an asker gives for a card (`requestDecision`, `agent-questions.ts`): its shape (`Ask`, strict), the tool's arguments\n // (`DecisionRequest`, derived from it, loose where the contract grows), and how an agent learns to ask one, a little at\n@@ -245,16 +246,11 @@ const PAGES: Record<string, string> = Object.fromEntries(\n     })\n );\n \n-const ASK_PAGE = /^ask\\/([a-z_]+)$/;\n-\n /** All detail pages `fetch(\"ask/<name>\")` opens (excluding `ask/decision` itself). */\n export const ASK_DETAIL_PAGES = [...Object.keys(PAGES), ...NEED_KINDS].map(\n   (p) => `ask/${p}`\n );\n \n-/** Whether `id` is an ask page's (`ask/<name>`), which `fetch` opens. */\n-export const isAskPage = (id: string) => ASK_PAGE.test(id);\n-\n /** The page `fetch(\"ask/<name>\")` opens: `ask/decision` (the full decision rules and page index), a part's rules, or a need kind's; none for another name. */\n export function readAskPage(id: string) {\n   const name = ASK_PAGE.exec(id)?.[1] ?? \"\";\n"
+  },
+  "serverLayout": {
+    "kind": "import-only-receipt-reattestation",
+    "reason": "Phase 1B groups sources by family and co-locates desk tests. Only source import paths changed in receipt-digested files. Prompt text, cases, rendered inputs, evaluation, paid outputs and provider logs are unchanged; no paid rerun.",
+    "base": "8406bf675",
+    "beforeCodeSha256": "1e36fbfd2243a0ce3e2d5009364de8c38e1685b621071480785f89f849e5a5bd",
+    "afterCodeSha256": "00a90d05728de5133a7c5f10345dd51d05768fa2c0f3f78093697a8b6c8f84a8",
+    "files": {
+      "apps/server/src/events/events.ts": {
+        "beforeFileSha256": "0b11d020dd35b7344ebe94c3333f4054730e6981555d5042d4f199aefd0a6e77",
+        "afterFileSha256": "bb0fe08e3fc4b7b74603dcf3a007f4d95ec785cfdbae33408de951608c0e5757"
+      }
+    },
+    "receipts": [
+      "prompts/rechecks/answer-first.json",
+      "prompts/rechecks/ask-access-page.json",
+      "prompts/rechecks/ask-account-page.json",
+      "prompts/rechecks/ask-apify-page.json",
+      "prompts/rechecks/ask-pages.json",
+      "prompts/rechecks/ask-qr-page.json",
+      "prompts/rechecks/connector-instructions.json",
+      "prompts/rechecks/decision-rules.json",
+      "prompts/rechecks/decision-self-check.json",
+      "prompts/rechecks/event-message.json",
+      "prompts/rechecks/event-revision-asked.json",
+      "prompts/rechecks/matter-words.json"
+    ],
+    "diff": "diff --git a/apps/server/src/events/events.ts b/apps/server/src/events/events.ts\nindex d304963a7..9e0bd32fc 100644\n--- a/apps/server/src/events/events.ts\n+++ b/apps/server/src/events/events.ts\n@@ -44,8 +44,8 @@ import { briefText, readOwnerName } from \"../models/prompt-parts\";\n import { EventFilter } from \"../records/registered-agent\";\n import { eventKey, type SourceEvent } from \"../records/source\";\n import type { Unit } from \"../records/unit\";\n-import type { Descriptor } from \"../sources/contract\";\n-import { accountsLineOf } from \"../sources/normalize\";\n+import type { Descriptor } from \"../sources/shared/contract\";\n+import { accountsLineOf } from \"../sources/shared/normalize\";\n import { EVENT_CHANNELS } from \"./event-channels\";\n import { type Matchable, matcherOf, unknownInFilterOf } from \"./event-match\";\n import { windowRefusalOf } from \"./wait-filters\";\n"
+  },
+  "tsStrictGates": {
+    "kind": "import-only-receipt-reattestation",
+    "reason": "Biome useImportType and formatting only. Compiled app/package JavaScript ASTs are unchanged. Prompt text, cases, outputs and provider logs remain unchanged; no paid model calls.",
+    "beforeCodeSha256": "00a90d05728de5133a7c5f10345dd51d05768fa2c0f3f78093697a8b6c8f84a8",
+    "afterCodeSha256": "9fa1ebbbb887ba72d5651daa702f6c99566c1df4153f178e028d6ca92be839b2",
+    "receipts": [
+      "prompts/rechecks/ask-apify-page.json",
+      "prompts/rechecks/event-revision-asked.json",
+      "prompts/rechecks/ask-qr-page.json",
+      "prompts/rechecks/matter-words.json",
+      "prompts/rechecks/ask-access-page.json",
+      "prompts/rechecks/event-message.json",
+      "prompts/rechecks/decision-rules.json",
+      "prompts/rechecks/answer-first.json",
+      "prompts/rechecks/decision-self-check.json",
+      "prompts/rechecks/ask-pages.json",
+      "prompts/rechecks/ask-account-page.json",
+      "prompts/rechecks/connector-instructions.json"
+    ],
+    "files": [
+      "scripts/evals/prompt-versions.ts",
+      "apps/server/src/models/llm.ts",
+      "apps/server/src/models/prompt-parts.ts",
+      "apps/server/src/memory/decisions/decision-request.ts",
+      "apps/server/src/memory/decisions/decision-preview.ts",
+      "apps/server/src/desk/assignments/agent-packet.ts",
+      "apps/server/src/desk/main-session/main-session-prompt.ts",
+      "apps/server/src/memory/asks/needs.ts",
+      "apps/server/src/events/events.ts"
+    ]
+  },
+  "bCardsMove": {
+    "kind": "move-only-receipt-reattestation",
+    "reason": "B-CARDS PR 2 moved the ask contract's rules and pages (DECISION_SELF_CHECK, DECISION_RULES, RECIPIENT_RULE, the ask pages, readAskPage, noAskPageOf) byte-identical from decision-request.ts to the new decision-pages.ts, which joins the receipt code; importers changed their import lines only (decision-preview.ts, agent-packet.ts), and prompt-versions.ts reads readAskPage from decision-pages.ts. All 12 stages' readStageSystem text re-rendered on origin/main 8913cb252 and on this branch is identical (answer-first differs only in the checkout path it names). Prompt text, cases, evaluation, paid outputs and provider logs preserved; no paid rerun.",
+    "base": "8913cb252",
+    "beforeCodeSha256": "9fa1ebbbb887ba72d5651daa702f6c99566c1df4153f178e028d6ca92be839b2",
+    "afterCodeSha256": "867e3bbdc9d0b229287d69dd231e456cd5af6bd93f485aedc6696bb813a8e664",
+    "receipts": [
+      "prompts/rechecks/answer-first.json",
+      "prompts/rechecks/ask-access-page.json",
+      "prompts/rechecks/ask-account-page.json",
+      "prompts/rechecks/ask-apify-page.json",
+      "prompts/rechecks/ask-pages.json",
+      "prompts/rechecks/ask-qr-page.json",
+      "prompts/rechecks/connector-instructions.json",
+      "prompts/rechecks/decision-rules.json",
+      "prompts/rechecks/decision-self-check.json",
+      "prompts/rechecks/event-message.json",
+      "prompts/rechecks/event-revision-asked.json",
+      "prompts/rechecks/matter-words.json"
+    ],
+    "files": [
+      "scripts/evals/prompt-versions.ts",
+      "apps/server/src/models/llm.ts",
+      "apps/server/src/models/prompt-parts.ts",
+      "apps/server/src/memory/decisions/decision-request.ts",
+      "apps/server/src/memory/decisions/decision-pages.ts",
+      "apps/server/src/memory/decisions/decision-preview.ts",
+      "apps/server/src/desk/assignments/agent-packet.ts",
+      "apps/server/src/desk/main-session/main-session-prompt.ts",
+      "apps/server/src/memory/asks/needs.ts",
+      "apps/server/src/events/events.ts"
+    ],
+    "diff": "diff --git a/apps/server/src/desk/assignments/agent-packet.ts b/apps/server/src/desk/assignments/agent-packet.ts\nindex 4b40970d8..2e8922909 100644\n--- a/apps/server/src/desk/assignments/agent-packet.ts\n+++ b/apps/server/src/desk/assignments/agent-packet.ts\n@@ -19,7 +19,7 @@ import {\n   queuedEvents,\n   readNotes,\n } from \"../../desk-store/desk-read\";\n-import { RECIPIENT_RULE } from \"../../memory/decisions/decision-request\";\n+import { RECIPIENT_RULE } from \"../../memory/decisions/decision-pages\";\n import type { Truth } from \"../../memory/identity/read-truth\";\n import {\n   loadTruth,\ndiff --git a/apps/server/src/memory/decisions/decision-pages.ts b/apps/server/src/memory/decisions/decision-pages.ts\nnew file mode 100644\nindex 000000000..b0726739f\n--- /dev/null\n+++ b/apps/server/src/memory/decisions/decision-pages.ts\n@@ -0,0 +1,75 @@\n+import { briefText, readOwnerName } from \"../../models/prompt-parts\";\n+import {\n+  ANSWER_ICONS,\n+  isLifeActIcon,\n+  LIFE_ACT_ICONS,\n+} from \"../../wire/answer-icon\";\n+import { NEED_KINDS, NEED_KINDS_LINE, needPageOf } from \"../asks/needs\";\n+import { ASK_PAGE } from \"../refs/ref-kinds\";\n+import { CHANGES, DONE_SEEN_BY } from \"./decision-request\";\n+\n+// How an agent learns to ask a card, a little at a time (the asks contract): `DECISION_RULES`, the short rules every\n+// tool that asks one shows, names each part in one line; the details of each come from `fetch(\"ask/<name>\")`\n+// (`readAskPage`), so an agent reads only what it uses. The pages here are the parts that are no need's kind (`needs.ts`\n+// holds those); the card's shape is `decision-request.ts`'s.\n+\n+/** The self-check every asker runs on a card before asking it, in his voice (his word of 22 Nov 2026: put yourself in his shoes; what is surfaced must cut his load); `loadProblemOf` (`decision-problems.ts`) refuses what code can see of it. */\n+export const DECISION_SELF_CHECK = briefText(\"decision-self-check.v2\", [], {\n+  owner: \"{{owner}}\",\n+});\n+/** Rendered only for a request, never while a connector's static tool catalog loads. */\n+export const readDecisionSelfCheck = () => briefText(\"decision-self-check.v2\");\n+\n+/** The card's rules in words, for every tool that asks one (the connector's `request_decision`, the door's). */\n+export const DECISION_RULES = briefText(\"decision-rules.v2\", [], {\n+  changes: CHANGES.filter((c) => c !== \"edit:hand\").join(\", \"),\n+  doneSeenBy: DONE_SEEN_BY.map((b) => `\\`${b}\\``).join(\", \"),\n+  needKinds: NEED_KINDS_LINE,\n+  owner: \"{{owner}}\",\n+  selfCheck: DECISION_SELF_CHECK,\n+});\n+\n+/** The current owner rendered for a page read, never a static tool description. */\n+export const readDecisionRules = () =>\n+  DECISION_RULES.replaceAll(\"{{owner}}\", readOwnerName());\n+\n+/** Who a message goes to when a name fits several people (his direction of 27 Nov 2026): context first, his ask only when unsure. */\n+export const RECIPIENT_RULE =\n+  \"when a name fits several people, pick the one the context makes certain (who the matter or ask is about, who he last wrote to about it: `read_chats` with `who`, `read_people_and_organizations`); only when it is not certain, ask him which one, the likeliest people as the answers, and nothing else\";\n+\n+/** The pages `fetch(\"ask/<name>\")` opens (`prompts/ask-pages.v2.md`, one `## <name>` heading each: `draft`, `options`, `payment`, `plan`). */\n+const PAGES: Record<string, string> = Object.fromEntries(\n+  briefText(\"ask-pages.v2\", [], {\n+    answerIcons: ANSWER_ICONS.filter((i) => !isLifeActIcon(i)).join(\", \"),\n+    lifeActIcons: LIFE_ACT_ICONS.join(\", \"),\n+    owner: \"{{owner}}\",\n+    recipientRule: RECIPIENT_RULE,\n+  })\n+    .split(/^## /m)\n+    .slice(1)\n+    .map((page) => {\n+      const [name = \"\", ...text] = page.split(\"\\n\");\n+      return [name, text.join(\"\\n\").trim()];\n+    })\n+);\n+\n+/** All detail pages `fetch(\"ask/<name>\")` opens (excluding `ask/decision` itself). */\n+export const ASK_DETAIL_PAGES = [...Object.keys(PAGES), ...NEED_KINDS].map(\n+  (p) => `ask/${p}`\n+);\n+\n+/** The page `fetch(\"ask/<name>\")` opens: `ask/decision` (the full decision rules and page index), a part's rules, or a need kind's; none for another name. */\n+export function readAskPage(id: string) {\n+  const name = ASK_PAGE.exec(id)?.[1] ?? \"\";\n+  if (name === \"decision\") {\n+    return `${readDecisionRules()}\\n\\nPages: ${ASK_DETAIL_PAGES.join(\", \")}`;\n+  }\n+  const page = Object.hasOwn(PAGES, name) ? PAGES[name] : needPageOf(name);\n+  return page?.includes(\"{{owner}}\")\n+    ? page.replaceAll(\"{{owner}}\", readOwnerName())\n+    : page;\n+}\n+\n+/** Why an ask page opens nothing: the pages there are, the calling server's tool pages (`tools`, by name) among them. */\n+export const noAskPageOf = (id: string, tools: readonly string[] = []) =>\n+  `no page ${id}: ${[\"ask/decision\", ...ASK_DETAIL_PAGES, ...tools.map((t) => `ask/${t}`)].join(\", \")}`;\ndiff --git a/apps/server/src/memory/decisions/decision-preview.ts b/apps/server/src/memory/decisions/decision-preview.ts\nindex 4953ddf12..7c1121b11 100644\n--- a/apps/server/src/memory/decisions/decision-preview.ts\n+++ b/apps/server/src/memory/decisions/decision-preview.ts\n@@ -6,9 +6,9 @@ import { bubblesOf, quotedWordsOf, sizeWords } from \"../asks/draft\";\n import { needsShownOf } from \"../asks/needs\";\n import { sourceOf } from \"../units/sources\";\n import { doneSeenByOf } from \"./agent-question-lines\";\n+import { readDecisionSelfCheck } from \"./decision-pages\";\n import { planRoleOf } from \"./decision-problems\";\n import type { Ask, DONE_SEEN_BY, Option } from \"./decision-request\";\n-import { readDecisionSelfCheck } from \"./decision-request\";\n import type { HisMail } from \"./draft-ask\";\n import { readHisMailTo } from \"./draft-ask\";\n \ndiff --git a/apps/server/src/memory/decisions/decision-request.ts b/apps/server/src/memory/decisions/decision-request.ts\nindex 88276f821..62bcb8d97 100644\n--- a/apps/server/src/memory/decisions/decision-request.ts\n+++ b/apps/server/src/memory/decisions/decision-request.ts\n@@ -1,23 +1,14 @@\n import { z } from \"zod\";\n import { HOUR } from \"../../core/clock\";\n import { SourceName } from \"../../core/source-name\";\n-import { briefText, readOwnerName } from \"../../models/prompt-parts\";\n import { ContextMarkdown, isoDateTime } from \"../../records/fields\";\n-import {\n-  ANSWER_ICONS,\n-  AnswerIcon,\n-  isLifeActIcon,\n-  LIFE_ACT_ICONS,\n-} from \"../../wire/answer-icon\";\n+import { AnswerIcon } from \"../../wire/answer-icon\";\n import { MessageDraft, oneLine } from \"../asks/draft\";\n-import { NEED_KINDS, NEED_KINDS_LINE, Need, needPageOf } from \"../asks/needs\";\n-import { ASK_PAGE } from \"../refs/ref-kinds\";\n+import { Need } from \"../asks/needs\";\n \n-// What an asker gives for a card (`requestDecision`, `agent-questions.ts`): its shape (`Ask`, strict), the tool's arguments\n-// (`DecisionRequest`, derived from it, loose where the contract grows), and how an agent learns to ask one, a little at\n-// a time (the asks contract): `DECISION_RULES`, the short rules every tool that asks one shows, names each part in one line; the\n-// details of each come from `fetch(\"ask/<name>\")` (`readAskPage`), so an agent reads only what it uses. The pages here are\n-// the parts that are no need's kind (`needs.ts` holds those).\n+// What an asker gives for a card (`requestDecision`, `decision-ask.ts`): its shape (`Ask`, strict) and the tool's\n+// arguments (`DecisionRequest`, derived from it, loose where the contract grows). How an agent learns to ask one is\n+// `decision-pages.ts`'s.\n \n /** How Life can see a card's step done (`doneSeenBy`). */\n export const DONE_SEEN_BY = [\"payment\", \"access\", \"tap\"] as const;\n@@ -206,67 +197,6 @@ export const Keep = Withdrawal.omit({ withdraw: true }).extend({\n     .describe(\"A card waiting on yours (`draft.contested`), to keep yours\"),\n });\n \n-/** The self-check every asker runs on a card before asking it, in his voice (his word of 22 Nov 2026: put yourself in his shoes; what is surfaced must cut his load); `loadProblemOf` (`decision-problems.ts`) refuses what code can see of it. */\n-export const DECISION_SELF_CHECK = briefText(\"decision-self-check.v2\", [], {\n-  owner: \"{{owner}}\",\n-});\n-/** Rendered only for a request, never while a connector's static tool catalog loads. */\n-export const readDecisionSelfCheck = () => briefText(\"decision-self-check.v2\");\n-\n-/** The card's rules in words, for every tool that asks one (the connector's `request_decision`, the door's). */\n-export const DECISION_RULES = briefText(\"decision-rules.v2\", [], {\n-  changes: CHANGES.filter((c) => c !== \"edit:hand\").join(\", \"),\n-  doneSeenBy: DONE_SEEN_BY.map((b) => `\\`${b}\\``).join(\", \"),\n-  needKinds: NEED_KINDS_LINE,\n-  owner: \"{{owner}}\",\n-  selfCheck: DECISION_SELF_CHECK,\n-});\n-\n-/** The current owner rendered for a page read, never a static tool description. */\n-export const readDecisionRules = () =>\n-  DECISION_RULES.replaceAll(\"{{owner}}\", readOwnerName());\n-\n-/** Who a message goes to when a name fits several people (his direction of 27 Nov 2026): context first, his ask only when unsure. */\n-export const RECIPIENT_RULE =\n-  \"when a name fits several people, pick the one the context makes certain (who the matter or ask is about, who he last wrote to about it: `read_chats` with `who`, `read_people_and_organizations`); only when it is not certain, ask him which one, the likeliest people as the answers, and nothing else\";\n-\n-/** The pages `fetch(\"ask/<name>\")` opens (`prompts/ask-pages.v2.md`, one `## <name>` heading each). */\n-const PAGES: Record<string, string> = Object.fromEntries(\n-  briefText(\"ask-pages.v2\", [], {\n-    answerIcons: ANSWER_ICONS.filter((i) => !isLifeActIcon(i)).join(\", \"),\n-    lifeActIcons: LIFE_ACT_ICONS.join(\", \"),\n-    owner: \"{{owner}}\",\n-    recipientRule: RECIPIENT_RULE,\n-  })\n-    .split(/^## /m)\n-    .slice(1)\n-    .map((page) => {\n-      const [name = \"\", ...text] = page.split(\"\\n\");\n-      return [name, text.join(\"\\n\").trim()];\n-    })\n-);\n-\n-/** All detail pages `fetch(\"ask/<name>\")` opens (excluding `ask/decision` itself). */\n-export const ASK_DETAIL_PAGES = [...Object.keys(PAGES), ...NEED_KINDS].map(\n-  (p) => `ask/${p}`\n-);\n-\n-/** The page `fetch(\"ask/<name>\")` opens: `ask/decision` (the full decision rules and page index), a part's rules, or a need kind's; none for another name. */\n-export function readAskPage(id: string) {\n-  const name = ASK_PAGE.exec(id)?.[1] ?? \"\";\n-  if (name === \"decision\") {\n-    return `${readDecisionRules()}\\n\\nPages: ${ASK_DETAIL_PAGES.join(\", \")}`;\n-  }\n-  const page = Object.hasOwn(PAGES, name) ? PAGES[name] : needPageOf(name);\n-  return page?.includes(\"{{owner}}\")\n-    ? page.replaceAll(\"{{owner}}\", readOwnerName())\n-    : page;\n-}\n-\n-/** Why an ask page opens nothing: the pages there are, the calling server's tool pages (`tools`, by name) among them. */\n-export const noAskPageOf = (id: string, tools: readonly string[] = []) =>\n-  `no page ${id}: ${[\"ask/decision\", ...ASK_DETAIL_PAGES, ...tools.map((t) => `ask/${t}`)].join(\", \")}`;\n-\n /**\n  * What an agent gives `request_decision` (the connector's, the door's): an `Ask` less the desk's stamp, published loose\n  * where the contract grows (`needs`, `doneSeenBy`, an option's marks, `plan`'s steps), so a new kind never changes the\ndiff --git a/scripts/evals/prompt-versions.ts b/scripts/evals/prompt-versions.ts\nindex 1066daf56..916e073ed 100644\n--- a/scripts/evals/prompt-versions.ts\n+++ b/scripts/evals/prompt-versions.ts\n@@ -126,6 +126,7 @@ const RECEIPT_CODE = [\n   \"apps/server/src/models/llm.ts\",\n   \"apps/server/src/models/prompt-parts.ts\",\n   \"apps/server/src/memory/decisions/decision-request.ts\",\n+  \"apps/server/src/memory/decisions/decision-pages.ts\",\n   \"apps/server/src/memory/decisions/decision-preview.ts\",\n   \"apps/server/src/desk/assignments/agent-packet.ts\",\n   \"apps/server/src/desk/main-session/main-session-prompt.ts\",\n@@ -308,7 +309,7 @@ export async function readStageSystem(stage: string, file: string) {\n     stage.startsWith(\"ask-\")\n   ) {\n     const { readAskPage } = await import(\n-      \"@life/server/src/memory/decisions/decision-request\"\n+      \"@life/server/src/memory/decisions/decision-pages\"\n     );\n     if (stage === \"decision-rules\") {\n       return readAskPage(\"ask/decision\") ?? \"\";\n"
+  },
+  "deskDataBlocks": {
+    "kind": "desk-packet-receipt-reattestation",
+    "reason": "B-DESK: agent-packet.ts wraps a packet's project, matter, notes, other work and waiting events in data blocks, and main-session-prompt.ts wraps the posted and reactions lines; neither is rendered by any frozen stage (answer-first renders readMainBrief, untouched; matter-words renders messageOf on an empty desk, where those two lines are absent). Prompt text, cases, outputs and provider logs unchanged; no paid model calls.",
+    "beforeCodeSha256": "867e3bbdc9d0b229287d69dd231e456cd5af6bd93f485aedc6696bb813a8e664",
+    "afterCodeSha256": "b83b6f2a5f8a42470c9563da7726434cd831062be03c408ad982c4a997b3e988",
+    "receipts": [
+      "prompts/rechecks/ask-apify-page.json",
+      "prompts/rechecks/event-revision-asked.json",
+      "prompts/rechecks/ask-qr-page.json",
+      "prompts/rechecks/matter-words.json",
+      "prompts/rechecks/ask-access-page.json",
+      "prompts/rechecks/event-message.json",
+      "prompts/rechecks/decision-rules.json",
+      "prompts/rechecks/answer-first.json",
+      "prompts/rechecks/decision-self-check.json",
+      "prompts/rechecks/ask-pages.json",
+      "prompts/rechecks/ask-account-page.json",
+      "prompts/rechecks/connector-instructions.json"
+    ],
+    "files": [
+      "apps/server/src/desk/assignments/agent-packet.ts",
+      "apps/server/src/desk/main-session/main-session-prompt.ts"
+    ]
+  },
+  "deskReadsRename": {
+    "kind": "desk-packet-receipt-reattestation",
+    "reason": "Wave 2B: desk-store/ renamed desk-reads/ and wake-rule moved to desk/wakes/; agent-packet.ts and main-session-prompt.ts change only their import paths. No rendered text changes. Prompt text, cases, outputs and provider logs unchanged; no paid model calls.",
+    "beforeCodeSha256": "b83b6f2a5f8a42470c9563da7726434cd831062be03c408ad982c4a997b3e988",
+    "afterCodeSha256": "fd6342cf5bbf1f5140238ae62c075a7e23427491dbb1962fce49596f918c007c",
+    "receipts": [
+      "prompts/rechecks/ask-apify-page.json",
+      "prompts/rechecks/event-revision-asked.json",
+      "prompts/rechecks/ask-qr-page.json",
+      "prompts/rechecks/matter-words.json",
+      "prompts/rechecks/ask-access-page.json",
+      "prompts/rechecks/event-message.json",
+      "prompts/rechecks/decision-rules.json",
+      "prompts/rechecks/answer-first.json",
+      "prompts/rechecks/decision-self-check.json",
+      "prompts/rechecks/ask-pages.json",
+      "prompts/rechecks/ask-account-page.json",
+      "prompts/rechecks/connector-instructions.json"
+    ],
+    "files": [
+      "apps/server/src/desk/assignments/agent-packet.ts",
+      "apps/server/src/desk/main-session/main-session-prompt.ts"
+    ]
+  },
+  "noImplicitReturns": {
+    "kind": "compiler-flag-receipt-reattestation",
+    "reason": "noImplicitReturns: decision-preview.ts and decision-request.ts now return undefined explicitly (some final ifs folded into ternaries). Same conditions, same strings; no rendered text changes. Prompt text, cases, outputs and provider logs unchanged; no paid model calls.",
+    "beforeCodeSha256": "fd6342cf5bbf1f5140238ae62c075a7e23427491dbb1962fce49596f918c007c",
+    "afterCodeSha256": "b0720a4471250d3c126b3c01fa5b288612d15b8d706bdcd1e9ba5c861474c3fa",
+    "receipts": [
+      "prompts/rechecks/ask-apify-page.json",
+      "prompts/rechecks/event-revision-asked.json",
+      "prompts/rechecks/ask-qr-page.json",
+      "prompts/rechecks/matter-words.json",
+      "prompts/rechecks/ask-access-page.json",
+      "prompts/rechecks/event-message.json",
+      "prompts/rechecks/decision-rules.json",
+      "prompts/rechecks/answer-first.json",
+      "prompts/rechecks/decision-self-check.json",
+      "prompts/rechecks/ask-pages.json",
+      "prompts/rechecks/ask-account-page.json",
+      "prompts/rechecks/connector-instructions.json"
+    ],
+    "files": [
+      {
+        "path": "apps/server/src/memory/decisions/decision-preview.ts",
+        "beforeSha256": "4833919b9bde664173f0a912addf4caa411df2b1adc8bb419827056c0850d45f",
+        "afterSha256": "e41063a12e6a19ab177acf863aefc016f69e9ac42e78f009f8887213c3674c08"
+      },
+      {
+        "path": "apps/server/src/memory/decisions/decision-request.ts",
+        "beforeSha256": "64388ada8ea42526ce2a90bb8760ec734feb42c327fb9a1260f369e82be40fd2",
+        "afterSha256": "b9e80457ae98822e3e6a45280dadfde5cb84cfde9217102e0b7defbac39ba8f4"
+      }
+    ],
+    "diff": "diff --git a/apps/server/src/memory/decisions/decision-preview.ts b/apps/server/src/memory/decisions/decision-preview.ts\nindex 7c1121b11..910795af6 100644\n--- a/apps/server/src/memory/decisions/decision-preview.ts\n+++ b/apps/server/src/memory/decisions/decision-preview.ts\n@@ -57,15 +57,12 @@ const HIDDEN_PUTOFF_LABELS = new Set([\"Later\", \"Not now\", \"Not yet\"]);\n const HIDDEN_PUTOFF_IDS = new Set([\"wait\", \"not-now\"]);\n \n /** Why the phone hides `option` when the card opens, or undefined if it is drawn (`AskLook.shows`, `AskFullScreenView.answers`). */\n-const hiddenReasonOf = (option: z.infer<typeof Option>): string | undefined => {\n-  if (\n-    option.icon === \"later\" ||\n-    HIDDEN_PUTOFF_IDS.has(option.id) ||\n-    HIDDEN_PUTOFF_LABELS.has(option.label)\n-  ) {\n-    return \"his phone shows its own Later button\";\n-  }\n-};\n+const hiddenReasonOf = (option: z.infer<typeof Option>): string | undefined =>\n+  option.icon === \"later\" ||\n+  HIDDEN_PUTOFF_IDS.has(option.id) ||\n+  HIDDEN_PUTOFF_LABELS.has(option.label)\n+    ? \"his phone shows its own Later button\"\n+    : undefined;\n \n /** Bank app card inferred on iOS from the first `account` need's `scheme` (`Payment.swift:bankApp`), suppressed only on legacy `start` plan cards (`filled?.role == .start`). */\n const bankAppLineOf = (ask: z.infer<typeof Ask>): string | undefined => {\n@@ -73,15 +70,15 @@ const bankAppLineOf = (ask: z.infer<typeof Ask>): string | undefined => {\n     ask.plan?.length &&\n     ask.options.some((o) => planRoleOf(o.id) === \"start\")\n   ) {\n-    return;\n+    return undefined;\n   }\n   const scheme = ask.needs?.find((n) => n.kind === \"account\")?.scheme;\n   if (scheme === \"th_account\" || scheme === \"promptpay\") {\n     return \"Bank app: K PLUS (Pay here, then come back)\";\n   }\n-  if (scheme === \"iban\" || scheme === \"swift\") {\n-    return \"Bank app: Revolut (Pay here, then come back)\";\n-  }\n+  return scheme === \"iban\" || scheme === \"swift\"\n+    ? \"Bank app: Revolut (Pay here, then come back)\"\n+    : undefined;\n };\n \n /** Muted footer line the phone draws under the card body (`AskLook.swift:foot`). */\n@@ -95,9 +92,9 @@ const footerLineOf = (\n   if (ask.options.some((o) => o.runs)) {\n     return \"Footer: I search once and stop at the limit.\";\n   }\n-  if (isPaymentLookedFor) {\n-    return \"Footer: I watch your bank and close this when the transfer shows.\";\n-  }\n+  return isPaymentLookedFor\n+    ? \"Footer: I watch your bank and close this when the transfer shows.\"\n+    : undefined;\n };\n \n /** The draft as its block shows it: the chat, its last messages, the message replied to, then the draft (`DraftBlock.swift`). */\ndiff --git a/apps/server/src/memory/decisions/decision-request.ts b/apps/server/src/memory/decisions/decision-request.ts\nindex 62bcb8d97..e0fcf4334 100644\n--- a/apps/server/src/memory/decisions/decision-request.ts\n+++ b/apps/server/src/memory/decisions/decision-request.ts\n@@ -81,11 +81,11 @@ export function draftPartsRefusalOf(\n   isTyped = false\n ): string | undefined {\n   if (isTyped) {\n-    return;\n-  }\n-  if (TYPED_ONLY.some((k) => d?.[k] !== undefined)) {\n-    return TYPED_ONLY_REFUSAL;\n+    return undefined;\n   }\n+  return TYPED_ONLY.some((k) => d?.[k] !== undefined)\n+    ? TYPED_ONLY_REFUSAL\n+    : undefined;\n }\n \n /** Why a typed card (or a part only it carries) is refused to anyone but his phone's Life app. */\n"
+  },
+  "wellFormedEllipsisSlices": {
+    "kind": "unicode-clipping-receipt-reattestation",
+    "reason": "Wave 1-A replaces raw UTF-16 prefix slices with sliceWellFormedOf in preview/request clipping. Prompt markdown, conditions, schemas and instruction strings are unchanged; the difference only preserves valid UTF-16 boundaries in clipped values. Existing fabricated case inputs, stored outputs and provider logs are retained. This re-attestation uses no live model calls.",
+    "beforeCodeSha256": "b0720a4471250d3c126b3c01fa5b288612d15b8d706bdcd1e9ba5c861474c3fa",
+    "afterCodeSha256": "08454273dd2acdc293d988ce6dcb69044c18dbc9d5349f24738dd0eeff52705d",
+    "receipts": [
+      "prompts/rechecks/ask-apify-page.json",
+      "prompts/rechecks/event-revision-asked.json",
+      "prompts/rechecks/ask-qr-page.json",
+      "prompts/rechecks/matter-words.json",
+      "prompts/rechecks/ask-access-page.json",
+      "prompts/rechecks/event-message.json",
+      "prompts/rechecks/decision-rules.json",
+      "prompts/rechecks/answer-first.json",
+      "prompts/rechecks/decision-self-check.json",
+      "prompts/rechecks/ask-pages.json",
+      "prompts/rechecks/ask-account-page.json",
+      "prompts/rechecks/connector-instructions.json"
+    ],
+    "files": [
+      {
+        "path": "apps/server/src/memory/decisions/decision-preview.ts",
+        "beforeSha256": "e41063a12e6a19ab177acf863aefc016f69e9ac42e78f009f8887213c3674c08",
+        "afterSha256": "c2d0f96790fd5d5cd411b16f3acaa98f55a4994113906313cafa28c60a0263a3"
+      },
+      {
+        "path": "apps/server/src/memory/decisions/decision-request.ts",
+        "beforeSha256": "b9e80457ae98822e3e6a45280dadfde5cb84cfde9217102e0b7defbac39ba8f4",
+        "afterSha256": "595be466090d4ecd9b787e68d7c1c994df0e82dfba0674f2e130ed831eda72f9"
+      }
+    ],
+    "diff": "diff --git a/apps/server/src/memory/decisions/decision-preview.ts b/apps/server/src/memory/decisions/decision-preview.ts\nindex 910795af6..122377292 100644\n--- a/apps/server/src/memory/decisions/decision-preview.ts\n+++ b/apps/server/src/memory/decisions/decision-preview.ts\n@@ -1,4 +1,5 @@\n import type { z } from \"zod\";\n+import { sliceWellFormedOf } from \"../../core/clip-words\";\n import { digest as hexHash } from \"../../core/hash\";\n import { SourceName } from \"../../core/source-name\";\n import type { StoredDraft } from \"../asks/draft\";\n@@ -177,9 +178,9 @@ const clippedOf = (text: string, max: number) => {\n   if (line.length <= max) {\n     return line;\n   }\n-  const head = line.slice(0, max - 1);\n+  const head = sliceWellFormedOf(line, max - 1);\n   const cut = head.lastIndexOf(\" \");\n-  return `${(cut > 0 ? head.slice(0, cut) : head).trim()}…`;\n+  return `${(cut > 0 ? sliceWellFormedOf(head, cut) : head).trim()}…`;\n };\n \n /** The push's words under its title: a draft's recipient, network and words, its files and reaction; else the question, clipped (`DecisionNotification.drafted`). */\ndiff --git a/apps/server/src/memory/decisions/decision-request.ts b/apps/server/src/memory/decisions/decision-request.ts\nindex e0fcf4334..35eca4336 100644\n--- a/apps/server/src/memory/decisions/decision-request.ts\n+++ b/apps/server/src/memory/decisions/decision-request.ts\n@@ -1,4 +1,5 @@\n import { z } from \"zod\";\n+import { sliceWellFormedOf } from \"../../core/clip-words\";\n import { HOUR } from \"../../core/clock\";\n import { SourceName } from \"../../core/source-name\";\n import { ContextMarkdown, isoDateTime } from \"../../records/fields\";\n@@ -114,7 +115,7 @@ export function typedRequestOf(\n   const flat = typed.name.replace(/\\s+/g, \" \").trim();\n   const name =\n     flat.length > TYPED_NAME_MAX\n-      ? `${flat.slice(0, TYPED_NAME_MAX - 1)}…`\n+      ? `${sliceWellFormedOf(flat, TYPED_NAME_MAX - 1)}…`\n       : flat;\n   return {\n     ask: \"Send your message\",\n"
+  },
+  "localPhotoProviderEntry": {
+    "kind": "local-photo-provider-receipt-reattestation",
+    "reason": "Wave 2-B routes local photo calls through askOnce before the unchanged text-model path. Prompt markdown, text-model request composition, provider selection and parsing are unchanged. Existing fabricated case inputs, stored outputs and provider logs are retained. This re-attestation uses no live model calls.",
+    "beforeCodeSha256": "08454273dd2acdc293d988ce6dcb69044c18dbc9d5349f24738dd0eeff52705d",
+    "afterCodeSha256": "01a0a02848a0ab3aa973bd91ea8bc088a07d37b33271100b916e913d1277831a",
+    "receipts": [
+      "prompts/rechecks/answer-first.json",
+      "prompts/rechecks/ask-access-page.json",
+      "prompts/rechecks/ask-account-page.json",
+      "prompts/rechecks/ask-apify-page.json",
+      "prompts/rechecks/ask-pages.json",
+      "prompts/rechecks/ask-qr-page.json",
+      "prompts/rechecks/connector-instructions.json",
+      "prompts/rechecks/decision-rules.json",
+      "prompts/rechecks/decision-self-check.json",
+      "prompts/rechecks/event-message.json",
+      "prompts/rechecks/event-revision-asked.json",
+      "prompts/rechecks/matter-words.json"
+    ],
+    "files": [
+      {
+        "path": "apps/server/src/models/llm.ts",
+        "beforeSha256": "ed10187fa4c484755f7db35828eeaca4812ae9990810bd6337ae97ee9debc188",
+        "afterSha256": "6544d0829b9b6fd153962d0d310ca8d4ad6c78322632009b591a7494b4bece50"
+      }
+    ],
+    "diff": "diff --git a/apps/server/src/models/llm.ts b/apps/server/src/models/llm.ts\nindex 1af6354d3..2586ed650 100644\n--- a/apps/server/src/models/llm.ts\n+++ b/apps/server/src/models/llm.ts\n@@ -4,21 +4,29 @@\n import { mkdir } from \"node:fs/promises\";\n import { join } from \"node:path\";\n import { CHARS_PER_TOKEN, Engine } from \"../core/engine\";\n-import { log } from \"../core/log\";\n+import { log, timedLocalModel } from \"../core/log\";\n import { errorOf, fromModel } from \"../core/log-line\";\n import { OWNER_DATA_DIR } from \"../core/paths\";\n import { isOwnLife } from \"../core/platform\";\n import type { RuntimeName } from \"../core/runtimes\";\n import { BUILT_IN_RUNTIME } from \"../core/runtimes\";\n import { settings } from \"../core/settings\";\n-import type { Quota } from \"./model-call\";\n-import type { Answer, AskOnceOptions, Llm, Provider, Tier } from \"./model-call\";\n+import type {\n+  Answer,\n+  AskOnceOptions,\n+  Llm,\n+  Provider,\n+  Quota,\n+  Tier,\n+} from \"./model-call\";\n import { extractJson, failureOf } from \"./model-call\";\n import { promptNameOf, promptText } from \"./prompt-parts\";\n import { allmodels, openrouter } from \"./providers/api-engines\";\n import { MAX_TOKENS } from \"./providers/api-routes\";\n import { claude } from \"./providers/claude\";\n import { codex } from \"./providers/codex\";\n+import type { LocalPhotoCall } from \"./providers/local-photo\";\n+import { askLocalPhoto } from \"./providers/local-photo\";\n \n /**\n  * The engine he chose at `init`; a Life set up before `init --engine` keeps the old default, claude (a test run's\n@@ -191,7 +199,8 @@ export const hasQuota = (engine?: Engine) =>\n   PROVIDERS[llmFor(\"main\", engine).engine].quota !== undefined;\n \n /**\n- * One shot with no tools, no MCP servers and no CLAUDE.md: `prompts/<prompt>.md` is the whole system prompt and\n+ * Local photo calls use the fixed on-Mac vision provider and return its words with local timing, without remote dispatch.\n+ * Other calls: one shot with no tools, no MCP servers and no CLAUDE.md: `prompts/<prompt>.md` is the whole system prompt and\n  * `input` (as JSON) the whole user message. Code assembles everything the model sees, so the call stays small.\n  * `context` (as JSON) is appended to the system prompt: the same for every call of a run, so it is cached.\n  * The input and the reply are kept in `dir`, so anything made from a call can be checked against exactly what the\n@@ -199,10 +208,18 @@ export const hasQuota = (engine?: Engine) =>\n  * not, is one `model.run` line, with what it read (`reads`, by source: a call that names none is refused before it is\n  * made) and, through a router, what each router it tried took (`spentByRouter`: dollars, tokens, whether every try was priced).\n  */\n-export async function askOnce(\n+export function askOnce(opts: LocalPhotoCall): Promise<string>;\n+export function askOnce(\n   opts: AskOnceOptions,\n+  retried?: boolean\n+): Promise<unknown>;\n+export async function askOnce(\n+  opts: AskOnceOptions | LocalPhotoCall,\n   retried = false\n ): Promise<unknown> {\n+  if (\"kind\" in opts) {\n+    return timedLocalModel(\"describer\", 1, () => askLocalPhoto(opts));\n+  }\n   const { dir, llm, reads } = opts;\n   if (!Object.values(reads).some((n) => (n ?? 0) > 0)) {\n     throw new Error(\n"
+  },
+  "deskCardSnapshots": {
+    "kind": "desk-card-snapshot-receipt-reattestation",
+    "reason": "Wave 3-C passes the existing folded card snapshot through packet and decision-poll readers. No prompt markdown, standing instructions, schemas, case inputs, evaluation functions or provider behavior changed. The original paid outputs and provider logs are restored byte-for-byte from HEAD and retained; only their code digest is re-attested, with zero live calls for this re-attestation.",
+    "base": "eddab57cc",
+    "beforeCodeSha256": "01a0a02848a0ab3aa973bd91ea8bc088a07d37b33271100b916e913d1277831a",
+    "afterCodeSha256": "7542d5e283782fe9b49b149227c9cd1da6984fdc942bd98aa310cb75f0367e14",
+    "receipts": [
+      "prompts/rechecks/answer-first.json",
+      "prompts/rechecks/ask-access-page.json",
+      "prompts/rechecks/ask-account-page.json",
+      "prompts/rechecks/ask-apify-page.json",
+      "prompts/rechecks/ask-pages.json",
+      "prompts/rechecks/ask-qr-page.json",
+      "prompts/rechecks/connector-instructions.json",
+      "prompts/rechecks/decision-rules.json",
+      "prompts/rechecks/decision-self-check.json",
+      "prompts/rechecks/event-message.json",
+      "prompts/rechecks/event-revision-asked.json",
+      "prompts/rechecks/matter-words.json"
+    ],
+    "files": [
+      {
+        "path": "apps/server/src/desk/assignments/agent-packet.ts",
+        "beforeSha256": "59ef15db2c9c962ac28380856970700213167f32f4b283c223430ab5a06e260b",
+        "afterSha256": "b22999d8bd639f2264eec8e5b826a9862bd8d9db7de115d525e6dd40beb5b459"
+      },
+      {
+        "path": "apps/server/src/events/events.ts",
+        "beforeSha256": "c30bc6fbf9c936229a2221926adce4601ecbc3fa22c21063cd97478a7b55a64d",
+        "afterSha256": "4df9520022abc3fa8877c923a25e95f537a097d9f500cc97af011346a1b3a5d2"
+      }
+    ],
+    "diff": "diff --git a/apps/server/src/desk/assignments/agent-packet.ts b/apps/server/src/desk/assignments/agent-packet.ts\nindex b03216af3..c1a1e9ded 100644\n--- a/apps/server/src/desk/assignments/agent-packet.ts\n+++ b/apps/server/src/desk/assignments/agent-packet.ts\n@@ -32,7 +32,6 @@ import { readPacketMatter } from \"../../memory/matters/matter-list\";\n import { clip } from \"../../memory/units/units\";\n import { briefText } from \"../../models/prompt-parts\";\n import { BLOCKS, blockGuideOf } from \"../../wire/answer-blocks\";\n-import { pendingDecisionsOf } from \"../decisions/decision-asks\";\n import { isSecondLifeReading } from \"../runtimes/connector-reads\";\n import type { Desk } from \"../store/desk-writes\";\n import { readLifeWork } from \"../t3/life-work\";\n@@ -41,8 +40,7 @@ import { firstTurnOf } from \"./first-turns\";\n import {\n   handStepsTo,\n   intentionLineOf,\n-  marksLinesOf,\n-  othersOnProjectsOf,\n+  readPacketRecords,\n } from \"./packet-records\";\n import { caretakerBriefOf } from \"./role-agents\";\n \n@@ -204,7 +202,11 @@ export async function readPacket(\n   const projects = ids.map((p, i) =>\n     projectContextOf(truth, p, situations[i] ?? \"\")\n   );\n-  const others = othersOnProjectsOf(db, s, ids, book);\n+  const { others, pending, marks } = readPacketRecords(db, s, {\n+    book,\n+    ids,\n+    turn,\n+  });\n   return [\n     subjectLineOf(a, matter, steps, intention),\n     ...saidLineOf(s, matter?.goal?.text),\n@@ -225,11 +227,7 @@ export async function readPacket(\n         ]\n       : []),\n     `Events waiting:\\n${eventsDataOf(queued)[0] ?? \"(none)\"}`,\n-    `Your open decisions: ${\n-      pendingDecisionsOf(db, s)\n-        .map((d) => d.id)\n-        .join(\", \") || \"none\"\n-    }`,\n-    ...marksLinesOf(db, s, turn),\n+    `Your open decisions: ${pending.map((d) => d.id).join(\", \") || \"none\"}`,\n+    ...marks,\n   ].join(\"\\n\\n\");\n }\ndiff --git a/apps/server/src/events/events.ts b/apps/server/src/events/events.ts\nindex ddef9dc43..473971539 100644\n--- a/apps/server/src/events/events.ts\n+++ b/apps/server/src/events/events.ts\n@@ -405,7 +405,8 @@ export const decisionAnswerEventMatchOf = (id: string) => ({\n export function pollDecisions(\n   name: string,\n   cursor: string | null,\n-  agent: string | undefined\n+  agent: string | undefined,\n+  cards?: AgentQuestion[]\n ) {\n   if (!agent) {\n     throw new ProtocolError(\n@@ -421,7 +422,7 @@ export function pollDecisions(\n   );\n   const states: readonly AgentQuestion[\"state\"][] =\n     DECISION_EVENT_OF[name]?.states ?? [];\n-  const all = agentQuestionsNow(now);\n+  const all = cards ?? agentQuestionsNow(now);\n   // Its own cards, and the cards that merged one of its own: their answer is its too.\n   const isRevision = name === DECISION_REVISION_ASKED;\n   const settled = decisionsOfEventIn(name, all, from, now).filter(\n"
+  },
+  "namingAudit": {
+    "kind": "source-only-receipt-reattestation",
+    "sourceCommit": "421d2ca058fb526a94860130690ca3a79a510657",
+    "beforeCodeSha256": "5062db18c33893b4e5d1925456339e0765c71c97cb0626dd9a353b07b9c0c934",
+    "afterCodeSha256": "3a048cfb7a3d355f27587d61f1cbd83436d344188b1f70b045e61d27c37173fe",
+    "reason": "Owner approved reuse on 2026-12-13. The only source changes across 17 inputs are Swift file references in preview comments and the exported Life change delegation function name. Prompt text, inputs, outputs, logs and evaluation logic are unchanged. Verified 21 original receipts and 42 GPT-6.3 Astra calls against the source commit. No new calls.",
+    "receipts": [
+      "prompts/rechecks/agent-service-brief.json",
+      "prompts/rechecks/agent-service-gate.json",
+      "prompts/rechecks/answer-first.json",
+      "prompts/rechecks/ask-access-page.json",
+      "prompts/rechecks/ask-account-page.json",
+      "prompts/rechecks/ask-apify-page.json",
+      "prompts/rechecks/ask-pages.json",
+      "prompts/rechecks/ask-qr-page.json",
+      "prompts/rechecks/caretaker-brief.json",
+      "prompts/rechecks/connector-instructions.json",
+      "prompts/rechecks/event-message.json",
+      "prompts/rechecks/event-revision-asked.json",
+      "prompts/rechecks/first-turn.json",
+      "prompts/rechecks/life-work-opening.json",
+      "prompts/rechecks/main-session.json",
+      "prompts/rechecks/matter-words.json",
+      "prompts/rechecks/owner-request-rules.json",
+      "prompts/rechecks/owner-request-self-check.json",
+      "prompts/rechecks/setup-interview.json",
+      "prompts/rechecks/spending-stop-waiting.json",
+      "prompts/rechecks/spending-stop.json"
+    ],
+    "changedFiles": [
+      "apps/server/src/memory/owner-requests/owner-request-preview.ts",
+      "apps/server/src/agent-service/t3/life-work.ts"
+    ]
+  }
+}

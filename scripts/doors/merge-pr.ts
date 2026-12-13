@@ -1,0 +1,678 @@
+import process from "node:process";
+import { git as runGitProc } from "@life/server/src/core/git";
+import { checkBaselinesMerge } from "../gates/baselines";
+import { isNonProductionOnly, isSwiftFile } from "../gates/check-scope";
+import { hasPassedWhole } from "../gates/check-trees";
+import type { RetiringEntry } from "../gates/retiring";
+import {
+  checkRetiringMerge,
+  mergedTreeOf,
+  readRetiringAt,
+  runGitGrep,
+} from "../gates/retiring";
+import { execSyncResult } from "../shared/script-cli";
+import type { BuilderCommit } from "./door-helpers";
+import {
+  BULLET,
+  baseFetchOf,
+  checkFocusedReview,
+  DEFERRAL_WORDS,
+  execGhWithRetry,
+  findUntickedCheckboxes,
+  HEADING,
+  isBaseInHead,
+  isRateLimitError,
+  PREFIX,
+  parseMarkdown,
+  parseMergeArgs,
+  readPrFiles,
+  readRepository,
+  reportDoorResult,
+  runGhOrExit,
+  runOrExit,
+} from "./door-helpers";
+import { doorMergeMessageOf } from "./merge-trace";
+
+export interface PrMergeInput {
+  baseOid: string;
+  baseRefName: string;
+  body: string;
+  /** Commits in base..head with full SHA and raw message; undefined if unreadable. */
+  builderCommits?: BuilderCommit[];
+  /** GitHub's own parse of what the PR closes (body forms and the sidebar). */
+  closingIssues?: string[];
+  files: string[];
+  headRefOid: string;
+  isOpenIssue: (id: string) => boolean;
+  issueBody?: (id: string) => string | null;
+  mergeBaseOid: string;
+  retiringIssues?: Set<number>;
+  /** Becomes the squash subject on main, so its closing keywords count too. */
+  title?: string;
+}
+
+const field = (name: string, val: string): RegExp =>
+  new RegExp(`${PREFIX}${name}(?:\\*\\*)?:(?:\\*\\*)?[ \\t]*${val}`, "im");
+
+const TRACKED = field("Tracked (?:debt )?issues", "");
+const INLINE_CODE = /`[^`]*`/gu;
+const ISSUE_REF =
+  /(?:#|https:\/\/github\.com\/eric-edouard\/life\/issues\/)(?<capture1>\d+)\b/giu;
+const PARENT_EPIC = /\b(?:Part of|Epic):?\s+#(?<capture1>\d+)\b/giu;
+const CLOSING_REF =
+  /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:[\w.-]+\/[\w.-]+#|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/|#)(?<capture1>\d+)\b/giu;
+const DEFERRAL_LABEL = field(DEFERRAL_WORDS, "");
+const DEFERRAL_HEADING = new RegExp(
+  `${PREFIX}${DEFERRAL_WORDS}(?:\\*\\*)?[ \\t]*:?(?:\\*\\*)?[ \\t]*(.*)$`,
+  "i"
+);
+
+interface TextLine {
+  line: number;
+  text: string;
+}
+
+const checkIssueRefs = (
+  { line, text }: TextLine,
+  parents: Set<string>,
+  isOpenIssue: (id: string) => boolean
+): string[] => {
+  const errors: string[] = [];
+  for (const m of text.replace(INLINE_CODE, "").matchAll(ISSUE_REF)) {
+    const id = m[1] ?? "";
+    if (parents.has(id)) {
+      errors.push(`line ${line} cites parent epic #${id}: ${text.trim()}`);
+    } else if (!isOpenIssue(id)) {
+      errors.push(
+        `line ${line} cites #${id} (not an open issue): ${text.trim()}`
+      );
+    }
+  }
+  return errors;
+};
+
+const checkClosingRefs = (refs: Set<string>, input: PrMergeInput): string[] =>
+  [...refs].flatMap((id: string): string[] => {
+    const body = input.issueBody?.(id);
+    if (body === null) {
+      return [`PR closes #${id}, which could not be read; refusing`];
+    }
+    const why = [
+      ...(input.retiringIssues?.has(Number(id))
+        ? ["has entries in scripts/gates/retiring.json"]
+        : []),
+      ...(findUntickedCheckboxes(body ?? "").length > 0
+        ? ["has unticked checkboxes"]
+        : []),
+    ];
+    return why.length > 0
+      ? [
+          `PR closes #${id} (${why.join(" and ")}); use \`Part of #${id}\` and tools/close-epic.sh`,
+        ]
+      : [];
+  });
+
+const checkDeferrals = (
+  lines: TextLine[],
+  parents: Set<string>,
+  input: PrMergeInput
+): string[] => {
+  const errors: string[] = [];
+  let deferralHeading = false;
+  for (const entry of lines) {
+    const heading = HEADING.test(entry.text)
+      ? DEFERRAL_HEADING.exec(entry.text)
+      : null;
+    if (TRACKED.test(entry.text) || HEADING.test(entry.text)) {
+      deferralHeading = TRACKED.test(entry.text) || Boolean(heading);
+    }
+    if (heading && !heading[1]?.trim()) {
+      continue;
+    }
+    if (
+      TRACKED.test(entry.text) ||
+      DEFERRAL_LABEL.test(entry.text) ||
+      heading ||
+      (deferralHeading && BULLET.test(entry.text))
+    ) {
+      errors.push(...checkIssueRefs(entry, parents, input.isOpenIssue));
+    }
+  }
+  return errors;
+};
+
+export const checkPrForMerge = (input: PrMergeInput): string[] => {
+  const { lines, hasOpenFence } = parseMarkdown(input.body);
+  if (hasOpenFence) {
+    return ["Unclosed Markdown fence in PR body"];
+  }
+  const flat = lines
+    .map((l: TextLine): string => l.text.replace(INLINE_CODE, ""))
+    .join("\n");
+  const closingRefs = new Set([
+    ...[...`${input.title ?? ""}\n${flat}`.matchAll(CLOSING_REF)].map(
+      (m: RegExpExecArray): string => m[1] ?? ""
+    ),
+    ...(input.closingIssues ?? []),
+  ]);
+  const parents = new Set([
+    ...closingRefs,
+    ...[...flat.matchAll(PARENT_EPIC)].map(
+      (m: RegExpExecArray): string => m[1] ?? ""
+    ),
+  ]);
+  const reviewCheck = isNonProductionOnly(input.files)
+    ? { errors: [] }
+    : checkFocusedReview(lines, {
+        baseOid: input.baseOid,
+        baseRefName: input.baseRefName,
+        builderCommits: input.builderCommits,
+        headRefOid: input.headRefOid,
+        mergeBaseOid: input.mergeBaseOid,
+      });
+  const errors = [
+    ...reviewCheck.errors,
+    ...checkClosingRefs(closingRefs, input),
+    ...checkDeferrals(lines, parents, input),
+  ];
+  return errors;
+};
+
+const parseJson = (raw: string): Record<string, unknown> | undefined => {
+  try {
+    const v: unknown = JSON.parse(raw);
+    return v instanceof Object && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v))
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+interface IssueEntry {
+  body: string | null;
+  isOpen: boolean;
+}
+
+const parseIssueJson = (raw: string): IssueEntry => {
+  const d = parseJson(raw);
+  if (d === undefined) {
+    return { body: null, isOpen: false };
+  }
+  const hasPull = (v: unknown): boolean =>
+    typeof v === "string" && v.includes("/pull/");
+  const isPr = Boolean(d.pull_request) || hasPull(d.url) || hasPull(d.html_url);
+  const state = typeof d.state === "string" ? d.state.toLowerCase() : "";
+  return {
+    body: typeof d.body === "string" ? d.body : null,
+    isOpen: state === "open" && !isPr,
+  };
+};
+
+export const isOpenIssueJson = (raw: string): boolean =>
+  parseIssueJson(raw).isOpen;
+
+const gh = (...args: string[]): string => runGhOrExit(args);
+
+const issueReaderOf = (repository: string): ((id: string) => IssueEntry) => {
+  const cache = new Map<string, IssueEntry>();
+  return (id: string): IssueEntry => {
+    const hit = cache.get(id);
+    if (hit) {
+      return hit;
+    }
+    const res = execGhWithRetry(["api", `repos/${repository}/issues/${id}`]);
+    if (res.code !== 0 && isRateLimitError(res.stderr)) {
+      console.error(
+        `GitHub rate-limited while reading issue #${id}: ${res.stderr.trim()}`
+      );
+      process.exit(1);
+    }
+    const entry =
+      res.code === 0
+        ? parseIssueJson(res.stdout)
+        : { body: null, isOpen: false };
+    cache.set(id, entry);
+    return entry;
+  };
+};
+
+const COMMIT_LOG_FMT = `--format=${["%H", "%B"].join("%x1f")}%x00`;
+
+/** All commits in `base..head` with full SHA and raw message; undefined if git log fails. */
+const readCommitsBetween = (
+  base: string,
+  head: string
+): BuilderCommit[] | undefined => {
+  const res = runGitProc(".", ["log", COMMIT_LOG_FMT, `${base}..${head}`]);
+  if (res.exitCode !== 0) {
+    return undefined;
+  }
+  return res.stdout
+    .toString()
+    .split("\0")
+    .map((entry: string): string => entry.trim())
+    .filter(Boolean)
+    .map((entry: string): BuilderCommit => {
+      const sep = entry.indexOf("\x1f");
+      return {
+        message: sep === -1 ? "" : entry.slice(sep + 1).trim(),
+        sha: (sep === -1 ? entry : entry.slice(0, sep)).trim().toLowerCase(),
+      };
+    });
+};
+
+/**
+ * Why a production head can't merge yet: it lacks the base, or its tree never passed the whole check. The pre-push gate
+ * is the merge gate; a non-production diff skips both (owner, 10 Dec 2026).
+ */
+const readHeadProblems = (
+  files: string[],
+  headRefOid: string,
+  baseOid: string,
+  baseRefName: string,
+  ignoreBase: boolean
+): string[] => {
+  if (ignoreBase || isNonProductionOnly(files)) {
+    return [];
+  }
+  const head = headRefOid.slice(0, 12);
+  const problems: string[] = [];
+  if (!isBaseInHead(baseOid, headRefOid)) {
+    problems.push(
+      `head ${head} lacks ${baseRefName} ${baseOid.slice(0, 12)}: rebase onto it, push the landing check, and record a fresh ## Focused review`
+    );
+  }
+  const repo = runOrExit(["git", "rev-parse", "--show-toplevel"]).trim();
+  const tree = runOrExit(["git", "rev-parse", `${headRefOid}^{tree}`]).trim();
+  const swift = files.some(isSwiftFile);
+  if (!hasPassedWhole(repo, tree, { swift })) {
+    problems.push(
+      `head ${head} never passed the whole check${swift ? " with Swift on macOS" : ""}: push on the land lane or run HEAVY_LANE=land bun run check --unless-passed`
+    );
+  }
+  return problems;
+};
+
+const FULL_SHA = /^[0-9a-f]{40}$/u;
+const WHITESPACE = /\s+/u;
+const TRAILER_LINE = /^Merged-through-door:[^\r\n]*/gmu;
+const SHORT_SHA_LEN = 12;
+const SQUASH_FMT = `--format=${["%H", "%T", "%P", "%s", "%b"].join("%x00")}`;
+const isFullSha = (v: unknown): v is string =>
+  typeof v === "string" && FULL_SHA.test(v.toLowerCase());
+const shortSha = (sha: string): string => sha.slice(0, SHORT_SHA_LEN);
+const doorTrailerOf = (head: string, tree?: string): string =>
+  doorMergeMessageOf(head.toLowerCase(), tree?.toLowerCase() ?? null);
+type ExecFn = (a: string[]) => { code: number; stderr: string; stdout: string };
+const runGhOnce: ExecFn = (a: string[]) => execSyncResult(["gh", ...a]);
+const runGhRead: ExecFn = (a: string[]) => execGhWithRetry(a);
+type RetiringRow = Pick<RetiringEntry, "args" | "issue" | "max">;
+export interface MergeTarget
+  extends Pick<PrMergeInput, "headRefOid" | "title"> {
+  admittedBaseOid: string;
+  baseRefName: string;
+  cwd?: string;
+  expectedTree: string;
+  label: string;
+  number: number;
+  passedTree?: string;
+  repository: string;
+}
+export interface MergePullRequestDeps {
+  execMerge?: ExecFn;
+  execReadPr?: ExecFn;
+}
+export interface MergePullRequestOutcome {
+  exitCode: number;
+  isReconciled: boolean;
+  squashSha?: string;
+  stderr: string;
+  stdout: string;
+}
+
+const failMerge = (
+  t: MergeTarget,
+  m: ReturnType<ExecFn>,
+  detail: string | string[],
+  opts: { exitCode?: number; isReconciled: boolean; squashSha?: string }
+): MergePullRequestOutcome => {
+  const note = ` (${t.passedTree === undefined ? "merged" : "tested"} tree ${shortSha(t.expectedTree)})`;
+  const stop = `Stop publication. Do not blindly retry tools/merge-pr.sh.\nReconcile ${t.label} against origin/${t.baseRefName}: check live PR state, squash SHA, first parent (expected ${shortSha(t.admittedBaseOid)}), tree${note}, and door trailer.`;
+  const { isReconciled, squashSha } = opts;
+  const head = `Post-merge verification failed for ${t.label} (squash ${shortSha(squashSha ?? "")}):`;
+  const body = Array.isArray(detail)
+    ? [head, ...detail.map((e: string): string => `  - ${e}`)].join("\n")
+    : detail;
+  const stderr = `${[m.stderr.trim(), m.code === 0 ? "" : m.stdout.trim(), body, stop].filter(Boolean).join("\n")}\n`;
+  const failOut = opts.exitCode ?? (m.code === 0 ? 1 : m.code);
+  return { exitCode: failOut, isReconciled, squashSha, stderr, stdout: "" };
+};
+
+const checkSquashParent = (base: string, s: string, raw: string): string[] => {
+  const ps = raw.toLowerCase().trim().split(WHITESPACE).filter(Boolean);
+  const want = base.toLowerCase();
+  const [first = ""] = ps;
+  if (ps.length !== 1) {
+    const listed = ps.length > 0 ? ps.map(shortSha).join(", ") : "none";
+    return [
+      `squash ${s} has ${ps.length} parents (${listed}); expected single first parent ${shortSha(want)}`,
+    ];
+  }
+  return first === want
+    ? []
+    : [
+        `squash ${s} first parent ${shortSha(first)} != admitted base ${shortSha(want)}`,
+      ];
+};
+
+const checkSquashCommit = (
+  t: MergeTarget,
+  cwd: string,
+  squash: string
+): string[] | undefined => {
+  const r = runGitProc(cwd, ["show", "-s", SQUASH_FMT, `${squash}^{commit}`]);
+  if (r.exitCode !== 0) {
+    return undefined;
+  }
+  const [c = "", tr = "", p = "", subj = "", ...rest] = r.stdout
+    .toString()
+    .split("\0");
+  const s = shortSha(squash);
+  const wantTree = t.expectedTree.toLowerCase();
+  const got = [...rest.join("\0").matchAll(TRAILER_LINE)].map(
+    (x: RegExpExecArray): string => x[0].trimEnd()
+  );
+  const want = doorTrailerOf(t.headRefOid, t.passedTree);
+  return [
+    ...(c.trim().toLowerCase() === squash
+      ? []
+      : [`inspected commit ${shortSha(c.trim())} != reported squash ${s}`]),
+    ...checkSquashParent(t.admittedBaseOid, s, p),
+    ...(tr.trim().toLowerCase() === wantTree
+      ? []
+      : [
+          `squash ${s} tree ${shortSha(tr.trim())} != ${t.passedTree === undefined ? "expected merged tree" : "tested tree"} ${shortSha(wantTree)}`,
+        ]),
+    ...(subj.trim().endsWith(`(#${t.number})`)
+      ? []
+      : [`squash ${s} subject "${subj.trim()}" lacks (#${t.number})`]),
+    ...(got.length === 1 && got[0] === want
+      ? []
+      : [
+          `squash ${s} trace trailer mismatch: expected "${want}", found ${got.length === 0 ? "none" : JSON.stringify(got.join("; "))}`,
+        ]),
+  ];
+};
+
+const fetchRemoteBase = (
+  cwd: string,
+  baseRef: string
+): string | { oid: string } => {
+  const f = runGitProc(cwd, baseFetchOf(baseRef).slice(1));
+  if (f.exitCode !== 0) {
+    const err = f.stderr.toString().trim();
+    return `failed to fetch origin/${baseRef} after merge: ${err.length > 0 ? err : String(f.exitCode)}`;
+  }
+  const ref = `refs/remotes/origin/${baseRef}`;
+  const p = runGitProc(cwd, ["rev-parse", "--verify", "--quiet", ref]);
+  const oid = p.exitCode === 0 ? p.stdout.toString().trim().toLowerCase() : "";
+  return isFullSha(oid) ? { oid } : `could not resolve ${ref} after merge`;
+};
+
+/** Fetches `origin/<baseRefName>` and verifies remote squash reachability, first parent, tree, subject and trace. */
+export const verifyRemoteSquash = (t: MergeTarget, sha: string): string[] => {
+  if (!isFullSha(sha)) {
+    return [`remote squash SHA "${sha}" is not a 40-hex SHA`];
+  }
+  const base = fetchRemoteBase(t.cwd ?? ".", t.baseRefName);
+  if (typeof base === "string") {
+    return [base];
+  }
+  const squash = sha.toLowerCase();
+  const reach = isBaseInHead(squash, base.oid, t.cwd ?? ".")
+    ? []
+    : [
+        `squash ${shortSha(squash)} is not reachable from origin/${t.baseRefName} (${shortSha(base.oid)})`,
+      ];
+  const got = checkSquashCommit(t, t.cwd ?? ".", squash);
+  return [
+    ...reach,
+    ...(got ?? [`could not inspect remote squash ${shortSha(squash)}`]),
+  ];
+};
+
+const resolveMergeSquash = (
+  t: MergeTarget,
+  m: ReturnType<ExecFn>,
+  deps: MergePullRequestDeps
+): [boolean, string] | string => {
+  const put = m.code === 0 ? parseJson(m.stdout) : undefined;
+  if (m.code === 0 && put?.merged === true && isFullSha(put.sha)) {
+    return [false, put.sha];
+  }
+  const pr = (deps.execReadPr ?? runGhRead)([
+    "api",
+    `repos/${t.repository}/pulls/${t.number}`,
+  ]);
+  const obj = pr.code === 0 ? parseJson(pr.stdout) : undefined;
+  if (typeof obj?.merged !== "boolean") {
+    return `Unresolved post-merge state for ${t.label}: merge exit ${m.code} and PR state unreadable (${pr.stderr.trim().length > 0 ? pr.stderr.trim() : String(pr.code)}).`;
+  }
+  if (!obj.merged) {
+    return `Merge of ${t.label} did not land (PR state: ${typeof obj.state === "string" ? obj.state : "unknown"}, merged: false).`;
+  }
+  return isFullSha(obj.merge_commit_sha)
+    ? [true, obj.merge_commit_sha]
+    : `Post-merge verification failed for ${t.label}: PR reports merged=true without valid merge_commit_sha.`;
+};
+
+const mergeArgs = (t: MergeTarget): string[] => {
+  if (!isFullSha(t.expectedTree)) {
+    throw new Error("Missing merged tree before publication");
+  }
+  return [
+    "api",
+    "-X",
+    "PUT",
+    `repos/${t.repository}/pulls/${t.number}/merge`,
+    ...[
+      "merge_method=squash",
+      `sha=${t.headRefOid}`,
+      `commit_title=${t.title ?? ""} (#${t.number})`,
+      `commit_message=${doorTrailerOf(t.headRefOid, t.passedTree)}`,
+    ].flatMap((x: string): string[] => ["-f", x]),
+  ];
+};
+
+/** Single-shot REST squash merge (never blindly retried) with remote squash verification on normal and lost-response paths. */
+export const mergeAndVerifyPullRequest = (
+  t: MergeTarget,
+  deps: MergePullRequestDeps = {}
+): MergePullRequestOutcome => {
+  const m = (deps.execMerge ?? runGhOnce)(mergeArgs(t));
+  const res = resolveMergeSquash(t, m, deps);
+  if (typeof res === "string") {
+    return failMerge(t, m, res, { isReconciled: true });
+  }
+  const [isReconciled, squashSha] = res;
+  const errs = verifyRemoteSquash(t, squashSha);
+  if (errs.length > 0) {
+    return failMerge(t, m, errs, { exitCode: 1, isReconciled, squashSha });
+  }
+  const stdout =
+    m.code === 0 && m.stdout.length > 0
+      ? m.stdout
+      : `Verified remote squash ${squashSha} on origin/${t.baseRefName} for ${t.label}\n`;
+  return { exitCode: 0, isReconciled, squashSha, stderr: "", stdout };
+};
+
+const mergePullRequest = (target: MergeTarget): never => {
+  runOrExit([
+    "python3",
+    `${import.meta.dir}/publication.py`,
+    "mark",
+    String(target.number),
+    target.baseRefName,
+    target.admittedBaseOid,
+    target.headRefOid,
+    target.expectedTree,
+  ]);
+  const { exitCode, stderr, stdout } = mergeAndVerifyPullRequest(target);
+  process.stdout.write(stdout);
+  process.stderr.write(stderr);
+  process.exit(exitCode);
+};
+
+const main = (): void => {
+  const { checkOnly, ignoreBase, pr } = parseMergeArgs();
+  const prFields =
+    "baseRefName,body,closingIssuesReferences,headRefOid,number,title,url";
+  const data = JSON.parse(gh("pr", "view", pr, "--json", prFields)) as {
+    baseRefName?: string;
+    body?: string;
+    closingIssuesReferences?: { number: number }[];
+    headRefOid?: string;
+    number?: number;
+    title?: string;
+    url?: string;
+  };
+  const closingIssues = (data.closingIssuesReferences ?? []).map(
+    (i: { number: number }): string => String(i.number)
+  );
+  if (!(data.number && data.headRefOid)) {
+    console.error(`gh pr view ${pr} returned no PR number or headRefOid`);
+    process.exit(1);
+  }
+  const repository = readRepository();
+  const files = readPrFiles(data.number, repository);
+  const body = data.body ?? "";
+  const baseRefName = data.baseRefName || "main";
+  runOrExit(baseFetchOf(baseRefName, `refs/pull/${data.number}/head`));
+  // FETCH_HEAD has one line per fetch: resolve the base explicitly, never depend on its order.
+  const baseRef = `origin/${baseRefName}`;
+  const baseOid = runOrExit(["git", "rev-parse", baseRef]).trim().toLowerCase();
+  const readIssue = issueReaderOf(repository);
+  const headRefOid = data.headRefOid.toLowerCase();
+  const mergeBaseProc = runGitProc(".", ["merge-base", baseOid, headRefOid]);
+  const mergeBaseOid =
+    mergeBaseProc.exitCode === 0
+      ? mergeBaseProc.stdout.toString().trim().toLowerCase()
+      : "";
+  const builderCommits = isNonProductionOnly(files)
+    ? undefined
+    : readCommitsBetween(baseOid, headRefOid);
+  const errors: string[] = [];
+  // Its landing check ran on its head: only a head holding the current base proves what main becomes (10 Dec: two
+  // PRs, each green on an older main, broke main together). Non-production PRs run no landing check.
+  errors.push(
+    ...readHeadProblems(files, headRefOid, baseOid, baseRefName, ignoreBase)
+  );
+  let retiringIssues = new Set<number>();
+  let mergedTree = "";
+  try {
+    const tree = mergedTreeOf(baseOid, data.headRefOid);
+    mergedTree = tree;
+    const readRetiringSide = (ref: string): string => {
+      const moved = runGitProc(".", [
+        "show",
+        `${ref}:scripts/gates/retiring.json`,
+      ]);
+      return moved.exitCode === 0
+        ? moved.stdout.toString()
+        : readRetiringAt(ref);
+    };
+    const baseRaw = readRetiringSide(baseOid);
+    const headRaw = readRetiringSide(tree);
+    let normBaseRaw = baseRaw;
+    try {
+      const headList = JSON.parse(headRaw) as RetiringRow[];
+      const baseList = JSON.parse(baseRaw) as RetiringRow[];
+      const headKeys = new Set(
+        headList.map((e: RetiringRow): string =>
+          JSON.stringify([e.issue, e.args])
+        )
+      );
+      const headByPat = new Map(
+        headList.map((e: RetiringRow): [string, RetiringRow] => [
+          `${e.issue}\0${e.args[0]}`,
+          e,
+        ])
+      );
+      normBaseRaw = JSON.stringify(
+        baseList.map((e: RetiringRow): RetiringRow => {
+          if (headKeys.has(JSON.stringify([e.issue, e.args]))) {
+            return e;
+          }
+          const moved = headByPat.get(`${e.issue}\0${e.args[0]}`);
+          return moved && moved.max === e.max ? { ...e, args: moved.args } : e;
+        })
+      );
+    } catch {
+      normBaseRaw = baseRaw;
+    }
+    const retiring = checkRetiringMerge(
+      (side: "base" | "head"): string =>
+        side === "base" ? normBaseRaw : headRaw,
+      (grepArgs: string[], side: "base" | "head") =>
+        runGitGrep([...grepArgs, ":!scripts/gates/retiring.json"], {
+          ref: side === "base" ? baseOid : tree,
+        }),
+      (id: string): boolean => readIssue(id).isOpen
+    );
+    errors.push(...retiring.errors);
+    retiringIssues = retiring.issues;
+    errors.push(...checkBaselinesMerge(baseOid, tree));
+  } catch (error) {
+    errors.push(error instanceof Error ? error.message : String(error));
+  }
+  errors.push(
+    ...checkPrForMerge({
+      baseOid,
+      baseRefName,
+      body,
+      builderCommits,
+      closingIssues,
+      files,
+      headRefOid,
+      isOpenIssue: (id: string): boolean => readIssue(id).isOpen,
+      issueBody: (id: string): string | null => readIssue(id).body,
+      mergeBaseOid,
+      retiringIssues,
+      title: data.title,
+    })
+  );
+  if (reportDoorResult("merge", data.url || pr, errors, checkOnly)) {
+    return;
+  }
+  const refApi = `repos/${repository}/git/ref/heads/${baseRefName}`;
+  const currentBase = gh("api", refApi, "--jq", ".object.sha")
+    .trim()
+    .toLowerCase();
+  const moved =
+    "base moved after retirement checks; check the new merged tree before merging";
+  reportDoorResult(
+    "merge",
+    data.url || pr,
+    currentBase === baseOid ? [] : [moved],
+    false
+  );
+  const passedTree = isNonProductionOnly(files)
+    ? undefined
+    : runOrExit(["git", "rev-parse", `${data.headRefOid}^{tree}`]).trim();
+  mergePullRequest({
+    admittedBaseOid: baseOid,
+    baseRefName,
+    expectedTree: passedTree ?? mergedTree,
+    headRefOid: data.headRefOid,
+    label: data.url ?? pr,
+    number: data.number,
+    passedTree,
+    repository,
+    title: data.title,
+  });
+};
+
+if (import.meta.main) {
+  main();
+}

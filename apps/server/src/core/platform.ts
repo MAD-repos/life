@@ -1,8 +1,8 @@
 import { existsSync, readlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
+import { appMachineDir } from "./helper-environment";
 import {
-  appMachineDir,
   LIFE_CODE_DIR,
   LIFE_STATE_DIR,
   OWNER_DATA_DIR,
@@ -16,6 +16,7 @@ import {
 // descriptor (`macOnly`); their stores' paths stay with their readers.
 
 export const WINDOWS = process.platform === "win32";
+export const isMac = process.platform === "darwin";
 /** Life.app's permissions helper (`life-eventkit`, set by the app): what Life checks, asks and writes in EventKit on the Mac through; none outside the app. */
 export const permissionsHelperPath = () =>
   process.env.LIFE_EVENTKIT || undefined;
@@ -74,7 +75,7 @@ export const isAppArchive = (archive: string) =>
 /**
  * Is `data` his own Life, not a second Life beside it (a demo, a copy to experiment on, a test's): the app's data folder,
  * or `~/Life` (a checkout's default). What only a second Life may take (`LIFE_LLM`, `LIFE_MACHINE_DIR`, `LIFE_PORT`)
- * or must not have (a desk agent's run as he set Claude up) asks this.
+ * or must not have (a registered agent's run as he set Claude up) asks this.
  */
 export const isOwnLife = (data = OWNER_DATA_DIR) =>
   [APP_FOLDERS.data, join(homedir(), "Life")].some(
@@ -104,7 +105,7 @@ for (const clockSet of ["LIFE_NOW", "LIFE_REPLAY_CLOCK"]) {
 
 /**
  * The pinned codex's native binary for `platform` and `arch`, under Life's files (`node_modules`, or the app's helper):
- * `scripts/windows.ts` builds the Windows package on the Mac, so it asks for that system's.
+ * `scripts/packaging/windows.ts` builds the Windows package on the Mac, so it asks for that system's.
  */
 export function codexPath(
   platform: NodeJS.Platform = process.platform,
@@ -125,7 +126,7 @@ export const CODEX = codexPath();
 
 /**
  * The packaged restic binary under the app's helpers folder (`Contents/Helpers/restic` on macOS,
- * `tools/bin/restic.exe` beside `life.exe` on Windows): shared by packaging and `host/voice.ts`.
+ * `tools/bin/restic.exe` beside `life.exe` on Windows): shared by packaging and `host/processes/voice.ts`.
  */
 export function resticBinaryPath(
   helpers: string,
@@ -140,18 +141,11 @@ export function resticBinaryPath(
  * The environment a model CLI needs to run, by name: the Unix ones and Windows' own (absent ones are skipped). No API
  * key and none of Life's secrets.
  */
-export const MODEL_ENV = [
-  ..."HOME LANG LC_ALL LOGNAME PATH SHELL TERM TMPDIR USER".split(" "),
-  ..."APPDATA LOCALAPPDATA PATHEXT SystemRoot TEMP TMP USERPROFILE".split(" "),
-];
+
 /** Whether this system has a login shell whose environment can be read (`readLoginEnv`): the Mac; Windows has none. */
 export const HAS_LOGIN_SHELL = !WINDOWS;
 
 /** This process's `MODEL_ENV` variables: what a CLI Life starts gets, and nothing else. */
-export const cliEnv = () =>
-  Object.fromEntries(
-    MODEL_ENV.flatMap((k) => (process.env[k] ? [[k, process.env[k]]] : []))
-  );
 
 /** The system's own time zone: on the Mac whatever TZ the process runs with; on Windows `Intl`'s, which follows TZ when set. */
 export const systemZone = (): string | undefined =>
@@ -182,13 +176,13 @@ export const notifyArgs = (title: string, body: string) =>
 export const llamaServer = () =>
   process.env.LIFE_LLAMA_SERVER ?? Bun.which("llama-server");
 
-/** A bridge's program built into the app (`LIFE_BRIDGES_DIR`, by `scripts/app.ts`); none in a checkout without it. */
+/** A bridge's program built into the app (`LIFE_BRIDGES_DIR`, by `scripts/packaging/app.ts`); none in a checkout without it. */
 export const bundledBridge = (network: string) =>
   process.env.LIFE_BRIDGES_DIR
     ? join(process.env.LIFE_BRIDGES_DIR, network)
     : undefined;
 
-/** Google Chrome, for a bridge's sign-in window (`host/sign-in-browser.ts`): the Mac's; none elsewhere. */
+/** Google Chrome, for a bridge's sign-in window (`host/messaging/sign-in-browser.ts`): the Mac's; none elsewhere. */
 export const CHROME = WINDOWS
   ? undefined
   : "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";

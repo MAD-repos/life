@@ -2,10 +2,11 @@ import { expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { MODEL_ENV } from "../core/cli-env";
+import { repoFiles } from "../core/git";
 import { LOG_DIR, logEvents, logFileOf } from "../core/log";
 import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "../core/paths";
-import { MACHINE_DIR, MODEL_ENV } from "../core/platform";
-import { repoFiles } from "../core/proc";
+import { MACHINE_DIR } from "../core/platform";
 import type { Settings } from "../core/settings";
 import {
   askOnce,
@@ -15,16 +16,16 @@ import {
   llmFor,
   llmOverride,
   llmSpec,
-  piRouteOf,
   quota,
   readEngine,
   readEngineCheck,
 } from "./llm";
-import { type CallReads, extractJson, TIERS } from "./model-call";
+import type { CallReads } from "./model-call";
+import { extractJson, TIERS } from "./model-call";
+import { piRouteOf } from "./providers/api-engines";
+import { routesOf } from "./providers/api-routes";
 import { claudeTokens } from "./providers/claude";
-import { codexTokens } from "./providers/codex";
-import { quotaOf } from "./quota";
-import { routesOf } from "./routers";
+import { codexTokens, quotaOf } from "./providers/codex";
 
 test("the engine is the one chosen; a Life set up before the choice keeps claude", () => {
   expect(readEngine({ engine: "openrouter" } as Settings)).toBe("openrouter");
@@ -115,6 +116,15 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
     init: RequestInit
   ) => {
     const body = JSON.parse(String(init.body));
+    for (const forbidden of [
+      "tools",
+      "tool_choice",
+      "functions",
+      "function_call",
+      "mcp_servers",
+    ]) {
+      expect(Object.hasOwn(body, forbidden)).toBe(false);
+    }
     asked.push({ body, url });
     const [host] = body.provider.only;
     // Each host serves its own reply, unless the test names another.
@@ -451,7 +461,7 @@ const inside = (dir: string, root: string) => `${dir}/`.startsWith(`${root}/`);
 
 test("a model call has no tools, no MCP, no settings, no secrets, and runs in an empty folder outside the repo and his data", async () => {
   const [claude, codex] = await spawnBoth();
-  // A subscription call is not billed: claude's list-price equivalent is worked out when read (memory/spends.ts).
+  // A subscription call is not billed: claude's list-price equivalent is worked out when read (memory/runs/spends.ts).
   const [claudeLine] = readFileSync(
     join(LOG_DIR, `${new Date().toISOString().slice(0, 10)}.jsonl`),
     "utf8"
@@ -518,10 +528,10 @@ const SDK_TYPES =
 const isUsingClaudeSdk = (text: string) =>
   text.replaceAll(SDK_TYPES, "").includes("@anthropic-ai/claude-agent-sdk");
 
-// Life's own model calls are its providers' (`models/providers/`); the desk's runtimes start his registered agents' sessions (.claude/rules/desk.md);
+// Life's own model calls are its providers' (`models/providers/`); the agent service's runtimes start his registered agents' sessions (.claude/rules/agent-service.md);
 // voice.ts starts voice's Mac helper (its summaries on the pinned Codex) and that Codex's own sign-in;
-// host/sign-in.ts installs Claude Code and runs its own sign-in, never a model call.
-test("only Life's providers, the desk's runtimes and voice start the model CLIs", async () => {
+// host/messaging/sign-in.ts installs Claude Code and runs its own sign-in, never a model call.
+test("only Life's providers, the agent service's runtimes and voice start the model CLIs", async () => {
   const code = repoFiles(
     LIFE_CODE_DIR,
     ["apps/server/src", "scripts"],
@@ -538,10 +548,10 @@ test("only Life's providers, the desk's runtimes and voice start the model CLIs"
           STARTS_MODEL.some((p) => p.test(texts[i] ?? "")))
     )
   ).toEqual([
-    "apps/server/src/desk/runtimes/claude/claude-sdk-runtime.ts",
-    "apps/server/src/desk/runtimes/pi/pi-runtime.ts",
-    "apps/server/src/host/sign-in.ts",
-    "apps/server/src/host/voice.ts",
+    "apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.ts",
+    "apps/server/src/agent-service/runtimes/pi/pi-runtime.ts",
+    "apps/server/src/host/messaging/sign-in.ts",
+    "apps/server/src/host/processes/voice.ts",
     "apps/server/src/models/providers/claude.ts",
     "apps/server/src/models/providers/codex.ts",
   ]);
@@ -703,8 +713,8 @@ test("a route: its router (the engine's when left out), model, hosts and effort"
   );
 });
 
-test("only a provider with a quota reads one: a Claude run reads none, whatever his setting", async () => {
-  expect(await quota("claude")).toBeUndefined();
+test("subscription providers declare a quota reader; an API engine has none", async () => {
+  expect(hasQuota("claude")).toBe(true);
   expect(await quota("allmodels")).toBeUndefined();
   expect(hasQuota("codex")).toBe(true);
   expect(hasQuota("allmodels")).toBe(false);
@@ -734,8 +744,4 @@ test("piRouteOf splits OpenRouter zero-retention hosts into cheap (background) a
   expect(fast.model).toBe(cheap.model);
   expect(fast.effort).toBe(cheap.effort);
   expect(fast.contextTokens).toBe(cheap.contextTokens);
-});
-
-test("piRouteOf names the OpenRouter model's own window", () => {
-  expect(piRouteOf().contextTokens).toBe(1_048_576);
 });

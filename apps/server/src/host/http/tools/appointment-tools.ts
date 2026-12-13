@@ -1,33 +1,34 @@
+import { PUSH_ID } from "@life/push-relay/push";
 import { z } from "zod";
-import { PUSH_ID } from "../../../core/push";
-import { openAppointment, readsOnce } from "../../../memory/find-refs";
-import { deepLinkOf } from "../../../memory/refs";
+import { Refused } from "../../../core/refused";
+import { openAppointment, readsOnce } from "../../../memory/reads/find-refs";
+import { deepLinkOf } from "../../../memory/refs/refs";
 import { AppointmentId } from "../../../records/appointment";
 import {
   readPublishedMeeting,
   removeAppointment,
   restoreAppointment,
-} from "../../appointments-calendar";
+} from "../../outputs/appointments-calendar";
 import { connectorTool } from "../mcp-tool";
-import { connectorWriteOf, sharedWrite } from "./shared-write";
+import { sharedWrite } from "./shared-write";
 
-// The appointments Life added to his calendar: `read_appointments` (the event sheet) and his Remove or Undo.
+// The appointments Life added to his calendar: `read_life_calendar_appointment` (the event sheet) and his Remove or Undo.
 
 // His Remove or Undo of one, on his own tap or words.
-export const CHANGE_APPOINTMENT = sharedWrite({
+export const REMOVE_OR_RESTORE_LIFE_APPOINTMENT = sharedWrite({
   access: "reversible",
   connector: { omit: ["said"] },
-  door: {
+  agentTool: {
     fields: { said: z.string().min(1).max(8000) },
   },
-  doorRoles: ["main"],
+  allowedAgentRoles: ["main"],
   input: z.object({
     action: z.enum(["remove", "restore"]),
     appointment: AppointmentId,
     said: z.string().min(1).max(8000).optional(),
   }),
   isHisOnly: true,
-  name: "change_appointment",
+  name: "remove_or_restore_life_appointment",
   run: async ({ action, appointment, said }, caller) => {
     caller.hisWords(said);
     const done = await (action === "remove"
@@ -48,20 +49,22 @@ export const APPOINTMENT_TOOLS = [
       appointment: AppointmentId.optional(),
       pushId: z.string().regex(PUSH_ID).optional(),
     }),
-    name: "read_appointments",
+    name: "read_life_calendar_appointment",
     run: async (q) => {
       if ((q.appointment === undefined) === (q.pushId === undefined)) {
-        throw new Error("Give `appointment` or `pushId`, one of the two.");
+        throw new Refused(
+          "invalid_arguments",
+          "Give `appointment` or `pushId`, one of the two."
+        );
       }
       const found = await openAppointment(q, readsOnce(readPublishedMeeting));
       if (!found) {
-        throw new Error("No such appointment.");
+        throw new Refused("not_done", "No such appointment.");
       }
       const deepLink = deepLinkOf(found.appointment);
       return deepLink ? { ...found, deepLink } : found;
     },
-    says: "One appointment Life keeps in his calendar (an event it added, marked `(Life)`), by its push's `pushId` (16 hex) or its id (`apt_…`), JSON: `appointment`, `pushId`, `title`, `startsAt` and `endsAt` (instants, or days when `allDay`; the end exclusive), `where`, `link` (a meeting link copied from the messages), `from` (the message it was read from: `chat`, `message` ref, `sender` (a party), `at`, `text`; null when Life can't open it), `matterId`, `addedAt` (its first event), `removedAt` (when he removed it; null while it is in his calendar).",
+    says: "One appointment Life keeps in his calendar (an event it added, marked `(Life)`), by its push's `pushId` (16 hex) or its id (`apt_…`), JSON: `appointment`, `pushId`, `title`, `startsAt` and `endsAt` (instants, or days when `allDay`; the end exclusive), `where`, `link` (a meeting link from the messages), `from` (the message it was read from: `chat`, `message` ref, `sender` (a party), `at`, `text`; null when Life can't open it), `matterId`, `addedAt` (its first event), `removedAt` (when he removed it; null while it is in his calendar).",
     surfaces: ["connector", "reads"],
   }),
-  connectorWriteOf(CHANGE_APPOINTMENT),
 ];

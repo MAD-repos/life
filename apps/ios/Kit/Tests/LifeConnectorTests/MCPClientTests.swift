@@ -1,0 +1,399 @@
+@testable import LifeTransport
+@testable import LifeWire
+import Foundation
+import Synchronization
+import Testing
+
+private func client(
+    host: String, access: String = "access-1",
+    events: @escaping @Sendable (String, [String: String]) -> Void = { _, _ in },
+    _ handler: @escaping @Sendable (Seen) -> Reply
+) -> MCPClient {
+    let session = Stub.session(host: host, handler)
+    let life = LifeSession(
+        store: MemoryStore(credentials(host: host, access: access)),
+        oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
+    return MCPClient(session: life, urlSession: session, events: events)
+}
+
+private func progress(_ token: String, _ message: String) -> String {
+    #"data: {"jsonrpc":"2.0","method":"notifications/progress","params":{"progressToken":"\#(token)","progress":1,"message":"\#(message)"}}"#
+        + "\n\n"
+}
+
+@Test func aJSONAnswerGivesTheToolsTextAndTheRequestCarriesTheEnvelope() async throws {
+    let host = newHost()
+    let sent = Mutex<Seen?>(nil)
+    let mcp = client(host: host) { request in
+        sent.withLock { $0 = request }
+        return .json(resultMessage(#"{"total":0}"#))
+    }
+    #expect(try await mcp.call("read_matter", ["id": "matter_a"]) == #"{"total":0}"#)
+    let request = try #require(sent.withLock { $0 })
+    #expect(request.url.path == "/mcp")
+    #expect(request.method == "POST")
+    let header = { (name: String) in request.headers.first { $0.key.lowercased() == name }?.value }
+    #expect(header("authorization") == "Bearer access-1")
+    #expect(header("accept") == "application/json, text/event-stream")
+    #expect(header("mcp-protocol-version") == "2026-07-28")
+    #expect(header("mcp-method") == "tools/call")
+    #expect(header("mcp-name") == "read_matter")
+    let params = try #require(request.json["params"] as? [String: Any])
+    #expect(params["name"] as? String == "read_matter")
+    #expect((params["arguments"] as? [String: String]) == ["id": "matter_a"])
+    let meta = try #require(params["_meta"] as? [String: Any])
+    #expect(meta["io.modelcontextprotocol/protocolVersion"] as? String == "2026-07-28")
+    #expect((meta["io.modelcontextprotocol/clientInfo"] as? [String: String])?["name"] == "Life for iPhone")
+    // No progress asked, no token sent.
+    #expect(meta["progressToken"] == nil)
+}
+
+@Test func aTapsKeyTravelsInTheEnvelopeBesideTheProgressToken() async throws {
+    let sent = Mutex<Seen?>(nil)
+    let mcp = client(host: newHost()) { request in
+        sent.withLock { $0 = request }
+        return .json(resultMessage("ok"))
+    }
+    _ = try await mcp.call("answer_request_for_owner", ["ref": "dec_1"], answerKey: "tap-key") { _ in }
+    let params = try #require(sent.withLock { $0 }?.json["params"] as? [String: Any])
+    let meta = try #require(params["_meta"] as? [String: Any])
+    #expect(meta["life/answerKey"] as? String == "tap-key")
+    #expect(meta["progressToken"] is String)
+}
+
+@Test func aStreamGivesItsProgressThenTheResult() async throws {
+    let host = newHost()
+    let mcp = client(host: host) { request in
+        let params = request.json["params"] as? [String: Any]
+        let token = (params?["_meta"] as? [String: Any])?["progressToken"] as? String ?? ""
+        return .stream(
+            progress("someone-else", "ignored"), progress(token, "one"), progress(token, "two"),
+            "data: \(resultMessage("done"))\n\n")
+    }
+    let heard = Mutex<[String]>([])
+    let text = try await mcp.call("change_registered_agent", ["action": "start"]) { message in
+        heard.withLock { $0.append(String(decoding: message, as: UTF8.self)) }
+    }
+    #expect(text == "done")
+    #expect(heard.withLock { $0 } == ["one", "two"])
+}
+
+@Test func aStreamThatEndsWithNoResultIsDropped() async throws {
+    let host = newHost()
+    let mcp = client(host: host) { _ in .stream(progress("x", "one")) }
+    await #expect(throws: MCPError.streamDropped) { try await mcp.call("answer_request_for_owner") { _ in } }
+    // Cut mid-event, or by the connection.
+    let cut = client(host: newHost()) { _ in .stream("data: {\"jsonrpc\"", failure: .networkConnectionLost) }
+    await #expect(throws: MCPError.streamDropped) { try await cut.call("answer_request_for_owner") { _ in } }
+}
+
+@Test func aResultFlaggedAsAnErrorIsRefusedWithItsText() async throws {
+    let mcp = client(host: newHost()) { _ in .json(resultMessage("not sent: no chat", isError: true)) }
+    await #expect(throws: MCPError.refused("not sent: no chat")) { try await mcp.call("answer_request_for_owner") }
+}
+
+@Test func aServerErrorOrAJSONRPCErrorFails() async throws {
+    let broken = client(host: newHost()) { _ in Reply(status: 500) }
+    await #expect(throws: MCPError.failed("Life answered 500.")) {
+        try await broken.call("read_pending_owner_requests")
+    }
+    let rpc = client(host: newHost()) { _ in
+        .json(#"{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"Invalid arguments"}}"#)
+    }
+    await #expect(throws: MCPError.failed("Invalid arguments")) { try await rpc.call("read_pending_owner_requests") }
+    let garbage = client(host: newHost()) { _ in .json("<html>") }
+    await #expect(throws: MCPError.failed("Life’s answer is not JSON-RPC.")) {
+        try await garbage.call("read_pending_owner_requests")
+    }
+}
+
+@Test(arguments: [
+    URLError.Code.cannotFindHost, .cannotConnectToHost, .timedOut, .networkConnectionLost,
+    .secureConnectionFailed, .serverCertificateUntrusted,
+])
+func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
+    let mcp = client(host: newHost()) { _ in Reply(failure: code) }
+    await #expect(throws: MCPError.unreachable) { try await mcp.call("read_pending_owner_requests") }
+}
+
+@Test func a401IsRetriedOnceWithAFreshToken() async throws {
+    let host = newHost()
+    let seenBearers = Mutex<[String]>([])
+    let mcp = client(host: host) { request in
+        if request.url.path.hasSuffix("/token") { return tokenReply(access: "access-2") }
+        let bearer = request.headers.first { $0.key.lowercased() == "authorization" }?.value ?? ""
+        seenBearers.withLock { $0.append(bearer) }
+        return bearer == "Bearer access-2" ? .json(resultMessage("ok")) : Reply(status: 401)
+    }
+    #expect(try await mcp.call("read_pending_owner_requests") == "ok")
+    #expect(seenBearers.withLock { $0 } == ["Bearer access-1", "Bearer access-2"])
+    // Refused again with the new token: the pairing is gone.
+    let refused = client(host: newHost()) { request in
+        request.url.path.hasSuffix("/token") ? tokenReply(access: "access-2") : Reply(status: 401)
+    }
+    await #expect(throws: MCPError.notPaired) { try await refused.call("read_pending_owner_requests") }
+}
+
+@Test func anUnpairedPhoneCallsNothing() async throws {
+    let host = newHost()
+    let session = Stub.session(host: host) { _ in Reply(status: 500) }
+    let mcp = MCPClient(
+        session: LifeSession(store: MemoryStore(), oauth: LifeOAuth(session: session)), urlSession: session)
+    await #expect(throws: MCPError.notPaired) { try await mcp.call("read_pending_owner_requests") }
+    #expect(!Stub.requested(host))
+}
+
+/// The inbox at its biggest (about 265 cards, each with a draft and its quoted context) must read in well under a second, as the
+/// stub streams it in 16 KB chunks: a read has no progress to give, so it is never parsed byte by byte.
+@Test func aBigInboxReadsFast() async throws {
+    let card =
+        #"{"ref":"dec_000000000001","group":"agent question","title":"t","question":"q","asker":"a","options":[],"context":"> \#(String(repeating: "word ", count: 120))\n\n*someone*\n\n\#(String(repeating: "more ", count: 200))"}"#
+    let text =
+        #"{"requestsForOwner":[\#(Array(repeating: card, count: 265).joined(separator: ","))],"counts":{},"total":265,"deadlinesToday":0}"#
+    let body = Data(resultMessage(text).utf8)
+    let chunks = stride(from: 0, to: body.count, by: 16_384).map { body[$0..<min($0 + 16_384, body.count)] }
+    let mcp = client(host: newHost()) { _ in
+        Reply(headers: ["content-type": "application/json"], chunks: chunks.map { Data($0) })
+    }
+    let started = ContinuousClock.now
+    let read = try await mcp.call("read_pending_owner_requests")
+    let took = ContinuousClock.now - started
+    print("inbox of \(body.count) bytes read in \(took)")
+    #expect(read == text)
+    #expect(took < .seconds(1))
+}
+
+@Test func aPushReadAsksLifeForThatOneCardAndTheThreadReadForItsPageAndVersion() async throws {
+    let sent = Mutex<[Data]>([])
+    let host = newHost()
+    let mcp = client(host: host) { request in
+        let params = request.json["params"] as? [String: Any]
+        let arguments = params?["arguments"] as? [String: Any] ?? [:]
+        sent.withLock { $0.append((try? JSONSerialization.data(withJSONObject: arguments)) ?? Data()) }
+        return .json(resultMessage(#"{"items":[],"earlier":null}"#))
+    }
+    let api = MCPLifeAPI(client: mcp)
+    _ = try await api.readPendingOwnerRequests(
+        pushId: "0123456789abcdef", for: PairingTarget(origin: testURL("https://\(host)")))
+    _ = try await api.readLifeConversation(before: nil, ifNot: nil)
+    _ = try await api.readLifeConversation(before: "2026-11-20", ifNot: "v1")
+    let arguments = try sent.withLock {
+        try $0.map { try #require(JSONSerialization.jsonObject(with: $0) as? [String: Any]) }
+    }
+    #expect(arguments[0]["pushId"] as? String == "0123456789abcdef")
+    #expect(arguments[1]["before"] == nil && arguments[1]["ifNot"] == nil)
+    #expect(arguments[2]["before"] as? String == "2026-11-20")
+    #expect(arguments[2]["ifNot"] as? String == "v1")
+}
+
+@Test func noInternetIsOfflineNotUnreachable() async throws {
+    let mcp = client(host: newHost()) { _ in Reply(failure: .notConnectedToInternet) }
+    await #expect(throws: MCPError.offline) { _ = try await mcp.call("read_pending_owner_requests") }
+}
+
+@Test func everyRequestIsBoundedEvenTheTokenRefresh() async throws {
+    let host = newHost()
+    let seen = Mutex<[String: TimeInterval]>([:])
+    let session = Stub.session(host: host) { request in
+        seen.withLock { $0[request.url.path] = request.timeout }
+        return request.url.path == "/mcp" ? .json(resultMessage("ok")) : tokenReply(access: "access-2")
+    }
+    let store = MemoryStore(credentials(host: host, expiresIn: 30))
+    let life = LifeSession(store: store, oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
+    let mcp = MCPClient(session: life, urlSession: session)
+    _ = try await mcp.call("read_pending_owner_requests")
+    _ = try await mcp.call("answer_request_for_owner", ["ref": "dec_1"], answerKey: "k") { _ in }
+    #expect(seen.withLock { $0["/auth/oauth2/token"] } == MCPClient.readTimeoutSeconds)
+    #expect(seen.withLock { $0["/mcp"] } == MCPClient.actionIdleTimeoutSeconds)
+}
+
+/// A call that Life refused (401) after the phone was paired again with the Life at the same address: its resend never
+/// takes the new pairing's bearer, it ends not paired (#818).
+@Test func a401AfterARepairingAtTheSameAddressIsNeverResentWithTheNewBearer() async throws {
+    let host = newHost()
+    let store = MemoryStore(credentials(host: host))
+    let bearers = Mutex<[String]>([])
+    let session = Stub.session(host: host) { request in
+        if request.url.path.hasSuffix("/token") { return tokenReply(access: "access-2") }
+        bearers.withLock { $0.append(request.headers.first { $0.key.lowercased() == "authorization" }?.value ?? "") }
+        store.save(
+            LifeCredentials(
+                endpoint: LifeEndpoint(
+                    origin: testURL("https://\(host)"), clientID: "client-new",
+                    tokenEndpoint: testURL("https://\(host)/auth/oauth2/token"), resource: "https://\(host)/mcp"),
+                tokens: LifeTokens(
+                    access: "access-new", refresh: "refresh-new", expiresAt: epoch.addingTimeInterval(3600))))
+        return Reply(status: 401)
+    }
+    let life = LifeSession(store: store, oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
+    await #expect(throws: MCPError.notPaired) {
+        try await MCPClient(session: life, urlSession: session).call("read_pending_owner_requests")
+    }
+    #expect(bearers.withLock { $0 } == ["Bearer access-1"])
+    #expect(store.load()?.tokens.access == "access-new")
+}
+
+/// A call that streams no progress is the phone's own outage: `life.call.failed` names the tool and why, whatever the
+/// tool. A call that acts streams its steps, so its failure is its `life.action`'s and records nothing here.
+@Test func aFailedCallIsAnEvent() async throws {
+    let recorded = Mutex<[(name: String, tool: String, reason: String)]>([])
+    let refused = client(
+        host: newHost(),
+        events: { name, fields in recorded.withLock { $0.append((name, fields["tool"] ?? "", fields["reason"] ?? "")) }
+        }
+    ) { _ in Reply(status: 500) }
+    await #expect(throws: MCPError.failed("Life answered 500.")) {
+        try await refused.call("read_matter", ["id": "matter_a"])
+    }
+    // An action without a stream of its own goes through the same door: the event names what the code decides.
+    await #expect(throws: MCPError.failed("Life answered 500.")) {
+        _ = try await refused.call("change_setting", ["monthlyUsd": "40"])
+    }
+    let mine = recorded.withLock { $0 }
+    #expect(mine.map(\.tool) == ["read_matter", "change_setting"])
+    #expect(mine.map(\.name) == ["life.call.failed", "life.call.failed"])
+    #expect(mine.map(\.reason) == ["failed", "failed"])
+    await #expect(throws: MCPError.failed("Life answered 500.")) {
+        _ = try await refused.call("change_matter", ["id": "matter_a"]) { _ in }
+    }
+    #expect(recorded.withLock { $0.count } == 2)
+}
+
+@Test func transientErrorsAreOnlyUnreachableAndDroppedStreams() {
+    #expect(MCPError.unreachable.isTransient)
+    #expect(MCPError.streamDropped.isTransient)
+    #expect(!MCPError.timedOut.isTransient)
+    #expect(!MCPError.notPaired.isTransient)
+    #expect(!MCPError.failed("Life answered 500.").isTransient)
+}
+
+@Test func aFileGoesAsItsBytesWithTheBearerAndComesBackByItsIdOrItsCard() async throws {
+    let host = newHost()
+    let target = PairingTarget(origin: testURL("https://\(host)"))
+    let seen = Mutex<[Seen]>([])
+    let mcp = client(host: host) { request in
+        if request.url.path.hasSuffix("/token") { return tokenReply(access: "access-2") }
+        seen.withLock { $0.append(request) }
+        if header(request, "authorization") == "Bearer access-1" { return Reply(status: 401) }
+        if request.method == "POST" { return .json(#"{"id":"file_a","size":3}"#) }
+        if request.url.path.hasSuffix("/files/dec_000000000001/1") { return Reply(chunks: [Data("pdf".utf8)]) }
+        return request.url.path.hasSuffix("/files/file_a")
+            ? Reply(chunks: [Data("abc".utf8)]) : Reply(status: 404)
+    }
+    #expect(try await mcp.uploadFile(Data("abc".utf8), type: "image/jpeg", for: target) == "file_a")
+    let sent = try #require(seen.withLock { $0.last })
+    #expect(sent.method == "POST" && sent.url.path.hasSuffix("/files") && sent.body == Data("abc".utf8))
+    #expect(header(sent, "content-type") == "image/jpeg" && header(sent, "authorization") == "Bearer access-2")
+    #expect(try await mcp.readFile("file_a", for: target) == Data("abc".utf8))
+    #expect(try #require(seen.withLock { $0.last }).url.absoluteString.hasSuffix("/files/file_a"))
+    await #expect(throws: MCPError.failed("Life no longer has this file.")) {
+        try await mcp.readFile("file_b", for: target)
+    }
+    // A card's file, by the card and its place in the draft.
+    #expect(try await mcp.readCardFile("dec_000000000001", index: 1, for: target) == Data("pdf".utf8))
+    let largeHost = newHost()
+    let tooLarge = client(host: largeHost) { _ in Reply(status: 413) }
+    await #expect(throws: MCPError.failed("Too large: Life takes files up to 25 MB.")) {
+        try await tooLarge.uploadFile(
+            Data("x".utf8), type: "image/jpeg", for: PairingTarget(origin: testURL("https://\(largeHost)")))
+    }
+}
+
+private func header(_ seen: Seen, _ name: String) -> String? {
+    seen.headers.first { $0.key.lowercased() == name }?.value
+}
+
+/// A chat file goes through the file door with its form as a real query (never a percent-encoded `?` in the path), at
+/// 60 s: a first `playable` may transcode for longer than a read's 10 s. An iCloud-offloaded file is gone (410).
+@Test func aChatFileCarriesItsFormAsAQueryAtSixtySecondsAndAnOffloadedOneIsGone() async throws {
+    let seen = Mutex<Seen?>(nil)
+    let mcp = client(host: newHost()) { request in
+        seen.withLock { $0 = request }
+        return request.url.path.hasSuffix("/chat-files/cf_offloaded")
+            ? .json(#"{"reason":"On iCloud, not on this Mac"}"#, status: 410) : Reply(chunks: [Data("jpg".utf8)])
+    }
+    #expect(try await mcp.readChatFile("cf_abc", form: .thumb) == Data("jpg".utf8))
+    let sent = try #require(seen.withLock { $0 })
+    #expect(sent.url.path.hasSuffix("/chat-files/cf_abc"))
+    #expect(sent.url.query == "form=thumb")
+    #expect(sent.timeout == 60)
+    await #expect(throws: MCPError.gone) { try await mcp.readChatFile("cf_offloaded", form: .full) }
+}
+
+@Test func aHeldPollIsAnEventsPollWithItsOwnTimeoutAndSharesTheBearerRefresh() async throws {
+    let seen = Mutex<[Seen]>([])
+    let poll = try wireText("life/events_poll_chat_changed.json")
+    let mcp = client(host: newHost()) { request in
+        if request.url.path.hasSuffix("/token") { return tokenReply(access: "access-2") }
+        seen.withLock { $0.append(request) }
+        let bearer = request.headers.first { $0.key.lowercased() == "authorization" }?.value
+        guard bearer == "Bearer access-2" else { return Reply(status: 401) }
+        let method = request.json["method"] as? String
+        return .json(
+            method == "events/poll"
+                ? #"{"jsonrpc":"2.0","id":1,"result":\#(poll)}"#
+                : resultMessage(
+                    #"{"chats":[],"networkReach":[],"unreadChats":0,"archivedCount":0,"earlier":null,"version":"v1"}"#))
+    }
+    let api = MCPLifeAPI(client: mcp)
+    let text = try await api.pollChatChanges(cursor: "c1", wait: .seconds(50))
+    #expect(text.events.count == 4)
+    _ = try await api.readChatList(archived: false, before: nil, ifNot: nil, merged: true, sources: nil)
+    let requests = seen.withLock { $0 }
+    // The poll's 401, then its retry with the fresh token, then the read: one request path for both methods.
+    #expect(requests.count == 3)
+    let header = { (request: Seen, name: String) in request.headers.first { $0.key.lowercased() == name }?.value }
+    let polled = requests[1]
+    #expect(header(polled, "mcp-method") == "events/poll")
+    #expect(header(polled, "mcp-name") == nil)
+    #expect(polled.timeout == 65)
+    let params = try #require(polled.json["params"] as? [String: Any])
+    #expect(params["name"] as? String == "chat.changed")
+    #expect(params["cursor"] as? String == "c1")
+    #expect(params["wait"] as? Int == 50000)
+    #expect(params["_meta"] is [String: Any])
+    let read = requests[2]
+    #expect(header(read, "mcp-method") == "tools/call")
+    #expect(header(read, "mcp-name") == "read_chat_list")
+    #expect(read.timeout == MCPClient.readTimeoutSeconds)
+    let arguments = try #require((read.json["params"] as? [String: Any])?["arguments"] as? [String: Any])
+    #expect(arguments["merged"] as? Bool == true && arguments["archived"] == nil)
+}
+
+@Test func aChatMarksChangeIsTheServersShapeWithAClearedPinAsNull() async throws {
+    let ben = try #require(ChatRef("chat:whatsapp|33600000001@s.whatsapp.net"))
+    let change = ChatMarksChange(
+        .chats([.init(ben, readInLifeThrough: MessageRef("msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/9"))]),
+        pinned: .clear, mutedUntil: .set(.always), archived: true)
+    let json = try #require(
+        JSONSerialization.jsonObject(with: JSONEncoder().encode(change)) as? [String: Any])
+    let chats = try #require(json["chats"] as? [[String: Any]])
+    #expect(chats.first?["chat"] as? String == "chat:whatsapp|33600000001@s.whatsapp.net")
+    #expect(chats.first?["readInLifeThrough"] as? String == "msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/9")
+    #expect(json["pinned"] is NSNull)
+    #expect(json["mutedUntil"] as? String == "always")
+    #expect(json["archived"] as? Bool == true)
+    #expect(Set(json.keys) == ["chats", "pinned", "mutedUntil", "archived"])
+    let notify = try #require(
+        JSONSerialization.jsonObject(with: JSONEncoder().encode(ChatMarksChange(.source("line"), notify: .set(.quiet))))
+            as? [String: String])
+    #expect(notify == ["source": "line", "notify": "quiet"])
+}
+
+/// Regression case `messaging-phone-speed`: invalidating chat files actually evicts a stored response.
+@Test func clearingChatFilesEvictsCachedResponses() throws {
+    let host = newHost()
+    let mcp = client(host: host) { _ in .json("{}") }
+    let url = try #require(URL(string: "https://\(host)/chat-files/token?form=full"))
+    let request = URLRequest(url: url)
+    let response = try #require(
+        HTTPURLResponse(
+            url: url, statusCode: 200, httpVersion: nil, headerFields: ["Cache-Control": "private, max-age=600"]))
+    mcp.fileCache.storeCachedResponse(
+        CachedURLResponse(response: response, data: Data("photo".utf8), storagePolicy: .allowedInMemoryOnly),
+        for: request)
+    #expect(mcp.fileCache.cachedResponse(for: request) != nil)
+    mcp.clearChatFileCache()
+    #expect(mcp.fileCache.cachedResponse(for: request) == nil)
+    #expect(mcp.fileCache.diskCapacity == 0)
+}

@@ -1,0 +1,209 @@
+import LifeTransport
+import LifeWire
+import Foundation
+import MacLink
+import UserNotifications
+
+/// Rewrites a card's push ("Life needs your answer" and its `pushId`, `host/owner-request-push.ts`) with the card's own words, read
+/// from Life (`read_pending_owner_requests`) with the app's pairing (`LifeToken`), and sets the app's badge from that same read (no push
+/// carries a count any more, `apps/push-relay/push.ts`). Anything else, or any failure (offline, the Mac asleep, the card answered
+/// meanwhile, the time iOS gives running out), shows the push as it came: it still opens its card (`NotificationRoute`,
+/// which reads the same `pushId`). An appointment Life added (`life.calendar`) is written the same way from
+/// `read_life_calendar_appointment`, and a quick suggestion (`life.suggestion`) from `read_quick_suggestions`.
+/// The extension is called on SDK threads; pending is accessed only under lock and taken before delivery.
+nonisolated final class NotificationService: UNNotificationServiceExtension, @unchecked Sendable {
+    /// One session for the process: several pushes at once make one refresh.
+    private static let api = MCPLifeAPI(
+        client: MCPClient(session: LifeSession(store: LifeToken(defaults: AppGroup.defaults))))
+
+    override init() {
+        // This process's own role and secret, before the first request: the app's role runs beside it.
+        MacLinkDialer.configure(role: .notification, secret: MacLinkSecret.read)
+        // What the library records here (a read Life did not answer, a Mac link dropped) waits for the app to send it.
+        AppEvents.sink = { AppGroup.keep(event: $0, $1) }
+        super.init()
+    }
+
+    private struct Pending {
+        let deliver: (UNNotificationContent) -> Void
+        let original: UNNotificationContent
+        let life: URL?
+        let client: String?
+        let received = ContinuousClock.now
+    }
+    /// The push waiting for its words, behind `lock`: the read and iOS's time limit end on any thread.
+    private let lock = NSLock()
+    private var pending: Pending?
+
+    override func didReceive(
+        _ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
+    ) {
+        guard let pushId = request.content.userInfo["pushId"] as? String else {
+            contentHandler(request.content)
+            return
+        }
+        // Read from the Life paired now and no other, and kept with that Life's origin and clientID: if unpaired when
+        // the push arrives, stamp it as unpaired and deliver immediately so a subsequent pairing cannot enrich or
+        // authorize actions on an old push.
+        guard let endpoint = LifeToken(defaults: AppGroup.defaults).load()?.endpoint else {
+            contentHandler(request.content.stamped(life: nil, client: OwnerRequestNotification.unpairedStamp))
+            return
+        }
+        let paired = endpoint.origin
+        let clientID = endpoint.clientID
+        let target = PairingTarget(endpoint)
+        lock.withLock {
+            pending = Pending(deliver: contentHandler, original: request.content, life: paired, client: clientID)
+        }
+        if request.content.categoryIdentifier == CalendarNotification.category {
+            Task {
+                let read = try? await Self.readWithRetry {
+                    try await Self.api.readAppointment(.pushId(pushId), for: target, timeout: Self.readBudgetSeconds)
+                }
+                deliver { $0.written(byAppointment: read, life: paired, client: clientID) }
+            }
+            return
+        }
+        if request.content.categoryIdentifier == DraftReadyNotification.suggestionCategory {
+            Task {
+                let read = try? await Self.readWithRetry {
+                    try await Self.api.readQuickSuggestions(
+                        pushId: pushId, for: target, timeout: Self.readBudgetSeconds)
+                }
+                deliver { $0.written(bySuggestions: read, life: paired, client: clientID) }
+            }
+            return
+        }
+        Task {
+            let read = await OwnerRequestNotification.read(
+                pushId: pushId, pairedWith: target
+            ) { readTarget in
+                try await Self.readWithRetry {
+                    try await Self.api.readPendingOwnerRequests(
+                        pushId: pushId, for: readTarget, timeout: Self.readBudgetSeconds)
+                }
+            }
+            finish(with: read?.card, life: read?.life, client: clientID, badge: read?.badge)
+        }
+    }
+
+    /// Per-attempt read budget inside iOS's ~28 s extension window: gives a cold Mac Link dial room to land instead of
+    /// falling back at `MCPClient`'s 10 s default.
+    private static let readBudgetSeconds: TimeInterval = 20
+
+    /// Retries once on a transient transport drop (cold Mac Link dial reset) before falling back.
+    private static func readWithRetry<Value: Sendable>(_ read: @Sendable () async throws -> Value) async throws -> Value
+    {
+        do {
+            return try await read()
+        } catch {
+            guard MCPError.of(error).isTransient else { throw error }
+            try await Task.sleep(for: .milliseconds(350))
+            return try await read()
+        }
+    }
+
+    override func serviceExtensionTimeWillExpire() {
+        finish(with: nil, life: nil, client: nil, badge: nil, timedOut: true)
+    }
+
+    /// Delivers once, whichever of the read and the time limit comes first: the card's words and the badge, or the push
+    /// as it came.
+    /// A push shown as it came is a `notification.fallback` event: why (`timedOut`: iOS's time limit, `unread`: no card
+    /// came back; the library's own events say why) and after how long, read with `bun run events notification`. Kept
+    /// before the push is delivered: iOS may end the extension right after.
+    private func finish(
+        with card: OwnerRequestNotification?, life: URL?, client: String?, badge: Int?, timedOut: Bool = false
+    ) {
+        guard let held = take() else { return }
+        if card == nil {
+            AppEvents.record(
+                "notification.fallback",
+                [
+                    "reason": timedOut ? "timedOut" : "unread",
+                    "ms": String(Int((ContinuousClock.now - held.received) / .milliseconds(1))),
+                ])
+        }
+        held.deliver(
+            card.map { held.original.written(by: $0, life: life, client: client, badge: badge) }
+                ?? held.original.stamped(life: held.life, client: held.client))
+    }
+
+    /// Delivers the push as `write` makes it of what came, once; the time limit delivers it as it came.
+    private func deliver(_ write: (UNNotificationContent) -> UNNotificationContent) {
+        guard let held = take() else { return }
+        held.deliver(write(held.original))
+    }
+
+    /// The push waiting, taken once: whichever of the read and the time limit comes first.
+    private func take() -> Pending? {
+        lock.withLock {
+            defer { pending = nil }
+            return pending
+        }
+    }
+}
+
+extension UNNotificationContent {
+    /// Stamps a fallback notification with the receipt-time pairing `(life, client)` so a same-Mac re-pair never
+    /// authorizes actions from an offline or timed-out push.
+    nonisolated fileprivate func stamped(life: URL?, client: String?) -> UNNotificationContent {
+        guard life != nil || client != nil, let content = mutableCopy() as? UNMutableNotificationContent else {
+            return self
+        }
+        content.userInfo[OwnerRequestNotification.lifeKey] = life?.absoluteString
+        content.userInfo[OwnerRequestNotification.pairingKey] = client
+        return content
+    }
+
+    /// An appointment's push with its words ("Added to your calendar", then its title, day and time), the appointment
+    /// kept for Remove and Open in Calendar with its issuing pairing `(life, client)`; stamped fallback on read failure.
+    nonisolated fileprivate func written(
+        byAppointment read: String?, life: URL?, client: String?
+    ) -> UNNotificationContent {
+        guard let read, let appointment = try? Appointment.parsed(read),
+            let content = mutableCopy() as? UNMutableNotificationContent
+        else { return stamped(life: life, client: client) }
+        content.title = CalendarNotification.added
+        content.body = appointment.line()
+        content.userInfo[CalendarNotification.appointmentKey] = read
+        content.userInfo[OwnerRequestNotification.lifeKey] = life?.absoluteString
+        content.userInfo[OwnerRequestNotification.pairingKey] = client
+        return content
+    }
+
+    /// A suggestion's push with its words ("Draft for Ben is ready", every bubble), its ids kept for Send and the tap with
+    /// its pairing `(life, client)`, and Send; stamped, its fixed words and no Send, when the read holds none.
+    nonisolated fileprivate func written(
+        bySuggestions read: QuickSuggestions?, life: URL?, client: String?
+    ) -> UNNotificationContent {
+        guard let suggestions = read,
+            let written = DraftReadyNotification.written(suggestions),
+            let content = mutableCopy() as? UNMutableNotificationContent
+        else { return stamped(life: life, client: client) }
+        (content.title, content.body) = (written.title, written.body)
+        content.categoryIdentifier = DraftReadyNotification.suggestionSendCategory
+        content.userInfo[DraftReadyNotification.keptKey] = DraftReadyNotification.keptText(written.kept)
+        content.userInfo[OwnerRequestNotification.lifeKey] = life?.absoluteString
+        content.userInfo[OwnerRequestNotification.pairingKey] = client
+        return content
+    }
+
+    /// This push with the card's words, its matter's thread, the card kept for the expanded view and the answer (a
+    /// chat-draft card: its draft-ready ids alone, `OwnerRequestNotification.kept`), and the badge its read gave (`nil`: the app's own count stands).
+    nonisolated fileprivate func written(
+        by card: OwnerRequestNotification, life: URL?, client: String?, badge: Int?
+    ) -> UNNotificationContent {
+        guard let content = mutableCopy() as? UNMutableNotificationContent else { return self }
+        content.title = card.title
+        content.subtitle = card.subtitle
+        content.body = card.body
+        content.threadIdentifier = card.thread
+        content.categoryIdentifier = card.category
+        for (key, value) in card.kept { content.userInfo[key] = value }
+        content.userInfo[OwnerRequestNotification.lifeKey] = life?.absoluteString
+        content.userInfo[OwnerRequestNotification.pairingKey] = client
+        content.badge = badge.map { NSNumber(value: $0) }
+        return content
+    }
+}

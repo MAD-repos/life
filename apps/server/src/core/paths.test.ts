@@ -1,11 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import {
-  IS_COMPILED_HELPER,
-  isToolsFirstOnPath,
-  LIFE_CODE_DIR,
-  selfCommandOf,
-} from "./paths";
+import { IS_COMPILED_HELPER, isToolsFirstOnPath } from "./helper-environment";
+import { LIFE_CODE_DIR, selfCommandOf } from "./paths";
 
 test("a starting PATH has the exe's tools first only when its first entry is that folder", () => {
   const tools = "C:\\Users\\someone\\AppData\\Local\\Life\\tools\\bin";
@@ -30,7 +26,7 @@ test("this same program runs with its arguments: the compiled exe, or a checkout
   expect(command.slice(1, -2)).toEqual(
     IS_COMPILED_HELPER
       ? []
-      : [join(LIFE_CODE_DIR, "apps/server/src/desk/life-entry.ts")]
+      : [join(LIFE_CODE_DIR, "apps/server/src/agent-service/life-entry.ts")]
   );
   expect(command.slice(-2)).toEqual(["voice", "status"]);
 });

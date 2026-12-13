@@ -1,21 +1,24 @@
+import "./only-in-tests";
 import { afterEach, beforeEach, setSystemTime, spyOn } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { setSettings, settings } from "../core/settings";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as google from "../host/google-calendar";
-import { appointments, readAppointments } from "../memory/appointments";
+import * as google from "../host/outputs/google-calendar";
+import { readStoredAppointments } from "../memory/appointments/appointments";
+import { appointments } from "../memory/appointments/build-appointments";
+import type { People } from "../memory/people/read-people";
+import { READS } from "../memory/people/read-replies";
+import { storeReply } from "../memory/people/store-reply";
 import {
   APPOINTMENT_EVENTS,
   APPOINTMENTS,
   readReplyPath,
-} from "../memory/memory-files";
-import { READS, storeReply } from "../memory/read-replies";
-import type { People } from "../memory/who";
+} from "../memory/store/memory-paths";
 import type { Appointment } from "../records/appointment";
+import type { ModelAnalysisResult } from "../records/model-analysis-result";
 import { Observation } from "../records/observation";
-import type { ReadReply } from "../records/read-reply";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as sourceCalendar from "../sources/google-calendar-events";
+import * as sourceCalendar from "../sources/calendar/google-calendar-events";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as push from "../sources/voice-server/voice-server-push";
 // The arrival path on made-up data: a fake calendar, made-up replies, nothing reaches Google or a phone.
@@ -132,7 +135,7 @@ export const agreed = (
       schemaVersion: 1,
       starts: [0],
       unit: "unit_0000000000aa",
-    } as ReadReply,
+    } as ModelAnalysisResult,
     at
   );
 export const writeNightAppointments = (list: Appointment[]) =>
@@ -204,10 +207,12 @@ export async function readNightAppointments(
   readings: NightReading[]
 ) {
   const unit = "unit_0000000000aa";
-  const who = await import("../memory/who");
+  const who = await import("../memory/people/read-people");
+  const reads = await import("../memory/index/memory-reads");
   const people = spyOn(who, "readPeople").mockResolvedValue({} as People);
-  const facts = spyOn(who, "observationsNow").mockResolvedValue({
+  const facts = spyOn(reads, "readObservationsAhead").mockResolvedValue({
     all: [],
+    byUnit: new Map(),
     observations: readings.flatMap((a) =>
       a.observations.map((id) => ({
         ...Observation.parse({
@@ -239,6 +244,13 @@ export async function readNightAppointments(
     ),
     statusInputs: {
       corrections: [],
+      deleted: {
+        cuts: new Map(),
+        deletedAt: new Map(),
+        hidden: new Map(),
+        oldHashes: new Set(),
+        refs: new Set(),
+      },
       live: new Set([unit]),
       retired: new Map(),
       standing: new Map(),
@@ -258,7 +270,7 @@ export async function readNightAppointments(
   try {
     setSystemTime(at);
     await appointments();
-    return readAppointments()?.appointments ?? [];
+    return readStoredAppointments()?.appointments ?? [];
   } finally {
     setSystemTime();
     reply.mockRestore();

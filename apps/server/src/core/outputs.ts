@@ -1,22 +1,27 @@
 import { permissionsHelperPath } from "./platform";
-import { settings } from "./settings";
+import {
+  isAgentServiceOn,
+  isBackupOn,
+  isConnectorOn,
+  settings,
+} from "./settings";
 
 // The outputs Life can turn on or off (docs/tasks.md), one entry each: what he calls it and its
 // switch, read from settings here. Off, an output does nothing and says so (`off`); its own module does the work and
 // reads the rest of its settings.
 export const OUTPUTS = {
-  /** The appointments in his calendar, unconfirmed until an agent confirms them with him (`host/appointments-calendar.ts`). */
+  /** The appointments in his calendar, unconfirmed until an agent confirms them with him (`host/outputs/appointments-calendar.ts`). */
   appointmentsCalendar: {
     label: "Appointments",
     on: () => Boolean(settings().appointmentsCalendar),
   },
   /** The daily restic snapshot (`backup.ts`). */
-  backup: { label: "Backup", on: () => Boolean(settings().backup) },
-  /** The connector, its OAuth issuer and the Mac link (`server.ts`): on unless set to `false`. */
-  connector: { label: "Connector", on: () => settings().connector !== false },
-  /** The desk, which starts and wakes his registered agents (`apps/server/src/desk/`). */
-  desk: { label: "Desk", on: () => Boolean(settings().desk) },
-  /** The episodes on a calendar: Google's through `gog` with an account, else an Apple one through the app's EventKit tool (`host/past-calendar.ts`). */
+  backup: { label: "Backup", on: () => isBackupOn(settings()) },
+  /** The connector, its OAuth issuer and the Mac link (`server.ts`): on unless paused. */
+  connector: { label: "Connector", on: () => isConnectorOn(settings()) },
+  /** The agent service, which starts and wakes his registered agents (`apps/server/src/agent-service/`). */
+  agentService: { label: "Run agents", on: () => isAgentServiceOn(settings()) },
+  /** The episodes on a calendar: Google's through `gog` with an account, else an Apple one through the app's EventKit tool (`host/outputs/past-calendar.ts`). */
   pastCalendar: {
     label: "Past calendar",
     on: () => {

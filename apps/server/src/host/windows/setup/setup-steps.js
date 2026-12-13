@@ -66,9 +66,21 @@ export function sourcesAnswerOf(list, picked) {
   return broken > 0 ? `Continue, fix ${broken} later` : "Continue";
 }
 
+const farAnswerOf = ({ FAR, aiIntegration, hasEnabledSources, picked }) => {
+  if (!hasEnabledSources()) {
+    return "Continue";
+  }
+  const choices = aiIntegration()?.howFarBack?.choices ?? [];
+  const at = choices.findIndex((c) => c.from === picked()?.from);
+  return at >= 0 ? FAR[at] : null;
+};
+
 /** The one cream answer at the foot for `id`, or null while the step has nothing to answer. */
 export function stepAnswerOf(id, ctx) {
-  const { FAR, S, aiIntegration, hasEnabledSources, picked, sources } = ctx;
+  const { S, sources } = ctx;
+  if (id === "pair" && S.app?.started === false) {
+    return "Set up Life…";
+  }
   switch (id) {
     case "ai":
       return S.flows.ai?.done === true ? "Continue" : null;
@@ -79,14 +91,8 @@ export function stepAnswerOf(id, ctx) {
       return S.folders.length === 0 ? "Skip for now" : "Back up here";
     case "computer":
       return "Start";
-    case "far": {
-      if (!hasEnabledSources()) {
-        return "Continue";
-      }
-      const choices = aiIntegration()?.howFarBack?.choices ?? [];
-      const at = choices.findIndex((c) => c.from === picked()?.from);
-      return at >= 0 ? FAR[at] : null;
-    }
+    case "far":
+      return farAnswerOf(ctx);
     case "langs":
       return S.voiceKeySet ? "Continue" : null;
     case "sources":
@@ -194,7 +200,7 @@ export function createStepsUI(ctx) {
         ? `<div class="tile">${flowLines(S, "ai")}</div>`
         : "";
       const privacy =
-        S.ai && S.ai !== "claude"
+        S.ai === "openrouter" || S.ai === "both"
           ? `<div class="priv">OpenRouter keeps no copy, and Life only uses providers that promise to keep nothing (zero data retention). Life caps your key at $20; change it on OpenRouter any time.</div>`
           : "";
       return `${mark()}<h2 class="q">Which AI should Life think with?</h2><p class="lead">Life sends it your words to understand them, on your own account. You can switch later by asking Life.</p><div class="opts"${running ? ' style="opacity:.5"' : ""}>${cards}</div>${flow}${privacy}`;
@@ -267,20 +273,37 @@ export function createStepsUI(ctx) {
         : S.flows.voice
           ? `${flowLines(S, "voice")}${S.flows.voice.done ? `<div class="field"><label for="eleven">Paste your key here</label><input id="eleven" type="password" value="${esc(S.elevenKey)}" autocomplete="off"></div><div class="chips"><button type="button" class="chip" data-save>Save</button><button type="button" class="chip" data-skip>Skip for now</button></div>${whyLine(S.elevenWhy)}` : ""}`
           : `<div class="chips"><button type="button" class="chip" data-eleven>Set up ElevenLabs</button><button type="button" class="chip" data-skip>Skip for now</button></div>`;
-      return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><p class="lead">So Life hears your day right. Tick every one, even the occasional.</p><div class="vals">${pills}</div><div class="tile"><div class="say">ElevenLabs hears your voice for this PC.</div><div class="kv"><span>Paid to ElevenLabs</span><b>$0.20 an hour heard</b></div>${key}<div class="priv">Only your recordings go to ElevenLabs, on your account. A few hours a month are free.</div></div>`;
+      return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><p class="lead">So Life hears your day right. Tick every one, even the occasional.</p><div class="vals">${pills}</div><div class="tile"><div class="say">ElevenLabs hears your voice for this PC.</div><div class="kv"><span>Paid to ElevenLabs</span><b>$0.20 an hour heard</b></div>${key}<div class="priv">Only your recordings go to ElevenLabs, on your account. A few hours a month are free.</div></div>${whyLine(S.saveWhy)}`;
     },
-    phone() {
-      const { paired } = S;
+    pair() {
+      if (S.app?.started !== true) {
+        return `${mark()}<h2 class="q">Pair an app</h2>`;
+      }
+      const { paired, pairedAtEntry } = S;
+      if (paired) {
+        return `${mark()}<h2 class="q">Your phone is in</h2><p class="lead">Life goes on from there. This tab can be closed.</p><div class="two-up"><div class="num"><i>1</i>Open the invite we emailed to ${esc(S.email || "your address")}</div><div><div class="say ok">✓ Paired with your phone</div></div></div>`;
+      }
       const originWhy = phoneOriginProblem();
+      const badge = pairedAtEntry ? "" : "<i>2</i>";
+      const heading = pairedAtEntry
+        ? ""
+        : `<div class="num">${badge}Then open Life and scan this</div>`;
+      const waiting = pairedAtEntry
+        ? ""
+        : '<div class="num"><span class="spin"></span>Waiting for your phone…</div>';
+      const codeLine = S.code
+        ? `<div class="code">Pairing code: <b>${esc(S.code)}</b></div>`
+        : "";
+      const qrBlock = S.link
+        ? `<div class="qr" id="qr"></div>${codeLine}`
+        : `<button type="button" class="chip" data-code>Show the code</button>${whyLine(S.saveWhy)}`;
       const scan = originWhy
-        ? `<div class="num"><i>2</i>Set a reachable HTTPS address first</div><div class="why">${esc(originWhy)}</div><div class="field"><label for="origin">HTTPS address (tunnel)</label><input id="origin" placeholder="https://life.example.com" value="${esc(S.origin)}" autocomplete="off"></div><div class="chips"><button type="button" class="chip" data-save-origin>Save address</button></div>${whyLine(S.originWhy)}`
-        : S.link
-          ? `<div class="num"><i>2</i>Then open Life and scan this</div><div class="qr" id="qr"></div>${S.code ? `<div class="code">Connecting ChatGPT or Claude? Type <b>${esc(S.code)}</b></div>` : ""}<div class="num"><span class="spin"></span>Waiting for your phone…</div>`
-          : `<div class="num"><i>2</i>Then open Life and scan this</div><button type="button" class="chip" data-code>Show the code</button>${whyLine(S.saveWhy)}<div class="num"><span class="spin"></span>Waiting for your phone…</div>`;
-      const scanOrPaired = paired
-        ? '<div class="say ok">✓ Paired with your phone</div>'
-        : `<div class="qrw">${scan}</div>`;
-      return `${mark()}<h2 class="q">${paired ? "Your phone is in" : "Now your iPhone"}</h2><p class="lead">${paired ? (S.pairedAtEntry ? "Life goes on from there." : "Life goes on from there. This tab can be closed.") : "Everything else happens on your phone, with Life."}</p><div class="two-up"><div class="num"><i>1</i>Open the invite we emailed to ${esc(S.email || "your address")}</div><div>${scanOrPaired}</div></div>`;
+        ? `<div class="num">${badge}Set a reachable HTTPS address first</div><div class="why">${esc(originWhy)}</div><div class="field"><label for="origin">HTTPS address (tunnel)</label><input id="origin" placeholder="https://life.example.com" value="${esc(S.origin)}" autocomplete="off"></div><div class="chips"><button type="button" class="chip" data-save-origin>Save address</button></div>${whyLine(S.originWhy)}`
+        : `${heading}${qrBlock}${waiting}`;
+      if (pairedAtEntry) {
+        return `${mark()}<h2 class="q">Pair an app</h2><p class="lead">Scan with Life on your iPhone, or type the pairing code in any app you connect.</p><div class="qrw">${scan}</div>`;
+      }
+      return `${mark()}<h2 class="q">Now your iPhone</h2><p class="lead">Everything else happens on your phone, with Life.</p><div class="two-up"><div class="num"><i>1</i>Open the invite we emailed to ${esc(S.email || "your address")}</div><div><div class="qrw">${scan}</div></div></div>`;
     },
     sources() {
       const list = sources();

@@ -1,12 +1,7 @@
 import { z } from "zod";
 import { ContextMarkdown } from "./fields";
-import type { LifeIconKey } from "./life-icon";
 
-// A matter's id, its direction's parts and his pins on it (the matters themselves: `records/matter-event.ts`; legacy
-// snapshots: `records/matter-version.ts`).
-
-/** A matter's id: minted by code, never by a model. */
-export const MatterId = z.string().regex(/^matter_[0-9a-f]{12}$/);
+// A matter's id and direction. Events and their projection live in records/matter-event.ts.
 
 /** A matter's goal in words: one line, where it is going (Life's draft or his word). */
 export const GoalText = z.string().trim().min(1).max(200);
@@ -14,7 +9,7 @@ export const GoalText = z.string().trim().min(1).max(200);
 /**
  * What a next step is: `do` (nothing blocks it: it can be done now), `wait_event` (something must arrive: a message, a
  * mail, a delivery, a date), `wait_owner` (something only he does: a call, a visit, a payment by his hand). The fourth
- * kind, `wait_decision` (an open decision he has not answered), is worked out when read (`nextStepNow`), never stored.
+ * kind, `wait_owner_request` (an open request he has not answered), is worked out when read (`nextStepNow`), never stored.
  */
 export const NextStepKind = z.enum(["do", "wait_event", "wait_owner"]);
 
@@ -32,6 +27,7 @@ export const NextStep = z
   })
   .strict()
   .refine((n) => n.kind === "do" || n.waitsOn, "a wait says what it waits on");
+
 export type NextStep = z.infer<typeof NextStep>;
 
 /**
@@ -45,32 +41,3 @@ export const PINNED = {
 
 /** How many later records a direction is shown, and compared with: the newest. */
 export const LATER_SHOWN = 12;
-
-/** Something pinned to a matter (`pinnedOf`), with when it was written. */
-export interface Pin {
-  at: string;
-  matter?: string;
-  steps: readonly string[];
-}
-
-/** His important mark on a matter, on or off, as pinned to its steps (`matter-important`): the latest for a matter wins. */
-export interface ImportantPin extends Pin {
-  important: boolean;
-}
-
-/** His word of which project a matter is of, as pinned to its steps (`matter-project`): the latest for a matter wins. */
-export interface ProjectPin extends Pin {
-  project: string;
-}
-
-/** His pick of a matter's icon, as pinned to its steps (`matter-icon`): the latest for a matter wins; null gives it back to Life. */
-export interface IconPin extends Pin {
-  icon: LifeIconKey | null;
-}
-
-/** His word of a matter's direction, pinned to its steps (`matter-direction`: a goal, a next step, or both). */
-export interface DirectionPin extends Pin {
-  by: "owner";
-  goal?: string;
-  nextStep?: NextStep;
-}

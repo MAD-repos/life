@@ -1,15 +1,16 @@
 import { join } from "node:path";
-import { z } from "zod";
+import { cliEnv } from "../core/cli-env";
 import { MIN } from "../core/clock";
-import { timedLocalModel } from "../core/log";
-import { download, type Pin } from "../core/pinned";
-import { cliEnv, llamaServer, MACHINE_DIR } from "../core/platform";
+import type { Pin } from "../core/pinned";
+import { download } from "../core/pinned";
+import { llamaServer, MACHINE_DIR } from "../core/platform";
+import { askOnce } from "./llm";
 
 // The one model Life runs on the Mac instead of a provider (his decision of 11 Nov 2026): Qwen3.5-9B under llama.cpp
 // describes his photos, so no image leaves the Mac. Two jobs: run llama-server while photos wait, and describe one
 // image. The embedder (`core/embedder.ts`) is a different server: voice's `embedder` job.
 
-/** What a row of the store says wrote it (`sources/photo-descriptions.ts`). */
+/** What a row of the store says wrote it (`sources/photos/photos-descriptions.ts`). */
 export const DESCRIBER_MODEL = "qwen3.5-9b-q4_k_m@llama.cpp";
 const REVISION = "3885219b6810b007914f3a7950a8d1b469d598a5";
 /** unsloth's GGUF of the model (Q4_K_M) and its vision projector, at a fixed revision. */
@@ -30,55 +31,9 @@ const PORT = 47_616;
 const URL_BASE = `http://127.0.0.1:${PORT}`;
 const START_TIMEOUT = 5 * MIN;
 
-const Reply = z.object({
-  choices: z
-    .array(z.object({ message: z.object({ content: z.string().nullable() }) }))
-    .min(1),
-});
-
-/**
- * `image` (a JPEG) described by the server at `url` with `prompt`: thinking off, the sampling of the bench (11 Nov 2026).
- * Throws on a refusal, a failed call or an empty answer.
- */
+/** One JPEG described through the model entry, using only the local vision transport. */
 export const describeAt = (url: string, image: Uint8Array, prompt: string) =>
-  timedLocalModel("describer", 1, () => describeOnce(url, image, prompt));
-
-async function describeOnce(url: string, image: Uint8Array, prompt: string) {
-  const res = await fetch(`${url}/v1/chat/completions`, {
-    body: JSON.stringify({
-      chat_template_kwargs: { enable_thinking: false },
-      max_tokens: 200,
-      messages: [
-        {
-          content: [
-            {
-              image_url: {
-                url: `data:image/jpeg;base64,${Buffer.from(image).toString("base64")}`,
-              },
-              type: "image_url",
-            },
-            { text: prompt, type: "text" },
-          ],
-          role: "user",
-        },
-      ],
-      temperature: 0.2,
-    }),
-    headers: { "content-type": "application/json" },
-    method: "POST",
-    signal: AbortSignal.timeout(5 * MIN),
-  });
-  if (!res.ok) {
-    throw new Error(`the describer answered ${res.status}`);
-  }
-  const text = Reply.parse(
-    await res.json()
-  ).choices[0]?.message.content?.trim();
-  if (!text) {
-    throw new Error("the describer gave no words");
-  }
-  return text;
-}
+  askOnce({ kind: "local-photo", url, input: image, prompt });
 
 const isUp = () =>
   fetch(`${URL_BASE}/health`).then(
@@ -129,7 +84,7 @@ export async function startDescriber() {
   };
   try {
     const until = performance.now() + START_TIMEOUT;
-    for (;;) {
+    while (true) {
       if (proc.exitCode !== null || performance.now() > until) {
         throw new Error("llama-server did not start");
       }

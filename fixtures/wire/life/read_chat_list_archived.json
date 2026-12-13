@@ -1,0 +1,95 @@
+{
+  "archivedCount": 1,
+  "chats": [
+    {
+      "draft": null,
+      "isGroup": true,
+      "last": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "deleted": false,
+        "fromMe": false,
+        "id": "msg:whatsapp|whatsapp:120360000000000001@g.us/1",
+        "kind": "text",
+        "preview": "Who's in for dinner?",
+        "senderName": "Cleo"
+      },
+      "lastIncoming": {
+        "at": "2026-12-09T08:00:00.000Z",
+        "id": "msg:whatsapp|whatsapp:120360000000000001@g.us/1"
+      },
+      "marks": {
+        "archived": true,
+        "markedUnread": false,
+        "mutedUntil": "2026-12-10T09:00:00.000Z",
+        "notify": null,
+        "pinned": null
+      },
+      "members": 3,
+      "merged": null,
+      "name": "Dinner club",
+      "network": {
+        "archived": null,
+        "markedUnread": null,
+        "mutedUntil": null,
+        "pinned": null
+      },
+      "picture": {
+        "stack": ["p_ben", "p_cleo"]
+      },
+      "ref": "chat:whatsapp|120360000000000001@g.us",
+      "source": "whatsapp",
+      "unread": 0,
+      "unreadFrom": "network",
+      "signals": {
+        "readReceipts": false
+      },
+      "takes": {
+        "readReceipts": true
+      },
+      "open": {
+        "label": "Open WhatsApp",
+        "url": "whatsapp://"
+      }
+    }
+  ],
+  "earlier": null,
+  "networkReach": [
+    {
+      "label": "WhatsApp",
+      "notify": null,
+      "signals": {
+        "readReceipts": false,
+        "typing": false
+      },
+      "source": "whatsapp",
+      "state": "unknown",
+      "takes": {
+        "readReceipts": true,
+        "typing": true
+      },
+      "unread": 1
+    },
+    {
+      "label": "Telegram",
+      "notify": null,
+      "signals": {
+        "readReceipts": false,
+        "typing": false
+      },
+      "source": "telegram",
+      "state": "unknown",
+      "takes": {
+        "readReceipts": false,
+        "typing": false
+      },
+      "unread": 0
+    }
+  ],
+  "owner": {
+    "languages": null,
+    "sendsFromHere": false,
+    "translateInto": "en"
+  },
+  "unreadChats": 1,
+  "version": "v_8c0d83aed830"
+}

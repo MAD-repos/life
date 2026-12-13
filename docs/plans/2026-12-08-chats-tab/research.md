@@ -10,10 +10,10 @@ All of these hold. I found no wrong claim.
 
 1. **"No tab bar" was never superseded.** Confirmed at `docs/design/philosophy.md:25-27`: "Chat-first, one thread. No tab bar, no drawer, no screens… (owner, 23 Nov 2026)". The only part superseded is the always-on edge.
 2. **"Never an endless scroll" and the arrow that opens the native chat.** Confirmed at `philosophy.md:254-259` (28 Nov). The same entry also asks for "every capability of the app's capability grid (reply, mention, reaction, file)".
-3. **`SendPath` has no `edit` member, and `ChatTakes` has 4 fields.** Confirmed at `apps/server/src/sources/contract.ts:79-117`. Unsend exists only as `unsend` + `unsendLine` ("His Undo of a send").
+3. **`SendPath` has no `edit` member, and `ChatTakes` has 4 fields.** Confirmed at `apps/server/src/sources/shared/contract.ts:79-117`. Unsend exists only as `unsend` + `unsendLine` ("His Undo of a send").
 4. **The owner gets no priority in the draft contest.** Confirmed at `apps/server/src/memory/draft-contest.ts:56-57`: `isSameAsker` only compares `asker` and `agent`.
 5. **Hand edit refuses drafts with files or a reaction.** Confirmed at `apps/server/src/memory/hand-edit.ts:51-55`.
-6. **The bridge copy reads only two event types.** Confirmed at `apps/server/src/sources/bridged.ts:293`: `type in ('m.room.message','m.room.redaction')`. Reactions are never archived.
+6. **The bridge copy reads only two event types.** Confirmed at `apps/server/src/sources/bridges/bridged.ts:293`: `type in ('m.room.message','m.room.redaction')`. Reactions are never archived.
 7. **`read_chats` needs a person or a chat and is open to agents.** Confirmed at `apps/server/src/memory/words.ts:714-716` (it returns `null` without one) and `apps/server/src/host/http/mcp.ts` around line 408 (no `hisOnly`).
 8. **The owner-card pattern is allowed.** Confirmed at `SECURITY.md:324-330` ("his word of 19 Nov 2026"). Face ID is enforced only by the phone app (6 Dec).
 
@@ -106,11 +106,11 @@ The answer to the main question: there is no fixed per-platform capability table
 
 ## 1. Where capabilities live
 
-- **The one shape.** `ChatTakes { file, mentions, reaction: boolean | string[], reply }` is at `apps/server/src/sources/contract.ts:79-85`. `SendPath` is at `contract.ts:88-117`. It has `takes(chat)`, `refusal`, `send`, the optional `unsend`/`unsendLine` (Undo only), `opens` (start a new 1:1), `people` (member count), `holds` and `keysOf`.
-- **One rule turns a `ChatTakes` into refusals and agent words:** `takesProblemOf` and `takesWordsOf` in `apps/server/src/sources/chat-takes.ts:8-27`.
+- **The one shape.** `ChatTakes { file, mentions, reaction: boolean | string[], reply }` is at `apps/server/src/sources/shared/contract.ts:79-85`. `SendPath` is at `contract.ts:88-117`. It has `takes(chat)`, `refusal`, `send`, the optional `unsend`/`unsendLine` (Undo only), `opens` (start a new 1:1), `people` (member count), `holds` and `keysOf`.
+- **One rule turns a `ChatTakes` into refusals and agent words:** `takesProblemOf` and `takesWordsOf` in `apps/server/src/sources/shared/chat-takes.ts:8-27`.
 - **Bridges (per room, live).** Capabilities are read from the bridge's `com.beeper.room_features` state event in the homeserver DB.
   - `roomFeaturesOf` is at `apps/server/src/sources/matrix.ts:171-187`.
-  - Life types only part of mautrix's `RoomFeatures`: `allowed_reactions`, `delete`, `delete_max_age`, `file{caption,max_size,mime_types}`, `formatting`, `reaction`, `reply` (`apps/server/src/sources/matrix-content.ts:10-28`).
+  - Life types only part of mautrix's `RoomFeatures`: `allowed_reactions`, `delete`, `delete_max_age`, `file{caption,max_size,mime_types}`, `formatting`, `reaction`, `reply` (`apps/server/src/sources/matrix/matrix-content.ts:10-28`).
   - That is mapped to `ChatTakes` by `chatTakesOf` (`matrix-content.ts:41-52`). Per-file limits are checked at `:55-71`.
   - A room that never sent the event is treated as "text only" (`:83-88`).
   - **Not typed or used:** `edit`, `edit_max_age`, `delete_for_me`, `reaction_count`, `custom_emoji_reactions`, `read_receipts`, `typing_notifications`, `thread`, `poll`, `location_message`, `max_text_length`, `archive`, `mark_as_unread`, `delete_chat`.
@@ -123,14 +123,14 @@ The answer to the main question: there is no fixed per-platform capability table
   - LINE, Instagram, Messenger, LinkedIn and Telegram → `bridgedSource` (`:222`, which sends through `bridged.ts:670-675`)
   - Mail and Gmail → `gmailSend()` (`:280`, `:305`)
   - Phone & FaceTime: no `send` (`:197-221`)
-- **The network list** is `NETWORKS` in `apps/server/src/sources/networks.ts:52-178`. It holds:
+- **The network list** is `NETWORKS` in `apps/server/src/sources/shared/networks.ts:52-178`. It holds:
   - the pinned bridge repo and ref for each network
   - login flows
   - `callOf` (call-notice parsers, for LINE, Instagram and Messenger only)
   - `chatLinkOf` (deep link, Telegram only, `:121-124`)
   - `readByItsApp` (WhatsApp is read from the Mac app; the bridge is only used to send, `:174-175`)
 - **What agents are told about each chat** comes from `takesWordsOf(s.send.takes(chat))` (`apps/server/src/memory/draft-send.ts:515`).
-- **Undo** goes through `unsendDraft` and `unsendLineOf` (`draft-send.ts:696-735`), called from `apps/server/src/host/answer-undo.ts:64`. For Matrix it is a redaction (`apps/server/src/sources/matrix-redact.ts:8-61`), allowed only when `delete >= 1` and the message is younger than `delete_max_age`.
+- **Undo** goes through `unsendDraft` and `unsendLineOf` (`draft-send.ts:696-735`), called from `apps/server/src/host/answer-undo.ts:64`. For Matrix it is a redaction (`apps/server/src/sources/matrix/matrix-redact.ts:8-61`), allowed only when `delete >= 1` and the message is younger than `delete_max_age`.
 
 ## 2. Capability table
 
@@ -161,7 +161,7 @@ A Chats tab that shows reactions, reply quotes or "edited" labels therefore need
 
 **Quoted message on a draft**
 
-`memory/draft.ts:95-112` stamps `quoted` (sender, first 300 characters, first file, mail subject). iOS decodes `reaction` and `quoted` (`apps/voice/apps/ios/Kit/Sources/LifeConnector/Models/Decision.swift:176-178`). Hand edit is limited to text-only drafts (`Decision.swift:476`).
+`memory/draft.ts:95-112` stamps `quoted` (sender, first 300 characters, first file, mail subject). iOS decodes `reaction` and `quoted` (`apps/ios/Kit/Sources/LifeConnector/Models/Decision.swift:176-178`). Hand edit is limited to text-only drafts (`Decision.swift:476`).
 
 ## 4. Rules and decisions the feature collides with
 
@@ -207,7 +207,7 @@ Cards already exist with `asker = "owner"` (`OWNER_ASKER`, `apps/server/src/core
 
 ## 2. What Life can send today
 
-The draft shape is `MessageDraft` in `apps/server/src/memory/draft.ts:24-58`, and the send contract is `Outgoing` and `SendPath` in `apps/server/src/sources/contract.ts:46-117`.
+The draft shape is `MessageDraft` in `apps/server/src/memory/draft.ts:24-58`, and the send contract is `Outgoing` and `SendPath` in `apps/server/src/sources/shared/contract.ts:46-117`.
 
 | Capability | Today |
 |---|---|
@@ -218,7 +218,7 @@ The draft shape is `MessageDraft` in `apps/server/src/memory/draft.ts:24-58`, an
 | Reactions | One emoji on `onMessage` and nothing else (draft.ts:13, 145). |
 | Removing a reaction | No. |
 | Translation | `draft.translation` exists (draft.ts:56). It is a translation into his language shown under the draft and never sent. |
-| What each chat accepts | `ChatTakes` gives `file`, `mentions`, `reaction`, `reply` (contract.ts:80-85). It comes from the bridge's room features, and `takesProblemOf` (`apps/server/src/sources/chat-takes.ts`) refuses anything else. |
+| What each chat accepts | `ChatTakes` gives `file`, `mentions`, `reaction`, `reply` (contract.ts:80-85). It comes from the bridge's room features, and `takesProblemOf` (`apps/server/src/sources/shared/chat-takes.ts`) refuses anything else. |
 | iMessage | Text and files only: no reply, reaction or mention (acts-and-sends.md:61). |
 | Mail | Through gog: no reply-all, quote or signature. |
 | Delete for everyone | Only a message his card answer sent, through his Undo (`undoAnswer` → `unsendDraft`, draft-send.ts:716), and only where the room allows it. Never iMessage or mail. |
@@ -240,7 +240,7 @@ The draft shape is `MessageDraft` in `apps/server/src/memory/draft.ts:24-58`, an
 5. **One draft per card, batch not built** (acts-and-sends.md:78; glossary.md:326, parked 28 Nov and its code removed 6 Dec). Multi-attachment sends fit inside one draft (up to 10 files). Several quick messages in a row would each be their own card, and with no owner exception in the contest the second would queue behind the first.
 6. **Files must be absolute paths on the Mac.** Phone uploads go through `/files` (acts-and-sends.md:120), which is for Ask Life only and keeps files only while an entry of his thread shows them (SECURITY.md:145). Reusing it for drafts needs an updated rule and SECURITY line.
 7. **Hand edit refuses files and reactions** (hand-edit.ts:51-55). "Edit as is" with attachments cannot work today.
-8. **Face ID before Send** (SECURITY.md:328-330; `apps/voice/apps/ios/Life/Settings/FaceIDRow.swift`). If it is on, the app enforces it on every send it answers, so on every composer message too. He has to decide whether chat sends are covered.
+8. **Face ID before Send** (SECURITY.md:328-330; `apps/ios/Life/Settings/FaceIDRow.swift`). If it is on, the app enforces it on every send it answers, so on every composer message too. He has to decide whether chat sends are covered.
 9. **Dated design decisions:**
    - philosophy.md:557 (4 Dec): native context menus on asks and messages, "never a send". A React or Reply long-press menu in Chats contradicts this unless he scopes the rule to the Life thread.
    - philosophy.md:258 (28 Nov), and `chat-window` at :643: the arrow on the draft head "opens that chat", meaning the network's own app. A Chats tab changes where that goes.
@@ -311,11 +311,11 @@ The phone has nothing it could use to list chats. `read_chats` is a reader for a
 
 **Storage, read-only archive** (`~/Library/Application Support/Life/archive/*.sqlite`)
 - Bridged networks (LINE, Instagram, Messenger, LinkedIn, Telegram):
-  - `apps/server/src/sources/archived.ts:290-304` (`matrixArchive`): one row per message version. Columns: `id, eventId, chat, chatName, sender, senderName, fromMe, at, type, text, deleted, seenAt`, plus a `files` table and a `deleted` view.
+  - `apps/server/src/sources/archive/archived.ts:290-304` (`matrixArchive`): one row per message version. Columns: `id, eventId, chat, chatName, sender, senderName, fromMe, at, type, text, deleted, seenAt`, plus a `files` table and a `deleted` view.
   - The only index is `(chat, eventId)`. There is no `at` index and no reply-target or reaction column.
-- The bridge copy only reads `m.room.message` and `m.room.redaction` (`apps/server/src/sources/bridged.ts:293`). Edits are kept as new versions (`:378-379`). **`m.reaction` is never copied, and the `m.in_reply_to` target is not stored.**
-- WhatsApp (`apps/server/src/sources/whatsapp.ts:559-570`): `messages(id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt)` and `phone_calls(details)`. Calls are type 59 (`:341-346`, `:499-520`). No reaction or quoted-message column.
-- iMessage is read live from chat.db (`apps/server/src/sources/imessage.ts:111-121`): attachments, `item_type = 0`. There is no tapback (`associated_message_*`), reply thread (`thread_originator`) or read state (`is_read`, `date_read`).
+- The bridge copy only reads `m.room.message` and `m.room.redaction` (`apps/server/src/sources/bridges/bridged.ts:293`). Edits are kept as new versions (`:378-379`). **`m.reaction` is never copied, and the `m.in_reply_to` target is not stored.**
+- WhatsApp (`apps/server/src/sources/whatsapp/whatsapp.ts:559-570`): `messages(id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt)` and `phone_calls(details)`. Calls are type 59 (`:341-346`, `:499-520`). No reaction or quoted-message column.
+- iMessage is read live from chat.db (`apps/server/src/sources/imessage/imessage.ts:111-121`): attachments, `item_type = 0`. There is no tapback (`associated_message_*`), reply thread (`thread_originator`) or read state (`is_read`, `date_read`).
 - Phone/FaceTime calls: `archive/phone.sqlite` (`docs/SCHEMA.md:56`).
 - In-memory message shape, `SourceEvent` (`apps/server/src/records/source.ts:50-99`): `at, chat, chatName, deleted, files, fromMe, id, phoneCall{seconds, video, until, answeredElsewhere}, sender, text`. **It has no unread, reactions, replyTo, edited flag or participants list.**
 
@@ -334,18 +334,18 @@ The phone has nothing it could use to list chats. `read_chats` is a reader for a
 - `fetch("msg:<source>|<id>")` reads one message (`mcp.ts:273`).
 - `read_person_pictures` (`apps/server/src/host/http/mcp-people.ts:34-44`, `hisOnly`): up to 64 picture ids → 216 px base64 JPEGs.
   - Ids come from `party.picture.id`, carried in `read_matters`, `read_matter`, `read_inbox` and `read_people_and_organizations`.
-  - Storage: `apps/server/src/memory/party.ts:10-15` (`PERSON_PICTURES`, index json). Each source supplies them per handle through `Descriptor.pictures` (`apps/server/src/sources/contract.ts:127-130`, `:189`).
+  - Storage: `apps/server/src/memory/party.ts:10-15` (`PERSON_PICTURES`, index json). Each source supplies them per handle through `Descriptor.pictures` (`apps/server/src/sources/shared/contract.ts:127-130`, `:189`).
   - **Pictures are per person, not per chat. There is no group or room avatar.**
-- Phone side: `apps/voice/apps/ios/Kit/Sources/LifeConnector/LifeAPI.swift:64-106` wraps `read_thread`, `read_inbox`, `fetch`, `read_person_pictures`, `read_people…`, `answer_decision`, `ask_main_session`, `uploadFile` and `readFile`. **It has no `read_chats` wrapper and no chat model.** Images are cached in `PictureCache.swift`.
+- Phone side: `apps/ios/Kit/Sources/LifeConnector/LifeAPI.swift:64-106` wraps `read_thread`, `read_inbox`, `fetch`, `read_person_pictures`, `read_people…`, `answer_decision`, `ask_main_session`, `uploadFile` and `readFile`. **It has no `read_chats` wrapper and no chat model.** Images are cached in `PictureCache.swift`.
 
 **Per-chat capabilities and sends**
-- `SendPath` (`apps/server/src/sources/contract.ts:88-117`): `takes(chat)` → `ChatTakes{file, mentions, reaction, reply}` (`:80-85`), plus `people(chat)`, `unsend`, `unsendLine` and `opens`.
-- Capabilities come from the bridge's room features (`apps/server/src/sources/chat-takes.ts`). **There is no edit operation.**
+- `SendPath` (`apps/server/src/sources/shared/contract.ts:88-117`): `takes(chat)` → `ChatTakes{file, mentions, reaction, reply}` (`:80-85`), plus `people(chat)`, `unsend`, `unsendLine` and `opens`.
+- Capabilities come from the bridge's room features (`apps/server/src/sources/shared/chat-takes.ts`). **There is no edit operation.**
 
 **Realtime**
 - `events/poll` with `message.received` can be held up to `MAX_POLL_WAIT_MS = 50_000` (`apps/server/src/host/events.ts:509-518`; test `apps/server/src/host/http/mcp-held-poll.test.ts:9`). Each event is facts only: `{at, chat, chatName, id, person, source}` (`events.ts:229-240`).
 - Push (`apps/server/src/core/push.ts:26-45`): ids only. The kinds are decision, calendar, thread, voice and `decisions.removed`. There is no `message.*` push.
-- No SSE or websocket. The phone refreshes `read_thread` and the design catalog with versioned `ifNot` reads (`apps/voice/apps/ios/Life/Life/LifeStore.swift:445-470`).
+- No SSE or websocket. The phone refreshes `read_thread` and the design catalog with versioned `ifNot` reads (`apps/ios/Life/Life/LifeStore.swift:445-470`).
 
 **Files**
 - `/files` (`apps/server/src/host/http/ask-files-routes.ts`) downloads only Ask files that his thread still shows. **There is no route that serves a chat message's attachment bytes to the phone.** `fetch("file:…")` returns Life's text reading of a file, not the file.
@@ -355,7 +355,7 @@ The phone has nothing it could use to list chats. `read_chats` is a reader for a
 1. **No list of threads.** Nothing returns all chats sorted by latest with source, name, last message preview, participants and an avatar. It needs a new `hisOnly` read: per source, latest message per chat, which means a per-chat query or a new `at` index on archive tables. Adding that index or table needs the owner's OK (`.claude/rules/sources.md`: "a new table only with the owner's OK"; reads must bound `m.at`).
 2. **No structured thread read.** `read_chats` returns text lines. The phone needs JSON per message: id, sender party, fromMe, at, text, files, deleted, edited, call.
 3. **Unread or read state is not stored for any source.**
-4. **Reactions are not stored for any source**: Matrix drops `m.reaction`, WhatsApp has no column, iMessage tapbacks are unhandled. Reply targets (quote/reply) are not stored either. Sending reactions and replies already works (`apps/server/src/sources/matrix-content.ts:145-171`). iMessage cannot send them (`acts-and-sends.md`: "no reply, reaction or mention").
+4. **Reactions are not stored for any source**: Matrix drops `m.reaction`, WhatsApp has no column, iMessage tapbacks are unhandled. Reply targets (quote/reply) are not stored either. Sending reactions and replies already works (`apps/server/src/sources/matrix/matrix-content.ts:145-171`). iMessage cannot send them (`acts-and-sends.md`: "no reply, reaction or mention").
 5. **Group chat avatars do not exist**, and pictures are delivered only through party ids.
 6. **Attachment bytes and thumbnails cannot reach the phone.**
 7. **No message push and no streamed list updates.** Only the held poll exists, and it carries ids and facts with no text.
@@ -373,11 +373,11 @@ The phone has nothing it could use to list chats. `read_chats` is a reader for a
 ## ios-ui
 ## iPhone app UI scoping for a Chats tab (ios-ui area, read-only)
 
-Paths below are relative to `apps/voice/apps/ios/Life/` unless they start from the repo root.
+Paths below are relative to `apps/ios/Life/` unless they start from the repo root.
 
 ### 1. App structure and navigation
 
-- **No tab infrastructure exists.** The only match for `TabView`, `.tabItem` or `Tab(` under `apps/voice/apps/ios` is an `NSTextTab` in `DesignSystem/LifeWords.swift:257`.
+- **No tab infrastructure exists.** The only match for `TabView`, `.tabItem` or `Tab(` under `apps/ios` is an `NSTextTab` in `DesignSystem/LifeWords.swift:257`.
 - **The root is one `NavigationStack` with `ThreadView` at its base.** See `RootView.swift:85-110`:
   - The stack's path is `door.overlayPath`.
   - Top controls sit in `.safeAreaBar(edge: .top)` (`:93`); the one `AskField` sits in `.safeAreaBar(edge: .bottom)` (`:94`).
@@ -388,7 +388,7 @@ Paths below are relative to `apps/voice/apps/ios/Life/` unless they start from t
   - Modals: `.settings`, `.pendant`, `.confirm`, `.filesPicker`, `.photos`, `.camera`, `.quickLook`, `.pairOtherOptions`.
   - A chat-thread page would be a new pushed case here (`isOverlay`, `:56-61`).
 - **A test enforces that boundary.** `scripts/thread-covers.test.ts:6-60` fails if any file other than `OutsideThread.swift` presents anything. It also fails on extra layers (`.overlay`, `.safeAreaInset`, `.safeAreaBar`) in `RootView.swift` or `Thread/ThreadView.swift`, and on any `ThreadView` scroll content that isn't the turn list or the opening screen. Every enum case also needs a live `.open(.case` caller.
-- **Composer ownership is a closed enum.** `ComposerOwner` (`Field/AskField.swift:18-58`) has the cases `thread / ask / settled / matter / profile / naming`. A chat thread would need a new case, and the field's routing assumes the target is always Life (`LifeThread.tell`, per `apps/voice/apps/ios/AGENTS.md`).
+- **Composer ownership is a closed enum.** `ComposerOwner` (`Field/AskField.swift:18-58`) has the cases `thread / ask / settled / matter / profile / naming`. A chat thread would need a new case, and the field's routing assumes the target is always Life (`LifeThread.tell`, per `apps/ios/AGENTS.md`).
 - **Deep links are `life://open?ref=` and `life://open?screen=`.** `ScreenLink` has `thread / pendant / voices / settings` (`Kit/Sources/Incidents/LinkAction.swift:12-40`). There is no chat or conversation link, and the scheme `life` is registered in `Info.plist:30-33`.
 - **The phone calls only 11 connector tools:** `ask_main_session`, `change_setting`, `fetch`, `read_appointments`, `read_design_catalog`, `read_inbox`, `read_integrations`, `read_matter`, `read_people_and_organizations`, `read_person_pictures`, `read_thread` (from the `call("…")` sites in `Kit/Sources/LifeConnector`). There is no `read_chats` client, and no list of chats or messages anywhere in Kit.
 
@@ -437,7 +437,7 @@ Paths below are relative to `apps/voice/apps/ios/Life/` unless they start from t
 
    So "edit as is" that really sends would have to become an `answer_decision edit` plus a send on the same card. Free send, edit, unsend and delete each need his explicit ruling and `SECURITY.md` / `docs/tasks.md` updates. This touches the strict paths named in `AGENTS.md`.
 7. **The overlay boundary is test-enforced** (`scripts/thread-covers.test.ts`): a chat page must be an `OutsideThread` case presented from `OutsideThread.swift`. A tab container above the `NavigationStack` in `RootView.swift` would change "the views that hold the thread" and needs that test updated deliberately.
-8. **The persistent field is one context-aware `AskField` that returns to the main chat** (`philosophy.md:558`, `SKILL.md`). A composer that sends to a third party is a second mode of that one field (`ComposerOwner`) or a new field. The AGENTS rule is "the app's one text input… no screen draws a `TextField` of its own" (`apps/voice/apps/ios/AGENTS.md`).
+8. **The persistent field is one context-aware `AskField` that returns to the main chat** (`philosophy.md:558`, `SKILL.md`). A composer that sends to a third party is a second mode of that one field (`ComposerOwner`) or a new field. The AGENTS rule is "the app's one text input… no screen draws a `TextField` of its own" (`apps/ios/AGENTS.md`).
 9. **The opening screen** (Welcome, three parts, ≤3 rows; `SKILL.md`; `philosophy.md:545`) stays the thread's home. A second root changes what "launch / back after 5 min" opens.
 10. **Every new component must be registered and is measured:**
     - Listed in `docs/design/not-designed-yet.json`, which `apps/design/src/component-overview.test.tsx` checks.
@@ -463,7 +463,7 @@ Paths below are relative to `apps/voice/apps/ios/Life/` unless they start from t
   - No agent wakes while he holds the matter or his mode on it is `out`.
   - An agent may decide not to ask a card.
 - **On demand.** Ask Life can produce a draft card when he says something like "Tell Ben…" (`docs/design/philosophy.md:300-304`).
-- **Quick edits.** These are agent-written `edits` chips: up to 3 labels of at most 30 characters each, such as "More concise" or "Warmer" (`decision-request.ts:93`). They are drawn by `EditChips` (`apps/voice/apps/ios/Life/DesignSystem/AskComponents.swift:127`) and only exist on a draft card.
+- **Quick edits.** These are agent-written `edits` chips: up to 3 labels of at most 30 characters each, such as "More concise" or "Warmer" (`decision-request.ts:93`). They are drawn by `EditChips` (`apps/ios/Life/DesignSystem/AskComponents.swift:127`) and only exist on a draft card.
 - **Quick reply suggestions** (several ready replies to pick from): nothing like this exists anywhere (searched for quickReply, smart reply, suggested reply).
 - **Related paths that do exist:**
   - His hand edit of a draft: `editDraftByHand`, `apps/server/src/memory/hand-edit.ts`.
@@ -475,7 +475,7 @@ Paths below are relative to `apps/voice/apps/ios/Life/` unless they start from t
 **Partly, by deriving it.**
 - The server allows at most one open draft per chat. A chat is keyed `${channel} ${chat}` (`apps/server/src/memory/draft-contest.ts:60-71`), and `heldChatOf` (`:114`) enforces the one-per-chat rule.
 - The phone already receives each open decision with:
-  - `draft.channel` (`apps/voice/apps/ios/Kit/Sources/LifeConnector/Models/Decision.swift:172`)
+  - `draft.channel` (`apps/ios/Kit/Sources/LifeConnector/Models/Decision.swift:172`)
   - `networkIdentity.chat` (`Decision.swift:196-214`, `:346`)
 - So the phone could filter its inbox decisions by channel and chat today.
 
@@ -495,7 +495,7 @@ Paths below are relative to `apps/voice/apps/ios/Life/` unless they start from t
 5. **The design rules collide** (see section 5).
 
 ### 4. Translation today
-- **Incoming messages.** On the phone only, through Apple's on-device Translation: `LineTranslation` (`apps/voice/apps/ios/Life/DesignSystem/DraftBlock.swift:434-470`).
+- **Incoming messages.** On the phone only, through Apple's on-device Translation: `LineTranslation` (`apps/ios/Life/DesignSystem/DraftBlock.swift:434-470`).
   - It is hard-coded to English as the target.
   - It only shows when the phone is at least 80% sure of the language, the language is not one of the phone's languages, and the language pack is already installed.
   - It is used only inside a draft's chat strip (`DraftBlock.swift:143`) and a guessed person's message (`CardBlocks.swift:78`).
@@ -525,8 +525,8 @@ Notifications and deep links for the Chats tab (read-only scoping)
 **1. How Life notifies the phone today**
 
 - **One schema, ids only.** `apps/server/src/core/push.ts:28-45` defines the push union. The kinds are `decision.new`, `calendar.added`, `thread.heard`, `thread.answered`, `thread.failed`, `voice.waiting`, `decisions.removed` (background) and `voice.ready` (background). Each push carries only a 16-hex `pushId` (`core/push.ts:9`) and a level (`passive`, `active`, `time-sensitive`, at `:12`). It never carries a word, name, ref or count.
-- **Path.** `notifyPhone` (`apps/server/src/sources/voice-server/voice-server-push.ts:7`) does `POST /notifications` to the voice server. From there it goes to APNs (`apps/voice/apps/server/src/apns.ts`, `apns-request.ts`), or through the relay `life-push.fly.dev` (`push-relay.ts`) when the install has no APNs key.
-- **Alert words are fixed per kind** in `apns-request.ts:175-202`, for example "Life needs your answer". The phone then rewrites the text from the connector in `apps/voice/apps/ios/NotificationService/NotificationService.swift` (categories at lines 52 and 146). The rich expanded UI is in `NotificationContent/NotificationViewController.swift` and `NotificationCardView.swift`.
+- **Path.** `notifyPhone` (`apps/server/src/sources/voice-server/voice-server-push.ts:7`) does `POST /notifications` to the voice server. From there it goes to APNs (`apps/voice-server/src/apns.ts`, `apns-request.ts`), or through the relay `life-push.fly.dev` (`push-relay.ts`) when the install has no APNs key.
+- **Alert words are fixed per kind** in `apns-request.ts:175-202`, for example "Life needs your answer". The phone then rewrites the text from the connector in `apps/ios/NotificationService/NotificationService.swift` (categories at lines 52 and 146). The rich expanded UI is in `NotificationContent/NotificationViewController.swift` and `NotificationCardView.swift`.
 - **There are only 5 callers**, and none of them is about an incoming chat message:
   - `host/decision-push.ts:149` and `:184`: cards. This is the only push for cards.
   - `host/appointments-calendar.ts:255`
@@ -559,17 +559,17 @@ Notifications and deep links for the Chats tab (read-only scoping)
 
 **4. Opening a chat in its native app**
 
-- **One hook per source:** `chatLinkOf` (`sources/contract.ts:145-146`), for 1:1 chats only. It is used by:
-  - WhatsApp: `https://wa.me/<digits>`, phone handles only, none for `@lid` (`sources/whatsapp.ts:192-196`)
-  - iMessage: `sms:<handle>` (`sources/imessage.ts:93-97`)
-  - Telegram: `https://t.me/<username>` (`sources/networks.ts:121-124`); a numeric id opens nothing
+- **One hook per source:** `chatLinkOf` (`sources/shared/contract.ts:145-146`), for 1:1 chats only. It is used by:
+  - WhatsApp: `https://wa.me/<digits>`, phone handles only, none for `@lid` (`sources/whatsapp/whatsapp.ts:192-196`)
+  - iMessage: `sms:<handle>` (`sources/imessage/imessage.ts:93-97`)
+  - Telegram: `https://t.me/<username>` (`sources/shared/networks.ts:121-124`); a numeric id opens nothing
   - Mail: `mailto:` (`memory/sources.ts:251`, `:286`)
   - Calls: `tel:` (`memory/reach.ts:37-40`)
 - **Where it surfaces:**
   - `reach[].accounts[].open {lands: chat|call, url}` (`memory/reach.ts:14`, `:132-146`), shown by `Life/Profile/ProfileView.swift:112-120`.
   - `networkIdentity.openUrl` on a card's draft (`memory/network-identity.ts:38`), shown by `Life/DesignSystem/DraftBlock.swift:283-313`.
 - **Gaps:**
-  - Instagram, Messenger, LINE and LinkedIn (`sources/networks.ts:67, 87, 107, 155`) have no `chatLinkOf`.
+  - Instagram, Messenger, LINE and LinkedIn (`sources/shared/networks.ts:67, 87, 107, 155`) have no `chatLinkOf`.
   - Groups have no link on any network.
   - Gmail has no `message://` or `googlegmail://` link to a thread.
   - Every link is per handle, never per chat id, so "open this exact thread natively" is missing.
@@ -623,7 +623,7 @@ No earlier plan, design or open issue proposes a Chats tab, an all-chats inbox, 
   - It has a `translation` field (lines 56-57: "Plain translation of `text` into the owner's memory language ... shown beneath the draft, never sent"), validated at 142-143 and rendered at 166.
   - Only draft-to-owner translation exists. There is no translation of incoming messages, and no "write in his language, send in theirs".
 - **Chat strip** (`DraftBlock`):
-  - The iOS view is `apps/voice/apps/ios/Life/DesignSystem/DraftBlock.swift`. It draws the translation at lines 64-71.
+  - The iOS view is `apps/ios/Life/DesignSystem/DraftBlock.swift`. It draws the translation at lines 64-71.
   - Its spec is the glossary "chat strip" entry (`docs/glossary.md:340`) and the 28 Nov rules at `philosophy.md:244-263`: app look, every capability of the app's grid (reply, mention, reaction, file), branded head, dashed draft, quick edits (shorter, warmer, other words) with no Undo.
   - The library-vs-app audit (`docs/design/2026-11-30-library-vs-app.md:45`, `:78`) lists what the Swift and HTML versions each cover: quoted message, reactions, mentions, typed files.
 - **Capability source:** "What a chat takes comes from its bridge's room features (`com.beeper.room_features`), never a table of Life's" (`acts-and-sends.md:70-71`). This is the platform capability grid the feature needs.

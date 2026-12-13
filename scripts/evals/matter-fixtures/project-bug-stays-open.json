@@ -1,0 +1,89 @@
+{
+  "id": "project-bug-stays-open",
+  "name": "A bug he found in a project he is building stays open on an unrelated later project message",
+  "now": "2026-12-02T10:00:00Z",
+  "batches": [
+    [
+      {
+        "at": "2026-12-02T09:30:00Z",
+        "channel": "whatsapp",
+        "people": ["person:sam-test"],
+        "text": "09:30 Sam: pushed the new onboarding screens to the booking app beta, have a look when you can",
+        "ref": "msg:whatsapp|team-update"
+      }
+    ]
+  ],
+  "initialMatters": [
+    {
+      "areas": [],
+      "control": "life",
+      "deadline": null,
+      "delivery": "offer",
+      "evidence": "strong",
+      "goal": "Fix the booking app's start-job action that fails with an invalid key error",
+      "id": "matter_0000000000b1",
+      "impact": "medium",
+      "lastEventAt": "2026-12-01T18:00:00.000Z",
+      "lifecycle": "open",
+      "materialChange": "none",
+      "matterKey": "step:obs_0000000000b1",
+      "nextLook": "2026-12-04T09:00:00.000Z",
+      "origin": "inferred",
+      "people": ["person:sam-test"],
+      "policyHash": "0000000000000000",
+      "primary": {
+        "at": "2026-12-01T17:40:00.000Z",
+        "channel": "voice",
+        "quote": "the start job button says the key is invalid, that has to be fixed",
+        "ref": "unit:voice-0000b1"
+      },
+      "projects": ["booking-app"],
+      "revision": 1,
+      "sources": [
+        {
+          "at": "2026-12-01T17:40:00.000Z",
+          "channel": "voice",
+          "quote": "the start job button says the key is invalid, that has to be fixed",
+          "ref": "unit:voice-0000b1"
+        }
+      ],
+      "splitInto": [],
+      "steps": [
+        {
+          "id": "mev_000000000001",
+          "kind": "to_do",
+          "owes": "owner",
+          "refs": [
+            {
+              "at": "2026-12-01T18:00:00.000Z",
+              "ref": "obs_0000000000b1"
+            }
+          ],
+          "text": "Fix the booking app's start-job action that fails with an invalid key error"
+        }
+      ],
+      "title": "Fix the start-job key error",
+      "unknowns": []
+    }
+  ],
+  "expectedClosures": [],
+  "readers": {
+    "appointments": [],
+    "payments": [],
+    "search": {},
+    "units": {},
+    "projects": [
+      {
+        "area": "work",
+        "chats": [],
+        "deadlines": [],
+        "id": "booking-app",
+        "name": "Booking app",
+        "people": [],
+        "repos": [],
+        "schemaVersion": 1,
+        "status": "active"
+      }
+    ]
+  }
+}

@@ -1,24 +1,27 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
-import { applyInstruction } from "../../../memory/apply-instruction";
-import { isGone } from "../../../memory/deletions";
-import { INSTRUCTIONS, instructionsNow } from "../../../memory/instructions";
-import { applyUpsert } from "../../../memory/matters/matter-state";
-import { readMattersNow } from "../../../memory/matters/matter-store";
 import {
-  CORRECTIONS,
   deletionsNow,
-  MATTER_LOG,
   readCorrections,
-} from "../../../memory/memory-files";
-import { MatterUpsert } from "../../../records/matter-version";
+} from "../../../memory/corrections/corrections";
+import { isGone } from "../../../memory/corrections/deletions";
+import { applyInstruction } from "../../../memory/ledger/apply-instruction";
+import {
+  INSTRUCTIONS,
+  instructionsNow,
+} from "../../../memory/ledger/instructions";
+import { matterOpsOf } from "../../../memory/matters/matter-catch";
+import { readUnmergedMatters } from "../../../memory/matters/matter-index-reads";
+import { CORRECTIONS, MATTER_LOG } from "../../../memory/store/memory-paths";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
-import { seedMatters } from "../../../test-data/test-matters";
+import type { MatterSeed } from "../../../test-data/test-matters";
+import { seedMatterEvents } from "../../../test-data/test-matters";
 import { isOwnerWriteOf } from "../../cli";
-import { instructionsCommand } from "../../instructions-command";
+import { runCommander } from "../../commands/cli-output";
+import { buildInstructionsCommand } from "../../commands/instructions-command";
 
-// His instructions through the connector (`read_instructions`, `record_instruction`) and the terminal
+// His instructions through the connector (`read_instructions`, `apply_owner_instruction`) and the terminal
 // (`bun life instructions`). Made-up people and words; scopes no open matter falls under, so no model is asked.
 
 afterEach(() => {
@@ -28,28 +31,18 @@ afterEach(() => {
 });
 
 /** An open matter of `title`, as the observer would write it. */
-function matterOf(title: string) {
-  const r = applyUpsert(
-    undefined,
-    MatterUpsert.parse({
-      evidence: "strong",
-      goal: `${title} is done`,
-      impact: "low",
-      matterKey: "m-1",
-      people: [],
-      sources: [{ at: "2026-12-01T08:00:00Z", sourceRef: "msg:mail|m1" }],
-      steps: [{ kind: "to_do", ref: "obs_000000000001" }],
-      title,
-    }),
-    { at: "2026-12-01T09:00:00Z", policyHash: "abcdef0123456789" }
-  );
-  if (!r.ok) {
-    throw new Error("expected a matter");
-  }
-  return r.matter;
-}
+const matterOf = (title: string): MatterSeed => ({
+  at: "2026-12-01T09:00:00Z",
+  goal: `${title} is done`,
+  id: "matter_000000001001",
+  impact: "low",
+  matterKey: "m-1",
+  primary: { at: "2026-12-01T08:00:00Z", ref: "msg:mail|m1" },
+  steps: [{ kind: "to_do", ref: "obs_000000000001" }],
+  title,
+});
 
-const his = () => token({ agent: undefined, client_id: "phone" });
+const his = () => token({ agent: undefined, client_id: "phone", phone: true });
 const call = async (bearer: string, name: string, args: object) => {
   const { json } = await rpc(bearer, "tools/call", { arguments: args, name });
   const text: string = json.result.content[0].text;
@@ -63,7 +56,7 @@ async function cli(...args: string[]) {
   const out = spyOn(console, "log").mockImplementation(() => undefined);
   const err = spyOn(console, "error").mockImplementation(() => undefined);
   try {
-    const code = await instructionsCommand(args);
+    const code = await runCommander(buildInstructionsCommand, args);
     const printed = out.mock.calls.map((c) => String(c[0])).join("\n");
     return { code, json: printed ? JSON.parse(printed) : undefined };
   } finally {
@@ -73,7 +66,7 @@ async function cli(...args: string[]) {
 }
 
 test("his tap records a line through the connector, an agent's token is refused, and the read groups and labels it", async () => {
-  const tapped = await call(await his(), "record_instruction", {
+  const tapped = await call(await his(), "apply_owner_instruction", {
     effect: "interrupt",
     said: "Test Ana: interrupt me",
     scope: "person:test-ana",
@@ -81,13 +74,13 @@ test("his tap records a line through the connector, an agent's token is refused,
     via: "tap",
   });
   expect(tapped.isError).toBe(false);
-  const refused = await call(await token(), "record_instruction", {
+  const refused = await call(await token(), "apply_owner_instruction", {
     said: "x",
     scope: "all",
     text: "x",
   });
   expect(refused.isError).toBe(true);
-  await call(await his(), "record_instruction", {
+  await call(await his(), "apply_owner_instruction", {
     effect: "quiet",
     said: "Keep quiet this week",
     scope: "all",
@@ -100,7 +93,7 @@ test("his tap records a line through the connector, an agent's token is refused,
       g.lines.map((l) => l.label),
     ])
   ).toEqual([
-    ["Everything", ["Keep quiet"]],
+    ["Everything", ["Limit interruptions"]],
     ["People and organizations", ["Interrupt me"]],
   ]);
   const [person] = groups[1].lines;
@@ -132,7 +125,7 @@ test("the read lists his two defaults on Everything; a pick replaces the line, t
     ["mode", null, ["Handle it"]],
     ["loudness", null, ["Normal"]],
   ]);
-  await call(await his(), "record_instruction", {
+  await call(await his(), "apply_owner_instruction", {
     effect: "quiet",
     said: "Keep quiet",
     scope: "all",
@@ -154,6 +147,7 @@ test("the read lists his two defaults on Everything; a pick replaces the line, t
       via: "tap",
     },
     {
+      ...matterOpsOf(),
       match: () => {
         asked += 1;
         return Promise.resolve([]);
@@ -209,13 +203,20 @@ test("a later narrower line overrides a broader one for its scope, and History k
     scope: "person:test-ana",
   });
   const withHistory = await read({ history: true });
-  // The phone's Instructions page decodes this (Kit's `InstructionsView`).
-  expectWire("read_instructions", withHistory, true);
+  // The phone's Instructions page decodes this (Kit's `InstructionsView`); its version digests ids made now, so it is pinned.
+  expectWire(
+    "read_instructions",
+    { ...withHistory, version: "0123456789abcdef" },
+    true
+  );
   const { history } = withHistory;
   expect(history.map((l: { id: string }) => l.id)).toEqual([ana.json.line.id]);
   expect(history[0].replacedBy).toBe(replaced.json.line.id);
   // End: neither holds, both in History.
   await cli("end", replaced.json.line.id, "--said", "Stop that");
+  expect(
+    (await read({ history: true, limit: 1, cursor: "1" })).history
+  ).toStrictEqual((await read({ history: true })).history.slice(1, 2));
   expect(instructionsNow().map((i) => i.scope)).toEqual(["all"]);
   expect((await cli("add", "--scope", "all")).code).toBe(2);
   // His later `direct` on Test Ana reads as a grant there (`effectOf`): his `quiet` on all is overridden for her.
@@ -235,7 +236,7 @@ test("a later narrower line overrides a broader one for its scope, and History k
     { name: "Test Ana", scope: "person:test-ana" },
   ]);
   await cli("end", direct.json.line.id, "--said", "Stop that");
-  // The verb comes first, where the desk's refusal and the send guard read it: flags before it write nothing.
+  // The verb comes first, where the agent service's refusal and the send guard read it: flags before it write nothing.
   expect(
     (await cli("--said", "x", "--scope", "all", "--text", "x", "add")).code
   ).toBe(2);
@@ -279,11 +280,17 @@ test("case instruction-delete-by-ref: an instruction is deleted by its id, a pre
     refs: [id],
     said: "Delete that one",
   });
+  // `confirm` is a digest of the made-now id: fixed here so the fixture compares.
+  expectWire(
+    "delete_from_memory",
+    { ...JSON.parse(again.text), confirm: "0123456789abcdef" },
+    true
+  );
   expect(JSON.parse(again.text).refs[0].kind).toBe("instruction");
 });
 
 test("case instruction-delete-by-ref: deleting a rule leaves the matters it closed closed, and its suppress lines stand together", async () => {
-  seedMatters([matterOf("Order tea from the supplier")]);
+  seedMatterEvents([matterOf("Order tea from the supplier")]);
   const rule = await applyInstruction(
     {
       effect: "suppress",
@@ -291,14 +298,17 @@ test("case instruction-delete-by-ref: deleting a rule leaves the matters it clos
       scope: "all",
       text: "Supplier orders",
     },
-    { match: (_r, live) => Promise.resolve([...live]) }
+    { ...matterOpsOf(), match: (_r, live) => Promise.resolve([...live]) }
   );
-  await applyInstruction({
-    effect: "suppress",
-    said: "Ignore the gym",
-    scope: "all",
-    text: "The gym",
-  });
+  await applyInstruction(
+    {
+      effect: "suppress",
+      said: "Ignore the gym",
+      scope: "all",
+      text: "The gym",
+    },
+    matterOpsOf()
+  );
   const { groups } = await read();
   expect(groups[0].lines.map((l: { deciding: boolean }) => l.deciding)).toEqual(
     [true, true]
@@ -322,12 +332,12 @@ test("case instruction-delete-by-ref: deleting a rule leaves the matters it clos
     [rule.line.id],
   ]);
   expect(
-    readMattersNow().find((m) => m.title === "Order tea from the supplier")
-      ?.state
-  ).toBe("dismissed");
+    readUnmergedMatters().find((m) => m.title === "Order tea from the supplier")
+      ?.closed?.ending
+  ).toBe("dropped");
 });
 
-test("the terminal's owner writes are refused under the desk, its reads are not", () => {
+test("the terminal's owner writes are refused under the agent service, its reads are not", () => {
   expect(isOwnerWriteOf("ask")).toBe(true);
   expect(
     ["add", "replace", "end", "delete"].every((v) =>
@@ -336,4 +346,72 @@ test("the terminal's owner writes are refused under the desk, its reads are not"
   ).toBe(true);
   expect(isOwnerWriteOf("instructions", "list")).toBe(false);
   expect(isOwnerWriteOf("memory", "search")).toBe(false);
+});
+
+test("instruction-until-now: until 'now' stamps Life's clock, stores an ISO instant, skips rule matching, and ends the instruction immediately", async () => {
+  const added = await call(await his(), "apply_owner_instruction", {
+    effect: "quiet",
+    said: "Keep quiet",
+    scope: "all",
+    text: "Keep quiet",
+    via: "tap",
+  });
+  expectWire("apply_owner_instruction", JSON.parse(added.text), true);
+  const liveId = JSON.parse(added.text).line.id as string;
+  let asked = 0;
+  const ended = await applyInstruction(
+    {
+      effect: "quiet",
+      replaces: liveId,
+      said: "Normal",
+      scope: "all",
+      text: "Normal",
+      until: "now",
+      via: "tap",
+    },
+    {
+      ...matterOpsOf(),
+      match: () => {
+        asked += 1;
+        return Promise.resolve([]);
+      },
+    }
+  );
+  expect(ended.line.until).toBe(ended.line.at);
+  expect(ended.line.until).not.toBe("now");
+  expect(asked).toBe(0);
+  expect(instructionsNow()).toEqual([]);
+  // Also accepted directly over the connector's `apply_owner_instruction`.
+  const viaConnector = await call(await his(), "apply_owner_instruction", {
+    effect: "quiet",
+    said: "Stop quiet",
+    scope: "all",
+    text: "Stop quiet",
+    until: "now",
+  });
+  expect(viaConnector.isError).toBe(false);
+  const connectorLine = JSON.parse(viaConnector.text).line;
+  expect(connectorLine.until).toBe(connectorLine.at);
+  expect(instructionsNow()).toEqual([]);
+});
+
+test("instruction-tap-requires-phone: an external owner token cannot claim a screen tap", async () => {
+  const external = await token({ agent: undefined, client_id: "external" });
+  const request = {
+    effect: "quiet",
+    said: "Keep quiet",
+    scope: "all",
+    text: "Keep quiet",
+    via: "tap",
+  };
+  expect(
+    await call(external, "apply_owner_instruction", request)
+  ).toMatchObject({
+    isError: true,
+    text: expect.stringContaining("only his phone"),
+  });
+  expect(instructionsNow().length).toBe(0);
+  expect(
+    (await call(await his(), "apply_owner_instruction", request)).isError
+  ).toBe(false);
 });

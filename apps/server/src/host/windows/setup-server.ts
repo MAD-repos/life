@@ -8,12 +8,21 @@ import tokensCss from "../../../../../assets/brand/tokens.css" with {
 import dmSans from "../../../../../assets/fonts/DMSans.ttf" with {
   type: "file",
 };
-import { readSettings, rereadSettings } from "../../core/settings";
-import { appAnswer } from "../app-answer";
-import { connectorOrigin, phonePairProblemOf, text } from "../http/http";
-import { keyRefusal, localKey } from "../http/local-key";
-import { integrationsNow } from "../integrations";
-import { openInBrowser, runHelper, type SetupRunner } from "./children";
+import { settings } from "../../core/settings";
+
+import {
+  connectorOrigin,
+  phonePairProblemOf,
+  text,
+} from "../connector/connector-http";
+import { keyRefusal, localKey } from "../connector/local-key";
+import { integrationsNow } from "../integrations/integrations";
+import { SETUP_SETTINGS } from "../settings/setup-settings";
+import { ENGINE_CHOICES } from "../setup/init";
+import { parseSetupLanguages } from "../setup/setup-languages";
+import { appAnswer, setupCatalogOf } from "../status/app-answer";
+import type { SetupRunner } from "./children";
+import { openInBrowser, runHelper, setupPageUrlOf } from "./children";
 import setupHtml from "./setup/index.html" with { type: "file" };
 import setupCss from "./setup/setup.css" with { type: "file" };
 import setupJs from "./setup/setup.js" with { type: "file" };
@@ -50,16 +59,19 @@ const STATIC: Record<string, { file: string; type: string }> = {
 
 /** The brand's tokens, as the page reads them: the one source of its colours, less the Google Fonts import (the font is
  * served here instead: no request leaves the PC for the page). */
-const TOKENS = readFileSync(tokensCss, "utf8").replace(/^@import .*$/m, "");
+const TOKENS = readFileSync(tokensCss, "utf8").replace(/^@import .*$/mu, "");
 
 /** Life's L, in the page's own colour: the page inlines it (`currentColor`), so the mark is cream on black. */
 const MARK = readFileSync(mark, "utf8").replace(
-  /fill="[^"]*"/,
+  /fill="[^"]*"/u,
   'fill="currentColor"'
 );
 
+/** The setup catalog as the page imports it (`setup/setup-catalog.js` names it for Bun): the page can't reach `core/`. */
+const CATALOG_JS = `export default ${JSON.stringify(setupCatalogOf())};\n`;
+
 /** The page's server: its address (with the key in its fragment), opening it at a step, and its stop. */
-export interface SetupServer {
+interface SetupServer {
   /** Closes the server: the supervisor quitting. */
   close: () => void;
   /** Setup's page, its key in the fragment, and at `step` when the page should start on one. */
@@ -76,27 +88,25 @@ const INIT_FLAGS = new Set([
   "--name",
   "--phone",
 ]);
-/** What `init --engine` offers (`ENGINE_CHOICES`): memory on one engine, or memory on one and the desk on the other. */
-const ENGINES = ["both", "claude", "openrouter"];
+/** What `init --engine` offers (`ENGINE_CHOICES`): memory on one engine, or memory on one and the agent service on the other. */
+const ENGINES: readonly string[] = ENGINE_CHOICES;
 
 /** Setup's commands that take no argument, and those whose words are the whole command. */
 const NO_ARGUMENT_COMMANDS = new Set(["computer"]);
 const WHOLE_COMMANDS = new Set([
-  "ai both",
-  "ai claude",
-  "ai openrouter",
+  ...ENGINES.map((engine) => `ai ${engine}`),
   "backup folders",
   "pair --link",
+  "sign-in codex",
   "sign-in claude",
   "sign-in claude install",
   "sign-in openrouter",
   "voice key elevenLabsKey",
-  "voice language-mode scribe",
   "voice start",
   "voice status",
 ]);
 
-/** `init`'s flags and their values, as `cli.ts` takes them: a name, an engine of the three, and the rest optional. */
+/** `init`'s flags and their values, as `cli.ts` takes them: a name, a supported engine, and the rest optional. */
 function isInit(rest: readonly string[]): boolean {
   if (rest.length === 0 || rest.length % 2 !== 0) {
     return false;
@@ -121,9 +131,6 @@ const ONE_ARG: Record<string, (arg: string) => boolean> = {
   "backup start": (arg) => !!arg,
   "connect-google": (arg) => arg.includes("@"),
 };
-
-/** The settings setup changes, each through the gate (`settings set <key> <json> --setup`). */
-const SETUP_SETTINGS = new Set(["backfillFrom", "connector.origin", "sources"]);
 
 /** `settings set <key> <json> --setup`, for a key setup changes. */
 const isSetupSetting = ([
@@ -152,6 +159,14 @@ export function isSetupCommand(args: readonly string[]): boolean {
   ) {
     return true;
   }
+  if (command === "setup-languages" && rest.length === 1) {
+    try {
+      parseSetupLanguages(rest[0] ?? "");
+      return true;
+    } catch {
+      return false;
+    }
+  }
   if (command === "init") {
     return isInit(rest);
   }
@@ -163,7 +178,7 @@ export function isSetupCommand(args: readonly string[]): boolean {
 }
 
 /** Whether a request's `Host` is this server's own address: anything else is a name that rebinds to loopback. */
-const isOwnHost = (host: string | null, port: number) =>
+const isOwnHost = (host: string | undefined, port: number) =>
   host === `127.0.0.1:${port}` || host === `localhost:${port}`;
 
 /** Whether a POST comes from the page itself: its own origin, and no other. */
@@ -171,8 +186,17 @@ const isOwnOrigin = (origin: string | null, port: number) =>
   origin === `http://127.0.0.1:${port}` ||
   origin === `http://localhost:${port}`;
 
-/** The page's own files, as they are served: the tokens without their font import, the mark in the page's colour, and
- * the rest of the bundle. Null for anything that is not one of them. */
+const INLINE_FILES: Record<string, { body: string; type: string }> = {
+  "/setup-catalog.js": {
+    body: CATALOG_JS,
+    type: "text/javascript; charset=utf-8",
+  },
+  "/tokens.css": { body: TOKENS, type: "text/css; charset=utf-8" },
+  "/life-l.svg": { body: MARK, type: "image/svg+xml" },
+};
+
+/** The page's own files, as they are served: the tokens without their font import, the mark in the page's colour, the
+ * setup catalog, and the rest of the bundle. Null for anything that is not one of them. */
 function fileOf(pathname: string): Response | null {
   const file = STATIC[pathname];
   if (file) {
@@ -180,18 +204,14 @@ function fileOf(pathname: string): Response | null {
       headers: { "content-type": file.type },
     });
   }
-  if (pathname === "/tokens.css") {
-    return new Response(TOKENS, {
-      headers: { "content-type": "text/css; charset=utf-8" },
-    });
-  }
-  if (pathname === "/life-l.svg") {
-    return new Response(MARK, {
-      headers: { "content-type": "image/svg+xml" },
+  const inline = INLINE_FILES[pathname];
+  if (inline) {
+    return new Response(inline.body, {
+      headers: { "content-type": inline.type },
     });
   }
   if (pathname === "/favicon.ico") {
-    return new Response(null, { status: 204 });
+    return new Response(undefined, { status: 204 });
   }
   return null;
 }
@@ -269,8 +289,8 @@ export function serveSetup(
   // The port the system chose, known once the listener has it: every request comes after that.
   let port = 0;
   const app = new Hono()
-    .use(async (c, next) => {
-      if (!isOwnHost(c.req.header("host") ?? null, port)) {
+    .use(async (c, next): Promise<Response | undefined> => {
+      if (!isOwnHost(c.req.header("host"), port)) {
         return text("not this address", 421);
       }
       const file = fileOf(c.req.path);
@@ -282,20 +302,18 @@ export function serveSetup(
         return refused;
       }
       await next();
+      return undefined;
     })
-    .get("/app", () => {
-      // Read fresh so newly saved settings (e.g. connector.origin) update phonePairProblem immediately.
-      rereadSettings();
-      return Response.json({
+    .get("/app", () =>
+      Response.json({
         ...appAnswer(),
         phonePairProblem: phonePairProblemOf(connectorOrigin(), {
           hasMacLink: false,
           windows: true,
         }),
-      });
-    })
-    // Read fresh: setup's `init` and `settings set` run in their own processes and write it.
-    .get("/settings", () => Response.json(readSettings()))
+      })
+    )
+    .get("/settings", () => Response.json(settings()))
     .get("/integrations", async () => Response.json(await integrationsNow()))
     .get("/qr", (c) => {
       const code = c.req.query("text") ?? "";
@@ -323,7 +341,7 @@ export function serveSetup(
   const url = `http://127.0.0.1:${port}/#${localKey()}`;
   return {
     close: () => server.stop(true),
-    open: (step) => openInBrowser(step ? `${url}&step=${step}` : url),
+    open: (step) => openInBrowser(setupPageUrlOf(url, step)),
     url,
   };
 }

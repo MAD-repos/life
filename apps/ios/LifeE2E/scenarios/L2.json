@@ -1,0 +1,34 @@
+{
+  "name": "Lab: adds",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/lab/adds.json"
+      }
+    },
+    {
+      "reads": {
+        "read_life_conversation": "e2e/lab/adds_settled.json"
+      }
+    }
+  ],
+  "answers": [
+    {
+      "ref": "dec_000000000001",
+      "options": [
+        "go"
+      ],
+      "progress": [
+        "Working"
+      ],
+      "then": "wire/life/answer_request_for_owner_added.json",
+      "advance": true
+    }
+  ],
+  "items": [
+    "dec_000000000001"
+  ]
+}

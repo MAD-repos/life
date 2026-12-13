@@ -1,272 +1,113 @@
 import { clock, daysBefore } from "../../core/clock";
-import { readAppended, readChangeStamp } from "../../core/files";
-import type { LifeIconKey } from "../../records/life-icon";
+import { readChangeStamp } from "../../core/file-stamp";
+import type { NextStep } from "../../records/matter";
 import type {
-  DirectionPin,
-  IconPin,
-  ImportantPin,
-  NextStep,
-  ProjectPin,
-} from "../../records/matter";
-import type {
-  Matter,
-  MatterSource,
-  MatterStep,
-} from "../../records/matter-version";
-import { Correction } from "../../records/observation";
+  MatterNow,
+  MatterNowStep,
+  RawRef,
+} from "../../records/matter-event";
+import { sourcesOfMatter, titleOfMatter } from "../../records/matter-event";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
-import { readHomeArrival } from "../arrival-home";
-import { matterOverridesNow } from "../instructions";
+import { deletionsNow } from "../corrections/corrections";
 import {
-  CORRECTIONS,
-  deletionsNow,
-  EPISODES,
-  EXTRACTED,
-  episodesWhere,
-  LEDGER,
-  MATTER_LOG,
-  OBSERVATIONS,
+  agentReportsRetiredOf,
+  isAgentReportSpeaker,
   observationStatusOf,
-  readBy,
-  readLedger,
-  SUPERSESSIONS,
-  UNRESOLVED,
-} from "../memory-files";
-import { peopleStampOf } from "../people-stamp";
+  outdatedBy,
+  reopenedAtOf,
+} from "../corrections/status-folds";
+import { episodesWhere, readBy } from "../episodes/read-episodes";
+import { OWNER } from "../identity/read-truth";
+import {
+  readEpisodesForUnits,
+  readStepObservations,
+} from "../index/memory-reads";
+import { matterOverridesNow } from "../ledger/instructions";
+import { readLedger } from "../ledger/read-ledger";
+import { observationsNow } from "../observations/observations-now";
 import {
   inheritEndings,
   READ_AGAIN,
   succeedsOf,
-  successorsOf,
-} from "../re-read-succession";
-import { OWNER } from "../read-truth";
-import { parseRef } from "../refs";
+} from "../observations/re-read-succession";
+import { peopleReadsOf } from "../people/people-reads";
+import { readPeopleStamp } from "../people/people-stamp";
+import type { People, Shown } from "../people/read-people";
+import { parseRef } from "../refs/refs";
 import {
-  agentReportsRetiredOf,
-  isAgentReportSpeaker,
-  outdatedBy,
-  reopenedAtOf,
-} from "../retirements";
-import { isAgentReport, isMailerHandle, UNKNOWN } from "../units";
-import { observationsNow, type People } from "../who";
-import { localDate } from "../zones";
-import { matterGateOf } from "./matter-delivery";
-import { readMatterNow } from "./matter-folds";
+  EPISODES,
+  EXTRACTED,
+  LEDGER,
+  MATTER_LOG,
+  OBSERVATIONS,
+  SUPERSESSIONS,
+  UNRESOLVED,
+} from "../store/memory-paths";
+import { localDate } from "../time/zone-store";
+import { isAgentReport, isMailerHandle, UNKNOWN } from "../units/units";
+import type { GateMatter, MatterOverrides } from "./matter-delivery";
+import { matterGateOf, withOverridesOf } from "./matter-delivery";
+import { isClosingMatter, isOpenMatter } from "./matter-events";
+import {
+  readMatterById,
+  readStepHolders,
+  readUnmergedMatters,
+  resolveMatterPeople,
+} from "./matter-index-reads";
+import type {
+  FoundMatter,
+  MatterReading,
+  MatterRecords,
+  MatterStepNow,
+} from "./matter-steps";
 import {
   episodeAt,
-  type Finder,
-  type FoundMatter,
-  isActionable,
   isOpenStep,
-  type MatterReading,
-  type MatterRecords,
-  type MatterStepNow,
-  matterFinderOf,
   matterReadingsOf,
   ownerStepsOf,
   rolesOf,
   statusOf,
 } from "./matter-steps";
-import { readMattersNow } from "./matter-store";
 
-// The one matter book (`matterBookOf`): the matter log (`readMattersNow`) read through the records as they stand
-// (`matter-steps.ts`), with his pins (`matter-direction`, `matter-important`, `matter-icon`, `matter-project`,
-// `deferred`), for every `readMatterBook` reader (the desk, decisions, situations, icons, thread views). The steps he
-// owes that no matter holds are his owner steps (`ownerStepsOf`), read beside it, never in it.
+// The one matter book (`matterBookOf`): the indexed matter log (`readUnmergedMatters`) read through the records
+// as they stand (`matter-steps.ts`), for every `readMatterBook` reader (the agent service, requests for the owner, situations, icons, thread
+// views). The steps he owes that no matter holds are his owner steps (`ownerStepsOf`), read beside it, never in it.
 
-/** A matter's goal or next step as it reads now, who said it (Life's draft or his word) and when. */
-export type ByWhom<T> = T & { at: string; by: "life" | "owner" };
-
-/** A matter in the book (`matterBookOf`): its steps as the records read now (`MatterReading`), its stored line, his pins on top. */
+/** A matter in the book (`matterBookOf`): its steps as the records read now (`MatterReading`) and its stored line. */
 export interface MatterView extends MatterReading {
-  /** When a matter closed (its stored `closedAt`): its end when no step is left to tell it (`matterEndOf`). */
+  /** When a matter closed (its stored `closed.at`): its end when no step is left to tell it (`matterEndOf`). */
   closedAt?: string;
   /** The records its latest direction cites as showing it over (a "looks over" draft has no `nextStep`); within the links step's reach (`isOutOfReach`). */
   endingRecords?: readonly string[];
-  /** Where it is going (`directionsOf`); none until Life drafts one or he says it. */
-  goal?: ByWhom<{ text: string }>;
-  /** Open and marked important by his word (`importantIdsOf`): ranks with his urgent flag, and keeps it running while open. */
+  /** Where it is going (Life's reading). */
+  goal?: { at: string; by: "life"; text: string };
+  /** Open and high-impact (Life's reading after his instructions). */
   important: boolean;
-  /** What moves it now (`directionsOf`); none until Life drafts one or he says it. */
-  nextStep?: ByWhom<NextStep>;
-  /** His pick of its icon (`chosenIconsOf`); none while Life picks (`iconNow`). */
-  ownerIcon?: LifeIconKey;
+  /** What moves it now (Life's reading). */
+  nextStep?: NextStep & { at: string; by: "life" };
 }
 
-/** His pins as folded from his corrections (`readMatterPins`). */
-interface HisPins {
-  deferred: Map<string, string>;
-  deferredHome: Map<string, string>;
-  /** The matter his latest Later on each check held, as its `deferred` line named it then. */
-  deferredMatter: Map<string, string>;
-  directions: DirectionPin[];
-  icons: IconPin[];
-  important: ImportantPin[];
-  projects: ProjectPin[];
-  reopened: Correction[];
-}
-
-function addDeferred(
-  pins: HisPins,
-  c: Extract<Correction, { kind: "deferred" }>
+/** The records every matter's steps are read from, as they stand today: episodes, observations, ledger. */
+export async function readMatterRecords(
+  people: People & { peopleStamp?: string }
 ) {
-  const key = c.ref.replace(MOVE_STEP, "$1");
-  pins.deferred.set(key, c.until);
-  if (c.matter) {
-    pins.deferredMatter.set(key, c.matter);
-  } else {
-    pins.deferredMatter.delete(key);
-  }
-  if (c.home) {
-    pins.deferredHome.set(key, c.at);
-  } else {
-    pins.deferredHome.delete(key);
-  }
-}
-
-const pinOf = (c: { at: string; matter?: string; steps: string[] }) => ({
-  at: c.at,
-  steps: c.steps,
-  ...(c.matter ? { matter: c.matter } : {}),
-});
-
-/** His pins as folded from his corrections; cached by `readAppended`, so his Later and the matter pins share one fold. */
-const readHisPins = () =>
-  readAppended(
-    CORRECTIONS,
-    Correction,
-    (last?: HisPins) => ({
-      deferred: new Map(last?.deferred),
-      deferredHome: new Map(last?.deferredHome),
-      deferredMatter: new Map(last?.deferredMatter),
-      directions: [...(last?.directions ?? [])],
-      icons: [...(last?.icons ?? [])],
-      important: [...(last?.important ?? [])],
-      projects: [...(last?.projects ?? [])],
-      reopened: [...(last?.reopened ?? [])],
-    }),
-    (pins, c) => {
-      if (c.kind === "matter-direction") {
-        pins.directions.push({
-          ...pinOf(c),
-          by: "owner",
-          ...(c.goal ? { goal: c.goal } : {}),
-          ...(c.nextStep ? { nextStep: c.nextStep } : {}),
-        });
-      } else if (c.kind === "matter-important") {
-        pins.important.push({ ...pinOf(c), important: c.important });
-      } else if (c.kind === "matter-icon") {
-        pins.icons.push({ ...pinOf(c), icon: c.icon });
-      } else if (c.kind === "matter-project") {
-        pins.projects.push({ ...pinOf(c), project: c.project });
-      } else if (c.kind === "deferred") {
-        addDeferred(pins, c);
-      } else if (c.kind === "matter-reopened") {
-        pins.reopened.push(c);
-      }
-    }
-  );
-
-/** What is pinned to matters' steps (`pinnedOf` finds each one's matter): directions, important marks, icons, projects. Reads no matter log. */
-export function readMatterPins(
-  successors: ReadonlyMap<string, readonly string[]> = new Map()
-) {
-  const pinned = <P extends { steps: readonly string[] }>(list: readonly P[]) =>
-    list.map((p) => ({
-      ...p,
-      steps: p.steps.flatMap((r) => [r, ...(successors.get(r) ?? [])]),
-    }));
-  const { directions, icons, important, projects, reopened } = readHisPins();
-  return {
-    directions: pinned(directions),
-    icons: pinned(icons),
-    important: pinned(important),
-    projects: pinned(projects),
-    reopened,
-  };
-}
-
-/** His Later by the key it holds on now (`laterKeyOf`): until when (`deferred`), and since when it waits for home (`deferredHome`). */
-export function readLaterPins(matterNow = readMatterNow()) {
-  // Keyed outside the cached fold, which sees only the corrections file: a fold since moves his Later along.
-  const his = readHisPins();
-  const now = <V>(
-    m: ReadonlyMap<string, V>,
-    isNewer: (a: V, b: V) => boolean
-  ) => {
-    const out = new Map<string, V>();
-    for (const [k, v] of m) {
-      const key = laterKeyOf(k, matterNow);
-      const had = out.get(key);
-      if (had === undefined || isNewer(v, had)) {
-        out.set(key, v);
-      }
-    }
-    return out;
-  };
-  return {
-    deferred: now(his.deferred, (a, b) => a > b),
-    deferredHome: now(his.deferredHome, (a, b) => a > b),
-  };
-}
-
-const MOVE = "move:";
-const MOVE_STEP = /^(move:[^/]*)\/.*$/;
-/** The key his Later holds on: a your move check's matter (`move:<matter>`, the matter it was folded into since), else the check. */
-const laterKeyOf = (ref: string, matterNow = readMatterNow()) => {
-  const key = ref.replace(MOVE_STEP, "$1");
-  return key.startsWith(MOVE)
-    ? `${MOVE}${matterNow(key.slice(MOVE.length))}`
-    : key;
-};
-
-/**
- * The matter his Later on check `ref` holds now: the one its `deferred` line named, followed to where it was folded;
- * for a line from before it named one, a your move check's own (`laterKeyOf`) or a new matter check's, also followed.
- */
-export const laterMatterOf = (ref: string, matterNow = readMatterNow()) => {
-  const named = readHisPins().deferredMatter.get(ref.replace(MOVE_STEP, "$1"));
-  if (named) {
-    return matterNow(named);
-  }
-  const key = laterKeyOf(ref, matterNow);
-  if (key.startsWith(MOVE)) {
-    return key.slice(MOVE.length);
-  }
-  return key.startsWith("matter_") ? matterNow(key) : undefined;
-};
-
-/** Until when his Later holds check `ref` at `now` (its latest `deferred`), or undefined once it passed. */
-export const laterUntilOf = (ref: string, now = clock()) =>
-  readLaterUntil(now)(ref);
-
-/**
- * His Later as it stands at `now`, read once: until when it holds a check (`laterUntilOf`), for a reader that asks of
- * many checks (his thread asks hundreds).
- */
-export function readLaterUntil(now = clock()) {
-  const matterNow = readMatterNow();
-  const pins = readLaterPins(matterNow);
-  const arrived = readHomeArrival() ?? "";
-  return (ref: string) => {
-    const key = laterKeyOf(ref, matterNow);
-    const until = pins.deferred.get(key);
-    if (!until || Date.parse(until) <= now.getTime()) {
-      return;
-    }
-    const home = pins.deferredHome.get(key);
-    return home && arrived > home ? undefined : until;
-  };
-}
-
-/** The records every matter's steps are read from, as they stand today: episodes, observations, ledger, pins. */
-export async function readMatterRecords(people: People) {
-  // Taken before the reads: a write during them moves it, so a later `isMatterRecordsCurrent` never trusts a mixed read.
-  const stamp = matterRecordsStampOf();
+  const stamp = people.peopleStamp && matterRecordsStampOf(people.peopleStamp);
   const [episodes, now] = await Promise.all([
     episodesWhere(() => true),
     observationsNow(people),
   ]);
+  return { ...recordsOf(people, episodes, now, readLedger()), stamp };
+}
+
+const recordsOf = (
+  people: People,
+  episodes: Awaited<ReturnType<typeof episodesWhere>>,
+  now: Awaited<ReturnType<typeof observationsNow>>,
+  ledger: ReturnType<typeof readLedger>
+): Omit<MatterRecords, "observations"> & {
+  episodes: typeof episodes;
+  observations: ReturnType<typeof succeedsOf<Shown>>;
+} => {
   const { statusInputs } = now;
   const observations = succeedsOf(
     now.observations,
@@ -274,7 +115,6 @@ export async function readMatterRecords(people: People) {
       READ_AGAIN.includes(observationStatusOf(o, statusInputs).state)
     )
   );
-  const ledger = readLedger();
   const atOf = new Map<string, string>([
     ...episodes.map((e): [string, string] => [e.id, episodeAt(e)]),
     ...observations.map((o): [string, string] => [o.id, o.at]),
@@ -301,7 +141,6 @@ export async function readMatterRecords(people: People) {
   );
   inheritEndings(retired, observations, reopenedAt);
   return {
-    ...readMatterPins(successorsOf(observations)),
     episodeOf: readBy(episodes),
     episodes,
     isMailer: (ref: string) =>
@@ -310,14 +149,52 @@ export async function readMatterRecords(people: People) {
     observations,
     refOf: people.refOf,
     retired,
-    stamp,
     todoItems: [...todoItemsOf(ledger).values()],
   };
-}
+};
 
-/** Whether no file `readMatterRecords` reads changed since `records` were read (their `stamp`): a correction, ledger line, pin or episode written since means a read again. */
-export const isMatterRecordsCurrent = (records: { stamp: string }) =>
-  records.stamp === matterRecordsStampOf();
+/** Only the stored lines that can hold this thread, projected by the same rules as the whole book. */
+export const readThreadBook = async (
+  id: string,
+  people: People,
+  today: string
+): Promise<
+  { book: MatterView[]; records: ReturnType<typeof recordsOf> } | undefined
+> => {
+  const ledger = readLedger();
+  const reader = peopleReadsOf(people);
+  const holders = async (): Promise<MatterNow[]> => {
+    if (id.startsWith("matter_")) {
+      const row = readMatterById(id);
+      return row && row.mergedInto === undefined ? [row] : [];
+    }
+    const linked = ledger.find((a) => a.id === id)?.instruction?.ref;
+    const refs = linked ? [id, linked] : [id];
+    const { all } = await readStepObservations(refs, reader);
+    return readStepHolders([...refs, ...all.flatMap((o) => [o.id, o.unit])]);
+  };
+  const stored = await holders();
+  if (stored.length === 0) {
+    return undefined;
+  }
+  const refs = stored.flatMap((m) => m.steps.map(stepRefOf));
+  const records = recordsOf(
+    people,
+    readEpisodesForUnits({ unitIds: refs }, people.corrections),
+    await readStepObservations(refs, reader),
+    ledger
+  );
+  const book = matterBookOf(
+    stored.map((m) => resolveMatterPeople(m, people.refOf)),
+    records,
+    today,
+    matterOverridesNow(clock())
+  );
+  return { book, records };
+};
+
+export const isMatterRecordsCurrent = ({ stamp }: { stamp?: string }) =>
+  stamp === matterRecordsStampOf(readPeopleStamp());
 
 /** Every matter on `today`, with the records it was read from and his owner steps (`ownerStepsOf`). */
 export const readMatterBookAndRecords = async (people: People, today: string) =>
@@ -346,18 +223,6 @@ export const ownerStepsAgain = (
     today
   );
 
-/** The book again on `today` from records already read. */
-export const matterBookAgain = (
-  records: Awaited<ReturnType<typeof readMatterRecords>>,
-  today: string
-) => {
-  const r = {
-    ...records,
-    ...readMatterPins(successorsOf(records.observations)),
-  };
-  return liveMatterBook(r, today);
-};
-
 /** Every matter on `today`, as the stored lines and the records say now. */
 export const readMatterBook = async (people: People, today: string) =>
   (await readMatterBookAndRecords(people, today)).book;
@@ -370,123 +235,29 @@ export const offerEndOf = (v: { steps: readonly { day: string }[] }) => {
   return first && daysBefore(first.day, 1 - NEW_MATTER_DAYS);
 };
 
-/**
- * Each matter's goal and next step from his pins (`directionsOf`): a pin belongs to the matter its steps find
- * (`matterFinderOf`), so a re-group keeps it. His latest goal and his latest next step win. Pure.
- */
-export function directionsOf<V extends FoundMatter>(
-  find: Finder<V>,
-  pins: readonly DirectionPin[]
-) {
-  const out = new Map<V, Pick<MatterView, "goal" | "nextStep">>();
-  for (const [v, p] of pinnedOf(find, pins)) {
-    const was = out.get(v) ?? {};
-    out.set(v, {
-      goal: p.goal ? { at: p.at, by: p.by, text: p.goal } : was.goal,
-      nextStep: p.nextStep
-        ? {
-            ...contextKeptOf(p, was.nextStep),
-            ...p.nextStep,
-            at: p.at,
-            by: p.by,
-          }
-        : was.nextStep,
-    });
-  }
-  return out;
-}
-
-/**
- * The earlier step's context his edit keeps (life#1005): his step with no context of its own, of the same kind and wait,
- * is the same step reworded, so its "why" still holds; another kind or wait replaces its meaning, and Life's draft writes
- * its own. ponytail: a `do` reworded into another action keeps the old context; telling them apart needs a model.
- */
-const contextKeptOf = (p: DirectionPin, was: NextStep | undefined) =>
-  p.nextStep &&
-  p.nextStep.context === undefined &&
-  was?.context !== undefined &&
-  was.kind === p.nextStep.kind &&
-  was.waitsOn === p.nextStep.waitsOn
-    ? { context: was.context }
-    : {};
-
-/** A matter's text in meaning: its name and goal. What its net (`netOf`) and its icon (`readIconPicks`) compare. Pure. */
-export const matterTextOf = (v: Pick<MatterView, "goal" | "name">) =>
-  v.goal ? `${v.name}: ${v.goal.text}` : v.name;
-
-/**
- * `v`'s next step as it reads now: waiting on his decision while one he has not answered is about one of its steps
- * (`wait_decision`, never stored), else its `nextStep`. Pure.
- */
+/** Read the next step, substituting a derived `wait_owner_request` while an unanswered request names one of its steps. */
 export function nextStepNow(
   v: Pick<MatterView, "nextStep"> & { steps: readonly { ref: string }[] },
-  openDecisions: readonly { question: string; subject?: string }[]
+  openRequestsForOwner: readonly { question: string; subject?: string }[]
 ):
   | (Omit<NextStep, "kind"> & {
-      by?: "life" | "owner";
-      kind: NextStep["kind"] | "wait_decision";
+      by?: "life";
+      kind: NextStep["kind"] | "wait_owner_request";
     })
   | undefined {
   const refs = new Set(v.steps.map((s) => s.ref));
-  const d = openDecisions.find((x) => x.subject && refs.has(x.subject));
+  const d = openRequestsForOwner.find((x) => x.subject && refs.has(x.subject));
   return d
     ? {
-        kind: "wait_decision" as const,
+        kind: "wait_owner_request" as const,
         text: d.question,
-        waitsOn: "his decision",
+        waitsOn: "his answer",
       }
     : v.nextStep;
 }
 
-/**
- * Each pin of his or Life's, oldest first, with the matter `find` finds by its steps (so a re-group keeps it); the
- * matter's id when written only breaks a tie (between matters holding as many of its steps, the one picked); a pin no
- * matter holds is left out. Pure.
- */
-export function pinnedOf<
-  V extends FoundMatter,
-  P extends { at: string; matter?: string; steps: readonly string[] },
->(find: Finder<V>, pins: readonly P[]) {
-  return pins
-    .toSorted((a, b) => a.at.localeCompare(b.at))
-    .flatMap((p) => {
-      const v = find(p.steps, p.matter);
-      return v ? [[v, p] as const] : [];
-    });
-}
-
-/** The ids of the matters `find` finds that his marks hold important (`pinnedOf`): the latest for a matter wins. Pure. */
-export function importantIdsOf<V extends FoundMatter>(
-  find: Finder<V>,
-  pins: readonly ImportantPin[]
-) {
-  const marked = new Map(
-    pinnedOf(find, pins).map(([v, p]) => [v.id, p.important])
-  );
-  return new Set([...marked].flatMap(([id, on]) => (on ? [id] : [])));
-}
-
-/** His project for each matter `find` finds (`pinnedOf`), by id: the latest pin for a matter wins. Pure. */
-export const chosenProjectsOf = <V extends FoundMatter>(
-  find: Finder<V>,
-  pins: readonly ProjectPin[]
-) => new Map(pinnedOf(find, pins).map(([v, p]) => [v.id, p.project]));
-
-/** His icon for each matter `find` finds (`pinnedOf`), by id: the latest pin for a matter wins; null gives it back to Life. Pure. */
-export const chosenIconsOf = <V extends FoundMatter>(
-  find: Finder<V>,
-  pins: readonly IconPin[]
-) => new Map(pinnedOf(find, pins).map(([v, p]) => [v.id, p.icon]));
-
-/** The ids of the matters he dismissed as new matter checks, each found (`find`, over the whole book, so the hand-out, the new matter check and the report agree) by the steps it was pinned to (`pins`). Pure. */
-export const dismissedIdsOf = (
-  find: Finder<FoundMatter>,
-  pins: readonly (readonly string[])[]
-) => new Set(pins.flatMap((p) => find(p)?.id ?? []));
-
 const uniq = <T>(list: readonly T[]) => [...new Set(list)];
 
-/** Every file the matter records (`readMatterRecords`) are read from but who people are (`peopleStampOf`) and units. */
 const MATTER_RECORD_READS = [
   EPISODES,
   EXTRACTED,
@@ -496,21 +267,29 @@ const MATTER_RECORD_READS = [
   UNRESOLVED,
 ];
 
-/** What last changed in what the matter records are read from, units aside: the people stamp (the lid map and pictures' index too) and the records' files, with `extra`. */
-const matterRecordsStampOf = (extra: readonly string[] = []) =>
-  `${peopleStampOf()}/${readChangeStamp([...MATTER_RECORD_READS, ...extra])}`;
+const matterRecordsStampOf = (
+  peopleStamp: string,
+  extra: readonly string[] = []
+) => `${peopleStamp}/${readChangeStamp([...MATTER_RECORD_READS, ...extra])}`;
 
 /** What last changed in what the matter book is read from (the records and the matter log), units aside, with `extra`: one key for every cache of the book. */
 export const matterBookStampOf = (extra: readonly string[] = []) =>
-  matterRecordsStampOf([MATTER_LOG, ...extra]);
+  matterRecordsStampOf(readPeopleStamp(), [MATTER_LOG, ...extra]);
 
-/** The live matter book: the matter log (`readMattersNow`) projected with his pins and the records. */
+/** The live matter book: the indexed matter log projected with his instructions and the records. */
 export const liveMatterBook = (records: MatterRecords, today: string) =>
-  matterBookOf(readMattersNow(deletionsNow(), records.refOf), records, today);
+  matterBookOf(
+    readUnmergedMatters(deletionsNow()).map((m) =>
+      resolveMatterPeople(m, records.refOf)
+    ),
+    records,
+    today,
+    matterOverridesNow(clock())
+  );
 
-/** Each matter's move gate by id (`matterGateOf`), for `decisions.ts` and `matter-list.ts` (one gate, no split-brain). */
+/** Each matter's move gate by id (`matterGateOf`), for `owner-request-model.ts` and `matter-list.ts` (one gate, no split-brain). */
 export function matterGatesOf(
-  matters: readonly Matter[],
+  matters: readonly GateMatter[],
   now: Date,
   minImpact?: Parameters<typeof matterGateOf>[2],
   overrides = matterOverridesNow(now)
@@ -522,43 +301,65 @@ export function matterGatesOf(
   };
 }
 
+const stepRefOf = (s: MatterNowStep) => s.refs[0]?.ref ?? s.id;
+
+const isLifeClosed = (m: MatterNow) =>
+  Boolean(m.closed && m.closed.proof !== "owner");
+
+const linkEndingOf = (m: MatterNow): MatterStepNow["ending"] => ({
+  at: m.lastEventAt,
+  by: "link",
+  quote: sourcesOfMatter(m).at(-1)?.quote ?? titleOfMatter(m),
+});
+
+const recordEndingOf = (
+  at: string,
+  isDrop: boolean,
+  isHisDrop: boolean
+): MatterStepNow["ending"] => ({
+  at,
+  by: "record",
+  ...(isHisDrop ? { dropped: true as const } : {}),
+  why: isDrop ? "Dismissed." : "Done.",
+});
+
 function stepEndingFromMatter(
-  m: Matter,
-  step?: MatterStep
+  m: MatterNow,
+  step?: MatterNowStep
 ): MatterStepNow["ending"] {
-  const state =
-    step?.ending ??
-    (m.state === "open" || m.state === "offered" ? undefined : m.state);
-  if (!state) {
+  const at = m.closed?.at ?? m.lastEventAt;
+  if (step?.ending) {
+    const isDrop = step.ending === "dropped";
+    const isHisDrop = isDrop && (step.endedBy === "owner" || !isLifeClosed(m));
+    return recordEndingOf(at, isDrop, isHisDrop);
+  }
+  if (isOpenMatter(m)) {
     return undefined;
   }
-  const at = m.closedAt ?? m.at;
-  if (state === "ending_unconfirmed") {
-    return { at, by: "link", quote: m.sources.at(-1)?.quote ?? m.title };
+  if (isClosingMatter(m)) {
+    return linkEndingOf(m);
   }
-  // His Drop only: Life's own dismissal (`closedBy`) is no word of his (case life-dismissal-read-as-his-drop).
-  return {
-    at,
-    by: "record",
-    ...(state === "dismissed" && !m.closedBy ? { dropped: true as const } : {}),
-    why: state === "dismissed" ? "Dismissed." : "Done.",
-  };
+  // His Drop only: Life's own dismissal (`closed.proof !== "owner"`) is no word of his (case life-dismissal-read-as-his-drop).
+  const isDrop = m.closed?.ending === "dropped";
+  return recordEndingOf(at, isDrop, isDrop && !isLifeClosed(m));
 }
 
 function synthesizeStep(
-  m: Matter,
+  m: MatterNow,
   ref: string,
   kind: MatterStepNow["kind"],
-  source: MatterSource | undefined,
-  step?: MatterStep
+  source: RawRef | undefined,
+  step?: MatterNowStep
 ): MatterStepNow {
-  const at = source?.at ?? m.at;
+  const at = source?.at ?? m.lastEventAt;
   return {
     at,
+    by: source?.by,
+    channel: source?.channel,
     day: localDate(at),
     ending: stepEndingFromMatter(m, step),
     kind,
-    quote: source?.quote ?? m.title,
+    quote: source?.quote ?? titleOfMatter(m),
     ref,
     text: m.goal,
     when: step?.due ?? (m.deadline ? localDate(m.deadline) : undefined),
@@ -570,11 +371,11 @@ function synthesizeStep(
 const isObservationRef = (ref: string) => ref.startsWith("obs_");
 
 function resolveSteps(
-  m: Matter,
+  m: MatterNow,
   resolved: MatterReading | null
 ): MatterStepNow[] {
   const byRef = new Map<string, MatterStepNow>();
-  const stored = new Map(m.steps.map((s) => [s.ref, s]));
+  const stored = new Map(m.steps.map((s) => [stepRefOf(s), s]));
   for (const s of resolved?.steps ?? []) {
     byRef.set(s.ref, {
       ...s,
@@ -582,75 +383,31 @@ function resolveSteps(
       ending: s.ending ?? stepEndingFromMatter(m, stored.get(s.ref)),
     });
   }
-  const sourceByRef = new Map(m.sources.map((s) => [s.sourceRef, s]));
-  const hasResolved = (resolved?.steps.length ?? 0) > 0;
+  const sources = sourcesOfMatter(m);
+  const sourceByRef = new Map(sources.map((s) => [s.ref, s]));
   for (const step of m.steps) {
-    if (byRef.has(step.ref)) {
-      continue;
-    }
-    // Migrated `unit_...` container anchors resolve to episodes/observations in `resolved`: never synthesize a fake step when resolved already holds them.
-    if (step.ref.startsWith("unit_") && hasResolved) {
+    const ref = stepRefOf(step);
+    if (byRef.has(ref)) {
       continue;
     }
     // A step with no record and no source of its own is not made up from another source's words and day: that read a
     // September fact as a December step due in September (#2120). Nor is an observation with no record now: it stands
     // only as itself, and absent it was read again away (replaced: its successor is its step; gone) or deleted. Made up
     // from its own source it read as one more copy of the goal that nothing could end (stale-7).
-    const source = sourceByRef.get(step.ref);
-    if (!source || isObservationRef(step.ref)) {
+    const source = sourceByRef.get(ref);
+    if (!source || isObservationRef(ref)) {
       continue;
     }
-    byRef.set(step.ref, synthesizeStep(m, step.ref, step.kind, source, step));
+    byRef.set(ref, synthesizeStep(m, ref, step.kind ?? "to_do", source, step));
   }
   if (byRef.size === 0) {
-    for (const s of m.sources.filter((x) => !isObservationRef(x.sourceRef))) {
-      byRef.set(s.sourceRef, synthesizeStep(m, s.sourceRef, "to_do", s));
+    for (const s of sources.filter((x) => !isObservationRef(x.ref))) {
+      byRef.set(s.ref, synthesizeStep(m, s.ref, "to_do", s));
     }
   }
   return [...byRef.values()].toSorted(
     (a, b) => a.day.localeCompare(b.day) || a.at.localeCompare(b.at)
   );
-}
-
-/**
- * Where a stored matter stands now (docs/glossary.md, "matter phase"): closed by its stored state (`done` and
- * `dismissed` read done, `ending_unconfirmed` probably done); else closed once every to-do, promise, wait and to-do
- * item has ended (probably done while a link alone ended one: his word still closes it), though the log reads it open
- * until the night writes its close (`closeRetiredMatters`, the one place that decides it; case matter-open-after-steps-ended);
- * else open, where `statusOf` says. Pure.
- */
-export function matterPhaseOf(
-  m: Pick<Matter, "at" | "deadline" | "state">,
-  steps: readonly MatterStepNow[],
-  today: string
-): { open: boolean; openSteps: MatterStepNow[]; status: MatterView["status"] } {
-  const openSteps = steps.filter(isOpenStep);
-  const closed = (status: MatterView["status"]) => ({
-    open: false,
-    openSteps,
-    status,
-  });
-  if (m.state === "done" || m.state === "dismissed") {
-    return closed("done");
-  }
-  if (m.state === "ending_unconfirmed") {
-    return closed("probably_done");
-  }
-  const actionable = steps.filter((s) => isActionable(s.kind));
-  if (actionable.length > 0 && openSteps.length === 0) {
-    return closed(
-      actionable.some((s) => s.ending?.by === "link") ? "probably_done" : "done"
-    );
-  }
-  const deadline = m.deadline ? localDate(m.deadline) : undefined;
-  return {
-    open: true,
-    openSteps,
-    status: statusOf(
-      { deadline, open: true, openSteps, since: localDate(m.at), steps },
-      today
-    ),
-  };
 }
 
 const HIS_OWN_RECORD_KINDS = new Set(["conversation", "matter", "payments"]);
@@ -660,13 +417,22 @@ const isHisOwnRecordRef = (ref: string) => {
 };
 
 function projectMatter(
-  m: Matter,
+  m: MatterNow,
   resolved: MatterReading | null,
   rec: Pick<MatterRecords, "refOf"> & { speakerOf: Map<string, string> },
-  today: string
+  today: string,
+  overrides: MatterOverrides = []
 ): MatterView {
   const steps = resolveSteps(m, resolved);
-  const { open, openSteps, status } = matterPhaseOf(m, steps, today);
+  const openSteps = steps.filter(isOpenStep);
+  const { lifecycle } = m;
+  const open = isOpenMatter(m);
+  const deadline = m.deadline ? localDate(m.deadline) : undefined;
+  const status = statusOf(
+    { deadline, lifecycle, openSteps, since: localDate(m.lastEventAt), steps },
+    today
+  );
+  const effective = withOverridesOf(m, overrides);
   // Roles from the steps as they end on his card (`resolveSteps`), never the book's view, which never saw the endings
   // (case card-contradicts-itself). A step with no record is Life's own, made from the matter's source: his only when
   // that source is his own record (his ask, a payment, a to-do item); one made from anything else (a message, a voice
@@ -681,25 +447,26 @@ function projectMatter(
   const extraWith = m.people.filter(
     (p) => !(roles.owedTo.includes(p) || roles.waitingOn.includes(p))
   );
+  const sources = sourcesOfMatter(m);
   const contentAt =
-    m.sources.reduce((best, s) => (s.at > best ? s.at : best), "") || m.at;
+    sources.reduce((best, s) => (s.at > best ? s.at : best), "") ||
+    m.lastEventAt;
   return {
-    areas: uniq([...m.areas, ...(resolved?.areas ?? [])]),
-    ...(open ? {} : { closedAt: m.closedAt ?? m.at }),
-    ...(m.state === "ending_unconfirmed" && m.closingRefs?.length
-      ? { endingRecords: m.closingRefs }
+    areas: uniq([...(m.areas ?? []), ...(resolved?.areas ?? [])]),
+    ...(open ? {} : { closedAt: m.closed?.at ?? m.lastEventAt }),
+    ...(isClosingMatter(m) && m.closingRefs?.length
+      ? { endingRecords: m.closingRefs.map((r) => r.ref) }
       : {}),
     goal: { at: contentAt, by: "life", text: m.goal },
     hasOwnOpenStep: roles.hasOwnOpenStep,
     id: m.id,
-    // His pin alone (`matterBookOf`); `impact` is the observer's, never his mark.
-    important: false,
-    name: m.title,
+    important: open && (effective.impact ?? "medium") === "high",
+    lifecycle,
+    name: titleOfMatter(m),
     newestOpenStep: openSteps.at(-1),
     ...(m.nextStep
       ? { nextStep: { ...m.nextStep, at: contentAt, by: "life" as const } }
       : {}),
-    open,
     openSteps,
     owedTo: roles.owedTo,
     projects: uniq([...m.projects, ...(resolved?.projects ?? [])]),
@@ -710,22 +477,20 @@ function projectMatter(
   };
 }
 
-/**
- * The one matter book: `storedMatters` read through their records (`matterReadingsOf`), his pins on top, once: his goal, his next step unless Life's is newer
- * (`directionsOf`), his important mark, icon and project. The newest step first. Pure.
- */
+/** Project stored matters through their records and impact overrides, newest step first. */
 export function matterBookOf(
-  storedMatters: readonly Matter[],
+  storedMatters: readonly MatterNow[],
   rec: MatterRecords,
-  today: string
+  today: string,
+  overrides: MatterOverrides = []
 ): MatterView[] {
   const views = matterReadingsOf(
     storedMatters.map((m) => ({
-      areas: m.areas,
+      areas: m.areas ?? [],
       id: m.id,
-      name: m.title,
+      name: titleOfMatter(m),
       projects: m.projects,
-      steps: m.steps.map((s) => ({ ref: s.ref })),
+      steps: m.steps.map((s) => ({ ref: stepRefOf(s) })),
     })),
     rec,
     today
@@ -735,34 +500,16 @@ export function matterBookOf(
     refOf: rec.refOf,
     speakerOf: new Map(rec.observations.map((o) => [o.id, o.speaker])),
   };
-  const projected = storedMatters.map((m) =>
-    projectMatter(m, resolvedById.get(m.id) ?? null, speakers, today)
-  );
-  const book = projected;
-  const find = matterFinderOf(book);
-  const directions = directionsOf(find, rec.directions);
-  const marked = importantIdsOf(find, rec.important);
-  const icons = chosenIconsOf(find, rec.icons);
-  const projects = chosenProjectsOf(find, rec.projects);
-  return book
-    .map((v): MatterView => {
-      const d = directions.get(v);
-      const ownerIcon = icons.get(v.id);
-      const project = projects.get(v.id);
-      const nextStep =
-        d?.nextStep && !(v.nextStep && v.nextStep.at > d.nextStep.at)
-          ? d.nextStep
-          : v.nextStep;
-      return {
-        ...v,
-        important: v.open && marked.has(v.id),
-        // His word of its project is its one project: what it shows under and the agent that takes it follow.
-        ...(project ? { projects: [project] } : {}),
-        ...(d?.goal ? { goal: d.goal } : {}),
-        ...(nextStep ? { nextStep } : {}),
-        ...(ownerIcon ? { ownerIcon } : {}),
-      };
-    })
+  return storedMatters
+    .map((m) =>
+      projectMatter(
+        m,
+        resolvedById.get(m.id) ?? null,
+        speakers,
+        today,
+        overrides
+      )
+    )
     .toSorted((a, b) =>
       (b.steps.at(-1)?.day ?? "").localeCompare(a.steps.at(-1)?.day ?? "")
     );

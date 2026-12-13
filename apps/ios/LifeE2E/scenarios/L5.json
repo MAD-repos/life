@@ -1,0 +1,18 @@
+{
+  "name": "Lab: Life not answering",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening.json"
+      }
+    },
+    {
+      "up": []
+    }
+  ],
+  "answers": [],
+  "items": []
+}

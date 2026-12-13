@@ -1,0 +1,130 @@
+{
+  "gatewayFingerprint": "11da94e23ce5f7794de5ef91eceaf71de30523e1ffb0a698b63f5092063e047e",
+  "nightlyEveryMinutes": 30,
+  "openAtLogin": true,
+  "owner": {
+    "email": "owner@example.com",
+    "name": "Test Owner"
+  },
+  "phonePaired": false,
+  "restartAfterSeconds": 5,
+  "settingsFingerprint": "0bdaf34623ed4cb898d8ae7d19018bc9cce6f15982f0c06a1a6c584403df0e8b",
+  "setup": {
+    "addressSuffix": ".hostedbyme.app",
+    "aiPicks": [
+      {
+        "fig": "in your plan",
+        "id": "claude",
+        "line": "Your words go to Anthropic. Uses your Claude Pro or Max plan; usually the best answers.",
+        "name": "Claude"
+      },
+      {
+        "fig": "$5–20",
+        "figSmall": "a month, by use",
+        "id": "openrouter",
+        "line": "Your words go to OpenRouter, then to DeepSeek V4.1 Flash, only at providers that keep nothing.",
+        "name": "DeepSeek"
+      },
+      {
+        "fig": "",
+        "id": "both",
+        "line": "Your memory on DeepSeek, Life's agents on Claude. Your words go to both.",
+        "name": "Claude and DeepSeek"
+      },
+      {
+        "fig": "in your plan",
+        "id": "codex",
+        "line": "Your words go to OpenAI. Life uses your ChatGPT plan for memory and agents.",
+        "name": "Codex"
+      }
+    ],
+    "automationActs": [
+      {
+        "id": "reaction",
+        "words": "React"
+      },
+      {
+        "id": "reply",
+        "words": "Reply"
+      },
+      {
+        "id": "edit",
+        "words": "Edit"
+      },
+      {
+        "id": "unsend",
+        "words": "Unsend"
+      },
+      {
+        "id": "read",
+        "words": "Mark read"
+      },
+      {
+        "id": "typing",
+        "words": "See typing"
+      }
+    ],
+    "farAnswers": ["Read 3 months", "Read the last year", "Read everything"],
+    "languages": [
+      {
+        "code": "en",
+        "name": "English"
+      },
+      {
+        "code": "fr",
+        "name": "French"
+      },
+      {
+        "code": "de",
+        "name": "German"
+      },
+      {
+        "code": "es",
+        "name": "Spanish"
+      },
+      {
+        "code": "th",
+        "name": "Thai"
+      },
+      {
+        "code": "it",
+        "name": "Italian"
+      },
+      {
+        "code": "pt",
+        "name": "Portuguese"
+      },
+      {
+        "name": "Other"
+      }
+    ],
+    "outsidePages": [
+      "address",
+      "ai",
+      "backup",
+      "langs",
+      "messaging",
+      "pair",
+      "sources"
+    ],
+    "pages": [
+      "computer",
+      "you",
+      "ai",
+      "langs",
+      "sources",
+      "messaging",
+      "far",
+      "backup",
+      "pair",
+      "address"
+    ]
+  },
+  "started": true,
+  "status": {
+    "key": "local-key",
+    "url": "http://127.0.0.1:46201/"
+  },
+  "supervised": [["archive"], ["gateway"], ["watch"], ["chat-sync"]],
+  "updateChecks": true
+}

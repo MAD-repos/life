@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SourceName } from "../core/names";
+import { SourceName } from "../core/source-name";
 import { isoDateTime } from "./fields";
 
 // What a source reader gives: its events and their files.
@@ -61,7 +61,9 @@ export const SourceEvent = z
     files: z.array(SourceFile).optional(),
     fromMe: z.boolean(),
     id: z.string(),
-    // His words to Life, to keep (a mark): mail he sent only to himself, a `tell_life` line. Set by its reader; a
+    // A chat reaction, kept in units in its structured form; never an arrival or "someone wrote since".
+    isReaction: z.literal(true).optional(),
+    // His words to Life, to keep (a mark): mail he sent only to himself, a `save_owner_words_to_memory` line. Set by its reader; a
     // self-chat's messages are marked by `chatDay` (units.ts), which knows whose a chat is.
     marked: z.literal(true).optional(),
     // A phone call event of its chat (including call-only chats): its length once it ended (0: not picked up),
@@ -84,6 +86,16 @@ export const SourceEvent = z
       .optional(),
     // Photos only.
     photo: Photo.optional(),
+    reaction: z
+      .object({
+        key: z.string(),
+        onId: z.string().optional(),
+        // The quoted message's sender; "me" for the owner, absent when its author is unavailable.
+        onSender: z.string().optional(),
+        onText: z.string().optional(),
+      })
+      .strict()
+      .optional(),
     // Mail only: recipient addresses (To, Cc, Bcc), lower-cased.
     recipients: z.array(z.string()).optional(),
     // The sender's handle as the source shows it: phone, email, a network's participant id.

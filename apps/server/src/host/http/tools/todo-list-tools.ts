@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { collectionPageOf } from "../../../core/collection-page";
 import { isOn } from "../../../core/outputs";
-import { readObservation } from "../../../memory/changes";
+import { notDone, Refused } from "../../../core/refused";
+import { readObservation } from "../../../memory/reads/changes";
 import type { LedgerEntry } from "../../../records/ledger-entry";
 import { entryLine } from "../../../records/ledger-entry";
 import { ObservationId } from "../../../records/observation";
@@ -11,9 +13,9 @@ import {
   AutoAdded,
   autoAddTodoItem,
   changeAskedTodoItem,
-} from "../../change-todo-item";
+} from "../../acts/change-todo-item";
 import { connectorTool } from "../mcp-tool";
-import { connectorWriteOf, sharedWrite } from "./shared-write";
+import { sharedWrite } from "./shared-write";
 
 // The to-do list's tools, only while it is on (`isOn("todoList")`): off, the connector offers none. Their names say
 // what they do whatever the backend (a rename forces a costly reconnect: renames ship in one batch).
@@ -31,45 +33,39 @@ const ChangeTodoItemArgs = Change.extend({
  */
 export const CHANGE_TODO_ITEM = sharedWrite({
   access: "reversible",
-  door: {
+  agentTool: {
     fields: { said: z.string().min(1).max(8000) },
     omit: ["obs"],
   },
-  doorRoles: ["main"],
+  allowedAgentRoles: ["main"],
   input: ChangeTodoItemArgs,
   isOffered: () => isOn("todoList"),
   name: "change_todo_item",
   run: async ({ obs, said, ...change }, caller) => {
     if (obs && said) {
-      throw new Error("Not done: pass `said` or `obs`, not both.");
+      throw notDone("pass `said` or `obs`, not both.");
     }
     let done: LedgerEntry;
     if (obs) {
       const autoAdded = AutoAdded.safeParse(change);
       if (!autoAdded.success) {
-        throw new Error(
-          "Not done: with `obs`, only an add, with title, list, due and section."
+        throw notDone(
+          "with `obs`, only an add, with title, list, due and section."
         );
       }
       done = await autoAddTodoItem(await readObservation(obs), autoAdded.data);
     } else if (said) {
-      const isDoor = caller.surface === "door";
+      const { via, why } = caller.askedVia;
       done = await changeAskedTodoItem(
-        {
-          ...change,
-          said: caller.hisWords(said),
-          why: isDoor ? "asked through Ask Life" : "asked in a chat",
-        },
-        isDoor ? "session" : "connector"
+        { ...change, said: caller.hisWords(said), why },
+        via
       );
     } else {
-      throw new Error(
-        "Not done: pass his own words as `said` (or, for an add, `obs`)."
-      );
+      throw notDone("pass his own words as `said` (or, for an add, `obs`).");
     }
     const line = entryLine(done);
     if (done.result === "failed") {
-      throw new Error(line);
+      throw new Refused("not_done", line);
     }
     caller.acted({ kind: "done" });
     return line;
@@ -81,7 +77,6 @@ export const CHANGE_TODO_ITEM = sharedWrite({
 });
 
 export const TODO_LIST_TOOLS = [
-  connectorWriteOf(CHANGE_TODO_ITEM),
   connectorTool({
     access: "read",
     input: z.object({
@@ -89,12 +84,19 @@ export const TODO_LIST_TOOLS = [
     }),
     isOffered: () => isOn("todoList"),
     name: "read_open_todo_items",
-    run: async ({ list }) => {
+    paged: "todoItems",
+    pagesInRun: true,
+    run: async ({ list }, caller) => {
       const [items, sections] = await Promise.all([
         openItemsNow(list),
         sectionsOf(list),
       ]);
-      return { sections, todoItems: items.map(openOf) };
+      const { items: page, next } = collectionPageOf(items, caller.page);
+      return {
+        sections,
+        todoItems: page.map(openOf),
+        ...(next === undefined ? {} : { next }),
+      };
     },
     says: "To find an item's id or a list before `change_todo_item`, or when he asks what is on his list (due on a day: `read_day`). His open to-do items (JSON), of one list or all: each one's id, title, notes, due, list and section, and every list's sections (none in Google Tasks), empty ones too.",
     surfaces: ["connector", "reads"],

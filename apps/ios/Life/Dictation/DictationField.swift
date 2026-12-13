@@ -1,0 +1,158 @@
+import AVFAudio
+import Accessibility
+import FieldDictation
+import LifeUI
+import ServerAPI
+import SwiftUI
+
+/// Every free-text field of the app but Ask Life's (`AskComposer`): typing, and dictation as the spec of 22 Nov draws it
+/// (`docs/product/app-design/dictation-2026-11-22.md` in his data repo): the field ends with its keys, the microphone and,
+/// where the field has a single submit, Send (`DictationKeys`). A tap on the microphone starts a run and the next stops it;
+/// a hold talks while held; a hold slid up sends (`DictationPress`). At each stop the run's words land where the caret
+/// was. While listening, a one-line field's text line holds the cancel, the time and the stream; a tall field takes them
+/// on a line under its text. The caller supplies the field's styling.
+struct DictationField: View {
+    let prompt: String
+    /// What VoiceOver calls the field, when its prompt doesn't say it (a row's label).
+    var label: String?
+    @Binding var text: String
+    var axis = Axis.horizontal
+    var focused: FocusState<Bool>.Binding?
+    /// Whether the field listens as it appears (Ask Life opened by its button: the press that opened it was the
+    /// microphone's).
+    var listens = false
+    /// A field with a Send: the solid disc after the microphone, and a hold slid up from it. Every field with a single
+    /// submit passes one (a matter's goal or next step, the new agent's goal) in place of its own Save or Start button; a
+    /// card's answers stay buttons.
+    var send: (() -> Void)?
+
+    @State private var run = FieldDictationRun()
+
+    var body: some View {
+        let dictation = run.dictation
+        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+            if let problem = dictation.problem {
+                ProblemLine(problem: problem) { run.fix(problem, text: text, focused: focused) }.appears()
+            }
+            HStack(alignment: axis == .vertical ? .bottom : .center, spacing: Metrics.Spacing.s) {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    // An empty tall field dictates on its one line, as a one-line field does.
+                    let isLineInPlace = dictation.phase != .rest && (axis == .horizontal || text.isEmpty)
+                    field.opacity(isLineInPlace ? 0 : 1)
+                        .overlay(alignment: .leading) {
+                            if isLineInPlace {
+                                ListeningLine(dictation: dictation).appears()
+                            }
+                        }
+                    if !isLineInPlace, dictation.phase != .rest {
+                        ListeningLine(dictation: dictation).appears()
+                    }
+                }
+                // One line sits centred on the keys; more grow up from them.
+                .frame(minHeight: Metrics.tapTarget)
+                DictationKeys(
+                    dictation: dictation, hasWords: !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                    send: send, start: { run.start(text: text, focused: focused) })
+            }
+        }
+        .modifier(
+            Dictating(
+                run: run, text: $text, listens: listens, focused: focused, resetKey: "", target: .field, send: send))
+    }
+
+    @ViewBuilder private var field: some View {
+        let field = TextField(prompt, text: $text, selection: $run.selection, axis: axis).tint(Palette.fg)
+            .accessibilityLabel(label ?? prompt)
+        if let focused { field.focused(focused) } else { field }
+    }
+}
+
+/// One field's dictation, held by the field (`DictationField`, `AskComposer`) as its `@State`: the run, and the caret
+/// its words land at.
+@MainActor @Observable final class FieldDictationRun {
+    let dictation = Dictation(
+        begin: { _ in throw Dictation.StartFailure.notStarted },
+        words: { _ in throw ServerClient.ClientError.notPaired },
+        refused: { AVAudioApplication.shared.recordPermission == .denied })
+    var selection: TextSelection?
+    /// The text and caret when the run started: the keyboard goes away while he speaks, and the words land there
+    /// (at the end when the text changed since).
+    private var caret: (text: String, selection: TextSelection?)?
+    /// The text and caret when the run started, as `DictatedText` reads them.
+    var keptCaret: (text: String, selection: Range<String.Index>?)? {
+        var picked: Range<String.Index>?
+        if case .selection(let range)? = caret?.selection?.indices { picked = range }
+        return caret.map { (text: $0.text, selection: picked) }
+    }
+
+    /// A run from rest.
+    func start(text: String, focused: FocusState<Bool>.Binding?) {
+        keepCaret(text: text, focused: focused)
+        dictation.start()
+    }
+
+    /// Keeps the caret for the words, and puts the keyboard away while he speaks: the words don't bring it back.
+    private func keepCaret(text: String, focused: FocusState<Bool>.Binding?) {
+        caret = (text, selection)
+        focused?.wrappedValue = false
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    /// The words at the caret he left, then, for a run stopped by Send, the Send, which reads the text with them.
+    /// Dropped if `cancel()` already cleared `caret` (e.g. re-pair or draft closure mid-transcription).
+    func land(
+        _ landed: Dictation.Landed, in text: Binding<String>, target: ServerClient.DictationTarget, send: (() -> Void)?
+    ) {
+        guard let kept = keptCaret else { return }
+        caret = nil
+        if let landing = DictatedText.inserting(landed.words, into: text.wrappedValue, at: kept) {
+            text.wrappedValue = landing.text
+            selection = TextSelection(insertionPoint: landing.caret)
+            AccessibilityNotification.Announcement(landed.words).post()
+        }
+        if landed.shouldSend(to: target) { send?() }
+    }
+
+    /// Stops the run and drops its words and captured caret.
+    func cancel() {
+        dictation.cancel()
+        caret = nil
+    }
+
+    func fix(_ problem: Dictation.Problem, text: String, focused: FocusState<Bool>.Binding?) {
+        if problem == .notWritten { keepCaret(text: text, focused: focused) }  // Speak again starts a run
+        dictation.fix(openSettings: openAppSettings)
+    }
+}
+
+#if DEBUG
+    extension DictationField {
+        @ViewBuilder static var catalogStates: some View {
+            ForEach(Array([Dictation.Phase.starting, .listening, .writing].enumerated()), id: \.offset) { _, phase in
+                let sample = Dictation.catalogSample(phase)
+                ListeningLine(dictation: sample)
+                DictationKeys(dictation: sample, hasWords: false, send: {}, start: {}).disabled(true)
+            }
+            ListeningLine(dictation: .catalogSample(.writing, sends: true))
+            ForEach(
+                Array([Dictation.Problem.refused, .busy, .notStarted, .notWritten, .notReached(Data())].enumerated()),
+                id: \.offset
+            ) { _, problem in
+                ProblemLine(problem: problem) {}
+            }
+        }
+    }
+#endif
+
+extension FieldDictationRun {
+    /// Ask Life's composer (`AskComposer`) draws the same pieces as the plain field, in its own layout.
+    func problemLine(_ problem: Dictation.Problem, fix: @escaping () -> Void) -> some View {
+        ProblemLine(problem: problem, fix: fix)
+    }
+
+    var stream: some View { DictationStream(dictation: dictation) }
+
+    func keys(hasWords: Bool, send: @escaping () -> Void, start: @escaping () -> Void) -> some View {
+        DictationKeys(dictation: dictation, hasWords: hasWords, send: send, start: start, isCard: true)
+    }
+}

@@ -1,0 +1,40 @@
+{
+  "name": "Send a draft",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening.json"
+      }
+    },
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/draft.json"
+      }
+    },
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/settled.json"
+      }
+    }
+  ],
+  "answers": [
+    {
+      "ref": "dec_000000000001",
+      "options": [
+        "send"
+      ],
+      "progress": [
+        "Checking the chat",
+        "Sending"
+      ],
+      "then": "wire/life/answer_request_for_owner_sent.json",
+      "advance": true
+    }
+  ],
+  "items": [
+    "dec_000000000001"
+  ]
+}

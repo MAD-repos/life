@@ -1,26 +1,29 @@
-import { hasAddOn } from "../core/add-ons";
 import { HOUR } from "../core/clock";
+import type { ExchangeCounts } from "../memory/people/exchange-counts";
 import {
-  type ExchangeCounts,
   pairCountsOf,
   readExchangeCounts,
-} from "../memory/exchange-counts";
-import { EXCHANGE_ENDS_AFTER } from "../memory/exchanges";
+} from "../memory/people/exchange-counts";
+import { EXCHANGE_ENDS_AFTER } from "../memory/people/exchanges";
+import type {
+  Dated,
+  PartInputs,
+  PersonalParts,
+} from "../memory/reads/read-person-page";
 import {
-  type Dated,
   ending,
   evidenceRead,
   orNone,
-  type PartInputs,
-  type PersonalParts,
   paged,
   person,
   readOf,
-} from "../memory/read-person-page";
-import { dayNow, localDate, monthsOf } from "../memory/zones";
+} from "../memory/reads/read-person-page";
+import { dayNow, localDate } from "../memory/time/zone-store";
+import { monthsOf } from "../memory/time/zone-time";
 import { readOwnerName } from "../models/prompt-parts";
 import type { History } from "../records/history";
 import { readHistory } from "./histories";
+import { addOnInputsNow, situationReadingsNow } from "./personal-add-ons";
 import { personaBlock, readPersona } from "./personas";
 
 // A person's read, the parts the add-ons supply (`personas`: `persona`; `histories`: `story`, `year`, `month`), and the
@@ -203,39 +206,35 @@ const historyPart = (
   },
 });
 
-/** The parts whose add-on is on. */
+/** The parts whose add-on is on (`addOnInputsNow`, from the single `PERSONAL_ADD_ONS` inventory). */
 export function personalParts(): PersonalParts {
-  return {
-    ...(hasAddOn("personas")
-      ? {
-          persona: {
-            about: "what they are like",
-            build: (ref: string) => {
-              const block = personaBlock(readPersona(ref), dayNow());
-              return (o: PartInputs) => personaPartLines(block, o);
-            },
-          },
-        }
-      : {}),
-    ...(hasAddOn("histories")
-      ? {
-          month: historyPart(monthLines),
-          story: {
-            about: "the years between them: story, counts, what Life holds",
-            build: (ref: string) => {
-              const history = readHistory(ref);
-              const counted = readExchangeCounts();
-              const rows = counted && {
-                ...counted,
-                rows: counted.people[ref] ?? [],
-              };
-              return (o: PartInputs) => storyLines(history, rows, o);
-            },
-          },
-          year: historyPart(yearLines),
-        }
-      : {}),
+  const byPart: PersonalParts = {
+    month: historyPart(monthLines),
+    persona: {
+      about: "what they are like",
+      build: (ref: string) => {
+        const block = personaBlock(readPersona(ref), dayNow());
+        return (o: PartInputs) => personaPartLines(block, o);
+      },
+    },
+    story: {
+      about: "the years between them: story, counts, what Life holds",
+      build: (ref: string) => {
+        const history = readHistory(ref);
+        const counted = readExchangeCounts();
+        const rows = counted && {
+          ...counted,
+          rows: counted.people[ref] ?? [],
+        };
+        return (o: PartInputs) => storyLines(history, rows, o);
+      },
+    },
+    year: historyPart(yearLines),
   };
+  const enabled = new Set(addOnInputsNow().parts);
+  return Object.fromEntries(
+    Object.entries(byPart).filter(([part]) => enabled.has(part))
+  );
 }
 
 /** A person's read as the connector and the command give it: the core parts, those of the add-ons that are on, and the matter rows and open checks host reads (`open`). */
@@ -243,4 +242,4 @@ export const readPerson = (
   name: string | undefined,
   o: Parameters<typeof person>[1],
   open: Parameters<typeof person>[3]
-) => person(name, o, personalParts(), open);
+) => person(name, o, personalParts(), open, situationReadingsNow().extraLiveOf);
