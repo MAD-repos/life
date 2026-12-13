@@ -269,6 +269,12 @@ test("the hook's own command: exit 2 with the reason for a send, 0 for a read, 2
     2,
     expect.stringContaining("a send command"),
   ]);
+  expect(
+    await run(mcp("desk__send_message", { text: "hi" }), withFacts)
+  ).toMatchObject({
+    code: 2,
+    stderr: expect.stringContaining("Agents don't send"),
+  });
   expect((await run(bash("ls"), withFacts)).code).toBe(0);
   expect((await run(bash("ls"), {})).code).toBe(2);
   expect(
