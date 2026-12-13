@@ -2,6 +2,7 @@
 
 import { existsSync } from "node:fs";
 import { cp, mkdir, rename, rm, stat } from "node:fs/promises";
+import { isIPv4 } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { buildNumber, clock } from "@life/server/src/core/clock";
@@ -30,7 +31,11 @@ import {
 const ROOT = join(import.meta.dir, "../..");
 const IOS = join(ROOT, "apps/ios");
 
-const FEED_TIMEOUT_MS = 10_000;
+const FEED_TIMEOUT_SECONDS = "10";
+const HTTPS_PORT = 443;
+const TAILNET_HOST = /^[a-z0-9.-]+\.ts\.net$/iu;
+const CONTENT_LENGTH = /^content-length:[ \t]*(?<bytes>\d+)[ \t]*$/imu;
+const HTTP_OK = "\n200";
 const TRAILING_DOT = /\.$/u;
 
 const APP = {
@@ -207,19 +212,27 @@ export function otaInstallLink(manifestUrl: string): string {
   return `itms-services://?action=download-manifest&url=${encodeURIComponent(manifestUrl)}`;
 }
 
-export function parseTailscaleHost(statusJson: string): string {
+export function parseOtaTarget(statusJson: string, port: number) {
   const parsed = JSON.parse(statusJson) as {
     BackendState?: string;
-    Self?: { DNSName?: string };
+    Self?: { DNSName?: string; TailscaleIPs?: string[] };
   };
-  if (parsed.BackendState && parsed.BackendState !== "Running") {
+  if (parsed.BackendState !== "Running") {
     throw new Error(`Tailscale is ${parsed.BackendState}; start it first`);
   }
   const host = parsed.Self?.DNSName?.replace(TRAILING_DOT, "") ?? "";
-  if (!host) {
+  if (!TAILNET_HOST.test(host)) {
     throw new Error("Tailscale returned no MagicDNS hostname (Self.DNSName)");
   }
-  return host;
+  const ip = parsed.Self?.TailscaleIPs?.find(isIPv4);
+  if (!ip) {
+    throw new Error("Missing Tailscale self IPv4 address");
+  }
+  return {
+    baseUrl:
+      port === HTTPS_PORT ? `https://${host}` : `https://${host}:${port}`,
+    resolve: `${host}:${port}:${ip}`,
+  };
 }
 
 /** `git log --format=%h%x09%cI%x09%s` lines, newest first: the merges the page lists. */
@@ -344,18 +357,58 @@ export function parseCliArgs(argv: string[]) {
   };
 }
 
-const readServedOtaBuild = async (
-  baseUrl: string
-): Promise<Partial<OtaBuild> | undefined> => {
-  const response = await fetch(`${baseUrl}/status.json`, {
-    cache: "no-store",
-    signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
-  });
-  if (!response.ok) {
-    return undefined;
+/** Resolve only the publisher's own host. Keep the HTTPS name for TLS and all phone URLs. */
+export const verifyOtaFeed = async (
+  { baseUrl, resolve }: ReturnType<typeof parseOtaTarget>,
+  expected: Pick<OtaBuild, "build" | "commit" | "bytes">,
+  run: (args: string[]) => Promise<string> = execOk
+): Promise<void> => {
+  const read = async (
+    resource: string,
+    ...flags: string[]
+  ): Promise<string> => {
+    const result = await run([
+      "/usr/bin/curl",
+      "-q",
+      "--silent",
+      "--show-error",
+      "--fail",
+      "--globoff",
+      "--noproxy",
+      "*",
+      "--max-time",
+      FEED_TIMEOUT_SECONDS,
+      "--resolve",
+      resolve,
+      "--write-out",
+      "\n%{http_code}",
+      ...flags,
+      baseUrl + resource,
+    ]);
+    if (!result.endsWith(HTTP_OK)) {
+      throw new Error("Unexpected OTA HTTP status");
+    }
+    return result.slice(0, -HTTP_OK.length);
+  };
+  const served = JSON.parse(await read("/status.json")).latest;
+  if (served?.build !== expected.build || served?.commit !== expected.commit) {
+    throw new Error("download verification failed: wrong build");
   }
-  const served: { latest?: Partial<OtaBuild> } = await response.json();
-  return served.latest;
+  const ipa = `/${APP.ipaPrefix}-${expected.build}.ipa`;
+  const manifest = await read(
+    `/manifest.plist?v=${expected.build}`,
+    "--header",
+    "X-Life-OTA-Probe: 1"
+  );
+  const headers = await read(ipa, "--head");
+  const length = CONTENT_LENGTH.exec(headers)?.groups?.bytes;
+  if (
+    !manifest.includes(`<string>${Bun.escapeHTML(baseUrl + ipa)}</string>`) ||
+    Number(length) !== expected.bytes ||
+    !(expected.bytes > 0)
+  ) {
+    throw new Error("download verification failed: incomplete feed");
+  }
 };
 
 async function main() {
@@ -461,11 +514,14 @@ async function main() {
     throw new Error(`expected ${exportedIpa} after exportArchive`);
   }
 
-  const host = opts.serve
-    ? parseTailscaleHost(await execOk(["tailscale", "status", "--json"]))
-    : "localhost";
+  const target = opts.serve
+    ? parseOtaTarget(await execOk(["tailscale", "status", "--json"]), opts.port)
+    : undefined;
   const baseUrl =
-    opts.port === 443 ? `https://${host}` : `https://${host}:${opts.port}`;
+    target?.baseUrl ??
+    (opts.port === HTTPS_PORT
+      ? "https://localhost"
+      : `https://localhost:${opts.port}`);
   const ipaName = `${APP.ipaPrefix}-${build}.ipa`;
   const ipaUrl = `${baseUrl}/${ipaName}`;
   const manifestUrl = `${baseUrl}/manifest.plist?v=${build}`;
@@ -509,7 +565,7 @@ async function main() {
       await Bun.write(join(staged, "build.json"), JSON.stringify(latest));
     },
     async (isRestored) => {
-      if (opts.serve) {
+      if (target) {
         await timedStep("ota server", () =>
           ensureLocalOtaServer({
             hint: APP.hint,
@@ -539,33 +595,7 @@ async function main() {
         ) {
           throw new Error("download verification failed: wrong local build");
         }
-        const expectedIpa = `${baseUrl}/${APP.ipaPrefix}-${expected.build}.ipa`;
-        const served = await readServedOtaBuild(baseUrl);
-        if (
-          served?.build !== expected.build ||
-          served?.commit !== expected.commit
-        ) {
-          throw new Error("download verification failed: wrong build");
-        }
-        const [manifest, ipa] = await Promise.all([
-          fetch(`${baseUrl}/manifest.plist?v=${expected.build}`, {
-            signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
-          }),
-          fetch(expectedIpa, {
-            method: "HEAD",
-            signal: AbortSignal.timeout(FEED_TIMEOUT_MS),
-          }),
-        ]);
-        if (
-          !(
-            manifest.ok &&
-            (await manifest.text()).includes(Bun.escapeHTML(expectedIpa)) &&
-            ipa.ok
-          ) ||
-          Number(ipa.headers.get("content-length")) !== expected.bytes
-        ) {
-          throw new Error("download verification failed: incomplete feed");
-        }
+        await verifyOtaFeed(target, expected);
         if (isRestored) {
           console.log(
             `OTA_PREVIOUS_BUILD ${expected.build} (${expected.commit})`
