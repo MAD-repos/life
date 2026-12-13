@@ -223,4 +223,42 @@ internal struct CodexTrustProbeTests {
         #expect(retryCount == 1)
         #expect(recovered.isPassed)
     }
+
+    @Test
+    internal func summariesVerifiedLocalResolutionUsesCodexTrustAndFailsClosed() throws {
+        CodexTrust.clearCaches()
+        let root: URL = try Self.makeTempDir("quiet-summaries-verified-")
+        defer {
+            do { try FileManager().removeItem(at: root) } catch { /* Best-effort cleanup. */  }
+        }
+        let discovered: CodexTrust.DiscoveryResult = CodexTrust.discoverNativeCandidates()
+        guard !discovered.candidates.isEmpty else { return }
+        let loginRes: Summaries.CodexCallResolution = Summaries.resolveCodexForLogin(
+            mode: .verifiedLocal(stagingRoot: root.path))
+        if case let .ready(stagedPath) = loginRes {
+            #expect(stagedPath.hasPrefix(root.path))
+        } else {
+            Issue.record("expected verifiedLocal login resolution to stage installed OpenAI Codex")
+        }
+        let callRes: Summaries.CodexCallResolution = Summaries.resolveCodexForCall(
+            model: "gpt-6.1-sol",
+            effort: "low",
+            mode: .verifiedLocal(stagingRoot: root.path)
+        )
+        switch callRes {
+        case .ready, .unsupportedCli:
+            break
+        case let .missingCli(why), let .untrustedCli(why), let .stageFailed(why):
+            Issue.record("unexpected resolution failure on installed OpenAI Codex: \(why)")
+        }
+        let blockerFile: URL = root.appending(path: "not-a-dir")
+        try Data("x".utf8).write(to: blockerFile)
+        let badStage: Summaries.CodexCallResolution = Summaries.resolveCodexForLogin(
+            mode: .verifiedLocal(stagingRoot: blockerFile.path))
+        if case .stageFailed = badStage {
+            // Expected: staging failure surfaces distinctly from missingCli.
+        } else {
+            Issue.record("expected .stageFailed for non-directory staging root, got \(badStage)")
+        }
+    }
 }

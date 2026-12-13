@@ -9,7 +9,8 @@ import { firstFileOf, isMissing } from "../../../core/files";
 import { HOME, MACHINE_DIR } from "../../../core/platform";
 import { firstLine } from "../../../core/proc";
 import { codexExchangesOf } from "../../../core/session-exchanges";
-import { CODEX_HOME } from "../../../models/runtime-auth";
+import type { CodexResolveResult } from "../../../models/runtime-auth";
+import { CODEX_HOME, readCodexBlock } from "../../../models/runtime-auth";
 import type { Usage } from "../contract";
 import type { SessionState } from "../host-sessions";
 import { cwdOf } from "../host-sessions";
@@ -296,4 +297,38 @@ export const mainCodexHome: (
     })
   );
   return home;
+};
+
+/** Resolves the Codex CLI path for an agent-service runtime (injectable trusted resolver or legacy program lookup). */
+export const resolveCodexRuntimeProgram = async (
+  readProgramFn: (name: string) => string,
+  resolveBinary?: () => Promise<CodexResolveResult>
+): Promise<string> => {
+  if (resolveBinary !== undefined) {
+    const resolved = await resolveBinary();
+    if (!resolved.ok) {
+      const err = new Error(resolved.message);
+      err.name = resolved.kind;
+      throw err;
+    }
+    return resolved.binary.stagedPath;
+  }
+  return readProgramFn("codex");
+};
+
+/** Reads the Codex agent-service block using either a resolved trusted local binary or the legacy program path. */
+export const readCodexSessionBlock = async (
+  isOwn: boolean,
+  program: string,
+  probeWithin?: number,
+  resolveBinary?: () => Promise<CodexResolveResult>
+): Promise<string | undefined> => {
+  if (resolveBinary !== undefined) {
+    const resolved = await resolveBinary();
+    if (!resolved.ok) {
+      return `${resolved.kind}: ${resolved.message}`;
+    }
+    return await readCodexBlock(resolved.binary.stagedPath, isOwn, probeWithin);
+  }
+  return await readCodexBlock(program, isOwn, probeWithin);
 };

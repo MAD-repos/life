@@ -30,6 +30,7 @@ import {
   readEngine,
   readEngineCheck,
 } from "../../models/llm";
+import type { CodexReadiness } from "../../models/runtime-auth";
 import { readCodexBlock } from "../../models/runtime-auth";
 import { payments } from "../../payments/backend";
 import type {
@@ -605,11 +606,38 @@ export function aiFactsOf(
   };
 }
 
+interface IntegrationsDeps {
+  /** Optional verified local Codex readiness probe for agent service (M3 injectable path; default keeps `readCodexBlock`). */
+  readCodexAgentReadiness?: () => Promise<CodexReadiness>;
+}
+
+const readCodexAgentBlockOf = async (
+  deps: IntegrationsDeps
+): Promise<string | undefined> => {
+  if (deps.readCodexAgentReadiness !== undefined) {
+    const readiness = await deps.readCodexAgentReadiness();
+    const isReady =
+      readiness.installed &&
+      readiness.signedIn &&
+      readiness.trusted !== false &&
+      readiness.verified !== false;
+    return isReady
+      ? undefined
+      : `${readiness.failure ?? "signed_out"}: ${readiness.message ?? "Codex not ready"}`;
+  }
+  return await cached("agent service codex login", MIN, () =>
+    readCodexBlock(readProgram("codex"), isOwnLife())
+  );
+};
+
 /**
  * Every integration now, in the order a user meets them: the AI, voice, Google, each source on this system, payments
  * while they are on, then each messaging network. Served to the host app's setup window and the phone.
  */
-export async function integrationsNow(now = clock()): Promise<Integration[]> {
+export async function integrationsNow(
+  now = clock(),
+  deps: IntegrationsDeps = {}
+): Promise<Integration[]> {
   const engine = readEngine();
   const { integration: aiTerms, label } = providerOf(engine);
   const today = localDate(now.toISOString());
@@ -639,11 +667,7 @@ export async function integrationsNow(now = clock()): Promise<Integration[]> {
           readEngineCheck(agentServiceEngine)
         )
       : Promise.resolve(undefined),
-    shouldCheckCodex
-      ? cached("agent service codex login", MIN, () =>
-          readCodexBlock(readProgram("codex"), isOwnLife())
-        )
-      : Promise.resolve(undefined),
+    shouldCheckCodex ? readCodexAgentBlockOf(deps) : Promise.resolve(undefined),
     readBackfillState(),
     holdingSourcesOf(),
     pausedImportsNow(),

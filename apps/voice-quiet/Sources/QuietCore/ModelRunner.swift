@@ -1,6 +1,16 @@
 import Foundation
 
 extension Helper {
+    private struct ResolvedLaunch {
+        let binary: String
+        let token: String?
+    }
+
+    private struct LaunchFailure: Error {
+        let signedOut: Bool
+        let why: String
+    }
+
     // MARK: Model calls
 
     /// Runs one call and answers it on whichever socket is open then (the server keeps a call across a reconnect and
@@ -8,7 +18,7 @@ extension Helper {
     func run(_ request: LLMRequest) {
         let started = Date.now
         running.insert(request.id)
-        model(request) { [self] output in
+        model(request, codexMode: .bundledDefault) { [self] output in
             running.remove(request.id)
             let ms = Int(Date.now.timeIntervalSince(started) * 1000)
             switch output {
@@ -34,24 +44,48 @@ extension Helper {
         }
     }
 
+    private func resolveLaunch(
+        for request: LLMRequest,
+        codexMode: Summaries.CodexCallMode
+    ) -> Result<ResolvedLaunch, LaunchFailure> {
+        if request.engine == .claude {
+            guard let token: String = secrets.claudeToken else {
+                return .failure(LaunchFailure(signedOut: true, why: "no claudeToken in secrets.json"))
+            }
+            guard let claudeBin: String = Summaries.claudeBinary() else {
+                return .failure(LaunchFailure(signedOut: false, why: "claude CLI not found"))
+            }
+            return .success(ResolvedLaunch(binary: claudeBin, token: token))
+        }
+        switch Summaries.resolveCodexForCall(model: request.model, effort: request.effort, mode: codexMode) {
+        case let .ready(path):
+            guard Summaries.codexSignedIn else {
+                return .failure(LaunchFailure(signedOut: true, why: "sign in: Life → Settings → Voice"))
+            }
+            return .success(ResolvedLaunch(binary: path, token: nil))
+        case let .missingCli(why), let .untrustedCli(why), let .unsupportedCli(why), let .stageFailed(why):
+            return .failure(LaunchFailure(signedOut: false, why: why))
+        }
+    }
+
     /// The selected CLI in a fresh temp folder, with no tools, personal settings, MCP servers or session, signed in with the
     /// owner's subscription token; killed at the call's timeout. Prompt, output and errors go through files, so no
     /// pipe can fill up. `done` runs on `queue`.
-    func model(_ request: LLMRequest, then done: @escaping @Sendable (LLMOutput) -> Void) {
-        let token = request.engine == .claude ? secrets.claudeToken : nil
-        if request.engine == .claude, token == nil {
-            done(.unrun(id: request.id, signedOut: true, why: "no claudeToken in secrets.json"))
+    func model(
+        _ request: LLMRequest,
+        codexMode: Summaries.CodexCallMode,
+        then done: @escaping @Sendable (LLMOutput) -> Void
+    ) {
+        let launch: ResolvedLaunch
+        switch resolveLaunch(for: request, codexMode: codexMode) {
+        case let .success(resolved):
+            launch = resolved
+        case let .failure(failure):
+            done(.unrun(id: request.id, signedOut: failure.signedOut, why: failure.why))
             return
         }
-        guard let binary = request.engine == .claude ? Summaries.claudeBinary() : Summaries.codexBinary() else {
-            done(.unrun(id: request.id, signedOut: false, why: "\(request.engine.rawValue) CLI not found"))
-            return
-        }
-        if request.engine == .codex, !Summaries.codexSignedIn {
-            done(
-                .unrun(id: request.id, signedOut: true, why: "sign in: Life → Settings → Voice"))
-            return
-        }
+        let binary: String = launch.binary
+        let token: String? = launch.token
         let files = FileManager.default
         let folder = files.temporaryDirectory.appending(path: "voice-llm-\(UUID().uuidString)")
         let input = folder.appending(path: "prompt.txt")

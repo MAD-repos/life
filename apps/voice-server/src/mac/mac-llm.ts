@@ -9,7 +9,12 @@ export const MAC_KILL_MS = 170_000;
 
 // "auth" (the CLI is signed out) and "limit" (the subscription's limit) keep that engine off the
 // Mac for a while; the others fail the call alone.
-export type MacFailure = "auth" | "limit" | "timeout" | "failed";
+export type MacFailure =
+  | "auth"
+  | "limit"
+  | "model_unavailable"
+  | "timeout"
+  | "failed";
 
 // What the helper reports of one run: the CLI's stdout and stderr, Codex's final answer file, its
 // exit status, and whether it was killed at `timeoutMs`. Or, when it could not run, why.
@@ -40,7 +45,16 @@ const parse = (text: string) => {
 };
 const count = (value: unknown) => (typeof value === "number" ? value : 0);
 
-function reason(message: string, status?: unknown): MacFailure {
+const CATALOG_REJECTION =
+  /model_not_found|model_not_in_accessible_catalog|not supported when using Codex with a ChatGPT account/iu;
+
+function reason(
+  message: string,
+  status?: unknown
+): Exclude<MacFailure, "timeout"> {
+  if (CATALOG_REJECTION.test(message)) {
+    return "model_unavailable";
+  }
   const text = message.toLowerCase();
   if (
     status === 401 ||
@@ -155,7 +169,8 @@ function codex(
     const { inputTokens, outputTokens, text } = run;
     return { inputTokens, ok: true, outputTokens, text };
   }
-  return failure(run.error || stderr);
+  const detail = [run.error, stderr].filter(Boolean).join("\n");
+  return failure(detail);
 }
 
 export function macAnswer(engine: MacEngine, output: MacOutput): MacAnswer {

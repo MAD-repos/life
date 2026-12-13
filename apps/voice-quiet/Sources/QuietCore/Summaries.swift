@@ -3,6 +3,30 @@ import Foundation
 /// The subscription the summaries run on, and the helper's sign-in to it: ChatGPT through Codex, or Claude through
 /// Claude Code. Shared by the helper (its calls and its `--setup-*` flags).
 public enum Summaries {
+    /// Resolution mode for selecting the Codex executable in the Mac voice helper.
+    /// Production stays on `.bundledDefault` until M4; `.verifiedLocal` exercises `CodexTrust` end-to-end.
+    public enum CodexCallMode: Sendable {
+        /// Preserves existing bundled / PATH executable discovery (`Summaries.codexBinary()`).
+        case bundledDefault
+        /// Discovers, stages into a private 0700/0500 directory, verifies Apple OpenAI signature,
+        /// and (for model calls) runs the standalone Swift loopback isolation probe.
+        case verifiedLocal(stagingRoot: String? = nil)
+    }
+
+    /// Typed resolution outcome for Mac voice Codex calls and sign-in.
+    public enum CodexCallResolution: Error, Equatable, Sendable {
+        /// No Codex installation found.
+        case missingCli(String)
+        /// Executable ready to launch (staged path when verified).
+        case ready(String)
+        /// Staging into Life's private directory failed.
+        case stageFailed(String)
+        /// Binary failed standalone Swift zero-tool isolation verification for the requested model/config.
+        case unsupportedCli(String)
+        /// Binary failed native format, permissions, or Apple Developer ID signature verification.
+        case untrustedCli(String)
+    }
+
     static let folder = FileManager.default.homeDirectoryForCurrentUser
         .appending(path: "Library/Application Support/Life/voice-quiet")
 
@@ -36,6 +60,74 @@ public enum Summaries {
             FileManager.default.homeDirectoryForCurrentUser.appending(path: ".local/bin/claude").path,
             "/opt/homebrew/bin/claude", "/usr/local/bin/claude",
         ].first(where: FileManager.default.isExecutableFile(atPath:))
+    }
+
+    private static func mapCodexFailure(_ rejections: [CodexTrust.Rejection]) -> CodexCallResolution {
+        if let stageErr: CodexTrust.Rejection = rejections.first(where: { rej in rej.code == .stageFailed }) {
+            return .stageFailed("Codex staging failed: \(stageErr.detail)")
+        }
+        let hasUntrusted: Bool = rejections.contains { rej in
+            rej.code == .untrustedSignature || rej.code == .worldWritable || rej.code == .wrongArch
+                || rej.code == .wrongFormat || rej.code == .wrapperUnresolved
+        }
+        if hasUntrusted {
+            return .untrustedCli(
+                "Found a Codex binary, but it failed OpenAI signature or native executable verification.")
+        }
+        return .missingCli("codex CLI not found")
+    }
+
+    private static func stageFirstTrustedCodex(
+        stagingRoot: String?
+    ) -> Result<CodexTrust.StagedBinary, CodexCallResolution> {
+        let discovery: CodexTrust.DiscoveryResult = CodexTrust.discoverNativeCandidates()
+        var rejections: [CodexTrust.Rejection] = discovery.rejections
+        for candidate in discovery.candidates {
+            switch CodexTrust.stageAndVerify(sourcePath: candidate, stagingRoot: stagingRoot) {
+            case let .success(staged):
+                return .success(staged)
+            case let .failure(rejection):
+                rejections.append(rejection)
+            }
+        }
+        return .failure(mapCodexFailure(rejections))
+    }
+
+    /// Resolves the Codex executable for browser login (`--setup-codex`).
+    public static func resolveCodexForLogin(mode: CodexCallMode = .bundledDefault) -> CodexCallResolution {
+        switch mode {
+        case .bundledDefault:
+            if let binary: String = codexBinary() { return .ready(binary) }
+            return .missingCli("codex CLI not found")
+        case let .verifiedLocal(stagingRoot):
+            switch stageFirstTrustedCodex(stagingRoot: stagingRoot) {
+            case let .success(staged): return .ready(staged.stagedPath)
+            case let .failure(resolution): return resolution
+            }
+        }
+    }
+
+    /// Resolves and verifies the Codex executable for a voice model call (D01, D02, D05).
+    public static func resolveCodexForCall(
+        model: String,
+        effort: String?,
+        mode: CodexCallMode = .bundledDefault
+    ) -> CodexCallResolution {
+        switch mode {
+        case .bundledDefault:
+            if let binary: String = codexBinary() { return .ready(binary) }
+            return .missingCli("codex CLI not found")
+        case let .verifiedLocal(stagingRoot):
+            switch stageFirstTrustedCodex(stagingRoot: stagingRoot) {
+            case let .failure(resolution):
+                return resolution
+            case let .success(staged):
+                let report: CodexTrust.VerificationReport = CodexTrust.verifyIsolation(
+                    staged: staged, model: model, effort: effort)
+                if report.isPassed { return .ready(staged.stagedPath) }
+                return .unsupportedCli("Codex CLI failed isolation verification for \(model): \(report.detail)")
+            }
+        }
     }
 
     /// `VOICE_CODEX` (Life.app's `codex`, `host/voice.ts`), else the native binary in the helper's own runtime (README), found
