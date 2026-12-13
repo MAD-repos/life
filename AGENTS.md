@@ -196,16 +196,16 @@ message or another agent quoting him.
   Keep PR execution off until signing is isolated. All required checks and merge proof stay local.
   Only `.github/workflows/release.yml` signs releases on tags and manual builds.
 - **Direct to main:** ordinary docs, issue templates, designs, agent guidance and non-production tooling can go
-  straight to main. The pre-push hook runs the applicable checks. Use `isProductionFile` in
+  straight to main through `tools/push-main.sh`. The pre-push hook runs the applicable checks. Use `isProductionFile` in
   `scripts/gates/check-scope.ts` and its `.work-on-code.json` mirror for exact scope.
 - **Release review:** workflows, local Actions, release and packaging scripts, their shared CLI and scheduler,
-  the pre-push hook and its scope policy require strict reviewed PRs. The local hook checks every outgoing main
+  both publication commands and their implementations, the pre-push hook and its scope policy require strict reviewed PRs. The local hook checks every outgoing main
   commit. GitHub limits updates to the owner account. Using owner credentials does not replace review.
 - For strict production code: a branch and a PR per change, small commits. Prefer deleting code to adding it; one way to
   do each thing (`.claude/rules/one-way.md`); docs stay short and written for humans.
 - Every production PR follows the `work-on-code` skill where available: a debt plan before code, the debt verdict before
   merge. Builders read `docs/builders.md` first.
-- Merge production PRs only through `tools/merge-pr.sh`: verdict on the reviewed head or listed `fix-N`/`review-fix` commits, open non-epic issue or board.madworks.ai debt trackers, resolved Fix now (`Fixes after review:`), and retirement counts on the merged tree; labelled deferrals outside the verdict need a tracker.
+- Merge production PRs through `tools/merge-pr.sh --land NUMBER` from the PR branch: verdict on the reviewed head or listed `fix-N`/`review-fix` commits, open non-epic issue or board.madworks.ai debt trackers, resolved Fix now (`Fixes after review:`), and retirement counts on the merged tree; labelled deferrals outside the verdict need a tracker.
 - Close only through `tools/close-epic.sh`: every box ticked with a verified PR, closed issue or same-epic comment URL; all retirement searches empty on `origin/main`; unknown arguments and `--no-fetch` are refused.
 - The thread running an epic never reviews its PRs or closes it; a fresh reviewer from another model family checks the close.
 - Tests never read `origin/` refs or live remote state.

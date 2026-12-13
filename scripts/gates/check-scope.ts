@@ -10,6 +10,10 @@ const VOICE_TS = /^(?:apps\/(?:voice-server|push-relay)|packages\/voice-db)\//u;
 const PRODUCTION_ASSET = /^assets\/(?:fonts|icon|marks)\//u;
 const RELEASE_FILES = new Set([
   ".githooks/pre-push",
+  "tools/merge-pr.sh",
+  "tools/push-main.sh",
+  "scripts/doors/merge-pr.ts",
+  "scripts/doors/publication.py",
   ".work-on-code.json",
   "scripts/gates/check-scope.ts",
   "scripts/shared/script-cli.ts",
@@ -142,7 +146,10 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
     "./scripts/gates/heavy-lane-memory.test.ts",
   ],
   "tools/memory-guard.sh": ["./scripts/gates/memory-guard.test.ts"],
+  "scripts/doors/publication.py": ["./scripts/doors/publication.test.ts"],
+  "tools/push-main.sh": ["./scripts/doors/publication.test.ts"],
   "tools/merge-pr.sh": [
+    "./scripts/doors/publication.test.ts",
     "./scripts/doors/merge-pr.test.ts",
     "./scripts/gates/door-hardening-evidence.test.ts",
     "./scripts/gates/door-hardening-retirement.test.ts",
@@ -484,6 +491,10 @@ export const PRODUCTION_STATIC_TESTS = [
 
 // Inspect every outgoing commit, including intermediate edits and both sides of renames.
 if (import.meta.main) {
+  const { parseScriptArgs } = await import("../shared/script-cli");
+  const { values } = parseScriptArgs({
+    options: { direct: { type: "boolean" } },
+  });
   const git = await import("@life/server/src/core/git");
   const pushes: string[] = (await Bun.stdin.text()).trim().split("\n");
   const mainPushes: string[] = pushes.filter(
@@ -501,7 +512,9 @@ if (import.meta.main) {
       `${base}..${head}`,
       "--",
     ]);
-    const sensitive = files.split("\0").find(isReleasePath);
+    const sensitive = files
+      .split("\0")
+      .find(values.direct ? isProductionFile : isReleasePath);
     if (sensitive) {
       throw new Error(
         `Direct main push refused: ${sensitive} requires a reviewed PR`

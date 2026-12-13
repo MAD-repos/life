@@ -62,7 +62,7 @@ The [outside comparisons](../docs/research/2026-12-13-verification-and-merging/i
 - [x] M11 Integrate the first batch and check deployment scope · D08. Blocked by: M8, M9, M10. Coordinator runs focused checks and verifies deployment scope.
 - [x] M12 Reconcile hosted CI policy and test the published runner on Ubuntu · D12. Blocked by: M11.
 - [x] M13 Validate release refs and versions before signing · D14, D15. Blocked by: M12. Release workflow, release guide and script-helpers tests only. No settings or credential changes in this step. Check refs, credentials, manual inputs and no-publish behavior.
-- [ ] M14a Repair clean Mac packaging and enforce release path review · D21. Blocked by: M13. One PR owns scripts/packaging/{app,helper,helper.test}.ts, scripts/gates/check-scope{,.test}.ts, AGENTS.md, the pre-push hook and its range tests, policy mirror and builder and operations docs.
+- [x] M14a Repair clean Mac packaging and enforce release path review · D21. Blocked by: M13. One PR owns scripts/packaging/{app,helper,helper.test}.ts, scripts/gates/check-scope{,.test}.ts, AGENTS.md, the pre-push hook and its range tests, policy mirror and builder and operations docs.
 - [ ] M14b Verify the protected rehearsal and release isolation · D15, D21. Blocked by: M14a. Repeat the manual dry run on published main. Require approval for signing and separate permission for removing repository copies. Prove denied refs and separate agent identity before PR execution.
 - [ ] M15 Compare portable CI against required local checks · D06, D15. Blocked by: M14b for PR triggers. Portable workflow, shared gate inventory and runner tests. Compare exact trees and failures before proposing branch substitution.
 - [ ] M16 Serialize participating publishers · D04, D16. Blocked by: M13. tools/merge-pr.sh and new tools/push-main.sh for participating direct pushes, shared Git lock, builders guide and disposable Git tests.
@@ -181,7 +181,7 @@ First batch only. Personal ownership restored and Actions pinned. Two builders c
 
 No automatic queue, hosted PR workflow or removal of local checks. Release isolation and full cross-platform parity remain open. The campaign remains paused. No throughput improvement has been measured yet.
 
-## Debt plan
+## Debt plan for release isolation
 
 Size: medium
 Risk: strict (release packaging and review boundary)
@@ -193,3 +193,28 @@ Deletes: retire the stale UUID_LINE exception now that release/dsyms.ts is scann
 Behavior: fresh directories work on local and hosted builds. Sensitive changes require the normal reviewed PR path. Ordinary docs and owner access are unchanged.
 Net lines: about +286 / -76 including tests, policy and docs.
 Regression case: release-clean-output-and-review
+
+## Publication turn implementation
+
+**D23 · 2026-12-13 · Evidence** [#3135](https://github.com/eric-edouard/life/pull/3135) landed with verified tree c7a83380. Restored branch coverage for all protected tools and hooks. The [new rehearsal](https://github.com/eric-edouard/life/actions/runs/49057733370) needs owner approval. M17 should catch a stale lint count (4,612 to 4,609) before landing. The slow-file reruns in slow-tests.ts use a pool of two. Five files flagged during a 45 s check overlapping another worktree ran in 2.68 to 3.15 s separately. Two other flagged files measured 3.58 and 2.94 s with the landing slot reserved. Preserve limits and tests.
+
+**D24 · Local turn** Keep the existing merge door as the sole PR authority. Put one blocking Unix flock in the common Git directory using Python's standard library, with no daemon or heavy slot while waiting. tools/merge-pr.sh --check-only stays unlocked. Plain merge takes the turn for final verification and merge. Add --land NUMBER for the full turn in the clean PR worktree. Require the local tip to match the open same-repo main PR, precheck the verdict before expensive work, fetch and rebase only when needed, and push only to its branch with an explicit lease on its previous head. Recheck the pinned PR head and admitted base inside the existing door before its single merge attempt. A conflict stops before publication, releases the turn and leaves resolution to the builder. Never rewrite main. Duplicate or stale requests stop before publishing.
+
+tools/push-main.sh takes the same turn for a clean direct branch, fetches and allows only a fast-forward containing non-production commits as determined by check-scope.ts. Reject stale branches with instructions to refresh and retry. Push an exact revision with ordinary hooks. Verify ancestry and reachability on fresh origin/main even if it advanced. No automatic retry on a lost response. Raw Git is outside coordination. Update docs/builders.md and repo guidance.
+
+Use an atomic private attempt record alongside the permanent lock. Persist identity and phase before side effects. Mark publishing immediately before the PR PUT or direct push and clear only on verified publication. Inherit the lock in the publishing subprocess. Fail closed on an unresolved record even if the kernel released the lock. Document manual reconciliation under lock, matching the attempt and process identity, checking live refs and trace before clearing. Never reclaim on age. Test two worktrees on a disposable bare remote, competing publishers, check-only, dirty and stale inputs, interruption and outside advancement. No real API writes in tests.
+
+**D25 · Review amendment** Require strict review for both shell entry points, merge-pr.ts and the publication helper. Reserve the turn through the HEAVY_LANE=land push. Docs wait behind active landings but keep lightweight checks. Record PID, process start, attempt ID, worktree, PR or ref, head, base, tree and phase. Once the lock is free discard abandoned preparation. Freeze uncertain publishing, including termination after a write. Test that and duplicate requests. Replace manual ordering and pre-land instructions in docs/builders.md.
+
+## Debt plan
+
+Size: medium
+Risk: strict (publication and scope)
+Signed: codex/gpt-6.3-astra (effort: medium)
+Inventory: tools/merge-pr.sh:6, scripts/doors/merge-pr.ts:581,635,750, scripts/gates/check-scope.ts:92, .githooks/pre-push:9, docs/builders.md:61. Searched merge-pr.sh, NON_IMPORT_EDGES, HEAVY_LANE, checkOnly and verifyRemoteSquash.
+Shape: one shared publication turn around the existing preflight, push and verified merge. Preserve one verdict and scope implementation.
+State: local common Git directory owns the lock and attempt record. No hosted service.
+Deletes: replace manual coordination and the gap between final fetch and confirmation for participants.
+Behavior: docs wait for publication but keep lightweight checks. Check-only remains unlocked. Unresolved publication freezes new writers pending reconciliation.
+Net lines: estimated +350 / -15 including disposable Git tests.
+Regression case: publication-turn-recovery

@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { recordPassed } from "./check-trees";
 
+const PUBLICATION_RECORD = "LIFE_PUBLICATION_RECORD";
 export const HEAD = "abcdef1234567890abcdef1234567890abcdef12";
 export const verdict = `## Debt verdict\nReviewed-by: example/model\nPlan: matched\nHead: ${HEAD}\nVerdict: debt reduced\n`;
 
@@ -222,6 +223,10 @@ Bun.spawnSync = (cmd, options) => {
     };
     const run = async (script: string, args: string[] = []) => {
       f.write("config.json", JSON.stringify(config));
+      f.write(
+        "attempt.json",
+        JSON.stringify({ target: "7", phase: "preparing" })
+      );
       const child = Bun.spawn(
         [
           process.execPath,
@@ -236,6 +241,7 @@ Bun.spawnSync = (cmd, options) => {
             ...process.env,
             LIFE_CODE_DIR: f.dir,
             LIFE_DOOR_TEST_DIR: f.dir,
+            [PUBLICATION_RECORD]: join(f.dir, "attempt.json"),
             LIFE_OWNER_DATA_DIR: join(f.dir, "data"),
             LIFE_STATE_DIR: join(f.dir, "state"),
             // The CLI uses these explicit temp paths instead of recopying core/paths.ts test data for every process.
