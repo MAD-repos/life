@@ -103,7 +103,8 @@ raw/<sourceId>/source-db/<yyyy-mm-dd>-<sha256>.sqlite   a VACUUM INTO snapshot o
 ```
 
 A pack is uploaded once with `PUT /backup/packs/{sourceId}/{packName}` (at most 64 MB, `X-Content-Sha256` set and
-checked); `GET /backup/{sourceId}` lists what is held, so the phone sends only the rest. The snapshot holds the receipts
+checked). `GET /backup/{sourceId}` streams each pack and source snapshot through SHA-256 in the store.
+Only files matching their receipts count as held. A verified retry replaces a damaged file atomically. The snapshot holds the receipts
 that say how to read the packs; the server keeps one per UTC date, the last 7. Packs hold everything the Pendant
 heard, dictation to the Mac included: they are stored and never sent to ElevenLabs, `apps/voice-identity` or a model, and
 no server code but `backup.ts` knows these keys. Speech audio of transcribed jobs is separate: the prepared Ogg goes to
@@ -120,8 +121,11 @@ next. In order:
 2. **Imported old-app jobs**, then 3. **sealed packs**, then 4. **old Pendant jobs**, each oldest first.
 
 A pack is sealed once the store has rolled to a newer one (any but the highest-numbered `source/packs/<n>.pack`); the
-open one waits. Its name is `<n>`. A pack is read memory-mapped, hashed and sent; it goes again only if its size
-changed (the store trims a dead tail on reopen).
+open one waits. Its name is `<n>`. The phone memory-maps each pending pack and compares its hash with
+all the hashes held for that name before sending. A size change reopens a pack. When a snapshot or pack is due,
+the phone also reopens receipts whose hash the server no longer holds. For inventory only, the server
+reuses a verified hash in memory while the file identity, size, change time and modification time match.
+Uploads and archive transfers verify the bytes independently.
 
 An old job's audio is rendered again exactly as the old pipeline rendered it: `PreparedAudio` (fixed Ogg serial, 0.4 s
 separators, 24 kbps) over the part's time map, from the imported file or from the packs through the current timeline.

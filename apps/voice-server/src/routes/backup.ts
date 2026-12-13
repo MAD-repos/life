@@ -7,12 +7,12 @@ import type { Context } from "hono";
 import type { RawFile } from "../backup/index";
 import {
   backfillAudio,
-  backupOf,
-  isKept,
   keepRaw,
   MAX_BACKUP_BYTES,
   rawPack,
   rawSnapshot,
+  readBackup,
+  readBackupState,
 } from "../backup/index";
 import { measureUpload } from "../cut/index";
 import type { Services } from "../services";
@@ -203,22 +203,27 @@ export function backupRoutes({ audio, db }: Pick<Services, "audio" | "db">) {
           ),
         },
       }),
-      (c) => c.json(backupOf(db, c.req.valid("param").sourceId), 200)
+      async (c) =>
+        c.json(await readBackup(db, audio, c.req.valid("param").sourceId), 200)
     );
 
   // Reads the body, checks it against the declared hash and keeps it; the answer for both uploads.
   async function keep(c: Context, file: RawFile) {
-    if (isKept(db, file.key)) {
-      return c.json({ stored: false }, 200);
-    }
     const bytes = await c.req.arrayBuffer();
     if (bytes.byteLength === 0 || sha256Hex(bytes) !== file.sha256) {
       return c.json(mismatch, 400);
     }
-    if (!(await keepRaw(db, audio, file, new Uint8Array(bytes)))) {
-      c.header("Retry-After", "30");
-      return c.json(unavailable, 503);
+    const held = await readBackupState(db, audio, file);
+    if (held === true) {
+      return c.json({ stored: false }, 200);
     }
-    return c.json({ stored: true }, 200);
+    if (
+      held === false &&
+      (await keepRaw(db, audio, file, new Uint8Array(bytes)))
+    ) {
+      return c.json({ stored: true }, 200);
+    }
+    c.header("Retry-After", "30");
+    return c.json(unavailable, 503);
   }
 }

@@ -130,6 +130,11 @@ const dropTurn = (
   const [job, index] = [ref.slice(0, cut), Number(ref.slice(cut + 1))];
   const at = storedStartOf(db).turn(job, index);
   db.run("delete from turns where job_id = ? and turn_index = ?", [job, index]);
+  // An explicit server removal is the only proof a retained timestamp is no longer needed.
+  db.run("delete from refold_turn_seen where job_id = ? and turn_index = ?", [
+    job,
+    index,
+  ]);
   return at;
 };
 
@@ -230,11 +235,28 @@ export function apply(store: Store, page: Page, seen = clock().toISOString()) {
     for (const r of page.removed) {
       starts.push(drop(db, r));
     }
+    if (!page.more) {
+      verifyReplay(db);
+    }
   })();
   // A removed row never stored built no unit: it touches nothing.
   const [earliest] = starts.filter((s): s is string => !!s).sort();
   return earliest ? new Date(earliest) : null;
 }
+
+// Identity and the local timestamp must both survive. A count can match after one turn replaces another.
+const verifyReplay = (db: Database): void => {
+  const missing = db
+    .query(`select 1 from refold_turn_seen s
+    left join turns t on t.job_id = s.job_id and t.turn_index = s.turn_index
+    where t.seen_at is not s.seen_at limit 1`)
+    .get();
+  if (missing) {
+    throw new Error(
+      "Incomplete voice replay: retained turn timestamps are missing"
+    );
+  }
+};
 
 /**
  * Reads one page of the feed after the saved cursor (holding the request up to `wait` seconds for news), folds it into
@@ -250,7 +272,14 @@ export async function poll(store: Store, wait: number) {
   // Before the page is folded in. A turn the voice server re-sends is not news; one it only now marks as his (it identifies the
   // owner late) is. A new turn with no speaker at all may be his too (a low-confidence ask, apps/server/src/host/watcher/hear.ts).
   const stored = ownerRow(store);
+  // A retained turn predates this replay even when its speaker is now known.
+  const retained = store.db.query(
+    "select 1 from refold_turn_seen where job_id = ? and turn_index = ?"
+  );
   const owner = page.turns.filter((t) => {
+    if (retained.get(t.jobId, t.turnIndex)) {
+      return false;
+    }
     const row = stored.get(t.jobId, t.turnIndex);
     return t.speaker.isOwner
       ? !row?.is_owner

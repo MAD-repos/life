@@ -29,12 +29,16 @@ import { connect, countRows, holdArchive, migrateDb } from "@voice/db";
 import {
   appleHealth,
   conversations,
+  people,
   quietRanges,
+  speakerAssignments,
   timelineSpans,
   voiceSamples,
 } from "@voice/db/schema";
+import { voiceNoteHearings } from "@voice/db/schema/voice-note-hearings";
 import { sql } from "drizzle-orm";
 import { searchFor } from "../search/search";
+import { readNamedVoiceSamples } from "../store/index";
 import { mapJob, seedTranscript, testDb } from "../test-support/testing";
 import { ARCHIVE_COPY_WORKER_URL } from "../worker-urls";
 import { exportArchive, importArchive, runCommand } from "./export";
@@ -47,6 +51,53 @@ const embedder = {
       texts.map(() => Array.from({ length: EMBEDDER_DIMENSIONS }, () => 1))
     ),
   model: "test-local",
+};
+const seedHistoricalAudio = (jobId: string, conversationId: string): void => {
+  const personId = randomUUID();
+  env.db.insert(people).values({ id: personId, name: "Guest" }).run();
+  env.db
+    .insert(speakerAssignments)
+    .values({
+      jobId,
+      personId,
+      source: "owner",
+      speakerLabel: "historic",
+      status: "person",
+    })
+    .run();
+  const ids = [randomUUID(), randomUUID(), randomUUID()].sort((a, b) =>
+    b.localeCompare(a)
+  );
+  env.db
+    .insert(voiceSamples)
+    .values(
+      ids.map((id, index) => ({
+        id,
+        jobId,
+        conversationId,
+        modelId: "historic",
+        modelRevision: "1",
+        speakerLabel: "historic",
+        embedding: [1, 0],
+        turnIndex: index + 1,
+        durationSeconds: 1,
+        createdAt: new Date(index === 0 ? "2020-01-01" : "2020-01-02"),
+      }))
+    )
+    .run();
+  env.db
+    .insert(voiceNoteHearings)
+    .values(
+      ["old", "empty"].map((key, index) => ({
+        key,
+        doneAt: new Date("2020-01-01"),
+        text: "Stored words",
+        localText: "Stored words",
+        billableSeconds: 2,
+        words: index === 0 ? undefined : [],
+      }))
+    )
+    .run();
 };
 beforeAll(async () => {
   env = testDb();
@@ -79,6 +130,7 @@ beforeAll(async () => {
       turnIndex: 0,
     })
     .run();
+  seedHistoricalAudio(job, conversationId);
   env.db.$client.run("pragma wal_autocheckpoint = 0");
   env.db.$client.run("update conversations set owner_title = 'Still in WAL'");
   const audio = join(dir, "audio");
@@ -445,6 +497,38 @@ describe("streamed backup traversal", () => {
       ).toBe(false);
     } finally {
       read.mockRestore();
+    }
+  });
+});
+
+const storedNotes = (
+  db: typeof env.db
+): (typeof voiceNoteHearings.$inferSelect)[] =>
+  db.select().from(voiceNoteHearings).orderBy(voiceNoteHearings.key).all();
+const sampleLimit = 10;
+describe("historical audio evidence", () => {
+  it("preserves missing timing, paid seconds and stable sample order without matching turns", async (): Promise<void> => {
+    const { folder } = await exported();
+    const to = target();
+    await importArchive(folder, to.db, to.audio);
+    const restored = connect(to.db);
+    try {
+      expect(storedNotes(restored)).toStrictEqual(storedNotes(env.db));
+      expect(
+        storedNotes(restored).map((note) => note.words ?? "absent")
+      ).toStrictEqual([[], "absent"]);
+      const samples = env.db
+        .select()
+        .from(voiceSamples)
+        .orderBy(voiceSamples.createdAt, voiceSamples.id)
+        .all()
+        .filter((row) => row.speakerLabel === "historic");
+
+      expect(
+        readNamedVoiceSamples(restored, sampleLimit).map((row) => row.sample)
+      ).toStrictEqual(samples);
+    } finally {
+      restored.$client.close(true);
     }
   });
 });

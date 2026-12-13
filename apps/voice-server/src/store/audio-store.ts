@@ -2,8 +2,9 @@
 // inject it like the other outside systems (services.ts): the server needs one to boot
 // (index.ts); tests keep it in memory.
 import { randomUUID } from "node:crypto";
-import { mkdir, open, readdir, rename, rm } from "node:fs/promises";
+import { mkdir, open, readdir, rename, rm, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
+import { sha256Hex, sha256Of } from "@life/server/src/core/hash";
 import type { BunFile } from "bun";
 
 export interface AudioStore {
@@ -12,18 +13,29 @@ export interface AudioStore {
   delete: (key: string) => Promise<void>;
   // The object's bytes, or null when there is none.
   get: (key: string) => Promise<Uint8Array | null>;
-  // Stores the bytes unless the key already holds an object. Throws when the store is down.
-  put: (key: string, bytes: Uint8Array | BunFile) => Promise<void>;
+  // Verify in the store so backup callers never receive the raw contents.
+  matches: (
+    key: string,
+    sha256: string,
+    isInventory?: boolean
+  ) => Promise<boolean>;
+  // Ordinary puts never overwrite. A verified retry may repair a corrupt object atomically.
+  put: (
+    key: string,
+    bytes: Uint8Array | BunFile,
+    verifiedSha?: string
+  ) => Promise<void>;
 }
 
 // An upload from before blocks, by its hash; a block, by its source and first page.
-export const audioKey = (audioSha256: string) => `jobs/${audioSha256}.ogg`;
+export const audioKey = (audioSha256: string): string =>
+  `jobs/${audioSha256}.ogg`;
 const BLOCKS = "blocks/";
 export const blockKey = (sourceId: string, firstPage: number, sha: string) =>
   `${BLOCKS}${sourceId}/${firstPage}-${sha}.ogg`;
 // A block's audio, checked against the quiet ranges; an old job's may hold dictation from
 // before the Mac kept them. The cutter stores each job it joins from fragments as a block.
-export const isBlockKey = (key: string) => key.startsWith(BLOCKS);
+export const isBlockKey = (key: string): boolean => key.startsWith(BLOCKS);
 // A speech fragment, by its source, first page and audio, until its block closes (cutter.ts).
 export const fragmentKey = (sourceId: string, firstPage: number, sha: string) =>
   `fragments/${sourceId}/${firstPage}-${sha}.ogg`;
@@ -88,20 +100,62 @@ export async function clearAudioParts(dir: string) {
   }
 }
 
+// The phone lists the whole library on each backup round. Reuse a digest only for the same
+// unchanged file in this process. Receipts, retries and exports always read the actual bytes.
+const inventoryStamp = async (path: string): Promise<string> => {
+  const file = await stat(path, { bigint: true });
+  return [file.dev, file.ino, file.size, file.ctimeNs, file.mtimeNs].join("/");
+};
+const isVerifiedInventoryFile = async (
+  verified: Map<string, string>,
+  file: string,
+  sha: string
+): Promise<boolean> => {
+  const stamp = await inventoryStamp(file);
+  const entry = `${stamp}/${sha}`;
+  if (verified.get(file) === entry) {
+    return true;
+  }
+  if (
+    (await sha256Of(file)) !== sha ||
+    (await inventoryStamp(file)) !== stamp
+  ) {
+    return false;
+  }
+  verified.set(file, entry);
+  return true;
+};
 // Publish only flushed contents, then flush every ancestor, including newly-created folders.
 // A retry flushes an existing publication too: its first writer may have stopped after rename.
 export function diskAudioStore(dir: string): AudioStore {
   const path = (key: string) => keyPath(dir, key);
+  const verified = new Map<string, string>();
   return {
-    delete: (key) => rm(path(key), { force: true }),
+    delete: (key) => {
+      verified.delete(path(key));
+      return rm(path(key), { force: true });
+    },
     get: async (key) => {
       const file = Bun.file(path(key));
       return (await file.exists()) ? file.bytes() : null;
     },
-    put: async (key, bytes) => {
+    matches: async (key, sha, isInventory): Promise<boolean> => {
+      const file = path(key);
+      if (!(await Bun.file(file).exists())) {
+        return false;
+      }
+      if (!isInventory) {
+        return (await sha256Of(file)) === sha;
+      }
+      return isVerifiedInventoryFile(verified, file, sha);
+    },
+    put: async (key, bytes, verifiedSha) => {
       const to = path(key);
       await mkdir(dirname(to), { recursive: true });
-      if (await Bun.file(to).exists()) {
+      if (
+        (await Bun.file(to).exists()) &&
+        (verifiedSha === undefined || (await sha256Of(to)) === verifiedSha)
+      ) {
         const kept = await open(to, "r+");
         try {
           await kept.sync();
@@ -145,11 +199,12 @@ export function byteRange(header: string | undefined, length: number) {
 export async function storeAudio(
   store: AudioStore,
   key: string,
-  bytes: Uint8Array | BunFile
+  bytes: Uint8Array | BunFile,
+  verifiedSha?: string
 ) {
   try {
-    await store.put(key, bytes);
-    return true;
+    await store.put(key, bytes, verifiedSha);
+    return verifiedSha === undefined || (await store.matches(key, verifiedSha));
   } catch (error) {
     console.error(`storing audio ${key}: ${String(error)}`);
     return false;
@@ -180,10 +235,19 @@ export function memoryAudioStore() {
       reach();
       return Promise.resolve(objects.get(key) ?? null);
     },
-    objects,
-    put: async (key, bytes) => {
+    matches: (key, sha): Promise<boolean> => {
       reach();
-      if (!objects.has(key)) {
+      const kept = objects.get(key);
+      return Promise.resolve(kept !== undefined && sha256Hex(kept) === sha);
+    },
+    objects,
+    put: async (key, bytes, verifiedSha) => {
+      reach();
+      const kept = objects.get(key);
+      if (
+        !kept ||
+        (verifiedSha !== undefined && sha256Hex(kept) !== verifiedSha)
+      ) {
         objects.set(
           key,
           bytes instanceof Uint8Array ? bytes : await bytes.bytes()
