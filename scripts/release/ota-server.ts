@@ -24,8 +24,8 @@ export interface OtaEvent {
 }
 
 export interface OtaStatus {
-  /** The last build whose .ipa an iPhone took whole: as near as the Mac can see to what his phone runs. */
-  installed: { at: string; build: string; commit?: string } | null;
+  /** Last complete transfer to any client. Only iOS knows whether installation succeeded. */
+  lastDownload: { at: string; build: string; commit?: string } | null;
   latest: OtaBuild | null;
   /** The install under way: its last step, when, and how much of the .ipa went. */
   progress: {
@@ -40,7 +40,7 @@ export interface OtaStatus {
 const PROGRESS_MS = 5 * 60 * 1000;
 
 /** The install page: a shell whose script reads `status.json` each time it shows, so a page kept on the home screen
- * always tells the latest build, whether his phone has it, what changed since, and how an install is going. */
+ * always tells the latest build, its changes and the current transfer after a tap. */
 export function otaLandingHtml(opts: { hint: string; title: string }): string {
   return `<!doctype html>
 <html lang="en">
@@ -56,7 +56,7 @@ export function otaLandingHtml(opts: { hint: string; title: string }): string {
     main { max-width: 400px; margin: 0 auto; }
     h1 { font-size: 24px; margin: 0 0 4px; }
     .state { font-weight: 600; margin: 0 0 4px; }
-    .state.fresh { color: #1a7f37; } .state.stale { color: #bf8700; }
+    a.install[hidden] { display: none; }
     .meta { opacity: 0.65; font-size: 13px; line-height: 1.5; margin: 0 0 20px; font-variant-numeric: tabular-nums; }
     .notes { background: color-mix(in srgb, currentColor 8%, transparent); border-radius: 12px; padding: 12px 14px; font-size: 14px; margin: 0 0 20px; }
     a.install { display: block; text-align: center; padding: 15px 20px; border-radius: 14px; background: #111; color: #fff; text-decoration: none; font-weight: 600; font-size: 17px; }
@@ -76,7 +76,7 @@ export function otaLandingHtml(opts: { hint: string; title: string }): string {
     <p class="state" id="state">Checking…</p>
     <p class="meta" id="meta"></p>
     <p class="notes" id="notes" hidden></p>
-    <a class="install" id="install" href="#">Install ${Bun.escapeHTML(opts.title)}</a>
+    <a class="install" id="install" hidden>Install ${Bun.escapeHTML(opts.title)}</a>
     <p class="progress" id="progress"></p>
     <h2 id="changesTitle"></h2>
     <ul id="changes"></ul>
@@ -100,23 +100,30 @@ const ago = (at) => {
   if (s < 86400) return Math.round(s / 3600) + " h ago";
   return Math.round(s / 86400) + " d ago";
 };
-const plain = (sha) => (sha || "").replace("+", "");
+let revision = 0;
+function unavailable(message) {
+  tappedAt = 0;
+  $("state").textContent = message;
+  $("install").hidden = true;
+  $("install").removeAttribute("href");
+  $("install").classList.remove("busy");
+  $("notes").hidden = true;
+  $("changes").replaceChildren();
+  for (const id of ["meta", "changesTitle", "progress"]) $(id).textContent = "";
+  return false;
+}
 function render(status) {
-  const latest = status.latest;
-  const installed = status.installed;
-  if (!latest) { $("state").textContent = "No build yet"; return; }
-  const isFresh = installed && installed.build === latest.build;
-  $("state").textContent = isFresh ? "Up to date" : installed ? "Update available" : "Not installed from here yet";
-  $("state").className = "state " + (isFresh ? "fresh" : "stale");
-  $("meta").textContent = "Latest: build " + latest.build + " · " + latest.commit + " · " + (latest.bytes / 1048576).toFixed(1) + " MB · built " + ago(latest.builtAt)
-    + (installed ? "\\nOn your phone: build " + installed.build + ", downloaded " + ago(installed.at) : "");
-  $("meta").style.whiteSpace = "pre-line";
+  const {latest, lastDownload} = status;
+  if (!latest) return unavailable("No build yet");
+  if ($("install").getAttribute("href") !== latest.installUrl) tappedAt = 0;
+  $("state").textContent = "Latest build " + latest.build;
+  $("meta").textContent = latest.commit + " · " + (latest.bytes / 1048576).toFixed(1) + " MB · built " + ago(latest.builtAt);
   $("notes").hidden = !latest.notes;
   $("notes").textContent = latest.notes || "";
   $("install").href = latest.installUrl;
-  const seen = installed ? latest.changes.findIndex((c) => c.sha === plain(installed.commit)) : -1;
-  const changes = isFresh ? latest.changes.slice(0, 10) : seen > 0 ? latest.changes.slice(0, seen) : latest.changes.slice(0, 10);
-  $("changesTitle").textContent = isFresh || seen <= 0 ? "Latest changes" : changes.length + " new since your build";
+  $("install").hidden = false;
+  const changes = latest.changes.slice(0, 10);
+  $("changesTitle").textContent = changes.length ? "Latest changes" : "";
   $("changes").replaceChildren(...changes.map((c) => {
     const li = document.createElement("li");
     li.textContent = c.subject;
@@ -125,34 +132,50 @@ function render(status) {
     li.append(when);
     return li;
   }));
-  // Only what came after his tap speaks for it: an older cut or download is the last install's.
-  const isAfterTap = (at) => !tappedAt || Date.parse(at) >= tappedAt - 1000;
-  const p = status.progress && isAfterTap(status.progress.at) ? status.progress : null;
-  const isJustDone = installed && installed.build === latest.build && Date.now() - Date.parse(installed.at) < 120000 && isAfterTap(installed.at);
-  if (p || isJustDone) tappedAt = 0;
+  const afterTap = (event) => tappedAt && event && Date.parse(event.at) >= tappedAt;
+  const p = afterTap(status.progress) ? status.progress : null;
   let line = "";
-  if (p && p.kind === "asked") line = "Your iPhone is asking for it…";
-  else if (p && p.kind === "downloading") line = "Downloading" + (p.total ? " " + Math.floor((100 * (p.sent || 0)) / p.total) + "%" : "…");
-  else if (p && p.kind === "cut") line = "The download stopped. Tap Install again.";
-  else if (isJustDone) line = "Downloaded. Installing: check your home screen.";
-  else if (tappedAt && Date.now() - tappedAt > 45000) { line = "Nothing reached the Mac. Tap Install again."; tappedAt = 0; }
-  else if (tappedAt) line = "Waiting for your iPhone to confirm…";
+  if (tappedAt && Date.now() - tappedAt > 300000) {
+    tappedAt = 0;
+    line = "Check your Home Screen for Life.";
+  } else if (p && p.kind === "cut") {
+    tappedAt = 0;
+    line = "The download stopped. Tap Install again.";
+  } else if (p && p.kind === "downloading") {
+    line = "Downloading" + (p.total ? " " + Math.floor((100 * (p.sent || 0)) / p.total) + "%" : "…");
+  } else if (p) line = "Download requested…";
+  else if (afterTap(lastDownload) && lastDownload.build === latest.build) {
+    tappedAt = 0;
+    line = "Download complete. Check your Home Screen for Life.";
+  } else if (tappedAt && Date.now() - tappedAt > 45000) {
+    line = "No download detected. Tap Install again.";
+    tappedAt = 0;
+  } else if (tappedAt) line = "Waiting for the download…";
   $("progress").textContent = line;
-  $("install").classList.toggle("busy", Boolean(p && p.kind !== "cut") || Boolean(tappedAt));
-  return Boolean(p) || Boolean(tappedAt) || isJustDone;
+  $("install").classList.toggle("busy", Boolean(tappedAt));
+  return Boolean(tappedAt);
 }
 async function refresh() {
+  const request = ++revision;
   clearTimeout(timer);
-  let isBusy = Boolean(tappedAt);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  let busy = false;
   try {
-    const res = await fetch("/status.json", { cache: "no-store" });
-    isBusy = render(await res.json());
+    const res = await fetch("/status.json", { cache: "no-store", signal: controller.signal });
+    if (!res.ok) throw new Error();
+    const status = await res.json();
+    if (request !== revision) return;
+    busy = render(status);
   } catch {
-    $("state").textContent = "Can't reach the Mac";
+    if (request !== revision) return;
+    unavailable("Can’t reach the Mac. Retrying…");
+  } finally {
+    clearTimeout(timeout);
   }
-  timer = setTimeout(refresh, isBusy ? 1500 : 30000);
+  timer = setTimeout(refresh, busy ? 1500 : 30000);
 }
-$("install").addEventListener("click", () => { tappedAt = Date.now(); $("progress").textContent = "Waiting for your iPhone to confirm…"; refresh(); });
+$("install").addEventListener("click", () => { tappedAt = Date.now(); $("progress").textContent = "Waiting for the download…"; refresh(); });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(); });
 addEventListener("pageshow", refresh);
 refresh();
@@ -168,10 +191,11 @@ export function statusOf(
   const last = events.at(-1);
   const isUnderWay =
     last !== undefined &&
+    last.build === latest?.build &&
     last.kind !== "downloaded" &&
     (sending !== null || now - Date.parse(last.at) < PROGRESS_MS);
   return {
-    installed: done
+    lastDownload: done
       ? { at: done.at, build: done.build, commit: done.commit }
       : null,
     latest,
@@ -288,7 +312,7 @@ export function otaHandlerOf(
       );
     }
     if (path === "/manifest.plist") {
-      if (!isHead) {
+      if (!isHead && req.headers.get("X-Life-OTA-Probe") !== "1") {
         note("asked");
       }
       return new Response(Bun.file(join(config.publicDir, "manifest.plist")), {
