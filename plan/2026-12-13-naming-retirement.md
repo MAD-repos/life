@@ -1,4 +1,4 @@
-# Finish naming and retire legacy state [REVIEWING]
+# Finish naming and retire legacy state [IMPLEMENTING]
 
 Created: 2026-12-13
 Updated: 2026-12-13
@@ -19,7 +19,7 @@ At b32608408, the [naming plan](2026-12-12-life-naming.md#clean-break-amendment-
 records 18 completed milestones. The [retirement plan](2026-12-13-legacy-retirement.md#milestones)
 records one complete and six open. Counts are not estimates of remaining effort. Use both inventories,
 all prior review resolutions and the single [conversion manifest](../docs/plans/2026-12-10-final-archive-migration/2026-12-13-migration-manifest.md)
-as acceptance criteria. No production change in this takeover yet.
+as acceptance criteria. Both original recovery schedules are disabled. The two patches apply together. S1 on the restored snapshot passed 75 focused tests and offline validation of all 57 prompt versions including the 42 saved outcomes. The inventory differed only on three newly documented historical inputs. Mobile verification remains open.
 
 | Evidence | What it proves | Still open |
 | --- | --- | --- |
@@ -42,6 +42,15 @@ as acceptance criteria. No production change in this takeover yet.
 - D04 · 2026-12-13 · Agent. Keep the 17 evaluation inputs under the D19 digest. Verify saved receipts offline
   before any refresh. On drift identify the change and authorization first. Never repeat an unchanged paid run.
 
+- D05 · 2026-12-13 · Owner. This coordinator implements every step sequentially. No delegated builds.
+  Fresh Astra reviewers only for required reviews and verification. Fewest safe PRs and one final switch.
+  Combine S2 with S5 preservation in a single voice PR when independent of the other changes.
+  Combine S3 and S4 staging where they share one host contract. Keep work in plan order.
+- D06 · 2026-12-13 · Independent review. S1 must preserve pending asks on a locked launch. Test unlock
+  without restart, a failed conversion write, refresh and save. Do not overwrite before successful hydration.
+  S3 must bound historical steps at v5, reserve v6 for naming, and stage B3 and B4 only after v6.
+  Test an old backup with later steps registered, fresh parity and a no-op repeat. No startup registration until S6.
+
 ## Open questions
 
 No approval for a live conversion. Present exact affected stores, aggregate counts, downtime, backup verification,
@@ -49,14 +58,14 @@ rollback and unmapped records before activation. No live data, model backfill, a
 
 ## Milestones
 
-- [ ] S1 Naming candidate · D01 D02 D04. Blocked by: none. Local proof only. Reconcile v4 with main.
+- [ ] S1 Naming candidate · D01 D02 D04 D06. Blocked by: none. Local proof only. Reconcile v4 with main.
   Fix Swift lint and target budgets without increasing allowances. Verify client cache conversion, original
   pairing, locked-device retry, tap-only notifications, iOS and Android wire fixtures, prompt receipts,
   reserved names, send guard, CLI denial and retirement scan. Preserve navigation, cost and readiness behavior.
 - [ ] S2 Audio integrity · D02 D03. Blocked by: S1. Additive PR. Finish retirement M2 and B8 in voice backup,
   jobs and phone tests. Reproduce both failures permanently. Verify bytes against independent records on
   list, retry, export and restore. Test partial uploads, restart, re-pairing, imported and pendant jobs.
-- [ ] S3 Settings and service · D02 D03. Blocked by: S2. Additive PR. Retirement M3, B1–B4 and N1–N2.
+- [ ] S3 Settings and service · D02 D03 D06. Blocked by: S2. Additive PR. Retirement M3, B1–B4 and N1–N2.
   Test historical v5 before v6, WAL snapshots, pins, provider uncertainty, cap attribution, completion times,
   unclaimed requests and disabled connectors. Wire staging under lock only. Keep activation disabled.
 - [ ] S4 Memory and replay · D02 D03. Blocked by: S3. Additive PR. Retirement M4, B5–B7 and N3–N4.
