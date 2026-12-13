@@ -80,21 +80,18 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
   ".githooks/pre-push": ["./scripts/doors/merge-trace.test.ts"],
   "scripts/gates/check-outcome.ts": [
     "./scripts/gates/check-logger-failures.test.ts",
-    "./scripts/gates/check-logger-workers.test.ts",
     "./scripts/gates/check-logger-availability.test.ts",
     "./scripts/gates/check-runner-cleanup.test.ts",
     "./scripts/gates/check-runner-platforms.test.ts",
   ],
   "scripts/gates/check-runner.ts": [
     "./scripts/gates/check-logger-failures.test.ts",
-    "./scripts/gates/check-logger-workers.test.ts",
     "./scripts/gates/check-logger-availability.test.ts",
     "./scripts/gates/check-runner-cleanup.test.ts",
     "./scripts/gates/check-runner-platforms.test.ts",
   ],
   "scripts/gates/check.ts": [
     "./scripts/gates/check-logger-failures.test.ts",
-    "./scripts/gates/check-logger-workers.test.ts",
     "./scripts/gates/check-logger-availability.test.ts",
     "./scripts/gates/check-runner-cleanup.test.ts",
     "./scripts/gates/check-runner-platforms.test.ts",
@@ -106,7 +103,6 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
   "scripts/gates/note-test-file.ts": ["./scripts/gates/run-step.test.ts"],
   "scripts/gates/run-step.ts": [
     "./scripts/gates/check-logger-failures.test.ts",
-    "./scripts/gates/check-logger-workers.test.ts",
     "./scripts/gates/check-logger-availability.test.ts",
     "./scripts/gates/check-runner-cleanup.test.ts",
     "./scripts/gates/check-runner-platforms.test.ts",
@@ -114,7 +110,6 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
   ],
   "scripts/gates/slow-tests.ts": [
     "./scripts/gates/check-logger-failures.test.ts",
-    "./scripts/gates/check-logger-workers.test.ts",
     "./scripts/gates/check-logger-availability.test.ts",
     "./scripts/gates/check-runner-cleanup.test.ts",
     "./scripts/gates/check-runner-platforms.test.ts",

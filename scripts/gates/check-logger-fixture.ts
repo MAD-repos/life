@@ -9,25 +9,7 @@ const fakeBun = `#!/bin/sh
 case "$MODE:$*" in
   fast-fail:scripts/gates/scrub-check.ts*) echo fixture-output >&2; exit 7 ;;
   preflight:run" "check:biome*) exit 5 ;;
-  cancel:scripts/gates/baselines.ts) exit 6 ;;
-  cancel:run" "check:fallow) exec sleep 30 ;;
-  slow:scripts/gates/slow-tests.ts*) exit 8 ;;
   multiword:test*what-leaves.test.ts*) exit 10 ;;
-esac
-case "$MODE:$*" in
-  slow:test*--reporter-outfile=*/test-*.xml*|flake:test*--reporter-outfile=*/test-*.xml*)
-    for arg do
-      case "$arg" in
-        --reporter-outfile=*)
-          printf '%s\\n' '<testsuites><testcase file="apps/server/src/fixture.test.ts" name="fixture"><failure message="fixture-output"/></testcase></testsuites>' > "\${arg#*=}"
-          ;;
-      esac
-    done
-    if [ "$MODE" = flake ]; then
-      echo ' 1 fail'
-      exit 9
-    fi
-    ;;
 esac
 `;
 
@@ -162,14 +144,6 @@ const failures = [
     name: "biome",
     stderr: "preflight biome failed",
   },
-  { code: 8, mode: "slow", name: "test", stderr: "slow test files" },
-  { code: 9, mode: "flake", name: "test", stderr: "its failures are flaky" },
-  {
-    code: 6,
-    mode: "cancel",
-    name: "baselines",
-    stderr: "baselines (full log",
-  },
   {
     code: 10,
     gate: "what-leaves",
@@ -201,16 +175,12 @@ const expectedCall = ({
     appMarker: "1",
   });
 
-export const testFailures = (isWorker: boolean): void => {
-  const cases = failures.filter(
-    (row): boolean =>
-      ["slow", "flake", "cancel"].includes(row.mode) === isWorker
-  );
+export const testFailures = (): void => {
   describe("gate failure events", (): void => {
-    it.each(cases)(
+    it.each(failures)(
       "records only the decisive $mode failure",
       async (scenario): Promise<void> => {
-        const { code, mode, name, stderr } = scenario;
+        const { code, name, stderr } = scenario;
         const run = await runCheck(scenario);
         expect(run.exit).toBe(1);
         expect(run.stderr).toContain(stderr);
@@ -222,9 +192,6 @@ export const testFailures = (isWorker: boolean): void => {
         ).toStrictEqual([
           expect.stringContaining(`"code":${code},"name":"${name}"`),
         ]);
-        const hasInterruptedSiblingTiming =
-          mode === "cancel" && run.timings.includes('"name":"fallow"');
-        expect(hasInterruptedSiblingTiming).toBe(false);
       },
       TEST_TIMEOUT_MS
     );

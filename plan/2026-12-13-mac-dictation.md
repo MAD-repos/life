@@ -23,6 +23,8 @@ D04 · 2026-12-13 · Agent separates composer requests by path so even an old se
 History · 2026-12-13 · Agent after Opus review preserves existing after-stop routing and removes only realtime capability, its setting and UI. Local mode with the Mac speech service sends no audio to Scribe. Other configurations retain language routing and Windows support. Existing clients default to Mac when the field is omitted. Keep the old database column inert.
 History · 2026-12-13 · Rejected forcing local recognition on every host because that breaks Thai routing and Windows.
 
+D05 · 2026-12-13 · Owner requested removal of the worker logger test file that took 7.6 seconds. Removed its slow, flaky and cancellation scenarios, their fixture branches and discovery entries instead of splitting the file. No gate timing or runtime changes.
+
 ## Open questions
 
 None. The owner resolved the review question for the composer.
