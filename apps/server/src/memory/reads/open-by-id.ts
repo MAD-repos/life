@@ -131,7 +131,7 @@ function shownOf(
       // Redacted as every reader of a chat shows it.
       return asData([
         `Message ${hit.event.id} in ${hit.event.chatName ?? hit.event.chat}`,
-        `${hit.event.at} ${hit.event.fromMe ? OWNER : hit.event.sender}: ${redact(textOf(hit.event))}`,
+        `${hit.event.at} ${hit.event.fromMe ? OWNER : hit.event.sender}: ${redact(textOf(hit.event))}${hit.event.deleted ? " (deleted)" : ""}`,
       ]);
     case "file":
       return asData([

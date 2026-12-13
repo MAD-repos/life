@@ -206,6 +206,29 @@ function storedDay(unit: Unit): Built {
   return { messages: [message], text: `${unit.title}\n${text}`, unit };
 }
 
+/** Raw events of `unit` from its source (or a sibling mail copy when its own source no longer reads it). */
+const readUnitEventsOf = (unit: Unit, source: Readable): SourceEvent[] => {
+  const read = readEventsOf(
+    source,
+    new Date(unit.start),
+    new Date(Date.parse(unit.end) + 1)
+  ).filter(
+    (e) =>
+      e.chat === unit.key && e.at <= unit.end && localDate(e.at) === unit.date
+  );
+  if (read.length > 0) {
+    return read;
+  }
+  const ids = new Set(unit.refs.flatMap((r) => messageIdOfMail(r) ?? []));
+  return otherMailReadersOf(source, enabledSources()).flatMap((s) =>
+    readEventsOf(
+      s,
+      new Date(Date.parse(unit.start) - DAY),
+      new Date(Date.parse(unit.end) + DAY)
+    ).filter((e) => ids.has(messageIdOfMail(e.id) ?? ""))
+  );
+};
+
 /**
  * The chat-day, mail thread-day, note-day or repo-day behind a unit, read from its source again: its chat's messages from its
  * `start` to its `end`, whatever zone it was cut in. Nothing for a voice unit, or when they are all gone; a source Life no
@@ -219,29 +242,8 @@ function readBuiltFor(unit: Unit, resolve: Resolve): Built | undefined {
   if (!hasReader(source)) {
     return storedDay(unit);
   }
-  const read = screenDayStints(
-    readEventsOf(
-      source,
-      new Date(unit.start),
-      new Date(Date.parse(unit.end) + 1)
-    )
-  ).filter(
-    (e) =>
-      e.chat === unit.key && e.at <= unit.end && localDate(e.at) === unit.date
-  );
-  // A mail unit its source no longer reads (an account Gmail now reads): another mail source's copy, by Message-ID
-  // alone, its time that source's own (Gmail's and Mail's differ by seconds), so read a day either side.
-  const ids = new Set(unit.refs.flatMap((r) => messageIdOfMail(r) ?? []));
-  const copies = (s: Readable) =>
-    readEventsOf(
-      s,
-      new Date(Date.parse(unit.start) - DAY),
-      new Date(Date.parse(unit.end) + DAY)
-    ).filter((e) => ids.has(messageIdOfMail(e.id) ?? ""));
   const events = showFiles(
-    read.length
-      ? read
-      : otherMailReadersOf(source, enabledSources()).flatMap(copies),
+    screenDayStints(readUnitEventsOf(unit, source)),
     readFiles()
   );
   if (events.length > 0) {
@@ -250,4 +252,4 @@ function readBuiltFor(unit: Unit, resolve: Resolve): Built | undefined {
   return undefined;
 }
 
-export { messageUnits, readBuiltFor, readEventsOf };
+export { messageUnits, readBuiltFor, readEventsOf, readUnitEventsOf };

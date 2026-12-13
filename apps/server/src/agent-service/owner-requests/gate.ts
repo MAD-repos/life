@@ -21,6 +21,7 @@ import {
 } from "../../memory/matters/matter-index-reads";
 import {
   deliveryOf,
+  isVisibleToOwner,
   recordDelivered,
 } from "../../memory/owner-requests/owner-request-delivery";
 import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
@@ -33,6 +34,7 @@ import {
   readExchangeCounts,
   replyHourOf,
 } from "../../memory/people/exchange-counts";
+import { readPaymentEvidenceProblem } from "../../memory/reads/payment-evidence";
 import { begin, readsOf } from "../../memory/runs/run";
 import { dayNow, dayStart, zoneNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
@@ -526,7 +528,7 @@ export async function checkPendingOwnerRequests(
     return;
   }
   const waiting = all.filter(
-    (d) => d.state === "open" && deliveryOf(d, now).state === "delivered"
+    (d) => d.state === "open" && isVisibleToOwner(d, now)
   ).length;
   const sentBackKeys = sentBackKeysOf(agentService.db, cards, pending, now);
   const followUps = followUpsOf(agentService.db, pending, owners);
@@ -561,12 +563,43 @@ export async function checkPendingOwnerRequests(
 
 /**
  * A hold that ended, read again: code only, on the readings it had (`deliveryOf`), never a second call; their moment
- * readings were of the moment it was held in, so only `ownerMomentNow` says now. None stored (a failed call): none.
+ * readings were of the moment it was held in, so only `ownerMomentNow` says now (keeping `canActNow` when still in a
+ * bad moment so a retry cannot promote a `canActNow: false` card into inbox visibility). None stored (a failed call): none.
  */
-function momentReadAgainOf(stored: unknown): GateReadings | null {
+function momentReadAgainOf(
+  stored: unknown,
+  isStillBad = false
+): GateReadings | null {
   const r = GateReadings.safeParse(stored).data;
-  return r ? { ...r, canActNow: true, goodMoment: true } : null;
+  return r
+    ? { ...r, canActNow: isStillBad ? r.canActNow : true, goodMoment: true }
+    : null;
 }
+
+/** Sends back a payment card whose cited evidence became deleted or unreadable before gating; returns true if sent back. */
+const didSendBackInvalidPaymentCard = (
+  d: SubmittedRequestForOwner
+): boolean => {
+  const paymentProblem = readPaymentEvidenceProblem(d);
+  if (paymentProblem === undefined) {
+    return false;
+  }
+  recordDelivered(
+    d.id,
+    {
+      note: clip(paymentProblem, DELIVERED_NOTE_MAX),
+      rules: ["payment evidence"],
+      verdict: "send_back",
+    },
+    clock()
+  );
+  log("agent-service.gate", {
+    requestForOwner: d.id,
+    rules: ["payment evidence"],
+    verdict: "send_back",
+  });
+  return true;
+};
 
 /** The gate on one pending card `d`: its verdict, one `delivered` line, and a send-back's wake. */
 async function gateCard(
@@ -578,6 +611,9 @@ async function gateCard(
   moment: Awaited<ReturnType<typeof ownerMomentNow>>,
   now: Date
 ) {
+  if (didSendBackInvalidPaymentCard(d)) {
+    return;
+  }
   if (isFollowUp) {
     recordDelivered(d.id, { rules: ["follow-up"], verdict: "deliver" });
     return;
@@ -592,7 +628,7 @@ async function gateCard(
   const isReadAgain = d.delivered?.verdict === "hold";
   const asked = performance.now();
   const readings = isReadAgain
-    ? momentReadAgainOf(d.delivered?.readings)
+    ? momentReadAgainOf(d.delivered?.readings, moment.badUntil !== undefined)
     : await readGate(gateCardOf(d), instructions, waiting, moment.line);
   const ms = isReadAgain ? undefined : Math.round(performance.now() - asked);
   const wasSentBack = sentBackKeys.has(sentBackKeyOf(d.subject, assignment));

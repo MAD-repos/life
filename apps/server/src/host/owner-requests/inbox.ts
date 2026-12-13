@@ -26,6 +26,8 @@ import {
   inboxOf,
   isInboxRequestForOwner,
 } from "../../memory/reads/opening-part";
+import type { PaymentEvidenceCard } from "../../memory/reads/payment-evidence";
+import { readPaymentEvidenceProblem } from "../../memory/reads/payment-evidence";
 import { readObservationSource } from "../../memory/reads/read-appointments";
 import { withPayeeAccountsOf } from "../../memory/reads/your-move";
 import { askDeepLinkOf } from "../../memory/refs/refs";
@@ -98,9 +100,17 @@ function readHeld(): HeldRead | null {
 export const readOpenRequests = () =>
   readRequestsForOwner(readHeld(), monthBudgetOf());
 
+/** Whether a card's payment needs (if an agent supplied any) still pass live non-deleted provenance. */
+export const isSafePaymentCard = (
+  c: { group?: string | null } & PaymentEvidenceCard
+): boolean =>
+  c.group !== "agent question" || readPaymentEvidenceProblem(c) === undefined;
+
 /** His inbox now: the open requests for the owner it shows (`isInboxRequestForOwner`: an ending check shows on its matter's page only). The badge, pushes, the status's `left`, the nightly and his phone's inbox read it. */
 export const readInboxRequestsForOwner = async () =>
-  (await readOpenRequests()).filter(isInboxRequestForOwner);
+  (await readOpenRequests()).filter(
+    (c) => isInboxRequestForOwner(c) && isSafePaymentCard(c)
+  );
 
 /** Every open check now with the key it was read from (`ownerRequestsAndKeyNow`): for the connector's versioned reads. */
 export const readOpenRequestsAndKey = () =>
@@ -160,9 +170,12 @@ export async function readPendingOwnerRequests(
   limit: number,
   o: { after?: string; his?: boolean; ifNot?: string; pushId?: string } = {}
 ) {
-  const shown = (await readOpenRequestsAndKey()).requestsForOwner
-    .filter(isInboxRequestForOwner)
-    .map(requestWithEventZones);
+  const shown = requestsForReaderOf(
+    (await readOpenRequestsAndKey()).requestsForOwner
+      .filter(isInboxRequestForOwner)
+      .map(requestWithEventZones),
+    o.his
+  );
   const from = o.after ? shown.findIndex((c) => c.ref === o.after) + 1 : 0;
   if (from === 0 && o.after) {
     throw new Error(
@@ -170,7 +183,7 @@ export async function readPendingOwnerRequests(
     );
   }
   // The answer's own version, never the key's: under the lock a card can change under the same files' stamp (life#779),
-  // and the counts change with his day (what is due today) while the cards stay the same.
+  // checked enrichment and payment withholding included, and the counts change with his day while the cards stay the same.
   const counts = inboxOf(shown, clock(), zoneNow());
   const version = answerVersionOf(
     JSON.stringify([shown, counts.deadlinesToday])
@@ -182,29 +195,34 @@ export async function readPendingOwnerRequests(
     ? shown.filter((c) => c.pushId === o.pushId)
     : shown.slice(from, from + limit);
   return {
-    requestsForOwner: requestsForReaderOf(page, o.his).map(withRequestDeepLink),
+    requestsForOwner: page.map(withRequestDeepLink),
     ...counts,
     version,
   };
 }
 
-/** A step observation's source message as Life read it, its files as lines, unredacted (`withPayeeAccountsOf`'s only reader). */
+/** A step observation's source message as Life read it, its files as lines, unredacted (`withPayeeAccountsOf`'s only reader); none once deleted. */
 function readStepSourceText(step: string) {
   const source = readObservationSource(step);
   const found =
     source && readMessageById({ message: source.ref, source: source.channel });
-  return found?.found
+  return found?.found && !found.event.deleted
     ? showFiles([found.event], readFiles())[0]?.text
     : undefined;
 }
 
-/** Checks as a reader sees them; `his` (his own app's read: `read_pending_owner_requests`, `read_matter` on his token) adds the payee's IBAN to his payment cards (`withPayeeAccountsOf`). */
+/** Checks as a reader sees them; withholds open agent payment cards whose cited evidence became deleted or unreadable, and when `his` (`read_pending_owner_requests`, `read_matter` on his token) adds the payee's IBAN to his payment cards (`withPayeeAccountsOf`). */
 export const requestsForReaderOf = <
-  C extends Parameters<typeof withPayeeAccountsOf>[0][number],
+  C extends Parameters<typeof withPayeeAccountsOf>[0][number] & {
+    group?: string | null;
+  } & PaymentEvidenceCard,
 >(
   requests: readonly C[],
   his = false
-) => (his ? withPayeeAccountsOf(requests, readStepSourceText) : requests);
+) => {
+  const safe = requests.filter(isSafePaymentCard);
+  return his ? withPayeeAccountsOf(safe, readStepSourceText) : safe;
+};
 
 /** A matter's open requests for the owner as shown to this reader, oldest first. */
 export const matterRequestsForOwnerOf = (

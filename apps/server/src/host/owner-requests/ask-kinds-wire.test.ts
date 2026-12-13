@@ -149,6 +149,10 @@ test("the card parts beyond its question: quick edits, what changed, and each op
     await import("../../apify/backend"),
     "apifyToken"
   ).mockReturnValue("made-up-token");
+  using paymentEvidence: ReturnType<typeof spyOn> = spyOn(
+    await import("../../memory/reads/payment-evidence"),
+    "readPaymentEvidenceProblem"
+  ).mockReturnValue(undefined);
   const ids = [
     await ask("Edit by tap", {
       changed: ["edit:tap"],
@@ -277,6 +281,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
     })),
     true
   );
+  paymentEvidence.mockRestore();
 });
 
 test("every kind of line the main session streams, and the acts its answer reports", () => {

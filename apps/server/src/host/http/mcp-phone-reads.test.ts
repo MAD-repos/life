@@ -38,6 +38,7 @@ test("the phone's reads: read_pending_owner_requests, read_matters, read_matter,
   const book = await import("../../memory/matters/matters");
   const icons = await import("../../memory/ledger/icon-picks");
   const items = await import("../../memory/reads/read-open-items");
+  const msgById = await import("../../memory/units/message-by-id");
   const agents = await import("../agents/registered-agents");
   // On: the transfer's look is a payment's (`doneSeenByOf`).
   setSettings({ payments: { backend: "money" } });
@@ -155,6 +156,25 @@ test("the phone's reads: read_pending_owner_requests, read_matters, read_matter,
     ...over,
   });
   const spies = [
+    spyOn(msgById, "readMessageById").mockImplementation((ref) =>
+      ref.source === "whatsapp" &&
+      ref.message === "whatsapp:155@s.whatsapp.net/M7"
+        ? {
+            event: {
+              at: "2026-10-14T08:00:00.000Z",
+              chat: "155@s.whatsapp.net",
+              files: [],
+              fromMe: false,
+              id: ref.message,
+              sender: "155@s.whatsapp.net",
+              source: "whatsapp",
+              text: "Blue Reef Test Co. account 012-3-45678-9",
+            },
+            found: true,
+            kind: "message",
+          }
+        : { found: false, why: "no message" }
+    ),
     // Every kind of check, as Life's own builders make them over made-up records (`requestsForOwnerOf`), never by hand.
     spyOn(requestsForOwner, "ownerRequestsAndKeyNow").mockImplementation(
       async () => ({
