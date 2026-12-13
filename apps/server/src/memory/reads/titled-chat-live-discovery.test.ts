@@ -113,6 +113,11 @@ const sendableDescriptor = (
   silentAfter: 0,
 });
 
+const msgrDesc = (
+  heldChats: readonly string[],
+  reads: Descriptor["messaging"]
+): Descriptor => sendableDescriptor("messenger", "Messenger", heldChats, reads);
+
 const msgrMsg = (
   id: string,
   chat: string,
@@ -138,15 +143,7 @@ const makeLiveStableFixture = (): {
   liveMsgr.add("!msgr-unindexed", { at: oldAt, id: "ms-unindexed-1" });
   liveMsgr.add("!msgr-unindexed", { at: afterAt, id: "ms-unindexed-2" });
   liveMsgr.add("!msgr-future", { at: afterAt, id: "ms-future-1" });
-  return {
-    events,
-    liveDesc: sendableDescriptor(
-      "messenger",
-      "Messenger",
-      ["!msgr-unindexed"],
-      liveMsgr.reads
-    ),
-  };
+  return { events, liveDesc: msgrDesc(["!msgr-unindexed"], liveMsgr.reads) };
 };
 
 const makeMixedPaginationFixture = (): {
@@ -171,12 +168,7 @@ const makeMixedPaginationFixture = (): {
   liveMsgr.add("!msgr-newer", { at: newerAt, id: "ms-newer" });
   return {
     indexed,
-    liveDesc: sendableDescriptor(
-      "messenger",
-      "Messenger",
-      ["!msgr-newer"],
-      liveMsgr.reads
-    ),
+    liveDesc: msgrDesc(["!msgr-newer"], liveMsgr.reads),
     newer,
   };
 };
@@ -206,12 +198,7 @@ const makeTiedUnindexedFixture = (): {
   }
   return {
     events: [older, ...tied],
-    liveDesc: sendableDescriptor(
-      "messenger",
-      "Messenger",
-      ["!msgr-tied"],
-      liveMsgr.reads
-    ),
+    liveDesc: msgrDesc(["!msgr-tied"], liveMsgr.reads),
   };
 };
 
@@ -311,14 +298,12 @@ const makeStickerGapFixture = (): {
 } => {
   const olderAt = "2026-05-14T08:00:00.000Z";
   const baseMs = Date.parse("2026-05-14T09:00:00.000Z");
-  const realMsg = msg({
-    at: olderAt,
-    chat: "!msgr-stickers",
-    chatName: "Harbor Stable",
-    id: "ms-real-old",
-    source: "messenger",
-    text: "Actual booking text behind stickers",
-  });
+  const realMsg = msgrMsg(
+    "ms-real-old",
+    "!msgr-stickers",
+    "Harbor Stable",
+    olderAt
+  );
   const liveMsgr = fakeMessaging([
     { chat: "!msgr-stickers", members: ["u1"], name: "Harbor Stable" },
   ]);
@@ -335,12 +320,7 @@ const makeStickerGapFixture = (): {
   });
   return {
     events: [realMsg],
-    liveDesc: sendableDescriptor(
-      "messenger",
-      "Messenger",
-      ["!msgr-stickers"],
-      liveMsgr.reads
-    ),
+    liveDesc: msgrDesc(["!msgr-stickers"], liveMsgr.reads),
   };
 };
 
@@ -412,14 +392,16 @@ const makeDeletedLiveFixture = (): {
   }
   return {
     events,
-    liveDesc: sendableDescriptor(
-      "messenger",
-      "Messenger",
-      ["!msgr-del-all", "!msgr-del-latest"],
-      liveMsgr.reads
-    ),
+    liveDesc: msgrDesc(["!msgr-del-all", "!msgr-del-latest"], liveMsgr.reads),
   };
 };
+
+const imsgMsg = (
+  id: string,
+  chat: string,
+  chatName: string,
+  at: string
+): SourceEvent => msg({ at, chat, chatName, id, source: "imessage", text: id });
 
 const makeImessageRenameFixture = (
   hasLaterMsg = true
@@ -428,30 +410,12 @@ const makeImessageRenameFixture = (
   liveDesc: Descriptor;
   liveEvents: SourceEvent[];
 } => {
-  const oldAt = "2026-12-05T10:00:00.000Z";
-  const afterAt = "2026-12-09T15:00:00.000Z";
   const chat = hasLaterMsg ? "imsg-grp-1" : "imsg-quiet";
-  const base = msg({
-    at: oldAt,
-    chat,
-    chatName: "Old iMsg",
-    id: "im-1",
-    source: "imessage",
-    text: "Earlier",
-  });
+  const base = imsgMsg("im-1", chat, "Old iMsg", "2026-12-05T10:00:00.000Z");
   const liveEvents = [
     { ...base, chatName: "Future iMsg" },
     ...(hasLaterMsg
-      ? [
-          msg({
-            at: afterAt,
-            chat,
-            chatName: "Future iMsg",
-            id: "im-2",
-            source: "imessage",
-            text: "Renamed later",
-          }),
-        ]
+      ? [imsgMsg("im-2", chat, "Future iMsg", "2026-12-09T15:00:00.000Z")]
       : []),
   ];
   const liveImsg = fakeMessaging([
@@ -650,7 +614,39 @@ describe("titled chat iMessage live-only cutoff titles (babysit-2026-12-09-title
   });
 });
 
-describe("titled chat iMessage quiet rename across cutoff (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+const makeImessageAdvancingFixture = (): {
+  event: SourceEvent;
+  liveDesc: Descriptor;
+} => {
+  const event = imsgMsg(
+    "im-live-1",
+    "imsg-live-only",
+    "Harbor iMsg",
+    "2026-05-14T10:00:00.000Z"
+  );
+  const liveImsg = fakeMessaging([
+    { chat: "imsg-live-only", members: ["u1"], name: "Harbor iMsg" },
+  ]);
+  liveImsg.add("imsg-live-only", { at: event.at, id: event.id });
+  const clockStepMs = 50;
+  return {
+    event,
+    liveDesc: sendableDescriptor("imessage", "iMessage", ["imsg-live-only"], {
+      ...liveImsg.reads,
+      chatList: (
+        since: Date,
+        before?: Date,
+        options?: { chats?: string[]; only?: true }
+      ): ReturnType<NonNullable<Descriptor["messaging"]>["chatList"]> => {
+        setSystemTime(new Date(Date.parse(NOW_ISO) + clockStepMs));
+        return liveImsg.reads.chatList(since, before, options);
+      },
+      hasLiveOnlyChatName: true,
+    }),
+  };
+};
+
+describe("titled chat iMessage quiet rename and live advancing clock (babysit-2026-12-09-titled-chat-live-discovery)", () => {
   it("suppresses future iMessage rename across cutoff even when no message arrived after the rename", async () => {
     const { indexed, liveDesc, liveEvents } = makeImessageRenameFixture(false);
     const sources = { imessage: sourceOver(liveEvents) };
@@ -676,6 +672,20 @@ describe("titled chat iMessage quiet rename across cutoff (babysit-2026-12-09-ti
       AFTER_DEC9_ISO
     );
   });
+
+  it("keeps live unindexed iMessage titles on ordinary searches when the clock advances during discovery", async () => {
+    const { event, liveDesc } = makeImessageAdvancingFixture();
+    await withIndexed([], async () => {
+      const page =
+        (await readChatsPage(
+          { who: "Harbor iMsg" },
+          { imessage: sourceOver([event]) },
+          [liveDesc]
+        )) ?? "";
+      expect(page).toContain('imessage imsg-live-only "Harbor iMsg"');
+      expect(page).toContain("[id im-live-1]");
+    });
+  });
 });
 
 describe("titled chat mixed indexed/live renames (babysit-2026-12-09-titled-chat-live-discovery)", () => {
@@ -697,12 +707,7 @@ describe("titled chat mixed indexed/live renames (babysit-2026-12-09-titled-chat
     ]);
     liveMsgr.add("!msgr-rn", { at: indexedMsg.at, id: indexedMsg.id });
     liveMsgr.add("!msgr-rn", { at: liveRenamed.at, id: liveRenamed.id });
-    const liveDesc = sendableDescriptor(
-      "messenger",
-      "Messenger",
-      ["!msgr-rn"],
-      liveMsgr.reads
-    );
+    const liveDesc = msgrDesc(["!msgr-rn"], liveMsgr.reads);
     const sources = { messenger: sourceOver([indexedMsg, liveRenamed]) };
     await withIndexed([indexedMsg], async () => {
       const oldPage =
@@ -738,12 +743,7 @@ describe("titled chat partially indexed days (babysit-2026-12-09-titled-chat-liv
     ]);
     liveMsgr.add("!msgr-partial", { at: indexedMsg.at, id: indexedMsg.id });
     liveMsgr.add("!msgr-partial", { at: liveLateMsg.at, id: liveLateMsg.id });
-    const liveDesc = sendableDescriptor(
-      "messenger",
-      "Messenger",
-      ["!msgr-partial"],
-      liveMsgr.reads
-    );
+    const liveDesc = msgrDesc(["!msgr-partial"], liveMsgr.reads);
     await withIndexed([indexedMsg], async () => {
       const page =
         (await readChatsPage(

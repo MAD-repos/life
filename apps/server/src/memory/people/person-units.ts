@@ -442,11 +442,13 @@ const readLiveTitleAt = (
     deletions: Deletions;
     failed?: Set<string>;
     indexedTitles: ReadonlyMap<string, string>;
+    isHistoricalBefore?: boolean;
     sources?: Partial<Tables["CHATS"]>;
   }
 ): string => {
   const isHistoricalCutoff =
-    o.before !== undefined && o.before.getTime() < clock().getTime();
+    o.isHistoricalBefore ??
+    (o.before !== undefined && o.before.getTime() < clock().getTime());
   const indexedTitle = o.indexedTitles.get(`${s.name}\0${c.chat}`);
   if (
     s.messaging?.hasLiveOnlyChatName === true &&
@@ -477,6 +479,7 @@ interface LiveDiscoveryContext {
   deletions: Deletions;
   failed?: Set<string>;
   indexedTitles: ReadonlyMap<string, string>;
+  isHistoricalBefore?: boolean;
   sources?: Partial<Tables["CHATS"]>;
 }
 
@@ -662,6 +665,7 @@ export function readChatsTitled(
   o?: {
     before?: Date;
     failed?: Set<string>;
+    isHistoricalBefore?: boolean;
     liveSources?: readonly Descriptor[];
     sources?: Partial<Tables["CHATS"]>;
   }
@@ -686,6 +690,7 @@ export function readChatsTitled(
         deletions,
         failed: o?.failed,
         indexedTitles,
+        isHistoricalBefore: o?.isHistoricalBefore,
         sources: o?.sources,
       })
     );

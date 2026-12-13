@@ -81,7 +81,8 @@ export function readWhoChats(
   liveSources: readonly Descriptor[] = enabledSources()
 ) {
   const now = clock();
-  const limit = before && before < now.toISOString() ? new Date(before) : now;
+  const isHistoricalBefore = before !== undefined && before < now.toISOString();
+  const limit = isHistoricalBefore ? new Date(before) : now;
   const ranges = dayRanges(asked.from, asked.to, limit);
   const range = {
     from: ranges.length ? ranges[0]?.from : limit.toISOString(),
@@ -112,6 +113,7 @@ export function readWhoChats(
       ? readChatsTitled(o.who, Object.keys(sources), o.chat, {
           before: limit,
           failed: discoveryFailed,
+          isHistoricalBefore,
           liveSources,
           sources,
         })
