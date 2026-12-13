@@ -10,18 +10,13 @@ export const transcribers = ["scribe", "speech"] as const;
 export const transcriberChoices = [...transcribers, "local"] as const;
 export const macEngines = ["claude", "codex"] as const;
 export type MacEngine = (typeof macEngines)[number];
-// Where a field's dictation on the phone is heard: on the Mac after each pause (`POST
-// /dictation/transcript`), or instantly, the phone streaming it to ElevenLabs' realtime Scribe with a
-// token the Mac mints only then (`POST /live-words/token`). Not `transcriber`: that routes the
-// Pendant's jobs.
-export const dictationHearings = ["mac", "instant"] as const;
-export type DictationHeard = (typeof dictationHearings)[number];
 
 // The owner's switches, one row (switches.ts). Transcription: audio to ElevenLabs and voices to
 // apps/identity. AI: summaries on the Mac. Off, that work waits. No row: `switches.ts` DEFAULTS.
 export const processingSwitches = sqliteTable("processing_switches", {
   ai: boolean("ai").notNull(),
-  dictationHeard: text("dictation_heard", { enum: dictationHearings })
+  // Retained for existing databases. No longer read as a processing choice.
+  dictationHeard: text("dictation_heard", { enum: ["mac", "instant"] })
     .notNull()
     .default("mac"),
   engine: text("engine", { enum: macEngines }).notNull().default("claude"),

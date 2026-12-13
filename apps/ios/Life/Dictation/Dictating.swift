@@ -34,7 +34,6 @@ struct Dictating: ViewModifier {
             .onAppear {
                 dictation.begin = DictationCapture.run(library: library, sync: sync)
                 dictation.words = { [sync] in try await sync.dictationWords($0) }
-                run.live = sync.liveWords
                 if listens { run.start(text: text, focused: focused) }
             }
             .onDisappear { dictation.cancel() }

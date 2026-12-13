@@ -39,10 +39,4 @@ extension ServerClient {
         request.timeoutInterval = 300
         return request
     }
-
-    /// A single-use ElevenLabs realtime token (`POST /live-words/token`): the key stays on the Mac.
-    public func liveWordsToken() async throws -> String {
-        struct Token: Decodable { var token: String }
-        return try decode(Token.self, try await send(try request("live-words/token", method: "POST"))).token
-    }
 }

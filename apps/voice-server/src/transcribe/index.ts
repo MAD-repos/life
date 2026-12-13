@@ -4,7 +4,6 @@ export type { IdentityConfig, ScribeTransport } from "./config";
 export { safeJson, textOf, verifySignature } from "./elevenlabs";
 export { fieldDictation, type Said } from "./field-dictation";
 export { type JobWorker, jobWorker } from "./jobs";
-export { LiveWordsToken, liveWordsToken } from "./live-words";
 export { embedRanges, speechServiceSet } from "./speech-service";
 export {
   captureWordsOfJob,

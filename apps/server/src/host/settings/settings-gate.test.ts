@@ -305,7 +305,6 @@ test("the auto-add permission is a setting kept in the ledger: off by default, o
 test("voice's settings go to the voice server first, settings.json after; a voice server that refuses changes nothing", async (): Promise<void> => {
   let switches: Record<string, unknown> = {
     ai: false,
-    dictationHeard: "mac",
     engine: "claude",
     openAppAfterMinutes: 15,
     transcriber: "scribe",
@@ -465,7 +464,6 @@ test("settings-voice-unpin-transcriber: unpinning voice.transcriber restores aut
   const peopleBefore = fs.readFileSync(peoplePath, "utf8");
   let switches: Record<string, unknown> = {
     ai: false,
-    dictationHeard: "mac",
     engine: "claude",
     openAppAfterMinutes: 15,
     transcriber: "scribe",
@@ -521,7 +519,6 @@ test("settings-engine-voice-stopped: changing engine succeeds while voice is set
   }
   let switches: Record<string, unknown> = {
     ai: false,
-    dictationHeard: "mac",
     engine: "claude",
     openAppAfterMinutes: 15,
     transcriber: "scribe",

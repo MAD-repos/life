@@ -1085,5 +1085,31 @@
     "before": ["sha256:6ceb8cd99c7ec341"],
     "key": "tool:set_assignment_wake_conditions",
     "ruling": "Owner-approved service, tool and request terminology (D02, D14)"
+  },
+  {
+    "after": [
+      "{\"ai\":false,\"engine\":\"claude\",\"openAppAfterMinutes\":15,\"transcriber\":\"scribe\",\"transcription\":true}"
+    ],
+    "before": [
+      "{\"ai\":false,\"dictationHeard\":\"mac\",\"engine\":\"claude\",\"openAppAfterMinutes\":15,\"transcriber\":\"scribe\",\"transcription\":true}"
+    ],
+    "key": "const:DEFAULTS",
+    "ruling": "Owner 2026-12-13: retire live field transcription and its setting"
+  },
+  {
+    "after": [
+      "[\"/apple-health\",\"/search\",\"/health/heartbeat\",\"/events\",\"/diagnostics\",\"/dictation/transcript\",\"/switches\"]"
+    ],
+    "before": [
+      "[\"/apple-health\",\"/search\",\"/health/heartbeat\",\"/events\",\"/diagnostics\",\"/dictation/transcript\",\"/live-words/token\",\"/switches\"]"
+    ],
+    "key": "const:UNSEARCHED",
+    "ruling": "Owner 2026-12-13: retire live field transcription and its setting"
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "route:POST /live-words/token",
+    "ruling": "Owner 2026-12-13: retire live field transcription and its setting"
   }
 ]

@@ -100,7 +100,7 @@ Kit builds and tests on the Mac:
 - `Wire` (in the sibling `LifeWire/` package): how the server's and Life's JSON reads, for `ServerAPI`, `Library`, `LifeWire` and `LifeTransport` alike: its dates
   (`JSONDecoder.wire`, `.wire`), timed words, and `UnknownTolerant` enums.
 - `FieldDictation`: a field's dictation, on top of `ServerAPI`: the press (`DictationPress`), its runs (`Dictation`),
-  instant dictation's live words (`LiveWords`) and where words land (`DictatedText`).
+  and where the returned words land after recording stops (`DictatedText`).
 - `MacLink`: the pairing link (`PairLink`) and how the phone reaches the Mac from anywhere: each request of a pairing
   that names the Mac's key goes over iroh (`MacLinkURLProtocol`, the one session maker for Life and the server). The
   app's Keychain (`Keychain`, its service a parameter) and the Mac link's secret (`MacLinkSecret`) live here too.
@@ -131,20 +131,20 @@ server's real answers in `wire/`, which Kit decodes, and the time map. Cases onl
 
 On the phone, each piece of state has one owner, and only that owner writes it:
 
-| Owner (Kit) | Read by (app) | Where | What it keeps |
-| --- | --- | --- | --- |
-| `SourceStore` | `CaptureStore` | `source.sqlite` + `packs/` | Page bytes, receipts, gaps, held pages, flash lives, clock syncs, pauses, the derived-audio job queue |
-| `DrainCoordinator` | `CaptureStore` | memory | Connection, drain and recording state; when to ACK |
-| `DerivedAudioWorker` | `SyncStore` | `derived/` | Playback files and their sidecars (speech labels) |
-| `TimelineScanner` | `Uploader` | `timeline.sqlite` | Scanned pages, spans, the clock, the sidecar index, the timeline facts owed, the lowest page stored since the uploader looked; the old parts the backup of old jobs' audio reads |
-| `Uploader` | `SyncStore` | `upload.sqlite` | The cursor (the first page not with the server), heard-through sent, the raw backup's progress |
-| `LibraryStore` (cache) | feature stores | `library.sqlite` | The feed's rows under their keys, its cursor and single values, a search index over them |
-| `Outbox` | `SyncStore`, feature stores | `library.sqlite` | The owner's edits (`OwnerIntent`) waiting for the server, in order, and the refused ones |
-| `DeviceToken` (`ServerAPI`) | `SyncStore` | defaults + Keychain | The pairing with the voice server: its address and Mac link, its bearer token |
-| `LifeToken` (`LifeTransport`) | `LifeStore` | app group defaults + Keychain | The pairing with Life (not the voice server): its origin, client id and Mac link, its access and refresh tokens |
-| `MacLinkDialer` (`MacLink`) | `MacLinkURLProtocol` | memory | This process's iroh endpoint (one key per role, from the app's shared secret, so the Mac pairs this phone's ids once) and its connection to each Mac, let go when a request on it fails or is given up on |
-| `ReadCache` | `LifeStore` | `life-reads/` (Application Support) | The last good answer of each of Life's reads, as the tool's JSON text, out of backups |
-| `PictureCache` | `PartyBook` (`LifeStore.parties`) | `person-pictures/` (the app group's caches) | People's pictures by id (`read_people_and_organization_pictures`), kept for good |
+| Owner (Kit)                   | Read by (app)                     | Where                                       | What it keeps                                                                                                                                                                                             |
+| ----------------------------- | --------------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SourceStore`                 | `CaptureStore`                    | `source.sqlite` + `packs/`                  | Page bytes, receipts, gaps, held pages, flash lives, clock syncs, pauses, the derived-audio job queue                                                                                                     |
+| `DrainCoordinator`            | `CaptureStore`                    | memory                                      | Connection, drain and recording state; when to ACK                                                                                                                                                        |
+| `DerivedAudioWorker`          | `SyncStore`                       | `derived/`                                  | Playback files and their sidecars (speech labels)                                                                                                                                                         |
+| `TimelineScanner`             | `Uploader`                        | `timeline.sqlite`                           | Scanned pages, spans, the clock, the sidecar index, the timeline facts owed, the lowest page stored since the uploader looked; the old parts the backup of old jobs' audio reads                          |
+| `Uploader`                    | `SyncStore`                       | `upload.sqlite`                             | The cursor (the first page not with the server), heard-through sent, the raw backup's progress                                                                                                            |
+| `LibraryStore` (cache)        | feature stores                    | `library.sqlite`                            | The feed's rows under their keys, its cursor and single values, a search index over them                                                                                                                  |
+| `Outbox`                      | `SyncStore`, feature stores       | `library.sqlite`                            | The owner's edits (`OwnerIntent`) waiting for the server, in order, and the refused ones                                                                                                                  |
+| `DeviceToken` (`ServerAPI`)   | `SyncStore`                       | defaults + Keychain                         | The pairing with the voice server: its address and Mac link, its bearer token                                                                                                                             |
+| `LifeToken` (`LifeTransport`) | `LifeStore`                       | app group defaults + Keychain               | The pairing with Life (not the voice server): its origin, client id and Mac link, its access and refresh tokens                                                                                           |
+| `MacLinkDialer` (`MacLink`)   | `MacLinkURLProtocol`              | memory                                      | This process's iroh endpoint (one key per role, from the app's shared secret, so the Mac pairs this phone's ids once) and its connection to each Mac, let go when a request on it fails or is given up on |
+| `ReadCache`                   | `LifeStore`                       | `life-reads/` (Application Support)         | The last good answer of each of Life's reads, as the tool's JSON text, out of backups                                                                                                                     |
+| `PictureCache`                | `PartyBook` (`LifeStore.parties`) | `person-pictures/` (the app group's caches) | People's pictures by id (`read_people_and_organization_pictures`), kept for good                                                                                                                          |
 
 **Life.** `LifeStore` (built at launch, in the environment) is the phone's side of Life's connector: the inbox, the
 matters, a matter in full, the agents and the month's model spending (`ModelSpending`), each a `ReadState` (`LifeReadState`, in Kit). The phone is paired to Life by

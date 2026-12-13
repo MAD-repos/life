@@ -416,11 +416,3 @@ export function safeJson(text: string): unknown {
     return null;
   }
 }
-
-/** Single-use realtime token mint, with no retry of the provider request. */
-export const fetchRealtimeToken = (config: TranscriptionConfig) =>
-  fetch(`${config.scribe.baseUrl}/v1/single-use-token/realtime_scribe`, {
-    headers: { "xi-api-key": config.ELEVENLABS_API_KEY ?? "" },
-    method: "POST",
-    signal: AbortSignal.timeout(10_000),
-  }).catch(() => null);

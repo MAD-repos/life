@@ -329,7 +329,6 @@ test("voice-life-token-scope: Life's token opens only Life's reads and explicit 
     ["POST", "/events"],
     ["POST", "/health/heartbeat"],
     ["POST", "/dictation/transcript"],
-    ["POST", "/live-words/token"],
     ["POST", "/transcription-jobs"],
   ] as const) {
     // biome-ignore lint/performance/noAwaitInLoops: one request at a time

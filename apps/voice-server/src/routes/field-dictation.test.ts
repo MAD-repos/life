@@ -293,6 +293,18 @@ test("the same recording sent again, its answer lost to a stalled Mac: heard onc
   expect(sends()).toHaveLength(1);
 });
 
+test("mac-only-field-dictation: even with Scribe available the phone cannot mint a streaming token", async () => {
+  const response = await createApp(servicesWith()).request(
+    "/live-words/token",
+    {
+      headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
+      method: "POST",
+    }
+  );
+  expect(response.status).toBe(403);
+  expect(scribe.calls).toHaveLength(0);
+});
+
 test("local mode with a speech service never sends even Thai dictation to Scribe", async () => {
   speech.heard = MIXED_HEARD;
   scribe.respond = scribeThai;

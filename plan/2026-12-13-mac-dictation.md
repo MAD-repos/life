@@ -1,4 +1,4 @@
-# Mac-only field dictation [IMPLEMENTING]
+# Restore the Mac field dictation pipeline [REVIEWING]
 
 Created: 2026-12-13
 Updated: 2026-12-13
@@ -7,30 +7,37 @@ Thread: d9dfe1eb-e957-4abc-8ec5-ae0cd7ffeb96
 Worktree: t3-f95c0eec-d2f1c781749d4c2d
 
 ## Objective
-Phone field dictation must use the Mac alone. Prove a stopped recording lands once, with no token, external audio or credit dependency, even under stale settings.
+
+Every phone field sends its completed recording to the paired computer. No realtime token or direct provider connection. With local speech enabled, no provider credits or external audio are needed.
 
 ## Current state
-Traced capture, stream, final upload and speech recognition. Opus requested a narrower change to preserve Thai and Windows. Retire the live path first.
+
+Traced capture, stream, final upload and speech recognition. Opus requested a narrower change to preserve Thai and Windows. Live path removed. Run the repository gate and independent review.
 
 ## Decisions
+
 D01 · 2026-12-13 · Owner requested Mac transcription and removal of cloud live transcription. The actual provider is ElevenLabs. OpenRouter has no role here. Preserve unrelated AI, pendant and chat voice note choices.
 D02 · 2026-12-13 · Agent uses the existing after-stop waveform and caret insertion across all fields. No new streaming protocol. Keep quiet ranges, interruption, cancel, typed Undo, pairing fences, timeout, retry and Send intent. No live partials to undo.
 D03 · 2026-12-13 · Agent after Opus review preserves existing after-stop routing and removes only realtime capability, its setting and UI. Local mode with the Mac speech service sends no audio to Scribe. Other configurations retain language routing and Windows support. Existing clients default to Mac when the field is omitted. Keep the old database column inert.
-History · 2026-12-13 · Agent removes token issuance and paid final routing. Require configured loopback speech, fail closed with retryable 503 on missing service (including Windows or speakers off), busy, disabled or unavailable. Preserve invalid audio, silence, no-store, interactive priority, timings and ten-minute in-memory duplicate handling. Remove setting from active contracts. Leave historical SQLite column inert without a migration. Old clients default to mac on absent field and fall back on token failure. New clients ignore old switches. Ship server first. Already issued tokens on old phones may persist until expiry.
+History · 2026-12-13 · Rejected forcing local recognition on every host because that breaks Thai routing and Windows.
 
 ## Open questions
-Owner clarification requested on language routing. Default to preserving the existing Mac pipeline.
+
+Preserve the existing routing rules as recommended by Opus.
 
 ## Milestones
+
 - [x] M1 Trace dictation · D01
 - [x] M2 Review plan with Opus · D02 D03
-- [ ] M3 Retire live dictation and test · D02 D03
+- [x] M3 Retire live dictation and test · D02 D03
 - [ ] M4 Review and land · D01
 
 ## Outcome
-Pending. Verify no realtime token, stale instant setting ignored, local speech, retry and dedup. Test Swift capture lifecycle, caret, retry, cancellation and compatibility. Refresh contract fixtures, generated docs and privacy text. Check retirement, local gate, independent verdict and merge. Distinguish merged code from installed binaries and physical phone proof.
+
+Route and settings tests cover refusal of realtime tokens, stale preferences, local speech and duplicate requests. Updated the Swift recording lifecycle, settings fixtures, API contract and privacy docs. Physical phone testing and installation are separate from repository delivery.
 
 ## Debt plan
+
 Size: medium
 Risk: strict (audio privacy, settings and phone contract)
 Signed: codex/gpt-6.3-astra (effort: medium), thread: Restore Mac Dictation Pipeline (d9dfe1eb-e957-4abc-8ec5-ae0cd7ffeb96)

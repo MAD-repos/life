@@ -1077,36 +1077,6 @@
       "value": null
     },
     {
-      "choices": [
-        {
-          "label": "On your Mac",
-          "value": "mac"
-        },
-        {
-          "label": "Instant",
-          "value": "instant"
-        }
-      ],
-      "control": {
-        "kind": "pills"
-      },
-      "default": "mac",
-      "info": {
-        "default": "On your Mac, so dictated audio stays private and costs nothing extra.",
-        "effect": "On your Mac waits for a brief pause and transcribes privately on your Mac. Instant streams words live as you speak.",
-        "note": "Instant sends live voice audio to ElevenLabs.",
-        "title": "Dictation",
-        "what": "Chooses how Life transcribes when you dictate into the Ask Life field."
-      },
-      "isUnavailable": true,
-      "isChanged": false,
-      "key": "dictationHeard",
-      "label": "Dictation",
-      "rules": ["leaves"],
-      "section": "pendant",
-      "value": null
-    },
-    {
       "control": {
         "kind": "list"
       },

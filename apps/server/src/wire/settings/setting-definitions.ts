@@ -97,7 +97,6 @@ const WORDS = /\s+/;
  * `Switches`, `Vocabulary`; `scripts/gates/settings-complete.test.ts` keeps them the same).
  */
 export const VOICE_VALUES: Record<string, z.ZodType> = {
-  dictationHeard: z.enum(["mac", "instant"]),
   openAppAfterMinutes: z.number().int().min(0).max(1440),
   transcription: z.boolean(),
   vocabulary: z

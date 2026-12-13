@@ -64,8 +64,6 @@ final class SyncStore {
     @ObservationIgnored private var driverHasCapture = false
     /// Fences every client handed out (`client`, each `Driver`'s) to the pairing it was built under.
     @ObservationIgnored nonisolated private let fence = PairingFence()
-    /// Instant dictation's one stream: one microphone at a time.
-    @ObservationIgnored let liveWords = LiveWords()
     /// The driver's derived-audio worker, for playback.
     @ObservationIgnored private var worker: DerivedAudioWorker?
     /// The one task that runs and pulls (`loop`).
@@ -209,8 +207,6 @@ final class SyncStore {
         generation += 1
         if feed.switches == nil {
             Task { await readState(changed: false) }
-        } else {
-            syncLiveWords()
         }
         run()
     }
@@ -322,7 +318,6 @@ final class SyncStore {
 
     private func stopPairingWork() async {
         fence.advance()
-        liveWords.dropToken()
         polling?.cancel()
         current?.cancel()
         backingUp?.cancel()
@@ -401,7 +396,6 @@ final class SyncStore {
             await readState()
         } else {
             feed = (try? await library?.feed()) ?? feed
-            syncLiveWords()
         }
     }
 
@@ -434,18 +428,6 @@ final class SyncStore {
             backup = (try? await uploader.backupStatus()) ?? backup
         }
         if changed, UIApplication.shared.applicationState != .background { generation += 1 }
-        syncLiveWords()
-    }
-
-    /// Keeps one pre-minted ElevenLabs token ready in RAM while active with instant dictation on, or drops it when off.
-    func syncLiveWords() {
-        guard isPaired, feed.switches?.dictationHeard == .instant, feed.switches?.transcription == true else {
-            liveWords.dropToken()
-            return
-        }
-        guard !tokenRefused, !pull.hasFailed, UIApplication.shared.applicationState != .background, let client
-        else { return }
-        liveWords.warm { try await client.liveWordsToken() }
     }
 
     /// The raw backup sends up to 64 MB at a time: only on Wi-Fi or a wire, or while charging.

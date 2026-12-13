@@ -247,13 +247,11 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   speech service (Windows; a Mac with speaker recognition off) the whole note goes to Scribe instead, with vocabulary hints
   that can name people, billed per use, past notes a backfill reads included (his pick of 30 Nov 2026, #1708); the
   transcription switch off stops it, and every other Scribe send.
-- A field's dictation on his phone (`POST /dictation/transcript`) to the voice server's speech service on this Mac; the turns it
-  hears as Thai, or all of it when mostly Thai, with vocabulary hints that can name people, to ElevenLabs Scribe under
-  its ordinary retention (his decision, 21 Nov 2026; [docs/voice/SECURITY.md](docs/voice/SECURITY.md)). Once per
-  dictation; the voice server keeps no audio and no words. On a host with no speech service (Windows; a Mac with speaker
-  recognition off) all of it goes to Scribe, the same hints, billed per use (his pick of 30 Nov 2026, #1708); the
-  transcription switch off stops it.
-- Instant dictation, only while his `dictationHeard` switch is `instant` (Settings, Dictation: "Instant (ElevenLabs)"; off by default): the phone streams a field's dictation straight to ElevenLabs Scribe (realtime) with a single-use token this Mac mints only then (`POST /live-words/token`); the ElevenLabs key never leaves the Mac, and the voice server keeps no audio and no words. A run whose stream fails is heard on the Mac as above, so its Thai turns may reach Scribe a second time (his ask, 22 Nov 2026; [docs/voice/SECURITY.md](docs/voice/SECURITY.md)).
+- Phone field dictation goes to the voice server once recording stops (`POST /dictation/transcript`). No live audio is streamed.
+  With the Mac speech service and local mode, all audio stays on the Mac after upload. Other modes can send Thai turns or
+  the whole recording to ElevenLabs Scribe with vocabulary hints that may name people. Without the speech service
+  (Windows or speaker recognition off), Scribe hears it all under ordinary retention. Turning transcription off stops processing.
+  See [Voice security](docs/voice/SECURITY.md).
 - To a registered agent's runtime (his Claude subscription, his Codex subscription: OpenAI, or pi on OpenRouter with Life's key, to zero-retention hosts only — DeepInfra and Morph for background sessions, and Morph, Together and Baseten priority endpoints falling back to DeepInfra and Morph for interactive sessions and their follow-throughs: the owner's yes of 22 Nov 2026, `docs/plans/pi-runtime.md`, and #1931): its brief and packet
   (his words, its notes, the facts of its queued events (for a payment: its amount, in EUR too, its currency, whether it is spending, the money app's category, and when; for an arrival at a place: when he arrived, and where: its coordinates), its open decision) (his yes to the agent service, 18 Nov 2026; his
   yes to Codex as a runtime, 18 Nov 2026).

@@ -1377,16 +1377,6 @@
         },
         "required": ["text"]
       },
-      "LiveWordsToken": {
-        "type": "object",
-        "properties": {
-          "token": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": ["token"]
-      },
       "IngestState": {
         "type": "object",
         "properties": {
@@ -2390,11 +2380,6 @@
             "type": "boolean",
             "description": "Summaries and titles on the Mac, off by default. Off: they wait"
           },
-          "dictationHeard": {
-            "type": "string",
-            "enum": ["mac", "instant"],
-            "description": "Where a field's dictation on the phone is heard: `mac` (the default), on the Mac after each pause; `instant`, the phone streams it to ElevenLabs' realtime Scribe as he speaks, with a single-use token the Mac mints only then"
-          },
           "engine": {
             "type": "string",
             "enum": ["claude", "codex"],
@@ -2418,7 +2403,6 @@
         },
         "required": [
           "ai",
-          "dictationHeard",
           "engine",
           "openAppAfterMinutes",
           "transcriber",
@@ -4488,44 +4472,6 @@
         "x-scope": "device"
       }
     },
-    "/live-words/token": {
-      "post": {
-        "description": "A single-use ElevenLabs token for Scribe's realtime socket (`wss://api.elevenlabs.io/v1/speech-to-text/realtime?token=…`), valid 15 minutes and spent when the socket opens. The phone streams a field's dictation with it while his `dictationHeard` switch is `instant` and Scribe is allowed (`transcription` on, and not `local` with a speech service set), and is refused it otherwise (503: it hears on the Mac). The ElevenLabs key never leaves the Mac. Never stored or logged.",
-        "responses": {
-          "200": {
-            "description": "The token",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LiveWordsToken"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "ElevenLabs refused or did not answer",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Instant dictation or ElevenLabs Scribe is off: dictation is heard on the Mac",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        },
-        "x-scope": "device"
-      }
-    },
     "/sources/{sourceId}/ingest": {
       "get": {
         "description": "What the server holds of a source's raw pages.",
@@ -5928,11 +5874,6 @@
                   "ai": {
                     "type": "boolean",
                     "description": "Summaries and titles on the Mac, off by default. Off: they wait"
-                  },
-                  "dictationHeard": {
-                    "type": "string",
-                    "enum": ["mac", "instant"],
-                    "description": "Where a field's dictation on the phone is heard: `mac` (the default), on the Mac after each pause; `instant`, the phone streams it to ElevenLabs' realtime Scribe as he speaks, with a single-use token the Mac mints only then"
                   },
                   "engine": {
                     "type": "string",

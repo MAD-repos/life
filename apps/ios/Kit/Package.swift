@@ -25,7 +25,7 @@ let package = Package(
         .library(name: "Export", targets: ["Export"]),
         .library(name: "AudioPipeline", targets: ["AudioPipeline"]),
         .library(name: "ServerAPI", targets: ["ServerAPI"]),
-        // A field's dictation: the press, the runs, instant dictation's live words.
+        // A field's dictation: the press, the runs.
         .library(name: "FieldDictation", targets: ["FieldDictation"]),
         // The Mac link (iroh), dynamic: the app and its extensions share one copy of IrohLib. Never on the Watch.
         .library(name: "MacLinkFramework", type: .dynamic, targets: ["MacLink"]),

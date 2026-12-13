@@ -212,25 +212,12 @@ at once (Life waits 180 s, mostly for the speech service): 503, nothing claimed,
 Scribe send failed otherwise keeps the speech service's words (none with no speech service), never sent again. The note keeps
 its slot until its words are stored or its claim dropped; Life hanging up stops it at the speech service and before Scribe. Its token is Life's corrections token.
 
-### Instant dictation
-
-While his `dictationHeard` switch is `instant` (`PUT /switches`, the app's Settings, Dictation; `mac` by default), the
-phone streams a field's dictation straight to ElevenLabs Scribe (realtime) and shows the words as they come; at the
-pause the committed words land, and a stream that failed is heard on the Mac instead (below). To avoid a cold-start
-delay on press, the phone keeps one pre-minted single-use token in memory (10-minute TTL, never written to disk) while
-active with `dictationHeard` on `instant` and `transcription` on, drops it when either turns off or on re-pairing,
-opens the socket in parallel with microphone setup, and replenishes it after a successful run. `POST /live-words/token`
-(device token only) mints ElevenLabs' single-use token for that socket (15 minutes, spent on connect) with the key that
-stays on the Mac, and answers 503 `transcription_off` while `dictationHeard` is `mac`, `transcription` is off, or
-`transcriber` is `local` with a speech service set; nothing is kept or logged
-(`live_words.token_failed` when ElevenLabs refuses: 502). The phone's
-socket sits outside `scribe-slots.ts`'s count and `GET /spending`.
-
 ### A field's dictation
 
-The phone sends what the owner dictated into a field (Ogg Opus, at most 10 minutes and 16 MB) to
+The phone shows a waveform while recording. It streams no audio. When recording stops it sends one file
+(Ogg Opus, at most 10 minutes and 16 MB) to
 `POST /dictation/transcript`, device token only. It is heard like a voice note (`hearFirst`, then `hearRouted`),
-routed by where the owner is now, and ahead of everything else: the speech service's interactive place
+kept on the Mac in local mode with the speech service, otherwise routed by language mode and location. It has priority: the speech service's interactive place
 (`X-Priority: interactive`) and Scribe's (`interactive`, waiting up to 60 s for a slot). With no speech service set
 (Windows; a Mac with speaker recognition off) there is nothing to route: `hearFirst` makes the whole dictation one
 turn, route `scribe`, and Scribe hears all of it. the voice server keeps no audio and no
