@@ -23,7 +23,7 @@ import type { Newest, SentMail } from "../shared/contract";
 import { isSentToAny } from "../shared/contract";
 import { GMAIL_CALL_MS } from "./gmail-copy";
 import { isToSelf, readOwnMailAddresses, recipientsFieldOf } from "./mail";
-import { mimePart, ownWordsOf } from "./mail-mime";
+import { mailWordsOf, mimePart } from "./mail-mime";
 
 // The Gmail reader: reads `archive/gmail-send.sqlite` (copied by `gmail-copy.ts`), never from Google (except on-demand file
 // bytes via `readGmailFileBytes`).
@@ -183,6 +183,21 @@ function accountsIn(archive: string) {
   }
 }
 
+/** Keeps an archived Gmail row's plain-text subject intact while normalizing only its body (`mailWordsOf`). */
+const gmailTextOf = (text: string, subject: string | null): string => {
+  const lead = (subject ?? "").trimStart();
+  const head = lead.trimEnd();
+  if (head.length === 0 || text === head) {
+    return head.length === 0 ? mailWordsOf(text) : head;
+  }
+  const prefix = `${lead}\n`;
+  if (!text.startsWith(prefix)) {
+    return mailWordsOf(text);
+  }
+  const body = mailWordsOf(text.slice(prefix.length));
+  return body.length > 0 ? `${head}\n${body}` : head;
+};
+
 /**
  * Its mail since `since`, from the archive's copy, for every account it holds: `bulk` from a
  * list header, its text its own words (the quoted history stays stored), his own mail to himself marked as his words
@@ -205,7 +220,7 @@ export function readGmail(
     more: (r) => ({
       account: r.account.toLowerCase(),
       files: JSON.parse(r.files ?? "[]") as SourceFile[],
-      text: ownWordsOf(r.text),
+      text: gmailTextOf(r.text, r.chatName),
       ...(r.bulk ? { bulk: true } : {}),
       ...(isToSelf(r.sender ?? "", r.recipients, mine)
         ? { marked: true as const }
