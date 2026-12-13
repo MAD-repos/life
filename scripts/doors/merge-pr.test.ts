@@ -42,11 +42,7 @@ const validReview = (overrides: ReviewOverrides = {}, extra = ""): string => {
     ["Reviewed target", overrides.reviewedTarget ?? `origin/main ${BASE}`],
     ["Reviewed base", overrides.reviewedBase ?? BASE],
     ["Reviewed head", overrides.reviewedHead ?? HEAD],
-    [
-      "Checks",
-      overrides.checks ??
-        "bun test scripts/doors/merge-pr.test.ts (pass); bun run check (0 failed)",
-    ],
+    ["Checks", overrides.checks ?? "bun run check passed"],
     [
       "Coverage / Gaps",
       overrides.coverage ?? "full diff + callers/tests checked; no gaps",
@@ -346,14 +342,11 @@ describe("focused review rejections", () => {
       ],
       [validBody("", { checks: "pass" }), "concrete checks"],
       [validBody("", { checks: "LGTM" }), "concrete checks"],
-      [validBody("", { checks: "TBD" }), "unresolved, skipped or failing"],
-      [
-        validBody("", { checks: "bun test failed" }),
-        "unresolved, skipped or failing",
-      ],
+      [validBody("", { checks: "TBD" }), "concrete checks"],
+      [validBody("", { checks: "bun test failed" }), "concrete checks"],
       [
         validBody("", { checks: "bun test passed; missing target proof" }),
-        "unresolved, skipped or failing",
+        "concrete checks",
       ],
       [
         validBody("", { coverage: "full diff checked; no gaps" }),
@@ -367,7 +360,7 @@ describe("focused review rejections", () => {
         validBody("", {
           coverage: "full diff + callers/tests checked; gaps: missed sweep",
         }),
-        "unresolved gaps",
+        "is incomplete",
       ],
       [
         validBody("", {
@@ -382,6 +375,48 @@ describe("focused review rejections", () => {
     for (const [body, expected] of cases) {
       expect(check(body).join("\n")).toContain(expected);
     }
+  });
+});
+
+describe("affirmative review evidence", () => {
+  it("rejects negative coverage, reported failures and unresolved findings", () => {
+    for (const checks of [
+      "bun test 1 pass, 1 fail",
+      "everything looks fine here",
+    ]) {
+      expect(check(validBody("", { checks })).join()).toContain(
+        "concrete checks"
+      );
+    }
+    expect(
+      check(
+        validBody("", {
+          coverage: "full diff, callers and tests not reviewed, no gaps",
+        })
+      ).join()
+    ).toContain("incomplete");
+    for (const severity of ["- [P1] Release loses data", "P2 failure"]) {
+      expect(check(validBody("", {}, severity)).join()).toContain(
+        "unresolved blocking finding"
+      );
+    }
+    expect(
+      check(validBody("", {}, "Tracked issues: #7001"), {
+        isOpenIssue: () => false,
+      }).join()
+    ).toContain("not an open issue");
+  });
+
+  it("recognizes encoded T3 delegate IDs and prevents reuse of the same session", () => {
+    const id = "fixture-session-123";
+    const encoded = `thread:delegated-task:command%3Amcp%3Atest%3Adelegate-task%3A${id}`;
+    const builderCommits = [
+      { message: `Build\n\nAgent-Thread: ${encoded}`, sha: HEAD },
+    ];
+    expect(check(validBody(), { builderCommits })).toStrictEqual([]);
+    expect(
+      check(validBody("", { reviewerSession: id }), { builderCommits }).join()
+    ).toContain("matches builder commit");
   });
 });
 
@@ -416,25 +451,6 @@ describe("reviewer session independence", () => {
           },
         ],
       }).join("\n")
-    ).toContain("matches builder commit");
-  });
-
-  it("recognizes encoded T3 delegate IDs and prevents reuse of the same session", () => {
-    const encoded =
-      "thread:delegated-task:command%3Amcp%3Atest%3Adelegate-task%3A29c44303-b4ec-49e4-9b9a-61ee1f9de81f";
-    const builderCommits = [
-      { message: `Build\n\nAgent-Thread: ${encoded}`, sha: HEAD },
-    ];
-    expect(check(validBody(), { builderCommits })).toEqual([]);
-    expect(
-      check(
-        validBody("", {
-          reviewerSession: "29c44303-b4ec-49e4-9b9a-61ee1f9de81f",
-        }),
-        {
-          builderCommits,
-        }
-      ).join()
     ).toContain("matches builder commit");
   });
 

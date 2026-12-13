@@ -19,7 +19,6 @@ import {
   DEFERRAL_WORDS,
   execGhWithRetry,
   findUntickedCheckboxes,
-  focusedReviewSectionOf,
   HEADING,
   isBaseInHead,
   isRateLimitError,
@@ -162,7 +161,7 @@ export const checkPrForMerge = (input: PrMergeInput): string[] => {
     ),
   ]);
   const reviewCheck = isNonProductionOnly(input.files)
-    ? { errors: [], outside: focusedReviewSectionOf(lines).outside }
+    ? { errors: [] }
     : checkFocusedReview(lines, {
         baseOid: input.baseOid,
         baseRefName: input.baseRefName,
@@ -173,7 +172,7 @@ export const checkPrForMerge = (input: PrMergeInput): string[] => {
   const errors = [
     ...reviewCheck.errors,
     ...checkClosingRefs(closingRefs, input),
-    ...checkDeferrals(reviewCheck.outside, parents, input),
+    ...checkDeferrals(lines, parents, input),
   ];
   return errors;
 };

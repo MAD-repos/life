@@ -2,7 +2,12 @@ import { gitOut } from "@life/server/src/core/git";
 import { isSwiftFile } from "../gates/check-scope";
 import { hasPassedWhole } from "../gates/check-trees";
 import { parseScriptArgs } from "../shared/script-cli";
-import { parseMarkdown, reviewSectionOf, runGhOrExit } from "./door-helpers";
+import {
+  parseMarkdown,
+  reviewSectionOf,
+  reviewStatusOf,
+  runGhOrExit,
+} from "./door-helpers";
 
 interface Review {
   baseRefOid: string;
@@ -66,36 +71,44 @@ const reviewSummaryOf = (
 if (import.meta.main) {
   const { positionals } = parseScriptArgs({ allowPositionals: true });
   const [pr] = positionals;
-  if (!(pr && /^\d+$/u.test(pr)) || positionals.length !== 1) {
-    throw new Error("Usage: tools/sweep.sh --review NUMBER");
+  if (pr === "summary" && positionals.length === 1) {
+    const rows: Review[] = JSON.parse(await Bun.stdin.text());
+    for (const row of rows) {
+      row.body = reviewStatusOf(row.body);
+    }
+    process.stdout.write(JSON.stringify(rows));
+  } else {
+    if (!(pr && /^\d+$/u.test(pr)) || positionals.length !== 1) {
+      throw new Error("Usage: tools/sweep.sh --review NUMBER");
+    }
+    const data: Review = JSON.parse(
+      runGhOrExit([
+        "pr",
+        "view",
+        pr,
+        "--json",
+        "number,state,headRefOid,baseRefOid,body",
+      ])
+    );
+    const tree = gitOut(".", [
+      "rev-parse",
+      "--verify",
+      `${data.headRefOid}^{tree}`,
+    ]);
+    const files = gitOut(".", [
+      "diff",
+      "--no-renames",
+      "--name-only",
+      "-z",
+      `${data.baseRefOid}...${data.headRefOid}`,
+    ]).split("\0");
+    const summary = reviewSummaryOf(
+      data,
+      tree,
+      hasPassedWhole(".", tree, { swift: files.some(isSwiftFile) })
+    );
+    process.stdout.write(`${summary}\n`);
   }
-  const data: Review = JSON.parse(
-    runGhOrExit([
-      "pr",
-      "view",
-      pr,
-      "--json",
-      "number,state,headRefOid,baseRefOid,body",
-    ])
-  );
-  const tree = gitOut(".", [
-    "rev-parse",
-    "--verify",
-    `${data.headRefOid}^{tree}`,
-  ]);
-  const files = gitOut(".", [
-    "diff",
-    "--no-renames",
-    "--name-only",
-    "-z",
-    `${data.baseRefOid}...${data.headRefOid}`,
-  ]).split("\0");
-  const summary = reviewSummaryOf(
-    data,
-    tree,
-    hasPassedWhole(".", tree, { swift: files.some(isSwiftFile) })
-  );
-  process.stdout.write(`${summary}\n`);
 }
 
 export { reviewSummaryOf };

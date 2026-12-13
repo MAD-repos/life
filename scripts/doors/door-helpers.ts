@@ -143,7 +143,7 @@ const LEGACY_NEXT_H2 = /^##\s+(?!(?:Fix now|Track as debt issue)\b)/iu;
 const FULL_HEX_SHA = /^[0-9a-f]{40}$/iu;
 const SHORT_SHA_LENGTH = 12;
 const MIN_TRAILER_PARAGRAPHS = 2;
-const MIN_CONCRETE_CHECK_WORDS = 4;
+
 const FIELD_LINE = new RegExp(
   `${PREFIX}(?<name>Reviewer session|Reviewer|Target ref|Reviewed target|Reviewed base|Reviewed head|Checks|Coverage\\s*\\/\\s*Gaps|Result)(?:\\*\\*)?:(?:\\*\\*)?[ \\t]*(?<value>.*)$`,
   "iu"
@@ -178,31 +178,12 @@ const REVIEWED_TARGET =
   /^(?<ref>\S+)(?:(?:\s+|@)(?<sha>[0-9a-f]{40})|\s+\((?<parenSha>[0-9a-f]{40})\))$/iu;
 const RESULT_CLEAR = /^clear$/iu;
 const ANGLE_BRACKET = /[<>]/u;
-const ZERO_FAILURE_PHRASE =
-  /\b(?:0|zero|no)\s+(?:failed|failing|failures?|errors?)\b/giu;
-const NO_MISSING_PROOF_PHRASE =
-  /\bno\s+missing\s+(?:target\s+)?proof\b|\bmissing\s+(?:target\s+)?proof\s*:\s*(?:none|0|no)\b/giu;
-const UNRESOLVED_CHECK =
-  /\b(?:tbd|todo|pending|unknown|unverified|unchecked|untested|not\s+run|unrun|skipped|failed|failing|missing\s+(?:target\s+)?proof|blocked)\b/iu;
-const GENERIC_CHECK =
-  /^(?:ok|pass(?:ed|es)?|green|clean|lgtm|yes|done|checked|verified|all\s+good|looks\s+good|(?:all\s+)?(?:local\s+)?(?:tests?|checks?)\s+pass(?:ed)?)[.!]*$/iu;
-const CONCRETE_CHECK_TOKEN =
-  /\b(?:bun|tsc|biome|ultracite|fallow|swift|swiftlint|xcodebuild|periphery|python3?|pytest|unittest|jest|vitest|cargo|go|npm|pnpm|yarn|eslint|ruff|mypy|shellcheck|check|scrub|cases|eval|e2e|smoke|merge-pr|publication|sweep|pre-push|lint|typecheck|build|ci)\b|\.(?:ts|tsx|js|py|sh|swift|json)\b|--[a-z0-9-]+/iu;
-const FULL_DIFF_MENTION = /\bfull\s+diff\b/iu;
-const CALLERS_MENTION = /\bcallers?\b/iu;
-const TESTS_MENTION = /\btests?\b/iu;
-const NO_GAPS_MENTION =
-  /\b(?:no\s+gaps?|gaps?\s*:\s*(?:none|no|0|zero)\b|(?:0|zero)\s+gaps?)\b/iu;
-const GAPS_CLAUSE = /\bgaps?\s*:\s*(?<val>[^;.\n]+)/giu;
-const EMPTY_GAP_VALUE = /^(?:none|no|0|zero|n\/a|\(none\))$/iu;
-const INCOMPLETE_COVERAGE =
-  /\b(?:partial(?:ly)?|truncated|incomplete|unreviewed|unchecked|skipped|omitted|missing|unverified|todo|tbd|pending|unknown|except|but|however|caveat|remaining)\b/iu;
+// Positive attestations only. Detailed command output belongs outside the review fields.
 const BLOCKING_FINDING =
-  /^\s*(?:(?:[-*+]|\d+\.)\s+|#{2,6}\s+)?(?:\*\*|\[)?P[0-2](?:\*\*|\])?(?:\s*[:—–-]|\b\s+[-—–:])/iu;
+  /^\s*(?:(?:[-*+]|\d+\.)\s+|#{2,6}\s+)?(?:\*\*|\[)*P[0-2]\b/iu;
 const PARAGRAPH_BREAK = /\n[ \t]*\n/u;
 const TRAILER_LINE = /^(?<key>[A-Za-z][A-Za-z0-9-]*):[ \t]*(?<value>.*)$/u;
 const BUILDER_TRAILER_KEY = /^Agent-(?:Thread|Session)$/iu;
-const WHITESPACE_SPLIT = /\s+/u;
 
 const REQUIRED_REVIEW_FIELDS = [
   "Reviewer",
@@ -409,6 +390,27 @@ const fieldErrorsOf = (
   return errors;
 };
 
+export const reviewStatusOf = (
+  body: string
+): "ambiguous" | "legacy" | "no review" | "reported clear" | "not clear" => {
+  const { lines, hasOpenFence } = parseMarkdown(body);
+  const section = reviewSectionOf(lines);
+  if (hasOpenFence || section.count > 1) {
+    return "ambiguous";
+  }
+  if (section.kind === "legacy") {
+    return "legacy";
+  }
+  if (section.kind === "none") {
+    return "no review";
+  }
+  const { values, duplicates } = extractReviewFields(section.lines);
+  return fieldErrorsOf(duplicates, values).length === 0 &&
+    values.get("Result") === "clear"
+    ? "reported clear"
+    : "not clear";
+};
+
 const checkReviewedTargetField = (
   reviewedTarget: string | undefined,
   ctx: FocusedReviewContext
@@ -498,67 +500,19 @@ const checkReviewedRefs = (
   ];
 };
 
-const checkChecksField = (raw: string): string[] => {
-  const value = raw.trim();
-  if (!value || ANGLE_BRACKET.test(value) || NONE.test(value)) {
-    return [
-      "## Focused review `Checks:` must name concrete observed checks (not empty or placeholder)",
-    ];
-  }
-  const sanitized = value
-    .replace(ZERO_FAILURE_PHRASE, "")
-    .replace(NO_MISSING_PROOF_PHRASE, "");
-  if (UNRESOLVED_CHECK.test(sanitized)) {
-    return [
-      `## Focused review \`Checks:\` reports unresolved, skipped or failing checks: ${value}`,
-    ];
-  }
-  const words = value.split(WHITESPACE_SPLIT).filter(Boolean);
-  return GENERIC_CHECK.test(value) ||
-    (!CONCRETE_CHECK_TOKEN.test(value) &&
-      words.length < MIN_CONCRETE_CHECK_WORDS)
-    ? [
-        `## Focused review \`Checks:\` must name concrete checks (not generic "${value}")`,
-      ]
-    : [];
-};
+const checkChecksField = (raw: string): string[] =>
+  raw.trim() === "bun run check passed"
+    ? []
+    : [
+        "## Focused review must confirm concrete checks with `Checks: bun run check passed`. Resolve failing checks before review.",
+      ];
 
-const COVERAGE_REQUIREMENTS: readonly [RegExp, string][] = [
-  [FULL_DIFF_MENTION, "full diff"],
-  [CALLERS_MENTION, "callers"],
-  [TESTS_MENTION, "tests"],
-  [NO_GAPS_MENTION, "no gaps"],
-];
-
-const checkCoverageField = (raw: string): string[] => {
-  const value = raw.trim();
-  if (!value || ANGLE_BRACKET.test(value) || NONE.test(value)) {
-    return [
-      "## Focused review `Coverage / Gaps:` must attest full diff, callers, tests and no gaps",
-    ];
-  }
-  const hasGap = [...value.matchAll(GAPS_CLAUSE)].some(
-    (m) => !EMPTY_GAP_VALUE.test((m.groups?.val ?? "").trim())
-  );
-  if (hasGap) {
-    return [
-      `## Focused review \`Coverage / Gaps:\` reports unresolved gaps: ${value}`,
-    ];
-  }
-  const missing = COVERAGE_REQUIREMENTS.filter(([re]) => !re.test(value)).map(
-    ([, label]) => label
-  );
-  if (missing.length > 0) {
-    return [
-      `## Focused review \`Coverage / Gaps:\` is incomplete (must confirm ${missing.join(", ")})`,
-    ];
-  }
-  return INCOMPLETE_COVERAGE.test(value)
-    ? [
-        `## Focused review \`Coverage / Gaps:\` indicates partial or incomplete coverage: ${value}`,
-      ]
-    : [];
-};
+const checkCoverageField = (raw: string): string[] =>
+  raw.trim() === "full diff + callers/tests checked; no gaps"
+    ? []
+    : [
+        "## Focused review coverage is incomplete. Require `Coverage / Gaps: full diff + callers/tests checked; no gaps`.",
+      ];
 
 const extractBuilderTrailers = (message: string): string[] => {
   const paragraphs = message

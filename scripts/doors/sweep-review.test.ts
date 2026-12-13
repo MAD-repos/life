@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { reviewStatusOf } from "./door-helpers";
 import { reviewSummaryOf } from "./sweep-review";
 
 const EXCLUDED = /forged|unrelated|still fenced/u;
@@ -35,6 +36,11 @@ const BASE_PR = {
 };
 
 describe("review handoff", () => {
+  it("reads only the review result even when a smoke test reports clear", () => {
+    const body = BASE_PR.body.replace("Result: clear", "Result: blocked");
+    expect(reviewStatusOf(`Result: clear\n${body}`)).toBe("not clear");
+    expect(reviewStatusOf(BASE_PR.body)).toBe("reported clear");
+  });
   it("reports focused review fields and ignores fenced or outside examples", () => {
     const summary = reviewSummaryOf(BASE_PR, "tree", false);
     expect(summary).toContain("current head current");

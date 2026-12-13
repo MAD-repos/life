@@ -55,22 +55,8 @@ echo "== merge trace: commits on main neither the door nor a checked push brough
 (cd ~/Work/life && bun scripts/doors/merge-trace.ts --ref origin/main)
 echo "== open PRs"
 cd ~/Work/life && gh pr list --state open --json number,title,mergeable,headRefOid,body,updatedAt --limit 40 |
-  jq -r '
-    def review_status:
-      (reduce ((. // "") | gsub("\r"; "") | split("\n"))[] as $line
-        ({fence: null, out: []};
-          .fence as $f |
-          if $f != null then
-            if ($line | test("^\\s*" + $f + "\\s*$")) then .fence = null else . end
-          elif ($line | test("^\\s*(`{3,}(?![^`]*`)|~{3,})")) then
-            .fence = ($line | capture("^\\s*(?<f>`{3,}|~{3,})").f)
-          else .out += [$line] end) | .out) as $lines |
-      ([$lines[] | select(test("^\\s*(?:(?:[-*+]|\\d+\\.)\\s+)?(?:\\*\\*)?Result(?:\\*\\*)?:[ \\t]*"))][0]
-        | if . then sub("^\\s*(?:(?:[-*+]|\\d+\\.)\\s+)?(?:\\*\\*)?Result(?:\\*\\*)?:[ \\t]*"; "review: ") else null end) //
-      ([$lines[] | select(test("^\\s*(?:(?:[-*+]|\\d+\\.)\\s+)?(?:\\*\\*)?Verdict(?:\\*\\*)?:[ \\t]*"))][0]
-        | if . then sub("^\\s*(?:(?:[-*+]|\\d+\\.)\\s+)?(?:\\*\\*)?Verdict(?:\\*\\*)?:[ \\t]*"; "legacy: ") else null end) //
-      "NO REVIEW";
-    .[] | [.number, .mergeable, (.body | review_status),
+  bun scripts/doors/sweep-review.ts summary |
+  jq -r '.[] | [.number, .mergeable, .body,
       .headRefOid, .updatedAt[11:16], .title[0:45]] | @tsv' |
   while IFS=$'\t' read -r n m v h u t; do
     b=""; [ -f "$ST/blocked/$n" ] && [ "$(cat "$ST/blocked/$n")" = "$h" ] && b=" HELD(failed train)"

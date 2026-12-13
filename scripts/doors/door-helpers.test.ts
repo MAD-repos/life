@@ -29,7 +29,7 @@ const validReviewBody = (extra = ""): string =>
     `Reviewed target: origin/main ${BASE}`,
     `Reviewed base: ${BASE}`,
     `Reviewed head: ${HEAD}`,
-    "Checks: bun test scripts/doors/door-helpers.test.ts (pass)",
+    "Checks: bun run check passed",
     "Coverage / Gaps: full diff + callers/tests checked; no gaps",
     "Result: clear",
     ...(extra ? [extra] : []),
@@ -93,8 +93,8 @@ test("merge-door-bold-bullet-items: bold bulleted fields and P0-P2 blockers are 
     `- **Reviewed target:** main ${BASE}`,
     `- **Reviewed base:** ${BASE}`,
     `- **Reviewed head:** ${HEAD}`,
-    "- **Checks:** bun run check passed (0 failed)",
-    "- **Coverage / Gaps:** full diff, callers and tests checked; gaps: none",
+    "- **Checks:** bun run check passed",
+    "- **Coverage / Gaps:** full diff + callers/tests checked; no gaps",
     "- **Result:** clear",
   ].join("\n");
   expect(

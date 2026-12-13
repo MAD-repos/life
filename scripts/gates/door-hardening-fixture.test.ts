@@ -53,7 +53,7 @@ export const focusedReviewOf = (
     `Reviewed target: ${targetRef} ${base}`,
     `Reviewed base: ${mergeBase}`,
     `Reviewed head: ${head}`,
-    `Checks: ${opts.checks ?? "bun run check passed (0 failed)"}`,
+    `Checks: ${opts.checks ?? "bun run check passed"}`,
     `Coverage / Gaps: ${opts.coverage ?? "full diff + callers/tests checked; no gaps"}`,
     `Result: ${opts.result ?? "clear"}`,
     ...(opts.extra ? [opts.extra] : []),

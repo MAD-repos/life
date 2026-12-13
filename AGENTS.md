@@ -209,8 +209,8 @@ normal publication rules would refuse it. Verify the remote result. The exceptio
 - Merge production PRs through `tools/merge-pr.sh --land NUMBER` from the clean PR branch: one `## Focused review`
   section with `Reviewer`, `Reviewer session` (distinct from every `Agent-Thread:` / `Agent-Session:` trailer in
   `base..head`; same model is allowed), `Target ref`, `Reviewed target` (ref + 40-char tip SHA), `Reviewed base`
-  (40-char merge-base SHA), `Reviewed head` (40-char head SHA), concrete `Checks`, complete `Coverage / Gaps`
-  (full diff, callers, tests, no gaps), and `Result: clear`; plus retirement counts on the merged tree and valid links
+  (40-char merge-base SHA), `Reviewed head` (40-char head SHA), exact `Checks: bun run check passed`,
+  `Coverage / Gaps: full diff + callers/tests checked; no gaps`, and `Result: clear`; plus retirement counts on the merged tree and valid links
   for any claimed trackers. Follow-up notes need no ticket and cannot defer a blocking defect. Any target move or head change invalidates prior
   clearance and requires refresh/push and a fresh review before `--land`. Git trailers and PR fields are self-attested
   (the door verifies consistency, not host-level session isolation).
