@@ -98,24 +98,31 @@ const GATE_CODE = /^(?:scripts\/|tools\/|\.githooks\/)/u;
 const SWIFT_GATE_CONFIG =
   /^(?:rules\/swift\/|sgconfig\.yml$|\.swiftlint\.yml$|\.swift-format$|\.periphery\.yml$)/u;
 
+const publicationTests = [
+  "./scripts/doors/publication-contention.test.ts",
+  "./scripts/doors/publication-recovery.test.ts",
+];
 /** Non-import edges: tools, hooks, and spawned-by-path runner scripts paired with the tests that run them. */
 export const NON_IMPORT_EDGES: Record<string, string[]> = {
   ".githooks/pre-commit": ["./scripts/gates/pre-commit.test.ts"],
   ".githooks/pre-push": ["./scripts/doors/merge-trace.test.ts"],
   "scripts/gates/check-outcome.ts": [
-    "./scripts/gates/check-logger-failures.test.ts",
+    "./scripts/gates/check-logger-preflight.test.ts",
+    "./scripts/gates/check-logger-multiword.test.ts",
     "./scripts/gates/check-logger-availability.test.ts",
     "./scripts/gates/check-runner-cleanup.test.ts",
     "./scripts/gates/check-runner-platforms.test.ts",
   ],
   "scripts/gates/check-runner.ts": [
-    "./scripts/gates/check-logger-failures.test.ts",
+    "./scripts/gates/check-logger-preflight.test.ts",
+    "./scripts/gates/check-logger-multiword.test.ts",
     "./scripts/gates/check-logger-availability.test.ts",
     "./scripts/gates/check-runner-cleanup.test.ts",
     "./scripts/gates/check-runner-platforms.test.ts",
   ],
   "scripts/gates/check.ts": [
-    "./scripts/gates/check-logger-failures.test.ts",
+    "./scripts/gates/check-logger-preflight.test.ts",
+    "./scripts/gates/check-logger-multiword.test.ts",
     "./scripts/gates/check-logger-availability.test.ts",
     "./scripts/gates/check-runner-cleanup.test.ts",
     "./scripts/gates/check-runner-platforms.test.ts",
@@ -126,14 +133,16 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
   "scripts/gates/heavy-lane.ts": ["./scripts/gates/heavy-lane-script.test.ts"],
   "scripts/gates/note-test-file.ts": ["./scripts/gates/run-step.test.ts"],
   "scripts/gates/run-step.ts": [
-    "./scripts/gates/check-logger-failures.test.ts",
+    "./scripts/gates/check-logger-preflight.test.ts",
+    "./scripts/gates/check-logger-multiword.test.ts",
     "./scripts/gates/check-logger-availability.test.ts",
     "./scripts/gates/check-runner-cleanup.test.ts",
     "./scripts/gates/check-runner-platforms.test.ts",
     "./scripts/gates/run-step.test.ts",
   ],
   "scripts/gates/slow-tests.ts": [
-    "./scripts/gates/check-logger-failures.test.ts",
+    "./scripts/gates/check-logger-preflight.test.ts",
+    "./scripts/gates/check-logger-multiword.test.ts",
     "./scripts/gates/check-logger-availability.test.ts",
     "./scripts/gates/check-runner-cleanup.test.ts",
     "./scripts/gates/check-runner-platforms.test.ts",
@@ -152,17 +161,18 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
     "./scripts/gates/heavy-lane-memory.test.ts",
   ],
   "tools/memory-guard.sh": ["./scripts/gates/memory-guard.test.ts"],
-  "scripts/doors/publication_test.py": ["./scripts/doors/publication.test.ts"],
-  "scripts/doors/publication.py": ["./scripts/doors/publication.test.ts"],
-  "tools/push-main.sh": ["./scripts/doors/publication.test.ts"],
+  "scripts/doors/publication_test.py": publicationTests,
+  "scripts/doors/publication.py": publicationTests,
+  "tools/push-main.sh": publicationTests,
   "tools/merge-pr.sh": [
-    "./scripts/doors/publication.test.ts",
+    ...publicationTests,
     "./scripts/doors/merge-pr.test.ts",
     "./scripts/gates/door-hardening-evidence.test.ts",
     "./scripts/gates/door-hardening-retirement.test.ts",
     "./scripts/gates/door-hardening-base.test.ts",
     "./scripts/gates/door-hardening-moved-base.test.ts",
-    "./scripts/gates/door-hardening-trailer.test.ts",
+    "./scripts/gates/door-hardening-authorization.test.ts",
+    "./scripts/gates/door-hardening-verification.test.ts",
     "./scripts/gates/door-hardening-rebase.test.ts",
     "./scripts/gates/door-hardening-whole-check.test.ts",
   ],

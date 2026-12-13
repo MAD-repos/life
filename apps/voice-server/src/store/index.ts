@@ -2,6 +2,7 @@
 // biome-ignore lint/performance/noBarrelFile: the zone boundary exposes named APIs and is enforced by voice-zones.
 export { readAppleHealth, storeAppleHealth } from "./apple-health";
 export {
+  archivedAudioDigests,
   archiveFile,
   assertEmptyArchive,
   lastArchiveCheck,

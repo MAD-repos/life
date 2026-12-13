@@ -1,8 +1,8 @@
 // The raw side of the archive (docs/sync.md, "Who owns what"): everything the Pendant heard, kept in the audio store so
 // the archive survives losing the phone. Raw packs hold dictation to the Mac too, so they are
-// stored and never processed: they sit under `raw/`, nothing here reads an object back, and
+// stored and never processed: they sit under `raw/`, the store verifies the digest without returning the bytes, and
 // nothing else in the server knows these keys (backup.test.ts checks). Only speech blocks with
-// quiet ranges removed (`blocks/`, `jobs/`) go to ElevenLabs, `apps/identity` or a model. The
+// quiet ranges removed (`blocks/`) go to ElevenLabs, `apps/identity` or a model. The
 // server's own archive is copied beside them once a day (`archive/`): the file on its disk is
 // otherwise the only copy. With restic set up, restic.ts snapshots it instead.
 
@@ -109,9 +109,20 @@ export async function snapshotArchive(
   }
 }
 
-export function isKept(db: Db, key: string) {
-  const row = backupHeld(db, key);
-  return Boolean(row);
+export async function readBackupState(
+  db: Db,
+  audio: AudioStore,
+  file: RawFile
+) {
+  if (!backupHeld(db, file.key)) {
+    return false;
+  }
+  try {
+    return await audio.matches(file.key, file.sha256);
+  } catch (error) {
+    reportError(db, "backup verification", error);
+    return "unavailable";
+  }
 }
 
 // Stores a verified file and records it, then drops the snapshots past the last 7 dates: their rows
@@ -124,7 +135,14 @@ export async function keepRaw(
   file: RawFile,
   bytes: Uint8Array | BunFile
 ) {
-  if (!(await storeAudio(audio, file.key, bytes))) {
+  if (
+    !(await storeAudio(
+      audio,
+      file.key,
+      bytes,
+      file.kind === "archive" ? undefined : file.sha256
+    ))
+  ) {
     return false;
   }
   const dropped = inTransaction(db, (tx) => {
@@ -159,8 +177,15 @@ export async function keepRaw(
 }
 
 // What the server holds of a source, so the phone sends only what is missing.
-export function backupOf(db: Db, sourceId: string) {
-  const rows = backupsForSource(db, sourceId);
+export async function readBackup(db: Db, audio: AudioStore, sourceId: string) {
+  const candidates = backupsForSource(db, sourceId).filter(
+    (row) => row.kind === "pack" || row.kind === "source_db"
+  );
+  // Sequential reads bound disk pressure independently of library size.
+  const verified = await Array.fromAsync(candidates, (row) =>
+    audio.matches(row.key, row.sha256, true)
+  );
+  const rows = candidates.filter((_, index) => verified[index]);
   // The newest date: retention keeps one snapshot per date.
   const latest = rows.findLast((row) => row.kind === "source_db");
   return {
@@ -186,7 +211,7 @@ export async function backfillAudio(
   bytes: Uint8Array
 ) {
   const key = job.objectKey ?? audioKey(job.audioSha256);
-  if (!(await storeAudio(audio, key, bytes))) {
+  if (!(await storeAudio(audio, key, bytes, job.audioSha256))) {
     return null;
   }
   storeOldJobAudio(db, job.id, key);

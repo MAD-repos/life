@@ -116,7 +116,32 @@
   "repo": "life",
   "inbox": [
     {
-      "command": "python3 scripts/doors/publication_test.py Publication.test_refused_hook_releases_turn",
+      "command": "rg -n 'publication_test.py|class Contention' docs/health/map.json scripts/doors/publication_test.py",
+      "why": "Check that the saved publication test command still selects the intended test after a split.",
+      "from": "https://github.com/eric-edouard/life/pull/3137"
+    },
+    {
+      "command": "rg -n 'unsentPacks|resetServerState|attempt' apps/ios/Kit",
+      "why": "Check invalidated receipts survive an interrupted repair.",
+      "from": "https://github.com/eric-edouard/life/pull/3137"
+    },
+    {
+      "command": "rg -n 'prior.files|verifyAudio|matches' apps/voice-server/src/backup/export.ts",
+      "why": "Validate the archive before using its receipts.",
+      "from": "https://github.com/eric-edouard/life/pull/3137"
+    },
+    {
+      "command": "rg -n 'importArchive|completedJob|rawPack' apps/voice-server/src/backup",
+      "why": "Include real receipt and byte comparisons on restore.",
+      "from": "https://github.com/eric-edouard/life/pull/3137"
+    },
+    {
+      "command": "rg -n 'refold_turn_seen|removed:' apps/server/src/sources/voice-server/voice-server-feed.test.ts",
+      "why": "Ensure removals only release the named turn.",
+      "from": "https://github.com/eric-edouard/life/pull/3137"
+    },
+    {
+      "command": "python3 scripts/doors/publication_test.py Contention.test_refused_hook_releases_turn",
       "why": "Check that a rejected local push releases the turn while an unconfirmed write blocks later publication.",
       "from": "https://github.com/eric-edouard/life/pull/3136"
     },

@@ -86,8 +86,8 @@ private func ackState(_ fixture: ScannerFixture) async throws -> [String] {
     try FileManager.default.removeItem(at: fixture.directory.appending(path: "upload"))
     let pack = try #require(sent.first)
     let today = Date.now.formatted(.iso8601.year().month().day())
-    RebuildServer.hosts.withLock {
-        $0[host]?.backup = """
+    RebuildServer.hosts.withLock { servers in
+        servers[host]?.backup = """
             {"packs":[{"name":"1","sha256":"\(hex(pack.body))","bytes":\(pack.body.count)}],
              "latestSnapshot":{"date":"\(today)","sha256":"\(snapshot.sha ?? "")","bytes":1,"uploadedAt":"2026-10-14T00:00:00.000Z"}}
             """
@@ -98,18 +98,29 @@ private func ackState(_ fixture: ScannerFixture) async throws -> [String] {
     #expect(puts(host, "/backup/").count == 2)
     #expect(try await uploader.backupStatus().todo == [0, 0])
 
+    // voice-verified-retry. After pairing again, a pack with the same size and name can be different.
+    try await uploader.resetServerState()
+    RebuildServer.hosts.withLock { servers in
+        servers[host]?.backup = """
+            {"packs":[{"name":"1","sha256":"\(hex(Data()))","bytes":\(pack.body.count)}]}
+            """
+    }
+    try await uploader.backUp(library: fixture.library)
+    #expect(puts(host, "/backup/packs/").map(\.body) == [first, first])
+
     try FileManager.default.removeItem(at: packs.appending(path: "2.pack"))
     #expect(try await ackState(fixture) == before, "the backup never writes the source store")
 }
 
 /// A 16 kHz mono file, as an imported recording's audio.
 private func writeRecording(_ url: URL, seconds: Int) throws {
+    let frequency: Float = 220
     let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1))
     let file = try AVAudioFile(forWriting: url, settings: format.settings)
     let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(seconds * 16_000)))
     buffer.frameLength = buffer.frameCapacity
     for index in 0..<Int(buffer.frameLength) {
-        buffer.floatChannelData![0][index] = 0.2 * sin(2 * .pi * 220 * Float(index) / 16_000)
+        buffer.floatChannelData![0][index] = 0.2 * sin(2 * .pi * frequency * Float(index) / 16_000)
     }
     try file.write(from: buffer)
 }
@@ -169,17 +180,27 @@ private func writeRecording(_ url: URL, seconds: Int) throws {
 
     var uploader = try backupUploader(fixture, host: host)
     #expect(try await uploader.backupStatus().jobs == 3, "a failed part's job has no audio to keep")
+    let path = { (job: UUID) in "/jobs/\(job.uuidString.lowercased())/audio" }
+    let unavailable: Int = 503
+    RebuildServer.hosts.withLock { servers in
+        servers[host, default: .init()].failures[path(jobs[0])] = [unavailable]
+    }
+    try await uploader.backUp(library: fixture.library)
+    #expect(try await uploader.backupStatus().jobs == 2)
+    uploader = try backupUploader(fixture, host: host)
     let skipped = try await uploader.backUp(library: fixture.library)
     let sent = puts(host, "/jobs/")
-    let path = { (job: UUID) in "/jobs/\(job.uuidString.lowercased())/audio" }
-    #expect(sent.map(\.path) == [path(jobs[3]), path(jobs[0])], "imported first, then oldest first")
-    #expect(sent.map { hex($0.body) } == [importedSha, pendantSha], "rendered again byte for byte")
+    #expect(sent.map(\.path) == [path(jobs[3]), path(jobs[0]), path(jobs[0])])
+    #expect(sent.map { hex($0.body) } == [importedSha, pendantSha, pendantSha], "only retry interrupted work")
     #expect(skipped.count == 1 && skipped[0].contains(jobs[1].uuidString.lowercased()))
 
     // Nothing is rendered or tried again, the mismatch included.
     uploader = try backupUploader(fixture, host: host)
     #expect(try await uploader.backUp(library: fixture.library).isEmpty)
-    #expect(puts(host, "/jobs/").count == 2)
+    #expect(puts(host, "/jobs/").count == sent.count)
+    try await uploader.resetServerState()
+    try await uploader.backUp(library: fixture.library)
+    #expect(puts(host, "/jobs/").dropFirst(sent.count).map { hex($0.body) } == [importedSha, pendantSha])
     #expect(try await uploader.backupStatus().jobs == 0)
 }
 
@@ -204,4 +225,24 @@ private func writeRecording(_ url: URL, seconds: Int) throws {
 extension Uploader.BackupStatus {
     /// What is still to send: packs, then old jobs.
     var todo: [Int] { [packs, jobs] }
+}
+
+@Test internal func missingPackRepairSurvivesRestartAfterSnapshot() async throws {
+    let host: String = "repair-\(UUID().uuidString).test"
+    let fixture: ScannerFixture = try ScannerFixture()
+    try await fixture.store(0..<5)
+    try Data("open".utf8).write(to: fixture.directory.appending(path: "source/packs/2.pack"))
+    var uploader: Uploader = try backupUploader(fixture, host: host)
+    try await uploader.backUp(library: fixture.library)
+    #expect(try await uploader.backupStatus().packs == 0)
+    try SQLite(path: fixture.directory.appending(path: "upload/upload.sqlite").path)
+        .run("DELETE FROM backup WHERE kind = 'snapshot'")
+    let unavailable: Int = 503
+    RebuildServer.hosts.withLock { $0[host]?.failures["/backup/packs/pendant-1/1"] = [unavailable] }
+    try await uploader.backUp(library: fixture.library)
+    uploader = try backupUploader(fixture, host: host)
+    #expect(try await uploader.backupStatus().packs == 1)
+    try await uploader.backUp(library: fixture.library)
+    #expect(try await uploader.backupStatus().packs == 0)
+    #expect(puts(host, "/backup/packs/").count == 3)
 }

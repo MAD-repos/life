@@ -3,14 +3,14 @@
 export { archiveHealth, type HealthWatch, healthWatch } from "./archive-health";
 export {
   backfillAudio,
-  backupOf,
   backupStatus,
-  isKept,
   keepRaw,
   MAX_BACKUP_BYTES,
   type RawFile,
   rawPack,
   rawSnapshot,
+  readBackup,
+  readBackupState,
   snapshotArchive,
 } from "./backup";
 export { runCommand } from "./export";

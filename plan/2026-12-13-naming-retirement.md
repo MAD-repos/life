@@ -5,7 +5,7 @@ Updated: 2026-12-13
 Branch: t3/investigate-renaming-merge
 Thread: 95406a13-dbd4-4b79-9c05-58847cc196aa
 Worktree: t3-a914f92a-3d1653d85ba5afc4
-PRs: [#3134](https://github.com/eric-edouard/life/pull/3134)
+PRs: [#3134](https://github.com/eric-edouard/life/pull/3134), [#3137](https://github.com/eric-edouard/life/pull/3137)
 
 ## Objective
 
@@ -19,7 +19,7 @@ At b32608408, the [naming plan](2026-12-12-life-naming.md#clean-break-amendment-
 records 18 completed milestones. The [retirement plan](2026-12-13-legacy-retirement.md#milestones)
 records one complete and six open. Counts are not estimates of remaining effort. Use both inventories,
 all prior review resolutions and the single [conversion manifest](../docs/plans/2026-12-10-final-archive-migration/2026-12-13-migration-manifest.md)
-as acceptance criteria. Both original recovery schedules are disabled. The two patches apply together. S1 on the restored snapshot passed 75 focused tests and offline validation of all 57 prompt versions including the 42 saved outcomes. The inventory differed only on three newly documented historical inputs. See the verified S1 snapshot below. S2 and S3 have local proof. S4 is under review.
+as acceptance criteria. Both original recovery schedules are disabled. The two patches apply together. S1 on the restored snapshot passed 75 focused tests and offline validation of all 57 prompt versions including the 42 saved outcomes. The inventory differed only on three newly documented historical inputs. See the verified S1 snapshot below. Host staging landed in #3134. Replay and recovery checks continue on the voice branch.
 
 | Evidence                                                                                        | What it proves                                                                                                     | Still open                                                         |
 | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
@@ -84,6 +84,19 @@ as acceptance criteria. Both original recovery schedules are disabled. The two p
   Test ownership and raw counts through the staged request file. Damage a scratch copy and verify
   that restore leaves every destination untouched.
 
+- D13 · 2026-12-13 · Agent. #3134 landed as 0fb92a5f. Restore refuses altered scratch files.
+  Re-homed the slow Codex send refusal case in the hook command test under #3004. Keep the
+  remaining cursor and index comparisons at S6 because they need the joint reader candidate.
+- D14 · 2026-12-13 · Agent. Reuse inventory digests only in this process on unchanged disk files.
+  A synthetic 128 MiB across 32 files took 94 ms then 3 ms. A same-size overwrite was rejected.
+  Verification of uploads, exports and imports always reads bytes. No live library benchmark.
+  During replay, reject lost timestamps inside the final page transaction. Never report a retained
+  owner turn as new. Explicit removals cancel only their own retained mark.
+
+- D15 · 2026-12-13 · Review of #3137. Persist pack invalidation before snapshot success.
+  Validate the staged database on resume. Verify a successful restore with independent receipts,
+  refuse missing packs and protect unrelated replay timestamps when one turn is removed.
+
 ## Open questions
 
 No approval for a live conversion. Present exact affected stores, aggregate counts, downtime, backup verification,
@@ -124,9 +137,9 @@ S3 local proof only. 72 tests passed for restore, staging, settings, spend and t
 reads committed WAL state before the writer closes. A project remains open until assignment closure.
 The normal startup path remains unchanged. The original release gate still applies.
 
-S2 local proof only. 25 server tests and four phone uploader tests passed, including changed bytes with
+S2 and S5 local proof. 27 server tests and four phone uploader tests passed, including changed bytes with
 matching size, a corrupt manifest-consistent restore, interrupted upload, restart and pairing changes.
-No service restart or live verification. The combined voice PR still needs the repository gate and review.
+24 feed tests and 51 naming, voice note and export tests passed. No service restart or live verification. The combined voice PR still needs the repository gate and review.
 
 S1 local proof only. 674 connector tests, 99 server and gate tests, Android wire tests and iOS Release
 simulator build passed. SwiftLint matched after lowering five counts. The full naming scan returned no

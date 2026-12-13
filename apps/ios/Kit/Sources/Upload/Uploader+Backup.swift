@@ -53,7 +53,7 @@ extension Uploader {
             "SELECT bytes, at_ms FROM backup WHERE kind = 'snapshot' AND outcome IN ('sent', 'held') ORDER BY at_ms DESC LIMIT 1"
         ) { BackupStatus.Snapshot(bytes: $0.int(0), recordedAt: CaptureInstant(millis: $0.int(1)).date) }
         return BackupStatus(
-            packs: try unsentPacks().count, jobs: try await oldJobs().count, snapshot: newest.first)
+            packs: try unsentPacks { _, _ in true }.count, jobs: try await oldJobs().count, snapshot: newest.first)
     }
 
     /// One round of the backup. Returns the items skipped in it, for the event log.
@@ -67,19 +67,16 @@ extension Uploader {
             event("background.budget", meter.fields)
         }
         let today = Date.now.formatted(.iso8601.year().month().day())
-        var packs = try unsentPacks()
+        var packs = try unsentPacks { _, _ in true }
+        var hashes: [String: Set<String>] = [:]
         var snapshot = !(try sent("snapshot").contains(today))
         if snapshot || !packs.isEmpty {
             let held = try await client.backup(source: deviceID)
+            hashes = Dictionary(grouping: held.packs, by: \.name).mapValues { Set($0.map(\.sha256)) }
+            packs = try unsentPacks { name, hash in hashes[name]?.contains(hash) == true }
             if let latest = held.latestSnapshot, latest.date == today {
                 try record("snapshot", today, bytes: latest.bytes, sha256: latest.sha256, "held")
                 snapshot = false
-            }
-            let server = Dictionary(held.packs.map { ($0.name, $0) }) { $1 }
-            packs = try packs.filter { pack in
-                guard let file = server[pack.name], file.bytes == pack.bytes else { return true }
-                try record("pack", pack.name, bytes: file.bytes, sha256: file.sha256, "held")
-                return false
             }
         }
         var skipped: [String] = []
@@ -105,7 +102,10 @@ extension Uploader {
         }
         for pack in packs {
             guard canRunHeavyWork(), meter.admit(bytes: pack.bytes) else { return skipped }
-            guard try await attempt("pack", pack.name, &skipped, { try await sendPack(pack) }) else { return skipped }
+            guard
+                try await attempt(
+                    "pack", pack.name, &skipped, { try await sendPack(pack, held: hashes[pack.name] ?? []) })
+            else { return skipped }
         }
         for job in pendant {
             guard canRunHeavyWork(), meter.admit() else { return skipped }
@@ -124,14 +124,24 @@ extension Uploader {
     }
 
     /// Sealed packs not sent at their current size, oldest first.
-    func unsentPacks() throws -> [SealedPack] {
+    private func unsentPacks(verified: (String, String) -> Bool) throws -> [SealedPack] {
         let folder = source.directory.appending(path: "packs", directoryHint: .isDirectory)
         let ids = try FileManager.default.contentsOfDirectory(atPath: folder.path).compactMap { name in
             name.hasSuffix(".pack") ? Int64(name.dropLast(5)) : nil
         }.sorted().dropLast()
-        // A skipped pack (bytes 0) stays skipped; a sent one goes again only if its size changed.
-        let done = try db.query("SELECT name, bytes FROM backup WHERE kind = 'pack'") { ($0.text(0), $0.int(1)) }
-        let sent = Dictionary(done) { $1 }
+        // When the server was queried, reopen receipts for objects it no longer holds.
+        let done = try db.query("SELECT name, bytes, sha256 FROM backup WHERE kind = 'pack'") { row in
+            (row.text(0), row.int(1), row.text(2))
+        }
+        var sent: [String: Int64] = [:]
+        for (name, bytes, hash) in done {
+            if bytes == 0 || verified(name, hash) {
+                sent[name] = bytes
+            } else {
+                // An interrupted repair must still be due after today's snapshot is recorded.
+                try db.run("DELETE FROM backup WHERE kind = 'pack' AND name = ?1", [.text(name)])
+            }
+        }
         return try ids.compactMap { id in
             let url = folder.appending(path: "\(id).pack")
             let bytes = Int64(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
@@ -139,11 +149,15 @@ extension Uploader {
         }
     }
 
-    private func sendPack(_ pack: SealedPack) async throws {
+    private func sendPack(_ pack: SealedPack, held: Set<String>) async throws {
         // Mapped, not read, then sent from the file: 64 MB stays on disk.
         let (sha, bytes) = try await paced {
             let body = try Data(contentsOf: pack.url, options: .alwaysMapped)
             return (sha256Hex(body), Int64(body.count))
+        }
+        if held.contains(sha) {
+            try record("pack", pack.name, bytes: bytes, sha256: sha, "held")
+            return
         }
         try await client.putPack(source: deviceID, name: pack.name, file: pack.url, sha256: sha)
         try record("pack", pack.name, bytes: bytes, sha256: sha, "sent")

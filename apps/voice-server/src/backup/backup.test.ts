@@ -9,11 +9,11 @@ import {
   test,
 } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { rm } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sha256Hex } from "@life/server/src/core/hash";
-import { countRows } from "@voice/db";
+import { connect, countRows } from "@voice/db";
 import {
   backupFiles,
   searchPassages,
@@ -24,8 +24,9 @@ import { eq } from "drizzle-orm";
 import { createApp } from "../app";
 import { services } from "../services";
 import { archiveFile, rowsIn } from "../store/archive";
-import { memoryAudioStore } from "../store/audio-store";
+import { diskAudioStore, memoryAudioStore } from "../store/audio-store";
 import {
+  mapJob,
   OWNER_TOKEN,
   oggOpus,
   testConfig,
@@ -34,13 +35,17 @@ import {
 import { ARCHIVE_COPY_WORKER_URL } from "../worker-urls";
 import { copyArchive } from "./archive-copy";
 import { backupStatus, snapshotArchive } from "./backup";
+import { exportArchive, importArchive } from "./export";
 
+const scratch = join(tmpdir(), randomUUID());
 let env: Awaited<ReturnType<typeof testDb>>;
-beforeAll(() => {
+beforeAll(async () => {
   env = testDb();
+  await mkdir(join(scratch, "source", "jobs"), { recursive: true });
 });
-afterAll(() => {
+afterAll(async () => {
   env.drop();
+  await rm(scratch, { recursive: true, force: true });
 });
 beforeEach(() => env.reset());
 
@@ -55,7 +60,7 @@ const setup = () => {
 };
 type App = ReturnType<typeof setup>;
 const put = (
-  app: App,
+  app: ReturnType<typeof createApp>,
   path: string,
   bytes: Uint8Array,
   sha = sha256Hex(bytes)
@@ -424,4 +429,164 @@ test("the archive copy and export never read a whole file into memory", async ()
       'await Bun.file(archive).bytes(); await readFile(join(folder, "manifest.json"))'
     )
   ).toEqual([".bytes()"]);
+});
+
+describe("voice-verified-retry", () => {
+  const ok = 200;
+  const badRequest = 400;
+  const packPath = `/backup/packs/${SOURCE}/p1`;
+  for (const damage of ["missing", "corrupt"]) {
+    it(`repairs a ${damage} pack only from valid bytes`, async () => {
+      const app = setup();
+      const data = pack();
+      await put(app, packPath, data);
+      if (damage === "missing") {
+        app.audioStore.objects.clear();
+      } else {
+        app.audioStore.objects.set(
+          `raw/${SOURCE}/p1-${sha256Hex(data)}.pack`,
+          pack()
+        );
+      }
+      expect((await held(app)).packs).toStrictEqual([]);
+      expect((await put(app, packPath, pack(), sha256Hex(data))).status).toBe(
+        badRequest
+      );
+      expect(await (await put(app, packPath, data)).json()).toStrictEqual({
+        stored: true,
+      });
+      expect((await held(app)).packs).toHaveLength(1);
+    });
+  }
+
+  const dir = join(scratch, "disk");
+  it("invalidates a verified inventory entry on same-sized damage", async (): Promise<void> => {
+    const audio = diskAudioStore(dir);
+    const key = "evidence.pack";
+    const data = pack();
+    const sha = sha256Hex(data);
+    await audio.put(key, data);
+    expect(await audio.matches(key, sha, true)).toBe(true);
+    expect(await audio.matches(key, sha, true)).toBe(true);
+    await writeFile(join(dir, key), pack(data.length));
+    expect(await audio.matches(key, sha, true)).toBe(false);
+  });
+  it("repairs corrupt disk audio without creating work", async () => {
+    const audio = diskAudioStore(dir);
+    const app = createApp(
+      services(testConfig("http://127.0.0.1:1"), env.db, { audio })
+    );
+    const job = completedJob();
+    const key = `jobs/${job.sha}.ogg`;
+    const path = `/jobs/${job.id}/audio`;
+    expect((await put(app, path, job.data)).status).toBe(ok);
+    await writeFile(join(dir, key), pack(job.data.length));
+    expect((await put(app, path, job.data)).status).toBe(ok);
+    expect(await audio.get(key)).toStrictEqual(job.data);
+    expect(countRows(env.db, transcriptionJobs)).toBe(1);
+  });
+});
+
+describe("voice-verified-restore", () => {
+  const dir = scratch;
+  const source = join(dir, "source");
+  const folder = join(dir, "out");
+  const key = "jobs/recording.ogg";
+  const installed = join(dir, "restored.sqlite");
+  const save = (): ReturnType<typeof exportArchive> =>
+    exportArchive(env.db, source, folder, ARCHIVE_COPY_WORKER_URL);
+  const tamper = async (corrupt: Uint8Array): Promise<void> => {
+    await writeFile(join(folder, "audio", key), corrupt);
+    const path = join(folder, "manifest.json");
+    const manifest = await Bun.file(path).json();
+    manifest.files[`audio/${key}`].sha256 = sha256Hex(corrupt);
+    await writeFile(path, JSON.stringify(manifest));
+  };
+  it("refuses a corrupt source object", async () => {
+    const job = completedJob(undefined, key);
+    await writeFile(join(source, key), pack(job.data.length));
+    await expect(save()).rejects.toThrow("audio integrity");
+  });
+  it("refuses corrupt bytes even if the export manifest agrees", async () => {
+    const job = completedJob(undefined, key);
+    const corrupt = pack(job.data.length);
+    await writeFile(join(source, key), job.data);
+    await save();
+    await tamper(corrupt);
+    await expect(
+      importArchive(folder, installed, join(dir, "restored"))
+    ).rejects.toThrow("audio integrity");
+    expect(await Bun.file(installed).exists()).toBe(false);
+  });
+});
+
+const restoredBytes = (dir: string, sha: string): Promise<Uint8Array[]> => {
+  const keys = env.db
+    .select()
+    .from(backupFiles)
+    .all()
+    .map((row) => row.key);
+  if (keys.length !== 2) {
+    throw new Error("Both raw receipts required");
+  }
+  return Promise.all(
+    [...keys, `jobs/${sha}.ogg`].map((key) => Bun.file(join(dir, key)).bytes())
+  );
+};
+describe("voice backup receipt parity", () => {
+  const prepare = async (): Promise<{
+    root: string;
+    source: string;
+    job: ReturnType<typeof completedJob>;
+    audio: ReturnType<typeof diskAudioStore>;
+    folder: string;
+  }> => {
+    const root = join(scratch, randomUUID());
+    const source = join(root, "audio");
+    const audio = diskAudioStore(source);
+    const app = createApp(
+      services(testConfig("http://127.0.0.1:1"), env.db, { audio })
+    );
+    const job = completedJob();
+    mapJob(env.db, job.id, [
+      [Date.parse("2020-01-01T00:00Z"), Date.parse("2020-01-01T00:01Z")],
+    ]);
+    await put(app, `/jobs/${job.id}/audio`, job.data);
+    await put(app, `/backup/packs/${SOURCE}/p1`, pack());
+    await put(app, `/backup/source-db/${SOURCE}`, pack());
+    return { root, source, job, audio, folder: join(root, "out") };
+  };
+  it("restores job audio, source snapshot, pack, receipts and the exact time map", async (): Promise<void> => {
+    const { root, source, job, folder } = await prepare();
+    await exportArchive(env.db, source, folder, ARCHIVE_COPY_WORKER_URL);
+    const restored = join(root, "restored");
+    await importArchive(folder, join(root, "installed.sqlite"), restored);
+    const db = connect(join(root, "installed.sqlite"));
+    using client = db.$client;
+    expect(client.inTransaction).toBe(false);
+    expect(db.select().from(transcriptionJobs).all()).toStrictEqual(
+      env.db.select().from(transcriptionJobs).all()
+    );
+    expect(db.select().from(backupFiles).all()).toStrictEqual(
+      env.db.select().from(backupFiles).all()
+    );
+    expect(await restoredBytes(restored, job.sha)).toStrictEqual(
+      await restoredBytes(source, job.sha)
+    );
+  });
+  it("refuses an export missing raw bytes with a receipt", async (): Promise<void> => {
+    const { audio, source, folder } = await prepare();
+    const [row] = env.db
+      .select()
+      .from(backupFiles)
+      .where(eq(backupFiles.kind, "pack"))
+      .all();
+    if (!row) {
+      throw new Error("Missing pack fixture");
+    }
+    await audio.delete(row.key);
+    await expect(
+      exportArchive(env.db, source, folder, ARCHIVE_COPY_WORKER_URL)
+    ).rejects.toThrow("audio integrity");
+  });
 });

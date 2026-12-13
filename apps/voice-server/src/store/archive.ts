@@ -31,6 +31,24 @@ export function copyArchiveFile(file: string, to: string) {
   }
 }
 
+// The snapshot owns the expected hashes. Unbackfilled jobs have no object to verify.
+export const archivedAudioDigests = function* archivedAudioDigests(
+  file: string
+): Generator<{ key: string; sha: string }> {
+  const db = openReadOnly(file);
+  try {
+    yield* db
+      .query<{ key: string; sha: string }, []>(
+        `select key, sha256 as sha from backup_files where kind in ('pack','source_db')
+       union all select object_key as key, audio_sha256 as sha from transcription_jobs
+       where object_key is not null and state = 'completed'`
+      )
+      .iterate();
+  } finally {
+    db.close(true);
+  }
+};
+
 export function rowsIn(file: string) {
   const db = openReadOnly(file);
   try {

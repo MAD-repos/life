@@ -745,7 +745,11 @@ describe("release-clean-output-and-review", () => {
   it("keeps the publication test and current landing instructions connected", async (): Promise<void> => {
     expect(
       nonProduction(["scripts/doors/publication_test.py"])["tool tests"]
-    ).toStrictEqual(["test", "./scripts/doors/publication.test.ts"]);
+    ).toStrictEqual([
+      "test",
+      "./scripts/doors/publication-contention.test.ts",
+      "./scripts/doors/publication-recovery.test.ts",
+    ]);
     const operations = await Bun.file(
       join(LIFE_CODE_DIR, "docs/operations.md")
     ).text();

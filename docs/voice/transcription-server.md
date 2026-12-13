@@ -206,6 +206,9 @@ up and how it last answered (`lastOkAt`, `lastError`); the server never probes i
   before writing, copies beside (`*.importing`), checks the archive's rows against the manifest's counts, migrates
   it, rebuilds its keyword index, then moves both in, the archive last. On any error nothing was changed. If it
   crashed between the two moves, run it again: it takes the audio already there when every file matches the manifest.
+- Export, resumed export and import also check the files against the archive's own receipts for raw packs,
+  source snapshots and completed jobs with stored audio. A missing file or digest mismatch stops the operation
+  even when the manifest matches the damaged bytes. Jobs awaiting their first backfill remain pending.
 - Both print one JSON line, `{ ok, files, bytes }`, or `{ ok: false, error }` with exit code 1.
 - With `RESTIC_REPOSITORY`, `RESTIC_PASSWORD` and `RESTIC_BINARY` (restic ≥ 0.17; Life.app bundles 0.19.1) set, the
   daily copy is an incremental restic snapshot of an export (`restic.ts`), staged in `restic-staging/` beside the archive and

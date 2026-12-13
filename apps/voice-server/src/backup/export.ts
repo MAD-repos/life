@@ -22,6 +22,7 @@ import { sha256Of } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
 import { connect, holdArchive } from "@voice/db";
 import {
+  archivedAudioDigests,
   assertEmptyArchive,
   keyPath,
   rowsIn,
@@ -86,6 +87,34 @@ async function copyKept(from: string, to: string) {
   }
 }
 
+// A manifest can faithfully describe a corrupt copy. Check the actual bytes against the original receipt too.
+const verifyAudio = async (
+  archive: string,
+  folder: string,
+  files: Manifest["files"]
+): Promise<void> => {
+  for await (const { key, sha } of archivedAudioDigests(archive)) {
+    const record = files[AUDIO + key];
+    if (
+      record?.sha256 !== sha ||
+      !(await matches(keyPath(folder, key), record))
+    ) {
+      throw new Error("audio integrity check failed");
+    }
+  }
+};
+
+const verifyResumedExport = async (
+  folder: string,
+  prior: Manifest,
+  archiveReceipt: Manifest["files"][string]
+): Promise<void> => {
+  if (!(await matches(join(folder, ARCHIVE), archiveReceipt))) {
+    throw new Error("Staged archive differs from the export manifest");
+  }
+  await verifyAudio(join(folder, ARCHIVE), join(folder, AUDIO), prior.files);
+};
+
 // Writes the export into `folder` (made if missing, refused unless empty), safe while the server
 // runs. The archive is copied first, then the audio: a fragment joined meanwhile is missing (the
 // cutter withdraws it and the phone sends it again), never a job's audio. Left out: `.part` files
@@ -113,6 +142,7 @@ export async function exportArchive(
         prior.app === EXPORT_APP &&
         prior.files?.[ARCHIVE]
       ) {
+        await verifyResumedExport(folder, prior, prior.files[ARCHIVE]);
         return totals(prior);
       }
       await rm(join(folder, "manifest.json"), { force: true });
@@ -145,6 +175,7 @@ export async function exportArchive(
           : undefined
       );
     }
+    await verifyAudio(archive, join(folder, AUDIO), files);
     const manifest: Manifest = {
       app: EXPORT_APP,
       counts: rowsIn(join(folder, ARCHIVE)),
@@ -262,6 +293,7 @@ export async function importArchive(
       await copyKept(f.from, f.to);
     }
     settleArchive(side.db, m);
+    await verifyAudio(side.db, kept ? audioDir : side.audio, m.files);
     if (!kept) {
       // Empty but for folders (checked above).
       await rm(audioDir, { force: true, recursive: true });

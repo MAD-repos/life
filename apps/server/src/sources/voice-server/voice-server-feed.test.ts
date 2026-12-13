@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempDisposable, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -167,7 +168,7 @@ test("applying a page twice changes nothing, and an empty store is no conversati
 
 test("a page touches from the earliest start it writes or replaces: a conversation moved later touches its old start; a row never stored, nothing", () => {
   const s = store();
-  const on = (at: string) =>
+  const on = (at: string): ReturnType<typeof pageFixture> =>
     pageFixture({
       conversations: [conversation("c1", { startAt: at })],
       turns: [turnFixture(0, at, null, null)],
@@ -615,7 +616,14 @@ test("voice-store-refold: an old projection restarts at zero and refills upgrade
           },
         ],
         turns: [
-          turnFixture(0, "2023-10-14T10:00:00.000Z", ANNE, "Anne-Sophie"),
+          turnFixture(
+            0,
+            "2023-10-14T10:00:00.000Z",
+            ANNE,
+            "Anne-Sophie",
+            "c1",
+            true
+          ),
           turnFixture(1, "2023-10-14T10:02:00.000Z", ANNE, "Anne-Sophie"),
         ],
       });
@@ -627,7 +635,7 @@ test("voice-store-refold: an old projection restarts at zero and refills upgrade
   try {
     expect(existsSync(files.cursor)).toBe(false);
     expect(upgraded.db.query("select * from conversations").all()).toEqual([]);
-    await poll(upgraded, 0);
+    expect((await poll(upgraded, 0)).owner).toStrictEqual([]);
     expect(server.seen[0]?.path).toContain("/changes");
     expect(
       upgraded.db
@@ -689,4 +697,86 @@ test("voice-store-refold: an old projection restarts at zero and refills upgrade
     server.close();
     rmSync(dir, { force: true, recursive: true });
   }
+});
+
+const seedReplay = (dir: string): void => {
+  const initial = openStore(dir);
+  initial.db.run("update feed_state set refolding=1 where id=1");
+  initial.db.run(
+    "insert into refold_turn_seen values ('job-1',1,'2023-10-14T10:02:00.000Z')"
+  );
+  initial.db.close();
+};
+const replayServer = (): ReturnType<typeof voiceServer> =>
+  voiceServer({
+    "/changes": (_body, params) =>
+      params.get("since") === "0"
+        ? pageFixture({ more: true })
+        : pageFixture({
+            cursor: "2",
+            turns: [
+              turnFixture(0, "2023-10-14T10:00:00.000Z", ANNE, "Speaker"),
+            ],
+          }),
+  });
+const restartReplay = async (
+  dir: string
+): Promise<ReturnType<typeof openStore>> => {
+  seedReplay(dir);
+  const first = openStore(dir);
+  try {
+    await poll(first, 0);
+  } finally {
+    first.db.close();
+  }
+  return openStore(dir);
+};
+describe("voice-replay-preservation", (): void => {
+  it("an explicit removal releases only its own replay timestamp", async (): Promise<void> => {
+    await using folder = await mkdtempDisposable(
+      join(tmpdir(), "removed-turn-")
+    );
+    seedReplay(folder.path);
+    const projection = openStore(folder.path);
+    using db = projection.db;
+    db.run(
+      "insert into refold_turn_seen values ('job-1',0,'2023-10-14T10:01:00.000Z')"
+    );
+    apply(
+      projection,
+      pageFixture({ removed: [{ kind: "turn", ref: "job-1:0" }], more: true })
+    );
+    expect(
+      db.query("select turn_index from refold_turn_seen").values()
+    ).toStrictEqual([[1]]);
+    apply(
+      projection,
+      pageFixture({
+        turns: [turnFixture(1, "2023-10-14T10:00:00.000Z", ANNE, "Speaker")],
+      })
+    );
+    expect(
+      db.query("select turn_index,seen_at from turns").values()
+    ).toStrictEqual([[1, "2023-10-14T10:02:00.000Z"]]);
+  });
+  it("keeps the previous cursor and missing timestamp across restart even when the final count matches", async (): Promise<void> => {
+    await using folder = await mkdtempDisposable(
+      join(tmpdir(), "voice-replay-")
+    );
+    const server = replayServer();
+    try {
+      const projection = await restartReplay(folder.path);
+      using db = projection.db;
+      await expect(poll(projection, 0)).rejects.toThrow(
+        "Incomplete voice replay"
+      );
+      expect({
+        cursor: JSON.parse(await readFile(projection.cursor, "utf8")),
+        retained: db.query("select turn_index from refold_turn_seen").values(),
+        turns: db.query("select turn_index from turns").values(),
+      }).toStrictEqual({ cursor: { cursor: "1" }, retained: [[1]], turns: [] });
+    } finally {
+      server.close();
+    }
+  });
 });
