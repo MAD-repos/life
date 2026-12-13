@@ -12,12 +12,47 @@ const ENTITIES: Record<string, string> = {
   quot: '"',
 };
 
-/** `html`'s text: styles, scripts and the head dropped, block ends as line breaks, tags removed, entities read. */
+const LATIN_ENTITIES: Record<string, string> = Object.fromEntries([
+  ["Agrave", "À"],
+  ["Ccedil", "Ç"],
+  ["Eacute", "É"],
+  ["Ecirc", "Ê"],
+  ["Egrave", "È"],
+  ["acirc", "â"],
+  ["agrave", "à"],
+  ["ccedil", "ç"],
+  ["eacute", "é"],
+  ["ecirc", "ê"],
+  ["egrave", "è"],
+  ["euml", "ë"],
+  ["euro", "€"],
+  ["icirc", "î"],
+  ["iuml", "ï"],
+  ["laquo", "«"],
+  ["ldquo", '"'],
+  ["lsquo", "'"],
+  ["mdash", "—"],
+  ["ndash", "–"],
+  ["ocirc", "ô"],
+  ["ouml", "ö"],
+  ["raquo", "»"],
+  ["rdquo", '"'],
+  ["rsquo", "'"],
+  ["ucirc", "û"],
+  ["ugrave", "ù"],
+  ["uuml", "ü"],
+]);
+
+/** `html`'s text: comments, styles, scripts and the head dropped, block ends as line breaks, tags removed, entities read. */
 export const htmlTextOf = (html: string): string =>
   html
-    .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<(br|\/p|\/div|\/tr|\/li|\/h\d)[^>]*>/gi, "\n")
-    .replace(/<[^>]+>/g, " ")
+    .replace(/<!--[\s\S]*?-->/gu, " ")
+    .replace(/<(style|script|head)[\s\S]*?<\/\1>/giu, " ")
+    .replace(
+      /<(br|\/p|\/div|\/tr|\/li|\/h\d)(?:[^>"']|"[^"]*"|'[^']*')*>/giu,
+      "\n"
+    )
+    .replace(/<(?:[^>"']|"[^"]*"|'[^']*')+>/gu, " ")
     .replace(/&#(x?)([0-9a-f]+);/gi, (entity, x: string, n: string) => {
       const code = Number.parseInt(n, x ? 16 : 10);
       return Number.isInteger(code) &&
@@ -28,5 +63,9 @@ export const htmlTextOf = (html: string): string =>
     })
     .replace(
       /&(\w+);/g,
-      (m, name: string) => ENTITIES[name.toLowerCase()] ?? m
+      (m, name: string) =>
+        ENTITIES[name.toLowerCase()] ??
+        LATIN_ENTITIES[name] ??
+        LATIN_ENTITIES[name.toLowerCase()] ??
+        m
     );
