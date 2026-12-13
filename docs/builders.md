@@ -37,11 +37,10 @@ then merges it once its debt verdict passes. Your brief adds the task; these hol
 
 ## Non-production changes (owner's ruling, 10 Dec 2026)
 
-Changes touching no strict production code (`isNonProductionOnly` in `scripts/gates/check-scope.ts`, mirrored in
-`.work-on-code.json` — workflows, merging, gating, agent rules/prompts/skills, hooks, tools, docs, designs, lint
-configs, `apps/design/`, and dev/gating `scripts/`) skip heavy-lane queueing, full checks, test suites, PRs, debt plans
-and debt verdicts, and are cleared to commit and push directly to `main` (pre-push runs only the fast `scrub` check on
-changed files, plus design checks when `docs/design/**` or `assets/brand/**` changed).
+Ordinary docs, issue templates and non-production tooling go directly to main after the applicable local checks.
+Use `scripts/gates/check-scope.ts` and `.work-on-code.json` for scope. Workflows, local Actions, release and
+packaging scripts, their shared CLI and scheduler, and the pre-push guard and its policy require strict PR review.
+The hook examines every outgoing main commit, including moves and reverted edits. Push those changes to a branch.
 
 ## Waiting
 

@@ -98,10 +98,9 @@ records a ref and title once), the archive after its pass, and the app restarts 
 
 [Portable runner](../.github/workflows/portable.yml) checks GNU process discovery and synthetic runner and tree tests on Ubuntu after relevant pushes to main. It cannot authorize a merge. Disable that workflow to stop the trial without affecting releases or local checks.
 
-The pre-push hook runs `bun run check`. Diffs touching no strict production code (`isNonProductionOnly` in
-`scripts/gates/check-scope.ts`: workflows, merging, gating, agent rules/prompts/skills, hooks, tools, docs, designs, lint
-configs, `apps/design/`, and dev/gating `scripts/`) skip heavy-lane queueing and the apps' checks — even on landing
-pushes — and are cleared to push directly to `main` without a PR or debt review. They run `nonProductionStepsOf`
+The pre-push hook rejects direct main pushes touching release or review-protected files, then runs `bun run check`.
+See [the builder guide](builders.md#non-production-changes-owners-ruling-10-dec-2026) for scope. Ordinary
+non-production changes skip the heavy lane and can go directly to main. They run `nonProductionStepsOf`
 (`scripts/gates/check-scope.ts`): `scrub` on changed files, `what leaves` and `baselines` always, and, when gate code
 (`scripts/`, `tools/`, `.githooks/`) changed, its lint, types, fallow, the changed gate tests and the tool tests (plus
 design tests when `docs/design/**` or `assets/brand/**` changed). `baselines` (`scripts/gates/baselines.ts`) fails when any

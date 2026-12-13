@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { cp, mkdir, rm } from "node:fs/promises";
+import { cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { CODEX } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
@@ -10,6 +10,22 @@ import { REPORTING_FLAGS } from "./reporting-flags";
 // every page's assets, the pinned codex, pi and Life's pi extension) beside it, at the paths the code reads them from, for the app to pass as `LIFE_CODE_DIR`. Usage:
 // `bun scripts/packaging/helper.ts [out]` (default dist/helper). `scripts/packaging/windows.ts` builds the same tree for Windows' `life.exe`
 // (`buildResources`).
+
+/** Both signing inputs live outside Life.app, including on the first build. */
+export const writeEntitlements = async (
+  out: string,
+  helper: string,
+  app: string
+): Promise<{ appEntitlements: string; entitlements: string }> => {
+  await mkdir(out, { recursive: true });
+  const entitlements = join(out, "helper.entitlements");
+  const appEntitlements = join(out, "app.entitlements");
+  await Promise.all([
+    writeFile(entitlements, helper),
+    writeFile(appEntitlements, app),
+  ]);
+  return { appEntitlements, entitlements };
+};
 
 const ROOT = join(import.meta.dir, "../..");
 /**

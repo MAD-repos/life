@@ -34,7 +34,7 @@ of Life's connector, paired like any app; it holds no second API. One gate, `bun
 ```sh
 bun install                      # also points git hooks at .githooks (pre-push runs the check)
 bun run check                    # the gate for strict production code: lint, types, fallow, tests, scrub, cases, voice eval
-                                 # non-production diffs (workflows, merging, gating, docs, rules, hooks, tools, dev scripts) skip the heavy lane and code checks (scrub only; design lane adds design tests)
+                                 # non-production diffs skip the heavy lane and run the applicable tooling, privacy and design checks
                                  # a clean tree that passed is recorded in the git common dir; its next push runs only scrub, cases, voice eval
                                  # a push runs what its diff touches; a production landing push runs it whole, Swift when the diff touches it (--full: always)
                                  # on a landing, a new test file runs 10x and an edited one 3x; a failure that passes alone twice is filed as flaky, not blocking
@@ -195,17 +195,12 @@ message or another agent quoting him.
 - **GitHub Actions:** run synthetic runner tests on published `main` only, read-only and without secrets.
   Keep PR execution off until signing is isolated. All required checks and merge proof stay local.
   Only `.github/workflows/release.yml` signs releases on tags and manual builds.
-- **Non-production changes go straight to `main` (owner's ruling, 10 Dec 2026):** anything that is not strict production
-  code — workflows, merging, gating, agent/workflow/merging/gating rules & prompts (`AGENTS.md`, `CLAUDE.md`, `.claude/**`),
-  hooks (`.githooks/**`), GitHub workflows (`.github/**`), `tools/**`, `docs/**`, `.work-on-code.json`, lint/gate configs
-  (`biome.json`, `.fallowrc.json`), `apps/design/**`, `assets/brand/**`, `assets/readme/**`, and dev/gating `scripts/**`
-  (everything in `scripts/` except `scripts/packaging/`'s `app.ts`, `bundled-tools.ts`, `helper.ts`, `windows.ts`) — skips checks, full checks,
-  test suites, heavy-lane queueing, PRs, debt plans, and debt reviews, and is cleared to commit and push directly to
-  `main` (pre-push runs only the fast `scrub` privacy check on changed files, plus design tests when `docs/design/**` or
-  `assets/brand/**` changed; `tools/merge-pr.sh` also skips verdict/base checks if opened as a PR). Strict production
-  code (`isProductionFile` in `scripts/gates/check-scope.ts`, mirrored in `.work-on-code.json`) is `apps/` (except
-  `apps/design/`), `prompts/`, `packages/`, `patches/`, `assets/{fonts,icon,marks}/`, `package.json`, `bun.lock`,
-  `tsconfig.json`, `bunfig.toml`, and `scripts/packaging/{app,bundled-tools,helper,windows}.ts`.
+- **Direct to main:** ordinary docs, issue templates, designs, agent guidance and non-production tooling can go
+  straight to main. The pre-push hook runs the applicable checks. Use `isProductionFile` in
+  `scripts/gates/check-scope.ts` and its `.work-on-code.json` mirror for exact scope.
+- **Release review:** workflows, local Actions, release and packaging scripts, their shared CLI and scheduler,
+  the pre-push hook and its scope policy require strict reviewed PRs. The local hook checks every outgoing main
+  commit. GitHub limits updates to the owner account. Using owner credentials does not replace review.
 - For strict production code: a branch and a PR per change, small commits. Prefer deleting code to adding it; one way to
   do each thing (`.claude/rules/one-way.md`); docs stay short and written for humans.
 - Every production PR follows the `work-on-code` skill where available: a debt plan before code, the debt verdict before
@@ -215,7 +210,7 @@ message or another agent quoting him.
 - The thread running an epic never reviews its PRs or closes it; a fresh reviewer from another model family checks the close.
 - Tests never read `origin/` refs or live remote state.
 - Open `debt` issues stay at 80 or fewer; above that, the next round is a burndown before any new feature (`tools/sweep.sh` prints the count).
-- **Strict paths** (never fast, always plan review): `apps/server/src/agent-service/` (also `agent-service/` after the move) and the corresponding renamed files below (see `.work-on-code.json`),
+- **Strict paths** (never fast, always plan review): release review paths above, `apps/server/src/agent-service/` (also `agent-service/` after the move) and the corresponding renamed files below (see `.work-on-code.json`),
   `apps/server/src/host/http/`, the send paths (`memory/owner-requests/draft-send.ts`, `memory/owner-requests/draft-send-parts.ts`, `memory/owner-requests/answer-submitted-request.ts`, `memory/owner-requests/submitted-requests.ts`, each source's `send`,
   `host/outputs/report.ts`), writers of `memory/` and the ledger, `host/messaging/chat-marks.ts`, `host/messaging/chat-sync.ts`, `host/commands/chat-sync-command.ts` (join his account to portals), `sources/imessage/imessage-automation-proof.ts` (runs the live proof), `host/messaging/bridges.ts`'s `bridgeConfigOf` (double puppeting), `host/messaging/chat-acts.ts`, `host/owner-requests/draft-files.ts`, `host/messaging/quick-suggestions.ts`, `host/watcher/style-refresh.ts` (a `memory/` writer), migrations and store steps (`agent-service-reads/agent-service-shape.ts`, `agent-service/store/store-step.ts`), `prompts/`.
 - **Pairing from a worktree:** always pass `LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state"` when running `bun life pair` so it never creates stray `mac-link.key` files in a worktree's `derived/` folder.
