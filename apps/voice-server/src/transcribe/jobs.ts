@@ -249,7 +249,9 @@ async function toMai(
 
 async function submitWhole(w: Worker, job: Job, bytes: Uint8Array) {
   const started = performance.now();
-  const outcome = await submit(w.config, job, new Blob([bytes.slice()]));
+  const outcome = await submit(w.config, job, new Blob([bytes.slice()]), () =>
+    heldBack(w.db, job, w.vouched)
+  );
   record(w.db, `mai.${outcome.kind}`, {
     job: job.id,
     ms: Math.round(performance.now() - started),
@@ -292,6 +294,7 @@ async function hear(w: Worker, job: Job, bytes: Uint8Array) {
     said.heard,
     route.routed,
     {
+      heldBack: () => heldBack(db, job, w.vouched),
       keyterms: job.settings.keyterms,
       ref: { job: job.id },
       // A send that may be billed leaves, only while it is still this send: from here it is never

@@ -19,7 +19,9 @@ const ISO_CODES: Record<(typeof LOCAL_SPEECH_LANGUAGES)[number][0], string> = {
 const OURS = new Map<string, string>(
   LOCAL_SPEECH_LANGUAGES.map(([code]) => [code, ISO_CODES[code]])
 );
-const MIN_ROUTED_SECONDS = 1;
+// Match voice-identity's integer slice bounds, including a turn like 0.4 to 1.4.
+const SAMPLES_PER_SECOND = 16_000;
+const sampleAt = (at: number): number => Math.trunc(at * SAMPLES_PER_SECOND);
 
 interface Span {
   end: number;
@@ -62,7 +64,7 @@ export type Route = { kind: "whole" } | { kind: "turns"; routed: HeardTurn[] };
 // The helper supplies the top VoxLingua language for turns of at least a second.
 const LANGUAGE = /^[a-z]{2,3}$/;
 const isJudged = (turn: HeardTurn) =>
-  turn.end - turn.start >= MIN_ROUTED_SECONDS &&
+  sampleAt(turn.end) - sampleAt(turn.start) >= SAMPLES_PER_SECOND &&
   turn.language !== null &&
   LANGUAGE.test(turn.language) &&
   turn.language !== "und";

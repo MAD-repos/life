@@ -57,3 +57,5 @@ After the scheduler refresh, the Pi talk suite exceeded five seconds alone. Repl
 Existing voice archives must remain accessible on hosts without local speech or an authorized cloud provider. The launch decision checks for an archive, while credentials still require explicit permission. Verify historical text, audio, spending and no uploads. During reconciliation replace a pending send after the batch read to test the stale timestamp guard.
 
 Replace the slow scheduler suite with independent queue, branch and landing tests. Both stale checks still give up the light slot, admit a quick job, wait for the occupied slot and complete in the expected lane.
+
+Recheck quiet ranges and the Mac watermark after reading the upload payload, alongside cloud authorization. Test both whole and hybrid sends. Compare integer sample bounds at 16 kHz to match the language helper at fractional start times.

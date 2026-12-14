@@ -121,11 +121,13 @@ export async function hearRouted(
   heard: Hearing,
   routed: Heard["turns"],
   {
+    heldBack,
     keyterms,
     ref,
     send,
     settle,
   }: {
+    heldBack?: () => string | null;
     keyterms: string[];
     ref: Record<string, string>;
     send: <T>(post: () => Promise<T>) => Promise<T | Unsent>;
@@ -164,7 +166,7 @@ export async function hearRouted(
       config,
       new Blob([excerpt.audio.slice()]),
       keyterms,
-      required
+      { required, heldBack }
     );
     record(db, `mai.${said.kind}`, { ...ref, turns: true });
     const outcome = routedOf(said, excerpt);

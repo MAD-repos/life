@@ -1,6 +1,6 @@
 // Paid sends through the job worker with one MAI slot: dictation beside the pendant's blocks,
 // authorization rechecks (including LIFE_CLOUD_SPEECH_SCOPE ceiling), and slots freed on settlement.
-import { expect, setSystemTime, test } from "bun:test";
+import { describe, expect, it, setSystemTime, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import {
   events,
@@ -320,6 +320,75 @@ test("startup recovery fails interrupted paid sends (mai, speech-mai, old scribe
   await app.s.worker.work();
   expect(uploads()).toHaveLength(1);
   expect(jobRow(localSpeech).state).toBe("completed");
+});
+
+const quietStart = 11_000;
+const quietEnd = 13_000;
+
+const watchPreparation = (
+  app: App,
+  jobId: string,
+  change: "quiet" | "watermark"
+): Disposable & { changed: () => boolean } => {
+  const read = Blob.prototype.arrayBuffer;
+  const watermark = spyOn(app.s.mac, "vouchedThrough");
+  let hasChanged = false;
+  const prepare = spyOn(Blob.prototype, "arrayBuffer").mockImplementation(
+    async function readPayload(this: Blob) {
+      const data = await read.call(this);
+      if (!hasChanged && jobRow(jobId).maybeBilled) {
+        hasChanged = true;
+        if (change === "quiet") {
+          addQuietRange(env.db, {
+            endedAt: new Date(T0 + quietEnd).toISOString(),
+            id: randomUUID(),
+            source: "playback",
+            startedAt: new Date(T0 + quietStart).toISOString(),
+          });
+        } else {
+          watermark.mockReturnValue(new Date(T0));
+        }
+      }
+      return data;
+    }
+  );
+  return {
+    changed: () => hasChanged,
+    [Symbol.dispose](): void {
+      prepare.mockRestore();
+      watermark.mockRestore();
+    },
+  };
+};
+
+describe("mai-final-privacy", () => {
+  it.each([
+    ["mai", "quiet"],
+    ["hybrid", "quiet"],
+    ["mai", "watermark"],
+    ["hybrid", "watermark"],
+  ] as const)(
+    "%s stops before upload after a %s update during payload preparation",
+    async (mode, change) => {
+      const app = appWith(mode === "mai" ? oneSlotMai : oneSlotHybrid);
+      setSwitches(env.db, { transcriber: mode });
+      speech.heard = THAI;
+      const jobId = await admitFragment(
+        app,
+        speechAudio(THAI.durationSeconds),
+        1
+      );
+      using preparation = watchPreparation(app, jobId, change);
+      await app.s.worker.work();
+      expect(preparation.changed()).toBe(true);
+      expect(uploads()).toHaveLength(0);
+      expect(jobRow(jobId)).toMatchObject({
+        maybeBilled: false,
+        state: "queued",
+      });
+      expect(jobRow(jobId).requestSentAt).toBeNull();
+    }
+  );
 });
 
 test("a quiet range that comes while a block's audio is read keeps it from the speech service", async () => {

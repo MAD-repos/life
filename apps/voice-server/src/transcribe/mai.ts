@@ -33,7 +33,8 @@ export type SubmitOutcome =
 export function submit(
   config: TranscriptionConfig,
   job: { settings: TranscriptionSettings },
-  audio: Blob
+  audio: Blob,
+  heldBack?: () => string | null
 ): Promise<SubmitOutcome> {
   const { languageCode, numSpeakers, keyterms } = job.settings;
   if (languageCode || numSpeakers) {
@@ -43,23 +44,29 @@ export function submit(
     });
   }
   return post(config, audio, keyterms, {
+    heldBack,
     timeoutMs: SEND_TIMEOUT_MS,
     required: "mai",
   });
+}
+
+interface SendChecks {
+  heldBack?: () => string | null;
+  required: CloudSpeechScope;
 }
 
 export async function transcribeNow(
   config: TranscriptionConfig,
   audio: Blob,
   keyterms: string[],
-  required: CloudSpeechScope
+  checks: SendChecks
 ): Promise<
   | { kind: "done"; transcript: ParsedTranscript; billableSeconds: number }
   | { maybeBilled: boolean; error: string; kind: "failed"; later: boolean }
 > {
   const answer = await post(config, audio, keyterms, {
+    ...checks,
     timeoutMs: QUICK_TIMEOUT_MS,
-    required,
   });
   return answer.kind === "completed"
     ? {
@@ -79,7 +86,7 @@ async function post(
   config: TranscriptionConfig,
   audio: Blob,
   keyterms: string[],
-  { timeoutMs, required }: { timeoutMs: number; required: CloudSpeechScope }
+  { timeoutMs, required, heldBack }: SendChecks & { timeoutMs: number }
 ): Promise<SubmitOutcome> {
   if (
     audio.size === 0 ||
@@ -93,9 +100,9 @@ async function post(
   }
   try {
     const data = Buffer.from(await audio.arrayBuffer()).toString("base64");
-    // Reading the blob yields. Check the exact scope one last time before the request leaves.
-    const denied = maiDisallowed(config, required);
-    if (denied) {
+    // Reading the blob yields. Recheck scope, quiet ranges and the Mac watermark without yielding again.
+    const denied = maiDisallowed(config, required) ?? heldBack?.();
+    if (typeof denied === "string") {
       return { kind: "later", error: denied };
     }
     const response = await fetch(`${config.mai.baseUrl}/audio/transcriptions`, {

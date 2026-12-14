@@ -148,12 +148,9 @@ function endpoint(scope: "mai" | "hybrid") {
 
 it("one Azure-only ZDR request preserves text, speakers, keyterms and metered seconds", async () => {
   using api = endpoint("hybrid");
-  const answer = await transcribeNow(
-    api.config,
-    audio,
-    settings.keyterms,
-    "hybrid"
-  );
+  const answer = await transcribeNow(api.config, audio, settings.keyterms, {
+    required: "hybrid",
+  });
   const [request] = api.calls;
   if (!request || answer.kind !== "done") {
     throw new Error("Missing MAI answer");

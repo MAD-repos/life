@@ -59,6 +59,24 @@ it("six languages stay local, other identified languages route from one second",
   });
 });
 
+describe("mai-sample-threshold", () => {
+  it("routes exactly 16000 samples at a fractional start, but keeps a shorter turn local", () => {
+    const start = 0.4;
+    const end = 1.4;
+    const rate = 16_000;
+    const second = turn(start, end, "0", "ja");
+    const shorter = turn(start, end - 1 / rate, "0", "ja");
+    expect(routeIn("hybrid", heard([second], []))).toStrictEqual({
+      kind: "turns",
+      routed: [second],
+    });
+    expect(routeIn("hybrid", heard([shorter], []))).toStrictEqual({
+      kind: "turns",
+      routed: [],
+    });
+  });
+});
+
 it("even a majority of routed speech cannot export a local turn or an unjudged gap", () => {
   const first = turn(0, 20, "0", "ko");
   const last = turn(21, 40, "1", "th");
