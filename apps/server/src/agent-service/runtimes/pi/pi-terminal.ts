@@ -19,6 +19,8 @@ import { clock } from "../../../core/clock";
 
 /** What the agent service hands the launcher (`pi-runtime.ts`). */
 export interface PiTerminalLaunch {
+  /** Marker file written once pi has spawned so a short session closing between ticks still confirms the open. */
+  ack?: string;
   command: string[];
   /** His Terminal's variables pi must not see (the engine's key: Life's own is in `env`). */
   drop: string[];
@@ -72,48 +74,122 @@ export function terminalRecordOf(
   };
 }
 
-if (import.meta.main) {
-  const file = process.argv[2] ?? "";
-  const launch: PiTerminalLaunch = JSON.parse(readFileSync(file, "utf8"));
-  rmSync(file, { force: true });
-  const env = { ...process.env, ...launch.env };
-  for (const k of launch.drop) {
-    delete env[k];
-  }
+/** Minimal child process interface `runPiTerminalLaunch` wires up (matches `node:child_process.ChildProcess`). */
+export interface PiTerminalChild {
+  readonly kill: (signal?: NodeJS.Signals) => boolean;
+  readonly on: (
+    event: "exit",
+    listener: (code: number | null) => void
+  ) => unknown;
+  readonly once: (event: "error" | "spawn", listener: () => void) => unknown;
+}
+
+/** Optional injection points so unit tests verify spawn/error/ack handling without spawning OS subprocesses. */
+export interface PiTerminalDeps {
+  readonly onExit?: (code: number) => void;
+  readonly registerSignals?: boolean;
+  readonly spawnChild?: (
+    program: string,
+    args: readonly string[],
+    options: { cwd: string; env: NodeJS.ProcessEnv; stdio: "inherit" }
+  ) => PiTerminalChild;
+}
+
+const wireSignals = (pi: PiTerminalChild): void => {
   // pi reads its keys raw; a signal still reaching the launcher must not leave pi running unrecorded.
   process.on("SIGINT", () => undefined);
-  // Before pi runs: a status a crashed run left behind is gone, and anything older than this start is ignored.
-  mkdirSync(launch.records, { recursive: true });
-  rmSync(launch.status, { force: true });
-  const startedAt = clock().getTime();
-  const [program = "", ...args] = launch.command;
-  const pi = spawn(program, args, {
-    cwd: launch.folder,
-    env,
-    stdio: "inherit",
-  });
-  // The agent service takes it back once he left it (SIGTERM): pi ends, said in his window. His window closed (SIGHUP): pi ends. Before the record, which says the launcher can be signalled: a signal in between would kill it with its record left.
+  // The agent service takes it back once he left it (SIGTERM): pi ends, said in his window. His window closed (SIGHUP): pi ends.
   process.on("SIGTERM", () => {
     process.stdout.write("\nLife took it back: it continues there.\n");
     pi.kill("SIGTERM");
   });
   process.on("SIGHUP", () => pi.kill("SIGHUP"));
-  // Written once pi runs, so the agent service's `pgrep` already sees it when the record says "open"; again each 15 s with the
-  // session's last write as its quiet.
+};
+
+const prepareLaunchEnv = (launch: PiTerminalLaunch): NodeJS.ProcessEnv => {
+  const env: NodeJS.ProcessEnv = { ...process.env, ...launch.env };
+  for (const k of launch.drop) {
+    delete env[k];
+  }
+  mkdirSync(launch.records, { recursive: true });
+  rmSync(launch.status, { force: true });
+  return env;
+};
+
+const wirePiLifecycle = (
+  pi: PiTerminalChild,
+  launch: PiTerminalLaunch,
+  startedAt: number,
+  onExit?: (code: number) => void
+): void => {
   const record = join(launch.records, `${process.pid}.json`);
-  const write = () =>
+  const write = (): void =>
     writeFileSync(
       record,
       JSON.stringify(
         terminalRecordOf(launch, process.pid, startedAt, launch.status)
       )
     );
-  write();
-  const timer = setInterval(write, 15_000);
-  pi.on("exit", (code) => {
-    clearInterval(timer);
+  let timer: ReturnType<typeof setInterval> | undefined;
+  const cleanup = (): void => {
+    if (timer !== undefined) {
+      clearInterval(timer);
+    }
     rmSync(record, { force: true });
     rmSync(launch.status, { force: true });
-    process.exit(code ?? 0);
+  };
+  const reportExit = (code: number): void => {
+    if (onExit) {
+      onExit(code);
+    } else {
+      process.exitCode = code;
+    }
+  };
+  pi.once("spawn", (): void => {
+    write();
+    if (launch.ack !== undefined) {
+      writeFileSync(launch.ack, String(startedAt));
+    }
+    timer = setInterval(write, 15_000);
   });
+  pi.once("error", (): void => {
+    cleanup();
+    reportExit(1);
+  });
+  pi.on("exit", (code): void => {
+    cleanup();
+    if (onExit) {
+      onExit(code ?? 0);
+    } else {
+      process.exit(code ?? 0);
+    }
+  });
+};
+
+/**
+ * Reads and deletes the launch payload at `file`, spawns pi in `launch.folder`, and writes its open-session record and
+ * optional durable `ack` marker only after the child emits `spawn` (never on ENOENT/failed launch).
+ */
+export const runPiTerminalLaunch = (
+  file: string,
+  deps: PiTerminalDeps = {}
+): void => {
+  const launch: PiTerminalLaunch = JSON.parse(readFileSync(file, "utf8"));
+  rmSync(file, { force: true });
+  const env = prepareLaunchEnv(launch);
+  const startedAt = clock().getTime();
+  const [program = "", ...args] = launch.command;
+  const pi = (deps.spawnChild ?? spawn)(program, args, {
+    cwd: launch.folder,
+    env,
+    stdio: "inherit",
+  });
+  if (deps.registerSignals !== false) {
+    wireSignals(pi);
+  }
+  wirePiLifecycle(pi, launch, startedAt, deps.onExit);
+};
+
+if (import.meta.main) {
+  runPiTerminalLaunch(process.argv[2] ?? "");
 }

@@ -37,7 +37,11 @@ import {
 } from "../assignments/coding-worktree";
 import { resumedRecordOf } from "../assignments/packet-records";
 import { sessionAgentFor } from "../assignments/session-agent";
-import { openSessions, takeBackIfLeft } from "../moves/continue-on-mac";
+import {
+  hasPendingContinue,
+  openSessions,
+  takeBackIfLeft,
+} from "../moves/continue-on-mac";
 import { movedLinesOf } from "../moves/moved-lines";
 import { spendingGateOf } from "../owner-requests/spending-stop";
 import { PrePromptCancelled } from "../runtimes/contract";
@@ -132,6 +136,9 @@ function recordSpentOnMac(agentService: AgentService, a: AgentRow) {
  */
 async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
   const { db } = agentService;
+  if (hasPendingContinue(db, a.id)) {
+    return false;
+  }
   const runtime = runtimeFor(agentService, a.runtime);
   // null: the runtime can't say; the send then tells.
   const state =

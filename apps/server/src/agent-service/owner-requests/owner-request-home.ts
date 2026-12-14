@@ -1,14 +1,12 @@
-import { lastActiveWorkerOnMatter } from "../../agent-service-reads/agent-reads";
+import { agentForMatterInStore } from "../../agent-service-reads/agent-reads";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import {
   assignmentOf,
   intentionOf,
   isOwnAssignmentOf,
   openAssignments,
-  standingAgents,
 } from "../../agent-service-reads/agent-service-read";
 import { pinnedAssignmentsOf } from "../../agent-service-reads/move-read";
-import { agentForMatterOf } from "../../memory/matters/matter-list";
 import {
   isAwaitingHisWord,
   matterFinderOf,
@@ -59,11 +57,10 @@ function resolveGivenHome(
   );
   const v = held?.w ?? byId.get(given) ?? find([given]);
   const own = mine.find((m) => isOwnAssignmentOf(db, m.a))?.a;
+  const agentFor = agentForMatterInStore(db, truth);
   const isTakenBy = (w: MatterView) =>
     !isMovedAwayOf(db, s.agent_id, (a) => ofAssignment(a)?.id === w.id) &&
-    agentForMatterOf(standingAgents(db), truth, (id) =>
-      lastActiveWorkerOnMatter(db, id)
-    )(w) === s.agent_id;
+    agentFor(w) === s.agent_id;
   const home =
     held?.a ??
     (v && s === own && isTakenBy(v) ? own : undefined) ??
