@@ -6,12 +6,9 @@ describe("merge-door-scripts-isolated", (): void => {
     "accepts only a pass for the exact base",
     async (): Promise<void> => {
       const check = otaBranch();
-      const wrong = await check(
-        [OTA_FILE],
-        "1111111111111111111111111111111111111111"
-      );
+      const wrong = await check([OTA_FILE], true);
       expect(wrong.exitCode).toBe(1);
-      expect(wrong.stderr).toContain("never passed the whole check");
+      expect(wrong.stderr).toContain("lacks matching check evidence");
       expect((await check([OTA_FILE])).exitCode).toBe(0);
     },
     COMMAND_TIMEOUT

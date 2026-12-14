@@ -1,4 +1,5 @@
 # Life delivery audit and plan [IMPLEMENTING]
+
 Created: 2026-12-15
 Updated: 2026-12-15
 Branch: t3/life-delivery-audit
@@ -13,13 +14,17 @@ Worktree: life-delivery-audit
 - [x] Save the recommendations and verify the plan
 - [x] Amend contributor guidance and remove routine gates from the proposal
 - [x] Verify and publish the amended plan
-- [ ] Separate Life rules and enable contributor handoff
-- [ ] Protect publication and scope checks
-- [ ] Prove reuse, recovery and direct delivery
+- [x] Separate Life rules and enable contributor handoff
+- [x] Protect publication and scope checks
+- [x] Prove reuse, recovery and direct delivery
 - [ ] Land the change and verify main
 - [ ] Compare seven days of delivery outcomes
 
 ## Resume here
+
+Disposable trials passed. An isolated clone without account credentials or private skills installed with scripts disabled, ran the three example tests and pushed a topic. Raw main was refused. A maintainer applied the patch with the same author and tree. The owner publisher ran 200 tests across 17 files and confirmed the utility change on a disposable main. On a second remote the plan alone ran scrub. Reapplying the same utility diff on top reused the existing proof, ran cases and scrub and confirmed the new head. Both 161-file diffs of #3186 produced the same proof key. The publication tests cover stale inputs, refusal and interruption. No contributor was granted access.
+
+Review of 8ee473f3a required isolated handoff, identical checks for both writing modes and an explicit local enforcement limit. All three adopted. Raw owner writes outside the local tools cannot be prevented by a local hook.
 
 The owner approved implementation of A through D after the amendment. Start at 89387027c. Use one strict PR for the atomic change to both producers and consumers. Keep current release protections throughout.
 
@@ -45,12 +50,12 @@ Two successful branch pushes requested landing coverage outside the publication 
 
 24 hours ending December 15 at 00:45 Bangkok. Local scheduler history grouped by lane using the existing inspector's direct Bun check command match. Times are seconds. The window spans changes to scheduling and review. Jobs overlap and multiple attempts can belong to one PR.
 
-| Job | Runs | Median wait | P90 wait | Median run | P90 run |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Default check | 168 | 27 | 294 | 87 | 209 |
-| Landing check | 105 | 0 | 118 | 93 | 195 |
-| Light check | 95 | 0 | 0 | 3 | 6 |
-| Git push explicitly using the landing lane | 22 | 0 | 191 | 141 | 300 |
+| Job                                        | Runs | Median wait | P90 wait | Median run | P90 run |
+| ------------------------------------------ | ---: | ----------: | -------: | ---------: | ------: |
+| Default check                              |  168 |          27 |      294 |         87 |     209 |
+| Landing check                              |  105 |           0 |      118 |         93 |     195 |
+| Light check                                |   95 |           0 |        0 |          3 |       6 |
+| Git push explicitly using the landing lane |   22 |           0 |      191 |        141 |     300 |
 
 Of 368 direct check jobs, 97 exited nonzero and used 9,436 seconds. Separate cancellations, genuine failures and infrastructure failures before drawing conclusions. The 22 outer pushes include 12 from the #3186 worktree. Keep wrappers separate from checks. Existing MCP totals for the prior seven-day window included 1,043 direct checks across five observed days with a 72-second median run and 105-second P90 wait.
 
@@ -66,7 +71,7 @@ Remove Life's dependency on private skills, including for planning, model choice
 
 Write a short `CONTRIBUTING.md` with setup, synthetic examples, relevant local commands, expected evidence, how to submit a PR and what only a maintainer can do. Keep the setup useful to a human with no agent. Use ordinary Git attribution. Remove mandatory agent trailers and reviewer model, family and session fields from [the merge checks](../scripts/doors/door-helpers.ts) and their fixtures.
 
-Start with a same-repository topic branch for an invited contributor. Keep owner-only publication. For forks, document the current [same-repository restriction](../scripts/doors/publication.py) and a maintainer handoff that preserves authorship and the reviewed diff. No automatic execution of contributor code with owner data, secrets, signing tools or privileged runners. Use synthetic fixtures in isolation. A maintainer first inspects changes, including dependency and script changes, before promoting a trusted revision. Report unavailable private checks as unverified.
+Use fork or private patch handoff only. Release secrets and unrestricted tags make contributor write access unsafe today. Keep owner-only publication. For forks, document the current [same-repository restriction](../scripts/doors/publication.py) and a maintainer handoff that preserves authorship and the reviewed diff. No automatic execution of contributor code with owner data, secrets, signing tools or privileged runners. Use synthetic fixtures in isolation. A maintainer first inspects changes, including dependency and script changes, before promoting a trusted revision. Report unavailable private checks as unverified.
 
 **Acceptance test.** From a fresh clone with no private skills, T3, personal data or credentials, make a small fix and run the relevant synthetic checks. Demonstrate the PR handoff with a disposable remote. Verify the contributor cannot publish to main or access private release steps. No new contributor platform or CI migration.
 
@@ -74,12 +79,12 @@ Start with a same-repository topic branch for an invited contributor. Keep owner
 
 **Target for a small reversible fix.** One fast-forward publication, zero mandatory PRs, zero repository-mandated agent calls, zero full suites, one relevant check per changed input. Commit and checkpoint freely. A branch push should be cheap enough to use as a backup. No new risk form, server or permission prompt.
 
-| Change | Proposed blocking work |
-| --- | --- |
-| Ordinary plan or reference prose | Scan outgoing content for credentials and private data. Run a document check only if affected. No app checks, baseline scan, heavy slot or PR. |
+| Change                                     | Proposed blocking work                                                                                                                                                |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ordinary plan or reference prose           | Scan outgoing content for credentials and private data. Run a document check only if affected. No app checks, baseline scan, heavy slot or PR.                        |
 | Owner's bounded fix, test or UI adjustment | Direct to main by default. Check affected types, lint, behavior, contracts and builds once. A presentation edit can require a focused UI check. No blanket app build. |
-| Contributor change | PR plus maintainer acceptance. Same relevant technical checks, with trusted checks completed by the maintainer. No agent metadata or required second model. |
-| Protected or unclear impact | Keep the protected PR path, actual approvals and relevant safety checks. Run broad coverage when the impact cannot be bounded. |
+| Contributor change                         | PR plus maintainer acceptance. Same relevant technical checks, with trusted checks completed by the maintainer. No agent metadata or required second model.           |
+| Protected or unclear impact                | Keep the protected PR path, actual approvals and relevant safety checks. Run broad coverage when the impact cannot be bounded.                                        |
 
 Apply the highest risk across the full outgoing range, including moves, deletions and intermediate commits. Protect permissions, data access, external sends, persistent writes, migrations, runtime prompts, dependencies, checks themselves, signing and publication. A Markdown prompt or a one-line change to a gate can be consequential. Use the existing scope rules and actual effects. Keep direct pushes fast-forward only and limited to the owner. No blanket bypass.
 
@@ -107,6 +112,22 @@ Apply the highest risk across the full outgoing range, including moves, deletion
 Use existing scheduler, Git, review, merge and release records for the seven days before and after each material rollout. Include direct updates in the denominator. Compare like changes by risk and platform. Measure request-to-delivery median and P90, queue time, expensive runs per change, model use, interventions, reopened work, regressions and distinct problems caught by each remaining gate. Keep overlapping work separate and unknowns explicit. A lower PR count alone proves nothing.
 
 Restore the specific safeguard immediately for a false pass, lost approval, unsafe publication or missed critical regression. If routine quality slips, inspect the escape and restore the narrowest check that would have caught it. Compare delivery times again. No new audit service or scheduled agent.
+
+### Comparison record
+
+Use the squash time of this plan’s implementation on main as the cutover. Compare the seven days immediately before and after that instant in the existing workflow inspector. Keep this snapshot as a cross-check in case local history rolls off. The initial seven days ending 2026-12-14 18:00 UTC produced the following in the local coverage database and Git.
+
+| Signal                                                                         | Sample |  Median |      P90 |
+| ------------------------------------------------------------------------------ | -----: | ------: | -------: |
+| Life check queue                                                               |  1,046 |     0 s |    105 s |
+| Life check execution                                                           |  1,046 |    72 s |    202 s |
+| Life thread creation to PR merge                                               |     40 | 5,336 s | 18,329 s |
+| Observed checks per uniquely matched PR worktree                               |     22 |       6 |       13 |
+| Fresh input plus output tokens per measured delegated task on a Life PR parent |     72 |  98,968 |  326,834 |
+
+Git showed 578 first-parent commits, 170 without a PR suffix and zero explicit revert subjects. Count commits separately from deliveries. Use the local push ranges in `life-pushed-main` and verified squash trailers to identify updates. One fast-forward can contain several commits. Missing traces stay unknown. The inspector covered 210 Life PRs, 202 classified as code. Its 176 Life reviews included 61 blocked, 35 clear, 80 unknown and only one tagged finding. A blocked review alone cannot establish a distinct defect.
+
+Reproduce using `workflow_insights` brief for Life job timings and the local `coverage.sqlite` tables. Filter deliveries and review metadata to eric-edouard/life. Use nonempty born and merged timestamps for the thread proxy. Match jobs of kind check and light by unique worktree within each thread interval, excluding intervals starting before the first observed job. Match tasks via gate_tasks.parent to distinct Life delivery parents and require a duration and complete usage. Scheduler data covers only five active dates. Exclude enclosing pushes from check time. For both windows separate direct and PR changes by affected paths and platform, compare release incidents, explicit reverts and confirmed fixes, and sample actual interventions and reopened work where traceable. Mark missing request times, owner interventions, retry reasons and uncaptured regressions unknown. Do not infer performance gains from missing samples.
 
 ## Audit scope and handoff
 

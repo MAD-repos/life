@@ -1,12 +1,7 @@
 import process from "node:process";
 import { git as runGitProc } from "@life/server/src/core/git";
 import { checkBaselinesMerge } from "../gates/baselines";
-import {
-  isNonProductionOnly,
-  isScriptsIsolatedLanding,
-  isSwiftFile,
-} from "../gates/check-scope";
-import { hasPassedWhole } from "../gates/check-trees";
+import { hasPublicationProof } from "../gates/check-trees";
 import type { RetiringEntry } from "../gates/retiring";
 import {
   checkRetiringMerge,
@@ -15,18 +10,14 @@ import {
   runGitGrep,
 } from "../gates/retiring";
 import { execSyncResult } from "../shared/script-cli";
-import type { BuilderCommit } from "./door-helpers";
+
 import {
-  BULLET,
   baseFetchOf,
-  checkFocusedReview,
-  DEFERRAL_WORDS,
+  blockersOf,
   execGhWithRetry,
   findUntickedCheckboxes,
-  HEADING,
   isBaseInHead,
   isRateLimitError,
-  PREFIX,
   parseMarkdown,
   parseMergeArgs,
   readPrFiles,
@@ -41,8 +32,6 @@ export interface PrMergeInput {
   baseOid: string;
   baseRefName: string;
   body: string;
-  /** Commits in base..head with full SHA and raw message; undefined if unreadable. */
-  builderCommits?: BuilderCommit[];
   /** GitHub's own parse of what the PR closes (body forms and the sidebar). */
   closingIssues?: string[];
   files: string[];
@@ -55,45 +44,13 @@ export interface PrMergeInput {
   title?: string;
 }
 
-const field = (name: string, val: string): RegExp =>
-  new RegExp(`${PREFIX}${name}(?:\\*\\*)?:(?:\\*\\*)?[ \\t]*${val}`, "im");
-
-const TRACKED = field("Tracked (?:debt )?issues", "");
 const INLINE_CODE = /`[^`]*`/gu;
-const ISSUE_REF =
-  /(?:#|https:\/\/github\.com\/eric-edouard\/life\/issues\/)(?<capture1>\d+)\b/giu;
-const PARENT_EPIC = /\b(?:Part of|Epic):?\s+#(?<capture1>\d+)\b/giu;
 const CLOSING_REF =
   /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:[\w.-]+\/[\w.-]+#|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/|#)(?<capture1>\d+)\b/giu;
-const DEFERRAL_LABEL = field(DEFERRAL_WORDS, "");
-const DEFERRAL_HEADING = new RegExp(
-  `${PREFIX}${DEFERRAL_WORDS}(?:\\*\\*)?[ \\t]*:?(?:\\*\\*)?[ \\t]*(.*)$`,
-  "i"
-);
-
 interface TextLine {
   line: number;
   text: string;
 }
-
-const checkIssueRefs = (
-  { line, text }: TextLine,
-  parents: Set<string>,
-  isOpenIssue: (id: string) => boolean
-): string[] => {
-  const errors: string[] = [];
-  for (const m of text.replace(INLINE_CODE, "").matchAll(ISSUE_REF)) {
-    const id = m[1] ?? "";
-    if (parents.has(id)) {
-      errors.push(`line ${line} cites parent epic #${id}: ${text.trim()}`);
-    } else if (!isOpenIssue(id)) {
-      errors.push(
-        `line ${line} cites #${id} (not an open issue): ${text.trim()}`
-      );
-    }
-  }
-  return errors;
-};
 
 const checkClosingRefs = (refs: Set<string>, input: PrMergeInput): string[] =>
   [...refs].flatMap((id: string): string[] => {
@@ -116,35 +73,6 @@ const checkClosingRefs = (refs: Set<string>, input: PrMergeInput): string[] =>
       : [];
   });
 
-const checkDeferrals = (
-  lines: TextLine[],
-  parents: Set<string>,
-  input: PrMergeInput
-): string[] => {
-  const errors: string[] = [];
-  let deferralHeading = false;
-  for (const entry of lines) {
-    const heading = HEADING.test(entry.text)
-      ? DEFERRAL_HEADING.exec(entry.text)
-      : null;
-    if (TRACKED.test(entry.text) || HEADING.test(entry.text)) {
-      deferralHeading = TRACKED.test(entry.text) || Boolean(heading);
-    }
-    if (heading && !heading[1]?.trim()) {
-      continue;
-    }
-    if (
-      TRACKED.test(entry.text) ||
-      DEFERRAL_LABEL.test(entry.text) ||
-      heading ||
-      (deferralHeading && BULLET.test(entry.text))
-    ) {
-      errors.push(...checkIssueRefs(entry, parents, input.isOpenIssue));
-    }
-  }
-  return errors;
-};
-
 export const checkPrForMerge = (input: PrMergeInput): string[] => {
   const { lines, hasOpenFence } = parseMarkdown(input.body);
   if (hasOpenFence) {
@@ -159,27 +87,7 @@ export const checkPrForMerge = (input: PrMergeInput): string[] => {
     ),
     ...(input.closingIssues ?? []),
   ]);
-  const parents = new Set([
-    ...closingRefs,
-    ...[...flat.matchAll(PARENT_EPIC)].map(
-      (m: RegExpExecArray): string => m[1] ?? ""
-    ),
-  ]);
-  const reviewCheck = isNonProductionOnly(input.files)
-    ? { errors: [] }
-    : checkFocusedReview(lines, {
-        baseOid: input.baseOid,
-        baseRefName: input.baseRefName,
-        builderCommits: input.builderCommits,
-        headRefOid: input.headRefOid,
-        mergeBaseOid: input.mergeBaseOid,
-      });
-  const errors = [
-    ...reviewCheck.errors,
-    ...checkClosingRefs(closingRefs, input),
-    ...checkDeferrals(lines, parents, input),
-  ];
-  return errors;
+  return [...blockersOf(lines), ...checkClosingRefs(closingRefs, input)];
 };
 
 const parseJson = (raw: string): Record<string, unknown> | undefined => {
@@ -241,35 +149,6 @@ const issueReaderOf = (repository: string): ((id: string) => IssueEntry) => {
   };
 };
 
-const COMMIT_LOG_FMT = `--format=${["%H", "%B"].join("%x1f")}%x00`;
-
-/** All commits in `base..head` with full SHA and raw message; undefined if git log fails. */
-const readCommitsBetween = (
-  base: string,
-  head: string
-): BuilderCommit[] | undefined => {
-  const res = runGitProc(".", ["log", COMMIT_LOG_FMT, `${base}..${head}`]);
-  if (res.exitCode !== 0) {
-    return undefined;
-  }
-  return res.stdout
-    .toString()
-    .split("\0")
-    .map((entry: string): string => entry.trim())
-    .filter(Boolean)
-    .map((entry: string): BuilderCommit => {
-      const sep = entry.indexOf("\x1f");
-      return {
-        message: sep === -1 ? "" : entry.slice(sep + 1).trim(),
-        sha: (sep === -1 ? entry : entry.slice(0, sep)).trim().toLowerCase(),
-      };
-    });
-};
-
-/**
- * Why a production head can't merge yet: it lacks the base, or its tree never passed the whole check. The pre-push gate
- * is the merge gate; a non-production diff skips both (owner, 10 Dec 2026).
- */
 const readHeadProblems = (
   files: string[],
   headRefOid: string,
@@ -277,7 +156,7 @@ const readHeadProblems = (
   baseRefName: string,
   ignoreBase: boolean
 ): string[] => {
-  if (ignoreBase || isNonProductionOnly(files)) {
+  if (ignoreBase) {
     return [];
   }
   const head = headRefOid.slice(0, 12);
@@ -289,11 +168,11 @@ const readHeadProblems = (
   }
   const repo = runOrExit(["git", "rev-parse", "--show-toplevel"]).trim();
   const tree = runOrExit(["git", "rev-parse", `${headRefOid}^{tree}`]).trim();
-  const swift = files.some(isSwiftFile);
-  const scriptsBase = isScriptsIsolatedLanding(files) ? baseOid : undefined;
-  if (!hasPassedWhole(repo, tree, { scriptsBase, swift })) {
+  if (!hasPublicationProof(repo, tree, baseOid, files)) {
     problems.push(
-      `head ${head} never passed the whole check${swift ? " with Swift on macOS" : ""}: push on the land lane or run HEAVY_LANE=land bun run check --unless-passed`
+      "head " +
+        head +
+        " lacks matching check evidence. Run tools/merge-pr.sh --land from the current branch."
     );
   }
   return problems;
@@ -564,12 +443,7 @@ const main = (): void => {
     mergeBaseProc.exitCode === 0
       ? mergeBaseProc.stdout.toString().trim().toLowerCase()
       : "";
-  const builderCommits = isNonProductionOnly(files)
-    ? undefined
-    : readCommitsBetween(baseOid, headRefOid);
   const errors: string[] = [];
-  // Its landing check ran on its head: only a head holding the current base proves what main becomes (10 Dec: two
-  // PRs, each green on an older main, broke main together). Non-production PRs run no landing check.
   errors.push(
     ...readHeadProblems(files, headRefOid, baseOid, baseRefName, ignoreBase)
   );
@@ -627,7 +501,13 @@ const main = (): void => {
     );
     errors.push(...retiring.errors);
     retiringIssues = retiring.issues;
-    errors.push(...checkBaselinesMerge(baseOid, tree));
+    if (
+      files.some(
+        (f) => f.startsWith("scripts/gates/") || f.includes("baseline")
+      )
+    ) {
+      errors.push(...checkBaselinesMerge(baseOid, tree));
+    }
   } catch (error) {
     errors.push(error instanceof Error ? error.message : String(error));
   }
@@ -636,7 +516,6 @@ const main = (): void => {
       baseOid,
       baseRefName,
       body,
-      builderCommits,
       closingIssues,
       files,
       headRefOid,
@@ -662,9 +541,11 @@ const main = (): void => {
     currentBase === baseOid ? [] : [moved],
     false
   );
-  const passedTree = isNonProductionOnly(files)
-    ? undefined
-    : runOrExit(["git", "rev-parse", `${data.headRefOid}^{tree}`]).trim();
+  const passedTree = runOrExit([
+    "git",
+    "rev-parse",
+    `${data.headRefOid}^{tree}`,
+  ]).trim();
   mergePullRequest({
     admittedBaseOid: baseOid,
     baseRefName,

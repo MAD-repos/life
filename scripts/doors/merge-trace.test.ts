@@ -90,7 +90,7 @@ test("pre-push records each main range once its check passed, and nothing when i
     const push = (checkExit: number) => {
       writeFileSync(
         join(stubs, "bun"),
-        `#!/bin/sh\n[ "$1" = run ] && exit ${checkExit}\nexit 0\n`
+        `#!/bin/sh\n[ "$1" = scripts/gates/outgoing.ts ] && exit ${checkExit}\nexit 0\n`
       );
       chmodSync(join(stubs, "bun"), 0o755);
       const env = { HOME: dir, PATH: `${stubs}:/usr/bin:/bin` };

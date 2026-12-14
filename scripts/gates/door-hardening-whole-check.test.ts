@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import { recordPassed } from "./check-trees";
 import {
   BUILDER_SESSION,
@@ -9,7 +9,7 @@ import {
 const commandFixture = makeCommandHarness();
 
 // Regression case: merge-door-whole-check: the door merges only a head whose tree passed the whole check.
-test("merge-door-whole-check: the door refuses a head whose tree never passed the whole check", async () => {
+it("merge-door-whole-check: the door refuses a head whose tree lacks matching check evidence", async () => {
   const f = commandFixture();
   try {
     f.git("checkout", "-q", "topic");
@@ -36,8 +36,11 @@ test("merge-door-whole-check: the door refuses a head whose tree never passed th
     });
     const result = await f.run("merge-pr.ts", ["7", "--check-only"]);
     expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain("never passed the whole check");
-    recordPassed(f.dir, f.git("rev-parse", "HEAD^{tree}"), true);
+    expect(result.stderr).toContain("lacks matching check evidence");
+    recordPassed(f.dir, f.git("rev-parse", "HEAD^{tree}"), {
+      full: true,
+      base: f.base,
+    });
     expect((await f.run("merge-pr.ts", ["7", "--check-only"])).exitCode).toBe(
       0
     );

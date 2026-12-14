@@ -8,7 +8,6 @@ import {
   hasPath,
   setupFixture,
   TIMEOUT_MS,
-  tree,
 } from "./check-runner-fixture";
 import {
   finishJob,
@@ -18,10 +17,12 @@ import {
 } from "./heavy-job-fixture";
 
 const invalidateOnAdmission = async (f: Fixture): Promise<void> => {
-  await writeFile(
-    join(f.gitCommon, "life-check-passed"),
-    `${tree} full=1 platform=darwin swift=1\n`
-  );
+  const prime = Bun.spawn([...f.runner, check], {
+    cwd: f.cwd,
+    env: fixtureEnv(f, "portable-pass"),
+    stdout: "ignore",
+  });
+  assert((await prime.exited) === 0, "failed to prime proof");
   // Invalidate the proof as soon as the queued check actually owns the light lane.
   const git = join(f.bin, "git");
   await writeFile(

@@ -1,4 +1,4 @@
-"""Serialize participating main updates across worktrees, including the final check."""
+"""Serialize participating main updates across worktrees, after preparing candidate checks."""
 import fcntl
 import json
 import os
@@ -40,17 +40,27 @@ def contains(base, head):
     return subprocess.run(["git", "merge-base", "--is-ancestor", base, head]).returncode == 0
 
 
+def inspect_range(attempt, mode):
+    subprocess.run(["bun", str(ROOT / "scripts/gates/outgoing.ts"), mode],
+                   input=f"HEAD {attempt['head']} refs/heads/main {attempt['base']}\n", text=True, check=True)
+
+
+def snapshot():
+    require(not git("status", "--porcelain", "--untracked-files=normal"), "Commit or set aside local changes first.")
+    return dict(head=git("rev-parse", "HEAD"), tree=git("rev-parse", "HEAD^{tree}"))
+
+
 def direct(path, attempt, fd):
     head, base = attempt["head"], attempt["base"]
     require(contains(base, head), "Refresh this branch on origin/main before pushing.")
     if head == base:
         print("Already on main.")
         return
-    subprocess.run(["bun", str(ROOT / "scripts/gates/check-scope.ts"), "--direct"],
-                   input=f"HEAD {head} refs/heads/main {base}\n", text=True, check=True)
+    inspect_range(attempt, "--direct")
     record(path, {**attempt, "phase": "publishing"})
     # A disconnected client can still have advanced main. Read the remote even on failure.
-    pushed = subprocess.run(["git", "push", "origin", f"{head}:refs/heads/main"], pass_fds=(fd,))
+    pushed = subprocess.run(["git", "push", "origin", f"{head}:refs/heads/main"], pass_fds=(fd,),
+                            env={**os.environ, "LIFE_PUSH_ATTEMPT": attempt["attempt"]})
     remote = fetch_main()
     if pushed.returncode == 1 and remote == base:
         path.unlink()
@@ -59,45 +69,65 @@ def direct(path, attempt, fd):
     print(f"Verified {head} on origin/main")
 
 
-def prepare(pr, attempt, fd):
+def admit(pr, attempt):
     data = json.loads(read("gh", "pr", "view", pr, "--json",
-                           "state,isCrossRepository,baseRefName,headRefName,headRefOid"))
+                           "state,isCrossRepository,baseRefName,headRefName,headRefOid,isDraft,reviewDecision,labels"))
     branch = data["headRefName"]
     head, base = attempt["head"], attempt["base"]
     require(data["state"] == "OPEN" and not data["isCrossRepository"]
             and data["baseRefName"] == "main" and branch != "main"
             and git("symbolic-ref", "--short", "HEAD") == branch and head == data["headRefOid"],
             "Expected the clean, current branch of an open same-repository PR targeting main.")
+    require(not data.get("isDraft") and data.get("reviewDecision") not in ("CHANGES_REQUESTED", "REVIEW_REQUIRED")
+            and not any(label["name"].lower() in ("hold", "do not merge", "do-not-merge") for label in data.get("labels", [])),
+            "PR is on hold, draft or awaiting approval.")
     require(head != base, "No change to land.")
     require(contains(base, head),
             "Branch is behind origin/main. Rebase/refresh, push and reassess before running tools/merge-pr.sh --land.")
-    subprocess.run([*DOOR, pr, "--check-only", "--ignore-base"], check=True)
-    # The exact head is already on the remote. Verify the tree without rewriting the branch.
-    subprocess.run(LAND_CHECK,
-                   env={**os.environ, "HEAVY_LANE": "land"}, check=True, pass_fds=(fd,))
-    attempt.update(head=head, tree=git("rev-parse", f"{head}^{{tree}}"))
 
 
-def publish(mode, pr, path, fd):
+def prepare(pr, attempt):
+    if pr:
+        admit(pr, attempt)
+        subprocess.run([*DOOR, pr, "--check-only", "--ignore-base"], check=True)
+    else:
+        require(contains(attempt["base"], attempt["head"]), "Refresh this branch on origin/main before pushing.")
+        inspect_range(attempt, "--direct")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("LIFE_CHECK_") and k != "HEAVY_HELD"}
+    subprocess.run(LAND_CHECK, env={**env, "HEAVY_LANE": "land"}, check=True)
+
+
+def reconcile_first(path):
     if path.exists():
         old = json.loads(path.read_text())
         require(old.get("phase") == "preparing", f"Stop publication. Reconcile {path} first.")
+
+
+def publish(pr, path, lock):
     attempt = dict(pid=os.getpid(), start=read("ps", "-p", str(os.getpid()), "-o", "lstart="),
                    attempt=uuid.uuid4().hex, worktree=os.getcwd(), target=pr or "refs/heads/main",
-                   phase="preparing", head=None, base=None, tree=None)
-    if mode != "merge":
-        require(not git("status", "--porcelain"), "Commit or set aside local changes first.")
-        attempt.update(head=git("rev-parse", "HEAD"), tree=git("rev-parse", "HEAD^{tree}"),
-                       base=fetch_main())
+                   phase="preparing", **snapshot(), base=fetch_main())
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    reconcile_first(path)
+    fcntl.flock(lock, fcntl.LOCK_UN)
+    if not pr and attempt["base"] == attempt["head"]:
+        print("Already on main.")
+        return
+    prepare(pr, attempt)
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    reconcile_first(path)
+    require(fetch_main() == attempt["base"] and snapshot() == {k: attempt[k] for k in ("head", "tree")},
+            "Publication target moved during checks. Refresh and reassess.")
+    inspect_range(attempt, "--proof")
+    if pr:
+        admit(pr, attempt)
+        inspect_range(attempt, "--pr")
     record(path, attempt)
-    if mode == "direct":
-        direct(path, attempt, fd)
-    else:
-        if mode == "land":
-            prepare(pr, attempt, fd)
-            record(path, attempt)
-        subprocess.run([*DOOR, pr], check=True, pass_fds=(fd,),
+    if pr:
+        subprocess.run([*DOOR, pr], check=True, pass_fds=(lock.fileno(),),
                        env={**os.environ, "LIFE_PUBLICATION_RECORD": str(path)})
+    else:
+        direct(path, attempt, lock.fileno())
     path.unlink()
 
 
@@ -105,8 +135,8 @@ def mark(pr, branch, base, head, tree):
     path = Path(os.environ["LIFE_PUBLICATION_RECORD"])
     attempt = json.loads(path.read_text())
     require(attempt["phase"] == "preparing" and attempt["target"] == pr
-            and (not attempt.get("head") or (branch == "main" and attempt["head"] == head
-                                         and attempt["base"] == base and attempt["tree"] == tree)),
+            and branch == "main" and attempt["head"] == head
+            and attempt["base"] == base and attempt["tree"] == tree,
             "Publication target moved during landing.")
     record(path, {**attempt, "base": base, "head": head, "tree": tree, "phase": "publishing"})
 
@@ -123,9 +153,8 @@ def main(mode, *args):
             "Usage: tools/merge-pr.sh [--land] NUMBER or tools/push-main.sh")
     common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir"))
     with (common / "life-publication.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
         path = common / "life-publication.json"
-        publish(mode, args[0] if args else None, path, lock.fileno())
+        publish(args[0] if args else None, path, lock)
 
 
 if __name__ == "__main__":

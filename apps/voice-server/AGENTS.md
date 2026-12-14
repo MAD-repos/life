@@ -12,7 +12,7 @@ records and turns it into searchable, listenable conversations, with a server th
 - `packages/voice-db`: the server's database (schema, migrations, `connect`).
 
 Folded into Life's repo on 24 Oct 2026 (Life's root `AGENTS.md`): one Bun workspace, one TypeScript config and one gate,
-`bun run check` at Life's root, which runs every step below (the Swift ones on a Mac when a branch touches the phone, the
+`bun run check` at Life's root, which selects affected steps below (the Swift ones on a Mac when a branch touches the phone, the
 helper or what they read). The Android app is outside the gate. Its TypeScript follows Life's base, which
 adds the unused-code rules and drops voice's `exactOptionalPropertyTypes`. Commands and inline file paths run from Life's root; Voice documentation is in `docs/voice/`.
 
@@ -26,7 +26,7 @@ These pipeline rules apply to all Voice apps and packages; each app also has its
 
 ```sh
 bun install                                        # once; needs Xcode 27, XcodeGen and Bun 1.4
-bun run check                                      # the gate: lint, types, every test suite, openapi, scrub, voice eval, a Debug app build
+bun run check                                      # affected checks
                                                    # no CI: the pre-push gate is the check (private repo, billed minutes)
 bun run fix                                        # format (Biome and swift format)
 bun run --cwd apps/voice-server test src/reads/feed.test.ts   # one server test file
@@ -102,7 +102,7 @@ Break one of these and audio is lost, paid for twice, leaked or acted on.
 
 ## Boundaries
 
-**Always:** work in your own worktree; run `bun run check` before pushing; update the doc that describes a behavior
+**Always:** work in your own worktree; update the doc that describes a behavior
 in the same commit (docs are for humans, in short sentences); write a new invariant or decision into this file, an
 app's `AGENTS.md` or `docs/voice/decisions.md`; shut down the simulators you booted.
 
@@ -111,19 +111,17 @@ whole archive; a paid call to OpenRouter or OpenAI outside the app's own flow; r
 didn't write; deleting `.build` in a worktree that isn't yours.
 
 **Never:** ACK outside `ackableIndex`; wipe or write the archive by hand; add a paid model fallback; commit anything
-of the owner's or any secret; push a red branch; in the root checkout, `git stash`, `checkout -- .`, `reset --hard`,
+of the owner's or any secret; in the root checkout, `git stash`, `checkout -- .`, `reset --hard`,
 `clean` or `switch`; touch another session's worktree or branch.
 
 ## Workflow
 
-1. `git worktree list`, then `git fetch && git worktree add --no-track ~/Work/life-<topic> -b <topic>
-   origin/main` (never under `.claude/`: fallow ignores it). The root checkout stays clean on `main`.
-2. Commit small and often, staging only your own paths.
-3. When green, ship through a checked PR with builder discretion on review (`work-on-code`, `tools/merge-pr.sh --land NUMBER`).
-4. Debug from evidence: `bun run events`, `DATABASE_PATH=<archive> bun run --cwd apps/voice-server diagnostics:recent`, and
-   the phone's data read-only with `xcrun devicectl device copy from --domain-type appDataContainer
+See [Contributing](../../CONTRIBUTING.md) for checks and delivery.
+
+- Debug from evidence: `bun run events`, `DATABASE_PATH=<archive> bun run --cwd apps/voice-server diagnostics:recent`, and
+  the phone's data read-only with `xcrun devicectl device copy from --domain-type appDataContainer
    --domain-identifier <bundle id>`, over USB if possible.
-5. If the disk fills, delete `.build` only in worktrees that are clean, merged and untouched for 20 minutes.
+- If the disk fills, delete `.build` only in worktrees that are clean, merged and untouched for 20 minutes.
 
 ## Voice server rules
 

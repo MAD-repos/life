@@ -9,7 +9,7 @@ const commandFixture = makeCommandHarness();
 type Fixture = ReturnType<typeof commandFixture>;
 type Check = (
   files: string[],
-  scriptsBase?: string
+  isWrongBase?: boolean
 ) => ReturnType<Fixture["run"]>;
 
 const OTA_FILE = "scripts/release/ota-server.ts";
@@ -31,14 +31,12 @@ export const otaBranch = (): Check => {
   const f = commandFixture();
   onTestFinished(() => f.cleanup());
   const tree = commitOtaBranch(f);
-  return (
-    files: string[],
-    scriptsBase = f.base
-  ): ReturnType<Fixture["run"]> => {
+  return (files: string[], isWrongBase = false): ReturnType<Fixture["run"]> => {
     recordPassed(f.dir, tree, {
       full: false,
       platform: process.platform,
-      scriptsBase,
+      base: isWrongBase ? tree : f.base,
+      scope: "ota",
       swift: false,
     });
     f.config.files = files;

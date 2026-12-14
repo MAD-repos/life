@@ -1,6 +1,6 @@
 import { gitOut } from "@life/server/src/core/git";
-import { isSwiftFile } from "../gates/check-scope";
-import { hasPassedWhole } from "../gates/check-trees";
+
+import { hasPublicationProof } from "../gates/check-trees";
 import { parseScriptArgs } from "../shared/script-cli";
 import {
   parseMarkdown,
@@ -62,8 +62,8 @@ const reviewSummaryOf = (
   const section = reviewSectionOf(lines);
   return [
     `#${pr.number} ${pr.state} · base ${pr.baseRefOid} · current head ${pr.headRefOid}`,
-    `Tree ${tree} · head tree only, base freshness unchecked · whole local proof ${hasProof ? "recorded" : "missing"}`,
-    "Reported review only (PR body and commit trailers are self-attested). Any head or target move invalidates review.",
+    `Tree ${tree} · head tree only, base freshness unchecked · applicable local proof ${hasProof ? "recorded" : "missing"}`,
+    "Reported review only (self-attested historical text). Any head or target move invalidates review.",
     ...reviewDetailsOf(section),
   ].join("\n");
 };
@@ -105,7 +105,7 @@ if (import.meta.main) {
     const summary = reviewSummaryOf(
       data,
       tree,
-      hasPassedWhole(".", tree, { swift: files.some(isSwiftFile) })
+      hasPublicationProof(".", tree, data.baseRefOid, files)
     );
     process.stdout.write(`${summary}\n`);
   }

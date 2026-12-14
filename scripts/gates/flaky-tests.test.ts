@@ -65,9 +65,8 @@ test("flaky-rerun-waits-for-other-steps: no failing file reruns before the other
   expect(events).toStrictEqual(["others done", "rerun", "rerun"]);
 });
 
-// Regression case: flaky-test-blocks-until-removed. A flake no longer passes the push: one comment on #3004 names each
-// file and the deletion rule 13 asks of this push (per-file issues are gone: one load spike filed 18 on 9 Dec).
-test("flaky-test-blocks-until-removed: one tracker comment names each flaky file and its deletion", (): void => {
+// Regression case: flaky-test-blocks-until-removed. Retain the failure and identify each file.
+test("flaky-test-blocks-until-removed: one tracker comment names each flaky file for investigation", (): void => {
   const assertion = "error: expect(received).toBe(expected)";
   const body = flakyCommentOf(
     [
@@ -78,14 +77,14 @@ test("flaky-test-blocks-until-removed: one tracker comment names each flaky file
     "1.0 2.0 3.0"
   );
   expect(body).toContain(
-    "`scripts/a.test.ts` failed in the check, then passed alone twice (load 1.0 2.0 3.0): delete it in this push (rule 13)."
+    "`scripts/a.test.ts` failed in the check, then passed alone twice (load 1.0 2.0 3.0). Investigate the original failure and preserve the case."
   );
   expect(body).toContain("- third: `error: other`");
   expect(body).toContain("`scripts/b.test.ts`");
   expect(body).toContain("- slow: no error printed (a time limit)");
 });
 
-test("changed-tests-repeat-by-kind: a test file the push adds runs 10 times, one it edits 3", (): void => {
+test("changed-tests-repeat-by-kind: optional diagnostic repeat counts", (): void => {
   expect(repeatsOf(["a.test.ts", "--new", "b.test.ts"])).toStrictEqual([
     { file: "a.test.ts", runs: 3 },
     { file: "b.test.ts", runs: 10 },

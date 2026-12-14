@@ -9,10 +9,7 @@ description: >
 
 ## Life app design
 
-- Read both `impeccable` and Taste (`design-taste-frontend`) for every app surface and its prototypes. Skip `frontend-design`.
-- Use Impeccable for interaction, hierarchy, accessibility and edge cases, and Taste for composition, typography, spacing and motion.
-- Life’s approved decisions, tokens and native platform rules take priority. Skip Taste’s website scaffolding, scripts and gates for app work.
-- If either skill is missing from the catalog, read `~/.agents/skills/<skill-name>/SKILL.md` where available.
+Use Life’s approved decisions, tokens and native platform rules. Check interaction, accessibility, hierarchy, typography, spacing and motion.
 
 ## Principles
 

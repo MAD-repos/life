@@ -2,7 +2,7 @@
 // (a `(#N)` squash carrying `Merged-through-door:`) or a push whose check passed (the pre-push hook records its range
 // `<remote sha>..<local sha>` in `<git common dir>/life-pushed-main`). Anything else skipped both: `--no-verify`,
 // GitHub's merge button, a push from another clone. Listed, never blocking: the trace is the point. Read by
-// `tools/sweep.sh` and the pre-push hook. Counted from the commit that added this file.
+// `tools/sweep.sh`. Counted from the commit that added this file.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { git, gitOut } from "@life/server/src/core/git";

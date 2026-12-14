@@ -20,7 +20,7 @@ describe("check runner Mac heavy scheduler policy", () => {
         expect(await hasPath(join(f.state, "queue"))).toBe(isDarwin);
         expect(await readdir(f.tmp)).toStrictEqual([]);
         const liveStep = stepLines.find(([cmd]) =>
-          (cmd ?? "").includes("scripts/gates/baselines.ts")
+          (cmd ?? "").includes("scripts/gates/scrub-check.ts")
         );
         expect(liveStep?.[2]).toBe(isDarwin ? "1" : "");
       } finally {
