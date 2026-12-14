@@ -2,8 +2,8 @@
 
 Created: 2026-12-14
 Updated: 2026-12-14
-Branch: t3/windows-local-codex-proof
-PRs: #3171, #3176, #3177
+Branch: t3/windows-codex-guard-key
+PRs: #3171, #3176, #3177, #3179
 Thread: mcp:launch:2c5e0a625ba817682e9d6bf02e088a12882f39df29efafc0cab401f331bb1fa2
 Worktree: life-codex-zero-tools
 
@@ -50,3 +50,5 @@ The Windows verifier now requires explicit completion and records the last phase
 D11. Run 49284498343 verified the pinned Windows executable, both negative controls and the unsigned installer. That path bypasses discovery. Before switching, install a separate pinned CLI in a disposable npm prefix, require Life to resolve that exact installation and stage it privately, then verify Sol and Astra with synthetic input, signed-out status and agent hook discovery. No account credentials or live inference. Preserve the original install and trust checks. Any failure holds the switch.
 
 The exact separate-install probe passed locally on macOS using a disposable npm prefix with Codex 0.177.3, an empty home and both models. The Windows result requires a manual dispatch after merge.
+
+D12. Run 49291129854 passed separate discovery, staging, both signed-out model probes and installation. Guard discovery failed. Codex rust-v0.177.3 hooks/src/engine/discovery.rs constructs the synthetic session path from C:\ on Windows and / elsewhere. Match the platform's exact path, preserving raw keys and the required pre-tool hash. Reject a foreign root. Verify both platforms with the existing real CLI probes and check Windows startup serialization. Keep the bundle if any check fails. Roll back by reverting this change, which leaves Windows agents blocked.

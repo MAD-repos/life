@@ -1,12 +1,12 @@
 import { readFileSync, statSync } from "node:fs";
 import { mkdir, readlink, symlink } from "node:fs/promises";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import { cliEnv } from "../../../core/cli-env";
 import { MIN, realTime } from "../../../core/clock";
 import type { LinePage } from "../../../core/file-lines";
 import { readLinePage, readLinesReverse } from "../../../core/file-lines";
 import { firstFileOf, isMissing } from "../../../core/files";
-import { HOME, MACHINE_DIR } from "../../../core/platform";
+import { HOME, MACHINE_DIR, WINDOWS } from "../../../core/platform";
 import { firstLine } from "../../../core/proc";
 import { codexExchangesOf } from "../../../core/session-exchanges";
 import type { CodexResolveResult } from "../../../models/runtime-auth";
@@ -23,7 +23,11 @@ import { codexTurnUsageOf, isSpent } from "./codex-turn-watch";
 
 /** Where Codex's `hooks/list` keys the hooks of the session's flags (`-c hooks=...`). */
 const SESSION_FLAGS = "/<session-flags>/";
-export const CODEX_GUARD_KEY = `${SESSION_FLAGS}config.toml:pre_tool_use:0:0`;
+// Codex resolves this synthetic path against C:\ on Windows, regardless of the installation drive.
+const sessionFlagsRoot: string = WINDOWS
+  ? win32.join("C:\\", SESSION_FLAGS)
+  : SESSION_FLAGS;
+export const CODEX_GUARD_KEY = `${sessionFlagsRoot}config.toml:pre_tool_use:0:0`;
 const codexTrust = new Map<
   string,
   Promise<Record<string, { trusted_hash: string }>>
@@ -80,7 +84,7 @@ export function readCodexHooksTrust(program: string, env = cliEnv()) {
     const hashes = Object.fromEntries(
       (list.result?.data ?? [])
         .flatMap((d) => d.hooks ?? [])
-        .filter((h) => h.key?.startsWith(SESSION_FLAGS) && h.currentHash)
+        .filter((h) => h.key?.startsWith(sessionFlagsRoot) && h.currentHash)
         .map((h) => [h.key, { trusted_hash: h.currentHash as string }])
     );
     if (!hashes[CODEX_GUARD_KEY]) {
