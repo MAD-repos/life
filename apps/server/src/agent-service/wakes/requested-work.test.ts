@@ -306,6 +306,55 @@ describe("requested-work-restart routing", () => {
     );
   });
 });
+const waitOffline = async (f: Fixture, state: string): Promise<number[]> => {
+  const { agentService } = f.t;
+  const source = agentService.sources?.[0];
+  if (!source) {
+    throw new Error("missing fixture source");
+  }
+  agentService.sources = [
+    {
+      ...source,
+      missing(): string | undefined {
+        return state === "missing" ? "offline" : undefined;
+      },
+      incoming(): never {
+        throw new Error("offline");
+      },
+    },
+  ];
+  await waitForReply(f, 1);
+  const reads: number[] = [];
+  agentService.sources = [
+    {
+      ...source,
+      read(since: Date): ReturnType<typeof source.read> {
+        reads.push(since.getTime());
+        return source.read(since);
+      },
+    },
+  ];
+  return reads;
+};
+
+describe("requested-work-restart inbox recovery", () => {
+  it.each(["failed", "missing"])(
+    "recovers the first reply after a %s inbox",
+    async (state) => {
+      const f = await restart();
+      f.t.write();
+      advance(MIN);
+      const start = Date.parse(ahead(0));
+      await revise(f);
+      const reads = await waitOffline(f, state);
+      await reply(f.t);
+      expect(openTurn(f.t.agentService.db, f.agent)?.assignment_id).toBe(
+        f.assignment
+      );
+      expect(reads).toStrictEqual([start]);
+    }
+  );
+});
 describe("requested-work-restart readiness", () => {
   it("keeps an unpolled reply when a second assignment starts listening", async () => {
     const f = await restart();

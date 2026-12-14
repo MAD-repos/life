@@ -21,8 +21,10 @@ import {
 } from "../../events/ended-calls";
 import { EVENT_CHANNELS, isOnOrAfter } from "../../events/event-channels";
 import { matcherOf } from "../../events/event-match";
+import type { ListenedSource } from "../../events/events";
 import {
   CALL_ENDED,
+  isWaitable,
   MESSAGE_RECEIVED,
   messageMatchableOf,
   readMessageEvents,
@@ -33,6 +35,7 @@ import { agentQuestionsNow } from "../../memory/owner-requests/submitted-request
 import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
 import { MAX_PAGE } from "../../memory/store/page-cursor";
+import { readySources } from "../../memory/units/sources";
 import { WATCH } from "../../sources/voice-server/voice-store";
 import type { AgentService } from "../store/agent-service-writes";
 import { queue, saveCursor } from "../store/agent-service-writes";
@@ -91,6 +94,33 @@ function sentByAssignmentOf(
   return sent;
 }
 
+const sourceForWait = (s: ListenedSource, start: number): ListenedSource => ({
+  ...s,
+  read(since: Date, before?: Date): ReturnType<ListenedSource["read"]> {
+    return before !== undefined && before.getTime() <= start
+      ? []
+      : s.read(new Date(Math.max(since.getTime(), start)), before);
+  },
+});
+
+/** The cursor can predate every active wait, especially after a source outage.
+ * Page its row metadata normally but never load old bodies or transcribe old files. */
+const messageSourcesForWaits = (
+  sources: ListenedSource[] | undefined,
+  assignments: AssignmentRow[]
+): ListenedSource[] | undefined => {
+  if (requestedWorkSince() === undefined) {
+    return sources;
+  }
+  const start = Math.min(...assignments.map((s) => Date.parse(s.opened_at)));
+  const apps =
+    sources ??
+    readySources().filter(
+      (s): s is ListenedSource => isWaitable(s) && s.incoming !== undefined
+    );
+  return apps.map((s) => sourceForWait(s, start));
+};
+
 /**
  * Reads the new messages once and queues each for one open assignment of each agent whose wait hears it (`filtersOf`:
  * its wait's filters only; a leased matter's watch reaches its worker as a facts-only `matter.woke`, `pollMatterWakes`)
@@ -133,7 +163,7 @@ export async function pollMessages(
       );
       return ids.size ? { fromMe: e.fromMe, ids, m, sendId: e.sendId } : null;
     },
-    sources
+    messageSourcesForWaits(sources, assignments)
   );
   const ownSent = read.items.some((x) => x.fromMe)
     ? sentByAssignmentOf(db, assignments, agentQuestionsNow())

@@ -37,6 +37,10 @@ The focused review found that suspended words could block completion, later assi
 
 A new handover of an old matter needs its first turn even when the inherited deadline is suspended. Admit only a newly requested, committed move of this assignment until its first turn begins. A runtime switch alone stays quiet. Capture missing message positions before a requested wait becomes visible, without advancing existing positions. Test the move past its timeout and a fast reply before the first listening poll.
 
+## Amendment A4
+
+An unreadable inbox has no reliable end position. Preserve its place for recovery, page through row metadata when it returns and bound message content reads by the requested work. Do not hydrate old attachments or advance past an unread reply. Exercise a failed initial read, a missing source and recovery.
+
 ## Outcome
 
 Implemented the requests-only switch, scoped event selection, new handoffs and runtime checks. The isolated startup replay retained open cards and assignments and attempted no provider calls through handovers and a second startup. Synthetic tests cover deliberate revisions, deadlines and overlapping waits. Delivery and live activation remain separate checks in the private thread. Install while paused, enable the setting with the chosen runtime, then check each handover. Pause on unexpected work or a provider mismatch. Remove the setting while paused before a downgrade.

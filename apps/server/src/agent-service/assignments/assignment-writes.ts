@@ -45,7 +45,7 @@ import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { readPeople } from "../../memory/people/read-people";
 import { parseCursor } from "../../memory/reads/changes";
 import { encode } from "../../memory/store/page-cursor";
-import { readySources } from "../../memory/units/sources";
+import { enabledSources } from "../../memory/units/sources";
 import type { MatterWatch } from "../../records/matter-event";
 import { matterWatchOf } from "../../records/matter-event";
 import type { OpenedBy } from "../../records/registered-agent";
@@ -226,13 +226,17 @@ const prepareMessageWait = ({ db, sources }: AgentService): void => {
     return;
   }
   const positions = parseCursor(readCursor(db, MESSAGE_RECEIVED) ?? undefined);
-  const apps = sources ?? readySources().filter(isWaitable);
+  const apps = sources ?? enabledSources().filter(isWaitable);
   const missing = apps.flatMap((source) => {
     if (!source.incoming || positions[source.name] !== undefined) {
       return [];
     }
     try {
-      return [[source.name, source.incoming().end] as const];
+      // An unavailable source has no trustworthy end. The poll can resume from
+      // its first row because it bounds content reads by the requested wait.
+      return [
+        [source.name, source.missing?.() ? 0 : source.incoming().end] as const,
+      ];
     } catch (error) {
       log("source.read", {
         ...errorOf(error),
@@ -240,7 +244,7 @@ const prepareMessageWait = ({ db, sources }: AgentService): void => {
         source: source.name,
         what: "events",
       });
-      return [];
+      return [[source.name, 0] as const];
     }
   });
   if (missing.length > 0) {
