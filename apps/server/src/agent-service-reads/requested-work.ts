@@ -103,6 +103,19 @@ export const listeningAssignments = (db: Database): AssignmentRow[] => {
   });
 };
 
+/** Registration and its original assignment are inserted together. Later handoffs never inherit that task. */
+export const isRegistrationAssignment = (
+  db: Database,
+  agent: string,
+  assignment?: string
+): boolean =>
+  assignment !== undefined &&
+  db
+    .query<{ id: string }, [string]>(
+      "select id from assignment where agent_id = ? order by rowid limit 1"
+    )
+    .get(agent)?.id === assignment;
+
 /** Admission for both the first selection and the recheck at claim, and for in-turn steering. */
 export const requestedWakeOf = (
   db: Database,
@@ -120,6 +133,7 @@ export const requestedWakeOf = (
     Date.parse(s.opened_at) >= cutoff &&
     (s.said !== null ||
       (s.matter_id === null &&
+        isRegistrationAssignment(db, s.agent_id, s.id) &&
         agentOf(db, s.agent_id)?.role === null &&
         Date.parse(agentOf(db, s.agent_id)?.created_at ?? "") >= cutoff)) &&
     !db

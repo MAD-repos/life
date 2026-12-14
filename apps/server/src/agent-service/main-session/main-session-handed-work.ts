@@ -39,25 +39,22 @@ const handoffOf = (
   turn: number | undefined,
   { place, to, words }: { place: string; to: string | undefined; words: string }
 ): { destination: string; ref: string } => {
-  const isSeparate =
-    requestedWorkSince() !== undefined &&
-    to === undefined &&
-    !agentOf(service.db, agent)?.role;
-  const ref = askLifeRefOf(service, turn, "tell_agent", {
-    agent,
-    to: isSeparate ? undefined : place,
-    words,
-  });
-  if (!isSeparate) {
-    return { destination: place, ref };
+  if (requestedWorkSince() !== undefined && !agentOf(service.db, agent)?.role) {
+    const ref = askLifeRefOf(service, turn, "tell_agent", { agent, words });
+    const prior = readLedgerAskById(entryId(ref, "ask", ""))?.after.to;
+    if (typeof prior === "string" && (to === undefined || prior === to)) {
+      return { destination: prior, ref };
+    }
+    if (to === undefined) {
+      return {
+        destination: openAssignment(service, agent, { openedBy: "owner" }),
+        ref,
+      };
+    }
   }
-  const prior = readLedgerAskById(entryId(ref, "ask", ""))?.after.to;
   return {
-    destination:
-      typeof prior === "string"
-        ? prior
-        : openAssignment(service, agent, { openedBy: "owner" }),
-    ref,
+    destination: place,
+    ref: askLifeRefOf(service, turn, "tell_agent", { agent, to: place, words }),
   };
 };
 

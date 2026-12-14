@@ -5,6 +5,7 @@ import {
 import { clock, MIN } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { log } from "../../core/log";
+import { requestedWorkSince } from "../../core/settings";
 import { MAIN_QUESTION } from "../../events/events";
 import type { AgentService } from "../store/agent-service-writes";
 import {
@@ -202,7 +203,9 @@ export function hasUnreadQuestion(db: AgentService["db"], s: { id: string }) {
   dropExpired(db);
   return !!db
     .query(
-      "select 1 from main_question where assignment_id = ? and read_at is null"
+      `select 1 from main_question
+       where assignment_id = ? and read_at is null
+       and julianday(asked_at) >= coalesce(julianday(?),0)`
     )
-    .get(s.id);
+    .get(s.id, requestedWorkSince() ?? "");
 }

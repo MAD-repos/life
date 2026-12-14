@@ -5,7 +5,7 @@ Updated: 2026-12-14
 Branch: t3/reassess-life-agent-structure
 Thread: 997af367-0b09-4340-affd-6058688c9f78
 Worktree: t3-894e8a9c-7882db71afb90fc9
-PRs: see the owning branch
+PRs: #3175
 
 Goal: Run explicit asks and their follow-ups without paying for a backlog or mixing unrelated work in one session. Keep memory, approval, existing commitments and scheduled waits intact.
 
@@ -28,6 +28,10 @@ D04 · Check existing open cards and commitments first. Exercise a copy of live 
 Plan review found that receipt time can replay old actions, existing workers own cards, and switching defaults leaves overrides. Keep those workers, suspend old listening before routing and dispatch. Keep poll cursors and the old records. On pre-existing assignments accept only newly authored requests and explicit answers/revisions by original action time, never inferred completion. A new explicit wait after requested work is the only way to hear external follow-ups again. Strip inherited standing filters at that boundary. Filter steering and disable background compaction. New untargeted handoffs get a distinct assignment with deduplication. Resume only an uncontaminated same-subject session. Check provider selection and move deadlines on dormant workers. Verify effective runtime, login, model and effort for all before admitting live work. Exercise guards on fake inputs and the local snapshot, without model calls on the snapshot.
 
 A1 independent recheck passed. A runtime move alone does not count as a requested wait.
+
+## Amendment A2
+
+The focused review found that suspended words could block completion, later assignments could inherit a newly registered worker’s task, and an explicit retry could duplicate a handoff. Apply the same action boundary to refusals. Keep a task-specific brief on its registration assignment only. Reuse the receipt for the returned destination. Tests exercise each path, including the refusal for a genuinely new question.
 
 ## Outcome
 

@@ -223,15 +223,23 @@ const HIS_OWN = [
  */
 export const isHoldingHisWords = (
   db: AgentService["db"],
-  s: { id: string },
+  s: AssignmentRow,
   turn?: { started_at: string }
-) =>
-  !!db
+) => {
+  const since = requestedWorkSince();
+  // Only words visible to this worker can hold its turn open. Rows held for a later period stay intact.
+  const visible =
+    since === undefined
+      ? ""
+      : JSON.stringify(requestedWakeOf(db, s).events.map((e) => e.rowid));
+  return !!db
     .query(
-      `select 1 from event where assignment_id = ?1 and name in (${HIS_WORDS.map((_, i) => `?${i + 3}`).join(", ")}) and consumed_at is null and dropped_at is null and (?2 is null or ${handedCountOf("event")} = 0)
-       union all select 1 from handed_work where assignment_id = ?1 and handed_at > coalesce(?2, (select max(started_at) from turn where assignment_id = ?1 and ended_at is not null and ${AGENT_SERVICE_RUN}), '')`
+      `select 1 from event where assignment_id = ?1 and name in (${HIS_WORDS.map((_, i) => `?${i + 5}`).join(", ")}) and consumed_at is null and dropped_at is null
+       and (?3 = '' or rowid in (select value from json_each(nullif(?3, '')))) and (?2 is null or ${handedCountOf("event")} = 0)
+       union all select 1 from handed_work where assignment_id = ?1 and (?4 = '' or julianday(handed_at) >= julianday(?4)) and handed_at > coalesce(?2, (select max(started_at) from turn where assignment_id = ?1 and ended_at is not null and ${AGENT_SERVICE_RUN}), '')`
     )
-    .get(s.id, turn?.started_at ?? null, ...HIS_WORDS);
+    .get(s.id, turn?.started_at ?? null, visible, since ?? "", ...HIS_WORDS);
+};
 
 /** The events that may wake an agent on a matter: all, or on one he holds (`control: "owner"`) his own alone (`HIS_OWN`); the rest stay queued until his hand-back. Pure. */
 export const wakingEventsOf = <E extends Pick<EventRow, "name">>(

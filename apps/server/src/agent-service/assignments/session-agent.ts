@@ -5,6 +5,7 @@ import {
   assignmentOf,
   modelOf,
 } from "../../agent-service-reads/agent-service-read";
+import { isRegistrationAssignment } from "../../agent-service-reads/requested-work";
 import type { AgentRole } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import { isOwnLife } from "../../core/platform";
@@ -121,10 +122,12 @@ export function sessionAgentFor(
 ): SessionAgent {
   const model = modelOf(a);
   const since = requestedWorkSince();
-  const isEarlierWorker =
+  const isOtherWork =
     since !== undefined &&
     !a.role &&
-    Date.parse(a.created_at) < Date.parse(since);
+    (Date.parse(a.created_at) < Date.parse(since) ||
+      !isRegistrationAssignment(db, a.id, start.assignmentId));
+  const profile = isOtherWork ? { ...a, brief: readWorkerBrief() } : a;
   const routeSpeed = sessionSpeedOf(db, a, start);
   const folder =
     a.role === "main"
@@ -144,10 +147,7 @@ export function sessionAgentFor(
     folder,
     id: a.id,
     inForce: readInForce(),
-    rules: rulesOf(
-      isEarlierWorker ? { ...a, brief: readWorkerBrief() } : a,
-      isOwnLife()
-    ),
-    title: `${AGENT_TITLE}${a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? (a.brief.trim().split("\n")[0] ?? "").slice(0, 60)}`,
+    rules: rulesOf(profile, isOwnLife()),
+    title: `${AGENT_TITLE}${a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? (profile.brief.trim().split("\n")[0] ?? "").slice(0, 60)}`,
   };
 }

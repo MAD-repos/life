@@ -17,9 +17,12 @@ import {
   writeSettings,
 } from "../../core/settings";
 import {
+  ASK_TOLD,
   OWNER_REQUEST_ANSWERED,
   OWNER_REQUEST_REVISION_ASKED,
+  REPLY_REACTED,
 } from "../../events/events";
+import { SUBMITS_OWNER_REQUEST } from "../../host/http/tools/shared-write";
 import { LEDGER } from "../../memory/store/memory-paths";
 import {
   settingDefinitionOf,
@@ -29,6 +32,7 @@ import {
   openAssignment,
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
+import { askAssignment } from "../main-session/main-questions";
 import { forwardOwnerAskToAgent } from "../main-session/main-session-handed-work";
 import { receiveSpokenAndForwardedOwnerAsks } from "../main-session/spoken-and-told-ask-intake";
 import {
@@ -41,9 +45,12 @@ import {
   advance,
   ahead,
   asgOf,
+  finishAssignmentViaTool,
   flush,
   on,
+  pastFirstRequest,
   setup,
+  withAgentTools,
 } from "../test-support/test-agent-service";
 import { pollMessages, readPeopleOnce } from "./agent-service-polls";
 import { steerRunningTurns } from "./steer-running-turns";
@@ -66,11 +73,27 @@ interface Fixture {
   assignment: string;
   t: TestService;
 }
+const queuePreviousWork = (
+  t: TestService,
+  agent: string,
+  assignment: string
+): void => {
+  t.queue(agent, "old");
+  t.queue(agent, "prior-reaction", REPLY_REACTED);
+  queue(t.agentService.db, ASK_TOLD, [
+    {
+      assignment,
+      eventId: "previous",
+      payload: { at: ahead(0), ask: "earlier" },
+    },
+  ]);
+  askAssignment(t.agentService, assignment, "Earlier question");
+};
 const restart = async (): Promise<Fixture> => {
   const t = setup();
   const agent = await t.waiting();
   const assignment = asgOf(t.agentService, agent);
-  t.queue(agent, "old");
+  queuePreviousWork(t, agent, assignment);
   const earlier = ahead(0);
   advance(2 * HOUR);
   enable();
@@ -112,15 +135,16 @@ const waitForReply = async (
   await flush();
 };
 
-const ask = ({
-  t,
-  agent,
-}: Fixture): ReturnType<typeof forwardOwnerAskToAgent> =>
+const ask = (
+  { t, agent }: Fixture,
+  to?: string
+): ReturnType<typeof forwardOwnerAskToAgent> =>
   forwardOwnerAskToAgent(
     t.agentService,
     agent,
     "Find an available hotel for my trip",
-    TURN
+    TURN,
+    to
   );
 const handOff = async (f: Fixture): Promise<string> => {
   saveSpokenAndForwardedOwnerAsksCursor(f.t.agentService.db, {
@@ -214,7 +238,9 @@ describe("requested-work-restart routing", () => {
     const f = await restart();
     const first = await handOff(f);
     expect(first).not.toBe(f.assignment);
-    expect(await ask(f)).toMatchObject({ assignment: first });
+    const result = await ask(f);
+    expect(result).toMatchObject({ assignment: first });
+    expect(await ask(f, first)).toStrictEqual(result);
     expect(openTurn(f.t.agentService.db, f.agent)?.assignment_id).toBe(first);
     expect(f.t.fake.said[1]?.rules).not.toContain("Test brief");
     expect(
@@ -257,5 +283,51 @@ describe("requested-work-restart routing", () => {
         { ...selected, effort: "low" },
       ].some(isRequestedRuntime)
     ).toBe(false);
+  });
+});
+
+describe("requested-work-restart completion", () => {
+  it("lets the worker finish a revision despite older questions and words", async () => {
+    const f = await restart();
+    await revise(f);
+    expect(f.t.eventRow(f.agent, "previous")?.handed).toBe(0);
+    await finishAssignmentViaTool(f.t.agentService, f.agent);
+    expect(
+      assignmentOf(f.t.agentService.db, f.assignment)?.closed_at
+    ).not.toBeNull();
+  });
+  it("lets the worker submit a card while the suspended request stays queued", async () => {
+    const f = await restart();
+    await revise(f);
+    const service = f.t.agentService;
+    const id = await withAgentTools(
+      service,
+      f.agent,
+      SUBMITS_OWNER_REQUEST,
+      {},
+      () => pastFirstRequest(service, on(service, f.agent))
+    );
+    expect(id).toStartWith("dec_");
+    expect(f.t.eventRow(f.agent, "previous")?.consumed_at).toBeNull();
+    expect(f.t.eventRow(f.agent, "prior-reaction")?.handed).toBe(0);
+  });
+  it("still refuses a finish for a new unread question", async () => {
+    const f = await restart();
+    await revise(f);
+    askAssignment(f.t.agentService, f.assignment, "New question");
+    await expect(
+      finishAssignmentViaTool(f.t.agentService, f.agent)
+    ).rejects.toThrow("read_assignment_question");
+  });
+  it("pins a new worker's task only to its original assignment", async () => {
+    const t = setup();
+    enable();
+    const agent = await t.waiting();
+    expect(t.fake.said[0]?.rules).toContain("Test brief");
+    const assignment = asgOf(t.agentService, agent);
+    const destination = await handOff({ t, agent, assignment });
+    expect(destination).not.toBe(assignment);
+    expect(openTurn(t.agentService.db, agent)?.assignment_id).toBe(destination);
+    expect(t.fake.said[1]?.rules).not.toContain("Test brief");
   });
 });
