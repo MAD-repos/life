@@ -475,3 +475,53 @@ private actor FirstDialFails {
     #expect(String(decoding: await stream.written, as: UTF8.self).hasSuffix("Content-Length: 5\r\n\r\nwords"))
     #expect(await stream.writes == 1)
 }
+
+/// Regression case `mac-link-secret-corrupted-recovery`: an unlocked Keychain holding a corrupted non-32-byte item
+/// recovers atomically via `save`, while a locked Keychain or lost first-launch race never overwrites.
+@Test internal func macLinkSecretRecoversFromCorruptedKeychainItem() {
+    let expectedLength: Int = 32
+    let fillByte: UInt8 = 0xAB
+    var stored: String? = "not-32-bytes"
+    var saveCount: Int = 0
+    let recovered: Data? = MacLinkSecret.read(
+        readRaw: { _ in stored },
+        add: { _, _ in false },
+        save: { value, _ in
+            saveCount += 1
+            stored = value
+            return true
+        }
+    )
+    #expect(saveCount == 1)
+    #expect(recovered?.count == expectedLength)
+    #expect(stored == recovered?.base64EncodedString())
+
+    // Locked Keychain (readRaw returns nil, add fails): never calls save, returns nil.
+    var lockedSaves: Int = 0
+    let locked: Data? = MacLinkSecret.read(
+        readRaw: { _ in nil },
+        add: { _, _ in false },
+        save: { _, _ in
+            lockedSaves += 1
+            return true
+        }
+    )
+    #expect(locked == nil && lockedSaves == 0)
+
+    // Lost first-launch race: readRaw initially nil, add returns false, second readRaw returns winner's secret.
+    let winner: Data = .init(repeating: fillByte, count: expectedLength)
+    var reads: Int = 0
+    var raceSaves: Int = 0
+    let raced: Data? = MacLinkSecret.read(
+        readRaw: { _ in
+            reads += 1
+            return reads == 1 ? nil : winner.base64EncodedString()
+        },
+        add: { _, _ in false },
+        save: { _, _ in
+            raceSaves += 1
+            return true
+        }
+    )
+    #expect(raced == winner && raceSaves == 0)
+}
