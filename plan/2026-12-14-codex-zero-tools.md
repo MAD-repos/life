@@ -52,3 +52,29 @@ D11. Run 49284498343 verified the pinned Windows executable, both negative contr
 The exact separate-install probe passed locally on macOS using a disposable npm prefix with Codex 0.177.3, an empty home and both models. The Windows result requires a manual dispatch after merge.
 
 D12. Run 49291129854 passed separate discovery, staging, both signed-out model probes and installation. Guard discovery failed. Codex rust-v0.177.3 hooks/src/engine/discovery.rs constructs the synthetic session path from C:\ on Windows and / elsewhere. Match the platform's exact path, preserving raw keys and the required pre-tool hash. Reject a foreign root. Verify both platforms with the existing real CLI probes and check Windows startup serialization. Keep the bundle if any check fails. Roll back by reverting this change, which leaves Windows agents blocked.
+
+D13. #3182 landed at 7d9c4f99d. Run 49311472070 verified both independent model probes, signed-out behavior, native guard discovery and startup configuration on Windows. Both publisher rejection controls and the installer passed. That installer still contains the pinned CLI.
+
+## Local installation cutover
+
+Branch: t3/use-verified-local-codex
+
+D14. Prepare M4 of plan/2026-12-12-local-codex.md in the worktree. Use the existing verified local resolver for all production launches, including quota, setup login and agent startup. Keep agent and private logins separate. Probe each memory and voice model before sensitive input. Preserve agent hooks, pending work, clear recovery guidance and the choice of provider. Test missing, rejected and incompatible installations. Test equivalents across the server and Swift, including the normal production defaults. No automatic installer or silent fallback.
+
+D15. Remove the bundled dependency and copies together with the default switch. Keep independent real CLI coverage by installing a test-only pinned CLI outside shipped resources. Prove the shipped installer omits Codex and separately installed Codex still works. Check absence in both package layouts, retain both negative controls, exercise installation without Codex, then discovery after installation. Revert the cutover together to restore bundled operation. Keep live services and releases untouched.
+
+D16. The manual Windows proof is read-only and unsigned. The existing Windows release job also builds without signing the installer. Mac release signing and notarization are separate, outside the authorized runner. Keep the D03 hold on landing until the evidence boundary is resolved. No publication, signing or live swap.
+
+## Windows candidate proof before activation
+
+Branch: t3/windows-codex-reuse
+
+D17. Supersede D03 and D16's circular package condition. Keep production bundled through this proof. In the manual runner only, pack a second isolated copy of the Windows app without the Codex resource, check the installed tree and compare life.exe before adding the separate CLI. Preserve the normal bundled package check. Verify the separate CLI with a cold cache while a staged app-server is running, inspect native access rules in a fresh local app data folder and run a synthetic command through that server. Check both owner and workspace sandbox modes. Never allow an absent vendor helper to silently broaden permissions. Stop before activating on missing evidence. After the actual switch repeat the installer check on published main. Signed Mac release certification stays a separate release step. No signing or publishing here.
+
+D18. Publish the Windows copy by creating a hard link from a fresh verified temporary copy on the same volume. Never delete or replace an occupied digest path. On collision require a regular non-link target and a matching digest after fresh publisher verification. Reject changed contents and redirected directories. Retain existing Mac behavior. Check Windows staging ownership and inheritance for the default private location, reject foreign grants or reparse points before use. Test a permissive fixture, unchanged cold reuse, tampering and concurrent use.
+
+D19. For the later consumer switch, keep Codex visible in setup when missing. Recheck on retry without restarting. Show install, publisher rejection, compatibility and sign-in recovery in setup and integration status from typed readiness. No unverified program may run even to check login. Preserve separate homes and agent privileges. Exercise Swift production login, summary and ModelRunner defaults with missing and verified local binaries. Never switch provider or lose pending work.
+
+D20. Give the candidate a distinct test-only Velopack package ID, output directory and installation root so neither installation can satisfy the other's assertions. Use the existing vpkArgs with a synthetic ID in the runner. Require clean absence before installation and scan the candidate's resources recursively afterward. This proves layout and CLI readiness separately. The candidate's compiled defaults still select bundled Codex, so it cannot certify the switched consumer until the subsequent PR.
+
+D21. An exit code alone is inconclusive. Require an in-workspace write, a denied outside write with no file created, and a successful owner-mode write to that same outside target. Reject approval interception and missing helpers. Check the staged path, file identity, digest and fresh successful verification while the first app-server still answers. Validate ACLs and reject reparse points on root, digest folder and executable on warm and cold paths. Require denial on an intentionally permissive fixture. These controls address the two review findings. The independent Mac command/exec smoke returned the expected marker in both modes and proved only command availability.

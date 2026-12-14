@@ -1,0 +1,144 @@
+import { link, lstat, rm } from "node:fs/promises";
+import { dirname } from "node:path";
+import { exec } from "../../core/proc";
+
+const WINDOWS_VERIFY_TIMEOUT_MS = 45_000;
+const WINDOWS_DRIVE_ROOT_RE = /^[A-Za-z]:\\/u;
+const TRAILING_BACKSLASH_RE = /\\+$/u;
+const DEFAULT_WINDOWS_ROOT = "C:\\Windows";
+
+type SignatureExec = (
+  cmd: string[],
+  opts?: { env?: Record<string, string>; timeout?: number }
+) => Promise<{
+  code: number;
+  stderr: string;
+  stdout: string;
+  timedOut?: boolean;
+}>;
+
+const windowsSystemRootOf = (
+  env: Record<string, string | undefined>
+): string => {
+  const raw = (
+    env.SystemRoot ??
+    env.SYSTEMROOT ??
+    env.windir ??
+    env.WINDIR ??
+    ""
+  ).replace(TRAILING_BACKSLASH_RE, "");
+  return WINDOWS_DRIVE_ROOT_RE.test(raw) ? raw : DEFAULT_WINDOWS_ROOT;
+};
+
+const windowsPowerShellPathOf = (
+  env: Record<string, string | undefined>
+): string =>
+  `${windowsSystemRootOf(env)}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`;
+
+const runWindowsCheck = async (
+  script: string,
+  stagedPath: string,
+  env: Record<string, string | undefined>,
+  runExec: SignatureExec
+): ReturnType<SignatureExec> => {
+  const sysRoot = windowsSystemRootOf(env);
+  const psPath = windowsPowerShellPathOf(env);
+  return await runExec(
+    [
+      psPath,
+      "-NoLogo",
+      "-NoProfile",
+      "-NonInteractive",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-EncodedCommand",
+      Buffer.from(script, "utf16le").toString("base64"),
+    ],
+    {
+      env: Object.fromEntries([
+        ["LIFE_VERIFY_PATH", stagedPath],
+        ["PATH", `${sysRoot}\\System32`],
+        ["SYSTEMROOT", sysRoot],
+        ["WINDIR", sysRoot],
+        [
+          "PSModulePath",
+          `${sysRoot}\\System32\\WindowsPowerShell\\v1.0\\Modules`,
+        ],
+      ]),
+      timeout: WINDOWS_VERIFY_TIMEOUT_MS,
+    }
+  );
+};
+
+// Check the actual NTFS objects, including inherited grants. No path enters the command text.
+const WINDOWS_STAGE_ACCESS = `
+$ErrorActionPreference = "Stop"
+$trusted = @([Security.Principal.WindowsIdentity]::GetCurrent().User.Value, "S-1-5-18", "S-1-5-32-544")
+foreach ($path in (ConvertFrom-Json -InputObject $env:LIFE_VERIFY_PATH)) {
+  $item = Get-Item -LiteralPath $path -Force
+  if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { exit 7 }
+  $acl = Get-Acl -LiteralPath $path
+  if ($trusted -notcontains $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value) { exit 8 }
+  $rules = @($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]))
+  if (!$rules.Count -or !$acl.AreAccessRulesCanonical) { exit 9 }
+  foreach ($rule in $rules) {
+    if ($rule.AccessControlType -eq "Allow" -and $trusted -notcontains $rule.IdentityReference.Value) { exit 10 }
+  }
+}
+[Console]::WriteLine("private")
+`;
+
+const requirePrivateStage = async (...paths: string[]): Promise<void> => {
+  const result = await runWindowsCheck(
+    WINDOWS_STAGE_ACCESS,
+    JSON.stringify(paths),
+    Bun.env,
+    exec
+  );
+  if (
+    result.timedOut ||
+    result.code !== 0 ||
+    result.stdout.trim() !== "private"
+  ) {
+    throw new Error(`Windows staging access check failed (${result.code})`);
+  }
+};
+
+const checkWindowsStage = async (
+  finalDir: string,
+  finalPath: string,
+  check = requirePrivateStage
+): Promise<void> => {
+  await check(dirname(finalDir), finalDir, finalPath);
+  if ((await lstat(finalPath)).nlink !== 1) {
+    throw new Error("Unexpected staged executable link");
+  }
+};
+
+const publishWindowsStage = async (
+  tmpPath: string,
+  finalDir: string,
+  finalPath: string,
+  check = requirePrivateStage
+): Promise<void> => {
+  await check(dirname(finalDir), finalDir, tmpPath);
+  try {
+    await link(tmpPath, finalPath);
+    await rm(tmpPath);
+  } catch (error) {
+    if (
+      !(error instanceof Error && "code" in error && error.code === "EEXIST")
+    ) {
+      throw error;
+    }
+  }
+  await checkWindowsStage(finalDir, finalPath, check);
+};
+
+export {
+  checkWindowsStage,
+  publishWindowsStage,
+  requirePrivateStage,
+  runWindowsCheck,
+  type SignatureExec,
+};

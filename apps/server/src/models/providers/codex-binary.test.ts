@@ -29,6 +29,8 @@ import {
   verifyOsPublisherSignature,
 } from "./codex-trust";
 
+import { publishWindowsStage } from "./codex-windows-stage";
+
 const PRIVATE_DIR_MODE = 0o700;
 const STAGED_EXEC_MODE = 0o500;
 const WORLD_WRITABLE_MODE = 0o757;
@@ -401,6 +403,35 @@ describe("codex-binary Windows discovery", (): void => {
         expect(candidates).toStrictEqual([native]);
       }
     );
+  });
+});
+
+describe("codex-stage-reuse", () => {
+  it("cold publication preserves the original executable and rechecks access", async () => {
+    await withTempDir("life-cold-stage-", async (root) => {
+      const dir = join(root, "digest");
+      await mkdir(dir);
+      const exe = join(dir, "codex.exe");
+      const tmp = join(root, "new.exe");
+      const checks: string[][] = [];
+      const check = (...paths: string[]): Promise<void> => {
+        checks.push(paths);
+        return Promise.resolve();
+      };
+      const publish = async (text: string): Promise<number> => {
+        await writeFile(tmp, text);
+        await publishWindowsStage(tmp, dir, exe, check);
+        return (await stat(exe)).ino;
+      };
+      expect(await publish("original")).toBe(await publish("changed"));
+      expect(await readFile(exe, "utf8")).toBe("original");
+      expect(checks).toStrictEqual([
+        [root, dir, tmp],
+        [root, dir, exe],
+        [root, dir, tmp],
+        [root, dir, exe],
+      ]);
+    });
   });
 });
 
