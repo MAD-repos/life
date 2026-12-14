@@ -76,6 +76,7 @@ const HeaderSchema = z.object({
 const MessageSchema = z.object({
   id: z.string(),
   internalDate: z.union([z.string(), z.number()]).optional(),
+  labelIds: z.array(z.string()).optional(),
   payload: z
     .object({
       headers: z.array(HeaderSchema).optional(),
@@ -162,7 +163,7 @@ function filesOf(parts: Part[] | undefined, id: string): SourceFile[] {
 /**
  * A message's row in the archive and its files; none for a message whose date Life can't read. `isExport` writes it as
  * an export row (an old mail a backfill copied, or one an account's first pass copied), which is no arrival.
- * `fromMe` is stored 0, the column being required: the read decides it from his own addresses.
+ * Store Gmail's SENT evidence in fromMe. The general memory read still computes authorship from addresses.
  */
 function archivedRowOf(
   account: string,
@@ -171,6 +172,10 @@ function archivedRowOf(
   isExport: boolean
 ): { files: GmailFilesRecord[]; message: GmailMessageRecord } | undefined {
   const m = got.message;
+  // The message can change between search and get. A draft is neither a send nor a stable archive entry.
+  if (m.labelIds?.includes("DRAFT")) {
+    return;
+  }
   const h = headersOf(m);
   const header = (name: string) => got.headers?.[name] ?? h.get(name);
   const subject = header("subject") ?? "";
@@ -192,7 +197,7 @@ function archivedRowOf(
       chat: m.threadId,
       chatName: subject,
       eventId,
-      fromMe: 0,
+      fromMe: m.labelIds?.includes("SENT") ? 1 : 0,
       id: normalizeMessageId(header("message_id")) || m.id,
       recipients: recipientsOf(header("to"), header("cc"), header("bcc")),
       seenAt,

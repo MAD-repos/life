@@ -1,4 +1,4 @@
-# One request for each proactive reply [IMPLEMENTING]
+# One request for each proactive reply [REVIEWING]
 
 Created: 2026-12-14
 Updated: 2026-12-14
@@ -92,8 +92,14 @@ The live case runner now checks the fabricated owner before calling a model. The
 
 On 14 December the owner requested a retry only when the simulator is free and prevention of repeated collisions. The second preflight identified an active visual check. We released only our own panel and requested a handoff. The iOS development instructions now require checking for a competing thread before installation and releasing the session and panel on completion or failure.
 
+## Amendment on 14 December · Unsent mail
+
+The owner requested a fix for a saved Gmail draft withdrawing an approval. Treat a matching sender and recipient as insufficient. Skip draft messages at copy time, require Gmail's Sent label for new archive evidence and require the Sent mailbox or label in Mail, excluding drafts even in All Mail. No changes to archive tables or existing rows. Test with synthetic mail that a save and edit leave the request open and a real sent copy withdraws it. Historical Gmail records without proof cannot establish a send on their own.
+
+Synthetic verification passed across 50 tests. The request version stayed unchanged through a save and edit, then a confirmed send withdrew the request at the sent time. A mailbox-only draft, All Mail without Sent, a conflicting draft label and Outbox did not count. No live mail, archive or request was touched.
+
 ## Next action
 
-The shared request and rollback paths now pass the server tests. A correction in a linked conversation also drops the draft from a warm chat page and list. Seventy-seven focused Swift tests and a Debug build passed. Live phone proof in both themes remains outstanding.
+The shared request and rollback paths now pass the server tests. A correction in a linked conversation also drops the draft from a warm chat page and list. Seventy-seven focused Swift tests and a Debug build passed. After the handoff, an isolated Debug app with a synthetic connector showed the same dinner reply and actions on Home and in Messaging in both themes. Skip from Messaging in light mode and Home in dark mode each produced one Skip answer and no send. The other view reflected each change after refresh. Edit and cancel restored the proposal. The first replay used an unrelated sent response after Skip. Repeating with the matching skipped request showed Done. The simulator was restored to light mode and released. This was a simulated connection. There was no live push or real account send.
 
-Complete the repository checks and review. Keep the switch off by default. Retiring the previous producer depends on measuring real worker coverage and cost, agreeing on the tradeoff and obtaining any required prompt approval.
+Complete repository checks and independent review. Linked matters and notifications have automated coverage only. Keep the switch off by default. Retiring the previous producer depends on measuring real worker coverage and cost, agreeing on the tradeoff and obtaining any required prompt approval.
