@@ -74,7 +74,8 @@ const runWindowsCheck = async (
 const WINDOWS_STAGE_ACCESS = `
 $ErrorActionPreference = "Stop"
 $trusted = @([Security.Principal.WindowsIdentity]::GetCurrent().User.Value, "S-1-5-18", "S-1-5-32-544")
-foreach ($path in (ConvertFrom-Json -InputObject $env:LIFE_VERIFY_PATH)) {
+foreach ($entry in $env:LIFE_VERIFY_PATH.Split(",")) {
+  $path = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String($entry))
   $attributes = [IO.File]::GetAttributes($path)
   if ($attributes -band [IO.FileAttributes]::ReparsePoint) { exit 7 }
   $sections = [Security.AccessControl.AccessControlSections]"Owner,Access"
@@ -96,7 +97,9 @@ foreach ($path in (ConvertFrom-Json -InputObject $env:LIFE_VERIFY_PATH)) {
 const requirePrivateStage = async (...paths: string[]): Promise<void> => {
   const result = await runWindowsCheck(
     WINDOWS_STAGE_ACCESS,
-    JSON.stringify(paths),
+    paths
+      .map((path) => Buffer.from(path, "utf16le").toString("base64"))
+      .join(","),
     Bun.env,
     exec
   );
