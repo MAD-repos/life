@@ -19,7 +19,9 @@ extension Helper {
         let started = Date.now
         let lease: URL?
         do {
-            lease = request.engine == .codex ? try CodexTrust.acquireVoiceLease() : nil
+            lease =
+                request.engine == .codex
+                ? try CodexTrust.acquireVoiceLease(root: ProcessInfo.processInfo.environment["VOICE_CODEX_ROOT"]) : nil
         } catch {
             answer(
                 .unrun(

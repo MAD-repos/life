@@ -42,7 +42,9 @@ const versions = (root: string): string => join(root, "versions");
 const readState = (root: string): Manifest | undefined =>
   manifest.safeParse(readJson(statePath(root))).data;
 const managedModelOf = (root = CODEX_COMPONENT_ROOT): string =>
-  readState(root)?.model ?? "gpt-6.1-sol";
+  readState(root)?.model ??
+  manifest.shape.model.safeParse(readJson(join(root, "removed.json"))).data ??
+  "gpt-6.1-sol";
 type AgentCheck = (candidate: string, previous?: string) => Promise<void>;
 let verifyAgent: AgentCheck = () =>
   Promise.reject(new Error("Codex agent verification unavailable."));
@@ -199,6 +201,7 @@ const clearDownloads = async (root: string): Promise<void> => {
 };
 interface InstallOptions {
   check?: typeof preflight;
+  confirm?: typeof readPublishedCodex;
   download?: (folder: string, version: string) => Promise<string>;
   idle?: typeof requireIdle;
   latest?: () => Promise<string>;
@@ -295,20 +298,45 @@ const checkCandidate = async (
   }
   return binary;
 };
+// Re-open through the same trust check a consumer uses. The switch gate still
+// excludes readers, so a failed publication has never opened a real login home.
+const confirmSelection = async (
+  { root, options, state, version, current }: Upgrade,
+  next: Manifest
+): Promise<void> => {
+  const confirm = options.confirm ?? readPublishedCodex;
+  writeJson(statePath(root), next);
+  try {
+    await confirm(versions(root), next.active.sha256);
+  } catch (error) {
+    if (state && current.ok) {
+      await confirm(versions(root), state.active.sha256);
+      writeJson(statePath(root), {
+        ...state,
+        blocked: version,
+        checkedAt: realTime(),
+      });
+    } else {
+      await rm(statePath(root), { force: true });
+    }
+    throw error;
+  }
+};
 const publishSelection = async (
-  { root, state, options, current, version }: Upgrade,
+  upgrade: Upgrade,
   binary: StagedCodexBinary
 ): Promise<string> => {
+  const { root, state, options, current, version } = upgrade;
   if (state) {
     await (options.idle ?? requireIdle)(root);
   }
   const next: Manifest = {
     active: { version, sha256: binary.identity.sha256 },
     checkedAt: realTime(),
-    model: state?.model,
+    model: managedModelOf(root),
     previous: current.ok ? state?.active : state?.previous,
   };
-  await whileCodexIsIdle(root, () => writeJson(statePath(root), next));
+  await whileCodexIsIdle(root, () => confirmSelection(upgrade, next));
   await Promise.all([
     prune(versions(root), next),
     prune(join(root, "voice"), next),
@@ -341,7 +369,7 @@ const removeManagedCodex = async (root = CODEX_COMPONENT_ROOT): Promise<void> =>
   await locked(root, async () => {
     await requireIdle(root);
     await whileCodexIsIdle(root, async () => {
-      writeJson(join(root, "removed.json"), true);
+      writeJson(join(root, "removed.json"), managedModelOf(root));
       await rm(statePath(root), { force: true });
     });
     await clearDownloads(root);

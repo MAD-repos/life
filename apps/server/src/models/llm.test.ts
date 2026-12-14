@@ -410,6 +410,19 @@ const fakeCatalog = (): {
   stdout: new Response('{"models":[{"slug":"m","base_instructions":""}]}').body,
 });
 
+const fixtureReply = {
+  is_error: false,
+  result: '{"ok": true}',
+  total_cost_usd: 1.5,
+  type: "result",
+};
+const writeFixtureReply = (argv: string[]): void => {
+  const reply = argv.at(argv.indexOf("-o") + 1);
+  if (argv.includes("-o") && reply !== undefined) {
+    writeFileSync(reply, fixtureReply.result);
+  }
+};
+
 /** One claude call then one codex call, each CLI faked where it is spawned, with secrets in the environment. */
 async function spawnBoth() {
   const fakeCodex = spyOn(codexProvider, "ask").mockImplementation((call) =>
@@ -429,22 +442,12 @@ async function spawnBoth() {
       empty: readdirSync(o.cwd).length === 0,
       env: o.env,
     });
-    // Codex writes its reply to `-o`, claude streams events with the result last.
-    if (argv.includes("-o")) {
-      writeFileSync(argv[argv.indexOf("-o") + 1] as string, '{"ok": true}');
-    }
-    const result = {
-      is_error: false,
-      result: '{"ok": true}',
-      // A notional figure on a subscription, never logged as money.
-      total_cost_usd: 1.5,
-      type: "result",
-    };
+    writeFixtureReply(argv);
     return {
       exited: Promise.resolve(0),
       signalCode: null,
       stderr: new Response("").body,
-      stdout: Response.json(result).body,
+      stdout: Response.json(fixtureReply).body,
     };
   }) as unknown as typeof Bun.spawn);
   // Codex's own login, wherever its home is.

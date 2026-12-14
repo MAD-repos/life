@@ -143,13 +143,15 @@ const fixture = async (
     mtimeMs: 4,
     size: 5,
   };
+  const binary = { identity, sourcePath: "fixture", stagedPath: path };
   const options: Options = {
+    confirm: async () => binary,
     root,
     latest: async () => version,
     download: async () => "fixture",
     stage: async () => ({
       ok: true as const,
-      binary: { identity, sourcePath: "fixture", stagedPath: path },
+      binary,
     }),
     check: () => Promise.resolve(),
     idle: () => Promise.resolve(),

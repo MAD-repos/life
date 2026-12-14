@@ -229,13 +229,10 @@ extension CodexTrust {
             verifySignature: verifySignature
         )
     }
-}
 
-extension CodexTrust {
     /// Publish the same PID record Life checks before switching or removing a version.
     /// If a writer already has the gate, do not resolve an executable from a changing selection.
-    static func acquireVoiceLease(root: String? = ProcessInfo.processInfo.environment["VOICE_CODEX_ROOT"]) throws -> URL
-    {
+    internal static func acquireVoiceLease(root: String?) throws -> URL {
         guard case let .success(path) = resolveManagedRoot(root) else { throw CocoaError(.fileNoSuchFile) }
         let folder: URL = .init(filePath: path)
         let lease: URL = folder.appending(path: "use-\(UUID().uuidString).lock")
