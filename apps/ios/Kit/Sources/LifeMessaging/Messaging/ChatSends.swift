@@ -2,13 +2,14 @@ import LifeWire
 import Foundation
 import Observation
 
-/// Messaging submits the owner's message, answers an existing request or edits a draft and answers the returned copy.
+/// A typed message, a draft edit or an answer to an existing request.
 public enum ChatAnswer: Sendable, Equatable {
-    case typed(OwnerComposedMessage)
     case card(AnswerRequest)
-    /// An answer that sends nothing ("Don't send", "Later"): only checks Life's reach (P6).
-    case sendsNothing(AnswerRequest)
+    case editOnly(DraftEditSubmission)
     case editThenSend(DraftEditSubmission, option: String)
+    /// Needs Life, even if the recipient network is down.
+    case sendsNothing(AnswerRequest)
+    case typed(OwnerComposedMessage)
 }
 
 /// How a Messaging answer ended. Out of reach restores words to the composer; never queued (D18).
@@ -68,7 +69,7 @@ public final class ChatSends {
     /// Confirmed sends are reloadable from Life; unfinished or uncertain work pins its composer.
     public var hasUnfinishedWork: Bool {
         outgoing.contains { if case .sent = $0.phase { false } else { true } }
-            || edits.values.contains { !$0.isSent }
+            || edits.values.contains { !$0.isSent } || answeringDraft != nil
     }
     /// His Sends on this page, in order.
     public private(set) var outgoing: [Outgoing] = []
@@ -86,6 +87,8 @@ public final class ChatSends {
     public private(set) var redrafting: String?
     /// A typed card lapses 1 h after its ask (`onSilence: drop`).
     public static let lapse: TimeInterval = 3600
+    /// Fence double taps before the shared action starts.
+    public private(set) var answeringDraft: String?
     private let answerSend: AnswerSend
     private let now: @Sendable () -> Date
     private let newest: @MainActor (ChatRef) -> MessageRef?
@@ -116,8 +119,7 @@ public final class ChatSends {
         await go(one.id)
     }
 
-    /// Try again on a Send that did not go: a new answer on its card (a stopped run's, on its remainder), never
-    /// automatic.
+    /// Retry only on his tap, using the remainder after a partial send.
     public func tryAgain(_ id: UUID) async {
         guard let one = outgoing.first(where: { $0.id == id }), case .ended(let failure) = one.phase,
             failure.canTryAgain, !isGoing
@@ -125,9 +127,11 @@ public final class ChatSends {
         await go(id, after: failure)
     }
 
-    /// Send the agent draft or the edited copy. If someone wrote meanwhile, show who and wait for redrafting.
-    /// Restore edited words as a new owner message and release the matter to Life (§10.5).
+    /// Fence double taps. If the chat moved, restore his edits and release the matter.
     public func answerDraft(_ answer: ChatAnswer, ref: String) async -> ChatAnswerEnd {
+        guard answeringDraft != ref else { return .answered(ref: ref, .anotherAnswerRunning) }
+        answeringDraft = ref
+        defer { if answeringDraft == ref { answeringDraft = nil } }
         (refusal, movedBy, redrafting) = (nil, nil, nil)
         if case .editThenSend(let submission, _) = answer {
             activeDraft = ActiveDraftSend(originalRef: ref, activeRef: ref, words: submission.words)
@@ -250,8 +254,7 @@ public final class ChatSends {
                 movedBy = wrote.by
                 giveBackAll(from: at)
             } else {
-                // Not sent, or ended unconfirmed (no failure, never `sent`): it ends here either way, so it never
-                // blocks the page's next Send.
+                // An unconfirmed send releases held messages back to the composer.
                 let failure =
                     if case .failed(let failure, _) = state { failure } else {
                         ActionFailure(reason: "It wasn’t confirmed", retry: .no, mayHaveHappened: true)
@@ -277,6 +280,6 @@ extension ActionFailure {
 }
 
 extension OwnerComposedMessage {
-    /// A typed card's one outgoing option (`typedRequestOf`).
+    /// The outgoing option on an owner-composed request.
     public static let send = "send"
 }

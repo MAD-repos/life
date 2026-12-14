@@ -6,14 +6,12 @@ import SwiftUI
 /// A chat page's foot (§10.5): his Sends standing in for their messages until the page shows them, and Life's open
 /// draft for the chat, dashed. A Send held behind the one going is drawn at 60%; the one going turns solid bubble by
 /// bubble as each goes (its `notifications/progress`, never a timer); one that did not go stays in place, Not sent with
-/// its reason and Try again, or May have gone with its app. The draft draws every option of its card and "See card";
-/// a tap on its bubbles opens them in the field to change.
+/// its reason and Try again, or May have gone with its app. The draft draws its normal options, Edit, Later and
+/// "See card"; a tap on its bubbles or Edit opens them in the field to change.
 struct ChatPageSends: View {
     let target: ChatPageTarget
     let chat: ChatPageChat
     @Environment(LifeStore.self) private var life
-    @Environment(OutsideThreadDoor.self) private var door
-
     private var page: ChatPageStore { life.messaging.page(target) }
     private var sends: ChatSends { life.messaging.sends(target) }
 
@@ -21,7 +19,14 @@ struct ChatPageSends: View {
         VStack(spacing: Metrics.Spacing.xs) {
             ForEach(sends.outgoing) { one in outgoing(one).transition(.opacity) }
             if let draft = page.read.value?.draft, life.cards.draftEdit(in: target)?.ref != draft.requestForOwner {
-                agentDraft(draft).id(draft.requestForOwner).transition(.identity)
+                if let active = sends.activeDraft, active.originalRef == draft.requestForOwner {
+                    sentDraft(draft, active: active)
+                } else {
+                    ChatAgentDraft(target: target, chat: chat, draft: draft) {
+                        sentDraft(draft, active: nil)
+                    }
+                    .id(draft.requestForOwner).transition(.identity)
+                }
             }
         }
         .padding(.top, Metrics.Spacing.s)
@@ -32,6 +37,13 @@ struct ChatPageSends: View {
         }
         // An edited message's words landed: his edit stands in for them no more.
         .onChange(of: editedTexts, initial: true) { _, texts in sends.shown(texts: texts) }
+    }
+
+    /// Its progress in words while it goes: "Sending 2 of 3…", on Life's progress, never a timer.
+    private static func sending(_ delivery: DraftDelivery, of count: Int) -> String {
+        guard count > 1 else { return UICopy.sending }
+        let handed: Int = if case .handed(let bubbles) = delivery { bubbles } else { 0 }
+        return "Sending \(min(handed + 1, count)) of \(count)…"
     }
 
     /// The words the page shows on each message he is editing.
@@ -45,7 +57,7 @@ struct ChatPageSends: View {
 
     @ViewBuilder private func outgoing(_ one: ChatSends.Outgoing) -> some View {
         let words = one.card.words
-        let look = ChatLook.of(one.card.draft.channel)
+        let look: ChatLook = .of(one.card.draft.channel)
         switch one.phase {
         case .held:
             bubbles(words, look: look, landing: one, pending: words.map { _ in true })
@@ -132,111 +144,6 @@ struct ChatPageSends: View {
         }
     }
 
-    // MARK: Life's draft
-
-    /// The open agent card for this chat, dashed in the draft look: a tap on it opens its bubbles in the field to change;
-    /// every option of the card under it, then "See card". Shimmering while Life redrafts after the thread moved. Once
-    /// he sends it here: his sent bubbles, each with its clock until it went, "Sending 1 of 3…" in the options' place,
-    /// then "✓ Sent" a moment; refused, Life's reason stays under it with the options back.
-    private func agentDraft(_ draft: LifeWire.ChatPage.Draft) -> some View {
-        let look = ChatLook.of(target.chatRef?.source ?? chat.sendVia?.first?.source)
-        let active: ChatSends.ActiveDraftSend? =
-            sends.activeDraft?.originalRef == draft.requestForOwner ? sends.activeDraft : nil
-        let shownWords: [String] = active?.words ?? draft.bubbles
-        let trackedRef: String = active?.activeRef ?? draft.requestForOwner
-        let answer: ActionState<ActionProof> = life.state(of: .answer(ref: trackedRef))
-        let isRedrafting: Bool = sends.redrafting == draft.requestForOwner || Self.isWroteSince(answer)
-        let delivery = DraftDelivery(answer)
-        let confirmed: Int = Self.confirmedCount(of: answer, total: shownWords.count)
-        let isGoing: Bool = active != nil || Self.isActive(answer)
-        // Pick P6: a network down mutes only Send; Life out of reach mutes every answer.
-        let canSend =
-            (target.chatRef ?? chat.sendVia?.first).map { life.messaging.canSend(in: target, through: $0.source) }
-            == true
-        // One "Not sent:" line: an answer's failure already says it; a remainder's stop (`notSent`) is its reason alone.
-        let failure: String? =
-            if case .failed(let failure, _) = answer { failure.reason } else { draft.notSent.map { "Not sent: \($0)" } }
-        return VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
-            if isGoing {
-                VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
-                    bubbles(
-                        shownWords, look: look, landing: nil,
-                        pending: shownWords.indices.map { $0 >= confirmed },
-                        mentions: active == nil ? draft.mentions : [])
-                    if delivery == .sent {
-                        SentMark().transition(.opacity)
-                    } else if answer.isRunning || active != nil {
-                        Text(Self.sending(delivery, of: shownWords.count)).font(.meta).foregroundStyle(Palette.muted)
-                            .contentTransition(.numericText())
-                    }
-                }
-            } else {
-                // The card as one block: answered or replaced, it swaps cleanly without overlapping text.
-                VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
-                    Text(isRedrafting ? "Life is redrafting…" : "Life drafted this").font(.meta)
-                        .foregroundStyle(Palette.muted)
-                    Button {
-                        guard draft.canHandEdit else { return }
-                        life.cards.beginDraftEdit(
-                            .init(
-                                ref: draft.requestForOwner, title: chat.name, matter: draft.matter,
-                                kind: .byHand(original: draft.bubbles), cardVersion: draft.cardVersion),
-                            in: target)
-                    } label: {
-                        VStack(alignment: .trailing, spacing: Metrics.Spacing.compact) {
-                            ForEach(draft.bubbles.indices, id: \.self) { i in
-                                let bubbleText: Text =
-                                    i == 0
-                                    ? look.mentionText(
-                                        RequestForOwner.Draft.TextRun.runs(
-                                            in: draft.bubbles[i], mentions: draft.mentions),
-                                        tone: .washed)
-                                    : Text(draft.bubbles[i])
-                                MessageBubble(
-                                    tone: .washed, look: look, isLastOfRun: i == draft.bubbles.count - 1, isDashed: true
-                                ) {
-                                    VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
-                                        if isRedrafting {
-                                            ShimmerText(text: bubbleText)
-                                        } else {
-                                            bubbleText
-                                        }
-                                        if let his = draft.translations, his.indices.contains(i) {
-                                            Text(his[i]).font(.meta).foregroundStyle(
-                                                Palette.fg.opacity(Metrics.Opacity.notSent))
-                                        }
-                                    }
-                                }
-                                .font(.line)
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(isRedrafting)
-                    .accessibilityHint("Change it before it goes")
-                    if let failure { Text(failure).font(.meta).foregroundStyle(Palette.flag) }
-                    if !isRedrafting {
-                        options(of: draft, canSend: canSend, isMuted: false)
-                            .padding(.top, Metrics.Spacing.xs)
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .trailing)
-    }
-
-    private static func isActive(_ answer: ActionState<ActionProof>) -> Bool {
-        switch answer {
-        case .running, .succeeded: true
-        default: false
-        }
-    }
-
-    private static func isWroteSince(_ answer: ActionState<ActionProof>) -> Bool {
-        if case .failed(let failure, _) = answer { return failure.wrote != nil && failure.stopped == nil }
-        return false
-    }
-
     /// How many bubbles of `state` are actually confirmed sent (never merely `handed`, which must not draw a tick).
     private static func confirmedCount(of state: ActionState<ActionProof>, total: Int) -> Int {
         switch state {
@@ -257,38 +164,26 @@ struct ChatPageSends: View {
         }
     }
 
-    /// Its progress in words while it goes: "Sending 2 of 3…", on Life's progress, never a timer.
-    private static func sending(_ delivery: DraftDelivery, of count: Int) -> String {
-        guard count > 1 else { return UICopy.sending }
-        let handed = if case .handed(let bubbles) = delivery { bubbles } else { 0 }
-        return "Sending \(min(handed + 1, count)) of \(count)…"
-    }
-
-    /// Every option of its card, from the page's own draft (no `read_life_conversation` needed), the one that sends filled, then
-    /// "See card". Only the one that sends waits on the chat's network (`canSend`); the others on Life alone.
-    private func options(of draft: LifeWire.ChatPage.Draft, canSend: Bool, isMuted: Bool) -> some View {
-        EditChips(edits: []) {
-            ForEach(draft.options ?? [], id: \.id) { option in
-                let isOutgoing = option.outgoing == true
-                let request = AnswerRequest(
-                    ref: draft.requestForOwner, options: [option.id], cardVersion: draft.cardVersion)
-                QuietChip(option.label, isMuted: !isOutgoing, isPrimary: isOutgoing) {
-                    Task {
-                        _ = await sends.answerDraft(
-                            isOutgoing ? .card(request) : .sendsNothing(request), ref: draft.requestForOwner)
-                    }
-                }
-                .fixedSize()
-                .disabled(
-                    isMuted || (isOutgoing ? !canSend : life.isOutOfReach)
-                        || life.state(of: .answer(ref: draft.requestForOwner)).isRunning)
+    private func sentDraft(_ draft: LifeWire.ChatPage.Draft, active: ChatSends.ActiveDraftSend?) -> some View {
+        let look: ChatLook = .of(target.chatRef?.source ?? chat.sendVia?.first?.source)
+        let words: [String] = active?.words ?? draft.bubbles
+        let answer: ActionState<ActionProof> = life.state(of: .answer(ref: active?.activeRef ?? draft.requestForOwner))
+        let delivery = DraftDelivery(answer)
+        let confirmed: Int = Self.confirmedCount(of: answer, total: words.count)
+        return VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
+            bubbles(
+                words, look: look, landing: nil,
+                pending: words.indices.map { $0 >= confirmed },
+                mentions: active == nil ? draft.mentions : [])
+            if delivery == .sent {
+                SentMark().transition(.opacity)
+            } else if answer.isRunning || active != nil {
+                Text(Self.sending(delivery, of: words.count)).font(.meta).foregroundStyle(Palette.muted)
+                    .contentTransition(.numericText())
             }
-            QuietChip("See card", isMuted: true) {
-                door.open(.ask(.ref(draft.requestForOwner, origin: nil, client: nil)))
-            }
-            .fixedSize()
         }
     }
+
 }
 
 /// "✓ Sent" under a draft that went from here, in Life's calm `ok`, fading after a moment (Sending… → ✓ Sent → settled).

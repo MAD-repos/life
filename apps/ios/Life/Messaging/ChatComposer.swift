@@ -81,6 +81,16 @@ struct ChatComposer: View {
     }
 
     private var canSend: Bool { into.map { life.messaging.canSend(in: target, through: $0.source) } ?? false }
+    private var draftRevision: String? { page.read.value?.draft.map { "\($0.requestForOwner):\($0.cardVersion)" } }
+    private var activeDraftSendOption: String? {
+        guard let edit = draftEdit else { return nil }
+        return page.read.value?.draft.flatMap { $0.requestForOwner == edit.ref ? $0.composerSendOption : nil }
+    }
+    private var isDraftEditSendReady: Bool {
+        guard let submission = life.cards.captureDraftEditSubmission(in: target) else { return false }
+        let reachable: Bool = activeDraftSendOption != nil ? canSend : !life.isOutOfReach
+        return reachable && submission.isComplete && sends.answeringDraft != submission.edit.ref
+    }
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.s) {
@@ -121,7 +131,31 @@ struct ChatComposer: View {
         // Nothing waits on reach: held Sends go back to the field, never asked later on their own.
         .onChange(of: canSend) { _, can in if !can { sends.stopHolding() } }
         .onChange(of: scenePhase) { _, phase in if phase == .background { typing?.stop() } }
-        .onChange(of: page.read.value?.draft?.requestForOwner) { sends.redrafted() }
+        .onChange(of: draftEdit) { old, edit in
+            if edit != nil {
+                isFocused = true
+            } else if old != nil {
+                isFocused = false
+            }
+        }
+        .onChange(of: draftRevision) {
+            sends.redrafted()
+            guard page.read.value != nil,
+                let submission = life.cards.captureDraftEditSubmission(in: target),
+                sends.answeringDraft != submission.edit.ref
+            else { return }
+            let current: LifeWire.ChatPage.Draft? = page.read.value?.draft
+            let matches: Bool =
+                current?.requestForOwner == submission.edit.ref
+                && current?.cardVersion == submission.edit.cardVersion
+            guard !matches else { return }
+            life.cards.cancelDraftEdit(in: target)
+            if submission.hasHandEditChanges {
+                life.composers[target].giveBack(
+                    [ReturnedSend(bubbles: submission.words.map { ComposerBubble(words: $0) })],
+                    file: AskAttachment.init(returned:))
+            }
+        }
         .onChange(of: page.suggestions) { if page.suggestions?.state == .ready { sends.redrafted() } }
         .onDisappear {
             typing?.stop()
@@ -154,18 +188,15 @@ struct ChatComposer: View {
         }
     }
 
-    /// Life's suggestions while they still answer the chat's newest message, and nothing of his is on its way (a Send
-    /// here, or Life's draft he just sent): never a chip repeating what just went.
+    /// Life's suggestions while they still answer the chat's newest message, no agent draft is open on the page,
+    /// and nothing of his is on its way: never expose two proposals or repeat what just went.
     private var readySuggestions: QuickSuggestions? {
         let newest = page.messages.last
-        let isDraftGoing =
-            switch (page.read.value?.draft.map { life.state(of: .answer(ref: $0.requestForOwner)) }) {
-            case .running, .succeeded: true
-            default: false
-            }
         guard let suggestions = page.suggestions,
-            suggestions.isShown(newest: newest?.id, isMine: newest?.fromMe == true),
-            sends.outgoing.isEmpty, !isDraftGoing
+            suggestions.isShown(
+                newest: newest?.id, isMine: newest?.fromMe == true,
+                hasAgentDraft: page.read.value?.draft != nil),
+            sends.outgoing.isEmpty
         else { return nil }
         return suggestions
     }
@@ -241,7 +272,7 @@ struct ChatComposer: View {
                 life.cards.cancelDraftEdit(in: target)
             },
             messageTarget: messageTarget, cancelMessageTarget: cancelMessageTarget,
-            isSendReady: canSend && (draftEdit != nil || card != nil)
+            isSendReady: draftEdit != nil ? isDraftEditSendReady : (canSend && card != nil)
         )
         .sendFlightSource(flight ?? SendFlight())
         .accessibilityIdentifier(AID.chatComposer)
@@ -327,15 +358,31 @@ struct ChatComposer: View {
     }
 
     /// An agent's draft he opened here: as drafted, its card answered; changed, one edit then Send on the copy it
-    /// returned (blocked by a new message, `ChatSends.answerDraft` gives what he changed back as his own draft).
+    /// returned (or edit-only when the draft has no outgoing option). If a new message or stale version blocks it,
+    /// keep his edited words as his own draft and release any held matter.
     private func sendDraft(_ submission: DraftEditSubmission) {
         guard submission.isComplete else { return }
         let ref = submission.edit.ref
-        let option =
-            page.read.value?.draft.flatMap { $0.requestForOwner == ref ? $0.sendOption : nil }
-            ?? OwnerComposedMessage.send
-        let isChanged =
-            if case .byHand(let original) = submission.edit.kind { original != submission.words } else { true }
+        let sendOption: String? = page.read.value?.draft.flatMap { draft in
+            draft.requestForOwner == ref ? draft.composerSendOption : nil
+        }
+        let isChanged: Bool = submission.hasHandEditChanges
+        guard let option = sendOption else {
+            if !isChanged {
+                life.cards.cancelDraftEdit(in: target)
+                return
+            }
+            Task {
+                let end: ChatAnswerEnd = await sends.answerDraft(.editOnly(submission), ref: ref)
+                if case .notAsked = end, life.cards.draftEdit(in: target) == nil {
+                    life.composers[target].giveBack(
+                        [ReturnedSend(bubbles: submission.words.map { ComposerBubble(words: $0) })],
+                        file: AskAttachment.init(returned:))
+                    if let matter = submission.edit.matter { await life.cards.handBackMatter(matter) }
+                }
+            }
+            return
+        }
         if !isChanged { life.cards.cancelDraftEdit(in: target) }
         Task {
             let end = await sends.answerDraft(
@@ -347,6 +394,11 @@ struct ChatComposer: View {
             if end == .outOfReach, !isChanged {
                 // Nothing went: his draft opens here again, as it was.
                 life.cards.beginDraftEdit(submission.edit, in: target)
+            } else if case .notAsked = end, isChanged, life.cards.draftEdit(in: target) == nil {
+                life.composers[target].giveBack(
+                    [ReturnedSend(bubbles: submission.words.map { ComposerBubble(words: $0) })],
+                    file: AskAttachment.init(returned:))
+                if let matter = submission.edit.matter { await life.cards.handBackMatter(matter) }
             }
         }
     }

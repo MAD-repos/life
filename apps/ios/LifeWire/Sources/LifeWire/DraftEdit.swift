@@ -12,6 +12,15 @@ public struct DraftEditSubmission: Sendable, Equatable {
     public var isComplete: Bool {
         words.allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
+
+    public var trimmedWords: [String] {
+        words.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+
+    public var hasHandEditChanges: Bool {
+        guard case .byHand(let original) = edit.kind else { return true }
+        return trimmedWords != original
+    }
 }
 
 public struct DraftEdit: Equatable, Sendable {
