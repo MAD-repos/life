@@ -27,8 +27,8 @@ import {
   syncEpisodesInDb,
   syncObservationsInDb,
   syncUnitsInDb,
-  syncUnlessBusy,
   withMemoryStore,
+  withMemoryStoreRead,
 } from "./memory-store";
 
 /** What the indexed readers need of the people fold: his corrections and how shown observations read today
@@ -79,7 +79,7 @@ export function readEpisodeLineById(
   }, indexPath);
 }
 
-/** Episodes by explicit `ids`, id-closed, `episodesNow`; a held index waited `busyMs` at most (`syncUnlessBusy`). */
+/** Episodes by explicit `ids`, id-closed, `episodesNow`; `busyMs === 0` reads read-only, else waits `busyMs` at most (`withMemoryStoreRead`). */
 export function readEpisodesByIds(
   ids: readonly string[],
   corrections: Correction[],
@@ -89,35 +89,35 @@ export function readEpisodesByIds(
   if (ids.length === 0) {
     return [];
   }
-  return withMemoryStore(
-    (db) => {
-      syncUnlessBusy(() => syncEpisodesInDb(db));
-      return episodesInDayOrder(episodeLinesForIds(db, ids), corrections);
-    },
-    indexPath,
-    busyMs
+  return withMemoryStoreRead(
+    (db) => episodesInDayOrder(episodeLinesForIds(db, ids), corrections),
+    { busyMs, path: indexPath, sync: syncEpisodesInDb }
   );
 }
 
-/** Episodes as they stand now overlapping calendar day range `[range.from, range.to]` (required), with full id-closure. */
+/** Episodes as they stand now overlapping calendar day range `[range.from, range.to]` (required), with full id-closure; falls back to last synced rows on a busy index (`withMemoryStoreRead`). */
 export function readEpisodesOverlapping(
   range: { from: string; to: string },
   corrections: Correction[],
-  indexPath = INDEX_PATH
+  indexPath = INDEX_PATH,
+  busyMs = 10_000
 ): Episode[] {
-  return withMemoryStore((db) => {
-    syncEpisodesInDb(db);
-    const ids = idsOf(
-      db,
-      "select id from episode_lines where end_day >= ? and start_day <= ?",
-      range.from,
-      range.to
-    );
-    // A line overlaps; the episode's latest version may have moved out of the range.
-    return episodesInDayOrder(episodeLinesForIds(db, ids), corrections).filter(
-      inDays(range)
-    );
-  }, indexPath);
+  return withMemoryStoreRead(
+    (db) => {
+      const ids = idsOf(
+        db,
+        "select id from episode_lines where end_day >= ? and start_day <= ?",
+        range.from,
+        range.to
+      );
+      // A line overlaps; the episode's latest version may have moved out of the range.
+      return episodesInDayOrder(
+        episodeLinesForIds(db, ids),
+        corrections
+      ).filter(inDays(range));
+    },
+    { busyMs, path: indexPath, sync: syncEpisodesInDb }
+  );
 }
 
 /** Raw episode lines for `episodes.ts` (days in `[from, to]` plus any `extraIds` referenced by `wrong` corrections), id-closed. */
