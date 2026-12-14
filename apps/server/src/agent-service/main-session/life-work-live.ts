@@ -10,7 +10,7 @@ import type { AgentService } from "../store/agent-service-writes";
 import { runAgentServiceTransaction } from "../store/agent-service-writes";
 import { markLifeWorkFollowTold } from "../store/thread-writes";
 import { readLifeWork } from "../t3/life-work";
-import { readT3Completion } from "../t3/t3-seat";
+import { readT3FinalReplies } from "../t3/t3-seat";
 import { checkedTextOf } from "./main-session-lines";
 import { blankDeletedThreadEntries } from "./thread-deletions";
 import { followEntry, screenOf } from "./thread-entries";
@@ -28,7 +28,7 @@ export const lifeWorkReportOf = (
   choice: number
 ): { entry: number; brief: string } => {
   blankDeletedThreadEntries(db);
-  const row = db
+  const rows = db
     .query<
       {
         id: number;
@@ -38,30 +38,34 @@ export const lifeWorkReportOf = (
       },
       [number]
     >(
-      `select id, answer, words, screen from thread_entry
-       where id = (select max(id) from thread_entry where id < ?)
-         and deleted_at is null and follows is null`
+      `with previous as (select id, turn_id, follows, deleted_at from thread_entry
+         where id < ? order by id desc limit 1)
+       select e.id, e.answer, e.words, e.screen from previous p
+       join thread_entry e on e.id = p.id or e.turn_id = p.turn_id
+       where p.deleted_at is null and p.follows is null and e.id <= p.id
+         and e.deleted_at is null and e.follows is null order by e.id`
     )
-    .get(choice);
+    .all(choice);
+  const [row] = rows;
   if (!(row?.answer?.includes("T3") && row.answer.endsWith(CHOICE))) {
     throw notDone("Ask which T3 model to use for this report first.");
   }
-  const { screen } = screenOf(row.screen);
-  return {
-    entry: row.id,
-    brief: JSON.stringify({
-      report: hisOwnWordsOf({ words: row.words, screen }),
-      entry: row.id,
-      files: askFilesOf(db, row.id),
+  const [report, ...details] = rows.map(({ id, words, screen: stored }) => {
+    const { screen } = screenOf(stored);
+    return {
+      report: hisOwnWordsOf({ words, screen }),
+      entry: id,
+      files: askFilesOf(db, id),
       screen,
-    }),
-  };
+    };
+  });
+  return { entry: row.id, brief: JSON.stringify({ ...report, details }) };
 };
 
 /** Relay a worker's explicit result once. A completed turn alone could be a question or a blocker. */
 export const tellLiveLifeWork = async (
   { db }: AgentService,
-  readResult = readT3Completion,
+  readReplies = readT3FinalReplies,
   isEnabled = Boolean(readLifeWork())
 ): Promise<void> => {
   if (!isEnabled) {
@@ -76,17 +80,25 @@ export const tellLiveLifeWork = async (
     .all();
   await Promise.all(
     pending.map(async ({ entry, id, what, thread }) => {
-      const reply = await readResult(thread).catch((error: unknown) => {
+      let result: string | undefined;
+      try {
+        result = readReplies(thread)
+          .map((reply) => reply?.trim().split("\n").at(-1)?.trim())
+          .find(
+            (line) =>
+              line === `Life ${id}: ready` || line === `Life ${id}: update`
+          );
+      } catch (error) {
         log("agent-service.life_work", { ...errorOf(error), ok: false });
-      });
-      const result = reply?.trim().split("\n").at(-1)?.trim();
-      const isUpdateNeeded = result === `Life ${id}: update`;
-      if (!isUpdateNeeded && result !== `Life ${id}: ready`) {
         return;
       }
-      const message = isUpdateNeeded
-        ? `Fixed: ${what}. Update Life on your phone to get it.`
-        : `Fixed: ${what}. No app update needed.`;
+      if (!result) {
+        return;
+      }
+      const message =
+        result === `Life ${id}: update`
+          ? `Fixed: ${what}. Update Life on your phone to get it.`
+          : `Fixed: ${what}. No app update needed.`;
       const checked = await checkedTextOf(db, message);
       blankDeletedThreadEntries(db);
       const posted = runAgentServiceTransaction(db, () => {

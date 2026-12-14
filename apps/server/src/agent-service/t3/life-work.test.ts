@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, writeFile } from "node:fs/promises";
@@ -10,14 +11,17 @@ import { setSettings, settings } from "../../core/settings";
 import { readMainBrief } from "../assignments/agent-packet";
 import { register } from "../assignments/assignment-writes";
 import { tellLiveLifeWork } from "../main-session/life-work-live";
-import { answerEntry, openEntry } from "../main-session/thread-entries";
+import { askLife } from "../main-session/main-session";
+import { askEntryOf } from "../main-session/thread-entries";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import {
   askedOf,
   callAgentToolOf,
+  flush,
   setup,
 } from "../test-support/test-agent-service";
 import { delegateLifeChangeToT3, readLifeWork } from "./life-work";
+import { readT3FinalReplies } from "./t3-seat";
 
 const WORK = { core: "t-core", ui: "t-ui" };
 const QUESTION = [
@@ -36,7 +40,6 @@ const fakeT3 = async () => {
   await writeFile(
     bin,
     `#!/bin/sh
-if [ "$2" = show ]; then cat "${dir}/reply"; exit; fi
 echo "$@" >> "${out}"
 cat >> "${out}"
 echo >> "${out}"
@@ -111,8 +114,20 @@ test("no launch when off and no retry or follow after an unconfirmed launch", as
   ).toEqual([]);
 });
 
+const recordT3Runs = (store: Database, id: string): void => {
+  store.exec(`create table orchestration_v2_projection_runs (thread_id text, run_id text, ordinal integer, status text);
+            create table orchestration_v2_projection_messages (thread_id text, run_id text, role text, created_at integer, streaming integer, payload_json text);
+            insert into orchestration_v2_projection_runs values ('fresh','fix',1,'running'),('fresh','later',2,'completed');`);
+  const add = store.query(
+    "insert into orchestration_v2_projection_messages values ('fresh',?,'assistant',?,0,?)"
+  );
+  add.run("fix", 1, JSON.stringify({ text: `Life ${id}: ready` }));
+  add.run("later", 1, JSON.stringify({ text: `Life ${id}: update` }));
+  add.run("later", 2, JSON.stringify({ text: "Later answer" }));
+};
+
 test("card-title-not-his-words: only his choice after a question launches the original report through the main tool", async () => {
-  const { dir, starts } = await fakeT3();
+  const { dir, starts, t3 } = await fakeT3();
   const was = settings();
   const path = process.env.PATH;
   process.env.PATH = `${dir}:${path}`;
@@ -129,15 +144,32 @@ test("card-title-not-his-words: only his choice after a question launches the or
       brief: "Test brief",
       runtime: "pi",
     });
-    const entry = openEntry(db, {
-      words: "About Rebuild this: Answers repeat",
-      screen: {
-        open: "dec_000000000001",
-        tab: "thread",
-        title: "Rebuild this",
+    const first = askLife(
+      t.agentService,
+      {
+        key: "report",
+        words: "About Rebuild this: Answers repeat",
+        screen: {
+          open: "dec_000000000001",
+          tab: "thread",
+          title: "Rebuild this",
+        },
       },
-    });
-    answerEntry(db, entry, { text: QUESTION, refs: [] });
+      () => undefined
+    );
+    await flush();
+    const firstRef = t.fake.said.shift()?.ref ?? "";
+    const detail = askLife(
+      t.agentService,
+      { words: "Only on Tuesdays." },
+      () => undefined
+    );
+    await flush();
+    t.fake.hear(firstRef, { kind: "words", text: QUESTION });
+    t.fake.exit(firstRef);
+    await Promise.all([first, detail]);
+    const entry = askEntryOf(db, "report")?.id;
+
     await askedOf(
       t,
       {
@@ -160,6 +192,7 @@ test("card-title-not-his-words: only his choice after a question launches the or
         expect(starts().match(/thread start/gu)).toHaveLength(1);
         expect(starts()).toContain('"report":"Answers repeat"');
         expect(starts()).toContain("dec_000000000001");
+        expect(starts()).toContain("Only on Tuesdays.");
         expect(starts()).toContain("--provider codex");
         expect(db.query("select entry from life_work_follow").get()).toEqual({
           entry,
@@ -167,30 +200,30 @@ test("card-title-not-his-words: only his choice after a question launches the or
         const follow = db
           .query<{ id: string }, []>("select id from life_work_follow")
           .get();
-        const publish = async (status: string, runId: string) => {
-          await writeFile(
-            join(dir, "reply"),
-            JSON.stringify({
-              thread: {
-                status,
-                latestRunId: "current",
-                pendingRequestCount: 0,
-              },
-              messages: [
-                { role: "assistant", runId, text: `Life ${follow?.id}: ready` },
-              ],
-            })
+        const store = new Database(t3.store);
+        try {
+          recordT3Runs(store, follow?.id ?? "");
+          const poll = (): Promise<void> =>
+            tellLiveLifeWork(t.agentService, (thread) =>
+              readT3FinalReplies(thread, t3)
+            );
+          await poll();
+          const replies = (): unknown[] =>
+            db
+              .query("select answer from thread_entry where follows = ?")
+              .all(entry ?? 0);
+          expect(replies()).toStrictEqual([]);
+          store.run(
+            "update orchestration_v2_projection_runs set status = 'completed' where run_id = 'fix'"
           );
-          await tellLiveLifeWork(t.agentService);
-          return db
-            .query("select answer from thread_entry where follows = ?")
-            .get(entry);
-        };
-        expect(await publish("running", "current")).toBeNull();
-        expect(await publish("completed", "earlier")).toBeNull();
-        expect(await publish("completed", "current")).toEqual({
-          answer: "Fixed: Repeated answer. No app update needed.",
-        });
+          await poll();
+          await poll();
+          expect(replies()).toStrictEqual([
+            { answer: "Fixed: Repeated answer. No app update needed." },
+          ]);
+        } finally {
+          store.close();
+        }
         t.fake.hear(ref, { kind: "words", text: "Started Astra in T3." });
       }
     );

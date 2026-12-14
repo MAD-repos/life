@@ -200,6 +200,7 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
 - With `agentService.lifeWork` enabled on his own install, choosing Gemini or Astra for a Life change gives a new
   local T3 thread the report, title, screen refs and attachment metadata. T3 runs it in a new worktree
   of `reposFolder/life` with the selected provider (Google through Antigravity or OpenAI through Codex).
+  Life reads that thread’s final replies from the local T3 store read-only to find the matching completion signal.
   Off: unset `agentService.lifeWork`.
 - To a paired agent that polls or streams (`events/stream`, ended with its token) the connector's `call.ended`, `payment.booked`, `stay.arrived` or
   `conversation.recorded` (his yes of 4 Dec 2026; `events/channel-events-poll.ts`, `voiceChannelOf`, `events/event-channels.ts`): the facts

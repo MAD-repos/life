@@ -70,21 +70,17 @@ test.each([
           agentService,
           (thread) => {
             expect(thread).toBe("fresh");
-            return Promise.resolve(`Verified.\nLife ${id}: ${result}`);
+            return [`Verified.\nLife ${id}: ${result}`];
           },
           isEnabled
         );
       await finish(false);
       await tellLiveLifeWork(
         agentService,
-        () => Promise.resolve("Life lw_0000000002: ready"),
+        () => ["Life lw_0000000002: ready"],
         true
       );
-      await tellLiveLifeWork(
-        agentService,
-        () => Promise.resolve("Awaiting release"),
-        true
-      );
+      await tellLiveLifeWork(agentService, () => ["Awaiting release"], true);
       expect(told()).toEqual([]);
       await Promise.all([finish(), finish()]);
       expect(told()).toEqual([`Fixed: Save button. ${instruction}`]);
@@ -117,7 +113,7 @@ test("deleting the report suppresses a worker result arriving during the read", 
           withSources: false,
         },
       ]);
-      return Promise.resolve(`Life ${id}: ready`);
+      return [`Life ${id}: ready`];
     },
     true
   );
