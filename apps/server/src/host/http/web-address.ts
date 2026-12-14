@@ -545,25 +545,38 @@ const renewIfDue = async (address: string): Promise<unknown> => {
   }
 };
 
+const signUpIfDue = async (): Promise<unknown> => {
+  if (!isSignUpDueOf(readWebAddressState())) {
+    return undefined;
+  }
+  try {
+    await signUp();
+    return undefined;
+  } catch (error) {
+    return error;
+  }
+};
+
 export async function hourly() {
+  const initial = readWebAddressState();
+  if (!(initial.address || initial.pick)) {
+    nameToAsk();
+  }
   if (isPickOverdueOf(readWebAddressState())) {
     nameToAsk();
     writeState({ ...readWebAddressState(), isPicked: true });
   }
-  if (isSignUpDueOf(readWebAddressState())) {
-    await signUp();
-  }
+  let failure = await signUpIfDue();
   const { address } = readWebAddressState();
-  if (!address) {
-    return;
+  if (address) {
+    failure ??= await renewIfDue(address);
+    if (clock().getTime() - watchedAt >= DAY) {
+      watchedAt = clock().getTime();
+      await watchTransparency();
+    }
   }
-  const renewError = await renewIfDue(address);
-  if (clock().getTime() - watchedAt >= DAY) {
-    watchedAt = clock().getTime();
-    await watchTransparency();
-  }
-  if (renewError !== undefined) {
-    throw renewError;
+  if (failure !== undefined) {
+    throw failure;
   }
 }
 
@@ -597,9 +610,6 @@ export function startWebAddress(
   serve: (tls: { cert: string; key: string }) => void
 ) {
   served = serve;
-  if (!readWebAddressState().address) {
-    nameToAsk();
-  }
   if (existsSync(CERT)) {
     serveSafely();
   }
@@ -608,7 +618,9 @@ export function startWebAddress(
       console.error(`Life: the web address's check failed: ${e.message}`)
     );
   tick();
-  setInterval(tick, HOUR_MS).unref();
+  const timer = setInterval(tick, HOUR_MS);
+  timer.unref();
+  return timer;
 }
 
 /** What `bun life web-address status` prints (pure read: never writes state). */

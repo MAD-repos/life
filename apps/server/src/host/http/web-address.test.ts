@@ -23,6 +23,7 @@ import {
   publicKeyShaOf,
   randomNameOf,
   readWebAddressState,
+  startWebAddress,
   strangersOf,
   webAddressRoutes,
   webAddressStatus,
@@ -488,6 +489,57 @@ describe("web-address-hourly-regressions", () => {
         readWebAddressState().strangers,
       ]).toStrictEqual([1, 1, ["ct-99"]]);
     } finally {
+      await restoreAddress(saved);
+    }
+  });
+});
+
+const NEXT_WATCH_TIME = new Date("2026-12-20T10:00:00Z");
+
+describe("web-address-signup-and-startup-regressions", () => {
+  it("runs Cert Spotter when hourly signup persists an address before initial renewal fails", async () => {
+    const mod = await import("./web-address");
+    using now = spyOn(clockModule, "clock").mockReturnValue(NEXT_WATCH_TIME);
+    using relay = spyOn(mod, "askRelay").mockResolvedValue({
+      address: `${name}.hostedbyme.app`,
+      name,
+    });
+    using cert = spyOn(Client.prototype, "auto").mockRejectedValue(
+      new Error("first cert failed")
+    );
+    using fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(STRANGER_BODY, {
+        headers: { "content-type": "application/json" },
+      })
+    );
+    const saved = seedRefusalState({ isPicked: true });
+    try {
+      await expect(hourly()).rejects.toThrow("first cert failed");
+      expect([
+        now.mock.calls.length > 0,
+        relay.mock.calls.length,
+        cert.mock.calls.length,
+        fetchSpy.mock.calls.length,
+        readWebAddressState().strangers,
+      ]).toStrictEqual([true, 1, 1, 1, ["ct-99"]]);
+    } finally {
+      await restoreAddress(saved);
+    }
+  });
+
+  it("startWebAddress does not throw synchronously when state.json is malformed and still installs the hourly timer", async () => {
+    const saved = readWebAddressState();
+    using errSpy = spyOn(console, "error").mockImplementation(() => undefined);
+    let timer: ReturnType<typeof startWebAddress> | undefined;
+    try {
+      writePrivate(statePath, "{ broken json");
+      timer = startWebAddress(() => undefined);
+      await Promise.resolve();
+      expect([timer !== undefined, errSpy.mock.calls.length > 0]).toStrictEqual(
+        [true, true]
+      );
+    } finally {
+      clearInterval(timer);
       await restoreAddress(saved);
     }
   });
