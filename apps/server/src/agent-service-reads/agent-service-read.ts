@@ -416,8 +416,13 @@ export const requestOwnersOf = (
   return Object.fromEntries(
     cards.flatMap((d) => {
       const id = owners.get(d.id);
-      const holder = id ? open.get(id) : undefined;
-      return id && holder ? [[d.id, { assignment: id, holder }]] : [];
+      if (id === undefined || id === "") {
+        return [];
+      }
+      const holder = open.get(id);
+      return holder === undefined || holder === ""
+        ? []
+        : [[d.id, { assignment: id, holder }]];
     })
   );
 };
