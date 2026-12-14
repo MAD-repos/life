@@ -44,11 +44,15 @@ export const between = (events: SourceEvent[], start: Date, end: Date) =>
 
 const KNOWN_SOURCE_NAMES = new Set<string>(SOURCE_NAMES);
 
-/** Splits an optional `<source>:<chat>` continuation target into its bare chat key and single-source reader map. */
+/** Splits an optional `<source>:<chat>` continuation target into its bare chat key, source name, and single-source reader map. */
 export const scopedChatTargetOf = (
   chat: string | undefined,
   sources: Partial<Tables["CHATS"]>
-): { chat: string | undefined; sources: Partial<Tables["CHATS"]> } => {
+): {
+  chat: string | undefined;
+  source?: string;
+  sources: Partial<Tables["CHATS"]>;
+} => {
   const colon = chat?.indexOf(":") ?? -1;
   const source = colon > 0 && chat !== undefined ? chat.slice(0, colon) : "";
   if (chat === undefined || !KNOWN_SOURCE_NAMES.has(source)) {
@@ -58,6 +62,7 @@ export const scopedChatTargetOf = (
   const reader = key === "" ? undefined : sources[source];
   return {
     chat: key,
+    source,
     sources: reader === undefined ? {} : { [source]: reader },
   };
 };

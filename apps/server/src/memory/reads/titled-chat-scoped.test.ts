@@ -9,8 +9,12 @@ import { bridgedMessaging } from "../../sources/bridges/bridged-chats";
 import type { Descriptor } from "../../sources/shared/contract";
 import { networkNamed } from "../../sources/shared/networks";
 import { whatsappMessaging } from "../../sources/whatsapp/whatsapp-chats";
-import { TAKES_ALL } from "../../test-data/messaging-fake";
+import { fakeMessaging, TAKES_ALL } from "../../test-data/messaging-fake";
 import { explainedOf } from "../../test-data/query-plan-fixture";
+import {
+  readStyleWants,
+  STYLE_WANTS,
+} from "../communication-styles/style-wants";
 import { readPeople } from "../people/read-people";
 import { reindex } from "../search/index-writer";
 import { CORRECTIONS, INDEX, UNITS } from "../store/memory-paths";
@@ -58,6 +62,7 @@ const clearStore = async (): Promise<void> => {
     rm(UNITS, { force: true, recursive: true }),
     rm(INDEX, { force: true }),
     rm(CORRECTIONS, { force: true }),
+    rm(STYLE_WANTS, { force: true }),
   ]);
 };
 
@@ -391,6 +396,38 @@ describe("empty scoped chat ids (babysit-2026-12-09-titled-chat-live-discovery)"
       expect(phoneCalls).toBe(0);
       expect(page).not.toContain("+33600000009");
       expect(page).not.toContain("phone:+33600000009/c1");
+    });
+  });
+});
+
+describe("source-scoped metadata isolation (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("keeps source-scoped chat metadata isolated when Phone and iMessage share a handle", async () => {
+    const shared = "+15550001111";
+    const imLive = fakeMessaging([
+      { chat: shared, members: [shared], name: "Sam Shared" },
+    ]);
+    imLive.add(shared, { at: "2026-12-09T10:00:00.000Z", id: "imessage:g1" });
+    let imChatListCalls = 0;
+    const imDesc: Descriptor = {
+      ...scopedDesc("messenger", [shared], {
+        ...imLive.reads,
+        chatList: (...args): ReturnType<typeof imLive.reads.chatList> => {
+          imChatListCalls += 1;
+          return imLive.reads.chatList(...args);
+        },
+      }),
+      label: "iMessage",
+      name: "imessage",
+    };
+    const sources = { phone: (): SourceEvent[] => [] };
+    await withCleanStore(async () => {
+      const page =
+        (await readChatsPage({ chat: `phone:${shared}` }, sources, [imDesc])) ??
+        "";
+      expect(page).not.toContain("iMessage:");
+      expect(page).not.toContain("communication style");
+      expect(imChatListCalls).toBe(0);
+      expect(readStyleWants()).toHaveLength(0);
     });
   });
 });

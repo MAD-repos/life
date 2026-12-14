@@ -519,6 +519,10 @@ export async function readChatsPage(
     ]);
   }
   const { next, page } = readPageSlice(res, liveSources, before);
+  const metaSources =
+    target.source === undefined
+      ? [...liveSources]
+      : liveSources.filter((s) => s.name === target.source);
   return asData([
     ...chatPageSpanLinesOf({
       end: res.end,
@@ -527,10 +531,15 @@ export async function readChatsPage(
       start: res.start,
     }),
     ...unread(res.failed),
-    ...(await readChatsStyleLines(query, known && ref, people, sentDraftsNow)),
+    ...(await readChatsStyleLines(
+      { chat: target.chat, source: target.source, sources: metaSources },
+      known && ref,
+      people,
+      sentDraftsNow
+    )),
     ...(res.titled.length > 0
       ? readTitledChatLines(res.titled, liveSources)
-      : chatTakesLinesOf(target.chat)),
+      : chatTakesLinesOf(target.chat, metaSources)),
     ...nextPageLinesOf(next, res.titled),
     ...chatLinesOf(page, people),
   ]);
