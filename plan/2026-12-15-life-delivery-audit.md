@@ -1,4 +1,4 @@
-# Life delivery audit and plan [PAUSED]
+# Life delivery audit and plan [IMPLEMENTING]
 Created: 2026-12-15
 Updated: 2026-12-15
 Branch: t3/life-delivery-audit
@@ -13,10 +13,21 @@ Worktree: life-delivery-audit
 - [x] Save the recommendations and verify the plan
 - [x] Amend contributor guidance and remove routine gates from the proposal
 - [x] Verify and publish the amended plan
+- [ ] Separate Life rules and enable contributor handoff
+- [ ] Protect publication and scope checks
+- [ ] Prove reuse, recovery and direct delivery
+- [ ] Land the change and verify main
+- [ ] Compare seven days of delivery outcomes
 
 ## Resume here
 
-**Plan only.** The owner approved amending the proposal for maximum agility while Life has one contributor. No change to live rules, permissions, checks or active PRs is authorized by this document. The existing publication rules apply until changed.
+The owner approved implementation of A through D after the amendment. Start at 89387027c. Use one strict PR for the atomic change to both producers and consumers. Keep current release protections throughout.
+
+### Publication decision for review
+
+Use GitHub's owner-only main rule and existing publication tools. Refuse raw main pushes without a matching active direct publication record. Restrict direct production to positively identified low-risk paths and effects. Check each outgoing commit and both sides of moves, including temporary changes. Require PRs for protected, mixed-risk or unknown paths. Check outgoing blobs for privacy even on branch pushes. Prepare checks on the exact clean candidate outside the publication lock. Inside, fetch again and verify base, head, materialized tree and proof, stopping on drift. Preserve write reconciliation. Keep GitHub head pinning and squash verification.
+
+Use one versioned pass format in the shared Git directory. Match platform, toolchain/environment, scope and both base and head inputs, excluding only ordinary top-level plan Markdown from expensive input identity. Recheck privacy, external inputs and plan changes. Require explicit full runs to execute all steps. Never use legacy or partial records as exhaustive proof. Keep broad coverage for changes with unbounded impact. Test using synthetic repos, including the two historical PR trees.
 
 **December 15 amendment.** The first audit proposed cleaning up instructions and improving reuse while keeping a PR and a whole landing check for production. That would still make the common case pay twice. The new target is direct delivery for routine owner changes, one set of relevant checks and no required agent choreography. Contributors bring their own tools. Life protects the result. The tradeoff is that some unrelated regressions may first appear overnight.
 
@@ -101,4 +112,4 @@ Restore the specific safeguard immediately for a false pass, lost approval, unsa
 
 Claude Code 2.1.346 ran `claude doctor`, `/doctor`, `/doctor prompt-audit`, `/claude-api prompt-audit` and `/claude-api harness-audit` read-only. Installation passed. The scoped reviews covered Life developer rules, tooling feedback and delivery machinery. No product prompt, private memory, global session or runtime audit. Two Swift testing skill manifests exist, with no demonstrated impact on merge times. The audits did not identify a need for another mandatory agent or a model override.
 
-After implementation approval, refresh main and start A and B. Keep the audit as historical evidence. This amendment changes the proposed workflow only.
+Preserve audit findings as historical evidence. Record deployment and the comparison window at publication.
