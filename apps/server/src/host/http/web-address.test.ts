@@ -546,6 +546,8 @@ describe("web-address-signup-and-startup-regressions", () => {
 });
 
 const SIMULTANEOUS_WATCH_TIME = new Date("2026-12-22T10:00:00Z");
+const CORRUPT_CERT_WATCH_TIME = new Date("2026-12-24T10:00:00Z");
+const certPath = join(dir, "cert.pem");
 
 describe("web-address-simultaneous-failure-regressions", () => {
   it("preserves the original renewal error and logs the secondary Cert Spotter failure when both reject", async () => {
@@ -581,6 +583,56 @@ describe("web-address-simultaneous-failure-regressions", () => {
         ),
       ]).toStrictEqual([true, 1, 1, true]);
     } finally {
+      await restoreAddress(saved);
+    }
+  });
+});
+
+describe("web-address-corrupt-cert-and-startup-regressions", () => {
+  it("runs Cert Spotter and propagates the PEM error when cert.pem is malformed", async () => {
+    using now = spyOn(clockModule, "clock").mockReturnValue(
+      CORRUPT_CERT_WATCH_TIME
+    );
+    using fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(STRANGER_BODY, {
+        headers: { "content-type": "application/json" },
+      })
+    );
+    const saved = readWebAddressState();
+    try {
+      writePrivate(
+        statePath,
+        JSON.stringify({
+          accountUri: ACCOUNT_URI,
+          address: `${name}.hostedbyme.app`,
+        })
+      );
+      writePrivate(certPath, "not a pem certificate");
+      await expect(hourly()).rejects.toThrow();
+      expect([
+        now.mock.calls.length > 0,
+        fetchSpy.mock.calls.length,
+        readWebAddressState().strangers,
+      ]).toStrictEqual([true, 1, ["ct-99"]]);
+    } finally {
+      await restoreAddress(saved);
+    }
+  });
+
+  it("startWebAddress does not throw synchronously when cert.pem exists and state.json is malformed", async () => {
+    const saved = readWebAddressState();
+    using errSpy = spyOn(console, "error").mockImplementation(() => undefined);
+    writePrivate(statePath, "{ broken json");
+    writePrivate(certPath, "not a pem certificate");
+    const timer = startWebAddress(() => undefined);
+    try {
+      await Promise.resolve();
+      expect([Boolean(timer), errSpy.mock.calls.length > 0]).toStrictEqual([
+        true,
+        true,
+      ]);
+    } finally {
+      clearInterval(timer);
       await restoreAddress(saved);
     }
   });

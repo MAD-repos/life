@@ -140,7 +140,7 @@
   "lint/nursery/noUnresolvedDefaultImport": 4,
   "lint/nursery/noUnsafePlusOperands": 2,
   "lint/nursery/noUnsafeReturn": 50,
-  "lint/nursery/noUnsafeTypeAssertion": 2863,
+  "lint/nursery/noUnsafeTypeAssertion": 2862,
   "lint/nursery/noUnusedClasses": 147,
   "lint/nursery/noUselessAssignment": 3,
   "lint/nursery/noUselessCall": 6,

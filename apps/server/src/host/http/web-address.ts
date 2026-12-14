@@ -530,15 +530,15 @@ let watchedAt = 0;
  * is due; once a day, the transparency watch.
  */
 const renewIfDue = async (address: string): Promise<unknown> => {
-  if (
-    existsSync(CERT) &&
-    !certificateStateOf(
-      acmeCrypto.readCertificateInfo(readFileSync(CERT, "utf8"))
-    ).isDue
-  ) {
-    return undefined;
-  }
   try {
+    if (
+      existsSync(CERT) &&
+      !certificateStateOf(
+        acmeCrypto.readCertificateInfo(readFileSync(CERT, "utf8"))
+      ).isDue
+    ) {
+      return undefined;
+    }
     await renew();
     takeAsOrigin(`https://${address}`);
     return undefined;
@@ -601,6 +601,17 @@ let served: ((tls: { cert: string; key: string }) => void) | undefined;
 
 const TLS_PORT_FAILED = "the TLS port: ";
 
+const recordTlsPortFailureSafely = (message: string): void => {
+  try {
+    writeState({
+      ...readWebAddressState(),
+      renewFailed: `${TLS_PORT_FAILED}${message}`,
+    });
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "web-address.state" });
+  }
+};
+
 /** Listens with the certificate; a port taken or a broken key is logged and kept for the status, never the gateway's end. */
 function serveSafely() {
   try {
@@ -609,13 +620,9 @@ function serveSafely() {
       writeState({ ...readWebAddressState(), renewFailed: undefined });
     }
   } catch (e) {
-    writeState({
-      ...readWebAddressState(),
-      renewFailed: `${TLS_PORT_FAILED}${(e as Error).message}`,
-    });
-    console.error(
-      `Life: the web address's TLS port is off: ${(e as Error).message}`
-    );
+    const { message } = e as Error;
+    recordTlsPortFailureSafely(message);
+    console.error(`Life: the web address's TLS port is off: ${message}`);
   }
 }
 
