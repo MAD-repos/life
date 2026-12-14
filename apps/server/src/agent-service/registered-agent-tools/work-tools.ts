@@ -1,9 +1,14 @@
 import { z } from "zod";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { agentOf } from "../../agent-service-reads/agent-service-read";
+import {
+  assignmentForTurn,
+  requestedWakeOf,
+} from "../../agent-service-reads/requested-work";
 import { clock } from "../../core/clock";
 import { isOwnLife } from "../../core/platform";
 import { notDone } from "../../core/refused";
+import { requestedWorkSince } from "../../core/settings";
 import { EVENT_CHANNELS } from "../../events/event-channels";
 import {
   ANY_TURN,
@@ -178,7 +183,14 @@ export function workToolsOf(
       input: z.object({}),
       isData: false,
       name: "read_agent_turn_context",
-      run: (_, s) => readAgentTurnContext(agentService, s, isOwnLife()),
+      run: (_, s, turn): Promise<string> =>
+        readAgentTurnContext(
+          agentService,
+          assignmentForTurn(agentService.db, s),
+          isOwnLife(),
+          requestedWorkSince() === undefined ? undefined : turn?.id,
+          requestedWakeOf(agentService.db, s).events
+        ),
       says: "Your subject (this turn's matter), its projects' context (each one's line and his notes), your brief and this contract (unless your runtime holds them as standing instructions), your notes, your wait, the events waiting for you and your open requests for the owner.",
       turnRules: READS_PACKET,
     }),

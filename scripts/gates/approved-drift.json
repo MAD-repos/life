@@ -1001,10 +1001,10 @@
     "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
   },
   {
-    "after": ["sha256:a9e1a12ba7b66c65"],
+    "after": ["sha256:b503887449af646b"],
     "before": ["sha256:2433b13b82f6158c"],
     "key": "tool:forward_owner_ask_to_agent",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20), and isolated requested work, 2026-12-14 (D02). Explain when a new handoff gets its own assignment."
   },
   {
     "after": ["sha256:f6e07cd8da6e139e"],

@@ -842,6 +842,19 @@
     }
   },
   {
+    "key": "agentService.requestedWorkSince",
+    "label": "Only what I ask for",
+    "section": "agents",
+    "kept": { "since": true },
+    "rules": ["disable"],
+    "info": {
+      "title": "Only what I ask for",
+      "what": "Life works on new requests, your answers and their follow-ups.",
+      "effect": "Older work waits until you ask about it or answer a card. Turning this off lets agents pick up earlier work and start new matters on their own.",
+      "default": "Off. Agents can work on matters they discover."
+    }
+  },
+  {
     "key": "agentService.defaultRuntime",
     "label": "Default runtime",
     "section": "agents",

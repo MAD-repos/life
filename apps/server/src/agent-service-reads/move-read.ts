@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { clock, DAY } from "../core/clock";
 import { capabilitiesOf } from "../core/runtimes";
+import { requestedWorkSince } from "../core/settings";
 import { isAsked } from "../memory/owner-requests/draft-contest";
 import type { SubmittedRequestForOwner } from "../memory/owner-requests/submitted-request-events";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
@@ -178,6 +179,12 @@ export const latestMoveOf = (
  */
 export function startableSinceOf(db: Database, id: string, m: MoveRow) {
   const a = agentOf(db, id);
+  // In requests-only mode a switch may have no runnable work for days. The first
+  // actual attempt starts its timeout, even when the agent holds overdue waits.
+  if (m.assignment_id === null && requestedWorkSince() !== undefined) {
+    const first = moveLatestTurnOf(db, m);
+    return first && Date.parse(first.started_at);
+  }
   const opened = openAssignmentsOf(db, id).map((s) => Date.parse(s.opened_at));
   return a && !isWokenOnlyByHisWords(a.role) && opened.length
     ? Math.max(Date.parse(m.moved_at ?? ""), Math.min(...opened))

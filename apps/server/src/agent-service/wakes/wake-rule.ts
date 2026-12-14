@@ -13,14 +13,13 @@ import {
   lastTurns,
   MAIN_ASK,
   SPENDING_STOP,
-  selectQueuedEvents,
 } from "../../agent-service-reads/agent-service-read";
-
 import { moveOn } from "../../agent-service-reads/move-read";
+import { requestedWakeOf } from "../../agent-service-reads/requested-work";
 import { DAY, iso, MIN, SECOND } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
-import { readPreferences } from "../../core/settings";
+import { readPreferences, requestedWorkSince } from "../../core/settings";
 import {
   ASK_TOLD,
   DRAFT_CONTESTED,
@@ -355,11 +354,15 @@ export function assignmentWakeOf(
   }
   // A committed move's turns name it until one begins (`unfinishedMoves`): its first, or a fresh one after a failed resume.
   const move = m ? m.ask : null;
-  const turns = lastTurns(db, s.id);
+  const turns = lastTurns(db, s.id).filter((t) => {
+    const since = requestedWorkSince();
+    return since === undefined || Date.parse(t.started_at) >= Date.parse(since);
+  });
   // On a matter he holds, or an automatic one under his `out`, only his own words or answer wake it and are handed: no
   // deadline, no arrival; the rest stays queued for after his hand-back or his `out` lifted.
   const held = isHeld(s);
-  const selectedEvents = wakingEventsOf(selectQueuedEvents(db, s.id), held);
+  const requested = requestedWakeOf(db, s);
+  const selectedEvents = wakingEventsOf(requested.events, held);
   const events: EventRow[] = selectedEvents.map((e) => ({
     event_id: e.eventId,
     name: e.name,
@@ -367,7 +370,7 @@ export function assignmentWakeOf(
     received_at: e.receivedAt,
   }));
   const d =
-    held && events.length === 0
+    (held || !requested.allowClock) && events.length === 0
       ? null
       : nextWakeOf(
           s,

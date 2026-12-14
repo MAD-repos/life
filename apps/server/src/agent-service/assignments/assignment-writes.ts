@@ -15,6 +15,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
 import { canonicalAssignmentOf } from "../../agent-service-reads/matter-wake-reads";
+import { hasCurrentWait } from "../../agent-service-reads/requested-work";
 import type { AgentRole } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import { commitPaths } from "../../core/git";
@@ -247,7 +248,10 @@ export async function setAssignmentWakeConditions(
   const result = runAgentServiceTransaction(agentService.db, () => {
     const cur = beforeCommit ? beforeCommit() : s;
     committed = cur;
-    const merged = withStandingOf(filtersOf(cur), asked);
+    const merged = withStandingOf(
+      hasCurrentWait(agentService.db, cur) ? filtersOf(cur) : [],
+      asked
+    );
     if ("wait" in merged) {
       writeWait(agentService.db, cur.id, merged.wait, false);
       markTurnHeard(agentService.db, cur, "waited");

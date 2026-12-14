@@ -9,7 +9,10 @@ import {
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
 import { shortNameOf } from "../../agent-service-reads/move-read";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
+import { requestedWorkSince } from "../../core/settings";
+import { entryId } from "../../host/acts/change-todo-item";
 import { conversationAroundOf } from "../../host/owner-requests/life-thread";
+import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import type {
@@ -17,7 +20,10 @@ import type {
   MainSessionAsk,
   MainSessionLine,
 } from "../../wire/main-session-wire";
-import { tellAssignment } from "../assignments/assignment-writes";
+import {
+  openAssignment,
+  tellAssignment,
+} from "../assignments/assignment-writes";
 import { ownAssignmentOf } from "../assignments/role-agents";
 import { pendingOwnerRequestsOf } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
@@ -25,6 +31,35 @@ import { askAssignment, QUESTION_WAIT } from "./main-questions";
 import { askLife, isAsking, storedAnswerOf } from "./main-session";
 import { askLifeRefOf, entryOfTurn, eyesOn } from "./main-session-turn-state";
 import { answerEntry, openEntry } from "./thread-entries";
+
+// A receipt binds a retry to the original handoff, even after a restart.
+const handoffOf = (
+  service: AgentService,
+  agent: string,
+  turn: number | undefined,
+  { place, to, words }: { place: string; to: string | undefined; words: string }
+): { destination: string; ref: string } => {
+  const isSeparate =
+    requestedWorkSince() !== undefined &&
+    to === undefined &&
+    !agentOf(service.db, agent)?.role;
+  const ref = askLifeRefOf(service, turn, "tell_agent", {
+    agent,
+    to: isSeparate ? undefined : place,
+    words,
+  });
+  if (!isSeparate) {
+    return { destination: place, ref };
+  }
+  const prior = readLedgerAskById(entryId(ref, "ask", ""))?.after.to;
+  return {
+    destination:
+      typeof prior === "string"
+        ? prior
+        : openAssignment(service, agent, { openedBy: "owner" }),
+    ref,
+  };
+};
 
 // Ask Life's handed-work and assignment-read agent tool server helpers (`forward_owner_ask_to_agent`, `read_assignment`): routes his words or
 // questions to an active agent's open assignment and reads an assignment's record as data.
@@ -71,16 +106,17 @@ export async function forwardOwnerAskToAgent(
   if (typeof place !== "string") {
     return place;
   }
-  const told = await handOn(agentService, place, said, kind, {
+  const { destination, ref } = handoffOf(agentService, agent, turn, {
+    words: said,
+    place,
+    to,
+  });
+  const told = await handOn(agentService, destination, said, kind, {
     entry: entryOfTurn(agentService, turn),
-    ref: askLifeRefOf(agentService, turn, "tell_agent", {
-      agent,
-      to: place,
-      words: said,
-    }),
+    ref,
   });
   eyesOn(agentService, turn);
-  return { agent, ask: told, assignment: place, kind, state: "handed" };
+  return { agent, ask: told, assignment: destination, kind, state: "handed" };
 }
 
 /**

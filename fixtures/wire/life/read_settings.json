@@ -1548,6 +1548,24 @@
       "value": false
     },
     {
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
+        "default": "Off. Agents can work on matters they discover.",
+        "effect": "Older work waits until you ask about it or answer a card. Turning this off lets agents pick up earlier work and start new matters on their own.",
+        "title": "Only what I ask for",
+        "what": "Life works on new requests, your answers and their follow-ups."
+      },
+      "isChanged": false,
+      "key": "agentService.requestedWorkSince",
+      "label": "Only what I ask for",
+      "rules": ["disable"],
+      "section": "agents",
+      "value": false
+    },
+    {
       "choices": [
         {
           "label": "Follows AI",

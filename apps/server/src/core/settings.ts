@@ -180,6 +180,7 @@ export const Settings = z
           .strict()
           .optional(),
         off: z.boolean().optional(),
+        requestedWorkSince: z.iso.datetime().optional(),
         roleRuntimes: z.partialRecord(AgentRole, RuntimeName).optional(),
         runtimes: z
           .partialRecord(
@@ -395,6 +396,10 @@ export const SERVICE_DEFAULTS = {
 } as const;
 export const isAgentServiceOn = (s: Pick<Settings, "agentService">) =>
   isServiceOn(s.agentService, SERVICE_DEFAULTS.agentService);
+/** The start of the current requests-only period, unchanged across pauses and restarts. */
+export const requestedWorkSince = (): string | undefined =>
+  settings().agentService?.requestedWorkSince;
+
 export const isBackupOn = (s: Pick<Settings, "backup">) =>
   isServiceOn(s.backup, SERVICE_DEFAULTS.backup);
 export const isConnectorOn = (s: Pick<Settings, "connector">) =>

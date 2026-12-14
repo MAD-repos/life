@@ -5,6 +5,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { askFilesOf } from "../../agent-service-reads/ask-files";
 import { MOVE_REASONS, moveOn } from "../../agent-service-reads/move-read";
+import { isRequestedRuntime } from "../../agent-service-reads/requested-work";
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -482,6 +483,9 @@ async function answerNow(
     return main.why === MAIN_STOPPED
       ? failBeforeTurn(MAIN_STOPPED)
       : failOnOwnReason(main.why);
+  }
+  if (!isRequestedRuntime(main.a)) {
+    return failOnOwnReason("Waiting for the selected runtime and model");
   }
   const { s } = main;
   const a = await applyRuntimeFallbackIfNeeded(agentService, main.a);

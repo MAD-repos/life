@@ -7,6 +7,11 @@ to his agents through the agent service, which starts and wakes them.
 
 ## The agent
 
+**Only what I ask for** starts a requests-only period. New asks, answers and requests for changes still reach their
+workers. A worker can wait for a reply or a deadline on that work. Earlier waits and automatic assignments stay asleep.
+Pausing and resuming the service keeps the start time. Switching this setting off makes earlier work eligible again.
+When a default runtime is set, a worker waits for its configured runtime, model and effort before starting.
+
 - His agents are the agent service's registered agents. An app paired as an agent (`bun life pair <name>`, any name but a role's,
   `ROLE_ASKERS`; the grant's agent claim) submits requests as itself; a grant with no claim (a plain app, `bun life pair`
   alone) reads only. The word stored for an agent's source (the ledger's `target`, its source's name, its units' sender)

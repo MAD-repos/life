@@ -9,6 +9,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { pushIdOf } from "../../core/push-id";
 import { notDone } from "../../core/refused";
+import { requestedWorkSince } from "../../core/settings";
 import { ASK_TOLD } from "../../events/events";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import { parseLedgerEntry } from "../../memory/ledger/read-ledger";
@@ -16,7 +17,9 @@ import { LEDGER } from "../../memory/store/memory-paths";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
 import { notifyPhone } from "../../sources/voice-server/voice-server-push";
+import { openAssignment } from "../assignments/assignment-writes";
 import {
+  defaultWorkerOf,
   workerAssignmentOf,
   workerStartBlockOf,
 } from "../assignments/role-agents";
@@ -50,6 +53,17 @@ import {
 
 const ROWS_PER_TICK = 1000;
 
+// A displaced request in this period also needs its own assignment. Registration already opens one.
+const separateWorkerAssignment = (
+  service: AgentService,
+  blocked: string | undefined
+): ReturnType<typeof workerAssignmentOf> => {
+  const worker = defaultWorkerOf(service.db);
+  return worker
+    ? { assignment: openAssignment(service, worker.id, { openedBy: "owner" }) }
+    : workerAssignmentOf(service, blocked);
+};
+
 /** Where told ask `ask` was received (its `ask.told` event row, for any agent), or null before. */
 const receiptOf = (db: AgentService["db"], ask: string) =>
   db
@@ -63,7 +77,7 @@ const toldToOf = (a: LedgerEntry) =>
   typeof a.after.to === "string" ? a.after.to : undefined;
 
 /**
- * Where his words told to assignment `to` go: there while it is open, else its agent's open assignment now; null when
+ * Where his words told to assignment `to` go: there while it is open, else its agent's open assignment outside requests-only mode; no destination when
  * there is none (its agent ended: they go to the default worker, `workerAssignmentOf`).
  */
 function toldPlaceOf(db: AgentService["db"], to: string) {
@@ -71,14 +85,17 @@ function toldPlaceOf(db: AgentService["db"], to: string) {
   if (!s || s.closed_at === null) {
     return s?.id ?? null;
   }
-  const now = currentAssignmentOf(db, s.agent_id);
-  return now?.closed_at === null ? now.id : null;
+  const now =
+    requestedWorkSince() === undefined
+      ? currentAssignmentOf(db, s.agent_id)
+      : undefined;
+  return now?.closed_at === null ? now.id : undefined;
 }
 
 /** A told ask's `ask.told` facts: where his words are and the assignment they were told to, never the words. */
 const payloadOf = (a: LedgerEntry, to: string) => ({
   ask: a.id,
-  at: a.instruction?.at,
+  at: a.instruction?.at ?? a.at,
   by: { to, why: "told" as const },
 });
 
@@ -129,7 +146,9 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
       });
   const before = askEntryOf(db, a.id);
   const said = Date.parse(a.instruction?.at ?? a.at);
+  const since = requestedWorkSince();
   const why =
+    (since !== undefined && said < Date.parse(since) && TOO_OLD) ||
     (!(clock().getTime() - said < SPOKEN_ASK_FRESH) && TOO_OLD) ||
     (a.after.confidence === "low" && NOT_SURE);
   if (why) {
@@ -201,30 +220,42 @@ export async function receiveSpokenAndForwardedOwnerAsks(
       )
     );
   })();
-  const orphans = told.filter(({ place }) => !place);
+  const since = requestedWorkSince();
+  const orphans = told.filter(
+    ({ place, a }) =>
+      !place &&
+      (since === undefined ||
+        Date.parse(a.instruction?.at ?? a.at) >= Date.parse(since))
+  );
   if (orphans.length > 0) {
     const newest = orphans.reduce((n, { a }) => (a.at > n ? a.at : n), "");
     const blocked = await workerStartBlockOf(agentService, () => newest);
     try {
       db.transaction(() => {
-        const place = workerAssignmentOf(agentService, blocked);
-        if ("assignment" in place) {
-          queue(
-            db,
-            ASK_TOLD,
-            orphans.flatMap(({ a, to }) =>
-              receiptOf(db, a.id)
-                ? []
-                : [
-                    {
-                      assignment: place.assignment,
-                      eventId: a.id,
-                      payload: payloadOf(a, to),
-                    },
-                  ]
-            )
-          );
-        }
+        const place =
+          since === undefined
+            ? workerAssignmentOf(agentService, blocked)
+            : undefined;
+        queue(
+          db,
+          ASK_TOLD,
+          orphans.flatMap(({ a, to }) => {
+            if (receiptOf(db, a.id)) {
+              return [];
+            }
+            const target =
+              place ?? separateWorkerAssignment(agentService, blocked);
+            return "assignment" in target
+              ? [
+                  {
+                    assignment: target.assignment,
+                    eventId: a.id,
+                    payload: payloadOf(a, to),
+                  },
+                ]
+              : [];
+          })
+        );
       })();
     } catch (error) {
       // Registering the worker failed: its asks wait for the next tick.

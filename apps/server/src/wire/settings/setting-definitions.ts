@@ -203,6 +203,7 @@ const Row = z
           })
           .strict(),
         z.object({ presence: z.unknown() }).strict(),
+        z.object({ since: z.literal(true) }).strict(),
         z.object({ consent: z.literal(true) }).strict(),
       ])
       .optional(),
@@ -232,6 +233,13 @@ const keptOf = (kept: z.infer<typeof Row>["kept"]): Kept | undefined => {
   }
   if ("object" in kept) {
     return objectKept(SERVICE_DEFAULTS[kept.object], kept.whenSetUp);
+  }
+  if ("since" in kept) {
+    return {
+      isOn: (stored: unknown): boolean => stored !== undefined,
+      of: (isOn: boolean, stored: unknown): unknown =>
+        isOn ? (stored ?? clock().toISOString()) : undefined,
+    };
   }
   if ("consent" in kept) {
     return {

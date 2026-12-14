@@ -16,6 +16,7 @@ import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-as
 import { toldOnMatterOf } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
+import { requestedWorkSince } from "../../core/settings";
 import { intentionsNow } from "../../memory/ledger/instructions";
 import { oneMatter } from "../../memory/matters/matter-list";
 import { matterOfSteps } from "../../memory/matters/matter-steps";
@@ -100,7 +101,7 @@ function othersOnProjectsOf(
     cards: ReturnType<typeof agentQuestionsNow>;
   }
 ) {
-  if (ids.length === 0) {
+  if (ids.length === 0 || requestedWorkSince() !== undefined) {
     return [];
   }
   const planned = cards.filter((d) => Boolean(d.plan));

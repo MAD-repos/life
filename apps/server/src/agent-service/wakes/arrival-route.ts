@@ -2,10 +2,12 @@ import {
   agentHasEventId,
   seenEventIdsOf,
 } from "../../agent-service-reads/agent-reads";
+import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { leasedAssignmentOf } from "../../agent-service-reads/matter-wake-reads";
+import { requestedWaitSince } from "../../agent-service-reads/requested-work";
 import { clock, daysBefore, HOUR } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
-import { readPreferences } from "../../core/settings";
+import { readPreferences, requestedWorkSince } from "../../core/settings";
 import type { ArrivalFacts } from "../../events/events";
 import type { MatterWake } from "../../host/matters/matter-waits";
 import { MATTER_WOKE, readMatterWakes } from "../../host/matters/matter-waits";
@@ -109,6 +111,22 @@ const rawWatchEventIdOf = (w: MatterWake) => {
   return pipe >= 0 && ref ? ref.slice(pipe + 1) : undefined;
 };
 
+const isListeningFor = (
+  db: AgentService["db"],
+  s: AssignmentRow,
+  w: MatterWake
+): boolean => {
+  const since = requestedWorkSince();
+  if (since === undefined) {
+    return true;
+  }
+  const start = requestedWaitSince(db, s, since);
+  return (
+    start !== undefined &&
+    Date.parse(w.source?.at ?? w.until ?? w.at) >= Date.parse(start)
+  );
+};
+
 export function routeMatterWakes(
   agentService: AgentService,
   wakes: readonly MatterWake[],
@@ -137,7 +155,10 @@ export function routeMatterWakes(
         continue;
       }
       const rawId = rawWatchEventIdOf(w);
-      if (rawId && agentHasEventId(agentService.db, s.agent_id, rawId)) {
+      if (
+        !isListeningFor(agentService.db, s, w) ||
+        (rawId && agentHasEventId(agentService.db, s.agent_id, rawId))
+      ) {
         continue;
       }
       const { eventId, ...payload } = w;
@@ -313,6 +334,9 @@ export async function pollMatterWakes(
     routeMatterWakes(agentService, watchWakes, { isOwnerHolding, matterNow });
   }
 
+  if (requestedWorkSince() !== undefined) {
+    return;
+  }
   const since = new Date(now.getTime() - LOOK_BACK).toISOString();
   const people = await readPeopleNow();
   const { items, out } = loadArrivalNews(o, since, now, people.refOf);

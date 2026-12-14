@@ -21,6 +21,7 @@ import { clock, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { requestedWorkSince } from "../../core/settings";
 import { asksFor } from "../../host/owner-requests/asks";
 import { selectWorkerOf } from "../../memory/matters/held-matters";
 import {
@@ -143,7 +144,7 @@ export function startOnHisWords(
         open.agent_id === holder &&
         askId &&
         brief &&
-        brief !== open.said
+        (requestedWorkSince() !== undefined || brief !== open.said)
       ) {
         tellAssignment(agentService, open.id, brief, {
           ref: `${START_HELD_REF_PREFIX}${askId}`,
@@ -314,6 +315,11 @@ async function readMatterIdOf() {
   return (refs: readonly string[]) => find(refs)?.id;
 }
 
+const isBeforeRestart = (at: string): boolean => {
+  const since = requestedWorkSince();
+  return since !== undefined && Date.parse(at) < Date.parse(since);
+};
+
 /**
  * What a change does before its transaction (a process, a book): a start on a matter, the agent that takes it
  * (`readTakerOf`); else whether the runtime it names answers; a continue on his Mac, opened there (once: never for an
@@ -323,6 +329,9 @@ async function prepareAgentChange(
   agentService: AgentService,
   ask: ReturnType<typeof asksFor>["asks"][number]
 ): Promise<ChangeFacts> {
+  if (isBeforeRestart(ask.at)) {
+    return {};
+  }
   const c = AgentChange.safeParse(ask.agentChange);
   if (
     c.success &&
@@ -381,11 +390,14 @@ function applyAsk(
   }
   if (
     parsed.data.action !== "stop" &&
-    clock().getTime() - Date.parse(ask.at) > STALE_AFTER
+    (isBeforeRestart(ask.at) ||
+      clock().getTime() - Date.parse(ask.at) > STALE_AFTER)
   ) {
     return {
       agent: parsed.data.agent,
-      error: "asked over 10 minutes before the agent service read it",
+      error: isBeforeRestart(ask.at)
+        ? "asked before requests-only mode started"
+        : "asked over 10 minutes before the agent service read it",
     };
   }
   // Its own savepoint: a change that throws leaves nothing half written, only its error row.

@@ -5,10 +5,10 @@ import {
   assignmentOf,
   modelOf,
 } from "../../agent-service-reads/agent-service-read";
-
 import type { AgentRole } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import { isOwnLife } from "../../core/platform";
+import { requestedWorkSince } from "../../core/settings";
 import { MAIN_QUESTION } from "../../events/events";
 import { readInForce } from "../../memory/ledger/instructions";
 import type { Agent as SessionAgent } from "../runtimes/contract";
@@ -16,6 +16,7 @@ import { agentToolConnectionOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { rulesOf } from "./agent-packet";
 import { codingFolderOf } from "./coding-worktree";
+import { readWorkerBrief } from "./role-agents";
 
 // Single session-agent builder for every agent service runtime call (`wakeDue`, `tryRemind`, `continueOnMac`, `main-session`):
 // resolves sticky routing speed, standing rules (`rulesOf`, including `main`), and matter coding worktrees in one place.
@@ -119,6 +120,11 @@ export function sessionAgentFor(
   } = { session: a.session }
 ): SessionAgent {
   const model = modelOf(a);
+  const since = requestedWorkSince();
+  const isEarlierWorker =
+    since !== undefined &&
+    !a.role &&
+    Date.parse(a.created_at) < Date.parse(since);
   const routeSpeed = sessionSpeedOf(db, a, start);
   const folder =
     a.role === "main"
@@ -138,7 +144,10 @@ export function sessionAgentFor(
     folder,
     id: a.id,
     inForce: readInForce(),
-    rules: rulesOf(a, isOwnLife()),
+    rules: rulesOf(
+      isEarlierWorker ? { ...a, brief: readWorkerBrief() } : a,
+      isOwnLife()
+    ),
     title: `${AGENT_TITLE}${a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? (a.brief.trim().split("\n")[0] ?? "").slice(0, 60)}`,
   };
 }

@@ -2,14 +2,15 @@ import { isEventHandedToAssignment } from "../../agent-service-reads/agent-reads
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import {
   filtersOf,
-  openAssignments,
   readCursor,
 } from "../../agent-service-reads/agent-service-read";
 import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
+import { listeningAssignments } from "../../agent-service-reads/requested-work";
 import { clock, iso } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { requestedWorkSince } from "../../core/settings";
 import {
   callFilterOf,
   callMatchableOf,
@@ -102,9 +103,11 @@ export async function pollMessages(
   readPeopleNow: ReadPeople
 ) {
   const { db, sources } = agentService;
-  const assignments = openAssignments(db);
+  const assignments = listeningAssignments(db);
   if (assignments.length === 0) {
-    saveCursor(db, MESSAGE_RECEIVED, null);
+    if (requestedWorkSince() === undefined) {
+      saveCursor(db, MESSAGE_RECEIVED, null);
+    }
     return true;
   }
   const people = await readPeopleNow();
@@ -179,7 +182,7 @@ export async function pollCalls(
   watchDir = WATCH
 ) {
   const { db } = agentService;
-  const assignments = openAssignments(db);
+  const assignments = listeningAssignments(db);
   if (assignments.length === 0 || !canHearCalls(watchDir)) {
     return;
   }
@@ -249,7 +252,7 @@ export async function pollChannels(
   readPeopleNow: ReadPeople
 ) {
   const { db } = agentService;
-  const assignments = openAssignments(db);
+  const assignments = listeningAssignments(db);
   const filters = assignments.flatMap((s) => filtersOf(s));
   const reads = channelReadsIn(db);
   const t = clock().getTime();
