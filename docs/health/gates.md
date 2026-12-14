@@ -45,7 +45,7 @@ Unchecked Sendable allowances name each source declaration; Periphery allowances
 
 `bun run check` selects fast Swift gates and fixtures for Swift changes, their own inputs, or `--full`.
 Periphery runs after the parallel checks on Swift changes, its own inputs, or `--full`, using the heavy lane for builds.
-Plain TypeScript pushes skip all three. No gate starts Life or reads its live data.
+Plain TypeScript changes skip these Swift checks. These checks neither start Life nor read its live data.
 
 ## Unified gate and probe map
 

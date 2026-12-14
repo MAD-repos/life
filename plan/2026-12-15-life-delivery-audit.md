@@ -2,8 +2,8 @@
 
 Created: 2026-12-15
 Updated: 2026-12-15
-Branch: t3/life-publication-guidance
-PRs: [#3194](https://github.com/eric-edouard/life/pull/3194)
+Branch: t3/life-contributor-tools
+PRs: [#3194](https://github.com/eric-edouard/life/pull/3194), [#3196](https://github.com/eric-edouard/life/pull/3196)
 Thread: 6f6831da-bfe3-4360-bc09-70253cdb6201
 Worktree: life-delivery-audit
 
@@ -27,7 +27,7 @@ Compare the two seven-day windows around 2026-12-14 18:47:41 UTC (squash 0752e2a
 
 ## Outcome
 
-The published tree matched the checked candidate. The live checkout advanced to the same revision. Follow-up documentation corrects the Voice instructions and attention evaluation timing. The comparison remains open.
+The published tree matched the checked candidate. The live checkout advanced to the same revision. Follow-up documentation corrects the Voice instructions and attention evaluation timing. The iOS helper and SwiftUI tooling are optional. The contributor path uses offline attention fixtures and leaves live model checks to the maintainer. The comparison remains open.
 
 Disposable trials passed. An isolated clone without account credentials or private skills installed with scripts disabled, ran the three example tests and pushed a topic. Raw main was refused. A maintainer applied the patch with the same author and tree. The owner publisher ran 200 tests across 17 files and confirmed the utility change on a disposable main. On a second remote the plan alone ran scrub. Reapplying the same utility diff on top reused the existing proof, ran cases and scrub and confirmed the new head. Both 161-file diffs of #3186 produced the same proof key. The publication tests cover stale inputs, refusal and interruption. No contributor was granted access.
 

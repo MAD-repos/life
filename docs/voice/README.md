@@ -135,10 +135,13 @@ the Pendant screen.
 
 ## Development
 
+See [Contributing](../../CONTRIBUTING.md) for isolated setup and [the check](../operations.md#the-check) for scope and prerequisites.
+
 ```sh
-bun run check                                # lint, types, every test suite, openapi, scrub, voice eval, a Debug app build
+bun run check                                # affected checks
+bun run check --full                         # all suites available on this platform
 bun run fix                                  # format
-bun run --cwd apps/voice-server test src/feed.test.ts
+bun run --cwd apps/voice-server test ./src/reads/feed-contract.test.ts
 swift test --package-path apps/ios/Kit --scratch-path .build/kit
 bun run --cwd apps/voice-server dev                # the server from a checkout, with apps/voice-server/.env (see .env.example)
 ```
