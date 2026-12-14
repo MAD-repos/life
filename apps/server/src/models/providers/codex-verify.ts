@@ -259,7 +259,7 @@ const classifyCodexError = (info: {
     const guidance =
       info.source === "bundled"
         ? `Life's bundled Codex CLI rejected ${modelLabel} (not in this CLI or account catalog). Update Life or verify your ChatGPT account's model access; pending work was kept without switching providers.`
-        : `Codex rejected ${modelLabel} (not in this CLI or account catalog). Update your local Codex CLI (\`npm install -g @openai/codex\`) or verify your ChatGPT account's model access; pending work was kept without switching providers.`;
+        : `Codex rejected ${modelLabel} (not in this CLI or account catalog). Update Codex in Life settings or verify your ChatGPT account's model access; pending work was kept without switching providers.`;
     return failureOf("model_unavailable", guidance);
   }
   return undefined;

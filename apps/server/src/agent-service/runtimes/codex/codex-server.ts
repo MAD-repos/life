@@ -1,6 +1,10 @@
 import { tmpdir } from "node:os";
 import { clock, HOUR } from "../../../core/clock";
 import {
+  CODEX_COMPONENT_ROOT,
+  takeCodexUse,
+} from "../../../models/runtime-auth";
+import {
   EXIT_WITHIN_MS,
   openingOf,
   spawnFor,
@@ -186,9 +190,7 @@ export function codexServerOf(
     };
 
     s.ready = (async () => {
-      const { command, env } = await spec();
-      // Of no one agent, in no one's folder: each thread has its own (`cwd`), its tools their agent (`shell_environment_policy.set`).
-      const p = spawnFor({ folder: tmpdir() }, command, env, openingOf());
+      const p = await startWithLease(spec);
       /** Why it ended: the spawn's error, else its exit code and signal. */
       const whyOf = (e: Error | undefined) =>
         e?.message ?? `code ${p.child.exitCode}, signal ${p.child.signalCode}`;
@@ -264,3 +266,19 @@ export function codexServerOf(
     return s;
   };
 }
+
+// Acquire before resolving the version. A warm server keeps the lease through its last thread and process exit.
+const startWithLease = async (
+  spec: Parameters<typeof codexServerOf>[0]
+): Promise<ReturnType<typeof spawnFor>> => {
+  const release = await takeCodexUse(CODEX_COMPONENT_ROOT);
+  try {
+    const { command, env } = await spec();
+    const child = spawnFor({ folder: tmpdir() }, command, env, openingOf());
+    child.exited.then(release, release);
+    return child;
+  } catch (error) {
+    release();
+    throw error;
+  }
+};

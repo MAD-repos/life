@@ -1,8 +1,8 @@
-# Optional Codex for Life [READY]
+# Optional Codex for Life [IMPLEMENTING]
 
 Created: 2026-12-15
 Updated: 2026-12-15
-Branch: t3/optional-codex-plan
+Branch: t3/managed-codex
 Thread: mcp:launch:2c5e0a625ba817682e9d6bf02e088a12882f39df29efafc0cab401f331bb1fa2
 Worktree: life-codex-zero-tools
 
@@ -10,12 +10,12 @@ Worktree: life-codex-zero-tools
 
 Choosing Codex in Life installs a private copy, opens Codex sign-in when needed and shows compatible models. A person who never chooses Codex gets no download, update traffic or login prompt for it. A new compatible CLI or model can become available without a Life release.
 
-This proposal replaces the pending system CLI switch in [the isolation plan](2026-12-14-codex-zero-tools.md). Keep the existing bundle through the transition. No deployment, new outbound traffic or changes to installed software are authorized by this plan.
+This proposal replaces the pending system CLI switch in [the isolation plan](2026-12-14-codex-zero-tools.md). Keep the existing bundle through the transition. Build and merge authorized. No deployment or changes to installed software. The owner approved registry.npmjs.org for installation and optional automatic updates on 15 December. No other new host is approved.
 
 ## Milestones
 
-- [ ] Confirm distribution · D01. Prove one official stable artifact per supported platform can be installed and updated safely. Record approval of the exact network destinations before integrating them.
-- [ ] Install on demand · D02. Build one Life-owned installer and version resolver. Exercise bad downloads, interruptions and offline reuse using fixtures.
+- [x] Confirm distribution · D01. Prove one official stable artifact per supported platform can be installed and updated safely. Record approval of the exact network destinations before integrating them.
+- [x] Install on demand · D02. Build one Life-owned installer and version resolver. Exercise bad downloads, interruptions and offline reuse using fixtures.
 - [ ] Connect existing callers · D03. Connect setup, memory, quota, agents and Mac voice to the verified copy. Check fresh install, sign-in, retry and upgrade paths.
 - [ ] Update and recover · D04. Stage and test upgrades independently of Life, preserve running sessions and prove rollback.
 - [ ] Offer compatible models · D05. Refresh choices without changing the selected model or provider.
@@ -45,4 +45,12 @@ Remove the production dependency and packaging copies together. Keep a pinned te
 
 [Windows run 49378837352](https://github.com/eric-edouard/life/actions/runs/49378837352) verified a candidate installer without the resource, separate CLI discovery, Sol and Astra isolation, guard configuration, workspace denial and owner access. The candidate still had bundled production defaults. This does not prove managed downloads, installed consumer selection, real sign-in or updates.
 
-Next, inspect the candidate artifact and prepare the exact network approval. Keep the implementation and release on hold until authorized.
+Next, verify the active consumers and the transition between two signed versions.
+
+## Build record
+
+Independent review of the revised plan passed at b63f59ac6 against 2047118ed. For D04, include Ask Life's linked login and sessions as well as the normal agent home. Never terminate an external CLI or rewrite shared state. An uncertain downgrade after shared state has been used must stop for repair.
+
+The npm package metadata for @openai/codex 0.177.4 identifies Apache-2.0 and same-origin platform tarballs. Check a stable version and exact target, verify SHA-512 before extraction and accept only the native executable at its defined path. All other package files stay inert. The offline artifact and installation work can proceed with approved registry.npmjs.org access for installation and optional daily updates. Keep the default unchanged until activation.
+
+D01 and D02. The public registry returned exact same-origin metadata for both Mac and Windows on x64 and arm64. The Mac arm64 stable package passed SHA-512, extraction and the OpenAI Developer ID requirement. The second archive reader produced byte-identical output. Use modern-tar in streaming mode with bounded decompression and fixed destinations. Life runs no package scripts. Synthetic tests cover download rejection, interruption, cold reuse, concurrent checks, caller leases, corruption and login preservation. Native Windows acceptance still requires the published-main job.

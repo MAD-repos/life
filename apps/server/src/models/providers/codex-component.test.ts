@@ -1,0 +1,258 @@
+import { describe, expect, it } from "bun:test";
+
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { writeJson } from "../../core/files";
+import { targetTripleOf } from "./codex-binary";
+import {
+  installCodex,
+  removeManagedCodex,
+  resolveManagedCodex,
+} from "./codex-component";
+import {
+  downloadCodex,
+  latestCodexVersion,
+  unpackCodex,
+} from "./codex-package";
+import { takeCodexUse } from "./codex-use";
+
+const temporary = async (): Promise<{
+  root: string;
+  [Symbol.asyncDispose]: () => Promise<void>;
+}> => {
+  const root = await mkdtemp(join(tmpdir(), "life-component-"));
+  return {
+    root,
+    [Symbol.asyncDispose]: () => rm(root, { force: true, recursive: true }),
+  };
+};
+const version = "1.2.3";
+const tag = `${version}-${process.platform}-${process.arch}`;
+const tarball = `https://registry.npmjs.org/@openai/codex/-/codex-${tag}.tgz`;
+const metadata = (data: Buffer, url = tarball): Response =>
+  Response.json({
+    name: "@openai/codex",
+    version: tag,
+    dist: {
+      integrity: `sha512-${new Bun.CryptoHasher("sha512").update(data).digest("base64")}`,
+      tarball: url,
+    },
+  });
+const archive = async (
+  root: string
+): Promise<{
+  dest: string;
+  data: Buffer;
+  target: { exe: string };
+  file: string;
+}> => {
+  const target = targetTripleOf(process.platform, process.arch);
+  if (!target) {
+    throw new Error("Unsupported test target");
+  }
+  const file = join(root, "fixture.tgz");
+  await Bun.Archive.write(
+    file,
+    {
+      [`package/vendor/${target.triple}/bin/${target.exe}`]: "fixture",
+      "package/postinstall": "ignored",
+    },
+    { compress: "gzip" }
+  );
+  const data = await readFile(file);
+  const dest = join(root, "dest");
+  await mkdir(dest);
+  return { dest, data, target, file };
+};
+describe("codex package", () => {
+  it("codex-managed-install: extract only the native file", async () => {
+    await using dir = await temporary();
+    const { root } = dir;
+    const { dest, data, target, file } = await archive(root);
+    const path = await downloadCodex(dest, version, (url, options) => {
+      expect(options.credentials).toBe("omit");
+      expect(options.redirect).toBe("error");
+      expect(options.headers).toBeUndefined();
+      expect(new URL(url).origin).toBe("https://registry.npmjs.org");
+      return Promise.resolve(
+        url === tarball ? new Response(new Uint8Array(data)) : metadata(data)
+      );
+    });
+    expect(await readFile(path, "utf8")).toBe("fixture");
+    expect((await readdir(dest)).sort()).toStrictEqual([
+      target.exe,
+      "package.tgz",
+    ]);
+    await expect(
+      unpackCodex(
+        file,
+        root,
+        "darwin",
+        process.arch === "arm64" ? "x64" : "arm64"
+      )
+    ).rejects.toThrow("does not contain");
+  });
+});
+describe("codex metadata", () => {
+  it("codex-managed-install rejects redirects, wrong package identities, prereleases and damaged downloads", async () => {
+    await using dir = await temporary();
+    const { root } = dir;
+    const bytes = Buffer.from("not a release");
+    await expect(
+      latestCodexVersion(async () =>
+        Response.json({ name: "@openai/codex", version: "0.2.0-beta" })
+      )
+    ).rejects.toThrow();
+    await expect(
+      latestCodexVersion(async () => Response.redirect(tarball))
+    ).rejects.toThrow();
+    await expect(
+      downloadCodex(root, version, async () =>
+        metadata(bytes, `${tarball}?secret`)
+      )
+    ).rejects.toThrow("identity");
+    await expect(
+      downloadCodex(root, version, async (url) =>
+        url === tarball ? new Response("other") : metadata(bytes)
+      )
+    ).rejects.toThrow("integrity");
+  });
+});
+const SHA_LENGTH = 64;
+const digest = "b".repeat(SHA_LENGTH);
+type Options = NonNullable<Parameters<typeof installCodex>[1]>;
+const fixture = async (
+  root: string
+): Promise<{ options: Options; path: string }> => {
+  const path = join(root, "versions", digest, "codex");
+  await mkdir(join(root, "versions", digest), { recursive: true });
+  const identity = {
+    path,
+    sha256: digest,
+    ino: 1,
+    dev: 2,
+    ctimeMs: 3,
+    mtimeMs: 4,
+    size: 5,
+  };
+  const options: Options = {
+    root,
+    latest: async () => version,
+    download: async () => "fixture",
+    stage: async () => ({
+      ok: true as const,
+      binary: { identity, sourcePath: "fixture", stagedPath: path },
+    }),
+    check: () => Promise.resolve(),
+    idle: () => Promise.resolve(),
+  };
+  return { options, path };
+};
+describe("codex activation", () => {
+  it("codex-managed-install: absent component stays offline, rejected candidates preserve state and removal preserves login", async () => {
+    await using dir = await temporary();
+    const { root } = dir;
+    const { options } = await fixture(root);
+    expect(await installCodex("daily", { root, latest: offline })).toBe("");
+    expect((await resolveManagedCodex(root)).ok).toBe(false);
+    await mkdir(join(root, ".download-interrupted"));
+    await installCodex("install", options);
+    expect(
+      (await readdir(root)).filter((name) => name.startsWith(".download-"))
+    ).toStrictEqual([]);
+    expect(await installCodex("daily", { root, latest: offline })).toBe(
+      version
+    );
+  });
+  it("refuses corruption and retains the login on removal", async () => {
+    await using dir = await temporary();
+    const { root } = dir;
+    const { options, path } = await fixture(root);
+    await writeFile(join(root, "auth.json"), "unrelated login");
+    await installCodex("install", options);
+    await writeFile(path, "corrupt");
+    expect(await resolveManagedCodex(root)).toMatchObject({
+      ok: false,
+      kind: "untrusted_cli",
+    });
+    await removeManagedCodex(root);
+    expect((await readdir(root)).sort()).toStrictEqual([
+      "auth.json",
+      "removed.json",
+    ]);
+  });
+});
+const offline = (): Promise<never> => Promise.reject(new Error("offline"));
+describe("codex recovery", () => {
+  it("preserves selection on failed or busy updates", async () => {
+    await using dir = await temporary();
+    const { root } = dir;
+    const { options } = await fixture(root);
+    const state = join(root, "active.json");
+    await installCodex("install", options);
+    await expect(
+      installCodex("update", { ...options, latest: offline })
+    ).rejects.toThrow("offline");
+    await expect(
+      installCodex("update", {
+        ...options,
+        latest: async () => "2.0.0",
+        check: offline,
+      })
+    ).rejects.toThrow("offline");
+    expect(JSON.parse(await readFile(state, "utf8"))).toMatchObject({
+      active: { version },
+      blocked: "2.0.0",
+    });
+    await expect(
+      installCodex("update", { ...options, idle: offline })
+    ).rejects.toThrow("offline");
+    expect(JSON.parse(await readFile(state, "utf8")).active.version).toBe(
+      version
+    );
+  });
+  it("codex-managed-install: competing daily checks serialize and a crash leaves the previous version selected", async () => {
+    await using dir = await temporary();
+    const { root } = dir;
+    const { options } = await fixture(root);
+    const active = { version, sha256: digest };
+    writeJson(join(root, "active.json"), { active });
+    let checks = 0;
+    const daily = (): Promise<string> =>
+      installCodex("daily", {
+        ...options,
+        latest: () => {
+          checks += 1;
+          return Promise.reject(new Error("interrupted"));
+        },
+      });
+    await Promise.allSettled([daily(), daily()]);
+    expect(checks).toBe(1);
+    expect(
+      JSON.parse(await readFile(join(root, "active.json"), "utf8")).active
+    ).toStrictEqual(active);
+  });
+});
+
+describe("codex leases", () => {
+  it("defers an update and removal until both callers exit", async () => {
+    await using dir = await temporary();
+    const { root } = dir;
+    const { options } = await fixture(root);
+    await installCodex("install", options);
+    const [a, b] = await Promise.all([takeCodexUse(root), takeCodexUse(root)]);
+    await expect(installCodex("update", options)).rejects.toThrow("in use");
+    a();
+    await expect(removeManagedCodex(root)).rejects.toThrow("in use");
+    b();
+    await expect(removeManagedCodex(root)).resolves.toBeUndefined();
+  });
+});

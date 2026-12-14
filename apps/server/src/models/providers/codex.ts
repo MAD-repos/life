@@ -4,15 +4,24 @@ import { lstat, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { cliEnv } from "../../core/cli-env";
-import { LIFE_CODE_DIR } from "../../core/paths";
-import { CODEX, isOwnLife, MACHINE_DIR } from "../../core/platform";
-import { exec, firstLine, readProgram } from "../../core/proc";
+import { isOwnLife, MACHINE_DIR } from "../../core/platform";
+import { exec, firstLine } from "../../core/proc";
 import type { ModelCall, Provider, Quota, Tier } from "../model-call";
 import { AI_VALUE, failureOf } from "../model-call";
 import { CLI_CALLS_AT_ONCE, runModelCli } from "./cli-engines";
 import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
-import { MISSING_BINARY_RE, withCodexCatalog } from "./codex-catalog";
-import { resolveTrustedCodexBinary } from "./codex-trust";
+import {
+  compatibleCodexModels,
+  MISSING_BINARY_RE,
+  withCodexCatalog,
+} from "./codex-catalog";
+import {
+  CODEX_COMPONENT_ROOT,
+  chooseCodexModel,
+  managedModelOf,
+  resolveManagedCodex,
+} from "./codex-component";
+import { duringCodexUse } from "./codex-use";
 import type {
   CodexFailureKind,
   CodexReadiness,
@@ -25,9 +34,7 @@ import {
   verifyCodexBinary,
 } from "./codex-verify";
 
-// Same model as the voice server. Older codex clients reject it, and this Mac has several (an
-// nvm global, a broken /usr/local one, the app's bundled one), so Life runs the version pinned in package.json, natively
-// (launchd has no node), until M4 activates verified local Codex after Windows and zero-tool clearance.
+// Sol stays selected until the user chooses another compatible memory model.
 const SOL: Record<Tier, string> = {
   deep: "gpt-6.1-sol",
   fast: "gpt-6.1-sol",
@@ -35,7 +42,7 @@ const SOL: Record<Tier, string> = {
   judge: "gpt-6.1-sol",
   main: "gpt-6.1-sol",
 };
-const CODEX_BIN = join(LIFE_CODE_DIR, CODEX);
+
 // Codex always loads AGENTS.md from its home, and no flag turns that off, so Life has its own home with a login of
 // its own (`CODEX_HOME=<this> codex login --device-auth`, once) and no instruction files. The repo's own AGENTS.md is
 // kept out by running in an empty temp folder and `project_doc_max_bytes=0`; `skills.include_instructions=false` drops
@@ -65,7 +72,7 @@ const runAskCodex = async (
     await mkdir(codexHome, { recursive: true });
     throw failureOf(
       source === "local" ? "signed_out" : "no_key",
-      `codex has no login in ${codexHome}: run CODEX_HOME="${codexHome}" codex login --device-auth`
+      "Sign in to Codex in Life settings."
     );
   }
   const reply = join(dir, "codex.txt");
@@ -117,7 +124,7 @@ const askCodex = (
 ): Promise<{
   fields: { tokens: ReturnType<typeof codexTokens> | undefined };
   text: string;
-}> => askCodexWith(call, { binary: CODEX_BIN, codexHome: CODEX_HOME });
+}> => duringCodexUse(CODEX_COMPONENT_ROOT, () => askCodexWith(call));
 
 const RateWindow = z.object({
   resetsAt: z.number().nullish(),
@@ -132,9 +139,11 @@ const RateLimits = z.object({
   }),
 });
 // The app-server's JSON-RPC (`codex app-server generate-json-schema`): initialized first, then the one read.
-const READ_LIMITS = `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"life","version":"1"}}}
+const serverRead = (
+  method: string
+): string => `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"life","version":"1"}}}
 {"method":"initialized"}
-{"id":2,"method":"account/rateLimits/read"}
+{"id":2,"method":"${method}","params":{}}
 `;
 
 /** The quota in the app-server's answer to `account/rateLimits/read`; undefined for no window or no answer. */
@@ -165,17 +174,22 @@ const codexQuotaWith = async (
   quotaOf(
     await firstLine(
       [program, "app-server"],
-      READ_LIMITS,
+      serverRead("account/rateLimits/read"),
       (l: string): boolean => JSON.parse(l).id === 2,
       { env: { ...cliEnv(), CODEX_HOME: codexHome }, timeout: 15_000 }
     )
   );
 
 /** His Codex plan's usage, from Codex's app-server. */
-const codexQuota = (): Promise<Quota | undefined> =>
-  codexQuotaWith(CODEX_BIN, CODEX_HOME);
+const codexQuota = async (): Promise<Quota | undefined> =>
+  await duringCodexUse(CODEX_COMPONENT_ROOT, async () => {
+    const resolved = await resolveManagedCodex();
+    return resolved.ok
+      ? await codexQuotaWith(resolved.binary.stagedPath)
+      : undefined;
+  });
 
-/** His CLI uses its own login. A second Life and the bundled memory engine share Life's private home. */
+/** His CLI uses its own login. A second Life and the memory engine share Life's private home. */
 type LoginEnv = Record<string, string>;
 export const codexLoginEnvOf: (
   isOwn: boolean,
@@ -208,7 +222,7 @@ export async function readCodexBlock(
 }
 
 export interface VerifiedCodexDeps {
-  /** Direct pre-selected binary path (used by current bundled production mode until M4). */
+  /** Direct pre-selected binary path (fixture only). */
   binary?: string;
   codexHome?: string;
   loginTimeoutMs?: number;
@@ -262,7 +276,7 @@ const askCodexWith = async (
   if (deps.binary !== undefined) {
     return await runAskCodex(call, deps.binary, deps.codexHome, "bundled");
   }
-  const resolved = await (deps.resolveBinary ?? resolveTrustedCodexBinary)();
+  const resolved = await (deps.resolveBinary ?? resolveManagedCodex)();
   if (!resolved.ok) {
     throw failureOf(resolved.kind, resolved.message);
   }
@@ -456,7 +470,7 @@ const readCodexReadiness = async (
       deps.codexHome
     );
   }
-  const resolved = await (deps.resolveBinary ?? resolveTrustedCodexBinary)();
+  const resolved = await (deps.resolveBinary ?? resolveManagedCodex)();
   if (!resolved.ok) {
     return {
       failure: resolved.kind,
@@ -474,7 +488,7 @@ const readCodexReadiness = async (
       model: string
     ): Promise<CodexVerificationReport> =>
       verifyCodexBinary(binary, { callerMode: "memory", model }))
-  )(resolved.binary, deps.model ?? SOL.main);
+  )(resolved.binary, deps.model ?? managedModelOf());
   return report.ok
     ? await readLocalLoginReadiness(resolved.binary.stagedPath, deps)
     : readinessOfVerificationFailure(report);
@@ -520,25 +534,21 @@ const isCodexHomeSignedIn = async (
 const resolveSignInClis = async (
   resolveBinary?: () => Promise<CodexResolveResult>
 ): Promise<{ agentCli: string; memoryCli: string } | undefined> => {
-  if (resolveBinary !== undefined) {
-    const resolved = await resolveBinary();
-    return resolved.ok
-      ? {
-          agentCli: resolved.binary.stagedPath,
-          memoryCli: resolved.binary.stagedPath,
-        }
-      : undefined;
-  }
-  const program = readProgram("codex");
-  return program === "codex"
-    ? undefined
-    : { agentCli: program, memoryCli: CODEX_BIN };
+  const resolved = await (resolveBinary ?? resolveManagedCodex)();
+  return resolved.ok
+    ? {
+        agentCli: resolved.binary.stagedPath,
+        memoryCli: resolved.binary.stagedPath,
+      }
+    : undefined;
 };
 
 /** Setup checks each distinct login. Codex opens the browser itself. No login output is forwarded. */
 export const signInCodex: (deps?: SignInCodexDeps) => Promise<0 | 1> = async (
   deps: SignInCodexDeps = {}
-): Promise<0 | 1> => {
+): Promise<0 | 1> =>
+  await duringCodexUse(CODEX_COMPONENT_ROOT, () => loginWithCodex(deps));
+const loginWithCodex = async (deps: SignInCodexDeps): Promise<0 | 1> => {
   const codexHome = deps.codexHome ?? CODEX_HOME;
   const runExec = deps.runExec ?? exec;
   const isOwn = deps.isOwn ?? isOwnLife();
@@ -560,12 +570,7 @@ export const signInCodex: (deps?: SignInCodexDeps) => Promise<0 | 1> = async (
 // ponytail: Sol's 272k context is a guess, read it if codex runs Life.
 export const codex: Provider = {
   ask: askCodex,
-  check: async (): Promise<{ installed: boolean; signedIn: boolean }> => {
-    const { installed, signedIn } = await readCodexReadiness({
-      binary: CODEX_BIN,
-    });
-    return { installed, signedIn };
-  },
+  check: async () => await readCodexReadiness(),
   basis: "estimatedListPriceCost",
   callsAtOnce: CLI_CALLS_AT_ONCE,
   contextTokens: 272_000,
@@ -588,3 +593,62 @@ export const codex: Provider = {
 };
 
 export { askCodexWith, codexQuotaWith, readCodexReadiness };
+
+const modelList = z.object({
+  result: z.object({
+    data: z.array(
+      z.object({ model: z.string(), hidden: z.boolean().optional() })
+    ),
+  }),
+});
+export const listManagedCodexModels = async (): Promise<string[]> =>
+  await duringCodexUse(CODEX_COMPONENT_ROOT, readChoices);
+const readChoices = async (): Promise<string[]> => {
+  const resolved = await resolveManagedCodex();
+  if (!resolved.ok) {
+    throw new Error(resolved.message);
+  }
+  const { binary } = resolved;
+  const line = await readModelList(binary);
+  const listed = modelList
+    .parse(JSON.parse(line))
+    .result.data.filter((row) => !row.hidden)
+    .map((row) => row.model);
+  const candidates = await compatibleCodexModels(binary.stagedPath, listed);
+  return await probeModels(binary, candidates);
+};
+const probeModels = async (
+  binary: StagedCodexBinary,
+  models: string[],
+  choices: string[] = []
+): Promise<string[]> => {
+  const [model, ...rest] = models;
+  if (model === undefined) {
+    return choices;
+  }
+  if ((await verifyCodexBinary(binary, { callerMode: "memory", model })).ok) {
+    choices.push(model);
+  }
+  return await probeModels(binary, rest, choices);
+};
+export const selectManagedCodexModel = async (model: string): Promise<void> =>
+  await chooseCodexModel(model, listManagedCodexModels);
+const readModelList = async (binary: StagedCodexBinary): Promise<string> => {
+  const status = await exec([binary.stagedPath, "login", "status"], {
+    env: codexLoginEnvOf(false),
+    timeout: LOGIN_STATUS_TIMEOUT_MS,
+  });
+  if (status.code !== 0) {
+    throw new Error("Sign in to Codex to refresh models.");
+  }
+  const line = await firstLine(
+    [binary.stagedPath, "app-server"],
+    serverRead("model/list"),
+    (l) => JSON.parse(l).id === 2,
+    { env: codexLoginEnvOf(false), timeout: 15_000 }
+  );
+  if (line === undefined) {
+    throw new Error("Could not refresh Codex models. Retry when online.");
+  }
+  return line;
+};

@@ -1,0 +1,53 @@
+import { randomUUID } from "node:crypto";
+import { readdir } from "node:fs/promises";
+import { join } from "node:path";
+import {
+  held,
+  oneAtATimeAcross,
+  releasePath,
+  takeOwned,
+} from "../../core/lock";
+
+// Readers hold independent PID locks. Hold the switch lock only for admission or
+// publication, never during download, login, an agent turn or a model request.
+const gate = (root: string): string => join(root, "switch.lock");
+const busy = (): Error =>
+  new Error("Codex is in use. Finish current sessions and retry.");
+const takeCodexUse = async (root: string): Promise<() => void> =>
+  await oneAtATimeAcross(gate(root))(() => {
+    const path = join(root, `use-${randomUUID()}.lock`);
+    const token = takeOwned(path);
+    if (token === null) {
+      throw busy();
+    }
+    return Promise.resolve((): void => {
+      releasePath(path, token);
+    });
+  });
+const whileCodexIsIdle = async (
+  root: string,
+  run: () => void | Promise<void>
+): Promise<void> =>
+  await oneAtATimeAcross(gate(root))(async () => {
+    if (
+      (await readdir(root)).some(
+        (name) => name.startsWith("use-") && held(join(root, name))
+      )
+    ) {
+      throw busy();
+    }
+    await run();
+  });
+const duringCodexUse = async <T>(
+  root: string,
+  run: () => Promise<T>
+): Promise<T> => {
+  const release = await takeCodexUse(root);
+  try {
+    return await run();
+  } finally {
+    release();
+  }
+};
+
+export { duringCodexUse, takeCodexUse, whileCodexIsIdle };

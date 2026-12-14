@@ -40,4 +40,4 @@ Moved from the root `AGENTS.md`. `apps/server/src/models/prompt-parts.test.ts` c
 - Agent reply drafts replace quick suggestions when enabled. The worker reads `chat-reply.v1` in its normal
   runtime and chooses relevant context. Translation and style keep their existing model calls.
 
-- Codex is pinned in `apps/server/package.json` and runs with its own `CODEX_HOME` (`docs/operations.md`).
+- Codex runs from Life’s verified optional installation and memory uses its own `CODEX_HOME` (`docs/operations.md`).

@@ -14,10 +14,24 @@ export { readClaudeAuthStatus } from "./providers/claude";
 export {
   CODEX_HOME,
   codexLoginEnvOf,
+  listManagedCodexModels,
   readCodexBlock,
+  readCodexReadiness,
+  selectManagedCodexModel,
   signInCodex,
 } from "./providers/codex";
 export type { CodexResolveResult } from "./providers/codex-binary";
+export {
+  CODEX_COMPONENT_ROOT,
+  ensureManagedCodex,
+  installCodex,
+  registerCodexCheck,
+  removeManagedCodex,
+  resolveManagedCodex,
+  seedExistingCodex,
+  updateManagedCodex,
+} from "./providers/codex-component";
+export { takeCodexUse } from "./providers/codex-use";
 export {
   CODEX_AGENT_OFF,
   CODEX_OFF,

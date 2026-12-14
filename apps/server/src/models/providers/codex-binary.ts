@@ -726,4 +726,5 @@ export {
   hostPlatform,
   isProjectNodeBin,
   nativeVendorBinaryFromPackageRoot,
+  targetTripleOf,
 };

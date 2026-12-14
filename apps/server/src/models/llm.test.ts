@@ -25,7 +25,11 @@ import { extractJson, TIERS } from "./model-call";
 import { piRouteOf } from "./providers/api-engines";
 import { routesOf } from "./providers/api-routes";
 import { claudeTokens } from "./providers/claude";
-import { quotaOf } from "./providers/codex";
+import {
+  askCodexWith,
+  codex as codexProvider,
+  quotaOf,
+} from "./providers/codex";
 import { codexTokens } from "./providers/codex-verify";
 
 test("the engine is the one chosen; a Life set up before the choice keeps claude", () => {
@@ -408,6 +412,9 @@ const fakeCatalog = (): {
 
 /** One claude call then one codex call, each CLI faked where it is spawned, with secrets in the environment. */
 async function spawnBoth() {
+  const fakeCodex = spyOn(codexProvider, "ask").mockImplementation((call) =>
+    askCodexWith(call, { binary: "fixture-codex" })
+  );
   const runs: Run[] = [];
   const spawned = spyOn(Bun, "spawn").mockImplementation(((
     argv: string[],
@@ -462,6 +469,7 @@ async function spawnBoth() {
       expect(reply).toEqual({ ok: true });
     }
   } finally {
+    fakeCodex.mockRestore();
     spawned.mockRestore();
     files.mockRestore();
     process.env = env;
@@ -535,11 +543,11 @@ test("a model call has no tools, no MCP, no settings, no secrets, and runs in an
 
 const SECRETISH = /KEY|TOKEN|SECRET/i;
 
-/** How code could start a model CLI: an argv or a shell command that begins with one, one found by `readProgram`, or Codex's pinned binary. */
+/** How code could start a model CLI: an argv or a shell command that begins with one, one found by `readProgram`, or the managed executable. */
 const STARTS_MODEL = [
   /\[\s*["'`][^"'`]*\b(?:claude|codex)["'`]/,
   /\$`\s*\S*\b(?:claude|codex)\b/,
-  /\bCODEX(?:_BIN)?\b/,
+  /\b(?:CODEX(?:_BIN)?|resolveManagedCodex|ensureManagedCodex|stageAndVerifyCodexBinary)\b/,
   /readProgram\(\s*["'`](?:claude|codex)["'`]\s*\)/,
   /\[\s*process\.execPath/,
 ];
@@ -552,7 +560,7 @@ const isUsingClaudeSdk = (text: string) =>
   text.replaceAll(SDK_TYPES, "").includes("@anthropic-ai/claude-agent-sdk");
 
 // Life's own model calls are its providers' (`models/providers/`); the agent service's runtimes start his registered agents' sessions (.claude/rules/agent-service.md);
-// voice.ts starts voice's Mac helper (its summaries on the pinned Codex) and that Codex's own sign-in;
+// voice.ts starts voice's Mac helper (its summaries on managed Codex) and that Codex's own sign-in;
 // host/messaging/sign-in.ts installs Claude Code and runs its own sign-in, never a model call.
 test("only Life's providers, the agent service's runtimes and voice start the model CLIs", async () => {
   const code = repoFiles(
@@ -576,6 +584,7 @@ test("only Life's providers, the agent service's runtimes and voice start the mo
     "apps/server/src/host/messaging/sign-in.ts",
     "apps/server/src/host/processes/voice.ts",
     "apps/server/src/models/providers/claude.ts",
+    "apps/server/src/models/providers/codex-component.ts",
     "apps/server/src/models/providers/codex.ts",
   ]);
 });

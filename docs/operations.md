@@ -343,7 +343,14 @@ late with harm), or spoken asks above about one a day for a month.
 - `bun life memory source-use [--days 7] [--json]`: what each source costs a day (items and units, readers, model
   reads per unit, tokens, dollars), from the window's log days and one indexed query. The agent service's agent turns are not
   in it (his subscriptions).
-- Codex is pinned in `package.json` and run as its native binary: other `codex` installs may reject the model.
+- Choosing Codex installs a private native executable in `MACHINE_DIR/codex-component/versions/<sha256>`.
+  The installer checks the stable npm package and the platform publisher before running compatibility tests.
+  The active version is selected by `active.json`. No shell launcher, global installation or package script is needed.
+  Life checks at most daily while installed and update checks are enabled. A failed candidate leaves the previous
+  selection in place. A busy session defers activation. Removing Codex keeps sign-ins and session history.
+- Memory defaults to Sol. A model change requires an explicit selection. Life checks the signed-in list against the
+  installed catalog, required reasoning levels, context length and tool isolation. The provider may still deny a request.
+  Updating Codex never changes a model choice.
 - Codex always loads `AGENTS.md` from its home, so Life gives it a home of its own, `MACHINE_DIR/codex`, with no instruction
   files and one login: `CODEX_HOME="$HOME/Library/Application Support/Life/codex" codex login --device-auth`.
 - Model calls see no tools and no instruction files: `models/providers/cli-engines.ts` runs them in an empty temp folder.

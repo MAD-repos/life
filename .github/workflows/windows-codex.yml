@@ -130,6 +130,38 @@ jobs:
             if (Get-ChildItem $dir -Recurse -Force -File -Filter 'codex.exe') { throw 'Found bundled Codex' }
           }
           Write-Host 'Verified separate installer layout without Codex'
+      - name: Exercise installed Life with a private Codex and no credentials
+        if: "!cancelled() && steps.package.outcome == 'success'"
+        timeout-minutes: 10
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $app = Join-Path $env:LOCALAPPDATA 'LifeProof/current/life.exe'
+          $env:LIFE_MACHINE_DIR = Join-Path $env:LOCALAPPDATA 'proof-machine'
+          $env:LIFE_OWNER_DATA_DIR = Join-Path $env:RUNNER_TEMP 'proof-data'
+          $env:LIFE_STATE_DIR = Join-Path $env:RUNNER_TEMP 'proof-state'
+          $component = Join-Path $env:LIFE_MACHINE_DIR 'codex-component'
+          $manifest = Join-Path $component 'active.json'
+          function Invoke-LifeProof([string[]]$Arguments) {
+            $task = Start-Process -FilePath $app -ArgumentList $Arguments -PassThru -Wait
+            if ($task.ExitCode -ne 0) { throw "Life failed ($($task.ExitCode)) $Arguments" }
+          }
+          Invoke-LifeProof @('--help')
+          if (Test-Path $manifest) { throw 'Unrequested Codex installation' }
+          Invoke-LifeProof @('sign-in','codex','update')
+          $selection = Get-Content $manifest -Raw | ConvertFrom-Json
+          $binary = Join-Path $component "versions/$($selection.active.sha256)/codex.exe"
+          if ((Get-FileHash $binary).Hash -ne $selection.active.sha256) { throw 'Managed identity mismatch' }
+          if ((Get-AuthenticodeSignature $binary).Status -ne 'Valid') { throw 'Untrusted installed Codex' }
+          Write-Host "Verified installed Life selected Codex $($selection.active.version)"
+          bun -e '
+            import { readCodexReadiness } from "./apps/server/src/models/runtime-auth";
+            const result = await readCodexReadiness();
+            if (!result.verified || result.failure !== "signed_out") throw new Error(JSON.stringify(result));
+          '
+          if ($LASTEXITCODE -ne 0) { throw 'Managed signed-out check failed' }
+          Invoke-LifeProof @('sign-in','codex','remove')
+          if ((Test-Path $binary) -or (Test-Path $manifest)) { throw 'Removal incomplete' }
+          Invoke-LifeProof @('--help')
       - name: Install a separate Codex outside the checkout
         id: local
         if: "!cancelled() && steps.dependencies.outcome == 'success'"
