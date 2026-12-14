@@ -34,7 +34,7 @@ import {
   requestSubmissionProblemOf,
 } from "./owner-request-problems";
 import type { ProactiveReply } from "./proactive-reply";
-import { readProactiveReply } from "./proactive-reply";
+import { isReplyCurrent, readProactiveReply } from "./proactive-reply";
 import {
   Ask,
   draftPartsRefusalOf,
@@ -468,6 +468,24 @@ const checkReplyContest = (
     merged,
   }: Pick<ReturnType<typeof askContestOf>, "replacing" | "revised" | "merged">
 ): void => {
+  // A delayed holder receives a regular message event, without the standalone
+  // wake's metadata. Respect the original decision until its evidence changes.
+  if (
+    !evidence &&
+    draft?.chat &&
+    cards.some(
+      (d) =>
+        d.proactiveReply &&
+        d.id !== revised?.id &&
+        isSameChat(d, { draft }) &&
+        (d.state === "held" ||
+          (d.answer?.options.includes("skip") && isReplyCurrent(d)))
+    )
+  ) {
+    throw notDone(
+      "this reply is already answered or another request holds its chat."
+    );
+  }
   if (evidence) {
     const blocked = cards.find((d) => {
       if (

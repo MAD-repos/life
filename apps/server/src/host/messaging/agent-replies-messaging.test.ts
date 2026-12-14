@@ -1,29 +1,29 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it, onTestFinished, spyOn } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Push } from "@life/push-relay/push";
 import { MIN, SECOND } from "../../core/clock";
+import { appendJsonl } from "../../core/jsonl";
 import type { Deletions } from "../../memory/corrections/deletions";
 import { messageRefOf, NO_DELETIONS } from "../../memory/corrections/deletions";
 import { chatKeyOf } from "../../memory/owner-requests/draft-contest";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
 import { chatRefOf } from "../../memory/refs/refs";
+import { CORRECTIONS } from "../../memory/store/memory-paths";
+import { Correction } from "../../records/correction";
 import {
   chatMessage,
   fakeMessaging,
   fakePeople,
 } from "../../test-data/messaging-fake";
-import type { ChatChangedReads } from "./chat-changes";
-import { pollChatChanges } from "./chat-changes";
 import type { ChatPeople, ChatReadDeps, MessagingSource } from "./chat-fold";
 import { chatFoldReader } from "./chat-fold";
 import type { ChatListAnswer, ChatRow } from "./chat-list";
 import { chatListReader } from "./chat-list";
 import type { CallSource } from "./chat-page";
 import { chatPageReader } from "./chat-page";
-import { openChatChanges } from "./chat-sync";
 import type { SuggestionChat, SuggestionDeps } from "./quick-suggestions";
 import {
   readSuggestionPushes,
@@ -577,6 +577,93 @@ describe("agent-replies active-card suppression", () => {
   });
 });
 
+describe("agent reply decisions in chat", () => {
+  it("keeps approval and editing of attachments on the full card", async () => {
+    const { deps, state } = makeFoldFixture();
+    const page = chatPageReader(chatFoldReader(deps), (): CallSource[] => []);
+    state.cards = deliveredAndContestedCards();
+    const draft = state.cards[0]?.draft;
+    if (!draft) {
+      throw new Error("missing test draft");
+    }
+    draft.files = [
+      {
+        name: "report.pdf",
+        mime: "application/pdf",
+        size: 1,
+        path: "/tmp/report.pdf",
+        sha256: "0".repeat(DIGEST_LENGTH),
+      },
+    ];
+    expect((await page({ chat: REF })).draft).toMatchObject({
+      requestForOwner: "dec_delivered",
+      options: [],
+      bubbles: [],
+      translations: NO_VALUE,
+    });
+  });
+
+  it("preserves a choice that needs a note on the real chat page", async () => {
+    const { deps, state } = makeFoldFixture();
+    state.cards = deliveredAndContestedCards();
+    const note = { id: "note", label: "Explain", takes: "note" } as const;
+    state.cards[0]?.options.push(note);
+    const page = chatPageReader(chatFoldReader(deps), (): CallSource[] => []);
+    expect((await page({ chat: REF })).draft?.options.at(-1)).toMatchObject(
+      note
+    );
+  });
+});
+
+const laterFixture = (): ReturnType<typeof makeFoldFixture> & {
+  list: ReturnType<typeof chatListReader>;
+  page: ReturnType<typeof chatPageReader>;
+  later: (until: string) => void;
+} => {
+  const { deps, state } = makeFoldFixture();
+  const fold = chatFoldReader(deps);
+  const list = chatListReader(fold);
+  const page = chatPageReader(fold, (): CallSource[] => []);
+  state.cards = deliveredAndContestedCards();
+  const later = (until: string): void =>
+    appendJsonl(CORRECTIONS, Correction, [
+      {
+        at: NOW.toISOString(),
+        kind: "deferred",
+        ref: "dec_delivered",
+        schemaVersion: 1,
+        until,
+      },
+    ]);
+  onTestFinished(() => later(NOW.toISOString()));
+  return { deps, state, list, page, later };
+};
+describe("agent reply Later", () => {
+  it("hides a deferred reply after restart and restores it on undo", async () => {
+    const { deps, page, later } = laterFixture();
+    later(ahead(MIN));
+    const fresh = chatPageReader(chatFoldReader(deps), (): CallSource[] => []);
+    expect((await fresh({ chat: REF })).draft).toBeNull();
+    expect((await page({ chat: REF })).draft).toBeNull();
+    later(NOW.toISOString());
+    expect((await page({ chat: REF })).draft).not.toBeNull();
+  });
+  it("updates the list and page on defer and expiry with no request write", async () => {
+    const { state, list, page, later } = laterFixture();
+    const before = listRowsOf(await list({}, true));
+    expect((await page({ chat: REF })).draft).not.toBeNull();
+    later(ahead(MIN));
+    const hidden = listRowsOf(await list({ ifNot: before.version }, true));
+    expect(rowDraftByRef(hidden, REF)).toBeNull();
+    expect((await page({ chat: REF })).draft).toBeNull();
+    state.nowMs += MIN;
+    expect((await page({ chat: REF })).draft).not.toBeNull();
+    expect(
+      rowDraftByRef(await list({ ifNot: hidden.version }, true), REF)
+    ).not.toBeNull();
+  });
+});
+
 describe("chat list and page pending draft timeout invalidation", () => {
   it("evicts an outdated reply from a warm list and page without a request log append", async () => {
     using current = spyOn(
@@ -689,58 +776,5 @@ describe("chat list suggestion preview suppression", () => {
       NO_VALUE,
       "suggestion",
     ]);
-  });
-});
-
-const pollChanges = (
-  cursor: string | null,
-  reads: ChatChangedReads
-): ReturnType<typeof pollChatChanges> =>
-  pollChatChanges({}, cursor, { clientId: "app", kind: "app" }, reads);
-
-describe("chat.changed delivery and withdrawal transitions", () => {
-  it("emits chat.changed draft facts on delivery and withdrawal transitions", async () => {
-    await withDir("chat-changed-delivery-", (dir: string): Promise<void> => {
-      const path = join(dir, "chat-changes.sqlite");
-      openChatChanges(path).close();
-      const card = makeCard({
-        agent: "agt_1",
-        ask: "Reply",
-        at: "2026-12-09T10:00:00.000Z",
-        draft: { channel: "line", chat: "!b", to: "Mali" },
-        id: "dec_000000000099",
-      });
-      const reads: ChatChangedReads = {
-        cards: () => [card],
-        marks: () => ({ changed: [], seq: 0 }),
-        now: (): Date => new Date("2026-12-09T10:00:00.000Z"),
-        path,
-        refOf: (source: string, chat: string): string =>
-          `chat:${source}|${chat}`,
-      };
-      const start = pollChanges(NO_VALUE, reads);
-      card.delivered = {
-        at: "2026-12-09T10:00:10.000Z",
-        id: card.id,
-        kind: "delivered",
-        schemaVersion: OWNER_REQUESTS_VERSION,
-        verdict: "deliver",
-      };
-      const delivered = pollChanges(start.cursor, reads);
-      card.withdrawn = {
-        at: "2026-12-09T10:00:20.000Z",
-        id: card.id,
-        kind: "withdrawn",
-        schemaVersion: OWNER_REQUESTS_VERSION,
-        why: "answered in chat",
-      };
-      expect([
-        delivered.events.map((e): string => e.data.changes.join(",")),
-        pollChanges(delivered.cursor, reads).events.map((e): string =>
-          e.data.changes.join(",")
-        ),
-      ]).toStrictEqual([["draft"], ["draft"]]);
-      return Promise.resolve();
-    });
   });
 });

@@ -16,8 +16,8 @@ import { isoDateTime } from "../../records/fields";
 import type { Descriptor } from "../../sources/shared/contract";
 import type { ChatMessage, NetworkMarks } from "../../wire/chat-message";
 import { NO_NETWORK_MARKS } from "../../wire/chat-message";
+import type { Card } from "./chat-draft-visibility";
 import type {
-  Card,
   ChatEntry,
   ChatFoldNow,
   ChatPeople,

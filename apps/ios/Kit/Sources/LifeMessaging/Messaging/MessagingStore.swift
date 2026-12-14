@@ -153,8 +153,7 @@ public final class MessagingStore {
         return state == .ready || state == .connecting
     }
 
-    /// Check Life and, for sends, the network before each call. Return unreachable drafts without queuing or retrying.
-    /// Typed cards include visible `sameSecond` messages and report the new ref immediately through `asked`.
+    /// Recheck reach before acting. Report the typed or edited card's ref before answering it.
     @preconcurrency
     public func answerSend(
         _ answer: ChatAnswer, in target: ChatPageTarget, asked: @MainActor (String, String) -> Void = { _, _ in }

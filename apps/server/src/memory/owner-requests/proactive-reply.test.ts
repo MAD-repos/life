@@ -143,6 +143,48 @@ describe("proactive-reply-evidence", () => {
     await expect(send(id)).rejects.toThrow("changed");
   });
 });
+const delayedHolder = (chat = "alias"): ReturnType<typeof submitOwnerRequest> =>
+  submitOwnerRequest(
+    "agent_service",
+    { ...card, agent: other },
+    NOW,
+    async () => ({ ...card.draft, chat })
+  );
+const holdReply = async (
+  fixture: Awaited<ReturnType<typeof setup>>
+): Promise<string> => {
+  fixture.reads.readChatKeyOf =
+    (): ((key: string) => string) =>
+    (key: string): string =>
+      key === "alias" ? "room" : key;
+  const { id } = await ask();
+  recordDelivered(
+    id,
+    { verdict: "hold", until: new Date(NOW.getTime() + MIN).toISOString() },
+    NOW
+  );
+  return id;
+};
+describe("proactive reply choices", () => {
+  it("refuses a sending choice disguised as an edit", async () => {
+    using fixture = await setup();
+    const options = card.options.map((o) =>
+      o.id === "send" ? { ...o, label: "Edit" } : o
+    );
+    await expect(
+      submitOwnerRequest(
+        "agent_service",
+        { ...card, options },
+        NOW,
+        async () => ({
+          ...card.draft,
+          chat: fixture.reads.readChatKeyOf()("room"),
+        }),
+        { proactiveReply: { trigger, startedAt: NOW.toISOString() } }
+      )
+    ).rejects.toThrow("Send");
+  });
+});
 describe("proactive reply dismissal", () => {
   it("requires an explicit choice even to skip", async () => {
     using fixture = await setup();
@@ -158,22 +200,26 @@ describe("proactive reply dismissal", () => {
 
   it("skip is local and another agent cannot ask it again", async () => {
     using fixture = await setup();
-    fixture.reads.readChatKeyOf =
-      (): ((key: string) => string) =>
-      (key: string): string =>
-        key === "alias" ? "room" : key;
-    const { id } = await ask();
-    recordDelivered(
-      id,
-      { verdict: "hold", until: new Date(NOW.getTime() + MIN).toISOString() },
-      NOW
-    );
+    const id = await holdReply(fixture);
     await expect(ask(other)).rejects.toThrow("holds");
+    await expect(delayedHolder()).rejects.toThrow("holds");
     recordDelivered(id, { verdict: "deliver" }, NOW);
     await answerSubmittedRequest(id, ["skip"], undefined, { now: NOW });
-    const d = readCard(id);
-    expect(isDroppedOf(d)).toBe(false);
+    expect(isDroppedOf(readCard(id))).toBe(false);
     await expect(ask(other, "alias")).rejects.toThrow("already answered");
+    await expect(delayedHolder()).rejects.toThrow("already answered");
+  });
+  it("allows the delayed holder after a new message", async () => {
+    using fixture = await setup();
+    const { id } = await ask();
+    recordDelivered(id, { verdict: "deliver" }, NOW);
+    await answerSubmittedRequest(id, ["skip"], undefined, { now: NOW });
+    fixture.add("room", {
+      id: "room:2",
+      at: NOW.toISOString(),
+      text: "And Saturday?",
+    });
+    expect((await delayedHolder("room")).id).not.toBe(id);
   });
 });
 

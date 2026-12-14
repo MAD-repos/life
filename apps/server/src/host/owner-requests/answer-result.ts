@@ -38,7 +38,6 @@ import {
   RUN_LIMIT_MS,
 } from "../../memory/owner-requests/owner-request-add";
 import { notSentOf } from "../../memory/owner-requests/owner-request-after-answer";
-import { closingStepsForVersion } from "../../memory/owner-requests/owner-request-context";
 import { STALE_WORDS } from "../../memory/owner-requests/owner-request-version";
 import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import type {
@@ -59,10 +58,7 @@ import {
   LOOK_LIMIT_MS,
   readAll,
 } from "../../memory/owner-requests/submitted-request-state";
-import {
-  agentQuestionCheckOf,
-  agentQuestionVersionOf,
-} from "../../memory/owner-requests/submitted-request-summary";
+import { agentQuestionCheckOf } from "../../memory/owner-requests/submitted-request-summary";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { atOrganizationPairOf } from "../../memory/people/at-organization";
 import { readPeople } from "../../memory/people/read-people";
@@ -91,6 +87,7 @@ import { lookForDone } from "./done-seen";
 import { readOpenRequestForOwner } from "./inbox";
 import { runApifyByHisWord } from "./owner-request-apify-run";
 import { addEventByHisWord } from "./owner-request-event-calendar";
+import { readSubmittedRequestVersion } from "./read-submitted-request-version";
 
 /** An answer's call: `isHisPhone`, his phone's own app, alone runs what only his tap may (the Messages check). */
 type AnswerCall = ToolCall & Pick<Caller, "isHisPhone">;
@@ -206,30 +203,6 @@ async function stoppedOf(
     sent,
     why,
   };
-}
-
-/** `cardVersion` of an open `SubmittedRequestForOwner` (reads matters only when an option has `ends: "matter"`). */
-async function readSubmittedRequestVersion(
-  d: Omit<SubmittedRequestForOwner, "state">
-) {
-  let closingSteps: string[] | undefined;
-  if (d.options.some((o) => o.ends === "matter")) {
-    const { book, ownerSteps } = await readMatterBookAndRecords(
-      await readPeople(),
-      dayNow()
-    );
-    closingSteps = closingStepsForVersion(
-      {
-        group: "agent question",
-        matter: d.matter,
-        options: d.options,
-        subject: d.subject,
-      },
-      book,
-      ownerSteps
-    );
-  }
-  return agentQuestionVersionOf(d, closingSteps);
 }
 
 /** One request card by `ref` from the live list (including typed cards). */

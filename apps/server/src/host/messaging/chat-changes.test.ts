@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { readerOf } from "../http/mcp-tool";
 import type { ChatChangedReads } from "./chat-changes";
@@ -130,6 +131,33 @@ test("chat-changed-survives-restart: a cursor before a restart gets the rows aft
   }
 });
 
+const draftChangesOf = (
+  f: ReturnType<typeof pollFixture>,
+  cursor: string
+): string[][] => {
+  const [card] = f.cards;
+  if (!card) {
+    throw new Error("missing chat draft");
+  }
+  card.delivered = {
+    at: "2026-12-09T10:00:10.000Z",
+    id: card.id,
+    kind: "delivered",
+    schemaVersion: OWNER_REQUESTS_VERSION,
+    verdict: "deliver",
+  };
+  const delivered = f.poll(cursor);
+
+  card.withdrawn = {
+    at: "2026-12-09T10:00:20.000Z",
+    id: card.id,
+    kind: "withdrawn",
+    schemaVersion: OWNER_REQUESTS_VERSION,
+    why: "answered in chat",
+  };
+  return [changesOf(delivered), changesOf(f.poll(delivered.cursor))];
+};
+
 test("chat.changed: marks and cards come through their own cursor parts; marks older than the kept entries get one reread; an agent is refused", () => {
   const f = pollFixture();
   try {
@@ -145,6 +173,10 @@ test("chat.changed: marks and cards come through their own cursor parts; marks o
     const r = f.poll(start.cursor);
     expect(changesOf(r)).toEqual(["chat:line|!a marks", "chat:line|!b draft"]);
     expect(changesOf(f.poll(r.cursor))).toEqual([]);
+    expect(draftChangesOf(f, r.cursor)).toStrictEqual([
+      ["chat:line|!b draft"],
+      ["chat:line|!b draft"],
+    ]);
     // 200 entries kept: the cursor's write (1) is older than the oldest kept (3).
     f.marks.seq = 3;
     f.marks.changed.splice(0, 1, { scope: "chat:line|!a", seq: 3 });

@@ -198,6 +198,35 @@ const sentIds = (
   ]);
 };
 
+const checkReplyChoices = (
+  ask: Pick<SubmittedRequestDetails, "options" | "onSilence">
+): void => {
+  const skip = ask.options.find((o) => o.id === "skip");
+  const send = ask.options.find((o) => o.outgoing);
+  if (
+    send?.id !== "send" ||
+    (send.label !== "Send" && send.label !== "Send it") ||
+    send.takes ||
+    ask.options.length !== 2
+  ) {
+    throw notDone("a proactive reply needs an explicit Send and a plain Skip.");
+  }
+  if (
+    ask.onSilence !== null ||
+    skip?.label !== "Skip" ||
+    skip.outgoing ||
+    skip.ends ||
+    skip.adds ||
+    skip.looks ||
+    skip.runs ||
+    skip.takes
+  ) {
+    throw notDone(
+      "a proactive reply needs a plain Skip option and no action on silence."
+    );
+  }
+};
+
 /** Trusted turn metadata. Only references, never versions, can come from the worker. */
 export interface ProactiveReply {
   refs?: readonly string[];
@@ -226,21 +255,7 @@ export const readProactiveReply = (
   ) {
     throw unavailable();
   }
-  const skip = ask.options.find((o) => o.id === "skip");
-  if (
-    ask.onSilence !== null ||
-    skip?.label !== "Skip" ||
-    skip.outgoing ||
-    skip.ends ||
-    skip.adds ||
-    skip.looks ||
-    skip.runs ||
-    skip.takes
-  ) {
-    throw notDone(
-      "a proactive reply needs a plain Skip option and no action on silence."
-    );
-  }
+  checkReplyChoices(ask);
   const refs = [
     ...new Set([
       ...(previous?.refs ?? []),

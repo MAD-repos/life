@@ -9,19 +9,16 @@ import {
   replyShownOf,
 } from "../../memory/corrections/chat-deletions";
 import { messageRefOf } from "../../memory/corrections/deletions";
-import { readMatterBookAndRecords } from "../../memory/matters/matters";
-import { closingStepsForVersion } from "../../memory/owner-requests/owner-request-context";
-import { agentQuestionVersionOf } from "../../memory/owner-requests/submitted-request-summary";
-import { readPeople } from "../../memory/people/read-people";
 import { chatRefOf } from "../../memory/refs/refs";
 import { decode, encode } from "../../memory/store/page-cursor";
-import { dayNow } from "../../memory/time/zone-store";
 import { enabledSources } from "../../memory/units/sources";
 import type { SourceEvent } from "../../records/source";
 import { writtenContactKeyOf } from "../../sources/contacts/contacts";
 import type { Descriptor, MessagingReads } from "../../sources/shared/contract";
 import type { ChatMessage } from "../../wire/chat-message";
 import { ChatCursor, voiceNoteOf } from "../../wire/chat-message";
+import { readSubmittedRequestVersion } from "../owner-requests/read-submitted-request-version";
+import type { Card } from "./chat-draft-visibility";
 import type { ChatEntry, ChatFoldNow } from "./chat-fold";
 import {
   chatOpenLinkOf,
@@ -474,6 +471,18 @@ const mergedOf = (member: Member) => {
 const openOf = (member: Member | undefined) =>
   member?.entry ? chatOpenLinkOf(member.source, member.entry.summary) : null;
 
+// Chat renders words only. Keep the link and Later, but leave editing and
+// approval to the full card whenever the owner needs to inspect more.
+const isFullCardRequired = (card: Card): boolean =>
+  Boolean(
+    card.draft?.files?.length ||
+      card.multiSelect ||
+      card.options.some((o) => o.adds || o.runs || o.ends || o.looks)
+  );
+
+const draftTranslationsOf = ({ draft }: Card): string[] | undefined =>
+  draft?.translations ?? (draft?.translation ? [draft.translation] : undefined);
+
 /** The open card of the newest of `members` that has one, as a page shows it. */
 async function pageDraftOf(fold: ChatFoldNow, members: Member[]) {
   const card = members
@@ -482,26 +491,11 @@ async function pageDraftOf(fold: ChatFoldNow, members: Member[]) {
   if (!card) {
     return null;
   }
-  let closingSteps: string[] | undefined;
-  if (card.options.some((o) => o.ends === "matter")) {
-    const { book, ownerSteps } = await readMatterBookAndRecords(
-      await readPeople(),
-      dayNow()
-    );
-    closingSteps = closingStepsForVersion(
-      {
-        group: "agent question",
-        matter: card.matter,
-        options: card.options,
-        subject: card.subject,
-      },
-      book,
-      ownerSteps
-    );
-  }
-  const cardVersion = agentQuestionVersionOf(card, closingSteps);
+  const cardVersion = await readSubmittedRequestVersion(card);
+  const isCardRequired = isFullCardRequired(card);
+  const translations = isCardRequired ? undefined : draftTranslationsOf(card);
   return {
-    bubbles: draftBubblesOf(card),
+    bubbles: isCardRequired ? [] : draftBubblesOf(card),
     by: "agent" as const,
     cardVersion,
     // The matter his words on it go to while he changes it (its worker hears them); none off a matter.
@@ -514,19 +508,20 @@ async function pageDraftOf(fold: ChatFoldNow, members: Member[]) {
     notSent: card.stoppedWhy ?? null,
     onMessage: card.draft?.onMessage ?? null,
     // Its answers, drawn under it with no `read_life_conversation` (a cold launch, a remainder card no thread shows).
-    options: card.options.map((o) => ({
-      id: o.id,
-      label: o.label,
-      outgoing: o.outgoing ?? null,
-    })),
+    options: isCardRequired
+      ? []
+      : card.options.map((o) => ({
+          id: o.id,
+          label: o.label,
+          outgoing: o.outgoing ?? null,
+          ...(o.takes ? { takes: o.takes } : {}),
+        })),
     // A reaction has no words to change.
     reaction: card.draft?.reaction ?? null,
     remainderOf: card.remainderOf ?? null,
     requestForOwner: card.id,
     // Its translation into his memory language, one per bubble; none when its words need none.
-    translations:
-      card.draft?.translations ??
-      (card.draft?.translation ? [card.draft.translation] : null),
+    translations: translations ?? null,
   };
 }
 

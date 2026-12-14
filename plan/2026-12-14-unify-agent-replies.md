@@ -1,11 +1,11 @@
-# One request for each proactive reply [REVIEWING]
+# One request for each proactive reply [PAUSED]
 
 Created: 2026-12-14
 Updated: 2026-12-14
 Branch: t3/agent-reply-requests
 Thread: 1584d4fd-97d5-48f2-a9e1-a0431852a1ce
 Worktree: t3-9a5a3f56-4e4b30f4f013747a
-PRs: none
+PRs: https://github.com/eric-edouard/life/pull/3186
 
 Implementation authorized on 14 December after planning. The owner wants replies that account for the whole situation, visible alongside other requests on Home and easy to skip. Keep existing providers and data. The owner approved two prompt version changes on 14 December to clarify explicit approval and a third to clarify the literal holder value.
 
@@ -55,7 +55,7 @@ Skip is an ordinary non-outgoing answer for this proposal, never Drop on a step 
 
 - [x] M1 Prove routing and quality · D01 D02 D03. Before changing behavior, trace a matter, a standalone conversation and overlapping waits from arrival to assignment and request. Resolve absent own assignments and the delayed arrival observer explicitly. If ownership cannot be proven, keep rollout off. Compare current and proposed outcomes on the same small, synthetic, time-bounded scenarios below, with no live sends or private fixtures. Record failures, missed useful replies, unnecessary prompts, model calls, elapsed time and cost per useful reply. Compare the same provider where possible and flag confounding changes.
 - [x] M2 Share one request · D01 D02 D03 D04. Add the bounded routing and evidence checks behind a reversible rollout. Exercise the normal agent preview, gate, withdrawal and answer paths. For each enabled audience disable the old producer first, including chat-open and blocked-send regeneration. Never expose two proposals during transition. Keep old request records readable.
-- [ ] M3 Make the decision consistent · D04 D05. Review visible behavior with the owner using the Life design skill. Verify the same reference, wording and outcome across Home, the chat list, chat page, linked matter and notification on a paired test setup in both themes. Test manual reply, Edit, Later, Skip, new arrival mid-edit, double tap, offline, restart and ambiguous send. No test sends to real contacts.
+- [x] M3 Make the decision consistent · D04 D05. Review visible behavior with the owner using the Life design skill. Verify the same reference, wording and outcome across Home, the chat list, chat page, linked matter and notification on a paired test setup in both themes. Test manual reply, Edit, Later, Skip, new arrival mid-edit, double tap, offline, restart and ambiguous send. No test sends to real contacts.
 - [ ] M4 Retire the duplicate path · D02 D04 D05. Once coverage and cost pass, remove suggestion generation, cache previews, arrival timers, suggestion pushes and the composer carousel. Extract shared style, chat reads and translation dependencies from `quick-suggestions.ts` first. Cover `suggestion-sync.ts`, `chat-sync.ts`, `chat-list.ts`, `messaging-tools.ts`, iOS transport, composer, navigation, notification extension and push handling. Older clients get a compatible empty or gone response from `read_quick_suggestions`. Invalidate old suggestion sends, including `fromSuggestion`, without breaking ordinary typed messages or historical reads. Keep compatibility until supported versions allow removal. Preserve historical spending and style attribution. Retire the unused prompt after approval. Update glossary, product, tasks, settings help, rules, privacy and generated docs together.
 
 ## What proves improvement
@@ -110,8 +110,14 @@ Main adopted per-stage checksums in #3181 while this branch was pushing. Applied
 
 After #3175, Only what I ask for takes precedence over automatic proposals. Keep the agent reply setting and the suppression of quick suggestions intact. Do not create, claim, steer or submit an automatic proposal during that period. Preserve explicit waits, requested edits and delivered cards. In combined testing an unrelated message was queued during an explicit wait and a worker could submit after the switch. Both cases now pass along with a queued wake, existing handoffs and both iPhone gallery tests. The integrated run passed 97 tests across ten suites.
 
-## Next action
+## Review and verification
+
+The first independent review found five gaps. Chat now leaves attachments and complex actions on the full card, preserves choices that require a note and hides a deferred request until it returns. A worker cannot disguise Send as Edit. A delayed worker without the initial trigger metadata respects a hold or Skip in the same conversation. All five cases reproduced before the fixes. The six focused suites passed 78 tests after the changes.
+
+Chat and the answer handler now use the same function to calculate the approved version. The Gmail cache introduced on main initially mistook an unsent draft for undated mail and missed the later Sent record with the same id. The approval regression caught it. Bypass both the archive and the undated cache for drafts. All 38 mail tests and 99 messaging and approval tests passed.
+
+## Pilot outcome
 
 The shared request and rollback paths now pass the server tests. A correction in a linked conversation also drops the draft from a warm chat page and list. Seventy-seven focused Swift tests and a Debug build passed. After the handoff, an isolated Debug app with a synthetic connector showed the same dinner reply and actions on Home and in Messaging in both themes. Skip from Messaging in light mode and Home in dark mode each produced one Skip answer and no send. The other view reflected each change after refresh. Edit and cancel restored the proposal. The first replay used an unrelated sent response after Skip. Repeating with the matching skipped request showed Done. The simulator was restored to light mode and released. This was a simulated connection. There was no live push or real account send.
 
-Complete repository checks and independent review. Linked matters and notifications have automated coverage only. Keep the switch off by default. Retiring the previous producer depends on measuring real worker coverage and cost, agreeing on the tradeoff and obtaining any required prompt approval.
+M3 covers the opt-in pilot. Linked matters and notifications have automated coverage only. M4 remains paused pending evidence from real use. Keep the switch off by default. Retiring the previous producer depends on measuring real worker coverage and cost, agreeing on the tradeoff and obtaining any required prompt approval.

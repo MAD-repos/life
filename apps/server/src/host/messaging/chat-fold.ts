@@ -11,30 +11,16 @@ import {
   readChatPictureIndex,
   readHandlePictureIndex,
 } from "../../memory/identity/party";
-import {
-  CONTEST_WAIT,
-  chatKeyOf,
-  isPending,
-  openCardsByChat,
-} from "../../memory/owner-requests/draft-contest";
-import {
-  deliveryTransitionsOf,
-  isVisibleToOwner,
-} from "../../memory/owner-requests/owner-request-delivery";
+import { HOME_ARRIVAL } from "../../memory/intake/arrival-home";
 import {
   eventIdsOf,
-  isOwnerComposedMessage,
   OWNER_REQUESTS,
 } from "../../memory/owner-requests/submitted-request-events";
-import {
-  actEndsAtOf,
-  isHiddenByDeletion,
-  isSendingOf,
-} from "../../memory/owner-requests/submitted-request-state";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPeopleStamp } from "../../memory/people/people-stamp";
 import { readPeople } from "../../memory/people/read-people";
 import { chatRefOf } from "../../memory/refs/refs";
+import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { readFiles } from "../../memory/units/read-files";
 import { enabledSources } from "../../memory/units/sources";
 import type { ChatMarks } from "../../records/chat-mark";
@@ -49,6 +35,12 @@ import type {
 } from "../../wire/chat-message";
 import type { SyncState } from "./chat-changes";
 import { readSyncState } from "./chat-changes";
+import type { Card, VisibleCards } from "./chat-draft-visibility";
+import {
+  cardsStampOf,
+  hasStaleReply,
+  readVisibleCards,
+} from "./chat-draft-visibility";
 import type { MessagingOf } from "./chat-marks";
 import {
   chatOf,
@@ -168,11 +160,6 @@ export const chatReadDepsNow: ChatReadDeps = {
   sync: (after, sources) => readSyncState(after, sources),
 };
 
-/** A card as the fold keeps it: a remainder card with `stoppedWhy`, why its original's bubbles stopped (`SendFailed.stopped`). */
-export type Card = ReturnType<typeof agentQuestionsNow>[number] & {
-  stoppedWhy?: string;
-};
-
 /**
  * Which card sent each of his messages, by `<source> <message id>` as `read` gives it: every part of every card's send
  * line (`eventIdsOf`, a part's sent id read back as its message's id by its source's `messageIdOf`). A page's `sentByCard`.
@@ -200,16 +187,11 @@ export function sentByCardOf(
 }
 
 /** The fold kept per process, with what it was folded at. */
-interface Fold {
-  cards: Map<string, Card[]>;
-  /** Next clock instant that can change visible chat drafts without a file append. */
-  cardsUntil: number;
+interface Fold extends VisibleCards {
   /** Each source's `changed` cursor, and its stores' stamp read before it was drained there (`storesStampOf`). */
   cursors: Map<string, { at: ChangeCursor; stores: string | undefined }>;
   deletions: Deletions;
   entries: Map<string, ChatEntry>;
-  /** Chats held by an active agent request (open, waiting, held, sending) or sending typed card: suppresses stale suggestion previews. */
-  heldSuggestionChats: ReadonlySet<string>;
   life: Record<string, ChatCursor>;
   marks: Record<string, ChatMarks>;
   ownerRequestsStamp: string;
@@ -333,127 +315,6 @@ function incomingAfter(
   }
   return { count, isAtBound: false };
 }
-
-const chatRefOfKey = (key: string): string => {
-  const at = key.indexOf(" ");
-  return chatRefOf(key.slice(0, at), key.slice(at + 1));
-};
-
-const cardWithStopped = (
-  c: Card,
-  stopped: ReadonlyMap<string, string>
-): Card => {
-  const why = c.remainderOf && stopped.get(c.remainderOf);
-  return why ? { ...c, stoppedWhy: why } : c;
-};
-
-/** Each visible open card by its chat ref (`openCardsByChat`'s key is already folded, `chatKeyOf`: a WhatsApp draft to a `@lid` lands on its phone-JID row), excluding contested/held/pending/deleted agent drafts; a remainder card carries why its original stopped. */
-function cardsByRef(cards: Card[], now: Date, deleted: ReadonlySet<string>) {
-  const stopped = new Map(
-    cards.flatMap((c) =>
-      c.send?.kind === "send-failed" && c.send.stopped
-        ? [[c.id, c.send.stopped.why] as const]
-        : []
-    )
-  );
-  const byRef = new Map<string, Card[]>();
-  for (const [key, list] of openCardsByChat(cards, now)) {
-    const visible = list.filter(
-      (c) =>
-        c.state === "open" &&
-        !isHiddenByDeletion(deleted, c) &&
-        (c.proactiveReply !== undefined ||
-          isOwnerComposedMessage(c) ||
-          isVisibleToOwner(c, now))
-    );
-    if (visible.length > 0) {
-      byRef.set(
-        chatRefOfKey(key),
-        visible.map((c): Card => cardWithStopped(c, stopped))
-      );
-    }
-  }
-  return byRef;
-}
-
-/** Chat refs where an active agent card (open, waiting, held, sending) or sending typed card holds the chat against stale suggestion previews. */
-const heldSuggestionChatsOf = (
-  cards: readonly Card[],
-  deleted: ReadonlySet<string>
-): ReadonlySet<string> =>
-  new Set(
-    cards.flatMap((c): string[] => {
-      const key = isHiddenByDeletion(deleted, c) ? undefined : chatKeyOf(c);
-      const isHolding = isOwnerComposedMessage(c)
-        ? isSendingOf(c)
-        : isPending(c) || c.state === "held" || isSendingOf(c);
-      return key && isHolding ? [chatRefOfKey(key)] : [];
-    })
-  );
-
-const cardTransitionsOf = (c: Card): number[] => {
-  const transitions = deliveryTransitionsOf(c);
-  if (c.contests && c.at) {
-    transitions.push(Date.parse(c.at) + CONTEST_WAIT);
-  }
-  if (isSendingOf(c)) {
-    const end = actEndsAtOf(c);
-    if (end !== undefined) {
-      transitions.push(end);
-    }
-  }
-  return transitions;
-};
-
-/** Earliest future clock instant when any chat-draft card's delivery, contest or in-flight send visibility can change without a file write. */
-const cardsNextTransitionOf = (
-  cards: readonly Card[],
-  time: number
-): number => {
-  let until = Number.POSITIVE_INFINITY;
-  for (const c of cards) {
-    if (
-      c.draft?.chat &&
-      (isPending(c) || c.state === "held" || isSendingOf(c))
-    ) {
-      for (const next of cardTransitionsOf(c)) {
-        if (Number.isFinite(next) && next > time) {
-          until = Math.min(until, next);
-        }
-      }
-    }
-  }
-  return until;
-};
-
-// A correction in a linked conversation can invalidate a visible reply without changing the request log.
-const hasStaleReply = (cards: Fold["cards"], now: Date): boolean => {
-  for (const list of cards.values()) {
-    if (
-      list.some(
-        (c) => c.proactiveReply !== undefined && !isVisibleToOwner(c, now)
-      )
-    ) {
-      return true;
-    }
-  }
-  return false;
-};
-
-/** Card visibility summary appended to the fold stamp only when open or holding cards exist. */
-const cardsStampOf = (
-  fold: Pick<Fold, "cards" | "heldSuggestionChats">
-): unknown[] => {
-  if (fold.cards.size === 0 && fold.heldSuggestionChats.size === 0) {
-    return [];
-  }
-  const visible: [string, string[]][] = [];
-  for (const [ref, list] of fold.cards) {
-    visible.push([ref, list.map((c): string => c.id)]);
-  }
-  const held = Array.from(fold.heldSuggestionChats);
-  return [[visible, held.toSorted((a, b): number => a.localeCompare(b))]];
-};
 
 /** Folds `summaries` of one source into `entries`: each with the network's read through (recent or marked) and its unread. */
 function foldSummaries(
@@ -689,7 +550,12 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       sources.map((s) => s.name)
     );
     const peopleStamp = deps.peopleStamp();
-    const ownerRequestsStamp = deps.ownerRequestsStamp();
+    const requestLogStamp = deps.ownerRequestsStamp();
+    const ownerRequestsStamp = JSON.stringify([
+      requestLogStamp,
+      readFileStamp(CORRECTIONS),
+      readFileStamp(HOME_ARRIVAL),
+    ]);
     const pictures = deps.chatPictures();
     const handlePictures = deps.handlePictures();
     if (fold) {
@@ -718,9 +584,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
         hasStaleReply(fold.cards, now)
       ) {
         const all = deps.cards();
-        fold.cards = cardsByRef(all, now, d.refs);
-        fold.heldSuggestionChats = heldSuggestionChatsOf(all, d.refs);
-        fold.cardsUntil = cardsNextTransitionOf(all, now.getTime());
+        Object.assign(fold, readVisibleCards(all, now, d.refs));
         fold.sentBy = sentByCardOf(all, sources);
       }
       Object.assign(fold, {
@@ -736,11 +600,9 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       const all = deps.cards();
       fold = {
         ...foldWhole(sources, named, at),
-        cards: cardsByRef(all, now, d.refs),
-        cardsUntil: cardsNextTransitionOf(all, now.getTime()),
+        ...readVisibleCards(all, now, d.refs),
         ownerRequestsStamp,
         deletions: d,
-        heldSuggestionChats: heldSuggestionChatsOf(all, d.refs),
         life: through.chats,
         marks,
         people: keptPeople(await deps.people()),
@@ -758,7 +620,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       notifyPeople,
       notifySources,
       peopleStamp,
-      ownerRequestsStamp,
+      requestLogStamp,
       sync.seq,
       [...sync.reach],
       contentStampOf(d),

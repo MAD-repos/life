@@ -172,10 +172,6 @@ function archivedRowOf(
   isExport: boolean
 ): { files: GmailFilesRecord[]; message: GmailMessageRecord } | undefined {
   const m = got.message;
-  // The message can change between search and get. A draft is neither a send nor a stable archive entry.
-  if (m.labelIds?.includes("DRAFT")) {
-    return;
-  }
   const h = headersOf(m);
   const header = (name: string) => got.headers?.[name] ?? h.get(name);
   const subject = header("subject") ?? "";
@@ -300,10 +296,14 @@ async function insertNew(
       log("source.read", { ...errorOf(e), ok: false, source: "gmail" });
       continue;
     }
-    const made = archivedRowOf(account, got, seenAt, opts.isExport);
+    // A draft can later be sent with the same id. Keep it out of both the archive and the undated cache.
+    const isDraft = got.message.labelIds?.includes("DRAFT");
+    const made = isDraft
+      ? undefined
+      : archivedRowOf(account, got, seenAt, opts.isExport);
     if (made) {
       added += writer.save(made);
-    } else {
+    } else if (!isDraft) {
       opts.undated.set(undatedKey, true);
     }
   }

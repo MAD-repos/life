@@ -23,14 +23,9 @@ public enum ChatAnswerEnd: Sendable, Equatable {
         switch self {
         case .outOfReach: "Life or the chat’s app is out of reach"
         case .notAsked(let why): why
-        case .answered(_, let state):
-            if DraftDelivery(state) == .sent {
-                nil
-            } else if case .failed(let failure, _) = state {
-                failure.reason
-            } else {
-                "It wasn’t confirmed"
-            }
+        case .answered(_, let state) where DraftDelivery(state) == .sent: nil
+        case .answered(_, .failed(let failure, _)): failure.reason
+        case .answered: "It wasn’t confirmed"
         }
     }
 }
@@ -132,11 +127,9 @@ public final class ChatSends {
         guard answeringDraft != ref else { return .answered(ref: ref, .anotherAnswerRunning) }
         answeringDraft = ref
         defer { if answeringDraft == ref { answeringDraft = nil } }
-        (refusal, movedBy, redrafting) = (nil, nil, nil)
+        (refusal, movedBy, redrafting, activeDraft) = (nil, nil, nil, nil)
         if case .editThenSend(let submission, _) = answer {
             activeDraft = ActiveDraftSend(originalRef: ref, activeRef: ref, words: submission.words)
-        } else {
-            activeDraft = nil
         }
         let end = await answerSend(answer) { [weak self] newRef, _ in
             guard let self, activeDraft?.originalRef == ref else { return }
@@ -157,8 +150,7 @@ public final class ChatSends {
             }
             dropShown()
         case .notAsked(let why):
-            activeDraft = nil
-            refusal = why
+            (activeDraft, refusal) = (nil, why)
         case .outOfReach:
             activeDraft = nil
         }
@@ -168,8 +160,7 @@ public final class ChatSends {
     /// A newer draft or suggestion landed: the redraft is over.
     public func redrafted() {
         if redrafting != nil { movedBy = nil }
-        redrafting = nil
-        activeDraft = nil
+        (redrafting, activeDraft) = (nil, nil)
     }
 
     /// Reach went away (Life, or the chat's network), or he left the page: every held Send back to the composer.
