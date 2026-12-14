@@ -88,13 +88,16 @@ struct AskField: View {
         VStack(spacing: Metrics.Spacing.zero) {
             if let draftEdit {
                 FieldBar(kind: .init(draftEdit), isBusy: isDraftEditBusy, cancel: cancelDraftEdit)
+                    .transition(.identity)
             } else if let messageTarget {
                 FieldBar(kind: messageTarget, cancel: cancelMessageTarget)
+                    .transition(.identity)
             }
             if !draftRows.wrappedValue.isEmpty {
                 DraftBubbleRows(rows: draftRows, isBusy: isDraftEditBusy)
                     .padding(.horizontal, Metrics.Spacing.xs)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    .padding(.bottom, Metrics.Spacing.s)
+                    .transition(.identity)
             }
             if !attachments.isEmpty, isAttaching {
                 AttachmentTray(attachments: $attachments, retry: upload)
@@ -107,7 +110,8 @@ struct AskField: View {
                     filesUp: attachments.map { $0.sent != nil }, takesFiles: isAttaching,
                     canSend: owner.canSend && !isDraftEditBusy && isSendReady),
                 send: send, stop: stop, plus: isAttaching ? attachMenu : nil,
-                resetKey: "\(life.cards.pairing):\(draftEdit?.ref ?? ""):\(dictationResetToken)"
+                resetKey: "\(life.cards.pairing):\(draftEdit?.ref ?? ""):\(dictationResetToken)",
+                textFieldID: draftEdit?.ref ?? "composer"
             )
             .identified(
                 draftEdit.map { edit in edit.kind == .byWords ? AID.askChange(edit.ref) : AID.askHandEdit(edit.ref) }
@@ -121,8 +125,6 @@ struct AskField: View {
         }
         // Not `.interactive()`: it takes the taps meant for the +'s menu once the field grows.
         .floatingGlass(in: .rect(cornerRadius: Metrics.Radius.pill))
-        .motion(Motion.standard, value: draftEdit)
-        .motion(Motion.standard, value: messageTarget)
         .motion(Motion.standard, value: attachments)
         .onChange(of: owner) { old, new in
             if old != new, !old.resolvedInto(new) {

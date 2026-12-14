@@ -1,6 +1,8 @@
 import LifeWire
 import SwiftUI
 
+private let kGroupedNeedPartCount: Int = 2
+
 /// A card's body, the same in the app and the expanded notification, which differ only by their slots: `people` (the
 /// app's read-along clips, voice chips, network identity and person cards), `link` (the app's `LinkCard`, the
 /// notification's rows) and `bankApp` (the app's, which opens it). One order: people, the card's words (`cardWords`),
@@ -34,21 +36,26 @@ public struct RequestCard<People: View, Link: View, Bank: View>: View {
             case .said(let said): SaidMessage(text: said.text, line: said.line().nilIfEmpty)
             }
         }
-        ForEach(Array(requestForOwner.needParts.enumerated()), id: \.offset) { _, part in
-            switch part {
-            case .payCode(let code, let rows):
-                PayCodeBox(code: code)
-                if !rows.isEmpty { NeedRows(rows: rows) }
-            case .link(let need): link(need)
-            case .event(let rows): EventBox(rows: rows)
-            case .spend(let line): SpendLine(line: line)
-            case .amount(let row):
-                if case .copy(let figure, _)? = row.action {
-                    AmountBox(text: row.text, copy: figure)
-                } else {
-                    AmountBox(text: row.text)
+        let needParts: [NeedPart] = requestForOwner.needParts
+        if let grouped = Self.groupedAmountAndRows(needParts) {
+            groupedNeedsView(amount: grouped.amount, rows: grouped.rows)
+        } else {
+            ForEach(Array(needParts.enumerated()), id: \.offset) { _, part in
+                switch part {
+                case .payCode(let code, let rows):
+                    PayCodeBox(code: code)
+                    if !rows.isEmpty { NeedRows(rows: rows) }
+                case .link(let need): link(need)
+                case .event(let rows): EventBox(rows: rows)
+                case .spend(let line): SpendLine(line: line)
+                case .amount(let row):
+                    if case .copy(let figure, _)? = row.action {
+                        AmountBox(text: row.text, copy: figure)
+                    } else {
+                        AmountBox(text: row.text)
+                    }
+                case .rows(let rows): NeedRows(rows: rows)
                 }
-            case .rows(let rows): NeedRows(rows: rows)
             }
         }
         if let app = requestForOwner.bankApp { bankApp(app) }
@@ -56,6 +63,24 @@ public struct RequestCard<People: View, Link: View, Bank: View>: View {
         if requestForOwner.isPlan == true, !requestForOwner.planSteps.isEmpty {
             PlanSentence(steps: requestForOwner.planSteps)
         }
+    }
+    /// Groups a single listing/payment amount with its supporting detail rows inside one compact glass surface.
+    private func groupedNeedsView(amount: NeedRow, rows: [NeedRow]) -> some View {
+        let copyFigure: String? = if case .copy(let figure, _)? = amount.action { figure } else { nil }
+        return VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            AmountBox(text: amount.text, copy: copyFigure, isBoxed: false)
+            NeedRows(rows: rows, isBoxed: false)
+        }
+        .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardGlass()
+    }
+
+    private static func groupedAmountAndRows(_ parts: [NeedPart]) -> (amount: NeedRow, rows: [NeedRow])? {
+        guard parts.count == kGroupedNeedPartCount, case .amount(let amount) = parts[0],
+            case .rows(let rows) = parts[1], !rows.isEmpty
+        else { return nil }
+        return (amount, rows)
     }
 }
 

@@ -201,6 +201,7 @@ public final class MessagingStore {
             guard let copy = await commitDraftEdit(submission) else {
                 return isReachable() ? .notAsked("Your change wasn’t kept. Nothing was sent.") : .outOfReach
             }
+            asked(copy.ref, copy.cardVersion)
             request = AnswerRequest(ref: copy.ref, options: [option], cardVersion: copy.cardVersion)
         }
         guard isReachable() else { return .outOfReach }

@@ -212,7 +212,7 @@ import LifeWire
                         look: whatsapp
                     ) {}
                     TranslationRow(
-                        from: "English", to: "Thai", isOn: .constant(true), going: .constant([]),
+                        from: "English", to: "Thai", isOn: .constant(true), going: .constant([]), isUnavailable: true,
                         failure: "Thai isn’t downloaded on this iPhone. Send goes as you typed it.",
                         fixes: [("Download Thai", {})], betterWording: {})
                 },

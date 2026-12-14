@@ -18,7 +18,9 @@ struct TranslationRow: View {
     /// Under each bubble he changed: what it says back in his language (`ComposerBubble.backTranslation`).
     var backTranslations: [String?] = []
     var isTranslating = false
-    /// Why it couldn't translate, word for word.
+    /// True only when translation is actually unavailable and Send will fall back to `from`.
+    internal var isUnavailable: Bool = false
+    /// Why translation or better wording failed, word for word.
     var failure: String?
     /// What he can do about the failure, each a quiet chip after it.
     var fixes: [(String, () -> Void)] = []
@@ -31,32 +33,44 @@ struct TranslationRow: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
             HStack(spacing: Metrics.Spacing.s) {
-                // The label takes what's left, so the switch and the chip sit on one trailing edge in every row.
-                Toggle(isOn: $isOn) {
-                    Text("Write in \(from) → \(to)").font(.metaStrong).foregroundStyle(.secondary)
-                        .accessibleLineLimit().minimumScaleFactor(0.8)
-                }
-                // Cream marks an on switch, as every switch of the app (`RowSwitch`); never the system's green.
-                .tint(Palette.fg)
-                if isOn, failure == nil {
-                    QuietChip("Better wording", isMuted: true, isBusy: isBetterWordingBusy, action: betterWording)
-                        .fixedSize()
-                        .disabled(!canBetterWord || going.isEmpty || isTranslating || isBetterWordingBusy)
+                if isUnavailable {
+                    Text("\(to) unavailable · Will send in \(from)")
+                        .font(.metaStrong)
+                        .foregroundStyle(Palette.muted)
+                        .accessibleLineLimit()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    ForEach(fixes.indices, id: \.self) { i in
+                        QuietChip(fixes[i].0, action: fixes[i].1).fixedSize()
+                    }
+                } else {
+                    // The label takes what's left, so the switch and the chip sit on one trailing edge in every row.
+                    Toggle(isOn: $isOn) {
+                        Text("Write in \(from) → \(to)").font(.metaStrong).foregroundStyle(.secondary)
+                            .accessibleLineLimit().minimumScaleFactor(0.8)
+                    }
+                    // Cream marks an on switch, as every switch of the app (`RowSwitch`); never the system's green.
+                    .tint(Palette.fg)
+                    if isOn {
+                        QuietChip("Better wording", isMuted: true, isBusy: isBetterWordingBusy, action: betterWording)
+                            .fixedSize()
+                            .disabled(!canBetterWord || going.isEmpty || isTranslating || isBetterWordingBusy)
+                    }
                 }
             }
-            if !isOn {
-                EmptyView()
-            } else if let failure {
-                // Calm news, not a fault: Send still goes, as typed.
-                Text(failure).font(.meta).foregroundStyle(Palette.muted)
+            if !isUnavailable, let failure {
+                Text(failure)
+                    .font(.meta)
+                    .foregroundStyle(Palette.flag)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .appears()
-                ForEach(fixes.indices, id: \.self) { i in
-                    QuietChip(fixes[i].0, action: fixes[i].1).fixedSize()
-                }
+                    .appears(Motion.fade)
+            }
+            if !isOn || isUnavailable {
+                EmptyView()
             } else if isTranslating {
-                MessageBubble(tone: .washed, look: look) { ShimmerText(text: Text(GlanceCopy.translating)) }
-                    .font(.line).messageSide(isMine: true)
+                ShimmerText(text: Text(GlanceCopy.translating))
+                    .font(.meta)
+                    .foregroundStyle(Palette.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .appears(Motion.fade)
             } else {
                 ForEach(going.indices, id: \.self) { i in
@@ -93,7 +107,7 @@ struct TranslationRow: View {
                 from: "English", to: "Thai", isOn: .constant(true), going: .constant([]), isTranslating: true
             ) {}
             TranslationRow(
-                from: "English", to: "French", isOn: .constant(true), going: .constant([]),
+                from: "English", to: "French", isOn: .constant(true), going: .constant([]), isUnavailable: true,
                 failure: "French isn’t downloaded on this iPhone. Send goes as you typed it.",
                 fixes: [("Download French", {})]
             ) {}

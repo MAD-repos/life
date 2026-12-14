@@ -5,6 +5,8 @@ import SwiftUI
 struct MatterControlBar: View {
     let matterId: String
     let mover: Matter.NextMover
+    /// Highlight the status dot in `flag` when the matter is stuck or looks done awaiting confirmation.
+    internal var isNeedsOwner: Bool = false
     /// Its line under who moves next: how it closed, else what Life may do on it unasked while Life moves it.
     let detail: String?
     let canChangeResponsibility: Bool
@@ -16,7 +18,8 @@ struct MatterControlBar: View {
     private var isOwnerHolding: Bool { mover == .owner }
 
     private var dotColor: Color {
-        switch mover {
+        if isNeedsOwner { return Palette.flag }
+        return switch mover {
         case .life: Palette.ok
         case .owner: Palette.fg
         case .waitingOnSomeone, .closed: Palette.muted

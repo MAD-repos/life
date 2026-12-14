@@ -37,8 +37,8 @@ struct AskActionsSection: View {
     /// His tap acts once outside Life (sends, adds an event, starts a run): a failure that may have done it is never
     /// tried again from here. Any other answer is safe to tap again.
     private var isOnce: Bool {
-        requestForOwner?.options.first { $0.id == tapped }.map {
-            $0.outgoing == true || $0.adds == true || $0.runs == true
+        requestForOwner?.options.first { $0.id == tapped }.map { option in
+            option.outgoing == true || option.adds == true || option.runs == true
         }
             ?? false
     }
@@ -171,10 +171,14 @@ struct AskActionsSection: View {
             $0.id == tapped && failure != nil && !isConfirmed ? nil : $0.id
         }
 
+        let hasSkipOption: Bool = options.contains { option in
+            option.id == AppPillID.skip || option.label.caseInsensitiveCompare(UICopy.skip) == .orderedSame
+        }
+
         AnswerPills(
             answers: (hasGuess ? [.init(id: AppPillID.guess, label: GlanceCopy.yes)] : []) + multi
                 + options.map { .init(id: $0.id, label: label($0, look: look)) }
-                + (requestForOwner.isAboutWho ? [.init(id: AppPillID.skip, label: UICopy.skip)] : []),
+                + (requestForOwner.isAboutWho && !hasSkipOption ? [.init(id: AppPillID.skip, label: UICopy.skip)] : []),
             recommended: hasGuess ? AppPillID.guess : pick,
             sends: sends,
             hasLater: !requestForOwner.isAboutWho,

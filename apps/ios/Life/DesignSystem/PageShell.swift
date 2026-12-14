@@ -28,18 +28,13 @@ struct PageShell<Content: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                if let trailingLabel, !trailingLabel.isEmpty {
-                    Text(trailingLabel)
-                        .font(.line)
-                        .foregroundStyle(Palette.muted)
-                }
                 content()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, Metrics.Spacing.l)
             .padding(.trailing, hasTrailingSideBar ? Metrics.Spacing.xs : Metrics.Spacing.l)
-            .padding(.top, Metrics.Spacing.s)
-            .padding(.bottom, Metrics.Spacing.l)
+            .padding(.top, Metrics.Spacing.xs)
+            .padding(.bottom, Metrics.Spacing.xxl)
         }
         // Even a short page drags, so a drag down pulls the keyboard away, as on the thread.
         .scrollBounceBehavior(.always, axes: .vertical)
@@ -48,6 +43,18 @@ struct PageShell<Content: View>: View {
         .scrollDismissesKeyboard(.interactively)
         .scrollPosition($position)
         .scrollsToBottomWithKeyboard($position)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let trailingLabel, !trailingLabel.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Text(trailingLabel)
+                        .font(.metaStrong)
+                        .foregroundStyle(Palette.fg.opacity(Metrics.Opacity.notSent))
+                        .accessibleLineLimit()
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
+        }
     }
 }
 

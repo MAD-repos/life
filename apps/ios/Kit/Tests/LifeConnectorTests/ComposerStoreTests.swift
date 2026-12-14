@@ -133,3 +133,27 @@ private typealias Store = ComposerStore<String>
     #expect(store[mira].text == "Another pairing’s words")
     #expect(store[mira].bubbles.first?.translated == nil && store.rewording.isEmpty)
 }
+
+/// Regression: a failed "Better wording" call preserves the existing translated bubble so Send still uses it,
+/// while an unavailable translation sends the owner's typed words when `isTranslated` is false.
+@Test @MainActor internal func failedBetterWordingKeepsExistingTranslationAndUnavailableFallsBackToTyped() async throws
+{
+    let store = Store { _ in () }
+    let chat = ChatRef(source: "whatsapp", key: "mira")
+    store[mira].text = "See you at 10"
+    let issue: Store.TranslationIssue? = await store.translate(in: mira, into: "th", his: "en") { _, _, _ in
+        "เจอกันสิบโมง"
+    }
+    #expect(issue == nil)
+    let wordingError: MCPError? = await store.betterWording(in: mira) { _ in .failure(.unreachable) }
+    #expect(wordingError != nil)
+    #expect(store[mira].bubbles.first?.translated == "เจอกันสิบโมง")
+    let translatedCard: OwnerComposedMessage = try #require(
+        store[mira].ownerComposedMessage(into: chat, isTranslated: true, files: [], newest: nil))
+    #expect(translatedCard.words == ["เจอกันสิบโมง"])
+
+    // When on-device translation is unavailable (`isTranslated: false`), Send falls back to typed words.
+    let typedCard: OwnerComposedMessage = try #require(
+        store[mira].ownerComposedMessage(into: chat, isTranslated: false, files: [], newest: nil))
+    #expect(typedCard.words == ["See you at 10"])
+}

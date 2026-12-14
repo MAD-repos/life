@@ -3,8 +3,12 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+/// The rim of fill around captioned media, as WhatsApp draws it.
+private let kCaptionedMediaRim: CGFloat = 3
+private let kQuoteHighlightMultiplier: Double = 1.5
+
 struct TextBubble<Media: View>: View {
-    let text: String
+    internal let text: String
     let look: ChatLook
     var isMine = false
     var isLastOfRun = true
@@ -12,21 +16,22 @@ struct TextBubble<Media: View>: View {
     /// "21:04".
     let time: String
     var delivery: ChatMessage.Delivery?
+    var isPending = false
     var isEdited = false
+    /// Flashes a soft tint clipped strictly to this bubble's shape after a quote jump.
+    internal var isHighlighted: Bool = false
     internal var mentions: [RequestForOwner.Draft.Mention] = []
     var openVersions: () -> Void = {}
     /// The photo or video it captions, drawn edge to edge in the bubble but for a thin rim of its fill.
     @ViewBuilder var media: Media
 
     private var tone: BubbleTone { isMine ? .sent : .theirs }
-    /// The rim of fill around the media, as WhatsApp draws it.
-    private static var rim: CGFloat { 3 }
 
     var body: some View {
         MessageBubble(tone: tone, look: look, isLastOfRun: isLastOfRun) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 media
-                    .clipShape(.rect(cornerRadius: look.radius - Self.rim))
+                    .clipShape(.rect(cornerRadius: look.radius - kCaptionedMediaRim))
                     .padding(.horizontal, -Metrics.Spacing.s).padding(.top, -Metrics.Spacing.xs)
                 if let quote { quoteView(quote) }
                 // The foot after the last line's words, wrapping under them when the line is full.
@@ -41,6 +46,15 @@ struct TextBubble<Media: View>: View {
                 }
             }
         }
+        .overlay {
+            if isHighlighted {
+                look.bubble(isMine: isMine, isLastOfRun: isLastOfRun)
+                    .fill(Palette.ai.opacity(Metrics.Opacity.wash * kQuoteHighlightMultiplier))
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
+        .opacity(isPending ? Metrics.Opacity.pending : 1)
         .font(.body15)
         .messageSide(isMine: isMine)
     }
@@ -56,8 +70,12 @@ struct TextBubble<Media: View>: View {
                 Button(GlanceCopy.edited, action: openVersions).buttonStyle(.plain)
                     .accessibilityHint("Shows every version")
             }
-            Text(time).monospacedDigit()
-            if let delivery { DeliveryTicks(delivery: delivery) }
+            Text(time).monospacedDigit().opacity(isPending ? 0 : 1)
+            if isPending {
+                Glyph(.clock, size: Metrics.pieSmall).accessibilityHidden(true)
+            } else if let delivery {
+                DeliveryTicks(delivery: delivery)
+            }
         }
         .font(.meta)
         .foregroundStyle(look.ink(tone).opacity(Metrics.Opacity.dim * 1.4))

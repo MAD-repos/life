@@ -53,7 +53,11 @@ struct ThreadView: View {
         }
         ForEach(opening.parts, id: \.part) { part in
             let isOpen = opening.showsMore.contains(part.part)
-            Text(part.says).font(.threadBody).foregroundStyle(Palette.fg)
+            Text(part.says)
+                .font(.threadBody)
+                .fontWeight(.semibold)
+                .foregroundStyle(Palette.fg)
+                .padding(.top, part.part == opening.parts.first?.part ? Metrics.Spacing.xs : Metrics.Spacing.m)
             CardList(rows: part.top + (isOpen ? part.more : []), more: isOpen ? 0 : part.more.count) {
                 Motion.animate { thread.showMore(part.part) }
             }

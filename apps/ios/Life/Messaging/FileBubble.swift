@@ -28,6 +28,7 @@ struct FileBubble: View {
     var isCaptioned = false
     /// "21:04": on a bare photo or video as `MediaTime`, at a file's foot; nil where the words' bubble shows it.
     var time: String?
+    internal var isHighlighted: Bool = false
 
     @State private var loadedImage: UIImage?
     private var image: UIImage? { decodedThumb ?? loadedImage }
@@ -38,7 +39,7 @@ struct FileBubble: View {
         } else {
             Group {
                 if kind == .photo || kind == .video {
-                    media
+                    media.overlay { messageHighlight(look.radius, isHighlighted) }
                 } else if !isPresent {
                     bubble { CouldntShow(text: PhoneCopy.notOnYourComputer, open: open) }
                 } else {
@@ -52,6 +53,7 @@ struct FileBubble: View {
 
     private func bubble(@ViewBuilder _ content: () -> some View) -> some View {
         MessageBubble(tone: isMine ? .sent : .theirs, look: look) { content() }.font(.line)
+            .overlay { messageHighlight(look.bubble(isMine: isMine), isHighlighted) }
     }
 
     private var media: some View {

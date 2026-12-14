@@ -103,6 +103,7 @@ struct ChatPage: View {
         return ChatPageHead(
             faces: faces, name: chat.name, subline: chat.subline,
             networks: chat.networks.count > 1 ? chat.networks : [], more: more, isTyping: !page.typing.isEmpty,
+            typingNames: chat.isGroup ? page.typing : [],
             open: chat.open,
             openInfo: { door.open(.chatInfo(presentation.target)) })
     }
@@ -179,16 +180,10 @@ struct ChatPage: View {
                             if dividers.contains(item.id) { UnreadDivider() }
                             MessageRow(
                                 page: page, item: item, chat: chat, isGroup: chat.isGroup, jump: jump(to:in:),
-                                openFile: openFile, focus: { lift($0) }, isFocused: focus?.id == item.id
+                                openFile: openFile, focus: { lift($0) }, isFocused: focus?.id == item.id,
+                                isHighlighted: flashed == item.id
                             )
                             .id(item.id)
-                            // A quiet wash, no border, the page's width: where he landed.
-                            .background {
-                                if flashed == item.id {
-                                    Palette.ai.opacity(Metrics.Opacity.wash * 1.5)
-                                        .padding(.horizontal, -Metrics.Spacing.l).transition(.opacity)
-                                }
-                            }
                             .onAppear { if item.index <= Self.earlierAt { Task { await page.readEarlier() } } }
                             // Read on open: every bubble reports, so an arrival off screen is never taken as seen.
                             .onScrollVisibilityChange(threshold: 0.5) { isShown in
@@ -210,10 +205,10 @@ struct ChatPage: View {
             .scrollTargetLayout()
             .padding(.horizontal, Metrics.Spacing.l)
             .padding(.bottom, Metrics.Spacing.m)
-            .motion(Motion.rise, value: newest)
             .motion(Motion.standard, value: page.showsHidden)
         }
         .contentMargins(.top, Metrics.Spacing.l, for: .scrollContent)
+        .scrollDismissesKeyboard(.interactively)
         .scrollPosition($position)
         .onScrollPhaseChange { _, phase in isScrolling = phase.isScrolling }
         .onScrollGeometryChange(for: CGFloat.self) {
@@ -276,9 +271,12 @@ struct ChatPage: View {
     @ViewBuilder private var newPill: some View {
         let count = leftAt.map(page.shownCount(after:)) ?? 0
         if !isAtBottom, count > 0, focus == nil {
-            NewMessagesPill(count: count) { Motion.animate(Motion.standard) { position.scrollTo(edge: .bottom) } }
-                .padding(.bottom, Metrics.Spacing.m)
-                .transition(Motion.appears)
+            NewMessagesPill(count: count) {
+                leftAt = nil
+                Motion.animate(Motion.standard) { position.scrollTo(edge: .bottom) }
+            }
+            .padding(.bottom, Metrics.Spacing.m)
+            .transition(.asymmetric(insertion: Motion.appears, removal: .identity))
         }
     }
 

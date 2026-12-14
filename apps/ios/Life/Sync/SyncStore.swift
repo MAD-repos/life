@@ -201,7 +201,7 @@ final class SyncStore {
         Self.inBackground.withLock { $0 = false }
         backgroundRunRequested = false
         #if DEBUG
-            DeviceToken.app.importFromEnvironment()
+            if !E2E.isOn { DeviceToken.app.importFromEnvironment() }
         #endif
         server = DeviceToken.app.paired
         generation += 1

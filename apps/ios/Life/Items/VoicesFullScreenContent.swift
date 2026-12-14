@@ -4,6 +4,8 @@ import LifeUI
 import SwiftUI
 
 struct VoicesFullScreenContent: View {
+    private static let pillMinimumScale: CGFloat = 0.7
+
     let presentationID: UUID
     var initialRef: String?
     @State private var selectedRef: String?
@@ -50,6 +52,15 @@ struct VoicesFullScreenContent: View {
                             .foregroundStyle(Palette.muted)
                     }
 
+                    if !isNaming, suggestion(ownerRequest) == nil, ownerRequest.namingOption != nil {
+                        let guesses = Array(ownerRequest.likelyPeople.filter { !$0.isOwner }.prefix(6))
+                        if !guesses.isEmpty {
+                            PersonChips(people: guesses + [.owner]) { party in
+                                pickVoiceCandidate(party, on: ownerRequest, life: life)
+                            }
+                        }
+                    }
+
                     if isNaming {
                         naming(ownerRequest)
                     } else {
@@ -74,7 +85,7 @@ struct VoicesFullScreenContent: View {
                 }
                 // A name picked or typed (the list, or Ask Life's Send) leaves the people: the pill that opened them spins.
                 .onChange(of: life.cards.naming) { previous, current in
-                    if previous == ownerRequest.ref, current == nil { tapped = namingPill(ownerRequest) }
+                    if previous == ownerRequest.ref, current == nil { tapped = voiceNamingPill(ownerRequest) }
                 }
                 .onDisappear {
                     if life.cards.naming == ownerRequest.ref { life.cards.naming = nil }
@@ -180,13 +191,16 @@ struct VoicesFullScreenContent: View {
                     }
                 }
             } else {
-                pill("Say who it is", .filled, id: "else") { startNaming(requestForOwner) }
+                pill("Say who it is", .filled, id: "else") { life.startNaming(requestForOwner) }
             }
             // Life's own options, its labels as written, then Skip: two to a line, an odd last one the full width.
             let rest = requestForOwner.options.filter {
                 (guess == nil || $0 != requestForOwner.filled) && (guess != nil || $0 != requestForOwner.namingOption)
             }
-            let quiet = rest.map { ($0.label, $0.id) } + [(UICopy.skip, AppPillID.skip)]
+            let hasSkipOption: Bool = rest.contains { option in
+                option.id == AppPillID.skip || option.label.caseInsensitiveCompare(UICopy.skip) == .orderedSame
+            }
+            let quiet = rest.map { ($0.label, $0.id) } + (hasSkipOption ? [] : [(UICopy.skip, AppPillID.skip)])
             PairsOrStack(spacing: Metrics.Spacing.s, isStacked: size.isAccessibilitySize) {
                 ForEach(quiet, id: \.1) { label, id in
                     pill(label, .quiet, id: id) { answer(requestForOwner, id) }
@@ -198,7 +212,7 @@ struct VoicesFullScreenContent: View {
     private func answer(_ requestForOwner: RequestForOwner, _ id: String) {
         if id != requestForOwner.namingOption?.id, id != AppPillID.skip { tapped = id }
         if id == requestForOwner.namingOption?.id {
-            startNaming(requestForOwner)
+            life.startNaming(requestForOwner)
         } else if id == AppPillID.skip {
             // The next voice without answering this one: it stays until he says who it is.
             let refs = asks.map(\.ref)
@@ -232,20 +246,11 @@ struct VoicesFullScreenContent: View {
         return Button(action: action) {
             HStack(spacing: Metrics.Spacing.s) {
                 if isDone { Glyph(.tick, size: 14).accessibilityHidden(true) }
-                Text(title).font(.heading).accessibleLineLimit().minimumScaleFactor(0.7)
+                Text(title).font(.heading).accessibleLineLimit().minimumScaleFactor(Self.pillMinimumScale)
             }
         }
         .answerPill(kind, isBusy: isRunning && isMine, isDone: isDone, isDimmed: isWaiting)
         .identified(AID.voicesAnswer(id))
-    }
-
-    /// The pill that opened the people to pick: it spins while the name he picked goes to Life.
-    private func namingPill(_ requestForOwner: RequestForOwner) -> String {
-        suggestion(requestForOwner) == nil ? "else" : "this-is"
-    }
-
-    private func startNaming(_ requestForOwner: RequestForOwner) {
-        life.startNaming(requestForOwner)
     }
 
     /// The people to pick from; the Ask Life field below is where he types or says the name.
@@ -255,22 +260,29 @@ struct VoicesFullScreenContent: View {
             pill(GlanceCopy.back, .quiet, id: "back") { life.cards.naming = nil }
             PersonPickList(
                 suggested: suggested, others: others, newName: newName,
-                pick: { party in
-                    let target = life.pairedLife
-                    Task {
-                        await life.answerNaming(
-                            requestForOwner, requestForOwner.answer(naming: .person(party.ref)), who: party.name,
-                            for: target)
-                    }
-                },
-                create: { name in
-                    let target = life.pairedLife
-                    Task {
-                        await life.answerNaming(
-                            requestForOwner, requestForOwner.answer(naming: .name(name)), who: name, for: target)
-                    }
-                }
+                pick: { party in pickVoiceCandidate(party, on: requestForOwner, life: life) },
+                create: { name in createVoiceCandidate(name, on: requestForOwner, life: life) }
             )
         }
+    }
+}
+
+private func voiceNamingPill(_ requestForOwner: RequestForOwner) -> String {
+    (requestForOwner.filled?.takes == nil ? requestForOwner.suggestedParty : nil) == nil ? "else" : "this-is"
+}
+
+@MainActor private func pickVoiceCandidate(_ party: Party, on ownerRequest: RequestForOwner, life: LifeStore) {
+    let target = life.pairedLife
+    Task {
+        await life.answerNaming(
+            ownerRequest, ownerRequest.answer(naming: .person(party.ref)), who: party.name, for: target)
+    }
+}
+
+@MainActor private func createVoiceCandidate(_ name: String, on ownerRequest: RequestForOwner, life: LifeStore) {
+    let target = life.pairedLife
+    Task {
+        await life.answerNaming(
+            ownerRequest, ownerRequest.answer(naming: .name(name)), who: name, for: target)
     }
 }

@@ -61,5 +61,5 @@ struct SuggestionChips: View {
 extension Glass {
     /// Glass over a chat's messages (its chips, its translation row): tinted with the page, so a photo or sticker under
     /// it never shows through as a blob or swallows its words.
-    static var overContent: Glass { .regular.tint(Palette.bg.opacity(Metrics.Opacity.pending)) }
+    static var overContent: Glass { .regular.tint(Palette.bg.opacity(Metrics.Opacity.notSent)) }
 }

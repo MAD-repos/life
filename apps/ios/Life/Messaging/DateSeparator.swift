@@ -10,7 +10,7 @@ struct DateSeparator: View {
     var body: some View {
         Text(day).font(.metaStrong).foregroundStyle(Palette.fg)
             .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.xs)
-            .glassEffect(.regular, in: .capsule)
+            .glassEffect(.overContent, in: .capsule)
             .frame(maxWidth: .infinity)
             .padding(.top, Metrics.Spacing.s).padding(.bottom, Metrics.Spacing.xs)
             .accessibilityAddTraits(.isHeader)

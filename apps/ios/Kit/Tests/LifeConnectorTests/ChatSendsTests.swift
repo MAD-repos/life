@@ -282,7 +282,26 @@ private typealias Flag = Box<Bool>
     #expect(sends.movedBy == "Mai" && sends.redrafting == "dec_a")
     #expect(entry.returned.isEmpty)
     sends.redrafted()
-    #expect(sends.redrafting == nil)
+    #expect(sends.redrafting == nil && sends.movedBy == nil)
+}
+
+@Test @MainActor internal func anEditedAgentDraftTracksEditedWordsAndReplacementRefUntilShown() async throws {
+    let entry = Entry()
+    let chatSends: ChatSends = sends(entry)
+    let submission = DraftEditSubmission(
+        session: UUID(),
+        edit: .init(ref: "dec_a", title: "To Ben", matter: nil, kind: .byHand(original: ["Hi", "15h"])),
+        words: ["Hi", "15h30"])
+    let answer: Task<ChatAnswerEnd, Never> = Task {
+        await chatSends.answerDraft(.editThenSend(submission, option: "send"), ref: "dec_a")
+    }
+    while entry.asked.isEmpty { await Task.yield() }
+    #expect(chatSends.activeDraft == .init(originalRef: "dec_a", activeRef: "dec_a", words: ["Hi", "15h30"]))
+    await entry.end(.answered(ref: "dec_a_edited", try sent()))
+    _ = await answer.value
+    #expect(chatSends.activeDraft == .init(originalRef: "dec_a", activeRef: "dec_a_edited", words: ["Hi", "15h30"]))
+    chatSends.shown(byCards: ["dec_a_edited"])
+    #expect(chatSends.activeDraft == nil)
 }
 
 /// Case `try-again-after-block-sends` (an agent draft he changed): blocked, his changed words become his own draft

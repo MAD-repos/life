@@ -29,6 +29,13 @@ struct AskLook {
             return requestForOwner.question.isEmpty ? fallback : requestForOwner.question
         case .newMatter:
             return fallback.components(separatedBy: ": ").dropFirst().joined(separator: ": ").nilIfEmpty ?? fallback
+        case .yourMove:
+            let base: String = fallback.withoutRawDate.trimmingCharacters(in: .whitespacesAndNewlines)
+            let question: String = requestForOwner.question.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !base.isEmpty, question.lowercased().hasPrefix(base.lowercased()) {
+                return question
+            }
+            return base
         default: return fallback.withoutRawDate
         }
     }
