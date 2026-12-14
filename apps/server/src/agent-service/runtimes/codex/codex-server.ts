@@ -27,6 +27,8 @@ export interface ThreadEar {
 }
 
 export interface CodexServer {
+  /** Closes the server immediately and waits for its process to exit. */
+  close: () => Promise<void>;
   /** Stops hearing thread `id` and unsubscribes it. */
   release: (id: string) => void;
   request: (
@@ -87,6 +89,7 @@ export function codexServerOf(
     let isClosed = false;
     const closeNow = () => {
       isClosed = true;
+      clearTimeout(timer);
       if (current === s) {
         current = undefined;
       }
@@ -95,6 +98,7 @@ export function codexServerOf(
 
     const s: Server = {
       at: clock().getTime(),
+      close: closeNow,
       ready: Promise.resolve(),
       release(id) {
         if (!threads.delete(id)) {

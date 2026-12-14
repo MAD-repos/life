@@ -10,7 +10,11 @@ import { HOME, MACHINE_DIR, WINDOWS } from "../../../core/platform";
 import { firstLine } from "../../../core/proc";
 import { codexExchangesOf } from "../../../core/session-exchanges";
 import type { CodexResolveResult } from "../../../models/runtime-auth";
-import { CODEX_HOME, readCodexBlock } from "../../../models/runtime-auth";
+import {
+  CODEX_HOME,
+  readCodexBlock,
+  resolveManagedCodex,
+} from "../../../models/runtime-auth";
 import type { Usage } from "../contract";
 import type { SessionState } from "../host-sessions";
 import { cwdOf } from "../host-sessions";
@@ -73,7 +77,11 @@ export function readCodexHooksTrust(program: string, env = cliEnv()) {
           params: { clientInfo: { name: "life", version: "0" } },
         },
         { method: "initialized" },
-        { id: 2, method: "hooks/list", params: { cwds: [HOME] } },
+        {
+          id: 2,
+          method: "hooks/list",
+          params: { cwds: [env.HOME ?? env.USERPROFILE ?? HOME] },
+        },
       ]
         .map((m) => `${JSON.stringify(m)}\n`)
         .join(""),
@@ -303,36 +311,49 @@ export const mainCodexHome: (
   return home;
 };
 
-/** Resolves the Codex CLI path for an agent-service runtime (injectable trusted resolver or legacy program lookup). */
+const requireResolvedCodex = async (
+  resolveBinary: () => Promise<CodexResolveResult>
+): Promise<string> => {
+  const resolved = await resolveBinary();
+  if (!resolved.ok) {
+    const err = new Error(resolved.message);
+    err.name = resolved.kind;
+    throw err;
+  }
+  return resolved.binary.stagedPath;
+};
+
+/** Resolves the Codex CLI path for an agent-service runtime (test injection or managed Codex in production). */
 export const resolveCodexRuntimeProgram = async (
-  readProgramFn: (name: string) => string,
+  readProgramFn?: (name: string) => string,
   resolveBinary?: () => Promise<CodexResolveResult>
 ): Promise<string> => {
   if (resolveBinary !== undefined) {
-    const resolved = await resolveBinary();
-    if (!resolved.ok) {
-      const err = new Error(resolved.message);
-      err.name = resolved.kind;
-      throw err;
-    }
-    return resolved.binary.stagedPath;
+    return await requireResolvedCodex(resolveBinary);
   }
-  return readProgramFn("codex");
+  if (readProgramFn !== undefined) {
+    return readProgramFn("codex");
+  }
+  return await requireResolvedCodex(resolveManagedCodex);
 };
 
-/** Reads the Codex agent-service block using either a resolved trusted local binary or the legacy program path. */
+/** Non-owner Windows sandbox flag confining Codex runs to the unelevated workspace sandbox. */
+export const codexWindowsSandboxArgsOf = (isWindows = WINDOWS): string[] =>
+  isWindows ? ["-c", 'windows.sandbox="unelevated"'] : [];
+
+/** Reads the Codex agent-service block using an injected test binary/resolver or managed Codex in production. */
 export const readCodexSessionBlock = async (
   isOwn: boolean,
-  program: string,
+  program?: string,
   probeWithin?: number,
   resolveBinary?: () => Promise<CodexResolveResult>
 ): Promise<string | undefined> => {
-  if (resolveBinary !== undefined) {
-    const resolved = await resolveBinary();
-    if (!resolved.ok) {
-      return `${resolved.kind}: ${resolved.message}`;
-    }
-    return await readCodexBlock(resolved.binary.stagedPath, isOwn, probeWithin);
+  if (resolveBinary === undefined && program !== undefined) {
+    return await readCodexBlock(program, isOwn, probeWithin);
   }
-  return await readCodexBlock(program, isOwn, probeWithin);
+  const resolved = await (resolveBinary ?? resolveManagedCodex)();
+  if (!resolved.ok) {
+    return `${resolved.kind}: ${resolved.message}`;
+  }
+  return await readCodexBlock(resolved.binary.stagedPath, isOwn, probeWithin);
 };

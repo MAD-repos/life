@@ -2,8 +2,7 @@ import { z } from "zod";
 import { cliEnv } from "../../../core/cli-env";
 import { AGENT_SERVICE_ID, RULES_HEADING } from "../../../core/life-names";
 import { errorOf, fromModel } from "../../../core/log-line";
-import { isOwnLife } from "../../../core/platform";
-import { readProgram } from "../../../core/proc";
+import { isOwnLife, WINDOWS } from "../../../core/platform";
 import type { CodexResolveResult } from "../../../models/runtime-auth";
 import {
   CODEX_AGENT_OFF,
@@ -30,6 +29,7 @@ import type { CodexServer } from "./codex-server";
 import { codexServerOf } from "./codex-server";
 import {
   codexHooksBody,
+  codexWindowsSandboxArgsOf,
   mainCodexHome,
   readCodexExchanges,
   readCodexHooksTrust,
@@ -100,14 +100,23 @@ export interface CodexAppDeps {
   /** `codex login status`'s bound (5 s), longer in tests on a loaded Mac. */
   probeWithin?: number;
   readCodexHooksTrust?: (
-    program: string
+    program: string,
+    env?: Record<string, string>
   ) => Promise<Record<string, { trusted_hash?: string }>>;
   readProgram?: (name: string) => string;
-  /** Optional trusted local Codex binary resolver (M2/M3 injectable path; default keeps `readProgram` until M4). */
+  /** Optional Codex binary resolver for tests (production defaults to `resolveManagedCodex`). */
   resolveBinary?: () => Promise<CodexResolveResult>;
   /** `SILENT_CODEX_MS`, shorter in tests. */
   silentWithin?: number;
+  /** Override Windows platform detection in tests (`WINDOWS` in production). */
+  windows?: boolean;
 }
+
+/** Builds a `codex app-server` argv list for a resolved binary and extra flags. */
+export const codexAppServerCommandOf = (
+  program: string,
+  extraArgs: string[] = []
+): string[] => [program, "app-server", ...extraArgs];
 
 /** The shared `codex app-server`'s command and environment: the runtime's, of no one agent. */
 export async function codexServerSpecOf(
@@ -116,42 +125,40 @@ export async function codexServerSpecOf(
   mainHome?: string
 ) {
   const program = await resolveCodexRuntimeProgram(
-    deps.readProgram ?? readProgram,
+    deps.readProgram,
     deps.resolveBinary
   );
-  const configHome: Record<string, string> = {};
-  if (mainHome !== undefined) {
-    configHome.CODEX_HOME = mainHome;
-  }
-  const command = [
-    program,
-    "app-server",
-    ...(isOwn
-      ? [
-          "-c",
-          codexHooksArgOf(
-            await (deps.readCodexHooksTrust ?? readCodexHooksTrust)(program, {
-              ...cliEnv(),
-              ...configHome,
-            })
-          ),
-        ]
-      : []),
-  ];
+  const configHome: Record<string, string> =
+    mainHome === undefined
+      ? {}
+      : Object.fromEntries([["CODEX_HOME", mainHome]]);
+  const extraArgs = isOwn
+    ? [
+        "-c",
+        codexHooksArgOf(
+          await (deps.readCodexHooksTrust ?? readCodexHooksTrust)(program, {
+            ...cliEnv(),
+            ...configHome,
+          })
+        ),
+      ]
+    : codexWindowsSandboxArgsOf(deps.windows);
+  const baseEnv = isOwn ? await loginEnvLess(CODEX_ENGINE_KEYS) : {};
   const env: Record<string, string> = {
-    ...codexLoginEnvOf(
-      isOwn,
-      isOwn ? await loginEnvLess(CODEX_ENGINE_KEYS) : {}
-    ),
+    ...codexLoginEnvOf(isOwn, baseEnv),
     ...(isOwn ? guardEnv() : {}),
     NO_BROWSER: "1",
     ...configHome,
   };
-  return { command, env };
+  return { command: codexAppServerCommandOf(program, extraArgs), env };
 }
 
 /** Agent `a`'s thread params on the shared server: its agent tool server, model, folder, rules, and its tools' agent. */
-export function codexThreadParamsOf(a: Agent, isOwn: boolean) {
+export function codexThreadParamsOf(
+  a: Agent,
+  isOwn: boolean,
+  isWindows = WINDOWS
+) {
   const reads = hostReadsOf(a, isOwn);
   const isSlim = isOwn && a.isMainSession;
   const mcpServers: Record<string, unknown> = {
@@ -179,7 +186,11 @@ export function codexThreadParamsOf(a: Agent, isOwn: boolean) {
             ...agentEnv,
           },
         }
-      : { ...SECOND_LIFE_CODEX, shell_environment_policy: agentEnv }),
+      : {
+          ...SECOND_LIFE_CODEX,
+          ...(isWindows ? { windows: { sandbox: "unelevated" } } : {}),
+          shell_environment_policy: agentEnv,
+        }),
     ...(isSlim ? MAIN_SESSION_CODEX : {}),
     mcp_servers: mcpServers,
     // The thread compacts past an agent's window (Codex's own: near its model's, 500k on Sol).
@@ -413,10 +424,11 @@ const openOf =
     launchWithin: number,
     pause: ReturnType<typeof providerPause>,
     serverOf: (main: boolean) => Promise<CodexServer>,
-    silentWithin?: number
+    silentWithin?: number,
+    isWindows = WINDOWS
   ): Open =>
   async (a, resume, opening, isAsk) => {
-    const threadParams = codexThreadParamsOf(a, isOwn);
+    const threadParams = codexThreadParamsOf(a, isOwn, isWindows);
     const server = await serverOf(isOwn && a.isMainSession === true);
     const turns = turnSlot<ActiveTurn>(a, isAsk, pause);
     const gone = Promise.withResolvers<void>();
@@ -726,7 +738,7 @@ const openOf =
 /** Codex's host row (`SessionRow`). */
 const codexSessionRow = (
   isOwn: boolean,
-  program: string,
+  program?: string,
   probeWithin?: number,
   resolveBinary?: () => Promise<CodexResolveResult>
 ): SessionRow => ({
@@ -748,9 +760,7 @@ export const codexAppRuntime = (
   deps: CodexAppDeps = {}
 ): Runtime => {
   const pause = providerPause("codex");
-  const pool: (isMain: boolean) => ReturnType<typeof codexServerOf> = (
-    isMain: boolean
-  ): ReturnType<typeof codexServerOf> =>
+  const pool = (isMain: boolean): ReturnType<typeof codexServerOf> =>
     codexServerOf(
       async () =>
         codexServerSpecOf(
@@ -764,23 +774,19 @@ export const codexAppRuntime = (
     );
   const workers = pool(false);
   const mainServer = pool(true);
-  return {
-    ...sessionRuntime(
-      codexSessionRow(
-        isOwn,
-        (deps.readProgram ?? readProgram)("codex"),
-        deps.probeWithin,
-        deps.resolveBinary
-      ),
-      openOf(
-        isOwn,
-        launchWithin,
-        pause,
-        (isMain) => (isMain ? mainServer() : workers()),
-        deps.silentWithin
-      ),
-      keepWarm
-    ),
-    paused: pause.block,
-  };
+  const row = codexSessionRow(
+    isOwn,
+    deps.readProgram?.("codex"),
+    deps.probeWithin,
+    deps.resolveBinary
+  );
+  const open = openOf(
+    isOwn,
+    launchWithin,
+    pause,
+    (isMain) => (isMain ? mainServer() : workers()),
+    deps.silentWithin,
+    deps.windows ?? WINDOWS
+  );
+  return { ...sessionRuntime(row, open, keepWarm), paused: pause.block };
 };
