@@ -1,4 +1,12 @@
-import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
+import {
+  afterEach,
+  describe,
+  expect,
+  it,
+  setSystemTime,
+  spyOn,
+  test,
+} from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +15,7 @@ import * as agentServiceRead from "../../agent-service-reads/agent-service-read"
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as requestAssignments from "../../agent-service-reads/owner-request-assignment-reads";
 import { clock, HOUR, iso } from "../../core/clock";
+import { SENT_BACK } from "../../events/events";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import {
@@ -33,7 +42,7 @@ import {
   gateVerdictOf,
   nextBatchAtOf,
   readGate,
-  SENT_BACK,
+  sentBackKeyOf,
 } from "./gate";
 
 const turnReads: typeof import("../../agent-service-reads/agent-service-turn-reads") =
@@ -73,6 +82,22 @@ const verdict = (
 test("a failed call lets the card through; a good moment delivers", () => {
   expect(verdict(null)).toBe("deliver");
   expect(verdict({})).toBe("deliver");
+});
+
+describe("agent-reply-routing", () => {
+  it("one return per trigger on a shared assignment", () => {
+    const key = (id: string, subject?: string): string => {
+      const trigger = `msg:whatsapp|${id}`;
+      const proactiveReply = { trigger, refs: [], digest: "synthetic" };
+      return sentBackKeyOf({ subject, proactiveReply }, "worker");
+    };
+    const prior = new Set([key("first")]);
+    const gate = (current: string): ReturnType<typeof verdict> =>
+      verdict({ sensitive: true }, { wasSentBack: prior.has(current) });
+    expect(gate(key("second"))).toBe("send_back");
+    expect(gate(sentBackKeyOf({}, "worker"))).toBe("send_back");
+    expect(gate(key("first", "Revised subject"))).toBe("deliver");
+  });
 });
 
 test("a send-back only once per piece of work; a sensitive card is sent back once, then delivered with no push", () => {

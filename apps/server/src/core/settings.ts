@@ -59,6 +59,7 @@ export type PayWith = z.infer<typeof PayWith>;
  */
 export const MessagingSignals = z
   .object({
+    agentReplies: z.boolean().default(false),
     readReceipts: z.partialRecord(SourceName, z.boolean()).default({}),
     typing: z.partialRecord(SourceName, z.boolean()).default({}),
   })
@@ -447,6 +448,10 @@ export const readPreferences = (): Required<Preferences> => ({
   ...PREFERENCE_DEFAULTS,
   ...settings().preferences,
 });
+
+/** When enabled, registered workers handle proactive chat replies. */
+export const isAgentRepliesOn = (): boolean =>
+  settings().messaging.agentReplies === true;
 
 /** His monthly amount as the file holds it now, read afresh: his `change_setting` reaches the agent service without a restart. */
 export const readMonthlyUsd = () => settings().budget?.monthlyUsd;

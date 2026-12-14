@@ -1,5 +1,5 @@
 {
-  "codeSha256": "19effc109aca7a81d334d9d6860835a873ea63c8be9ecc920858fbb1d93dafb3",
+  "codeSha256": "2059acf65536d943982f51d4817e35e68cc7030187d02f1468fac72cfde822f7",
   "engine": "openrouter",
   "file": "life-work-opening.v3.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/life-work-opening.calls.json",
-  "outputsSha256": "c77ad8a17ec16148087c8c2b42b52bc92c9761ae17e3742e2a155fd809a61b7f",
+  "outputsSha256": "e0786cd062bd0069cf35bbc5fd34a8839536db4b2726a0df6cc7d69f647fe19c",
   "promptSha256": "f6e07cd8da6e139eaa14b015ae8c85c20b47fcf2e9f30aa3b5c6b66df3562c83",
   "realCalls": 2
 }

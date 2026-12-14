@@ -402,6 +402,7 @@ test("recipients are To, Cc and Bcc one a line; a self-mail with someone else on
         from: `Me <${ME}>`,
         to: `Me <${ME}>`,
       },
+      labelIds: ["SENT"],
     })
   );
   // From the first account's own address, sent to itself alone: his words to Life.
@@ -417,7 +418,7 @@ test("recipients are To, Cc and Bcc one a line; a self-mail with someone else on
   expect(readGmailSentTo(["kit@example.com"], EPOCH, archive)).toEqual([]);
   expect(storedRows(archive)).toEqual([
     {
-      fromMe: 0,
+      fromMe: 1,
       recipients: `${ME}\nana@example.com\nbo@example.com`,
       senderName: "Me",
     },

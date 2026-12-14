@@ -11,7 +11,7 @@ import {
   readChatPictureIndex,
   readHandlePictureIndex,
 } from "../../memory/identity/party";
-import { openCardsByChat } from "../../memory/owner-requests/draft-contest";
+import { HOME_ARRIVAL } from "../../memory/intake/arrival-home";
 import {
   eventIdsOf,
   OWNER_REQUESTS,
@@ -20,6 +20,7 @@ import { agentQuestionsNow } from "../../memory/owner-requests/submitted-request
 import { readPeopleStamp } from "../../memory/people/people-stamp";
 import { readPeople } from "../../memory/people/read-people";
 import { chatRefOf } from "../../memory/refs/refs";
+import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { readFiles } from "../../memory/units/read-files";
 import { enabledSources } from "../../memory/units/sources";
 import type { ChatMarks } from "../../records/chat-mark";
@@ -34,6 +35,12 @@ import type {
 } from "../../wire/chat-message";
 import type { SyncState } from "./chat-changes";
 import { readSyncState } from "./chat-changes";
+import type { Card, VisibleCards } from "./chat-draft-visibility";
+import {
+  cardsStampOf,
+  hasStaleReply,
+  readVisibleCards,
+} from "./chat-draft-visibility";
 import type { MessagingOf } from "./chat-marks";
 import {
   chatOf,
@@ -153,11 +160,6 @@ export const chatReadDepsNow: ChatReadDeps = {
   sync: (after, sources) => readSyncState(after, sources),
 };
 
-/** A card as the fold keeps it: a remainder card with `stoppedWhy`, why its original's bubbles stopped (`SendFailed.stopped`). */
-export type Card = ReturnType<typeof agentQuestionsNow>[number] & {
-  stoppedWhy?: string;
-};
-
 /**
  * Which card sent each of his messages, by `<source> <message id>` as `read` gives it: every part of every card's send
  * line (`eventIdsOf`, a part's sent id read back as its message's id by its source's `messageIdOf`). A page's `sentByCard`.
@@ -185,8 +187,7 @@ export function sentByCardOf(
 }
 
 /** The fold kept per process, with what it was folded at. */
-interface Fold {
-  cards: Map<string, Card[]>;
+interface Fold extends VisibleCards {
   /** Each source's `changed` cursor, and its stores' stamp read before it was drained there (`storesStampOf`). */
   cursors: Map<string, { at: ChangeCursor; stores: string | undefined }>;
   deletions: Deletions;
@@ -313,29 +314,6 @@ function incomingAfter(
     count += r.fromMe ? 0 : 1;
   }
   return { count, isAtBound: false };
-}
-
-/** Each open card by its chat ref (`openCardsByChat`'s key is already folded, `chatKeyOf`: a WhatsApp draft to a `@lid` lands on its phone-JID row), a remainder card with why its original stopped. */
-function cardsByRef(cards: Card[]) {
-  const stopped = new Map(
-    cards.flatMap((c) =>
-      c.send?.kind === "send-failed" && c.send.stopped
-        ? [[c.id, c.send.stopped.why] as const]
-        : []
-    )
-  );
-  return new Map(
-    [...openCardsByChat(cards)].map(([key, list]) => {
-      const at = key.indexOf(" ");
-      return [
-        chatRefOf(key.slice(0, at), key.slice(at + 1)),
-        list.map((c): Card => {
-          const why = c.remainderOf && stopped.get(c.remainderOf);
-          return why ? { ...c, stoppedWhy: why } : c;
-        }),
-      ];
-    })
-  );
 }
 
 /** Folds `summaries` of one source into `entries`: each with the network's read through (recent or marked) and its unread. */
@@ -572,7 +550,12 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       sources.map((s) => s.name)
     );
     const peopleStamp = deps.peopleStamp();
-    const ownerRequestsStamp = deps.ownerRequestsStamp();
+    const requestLogStamp = deps.ownerRequestsStamp();
+    const ownerRequestsStamp = JSON.stringify([
+      requestLogStamp,
+      readFileStamp(CORRECTIONS),
+      readFileStamp(HOME_ARRIVAL),
+    ]);
     const pictures = deps.chatPictures();
     const handlePictures = deps.handlePictures();
     if (fold) {
@@ -591,14 +574,17 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       }
       refoldMoved(fold.entries, sources, moved, at);
       // A re-keyed chat's cards move with it: its source's chat key rule changed with the people stamp. Which card sent
-      // what is read per source.
+      // what is read per source. Clock transitions (delivery hold/pending expiry, contest wait) and deletions also refresh card visibility.
       if (
         ownerRequestsStamp !== fold.ownerRequestsStamp ||
         isPeopleMoved ||
-        isTurned
+        isTurned ||
+        d !== fold.deletions ||
+        now.getTime() >= fold.cardsUntil ||
+        hasStaleReply(fold.cards, now)
       ) {
         const all = deps.cards();
-        fold.cards = cardsByRef(all);
+        Object.assign(fold, readVisibleCards(all, now, d.refs));
         fold.sentBy = sentByCardOf(all, sources);
       }
       Object.assign(fold, {
@@ -614,7 +600,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       const all = deps.cards();
       fold = {
         ...foldWhole(sources, named, at),
-        cards: cardsByRef(all),
+        ...readVisibleCards(all, now, d.refs),
         ownerRequestsStamp,
         deletions: d,
         life: through.chats,
@@ -626,12 +612,31 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
         syncSeq: sync.seq,
       };
     }
+    const stampParts: unknown[] = [
+      names,
+      [...fold.cursors].map(([name, c]) => [name, c.at]),
+      through.seq,
+      marks,
+      notifyPeople,
+      notifySources,
+      peopleStamp,
+      requestLogStamp,
+      sync.seq,
+      [...sync.reach],
+      contentStampOf(d),
+      contentStampOf(pictures),
+      contentStampOf(handlePictures),
+    ];
+    for (const part of cardsStampOf(fold)) {
+      stampParts.push(part);
+    }
     return {
       cards: fold.cards,
       deletions: d,
       entries: fold.entries,
       fileTexts: deps.fileTexts,
       handlePictures,
+      heldSuggestionChats: fold.heldSuggestionChats,
       marks,
       messagingOf,
       /** His notify marks on a person and on a network (`chat-marks.json`), each absent while unset. */
@@ -642,21 +647,7 @@ export function chatFoldReader(deps: ChatReadDeps = chatReadDepsNow) {
       sentBy: fold.sentBy,
       sources,
       /** What the version is keyed on: every input the rows are folded from, typing never among them. */
-      stamp: JSON.stringify([
-        names,
-        [...fold.cursors].map(([name, c]) => [name, c.at]),
-        through.seq,
-        marks,
-        notifyPeople,
-        notifySources,
-        peopleStamp,
-        ownerRequestsStamp,
-        sync.seq,
-        [...sync.reach],
-        contentStampOf(d),
-        contentStampOf(pictures),
-        contentStampOf(handlePictures),
-      ]),
+      stamp: JSON.stringify(stampParts),
     };
   };
   // One read at a time: the phone's list and page asked together fold whole once, the second a warm read that sees

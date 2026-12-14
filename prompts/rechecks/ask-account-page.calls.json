@@ -7,18 +7,18 @@
     },
     "log": {
       "engine": "openrouter",
-      "input": 333,
+      "input": 358,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 123,
+      "output": 84,
       "prompt": "ask-account-page.v2",
-      "run": "prompt-case-0858b50d-a65b-4865-831f-03999ae16aef"
+      "run": "prompt-case-8c32c815-aa29-445f-add1-06a15d1cc0b7"
     },
     "output": {
       "number": "012-3-45678-9",
       "checkHolder": true
     },
-    "run": "prompt-case-0858b50d-a65b-4865-831f-03999ae16aef",
+    "run": "prompt-case-8c32c815-aa29-445f-add1-06a15d1cc0b7",
     "system": "`{kind: \"account\", number, bank?, holder?, holderLocalScript?, scheme?, bic?}`: where Avery sends money. `number` as the payee wrote it (an account number, an IBAN, a PromptPay phone or id); `bank` its bank's name; `holder` the name the bank will show, for Avery to check (never copied) and for Life to see the payment by; `holderLocalScript` the same name in the bank's own script when the payee gives it (a Thai bank often shows \"นาย กิตติบูรณ์ จันทักษ์\", not \"Kittiboon Chantak\"); `scheme` one of `th_account`, `promptpay`, `iban`, `swift`, `other` (Avery's phone picks the bank app by it); `bic` when the payee gave one. Give it before the `amount`: the phone shows needs in your order. Example: `{\"kind\":\"account\",\"bank\":\"Kasikornbank\",\"number\":\"012-3-45678-9\",\"holder\":\"Blue Reef Diving Co., Ltd.\",\"scheme\":\"th_account\"}`."
   },
   {
@@ -29,17 +29,17 @@
     },
     "log": {
       "engine": "openrouter",
-      "input": 312,
+      "input": 337,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 91,
+      "output": 103,
       "prompt": "ask-account-page.v2",
-      "run": "prompt-case-bf85450e-fee8-4b48-a9d7-d41bf1bae6e6"
+      "run": "prompt-case-cce4589f-5984-44d2-a2ad-d7cbe149b564"
     },
     "output": {
       "accountFirst": true
     },
-    "run": "prompt-case-bf85450e-fee8-4b48-a9d7-d41bf1bae6e6",
+    "run": "prompt-case-cce4589f-5984-44d2-a2ad-d7cbe149b564",
     "system": "`{kind: \"account\", number, bank?, holder?, holderLocalScript?, scheme?, bic?}`: where Avery sends money. `number` as the payee wrote it (an account number, an IBAN, a PromptPay phone or id); `bank` its bank's name; `holder` the name the bank will show, for Avery to check (never copied) and for Life to see the payment by; `holderLocalScript` the same name in the bank's own script when the payee gives it (a Thai bank often shows \"นาย กิตติบูรณ์ จันทักษ์\", not \"Kittiboon Chantak\"); `scheme` one of `th_account`, `promptpay`, `iban`, `swift`, `other` (Avery's phone picks the bank app by it); `bic` when the payee gave one. Give it before the `amount`: the phone shows needs in your order. Example: `{\"kind\":\"account\",\"bank\":\"Kasikornbank\",\"number\":\"012-3-45678-9\",\"holder\":\"Blue Reef Diving Co., Ltd.\",\"scheme\":\"th_account\"}`."
   }
 ]

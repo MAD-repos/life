@@ -579,6 +579,26 @@
       "value": "chat"
     },
     {
+      "caption": "Draft replies with your agents and show them on Home",
+      "control": {
+        "kind": "switch"
+      },
+      "default": false,
+      "info": {
+        "default": "Off, so chats keep using quick suggestions.",
+        "effect": "An agent can check related matters and conversations before proposing a reply you can send, edit, defer, or skip. Drafts use that agent's provider and quota and may take longer. Turning this off brings back quick suggestions.",
+        "note": "Nothing is sent until you tap Send. Automatic drafts pause while Only what I ask for is on or no agent is available.",
+        "title": "Agent reply drafts",
+        "what": "Replaces quick suggestions in private and group chats with reply drafts from your existing agents, shown on Home and in the chat."
+      },
+      "isChanged": false,
+      "key": "messaging.agentReplies",
+      "label": "Agent reply drafts",
+      "rules": ["phone", "leaves"],
+      "section": "messaging",
+      "value": false
+    },
+    {
       "caption": "Let people see when you read their messages in Life",
       "control": {
         "editor": {

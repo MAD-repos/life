@@ -48,8 +48,13 @@
     "sha256": "bc409ad7ff72563c223494a7e2c78b2fc00ff2de3b91b66088469affe689df21",
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
   },
-  "connector-instructions.v3.md": {
-    "sha256": "b999cd68203859a36faea4220143489de9abdc638c814aa99bcd4f5ccb0686eb",
+  "chat-reply.v1.md": {
+    "sha256": "ab85455cbbd39c17977dcb162254e4db3c89cdaaf8903462c4f7d32996e46e90",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage chat-reply: focused-group-repeat and meeting-completed-elsewhere passed (live OpenRouter, DeepSeek V4.1 Flash)",
+    "receipt": "prompts/rechecks/chat-reply.json"
+  },
+  "connector-instructions.v4.md": {
+    "sha256": "ee84daa1a729bea3787cb1ad84398aee454068daef24ead3c78aeb8fc4e075e2",
     "receipt": "prompts/rechecks/connector-instructions.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage connector-instructions: connector-instructions-owner-contract, connector-instructions-rejects-unapproved-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)"
   },
@@ -98,8 +103,8 @@
     "receipt": "prompts/rechecks/main-session.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: B-block-none, B-block-phrase passed (live OpenRouter, DeepSeek V4.1 Flash)"
   },
-  "matter-words.v2.md": {
-    "sha256": "047183782052b584b5d4dab05ac466cc556f16754fb1d496f2fa2693fd2eb333",
+  "matter-words.v3.md": {
+    "sha256": "c3f90b96805e1f9611e148751f0261f2a65070fa1bef69b7babe26c0582143c4",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage matter-words: q4-matter-words-owner-step, q4-matter-words-drop-not-send; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)",
     "receipt": "prompts/rechecks/matter-words.json"
   },
@@ -207,8 +212,8 @@
     "sha256": "93b0c08c16ba716f555137654bc8c24dee08321d14d7e06dc3a571f10a70e01c",
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
   },
-  "owner-request-rules.v1.md": {
-    "sha256": "e21c5f5c48a46f3bd97c4d2e467764f77f0c7e0b4ad4acb6cc0eb9696a4373a3",
+  "owner-request-rules.v2.md": {
+    "sha256": "c77f77ad0a743e9c45021f301586ebb11785ef31a10f064dc478b2f3c6e73dda",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage owner-request-rules: q4-owner-request-rules-required-fields, q4-owner-request-rules-no-silence-act passed (live OpenRouter, DeepSeek V4.1 Flash)",
     "receipt": "prompts/rechecks/owner-request-rules.json"
   },

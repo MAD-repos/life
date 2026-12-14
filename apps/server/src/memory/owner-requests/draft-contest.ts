@@ -5,7 +5,7 @@ import type { Descriptor, MessagingReads } from "../../sources/shared/contract";
 import type { Cursor, StoredDraft } from "../asks/draft";
 import { secondOf } from "../asks/draft";
 import { enabledSources } from "../units/sources";
-import { deliveryOf } from "./owner-request-delivery";
+import { deliveryOf, isVisibleToOwner } from "./owner-request-delivery";
 import { isRedraftOf } from "./request-submission";
 import type {
   Delivered,
@@ -140,11 +140,19 @@ export function ownIdsOf(
  * The pending cards with a draft into a chat (open, or waiting on another card), by that chat (`chatKeyOf`), oldest
  * first: what the chat list shows as a chat's draft. Not `heldChatOf`, the contest rule for one new card.
  */
-export function openCardsByChat(list: readonly SubmittedRequestForOwner[]) {
+export function openCardsByChat(
+  list: readonly SubmittedRequestForOwner[],
+  now = clock()
+) {
   const byChat = new Map<string, SubmittedRequestForOwner[]>();
   for (const d of list) {
     const key = chatKeyOf(d);
-    if (key && isPending(d)) {
+    if (
+      key &&
+      (d.proactiveReply
+        ? d.state === "open" && isVisibleToOwner(d, now)
+        : isPending(d))
+    ) {
       byChat.set(key, [...(byChat.get(key) ?? []), d]);
     }
   }

@@ -401,6 +401,11 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Briefs",
     when: "Each T3 thread Life opens for a coding step (`agent-service/t3/t3-thread.ts`).",
   },
+  "chat-reply": {
+    frame: "brief",
+    subgroup: "Briefs",
+    when: "An existing worker considers an unanswered chat on its own assignment, on a fresh turn, a resumed turn or a steer.",
+  },
   "worker-brief": {
     frame: "brief",
     subgroup: "Briefs",

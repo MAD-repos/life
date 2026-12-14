@@ -45,6 +45,7 @@ type RawSubmittedRequestEvent = Partial<
   >
 > & {
   draft?: { channel?: string; chat?: string; source?: string };
+  proactiveReply?: { trigger: string; refs: string[] };
   schemaVersion?: number;
 };
 
@@ -68,13 +69,13 @@ function indexAskedCard(
     row.contests ?? null,
     row.merges ?? null
   );
-  if (row.subject) {
-    insRef.run(id, refKeyOf(row.subject));
-  }
-  if (row.context) {
-    for (const ref of lifeRefsOf(row.context)) {
-      insRef.run(id, refKeyOf(ref));
-    }
+  const reply = row.proactiveReply;
+  for (const ref of [
+    ...(row.subject ? [row.subject] : []),
+    ...(reply ? [reply.trigger, ...reply.refs] : []),
+    ...lifeRefsOf(row.context ?? ""),
+  ]) {
+    insRef.run(id, refKeyOf(ref));
   }
 }
 

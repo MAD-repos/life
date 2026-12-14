@@ -37,10 +37,15 @@ import { readPeople } from "../../memory/people/read-people";
 import { MAX_PAGE } from "../../memory/store/page-cursor";
 import { readySources } from "../../memory/units/sources";
 import { WATCH } from "../../sources/voice-server/voice-store";
+import {
+  CHAT_UNANSWERED,
+  canStartAgentReply,
+} from "../owner-requests/chat-replies";
 import type { AgentService } from "../store/agent-service-writes";
 import { queue, saveCursor } from "../store/agent-service-writes";
 import type { ReadPeople } from "./event-queue";
 import { agentWakesOf, holdersOf, routeOf } from "./event-queue";
+import { isReplyArrival, readReplyWakes } from "./route-chat-replies";
 
 // The agent service's polls (the agent service spec, section 7): what its agents wait for, read into their queues (`queue`): the
 // messages, the calls that ended and the event channels a wait names. The tick (`agent-service-cycle.ts`) runs them in order.
@@ -147,6 +152,7 @@ export async function pollMessages(
       return isMatch ? [{ id: a.id, isMatch, since: a.opened_at }] : [];
     })
   );
+  const repliesOn = canStartAgentReply();
   const read = await readMessageEvents(
     readCursor(db, MESSAGE_RECEIVED),
     MAX_PAGE,
@@ -161,7 +167,9 @@ export async function pollMessages(
           )
           .map((x) => x.id)
       );
-      return ids.size ? { fromMe: e.fromMe, ids, m, sendId: e.sendId } : null;
+      return ids.size || (repliesOn && isReplyArrival(e))
+        ? { fromMe: e.fromMe, ids, m, sendId: e.sendId }
+        : null;
     },
     messageSourcesForWaits(sources, assignments)
   );
@@ -191,8 +199,14 @@ export async function pollMessages(
       .filter((w) => !isOwnSend(w.assignment, w.eventId)),
     holdersOf(db, assignments)
   );
+  const replies = await readReplyWakes(
+    db,
+    read.items.filter((x) => x.ids.size === 0).map((x) => x.m),
+    people
+  );
   db.transaction(() => {
     queue(db, MESSAGE_RECEIVED, wakes);
+    queue(db, CHAT_UNANSWERED, replies);
     saveCursor(db, MESSAGE_RECEIVED, read.cursor);
   })();
   return !read.hasMore;

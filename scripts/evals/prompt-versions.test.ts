@@ -374,6 +374,11 @@ for (const [stage, fixture] of Object.entries(STAGES).filter(
       expect(system.length).toBeGreaterThan(30);
       expect(system).not.toContain("{{owner}}");
       const item = fixture.cases.find((candidate) => candidate.id === id);
+      const preview = item?.preview;
+      const lines = preview ? [preview.question, preview.context] : [];
+      for (const line of lines) {
+        expect(system).toContain(line);
+      }
       const result: Record<string, unknown> = {};
       for (const check of item?.checks ?? []) {
         let into = result;

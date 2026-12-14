@@ -1001,10 +1001,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:c4fa988c5d03a3b4"],
+    "after": ["sha256:6ed83d03da13697a"],
     "before": ["sha256:ad19158e459a0daa"],
     "key": "tool:submit_request_for_owner",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
+    "ruling": "Owner approved one request vocabulary, 2026-12-13, D28–D30, and explicit draft approval with no send on silence, 2026-12-14. Condensed preview instructions to fit the same description budget."
   },
   {
     "after": ["sha256:b503887449af646b"],

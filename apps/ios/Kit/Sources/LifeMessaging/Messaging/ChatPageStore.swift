@@ -8,7 +8,6 @@ import Observation
 import Wire
 
 extension ChatMessage {
-    /// How a chat page draws a message (§10.4).
     public struct Look: Sendable, Equatable {
         public enum Body: Sendable, Equatable {
             /// Its kind's bubble.
@@ -20,11 +19,10 @@ extension ChatMessage {
         }
 
         public let body: Body
-        /// "Edited" after the time, its tap opening the versions (`read_message_versions`).
         public let isEdited: Bool
     }
 
-    /// Its look on a page that shows hidden messages or not; nil: not drawn.
+    /// Return nil when the page should hide the message.
     public func look(showsHidden: Bool) -> Look? {
         if hidden { return showsHidden ? Look(body: .hidden, isEdited: false) : nil }
         if deleted != nil { return Look(body: .deletedByOthers, isEdited: false) }
@@ -32,25 +30,19 @@ extension ChatMessage {
     }
 }
 
-/// One chat page (`read_messaging_chat_page`), a chat or a person's chats merged: its pages from the newest or around a message,
-/// earlier and later pages as he scrolls, kept with no cap while open and all but the newest dropped on close; read on
-/// open, the one quiet write; the "Unread" divider; others' ticks and typing as the held poll moves them; his hidden
-/// messages; its Life-only marks, tapped on its info sheet. It sends nothing.
+/// Chat or merged conversation. Keep only the newest page on close. Sends belong to ChatSends.
 @MainActor @Observable
 public final class ChatPageStore {
     public let target: ChatPageTarget
     /// The latest read's answer: the head (`chat`), the draft. Its `messages` are only that read's.
     public private(set) var read = ReadState<ChatPage>() { didSet { rebuildDisplay() } }
-    /// "Show hidden messages" (the info sheet): this open only, off on the next.
+    /// Show hidden messages until the page closes.
     public var showsHidden = false { didSet { rebuildDisplay() } }
     public private(set) var isReadingEarlier = false
     public private(set) var isReadingLater = false
-    /// Life's quick suggestions for it (§7.2): read on open and on each `draft` change, never on a timer (Life makes
-    /// them). Nil: none read; a merged page has none.
+    /// Refresh suggestions on open and draft changes, never on merged pages.
     public private(set) var suggestions: QuickSuggestions?
-    /// A GIF's loop on the phone, by the page it shows on and its token: that page's own temp file (`PageTempFiles`).
     private var loops: [LoopKey: URL] = [:]
-    /// The GIFs whose loop could not be read: their failure shows, not a spinner.
     private var unreadLoops: Set<LoopKey> = []
     private struct LoopKey: Hashable {
         let page: UUID
@@ -73,25 +65,22 @@ public final class ChatPageStore {
     }
     public static let maxPages = 6
     private var pages: [HeldPage] = [] { didSet { rebuildDisplay() } }
-    /// What comes after the newest page held; nil: it holds the chat's newest.
     private var later: String?
     private var resume: String?
     private var isStart = false
     private var holdsNewest = true
-    /// Between `open` and `close`: arrivals apply, read on open runs and earlier pages are read.
+    /// True while any view has this page open.
     public private(set) var isOpen = false
     /// Each open's number: an answer to an earlier open applies nothing.
     private var opening = 0
     private var seeded: ChatPage?
-    /// What this open was asked around (nil: the newest): the "Unread" divider waits for the newest, and an open that
-    /// found Life out of reach is asked again around it.
+    /// Remember the opened message on reconnect. Place unread dividers at the newest page.
     private var around: MessageRef?
     private var isAround: Bool { around != nil }
     /// Each chat's `readThrough.mine` when this open read its first page, before read on open moved it.
     private var mineAtOpen: [ChatRef: MessageRef] = [:]
     /// The messages the view has on screen, as each bubble reports it: read on open waits for the newest drawn among them.
     @ObservationIgnored private var onScreen: Set<MessageRef> = []
-    /// What read on open last wrote through (or is writing).
     private var advancedThrough: MessageRef?
     /// His newest mark tap here, shown until a read of the chat's marks after it settles.
     private var marked: ChatMarks? {
@@ -108,7 +97,6 @@ public final class ChatPageStore {
     /// The app is active with Messaging selected: read on open marks nothing he hasn't seen.
     @ObservationIgnored private let isInFront: () -> Bool
 
-    /// One read on open per window: a burst of arrivals is one call.
     static let advanceEvery: Duration = .seconds(2)
     /// A run of one sender ends after this much quiet.
     static let runGap: TimeInterval = 120
@@ -152,8 +140,7 @@ public final class ChatPageStore {
             languages: read.value?.chat.languages)
     }
 
-    /// How many messages are drawn after `id`: the "3 new" pill's count while he reads above them. 0 once `id` is not
-    /// drawn (hidden since, or another open).
+    /// Count messages below the visible anchor for the new messages pill. A missing anchor counts as zero.
     public func shownCount(after id: MessageRef) -> Int {
         let ids = shown.map(\.message.id)
         return ids.firstIndex(of: id).map { ids.count - $0 - 1 } ?? 0
@@ -182,16 +169,13 @@ public final class ChatPageStore {
         return read.value?.chat.merged?.map(\.ref) ?? []
     }
 
-    /// Who is typing in it now, from the held poll (cleared 15 s after the last fact naming them).
-    /// Each chat's read receipt per advance (§10.4): a merged page's members' on their own newest from someone else,
-    /// else on the newest such message held; each only where his switch and the chat allow one.
+    /// Send receipts only for eligible chats, each through its newest incoming message.
     public var readReceiptSources: [String] { receipts().map(\.chat.source) }
 
+    /// Typing indicators expire 15 seconds after the latest update.
     public var typing: [String] { list.typing(inChats: chats) }
 
-    /// The messages with the "Unread" divider over them: per chat, the first incoming message after where he had read
-    /// through when the page opened. Where that point is older than every message held, the first incoming one held,
-    /// once the page holds the newest.
+    /// Show the first held incoming message after each chat’s opening read position once caught up.
     public var unreadDividers: Set<MessageRef> {
         var dividers: Set<MessageRef> = []
         for (chat, mine) in mineAtOpen {
@@ -211,8 +195,7 @@ public final class ChatPageStore {
         return dividers
     }
 
-    /// One of his messages' ticks, from its own chat's read-through bounds: read through `theirs`, delivered through
-    /// `delivered`.
+    /// Read and delivery ticks use the bounds of the original chat.
     public func delivery(of message: ChatMessage) -> ChatMessage.Delivery? {
         guard message.fromMe else { return nil }
         let held = messages.filter { $0.chat == message.chat }
@@ -227,8 +210,11 @@ public final class ChatPageStore {
 
     // MARK: Reads
 
-    /// Opens the page at the newest message, or around `message` (a search hit, a reply, a link). "Show hidden
-    /// messages" is off again; the divider's point is captured from this read.
+    internal func refreshDraftState() async {
+        if isOpen { await readNewest() }
+    }
+
+    /// Open at the newest message or a link target, resetting hidden messages and the unread divider.
     public func open(around message: MessageRef? = nil) async {
         opening += 1
         let mine = opening
@@ -299,8 +285,7 @@ public final class ChatPageStore {
         suggestions = read
     }
 
-    /// Life answers again (the held poll): a page open with nothing read because Life was out of reach opens now, never
-    /// left on its spinner until he leaves and comes back.
+    /// Retry an empty open when the poll reconnects.
     func openIfUnreached() async {
         guard isOpen, read.isUnreachable else { return }
         await open(around: around)
@@ -366,8 +351,7 @@ public final class ChatPageStore {
 
     // MARK: Read on open
 
-    /// A bubble came on screen or left it. Each arrival is its own: one landing off screen while he reads above leaves
-    /// the newest off screen, so nothing advances until it comes on screen itself (§10.4).
+    /// An offscreen arrival must become visible before the page can advance its read position.
     public func shows(_ message: MessageRef, _ isShown: Bool) async {
         if isShown { onScreen.insert(message) } else { onScreen.remove(message) }
         await advanceIfDue()

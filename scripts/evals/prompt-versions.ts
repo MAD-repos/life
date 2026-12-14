@@ -30,6 +30,13 @@ export interface StageCase {
   checks?: { path: string; equals?: unknown; includes?: string }[];
   id: string;
   input?: unknown;
+  preview?: {
+    ask: string;
+    context: string;
+    question: string;
+    title: string;
+    yes: string;
+  };
 }
 export interface StageFixture {
   cases: StageCase[];
@@ -459,7 +466,11 @@ const readSessionMessage = async (stage: string): Promise<string> => {
 };
 
 /** Render changed fragments through their real consumers; no model gets executable tools. */
-export async function readStageSystem(stage: string, file: string) {
+export async function readStageSystem(
+  stage: string,
+  file: string,
+  item: StageCase
+) {
   const { briefText, promptText } = await import(
     "@life/server/src/models/prompt-parts"
   );
@@ -498,26 +509,27 @@ export async function readStageSystem(stage: string, file: string) {
     const { Ask } = await import(
       "@life/server/src/memory/owner-requests/request-submission"
     );
+    if (!item.preview) {
+      throw new Error(`Missing preview for ${item.id}`);
+    }
+    const { yes, ...preview } = item.preview;
     return readOwnerRequestPreview(
       Ask.parse({
-        ask: "Approve the appointment",
-        context: "The appointment is available.",
+        ...preview,
         deadline: "2027-01-01T12:00:00Z",
         onSilence: null,
         options: [
-          { id: "yes", label: "Book it" },
+          { id: "yes", label: yes },
           { id: "no", label: "No" },
         ],
-        question: "Book the appointment?",
         recommended: "yes",
-        title: "Renew passport",
       }),
       undefined,
       "fabricated-preview"
     );
   }
-  if (stage.startsWith("event-")) {
-    // Evaluate the exact lazy description bytes, without eventTypes' unrelated live-account discovery.
+  if (stage === "chat-reply" || stage.startsWith("event-")) {
+    // Evaluate the event brief, without eventTypes' unrelated live-account discovery.
     return briefText(file.replace(MD_END, ""));
   }
   if (!STAGES[stage]?.composition) {
@@ -555,7 +567,7 @@ async function evaluateCase(
   if (!transport) {
     await spendGuard(llm.engine);
   }
-  const system = await readStageSystem(stage, file);
+  const system = await readStageSystem(stage, file, item);
   const run = `prompt-case-${randomUUID()}`;
   const dir = join(LIFE_STATE_DIR, "prompt-cases", run);
   const output = transport
@@ -617,6 +629,16 @@ export async function evaluateStage(
   }
   if (!existsSync(join(OWNER_DATA_DIR, "fabricated-prompt-cases.json"))) {
     throw new Error("missing fabricated-case marker");
+  }
+  if (!transport) {
+    const { readOwnerName } = await import(
+      "@life/server/src/models/prompt-parts"
+    );
+    if (readOwnerName() !== "Avery") {
+      throw new Error(
+        "Live cases require Avery as the fabricated owner to match the scenarios."
+      );
+    }
   }
   const files = readdirSync(join(LIFE_CODE_DIR, "prompts")).filter(
     (candidate) => stageOf(candidate) === stage && VERSIONED.test(candidate)

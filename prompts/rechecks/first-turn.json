@@ -1,5 +1,5 @@
 {
-  "codeSha256": "14f489cbfe13f0302132b2318f6da7e3636c3ad3d80b7e1c7cff9418258bdf24",
+  "codeSha256": "0be07ee6901371f158aab649dc7cd4334df9ac463ca5a034e184d1902e75a770",
   "engine": "openrouter",
   "file": "first-turn.v4.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/first-turn.calls.json",
-  "outputsSha256": "cdc5343b52c23fb195981db72bbf78fbcc4469a38bf1d81c47fa20202b86b4f9",
+  "outputsSha256": "8cd491a85e23f4ec3a190c71567de9b541b2abe8b04c71ad5ec5aa5587aa67d2",
   "promptSha256": "70eaef778c6b42e24c706e8e0b75db780b0988328bb0d1593d28e643e1935403",
   "realCalls": 2
 }

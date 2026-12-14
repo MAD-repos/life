@@ -49,7 +49,8 @@ The design data (`fixtures/design/`, one JSON file per connector read, wire shap
 - **Build and preview** with your preferred tools. Claude Code users can optionally use [ios-builder](../../.claude/agents/ios-builder.md) for Xcode’s MCP.
 - **Regenerate the project** after editing `project.yml`: `bun run ios:project`.
 - **Test Kit alone**, from Life's root: `swift test --package-path apps/ios/Kit --scratch-path .build/kit`.
-- **Run in the simulator.** Debug builds take `-fixtureLibrary` (a demo library with audio), `-fakePendant <scenario>` (see `FakeScenario.swift`), `-offline` and `-serverFlaky`; launch with `xcrun simctl launch <udid> <app id> <args>` (`<app id>`: `PHONE_BUNDLE_ID`, project.yml).
+- **Share the simulator in T3.** Check `device_open` for another thread before installing or driving the app. If busy, close only your own panel without shutdown, use a free device or arrange a handoff, and recheck before retrying. Release your own session and panel promptly after proof, including on failure.
+- **Run in the simulator.** Debug builds take `-fixtureLibrary` (a demo library with audio), `-fakePendant <scenario>` (see `FakeScenario.swift`), `-offline` and `-serverFlaky`. In T3 use the bound `agent-device` command. Outside T3 launch with `xcrun simctl launch <udid> <app id> <args>` (`<app id>`: `PHONE_BUNDLE_ID`, project.yml).
   The device token goes in through `SIMCTL_CHILD_VOICE_DEVICE_TOKEN` with `SIMCTL_CHILD_VOICE_SERVER_URL`, read from the file without printing it.
 - **Run the end-to-end flows** with `bun run e2e:phone [TestClass …]` (failures only); `--watch O7` runs one flow on a visible simulator, slowed, and records it. The flows
   are in `LifeE2E/`, each with its scenario in `LifeE2E/scenarios/`; the app's fake Life is `Life/E2E/` (Debug

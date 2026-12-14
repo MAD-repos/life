@@ -3,6 +3,7 @@ import type { AssignmentRow } from "../../agent-service-reads/agent-service-read
 import {
   agentOf,
   assignmentOf,
+  openTurn,
   siblingOn,
 } from "../../agent-service-reads/agent-service-read";
 import { countsAsAskedOf } from "../../agent-service-reads/move-read";
@@ -13,9 +14,11 @@ import {
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { notDone } from "../../core/refused";
+import type { StoredDraft } from "../../memory/asks/draft";
 import { isPending } from "../../memory/owner-requests/draft-contest";
 import { agentRequestOf } from "../../memory/owner-requests/owner-request-problems";
 import type { OwnerRequestSubmission } from "../../memory/owner-requests/request-submission";
+import type { AgentChecks } from "../../memory/owner-requests/submit-owner-request";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
@@ -32,6 +35,7 @@ import {
   markTurnHeard,
   recordRequestAssignment,
 } from "../store/agent-service-writes";
+import { isAutomaticQuestion, replyOfTurn } from "./chat-replies";
 import { readOwnerRequestHome } from "./owner-request-home";
 import { recordSpendingStopRequest, spendingStopTurnOf } from "./spending-stop";
 
@@ -258,22 +262,54 @@ export async function submitAgentRequest(
   // silence); or he dropped it, whoever asked (`isDroppedOf`).
   const all = agentQuestionsNow();
   const own = new Set(assignmentRequestsOf(db, home, all).map((d) => d.id));
-  const { instructions, problem, sourceVersions } = agentRequestOf(
-    ask,
-    all
-      .map((d) => ({ ...d, state: askerStateOf(d, clock()) }))
-      .filter((d) => d.state === "lapsed" || own.has(d.id) || isDroppedOf(d)),
-    { isAsked: home.opened_by === "owner", matter }
-  );
-  if (problem) {
-    throw new Error(`Not done: ${problem}.`);
+  const validate = (
+    chat?: string,
+    proactiveReply?: AgentChecks["proactiveReply"],
+    isAutomatic = false
+  ): AgentChecks => {
+    const { instructions, problem, sourceVersions } = agentRequestOf(
+      ask,
+      all
+        .map((d) => ({ ...d, state: askerStateOf(d, clock()) }))
+        .filter((d) => d.state === "lapsed" || own.has(d.id) || isDroppedOf(d)),
+      {
+        isAsked: !(isAutomatic || proactiveReply) && home.opened_by === "owner",
+        matter,
+        chat,
+      }
+    );
+    if (problem) {
+      throw new Error(`Not done: ${problem}.`);
+    }
+    return { instructions, proactiveReply, sourceVersions };
+  };
+  // Refuse forbidden requests before reading any draft data. Recheck the actual room after resolution.
+  if (ask.draft) {
+    validate();
   }
+  const turn = openTurn(db, id)?.id;
+  const checkAgent = async (draft?: StoredDraft): Promise<AgentChecks> => {
+    if (openTurn(db, id)?.id !== turn) {
+      throw notDone("The turn changed while resolving the draft.");
+    }
+    if (!draft) {
+      const isAutomatic =
+        !stop &&
+        turn !== undefined &&
+        (await isAutomaticQuestion(db, s, turn, ask.context ?? ""));
+      return validate(undefined, undefined, isAutomatic);
+    }
+    const reply = stop
+      ? undefined
+      : await replyOfTurn(db, s, draft, ask.revises);
+    return validate(draft.chat, reply);
+  };
   const claim = (
     on: string | undefined,
     onMatter: string | undefined,
     requestId: string,
     merging: string | undefined,
-    write: (stamps: { assignment: string; sourceVersions?: string }) => void
+    write: (stamps: { assignment: string }) => void
   ) => {
     if (stop && onMatter !== matter) {
       throw notDone("the approval must be on the stopped turn's matter.");
@@ -318,7 +354,7 @@ export async function submitAgentRequest(
           requestId,
         });
       }
-      write({ assignment: home.id, sourceVersions });
+      write({ assignment: home.id });
     })();
   };
   return submitOwnerRequest(
@@ -331,7 +367,7 @@ export async function submitAgentRequest(
     },
     undefined,
     undefined,
-    { claim, instructions, prefer: matter, seen }
+    { claim, checkAgent, prefer: matter, seen }
   );
 }
 

@@ -283,13 +283,17 @@ export function previewOrShown(
   ask: z.infer<typeof Ask>,
   draft: StoredDraft | undefined,
   seen: string | null | undefined,
-  now: Date
+  { now, evidence }: { now: Date; evidence?: string }
 ) {
   if (seen === undefined) {
     return { shown: requestShownOf(ask, draft) };
   }
   const hisMail = readHisMailTo(ask.draft, now);
-  const digest = requestDigestOf(ask, draft, hisMail);
+  const preview = requestDigestOf(ask, draft, hisMail);
+  const digest =
+    evidence === undefined
+      ? preview
+      : hexHash("sha256", preview + evidence, preview.length);
   if (digest !== seen) {
     throw new OwnerRequestPreview(
       readOwnerRequestPreview(ask, draft, digest, hisMail),

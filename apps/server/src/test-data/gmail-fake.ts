@@ -30,6 +30,7 @@ export function got(id: string, over: Answer = {}) {
     message: {
       id,
       internalDate: String(over.internalDate ?? T0 - HOUR_MS),
+      labelIds: over.labelIds,
       payload: {
         headers: Object.entries(headers).map(([name, value]) => ({
           name,

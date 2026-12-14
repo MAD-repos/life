@@ -1,5 +1,5 @@
 {
-  "codeSha256": "8dd9798322a6f9f0c406044e926353367e25e2cc6a2f6a07a2ca6d02d5739f39",
+  "codeSha256": "8d17f1425f9cb0c413bf69efce1b4b721d6a7b77c95f0309a88fa28afa48da9e",
   "engine": "openrouter",
   "file": "caretaker-brief.v3.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/caretaker-brief.calls.json",
-  "outputsSha256": "50f6b2efe0b669b6290e662e8e11629f24003fbee2140c80372f0bf3413b771b",
+  "outputsSha256": "67d4f2427c6e96bf963328cd9a1fd457e4f69b1b2c2568ba7a34ecf5f7b3e7d1",
   "promptSha256": "592c643b47edc16af6b1baaaee1d8e1af9a06cc549e0f4252278dbb726606967",
   "realCalls": 2
 }

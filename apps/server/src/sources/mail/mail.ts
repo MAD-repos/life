@@ -233,6 +233,7 @@ interface Row {
   conversation: number;
   globalId: number;
   header: string | null;
+  label: string | null;
   mailbox: string;
   prefix: string | null;
   received: number;
@@ -310,12 +311,15 @@ function messagesSince(since: Date, root = mailRoot(), before?: Date): Row[] {
         `select m.ROWID as rowid, m.global_message_id as globalId, m.date_received as received,
                 m.conversation_id as conversation, m.subject_prefix as prefix,
                 s.subject, a.address as sender, mb.url as mailbox, g.message_id_header as header,
+                label.url as label,
                 (coalesce(m.list_id_hash, 0) != 0 or coalesce(m.unsubscribe_type, 0) != 0) as bulk,
                 ${sorts ? "coalesce(g.model_category, 0) = 1" : "0"} as "transaction",
                 (select group_concat(ra.address, char(10)) from recipients r
                    join addresses ra on ra.ROWID = r.address where r.message = m.ROWID) as recipients
            from messages m
            join mailboxes mb on mb.ROWID = m.mailbox
+           left join labels l on l.message_id = m.ROWID
+           left join mailboxes label on label.ROWID = l.mailbox_id
            left join subjects s on s.ROWID = m.subject
            left join addresses a on a.ROWID = m.sender
            left join message_global_data g on g.ROWID = m.global_message_id
@@ -352,6 +356,13 @@ export const isToSelf = (
 const chatOf = (r: Row, subject: string) =>
   r.conversation ? `mail:${r.conversation}` : `${r.mailbox}#${subject}`;
 
+// Gmail can store a single All Mail row with either Drafts or Sent only in the label index.
+const mailboxesOf = (r: Row): string[] =>
+  r.label === null ? [r.mailbox] : [r.mailbox, r.label];
+const isSkipped = (r: Row): boolean => mailboxesOf(r).some(isSkippedMailbox);
+const isSent = (r: Row): boolean =>
+  mailboxesOf(r).some((url) => SENT.test(mailboxName(url)));
+
 /** His mail since `since`, less the accounts in `gmailReads`: gog reads those (`accountsGmailReads`). */
 export function readMail(
   since: Date,
@@ -377,9 +388,7 @@ export function readMail(
     (r) => !gmail.has(accountOf(r)?.toLowerCase() ?? "")
   );
   // A message in a skipped mailbox is skipped everywhere: Gmail keeps a draft's copy in All Mail too.
-  const seen = new Set(
-    rows.filter((r) => isSkippedMailbox(r.mailbox)).map(idOf)
-  );
+  const seen = new Set(rows.filter(isSkipped).map(idOf));
   const events: SourceEvent[] = [];
   for (const r of rows) {
     const id = idOf(r);
@@ -425,15 +434,14 @@ function ownSentRows(
     readOwnMailAddresses(undefined, readMailAddresses(root, accountsDb))
   );
   const rows = messagesSince(since, root, before);
-  const skipped = new Set(
-    rows.filter((r) => isSkippedMailbox(r.mailbox)).map(idOf)
-  );
+  const skipped = new Set(rows.filter(isSkipped).map(idOf));
   const seen = new Set<string>();
   return rows.flatMap((r) => {
     const id = idOf(r);
     if (
       skipped.has(id) ||
       seen.has(id) ||
+      !isSent(r) ||
       !mine.has((r.sender ?? "").toLowerCase())
     ) {
       return [];
