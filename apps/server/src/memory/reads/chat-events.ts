@@ -4,15 +4,15 @@ import { SOURCE_NAMES } from "../../core/source-name";
 import type { SourceEvent } from "../../records/source";
 import { chatGroups, eventKey } from "../../records/source";
 import type { Descriptor } from "../../sources/shared/contract";
-import type { TitledChat } from "../people/person-units";
 import {
   chatHeldOf,
   isWithThemAlone,
-  readChatsTitled,
   readChatUnitFiles,
   readPersonUnitFiles,
 } from "../people/person-units";
 import type { People } from "../people/read-people";
+import type { TitledChat } from "../people/titled-chats";
+import { readChatsTitled } from "../people/titled-chats";
 import {
   dayRanges,
   localDate,
@@ -49,20 +49,15 @@ export const scopedChatTargetOf = (
   chat: string | undefined,
   sources: Partial<Tables["CHATS"]>
 ): { chat: string | undefined; sources: Partial<Tables["CHATS"]> } => {
-  if (chat === undefined) {
+  const colon = chat?.indexOf(":") ?? -1;
+  const source = colon > 0 && chat !== undefined ? chat.slice(0, colon) : "";
+  if (chat === undefined || !KNOWN_SOURCE_NAMES.has(source)) {
     return { chat, sources };
   }
-  const colon = chat.indexOf(":");
-  if (colon <= 0) {
-    return { chat, sources };
-  }
-  const source = chat.slice(0, colon);
-  if (!KNOWN_SOURCE_NAMES.has(source)) {
-    return { chat, sources };
-  }
-  const reader = sources[source];
+  const key = chat.slice(colon + 1);
+  const reader = key === "" ? undefined : sources[source];
   return {
-    chat: chat.slice(colon + 1),
+    chat: key,
     sources: reader === undefined ? {} : { [source]: reader },
   };
 };
@@ -151,7 +146,7 @@ export function readWhoChats(
     ok: (e: SourceEvent) => boolean
   ) => ({ ...r, events: r.events.filter(ok) });
   const isChosen = (e: SourceEvent) =>
-    !chat || keyOf(e.source, e.chat) === keyOf(e.source, chat);
+    chat === undefined || keyOf(e.source, e.chat) === keyOf(e.source, chat);
   const first = keep(
     o.who
       ? personChats(ref, range, ranges, activeSources, people, chat)

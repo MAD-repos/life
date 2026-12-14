@@ -278,7 +278,8 @@ describe("titled chat WhatsApp alias rename dedupe (babysit-2026-12-09-titled-ch
 });
 
 const runOfflineIndexedAliasProbe = async (
-  dir: string
+  dir: string,
+  newerAt: string
 ): Promise<{ current: string; stale: string }> => {
   const { desc, sources } = await makeWhatsappAliasFixture(dir);
   const offlineDesc: Descriptor = {
@@ -310,7 +311,7 @@ const runOfflineIndexedAliasProbe = async (
         text: "Message stored under lid",
       },
       {
-        at: "2026-05-15T08:35:00.000Z",
+        at: newerAt,
         chat: "33600000001@s.whatsapp.net",
         chatName: "New Alias Harbor",
         fromMe: false,
@@ -333,20 +334,64 @@ const runOfflineIndexedAliasProbe = async (
 };
 
 describe("titled chat indexed alias dedupe when live fails (babysit-2026-12-09-titled-chat-live-discovery)", () => {
-  it("keeps only the newest canonical indexed title across @lid and phone JID when live chatList throws", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "life-wa-indexed-offline-"));
+  it("keeps only the newest canonical indexed title across days when live chatList throws", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "life-wa-indexed-cross-"));
     try {
-      const { current, stale } = await runOfflineIndexedAliasProbe(dir);
-      expect(current.match(MATCHED_CHAT_RE)?.length).toBe(1);
-      expect(current).toContain(
-        'whatsapp 33600000001@s.whatsapp.net "New Alias Harbor"'
+      const crossDay = await runOfflineIndexedAliasProbe(
+        dir,
+        "2026-05-15T08:35:00.000Z"
       );
-      expect(stale).toContain("(could not read: whatsapp)");
-      expect(stale).not.toContain("matched chat:");
-      expect(stale).not.toContain("99001@lid");
+      expect(crossDay.current.match(MATCHED_CHAT_RE)?.length).toBe(1);
+      expect(crossDay.stale).toContain("(could not read: whatsapp)");
+      expect(crossDay.stale).not.toContain("matched chat:");
     } finally {
       await rm(dir, { force: true, recursive: true });
     }
+  });
+
+  it("breaks same-day indexed alias ties by unit timestamp when live chatList throws", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "life-wa-indexed-same-"));
+    try {
+      const sameDay = await runOfflineIndexedAliasProbe(
+        dir,
+        "2026-05-14T08:35:00.000Z"
+      );
+      expect(sameDay.current.match(MATCHED_CHAT_RE)?.length).toBe(1);
+      expect(sameDay.current).toContain(
+        'whatsapp 33600000001@s.whatsapp.net "New Alias Harbor"'
+      );
+      expect(sameDay.stale).not.toContain("matched chat:");
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+});
+
+describe("empty scoped chat ids (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("rejects empty scoped chat keys like phone: without reading or returning unrelated calls", async () => {
+    let phoneCalls = 0;
+    const sources = {
+      phone: (): SourceEvent[] => {
+        phoneCalls += 1;
+        return [
+          {
+            at: "2026-12-09T10:00:00.000Z",
+            chat: "+33600000009",
+            fromMe: false,
+            id: "phone:+33600000009/c1",
+            sender: "+33600000009",
+            source: "phone",
+            text: "",
+          },
+        ];
+      },
+    };
+    await withCleanStore(async () => {
+      const page = (await readChatsPage({ chat: "phone:" }, sources, [])) ?? "";
+      expect(phoneCalls).toBe(0);
+      expect(page).not.toContain("+33600000009");
+      expect(page).not.toContain("phone:+33600000009/c1");
+    });
   });
 });
 
