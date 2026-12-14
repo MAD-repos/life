@@ -1,4 +1,4 @@
-// Slow tests (rule 13, owner, 10 Dec 2026): a test file over 5 s alone is deleted in the push that met it (its case
+// Slow tests (rule 13, owner, 10 Dec 2026): a test file over 5 s alone blocks the push until deleted (its case
 // re-homed first), and logged on #3004. A passing test step's report names the files over 8 s under load; each (the 5
 // slowest at most) reruns alone, and one still over 5 s fails the step. Per-file times go to
 // `derived/check/test-times.jsonl` either way. Exempt: a dated `slow-tests` row in `exemptions.json`.
@@ -361,7 +361,7 @@ const runSlowCheck = async (
   const slow = measured.filter((t): boolean => t.alone > SLOW_SECONDS);
   for (const t of slow) {
     console.error(
-      `  slow: ${t.file} took ${t.alone.toFixed(1)} s alone (over ${SLOW_SECONDS} s): delete it in this push, its case re-homed first (rule 13, log it on #3004)`
+      `  slow: ${t.file} took ${t.alone.toFixed(1)} s alone (over ${SLOW_SECONDS} s): re-home its case before deletion and log on #3004. Land unrelated pre-existing repairs separately first (docs/builders.md)`
     );
   }
   return slow.length > 0 ? 1 : 0;

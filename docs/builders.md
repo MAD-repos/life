@@ -31,9 +31,10 @@ then merges it once its focused review clears. Your brief adds the task; these h
 - While iterating, run only the changed test files: `bun test <file>`; several at once with `--isolate`, as the gate does (without it they share one data copy, its settings and files). While a check is red, rerun only the failed step's files (`bun test <file>`, `tsc`, `ultracite check <path>`), never `bun run check` over and over.
 - A test that hangs fails at 30 s (the voice server's at 60 s) with its name, and a step past its limit names its stuck file
   (`derived/check/running/<step>.log`). Fix the cause (a fixed sleep, a real clock, a shared temp path or port, a wait with no
-  bound), never only a longer timeout. A slow (over 5 s alone) or flaky test met during a build or landing is deleted in
-  the same push and logged on the batch's tracker issue; if it guards a named regression case, re-home the case onto a fast
-  deterministic test first. Never retry a flaky test.
+  bound), never only a longer timeout. A test over 5 s alone still blocks landing. If it also exceeds 5 s alone on the base and the
+  change cannot affect it, land its deletion separately first, then refresh and recheck the original branch. Otherwise
+  delete it in this push. Delete flaky tests in the same push. In both cases re-home any named regression on a fast deterministic
+  test before deletion and log it on the batch tracker (slow tests on #3004). Never retry a flaky test.
 
 ## Non-production changes (owner's ruling, 10 Dec 2026)
 
