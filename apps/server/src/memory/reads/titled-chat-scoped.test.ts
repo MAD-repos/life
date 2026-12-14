@@ -277,8 +277,81 @@ describe("titled chat WhatsApp alias rename dedupe (babysit-2026-12-09-titled-ch
   });
 });
 
+const runOfflineIndexedAliasProbe = async (
+  dir: string
+): Promise<{ current: string; stale: string }> => {
+  const { desc, sources } = await makeWhatsappAliasFixture(dir);
+  const offlineDesc: Descriptor = {
+    ...desc,
+    messaging:
+      desc.messaging === undefined
+        ? undefined
+        : {
+            ...desc.messaging,
+            chatList: (): ReturnType<
+              NonNullable<Descriptor["messaging"]>["chatList"]
+            > => {
+              throw new Error("live chatList offline");
+            },
+          },
+  };
+  let current = "";
+  let stale = "";
+  await withCleanStore(async () => {
+    await indexUnitEvents([
+      {
+        at: "2026-05-14T08:30:00.000Z",
+        chat: "99001@lid",
+        chatName: "Old Alias Harbor",
+        fromMe: false,
+        id: "whatsapp:99001@lid/w-lid-1",
+        sender: "+33600000001",
+        source: "whatsapp",
+        text: "Message stored under lid",
+      },
+      {
+        at: "2026-05-15T08:35:00.000Z",
+        chat: "33600000001@s.whatsapp.net",
+        chatName: "New Alias Harbor",
+        fromMe: false,
+        id: "whatsapp:33600000001@s.whatsapp.net/w-phone-2",
+        sender: "+33600000001",
+        source: "whatsapp",
+        text: "Message stored under phone",
+      },
+    ]);
+    current =
+      (await readChatsPage({ who: "New Alias Harbor" }, sources, [
+        offlineDesc,
+      ])) ?? "";
+    stale =
+      (await readChatsPage({ who: "Old Alias Harbor" }, sources, [
+        offlineDesc,
+      ])) ?? "";
+  });
+  return { current, stale };
+};
+
+describe("titled chat indexed alias dedupe when live fails (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("keeps only the newest canonical indexed title across @lid and phone JID when live chatList throws", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "life-wa-indexed-offline-"));
+    try {
+      const { current, stale } = await runOfflineIndexedAliasProbe(dir);
+      expect(current.match(MATCHED_CHAT_RE)?.length).toBe(1);
+      expect(current).toContain(
+        'whatsapp 33600000001@s.whatsapp.net "New Alias Harbor"'
+      );
+      expect(stale).toContain("(could not read: whatsapp)");
+      expect(stale).not.toContain("matched chat:");
+      expect(stale).not.toContain("99001@lid");
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+});
+
 describe("titled chat continuation avoids source-wide 1970 reads (babysit-2026-12-09-titled-chat-live-discovery)", () => {
-  it("follows the suggested source-scoped chat + before cursor without calling unrelated Phone or source-wide reads", async () => {
+  it("follows the suggested source-scoped chat + before cursor with zero Phone calls", async () => {
     const dir = await mkdtemp(join(tmpdir(), "life-cont-scoped-"));
     try {
       insertContinuationArchive(dir);
@@ -287,10 +360,12 @@ describe("titled chat continuation avoids source-wide 1970 reads (babysit-2026-1
         synapse: join(dir, "missing-synapse.db"),
       });
       const desc = scopedDesc("messenger", ["!msgr-cont"], messaging);
+      let phoneCalls = 0;
       const sources = {
         ...tablesOf([desc]).CHATS,
         phone: (): SourceEvent[] => {
-          throw new Error("unrelated phone read must not run");
+          phoneCalls += 1;
+          return [];
         },
       };
       await withCleanStore(async () => {
@@ -299,12 +374,15 @@ describe("titled chat continuation avoids source-wide 1970 reads (babysit-2026-1
           "";
         const match = CURSOR_RE.exec(first)?.groups;
         expect(match?.chat).toBe("messenger:!msgr-cont");
+        phoneCalls = 0;
         const second =
           (await readChatsPage(
             { before: match?.cursor, chat: match?.chat },
             sources,
             [desc]
           )) ?? "";
+        expect(phoneCalls).toBe(0);
+        expect(second).not.toContain("(could not read:");
         expect(second).toContain("[id messenger:!msgr-cont/1]");
         expect(second).not.toContain("Unrelated Noise");
       });
