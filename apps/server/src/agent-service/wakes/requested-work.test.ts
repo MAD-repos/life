@@ -4,6 +4,7 @@ import {
   agentOf,
   assignmentOf,
   openTurn,
+  readCursor,
 } from "../../agent-service-reads/agent-service-read";
 import {
   isRequestedRuntime,
@@ -18,6 +19,7 @@ import {
 } from "../../core/settings";
 import {
   ASK_TOLD,
+  MESSAGE_RECEIVED,
   OWNER_REQUEST_ANSWERED,
   OWNER_REQUEST_REVISION_ASKED,
   REPLY_REACTED,
@@ -30,16 +32,25 @@ import {
 } from "../../wire/settings/setting-definitions";
 import {
   openAssignment,
+  register,
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
 import { askAssignment } from "../main-session/main-questions";
 import { forwardOwnerAskToAgent } from "../main-session/main-session-handed-work";
 import { receiveSpokenAndForwardedOwnerAsks } from "../main-session/spoken-and-told-ask-intake";
+import { advanceReassignmentsAndRuntimeSwitches } from "../moves/agent-moves";
 import {
   markAssignmentDueNow,
   queue,
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
+import {
+  holding,
+  MATTER,
+  move,
+  phaseOf,
+  STEP,
+} from "../test-support/held-matter";
 import {
   ANA,
   advance,
@@ -50,7 +61,9 @@ import {
   on,
   pastFirstRequest,
   setup,
+  toDo,
   withAgentTools,
+  withBook,
 } from "../test-support/test-agent-service";
 import { pollMessages, readPeopleOnce } from "./agent-service-polls";
 import { steerRunningTurns } from "./steer-running-turns";
@@ -178,9 +191,27 @@ const startSecond = async (f: Fixture): Promise<string> => {
   return id;
 };
 
+const handOverMatter = async (): Promise<
+  Pick<TestService, "agentService" | "fake"> & {
+    agent: string;
+    assignment: string;
+  }
+> => {
+  const { agentService, dir, fake, assignment } = await holding();
+  const agent = register(agentService, {
+    brief: "Test brief: repairs",
+    folder: dir,
+    runtime: "fake",
+  });
+  advance(HOUR);
+  enable();
+  move(agentService, { agent, steps: [STEP] });
+  await advanceReassignmentsAndRuntimeSwitches(agentService);
+  return { agentService, agent, fake, assignment };
+};
+
 const reply = async (t: TestService): Promise<void> => {
   const read = readPeopleOnce();
-  await pollMessages(t.agentService, read);
   advance(BURST * MIN);
   t.write();
   await pollMessages(t.agentService, read);
@@ -234,6 +265,20 @@ describe("requested-work-restart", () => {
   });
 });
 describe("requested-work-restart routing", () => {
+  it("starts a requested matter move once without reviving its old watch", async () => {
+    await withBook([toDo(STEP, "Fix the boiler")], MATTER, async () => {
+      const { agentService, agent, fake, assignment } = await handOverMatter();
+      await wakeDue(agentService);
+      await flush();
+      expect(openTurn(agentService.db, agent)?.assignment_id).toBe(assignment);
+      expect(listeningAssignments(agentService.db)).toHaveLength(0);
+      advance(HOUR);
+      await advanceReassignmentsAndRuntimeSwitches(agentService);
+      expect(phaseOf(agentService).move?.phase).toBe("done");
+      expect(phaseOf(agentService).holder?.id).toBe(agent);
+      expect(fake.said).toHaveLength(2);
+    });
+  });
   it("deduplicates the new handoff without reusing an older assignment", async () => {
     const f = await restart();
     const first = await handOff(f);
@@ -259,6 +304,20 @@ describe("requested-work-restart routing", () => {
     expect(new Set(f.t.fake.said.map((s) => s.ref)).size).toBe(
       f.t.fake.said.length
     );
+  });
+});
+describe("requested-work-restart readiness", () => {
+  it("keeps an unpolled reply when a second assignment starts listening", async () => {
+    const f = await restart();
+    await handOff(f);
+    await startSecond(f);
+    const { db } = f.t.agentService;
+    const before = readCursor(db, MESSAGE_RECEIVED);
+    expect(before).not.toBeNull();
+    advance(BURST * MIN);
+    f.t.write();
+    await waitForReply(f, 1);
+    expect(readCursor(db, MESSAGE_RECEIVED)).toBe(before);
   });
   it("holds requests until runtime, model and effort agree with settings", async () => {
     const f = await restart();

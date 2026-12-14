@@ -11,6 +11,7 @@ import {
   filtersOf,
   isFull,
   openTurn,
+  readCursor,
   resolveNotesPath,
 } from "../../agent-service-reads/agent-service-read";
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
@@ -25,10 +26,14 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { pathInside } from "../../core/path-inside";
 import { AGENT_SERVICE_AGENT_FOLDERS } from "../../core/paths";
-import { settings } from "../../core/settings";
+import { requestedWorkSince, settings } from "../../core/settings";
 import { EVENT_CHANNELS } from "../../events/event-channels";
 import { unknownInFilterOf } from "../../events/event-match";
-import { waitChannelsOf } from "../../events/events";
+import {
+  isWaitable,
+  MESSAGE_RECEIVED,
+  waitChannelsOf,
+} from "../../events/events";
 import { filterRefusalOf } from "../../events/wait-filters";
 import { ask as recordAsk } from "../../host/owner-requests/asks";
 import { deletionsNow } from "../../memory/corrections/corrections";
@@ -38,6 +43,9 @@ import {
 } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { readPeople } from "../../memory/people/read-people";
+import { parseCursor } from "../../memory/reads/changes";
+import { encode } from "../../memory/store/page-cursor";
+import { readySources } from "../../memory/units/sources";
 import type { MatterWatch } from "../../records/matter-event";
 import { matterWatchOf } from "../../records/matter-event";
 import type { OpenedBy } from "../../records/registered-agent";
@@ -52,6 +60,7 @@ import {
   recordToldWork,
   releaseMatterWork,
   runAgentServiceTransaction,
+  saveCursor,
   upsertMatterWork,
   writeWait,
 } from "../store/agent-service-writes";
@@ -210,6 +219,39 @@ export function writeMatterWatch(
   });
 }
 
+/** A reply can arrive before the first listening poll. Record missing source ends
+ * before committing the wait, preserving unread rows for all other assignments. */
+const prepareMessageWait = ({ db, sources }: AgentService): void => {
+  if (requestedWorkSince() === undefined) {
+    return;
+  }
+  const positions = parseCursor(readCursor(db, MESSAGE_RECEIVED) ?? undefined);
+  const apps = sources ?? readySources().filter(isWaitable);
+  const missing = apps.flatMap((source) => {
+    if (!source.incoming || positions[source.name] !== undefined) {
+      return [];
+    }
+    try {
+      return [[source.name, source.incoming().end] as const];
+    } catch (error) {
+      log("source.read", {
+        ...errorOf(error),
+        ok: false,
+        source: source.name,
+        what: "events",
+      });
+      return [];
+    }
+  });
+  if (missing.length > 0) {
+    saveCursor(
+      db,
+      MESSAGE_RECEIVED,
+      encode({ ...positions, ...Object.fromEntries(missing) })
+    );
+  }
+};
+
 /**
  * `set_assignment_wake_conditions`: assignment `s`'s new wait, or why it is refused (the old wait then stands): a channel unknown, off or that
  * cannot be read, keys a filter's channels cannot answer, a person who is no one Life knows, or an account not his.
@@ -242,6 +284,9 @@ export async function setAssignmentWakeConditions(
     .find(Boolean);
   if (unknown) {
     return { error: unknown };
+  }
+  if (asked.events.length > 0) {
+    prepareMessageWait(agentService);
   }
   // His standing filters carry over from the wait this one replaces, read in the commit (`withStandingOf`).
   let committed = s;

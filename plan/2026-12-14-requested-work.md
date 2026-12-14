@@ -33,6 +33,10 @@ A1 independent recheck passed. A runtime move alone does not count as a requeste
 
 The focused review found that suspended words could block completion, later assignments could inherit a newly registered worker’s task, and an explicit retry could duplicate a handoff. Apply the same action boundary to refusals. Keep a task-specific brief on its registration assignment only. Reuse the receipt for the returned destination. Tests exercise each path, including the refusal for a genuinely new question.
 
+## Amendment A3
+
+A new handover of an old matter needs its first turn even when the inherited deadline is suspended. Admit only a newly requested, committed move of this assignment until its first turn begins. A runtime switch alone stays quiet. Capture missing message positions before a requested wait becomes visible, without advancing existing positions. Test the move past its timeout and a fast reply before the first listening poll.
+
 ## Outcome
 
 Implemented the requests-only switch, scoped event selection, new handoffs and runtime checks. The isolated startup replay retained open cards and assignments and attempted no provider calls through handovers and a second startup. Synthetic tests cover deliberate revisions, deadlines and overlapping waits. Delivery and live activation remain separate checks in the private thread. Install while paused, enable the setting with the chosen runtime, then check each handover. Pause on unexpected work or a provider mismatch. Remove the setting while paused before a downgrade.

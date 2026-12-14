@@ -362,10 +362,17 @@ export function assignmentWakeOf(
   }
   // A committed move's turns name it until one begins (`unfinishedMoves`): its first, or a fresh one after a failed resume.
   const move = m ? m.ask : null;
-  const turns = lastTurns(db, s.id).filter((t) => {
-    const since = requestedWorkSince();
-    return since === undefined || Date.parse(t.started_at) >= Date.parse(since);
-  });
+  const since = requestedWorkSince();
+  // Only an unfinished, committed matter handover is a new request. An agent's
+  // runtime switch also marks work due, but never grants it a turn.
+  const isHandedOver =
+    m?.assignment_id === s.id &&
+    m.to_agent === s.agent_id &&
+    since !== undefined &&
+    Date.parse(m.asked_at) >= Date.parse(since);
+  const turns = lastTurns(db, s.id).filter(
+    (t) => since === undefined || Date.parse(t.started_at) >= Date.parse(since)
+  );
   // On a matter he holds, or an automatic one under his `out`, only his own words or answer wake it and are handed: no
   // deadline, no arrival; the rest stays queued for after his hand-back or his `out` lifted.
   const held = isHeld(s);
@@ -378,7 +385,7 @@ export function assignmentWakeOf(
     received_at: e.receivedAt,
   }));
   const d =
-    (held || !requested.allowClock) && events.length === 0
+    (held || !(requested.allowClock || isHandedOver)) && events.length === 0
       ? null
       : nextWakeOf(
           s,
