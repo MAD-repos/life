@@ -1,7 +1,7 @@
-# Life product map and journey coverage [IMPLEMENTING]
+# Life product map and journey coverage [PAUSED]
 
 Created: 2026-12-12
-Updated: 2026-12-13
+Updated: 2026-12-14
 Branch: t3/mobile-e2e-testing-evaluation
 Thread: b1b6e7a5-e3a4-425c-a3a4-1ee4536ed866
 Worktree: t3-79b2d73f-307c008f5e67d889
@@ -14,8 +14,9 @@ Use the result to choose pilot release checks without slowing ordinary developme
 
 ## Current state and restart point
 
-Advisory maintenance is configured. Review the first 50 findings and the first validated native snapshot
-before proposing enforcement. The separate choice of pilot E2E checks remains open.
+The owner paused both schedules at 40 of 50 changes. The [Floorplan switch](2026-12-14-floorplan.md)
+supersedes the earlier viewer and graph instructions. Preserve the pilot findings and leave the
+schedules paused. Product mapping and the choice of pilot E2E checks remain open.
 
 ## Decisions
 

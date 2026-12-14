@@ -31,5 +31,6 @@ DerivedData/
 xcuserdata/
 research-fixtures/
 
-# Local Understand Anything analysis
-/.ua/
+# Local product maps
+/floorplan/
+/.journeys/

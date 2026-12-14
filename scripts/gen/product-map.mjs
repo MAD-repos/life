@@ -1,4 +1,4 @@
-// Only the optional OpenSpec reader writes HTML. Understand Anything owns both graphs.
+// Read Floorplan's local snapshot if present. The journey guide never writes to it.
 import { execFile } from "node:child_process";
 import { access, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { stdout as output } from "node:process";
@@ -137,44 +137,44 @@ await Promise.all(
   )
 );
 
-const graphPath = ".ua/knowledge-graph.json";
-const knowledge = (await exists(graphPath))
-  ? JSON.parse(await read(graphPath))
-  : { nodes: [], layers: [] };
-const paths = new Map(knowledge.nodes.map((n) => [n.id, n.filePath]));
-const layersByPath = new Map();
-const componentData = [];
-for (const { name, description, nodeIds } of knowledge.layers) {
-  componentData.push([name, description, nodeIds.length]);
-  for (const id of nodeIds) {
-    const path = paths.get(id);
-    if (files.has(path)) {
-      layersByPath.set(path, name);
-    }
+const graphPath = "floorplan/graph.json";
+const graph =
+  (await exists(graphPath)) && (await exists("floorplan/index.html"))
+    ? JSON.parse(await read(graphPath))
+    : undefined;
+const revision = graph?.meta?.repos?.find((repo) => repo.path === ".")?.head;
+const groups = new Map((graph?.nodes ?? []).map((node) => [node.id, node]));
+const groupByPath = new Map();
+const mappedFiles = graph?.files ?? [];
+for (const { p, n } of mappedFiles) {
+  if (files.has(p) && groups.has(n)) {
+    groupByPath.set(p, n);
   }
 }
-const missing = [...files].filter((path) => !layersByPath.has(path));
-if (missing.length > 0) {
-  for (const path of missing) {
-    layersByPath.set(path, "Unmapped");
-  }
+const idsInUse = new Set(groupByPath.values());
+const componentData = [];
+for (const id of idsInUse) {
+  const { label, summary, stats } = groups.get(id);
+  componentData.push([id, label, summary, stats.files]);
+}
+const missing = files.size - groupByPath.size;
+if (missing) {
   componentData.push([
+    "",
     "Unmapped",
-    "No layer found in the local analysis.",
-    missing.length,
+    "No matching file in Floorplan.",
+    missing,
   ]);
 }
 const embed = (value) => JSON.stringify(value).replaceAll("<", "\\u003c");
 const html = (await read("scripts/gen/product-map.html"))
   .replace('"PRODUCT_DATA"', () => embed(data))
-  .replace('"LAYER_DATA"', () => embed(Object.fromEntries(layersByPath)))
+  .replace('"LAYER_DATA"', () => embed(Object.fromEntries(groupByPath)))
   .replace('"COMPONENT_DATA"', () => embed(componentData))
-  .replace('"GRAPH_REVISION"', () =>
-    embed(knowledge.project?.gitCommitHash ?? "")
-  )
+  .replace('"GRAPH_REVISION"', () => embed(revision ?? ""))
   .replace('"REVISION"', () => embed(gitCommitHash));
-await mkdir(".ua", { recursive: true });
-await writeFile(".ua/product-map.html", html);
+await mkdir(".journeys", { recursive: true });
+await writeFile(".journeys/product-map.html", html);
 output.write(
-  `${ids.size} journeys, ${files.size} linked files. Open .ua/product-map.html\n`
+  `${ids.size} journeys, ${files.size} linked files, ${groupByPath.size} on the map. Open .journeys/product-map.html\n`
 );

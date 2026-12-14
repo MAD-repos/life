@@ -136,10 +136,8 @@ original words, then turn a promise into a task.
 
 [Browse all 60 journeys in OpenSpec](openspec/README.md) or [follow an example path](openspec/paths.md).
 
-For a visual tour, open [Understand Anything](https://github.com/Egonex-AI/Understand-Anything).
-After [local analysis](openspec/README.md#explore-locally), double-click
-[product-map.command](tools/product-map.command) in Finder. Choose **Domain** for selected
-flows or **Structural → Learn → Start Tour** for the code.
+For a visual tour, [open the local Floorplan map](openspec/README.md#explore-locally).
+The journey guide links each goal to its source files and related checks.
 
 ## Learn more
 

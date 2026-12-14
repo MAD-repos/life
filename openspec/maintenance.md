@@ -1,15 +1,15 @@
 # Maintaining Life’s maps
 
-The pilot watches landed work. It cannot block a push, change a requirement, or certify a test.
-OpenSpec records intended behavior. Understand Anything explains an implementation snapshot.
+Both schedules are paused. When enabled, the pilot watches landed work. It cannot block a push, change a requirement, or certify a test.
+OpenSpec records intended behavior. Floorplan explains an implementation snapshot.
 A changed file points to questions. A missing link leaves those questions open.
 
 ## Before review, optionally
 
 Run `bun scripts/gen/product-impact.ts "$(git merge-base origin/main HEAD)" HEAD` on a linear branch.
 The command compares committed snapshots in first-parent order. For a branch with merges, use
-the PR diff directly if the base is outside its first-parent chain. Use `/understand-diff` with
-a current graph to follow callers. Check new paths, prompts and defaults even on a graph skip.
+the PR diff directly if the base is outside its first-parent chain. Use Floorplan to follow callers
+at the matching revision. Check new paths, prompts and defaults even on a graph skip.
 
 Use `openspec list --specs --json` and `openspec show decisions --type spec --json` (substitute the
 affected domain). Ask what a person can do, see, lose or recover. A moved file usually changes
@@ -51,20 +51,22 @@ the developer’s checkout or execute commands supplied by a commit message. Tre
 
 ## Weekly graph refresh
 
-The separate **Life native map refresh** task works under the same private state directory.
-Use a clean standalone clone at a pinned origin/main revision. Never write to the review clone
-or a developer checkout. Build in a new staging directory. Seed it from the last good snapshot’s
-ignored `.ua` including fingerprints, metadata and scan inventory, only when the baseline is
-an ancestor. Keep tests and docs. Use the installed `/understand --no-auto-update` workflow.
-Let it choose skip, partial, architecture or full. Batch a full rebuild here, never at push time.
-Run `/understand-domain` on the refreshed graph when source, journeys or graph structure changed,
-including the first run. Suppress dashboard launch for unattended work. Do not hand-edit graphs.
+The separate **Life native map refresh** task uses the same lock and private state directory.
+Only run it when the owner resumes it. Use a fresh staging clone at a pinned origin/main revision.
+Leave the review clone and developer checkouts alone.
 
-Verify native validation, revision metadata, file targets and edge endpoints. Rebuild the optional
-guide and check its counts. Record the native decision, duration, snapshot and any unknown symbol
-loss. If either graph fails, keep the previous snapshot and retry the missing work next run. Only
-publish a validated pair by atomically replacing the local `current` symlink to the complete clone.
+1. Start from the last validated `current/floorplan/` snapshot or the first owner-approved map.
+   If neither exists, stop and report that the first map is pending. Check that the baseline
+   revision is an ancestor. Copy its map into staging, including descriptions, custom flows
+   and scan cache. Never copy a running server’s address.
+2. Follow the installed Floorplan skill with `FLOORPLAN_UNATTENDED=1`. Run
+   `node <skill>/scripts/refresh.mjs . --json`, review changed files and journey links,
+   update descriptions and explicit connections, then run `node <skill>/scripts/build.mjs . --json`.
+   Keep the authored structure. Do not launch a browser, start a server or edit generated files.
+3. Check the build result, graph revision, file and flow targets. Rebuild the guide with
+   `bun scripts/gen/product-map.mjs` and check its journey count and mapped evidence.
+   Record the revision, duration and any gaps. On failure keep the last good snapshot.
+   On success atomically replace the local `current` symlink with the validated clone.
+
 Open `~/.local/state/life-product-map/current/tools/product-map.command` after first publication.
-A missing link means no validated snapshot yet. No source or graph is uploaded as an artifact.
-
-Pause either task in T3 Scheduled Tasks. No repository hook or service needs removal.
+Keep the map local. Pause either task in T3 Scheduled Tasks.

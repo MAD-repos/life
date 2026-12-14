@@ -242,6 +242,14 @@
     footer {
       border-block-start: 1px solid var(--line);
     }
+    [data-file] {
+      display: flex;
+      gap: 12px;
+      align-items: baseline;
+    }
+    :where([data-file]) > :where(a:last-child) {
+      flex: none;
+    }
     article details a {
       display: block;
       padding-block: 5px;
@@ -333,24 +341,21 @@
     }
     #view {
       display: flex;
-      gap: 24px;
+      flex-wrap: wrap;
+      gap: 4px 24px;
       margin-block: 12px;
     }
-    #view button,
-    #view summary {
+    #view button {
       padding-block: 8px;
       font-size: 14px;
       font-weight: 600;
       color: var(--dim);
       border-block-end: 2px solid transparent;
     }
-    #view details {
-      max-inline-size: 34ch;
+    #view a {
+      padding-block: 8px;
       margin-inline-start: auto;
       font-size: 14px;
-    }
-    #view summary {
-      cursor: pointer;
     }
     #view [aria-pressed="true"] {
       color: var(--accent);
@@ -442,12 +447,14 @@
     ><button aria-pressed="false" id="structure" type="button">
       Domains × code
     </button>
-    <details>
-      <summary>Native graphs</summary>
-      In Finder, double-click <code>tools/product-map.command</code> in the Life
-      folder. Choose Domain for journeys or Structural → Learn → Start Tour for
-      code. Search for a journey ID such as LIFE-J001.
-    </details>
+    <a
+      hidden
+      href="../floorplan/index.html"
+      id="map"
+      rel="noopener"
+      target="_blank"
+      >Open Floorplan ↗</a
+    >
   </div>
   <section hidden id="matrix">
     <h1>Where each journey lives</h1>
@@ -483,17 +490,23 @@
   "use strict";
   const data = "PRODUCT_DATA";
   const components = "COMPONENT_DATA";
-  const layerNames = "LAYER_DATA";
+  const groupNames = new Map(components);
+  const groupByPath = new Map(Object.entries("LAYER_DATA"));
   const rev = "REVISION";
   const graphRevision = "GRAPH_REVISION";
   document.querySelector("#structure").hidden = !graphRevision;
+  document.querySelector("#map").hidden = !graphRevision;
   const base =
     location.protocol === "file:"
       ? "../"
       : `https://github.com/eric-edouard/life/blob/${rev}/`;
   const $ = (id) => document.querySelector(`#${id}`);
   const esc = (s) =>
-    s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+    s
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
   const link = (path, label) =>
     '<a target="_blank" rel="noopener" href="' +
     base +
@@ -545,18 +558,20 @@
     checksOnly ? tests : sources;
   const related = (layer, d) =>
     data[d][1].filter((r) =>
-      sourcesOf(r).some((path) => layerNames[path] === components[layer][0])
+      sourcesOf(r).some(
+        (path) => (groupByPath.get(path) ?? "") === components[layer][0]
+      )
     );
   const heatScale = 38;
   const cell = (i, d) => {
     const n = related(i, d).length;
     const heat = Math.round(heatScale * Math.sqrt(n / data[d][1].length));
-    const label = esc(`${components[i][0]} · ${data[d][0]} · ${n}`);
+    const label = esc(`${components[i][1]} · ${data[d][0]} · ${n}`);
     return n > 0
       ? `<td><button data-cell="${i},${d}" title="${label}" aria-label="${label}" style="--heat:${heat}%" onclick="showCell(${i},${d})">${n}</button></td>`
       : "<td></td>";
   };
-  const gridRow = ([name], i) =>
+  const gridRow = ([, name], i) =>
     data.some((_, d) => related(i, d).length > 0)
       ? `<tr><th scope="row">${esc(name)}</th>${data.map((_, d) => cell(i, d)).join("")}</tr>`
       : "";
@@ -571,10 +586,12 @@
     renderGrid();
   };
   renderGrid();
-  const resultRow = (row, name) => {
+  const resultRow = (row, group) => {
     const [id, , title] = row;
-    const matches = sourcesOf(row).filter((p) => layerNames[p] === name);
-    return `<div><button onclick="selectJourney(${id})">${code(id)} · ${esc(title)} ↗</button>${matches.map((p) => link(p, p)).join("")}</div>`;
+    const matches = sourcesOf(row).filter(
+      (p) => (groupByPath.get(p) ?? "") === group
+    );
+    return `<div><button onclick="selectJourney(${id})">${code(id)} · ${esc(title)} ↗</button>${matches.map(fileLink).join("")}</div>`;
   };
   globalThis.showCell = (i, d) => {
     for (const button of document.querySelectorAll("[data-cell]")) {
@@ -583,8 +600,8 @@
         String(button.dataset.cell === `${i},${d}`)
       );
     }
-    const [name, purpose, count] = components[i];
-    const buttons = related(i, d).map((row) => resultRow(row, name));
+    const [group, name, purpose, count] = components[i];
+    const buttons = related(i, d).map((row) => resultRow(row, group));
     $("results").innerHTML =
       `<b>${esc(name)} · ${esc(data[d][0])}</b><p>${esc(purpose)} ${count} files in this group.</p>${buttons.join("")}`;
     $("results").firstElementChild.scrollIntoView({ block: "nearest" });
@@ -621,7 +638,15 @@
       $("detail").scrollIntoView({ block: "start" });
     }
   };
-  const fileLink = (p) => link(p, `${layerNames[p]} · ${p}`);
+  const fileLink = (path) => {
+    const group = groupByPath.get(path);
+    if (!(graphRevision && group)) {
+      return link(path, path);
+    }
+    const source = link(path, `${groupNames.get(group)} · ${path}`);
+    const hash = new URLSearchParams({ v: `n:${group}`, s: `f:${path}` });
+    return `<div data-file>${source}<a target="_blank" rel="noopener" href="../floorplan/index.html#${hash}">Map ↗</a></div>`;
+  };
   const files = (title, paths) =>
     `<details><summary>${title} <span>${paths.length}</span></summary>${paths.map(fileLink).join("") || "None linked."}</details>`;
   const missingGroup = (i) =>
@@ -750,7 +775,7 @@
     }
   };
   $("revision").textContent =
-    `Checkout ${rev.slice(0, revDigits)} · Graph ${graphRevision.slice(0, revDigits) || "unavailable"}`;
+    `Checkout ${rev.slice(0, revDigits)} · Floorplan ${graphRevision.slice(0, revDigits) || "unavailable"}${graphRevision && graphRevision !== rev ? " (different revision)" : ""}`;
   story(
     Math.max(
       0,

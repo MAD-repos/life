@@ -16,36 +16,33 @@ Capture, Memory and Action connect these goals. A recording catches up after a d
 
 ## Explore locally
 
-[Follow an example path](paths.md) or open a goal above. The seven OpenSpec domains cover the
-product inventory. Understand Anything infers its own groups from code and shows selected flows.
-Its categories and counts can change between analyses.
+On a Mac, double-click [product-map.command](../tools/product-map.command) in Finder.
+It opens the saved Floorplan map for this checkout. With no map yet it opens the
+journey guide instead. Opening the guide requires Bun. Neither action runs an analysis.
 
-### Native dashboard
+### Journey guide
 
-Install [Understand Anything](https://github.com/Egonex-AI/Understand-Anything#-multi-platform-installation)
-in your coding agent. In a clean checkout without earlier custom graphs, run these skills in order.
+Run `./tools/product-map.command --guide` or generate `.journeys/product-map.html` with
+`bun scripts/gen/product-map.mjs`. Try **A reply** and follow it to **Review and send**.
+Compare a lost acknowledgement with a confirmed failure.
 
-1. `/understand --no-auto-update` builds the structural graph. Keep tests and docs in the scan.
-2. `/understand-domain` uses the structural graph. Add `--full` for an independent sample of entry points.
-3. `/understand-dashboard` opens the viewer. On a Mac, `./tools/product-map.command` also opens
-   the saved analysis. It downloads the official viewer on first use. Opening it runs no analysis.
+With a local Floorplan build, **Domains × code** groups sources and related checks
+by their part of the map. Choose **Map** beside a file to open its details.
+Check the checkout and map revisions in the footer. A blank cell means no recorded link.
 
-In a linked worktree, set `UNDERSTAND_NO_WORKTREE_REDIRECT=1` in the agent environment before
-starting. Otherwise the skills can redirect output to the main checkout. Keep generated graphs local.
-Refresh explicitly with the first two skills. The first run can take substantial time and model quota.
+### Build or update the map
 
-Choose **Domain** to follow a flow into source files. In **Structural**, choose **Learn → Start Tour**.
-For a complete list of outcomes, exceptions and supporting checks, return to the goals above.
+Use the [Floorplan skill](https://github.com/haydenschmitty/floorplan#install) in this checkout
+with Node.js 18 or later. The first map needs an agent to read the code and can use
+substantial model quota. Start from the goals above and [example paths](paths.md).
+Ask the agent to trace each journey through the implementation and name missing connections.
+Keep the stable journey IDs in the flows. Use **Start here** or **Flows** in the viewer.
 
-### Optional OpenSpec reader
-
-On a Mac with Bun, run `./tools/product-map.command --guide`. Try **A reply** and follow it
-to **Review and send**. Compare a lost acknowledgement with a confirmed failure.
-
-The reader creates only a local HTML file. When a structural graph is available,
-**Domains × code** groups linked implementation files and tests by its layers. A blank cell
-means no link is recorded. Check the graph and checkout revisions in the footer before relying
-on a file assignment.
+Ask the agent to update the floorplan after code changes. Preserve the local
+`floorplan/architecture.json`, `descriptions/` and custom flows. Floorplan regenerates
+`graph.json` and `index.html`. Rebuild the guide after updating the map.
+Both outputs stay out of Git. For optional live questions, use Floorplan’s own
+[local server](https://github.com/haydenschmitty/floorplan/blob/main/docs/using-the-map.md#asking-questions).
 
 ## Read the evidence
 
