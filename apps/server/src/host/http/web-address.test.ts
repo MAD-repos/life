@@ -463,8 +463,11 @@ describe("web-address-status-and-hourly-regressions", () => {
   });
 });
 
+const FIRST_WATCH_TIME = new Date("2026-12-18T10:00:00Z");
+
 describe("web-address-hourly-regressions", () => {
   it("web-address-hourly-runs-cert-spotter-on-renew-error: runs Cert Spotter even when renewal fails", async () => {
+    using now = spyOn(clockModule, "clock").mockReturnValue(FIRST_WATCH_TIME);
     using cert = spyOn(Client.prototype, "auto").mockRejectedValue(
       new Error("acme down")
     );
@@ -484,10 +487,11 @@ describe("web-address-hourly-regressions", () => {
       );
       await expect(hourly()).rejects.toThrow("acme down");
       expect([
+        now.mock.calls.length > 0,
         cert.mock.calls.length,
         fetchSpy.mock.calls.length,
         readWebAddressState().strangers,
-      ]).toStrictEqual([1, 1, ["ct-99"]]);
+      ]).toStrictEqual([true, 1, 1, ["ct-99"]]);
     } finally {
       await restoreAddress(saved);
     }
