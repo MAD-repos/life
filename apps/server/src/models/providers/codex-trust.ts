@@ -32,50 +32,24 @@ import {
   discoverCodexCandidates,
   hostPlatform,
 } from "./codex-binary";
+import type { SignatureExec } from "./codex-windows-stage";
+import {
+  checkWindowsStage,
+  publishWindowsStage,
+  requirePrivateStage,
+  runWindowsCheck,
+} from "./codex-windows-stage";
 
 /** Apple-anchored Developer ID requirement for OpenAI's signed macOS CLI executable. */
 const OPENAI_APPLE_REQUIREMENT =
   'identifier "codex" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = "2DC432GLL2"';
 
 const VERIFY_TIMEOUT_MS = 15_000;
-const WINDOWS_VERIFY_TIMEOUT_MS = 45_000;
 const WINDOWS_TERMINATED = 143;
 const PRIVATE_DIR_MODE = 0o700;
 const READONLY_EXEC_MODE = 0o500;
 const WORLD_WRITE_BIT_DIVISOR = 2;
 const PARITY_MOD = 2;
-const WINDOWS_DRIVE_ROOT_RE = /^[A-Za-z]:\\/u;
-const TRAILING_BACKSLASH_RE = /\\+$/u;
-const DEFAULT_WINDOWS_ROOT = "C:\\Windows";
-
-type SignatureExec = (
-  cmd: string[],
-  opts?: { env?: Record<string, string>; timeout?: number }
-) => Promise<{
-  code: number;
-  stderr: string;
-  stdout: string;
-  timedOut?: boolean;
-}>;
-
-const windowsSystemRootOf = (
-  env: Record<string, string | undefined>
-): string => {
-  const raw = (
-    env.SystemRoot ??
-    env.SYSTEMROOT ??
-    env.windir ??
-    env.WINDIR ??
-    ""
-  ).replace(TRAILING_BACKSLASH_RE, "");
-  return WINDOWS_DRIVE_ROOT_RE.test(raw) ? raw : DEFAULT_WINDOWS_ROOT;
-};
-
-const windowsPowerShellPathOf = (
-  env: Record<string, string | undefined>
-): string =>
-  `${windowsSystemRootOf(env)}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`;
-
 const PS_SPLIT_EXPR = [
   "$parts = $cert.Subject -split '",
   ",\\s*",
@@ -200,32 +174,11 @@ const verifyWindowsSignature = async (
   env: Record<string, string | undefined>,
   runExec: SignatureExec
 ): Promise<SignatureVerifyResult> => {
-  const sysRoot = windowsSystemRootOf(env);
-  const psPath = windowsPowerShellPathOf(env);
-  const r = await runExec(
-    [
-      psPath,
-      "-NoLogo",
-      "-NoProfile",
-      "-NonInteractive",
-      "-ExecutionPolicy",
-      "Bypass",
-      "-EncodedCommand",
-      Buffer.from(WINDOWS_AUTHENTICODE_SCRIPT, "utf16le").toString("base64"),
-    ],
-    {
-      env: Object.fromEntries([
-        ["LIFE_VERIFY_PATH", stagedPath],
-        ["PATH", `${sysRoot}\\System32`],
-        ["SYSTEMROOT", sysRoot],
-        ["WINDIR", sysRoot],
-        [
-          "PSModulePath",
-          `${sysRoot}\\System32\\WindowsPowerShell\\v1.0\\Modules`,
-        ],
-      ]),
-      timeout: WINDOWS_VERIFY_TIMEOUT_MS,
-    }
+  const r = await runWindowsCheck(
+    WINDOWS_AUTHENTICODE_SCRIPT,
+    stagedPath,
+    env,
+    runExec
   );
   const stage =
     r.stderr
@@ -296,7 +249,7 @@ const identityOf = async (
   stagedPath: string
 ): Promise<BinaryIdentity | undefined> => {
   try {
-    const st = await stat(stagedPath);
+    const st = await lstat(stagedPath);
     if (!st.isFile()) {
       return undefined;
     }
@@ -405,24 +358,24 @@ const publishStagedFile = async (
   finalPath: string,
   platform: NodeJS.Platform
 ): Promise<void> => {
+  if (platform === "win32") {
+    await publishWindowsStage(tmpPath, finalDir, finalPath);
+    return;
+  }
   await mkdir(finalDir, { mode: PRIVATE_DIR_MODE, recursive: true });
   if (await isPathAccessible(finalPath)) {
-    if (platform !== "win32") {
-      await chmod(finalPath, PRIVATE_DIR_MODE);
-    }
+    await chmod(finalPath, PRIVATE_DIR_MODE);
     await rm(finalPath, { force: true });
   }
   await rename(tmpPath, finalPath);
-  if (platform !== "win32") {
-    await chmod(finalPath, READONLY_EXEC_MODE);
-  }
+  await chmod(finalPath, READONLY_EXEC_MODE);
 };
 
 const reuseCachedStage = async (
   cache: Map<string, StagedCodexBinary>,
   cacheKey: string,
   finalPath: string,
-  realSource: string
+  { realSource, platform }: { realSource: string; platform: NodeJS.Platform }
 ): Promise<StagedCodexBinary | undefined> => {
   const cached = cache.get(cacheKey);
   if (
@@ -431,6 +384,9 @@ const reuseCachedStage = async (
     !(await isPathAccessible(finalPath))
   ) {
     return undefined;
+  }
+  if (platform === "win32") {
+    await checkWindowsStage(dirname(finalPath), finalPath);
   }
   const live = await identityOf(finalPath);
   if (live !== undefined && isIdentityEqual(live, cached.identity)) {
@@ -444,6 +400,24 @@ type StageOutcome =
   | { binary: StagedCodexBinary; ok: true }
   | { ok: false; rejection: CodexDiscoveryRejection };
 
+const copyPrivateStage = async (ctx: {
+  stagingRoot: string;
+  tmpDir: string;
+  tmpPath: string;
+  platform: NodeJS.Platform;
+  realSource: string;
+}): Promise<void> => {
+  await mkdir(ctx.stagingRoot, { mode: PRIVATE_DIR_MODE, recursive: true });
+  if (ctx.platform === "win32") {
+    await requirePrivateStage(ctx.stagingRoot);
+  }
+  await mkdir(ctx.tmpDir, { mode: PRIVATE_DIR_MODE });
+  await cloneIntoStaging(ctx.realSource, ctx.tmpPath, ctx.platform);
+  if (ctx.platform !== "win32") {
+    await chmod(ctx.tmpPath, READONLY_EXEC_MODE);
+  }
+};
+
 const prepareTempStagedCopy = async (ctx: {
   arch: string;
   platform: NodeJS.Platform;
@@ -455,12 +429,7 @@ const prepareTempStagedCopy = async (ctx: {
   | { id: BinaryIdentity; ok: true }
   | { ok: false; rejection: CodexDiscoveryRejection }
 > => {
-  await mkdir(ctx.stagingRoot, { mode: PRIVATE_DIR_MODE, recursive: true });
-  await mkdir(ctx.tmpDir, { mode: PRIVATE_DIR_MODE, recursive: true });
-  await cloneIntoStaging(ctx.realSource, ctx.tmpPath, ctx.platform);
-  if (ctx.platform !== "win32") {
-    await chmod(ctx.tmpPath, READONLY_EXEC_MODE);
-  }
+  await copyPrivateStage(ctx);
   const stagedFormat = await checkNativeBinaryFormat(
     ctx.tmpPath,
     ctx.platform,
@@ -545,7 +514,7 @@ const verifyAndPublishTempCopy = async (params: {
     params.cache,
     cacheKey,
     finalPath,
-    params.realSource
+    params
   );
   if (reused !== undefined) {
     return { binary: reused, ok: true };
