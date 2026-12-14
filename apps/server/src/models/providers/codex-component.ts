@@ -9,7 +9,7 @@ import { LIFE_CODE_DIR } from "../../core/paths";
 import { CODEX, isMac, MACHINE_DIR, WINDOWS } from "../../core/platform";
 import { exec } from "../../core/proc";
 import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
-import { compatibleCodexModels } from "./codex-catalog";
+import { supportedCodexModels } from "./codex-catalog";
 import {
   codexVersion,
   downloadCodex,
@@ -116,7 +116,7 @@ const preflight = async (
 ): Promise<void> => {
   await checkVersion(binary, folder, version);
   if (
-    !(await compatibleCodexModels(binary.stagedPath, [model])).includes(model)
+    !(await supportedCodexModels(binary.stagedPath, [model])).includes(model)
   ) {
     throw new Error(
       `This Codex version cannot use the selected model ${model}.`

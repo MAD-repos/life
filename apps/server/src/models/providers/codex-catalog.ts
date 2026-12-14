@@ -133,7 +133,7 @@ const supported = z.object({
   visibility: z.literal("list"),
   [LEVELS]: z.array(z.object({ effort: z.string() })),
 });
-export const compatibleCodexModels = async (
+export const supportedCodexModels = async (
   binary: string,
   listed: string[]
 ): Promise<string[]> => {

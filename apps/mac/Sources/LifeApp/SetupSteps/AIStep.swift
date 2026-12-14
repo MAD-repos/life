@@ -82,9 +82,9 @@ struct AIStep: View {
                 Chip(words: "Cancel", small: true) { setup.cancelCodexAction() }
             }
         } else {
-            GroupHeading(words: "Compatible models")
+            GroupHeading(words: "Available models")
             if setup.codexModels.isEmpty {
-                Sentence("No compatible models loaded yet.")
+                Sentence("No available models loaded yet.")
             } else {
                 WrapLayout(spacing: Brand.Spacing.s) {
                     ForEach(setup.codexModels, id: \.self) { model in
@@ -128,7 +128,7 @@ struct AIStep: View {
         switch action {
         case .updating: "Updating Codex…"
         case .removing: "Removing Codex…"
-        case .loadingModels: "Loading compatible models…"
+        case .loadingModels: "Loading available models…"
         case .selectingModel: "Saving model…"
         }
     }

@@ -307,11 +307,11 @@ const buildCodexSubcommand = (
     .action(setExit(slot, (): Promise<number> => runCodexRemove(deps, signal)));
   codex
     .command("models")
-    .description("List compatible Codex models")
+    .description("List supported Codex models")
     .action(setExit(slot, (): Promise<number> => runCodexModels(deps, signal)));
   codex
     .command("model <model>")
-    .description("Select a compatible Codex model")
+    .description("Select a supported Codex model")
     .action(
       setExit(
         slot,

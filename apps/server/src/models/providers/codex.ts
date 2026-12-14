@@ -11,8 +11,8 @@ import { AI_VALUE, failureOf } from "../model-call";
 import { CLI_CALLS_AT_ONCE, runModelCli } from "./cli-engines";
 import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
 import {
-  compatibleCodexModels,
   MISSING_BINARY_RE,
+  supportedCodexModels,
   withCodexCatalog,
 } from "./codex-catalog";
 import {
@@ -648,7 +648,7 @@ const readChoices = async (): Promise<string[]> => {
   const listed = await readListedModels((cursor) =>
     readModelList(binary, cursor)
   );
-  const candidates = await compatibleCodexModels(binary.stagedPath, listed);
+  const candidates = await supportedCodexModels(binary.stagedPath, listed);
   return await probeModels(binary, candidates);
 };
 const probeModels = async (

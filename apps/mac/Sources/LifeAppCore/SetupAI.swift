@@ -226,7 +226,7 @@ extension Setup {
         codexTask?.cancel()
     }
 
-    /// Loads compatible models from the managed Codex installation.
+    /// Loads available models from the managed Codex installation.
     public func loadCodexModels(quietOnEmpty: Bool = false) async {
         guard codexAction == nil else { return }
         await runCodexAction(.loadingModels) { [weak self, host] in
@@ -253,13 +253,13 @@ extension Setup {
                 let reason: String = answer.err.trimmed
                 failCodex(
                     .loadingModels,
-                    why: reason.isEmpty ? "Couldn’t load compatible Codex models." : reason
+                    why: reason.isEmpty ? "Couldn’t load supported Codex models." : reason
                 )
             }
         }
     }
 
-    /// Selects a compatible Codex model via the CLI; preserves the prior pick on failure.
+    /// Selects a supported Codex model via the CLI; preserves the prior pick on failure.
     public func selectCodexModel(_ model: String) async {
         guard codexAction == nil, !model.trimmed.isEmpty else { return }
         let picked: String = model.trimmed
@@ -285,7 +285,7 @@ extension Setup {
         }
     }
 
-    /// Updates the managed Codex installation and refreshes compatible models on success.
+    /// Updates the managed Codex installation and refreshes available models on success.
     public func updateCodex() async {
         guard codexAction == nil else { return }
         var succeeded: Bool = false
