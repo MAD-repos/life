@@ -8,8 +8,12 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
 import { shortNameOf } from "../../agent-service-reads/move-read";
+import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
+import { requestedWorkSince } from "../../core/settings";
+import { entryId } from "../../host/acts/change-todo-item";
 import { conversationAroundOf } from "../../host/owner-requests/life-thread";
+import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import type {
@@ -17,7 +21,10 @@ import type {
   MainSessionAsk,
   MainSessionLine,
 } from "../../wire/main-session-wire";
-import { tellAssignment } from "../assignments/assignment-writes";
+import {
+  openAssignment,
+  tellAssignment,
+} from "../assignments/assignment-writes";
 import { ownAssignmentOf } from "../assignments/role-agents";
 import { pendingOwnerRequestsOf } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
@@ -25,6 +32,43 @@ import { askAssignment, QUESTION_WAIT } from "./main-questions";
 import { askLife, isAsking, storedAnswerOf } from "./main-session";
 import { askLifeRefOf, entryOfTurn, eyesOn } from "./main-session-turn-state";
 import { answerEntry, openEntry } from "./thread-entries";
+
+// A receipt binds a retry to the original handoff, even after a restart.
+const handoffOf = (
+  agentService: AgentService,
+  agent: string,
+  turn: number | undefined,
+  { place, to, words }: { place: string; to: string | undefined; words: string }
+): { destination: string; ref: string } => {
+  // The action and serialized argument order identify existing receipts.
+  const receipt = (destination?: string): { ref: string } => ({
+    ref: askLifeRefOf(agentService, turn, "tell_agent", {
+      agent,
+      to: destination,
+      words,
+    }),
+  });
+  if (
+    requestedWorkSince() !== undefined &&
+    !agentOf(agentService.db, agent)?.role
+  ) {
+    const { ref } = receipt();
+    const prior = readLedgerAskById(entryId(ref, "ask", ""))?.after.to;
+    if (typeof prior === "string" && (to === undefined || prior === to)) {
+      return { destination: prior, ref };
+    }
+    if (to === undefined) {
+      return {
+        destination: openAssignment(agentService, agent, { openedBy: "owner" }),
+        ref,
+      };
+    }
+  }
+  return {
+    destination: place,
+    ...receipt(place),
+  };
+};
 
 // Ask Life's handed-work and assignment-read agent tool server helpers (`forward_owner_ask_to_agent`, `read_assignment`): routes his words or
 // questions to an active agent's open assignment and reads an assignment's record as data.
@@ -71,16 +115,17 @@ export async function forwardOwnerAskToAgent(
   if (typeof place !== "string") {
     return place;
   }
-  const told = await handOn(agentService, place, said, kind, {
+  const { destination, ref } = handoffOf(agentService, agent, turn, {
+    words: said,
+    place,
+    to,
+  });
+  const told = await handOn(agentService, destination, said, kind, {
     entry: entryOfTurn(agentService, turn),
-    ref: askLifeRefOf(agentService, turn, "tell_agent", {
-      agent,
-      to: place,
-      words: said,
-    }),
+    ref,
   });
   eyesOn(agentService, turn);
-  return { agent, ask: told, assignment: place, kind, state: "handed" };
+  return { agent, ask: told, assignment: destination, kind, state: "handed" };
 }
 
 /**
@@ -256,15 +301,23 @@ export function assignmentRecordOf({ db }: AgentService, id: string) {
 /** `read_assignment_origin_conversation`: the talk around his thread entry `entry` (`conversationAroundOf`), only when it was handed to one of this agent's assignments. Data, never his word for an act. */
 export function readAssignmentOriginConversation(
   { db }: AgentService,
-  s: Pick<AssignmentRow, "agent_id">,
+  s: Pick<AssignmentRow, "agent_id" | "id">,
   entry: number
 ) {
-  const isHanded = db
-    .query(
-      "select 1 from handed_work h join assignment s on s.id = h.assignment_id where h.entry_id = ? and s.agent_id = ?"
-    )
-    .get(entry, s.agent_id);
-  return isHanded
-    ? { entries: conversationAroundOf(db, entry) }
+  const since = requestedWorkSince();
+  const handed = db.query(
+    `select 1 from handed_work h join assignment s on s.id = h.assignment_id
+       where h.entry_id = ?1 and s.agent_id = ?2
+       and (?3 = '' or (s.id = ?4 and h.rowid > ?5 and julianday(h.handed_at) >= julianday(?3)))`
+  );
+  const start = currentSubjectOf(db, s.id)?.handed ?? 0;
+  const isHanded = (id: number): boolean =>
+    Boolean(handed.get(id, s.agent_id, since ?? "", s.id, start));
+  return isHanded(entry)
+    ? {
+        entries: conversationAroundOf(db, entry).filter(
+          (e) => since === undefined || isHanded(e.id)
+        ),
+      }
     : { error: `Not done: entry ${entry} was not handed to you.` };
 }

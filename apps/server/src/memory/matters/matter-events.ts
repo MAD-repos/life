@@ -112,6 +112,15 @@ const without = (m: MatterNow, ...keys: (keyof MatterNow)[]): MatterNow =>
     Object.entries(m).filter(([k]) => !keys.includes(k as keyof MatterNow))
   ) as MatterNow;
 
+const clearOnClose = [
+  "closingRefs",
+  "deferredAt",
+  "handBack",
+  "heldSince",
+  "snoozedUntil",
+  "watch",
+] as const;
+
 /** The step kinds that can be open: a to-do, a promise, a wait, a to-do item (none named: a to-do). */
 const ACTIONABLE_STEP_KINDS: readonly string[] = [
   "promise",
@@ -159,14 +168,7 @@ function foldStepEnded(
     }
   }
   return {
-    ...without(
-      next,
-      "closingRefs",
-      "deferredAt",
-      "heldSince",
-      "snoozedUntil",
-      "watch"
-    ),
+    ...without(next, ...clearOnClose),
     closed: { at: e.at, ending, proof: e.by, refs: e.refs },
     control: "life",
     lifecycle: "closed",
@@ -182,15 +184,7 @@ const APPLY: {
   ) => MatterNow;
 } = {
   closed: (m, e) => ({
-    ...without(
-      m,
-      "closingAskedAt",
-      "closingRefs",
-      "deferredAt",
-      "heldSince",
-      "snoozedUntil",
-      "watch"
-    ),
+    ...without(m, "closingAskedAt", ...clearOnClose),
     closed: {
       at: e.at,
       ending: e.ending,
@@ -210,10 +204,16 @@ const APPLY: {
   }),
   control: (m, e, d) => {
     if (e.action === "take") {
-      return { ...m, control: "owner", heldSince: e.at };
+      return { ...without(m, "handBack"), control: "owner", heldSince: e.at };
     }
     if (e.action === "hand_back") {
-      return { ...without(m, "heldSince"), control: "life" };
+      return {
+        ...without(m, "heldSince"),
+        control: "life",
+        ...(e.by === "owner" && m.heldSince
+          ? { handBack: { at: e.at, heldSince: m.heldSince, id: e.id } }
+          : {}),
+      };
     }
     if (e.action === "dismissed") {
       return { ...m, dismissedAt: e.at };

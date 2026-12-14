@@ -15,9 +15,15 @@ import {
   openTurn,
   SPENDING_STOP,
 } from "../../agent-service-reads/agent-service-read";
+import {
+  assignmentForTurn,
+  canResumeWork,
+  isRequestedRuntime,
+} from "../../agent-service-reads/requested-work";
 import { clock, HOUR } from "../../core/clock";
 import { log } from "../../core/log";
 import { isOwnLife } from "../../core/platform";
+import { requestedWorkSince } from "../../core/settings";
 import { monthBudgetOf } from "../../host/outputs/spending";
 import { readIsDirect } from "../../memory/matters/matter-direct";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
@@ -90,7 +96,12 @@ function dueOf(
   const a = agentOf(db, agent);
   const s = assignmentOf(db, assignment);
   if (
-    !(a?.status === "active" && s?.closed_at === null && s.agent_id === a.id) ||
+    !(
+      a?.status === "active" &&
+      s?.closed_at === null &&
+      s.agent_id === a.id &&
+      isRequestedRuntime(a)
+    ) ||
     isWokenOnlyByHisWords(a.role) ||
     openTurn(db, a.id)
   ) {
@@ -206,7 +217,7 @@ async function dispatchWake(
     cause,
     events,
     move,
-    s,
+    s: held,
     said,
     signal,
     turn,
@@ -231,9 +242,12 @@ async function dispatchWake(
   if (!runtime) {
     throw new Error(`no runtime ${a.runtime}`);
   }
+  const s = assignmentForTurn(db, held);
   const isOwn = isOwnAssignmentOf(db, s);
   const since =
-    isOwn && cause === "deadline" ? lastSweptEnd(db, s.id, turn) : undefined;
+    requestedWorkSince() === undefined && isOwn && cause === "deadline"
+      ? lastSweptEnd(db, s.id, turn)
+      : undefined;
   const { session } = a;
   const repoPath = await readMatterCodingRepo(s.matter_id);
   const matterWork = { matterId: s.matter_id, repoPath };
@@ -247,9 +261,15 @@ async function dispatchWake(
       what: "fresh.session_elsewhere",
     });
   }
-  const isFresh = !session || state === "gone" || isElsewhere;
+  const isFresh =
+    !session ||
+    state === "gone" ||
+    isElsewhere ||
+    !canResumeWork(db, s, session, turn);
   const moved = [
-    ...(await movedLinesOf(agentService, move, s, a)),
+    ...(requestedWorkSince() === undefined
+      ? await movedLinesOf(agentService, move, s, a)
+      : []),
     ...(said ? [said] : []),
   ];
   const record = isFresh

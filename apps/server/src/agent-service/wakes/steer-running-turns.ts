@@ -5,13 +5,18 @@ import type {
 } from "../../agent-service-reads/agent-service-read";
 import {
   agentOf,
+  assignmentOf,
   openAssignments,
-  selectQueuedEvents,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { moveOn } from "../../agent-service-reads/move-read";
+import {
+  hasSubjectChanged,
+  requestedWakeOf,
+} from "../../agent-service-reads/requested-work";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
+import { requestedWorkSince } from "../../core/settings";
 import { readIsDirect } from "../../memory/matters/matter-direct";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { activeTurnOf } from "../agent-turns/active-turns";
@@ -62,7 +67,7 @@ function ownEventsOf(
   const move = moveOn(db, own);
   return move && !move.moved_at
     ? []
-    : wakingEventsOf(selectQueuedEvents(db, own.id), isHeld(own));
+    : wakingEventsOf(requestedWakeOf(db, own).events, isHeld(own));
 }
 
 /**
@@ -85,28 +90,30 @@ function siblingWakesOf(
     facts.push(key);
     return true;
   };
-  const siblings = others.flatMap((s) => {
-    const d = assignmentWakeOf(db, s, isHeld, isDirect);
-    if (!d || d.cause === "retry" || d.at > now) {
-      return [];
-    }
-    const lines = d.selectedEvents
-      .filter((e) => fresh(`${s.id} ${e.rowid}`))
-      .flatMap((e) => eventsDataOf([e]));
-    if (d.isFirst) {
-      if (fresh(`${s.id} first`)) {
-        lines.push("its first turn is due.");
+  const siblings = (requestedWorkSince() === undefined ? others : []).flatMap(
+    (s) => {
+      const d = assignmentWakeOf(db, s, isHeld, isDirect);
+      if (!d || d.cause === "retry" || d.at > now) {
+        return [];
       }
-    } else if (
-      d.cause === "deadline" &&
-      fresh(`${s.id} deadline ${s.wait_until ?? s.opened_at}`)
-    ) {
-      lines.push(
-        `its wait ended${s.wait_reason ? ` (${s.wait_reason})` : ""}.`
-      );
+      const lines = d.selectedEvents
+        .filter((e) => fresh(`${s.id} ${e.rowid}`))
+        .flatMap((e) => eventsDataOf([e]));
+      if (d.isFirst) {
+        if (fresh(`${s.id} first`)) {
+          lines.push("its first turn is due.");
+        }
+      } else if (
+        d.cause === "deadline" &&
+        fresh(`${s.id} deadline ${s.wait_until ?? s.opened_at}`)
+      ) {
+        lines.push(
+          `its wait ended${s.wait_reason ? ` (${s.wait_reason})` : ""}.`
+        );
+      }
+      return lines.length > 0 ? [{ lines, s }] : [];
     }
-    return lines.length > 0 ? [{ lines, s }] : [];
-  });
+  );
   return { facts, siblings };
 }
 
@@ -115,6 +122,9 @@ const isSteerableTurn = (db: AgentService["db"], id: number) => {
   const t = turnOf(db, id);
   return Boolean(
     t?.begun_at &&
+      (requestedWorkSince() === undefined ||
+        assignmentOf(db, t.assignment_id)?.matter_id === t.matter_id) &&
+      !hasSubjectChanged(db, t) &&
       !(t.ended_at || t.outcome || t.reminded_at) &&
       !activeTurnOf(db, id)?.isReminding
   );

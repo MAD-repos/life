@@ -8,7 +8,7 @@ import { off } from "../core/outputs";
 import { pathInside } from "../core/path-inside";
 import { AGENT_SERVICE_STORE, LIFE_STATE_DIR } from "../core/paths";
 import { slashed } from "../core/platform";
-import { settings } from "../core/settings";
+import { requestedWorkSince, settings } from "../core/settings";
 import { openReadOnly } from "../core/sqlite";
 import { COMPLAINT_RECEIVED, MAIN_QUESTION } from "../events/events";
 import type { AgentHold, StandingAgent } from "../memory/matters/held-matters";
@@ -184,16 +184,28 @@ export const openAssignments = (db: Database) =>
     )
     .all(MAX_ACTIVE);
 
-/**
- * The assignment agent `id` works on now: its open turn's, else its first open one, else its newest. Each agent has one
- * until the fold (the agents and matters plan, PR 3): the registered agent tools and the agent-level reads take it.
- */
-export const currentAssignmentOf = (db: Database, id: string) =>
-  db
-    .query<AssignmentRow, [string]>(
-      "select s.* from assignment s where s.agent_id = ?1 order by s.id = (select assignment_id from turn where agent_id = ?1 and ended_at is null) desc, s.closed_at is not null, case when s.closed_at is null then s.opened_at end, s.opened_at desc limit 1"
+export const focusCursorOf = (id: string): string => `focus:${id}`;
+
+/** Owner controls follow the selected assignment even as a previous turn winds down. */
+export const currentAssignmentOf = (
+  db: Database,
+  id: string,
+  isControl = false
+): AssignmentRow | null => {
+  const focus =
+    requestedWorkSince() === undefined
+      ? undefined
+      : readCursor(db, focusCursorOf(id));
+  return db
+    .query<AssignmentRow, [string, string, number]>(
+      `select s.* from assignment s where s.agent_id = ?1 order by
+     (?3 and s.closed_at is null and s.id = ?2) desc,
+     s.id = (select assignment_id from turn where agent_id = ?1 and ended_at is null) desc,
+     s.closed_at is not null, s.id = ?2 desc,
+     case when s.closed_at is null then s.opened_at end, s.opened_at desc limit 1`
     )
-    .get(id);
+    .get(id, focus ?? "", Number(isControl));
+};
 
 /** The open assignments of agent `id`, oldest first. */
 export const openAssignmentsOf = (db: Database, id: string) =>
@@ -210,27 +222,6 @@ export const lastTurns = (db: Database, id: string, n = 4) =>
       `select * from turn where assignment_id = ? and ${AGENT_SERVICE_RUN} order by id desc limit ?`
     )
     .all(id, n);
-
-/** Each of assignments `ids`' last `n` turns, newest first, in one windowed read (`turn_by_assignment`). */
-export const lastTurnsOf = (
-  db: Database,
-  ids: readonly string[],
-  n: number
-): Map<string, TurnRow[]> => {
-  const out = new Map<string, TurnRow[]>();
-  const rows =
-    ids.length === 0
-      ? []
-      : db
-          .query<TurnRow & { nth: number }, [string, number]>(
-            `select * from (select t.*, row_number() over (partition by t.assignment_id order by t.id desc) as nth from turn t where t.assignment_id in (select value from json_each(?1)) and ${AGENT_SERVICE_RUN}) where nth <= ?2 order by assignment_id, id desc`
-          )
-          .all(JSON.stringify([...new Set(ids)]), n);
-  for (const { nth: _, ...t } of rows) {
-    out.set(t.assignment_id, [...(out.get(t.assignment_id) ?? []), t]);
-  }
-  return out;
-};
 
 /**
  * When assignment `id`'s last turn before turn `before` (any, when none) that ran to its end ended: a turn cut by a
@@ -425,8 +416,13 @@ export const requestOwnersOf = (
   return Object.fromEntries(
     cards.flatMap((d) => {
       const id = owners.get(d.id);
-      const holder = id ? open.get(id) : undefined;
-      return id && holder ? [[d.id, { assignment: id, holder }]] : [];
+      if (id === undefined || id === "") {
+        return [];
+      }
+      const holder = open.get(id);
+      return holder === undefined || holder === ""
+        ? []
+        : [[d.id, { assignment: id, holder }]];
     })
   );
 };

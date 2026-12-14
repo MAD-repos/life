@@ -13,6 +13,15 @@ paths:
 
 `SECURITY.md`, "Agents", is the security reading of these rules and says how the runtime and the send guard work.
 
+## Requests-only mode
+
+With `agentService.requestedWorkSince`, use original action times for asks and answers. A poll, inferred completion or
+runtime switch proves no request. Apply the same boundary to matching, claiming and steering. Only an explicit wait
+on requested work admits later matches and deadlines. Keep suspended assignments and their cards intact.
+Re-point selects a distinct assignment for each matter. Its history and replies stay with that assignment.
+Give unrelated handoffs separate assignments. Resume only the same assignment and matter from this period.
+Keep automatic work and idle compaction off. Never fall back to another runtime.
+
 ## The life of a turn
 
 Every agent service turn, a worker's or the main session's, goes through one path (`agent-service/agent-turns/`):

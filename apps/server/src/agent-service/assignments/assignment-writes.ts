@@ -8,13 +8,23 @@ import {
   agentHomeOf,
   agentOf,
   assignmentOf,
+  currentAssignmentOf,
   filtersOf,
+  focusCursorOf,
   isFull,
+  openAssignmentsOf,
   openTurn,
+  readCursor,
   resolveNotesPath,
 } from "../../agent-service-reads/agent-service-read";
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
 import { canonicalAssignmentOf } from "../../agent-service-reads/matter-wake-reads";
+import {
+  currentSubjectOf,
+  hasCurrentWait,
+  subjectBoundaryOf,
+  subjectCursorOf,
+} from "../../agent-service-reads/requested-work";
 import type { AgentRole } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import { commitPaths } from "../../core/git";
@@ -24,10 +34,14 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { pathInside } from "../../core/path-inside";
 import { AGENT_SERVICE_AGENT_FOLDERS } from "../../core/paths";
-import { settings } from "../../core/settings";
+import { requestedWorkSince, settings } from "../../core/settings";
 import { EVENT_CHANNELS } from "../../events/event-channels";
 import { unknownInFilterOf } from "../../events/event-match";
-import { waitChannelsOf } from "../../events/events";
+import {
+  isWaitable,
+  MESSAGE_RECEIVED,
+  waitChannelsOf,
+} from "../../events/events";
 import { filterRefusalOf } from "../../events/wait-filters";
 import { ask as recordAsk } from "../../host/owner-requests/asks";
 import { deletionsNow } from "../../memory/corrections/corrections";
@@ -37,6 +51,9 @@ import {
 } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { readPeople } from "../../memory/people/read-people";
+import { parseCursor } from "../../memory/reads/changes";
+import { encode } from "../../memory/store/page-cursor";
+import { enabledSources } from "../../memory/units/sources";
 import type { MatterWatch } from "../../records/matter-event";
 import { matterWatchOf } from "../../records/matter-event";
 import type { OpenedBy } from "../../records/registered-agent";
@@ -51,6 +68,7 @@ import {
   recordToldWork,
   releaseMatterWork,
   runAgentServiceTransaction,
+  saveCursor,
   upsertMatterWork,
   writeWait,
 } from "../store/agent-service-writes";
@@ -131,6 +149,34 @@ export function openAssignment(
   return id;
 }
 
+/** Keep each matter's notes, cards, turns and instructions on their original
+ * assignment. The old work can still receive his explicit answer. */
+export const focusMatter = (
+  service: AgentService,
+  agent: string,
+  matter: string
+): void => {
+  const { db } = service;
+  const previous = currentAssignmentOf(db, agent, true);
+  if (
+    previous &&
+    previous.closed_at === null &&
+    previous.matter_id !== matter
+  ) {
+    saveCursor(
+      db,
+      subjectCursorOf(previous.id),
+      JSON.stringify(subjectBoundaryOf(db, newId("subject")))
+    );
+  }
+  const target = openAssignmentsOf(db, agent).find(
+    (s) => s.matter_id === matter
+  );
+  const id =
+    target?.id ?? openAssignment(service, agent, { matter, openedBy: "owner" });
+  saveCursor(db, focusCursorOf(agent), id);
+};
+
 /** Writes a new active registered agent runtime profile. Its id and folder. */
 export function insertAgent(
   db: AgentService["db"],
@@ -209,6 +255,43 @@ export function writeMatterWatch(
   });
 }
 
+/** A reply can arrive before the first listening poll. Record missing source ends
+ * before committing the wait, preserving unread rows for all other assignments. */
+const prepareMessageWait = ({ db, sources }: AgentService): void => {
+  if (requestedWorkSince() === undefined) {
+    return;
+  }
+  const positions = parseCursor(readCursor(db, MESSAGE_RECEIVED) ?? undefined);
+  const apps = sources ?? enabledSources().filter(isWaitable);
+  const missing = apps.flatMap((source) => {
+    if (!source.incoming || positions[source.name] !== undefined) {
+      return [];
+    }
+    try {
+      // An unavailable source has no trustworthy end. The poll can resume from
+      // its first row because it bounds content reads by the requested wait.
+      return [
+        [source.name, source.missing?.() ? 0 : source.incoming().end] as const,
+      ];
+    } catch (error) {
+      log("source.read", {
+        ...errorOf(error),
+        ok: false,
+        source: source.name,
+        what: "events",
+      });
+      return [[source.name, 0] as const];
+    }
+  });
+  if (missing.length > 0) {
+    saveCursor(
+      db,
+      MESSAGE_RECEIVED,
+      encode({ ...positions, ...Object.fromEntries(missing) })
+    );
+  }
+};
+
 /**
  * `set_assignment_wake_conditions`: assignment `s`'s new wait, or why it is refused (the old wait then stands): a channel unknown, off or that
  * cannot be read, keys a filter's channels cannot answer, a person who is no one Life knows, or an account not his.
@@ -242,12 +325,18 @@ export async function setAssignmentWakeConditions(
   if (unknown) {
     return { error: unknown };
   }
+  if (asked.events.length > 0) {
+    prepareMessageWait(agentService);
+  }
   // His standing filters carry over from the wait this one replaces, read in the commit (`withStandingOf`).
   let committed = s;
   const result = runAgentServiceTransaction(agentService.db, () => {
     const cur = beforeCommit ? beforeCommit() : s;
     committed = cur;
-    const merged = withStandingOf(filtersOf(cur), asked);
+    const merged = withStandingOf(
+      hasCurrentWait(agentService.db, cur) ? filtersOf(cur) : [],
+      asked
+    );
     if ("wait" in merged) {
       writeWait(agentService.db, cur.id, merged.wait, false);
       markTurnHeard(agentService.db, cur, "waited");
@@ -388,16 +477,26 @@ export function tellAssignment(
   said: string,
   { entry, kind, ref }: { entry?: number; kind?: HandedKind; ref: string }
 ) {
+  const subjectRef = currentSubjectOf(agentService.db, place)?.ref;
   const line = recordAsk(
     { at: clock().toISOString(), quote: said, ref },
     {
       agent: AGENT_SERVICE_ID,
       to: place,
+      ...(subjectRef !== undefined && { subjectRef }),
       ...(entry !== undefined && { entry, kind }),
     },
     "connector",
     "his words through Tell Life to one agent"
   );
+  if (
+    requestedWorkSince() !== undefined &&
+    line.after.subjectRef !== subjectRef
+  ) {
+    throw new Error(
+      "The assignment’s subject changed before this handoff was retried."
+    );
+  }
   recordToldWork(agentService.db, line);
   return line.id;
 }

@@ -1,0 +1,282 @@
+import type { Database } from "bun:sqlite";
+import { requestedWorkSince, settings } from "../core/settings";
+import {
+  ASK_TOLD,
+  COMPLAINT_RECEIVED,
+  MAIN_QUESTION,
+  MATTER_HANDED_BACK,
+  OWNER_REQUEST_ANSWERED,
+  OWNER_REQUEST_REVISION_ASKED,
+  REPLY_REACTED,
+} from "../events/events";
+import type {
+  AgentRow,
+  AssignmentRow,
+  SelectedEvent,
+  TurnRow,
+} from "./agent-service-read";
+import {
+  agentOf,
+  modelOf,
+  openAssignments,
+  readCursor,
+  selectQueuedEvents,
+} from "./agent-service-read";
+
+interface SubjectBoundary {
+  event: number;
+  handed: number;
+  ref: string;
+  turn: number;
+}
+
+// The service can have queued work, overdue deadlines and unpolled answers at activation.
+// A poll timestamp proves receipt only. His action has its own timestamp in the payload.
+const ownerActionAt = (
+  e: SelectedEvent,
+  subject: AssignmentRow["matter_id"],
+  subjectRef?: string
+): string | undefined => {
+  if (e.name === MAIN_QUESTION || e.name === REPLY_REACTED) {
+    // Both are inserted synchronously by the owner-facing call, never polled.
+    return e.receivedAt;
+  }
+  const p:
+    | undefined
+    | {
+        at?: string;
+        subject?: AssignmentRow["matter_id"];
+        subjectRef?: string;
+        answer?: { at?: string };
+        revision?: { at?: string };
+      } = JSON.parse(e.payload);
+  const at = p?.at ?? "";
+  switch (e.name) {
+    case OWNER_REQUEST_ANSWERED:
+      return p?.answer?.at ?? "";
+    case OWNER_REQUEST_REVISION_ASKED:
+      return p?.revision?.at ?? "";
+    case ASSIGNMENT_RESUMED:
+    case MATTER_HANDED_BACK:
+      return p?.subject === subject ? at : "";
+    case ASK_TOLD:
+      return p?.subjectRef === subjectRef ? at : "";
+    case COMPLAINT_RECEIVED:
+      return at;
+    default:
+      return undefined;
+  }
+};
+
+const readBoundary = (
+  db: Database,
+  assignment: string
+): SubjectBoundary | undefined => {
+  const cursor = readCursor(db, subjectCursorOf(assignment));
+  const boundary: SubjectBoundary | undefined = cursor
+    ? JSON.parse(cursor)
+    : undefined;
+  return boundary;
+};
+
+/** One deliberate resume or re-point, atomically recorded with the accepted change. */
+export const ASSIGNMENT_RESUMED = "assignment.resumed";
+
+/** A re-point keeps the assignment. Record both ledger positions in the same
+ * transaction, so even a return to the original matter starts with fresh work. */
+export const subjectCursorOf = (assignment: string): string =>
+  `subject:${assignment}`;
+
+export const subjectBoundaryOf = (db: Database, ref: string): SubjectBoundary =>
+  db
+    .query<SubjectBoundary, [string]>(
+      "select ? as ref, coalesce((select max(id) from turn), 0) as turn, coalesce((select max(rowid) from event), 0) as event, coalesce((select max(rowid) from handed_work), 0) as handed"
+    )
+    .get(ref) ?? { ref, turn: 0, event: 0, handed: 0 };
+
+/** A handoff is written in the ledger before intake can give it an event row. */
+export const currentSubjectOf = (
+  db: Database,
+  assignment: string
+): SubjectBoundary | undefined =>
+  requestedWorkSince() === undefined ? undefined : readBoundary(db, assignment);
+
+/** A turn already running when he changed the subject loses access to the new work,
+ * even when the assignment has since returned to its earlier matter. */
+export const hasSubjectChanged = (db: Database, turn: TurnRow): boolean =>
+  requestedWorkSince() !== undefined &&
+  turn.id <= (readBoundary(db, turn.assignment_id)?.turn ?? 0);
+
+/** The first explicit wait established during this period on this subject. A move, a default
+ * wait and a start on a different subject never authorize a backlog sweep. */
+export const requestedWaitSince = (
+  db: Database,
+  s: AssignmentRow,
+  since: string
+): string | undefined => {
+  if (s.wait_is_default) {
+    return undefined;
+  }
+  const wait = db
+    .query<
+      Pick<TurnRow, "started_at">,
+      [string, string | null, string, number]
+    >(
+      "select started_at from turn where assignment_id = ? and matter_id is ? and julianday(started_at) >= julianday(?) and id > ? and outcome = 'waited' and heard_at is not null and begun_at is not null order by id limit 1"
+    )
+    .get(s.id, s.matter_id, since, readBoundary(db, s.id)?.turn ?? 0);
+  return wait?.started_at;
+};
+
+/** Old waits and their standing filters stay dormant until the first requested wait replaces them. */
+export const hasCurrentWait = (db: Database, s: AssignmentRow): boolean => {
+  const since = requestedWorkSince();
+  return since === undefined || requestedWaitSince(db, s, since) !== undefined;
+};
+
+/** Hide inherited filters from both the packet and unread-channel warnings without updating the store. */
+export const assignmentForTurn = (
+  db: Database,
+  s: AssignmentRow
+): AssignmentRow => {
+  const current = { ...s };
+  if (requestedWorkSince() !== undefined && readBoundary(db, s.id)) {
+    current.said = "";
+  }
+  if (!hasCurrentWait(db, s)) {
+    current.wait_until = null;
+    current.wait_events = "[]";
+  }
+  return current;
+};
+
+/** Only an explicit wait can compete for a match. Bound the poll by the new work's actual start. */
+export const listeningAssignments = (db: Database): AssignmentRow[] => {
+  const since = requestedWorkSince();
+  const open = openAssignments(db);
+  if (since === undefined) {
+    return open;
+  }
+  return open.flatMap((s) => {
+    const start = requestedWaitSince(db, s, since);
+    if (start === undefined) {
+      return [];
+    }
+    // These rows are local to this poll. No stored opening time changes.
+    s.opened_at = start;
+    return [s];
+  });
+};
+
+/** Registration and its original assignment are inserted together. Later handoffs never inherit that task. */
+export const isRegistrationAssignment = (
+  db: Database,
+  agent: string,
+  assignment?: string
+): boolean =>
+  assignment !== undefined &&
+  !readBoundary(db, assignment) &&
+  db
+    .query<{ id: string }, [string]>(
+      "select id from assignment where agent_id = ? order by rowid limit 1"
+    )
+    .get(agent)?.id === assignment;
+
+/** Admission for both the first selection and the recheck at claim, and for in-turn steering. */
+export const requestedWakeOf = (
+  db: Database,
+  s: AssignmentRow
+): { events: SelectedEvent[]; allowClock: boolean } => {
+  const since = requestedWorkSince();
+  const events = selectQueuedEvents(db, s.id);
+  if (since === undefined) {
+    return { events, allowClock: true };
+  }
+  const wait = requestedWaitSince(db, s, since);
+  const cutoff = Date.parse(since);
+  const boundary = readBoundary(db, s.id);
+  const isFirst =
+    !boundary &&
+    s.opened_by === "owner" &&
+    Date.parse(s.opened_at) >= cutoff &&
+    (s.said !== null ||
+      (s.matter_id === null &&
+        isRegistrationAssignment(db, s.agent_id, s.id) &&
+        agentOf(db, s.agent_id)?.role === null &&
+        Date.parse(agentOf(db, s.agent_id)?.created_at ?? "") >= cutoff)) &&
+    !db
+      .query(
+        "select 1 from turn where assignment_id = ? and begun_at is not null limit 1"
+      )
+      .get(s.id);
+  return {
+    allowClock: wait !== undefined || isFirst,
+    events: events.filter((e) => {
+      // Cards stay with their own immutable matter assignment. A reply already
+      // polled before a change of focus is just as deliberate as one polled later.
+      if (
+        boundary &&
+        e.rowid <= boundary.event &&
+        e.name !== OWNER_REQUEST_ANSWERED &&
+        e.name !== OWNER_REQUEST_REVISION_ASKED
+      ) {
+        return false;
+      }
+      const at = ownerActionAt(e, s.matter_id, boundary?.ref);
+      if (at !== undefined) {
+        return Date.parse(at) >= cutoff;
+      }
+      return wait !== undefined && Date.parse(e.receivedAt) >= Date.parse(wait);
+    }),
+  };
+};
+
+/** A profile can host several assignments, but its current conversation belongs to just one.
+ * The pending claim already has the session ref. Require earlier evidence, all on this subject. */
+export const canResumeWork = (
+  db: Database,
+  s: AssignmentRow,
+  session: string,
+  turn: number
+): boolean => {
+  const since = requestedWorkSince();
+  if (since === undefined) {
+    return true;
+  }
+  const previous = db
+    .query<
+      Pick<TurnRow, "id" | "assignment_id" | "matter_id" | "started_at">,
+      [string, number]
+    >(
+      "select id, assignment_id, matter_id, started_at from turn where session = ? and id < ? and begun_at is not null order by id limit 1"
+    )
+    .get(session, turn);
+  return (
+    previous?.assignment_id === s.id &&
+    previous.matter_id === s.matter_id &&
+    previous.id > (readBoundary(db, s.id)?.turn ?? 0) &&
+    Date.parse(previous.started_at) >= Date.parse(since) &&
+    !db
+      .query(
+        "select 1 from turn where session = ? and id < ? and (assignment_id <> ? or matter_id is not ?) limit 1"
+      )
+      .get(session, turn, s.id, s.matter_id)
+  );
+};
+
+/** During a provider change no work may slip through an old profile or a rollback. */
+export const isRequestedRuntime = (a: AgentRow): boolean => {
+  const service = settings().agentService;
+  if (!(service?.requestedWorkSince && service.defaultRuntime)) {
+    return true;
+  }
+  const chosen =
+    (a.role && service.roleRuntimes?.[a.role]) ?? service.defaultRuntime;
+  const config = service.runtimes?.[chosen];
+  const actual = modelOf(a);
+  return (
+    a.runtime === chosen &&
+    (!config?.model || config.model === actual.model) &&
+    (!config?.effort || config.effort === actual.effort)
+  );
+};

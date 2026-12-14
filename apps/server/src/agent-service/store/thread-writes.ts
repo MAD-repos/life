@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { requestedWorkSince } from "../../core/settings";
 import { runWrite, writing } from "./agent-service-writes";
 
 // Store write transitions for `thread_entry`, `thread_entry_file`, `main_question`, `life_work_follow`,
@@ -158,14 +159,14 @@ export function blankThreadEntries(
 export const pruneSettledMainQuestions = (db: Database) =>
   writing(db, () =>
     db
-      .query<{ id: string }, []>(
+      .query<{ id: string }, [string]>(
         `delete from main_question where
         exists (select 1 from assignment s where s.id = main_question.assignment_id and s.closed_at is not null)
         or exists (select 1 from event e where e.assignment_id = main_question.assignment_id and e.event_id = main_question.id and (e.consumed_at is not null or e.dropped_at is not null))
-        or exists (select 1 from turn t where t.assignment_id = main_question.assignment_id and t.started_at >= main_question.asked_at and t.begun_at is not null and t.ended_at is not null and (t.outcome is null or t.outcome not in ('cut', 'failed')))
+        or exists (select 1 from turn t where (?1 = '' or julianday(main_question.asked_at) >= julianday(?1)) and t.assignment_id = main_question.assignment_id and t.started_at >= main_question.asked_at and t.begun_at is not null and t.ended_at is not null and (t.outcome is null or t.outcome not in ('cut', 'failed')))
       returning id`
       )
-      .all()
+      .all(requestedWorkSince() ?? "")
   );
 
 /** Inserts a pending `main_question` row. */

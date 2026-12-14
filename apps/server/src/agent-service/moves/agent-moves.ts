@@ -28,6 +28,7 @@ import {
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { requestedWorkSince } from "../../core/settings";
 import { oneMatter } from "../../memory/matters/matter-list";
 import { isAwaitingHisWord } from "../../memory/matters/matter-steps";
 import { readMatterBook } from "../../memory/matters/matters";
@@ -265,11 +266,13 @@ function commitSwitch(
   db.transaction(() => {
     recordMoveRuntimeOrigin(db, m.ask, a, now());
     switchAgentRuntime(db, a.id, toRuntime, reusable);
-    markAssignmentDueNow(
-      db,
-      currentAssignmentOf(db, a.id)?.id ?? "",
-      "its runtime changed"
-    );
+    if (requestedWorkSince() === undefined) {
+      markAssignmentDueNow(
+        db,
+        currentAssignmentOf(db, a.id)?.id ?? "",
+        "its runtime changed"
+      );
+    }
   })();
   return true;
 }
@@ -326,9 +329,10 @@ async function advanceCommit(agentService: AgentService, m: MoveRow) {
   // A switch keeps its agent's id and agent tool server: its old session must be seen stopped first.
   if (await isSessionDone(agentService, a)) {
     const toRuntime = m.to_runtime ?? a.runtime;
-    const prior = runtimeBlocksOf(db)[m.to_runtime ?? ""]
-      ? null
-      : parkedSessionOf(db, a.id, toRuntime);
+    const prior =
+      requestedWorkSince() !== undefined || runtimeBlocksOf(db)[toRuntime]
+        ? null
+        : parkedSessionOf(db, a.id, toRuntime);
     const reusable =
       prior &&
       (await runtimeFor(agentService, toRuntime)

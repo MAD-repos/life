@@ -2,9 +2,14 @@ import {
   openAssignments,
   readCursor,
 } from "../../agent-service-reads/agent-service-read";
+import { requestedWorkSince } from "../../core/settings";
 import { MATTER_HANDED_BACK } from "../../events/events";
+import { isOpenMatter } from "../../memory/matters/matter-events";
 import { readOpenMatterHolders } from "../../memory/matters/matter-folds";
-import { readMergedInto } from "../../memory/matters/matter-index-reads";
+import {
+  readMergedInto,
+  readOpenMatters,
+} from "../../memory/matters/matter-index-reads";
 import type { AgentService } from "../store/agent-service-writes";
 import { queue, saveCursor } from "../store/agent-service-writes";
 
@@ -12,6 +17,38 @@ import { queue, saveCursor } from "../store/agent-service-writes";
 // held, and the agent goes on from his state (`control`, the matter log's); facts only.
 
 const CURSOR = "held_matters";
+
+/** A take and hand-back can both happen between ticks. Use the indexed action,
+ * not a change in the polled holder. The queue deduplicates the original id. */
+const queueRequestedHandBacks = (
+  db: AgentService["db"],
+  since: string,
+  matterNow: (id: string) => string
+): void => {
+  const open = openAssignments(db);
+  const wakes = readOpenMatters().flatMap((m) => {
+    const back = m.handBack;
+    if (!(isOpenMatter(m) && back) || Date.parse(back.at) < Date.parse(since)) {
+      return [];
+    }
+    const s = open.find((a) => a.matter_id && matterNow(a.matter_id) === m.id);
+    return s && Date.parse(s.opened_at) <= Date.parse(back.at)
+      ? [
+          {
+            assignment: s.id,
+            eventId: back.id,
+            payload: {
+              at: back.at,
+              heldSince: back.heldSince,
+              matter: m.id,
+              subject: s.matter_id,
+            },
+          },
+        ]
+      : [];
+  });
+  queue(db, MATTER_HANDED_BACK, wakes);
+};
 
 /**
  * Queues `matter.handed_back` (the matter, since when he held it) on the open assignment of each matter he held at the
@@ -21,9 +58,15 @@ const CURSOR = "held_matters";
  */
 export function pollHandBacks(
   { db }: AgentService,
-  holders: ReadonlyMap<string, string | null> = readOpenMatterHolders(),
+  snapshot?: ReadonlyMap<string, string | null>,
   matterNow: (id: string) => string = readMergedInto()
 ) {
+  const since = requestedWorkSince();
+  if (since !== undefined) {
+    queueRequestedHandBacks(db, since, matterNow);
+    return;
+  }
+  const holders = snapshot ?? readOpenMatterHolders();
   const last = readCursor(db, CURSOR);
   const was: Record<string, string> = last ? JSON.parse(last) : {};
   const onMatter = (matter: string) =>
@@ -51,7 +94,7 @@ export function pollHandBacks(
       db,
       CURSOR,
       JSON.stringify(
-        Object.fromEntries([...holders].filter(([, since]) => since))
+        Object.fromEntries([...holders].filter(([, heldAt]) => heldAt))
       )
     );
   })();

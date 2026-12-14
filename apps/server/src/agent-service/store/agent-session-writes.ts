@@ -241,10 +241,11 @@ export function resumeAgent(
     "update agent set status = 'active', stopped_at = null where id = ?",
     [agentId]
   );
-  const current = currentAssignmentOf(db, agentId)?.id;
+  const current = currentAssignmentOf(db, agentId, true);
   if (current) {
-    markAssignmentDueNow(db, current, reason);
+    markAssignmentDueNow(db, current.id, reason);
   }
+  return current;
 }
 
 /** Stops active agent `agentId` and parks all its `matter_work` leases; 0 (nothing changed) when it is not active. */

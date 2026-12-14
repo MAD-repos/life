@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { sentBackCardIdsOf } from "../../agent-service-reads/agent-reads";
 import {
-  lastTurnsOf,
   MAIN_ASK,
   readCursor,
 } from "../../agent-service-reads/agent-service-read";
+import { lastTurnsOf } from "../../agent-service-reads/agent-service-turn-reads";
 import { clock, daysBefore, HOUR, iso } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";

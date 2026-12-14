@@ -5,6 +5,7 @@ import { onFileChange } from "../core/file-trigger";
 import { log, logFileOf } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { isOn } from "../core/outputs";
+import { requestedWorkSince } from "../core/settings";
 import { TICK_STEP } from "../host/status/crash-card";
 import { INSTRUCTIONS } from "../memory/ledger/instructions";
 import { OWNER_REQUESTS } from "../memory/owner-requests/submitted-request-events";
@@ -121,6 +122,7 @@ interface TickInputs {
  */
 interface TickPhase {
   readonly after: readonly string[];
+  readonly isAutomatic?: true;
   readonly isGuard?: true;
   readonly isPoll?: true;
   readonly name: string;
@@ -144,7 +146,13 @@ export async function runPhases(
   agentService: AgentService,
   inputs: TickInputs
 ) {
-  const due = phases.filter((p) => !p.isPoll || inputs.isPollDue);
+  const due = phases.filter(
+    (p) =>
+      !(
+        (p.isPoll && !inputs.isPollDue) ||
+        (p.isAutomatic && requestedWorkSince() !== undefined)
+      )
+  );
   for (const { name, run, isGuard } of due) {
     try {
       // biome-ignore lint/performance/noAwaitInLoops: the tick's phases run in order
@@ -215,19 +223,26 @@ export const TICK_PHASES: readonly TickPhase[] = [
   // A big, quiet main session shrinks while he is away; nothing waits on it.
   {
     after: ["take_back_main"],
+    isAutomatic: true,
     name: "compact_main",
     run: (agentService) => compactMainSession(agentService),
   },
   { after: ["stand_up"], name: "complaints", run: receiveComplaints },
-  { after: ["stand_up"], name: "paused_imports", run: receivePausedImports },
+  {
+    after: ["stand_up"],
+    isAutomatic: true,
+    name: "paused_imports",
+    run: receivePausedImports,
+  },
   {
     after: ["stand_up"],
     name: "spoken_asks",
     run: receiveSpokenAndForwardedOwnerAsks,
   },
-  { after: [], name: "intentions", run: openIntentions },
+  { after: [], isAutomatic: true, name: "intentions", run: openIntentions },
   {
     after: ["complaints", "paused_imports", "spoken_asks", "intentions"],
+    isAutomatic: true,
     name: "hand_out",
     run: (agentService) => assignNextMatters(agentService),
   },
@@ -313,12 +328,14 @@ export const TICK_PHASES: readonly TickPhase[] = [
   {
     after: [],
     isPoll: true,
+    isAutomatic: true,
     name: "over_matters",
     run: endAgentsOnOverMatters,
   },
   {
     after: [],
     isPoll: true,
+    isAutomatic: true,
     name: "without_owner_request",
     run: closeOverdueAutomaticAssignments,
   },

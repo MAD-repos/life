@@ -42,8 +42,8 @@ import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { checkPendingOwnerRequests } from "./gate";
 
-const agentServiceRead: typeof import("../../agent-service-reads/agent-service-read") =
-  await import("../../agent-service-reads/agent-service-read");
+const turnReads: typeof import("../../agent-service-reads/agent-service-turn-reads") =
+  await import("../../agent-service-reads/agent-service-turn-reads");
 const requestAssignments: typeof import("../../agent-service-reads/owner-request-assignment-reads") =
   await import("../../agent-service-reads/owner-request-assignment-reads");
 const ownerState: typeof import("../../host/owner-requests/owner-state") =
@@ -269,7 +269,7 @@ const gateDeletedPendingCard = async (
   };
   try {
     spies.push(
-      spyOn(agentServiceRead, "lastTurnsOf").mockReturnValue(new Map()),
+      spyOn(turnReads, "lastTurnsOf").mockReturnValue(new Map()),
       spyOn(requestAssignments, "requestAssignmentsOf").mockReturnValue(
         new Map([[id, "asg_000000000001"]])
       ),

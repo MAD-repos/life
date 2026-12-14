@@ -13,14 +13,16 @@ import {
   lastTurns,
   MAIN_ASK,
   SPENDING_STOP,
-  selectQueuedEvents,
 } from "../../agent-service-reads/agent-service-read";
-
 import { moveOn } from "../../agent-service-reads/move-read";
+import {
+  ASSIGNMENT_RESUMED,
+  requestedWakeOf,
+} from "../../agent-service-reads/requested-work";
 import { DAY, iso, MIN, SECOND } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
-import { readPreferences } from "../../core/settings";
+import { readPreferences, requestedWorkSince } from "../../core/settings";
 import {
   ASK_TOLD,
   DRAFT_CONTESTED,
@@ -195,6 +197,7 @@ export const isBeginLate = (t: TurnRow, now: number) =>
   !(t.begun_at || t.ended_at) && now - at(t.started_at) > BEGIN_WITHIN_MS;
 
 const AT_ONCE = [
+  ASSIGNMENT_RESUMED,
   ...OWNER_REQUEST_EVENTS,
   DRAFT_CONTESTED,
   DRAFT_KEPT,
@@ -224,15 +227,23 @@ const HIS_OWN = [
  */
 export const isHoldingHisWords = (
   db: AgentService["db"],
-  s: { id: string },
+  s: AssignmentRow,
   turn?: { started_at: string }
-) =>
-  !!db
+) => {
+  const since = requestedWorkSince();
+  // Only words visible to this worker can hold its turn open. Rows held for a later period stay intact.
+  const visible =
+    since === undefined
+      ? ""
+      : JSON.stringify(requestedWakeOf(db, s).events.map((e) => e.rowid));
+  return !!db
     .query(
-      `select 1 from event where assignment_id = ?1 and name in (${HIS_WORDS.map((_, i) => `?${i + 3}`).join(", ")}) and consumed_at is null and dropped_at is null and (?2 is null or ${handedCountOf("event")} = 0)
-       union all select 1 from handed_work where assignment_id = ?1 and handed_at > coalesce(?2, (select max(started_at) from turn where assignment_id = ?1 and ended_at is not null and ${AGENT_SERVICE_RUN}), '')`
+      `select 1 from event where assignment_id = ?1 and name in (${HIS_WORDS.map((_, i) => `?${i + 5}`).join(", ")}) and consumed_at is null and dropped_at is null
+       and (?3 = '' or rowid in (select value from json_each(nullif(?3, '')))) and (?2 is null or ${handedCountOf("event")} = 0)
+       union all select 1 from handed_work where assignment_id = ?1 and (?4 = '' or julianday(handed_at) >= julianday(?4)) and handed_at > coalesce(?2, (select max(started_at) from turn where assignment_id = ?1 and ended_at is not null and ${AGENT_SERVICE_RUN}), '')`
     )
-    .get(s.id, turn?.started_at ?? null, ...HIS_WORDS);
+    .get(s.id, turn?.started_at ?? null, visible, since ?? "", ...HIS_WORDS);
+};
 
 /** The events that may wake an agent on a matter: all, or on one he holds (`control: "owner"`) his own alone (`HIS_OWN`); the rest stay queued until his hand-back. Pure. */
 export const wakingEventsOf = <E extends Pick<EventRow, "name">>(
@@ -355,11 +366,22 @@ export function assignmentWakeOf(
   }
   // A committed move's turns name it until one begins (`unfinishedMoves`): its first, or a fresh one after a failed resume.
   const move = m ? m.ask : null;
-  const turns = lastTurns(db, s.id);
+  const since = requestedWorkSince();
+  // Only an unfinished, committed matter handover is a new request. An agent's
+  // runtime switch also marks work due, but never grants it a turn.
+  const isHandedOver =
+    m?.assignment_id === s.id &&
+    m.to_agent === s.agent_id &&
+    since !== undefined &&
+    Date.parse(m.asked_at) >= Date.parse(since);
+  const turns = lastTurns(db, s.id).filter(
+    (t) => since === undefined || Date.parse(t.started_at) >= Date.parse(since)
+  );
   // On a matter he holds, or an automatic one under his `out`, only his own words or answer wake it and are handed: no
   // deadline, no arrival; the rest stays queued for after his hand-back or his `out` lifted.
   const held = isHeld(s);
-  const selectedEvents = wakingEventsOf(selectQueuedEvents(db, s.id), held);
+  const requested = requestedWakeOf(db, s);
+  const selectedEvents = wakingEventsOf(requested.events, held);
   const events: EventRow[] = selectedEvents.map((e) => ({
     event_id: e.eventId,
     name: e.name,
@@ -367,7 +389,7 @@ export function assignmentWakeOf(
     received_at: e.receivedAt,
   }));
   const d =
-    held && events.length === 0
+    (held || !(requested.allowClock || isHandedOver)) && events.length === 0
       ? null
       : nextWakeOf(
           s,

@@ -1,0 +1,441 @@
+import { describe, expect, it, onTestFinished } from "bun:test";
+
+import {
+  agentOf,
+  assignmentOf,
+  openTurn,
+  readCursor,
+} from "../../agent-service-reads/agent-service-read";
+import {
+  isRequestedRuntime,
+  listeningAssignments,
+} from "../../agent-service-reads/requested-work";
+import { HOUR, MIN } from "../../core/clock";
+import {
+  readSettings,
+  SETTINGS,
+  setSettings,
+  writeSettings,
+} from "../../core/settings";
+import {
+  ASK_TOLD,
+  MESSAGE_RECEIVED,
+  OWNER_REQUEST_ANSWERED,
+  OWNER_REQUEST_REVISION_ASKED,
+  REPLY_REACTED,
+} from "../../events/events";
+import { SUBMITS_OWNER_REQUEST } from "../../host/http/tools/shared-write";
+import { LEDGER } from "../../memory/store/memory-paths";
+import {
+  settingDefinitionOf,
+  settingsWithOf,
+} from "../../wire/settings/setting-definitions";
+import {
+  openAssignment,
+  register,
+  setAssignmentWakeConditions,
+} from "../assignments/assignment-writes";
+import { askAssignment } from "../main-session/main-questions";
+import { forwardOwnerAskToAgent } from "../main-session/main-session-handed-work";
+import { receiveSpokenAndForwardedOwnerAsks } from "../main-session/spoken-and-told-ask-intake";
+import { advanceReassignmentsAndRuntimeSwitches } from "../moves/agent-moves";
+import {
+  markAssignmentDueNow,
+  queue,
+  saveSpokenAndForwardedOwnerAsksCursor,
+} from "../store/agent-service-writes";
+import {
+  holding,
+  MATTER,
+  move,
+  phaseOf,
+  STEP,
+} from "../test-support/held-matter";
+import {
+  ANA,
+  advance,
+  ahead,
+  asgOf,
+  finishAssignmentViaTool,
+  flush,
+  on,
+  pastFirstRequest,
+  setup,
+  toDo,
+  withAgentTools,
+  withBook,
+} from "../test-support/test-agent-service";
+import { pollMessages, readPeopleOnce } from "./agent-service-polls";
+import { steerRunningTurns } from "./steer-running-turns";
+import { wakeDue } from "./wake-due";
+
+const enable = (): void => {
+  const before = readSettings();
+  onTestFinished(() => writeSettings(SETTINGS, before));
+  const requestedWorkSince = ahead(0);
+  setSettings({ agentService: { ...before.agentService, requestedWorkSince } });
+  advance(MIN);
+};
+
+type TestService = ReturnType<typeof setup>;
+const TURN = 74;
+const THIRD = 3;
+const BURST = 15;
+interface Fixture {
+  agent: string;
+  assignment: string;
+  t: TestService;
+}
+const queuePreviousWork = (
+  t: TestService,
+  agent: string,
+  assignment: string
+): void => {
+  t.queue(agent, "old");
+  t.queue(agent, "prior-reaction", REPLY_REACTED);
+  queue(t.agentService.db, ASK_TOLD, [
+    {
+      assignment,
+      eventId: "previous",
+      payload: { at: ahead(0), ask: "earlier" },
+    },
+  ]);
+  askAssignment(t.agentService, assignment, "Earlier question");
+};
+const restart = async (): Promise<Fixture> => {
+  const t = setup();
+  const agent = await t.waiting();
+  const assignment = asgOf(t.agentService, agent);
+  queuePreviousWork(t, agent, assignment);
+  const earlier = ahead(0);
+  advance(2 * HOUR);
+  enable();
+  markAssignmentDueNow(t.agentService.db, assignment, "its runtime changed");
+  queue(t.agentService.db, OWNER_REQUEST_ANSWERED, [
+    { assignment, eventId: "late", payload: { answer: { at: earlier } } },
+    { assignment, eventId: "seen", payload: { at: ahead(0), doneSeen: true } },
+  ]);
+  return { t, agent, assignment };
+};
+
+const revise = async ({ t, assignment }: Fixture): Promise<void> => {
+  queue(t.agentService.db, OWNER_REQUEST_REVISION_ASKED, [
+    {
+      assignment,
+      eventId: "new",
+      payload: {
+        id: "request_test",
+        revision: { at: ahead(0), words: "change the dates" },
+      },
+    },
+  ]);
+  await wakeDue(t.agentService);
+  await flush();
+};
+
+const waitForReply = async (
+  { t, agent }: Fixture,
+  hours: number
+): Promise<void> => {
+  const service = t.agentService;
+  await setAssignmentWakeConditions(service, on(service, agent), {
+    events: hours === THIRD ? [] : [ANA],
+    until: ahead(hours * HOUR),
+    reason: "wait for response",
+  });
+  await t.end(agent);
+  await wakeDue(service);
+  await flush();
+};
+
+const ask = (
+  { t, agent }: Fixture,
+  to?: string
+): ReturnType<typeof forwardOwnerAskToAgent> =>
+  forwardOwnerAskToAgent(
+    t.agentService,
+    agent,
+    "Find an available hotel for my trip",
+    TURN,
+    to
+  );
+const handOff = async (f: Fixture): Promise<string> => {
+  saveSpokenAndForwardedOwnerAsksCursor(f.t.agentService.db, {
+    line:
+      (
+        await Bun.file(LEDGER)
+          .text()
+          .catch(() => "")
+      ).split("\n").length - 1,
+    waiting: [],
+  });
+  const first = await ask(f);
+  if ("error" in first) {
+    throw new Error(first.error);
+  }
+  await receiveSpokenAndForwardedOwnerAsks(f.t.agentService);
+  await wakeDue(f.t.agentService);
+  await flush();
+  return first.assignment;
+};
+
+const startSecond = async (f: Fixture): Promise<string> => {
+  const service = f.t.agentService;
+  const id = openAssignment(service, f.agent, {
+    openedBy: "owner",
+    said: "Check a receipt",
+    matter: "obs_test_receipt",
+  });
+  await steerRunningTurns(service);
+  await waitForReply(f, 2);
+  return id;
+};
+
+const handOverMatter = async (): Promise<
+  Pick<TestService, "agentService" | "fake"> & {
+    agent: string;
+    assignment: string;
+  }
+> => {
+  const { agentService, dir, fake, assignment } = await holding();
+  const agent = register(agentService, {
+    brief: "Test brief: repairs",
+    folder: dir,
+    runtime: "fake",
+  });
+  advance(HOUR);
+  enable();
+  move(agentService, { agent, steps: [STEP] });
+  await advanceReassignmentsAndRuntimeSwitches(agentService);
+  return { agentService, agent, fake, assignment };
+};
+
+const reply = async (t: TestService): Promise<void> => {
+  const read = readPeopleOnce();
+  advance(BURST * MIN);
+  t.write();
+  await pollMessages(t.agentService, read);
+  advance(THIRD * MIN);
+  await wakeDue(t.agentService);
+};
+
+describe("requested-work-restart", () => {
+  it("the setting keeps the original boundary until switched off", () => {
+    setup();
+    const def = settingDefinitionOf("agentService.requestedWorkSince");
+    if (!def) {
+      throw new Error("missing setting");
+    }
+    const base = { agentService: { runtimes: {} } };
+    const initial = settingsWithOf(base, def, true);
+    advance(HOUR);
+    expect(settingsWithOf(initial, def, true)).toStrictEqual(initial);
+    expect(settingsWithOf(initial, def, false)).toStrictEqual(base);
+  });
+
+  it("holds overdue work, old answers and inferred completions across polls", async () => {
+    const { t } = await restart();
+    await wakeDue(t.agentService);
+    advance(HOUR);
+    await wakeDue(t.agentService);
+    expect(t.fake.said).toHaveLength(1);
+    expect(listeningAssignments(t.agentService.db)).toHaveLength(0);
+  });
+  it("hands just a new revision to the original worker once, in a fresh session", async () => {
+    const f = await restart();
+    await revise(f);
+    const { said } = f.t.fake;
+    expect(said).toHaveLength(2);
+    expect(said[1]?.ref).not.toBe(said[0]?.ref);
+    expect(said[1]?.message).toContain("request_test");
+    expect(said[1]?.message).not.toContain("Test Ana");
+    expect(f.t.eventRow(f.agent, "old")?.handed).toBe(0);
+  });
+  it("resumes only after a new explicit wait, without sweeping old work", async () => {
+    const f = await restart();
+    await revise(f);
+    await waitForReply(f, 1);
+    expect(f.t.fake.said).toHaveLength(2);
+    expect(listeningAssignments(f.t.agentService.db)).toHaveLength(1);
+    advance(HOUR);
+    await wakeDue(f.t.agentService);
+    expect(f.t.fake.said[2]?.ref).toBe(f.t.fake.said[1]?.ref);
+    expect(f.t.fake.said[2]?.message).not.toContain("sweep");
+    expect(f.t.eventRow(f.agent, "old")?.consumed_at).toBeNull();
+  });
+});
+describe("requested-work-restart routing", () => {
+  it("starts a requested matter move once without reviving its old watch", async () => {
+    await withBook([toDo(STEP, "Fix the boiler")], MATTER, async () => {
+      const { agentService, agent, fake, assignment } = await handOverMatter();
+      await wakeDue(agentService);
+      await flush();
+      expect(openTurn(agentService.db, agent)?.assignment_id).toBe(assignment);
+      expect(listeningAssignments(agentService.db)).toHaveLength(0);
+      advance(HOUR);
+      await advanceReassignmentsAndRuntimeSwitches(agentService);
+      expect(phaseOf(agentService).move?.phase).toBe("done");
+      expect(phaseOf(agentService).holder?.id).toBe(agent);
+      expect(fake.said).toHaveLength(2);
+    });
+  });
+  it("deduplicates the new handoff without reusing an older assignment", async () => {
+    const f = await restart();
+    const first = await handOff(f);
+    expect(first).not.toBe(f.assignment);
+    const result = await ask(f);
+    expect(result).toMatchObject({ assignment: first });
+    expect(await ask(f, first)).toStrictEqual(result);
+    expect(openTurn(f.t.agentService.db, f.agent)?.assignment_id).toBe(first);
+    expect(f.t.fake.said[1]?.rules).not.toContain("Test brief");
+    expect(
+      assignmentOf(f.t.agentService.db, f.assignment)?.closed_at
+    ).toBeNull();
+  });
+  it("isolates concurrent subjects and routes a reply to the active wait only", async () => {
+    const f = await restart();
+    const first = await handOff(f);
+    const second = await startSecond(f);
+    expect(openTurn(f.t.agentService.db, f.agent)?.assignment_id).toBe(second);
+    expect(f.t.fake.steered).toHaveLength(0);
+    await waitForReply(f, THIRD);
+    await reply(f.t);
+    expect(openTurn(f.t.agentService.db, f.agent)?.assignment_id).toBe(first);
+    expect(new Set(f.t.fake.said.map((s) => s.ref)).size).toBe(
+      f.t.fake.said.length
+    );
+  });
+});
+const waitOffline = async (f: Fixture, state: string): Promise<number[]> => {
+  const { agentService } = f.t;
+  const source = agentService.sources?.[0];
+  if (!source) {
+    throw new Error("missing fixture source");
+  }
+  agentService.sources = [
+    {
+      ...source,
+      missing(): string | undefined {
+        return state === "missing" ? "offline" : undefined;
+      },
+      incoming(): never {
+        throw new Error("offline");
+      },
+    },
+  ];
+  await waitForReply(f, 1);
+  const reads: number[] = [];
+  agentService.sources = [
+    {
+      ...source,
+      read(since: Date): ReturnType<typeof source.read> {
+        reads.push(since.getTime());
+        return source.read(since);
+      },
+    },
+  ];
+  return reads;
+};
+
+describe("requested-work-restart inbox recovery", () => {
+  it.each(["failed", "missing"])(
+    "recovers the first reply after a %s inbox",
+    async (state) => {
+      const f = await restart();
+      f.t.write();
+      advance(MIN);
+      const start = Date.parse(ahead(0));
+      await revise(f);
+      const reads = await waitOffline(f, state);
+      await reply(f.t);
+      expect(openTurn(f.t.agentService.db, f.agent)?.assignment_id).toBe(
+        f.assignment
+      );
+      expect(reads).toStrictEqual([start]);
+    }
+  );
+});
+describe("requested-work-restart readiness", () => {
+  it("keeps an unpolled reply when a second assignment starts listening", async () => {
+    const f = await restart();
+    await handOff(f);
+    await startSecond(f);
+    const { db } = f.t.agentService;
+    const before = readCursor(db, MESSAGE_RECEIVED);
+    expect(before).not.toBeNull();
+    advance(BURST * MIN);
+    f.t.write();
+    await waitForReply(f, 1);
+    expect(readCursor(db, MESSAGE_RECEIVED)).toBe(before);
+  });
+  it("holds requests until runtime, model and effort agree with settings", async () => {
+    const f = await restart();
+    const profile = agentOf(f.t.agentService.db, f.agent);
+    if (!profile) {
+      throw new Error("missing worker");
+    }
+    setSettings({
+      agentService: {
+        requestedWorkSince: ahead(0),
+        defaultRuntime: "codex",
+        runtimes: { codex: { model: "selected", effort: "medium" } },
+      },
+    });
+    await revise(f);
+    expect(f.t.fake.said).toHaveLength(1);
+    const selected = { ...profile, runtime: "codex" };
+    expect(isRequestedRuntime(selected)).toBe(true);
+    expect(
+      [
+        { ...selected, model: "other" },
+        { ...selected, effort: "low" },
+      ].some(isRequestedRuntime)
+    ).toBe(false);
+  });
+});
+
+describe("requested-work-restart completion", () => {
+  it("lets the worker finish a revision despite older questions and words", async () => {
+    const f = await restart();
+    await revise(f);
+    expect(f.t.eventRow(f.agent, "previous")?.handed).toBe(0);
+    await finishAssignmentViaTool(f.t.agentService, f.agent);
+    expect(
+      assignmentOf(f.t.agentService.db, f.assignment)?.closed_at
+    ).not.toBeNull();
+  });
+  it("lets the worker submit a card while the suspended request stays queued", async () => {
+    const f = await restart();
+    await revise(f);
+    const service = f.t.agentService;
+    const id = await withAgentTools(
+      service,
+      f.agent,
+      SUBMITS_OWNER_REQUEST,
+      {},
+      () => pastFirstRequest(service, on(service, f.agent))
+    );
+    expect(id).toStartWith("dec_");
+    expect(f.t.eventRow(f.agent, "previous")?.consumed_at).toBeNull();
+    expect(f.t.eventRow(f.agent, "prior-reaction")?.handed).toBe(0);
+  });
+  it("still refuses a finish for a new unread question", async () => {
+    const f = await restart();
+    await revise(f);
+    askAssignment(f.t.agentService, f.assignment, "New question");
+    await expect(
+      finishAssignmentViaTool(f.t.agentService, f.agent)
+    ).rejects.toThrow("read_assignment_question");
+  });
+  it("pins a new worker's task only to its original assignment", async () => {
+    const t = setup();
+    enable();
+    const agent = await t.waiting();
+    expect(t.fake.said[0]?.rules).toContain("Test brief");
+    const assignment = asgOf(t.agentService, agent);
+    const destination = await handOff({ t, agent, assignment });
+    expect(destination).not.toBe(assignment);
+    expect(openTurn(t.agentService.db, agent)?.assignment_id).toBe(destination);
+    expect(t.fake.said[1]?.rules).not.toContain("Test brief");
+  });
+});

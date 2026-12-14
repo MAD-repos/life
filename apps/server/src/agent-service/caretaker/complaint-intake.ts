@@ -8,6 +8,7 @@ import {
 import { readLines } from "../../core/file-lines";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { requestedWorkSince } from "../../core/settings";
 import { COMPLAINT_RECEIVED, IMPORT_PAUSED } from "../../events/events";
 import { pausedImportsNow } from "../../host/integrations/paused-imports";
 import { recordComplaints } from "../../memory/ledger/complaint-record";
@@ -15,6 +16,7 @@ import { readLedgerAskById } from "../../memory/ledger/ledger-store";
 import { parseLedgerEntry, readLedger } from "../../memory/ledger/read-ledger";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { locate } from "../../memory/units/quote-check";
+import type { LedgerEntry } from "../../records/ledger-entry";
 import { complaintOf, isComplaint } from "../../records/ledger-entry";
 import {
   caretakerBriefOf,
@@ -68,6 +70,13 @@ export function complaintWordsIn(
 
 /** When he last complained: a complaint's ask, anywhere in the ledger (the newest, read from the end). */
 const readNewestComplaint = () => readLedger().findLast(isComplaint)?.at ?? "";
+const complaintEventOf = (a: LedgerEntry): { ask: string; at?: string } => ({
+  ask: a.id,
+  at:
+    requestedWorkSince() === undefined
+      ? undefined
+      : (a.instruction?.at ?? a.at),
+});
 
 /**
  * Receives his new complaints for the caretaker: each once, in ledger order; what it could not, left for a later tick.
@@ -117,7 +126,7 @@ export async function receiveComplaints(agentService: AgentService) {
       pending.map(({ a }) => ({
         assignment: to?.assignment ?? "",
         eventId: a.id,
-        payload: { ask: a.id },
+        payload: complaintEventOf(a),
       }))
     );
     saveCursor(db, COMPLAINTS_CURSOR, String(from + rows.length));

@@ -16,11 +16,13 @@ import {
   standingAgents,
 } from "../../agent-service-reads/agent-service-read";
 import { holderOfMatter } from "../../agent-service-reads/move-read";
+import { ASSIGNMENT_RESUMED } from "../../agent-service-reads/requested-work";
 import type { AgentRole } from "../../core/agent-role";
 import { clock, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { requestedWorkSince } from "../../core/settings";
 import { asksFor } from "../../host/owner-requests/asks";
 import { selectWorkerOf } from "../../memory/matters/held-matters";
 import {
@@ -36,6 +38,7 @@ import { AgentChange, hasFixedSubject } from "../../records/registered-agent";
 import { stopAndSettleOpenTurn } from "../agent-turns/recover-agent-turns";
 import {
   clearWatchOf,
+  focusMatter,
   openAssignment,
   register,
   tellAssignment,
@@ -47,6 +50,7 @@ import { runtimeFor, startBlockOf } from "../runtimes/runtime-fallback";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   closeOpenAssignment,
+  queue,
   runAgentServiceTransaction,
   saveCursor,
 } from "../store/agent-service-writes";
@@ -143,7 +147,7 @@ export function startOnHisWords(
         open.agent_id === holder &&
         askId &&
         brief &&
-        brief !== open.said
+        (requestedWorkSince() !== undefined || brief !== open.said)
       ) {
         tellAssignment(agentService, open.id, brief, {
           ref: `${START_HELD_REF_PREFIX}${askId}`,
@@ -221,8 +225,12 @@ const writeColumns = ({ db }: AgentService, id: string, c: AgentChange) =>
 
 /** His re-point of agent `id` onto `matter`: the assignment it works on is bound there, its quiet line (the old subject's `doing`) cleared; whether the agent is active. */
 function rePoint(agentService: AgentService, id: string, matter: string) {
-  const assignment = currentAssignmentOf(agentService.db, id)?.id ?? "";
-  writeSubject(agentService, id, assignment, matter);
+  const assignment = currentAssignmentOf(agentService.db, id, true)?.id ?? "";
+  if (requestedWorkSince() === undefined) {
+    writeSubject(agentService, id, assignment, matter);
+  } else {
+    focusMatter(agentService, id, matter);
+  }
   clearQuietLine(agentService.db, assignment);
   return agentOf(agentService.db, id)?.status === "active";
 }
@@ -230,9 +238,8 @@ function rePoint(agentService: AgentService, id: string, matter: string) {
 /** Applies one change (his ask `ask`) in the store; what it touched, or why not. */
 function apply(
   agentService: AgentService,
-  ask: string,
+  ask: ReturnType<typeof asksFor>["asks"][number],
   c: AgentChange,
-  brief: string,
   facts: ChangeFacts
 ): { error: string } | { id: string } {
   const { db } = agentService;
@@ -240,14 +247,27 @@ function apply(
   const refusal = (allowed: string[]) =>
     statusRefusal(agentService, c.agent, allowed);
   /** The agent active again, the assignment it works on due now. */
-  const due = (reason: string, unpark = false) =>
-    resumeAgent(db, id, reason, unpark);
+  const due = (reason: string, shouldUnpark = false): void => {
+    const s = resumeAgent(db, id, reason, shouldUnpark);
+    if (s && requestedWorkSince() !== undefined) {
+      queue(db, ASSIGNMENT_RESUMED, [
+        {
+          assignment: s.id,
+          eventId: ask.id,
+          payload: { action: c.action, at: ask.spoke, subject: s.matter_id },
+        },
+      ]);
+    }
+  };
   let refused: string | null;
   switch (c.action) {
     case "start":
-      return startOnHisWords(agentService, c, brief, { ...facts, askId: ask });
+      return startOnHisWords(agentService, c, ask.quote, {
+        ...facts,
+        askId: ask.id,
+      });
     case "hand_over":
-      return recordReassignmentOrRuntimeSwitch(agentService, ask, c, facts);
+      return recordReassignmentOrRuntimeSwitch(agentService, ask.id, c, facts);
     case "continue_on_mac":
       // Opened, or refused, before this transaction (`prepareAgentChange`).
       return facts.continued ?? { error: "not opened" };
@@ -314,6 +334,11 @@ async function readMatterIdOf() {
   return (refs: readonly string[]) => find(refs)?.id;
 }
 
+const isBeforeRestart = (at: string): boolean => {
+  const since = requestedWorkSince();
+  return since !== undefined && Date.parse(at) < Date.parse(since);
+};
+
 /**
  * What a change does before its transaction (a process, a book): a start on a matter, the agent that takes it
  * (`readTakerOf`); else whether the runtime it names answers; a continue on his Mac, opened there (once: never for an
@@ -323,6 +348,9 @@ async function prepareAgentChange(
   agentService: AgentService,
   ask: ReturnType<typeof asksFor>["asks"][number]
 ): Promise<ChangeFacts> {
+  if (isBeforeRestart(ask.spoke)) {
+    return {};
+  }
   const c = AgentChange.safeParse(ask.agentChange);
   if (
     c.success &&
@@ -363,8 +391,12 @@ function leftMatterOf(agentService: AgentService, change: unknown) {
   if (!(c.success && c.data.action === "re_point" && c.data.agent)) {
     return;
   }
-  const prev = currentAssignmentOf(agentService.db, c.data.agent)?.matter_id;
-  return prev && prev !== c.data.matter ? prev : undefined;
+  const prev = currentAssignmentOf(
+    agentService.db,
+    c.data.agent,
+    true
+  )?.matter_id;
+  return prev !== null && prev !== c.data.matter ? prev : undefined;
 }
 
 /** What the agent service does with one ask: why it is refused (spoken, stale, or the change refused), else the change applied. */
@@ -381,11 +413,14 @@ function applyAsk(
   }
   if (
     parsed.data.action !== "stop" &&
-    clock().getTime() - Date.parse(ask.at) > STALE_AFTER
+    (isBeforeRestart(ask.spoke) ||
+      clock().getTime() - Date.parse(ask.at) > STALE_AFTER)
   ) {
     return {
       agent: parsed.data.agent,
-      error: "asked over 10 minutes before the agent service read it",
+      error: isBeforeRestart(ask.spoke)
+        ? "asked before requests-only mode started"
+        : "asked over 10 minutes before the agent service read it",
     };
   }
   // Its own savepoint: a change that throws leaves nothing half written, only its error row.
@@ -393,7 +428,7 @@ function applyAsk(
     return {
       agent: parsed.data.agent,
       ...runAgentServiceTransaction(agentService.db, () =>
-        apply(agentService, ask.id, parsed.data, ask.quote, facts)
+        apply(agentService, ask, parsed.data, facts)
       ),
     };
   } catch (e) {

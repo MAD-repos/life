@@ -442,7 +442,8 @@ export interface MatterNow
   /** His mark on whether it was worth his time. */
   feedback?: MatterFeedback | null;
   goal: string;
-  /** Since when he holds it (`control` his), from his take. */
+  /** His latest hand-back or current hold, timed by his control event. */
+  handBack?: { at: string; heldSince: string; id: string };
   heldSince?: string;
   id: string;
   impact?: MatterImpact;
@@ -454,7 +455,6 @@ export interface MatterNow
   mergedInto?: string;
   nextLook?: string | null;
   nextStep?: NextStep;
-  /** Its opening's instant. */
   openedAt?: string;
   origin: z.infer<typeof MatterOrigin>;
   policyHash?: string;
