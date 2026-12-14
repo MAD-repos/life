@@ -14,9 +14,10 @@ such as `[photo IMG_2910.HEIC, described by Life: … | text: …]` or `[video c
 step, search and the connector see them. Each file on this Mac is read once, when its message arrives (else at night), into `memory/files.jsonl`: a document's text
 (`textutil`) and a PDF's text layer (`pdftotext`) by code, a photo (`sips`, as JPEG) or a scanned PDF's first 4 pages (`pdftoppm`, one file) by
 the fast model (`prompts/message-file-description.v3.md`), 8 per call, and a voice note (a chat message's audio; mail's and Notes' stay tags, `asChatOrNot`)
-by the voice server's speech pipeline (`POST /voice-notes/transcript`, `sources/voice-server/voice-notes.ts`; Thai turns through Scribe, as the
-pendant's; anything not Ogg Opus made so by `ffmpeg` first), its words kept as its `text`. No model call reads a voice
-note, so it is read offline too; without the voice server set up it stays a tag; the voice server busy, it is asked again after 5 minutes. The event reader hears a page's voice notes
+by the voice server (`POST /voice-notes/transcript`, `sources/voice-server/voice-notes.ts`). Life converts other audio
+formats to Ogg Opus with `ffmpeg` and keeps the transcript as `text`. Voice notes follow the same
+[transcription settings](voice/processing.md#who-transcribes) as pendant recordings. Local transcription works offline.
+Without a voice server the note stays a tag. If the server is busy, Life tries again after 5 minutes. The event reader hears a page's voice notes
 before it matches (`hearVoiceNotes`), so a wait on words wakes on what was said. Video stays a tag. Originals stay in their app (or
 the archive's media copy); Life copies none, and a description outlives its file.
 
