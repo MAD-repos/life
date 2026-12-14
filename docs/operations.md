@@ -98,6 +98,8 @@ records a ref and title once), the archive after its pass, and the app restarts 
 
 [Portable runner](../.github/workflows/portable.yml) checks GNU process discovery and synthetic runner and tree tests on Ubuntu after relevant pushes to main. It cannot authorize a merge. Disable that workflow to stop the trial without affecting releases or local checks.
 
+[Windows Codex proof](../.github/workflows/windows-codex.yml) runs manually on published main. It checks the pinned executable through Windows and Life, probes tool refusals on loopback, then compares a silent installation with the unsigned build. Inspect both results. It uses no repository secrets, signs nothing and publishes nothing.
+
 The pre-push hook rejects direct main pushes touching release or review-protected files, then runs `bun run check`.
 See [the builder guide](builders.md#non-production-changes-owners-ruling-10-dec-2026) for scope. Ordinary
 non-production changes skip the heavy lane and can go directly to main. They run `nonProductionStepsOf`
