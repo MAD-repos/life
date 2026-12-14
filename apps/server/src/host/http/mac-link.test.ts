@@ -176,15 +176,15 @@ test("a proof with a wrong code, or a line that is not an id, answers refused an
   expect(Buffer.from(wrong.answer).toString()).toBe("refused");
   expect(isPairedPhone(id)).toBe(false);
 
-  const notAnID = connectionOf({
+  const notAnId = connectionOf({
     alpn: PAIR_ALPN,
     frames: [
       `${pair(undefined, undefined, "p".repeat(43))}\n${"p".repeat(43)}\n${id}\nnot-a-key`,
     ],
     id,
   });
-  await handleConnection(notAnID.connection, spy().pipeTo);
-  expect(Buffer.from(notAnID.answer).toString()).toBe("refused");
+  await handleConnection(notAnId.connection, spy().pipeTo);
+  expect(Buffer.from(notAnId.answer).toString()).toBe("refused");
   expect(isPairedPhone(id)).toBe(false);
 });
 
@@ -201,7 +201,7 @@ test("a code split across two frames still proves", async () => {
   expect(isPairedPhone(id)).toBe(true);
 });
 
-test("sign-in state that cannot be read closes with no 401 and pipes nothing", async () => {
+test("mac-link-unreadable-state-closes-zero: sign-in state that cannot be read closes with code 0 (no 401) and pipes nothing", async () => {
   const kept = existsSync(SECRETS.oauth) ? readFileSync(SECRETS.oauth) : null;
   const { closed, connection } = connectionOf({ id: phoneId("unreadable") });
   const { piped, pipeTo } = spy();
@@ -216,7 +216,7 @@ test("sign-in state that cannot be read closes with no 401 and pipes nothing", a
       rmSync(SECRETS.oauth);
     }
   }
-  expect(closed).toEqual([]);
+  expect(closed).toEqual([0n]);
   expect(piped).toHaveLength(0);
 });
 

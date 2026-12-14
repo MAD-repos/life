@@ -143,7 +143,7 @@ export interface MacLinkConnection {
 /**
  * One connection, from its handshake: a proof on `life/pair/1` (`pairConnection`), or a phone Life paired, whose every
  * stream is piped. Any other endpoint id is closed with application code 401 and nothing is piped. A gate that cannot
- * read Life's sign-in state throws, and nothing is piped at all.
+ * read Life's sign-in state closes with code 0 (never 401), throws, and pipes nothing.
  */
 export async function handleConnection(
   connection: MacLinkConnection,
@@ -176,7 +176,14 @@ export async function handleConnection(
     }
     return;
   }
-  if (!isPairedPhone(id)) {
+  let isPaired: boolean;
+  try {
+    isPaired = isPairedPhone(id);
+  } catch (error) {
+    connection.close(0n, []);
+    throw error;
+  }
+  if (!isPaired) {
     connection.close(401n, [...Buffer.from("not paired")]);
     return;
   }

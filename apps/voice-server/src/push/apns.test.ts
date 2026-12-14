@@ -1,4 +1,12 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  test,
+} from "bun:test";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import type { ServerHttp2Stream } from "node:http2";
 import { createServer } from "node:http2";
@@ -581,4 +589,38 @@ test("http2Post reuses one HTTP/2 session across pushes and reconnects after ses
     lastSession?.close();
     server.close();
   }
+});
+
+const extractKindEntry = (row: unknown): [string, unknown][] => {
+  if (!(row instanceof Object && "name" in row && "fields" in row)) {
+    return [];
+  }
+  const { fields, name } = row;
+  return fields instanceof Object && "kind" in fields
+    ? [[String(name), fields.kind]]
+    : [];
+};
+
+const readLoggedKinds = async (
+  pusherFn: Pusher
+): Promise<Map<string, unknown>> => {
+  const res = await appWith(pusherFn).request(
+    "/events?since=2020-01-01T00:00:00Z",
+    { headers: { Authorization: `Bearer ${OWNER_TOKEN}` } }
+  );
+  const raw: unknown = await res.json();
+  return new Map(Array.isArray(raw) ? raw.flatMap(extractKindEntry) : []);
+};
+
+describe("apns push kind logging", () => {
+  it("apns-events-record-push-kind: skipped and failed events include push.kind", async () => {
+    const failing: Pusher = () => Promise.reject(new Error("apns down"));
+    await phoneNotice(env.db, failing)({ kind: "voice.ready" });
+    storePushToken(env.db, PUSH_TOKEN);
+    await phoneNotice(env.db, failing)({ kind: "voice.waiting" });
+    const kinds = await readLoggedKinds(failing);
+    expect([kinds.get("apns.skipped"), kinds.get("apns.failed")]).toStrictEqual(
+      ["voice.ready", "voice.waiting"]
+    );
+  });
 });

@@ -9,6 +9,8 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { clock, DAY } from "../../core/clock";
 import { digest } from "../../core/hash";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { SECRET_DIRS, writePrivate } from "../../core/secret";
 import type { Settings } from "../../core/settings";
 import { isConnectorOn, setSettings } from "../../core/settings";
@@ -156,13 +158,28 @@ export async function proofRequest() {
   };
 }
 
+const isProofRefusalOf = (error: string): boolean =>
+  error.startsWith("challenge") || error.startsWith("attestation");
+
+const isSameProof = (a: Proof | undefined, b: Proof | undefined): boolean =>
+  a !== undefined &&
+  b !== undefined &&
+  a.attestation === b.attestation &&
+  a.challenge === b.challenge &&
+  a.keyId === b.keyId;
+
 /** The phone's proof, kept, then the sign-up tried. */
 async function receiveProof(proof: Proof) {
+  const current = readWebAddressState();
+  const randomPick = current.pick
+    ? {}
+    : { isRandomPick: true, pick: randomNameOf() };
   // The first proof's time: a phone sending a fresh one on each open never holds the fallback off.
   writeState({
-    ...readWebAddressState(),
+    ...current,
+    ...randomPick,
     proof,
-    proofAt: readWebAddressState().proofAt ?? clock().toISOString(),
+    proofAt: current.proofAt ?? clock().toISOString(),
   });
   return readWebAddressState().isPicked
     ? await signUp()
@@ -248,34 +265,47 @@ function signUp(onStage: OnStage = () => undefined) {
   return signing;
 }
 
+const applySignupRefusal = (
+  error: string,
+  sentProof: Proof
+): Record<string, string> => {
+  const current = readWebAddressState();
+  const shouldDropProof =
+    isProofRefusalOf(error) && isSameProof(current.proof, sentProof);
+  const shouldReplaceRandom =
+    current.isRandomPick === true && error === "name not free";
+  writeState({
+    ...current,
+    ...(shouldReplaceRandom
+      ? { isRandomPick: true, pick: randomNameOf() }
+      : {}),
+    ...(shouldDropProof ? { proof: undefined, proofAt: undefined } : {}),
+    refused: error,
+  });
+  return { refused: error };
+};
+
 async function signUpOnce(onStage: OnStage): Promise<Record<string, string>> {
   const state = readWebAddressState();
   if (!state.proof) {
     return { waiting: "the phone's proof" };
   }
+  const sentProof = state.proof;
   const answer = await askRelay({
     accountUri: await accountUriOf(state),
     op: "signup",
-    ...state.proof,
+    ...sentProof,
     name: nameToAsk(),
   });
   if (typeof answer.address !== "string") {
-    // A random name the relay refuses (a blocked word in it) is dropped, so the next proof asks for a new one.
-    const { isRandomPick } = readWebAddressState();
-    writeState({
-      ...readWebAddressState(),
-      ...(isRandomPick ? { isRandomPick: undefined, pick: undefined } : {}),
-      proof: undefined,
-      proofAt: undefined,
-      refused: String(answer.error ?? "refused"),
-    });
-    return { refused: String(answer.error ?? "refused") };
+    return applySignupRefusal(String(answer.error ?? "refused"), sentProof);
   }
+  const current = readWebAddressState();
+  const shouldDropProof = isSameProof(current.proof, sentProof);
   writeState({
-    ...readWebAddressState(),
+    ...current,
     address: answer.address,
-    proof: undefined,
-    proofAt: undefined,
+    ...(shouldDropProof ? { proof: undefined, proofAt: undefined } : {}),
     refused: undefined,
   });
   onStage("name");
@@ -499,36 +529,88 @@ let watchedAt = 0;
  * Every hour: a proof whose pick never came signs up with the random name; a certificate when there is none yet or it
  * is due; once a day, the transparency watch.
  */
-async function hourly() {
+const renewIfDue = async (address: string): Promise<unknown> => {
+  try {
+    if (
+      existsSync(CERT) &&
+      !certificateStateOf(
+        acmeCrypto.readCertificateInfo(readFileSync(CERT, "utf8"))
+      ).isDue
+    ) {
+      return undefined;
+    }
+    await renew();
+    takeAsOrigin(`https://${address}`);
+    return undefined;
+  } catch (error) {
+    return error;
+  }
+};
+
+const signUpIfDue = async (): Promise<unknown> => {
+  if (!isSignUpDueOf(readWebAddressState())) {
+    return undefined;
+  }
+  try {
+    await signUp();
+    return undefined;
+  } catch (error) {
+    return error;
+  }
+};
+
+const watchTransparencyIfDue = async (priorFailure: unknown): Promise<void> => {
+  if (clock().getTime() - watchedAt < DAY) {
+    return;
+  }
+  watchedAt = clock().getTime();
+  try {
+    await watchTransparency();
+  } catch (error) {
+    if (priorFailure === undefined) {
+      throw error;
+    }
+    log("run.error", {
+      ...errorOf(error),
+      step: "web-address.transparency",
+    });
+  }
+};
+
+export async function hourly() {
+  const initial = readWebAddressState();
+  if (!(initial.address || initial.pick)) {
+    nameToAsk();
+  }
   if (isPickOverdueOf(readWebAddressState())) {
     nameToAsk();
     writeState({ ...readWebAddressState(), isPicked: true });
   }
-  if (isSignUpDueOf(readWebAddressState())) {
-    await signUp();
-  }
+  let failure = await signUpIfDue();
   const { address } = readWebAddressState();
-  if (!address) {
-    return;
+  if (address) {
+    failure ??= await renewIfDue(address);
+    await watchTransparencyIfDue(failure);
   }
-  if (
-    !existsSync(CERT) ||
-    certificateStateOf(
-      acmeCrypto.readCertificateInfo(readFileSync(CERT, "utf8"))
-    ).isDue
-  ) {
-    await renew();
-    takeAsOrigin(`https://${address}`);
-  }
-  if (clock().getTime() - watchedAt >= DAY) {
-    watchedAt = clock().getTime();
-    await watchTransparency();
+  if (failure !== undefined) {
+    throw failure;
   }
 }
 
 let served: ((tls: { cert: string; key: string }) => void) | undefined;
 
 const TLS_PORT_FAILED = "the TLS port: ";
+
+const recordTlsPortFailureSafely = (message: string): void => {
+  try {
+    writeState({
+      ...readWebAddressState(),
+      renewFailed: `${TLS_PORT_FAILED}${message}`,
+    });
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "web-address.state" });
+  }
+};
 
 /** Listens with the certificate; a port taken or a broken key is logged and kept for the status, never the gateway's end. */
 function serveSafely() {
@@ -538,13 +620,9 @@ function serveSafely() {
       writeState({ ...readWebAddressState(), renewFailed: undefined });
     }
   } catch (e) {
-    writeState({
-      ...readWebAddressState(),
-      renewFailed: `${TLS_PORT_FAILED}${(e as Error).message}`,
-    });
-    console.error(
-      `Life: the web address's TLS port is off: ${(e as Error).message}`
-    );
+    const { message } = e as Error;
+    recordTlsPortFailureSafely(message);
+    console.error(`Life: the web address's TLS port is off: ${message}`);
   }
 }
 
@@ -564,10 +642,12 @@ export function startWebAddress(
       console.error(`Life: the web address's check failed: ${e.message}`)
     );
   tick();
-  setInterval(tick, HOUR_MS).unref();
+  const timer = setInterval(tick, HOUR_MS);
+  timer.unref();
+  return timer;
 }
 
-/** What `bun life web-address status` prints. */
+/** What `bun life web-address status` prints (pure read: never writes state). */
 export function webAddressStatus() {
   const state = readWebAddressState();
   const info = existsSync(CERT)
@@ -579,8 +659,8 @@ export function webAddressStatus() {
     expires: info?.notAfter.toISOString() ?? null,
     isEnding: info ? certificateStateOf(info).isEnding : false,
     isPicked: state.isPicked ?? false,
-    /** The name the sign-up asks for: his pick, else the random one setup shows. */
-    name: state.address ? null : `${nameToAsk()}.hostedbyme.app`,
+    /** The name the sign-up asks for: his pick, else the random one created at startup, proof, or pick. */
+    name: state.address || !state.pick ? null : `${state.pick}.hostedbyme.app`,
     proof: state.proof ? "waiting" : null,
     refused: state.refused ?? null,
     renewFailed: state.renewFailed ?? null,

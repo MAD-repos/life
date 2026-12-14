@@ -13,16 +13,20 @@ import type { Verify } from "./auth";
 import { admittedPort } from "./auth";
 import { createStatusReads, setupLines } from "./status-reads";
 import {
+  answerSetupAsk,
   certificateRetryMsOf,
   certificateStateOf,
+  hourly,
   isPickOverdueOf,
   isSignUpDueOf,
   originToWriteOf,
   publicKeyShaOf,
   randomNameOf,
   readWebAddressState,
+  startWebAddress,
   strangersOf,
   webAddressRoutes,
+  webAddressStatus,
 } from "./web-address";
 
 const DAY = 86_400_000;
@@ -300,6 +304,339 @@ describe("web-address-setup-wire", () => {
         )
       ).toStrictEqual([1, 1, 1, 1]);
     } finally {
+      await restoreAddress(saved);
+    }
+  });
+});
+
+const SAMPLE_PROOF = {
+  attestation: "att-1",
+  challenge: "chg-1",
+  keyId: "key-1",
+};
+const NEWER_PROOF = {
+  attestation: "att-2",
+  challenge: "chg-2",
+  keyId: "key-2",
+};
+const PROOF_TIME = "2026-12-09T10:00:00Z";
+const ACCOUNT_URI = "https://example.invalid/account";
+const SHA_HEX_LEN = 64;
+const EXPECTED_REFUSAL_CALLS = 3;
+const STRANGER_KEY = "0".repeat(SHA_HEX_LEN);
+const STRANGER_BODY = `[{"id":"ct-99","not_before":"2026-12-09T10:00:00Z","pubkey_sha256":"${STRANGER_KEY}"}]`;
+
+const seedRefusalState = (
+  extra: Record<string, unknown> = {}
+): ReturnType<typeof readWebAddressState> => {
+  const saved = readWebAddressState();
+  writePrivate(
+    statePath,
+    JSON.stringify({
+      accountUri: ACCOUNT_URI,
+      isRandomPick: true,
+      pick: "k7p2m9x4qa",
+      proof: SAMPLE_PROOF,
+      proofAt: PROOF_TIME,
+      ...extra,
+    })
+  );
+  return saved;
+};
+
+const writeNewerProofDuringSignup = (): void => {
+  writePrivate(
+    statePath,
+    JSON.stringify({
+      ...readWebAddressState(),
+      proof: NEWER_PROOF,
+      proofAt: PROOF_TIME,
+    })
+  );
+};
+
+const pickAndRead = async (): Promise<
+  ReturnType<typeof readWebAddressState>
+> => {
+  await answerSetupAsk({ op: "pick" });
+  return readWebAddressState();
+};
+
+describe("web-address-refusal-regressions", () => {
+  it("web-address-refusal-retains-proof-and-name: keeps proof on non-proof refusals and rotates random pick only on name not free", async () => {
+    const mod = await import("./web-address");
+    using relay = spyOn(mod, "askRelay")
+      .mockResolvedValueOnce({ error: "signups paused" })
+      .mockResolvedValueOnce({ error: "name not free" })
+      .mockResolvedValueOnce({ error: "challenge unknown or expired" });
+    const saved = seedRefusalState();
+    try {
+      const [afterPaused, afterTaken, afterExpired] = [
+        await pickAndRead(),
+        await pickAndRead(),
+        await pickAndRead(),
+      ];
+      expect([
+        relay.mock.calls.length,
+        afterPaused.proof?.challenge,
+        afterPaused.pick,
+        afterTaken.proof?.challenge,
+        afterTaken.pick !== "k7p2m9x4qa" && afterTaken.isRandomPick === true,
+        afterExpired.proof,
+      ]).toStrictEqual([
+        EXPECTED_REFUSAL_CALLS,
+        "chg-1",
+        "k7p2m9x4qa",
+        "chg-1",
+        true,
+        undefined,
+      ]);
+    } finally {
+      await restoreAddress(saved);
+    }
+  });
+
+  it("keeps a newer proof arriving mid-flight during refusal", async () => {
+    const mod = await import("./web-address");
+    using relay = spyOn(mod, "askRelay").mockImplementation(async () => {
+      writeNewerProofDuringSignup();
+      return await Promise.resolve({ error: "attestation refused: bad" });
+    });
+    const saved = seedRefusalState();
+    try {
+      const after = await pickAndRead();
+      expect([relay.mock.calls.length, after.proof]).toStrictEqual([
+        1,
+        NEWER_PROOF,
+      ]);
+    } finally {
+      await restoreAddress(saved);
+    }
+  });
+});
+
+describe("web-address-status-and-hourly-regressions", () => {
+  it("keeps a newer proof arriving mid-flight during success", async () => {
+    const mod = await import("./web-address");
+    using relay = spyOn(mod, "askRelay").mockImplementation(async () => {
+      writeNewerProofDuringSignup();
+      return await Promise.resolve({
+        address: `${name}.hostedbyme.app`,
+        name,
+      });
+    });
+    using origin = spyOn(
+      await import("../../core/settings"),
+      "setSettings"
+    ).mockImplementation(() => undefined);
+    using cert = spyOn(Client.prototype, "auto").mockResolvedValue("test cert");
+    using fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response()
+    );
+    const saved = seedRefusalState();
+    try {
+      const after = await pickAndRead();
+      expect([
+        relay.mock.calls.length,
+        origin.mock.calls.length,
+        cert.mock.calls.length,
+        fetchSpy.mock.calls.length,
+        after.proof,
+      ]).toStrictEqual([1, 1, 1, 1, NEWER_PROOF]);
+    } finally {
+      await restoreAddress(saved);
+    }
+  });
+
+  it("web-address-status-read-only: GET webAddressStatus never writes state.json", async () => {
+    const saved = readWebAddressState();
+    try {
+      await rm(statePath, { force: true });
+      const status = webAddressStatus();
+      expect([
+        typeof status.name === "string",
+        await Bun.file(statePath).exists(),
+      ]).toStrictEqual([false, false]);
+    } finally {
+      await restoreAddress(saved);
+    }
+  });
+});
+
+const FIRST_WATCH_TIME = new Date("2026-12-18T10:00:00Z");
+
+describe("web-address-hourly-regressions", () => {
+  it("web-address-hourly-runs-cert-spotter-on-renew-error: runs Cert Spotter even when renewal fails", async () => {
+    using now = spyOn(clockModule, "clock").mockReturnValue(FIRST_WATCH_TIME);
+    using cert = spyOn(Client.prototype, "auto").mockRejectedValue(
+      new Error("acme down")
+    );
+    using fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(STRANGER_BODY, {
+        headers: { "content-type": "application/json" },
+      })
+    );
+    const saved = readWebAddressState();
+    try {
+      writePrivate(
+        statePath,
+        JSON.stringify({
+          accountUri: ACCOUNT_URI,
+          address: `${name}.hostedbyme.app`,
+        })
+      );
+      await expect(hourly()).rejects.toThrow("acme down");
+      expect([
+        now.mock.calls.length > 0,
+        cert.mock.calls.length,
+        fetchSpy.mock.calls.length,
+        readWebAddressState().strangers,
+      ]).toStrictEqual([true, 1, 1, ["ct-99"]]);
+    } finally {
+      await restoreAddress(saved);
+    }
+  });
+});
+
+const NEXT_WATCH_TIME = new Date("2026-12-20T10:00:00Z");
+
+describe("web-address-signup-and-startup-regressions", () => {
+  it("runs Cert Spotter when hourly signup persists an address before initial renewal fails", async () => {
+    const mod = await import("./web-address");
+    using now = spyOn(clockModule, "clock").mockReturnValue(NEXT_WATCH_TIME);
+    using relay = spyOn(mod, "askRelay").mockResolvedValue({
+      address: `${name}.hostedbyme.app`,
+      name,
+    });
+    using cert = spyOn(Client.prototype, "auto").mockRejectedValue(
+      new Error("first cert failed")
+    );
+    using fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(STRANGER_BODY, {
+        headers: { "content-type": "application/json" },
+      })
+    );
+    const saved = seedRefusalState({ isPicked: true });
+    try {
+      await expect(hourly()).rejects.toThrow("first cert failed");
+      expect([
+        now.mock.calls.length > 0,
+        relay.mock.calls.length,
+        cert.mock.calls.length,
+        fetchSpy.mock.calls.length,
+        readWebAddressState().strangers,
+      ]).toStrictEqual([true, 1, 1, 1, ["ct-99"]]);
+    } finally {
+      await restoreAddress(saved);
+    }
+  });
+
+  it("startWebAddress does not throw synchronously when state.json is malformed and still installs the hourly timer", async () => {
+    const saved = readWebAddressState();
+    using errSpy = spyOn(console, "error").mockImplementation(() => undefined);
+    let timer: ReturnType<typeof startWebAddress> | undefined;
+    try {
+      writePrivate(statePath, "{ broken json");
+      timer = startWebAddress(() => undefined);
+      await Promise.resolve();
+      expect([timer !== undefined, errSpy.mock.calls.length > 0]).toStrictEqual(
+        [true, true]
+      );
+    } finally {
+      clearInterval(timer);
+      await restoreAddress(saved);
+    }
+  });
+});
+
+const SIMULTANEOUS_WATCH_TIME = new Date("2026-12-22T10:00:00Z");
+const CORRUPT_CERT_WATCH_TIME = new Date("2026-12-24T10:00:00Z");
+const certPath = join(dir, "cert.pem");
+
+describe("web-address-simultaneous-failure-regressions", () => {
+  it("preserves the original renewal error and logs the secondary Cert Spotter failure when both reject", async () => {
+    using now = spyOn(clockModule, "clock").mockReturnValue(
+      SIMULTANEOUS_WATCH_TIME
+    );
+    using cert = spyOn(Client.prototype, "auto").mockRejectedValue(
+      new Error("renew primary error")
+    );
+    using fetchSpy = spyOn(globalThis, "fetch").mockRejectedValue(
+      new Error("cert spotter offline")
+    );
+    using logSpy = spyOn(await import("../../core/log"), "log");
+    const saved = readWebAddressState();
+    try {
+      writePrivate(
+        statePath,
+        JSON.stringify({
+          accountUri: ACCOUNT_URI,
+          address: `${name}.hostedbyme.app`,
+        })
+      );
+      await expect(hourly()).rejects.toThrow("renew primary error");
+      expect([
+        now.mock.calls.length > 0,
+        cert.mock.calls.length,
+        fetchSpy.mock.calls.length,
+        logSpy.mock.calls.some(
+          ([event, fields]) =>
+            event === "run.error" &&
+            fields?.step === "web-address.transparency" &&
+            String(fields?.error).includes("cert spotter offline")
+        ),
+      ]).toStrictEqual([true, 1, 1, true]);
+    } finally {
+      await restoreAddress(saved);
+    }
+  });
+});
+
+describe("web-address-corrupt-cert-and-startup-regressions", () => {
+  it("runs Cert Spotter and propagates the PEM error when cert.pem is malformed", async () => {
+    using now = spyOn(clockModule, "clock").mockReturnValue(
+      CORRUPT_CERT_WATCH_TIME
+    );
+    using fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(STRANGER_BODY, {
+        headers: { "content-type": "application/json" },
+      })
+    );
+    const saved = readWebAddressState();
+    try {
+      writePrivate(
+        statePath,
+        JSON.stringify({
+          accountUri: ACCOUNT_URI,
+          address: `${name}.hostedbyme.app`,
+        })
+      );
+      writePrivate(certPath, "not a pem certificate");
+      await expect(hourly()).rejects.toThrow();
+      expect([
+        now.mock.calls.length > 0,
+        fetchSpy.mock.calls.length,
+        readWebAddressState().strangers,
+      ]).toStrictEqual([true, 1, ["ct-99"]]);
+    } finally {
+      await restoreAddress(saved);
+    }
+  });
+
+  it("startWebAddress does not throw synchronously when cert.pem exists and state.json is malformed", async () => {
+    const saved = readWebAddressState();
+    using errSpy = spyOn(console, "error").mockImplementation(() => undefined);
+    writePrivate(statePath, "{ broken json");
+    writePrivate(certPath, "not a pem certificate");
+    const timer = startWebAddress(() => undefined);
+    try {
+      await Promise.resolve();
+      expect([Boolean(timer), errSpy.mock.calls.length > 0]).toStrictEqual([
+        true,
+        true,
+      ]);
+    } finally {
+      clearInterval(timer);
       await restoreAddress(saved);
     }
   });
