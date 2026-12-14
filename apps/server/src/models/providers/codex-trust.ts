@@ -358,11 +358,11 @@ const publishStagedFile = async (
   finalPath: string,
   platform: NodeJS.Platform
 ): Promise<void> => {
-  await mkdir(finalDir, { mode: PRIVATE_DIR_MODE, recursive: true });
   if (platform === "win32") {
     await publishWindowsStage(tmpPath, finalDir, finalPath);
     return;
   }
+  await mkdir(finalDir, { mode: PRIVATE_DIR_MODE, recursive: true });
   if (await isPathAccessible(finalPath)) {
     await chmod(finalPath, PRIVATE_DIR_MODE);
     await rm(finalPath, { force: true });

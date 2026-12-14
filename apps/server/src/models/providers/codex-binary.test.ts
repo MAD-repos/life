@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   access,
   chmod,
+  link,
   mkdir,
   mkdtemp,
   readFile,
@@ -406,31 +407,63 @@ describe("codex-binary Windows discovery", (): void => {
   });
 });
 
+const stageFixture = (
+  root: string
+): {
+  checks: string[][];
+  dir: string;
+  exe: string;
+  publish: (
+    text: string,
+    inspect?: (...paths: string[]) => Promise<void>
+  ) => Promise<number>;
+} => {
+  const dir = join(root, "digest");
+  const exe = join(dir, "codex.exe");
+  const checks: string[][] = [];
+  const check = (...paths: string[]): Promise<void> => {
+    checks.push(paths);
+    return Promise.resolve();
+  };
+  const publish = async (text: string, inspect = check): Promise<number> => {
+    const tmp = join(await mkdtemp(join(root, ".tmp-")), "codex.exe");
+    await writeFile(tmp, text);
+    await publishWindowsStage(tmp, dir, exe, inspect);
+    return (await stat(exe)).ino;
+  };
+  return { checks, dir, exe, publish };
+};
+
 describe("codex-stage-reuse", () => {
   it("cold publication preserves the original executable and rechecks access", async () => {
     await withTempDir("life-cold-stage-", async (root) => {
-      const dir = join(root, "digest");
-      await mkdir(dir);
-      const exe = join(dir, "codex.exe");
-      const tmp = join(root, "new.exe");
-      const checks: string[][] = [];
-      const check = (...paths: string[]): Promise<void> => {
-        checks.push(paths);
-        return Promise.resolve();
-      };
-      const publish = async (text: string): Promise<number> => {
-        await writeFile(tmp, text);
-        await publishWindowsStage(tmp, dir, exe, check);
-        return (await stat(exe)).ino;
-      };
+      const { checks, dir, exe, publish } = stageFixture(root);
       expect(await publish("original")).toBe(await publish("changed"));
       expect(await readFile(exe, "utf8")).toBe("original");
-      expect(checks).toStrictEqual([
-        [root, dir, tmp],
+      expect(checks.filter((paths) => paths.includes(exe))).toStrictEqual([
         [root, dir, exe],
-        [root, dir, tmp],
         [root, dir, exe],
       ]);
+    });
+  });
+
+  it("recovers after interruption immediately after publication without accepting unrelated links", async () => {
+    await withTempDir("life-stage-recovery-", async (root) => {
+      const { exe, publish } = stageFixture(root);
+      const interrupt = (...paths: string[]): Promise<void> =>
+        paths.includes(exe)
+          ? Promise.reject(new Error("interrupted after rename"))
+          : Promise.resolve();
+      await expect(publish("original", interrupt)).rejects.toThrow(
+        "interrupted after rename"
+      );
+      const original = await stat(exe);
+      expect(original.nlink).toBe(1);
+      expect(await publish("original")).toBe(original.ino);
+      await link(exe, join(root, "another.exe"));
+      await expect(publish("original")).rejects.toThrow(
+        "Unexpected staged executable link"
+      );
     });
   });
 });

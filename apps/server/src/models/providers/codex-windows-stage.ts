@@ -1,4 +1,4 @@
-import { link, lstat, rm } from "node:fs/promises";
+import { lstat, rename } from "node:fs/promises";
 import { dirname } from "node:path";
 import { exec } from "../../core/proc";
 
@@ -121,14 +121,14 @@ const publishWindowsStage = async (
   finalPath: string,
   check = requirePrivateStage
 ): Promise<void> => {
-  await check(dirname(finalDir), finalDir, tmpPath);
+  const tmpDir = dirname(tmpPath);
+  await check(dirname(finalDir), tmpDir, tmpPath);
+  // Both folders are siblings. A rename publishes one complete directory or leaves the winner intact.
   try {
-    await link(tmpPath, finalPath);
-    await rm(tmpPath);
+    await rename(tmpDir, finalDir);
   } catch (error) {
-    if (
-      !(error instanceof Error && "code" in error && error.code === "EEXIST")
-    ) {
+    // Windows may report access denied rather than EEXIST for an occupied directory.
+    if (!(await lstat(finalDir)).isDirectory()) {
       throw error;
     }
   }
