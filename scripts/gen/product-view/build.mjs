@@ -1,0 +1,185 @@
+// Run from Life's root. Only the self-contained preview is kept.
+import { execFile } from "node:child_process";
+import {
+  cp,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { stderr, stdout } from "node:process";
+import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
+import { sha256Hasher } from "../../../apps/server/src/core/hash.ts";
+import { data, files, journeys } from "../product-journeys.mjs";
+import { architecture } from "./architecture.mjs";
+import behaviors from "./behaviors.json" with { type: "json" };
+import catalog from "./catalog.json" with { type: "json" };
+import promise from "./promise.json" with { type: "json" };
+
+const read = (path) => readFile(path, "utf8");
+const asset = (name) => read(new URL(name, import.meta.url));
+const version = "0.11.0";
+const candidates = [
+  join(Bun.env.CODEX_HOME || join(homedir(), ".codex"), "plugins/cache/life"),
+  join(
+    Bun.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"),
+    "plugins/cache/floorplan"
+  ),
+].map((dir) => join(dir, "floorplan", version, "skills/floorplan"));
+
+// Hash sorted relative paths, NUL and bytes. Both clients ship the same upstream skill.
+const checksum = (await asset("floorplan.sha256")).trim();
+const skillFile = async (dir, name) => {
+  const path = join(dir, name);
+  const stat = await lstat(path);
+  if (stat.isSymbolicLink()) {
+    throw new Error("Unexpected symlink in Floorplan skill");
+  }
+  return stat.isFile() ? await readFile(path) : undefined;
+};
+const isVerified = async (dir) => {
+  const names = await readdir(dir, { recursive: true }).catch((error) => {
+    if (error.code === "ENOENT") {
+      return [];
+    }
+    throw error;
+  });
+  const hash = sha256Hasher();
+  const bytes = await Promise.all(
+    names.sort().map((name) => skillFile(dir, name))
+  );
+  for (const [i, content] of bytes.entries()) {
+    if (content) {
+      hash.update(`${names[i]}\0`).update(content);
+    }
+  }
+  return hash.digest("hex") === checksum;
+};
+const verified = await Promise.all(candidates.map(isVerified));
+const source = candidates.find((_, index) => verified[index]);
+if (source === undefined) {
+  throw new Error(
+    `Install official Floorplan ${version} for Life. No verified copy found.`
+  );
+}
+const unplaced = new Set(Object.keys(journeys));
+const groups = catalog.areas.flatMap((area) => area.groups);
+const ids = new Set(behaviors.map((item) => item.id));
+for (const group of groups) {
+  if (group.related?.some((id) => !ids.has(id))) {
+    throw new Error(`Unknown related behavior in ${group.id}`);
+  }
+  for (const key of group.journeys) {
+    if (!unplaced.delete(key)) {
+      throw new Error(`Duplicate or unknown journey ${key}`);
+    }
+  }
+}
+const references = new Set(files);
+if (ids.size !== behaviors.length) {
+  throw new Error("Duplicate behavior ID");
+}
+for (const item of behaviors) {
+  if (
+    !(
+      groups.some((group) => group.id === item.group) && item.sources.length > 0
+    ) ||
+    item.related.some((id) => !ids.has(id))
+  ) {
+    throw new Error(`Invalid product references for ${item.id}`);
+  }
+}
+for (const step of [...promise.steps, ...behaviors]) {
+  for (const key of step.journeys) {
+    if (!journeys[key]) {
+      throw new Error(`Unknown journey ${key}`);
+    }
+  }
+  for (const path of [...step.sources, ...step.tests]) {
+    references.add(path);
+  }
+}
+
+await mkdir(".journeys", { recursive: true });
+const stage = await mkdtemp(".journeys/product-");
+const output = join(stage, "map");
+const skill = join(stage, "skill");
+const run = async (command, ...args) => {
+  const { stdout: result } = await promisify(execFile)("node", [
+    join(skill, "scripts", `${command}.mjs`),
+    ".",
+    "--unattended",
+    "--json",
+    ...args,
+  ]);
+  const parsed = JSON.parse(result);
+  if (!parsed.ok) {
+    throw new Error(parsed.report || command);
+  }
+  const warnings = parsed.warnings ?? [];
+  for (const warning of warnings) {
+    stderr.write(`${warning}\n`);
+  }
+};
+try {
+  await cp(source, skill, { recursive: true });
+  if (!(await isVerified(skill))) {
+    throw new Error("Floorplan changed during staging");
+  }
+  const { scriptJson } = await import(
+    pathToFileURL(join(skill, "assets/page-safety.mjs"))
+  );
+  const ui = await asset("view.js");
+  const payload = scriptJson({
+    ...catalog,
+    behaviors,
+    journeys,
+    unplaced: [...unplaced],
+    promise,
+  });
+  const code = ui.replace('"LIFE_PRODUCT_DATA"', () => payload);
+  if (code === ui) {
+    throw new Error("Missing product view data slot");
+  }
+  await writeFile(join(skill, "assets/ui/01-life.js"), code);
+  await run("scan", "--out", join(output, ".cache/scan.json"));
+  await writeFile(
+    join(output, "architecture.json"),
+    JSON.stringify(architecture(catalog.areas, promise.steps))
+  );
+  await mkdir(join(output, "descriptions"));
+  await writeFile(
+    join(output, "descriptions/promise.json"),
+    JSON.stringify({ files: promise.files })
+  );
+  await run("build", "--out", output);
+  const graph = JSON.parse(await read(join(output, "graph.json")));
+  const paths = new Set(graph.files.map((file) => file.p));
+  const missing = [...references.difference(paths)];
+  const index = join(output, "index.html");
+  if (
+    !(await read(index)).includes("life-product") ||
+    graph.schema !== "floorplan/graph@1"
+  ) {
+    throw new Error("Incompatible viewer");
+  }
+  const target = ".journeys/life-floorplan.html";
+  await rename(index, target);
+  stdout.write(
+    `${target} · ${paths.size} files · ${behaviors.length} behaviors · ${Object.keys(journeys).length} journeys · ${references.size - missing.length} linked files · ${data.length} domains\n`
+  );
+  if (missing.length > 0 || unplaced.size > 0) {
+    stderr.write(
+      `Unmapped files: ${missing.join(", ")}. Unplaced journeys: ${[...unplaced].join(", ")}\n`
+    );
+  }
+} finally {
+  await rm(stage, { recursive: true, force: true });
+}
