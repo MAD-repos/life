@@ -48,6 +48,22 @@ jobs:
             console.log(report.detail);
             if (!report.ok) throw new Error("Codex failed isolation");
           '
+      - name: Reject an invalid file and a different signed publisher
+        if: "!cancelled() && steps.dependencies.outcome == 'success'"
+        shell: bash
+        run: |
+          bun -e '
+            import { resolve } from "node:path";
+            import { verifyOsPublisherSignature } from "./apps/server/src/models/providers/codex-trust";
+            const invalid = resolve(process.env.RUNNER_TEMP, "invalid.exe");
+            await Bun.write(invalid, "unsigned fixture");
+            const other = resolve(process.env.SystemRoot ?? process.env.SYSTEMROOT ?? process.env.WINDIR, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+            for (const [file, expected] of [[invalid, "exited 3 during signature"], [other, "exited 5 during name"]]) {
+              const result = await verifyOsPublisherSignature(file);
+              if (result.ok || !result.detail?.includes(expected)) throw new Error(result.detail ?? "Unexpected trust");
+              console.log(result.detail);
+            }
+          '
       # Build and install even when the independent Codex checks above fail.
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.0.0
         id: dotnet

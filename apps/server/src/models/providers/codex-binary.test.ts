@@ -568,7 +568,7 @@ describe("codex-binary Windows Authenticode verifier path", (): void => {
     const okRes: { code: number; stderr: string; stdout: string } = {
       code: 0,
       stderr: "",
-      stdout: "",
+      stdout: "verified\r\n",
     };
     const runExec = (
       cmd: string[],
@@ -598,6 +598,54 @@ describe("codex-binary Windows Authenticode verifier path", (): void => {
       winPsExpected("D:\\Windows"),
       winPsExpected("C:\\Windows"),
     ]);
+  });
+});
+
+const windowsProof = (
+  stdout: string,
+  code = 0,
+  isTimedOut = false
+): Promise<SignatureVerifyResult> =>
+  verifyOsPublisherSignature("C:\\staged\\codex.exe", "win32", {
+    runExec: () =>
+      Promise.resolve({ code, stderr: "chain", stdout, timedOut: isTimedOut }),
+  });
+
+describe("codex-windows-trust: Windows publisher evidence", (): void => {
+  const notTimeValid = 1;
+  const revoked = 4;
+  const expiry = {
+    chain: [notTimeValid],
+    expired: true,
+    issuerErrors: 0,
+    leaf: [notTimeValid],
+    timestamped: true,
+  };
+  it("requires completion even on exit zero", async (): Promise<void> => {
+    expect((await windowsProof("")).ok).toBe(false);
+    expect((await windowsProof("verified", 1)).ok).toBe(false);
+    expect(await windowsProof("verified", 0, true)).toMatchObject({
+      detail: "Windows verification interrupted during chain",
+      ok: false,
+    });
+  });
+  it("accepts only timestamped leaf expiry", async (): Promise<void> => {
+    expect((await windowsProof(JSON.stringify(expiry))).ok).toBe(true);
+    const invalid = [
+      { timestamped: false },
+      { expired: false },
+      { issuerErrors: 1 },
+      { leaf: [] },
+      { leaf: [notTimeValid, revoked] },
+      { chain: [notTimeValid, revoked] },
+      { chain: [notTimeValid + revoked] },
+    ];
+    const results = await Promise.all(
+      invalid.map((change) =>
+        windowsProof(JSON.stringify({ ...expiry, ...change }))
+      )
+    );
+    expect(results.every((result) => !result.ok)).toBe(true);
   });
 });
 
