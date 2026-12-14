@@ -32,7 +32,7 @@ import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submi
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
-import { chatRefOf } from "../../memory/refs/refs";
+import { chatRefOf, lifeRefsOf } from "../../memory/refs/refs";
 import { briefText } from "../../models/prompt-parts";
 import { sourcesOfMatter } from "../../records/matter-event";
 import type { AgentService } from "../store/agent-service-writes";
@@ -279,6 +279,51 @@ const checkedReply = async (
   };
 };
 
+/** A clarification has no draft destination. Bind it to the cited lead, or to the automatic turn when there is no other work. */
+const isAutomaticQuestion = async (
+  db: Store,
+  s: AssignmentRow,
+  turn: number,
+  context: string
+): Promise<boolean> => {
+  const inputs = handedEvents(db, s.id, turn);
+  const automatic = inputs.filter(isReplyEvent);
+  const refs = new Set(lifeRefsOf(context));
+  const hasOnlyReplies = automatic.length === inputs.length;
+  const checks = automatic.flatMap((event) => {
+    const card = returnedRequest(event);
+    if (card?.proactiveReply) {
+      return hasOnlyReplies ||
+        refs.has(card.proactiveReply.trigger) ||
+        refs.has(card.id) ||
+        (card.draft && refs.has(destinationOf(card.draft) ?? ""))
+        ? [(): Promise<boolean> => canReassess(db, card)]
+        : [];
+    }
+    const m = MessagePayload.parse(JSON.parse(event.payload));
+    return hasOnlyReplies ||
+      refs.has(replyTriggerOf(m)) ||
+      refs.has(chatRefOf(m.source, m.chat))
+      ? [
+          async (): Promise<boolean> =>
+            canProposeReply(db, m, await readPeople()),
+        ]
+      : [];
+  });
+  if (checks.length === 0) {
+    return false;
+  }
+  if (
+    !(
+      canStartAgentReply() &&
+      (await Array.fromAsync(checks, (check) => check())).every(Boolean)
+    )
+  ) {
+    throw notDone("This chat no longer needs an automatic question.");
+  }
+  return true;
+};
+
 export const replyBriefOf = (events: readonly ReplyEvent[]): string[] =>
   events.some(isReplyEvent) ? [briefText("chat-reply.v1")] : [];
 
@@ -351,6 +396,7 @@ export {
   CHAT_UNANSWERED,
   canReassess,
   canStartAgentReply,
+  isAutomaticQuestion,
   isReplyEvent,
   returnedRequest,
 };

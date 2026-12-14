@@ -130,6 +130,8 @@ A returned automatic draft follows the same switch as its first proposal. Turnin
 
 A second message can arrive after the delivery check and before the message poll. Retire the superseded proposal in that interval before advancing the cursor. Recheck the latest message, chat preferences and active watches before waking a worker for a returned draft and again before accepting its replacement. Explicit requests keep their existing path.
 
+Apply the same checks before previewing and submitting a clarification without a draft. An automatic lead alone does not become an explicit request because the owner once opened the assignment. In mixed turns use cited leads and preserve independent questions.
+
 ## Pilot outcome
 
 The shared request and rollback paths now pass the server tests. A correction in a linked conversation also drops the draft from a warm chat page and list. Seventy-seven focused Swift tests and a Debug build passed. After the handoff, an isolated Debug app with a synthetic connector showed the same dinner reply and actions on Home and in Messaging in both themes. Skip from Messaging in light mode and Home in dark mode each produced one Skip answer and no send. The other view reflected each change after refresh. Edit and cancel restored the proposal. The first replay used an unrelated sent response after Skip. Repeating with the matching skipped request showed Done. The simulator was restored to light mode and released. This was a simulated connection. There was no live push or real account send.

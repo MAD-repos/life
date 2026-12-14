@@ -35,7 +35,7 @@ import {
   markTurnHeard,
   recordRequestAssignment,
 } from "../store/agent-service-writes";
-import { replyOfTurn } from "./chat-replies";
+import { isAutomaticQuestion, replyOfTurn } from "./chat-replies";
 import { readOwnerRequestHome } from "./owner-request-home";
 import { recordSpendingStopRequest, spendingStopTurnOf } from "./spending-stop";
 
@@ -264,7 +264,8 @@ export async function submitAgentRequest(
   const own = new Set(assignmentRequestsOf(db, home, all).map((d) => d.id));
   const validate = (
     chat?: string,
-    proactiveReply?: AgentChecks["proactiveReply"]
+    proactiveReply?: AgentChecks["proactiveReply"],
+    isAutomatic = false
   ): AgentChecks => {
     const { instructions, problem, sourceVersions } = agentRequestOf(
       ask,
@@ -272,7 +273,7 @@ export async function submitAgentRequest(
         .map((d) => ({ ...d, state: askerStateOf(d, clock()) }))
         .filter((d) => d.state === "lapsed" || own.has(d.id) || isDroppedOf(d)),
       {
-        isAsked: !proactiveReply && home.opened_by === "owner",
+        isAsked: !(isAutomatic || proactiveReply) && home.opened_by === "owner",
         matter,
         chat,
       }
@@ -283,14 +284,20 @@ export async function submitAgentRequest(
     return { instructions, proactiveReply, sourceVersions };
   };
   // Refuse forbidden requests before reading any draft data. Recheck the actual room after resolution.
-  const preliminary = validate();
+  if (ask.draft) {
+    validate();
+  }
   const turn = openTurn(db, id)?.id;
   const checkAgent = async (draft?: StoredDraft): Promise<AgentChecks> => {
-    if (!draft) {
-      return preliminary;
-    }
     if (openTurn(db, id)?.id !== turn) {
       throw notDone("The turn changed while resolving the draft.");
+    }
+    if (!draft) {
+      const isAutomatic =
+        !stop &&
+        turn !== undefined &&
+        (await isAutomaticQuestion(db, s, turn, ask.context ?? ""));
+      return validate(undefined, undefined, isAutomatic);
     }
     const reply = stop
       ? undefined

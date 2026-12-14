@@ -1,4 +1,5 @@
 import { describe, expect, it, onTestFinished, spyOn } from "bun:test";
+import { rm } from "node:fs/promises";
 import { clock, HOUR, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import {
@@ -10,7 +11,10 @@ import {
 import { MAIN_QUESTION, SENT_BACK } from "../../events/events";
 import { chatReadDepsNow } from "../../host/messaging/chat-fold";
 import { changeLocalChatState } from "../../host/messaging/chat-marks";
+import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
+import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import { askedOrPreviewOf } from "../../memory/owner-requests/owner-request-preview";
 import {
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
@@ -475,3 +479,70 @@ const submitByName = (s: Fixture): ReturnType<typeof submitAgentRequest> =>
     title: "Reply",
     recommended: "send",
   });
+
+const askQuestion = (
+  s: Fixture,
+  seen?: string | null
+): ReturnType<typeof submitAgentRequest> =>
+  submitAgentRequest(
+    s.agentService,
+    on(s.agentService, s.id),
+    {
+      ask: "Choose a day",
+      context: "A date is missing.",
+      deadline: ahead(HOUR),
+      question: "Can you make Friday?",
+      title: "Dinner date",
+      recommended: "yes",
+      options: [
+        { id: "yes", label: "Yes" },
+        { id: "no", label: "No" },
+      ],
+    },
+    seen
+  );
+
+describe("agent-reply-routing: a clarification without a draft", () => {
+  it("respects a pause on preview and on submission after preview", async () => {
+    const s = await start();
+    await queueOne(s);
+    await wake(s);
+    const preview = await askedOrPreviewOf(askQuestion(s, JSON.parse("null")));
+    if (!("previewed" in preview)) {
+      throw new Error("Expected preview");
+    }
+    onlyRequestedWork(clock().toISOString());
+    await expect(askQuestion(s, JSON.parse("null"))).rejects.toThrow(
+      "no longer"
+    );
+    await expect(askQuestion(s, preview.previewed)).rejects.toThrow(
+      "no longer"
+    );
+  });
+  it("applies a new channel instruction even on an owner-opened assignment", async () => {
+    const s = await start();
+    await queueOne(s);
+    await wake(s);
+    onTestFinished(() => rm(INSTRUCTIONS, { force: true }));
+    appendOwnerInstruction({
+      effect: "out",
+      scope: "channel:whatsapp",
+      said: "Leave WhatsApp alone",
+      text: "No automatic requests here.",
+    });
+    await expect(askQuestion(s)).rejects.toThrow("no longer");
+  });
+  it("respects a newly archived conversation on a returned lead", async () => {
+    const s = await start();
+    await returnedTurn(s);
+    archiveChat();
+    await expect(askQuestion(s)).rejects.toThrow("no longer");
+  });
+  it("keeps an independent question in a mixed turn", async () => {
+    const s = await startBusy();
+    await queueOne(s);
+    await steerRunningTurns(s.agentService);
+    s.enable(false);
+    expect((await askQuestion(s)).id).toBeTruthy();
+  });
+});
