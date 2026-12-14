@@ -29,3 +29,5 @@ D04. Plan review required explicit bundled success, including Swift, all frames 
 Bundled Sol passed memory and Swift voice loopback tests, including seven explicit refusals. Verified local Sol and Astra also passed synthetic probes. No inference starts for missing models. An obsolete single-layer exception for the shared JSON parser was removed. The first gate retried two readiness tests after their fixture and missing-executable handling had changed. These were deterministic fixes, so the cases remain. Windows verification remains outstanding. Next, complete the independent review and landing checks.
 
 D05. All 3,727 tests passed but the speed gate timed two runtime files at 5.2 seconds alone. Per rule 13, separate Pi cancellation from replies and real Codex hook verification from synthetic startup checks. Preserve all eleven cases. No runtime change.
+
+D06. The push ran all 3,727 cases successfully. A check-logger subprocess timed out under load, passing twice alone. Split the two preflight fixture scenarios, preserving exact assertions and timeout, and register both names in the existing runner coverage list. No gate exemptions.
