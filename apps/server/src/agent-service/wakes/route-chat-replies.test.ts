@@ -1,6 +1,11 @@
 import { describe, expect, it, onTestFinished } from "bun:test";
 import { clock, HOUR, MIN } from "../../core/clock";
-import { readSettings, setSettings } from "../../core/settings";
+import {
+  readSettings,
+  SETTINGS,
+  setSettings,
+  writeSettings,
+} from "../../core/settings";
 import { chatReadDepsNow } from "../../host/messaging/chat-fold";
 import { fakeMessaging } from "../../test-data/messaging-fake";
 import { replyOfTurn } from "../owner-requests/chat-replies";
@@ -147,5 +152,43 @@ describe("before the worker acts", () => {
         draft: { ...ask.draft, to: "Wrong" },
       })
     ).rejects.toThrow("exact channel");
+  });
+});
+
+const onlyRequestedWork = (since: string): void => {
+  const before = readSettings();
+  onTestFinished(() => writeSettings(SETTINGS, before));
+  setSettings({
+    agentService: { ...before.agentService, requestedWorkSince: since },
+  });
+};
+
+describe("requested work with agent replies enabled", () => {
+  it("a queued automatic reply cannot wake a worker with a current wait", async () => {
+    const s = await start();
+    const key = await queueOne(s);
+    expect(s.eventRow(s.id, replyId(key))?.handed).toBe(0);
+    onlyRequestedWork(new Date(clock().getTime() - HOUR).toISOString());
+    await wake(s);
+    expect(s.turns(s.id)).toHaveLength(1);
+    expect(s.eventRow(s.id, replyId(key))?.handed).toBe(0);
+  });
+
+  it("a current wait admits only its matches and never seeds a standalone reply", async () => {
+    const s = await start();
+    onlyRequestedWork(new Date(clock().getTime() - HOUR).toISOString());
+    const watched = s.write();
+    const unrelated = await queueOne(s);
+    expect(s.eventRow(s.id, watched)).not.toBeNull();
+    expect(s.eventRow(s.id, replyId(unrelated))).toBeNull();
+  });
+
+  it("switching to requested work stops an automatic draft already in progress", async () => {
+    const s = await start();
+    const key = await queueOne(s);
+    await wake(s);
+    expect(await origin(s)).toMatchObject({ trigger: `msg:whatsapp|${key}` });
+    onlyRequestedWork(clock().toISOString());
+    await expect(origin(s)).rejects.toThrow("no longer");
   });
 });

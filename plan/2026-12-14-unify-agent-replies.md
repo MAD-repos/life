@@ -106,6 +106,10 @@ The push gate flagged two existing LINE login tests that failed together under l
 
 Main adopted per-stage checksums in #3181 while this branch was pushing. Applied the same digest-only conversion to the 22 live receipts. Verified that the runner patch was identical to the one on main and that the prompts, fixtures, consumers and recorded calls matched the tested branch byte for byte. Validated all 44 outcomes against the new receipt checks. No additional model calls.
 
+## Interaction with requests-only mode
+
+After #3175, Only what I ask for takes precedence over automatic proposals. Keep the agent reply setting and the suppression of quick suggestions intact. Do not create, claim, steer or submit an automatic proposal during that period. Preserve explicit waits, requested edits and delivered cards. In combined testing an unrelated message was queued during an explicit wait and a worker could submit after the switch. Both cases now pass along with a queued wake, existing handoffs and both iPhone gallery tests. The integrated run passed 97 tests across ten suites.
+
 ## Next action
 
 The shared request and rollback paths now pass the server tests. A correction in a linked conversation also drops the draft from a warm chat page and list. Seventy-seven focused Swift tests and a Debug build passed. After the handoff, an isolated Debug app with a synthetic connector showed the same dinner reply and actions on Home and in Messaging in both themes. Skip from Messaging in light mode and Home in dark mode each produced one Skip answer and no send. The other view reflected each change after refresh. Edit and cancel restored the proposal. The first replay used an unrelated sent response after Skip. Repeating with the matching skipped request showed Done. The simulator was restored to light mode and released. This was a simulated connection. There was no live push or real account send.

@@ -3,7 +3,6 @@ import type { SelectedEvent } from "../../agent-service-reads/agent-service-read
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { isAgentRepliesOn } from "../../core/settings";
 import { MessagePayload } from "../../events/events";
 import { monthBudgetOf } from "../../host/outputs/spending";
 import type { People } from "../../memory/people/read-people";
@@ -14,6 +13,7 @@ import { defaultWorkerOf, ownAssignmentOf } from "../assignments/role-agents";
 import {
   CHAT_UNANSWERED,
   canProposeReply,
+  canStartAgentReply,
   isFreshReplyOf,
   replyTriggerOf,
 } from "../owner-requests/chat-replies";
@@ -28,7 +28,7 @@ interface ReplyWake {
 }
 
 const replyAssignment = (db: Store): string | undefined => {
-  if (!isAgentRepliesOn() || monthBudgetOf()?.isPassed === true) {
+  if (!canStartAgentReply() || monthBudgetOf()?.isPassed === true) {
     return undefined;
   }
   const worker = defaultWorkerOf(db);

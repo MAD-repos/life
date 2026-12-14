@@ -355,6 +355,7 @@ reads the rest of its settings. How the report and the alerts go out:
   name, question or ref: his phone reads the card and writes the notification's text.
 - With `messaging.agentReplies` enabled the message poll offers a fresh unanswered direct or group chat to the
   default worker's existing assignment. An existing wait or matter takes priority. No worker means no fallback.
+  Only what I ask for pauses standalone replies and keeps quick suggestions off while agent replies are enabled.
   A `chat.unanswered` wake contains identifiers and time only. The worker checks the thread and decides whether
   another source is necessary. The ordinary request gate and notification path handle the resulting draft.
 - A quick suggestion made on arrival or after a blocked send: `chat.suggestions_ready` with its `pushId` (one-way from

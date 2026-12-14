@@ -11,7 +11,7 @@ import type {
 import { openTurn } from "../../agent-service-reads/agent-service-read";
 import { clock, HOUR } from "../../core/clock";
 import { notDone } from "../../core/refused";
-import { isAgentRepliesOn } from "../../core/settings";
+import { isAgentRepliesOn, requestedWorkSince } from "../../core/settings";
 import { MessagePayload, SENT_BACK } from "../../events/events";
 import {
   isUnansweredChat,
@@ -36,6 +36,10 @@ import { HIS_WORDS } from "../wakes/wake-rule";
 
 type Store = AgentService["db"];
 const CHAT_UNANSWERED = "chat.unanswered";
+/** Keep quick suggestions suppressed while the owner has paused all unsolicited work. */
+const canStartAgentReply = (): boolean =>
+  isAgentRepliesOn() && requestedWorkSince() === undefined;
+
 const hasMatter = (trigger: string): boolean =>
   readOpenMatters().some((matter) =>
     sourcesOfMatter(matter).some((s) => s.ref === trigger)
@@ -133,6 +137,9 @@ const returnedReply = (
       readCanonicalChatRef(chatRefOf(draft.channel, d.draft.chat)) ===
         readCanonicalChatRef(chatRefOf(draft.channel, draft.to))
     ) {
+      if (!canStartAgentReply()) {
+        throw notDone("Automatic replies are paused.");
+      }
       return revisionOf(
         d.proactiveReply.trigger,
         input.startedAt,
@@ -195,12 +202,14 @@ export const canProposeReply = async (
   revises?: string
 ): Promise<boolean> => {
   const now = clock();
-  if (!(isAgentRepliesOn() && isFreshReplyOf(m.at, now))) {
+  if (!(canStartAgentReply() && isFreshReplyOf(m.at, now))) {
     return false;
   }
   const found = await readSuggestionChat(chatRefOf(m.source, m.chat), now);
   return (
-    found !== undefined && isStandalone(db, m, found, { now, people, revises })
+    found !== undefined &&
+    canStartAgentReply() &&
+    isStandalone(db, m, found, { now, people, revises })
   );
 };
 
@@ -226,4 +235,4 @@ export const replyOfTurn = async (
     : returnedReply(inputs, draft);
 };
 
-export { CHAT_UNANSWERED };
+export { CHAT_UNANSWERED, canStartAgentReply };

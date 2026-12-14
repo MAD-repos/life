@@ -276,7 +276,7 @@
       "what": "Replaces quick suggestions in private and group chats with reply drafts from your existing agents, shown on Home and in the chat.",
       "effect": "An agent can check related matters and conversations before proposing a reply you can send, edit, defer, or skip. Drafts use that agent's provider and quota and may take longer. Turning this off brings back quick suggestions.",
       "default": "Off, so chats keep using quick suggestions.",
-      "note": "Nothing is sent until you tap Send. If no eligible agent is available, no reply draft is made."
+      "note": "Nothing is sent until you tap Send. Automatic drafts pause while Only what I ask for is on or no agent is available."
     }
   },
   {

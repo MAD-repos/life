@@ -10,7 +10,7 @@ import { clock, iso } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { isAgentRepliesOn, requestedWorkSince } from "../../core/settings";
+import { requestedWorkSince } from "../../core/settings";
 import {
   callFilterOf,
   callMatchableOf,
@@ -37,7 +37,10 @@ import { readPeople } from "../../memory/people/read-people";
 import { MAX_PAGE } from "../../memory/store/page-cursor";
 import { readySources } from "../../memory/units/sources";
 import { WATCH } from "../../sources/voice-server/voice-store";
-import { CHAT_UNANSWERED } from "../owner-requests/chat-replies";
+import {
+  CHAT_UNANSWERED,
+  canStartAgentReply,
+} from "../owner-requests/chat-replies";
 import type { AgentService } from "../store/agent-service-writes";
 import { queue, saveCursor } from "../store/agent-service-writes";
 import type { ReadPeople } from "./event-queue";
@@ -149,7 +152,7 @@ export async function pollMessages(
       return isMatch ? [{ id: a.id, isMatch, since: a.opened_at }] : [];
     })
   );
-  const repliesOn = isAgentRepliesOn();
+  const repliesOn = canStartAgentReply();
   const read = await readMessageEvents(
     readCursor(db, MESSAGE_RECEIVED),
     MAX_PAGE,
