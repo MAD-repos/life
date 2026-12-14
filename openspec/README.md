@@ -20,6 +20,18 @@ On a Mac, double-click [product-map.command](../tools/product-map.command) in Fi
 It opens the saved Floorplan map for this checkout. With no map yet it opens the
 journey guide instead. Opening the guide requires Bun. Neither action runs an analysis.
 
+### Product view pilot
+
+Run `bun scripts/gen/product-view/build.mjs` from the repo root with the official Floorplan
+0.11.0 plugin installed in Codex or Claude Code. Open `.journeys/life-floorplan.html` locally.
+Choose **Follow a spoken promise** or search for a source or journey ID. **Architecture** opens
+the native graph. The **Product** button (house icon on smaller screens) returns to your place.
+
+The [catalog](../scripts/gen/product-view/catalog.json) organizes the journeys. The
+[spoken example](../scripts/gen/product-view/promise.json) records a dated fixture run.
+File placement outside that example is provisional. This separate build leaves the saved
+map and journey guide alone. Rebuild it after changes to the catalog, OpenSpec or code.
+
 ### Journey guide
 
 Run `./tools/product-map.command --guide` or generate `.journeys/product-map.html` with

@@ -1,7 +1,7 @@
-# Life’s product view in Floorplan [READY]
+# Life’s product view in Floorplan [PAUSED]
 
 Created: 2026-12-14
-Updated: 2026-12-14
+Updated: 2026-12-15
 Branch: t3/try-floorplan-visualizer
 Thread: mcp:c9683a70-5964-46fe-82e9-c7b5e561c79e:fork
 Worktree: t3-332af179-25f801b53dca4c37
@@ -17,15 +17,41 @@ controls that affect all three. Let someone follow that question from the produc
 files, see what can go wrong and check the evidence for each claim. Keep the native architecture view
 one click away.
 
-The owner requested a plan. Implementation awaits the owner’s go. Start with the first two milestones,
-then walk through the result together before expanding. Keep the existing demo intact during the pilot.
+The owner approved milestones 1 and 2 on December 15. The pilot is ready for review.
+Pause here for the owner’s feedback before expanding, promoting the preview or starting refresh work.
 
 ## Milestones
 
-- [ ] Integrate the product view · Make the original hierarchy searchable in the actual Floorplan viewer.
-- [ ] Follow one spoken promise · Verify the working path, a refusal and recovery. Review together.
+- [x] Integrate the product view · Make the original hierarchy searchable in the actual Floorplan viewer.
+- [x] Follow one spoken promise · Verify the working path, a refusal and recovery. Present for review.
 - [ ] Map the remaining capabilities · Reconcile code, journeys, omissions and evidence after the pilot.
 - [ ] Keep the map current · Prove that a refresh preserves editorial choices and surfaces stale claims.
+
+## Pilot outcome · 15 December
+
+The [local build](../scripts/gen/product-view/build.mjs) stages a verified Floorplan 0.11.0 skill,
+scans the checkout and writes only the preview in `.journeys/life-floorplan.html`. The original demo
+and default launcher remain in place. The native dependency layout put Act first, so the extension
+presents the same nodes in product order and keeps the native graph under Architecture.
+
+The [catalog](../scripts/gen/product-view/catalog.json) is now the editable source. All 60 journeys
+have a primary home across 21 groups. All 274 OpenSpec file references and 12 extra pilot files resolve.
+The rest of the graph uses provisional file placement and Floorplan’s default labels.
+
+Local checks covered the five steps, search, scenarios, a Swift file and back, a direct link, a missing
+file, an unassigned capability, the architecture switch, return to a step, compact layout and a missing
+plugin. The last good build survived. The saved demo retained its original checksums. All seven OpenSpec
+domains validated. These checks establish navigation and evidence links only.
+
+The [pilot notes](../scripts/gen/product-view/promise.json) distinguish observed behavior from gaps.
+On macOS at `4482fe42d`, local Whisper tiny.en transcribed a synthesized promise about a library book.
+A disposable test adapted the existing headless flow to supply that transcript and scripted model replies.
+Life wrote an episode and read back an active, quote-checked promise. With a simulated speaker feed,
+the connector refused absent permission and unknown attribution. A fake list rejected the first write,
+accepted a fresh request once and showed one open item after a repeat. Marking it done and removing it
+were separate operations. Removal suspended automatic adds. The fixture passed 13 assertions, and
+93 related tests passed separately. No live device, production speech service, live model or real task
+list was exercised. The temporary fixture was separate from the committed test suite.
 
 ## 1. Integrate the product view
 
@@ -108,8 +134,7 @@ Keep review advisory, with no automatic amendments, new gates or changes to the 
 
 ## Artifact baseline
 
-Preserve the original navigation and wording below as the starting point for review. The journey IDs show
-primary placement. Move the approved copy into the catalog once, then maintain it there.
+This is the original proposal for comparison. Edit the catalog and pilot notes for changes.
 
 ### Capture
 
