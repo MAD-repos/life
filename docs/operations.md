@@ -235,9 +235,10 @@ The night, backup and bridge restart use the Mac's civil date and hour for their
 bun life memory hear-voice-notes --from 2026-01-01 --to 2026-01-31
 ```
 
-Hears the chat voice notes of those days through the voice server (no model call, no memory lock: each line is one synchronous
-append to `memory/files.jsonl`); Thai turns cost Scribe's price, once per note. `historical-units` over the same months
-then shows their words in older units; the nightly window shows them on its own.
+Transcribes chat voice notes for those days using the voice server's [transcription settings](voice/processing.md#who-transcribes).
+With cloud transcription enabled, OpenRouter bills for audio sent to MAI. Life reuses existing transcripts and appends
+each result to `memory/files.jsonl` synchronously without the memory lock. Run `historical-units` for the same months
+to show the words in older units. The nightly window picks them up automatically.
 
 ## Historical collection
 

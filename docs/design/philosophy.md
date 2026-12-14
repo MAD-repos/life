@@ -498,7 +498,7 @@ Recorded decisions grouped by topic, including superseded decisions; see the dat
 
 - Onboarding, round 2 ([host][onb-host], [phone][onb-phone]): the phone's onboarding in Life's thread rather than its own
   screens (not reviewed yet); one Full Disk Access ask for every Mac source; sign-in and payment pages opened inside
-  Life's window; ElevenLabs' own sign-up making the key; messaging apps connected from the phone only; a recovery key
+  Life's window; the former transcription provider issuing a key at sign-up; messaging apps connected from the phone only; a recovery key
   shown once; drawn, not decided.
   **Superseded in scope:** phone permissions portion settled by [30 Nov, phone permissions](#30-nov-2026); host proposals remain open.
 - Turn by turn, before it ships: the arrivals rule first, then live items in history, "You" and "Life" labels against

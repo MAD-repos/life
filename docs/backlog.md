@@ -33,7 +33,7 @@ Ideas, parked features, long-term research, and deferred cleanups moved out of G
 ## Voice, transcription & eval research
 
 - **Weekly reference review** — Re-read the week with a frontier model to find what production missed (`#251`).
-- **Transcription & diarization** — Measure local-first routing vs. Scribe (`#241`), overlapping-speech recovery benchmark (`#233`), Desert Ant Labs on-device models (`#232`), split a Scribe speaker holding two voices (`#220`).
+- **Transcription & diarization** — Compare local-first routing with the historical cloud benchmark (`#241`), overlapping-speech recovery benchmark (`#233`), Desert Ant Labs on-device models (`#232`), separate two voices assigned to one speaker (`#220`).
 - **Old days without timezone** — 38 historical days still have no zone (`#453`).
 
 ## Deferred internal cleanups & renames

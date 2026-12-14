@@ -59,3 +59,7 @@ Existing voice archives must remain accessible on hosts without local speech or 
 Replace the slow scheduler suite with independent queue, branch and landing tests. Both stale checks still give up the light slot, admit a quick job, wait for the occupied slot and complete in the expected lane.
 
 Recheck quiet ranges and the Mac watermark after reading the upload payload, alongside cloud authorization. Test both whole and hybrid sends. Compare integer sample bounds at 16 kHz to match the language helper at fractional start times.
+
+Delivery follow-up. The merged code passed. Correct the remaining current references and both diagram exports. One replacement test file later measured 6.95 seconds alone. Retire it and split its four real merge commands into base matching and file scope suites. Update only the explicit test paths for the merge wrapper. Keep the same five-second limit and rejection checks. Verify both suites in isolation, the full gate and independent review before landing.
+
+The retirement scope covers current use, onboarding and guidance. Keep historical billing accurate, preserve dated records and retain compatibility checks.
