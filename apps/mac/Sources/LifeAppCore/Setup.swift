@@ -27,6 +27,22 @@ public final class Setup {
     /// Whether the AI's pick still has to be started: the command `pick` chose, run before its flow's first line and again
     /// by that line's fix, cleared once the command worked.
     public var needsAICommand = false
+    /// Engine configured in `settings.json`, when read.
+    public internal(set) var configuredEngine: String?
+    /// Compatible models reported by the managed Codex binary.
+    public internal(set) var codexModels: [String] = []
+    /// Model currently selected by the owner during Codex setup.
+    public internal(set) var selectedCodexModel: String?
+    /// Managed Codex operation currently running, if any.
+    public internal(set) var codexAction: CodexAction?
+    /// Latest confirmation message from a Codex update, removal or model pick.
+    public internal(set) var codexStatus: String?
+    /// Latest error or cancellation message from a Codex operation.
+    public internal(set) var codexWhy: String?
+    /// Most recent failed or cancelled Codex operation offered for retry.
+    public internal(set) var lastFailedCodexAction: CodexAction?
+    internal var flowTasks: [String: Task<Void, Never>] = [:]
+    internal var codexTask: Task<Void, Never>?
     // Step 4: his languages, and OpenRouter readiness when cloud transcription is chosen.
     public var langs: Set<String> = []
     public var languageMode: LanguageMode?
@@ -138,6 +154,10 @@ public final class Setup {
         explicit = nil
         polling?.cancel()
         polling = nil
+        for task in flowTasks.values { task.cancel() }
+        flowTasks.removeAll()
+        codexTask?.cancel()
+        codexTask = nil
         address.stop()
         supervisor.clearSetupFailures()
     }
@@ -176,6 +196,7 @@ public final class Setup {
         let ready = check?.ready == true
         let becameReady = ready && !hasBackup
         hasBackup = ready
+        configuredEngine = read.engine
         sources = read.sources ?? []
         if refreshVoice && becameReady {
             await refreshVoiceConfiguration()
@@ -298,35 +319,21 @@ public final class Setup {
 
     // MARK: - Flows
 
+    /// Cancels a running setup flow so the owner can retry or choose another option.
+    public func cancelFlow(_ key: String) {
+        flowTasks[key]?.cancel()
+    }
+
     /// Runs a flow from its current line: each line once, in order, and a failed line stops it until its fix runs it again.
     public func runFlow(_ key: String) async {
         guard let flow = flows[key], !flow.running else { return }
         flow.running = true
         flow.why = nil
-        // The AI's pick is a command of its own, run before the first line and again by that line's fix: what the helper says
-        // now decides it, not what it said when he tapped.
-        if key == "ai", needsAICommand, let command = aiCommand {
-            let started = await host.run(command)
-            guard started.code == 0 else {
-                flow.why = started.err.trimmed.isEmpty ? "Life couldn't start on this Mac." : started.err.trimmed
-                flow.running = false
-                return
-            }
-            needsAICommand = false
-            await supervisor.restart()
-            await refresh()
+        let task: Task<Void, Never> = Task { @MainActor [weak self] in
+            await self?.executeFlow(key, flow: flow)
         }
-        while flow.at < flow.lines.count {
-            let line = flow.lines[flow.at]
-            let outcome = await line.run()
-            flow.opened = nil
-            if case .failed(let why) = outcome {
-                flow.why = why ?? line.why
-                flow.running = false
-                return
-            }
-            flow.at += 1
-        }
-        flow.running = false
+        flowTasks[key] = task
+        await task.value
+        flowTasks[key] = nil
     }
 }

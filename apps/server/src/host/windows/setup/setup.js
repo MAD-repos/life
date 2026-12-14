@@ -28,19 +28,30 @@ import {
   stepAt,
   stepNow,
 } from "./setup-state.js";
-import { createStepsUI, runFlowSteps, stepAnswerOf } from "./setup-steps.js";
+import {
+  createCodexActions,
+  createStepsUI,
+  runFlowSteps,
+  stepAnswerOf,
+} from "./setup-steps.js";
 
 // MARK: - The supervisor
 /** A helper command (`runCommand`); a page it opened in his browser (`open: <url>`) is drawn at once: the supervisor
  * opened it there, and the step says so. */
-const command = (args, input, onLine) =>
-  runCommand(args, input, (line) => {
-    if (line.startsWith("open: ")) {
-      S.openedUrl = line.slice(6).trim();
-      draw();
-    }
-    onLine?.(line);
-  });
+const command = (args, input, onLine, signal) =>
+  runCommand(
+    args,
+    input,
+    (line) => {
+      if (line.startsWith("open: ")) {
+        S.openedUrl = line.slice(6).trim();
+        draw();
+      }
+      onLine?.(line);
+    },
+    signal
+  );
+const codex = createCodexActions({ command, draw, json, readState, state: S });
 /** The whole state a fresh look gives: what `life app` and `life settings` answer (`/app`, `/settings`: read in the page's
  * own process), and the integrations. */
 async function readState() {
@@ -151,7 +162,7 @@ function wire() {
   const body = document.getElementById("body");
   /** @type {NodeListOf<HTMLElement>} */
   const all = body.querySelectorAll(
-    "[data-add-google],[data-ai],[data-bk],[data-code],[data-copy],[data-far],[data-lang],[data-retry],[data-save-origin],[data-skip],[data-src],[data-voice-openrouter]"
+    "[data-add-google],[data-ai],[data-bk],[data-cancel],[data-code],[data-codex-cancel],[data-codex-model],[data-codex-models],[data-codex-remove],[data-codex-retry],[data-codex-update],[data-copy],[data-far],[data-lang],[data-retry],[data-save-origin],[data-skip],[data-src],[data-voice-openrouter]"
   );
   for (const el of all) {
     el.onclick = () => tap(el);
@@ -207,6 +218,9 @@ function wire() {
 }
 
 function tap(el) {
+  if (codex.isCodexTap(el)) {
+    return;
+  }
   if (el.dataset.addGoogle !== undefined) {
     connectAnotherGoogle();
   } else if (el.dataset.ai) {
@@ -488,18 +502,7 @@ async function waitFor(test, seconds) {
   return false;
 }
 function aiLines(choice) {
-  if (choice === "codex") {
-    return [
-      {
-        fix: "Try again",
-        run: async () => (await command(["sign-in", "codex"])).code === 0,
-        t: "Sign in to ChatGPT for agents and memory",
-        wait: "Waiting for both sign-ins…",
-        why: "Codex couldn’t confirm both sign-ins.",
-      },
-    ];
-  }
-  return providerLines(choice);
+  return choice === "codex" ? codex.codexLines() : providerLines(choice);
 }
 function providerLines(choice) {
   const lines = [];
@@ -569,6 +572,7 @@ function pickAi(choice) {
   S.needsAI = true;
   S.flows.ai = {
     at: 0,
+    cancellable: choice === "codex",
     done: false,
     lines: aiLines(choice),
     running: false,

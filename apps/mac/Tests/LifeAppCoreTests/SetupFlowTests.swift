@@ -63,7 +63,10 @@ private struct Gateway: WebAddressGateway {
         readIntegrations = { self.integrations }
     }
 
-    func setup(step: SetupStep? = nil, gateway: Gateway = Gateway()) -> Setup {
+    func setup(
+        step: SetupStep? = nil, gateway: Gateway = Gateway(),
+        streamHandler: (@MainActor ([String], @escaping @MainActor (String) -> Void) async -> Int32)? = nil
+    ) -> Setup {
         Setup(
             supervisor: supervisor, step: step,
             host: SetupHost(
@@ -72,8 +75,10 @@ private struct Gateway: WebAddressGateway {
                     if args.first == "settings", args.count > 1 { self.afterWrite?() }
                     return self.replies[args.joined(separator: " ")] ?? (0, "", "")
                 },
-                stream: { args, _ in
-                    self.streamed.append(args); return 0
+                stream: { args, line in
+                    self.streamed.append(args)
+                    if let streamHandler { return await streamHandler(args, line) }
+                    return 0
                 }, computer: { self.computerResult },
                 languageMode: { names, capable in
                     if let read = self.languageReader { return await read(names, capable) }
@@ -587,4 +592,85 @@ internal func maiVoiceSetupOpenRouter() async throws {
     replay.languageResult = .success(.mai)
     await setup.readLanguageMode()
     #expect(setup.languageMode == .mai && setup.langsAnswer == "Use cloud transcription")
+}
+
+@MainActor
+@Test("codex-setup-install-cancel-retry: progress lines, cancel, retry and updateChecks reflection")
+internal func codexInstallCancelAndRetry() async throws {
+    let replay: Replay = try Replay(started: true)
+    let (installGate, releaseInstall): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream<Void>
+        .makeStream()
+    var isFirstAttempt: Bool = true
+    var seenWaits: [String] = []
+    var currentSetup: Setup?
+    let setup: Setup = replay.setup(step: .ai) { args, onLine in
+        guard args == ["sign-in", "codex"] else { return 0 }
+        onLine("installing")
+        if let wait = currentSetup?.flows["ai"]?.lines.first?.wait { seenWaits.append(wait) }
+        if isFirstAttempt {
+            isFirstAttempt = false
+            for await _ in installGate { break }
+            return Task.isCancelled ? -1 : 1
+        }
+        onLine("signing-in")
+        if let wait = currentSetup?.flows["ai"]?.lines.first?.wait { seenWaits.append(wait) }
+        return 0
+    }
+    currentSetup = setup
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+    #expect(setup.catalog?.aiPicks.contains { $0.id == "codex" } == true)
+    #expect(setup.codexUpdateChecksEnabled == replay.info.updateChecks)
+    replay.replies["sign-in codex models"] = (0, #"["gpt-6.1-sol","gpt-6.3-astra"]"#, "")
+
+    let firstPick: Task<Void, Never> = Task { await setup.pick(.codexCLI) }
+    try await eventually { setup.flows["ai"]?.lines.first?.wait == "Installing Codex…" }
+    #expect(setup.flows["ai"]?.cancellable == true)
+    setup.cancelFlow("ai")
+    releaseInstall.finish()
+    await firstPick.value
+    #expect(setup.flows["ai"]?.why == "Cancelled." && setup.aiAnswer == nil)
+
+    await setup.runFlow("ai")
+    #expect(seenWaits == ["Installing Codex…", "Installing Codex…", "Waiting for sign-in…"])
+    #expect(setup.aiAnswer == "Continue" && setup.showsCodexControls)
+    #expect(setup.codexModels == ["gpt-6.1-sol", "gpt-6.3-astra"])
+}
+
+@MainActor
+@Test("codex-setup-update-remove-models: update, remove and compatible model selection")
+internal func codexUpdateRemoveAndModels() async throws {
+    let replay: Replay = try Replay(started: true)
+    let setup: Setup = replay.setup(step: .ai) { args, onLine in
+        if args == ["sign-in", "codex", "update"] {
+            onLine("updating")
+            onLine("updated: 0.52.0")
+        } else if args == ["sign-in", "codex", "remove"] {
+            onLine("removing")
+            onLine("removed")
+        }
+        return 0
+    }
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+    replay.replies["sign-in codex models"] = (0, #"["gpt-6.1-sol","gpt-6.3-astra"]"#, "")
+    replay.replies["sign-in codex model gpt-6.3-astra"] = (0, "selected: gpt-6.3-astra\n", "")
+    replay.replies["sign-in codex model gpt-6.1-sol"] = (1, "", "Model unavailable")
+
+    await setup.pick(.codexCLI)
+    await setup.selectCodexModel("gpt-6.3-astra")
+    #expect(setup.selectedCodexModel == "gpt-6.3-astra")
+    await setup.selectCodexModel("gpt-6.1-sol")
+    #expect(setup.selectedCodexModel == "gpt-6.3-astra" && setup.codexWhy == "Model unavailable")
+    #expect(setup.lastFailedCodexAction == .selectingModel("gpt-6.1-sol"))
+
+    replay.replies["sign-in codex models"] = (0, #"["gpt-6.3-astra","gpt-6.4-next"]"#, "")
+    await setup.updateCodex()
+    #expect(setup.codexStatus == "Updated Codex to 0.52.0.")
+    #expect(setup.codexModels == ["gpt-6.3-astra", "gpt-6.4-next"] && setup.selectedCodexModel == "gpt-6.3-astra")
+
+    await setup.removeCodex()
+    #expect(setup.codexModels.isEmpty && setup.selectedCodexModel == nil)
+    #expect(setup.flows["ai"] == nil && setup.aiAnswer == nil)
+    #expect(setup.codexStatus?.contains("kept") == true)
 }

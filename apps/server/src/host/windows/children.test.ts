@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import {
   containmentLineOf,
   containOrEnd,
@@ -69,4 +69,26 @@ test("a helper command in the job runs to its end, its lines handed on as they c
   expect(asked.length).toBe(1);
   expect(result).toEqual({ code: 0 });
   expect(lines).toEqual(["linked"]);
+});
+
+describe("setup helper cancellation", (): void => {
+  it("aborting a running setup helper terminates it cleanly", async (): Promise<void> => {
+    const controller = new AbortController();
+    const run = runHelperOf(() => "contained", helperCommand);
+    const lines: string[] = [];
+    const result = await run(
+      [],
+      undefined,
+      (line) => {
+        lines.push(line);
+        if (line === "step one") {
+          controller.abort();
+        }
+      },
+      controller.signal
+    );
+    expect(lines).toStrictEqual(["step one"]);
+    expect(result.error).toBe("Cancelled.");
+    expect(result.code).not.toBe(0);
+  });
 });

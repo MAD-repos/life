@@ -98,6 +98,10 @@ const WHOLE_COMMANDS = new Set([
   "backup folders",
   "pair --link",
   "sign-in codex",
+  "sign-in codex install",
+  "sign-in codex update",
+  "sign-in codex remove",
+  "sign-in codex models",
   "sign-in claude",
   "sign-in claude install",
   "sign-in openrouter",
@@ -129,6 +133,10 @@ function isInit(rest: readonly string[]): boolean {
 const ONE_ARG: Record<string, (arg: string) => boolean> = {
   "backup start": (arg) => !!arg,
   "connect-google": (arg) => arg.includes("@"),
+  "sign-in codex model": (arg) => {
+    const trimmed = arg.trimStart();
+    return trimmed.length > 0 && !trimmed.startsWith("-");
+  },
 };
 
 /** `settings set <key> <json> --setup`, for a key setup changes. */
@@ -221,8 +229,80 @@ const READ_ONLY_COMMANDS = new Set([
   "backup folders",
   "computer",
   "pair --link",
+  "sign-in codex models",
   "voice status",
 ]);
+
+const forwardCommandLine = (
+  line: string,
+  send: (line: string) => void
+): void => {
+  // A line a command prints to open a page: this server opens it, and the page shows that it did.
+  const opened = line.startsWith("open: ") ? line.slice(6).trim() : "";
+  if (opened.startsWith("https://")) {
+    openInBrowser(opened);
+  }
+  send(line);
+};
+
+async function runStreamedCommand(opts: {
+  args: string[];
+  input: string | undefined;
+  onMutate: (() => void) | undefined;
+  run: SetupRunner;
+  send: (line: string) => void;
+  signal: AbortSignal;
+}): Promise<void> {
+  const { code, error } = await opts.run(
+    opts.args,
+    opts.input,
+    (line: string): void => forwardCommandLine(line, opts.send),
+    opts.signal
+  );
+  if (code === 0 && !READ_ONLY_COMMANDS.has(opts.args.join(" "))) {
+    opts.onMutate?.();
+  }
+  if (error) {
+    opts.send(`error: ${error}`);
+  }
+  opts.send(`exit: ${code}`);
+}
+
+const createCommandStream = (opts: {
+  args: string[];
+  input: string | undefined;
+  onMutate: (() => void) | undefined;
+  reqSignal: AbortSignal;
+  run: SetupRunner;
+}): ReadableStream<Uint8Array> => {
+  const encoder = new TextEncoder();
+  const abort = new AbortController();
+  const onReqAbort = (): void => abort.abort();
+  opts.reqSignal.addEventListener("abort", onReqAbort, { once: true });
+  let isClosed = false;
+  return new ReadableStream({
+    cancel(): void {
+      isClosed = true;
+      abort.abort();
+    },
+    async start(controller): Promise<void> {
+      const send = (line: string): void => {
+        if (!isClosed) {
+          controller.enqueue(encoder.encode(`${line}\n`));
+        }
+      };
+      try {
+        await runStreamedCommand({ ...opts, send, signal: abort.signal });
+      } finally {
+        opts.reqSignal.removeEventListener("abort", onReqAbort);
+        if (!isClosed) {
+          isClosed = true;
+          controller.close();
+        }
+      }
+    },
+  });
+};
 
 /** `POST /run`: one setup command, its lines streamed as they come, then its errors' last line and its exit. */
 async function runSetupCommand(
@@ -230,7 +310,7 @@ async function runSetupCommand(
   run: SetupRunner,
   port: number,
   onMutate?: () => void
-) {
+): Promise<Response> {
   if (!isOwnOrigin(req.headers.get("origin"), port)) {
     return text("not our page", 403);
   }
@@ -243,28 +323,12 @@ async function runSetupCommand(
     return text("not a setup command", 403);
   }
   const input = typeof asked.input === "string" ? asked.input : undefined;
-  const encoder = new TextEncoder();
-  const stream = new ReadableStream({
-    async start(controller) {
-      const send = (line: string) =>
-        controller.enqueue(encoder.encode(`${line}\n`));
-      const { code, error } = await run(args, input, (line) => {
-        // A line a command prints to open a page: this server opens it, and the page shows that it did.
-        const opened = line.startsWith("open: ") ? line.slice(6).trim() : "";
-        if (opened.startsWith("https://")) {
-          openInBrowser(opened);
-        }
-        send(line);
-      });
-      if (code === 0 && !READ_ONLY_COMMANDS.has(args.join(" "))) {
-        onMutate?.();
-      }
-      if (error) {
-        send(`error: ${error}`);
-      }
-      send(`exit: ${code}`);
-      controller.close();
-    },
+  const stream = createCommandStream({
+    args,
+    input,
+    onMutate,
+    reqSignal: req.signal,
+    run,
   });
   return new Response(stream, {
     headers: {

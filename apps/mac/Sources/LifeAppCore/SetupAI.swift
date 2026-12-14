@@ -7,6 +7,14 @@ import LifeWire
 extension Setup {
     public var aiAnswer: String? { flows["ai"]?.done == true ? "Continue" : nil }
     public var isAIRunning: Bool { flows["ai"]?.running == true }
+    /// Whether the AI step should show Codex update, removal and model controls.
+    public var showsCodexControls: Bool {
+        (ai == .codexCLI || (ai == nil && configuredEngine == "codex")) && !isAIRunning
+    }
+    /// Whether a managed Codex update, removal or model operation is running.
+    public var isCodexBusy: Bool { codexAction != nil }
+    /// Existing `settings.updateChecks` switch, surfaced from `life app`.
+    public var codexUpdateChecksEnabled: Bool { supervisor.info?.updateChecks ?? true }
     /// The Mac's own language, named in English: Life writes his memory in it.
     private var memoryLanguage: String? {
         let code = Locale.current.language.languageCode?.identifier
@@ -20,7 +28,12 @@ extension Setup {
         guard flows["ai"]?.running != true else { return }
         ai = pick
         needsAICommand = true
-        flows["ai"] = Flow(lines: aiLines(pick))
+        if pick == .codexCLI {
+            codexStatus = nil
+            codexWhy = nil
+            lastFailedCodexAction = nil
+        }
+        flows["ai"] = Flow(lines: aiLines(pick), cancellable: pick == .codexCLI)
         await runFlow("ai")
     }
 
@@ -45,11 +58,22 @@ extension Setup {
         if pick == .codexCLI {
             return [
                 FlowLine(
-                    text: "Sign in to ChatGPT for agents and memory", wait: "Waiting for both sign-ins…",
-                    why: "Codex couldn’t confirm both sign-ins.", fix: "Try again"
-                ) { [host] in
-                    let code: Int32 = await host.stream(["sign-in", "codex"]) { _ in () }
-                    return code == 0 ? .done : .failed(nil)
+                    text: "Install and sign in to Codex", wait: "Checking Codex…",
+                    why: "Codex couldn’t finish setup.", fix: "Try again"
+                ) { [weak self, host] in
+                    self?.reword("ai", at: 0, text: "Install and sign in to Codex", wait: "Checking Codex…")
+                    let code: Int32 = await host.stream(["sign-in", "codex"]) { line in
+                        if line == "installing" {
+                            self?.reword("ai", at: 0, text: "Install and sign in to Codex", wait: "Installing Codex…")
+                        } else if line == "signing-in" {
+                            self?.reword(
+                                "ai", at: 0, text: "Install and sign in to Codex", wait: "Waiting for sign-in…")
+                        }
+                    }
+                    if Task.isCancelled { return .failed("Cancelled.") }
+                    guard code == 0 else { return .failed(nil) }
+                    await self?.loadCodexModels(quietOnEmpty: true)
+                    return .done
                 }
             ]
         }
@@ -151,5 +175,197 @@ extension Setup {
         guard let flow = flows[key], flow.lines.indices.contains(index) else { return }
         flow.lines[index].text = text
         flow.lines[index].wait = wait
+    }
+
+    internal func executeFlow(_ key: String, flow: Flow) async {
+        // The AI's pick is a command of its own, run before the first line and again by that line's fix: what the helper says
+        // now decides it, not what it said when he tapped.
+        if key == "ai", needsAICommand, let command = aiCommand {
+            let started: SetupHost.Ran = await host.run(command)
+            if Task.isCancelled {
+                flow.why = "Cancelled."
+                flow.running = false
+                return
+            }
+            guard started.code == 0 else {
+                flow.why = started.err.trimmed.isEmpty ? "Life couldn’t start on this Mac." : started.err.trimmed
+                flow.running = false
+                return
+            }
+            needsAICommand = false
+            await supervisor.restart()
+            await refresh()
+        }
+        while flow.at < flow.lines.count {
+            if Task.isCancelled {
+                flow.opened = nil
+                flow.why = "Cancelled."
+                flow.running = false
+                return
+            }
+            let line: FlowLine = flow.lines[flow.at]
+            let outcome: FlowLine.Outcome = await line.run()
+            flow.opened = nil
+            if Task.isCancelled {
+                flow.why = "Cancelled."
+                flow.running = false
+                return
+            }
+            if case .failed(let why) = outcome {
+                flow.why = why ?? line.why
+                flow.running = false
+                return
+            }
+            flow.at += 1
+        }
+        flow.running = false
+    }
+
+    /// Cancels an active managed Codex update, removal or model operation.
+    public func cancelCodexAction() {
+        codexTask?.cancel()
+    }
+
+    /// Loads compatible models from the managed Codex installation.
+    public func loadCodexModels(quietOnEmpty: Bool = false) async {
+        guard codexAction == nil else { return }
+        await runCodexAction(.loadingModels) { [weak self, host] in
+            guard let self else { return }
+            let answer: SetupHost.Ran = await host.run(["sign-in", "codex", "models"])
+            if Task.isCancelled {
+                failCodex(.loadingModels, why: "Cancelled.")
+                return
+            }
+            if quietOnEmpty, answer.code == 0, answer.out.trimmed.isEmpty {
+                codexModels = []
+                lastFailedCodexAction = nil
+                return
+            }
+            switch HelperRead.parse([String].self, code: answer.code, out: answer.out) {
+            case .success(let models):
+                codexModels = models
+                if let current = selectedCodexModel, !models.contains(current) {
+                    selectedCodexModel = nil
+                }
+                codexWhy = nil
+                lastFailedCodexAction = nil
+            case .failure:
+                let reason: String = answer.err.trimmed
+                failCodex(
+                    .loadingModels,
+                    why: reason.isEmpty ? "Couldn’t load compatible Codex models." : reason
+                )
+            }
+        }
+    }
+
+    /// Selects a compatible Codex model via the CLI; preserves the prior pick on failure.
+    public func selectCodexModel(_ model: String) async {
+        guard codexAction == nil, !model.trimmed.isEmpty else { return }
+        let picked: String = model.trimmed
+        await runCodexAction(.selectingModel(picked)) { [weak self, host] in
+            guard let self else { return }
+            let answer: SetupHost.Ran = await host.run(["sign-in", "codex", "model", picked])
+            if Task.isCancelled {
+                failCodex(.selectingModel(picked), why: "Cancelled.")
+                return
+            }
+            guard answer.code == 0 else {
+                let reason: String = answer.err.trimmed
+                failCodex(
+                    .selectingModel(picked),
+                    why: reason.isEmpty ? "Couldn’t select \(picked)." : reason
+                )
+                return
+            }
+            selectedCodexModel = picked
+            codexStatus = "Model set to \(picked)."
+            codexWhy = nil
+            lastFailedCodexAction = nil
+        }
+    }
+
+    /// Updates the managed Codex installation and refreshes compatible models on success.
+    public func updateCodex() async {
+        guard codexAction == nil else { return }
+        var succeeded: Bool = false
+        await runCodexAction(.updating) { [weak self, host] in
+            guard let self else { return }
+            var version: String = ""
+            let code: Int32 = await host.stream(["sign-in", "codex", "update"]) { line in
+                if line.hasPrefix("updated: ") {
+                    version = String(line.dropFirst("updated: ".count)).trimmed
+                }
+            }
+            if Task.isCancelled {
+                failCodex(.updating, why: "Cancelled.")
+                return
+            }
+            guard code == 0 else {
+                failCodex(.updating, why: "Codex couldn’t update.")
+                return
+            }
+            codexStatus = version.isEmpty ? "Codex is up to date." : "Updated Codex to \(version)."
+            codexWhy = nil
+            lastFailedCodexAction = nil
+            succeeded = true
+            await refresh()
+        }
+        if succeeded {
+            await loadCodexModels(quietOnEmpty: true)
+        }
+    }
+
+    /// Removes managed Codex binaries while preserving login and pending work.
+    public func removeCodex() async {
+        guard codexAction == nil else { return }
+        await runCodexAction(.removing) { [weak self, host] in
+            guard let self else { return }
+            let code: Int32 = await host.stream(["sign-in", "codex", "remove"]) { _ in () }
+            if Task.isCancelled {
+                failCodex(.removing, why: "Cancelled.")
+                return
+            }
+            guard code == 0 else {
+                failCodex(.removing, why: "Codex couldn’t be removed.")
+                return
+            }
+            codexModels = []
+            selectedCodexModel = nil
+            flows["ai"] = nil
+            codexStatus = "Codex removed. Your sign-in and pending work were kept."
+            codexWhy = nil
+            lastFailedCodexAction = nil
+            await refresh()
+        }
+    }
+
+    /// Retries the most recent failed or cancelled managed Codex action.
+    public func retryCodexAction() async {
+        guard let action = lastFailedCodexAction else { return }
+        switch action {
+        case .updating: await updateCodex()
+        case .removing: await removeCodex()
+        case .loadingModels: await loadCodexModels()
+        case .selectingModel(let model): await selectCodexModel(model)
+        }
+    }
+
+    private func runCodexAction(_ action: CodexAction, work: @escaping @MainActor () async -> Void) async {
+        codexAction = action
+        codexWhy = nil
+        if action != .loadingModels { codexStatus = nil }
+        let task: Task<Void, Never> = Task { @MainActor in
+            await work()
+        }
+        codexTask = task
+        await task.value
+        codexTask = nil
+        codexAction = nil
+    }
+
+    private func failCodex(_ action: CodexAction, why: String) {
+        codexWhy = why
+        lastFailedCodexAction = action
     }
 }

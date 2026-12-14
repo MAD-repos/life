@@ -17,8 +17,11 @@ public struct CloudFolder: Decodable, Identifiable, Sendable {
     public var id: String { path }
 }
 
-/// `life settings`, the one part setup reads: the sources Life reads now (setup adds to them).
+/// `life settings`, the parts setup reads: the sources Life reads now and the configured engine.
 public struct SetupSettings: Decodable, Sendable {
+    /// Configured AI engine (`claude`, `codex`, `openrouter`), when set.
+    public let engine: String?
+    /// Enabled source names.
     public let sources: [String]?
 }
 
