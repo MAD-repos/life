@@ -134,9 +134,9 @@ export const NONE = /^(?:none|n\/a|\(none\))\.?$/iu;
 export const DEFERRAL_WORDS =
   "(?:Follow[- ]?ups?|Leftovers?|Not done|Deferred|Out[- ]of[- ]scope|Later|Next steps?)";
 export const HEADING = /^\s*#{2,6}\s/u;
-const FOCUSED_REVIEW_H2 = /^##\s+Focused review\b/iu;
-const EXACT_FOCUSED_REVIEW_H2 = /^##\s+Focused review\s*$/iu;
-const ANY_H2 = /^##\s+/u;
+const FOCUSED_REVIEW_H2 = /^\s*##\s+Focused\s+review\b/iu;
+const EXACT_FOCUSED_REVIEW_H2 = /^\s*##\s+Focused\s+review\s*$/iu;
+const ANY_H2 = /^\s*##\s+/u;
 const LEGACY_VERDICT_H2 = /^##\s+Debt verdict\b/iu;
 const LEGACY_NEXT_H2 = /^##\s+(?!(?:Fix now|Track as debt issue)\b)/iu;
 

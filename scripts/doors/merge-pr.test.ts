@@ -271,6 +271,22 @@ describe("focused review rejections", () => {
       "unresolved blocking finding"
     );
   });
+  it("validates indented review claims and varied heading spacing", () => {
+    const claim: (fields: ReviewOverrides) => string = (
+      fields: ReviewOverrides
+    ): string =>
+      check(
+        validReview(fields).replace(
+          "## Focused review",
+          "  ##  Focused\treview"
+        )
+      ).join();
+    expect(claim({ result: "blocked" })).toContain("must be `clear`");
+    expect(claim({ reviewedHead: OTHER_SHA })).toContain("head changed");
+    expect(claim({ reviewerSession: BUILDER_SESSION })).toContain(
+      "matches builder commit"
+    );
+  });
   it("refuses missing fields and duplicate sections or fields", () => {
     const cases: [string, string][] = [
       [
