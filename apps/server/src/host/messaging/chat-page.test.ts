@@ -1,8 +1,10 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { DAY, MIN } from "../../core/clock";
 import type { Deletions } from "../../memory/corrections/deletions";
 import { cutOf, NO_DELETIONS } from "../../memory/corrections/deletions";
+import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
 import type { SourceEvent } from "../../records/source";
 import { writtenContactKeyOf } from "../../sources/contacts/contacts";
 import {
@@ -470,4 +472,49 @@ test("page-deletion-after-fold: a deletion between pages hides its message on th
   expect((await page({ chat })).messages.map((m) => m.id)).toStrictEqual([
     `msg:whatsapp|${waId(1)}`,
   ]);
+});
+
+describe("draft approval on merged conversations", () => {
+  it("keeps the card link but no inline edit or send on the other network", async () => {
+    im.add(IM, { at: at(2), id: imId(2), sender: IM });
+    wa.add(WA, { at: at(1), id: waId(1), sender: "+33600000001" });
+    const card: SubmittedRequestForOwner = {
+      id: "dec_000000000010",
+      asker: "agent_service",
+      at: at(1),
+      kind: "asked",
+      context: "Dinner",
+      deadline: new Date(NOW + DAY).toISOString(),
+      links: [],
+      onSilence: "wait",
+      draft: { channel: "whatsapp", chat: WA, text: "Yes", to: "Ben" },
+      options: [
+        { id: "send", label: "Send", outgoing: true },
+        { id: "skip", label: "Skip" },
+      ],
+      question: "Send this?",
+      title: "Dinner",
+      schemaVersion: OWNER_REQUESTS_VERSION,
+      state: "open",
+    };
+    const page = chatPageReader(
+      chatFoldReader({
+        ...deps,
+        cards: (): SubmittedRequestForOwner[] => [card],
+      }),
+      callSources
+    );
+    const merged = await page({ person: "person:ben" });
+    expect(merged.chat).toMatchObject({
+      sendVia: [`chat:imessage|${IM}`, `chat:whatsapp|${WA}`],
+    });
+    expect(merged.draft).toMatchObject({
+      requestForOwner: card.id,
+      bubbles: [],
+      options: [],
+    });
+    expect(
+      (await page({ chat: `chat:whatsapp|${WA}` })).draft?.bubbles
+    ).toStrictEqual(["Yes"]);
+  });
 });

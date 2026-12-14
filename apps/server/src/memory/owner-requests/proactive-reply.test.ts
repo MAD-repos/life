@@ -1,6 +1,7 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import { rm } from "node:fs/promises";
 import { clock, DAY, MIN } from "../../core/clock";
+import { OWNER_ASKER } from "../../core/life-names";
 import type { MessageAt } from "../../sources/shared/contract";
 import { draftSourceLine, source } from "../../test-data/draft-sources";
 import { fakeMessaging } from "../../test-data/messaging-fake";
@@ -335,5 +336,25 @@ describe("proactive reply send", () => {
     expect(
       agentQuestionsNow(NOW).find((d) => d.remainderOf === id)?.draft?.text
     ).toBe("Second");
+  });
+});
+
+describe("owner requests after Skip", () => {
+  it("lets the owner request different words after Skip but keeps an active proposal exclusive", async () => {
+    using fixture = await setup();
+    const id = await holdReply(fixture);
+    const draft = { ...card.draft, text: "A different topic." };
+    const explicit = (): ReturnType<typeof submitOwnerRequest> =>
+      submitOwnerRequest(
+        OWNER_ASKER,
+        { ...card, agent: undefined, draft },
+        NOW,
+        async () => ({ ...draft, chat: "alias" })
+      );
+    await expect(explicit()).rejects.toThrow("holds");
+    recordDelivered(id, { verdict: "deliver" }, NOW);
+    await answerSubmittedRequest(id, ["skip"], undefined, { now: NOW });
+    await expect(delayedHolder()).rejects.toThrow("already answered");
+    expect((await explicit()).id).not.toBe(id);
   });
 });

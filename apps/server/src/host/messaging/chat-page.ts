@@ -484,7 +484,11 @@ const draftTranslationsOf = ({ draft }: Card): string[] | undefined =>
   draft?.translations ?? (draft?.translation ? [draft.translation] : undefined);
 
 /** The open card of the newest of `members` that has one, as a page shows it. */
-async function pageDraftOf(fold: ChatFoldNow, members: Member[]) {
+const pageDraftOf = async (
+  fold: ChatFoldNow,
+  members: Member[],
+  isPersonPage: boolean
+) => {
   const card = members
     .flatMap((x) => fold.cards.get(x.ref)?.at(-1) ?? [])
     .at(0);
@@ -492,7 +496,8 @@ async function pageDraftOf(fold: ChatFoldNow, members: Member[]) {
     return null;
   }
   const cardVersion = await readSubmittedRequestVersion(card);
-  const isCardRequired = isFullCardRequired(card);
+  // A person's newest network can change during an edit. Only the full card pins the destination.
+  const isCardRequired = isPersonPage || isFullCardRequired(card);
   const translations = isCardRequired ? undefined : draftTranslationsOf(card);
   return {
     bubbles: isCardRequired ? [] : draftBubblesOf(card),
@@ -523,7 +528,7 @@ async function pageDraftOf(fold: ChatFoldNow, members: Member[]) {
     // Its translation into his memory language, one per bubble; none when its words need none.
     translations: translations ?? null,
   };
-}
+};
 
 /** A page centred on one message (`around`, a message ref of that chat's source) of one chat, with the calls of the range it spans. */
 function aroundPage(
@@ -742,7 +747,7 @@ export function chatPageReader(
     const ends = endsOf(page, single, direction, Boolean(request.before));
     return {
       chat: headerOf(fold, request, members),
-      draft: await pageDraftOf(fold, members),
+      draft: await pageDraftOf(fold, members, Boolean(request.person)),
       ...ends,
       messages: shownOf(fold, page.taken, pageChat, fold.fileTexts()),
       readThrough: readThroughOf(single ? members[0] : undefined),

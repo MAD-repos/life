@@ -374,7 +374,7 @@ async function submitRequestForOwner(
   );
   checkReplyContest(
     cards,
-    { evidence, draft, matter: matter?.id },
+    { asker, evidence, draft, matter: matter?.id },
     { replacing, revised, merged }
   );
   const id = newId("dec");
@@ -468,10 +468,12 @@ function logAsked(
 const checkReplyContest = (
   cards: ReturnType<typeof agentQuestionsNow>,
   {
+    asker,
     evidence,
     draft,
     matter,
   }: {
+    asker: string;
     evidence?: SubmittedRequestDetails["proactiveReply"];
     draft?: SubmittedRequestDetails["draft"];
     matter?: string;
@@ -483,7 +485,7 @@ const checkReplyContest = (
   }: Pick<ReturnType<typeof askContestOf>, "replacing" | "revised" | "merged">
 ): void => {
   // A delayed holder receives a regular message event, without the standalone
-  // wake's metadata. Respect the original decision until its evidence changes.
+  // wake's metadata. Skip blocks repeated proposals, not a fresh request from the owner.
   if (
     !evidence &&
     draft?.chat &&
@@ -493,7 +495,9 @@ const checkReplyContest = (
         d.id !== revised?.id &&
         isSameChat(d, { draft }) &&
         (isActiveReply(d) ||
-          (d.answer?.options.includes("skip") && isReplyCurrent(d)))
+          (asker !== OWNER_ASKER &&
+            d.answer?.options.includes("skip") &&
+            isReplyCurrent(d)))
     )
   ) {
     throw notDone(
