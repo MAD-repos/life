@@ -1,5 +1,7 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { claudeExport } from "../../test-data/store-fixtures";
 import {
@@ -8,7 +10,11 @@ import {
   readAssistant,
   readImportedConversation,
 } from "./assistants";
-import { exportsDir, hasExportCopy } from "./assistants-exports";
+import {
+  exportCopiesOf,
+  exportsDir,
+  hasExportCopy,
+} from "./assistants-exports";
 import { FORMATS, formatOf, kept, pruned } from "./assistants-parse";
 
 // Made-up exports in the published shapes: claude.ai's chat_messages, ChatGPT's mapping tree.
@@ -376,4 +382,17 @@ test("capture-assistant-bounded-window: binary-searched turn projection returns 
     ).map((e) => e.text)
   ).toEqual(["turn-99-99"]);
   rmSync(exportsDir("claude"), { force: true, recursive: true });
+});
+
+describe("export-copies-io-not-shape", (): void => {
+  it("export-copies-io-not-shape: rethrows filesystem I/O errors instead of recording them as unrecognized shapes", async (): Promise<void> => {
+    const dir = await mkdtemp(join(tmpdir(), "assistants-io-"));
+    const bad = join(dir, "conversations.json");
+    await mkdir(bad);
+    try {
+      expect(() => exportCopiesOf("claude", dir)).toThrow();
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
 });

@@ -139,13 +139,13 @@ Use one fictional recording and a disposable list. Never read personal material 
 Trace these five steps across the graph. At each stop show what happened, what could prevent it, what the
 person can do next, the responsible files and the strongest available evidence.
 
-| Step | What to demonstrate | Failure or recovery to show |
-| --- | --- | --- |
-| Capture · J018 | Record, disconnect, reconnect, transfer and transcribe. | A pending upload leaves a gap. Check what survives reconnect and when the words become available. |
-| Memorize · J003 | Check who spoke against the source turn. | A suggested speaker can still be unknown. Recheck attribution after identification. |
-| Memorize · J025, J027 | Follow the episode to the quoted observation and open the original words. | A quote can be correct while the inferred promise is wrong. Show correction or missing evidence. |
-| Act · J046 | Separate an explicit request from a connector asking to add a task under standing permission. | Repeat with uncertain attribution or permission off. Show the refusal and verify the list is unchanged. |
-| Act · J046 | Distinguish the attempt, recorded result, actual list item and later completion. | Show a failed write, a duplicate request and what happens when an automatically added item is removed. |
+| Step                  | What to demonstrate                                                                           | Failure or recovery to show                                                                             |
+| --------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Capture · J018        | Record, disconnect, reconnect, transfer and transcribe.                                       | A pending upload leaves a gap. Check what survives reconnect and when the words become available.       |
+| Memorize · J003       | Check who spoke against the source turn.                                                      | A suggested speaker can still be unknown. Recheck attribution after identification.                     |
+| Memorize · J025, J027 | Follow the episode to the quoted observation and open the original words.                     | A quote can be correct while the inferred promise is wrong. Show correction or missing evidence.        |
+| Act · J046            | Separate an explicit request from a connector asking to add a task under standing permission. | Repeat with uncertain attribution or permission off. Show the refusal and verify the list is unchanged. |
+| Act · J046            | Distinguish the attempt, recorded result, actual list item and later completion.              | Show a failed write, a duplicate request and what happens when an automatically added item is removed.  |
 
 Start at [the connector](../apps/server/src/host/http/tools/todo-list-tools.ts) and
 [the list writer](../apps/server/src/host/acts/change-todo-item.ts). A promise alone triggers no list write.
