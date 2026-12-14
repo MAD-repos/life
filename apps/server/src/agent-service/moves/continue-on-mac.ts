@@ -1,10 +1,13 @@
 import { rmSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { AgentRow } from "../../agent-service-reads/agent-service-read";
 import {
+  agentChangeOf,
   agentInRole,
   agentOf,
   openTurn,
+  readCursor,
 } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
@@ -17,9 +20,12 @@ import {
   TERMINAL_SESSIONS,
 } from "../../host/agents/open-session-records";
 import { sessionAgentFor } from "../assignments/session-agent";
+import type { PendingContinueOnMac } from "../runtimes/contract";
 import { isSessionHolder } from "../runtimes/host-sessions";
 import { runtimeFor } from "../runtimes/runtime-fallback";
 import type { AgentService } from "../store/agent-service-writes";
+import { saveCursor } from "../store/agent-service-writes";
+import { recordAgentChange } from "../store/agent-session-writes";
 
 // His word to continue an agent's session on his Mac (`continue_on_mac`, his app's tap; his decision of 22 Nov 2026):
 // the agent service opens it there through its runtime (`Runtime.continueOnMac`: pi in Terminal, Claude in his Claude app). While
@@ -36,15 +42,169 @@ export const openSessions = new Set<string>();
 /** His one refusal while a turn runs: the words his phone shows. */
 export const BUSY = "Busy. Try in a moment";
 
+/** Cursor name holding persisted pending `continue_on_mac` launches across restarts. */
+export const PENDING_CONTINUE_CURSOR = "pending_continue_on_mac";
+
+interface PersistedPendingContinue {
+  readonly ackFile?: string;
+  readonly agentId: string;
+  readonly askId: string;
+  readonly launchFile?: string;
+  readonly recordsDir?: string;
+  readonly scriptFile?: string;
+  readonly session: string;
+  readonly startedAt: number;
+  readonly timeoutMs: number;
+}
+
+interface PendingCallbacks {
+  readonly isSessionOpen?: () => boolean;
+  readonly onTimeout?: () => Promise<void> | void;
+}
+
+/** Optional in-memory callbacks for pending opens (used by fake runtimes); durable state lives in `cursor`. */
+const callbacksByDb = new WeakMap<
+  AgentService["db"],
+  Map<string, PendingCallbacks>
+>();
+
+const callbacksFor = (
+  db: AgentService["db"]
+): Map<string, PendingCallbacks> => {
+  let map = callbacksByDb.get(db);
+  if (!map) {
+    map = new Map();
+    callbacksByDb.set(db, map);
+  }
+  return map;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === "object";
+
+const isPersistedPending = (
+  value: unknown
+): value is PersistedPendingContinue =>
+  isRecord(value) &&
+  typeof value.agentId === "string" &&
+  typeof value.askId === "string" &&
+  typeof value.session === "string" &&
+  typeof value.startedAt === "number" &&
+  typeof value.timeoutMs === "number";
+
+/** Per-Database mirror of `PENDING_CONTINUE_CURSOR` so idle ticks avoid repeating the same cursor lookup; fresh DB opens read SQLite once. */
+const pendingByDb = new WeakMap<
+  AgentService["db"],
+  PersistedPendingContinue[]
+>();
+
+const parsePendingContinues = (
+  raw: string | undefined
+): PersistedPendingContinue[] => {
+  if (raw === undefined || raw === "") {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter(isPersistedPending) : [];
+  } catch {
+    return [];
+  }
+};
+
+/** Seeds the per-Database pending-continue mirror from a batched cursor lookup without running an extra SQLite read. */
+export const hydratePendingContinues = (
+  db: AgentService["db"],
+  raw: string | undefined
+): void => {
+  if (!pendingByDb.has(db)) {
+    pendingByDb.set(db, parsePendingContinues(raw));
+  }
+};
+
+const readPendingContinues = (
+  db: AgentService["db"]
+): PersistedPendingContinue[] => {
+  const cached = pendingByDb.get(db);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const list = parsePendingContinues(
+    readCursor(db, PENDING_CONTINUE_CURSOR) ?? undefined
+  );
+  pendingByDb.set(db, list);
+  return list;
+};
+
+const writePendingContinues = (
+  db: AgentService["db"],
+  entries: readonly PersistedPendingContinue[]
+): void => {
+  pendingByDb.set(db, [...entries]);
+  saveCursor(
+    db,
+    PENDING_CONTINUE_CURSOR,
+    entries.length > 0 ? JSON.stringify(entries) : ""
+  );
+};
+
+const savePendingLaunch = (
+  db: AgentService["db"],
+  details: { agentId: string; askId: string; session: string },
+  pending: PendingContinueOnMac
+): void => {
+  const entry: PersistedPendingContinue = {
+    ...(pending.ackFile === undefined ? {} : { ackFile: pending.ackFile }),
+    agentId: details.agentId,
+    askId: details.askId,
+    ...(pending.launchFile === undefined
+      ? {}
+      : { launchFile: pending.launchFile }),
+    ...(pending.recordsDir === undefined
+      ? {}
+      : { recordsDir: pending.recordsDir }),
+    ...(pending.scriptFile === undefined
+      ? {}
+      : { scriptFile: pending.scriptFile }),
+    session: details.session,
+    startedAt: clock().getTime(),
+    timeoutMs: pending.timeoutMs,
+  };
+  const existing = readPendingContinues(db).filter(
+    (item) => item.askId !== details.askId
+  );
+  writePendingContinues(db, [...existing, entry]);
+  if (pending.isSessionOpen !== undefined || pending.onTimeout !== undefined) {
+    callbacksFor(db).set(details.askId, {
+      isSessionOpen: pending.isSessionOpen,
+      onTimeout: pending.onTimeout,
+    });
+  }
+};
+
+/** Whether `agentId` currently has a non-blocking `continue_on_mac` launch waiting for Terminal confirmation. */
+export const hasPendingContinue = (
+  db: AgentService["db"],
+  agentId: string
+): boolean => readPendingContinues(db).some((p) => p.agentId === agentId);
+
+/** Whether `askId` is already tracked as a pending `continue_on_mac` launch (idempotent on cursor replay after restart). */
+export const hasPendingContinueAsk = (
+  db: AgentService["db"],
+  askId: string
+): boolean => readPendingContinues(db).some((p) => p.askId === askId);
+
 /**
  * Opens agent `id`'s session on his Mac, before his ask's row is written (`applyAgentChanges`, which applies its result):
- * why not, or the agent once it opened. Refused while an agent service turn runs, while the session is open elsewhere, before it has
+ * why not, or the agent once it opened (or `{ id, pending: true }` when waiting on Terminal confirmation on a later tick).
+ * Refused while an agent service turn runs, while the session is open or opening elsewhere, before it has
  * a session, and on a runtime that can't (Codex); a stopped agent opens too (nothing wakes it).
  */
 export async function continueOnMac(
   agentService: AgentService,
-  id: string | undefined
-): Promise<{ error: string } | { id: string }> {
+  id: string | undefined,
+  askId?: string
+): Promise<{ error: string } | { id: string; pending?: true }> {
   const a = id ? agentOf(agentService.db, id) : null;
   if (!a) {
     return { error: `no registered agent ${id ?? "named"}` };
@@ -66,20 +226,151 @@ export async function continueOnMac(
   if (!a.session) {
     return { error: "it has no session yet" };
   }
-  if ((await runtime.state(a.session)) === "running") {
+  if (
+    hasPendingContinue(agentService.db, a.id) ||
+    (await runtime.state(a.session)) === "running"
+  ) {
     return { error: "its session is already open on your Mac" };
   }
   try {
-    await runtime.continueOnMac(
+    const pending = await runtime.continueOnMac(
       sessionAgentFor(agentService.db, a, { session: a.session }),
       a.session
     );
+    if (pending) {
+      if (askId !== undefined) {
+        savePendingLaunch(
+          agentService.db,
+          { agentId: a.id, askId, session: a.session },
+          pending
+        );
+      }
+      return { id: a.id, pending: true };
+    }
     openSessions.add(`${a.id} ${a.session}`);
     return { id: a.id };
   } catch (e) {
     return { error: (e as Error).message };
   }
 }
+
+const removeFiles = async (
+  paths: readonly (string | undefined)[]
+): Promise<void> => {
+  await Promise.all(
+    paths.map((path) =>
+      path === undefined ? Promise.resolve() : rm(path, { force: true })
+    )
+  );
+};
+
+const isPendingConfirmed = async (
+  p: PersistedPendingContinue,
+  callbacks: PendingCallbacks | undefined
+): Promise<boolean> => {
+  if (callbacks?.isSessionOpen?.() === true) {
+    return true;
+  }
+  if (
+    p.recordsDir !== undefined &&
+    readOpenSessionRecords([p.recordsDir]).has(p.session)
+  ) {
+    return true;
+  }
+  return p.ackFile !== undefined && (await Bun.file(p.ackFile).exists());
+};
+
+const recordSettledContinue = (
+  db: AgentService["db"],
+  callbacks: Map<string, PendingCallbacks>,
+  askId: string,
+  entry: { agentId: string; appliedAt: string; error?: string }
+): void => {
+  recordAgentChange(db, {
+    agentId: entry.agentId,
+    appliedAt: entry.appliedAt,
+    ask: askId,
+    error: entry.error,
+  });
+  log("agent-service.change", {
+    agent: entry.agentId,
+    ask: askId,
+    ...(entry.error === undefined
+      ? { id: entry.agentId }
+      : { refused: "refused" }),
+  });
+  callbacks.delete(askId);
+};
+
+const settleTimedOutPending = async (
+  db: AgentService["db"],
+  callbacksMap: Map<string, PendingCallbacks>,
+  p: PersistedPendingContinue,
+  appliedAt: string
+): Promise<void> => {
+  try {
+    await callbacksMap.get(p.askId)?.onTimeout?.();
+  } catch (error) {
+    log("agent-service.change", {
+      agent: p.agentId,
+      ask: p.askId,
+      ...errorOf(error),
+      what: "continue_on_mac.timeout_cleanup",
+    });
+  }
+  await removeFiles([p.launchFile, p.scriptFile, p.ackFile]);
+  recordSettledContinue(db, callbacksMap, p.askId, {
+    agentId: p.agentId,
+    appliedAt,
+    error: "No answer from your Mac",
+  });
+};
+
+const isPendingSettled = async (
+  db: AgentService["db"],
+  callbacksMap: Map<string, PendingCallbacks>,
+  p: PersistedPendingContinue,
+  at: { iso: string; ms: number }
+): Promise<boolean> => {
+  if (agentChangeOf(db, p.askId)) {
+    callbacksMap.delete(p.askId);
+    return true;
+  }
+  if (await isPendingConfirmed(p, callbacksMap.get(p.askId))) {
+    await removeFiles([p.ackFile, p.scriptFile]);
+    openSessions.add(`${p.agentId} ${p.session}`);
+    recordSettledContinue(db, callbacksMap, p.askId, {
+      agentId: p.agentId,
+      appliedAt: at.iso,
+    });
+    return true;
+  }
+  if (at.ms - p.startedAt >= p.timeoutMs) {
+    await settleTimedOutPending(db, callbacksMap, p, at.iso);
+    return true;
+  }
+  return false;
+};
+
+/** Confirms or times out pending non-blocking `continue_on_mac` opens without sleeping inside the tick. */
+export const settlePendingContinues = async (
+  agentService: AgentService
+): Promise<void> => {
+  const { db } = agentService;
+  const entries = readPendingContinues(db);
+  if (entries.length === 0) {
+    return;
+  }
+  const callbacksMap = callbacksFor(db);
+  const at = { iso: clock().toISOString(), ms: clock().getTime() };
+  const settled = await Promise.all(
+    entries.map((entry) => isPendingSettled(db, callbacksMap, entry, at))
+  );
+  const remaining = entries.filter((_, index) => !settled[index]);
+  if (remaining.length !== entries.length) {
+    writePendingContinues(db, remaining);
+  }
+};
 
 /** The holders ended, each once: a holder still ending stays in its record a moment. ponytail: grows by one pid per take-back, for the helper's life. */
 const takenBack = new Set<number>();

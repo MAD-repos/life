@@ -1,6 +1,8 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
 import { explainedOf } from "../test-data/query-plan-fixture";
+import { agentForMatterInStore } from "./agent-reads";
+import { standingAgents } from "./agent-service-read";
 import { SCHEMA } from "./agent-service-schema";
 import { assignmentSpendOf } from "./agent-service-turn-reads";
 import {
@@ -83,6 +85,73 @@ describe("desk-spend-thread-reads-bounded", () => {
         }).map((e) => e.id)
       ).toStrictEqual([1, 2]);
       expect(undeletedThreadEntriesOf(db)).toHaveLength(THREAD_PAGE * 2 + 1);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+const ROUTING_TRUTH = {
+  projects: [
+    {
+      area: "work",
+      chats: [],
+      deadlines: [],
+      id: "proj-code",
+      name: "Code",
+      notes: "",
+      people: [],
+      repos: ["/tmp/repo"],
+      schemaVersion: 1 as const,
+      status: "active" as const,
+    },
+  ],
+};
+
+const seedRouting = (db: Database): void => {
+  db.run(`insert into agent (id, name, brief, runtime, role, status, folder, created_at) values
+    ('agt_000000000001', 'First', 'Test brief', 'claude', null, 'active', '/tmp/a', '2026-12-01T00:00:00Z'),
+    ('agt_000000000002', 'Admin', 'Test brief', 'pi', null, 'active', '/tmp/b', '2026-12-01T00:01:00Z'),
+    ('agt_000000000003', 'SecondCoder', 'Test brief', 'codex', null, 'active', '/tmp/c', '2026-12-01T00:02:00Z')`);
+  db.run(`insert into assignment (id, agent_id, notes_path, matter_id, opened_at, closed_at, opened_by) values
+    ('asg_1', 'agt_000000000002', '/tmp/n1', 'matter_admin', '2026-12-01T01:00:00Z', '2026-12-01T02:00:00Z', 'owner'),
+    ('asg_2', 'agt_000000000003', '/tmp/n2', 'matter_code', '2026-12-01T01:00:00Z', '2026-12-01T02:00:00Z', 'owner')`);
+};
+
+describe("agentForMatterInStore", () => {
+  it("agent-for-matter-unified-last-worker: wires lastActiveWorkerOnMatter and honors ownerPick", () => {
+    const db = dbOf();
+    try {
+      seedRouting(db);
+      const agentFor = agentForMatterInStore(db, ROUTING_TRUTH);
+      expect(agentFor({ id: "matter_admin", projects: [] })).toBe(
+        "agt_000000000002"
+      );
+      expect(agentFor({ id: "matter_code", projects: ["proj-code"] })).toBe(
+        "agt_000000000003"
+      );
+      expect(
+        agentFor({ id: "matter_admin", projects: [] }, "agt_000000000003")
+      ).toBe("agt_000000000003");
+    } finally {
+      db.close();
+    }
+  });
+
+  it("threads lastActiveWorkerOnMatter through explicit standing and skips non-coding workers on coding matters", () => {
+    const db = dbOf();
+    try {
+      seedRouting(db);
+      const standing = standingAgents(db).map((a) =>
+        Object.assign(a, { canCode: a.id !== "agt_000000000002" })
+      );
+      const typed = agentForMatterInStore(db, ROUTING_TRUTH, standing);
+      expect(typed({ id: "matter_admin", projects: [] })).toBe(
+        "agt_000000000002"
+      );
+      expect(typed({ id: "matter_admin", projects: ["proj-code"] })).toBe(
+        "agt_000000000001"
+      );
     } finally {
       db.close();
     }

@@ -254,7 +254,7 @@ export interface SessionRow {
   block: () => Promise<string | undefined>;
   /** Whether its sessions compact on Life's ask (`Connection.compact`); else the runtime has no `compact`. */
   canCompact?: boolean;
-  continueOnMac?: (a: Agent, ref: string) => Promise<void>;
+  continueOnMac?: Runtime["continueOnMac"];
   link: (ref: string) => string;
   listInApp?: (a: Agent, ref: string) => Promise<void>;
   readExchanges: Runtime["readExchanges"];
@@ -541,7 +541,8 @@ export function sessionRuntime(
         if (k) {
           await closeKept(k);
         }
-        await row.continueOnMac?.(a, ref);
+        const pending = await row.continueOnMac?.(a, ref);
+        return pending ?? undefined;
       }),
     async keep(a, ref) {
       const k = await keptOf(a, ref, { isAsk: true });

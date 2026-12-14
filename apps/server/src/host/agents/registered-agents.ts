@@ -1,3 +1,4 @@
+import { agentForMatterInStore } from "../../agent-service-reads/agent-reads";
 import type {
   AgentServiceRead,
   AssignmentRow,
@@ -11,7 +12,6 @@ import {
   readAutomaticAssignmentsSince,
   reportLinesSince,
   requestOwnersOf,
-  standingAgents,
 } from "../../agent-service-reads/agent-service-read";
 import type { TurnTokens } from "../../agent-service-reads/agent-service-turn-reads";
 import { tokensSince } from "../../agent-service-reads/agent-service-turn-reads";
@@ -27,10 +27,7 @@ import { EVENT_CHANNELS } from "../../events/event-channels";
 import type { Party } from "../../memory/identity/party";
 import { readDirectoryChangesSince } from "../../memory/identity/read-truth";
 import { isHeldOf } from "../../memory/matters/held-matters";
-import {
-  agentForMatterOf,
-  readMattersForAutomaticAssignment,
-} from "../../memory/matters/matter-list";
+import { readMattersForAutomaticAssignment } from "../../memory/matters/matter-list";
 import { matterFinderOf } from "../../memory/matters/matter-steps";
 import type { MatterView } from "../../memory/matters/matters";
 import {
@@ -585,13 +582,19 @@ async function readHealth(
     people
   );
   const agentService = readAgentServiceStore(
-    (db) => ({ holds: heldByAgents(db), standing: standingAgents(db) }),
-    { holds: [], standing: [] }
+    (db) => {
+      const agentFor = agentForMatterInStore(db, people.truth);
+      return {
+        agentByMatter: new Map(matters.map((v) => [v.id, agentFor(v)])),
+        holds: heldByAgents(db),
+      };
+    },
+    { agentByMatter: new Map<string, string | undefined>(), holds: [] }
   );
-  const { holds, standing } =
+  const { agentByMatter, holds } =
     agentService.state === "ok"
       ? agentService.value
-      : { holds: [], standing: [] };
+      : { agentByMatter: new Map<string, string | undefined>(), holds: [] };
   const needsYou = matterRowsNowOf(
     matters.map((v) => ({
       id: v.id,
@@ -608,7 +611,7 @@ async function readHealth(
       requestsForOwner: facts.requestsForOwner,
       facts: {
         ...facts,
-        agentFor: agentForMatterOf(standing, people.truth),
+        agentFor: (v) => (v.id ? agentByMatter.get(v.id) : undefined),
         isHeld: isHeldOf(holds),
       },
       holds,

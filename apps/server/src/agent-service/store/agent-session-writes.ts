@@ -268,13 +268,13 @@ export const recordAgentChange = (
     agentId: string | null;
     appliedAt: string;
     ask: string;
-    error: string | null;
+    error?: string | null;
   }
 ) =>
   runWrite(
     db,
     "insert into agent_change (ask, agent_id, error, applied_at) values (?, ?, ?, ?)",
-    [c.ask, c.agentId, c.error, c.appliedAt]
+    [c.ask, c.agentId, c.error ?? null, c.appliedAt]
   );
 
 /** Records the last seen runtime setting for standing `role`. */
