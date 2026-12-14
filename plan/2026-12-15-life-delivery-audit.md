@@ -11,12 +11,16 @@ Worktree: life-delivery-audit
 - [x] Measure checks and inspect Life’s workflow
 - [x] Run read-only Claude diagnostics and audits
 - [x] Save the recommendations and verify the plan
+- [x] Amend contributor guidance and remove routine gates from the proposal
+- [x] Verify and publish the amended plan
 
-## Scope
+## Resume here
 
-Audit Life's development workflow. No implementation, changes to checks or intervention in active PRs.
+**Plan only.** The owner approved amending the proposal for maximum agility while Life has one contributor. No change to live rules, permissions, checks or active PRs is authorized by this document. The existing publication rules apply until changed.
 
-**Start here after approval.** Remove repeated work before expanding caching. First clarify when to check, review and land. Then fix the evidence gaps below. Keep the existing publication lock and independent judgment on consequential changes. Audit target was `8618a1758`. Refresh the baseline before implementation.
+**December 15 amendment.** The first audit proposed cleaning up instructions and improving reuse while keeping a PR and a whole landing check for production. That would still make the common case pay twice. The new target is direct delivery for routine owner changes, one set of relevant checks and no required agent choreography. Contributors bring their own tools. Life protects the result. The tradeoff is that some unrelated regressions may first appear overnight.
+
+Audit target was `8618a1758`. Rechecked relevant policy at `89387027c`. Start with A and B together. Prioritize C immediately after, without waiting for a second contributor or a week of data. Use D to decide what to keep.
 
 ## What happened on [#3186](https://github.com/eric-edouard/life/pull/3186)
 
@@ -41,31 +45,60 @@ Of 368 direct check jobs, 97 exited nonzero and used 9,436 seconds. Separate can
 
 Only one pair of 293 retained whole Darwin pass records matched outside the top-level plan directory with equal Swift flags. It was the reported pair. This comparison misses failed and unrecorded attempts and has no time denominator. In the same 24-hour Git window, 40 of 50 main changes touched production, two of those selected broad branch coverage, and three of the ten non-production changes touched plans alone. See the earlier [parallel delivery analysis](../docs/research/2026-12-13-verification-and-merging/synthesis.md) for separate historical examples.
 
-## Proposed work in order
+## A. Give Life and each contributor separate responsibilities
 
-### 1. Remove conflicting instructions and premature landing runs
+Keep [AGENTS.md](../AGENTS.md) short. Explain the product, architecture, data invariants, prohibited actions, owner approvals and how to find applicable checks. Put contributor instructions in one place. Retire duplicated process from [builders.md](../docs/builders.md), [operations](../docs/operations.md#the-check) and scoped rules. Keep precise recovery steps for uncertain writes.
 
-Keep [AGENTS.md](../AGENTS.md#boundaries) short and make [builders.md](../docs/builders.md#the-check) the one place for the workflow. Replace the strict pre-commit blanket command with focused proof while editing and a required hook check on the committed tree. Dirty runs cannot earn a reusable pass and pre-commit formatting can change the inputs. Preserve missing-hook fallback and required checks before publication.
+Remove Life's dependency on private skills, including for planning, model choice, independent verification and reporting. Each contributor chooses their editor, agent, review strategy, task tracking, parallelism and communication. The owner's Agent Config continues to apply independently. Keep shared machine resource limits in the scheduler. Remove prescriptions about builder counts, session identity, waiting loops and report length.
 
-Use focused tests while iterating. Push normal branches with the existing scope selector. Ask for review on a specific remaining risk or requirement. Resolve known blockers before expensive final checks. Reserve landing for the ready PR through the existing serialized command. Correct [operations guidance](../docs/operations.md#the-check) and the [missing-proof message](../scripts/doors/merge-pr.ts) that encourage an extra landing push. Keep the lock out of review and editing. On broad diffs measure both branch and landing runs to ensure the new sequence actually reduces work.
+## B. Let another contributor work from a clean clone
 
-On failure show the failing step, log and narrow retry. Replace the dangling “rule 13” in [check-runner](../scripts/gates/check-runner.ts) with the real guidance. Keep uncertain-write reconciliation mandatory. Exercise an ordinary edit, a failing test, a docs-only change, a concurrent docs push, a stale claimed review and a genuine blocker.
+Write a short `CONTRIBUTING.md` with setup, synthetic examples, relevant local commands, expected evidence, how to submit a PR and what only a maintainer can do. Keep the setup useful to a human with no agent. Use ordinary Git attribution. Remove mandatory agent trailers and reviewer model, family and session fields from [the merge checks](../scripts/doors/door-helpers.ts) and their fixtures.
 
-### 2. Correct the meaning of a pass before expanding reuse
+Start with a same-repository topic branch for an invited contributor. Keep owner-only publication. For forks, document the current [same-repository restriction](../scripts/doors/publication.py) and a maintainer handoff that preserves authorship and the reviewed diff. No automatic execution of contributor code with owner data, secrets, signing tools or privileged runners. Use synthetic fixtures in isolation. A maintainer first inspects changes, including dependency and script changes, before promoting a trusted revision. Report unavailable private checks as unverified.
 
-- A targeted landing can skip design, infrastructure and unaffected Swift targets while recording full and Swift flags. In an isolated Git fixture the existing reader selected the light lane for `--full --unless-passed` after a simulated targeted landing record. Cold and dirty controls selected heavy work. Prefer making explicit `--full` exhaustive even with reuse requested. Plain nightly `--full` was not implicated. Verify the distinction across [selection](../scripts/gates/check-scope.ts), [execution](../scripts/gates/check.ts) and the merge door.
-- [Pre-push](../.githooks/pre-push) inspects outgoing main paths but runs checks on the checkout. A different pushed ref can be checked against the wrong inputs. No false merge was observed. Reproduce with a local bare remote and test multiple refs, tags, deletes and dirty trees before restricting pushes. Preserve release workflows and the final head, base and squash-tree checks.
+**Acceptance test.** From a fresh clone with no private skills, T3, personal data or credentials, make a small fix and run the relevant synthetic checks. Demonstrate the PR handoff with a disposable remote. Verify the contributor cannot publish to main or access private release steps. No new contributor platform or CI migration.
 
-### 3. Measure before adding a rebase shortcut
+## C. Make routine owner changes cheap
 
-Compare matched PRs for a week with existing scheduler, review and merge records. Track request-to-merge times where known, median and P90 queue and run time, expensive attempts per PR, verified repeat causes, reviewer catches, regressions, interventions and tokens. Separate broad prompt changes, Swift and ordinary code. Compare non-overlapping intervals. Missing outcomes remain unknown.
+**Target for a small reversible fix.** One fast-forward publication, zero mandatory PRs, zero repository-mandated agent calls, zero full suites, one relevant check per changed input. Commit and checkpoint freely. A branch push should be cheap enough to use as a backup. No new risk form, server or permission prompt.
 
-If repeated plan-only invalidations still materially delay delivery, first replay them offline. Require unchanged PR inputs and coverage, ordinary plan Markdown only, clean trees and equivalent environment. Recheck external inputs, privacy, baselines, cases, voice eval and the actual merge result. Any ambiguity, relevant input change or missing proof requires the normal gate. Never copy a pass to a different tree or widen the exception to arbitrary docs. Keep the single heavy slot. Defer new schedulers, CI migrations and cache infrastructure.
+| Change | Proposed blocking work |
+| --- | --- |
+| Ordinary plan or reference prose | Scan outgoing content for credentials and private data. Run a document check only if affected. No app checks, baseline scan, heavy slot or PR. |
+| Owner's bounded fix, test or UI adjustment | Direct to main by default. Check affected types, lint, behavior, contracts and builds once. A presentation edit can require a focused UI check. No blanket app build. |
+| Contributor change | PR plus maintainer acceptance. Same relevant technical checks, with trusted checks completed by the maintainer. No agent metadata or required second model. |
+| Protected or unclear impact | Keep the protected PR path, actual approvals and relevant safety checks. Run broad coverage when the impact cannot be bounded. |
 
-Use a strict PR for gate changes. Review consequential changes to what is trusted before implementation. Roll back individual changes for missed failures, stale evidence, unsafe publication or increased end-to-end time. Preserve regression cases, local signing boundaries and live target proof.
+Apply the highest risk across the full outgoing range, including moves, deletions and intermediate commits. Protect permissions, data access, external sends, persistent writes, migrations, runtime prompts, dependencies, checks themselves, signing and publication. A Markdown prompt or a one-line change to a gate can be consequential. Use the existing scope rules and actual effects. Keep direct pushes fast-forward only and limited to the owner. No blanket bypass.
+
+### Gates to remove or narrow
+
+1. **Stop checking every checkpoint.** Drop the pre-commit suite instruction. Keep fast staged formatting. Strip product tests and builds from ordinary branch pushes. Retain outgoing content checks before data leaves the machine. Move required behavior checks to publication if no matching proof exists. The existing publication commands must enforce required proof even when a hook is missing.
+2. **Remove routine PR ceremony.** Extend the existing [direct publisher](../tools/push-main.sh) to bounded owner work. Remove mandatory plans, model-based epic signoff, review formatting, PR prose, issue-link and regression-ID rituals as generic merge blockers. Preserve real unresolved blockers, regression coverage, explicit owner holds and proof before closing work. Never convert an optional review into a prerequisite for a fast path.
+3. **Replace whole-suite landing with affected checks.** Use the [current selector](../scripts/gates/check-scope.ts) for both direct and PR publication. Account for generated files, wire fixtures, prompts, Swift file reads and other non-import dependencies. Stop running unrelated voice, Swift, design, infrastructure, architecture and baseline checks. Enforce affected invariants. Keep the exhaustive suite, repository-wide debt scans and broad end-to-end coverage in existing nightly QA or on explicit request.
+4. **Drop fixed repetition.** Retire automatic ten runs for new tests and three for edited tests. Run once by default. Investigate a credible race or flaky failure with targeted repetitions. Move unrelated timing budgets and flake hunts out of the merge path. Stop forcing deletion of unrelated slow tests. A relevant failing assertion still blocks. A retry cannot erase it. Show the failed step and narrow reproduction, replacing the obsolete “rule 13” message.
+5. **Stop invalidating unaffected work.** A new SHA alone triggers reassessment. Preserve review findings and reuse matching results. Recheck changed inputs and external state. A plan-only rebase like #3186 should run the privacy and publication checks without replaying 5,994 tests. Confirm identical relevant inputs, scope and environment, including the base-relative diff. Reuse only when the existing records can support that conclusion. If uncertain, check the affected area or fall back to broader coverage. Never relabel stale clearance or copy a pass to another tree.
+6. **Shorten the publication lock.** Prepare expensive evidence before taking the shared turn. Under the lock, refresh the target, validate the resulting change and evidence, perform the required final checks and confirm the write. Release the turn before any expensive retry. A concurrent relevant change invalidates its affected proof. Keep the shared heavy slot, exact publication identity, remote confirmation and uncertain-write recovery.
+
+### Fix evidence gaps before trusting faster paths
+
+- A targeted landing skipped some targets but could record the same flags as an exhaustive run. A disposable fixture showed the reader selecting light work for `--full --unless-passed` after a simulated targeted pass. Make explicit `--full` exhaustive. The plain nightly run was not implicated. Align [selection](../scripts/gates/check-trees.ts), [execution](../scripts/gates/check.ts) and [merge proof](../scripts/doors/merge-pr.ts). Scoped evidence must describe its actual coverage. Discard incompatible old records.
+- [Pre-push](../.githooks/pre-push) inspects outgoing main paths but runs checks on the checkout. Bind checks to what is actually being published. Exercise different refs, multiple refs, deletes, tags, dirty inputs and changed bases against a disposable remote. No false merge was observed.
+- [Automatic releases](../docs/releasing.md) can follow main after ten quiet minutes, before nightly QA. Preserve required pre-release checks, health probes, signing isolation and recovery. Never defer a check needed to prevent live data loss, unauthorized action or exposure until after deployment.
+
+**Rollout.** Use current strict delivery rules for changes to safeguards. Inspect the concrete trust decision independently before changing it. First prove publication checks cover every input currently checked only on push. Then remove redundant branch work, narrow landing checks and enable bounded direct delivery. Remove obsolete rules and tests in the same change as their replacements. Use existing commands. Avoid adding a second checking system. Do not trade repeated suites for a new mandatory approval chain.
+
+**Prove it.** Replay the #3186 pair offline. The plan-only rebase should preserve expensive results. Change a wire fixture, dependency, protected path or required test and demonstrate that stale proof is rejected. Exercise a concurrent main update, a missing hook and an interrupted write. Verify ordinary prose stays light and a routine production fix reaches the intended revision with no PR. Test on disposable targets before any live cutover.
+
+## D. Check whether delivery actually improves
+
+Use existing scheduler, Git, review, merge and release records for the seven days before and after each material rollout. Include direct updates in the denominator. Compare like changes by risk and platform. Measure request-to-delivery median and P90, queue time, expensive runs per change, model use, interventions, reopened work, regressions and distinct problems caught by each remaining gate. Keep overlapping work separate and unknowns explicit. A lower PR count alone proves nothing.
+
+Restore the specific safeguard immediately for a false pass, lost approval, unsafe publication or missed critical regression. If routine quality slips, inspect the escape and restore the narrowest check that would have caught it. Compare delivery times again. No new audit service or scheduled agent.
 
 ## Audit scope and handoff
 
-Claude Code 2.1.346 ran `claude doctor`, `/doctor`, `/doctor prompt-audit`, `/claude-api prompt-audit` and `/claude-api harness-audit` read-only. Installation passed. The scoped reviews covered Life developer rules, tooling feedback and delivery machinery. No product prompt, private memory, global session or runtime audit. Two Swift testing skill manifests exist, with no demonstrated impact on merge times. No new mandatory review, regression metadata gate or model override recommended.
+Claude Code 2.1.346 ran `claude doctor`, `/doctor`, `/doctor prompt-audit`, `/claude-api prompt-audit` and `/claude-api harness-audit` read-only. Installation passed. The scoped reviews covered Life developer rules, tooling feedback and delivery machinery. No product prompt, private memory, global session or runtime audit. Two Swift testing skill manifests exist, with no demonstrated impact on merge times. The audits did not identify a need for another mandatory agent or a model override.
 
-The next authorized action would be the instruction cleanup in step 1. This plan alone authorizes no rollout.
+After implementation approval, refresh main and start A and B. Keep the audit as historical evidence. This amendment changes the proposed workflow only.
