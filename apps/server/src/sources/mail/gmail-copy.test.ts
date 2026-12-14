@@ -81,3 +81,44 @@ describe("gmail-empty-header-value", () => {
     }
   });
 });
+
+const ONE_ACCOUNT: string[] = [ME];
+
+const runUndatedPasses = async (
+  archive: string
+): Promise<{ firstGets: number; secondGetsDelta: number }> => {
+  const g = fakeGog();
+  g.live.set(ME, ["undated-1"]);
+  g.messages.set("undated-1", {
+    body: "No timestamp",
+    headers: { from: "ana@example.com", subject: "Undated", to: ME },
+    message: { id: "undated-1", payload: { headers: [] }, threadId: "t-u1" },
+  });
+  const copy = gmailCopier({
+    accounts: (): string[] => ONE_ACCOUNT,
+    archive,
+    run: g.run,
+  });
+  at(0);
+  await copy();
+  const firstGets = g.gets().length;
+  at(NEXT_PASS_S);
+  await copy();
+  return { firstGets, secondGetsDelta: g.gets().length - firstGets };
+};
+
+// Regression case: gmail-undated-message-cached
+describe("gmail-undated-message-cached", () => {
+  it("does not re-fetch an undated message on every pass", async (): Promise<void> => {
+    const archive = await mkdtemp(join(tmpdir(), "gmail-copy-undated-"));
+    try {
+      expect(await runUndatedPasses(archive)).toStrictEqual({
+        firstGets: 1,
+        secondGetsDelta: 0,
+      });
+    } finally {
+      setSystemTime();
+      await rm(archive, { force: true, recursive: true });
+    }
+  });
+});

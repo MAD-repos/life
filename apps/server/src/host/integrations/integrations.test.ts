@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { describe, expect, it, spyOn, test } from "bun:test";
 import { Engine } from "../../core/engine";
 import { appHere, SOURCES } from "../../memory/units/sources";
 import { providerOf } from "../../models/llm";
@@ -7,7 +7,7 @@ import { NETWORKS } from "../../sources/shared/networks";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import type { IntegrationTerms } from "../../wire/integration";
 import type { HoldingSource } from "../night/backfill";
-import { integrationHealthOf } from "./integration-health";
+import { googleMissingOf, integrationHealthOf } from "./integration-health";
 import type { IntegrationReads } from "./integrations";
 import {
   aiFactsOf,
@@ -546,4 +546,22 @@ test("mac-status-integrations-decodes: `/status/integrations` rows as Life.app d
     ...source("voice"),
     ...source("apple-health"),
   ]);
+});
+
+describe("google-revoked-second-account", () => {
+  it("google-revoked-second-account: surfaces a revoked second Google account even while another stays valid", () => {
+    const accounts = [
+      { address: "ana@example.test", valid: true },
+      { address: "work@example.test", valid: false },
+    ];
+    expect([
+      googleMissingOf(accounts, []),
+      googleMissingOf(accounts, ["ana@example.test"]),
+      googleMissingOf([{ address: "ana@example.test", valid: true }], []),
+    ]).toStrictEqual([
+      "Sign in with Google again for work@example.test.",
+      "Sign in with Google again for work@example.test, ana@example.test and tick every box.",
+      undefined,
+    ]);
+  });
 });

@@ -60,6 +60,7 @@ import type {
   MetRequirement,
 } from "./integration-health";
 import {
+  googleMissingOf,
   integrationHealthOf,
   PHONE_SILENT_MS,
   quietestAt,
@@ -751,13 +752,7 @@ export async function integrationsNow(
     name: "Voice",
     terms: VOICE_TERMS,
   });
-  const short = reads.accountsShortOfGrant;
-  let missing: string | undefined;
-  if (short === null) {
-    missing = "Could not check Google permissions. Life will try again.";
-  } else if (short.length > 0) {
-    missing = `Sign in with Google again for ${short.join(", ")} and tick every box.`;
-  }
+  const missing = googleMissingOf(reads.google, reads.accountsShortOfGrant);
   const google = integrationOf({
     facts: {
       kind: "google",

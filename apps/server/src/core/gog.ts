@@ -127,7 +127,12 @@ export async function gogJson<T>(
   const [cmd, { env }] = gogCall(kind, account, args);
   const r = await run(cmd, { env, timeout });
   if (r.killed || r.code !== 0) {
-    throw new Error((r.stderr || r.stdout).trim().slice(-300));
+    const output = (r.stderr || r.stdout).trim().slice(-300);
+    const isKilled = Boolean(r.killed);
+    const fallback = isKilled
+      ? "gog didn't answer"
+      : `gog exited with code ${r.code}`;
+    throw new Error(output.length > 0 ? output : fallback);
   }
   return JSON.parse(r.stdout.trim() || "{}") as T;
 }
