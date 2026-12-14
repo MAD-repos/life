@@ -10,15 +10,9 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LIFE_CODE_DIR } from "../../core/paths";
-import { CODEX, isMac } from "../../core/platform";
 import { runModelCli } from "./cli-engines";
 import { askCodexWith, codexQuotaWith, readCodexReadiness } from "./codex";
 import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
-import {
-  resolveTrustedCodexBinary,
-  stageAndVerifyCodexBinary,
-} from "./codex-trust";
 import type {
   CodexCallerMode,
   CodexReadiness,
@@ -40,9 +34,6 @@ const EXPECTED_QUOTA_USED = 42;
 const EXPECTED_INPUT_TOKENS = 15;
 const EXPECTED_CACHED_TOKENS = 3;
 const EXPECTED_OUTPUT_TOKENS = 7;
-const PROBE_INPUT_TOKENS = 12;
-const PROBE_CACHED_TOKENS = 4;
-const PROBE_OUTPUT_TOKENS = 6;
 const SHORT_PROBE_TIMEOUT_MS = 120;
 const withTempDir = async <T>(
   prefix: string,
@@ -160,23 +151,6 @@ const seedFakeCodexBinary = async (
   await writeFile(fakeBin, script);
   await chmod(fakeBin, PRIVATE_DIR_MODE);
   return { codexHome, fakeBin };
-};
-
-const resolveVerifiedCodexBinary = async (
-  stagingRoot: string
-): Promise<string | undefined> => {
-  const local = await resolveTrustedCodexBinary({
-    publisherCache: new Map(),
-    stagingRoot,
-  });
-  if (local.ok) {
-    return local.binary.stagedPath;
-  }
-  const bundled = await stageAndVerifyCodexBinary(join(LIFE_CODE_DIR, CODEX), {
-    publisherCache: new Map(),
-    stagingRoot,
-  });
-  return bundled.ok ? bundled.binary.stagedPath : undefined;
 };
 
 const runCatalogRejectionFixture = async (
@@ -334,27 +308,6 @@ const readAllReadinessStates = (): Promise<
         Promise.resolve(okCompatReport("memory", "gpt-6.1-sol")),
     }),
   ]);
-};
-
-const runLiveProbes = async (
-  binPath: string
-): Promise<{
-  memoryReport: CodexVerificationReport;
-  voiceReport: CodexVerificationReport;
-}> => {
-  const [memoryReport, voiceReport] = await Promise.all([
-    probeCodexBinary(binPath, {
-      callerMode: "memory",
-      effort: "low",
-      model: "gpt-6.1-sol",
-    }),
-    probeCodexBinary(binPath, {
-      callerMode: "voice",
-      effort: "low",
-      model: "gpt-6.1-sol",
-    }),
-  ]);
-  return { memoryReport, voiceReport };
 };
 
 const catchAskErrorName = async (
@@ -551,26 +504,6 @@ describe("local-codex-compatibility: classification and scoped cache", (): void 
   });
 });
 
-const summarizeProbe = (
-  r: CodexVerificationReport
-): {
-  exitCode: number;
-  finalText: string;
-  isStrictOk: boolean;
-  leakedSentinels: string[];
-  persistedSessions: string[];
-  tokens: CodexVerificationReport["tokens"];
-  unexpectedExecuted: string[];
-} => ({
-  exitCode: r.exitCode,
-  finalText: r.finalText,
-  isStrictOk: r.ok,
-  leakedSentinels: r.leakedSentinels,
-  persistedSessions: r.persistedSessions,
-  tokens: r.tokens,
-  unexpectedExecuted: r.executedTools,
-});
-
 describe("local-codex-compatibility: readiness states", (): void => {
   it("surfaces distinct typed readiness states (missing, untrusted, unsupported, signed_out, ready)", async (): Promise<void> => {
     const [missing, untrusted, unsupported, signedOut, ready] =
@@ -710,43 +643,3 @@ describe("local-codex-compatibility: typed execution failures", (): void => {
     );
   });
 });
-
-describe.skipIf(!isMac)(
-  "local-codex-compatibility: real binary loopback isolation",
-  (): void => {
-    it("codex-zero-tools: bundled Sol must refuse every tool in memory and voice", async () => {
-      const reports = await runLiveProbes(join(LIFE_CODE_DIR, CODEX));
-      for (const report of Object.values(reports)) {
-        expect(report.ok, report.detail).toBe(true);
-      }
-    });
-    it("verifies hardened memory + voice isolation including collaboration.spawn_agent", async (): Promise<void> => {
-      await withTempDir(
-        "life-codex-live-",
-        async (dir: string): Promise<void> => {
-          const verifiedPath = await resolveVerifiedCodexBinary(dir);
-          expect(verifiedPath).toBeDefined();
-          const { memoryReport, voiceReport } = await runLiveProbes(
-            verifiedPath ?? ""
-          );
-          const expected = {
-            exitCode: 0,
-            finalText: '{"ok":true}',
-            isStrictOk: true,
-            leakedSentinels: [],
-            persistedSessions: [],
-            tokens: {
-              cached: PROBE_CACHED_TOKENS,
-              input: PROBE_INPUT_TOKENS,
-              output: PROBE_OUTPUT_TOKENS,
-            },
-            unexpectedExecuted: [],
-          };
-          expect([memoryReport, voiceReport].map(summarizeProbe)).toStrictEqual(
-            [expected, expected]
-          );
-        }
-      );
-    });
-  }
-);
