@@ -1,0 +1,314 @@
+import { Database } from "bun:sqlite";
+import { describe, expect, it, setSystemTime } from "bun:test";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { SourceEvent } from "../../records/source";
+import { openBridged, openWhatsapp } from "../../sources/archive/archive-store";
+import { bridgedMessaging } from "../../sources/bridges/bridged-chats";
+import type { Descriptor } from "../../sources/shared/contract";
+import { networkNamed } from "../../sources/shared/networks";
+import { whatsappMessaging } from "../../sources/whatsapp/whatsapp-chats";
+import { TAKES_ALL } from "../../test-data/messaging-fake";
+import { explainedOf } from "../../test-data/query-plan-fixture";
+import { reindex } from "../search/index-writer";
+import { CORRECTIONS, INDEX, UNITS } from "../store/memory-paths";
+import { tablesOf } from "../units/sources";
+import { PAGE } from "./chat-events";
+import { readChatsPage } from "./words";
+
+const NOW_ISO = "2026-12-10T12:00:00.000Z";
+const MINUTE_MS = 60_000;
+const EXTRA = 5;
+const BULK_ROWS = 400;
+const NOISE_OLD_ID = 999;
+const NOISE_NEW_ID = 1000;
+const MAX_LAZY_ROWS = 5;
+const CURSOR_RE = /`chat` (?<chat>[^\s]+) with `before` (?<cursor>[^\s)]+)/u;
+
+const scopedDesc = (
+  name: "messenger" | "whatsapp",
+  held: readonly string[],
+  messaging: Descriptor["messaging"]
+): Descriptor => ({
+  kind: "chat",
+  label: name === "messenger" ? "Messenger" : "WhatsApp",
+  messaging,
+  name,
+  read: (): SourceEvent[] => {
+    throw new Error(`source-wide ${name} read must not run`);
+  },
+  send: {
+    block: (): Promise<undefined> => Promise.resolve(undefined),
+    holds: (ids: readonly string[]): string[] =>
+      ids.filter((id) => held.includes(id)),
+    limitMs: (): number => MINUTE_MS,
+    refusal: (): Promise<undefined> => Promise.resolve(undefined),
+    send: (): Promise<string[]> => Promise.resolve(["sent_scoped"]),
+    takes: (): typeof TAKES_ALL => TAKES_ALL,
+  },
+  silentAfter: 0,
+});
+
+const clearStore = async (): Promise<void> => {
+  await Promise.all([
+    rm(UNITS, { force: true, recursive: true }),
+    rm(INDEX, { force: true }),
+    rm(CORRECTIONS, { force: true }),
+  ]);
+};
+
+const withCleanStore = async (run: () => Promise<void>): Promise<void> => {
+  await clearStore();
+  await reindex();
+  try {
+    setSystemTime(new Date(NOW_ISO));
+    await run();
+  } finally {
+    setSystemTime();
+    await clearStore();
+  }
+};
+
+const writeWhatsappContacts = async (waDir: string): Promise<void> => {
+  await mkdir(waDir, { recursive: true });
+  const contacts = new Database(join(waDir, "ContactsV2.sqlite"));
+  contacts.run(
+    "create table ZWAADDRESSBOOKCONTACT (ZLID text, ZPHONENUMBER text)"
+  );
+  contacts.run(
+    "insert into ZWAADDRESSBOOKCONTACT values ('99001@lid', '+33600000001')"
+  );
+  contacts.close();
+};
+
+const makeWhatsappAliasFixture = async (
+  dir: string
+): Promise<{
+  desc: Descriptor;
+  sources: ReturnType<typeof tablesOf>["CHATS"];
+}> => {
+  const waDir = join(dir, "wa");
+  await writeWhatsappContacts(waDir);
+  const db = openWhatsapp(dir);
+  db.run(
+    `insert into messages (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt)
+     values ('w-lid-1', '99001@lid', 'Alias Harbor', '99001@lid', 'Sam', 0, '2026-05-14T08:30:00.000Z', 0, 'Message stored under lid', '', '2026-05-14T08:30:00.000Z'),
+            ('w-phone-2', '33600000001@s.whatsapp.net', 'Alias Harbor', '33600000001@s.whatsapp.net', 'Sam', 0, '2026-05-14T08:35:00.000Z', 0, 'Message stored under phone', '', '2026-05-14T08:35:00.000Z')`
+  );
+  db.close();
+  const messaging = whatsappMessaging({
+    archive: dir,
+    bridges: join(dir, "missing-bridges"),
+    whatsapp: waDir,
+  });
+  const desc = scopedDesc(
+    "whatsapp",
+    ["33600000001@s.whatsapp.net"],
+    messaging
+  );
+  return { desc, sources: tablesOf([desc]).CHATS };
+};
+
+const insertContinuationNoise = (
+  db: ReturnType<typeof openBridged>,
+  insert: ReturnType<ReturnType<typeof openBridged>["query"]>
+): void => {
+  insert.run(
+    NOISE_OLD_ID,
+    "$ev-noise",
+    "!msgr-noise",
+    "Unrelated Noise",
+    "2019-01-01T00:00:00.000Z",
+    "Noise",
+    "2019-01-01T00:00:00.000Z"
+  );
+  insert.run(
+    NOISE_NEW_ID,
+    "$ev-noise-new",
+    "!msgr-noise",
+    "Unrelated Noise",
+    "2026-05-14T09:00:00.000Z",
+    "Noise newer",
+    "2026-05-14T09:00:00.000Z"
+  );
+  db.run(
+    "insert into files (chat, eventId, files) values ('!msgr-noise', '$ev-noise', 'not-valid-json')"
+  );
+};
+
+const insertContinuationArchive = (dir: string): void => {
+  const db = openBridged("messenger", dir);
+  const baseMs = Date.parse("2026-05-14T08:00:00.000Z");
+  const insert = db.query(
+    `insert into messages (id, eventId, chat, chatName, sender, senderName, fromMe, at, type, text, deleted, seenAt)
+     values (?, ?, ?, ?, 'u1', 'Sam', 0, ?, 'm.room.message', ?, 0, ?)`
+  );
+  insert.run(
+    1,
+    "$ev-1",
+    "!msgr-cont",
+    "Continue Harbor",
+    "2026-05-13T08:00:00.000Z",
+    "Line 1",
+    "2026-05-13T08:00:00.000Z"
+  );
+  for (let i = 0; i < PAGE + EXTRA; i += 1) {
+    const at = new Date(baseMs + i * MINUTE_MS).toISOString();
+    insert.run(
+      i + 2,
+      `$ev-${i + 2}`,
+      "!msgr-cont",
+      "Continue Harbor",
+      at,
+      `Line ${i + 2}`,
+      at
+    );
+  }
+  insertContinuationNoise(db, insert);
+  db.close();
+};
+
+const insertBulkArchive = (dir: string): void => {
+  const db = openBridged("messenger", dir);
+  const baseMs = Date.parse("2025-01-01T00:00:00.000Z");
+  const insert = db.query(
+    `insert into messages (id, eventId, chat, chatName, sender, senderName, fromMe, at, type, text, deleted, seenAt)
+     values (?, ?, ?, ?, 'u1', 'Sam', 0, ?, 'm.room.message', 'bulk', 0, ?)`
+  );
+  const chats = ["!bulk-1", "!bulk-2", "!bulk-3"];
+  for (const chat of chats) {
+    for (let i = 0; i < BULK_ROWS; i += 1) {
+      const at = new Date(baseMs + i * MINUTE_MS).toISOString();
+      insert.run(i + 1, `$ev-${chat}-${i + 1}`, chat, `Noise ${chat}`, at, at);
+    }
+  }
+  insert.run(
+    1,
+    "$ev-target",
+    "!target",
+    "Target Harbor",
+    "2026-05-14T08:30:00.000Z",
+    "2026-05-14T08:30:00.000Z"
+  );
+  db.close();
+};
+
+describe("titled chat WhatsApp alias normalization (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("keeps @lid archived messages when discovery returns the canonical phone JID and preserves original ids", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "life-wa-alias-"));
+    try {
+      const { desc, sources } = await makeWhatsappAliasFixture(dir);
+      await withCleanStore(async () => {
+        const byWho =
+          (await readChatsPage({ who: "Alias Harbor" }, sources, [desc])) ?? "";
+        expect(byWho).toContain("[id whatsapp:99001@lid/w-lid-1]");
+        expect(byWho).toContain("Message stored under lid");
+        expect(byWho).toContain("Message stored under phone");
+        const byChat =
+          (await readChatsPage(
+            {
+              before: "2026-12-10T00:00:00.000Z",
+              chat: "33600000001@s.whatsapp.net",
+            },
+            sources,
+            [desc]
+          )) ?? "";
+        expect(byChat).toContain("[id whatsapp:99001@lid/w-lid-1]");
+      });
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+});
+
+describe("titled chat continuation avoids source-wide 1970 reads (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("follows the suggested chat + before cursor using chat-scoped reads without touching unrelated chats", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "life-cont-scoped-"));
+    try {
+      insertContinuationArchive(dir);
+      const messaging = bridgedMessaging(networkNamed("messenger"), {
+        archive: dir,
+        synapse: join(dir, "missing-synapse.db"),
+      });
+      const desc = scopedDesc("messenger", ["!msgr-cont"], messaging);
+      const sources = tablesOf([desc]).CHATS;
+      await withCleanStore(async () => {
+        const first =
+          (await readChatsPage({ who: "Continue Harbor" }, sources, [desc])) ??
+          "";
+        const match = CURSOR_RE.exec(first)?.groups;
+        expect(match?.chat).toBe("!msgr-cont");
+        const second =
+          (await readChatsPage(
+            { before: match?.cursor, chat: match?.chat },
+            sources,
+            [desc]
+          )) ?? "";
+        expect(second).toContain("[id messenger:!msgr-cont/1]");
+        expect(second).not.toContain("Unrelated Noise");
+      });
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+});
+
+const runLazyTitleProbe = async (
+  dir: string
+): Promise<{
+  page: string;
+  plans: string[];
+  rowsChecked: number;
+  singleRows: number;
+}> => {
+  insertBulkArchive(dir);
+  const base = bridgedMessaging(networkNamed("messenger"), {
+    archive: dir,
+    synapse: join(dir, "missing-synapse.db"),
+  });
+  let singleRows = 0;
+  const plans = explainedOf(() =>
+    base.titleBefore?.("!bulk-1", new Date("2026-12-09T00:00:00.000Z"), () => {
+      singleRows += 1;
+      return false;
+    })
+  ).flatMap((q) => q.plan);
+  let rowsChecked = 0;
+  const messaging: NonNullable<Descriptor["messaging"]> = {
+    ...base,
+    titleBefore: (chat, before, isHidden): string | undefined =>
+      base.titleBefore?.(chat, before, (id: string): boolean => {
+        rowsChecked += 1;
+        return isHidden(id);
+      }),
+  };
+  const desc = scopedDesc("messenger", ["!target"], messaging);
+  let page = "";
+  await withCleanStore(async () => {
+    page =
+      (await readChatsPage(
+        { before: "2026-12-09T00:00:00.000Z", who: "Target Harbor" },
+        tablesOf([desc]).CHATS,
+        [desc]
+      )) ?? "";
+  });
+  return { page, plans, rowsChecked, singleRows };
+};
+
+describe("titled chat lazy historical titleBefore (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("stops on the first surviving row per chat without a temp B-tree across large unrelated chats", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "life-lazy-title-"));
+    try {
+      const { page, plans, rowsChecked, singleRows } =
+        await runLazyTitleProbe(dir);
+      expect(page).toContain('messenger !target "Target Harbor"');
+      expect(singleRows).toBe(1);
+      expect(rowsChecked).toBeLessThanOrEqual(MAX_LAZY_ROWS);
+      expect(plans.some((l) => l.includes("messages_by_chat_at"))).toBe(true);
+      expect(plans.every((l) => !l.includes("TEMP B-TREE"))).toBe(true);
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+});

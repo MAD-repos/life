@@ -54,7 +54,12 @@ import { asData, unitLines } from "../units/unit-lines";
 import { transcripts, turnsOnUnitDay, voiceLines } from "../units/unit-words";
 import { clip, UNKNOWN } from "../units/units";
 import { voiceNames } from "../units/voice-units";
-import { PAGE, readChatHistory, readWhoChats } from "./chat-events";
+import {
+  chatKeyNormalizerOf,
+  PAGE,
+  readChatHistory,
+  readWhoChats,
+} from "./chat-events";
 import { findTurn, findUnit } from "./find-refs";
 import type { Candidate } from "./open-items";
 import { owed } from "./open-items";
@@ -336,15 +341,18 @@ const readEventHistoricalTitle = (
     before: Date;
     cache: Map<string, string | undefined>;
     deletions: Deletions;
+    keyOf: (source: string, key: string) => string;
     titledMap: ReadonlyMap<string, string>;
   }
 ): string | undefined => {
-  const id = `${e.source}\0${e.chat}`;
+  const canonical = o.keyOf(e.source, e.chat);
+  const id = `${e.source}\0${canonical}`;
   if (o.cache.has(id)) {
     return o.cache.get(id);
   }
   const resolved =
-    o.titledMap.get(id) ?? readSafeTitleBefore(desc, e, o.before, o.deletions);
+    o.titledMap.get(id) ??
+    readSafeTitleBefore(desc, { ...e, chat: canonical }, o.before, o.deletions);
   o.cache.set(id, resolved);
   return resolved;
 };
@@ -359,8 +367,9 @@ const readHistoricalPageEvents = (
     return [...page];
   }
   const byName = new Map(liveSources.map((s) => [s.name, s]));
+  const keyOf = chatKeyNormalizerOf(liveSources);
   const titledMap = new Map(
-    titled.map((t) => [`${t.source}\0${t.key}`, t.title])
+    titled.map((t) => [`${t.source}\0${keyOf(t.source, t.key)}`, t.title])
   );
   const cache = new Map<string, string | undefined>();
   const deletions = deletionsNow();
@@ -378,6 +387,7 @@ const readHistoricalPageEvents = (
         before,
         cache,
         deletions,
+        keyOf,
         titledMap,
       }),
     };

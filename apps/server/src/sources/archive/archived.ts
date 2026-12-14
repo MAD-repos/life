@@ -161,9 +161,61 @@ export const shownChatNameOf = (name: string | null | undefined) => {
   return clean ? shownPhoneOf(clean) : null;
 };
 
+interface ProvenTitleHit {
+  at: string;
+  name: string;
+  rowid: number;
+}
+
+const isNewerTitleHit = (
+  a: ProvenTitleHit,
+  b: ProvenTitleHit | undefined
+): boolean =>
+  b === undefined || a.at > b.at || (a.at === b.at && a.rowid > b.rowid);
+
+/**
+ * Lazy newest-first lookup for one chat key via `(chat, at)` without a temp B-tree: stops at the first non-hidden
+ * row with a displayable `chatName` (`at < before` and `seenAt < before`).
+ */
+const readKeyTitleBefore = (
+  db: Database,
+  chat: string,
+  o: {
+    beforeIso: string;
+    extra: string;
+    isHiddenId: (id: string) => boolean;
+    source: SourceEvent["source"];
+  }
+): ProvenTitleHit | undefined => {
+  const query = db.query<
+    { at: string; id: number | string; name: string; rowid: number },
+    [string, string]
+  >(
+    `select m.rowid, m.at, m.id, m.chatName as name from messages m
+      where m.chat = ?1
+        and m.at < ?2 and m.seenAt < ?2
+        and m.chatName is not null and m.chatName != ''${o.extra}
+      order by m.at desc, m.rowid desc`
+  );
+  try {
+    for (const r of query.iterate(chat, o.beforeIso)) {
+      const shown = shownChatNameOf(r.name);
+      if (
+        shown !== null &&
+        !o.isHiddenId(archivedMessageId(o.source, chat, r.id))
+      ) {
+        return { at: r.at, name: shown, rowid: r.rowid };
+      }
+    }
+    return undefined;
+  } finally {
+    query.finalize();
+  }
+};
+
 /**
  * The newest archived `chatName` in `messages` proven before `before` (`at < before` and `seenAt < before`)
- * across `chats` (queried via the `(chat, at)` index), skipping rows matching `isHiddenId`.
+ * across `chats` (queried lazily per key via the `(chat, at)` index), skipping rows matching `isHiddenId`.
  */
 const readArchivedTitleBefore = (
   db: Database,
@@ -177,22 +229,20 @@ const readArchivedTitleBefore = (
 ): string | undefined => {
   const extra =
     o.extraSql !== undefined && o.extraSql !== "" ? ` and ${o.extraSql}` : "";
-  const rows = db
-    .query<
-      { chat: string; id: number | string; name: string },
-      [string, string]
-    >(
-      `select m.chat, m.id, m.chatName as name from messages m
-        where m.chat in (select value from json_each(?1))
-          and m.at < ?2 and m.seenAt < ?2
-          and m.chatName is not null and m.chatName != ''${extra}
-        order by m.at desc, m.rowid desc`
-    )
-    .all(JSON.stringify(o.chats), o.before.toISOString());
-  const hit = rows.find(
-    (r) => !o.isHiddenId(archivedMessageId(o.source, r.chat, r.id))
-  );
-  return shownChatNameOf(hit?.name) ?? undefined;
+  const beforeIso = o.before.toISOString();
+  let best: ProvenTitleHit | undefined;
+  for (const chat of o.chats) {
+    const hit = readKeyTitleBefore(db, chat, {
+      beforeIso,
+      extra,
+      isHiddenId: o.isHiddenId,
+      source: o.source,
+    });
+    if (hit !== undefined && isNewerTitleHit(hit, best)) {
+      best = hit;
+    }
+  }
+  return best?.name;
 };
 
 /** Factory for `MessagingReads.titleBefore` over an archive store (`bridged-chats.ts`, `whatsapp-chats.ts`). */

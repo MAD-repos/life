@@ -743,22 +743,28 @@ export function whatsappMessaging({
       return (key) => whatsappChatKeyOf(key, lids);
     },
     readEvents: (chat, since, before) =>
-      withArchive(
-        ctx,
-        () =>
-          readWhatsapp(since, before, {
-            archive: ctx.archive,
-            bridges: ctx.bridges,
-            chats: whatsappChatKeysOf(chat, ctx.bridges, ctx.whatsapp),
-            whatsapp: ctx.whatsapp,
-          }),
-        []
-      ),
+      withArchive(ctx, () => {
+        const canonical = whatsappChatKeyOf(
+          chat,
+          readWhatsappLidPhones(ctx.bridges, ctx.whatsapp)
+        );
+        return readWhatsapp(since, before, {
+          archive: ctx.archive,
+          bridges: ctx.bridges,
+          chats: whatsappChatKeysOf(canonical, ctx.bridges, ctx.whatsapp),
+          whatsapp: ctx.whatsapp,
+        });
+      }, []),
     readThrough: (chats) => readThroughOf(ctx, chats, now()),
     titleBefore: archivedTitleReader({
       archive: ctx.archive,
-      chatsOf: (chat: string): readonly string[] =>
-        whatsappChatKeysOf(chat, ctx.bridges, ctx.whatsapp),
+      chatsOf: (chat: string): readonly string[] => {
+        const canonical = whatsappChatKeyOf(
+          chat,
+          readWhatsappLidPhones(ctx.bridges, ctx.whatsapp)
+        );
+        return whatsappChatKeysOf(canonical, ctx.bridges, ctx.whatsapp);
+      },
       source: "whatsapp",
     }),
     versions: (_chat, id) => readVersions(ctx, id),

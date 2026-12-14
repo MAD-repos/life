@@ -41,11 +41,30 @@ export const between = (events: SourceEvent[], start: Date, end: Date) =>
     )
     .sort((a, b) => a.at.localeCompare(b.at));
 
+/** Canonical chat-key normalizer built once per call from each source's `readChatKeyOf`, resilient to unreadable stores. */
+export const chatKeyNormalizerOf = (
+  liveSources: readonly Descriptor[]
+): ((source: string, key: string) => string) => {
+  const bySource = new Map<string, (key: string) => string>();
+  for (const s of liveSources) {
+    if (s.messaging !== undefined) {
+      try {
+        bySource.set(s.name, s.messaging.readChatKeyOf());
+      } catch {
+        // Store unavailable: leave keys as-is.
+      }
+    }
+  }
+  return (source: string, key: string): string =>
+    bySource.get(source)?.(key) ?? key;
+};
+
 /** Source-backed chat reads: the explicit end is exclusive, including backward pagination. */
 export function readChatHistory(
   range: DayRange,
   sources: Partial<Tables["CHATS"]>,
-  days?: number
+  days?: number,
+  chat?: string
 ) {
   const end = range.to ? new Date(range.to) : clock();
   const start = range.from
@@ -56,6 +75,10 @@ export function readChatHistory(
   const failed: string[] = [];
   const events = Object.entries(sources).flatMap(([name, read]) => {
     try {
+      const scoped = chat === undefined ? undefined : read?.readChat;
+      if (scoped !== undefined && chat !== undefined) {
+        return scoped(chat, start, end);
+      }
       return read?.(start, end) ?? [];
     } catch {
       failed.push(name);
@@ -88,23 +111,20 @@ export function readWhoChats(
     from: ranges.length ? ranges[0]?.from : limit.toISOString(),
     to: ranges.at(-1)?.to ?? limit.toISOString(),
   };
-  const days = () => {
-    const read = readChatHistory(range, sources, before ? undefined : 7);
-    return {
-      ...read,
-      events: read.events.filter((e) => inRanges(e.at, ranges)),
-    };
-  };
+  const keyOf = chatKeyNormalizerOf(liveSources);
   const keep = (
-    r: ReturnType<typeof days>,
+    r: ReturnType<typeof readChatHistory>,
     ok: (e: SourceEvent) => boolean
-  ) => ({
-    ...r,
-    events: r.events.filter(ok),
-  });
-  const isChosen = (e: SourceEvent) => !o.chat || e.chat === o.chat;
+  ) => ({ ...r, events: r.events.filter(ok) });
+  const isChosen = (e: SourceEvent) =>
+    !o.chat || keyOf(e.source, e.chat) === keyOf(e.source, o.chat);
   const first = keep(
-    o.who ? personChats(ref, range, ranges, sources, people, o.chat) : days(),
+    o.who
+      ? personChats(ref, range, ranges, sources, people, o.chat)
+      : keep(
+          readChatHistory(range, sources, before ? undefined : 7, o.chat),
+          (e) => inRanges(e.at, ranges)
+        ),
     isChosen
   );
   const discoveryFailed = new Set<string>();
@@ -128,7 +148,7 @@ export function readWhoChats(
     };
   }
   const found = keep(
-    titledChats(titled, { liveSources, range, ranges, sources }),
+    titledChats(titled, { keyOf, liveSources, range, ranges, sources }),
     isChosen
   );
   return {
@@ -186,17 +206,19 @@ const readUnitChatEvents = (
   u: ReturnType<typeof readChatUnitFiles>["units"][number],
   o: {
     failed: Set<string>;
+    keyOf: (source: string, key: string) => string;
     sources: Partial<Tables["CHATS"]>;
   }
 ): SourceEvent[] => {
   const read = scopedChatReadOf(o.sources[u.source], u.key);
+  const unitKey = o.keyOf(u.source, u.key);
   try {
     return (
       read?.(new Date(u.start), new Date(Date.parse(u.end) + 1)) ?? []
     ).filter(
       (e) =>
         e.source === u.source &&
-        e.chat === u.key &&
+        o.keyOf(e.source, e.chat) === unitKey &&
         e.at <= u.end &&
         localDate(e.at) === u.date
     );
@@ -288,14 +310,17 @@ const freshTitledOf = (
 const makeTitledKeeper = (
   titled: readonly TitledChat[],
   span: { end: Date; ranges: InstantRange[]; start: Date },
-  events: Map<string, SourceEvent>
+  events: Map<string, SourceEvent>,
+  keyOf: (source: string, key: string) => string
 ): ((list: SourceEvent[]) => void) => {
-  const matched = new Set(titled.map((t) => `${t.source}\0${t.key}`));
+  const matched = new Set(
+    titled.map((t) => `${t.source}\0${keyOf(t.source, t.key)}`)
+  );
   return (list: SourceEvent[]): void => {
     for (const e of between(list, span.start, span.end)) {
       if (
         inRanges(e.at, span.ranges) &&
-        matched.has(`${e.source}\0${e.chat}`)
+        matched.has(`${e.source}\0${keyOf(e.source, e.chat)}`)
       ) {
         events.set(eventKey(e), e);
       }
@@ -310,6 +335,7 @@ const makeTitledKeeper = (
 const titledChats = (
   titled: readonly TitledChat[],
   o: {
+    keyOf: (source: string, key: string) => string;
     liveSources: readonly Descriptor[];
     range: DayRange;
     ranges: InstantRange[];
@@ -325,12 +351,19 @@ const titledChats = (
   const keep = makeTitledKeeper(
     titled,
     { end, ranges: o.ranges, start },
-    events
+    events,
+    o.keyOf
   );
   const failed = collectAllTitled(
     titled,
     { end, ranges: o.ranges, start },
-    { events, keep, liveSources: o.liveSources, sources: o.sources }
+    {
+      events,
+      keep,
+      keyOf: o.keyOf,
+      liveSources: o.liveSources,
+      sources: o.sources,
+    }
   );
   return {
     end,
@@ -343,17 +376,29 @@ const titledChats = (
 const newerRetainedAtsOf = (
   events: ReadonlyMap<string, SourceEvent>,
   t: TitledChat,
-  floorAt: string
-): string[] =>
-  [...events.values()]
-    .filter((e) => e.source === t.source && e.chat === t.key && e.at >= floorAt)
+  floorAt: string,
+  keyOf: (source: string, key: string) => string
+): string[] => {
+  const targetKey = keyOf(t.source, t.key);
+  return [...events.values()]
+    .filter(
+      (e) =>
+        e.source === t.source &&
+        keyOf(e.source, e.chat) === targetKey &&
+        e.at >= floorAt
+    )
     .map((e) => e.at);
+};
 
 const nextUnindexedCursorOf = (
   batch: readonly { at: string; id: string }[],
   cursor: { at: string; id: string },
   events: ReadonlyMap<string, SourceEvent>,
-  o: { startIso: string; t: TitledChat }
+  o: {
+    keyOf: (source: string, key: string) => string;
+    startIso: string;
+    t: TitledChat;
+  }
 ): { at: string; id: string } | undefined => {
   const oldest = batch.at(-1);
   if (
@@ -361,7 +406,7 @@ const nextUnindexedCursorOf = (
     oldest === undefined ||
     oldest.at < o.startIso ||
     (oldest.at === cursor.at && oldest.id === cursor.id) ||
-    isNextPageKnown(newerRetainedAtsOf(events, o.t, oldest.at), PAGE)
+    isNextPageKnown(newerRetainedAtsOf(events, o.t, oldest.at, o.keyOf), PAGE)
   ) {
     return undefined;
   }
@@ -410,6 +455,7 @@ const readBatchInterval = (
   ctx: {
     coveredSpans: ReadonlyMap<string, readonly [string, string][]>;
     keep: (list: SourceEvent[]) => void;
+    keyOf: (source: string, key: string) => string;
   }
 ): string => {
   if (bounds.oldestAt === undefined) {
@@ -419,15 +465,17 @@ const readBatchInterval = (
   if (fromIso >= bounds.upperIso) {
     return bounds.upperIso;
   }
+  const targetKey = ctx.keyOf(t.source, t.key);
   const spans = uncoveredSpansOf(
     fromIso,
     bounds.upperIso,
-    ctx.coveredSpans.get(`${t.source}\0${t.key}`) ?? []
+    ctx.coveredSpans.get(`${t.source}\0${targetKey}`) ?? []
   );
   for (const [s, e] of spans) {
     ctx.keep(
       read(new Date(s), new Date(e)).filter(
-        (ev) => ev.source === t.source && ev.chat === t.key
+        (ev) =>
+          ev.source === t.source && ctx.keyOf(ev.source, ev.chat) === targetKey
       )
     );
   }
@@ -442,6 +490,7 @@ const readUnindexedBatches = (
     coveredSpans: ReadonlyMap<string, readonly [string, string][]>;
     events: ReadonlyMap<string, SourceEvent>;
     keep: (list: SourceEvent[]) => void;
+    keyOf: (source: string, key: string) => string;
     span: { end: Date; ranges: InstantRange[]; start: Date };
   }
 ): void => {
@@ -459,7 +508,11 @@ const readUnindexedBatches = (
       read,
       ctx
     );
-    cursor = nextUnindexedCursorOf(batch, cursor, ctx.events, { startIso, t });
+    cursor = nextUnindexedCursorOf(batch, cursor, ctx.events, {
+      keyOf: ctx.keyOf,
+      startIso,
+      t,
+    });
   }
 };
 
@@ -472,6 +525,7 @@ const readUnindexedChatDays = (
     events: ReadonlyMap<string, SourceEvent>;
     failed: Set<string>;
     keep: (list: SourceEvent[]) => void;
+    keyOf: (source: string, key: string) => string;
     sources: Partial<Tables["CHATS"]>;
   }
 ): void => {
@@ -494,6 +548,7 @@ const collectUnindexedTitled = (
     events: ReadonlyMap<string, SourceEvent>;
     failed: Set<string>;
     keep: (list: SourceEvent[]) => void;
+    keyOf: (source: string, key: string) => string;
     liveSources: readonly Descriptor[];
     sources: Partial<Tables["CHATS"]>;
   }
@@ -513,6 +568,7 @@ const collectAllTitled = (
   ctx: {
     events: ReadonlyMap<string, SourceEvent>;
     keep: (list: SourceEvent[]) => void;
+    keyOf: (source: string, key: string) => string;
     liveSources: readonly Descriptor[];
     sources: Partial<Tables["CHATS"]>;
   }
@@ -521,7 +577,10 @@ const collectAllTitled = (
   const failed = new Set(fresh.failed);
   ctx.keep(fresh.events);
   const coveredSpans = new Map<string, [string, string][]>(
-    titled.map((t) => [`${t.source}\0${t.key}`, [...fresh.spans]])
+    titled.map((t) => [
+      `${t.source}\0${ctx.keyOf(t.source, t.key)}`,
+      [...fresh.spans],
+    ])
   );
   collectTitledUnits(titled, span, { ...ctx, coveredSpans, failed });
   collectUnindexedTitled(titled, span, { ...ctx, coveredSpans, failed });
@@ -538,6 +597,7 @@ const collectTitledUnits = (
     events: ReadonlyMap<string, SourceEvent>;
     failed: Set<string>;
     keep: (list: SourceEvent[]) => void;
+    keyOf: (source: string, key: string) => string;
     sources: Partial<Tables["CHATS"]>;
   }
 ): void => {
@@ -552,10 +612,11 @@ const collectTitledUnits = (
       count: ROUND,
     });
     for (const u of units) {
-      addCoveredSpan(ctx.coveredSpans, `${u.source}\0${u.key}`, [
-        u.start,
-        new Date(Date.parse(u.end) + 1).toISOString(),
-      ]);
+      addCoveredSpan(
+        ctx.coveredSpans,
+        `${u.source}\0${ctx.keyOf(u.source, u.key)}`,
+        [u.start, new Date(Date.parse(u.end) + 1).toISOString()]
+      );
       ctx.keep(readUnitChatEvents(u, ctx));
     }
     day = listed.at(-1)?.date;
