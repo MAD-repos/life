@@ -1,5 +1,5 @@
 // The chain's steps, for finding where something broke: every external call the server makes
-// (APNs, ElevenLabs), the Mac socket's states, quiet ranges, and what the
+// (APNs, OpenRouter), the Mac socket's states, quiet ranges, and what the
 // phone saw (POST /events). Each is one LogTape line on stdout (`voiceLine`, core/log-line.ts), for the server's log, and a row in
 // `events`, which outlives the log's rotation. Ids, states, counts, durations and status codes
 // only: never tokens, transcript text, audio or photos. Read them with `bun run events` (repo root).

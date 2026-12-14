@@ -1,13 +1,13 @@
 // Public transcribe surface; other zones import only this entry. Workers use their narrow leaves.
-export type { IdentityConfig, ScribeTransport } from "./config";
+export type { IdentityConfig, MaiTransport } from "./config";
 // biome-ignore lint/performance/noBarrelFile: the zone boundary exposes named APIs and is enforced by voice-zones.
-export { safeJson, textOf, verifySignature } from "./elevenlabs";
 export {
   composerDictation,
   fieldDictation,
   type Said,
 } from "./field-dictation";
 export { type JobWorker, jobWorker } from "./jobs";
+export { safeJson, textOf } from "./mai";
 export { embedRanges, speechServiceSet } from "./speech-service";
 export {
   captureWordsOfJob,

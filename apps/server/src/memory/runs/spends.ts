@@ -257,15 +257,26 @@ export function spendsOfTurn(t: Omit<TurnSpent, "id">): Spend[] {
   ];
 }
 
-/** Scribe's seconds as a metered spend at its rate on the day; a send that may have been metered (no seconds) is incomplete. */
-function scribeOf(at: string, billableSeconds: number | null): Spend {
-  const rate = priceOn(HOUR_PRICES, "scribe", at.slice(0, 10))?.usdPerHour;
+/** The recorded route identifies the service, even when an older job settles after the switch. */
+function transcriptionSpend(
+  at: string,
+  billableSeconds: number | null,
+  route: string | null,
+  sentAt = at
+): Spend {
+  const mai =
+    route === "mai" || route === "mai-turns" || route === "speech-mai";
+  const rate = priceOn(
+    HOUR_PRICES,
+    mai ? "mai" : "scribe",
+    sentAt.slice(0, 10)
+  )?.usdPerHour;
   return {
     at,
     basis: "meteredUsageCost",
     calls: 1,
     kind: "voice",
-    provider: "elevenlabs",
+    provider: mai ? "openrouter" : "elevenlabs",
     ...(billableSeconds === null || rate === undefined
       ? { hasCompleteCostData: false }
       : { hasCompleteCostData: true, usd: (billableSeconds / 3600) * rate }),
@@ -273,15 +284,15 @@ function scribeOf(at: string, billableSeconds: number | null): Spend {
 }
 
 /**
- * Voice's spends (its `GET /spending`): a settled job's Scribe seconds billed and a speech job's own work at $0; a send
- * that may have been billed not reported; a heard note's Scribe seconds; its model runs on his plans, at list price.
+ * Voice's spends (its `GET /spending`): a settled job's cloud seconds billed and a speech job's own work at $0; a send
+ * that may have been billed not reported; a heard note's cloud seconds; its model runs on his plans, at list price.
  * What is not settled yet is only Voice's count (`unsettled`): its day waits.
  */
 export function spendsOfVoice(v: VoiceSpending): Spend[] {
   return [
     ...v.jobs.flatMap((j): Spend[] => {
       const speech: Spend[] =
-        j.transcriber === "speech"
+        j.transcriber === "speech" || j.transcriber === "speech-mai"
           ? [
               {
                 at: j.at,
@@ -295,12 +306,15 @@ export function spendsOfVoice(v: VoiceSpending): Spend[] {
             ]
           : [];
       const seconds = j.outcome === "maybe_billed" ? null : j.billableSeconds;
-      const scribe = seconds === 0 ? [] : [scribeOf(j.at, seconds)];
-      return [...speech, ...scribe];
+      const cloud =
+        seconds === 0
+          ? []
+          : [transcriptionSpend(j.at, seconds, j.transcriber, j.sentAt)];
+      return [...speech, ...cloud];
     }),
     ...v.voiceNotes
       .filter((n) => n.billableSeconds !== 0)
-      .map((n) => scribeOf(n.at, n.billableSeconds)),
+      .map((n) => transcriptionSpend(n.at, n.billableSeconds, n.route)),
     ...v.modelRuns.map((r): Spend => {
       const runtime = r.provider === "codex" ? "codex" : "claude";
       // ponytail: Voice keeps no cache split (its input excludes cache reads), so this is an approximation; split cache reads in Voice if it matters.

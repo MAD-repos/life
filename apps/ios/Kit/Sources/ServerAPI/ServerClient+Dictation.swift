@@ -34,7 +34,7 @@ extension ServerClient {
         return try decode(Words.self, try await send(try dictationRequest(target), body: ogg)).text
     }
 
-    /// Its request. The server may wait 60 s for a Scribe slot, then hear up to 10 minutes of audio: the phone waits
+    /// Its request. The server may wait 60 s for a transcription slot, then hear up to 10 minutes of audio: the phone waits
     /// longer than that, so a queued answer isn't lost to its own timeout.
     func dictationRequest(_ target: DictationTarget) throws -> URLRequest {
         var request: URLRequest =

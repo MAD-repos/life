@@ -75,7 +75,7 @@ test("the owner split in two less alike voices keeps both halves", async () => {
     .where(eq(peopleTable.id, me.personId))
     .run();
   await enroll("Avery", v([80, 1]));
-  // Both match him (0.67 and 0.64) but are only 0.43 alike: Scribe split him, not two people.
+  // Both match him (0.67 and 0.64) but are only 0.43 alike: the transcriber split him, not two people.
   const jobId = conversation(v([0, 1], [5, 1.1]), v([0, 1], [6, 1.2]));
   const rows = recognizeSpeakers(jobId);
   expect(speaker(rows, "speaker_0")?.personId).toBe(me.personId);

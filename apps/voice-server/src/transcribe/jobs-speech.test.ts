@@ -1,6 +1,11 @@
-// The job worker with the speech service (jobs.ts `hear`): what it keeps, what it routes to Scribe, and its failures.
+// The job worker with the speech service (jobs.ts `hear`): what it keeps, what it routes to MAI,
+// its failures, and authorized release of legacy unsent credit waits.
 import { expect, test } from "bun:test";
-import { transcriptionJobs, transcripts } from "@voice/db/schema";
+import {
+  transcriptionJobs,
+  transcripts,
+  UNTIL_CREDITS,
+} from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import { setSwitches } from "../store/switches";
 import { jobBench } from "../test-support/job-bench";
@@ -11,7 +16,6 @@ const {
   due,
   env,
   fake,
-  inThaiZone,
   jobRow,
   said,
   speech,
@@ -19,14 +23,13 @@ const {
   thaiAnswer,
   turn,
   uploads,
+  withHybrid,
   withSpeech,
 } = jobBench();
 
-test("the speech service: English and French stay with it, other turns go to Scribe cut from the block, once", async () => {
-  const app = appWith(withSpeech);
-  setSwitches(env.db, { transcriber: "speech" });
-  inThaiZone();
-  // One Thai turn in English and French, Parakeet writing nothing in it: it goes alone, not the block.
+test("hybrid mode: six local languages stay local, nonlocal turns >= 1 s go to MAI cut strictly without padding, once", async () => {
+  const app = appWith(withHybrid);
+  setSwitches(env.db, { transcriber: "hybrid" });
   speech.heard = {
     durationSeconds: 60,
     models: {},
@@ -43,100 +46,33 @@ test("the speech service: English and French stay with it, other turns go to Scr
 
   expect(speech.blocks).toBe(1);
   expect(uploads()).toHaveLength(1);
-  const form = uploads()[0]?.form;
-  expect(form?.get("diarize")).toBe("false");
-  expect(form?.get("webhook")).toBeNull();
   const job = jobRow(jobId);
   expect(job).toMatchObject({
-    billableSeconds: 4.5,
+    billableSeconds: 4,
     maybeBilled: false,
     state: "completed",
-    transcriber: "speech",
+    transcriber: "speech-mai",
   });
   const stored = env.db
     .select()
     .from(transcripts)
     .where(eq(transcripts.jobId, jobId))
     .get();
-  // The cut starts with the first packet in [9.75, 14.25), at 9.76 s: Scribe's word at 0.5 s of it
-  // is 10.26 s into the block, in the Thai turn.
+  // Exact packet containment in [10, 14) starts at 10.0 s: MAI's word at 0.5 s is 10.5 s in block time.
   expect(
     stored?.parsed.words.map((w) => [w.text, w.start, w.speakerId])
   ).toEqual([
     ["Hello", 1, "speaker_0"],
-    ["สวัสดี", 10.26, "speaker_1"],
+    ["สวัสดี", 10.5, "speaker_1"],
     ["Salut", 15, "speaker_0"],
   ]);
   await app.s.worker.work();
   expect(uploads()).toHaveLength(1);
 });
 
-test("the speech service, credits used up: English and French still complete on the Mac", async () => {
-  const app = appWith(withSpeech);
-  setSwitches(env.db, { transcriber: "speech" });
-  fake.respond = () =>
-    Response.json({ character_count: 1000, character_limit: 1000 });
-  await app.s.worker.checkCredits();
-  speech.heard = {
-    durationSeconds: 30,
-    models: {},
-    turns: [turn(0, 10, "0", "en"), turn(10, 30, "1", "fr")],
-    words: [said(1, "Hello"), said(15, "Salut")],
-  };
-  const jobId = await admitFragment(app, speechAudio(30), 1);
-  await app.s.worker.work();
-  expect(uploads()).toHaveLength(0);
-  expect(jobRow(jobId)).toMatchObject({
-    state: "completed",
-    transcriber: "speech",
-  });
-  // Nothing waits for the credits, so no conversation says it does.
-  expect(app.s.worker.creditsOut()).toBe(false);
-});
-
-test("the speech service, credits used up: a block with Thai turns waits for them, and goes when they are back", async () => {
-  const app = appWith(withSpeech);
-  setSwitches(env.db, { transcriber: "speech" });
-  inThaiZone();
-  let used = 1000;
-  fake.respond = (call) =>
-    call.path.endsWith("/v1/user/subscription")
-      ? Response.json({ character_count: used, character_limit: 1000 })
-      : thaiAnswer();
-  await app.s.worker.checkCredits();
-  speech.heard = {
-    durationSeconds: 30,
-    models: {},
-    turns: [
-      turn(0, 10, "0", "en"),
-      turn(10, 14, "1", "th"),
-      turn(14, 30, "0", "fr"),
-    ],
-    words: [said(1, "Hello"), said(15, "Salut")],
-  };
-  const jobId = await admitFragment(app, speechAudio(30), 1);
-  await app.s.worker.work();
-  expect(uploads()).toHaveLength(0);
-  const held = jobRow(jobId);
-  expect(held).toMatchObject({ maybeBilled: false, state: "queued" });
-  expect(held.error).toContain("credits");
-  await app.s.worker.work();
-  expect(speech.blocks).toBe(1);
-  // Not every conversation: only the one with this block says it waits for credits.
-  expect(app.s.worker.creditsOut()).toBe(false);
-
-  used = 100;
-  await app.s.worker.tick();
-  expect(uploads()).toHaveLength(1);
-  // Released, it is heard again on the Mac before its turns go.
-  expect(speech.blocks).toBe(2);
-  expect(jobRow(jobId)).toMatchObject({ state: "completed" });
-});
-
-test("the speech service: a block with enough Thai goes to Scribe whole, as a Scribe job; busy, it waits", async () => {
-  const app = appWith(withSpeech);
-  setSwitches(env.db, { transcriber: "speech" });
-  inThaiZone();
+test("hybrid mode: majority nonlocal turns never promote to whole recording; local turns stay local", async () => {
+  const app = appWith(withHybrid);
+  setSwitches(env.db, { transcriber: "hybrid" });
   speech.busy = true;
   const jobId = await admitFragment(app, speechAudio(10), 1);
   await app.s.worker.work();
@@ -154,20 +90,87 @@ test("the speech service: a block with enough Thai goes to Scribe whole, as a Sc
     turns: [turn(0, 2, "0", "en"), turn(2, 10, "1", "th")],
     words: [said(1, "Hi")],
   };
+  fake.respond = thaiAnswer;
   due(jobId);
   await app.s.worker.work();
   expect(uploads()).toHaveLength(1);
-  expect(uploads()[0]?.form?.get("diarize")).toBe("true");
   expect(jobRow(jobId)).toMatchObject({
-    state: "submitted",
-    transcriber: "scribe",
+    state: "completed",
+    transcriber: "speech-mai",
   });
+  const stored = env.db
+    .select()
+    .from(transcripts)
+    .where(eq(transcripts.jobId, jobId))
+    .get();
+  expect(stored?.parsed.words.map((w) => w.text)).toEqual(["Hi", "สวัสดี"]);
 });
 
-test("the speech service: one cut off by a restart goes again, unless Scribe may have billed its turns", async () => {
-  const app = appWith(withSpeech);
+test("legacy unsent credit waits stay held without authorized cloud, and release only unsent rows under authorized cloud", async () => {
+  const app = appWith(withHybrid);
+  speech.heard = {
+    durationSeconds: 30,
+    models: {},
+    turns: [
+      turn(0, 10, "0", "en"),
+      turn(10, 14, "1", "th"),
+      turn(14, 30, "0", "fr"),
+    ],
+    words: [said(1, "Hello"), said(15, "Salut")],
+  };
+  fake.respond = thaiAnswer;
+  const unsentWait = await admitFragment(app, speechAudio(30, 1), 1);
+  const billedWait = await admitFragment(app, speechAudio(30, 2), 100);
+  const sentWait = await admitFragment(app, speechAudio(30, 3), 200);
+  env.db
+    .update(transcriptionJobs)
+    .set({
+      error: "waiting for credits",
+      nextAttemptAt: UNTIL_CREDITS,
+      requestSentAt: null,
+      state: "queued",
+    })
+    .run();
+  env.db
+    .update(transcriptionJobs)
+    .set({ maybeBilled: true })
+    .where(eq(transcriptionJobs.id, billedWait))
+    .run();
+  env.db
+    .update(transcriptionJobs)
+    .set({ requestSentAt: new Date(1000) })
+    .where(eq(transcriptionJobs.id, sentWait))
+    .run();
+
+  // In default local mode, credit waits are NOT released.
+  await app.s.worker.work();
+  expect(jobRow(unsentWait).nextAttemptAt?.getTime()).toBe(
+    UNTIL_CREDITS.getTime()
+  );
+  expect(uploads()).toHaveLength(0);
+
+  // Under authorized cloud operation (hybrid + matching scope), ONLY the unsent wait is released.
+  setSwitches(env.db, { transcriber: "hybrid" });
+  await app.s.worker.work();
+  expect(jobRow(unsentWait)).toMatchObject({
+    state: "completed",
+    transcriber: "speech-mai",
+  });
+  expect(jobRow(billedWait).nextAttemptAt?.getTime()).toBe(
+    UNTIL_CREDITS.getTime()
+  );
+  expect(jobRow(sentWait).nextAttemptAt?.getTime()).toBe(
+    UNTIL_CREDITS.getTime()
+  );
+  expect(uploads()).toHaveLength(1);
+});
+
+test("the speech service: one cut off by a restart goes again only if unbilled local speech; paid sends fail", async () => {
+  const app = appWith(withHybrid);
   const fresh = await admitFragment(app, speechAudio(10), 1);
-  const billed = await admitFragment(app, speechAudio(10, 1), 100);
+  const billedSpeech = await admitFragment(app, speechAudio(10, 1), 100);
+  const cutOffMai = await admitFragment(app, speechAudio(10, 2), 200);
+  const oldScribe = await admitFragment(app, speechAudio(10, 3), 300);
   const sent = Date.now() - 11 * 60_000;
   env.db
     .update(transcriptionJobs)
@@ -180,20 +183,40 @@ test("the speech service: one cut off by a restart goes again, unless Scribe may
   env.db
     .update(transcriptionJobs)
     .set({ maybeBilled: true })
-    .where(eq(transcriptionJobs.id, billed))
+    .where(eq(transcriptionJobs.id, billedSpeech))
+    .run();
+  env.db
+    .update(transcriptionJobs)
+    .set({ transcriber: "speech-mai" })
+    .where(eq(transcriptionJobs.id, cutOffMai))
+    .run();
+  env.db
+    .update(transcriptionJobs)
+    .set({ requestSentAt: new Date(), transcriber: "scribe" })
+    .where(eq(transcriptionJobs.id, oldScribe))
     .run();
   setSwitches(env.db, { transcription: false });
   await app.s.worker.tick();
   setSwitches(env.db, { transcription: true });
   expect(jobRow(fresh)).toMatchObject({ requestSentAt: null, state: "queued" });
-  expect(jobRow(billed).state).toBe("failed");
+  expect(jobRow(billedSpeech)).toMatchObject({
+    maybeBilled: true,
+    state: "failed",
+  });
+  expect(jobRow(cutOffMai)).toMatchObject({
+    maybeBilled: true,
+    state: "failed",
+  });
+  expect(jobRow(oldScribe)).toMatchObject({
+    maybeBilled: true,
+    state: "failed",
+  });
   expect(uploads()).toHaveLength(0);
 });
 
-test("the speech service: a block it keeps failing goes to Scribe whole after its attempts; a moved job is never sent", async () => {
-  const app = appWith(withSpeech);
-  setSwitches(env.db, { transcriber: "speech" });
-  inThaiZone();
+test("hybrid mode never falls back to MAI when the speech service fails repeatedly; a moved job is never sent", async () => {
+  const app = appWith(withHybrid);
+  setSwitches(env.db, { transcriber: "hybrid" });
   speech.failing = true;
   const jobId = await admitFragment(app, speechAudio(10), 1);
   for (const attempt of [1, 2]) {
@@ -203,11 +226,11 @@ test("the speech service: a block it keeps failing goes to Scribe whole after it
     due(jobId);
   }
   await app.s.worker.work();
-  expect(uploads()).toHaveLength(1);
+  expect(uploads()).toHaveLength(0);
   expect(jobRow(jobId)).toMatchObject({
-    attempts: 2,
-    state: "submitted",
-    transcriber: "scribe",
+    attempts: 3,
+    state: "failed",
+    transcriber: "speech",
   });
 
   // Moved back while the service heard it: nothing is bought.
@@ -232,9 +255,34 @@ test("the speech service: a block it keeps failing goes to Scribe whole after it
       .run();
   };
   await app.s.worker.work();
-  expect(uploads()).toHaveLength(1);
+  expect(uploads()).toHaveLength(0);
   expect(jobRow(moved)).toMatchObject({
     state: "queued",
+    transcriber: "speech",
+  });
+});
+
+test("hybrid mode with no local speech helper never falls back to whole MAI", async () => {
+  const app = appWith({ LIFE_CLOUD_SPEECH_SCOPE: "hybrid" });
+  setSwitches(env.db, { transcriber: "hybrid" });
+  const jobId = await admitFragment(app, speechAudio(10), 1);
+  await app.s.worker.work();
+  expect(uploads()).toHaveLength(0);
+  expect(jobRow(jobId).state).toBe("queued");
+
+  // And without LIFE_CLOUD_SPEECH_SCOPE, even local speech works locally without cloud.
+  const localOnly = appWith(withSpeech, app.audio);
+  speech.heard = {
+    durationSeconds: 10,
+    models: {},
+    turns: [turn(0, 10, "0", "th")],
+    words: [said(1, "local")],
+  };
+  await localOnly.s.worker.work();
+  expect(uploads()).toHaveLength(0);
+  expect(jobRow(jobId)).toMatchObject({
+    billableSeconds: 0,
+    state: "completed",
     transcriber: "speech",
   });
 });

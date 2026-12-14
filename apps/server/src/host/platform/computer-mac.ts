@@ -12,9 +12,10 @@ export const isCapableHere = () =>
   });
 export const readComputerOnMac = async () => {
   const { bavail, bsize } = statfsSync(HOME);
-  const [machine, version] = await Promise.all([
-    exec(["/usr/sbin/system_profiler", "SPHardwareDataType", "-json"]),
-    exec(["/usr/bin/sw_vers", "-productVersion"]),
+  const machine = await exec([
+    "/usr/sbin/system_profiler",
+    "SPHardwareDataType",
+    "-json",
   ]);
   let facts = {};
   try {
@@ -22,5 +23,5 @@ export const readComputerOnMac = async () => {
   } catch {
     // An unavailable system profiler leaves the optional machine fields empty.
   }
-  return macComputerOf(facts, version.stdout, freeSpaceOf(bavail * bsize));
+  return macComputerOf(facts, isCapableHere(), freeSpaceOf(bavail * bsize));
 };

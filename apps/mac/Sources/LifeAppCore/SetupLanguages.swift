@@ -1,12 +1,9 @@
 import Foundation
 import LifeAppWire
 
-/// Step 4, his languages: what this Mac hears, voice's language mode and ElevenLabs' key. Its state lives on `Setup`
-/// (`Setup.swift`).
+/// Step 4, his languages: what this Mac hears, voice's language mode, and OpenRouter readiness for cloud speech.
+/// Its state lives on `Setup` (`Setup.swift`).
 extension Setup {
-    /// Where he makes his ElevenLabs key: the page the voice flow opens, and the one its link opens again.
-    public static let elevenLabsKeys = page("https://elevenlabs.io/app/settings/api-keys")
-
     /// A page address written in the code: a typo is a programming error, caught at first use.
     public static func page(_ address: String) -> URL {
         guard let url = URL(string: address) else { preconditionFailure("bad page address \(address)") }
@@ -16,11 +13,6 @@ extension Setup {
     /// The languages local speech handles on this Mac, read from `life computer`.
     public var localLanguages: [String] {
         mac?.localLanguages ?? []
-    }
-
-    /// The languages he ticked that this Mac can't hear: what ElevenLabs hears.
-    public var hearsElsewhere: [String] {
-        (catalog?.languages ?? []).map(\.name).filter { langs.contains($0) && !localLanguages.contains($0) }
     }
 
     /// Recomputes only the server's language rule; hardware is read once in `start()`.
@@ -46,8 +38,12 @@ extension Setup {
 
     public var langsAnswer: String? {
         if languageReadFailure != nil { return "Continue" }
-        return isStartingVoice || modeLanguages != langs || languageMode == nil
-            ? nil : (languageMode == .local || voiceKeySet ? "Continue" : nil)
+        guard !isStartingVoice, modeLanguages == langs, let mode = languageMode else { return nil }
+        switch mode {
+        case .local: return "Continue"
+        case .hybrid: return voiceKeySet ? "Use local and cloud transcription" : nil
+        case .mai: return voiceKeySet ? "Use cloud transcription" : nil
+        }
     }
 
     public func submitLangs() async {
@@ -73,34 +69,35 @@ extension Setup {
         }
     }
 
-    /// "Set up ElevenLabs": their API keys page in his browser, then the field where he pastes his key.
-    public func setUpElevenLabs() async {
+    /// "Connect OpenRouter": runs Life's existing OpenRouter sign-in/key flow (`life sign-in openrouter`), even when
+    /// AI runs on Claude or Codex without Pi.
+    public func connectOpenRouterForVoice() async {
         flows["voice"] = Flow(lines: [
-            FlowLine(text: "Sign in to ElevenLabs, or make an account") { [host] in
-                host.open(Self.elevenLabsKeys)
-                return .done
+            FlowLine(
+                text: "Sign in to OpenRouter, or make an account",
+                wait: "Waiting for you to allow Life…",
+                why: "You didn't allow Life on OpenRouter.",
+                fix: "Try again"
+            ) { [weak self] in
+                guard let self else { return .failed(nil) }
+                let code = await host.stream(["sign-in", "openrouter"]) { line in
+                    guard line.hasPrefix("open: "), let page = URL(string: String(line.dropFirst(6))) else { return }
+                    self.flows["voice"]?.opened = page
+                    self.host.open(page)
+                }
+                guard code == 0 else { return .failed(nil) }
+                host.activate()
+                await readVoiceKey()
+                return voiceKeySet ? .done : .failed("OpenRouter key wasn't saved.")
             }
         ])
         await runFlow("voice")
     }
 
-    /// The Save chip under the key field: voice keeps the key (`voice key elevenLabsKey`, on stdin, never an argument),
-    /// and its own words are the line's why when it fails.
-    public func saveElevenLabsKey() async {
-        let saved = await host.run(["voice", "key", "elevenLabsKey"], input: elevenKey)
-        guard saved.code == 0 else {
-            elevenWhy = saved.err.trimmed.isEmpty ? "That key didn't work." : saved.err.trimmed
-            return
-        }
-        elevenWhy = nil
-        elevenKey = ""
-        await readVoiceKey()
-    }
-
     /// The languages answered: voice starts on this Mac (`life voice start`; its own words show in the menu if it can't),
     /// and the pendant becomes a source Life reads.
     public func startVoice() async {
-        guard !isStartingVoice, modeLanguages == langs, languageMode != nil else { return }
+        guard !isStartingVoice, modeLanguages == langs, let languageMode else { return }
         languageWhy = nil
         isStartingVoice = true
         defer { isStartingVoice = false }
@@ -108,7 +105,7 @@ extension Setup {
         do { names = try HelperRead.json(langs.sorted()) } catch {
             languageWhy = HelperReadFailure.decode.reason; return
         }
-        let saved = await host.run(["setup-languages", names])
+        let saved = await host.run(["setup-languages", names, languageMode.rawValue])
         guard saved.code == 0 else {
             languageWhy = saved.err.trimmed.isEmpty ? "Life couldn't save that." : saved.err.trimmed
             return
@@ -122,13 +119,12 @@ extension Setup {
         advance()
     }
 
-    /// The ElevenLabs lines when voice already has its key: both show done, as if he had just given it.
-    public var elevenDone: Flow {
+    /// Shown when an OpenRouter key is already configured and will be reused for cloud transcription.
+    public var openRouterReady: Flow {
         Flow(
             lines: [
-                FlowLine(text: "Sign in to ElevenLabs, or make an account"),
-                FlowLine(text: "Paste your key here"),
-            ], at: 2)
+                FlowLine(text: "OpenRouter key ready (reusing your existing OpenRouter key)")
+            ], at: 1)
     }
 }
 

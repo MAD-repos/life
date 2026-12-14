@@ -1,84 +1,76 @@
-// Scribe's words for the turns the speech service routed (route-turns.ts), cut from the audio and sent
-// once, without a webhook: the one paid step after the speech service, for a recording's block
-// (jobs.ts), a chat voice note (routes/voice-notes.ts) and a field's dictation (routes/dictation.ts)
-// alike. With no speech service set (Windows, or a Mac with speaker recognition off) nothing routes:
-// the whole recording is one turn, and Scribe hears all of it.
+// Short recordings and pendant blocks share the same local-first routing and paid send.
 import type { Db } from "@voice/db";
+import type { CutSpan } from "../cut/index";
 import { cutOggOpus, oggOpusSeconds } from "../cut/index";
-import { ownerZoneAt, record } from "../store/index";
+import { record } from "../store/index";
 import type { TranscriptionConfig } from "./config";
-import { parseTranscript, textOf, transcribeNow } from "./elevenlabs";
-import type { Route } from "./route-turns";
+import { parseTranscript, textOf, transcribeNow } from "./mai";
+import type { Priority, Unsent } from "./mai-slots";
 import {
+  maiRanges,
   routeIn,
-  scribeRanges,
   transcriptOf,
   uncut,
   unheardOf,
 } from "./route-turns";
-import { billableSeconds } from "./scribe-pricing";
-import type { Priority, Unsent } from "./scribe-slots";
 import type { Heard, Unanswered } from "./speech-service";
 import {
   effectiveTranscriber,
-  scribeDisallowed,
+  maiDisallowed,
   speechServiceSet,
   transcribeBlock,
 } from "./speech-service";
 
-/** Words as text, from a transcript in Scribe's shape. */
+/** Words as text, from a transcript in storage format. */
 export const textFrom = (raw: unknown) =>
   textOf(parseTranscript(raw).transcript.words).trim();
 
-/** How a short recording was heard first: the router's route, or `scribe`, whole, with no speech service set. */
-export type HeardRoute = Route["kind"] | "scribe";
+export type HeardRoute = "turns" | "mai";
+type Hearing = Heard & { cloudOnly?: true };
 
-/**
- * A short recording the owner waits for (a chat voice note, a field's dictation), heard first: by the
- * speech service and routed by where the owner was `at` (its words, and the turns Scribe must hear;
- * none: the words are final), or with no speech service set, `seconds` of it whole to Scribe. The
- * caller sends those through `hearRouted` and keeps what it must; nothing is kept here.
- */
+/** Only a deliberate cloud-only choice can bypass the local speech service. */
 export async function hearFirst(
-  { config, db }: { config: TranscriptionConfig; db: Db },
+  { config }: { config: TranscriptionConfig; db: Db },
   bytes: Uint8Array,
   seconds: number,
-  {
-    at,
-    priority,
-    signal,
-  }: { at: Date; priority: Priority; signal: AbortSignal }
+  { priority, signal }: { at: Date; priority: Priority; signal: AbortSignal }
 ): Promise<
   | Unanswered
   | {
-      heard: Heard;
+      heard: Hearing;
       route: HeardRoute;
       routed: Heard["turns"];
       text: string;
-      /** The speech service's words in Scribe's shape (none with no speech service set). */
+      /** The speech service's words in storage format (none with no speech service set). */
       transcript: ReturnType<typeof transcriptOf> | null;
     }
 > {
-  if (!speechServiceSet(config)) {
+  const mode = effectiveTranscriber(config);
+  if (mode === "mai") {
     const heard = wholeOf(seconds);
     return {
       heard,
-      route: "scribe",
+      route: "mai",
       routed: heard.turns,
       text: "",
       transcript: null,
+    };
+  }
+  if (!speechServiceSet(config)) {
+    return {
+      error: "identity_unavailable",
+      message: "Local speech is unavailable",
     };
   }
   const said = await transcribeBlock(config, bytes, signal, priority);
   if ("error" in said) {
     return said;
   }
-  const route = routeIn(
-    effectiveTranscriber(config),
-    said.heard,
-    ownerZoneAt(db, at)
-  );
-  const routed = route.kind === "whole" ? said.heard.turns : route.routed;
+  const route = routeIn(mode, said.heard);
+  if (route.kind === "whole") {
+    return { error: "identity_unavailable", message: "Speech mode changed" };
+  }
+  const { routed } = route;
   const transcript = transcriptOf(said.heard, routed, null);
   return {
     heard: said.heard,
@@ -89,20 +81,21 @@ export async function hearFirst(
   };
 }
 
-// A whole recording as the one turn the router leaves to Scribe: no scores and no local words, so
-// nothing counts as judged and every word comes from Scribe.
-const wholeOf = (seconds: number): Heard => ({
+// A whole recording as the one turn the router leaves to MAI: no scores and no local words, so
+// nothing counts as judged and every word comes from MAI.
+const wholeOf = (seconds: number): Hearing => ({
+  cloudOnly: true,
   durationSeconds: seconds,
   models: {},
   turns: [
-    { end: seconds, language: null, scores: null, speaker: "scribe", start: 0 },
+    { end: seconds, language: null, scores: null, speaker: "mai", start: 0 },
   ],
   words: [],
 });
 
-// What hearing the routed turns came to: `heard`, the transcript (`maybeBilled` when Scribe may have
-// billed turns that came back without words; `unheard`, how many routed turns Scribe had to hear have
-// none of its words, whatever it answered: `unheardOf`), or `later`: Scribe took nothing now and billed nothing,
+// What hearing the routed turns came to: `heard`, the transcript (`maybeBilled` when MAI may have
+// billed turns that came back without words; `unheard`, how many routed turns MAI had to hear have
+// none of its words, whatever it answered: `unheardOf`), or `later`: MAI took nothing now and billed nothing,
 // fine to send again.
 type Routed =
   | {
@@ -116,30 +109,42 @@ type Routed =
   | { error: string; kind: "later" };
 
 /**
- * The audio's transcript in Scribe's shape: the speech service's words, Scribe's inside `routed`.
- * `send` is the caller's paid send around the POST (`scribe-slots.ts`: a slot, then its claim);
+ * The audio's transcript in storage format: the speech service's words, MAI's inside `routed`.
+ * `send` is the caller's paid send around the POST (`mai-slots.ts`: a slot, then its claim);
  * `settle` stores what it came to, inside that send, so its slot is freed only once it is stored
- * (and for a transcript with no Scribe turns, with no slot). `unsent`: nothing was claimed or sent.
+ * (and for a transcript with no MAI turns, with no slot). `unsent`: nothing was claimed or sent.
  * Refused or maybe billed, the routed turns stay without words and are never sent again.
  */
 export async function hearRouted(
   { config, db }: { config: TranscriptionConfig; db: Db },
   bytes: Uint8Array,
-  heard: Heard,
+  heard: Hearing,
   routed: Heard["turns"],
   {
+    heldBack,
     keyterms,
     ref,
     send,
     settle,
   }: {
+    heldBack?: () => string | null;
     keyterms: string[];
     ref: Record<string, string>;
     send: <T>(post: () => Promise<T>) => Promise<T | Unsent>;
     settle: (routed: Routed) => void;
   }
 ): Promise<Routed | { error: string; kind: "unsent" }> {
-  const excerpt = cutOggOpus(bytes, scribeRanges(routed));
+  const isWhole = heard.cloudOnly === true;
+  const required = isWhole ? "mai" : "hybrid";
+  const excerpt = isWhole
+    ? { audio: bytes, spans: [{ at: 0, from: 0 }] }
+    : cutOggOpus(bytes, maiRanges(routed));
+  if (routed.length > 0 && !excerpt) {
+    return {
+      kind: "unsent",
+      error: "No complete audio packets in the selected turns",
+    };
+  }
   if (!excerpt) {
     const local = {
       billableSeconds: 0,
@@ -152,7 +157,7 @@ export async function hearRouted(
     settle(local);
     return local;
   }
-  const disallowed = scribeDisallowed(config);
+  const disallowed = maiDisallowed(config, required);
   if (disallowed) {
     return { error: disallowed, kind: "unsent" };
   }
@@ -160,9 +165,10 @@ export async function hearRouted(
     const said = await transcribeNow(
       config,
       new Blob([excerpt.audio.slice()]),
-      keyterms
+      keyterms,
+      { required, heldBack }
     );
-    record(db, `elevenlabs.${said.kind}`, { ...ref, turns: true });
+    record(db, `mai.${said.kind}`, { ...ref, turns: true });
     const outcome = routedOf(said, excerpt);
     settle(outcome);
     return outcome;
@@ -171,15 +177,12 @@ export async function hearRouted(
 
   function routedOf(
     said: Awaited<ReturnType<typeof transcribeNow>>,
-    cut: NonNullable<ReturnType<typeof cutOggOpus>>
+    cut: { audio: Uint8Array; spans: CutSpan[] }
   ): Routed {
-    const billed = billableSeconds(oggOpusSeconds(cut.audio) ?? 0, {
-      keyterms,
-    });
     if (said.kind === "done") {
       const words = uncut(said.transcript.words, cut.spans);
       return {
-        billableSeconds: billed,
+        billableSeconds: said.billableSeconds,
         error: null,
         kind: "heard",
         maybeBilled: false,
@@ -194,10 +197,10 @@ export async function hearRouted(
       return { error: said.error, kind: "later" };
     }
     return {
-      billableSeconds: said.billed ? billed : 0,
-      error: `its Thai turns are missing: ${said.error.slice(0, 200)}`,
+      billableSeconds: said.maybeBilled ? (oggOpusSeconds(cut.audio) ?? 0) : 0,
+      error: `routed turns are missing: ${said.error.slice(0, 200)}`,
       kind: "heard",
-      maybeBilled: said.billed,
+      maybeBilled: said.maybeBilled,
       transcript: transcriptOf(heard, routed, null),
       unheard: unheardOf(routed, heard.words, []),
     };

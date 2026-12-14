@@ -44,13 +44,14 @@ private func mode(_ url: URL) throws -> Int {
     try Secrets(macToken: "mac").save(to: file)
     var stored = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: String])
     stored["resticPassword"] = "old-backup"
+    stored["elevenLabsKey"] = "legacy-key-kept"
     try JSONSerialization.data(withJSONObject: stored).write(to: file)
     var secrets = try Secrets.load(from: file)
     secrets.claudeToken = "claude"
     secrets.macToken = nil
     try secrets.save(to: file)
     let saved = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: String])
-    #expect(saved == ["claudeToken": "claude", "resticPassword": "old-backup"])
+    #expect(saved == ["claudeToken": "claude", "elevenLabsKey": "legacy-key-kept", "resticPassword": "old-backup"])
 }
 
 @Test("mac-secondary-failures-visible: saving rejects corrupt secrets without replacing the original bytes")

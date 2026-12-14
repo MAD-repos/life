@@ -1,15 +1,15 @@
-// The sends at ElevenLabs at once, at most `scribe.slots`: the submitted jobs it may still be
-// working on (`atScribe`, read each time) and the sends this process has under way, each counted once
-// by its key (a job keeps its id from its send to its webhook, so its row taking over its slot never
-// counts it twice). `send` is the one way to Scribe: a slot first, then the caller's claim records the
+// The sends at MAI at once, at most `mai.slots`: the submitted jobs it may still be
+// working on (`atMai`, read each time) and the sends this process has under way, each counted once
+// by its key (a job keeps its id across its send and row, so its row taking over its slot never
+// counts it twice). `send` is the one way to MAI: a slot first, then the caller's claim records the
 // send, then the POST; reading audio and the speech service take none. Dictation ("interactive")
 // waits ahead of everything else, each priority in arrival order; a send under way is never cut.
 // Every wait is bounded, and one aborted leaves the line at once.
 
-export type Priority = "interactive" | "ordinary";
+type Priority = "interactive" | "ordinary";
 type Release = () => void;
 // Why a send did not go: nothing was claimed or sent.
-export interface Unsent {
+interface Unsent {
   unsent: string;
 }
 interface Wait {
@@ -25,7 +25,7 @@ interface Waiter {
 
 // `onFree` runs when a slot may have come free and nobody waits: the job worker then sends what is
 // queued.
-export function scribeSlots(
+function maiSlots(
   size: number,
   submitted: () => string[],
   onFree: () => void = () => undefined
@@ -72,7 +72,7 @@ export function scribeSlots(
     return new Promise((resolve) => {
       const leave = () => {
         const at = line.indexOf(waiter);
-        if (at >= 0) {
+        if (at !== -1) {
           line.splice(at, 1);
           waiter.grant(null);
         }
@@ -92,7 +92,7 @@ export function scribeSlots(
         priority === "interactive"
           ? line.findIndex((w) => w.priority === "ordinary")
           : -1;
-      line.splice(behind < 0 ? line.length : behind, 0, waiter);
+      line.splice(behind === -1 ? line.length : behind, 0, waiter);
       grant();
     });
   }
@@ -118,7 +118,7 @@ export function scribeSlots(
         return {
           unsent: until.signal?.aborted
             ? "canceled"
-            : "no Scribe slot came in time",
+            : "no MAI slot came in time",
         };
       }
       try {
@@ -131,7 +131,10 @@ export function scribeSlots(
         release();
       }
     },
-    // A submitted job may have been settled (a webhook, reconcile, a stored answer).
+    // A submitted job may have been settled (reconcile, a stored answer).
     wake,
   };
 }
+
+export type { Priority, Unsent };
+export { maiSlots };

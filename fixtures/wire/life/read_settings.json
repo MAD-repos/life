@@ -10,9 +10,9 @@
       "status": "waiting"
     },
     {
-      "label": "ElevenLabs key",
-      "caption": "Hears your voice when your Mac can't",
-      "id": "elevenlabs",
+      "label": "Cloud transcription",
+      "caption": "Connects OpenRouter for languages your Mac can't hear locally",
+      "id": "transcription",
       "section": "pendant",
       "canOpen": true,
       "status": "needed"
@@ -2033,28 +2033,28 @@
     {
       "choices": [
         {
-          "label": "Cloud Scribe",
-          "value": "scribe"
-        },
-        {
-          "label": "Local, Thai Scribe",
-          "value": "speech"
-        },
-        {
           "label": "Local only",
           "value": "local"
+        },
+        {
+          "label": "Local and cloud for other languages",
+          "value": "hybrid"
+        },
+        {
+          "label": "Cloud only (whole audio)",
+          "value": "mai"
         }
       ],
       "control": {
         "kind": "pills"
       },
       "default": null,
-      "hasLiveDefault": true,
       "info": {
-        "default": "Follow spoken languages, letting Life choose the best fit automatically.",
-        "effect": "Useful for testing local transcription versus cloud Scribe. Clearing the pin restores automatic language matching.",
+        "default": "Local only, keeping audio on your Mac until you choose cloud transcription.",
+        "effect": "Local only keeps all audio on your Mac. Local and cloud keeps the six local languages on your Mac and sends any other identified language to the cloud, even if not ticked. Cloud only sends whole recordings. Clearing it returns to local only.",
+        "note": "Cloud transcription requires an OpenRouter key and sends audio to Microsoft Azure via OpenRouter with zero retention required, billed by use. Vocabulary hints may include names.",
         "title": "Transcriber",
-        "what": "Pins a specific transcription backend instead of picking one automatically from your spoken languages."
+        "what": "Chooses whether recordings stay on your Mac or use cloud transcription."
       },
       "isChanged": false,
       "key": "voice.transcriber",

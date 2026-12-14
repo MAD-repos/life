@@ -31,6 +31,7 @@ import {
   isVoiceAnswering,
   jobArgsOf,
   mintVoiceSecrets,
+  OWNER_KEYS,
   pairLinkOf,
   pairTokenOf,
   prepareVoiceSecrets,
@@ -60,8 +61,8 @@ const inputs = (o: Partial<VoiceInputs> = {}): VoiceInputs => ({
   at,
   backups: false,
   build: "b1",
+  capable: false,
   extra: {},
-  hasTunnel: false,
   publicUrl: "http://127.0.0.1:47613",
   secrets: {},
   speakers: false,
@@ -78,17 +79,20 @@ const backup = {
   repository: "/cloud/Life backup/restic",
 };
 
-it("the server gets hashes, never tokens, and listens on loopback", (): void => {
+it("the server gets hashes, never tokens, never ElevenLabs keys, and listens on loopback", (): void => {
   const env = serverEnvOf(
     inputs({
       at: { ...at, support: "/tmp/voice" },
+      capable: true,
+      openRouterKey: "sk-or-made-up",
       publicUrl: "https://life.example/voice",
       secrets: {
         deviceToken: "phone-token",
-        elevenLabsKey: "el",
+        elevenLabsKey: "el-legacy",
         lifeToken: "life-token",
         macToken: "mac-token",
       },
+      transcriber: "hybrid",
     })
   );
   expect(env.DATABASE_PATH).toBe("/tmp/voice/archive.sqlite");
@@ -99,23 +103,10 @@ it("the server gets hashes, never tokens, and listens on loopback", (): void => 
   expect(env.LIFE_TOKEN_HASH).toBe(sha("life-token"));
   expect(env.CORRECTIONS_TOKEN_HASH).toBeUndefined();
   expect(env.MAC_TOKEN_HASH).toBe(sha("mac-token"));
-  expect(env.ELEVENLABS_API_KEY).toBe("el");
+  expect(env.ELEVENLABS_API_KEY).toBeUndefined();
+  expect(env.OPENROUTER_API_KEY).toBe("sk-or-made-up");
+  expect(env.LIFE_CLOUD_SPEECH_SCOPE).toBe("hybrid");
   expect(Object.values(env).some((v) => v.includes("token"))).toBe(false);
-});
-
-it("server.env's ElevenLabs webhook is kept behind a tunnel, dropped without one, where no one can call it", (): void => {
-  const extra = { ELEVENLABS_WEBHOOK_SECRET: "whsec", KEEP: "k" };
-  const on = serverEnvOf(
-    inputs({ extra, hasTunnel: true, publicUrl: "https://life.example/voice" })
-  );
-  const off = serverEnvOf(
-    inputs({ extra, publicUrl: "http://127.0.0.1:46200/voice" })
-  );
-  expect([on.ELEVENLABS_WEBHOOK_SECRET, on.KEEP]).toStrictEqual(["whsec", "k"]);
-  expect([off.ELEVENLABS_WEBHOOK_SECRET, off.KEEP]).toStrictEqual([
-    undefined,
-    "k",
-  ]);
 });
 
 describe("quiet optional VOICE_CODEX", (): void => {
@@ -130,23 +121,45 @@ describe("quiet optional VOICE_CODEX", (): void => {
 
 it("on Windows voice is the server alone: no Mac helper, no speaker recognition, no embedder", (): void => {
   const win = (o: Partial<VoiceInputs> = {}) =>
-    inputs({ secrets: { elevenLabsKey: "el" }, windows: true, ...o });
-  expect(VOICE_LAUNCHES.quiet(win())).toBeUndefined();
-  expect(VOICE_LAUNCHES.identity(win())).toBeUndefined();
-  expect(VOICE_LAUNCHES.embedder(win())).toBeUndefined();
+    inputs({
+      openRouterKey: "sk-or-win",
+      transcriber: "mai",
+      windows: true,
+      ...o,
+    });
   const server = VOICE_LAUNCHES.server(win());
-  expect(typeof server).toBe("object");
-  expect(typeof server === "object" && server.binary).toBe(
-    join(at.helpers, "voice-server.exe")
-  );
-  // On the Mac the same table keeps the Mac's own programs.
-  const mac = VOICE_LAUNCHES.server(
-    inputs({ secrets: { elevenLabsKey: "el" } })
-  );
-  expect(typeof mac === "object" && mac.binary).toBe(
-    join(at.helpers, "voice-server")
-  );
-  expect(VOICE_LAUNCHES.quiet(inputs())).toBeDefined();
+  const mac = VOICE_LAUNCHES.server(inputs({ capable: true }));
+  expect([
+    VOICE_LAUNCHES.quiet(win()),
+    VOICE_LAUNCHES.identity(win()),
+    VOICE_LAUNCHES.embedder(win()),
+    typeof VOICE_LAUNCHES.server(
+      inputs({ openRouterKey: "sk-or-win", windows: true })
+    ),
+    typeof VOICE_LAUNCHES.server(
+      inputs({
+        openRouterKey: "sk-or-win",
+        transcriber: "hybrid",
+        windows: true,
+      })
+    ),
+    typeof server === "object" && server.binary,
+    typeof server === "object" && server.env.LIFE_CLOUD_SPEECH_SCOPE,
+    typeof mac === "object" && mac.binary,
+    typeof mac === "object" && mac.env.OPENROUTER_API_KEY,
+    VOICE_LAUNCHES.quiet(inputs()) !== undefined,
+  ]).toStrictEqual([
+    undefined,
+    undefined,
+    undefined,
+    "string",
+    "string",
+    join(at.helpers, "voice-server.exe"),
+    "mai",
+    join(at.helpers, "voice-server"),
+    undefined,
+    true,
+  ]);
 });
 
 it("a Windows start writes no job and removes none: the host keeps voice's server itself", async (): Promise<void> => {
@@ -170,7 +183,8 @@ it("a Windows start writes no job and removes none: the host keeps voice's serve
       await startVoiceChildren(
         inputs({
           at: { ...at, support },
-          secrets: { elevenLabsKey: "el" },
+          openRouterKey: "sk-or-win",
+          transcriber: "mai",
           windows: true,
         }),
         o
@@ -245,8 +259,8 @@ EMPTY=
   const env = serverEnvOf(
     inputs({
       build: "abc1234",
+      capable: true,
       extra: { ...extra, BUILD_SHA: "stale" },
-      secrets: { elevenLabsKey: "el" },
     })
   );
   expect(env.RESEND_API_KEY).toBe("re_123");
@@ -272,32 +286,53 @@ it("export and import get only the recordings", (): void => {
   });
 });
 
-it("speaker recognition shares one secret with the server on loopback, and server.env can't turn it or restic on", (): void => {
-  const off = serverEnvOf(inputs({ secrets: minted }));
-  expect(off.IDENTITY_URL).toBeUndefined();
-  expect(off.IDENTITY_SECRET).toBeUndefined();
-  const leftover = serverEnvOf(
-    inputs({
-      extra: {
-        IDENTITY_SECRET: "old",
-        IDENTITY_URL: "http://old:8000",
-        RESTIC_PASSWORD: "old",
-      },
-      secrets: minted,
-    })
+describe("local speech", (): void => {
+  it("speaker recognition shares one secret with the server on loopback, and server.env can't turn it or restic on", (): void => {
+    const off = serverEnvOf(inputs({ secrets: minted }));
+    expect(off.IDENTITY_URL).toBeUndefined();
+    expect(off.IDENTITY_SECRET).toBeUndefined();
+    const leftover = serverEnvOf(
+      inputs({
+        extra: parseEnv(
+          "IDENTITY_SECRET=old\nIDENTITY_URL=http://old:8000\nRESTIC_PASSWORD=old"
+        ),
+        secrets: minted,
+      })
+    );
+    expect(leftover.IDENTITY_URL).toBeUndefined();
+    expect(leftover.IDENTITY_SECRET).toBeUndefined();
+    expect(leftover.RESTIC_PASSWORD).toBeUndefined();
+    const on = serverEnvOf(
+      inputs({ capable: true, secrets: minted, speakers: true })
+    );
+    const service = identityEnvOf("/s/identity", minted);
+    expect(on.IDENTITY_URL).toBe("http://127.0.0.1:47614");
+    expect(on.IDENTITY_URL).toBe(`http://${service.HOST}:${service.PORT}`);
+    expect(on.IDENTITY_SECRET).toBe(minted.identitySecret as string);
+    expect(service.IDENTITY_SECRET).toBe(minted.identitySecret as string);
+    expect(service.UV_PROJECT_ENVIRONMENT).toBe("/s/identity/venv");
+    expect(service.MODEL_DIR).toBe("/s/identity/model");
+    expect(service.UV_PYTHON_PREFERENCE).toBe("only-managed");
+  });
+
+  it.each(["local", "hybrid"] as const)(
+    "keeps Parakeet available in %s mode with speaker recognition off",
+    (transcriber): void => {
+      const input = inputs({
+        capable: true,
+        speakers: false,
+        transcriber,
+        secrets: minted,
+        openRouterKey: "test-key",
+        extra: parseEnv("IDENTITY_RECOGNITION=on"),
+      });
+      expect(VOICE_LAUNCHES.identity(input)).toBeDefined();
+      const env = serverEnvOf(input);
+      expect(env.IDENTITY_RECOGNITION).toBe("off");
+      expect(env.IDENTITY_URL).toBe("http://127.0.0.1:47614");
+      expect(env.IDENTITY_SECRET).toBe(minted.identitySecret);
+    }
   );
-  expect(leftover.IDENTITY_URL).toBeUndefined();
-  expect(leftover.IDENTITY_SECRET).toBeUndefined();
-  expect(leftover.RESTIC_PASSWORD).toBeUndefined();
-  const on = serverEnvOf(inputs({ secrets: minted, speakers: true }));
-  const service = identityEnvOf("/s/identity", minted);
-  expect(on.IDENTITY_URL).toBe("http://127.0.0.1:47614");
-  expect(on.IDENTITY_URL).toBe(`http://${service.HOST}:${service.PORT}`);
-  expect(on.IDENTITY_SECRET).toBe(minted.identitySecret as string);
-  expect(service.IDENTITY_SECRET).toBe(minted.identitySecret as string);
-  expect(service.UV_PROJECT_ENVIRONMENT).toBe("/s/identity/venv");
-  expect(service.MODEL_DIR).toBe("/s/identity/model");
-  expect(service.UV_PYTHON_PREFERENCE).toBe("only-managed");
 });
 
 it("start restarts a job only when its plist changed, stops one that can't run, and puts no secret in a plist", async (): Promise<void> => {
@@ -319,69 +354,71 @@ it("start restarts a job only when its plist changed, stops one that can't run, 
       return Promise.resolve();
     },
   };
+  const prevKey = Bun.env.OPENROUTER_API_KEY;
+  Bun.env.OPENROUTER_API_KEY = "";
+  const capable = hostPlatform.isCapableHere();
   try {
     rmSync(VOICE_SECRETS, { force: true });
-    // Without local speech (`speakers: false`) and no ElevenLabs key: the server can't run.
-    expect(
-      VOICE_LAUNCHES.server(inputs({ secrets: {}, speakers: false }))
-    ).toContain("ElevenLabs");
-    // With local speech (`speakers: true`): the server starts even without an ElevenLabs key.
-    const localLaunch = VOICE_LAUNCHES.server(
-      inputs({ secrets: {}, speakers: true })
-    );
-    expect(typeof localLaunch).toBe("object");
-    expect(
-      typeof localLaunch === "object" && localLaunch.env.ELEVENLABS_API_KEY
-    ).toBeUndefined();
-    // On a host without local speech (`speakers: false`), `voiceStart` stops `voice-server` until the key is set.
+    Bun.env.OPENROUTER_API_KEY = "sk-or-secret-test";
     setSettings({ voice: { speakers: false } });
-    expect((await voiceStart(paths, o)).server).toContain("ElevenLabs");
-    expect(stopped).toContain("voice-server");
-    expect(kept).toStrictEqual(["voice-quiet", "voice-embedder"]);
-    setSettings({ voice: null });
+    const withoutChoice = await voiceStart(paths, o);
+    expect([withoutChoice.server, kept, stopped]).toStrictEqual(
+      capable
+        ? [
+            "restarted",
+            ["voice-server", "voice-quiet", "voice-identity", "voice-embedder"],
+            [],
+          ]
+        : [
+            expect.stringContaining("OpenRouter"),
+            ["voice-quiet", "voice-embedder"],
+            ["voice-server", "voice-identity"],
+          ]
+    );
     kept.length = 0;
     stopped.length = 0;
-    writeFileSync(
-      VOICE_SECRETS,
-      JSON.stringify({ ...readVoiceSecrets(), elevenLabsKey: "el-key" }),
-      { mode: 0o600 }
-    );
-    const capable = hostPlatform.isCapableHere();
+    setSettings({
+      voice: { speakers: true, transcriber: capable ? "hybrid" : "mai" },
+    });
     expect(await voiceStart(paths, o)).toStrictEqual({
       embedder: "running",
-      identity: capable ? "restarted" : "speaker recognition is off",
+      identity: capable ? "running" : "off",
       quiet: "running",
       server: "restarted",
     });
-    expect(kept).toStrictEqual(
-      capable ? ["voice-server", "voice-identity"] : ["voice-server"]
-    );
+    expect(kept).toStrictEqual(["voice-server"]);
     const plist = readFileSync(plistOf("voice-server", "", []).path, "utf8");
-    for (const v of Object.values(readVoiceSecrets())) {
-      expect(plist).not.toContain(String(v));
-    }
+    expect(
+      [
+        "sk-or-secret-test",
+        ...Object.values(readVoiceSecrets()).map(String),
+      ].some((v) => plist.includes(v))
+    ).toBe(false);
+    kept.length = 0;
+    stopped.length = 0;
+    setSettings({ voice: { speakers: true, transcriber: "local" } });
+    await voiceStart(paths, o);
+    expect(capable ? kept : stopped).toContain("voice-server");
     kept.length = 0;
     await voiceStart(paths, o);
     expect(kept).toStrictEqual([]);
-    // A new Claude token: the Mac helper alone restarts, the token itself never in its plist.
     setVoiceKey("claudeToken", "claude-token");
     await voiceStart(paths, o);
-    expect(kept).toStrictEqual(["voice-quiet"]);
-    expect(
-      readFileSync(plistOf("voice-quiet", "", []).path, "utf8")
-    ).not.toContain("claude-token");
-    // A job whose bootstrap failed is not running, whatever its plist.
+    expect([
+      kept,
+      readFileSync(plistOf("voice-quiet", "", []).path, "utf8").includes(
+        "claude-token"
+      ),
+    ]).toStrictEqual([["voice-quiet"], false]);
     kept.length = 0;
-    await voiceStart(paths, {
-      ...o,
-      loaded: () => Promise.resolve(false),
-    });
+    await voiceStart(paths, { ...o, loaded: () => Promise.resolve(false) });
     expect(kept).toStrictEqual(
       capable
         ? ["voice-server", "voice-quiet", "voice-identity", "voice-embedder"]
-        : ["voice-server", "voice-quiet", "voice-embedder"]
+        : ["voice-quiet", "voice-embedder"]
     );
   } finally {
+    Bun.env.OPENROUTER_API_KEY = prevKey;
     setSettings({ voice: null });
     rmSync(VOICE_SECRETS, { force: true });
     rmSync(support, { force: true, recursive: true });
@@ -479,18 +516,26 @@ it("only his own Life's helper reads voice's secrets: a checkout or a second Lif
   }
 });
 
-it("an owner key is set or removed, every other secret kept, the file still owner-only", (): void => {
+it("OWNER_KEYS retires elevenLabsKey while preserving existing private keys in secrets.json", (): void => {
+  expect(OWNER_KEYS).toStrictEqual(["claudeToken"]);
   try {
     rmSync(VOICE_SECRETS, { force: true });
+    setVoiceKey("elevenLabsKey", "legacy-private-key");
     const stored = mintVoiceSecrets();
-    setVoiceKey("elevenLabsKey", " el-key\n");
-    expect(readVoiceSecrets()).toStrictEqual({
-      ...stored,
-      elevenLabsKey: "el-key",
-    });
-    setVoiceKey("elevenLabsKey", "");
-    expect(readVoiceSecrets()).toStrictEqual(stored);
-    expect(statSync(VOICE_SECRETS).mode.toString(8)).toEndWith("600");
+    setVoiceKey("claudeToken", " claude-key\n");
+    const withClaude = readVoiceSecrets();
+    setVoiceKey("claudeToken", "");
+    expect([
+      stored.elevenLabsKey,
+      withClaude,
+      readVoiceSecrets(),
+      statSync(VOICE_SECRETS).mode.toString(8).endsWith("600"),
+    ]).toStrictEqual([
+      "legacy-private-key",
+      { ...stored, claudeToken: "claude-key" },
+      stored,
+      true,
+    ]);
   } finally {
     rmSync(VOICE_SECRETS, { force: true });
   }
@@ -632,51 +677,42 @@ it("a server.env others can read is the status line, never a status stuck on Che
   }
 });
 
-it("RESTIC_BINARY uses the platform-aware packaged path and voice server fingerprint tracks backup config changes", async (): Promise<void> => {
-  const macEnv = serverEnvOf(
-    inputs({ backup, backups: true, secrets: { elevenLabsKey: "el" } })
-  );
-  const winEnv = serverEnvOf(
+it("RESTIC_BINARY uses the platform-aware packaged path and voice server fingerprint tracks backup and cloud scope changes", async (): Promise<void> => {
+  const macEnv = serverEnvOf(inputs({ backup, backups: true, capable: true }));
+  const win = (o: Partial<VoiceInputs> = {}) =>
     inputs({
-      backup,
-      backups: true,
-      secrets: { elevenLabsKey: "el" },
+      openRouterKey: "sk-or-win",
+      transcriber: "mai",
       windows: true,
-    })
-  );
-  expect(macEnv.RESTIC_BINARY).toBe(join(at.helpers, "restic"));
-  expect(winEnv.RESTIC_BINARY).toBe(
-    join(at.helpers, "tools", "bin", "restic.exe")
-  );
-  expect(winEnv.RESTIC_REPOSITORY).toBe(backup.repository);
-
-  const withoutBackup = await readVoiceServerFingerprint(at, () =>
-    Promise.resolve(inputs({ secrets: { elevenLabsKey: "el" }, windows: true }))
-  );
-  const withBackup = await readVoiceServerFingerprint(at, () =>
-    Promise.resolve(
-      inputs({
-        backup,
-        backups: true,
-        secrets: { elevenLabsKey: "el" },
-        windows: true,
-      })
-    )
-  );
-  const withOtherRepo = await readVoiceServerFingerprint(at, () =>
-    Promise.resolve(
-      inputs({
+      ...o,
+    });
+  const winEnv = serverEnvOf(win({ backup, backups: true }));
+  expect([
+    macEnv.RESTIC_BINARY,
+    winEnv.RESTIC_BINARY,
+    winEnv.RESTIC_REPOSITORY,
+  ]).toStrictEqual([
+    join(at.helpers, "restic"),
+    join(at.helpers, "tools", "bin", "restic.exe"),
+    backup.repository,
+  ]);
+  const fp = (o: Partial<VoiceInputs> = {}) =>
+    readVoiceServerFingerprint(at, () => Promise.resolve(win(o)));
+  const [withoutBackup, withBackup, withOtherRepo, revokedWin] =
+    await Promise.all([
+      fp(),
+      fp({ backup, backups: true }),
+      fp({
         backup: { ...backup, repository: "/cloud/Other/restic" },
         backups: true,
-        secrets: { elevenLabsKey: "el" },
-        windows: true,
-      })
-    )
-  );
+      }),
+      fp({ transcriber: "local" }),
+    ]);
   expect(withoutBackup).toBeDefined();
   expect(withBackup).toBeDefined();
   expect(withBackup).not.toBe(withoutBackup);
   expect(withOtherRepo).not.toBe(withBackup);
+  expect(revokedWin).toBeUndefined();
 });
 
 it("installed voice preparation mints once, skips worktrees, and logs a mint failure", async (): Promise<void> => {

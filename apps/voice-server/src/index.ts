@@ -17,6 +17,7 @@ import {
   reportError,
   resumeInterruptedRuns,
   setServerBuild,
+  settleInterruptedSends,
 } from "./store/index";
 import { ARCHIVE_COPY_WORKER_URL, VOICE_MAP_WORKER_URL } from "./worker-urls";
 
@@ -51,8 +52,10 @@ migrateDb(db);
 refreshOwnerTimeZone(db);
 loadSwitches(db);
 // Nothing runs before this process: a run a restart (a deploy) cut off waits, and the next
-// drain resumes it where it stopped (intelligence_calls).
+// drain resumes it where it stopped (intelligence_calls). Interrupted paid transcription sends are
+// failed as possibly charged without replay; unbilled local speech claims requeue.
 resumeInterruptedRuns(db);
+settleInterruptedSends(db);
 if (config.AUDIO_DIR) {
   await clearAudioParts(config.AUDIO_DIR);
 }
@@ -70,10 +73,9 @@ const app = createApp(s);
 const CHECK_IN_MS = 15 * 60_000;
 
 // ponytail: in-process timer, assumes one replica; move to a cron service if scaled out.
-// The search sweep also indexes what reconcile completed, and the backlog at startup. The
-// credits are read at startup too, so a deploy knows at once whether uploads may go.
+// The search sweep also indexes what reconcile settled, and the backlog at startup.
 search?.index();
-// The credits, what reconcile settles, then what can go.
+// What reconcile settles, then what can go.
 worker
   .tick()
   .catch((error: unknown) => reportError(db, "reconcile loop", error));

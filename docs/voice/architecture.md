@@ -182,7 +182,7 @@ conversation, people and voice-naming screens are cut and come back as Life's sc
 6. **Uploaded.** The driver's run: the owner's edits, the feed, then speech fragments of whole pages (cut at
    pauses, at most 90 s) and the timeline facts. Details: [`docs/voice/processing.md`](processing.md).
 7. **Transcribed.** The server stores the fragments in its audio store, closes them into blocks of up to 2 minutes and
-   joins each block into a job. The worker sends it to ElevenLabs and
+   joins each block into a job. The worker uses the chosen language mode and
    stores the transcript when it returns. The words become turns in capture time. See
    [`docs/voice/transcription-server.md`](transcription-server.md).
 8. **Grouped.** The server groups the source's timeline facts, words, dictation, places and edits into conversations,
@@ -229,7 +229,7 @@ saving, then Saved, or goes back with the server's reason.
 `fixtures/`, read by both test suites: the time map (`TimeMap.swift`, `transcript.ts` `captureMillis`,
 `time-map.json`). The Mac's vouching is the server's alone, and the phone doesn't wait for it. The server checks it
 twice on purpose: the cutter closes no block past it (a late quiet range costs one fragment), and the job worker's
-`claim`, the one way to ElevenLabs, holds a job until it (a range after the block closed withdraws the job). A new shared rule needs its cases in `fixtures/`.
+`claim`, the final check before dispatch, holds a job until it (a range after the block closed withdraws the job). A new shared rule needs its cases in `fixtures/`.
 
 **Before you push.** `bun run check` must be green; the pre-push hook runs it. See `AGENTS.md`.
 
@@ -266,7 +266,7 @@ Everything the owner reads is on the phone, so every screen works offline and op
 - **Dictation is stored, never processed.** The raw packs on the server (the phone's backup) hold everything the
   Pendant heard, dictation to the Mac included, and a speech fragment may hold dictation the Mac hasn't reported yet
   until its block closes. Only jobs, with the quiet ranges of the Mac's dictation and
-  of audio played out loud cut out, reach ElevenLabs, `apps/voice-identity` or a model. One exception: the minutes before
+  of audio played out loud cut out, reach MAI, `apps/voice-identity` or a model. One exception: the minutes before
   the owner presses the Pendant's button, transcribed at once as they are (`docs/voice/decisions.md`).
 - **One owner per fact.** The server owns conversations, words, speakers and summaries; the phone caches them and
   sends the owner's edits as requests. Never run the app on a copy of the phone's data with the production token.

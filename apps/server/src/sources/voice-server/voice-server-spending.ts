@@ -11,7 +11,8 @@ export const VoiceSpending = z.object({
       billableSeconds: z.number(),
       outcome: z.enum(["billed", "maybe_billed"]),
       seconds: z.number(),
-      transcriber: z.enum(["scribe", "speech"]),
+      sentAt: z.string().optional(),
+      transcriber: z.enum(["scribe", "speech", "mai", "speech-mai"]),
     })
   ),
   modelRuns: z.array(

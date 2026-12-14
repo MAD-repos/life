@@ -29,7 +29,7 @@ import {
   settingDefinitionOf,
 } from "../../wire/settings/setting-definitions";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
-import { automaticLanguageModeOf } from "../setup/computer";
+import { effectiveVoiceTranscriberOf } from "../setup/computer";
 import { OWNER_CHANGES } from "./owner-changes";
 import { changeSetting, readSettingsView } from "./settings-gate";
 
@@ -307,7 +307,7 @@ test("voice's settings go to the voice server first, settings.json after; a voic
     ai: false,
     engine: "claude",
     openAppAfterMinutes: 15,
-    transcriber: "scribe",
+    transcriber: "mai",
     transcription: true,
   };
   let terms: string[] = [];
@@ -342,12 +342,18 @@ test("voice's settings go to the voice server first, settings.json after; a voic
   } finally {
     server.close();
   }
-  // No voice server: the pin is refused whole, settings.json untouched.
+  // No voice server: the choice is refused whole, settings.json untouched.
   const now = readSettings();
-  await expect(set("voice.transcriber", "speech")).rejects.toThrow(
-    "voice server"
-  );
-  expect(readSettings()).toStrictEqual(now);
+  const prevKey = Bun.env.OPENROUTER_API_KEY;
+  Bun.env.OPENROUTER_API_KEY = "sk-or-test";
+  try {
+    await expect(set("voice.transcriber", "mai")).rejects.toThrow(
+      "voice server"
+    );
+    expect(readSettings()).toStrictEqual(now);
+  } finally {
+    Bun.env.OPENROUTER_API_KEY = prevKey;
+  }
 });
 
 test("photos-source-sets-describe-photos-in-verb: adding Photos starts its describing today, once; setup writes no default itself (#2566)", async (): Promise<void> => {
@@ -455,20 +461,31 @@ test("settings-child-off-switch: child writes refuse while their switch is off, 
   });
 });
 
-test("settings-voice-unpin-transcriber: unpinning voice.transcriber restores automatic language selection on the voice server", async (): Promise<void> => {
-  expect(automaticLanguageModeOf(["en", "fr-CA"], true)).toBe("local");
-  expect(automaticLanguageModeOf(["en", "th"], true)).toBe("speech");
-  expect(automaticLanguageModeOf(["en", "ja"], true)).toBe("scribe");
-  expect(automaticLanguageModeOf(undefined, true)).toBe("scribe");
-  expect(automaticLanguageModeOf(["en", "fr"], false)).toBe("scribe");
+describe("settings-voice-legacy-normalize", (): void => {
+  it("normalizes legacy speech/scribe to undefined on read", (): void => {
+    expect([
+      SettingsSchema.parse({ voice: { transcriber: "speech" } }).voice
+        ?.transcriber,
+      SettingsSchema.parse({ voice: { transcriber: "scribe" } }).voice
+        ?.transcriber,
+      effectiveVoiceTranscriberOf(undefined, true),
+      effectiveVoiceTranscriberOf("hybrid", true),
+      effectiveVoiceTranscriberOf("hybrid", false),
+      effectiveVoiceTranscriberOf("mai", false),
+    ]).toStrictEqual([undefined, undefined, "local", "hybrid", "local", "mai"]);
+  });
+});
 
+test("settings-voice-unpin-transcriber: cloud requires OpenRouter key and resetting revokes to local regardless of languages", async (): Promise<void> => {
   const peoplePath = join(TRUTH, "people.yaml");
   const peopleBefore = fs.readFileSync(peoplePath, "utf8");
+  const prevKey = Bun.env.OPENROUTER_API_KEY;
+  Bun.env.OPENROUTER_API_KEY = "";
   let switches: Record<string, unknown> = {
     ai: false,
     engine: "claude",
     openAppAfterMinutes: 15,
-    transcriber: "scribe",
+    transcriber: "mai",
     transcription: true,
   };
   const server = voiceServer({
@@ -485,17 +502,30 @@ test("settings-voice-unpin-transcriber: unpinning voice.transcriber restores aut
         "    handles: { email: [owner@example.com] }\n    languages: [en, th]"
       )
     );
-    await set("voice.transcriber", "local");
-    expect(switches.transcriber).toBe("local");
-    expect(readSettings().voice?.transcriber).toBe("local");
-    // Unpinning a pinned transcriber has a live default (may widen what leaves), so it needs confirm.
+    await expect(set("voice.transcriber", "speech")).rejects.toThrow(NOT_DONE);
+    await expect(set("voice.transcriber", "scribe")).rejects.toThrow(NOT_DONE);
+    await expect(set("voice.transcriber", "hybrid")).rejects.toThrow(
+      "connect OpenRouter"
+    );
+    await expect(set("voice.transcriber", "mai")).rejects.toThrow(
+      "connect OpenRouter"
+    );
+    Bun.env.OPENROUTER_API_KEY = "sk-or-test";
     await expect(
-      changeSetting([{ key: "voice.transcriber", value: null }], "t", "typed")
+      changeSetting([{ key: "voice.transcriber", value: "mai" }], "t", "typed")
     ).rejects.toThrow('"Are you sure?"');
+    await set("voice.transcriber", "mai");
+    expect([switches.transcriber, readSettings().voice?.transcriber]).toEqual([
+      "mai",
+      "mai",
+    ]);
     await set("voice.transcriber", null);
-    expect(readSettings().voice?.transcriber).toBeUndefined();
-    expect(switches.transcriber).toBe(automaticLanguageModeOf(["en", "th"]));
+    expect([switches.transcriber, readSettings().voice?.transcriber]).toEqual([
+      "local",
+      undefined,
+    ]);
   } finally {
+    Bun.env.OPENROUTER_API_KEY = prevKey;
     fs.writeFileSync(peoplePath, peopleBefore);
     server.close();
   }
@@ -523,7 +553,7 @@ test("settings-engine-voice-stopped: changing engine succeeds while voice is set
     ai: false,
     engine: "claude",
     openAppAfterMinutes: 15,
-    transcriber: "scribe",
+    transcriber: "mai",
     transcription: true,
   };
   const server = voiceServer({
@@ -537,6 +567,7 @@ test("settings-engine-voice-stopped: changing engine succeeds while voice is set
       true
     );
     expect(switches.engine).toBe("codex");
+    expect(switches.transcriber).toBe("local");
   } finally {
     server.close();
   }

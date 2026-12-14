@@ -21,7 +21,8 @@ struct ComputerStep: View {
                         Sentence(
                             mac.capable
                                 ? "It can hear your voice itself."
-                                : "Your voice will be heard by ElevenLabs: this Mac can’t do it itself yet.")
+                                : "This Mac can’t transcribe speech locally yet. If you turn on cloud transcription, whole recordings go to Microsoft Azure via OpenRouter with zero retention required."
+                        )
                     }
                 }
             }

@@ -240,20 +240,18 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   configured in the build neither switch transmits anything.
 - With OpenRouter as his engine, its key alone to OpenRouter's credits API (`creditsNow`, `models/providers/api-engines.ts`), at most once a
   minute while the integrations are read, to show whether his balance is above zero: nothing of his data.
-- A chat's voice note (a chat message's audio; mail's and Notes' audio stay tags) to the voice server's speech service on this Mac; the turns it hears as Thai or another
-  language it routes, cut from the audio, to ElevenLabs Scribe (`api.elevenlabs.io`), as the pendant's (his yes of 20 Nov 2026;
-  [docs/voice/SECURITY.md](docs/voice/SECURITY.md)). Once per note (its file's sha256 is the claim), twice at most: a note
-  heard before word times were kept is heard once more when its words are read (`read_voice_note_transcript`). On a host with no
-  speech service (Windows; a Mac with speaker recognition off) the whole note goes to Scribe instead, with vocabulary hints
-  that can name people, billed per use, past notes a backfill reads included (his pick of 30 Nov 2026, #1708); the
-  transcription switch off stops it, and every other Scribe send.
+- Pendant recordings and chat voice notes (including past notes read during a backfill) stay on this Mac in local mode.
+  With explicit cloud speech permission, Life sends audio and vocabulary hints that can name people to Microsoft MAI
+  Transcribe 2.5 on Azure via OpenRouter (`openrouter.ai`, billed per use, zero retention required, collection denied).
+  Hybrid mode sends only the parts identified as outside English, French, German, Spanish, Italian and Portuguese.
+  Turns under one second and unidentified speech stay local. Detection can make mistakes. Only cloud-only mode sends
+  whole recordings. A missing local service never enables this. Choose local speech or turn transcription off to stop sends.
+  A previous voice note transcript is reused even when it lacks word times. See [Voice security](docs/voice/SECURITY.md).
 - Phone field dictation defaults to Apple on-device Speech (`phone.dictation`: `apple`, `SpeechAnalyzer` after recording stops). No live audio is streamed, no partial transcript is rendered, no audio leaves the iPhone for the Mac or Apple's servers, and there is no network speech fallback. Apple's system `AssetInventory` may download the locale's on-device speech model asset from Apple once when not yet installed; no user audio is sent.
 - When `phone.dictation` is set to `host` in Settings → General → Dictation:
   - Life composer dictation goes to the paired Mac after stop (`POST /dictation/composer`). Only its loopback Parakeet service receives audio. No provider fallback. Unsupported or unidentified speech returns no words.
   - Other phone field dictation goes to the voice server once recording stops (`POST /dictation/transcript`). No live audio is streamed.
-    With the Mac speech service and local mode, all audio stays on the Mac after upload. Other modes can send Thai turns or
-    the whole recording to ElevenLabs Scribe with vocabulary hints that may name people. Without the speech service
-    (Windows or speaker recognition off), Scribe hears it all under ordinary retention. Turning transcription off stops processing.
+    It follows the same audio scope and vocabulary rules as pendant recordings. Turning transcription off stops processing.
     See [Voice security](docs/voice/SECURITY.md).
 - To a registered agent's runtime (his Claude subscription, his Codex subscription: OpenAI, or pi on OpenRouter with Life's key, to zero-retention hosts only — DeepInfra and Morph for background sessions, and Morph, Together and Baseten priority endpoints falling back to DeepInfra and Morph for interactive sessions and their follow-throughs: the owner's yes of 22 Nov 2026, `docs/plans/pi-runtime.md`, and #1931): its brief and packet
   (his words, its notes, the facts of its queued events (for a payment: its amount, in EUR too, its currency, whether it is spending, the money app's category, and when; for an arrival at a place: when he arrived, and where: its coordinates), its open decision) (his yes to the agent service, 18 Nov 2026; his

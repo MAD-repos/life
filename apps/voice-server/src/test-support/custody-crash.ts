@@ -4,12 +4,13 @@ import { join } from "node:path";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { connect, migrateDb } from "@voice/db";
 import { diskAudioStore } from "../store/audio-store";
+import { settleInterruptedSends } from "../store/job-lifecycle";
 import { admit } from "../store/jobs";
 import { setSwitches } from "../store/switches";
 import { storePages } from "../thin-phone/pages";
 import { jobWorker } from "../transcribe/jobs";
-import { priceAdmission } from "../transcribe/scribe-pricing";
-import { providerTranscript, testConfig } from "./testing";
+import { priceAdmission } from "../transcribe/mai-pricing";
+import { maiTranscript, testConfig } from "./testing";
 
 const [dir, phase, kind] = process.argv.slice(2) as [string, string, string];
 const db = connect(join(dir, "archive.sqlite"));
@@ -44,8 +45,10 @@ if (kind === "pages") {
   }
   writeFileSync(join(dir, "ack"), JSON.stringify(result));
 } else {
-  setSwitches(db, { transcription: true });
-  if (phase !== "resume") {
+  setSwitches(db, { transcriber: "mai", transcription: true });
+  if (phase === "resume") {
+    settleInterruptedSends(db);
+  } else {
     await audio.put("blocks/crash.bin", bytes);
     admit(
       db,
@@ -82,25 +85,22 @@ if (kind === "pages") {
   globalThis.fetch = Object.assign(
     (input: string | URL | Request) => {
       const path = String(input);
-      if (path.includes("subscription")) {
-        return Promise.resolve(
-          Response.json({ character_count: 0, character_limit: 100_000 })
-        );
-      }
-      if (!path.endsWith("/speech-to-text")) {
+      if (!path.endsWith("/audio/transcriptions")) {
         throw new Error(`unexpected fixture network: ${path}`);
       }
       appendFileSync(join(dir, "paid"), "send\n");
       if (phase === "after-mark") {
         process.exit(73);
       }
-      return Promise.resolve(Response.json(providerTranscript));
+      return Promise.resolve(Response.json(maiTranscript));
     },
     { preconnect: () => undefined }
   ) as typeof fetch;
   const worker = jobWorker(
     db,
-    testConfig("http://crash-fixture.invalid"),
+    testConfig("http://crash-fixture.invalid", {
+      LIFE_CLOUD_SPEECH_SCOPE: "mai",
+    }),
     audio,
     { vouchedThrough: () => new Date("2099-01-01") }
   );

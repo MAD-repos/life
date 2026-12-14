@@ -1,4 +1,5 @@
 import { LOCAL_SPEECH_LANGUAGES } from "../../core/local-speech-languages";
+import type { VoiceTranscriber } from "../../core/settings";
 import {
   baseLanguageOf,
   languageCodeOf,
@@ -8,51 +9,65 @@ import { hostPlatform } from "../platform/host-platform";
 // What this computer is, for setup's first step: its name, chip, memory and free space, and whether it can hear his
 // voice itself. The Mac app and a Windows host read it through `life computer`, so neither keeps its own copy.
 
-/** Languages the speech service routes to Scribe (`speech` mode) while local speech hears the rest. */
-export const ROUTED_LANGUAGES = ["Thai"] as const;
-
 /** Voice's language modes, its `transcriber` switch (`apps/voice-server/openapi.json`, `Switches`). */
-const LANGUAGE_MODES = ["scribe", "speech", "local"] as const;
-export type LanguageMode = (typeof LANGUAGE_MODES)[number];
+export type LanguageMode = VoiceTranscriber;
 
-const codesOf = (names: readonly string[]) =>
-  new Set(names.flatMap((n) => languageCodeOf(n) ?? []));
 const LOCAL_CODES = new Set<string>(
   LOCAL_SPEECH_LANGUAGES.map(([code]) => code)
 );
-const ROUTED_CODES = codesOf(ROUTED_LANGUAGES);
 
 /**
- * Voice's automatic language mode (`transcriber` switch) from his BCP 47 `languages`: `scribe` when this computer
- * cannot hear speech locally, when no languages are listed, or when any falls outside `LOCAL_SPEECH_LANGUAGES` and
- * `ROUTED_LANGUAGES`; `local` when all are local; `speech` when local plus routed. Pure.
+ * The effective voice transcriber switch from his explicit stored `transcriber` choice alone: never inferred from
+ * languages, credentials, or legacy `speech`/`scribe` values. `hybrid` applies only on a capable computer; on an
+ * incapable computer it never silently widens to `mai`. Pure.
  */
-export function automaticLanguageModeOf(
-  languages: readonly string[] | undefined,
+export function effectiveVoiceTranscriberOf(
+  transcriber: VoiceTranscriber | undefined,
   capable = hostPlatform.isCapableHere()
 ): LanguageMode {
-  if (!(capable && languages && languages.length > 0)) {
-    return "scribe";
+  if (transcriber === "mai") {
+    return "mai";
   }
-  const bases = languages.map(baseLanguageOf);
-  if (bases.every((c) => LOCAL_CODES.has(c))) {
-    return "local";
+  if (transcriber === "hybrid" && capable) {
+    return "hybrid";
   }
-  return bases.every((c) => LOCAL_CODES.has(c) || ROUTED_CODES.has(c))
-    ? "speech"
-    : "scribe";
+  return "local";
 }
 
-/** Setup's names mapped on the server; an unknown language makes the whole choice need Scribe. */
+/**
+ * Whether cloud transcription (`OPENROUTER_API_KEY`) is explicitly authorized for this computer: only `hybrid` on a
+ * capable computer or explicit cloud-only `mai`. Pure.
+ */
+export const isCloudVoiceAuthorized = (
+  transcriber: VoiceTranscriber | undefined,
+  capable = hostPlatform.isCapableHere()
+): boolean => effectiveVoiceTranscriberOf(transcriber, capable) !== "local";
+
+/**
+ * Setup's language mode preview and choice for `names` on a computer with `capable` local speech: on an incapable
+ * computer, `mai` (whole recording cloud-only, explicitly disclosed before tapping); on a capable computer, `local`
+ * when empty or every language is in `LOCAL_SPEECH_LANGUAGES`, else `hybrid` (local six languages plus MAI via
+ * OpenRouter on Azure for identified other-language turns, including Other). Pure.
+ */
 export function setupLanguageModeOf(
   names: readonly string[],
   capable: boolean
 ): LanguageMode {
+  if (!capable) {
+    return "mai";
+  }
+  if (names.length === 0) {
+    return "local";
+  }
   const codes = setupLanguageCodesOf(names);
-  return automaticLanguageModeOf(
-    codes.every((code) => code !== undefined) ? codes : undefined,
-    capable
-  );
+  if (codes.some((code) => code === undefined)) {
+    return "hybrid";
+  }
+  return codes.every(
+    (code) => code !== undefined && LOCAL_CODES.has(baseLanguageOf(code))
+  )
+    ? "local"
+    : "hybrid";
 }
 
 /** Setup labels resolved to real language codes; Other remains unspecified. */

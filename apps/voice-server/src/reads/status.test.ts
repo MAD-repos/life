@@ -116,7 +116,7 @@ test("status gives the Pendant, the phone, the Mac, the chain's steps and the da
   expect(status.problemsLast24h.app_error).toBeGreaterThanOrEqual(5);
 });
 
-test("status's pipeline: blocks waiting and at ElevenLabs, open speech, failures, summaries", async () => {
+test("status's pipeline: blocks waiting and submitted for transcription, open speech, failures, summaries", async () => {
   env.reset();
   const s = services(testConfig("http://localhost:1"), env.db, {
     intelligence: null,

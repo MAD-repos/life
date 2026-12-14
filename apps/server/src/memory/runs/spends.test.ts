@@ -288,3 +288,43 @@ test("Voice's spends: a settled job's Scribe seconds at the day's rate, a speech
   ]);
   expect(spends.every((s) => s.kind === "voice")).toBe(true);
 });
+
+test("the recorded route separates historical speech from MAI for the same day", () => {
+  const at = "2026-12-14T00:00:00Z";
+  const job = {
+    at,
+    billableSeconds: 3600,
+    seconds: 3600,
+    outcome: "billed" as const,
+  };
+  const note = { at, billableSeconds: 1800, seconds: 1800 };
+  const spends = spendsOfVoice({
+    jobs: [
+      { ...job, transcriber: "speech" },
+      {
+        ...job,
+        at: "2026-11-12T01:00:00Z",
+        sentAt: at,
+        transcriber: "speech-mai",
+      },
+      { ...job, transcriber: "mai", outcome: "maybe_billed" },
+    ],
+    voiceNotes: [
+      { ...note, route: "turns" },
+      { ...note, route: "mai-turns" },
+      { ...note, route: "mai" },
+    ],
+    modelRuns: [],
+    unsettled: 0,
+  });
+  expect(spends.map((s) => [s.provider, s.usd])).toEqual([
+    ["speech", 0],
+    ["elevenlabs", 0.2],
+    ["speech", 0],
+    ["openrouter", 0.1],
+    ["openrouter", undefined],
+    ["elevenlabs", 0.1],
+    ["openrouter", 0.05],
+    ["openrouter", 0.05],
+  ]);
+});

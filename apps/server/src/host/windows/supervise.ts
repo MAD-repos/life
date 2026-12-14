@@ -1,15 +1,17 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { MIN } from "../../core/clock";
+import { MIN, SECOND } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { APP_MACHINE_DIR, SETUP_PAGE_FILE, WINDOWS } from "../../core/platform";
+import { settings } from "../../core/settings";
 import { integrationsNow } from "../integrations/integrations";
 import {
   NIGHTLY_EVERY_MINUTES,
   RESTART_AFTER_SECONDS,
 } from "../processes/supervised";
 import { readVoiceServerFingerprint } from "../processes/voice";
+import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { appAnswer } from "../status/app-answer";
 import type { Child } from "./children";
 import {
@@ -378,7 +380,16 @@ export async function superviseCommand(): Promise<number> {
       return voice ? { "voice run server": voice } : {};
     },
     menu: async () => trayMenuOf(await integrationsNow()),
-    start: startChild,
+    start: (name, args) => {
+      const child = startChild(name, args);
+      if (name === "voice run server") {
+        reconcileVoiceSwitches(settings(), {
+          tries: 10,
+          waitMs: SECOND,
+        }).catch(reportSupervisorError);
+      }
+      return child;
+    },
     stop: stopChild,
     wait: (ms) => Bun.sleep(ms),
   });

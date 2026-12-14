@@ -1,11 +1,69 @@
 import { z } from "zod";
 import { SECOND } from "../../core/clock";
+import { readOpenRouterKey } from "../../core/secret";
 import { settings } from "../../core/settings";
 import { ME } from "../../records/people-file";
 import { changeDirectoryEntry } from "../acts/change-directory-entry";
+import { hostPlatform } from "../platform/host-platform";
+import { stopVoiceServer } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { changeSetting } from "../settings/settings-gate";
-import { setupLanguageCodesOf } from "./computer";
+import { setupLanguageCodesOf, setupLanguageModeOf } from "./computer";
+
+const writeLanguages = async (names: string[], said: string): Promise<void> => {
+  const languages = [
+    ...new Set(
+      setupLanguageCodesOf(names).filter((code) => code !== undefined)
+    ),
+  ];
+  if (languages.length > 0) {
+    await changeDirectoryEntry({
+      action: "edit",
+      id: ME,
+      kind: "person",
+      languages,
+      said,
+    });
+  }
+};
+
+// The Windows supervisor starts the child from the saved choice. Prepare
+// credentials first. A change-log failure can reject a save after persistence.
+const publishWindowsChoice = async (
+  prepare: () => Promise<number>,
+  publish: () => Promise<unknown>,
+  restore: () => Promise<unknown>
+): Promise<number> => {
+  const code = await prepare();
+  if (code === 0) {
+    try {
+      await publish();
+    } catch (error) {
+      await restore();
+      throw error;
+    }
+  }
+  return code;
+};
+
+const activateVoice = async (
+  startVoice: () => Promise<number>,
+  reconcile: typeof reconcileVoiceSwitches,
+  isCapable: boolean
+): Promise<number> => {
+  const code = await startVoice();
+  if (
+    code === 0 &&
+    !(await reconcile(settings(), {
+      capable: isCapable,
+      tries: 5,
+      waitMs: SECOND,
+    }))
+  ) {
+    throw new Error("The voice server is not answering.");
+  }
+  return code;
+};
 
 /** The setup tap's labels, before anything is written or allowed through Windows' setup door. */
 export function parseSetupLanguages(text: string): string[] {
@@ -21,44 +79,81 @@ export function parseSetupLanguages(text: string): string[] {
   return names;
 }
 
-/** Setup's language answer uses the directory's one writer; Other selects the existing cloud transcription pin. */
+/**
+ * Setup's explicit language and transcription choice: writes real language codes via the directory's one writer
+ * (never Other), stores the explicit `voice.transcriber` choice (`local`, `hybrid` on capable Macs with non-local
+ * languages, or `mai` on incapable computers) after requiring a configured OpenRouter key for cloud choices, then
+ * starts/refreshes voice and reconciles switches. Rolls back the stored choice if voice fails to start or answer.
+ */
 export async function setupLanguages(
   text: string,
-  startVoice: () => Promise<number>
+  displayedMode: string,
+  startVoice: () => Promise<number>,
+  opts: {
+    capable?: boolean;
+    windows?: boolean;
+    stopServer?: () => Promise<void>;
+    reconcile?: typeof reconcileVoiceSwitches;
+  } = {}
 ) {
   const names = parseSetupLanguages(text);
-  const said = `Setup languages: ${names.join(", ")}`;
-  const languages = [
-    ...new Set(
-      setupLanguageCodesOf(names).filter((code) => code !== undefined)
-    ),
-  ];
-  if (languages.length > 0) {
-    await changeDirectoryEntry({
-      action: "edit",
-      id: ME,
-      kind: "person",
-      languages,
-      said,
-    });
-  }
-  const exitCode = await startVoice();
-  if (exitCode !== 0) {
-    return exitCode;
-  }
-  const hasOther = names.includes("Other");
-  if (hasOther || settings().voice?.transcriber === "scribe") {
-    if (
-      !(await reconcileVoiceSwitches(settings(), { tries: 5, waitMs: SECOND }))
-    ) {
-      throw new Error("The voice server is not answering.");
-    }
-    await changeSetting(
-      [{ key: "voice.transcriber", value: hasOther ? "scribe" : null }],
-      said,
-      "setup",
-      { by: "tap" }
+  const capable = opts.capable ?? hostPlatform.isCapableHere();
+  const windows = opts.windows ?? hostPlatform.windows;
+  const mode = setupLanguageModeOf(names, capable);
+  if (mode !== displayedMode) {
+    throw new Error(
+      "Transcription settings changed. Review your languages and try again."
     );
   }
-  return 0;
+  if (mode !== "local" && readOpenRouterKey() === undefined) {
+    throw new Error("Connect OpenRouter first to use cloud transcription.");
+  }
+  const said = `Setup languages: ${names.join(", ")}`;
+  await writeLanguages(names, said);
+  const previous = settings().voice?.transcriber ?? null;
+  const save = (
+    value: typeof previous,
+    reason: string
+  ): ReturnType<typeof changeSetting> =>
+    changeSetting([{ key: "voice.transcriber", value }], reason, "setup", {
+      by: "tap",
+    });
+  if (windows) {
+    return publishWindowsChoice(
+      startVoice,
+      () => save(mode, said),
+      () => save(previous, `${said} (reverted)`)
+    );
+  }
+
+  const stop = opts.stopServer ?? stopVoiceServer;
+  const activate = (): Promise<number> =>
+    activateVoice(
+      startVoice,
+      opts.reconcile ?? reconcileVoiceSwitches,
+      capable
+    );
+  let isApplied = false;
+  try {
+    await save(mode, said);
+    const code = await activate();
+    isApplied = code === 0;
+    return code;
+  } finally {
+    if (!isApplied) {
+      // A lost acknowledgement can mean the switch was already applied. Remove
+      // the process holding the grant before rebuilding from the previous choice.
+      try {
+        await stop();
+      } finally {
+        await save(previous, `${said} (reverted)`);
+      }
+      if (capable || previous === "mai") {
+        const restored = await activate().catch(() => 1);
+        if (restored !== 0) {
+          await stop();
+        }
+      }
+    }
+  }
 }

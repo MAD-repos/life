@@ -94,7 +94,7 @@ export function stepAnswerOf(id, ctx) {
     case "far":
       return farAnswerOf(ctx);
     case "langs":
-      return S.voiceKeySet ? "Continue" : null;
+      return S.voiceKeySet ? "Use cloud transcription" : null;
     case "sources":
       return sourcesAnswerOf(sources(), S.picked);
     case "you":
@@ -232,7 +232,7 @@ export function createStepsUI(ctx) {
     },
     computer() {
       const pc = S.computer;
-      return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. Nothing of yours goes anywhere you don’t choose.</p><div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? "Reading this PC…")}</b></div>${pc ? `<div class="say">${pc.capable ? "It can hear your voice itself." : "Your voice will be heard by ElevenLabs: this PC can’t do it itself yet."}</div>` : ""}</div>`;
+      return `${mark()}<h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this PC. Nothing of yours goes anywhere you don’t choose.</p><div class="tile"><div class="kv"><span>This PC</span><b>${esc(pc?.line ?? "Reading this PC…")}</b></div>${pc ? `<div class="say">${pc.capable ? "It can hear your voice itself." : "This PC can’t transcribe speech locally yet. If you turn on cloud transcription, whole recordings go to Microsoft Azure via OpenRouter with zero retention required."}</div>` : ""}</div>`;
     },
     far() {
       if (!hasEnabledSources()) {
@@ -274,11 +274,11 @@ export function createStepsUI(ctx) {
           `<button type="button" class="val" data-lang="${l}" aria-pressed="${Boolean(S.langs[l])}">${l}</button>`
       ).join("");
       const key = S.voiceKeySet
-        ? flowLines(S, "voiceDone")
+        ? `${flowLines(S, "voiceDone")}<div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`
         : S.flows.voice
-          ? `${flowLines(S, "voice")}${S.flows.voice.done ? `<div class="field"><label for="eleven">Paste your key here</label><input id="eleven" type="password" value="${esc(S.elevenKey)}" autocomplete="off"></div><div class="chips"><button type="button" class="chip" data-save>Save</button><button type="button" class="chip" data-skip>Skip for now</button></div>${whyLine(S.elevenWhy)}` : ""}`
-          : `<div class="chips"><button type="button" class="chip" data-eleven>Set up ElevenLabs</button><button type="button" class="chip" data-skip>Skip for now</button></div>`;
-      return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><p class="lead">So Life hears your day right. Tick every one, even the occasional.</p><div class="vals">${pills}</div><div class="tile"><div class="say">ElevenLabs hears your voice for this PC.</div><div class="kv"><span>Paid to ElevenLabs</span><b>$0.20 an hour heard</b></div>${key}<div class="priv">Only your recordings go to ElevenLabs, on your account. A few hours a month are free.</div></div>${whyLine(S.saveWhy)}`;
+          ? `${flowLines(S, "voice")}<div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`
+          : `<div class="chips"><button type="button" class="chip" data-voice-openrouter>Connect OpenRouter</button><button type="button" class="chip" data-skip>Skip for now</button></div>`;
+      return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><p class="lead">So Life hears your day right. Tick every one, even the occasional.</p><div class="vals">${pills}</div><div class="tile"><div class="say">This PC can’t transcribe locally, so whole recordings use cloud transcription.</div>${key}<div class="priv">Sent to Microsoft Azure via OpenRouter with zero retention required, charged by use. Vocabulary hints may include names.</div></div>${whyLine(S.saveWhy)}`;
     },
     pair() {
       if (S.app?.started !== true) {

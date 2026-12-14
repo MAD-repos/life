@@ -64,13 +64,13 @@ The phone (`TimeMap`) and the server (`transcript.ts` `captureMillis`, `keptAt` 
 
 ## manifest.json
 
-| Field | Meaning |
-| --- | --- |
-| `format`, `version` | `"lifelog-export"`, `1`. |
-| `kind` | `backup`. |
-| `appVersion`, `createdAt` | Who wrote it and when (ISO 8601). |
-| `files[]` | Every file except the manifest, same shape. |
-| `unsupported[]` | `item`, `what`, `reason`: anything requested but not included, such as a conversation no longer in the library. |
+| Field                     | Meaning                                                                                                         |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `format`, `version`       | `"lifelog-export"`, `1`.                                                                                        |
+| `kind`                    | `backup`.                                                                                                       |
+| `appVersion`, `createdAt` | Who wrote it and when (ISO 8601).                                                                               |
+| `files[]`                 | Every file except the manifest, same shape.                                                                     |
+| `unsupported[]`           | `item`, `what`, `reason`: anything requested but not included, such as a conversation no longer in the library. |
 
 ## Full private backup
 
@@ -106,7 +106,7 @@ A pack is uploaded once with `PUT /backup/packs/{sourceId}/{packName}` (at most 
 checked). `GET /backup/{sourceId}` streams each pack and source snapshot through SHA-256 in the store.
 Only files matching their receipts count as held. A verified retry replaces a damaged file atomically. The snapshot holds the receipts
 that say how to read the packs; the server keeps one per UTC date, the last 7. Packs hold everything the Pendant
-heard, dictation to the Mac included: they are stored and never sent to ElevenLabs, `apps/voice-identity` or a model, and
+heard, dictation to the Mac included: they are stored and never sent to MAI, `apps/voice-identity` or a model, and
 no server code but `backup.ts` knows these keys. Speech audio of transcribed jobs is separate: the prepared Ogg goes to
 `jobs/<sha256>.ogg` through `PUT /jobs/{jobId}/audio`.
 

@@ -42,14 +42,14 @@ import { logChange } from "./change-log";
 import { reportError } from "./error-reporting";
 
 // One send of a job: the row as it was read, `requestSentAt` set when it left: to the speech
-// service at its claim, to Scribe at its POST. A queued job picked for Scribe is one not sent yet.
+// service at its claim, to MAI at its POST. A queued job picked for MAI is one not sent yet.
 export type Send = Pick<
   typeof jobs.$inferSelect,
   "attempts" | "id" | "requestSentAt" | "state"
 >;
 // The one way a picked or submitted job changes: only while it is still the send that was read, so
-// a stale reader (a reconcile that read before a retry, a late webhook) never moves a newer
-// send; the feed hears of it. False when the job had moved on. Only a queued job picked for Scribe
+// a stale reader (a reconcile that read before a retry) never moves a newer
+// send; the feed hears of it. False when the job had moved on. Only a queued job picked for MAI
 // is matched as queued: every other change needs it still submitted, so a settled job never reopens.
 export function onSend(
   db: Db,
@@ -247,6 +247,8 @@ export function admit(
         ...price(req),
         captureEnd: range && new Date(range.end),
         captureStart: range && new Date(range.start),
+        // New work starts local. Only a paid dispatch may assign a cloud provider.
+        transcriber: "speech",
       })
       .returning()
       .get();
@@ -471,7 +473,7 @@ export const claimForSpeech = (
   tx: Db,
   at: Date,
   go: { id: string }[],
-  transcriber: "speech" | "scribe"
+  transcriber: "speech" = "speech"
 ) =>
   tx
     .update(jobs)
@@ -534,7 +536,13 @@ export const releaseCreditWaits = (db: Db) =>
   db
     .update(jobs)
     .set({ error: null, nextAttemptAt: null })
-    .where(waitsForCredits())
+    .where(
+      and(
+        waitsForCredits(),
+        isNull(jobs.requestSentAt),
+        eq(jobs.maybeBilled, false)
+      )
+    )
     .returning({ id: jobs.id })
     .all();
 
@@ -572,15 +580,10 @@ export const jobsHoldingPage = (
     )
     .all();
 
-// A send not answered after this was lost by ElevenLabs if it no longer knows it; until then it
-// counts as one of the transcriptions running there.
-export const LOST_AFTER_MS = 30 * 60 * 1000;
-// The submitted jobs ElevenLabs may still be working on, each holding one of its slots until it is
-// settled: a Scribe send it knows by a transcription id for LOST_AFTER_MS from its POST (then it was
-// lost), one without (a POST cut off before its answer was stored, a 202 without ids) and any send
-// that may have been billed (a routed excerpt under way, one cut off by a restart). A block heard
-// at the speech service holds none.
-export const atScribe = (db: Db) =>
+// Submitted jobs holding a MAI concurrency slot until settled: any MAI/routed-MAI send, any
+// unresolved historical Scribe send, or any send marked maybeBilled. Pure local speech claims
+// (`transcriber = 'speech'` and `maybe_billed = 0`) hold none.
+export const atMai = (db: Db) =>
   db
     .select({ id: jobs.id })
     .from(jobs)
@@ -589,16 +592,7 @@ export const atScribe = (db: Db) =>
         sql`${jobs.state} = 'submitted'`,
         or(
           eq(jobs.maybeBilled, true),
-          and(
-            eq(jobs.transcriber, "scribe"),
-            or(
-              isNull(jobs.providerTranscriptionId),
-              gt(
-                jobs.requestSentAt,
-                new Date(clock().getTime() - LOST_AFTER_MS)
-              )
-            )
-          )
+          inArray(jobs.transcriber, ["mai", "speech-mai", "scribe"])
         )
       )
     )
@@ -632,6 +626,7 @@ export const settledSpendingJobs = (
   db
     .select({
       admittedAt: transcriptionJobs.admittedAt,
+      requestSentAt: transcriptionJobs.requestSentAt,
       billableSeconds: transcriptionJobs.billableSeconds,
       maybeBilled: transcriptionJobs.maybeBilled,
       seconds: transcriptionJobs.preparedDurationSeconds,

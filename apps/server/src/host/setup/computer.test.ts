@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { runCommander } from "../commands/cli-output";
 import { buildComputerCommand } from "../commands/computer-command";
@@ -9,7 +9,11 @@ import {
   LOCAL_LANGUAGES,
   macComputerOf,
 } from "../platform/computer-facts";
-import { setupLanguageModeOf } from "./computer";
+import {
+  effectiveVoiceTranscriberOf,
+  isCloudVoiceAuthorized,
+  setupLanguageModeOf,
+} from "./computer";
 
 test("the line names the Mac, its chip without Apple, its memory and its free space", (): void => {
   expect(
@@ -49,25 +53,49 @@ test("a Mac's `life computer` answer, as Life.app decodes it (its LifeAppWireTes
         machine_name: "MacBook Air",
         physical_memory: "16 GB",
       },
-      "15.1\n",
+      true,
       "212 GB"
     )
   );
 });
 
-test("setup-language-mode-server-authority: setup names follow the server rule including unknown, empty and incapable choices", (): void => {
+test("setup-language-mode-server-authority: setup names follow six-language local vs hybrid on capable and mai on incapable", (): void => {
   expect(setupLanguageModeOf(["English", "French"], true)).toBe("local");
-  expect(setupLanguageModeOf(["English", "Thai"], true)).toBe("speech");
+  expect(setupLanguageModeOf([], true)).toBe("local");
   for (const names of [
+    ["English", "Thai"],
+    ["Thai"],
     ["Other"],
     ["English", "Other"],
     ["Japanese"],
     ["Unknown"],
-    [],
   ]) {
-    expect(setupLanguageModeOf(names, true)).toBe("scribe");
+    expect(setupLanguageModeOf(names, true)).toBe("hybrid");
   }
-  expect(setupLanguageModeOf(["English"], false)).toBe("scribe");
+  expect(setupLanguageModeOf(["English"], false)).toBe("mai");
+  expect(setupLanguageModeOf(["Other"], false)).toBe("mai");
+  expect(setupLanguageModeOf([], false)).toBe("mai");
+});
+
+describe("effectiveVoiceTranscriberOf", (): void => {
+  test("grants cloud only on explicit hybrid (capable) or mai, never unset or incapable hybrid", (): void => {
+    const cases = [
+      [undefined, true, "local", false],
+      [undefined, false, "local", false],
+      ["local", true, "local", false],
+      ["local", false, "local", false],
+      ["hybrid", true, "hybrid", true],
+      ["hybrid", false, "local", false],
+      ["mai", false, "mai", true],
+      ["mai", true, "mai", true],
+    ] as const;
+    expect(
+      cases.map(([mode, capable]) => [
+        effectiveVoiceTranscriberOf(mode, capable),
+        isCloudVoiceAuthorized(mode, capable),
+      ])
+    ).toStrictEqual(cases.map(([, , expected, cloud]) => [expected, cloud]));
+  });
 });
 
 test("setup-language-mode-server-authority: the lightweight CLI takes names and the capability already read", async (): Promise<void> => {
@@ -81,7 +109,7 @@ test("setup-language-mode-server-authority: the lightweight CLI takes names and 
         "true",
       ])
     ).toBe(0);
-    expect(output).toHaveBeenLastCalledWith('"speech"');
+    expect(output).toHaveBeenLastCalledWith('"hybrid"');
     expect(
       await runCommander(buildComputerCommand, [
         "--languages",
@@ -90,7 +118,16 @@ test("setup-language-mode-server-authority: the lightweight CLI takes names and 
         "true",
       ])
     ).toBe(0);
-    expect(output).toHaveBeenLastCalledWith('"scribe"');
+    expect(output).toHaveBeenLastCalledWith('"hybrid"');
+    expect(
+      await runCommander(buildComputerCommand, [
+        "--languages",
+        '["English"]',
+        "--capable",
+        "false",
+      ])
+    ).toBe(0);
+    expect(output).toHaveBeenLastCalledWith('"mai"');
   } finally {
     output.mockRestore();
   }

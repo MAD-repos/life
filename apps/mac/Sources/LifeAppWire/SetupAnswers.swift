@@ -22,18 +22,19 @@ public struct SetupSettings: Decodable, Sendable {
     public let sources: [String]?
 }
 
-/// `life voice status` (`voiceStatus`, `host/processes/voice.ts`), the one part setup reads: whether voice has its ElevenLabs key.
-/// Not fixture-pinned: the whole answer needs launchd; its `elevenLabsKey` is `hasElevenLabsKeyOf`'s boolean.
+/// `life voice status` (`voiceStatus`, `host/processes/voice.ts`), the one part setup reads: whether an OpenRouter key is configured.
+/// Not fixture-pinned: the whole answer needs launchd; its `openRouterKey` is `readOpenRouterKey() != undefined`.
 public struct VoiceStatus: Decodable, Sendable {
-    public let elevenLabsKey: Bool?
+    public let openRouterKey: Bool?
 }
 
 /// Voice's language mode (its `transcriber` switch, the server-computed mode, `life computer --languages`): all on this
-/// Mac, ElevenLabs for the languages this Mac can't hear (`speech` routes those turns only), or ElevenLabs whole.
+/// Mac (`local`), local six languages plus Microsoft MAI via OpenRouter on Azure for other languages (`hybrid`), or
+/// whole recordings via MAI for cloud-only computers (`mai`).
 public enum LanguageMode: String, Decodable, Sendable {
     case local
-    case speech
-    case scribe
+    case hybrid
+    case mai
 }
 
 /// One act of iMessage automation's live test, and why it failed when it did.

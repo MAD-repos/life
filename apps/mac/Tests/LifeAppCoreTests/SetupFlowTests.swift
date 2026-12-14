@@ -307,7 +307,7 @@ func languageFailureHasBothExits() async throws {
     replay.languageResult = .success(.local)
     await setup.retryLanguages()
     #expect(setup.languageMode == .local && setup.languageWhy == nil && setup.langsAnswer == "Continue")
-    let command = ["setup-languages", try HelperRead.json(setup.langs.sorted())].joined(separator: " ")
+    let command = ["setup-languages", try HelperRead.json(setup.langs.sorted()), "local"].joined(separator: " ")
     replay.replies[command] = (1, "", "Could not save")
     await setup.submitLangs()
     #expect(setup.step == .langs && setup.languageReadFailure == nil && setup.languageWhy != nil)
@@ -339,7 +339,7 @@ func lateLanguageReadIsDiscarded() async throws {
     try await eventually { reads == 1 }
     setup.langs = ["French"]
     await setup.readLanguageMode()
-    gate.yield(.scribe)
+    gate.yield(.mai)
     await old.value
     #expect(setup.languageMode == .local && setup.modeLanguages == ["French"])
 }
@@ -544,7 +544,7 @@ internal func refusedSourcesWriteIsShownAndHolds() async throws {
     setup.jump(to: .langs)
     await setup.retryLanguages()
     await setup.submitLangs()
-    #expect(replay.ran.contains { $0.first == "setup-languages" })
+    #expect(replay.ran.contains { $0.first == "setup-languages" && $0.last == "local" })
     #expect(setup.step == .langs && setup.languageWhy?.contains("Could not save") == true)
 }
 
@@ -558,4 +558,33 @@ internal func codexSetup() async throws {
     #expect(replay.streamed == [["sign-in", "codex"]])
     #expect(replay.ran.contains(["ai", "codex"]))
     #expect(setup.aiAnswer == "Continue")
+}
+
+@MainActor
+@Test(
+    "mai-voice-setup-openrouter: hybrid and mai require OpenRouter key, support sign-in on Claude/Codex, and reuse existing key"
+)
+internal func maiVoiceSetupOpenRouter() async throws {
+    let replay = try Replay(started: true)
+    let file = URL(filePath: #filePath).deletingLastPathComponent()
+        .appending(path: "../../../../fixtures/wire/life/life_computer.json").standardized
+    replay.computerResult = .success(try JSONDecoder().decode(Computer.self, from: Data(contentsOf: file)))
+    replay.replies["voice status"] = (0, #"{"openRouterKey":false}"#, "")
+    let setup = replay.setup(step: .langs)
+    defer { replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+    setup.langs = ["English", "Other"]
+    replay.languageResult = .success(.hybrid)
+    await setup.retryLanguages()
+    await setup.readVoiceKey()
+    #expect(setup.languageMode == .hybrid && !setup.voiceKeySet && setup.langsAnswer == nil)
+    // Connecting OpenRouter works even without OpenRouter AI or Pi, then unlocks explicit hybrid choice.
+    replay.replies["voice status"] = (0, #"{"openRouterKey":true}"#, "")
+    await setup.connectOpenRouterForVoice()
+    #expect(replay.streamed.contains(["sign-in", "openrouter"]))
+    #expect(setup.voiceKeySet && setup.langsAnswer == "Use local and cloud transcription")
+    // Incapable cloud-only choice shows explicit whole-audio answer.
+    replay.languageResult = .success(.mai)
+    await setup.readLanguageMode()
+    #expect(setup.languageMode == .mai && setup.langsAnswer == "Use cloud transcription")
 }

@@ -97,12 +97,9 @@ reverse it, change its entry here in the same commit.
   speaking, and closes on the same constant. The 45-second quiet, the 500-metre move and the 60-minute cap cut pieces
   that were not conversations; they are gone. Conversations begun before `PIECES_BEFORE` keep their starts as
   boundaries so their ids, which Life cites, never change (`docs/voice/timeline.md`).
-- **Paid slots are taken where they are spent (20 Nov 2026, for dictation).** ElevenLabs' concurrency is one count of
-  every Scribe send (`scribe-slots.ts`): a submitted Scribe job, a send that may be billed, and the sends under way, each
-  counted once by its key. Reading audio and the speech service take none. Dictation waits ahead of everything, at the
-  speech service (its own waiting place) and at Scribe; work under way is never cut, it goes next. Waits are bounded so
-  reconcile never mistakes a live one for a send cut off, and a send that may have been billed keeps its slot until
-  it is settled, never sent again.
+- **Shared paid slots (20 Nov 2026, updated 14 Dec 2026).** Blocks, voice notes and host dictation share the
+  MAI allocator. Dictation gets the next free slot. Waiting for the local service holds no cloud slot.
+  Interrupted paid requests may have been billed, so recovery must never replay them.
 - **The server keeps the audio and cuts the blocks.** The phone sends speech fragments of whole pages; the server
   keeps them and closes blocks of up to 2 minutes on its own clock, so a retry never needs the phone. The cutter is the
   only way a job is made (`docs/voice/transcription-server.md`).
@@ -130,8 +127,7 @@ reverse it, change its entry here in the same commit.
   needs its own words. One map (each old label to the new label holding most of its seconds) moves every row keyed by
   label; an owner answer stays whole only where its voice did not merge with another. Nemotron 3 separated 61% of the
   sentences he gave someone else inside Scribe's voices (Nemotron 3.5: 56%). The run relabeled 2,856 jobs, found 2,459 already
-  matching and left 648 with no speech; after it, the stored speakers separate 67% of those sentences. A block Scribe transcribes after the run
-  (Thai, or a speech-service failure) still carries Scribe's speakers.
+  matching and left 648 with no speech. After it, the stored speakers separate 67% of those sentences.
 - **The speech service's turns follow the speaker who has the floor (13 Nov 2026).** Nemotron 3's diarizer hears
   overlapping voices, but the transcriber writes one stream of words, and that stream follows whoever was already
   speaking. The service used to cut a turn where the next one starts and never go back, so when B spoke inside A's
@@ -150,25 +146,12 @@ reverse it, change its entry here in the same commit.
   matched. 5,143 turns took another speaker (13.7% of those jobs' turns). Unnamed turns went from 32,124 to 31,427. On a
   copy, the voice eval's other people's turns given to the owner went from 112 to 66. The step, its route and its tests
   are deleted (in git history: PR 476), like the 11 Nov one. A true re-split of stored turns (renumbering them) was not done.
-- **Transcription: the speech service, Scribe for the rest (23 Oct 2026).** The `transcriber` switch picks it:
-  `speech` sends a block to `apps/voice-identity` (Nemotron 3's speaker turns, VoxLingua107's language per turn, Parakeet
-  Ultra's words, on MLX on the Mac), and only Thai turns go to ElevenLabs Scribe (v3 since 11 Nov 2026: $0.20/h like v2 now, its answers keep v2's shape, and it won the owner's blind Thai test against v2). The owner's goal (29 Oct 2026) is
-  the best transcription in every language wherever he is. VoxLingua's top guess misses most short Thai (it hears Lao,
-  Javanese, English and dozens more, and Parakeet writes made-up words), so a turn is routed by a small logistic model
-  over VoxLingua's scores and the rest of the block, its weights fitted by `bench context fit` on blocks Scribe heard
-  whole (seven numbers; no figure of a day or a block is committed). Where the owner is sets the bar, never the model:
-  learned as a feature, place made Thai spoken elsewhere count as not Thai. On 310 blocks, scored on days the fit left
-  out, it missed about 2% of Thai where Thai is spoken (11% for the 10% rule before it, 63% for the 70% rule before
-  that), sending about half that speech to Scribe, and about a tenth of Thai elsewhere. A block goes to Scribe whole
-  once half its judged seconds are routed (the owner's choice, 29 Oct 2026): at a tenth, as the rule before it, it missed 0.1% of Thai but sent 40% of
-  English and French against 18%. The zone at the block's recording comes from lifelog's own heartbeats (kept 90
-  days, `ownerZoneAt`), its one use of where the owner was. Until 24 Oct 2026, every turn
-  neither English nor French or with no words went: VoxLingua tags short noisy French as other languages, and with
-  credits out a whole morning waited. `scribe`
-  (the default) sends every block to Scribe whole, as before. Parakeet Ultra was as close to Scribe on English and
-  French as anything measured, and Nemotron closer on speakers than pyannote; no open model is good enough on Thai
-  (`docs/voice/research/transcription-bench.md`). Apple's and Whisper's transcription were rejected earlier for Thai and
-  mixed audio.
+- **Local speech and MAI (14 Dec 2026).** Keep Parakeet Ultra loaded. Setup and the router share the six
+  languages in `local-speech-languages.ts`. With explicit permission, identified turns outside that list go to
+  Microsoft MAI Transcribe 2.5 through OpenRouter on Azure. Keep the one second minimum. Use VoxLingua's
+  top label without the former place-dependent classifier. A majority vote or padding would expose adjacent
+  local speech. Send only packets wholly within those turns. Whole recordings need separate cloud-only consent.
+  Old switches and a shared OpenRouter key are insufficient. See [processing](processing.md#who-transcribes).
 - **Summaries (now the voices read) on the owner's subscription, through the Mac.** ChatGPT (Codex) or Claude Code runs every model call
   with no tools, settings or MCP servers; when the Mac is away or at its limit, work waits. There is no paid API
   fallback.
@@ -207,7 +190,7 @@ reverse it, change its entry here in the same commit.
   quiet range touches is never decoded: Silero hears silence there. The iPhone labels on the phone, which is the
   owner's own device; the server is not, so the rule holds with no exception for speech detection.
 - **Dictation is stored, never processed.** The Mac helper reports when the owner dictates to the Mac; the ranges
-  the server makes of it are cut from every job before ElevenLabs, `apps/voice-identity` or a model sees it, checked in the cutter and again in the
+  the server makes of it are cut from every job before MAI, `apps/voice-identity` or a model sees it, checked in the cutter and again in the
   worker's `claim`, and the watermark and the ranges are read again where audio leaves (when Silero takes a piece,
   before a block's job is admitted, at each send, before each identity request). The raw backup holds everything the
   Pendant heard. No exception: the Pendant's button no longer sends anything to an AI.
@@ -218,13 +201,9 @@ reverse it, change its entry here in the same commit.
   clock measured late, audio buffered under an older clock, a clock with no measurement). The phone posts the stretch
   as a quiet range (source `dictation`) only so a reinstalled phone gets it back from the feed; the server's processing
   never reads it, so another source's audio at that instant stays eligible. Android gets no phone dictation for now.
-- **A field's dictation is heard, never kept (21 Nov 2026).** What the owner dictates into the phone's field is his
-  request for words, not the Pendant's capture: it goes to the speech service and, for Thai, to Scribe, ahead of all
-  other work (`POST /dictation/transcript`), and none of its audio or words is stored on the server (ElevenLabs keeps
-  what Scribe hears, under its policy). With no speech service set it goes whole to Scribe (the owner's pick, 30 Nov
-  2026, #1708). Its words are whole or not given. A lost answer is said again,
-  never sent to Scribe twice, so there is no claim or replay row (a voice note keeps one because Life asks again by
-  itself).
+- **Dictation after stop (14 Dec 2026).** Apple on-device speech is the default. In host mode the composer
+  stays local and other fields use the same language boundary as blocks with interactive priority.
+  No automatic second paid attempt on a lost response.
 
 ## People, places and search
 
@@ -285,7 +264,7 @@ reverse it, change its entry here in the same commit.
   pages, `AUTH_SECRET`, `LIFE_URL` and the `auth_*` tables went. A reader reaches lifelog only with its own `read` or
   `corrections` token.
 - **Events trace each chain.** Every step the owner relies on (pushes, the Mac socket, quiet ranges, uploads,
-  ElevenLabs, what the phone saw) is an event of ids, states, counts and status codes, kept 14 days; `bun run events`
+  transcription, what the phone saw) is an event of ids, states, counts and status codes, kept 14 days; `bun run events`
   reads them in time order beside the Mac helper's log.
   The phone's own outages are its events: `life.call.failed` (a call that streams no progress, with its tool and kind),
   `maclink.dropped` and `maclink.redialed` (a Mac link the Mac dropped, then the dial the next request made for it, by
@@ -305,10 +284,9 @@ reverse it, change its entry here in the same commit.
 - **The Pendant's button asks no AI.** PR 595 cut the press that sent the last minute to Claude or ChatGPT. The server
   has no code for it.
 
-- **Chat voice notes are heard like blocks, and stored by Life** (20 Nov 2026, the owner's yes to Thai through Scribe).
-  One way to hear: the endpoint and the worker share `hearRouted`; the endpoint keeps no audio and makes no job, so
-  the archive stays the pendant's. Its paid send is claimed by the file's hash before it leaves. With no speech service
-  set, the whole note goes to Scribe (the owner's pick, 30 Nov 2026, #1708).
+- **Chat voice notes follow the same routing as blocks (14 Dec 2026).** The endpoint and the worker share
+  `hearRouted`. The endpoint keeps no audio and makes no job. Its paid send is claimed by the file's hash
+  before it leaves. A note with a stored transcript is never sent again to add word times.
 
 ## Apple Health
 

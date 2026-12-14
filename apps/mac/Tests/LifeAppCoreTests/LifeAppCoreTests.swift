@@ -252,10 +252,15 @@ private actor Gateway {
 
 @Test func theLanguageModeIsTheWordVoiceTakes() throws {
     // Setup decodes these server mode names.
-    #expect([LanguageMode.local, .speech, .scribe].map(\.rawValue) == ["local", "speech", "scribe"])
+    #expect([LanguageMode.local, .hybrid, .mai].map(\.rawValue) == ["local", "hybrid", "mai"])
     // setup-language-mode-server-authority: setup decodes the server's answer instead of computing it.
-    for mode in [LanguageMode.local, .speech, .scribe] {
+    for mode in [LanguageMode.local, .hybrid, .mai] {
         #expect(try JSONDecoder().decode(LanguageMode.self, from: Data("\"\(mode.rawValue)\"".utf8)) == mode)
+    }
+    for legacy in ["speech", "scribe"] {
+        #expect(throws: (any Error).self) {
+            try JSONDecoder().decode(LanguageMode.self, from: Data("\"\(legacy)\"".utf8))
+        }
     }
 }
 

@@ -1,13 +1,13 @@
-// The transcription jobs: one worker that sends them to ElevenLabs, or to the speech service with
-// Scribe for the turns it routes (after the cutter made them). A job's audio is in the audio store
-// (audio-store.ts) before the job exists, and every send reads it from there, so a retry never
-// needs the phone. ElevenLabs keeps its own copy under its retention policy. What comes back (the
-// send's answer, a webhook, reconcile) is job-results.ts's.
+// The transcription jobs: one worker that sends them to the local speech service (with MAI for
+// identified nonlocal turns in `hybrid` mode), or whole to MAI only on explicit `mai` mode (after
+// the cutter made them). A job's audio is in the audio store (audio-store.ts) before the job
+// exists, and every send reads it from there, so a retry never needs the phone. MAI runs
+// synchronously through OpenRouter on Azure with zero data retention requested. What comes back
+// (the send's answer, reconcile) is job-results.ts's.
 
 import { clock } from "@life/server/src/core/clock";
 import type { Db } from "@voice/db";
 import type { transcriptionJobs as jobs } from "@voice/db/schema";
-import { UNTIL_CREDITS } from "@voice/db/schema";
 import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
 import { cut } from "../cut/index";
 import type { MacSocket } from "../mac/index";
@@ -15,84 +15,77 @@ import { macSocket } from "../mac/index";
 import { singleFlight } from "../shared/index";
 import type { AudioStore, Job, SubmittedPosition } from "../store/index";
 import {
-  atScribe,
+  atMai,
   claimDueJobs,
   claimForSpeech,
   heldBack,
   inTransaction,
   logChange,
   onSend,
-  ownerZoneAt,
   record,
+  releaseCreditWaits,
   reportError,
   switches,
   touchesQuiet,
   withdrawJob,
 } from "../store/index";
 import type { TranscriptionConfig } from "./config";
-import { submit } from "./elevenlabs";
 import { hearRouted } from "./hear-routed";
 import type { OnCompleted } from "./job-results";
 import {
   answered,
-  applyWebhook,
   complete,
   reconcile,
   SPEECH_CUT_OFF_MS,
 } from "./job-results";
 import { back, fail, onSpeechError } from "./job-sends";
+import { submit } from "./mai";
+import { priceAdmission } from "./mai-pricing";
+import type { Priority } from "./mai-slots";
+import { maiSlots } from "./mai-slots";
 import type { Route } from "./route-turns";
-import { barOf, routeIn } from "./route-turns";
-import { creditsWatch } from "./scribe-credits";
-import { priceAdmission } from "./scribe-pricing";
-import type { Priority } from "./scribe-slots";
-import { scribeSlots } from "./scribe-slots";
+import { routeIn } from "./route-turns";
 import {
   effectiveTranscriber,
-  isLocalOnly,
-  scribeDisallowed,
+  maiDisallowed,
   speechServiceSet,
   transcribeBlock,
 } from "./speech-service";
 
-// A block heard at the speech service stops waiting for a Scribe slot this long before its cut-off, so reconcile
+// A block heard at the speech service stops waiting for a MAI slot this long before its cut-off, so reconcile
 // never takes a live wait for a send cut off.
 const SLOT_WAIT_MARGIN_MS = 60 * 1000;
 
-// Who transcribes the next blocks: the speech service when effective mode is `speech` or `local` (and set up), else Scribe.
+// Who transcribes the next blocks: MAI whole ONLY on explicit `mai` mode; otherwise the local
+// speech service (which never falls back to whole cloud when missing or failing).
 const transcriberNow = (config: TranscriptionConfig) =>
-  ["speech", "local"].includes(effectiveTranscriber(config)) &&
-  speechServiceSet(config)
-    ? ("speech" as const)
-    : ("scribe" as const);
+  effectiveTranscriber(config) === "mai"
+    ? ("mai" as const)
+    : ("speech" as const);
 
-type Credits = ReturnType<typeof creditsWatch>;
-type Slots = ReturnType<typeof scribeSlots>;
+type Slots = ReturnType<typeof maiSlots>;
 
-// Every paid send (the server's and dictation's): `slots.send` once the credits were first read, the switch
-// and the credits checked again once it holds its slot, before the caller's own claim (`claimSend`).
+// Every paid send (the server's, voice notes' and dictation's): `slots.send` checks authorization
+// again once it holds its slot, immediately before the caller's own claim (`claimSend`) and POST.
 const paidSendOf =
-  (config: TranscriptionConfig, plan: Credits, slots: Slots) =>
+  (config: TranscriptionConfig, slots: Slots) =>
   async <T>(
     key: string,
-    until: { priority: Priority; signal?: AbortSignal; waitMs: number },
+    until: {
+      priority: Priority;
+      required?: "hybrid" | "mai";
+      signal?: AbortSignal;
+      waitMs: number;
+    },
     claimSend: () => string | null,
     post: () => Promise<T>
   ) =>
-    await plan
-      .firstRead()
-      .then(() =>
-        slots.send(
-          key,
-          until,
-          () =>
-            scribeDisallowed(config) ??
-            (plan.level() === "out"
-              ? "ElevenLabs credits are used up"
-              : claimSend()),
-          post
-        )
-      );
+    await slots.send(
+      key,
+      until,
+      () => maiDisallowed(config, until.required) ?? claimSend(),
+      post
+    );
 
 // What each step of the worker works with.
 interface Worker {
@@ -101,18 +94,14 @@ interface Worker {
   config: TranscriptionConfig;
   db: Db;
   paidSend: ReturnType<typeof paidSendOf>;
-  plan: Credits;
   slots: Slots;
   // Its vouched mark: the live socket's view first, else the stored row.
   vouched: () => Date;
 }
 
-// Scribe takes sends while its credits last.
-const mayScribe = (w: Worker) => w.plan.level() !== "out";
-
 // How long a job may wait for its slot: a block heard at the speech service, what is left of its
 // time since its claim (reconcile never takes a live wait for a send cut off); a queued job picked
-// for Scribe, none (it was picked for a free slot, and is picked again once one frees).
+// for MAI, none (it was picked for a free slot, and is picked again once one frees).
 const slotWaitOf = (job: Job) =>
   job.requestSentAt
     ? Math.max(
@@ -124,7 +113,7 @@ const slotWaitOf = (job: Job) =>
       )
     : 0;
 
-// A job's send to Scribe leaves now, holding its slot: still the job that was read and nothing
+// A job's send to MAI leaves now, holding its slot: still the job that was read and nothing
 // holding it back (`heldBack`, read again after the wait), its row records the POST (`requestSentAt`, which reconcile's clocks run from), with
 // `set`. The send to use from here, or why not.
 function dispatch(
@@ -153,25 +142,26 @@ function dispatch(
 }
 
 // Queued jobs due to go, as many as there is room for, oldest first. The speech service takes one block at a time
-// and no Scribe slot: it is claimed here, `requestSentAt` its claim, so a send cut off by a restart is known
-// (reconcile). One for Scribe stays queued until its audio is read and it holds its slot (`toScribe`). Each is still
+// and no MAI slot: it is claimed here, `requestSentAt` its claim, so a send cut off by a restart is known
+// (reconcile). One for whole MAI stays queued until its audio is read and it holds its slot (`toMai`). Each is still
 // queued, ends where the Mac vouches and has no quiet range touching it: the cutter checks the same before a job
 // exists, on purpose: there a late range withdraws one fragment; here it withdraws the whole job, which a range
 // coming after its block closed (the phone's playback) still needs.
-function claim(w: Worker) {
+function claim(w: Worker, inFlightIds: ReadonlySet<string>, room: number) {
   const at = clock();
   const transcriber = transcriberNow(w.config);
-  const room = transcriber === "speech" ? 1 : w.slots.room();
   if (room <= 0) {
     return { picked: [], quiet: [], transcriber };
   }
   return inTransaction(w.db, (tx) => {
-    const due = claimDueJobs(tx, at, w.vouched(), room);
+    const due = claimDueJobs(tx, at, w.vouched(), room + inFlightIds.size)
+      .filter((job) => !inFlightIds.has(job.id))
+      .slice(0, room);
     const quiet = due
       .filter((job) => job.map && touchesQuiet(tx, job.map))
       .map((job) => job.id);
     const go = due.filter((j) => !quiet.includes(j.id));
-    if (transcriber === "scribe" || go.length === 0) {
+    if (transcriber === "mai" || go.length === 0) {
       return { picked: go, quiet, transcriber };
     }
     const claimed = claimForSpeech(tx, at, go, transcriber);
@@ -184,15 +174,22 @@ function claim(w: Worker) {
   });
 }
 
-async function send(w: Worker, job: Job, transcriber: Job["transcriber"]) {
+async function send(
+  w: Worker,
+  job: Job,
+  transcriber: "mai" | "speech",
+  onAudioRead?: () => void
+) {
   let bytes: Uint8Array | null;
   try {
     bytes = job.objectKey ? await w.audio.get(job.objectKey) : null;
   } catch (error) {
+    onAudioRead?.();
     back(w.db, job, `the audio store is unreachable: ${String(error)}`);
     return;
   }
   if (!bytes) {
+    onAudioRead?.();
     fail(w.db, job, "its audio is not in the audio store");
     return;
   }
@@ -204,84 +201,90 @@ async function send(w: Worker, job: Job, transcriber: Job["transcriber"]) {
       ? null
       : "the transcriber changed");
   if (why) {
+    onAudioRead?.();
     if (job.state === "submitted") {
       back(w.db, job, why);
     }
     return;
   }
   if (transcriber === "speech") {
+    onAudioRead?.();
     await hear(w, job, bytes);
     return;
   }
-  await toScribe(w, job, bytes);
+  await toMai(w, job, bytes, onAudioRead);
 }
 
-// A block to Scribe whole, through the one paid path, as a Scribe job; its attempts go on from the
-// speech service's, so a block never gets more than MAX_ATTEMPTS sends. Not sent, a block heard
-// there is queued again (not an attempt); a queued one is left as it is.
-async function toScribe(w: Worker, job: Job, bytes: Uint8Array) {
+// A block to MAI whole, through the one paid path, only when `mai` mode is explicitly authorized.
+async function toMai(
+  w: Worker,
+  job: Job,
+  bytes: Uint8Array,
+  onEntered?: () => void
+) {
   let sent = job;
-  const outcome = await w.paidSend(
+  const sending = w.paidSend(
     job.id,
-    { priority: "ordinary", waitMs: slotWaitOf(job) },
+    { priority: "ordinary", required: "mai", waitMs: slotWaitOf(job) },
     () => {
-      const left = dispatch(w, job, { transcriber: "scribe" });
+      const left = dispatch(w, job, {
+        maybeBilled: true,
+        transcriber: "mai",
+      });
       if (typeof left === "string") {
         return left;
       }
-      sent = { ...left, transcriber: "scribe" };
+      sent = { ...left, maybeBilled: true, transcriber: "mai" };
       return null;
     },
     () => submitWhole(w, sent, bytes)
   );
+  // Once `paidSend` started synchronously, its slot or waiter is registered in `maiSlots`.
+  onEntered?.();
+  const outcome = await sending;
   if ("unsent" in outcome && job.state === "submitted") {
-    back(w.db, job, `not sent to Scribe: ${outcome.unsent}`);
+    back(w.db, job, `not sent to MAI: ${outcome.unsent}`);
   }
 }
 
 async function submitWhole(w: Worker, job: Job, bytes: Uint8Array) {
   const started = performance.now();
-  const outcome = await submit(w.config, job, new Blob([bytes.slice()]));
-  record(w.db, `elevenlabs.${outcome.kind}`, {
+  const outcome = await submit(w.config, job, new Blob([bytes.slice()]), () =>
+    heldBack(w.db, job, w.vouched)
+  );
+  record(w.db, `mai.${outcome.kind}`, {
     job: job.id,
     ms: Math.round(performance.now() - started),
-    // A refusal's words are the provider's (its HTTP body): its kind says what happened.
     ...("error" in outcome ? { ok: false } : {}),
-    ...(outcome.kind === "accepted" ? { requestId: outcome.requestId } : {}),
   });
   answered(w.db, job, outcome, w.completed);
   return outcome;
 }
 
-// A block through the speech service: its words, and Scribe's for the turns it routes, cut from
-// the block's own audio and sent once, without a webhook; a block mostly Thai goes to Scribe
-// whole, as a Scribe job. Routed by the zone the owner was in when it was recorded. The service busy: queued again. Down or failing: an attempt, and a block
-// it fails the last time goes to Scribe whole too, so a failure that repeats never loops.
+// A block through the speech service: its words, and MAI's only for identified nonlocal turns >= 1 s
+// in `hybrid` mode, cut from the block's own audio and sent once synchronously. Never promotes to
+// whole cloud and never falls back to cloud when the speech service fails.
 async function hear(w: Worker, job: Job, bytes: Uint8Array) {
   const { config, db } = w;
   const started = performance.now();
   const said = await transcribeBlock(config, bytes);
-  if (putBack(w, job, said)) {
+  if ("error" in said) {
+    const outcome = onSpeechError(db, job, said);
+    if (outcome === "failed") {
+      record(db, "speech.local_failed", { error: said.error, job: job.id });
+    }
     return;
   }
-  const zone = ownerZoneAt(db, job.captureStart ?? undefined);
-  const route: Route =
-    "heard" in said
-      ? routeIn(effectiveTranscriber(config), said.heard, zone)
-      : { kind: "whole" };
+  const route: Route = routeIn(effectiveTranscriber(config), said.heard);
   record(db, "speech.heard", {
-    bar: barOf(zone),
     job: job.id,
     ms: Math.round(performance.now() - started),
     route: route.kind,
     routed: route.kind === "turns" ? route.routed.length : null,
-    zone,
   });
-  if (waitForCredits(w, job, route)) {
-    return;
-  }
-  if (route.kind === "whole" || !("heard" in said)) {
-    await toScribe(w, job, bytes);
+  if (route.kind === "whole") {
+    // Transcriber switched to `mai` while local speech ran: requeue so a fresh claim handles it.
+    back(db, job, "the transcriber changed");
     return;
   }
   let sent = job;
@@ -291,6 +294,7 @@ async function hear(w: Worker, job: Job, bytes: Uint8Array) {
     said.heard,
     route.routed,
     {
+      heldBack: () => heldBack(db, job, w.vouched),
       keyterms: job.settings.keyterms,
       ref: { job: job.id },
       // A send that may be billed leaves, only while it is still this send: from here it is never
@@ -298,20 +302,23 @@ async function hear(w: Worker, job: Job, bytes: Uint8Array) {
       send: (post) =>
         w.paidSend(
           job.id,
-          { priority: "ordinary", waitMs: slotWaitOf(job) },
+          { priority: "ordinary", required: "hybrid", waitMs: slotWaitOf(job) },
           () => {
-            const left = dispatch(w, job, { maybeBilled: true });
+            const left = dispatch(w, job, {
+              maybeBilled: true,
+              transcriber: "speech-mai",
+            });
             if (typeof left === "string") {
               return left;
             }
-            sent = { ...left, maybeBilled: true };
+            sent = { ...left, maybeBilled: true, transcriber: "speech-mai" };
             return null;
           },
           post
         ),
       settle: (outcome) => {
         if (outcome.kind === "later") {
-          onSend(db, sent, { maybeBilled: false });
+          onSend(db, sent, { maybeBilled: false, transcriber: "speech" });
           back(db, sent, outcome.error);
           return;
         }
@@ -324,47 +331,86 @@ async function hear(w: Worker, job: Job, bytes: Uint8Array) {
     }
   );
   if (routed.kind === "unsent") {
-    back(db, job, `not sent to Scribe: ${routed.error}`);
+    back(db, job, `not sent to MAI: ${routed.error}`);
   }
 }
 
-// Credits used up, a block that needs Scribe waits for them. True when it went back.
-function waitForCredits(w: Worker, job: Job, route: Route) {
-  if (mayScribe(w) || (route.kind === "turns" && route.routed.length === 0)) {
-    return false;
+// Drains eligible jobs without waiting for a slower sibling to finish before reusing a freed slot.
+async function drainPool(w: Worker, sendable: () => boolean) {
+  const inFlight = new Set<Promise<void>>();
+  const inFlightIds = new Set<string>();
+  const pendingMaiAudio = new Set<string>();
+  let speechInFlight = 0;
+
+  const track = (task: Promise<void>) => {
+    const tracked = task.finally(() => {
+      inFlight.delete(tracked);
+    });
+    inFlight.add(tracked);
+  };
+  const roomFor = (transcriber: "mai" | "speech") => {
+    if (transcriber === "speech") {
+      return speechInFlight > 0 ? 0 : 1;
+    }
+    return Math.max(0, w.slots.room() - pendingMaiAudio.size);
+  };
+  const launchWithdraw = (id: string) => {
+    inFlightIds.add(id);
+    track(
+      withdrawJob(w.db, w.audio, id)
+        .then(() => undefined)
+        .finally(() => {
+          inFlightIds.delete(id);
+        })
+    );
+  };
+  const launchJob = (job: Job, transcriber: "mai" | "speech") => {
+    inFlightIds.add(job.id);
+    if (transcriber === "speech") {
+      speechInFlight += 1;
+    } else {
+      pendingMaiAudio.add(job.id);
+    }
+    track(
+      send(w, job, transcriber, () => {
+        pendingMaiAudio.delete(job.id);
+      })
+        .catch((error: unknown) => reportError(w.db, "send", error))
+        .finally(() => {
+          inFlightIds.delete(job.id);
+          pendingMaiAudio.delete(job.id);
+          if (transcriber === "speech") {
+            speechInFlight -= 1;
+          }
+        })
+    );
+  };
+  while (sendable() || inFlight.size > 0) {
+    if (sendable()) {
+      const transcriber = transcriberNow(w.config);
+      const { picked, quiet } = claim(w, inFlightIds, roomFor(transcriber));
+      for (const id of quiet) {
+        launchWithdraw(id);
+      }
+      for (const job of picked) {
+        launchJob(job, transcriber);
+      }
+    }
+    if (inFlight.size === 0) {
+      break;
+    }
+    // biome-ignore lint/performance/noAwaitInLoops: wait for any in-flight send to free a slot
+    await Promise.race(inFlight);
   }
-  onSend(w.db, job, {
-    error: "waits for ElevenLabs credits",
-    nextAttemptAt: UNTIL_CREDITS,
-    requestSentAt: null,
-    state: "queued",
-  });
-  return true;
 }
 
-// Speech-service failure handling: `local` mode never falls back to Scribe.
-function putBack(
-  w: Worker,
-  job: Job,
-  said: Awaited<ReturnType<typeof transcribeBlock>>
-) {
-  if (!("error" in said)) {
-    return false;
-  }
-  const outcome = onSpeechError(w.db, job, said, isLocalOnly(w.config));
-  if (outcome === "failed") {
-    record(w.db, "speech.local_failed", { error: said.error, job: job.id });
-  }
-  return outcome !== "fallback";
-}
-
-// The one sender. `work()` first closes the due blocks (cutter.ts `cut`), then sends queued jobs whose next attempt is
-// due, oldest first, each read from the audio store: to Scribe while it has a slot (scribe-slots.ts, shared with every other
-// Scribe send), to the speech service one at a time. A stored fragment, the phone's timeline, a webhook, a freed Scribe
-// slot, each state the Mac sends, the switch turned back on, the 5-minute tick and the time the next block may close
-// start it (`poke`); a call while it runs makes it go round once more. Nothing is sent while transcription is switched
-// off. Credits used up, nothing goes to ElevenLabs (it would answer 202 and never transcribe): Scribe's jobs wait
-// queued, and the speech service's blocks still go, those needing Scribe then wait for credits.
+// The one sender. `work()` first closes the due blocks (cutter.ts `cut`), releases any legacy
+// unsent credit-wait rows only under authorized cloud operation, then sends queued jobs whose next
+// attempt is due, oldest first, each read from the audio store: to MAI while it has a slot
+// (mai-slots.ts, shared with every other MAI send), or to the speech service one at a time. A
+// stored fragment, the phone's timeline, a freed MAI slot, each state the Mac sends, the switch
+// turned back on, the 5-minute tick and the time the next block may close start it (`poke`); a call
+// while it runs makes it go round once more. Nothing is sent while transcription is switched off.
 // ponytail: one in-process worker per db (a test stops the last, `stop`): a claim is one synchronous transaction.
 export function jobWorker(
   db: Db,
@@ -378,13 +424,12 @@ export function jobWorker(
     after: SubmittedPosition | null;
   } = { after: null };
   let wake: ReturnType<typeof setTimeout> | undefined;
-  const plan = creditsWatch(db, config, now);
   // Set once by services.ts; nothing follows in tests that build a worker alone.
   let onCompleted: OnCompleted = () => Promise.resolve();
   // A slot that frees (a send's end, a settled job, dictation done) sends what is queued.
-  const slots = scribeSlots(
-    config.scribe.slots,
-    () => atScribe(db),
+  const slots = maiSlots(
+    config.mai.slots,
+    () => atMai(db),
     () => poke()
   );
   const w: Worker = {
@@ -392,23 +437,35 @@ export function jobWorker(
     completed: (job) => onCompleted(job),
     config,
     db,
-    paidSend: paidSendOf(config, plan, slots),
-    plan,
+    paidSend: paidSendOf(config, slots),
     slots,
     vouched: () => mac.vouchedThrough(),
   };
 
-  // Credits used up, sends stop only while Scribe transcribes; the speech service still hears every block. What waits
-  // for the credits, for the feed's reason: every block then, else the blocks waiting for them. Stopped, nothing goes.
-  const scribeTranscribes = () => transcriberNow(config) === "scribe";
   let stopped = false;
-  const sendable = () =>
-    !stopped &&
-    switches().transcription &&
-    !(
-      scribeTranscribes() &&
-      (!config.ELEVENLABS_API_KEY || plan.level() === "out")
-    );
+  const sendable = () => {
+    if (stopped || !switches().transcription) {
+      return false;
+    }
+    return transcriberNow(config) === "mai"
+      ? maiDisallowed(config, "mai") === null
+      : speechServiceSet(config);
+  };
+
+  // Release legacy unsent credit-wait jobs only when cloud operation is explicitly authorized.
+  function releaseAuthorizedCreditWaits() {
+    if (stopped || maiDisallowed(config) !== null) {
+      return;
+    }
+    const released = releaseCreditWaits(db);
+    if (released.length > 0) {
+      logChange(
+        db,
+        "job",
+        released.map((j) => j.id)
+      );
+    }
+  }
 
   // The blocks that are due close first, and the worker wakes when the next may; a failure there
   // (the audio store down) is logged and never holds back a send.
@@ -429,21 +486,8 @@ export function jobWorker(
 
   const work = singleFlight(async () => {
     await closeDue();
-    while (sendable()) {
-      const { picked, quiet, transcriber } = claim(w);
-      if (picked.length + quiet.length === 0) {
-        break;
-      }
-      // biome-ignore lint/performance/noAwaitInLoops: each round fills the room the last one left
-      await Promise.all([
-        ...quiet.map((id) => withdrawJob(db, audio, id)),
-        ...picked.map((job) =>
-          send(w, job, transcriber).catch((error: unknown) =>
-            reportError(db, "send", error)
-          )
-        ),
-      ]);
-    }
+    releaseAuthorizedCreditWaits();
+    await drainPool(w, sendable);
   });
   // `work` for a caller that doesn't wait; a failure is logged.
   const poke = () => {
@@ -451,12 +495,6 @@ export function jobWorker(
   };
 
   return {
-    checkCredits: plan.check,
-    // The plan's credits as last read; null until read.
-    credits: plan.read,
-    // Credits used up while Scribe transcribes: every block waits (the feed's reason). With the
-    // speech service, a conversation says so only for its blocks waiting for credits.
-    creditsOut: () => plan.level() === "out" && scribeTranscribes(),
     // What follows every stored transcript (services.ts).
     onCompleted(then: OnCompleted) {
       onCompleted = then;
@@ -468,26 +506,11 @@ export function jobWorker(
       stopped = true;
       return work.idle().then(() => clearTimeout(wake));
     },
-    // Every 5 minutes: the credits, what reconcile settles, then whatever can go.
+    // Every 5 minutes: what reconcile settles, then whatever can go.
     tick: async () => {
-      await plan.check();
-      const result = await reconcile(
-        db,
-        config,
-        w.completed,
-        slots.wake,
-        reconcileCursor
-      );
+      const result = reconcile(db, slots.wake, reconcileCursor);
       await work();
       return result;
-    },
-    // A verified ElevenLabs webhook; it ended a transcription there, or queued a job again, so
-    // whatever can go goes.
-    webhook(body: string) {
-      const applied = applyWebhook(db, body, w.completed);
-      slots.wake();
-      poke();
-      return applied;
     },
     work,
   };

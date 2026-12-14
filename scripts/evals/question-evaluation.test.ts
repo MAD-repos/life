@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, onTestFinished, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -6,8 +6,10 @@ import {
   readdirSync,
   writeFileSync,
 } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { isTranscriptFolderNamedInFull } from "./claude-transcripts";
 import { replayProxy } from "./model-replay";
 import {
@@ -259,19 +261,56 @@ test("the marks across read an old result file (tools as names) and a new one (w
   });
 });
 
-test("in replay, a recorded answer with one changed point is a case error keeping its reply and points, and neither the model nor the judge is asked", async () => {
-  let providerCalls = 0;
+const questionProvider = (): { url: string; counter: { calls: number } } => {
+  const counter = { calls: 0 };
   const upstream = Bun.serve({
-    fetch: () => {
-      providerCalls += 1;
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(req: Request): Promise<Response> {
+      counter.calls += 1;
+      const body = z
+        .object({ messages: z.array(z.string()).nonempty() })
+        .safeParse(await req.json());
+      if (
+        req.method !== "POST" ||
+        new URL(req.url).pathname !== "/v1/messages" ||
+        !body.success
+      ) {
+        return new Response("unexpected request", { status: 400 });
+      }
       return Response.json({ text: "She lives in Lyon since March." });
     },
-    port: 0,
   });
-  const dir = mkdtempSync(join(tmpdir(), "question-cases-"));
-  let judgeCalls = 0;
+  onTestFinished(() => upstream.stop(true));
+  return {
+    url: `http://127.0.0.1:${upstream.port}`,
+    counter,
+  };
+};
+const recordedAsk =
+  (
+    proxy: ReturnType<typeof replayProxy>
+  ): ((x: { question: string }) => Promise<string>) =>
+  async (x: { question: string }): Promise<string> => {
+    const response = await fetch(`${proxy.url}/v1/messages`, {
+      body: JSON.stringify({ messages: [x.question] }),
+      headers: { "content-type": "application/json" },
+      keepalive: false,
+      method: "POST",
+    });
+    if (!response.ok) {
+      throw new Error("recorded response missing");
+    }
+    const answer = z.object({ text: z.string() }).parse(await response.json());
+    return answer.text;
+  };
+const questionJudge = (): {
+  counter: { calls: number };
+  judged: Parameters<typeof keptJudge>[2];
+} => {
+  const counter = { calls: 0 };
   const judged: Parameters<typeof keptJudge>[2] = (facts) => {
-    judgeCalls += 1;
+    counter.calls += 1;
     return Promise.resolve(
       facts.map((f) => ({
         fact: f.id,
@@ -281,44 +320,51 @@ test("in replay, a recorded answer with one changed point is a case error keepin
       }))
     );
   };
+  return { judged, counter };
+};
+
+test("replaying a recorded JSON answer with changed points reuses the provider response and refuses a stale grade", async () => {
+  const provider = questionProvider();
+  const dir = await mkdtemp(join(tmpdir(), "question-cases-"));
+  const judge = questionJudge();
   const [c] = casesOf(file);
-  const asked = async (mode: "record" | "replay", changed = false) => {
-    const proxy = replayProxy(
-      join(dir, "model.jsonl"),
-      mode,
-      `http://127.0.0.1:${upstream.port}`
-    );
-    try {
-      return await runCase(
-        changed
-          ? { ...(c as NonNullable<typeof c>), contain: ["Ana moved to Nice"] }
-          : (c as NonNullable<typeof c>),
-        {
-          ask: async (x) =>
-            (
-              (await (
-                await fetch(`${proxy.url}/v1/messages`, {
-                  body: JSON.stringify({ messages: [x.question] }),
-                  method: "POST",
-                })
-              ).json()) as { text: string }
-            ).text,
-          dir,
-          grade: keptJudge(join(dir, "grades.jsonl"), mode, judged),
-          run: "run-1",
-          today: "2026-03-01",
-        }
-      );
-    } finally {
-      proxy.stop();
-    }
-  };
-  expect((await asked("record")).passed).toBe(true);
-  expect([providerCalls, judgeCalls]).toEqual([1, 1]);
-  expect((await asked("replay")).passed).toBe(true);
-  const ungraded = await asked("replay", true);
-  upstream.stop(true);
-  expect([providerCalls, judgeCalls]).toEqual([1, 1]);
+  if (!c) {
+    throw new Error("missing question fixture");
+  }
+  onTestFinished(() => rm(dir, { recursive: true, force: true }));
+  const proxyFor = (
+    mode: "record" | "replay"
+  ): ReturnType<typeof replayProxy> =>
+    replayProxy(join(dir, "model.jsonl"), mode, provider.url);
+  const askThrough = (
+    proxy: ReturnType<typeof replayProxy>,
+    mode: "record" | "replay",
+    hasChanged = false
+  ): ReturnType<typeof runCase> =>
+    runCase(hasChanged ? { ...c, contain: ["Ana moved to Nice"] } : c, {
+      ask: recordedAsk(proxy),
+      dir,
+      grade: keptJudge(join(dir, "grades.jsonl"), mode, judge.judged),
+      run: "run-1",
+      today: "2026-03-01",
+    });
+  const record = proxyFor("record");
+  try {
+    expect((await askThrough(record, "record")).passed).toBe(true);
+    expect([provider.counter.calls, judge.counter.calls]).toStrictEqual([1, 1]);
+  } finally {
+    await record.stop();
+  }
+  const replay = proxyFor("replay");
+  onTestFinished(() => replay.stop());
+  expect((await askThrough(replay, "replay")).passed).toBe(true);
+  const ungraded = await askThrough(replay, "replay", true);
+  expect([
+    provider.counter.calls,
+    judge.counter.calls,
+    replay.asked.provider,
+    replay.asked.replayed,
+  ]).toStrictEqual([1, 1, 0, 2]);
   // Its row keeps the reply and the points it was to be graded on, each `ungraded`: asked and not found.
   expect(ungraded).toMatchObject({
     error: "no recorded grade",
@@ -386,18 +432,21 @@ test("a case's clone is refused when its agents' transcripts would be named by a
   ).toBe(false);
 });
 
+// Block on an open pipe, with the worker identity in argv from process start.
+const waitingWorker = (name: string) =>
+  Bun.spawn(["sh", "-c", "read line", name], { stdin: "pipe" });
+
 test("a retry first ends the worker a killed run left in its clone, and waits for it", async () => {
   const at = join(mkdtempSync(join(tmpdir(), "question-worker-")), "A1");
-  const left = Bun.spawn([
-    "bun",
-    "-e",
-    "setTimeout(() => undefined, 30_000)",
-    join(at, "asked.json"),
-  ]);
-  const other = Bun.spawn(["bun", "-e", "setTimeout(() => undefined, 30_000)"]);
-  await Bun.sleep(300);
-  await endWorkerOf(at);
-  expect(() => process.kill(left.pid, 0)).toThrow();
-  expect(() => process.kill(other.pid, 0)).not.toThrow();
-  other.kill();
+  const left = waitingWorker(join(at, "asked.json"));
+  const other = waitingWorker("unrelated");
+  try {
+    await endWorkerOf(at);
+    expect(() => process.kill(left.pid, 0)).toThrow();
+    expect(() => process.kill(other.pid, 0)).not.toThrow();
+  } finally {
+    left.stdin.end();
+    other.stdin.end();
+    await Promise.all([left.exited, other.exited]);
+  }
 });

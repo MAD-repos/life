@@ -138,7 +138,9 @@ const runnerTests = [
   "./scripts/gates/check-runner-slow.test.ts",
   "./scripts/gates/check-runner-sibling.test.ts",
   "./scripts/gates/check-runner-portable.test.ts",
-  "./scripts/gates/check-runner-darwin.test.ts",
+  "./scripts/gates/check-runner-queue.test.ts",
+  "./scripts/gates/check-runner-requeue-branch.test.ts",
+  "./scripts/gates/check-runner-requeue-landing.test.ts",
 ];
 /** Non-import edges: tools, hooks, and spawned-by-path runner scripts paired with the tests that run them. */
 export const NON_IMPORT_EDGES: Record<string, string[]> = {
@@ -189,7 +191,7 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
     "./scripts/gates/door-hardening-authorization.test.ts",
     "./scripts/gates/door-hardening-verification.test.ts",
     "./scripts/gates/door-hardening-rebase.test.ts",
-    "./scripts/gates/door-hardening-scripts-isolated.test.ts",
+    "./scripts/gates/door-ota-pass.test.ts",
     "./scripts/gates/door-hardening-whole-check.test.ts",
   ],
   "tools/relay-rollback.sh": ["./scripts/release/relay-rollback.test.ts"],

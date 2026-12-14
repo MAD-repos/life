@@ -134,7 +134,7 @@ const stepOf = (
 /** The steps that are not one per messaging network, in the screen's order. */
 export const FIXED_MAC_STEPS: readonly MacStep[] = [
   stepOf("ai", "ai", { page: "ai" }),
-  stepOf("elevenlabs", "pendant", { page: "langs" }),
+  stepOf("transcription", "pendant", { page: "langs" }),
   stepOf("google", "sources", { page: "sources" }),
   stepOf("pair", "devicesAndPairing", { page: "pair" }),
   stepOf("reach", "devicesAndPairing", { page: "address" }),

@@ -12,8 +12,7 @@ export const STEPS = SETUP_CATALOG.pages.filter((p) => !MAC_ONLY_PAGES.has(p));
 export const LANGS = SETUP_CATALOG.languages.map((l) => l.name);
 /** The three answers of "How far back", by the range's place (the helper offers exactly these three). */
 export const FAR = SETUP_CATALOG.farAnswers;
-/** Where he makes his ElevenLabs key, and where OpenRouter's credits are bought. */
-export const ELEVEN_KEYS = "https://elevenlabs.io/app/settings/api-keys";
+/** Where OpenRouter's credits are bought. */
 export const OPENROUTER_CREDITS = "https://openrouter.ai/settings/credits";
 
 /** The page's state: what the steps draw and what the answers wrote. A page's own data, so no shape is declared.
@@ -27,8 +26,6 @@ export const S = {
   computer: null,
   current: "computer",
   drawn: "",
-  elevenKey: "",
-  elevenWhy: "",
   email: "",
   explicitStep: "",
   extraGoogle: "",

@@ -99,7 +99,7 @@ test("a fragment that isn't Ogg Opus, keeps nothing, or whose map outruns its au
   ).toBeNull();
 });
 
-test("a cut keeps the packets starting in its ranges, and says where each range landed", () => {
+test("a cut keeps the packets contained in its ranges, and says where each range landed", () => {
   // 10 s of 20 ms packets (TOC 8: one SILK frame of 960 samples), each marked by its index.
   const packets = Array.from(
     { length: 500 },
@@ -119,6 +119,11 @@ test("a cut keeps the packets starting in its ranges, and says where each range 
     ...Array.from({ length: 50 }, (_, i) => 50 + i),
     ...Array.from({ length: 50 }, (_, i) => (250 + i) % 256),
   ]);
+  const clipped = cutOggOpus(pendantOggOpus(packets, 10_000), [[1.001, 1.079]]);
+  expect(clipped?.spans).toEqual([{ at: 0, from: 1.02 }]);
+  expect(
+    oggOpusPackets(clipped?.audio ?? new Uint8Array())?.map((p) => p[1])
+  ).toEqual([51, 52]);
   expect(cutOggOpus(pendantOggOpus(packets, 10_000), [[20, 21]])).toBeNull();
 });
 

@@ -15,6 +15,7 @@ const Spending = z
         billableSeconds: z.number(),
         outcome: z.enum(["billed", "maybe_billed"]),
         seconds: z.number(),
+        sentAt: OffsetInstant.optional(),
         transcriber: z.enum(transcribers),
       })
     ),

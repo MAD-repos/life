@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { settings } from "../../core/settings";
 import { signInCodex } from "../../models/runtime-auth";
 import type { SignInResult } from "../messaging/sign-in";
 import {
@@ -6,6 +7,9 @@ import {
   signInClaude,
   signInOpenRouter,
 } from "../messaging/sign-in";
+import { hostPlatform } from "../platform/host-platform";
+import { hasVoiceJobs, voiceStart } from "../processes/voice";
+import { isCloudVoiceAuthorized } from "../setup/computer";
 import type { ExitSlot } from "./cli-output";
 import { setExit } from "./cli-output";
 
@@ -17,9 +21,22 @@ export function buildSignInCommand(slot: ExitSlot): Command {
     .command("openrouter")
     .description("Sign in to OpenRouter")
     .action(
-      setExit(slot, async () =>
-        resultCode(await signInOpenRouter((url) => console.log(`open: ${url}`)))
-      )
+      setExit(slot, async () => {
+        const result = await signInOpenRouter((url) =>
+          console.log(`open: ${url}`)
+        );
+        if (
+          result.ok &&
+          hasVoiceJobs() &&
+          isCloudVoiceAuthorized(
+            settings().voice?.transcriber,
+            hostPlatform.isCapableHere()
+          )
+        ) {
+          await voiceStart();
+        }
+        return resultCode(result);
+      })
     );
   cmd
     .command("codex")

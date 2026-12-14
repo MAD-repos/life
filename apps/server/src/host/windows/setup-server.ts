@@ -101,7 +101,6 @@ const WHOLE_COMMANDS = new Set([
   "sign-in claude",
   "sign-in claude install",
   "sign-in openrouter",
-  "voice key elevenLabsKey",
   "voice start",
   "voice status",
 ]);
@@ -159,7 +158,7 @@ export function isSetupCommand(args: readonly string[]): boolean {
   ) {
     return true;
   }
-  if (command === "setup-languages" && rest.length === 1) {
+  if (command === "setup-languages" && rest.length === 2 && rest[1] === "mai") {
     try {
       parseSetupLanguages(rest[0] ?? "");
       return true;

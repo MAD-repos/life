@@ -46,7 +46,7 @@ export interface Facts {
   busy: boolean;
   due: boolean;
   failed: boolean;
-  // Some of its audio waits for ElevenLabs credits (the speech service heard it; `waitsForCredits`).
+  // Some of its audio is on a legacy credit hold (`waitsForCredits`).
   for_credits: boolean;
   id: string;
   imported: boolean;

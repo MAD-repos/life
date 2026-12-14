@@ -3,22 +3,26 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sha256Hex } from "@life/server/src/core/hash";
-import { untilAnswers } from "@life/server/src/core/proc";
+import { execOk, untilAnswers } from "@life/server/src/core/proc";
 import { buildServer } from "./build-server";
 
 const TOKEN = "host-test-token";
 
-test("the host binary runs alone: it migrates a new archive, answers and labels pages", async () => {
+test("the standalone host migrates, labels Omi audio and restores the resulting archive", async () => {
   const dir = await mkdtemp(join(tmpdir(), "voice-host-"));
   try {
-    const binary = await buildServer(dir);
+    const [binary, records] = await Promise.all([
+      buildServer(dir),
+      Bun.file(
+        join(import.meta.dir, "../../../fixtures/pages/omi.bin")
+      ).bytes(),
+    ]);
     const port = 40_000 + Math.floor(Math.random() * 10_000);
     const server = Bun.spawn([binary], {
       env: {
         AUDIO_DIR: join(dir, "audio"),
         DATABASE_PATH: join(dir, "archive.sqlite"),
         DEVICE_TOKEN_HASH: sha256Hex(TOKEN),
-        ELEVENLABS_API_KEY: "test",
         PORT: String(port),
         PUBLIC_BASE_URL: "https://mac.example.test",
       },
@@ -29,15 +33,12 @@ test("the host binary runs alone: it migrates a new archive, answers and labels 
       // A loaded Mac starts the binary and runs its pass late.
       await untilAnswers(
         async () =>
-          (await fetch(`http://localhost:${port}/health`)).ok || undefined,
+          (await fetch(`http://127.0.0.1:${port}/health`)).ok || undefined,
         "the host binary",
         20_000,
         100
       );
       // It labels an Omi's pages itself: Opus and Silero run in its worker, from inside it.
-      const records = await Bun.file(
-        join(import.meta.dir, "../../../fixtures/pages/omi.bin")
-      ).bytes();
       const form = new FormData();
       form.append("pages", new File([records], "pages.bin"));
       form.append(
@@ -53,14 +54,14 @@ test("the host binary runs alone: it migrates a new archive, answers and labels 
       );
       const auth = { Authorization: `Bearer ${TOKEN}` };
       const put = await fetch(
-        `http://localhost:${port}/sources/omi-pendant/pages/0`,
+        `http://127.0.0.1:${port}/sources/omi-pendant/pages/0`,
         { body: form, headers: auth, method: "PUT" }
       );
       expect(put.status).toBe(200);
       const labeled = await untilAnswers(
         async () => {
           const state = await fetch(
-            `http://localhost:${port}/sources/omi-pendant/ingest`,
+            `http://127.0.0.1:${port}/sources/omi-pendant/ingest`,
             { headers: auth }
           ).then((r) => r.json());
           return (state.labeledUntil as string | null) ?? undefined;
@@ -71,20 +72,20 @@ test("the host binary runs alone: it migrates a new archive, answers and labels 
       );
       expect(labeled).toBe("2026-10-12T10:01:13.480Z");
       // Its export runs beside it, and goes back into a new install.
-      const run = (args: string[], at: string) =>
-        Bun.spawnSync([binary, ...args], {
+      const run = (args: string[], at: string): Promise<string> =>
+        execOk([binary, ...args], {
           env: {
             AUDIO_DIR: join(dir, at, "audio"),
             DATABASE_PATH: join(dir, at, "archive.sqlite"),
           },
         });
-      const exported = run(["export", join(dir, "export")], "");
-      expect(JSON.parse(exported.stdout.toString())).toMatchObject({
+      const exported = await run(["export", join(dir, "export")], "");
+      expect(JSON.parse(exported)).toMatchObject({
         ok: true,
       });
-      const imported = run(["import", join(dir, "export")], "copy");
+      const imported = await run(["import", join(dir, "export")], "copy");
       // The archive, the pages and the speech fragment cut from them.
-      expect(JSON.parse(imported.stdout.toString())).toMatchObject({
+      expect(JSON.parse(imported)).toMatchObject({
         files: 3,
         ok: true,
       });

@@ -1,8 +1,6 @@
 # Providers
 
-Which outside services see what, and what we keep. Transcription (ElevenLabs) is described in
-`docs/voice/transcription-server.md`; the speech service's share of it (`transcriber` `speech`) in
-`docs/voice/processing.md`, "Who transcribes".
+See [cloud transcription](research/mai.md) and [local routing](processing.md#who-transcribes).
 
 ## Speaker recognition: our own service, no third party
 
@@ -23,12 +21,12 @@ VoxLingua107, Parakeet Ultra). No outside provider sees audio or embeddings for 
 
 **What is stored where**
 
-| Data | Where | How long |
-| --- | --- | --- |
-| Job audio (Ogg Opus) | The audio store (`audio-store.ts`), kept for transcription | Sent to the identity service in one request, which keeps none: its memory only, never disk, a bucket or logs |
-| Embeddings, with conversation, turn, speaker label, model, revision and time | Server database (`voice_samples`) | No age expiry while a live conversation holds the job; strangers stay as negative references. Non-evidence samples of retired jobs go after a day; the owner's media goes at once. Evidence is kept |
-| Voice profiles: which embeddings are evidence for which person | Server database (`voice_profiles`) | Until the owner corrects them (an answer moves a scope's evidence; a merge moves it all) |
-| People, speaker assignments | Server database | Kept |
+| Data                                                                         | Where                                                      | How long                                                                                                                                                                                            |
+| ---------------------------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Job audio (Ogg Opus)                                                         | The audio store (`audio-store.ts`), kept for transcription | Sent to the identity service in one request, which keeps none: its memory only, never disk, a bucket or logs                                                                                        |
+| Embeddings, with conversation, turn, speaker label, model, revision and time | Server database (`voice_samples`)                          | No age expiry while a live conversation holds the job; strangers stay as negative references. Non-evidence samples of retired jobs go after a day; the owner's media goes at once. Evidence is kept |
+| Voice profiles: which embeddings are evidence for which person               | Server database (`voice_profiles`)                         | Until the owner corrects them (an answer moves a scope's evidence; a merge moves it all)                                                                                                            |
+| People, speaker assignments                                                  | Server database                                            | Kept                                                                                                                                                                                                |
 
 **Rules**
 
@@ -42,13 +40,13 @@ VoxLingua107, Parakeet Ultra). No outside provider sees audio or embeddings for 
 
 **Running it**
 
-- Life.app's voice installs it and runs it on `127.0.0.1` with its own secret, unless Settings turns it off.
+- On a capable Mac, Life runs it on `127.0.0.1` with its own secret. Turning off speaker recognition keeps Parakeet running.
 - Elsewhere build `apps/voice-identity/Dockerfile`, or run it with `uv` (`apps/voice-identity/AGENTS.md`), on a host the server
   reaches. On it set `IDENTITY_SECRET` (a long random string), `PORT` (8000 by default) and, to listen on one address
   only, `HOST` (every address by default).
 - On the server set `IDENTITY_URL` (for example `http://127.0.0.1:8000`) and the same `IDENTITY_SECRET`, in
-  `server.env`. Without them the server cuts nothing, everything else keeps working, and its status says
-  speaker recognition is off.
+  `server.env`. Without them, local and hybrid transcription wait for the helper. Set
+  `IDENTITY_RECOGNITION=off` to disable speaker sampling while keeping transcription available.
 - The models (about 3 GB on a server, 1.8 GB with MLX on a Mac; every revision pinned) go in a volume at `/models`, fetched at the first start; the image
   build runs the contract tests, and the service runs its self-check at startup before it serves. It needs 4 GB of
   RAM with every model loaded (about 4.4 GB at its peak), and takes a block at a time.
@@ -77,10 +75,10 @@ Spoken instructions are sent as quoted data, and the model is told never to act 
 
 **Retention**
 
-| Provider | Model | Request settings | Their retention |
-| --- | --- | --- | --- |
-| ChatGPT Codex on the Mac | `gpt-6.1-sol` | Medium reasoning, ephemeral, dedicated login, no tools, rules, plugins or web | The consumer terms of the owner's ChatGPT subscription |
-| Claude Code on the Mac | `claude-sonnet-5-5` | `claude -p`, no tools, settings or MCP, no session kept | The consumer terms of the owner's Claude subscription |
+| Provider                 | Model               | Request settings                                                              | Their retention                                        |
+| ------------------------ | ------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------ |
+| ChatGPT Codex on the Mac | `gpt-6.1-sol`       | Medium reasoning, ephemeral, dedicated login, no tools, rules, plugins or web | The consumer terms of the owner's ChatGPT subscription |
+| Claude Code on the Mac   | `claude-sonnet-5-5` | `claude -p`, no tools, settings or MCP, no session kept                       | The consumer terms of the owner's Claude subscription  |
 
 The server keeps every run: provider, model, reasoning effort, prompt version, raw output, validation errors,
 tokens and a cost of 0 (`intelligence_runs`). Older runs from the paid OpenAI and Anthropic
@@ -123,28 +121,12 @@ query (an FTS5 trigram table) are merged by reciprocal rank fusion (`core/fusion
 voice's, at `EMBEDDER_URL` (`core/embedder.ts`), the one address voice and Life embed at; while it is down
 the passages holding every word rank alone.
 
-## Vocabulary: hints to ElevenLabs
+## Vocabulary
 
-The owner keeps a vocabulary: names, places and project terms. It is edited in Settings (Vocabulary) and kept on the
-server as a flat list of spellings (`vocabulary`, `GET`/`PUT /vocabulary`, the whole list, set through Life's `change_setting`). The
-spellings go to ElevenLabs as `keyterms` with each new block, and nowhere else.
-
-- At most 100 spellings per request. ElevenLabs takes 1000, but more than 100 sets a 20-second minimum billable
-  duration per request. Each spelling is under 50 characters, at most 5 words, without `< > { } [ ] \`.
-- Keyterms cost extra per audio hour (`KEYTERMS_USD_PER_HOUR`), and the cost guard counts it.
-- A block's keyterms are the vocabulary first (by spelling), then every person's name and aliases (name order),
-  without repeats, up to the 100 (`blockKeyterms`). People are read when the block is admitted, and a block is the
-  same job by its pages, so a new person never buys audio twice.
-- A job carries the keyterms it was sent with. Changing the vocabulary only affects audio not yet sent; transcribed
-  audio is never bought again.
-- Hints never rewrite speech: the words stay as transcribed.
-
-**Evaluating false insertions on the owner's clips (not done yet).** Pick about 30 short clips (1 to 3 minutes,
-English, French and Thai): 15 where a vocabulary name is said, 15 where it is not but a similar-sounding word is.
-Transcribe each twice through the server, with no keyterms and with the full vocabulary, against the owner's own
-reference transcript. Count, per term, false insertions (the term appears with hints in a negative clip) and
-recoveries (missing without hints, right with them). If false insertions stay common, keep the vocabulary off by
-default or cut it to names only.
+Only permitted cloud sends include vocabulary. The server sends up to 100 spellings as `keyterms` to MAI via
+OpenRouter. The owner's vocabulary comes first, followed by people's names and aliases without repeats.
+The vocabulary is set through Life's `change_setting` and stored by the voice server. Earlier recordings are
+never repurchased when it changes.
 
 ## Crash and health reports: our own server
 

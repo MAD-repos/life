@@ -1159,26 +1159,26 @@
     "label": "Transcriber",
     "section": "developer",
     "default": null,
-    "hasLiveDefault": true,
     "choices": [
-      {
-        "label": "Cloud Scribe",
-        "value": "scribe"
-      },
-      {
-        "label": "Local, Thai Scribe",
-        "value": "speech"
-      },
       {
         "label": "Local only",
         "value": "local"
+      },
+      {
+        "label": "Local and cloud for other languages",
+        "value": "hybrid"
+      },
+      {
+        "label": "Cloud only (whole audio)",
+        "value": "mai"
       }
     ],
     "info": {
       "title": "Transcriber",
-      "what": "Pins a specific transcription backend instead of picking one automatically from your spoken languages.",
-      "effect": "Useful for testing local transcription versus cloud Scribe. Clearing the pin restores automatic language matching.",
-      "default": "Follow spoken languages, letting Life choose the best fit automatically."
+      "what": "Chooses whether recordings stay on your Mac or use cloud transcription.",
+      "effect": "Local only keeps all audio on your Mac. Local and cloud keeps the six local languages on your Mac and sends any other identified language to the cloud, even if not ticked. Cloud only sends whole recordings. Clearing it returns to local only.",
+      "default": "Local only, keeping audio on your Mac until you choose cloud transcription.",
+      "note": "Cloud transcription requires an OpenRouter key and sends audio to Microsoft Azure via OpenRouter with zero retention required, billed by use. Vocabulary hints may include names."
     },
     "rules": ["developer", "leaves"]
   },

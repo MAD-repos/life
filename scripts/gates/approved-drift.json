@@ -1089,10 +1089,10 @@
     "ruling": "Owner-approved service, tool and request terminology (D02, D14)"
   },
   {
-    "after": ["sha256:338469d78ffadde0"],
-    "before": ["sha256:c5fa73f92ef21853"],
     "key": "tool:read_model_spending",
-    "ruling": "Owner-approved matter at turn start and spending attribution (#2789) Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
+    "before": ["sha256:c5fa73f92ef21853"],
+    "after": ["sha256:20ccd6dbbf0ac529"],
+    "ruling": "Owner speech decision 2026-12-14. Switch cloud speech to synchronous MAI through OpenRouter and retire the previous API, webhook and balance checks."
   },
   {
     "after": ["sha256:045b72b4608d6702"],
@@ -1276,14 +1276,14 @@
     "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
   },
   {
-    "after": [
-      "{\"ai\":false,\"engine\":\"claude\",\"openAppAfterMinutes\":15,\"transcriber\":\"scribe\",\"transcription\":true}"
-    ],
+    "key": "const:DEFAULTS",
     "before": [
       "{\"ai\":false,\"dictationHeard\":\"mac\",\"engine\":\"claude\",\"openAppAfterMinutes\":15,\"transcriber\":\"scribe\",\"transcription\":true}"
     ],
-    "key": "const:DEFAULTS",
-    "ruling": "Owner 2026-12-13: retire live field transcription and its setting"
+    "after": [
+      "{\"ai\":false,\"engine\":\"claude\",\"openAppAfterMinutes\":15,\"transcriber\":\"local\",\"transcription\":true}"
+    ],
+    "ruling": "Owner speech decision 2026-12-14. Use the selected speech scope and OpenRouter credentials. Old choices grant no cloud access."
   },
   {
     "after": [
@@ -1330,5 +1330,125 @@
     "before": ["sha256:a6334bc64452762a"],
     "after": ["sha256:3162fd21e1eeafd1"],
     "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
+  },
+  {
+    "key": "const:ACCOUNT_REFUSED",
+    "before": ["[401,403]"],
+    "after": null,
+    "ruling": "Owner speech decision 2026-12-14. Switch cloud speech to synchronous MAI through OpenRouter and retire the previous API, webhook and balance checks."
+  },
+  {
+    "key": "const:BARS",
+    "before": ["{\"elsewhere\":0.7,\"thai\":0.3}"],
+    "after": null,
+    "ruling": "Owner speech decision 2026-12-14. Use the six local languages and identified nonlocal turns without geographic or whole-block promotion."
+  },
+  {
+    "key": "const:BIAS",
+    "before": ["-0.6942"],
+    "after": null,
+    "ruling": "Owner speech decision 2026-12-14. Use the six local languages and identified nonlocal turns without geographic or whole-block promotion."
+  },
+  {
+    "key": "const:CREDITS_EMAIL",
+    "before": [
+      "{\"low\":\"ElevenLabs credits are under 20 %\",\"out\":\"ElevenLabs credits are used up: what needs Scribe waits\"}"
+    ],
+    "after": null,
+    "ruling": "Owner speech decision 2026-12-14. Switch cloud speech to synchronous MAI through OpenRouter and retire the previous API, webhook and balance checks."
+  },
+  {
+    "key": "const:CREDITS_LOW_SHARE",
+    "before": ["0.2"],
+    "after": null,
+    "ruling": "Owner speech decision 2026-12-14. Switch cloud speech to synchronous MAI through OpenRouter and retire the previous API, webhook and balance checks."
+  },
+  {
+    "key": "const:LANGUAGE_MODES",
+    "before": ["[\"scribe\",\"speech\",\"local\"]"],
+    "after": null,
+    "ruling": "Owner speech decision 2026-12-14. Use the selected speech scope and OpenRouter credentials. Old choices grant no cloud access."
+  },
+  {
+    "key": "const:OURS",
+    "before": ["[[\"en\",\"eng\"],[\"fr\",\"fra\"]]"],
+    "after": null,
+    "ruling": "Owner speech decision 2026-12-14. Use the six local languages and identified nonlocal turns without geographic or whole-block promotion."
+  },
+  {
+    "key": "const:OWNER_KEYS",
+    "before": ["[\"elevenLabsKey\",\"claudeToken\"]"],
+    "after": ["[\"claudeToken\"]"],
+    "ruling": "Owner speech decision 2026-12-14. Use the selected speech scope and OpenRouter credentials. Old choices grant no cloud access."
+  },
+  {
+    "key": "const:PAD_SECONDS",
+    "before": ["0.25"],
+    "after": null,
+    "ruling": "Owner speech decision 2026-12-14. Use the six local languages and identified nonlocal turns without geographic or whole-block promotion."
+  },
+  {
+    "key": "const:PUBLIC_PATHS",
+    "before": [
+      "[\"/health\",\"/webhooks/elevenlabs\",\"/voices\",\"/voices/cloud.js\",\"/voices/page.js\",\"/voices/plotly-4.0.0.min.js\"]"
+    ],
+    "after": [
+      "[\"/health\",\"/voices\",\"/voices/cloud.js\",\"/voices/page.js\",\"/voices/plotly-4.0.0.min.js\"]"
+    ],
+    "ruling": "Owner speech decision 2026-12-14. Switch cloud speech to synchronous MAI through OpenRouter and retire the previous API, webhook and balance checks."
+  },
+  {
+    "key": "const:ROUTED_LANGUAGES",
+    "before": ["[\"Thai\"]"],
+    "after": null,
+    "ruling": "Owner speech decision 2026-12-14. Use the six local languages and identified nonlocal turns without geographic or whole-block promotion."
+  },
+  {
+    "key": "const:SCRIBE_MODEL",
+    "before": ["\"scribe_v3\""],
+    "after": null,
+    "ruling": "Owner speech decision 2026-12-14. Switch cloud speech to synchronous MAI through OpenRouter and retire the previous API, webhook and balance checks."
+  },
+  {
+    "key": "const:THAI_ZONES",
+    "before": ["[\"Asia/Bangkok\"]"],
+    "after": null,
+    "ruling": "Owner speech decision 2026-12-14. Use the six local languages and identified nonlocal turns without geographic or whole-block promotion."
+  },
+  {
+    "key": "const:UNIX_SECONDS",
+    "before": ["\"/^\\\\d+$/\""],
+    "after": null,
+    "ruling": "Owner speech decision 2026-12-14. Switch cloud speech to synchronous MAI through OpenRouter and retire the previous API, webhook and balance checks."
+  },
+  {
+    "key": "const:VOICE_TERMS",
+    "before": ["sha256:7831de8cf8bfb639"],
+    "after": ["sha256:db1463e0653395f9"],
+    "ruling": "Owner speech decision 2026-12-14. Use the selected speech scope and OpenRouter credentials. Old choices grant no cloud access."
+  },
+  {
+    "key": "const:WEIGHTS",
+    "before": ["[0.3866,-0.0804,0.1439,1.1549,-0.3182,5.3071,4.4407]"],
+    "after": null,
+    "ruling": "Owner speech decision 2026-12-14. Use the six local languages and identified nonlocal turns without geographic or whole-block promotion."
+  },
+  {
+    "key": "const:WHOLE_BLOCK",
+    "before": ["0.5"],
+    "after": null,
+    "ruling": "Owner speech decision 2026-12-14. Use the six local languages and identified nonlocal turns without geographic or whole-block promotion."
+  },
+  {
+    "key": "route:POST /webhooks/elevenlabs",
+    "before": ["1"],
+    "after": null,
+    "ruling": "Owner speech decision 2026-12-14. Switch cloud speech to synchronous MAI through OpenRouter and retire the previous API, webhook and balance checks."
+  },
+  {
+    "key": "tool:read_voice_note_transcript",
+    "before": ["sha256:c21695f766c5f959"],
+    "after": ["sha256:9433ba6df1ac3f31"],
+    "ruling": "Owner speech decision 2026-12-14. Describe the MAI cloud route and reuse prior text without rebilling older notes that lack word timings."
   }
 ]

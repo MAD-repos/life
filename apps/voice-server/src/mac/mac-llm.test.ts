@@ -272,7 +272,7 @@ test("switches: AI off, a run waits with the Mac there and runs once AI is back 
     ai: false,
     engine: "claude",
     openAppAfterMinutes: 15,
-    transcriber: "scribe",
+    transcriber: "local",
     transcription: false,
   });
   const changes = await (
@@ -282,7 +282,7 @@ test("switches: AI off, a run waits with the Mac there and runs once AI is back 
     ai: false,
     engine: "claude",
     openAppAfterMinutes: 15,
-    transcriber: "scribe",
+    transcriber: "local",
     transcription: false,
   });
 
@@ -293,7 +293,7 @@ test("switches: AI off, a run waits with the Mac there and runs once AI is back 
     ai: true,
     engine: "claude",
     openAppAfterMinutes: 15,
-    transcriber: "scribe",
+    transcriber: "local",
     transcription: false,
   });
   expect((await settledRun(id)).provider).toBe("claude-code");

@@ -51,7 +51,11 @@ const LiveStatus = z
     pipeline: Pipeline,
     switches: z.unknown().describe("The owner's switches"),
     transcription: z.object({
-      quota: z.unknown().describe("ElevenLabs' credits as last read"),
+      quota: z
+        .unknown()
+        .describe(
+          "Historical quota field; null since provider credit polling was removed"
+        ),
     }),
   })
   .openapi("LiveStatus");
@@ -59,14 +63,11 @@ const Status = LiveStatus.extend({
   archive: z.unknown().describe("The archive's invariants, each count 0"),
   lastStepsLast24h: z.unknown().describe("Each chain step's latest event"),
   problemsLast24h: z.unknown().describe("Crashes and errors, by kind"),
-  transcription: z.unknown().describe("ElevenLabs' credits and latency"),
+  transcription: z.unknown().describe("Transcription status and latency"),
 }).openapi("Status");
 
 export function healthRoutes(
-  s: Pick<
-    Services,
-    "db" | "excerpts" | "mac" | "notice" | "restic" | "rolling" | "worker"
-  >
+  s: Pick<Services, "db" | "excerpts" | "mac" | "notice" | "restic" | "rolling">
 ) {
   const { db } = s;
   return router()
@@ -168,7 +169,7 @@ export function healthRoutes(
         description:
           "How capture and processing are doing, for the owner's own sessions: the archive's " +
           "invariants, the Pendant and phone as last reported, the Mac helper, the backups, " +
-          "ElevenLabs' credits and latency, where audio and summaries are (`pipeline`), and the " +
+          "transcription latency, where audio and summaries are (`pipeline`), and the " +
           "last day's problems and chain steps. It scans the last day: call it on demand, poll " +
           "`/status/live`. Spending is not here.",
         method: "get",
@@ -181,7 +182,7 @@ export function healthRoutes(
       createRoute({
         description:
           "The cheap part of `/status`, for the Mac host's menu, polled every 30 s: the pipeline, " +
-          "the backups, speaker recognition, the Mac, the Pendant and phone as last reported, ElevenLabs' credits and " +
+          "the backups, speaker recognition, the Mac, the Pendant and phone as last reported, and " +
           "the switches.",
         method: "get",
         path: "/status/live",

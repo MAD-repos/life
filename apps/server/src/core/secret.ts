@@ -65,9 +65,8 @@ export const SECRETS = {
    */
   signInKeys: join(LIFE_STATE_DIR, "sign-in-keys.json"),
   /**
-   * Voice's secrets (its tokens, the ElevenLabs key, the Mac helper's Claude sign-in): Life
-   * writes it in `host/processes/voice.ts` alone (`mintVoiceSecrets`, `setVoiceKey`), but for voice's Mac helper
-   * (`--setup-claude-token`).
+   * Voice's secrets (its tokens, the Mac helper's Claude sign-in): Life writes it in `host/processes/voice.ts` alone
+   * (`mintVoiceSecrets`, `setVoiceKey`), but for voice's Mac helper (`--setup-claude-token`).
    */
   voiceSecrets: join(APP_MACHINE_DIR, "voice-quiet", "secrets.json"),
 };
@@ -136,6 +135,22 @@ export function loadSignInKeys() {
   for (const [name, value] of Object.entries(readSignInKeys())) {
     process.env[name] = value;
   }
+}
+
+/**
+ * Reads the configured OpenRouter key from Life's sign-in keys first (`SECRETS.signInKeys`), else `Bun.env`;
+ * undefined when absent or blank. Never reads voice's `server.env`.
+ */
+export function readOpenRouterKey(
+  signInKeys: Record<string, string | undefined> = readSignInKeys(),
+  env: Record<string, string | undefined> = Bun.env
+): string | undefined {
+  const fromSignIn = signInKeys.OPENROUTER_API_KEY?.trim();
+  if (fromSignIn) {
+    return fromSignIn;
+  }
+  const fromEnv = env.OPENROUTER_API_KEY?.trim();
+  return fromEnv || undefined;
 }
 
 /**

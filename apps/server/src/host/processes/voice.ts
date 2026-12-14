@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { parseEnv } from "node:util";
 import { isMeasuredCopy } from "../../core/clock";
 import { EMBEDDER_URL } from "../../core/embedder";
+import { isThere } from "../../core/files";
 import { digest, sha256Hex, sha256Of } from "../../core/hash";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { log } from "../../core/log";
@@ -22,7 +23,8 @@ import {
   resticBinaryPath,
 } from "../../core/platform";
 import { exec, execOk } from "../../core/proc";
-import { SECRETS, writeSecret } from "../../core/secret";
+import { readOpenRouterKey, SECRETS, writeSecret } from "../../core/secret";
+import type { VoiceTranscriber } from "../../core/settings";
 import { settings } from "../../core/settings";
 import {
   readOwnerOnly,
@@ -32,8 +34,12 @@ import {
 } from "../../sources/voice-server/voice-server-call";
 import { readBackupTarget } from "../backups/backup";
 import type { MacLinkAddress } from "../connector/connector-http";
-import { connector, connectorOrigin } from "../connector/connector-http";
+import { connectorOrigin } from "../connector/connector-http";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
+import {
+  effectiveVoiceTranscriberOf,
+  isCloudVoiceAuthorized,
+} from "../setup/computer";
 import { supervisedJob } from "../watcher/job-status";
 
 const { isLoaded, keepRunning, logOf, plistOf, readJobState, stopRunning } =
@@ -43,9 +49,10 @@ const { isLoaded, keepRunning, logOf, plistOf, readJobState, stopRunning } =
 // each a launchd job Life's helper installs (`voiceStart`), so a Life crash, quit or update never stops them: the server
 // holds the only copy of the pendant's audio. Each job runs `life voice run <child>`, which becomes the child (`execve`)
 // with its environment worked out here: the one table of what each runs. On Windows voice is the server alone
-// (ElevenLabs Scribe; no Mac helper, speaker recognition or embedder), kept by the host rather than launchd.
+// (cloud-only MAI via OpenRouter on Azure ZDR when explicitly chosen; no Mac helper, speaker recognition or embedder),
+// kept by the host rather than launchd.
 
-/** Speaker recognition's port, on loopback beside it. */
+/** Local speech and speaker recognition share one loopback service. */
 const IDENTITY_PORT = 47_614;
 export const VOICE_CHILDREN = [
   "server",
@@ -92,14 +99,18 @@ export interface VoiceInputs {
   backups: boolean;
   /** Which Life.app build this is (`readVoiceBuild`), naming the server's error reports. */
   build: string;
+  /** Whether this computer supports local Parakeet speech (`hostPlatform.isCapableHere()`). */
+  capable: boolean;
   /** The owner's own server keys voice doesn't manage (APNs, Resend…): `server.env`. */
-  extra: Record<string, string>;
-  /** Whether a tunnel serves Life's origin (`connector`): without one, no one can call voice's ElevenLabs webhook. */
-  hasTunnel: boolean;
+  extra: Record<string, string | undefined>;
+  /** Configured OpenRouter key (`readOpenRouterKey`), passed to voice ONLY with explicit cloud authorization. */
+  openRouterKey?: string;
   /** The address the phone reaches the server at: Life's origin and `/voice`, else this Mac alone. */
   publicUrl: string;
   secrets: Record<string, unknown>;
   speakers: boolean;
+  /** Explicit stored `voice.transcriber` choice (`local`, `hybrid`, or `mai`), undefined when unset or legacy. */
+  transcriber?: VoiceTranscriber;
   /** Whether this is the Windows host, where voice is the server alone (no Mac helper, no speaker recognition, no embedder). */
   windows: boolean;
 }
@@ -125,11 +136,12 @@ export const recordingsEnvOf = (support: string) => ({
 });
 
 /**
- * The server's environment: its recordings, the token hashes (never the tokens), the owner's keys, the address the phone
- * reaches, restic when backups are on (Life's own target, `backup`), speaker recognition when it is on, the build, and
- * `server.env` under them: restic's and speaker recognition's keys are voice's, set or unset, so turning either off
- * can't be undone by it. Without a tunnel no one can call its ElevenLabs webhook, so `server.env`'s is dropped: each send
- * waits for its transcript.
+ * The server's environment: its recordings, the token hashes (never the tokens), `OPENROUTER_API_KEY` and
+ * `LIFE_CLOUD_SPEECH_SCOPE` (`hybrid` or `mai`, only the chosen mode) ONLY when explicit cloud transcription is
+ * authorized (`effectiveVoiceTranscriberOf`), the address the phone reaches, restic when backups are on (Life's own
+ * target, `backup`), local speech and its separate recognition switch, the build, and `server.env` under them: restic's, speaker
+ * recognition's, retired ElevenLabs, `OPENROUTER_API_KEY`, and `LIFE_CLOUD_SPEECH_SCOPE` are stripped from
+ * `server.env` so no env file override can smuggle credentials, widen scope, or re-enable retired providers.
  */
 export function serverEnvOf(v: VoiceInputs): Record<string, string> {
   const s = (key: string) => secretOf(v.secrets, key);
@@ -137,15 +149,20 @@ export function serverEnvOf(v: VoiceInputs): Record<string, string> {
     const t = s(key);
     return t === undefined ? undefined : sha256Hex(t);
   };
+  const effective = effectiveVoiceTranscriberOf(v.transcriber, v.capable);
+  const cloudScope = effective === "local" ? undefined : effective;
   const own = defined({
     BUILD_SHA: v.build,
     DEVICE_TOKEN_HASH: hash("deviceToken"),
-    ELEVENLABS_API_KEY: s("elevenLabsKey"),
-    IDENTITY_SECRET: v.speakers ? s("identitySecret") : undefined,
-    IDENTITY_URL: v.speakers ? `http://127.0.0.1:${IDENTITY_PORT}` : undefined,
+    IDENTITY_RECOGNITION: v.capable && !v.speakers ? "off" : undefined,
+    IDENTITY_SECRET: v.capable ? s("identitySecret") : undefined,
+    IDENTITY_URL: v.capable ? `http://127.0.0.1:${IDENTITY_PORT}` : undefined,
+    LIFE_CLOUD_SPEECH_SCOPE:
+      cloudScope && v.openRouterKey ? cloudScope : undefined,
     LIFE_TOKEN_HASH: hash("lifeToken"),
     LISTEN_HOST: "127.0.0.1",
     MAC_TOKEN_HASH: hash("macToken"),
+    OPENROUTER_API_KEY: cloudScope ? v.openRouterKey : undefined,
     PORT: new URL(VOICE_URL).port,
     PUBLIC_BASE_URL: v.publicUrl,
     RESTIC_BINARY: v.backup
@@ -163,12 +180,14 @@ export function serverEnvOf(v: VoiceInputs): Record<string, string> {
         !(
           k.startsWith("RESTIC_") ||
           k.startsWith("IDENTITY_") ||
-          (!v.hasTunnel && k.startsWith("ELEVENLABS_WEBHOOK_"))
+          k.startsWith("ELEVENLABS_") ||
+          k === "OPENROUTER_API_KEY" ||
+          k === "LIFE_CLOUD_SPEECH_SCOPE"
         )
     )
   );
   extra.LIFE_STATE_DIR = isMeasuredCopy() || TEST ? "" : LIFE_STATE_DIR;
-  return { ...extra, ...recordingsEnvOf(v.at.support), ...own };
+  return { ...defined(extra), ...recordingsEnvOf(v.at.support), ...own };
 }
 
 /**
@@ -217,13 +236,18 @@ export const embedderArgsOf = (model: string) => [
 const identityHomeOf = (at: VoicePaths) => join(at.support, "identity");
 const identityProjectOf = (at: VoicePaths) => join(at.resources, "identity");
 
-/** Whether voice's server has the key it transcribes with, without which it can't start. */
-export const hasElevenLabsKeyOf = (secrets: Record<string, unknown>) =>
-  secretOf(secrets, "elevenLabsKey") !== undefined;
+/** An existing archive needs its reader even when this computer cannot transcribe.
+ * Only serverEnvOf grants cloud access, independently of the launch decision. */
+export const canRunVoiceServerOf = (
+  v: Pick<VoiceInputs, "at" | "capable" | "openRouterKey" | "transcriber">
+): boolean =>
+  v.capable ||
+  (isCloudVoiceAuthorized(v.transcriber, v.capable) &&
+    Boolean(v.openRouterKey)) ||
+  isThere(recordingsEnvOf(v.at.support).DATABASE_PATH);
 
 /**
- * The one table: how each child runs now, a reason it can't (a string), or nothing when it isn't wanted (speaker
- * recognition turned off).
+ * The one table: how each child runs now, a reason it can't (a string), or nothing when the host lacks that capability.
  */
 export const VOICE_LAUNCHES: Record<
   VoiceChild,
@@ -235,8 +259,8 @@ export const VOICE_LAUNCHES: Record<
       binary: join(at.helpers, "llama", "llama-server"),
       env: {},
     })),
-  identity: ({ at, secrets, speakers }) =>
-    speakers
+  identity: ({ at, capable, secrets }) =>
+    capable
       ? {
           args: [join(identityProjectOf(at), "app.py")],
           binary: join(identityHomeOf(at), "venv", "bin", "python3"),
@@ -257,17 +281,18 @@ export const VOICE_LAUNCHES: Record<
         16
       ),
     })),
-  server: (v) =>
-    hasElevenLabsKeyOf(v.secrets) || v.speakers
-      ? {
-          args: [],
-          binary: join(
-            v.at.helpers,
-            hostPlatformFor(v.windows).voiceExecutable
-          ),
-          env: serverEnvOf(v),
-        }
-      : "Add your ElevenLabs key in Life's setup to start transcribing.",
+  server: (v) => {
+    if (canRunVoiceServerOf(v)) {
+      return {
+        args: [],
+        binary: join(v.at.helpers, hostPlatformFor(v.windows).voiceExecutable),
+        env: serverEnvOf(v),
+      };
+    }
+    return v.transcriber === "mai"
+      ? "Connect OpenRouter in Life's setup to start transcribing."
+      : "Choose cloud transcription with OpenRouter in Life's setup to start transcribing.";
+  },
 };
 
 /** What every launch is worked out from, read now: the secrets as stored, `server.env` (owner-only), his settings. */
@@ -280,23 +305,23 @@ export async function readVoiceInputs(
   readBackup = readBackupTarget
 ): Promise<VoiceInputs> {
   // The same refusal as the secrets': a server.env others can read stops the run.
-  const extra = parseEnv(readOwnerOnly(at.serverEnv) ?? "") as Record<
-    string,
-    string
-  >;
+  const extra = parseEnv(readOwnerOnly(at.serverEnv) ?? "");
   const origin = connectorOrigin();
   const backups = isOn("backup");
+  const capable = hostPlatform.isCapableHere();
+  const current = settings();
   return {
     at,
     backup: backups ? await readBackup() : undefined,
     backups,
     build: await build(),
+    capable,
     extra,
-    hasTunnel: origin !== undefined && connector().hasTunnel,
+    openRouterKey: readOpenRouterKey(),
     publicUrl: origin ? `${origin}/voice` : VOICE_URL,
     secrets,
-    speakers:
-      hostPlatform.isCapableHere() && settings().voice?.speakers !== false,
+    speakers: capable && current.voice?.speakers !== false,
+    transcriber: current.voice?.transcriber,
     windows: hostPlatform.windows,
   };
 }
@@ -336,8 +361,8 @@ export function prepareVoiceSecrets(
   }
 }
 
-/** The keys the owner gives voice: ElevenLabs' (transcription, in Life.app's setup) and the Claude token (summaries). */
-export const OWNER_KEYS = ["elevenLabsKey", "claudeToken"];
+/** The keys the owner gives voice: the Claude token (summaries). */
+export const OWNER_KEYS = ["claudeToken"];
 
 /** One owner key set (blank removes it), every other secret kept as stored. */
 export function setVoiceKey(name: string, value: string) {
@@ -470,6 +495,10 @@ export async function startVoiceChildren(
 /** Whether any of voice's launchd jobs is written. */
 export const hasVoiceJobs = () =>
   VOICE_CHILDREN.some((c) => existsSync(plistOf(jobOf(c), "", []).path));
+
+/** Drop the server's launch grant without stopping the local speech services. */
+export const stopVoiceServer = (): Promise<void> =>
+  stopRunning(jobOf("server"));
 
 /** Every child's job stopped and removed (nothing on Windows, where no job exists). */
 export async function voiceStop(stop = stopRunning) {
@@ -623,9 +652,9 @@ export async function voiceStatus(at = voicePathsHere()) {
     backups: inputs.backups,
     chatgpt: existsSync(join(CODEX_HOME, "auth.json")),
     claudeToken: secretOf(inputs.secrets, "claudeToken") !== undefined,
-    elevenLabsKey: hasElevenLabsKeyOf(inputs.secrets),
     line: voiceLineOf(children, answering),
     logs: Object.fromEntries(VOICE_CHILDREN.map((c) => [c, logOf(jobOf(c))])),
+    openRouterKey: inputs.openRouterKey !== undefined,
     speakers: inputs.speakers,
   };
 }
@@ -641,7 +670,7 @@ export async function exportRecordings(
 ) {
   mkdirSync(join(at.support, "audio"), { recursive: true });
   if (verb === "import") {
-    await stopRunning(jobOf("server"));
+    await stopVoiceServer();
   }
   const r = await exec([join(at.helpers, "voice-server"), verb, folder], {
     env: passedWith(recordingsEnvOf(at.support)),

@@ -1,16 +1,15 @@
 import { isMeasuredCopy } from "../../core/clock";
 import type { Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
-import { readOwnerLanguages } from "../../memory/identity/languages";
 import { readEngine } from "../../models/llm";
 import {
   voiceServerMissing,
   writeVoiceServer,
 } from "../../sources/voice-server/voice-server-call";
-import { automaticLanguageModeOf } from "../setup/computer";
+import { effectiveVoiceTranscriberOf } from "../setup/computer";
 
-// Syncs Life's settings that voice follows (`engine`, `voice.transcriber`, and owner languages) to the voice
-// server's `PUT /switches` endpoint.
+// Syncs Life's settings that voice follows (`engine` and explicit `voice.transcriber`) to the voice server's
+// `PUT /switches` endpoint. Never infers cloud transcription from languages, legacy values, or credentials.
 
 /** Voice's engines: voice follows Life's `engine` when it is one of them. */
 const VOICE_ENGINES = new Set<string>(["claude", "codex"]);
@@ -40,27 +39,25 @@ async function writeVoiceSwitches(
 }
 
 /**
- * Reconciles voice's `engine` and the pinned or automatic transcriber from `current` settings, best-effort: never throws
- * when voice is not set up or not answering (called after `engine` changes and when voice starts).
+ * Reconciles voice's `engine` and effective `transcriber` switch from `current` settings, best-effort: never throws
+ * when voice is not set up or not answering (called after `engine` changes and when voice starts). Unset or legacy
+ * `voice.transcriber` always reconciles to `local`, never cloud.
  */
 export async function reconcileVoiceSwitches(
   current: Settings = settings(),
-  opts?: { tries?: number; waitMs?: number }
+  opts?: { capable?: boolean; tries?: number; waitMs?: number }
 ): Promise<boolean> {
   if (voiceServerMissing()) {
     return false;
   }
   const engine = readEngine(current);
-  const languages = readOwnerLanguages();
-  const transcriber =
-    current.voice?.transcriber ??
-    (languages?.length ? automaticLanguageModeOf(languages) : undefined);
+  const transcriber = effectiveVoiceTranscriberOf(
+    current.voice?.transcriber,
+    opts?.capable
+  );
   const body: Record<string, unknown> = {
     ...(VOICE_ENGINES.has(engine) && { engine }),
-    ...(transcriber && { transcriber }),
+    transcriber,
   };
-  return (
-    Object.keys(body).length > 0 &&
-    (await writeVoiceSwitches(body, opts)) === undefined
-  );
+  return (await writeVoiceSwitches(body, opts)) === undefined;
 }

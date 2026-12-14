@@ -27,14 +27,12 @@ public final class Setup {
     /// Whether the AI's pick still has to be started: the command `pick` chose, run before its flow's first line and again
     /// by that line's fix, cleared once the command worked.
     public var needsAICommand = false
-    // Step 4: his languages, and ElevenLabs' key when it is needed.
+    // Step 4: his languages, and OpenRouter readiness when cloud transcription is chosen.
     public var langs: Set<String> = []
     public var languageMode: LanguageMode?
     public var modeLanguages: Set<String> = []
     public internal(set) var voiceKeySet = false
     public var isStartingVoice = false
-    public var elevenKey = ""
-    public var elevenWhy: String?
     public var languageWhy: String?
     public internal(set) var languageReadFailure: HelperReadFailure?
     var languageReadID = 0
@@ -215,13 +213,13 @@ public final class Setup {
         return true
     }
 
-    /// What voice says of itself (`life voice status`): its ElevenLabs key is set when it says so.
+    /// What voice says of itself (`life voice status`): whether an OpenRouter key is configured.
     public func readVoiceKey() async {
         guard
             let status: VoiceStatus = await readAnswer(
                 ["voice", "status"], as: VoiceStatus.self, operation: .voiceStatus)
         else { return }
-        voiceKeySet = status.elevenLabsKey == true
+        voiceKeySet = status.openRouterKey == true
     }
 
     func readAnswer<T: Decodable>(_ args: [String], as type: T.Type, operation: Supervisor.Operation) async -> T? {

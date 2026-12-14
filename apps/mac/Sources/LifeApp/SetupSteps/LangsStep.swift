@@ -3,7 +3,7 @@ import LifeAppCore
 import LifeAppWire
 import SwiftUI
 
-/// Step 4, his languages: the pills, then — only when this Mac can't do it alone — what ElevenLabs takes and its key.
+/// Step 4, his languages: the pills, then — when cloud transcription is needed — the scope/destination disclosure and OpenRouter connection.
 struct LangsStep: View {
     @Bindable var setup: Setup
 
@@ -24,22 +24,22 @@ struct LangsStep: View {
                     }
                 }
             }
-            Part(at: 3) { eleven }
+            Part(at: 3) { transcription }
             if let why = setup.languageWhy {
                 Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
             }
         }
+        .task { await setup.readVoiceKey() }
         .task(id: [setup.mac.map { String($0.capable) } ?? ""] + setup.langs.sorted()) {
             await setup.readLanguageMode()
         }
     }
 
-    /// What hears his voice: this Mac alone (no ElevenLabs key needed), ElevenLabs for Thai (`speech`), or ElevenLabs
-    /// whole when this Mac can't hear speech itself or Other is ticked (`scribe`).
-    @ViewBuilder private var eleven: some View {
-        let elsewhere = setup.hearsElsewhere.joined(separator: ", ")
+    /// What hears his voice: this Mac alone (`local`), this Mac for the six local languages plus cloud transcription
+    /// for any other identified language (`hybrid`), or whole recordings in the cloud when this Mac can't transcribe locally (`mai`).
+    @ViewBuilder private var transcription: some View {
         let local = setup.languageMode == .local
-        let scribeAll = setup.languageMode == .scribe
+        let cloudAll = setup.languageMode == .mai
         Tile {
             if setup.languageReadFailure != nil {
                 Chip(words: "Try again") { Task { await setup.retryLanguages() } }
@@ -48,14 +48,18 @@ struct LangsStep: View {
             } else {
                 if local {
                     Sentence("All heard on this Mac.")
-                } else if !scribeAll {
+                } else if !cloudAll {
+                    let languages: String = setup.localLanguages.formatted(.list(type: .and))
                     Sentence(
-                        Text(elsewhere).font(Brand.sans(Brand.TextSize.body, Brand.Weight.bold))
-                            + Text(" is heard by ElevenLabs; the rest on this Mac."))
-                } else if setup.mac?.capable == true {
-                    Sentence("ElevenLabs hears your voice because Other languages are outside local speech.")
+                        Text(languages).font(Brand.sans(Brand.TextSize.body, Brand.Weight.bold))
+                            + Text(
+                                " stay on this Mac. Other detected languages use cloud transcription, even if you didn't select them."
+                            )
+                    )
                 } else {
-                    Sentence("ElevenLabs hears your voice for this Mac.")
+                    Sentence(
+                        "This Mac can't transcribe locally, so whole recordings use cloud transcription."
+                    )
                 }
                 if local {
                     if setup.isStartingVoice {
@@ -65,49 +69,31 @@ struct LangsStep: View {
                                 Brand.muted)
                         }
                     } else {
-                        Chip(words: "Skip — I don't have a pendant") { setup.advance() }
+                        Chip(words: "Skip, I don't have a pendant") { setup.advance() }
                     }
                 } else {
-                    LabeledValue(value: "$0.20 an hour heard") { Text("Paid to ElevenLabs") }
-                    elevenKey
+                    openRouterSection
                 }
                 PrivacyLine(
                     local
                         ? "Your pendant's words are heard on this Mac. Nothing leaves it."
-                        : !scribeAll
-                            ? "Only the parts in \(elsewhere) go to ElevenLabs, on your account. A few hours a month are free."
-                            : "Only your recordings go to ElevenLabs, on your account. A few hours a month are free.")
+                        : "Sent to Microsoft Azure via OpenRouter with zero retention required, billed by use. Vocabulary hints may include names."
+                )
             }
         }
     }
 
-    @ViewBuilder private var elevenKey: some View {
+    @ViewBuilder private var openRouterSection: some View {
         if setup.voiceKeySet {
-            FlowLinesView(flow: setup.elevenDone) {}
+            FlowLinesView(flow: setup.openRouterReady) {}
+            Chip(words: "Skip for now") { setup.advance() }
         } else if let flow = setup.flows["voice"] {
             FlowLinesView(flow: flow) { Task { await setup.runFlow("voice") } }
-            if flow.done {
-                OpenedInBrowser(page: Setup.elevenLabsKeys)
-                keyField
-            }
+            Chip(words: "Skip for now") { setup.advance() }
         } else {
             HStack(spacing: Brand.Spacing.row) {
-                Chip(words: "Set up ElevenLabs") { Task { await setup.setUpElevenLabs() } }
+                Chip(words: "Connect OpenRouter") { Task { await setup.connectOpenRouterForVoice() } }
                 Chip(words: "Skip for now") { setup.advance() }
-            }
-        }
-    }
-
-    /// The field the key goes in, and the chip that keeps it: their page makes it, he pastes it here.
-    private var keyField: some View {
-        VStack(alignment: .leading, spacing: Brand.Spacing.s) {
-            Field(label: "Paste your key here", text: $setup.elevenKey, secure: true)
-            HStack(spacing: Brand.Spacing.row) {
-                Chip(words: "Save") { Task { await setup.saveElevenLabsKey() } }
-                Chip(words: "Skip for now") { setup.advance() }
-                if let why = setup.elevenWhy {
-                    Text(why).font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.flag)
-                }
             }
         }
     }

@@ -39,23 +39,18 @@ export const macComputerOf = (
     machine_name?: string;
     physical_memory?: string;
   },
-  macosVersion: string,
+  isCapableHere: boolean,
   free: string
 ) => {
   const chip = machine.chip_type ?? "";
-  const capable = isCapable({
-    chip,
-    gigabytes: Number.parseInt(machine.physical_memory ?? "", 10),
-    macosMajor: Number.parseInt(macosVersion.trim(), 10),
-  });
   return {
-    capable,
+    capable: isCapableHere,
     line: computerLineOf({
       chip,
       free,
       memory: machine.physical_memory,
       name: machine.machine_name,
     }),
-    localLanguages: capable ? [...LOCAL_LANGUAGES] : [],
+    localLanguages: isCapableHere ? [...LOCAL_LANGUAGES] : [],
   };
 };

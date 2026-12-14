@@ -26,13 +26,13 @@ export function voiceNoteRoutes({
     createRoute({
       description:
         "A chat voice note's words (Ogg Opus, at most 10 minutes), heard like a recording's block: " +
-        "the speech service, and Scribe for the turns it routes as Thai by where the owner was at " +
-        "`at`; with no speech service set (Windows, or speaker recognition off) all of it goes to " +
-        "Scribe. `key` is the sha256 of the note's original file: a note sent to Scribe is sent once, " +
-        "and asked again its words come back (one heard before word times were kept is heard again, once). " +
-        "`words`: each word's times, what the phone lights as it plays. Nothing of the audio is kept. 503 when the speech service " +
-        "is busy or down or transcription is off, or the note needs Scribe while its credits are out or Scribe " +
-        "takes nothing now: send it again later.",
+        "the local speech service, and MAI through OpenRouter on Azure for identified nonlocal turns " +
+        "of at least one second in `hybrid` mode; whole recording to MAI only when explicitly set to " +
+        "`mai`. `key` is the sha256 of the note's original file: a note sent to MAI is sent once, " +
+        "and asked again its stored words come back (older untimed rows keep their text and prior " +
+        "billing without rebilling). `words`: each word's times, what the phone lights as it plays. " +
+        "Nothing of the audio is kept. 503 when the speech service is busy or unavailable, " +
+        "transcription is off, or MAI takes nothing now: send it again later.",
       method: "post",
       middleware: [shortOggLimit] as const,
       path: "/voice-notes/transcript",

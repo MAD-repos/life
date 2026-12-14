@@ -18,7 +18,7 @@ GET  /health  -> {ok: true}
 
 One worker thread runs the models behind bounded queues; a full queue answers 503 with Retry-After, and
 work not done in WAIT_SECONDS answers 504 (a failure the caller counts, so a block that is always slow
-ends at Scribe instead of coming back forever). A request with `X-Priority: interactive` (the owner
+never causes an automatic cloud upload). A request with `X-Priority: interactive` (the owner
 dictating, waiting at a field) has one waiting place of its own and goes before every other waiting
 request; work under way is never cut, and each priority keeps arrival order. Work whose caller stopped
 waiting (its wait over, or its connection closed) is dropped before it runs. Audio stays in memory for one request and is never written or logged.
@@ -284,7 +284,7 @@ def embed(models: Models, samples) -> list[float]:
     return (vector / norm).tolist()
 
 
-# The languages whose probabilities a turn carries: what the server's router reads (route-turns.ts).
+# The languages whose probabilities a turn carries: retained for compatibility. Routing uses the top code.
 SCORED = ("en", "fr", "th")
 
 

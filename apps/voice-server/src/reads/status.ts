@@ -1,6 +1,6 @@
 // How capture and processing are doing, for the owner's own sessions (`GET /status`): the archive's
 // invariants, the Pendant and phone as last reported, the Mac, the pipeline, the backup,
-// ElevenLabs, and the problems and chain steps of the last day; its cheap part alone for the Mac
+// transcription, and the problems and chain steps of the last day; its cheap part alone for the Mac
 // host's poll (`GET /status/live`). Spending stays on the phone's route.
 
 import { z } from "@hono/zod-openapi";
@@ -25,7 +25,6 @@ import {
   runningSummaries,
   switches,
 } from "../store/index";
-import type { JobWorker } from "../transcribe/index";
 import { summaryWait, summaryWaits } from "./conversation-state";
 import { latency } from "./latency";
 
@@ -34,16 +33,12 @@ interface Parts {
   mac: MacSocket;
   restic: Restic | null;
   rolling: Rolling;
-  worker: JobWorker;
 }
 
 // `GET /status/live`, which the Mac host polls every 30 s: only what is cheap to read. What the
 // phone last reported about itself and the Pendant, what the Mac says now, the pipeline, the
-// backups, the credits and the switches.
-export function liveStatus(
-  db: Db,
-  { excerpts, mac, restic, rolling, worker }: Parts
-) {
+// backups and the switches.
+export function liveStatus(db: Db, { excerpts, mac, restic, rolling }: Parts) {
   const beat = latestHeartbeat(db);
   return {
     backup: { ...backupStatus(db), restic: restic?.status() ?? null },
@@ -54,8 +49,8 @@ export function liveStatus(
     pipeline: pipeline(db, mac, rolling),
     // The owner's switches: off, transcription or AI work waits until it is turned back on.
     switches: switches(),
-    // ElevenLabs' credits as last read (every 5 min); used up, what needs Scribe waits queued.
-    transcription: { quota: worker.credits() },
+    // Historical quota field: null since provider credit polling was removed.
+    transcription: { quota: null },
   };
 }
 
@@ -103,7 +98,7 @@ export const BackupStatus = z
   })
   .openapi("BackupStatus");
 
-// Speaker recognition (apps/identity): whether it is set up (`speechServiceSet`), and how the service last
+// Speaker recognition (apps/identity): whether the sampler is enabled, and how the service last
 // answered (null: not since the server started). Off, voices are not named.
 export const IdentityStatus = z
   .object({
@@ -137,7 +132,7 @@ export const Pipeline = z
       failedLast24h: z.int(),
       fragments: z.object({ seconds: z.number() }),
       lastTranscriptAt: Instant.nullable(),
-      // forCredits: blocks the speech service heard, waiting for ElevenLabs credits (jobs.ts).
+      // forCredits: historical blocks waiting for credits until released under authorized cloud operation.
       waiting: z.object({
         blocks: z.int(),
         forCredits: z.int(),

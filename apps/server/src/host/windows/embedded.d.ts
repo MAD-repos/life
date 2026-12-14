@@ -54,6 +54,8 @@ declare module "*/setup-steps.js" {
   const path: string;
   export function createStepsUI(ctx: Record<string, unknown>): {
     ai: () => string;
+    computer: () => string;
+    langs: () => string;
     pair: () => string;
   };
   export function stepAnswerOf(
