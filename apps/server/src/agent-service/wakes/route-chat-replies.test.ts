@@ -274,7 +274,7 @@ const mockReturn = async (
 
 const queueReturn = async (s: Fixture): Promise<string> => {
   const id = "dec_123456789abc";
-  const eventId = `${id}.decision.sent_back`;
+  const eventId = "queued-return";
   await mockReturn(id, "msg:whatsapp|original", clock().toISOString(), []);
   queue(s.agentService.db, SENT_BACK, [
     { assignment: on(s.agentService, s.id).id, eventId, payload: { id } },
