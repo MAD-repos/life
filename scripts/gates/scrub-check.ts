@@ -35,10 +35,7 @@ const PRIVATE_KEY =
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/gu;
 const CREDENTIAL = new RegExp(CREDENTIAL_SOURCE, "g");
 // Made-up keys a test reads (never real ones). Only shrinks.
-const FAKE_CREDENTIALS = [
-  "apps/server/src/host/processes/voice.test.ts",
-  "apps/voice-server/src/mac/mac-llm.test.ts",
-];
+const FAKE_CREDENTIALS = ["apps/voice-server/src/mac/mac-llm.test.ts"];
 
 /** `text` with every credential-shaped string replaced. */
 export const maskCredentials = (text: string): string =>

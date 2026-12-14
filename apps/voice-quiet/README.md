@@ -63,7 +63,7 @@ it as "voice: summaries run while the Mac is on power".
 ## Install
 
 The helper ships in Life.app (`Contents/Helpers/voice-quiet`) and runs as Life's own launchd job
-(`apps/voice-server/src/host/processes/voice.ts`), which passes it `VOICE_URL`. To try one from a checkout:
+(`apps/server/src/host/processes/voice.ts`), which passes it `VOICE_URL` and `VOICE_CODEX_ROOT`. To try one from a checkout:
 
 ```sh
 swift build -c release
@@ -80,8 +80,9 @@ claude setup-token                                   # once a year
 ```
 
 Run it again when the log says `auth`. Until then, the server's model calls wait. There is no API fallback. For
-ChatGPT, install Codex CLI 0.162.1 or newer; Life uses its own copy, with a dedicated login and no API key
-(sign-in from Life's Settings).
+ChatGPT, enable Codex in Life's Settings; Life installs its managed copy under `VOICE_CODEX_ROOT`, and the helper
+independently verifies `active.json`, the binary's SHA-256 digest and OpenAI's Apple signature before every login or
+call, keeping its dedicated login and no API key.
 
 ## Check
 
@@ -103,10 +104,10 @@ welcome, event delivery, acknowledgement and sleep/wake without connecting to th
 
 QuietCore keeps its original FIFO `Helper.queue`; Core Audio, socket delegates, network events, timers and model completions all enter that queue. Splitting Audio and ModelRunner does not change their executor or event order. The exact unchecked list is:
 
-| File | Escape | Ownership |
-|---|---|---|
-| `Sources/QuietCore/Helper.swift` | one `@unchecked Sendable` | NSObject delegate; all mutable state belongs to Helper.queue |
-| `Sources/voice-quiet/StayAwake.swift` | one `nonisolated(unsafe)` | power assertion belongs to the main run loop |
+| File                                     | Escape                    | Ownership                                                           |
+| ---------------------------------------- | ------------------------- | ------------------------------------------------------------------- |
+| `Sources/QuietCore/Helper.swift`         | one `@unchecked Sendable` | NSObject delegate; all mutable state belongs to Helper.queue        |
+| `Sources/voice-quiet/StayAwake.swift`    | one `nonisolated(unsafe)` | power assertion belongs to the main run loop                        |
 | `Tests/QuietCoreTests/HelperTests.swift` | one `@unchecked Sendable` | TestSocket is driven by the test and the helper queue one at a time |
 
 The swift-toolchain gate rejects additional escapes or missing local reasons. The FIFO regression covers capture edges and the persisted/sent event sequence; existing transport tests cover late sleep completions after wake.

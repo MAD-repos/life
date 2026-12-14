@@ -179,11 +179,46 @@ extension CodexTrust {
         return .success(finalId)
     }
 
+    private static func verifyAndPublishTemp(
+        spec: TempCopySpec,
+        tmpSha256: String,
+        files: FileManager,
+        verifySignature: (String) -> SignatureResult
+    ) -> Result<StagedBinary, Rejection> {
+        let cacheKey: String = "\(spec.stagingRoot):\(tmpSha256)"
+        let finalDir: String = URL(filePath: spec.stagingRoot).appending(path: tmpSha256).path
+        let finalPath: String = URL(filePath: finalDir).appending(path: "codex").path
+        let cached: StagedBinary? = cache.withLock { state in state.publisher[cacheKey] }
+        if let cached, cached.stagedPath == finalPath,
+            let live: BinaryIdentity = identityOf(path: finalPath), live == cached.identity
+        {
+            return .success(StagedBinary(sourcePath: spec.realSource, stagedPath: finalPath, identity: live))
+        }
+        cache.withLock { state in state.publisher[cacheKey] = nil }
+        let sig: SignatureResult = verifySignature(spec.tmpPath)
+        guard sig.isValid else {
+            return .failure(Rejection(candidate: spec.realSource, code: .untrustedSignature, detail: sig.detail))
+        }
+        return publishVerifiedTemp(
+            realSource: spec.realSource,
+            tmpPath: spec.tmpPath,
+            tmpSha256: tmpSha256,
+            finalPath: finalPath,
+            files: files
+        ).map { finalId in
+            let staged: StagedBinary = .init(sourcePath: spec.realSource, stagedPath: finalPath, identity: finalId)
+            cache.withLock { state in state.publisher[cacheKey] = staged }
+            return staged
+        }
+    }
+
     /// Clones/copies `sourcePath` into a private 0700 staging directory (`0500` executable), verifies
-    /// format and Apple publisher signature ON THE STAGED FILE, and caches publisher trust by (sha256 + inode).
+    /// format, optional expected SHA-256 digest, and Apple publisher signature ON THE STAGED FILE, and caches
+    /// publisher trust by (sha256 + inode).
     public static func stageAndVerify(
         sourcePath: String,
         stagingRoot: String? = nil,
+        expectedSha256: String? = nil,
         arch: Architecture = .current,
         verifySignature: (String) -> SignatureResult = verifyAppleSignature,
         copyItem: ((String, String) throws -> Void)? = nil
@@ -195,14 +230,12 @@ extension CodexTrust {
         case let .success(path): realSource = path
         case let .failure(err): return .failure(err)
         }
-
         let tmpDir: String = URL(filePath: resolvedRoot)
             .appending(path: ".tmp-\(ProcessInfo.processInfo.processIdentifier)-\(UUID().uuidString)").path
         let tmpPath: String = URL(filePath: tmpDir).appending(path: "codex").path
         defer {
             do { try files.removeItem(atPath: tmpDir) } catch { /* Best-effort temp cleanup. */  }
         }
-
         let copySpec: TempCopySpec = .init(
             realSource: realSource, stagingRoot: resolvedRoot, tmpDir: tmpDir, tmpPath: tmpPath)
         if let err: Rejection = copyIntoPrivateTemp(spec: copySpec, files: files, copyItem: copyItem) {
@@ -212,33 +245,17 @@ extension CodexTrust {
         guard let tmpId: BinaryIdentity = identityOf(path: tmpPath) else {
             return .failure(Rejection(candidate: realSource, code: .stageFailed, detail: "failed hashing staged file"))
         }
-
-        let cacheKey: String = "\(resolvedRoot):\(tmpId.sha256)"
-        let finalDir: String = URL(filePath: resolvedRoot).appending(path: tmpId.sha256).path
-        let finalPath: String = URL(filePath: finalDir).appending(path: "codex").path
-        let cached: StagedBinary? = cache.withLock { state in state.publisher[cacheKey] }
-        if let cached, cached.stagedPath == finalPath,
-            let live: BinaryIdentity = identityOf(path: finalPath), live == cached.identity
-        {
-            return .success(StagedBinary(sourcePath: realSource, stagedPath: finalPath, identity: live))
+        if let expectedSha256, tmpId.sha256 != expectedSha256 {
+            return .failure(
+                Rejection(
+                    candidate: realSource,
+                    code: .digestMismatch,
+                    detail: "expected \(expectedSha256), got \(tmpId.sha256)"
+                )
+            )
         }
-        cache.withLock { state in state.publisher[cacheKey] = nil }
-
-        let sig: SignatureResult = verifySignature(tmpPath)
-        guard sig.isValid else {
-            return .failure(Rejection(candidate: realSource, code: .untrustedSignature, detail: sig.detail))
-        }
-        return publishVerifiedTemp(
-            realSource: realSource,
-            tmpPath: tmpPath,
-            tmpSha256: tmpId.sha256,
-            finalPath: finalPath,
-            files: files
-        ).map { finalId in
-            let staged: StagedBinary = .init(sourcePath: realSource, stagedPath: finalPath, identity: finalId)
-            cache.withLock { state in state.publisher[cacheKey] = staged }
-            return staged
-        }
+        return verifyAndPublishTemp(
+            spec: copySpec, tmpSha256: tmpId.sha256, files: files, verifySignature: verifySignature)
     }
 
     /// Computes a stable digest of the effective voice Codex request flags (effort + hardened feature set).

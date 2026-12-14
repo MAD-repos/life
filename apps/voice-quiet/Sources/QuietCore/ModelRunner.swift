@@ -21,7 +21,7 @@ extension Helper {
         model(
             request,
             signedIn: { Summaries.codexSignedIn },
-            codexMode: .bundledDefault,
+            codexMode: .managed(),
             resolveCodex: { model, effort, mode in
                 Summaries.resolveCodexForCall(model: model, effort: effort, mode: mode)
             },
