@@ -5,7 +5,7 @@ Updated: 2026-12-14
 Branch: t3/identify-test-gate-bottlenecks
 Thread: b2e5f531-8d71-42d5-8aa4-7d9b79e07c9f
 Worktree: t3-a30023b2-0444a409ef656363
-PRs: pending
+PRs: [#3168](https://github.com/eric-edouard/life/pull/3168)
 
 Keep parallel editing and review useful without letting simultaneous Life gates turn passing tests into slow-file failures. The owner requested planning and a Gemini build of the two local fixes. Hosted CI, changing thresholds and relaxing coverage are outside this change.
 
@@ -15,7 +15,7 @@ Keep parallel editing and review useful without letting simultaneous Life gates 
 - D02. After sibling steps pass, measure the candidate files one at a time within that protected run. Preserve the five slowest nonexempt files above eight seconds per report, the five-second failure rule, error propagation and cancellation. Timing is wall time and unrelated Mac activity can still affect it.
 - D03. Exercise real queue ordering with isolated scheduler state and deterministic barriers. Cover failure cleanup, nested commands and the boundary between ordinary pushes and landings. Keep the existing slot regression coverage for handoff and draining under the updated capacity policy. Prove rerun order and genuine failure handling. Run the production gate and independent strict review. Check which scheduler worktrees actually use after merge. Roll back through a reviewed revert if needed. Never remove live locks.
 
-- D04. Review identified a cached pass expiring in the light queue. Both branch and landing fixtures reproduced heavy work in light. Recheck the actual proof before starting a wave and acquire the required heavy slot on a miss. Both fixtures now pass.
+- D04. Review identified a cached pass expiring in the light queue. Both branch and landing fixtures reproduced heavy work in light. Recheck the proof before heavy work. On a miss, exit the light job and let the original launcher queue once for the required heavy slot. A separate quick job completed while both kinds of checks waited in isolated tests.
 
 ## Milestones
 

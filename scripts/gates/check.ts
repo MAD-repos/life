@@ -43,7 +43,7 @@ import {
   reusablePreflightOf,
   swiftSkipReason,
 } from "./check-trees";
-import { inHeavyLane } from "./heavy-lane";
+import { inHeavyLane, STALE_CHECK_PASS } from "./heavy-lane";
 import { installSpawnGuard, startStep } from "./run-step";
 import { prepareTestTimings } from "./slow-tests";
 import {
@@ -204,6 +204,7 @@ const runTmp = mkdtempSync(join(tmpdir(), "life-check-"));
 checkEnvironment.TMPDIR = `${runTmp}/`;
 checkEnvironment.LIFE_CHECK_RUN_TMP = runTmp;
 const abort = createAbortController(runTmp);
+const exitCheck = (code: number): never => process.exit(code);
 
 // Non-production diffs never queue in the heavy lane and never run the apps' checks, even on a landing push (`--full`
 // still runs everything): what they run is `check-scope.ts`'s `nonProductionStepsOf`.
@@ -268,7 +269,7 @@ if (!checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE) {
             process.stderr.write(res.stderr);
           }
           console.error(`✗ preflight ${name} failed: fix it before queueing.`);
-          process.exit(1);
+          exitCheck(1);
         }
         process.stderr.write(name === "biome" ? res.stderr : "");
         checked.push(name);
@@ -284,7 +285,7 @@ if (!checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE) {
 if (process.platform === "darwin" && !checkEnvironment.HEAVY_HELD) {
   // Keep landing coverage when an already-passed tree queues in light, even if it changes while waiting.
   checkEnvironment.LIFE_CHECK_LANDING = landing ? "1" : "";
-  await inHeavyLane(lane);
+  await inHeavyLane(lane, landing ? "land" : "");
 }
 
 const xcodebuild = phoneBuildCommand();
@@ -471,8 +472,7 @@ if (
   process.platform === "darwin" &&
   checkEnvironment.HEAVY_LANE === "light"
 ) {
-  Reflect.deleteProperty(checkEnvironment, "HEAVY_HELD");
-  await inHeavyLane(landing ? "land" : "");
+  exitCheck(STALE_CHECK_PASS);
 }
 if (scope && !passed) {
   console.log(
