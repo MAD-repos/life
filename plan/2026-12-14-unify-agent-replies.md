@@ -5,7 +5,7 @@ Updated: 2026-12-15
 Branch: t3/agent-reply-requests
 Thread: 1584d4fd-97d5-48f2-a9e1-a0431852a1ce
 Worktree: t3-9a5a3f56-4e4b30f4f013747a
-PRs: https://github.com/eric-edouard/life/pull/3186, https://github.com/eric-edouard/life/pull/3200
+PRs: https://github.com/eric-edouard/life/pull/3186, https://github.com/eric-edouard/life/pull/3200, https://github.com/eric-edouard/life/pull/3202
 
 Implementation authorized on 14 December after planning. The owner wants replies that account for the whole situation, visible alongside other requests on Home and easy to skip. Keep existing providers and data. The owner approved two prompt version changes on 14 December to clarify explicit approval and a third to clarify the literal holder value.
 
@@ -159,23 +159,26 @@ The original comparison used each provider response's `usage.cost` in USD and th
 
 ### Worker comparison
 
-Four synthetic conversations ran through `suggestionInputOf` and `askInChat` and through fresh, isolated `piRuntime` sessions. Both used DeepSeek V4.1 Flash on OpenRouter. Quick suggestions used medium effort and one call each. The background worker used its usual high effort, standing rules, `chat-reply.v1`, event and tool loop. It chose which records to read. A local fixture served synthetic reads and simulated preview, submission, notes and waits with a subset of the tool catalog. No real search, send, delivery gate, notification or phone time is included. These are model charges and wall times from invocation through return. They cannot predict the cost of another runtime or a warm session.
+Four synthetic conversations ran through `suggestionInputOf` and `askInChat` and through fresh, isolated `piRuntime` sessions. Both used DeepSeek V4.1 Flash on OpenRouter. Quick suggestions used medium effort and one call each. The background worker used its usual high effort, standing rules, `chat-reply.v1`, event and tool loop. It chose which records to read. A local fixture served synthetic reads and simulated preview, submission, notes and waits with a subset of the tool catalog. No real search, send, delivery gate, notification or phone time is included. The quick timer started after chat and style preparation. The worker timer included startup and tool discovery. These timings and model charges describe the isolated runs only. They cannot predict live response time or spending for the configured worker.
 
-| Case                            |     Quick USD |    Worker USD | Quick ms | Worker ms | Worker calls | Outcome                                                                                                                 |
-| ------------------------------- | ------------: | ------------: | -------: | --------: | -----------: | ----------------------------------------------------------------------------------------------------------------------- |
-| Repeat question in a group      | 0.00017796800 | 0.00111204912 |     2021 |      7953 |            4 | Quick supplied the shelf number. The worker mistook the earlier answer for a resolution of the new question.            |
-| Settled group discussion        | 0.00002555056 | 0.00037489704 |      765 |      7137 |            4 | Both stayed quiet. The worker checked the local message without searching elsewhere.                                    |
-| Meeting settled in another chat | 0.00007848624 | 0.00220386320 |     1789 |     24791 |            8 | Quick proposed confirming. The worker searched, distinguished two people and stayed quiet.                              |
-| Inconsistent invoice            | 0.00003054856 | 0.00218538824 |     1141 |     35322 |           13 | Quick offered to pay. The worker checked the sum, asked about the discrepancy and submitted to the fixture at 29780 ms. |
-| Total                           | 0.00031255336 | 0.00587619760 |     5716 |     75203 |           29 | One useful draft each, on different cases.                                                                              |
+Three of the four cases had a usable completed pair. The worker missed a useful answer in one of them. The earlier four-case total is withdrawn.
 
-The table pairs one completed turn per case. There were three additional trials. A narrower meeting lookup returned more precise matches but hit the fixture's 15-call limit after 22951 ms (at least $0.00119897512). An early invoice fixture accepted a missing outgoing flag and lacked the help pages ($0.00139975360, 26551 ms). With the pages and a stricter check, the worker recovered from that refusal and submitted at 25273 ms, then hit the limit recording its wait at 29540 ms (at least $0.00168842632). The final invoice trial capped reads separately so bookkeeping could finish. A fixture acknowledgment cannot establish that the live service would deliver the card.
+| Case                       |     Quick USD |    Worker USD | Quick ms | Worker ms | Worker calls | Outcome                                                                                                                 |
+| -------------------------- | ------------: | ------------: | -------: | --------: | -----------: | ----------------------------------------------------------------------------------------------------------------------- |
+| Repeat question in a group | 0.00017796800 | 0.00111204912 |     2021 |      7953 |            4 | Quick supplied the shelf number. The worker mistook the earlier answer for a resolution of the new question.            |
+| Settled group discussion   | 0.00002555056 | 0.00037489704 |      765 |      7137 |            4 | Both stayed quiet. The worker checked the local message without searching elsewhere.                                    |
+| Inconsistent invoice       | 0.00003054856 | 0.00218538824 |     1141 |     35322 |           13 | Quick offered to pay. The worker checked the sum, asked about the discrepancy and submitted to the fixture at 29780 ms. |
+| Three completed pairs      | 0.00023406712 | 0.00367233440 |     3927 |     50412 |           21 | One useful draft each, on different cases.                                                                              |
+
+**Unresolved meeting case.** Quick suggestions offered to confirm a meeting already settled elsewhere ($0.00007848624, 1789 ms). The first worker run ($0.00220386320, 24791 ms) stayed quiet, but the fixture returned the original chat even when the worker requested another person or network. Exclude that result. With more specific lookups the worker made 15 reads and reached the test limit after 22951 ms. Eight calls cost at least $0.00119897512. The turn never finished. There is no verified decision or final charge for this case.
+
+**Other invoice trials.** An early invoice fixture accepted a missing outgoing flag and lacked the help pages ($0.00139975360, 26551 ms). With the pages and a stricter check, the worker recovered from that refusal and submitted at 25273 ms, then hit the limit recording its wait at 29540 ms (at least $0.00168842632). The final invoice trial capped reads separately so bookkeeping could finish. A fixture acknowledgment cannot establish that the live service would deliver the card.
 
 Keep the pilot opt-in. Before widening, test repeated questions and unnecessary searches with representative tool responses and measure the actual selected worker through delivery. The arithmetic win alone does not justify the extra latency or the missed reply.
 
 ### Isolate phone test runners
 
-The phone runner used to shut down the stock phone to clone it on first use. It now reads only its device type and creates a clean, dedicated test phone. Both build and test target that phone by id. Refuse a busy runner or failed boot before taking responsibility for shutdown. The demo creates its own disposable phone. T3 sessions leave both names alone and claim an interactive phone through the host before installing. This does not change the host launcher or prevent other tools from ignoring the reservation.
+The phone runner used to shut down the stock phone to clone it on first use. It now reads only its device type and creates a clean, dedicated test phone. Both build and test target that phone by id. Refuse a busy runner or failed boot before taking responsibility for shutdown. The demo creates its own disposable phone. Life’s iOS instructions tell T3 sessions to leave both names alone and claim an interactive phone through the host before installing. Only uncontended claim and release were verified. The panel does not reserve a phone. An install can still run before a claim, and other tools can bypass the reservation. Preventing those conflicts across sessions remains open.
 
 ## Pilot outcome
 
