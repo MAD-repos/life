@@ -348,6 +348,8 @@ late with harm), or spoken asks above about one a day for a month.
   The active version is selected by `active.json`. No shell launcher, global installation or package script is needed.
   Life checks at most daily while installed and update checks are enabled. A failed candidate leaves the previous
   selection in place. A busy session defers activation. Removing Codex keeps sign-ins and session history.
+- On Mac, open Life → AI settings → Codex → Sign in for voice summaries to connect the separate ChatGPT
+  login for voice. Cancelling or retrying leaves the memory login alone.
 - Memory defaults to Sol. A model change requires an explicit selection. Life checks the signed-in list against the
   installed catalog, required reasoning levels, context length and tool isolation. The provider may still deny a request.
   Updating Codex never changes a model choice.

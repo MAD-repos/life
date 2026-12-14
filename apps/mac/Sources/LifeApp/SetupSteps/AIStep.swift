@@ -43,7 +43,7 @@ struct AIStep: View {
 
     /// The answers, dimmed and taking no tap while the flow starts the one already picked.
     private var cards: some View {
-        let running = setup.isAIRunning
+        let running = setup.isAIRunning || setup.isCodexBusy
         return VStack(spacing: Brand.Spacing.s) {
             ForEach(setup.catalog?.aiPicks ?? [], id: \.id) { card in
                 OptionCard(
@@ -99,6 +99,8 @@ struct AIStep: View {
                 Chip(words: "Remove Codex", small: true) { removeCodex() }
                 Chip(words: "Refresh models", small: true) { loadCodexModels() }
             }
+            PrivacyLine("Voice summaries use a separate ChatGPT sign-in.")
+            Chip(words: "Sign in for voice summaries", small: true) { signInForVoice() }
         }
     }
 
@@ -121,11 +123,13 @@ struct AIStep: View {
     private func loadCodexModels() { Task { await setup.loadCodexModels() } }
     private func selectCodexModel(_ model: String) { Task { await setup.selectCodexModel(model) } }
     private func updateCodex() { Task { await setup.updateCodex() } }
+    private func signInForVoice() { Task { await setup.signInForVoice() } }
     private func removeCodex() { Task { await setup.removeCodex() } }
     private func retryCodexAction() { Task { await setup.retryCodexAction() } }
 
     private func busyWords(for action: CodexAction) -> String {
         switch action {
+        case .signingInForVoice: "Waiting for ChatGPT sign-in…"
         case .updating: "Updating Codex…"
         case .removing: "Removing Codex…"
         case .loadingModels: "Loading available models…"

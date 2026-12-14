@@ -725,7 +725,8 @@ test("failures map to auth, limit, timeout or failed", () => {
     reason: "timeout",
   });
   // The Mac couldn't start it: signed out is auth, anything else failed.
-  const signIn = "sign in: Life → Settings → Voice";
+  const signIn =
+    "Open Life → AI settings → Codex → Sign in for voice summaries.";
   expect(macAnswer("codex", { signedOut: true, unrun: signIn })).toMatchObject({
     reason: "auth",
   });
@@ -735,6 +736,7 @@ test("failures map to auth, limit, timeout or failed", () => {
 });
 
 test("a failure's detail is one short line with no key", () => {
+  const fakeKeyParts = 3;
   const long = "x".repeat(500);
   const detail = (stdout: string, stderr = "") => {
     const answer = claude(stdout, stderr);
@@ -744,7 +746,7 @@ test("a failure's detail is one short line with no key", () => {
     detail(
       JSON.stringify({
         is_error: true,
-        result: `bad key sk-ant-oat01-SECRETSECRETSECRET used\n${long}`,
+        result: `bad key sk-ant-oat01-${"SECRET".repeat(fakeKeyParts)} used\n${long}`,
       })
     )
   ).toBe("bad key [redacted] used");
