@@ -12,7 +12,7 @@ import { hearFirst, hearRouted, textFrom } from "./hear-routed";
 import type { JobWorker } from "./jobs";
 import { transcribeComposer } from "./speech-service";
 
-// The owner waits at the field: a Scribe slot frees when any send ends, and dictation goes first.
+// The owner waits at the field: a MAI slot frees when any send ends, and dictation goes first.
 const SLOT_WAIT_MS = 60_000;
 // How long a hearing answers the same recording again: past the phone's own wait, in memory only.
 const ANSWER_KEPT_MS = 10 * 60_000;
@@ -100,6 +100,7 @@ export function fieldDictation({
       record(db, "dictation.heard", { route: "local", seconds, ...timings });
       return { text: said.text };
     }
+    const required = said.route === "mai" ? "mai" : "hybrid";
     const heard = await hearRouted(
       { config, db },
       bytes,
@@ -111,7 +112,7 @@ export function fieldDictation({
         send: (post) =>
           worker.paidSend(
             `dictation:${randomUUID()}`,
-            { priority: "interactive", signal, waitMs: SLOT_WAIT_MS },
+            { priority: "interactive", required, signal, waitMs: SLOT_WAIT_MS },
             () => null,
             post
           ),
@@ -130,7 +131,7 @@ export function fieldDictation({
     if (heard.kind !== "heard") {
       return { error: "identity_busy", message: heard.error };
     }
-    // A failed Scribe send, or a routed turn left without its words (answered nothing for it, or its
+    // A failed MAI send, or a routed turn left without its words (answered nothing for it, or its
     // audio could not be cut), is never filled in later: the owner says it again.
     return heard.error !== null || heard.unheard > 0
       ? {

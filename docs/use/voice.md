@@ -18,8 +18,9 @@ With voice on, Life also gets:
 
 ## In the app
 
-1. Open Life. Its setup asks which languages you speak; when ElevenLabs has to hear any of them, it asks for your
-   ElevenLabs key there. Its **Continue** starts voice and turns on **Pendant**, Life's name for the voice source.
+1. Open Life and pick your languages. English, French, German, Spanish, Italian and Portuguese work on your Mac.
+   If you choose cloud speech for other languages, Life uses OpenRouter and asks you to connect it if needed.
+   Continue to start voice and turn on **Pendant**.
    Life.app runs voice on this Mac from then on, even while Life is closed. To bring recordings
    from another Mac, use **Voice**, **Import recordings from an export…** in Life's menu.
 2. Setup's last step shows a QR code (later: **Pair an app…** in Life's menu). Scan it with your iPhone's

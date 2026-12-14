@@ -389,7 +389,7 @@ export function messagingToolsOf(
       },
       says: [
         "A voice note's words with their times.",
-        "A chat voice note's words (`message`) and each word's times (`words`: [start, end, length] in ms from the note's start and UTF-16 units of `text`, with the spacing before it), for lighting them as it plays. Heard by the voice server once; a note heard before times were kept is heard again once, by its transcription provider (ElevenLabs Scribe for Thai), off with the voice server's transcription switch. A note he deleted or cut words from, or not on this Mac: no words.",
+        "A chat voice note's words (`message`) and each word's times (`words`: [start, end, length] in ms from the note's start and UTF-16 units of `text`, with the spacing before it), for lighting them as it plays. Heard by the voice server once; a note heard before times were kept is heard again once, by its configured transcription provider (Microsoft MAI via OpenRouter on Azure with zero data retention when cloud transcription is turned on), off with the voice server's transcription switch. A note he deleted or cut words from, or not on this Mac: no words.",
       ],
       surfaces: ["connector"],
     }),

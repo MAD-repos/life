@@ -15,6 +15,27 @@ test("dictation-default-is-mac: mac-only-field-dictation ignores even an old ins
     expect(setSwitches(store.db, { ai: true }).after.transcriber).toBe("local");
     store.db.delete(processingSwitches).run();
     expect(loadSwitches(store.db)).not.toHaveProperty("dictationHeard");
+    expect(loadSwitches(store.db).transcriber).toBe("local");
+  } finally {
+    store.drop();
+  }
+});
+
+test("legacy speech or scribe switch rows read as local without rewriting the database", () => {
+  const store = testDb();
+  try {
+    setSwitches(store.db, { transcriber: "local" });
+    for (const legacy of ["scribe", "speech"]) {
+      store.db.$client.run(
+        `update processing_switches set transcriber = '${legacy}' where id = 1`
+      );
+      expect(loadSwitches(store.db).transcriber).toBe("local");
+      expect(
+        store.db.$client
+          .query("select transcriber from processing_switches where id = 1")
+          .get()
+      ).toEqual({ transcriber: legacy });
+    }
   } finally {
     store.drop();
   }

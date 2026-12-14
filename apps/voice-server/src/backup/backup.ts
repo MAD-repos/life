@@ -2,7 +2,7 @@
 // the archive survives losing the phone. Raw packs hold dictation to the Mac too, so they are
 // stored and never processed: they sit under `raw/`, the store verifies the digest without returning the bytes, and
 // nothing else in the server knows these keys (backup.test.ts checks). Only speech blocks with
-// quiet ranges removed (`blocks/`) go to ElevenLabs, `apps/identity` or a model. The
+// quiet ranges removed (`blocks/`) go to MAI via OpenRouter, `apps/identity` or a model. The
 // server's own archive is copied beside them once a day (`archive/`): the file on its disk is
 // otherwise the only copy. With restic set up, restic.ts snapshots it instead.
 

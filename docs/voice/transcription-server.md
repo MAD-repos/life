@@ -17,11 +17,10 @@ runs.
 - A job's audio is stored at `blocks/<sourceId>/<firstPage>-<sha>.ogg`, an older part's at `jobs/<sha>.ogg`. The **audio
   store** is a folder (`AUDIO_DIR`); the keys are relative paths under it. The server does not boot without it; only tests keep the audio
   in memory. If the store fails, nothing is kept and the answer is 503 `audio_store_unavailable`.
-- Every send to ElevenLabs reads the audio from the audio store, so a retry never needs the phone. Jobs older than the
+- Every send to MAI reads the audio from the audio store, so a retry never needs the phone. Jobs older than the
   audio store have no audio there until the phone backfills it
   (`PUT /jobs/{jobId}/audio`); nothing sends them again.
-- ElevenLabs keeps its own copy of the transcript under its retention policy (zero retention is enterprise-only). Its
-  retention period is not documented.
+- Cloud requests require Azure via OpenRouter with zero retention and data collection denied.
 
 ## What the server keeps
 
@@ -49,50 +48,15 @@ runs.
 
 ## The job worker
 
-- States: `queued` → `submitted` → `completed`, or `failed`. One worker in the server sends jobs (`jobs.ts`). A
-  stored fragment, the phone's timeline, a webhook, every state the Mac sends, the transcription switch turned on,
-  the 5-minute tick and the instant the next block may close start it; each run closes the blocks due first.
-- It sends queued jobs that have audio in the audio store and whose `next_attempt_at` has passed, oldest
-  first, at most 10 at ElevenLabs at once (a block takes one). A job
-  counts there from its POST (`request_sent_at`) until its answer, or 30 minutes once ElevenLabs gave it a transcription
-  id; one without an id, or that may have been billed, until it is settled. Sends still submitted from before 20 Nov 2026,
-  stamped at their claim, are marked maybe billed (migration `legacy_scribe_sends`, after `post_clock`, which moved their clock 10 minutes on): no POST clock says them lost. A Scribe job the old worker had queued again, still holding its provider ids, fails the same way, also one the old retry had cleared of its ids ("lost by the provider"), and is logged in the feed (migration `legacy_scribe_requeued`). Every Scribe send of
-  the server goes one way (`scribe-slots.ts` `send`): a job's, a block's routed turns, a chat voice note's, a field's dictation. Its audio is
-  read first and checked again (a quiet range that came meanwhile, the transcriber switched), then it takes a slot,
-  then the switch, the credits and the quiet ranges are checked again and its row records the POST, which goes; its
-  answer is stored before the slot is freed. A block at the speech service takes none until its turns leave for
-  Scribe, so dictation is never held behind local work; dictation waits ahead of every other send, a send under way is
-  never cut, and a slot freed (an answer stored, a job reconcile settled, dictation done) sends what is queued.
-- Nothing is sent while transcription is switched off or the credits are used up: jobs wait queued.
-- Not taken is not an attempt: a 429, a 401 or 403 (the key or the plan), a connection that never opened, or an audio
-  store that can't be reached. ElevenLabs can't have billed it; it goes back to `queued`, next attempt in a minute.
-- Taken but bought nothing (a failure webhook for this send, a job ElevenLabs answers 404 for 30 minutes after it was
-  sent): an attempt. `attempts + 1`, provider ids cleared, back to `queued` after 1, then 2 minutes; the third
-  attempt that fails fails the job, so a failure that repeats never loops. ElevenLabs bills only the transcripts it
-  makes: lost jobs are missing from its usage. A webhook names its send (`sentAt`, its POST, in its metadata), so a late
-  failure of an earlier send changes nothing, and a failure never reopens a job that is no longer submitted. One from
-  before 20 Nov 2026 names no POST: it counts only under the job's current request id, else reconcile settles the job.
-- A send that may have been billed (a 5xx, a timeout, a dropped connection, a 202 without a request id, a send cut off
-  by a restart) is never sent again: it stays `submitted`, marked `maybe_billed`, for its webhook. A failure webhook
-  fails it; unanswered for a day, it is `failed`. Without a webhook nothing answers it, so it fails after that day.
-- Every change of a submitted job names the send it read (`request_sent_at`, `onSend`): a reconcile or webhook that
-  read an older send (a reconcile still in flight when the webhook lands) changes nothing.
-- `failed` is for what never transcribes: a refusal of the audio (another 4xx), audio missing from the audio store, three
-  failed attempts, or a send that may have been billed and failed or was never answered. Its pages stay its own
-  (`GET …/blocks` lists them), so nothing buys them again; a transcript that still arrives completes it.
-- `invalid_audio` is the exception: unreadable audio stays unreadable. The job completes with an empty transcript
-  and 0 billable seconds, its error noting "kept as a gap".
-- A webhook without a readable transcript is kept on the job; the tick fetches the transcript by its id. A webhook
-  naming no job is recorded by its type and field names only.
-- The tick (every 5 minutes) reads the credits, fetches submitted jobs by their transcription id, then runs the
-  worker. `completed_at` is set when the transcript is stored.
-- Completing a job, whichever path brings the transcript (the send's answer, a webhook, the tick), is one function
-  (`complete`, `job-results.ts`, with the webhook and reconcile): its transcript and turns in one transaction, its source grouped again from the block's start
-  (`grouping.ts`), then what services.ts hangs on `onCompleted`: due chapters roll, the job's voices are cut and
-  recognized, the phone gets a silent push, and the conversations' states and waiting reasons move
-  (`conversation-state.ts`). The 5-minute sweeps only catch what a crash cut off. The credits the waiting reasons
-  read are the worker's (`creditsOut`, what stops sends while Scribe transcribes) and, with the speech service,
-  each conversation's blocks waiting for credits (`waitsForCredits`).
+The worker reads queued jobs oldest first and checks the transcription switch and quiet ranges again at dispatch.
+The local speech service supplies turns, language labels and words. See [Who transcribes](processing.md#who-transcribes)
+for the boundary between local and paid work. Interactive dictation has priority over waiting requests.
+
+Paid sends use one allocator (`mai-slots.ts`). A job records its attempt before the synchronous POST.
+The response is final. A rate limit or a refusal for missing credentials or credit can wait. A lost answer,
+timeout, interrupted paid send or invalid transcript may have cost money and cannot trigger automatic resubmission.
+Old submitted requests remain protected. A queued credit wait that was never sent can resume under the new
+authorization, with the usual preflight checks. No previous recording is reprocessed to switch providers.
 
 ## Never buying twice
 
@@ -109,27 +73,18 @@ runs.
   cutover left without pages is never bought again (`sources.handed_over_at`); the source's own jobs since its handover
   are judged by pages alone. Audio that starts before the Mac's first quiet range (`QUIET_RANGES_FROM`,
   2026-10-10 07:14 UTC) is covered too: no range hides the dictation it may hold.
-- Dictation never reaches ElevenLabs, checked twice on purpose. The cutter reads no fragment of a block that ends past
+- Dictation never reaches MAI, checked twice on purpose. The cutter reads no fragment of a block that ends past
   where the Mac vouches (`vouchedThrough` in `mac-socket.ts`), and withdraws a fragment a stored quiet range touches
   (the Mac's dictation, the phone's playback): its row and audio go, and the feed lists it as a removed job with its
   first page, so the phone sends those pages again without the range. The worker's `claim`, the one way to
-  ElevenLabs, checks the same again: a job past the Mac's mark waits queued, and a queued job a range touches (one
+  MAI, checks the same again: a job past the Mac's mark waits queued, and a queued job a range touches (one
   that came after its block closed) is withdrawn with its fragments. The first check costs one fragment, the second
   the whole job. Every state the Mac sends starts the worker.
 
-## ElevenLabs' credits
+## Vocabulary and pricing
 
-Once the plan's credits are used up, ElevenLabs still answers 202 to an upload but never transcribes it: every upload
-after that is lost. The server reads the credits every 5
-minutes (`/v1/user/subscription`). Used up, nothing is sent: jobs wait queued. The owner gets an email when less than
-20 % is left and when they run out, at most once per 12 hours each. `GET /status` shows them under
-`transcription.quota`.
-
-## Keyterms
-
-- No limits: every admitted job goes. The transcription switch and the credits still stop sends.
-- A block's keyterms are the owner's vocabulary (`PUT /vocabulary`, the whole list; the feed's `vocabulary` reads it), then every person's name
-  and aliases, at most 100.
+The selected excerpts and keyterms go to [MAI via OpenRouter](research/mai.md) in one request.
+The model detects languages and speakers. Life uses the returned usage seconds with no vocabulary surcharge.
 
 ## Latency
 
@@ -140,7 +95,7 @@ its words (`completed_at`). Beside it, the seconds from a chapter's end to its f
 ## The pipeline
 
 `GET /status/live` is the cheap part, for polling every 30 s (readers included): `pipeline`,
-`backup`, `mac`, `pendant`, `phoneHeartbeat`, `transcription.quota` and `switches`, a few small queries. `GET /status`
+`backup`, `mac`, `pendant`, `phoneHeartbeat`, `switches`, a few small queries. `GET /status`
 is the same, on demand, plus the scans of the last day (the archive's invariants, latency, chain steps, problems).
 `pipeline` holds:
 
@@ -156,9 +111,10 @@ is the same, on demand, plus the scans of the last day (the archive's invariants
 
 ## Spending
 
-The phone reads no route of it since PR 595; Life's model spending reads `GET /spending` (`docs/voice/voice-source.md`). The ledgers stay: `transcription_jobs.billable_seconds`
-(keyterms at their extra price; `maybe_billed` jobs count) and the token cost on each intelligence run, using the dated price table in
-`apps/server/src/core/prices.ts` (Scribe pricing is applied in `apps/voice-server/src/transcribe/scribe-pricing.ts`).
+Life reads `GET /spending`. The recorded job transcriber or voice note route determines which rate to use.
+A job belongs to the day of admission. MAI uses its send date for pricing even if it waited for credit.
+New paid jobs record `mai` or `speech-mai`. A voice note records `mai` or `mai-turns`. Older jobs and notes
+keep their original rates. Uncertain charges are incomplete. See `apps/server/src/core/prices.ts`.
 
 ## Running the server
 
@@ -172,19 +128,10 @@ connector is served (`bun life connect` puts it on the owner's tailnet, `--publi
   no Bun or checkout, and migrates its file at boot. `bun scripts/packaging/app.ts` puts it in the app.
 - One process writes the file: the server holds `<file>.lock` and a second one exits before it migrates.
 - Variables are `Env` in `apps/voice-server/src/services.ts`; `apps/voice-server/.env.example` lists them. Life.app's voice sets the
-  archive's paths, the token hashes, the keys, restic and the identity service; anything else (APNs, Resend,
-  the webhook) goes in `server.env` beside the archive, mode 0600.
+  archive's paths, the token hashes, the keys, restic and the identity service; anything else (APNs, Resend) goes in `server.env` beside the archive, mode 0600.
 - Mint the device token with `bun run --cwd apps/voice-server mint-token`; with `PUBLIC_BASE_URL` set it also prints the
   phone's pairing link. Life.app mints its own tokens and shows the link as a QR code.
 - For development, `bun run --cwd apps/voice-server dev` runs it from a checkout with a gitignored local .env file loaded by Bun.
-
-### The ElevenLabs webhook
-
-A server the internet can reach can take an ElevenLabs "Transcription completed" webhook at
-`<PUBLIC_BASE_URL>/webhooks/elevenlabs`, with its secret in `ELEVENLABS_WEBHOOK_SECRET` (and `ELEVENLABS_WEBHOOK_ID` to
-send results to that webhook only). A server on a tailnet leaves it unset: each send then waits for its transcript in
-the answer, and the webhook route refuses everything. A restart or sleep during that wait (seconds for a block) leaves
-the send maybe billed and its block never transcribed, so restart between sends.
 
 ### Speaker recognition
 

@@ -2,8 +2,7 @@
 // about 2√n clusters by k-means over a sample; each passage keeps its nearest centroid (`search_passages.cluster`), and
 // a query reads only the passages of its nearest clusters, which search.ts then scores exactly as before. Derived:
 // trained again from the stored embeddings when the model has none or its passage count doubled since. Training
-// runs between the server's other work: it gives the event loop a turn every CHUNK points, so HTTP, Scribe's
-// webhooks and the Mac socket never wait on it (the sweep is single-flight, so no passage lands meanwhile).
+// runs between the server's other work: it gives the event loop a turn every CHUNK points, so HTTP and the Mac socket never wait on it (the sweep is single-flight, so no passage lands meanwhile).
 
 import type { Database } from "bun:sqlite";
 import { clock } from "@life/server/src/core/clock";

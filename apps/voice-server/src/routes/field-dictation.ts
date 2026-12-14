@@ -22,16 +22,15 @@ const STATUS = {
 
 const FIELD_DESCRIPTION =
   "A field's dictation from the phone (Ogg Opus, at most 10 minutes): its words, heard ahead of " +
-  "all other work. Where a speech service is set it hears the dictation, and Scribe the turns it " +
-  "routes as Thai by where the owner is now; with no speech service set (Windows, or speaker " +
-  "recognition off) all of it goes to Scribe. The voice server keeps no audio and no words, only " +
-  "operational events (its length, route, billable seconds, turns left unheard and Scribe's " +
-  "outcome). ElevenLabs keeps what Scribe is sent (all of it, or the Thai turns, with vocabulary " +
-  "hints that can name people) under its ordinary retention; zero retention is enterprise-only. " +
-  "The words are whole or not given. 503 when the speech service is busy, or transcription is " +
-  "off, or the words need Scribe while its credits are out or no slot frees: nothing was billed. " +
-  "502 when Scribe failed or left any routed turn without words: the owner says it again. " +
-  "The device token only.";
+  "all other work. In `local` or `hybrid` mode the local speech service hears the dictation, and " +
+  "in `hybrid` mode MAI through OpenRouter on Azure hears identified nonlocal turns of at least " +
+  "one second; whole recordings go to MAI only when explicitly set to `mai`. The voice server " +
+  "keeps no audio and no words, only operational events (its length, route, billable seconds, " +
+  "turns left unheard and MAI's outcome). Requests to OpenRouter pin Microsoft MAI on Azure with " +
+  "zero data retention requested and data collection denied. The words are whole or not given. " +
+  "503 when the speech service is busy or unavailable, transcription is off, or MAI takes nothing " +
+  "now or no slot frees: nothing was billed. 502 when MAI failed or left any routed turn without " +
+  "words: the owner says it again. The device token only.";
 
 export function dictationRoutes({
   config,

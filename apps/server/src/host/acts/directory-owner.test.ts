@@ -1,14 +1,13 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse, stringify } from "yaml";
 import { OWNER_DATA_DIR } from "../../core/paths";
-import { setSettings, settings } from "../../core/settings";
+import { Settings, setSettings, settings } from "../../core/settings";
 import { loadTruth, TRUTH } from "../../memory/identity/read-truth";
 import { file, setupDirectoryRepo } from "../../test-data/directory-repo";
 import { voiceServer } from "../../test-data/store-fixtures";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
-import { automaticLanguageModeOf } from "../setup/computer";
 import { setupLanguages } from "../setup/setup-languages";
 import {
   changeDirectoryEntry,
@@ -117,7 +116,7 @@ test("an empty Goals section stays itself beside a later numbered list, and who 
   );
 });
 
-test("owner-languages-voice-sync: owner languages reconcile unpinned voice, respect a pin, and survive offline voice", async (): Promise<void> => {
+test("owner-languages-voice-sync: editing owner languages alone never grants cloud transcription or pushes cloud switches", async (): Promise<void> => {
   const before = file("people.yaml");
   const originalVoice = settings().voice;
   const server = voiceServer({ "/switches": () => ({}) });
@@ -127,23 +126,13 @@ test("owner-languages-voice-sync: owner languages reconcile unpinned voice, resp
       action: "edit",
       id: "me",
       kind: "person",
-      languages: ["en"],
+      languages: ["en", "th", "ja"],
       said,
     });
-    expect(server.seen.at(-1)?.body).toMatchObject({
-      transcriber: automaticLanguageModeOf(["en"]),
-    });
-    setSettings({ voice: { ...settings().voice, transcriber: "speech" } });
-    const calls = server.seen.length;
-    await changeDirectoryEntry({
-      action: "edit",
-      id: "me",
-      kind: "person",
-      languages: ["th"],
-      said,
-    });
-    expect(server.seen).toHaveLength(calls);
-    expect(settings().voice?.transcriber).toBe("speech");
+    expect(server.seen).toHaveLength(0);
+    expect(settings().voice?.transcriber).toBeUndefined();
+    expect(await reconcileVoiceSwitches(settings(), { tries: 1 })).toBe(true);
+    expect(server.seen.at(-1)?.body).toMatchObject({ transcriber: "local" });
     setSettings({
       voice: {
         ...settings().voice,
@@ -172,58 +161,113 @@ test("owner-languages-voice-sync: owner languages reconcile unpinned voice, resp
   }
 });
 
-test("setup-languages-directory: setup stores real codes, preserves pins and never puts Other into truth", async (): Promise<void> => {
-  const before = file("people.yaml");
-  const originalVoice = settings().voice;
-  const server = voiceServer({ "/switches": () => ({}) });
-  let starts = 0;
-  const startVoice = async (): Promise<number> => {
-    starts += 1;
-    expect(
-      (await loadTruth(OWNER_DATA_DIR)).people.find(
-        (person) => person.id === "me"
-      )?.languages
-    ).not.toContain("und");
-    return 0;
-  };
+const readOwnerTruthLanguages = async () =>
+  (await loadTruth(OWNER_DATA_DIR)).people.find((person) => person.id === "me")
+    ?.languages;
+
+async function withSetupVoiceFixture(
+  openRouterKey: string,
+  fn: (server: ReturnType<typeof voiceServer>) => Promise<void>
+): Promise<void> {
+  const [before, originalVoice, prevKey, server] = [
+    file("people.yaml"),
+    settings().voice,
+    Bun.env.OPENROUTER_API_KEY,
+    voiceServer({ "/switches": () => ({}) }),
+  ];
+  Bun.env.OPENROUTER_API_KEY = openRouterKey;
   try {
-    setSettings({ voice: { ...settings().voice, transcriber: "speech" } });
-    expect(await setupLanguages('["English", "Thai"]', startVoice)).toBe(0);
-    expect(
-      (await loadTruth(OWNER_DATA_DIR)).people.find(
-        (person) => person.id === "me"
-      )?.languages
-    ).toStrictEqual(["en", "th"]);
-    expect(settings().voice?.transcriber).toBe("speech");
-    expect(await setupLanguages('["English", "Other"]', startVoice)).toBe(0);
-    expect(
-      (await loadTruth(OWNER_DATA_DIR)).people.find(
-        (person) => person.id === "me"
-      )?.languages
-    ).toStrictEqual(["en"]);
-    expect(settings().voice?.transcriber).toBe("scribe");
-    const realLanguages = file("people.yaml");
-    expect(await setupLanguages('["Other"]', startVoice)).toBe(0);
-    expect(file("people.yaml")).toBe(realLanguages);
-    expect(await setupLanguages('["English"]', startVoice)).toBe(0);
-    expect(settings().voice?.transcriber).toBeUndefined();
-    expect(server.seen.at(-1)?.body).toMatchObject({
-      transcriber: automaticLanguageModeOf(["en"]),
-    });
-    await expect(
-      setupLanguages('["Made up language"]', startVoice)
-    ).rejects.toThrow("Unknown setup language");
-    await expect(setupLanguages("[]", startVoice)).rejects.toThrow();
-    expect(file("people.yaml")).toBe(realLanguages);
-    expect(starts).toBe(4);
+    await fn(server);
   } finally {
+    Bun.env.OPENROUTER_API_KEY = prevKey;
     server.close();
     setSettings({ voice: originalVoice ?? null });
     writeFileSync(join(TRUTH, "people.yaml"), before);
   }
+}
+
+describe("setup languages absent key", (): void => {
+  test("setup-languages-absent-key: cloud setup refuses without OpenRouter key while local-only works", async (): Promise<void> => {
+    await withSetupVoiceFixture("", async (server) => {
+      let starts = 0;
+      const startVoice = () => {
+        starts += 1;
+        return Promise.resolve(0);
+      };
+      await expect(
+        setupLanguages('["English", "Thai"]', startVoice, { capable: true })
+      ).rejects.toThrow("Connect OpenRouter");
+      await expect(
+        setupLanguages('["English"]', startVoice, {
+          capable: false,
+          windows: true,
+        })
+      ).rejects.toThrow("Connect OpenRouter");
+      expect([
+        settings().voice?.transcriber,
+        starts,
+        await setupLanguages('["English", "French"]', startVoice, {
+          capable: true,
+          windows: false,
+        }),
+        settings().voice?.transcriber,
+        server.seen.at(-1)?.body,
+      ]).toMatchObject([undefined, 0, 0, "local", { transcriber: "local" }]);
+    });
+  });
 });
 
-test("voice-unconfigured-preserves-mode: launches without owner languages send no automatic cloud transcriber", async (): Promise<void> => {
+describe("setup languages modes and rollback", (): void => {
+  test("setup-languages-directory: capable setup stores hybrid for non-local/Other without writing Other into truth", async (): Promise<void> => {
+    await withSetupVoiceFixture("sk-or-setup-test", async () => {
+      const startVoice = async (): Promise<number> => {
+        expect(await readOwnerTruthLanguages()).not.toContain("und");
+        return 0;
+      };
+      const mac = { capable: true, windows: false };
+      expect([
+        await setupLanguages('["English", "Thai"]', startVoice, mac),
+        await readOwnerTruthLanguages(),
+        settings().voice?.transcriber,
+        await setupLanguages('["English", "Other"]', startVoice, mac),
+        await readOwnerTruthLanguages(),
+        settings().voice?.transcriber,
+      ]).toStrictEqual([0, ["en", "th"], "hybrid", 0, ["en"], "hybrid"]);
+      const realLanguages = file("people.yaml");
+      expect([
+        await setupLanguages('["Other"]', startVoice, mac),
+        file("people.yaml"),
+        settings().voice?.transcriber,
+        await setupLanguages('["English"]', startVoice, mac),
+        settings().voice?.transcriber,
+      ]).toStrictEqual([0, realLanguages, "hybrid", 0, "local"]);
+    });
+  });
+
+  test("setup-languages-incapable-and-rollback: Windows stores mai, failed start reverts, invalid input refused", async (): Promise<void> => {
+    await withSetupVoiceFixture("sk-or-setup-test", async () => {
+      const ok = () => Promise.resolve(0);
+      expect([
+        await setupLanguages('["English", "Other"]', ok, {
+          capable: false,
+          windows: true,
+        }),
+        settings().voice?.transcriber,
+        await setupLanguages('["English"]', () => Promise.resolve(1), {
+          capable: true,
+          windows: false,
+        }),
+        settings().voice?.transcriber,
+      ]).toStrictEqual([0, "mai", 1, "mai"]);
+      await expect(setupLanguages('["Made up language"]', ok)).rejects.toThrow(
+        "Unknown setup language"
+      );
+      await expect(setupLanguages("[]", ok)).rejects.toThrow();
+    });
+  });
+});
+
+test("voice-unconfigured-preserves-mode: startup/reconcile with unset, legacy speech/scribe, languages, or incapable hybrid never enables cloud", async (): Promise<void> => {
   const before = file("people.yaml");
   const originalVoice = settings().voice;
   const server = voiceServer({ "/switches": () => ({}) });
@@ -233,16 +277,38 @@ test("voice-unconfigured-preserves-mode: launches without owner languages send n
     };
     for (const person of truth.people) {
       if (person.id === "me") {
-        person.languages = undefined;
+        person.languages = ["en", "th", "ja"];
       }
     }
     writeFileSync(join(TRUTH, "people.yaml"), stringify(truth));
     setSettings({ voice: { ...settings().voice, transcriber: undefined } });
     expect(await reconcileVoiceSwitches(settings(), { tries: 1 })).toBe(true);
-    expect(server.seen.at(-1)?.body).not.toHaveProperty("transcriber");
-    setSettings({ voice: { ...settings().voice, transcriber: "local" } });
-    expect(await reconcileVoiceSwitches(settings(), { tries: 1 })).toBe(true);
     expect(server.seen.at(-1)?.body).toMatchObject({ transcriber: "local" });
+    const legacySpeech = Settings.parse({
+      ...settings(),
+      voice: { ...settings().voice, transcriber: "speech" },
+    });
+    const legacyScribe = Settings.parse({
+      ...settings(),
+      voice: { ...settings().voice, transcriber: "scribe" },
+    });
+    expect([
+      legacySpeech.voice?.transcriber,
+      legacyScribe.voice?.transcriber,
+    ]).toStrictEqual([undefined, undefined]);
+    expect(await reconcileVoiceSwitches(legacySpeech, { tries: 1 })).toBe(true);
+    expect(server.seen.at(-1)?.body).toMatchObject({ transcriber: "local" });
+    expect(await reconcileVoiceSwitches(legacyScribe, { tries: 1 })).toBe(true);
+    expect(server.seen.at(-1)?.body).toMatchObject({ transcriber: "local" });
+    setSettings({ voice: { ...settings().voice, transcriber: "hybrid" } });
+    expect(
+      await reconcileVoiceSwitches(settings(), { capable: false, tries: 1 })
+    ).toBe(true);
+    expect(server.seen.at(-1)?.body).toMatchObject({ transcriber: "local" });
+    expect(
+      await reconcileVoiceSwitches(settings(), { capable: true, tries: 1 })
+    ).toBe(true);
+    expect(server.seen.at(-1)?.body).toMatchObject({ transcriber: "hybrid" });
   } finally {
     server.close();
     setSettings({ voice: originalVoice ?? null });

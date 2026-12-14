@@ -10,9 +10,10 @@ import {
 } from "../store/index";
 
 const UNSETTLED = ["queued", "submitted"] as const;
-/** A settled job's outcome: a whole Scribe job that completed was billed; a speech job's routed send, or a failed job, that may have been billed is apart. */
+/** A settled job's outcome: a completed whole-cloud job was billed; a routed send (`speech` or `speech-mai`), or a failed job, that may have been billed is apart. */
 const outcomeOf = (j: { maybeBilled: boolean; transcriber: string }) =>
-  j.maybeBilled && j.transcriber === "speech"
+  j.maybeBilled &&
+  (j.transcriber === "speech" || j.transcriber === "speech-mai")
     ? ("maybe_billed" as const)
     : ("billed" as const);
 const settledOutcomeOf = (j: {
@@ -68,6 +69,11 @@ export function spendingOf(db: Db, from: Date, to: Date) {
   return {
     jobs: jobs.map((j) => ({
       at: j.admittedAt.toISOString(),
+      // A credit wait can predate the MAI rate. Keep its admission day, but price it on the actual send.
+      sentAt:
+        j.transcriber === "mai" || j.transcriber === "speech-mai"
+          ? j.requestSentAt?.toISOString()
+          : undefined,
       billableSeconds: j.billableSeconds,
       outcome: settledOutcomeOf(j),
       seconds: j.seconds,

@@ -24,7 +24,7 @@ import type { AudioStore } from "./store/index";
 import { memoryAudioStore, reportError, switches } from "./store/index";
 import type { PageProcessor, VadWorker } from "./thin-phone/index";
 import { pageProcessor, vadWorker } from "./thin-phone/index";
-import type { JobWorker, ScribeTransport } from "./transcribe/index";
+import type { JobWorker, MaiTransport } from "./transcribe/index";
 import { jobWorker } from "./transcribe/index";
 import {
   ARCHIVE_COPY_WORKER_URL,
@@ -41,8 +41,8 @@ export function services(
     // Every job's audio: the audio store, which index.ts passes; in memory for tests.
     audio = memoryAudioStore(),
     mac = macSocket(db),
-    // The one sender of jobs to ElevenLabs, from the audio store; it first closes the phone's speech
-    // fragments into blocks (cutter.ts).
+    // The one sender of jobs to the local speech service or MAI, from the audio store; it first
+    // closes the phone's speech fragments into blocks (cutter.ts).
     worker = jobWorker(db, config, audio, mac),
     // Summaries run only on the Mac, on the owner's Max plan; never on a paid API.
     intelligence = macProvider(mac, () => !switches().ai),
@@ -91,9 +91,9 @@ export function services(
   } = {}
 ) {
   // Where each conversation stands and why it waits, from its jobs, words and summary, the
-  // switches, the credits and the Mac.
+  // switches and the Mac.
   const states: ConversationStates = conversationStates(db, {
-    creditsOut: worker.creditsOut,
+    creditsOut: () => false,
     macAble: () => mac.able(),
     macStuckSince: () => mac.stuckSince(),
   });
@@ -178,20 +178,13 @@ const Env = z.object({
   // sha256 hex of the owner's device token (`bun run mint-token`); the token itself is only in
   // the iPhone's Keychain.
   DEVICE_TOKEN_HASH: Hex64,
-  // Optional when a local speech service handles all languages; required for ElevenLabs Scribe / realtime dictation.
-  ELEVENLABS_API_KEY: z.string().min(1).optional(),
-  // How many jobs this server has at ElevenLabs at once (the plan runs 20; a 5-minute block takes
-  // one). The rest is headroom.
-  ELEVENLABS_WEBHOOK_ID: z.string().min(1).optional(),
-  // From the ElevenLabs webhook ("Transcription completed") at ${PUBLIC_BASE_URL}/webhooks/elevenlabs;
-  // ELEVENLABS_WEBHOOK_ID sends results to that webhook only. Without this secret, no webhook:
-  // each send waits for its transcript in the answer, for a host the internet can't reach. A
-  // restart during that wait leaves the send maybe billed and its block untranscribed.
-  ELEVENLABS_WEBHOOK_SECRET: z.string().min(1).optional(),
   // The speaker embedding service (apps/identity), with the same IDENTITY_SECRET as that service.
   // Recognition is unavailable without it.
   IDENTITY_SECRET: z.string().min(16).optional(),
   IDENTITY_URL: z.url().optional(),
+  // Explicit cloud speech grant passed by the host beside OPENROUTER_API_KEY; acts as a hard ceiling
+  // that must match the DB transcriber switch (`hybrid` or `mai`). Absent or mismatched: no cloud sends.
+  LIFE_CLOUD_SPEECH_SCOPE: z.enum(["hybrid", "mai"]).optional(),
   // Life's own token (minted by `host/voice.ts`, or `bun run mint-token life`): opens only the
   // reads and writes Life needs (`LIFE` in app.ts), never phone upload/backup/heartbeat routes.
   LIFE_TOKEN_HASH: Hex64.optional(),
@@ -203,6 +196,8 @@ const Env = z.object({
   MAC_TOKEN_HASH: Hex64.optional(),
   // The voice map, its clips and naming answers only.
   MAP_TOKEN_HASH: Hex64.optional(),
+  // Optional when local speech handles all languages; required for explicit `hybrid` or `mai` cloud transcription.
+  OPENROUTER_API_KEY: z.string().min(1).optional(),
   PORT: z.coerce.number().int().default(3000),
   PUBLIC_BASE_URL: z.url(),
   // Where an install without the app's own APNs key posts its pushes (apns.ts pushRelayPusher): the relay holds
@@ -217,7 +212,7 @@ const Env = z.object({
 });
 
 export type Config = z.infer<typeof Env> & {
-  scribe: ScribeTransport;
+  mai: MaiTransport;
   pushRelayUrl: string;
 };
 
@@ -225,6 +220,6 @@ export const loadConfig = (
   env: Record<string, string | undefined>
 ): Config => ({
   ...Env.parse(env),
+  mai: { baseUrl: "https://openrouter.ai/api/v1", slots: 10 },
   pushRelayUrl: "https://life-push.fly.dev/push",
-  scribe: { baseUrl: "https://api.elevenlabs.io", slots: 10 },
 });

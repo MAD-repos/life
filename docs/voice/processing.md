@@ -67,7 +67,7 @@ when the network returns. A run cut short loses nothing: the next resumes. Captu
    the audio of old jobs. It is not a step of the run: it goes in its own lane beside the runs, so new speech never
    waits behind an item (`docs/voice/sync.md`, `docs/voice/formats.md`).
 
-What never reaches ElevenLabs:
+What never reaches MAI:
 
 - **Dictation to the Mac.** The Mac's quiet ranges, read from the feed's rows in the cache, are cut out of fragments.
   Which apps count is the server's list (`apps/voice-server/src/mac/quiet-dictation.ts`): Mac bundle ids, with their helper processes, and Windows
@@ -75,7 +75,7 @@ What never reaches ElevenLabs:
   matching too much only holds audio back, matching too little sends dictation to be processed.
   The phone doesn't wait for the Mac, so a dictation it hasn't reported yet can be in a fragment. The server joins no
   fragment until the Mac vouches for its block's end (its watermark, `docs/voice/sync.md`), and its job worker is still the
-  gate to ElevenLabs (`jobs.ts` `claim`). A fragment a range touches is withdrawn unread, its audio leaves the audio store,
+  gate to MAI (`jobs.ts` `claim`). A fragment a range touches is withdrawn unread, its audio leaves the audio store,
   and the feed says it went (`removed`, kind `job`, the fragment's id); the phone moves its cursor back and sends those
   pages again with the range cut out. Every word from the Mac (and every range its events close) starts the worker, so a
   block held for the Mac goes as soon as it vouches. It shows `macAway` while a refused event blocks it. The raw packs and the fragments waiting for
@@ -101,8 +101,7 @@ Details of each step are in [`docs/voice/transcription-server.md`](transcription
    fragments are joined into one job, `queued`. A block that fails three times (`block.failed`) is withdrawn too. The
    worker's `claim` checks the Mac and the quiet ranges again before it sends: a range that came after the block
    closed withdraws the whole job.
-2. **The worker sends it** to ElevenLabs from the audio store, with retries, and stores the transcript when the send's answer,
-   the webhook or the 5-minute tick brings it.
+2. **The worker transcribes it** from the audio store. It saves the returned words and speaker turns.
 3. **Turns.** Each transcript becomes turns in capture time (`turns`), through the job's time map. A conversation's
    words are the turns that start inside its range; dictation and media are hidden in one place (`keptWords`).
 4. **Grouping** for the source runs over the block's range, forward-only (`docs/voice/timeline.md`). Conversations change
@@ -135,7 +134,7 @@ whose battery died keeps the push going until the phone's app restarts. The phon
 ### Waiting reasons
 
 A conversation that isn't finished says why in the feed (`waiting.reason`, `since`), and the app says it as a
-sentence. While a job over it isn't completed, the reason is `transcriptionOff` or `creditsOut`. Otherwise, `macAway` while a refused event blocks the Mac's
+sentence. While a job over it isn't completed, the reason is `transcriptionOff`. Otherwise, `macAway` while a refused event blocks the Mac's
 watermark (`docs/voice/sync.md`), `phoneQuiet`
 when heard-through is more than 10 minutes behind and before the conversation's end while the Pendant records (audio of
 it the phone hasn't sent), and, with AI on, for a conversation with words that is still open or due (The voices read,
@@ -146,8 +145,8 @@ below), `macAway` (its summary waits for the Mac).
 Two switches, Life's settings `transcription` and `voice.ai`, changed only through Life's settings gate (his
 Settings screen, Ask Life, or `bun life settings set transcription false --said "<his words>"` on the Mac):
 
-- **Transcription** covers audio to ElevenLabs and voices to `apps/voice-identity`. Off, blocks still go up and wait on the
-  server (`waiting.reason` `transcriptionOff`). Jobs already with ElevenLabs still finish and come back.
+- **Transcription** covers audio to MAI and voices to `apps/voice-identity`. Off, blocks still go up and wait on the
+  server (`waiting.reason` `transcriptionOff`). Jobs already with MAI still finish and come back.
 - **AI** covers the voices read on the Mac (`pipeline.ai`, the switch's name `ai`), and is off by default. Off, no read is
   made or waited for: nothing is due, and turned back on, the next drain looks at every conversation once. Search's embeddings run on the Mac's embedder, under neither switch.
 
@@ -160,57 +159,26 @@ a switch, but it is set the same way.
 
 ### Who transcribes
 
-The same row holds `transcriber`, who transcribes the next blocks (`PUT /switches {"transcriber": …}`; the status
-and the feed show it with the switches):
+The `transcriber` switch applies to pendant blocks, chat voice notes and phone fields explicitly set to use the host.
+The local composer has its own stricter rule below.
 
-- `scribe` (the default): each block goes to ElevenLabs Scribe whole, as above.
-- `speech`: each block goes to the speech service (`apps/voice-identity`, `POST /transcribe`), which answers Nemotron 3's
-  speaker turns, VoxLingua107's scores per turn and Parakeet Ultra's words (`route-turns.ts`). Only Thai goes to
-  Scribe (the owner's rule, 24 Oct 2026). Turns never overlap: whoever is speaking keeps the
-  floor, and someone who starts meanwhile gets the words only once the first stops. Each turn of a second or more gets a chance of being Thai, from VoxLingua's
-  scores, whether Parakeet wrote anything in it, its length and how Thai the rest of the block sounds. It is routed
-  when that chance clears the bar of the zone the owner was in when the block was recorded (`ownerZoneAt`): lower
-  where Thai is spoken. A block mostly routed goes to Scribe whole, as a `scribe` job (why: `docs/voice/decisions.md`).
-  The routed turns are cut from the block's own Ogg Opus (packets moved, a
-  quarter second around each) and sent to Scribe once, without a webhook; their words come back into the turns'
-  seconds with the service's speakers. The transcript has Scribe's shape, so turns, conversations, speakers, the
-  feed and Life read it the same. Why these models: `docs/voice/research/transcription-bench.md`. The historical bench records the router's numbers.
-- `local`: each block goes to the speech service too, and nothing is routed to Scribe: every language it hears is within
-  the service's set. Its jobs are `speech` jobs; repeated failures or unreadable audio fail locally and never fall back
-  to Scribe.
+- `local` keeps every recording on the Mac. Parakeet Ultra stays loaded.
+- `hybrid` first runs the speech service locally. Nemotron supplies the speaker turns and VoxLingua107 the top
+  language on each turn of at least one second. English, French, German, Spanish, Italian and Portuguese stay
+  on Parakeet, as do unidentified and shorter turns. For other languages the worker sends only complete Ogg Opus
+  packets inside the selected turns, without padding or location rules. It maps the timed words back to the original
+  recording and keeps the local speaker labels.
+- `mai` authorizes whole recordings for cloud transcription. Missing local speech never activates this mode.
 
-A job keeps the transcriber it was sent with (`transcription_jobs.transcriber`). The service busy, the block is
-queued again (not an attempt); down, failing or past its 120 s wait (504), it is an attempt, and in `speech` mode the third goes to Scribe whole, its attempts going on (three sends in all), so nothing
-loops. Its routed turns, or the whole block, wait for a Scribe slot (`scribe-slots.ts`) for what is left of its 10 minutes since its
-claim, its audio's read included, less a minute, so reconcile never takes a live wait for a restart; no slot in time, the block is
-queued again, not an attempt. At the slot the switch, the credits and the quiet ranges are checked again, and the POST
-restarts the block's clock (`request_sent_at`). One cut off by a restart goes again after 10 minutes, unless its routed turns had left for Scribe: those may
-be billed, so it fails, holding its slot until then. Its `billableSeconds` are Scribe's price of the seconds it heard. Without `IDENTITY_URL` set,
-`speech` still sends to Scribe, and so does Life's `voice.speakers` setting off, which leaves it unset. ElevenLabs credits used up, Scribe's jobs wait queued, but the speech service
-still hears every block: one with only English and French completes; one that needs Scribe waits for the credits,
-queued and never due, until a read of them finds them back, and is then heard again (on the Mac, free) before its
-Thai turns go. The blocks waiting when the rule became Thai only were made due once by a migration (24 Oct 2026), so they
-were heard again under it. The waiting reason `creditsOut` follows: every busy conversation while Scribe transcribes; with the speech
-service, a conversation with a block waiting for credits (`waitsForCredits`). The status counts them
-(`waiting.forCredits`) and Life's menu shows them. Dictation never reaches either: the worker's gate runs first.
+Only an explicit cloud choice permits sending audio and vocabulary to Microsoft MAI Transcribe 2.5 via OpenRouter.
+An existing key or language list alone grants no permission. See [the worker](transcription-server.md#the-job-worker)
+for failures and paid send recovery.
 
 ### Chat voice notes
 
-Life sends a chat voice note's audio (Ogg Opus, at most 10 minutes and 16 MB) to `POST /voice-notes/transcript`, with
-the instant it was sent and its original file's sha256. It is heard like a block, by the same steps: the speech
-service, then `routeTurns` by the zone the owner was in at that instant, and Scribe for the routed turns
-(`hearFirst` and `hearRouted`, `hear-routed.ts`, which the worker's blocks use too); a note mostly Thai is cut whole into
-one excerpt rather than sent as a job. With no speech service set (Windows; a Mac with speaker recognition off) there is
-nothing to route: `hearFirst` makes the whole note one turn, route `scribe`, and Scribe hears all of it. The answer is
-its words, nothing is stored of the audio, and no job, conversation or
-turn comes of it. Before the Scribe send the note's key is claimed in `voice_note_hearings` with the speech service's
-words (`localText`; empty with no speech service): done,
-it answers its words again; a send under way (5 minutes) answers 503; a claim older than that (a lost answer, a
-restart) answers those words and is never sent again; Scribe taking nothing now (`later`) drops the claim. The
-switch off, the speech service busy or down, the credits used up for a note that needs Scribe, or no Scribe slot free
-at once (Life waits 180 s, mostly for the speech service): 503, nothing claimed, and Life asks again later. A note whose
-Scribe send failed otherwise keeps the speech service's words (none with no speech service), never sent again. The note keeps
-its slot until its words are stored or its claim dropped; Life hanging up stops it at the speech service and before Scribe. Its token is Life's corrections token.
+`POST /voice-notes/transcript` returns text and timed words. The voice server never stores the audio.
+A claim keyed by the file hash in `voice_note_hearings` prevents duplicate paid sends. Notes heard before
+word timing was available retain their original text and charge. An interrupted send is never bought again.
 
 ### A field's dictation
 
@@ -225,21 +193,9 @@ available for retry. The server caches the answer separately from other fields f
 Other fields send one file after stop
 (Ogg Opus, at most 10 minutes and 16 MB) to
 `POST /dictation/transcript`, device token only. It is heard like a voice note (`hearFirst`, then `hearRouted`),
-kept on the Mac in local mode with the speech service, otherwise routed by language mode and location. It has priority: the speech service's interactive place
-(`X-Priority: interactive`) and Scribe's (`interactive`, waiting up to 60 s for a slot). With no speech service set
-(Windows; a Mac with speaker recognition off) there is nothing to route: `hearFirst` makes the whole dictation one
-turn, route `scribe`, and Scribe hears all of it. the voice server keeps no audio and no
-words, only operational events (`dictation.heard`: its length, route, billable seconds, turns left unheard and, when heard on the Mac alone, `speechMs` and `totalMs`, where its wait went;
-`elevenlabs.done` or `.failed`); the answer is `no-store`. Words come back only whole:
-any routed turn Scribe had to hear (one the router judged, or one whose speech-service words the merge drops) left
-without Scribe's words (Scribe failed, answered nothing for it, or its audio could not be cut), or any failed Scribe
-send, answers 502, and the owner says it again; busy, off or out of credits answers 503 with nothing billed. A lost answer is
-never asked of Scribe again: the phone shows "Not written. Please say it again." An answer lost on the way (the phone
-stopped waiting, `Dictation.answerWithin`, or the connection dropped: a stalled Mac) keeps its recording: "Your Mac did
-not answer." with Try again, and the route answers the same bytes from its first hearing for ten minutes (in memory,
-by their hash), so nothing is heard or billed twice. ElevenLabs keeps what Scribe is sent
-(the Thai turns, or all of it when mostly Thai, with vocabulary hints that can name people) under its policy (zero
-retention, `enable_logging=false`, is for enterprise accounts only, so it is not asked).
+with priority at the speech service and the cloud slot allocator. The server stores no audio. The same cloud
+permission and language boundary apply. A missing required turn fails dictation. The phone can replay a cached
+answer after a dropped connection without a second charge.
 
 ### No limits
 
@@ -361,7 +317,7 @@ waiting, not failed, when the Mac is away. Owner titles are never replaced.
 **One rule, one kind of run** (`rolling.ts`, `intelligence.ts`, `voices-call.ts`). Every read is a roll. A live
 conversation grouped on the server, of talk, is **due** when its words differ from what its last finished roll read
 (`conversations.turns_fp`: its turn keys, and whether it was open), or when its latest run waits. However late its words
-came (held audio, credits out, the phone offline), it is read once they are there, and it shows `macAway` while the Mac is
+came (held audio, the phone offline), it is read once they are there, and it shows `macAway` while the Mac is
 gone. With AI on, due conversations roll after each grouping, when the Mac wakes, and every 5 minutes while it is there,
 three at a time, newest first. A drain looks only at the conversations the change log touched since the last one and
 those left due, never at the whole archive. At most one roll per conversation runs; a request during a roll makes one
@@ -402,7 +358,7 @@ more after it. Each due-conversation read accepts at most 50 candidates and retu
 
 ### Silent push
 
-When ElevenLabs' webhook completes a job, a summary run ends, transcription is switched back on, or the phone holds
+When the worker completes a job, a summary run ends, transcription is switched back on, or the phone holds
 audio it could send while the Pendant records (see Latency), the server sends the app a silent push
 (`content-available`, priority 5, `"voice": "processing"`) to its alert push token. The app runs the driver at once,
 in the foreground or woken in the background. iOS may hold or drop such pushes, and never delivers them after a

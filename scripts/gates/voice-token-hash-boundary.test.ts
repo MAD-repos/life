@@ -20,7 +20,7 @@ test("voice-token-hash-boundary: the voice server authenticates the host's devic
     backups: false,
     build: "fixture",
     extra: {},
-    hasTunnel: false,
+    capable: true,
     publicUrl: "http://localhost:1",
     secrets: { deviceToken: token },
     speakers: false,

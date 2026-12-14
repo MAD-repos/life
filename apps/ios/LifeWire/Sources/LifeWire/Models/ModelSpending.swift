@@ -30,7 +30,7 @@ public enum SpendProvider: String, UnknownTolerant, Sendable {
         case .elevenlabs, .speech: kind == .voice
         case .claude, .codex: false
         case .unknown: true
-        default: kind == .night || kind == .daytime || (self == .openrouter && kind == .agents)
+        default: kind == .night || kind == .daytime || (self == .openrouter && (kind == .agents || kind == .voice))
         }
     }
 

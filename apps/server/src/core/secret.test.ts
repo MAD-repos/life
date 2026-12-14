@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import {
   loadSignInKeys,
+  readOpenRouterKey,
   readSignInKeys,
   SECRETS,
   same,
@@ -55,6 +56,17 @@ test("a sign-in's key is merged into its file and loaded over the environment's 
     loadSignInKeys();
     expect(process.env.OPENROUTER_API_KEY).toBe("sk-or-one");
     expect(process.env.OTHER_KEY).toBe("sk-or-two");
+    expect(
+      readOpenRouterKey(
+        { OPENROUTER_API_KEY: " sk-or-signin " },
+        { OPENROUTER_API_KEY: "sk-or-env" }
+      )
+    ).toBe("sk-or-signin");
+    expect(readOpenRouterKey({}, { OPENROUTER_API_KEY: " sk-or-env " })).toBe(
+      "sk-or-env"
+    );
+    expect(readOpenRouterKey({}, { OPENROUTER_API_KEY: "  " })).toBeUndefined();
+    expect(readOpenRouterKey({}, {})).toBeUndefined();
   } finally {
     if (before === undefined) {
       rmSync(path, { force: true });

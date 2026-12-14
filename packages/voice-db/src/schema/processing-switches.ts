@@ -2,17 +2,19 @@ import { clock } from "@life/server/src/core/clock";
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { boolean, instant } from "./columns";
 
-// Who transcribes a block: ElevenLabs Scribe whole, or the speech service with Scribe for the turns
-// it routes (route-turns.ts). The owner's switch picks it; a job keeps the one it was sent with.
-export const transcribers = ["scribe", "speech"] as const;
-// The language mode, the owner's `transcriber` switch: `scribe`, `speech`, or `local` (the speech
-// service alone, nothing routed to Scribe: every language heard is within its set).
-export const transcriberChoices = [...transcribers, "local"] as const;
+// Who transcribed a block: historical `scribe` or `speech`, local `speech`, routed `speech-mai`,
+// or whole-recording `mai`. A job keeps the identifier it was dispatched with.
+export const transcribers = ["scribe", "speech", "mai", "speech-mai"] as const;
+// The explicit language mode, the owner's `transcriber` switch: `local` (speech service alone),
+// `hybrid` (six local languages locally, identified nonlocal turns >= 1 s to MAI), or `mai`
+// (whole recording to MAI on explicit choice only). Legacy `speech`/`scribe` rows grant nothing.
+export const transcriberChoices = ["local", "hybrid", "mai"] as const;
 export const macEngines = ["claude", "codex"] as const;
 export type MacEngine = (typeof macEngines)[number];
 
-// The owner's switches, one row (switches.ts). Transcription: audio to ElevenLabs and voices to
-// apps/identity. AI: summaries on the Mac. Off, that work waits. No row: `switches.ts` DEFAULTS.
+// The owner's switches, one row (switches.ts). Transcription: local speech, optional MAI cloud
+// transcription, and voices to apps/identity. AI: summaries on the Mac. Off, that work waits.
+// No row: `switches.ts` DEFAULTS.
 export const processingSwitches = sqliteTable("processing_switches", {
   ai: boolean("ai").notNull(),
   // Retained for existing databases. No longer read as a processing choice.
@@ -26,7 +28,7 @@ export const processingSwitches = sqliteTable("processing_switches", {
   openAppAfterMinutes: integer("open_app_after_minutes").notNull(),
   transcriber: text("transcriber", { enum: transcriberChoices })
     .notNull()
-    .default("scribe"),
+    .default("local"),
   transcription: boolean("transcription").notNull(),
   updatedAt: instant("updated_at").notNull().$defaultFn(clock),
 });

@@ -4,9 +4,9 @@
       "label": "AI sign-in",
       "caption": "Lets Life build your memory and answer you"
     },
-    "elevenlabs": {
-      "label": "ElevenLabs key",
-      "caption": "Hears your voice when your Mac can't"
+    "transcription": {
+      "label": "Cloud transcription",
+      "caption": "Connects OpenRouter for languages your Mac can't hear locally"
     },
     "google": {
       "label": "Google sign-in",

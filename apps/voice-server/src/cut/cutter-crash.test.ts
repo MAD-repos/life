@@ -4,7 +4,7 @@ import { sources, speechFragments, transcriptionJobs } from "@voice/db/schema";
 import { memoryAudioStore } from "../store/audio-store";
 import { sourcePages } from "../store/jobs";
 import { testDb } from "../test-support/testing";
-import { priceAdmission } from "../transcribe/scribe-pricing";
+import { priceAdmission } from "../transcribe/mai-pricing";
 import { cut, storeFragment } from "./cutter";
 
 test("voice-paid-work-maybe-billed-refused: crashes after object puts preserve pages and clean unowned audio", async () => {

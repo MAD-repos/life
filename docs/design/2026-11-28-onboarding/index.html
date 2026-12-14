@@ -170,7 +170,7 @@ var STEPS=[
  {id:'computer',label:'Your computer',bundle:'M',draw:function(){var capable=!win()&&!S.intel;
    return '<div class="mark">L</div><h2 class="q">Welcome to Life</h2><p class="lead">Life keeps your memory on this '+here()+'. Nothing of yours goes anywhere you don’t choose.</p>'+
    '<div class="tile"><div class="kv"><span>This '+here()+'</span><b>'+(win()?'Lenovo ThinkPad · 16 GB · 410 GB free':S.intel?'MacBook Pro · Intel i7 · 16 GB · 180 GB free':'MacBook Air · M2 · 16 GB · 212 GB free')+'</b></div>'+
-   '<div class="say">'+(capable?'It can hear your voice itself.':'Your voice will be heard by ElevenLabs: this '+here()+' can’t do it itself yet.')+'</div></div>'+
+   '<div class="say">'+(capable?'It can hear your voice itself.':'This '+here()+' needs cloud speech to transcribe recordings.')+'</div></div>'+
    /* anonymous diagnostics, ticked by default (his ask of 28 Nov; what may leave is scoped in issue #1599) */
    '<button type="button" class="irow" role="checkbox" data-diag aria-checked="'+S.diag+'"><span class="tk"></span><span class="tx"><b>Send anonymous reports to Life’s developer</b>'+
    '<span class="priv">When something breaks: which step, what kind of error, your app version. Never your words, names, messages or files. Turn it off any time.</span></span></button>';},
@@ -180,7 +180,7 @@ var STEPS=[
    '<div class="field"><label for="n">Name</label><input id="n" value="Sam Rivera"></div><div class="field"><label for="e">Email</label><input id="e" value="sam.rivera@example.com"></div>'+
    '<div class="priv">Your name stays on this '+here()+'. The email is where your phone’s invite goes.</div>';},go:'That’s me'},
  {id:'ai',label:'The AI',bundle:'M',skip:function(){return S.reinstall&&'the AI is already set';},draw:drawAI,go:function(){return done('ai')?'Continue':null;}},
- {id:'langs',label:'Your languages',bundle:'M',draw:drawLangs,go:function(){return done('voice')?'Continue':null;}},
+ {id:'langs',label:'Your languages',bundle:'M',draw:drawLangs,go:function(){return !needsCloudSpeech()||done('voice')?'Continue':null;}},
  {id:'sources',label:'What Life reads',bundle:'M',draw:drawSources,go:sourcesGo},
  {id:'far',label:'How far back',bundle:'H',draw:drawFar,go:function(){return {months:'Read 3 months',year:'Read the last year',all:'Read everything'}[S.far];}},
  {id:'backup',label:'Backups',bundle:'M',skip:function(){return S.reinstall&&'a backup is already set';},draw:drawBackup,go:function(){return S.shown?'I saved it':'Back up here';}},
@@ -227,21 +227,16 @@ function aiFlow(a){var l=[];
       fail:{why:'No credits yet: the payment didn’t go through.',fix:'Open the payment again'}});
     l.push({t:'A first word with DeepSeek',wait:'Asking…'});}
   return l;}
-/* --- languages: local when it can, ElevenLabs for the rest. Life runs ElevenLabs' own sign-up, which makes the key
-   itself (their onboarding makes an account and a key): nothing to copy. --- */
-function needsEleven(){return win()||S.intel||Object.keys(S.langs).some(function(l){return S.langs[l]&&LOCAL.indexOf(l)<0;});}
-function voiceFlow(){return [{t:'Sign in to ElevenLabs, or make an account',wait:'Waiting for you…',page:'elevenlabs.io/app/settings/api-keys',
-    fail:{why:'The page closed before you signed in.',fix:'Try again'}},{t:'Life makes your key, on your account',wait:'Making it…'},{t:'A first sentence, heard',wait:'Listening…'}];}
-function drawLangs(){var off=Object.keys(S.langs).filter(function(l){return S.langs[l]&&(win()||LOCAL.indexOf(l)<0);});
+function needsCloudSpeech(){return win()||S.intel||Object.keys(S.langs).some(function(l){return S.langs[l]&&LOCAL.indexOf(l)<0;});}
+function voiceFlow(){return S.ai==='claude' ? aiFlow('openrouter').slice(0,1) : [{t:'Use your OpenRouter account for speech',wait:'Checking…'}];}
+function drawLangs(){
   var h='<h2 class="q">Which languages are spoken around you?</h2><p class="lead">So Life hears your day right. Tick every one, even the occasional.</p><div class="vals">'+
-    LANGS.map(function(l){return '<button type="button" class="val" data-lang="'+l+'" aria-pressed="'+!!S.langs[l]+'">'+l+'</button>';}).join('')+'<button type="button" class="val other">Other…</button></div>';
-  /* the answer sets voice's language mode; voice's server starts only with an ElevenLabs key, so the key is asked even
-     when this Mac hears everything */
-  var all=win()||S.intel,local=!needsEleven();
-  return h+'<div class="tile"><div class="say">'+(local?'All heard on this Mac.':all?'ElevenLabs hears your voice for this '+here()+'.':'<b>'+off.join(', ')+'</b> is heard by ElevenLabs; the rest on this Mac.')+'</div>'+
-    (local?'':'<div class="kv"><span>For a pendant worn all day</span><b>'+(all?'about $22':'about $6')+' a month, paid to ElevenLabs</b></div>')+
-    (S.flows.voice?flowSteps('voice'):'<button type="button" class="chip" style="align-self:flex-start" data-eleven>Set up ElevenLabs</button>')+
-    '<div class="priv">'+(local?'Your pendant’s words are heard on this Mac. Voice still starts with an ElevenLabs key.':'Only '+(all?'your recordings':'the parts in '+off.join(', '))+' go to ElevenLabs, on your account. A few hours a month are free.')+'</div></div>';}
+    LANGS.map(function(l){return '<button type="button" class="val" data-lang="'+l+'" aria-pressed="'+!!S.langs[l]+'">'+l+'</button>';}).join('')+'<button type="button" class="val other" data-lang="Other" aria-pressed="'+!!S.langs.Other+'">Other…</button></div>';
+  var all=win()||S.intel,local=!needsCloudSpeech();
+  if(local)return h+'<div class="tile"><div class="say">All heard on this Mac.</div></div>';
+  return h+'<div class="tile"><div class="say">'+(all?'Life sends complete recordings':'Life sends the parts it identifies outside the six local languages')+' and vocabulary to Microsoft Azure via OpenRouter for transcription. It costs $0.10 per hour of audio sent.</div>'+
+    (S.flows.voice?flowSteps('voice'):'<button type="button" class="chip" style="align-self:flex-start" data-cloud-speech>Allow cloud speech</button>')+
+    '<div class="priv">Life requires zero data retention.</div></div>';}
 /* --- what Life reads. On a Mac, one grant (Full Disk Access) opens most of it, so it is asked once, drawn as macOS
    draws it; sign-ins and a folder follow. Messaging apps are the phone's (bridges sign in there). --- */
 /* a broken integration's line: its fail, or the one grant it is still waiting on */
@@ -352,8 +347,8 @@ function wire(){var b=document.getElementById('box');
   each('[data-ai]',function(e){S.ai=e.dataset.ai;startFlow('ai',aiFlow(S.ai));});
   each('[data-retry]',function(e){var f=S.flows[e.dataset.retry];f.failed=false;f.steps[f.at].seen=false;stepFlow(e.dataset.retry);});
   each('[data-diag]',function(){S.diag=!S.diag;render();});
-  each('[data-eleven]',function(){startFlow('voice',voiceFlow());});
-  each('[data-lang]',function(e){S.langs[e.dataset.lang]=!S.langs[e.dataset.lang];render();});
+  each('[data-cloud-speech]',function(){startFlow('voice',voiceFlow());});
+  each('[data-lang]',function(e){S.langs[e.dataset.lang]=!S.langs[e.dataset.lang];delete S.flows.voice;render();});
   each('[data-src]',function(e){var x=integration(e.dataset.src);if(x.state!=='off')return;S.picked[x.id]=!on(x.id);render();});
   each('[data-fix]',function(e){fix(integration(e.dataset.fix));});
   each('[data-imp]',function(e){var x=integration(e.dataset.imp);x.state='waiting_on_user';render();later(function(){x.state='connecting';render();settle(x,1200);},2400);});

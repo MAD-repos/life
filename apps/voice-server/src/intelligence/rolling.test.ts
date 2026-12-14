@@ -32,7 +32,7 @@ import {
   rangeOf,
   testDb,
 } from "../test-support/testing";
-import { PARSER_VERSION } from "../transcribe/elevenlabs";
+import { PARSER_VERSION } from "../transcribe/mai";
 import { rebuildTurns } from "../transcribe/turns";
 import { rollingVoices } from "./rolling";
 import { PROMPT_VERSION } from "./voices-call";

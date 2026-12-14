@@ -9,7 +9,11 @@ const { db, drop } = testDb();
 afterAll(drop);
 
 const AT = new Date("2026-11-20T10:00:00.000Z");
-const job = (state: "completed" | "failed" | "queued", maybeBilled = false) =>
+const job = (
+  state: "completed" | "failed" | "queued",
+  maybeBilled = false,
+  transcriber: "scribe" | "speech" | "mai" | "speech-mai" = "scribe"
+) =>
   db
     .insert(transcriptionJobs)
     .values({
@@ -21,14 +25,17 @@ const job = (state: "completed" | "failed" | "queued", maybeBilled = false) =>
       settings: { keyterms: [], languageCode: null, numSpeakers: null },
       settingsHash: randomUUID(),
       state,
+      transcriber,
     })
     .run();
 
-test("a span's spending: settled jobs billed, a failed send that may have billed apart, unsettled jobs and runs only counted, a failed one that billed nothing left out; notes by their answer; settled Mac runs", () => {
-  job("completed");
-  job("failed", true);
-  job("queued");
-  job("failed");
+test("a span's spending: settled jobs keep exact transcribers (historical and MAI), maybe_billed apart, unsettled counted, notes keep exact routes", () => {
+  job("completed", false, "scribe");
+  job("completed", false, "mai");
+  job("completed", true, "speech-mai");
+  job("failed", true, "scribe");
+  job("queued", false, "speech");
+  job("failed", false, "mai");
   db.insert(voiceNoteHearings)
     .values([
       {
@@ -38,6 +45,22 @@ test("a span's spending: settled jobs billed, a failed send that may have billed
         localText: "",
         route: "whole",
         seconds: 10,
+      },
+      {
+        billableSeconds: 4,
+        doneAt: AT,
+        key: "a2",
+        localText: "",
+        route: "mai-turns",
+        seconds: 30,
+      },
+      {
+        billableSeconds: 15,
+        doneAt: AT,
+        key: "a3",
+        localText: "",
+        route: "mai",
+        seconds: 15,
       },
       // Its answer lost: done, with no seconds.
       { doneAt: AT, key: "b", localText: "" },
@@ -105,9 +128,11 @@ test("a span's spending: settled jobs billed, a failed send that may have billed
     new Date("2026-11-20T00:00:00.000Z"),
     new Date("2026-11-21T00:00:00.000Z")
   );
-  expect(s.jobs.map((j) => j.outcome).toSorted()).toEqual([
-    "billed",
-    "maybe_billed",
+  expect(s.jobs.map((j) => [j.transcriber, j.outcome]).toSorted()).toEqual([
+    ["mai", "billed"],
+    ["scribe", "billed"],
+    ["scribe", "maybe_billed"],
+    ["speech-mai", "maybe_billed"],
   ]);
   // The queued job and the running run.
   expect(s.unsettled).toBe(2);
@@ -118,6 +143,13 @@ test("a span's spending: settled jobs billed, a failed send that may have billed
   });
   expect(s.voiceNotes).toEqual([
     { at: AT.toISOString(), billableSeconds: 12, route: "whole", seconds: 10 },
+    {
+      at: AT.toISOString(),
+      billableSeconds: 4,
+      route: "mai-turns",
+      seconds: 30,
+    },
+    { at: AT.toISOString(), billableSeconds: 15, route: "mai", seconds: 15 },
     { at: AT.toISOString(), billableSeconds: null, route: null, seconds: null },
   ]);
   expect(s.modelRuns).toEqual([

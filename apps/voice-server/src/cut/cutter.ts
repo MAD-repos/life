@@ -3,7 +3,7 @@
 // capture order, close into blocks on the server's own clock (`blockFrom`); a closed block passes
 // the Mac's gate, the quiet ranges and what is bought already, is joined into one Ogg (audio.ts
 // `joinOggOpus`) and admitted as one job (`admit`), the only way a job is made. The job
-// worker's `claim` stays the one way to ElevenLabs and checks the Mac and the quiet ranges again: a
+// worker's `claim` stays the one way to MAI and checks the Mac and the quiet ranges again: a
 // range that comes late withdraws one fragment here, the whole job there. A page is in one
 // fragment, and in one job that isn't failed. A fragment is open while it has audio, in a job
 // once it has a job, and covered (its pages held, nothing sent) with neither. The rules the worker

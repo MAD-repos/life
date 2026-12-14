@@ -9,7 +9,6 @@ import {
   aiIntegration,
   aiPicks,
   creditsDone,
-  ELEVEN_KEYS,
   enterPair,
   FAR,
   hasEnabledSources,
@@ -80,10 +79,11 @@ function go(by) {
   S.explicitStep = "";
   sessionStorage.removeItem("explicitStep");
   sessionStorage.setItem("step", S.current);
-  if (S.current === "pair") {
+  if (S.current === "langs") {
+    readVoiceKey().then(draw);
+  } else if (S.current === "pair") {
     enterPair();
-  }
-  if (S.current === "backup") {
+  } else if (S.current === "backup") {
     readFolders();
   }
   draw();
@@ -151,7 +151,7 @@ function wire() {
   const body = document.getElementById("body");
   /** @type {NodeListOf<HTMLElement>} */
   const all = body.querySelectorAll(
-    "[data-add-google],[data-ai],[data-bk],[data-code],[data-copy],[data-eleven],[data-far],[data-lang],[data-retry],[data-save],[data-save-origin],[data-skip],[data-src]"
+    "[data-add-google],[data-ai],[data-bk],[data-code],[data-copy],[data-far],[data-lang],[data-retry],[data-save-origin],[data-skip],[data-src],[data-voice-openrouter]"
   );
   for (const el of all) {
     el.onclick = () => tap(el);
@@ -198,13 +198,6 @@ function wire() {
     };
   }
   /** @type {HTMLInputElement} */
-  const eleven = body.querySelector("#eleven");
-  if (eleven) {
-    eleven.oninput = () => {
-      S.elevenKey = eleven.value;
-    };
-  }
-  /** @type {HTMLInputElement} */
   const origin = body.querySelector("#origin");
   if (origin) {
     origin.oninput = () => {
@@ -225,7 +218,7 @@ function tap(el) {
     showCode();
   } else if (el.dataset.copy !== undefined) {
     navigator.clipboard.writeText(S.backupKey ?? "");
-  } else if (el.dataset.eleven !== undefined) {
+  } else if (el.dataset.voiceOpenrouter !== undefined) {
     startVoiceFlow();
   } else if (el.dataset.far) {
     S.far = el.dataset.far;
@@ -241,8 +234,6 @@ function tap(el) {
     draw();
   } else if (el.dataset.retry) {
     runFlow(el.dataset.retry);
-  } else if (el.dataset.save !== undefined) {
-    saveElevenKey();
   } else if (el.dataset.saveOrigin !== undefined) {
     saveOrigin();
   } else if (el.dataset.skip !== undefined) {
@@ -584,20 +575,25 @@ function pickAi(choice) {
   };
   runFlow("ai");
 }
-/** "Set up ElevenLabs": their API keys page in his browser, then the field where he pastes his key. */
+/** "Connect OpenRouter": runs Life's existing OpenRouter sign-in/key flow (`sign-in openrouter`), even on Claude/Codex. */
 function startVoiceFlow() {
   S.flows.voice = {
     at: 0,
     done: false,
     lines: [
       {
-        run: () => {
-          openPage(ELEVEN_KEYS);
-          return true;
+        fix: "Try again",
+        run: async () => {
+          const signedIn = await command(["sign-in", "openrouter"]);
+          if (signedIn.code !== 0) {
+            return false;
+          }
+          await readVoiceKey();
+          return S.voiceKeySet;
         },
-        t: "Sign in to ElevenLabs, or make an account",
-        wait: "Waiting for you…",
-        why: "The page closed before you signed in.",
+        t: "Sign in to OpenRouter, or make an account",
+        wait: "Waiting for you to allow Life…",
+        why: "You didn't allow Life on OpenRouter.",
       },
     ],
     running: false,
@@ -605,30 +601,19 @@ function startVoiceFlow() {
   };
   runFlow("voice");
 }
-/** The Save chip under the key field: voice keeps the key (`voice key elevenLabsKey`, on stdin, never an argument). */
-async function saveElevenKey() {
-  const saved = await command(["voice", "key", "elevenLabsKey"], S.elevenKey);
-  if (saved.code !== 0) {
-    S.elevenWhy = saved.error || "That key didn't work.";
-    draw();
-    return;
-  }
-  S.elevenWhy = "";
-  S.elevenKey = "";
-  await readVoiceKey();
-  draw();
-}
-/** What voice says of itself (`life voice status`): its ElevenLabs key is set when it says so. */
+/** What voice says of itself (`life voice status`): whether an OpenRouter key is configured and ready to reuse. */
 async function readVoiceKey() {
   const out = await command(["voice", "status"]);
-  S.voiceKeySet = json(out.out)?.elevenLabsKey === true;
+  S.voiceKeySet = json(out.out)?.openRouterKey === true;
   if (S.voiceKeySet) {
     S.flows.voiceDone = {
-      at: 2,
+      at: 1,
       done: true,
       lines: [
-        { t: "Sign in to ElevenLabs, or make an account", wait: "" },
-        { t: "Paste your key here", wait: "" },
+        {
+          t: "OpenRouter key ready (reusing your existing OpenRouter key)",
+          wait: "",
+        },
       ],
       running: false,
       why: "",

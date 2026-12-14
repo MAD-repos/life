@@ -207,9 +207,9 @@ export interface CutSpan {
   from: number;
 }
 
-// The packets of an Ogg Opus file that start inside `ranges` (seconds of its audio, sorted, apart),
+// The packets of an Ogg Opus file wholly inside `ranges` (seconds of its audio, sorted, apart),
 // moved into one Ogg Opus file as joinOggOpus does: no decoding, so no loss, to the packet (20 ms).
-// Null when it isn't Ogg Opus or no packet starts in a range.
+// Null when it isn't Ogg Opus or no packet fits inside a range.
 export function cutOggOpus(bytes: Uint8Array, ranges: [number, number][]) {
   const file = readOggOpus(bytes);
   if (!file) {
@@ -224,7 +224,11 @@ export function cutOggOpus(bytes: Uint8Array, ranges: [number, number][]) {
   let open = -1;
   for (const packet of file.audio) {
     const at = seconds(decoded);
-    const range = ranges.findIndex(([start, end]) => start <= at && at < end);
+    // A packet straddling either boundary may contain speech that must stay local.
+    const until = seconds(decoded + packetSamples(packet));
+    const range = ranges.findIndex(
+      ([start, end]) => start <= at && until <= end
+    );
     if (range >= 0) {
       if (range !== open) {
         spans.push({ at: seconds(out), from: at });

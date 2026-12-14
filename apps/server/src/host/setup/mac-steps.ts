@@ -7,12 +7,12 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { notifyArgs } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { refuseOutwardInCopy } from "../../core/replay";
+import { readOpenRouterKey } from "../../core/secret";
 import type { Settings } from "../../core/settings";
 import { isBackupOn, settings } from "../../core/settings";
 import type { AccessStatuses } from "../../memory/asks/access";
 import { readAccessStatuses } from "../../memory/asks/access";
 import { NETWORKS } from "../../sources/shared/networks";
-import { readVoiceSecrets } from "../../sources/voice-server/voice-server-call";
 import type {
   MacStep,
   MacStepStatus,
@@ -28,7 +28,6 @@ import type { IntegrationState } from "../integrations/integration-health";
 import { isWorkingOrConnecting } from "../integrations/integration-health";
 import { integrationsNow } from "../integrations/integrations";
 import { hostPlatform } from "../platform/host-platform";
-import { hasElevenLabsKeyOf } from "../processes/voice";
 import { readAccessNow } from "./mac-access";
 
 // The Mac steps on this computer (`wire/settings/mac-step-catalog.ts`): each one's status, read live, and `openMacSetupStep`, the one way
@@ -62,12 +61,12 @@ export const macStepStatusOf = (
   return state === "broken" ? "broken" : "needed";
 };
 
-const hasVoiceKey = (): boolean => {
-  try {
-    return hasElevenLabsKeyOf(readVoiceSecrets());
-  } catch {
-    return false;
+/** Cloud transcription step: done on capable local-only installs, else when an OpenRouter key is configured. */
+const transcriptionStepStatus = (current: Settings): MacStepStatus => {
+  if (current.voice?.transcriber === "local" && hostPlatform.isCapableHere()) {
+    return "done";
   }
+  return readOpenRouterKey() === undefined ? "needed" : "done";
 };
 
 /** The Mac's access statuses: read now through the permissions helper, else as last read (Life.app not running it). */
@@ -128,8 +127,8 @@ export async function readMacStepStatuses(
       case "ai":
       case "google":
         return stateOf(s.id);
-      case "elevenlabs":
-        return hasVoiceKey() ? "done" : "needed";
+      case "transcription":
+        return transcriptionStepStatus(currentSettings);
       case "backup":
         return backup;
       case "pair":

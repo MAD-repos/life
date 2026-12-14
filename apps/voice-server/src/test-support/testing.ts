@@ -1,7 +1,7 @@
-// Test support: a disposable SQLite file per test file and a local fake of the ElevenLabs HTTP API.
+// Test support: a disposable SQLite file per test file and a local fake of the MAI HTTP API.
 // Never used by the server itself.
 
-import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,7 +12,6 @@ import { connect, migrateDb } from "@voice/db";
 import type { Turn, Word } from "@voice/db/schema";
 import {
   conversations,
-  heartbeats,
   ownerEdits,
   transcriptionJobs,
   transcripts,
@@ -26,12 +25,11 @@ import type { Config } from "../services";
 import { loadConfig, services } from "../services";
 import { logChange } from "../store/change-log";
 import { markDirty, pendantSources } from "../store/sources";
-import { PARSER_VERSION } from "../transcribe/elevenlabs";
+import { PARSER_VERSION } from "../transcribe/mai";
 import type { Heard } from "../transcribe/speech-service";
 import { rebuildTurns } from "../transcribe/turns";
 
 export const OWNER_TOKEN = "owner-test-token";
-export const WEBHOOK_SECRET = "whsec-test";
 
 // The archive, migrated, in a file of its own; `reset` empties every table between tests. The
 // change log's seq keeps growing across them, as in production, so a reader's cursor held by a
@@ -243,13 +241,17 @@ export function storedResult(first: number, last: number) {
 }
 
 interface FakeCall {
-  form: FormData | null;
+  body: {
+    [field: string]: unknown;
+    input_audio?: { data?: string; format?: string };
+  } | null;
+  headers: Headers;
   method: string;
   path: string;
 }
 
 // Each test sets `respond`; every request is recorded in `calls`.
-export function fakeElevenLabs() {
+export function fakeMai() {
   const fake: {
     calls: FakeCall[];
     respond: (call: FakeCall) => Response | Promise<Response>;
@@ -259,10 +261,11 @@ export function fakeElevenLabs() {
   };
   const server = Bun.serve({
     fetch: async (req) => {
-      const call = {
-        form: req.headers.get("content-type")?.startsWith("multipart/")
-          ? await req.formData()
+      const call: FakeCall = {
+        body: req.headers.get("content-type")?.includes("application/json")
+          ? await req.json()
           : null,
+        headers: req.headers,
         method: req.method,
         path: new URL(req.url).pathname,
       };
@@ -346,40 +349,28 @@ export function fakeSpeechService() {
   return Object.assign(fake, { server });
 }
 
-// The speech routes' shared world (routes/voice-notes.ts, routes/dictation.ts): the fakes' services,
-// the owner where Thai is spoken (the router's lower bar), turns as the speech service hears them,
-// Scribe's Thai answer, and pendant-shaped audio Scribe's excerpts can be cut from.
+// The speech routes' shared world (routes/voice-notes.ts, routes/field-dictation.ts): the fakes'
+// services, turns as the speech service hears them, MAI's Thai answer, and pendant-shaped audio
+// MAI's excerpts can be cut from.
 export const speechServices = (
-  scribe: ReturnType<typeof fakeElevenLabs>,
+  mai: ReturnType<typeof fakeMai>,
   speech: ReturnType<typeof fakeSpeechService>,
   db: Db,
   overrides: Record<string, string | undefined> = {}
 ) =>
   services(
-    testConfig(`http://localhost:${scribe.server.port}`, {
+    testConfig(`http://localhost:${mai.server.port}`, {
       IDENTITY_SECRET: "speech-test-secret",
       IDENTITY_URL: `http://localhost:${speech.server.port}`,
       ...overrides,
     }),
     db
   );
-// No speech service to ask (Windows, or a Mac with speaker recognition off): `speechServices`'
-// overrides, so the whole recording goes to Scribe.
+// No speech service to ask (Windows, or speaker recognition off): `speechServices`' overrides.
 export const NO_SPEECH_SERVICE = {
   IDENTITY_SECRET: undefined,
   IDENTITY_URL: undefined,
 };
-export const heardInBangkok = (db: Db) =>
-  db
-    .insert(heartbeats)
-    .values({
-      body: { timeZone: "Asia/Bangkok" },
-      id: randomUUID(),
-      observedAt: new Date(0),
-      reason: "periodic",
-      receivedAt: new Date(0),
-    })
-    .run();
 const SCORES = {
   en: { en: 0.95, fr: 0.02, th: 0.001 },
   fr: { en: 0.02, fr: 0.95, th: 0.001 },
@@ -401,7 +392,7 @@ export const spokenWord = (start: number, text: string) => ({
   start,
   text,
 });
-// English, a Thai turn, French: only the Thai turn goes to Scribe.
+// English, a Thai turn, French: only the Thai turn goes to MAI in hybrid mode.
 export const MIXED_HEARD = {
   durationSeconds: 60,
   models: {},
@@ -412,20 +403,24 @@ export const MIXED_HEARD = {
   ],
   words: [spokenWord(1, "Hello"), spokenWord(15, "Salut")],
 };
-export const scribeThai = () =>
+export const maiThai = () =>
   Response.json({
-    language_code: "tha",
-    language_probability: 0.9,
-    words: [
-      {
-        end: 0.8,
-        speaker_id: "speaker_0",
-        start: 0.5,
-        text: "สวัสดี",
-        type: "word",
-      },
-    ],
+    language: "tha",
+    text: "สวัสดี",
+    usage: { cost: 0.0005, seconds: 4 },
+    words: [{ end: 0.8, speaker: 0, start: 0.5, word: "สวัสดี" }],
   });
+// A synchronous MAI answer: two speakers, timed words, usage seconds and cost.
+export const maiTranscript = {
+  language: "eng",
+  text: "Hello there. Bonjour!",
+  usage: { cost: 0.001, seconds: 2 },
+  words: [
+    { end: 0.4, speaker: 0, start: 0, word: "Hello" },
+    { end: 0.9, speaker: 0, start: 0.5, word: "there." },
+    { end: 2, speaker: 1, start: 1.5, word: "Bonjour!" },
+  ],
+};
 export const pendantOgg = (seconds: number) =>
   pendantOggOpus(
     Array.from(
@@ -465,29 +460,18 @@ export const testConfig = (
   ...loadConfig({
     DATABASE_PATH: ":memory:",
     DEVICE_TOKEN_HASH: sha256Hex(OWNER_TOKEN),
-    ELEVENLABS_API_KEY: "test-key",
-    ELEVENLABS_WEBHOOK_SECRET: WEBHOOK_SECRET,
+    OPENROUTER_API_KEY: "test-key",
     PUBLIC_BASE_URL: "http://localhost",
     ...overrides,
   }),
-  pushRelayUrl: overrides.PUSH_RELAY_URL ?? "http://localhost:1",
-  scribe: {
-    baseUrl: overrides.ELEVENLABS_BASE_URL ?? baseUrl,
-    slots: Number(overrides.ELEVENLABS_SLOTS ?? 10),
+  mai: {
+    baseUrl: overrides.MAI_BASE_URL ?? baseUrl,
+    slots: Number(overrides.MAI_SLOTS ?? 10),
   },
+  pushRelayUrl: overrides.PUSH_RELAY_URL ?? "http://localhost:1",
 });
 
-export function signature(
-  body: string,
-  t = Math.floor(clock().getTime() / 1000)
-) {
-  const v0 = createHmac("sha256", WEBHOOK_SECRET)
-    .update(`${t}.${body}`)
-    .digest("hex");
-  return `t=${t},v0=${v0}`;
-}
-
-// A provider transcript: two speakers, spacing tokens, one audio event.
+// Historical stored provider transcript fixture: two speakers, spacing tokens, one audio event.
 export const providerTranscript = {
   language_code: "eng",
   language_probability: 0.98,

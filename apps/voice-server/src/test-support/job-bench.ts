@@ -1,11 +1,9 @@
-// The job worker's test bench (jobs.test.ts and the job and Scribe test files beside it): a fake ElevenLabs and
-// speech service, a test database reset before each test, and the helpers that admit a block and
-// read its job. Call it once at the top of a test file.
+// The job worker's test bench (jobs.test.ts and the job and MAI test files beside it): a fake MAI
+// and speech service, a test database reset before each test, and the helpers that admit a block
+// and read its job. Call it once at the top of a test file.
 import { afterAll, beforeEach, onTestFinished } from "bun:test";
-import { randomUUID } from "node:crypto";
 import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
-import { heartbeats } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
 import { createApp } from "../app";
 import { pendantOggOpus } from "../cut/audio";
@@ -13,26 +11,34 @@ import { storeFragment } from "../cut/cutter";
 import { services } from "../services";
 import { blockKey, memoryAudioStore } from "../store/audio-store";
 import { admit, getJob } from "../store/jobs";
+import { loadSwitches } from "../store/switches";
 import { blockKeyterms } from "../store/vocabulary";
-import { priceAdmission } from "../transcribe/scribe-pricing";
+import { priceAdmission } from "../transcribe/mai-pricing";
 import {
-  fakeElevenLabs,
+  fakeMai,
   fakeSpeechService,
+  maiThai,
+  maiTranscript,
   OWNER_TOKEN,
   oggOpus,
-  providerTranscript,
-  signature,
   testConfig,
   testDb,
 } from "./testing";
 
 export function jobBench() {
-  const fake = fakeElevenLabs();
+  const fake = fakeMai();
   const baseUrl = `http://localhost:${fake.server.port}`;
   const speech = fakeSpeechService();
   const withSpeech = {
     IDENTITY_SECRET: "speech-test-secret",
     IDENTITY_URL: `http://localhost:${speech.server.port}`,
+  };
+  const withHybrid = {
+    ...withSpeech,
+    LIFE_CLOUD_SPEECH_SCOPE: "hybrid" as const,
+  };
+  const withMai = {
+    LIFE_CLOUD_SPEECH_SCOPE: "mai" as const,
   };
   const env = testDb();
   afterAll(() => {
@@ -40,19 +46,12 @@ export function jobBench() {
     fake.server.stop(true);
     speech.server.stop(true);
   });
-  const accept = () =>
-    Response.json(
-      {
-        message: "ok",
-        request_id: `req_${randomUUID()}`,
-        transcription_id: `tr_${randomUUID()}`,
-      },
-      { status: 202 }
-    );
+  const okAnswer = () => Response.json(maiTranscript);
   beforeEach(() => {
     env.reset();
+    loadSwitches(env.db);
     fake.calls.length = 0;
-    fake.respond = accept;
+    fake.respond = okAnswer;
     speech.blocks = 0;
     speech.busy = false;
     speech.failing = false;
@@ -72,17 +71,17 @@ export function jobBench() {
     onTestFinished(() => s.worker.stop());
     return Object.assign(createApp(s), { audio: audioStore, s });
   };
-  // The audio of the last upload ElevenLabs got.
+  // The audio of the last upload MAI got.
   const sentAudio = () => {
-    const file = uploads().at(-1)?.form?.get("file");
-    return file instanceof Blob ? file.bytes() : null;
+    const data = uploads().at(-1)?.body?.input_audio?.data;
+    return data ? new Uint8Array(Buffer.from(data, "base64")) : null;
   };
   type App = ReturnType<typeof appWith>;
   const auth = { Authorization: `Bearer ${OWNER_TOKEN}` };
-  // What was sent to be transcribed (the usage summary posts a query too).
+  // What was sent to MAI to be transcribed.
   const uploads = () =>
     fake.calls.filter(
-      (c) => c.method === "POST" && c.path.endsWith("/speech-to-text")
+      (c) => c.method === "POST" && c.path.endsWith("/audio/transcriptions")
     );
   const jobRow = (id: string) => {
     const job = getJob(env.db, id);
@@ -152,28 +151,6 @@ export function jobBench() {
     return job.id;
   }
 
-  const deliver = (app: App, payload: unknown) => {
-    const body = JSON.stringify(payload);
-    return app.request("/webhooks/elevenlabs", {
-      body,
-      headers: { "ElevenLabs-Signature": signature(body) },
-      method: "POST",
-    });
-  };
-
-  const completeByWebhook = (
-    app: App,
-    job: { id: string; providerRequestId: string | null }
-  ) =>
-    deliver(app, {
-      data: {
-        request_id: job.providerRequestId,
-        transcription: providerTranscript,
-        webhook_metadata: JSON.stringify({ jobId: job.id }),
-      },
-      type: "speech_to_text_transcription",
-    });
-
   // Real Opus packets, so a cut can be made of them: 20 ms each (TOC 8), marked by their index and
   // the file's `mark`.
   function speechAudio(seconds: number, mark = 0) {
@@ -202,62 +179,35 @@ export function jobBench() {
     speaker,
     start,
   });
-  // The phone named a zone where Thai is spoken, before any block: the router's bar there.
-  const inThaiZone = () =>
-    env.db
-      .insert(heartbeats)
-      .values({
-        body: { timeZone: "Asia/Bangkok" },
-        id: randomUUID(),
-        observedAt: new Date(0),
-        reason: "periodic",
-        receivedAt: new Date(0),
-      })
-      .run();
   const said = (start: number, text: string) => ({
     end: start + 0.3,
     start,
     text,
   });
-  const thaiAnswer = () =>
-    Response.json({
-      language_code: "tha",
-      language_probability: 0.9,
-      words: [
-        {
-          end: 0.8,
-          speaker_id: "speaker_0",
-          start: 0.5,
-          text: "สวัสดี",
-          type: "word",
-        },
-      ],
-    });
 
   return {
-    accept,
     admitFragment,
     appWith,
     audio,
     auth,
     baseUrl,
-    completeByWebhook,
-    deliver,
     due,
     env,
     fake,
-    inThaiZone,
     jobRow,
     keep,
+    okAnswer,
     SOURCE,
     said,
     sentAudio,
     speech,
     speechAudio,
     T0,
-    thaiAnswer,
+    thaiAnswer: maiThai,
     turn,
     uploads,
+    withHybrid,
+    withMai,
     withSpeech,
   };
 }

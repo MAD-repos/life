@@ -18,7 +18,6 @@ test("the host binary runs alone: it migrates a new archive, answers and labels 
         AUDIO_DIR: join(dir, "audio"),
         DATABASE_PATH: join(dir, "archive.sqlite"),
         DEVICE_TOKEN_HASH: sha256Hex(TOKEN),
-        ELEVENLABS_API_KEY: "test",
         PORT: String(port),
         PUBLIC_BASE_URL: "https://mac.example.test",
       },

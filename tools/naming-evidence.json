@@ -416,7 +416,7 @@
     "contracts": {
       "n4-cost-fields": "speech-billing-outcome"
     },
-    "sha256": "85da0259285fd8987e4fc2f2934a0d1b6d13d8a1c9e28960e739880c072d1bca"
+    "sha256": "cdb2fcc778738d34dbdd9a5b5986efd742f51895c366587cb5092fdb7952a07c"
   },
   "apps/server/src/models/llm.test.ts": {
     "contracts": {
@@ -476,7 +476,7 @@
     "contracts": {
       "n4-cost-fields": "speech-billing-outcome"
     },
-    "sha256": "6257e5abab0832c6e0c7631c61da87a2ae9b5e1818981f864b5d1cdbfb13094b"
+    "sha256": "090ba917a80254759ebc34e933a5f70de2ab07843b28960fab9f23b41ab14f3c"
   },
   "apps/voice-server/src/reads/spending.ts": {
     "contracts": {
@@ -488,7 +488,7 @@
     "contracts": {
       "n4-cost-fields": "speech-billing-outcome"
     },
-    "sha256": "41d1492d0ca8cc22966635ba18c022a4eb9ed86f4232d94a3235266a9da5f28d"
+    "sha256": "01c35ffb51689be38be32ef123d6c5b07560f6ea885c9402c20fee8e8e4b247f"
   },
   "apps/voice-server/src/routes/field-dictation.ts": {
     "contracts": {
@@ -512,31 +512,25 @@
     "contracts": {
       "n4-cost-fields": "speech-billing-outcome"
     },
-    "sha256": "53c63bd7437d0ace2f622fb77b280390a839eb8f379e6130bf18857e69e84287"
-  },
-  "apps/voice-server/src/transcribe/elevenlabs.ts": {
-    "contracts": {
-      "n4-cost-fields": "speech-billing-outcome"
-    },
-    "sha256": "c8c4d6bc5dce4ed568c43b3df974d8650fadc0ec6a0f6bdb3f607dac54eea2ca"
-  },
-  "apps/voice-server/src/transcribe/hear-routed.ts": {
-    "contracts": {
-      "n4-cost-fields": "speech-billing-outcome"
-    },
-    "sha256": "d4b8555fe786cbea750d25634a835f2d05a3f4e80a51933ac19f92e0ea284838"
+    "sha256": "4bccdc5f9c6ac783abb023999a909a55aa79494525ad0a51a885e82e06869488"
   },
   "apps/voice-server/src/transcribe/job-results.test.ts": {
     "contracts": {
       "n4-cost-fields": "speech-billing-outcome"
     },
-    "sha256": "dd6bb42661ad83d365c66449194b72f50639740be509c68892e1e72f01a5a9f1"
+    "sha256": "57af9b796073be3a37ff1bf5366943a9ecf83889713825b9ef395d079fdb3a4c"
+  },
+  "apps/voice-server/src/transcribe/job-results.ts": {
+    "contracts": {
+      "n4-cost-fields": "speech-billing-outcome"
+    },
+    "sha256": "12b918b7a3dc45e83c2e676c99df572373f3569d4a1d1f9366069ff1d35c233d"
   },
   "apps/voice-server/src/transcribe/voice-notes.ts": {
     "contracts": {
       "n4-cost-fields": "speech-billing-outcome"
     },
-    "sha256": "0bec503484e38429e4409e6b35036378008f8f2b9f3c50f7946bf9953c98d590"
+    "sha256": "4903ea1c27b0c00d352f74ad8421c52431db6aee26c0586960ecb32b3d058692"
   },
   "docs/SCHEMA.md": {
     "contracts": {

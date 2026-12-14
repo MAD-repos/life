@@ -56,14 +56,14 @@ flowchart LR
     H["Mac helper<br/>your ChatGPT or Claude subscription"]
   end
   I -- "Mac link, tailnet or your domain" --> S
-  S -- "speech blocks" --> E["ElevenLabs<br/>transcription"]
+  S -- "speech blocks" --> E["Local or MAI<br/>transcription"]
   S <-- "chapters, titles, summaries" --> H
   S -- "read API" --> R["Readers such as Life"]
   S -. "words, summaries" .-> I
 ```
 
 - The phone acknowledges a page to the recorder (which then deletes it) only once the page is on disk and fsync'd.
-- Speech goes up in fragments; the server closes them into short blocks, sends each block to ElevenLabs once, and
+- Speech goes up in fragments; the server closes them into short blocks, transcribes each block in the selected language mode, and
   places every word back in capture time.
 - Summaries run through the Mac helper on your own subscription, in an empty folder with no tools. When the Mac is
   away, they wait; there is no paid fallback.
@@ -76,7 +76,7 @@ More in [docs/voice/architecture.md](architecture.md).
 - An iPhone on iOS 27, and a Limitless Pendant or an Omi (firmware 3.0.20 or later; read the Omi's
   [custody warning](research/omi.md) first).
 - A Mac that stays on, on macOS 15 or later, for the server.
-- An [ElevenLabs](https://elevenlabs.io) API key (transcription is billed per hour of speech).
+- An [OpenRouter](https://openrouter.ai) key only for cloud speech (billed per hour).
 - A ChatGPT subscription with the Codex CLI, or a Claude subscription with Claude Code, for summaries.
 - A way for the phone to reach the Mac: [Tailscale](https://tailscale.com) on both (free), or a domain on Cloudflare.
 - Optional: the [identity service](../../apps/voice-identity) for speaker recognition. Search by meaning runs on the Mac, no key.
@@ -101,7 +101,7 @@ Build it with `bun scripts/packaging/app.ts`:
 bun scripts/packaging/app.ts          # builds Life.app (ad hoc signed without LIFE_SIGN_IDENTITY)
 ```
 
-Move it to Applications and open it. Its setup turns voice on: paste your ElevenLabs key, then **Start fresh** or
+Move it to Applications and open it. Its setup turns voice on: choose your languages, then **Start fresh** or
 **Import recordings from an export…**. There is no reach to choose: the phone reaches the Mac over the Mac link carried by its
 pairing QR (iroh, encrypted end to end), and Life's connector for other clients goes on your tailnet with
 `bun life connect`. Life.app then keeps the voice server and the Mac

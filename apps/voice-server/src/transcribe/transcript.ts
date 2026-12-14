@@ -22,7 +22,7 @@ import {
   turnsIn,
   voiceId,
 } from "../store/index";
-import { textOf } from "./elevenlabs";
+import { textOf } from "./mai";
 
 // Capture instant (epoch ms) of a prepared-audio position. A position before an interval's start
 // (in a separator) moves forward to it, as the client's TimeMap rounds turn starts. Cases both

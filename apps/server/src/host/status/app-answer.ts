@@ -1,9 +1,9 @@
 import { digest } from "../../core/hash";
 import { isOn } from "../../core/outputs";
 import { readProgram } from "../../core/proc";
+import { readOpenRouterKey } from "../../core/secret";
 import { settings } from "../../core/settings";
 import { readOwner } from "../../memory/identity/read-truth";
-import { readVoiceSecrets } from "../../sources/voice-server/voice-server-call";
 import { SETUP_CATALOG } from "../../wire/settings/mac-step-catalog";
 import { LOCAL_PORT } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
@@ -14,16 +14,20 @@ import {
   RESTART_AFTER_SECONDS,
   supervisedOf,
 } from "../processes/supervised";
-import { hasElevenLabsKeyOf } from "../processes/voice";
+import { isCloudVoiceReadyOf } from "../processes/voice";
 import { isSetUp } from "../setup/init";
 
 // `life app`'s answer, one object: the Mac app reads it as the helper's JSON, the Windows host calls it in process.
 // Neither keeps a copy of what a host keeps running or how often it runs the nightly.
 
-/** Whether voice's ElevenLabs key is set, as `voice` reads it: the key its server needs. */
-const hasVoiceKey = () => {
+/** Whether voice's cloud transcription is explicitly authorized (`mai`) and has its OpenRouter key (what Windows needs). */
+const canRunVoiceServer = () => {
   try {
-    return hasElevenLabsKeyOf(readVoiceSecrets());
+    return isCloudVoiceReadyOf({
+      capable: hostPlatform.isCapableHere(),
+      openRouterKey: readOpenRouterKey(),
+      transcriber: settings().voice?.transcriber,
+    });
   } catch {
     return false;
   }
@@ -58,7 +62,7 @@ export function appAnswer() {
     status: { key: localKey(), url: `http://127.0.0.1:${LOCAL_PORT}/` },
     supervised: supervisedOf({
       agentService,
-      hasVoiceKey: hasVoiceKey(),
+      canRunVoiceServer: canRunVoiceServer(),
       windows: hostPlatform.windows,
     }),
     updateChecks: settings().updateChecks !== false,

@@ -8,23 +8,22 @@ import {
   test,
 } from "bun:test";
 import { createApp } from "../app";
-import { setSwitches } from "../store/switches";
+import { loadSwitches, setSwitches } from "../store/switches";
 import {
-  fakeElevenLabs,
+  fakeMai,
   fakeSpeechService,
-  heardInBangkok,
   MIXED_HEARD,
+  maiThai,
   NO_SPEECH_SERVICE,
   OWNER_TOKEN,
   pendantOgg,
-  scribeThai,
   speechServices,
   spokenTurn,
   spokenWord,
   testDb,
 } from "../test-support/testing";
 
-const scribe = fakeElevenLabs();
+const mai = fakeMai();
 const speech = fakeSpeechService();
 let env: Awaited<ReturnType<typeof testDb>>;
 beforeAll(() => {
@@ -32,22 +31,39 @@ beforeAll(() => {
 });
 afterAll(() => {
   env.drop();
-  scribe.server.stop(true);
+  mai.server.stop(true);
   speech.server.stop(true);
 });
 beforeEach(() => {
   env.reset();
-  scribe.calls.length = 0;
+  loadSwitches(env.db);
+  mai.calls.length = 0;
   speech.priorities.length = 0;
   speech.blocks = 0;
-  heardInBangkok(env.db);
 });
 
 const LONG = 60_000;
 const servicesWith = (overrides: Record<string, string | undefined> = {}) =>
-  speechServices(scribe, speech, env.db, overrides);
+  speechServices(mai, speech, env.db, {
+    LIFE_CLOUD_SPEECH_SCOPE: "hybrid",
+    ...overrides,
+  });
+const hybridServices = (overrides: Record<string, string | undefined> = {}) => {
+  setSwitches(env.db, { transcriber: "hybrid" });
+  return servicesWith(overrides);
+};
+const maiOnlyServices = (
+  overrides: Record<string, string | undefined> = {}
+) => {
+  setSwitches(env.db, { transcriber: "mai" });
+  return speechServices(mai, speech, env.db, {
+    ...NO_SPEECH_SERVICE,
+    LIFE_CLOUD_SPEECH_SCOPE: "mai",
+    ...overrides,
+  });
+};
 const dictate = (
-  a = createApp(servicesWith()),
+  a = createApp(hybridServices()),
   audio = pendantOgg(60),
   path = "/dictation/transcript"
 ) =>
@@ -60,7 +76,7 @@ const dictate = (
     method: "POST",
   });
 const sends = () =>
-  scribe.calls.filter((c) => c.path.endsWith("/speech-to-text"));
+  mai.calls.filter((c) => c.path.endsWith("/audio/transcriptions"));
 // Whatever the route touched, no table holds the dictation's words.
 const keptIn = (words: string) =>
   env.db.$client
@@ -98,10 +114,10 @@ test("English is heard on the Mac alone, ahead of other work, and nothing of it 
   });
 });
 
-test("a Thai turn waits for the held slot, then goes to Scribe once, ahead of an older ordinary waiter", async () => {
+test("a Thai turn waits for the held slot, then goes to MAI once, ahead of an older ordinary waiter", async () => {
   speech.heard = MIXED_HEARD;
-  scribe.respond = scribeThai;
-  const s = servicesWith({ ELEVENLABS_SLOTS: "1" });
+  mai.respond = maiThai;
+  const s = hybridServices({ MAI_SLOTS: "1" });
   const order: string[] = [];
   let free: () => void = () => undefined;
   // The one slot is held, and an ordinary send waits for it.
@@ -139,7 +155,6 @@ test("a Thai turn waits for the held slot, then goes to Scribe once, ahead of an
   });
   const asked = dictate(createApp(s));
   await joined;
-  // Its wait joins the line once the credits' first read settles: within this turn's microtasks.
   await Bun.sleep(0);
   expect(sends()).toHaveLength(0);
   free();
@@ -151,12 +166,13 @@ test("a Thai turn waits for the held slot, then goes to Scribe once, ahead of an
   expect(sends()).toHaveLength(1);
 });
 
-test("Scribe answering no words for a Thai turn: the field says it again, never the Mac's words alone", async () => {
+test("MAI answering no words for a Thai turn: the field says it again, never the Mac's words alone", async () => {
   speech.heard = MIXED_HEARD;
-  scribe.respond = () =>
+  mai.respond = () =>
     Response.json({
-      language_code: "tha",
-      language_probability: 0.9,
+      language: "tha",
+      text: "",
+      usage: { cost: 0.0005, seconds: 4 },
       words: [],
     });
   const res = await dictate();
@@ -164,11 +180,10 @@ test("Scribe answering no words for a Thai turn: the field says it again, never 
   expect((await res.json()).error).toBe("transcription_failed");
 });
 
-test("mostly Thai, heard whole: a short turn whose Mac words Scribe left out answers 502", async () => {
+test("hybrid mode keeps local turns local even when most of the recording is nonlocal", async () => {
   speech.heard = {
     durationSeconds: 60,
     models: {},
-    // The last turn is under a second: never judged, but its "No" is the Mac's word the merge drops.
     turns: [
       spokenTurn(0, 40, "th"),
       spokenTurn(40, 50, "en"),
@@ -176,41 +191,26 @@ test("mostly Thai, heard whole: a short turn whose Mac words Scribe left out ans
     ],
     words: [spokenWord(41, "Hello"), spokenWord(50.1, "No")],
   };
-  const heardBy = (words: [number, string][]) => () =>
+  mai.respond = () =>
     Response.json({
-      language_code: "tha",
-      language_probability: 0.9,
-      words: words.map(([start, text]) => ({
-        end: start + 0.3,
-        speaker_id: "speaker_0",
-        start,
-        text,
-        type: "word",
-      })),
+      language: "tha",
+      text: "สวัสดี",
+      usage: { cost: 0.001, seconds: 40 },
+      words: [{ end: 0.8, speaker: 0, start: 0.5, word: "สวัสดี" }],
     });
-  scribe.respond = heardBy([
-    [0.5, "สวัสดี"],
-    [41, "Hello"],
-  ]);
-  expect((await dictate()).status).toBe(502);
-  scribe.respond = heardBy([
-    [0.5, "สวัสดี"],
-    [41, "Hello"],
-    [50.1, "No"],
-  ]);
   const res = await dictate();
   expect(res.status).toBe(200);
   expect((await res.json()).text).toBe("สวัสดี Hello No");
-  expect(sends()).toHaveLength(2);
+  expect(sends()).toHaveLength(1);
 });
 
-test("Scribe failing after it may have billed: 502; refusing: 503", async () => {
+test("MAI failing after it may have billed: 502; refusing with 429: 503", async () => {
   speech.heard = MIXED_HEARD;
-  scribe.respond = () => new Response("boom", { status: 500 });
+  mai.respond = () => new Response("boom", { status: 500 });
   const res = await dictate();
   expect(res.status).toBe(502);
   expect((await res.json()).error).toBe("transcription_failed");
-  scribe.respond = () => new Response("slow down", { status: 429 });
+  mai.respond = () => new Response("slow down", { status: 429 });
   expect((await dictate()).status).toBe(503);
   expect(sends()).toHaveLength(2);
 });
@@ -240,52 +240,51 @@ const heardEvents = () =>
     .all()
     .map((row) => JSON.parse((row as { fields: string }).fields));
 
-test("with no speech service, all of the dictation goes to Scribe once", async () => {
-  scribe.respond = scribeThai;
+test("with explicit mai mode and matching grant, all of the dictation goes to MAI once", async () => {
+  mai.respond = maiThai;
   const audio = pendantOgg(5);
-  const res = await dictate(createApp(servicesWith(NO_SPEECH_SERVICE)), audio);
+  const res = await dictate(createApp(maiOnlyServices()), audio);
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual({ text: "สวัสดี" });
   expect(speech.blocks).toBe(0);
   expect(sends()).toHaveLength(1);
-  // One excerpt, all of it: the file Scribe was sent is the whole recording.
-  const sent = sends()[0]?.form?.get("file");
-  expect((sent as File).size).toBe(audio.byteLength);
-  expect(heardEvents().at(-1)).toMatchObject({ route: "scribe", seconds: 5 });
+  // One excerpt, all of it: the payload MAI was sent is the whole recording.
+  const sentBase64 = sends()[0]?.body?.input_audio?.data;
+  expect(sentBase64 ? Buffer.from(sentBase64, "base64").byteLength : 0).toBe(
+    audio.byteLength
+  );
+  expect(heardEvents().at(-1)).toMatchObject({ route: "mai", seconds: 5 });
 });
 
-test("with no speech service, silence: Scribe answers no words, and so does the field", async () => {
-  scribe.respond = () =>
-    Response.json({ language_code: "eng", language_probability: 1, words: [] });
-  const res = await dictate(
-    createApp(servicesWith(NO_SPEECH_SERVICE)),
-    pendantOgg(5)
-  );
+test("with explicit mai mode, silence: MAI answers no words, and so does the field", async () => {
+  mai.respond = () =>
+    Response.json({
+      language: "eng",
+      text: "",
+      usage: { cost: 0.0001, seconds: 5 },
+      words: [],
+    });
+  const res = await dictate(createApp(maiOnlyServices()), pendantOgg(5));
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual({ text: "" });
   expect(sends()).toHaveLength(1);
 });
 
-test("with no speech service, Scribe failing after it may have billed: 502", async () => {
-  scribe.respond = () => new Response("boom", { status: 500 });
-  const res = await dictate(
-    createApp(servicesWith(NO_SPEECH_SERVICE)),
-    pendantOgg(5)
-  );
+test("with explicit mai mode, MAI failing after it may have billed: 502", async () => {
+  mai.respond = () => new Response("boom", { status: 500 });
+  const res = await dictate(createApp(maiOnlyServices()), pendantOgg(5));
   expect(res.status).toBe(502);
   expect((await res.json()).error).toBe("transcription_failed");
   expect(speech.blocks).toBe(0);
   expect(sends()).toHaveLength(1);
 });
 
-test("with no speech service, transcription off: 503 and nothing sent", async () => {
-  scribe.respond = scribeThai;
+test("with explicit mai mode, transcription off: 503 and nothing sent", async () => {
+  mai.respond = maiThai;
+  const app = createApp(maiOnlyServices());
   setSwitches(env.db, { transcription: false });
   try {
-    const res = await dictate(
-      createApp(servicesWith(NO_SPEECH_SERVICE)),
-      pendantOgg(5)
-    );
+    const res = await dictate(app, pendantOgg(5));
     expect(res.status).toBe(503);
     expect((await res.json()).error).toBe("identity_busy");
   } finally {
@@ -295,9 +294,23 @@ test("with no speech service, transcription off: 503 and nothing sent", async ()
   expect(sends()).toHaveLength(0);
 });
 
+test("mismatched or absent LIFE_CLOUD_SPEECH_SCOPE never sends field dictation to MAI", async () => {
+  speech.heard = MIXED_HEARD;
+  mai.respond = maiThai;
+  setSwitches(env.db, { transcriber: "mai" });
+  const staleMaiApp = createApp(
+    speechServices(mai, speech, env.db, {
+      ...NO_SPEECH_SERVICE,
+      LIFE_CLOUD_SPEECH_SCOPE: "hybrid",
+    })
+  );
+  expect((await dictate(staleMaiApp, pendantOgg(5))).status).toBe(503);
+  expect(sends()).toHaveLength(0);
+});
+
 test("the same recording sent again, its answer lost to a stalled Mac: heard once, the same words twice", async () => {
-  scribe.respond = scribeThai;
-  const app = createApp(servicesWith(NO_SPEECH_SERVICE));
+  mai.respond = maiThai;
+  const app = createApp(maiOnlyServices());
   const audio = pendantOgg(5);
   const first = await dictate(app, audio);
   const again = await dictate(app, audio);
@@ -305,8 +318,8 @@ test("the same recording sent again, its answer lost to a stalled Mac: heard onc
   expect(sends()).toHaveLength(1);
 });
 
-test("mac-only-field-dictation: even with Scribe available the phone cannot mint a streaming token", async () => {
-  const response = await createApp(servicesWith()).request(
+test("mac-only-field-dictation: even with MAI available the phone cannot mint a streaming token", async () => {
+  const response = await createApp(hybridServices()).request(
     "/live-words/token",
     {
       headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
@@ -314,52 +327,46 @@ test("mac-only-field-dictation: even with Scribe available the phone cannot mint
     }
   );
   expect(response.status).toBe(403);
-  expect(scribe.calls).toHaveLength(0);
+  expect(mai.calls).toHaveLength(0);
 });
 
-test("local mode with a speech service never sends even Thai dictation to Scribe", async () => {
+test("local mode with a speech service never sends even Thai dictation to MAI", async () => {
   speech.heard = MIXED_HEARD;
-  scribe.respond = scribeThai;
+  mai.respond = maiThai;
   setSwitches(env.db, { transcriber: "local" });
-  try {
-    const res = await dictate();
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ text: "Hello Salut" });
-    expect(sends()).toHaveLength(0);
-  } finally {
-    setSwitches(env.db, { transcriber: "speech" });
-  }
+  const res = await dictate(createApp(servicesWith()));
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ text: "Hello Salut" });
+  expect(sends()).toHaveLength(0);
 });
 
 const duration = 3;
 const ok = 200;
 const unavailable = 503;
-const compose = (app = createApp(servicesWith())): Promise<Response> =>
+const compose = (app = createApp(hybridServices())): Promise<Response> =>
   Promise.resolve(dictate(app, pendantOgg(duration), "/dictation/composer"));
 describe("mac-only-field-dictation", () => {
   it.each(["en", "fr", "de", "es", "it", "pt"])(
     "uses Parakeet alone with cloud selected (%s)",
     async (language) => {
-      setSwitches(env.db, { transcriber: "scribe" });
-      try {
-        speech.heard = {
-          durationSeconds: 3,
-          models: {},
-          turns: [{ ...spokenTurn(0, duration, "en"), language }],
-          words: [spokenWord(0, "One"), spokenWord(1, "two.")],
-        };
-        const app = createApp(servicesWith());
-        expect(await (await compose(app)).json()).toStrictEqual({
-          text: "One two.",
-        });
-        expect(await (await compose(app)).json()).toStrictEqual({
-          text: "One two.",
-        });
-        expect(speech.blocks).toBe(1);
-        expect(scribe.calls).toHaveLength(0);
-      } finally {
-        setSwitches(env.db, { transcriber: "speech" });
-      }
+      setSwitches(env.db, { transcriber: "mai" });
+      speech.heard = {
+        durationSeconds: 3,
+        models: {},
+        turns: [{ ...spokenTurn(0, duration, "en"), language }],
+        words: [spokenWord(0, "One"), spokenWord(1, "two.")],
+      };
+      const app = createApp(
+        speechServices(mai, speech, env.db, { LIFE_CLOUD_SPEECH_SCOPE: "mai" })
+      );
+      expect(await (await compose(app)).json()).toStrictEqual({
+        text: "One two.",
+      });
+      expect(await (await compose(app)).json()).toStrictEqual({
+        text: "One two.",
+      });
+      expect(speech.blocks).toBe(1);
+      expect(mai.calls).toHaveLength(0);
     }
   );
 
@@ -380,25 +387,25 @@ describe("mac-only-field-dictation", () => {
         words: [spokenWord(0, "unreliable")],
       };
       expect(await (await compose()).json()).toStrictEqual({ text: "" });
-      expect(scribe.calls).toHaveLength(0);
+      expect(mai.calls).toHaveLength(0);
     }
   );
 });
 describe("composer isolation", () => {
   it("never shares the paid field result", async () => {
-    const app = createApp(servicesWith(NO_SPEECH_SERVICE));
-    scribe.respond = scribeThai;
+    const app = createApp(maiOnlyServices());
+    mai.respond = maiThai;
     expect((await dictate(app, pendantOgg(duration))).status).toBe(ok);
-    const calls = scribe.calls.length;
+    const calls = mai.calls.length;
     expect(calls).toBeGreaterThan(0);
     expect((await compose(app)).status).toBe(unavailable);
-    expect(scribe.calls).toHaveLength(calls);
+    expect(mai.calls).toHaveLength(calls);
   });
   it("refuses a remote speech service", async () => {
-    const remote = servicesWith();
+    const remote = hybridServices();
     remote.config.IDENTITY_URL = "https://example.invalid";
     expect((await compose(createApp(remote))).status).toBe(unavailable);
-    expect(scribe.calls).toHaveLength(0);
+    expect(mai.calls).toHaveLength(0);
     expect(speech.blocks).toBe(0);
   });
 });

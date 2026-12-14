@@ -20,7 +20,7 @@ These pipeline rules apply to all Voice apps and packages; each app also has its
 `docs/voice/decisions.md` before reversing a choice. The other docs go by topic: `docs/voice/sync.md`, `docs/voice/processing.md`,
 `docs/voice/transcription-server.md`, `docs/voice/pendant.md`, `docs/voice/timeline.md`, `docs/voice/formats.md`, `docs/voice/voice-source.md`,
 `docs/voice/providers.md`, `docs/voice/design.md`. `docs/voice/research/` holds the protocol and provider research the code cites
-(the Pendant, the Omi, ElevenLabs, iOS 27).
+(the Pendant, the Omi, OpenRouter, iOS 27).
 
 ## Commands
 
@@ -56,7 +56,7 @@ Break one of these and audio is lost, paid for twice, leaked or acted on.
   (`cutter.ts` `holderOf`); a send that may have been billed is never sent again. A new prompt or policy version
   reaches new conversations, failed runs and the owner's Generate, never the whole archive. `holdsPages` seeks by the
   generated `first_page`/`last_page` of a job's or fragment's `pages`, which hold only if `pages` stays sorted.
-  Every Scribe send takes a slot of `scribe-slots.ts` before it leaves (local work takes none; dictation goes next,
+  Every MAI send takes a slot of `mai-slots.ts` before it leaves (local work takes none; dictation goes next,
   ahead of waiting work, never cutting a send under way); a send that may have been billed keeps its slot until
   settled. A send's clocks run from its POST (`request_sent_at`), and a wait for a slot ends before reconcile would take
   the job for one cut off.
@@ -107,7 +107,7 @@ in the same commit (docs are for humans, in short sentences); write a new invari
 app's `AGENTS.md` or `docs/voice/decisions.md`; shut down the simulators you booted.
 
 **Ask first:** installing on the owner's phone or Watch (other sessions may be testing); re-running anything over the
-whole archive; a paid call to ElevenLabs or OpenAI outside the app's own flow; resolving a merge conflict in files you
+whole archive; a paid call to OpenRouter or OpenAI outside the app's own flow; resolving a merge conflict in files you
 didn't write; deleting `.build` in a worktree that isn't yours.
 
 **Never:** ACK outside `ackableIndex`; wipe or write the archive by hand; add a paid model fallback; commit anything

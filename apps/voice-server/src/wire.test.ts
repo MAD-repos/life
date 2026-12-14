@@ -29,7 +29,7 @@ import {
   testConfig,
   testDb,
 } from "./test-support/testing";
-import { PARSER_VERSION } from "./transcribe/elevenlabs";
+import { PARSER_VERSION } from "./transcribe/mai";
 
 let env: Awaited<ReturnType<typeof testDb>>;
 let app: ReturnType<typeof createApp>;

@@ -70,8 +70,7 @@ const NOT_CALLED: Record<string, string> = {
   "docs.tavily.com": "a price's source, cited",
   "download.pytorch.org":
     "the voice identity app's torch index on Linux builds, fetched by uv at install; nothing of his is sent",
-  "elevenlabs.io":
-    "where he makes his ElevenLabs key (setup opens its page in his browser), and a price's source",
+  "elevenlabs.io": "the source for historical transcription rates",
   "hostedbyme.app":
     "the web relay's apex: each Mac's address is `<name>.hostedbyme.app`, reached through the relay; Life dials only relay.hostedbyme.app",
   "ig.me":

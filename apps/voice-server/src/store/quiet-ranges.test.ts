@@ -16,7 +16,7 @@ import {
   testConfig,
   testDb,
 } from "../test-support/testing";
-import { textOf } from "../transcribe/elevenlabs";
+import { textOf } from "../transcribe/mai";
 import { loadTurns } from "../transcribe/transcript";
 import { addQuietRange } from "./quiet-ranges";
 
@@ -664,7 +664,7 @@ const turnOf = (words: Word[]): Turn => ({
   start: words[0]?.start ?? 0,
   text: textOf(words),
 });
-// Thai as Scribe sends it: a token per letter cluster, unspaced, "สี่วัน อ๋อ".
+// Thai with split tokens: a token per letter cluster, unspaced, "สี่วัน อ๋อ".
 const thai = ["สี่", "วั", "น", " อ๋", "อ"].map((text, i) =>
   word(
     text.trim(),

@@ -13,7 +13,7 @@ interface TokenPrice {
   input: number;
   output: number;
 }
-/** Dollars per hour of audio: Scribe, and its keyterms add-on. */
+/** Dollars per hour of audio: transcription at the rate when it ran. */
 interface HourPrice {
   usdPerHour: number;
 }
@@ -104,8 +104,15 @@ export const TOKEN_PRICES: Row<TokenPrice>[] = [
   },
 ];
 
-/** Voice's metered transcription (docs/voice/research/elevenlabs.md; keyterms at the higher of two figures). */
+/** Voice transcription. Keep the original rates for historical rows. */
 export const HOUR_PRICES: Row<HourPrice>[] = [
+  {
+    from: "2026-12-14",
+    item: "mai",
+    read: "2026-12-14",
+    source: "https://openrouter.ai/microsoft/mai-transcribe-2.5",
+    usdPerHour: 0.1,
+  },
   // Scribe v2 at $0.22 read on 7 Oct 2026; v3 (and v2) at $0.20 on 11 Nov 2026.
   {
     from: "2026-10-07",

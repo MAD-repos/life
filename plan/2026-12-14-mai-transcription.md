@@ -1,0 +1,47 @@
+# Local speech and MAI transcription [ACTIVE]
+
+Created: 2026-12-14
+Updated: 2026-12-14
+Branch: t3/close-overnight-life-work
+Thread: 1341fb6b-bcbf-4f34-a72a-cc050cd2ee99
+Worktree: t3-ed4ddd15-6782fd07d7dc983d
+PRs: pending
+
+## Objective
+
+Keep Parakeet Ultra loaded. Use the existing six-language support list in setup and transcription. Replace the previous cloud transcription service with Microsoft MAI Transcribe 2.5 through OpenRouter for other languages. Preserve history, privacy choices, timing and speaker attribution.
+
+## Decisions
+
+D01. Owner approved the new audio recipient and provider change, without a personal language change. Never infer consent from a key alone. Keep explicit local-only mode, Apple dictation and the local composer. For capable computers keep all-local language selections local. Mixed selections use local speech first, routing identified nonlocal turns across languages to MAI. Keep short or unidentified speech local when undecidable, never reinterpret a geographic classifier as evidence for another language. Preserve the existing minimum judged duration. Avoid exporting local turns in mixed audio. Cloud-only setup on computers without local speech must clearly disclose whole audio. Require a configured OpenRouter key even with subscription model engines when cloud speech is chosen. Respect existing local-only installations. No change to the owner's settings or language list.
+
+D02. Cloud sends use only OpenRouter audio transcriptions, pinned to Microsoft MAI on Azure with zero data retention requested. Preserve vocabulary, timestamps, spacing and speaker identities. Reject malformed, unsupported and oversize requests explicitly. Never retry a possibly billed send automatically. Confirmed preflight refusals can wait. Drop webhook and provider credit polling. Isolate historical parsing, prices, stored identifiers and immutable SQL from new provider choices. Do not rewrite history, backfill or migrate data. Keep unresolved older paid attempts visible and unsent. No provider fallback. Roll back before sending if checks fail. After new sends preserve the data and fix forward rather than replaying jobs.
+
+D03. One reviewed change set for the coordinated host, voice and client contract. Use synthetic transports, local tests and prior benchmark evidence only. No paid calls, private audio, account changes, live installation or automatic updates in this change. Keep existing local records readable on upgrade. Any necessary migration requires owner approval before execution.
+
+## Review amendments, 14 December
+
+D01a. A new explicit typed cloud choice is the grant, separate from credentials. Use new switch values `hybrid` (six local languages, only identified nonlocal turns of at least one second routed) and `mai` (whole recording only for explicit cloud-only choice, including machines without speech). Setup must disclose the audio destination and scope before the tap, including Other. An old `speech` or `scribe` value, automatic startup, a missing helper, and a key alone grant nothing. Local processing remains available. No paid fallback on failure, no padding over adjacent speech or majority override. Do not allow a revoked or stale choice to broaden a pending send. Preserve local composer.
+
+D02a. Use existing open text fields. Jobs record `mai` or `speech-mai` at paid dispatch, preserving local `speech` and previous provider records. New voice-note routes use `mai` or `mai-turns`. Preserve prior billing on older notes that lack timing without rebilling them. Keep submitted unknown sends failed as possibly charged after interruption. Release only unsent credit waits under authorized cloud operation, with normal claims and switches checked again. Do not use dates to guess providers.
+
+D02b. Checked OpenRouter /api/v1/audio/transcriptions/models on Dec 14. Azure lists verbose JSON, word and segment timestamps, diarization and 1000 keyterms. /api/v1/endpoints/zdr lists the same MAI 2.5 Azure endpoint. Require provider.only azure, zdr true, deny collection and refuse redirects. No downgrade on error. Test locally with a fake endpoint. No paid trial.
+
+## Milestones
+
+- [x] M1 Routing and privacy · Confirm the contract and independent plan review.
+- [x] M2 Replacement · Implement provider, language routing, setup, history and docs.
+- [x] M3 Proof · Exercise routing, wire, billing, retries, setup and privacy. Run repository checks and identify remaining historical references.
+- [ ] M4 Delivery · Independent focused review, merge and verify the published result.
+
+## Outcome
+
+D01 and D02 passed independent recheck at 7a60afd2b44a07a3b50ff2de7ef6882e65f3cd7f after the consent and recovery amendments. Test packet containment at both edges. The host passes both the key and the exact authorized scope. The switch must match at dispatch, including after an asynchronous audio read. Jobs retain the admission day for reporting and expose the actual send instant for MAI pricing.
+
+Implementation and the branch check passed, including the phone build, Mac tests, packet containment and consent changes. Existing benchmark output replayed offline with matching text, timestamps and speakers. The synthetic Ogg cut decoded locally. Live MAI Ogg acceptance is unverified. No external transcription, account change or installation.
+
+The tracked tree has no old provider API destinations or matching paths. A case-insensitive scan found the vendor in 37 files, the former model in 73 and either in 93. Some references remain in historical billing, compatibility checks, tests, schema comments and dated records. Literal removal is incomplete. Preserve attribution and history.
+
+The combined check also exposed an intermittent replay test. Its grade-cache case now uses a saved answer, and the existing proxy tests exercise record and replay separately. The worker test waits on an open pipe without a fixed delay.
+
+Next step is independent review of the published head, then landing and verification.

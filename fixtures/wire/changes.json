@@ -188,7 +188,7 @@
     "ai": false,
     "engine": "claude",
     "openAppAfterMinutes": 15,
-    "transcriber": "scribe",
+    "transcriber": "local",
     "transcription": true
   }
 }

@@ -6,7 +6,7 @@ extension ServerClient {
     /// work waits and goes on once it is back on. `openAppAfterMinutes` is not one of them: it is when the server asks
     /// him to open the app, set the same way.
     public struct Switches: Sendable, Codable, Equatable {
-        /// Audio to ElevenLabs and voices to speaker recognition.
+        /// Allow transcription in the selected language mode and speaker recognition.
         public var transcription: Bool
         /// Summaries and titles on the Mac, off by default. Search doesn't depend on it.
         public var ai: Bool

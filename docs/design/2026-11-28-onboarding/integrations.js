@@ -79,7 +79,7 @@ window.INTEGRATIONS=[
    requirements:[{kind:'install',what:'claude_code'},{kind:'sign_in',with:'claude'}],state:'off'},
   {id:'voice',group:'voice',name:'Voice',icon:{bg:'#fff8ea',fg:'#000',g:'◉'},
    value:{ask:'What did Ana say about the lease this morning?',answer:'She can sign Thursday; she wants the parking spot too.'},
-   privacy:'Heard on this Mac. Languages it can’t hear go to ElevenLabs, on your account.',requirements:[],state:'off'},
+   privacy:'Local by default. With permission, other languages go to Microsoft Azure via OpenRouter.',requirements:[],state:'off'},
   {id:'pendant',group:'phone',name:'Your pendant',icon:{bg:'#111214',fg:'#fff8ea',g:'●'},
    value:{ask:'What did the doctor say about the knee?',answer:'Rest two weeks, ice at night, back on the 20th.'},
    privacy:'Recordings go from the pendant to your phone, then your computer. Pause it any time.',

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { HOUR } from "../../core/clock";
 import { Settings } from "../../core/settings";
 import {
@@ -85,4 +85,26 @@ test("a paused backup remains set up without reading its password", async () => 
     })
   );
   expect(statuses.get("backup")).toBe("done");
+});
+
+describe("transcription Mac step", () => {
+  test("replaces retired elevenlabs step and reflects OpenRouter key", async () => {
+    const step = macStepsOf().find((s) => s.id === "transcription");
+    const prev = Bun.env.OPENROUTER_API_KEY;
+    const mai = Settings.parse({ voice: { transcriber: "mai" } });
+    try {
+      Bun.env.OPENROUTER_API_KEY = "";
+      const needed = await readMacStepStatuses(step ? [step] : [], 0, mai);
+      Bun.env.OPENROUTER_API_KEY = "sk-or-test";
+      const done = await readMacStepStatuses(step ? [step] : [], 0, mai);
+      expect([
+        macStepsOf().some((s) => s.id === "elevenlabs"),
+        step?.page,
+        needed.get("transcription"),
+        done.get("transcription"),
+      ]).toEqual([false, "langs", "needed", "done"]);
+    } finally {
+      Bun.env.OPENROUTER_API_KEY = prev;
+    }
+  });
 });

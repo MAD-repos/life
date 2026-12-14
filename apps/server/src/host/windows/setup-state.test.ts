@@ -136,3 +136,48 @@ test("windows-voice-sources-failure: a refused sources save redraws without adva
   expect(drawn).toBe(1);
   expect(advanced).toBe(false);
 });
+
+describe("windows-setup-mai-disclosure", () => {
+  it("discloses whole-audio cloud transcription on Microsoft Azure via OpenRouter and reuses or connects OpenRouter", () => {
+    const ui = createStepsUI({ LANGS, S });
+    S.computer = { capable: false, line: "PC · x64 · 16 GB · 100 GB free" };
+    S.voiceKeySet = false;
+    const beforeKey = ui.langs();
+    expect([
+      ui.computer().includes("Microsoft Azure via OpenRouter"),
+      ui.computer().includes("ElevenLabs"),
+      beforeKey.includes("whole recordings use cloud transcription") &&
+        beforeKey.includes("Microsoft Azure via OpenRouter") &&
+        beforeKey.includes("zero retention required") &&
+        beforeKey.includes("charged by use") &&
+        beforeKey.includes("Vocabulary hints may include names") &&
+        beforeKey.includes("data-voice-openrouter"),
+      beforeKey.includes("ElevenLabs") ||
+        beforeKey.includes(";") ||
+        beforeKey.includes("—"),
+      stepAnswerOf("langs", { S }),
+    ]).toStrictEqual([true, false, true, false, null]);
+
+    S.voiceKeySet = true;
+    S.flows = {
+      voiceDone: {
+        at: 1,
+        done: true,
+        lines: [
+          {
+            t: "OpenRouter key ready (reusing your existing OpenRouter key)",
+            wait: "",
+          },
+        ],
+        running: false,
+        why: "",
+      },
+    };
+    const withKey = ui.langs();
+    expect([
+      withKey.includes("reusing your existing OpenRouter key"),
+      withKey.includes("data-voice-openrouter"),
+      stepAnswerOf("langs", { S }),
+    ]).toStrictEqual([true, false, "Use cloud transcription"]);
+  });
+});

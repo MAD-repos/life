@@ -21,7 +21,7 @@ public struct PreparedFile: Sendable, Equatable {
 }
 
 /// Renders an upload part: its kept capture intervals back to back with 0.4 s of digital silence between them, as
-/// Ogg Opus (24 kbps VBR, about 18 kbps on speech), which ElevenLabs accepts. AVFoundation encodes the Opus packets;
+/// Ogg Opus (24 kbps VBR, about 18 kbps on speech). AVFoundation encodes the Opus packets;
 /// it can't write Ogg, so `OggOpusWriter` muxes them. AAC in `.m4a` isn't deterministic (the container stamps the
 /// write time) and FLAC is about ten times larger.
 public enum PreparedAudio {

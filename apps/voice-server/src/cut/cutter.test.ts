@@ -17,18 +17,20 @@ import { memoryAudioStore } from "../store/audio-store";
 import type { Job } from "../store/jobs";
 import { admit, QUIET_RANGES_FROM } from "../store/jobs";
 import { quietIn, touchesQuiet } from "../store/quiet-ranges";
+import { setSwitches } from "../store/switches";
 import {
-  fakeElevenLabs,
+  fakeMai,
+  maiTranscript,
   OWNER_TOKEN,
   testConfig,
   testDb,
 } from "../test-support/testing";
-import { priceAdmission } from "../transcribe/scribe-pricing";
+import { priceAdmission } from "../transcribe/mai-pricing";
 import { joinOggOpus, oggOpusSeconds } from "./audio";
 import type { Span } from "./cutter";
 import { blockFrom, cut } from "./cutter";
 
-const fake = fakeElevenLabs();
+const fake = fakeMai();
 const audioStore = memoryAudioStore();
 let env: Awaited<ReturnType<typeof testDb>>;
 beforeAll(() => {
@@ -40,25 +42,20 @@ afterAll(() => {
 });
 beforeEach(() => {
   env.reset();
+  setSwitches(env.db, { transcriber: "mai" });
   audioStore.objects.clear();
   audioStore.writes = 0;
   fake.calls.length = 0;
-  fake.respond = () =>
-    Response.json(
-      {
-        message: "ok",
-        request_id: `req_${randomUUID()}`,
-        transcription_id: `tr_${randomUUID()}`,
-      },
-      { status: 202 }
-    );
+  fake.respond = () => Response.json(maiTranscript);
 });
 
 const SOURCE = "pendant-1";
 const auth = { Authorization: `Bearer ${OWNER_TOKEN}` };
 const build = () => {
   const s = services(
-    testConfig(`http://localhost:${fake.server.port}`),
+    testConfig(`http://localhost:${fake.server.port}`, {
+      LIFE_CLOUD_SPEECH_SCOPE: "mai",
+    }),
     env.db,
     { audio: audioStore }
   );
@@ -149,7 +146,8 @@ const jobs = () => env.db.select().from(transcriptionJobs).all();
 const fragments = () => env.db.select().from(speechFragments).all();
 const uploads = () =>
   fake.calls.filter(
-    (call) => call.method === "POST" && call.path.endsWith("/speech-to-text")
+    (call) =>
+      call.method === "POST" && call.path.endsWith("/audio/transcriptions")
   );
 const held = async (app: App): Promise<unknown> =>
   (
@@ -159,8 +157,10 @@ const held = async (app: App): Promise<unknown> =>
   ).blocks.map((x: { pages: unknown }) => x.pages);
 const stored = (app: App): unknown[] => [...app.audio.objects.keys()];
 const sentAudio = (): Promise<unknown> => {
-  const file = uploads().at(-1)?.form?.get("file");
-  return file instanceof Blob ? file.bytes() : Promise.resolve(null);
+  const data = uploads().at(-1)?.body?.input_audio?.data;
+  return Promise.resolve(
+    data ? new Uint8Array(Buffer.from(data, "base64")) : null
+  );
 };
 
 const span = (start: number, kept: number, end = start + kept): Span => ({
@@ -273,9 +273,9 @@ test("fragments close into one job: joined exactly, the map's starts from packet
     },
     pages: [[1, 30]],
     preparedDurationSeconds: fixture.joined.seconds,
-    state: "submitted",
+    state: "completed",
   });
-  // The joined file is the fixture's, stored as a block's, and it is what ElevenLabs got.
+  // The joined file is the fixture's, stored as a block's, and it is what MAI got.
   const joined = await Bun.file(new URL("joined.ogg", dir)).bytes();
   expect(joinOggOpus([a, b, c])).toMatchObject({ audio: joined });
   expect(objectKey).toStartWith(`blocks/${SOURCE}/1-`);
@@ -467,7 +467,7 @@ test("a fragment bought while its block was open is covered alone; the others be
     await putFragment(app, piece);
   }
   await app.s.worker.work.idle();
-  // Meanwhile another job, over d's audio only, went to ElevenLabs.
+  // Meanwhile another job, over d's audio only, went to MAI.
   const [elsewhere] = env.db
     .insert(transcriptionJobs)
     .values({

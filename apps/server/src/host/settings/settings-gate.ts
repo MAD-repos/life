@@ -1,8 +1,9 @@
 import { z } from "zod";
+import { SECOND } from "../../core/clock";
 import { off } from "../../core/outputs";
-import type { Settings } from "../../core/settings";
+import { readOpenRouterKey } from "../../core/secret";
+import type { Settings, VoiceTranscriber } from "../../core/settings";
 import { setSettings, settings } from "../../core/settings";
-import { readOwnerLanguages } from "../../memory/identity/languages";
 import { readMeSync, readOwnerEntry } from "../../memory/identity/read-truth";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import { dayNow } from "../../memory/time/zone-store";
@@ -32,8 +33,9 @@ import { autoAddOffOf, setAutoAdd } from "../acts/change-todo-item";
 import { readAgentPostRepos } from "../agents/agent-post-repos";
 import { readPairedApps } from "../connector/oauth-store";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
+import { hasVoiceJobs, voiceStart } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
-import { automaticLanguageModeOf } from "../setup/computer";
+import { effectiveVoiceTranscriberOf } from "../setup/computer";
 import { macStepsOf, readMacStepStatuses } from "../setup/mac-steps";
 import { recordOwnerChange } from "./owner-changes";
 
@@ -123,13 +125,15 @@ async function valuesNowOf(
 }
 
 /**
- * What the voice server is told for `checked`: its own settings and `voice.transcriber` (a pin, or unpinning back to
- * automatic language selection). Written before settings.json, so a voice server that refuses changes nothing.
- * `engine` is reconciled best-effort after settings.json (`reconcileVoiceSwitches`), so changing it never blocks when
- * voice is set up but stopped.
+ * What the voice server is told for `checked`: its own settings and `voice.transcriber` (explicit choice, or reset
+ * back to `local` — never automatic cloud). Written before settings.json, so a voice server that refuses changes
+ * nothing. During setup (`from === "setup"`), `setupLanguages` starts/restarts voice and reconciles switches after
+ * persisting `settings.json`. `engine` is reconciled best-effort after settings.json (`reconcileVoiceSwitches`), so
+ * changing it never blocks when voice is set up but stopped.
  */
 async function writeVoice(
-  checked: { def: SettingDefinition; value: unknown }[]
+  checked: { def: SettingDefinition; value: unknown }[],
+  from: OwnerChangeFrom
 ) {
   const switches: Record<string, unknown> = {};
   let terms: unknown;
@@ -139,8 +143,10 @@ async function writeVoice(
       terms = v;
     } else if (def.store === "voice") {
       switches[switchOf(def.key)] = v;
-    } else if (def.key === "voice.transcriber") {
-      switches.transcriber = v ?? automaticLanguageModeOf(readOwnerLanguages());
+    } else if (def.key === "voice.transcriber" && from !== "setup") {
+      switches.transcriber = effectiveVoiceTranscriberOf(
+        (v as VoiceTranscriber | null) ?? undefined
+      );
     }
   }
   try {
@@ -191,6 +197,38 @@ function withPhotosStartOf(changes: readonly SettingChange[], now: Settings) {
     : changes;
 }
 
+/** Enforces host capability and OpenRouter key prerequisites when changing `voice.transcriber`. */
+function assertVoiceTranscriberChange(value: unknown, from: OwnerChangeFrom) {
+  if (value === "hybrid" && from !== "setup" && !hostPlatform.isCapableHere()) {
+    throw new Error(
+      "Not done: `hybrid` needs a Mac that supports local speech; use `mai` for cloud-only transcription."
+    );
+  }
+  if ((value === "hybrid" || value === "mai") && !readOpenRouterKey()) {
+    throw new Error(
+      "Not done: connect OpenRouter on your Mac before turning on cloud transcription."
+    );
+  }
+}
+
+/** Syncs voice switches and (on `voice.transcriber` changes outside setup) restarts voice so credentials/scope activate or revoke promptly. */
+async function syncVoiceAfterSettings(
+  checked: readonly { def: SettingDefinition }[],
+  from: OwnerChangeFrom,
+  saved: Settings
+) {
+  const keys = new Set(checked.map(({ def }) => def.key));
+  if (keys.has("engine")) {
+    await reconcileVoiceSwitches(saved, { tries: 1 });
+  }
+  if (from !== "setup" && keys.has("voice.transcriber") && hasVoiceJobs()) {
+    const states = await voiceStart();
+    if (states.server === "restarted") {
+      await reconcileVoiceSwitches(saved, { tries: 5, waitMs: SECOND });
+    }
+  }
+}
+
 /**
  * His change to one or more settings, from `from`, allowed by `allowedBy` (his words, his tap, his answer). Refused,
  * changing nothing, when a key is not a setting, a value does not fit, a `typed` setting comes on spoken words, or a
@@ -235,7 +273,12 @@ export async function changeSetting(
       throw new Error(`Not done: ${off("todoList")}`);
     }
   });
-  await writeVoice(checked);
+  for (const { def, value } of checked) {
+    if (def.key === "voice.transcriber") {
+      assertVoiceTranscriberChange(value, from);
+    }
+  }
+  await writeVoice(checked, from);
   const inFile = checked.filter(({ def }) => def.store === "settings");
   let saved = current;
   if (inFile.length > 0) {
@@ -258,9 +301,7 @@ export async function changeSetting(
     }
     saved = settings();
   }
-  if (checked.some(({ def }) => def.key === "engine")) {
-    await reconcileVoiceSwitches(saved, { tries: 1 });
-  }
+  await syncVoiceAfterSettings(checked, from, saved);
   // One ledger setting today (`autoAdd`): its lines append in order.
   await Promise.all(
     checked

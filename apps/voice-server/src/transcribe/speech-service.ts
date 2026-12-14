@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { Switches } from "../store/index";
 import { switches } from "../store/index";
 import type { IdentityConfig, TranscriptionConfig } from "./config";
-import type { Priority } from "./scribe-slots";
+import type { Priority } from "./mai-slots";
 
 export const EMBEDDING_DIMENSIONS = 192;
 
@@ -61,27 +61,43 @@ export const speechServiceSet = (
   IDENTITY_URL: string;
 } => Boolean(config.IDENTITY_URL && config.IDENTITY_SECRET);
 
-/** Whether audio stays on the local speech service (`local` switch, or no ElevenLabs key configured). */
-export const isLocalOnly = (config: TranscriptionConfig) =>
-  speechServiceSet(config) &&
-  (switches().transcriber === "local" || !config.ELEVENLABS_API_KEY);
+const isCloudChoice = (mode: string): mode is "hybrid" | "mai" =>
+  mode === "hybrid" || mode === "mai";
 
-/** Effective transcriber mode for this config: `"local"` whenever audio must stay local, else the switch value. */
+const isCloudGranted = (config: TranscriptionConfig, mode: "hybrid" | "mai") =>
+  Boolean(config.OPENROUTER_API_KEY) && config.LIFE_CLOUD_SPEECH_SCOPE === mode;
+
+/** Effective transcriber mode for this config: `"local"` unless the DB switch, API key, and host grant all match `"hybrid"` or `"mai"`. */
 export const effectiveTranscriber = (
   config: TranscriptionConfig
-): Switches["transcriber"] =>
-  isLocalOnly(config) ? "local" : switches().transcriber;
+): Switches["transcriber"] => {
+  const mode = switches().transcriber;
+  return isCloudChoice(mode) && isCloudGranted(config, mode) ? mode : "local";
+};
 
-/** Why ElevenLabs Scribe cannot be called now, or null when allowed. */
-export function scribeDisallowed(config: TranscriptionConfig): string | null {
+/** Why MAI cannot be called now, or null when explicitly authorized by switch, host ceiling, and key. */
+export function maiDisallowed(
+  config: TranscriptionConfig,
+  required?: "hybrid" | "mai"
+): string | null {
   if (!switches().transcription) {
     return "transcription is switched off";
   }
-  if (!config.ELEVENLABS_API_KEY) {
-    return "ElevenLabs API key is not set";
-  }
-  if (isLocalOnly(config)) {
+  const mode = switches().transcriber;
+  if (!isCloudChoice(mode)) {
     return "transcriber is local: audio stays on the Mac";
+  }
+  if (!config.OPENROUTER_API_KEY) {
+    return "OpenRouter API key is not set";
+  }
+  if (!config.LIFE_CLOUD_SPEECH_SCOPE) {
+    return "cloud speech scope is not granted";
+  }
+  if (config.LIFE_CLOUD_SPEECH_SCOPE !== mode) {
+    return "cloud speech scope does not match transcriber";
+  }
+  if (required && mode !== required) {
+    return "transcription choice changed";
   }
   return null;
 }
@@ -197,7 +213,7 @@ export async function embedRanges(
   return { embeddings };
 }
 
-// A block's turns, languages and words (route-turns.ts decides what goes to Scribe). `signal`: its
+// A block's turns, languages and words (route-turns.ts decides what goes to MAI). `signal`: its
 // caller left.
 export async function transcribeBlock(
   config: TranscriptionConfig,

@@ -49,7 +49,6 @@ test("voice-paid-work-maybe-billed-refused: durable billed proof defeats a stale
 test("voice-claim-unattempted-first: bounded reconciliation advances past unanswered sends and wraps", async () => {
   const fixture = testDb();
   const { reconcile } = await import("./job-results");
-  const { testConfig } = await import("../test-support/testing");
   const cursor: { after: import("../store/jobs").SubmittedPosition | null } = {
     after: null,
   };
@@ -61,23 +60,17 @@ test("voice-claim-unattempted-first: bounded reconciliation advances past unansw
         .set({
           requestSentAt: new Date(Date.parse("2099-01-01T00:00:00Z") + i),
           state: "submitted",
+          transcriber: "mai",
         })
         .where(eq(transcriptionJobs.id, id))
         .run();
     }
-    const check = () =>
-      reconcile(
-        fixture.db,
-        testConfig("http://localhost:1"),
-        () => Promise.resolve(),
-        () => undefined,
-        cursor
-      );
-    expect(await check()).toMatchObject({ checked: 50, failed: 0 });
+    const check = () => reconcile(fixture.db, () => undefined, cursor);
+    expect(check()).toMatchObject({ checked: 50, failed: 0 });
     const first = cursor.after?.id;
-    expect(await check()).toMatchObject({ checked: 15, failed: 0 });
+    expect(check()).toMatchObject({ checked: 15, failed: 0 });
     expect(cursor.after?.id).not.toBe(first);
-    expect(await check()).toMatchObject({ checked: 50, failed: 0 });
+    expect(check()).toMatchObject({ checked: 50, failed: 0 });
     expect(cursor.after?.id).toBe(first);
   } finally {
     fixture.drop();

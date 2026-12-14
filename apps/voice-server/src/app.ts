@@ -30,7 +30,6 @@ import { storeServerError } from "./store/index";
 
 const PUBLIC_PATHS = [
   "/health",
-  "/webhooks/elevenlabs",
   "/voices",
   "/voices/cloud.js",
   "/voices/page.js",
@@ -74,7 +73,6 @@ export const DEVICE = [
   "POST /quiet-ranges",
   "POST /search",
   "POST /voice-notes/transcript",
-  "POST /webhooks/elevenlabs",
   "PUT /backup/packs/{sourceId}/{name}",
   "PUT /backup/source-db/{sourceId}",
   "PUT /conversations/{id}/title",

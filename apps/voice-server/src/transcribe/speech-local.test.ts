@@ -7,19 +7,18 @@ const {
   admitFragment,
   appWith,
   env,
-  inThaiZone,
   jobRow,
   speech,
   speechAudio,
   turn,
   uploads,
+  withHybrid,
   withSpeech,
 } = jobBench();
 
-test("without ELEVENLABS_API_KEY, Thai-scored blocks and dictation complete locally even when switches().transcriber is not local", async () => {
-  const app = appWith({ ...withSpeech, ELEVENLABS_API_KEY: undefined });
-  setSwitches(env.db, { transcriber: "scribe" });
-  inThaiZone();
+test("without OPENROUTER_API_KEY or matching LIFE_CLOUD_SPEECH_SCOPE, nonlocal blocks and dictation complete locally even when switches().transcriber is not local", async () => {
+  const app = appWith({ ...withHybrid, OPENROUTER_API_KEY: undefined });
+  setSwitches(env.db, { transcriber: "hybrid" });
   speech.heard = {
     durationSeconds: 10,
     models: {},
@@ -30,6 +29,7 @@ test("without ELEVENLABS_API_KEY, Thai-scored blocks and dictation complete loca
   await app.s.worker.work();
   expect(uploads()).toHaveLength(0);
   expect(jobRow(jobId)).toMatchObject({
+    billableSeconds: 0,
     state: "completed",
     transcriber: "speech",
   });
@@ -43,10 +43,28 @@ test("without ELEVENLABS_API_KEY, Thai-scored blocks and dictation complete loca
       signal: AbortSignal.timeout(5000),
     }
   );
-  expect("error" in short).toBe(false);
-  if (!("error" in short)) {
-    expect(short.route).toBe("turns");
-    expect(short.routed).toEqual([]);
-    expect(short.text).toBe("sawasdee");
-  }
+  expect(short).toMatchObject({
+    route: "turns",
+    routed: [],
+    text: "sawasdee",
+  });
+
+  // With key set but LIFE_CLOUD_SPEECH_SCOPE absent, DB `mai` also stays local when helper is set.
+  const noScope = appWith(withSpeech);
+  setSwitches(env.db, { transcriber: "mai" });
+  const shortNoScope = await hearFirst(
+    { config: noScope.s.config, db: env.db },
+    speechAudio(10, 3).data,
+    10,
+    {
+      at: new Date(),
+      priority: "interactive",
+      signal: AbortSignal.timeout(5000),
+    }
+  );
+  expect(shortNoScope).toMatchObject({
+    route: "turns",
+    routed: [],
+    text: "sawasdee",
+  });
 });

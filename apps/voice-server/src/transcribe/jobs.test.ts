@@ -13,10 +13,9 @@ import {
   transcripts,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
-import { MAC_PROTOCOL, macSocket, vouchedThrough } from "../mac/mac-socket";
+import { MAC_PROTOCOL, vouchedThrough } from "../mac/mac-socket";
 import { idle } from "../mac/quiet-dictation";
 import { latency, spread } from "../reads/latency";
-import { memoryAudioStore } from "../store/audio-store";
 import { claimDueJobs, claimDueJobsQuery } from "../store/job-claim";
 import { admit, bought, getJob } from "../store/jobs";
 import { setSwitches } from "../store/switches";
@@ -26,33 +25,30 @@ import {
   macHello,
   providerTranscript,
   seedTranscript,
-  testConfig,
   testDb,
 } from "../test-support/testing";
-import { PARSER_VERSION } from "./elevenlabs";
-import { jobWorker } from "./jobs";
-import { priceAdmission } from "./scribe-pricing";
+import { PARSER_VERSION } from "./mai";
+import { priceAdmission } from "./mai-pricing";
 import { rebuildTurns } from "./turns";
 
 const {
-  accept,
   admitFragment,
   appWith,
   audio,
   auth,
-  baseUrl,
-  completeByWebhook,
   due,
   env,
   fake,
   jobRow,
   keep,
+  okAnswer,
   SOURCE,
   T0,
   uploads,
+  withMai,
 } = jobBench();
 
-test("owner token is required except for health and webhook", async () => {
+test("owner token is required except for health", async () => {
   const app = appWith();
   const usage = "/switches";
   expect((await app.request(usage)).status).toBe(401);
@@ -164,7 +160,8 @@ test("block keyterms are the vocabulary then the people, and a new person never 
 });
 
 test("a job past the Mac's watermark waits queued in the worker too, then goes once the Mac vouches", async () => {
-  const app = appWith();
+  const app = appWith(withMai);
+  setSwitches(env.db, { transcriber: "mai" });
   const jobId = await admitFragment(app, audio(60), 1);
   // The Mac is awake and heard, its watermark 30 s into the minute: an open dictation there isn't a
   // range yet.
@@ -179,10 +176,16 @@ test("a job past the Mac's watermark waits queued in the worker too, then goes o
   env.db.update(macWatch).set({ heardAt: new Date(), state: idle }).run();
   await app.s.worker.work();
   expect(uploads()).toHaveLength(1);
+  expect(jobRow(jobId)).toMatchObject({
+    billableSeconds: 2,
+    state: "completed",
+    transcriber: "mai",
+  });
 });
 
 test("a block's words group its source at once", async () => {
-  const app = appWith();
+  const app = appWith(withMai);
+  setSwitches(env.db, { transcriber: "mai" });
   const iso = (ms: number) => new Date(ms).toISOString();
   // The phone heard 5 minutes, no speech labelled: only the words make a conversation.
   const timeline = await app.request(`/sources/${SOURCE}/timeline`, {
@@ -206,9 +209,8 @@ test("a block's words group its source at once", async () => {
   });
   expect(timeline.status).toBe(200);
   expect(countRows(env.db, conversations)).toBe(0);
-  const jobId = await admitFragment(app, audio(60), 1);
+  await admitFragment(app, audio(60), 1);
   await app.s.worker.work();
-  await completeByWebhook(app, jobRow(jobId));
   const [conversation] = env.db.select().from(conversations).all();
   expect(conversation?.captureStartedAt.getTime()).toBe(T0);
 });
@@ -256,32 +258,58 @@ test("a span placed again more than 1 s off under a job's pages is logged, its m
   expect(jobRow(jobId).map?.segments).toEqual([[T0, T0 + 60_000]]);
 });
 
-test("the worker keeps at most `scribe.slots` jobs at ElevenLabs; a finished one makes room", async () => {
-  const app = appWith({ ELEVENLABS_SLOTS: "2" });
+test("the worker keeps at most `mai.slots` jobs at MAI; a finished one makes room", async () => {
+  const app = appWith({ ...withMai, MAI_SLOTS: "2" });
+  setSwitches(env.db, { transcriber: "mai" });
   const ids: string[] = [];
   for (const page of [0, 100, 200]) {
     // biome-ignore lint/performance/noAwaitInLoops: in order
     ids.push(await admitFragment(app, audio(60), page));
   }
-  await Promise.all([app.s.worker.work(), app.s.worker.work()]);
-  expect(uploads()).toHaveLength(2);
-  expect(jobRow(ids[2] ?? "").state).toBe("queued");
+  const releases: (() => void)[] = [];
+  const started = Promise.withResolvers<void>();
+  fake.respond = () =>
+    new Promise<Response>((resolve) => {
+      releases.push(() => resolve(okAnswer()));
+      if (releases.length === 2) {
+        started.resolve();
+      }
+    });
+  const working = app.s.worker.work();
+  try {
+    await started.promise;
+    expect(uploads()).toHaveLength(2);
+    expect(jobRow(ids[2] ?? "").state).toBe("queued");
 
-  // The webhook frees a slot and starts the worker.
-  await completeByWebhook(app, jobRow(ids[0] ?? ""));
-  await app.s.worker.work();
+    // Settling the first frees a slot and starts the third.
+    releases[0]?.();
+    await until(() => uploads().length === 3);
+    releases[1]?.();
+    releases[2]?.();
+    await working;
+  } finally {
+    for (const release of releases) {
+      release();
+    }
+  }
   expect(uploads()).toHaveLength(3);
-  expect(jobRow(ids[2] ?? "").state).toBe("submitted");
+  expect(ids.map((id) => jobRow(id).state)).toEqual([
+    "completed",
+    "completed",
+    "completed",
+  ]);
 });
 
 test("429: the job stays queued, not an attempt, and goes once its next attempt is due", async () => {
-  const app = appWith();
+  const app = appWith(withMai);
+  setSwitches(env.db, { transcriber: "mai" });
   fake.respond = () => new Response("busy", { status: 429 });
   const jobId = await admitFragment(app, audio(60), 1);
   await app.s.worker.work();
   const waiting = jobRow(jobId);
   expect(waiting).toMatchObject({
     attempts: 0,
+    maybeBilled: false,
     requestSentAt: null,
     state: "queued",
   });
@@ -289,76 +317,29 @@ test("429: the job stays queued, not an attempt, and goes once its next attempt 
   await app.s.worker.work();
   expect(uploads()).toHaveLength(1);
 
-  fake.respond = accept;
+  fake.respond = okAnswer;
   due(jobId);
   await app.s.worker.work();
-  expect(jobRow(jobId).state).toBe("submitted");
+  expect(jobRow(jobId)).toMatchObject({
+    maybeBilled: false,
+    state: "completed",
+    transcriber: "mai",
+  });
   expect(uploads()).toHaveLength(2);
 });
 
-test("transcription off or credits used up: nothing is sent; jobs wait queued", async () => {
-  const app = appWith();
-  let used = 49_217;
-  fake.respond = (call) =>
-    call.path.endsWith("/v1/user/subscription")
-      ? Response.json({ character_count: used, character_limit: 49_217 })
-      : accept();
-  setSwitches(env.db, { transcription: false });
+test("transcription off: nothing is sent; jobs wait queued until turned back on", async () => {
+  const app = appWith(withMai);
+  setSwitches(env.db, { transcriber: "mai", transcription: false });
   const jobId = await admitFragment(app, audio(60), 1);
   await app.s.worker.work();
   expect(uploads()).toHaveLength(0);
-  setSwitches(env.db, { transcription: true });
-
-  const { worker } = app.s;
-  await worker.checkCredits();
-  await worker.work();
-  expect(uploads()).toHaveLength(0);
   expect(jobRow(jobId).state).toBe("queued");
 
-  used = 1000;
-  await worker.tick();
+  setSwitches(env.db, { transcription: true });
+  await app.s.worker.work();
   expect(uploads()).toHaveLength(1);
-});
-
-test("credits: one email under 20 % and one when out, at most once per 12 h each", async () => {
-  const config = testConfig(baseUrl);
-  let used = 0;
-  fake.respond = () =>
-    Response.json({ character_count: used, character_limit: 1000 });
-  let clock = Date.parse("2026-10-14T00:00:00Z");
-  const worker = jobWorker(
-    env.db,
-    config,
-    memoryAudioStore(),
-    macSocket(env.db),
-    () => clock
-  );
-  const alerts = () =>
-    env.db
-      .all<{ level: string }>(
-        sql`select fields ->> '$.level' as level from events where name = 'elevenlabs.quota_alert' order by at`
-      )
-      .map((r) => r.level);
-  const read = async (n: number) => {
-    used = n;
-    clock += 60_000;
-    await worker.checkCredits();
-  };
-
-  await read(500);
-  await read(850);
-  await read(900);
-  expect(alerts()).toEqual(["low"]);
-  await read(1000);
-  expect(alerts()).toEqual(["low", "out"]);
-  // Renewed, then low again within 12 h: no second email.
-  await read(0);
-  await read(850);
-  expect(alerts()).toEqual(["low", "out"]);
-  clock += 12 * 3600 * 1000;
-  await read(0);
-  await read(850);
-  expect(alerts()).toEqual(["low", "out", "low"]);
+  expect(jobRow(jobId).state).toBe("completed");
 });
 
 test("the Mac's watermark cases", async () => {
@@ -385,9 +366,10 @@ const until = async (ok: () => boolean | Promise<boolean>) => {
   throw new Error("never happened");
 };
 
-test("dictation the Mac hasn't reported yet reaches the audio store, never ElevenLabs: its range withdraws the job, and the Mac's word sends the rest", async () => {
+test("dictation the Mac hasn't reported yet reaches the audio store, never MAI: its range withdraws the job, and the Mac's word sends the rest", async () => {
   const MAC_TOKEN = "mac-test-token";
-  const app = appWith({ MAC_TOKEN_HASH: sha256Hex(MAC_TOKEN) });
+  const app = appWith({ ...withMai, MAC_TOKEN_HASH: sha256Hex(MAC_TOKEN) });
+  setSwitches(env.db, { transcriber: "mai" });
   const server = Bun.serve({
     fetch: app.fetch,
     port: 0,
@@ -426,7 +408,7 @@ test("dictation the Mac hasn't reported yet reaches the audio store, never Eleve
     await until(() => countRows(env.db, quietRanges) === 1);
     await until(() => uploads().length === 1);
     await until(() => getJob(env.db, dictated) === undefined);
-    expect(jobRow(clean).state).toBe("submitted");
+    await until(() => jobRow(clean).state === "completed");
     expect(uploads()).toHaveLength(1);
     expect(app.audio.objects.size).toBe(1);
 
@@ -446,7 +428,8 @@ test("dictation the Mac hasn't reported yet reaches the audio store, never Eleve
 });
 
 test("handed over: old parts' pages and bought audio are never bought again", async () => {
-  const app = appWith();
+  const app = appWith(withMai);
+  setSwitches(env.db, { transcriber: "mai" });
   const [old] = env.db
     .insert(transcriptionJobs)
     .values({
@@ -520,10 +503,10 @@ test("handed over: old parts' pages and bought audio are never bought again", as
 });
 
 test("latency: median and 90th percentile from speech end to upload to words", async () => {
-  const app = appWith();
-  const jobId = await admitFragment(app, audio(60), 1);
+  const app = appWith(withMai);
+  setSwitches(env.db, { transcriber: "mai" });
+  await admitFragment(app, audio(60), 1);
   await app.s.worker.work();
-  await completeByWebhook(app, jobRow(jobId));
   env.db.run(
     sql`update transcription_jobs set capture_end = created_at - 120000, completed_at = created_at + 40000`
   );

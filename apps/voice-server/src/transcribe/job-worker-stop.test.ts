@@ -3,21 +3,29 @@ import { expect, test } from "bun:test";
 import { setSwitches } from "../store/switches";
 import { jobBench } from "../test-support/job-bench";
 
-const { accept, admitFragment, appWith, audio, env, fake, jobRow, uploads } =
-  jobBench();
+const {
+  admitFragment,
+  appWith,
+  audio,
+  env,
+  fake,
+  jobRow,
+  okAnswer,
+  uploads,
+  withMai,
+} = jobBench();
 
 test("a stopped worker settles the send under way, then claims nothing", async () => {
-  const app = appWith();
-  setSwitches(env.db, { transcriber: "scribe" });
+  const app = appWith(withMai);
+  setSwitches(env.db, { transcriber: "mai" });
   const upload = Promise.withResolvers<void>();
   const held = Promise.withResolvers<void>();
-  // Only the upload's answer is held, not the credits' read before it.
   fake.respond = async (call) => {
-    if (call.path.endsWith("/speech-to-text")) {
+    if (call.path.endsWith("/audio/transcriptions")) {
       upload.resolve();
       await held.promise;
     }
-    return accept();
+    return okAnswer();
   };
   await admitFragment(app, audio(60), 1);
   const working = app.s.worker.work();

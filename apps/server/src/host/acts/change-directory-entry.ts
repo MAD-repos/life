@@ -20,7 +20,6 @@ import {
   parseFrontmatter,
 } from "../../core/markdown-frontmatter";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../core/paths";
-import { settings } from "../../core/settings";
 import type { Entry } from "../../memory/identity/read-truth";
 import {
   directoryPartiesOf,
@@ -42,7 +41,6 @@ import {
 } from "../../records/owner-text";
 import { Bcp47, ME, PictureFrom } from "../../records/people-file";
 import { Project } from "../../records/project";
-import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { recordOwnerChange } from "../settings/owner-changes";
 import { listRow } from "../setup/init";
 
@@ -642,14 +640,6 @@ async function apply(a: Change) {
   } catch {
     // Written is done: git may be busy (the night holds its index); the night's run commits truth/ too.
     committed = false;
-  }
-  if (
-    a.kind === "person" &&
-    a.id === ME &&
-    a.languages &&
-    !settings().voice?.transcriber
-  ) {
-    await reconcileVoiceSwitches(settings(), { tries: 1 });
   }
   return committed
     ? `Done: ${what}.`

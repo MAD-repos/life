@@ -36,15 +36,15 @@ export const SwitchesView = z
     transcriber: z
       .enum(transcriberChoices)
       .describe(
-        "The language mode: ElevenLabs Scribe whole, the speech service with Scribe for the Thai " +
-          "turns, or the speech service alone (`local`: nothing goes to Scribe; docs/processing.md). " +
-          "With no speech service set up (IDENTITY_URL: Windows, or speaker recognition off) every " +
-          "hearing goes to Scribe whatever this says, and only `transcription` stops it"
+        "The explicit language mode: `local` (speech service alone; nothing leaves the computer), " +
+          "`hybrid` (speech service for six local languages, MAI through OpenRouter on Azure for " +
+          "identified nonlocal turns of at least one second), or `mai` (whole recording to MAI on " +
+          "explicit cloud-only choice). A missing speech service or API key never upgrades to cloud"
       ),
     transcription: z
       .boolean()
       .describe(
-        "Audio to ElevenLabs and voices to speaker recognition. Off: uploads wait unsent"
+        "Speech transcription (local and optional MAI cloud) and voices to speaker recognition. Off: uploads wait unsent"
       ),
   })
   .openapi("Switches");

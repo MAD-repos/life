@@ -18,7 +18,7 @@ it with the next Life.app build. The server calls it when `IDENTITY_URL` and `ID
   before the ordinary queue; each priority keeps arrival order. Work whose caller stopped waiting or hung up never runs, and the
   idle worker holds nothing of a request (`run_next`).
 - **Routing is the voice server's** (`apps/voice-server/src/transcribe/route-turns.ts`): the service answers what it heard, nothing
-  about Scribe.
+  about cloud routing.
 
 ## Running and testing
 
@@ -35,4 +35,3 @@ MODEL_DIR=/tmp/speech uv run python -m unittest -v test_app
 In Docker: `docker build -t speech apps/voice-identity`, then `docker run -v speech-models:/models -e IDENTITY_SECRET=…
 speech` (the first start fetches about 3 GB), and the real test with `docker run --rm -v speech-models:/models speech
 python -m unittest -v test_app`. `THREADS` caps torch's and onnxruntime's threads (all cores by default).
-

@@ -11,23 +11,22 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { voiceNoteHearings } from "@voice/db/schema/voice-note-hearings";
 import { eq } from "drizzle-orm";
 import { createApp } from "../app";
-import { setSwitches } from "../store/switches";
+import { loadSwitches, setSwitches } from "../store/switches";
 import {
-  fakeElevenLabs,
+  fakeMai,
   fakeSpeechService,
-  heardInBangkok,
   MIXED_HEARD,
+  maiThai,
   NO_SPEECH_SERVICE,
   OWNER_TOKEN,
   pendantOgg,
-  scribeThai,
   speechServices,
   spokenTurn,
   spokenWord,
   testDb,
 } from "../test-support/testing";
 
-const scribe = fakeElevenLabs();
+const mai = fakeMai();
 const speech = fakeSpeechService();
 let env: Awaited<ReturnType<typeof testDb>>;
 beforeAll(() => {
@@ -35,20 +34,28 @@ beforeAll(() => {
 });
 afterAll(() => {
   env.drop();
-  scribe.server.stop(true);
+  mai.server.stop(true);
   speech.server.stop(true);
 });
 beforeEach(() => {
   env.reset();
-  scribe.calls.length = 0;
+  loadSwitches(env.db);
+  mai.calls.length = 0;
   speech.busy = false;
   speech.blocks = 0;
-  heardInBangkok(env.db);
 });
 
-const app = () => createApp(speechServices(scribe, speech, env.db));
+const hybridApp = (overrides: Record<string, string | undefined> = {}) => {
+  setSwitches(env.db, { transcriber: "hybrid" });
+  return createApp(
+    speechServices(mai, speech, env.db, {
+      LIFE_CLOUD_SPEECH_SCOPE: "hybrid",
+      ...overrides,
+    })
+  );
+};
 const ask = (
-  a: ReturnType<typeof app>,
+  a: ReturnType<typeof hybridApp>,
   audio: Uint8Array,
   key: string,
   signal?: AbortSignal
@@ -64,7 +71,7 @@ const ask = (
   });
 const LOCAL = "Hello Salut";
 const sends = () =>
-  scribe.calls.filter((c) => c.path.endsWith("/speech-to-text"));
+  mai.calls.filter((c) => c.path.endsWith("/audio/transcriptions"));
 
 test("voice-note-duration-before-play: an English note is heard on the Mac alone", async () => {
   speech.heard = {
@@ -77,7 +84,7 @@ test("voice-note-duration-before-play: an English note is heard on the Mac alone
       spokenWord(3, "tonight"),
     ],
   };
-  const res = await ask(app(), pendantOgg(10), sha256Hex(randomUUID()));
+  const res = await ask(hybridApp(), pendantOgg(10), sha256Hex(randomUUID()));
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual({
     durationMs: 10_000,
@@ -91,10 +98,10 @@ test("voice-note-duration-before-play: an English note is heard on the Mac alone
   expect(sends()).toHaveLength(0);
 });
 
-test("a Thai turn goes to Scribe once; asked again, its words come back with no send", async () => {
+test("a Thai turn goes to MAI once with route mai-turns; asked again, its words come back with no send", async () => {
   speech.heard = MIXED_HEARD;
-  scribe.respond = scribeThai;
-  const a = app();
+  mai.respond = maiThai;
+  const a = hybridApp();
   const key = sha256Hex(randomUUID());
   const first = await (await ask(a, pendantOgg(60), key)).json();
   expect(first.text).toContain("Hello");
@@ -102,12 +109,22 @@ test("a Thai turn goes to Scribe once; asked again, its words come back with no 
   const again = await ask(a, pendantOgg(60), key);
   expect(await again.json()).toEqual(first);
   expect(sends()).toHaveLength(1);
+  const heard = env.db
+    .select()
+    .from(voiceNoteHearings)
+    .where(eq(voiceNoteHearings.key, key))
+    .get();
+  expect(heard).toMatchObject({
+    billableSeconds: 4,
+    route: "mai-turns",
+    seconds: 60,
+  });
 });
 
-test("Scribe failing after it may have billed: the local words stand, never sent again", async () => {
+test("MAI failing after it may have billed: the local words stand, never sent again", async () => {
   speech.heard = MIXED_HEARD;
-  scribe.respond = () => new Response("boom", { status: 500 });
-  const a = app();
+  mai.respond = () => new Response("boom", { status: 500 });
+  const a = hybridApp();
   const key = sha256Hex(randomUUID());
   const localWords = {
     durationMs: 60_000,
@@ -127,16 +144,17 @@ test("Scribe failing after it may have billed: the local words stand, never sent
     .all()
     .find((h) => h.key === key);
   expect(heard?.billableSeconds ?? null).toBeNull();
+  expect(heard?.route).toBe("mai-turns");
   expect(heard?.doneAt).toBeInstanceOf(Date);
 });
 
-test("Scribe taking nothing now: busy, and the note may be sent again", async () => {
+test("MAI taking nothing now: busy, and the note may be sent again", async () => {
   speech.heard = MIXED_HEARD;
-  scribe.respond = () => new Response("slow down", { status: 429 });
-  const a = app();
+  mai.respond = () => new Response("slow down", { status: 429 });
+  const a = hybridApp();
   const key = sha256Hex(randomUUID());
   expect((await ask(a, pendantOgg(60), key)).status).toBe(503);
-  scribe.respond = scribeThai;
+  mai.respond = maiThai;
   expect((await (await ask(a, pendantOgg(60), key)).json()).text).toContain(
     "สวัสดี"
   );
@@ -145,21 +163,28 @@ test("Scribe taking nothing now: busy, and the note may be sent again", async ()
 
 test("the speech service busy: 503; not Ogg Opus: 400", async () => {
   speech.busy = true;
-  expect((await ask(app(), pendantOgg(5), sha256Hex("a"))).status).toBe(503);
+  expect((await ask(hybridApp(), pendantOgg(5), sha256Hex("a"))).status).toBe(
+    503
+  );
   speech.busy = false;
-  const res = await ask(app(), new Uint8Array([1, 2, 3]), sha256Hex("b"));
+  const res = await ask(hybridApp(), new Uint8Array([1, 2, 3]), sha256Hex("b"));
   expect(res.status).toBe(400);
 });
 
-test("a send cut off (a crash, a lost answer) is never sent again: past 5 minutes the Mac's words stand", async () => {
+test("a send cut off (a crash, a lost answer) is never sent again: past 5 minutes the Mac's words stand and route stays attributed", async () => {
   speech.heard = MIXED_HEARD;
-  scribe.respond = scribeThai;
+  mai.respond = maiThai;
   const key = sha256Hex(randomUUID());
   env.db
     .insert(voiceNoteHearings)
-    .values({ claimedAt: new Date(), key, localText: LOCAL })
+    .values({
+      claimedAt: new Date(),
+      key,
+      localText: LOCAL,
+      route: "mai-turns",
+    })
     .run();
-  const a = app();
+  const a = hybridApp();
   expect((await ask(a, pendantOgg(60), key)).status).toBe(503);
   setSystemTime(Date.now() + 6 * 60 * 1000);
   try {
@@ -172,12 +197,43 @@ test("a send cut off (a crash, a lost answer) is never sent again: past 5 minute
     setSystemTime();
   }
   expect(sends()).toHaveLength(0);
+  expect(
+    env.db
+      .select()
+      .from(voiceNoteHearings)
+      .where(eq(voiceNoteHearings.key, key))
+      .get()
+  ).toMatchObject({
+    billableSeconds: null,
+    route: "mai-turns",
+    seconds: null,
+  });
 });
 
-test("no Scribe slot now (dictation holds the one): busy, nothing claimed, and the note goes once it is free", async () => {
+test("initial voice note claim records route before POST leaves", async () => {
   speech.heard = MIXED_HEARD;
-  scribe.respond = scribeThai;
-  const s = speechServices(scribe, speech, env.db, { ELEVENLABS_SLOTS: "1" });
+  let routeDuringPost: string | null | undefined;
+  const key = sha256Hex(randomUUID());
+  mai.respond = () => {
+    routeDuringPost = env.db
+      .select()
+      .from(voiceNoteHearings)
+      .where(eq(voiceNoteHearings.key, key))
+      .get()?.route;
+    return maiThai();
+  };
+  expect((await ask(hybridApp(), pendantOgg(60), key)).status).toBe(200);
+  expect(routeDuringPost).toBe("mai-turns");
+});
+
+test("no MAI slot now (dictation holds the one): busy, nothing claimed, and the note goes once it is free", async () => {
+  speech.heard = MIXED_HEARD;
+  mai.respond = maiThai;
+  setSwitches(env.db, { transcriber: "hybrid" });
+  const s = speechServices(mai, speech, env.db, {
+    LIFE_CLOUD_SPEECH_SCOPE: "hybrid",
+    MAI_SLOTS: "1",
+  });
   const a = createApp(s);
   let free: () => void = () => undefined;
   const dictation = s.worker.paidSend(
@@ -201,17 +257,18 @@ test("no Scribe slot now (dictation holds the one): busy, nothing claimed, and t
   expect(sends()).toHaveLength(1);
 });
 
-test("a note keeps its Scribe slot until its words are stored: the next grant sees them", async () => {
+test("a note keeps its MAI slot until its words are stored: the next grant sees them", async () => {
   speech.heard = MIXED_HEARD;
-  const s = speechServices(scribe, speech, env.db, { ELEVENLABS_SLOTS: "1" });
+  setSwitches(env.db, { transcriber: "hybrid" });
+  const s = speechServices(mai, speech, env.db, {
+    LIFE_CLOUD_SPEECH_SCOPE: "hybrid",
+    MAI_SLOTS: "1",
+  });
   const a = createApp(s);
   const key = sha256Hex(randomUUID());
   let next: Promise<unknown> = Promise.resolve();
   const seen: (Date | null)[] = [];
-  scribe.respond = (call) => {
-    if (call.path.endsWith("/v1/user/subscription")) {
-      return Response.json({});
-    }
+  mai.respond = () => {
     next = s.worker.paidSend(
       "dictation",
       { priority: "interactive", waitMs: 5000 },
@@ -223,7 +280,7 @@ test("a note keeps its Scribe slot until its words are stored: the next grant se
       },
       () => Promise.resolve()
     );
-    return scribeThai();
+    return maiThai();
   };
   expect((await ask(a, pendantOgg(60), key)).status).toBe(200);
   await next;
@@ -231,14 +288,14 @@ test("a note keeps its Scribe slot until its words are stored: the next grant se
   expect(seen[0]).toBeInstanceOf(Date);
 });
 
-test("a note whose caller left while the speech service heard it is never sent to Scribe", async () => {
+test("a note whose caller left while the speech service heard it is never sent to MAI", async () => {
   speech.heard = MIXED_HEARD;
-  scribe.respond = scribeThai;
+  mai.respond = maiThai;
   const left = new AbortController();
   speech.meanwhile = () => left.abort();
   try {
     await Promise.resolve(
-      ask(app(), pendantOgg(60), sha256Hex(randomUUID()), left.signal)
+      ask(hybridApp(), pendantOgg(60), sha256Hex(randomUUID()), left.signal)
     ).catch(() => undefined);
   } finally {
     speech.meanwhile = () => undefined;
@@ -247,13 +304,20 @@ test("a note whose caller left while the speech service heard it is never sent t
   expect(env.db.select().from(voiceNoteHearings).all()).toHaveLength(0);
 });
 
-const withoutSpeechService = () =>
-  createApp(speechServices(scribe, speech, env.db, NO_SPEECH_SERVICE));
+const explicitMaiWithoutSpeech = () => {
+  setSwitches(env.db, { transcriber: "mai" });
+  return createApp(
+    speechServices(mai, speech, env.db, {
+      ...NO_SPEECH_SERVICE,
+      LIFE_CLOUD_SPEECH_SCOPE: "mai",
+    })
+  );
+};
 
-test("with no speech service, all of the note goes to Scribe once", async () => {
-  scribe.respond = scribeThai;
+test("with explicit mai mode and matching grant, all of the note goes to MAI once with route mai", async () => {
+  mai.respond = maiThai;
   const key = sha256Hex(randomUUID());
-  const res = await ask(withoutSpeechService(), pendantOgg(60), key);
+  const res = await ask(explicitMaiWithoutSpeech(), pendantOgg(60), key);
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual({
     durationMs: 60_000,
@@ -267,12 +331,37 @@ test("with no speech service, all of the note goes to Scribe once", async () => 
     .from(voiceNoteHearings)
     .all()
     .find((h) => h.key === key);
-  expect(heard).toMatchObject({ route: "scribe", seconds: 60 });
+  expect(heard).toMatchObject({
+    billableSeconds: 4,
+    route: "mai",
+    seconds: 60,
+  });
 });
 
-test("with no speech service, Scribe failing after it may have billed: no words, never sent again", async () => {
-  scribe.respond = () => new Response("boom", { status: 500 });
-  const a = withoutSpeechService();
+test("with no speech service and without explicit matching mai grant, nothing goes to MAI", async () => {
+  mai.respond = maiThai;
+  setSwitches(env.db, { transcriber: "hybrid" });
+  const hybridNoHelper = createApp(
+    speechServices(mai, speech, env.db, {
+      ...NO_SPEECH_SERVICE,
+      LIFE_CLOUD_SPEECH_SCOPE: "hybrid",
+    })
+  );
+  expect(
+    (await ask(hybridNoHelper, pendantOgg(60), sha256Hex(randomUUID()))).status
+  ).toBe(503);
+
+  // Stale DB `mai` with host `hybrid` grant: blocked.
+  setSwitches(env.db, { transcriber: "mai" });
+  expect(
+    (await ask(hybridNoHelper, pendantOgg(60), sha256Hex(randomUUID()))).status
+  ).toBe(503);
+  expect(sends()).toHaveLength(0);
+});
+
+test("with explicit mai mode, MAI failing after it may have billed: no words, never sent again", async () => {
+  mai.respond = () => new Response("boom", { status: 500 });
+  const a = explicitMaiWithoutSpeech();
   const key = sha256Hex(randomUUID());
   expect(await (await ask(a, pendantOgg(60), key)).json()).toEqual({
     durationMs: 60_000,
@@ -288,15 +377,12 @@ test("with no speech service, Scribe failing after it may have billed: no words,
   expect(sends()).toHaveLength(1);
 });
 
-test("with no speech service, transcription off: 503, nothing sent or claimed", async () => {
-  scribe.respond = scribeThai;
+test("with explicit mai mode, transcription off: 503, nothing sent or claimed", async () => {
+  mai.respond = maiThai;
+  const a = explicitMaiWithoutSpeech();
   setSwitches(env.db, { transcription: false });
   try {
-    const res = await ask(
-      withoutSpeechService(),
-      pendantOgg(60),
-      sha256Hex(randomUUID())
-    );
+    const res = await ask(a, pendantOgg(60), sha256Hex(randomUUID()));
     expect(res.status).toBe(503);
   } finally {
     setSwitches(env.db, { transcription: true });
@@ -306,10 +392,10 @@ test("with no speech service, transcription off: 503, nothing sent or claimed", 
   expect(env.db.select().from(voiceNoteHearings).all()).toHaveLength(0);
 });
 
-test("voice-note-words-timed: a note's words come with their times, kept, so asked again nothing is heard; one stored before times is heard again once", async () => {
+test("voice-note-words-timed: timed notes replay once; older untimed notes never rebill and retain attribution and old text", async () => {
   speech.heard = MIXED_HEARD;
-  scribe.respond = scribeThai;
-  const a = app();
+  mai.respond = maiThai;
+  const a = hybridApp();
   const key = sha256Hex(randomUUID());
   const first = await (await ask(a, pendantOgg(60), key)).json();
   const starts = first.words.map((w: number[]) => w[0]);
@@ -319,16 +405,41 @@ test("voice-note-words-timed: a note's words come with their times, kept, so ask
   ).toBe(first.text.length);
   expect(await (await ask(a, pendantOgg(60), key)).json()).toEqual(first);
   expect(sends()).toHaveLength(1);
-  // Heard before word times were kept: heard again once, its seconds added to its first hearing's.
+
+  // Older untimed note stored before word times were kept: never rebilled, keeps old attribution and text.
+  const oldKey = sha256Hex(randomUUID());
+  const oldDone = new Date("2026-11-25T10:00:00.000Z");
   env.db
-    .update(voiceNoteHearings)
-    .set({ billableSeconds: 2, words: null })
-    .where(eq(voiceNoteHearings.key, key))
+    .insert(voiceNoteHearings)
+    .values({
+      billableSeconds: 7.5,
+      doneAt: oldDone,
+      key: oldKey,
+      localText: "local fallback",
+      route: "turns",
+      seconds: 30,
+      text: "Historical Scribe text",
+      words: null,
+    })
     .run();
-  expect(await (await ask(a, pendantOgg(60), key)).json()).toEqual(first);
-  expect(await (await ask(a, pendantOgg(60), key)).json()).toEqual(first);
-  expect(sends()).toHaveLength(2);
-  const kept = env.db.select().from(voiceNoteHearings).get();
-  expect(kept?.billableSeconds ?? 0).toBeGreaterThan(2);
-  expect(kept?.words).toEqual(first.words);
+  const replayed = await (await ask(a, pendantOgg(30), oldKey)).json();
+  expect(replayed).toEqual({
+    durationMs: 30_000,
+    text: "Historical Scribe text",
+    words: [],
+  });
+  expect(sends()).toHaveLength(1);
+  expect(
+    env.db
+      .select()
+      .from(voiceNoteHearings)
+      .where(eq(voiceNoteHearings.key, oldKey))
+      .get()
+  ).toMatchObject({
+    billableSeconds: 7.5,
+    doneAt: oldDone,
+    route: "turns",
+    text: "Historical Scribe text",
+    words: null,
+  });
 });

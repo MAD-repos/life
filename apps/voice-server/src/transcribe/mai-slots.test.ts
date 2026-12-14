@@ -1,13 +1,13 @@
 import { expect, test } from "bun:test";
-import type { Priority } from "./scribe-slots";
-import { scribeSlots } from "./scribe-slots";
+import type { Priority } from "./mai-slots";
+import { maiSlots } from "./mai-slots";
 
 const LONG = 60_000;
 const go = () => null;
 
 // A send that holds its slot until `free()`; `posted` once it holds it.
 function holding(
-  slots: ReturnType<typeof scribeSlots>,
+  slots: ReturnType<typeof maiSlots>,
   key: string,
   priority: Priority = "ordinary"
 ) {
@@ -26,7 +26,7 @@ function holding(
 }
 
 test("dictation waits ahead of older waiters, each priority in arrival order; a send under way is never cut", async () => {
-  const slots = scribeSlots(1, () => []);
+  const slots = maiSlots(1, () => []);
   const first = holding(slots, "first");
   await first.posted;
   const order: string[] = [];
@@ -51,7 +51,7 @@ test("dictation waits ahead of older waiters, each priority in arrival order; a 
 });
 
 test("a wait ends at its bound or its abort; an abort, a refusal or a throw before the POST gives the slot back", async () => {
-  const slots = scribeSlots(1, () => []);
+  const slots = maiSlots(1, () => []);
   const posts: string[] = [];
   const post = (key: string) => () => {
     posts.push(key);
@@ -66,7 +66,7 @@ test("a wait ends at its bound or its abort; an abort, a refusal or a throw befo
       go,
       post("late")
     )
-  ).toEqual({ unsent: "no Scribe slot came in time" });
+  ).toEqual({ unsent: "no MAI slot came in time" });
 
   const waiting = new AbortController();
   const canceled = slots.send(
@@ -120,7 +120,7 @@ test("a wait ends at its bound or its abort; an abort, a refusal or a throw befo
 test("a submitted job holds its slot until settled, its own send counted once; a freed slot goes to the line, else to the worker", async () => {
   let submitted = ["job-1"];
   let freed = 0;
-  const slots = scribeSlots(
+  const slots = maiSlots(
     2,
     () => submitted,
     () => {
@@ -138,7 +138,7 @@ test("a submitted job holds its slot until settled, its own send counted once; a
   await send.done;
   expect(slots.room()).toBe(0);
   expect(freed).toBe(0);
-  // Its webhook came: a wake grants the slot.
+  // Settled: a wake grants the slot.
   submitted = ["job-2"];
   slots.wake();
   await dictation.posted;

@@ -11,7 +11,7 @@ import { withdrawRows } from "../store/jobs";
 import { markDirty } from "../store/sources";
 import { pageProcessingBench } from "../test-support/page-processing-bench";
 import { storeTranscript } from "../test-support/testing";
-import { priceAdmission } from "../transcribe/scribe-pricing";
+import { priceAdmission } from "../transcribe/mai-pricing";
 import { loadTurns } from "../transcribe/transcript";
 import { rebuildTurns } from "../transcribe/turns";
 import { pageLabeler } from "./page-labels";

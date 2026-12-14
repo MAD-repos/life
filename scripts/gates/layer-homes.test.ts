@@ -49,7 +49,6 @@ const CORE_USED_BY_VOICE = [
   "hash",
   "local-speech-languages",
   "log-line",
-  "prices",
   "quiet",
   "restic",
   "sqlite",

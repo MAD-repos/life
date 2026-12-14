@@ -17,7 +17,7 @@ import {
   turnKey,
   updateParsedTranscript,
 } from "../store/index";
-import { PARSER_VERSION, parseTranscript } from "./elevenlabs";
+import { PARSER_VERSION, parseTranscript } from "./mai";
 import { captureMillis, keptAt, ownWords } from "./transcript";
 
 const INSERT_CHUNK = 200;

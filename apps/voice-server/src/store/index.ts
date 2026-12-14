@@ -131,7 +131,6 @@ export {
 } from "./grouping";
 export {
   latestHeartbeat,
-  ownerZoneAt,
   pendantRecording,
   pendantRecords,
   refreshOwnerTimeZone,
@@ -142,12 +141,13 @@ export { claimDueJobs } from "./job-claim";
 export {
   insertJobTranscript,
   markExcerptAttempted,
+  settleInterruptedSends,
 } from "./job-lifecycle";
 export { jobAudioCounts, jobPipeline } from "./job-status";
 export {
   type AdmissionPrice,
   admit,
-  atScribe,
+  atMai,
   type BlockIdentity,
   bought,
   changeUnbilledSend,
@@ -166,7 +166,6 @@ export {
   type Job,
   jobAudioMap,
   jobTranscriptRow,
-  LOST_AFTER_MS,
   onSend,
   openFragments,
   type ProviderMatch,
@@ -339,9 +338,7 @@ export {
 } from "./vocabulary";
 export {
   claimNewHearing,
-  claimOldHearing,
   deleteUnsentHearing,
   readHeardNote,
-  restoreHeardNote,
   saveHeardNote,
 } from "./voice-note-hearings";

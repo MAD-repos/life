@@ -65,6 +65,10 @@ export const MessagingSignals = z
   .strict();
 export type MessagingSignals = z.infer<typeof MessagingSignals>;
 
+/** Explicit transcription mode stored in settings (`voice.transcriber`). */
+export const VoiceTranscriber = z.enum(["local", "hybrid", "mai"]);
+export type VoiceTranscriber = z.infer<typeof VoiceTranscriber>;
+
 export const Settings = z
   .object({
     /** Who mails him his agents' reports: the night judges them; the arrival reader skips them, message by message. */
@@ -330,10 +334,18 @@ export const Settings = z
       .object({
         speakers: z.boolean().optional(),
         /**
-         * His pin of voice's language mode (its `transcriber` switch), written there by the gate; absent, voice keeps the
-         * mode it has.
+         * His explicit transcription mode (`voice.transcriber`): `local` (on this computer only), `hybrid` (six local
+         * languages locally, identified other-language turns via Microsoft MAI on OpenRouter/Azure ZDR on a capable Mac),
+         * or `mai` (whole recordings via MAI on OpenRouter/Azure ZDR, explicit cloud-only choice). Legacy `scribe` and
+         * `speech` values normalize to undefined on read without rewriting stored data and grant no cloud access.
          */
-        transcriber: z.enum(["scribe", "speech", "local"]).optional(),
+        transcriber: z
+          .preprocess(
+            (value) =>
+              value === "scribe" || value === "speech" ? undefined : value,
+            VoiceTranscriber.optional()
+          )
+          .optional(),
         url: z.url().optional(),
       })
       .strict()

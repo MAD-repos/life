@@ -9,7 +9,6 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isTranscriptFolderNamedInFull } from "./claude-transcripts";
-import { replayProxy } from "./model-replay";
 import {
   callsOf,
   casesOf,
@@ -259,15 +258,10 @@ test("the marks across read an old result file (tools as names) and a new one (w
   });
 });
 
-test("in replay, a recorded answer with one changed point is a case error keeping its reply and points, and neither the model nor the judge is asked", async () => {
-  let providerCalls = 0;
-  const upstream = Bun.serve({
-    fetch: () => {
-      providerCalls += 1;
-      return Response.json({ text: "She lives in Lyon since March." });
-    },
-    port: 0,
-  });
+// model-replay.test.ts covers provider record/replay. Here the same saved reply
+// reaches the real grade cache without a second HTTP server or a provider.
+test("replaying a saved answer with changed points keeps the reply and marks it ungraded without calling the judge", async () => {
+  const reply = "She lives in Lyon since March.";
   const dir = mkdtempSync(join(tmpdir(), "question-cases-"));
   let judgeCalls = 0;
   const judged: Parameters<typeof keptJudge>[2] = (facts) => {
@@ -282,43 +276,25 @@ test("in replay, a recorded answer with one changed point is a case error keepin
     );
   };
   const [c] = casesOf(file);
-  const asked = async (mode: "record" | "replay", changed = false) => {
-    const proxy = replayProxy(
-      join(dir, "model.jsonl"),
-      mode,
-      `http://127.0.0.1:${upstream.port}`
-    );
-    try {
-      return await runCase(
-        changed
-          ? { ...(c as NonNullable<typeof c>), contain: ["Ana moved to Nice"] }
-          : (c as NonNullable<typeof c>),
-        {
-          ask: async (x) =>
-            (
-              (await (
-                await fetch(`${proxy.url}/v1/messages`, {
-                  body: JSON.stringify({ messages: [x.question] }),
-                  method: "POST",
-                })
-              ).json()) as { text: string }
-            ).text,
-          dir,
-          grade: keptJudge(join(dir, "grades.jsonl"), mode, judged),
-          run: "run-1",
-          today: "2026-03-01",
-        }
-      );
-    } finally {
-      proxy.stop();
-    }
-  };
+  if (!c) {
+    throw new Error("missing question fixture");
+  }
+  const asked = (
+    mode: "record" | "replay",
+    changed = false
+  ): ReturnType<typeof runCase> =>
+    runCase(changed ? { ...c, contain: ["Ana moved to Nice"] } : c, {
+      ask: () => Promise.resolve(reply),
+      dir,
+      grade: keptJudge(join(dir, "grades.jsonl"), mode, judged),
+      run: "run-1",
+      today: "2026-03-01",
+    });
   expect((await asked("record")).passed).toBe(true);
-  expect([providerCalls, judgeCalls]).toEqual([1, 1]);
+  expect(judgeCalls).toBe(1);
   expect((await asked("replay")).passed).toBe(true);
   const ungraded = await asked("replay", true);
-  upstream.stop(true);
-  expect([providerCalls, judgeCalls]).toEqual([1, 1]);
+  expect(judgeCalls).toBe(1);
   // Its row keeps the reply and the points it was to be graded on, each `ungraded`: asked and not found.
   expect(ungraded).toMatchObject({
     error: "no recorded grade",
@@ -386,18 +362,21 @@ test("a case's clone is refused when its agents' transcripts would be named by a
   ).toBe(false);
 });
 
+// Block on an open pipe, with the worker identity in argv from process start.
+const waitingWorker = (name: string) =>
+  Bun.spawn(["sh", "-c", "read line", name], { stdin: "pipe" });
+
 test("a retry first ends the worker a killed run left in its clone, and waits for it", async () => {
   const at = join(mkdtempSync(join(tmpdir(), "question-worker-")), "A1");
-  const left = Bun.spawn([
-    "bun",
-    "-e",
-    "setTimeout(() => undefined, 30_000)",
-    join(at, "asked.json"),
-  ]);
-  const other = Bun.spawn(["bun", "-e", "setTimeout(() => undefined, 30_000)"]);
-  await Bun.sleep(300);
-  await endWorkerOf(at);
-  expect(() => process.kill(left.pid, 0)).toThrow();
-  expect(() => process.kill(other.pid, 0)).not.toThrow();
-  other.kill();
+  const left = waitingWorker(join(at, "asked.json"));
+  const other = waitingWorker("unrelated");
+  try {
+    await endWorkerOf(at);
+    expect(() => process.kill(left.pid, 0)).toThrow();
+    expect(() => process.kill(other.pid, 0)).not.toThrow();
+  } finally {
+    left.stdin.end();
+    other.stdin.end();
+    await Promise.all([left.exited, other.exited]);
+  }
 });

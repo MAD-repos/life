@@ -41,7 +41,7 @@ test("settings-setup-cli-owner-gates: the CLI refuses owner writes by agents bef
     ["change-directory-entry", "{}"],
     ["ai", "claude"],
     ["connect"],
-    ["voice", "key", "elevenLabsKey"],
+    ["voice", "key", "claudeToken"],
     ["voice", "sign-in-chatgpt"],
     ["sign-in", "claude"],
     ["chat-sync", "join-proof"],

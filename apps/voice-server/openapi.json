@@ -423,7 +423,7 @@
             "type": "object",
             "properties": {
               "transcription": {
-                "description": "ElevenLabs' credits and latency"
+                "description": "Transcription status and latency"
               },
               "archive": {
                 "description": "The archive's invariants, each count 0"
@@ -704,7 +704,7 @@
             "type": "object",
             "properties": {
               "quota": {
-                "description": "ElevenLabs' credits as last read"
+                "description": "Historical quota field; null since provider credit polling was removed"
               }
             }
           }
@@ -2393,12 +2393,12 @@
           },
           "transcriber": {
             "type": "string",
-            "enum": ["scribe", "speech", "local"],
-            "description": "The language mode: ElevenLabs Scribe whole, the speech service with Scribe for the Thai turns, or the speech service alone (`local`: nothing goes to Scribe; docs/processing.md). With no speech service set up (IDENTITY_URL: Windows, or speaker recognition off) every hearing goes to Scribe whatever this says, and only `transcription` stops it"
+            "enum": ["local", "hybrid", "mai"],
+            "description": "The explicit language mode: `local` (speech service alone; nothing leaves the computer), `hybrid` (speech service for six local languages, MAI through OpenRouter on Azure for identified nonlocal turns of at least one second), or `mai` (whole recording to MAI on explicit cloud-only choice). A missing speech service or API key never upgrades to cloud"
           },
           "transcription": {
             "type": "boolean",
-            "description": "Audio to ElevenLabs and voices to speaker recognition. Off: uploads wait unsent"
+            "description": "Speech transcription (local and optional MAI cloud) and voices to speaker recognition. Off: uploads wait unsent"
           }
         },
         "required": [
@@ -3228,9 +3228,13 @@
                 "seconds": {
                   "type": "number"
                 },
+                "sentAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
                 "transcriber": {
                   "type": "string",
-                  "enum": ["scribe", "speech"]
+                  "enum": ["scribe", "speech", "mai", "speech-mai"]
                 }
               },
               "required": [
@@ -3780,7 +3784,7 @@
     },
     "/status": {
       "get": {
-        "description": "How capture and processing are doing, for the owner's own sessions: the archive's invariants, the Pendant and phone as last reported, the Mac helper, the backups, ElevenLabs' credits and latency, where audio and summaries are (`pipeline`), and the last day's problems and chain steps. It scans the last day: call it on demand, poll `/status/live`. Spending is not here.",
+        "description": "How capture and processing are doing, for the owner's own sessions: the archive's invariants, the Pendant and phone as last reported, the Mac helper, the backups, transcription latency, where audio and summaries are (`pipeline`), and the last day's problems and chain steps. It scans the last day: call it on demand, poll `/status/live`. Spending is not here.",
         "responses": {
           "200": {
             "description": "Status",
@@ -3798,7 +3802,7 @@
     },
     "/status/live": {
       "get": {
-        "description": "The cheap part of `/status`, for the Mac host's menu, polled every 30 s: the pipeline, the backups, speaker recognition, the Mac, the Pendant and phone as last reported, ElevenLabs' credits and the switches.",
+        "description": "The cheap part of `/status`, for the Mac host's menu, polled every 30 s: the pipeline, the backups, speaker recognition, the Mac, the Pendant and phone as last reported, and the switches.",
         "responses": {
           "200": {
             "description": "Live status",
@@ -4151,47 +4155,6 @@
         "x-scope": "reader"
       }
     },
-    "/webhooks/elevenlabs": {
-      "post": {
-        "description": "ElevenLabs transcription webhook. Verified with ElevenLabs-Signature over the raw body.",
-        "security": [],
-        "responses": {
-          "200": {
-            "description": "Accepted or ignored",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "result": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["result"]
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Bad signature",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "result": {
-                      "type": "string"
-                    }
-                  },
-                  "required": ["result"]
-                }
-              }
-            }
-          }
-        },
-        "x-scope": "public"
-      }
-    },
     "/sources/{sourceId}/blocks": {
       "get": {
         "description": "The pages the server holds of a source: every job's, any state, and every speech fragment's in no job, whose last page is at or after `from` (inclusive; omitted means 0). The phone sends kept speech from every other page. `handedOver`: whether the cutover happened; a reinstalled phone starts its cursor from this only then. `sentThrough`: the source's phone's last word, everything before it sent or decided; a new install starts its cursor at the page holding it. Pre-November phone builds must update.",
@@ -4326,7 +4289,7 @@
     },
     "/voice-notes/transcript": {
       "post": {
-        "description": "A chat voice note's words (Ogg Opus, at most 10 minutes), heard like a recording's block: the speech service, and Scribe for the turns it routes as Thai by where the owner was at `at`; with no speech service set (Windows, or speaker recognition off) all of it goes to Scribe. `key` is the sha256 of the note's original file: a note sent to Scribe is sent once, and asked again its words come back (one heard before word times were kept is heard again, once). `words`: each word's times, what the phone lights as it plays. Nothing of the audio is kept. 503 when the speech service is busy or down or transcription is off, or the note needs Scribe while its credits are out or Scribe takes nothing now: send it again later.",
+        "description": "A chat voice note's words (Ogg Opus, at most 10 minutes), heard like a recording's block: the local speech service, and MAI through OpenRouter on Azure for identified nonlocal turns of at least one second in `hybrid` mode; whole recording to MAI only when explicitly set to `mai`. `key` is the sha256 of the note's original file: a note sent to MAI is sent once, and asked again its stored words come back (older untimed rows keep their text and prior billing without rebilling). `words`: each word's times, what the phone lights as it plays. Nothing of the audio is kept. 503 when the speech service is busy or unavailable, transcription is off, or MAI takes nothing now: send it again later.",
         "parameters": [
           {
             "schema": {
@@ -4474,7 +4437,7 @@
     },
     "/dictation/transcript": {
       "post": {
-        "description": "A field's dictation from the phone (Ogg Opus, at most 10 minutes): its words, heard ahead of all other work. Where a speech service is set it hears the dictation, and Scribe the turns it routes as Thai by where the owner is now; with no speech service set (Windows, or speaker recognition off) all of it goes to Scribe. The voice server keeps no audio and no words, only operational events (its length, route, billable seconds, turns left unheard and Scribe's outcome). ElevenLabs keeps what Scribe is sent (all of it, or the Thai turns, with vocabulary hints that can name people) under its ordinary retention; zero retention is enterprise-only. The words are whole or not given. 503 when the speech service is busy, or transcription is off, or the words need Scribe while its credits are out or no slot frees: nothing was billed. 502 when Scribe failed or left any routed turn without words: the owner says it again. The device token only.",
+        "description": "A field's dictation from the phone (Ogg Opus, at most 10 minutes): its words, heard ahead of all other work. In `local` or `hybrid` mode the local speech service hears the dictation, and in `hybrid` mode MAI through OpenRouter on Azure hears identified nonlocal turns of at least one second; whole recordings go to MAI only when explicitly set to `mai`. The voice server keeps no audio and no words, only operational events (its length, route, billable seconds, turns left unheard and MAI's outcome). Requests to OpenRouter pin Microsoft MAI on Azure with zero data retention requested and data collection denied. The words are whole or not given. 503 when the speech service is busy or unavailable, transcription is off, or MAI takes nothing now or no slot frees: nothing was billed. 502 when MAI failed or left any routed turn without words: the owner says it again. The device token only.",
         "requestBody": {
           "required": true,
           "content": {
@@ -5957,12 +5920,12 @@
                   },
                   "transcriber": {
                     "type": "string",
-                    "enum": ["scribe", "speech", "local"],
-                    "description": "The language mode: ElevenLabs Scribe whole, the speech service with Scribe for the Thai turns, or the speech service alone (`local`: nothing goes to Scribe; docs/processing.md). With no speech service set up (IDENTITY_URL: Windows, or speaker recognition off) every hearing goes to Scribe whatever this says, and only `transcription` stops it"
+                    "enum": ["local", "hybrid", "mai"],
+                    "description": "The explicit language mode: `local` (speech service alone; nothing leaves the computer), `hybrid` (speech service for six local languages, MAI through OpenRouter on Azure for identified nonlocal turns of at least one second), or `mai` (whole recording to MAI on explicit cloud-only choice). A missing speech service or API key never upgrades to cloud"
                   },
                   "transcription": {
                     "type": "boolean",
-                    "description": "Audio to ElevenLabs and voices to speaker recognition. Off: uploads wait unsent"
+                    "description": "Speech transcription (local and optional MAI cloud) and voices to speaker recognition. Off: uploads wait unsent"
                   }
                 }
               }

@@ -1,0 +1,118 @@
+import { describe, expect, test as it } from "bun:test";
+import type { VoiceInputs, VoicePaths } from "./voice";
+import { passedWith, serverEnvOf, VOICE_LAUNCHES } from "./voice";
+
+const at: VoicePaths = {
+  codex: "/app/codex",
+  helpers: "/app/Helpers",
+  resources: "/app/Resources",
+  serverEnv: "/s/server.env",
+  support: "/s",
+};
+
+const extra = {
+  ELEVENLABS_API_KEY: "el-override",
+  ELEVENLABS_WEBHOOK_ID: "whid",
+  ELEVENLABS_WEBHOOK_SECRET: "whsec",
+  KEEP: "k",
+  LIFE_CLOUD_SPEECH_SCOPE: "mai",
+  OPENROUTER_API_KEY: "sk-or-override",
+};
+
+const inputs = (o: Partial<VoiceInputs> = {}): VoiceInputs => ({
+  at,
+  backups: false,
+  build: "b1",
+  capable: false,
+  extra: {},
+  publicUrl: "http://127.0.0.1:47613",
+  secrets: {},
+  speakers: false,
+  windows: false,
+  ...o,
+});
+
+const inspectCloudEnv = (o: Partial<VoiceInputs>) => {
+  const env = passedWith(serverEnvOf(inputs({ extra, ...o })));
+  return {
+    el: env.ELEVENLABS_API_KEY ?? env.ELEVENLABS_WEBHOOK_SECRET,
+    keep: env.KEEP,
+    key: env.OPENROUTER_API_KEY,
+    scope: env.LIFE_CLOUD_SPEECH_SCOPE,
+  };
+};
+
+describe("voice cloud env gating", (): void => {
+  it("passes OPENROUTER_API_KEY and LIFE_CLOUD_SPEECH_SCOPE only with explicit hybrid (capable) or mai", (): void => {
+    const prevKey = Bun.env.OPENROUTER_API_KEY;
+    const prevScope = Bun.env.LIFE_CLOUD_SPEECH_SCOPE;
+    Bun.env.OPENROUTER_API_KEY = "sk-or-inherited";
+    Bun.env.LIFE_CLOUD_SPEECH_SCOPE = "mai";
+    const closed = {
+      el: undefined,
+      keep: "k",
+      key: undefined,
+      scope: undefined,
+    };
+    try {
+      expect([
+        inspectCloudEnv({ capable: true, openRouterKey: "sk-or-real" }),
+        inspectCloudEnv({
+          capable: true,
+          openRouterKey: "sk-or-real",
+          transcriber: "local",
+        }),
+        inspectCloudEnv({
+          capable: false,
+          openRouterKey: "sk-or-real",
+          transcriber: "hybrid",
+        }),
+        inspectCloudEnv({ capable: true, transcriber: "hybrid" }),
+        inspectCloudEnv({ capable: false, transcriber: "mai" }),
+        inspectCloudEnv({
+          capable: true,
+          openRouterKey: "sk-or-real",
+          transcriber: "hybrid",
+        }),
+        inspectCloudEnv({
+          capable: false,
+          openRouterKey: "sk-or-real",
+          transcriber: "mai",
+        }),
+      ]).toStrictEqual([
+        closed,
+        closed,
+        closed,
+        closed,
+        closed,
+        { el: undefined, keep: "k", key: "sk-or-real", scope: "hybrid" },
+        { el: undefined, keep: "k", key: "sk-or-real", scope: "mai" },
+      ]);
+    } finally {
+      Bun.env.OPENROUTER_API_KEY = prevKey;
+      Bun.env.LIFE_CLOUD_SPEECH_SCOPE = prevScope;
+    }
+  });
+});
+
+describe("voice cloud launch gating", (): void => {
+  it("blocks incapable voice server launches without explicit mai and OpenRouter key, while capable local launches stay key-free", (): void => {
+    const localLaunch = VOICE_LAUNCHES.server(
+      inputs({ capable: true, secrets: {}, speakers: false })
+    );
+    expect([
+      VOICE_LAUNCHES.server(inputs({ capable: false, secrets: {} })),
+      VOICE_LAUNCHES.server(
+        inputs({ capable: false, secrets: {}, transcriber: "mai" })
+      ),
+      typeof localLaunch === "object" && localLaunch.env.OPENROUTER_API_KEY,
+      typeof localLaunch === "object" &&
+        localLaunch.env.LIFE_CLOUD_SPEECH_SCOPE,
+    ]).toStrictEqual([
+      expect.stringContaining("OpenRouter"),
+      expect.stringContaining("Connect OpenRouter"),
+      undefined,
+      undefined,
+    ]);
+  });
+});
