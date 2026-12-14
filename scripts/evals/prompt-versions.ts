@@ -132,23 +132,28 @@ const SHARED_RECEIPT_CODE = [
   "apps/server/src/models/llm.ts",
   "apps/server/src/models/prompt-parts.ts",
 ] as const;
-const OWNER_REQUEST_PAGE_CODE = [
-  "apps/server/src/memory/owner-requests/owner-request-pages.ts",
-  "apps/server/src/memory/owner-requests/request-submission.ts",
+const OWNER_REQUEST_PAGES =
+  "apps/server/src/memory/owner-requests/owner-request-pages.ts";
+const ASK_NEED_PAGE_CODE = [
+  OWNER_REQUEST_PAGES,
   "apps/server/src/memory/asks/needs.ts",
+] as const;
+const OWNER_REQUEST_RULES_CODE = [
+  ...ASK_NEED_PAGE_CODE,
+  "apps/server/src/memory/owner-requests/request-submission.ts",
 ] as const;
 const STAGE_RECEIPT_CODE: Record<string, readonly string[]> = {
   "agent-service-brief": [
     "apps/server/src/test-data/agent-prompt-context.json",
     "apps/server/src/agent-service/assignments/agent-packet.ts",
-    "apps/server/src/memory/owner-requests/owner-request-pages.ts",
+    OWNER_REQUEST_PAGES,
   ],
   "answer-first": [
     "apps/server/src/agent-service/assignments/agent-packet.ts",
     "apps/server/src/wire/answer-blocks.ts",
-    "apps/server/src/memory/owner-requests/owner-request-pages.ts",
+    OWNER_REQUEST_PAGES,
   ],
-  "ask-pages": OWNER_REQUEST_PAGE_CODE,
+  "ask-pages": [OWNER_REQUEST_PAGES],
   "caretaker-brief": [
     "apps/server/src/agent-service/assignments/role-agents.ts",
   ],
@@ -160,15 +165,15 @@ const STAGE_RECEIPT_CODE: Record<string, readonly string[]> = {
   "main-session": [
     "apps/server/src/agent-service/assignments/agent-packet.ts",
     "apps/server/src/wire/answer-blocks.ts",
-    "apps/server/src/memory/owner-requests/owner-request-pages.ts",
+    OWNER_REQUEST_PAGES,
   ],
   "matter-words": [
     "apps/server/src/agent-service/main-session/main-session-prompt.ts",
   ],
-  "owner-request-rules": OWNER_REQUEST_PAGE_CODE,
+  "owner-request-rules": OWNER_REQUEST_RULES_CODE,
   "owner-request-self-check": [
     "apps/server/src/memory/owner-requests/owner-request-preview.ts",
-    ...OWNER_REQUEST_PAGE_CODE,
+    ...OWNER_REQUEST_RULES_CODE,
   ],
   "setup-interview": [
     "apps/server/src/agent-service/main-session/main-session-prompt.ts",
@@ -187,7 +192,7 @@ const stageCodeOf = (stage: string): readonly string[] => {
     return direct;
   }
   if (stage.startsWith("ask-")) {
-    return OWNER_REQUEST_PAGE_CODE;
+    return ASK_NEED_PAGE_CODE;
   }
   if (stage.startsWith("event-")) {
     return ["apps/server/src/events/events.ts"];
