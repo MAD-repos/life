@@ -145,10 +145,17 @@ const ask = (title: string, more: object, chat = read) =>
   );
 
 test("the card parts beyond its question: quick edits, what changed, and each option's flag", async () => {
-  using _token = spyOn(
-    await import("../../apify/backend"),
-    "apifyToken"
-  ).mockReturnValue("made-up-token");
+  const apifyBackend = await import("../../apify/backend");
+  using _token = spyOn(apifyBackend, "apifyToken").mockReturnValue(
+    "made-up-token"
+  );
+  using price = spyOn(apifyBackend, "readActorPrice").mockResolvedValue({
+    capped: true,
+    minimalCapUsd: 0.1,
+    model: "PAY_PER_EVENT",
+    prices: [{ name: "place-scraped", title: "Scraped place", usd: 0.004 }],
+  });
+  expect(price).toBeDefined();
   using paymentEvidence: ReturnType<typeof spyOn> = spyOn(
     await import("../../memory/reads/payment-evidence"),
     "readPaymentEvidenceProblem"

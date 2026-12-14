@@ -17,11 +17,9 @@ import { metered, trackProcessingSteps } from "../../memory/runs/run";
 import type { Run } from "../../memory/runs/run-log";
 import { runs, spendLines } from "../../memory/runs/run-log";
 import {
-  AFTER_NIGHT_HOUR,
   afterNightDue,
   decide,
   FIRST_HOUR,
-  isDoneFor,
   isOutOfTries,
   quotaLine,
   readState,
@@ -175,13 +173,12 @@ const alertRedCards = async (): Promise<void> => {
   }
 };
 
-const isBackfillTurn = (
+/** Backfill runs once today's night succeeded (`status === "ok"`), on any tick from `FIRST_HOUR` onward so a Mac asleep during 05:00–09:00 still drains backfill after its night succeeds, while a day whose night failed 3 times does not spend backfill quota. */
+export const isBackfillTurn = (
   tick: ReturnType<typeof scheduleAt>,
   night: ReturnType<typeof readState>
 ): boolean =>
-  tick.hour >= FIRST_HOUR &&
-  tick.hour < AFTER_NIGHT_HOUR &&
-  isDoneFor(tick, night);
+  tick.hour >= FIRST_HOUR && night?.date === tick.date && night.status === "ok";
 
 /**
  * Repo map, episodes (who the unknown people are too), extract, pages, index, then one commit "Memory: <date>" and one report email. A failed
@@ -263,9 +260,8 @@ async function runNightly(
     }
     code = Math.max(code, backedUp);
   }
-  // The backfill drains over nights, one twenty-minute turn per tick: only once the day's night is done (`isDoneFor`,
-  // never while a failed try waits its turn) and before the daily jobs stop waiting for it (`AFTER_NIGHT_HOUR`), so it never holds
-  // memory's lock when the night's first try comes. A failure only logs; the next turn retries it.
+  // The backfill drains over ticks once today's night succeeded (`isBackfillTurn`), one twenty-minute turn per tick;
+  // it never runs before `FIRST_HOUR` or on a day whose night failed. A failure only logs; the next turn retries or skips stuck weeks.
   if (!force && isBackfillTurn(tick, night)) {
     await backfill(now).catch((e: Error) =>
       log("run.error", { ...errorOf(e), step: "backfill" })

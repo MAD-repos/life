@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
+import type { ActorPrice } from "../../apify/backend";
 import { actorPriceOf, capOf } from "../../apify/backend";
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { RequestNeed } from "../asks/needs";
@@ -32,11 +33,23 @@ const card = (over = {}) => ({
   ...over,
 });
 const token = process.env.APIFY_TOKEN;
-beforeEach(() => {
+let priceSpy: ReturnType<typeof spyOn> | undefined;
+const CAPPED_PRICE: ActorPrice = {
+  capped: true,
+  minimalCapUsd: 0.1,
+  model: "PAY_PER_EVENT",
+  prices: [{ name: "place-scraped", title: "Scraped place", usd: 0.004 }],
+};
+beforeEach(async (): Promise<void> => {
   rmSync(OWNER_REQUESTS, { force: true });
   process.env.APIFY_TOKEN = "made-up-token";
+  priceSpy = spyOn(
+    await import("../../apify/backend"),
+    "readActorPrice"
+  ).mockResolvedValue(CAPPED_PRICE);
 });
-afterEach(() => {
+afterEach((): void => {
+  priceSpy?.mockRestore();
   process.env.APIFY_TOKEN = token;
 });
 
@@ -65,6 +78,13 @@ test("an `apify` card is checked when asked: one run with one `runs` option, und
   delete process.env.APIFY_TOKEN;
   await refused({}, "not connected");
   process.env.APIFY_TOKEN = "made-up-token";
+  // Regression (case apify-minimal-cap-at-ask): actor minimalCapUsd and capped checks refuse at ask time before a Yes card is written.
+  priceSpy?.mockResolvedValueOnce({ ...CAPPED_PRICE, minimalCapUsd: 1 });
+  await refused({ needs: [{ ...RUN, maxUsd: 0.5 }] }, "at least $1");
+  priceSpy?.mockResolvedValueOnce(
+    actorPriceOf({ pricingModel: "FREE" }, "BRONZE")
+  );
+  await refused({}, "can't be held under a dollar cap");
   await submitOwnerRequest("planner", card(), NOW);
 });
 

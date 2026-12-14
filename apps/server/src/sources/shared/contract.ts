@@ -43,6 +43,19 @@ export function addressBeyond({
 // The source contract: what Life knows about each source, in one descriptor. Each reader exports its descriptor; the
 // registry (`memory/units/sources.ts`) lists them in cut order. Code asks a source's kind or what it can do, never its name.
 
+/** The plural word for what a source's `Holding.count` counts, shared with backfill token pricing (`TOKENS_PER_ITEM`). */
+export type HoldingNoun =
+  | "calls"
+  | "commits"
+  | "conversations"
+  | "events"
+  | "items"
+  | "messages"
+  | "notes"
+  | "photos"
+  | "readings"
+  | "tasks";
+
 /**
  * What a source holds: how many of `noun` it has (`messages`, `photos`, `commits`...), and the earliest instant among
  * them, from the same read (`descriptor.holding`).
@@ -51,7 +64,7 @@ export interface Holding {
   count: number;
   earliest: string | null;
   /** The plural word for what `count` counts, for a sentence about it. */
-  noun: string;
+  noun: HoldingNoun;
 }
 
 /** When a source's newest item came, by part: what its integration's health reads. */
