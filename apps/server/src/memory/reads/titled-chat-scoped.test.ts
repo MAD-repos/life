@@ -6,14 +6,17 @@ import { dirname, join } from "node:path";
 import type { SourceEvent } from "../../records/source";
 import { openBridged, openWhatsapp } from "../../sources/archive/archive-store";
 import { bridgedMessaging } from "../../sources/bridges/bridged-chats";
-import { readImessage } from "../../sources/imessage/imessage";
+import { readImessage, toAppleNs } from "../../sources/imessage/imessage";
 import { imessageMessaging } from "../../sources/imessage/imessage-chats";
 import type { Descriptor } from "../../sources/shared/contract";
 import { networkNamed } from "../../sources/shared/networks";
 import { whatsappMessaging } from "../../sources/whatsapp/whatsapp-chats";
 import { fakeMessaging, TAKES_ALL } from "../../test-data/messaging-fake";
 import { explainedOf } from "../../test-data/query-plan-fixture";
-import { imessageFixture } from "../../test-data/store-fixtures";
+import {
+  IMESSAGE_STORE_SCHEMA,
+  imessageFixture,
+} from "../../test-data/store-fixtures";
 import {
   readStyleWants,
   STYLE_WANTS,
@@ -602,6 +605,60 @@ const readImessageJoinDateParity = (
   };
 };
 
+const imessageDescOf = (path: string): Descriptor => ({
+  kind: "chat",
+  label: "iMessage",
+  messaging: imessageMessaging({ path }),
+  name: "imessage",
+  read: (since: Date, before?: Date): SourceEvent[] =>
+    readImessage(since, before, { names: new Map(), path }),
+  silentAfter: 1,
+});
+
+const runSql = (path: string, sql: string): void => {
+  const db = new Database(path);
+  db.run(sql);
+  db.close();
+};
+
+const createCobaltHarborDb = (path: string): void => {
+  const db = new Database(path);
+  db.run(IMESSAGE_STORE_SCHEMA);
+  db.run("insert into handle (ROWID, id) values (1, '+33611111111')");
+  db.run(
+    "insert into chat (ROWID, chat_identifier, display_name) values (1, 'chat-cobalt', 'Cobalt Harbor')"
+  );
+  db.run("insert into chat_handle_join (chat_id, handle_id) values (1, 1)");
+  db.run(
+    "insert into message (ROWID, guid, date, is_from_me, text, handle_id, item_type, associated_message_type) values (1, 'g-cobalt', ?, 0, 'Cobalt berth confirmed', 1, 0, 0)",
+    [toAppleNs(new Date("2026-11-10T12:00:00.000Z"))]
+  );
+  db.run("insert into chat_message_join (chat_id, message_id) values (1, 1)");
+  db.close();
+};
+
+const readCobaltHarborPages = async (
+  path: string
+): Promise<{
+  nullPage: string;
+  zeroPage: string;
+  zeroBeforePage: string;
+}> => {
+  createCobaltHarborDb(path);
+  const desc = imessageDescOf(path);
+  const read = (before?: string): Promise<string | null> =>
+    readChatsPage({ before, who: "Cobalt Harbor" }, tablesOf([desc]).CHATS, [
+      desc,
+    ]);
+  const nullPage = (await read()) ?? "";
+  runSql(path, "update chat_message_join set message_date = 0");
+  return {
+    nullPage,
+    zeroBeforePage: (await read("2026-11-01T00:00:00.000Z")) ?? "",
+    zeroPage: (await read()) ?? "",
+  };
+};
+
 describe("scoped iMessage parity with null and zero join timestamps (babysit-2026-12-09-titled-chat-live-discovery)", () => {
   it("matches unrestricted readImessage when chat_message_join.message_date is null or zero", async () => {
     setSystemTime(new Date(NOW_ISO));
@@ -615,6 +672,24 @@ describe("scoped iMessage parity with null and zero join timestamps (babysit-202
     } finally {
       setSystemTime();
       await rm(dirname(path), { force: true, recursive: true });
+    }
+  });
+
+  it("discovers and reads an unindexed titled iMessage chat through readChatsPage with null or zero join dates", async () => {
+    setSystemTime(new Date(NOW_ISO));
+    const dir = await mkdtemp(join(tmpdir(), "life-cobalt-im-"));
+    try {
+      await withCleanStore(async () => {
+        const res = await readCobaltHarborPages(join(dir, "chat.db"));
+        expect(res.nullPage).toContain('imessage chat-cobalt "Cobalt Harbor"');
+        expect(res.nullPage).toContain("Cobalt berth confirmed");
+        expect(res.zeroPage).toContain('imessage chat-cobalt "Cobalt Harbor"');
+        expect(res.zeroPage).toContain("Cobalt berth confirmed");
+        expect(res.zeroBeforePage).not.toContain("Cobalt berth confirmed");
+      });
+    } finally {
+      setSystemTime();
+      await rm(dir, { force: true, recursive: true });
     }
   });
 });
