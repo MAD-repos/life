@@ -65,7 +65,7 @@ export async function sendPush(
   push: Push,
   fields: Fields = {}
 ): Promise<{ reason?: string; sent: boolean }> {
-  let logged: Fields = { about, ...fields };
+  let logged: Fields = { about, kind: push.kind, ...fields };
   const started = performance.now();
   try {
     const pushToken = latestPushToken(db);
@@ -86,7 +86,6 @@ export async function sendPush(
     record(db, "apns.sent", {
       ...logged,
       apnsId: response.apnsId ?? null,
-      kind: push.kind,
       ms: Math.round(performance.now() - started),
       pushId: "pushId" in push ? push.pushId : null,
       reason,
