@@ -76,6 +76,7 @@ const HeaderSchema = z.object({
 const MessageSchema = z.object({
   id: z.string(),
   internalDate: z.union([z.string(), z.number()]).optional(),
+  labelIds: z.array(z.string()).optional(),
   payload: z
     .object({
       headers: z.array(HeaderSchema).optional(),
@@ -162,7 +163,7 @@ function filesOf(parts: Part[] | undefined, id: string): SourceFile[] {
 /**
  * A message's row in the archive and its files; none for a message whose date Life can't read. `isExport` writes it as
  * an export row (an old mail a backfill copied, or one an account's first pass copied), which is no arrival.
- * `fromMe` is stored 0, the column being required: the read decides it from his own addresses.
+ * Store Gmail's SENT evidence in fromMe. The general memory read still computes authorship from addresses.
  */
 function archivedRowOf(
   account: string,
@@ -192,7 +193,7 @@ function archivedRowOf(
       chat: m.threadId,
       chatName: subject,
       eventId,
-      fromMe: 0,
+      fromMe: m.labelIds?.includes("SENT") ? 1 : 0,
       id: normalizeMessageId(header("message_id")) || m.id,
       recipients: recipientsOf(header("to"), header("cc"), header("bcc")),
       seenAt,
@@ -295,10 +296,14 @@ async function insertNew(
       log("source.read", { ...errorOf(e), ok: false, source: "gmail" });
       continue;
     }
-    const made = archivedRowOf(account, got, seenAt, opts.isExport);
+    // A draft can later be sent with the same id. Keep it out of both the archive and the undated cache.
+    const isDraft = got.message.labelIds?.includes("DRAFT");
+    const made = isDraft
+      ? undefined
+      : archivedRowOf(account, got, seenAt, opts.isExport);
     if (made) {
       added += writer.save(made);
-    } else {
+    } else if (!isDraft) {
       opts.undated.set(undatedKey, true);
     }
   }

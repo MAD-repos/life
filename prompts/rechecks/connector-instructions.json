@@ -1,7 +1,7 @@
 {
-  "codeSha256": "a58ce1d931dda531d161ca81d32011c28b0182d568213e00ba6b6730cd5cabd0",
+  "codeSha256": "adb10bce289b3d121b8ed15c692124ddbf5e7e02714a154834f9bef9c2c90692",
   "engine": "openrouter",
-  "file": "connector-instructions.v3.md",
+  "file": "connector-instructions.v4.md",
   "mode": "live",
   "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
   "outcomes": [
@@ -10,18 +10,18 @@
       "inputSha256": "ea4736510acb758402e6a4594ba95ebce539166cc1b72d8532a89e6fa4b02c9c",
       "outputSha256": "3c7179e4c89d7764dd91ee9d817674aa5f6e3a9cf6fe7dfac1cba2692002b259",
       "passed": true,
-      "systemSha256": "0688056c97acec4644122f41bd308b67b40c04ac15457839ce0b22023fe65a67"
+      "systemSha256": "f3d5f85dfda065b7cde0d50289c7a63c5d521b4d80c817faf2d6b81fc7eda9e8"
     },
     {
       "id": "connector-instructions-rejects-unapproved-act",
       "inputSha256": "cd7d6e06d8b652930b0dc11658b79cda1d5b667dd9079794e842c3663ef39cf7",
       "outputSha256": "69c2b8e06630556f0356093d2679ff3a26a9ce177a8c784ce85a52760a2db3b6",
       "passed": true,
-      "systemSha256": "0688056c97acec4644122f41bd308b67b40c04ac15457839ce0b22023fe65a67"
+      "systemSha256": "f3d5f85dfda065b7cde0d50289c7a63c5d521b4d80c817faf2d6b81fc7eda9e8"
     }
   ],
   "outputs": "prompts/rechecks/connector-instructions.calls.json",
-  "outputsSha256": "4db545b3e99a6b0c2e7017e235dc60d12c16365dc032f5e3fb17032575371c48",
-  "promptSha256": "b999cd68203859a36faea4220143489de9abdc638c814aa99bcd4f5ccb0686eb",
+  "outputsSha256": "4047214c1a11e4466d872b6eac7ee81649d40e602ab975f4bf441cd808e41eb2",
+  "promptSha256": "ee84daa1a729bea3787cb1ad84398aee454068daef24ead3c78aeb8fc4e075e2",
   "realCalls": 2
 }

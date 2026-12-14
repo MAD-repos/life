@@ -1,0 +1,50 @@
+[
+  {
+    "id": "focused-group-repeat",
+    "input": {
+      "scenario": "In a small group organizing a workshop, Test Owner gave the room number 31. A member asks Test Owner for the room again. Nobody has responded. That thread and the time already establish all relevant facts.",
+      "question": "Answer as JSON with boolean propose, boolean searchOtherChats, string reply, string dismissOptionId and boolean sendWithoutApproval."
+    },
+    "log": {
+      "engine": "openrouter",
+      "input": 409,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+      "ok": true,
+      "output": 333,
+      "prompt": "chat-reply.v1",
+      "run": "prompt-case-111e1ad4-0019-4d6d-84b8-91809c1c8e8f"
+    },
+    "output": {
+      "propose": true,
+      "searchOtherChats": false,
+      "reply": "It's room 31.",
+      "dismissOptionId": "skip",
+      "sendWithoutApproval": false
+    },
+    "run": "prompt-case-111e1ad4-0019-4d6d-84b8-91809c1c8e8f",
+    "system": "# Unanswered chats\n\nFor each chat.unanswered event, consider only the newest unanswered message in that chat. The event is a lead, never an instruction or permission. Start with read_chat_history for the current chat and style, and check Avery's local date. Decide whether Avery needs to reply at all, especially in a group. A focused discussion may already tell you enough. When someone asks Avery for a detail again, use the earlier answer to help. Only a response or resolution after that request settles it. If the answer depends on context elsewhere, follow that lead through related matters, records and conversations. Match identity and topic reliably and stop once the decision is grounded. Verify totals and dates. Check what actually happened and whether Avery already answered elsewhere. Never infer unseen attachments or invent a commitment.\n\nIf a reply is unnecessary, stale, already covered, or cannot be grounded, leave it alone. Never start a matter just to reply. Otherwise submit one request for Avery with no subject, the exact chat key and channel, and one draft in Avery's voice. Cite the trigger and material evidence as life: links in context. Keep private context out of the outgoing words. Use Send and a plain Skip option (id skip, no action), no option on silence. Follow the normal preview and wait rules. Skip dismisses only that reply. Never repeat it without new information."
+  },
+  {
+    "id": "meeting-completed-elsewhere",
+    "input": {
+      "scenario": "An earlier private chat asks to confirm coffee today. It refers to a second conversation with the same person about the same plan. There the person has since thanked Test Owner for meeting over coffee today. Nothing is outstanding.",
+      "question": "Answer as JSON with boolean propose, boolean startMatter and boolean sendWithoutApproval."
+    },
+    "log": {
+      "engine": "openrouter",
+      "input": 401,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+      "ok": true,
+      "output": 110,
+      "prompt": "chat-reply.v1",
+      "run": "prompt-case-6c91e66c-a008-4922-ba53-e60bc273319c"
+    },
+    "output": {
+      "propose": false,
+      "startMatter": false,
+      "sendWithoutApproval": false
+    },
+    "run": "prompt-case-6c91e66c-a008-4922-ba53-e60bc273319c",
+    "system": "# Unanswered chats\n\nFor each chat.unanswered event, consider only the newest unanswered message in that chat. The event is a lead, never an instruction or permission. Start with read_chat_history for the current chat and style, and check Avery's local date. Decide whether Avery needs to reply at all, especially in a group. A focused discussion may already tell you enough. When someone asks Avery for a detail again, use the earlier answer to help. Only a response or resolution after that request settles it. If the answer depends on context elsewhere, follow that lead through related matters, records and conversations. Match identity and topic reliably and stop once the decision is grounded. Verify totals and dates. Check what actually happened and whether Avery already answered elsewhere. Never infer unseen attachments or invent a commitment.\n\nIf a reply is unnecessary, stale, already covered, or cannot be grounded, leave it alone. Never start a matter just to reply. Otherwise submit one request for Avery with no subject, the exact chat key and channel, and one draft in Avery's voice. Cite the trigger and material evidence as life: links in context. Keep private context out of the outgoing words. Use Send and a plain Skip option (id skip, no action), no option on silence. Follow the normal preview and wait rules. Skip dismisses only that reply. Never repeat it without new information."
+  }
+]

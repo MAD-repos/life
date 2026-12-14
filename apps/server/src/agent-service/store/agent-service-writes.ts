@@ -1,10 +1,14 @@
 import type { Changes, Database, SQLQueryBindings } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import type { AgentRow } from "../../agent-service-reads/agent-service-read";
+import type {
+  AgentRow,
+  SelectedEvent,
+} from "../../agent-service-reads/agent-service-read";
 import {
   AGENT_SERVICE_RUN,
   assignmentOf,
+  eventRefOf,
   filtersOf,
   handedCountOf,
   readCursor,
@@ -646,3 +650,12 @@ export const HANDOFF_TRIGGERS = `
         and (ended_at is null or ended_at > new.ended_at);
   end;
 `;
+
+/** Retain the receipt for replay protection without reporting a failed worker turn. */
+export const consumeObsoleteReply = (db: Database, e: SelectedEvent): void => {
+  runWrite(
+    db,
+    `update event set consumed_at = ? where rowid = ? and assignment_id = ? and event_id = ? and received_at = ? and consumed_at is null and dropped_at is null and not exists (select 1 from turn_input i join turn t on i.turn_id = t.id where t.ended_at is null and t.assignment_id = event.assignment_id and i.source = 'event' and i.ref = ${eventRefOf("event")})`,
+    [clock().toISOString(), e.rowid, e.assignmentId, e.eventId, e.receivedAt]
+  );
+};

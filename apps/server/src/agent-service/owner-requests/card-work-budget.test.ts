@@ -22,7 +22,7 @@ import {
   reactedThreadEntriesSince,
 } from "../../agent-service-reads/thread-reads";
 import { clock, HOUR, iso } from "../../core/clock";
-import { MESSAGE_RECEIVED } from "../../events/events";
+import { MESSAGE_RECEIVED, SENT_BACK } from "../../events/events";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
@@ -42,7 +42,7 @@ import { stopAgent } from "../store/agent-session-writes";
 import { seeding } from "../test-support/test-agent-service";
 import { closeOverdueAutomaticAssignments } from "../wakes/assign-next-matters";
 import { pollAnswers } from "./answer-poll";
-import { checkPendingOwnerRequests, SENT_BACK } from "./gate";
+import { checkPendingOwnerRequests } from "./gate";
 import { spendingGateOf } from "./spending-stop";
 
 // Regression case: agent-service-tick-card-work-budget

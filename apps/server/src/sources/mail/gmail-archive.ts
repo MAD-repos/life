@@ -236,7 +236,7 @@ export function readGmail(
   });
 }
 
-/** His own mail since `since`, of every account the copy holds, to any of `addresses` (`SentMail`); none before its first copy. */
+/** Require Gmail's SENT evidence. Older copies stored zero even for an owner's From address. */
 export function readGmailSentTo(
   addresses: readonly string[],
   since: Date,
@@ -261,12 +261,13 @@ export function readGmailSentTo(
         [string]
       >(
         `with touched as materialized (
-            select distinct +id as id from messages where at >= ?1 and recipients is not null
+            select distinct +id as id from messages where at >= ?1 and recipients is not null and fromMe = 1
           ),
           ranked as (
             select m.id, m.chat, m.at, m.chatName, m.recipients, m.sender,
               row_number() over (partition by m.id order by m.rowid) as n
             from touched t cross join messages m on m.id = t.id
+            where m.fromMe = 1
           )
           select id, chat, at, chatName, recipients from ranked
           where n = 1 and at >= ?1 and recipients is not null and sender in (${sqlTextOf(mine)})`

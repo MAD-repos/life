@@ -46,6 +46,16 @@ export const SubmittedRequestDetails = Ask.extend({
   origin: z.literal("typed").optional(),
   /** The asking agent's project, on cards from 4 to 8 Dec 2026 only (no new card carries it): his instructions on it still hold on them at the gate and the push (`requestInstructionsOf`). */
   project: optionalNonemptyText,
+  /** Verified chat references and their content and cursor digest, only on proactive replies. */
+  proactiveReply: z
+    .object({
+      trigger: z.string().min(1),
+      sent: z.array(z.string()).optional(),
+      refs: z.array(z.string().min(1)),
+      digest: z.string().regex(/^[a-f0-9]{64}$/u),
+    })
+    .strict()
+    .optional(),
   /** A remainder card's: the answered card whose draft bubbles stopped, this one holding the unsent ones (`sendOnAnswer`). */
   remainderOf: SubmittedRequestId.optional(),
   schemaVersion: z.literal(OWNER_REQUESTS_VERSION),

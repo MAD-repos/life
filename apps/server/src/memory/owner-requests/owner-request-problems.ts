@@ -70,7 +70,7 @@ export function outgoingProblemOf(
   }
   return (
     outgoing > 0 &&
-    `Life can't send into ${draft.to} now (${draft.sendBlocked}): the draft is his to copy and send himself, so no option is \`outgoing\`; mark the one for when he sent it \`ends\``
+    `Life can't send into ${draft.to} now (${draft.sendBlocked}): the draft is his to copy and send himself, so no option is \`outgoing\`; for an automatic reply use "Sent it myself" (id done) and Skip (id skip) with no actions. For a matter mark the one for when he sent it \`ends\``
   );
 }
 
@@ -398,6 +398,7 @@ function repeatProblemOf(
     | "matter"
     | "options"
     | "sourceVersions"
+    | "proactiveReply"
     | "state"
     | "subject"
     | "withdrawn"
@@ -573,13 +574,13 @@ export function agentRequestOf(
   ask: Parameters<typeof askFieldsProblemOf>[0] &
     Pick<z.infer<typeof Ask>, "changed" | "draft" | "subject">,
   earlier: Parameters<typeof repeatProblemOf>[1],
-  on: { isAsked?: boolean; matter?: string }
+  on: { isAsked?: boolean; matter?: string; chat?: string }
 ) {
   const matter = on.matter
     ? readMatterById(readMergedInto()(on.matter))
     : undefined;
   const inForce = requestInstructionsOf({
-    draft: ask.draft,
+    draft: ask.draft && { ...ask.draft, chat: on.chat },
     matter: on.matter,
   });
   return {

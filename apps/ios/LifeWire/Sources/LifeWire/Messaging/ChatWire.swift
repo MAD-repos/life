@@ -1,19 +1,14 @@
 import Foundation
 import Wire
 
-// The Messaging tab's wire (spec §4): the Mac's chat reads as Life's server writes them (`host/chat-list.ts`,
-// `host/chat-page.ts`, `host/http/tools/messaging-tools.ts`, `host/chat-changes.ts`), decoded as they come. Kit decides
-// nothing here; the stores and screens read these. Every enum tolerates a value it does not know (`UnknownTolerant`),
-// and `lifesEnumsAreTheServers` holds each to the server's.
+/// Messaging reads tolerate unknown enum values. See `lifesEnumsAreTheServers`.
 
-/// A keyset position in one chat: a message's instant and its ref.
 public struct ChatCursor: Decodable, Sendable, Equatable {
     public let at: Date
     public let id: MessageRef
 }
 
-/// A chat's or a person's picture: its own (`id`, read through `read_people_and_organization_pictures`), else a group's members stacked
-/// (at most 3, then how many more).
+/// One picture or a stack of up to three, plus the remaining count.
 public enum ChatPicture: Decodable, Sendable, Equatable {
     case one(String)
     case stack([String], more: Int)
@@ -56,8 +51,7 @@ public enum ChatMute: Codable, Sendable, Equatable {
     }
 }
 
-/// Whether a messaging network can be read and sent through now (glossary "network reach"), as `networkReachOf` maps
-/// its integration's state. Mac asleep is never one: that is the phone's out of reach.
+/// Network reach is separate from reachability of the Mac.
 public struct NetworkReach: Decodable, Sendable, Equatable {
     public enum State: String, UnknownTolerant, Sendable {
         case ready = "ready", connecting = "connecting", down = "down"
@@ -66,7 +60,6 @@ public struct NetworkReach: Decodable, Sendable, Equatable {
     }
 
     public let state: State
-    /// Why it is not ok, in words.
     public let why: String?
     /// It still reads while it can't send (a bridge down over a readable store).
     public let reads: Bool
@@ -81,9 +74,7 @@ public struct NetworkReach: Decodable, Sendable, Equatable {
     }
 }
 
-/// One network on the chat list: its reach, its name in words, and the unread messages its chats hold (the filter
-/// chips' number, never the badge); and what Settings → Messaging shows of it: his notify mark on it (nil: on, the
-/// default), his two signals switches and which of them it takes at all.
+/// Network unread counts drive filter chips, separately from the tab badge.
 public struct ListedReach: Decodable, Sendable, Equatable {
     public let source: String
     public let label: String
@@ -472,7 +463,6 @@ public struct ChatMessage: Decodable, Sendable, Equatable, RunItem {
         case unknown
     }
 
-    /// How far one of his messages went.
     public enum Delivery: String, UnknownTolerant, Sendable {
         case sent, delivered, read
         case unknown
@@ -486,9 +476,7 @@ public struct ChatMessage: Decodable, Sendable, Equatable, RunItem {
     }
 
     public struct Edited: Decodable, Sendable, Equatable {
-        /// The newest version's edit time.
         public let at: Date
-        /// How many versions there are (the texts: `read_message_versions`).
         public let versions: Int
         /// The edit time is when Life saw the version, not when it was made.
         public let approximate: Bool
@@ -532,7 +520,6 @@ public struct ChatMessage: Decodable, Sendable, Equatable, RunItem {
     public let delivery: Delivery?
     /// The card whose send this message is: his composer's bubble for it stands in for it until it shows here.
     public let sentByCard: String?
-    /// A voice note's words as Life heard them; nil for any other message.
     public let voice: Voice?
     /// His hide in Life: shown only when "Show hidden messages" is on.
     public var hidden: Bool
@@ -548,7 +535,6 @@ public struct ReadThrough: Decodable, Sendable, Equatable {
 
 /// `read_messaging_chat_page`: one chat's messages, or a person's chats merged, newest first.
 public struct ChatPage: Decodable, Sendable, Equatable {
-    /// A chat's open card, as its page draws it.
     public struct Draft: Decodable, Sendable, Equatable {
         public let requestForOwner: String
         public let cardVersion: String
@@ -575,6 +561,28 @@ public struct ChatPage: Decodable, Sendable, Equatable {
         public var canHandEdit: Bool { reaction == nil && !bubbles.isEmpty }
         /// The id of the answer that sends it, as drafted or as he changed it.
         public var sendOption: String? { options?.first { $0.outgoing == true }?.id }
+        /// Older servers omit options. Explicit options with no send mean copy only.
+        public var composerSendOption: String? { options == nil ? OwnerRequestNotification.send : sendOption }
+        public var actionOptions: [RequestForOwner.Option] { (options ?? []).filter { !Self.isPutOff($0) } }
+
+        public static func isOnce(_ option: RequestForOwner.Option) -> Bool {
+            option.outgoing == true || option.adds == true || option.runs == true
+        }
+        private static func isPutOff(_ option: RequestForOwner.Option) -> Bool {
+            option.isPutOff || option.id == OwnerRequestNotification.later || option.id == "not-now"
+        }
+        public func answer(for option: RequestForOwner.Option) -> AnswerRequest? {
+            guard option.takes == nil, !Self.isPutOff(option) else { return nil }
+            return AnswerRequest(ref: requestForOwner, options: [option.id], cardVersion: cardVersion)
+        }
+        public func laterAnswer(until: Date? = nil) -> AnswerRequest { .later(requestForOwner, until: until) }
+        public func isOutgoing(_ request: AnswerRequest) -> Bool {
+            guard request.edit == nil, request.undo != true, request.revise == nil, request.rate == nil else {
+                return false
+            }
+            guard let options else { return request.options == [OwnerRequestNotification.send] }
+            return options.contains { $0.outgoing == true && request.options.contains($0.id) }
+        }
     }
 
     public let chat: ChatPageChat

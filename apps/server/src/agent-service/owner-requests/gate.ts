@@ -8,10 +8,11 @@ import { lastTurnsOf } from "../../agent-service-reads/agent-service-turn-reads"
 import { clock, daysBefore, HOUR, iso } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { MAIN_QUESTION } from "../../events/events";
+import { MAIN_QUESTION, SENT_BACK } from "../../events/events";
 import { ownerMomentNow } from "../../host/owner-requests/owner-state";
 import type { StoredDraft } from "../../memory/asks/draft";
 import { draftWords, shownRecipientOf } from "../../memory/asks/draft";
+import { readCanonicalChatRef } from "../../memory/communication-styles/style-targets";
 import { OWNER } from "../../memory/identity/read-truth";
 import type { instructionsFor } from "../../memory/ledger/instructions";
 import { decidingOf, effectOf } from "../../memory/ledger/instructions";
@@ -19,13 +20,16 @@ import {
   readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
+import { wroteSince } from "../../memory/owner-requests/draft-send";
 import {
   deliveryOf,
   isVisibleToOwner,
   recordDelivered,
 } from "../../memory/owner-requests/owner-request-delivery";
 import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
+import { sinceOf } from "../../memory/owner-requests/owner-request-send";
 import { readSubmittedRequestEventsSinceSeq } from "../../memory/owner-requests/owner-request-store";
+import { isReplyVisible } from "../../memory/owner-requests/proactive-reply";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { DELIVERED_NOTE_MAX } from "../../memory/owner-requests/submitted-request-events";
 import { CARD_FOLD } from "../../memory/owner-requests/submitted-request-state";
@@ -35,11 +39,13 @@ import {
   replyHourOf,
 } from "../../memory/people/exchange-counts";
 import { readPaymentEvidenceProblem } from "../../memory/reads/payment-evidence";
+import { chatRefOf } from "../../memory/refs/refs";
 import { begin, readsOf } from "../../memory/runs/run";
 import { dayNow, dayStart, zoneNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
 import type { AgentService } from "../store/agent-service-writes";
 import { queue, saveCursor } from "../store/agent-service-writes";
+import { canPresentReply, canStartAgentReply } from "./chat-replies";
 import type { TickCards } from "./owner-request-asks";
 import { tickCardsOf } from "./owner-request-asks";
 
@@ -349,8 +355,6 @@ export async function readGate(
   }
 }
 
-/** The event a card sent back wakes its agent with: the card's id only; the agent reads the gate's note at its agent tool server. */
-export const SENT_BACK = "requestForOwner.sent_back";
 // A held cursor can replay a pre-upgrade delivery. Its deduplication ID is permanent.
 const sentBackEventIdOf = (id: string): string => `${id}.decision.sent_back`;
 /** The turns whose cards follow what he just did (his answer, his question, his ask): never gated. */
@@ -384,11 +388,19 @@ const followUpsOf = (
   );
 };
 
-/** Key matching a prior `sent_back` card on the same subject and assignment (preserving `undefined` subjects and null assignments). */
-const sentBackKeyOf = (
-  subject: string | undefined,
+/** One agent can handle many unrelated, subjectless chats. Revisions keep their original trigger. */
+export const sentBackKeyOf = (
+  {
+    subject,
+    proactiveReply,
+  }: Pick<SubmittedRequestForOwner, "subject" | "proactiveReply">,
   assignment: string | null
-) => JSON.stringify([subject ?? null, subject === undefined, assignment]);
+): string =>
+  JSON.stringify(
+    proactiveReply
+      ? ["reply", proactiveReply.trigger, assignment]
+      : ["subject", subject, assignment]
+  );
 
 /** The card as his phone shows it. */
 const gateCardOf = (d: SubmittedRequestForOwner): RequestGateResult => ({
@@ -444,7 +456,11 @@ export const queueSentBacks = (
   );
   let isOwned = true;
   const events = cards.all.flatMap((d) => {
-    if (!sentBack.has(d.id) || d.state !== "sent_back") {
+    if (
+      !sentBack.has(d.id) ||
+      d.state !== "sent_back" ||
+      (d.proactiveReply && !canStartAgentReply())
+    ) {
       return [];
     }
     const assignment = cards.owners.get(d.id);
@@ -495,13 +511,11 @@ const sentBackKeysOf = (
     ).map((d) => [d.id, d] as const)
   );
   return new Set([
-    ...unsettled.map((o) =>
-      sentBackKeyOf(o.subject, cards.owners.get(o.id) ?? null)
-    ),
+    ...unsettled.map((o) => sentBackKeyOf(o, cards.owners.get(o.id) ?? null)),
     ...heard.flatMap((r) => {
       const o = read.get(r.id);
       return o && deliveryOf(o, now).state === "sent_back"
-        ? [sentBackKeyOf(o.subject, r.assignment)]
+        ? [sentBackKeyOf(o, r.assignment)]
         : [];
     }),
   ]);
@@ -521,9 +535,16 @@ export async function checkPendingOwnerRequests(
   const cards = tickCardsOf(agentService.db, now);
   queueSentBacks(agentService, cards);
   const { all, owners } = cards;
-  const pending = all.filter(
-    (d) => d.state === "open" && deliveryOf(d, now).state === "pending"
-  );
+  const pending = all.filter((d) => {
+    if (d.state !== "open" && d.state !== "held") {
+      return false;
+    }
+    if (d.proactiveReply && !isReplyVisible(d)) {
+      returnForReassessment(d);
+      return false;
+    }
+    return d.state === "open" && deliveryOf(d, now).state === "pending";
+  });
   if (pending.length === 0) {
     return;
   }
@@ -537,6 +558,7 @@ export async function checkPendingOwnerRequests(
   await Promise.all(
     pending.map((d) =>
       gateCard(
+        agentService.db,
         d,
         owners.get(d.id) ?? null,
         followUps.has(d.id),
@@ -544,13 +566,16 @@ export async function checkPendingOwnerRequests(
         waiting,
         moment,
         now
-      ).catch((error: unknown) => {
+      ).catch(async (error: unknown) => {
         // One card that fails never holds the others, nor itself: it goes through, with no push.
         log("agent-service.gate", {
           ...errorOf(error),
           ok: false,
           requestForOwner: d.id,
         });
+        if (d.proactiveReply && (await didStopReply(agentService.db, d))) {
+          return;
+        }
         recordDelivered(d.id, {
           rules: ["gate failed"],
           silent: true,
@@ -601,8 +626,72 @@ const didSendBackInvalidPaymentCard = (
   return true;
 };
 
+/** A turn may have taken several seconds. Never publish a stale proposal or gate its replacement by mistake. */
+const didStopReply = async (
+  db: AgentService["db"],
+  d: SubmittedRequestForOwner
+): Promise<boolean> => {
+  const allowed = await canPresentReply(db, d).catch((error: unknown) => {
+    log("run.error", { ...errorOf(error), step: "agent-service.chat-reply" });
+    return false;
+  });
+  const current = readSubmittedRequestsByIds([d.id]).find(
+    (card) => card.id === d.id
+  );
+  if (current?.state !== "open" || deliveryOf(current).state !== "pending") {
+    return true;
+  }
+  if (allowed && isReplyVisible(current)) {
+    return false;
+  }
+  returnForReassessment(current);
+  return true;
+};
+
+/** A new message may arrive between gating and polling. Retire an obsolete proposal before consuming that arrival. */
+export const reassessChat = (
+  db: AgentService["db"],
+  source: string,
+  chat: string,
+  trigger: string
+): void => {
+  const destination = readCanonicalChatRef(chatRefOf(source, chat));
+  for (const card of tickCardsOf(db).all) {
+    if (
+      card.proactiveReply &&
+      card.proactiveReply.trigger !== trigger &&
+      (card.state === "open" || card.state === "held") &&
+      card.draft?.channel === source &&
+      card.draft.chat &&
+      readCanonicalChatRef(chatRefOf(source, card.draft.chat)) ===
+        destination &&
+      !isReplyVisible(card)
+    ) {
+      returnForReassessment(card);
+    }
+  }
+};
+
+/** His own reply belongs to the watcher's withdrawal, never another agent wake. */
+const returnForReassessment = (d: SubmittedRequestForOwner): void => {
+  if (
+    d.draft &&
+    wroteSince([{ draft: d.draft, since: sinceOf(d) }])[0]?.some(
+      (m) => m.fromMe
+    )
+  ) {
+    return;
+  }
+  recordDelivered(d.id, {
+    verdict: "send_back",
+    rules: ["reply evidence"],
+    note: "The reply evidence changed or could not be verified. Reassess the conversation before asking.",
+  });
+};
+
 /** The gate on one pending card `d`: its verdict, one `delivered` line, and a send-back's wake. */
 async function gateCard(
+  db: AgentService["db"],
   d: SubmittedRequestForOwner,
   assignment: string | null,
   isFollowUp: boolean,
@@ -611,10 +700,13 @@ async function gateCard(
   moment: Awaited<ReturnType<typeof ownerMomentNow>>,
   now: Date
 ) {
-  if (didSendBackInvalidPaymentCard(d)) {
+  if (
+    (d.proactiveReply && (await didStopReply(db, d))) ||
+    didSendBackInvalidPaymentCard(d)
+  ) {
     return;
   }
-  if (isFollowUp) {
+  if (isFollowUp && !d.proactiveReply) {
     recordDelivered(d.id, { rules: ["follow-up"], verdict: "deliver" });
     return;
   }
@@ -631,7 +723,7 @@ async function gateCard(
     ? momentReadAgainOf(d.delivered?.readings, moment.badUntil !== undefined)
     : await readGate(gateCardOf(d), instructions, waiting, moment.line);
   const ms = isReadAgain ? undefined : Math.round(performance.now() - asked);
-  const wasSentBack = sentBackKeys.has(sentBackKeyOf(d.subject, assignment));
+  const wasSentBack = sentBackKeys.has(sentBackKeyOf(d, assignment));
   const replyAt = isReadAgain ? undefined : replyAtOf(d.draft, now);
   const v = gateVerdictOf({
     ...(moment.badUntil === undefined ? {} : { badUntil: moment.badUntil }),
@@ -647,6 +739,9 @@ async function gateCard(
     wasSentBack,
     ...(isReadAgain ? {} : effectsOf(instructions, now)),
   });
+  if (d.proactiveReply && (await didStopReply(db, d))) {
+    return;
+  }
   const { verdict: _, ...line } = v;
   recordDelivered(
     d.id,

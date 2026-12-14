@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test as it } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAIL_STORE_SCHEMA } from "../../test-data/store-fixtures";
@@ -99,6 +99,33 @@ Content-Disposition: attachment; filename*0="Devis_cuisine_";
 %PDF
 --m--
 `;
+
+describe("mail-draft-is-not-a-send", () => {
+  it("requires Sent on a mailbox or label and excludes a labeled draft in All Mail", async () => {
+    const root = await mkdtemp(join(tmpdir(), "mail-proof-"));
+    try {
+      await mkdir(join(root, "MailData"));
+      using db = new Database(join(root, "MailData", "Envelope Index"));
+      db.run(MAIL_STORE_SCHEMA);
+      db.run(`insert into mailboxes values (1,'imap://acct/All%20Mail'), (2,'imap://acct/Sent'),
+          (3,'imap://acct/Drafts'), (4,'imap://acct/Outbox');
+        insert into addresses values (1,'me@mine.test',''), (2,'kit@example.test','');
+        insert into messages (ROWID,global_message_id,sender,date_received,mailbox) values
+          (1,1,1,101,1), (2,2,1,102,1), (3,3,1,103,1), (4,4,1,104,2), (5,5,1,105,4);
+        insert into labels values (1,3), (1,2), (3,2);
+        insert into recipients select ROWID,ROWID,2,0,0 from messages;`);
+      const sent = readMailSentTo(
+        ["kit@example.test"],
+        new Date(0),
+        root,
+        join(root, "none")
+      );
+      expect(sent.map((m) => m.id)).toStrictEqual(["mail:3", "mail:4"]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});
 
 // Also: text/plain is preferred and quoted-printable decoded (Devis); an empty text/plain falls back to stripped base64 HTML.
 it("readMail reads every account, dedupes, skips junk and drafts, and knows the owner", () => {

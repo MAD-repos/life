@@ -9,9 +9,16 @@ import {
   test,
 } from "bun:test";
 import { rmSync } from "node:fs";
+import { mkdtempDisposable } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { DAY, MIN } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
+import { readGmailSentTo } from "../../sources/mail/gmail-archive";
+import { gmailCopier } from "../../sources/mail/gmail-copy";
+import { gmailSource } from "../../sources/mail/mail-sources";
 import type { Descriptor } from "../../sources/shared/contract";
+import { fakeGog, got, ME } from "../../test-data/gmail-fake";
 import { TAKES_ALL } from "../../test-data/messaging-fake";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { cursorAt } from "../asks/draft";
@@ -22,11 +29,13 @@ import {
   takeMattersHeAnswered,
   withdrawDraftsAnsweredInChat,
 } from "./answered-himself";
+import { readHisMailTo } from "./draft-ask";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftSend from "./draft-send";
 import { submitOwnerRequest } from "./submit-owner-request";
 import { OWNER_REQUESTS } from "./submitted-request-events";
 import { settledBetween } from "./submitted-request-state";
+import { agentQuestionVersionOf } from "./submitted-request-summary";
 import { agentQuestionsNow } from "./submitted-requests";
 
 // His own send answers a card (`answered-himself.ts`): his message in its draft's chat, or his mail to its recipients,
@@ -298,6 +307,68 @@ test("a card with no draft is untouched, and the same asker's second draft into 
   expect(stateOf(plain.id, later(6 * MIN))).toBe("open");
   // Withdrawn, the chat takes a new draft.
   await expect(draftCard()).resolves.toMatchObject({ id: expect.any(String) });
+});
+
+type Save = (key: string, min: number, labelIds?: string[]) => Promise<number>;
+const mailbox: (archive: string) => Save = (archive: string) => {
+  const g = fakeGog();
+  const copy = gmailCopier({ accounts: () => [ME], archive, run: g.run });
+  return (key: string, min: number, labelIds?: string[]): Promise<number> => {
+    setSystemTime(later(min * MIN));
+    g.live.set(ME, [key]);
+    g.messages.set(
+      key,
+      got(key, {
+        headers: { from: ME, to: mailDraft.to, subject: mailDraft.subject },
+        internalDate: later(min * MIN).getTime(),
+        labelIds,
+      })
+    );
+    return copy();
+  };
+};
+
+describe("mail-draft-is-not-a-send", () => {
+  const editedAt = 3;
+  const sentAt = 4;
+  const now = later((sentAt + 1) * MIN);
+  const versions: () => string[] = () =>
+    agentQuestionsNow(now).map((card) => agentQuestionVersionOf(card));
+  const withdrawAnsweredMail: (archive: string) => string[] = (
+    archive: string
+  ) => {
+    const source: Descriptor = {
+      ...gmailSource,
+      kind: "mail",
+      readSentTo: (addresses: readonly string[], since: Date) =>
+        readGmailSentTo(addresses, since, archive),
+    };
+    return withdrawDraftsAnsweredInChat(
+      now,
+      () => [],
+      (d) => readHisMailTo(d, now, [source])
+    );
+  };
+  it("keeps the same approval through Gmail draft saves and edits until Sent", async () => {
+    await using archive = await mkdtempDisposable(
+      join(tmpdir(), "approval-mail-")
+    );
+    const save = mailbox(archive.path);
+    const { id } = await mailCard();
+    const before = versions();
+    expect([
+      await save("legacy", 1),
+      await save("unsubmitted", 2, ["DRAFT"]),
+      await save("edited", editedAt, ["DRAFT"]),
+    ]).toStrictEqual([1, 0, 0]);
+    expect(withdrawAnsweredMail(archive.path)).toStrictEqual([]);
+    expect(versions()).toStrictEqual(before);
+    await save("edited", sentAt, ["SENT"]);
+    expect(withdrawAnsweredMail(archive.path)).toStrictEqual([id]);
+    expect(agentQuestionsNow(now)[0]?.withdrawn?.answeredInChatAt).toBe(
+      later(sentAt * MIN).toISOString()
+    );
+  });
 });
 
 test("his own mail to a mail draft's recipient after the ask withdraws the card, and his send makes its matter his", async () => {

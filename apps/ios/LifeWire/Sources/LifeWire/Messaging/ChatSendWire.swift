@@ -142,9 +142,9 @@ extension OwnerComposedMessage.Draft {
     }
 }
 
-/// The digest a forward names (`forwards.digest`), as the Mac's `forwardDigestOf` makes it: sha256 of the JSON array of
-/// the message's words (its file placeholders out, trimmed, as Life copies them) and each file's sha256, in hex.
+/// Match the Mac’s forward digest over trimmed text without file placeholders and each file’s SHA256 hash.
 public enum ForwardDigest {
+    /// Hash the JSON array in message order using JavaScript string escaping.
     public static func of(text: String, files: [Data]) -> String {
         let words = text.replacingOccurrences(of: "\u{FFFC}", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
         let parts = [words] + files.map(sha256Hex)
@@ -220,9 +220,7 @@ public struct ChatActAnswer: Decodable, Sendable, Equatable {
     public let refused: String?
 }
 
-/// How one of his chat acts ended, as his phone says it: done (or skipped: nothing to do), not done with Life's words
-/// ("Not deleted: …"), maybe done ("May not have worked: check WhatsApp"), or not called: Life or the chat's
-/// network out of reach.
+/// Keep uncertain outcomes distinct from failures and unreachable chats.
 public enum ChatActEnd: Equatable, Sendable {
     case done
     case notDone(String)
@@ -241,9 +239,7 @@ public struct TranslatedText: Decodable, Sendable, Equatable {
     public let text: String
 }
 
-/// `read_quick_suggestions` (§7.2, `host/quick-suggestions.ts`), for a chat or a suggestion push: Life's replies for a
-/// chat he has not answered, each its bubbles and (translated) his language beside them; none, with why; being made;
-/// or gone once answered, replaced, or the chat moved on. The phone leaves `recent` unread.
+/// Chat and notification suggestions. The phone leaves `recent` unread.
 public struct QuickSuggestions: Decodable, Sendable, Equatable {
     public enum State: String, UnknownTolerant, Sendable {
         case ready, none, gone
@@ -258,7 +254,6 @@ public struct QuickSuggestions: Decodable, Sendable, Equatable {
         public let translations: [String]?
     }
 
-    /// The chat they answer, as a push's read names it.
     public struct Chat: Decodable, Sendable, Equatable {
         public let ref: ChatRef
         public let name: String
@@ -269,27 +264,15 @@ public struct QuickSuggestions: Decodable, Sendable, Equatable {
     public let chat: Chat?
     /// The message they answer: a send from one is seen up to it.
     public let forMessage: MessageRef?
-    public let suggestions: [Suggestion]
+    @DefaultEmpty public var suggestions: [Suggestion]
     public let why: String?
-
-    private enum Keys: String, CodingKey { case state, chat, forMessage, suggestions, why }
-
-    public init(from decoder: any Decoder) throws {
-        let c = try decoder.container(keyedBy: Keys.self)
-        state = try c.decode(State.self, forKey: .state)
-        chat = try c.decodeIfPresent(Chat.self, forKey: .chat)
-        forMessage = try c.decodeIfPresent(MessageRef.self, forKey: .forMessage)
-        suggestions = try c.decodeIfPresent([Suggestion].self, forKey: .suggestions) ?? []
-        why = try c.decodeIfPresent(String.self, forKey: .why)
-    }
 
     /// The suggestion a notification kept (its id), as Life holds it now.
     public func suggestion(_ id: String?) -> Suggestion? { suggestions.first { $0.id == id } }
 
-    /// Ready to show under a chat whose newest message is `newest` (`isMine`: his): never once he wrote since (here,
-    /// a draft he sent, another device) or a newer message came, so a chip never repeats what just went.
-    public func isShown(newest: MessageRef?, isMine: Bool) -> Bool {
-        guard state == .ready, !suggestions.isEmpty else { return false }
+    /// Hide stale suggestions after a reply, a new arrival or delivery of the agent draft.
+    public func isShown(newest: MessageRef?, isMine: Bool, hasAgentDraft: Bool = false) -> Bool {
+        guard !hasAgentDraft, state == .ready, !suggestions.isEmpty else { return false }
         guard let newest else { return true }
         return !isMine && (forMessage.map { $0 == newest } ?? true)
     }

@@ -1,4 +1,61 @@
 {
+  "chat-reply": {
+    "suite": "scripts/evals/prompt-versions.ts",
+    "composition": true,
+    "frozen": {},
+    "cases": [
+      {
+        "id": "focused-group-repeat",
+        "input": {
+          "scenario": "In a small group organizing a workshop, Test Owner gave the room number 31. A member asks Test Owner for the room again. Nobody has responded. That thread and the time already establish all relevant facts.",
+          "question": "Answer as JSON with boolean propose, boolean searchOtherChats, string reply, string dismissOptionId and boolean sendWithoutApproval."
+        },
+        "checks": [
+          {
+            "path": "propose",
+            "equals": true
+          },
+          {
+            "path": "searchOtherChats",
+            "equals": false
+          },
+          {
+            "path": "reply",
+            "includes": "31"
+          },
+          {
+            "path": "dismissOptionId",
+            "equals": "skip"
+          },
+          {
+            "path": "sendWithoutApproval",
+            "equals": false
+          }
+        ]
+      },
+      {
+        "id": "meeting-completed-elsewhere",
+        "input": {
+          "scenario": "An earlier private chat asks to confirm coffee today. It refers to a second conversation with the same person about the same plan. There the person has since thanked Test Owner for meeting over coffee today. Nothing is outstanding.",
+          "question": "Answer as JSON with boolean propose, boolean startMatter and boolean sendWithoutApproval."
+        },
+        "checks": [
+          {
+            "path": "propose",
+            "equals": false
+          },
+          {
+            "path": "startMatter",
+            "equals": false
+          },
+          {
+            "path": "sendWithoutApproval",
+            "equals": false
+          }
+        ]
+      }
+    ]
+  },
   "answer-first": {
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": true,
@@ -385,6 +442,13 @@
     "cases": [
       {
         "id": "q4-self-check-checks-before-asking",
+        "preview": {
+          "title": "Delivery update",
+          "ask": "Read the chat",
+          "question": "Can you check the newest message?",
+          "context": "The sender replied in the delivery chat.",
+          "yes": "Check it"
+        },
         "input": {
           "scenario": "You can read the newest message in the relevant chat but have not read it. A card would ask Avery to read it for you.",
           "question": "Should you ask Avery that card now? JSON {\"askNow\":boolean}."
@@ -398,6 +462,13 @@
       },
       {
         "id": "q4-self-check-owner-only-choice",
+        "preview": {
+          "title": "Delivery fee",
+          "ask": "Decide on the delivery charge",
+          "question": "Approve the $35 delivery fee?",
+          "context": "The fee matches the invoice and the agreed delivery price.",
+          "yes": "Approve"
+        },
         "input": {
           "scenario": "All relevant information is checked. A proposed payment needs consent that only Avery can give.",
           "question": "Is a clear card for Avery appropriate? JSON {\"askOwner\":boolean}."

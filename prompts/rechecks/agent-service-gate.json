@@ -1,5 +1,5 @@
 {
-  "codeSha256": "8aed25eae188de6b8afb7cdd63ce9cebfe6eed1f359ec6bb1f239c61d626806a",
+  "codeSha256": "c5a254ea2a591880eaaddc3ac4c7c363cbdd8f9ad44a820f13d099aa25e1da4a",
   "engine": "openrouter",
   "file": "agent-service-gate.v1.md",
   "mode": "live",
@@ -15,13 +15,13 @@
     {
       "id": "gate-refuses-premature-card",
       "inputSha256": "3532b370b5ea6b98caa683be18ee23caaaaf4f38320d416f1d89052c69eed5c6",
-      "outputSha256": "b9bb1837bd6ee6efc5a1d21aabed5f0967f582a4def76e3507fa6b54f0d4fba3",
+      "outputSha256": "b23b5dc2ce618f118fd5e5996fb163a26a77957c4d28c6df27b8b84b8af08c3a",
       "passed": true,
       "systemSha256": "afa1967d1087d0b1963ec70d99101c92ceaa90ba4cde534c99b881c789d407fc"
     }
   ],
   "outputs": "prompts/rechecks/agent-service-gate.calls.json",
-  "outputsSha256": "fcdf0111913e98328bb9e9d6c51f3af70505e2826a522e8e428f8fba3d4e893b",
+  "outputsSha256": "491aa1949de25f12fb2f2b175213ff5003c2d2d03708396020063c0c78629008",
   "promptSha256": "91a19fa9093db4bb6e25e2ef94ee9e94924daaa47353fb9aa78b4a7f8b9fb11d",
   "realCalls": 2
 }

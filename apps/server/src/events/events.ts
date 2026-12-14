@@ -65,6 +65,9 @@ export const OWNER_REQUEST_LAPSED = "requestForOwner.lapsed";
 export const OWNER_REQUEST_WITHDRAWN = "requestForOwner.withdrawn";
 /** His "Change something…" on a draft card the caller asked: his words, to redo it as a card that `revises` it. */
 export const OWNER_REQUEST_REVISION_ASKED = "requestForOwner.revision_asked";
+/** A gate reassessment. The agent reads the original request using its id. */
+/** The event a card sent back wakes its agent with: the card's id only; the agent reads the gate's note at its agent tool server. */
+export const SENT_BACK = "requestForOwner.sent_back";
 /** Another asker's card waits on the open card of the agent woken, both drafting into one chat: the agent service's event alone, facts only (the waiting card's id, its asker, the chat, the held card, until when), never words (`pollContests`). */
 export const DRAFT_CONTESTED = "draft.contested";
 /** The holder kept its card against the waiting card of the agent woken: the agent service's event alone, with the holder's why. */

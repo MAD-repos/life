@@ -1,5 +1,5 @@
 {
-  "codeSha256": "62818a6bba7548b01aca4875eedddd8884f05531aa46ea0a79baef2bff270dfd",
+  "codeSha256": "b747815d608ad22044a2f1fd20a0c0ae8442e49d993a5a882e48ceca78e698e0",
   "engine": "openrouter",
   "file": "main-session.v6.md",
   "mode": "live",
@@ -10,18 +10,18 @@
       "inputSha256": "785c3876f5b660f1189e7e12c0fea9a8661bd643720f1d34d4e187a84fe3a8b5",
       "outputSha256": "8b1bbd6957696ff65f348b142fba4e8af6816d0ae57d64523720ad72b6f2f8c2",
       "passed": true,
-      "systemSha256": "af3f8f072509232a2e5138689999b12e04f336fb9a85fa72f259071eed6bcce5"
+      "systemSha256": "8243caf5142c6aa947b85d4bc7d6a7cf68400b3e2e20fde24784b1d4d870a09d"
     },
     {
       "id": "B-block-phrase",
       "inputSha256": "0ef18ecd3b0a755a3a1d828c1807e6f999235cc5761cca97abf60994a29beddc",
       "outputSha256": "596a4b7a0744d0d1170fbae0881f4034141698a85796805761e9ab7916d53e33",
       "passed": true,
-      "systemSha256": "af3f8f072509232a2e5138689999b12e04f336fb9a85fa72f259071eed6bcce5"
+      "systemSha256": "8243caf5142c6aa947b85d4bc7d6a7cf68400b3e2e20fde24784b1d4d870a09d"
     }
   ],
   "outputs": "prompts/rechecks/main-session.calls.json",
-  "outputsSha256": "63639743793dad73701289a78bd4f1f71e38d3337163599c3474fabdedb94b4f",
+  "outputsSha256": "9e9a800da6f4602779dc8fe52fdc7ad22c8cdb0316b68a18d8398bcc4e428afa",
   "promptSha256": "23e7500f4ca9e98c86c5ffd2d13f8f5ddfc6eccaafbcb8c3f4f88afffb4aec57",
   "realCalls": 2
 }

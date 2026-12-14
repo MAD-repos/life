@@ -19,9 +19,10 @@ import { oneAtATimeAcross } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { QUICK_SUGGESTIONS, SUGGESTION_PUSHES } from "../../core/paths";
-import { readPreferences } from "../../core/settings";
+import { isAgentRepliesOn, readPreferences } from "../../core/settings";
 import type { ArrivalFacts } from "../../events/events";
 import { messageRefOf } from "../../memory/corrections/deletions";
+import { chatKeyOf } from "../../memory/owner-requests/draft-contest";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
   isOwnerComposedMessage,
@@ -31,7 +32,10 @@ import { readPeople } from "../../memory/people/read-people";
 import { chatRefOf, parseRef } from "../../memory/refs/refs";
 import { idPartsOfSource } from "../../memory/units/sources";
 import type { ChatNotify } from "../../records/chat-mark";
-import { notifyPhone } from "../../sources/voice-server/voice-server-push";
+import {
+  notifyPhone,
+  notifyRemovals,
+} from "../../sources/voice-server/voice-server-push";
 import type { MatterWake } from "../matters/matter-waits";
 import { isWatchedByMatter, MATTER_WOKE } from "../matters/matter-waits";
 import { ownerMomentNow } from "../owner-requests/owner-state";
@@ -44,11 +48,13 @@ import type {
   SuggestionsAnswer,
 } from "./quick-suggestions";
 import {
+  isChatHeldByCard,
   probeOf,
   REDRAFT_MS,
   readSuggestionPushes,
   SUGGESTION_DAYS,
   suggestionDepsNow,
+  suggestionNeedOf,
   suggestionPushIdOf,
   suggestionsFor,
 } from "./quick-suggestions";
@@ -80,6 +86,97 @@ export const arrivalDelayMsOf = (settleMs: number) =>
 /** How often held suggestion pushes look whether the bad moment ended. */
 const HELD_LOOK_MS = 5 * MIN;
 
+/** Drops matching entries from `deps.pushes` and retracts any already-shown notifications. */
+const dropPushesIn = async (
+  deps: Pick<SuggestionSyncDeps, "push" | "pushes">,
+  shouldRemove: (p: z.infer<typeof SuggestionPush>) => boolean
+): Promise<void> => {
+  const removed: string[] = [];
+  await writingPushes(deps.pushes, (all) =>
+    Object.fromEntries(
+      Object.entries(all).filter(([id, p]): boolean => {
+        const isStale = shouldRemove(p);
+        if (isStale && !p.held) {
+          removed.push(id);
+        }
+        return !isStale;
+      })
+    )
+  );
+  await notifyRemovals(removed, deps.push);
+};
+
+/** Chat refs among `chats` currently held by an active card. */
+const readHeldPushedChats = async (
+  deps: Pick<SuggestionSyncDeps, "cards" | "chat" | "now">,
+  chats: readonly string[]
+): Promise<Set<string>> => {
+  const cards = deps.cards();
+  const now = deps.now();
+  const suppressed = new Set<string>();
+  await Array.fromAsync(chats, async (chatRef) => {
+    const found = await deps.chat(chatRef);
+    const newest = found?.chat.messages[0];
+    if (found && newest && isChatHeldByCard(cards, found.key, newest.id, now)) {
+      suppressed.add(chatRef);
+    }
+  });
+  return suppressed;
+};
+
+/** Drops all pushes when agent replies are on, or pushes whose chat is now held by an active card. */
+const pruneSuppressedPushesIn = async (
+  deps: Pick<SuggestionSyncDeps, "cards" | "chat" | "now" | "push" | "pushes">
+): Promise<void> => {
+  const entries = Object.entries(readSuggestionPushes(deps.pushes));
+  if (entries.length === 0) {
+    return;
+  }
+  if (isAgentRepliesOn()) {
+    await dropPushesIn(deps, (): boolean => true);
+    return;
+  }
+  const suppressedChats = await readHeldPushedChats(deps, [
+    ...new Set(entries.map(([, p]): string => p.chat)),
+  ]);
+  if (suppressedChats.size > 0) {
+    await dropPushesIn(deps, (p): boolean => suppressedChats.has(p.chat));
+  }
+};
+
+/** Cancels arrival timers for chats now held by an active card. */
+const cancelHeldArrivalTimers = (
+  timers: Map<string, { cancel: () => void; firstAt: Date }>,
+  cards: readonly SubmittedRequestForOwner[],
+  now: Date
+): void => {
+  const heldRefs = [...timers.keys()].filter((ref): boolean => {
+    const { chat, source } = chatOf(ref);
+    const key = chatKeyOf({ draft: { channel: source, chat, to: chat } });
+    return Boolean(key && isChatHeldByCard(cards, key, "", now));
+  });
+  for (const ref of heldRefs) {
+    timers.get(ref)?.cancel();
+    timers.delete(ref);
+  }
+};
+
+/** New blocked cards since `seen`, marking each seen so a later rollback never replays it. */
+const newBlocksOf = (
+  cards: readonly SubmittedRequestForOwner[],
+  seen: Set<string>
+): { card: SubmittedRequestForOwner; ref: string }[] =>
+  cards.flatMap((d): { card: SubmittedRequestForOwner; ref: string }[] => {
+    const key = blockKeyOf(d);
+    const chat = d.draft?.chat;
+    const ref = chat ? chatRefOf(d.draft?.channel ?? "", chat) : undefined;
+    if (!(key && ref) || seen.has(key)) {
+      return [];
+    }
+    seen.add(key);
+    return [{ card: d, ref }];
+  });
+
 /**
  * The suggestions of the `chat-sync` process: `arrived` with the chats that got messages, each debounced to
  * `arrivalDelayMsOf` after its last and skipped when an agent will wake for it or woke since the first; a block of a
@@ -92,26 +189,72 @@ const HELD_LOOK_MS = 5 * MIN;
  */
 export function startQuickSuggestions(deps: SuggestionSyncDeps) {
   const timers = new Map<string, { cancel: () => void; firstAt: Date }>();
+  const blockTimers = new Set<() => void>();
   const failed = (e: unknown) =>
     log("run.error", { ...errorOf(e), step: "chat-sync.suggestions" });
   const pushSuggestion = (pushId: string, notify: ChatNotify) =>
-    deps.push({
-      kind: "chat.suggestions_ready",
-      level: notify === "quiet" ? "passive" : "active",
-      pushId,
-    });
-  // Whether chat `ref`'s newest message is still `forMessage` and the chat still notifies: its suggestion may push.
-  const notifyIfLive = async (ref: string, forMessage: string) => {
+    isAgentRepliesOn()
+      ? pruneSuppressedPushesIn(deps)
+      : deps.push({
+          kind: "chat.suggestions_ready",
+          level: notify === "quiet" ? "passive" : "active",
+          pushId,
+        });
+  const cancelAllTimers = (): void => {
+    for (const t of timers.values()) {
+      t.cancel();
+    }
+    timers.clear();
+    for (const cancel of blockTimers) {
+      cancel();
+    }
+    blockTimers.clear();
+  };
+  // Whether chat `ref`'s newest message is still `forMessage`, agent replies are off, the chat still notifies and no active card holds it.
+  const notifyIfLive = async (
+    ref: string,
+    forMessage: string
+  ): Promise<ChatNotify | undefined> => {
+    if (isAgentRepliesOn()) {
+      return undefined;
+    }
     const found = await deps.chat(ref);
     const newest = found?.chat.messages[0];
-    return found &&
+    return !isAgentRepliesOn() &&
+      found &&
       newest &&
       messageRefOf(found.chat.source, newest.id) === forMessage &&
-      found.chat.notify !== "off"
+      found.chat.notify !== "off" &&
+      suggestionNeedOf(
+        found.chat,
+        deps.cards(),
+        found.key,
+        deps.now(),
+        true
+      ) === undefined
       ? found.chat.notify
       : undefined;
   };
-  const suggest = async (ref: string) => {
+  const publishSuggestion = async (
+    a: Extract<SuggestionsAnswer, { state: "ready" }> & { file: string },
+    notify: ChatNotify
+  ): Promise<void> => {
+    const held = await deps.isBadMoment();
+    if (isAgentRepliesOn()) {
+      return;
+    }
+    await recordSuggestionPush(a, a.file, deps.now(), deps.pushes, held);
+    if (!held) {
+      await pushSuggestion(
+        suggestionPushIdOf(a.chat.ref, a.forMessage),
+        notify
+      );
+    }
+  };
+  const suggest = async (ref: string): Promise<void> => {
+    if (isAgentRepliesOn()) {
+      return;
+    }
     const a = await suggestionsFor(ref, deps, true);
     // The style wait and the model call take a while: a message landing meanwhile (its arrival found nothing to take
     // back yet) makes this one stale before it is recorded, so the chat is read again first.
@@ -120,45 +263,53 @@ export function startQuickSuggestions(deps: SuggestionSyncDeps) {
         ? await notifyIfLive(a.chat.ref, a.forMessage)
         : undefined;
     if (a.state === "ready" && a.file && notify) {
-      const held = await deps.isBadMoment();
-      await recordSuggestionPush(a, a.file, deps.now(), deps.pushes, held);
-      if (!held) {
-        await pushSuggestion(
-          suggestionPushIdOf(a.chat.ref, a.forMessage),
-          notify
-        );
-      }
+      await publishSuggestion({ ...a, file: a.file }, notify);
     }
-    if (a.state === "being made") {
+    if (a.state === "being made" && !isAgentRepliesOn()) {
       arm(ref, MIN, deps.now());
     }
   };
-  // A suggestion whose chat moved on is stale: a shown one leaves his phone, a held one is dropped unshown.
-  const removeStale = async (chat: SuggestionChat) => {
+  // A suggestion whose chat moved on, or is now suppressed by agent replies or an active card, is stale: a shown one leaves his phone, a held one is dropped unshown.
+  const removeStale = async (
+    chat: SuggestionChat,
+    key: string
+  ): Promise<void> => {
     const [m] = chat.messages;
     const newest = m ? messageRefOf(chat.source, m.id) : undefined;
-    const removed: string[] = [];
-    await writingPushes(deps.pushes, (all) =>
-      Object.fromEntries(
-        Object.entries(all).filter(([id, p]) => {
-          const isStale = p.chat === chat.ref && p.forMessage !== newest;
-          if (isStale && !p.held) {
-            removed.push(id);
-          }
-          return !isStale;
-        })
-      )
+    const isSuppressed =
+      isAgentRepliesOn() ||
+      (m !== undefined &&
+        isChatHeldByCard(deps.cards(), key, m.id, deps.now()));
+    await dropPushesIn(
+      deps,
+      (p): boolean =>
+        p.chat === chat.ref && (isSuppressed || p.forMessage !== newest)
     );
-    if (removed.length > 0) {
-      await deps.push({
-        kind: "requestsForOwner.removed",
-        removed: removed.slice(0, 100),
-      });
+  };
+  const releaseOneHeld = async (
+    id: string,
+    p: z.infer<typeof SuggestionPush>
+  ): Promise<void> => {
+    const notify = await notifyIfLive(p.chat, p.forMessage);
+    await writingPushes(deps.pushes, (all) => {
+      const { [id]: was, ...rest } = all;
+      if (!(notify && was)) {
+        return rest;
+      }
+      const { held: _pushed, ...shown } = was;
+      return { ...rest, [id]: shown };
+    });
+    if (notify) {
+      await pushSuggestion(id, notify);
     }
   };
-  // Held pushes go once the bad moment ends, each only while its chat's newest is still the one it answers.
+  // Held pushes go once the bad moment ends, each only while its chat's newest is still the one it answers and nothing suppresses it.
   let stopHeld: () => void = () => undefined;
-  const releaseHeld = async () => {
+  const releaseHeld = async (): Promise<void> => {
+    await pruneSuppressedPushesIn(deps);
+    if (isAgentRepliesOn()) {
+      return;
+    }
     const held = Object.entries(readSuggestionPushes(deps.pushes)).filter(
       ([, p]) => p.held
     );
@@ -167,18 +318,7 @@ export function startQuickSuggestions(deps: SuggestionSyncDeps) {
     }
     for (const [id, p] of held) {
       // biome-ignore lint/performance/noAwaitInLoops: one chat read at a time, in the order they were made
-      const notify = await notifyIfLive(p.chat, p.forMessage);
-      await writingPushes(deps.pushes, (all) => {
-        const { [id]: was, ...rest } = all;
-        if (!(notify && was)) {
-          return rest;
-        }
-        const { held: _pushed, ...shown } = was;
-        return { ...rest, [id]: shown };
-      });
-      if (notify) {
-        await pushSuggestion(id, notify);
-      }
+      await releaseOneHeld(id, p);
     }
   };
   const lookHeld = () => {
@@ -189,52 +329,93 @@ export function startQuickSuggestions(deps: SuggestionSyncDeps) {
     timers.get(ref)?.cancel();
     const cancel = deps.later(ms, () => {
       timers.delete(ref);
-      if (!deps.wokenSince(ref, new Date(firstAt.getTime() - REDRAFT_MS))) {
+      if (
+        !(
+          isAgentRepliesOn() ||
+          deps.wokenSince(ref, new Date(firstAt.getTime() - REDRAFT_MS))
+        )
+      ) {
         suggest(ref).catch(failed);
       }
     });
     timers.set(ref, { cancel, firstAt });
   };
-  const arrive = async (ref: string) => {
-    const found = await deps.chat(ref);
-    if (found) {
-      await removeStale(found.chat);
+  const cancelTimer = (chatRef: string): void => {
+    timers.get(chatRef)?.cancel();
+    timers.delete(chatRef);
+  };
+  const isArrivalSuppressed = async (
+    found: Awaited<ReturnType<SuggestionSyncDeps["chat"]>>
+  ): Promise<boolean> => {
+    if (isAgentRepliesOn()) {
+      return true;
     }
-    if (
-      !found ||
-      found.chat.notify === "off" ||
-      found.chat.messages[0]?.fromMe
-    ) {
-      return;
-    }
-    if (await deps.watched(found.chat)) {
-      timers.get(ref)?.cancel();
-      timers.delete(ref);
-      return;
-    }
-    arm(
-      ref,
-      arrivalDelayMsOf(deps.settleMs()),
-      timers.get(ref)?.firstAt ?? deps.now()
+    const newest = found?.chat.messages[0];
+    return Boolean(
+      found &&
+        newest &&
+        (isChatHeldByCard(deps.cards(), found.key, newest.id, deps.now()) ||
+          (await deps.watched(found.chat)))
     );
+  };
+  const arrive = async (ref: string): Promise<void> => {
+    const found = await deps.chat(ref);
+    const chatRef = found?.chat.ref ?? ref;
+    if (found) {
+      await removeStale(found.chat, found.key);
+    }
+    if ((await isArrivalSuppressed(found)) || isAgentRepliesOn()) {
+      cancelTimer(chatRef);
+      return;
+    }
+    const newest = found?.chat.messages[0];
+    if (found && found.chat.notify !== "off" && newest && !newest.fromMe) {
+      arm(
+        chatRef,
+        arrivalDelayMsOf(deps.settleMs()),
+        timers.get(chatRef)?.firstAt ?? deps.now()
+      );
+    }
   };
   // Blocks already written when it started are history: only new ones count.
   const seen = new Set(deps.cards().flatMap((d) => blockKeyOf(d) ?? []));
-  const blocked = () => {
-    for (const d of deps.cards()) {
-      const key = blockKeyOf(d);
-      const chat = d.draft?.chat;
-      const ref = chat ? chatRefOf(d.draft?.channel ?? "", chat) : undefined;
-      if (!(key && ref) || seen.has(key)) {
-        continue;
-      }
-      seen.add(key);
-      const wait = isOwnerComposedMessage(d)
-        ? 0
-        : Date.parse(d.notSent?.at ?? "") + REDRAFT_MS - deps.now().getTime();
-      deps.later(Math.max(0, wait), () => {
+  const scheduleAfterBlock = (
+    d: SubmittedRequestForOwner,
+    ref: string
+  ): void => {
+    const wait = isOwnerComposedMessage(d)
+      ? 0
+      : Date.parse(d.notSent?.at ?? "") + REDRAFT_MS - deps.now().getTime();
+    const cancel = deps.later(Math.max(0, wait), (): void => {
+      blockTimers.delete(cancel);
+      if (!isAgentRepliesOn()) {
         suggest(ref).catch(failed);
-      });
+      }
+    });
+    blockTimers.add(cancel);
+  };
+  const syncSuppressionOnCards = (
+    cards: readonly SubmittedRequestForOwner[],
+    isAgentReplies: boolean
+  ): void => {
+    if (isAgentReplies) {
+      cancelAllTimers();
+      pruneSuppressedPushesIn(deps).catch(failed);
+      return;
+    }
+    cancelHeldArrivalTimers(timers, cards, deps.now());
+    if (Object.keys(readSuggestionPushes(deps.pushes)).length > 0) {
+      pruneSuppressedPushesIn(deps).catch(failed);
+    }
+  };
+  const blocked = (): void => {
+    const cards = deps.cards();
+    const isAgentReplies = isAgentRepliesOn();
+    syncSuppressionOnCards(cards, isAgentReplies);
+    for (const { card, ref } of newBlocksOf(cards, seen)) {
+      if (!isAgentReplies) {
+        scheduleAfterBlock(card, ref);
+      }
     }
   };
   const stopOwnerRequests = deps.onOwnerRequests(blocked);
@@ -247,6 +428,12 @@ export function startQuickSuggestions(deps: SuggestionSyncDeps) {
   lookHeld();
   return {
     arrived: (refs: readonly string[]) => {
+      // An arrival belongs to the mode that received it, even if the owner switches back during a read.
+      if (isAgentRepliesOn()) {
+        cancelAllTimers();
+        pruneSuppressedPushesIn(deps).catch(failed);
+        return;
+      }
       for (const ref of refs) {
         arrive(ref).catch(failed);
       }
@@ -255,9 +442,7 @@ export function startQuickSuggestions(deps: SuggestionSyncDeps) {
       stopOwnerRequests();
       stopSweep();
       stopHeld();
-      for (const t of timers.values()) {
-        t.cancel();
-      }
+      cancelAllTimers();
     },
   };
 }

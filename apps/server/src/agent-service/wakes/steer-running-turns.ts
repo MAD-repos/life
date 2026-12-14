@@ -21,8 +21,10 @@ import { readIsDirect } from "../../memory/matters/matter-direct";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { activeTurnOf } from "../agent-turns/active-turns";
 import { handSteeredEventsTo } from "../agent-turns/settle-agent-turn";
+import { isReplyEvent, replyBriefOf } from "../owner-requests/chat-replies";
 import { runtimeFor } from "../runtimes/runtime-fallback";
 import type { AgentService } from "../store/agent-service-writes";
+import { discardObsoleteReplies } from "./route-chat-replies";
 import type { IsDirect, IsHeld } from "./wake-rule";
 import {
   assignmentWakeOf,
@@ -41,6 +43,7 @@ import {
 export const steeredEventsOf = (events: readonly SelectedEvent[]) =>
   [
     "This came while you were working. If it changes the work in progress, apply it and continue; else carry on and take it up before you end your turn.",
+    ...replyBriefOf(events),
     ...eventsDataOf(events),
   ].join("\n");
 
@@ -97,7 +100,7 @@ function siblingWakesOf(
         return [];
       }
       const lines = d.selectedEvents
-        .filter((e) => fresh(`${s.id} ${e.rowid}`))
+        .filter((e) => !isReplyEvent(e) && fresh(`${s.id} ${e.rowid}`))
         .flatMap((e) => eventsDataOf([e]));
       if (d.isFirst) {
         if (fresh(`${s.id} first`)) {
@@ -188,9 +191,12 @@ async function steerTurn(
   const own = assignments.find(
     (s) => s.id === t.assignment_id && s.agent_id === a.id
   );
-  const events = own
+  const queued = own
     ? ownEventsOf(db, own, isHeld).filter((e) => !isHandedBefore(e))
     : [];
+  const events = queued.some(isReplyEvent)
+    ? await discardObsoleteReplies(db, queued)
+    : queued;
   active.steeredFacts ??= new Set<string>();
   const { facts, siblings } = siblingWakesOf(
     db,

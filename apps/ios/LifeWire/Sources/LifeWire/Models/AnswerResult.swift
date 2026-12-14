@@ -19,8 +19,7 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
         public let canRetry: Bool?
         /// A `not sent` because someone wrote in the chat since the card was asked: the message that refused it (`submitted-requests.ts`'s `notSentOf`).
         public let wrote: ActionFailure.Wrote?
-        public let channel: String?
-        public let to: String?
+        public let channel: String?, to: String?
     }
 
     public struct Asker: Decodable, Sendable, Equatable {
@@ -30,10 +29,10 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
         public let why: String?
     }
 
-    /// What changed, for a voice named: the clips and conversations that now carry the name.
     public struct Changed: Decodable, Sendable, Equatable {
-        public let voices: Int?
-        public let conversations: Int?
+        /// Later can have no date. Undo returns the same request to the open state.
+        public let answer: String?, state: String?
+        public let voices: Int?, conversations: Int?
         /// The person a typed name was read as. Picked from the card, or no person: absent.
         public let recordedAs: String?
         /// An `ends` answer's end of its step or matter: `error`, Life's reason when it did not end as asked. No end: absent.
@@ -82,8 +81,7 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
     /// A draft's messages stopped after `sent` of `of` went (`why`): `remainder`, the card holding the unsent ones, which
     /// Try again answers; none when the next may have gone (he reads the chat first).
     public struct Stopped: Decodable, Sendable, Equatable {
-        public let sent: Int
-        public let of: Int
+        public let sent: Int, of: Int
         public let remainder: String?
         public let remainderCardVersion: String?
         public let why: String
@@ -126,4 +124,6 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
 
     /// Whether Life kept the ask open after it: a look that saw nothing sure (he reads its line and may tap again).
     public var leavesOpen: Bool { doneSeen.map { $0.state != .seen } ?? false }
+    /// A retained result must not hide a draft when the server shows its ID again after Later or Undo.
+    public var keepsDraftOpen: Bool { leavesOpen || changed?.answer == "later" || changed?.state == "open" }
 }

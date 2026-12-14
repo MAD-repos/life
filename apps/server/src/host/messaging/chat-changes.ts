@@ -4,6 +4,8 @@ import { byInstant, clock } from "../../core/clock";
 import { CHAT_CHANGES } from "../../core/paths";
 import { withReadOnlyDb } from "../../core/sqlite";
 import type { Reader } from "../../memory/corrections/visibility";
+import { readDraftLaterChanges } from "../../memory/owner-requests/defer-owner-request";
+import { deliveredAtOf } from "../../memory/owner-requests/owner-request-delivery";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { chatRefOf } from "../../memory/refs/refs";
 import { decode, encode } from "../../memory/store/page-cursor";
@@ -106,7 +108,16 @@ export interface ChatChangedFact {
 
 type Card = Pick<
   ReturnType<typeof agentQuestionsNow>[number],
-  "answer" | "at" | "draft" | "end" | "id" | "send"
+  | "agent"
+  | "answer"
+  | "ask"
+  | "at"
+  | "delivered"
+  | "draft"
+  | "end"
+  | "id"
+  | "send"
+  | "withdrawn"
 >;
 
 /** What the poll reads beside `chat-changes.sqlite`, each injectable for tests. */
@@ -143,9 +154,18 @@ export const chatChangedReadsNow = (): ChatChangedReads => {
 /** `a` is after the cursor `b` (an empty cursor: everything is after). */
 const isAfter = (a: string, b: string) => !b || Date.parse(a) > Date.parse(b);
 
-/** When a card last moved: asked, answered, sent or ended. */
-const movedAtOf = (c: Card) =>
-  [c.at, c.answer?.at, c.send?.at, c.end?.at]
+/** When a card last moved: asked, delivered, held, withdrawn, answered, sent or ended. */
+const movedAtOf = (c: Card, now: Date, later?: string) =>
+  [
+    c.at,
+    later,
+    c.answer?.at,
+    c.delivered?.at,
+    deliveredAtOf(c, now),
+    c.send?.at,
+    c.end?.at,
+    c.withdrawn?.at,
+  ]
     .filter((a): a is string => Boolean(a))
     .sort(byInstant)
     .at(-1) as string;
@@ -253,8 +273,23 @@ export function pollChatChanges(
   const was = cursor ? decode(cursor, ChatChangedCursor) : null;
   const read = readChangesFile(reads.path, was?.sync ?? null, now);
   const marks = reads.marks();
-  const cards = reads.cards();
-  const newestCard = cards.map(movedAtOf).sort(byInstant).at(-1) ?? "";
+  const requests = reads.cards();
+  const later = requests.some((c) => c.draft?.chat)
+    ? readDraftLaterChanges(now)
+    : undefined;
+  const cards = requests.map((card) => ({
+    card,
+    moved: movedAtOf(
+      card,
+      now,
+      card.draft?.chat ? later?.(card.id) : undefined
+    ),
+  }));
+  const newestCard =
+    cards
+      .map(({ moved }) => moved)
+      .sort(byInstant)
+      .at(-1) ?? "";
   const answer = (
     events: ChatChangedFact[],
     to: ChatChangedCursor,
@@ -317,13 +352,13 @@ export function pollChatChanges(
       })),
     ...cards
       .filter(
-        (c) =>
+        ({ card: c, moved }) =>
           c.draft?.chat &&
           c.draft.channel &&
-          isAfter(movedAtOf(c), was.requestsForOwner)
+          isAfter(moved, was.requestsForOwner)
       )
-      .map((c) => ({
-        at: movedAtOf(c),
+      .map(({ card: c, moved }) => ({
+        at: moved,
         changes: ["draft"],
         chat: reads.refOf(c.draft?.channel as string, c.draft?.chat as string),
         source: c.draft?.channel as string,

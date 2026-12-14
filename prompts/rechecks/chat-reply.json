@@ -1,0 +1,27 @@
+{
+  "codeSha256": "9d3b0a685f7430965f23a91a7ac1d81ed7808f8cb0c87d88f7f1d0344bca2947",
+  "engine": "openrouter",
+  "file": "chat-reply.v1.md",
+  "mode": "live",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+  "outcomes": [
+    {
+      "id": "focused-group-repeat",
+      "inputSha256": "3a1150ab3770edd5b1772b781c6496e79b7d2e9a4791a05092165b2bdc481127",
+      "outputSha256": "e6d0f7781b60e0cc88dbdb431a4cb63f070794b05a91c9ace6c3c12994a58614",
+      "passed": true,
+      "systemSha256": "fd7b7fb4a6232a88070aaaaba0459eaf58b584e3cdd99021d4f45c370c9ae139"
+    },
+    {
+      "id": "meeting-completed-elsewhere",
+      "inputSha256": "b37d79e32b2bda8b1bae8a34ebd6a6d20f6888ce090ae2d29253fe576a02c50a",
+      "outputSha256": "c3eabcbd3a1442a498845553640ab7d6761cc350a8562ff8316f08c980d06748",
+      "passed": true,
+      "systemSha256": "fd7b7fb4a6232a88070aaaaba0459eaf58b584e3cdd99021d4f45c370c9ae139"
+    }
+  ],
+  "outputs": "prompts/rechecks/chat-reply.calls.json",
+  "outputsSha256": "b7dec25aeb72a6eaf030f03f62b2073c6bc34cd688de943c49c88136821e7e72",
+  "promptSha256": "ab85455cbbd39c17977dcb162254e4db3c89cdaaf8903462c4f7d32996e46e90",
+  "realCalls": 2
+}

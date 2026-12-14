@@ -43,6 +43,7 @@ import {
   takeBackIfLeft,
 } from "../moves/continue-on-mac";
 import { movedLinesOf } from "../moves/moved-lines";
+import { isReplyEvent, replyBriefOf } from "../owner-requests/chat-replies";
 import { spendingGateOf } from "../owner-requests/spending-stop";
 import { PrePromptCancelled } from "../runtimes/contract";
 import {
@@ -52,6 +53,7 @@ import {
 } from "../runtimes/runtime-fallback";
 import type { AgentService } from "../store/agent-service-writes";
 import { unreadLinesOf } from "./agent-service-polls";
+import { discardObsoleteReplies } from "./route-chat-replies";
 import type { WakeCause } from "./wake-rule";
 import {
   assignmentWakeOf,
@@ -82,6 +84,7 @@ const wakeMessageOf = (
     `Woken by the agent service: ${cause}.`,
     ...on,
     ...unread,
+    ...replyBriefOf(events),
     ...eventsDataOf(events),
   ].join("\n");
 
@@ -160,7 +163,15 @@ async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
   }
   // Read again right before claiming: since the tick listed it, the agent may have finished, set a later wait or been
   // woken (a runtime's start can take 30 s); its session takes one turn at a time.
-  const found = dueOf(db, a.id, s.id);
+  const first = dueOf(db, a.id, s.id);
+  if (!first) {
+    return false;
+  }
+  const hasReply = first.selectedEvents.some(isReplyEvent);
+  if (hasReply) {
+    await discardObsoleteReplies(db, first.selectedEvents);
+  }
+  const found = hasReply ? dueOf(db, a.id, s.id) : first;
   if (!found || found.at > clock().getTime()) {
     return false;
   }
