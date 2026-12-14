@@ -83,7 +83,8 @@ extension Helper {
         switch resolveCodex(request.model, request.effort, codexMode) {
         case let .ready(path):
             guard signedIn() else {
-                return .failure(LaunchFailure(signedOut: true, why: "sign in: Life → Settings → Voice"))
+                let why: String = "Open Life → AI settings → Codex → Sign in for voice summaries."
+                return .failure(LaunchFailure(signedOut: true, why: why))
             }
             return .success(ResolvedLaunch(binary: path, token: nil))
         case let .missingCli(why), let .untrustedCli(why), let .unsupportedCli(why), let .stageFailed(why):

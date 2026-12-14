@@ -62,3 +62,6 @@ D03 to D05 integration. The compiled Mac helper started clean without a selectio
 D06. [Transition PR](https://github.com/eric-edouard/life/pull/3206) landed at c26a39b3f. The [Windows x64 run](https://github.com/eric-edouard/life/actions/runs/49401396970) exercised the unsigned installer, the separate candidate without the executable and installed Life’s download, signed-out state and removal. The Mac arm64 helper built without the dependency in its resources. It started with no selection, kept a skipped migration offline, reused a verified 0.162.1 seed, updated to 0.177.4 and preserved the synthetic login on removal.
 
 The final package omits the CLI. Developer tests keep the pinned executable. A direct upgrade with no verified seed requires choosing Codex in setup while online, with existing sign-ins and history retained. The published-main Windows workflow must repeat the installation proof using the actual package. No signed release or real account runs are part of this merge.
+
+D03 follow-up. Verification found that Mac voice summaries had a separate login with no setup action.
+Expose it from the Life menu through AI settings, with cancellation and retry. Keep the memory login independent.

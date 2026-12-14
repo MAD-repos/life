@@ -5,7 +5,7 @@ import LifeWire
 /// Step 3, how Life thinks: his pick, the command it starts with and the flow's lines. Its state lives on `Setup`
 /// (`Setup.swift`).
 extension Setup {
-    public var aiAnswer: String? { flows["ai"]?.done == true ? "Continue" : nil }
+    public var aiAnswer: String? { flows["ai"]?.done == true && !isCodexBusy ? "Continue" : nil }
     public var isAIRunning: Bool { flows["ai"]?.running == true }
     /// Whether the AI step should show Codex update, removal and model controls.
     public var showsCodexControls: Bool {
@@ -25,7 +25,7 @@ extension Setup {
     /// He picked how Life thinks: the flow's lines, then the command it starts with. A tap while the flow runs changes
     /// nothing, since two commands would race for the same settings.
     public func pick(_ pick: AIPick) async {
-        guard flows["ai"]?.running != true else { return }
+        guard !isAIRunning, !isCodexBusy else { return }
         ai = pick
         needsAICommand = true
         if pick == .codexCLI {
@@ -316,6 +316,25 @@ extension Setup {
         }
     }
 
+    /// Voice keeps its ChatGPT credentials separate from memory and agents.
+    public func signInForVoice() async {
+        guard showsCodexControls, !isCodexBusy else { return }
+        await runCodexAction(.signingInForVoice) { [weak self, host] in
+            guard let self else { return }
+            let code: Int32 = await host.stream(["voice", "sign-in-chatgpt"]) { _ in () }
+            guard !Task.isCancelled, code == 0 else {
+                failCodex(
+                    .signingInForVoice,
+                    why: Task.isCancelled ? "Cancelled." : "Couldn’t sign in to ChatGPT for voice summaries."
+                )
+                return
+            }
+            codexStatus = "Signed in to ChatGPT for voice summaries."
+            lastFailedCodexAction = nil
+            await refresh()
+        }
+    }
+
     /// Removes managed Codex binaries while preserving login and pending work.
     public func removeCodex() async {
         guard !isCodexBusy else { return }
@@ -344,6 +363,7 @@ extension Setup {
     public func retryCodexAction() async {
         guard let action = lastFailedCodexAction else { return }
         switch action {
+        case .signingInForVoice: await signInForVoice()
         case .updating: await updateCodex()
         case .removing: await removeCodex()
         case .loadingModels: await loadCodexModels()

@@ -92,17 +92,9 @@ struct MenuBar: View {
                 Spacer(minLength: Brand.Size.none)
             }
             .menuRow()
-            Button("Set up Life…") {
-                SetupWindow.show(
-                    supervisor: supervisor, step: supervisor.info?.started == true ? SetupStep.sources.rawValue : nil)
-            }
-            .buttonStyle(.plain)
-            .menuRow()
-            Button("Pair an app…") {
-                SetupWindow.show(supervisor: supervisor, step: SetupStep.pair.rawValue)
-            }
-            .buttonStyle(.plain)
-            .menuRow()
+            setupButton("AI settings…", step: .ai)
+            setupButton("Set up Life…", step: supervisor.info?.started == true ? .sources : nil)
+            setupButton("Pair an app…", step: .pair)
             Button("Quit Life") {
                 supervisor.stop()
                 NSApp.terminate(nil)
@@ -111,6 +103,12 @@ struct MenuBar: View {
             .menuRow()
         }
         .font(Brand.sans(Brand.TextSize.line, Brand.Weight.semibold))
+    }
+
+    private func setupButton(_ title: String, step: SetupStep?) -> some View {
+        Button(title) { SetupWindow.show(supervisor: supervisor, step: step?.rawValue) }
+            .buttonStyle(.plain)
+            .menuRow()
     }
 
     /// Recordings out, or a Life export in, as the helper makes them (`life voice export|import`): a folder, chosen in

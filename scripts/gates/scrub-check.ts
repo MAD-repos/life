@@ -34,8 +34,6 @@ const CREDENTIAL_SOURCE = [
 const PRIVATE_KEY =
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/gu;
 const CREDENTIAL = new RegExp(CREDENTIAL_SOURCE, "g");
-// Made-up keys a test reads (never real ones). Only shrinks.
-const FAKE_CREDENTIALS = ["apps/voice-server/src/mac/mac-llm.test.ts"];
 
 /** `text` with every credential-shaped string replaced. */
 export const maskCredentials = (text: string): string =>
@@ -77,7 +75,7 @@ export function credentialLines(write: (text: string) => void) {
   };
 }
 
-/** The tracked files (under `pathspecs`) holding a credential-shaped string, fakes left out. */
+/** The tracked files (under `pathspecs`) holding a credential-shaped string. */
 export function readCredentialFiles(
   pathspecs: string[],
   cwd = ".",
@@ -100,10 +98,7 @@ export function readCredentialFiles(
   return grep.stdout
     .toString()
     .split("\n")
-    .filter(
-      (f) =>
-        f.length > 0 && (ref !== undefined || !FAKE_CREDENTIALS.includes(f))
-    );
+    .filter((f) => f.length > 0);
 }
 
 export async function scrub(pathspecs: string[], ref?: string): Promise<void> {

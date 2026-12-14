@@ -674,3 +674,35 @@ internal func codexUpdateRemoveAndModels() async throws {
     #expect(setup.flows["ai"] == nil && setup.aiAnswer == nil)
     #expect(setup.codexStatus?.contains("kept") == true)
 }
+
+@MainActor
+@Test("codex-voice-login: reopen AI settings, cancel and retry the separate voice sign-in")
+internal func codexVoiceLogin() async throws {
+    let replay: Replay = try Replay(started: true)
+    let (gate, release): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream<Void>.makeStream()
+    var calls: [[String]] = []
+    let setup: Setup = replay.setup(step: .sources) { args, _ in
+        calls.append(args)
+        if calls.count == 1 {
+            for await _ in gate { break }
+            return -1
+        }
+        return 0
+    }
+    defer { release.finish(); replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+    setup.openPage("ai")
+    setup.configuredEngine = "codex"
+    #expect(setup.step == .ai && setup.showsCodexControls && calls.isEmpty)
+    let first: Task<Void, Never> = Task { await setup.signInForVoice() }
+    try await eventually { !calls.isEmpty }
+    await setup.signInForVoice()
+    #expect(calls == [["voice", "sign-in-chatgpt"]])
+    setup.cancelCodexAction()
+    release.finish()
+    await first.value
+    #expect(setup.lastFailedCodexAction == .signingInForVoice && setup.codexWhy == "Cancelled.")
+    await setup.retryCodexAction()
+    #expect(calls == Array(repeating: ["voice", "sign-in-chatgpt"], count: 2))
+    #expect(setup.codexStatus == "Signed in to ChatGPT for voice summaries." && setup.codexWhy == nil)
+}
