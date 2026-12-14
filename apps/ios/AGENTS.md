@@ -49,7 +49,7 @@ The design data (`fixtures/design/`, one JSON file per connector read, wire shap
 - **Build and preview** with your preferred tools. Claude Code users can optionally use [ios-builder](../../.claude/agents/ios-builder.md) for Xcode’s MCP.
 - **Regenerate the project** after editing `project.yml`: `bun run ios:project`.
 - **Test Kit alone**, from Life's root: `swift test --package-path apps/ios/Kit --scratch-path .build/kit`.
-- **Share the simulator in T3.** Leave `e2e-1` to the test runner. If `device_open` names another thread, close only your panel without shutdown and use a free simulator or arrange a handoff.
+- **Share the simulator in T3.** Leave `e2e-1` and `life-e2e-*` to the test runners. If `device_open` names another thread, close only your panel without shutdown and use a free simulator or arrange a handoff.
 - **Claim before installing.** The panel alone reserves nothing. On a free iOS simulator use the bound command with `open com.apple.Preferences --wait 60000` before install. For an already installed app, start with `open <bundle-id> --wait 60000`. Proceed only after a successful open. Keep that session through the check.
 - **Release even on failure.** Run the bound `close` for your own session, then `device_close`. Shut down only a simulator you booted and still have to yourself.
 - **Run in the simulator.** Debug builds take `-fixtureLibrary` (a demo library with audio), `-fakePendant <scenario>` (see `FakeScenario.swift`), `-offline` and `-serverFlaky`. In T3 use the bound `agent-device` command. Outside T3 launch with `xcrun simctl launch <udid> <app id> <args>` (`<app id>`: `PHONE_BUNDLE_ID`, project.yml).
