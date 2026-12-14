@@ -9,6 +9,8 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { clock, DAY } from "../../core/clock";
 import { digest } from "../../core/hash";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { SECRET_DIRS, writePrivate } from "../../core/secret";
 import type { Settings } from "../../core/settings";
 import { isConnectorOn, setSettings } from "../../core/settings";
@@ -557,6 +559,24 @@ const signUpIfDue = async (): Promise<unknown> => {
   }
 };
 
+const watchTransparencyIfDue = async (priorFailure: unknown): Promise<void> => {
+  if (clock().getTime() - watchedAt < DAY) {
+    return;
+  }
+  watchedAt = clock().getTime();
+  try {
+    await watchTransparency();
+  } catch (error) {
+    if (priorFailure === undefined) {
+      throw error;
+    }
+    log("run.error", {
+      ...errorOf(error),
+      step: "web-address.transparency",
+    });
+  }
+};
+
 export async function hourly() {
   const initial = readWebAddressState();
   if (!(initial.address || initial.pick)) {
@@ -570,10 +590,7 @@ export async function hourly() {
   const { address } = readWebAddressState();
   if (address) {
     failure ??= await renewIfDue(address);
-    if (clock().getTime() - watchedAt >= DAY) {
-      watchedAt = clock().getTime();
-      await watchTransparency();
-    }
+    await watchTransparencyIfDue(failure);
   }
   if (failure !== undefined) {
     throw failure;

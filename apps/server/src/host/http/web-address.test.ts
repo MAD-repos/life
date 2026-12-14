@@ -544,3 +544,44 @@ describe("web-address-signup-and-startup-regressions", () => {
     }
   });
 });
+
+const SIMULTANEOUS_WATCH_TIME = new Date("2026-12-22T10:00:00Z");
+
+describe("web-address-simultaneous-failure-regressions", () => {
+  it("preserves the original renewal error and logs the secondary Cert Spotter failure when both reject", async () => {
+    using now = spyOn(clockModule, "clock").mockReturnValue(
+      SIMULTANEOUS_WATCH_TIME
+    );
+    using cert = spyOn(Client.prototype, "auto").mockRejectedValue(
+      new Error("renew primary error")
+    );
+    using fetchSpy = spyOn(globalThis, "fetch").mockRejectedValue(
+      new Error("cert spotter offline")
+    );
+    using logSpy = spyOn(await import("../../core/log"), "log");
+    const saved = readWebAddressState();
+    try {
+      writePrivate(
+        statePath,
+        JSON.stringify({
+          accountUri: ACCOUNT_URI,
+          address: `${name}.hostedbyme.app`,
+        })
+      );
+      await expect(hourly()).rejects.toThrow("renew primary error");
+      expect([
+        now.mock.calls.length > 0,
+        cert.mock.calls.length,
+        fetchSpy.mock.calls.length,
+        logSpy.mock.calls.some(
+          ([event, fields]) =>
+            event === "run.error" &&
+            fields?.step === "web-address.transparency" &&
+            String(fields?.error).includes("cert spotter offline")
+        ),
+      ]).toStrictEqual([true, 1, 1, true]);
+    } finally {
+      await restoreAddress(saved);
+    }
+  });
+});
