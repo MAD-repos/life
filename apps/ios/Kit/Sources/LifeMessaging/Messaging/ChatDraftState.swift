@@ -20,12 +20,7 @@ public enum ChatDraftState: Equatable, Sendable {
             return .open(busyOption: running?.edit == nil ? running?.options.first ?? lastTappedOption : nil)
         case .succeeded(let proof, _):
             if proof.isSent { return .sending(.sent, isRunning: false) }
-            // The same ref comes back after Later expires or Undo. The server decides when it is visible.
-            if case .answered(let result) = proof,
-                result.leavesOpen || result.changed?.answer == "later" || result.changed?.state == "open"
-            {
-                return .open()
-            }
+            if case .answered(let result) = proof, result.keepsDraftOpen { return .open() }
             return .settled
         case .failed(let failure, _):
             // A cross-tab failure has no local tap. Use the send proof to block a blind retry.
