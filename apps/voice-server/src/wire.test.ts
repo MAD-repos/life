@@ -1,4 +1,13 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test as it,
+} from "bun:test";
+import { apnsRequestOf } from "@life/push-relay/apns-request";
+import { Push } from "@life/push-relay/push";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { countRows } from "@voice/db";
 import {
@@ -137,7 +146,7 @@ function job(jobId: string) {
 
 // Every field of every row the phone keeps is set, so a type the phone decodes wrong fails Kit's
 // `WireTests` (the Mac's live state, `dictatingSince` and `llm`, needs its socket).
-test("GET /changes: a page with each kind and every field, a retired conversation and a removed row", async () => {
+it("GET /changes: a page with each kind and every field, a retired conversation and a removed row", async () => {
   job(JOB);
   mapJob(env.db, JOB, [[T, T + 60_000]]);
   env.db
@@ -266,7 +275,7 @@ test("GET /changes: a page with each kind and every field, a retired conversatio
     fixes: [
       {
         accuracyM: 8,
-        latitude: 21.0,
+        latitude: 21,
         longitude: 105.8,
         observedAt: iso(30),
         placeName: "Bakery, Oakridge 31",
@@ -291,7 +300,7 @@ test("GET /changes: a page with each kind and every field, a retired conversatio
   await expectWire("changes", page);
 });
 
-test("PUT /sources/{id}/speech and GET /sources/{id}/blocks", async () => {
+it("PUT /sources/{id}/speech and GET /sources/{id}/blocks", async () => {
   // An old job the cutover gave pages to, on a handed-over source.
   const old = id(101);
   job(old);
@@ -360,7 +369,7 @@ test("PUT /sources/{id}/speech and GET /sources/{id}/blocks", async () => {
 });
 
 // A thin phone's raw pages (the Android app): what it sends, every field set, and the state it reads.
-test("PUT /sources/{id}/pages and GET /sources/{id}/ingest", async () => {
+it("PUT /sources/{id}/pages and GET /sources/{id}/ingest", async () => {
   const bytes = new Uint8Array(500).fill(1, 0, 300).fill(2, 300);
   const batch = {
     codec: "limitless",
@@ -385,7 +394,7 @@ test("PUT /sources/{id}/pages and GET /sources/{id}/ingest", async () => {
   await expectWire("ingest-state", state);
 });
 
-test("a replayed answer naming a new person makes one person, and a replayed merge answers the same", async () => {
+it("a replayed answer naming a new person makes one person, and a replayed merge answers the same", async () => {
   job(JOB);
   const request = (method: string, path: string, body: unknown) =>
     app.request(path, {
@@ -418,4 +427,40 @@ test("a replayed answer naming a new person makes one person, and a replayed mer
   expect([merged.status, replayed.status]).toEqual([200, 200]);
   expect(await replayed.json()).toEqual(await merged.json());
   expect(countRows(env.db, people)).toBe(1);
+});
+
+describe("apns-wire-fixtures-route", (): void => {
+  const pushHex = (head: string, tail: string): string => `${head}${tail}`;
+  const cardId = pushHex("9f2c41d0", "7ab35e68");
+  const calendarId = pushHex("01234567", "89abcdef");
+  const suggestionId = pushHex("11223344", "55667788");
+  const byLex = (a: string, b: string): number => a.localeCompare(b);
+
+  it("apns-wire-fixtures-route: every Push kind's APNs payload matches fixtures/wire/apns-payloads.json", async (): Promise<void> => {
+    const samples: Push[] = [
+      { kind: "calendar.added", pushId: calendarId },
+      { kind: "chat.suggestions_ready", pushId: suggestionId },
+      { kind: "requestForOwner.new", pushId: cardId },
+      { kind: "requestsForOwner.removed", removed: [cardId, calendarId] },
+      { kind: "thread.answered", pushId: calendarId },
+      { kind: "thread.failed", pushId: calendarId },
+      { kind: "thread.heard", pushId: calendarId },
+      { kind: "voice.ready" },
+      { kind: "voice.waiting" },
+    ];
+    const schemaKinds = Push.options
+      .map((o): string => o.shape.kind.value)
+      .toSorted(byLex);
+    expect(samples.map((p): string => p.kind).toSorted(byLex)).toStrictEqual(
+      schemaKinds
+    );
+    const payloads: Record<string, unknown> = {};
+    for (const push of samples) {
+      Push.parse(push);
+      payloads[push.kind] = JSON.parse(
+        apnsRequestOf(push, "com.example.life").body
+      );
+    }
+    await expectWire("apns-payloads", payloads);
+  });
 });

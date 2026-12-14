@@ -481,6 +481,7 @@ private actor FirstDialFails {
 @Test internal func macLinkSecretRecoversFromCorruptedKeychainItem() {
     let expectedLength: Int = 32
     let fillByte: UInt8 = 0xAB
+    let noOpLock: () -> (() -> Void)? = { { _ = expectedLength } }
     var stored: String? = "not-32-bytes"
     var saveCount: Int = 0
     let recovered: Data? = MacLinkSecret.read(
@@ -490,7 +491,8 @@ private actor FirstDialFails {
             saveCount += 1
             stored = value
             return true
-        }
+        },
+        acquireRecoveryLock: noOpLock
     )
     #expect(saveCount == 1)
     #expect(recovered?.count == expectedLength)
@@ -504,7 +506,8 @@ private actor FirstDialFails {
         save: { _, _ in
             lockedSaves += 1
             return true
-        }
+        },
+        acquireRecoveryLock: noOpLock
     )
     #expect(locked == nil && lockedSaves == 0)
 
@@ -521,7 +524,45 @@ private actor FirstDialFails {
         save: { _, _ in
             raceSaves += 1
             return true
-        }
+        },
+        acquireRecoveryLock: noOpLock
     )
     #expect(raced == winner && raceSaves == 0)
+}
+
+/// Regression case `mac-link-secret-corrupted-recovery-race`: two concurrent readers observing the same corrupted
+/// item serialize through `acquireRecoveryLock`, re-read inside the lock, save once, and return the same 32-byte key.
+@Test internal func macLinkSecretSerializesConcurrentCorruptedRecovery() {
+    let expectedLength: Int = 32
+    let noOpLock: () -> (() -> Void)? = { { _ = expectedLength } }
+    var shared: String? = "corrupt-value"
+    var sharedSaves: Int = 0
+    var readerAResult: Data?
+    var lockReleased: Bool = false
+    let readerBResult: Data? = MacLinkSecret.read(
+        readRaw: { _ in shared },
+        add: { _, _ in false },
+        save: { value, _ in
+            sharedSaves += 1
+            shared = value
+            return true
+        },
+        acquireRecoveryLock: {
+            // Simulate Reader A winning the cross-process lock after Reader B already observed "corrupt-value".
+            readerAResult = MacLinkSecret.read(
+                readRaw: { _ in shared },
+                add: { _, _ in false },
+                save: { value, _ in
+                    sharedSaves += 1
+                    shared = value
+                    return true
+                },
+                acquireRecoveryLock: noOpLock
+            )
+            return { lockReleased = true }
+        }
+    )
+    #expect(sharedSaves == 1 && lockReleased)
+    #expect(readerAResult?.count == expectedLength)
+    #expect(readerAResult == readerBResult)
 }

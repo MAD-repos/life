@@ -81,3 +81,26 @@ import Testing
     // `voice.ready` only asks the app to collect what is ready: a background push, never shown, never tapped.
     #expect(NotificationRoute(userInfo: ["aps": ["content-available": 1], "kind": "voice.ready"]) == nil)
 }
+
+/// Regression case `apns-wire-fixtures-route` (#1638): every APNs payload written by `apnsRequestOf` decodes to its
+/// route in `NotificationRoute`, never relying solely on hand-written Swift dictionaries.
+@Test internal func apnsWireFixturesDecodeEveryPushKind() throws {
+    let raw: Any = try JSONSerialization.jsonObject(with: Data(wireText("apns-payloads.json").utf8))
+    let payloads: [String: [AnyHashable: Any]] = try #require(raw as? [String: [AnyHashable: Any]])
+    let expected: [String: NotificationRoute?] = [
+        "calendar.added": .appointment("0123456789abcdef", kept: nil),
+        "chat.suggestions_ready": .suggestion("1122334455667788", kept: nil, life: nil, client: nil),
+        "requestForOwner.new": .requestForOwner("9f2c41d07ab35e68", requestForOwner: nil, life: nil),
+        "requestsForOwner.removed": .removed(["9f2c41d07ab35e68", "0123456789abcdef"]),
+        "thread.answered": .thread,
+        "thread.failed": .thread,
+        "thread.heard": .thread,
+        "voice.ready": nil,
+        "voice.waiting": nil,
+    ]
+    #expect(Set(payloads.keys) == Set(expected.keys))
+    for (kind, route) in expected {
+        let userInfo: [AnyHashable: Any] = try #require(payloads[kind])
+        #expect(NotificationRoute(userInfo: userInfo) == route, "\(kind)")
+    }
+}

@@ -1,12 +1,8 @@
-// The integrations (`docs/glossary.md`), read once and served to every surface that shows them: the status snapshot's
-// source cards (`status/snapshot.ts`), `/status/integrations` for the host app, the connector's `read_integrations` for
-// the phone, and `bun life bridge`. An integration is anything a user turns on that needs something of them
-// (`wire/integration.ts`); its terms live on the registry entry that already exists, and its state is
-// `integrationHealthOf`'s. Nothing is stored here: every read is cached in process, and each holds what the snapshot
-// reads hold under the same keys.
+// The integrations (`docs/glossary.md`), served to setup, `/status/integrations`, `read_integrations`, and `bun life bridge`.
+// Nothing is stored here: every read is cached in process under the snapshot's keys.
 
 import { runtimeOf } from "../../agent-service-reads/agent-service-read";
-import { cached, cachedNonBlocking } from "../../core/cached";
+import { cached, cachedNonBlockingState } from "../../core/cached";
 import { clock, daysBefore, MIN } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import {
@@ -391,16 +387,6 @@ function isGoogleSet(on: ReadonlySet<string>) {
   );
 }
 
-/** A source's holding, read once an hour off the request path: cold calls warm in the background and return null until ready. */
-const holdingOf = (d: Descriptor): Holding | null =>
-  cachedNonBlocking<Holding | undefined>({
-    fallback: undefined,
-    key: `holding:${d.name}`,
-    ms: 60 * MIN,
-    read: () => d.holding?.() ?? undefined,
-    retryNullAfter: 10_000,
-  }) ?? null;
-
 const COUNT = new Intl.NumberFormat("en-US");
 
 /** A noun's final s, dropped for a count of one. */
@@ -520,12 +506,26 @@ export function howFarBackOf(o: {
   return { choices, ...(o.picked ? { picked: o.picked } : {}) };
 }
 
-/** Every ready source's cached holding (non-blocking on cold cache): "How far back" prices what each offers. */
-const holdingSourcesOf = (): HoldingSource[] =>
-  readySources().map((d) => ({
-    holding: holdingOf(d),
-    name: d.name as string,
-  }));
+const holdingSourcesOf = (): {
+  hasPendingHoldings: boolean;
+  holdingSources: HoldingSource[];
+} => {
+  let hasPendingHoldings = false;
+  const holdingSources: HoldingSource[] = readySources().map((d) => {
+    const state = d.holding
+      ? cachedNonBlockingState<Holding | undefined>({
+          fallback: undefined,
+          key: `holding:${d.name}`,
+          ms: 60 * MIN,
+          read: () => d.holding?.() ?? undefined,
+          retryNullAfter: 10_000,
+        })
+      : { isSettled: true, value: undefined };
+    hasPendingHoldings ||= !state.isSettled;
+    return { holding: state.value ?? null, name: d.name as string };
+  });
+  return { hasPendingHoldings, holdingSources };
+};
 
 /** A source's own lines: its holding and, when its import is paused, the paused line (global backfill shows once on AI). */
 const sourceLinesOf = (holding: Holding | null, isPaused: boolean) => {
@@ -696,7 +696,7 @@ export async function integrationsNow(
     readPayments(now),
     readVoiceStatusFor(deps),
   ]);
-  const holdingSources = holdingSourcesOf();
+  const { hasPendingHoldings, holdingSources } = holdingSourcesOf();
   const facts = aiFactsOf(engineCheck, aiTerms);
   const requirements = [...facts.requirements];
   if (agentServiceCheck && agentServiceEngine) {
@@ -734,12 +734,9 @@ export async function integrationsNow(
     }),
     facts: { ...facts, requirements },
     group: "ai",
-    howFarBack: howFarBackOf({
-      engine,
-      picked: from,
-      sources: holdingSources,
-      today,
-    }),
+    howFarBack: hasPendingHoldings
+      ? undefined
+      : howFarBackOf({ engine, picked: from, sources: holdingSources, today }),
     icon: engine,
     id: "ai",
     name: label,

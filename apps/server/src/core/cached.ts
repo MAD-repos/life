@@ -116,7 +116,10 @@ export function cached<T>(
   const value: Promise<T> = Promise.resolve().then(async () => {
     const resolved = await read();
     entry.settled = { value: resolved };
-    if (resolved === null && retryNullAfter !== ms) {
+    if (
+      (resolved === null || resolved === undefined) &&
+      retryNullAfter !== ms
+    ) {
       entry.at = now - ms + retryNullAfter;
     }
     return resolved;
@@ -131,7 +134,7 @@ export function cached<T>(
   return value;
 }
 
-/** Options for `cachedNonBlocking`. */
+/** Options for `cachedNonBlockingState`. */
 export interface NonBlockingCacheOptions<T> {
   readonly fallback: T;
   readonly key: string;
@@ -163,14 +166,16 @@ const deferRefresh = (fn: () => Promise<void>): void => {
 };
 
 /**
- * Returns the settled cached value immediately when warm; on a miss or expiry, schedules a background refresh off the
- * current request turn and returns the last settled value (or `fallback`) without blocking.
+ * Returns the settled cached value and whether a settled entry exists (`isSettled`); on a miss or expiry, schedules a
+ * background refresh off the current request turn and returns the last settled value (or `fallback`) without blocking.
  */
-export const cachedNonBlocking = <T>(o: NonBlockingCacheOptions<T>): T => {
+export const cachedNonBlockingState = <T>(
+  o: NonBlockingCacheOptions<T>
+): { isSettled: boolean; value: T } => {
   const now = performance.now();
   const hit = memo.get(o.key);
   if (hit?.settled && now - hit.at < o.ms) {
-    return settledTyped(hit.settled, o.fallback);
+    return { isSettled: true, value: settledTyped(hit.settled, o.fallback) };
   }
   if (pendingBackground.get(o.key) !== true) {
     pendingBackground.set(o.key, true);
@@ -186,7 +191,10 @@ export const cachedNonBlocking = <T>(o: NonBlockingCacheOptions<T>): T => {
       );
     });
   }
-  return settledTyped(hit?.settled, o.fallback);
+  return {
+    isSettled: Boolean(hit?.settled),
+    value: settledTyped(hit?.settled, o.fallback),
+  };
 };
 
 /** Drops one cached key so the next reader fetches fresh state immediately. */
