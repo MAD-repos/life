@@ -395,9 +395,18 @@ const readHistoricalPageEvents = (
   });
 };
 
+const boundsSuffixOf = (bounds?: { from?: string; to?: string }): string =>
+  [
+    bounds?.from ? `\`from\` ${bounds.from}` : "",
+    bounds?.to ? `\`to\` ${bounds.to}` : "",
+  ]
+    .filter(Boolean)
+    .join(" and ");
+
 const nextPageLinesOf = (
   next: string | undefined,
-  titled: readonly TitledChat[]
+  titled: readonly TitledChat[],
+  bounds?: { from?: string; to?: string }
 ): string[] => {
   if (next === undefined) {
     return [];
@@ -406,11 +415,15 @@ const nextPageLinesOf = (
     return [`(earlier not shown: the same call with \`before\` ${next})`];
   }
   const byChat = titled.map((t) => `\`chat\` ${t.source}:${t.key}`).join(", ");
+  const range = boundsSuffixOf(bounds);
+  const withRange = range === "" ? "" : ` and ${range}`;
   if (titled.length === 1) {
-    return [`(earlier not shown: read ${byChat} with \`before\` ${next})`];
+    return [
+      `(earlier not shown: read ${byChat} with \`before\` ${next}${withRange})`,
+    ];
   }
   return [
-    `(earlier not shown: the same call with \`before\` ${next} (or read ${byChat} with \`before\` ${next}))`,
+    `(earlier not shown: the same call with \`before\` ${next} (or read ${byChat} with \`before\` ${next}${withRange}))`,
   ];
 };
 
@@ -540,7 +553,7 @@ export async function readChatsPage(
     ...(res.titled.length > 0
       ? readTitledChatLines(res.titled, liveSources)
       : chatTakesLinesOf(target.chat, metaSources)),
-    ...nextPageLinesOf(next, res.titled),
+    ...nextPageLinesOf(next, res.titled, { from: o.from, to: o.to }),
     ...chatLinesOf(page, people),
   ]);
 }

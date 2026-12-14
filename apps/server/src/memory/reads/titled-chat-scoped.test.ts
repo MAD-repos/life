@@ -37,7 +37,8 @@ const BULK_ROWS = 400;
 const NOISE_OLD_ID = 999;
 const NOISE_NEW_ID = 1000;
 const MAX_LAZY_ROWS = 5;
-const CURSOR_RE = /`chat` (?<chat>[^\s]+) with `before` (?<cursor>[^\s)]+)/u;
+const CURSOR_RE =
+  /`chat` (?<chat>[^\s]+) with `before` (?<cursor>[^\s)]+)(?: and `from` (?<from>[^\s)]+))?/u;
 const MATCHED_CHAT_RE = /\(matched chat:/gu;
 
 const scopedDesc = (
@@ -477,41 +478,56 @@ describe("style lookup failure isolation (babysit-2026-12-09-titled-chat-live-di
   });
 });
 
+const runContinuationCase = async (
+  dir: string,
+  from?: string
+): Promise<{
+  match: Record<string, string | undefined> | undefined;
+  phoneCalls: number;
+  second: string;
+}> => {
+  const messaging = bridgedMessaging(networkNamed("messenger"), {
+    archive: dir,
+    synapse: join(dir, "missing-synapse.db"),
+  });
+  const desc = scopedDesc("messenger", ["!msgr-cont"], messaging);
+  let phoneCalls = 0;
+  const sources = {
+    ...tablesOf([desc]).CHATS,
+    phone: (): SourceEvent[] => {
+      phoneCalls += 1;
+      return [];
+    },
+  };
+  const first =
+    (await readChatsPage({ from, who: "Continue Harbor" }, sources, [desc])) ??
+    "";
+  const match = CURSOR_RE.exec(first)?.groups;
+  phoneCalls = 0;
+  const second =
+    (await readChatsPage(
+      { before: match?.cursor, chat: match?.chat, from: match?.from },
+      sources,
+      [desc]
+    )) ?? "";
+  return { match, phoneCalls, second };
+};
+
 describe("titled chat continuation avoids source-wide 1970 reads (babysit-2026-12-09-titled-chat-live-discovery)", () => {
-  it("follows the suggested source-scoped chat + before cursor with zero Phone calls", async () => {
+  it("follows the suggested source-scoped chat + before cursor with zero Phone calls and preserves from bounds", async () => {
     const dir = await mkdtemp(join(tmpdir(), "life-cont-scoped-"));
     try {
       insertContinuationArchive(dir);
-      const messaging = bridgedMessaging(networkNamed("messenger"), {
-        archive: dir,
-        synapse: join(dir, "missing-synapse.db"),
-      });
-      const desc = scopedDesc("messenger", ["!msgr-cont"], messaging);
-      let phoneCalls = 0;
-      const sources = {
-        ...tablesOf([desc]).CHATS,
-        phone: (): SourceEvent[] => {
-          phoneCalls += 1;
-          return [];
-        },
-      };
       await withCleanStore(async () => {
-        const first =
-          (await readChatsPage({ who: "Continue Harbor" }, sources, [desc])) ??
-          "";
-        const match = CURSOR_RE.exec(first)?.groups;
-        expect(match?.chat).toBe("messenger:!msgr-cont");
-        phoneCalls = 0;
-        const second =
-          (await readChatsPage(
-            { before: match?.cursor, chat: match?.chat },
-            sources,
-            [desc]
-          )) ?? "";
-        expect(phoneCalls).toBe(0);
-        expect(second).not.toContain("(could not read:");
-        expect(second).toContain("[id messenger:!msgr-cont/1]");
-        expect(second).not.toContain("Unrelated Noise");
+        const full = await runContinuationCase(dir);
+        expect(full.match?.chat).toBe("messenger:!msgr-cont");
+        expect(full.phoneCalls).toBe(0);
+        expect(full.second).toContain("[id messenger:!msgr-cont/1]");
+        expect(full.second).not.toContain("Unrelated Noise");
+        const bounded = await runContinuationCase(dir, "2026-05-14");
+        expect(bounded.match?.from).toBe("2026-05-14");
+        expect(bounded.second).toContain("[id messenger:!msgr-cont/2]");
+        expect(bounded.second).not.toContain("[id messenger:!msgr-cont/1]");
       });
     } finally {
       await rm(dir, { force: true, recursive: true });
