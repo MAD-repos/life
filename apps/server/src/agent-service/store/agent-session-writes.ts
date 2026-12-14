@@ -89,12 +89,14 @@ export function addAssignment(
 export function repointAssignmentToMatter(
   db: Database,
   assignmentId: string,
-  matterId: string
+  matterId: string,
+  notesPath?: string
 ) {
-  runWrite(db, "update assignment set matter_id = ? where id = ?", [
-    matterId,
-    assignmentId,
-  ]);
+  runWrite(
+    db,
+    "update assignment set matter_id = ?, notes_path = coalesce(nullif(?, ''), notes_path) where id = ?",
+    [matterId, notesPath ?? "", assignmentId]
+  );
   runWrite(db, "delete from anchor where assignment_id = ?", [assignmentId]);
 }
 

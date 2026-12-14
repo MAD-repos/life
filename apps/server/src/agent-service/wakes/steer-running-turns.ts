@@ -10,7 +10,10 @@ import {
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { moveOn } from "../../agent-service-reads/move-read";
-import { requestedWakeOf } from "../../agent-service-reads/requested-work";
+import {
+  hasSubjectChanged,
+  requestedWakeOf,
+} from "../../agent-service-reads/requested-work";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { requestedWorkSince } from "../../core/settings";
@@ -121,6 +124,7 @@ const isSteerableTurn = (db: AgentService["db"], id: number) => {
     t?.begun_at &&
       (requestedWorkSince() === undefined ||
         assignmentOf(db, t.assignment_id)?.matter_id === t.matter_id) &&
+      !hasSubjectChanged(db, t) &&
       !(t.ended_at || t.outcome || t.reminded_at) &&
       !activeTurnOf(db, id)?.isReminding
   );

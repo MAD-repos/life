@@ -16,7 +16,11 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
 import { canonicalAssignmentOf } from "../../agent-service-reads/matter-wake-reads";
-import { hasCurrentWait } from "../../agent-service-reads/requested-work";
+import {
+  hasCurrentWait,
+  subjectBoundaryOf,
+  subjectCursorOf,
+} from "../../agent-service-reads/requested-work";
 import type { AgentRole } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import { commitPaths } from "../../core/git";
@@ -96,7 +100,21 @@ export function writeSubject(
   if (prev?.matter_id && prev.matter_id !== matter) {
     releaseMatterWork(db, prev.matter_id, agent);
   }
-  repointAssignmentToMatter(db, assignment, matter);
+  const changed =
+    prev && prev.matter_id !== matter && requestedWorkSince() !== undefined;
+  if (changed) {
+    saveCursor(
+      db,
+      subjectCursorOf(assignment),
+      JSON.stringify(subjectBoundaryOf(db))
+    );
+  }
+  repointAssignmentToMatter(
+    db,
+    assignment,
+    matter,
+    changed ? notesPathOf(`${assignment}/${matter}`) : undefined
+  );
   forgetShownSteps(db, assignment);
   const a = agentOf(db, agent);
   upsertMatterWork(db, {

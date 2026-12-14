@@ -45,6 +45,10 @@ An unreadable inbox has no reliable end position. Preserve its place for recover
 
 Handle his explicit Hand Back, Resume and Re-point as actions with their own times, separate from the clock and runtime changes. Cache the accepted hand-back in the rebuildable matter index. Keep the source log unchanged. Queue one fact per successful directive on the affected assignment, surviving a restart. Do not steer a new subject into the old turn or wake on stale actions. Exercise actual dispatch after reopening the service store.
 
+## Amendment A6
+
+Re-point keeps the assignment ID. Record where the subject changed in the existing service cursors, even when the worker is stopped. Keep the original words, notes and brief off the new task. Require a fresh session and a new wait after the latest change, including a return to a previous matter. Check the actual instructions, polling and wait replacement across restarts.
+
 ## Outcome
 
 Implemented the requests-only switch, scoped event selection, new handoffs and runtime checks. The isolated startup replay retained open cards and assignments and attempted no provider calls through handovers and a second startup. Synthetic tests cover deliberate revisions, deadlines and overlapping waits. Delivery and live activation remain separate checks in the private thread. Install while paused, enable the setting with the chosen runtime, then check each handover. Pause on unexpected work or a provider mismatch. Remove the setting while paused before a downgrade.

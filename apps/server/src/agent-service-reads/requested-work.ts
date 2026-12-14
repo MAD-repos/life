@@ -19,8 +19,14 @@ import {
   agentOf,
   modelOf,
   openAssignments,
+  readCursor,
   selectQueuedEvents,
 } from "./agent-service-read";
+
+interface SubjectBoundary {
+  event: number;
+  turn: number;
+}
 
 // The service can have queued work, overdue deadlines and unpolled answers at activation.
 // A poll timestamp proves receipt only. His action has its own timestamp in the payload.
@@ -56,8 +62,37 @@ const ownerActionAt = (
   }
 };
 
+const readBoundary = (
+  db: Database,
+  assignment: string
+): SubjectBoundary | undefined => {
+  const cursor = readCursor(db, subjectCursorOf(assignment));
+  const boundary: SubjectBoundary | undefined = cursor
+    ? JSON.parse(cursor)
+    : undefined;
+  return boundary;
+};
+
 /** One deliberate resume or re-point, atomically recorded with the accepted change. */
 export const ASSIGNMENT_RESUMED = "assignment.resumed";
+
+/** A re-point keeps the assignment. Record both ledger positions in the same
+ * transaction, so even a return to the original matter starts with fresh work. */
+export const subjectCursorOf = (assignment: string): string =>
+  `subject:${assignment}`;
+
+export const subjectBoundaryOf = (db: Database): SubjectBoundary =>
+  db
+    .query<SubjectBoundary, []>(
+      "select coalesce((select max(id) from turn), 0) as turn, coalesce((select max(rowid) from event), 0) as event"
+    )
+    .get() ?? { turn: 0, event: 0 };
+
+/** A turn already running when he changed the subject loses access to the new work,
+ * even when the assignment has since returned to its earlier matter. */
+export const hasSubjectChanged = (db: Database, turn: TurnRow): boolean =>
+  requestedWorkSince() !== undefined &&
+  turn.id <= (readBoundary(db, turn.assignment_id)?.turn ?? 0);
 
 /** The first explicit wait established during this period on this subject. A move, a default
  * wait and a start on a different subject never authorize a backlog sweep. */
@@ -70,10 +105,13 @@ export const requestedWaitSince = (
     return undefined;
   }
   const wait = db
-    .query<Pick<TurnRow, "started_at">, [string, string | null, string]>(
-      "select started_at from turn where assignment_id = ? and matter_id is ? and julianday(started_at) >= julianday(?) and outcome = 'waited' and heard_at is not null and begun_at is not null order by id limit 1"
+    .query<
+      Pick<TurnRow, "started_at">,
+      [string, string | null, string, number]
+    >(
+      "select started_at from turn where assignment_id = ? and matter_id is ? and julianday(started_at) >= julianday(?) and id > ? and outcome = 'waited' and heard_at is not null and begun_at is not null order by id limit 1"
     )
-    .get(s.id, s.matter_id, since);
+    .get(s.id, s.matter_id, since, readBoundary(db, s.id)?.turn ?? 0);
   return wait?.started_at;
 };
 
@@ -89,6 +127,9 @@ export const assignmentForTurn = (
   s: AssignmentRow
 ): AssignmentRow => {
   const current = { ...s };
+  if (requestedWorkSince() !== undefined && readBoundary(db, s.id)) {
+    current.said = "";
+  }
   if (!hasCurrentWait(db, s)) {
     current.wait_until = null;
     current.wait_events = "[]";
@@ -121,6 +162,7 @@ export const isRegistrationAssignment = (
   assignment?: string
 ): boolean =>
   assignment !== undefined &&
+  !readBoundary(db, assignment) &&
   db
     .query<{ id: string }, [string]>(
       "select id from assignment where agent_id = ? order by rowid limit 1"
@@ -139,7 +181,9 @@ export const requestedWakeOf = (
   }
   const wait = requestedWaitSince(db, s, since);
   const cutoff = Date.parse(since);
+  const boundary = readBoundary(db, s.id);
   const isFirst =
+    !boundary &&
     s.opened_by === "owner" &&
     Date.parse(s.opened_at) >= cutoff &&
     (s.said !== null ||
@@ -155,6 +199,9 @@ export const requestedWakeOf = (
   return {
     allowClock: wait !== undefined || isFirst,
     events: events.filter((e) => {
+      if (boundary && e.rowid <= boundary.event) {
+        return false;
+      }
       const at = ownerActionAt(e, s.matter_id);
       if (at !== undefined) {
         return Date.parse(at) >= cutoff;
@@ -178,15 +225,16 @@ export const canResumeWork = (
   }
   const previous = db
     .query<
-      Pick<TurnRow, "assignment_id" | "matter_id" | "started_at">,
+      Pick<TurnRow, "id" | "assignment_id" | "matter_id" | "started_at">,
       [string, number]
     >(
-      "select assignment_id, matter_id, started_at from turn where session = ? and id < ? and begun_at is not null order by id limit 1"
+      "select id, assignment_id, matter_id, started_at from turn where session = ? and id < ? and begun_at is not null order by id limit 1"
     )
     .get(session, turn);
   return (
     previous?.assignment_id === s.id &&
     previous.matter_id === s.matter_id &&
+    previous.id > (readBoundary(db, s.id)?.turn ?? 0) &&
     Date.parse(previous.started_at) >= Date.parse(since) &&
     !db
       .query(

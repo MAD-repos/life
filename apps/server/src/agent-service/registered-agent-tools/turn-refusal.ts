@@ -10,6 +10,7 @@ import {
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
 import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
+import { hasSubjectChanged } from "../../agent-service-reads/requested-work";
 import { clock } from "../../core/clock";
 import type { Refused } from "../../core/refused";
 import { notDone } from "../../core/refused";
@@ -55,6 +56,9 @@ export function refusalOf(
   s: AssignmentRow
 ): TurnRefusal | null {
   const { db } = agentService;
+  if (turn && hasSubjectChanged(db, turn)) {
+    return notDone("the assignment’s subject changed. End this turn.");
+  }
   const offTurn = mainOffTurnRefusalOf(turn, a);
   if (offTurn) {
     return offTurn;
