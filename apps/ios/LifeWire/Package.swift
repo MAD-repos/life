@@ -20,8 +20,7 @@ let package = Package(
         .target(
             name: "LifeWire", dependencies: ["Wire"],
             resources: [
-                .copy("Resources/design-basics.json"), .copy("Resources/design-catalog.json"),
-                .copy("Resources/life-catalog.json"),
+                .copy("Resources/design-basics.json")
             ], swiftSettings: kSettings),
         .testTarget(name: "WireTests", dependencies: ["Wire"], swiftSettings: kSettings),
         .testTarget(name: "LifeWireTests", dependencies: ["LifeWire", "Wire"], swiftSettings: kSettings),

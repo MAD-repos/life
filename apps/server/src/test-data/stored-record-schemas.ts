@@ -2,6 +2,7 @@ import "./only-in-tests";
 import type { z } from "zod";
 import { Intent } from "../core/replay-intent";
 import { WakePointer } from "../core/replay-wake";
+import { DesignRevision } from "../host/design/design-basics";
 import { StyleWant } from "../memory/communication-styles/style-wants";
 import { ComplaintRow } from "../memory/ledger/complaint-record";
 import { OwnerInstruction } from "../memory/ledger/instructions";
@@ -565,5 +566,16 @@ export const ROWS: Row[] = [
       status: "active",
     },
     "status"
+  ),
+  row(
+    "DesignRevision",
+    DesignRevision,
+    {
+      kind: "set",
+      name: "thread.body.size",
+      previous: "15",
+      value: "17",
+    },
+    "name"
   ),
 ];

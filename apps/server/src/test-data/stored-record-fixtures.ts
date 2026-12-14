@@ -310,6 +310,12 @@ export const HISTORICAL_STORED_LINES = [
       '{"at":"not an instant","id":"ins_0123456789ab","said":"Keep these made-up words short.","scope":"all","text":"Keep it short.","schemaVersion":1,"extra":true}',
     source: "5cb86cd05:unchanged outside-records stored schema",
   },
+  {
+    line: '{"kind":"set","name":"thread.body.size","previous":"15","value":"17"}',
+    name: "DesignRevision",
+    reject: '{"kind":"set","previous":"15","value":"17"}',
+    source: "5cb86cd05:unchanged outside-records stored schema",
+  },
 ] as const;
 
 // Discriminants and optional-field omissions of the same pre-B-BASE schemas (5cb86cd05).

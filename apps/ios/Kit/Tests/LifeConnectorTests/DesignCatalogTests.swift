@@ -68,44 +68,17 @@ import Testing
     }
 }
 
-@Test func theServedCatalogDrawsItsComponentsAndFallsBackToOneByOne() throws {
+@Test func theServedCatalogDecodesBasicsFromTheWireFixture() throws {
     // The shape Life serves, as its own wire fixture wrote it.
     let served = try DesignCatalog.parsed(try wireText("life/read_design_catalog.json"))
-    #expect(served.blocks == DesignCatalog.blocks)
-    let place = try #require(served.component("place"))
-    #expect(place.example["name"] == "Made Up Clinic")
-    #expect(place.params.keys.sorted() == ["address", "name"])
-    #expect(place.isSupported)
-    #expect(place.isBound)
-    #expect(served.draft["place"] != nil)
-    let envelope = place.envelopeJSON(
-        surfaceID: "place_1", catalogID: "urn:life:catalog:v1",
-        data: ["name": "Made Up Clinic", "address": "1 Made Up Road"])
-    #expect(envelope.contains("\"version\":\"1.0\""))
-    #expect(envelope.contains("\"surfaceId\":\"place_1\""))
-    #expect(envelope.contains("\"Made Up Clinic\""))
-
-    // A component this build cannot draw is drawn from the bundled copy, and the rest of the catalog stands.
-    let broken = """
-        {"version":"v","blocks":\(DesignCatalog.blocks),"basics":\(try wireText("life/read_design_catalog.json").componentsBasics),
-         "components":{"place":{"description":"x","params":{"name":{"required":true,"type":"text"}},
-           "example":{"name":"A"},"a2ui":[{"id":"root","component":"Hologram"}]}}}
+    #expect(served.value("greeting.size") == "64")
+    #expect(served.value("owner.alignment") == "right")
+    // Legacy cached payloads that still carry removed A2UI fields remain decodable.
+    let legacy = """
+        {"version":"v","blocks":2,"basics":\(try wireText("life/read_design_catalog.json").componentsBasics),
+         "components":{"place":{"a2ui":[]}},"draft":{"place":{"a2ui":[]}}}
         """
-    #expect(
-        try DesignCatalog.parsed(broken).component("place")?.a2ui == DesignCatalog.builtIn.components["place"]?.a2ui)
-
-    // A component holding a Draft node is drawn from the bundled copy: the words he approves stay native.
-    let drafted = """
-        {"version":"v","blocks":\(DesignCatalog.blocks),"basics":\(try wireText("life/read_design_catalog.json").componentsBasics),
-         "components":{"place":{"description":"x","params":{"name":{"required":true,"type":"text"}},
-           "example":{"name":"A"},"a2ui":[{"id":"root","component":"Draft"}]}}}
-        """
-    #expect(
-        try DesignCatalog.parsed(drafted).component("place")?.a2ui == DesignCatalog.builtIn.components["place"]?.a2ui)
-
-    // A newer building-block version is refused whole: the phone keeps its last good catalog.
-    let newer = broken.replacingOccurrences(of: "\"blocks\":\(DesignCatalog.blocks)", with: "\"blocks\":99")
-    #expect(throws: (any Error).self) { try DesignCatalog.parsed(newer) }
+    #expect(try DesignCatalog.parsed(legacy).value("greeting.size") == "64")
 }
 
 private extension String {

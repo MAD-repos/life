@@ -1,9 +1,7 @@
-import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { linesOf } from "../../core/file-lines";
 import { writeWhole } from "../../core/files";
 import { sha256Hex } from "../../core/hash";
-import { parseJsonlLine, parseJsonlLines } from "../../core/jsonl";
+import { rowsOf } from "../../core/jsonl";
 import { oneAtATimeAcross } from "../../core/lock";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import type { OwnerChangeFrom } from "../../records/owner-change";
@@ -14,50 +12,29 @@ import {
   DesignRevision,
   defaultBasics,
 } from "./design-basics";
-import type { Components } from "./design-catalog";
-import {
-  BLOCKS_VERSION,
-  bundledCatalog,
-  DesignCatalog,
-} from "./design-catalog";
 
 // Where the look lives, as data (`docs/glossary.md`, "design catalog"):
 //
-// | copy      | file                                        | writer                                  |
-// | draft     | `<state>/design/draft.json`                 | `life design save <file>`               |
-// | history   | `<state>/design/publications.jsonl`, one whole revision a line | `life design publish` |
-// | basics    | `<state>/design-history.jsonl`, one whole set, resetAll or undo a line         | `change_design` (agent service)  |
+// | copy   | file                                                                     | writer                          |
+// | basics | `<state>/design-history.jsonl`, one whole set, resetAll or undo a line   | `change_design` (agent service) |
 //
-// Live is the latest publication; each logical append is written whole, so a read or a backup sees a
-// complete revision, and a backup carries the publication history (it copies Life's state, `host/backups/export.ts`).
-// The basics stayed where they were when the catalog grew components (`live-basics`), so no stored value moves.
+// Each logical append is written whole, so a read or a backup sees a complete revision, and a backup carries the history.
+// Any historical A2UI files left under `<state>/design/` are untouched on disk.
 
 const HISTORY = "design-history.jsonl";
 const DESIGN = "design";
 
-/** The catalog as served: the live basics and components, the draft's components, and one version over all three. */
+/** The catalog as served: the live thread basics and their version hash. */
 export interface DesignCatalogRead {
   basics: Record<string, string>;
-  blocks: number;
-  components: Components;
-  draft: Components;
   version: string;
 }
 
 export function designCatalogAt(state = LIFE_STATE_DIR) {
   const historyPath = join(state, HISTORY);
-  const dir = join(state, DESIGN);
-  const draftPath = join(dir, "draft.json");
-  const publicationsPath = join(dir, "publications.jsonl");
-  const lock = join(dir, "design.lock");
+  const lock = join(state, DESIGN, "design.lock");
 
-  const history = (): DesignRevision[] =>
-    existsSync(historyPath)
-      ? parseJsonlLines(
-          readFileSync(historyPath, "utf8").trim().split("\n"),
-          DesignRevision
-        )
-      : [];
+  const history = (): DesignRevision[] => rowsOf(historyPath, DesignRevision);
 
   /** The basic values applied by `change` (forward, or reverted when `isUndo`). */
   function revisionValuesOf(
@@ -112,36 +89,11 @@ export function designCatalogAt(state = LIFE_STATE_DIR) {
     return { basics, stack };
   }
 
-  const draftAt = () =>
-    existsSync(draftPath)
-      ? DesignCatalog.parse(JSON.parse(readFileSync(draftPath, "utf8")))
-      : bundledCatalog;
-
-  const liveAt = () => {
-    const last = linesOf(publicationsPath).at(-1);
-    return last === undefined
-      ? bundledCatalog
-      : parseJsonlLine(last, DesignCatalog);
-  };
-
-  /** A stored catalog, or the bundled one when this build cannot draw it. */
-  function componentsOf(catalog: () => typeof bundledCatalog): Components {
-    try {
-      return catalog().components;
-    } catch {
-      return bundledCatalog.components;
-    }
-  }
-
   const read = (): DesignCatalogRead => {
     const revisions = history();
     const { basics } = replay(revisions);
-    const components = componentsOf(liveAt);
-    const draft = componentsOf(draftAt);
-    const version = sha256Hex(
-      JSON.stringify([revisions, basics, components, draft])
-    );
-    return { basics, blocks: BLOCKS_VERSION, components, draft, version };
+    const version = sha256Hex(JSON.stringify([revisions, basics]));
+    return { basics, version };
   };
 
   return {
@@ -191,30 +143,6 @@ export function designCatalogAt(state = LIFE_STATE_DIR) {
         return Promise.resolve(read());
       });
     },
-    /** The draft becomes the live catalog: phones pick it up on their next read. */
-    async publish() {
-      return await oneAtATimeAcross(lock)(() => {
-        const line = `${JSON.stringify(draftAt())}\n`;
-        writeWhole(
-          publicationsPath,
-          existsSync(publicationsPath)
-            ? readFileSync(publicationsPath, "utf8") + line
-            : line
-        );
-        return Promise.resolve(read());
-      });
-    },
     read,
-    /**
-     * The draft's components, checked and kept as the one draft (`life design save`). Nothing he sees changes until a
-     * publish: the live catalog is what the phone draws.
-     */
-    async save(components: unknown, blocks: unknown = BLOCKS_VERSION) {
-      const stored = DesignCatalog.parse({ blocks, components });
-      return await oneAtATimeAcross(lock)(() => {
-        writeWhole(draftPath, `${JSON.stringify(stored, null, 2)}\n`);
-        return Promise.resolve(read());
-      });
-    },
   };
 }

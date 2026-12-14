@@ -30,6 +30,7 @@ const OWNER_REQUESTS = `${ROOT}memory/owner-requests/submitted-request-events.ts
 const COVERED = [
   `${ROOT}core/replay-intent.ts#Intent`,
   `${ROOT}core/replay-wake.ts#WakePointer`,
+  `${ROOT}host/design/design-basics.ts#DesignRevision`,
   `${ROOT}memory/communication-styles/style-wants.ts#StyleWant`,
   ...[
     "Withdrawn",

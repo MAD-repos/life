@@ -1,34 +1,14 @@
 import { expect, test } from "bun:test";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { rowsOf } from "../../core/jsonl";
-import { LIFE_STATE_DIR } from "../../core/paths";
 import { OwnerChange } from "../../records/owner-change";
 import { runCommander } from "../commands/cli-output";
 import { buildDesignCommand } from "../commands/design-command";
 import { OWNER_CHANGES } from "../settings/owner-changes";
 import { defaultBasics } from "./design-basics";
-import type { CatalogEntry, Components } from "./design-catalog";
-import { BLOCKS_VERSION, bundledCatalog } from "./design-catalog";
 import { designCatalogAt } from "./design-catalog-store";
-
-const defaultCatalog = (): { components: Components } => bundledCatalog;
-
-/** The bundled `place` entry: the test's own, so a missing one fails as a test, not a `!`. */
-function placeEntry(): CatalogEntry {
-  const entry = bundledCatalog.components.place;
-  if (!entry) {
-    throw new Error("the bundled catalog has no place");
-  }
-  return entry;
-}
 
 const authorization = {
   allowedBy: "Test design change",
@@ -203,137 +183,6 @@ test("designResetAllIsOneUndo: resetAll resets multiple changed basics in one hi
       defaultBasics[untouchedKey] = untouchedDefaultBefore;
     }
     rmSync(state, { force: true, recursive: true });
-  }
-});
-
-test("a saved catalog is only a draft until it is published, and the publication history keeps every publish", async () => {
-  const state = mkdtempSync(join(tmpdir(), "design-basics-"));
-  try {
-    const store = designCatalogAt(state);
-    const bundled = defaultCatalog();
-    const before = store.read();
-    expect(before.components).toEqual(bundled.components);
-    expect(before.draft).toEqual(bundled.components);
-    // The schema refuses a template that binds a param it does not declare.
-    await expect(
-      store.save({
-        place: {
-          ...placeEntry(),
-          a2ui: [
-            { component: "Text", id: "root", text: { "@path": "/nowhere" } },
-          ],
-        },
-      })
-    ).rejects.toThrow("does not declare");
-    const moved = {
-      place: {
-        ...placeEntry(),
-        a2ui: [
-          { child: "tap", component: "Card" as const, id: "root" },
-          {
-            action: { event: { name: "open_maps" as const } },
-            child: "title",
-            component: "Button" as const,
-            id: "tap",
-            variant: "borderless" as const,
-          },
-          {
-            component: "Text" as const,
-            id: "title",
-            text: { "@path": "/name" },
-            variant: "body" as const,
-          },
-        ],
-      },
-    };
-    // A param the template no longer binds is refused too, so the example always fills what is drawn.
-    await expect(store.save(moved)).rejects.toThrow("never binds");
-    const simpler = {
-      place: {
-        ...placeEntry(),
-        a2ui: moved.place.a2ui,
-        example: { name: "Made Up Clinic" },
-        params: { name: { required: true, type: "text" as const } },
-      },
-    };
-    const saved = await store.save(simpler);
-    expect(saved.draft).toEqual(simpler);
-    expect(saved.components).toEqual(bundled.components);
-    expect(saved.version).not.toBe(before.version);
-    // A failed history write must leave the previous live revision in place.
-    const history = join(state, "design", "publications.jsonl");
-    mkdirSync(`${history}.${process.pid}.tmp`);
-    await expect(store.publish()).rejects.toThrow();
-    expect(store.read().components).toEqual(bundled.components);
-    rmSync(`${history}.${process.pid}.tmp`, { recursive: true });
-
-    const published = await designCatalogAt(state).publish();
-    expect(published.components).toEqual(simpler);
-    expect(published.draft).toEqual(simpler);
-    await store.publish();
-    expect(
-      readFileSync(join(state, "design", "publications.jsonl"), "utf8")
-        .trim()
-        .split("\n")
-    ).toHaveLength(2);
-    // A stored catalog this build cannot draw is never served: the bundled one is.
-    writeFileSync(
-      history,
-      `${JSON.stringify({ blocks: 99, components: simpler })}\n`
-    );
-    expect(store.read().components).toEqual(bundled.components);
-  } finally {
-    rmSync(state, { force: true, recursive: true });
-  }
-});
-
-test("save rejects invalid nested options without replacing the draft", async () => {
-  const state = mkdtempSync(join(tmpdir(), "design-catalog-"));
-  try {
-    const store = designCatalogAt(state);
-    const previous = await store.save(bundledCatalog.components);
-    const invalid = structuredClone(bundledCatalog.components);
-    const a2ui = invalid.place?.a2ui;
-    if (!a2ui) {
-      throw new Error("expected the bundled place template");
-    }
-    a2ui.push({
-      component: "Text",
-      id: "extra",
-      text: "Directions",
-      variant: "huge" as "body",
-    });
-    await expect(store.save(invalid)).rejects.toThrow();
-    expect(store.read()).toEqual(previous);
-    // A damaged draft is not served or published.
-    writeFileSync(
-      join(state, "design", "draft.json"),
-      JSON.stringify({
-        blocks: BLOCKS_VERSION,
-        components: invalid,
-      })
-    );
-    expect(store.read().draft).toEqual(bundledCatalog.components);
-    await expect(store.publish()).rejects.toThrow();
-    expect(store.read().components).toEqual(previous.components);
-  } finally {
-    rmSync(state, { force: true, recursive: true });
-  }
-});
-
-test("design save refuses an unsupported building-block version", async () => {
-  const path = join(LIFE_STATE_DIR, "catalog-input.json");
-  mkdirSync(LIFE_STATE_DIR, { recursive: true });
-  try {
-    writeFileSync(
-      path,
-      JSON.stringify({ ...bundledCatalog, blocks: BLOCKS_VERSION + 1 })
-    );
-    const before = designCatalogAt().read();
-    expect(await runCommander(buildDesignCommand, ["save", path])).toBe(2);
-    expect(designCatalogAt().read()).toEqual(before);
-  } finally {
-    rmSync(path, { force: true });
   }
 });
 

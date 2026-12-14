@@ -57,7 +57,7 @@ export const DESIGN_TOOLS = [
         catalog.version === ifNot ? unchangedOf(ifNot) : { ...catalog }
       );
     },
-    says: "The design catalog (JSON): its `basics` (thread text, spacing and the owner bubble), the live `components` the phone draws and the `draft` ones (`blocks` is the building blocks they need).",
+    says: "The design catalog (JSON): its `basics` (thread text, spacing and the owner bubble) and `version`.",
     surfaces: ["connector", "reads"],
   }),
 ];
