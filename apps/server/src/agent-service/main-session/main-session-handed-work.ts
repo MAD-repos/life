@@ -8,6 +8,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
 import { shortNameOf } from "../../agent-service-reads/move-read";
+import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { requestedWorkSince } from "../../core/settings";
 import { entryId } from "../../host/acts/change-todo-item";
@@ -289,14 +290,23 @@ export function assignmentRecordOf({ db }: AgentService, id: string) {
 /** `read_assignment_origin_conversation`: the talk around his thread entry `entry` (`conversationAroundOf`), only when it was handed to one of this agent's assignments. Data, never his word for an act. */
 export function readAssignmentOriginConversation(
   { db }: AgentService,
-  s: Pick<AssignmentRow, "agent_id">,
+  s: Pick<AssignmentRow, "agent_id" | "id">,
   entry: number
 ) {
+  const since = requestedWorkSince();
   const isHanded = db
     .query(
-      "select 1 from handed_work h join assignment s on s.id = h.assignment_id where h.entry_id = ? and s.agent_id = ?"
+      `select 1 from handed_work h join assignment s on s.id = h.assignment_id
+       where h.entry_id = ?1 and s.agent_id = ?2
+       and (?3 = '' or (s.id = ?4 and h.rowid > ?5 and julianday(h.handed_at) >= julianday(?3)))`
     )
-    .get(entry, s.agent_id);
+    .get(
+      entry,
+      s.agent_id,
+      since ?? "",
+      s.id,
+      currentSubjectOf(db, s.id)?.handed ?? 0
+    );
   return isHanded
     ? { entries: conversationAroundOf(db, entry) }
     : { error: `Not done: entry ${entry} was not handed to you.` };

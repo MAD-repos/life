@@ -17,7 +17,21 @@ import { requested } from "../../host/acts/change-todo-item";
 import { ask, asksFor } from "../../host/owner-requests/asks";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
 import type { AgentChange } from "../../records/registered-agent";
-import { setAssignmentWakeConditions } from "../assignments/assignment-writes";
+import {
+  setAssignmentWakeConditions,
+  tellAssignment,
+} from "../assignments/assignment-writes";
+import {
+  askAssignment,
+  hasUnreadQuestion,
+  readAssignmentQuestion,
+} from "../main-session/main-questions";
+import { readAssignmentOriginConversation } from "../main-session/main-session-handed-work";
+import {
+  readForwardedOwnerAsk,
+  receiveSpokenAndForwardedOwnerAsks,
+} from "../main-session/spoken-and-told-ask-intake";
+import { openEntry } from "../main-session/thread-entries";
 import { applyAgentChanges } from "../moves/agent-changes";
 import { advanceReassignmentsAndRuntimeSwitches } from "../moves/agent-moves";
 import {
@@ -170,6 +184,104 @@ const finishAndPoll = async (t: Fixture, agent: string): Promise<void> => {
   t.write();
   await pollMessages(t.agentService, readPeopleOnce());
 };
+
+const handoff = (
+  t: Fixture,
+  agent: string,
+  words: string
+): { askId: string; entry: number } => {
+  const service = t.agentService;
+  const entry = openEntry(service.db, { words });
+  const askId = tellAssignment(service, on(service, agent).id, words, {
+    entry,
+    ref: `handoff-${agent}-${entry}`,
+  });
+  return { askId, entry };
+};
+
+const switched = async (
+  isQueued: boolean
+): Promise<{
+  fresh: ReturnType<typeof handoff>;
+  old: ReturnType<typeof handoff>;
+  packet: string | undefined;
+  s: ReturnType<typeof on>;
+  service: Fixture["agentService"];
+}> => {
+  const { t, agent } = await registeredAfterActivation();
+  const old = handoff(t, agent, "first job");
+  if (isQueued) {
+    await receiveSpokenAndForwardedOwnerAsks(t.agentService);
+  }
+  await point(t, agent);
+  const fresh = handoff(t, agent, "new job");
+  await receiveSpokenAndForwardedOwnerAsks(t.agentService);
+  await restart(t);
+  return {
+    service: t.agentService,
+    s: on(t.agentService, agent),
+    old,
+    fresh,
+    packet: t.fake.said[1]?.message,
+  };
+};
+
+const questionId = (id: string | undefined): string => {
+  if (id === undefined) {
+    throw new Error("test question was refused");
+  }
+  return id;
+};
+
+describe("requested-work-restart handed words", () => {
+  it.each([true, false])(
+    "isolates handoffs across re-point (already queued = %s)",
+    async (queued) => {
+      const { service, s, old, fresh, packet } = await switched(queued);
+      expect(packet).toContain(fresh.askId);
+      expect(packet).not.toContain(old.askId);
+      expect(() => readForwardedOwnerAsk(service, s, old.askId)).toThrow(
+        "no told ask"
+      );
+      expect(readForwardedOwnerAsk(service, s, fresh.askId).words).toBe(
+        "new job"
+      );
+      expect(
+        readAssignmentOriginConversation(service, s, old.entry)
+      ).toHaveProperty("error");
+      expect(
+        readAssignmentOriginConversation(service, s, fresh.entry)
+      ).toHaveProperty("entries");
+    }
+  );
+
+  it("a question on the new subject needs a read before the worker can finish", async () => {
+    const { t, agent } = await direct("re_point");
+    const service = t.agentService;
+    const s = on(service, agent);
+    const fresh = askAssignment(service, s.id, "new question");
+    await restart(t);
+    expect(hasUnreadQuestion(service.db, s)).toBe(true);
+    expect(readAssignmentQuestion(service, s, questionId(fresh.id)).words).toBe(
+      "new question"
+    );
+    await finishAssignmentViaTool(service, agent);
+  });
+  it("only a question for the new subject can hold the new turn open", async () => {
+    const { t, agent } = await registeredAfterActivation();
+    const service = t.agentService;
+    const s = on(service, agent);
+    advance(MIN);
+    const old = askAssignment(service, s.id, "old question");
+    await point(t, agent);
+    await restart(t);
+    expect(hasUnreadQuestion(service.db, s)).toBe(false);
+    expect(() =>
+      readAssignmentQuestion(service, s, questionId(old.id))
+    ).toThrow("no question");
+    await finishAssignmentViaTool(service, agent);
+  });
+});
 
 describe("requested-work-restart re-point", () => {
   it("re-point ends the registration brief on the same assignment", async () => {

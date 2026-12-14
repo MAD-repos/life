@@ -2,6 +2,7 @@ import {
   agentOf,
   assignmentOf,
 } from "../../agent-service-reads/agent-service-read";
+import { requestedWakeOf } from "../../agent-service-reads/requested-work";
 import { clock, MIN } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { log } from "../../core/log";
@@ -141,10 +142,29 @@ export function askAssignment(
   };
 }
 
+/** A question can only block the turn that can actually see it. */
+const visibleQuestions = (
+  db: AgentService["db"],
+  assignment: string
+): string[] | undefined => {
+  if (requestedWorkSince() === undefined) {
+    return undefined;
+  }
+  const s = assignmentOf(db, assignment);
+  return s
+    ? requestedWakeOf(db, s)
+        .events.filter((e) => e.name === MAIN_QUESTION)
+        .map((e) => e.eventId)
+    : [];
+};
+
 /** Question `id` of assignment `s`, or why not. */
 function questionOf(db: AgentService["db"], s: { id: string }, id: string) {
   const q = questionRowOf(db, id);
-  if (q?.assignment_id !== s.id) {
+  if (
+    q?.assignment_id !== s.id ||
+    visibleQuestions(db, s.id)?.includes(id) === false
+  ) {
     throw new Error(`Not done: ${id} is no question to ${s.id}.`);
   }
   return q;
@@ -201,11 +221,12 @@ export async function answerAssignmentQuestion(
 /** Whether assignment `s` holds a question whose words its agent has not read: it may not end its turn yet. */
 export function hasUnreadQuestion(db: AgentService["db"], s: { id: string }) {
   dropExpired(db);
+  const visible = visibleQuestions(db, s.id);
   return !!db
     .query(
       `select 1 from main_question
        where assignment_id = ? and read_at is null
-       and julianday(asked_at) >= coalesce(julianday(?),0)`
+       and (?2 = '' or id in (select value from json_each(nullif(?2, ''))))`
     )
-    .get(s.id, requestedWorkSince() ?? "");
+    .get(s.id, visible === undefined ? "" : JSON.stringify(visible));
 }

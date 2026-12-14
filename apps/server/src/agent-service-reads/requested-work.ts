@@ -25,6 +25,8 @@ import {
 
 interface SubjectBoundary {
   event: number;
+  handed: number;
+  ref: string;
   turn: number;
 }
 
@@ -32,7 +34,8 @@ interface SubjectBoundary {
 // A poll timestamp proves receipt only. His action has its own timestamp in the payload.
 const ownerActionAt = (
   e: SelectedEvent,
-  subject: AssignmentRow["matter_id"]
+  subject: AssignmentRow["matter_id"],
+  subjectRef?: string
 ): string | undefined => {
   if (e.name === MAIN_QUESTION || e.name === REPLY_REACTED) {
     // Both are inserted synchronously by the owner-facing call, never polled.
@@ -43,9 +46,11 @@ const ownerActionAt = (
     | {
         at?: string;
         subject?: AssignmentRow["matter_id"];
+        subjectRef?: string;
         answer?: { at?: string };
         revision?: { at?: string };
       } = JSON.parse(e.payload);
+  const at = p?.at ?? "";
   switch (e.name) {
     case OWNER_REQUEST_ANSWERED:
       return p?.answer?.at ?? "";
@@ -53,10 +58,11 @@ const ownerActionAt = (
       return p?.revision?.at ?? "";
     case ASSIGNMENT_RESUMED:
     case MATTER_HANDED_BACK:
-      return p?.subject === subject ? (p.at ?? "") : "";
+      return p?.subject === subject ? at : "";
     case ASK_TOLD:
+      return p?.subjectRef === subjectRef ? at : "";
     case COMPLAINT_RECEIVED:
-      return p?.at ?? "";
+      return at;
     default:
       return undefined;
   }
@@ -81,12 +87,19 @@ export const ASSIGNMENT_RESUMED = "assignment.resumed";
 export const subjectCursorOf = (assignment: string): string =>
   `subject:${assignment}`;
 
-export const subjectBoundaryOf = (db: Database): SubjectBoundary =>
+export const subjectBoundaryOf = (db: Database, ref: string): SubjectBoundary =>
   db
-    .query<SubjectBoundary, []>(
-      "select coalesce((select max(id) from turn), 0) as turn, coalesce((select max(rowid) from event), 0) as event"
+    .query<SubjectBoundary, [string]>(
+      "select ? as ref, coalesce((select max(id) from turn), 0) as turn, coalesce((select max(rowid) from event), 0) as event, coalesce((select max(rowid) from handed_work), 0) as handed"
     )
-    .get() ?? { turn: 0, event: 0 };
+    .get(ref) ?? { ref, turn: 0, event: 0, handed: 0 };
+
+/** A handoff is written in the ledger before intake can give it an event row. */
+export const currentSubjectOf = (
+  db: Database,
+  assignment: string
+): SubjectBoundary | undefined =>
+  requestedWorkSince() === undefined ? undefined : readBoundary(db, assignment);
 
 /** A turn already running when he changed the subject loses access to the new work,
  * even when the assignment has since returned to its earlier matter. */
@@ -202,7 +215,7 @@ export const requestedWakeOf = (
       if (boundary && e.rowid <= boundary.event) {
         return false;
       }
-      const at = ownerActionAt(e, s.matter_id);
+      const at = ownerActionAt(e, s.matter_id, boundary?.ref);
       if (at !== undefined) {
         return Date.parse(at) >= cutoff;
       }

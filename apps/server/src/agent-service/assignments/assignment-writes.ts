@@ -17,6 +17,7 @@ import {
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
 import { canonicalAssignmentOf } from "../../agent-service-reads/matter-wake-reads";
 import {
+  currentSubjectOf,
   hasCurrentWait,
   subjectBoundaryOf,
   subjectCursorOf,
@@ -106,7 +107,7 @@ export function writeSubject(
     saveCursor(
       db,
       subjectCursorOf(assignment),
-      JSON.stringify(subjectBoundaryOf(db))
+      JSON.stringify(subjectBoundaryOf(db, newId("subject")))
     );
   }
   repointAssignmentToMatter(
@@ -459,16 +460,26 @@ export function tellAssignment(
   said: string,
   { entry, kind, ref }: { entry?: number; kind?: HandedKind; ref: string }
 ) {
+  const subjectRef = currentSubjectOf(agentService.db, place)?.ref;
   const line = recordAsk(
     { at: clock().toISOString(), quote: said, ref },
     {
       agent: AGENT_SERVICE_ID,
       to: place,
+      ...(subjectRef !== undefined && { subjectRef }),
       ...(entry !== undefined && { entry, kind }),
     },
     "connector",
     "his words through Tell Life to one agent"
   );
+  if (
+    requestedWorkSince() !== undefined &&
+    line.after.subjectRef !== subjectRef
+  ) {
+    throw new Error(
+      "The assignment’s subject changed before this handoff was retried."
+    );
+  }
   recordToldWork(agentService.db, line);
   return line.id;
 }

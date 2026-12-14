@@ -3,6 +3,7 @@ import {
   assignmentOf,
   currentAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
+import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { clock, HOUR } from "../../core/clock";
 import { readLines } from "../../core/file-lines";
 import { log } from "../../core/log";
@@ -93,16 +94,31 @@ function toldPlaceOf(db: AgentService["db"], to: string) {
 }
 
 /** A told ask's `ask.told` facts: where his words are and the assignment they were told to, never the words. */
-const payloadOf = (a: LedgerEntry, to: string) => ({
+const payloadOf = (a: LedgerEntry, to: string, place?: string) => ({
+  ...(to === place &&
+    a.after.subjectRef !== undefined && { subjectRef: a.after.subjectRef }),
   ask: a.id,
   at: a.instruction?.at ?? a.at,
   by: { to, why: "told" as const },
 });
 
+// A superseded ask remains on its original subject in the ledger. It is not an
+// orphan to send to another worker, even when the intake is replayed.
+const isSuperseded = (
+  db: AgentService["db"],
+  to: string,
+  a: LedgerEntry
+): boolean =>
+  requestedWorkSince() !== undefined &&
+  (a.after.subjectRef !== currentSubjectOf(db, to)?.ref ||
+    Date.parse(a.instruction?.at ?? a.at) <
+      Date.parse(requestedWorkSince() ?? ""));
+
 /** Whether ask `a` needs nothing more here: told and received, or spoken and its entry answered or deleted. */
 function isSettled(db: AgentService["db"], a: LedgerEntry) {
-  if (toldToOf(a)) {
-    return Boolean(receiptOf(db, a.id));
+  const to = toldToOf(a);
+  if (to) {
+    return isSuperseded(db, to, a) || Boolean(receiptOf(db, a.id));
   }
   const e = askEntryOf(db, a.id);
   return Boolean(e && (e.answered_at || e.deleted_at));
@@ -215,7 +231,13 @@ export async function receiveSpokenAndForwardedOwnerAsks(
       ASK_TOLD,
       told.flatMap(({ a, place, to }) =>
         place
-          ? [{ assignment: place, eventId: a.id, payload: payloadOf(a, to) }]
+          ? [
+              {
+                assignment: place,
+                eventId: a.id,
+                payload: payloadOf(a, to, place),
+              },
+            ]
           : []
       )
     );
@@ -314,7 +336,10 @@ export function readForwardedOwnerAsk(
     throw notDone(`no told ask ${ask} was received here.`);
   }
   const a = readLedgerAskById(ask);
-  if (!(a?.instruction && isSpokenOrForwardedOwnerAsk(a) && toldToOf(a))) {
+  if (
+    !(a?.instruction && isSpokenOrForwardedOwnerAsk(a) && toldToOf(a)) ||
+    isSuperseded(db, String(a.after.to), a)
+  ) {
     throw notDone(`no told ask ${ask} was received here.`);
   }
   const entry = entryOfAsk(db, a);
