@@ -1,112 +1,94 @@
-import { access, appendFile, mkdir } from "node:fs/promises";
+import {
+  appendFile,
+  lstat,
+  mkdir,
+  realpath,
+  rename,
+  writeFile,
+} from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { iso, realTime, SECOND } from "@life/server/src/core/clock";
 import { exec } from "@life/server/src/core/proc";
 import { readCleanTree } from "./check-trees";
 
-const LOGGER_TIMEOUT_MS = 3000;
 const GATE_LABEL = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const GIT_TREE = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
-const LOGGER_APP_MARKERS = [
-  "T3CODE_THREAD_ID",
-  "T3_WORKFLOW_RUN_ID",
-  "ANTIGRAVITY_AGENT",
-  "ANTIGRAVITY_CONVERSATION_ID",
-  "AGY_SESSION_ID",
-  "CLAUDECODE",
-  "CLAUDE_CODE_ENTRYPOINT",
-  "CLAUDE_PROJECT_DIR",
-  "CODEX_THREAD_ID",
-  "CODEX_SANDBOX",
-  "CODEX_CI",
-  "OPENCODE",
-  "OPENCODE_SESSION_ID",
-  "PI_CODING_AGENT_DIR",
-  "PI_SESSION",
-];
+const OWNER_PERMISSIONS = 0o1000;
+const PRIVATE_DIR = 0o700;
+const PRIVATE_FILE = 0o600;
 
-const loggerEnv = (home: string): Record<string, string> => {
-  // The logger only needs the home and the presence of app markers.
-  const markers = LOGGER_APP_MARKERS.filter((key): boolean =>
-    Boolean(Bun.env[key])
+const isReady = async (dir: string): Promise<boolean> => {
+  const stat = await lstat(dir);
+  return (
+    stat.isDirectory() &&
+    stat.uid === process.getuid?.() &&
+    stat.mode % OWNER_PERMISSIONS === PRIVATE_DIR &&
+    (await realpath(dir)) === dir
   );
-  const env = Object.fromEntries(
-    markers.map((key): [string, string] => [key, "1"])
-  );
-  env.HOME = home;
-  return env;
 };
 
-const hasFile = async (path: string): Promise<boolean> => {
-  try {
-    await access(path);
-    return true;
-  } catch {
-    return false;
-  }
+const publish = async (
+  dir: string,
+  id: string,
+  data: string
+): Promise<void> => {
+  const temp = join(dir, `${id}.tmp`);
+  await writeFile(temp, data, { flag: "wx", mode: PRIVATE_FILE });
+  await rename(temp, join(dir, `${id}.json`));
 };
 
-const recordGateFailure = async (
-  name: string,
-  code: number,
+// The optional tracker provisions this private directory. No subprocess, command
+// output, user paths or credentials cross the check boundary.
+const recordGate = async (
+  timing: { at: string; name: string; code: number; seconds: number },
   readTree: () => string | null
 ): Promise<void> => {
+  const dir = join(homedir(), ".local/share/agent-config/tracking/outbox/life");
+  const gate = timing.name.replaceAll(" ", "-");
   try {
-    const gate = name.replaceAll(" ", "-");
-    const home = homedir();
-    const logger = join(home, ".agents/workflow-telemetry/log.ts");
-    if (!(GATE_LABEL.test(gate) && (await hasFile(logger)))) {
+    if (!(GATE_LABEL.test(gate) && (await isReady(dir)))) {
       return;
     }
-    const tree = readTree() ?? "";
-    // Named first so the model-CLI gates don't mistake a bracketed execPath literal for a model call.
-    const program = process.execPath;
-    await exec(
-      [
-        program,
-        "--no-env-file",
-        logger,
-        "--event",
-        "gate",
-        "--repo",
-        "eric-edouard/life",
-        "--gate",
-        gate,
-        "--code",
-        String(code > 0 ? code : 1),
-        "--tree",
-        GIT_TREE.test(tree) ? tree : "dirty",
-      ],
-      {
-        env: loggerEnv(home),
-        timeout: LOGGER_TIMEOUT_MS,
-      }
-    );
+    const id = crypto.randomUUID();
+    const tree = readTree();
+    const entry = {
+      at: timing.at,
+      code: timing.code,
+      id,
+      phases: { [gate]: timing.seconds },
+      repo: "eric-edouard/life",
+      revision: tree !== null && GIT_TREE.test(tree) ? tree : "dirty",
+      source: "gate",
+    };
+    await publish(dir, id, JSON.stringify(entry));
   } catch {
-    // Missing git metadata or a logger failure must leave the check's exit code intact.
+    // Tracking availability cannot change a check's result.
   }
 };
 
-// One timing per decided step. Only failures go to the optional, installed work-on-code logger.
 export const recordStepOutcome = async (
   name: string,
   code: number,
   startedAt: number,
   readTree: () => string | null = (): string | null => readCleanTree(".")
 ): Promise<void> => {
+  const timing = {
+    at: iso(realTime()),
+    code,
+    name,
+    seconds: Number(((performance.now() - startedAt) / SECOND).toFixed(1)),
+  };
   try {
     await mkdir("derived/check", { recursive: true });
     await appendFile(
       "derived/check/timings.jsonl",
-      `${JSON.stringify({ at: iso(realTime()), code, name, seconds: Number(((performance.now() - startedAt) / SECOND).toFixed(1)) })}\n`
+      `${JSON.stringify(timing)}\n`
     );
   } catch {
     // A timing write cannot change a step's outcome.
   }
-  if (code !== 0) {
-    await recordGateFailure(name, code, readTree);
-  }
+  await recordGate(timing, readTree);
 };
 
 export const execAndRecord = async (
