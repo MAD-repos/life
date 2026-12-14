@@ -24,7 +24,7 @@ it with the next Life.app build. The server calls it when `IDENTITY_URL` and `ID
 
 It uses `uv` with Python 3.12; torch comes from the CPU-only index on Linux. `test_contract.py` needs no models and
 no dependencies, and the gate runs it with any `python3`. `test_app.py` needs the models (a made-up two-voice clip,
-`fixtures/two-voices.ogg`, made with macOS `say`); run it before pushing a change to the models or their code:
+`fixtures/two-voices.ogg`, made with macOS `say`). Run it before publishing changes to the models or their code.
 
 ```bash
 cd apps/voice-identity && uv sync

@@ -27,7 +27,6 @@ These pipeline rules apply to all Voice apps and packages; each app also has its
 ```sh
 bun install                                        # once; needs Xcode 27, XcodeGen and Bun 1.4
 bun run check                                      # affected checks
-                                                   # no CI: the pre-push gate is the check (private repo, billed minutes)
 bun run fix                                        # format (Biome and swift format)
 bun run --cwd apps/voice-server test src/reads/feed.test.ts   # one server test file
 swift test --package-path apps/ios/Kit --scratch-path .build/kit --filter WireTests   # one Kit suite
@@ -37,7 +36,7 @@ bun run ios:project                                # regenerate the Xcode projec
 bun run events --since 30m [prefix]                # the server's, the phone's and the Mac's events in time order
 ```
 
-A failed gate step prints its tail; the full log is `derived/check/running/<step>.log` at Life's root.
+See [the check](../../docs/operations.md#the-check) for check selection and failure logs.
 
 ## Invariants
 
