@@ -35,27 +35,38 @@ import { answerEntry, openEntry } from "./thread-entries";
 
 // A receipt binds a retry to the original handoff, even after a restart.
 const handoffOf = (
-  service: AgentService,
+  agentService: AgentService,
   agent: string,
   turn: number | undefined,
   { place, to, words }: { place: string; to: string | undefined; words: string }
 ): { destination: string; ref: string } => {
-  if (requestedWorkSince() !== undefined && !agentOf(service.db, agent)?.role) {
-    const ref = askLifeRefOf(service, turn, "tell_agent", { agent, words });
+  // The action and serialized argument order identify existing receipts.
+  const receipt = (destination?: string): { ref: string } => ({
+    ref: askLifeRefOf(agentService, turn, "tell_agent", {
+      agent,
+      to: destination,
+      words,
+    }),
+  });
+  if (
+    requestedWorkSince() !== undefined &&
+    !agentOf(agentService.db, agent)?.role
+  ) {
+    const { ref } = receipt();
     const prior = readLedgerAskById(entryId(ref, "ask", ""))?.after.to;
     if (typeof prior === "string" && (to === undefined || prior === to)) {
       return { destination: prior, ref };
     }
     if (to === undefined) {
       return {
-        destination: openAssignment(service, agent, { openedBy: "owner" }),
+        destination: openAssignment(agentService, agent, { openedBy: "owner" }),
         ref,
       };
     }
   }
   return {
     destination: place,
-    ref: askLifeRefOf(service, turn, "tell_agent", { agent, to: place, words }),
+    ...receipt(place),
   };
 };
 
