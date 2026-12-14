@@ -195,11 +195,13 @@ export function startQuickSuggestions(deps: SuggestionSyncDeps) {
   const failed = (e: unknown) =>
     log("run.error", { ...errorOf(e), step: "chat-sync.suggestions" });
   const pushSuggestion = (pushId: string, notify: ChatNotify) =>
-    deps.push({
-      kind: "chat.suggestions_ready",
-      level: notify === "quiet" ? "passive" : "active",
-      pushId,
-    });
+    isAgentRepliesOn()
+      ? pruneSuppressedPushesIn(deps)
+      : deps.push({
+          kind: "chat.suggestions_ready",
+          level: notify === "quiet" ? "passive" : "active",
+          pushId,
+        });
   const cancelAllTimers = (): void => {
     for (const t of timers.values()) {
       t.cancel();
@@ -220,7 +222,8 @@ export function startQuickSuggestions(deps: SuggestionSyncDeps) {
     }
     const found = await deps.chat(ref);
     const newest = found?.chat.messages[0];
-    return found &&
+    return !isAgentRepliesOn() &&
+      found &&
       newest &&
       messageRefOf(found.chat.source, newest.id) === forMessage &&
       found.chat.notify !== "off" &&
@@ -239,6 +242,9 @@ export function startQuickSuggestions(deps: SuggestionSyncDeps) {
     notify: ChatNotify
   ): Promise<void> => {
     const held = await deps.isBadMoment();
+    if (isAgentRepliesOn()) {
+      return;
+    }
     await recordSuggestionPush(a, a.file, deps.now(), deps.pushes, held);
     if (!held) {
       await pushSuggestion(
@@ -360,7 +366,7 @@ export function startQuickSuggestions(deps: SuggestionSyncDeps) {
     if (found) {
       await removeStale(found.chat, found.key);
     }
-    if (await isArrivalSuppressed(found)) {
+    if ((await isArrivalSuppressed(found)) || isAgentRepliesOn()) {
       cancelTimer(chatRef);
       return;
     }
@@ -424,6 +430,12 @@ export function startQuickSuggestions(deps: SuggestionSyncDeps) {
   lookHeld();
   return {
     arrived: (refs: readonly string[]) => {
+      // An arrival belongs to the mode that received it, even if the owner switches back during a read.
+      if (isAgentRepliesOn()) {
+        cancelAllTimers();
+        pruneSuppressedPushesIn(deps).catch(failed);
+        return;
+      }
       for (const ref of refs) {
         arrive(ref).catch(failed);
       }

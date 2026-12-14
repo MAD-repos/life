@@ -198,6 +198,14 @@ describe("proactive reply dismissal", () => {
     expect(readSubmittedRequestsForRefs([trigger], NOW)).toHaveLength(0);
   });
 
+  it("refuses a delayed agent contest while the delivered reply awaits a choice", async () => {
+    using fixture = await setup();
+    const id = await holdReply(fixture);
+    recordDelivered(id, { verdict: "deliver" }, NOW);
+    await expect(delayedHolder()).rejects.toThrow("holds");
+    await answerSubmittedRequest(id, ["skip"], undefined, { now: NOW });
+    expect(agentQuestionsNow(NOW).map((d) => d.id)).toStrictEqual([id]);
+  });
   it("skip is local and another agent cannot ask it again", async () => {
     using fixture = await setup();
     const id = await holdReply(fixture);

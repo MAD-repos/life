@@ -2,7 +2,7 @@ import type { z } from "zod";
 import { MIN } from "../../core/clock";
 import { isNewMessageDraft, isSendable } from "../asks/draft";
 import { apifyRunOf, eventOf } from "../asks/needs";
-import { CHANGED_DRAFT, chatKeyOf } from "./draft-contest";
+import { CHANGED_DRAFT, chatKeyOf, isPending } from "./draft-contest";
 import { sendLimitMs } from "./draft-send-parts";
 import {
   ADD_LIMIT_MS,
@@ -247,6 +247,10 @@ export const isSendingOf = (d: SubmittedRequestForOwner): boolean =>
   actDueOf(d) === "send" &&
   !d.send &&
   isNewMessageDraft(d.draft);
+
+/** An agent proposal keeps its place through delivery, Later and any send in flight. */
+export const isActiveReply = (d: SubmittedRequestForOwner): boolean =>
+  isPending(d) || d.state === "held" || isSendingOf(d);
 
 /** The acts his answer to `d` did outside Life: a message sent, a calendar event added, an Apify run. */
 export const cardActsOf = (

@@ -2,7 +2,6 @@ import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request"
 import {
   CONTEST_WAIT,
   chatKeyOf,
-  isPending,
   openCardsByChat,
 } from "../../memory/owner-requests/draft-contest";
 import {
@@ -12,6 +11,7 @@ import {
 import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-request-events";
 import {
   actEndsAtOf,
+  isActiveReply,
   isHiddenByDeletion,
   isSendingOf,
 } from "../../memory/owner-requests/submitted-request-state";
@@ -74,7 +74,7 @@ const heldSuggestionChatsOf = (
       const key = isHiddenByDeletion(deleted, c) ? undefined : chatKeyOf(c);
       const isHolding = isOwnerComposedMessage(c)
         ? isSendingOf(c)
-        : isPending(c) || c.state === "held" || isSendingOf(c);
+        : isActiveReply(c);
       return key && isHolding ? [chatRefOfKey(key)] : [];
     })
   );
@@ -100,10 +100,7 @@ const cardsNextTransitionOf = (
 ): number => {
   let until = Number.POSITIVE_INFINITY;
   for (const c of cards) {
-    if (
-      c.draft?.chat &&
-      (isPending(c) || c.state === "held" || isSendingOf(c))
-    ) {
+    if (c.draft?.chat && isActiveReply(c)) {
       for (const next of cardTransitionsOf(c)) {
         if (Number.isFinite(next) && next > time) {
           until = Math.min(until, next);

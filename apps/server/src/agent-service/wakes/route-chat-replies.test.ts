@@ -1,4 +1,4 @@
-import { describe, expect, it, onTestFinished } from "bun:test";
+import { describe, expect, it, onTestFinished, spyOn } from "bun:test";
 import { clock, HOUR, MIN } from "../../core/clock";
 import {
   readSettings,
@@ -6,7 +6,9 @@ import {
   setSettings,
   writeSettings,
 } from "../../core/settings";
+import { SENT_BACK } from "../../events/events";
 import { chatReadDepsNow } from "../../host/messaging/chat-fold";
+import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
 import { fakeMessaging } from "../../test-data/messaging-fake";
 import { replyOfTurn } from "../owner-requests/chat-replies";
 import { advance, on, setup } from "../test-support/test-agent-service";
@@ -190,5 +192,62 @@ describe("requested work with agent replies enabled", () => {
     expect(await origin(s)).toMatchObject({ trigger: `msg:whatsapp|${key}` });
     onlyRequestedWork(clock().toISOString());
     await expect(origin(s)).rejects.toThrow("no longer");
+  });
+});
+
+const returnedTurn = async (
+  s: Fixture
+): Promise<{ trigger: string; startedAt: string; refs: string[] }> => {
+  const trigger = `msg:whatsapp|${await queueOne(s)}`;
+  await wake(s);
+  const startedAt = clock().toISOString();
+  const id = "dec_123456789abc";
+  const refs = ["msg:whatsapp|earlier"];
+  const events = spyOn(
+    await import("../../agent-service-reads/agent-reads"),
+    "handedEvents"
+  ).mockReturnValue([
+    { name: SENT_BACK, payload: JSON.stringify({ id }), startedAt },
+  ]);
+  const request = spyOn(
+    await import("../../memory/owner-requests/submitted-requests"),
+    "readSubmittedRequestById"
+  ).mockReturnValue({
+    id,
+    at: startedAt,
+    asker: "agent_service",
+    kind: "asked",
+    schemaVersion: OWNER_REQUESTS_VERSION,
+    context: "Reply",
+    deadline: startedAt,
+    links: [],
+    onSilence: "wait",
+    options: [],
+    question: "Send?",
+    title: "Reply",
+    state: "withdrawn",
+    draft: { ...ask.draft, chat: CHAT, to: "Mali" },
+    proactiveReply: { trigger, refs, digest: "synthetic" },
+  });
+  onTestFinished(() => {
+    events.mockRestore();
+    request.mockRestore();
+  });
+  return { trigger, startedAt, refs };
+};
+
+describe("a returned automatic reply", () => {
+  it("keeps its evidence and respects a pause even when addressed by name", async () => {
+    const s = await start();
+    const evidence = await returnedTurn(s);
+    const byName = (to = "Mali"): ReturnType<typeof replyOfTurn> =>
+      replyOfTurn(s.agentService.db, on(s.agentService, s.id), {
+        draft: { ...ask.draft, to },
+      });
+    expect(await origin(s)).toStrictEqual(evidence);
+    expect(await byName()).toStrictEqual(evidence);
+    await expect(byName("Other alias")).rejects.toThrow("exact channel");
+    onlyRequestedWork(evidence.startedAt);
+    await expect(byName()).rejects.toThrow("paused");
   });
 });

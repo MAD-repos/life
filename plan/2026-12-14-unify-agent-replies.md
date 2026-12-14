@@ -1,7 +1,7 @@
 # One request for each proactive reply [PAUSED]
 
 Created: 2026-12-14
-Updated: 2026-12-14
+Updated: 2026-12-15
 Branch: t3/agent-reply-requests
 Thread: 1584d4fd-97d5-48f2-a9e1-a0431852a1ce
 Worktree: t3-9a5a3f56-4e4b30f4f013747a
@@ -119,6 +119,8 @@ Chat and the answer handler now use the same function to calculate the approved 
 On integration with the revised iPhone chat, preserve edited words across a replacement request and use the current delivery indicators. The combined Swift run passed 229 tests. The landing gate also exposed a timeout in the build queue tests under load. The real launcher now loses its cached proof after taking the light lock. The readmitted worker claims that same lock and records its lane without running a nested build. Both destinations keep the existing time limit.
 
 An open chat also needs to refresh when Later changes. A held poll previously missed both deferral and expiry. The same cursor now sees one change on each deferral, expiry and undo without a request write.
+
+A further review caught three timing and identity gaps. An ordinary agent can no longer queue a competing reply between delivery and Skip. When an agent addresses a returned draft by name, its original evidence and pause checks still apply. An unresolved destination on an automatic return is refused. Turning the pilot off no longer replays arrivals received while it was on. All three cases failed before the fixes and the six affected suites passed 66 tests afterward.
 
 ## Pilot outcome
 

@@ -27,13 +27,13 @@ import {
   readTranslateInto,
 } from "../../memory/identity/languages";
 import { readOwnerEntry } from "../../memory/identity/read-truth";
-import {
-  chatKeyOf,
-  isPending,
-} from "../../memory/owner-requests/draft-contest";
+import { chatKeyOf } from "../../memory/owner-requests/draft-contest";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-request-events";
-import { isSendingOf } from "../../memory/owner-requests/submitted-request-state";
+import {
+  isActiveReply,
+  isSendingOf,
+} from "../../memory/owner-requests/submitted-request-state";
 import {
   agentQuestionsNow,
   readOpenSubmittedRequestsWithClosure,
@@ -166,7 +166,7 @@ function isHolding(
   if (isOwnerComposedMessage(d)) {
     return isSendingOf(d);
   }
-  if (!(isPending(d) || d.state === "held" || isSendingOf(d))) {
+  if (!isActiveReply(d)) {
     return false;
   }
   const blocked = d.notSent?.wrote?.id === newest ? d.notSent : undefined;
@@ -377,13 +377,14 @@ export async function suggestionsFor(
   deps: SuggestionDeps,
   onArrival = false
 ): Promise<SuggestionsAnswer & { file?: string }> {
+  const wasSuppressed = isAgentRepliesOn();
   const found = await deps.chat(ref);
   if (!found) {
     throw new Error(`Not done: ${ref} is no chat Life reads.`);
   }
   const { chat, key } = found;
   const head = chatHeadOf(chat);
-  if (isAgentRepliesOn()) {
+  if (wasSuppressed || isAgentRepliesOn()) {
     return { chat: head, state: "none", why: "Agent replies are on" };
   }
   const why = suggestionNeedOf(chat, deps.cards(), key, deps.now(), onArrival);
@@ -392,6 +393,9 @@ export async function suggestionsFor(
     return { chat: head, state: "none", why: why ?? "You answered last" };
   }
   const style = await deps.style(ref);
+  if (isAgentRepliesOn()) {
+    return { chat: head, state: "none", why: "Agent replies are on" };
+  }
   if (!style) {
     return { chat: head, state: "being made" };
   }

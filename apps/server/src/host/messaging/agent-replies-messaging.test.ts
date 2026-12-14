@@ -505,16 +505,19 @@ const openArrivalTimers = (timers: Timer[]): Timer[] =>
 
 const runBlockSuppression = async (
   s: ReturnType<typeof makeSyncHarness>,
-  setOn: (isNext: boolean) => void
+  cards: SubmittedRequestForOwner[],
+  rollback: () => void
 ): Promise<Timer[]> => {
   const q = startQuickSuggestions(s.d);
-  q.arrived([REF, REF]);
+  q.arrived([REF, GROUP_REF]);
+  cards.push(blockedCard());
   s.requestsForOwner();
-  setOn(false);
+  rollback();
   s.requestsForOwner();
   await flush();
+  const active = openArrivalTimers(s.timers);
   q.stop();
-  return openArrivalTimers(s.timers);
+  return active;
 };
 
 describe("agent-replies arrival and block suppression", () => {
@@ -523,17 +526,18 @@ describe("agent-replies arrival and block suppression", () => {
       "agent-replies-block-",
       async (dir: string): Promise<void> => {
         let isOn = true;
-        const chats = [chatWith(), chatWith({ isGroup: true })];
+        const cards: SubmittedRequestForOwner[] = [];
+        const chats = [chatWith(), chatWith({ isGroup: true, ref: GROUP_REF })];
         using flag = spyOn(
           await import("../../core/settings"),
           "isAgentRepliesOn"
         ).mockImplementation((): boolean => isOn);
         const s = makeSyncHarness(dir, {
-          cards: (): SubmittedRequestForOwner[] => [blockedCard()],
+          cards: (): SubmittedRequestForOwner[] => cards,
           chat: (): SuggestionChat => chats.shift() ?? chatWith(),
         });
-        const remaining = await runBlockSuppression(s, (isNext: boolean) => {
-          isOn = isNext;
+        const remaining = await runBlockSuppression(s, cards, () => {
+          isOn = false;
         });
         expect([remaining, Boolean(flag)]).toStrictEqual([[], true]);
       }

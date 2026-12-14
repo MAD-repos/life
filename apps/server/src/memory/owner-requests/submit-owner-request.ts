@@ -19,7 +19,6 @@ import { readRequestRefsProblem, readsOnce } from "../reads/find-refs";
 import { resolveDraft } from "./draft-ask";
 import {
   contestOfAskIn,
-  isPending,
   isSameChat,
   mergeWithdrawalsOf,
   revisionDeliveryOf,
@@ -54,7 +53,7 @@ import {
   Withdrawn,
   withdrawnOf,
 } from "./submitted-request-events";
-import { isSendingOf } from "./submitted-request-state";
+import { isActiveReply, isSendingOf } from "./submitted-request-state";
 import {
   agentQuestionsNow,
   isOnMatter,
@@ -478,7 +477,7 @@ const checkReplyContest = (
         d.proactiveReply &&
         d.id !== revised?.id &&
         isSameChat(d, { draft }) &&
-        (d.state === "held" ||
+        (isActiveReply(d) ||
           (d.answer?.options.includes("skip") && isReplyCurrent(d)))
     )
   ) {
@@ -498,7 +497,7 @@ const checkReplyContest = (
         return true;
       }
       return (
-        (isPending(d) || d.state === "held" || isSendingOf(d)) &&
+        isActiveReply(d) &&
         (isSameChat(d, { draft }) ||
           (matter !== undefined && d.matter === matter))
       );

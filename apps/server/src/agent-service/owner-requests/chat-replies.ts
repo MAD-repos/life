@@ -125,27 +125,42 @@ const returnedReply = (
   inputs: HandedEvent[],
   draft: NonNullable<z.infer<typeof Ask>["draft"]>
 ): ProactiveReply | undefined => {
-  const returns = inputs.filter((e) => e.name === SENT_BACK);
-  for (const input of returns) {
-    const { id } = JSON.parse(input.payload);
-    const d = readSubmittedRequestById(id);
-    if (
-      d?.proactiveReply &&
-      d.draft?.channel === draft.channel &&
-      d.draft?.chat &&
+  const returns = inputs
+    .filter((e) => e.name === SENT_BACK)
+    .flatMap((input) => {
+      const d = readSubmittedRequestById(JSON.parse(input.payload).id);
+      return d?.proactiveReply
+        ? [
+            {
+              draft: d.draft,
+              evidence: d.proactiveReply,
+              startedAt: input.startedAt,
+            },
+          ]
+        : [];
+    });
+  // A name is only a hint here. The evidence check binds the resolved room to the original message.
+  const match = returns.find(
+    ({ draft: previous }) =>
+      previous?.channel === draft.channel &&
+      previous?.chat &&
       draft.channel &&
-      readCanonicalChatRef(chatRefOf(draft.channel, d.draft.chat)) ===
-        readCanonicalChatRef(chatRefOf(draft.channel, draft.to))
-    ) {
-      if (!canStartAgentReply()) {
-        throw notDone("Automatic replies are paused.");
-      }
-      return revisionOf(
-        d.proactiveReply.trigger,
-        input.startedAt,
-        d.proactiveReply.refs
-      );
+      (previous.to === draft.to ||
+        readCanonicalChatRef(chatRefOf(draft.channel, previous.chat)) ===
+          readCanonicalChatRef(chatRefOf(draft.channel, draft.to)))
+  );
+  if (match) {
+    if (!canStartAgentReply()) {
+      throw notDone("Automatic replies are paused.");
     }
+    return revisionOf(
+      match.evidence.trigger,
+      match.startedAt,
+      match.evidence.refs
+    );
+  }
+  if (returns.length > 0 && inputs.every((e) => !HIS_WORDS.includes(e.name))) {
+    throw notDone("Use the exact channel and chat key of the returned reply.");
   }
   return undefined;
 };
