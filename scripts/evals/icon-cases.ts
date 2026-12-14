@@ -118,11 +118,17 @@ export function gradeOf(
   return tally;
 }
 
-if (import.meta.main) {
-  const { values } = parseScriptArgs({
-    options: { check: { type: "boolean" } },
-    usage: "Usage: bun scripts/evals/icon-cases.ts [--check]",
-  });
+/** Runs the icon-cases CLI; `--check` validates every fixture key locally without querying any model or provider. */
+export const runIconCasesCli = async (
+  argv: readonly string[] = process.argv.slice(2)
+): Promise<string | undefined> => {
+  const { values } = parseScriptArgs(
+    {
+      options: { check: { type: "boolean" } },
+      usage: "Usage: bun scripts/evals/icon-cases.ts [--check]",
+    },
+    argv
+  );
   if (values.check) {
     for (const keys of [
       ...CASES.map((c) => c[2]),
@@ -132,8 +138,7 @@ if (import.meta.main) {
         LifeIconKey.parse(key);
       }
     }
-    console.log(`icon fixtures valid: ${CASES.length + STEP_CASES.length}`);
-    process.exit(0);
+    return `icon fixtures valid: ${CASES.length + STEP_CASES.length}`;
   }
   const { spendGuard } = await import("@life/server/src/host/outputs/spending");
   await spendGuard();
@@ -172,5 +177,14 @@ if (import.meta.main) {
     console.log(
       `${p?.icon ?? "-"}\t${p?.line ?? "(no line)"}\t← ${STEP_CASES[i]?.[0]}`
     );
+  }
+  return undefined;
+};
+
+if (import.meta.main) {
+  const summary = await runIconCasesCli();
+  if (summary !== undefined) {
+    console.log(summary);
+    process.exit(0);
   }
 }
