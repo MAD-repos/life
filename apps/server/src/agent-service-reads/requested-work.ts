@@ -4,6 +4,7 @@ import {
   ASK_TOLD,
   COMPLAINT_RECEIVED,
   MAIN_QUESTION,
+  MATTER_HANDED_BACK,
   OWNER_REQUEST_ANSWERED,
   OWNER_REQUEST_REVISION_ASKED,
   REPLY_REACTED,
@@ -23,7 +24,10 @@ import {
 
 // The service can have queued work, overdue deadlines and unpolled answers at activation.
 // A poll timestamp proves receipt only. His action has its own timestamp in the payload.
-const ownerActionAt = (e: SelectedEvent): string | undefined => {
+const ownerActionAt = (
+  e: SelectedEvent,
+  subject: AssignmentRow["matter_id"]
+): string | undefined => {
   if (e.name === MAIN_QUESTION || e.name === REPLY_REACTED) {
     // Both are inserted synchronously by the owner-facing call, never polled.
     return e.receivedAt;
@@ -32,6 +36,7 @@ const ownerActionAt = (e: SelectedEvent): string | undefined => {
     | undefined
     | {
         at?: string;
+        subject?: AssignmentRow["matter_id"];
         answer?: { at?: string };
         revision?: { at?: string };
       } = JSON.parse(e.payload);
@@ -40,6 +45,9 @@ const ownerActionAt = (e: SelectedEvent): string | undefined => {
       return p?.answer?.at ?? "";
     case OWNER_REQUEST_REVISION_ASKED:
       return p?.revision?.at ?? "";
+    case ASSIGNMENT_RESUMED:
+    case MATTER_HANDED_BACK:
+      return p?.subject === subject ? (p.at ?? "") : "";
     case ASK_TOLD:
     case COMPLAINT_RECEIVED:
       return p?.at ?? "";
@@ -47,6 +55,9 @@ const ownerActionAt = (e: SelectedEvent): string | undefined => {
       return undefined;
   }
 };
+
+/** One deliberate resume or re-point, atomically recorded with the accepted change. */
+export const ASSIGNMENT_RESUMED = "assignment.resumed";
 
 /** The first explicit wait established during this period on this subject. A move, a default
  * wait and a start on a different subject never authorize a backlog sweep. */
@@ -144,7 +155,7 @@ export const requestedWakeOf = (
   return {
     allowClock: wait !== undefined || isFirst,
     events: events.filter((e) => {
-      const at = ownerActionAt(e);
+      const at = ownerActionAt(e, s.matter_id);
       if (at !== undefined) {
         return Date.parse(at) >= cutoff;
       }

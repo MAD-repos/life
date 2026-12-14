@@ -5,6 +5,7 @@ import type {
 } from "../../agent-service-reads/agent-service-read";
 import {
   agentOf,
+  assignmentOf,
   openAssignments,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
@@ -118,6 +119,8 @@ const isSteerableTurn = (db: AgentService["db"], id: number) => {
   const t = turnOf(db, id);
   return Boolean(
     t?.begun_at &&
+      (requestedWorkSince() === undefined ||
+        assignmentOf(db, t.assignment_id)?.matter_id === t.matter_id) &&
       !(t.ended_at || t.outcome || t.reminded_at) &&
       !activeTurnOf(db, id)?.isReminding
   );

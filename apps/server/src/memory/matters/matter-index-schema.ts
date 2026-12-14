@@ -1,6 +1,6 @@
 /** Bump on any change to the index schema or to the fold it caches (`foldMatterEvents`, `isEventDeleted`). */
-// Version 18 rebuilds due/ask/quiet candidates and arrival keys from the log; prior changes remain in git history.
-export const INDEX_VERSION = 18;
+// Version 19 includes the accepted owner hand-back in the cached view; prior changes remain in git history.
+export const INDEX_VERSION = 19;
 
 export const MARKED_WHERE =
   "iif(json_valid(matter_json), json_extract(matter_json, '$.feedback'), null) is not null";

@@ -16,6 +16,7 @@ import {
   standingAgents,
 } from "../../agent-service-reads/agent-service-read";
 import { holderOfMatter } from "../../agent-service-reads/move-read";
+import { ASSIGNMENT_RESUMED } from "../../agent-service-reads/requested-work";
 import type { AgentRole } from "../../core/agent-role";
 import { clock, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
@@ -48,6 +49,7 @@ import { runtimeFor, startBlockOf } from "../runtimes/runtime-fallback";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   closeOpenAssignment,
+  queue,
   runAgentServiceTransaction,
   saveCursor,
 } from "../store/agent-service-writes";
@@ -231,9 +233,8 @@ function rePoint(agentService: AgentService, id: string, matter: string) {
 /** Applies one change (his ask `ask`) in the store; what it touched, or why not. */
 function apply(
   agentService: AgentService,
-  ask: string,
+  ask: ReturnType<typeof asksFor>["asks"][number],
   c: AgentChange,
-  brief: string,
   facts: ChangeFacts
 ): { error: string } | { id: string } {
   const { db } = agentService;
@@ -241,14 +242,27 @@ function apply(
   const refusal = (allowed: string[]) =>
     statusRefusal(agentService, c.agent, allowed);
   /** The agent active again, the assignment it works on due now. */
-  const due = (reason: string, unpark = false) =>
-    resumeAgent(db, id, reason, unpark);
+  const due = (reason: string, shouldUnpark = false): void => {
+    const s = resumeAgent(db, id, reason, shouldUnpark);
+    if (s && requestedWorkSince() !== undefined) {
+      queue(db, ASSIGNMENT_RESUMED, [
+        {
+          assignment: s.id,
+          eventId: ask.id,
+          payload: { action: c.action, at: ask.spoke, subject: s.matter_id },
+        },
+      ]);
+    }
+  };
   let refused: string | null;
   switch (c.action) {
     case "start":
-      return startOnHisWords(agentService, c, brief, { ...facts, askId: ask });
+      return startOnHisWords(agentService, c, ask.quote, {
+        ...facts,
+        askId: ask.id,
+      });
     case "hand_over":
-      return recordReassignmentOrRuntimeSwitch(agentService, ask, c, facts);
+      return recordReassignmentOrRuntimeSwitch(agentService, ask.id, c, facts);
     case "continue_on_mac":
       // Opened, or refused, before this transaction (`prepareAgentChange`).
       return facts.continued ?? { error: "not opened" };
@@ -329,7 +343,7 @@ async function prepareAgentChange(
   agentService: AgentService,
   ask: ReturnType<typeof asksFor>["asks"][number]
 ): Promise<ChangeFacts> {
-  if (isBeforeRestart(ask.at)) {
+  if (isBeforeRestart(ask.spoke)) {
     return {};
   }
   const c = AgentChange.safeParse(ask.agentChange);
@@ -390,12 +404,12 @@ function applyAsk(
   }
   if (
     parsed.data.action !== "stop" &&
-    (isBeforeRestart(ask.at) ||
+    (isBeforeRestart(ask.spoke) ||
       clock().getTime() - Date.parse(ask.at) > STALE_AFTER)
   ) {
     return {
       agent: parsed.data.agent,
-      error: isBeforeRestart(ask.at)
+      error: isBeforeRestart(ask.spoke)
         ? "asked before requests-only mode started"
         : "asked over 10 minutes before the agent service read it",
     };
@@ -405,7 +419,7 @@ function applyAsk(
     return {
       agent: parsed.data.agent,
       ...runAgentServiceTransaction(agentService.db, () =>
-        apply(agentService, ask.id, parsed.data, ask.quote, facts)
+        apply(agentService, ask, parsed.data, facts)
       ),
     };
   } catch (e) {

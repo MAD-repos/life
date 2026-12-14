@@ -15,7 +15,10 @@ import {
   SPENDING_STOP,
 } from "../../agent-service-reads/agent-service-read";
 import { moveOn } from "../../agent-service-reads/move-read";
-import { requestedWakeOf } from "../../agent-service-reads/requested-work";
+import {
+  ASSIGNMENT_RESUMED,
+  requestedWakeOf,
+} from "../../agent-service-reads/requested-work";
 import { DAY, iso, MIN, SECOND } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
@@ -194,6 +197,7 @@ export const isBeginLate = (t: TurnRow, now: number) =>
   !(t.begun_at || t.ended_at) && now - at(t.started_at) > BEGIN_WITHIN_MS;
 
 const AT_ONCE = [
+  ASSIGNMENT_RESUMED,
   ...OWNER_REQUEST_EVENTS,
   DRAFT_CONTESTED,
   DRAFT_KEPT,
