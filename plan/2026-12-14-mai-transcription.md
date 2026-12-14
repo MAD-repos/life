@@ -51,3 +51,5 @@ The owner declined a timing exception. Replace all four flagged voice files. Kee
 Setup failure revokes the running grant and restores the previous choice. Keep the server stopped if restoration cannot be confirmed. Windows prepares credentials before publishing the choice and restores the prior mode if logging fails after saving. Readiness requires a usable mode and cloud authorization where needed.
 
 Replace the intermittent replay and session fixtures. Check real JSON record and replay with both provider and judge counts, verify exact process queries and signals, and exercise two real children using a readiness pipe. Run the merge command for the matching OTA pass and for wrong-base, signing and mixed-change refusals. Keep all timing thresholds.
+
+After the scheduler refresh, the Pi talk suite exceeded five seconds alone. Replace its four launches with two. Check normal replies, Unicode separators, usage, session reuse and cancellation together in one real session. Keep a separate fresh process to verify stopping a running turn.
