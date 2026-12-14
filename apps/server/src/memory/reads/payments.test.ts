@@ -134,6 +134,8 @@ test("a payment's note says what it was, on one line", () => {
 
 const SAMPLE_BANK_THB = -14_500;
 const SAMPLE_BANK_EUR = -390;
+const LONG_SUFFIX_CHARS = 65;
+const MAX_ACCOUNT_CHARS = 40;
 
 describe("babysit-2026-12-13-payment-account-visibility", () => {
   it("preserves account and displays it safely in paymentLine", () => {
@@ -180,5 +182,31 @@ describe("babysit-2026-12-13-payment-account-visibility", () => {
       )
     );
     expect(parsedNull.account).toBeNull();
+  });
+});
+
+describe("babysit-2026-12-13-payment-account-sanitization", () => {
+  it("redacts secrets and clips long account labels in Payment.parse and paymentLineOf", () => {
+    const longAccount = `bank-a ${"x".repeat(LONG_SUFFIX_CHARS)}`;
+    const parsedCard = Payment.parse(
+      payment({ account: "card 4532 1234 5678 9010", id: "t-card" })
+    );
+    const parsedLong = Payment.parse(
+      payment({ account: longAccount, id: "t-long" })
+    );
+    const rawLineCard = paymentLineOf(
+      payment({ account: "card 4532 1234 5678 9010", id: "t-raw-card" })
+    );
+    const rawLineLong = paymentLineOf(
+      payment({ account: longAccount, id: "t-raw-long" })
+    );
+    expect([
+      parsedCard.account,
+      parsedLong.account?.endsWith("…"),
+    ]).toStrictEqual(["card [number removed]", true]);
+    expect(parsedLong.account).toHaveLength(MAX_ACCOUNT_CHARS);
+    expect(rawLineCard).toContain("(card [number removed])");
+    expect(rawLineLong).toContain("…)");
+    expect(`${parsedCard.account} ${rawLineCard}`).not.toContain("4532");
   });
 });

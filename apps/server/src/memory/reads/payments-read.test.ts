@@ -3,6 +3,7 @@ import type { Payment } from "../../payments/contract";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
 import type { AnswerBlock } from "../../wire/answer-blocks";
 import { BLOCKS, parseBlock, valueProblemOf } from "../../wire/answer-blocks";
+import { defaultObserverReaders } from "../matters/matter-observer-readers";
 import { stayChunksOf } from "../people/places";
 import { readPaymentDays } from "./payments-read";
 
@@ -85,6 +86,8 @@ const BANK_EUR = 390;
 const BANK_THB = -14_500;
 const WALLET_EUR = 10;
 const WALLET_THB = -360;
+const OBSERVER_SUFFIX_CHARS = 65;
+const MAX_OBSERVER_ACCOUNT_CHARS = 40;
 
 describe("babysit-2026-12-13-payment-account-visibility", () => {
   it("readPaymentDays distinguishes same-currency payments across accounts", async () => {
@@ -116,6 +119,57 @@ describe("babysit-2026-12-13-payment-account-visibility", () => {
       });
       expect(text).toContain("Test Contractor · bank-a · everyday");
       expect(text).toContain("Test Corner Store · wallet-b · everyday");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe("babysit-2026-12-13-payment-account-observer-sanitization", () => {
+  it("sanitizes payment account in matter observer payload and fresh lines", async () => {
+    const backend = await import("../../payments/backend");
+    const longSuffix = "x".repeat(OBSERVER_SUFFIX_CHARS);
+    const spy = spyOn(backend, "payments").mockReturnValue({
+      ...PAYMENTS_FIXTURE,
+      between: () =>
+        Promise.resolve([
+          {
+            ...paid("t-obs-card", "everyday", BANK_EUR),
+            account: "card 4532 1234 5678 9010",
+            merchant: "Test Observer Shop",
+          },
+          {
+            ...paid("t-obs-long", "everyday", WALLET_EUR),
+            account: `bank-a ${longSuffix}`,
+            merchant: "Test Long Account Shop",
+          },
+        ]),
+    });
+    try {
+      const res = await defaultObserverReaders(
+        new Date("2026-11-03T12:00:00.000Z")
+      ).payments({ from: "2026-11-03", kind: "payments", to: "2026-11-03" });
+      const serialized = JSON.stringify(res.payload);
+      const freshJson = JSON.stringify(res.fresh);
+      const clipped = `bank-a ${"x".repeat(MAX_OBSERVER_ACCOUNT_CHARS - "bank-a ".length - 1)}…`;
+      expect({
+        clippedInFresh: freshJson.includes(`(${clipped})`),
+        clippedInPayload: serialized.includes(clipped),
+        leakedCard: serialized.includes("4532") || freshJson.includes("4532"),
+        leakedLong:
+          serialized.includes(longSuffix) || freshJson.includes(longSuffix),
+        redactedInFresh: freshJson.includes("(card [number removed])"),
+        redactedInPayload: serialized.includes("card [number removed]"),
+        status: res.status,
+      }).toStrictEqual({
+        clippedInFresh: true,
+        clippedInPayload: true,
+        leakedCard: false,
+        leakedLong: false,
+        redactedInFresh: true,
+        redactedInPayload: true,
+        status: "ok",
+      });
     } finally {
       spy.mockRestore();
     }

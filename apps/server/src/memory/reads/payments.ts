@@ -2,6 +2,7 @@ import { daysBefore, MIN } from "../../core/clock";
 import { redact } from "../../core/redact";
 import { payments } from "../../payments/backend";
 import type { Payment } from "../../payments/contract";
+import { paymentAccountOf } from "../../payments/contract";
 import type { Episode } from "../../records/episode";
 import type { Stay } from "../../sources/voice-server/voice-server-places";
 import { amountWordsOf } from "../asks/needs";
@@ -81,25 +82,20 @@ export const euros = (n: number) => {
   return `${r < 0 ? "-" : ""}€${Math.abs(r).toLocaleString("en")}`;
 };
 
-const ACCOUNT_CHARS = 40;
-
 /** A payment's words, each on one line and clipped: its account, merchant (a third party's words), category, and note. */
-export const paymentWordsOf = (p: Payment) => {
-  const account = p.account?.replace(/\s+/gu, " ").trim();
-  return {
-    account: account ? clip(redact(account), ACCOUNT_CHARS) : undefined,
-    category: p.category,
-    merchant: clip(redact(p.merchant.replace(/\s+/gu, " ")), 80),
-    note: p.note ? clip(redact(p.note.replace(/\s+/gu, " ")), 120) : null,
-  };
-};
+export const paymentWordsOf = (p: Payment) => ({
+  account: paymentAccountOf(p.account),
+  category: p.category,
+  merchant: clip(redact(p.merchant.replace(/\s+/gu, " ")), 80),
+  note: p.note ? clip(redact(p.note.replace(/\s+/gu, " ")), 120) : null,
+});
 
 /** What was paid, in one line: how much, to whom, its account, its category, what it was. The merchant is a third party's words: clipped. */
 export const paymentText = (p: Payment) => {
   const words = paymentWordsOf(p);
   return [
     `${amountWordsOf(p.amount, p.currency)}${p.currency === "EUR" ? "" : ` (${euros(-p.eur)} paid)`} ${words.merchant}`,
-    ...(words.account ? [words.account] : []),
+    ...(words.account === undefined ? [] : [words.account]),
     words.category ?? "no category yet",
     ...(words.note ? [`"${words.note}"`] : []),
     ...(p.spending ? [] : ["not spending"]),

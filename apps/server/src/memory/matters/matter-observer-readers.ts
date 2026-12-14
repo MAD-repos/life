@@ -1,6 +1,6 @@
 import { clock, daysBefore } from "../../core/clock";
 import { payments } from "../../payments/backend";
-import { paymentLineOf } from "../../payments/contract";
+import { paymentLineOf, sanitizePaymentAccount } from "../../payments/contract";
 import type { MatterStepKind, RawRef } from "../../records/matter-event";
 import type { ProjectShown } from "../../records/project";
 import { projectsShownOf } from "../../records/project";
@@ -128,7 +128,7 @@ export function defaultObserverReaders(
                 .includes(q)
             )
           : list;
-        const sliced = filtered.slice(0, 30);
+        const sliced = filtered.slice(0, 30).map(sanitizePaymentAccount);
         const fresh: Record<string, FreshRead> = Object.fromEntries(
           sliced.map((p) => [p.id, { record: "raw", text: paymentLineOf(p) }])
         );
