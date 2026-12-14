@@ -318,14 +318,14 @@ export async function setAssignmentWakeConditions(
       return { error: refusal };
     }
   }
-  const people = await readPeople();
-  const unknown = asked.events
-    .map((f) => unknownInFilterOf(f, people))
-    .find(Boolean);
-  if (unknown) {
-    return { error: unknown };
-  }
   if (asked.events.length > 0) {
+    const people = await readPeople();
+    const unknown = asked.events
+      .map((f) => unknownInFilterOf(f, people))
+      .find(Boolean);
+    if (unknown) {
+      return { error: unknown };
+    }
     prepareMessageWait(agentService);
   }
   // His standing filters carry over from the wait this one replaces, read in the commit (`withStandingOf`).

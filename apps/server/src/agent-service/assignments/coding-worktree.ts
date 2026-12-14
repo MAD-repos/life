@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { AgentRow } from "../../agent-service-reads/agent-service-read";
+import { readFileStamp } from "../../core/file-stamp";
 import { git, gitOut } from "../../core/git";
 import { pathInside } from "../../core/path-inside";
 import {
@@ -86,10 +87,31 @@ export function isSessionElsewhere(
   return was !== undefined && real(was) !== real(folder);
 }
 
+/** Whether `folder` sits inside a git work tree (or a git env override is active), avoiding spawning `git` on plain folders. */
+const hasGitAncestor = (folder: string): boolean => {
+  if (
+    (Bun.env.GIT_DIR ?? "").length > 0 ||
+    (Bun.env.GIT_WORK_TREE ?? "").length > 0
+  ) {
+    return true;
+  }
+  let dir = readFileStamp(folder) === undefined ? "" : real(folder);
+  while (dir.length > 0) {
+    if (readFileStamp(join(dir, ".git")) !== undefined) {
+      return true;
+    }
+    const parent = dirname(dir);
+    dir = parent === dir ? "" : parent;
+  }
+  return false;
+};
+
 /** The top of the git repo folder `folder` is in; none outside git. */
 function repoOf(folder: string) {
-  const top = git(folder, ["rev-parse", "--show-toplevel"]);
-  return top.exitCode === 0 ? top.stdout.toString().trim() : undefined;
+  const top = hasGitAncestor(folder)
+    ? git(folder, ["rev-parse", "--show-toplevel"])
+    : undefined;
+  return top?.exitCode === 0 ? top.stdout.toString().trim() : undefined;
 }
 
 /** The repo of agent `a`'s coding step (`isCodingAgent`, its folder in git), whatever its runtime: the T3 seat's (`t3-thread.ts`). None: it has none. */
