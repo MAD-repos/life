@@ -3,6 +3,7 @@ import LifeTransport
 #if DEBUG
     import Foundation
     import MacLink
+    import ServerAPI
     import Synchronization
     import UIKit
 
@@ -38,10 +39,16 @@ import LifeTransport
 
         /// Before any store opens: the protocol, a clean start, the seeded pairing. Animations off.
         static func install() {
-            guard isOn, let dir, let file = defaults.string(forKey: "e2eScenario"),
-                let scenario = try? JSONDecoder.json().decode(
-                    E2EScenario.self, from: Data(contentsOf: URL(filePath: file)))
-            else { return }
+            guard isOn, let dir, let file = defaults.string(forKey: "e2eScenario") else { return }
+            let rawScenario: Data
+            let scenario: E2EScenario
+            do {
+                rawScenario = try Data(contentsOf: URL(filePath: file))
+                scenario = try JSONDecoder.json().decode(E2EScenario.self, from: rawScenario)
+            } catch {
+                return
+            }
+            E2EReplay.load(from: rawScenario)
             if !defaults.bool(forKey: "e2eKeepAnimations") { UIView.setAnimationsEnabled(false) }
             let fixtures = URL(filePath: defaults.string(forKey: "e2eFixtures") ?? "")
             FakeLife.state.withLock { $0 = FakeLife.Held(scenario: scenario, fixtures: fixtures, dir: dir) }
@@ -51,6 +58,7 @@ import LifeTransport
             let tokens = LifeToken(defaults: AppGroup.defaults)
             if defaults.bool(forKey: "e2eReset") {
                 tokens.clear()
+                DeviceToken.app.clear()
                 let support = URL.applicationSupportDirectory.appending(path: "lifelog")
                 for name in ["life-reads", "life-thread"] {
                     try? FileManager.default.removeItem(at: support.appending(path: name))
@@ -163,7 +171,7 @@ import LifeTransport
         }
 
         override class func canInit(with request: URLRequest) -> Bool {
-            request.url?.host()?.hasSuffix(".e2e.test") == true
+            E2E.isOn || request.url?.host()?.hasSuffix(".e2e.test") == true
         }
         override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
         override func stopLoading() { Self.note("stopped \(request.url?.path() ?? "")") }
@@ -262,6 +270,10 @@ import LifeTransport
                     try? handle.close()
                 }
             }
+            guard host.hasSuffix(".e2e.test") else {
+                log(["blocked_external_host": host, "path": url.path()])
+                return Reply(failure: .cannotConnectToHost)
+            }
             guard isUp else {
                 log(["unreachable": url.path()])
                 let isOffline = steps.last(where: { $0.up != nil })?.offline ?? false
@@ -291,6 +303,9 @@ import LifeTransport
                     "access_token": "e2e-access-\(name)", "refresh_token": "e2e-refresh-\(name)", "expires_in": 3600,
                 ])
             case "/mcp": return tool(held: held, step: step, steps: Array(steps), log: log)
+            case "/files":
+                log(["blocked_upload": url.path(), "method": request.httpMethod ?? ""])
+                return Self.json(["error": "uploads are blocked in inert E2E mode"], status: E2EReplay.forbiddenStatus)
             case let path where path.hasPrefix("/files/dec_"):
                 // A card's file: one made-up PDF for any of them.
                 log(["file": path])
@@ -437,17 +452,57 @@ import LifeTransport
                 chunks: events.map { Data("data: \($0)\n\n".utf8) }, failure: failure, pace: pace)
         }
 
-        /// A held `events/poll`: no news after a short hold, never an error (a refused poll would read the list again
-        /// and poll on a loop). Its shape is the server test's (`events_poll_chat_changed.json`), with no events.
-        private static func heldPoll(held: Held, log: ([String: Any]) -> Void) -> Reply {
+        /// A held `events/poll`: delivers the current step's scripted `chat.changed` fixture once when set, otherwise
+        /// no news after a short hold, never an error (a refused poll would read the list again and poll on a loop).
+        private func heldPoll(held: Held, step: Int, log: ([String: Any]) -> Void) -> Reply {
+            if let scripted: String = E2EReplay.nextPoll(at: step) {
+                log(["poll": "chat.changed", "step": step, "scripted": scripted])
+                let parsed: [String: Any] = Self.object(fixture(scripted, in: held)) ?? [:]
+                return Self.json(["jsonrpc": "2.0", "id": 1, "result": parsed])
+            }
             log(["poll": "chat.changed"])
             let read =
                 (try? Data(contentsOf: held.fixtures.appending(path: "wire/life/events_poll_chat_changed.json")))
                 .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
             let quiet = read.merging(["events": [Any](), "hasMore": false]) { $1 }
-            var reply = json(["jsonrpc": "2.0", "id": 1, "result": quiet])
+            var reply = Self.json(["jsonrpc": "2.0", "id": 1, "result": quiet])
             reply.pace = 2
             return reply
+        }
+
+        private func resolveAnswer(ref: String, options: [String]) -> E2EReplay.AnswerReply? {
+            Self.state.withLock { held in
+                guard var now: Held = held else { return nil }
+                defer { held = now }
+                if let first: String = now.answered[ref] {
+                    return E2EReplay.AnswerReply(
+                        text: first, isError: false, lines: [], pace: nil, drop: false, outcome: "repeat",
+                        advances: true)
+                }
+                guard
+                    let idx: Int = now.scenario.answers.indices.first(where: {
+                        !now.used.contains($0) && now.scenario.answers[$0].ref == ref
+                            && now.scenario.answers[$0].options == options
+                    })
+                else { return nil }
+                now.used.insert(idx)
+                let answer: E2EScenario.Answer = now.scenario.answers[idx]
+                let progress: E2EReplay.AnswerProgress = E2EReplay.answerProgress(
+                    at: idx, fallback: answer.progress ?? [])
+                let text: String =
+                    answer.error ?? answer.then.flatMap {
+                        try? String(contentsOf: now.fixtures.appending(path: $0), encoding: .utf8)
+                    } ?? "{}"
+                if answer.error == nil, text.contains("\"state\": \"answered\"") { now.answered[ref] = text }
+                let outcome: String =
+                    answer.error != nil
+                    ? "refused"
+                    : answer.drop != nil
+                        ? "dropped" : answer.then?.contains("not_sent") == true ? "not_sent" : "answered"
+                return E2EReplay.AnswerReply(
+                    text: text, isError: answer.error != nil, lines: progress.lines, pace: progress.pace,
+                    drop: answer.drop == "before_result", outcome: outcome, advances: answer.advance == true)
+            }
         }
 
         /// One `tools/call`.
@@ -456,7 +511,7 @@ import LifeTransport
         ) -> Reply {
             let message = body
             let params = message["params"] as? [String: Any] ?? [:]
-            if message["method"] as? String == "events/poll" { return Self.heldPoll(held: held, log: log) }
+            if message["method"] as? String == "events/poll" { return heldPoll(held: held, step: step, log: log) }
             let tool = params["name"] as? String ?? ""
             let arguments = params["arguments"] as? [String: Any] ?? [:]
             let meta = params["_meta"] as? [String: Any] ?? [:]
@@ -472,42 +527,15 @@ import LifeTransport
                 return ended(write.text, isError: write.isError)
             }
             switch tool {
+            case "submit_request_for_owner":
+                let scripted: E2EReplay.SubmitReply? = E2EReplay.nextSubmit()
+                log(["tool": tool, "outcome": scripted?.outcome ?? "blocked"])
+                guard let scripted else { return ended("Blocked in inert E2E mode.", isError: true) }
+                return ended(scripted.text, isError: scripted.isError)
             case "answer_request_for_owner":
-                let ref = arguments["ref"] as? String ?? ""
-                let options = arguments["options"] as? [String] ?? []
-                let reply: (text: String, isError: Bool, lines: [Any], drop: Bool, outcome: String, advances: Bool)? =
-                    Self.state.withLock { held in
-                        guard var now = held else { return nil }
-                        defer { held = now }
-                        if let first = now.answered[ref] {
-                            return (first, false, [], false, "repeat", true)
-                        }
-                        let scenario = now.scenario
-                        guard
-                            let at = scenario.answers.indices.first(where: {
-                                !now.used.contains($0) && scenario.answers[$0].ref == ref
-                                    && scenario.answers[$0].options == options
-                            })
-                        else { return nil }
-                        now.used.insert(at)
-                        let answer = scenario.answers[at]
-                        let steps = answer.progress ?? []
-                        let lines: [Any] =
-                            steps.isEmpty ? [] : [["plan": steps, "limitSeconds": 45]] + steps.map { ["step": $0] }
-                        let text =
-                            answer.error ?? answer.then.flatMap {
-                                try? String(contentsOf: now.fixtures.appending(path: $0), encoding: .utf8)
-                            } ?? "{}"
-                        if answer.error == nil, text.contains("\"state\": \"answered\"") { now.answered[ref] = text }
-                        return (
-                            text, answer.error != nil, lines, answer.drop == "before_result",
-                            answer.error != nil
-                                ? "refused"
-                                : answer.drop != nil
-                                    ? "dropped" : answer.then?.contains("not_sent") == true ? "not_sent" : "answered",
-                            answer.advance == true
-                        )
-                    }
+                let ref: String = arguments["ref"] as? String ?? ""
+                let options: [String] = arguments["options"] as? [String] ?? []
+                let reply: E2EReplay.AnswerReply? = resolveAnswer(ref: ref, options: options)
                 log([
                     "tool": tool, "ref": ref, "options": options, "key": key ?? "",
                     "undo": arguments["undo"] as? Bool ?? false, "rate": arguments["rate"] as? String ?? "",
@@ -519,9 +547,10 @@ import LifeTransport
                 }
                 guard let reply else { return Self.stream([Self.message("No scripted answer.", isError: true)]) }
                 if reply.drop, let token {
-                    return Self.stream(reply.lines.map { Self.progress(token, $0) }, then: .networkConnectionLost)
+                    return Self.stream(
+                        reply.lines.map { Self.progress(token, $0) }, then: .networkConnectionLost, pace: reply.pace)
                 }
-                return ended(reply.text, isError: reply.isError, lines: reply.lines)
+                return ended(reply.text, isError: reply.isError, lines: reply.lines, pace: reply.pace)
             case "ask_life":
                 guard let words = arguments["words"] as? String else {
                     return ended(#"{"kind":"reply","entry":0,"text":"","refs":[],"acts":[]}"#)
@@ -554,7 +583,13 @@ import LifeTransport
                     String(decoding: (try? JSONSerialization.data(withJSONObject: reply)) ?? Data(), as: UTF8.self),
                     lines: lines, pace: held.scenario.pace)
             default:
-                let path = steps.reversed().compactMap { $0.reads?[tool] }.first
+                let path: String? =
+                    E2EReplay.keyedFixture(tool: tool, arguments: arguments, upTo: step)
+                    ?? steps.reversed().compactMap { $0.reads?[tool] }.first
+                if path == nil, E2EReplay.isBlockedWrite(tool) {
+                    log(["tool": tool, "outcome": "blocked"])
+                    return ended("Blocked in inert E2E mode.", isError: true)
+                }
                 let read = path.map { fixture($0, in: held) } ?? "{}"
                 let text = tool == "read_chat_list" ? Self.kept(in: read) : read
                 log(["tool": tool, "bytes": text.utf8.count])
