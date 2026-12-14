@@ -1,5 +1,6 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { existsSync, mkdtempSync } from "node:fs";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gmailSend } from "./gmail-send";
@@ -209,4 +210,49 @@ test("an address only his Google account holds is his on a cold process: its acc
   expect(
     await path.refusal({ ...mail, from: "only@example.com" })
   ).toBeUndefined();
+});
+
+describe("gmail-reply-without-message-id", (): void => {
+  const internalId = "gmail-internal-1";
+  const mailRef = `mail:${internalId}`;
+
+  it("gmail-reply-without-message-id: replies to a Gmail internal id when rfc822msgid search misses and get confirms it", async (): Promise<void> => {
+    const calls: string[][] = [];
+    const ok = { code: 0, killed: undefined, stderr: "", stdout: "" };
+    const path = gmailSend({
+      addresses: () => Promise.resolve([ME]),
+      run: (cmd) => {
+        calls.push(cmd);
+        if (cmd[2] === "messages") {
+          return Promise.resolve({ ...ok, stdout: "{}" });
+        }
+        if (cmd[2] === "get") {
+          return Promise.resolve({
+            ...ok,
+            stdout: JSON.stringify({ id: internalId }),
+          });
+        }
+        return Promise.resolve({ ...ok, stdout: '{"id":"sent-1"}' });
+      },
+      staging: await mkdtemp(join(tmpdir(), "gmail-no-mid-")),
+    });
+    const sent = await path.send({ ...mail, onMessage: mailRef }, "reply");
+    expect([
+      sent,
+      calls.map((c) => c[2]),
+      calls.at(-1)?.includes(`--reply-to-message-id=${internalId}`),
+    ]).toStrictEqual([["gmail:sent-1"], ["messages", "get", "send"], true]);
+  });
+
+  it("refuses missing internal ids and avoids get fallback for RFC Message-IDs", async (): Promise<void> => {
+    const missing = gog("{}", { code: 1, stderr: "notFound", stdout: "" });
+    expect(
+      await missing.path.refusal({ ...mail, onMessage: mailRef })
+    ).toContain(`has no message ${mailRef}`);
+    const rfcMissing = gog("{}");
+    expect(
+      await rfcMissing.path.refusal({ ...mail, onMessage: "mail:missing@x" })
+    ).toContain("has no message mail:missing@x");
+    expect(rfcMissing.calls).toHaveLength(1);
+  });
 });

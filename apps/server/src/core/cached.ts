@@ -86,10 +86,19 @@ export class BoundedCache<K, V> {
   }
 }
 
+const MAX_CACHED_KEYS = 256;
+
 const memo = new BoundedCache<
   string,
-  { at: number; revision?: string; value: Promise<unknown> }
->(256);
+  {
+    at: number;
+    revision?: string;
+    settled?: { value: unknown };
+    value: Promise<unknown>;
+  }
+>(MAX_CACHED_KEYS);
+
+const pendingBackground = new BoundedCache<string, boolean>(MAX_CACHED_KEYS);
 
 /** The read's value, redone at most every `ms` (the status stream asks every few seconds, the push every minute). */
 export function cached<T>(
@@ -104,22 +113,84 @@ export function cached<T>(
   if (hit && hit.revision === revision && now - hit.at < ms) {
     return hit.value as Promise<T>;
   }
-  const entry = {
-    at: now,
-    revision,
-    value: Promise.resolve().then(async () => {
-      const value = await read();
-      if (value === null && retryNullAfter !== ms) {
-        entry.at = now - ms + retryNullAfter;
-      }
-      return value;
-    }),
-  };
+  const value: Promise<T> = Promise.resolve().then(async () => {
+    const resolved = await read();
+    entry.settled = { value: resolved };
+    if (resolved === null && retryNullAfter !== ms) {
+      entry.at = now - ms + retryNullAfter;
+    }
+    return resolved;
+  });
+  const entry: {
+    at: number;
+    revision?: string;
+    settled?: { value: unknown };
+    value: Promise<unknown>;
+  } = { at: now, revision, value };
   memo.set(key, entry);
-  return entry.value;
+  return value;
 }
 
+/** Options for `cachedNonBlocking`. */
+export interface NonBlockingCacheOptions<T> {
+  readonly fallback: T;
+  readonly key: string;
+  readonly ms: number;
+  readonly read: () => Promise<T> | T;
+  readonly retryNullAfter?: number;
+  readonly schedule?: (fn: () => Promise<void>) => void;
+}
+
+const safeRead = async <T>(
+  read: () => Promise<T> | T,
+  fallback: T
+): Promise<T> => {
+  try {
+    return await read();
+  } catch {
+    return fallback;
+  }
+};
+
+const settledTyped = <T>(
+  settled: { value: unknown } | undefined,
+  fallback: T
+): T => (settled ? (settled.value as T) : fallback);
+
+const deferRefresh = (fn: () => Promise<void>): void => {
+  const timer = setTimeout(fn, 0);
+  timer.unref?.();
+};
+
+/**
+ * Returns the settled cached value immediately when warm; on a miss or expiry, schedules a background refresh off the
+ * current request turn and returns the last settled value (or `fallback`) without blocking.
+ */
+export const cachedNonBlocking = <T>(o: NonBlockingCacheOptions<T>): T => {
+  const now = performance.now();
+  const hit = memo.get(o.key);
+  if (hit?.settled && now - hit.at < o.ms) {
+    return settledTyped(hit.settled, o.fallback);
+  }
+  if (pendingBackground.get(o.key) !== true) {
+    pendingBackground.set(o.key, true);
+    const schedule = o.schedule ?? deferRefresh;
+    schedule(async (): Promise<void> => {
+      pendingBackground.delete(o.key);
+      await cached(
+        o.key,
+        o.ms,
+        () => safeRead(o.read, o.fallback),
+        undefined,
+        o.retryNullAfter ?? o.ms
+      );
+    });
+  }
+  return settledTyped(hit?.settled, o.fallback);
+};
+
 /** Drops one cached key so the next reader fetches fresh state immediately. */
-export function forgetCached(key: string) {
+export function forgetCached(key: string): void {
+  pendingBackground.delete(key);
   memo.delete(key);
 }

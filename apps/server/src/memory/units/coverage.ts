@@ -186,7 +186,7 @@ export function readCoverage(
     .map((s) => {
       // A source that can't be read can't say its first day: the index's first unit of it stands.
       const missing = s.missing?.();
-      const earliest = earliestOf(s);
+      const earliest = missing ? undefined : (earliestOf(s) ?? undefined);
       return {
         firstDay:
           (earliest ? localDate(earliest) : undefined) ??
