@@ -541,7 +541,9 @@ test("send-guard-owner-writes-all-forms: every OWNER_WRITES entry is refused in 
     expect(
       sendRefusalOf(bash(`${prefix} change-directory-entry '{}'`), facts)
     ).toBeTruthy();
-    expect(sendRefusalOf(bash(`${prefix} design save x`), facts)).toBeTruthy();
+    expect(
+      sendRefusalOf(bash(`${prefix} design set thread.body.size 17`), facts)
+    ).toBeTruthy();
   }
   for (const allowed of [
     "web-address status",

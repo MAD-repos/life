@@ -180,7 +180,6 @@ const MEMORY_JSONL_DEFS = new Set([
 const MEMORY_JSONL_BASENAME = /^[a-z0-9-]+\.jsonl$/;
 // Pre-existing non-memory references to memory/*.jsonl basenames, lowered as each shrinks; at 0 it leaves.
 const MEMORY_JSONL_CAPS: Record<string, number> = {
-  "apps/server/src/host/design/design-catalog-store.ts": 1,
   "apps/server/src/host/setup/init.ts": 1,
 };
 

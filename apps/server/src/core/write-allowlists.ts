@@ -16,7 +16,7 @@ export const OWNER_WRITES: Record<string, true | readonly string[]> = {
   "chat-sync": ["join-proof", "double-puppet"],
   connect: true,
   "connect-google": true,
-  design: ["set", "reset-all", "undo", "save", "publish"],
+  design: ["set", "reset-all", "undo"],
   "imessage-automation": ["off", "check"],
   init: true,
   instructions: ["add", "replace", "end", "delete"],

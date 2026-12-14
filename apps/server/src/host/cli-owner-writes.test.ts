@@ -61,10 +61,7 @@ test("settings-setup-cli-owner-gates: the CLI refuses owner writes by agents bef
     ["web-address", "pick", "example"],
     ["web-address", "own-domain", "life.example.test"],
     ["setup-languages", '["English"]'],
-    ...["set", "reset-all", "undo", "save", "publish"].map((verb) => [
-      "design",
-      verb,
-    ]),
+    ...["set", "reset-all", "undo"].map((verb) => ["design", verb]),
   ];
   for (const args of cases) {
     // biome-ignore lint/performance/noAwaitInLoops: shares process.env.LIFE_AGENT_SERVICE_AGENT
