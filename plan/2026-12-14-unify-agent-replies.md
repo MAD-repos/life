@@ -161,13 +161,13 @@ The original comparison used each provider response's `usage.cost` in USD and th
 
 Four synthetic conversations ran through `suggestionInputOf` and `askInChat` and through fresh, isolated `piRuntime` sessions. Both used DeepSeek V4.1 Flash on OpenRouter. Quick suggestions used medium effort and one call each. The background worker used its usual high effort, standing rules, `chat-reply.v1`, event and tool loop. It chose which records to read. A local fixture served synthetic reads and simulated preview, submission, notes and waits with a subset of the tool catalog. No real search, send, delivery gate, notification or phone time is included. These are model charges and wall times from invocation through return. They cannot predict the cost of another runtime or a warm session.
 
-| Case | Quick USD | Worker USD | Quick ms | Worker ms | Worker calls | Outcome |
-| --- | ---: | ---: | ---: | ---: | ---: | --- |
-| Repeat question in a group | 0.00017796800 | 0.00111204912 | 2021 | 7953 | 4 | Quick supplied the shelf number. The worker mistook the earlier answer for a resolution of the new question. |
-| Settled group discussion | 0.00002555056 | 0.00037489704 | 765 | 7137 | 4 | Both stayed quiet. The worker checked the local message without searching elsewhere. |
-| Meeting settled in another chat | 0.00007848624 | 0.00220386320 | 1789 | 24791 | 8 | Quick proposed confirming. The worker searched, distinguished two people and stayed quiet. |
-| Inconsistent invoice | 0.00003054856 | 0.00218538824 | 1141 | 35322 | 13 | Quick offered to pay. The worker checked the sum, asked about the discrepancy and submitted to the fixture at 29780 ms. |
-| Total | 0.00031255336 | 0.00587619760 | 5716 | 75203 | 29 | One useful draft each, on different cases. |
+| Case                            |     Quick USD |    Worker USD | Quick ms | Worker ms | Worker calls | Outcome                                                                                                                 |
+| ------------------------------- | ------------: | ------------: | -------: | --------: | -----------: | ----------------------------------------------------------------------------------------------------------------------- |
+| Repeat question in a group      | 0.00017796800 | 0.00111204912 |     2021 |      7953 |            4 | Quick supplied the shelf number. The worker mistook the earlier answer for a resolution of the new question.            |
+| Settled group discussion        | 0.00002555056 | 0.00037489704 |      765 |      7137 |            4 | Both stayed quiet. The worker checked the local message without searching elsewhere.                                    |
+| Meeting settled in another chat | 0.00007848624 | 0.00220386320 |     1789 |     24791 |            8 | Quick proposed confirming. The worker searched, distinguished two people and stayed quiet.                              |
+| Inconsistent invoice            | 0.00003054856 | 0.00218538824 |     1141 |     35322 |           13 | Quick offered to pay. The worker checked the sum, asked about the discrepancy and submitted to the fixture at 29780 ms. |
+| Total                           | 0.00031255336 | 0.00587619760 |     5716 |     75203 |           29 | One useful draft each, on different cases.                                                                              |
 
 The table pairs one completed turn per case. There were three additional trials. A narrower meeting lookup returned more precise matches but hit the fixture's 15-call limit after 22951 ms (at least $0.00119897512). An early invoice fixture accepted a missing outgoing flag and lacked the help pages ($0.00139975360, 26551 ms). With the pages and a stricter check, the worker recovered from that refusal and submitted at 25273 ms, then hit the limit recording its wait at 29540 ms (at least $0.00168842632). The final invoice trial capped reads separately so bookkeeping could finish. A fixture acknowledgment cannot establish that the live service would deliver the card.
 
