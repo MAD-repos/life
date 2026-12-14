@@ -55,7 +55,7 @@ const recordGateFailure = async (
   try {
     const gate = name.replaceAll(" ", "-");
     const home = homedir();
-    const logger = join(home, ".agents/skills/negative-technical-debt/log.ts");
+    const logger = join(home, ".agents/workflow-telemetry/log.ts");
     if (!(GATE_LABEL.test(gate) && (await hasFile(logger)))) {
       return;
     }

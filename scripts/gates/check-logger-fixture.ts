@@ -67,8 +67,8 @@ const installFixtureTools = async (
   logger: Logger
 ): Promise<void> => {
   const bin = join(root, "bin");
-  const skill = join(root, "home/.agents/skills/negative-technical-debt");
-  await Promise.all([mkdir(bin), mkdir(skill, { recursive: true })]);
+  const telemetry = join(root, "home/.agents/workflow-telemetry");
+  await Promise.all([mkdir(bin), mkdir(telemetry, { recursive: true })]);
   await Promise.all([
     writeFile(join(bin, "bun"), fakeBun, { mode: 0o700 }),
     writeFile(join(bin, "git"), fakeGit, { mode: 0o700 }),
@@ -79,7 +79,7 @@ const installFixtureTools = async (
     return;
   }
   await writeFile(
-    join(skill, "log.ts"),
+    join(telemetry, "log.ts"),
     logger === "broken"
       ? 'console.error("logger-output"); process.exit(11);'
       : `import { appendFileSync } from "node:fs";
