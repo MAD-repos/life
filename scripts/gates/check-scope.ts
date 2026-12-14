@@ -188,7 +188,7 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
     "./scripts/gates/door-hardening-authorization.test.ts",
     "./scripts/gates/door-hardening-verification.test.ts",
     "./scripts/gates/door-hardening-rebase.test.ts",
-    "./scripts/gates/door-hardening-scripts-isolated.test.ts",
+    "./scripts/gates/door-ota-pass.test.ts",
     "./scripts/gates/door-hardening-whole-check.test.ts",
   ],
   "tools/relay-rollback.sh": ["./scripts/release/relay-rollback.test.ts"],

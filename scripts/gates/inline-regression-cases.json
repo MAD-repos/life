@@ -366,6 +366,7 @@
     "script-folders-flat-file-fails",
     "script-process-lifecycle",
     "scrub-new-credential-shapes",
+    "search-busy-index-reads-readonly",
     "search-unranged-sees-corrected-episode-text",
     "send-crash-after-answer-before-started",
     "send-crash-after-handed-may-have-gone",

@@ -49,3 +49,5 @@ Review follow-up. A capable Mac needs the local speech helper even when speaker 
 Setup now passes the displayed mode and rejects a mismatch before any writes. The Mac preview and save share one capability check. At adjacent turn boundaries the incoming speaker owns the first word, preserving spacing within that turn.
 
 The branch gate also caught the session holder test timing out while polling a fake process. All nine cases now run with synthetic process listings and signals, including the reused process ID safeguard. No runtime change.
+
+The push gate flagged the OTA proof test at 5.7 seconds alone. Check the wrong base against the real pass registry, and the exact base through the merge command. Check the signing and mixed-file exclusions directly against the scope predicate, with a separate assertion that the scoped pass cannot count as a whole check. Release policy is unchanged.
