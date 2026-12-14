@@ -46,7 +46,7 @@ export const SCRIPTS_ISOLATED_LANDING_FILES: ReadonlySet<string> = new Set([
 
 const PLAN_DOC_FILE = /^plan\/[^/]+\.md$/u;
 
-/** Release paths requiring strict planning/review (mirrors `.work-on-code.json` `strict`). */
+/** Release paths requiring strict PRs (mirrors `.work-on-code.json` `strict`). */
 export const isStrictReleasePath = (file: string): boolean =>
   isReleasePath(file) && !SCRIPTS_ISOLATED_LANDING_FILES.has(file);
 
@@ -553,9 +553,7 @@ if (import.meta.main) {
       .split("\0")
       .find(values.direct ? isProductionFile : isReleasePath);
     if (sensitive) {
-      throw new Error(
-        `Direct main push refused: ${sensitive} requires a reviewed PR`
-      );
+      throw new Error(`Direct main push refused: ${sensitive} requires a PR`);
     }
   }
 }

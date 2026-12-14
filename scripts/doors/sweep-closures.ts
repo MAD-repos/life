@@ -1,6 +1,4 @@
 import { DAY, iso, realTime } from "@life/server/src/core/clock";
-import { git } from "@life/server/src/core/git";
-import { isNonProductionOnly } from "../gates/check-scope";
 import type { GrepResult, RetiringEntry } from "../gates/retiring";
 import {
   parseRetiringList,
@@ -8,29 +6,19 @@ import {
   runGitGrep,
 } from "../gates/retiring";
 import { checkEpicForClose } from "./close-epic";
-import {
-  baseFetchOf,
-  readPrFiles,
-  readRepository,
-  reviewSectionOf,
-  runGhOrExit,
-  runOrExit,
-  unfencedLines,
-} from "./door-helpers";
+import { baseFetchOf, runGhOrExit, runOrExit } from "./door-helpers";
 
 interface Closed {
   body: string;
-  mergeCommit?: { oid: string };
   number: number;
 }
 
 const closureWarnings = (
-  { issues, merged }: { issues: Closed[]; merged: Closed[] },
+  issues: Closed[],
   retiringEntries: RetiringEntry[],
-  search: (args: string[]) => GrepResult,
-  files: (pr: number, oid?: string) => string[]
-): string[] => {
-  const warnings = issues.flatMap(({ body, number }: Closed): string[] => {
+  search: (args: string[]) => GrepResult
+): string[] =>
+  issues.flatMap(({ body, number }: Closed): string[] => {
     const errors = checkEpicForClose({
       body,
       issueNumber: number,
@@ -39,78 +27,37 @@ const closureWarnings = (
     });
     return errors.map((error: string): string => `Issue #${number} · ${error}`);
   });
-  for (const pr of merged) {
-    // Historical audit: accept both current ## Focused review and historical ## Debt verdict on already-merged PRs.
-    const { lines } = reviewSectionOf(unfencedLines(pr.body));
-    if (
-      !(
-        lines.some(
-          ({ text }: { text: string }): boolean => text.trim() !== ""
-        ) || isNonProductionOnly(files(pr.number, pr.mergeCommit?.oid))
-      )
-    ) {
-      warnings.push(`PR #${pr.number} · missing focused review`);
-    }
-  }
-  return warnings;
-};
 
 const DAYS = 14;
 const LIMIT = 1000;
-const readClosed = (kind: "issue" | "pr", since: string): Closed[] => {
-  const state = kind === "issue" ? "closed" : "merged";
+const readClosed = (since: string): Closed[] => {
   const rows: Closed[] = JSON.parse(
     runGhOrExit([
-      kind,
+      "issue",
       "list",
       "--state",
-      state,
+      "closed",
       "--search",
-      `${state}:>=${since}`,
+      `closed:>=${since}`,
       "--limit",
       String(LIMIT),
       "--json",
-      kind === "issue" ? "number,body" : "number,body,mergeCommit",
+      "number,body",
     ])
   );
   if (rows.length >= LIMIT) {
-    throw new Error(`Incomplete ${kind} history at the GitHub search limit`);
+    throw new Error("Incomplete issue history at the GitHub search limit");
   }
   return rows;
 };
 
-// A local production path is sufficient evidence. For an apparent tooling-only
-// merge, verify the whole PR (including renames and rebased commits) with GitHub.
-const readPaths = (repo: string, pr: number, oid?: string): string[] => {
-  if (oid !== undefined) {
-    const diff = git(".", [
-      "diff",
-      "--name-only",
-      "--no-renames",
-      "-z",
-      `${oid}^1`,
-      oid,
-      "--",
-    ]);
-    if (diff.exitCode === 0) {
-      const paths = diff.stdout.toString().split("\0").filter(Boolean);
-      if (paths.length > 0 && !isNonProductionOnly(paths)) {
-        return paths;
-      }
-    }
-  }
-  return readPrFiles(pr, repo);
-};
-
 if (import.meta.main) {
   runOrExit(baseFetchOf("main"));
-  const repo = readRepository();
   const since = iso(realTime() - DAYS * DAY);
   const warnings = closureWarnings(
-    { issues: readClosed("issue", since), merged: readClosed("pr", since) },
+    readClosed(since),
     parseRetiringList(readRetiringAt("origin/main")),
-    (args: string[]): GrepResult => runGitGrep(args, { ref: "origin/main" }),
-    (pr: number, oid?: string): string[] => readPaths(repo, pr, oid)
+    (args: string[]): GrepResult => runGitGrep(args, { ref: "origin/main" })
   );
   await Bun.write(
     Bun.stdout,

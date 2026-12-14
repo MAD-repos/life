@@ -150,8 +150,8 @@ describe("focused review", () => {
   });
 });
 
-describe("release-protected paths and issue json", () => {
-  it("requires focused review for release-protected paths and parses open issue JSON", () => {
+describe("release-protected paths", () => {
+  it("allows omitted review but validates claims for release-protected paths", () => {
     for (const file of [
       ".githooks/pre-push",
       "tools/merge-pr.sh",
@@ -170,8 +170,17 @@ describe("release-protected paths and issue json", () => {
     ]) {
       expect(
         check("Docs and tooling", { files: ["README.md", file] })
-      ).toContain("missing ## Focused review section in PR body");
+      ).toStrictEqual([]);
+      expect(
+        check(validBody("", { reviewedHead: OTHER_SHA }), {
+          files: ["README.md", file],
+        }).join()
+      ).toContain("head changed");
     }
+  });
+});
+describe("issue JSON", () => {
+  it("parses open issue JSON", () => {
     expect(
       isOpenIssueJson(
         '{"state":"OPEN","url":"https://github.com/o/r/issues/1"}'
@@ -202,7 +211,6 @@ describe("release-protected paths and issue json", () => {
     ).toBe(false);
   });
 });
-
 test("gh retry handles rate limits with backoff and skips plain 403/404", () => {
   expect(isRateLimitError("gh: You have exceeded a secondary rate limit")).toBe(
     true
@@ -254,11 +262,33 @@ test("--ignore-base is refused without --check-only", () => {
 });
 
 describe("focused review rejections", () => {
-  it("refuses legacy verdicts and missing or duplicate sections and fields", () => {
-    const legacyOnly = `## Debt verdict\nReviewed-by: a/b\nPlan: matched\nHead: ${HEAD}\nVerdict: debt reduced\n`;
+  it("preserves attribution and blockers without a review", () => {
+    expect(check("Summary")).toStrictEqual([]);
+    expect(check("Summary", { builderCommits: [] }).join()).toContain(
+      "no commits"
+    );
+    expect(check("- [P1] unresolved").join()).toContain(
+      "unresolved blocking finding"
+    );
+  });
+  it("validates indented review claims and varied heading spacing", () => {
+    const claim: (fields: ReviewOverrides) => string = (
+      fields: ReviewOverrides
+    ): string =>
+      check(
+        validReview(fields).replace(
+          "## Focused review",
+          "  ##  Focused\treview"
+        )
+      ).join();
+    expect(claim({ result: "blocked" })).toContain("must be `clear`");
+    expect(claim({ reviewedHead: OTHER_SHA })).toContain("head changed");
+    expect(claim({ reviewerSession: BUILDER_SESSION })).toContain(
+      "matches builder commit"
+    );
+  });
+  it("refuses missing fields and duplicate sections or fields", () => {
     const cases: [string, string][] = [
-      ["PASS / LGTM", "missing ## Focused review"],
-      [legacyOnly, "missing ## Focused review"],
       [
         `${validReview()}\n\n${validReview()}`,
         "multiple ## Focused review sections",

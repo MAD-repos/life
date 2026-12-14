@@ -6,13 +6,10 @@ import { closureWarnings } from "./sweep-closures";
 describe("closure-sweep", (): void => {
   it("use the close door's checks without executing issue text or reopening issues", (): void => {
     const warnings = closureWarnings(
-      {
-        issues: [
-          { body: "- [ ] remaining", number: 1 },
-          { body: "```\n- [ ] example\n```", number: 2 },
-        ],
-        merged: [],
-      },
+      [
+        { body: "- [ ] remaining", number: 1 },
+        { body: "```\n- [ ] example\n```", number: 2 },
+      ],
       [
         {
           args: ["retired"],
@@ -22,41 +19,12 @@ describe("closure-sweep", (): void => {
           until: "gone",
         },
       ],
-      (args: string[]): { matches: string[] } => ({ matches: args }),
-      (): never => {
-        throw new Error("unexpected PR lookup");
-      }
+      (args: string[]): { matches: string[] } => ({ matches: args })
     );
     expect(warnings).toStrictEqual([
       "Issue #1 · unticked checkbox at line 1: remaining",
       "Issue #2 · retiring search `retired` still has 1 hit(s)",
     ]);
-  });
-
-  it("ignore fenced reviews, accept focused or historical debt reviews and exempt tooling", (): void => {
-    const warnings = closureWarnings(
-      {
-        issues: [],
-        merged: [
-          {
-            body: ["```", "## Focused review", "Result: clear", "```"].join(
-              "\n"
-            ),
-            number: 1,
-          },
-          { body: "", number: 2 },
-          { body: "## Debt verdict\nVerdict: debt reduced", number: 3 },
-          { body: "## Focused review\nResult: clear", number: 4 },
-        ],
-      },
-      [],
-      (): never => {
-        throw new Error("unexpected search");
-      },
-      (pr: number): string[] =>
-        pr === 2 ? ["tools/sweep.sh"] : ["apps/server/src/example.ts"]
-    );
-    expect(warnings).toStrictEqual(["PR #1 · missing focused review"]);
   });
 });
 

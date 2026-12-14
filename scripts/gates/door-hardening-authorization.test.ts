@@ -8,18 +8,20 @@ const cliHarness = makeCommandHarness();
 describe("merge authorization", (): void => {
   // Regression case: door-merge-trailer
   it(
-    "records the reviewed head in the merge trailer without telemetry",
+    "records the exact unreviewed head in the merge trailer without telemetry",
     async (): Promise<void> => {
       const f = cliHarness();
       try {
+        f.config.pr.body = "Summary";
         expect((await f.run("merge-pr.ts", ["7"])).exitCode).toBe(0);
         const call = f.calls().find(isDoorMerge) ?? [];
         expect(call).toContain(`sha=${f.head}`);
-        const msg = call.find((a: string): boolean =>
-          a.startsWith("commit_message=")
-        );
-        expect(msg).toMatch(TRAILER_PATTERN);
-        expect(msg).toContain(f.head);
+        expect(
+          call.some(
+            (arg: string): boolean =>
+              TRAILER_PATTERN.test(arg) && arg.includes(f.head)
+          )
+        ).toBe(true);
         expect(
           f
             .calls()

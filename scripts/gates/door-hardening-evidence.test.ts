@@ -64,9 +64,7 @@ test("merge-door-markdown-hardening: tracking anywhere, aliases, labelled deferr
   expect(check(`${review}Result: blocked`).join()).toContain(
     "duplicate `Result:`"
   );
-  expect(check(`\`\`\`\n${review}\n\`\`\``).join()).toContain(
-    "missing ## Focused review"
-  );
+  expect(check(`\`\`\`\n${review}\n\`\`\``)).toStrictEqual([]);
 });
 
 // Regression case: merge-door-bold-bullet-items

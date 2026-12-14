@@ -67,28 +67,37 @@ const EXPECTED_PROBE_SUMMARY: ReturnType<typeof summarizeProbe> = {
   unexpectedExecuted: [],
 };
 
+const probeBothModes = (binPath: string): Promise<CodexVerificationReport[]> =>
+  Promise.all([
+    probeCodexBinary(binPath, {
+      callerMode: "memory",
+      effort: "low",
+      model: "gpt-6.1-sol",
+    }),
+    probeCodexBinary(binPath, {
+      callerMode: "voice",
+      effort: "low",
+      model: "gpt-6.1-sol",
+    }),
+  ]);
+
 describe.skipIf(!isMac)(
   "local-codex-compatibility: verified binary loopback isolation",
   (): void => {
+    // Run bundled and staged probes in separate cases so their catalog reads don't compete.
+    it("codex-zero-tools: bundled Sol refuses tools in memory and voice", async (): Promise<void> => {
+      const reports = await probeBothModes(join(LIFE_CODE_DIR, CODEX));
+      for (const report of reports) {
+        expect(report.ok, report.detail).toBe(true);
+      }
+    });
     it("verifies hardened memory + voice isolation including collaboration.spawn_agent", async (): Promise<void> => {
       const dir = await mkdtemp(join(tmpdir(), "life-codex-live-"));
       await chmod(dir, PRIVATE_DIR_MODE);
       try {
         const verifiedPath = await resolveVerifiedCodexBinary(dir);
         expect(verifiedPath).toBeDefined();
-        const binPath = verifiedPath ?? "";
-        const reports = await Promise.all([
-          probeCodexBinary(binPath, {
-            callerMode: "memory",
-            effort: "low",
-            model: "gpt-6.1-sol",
-          }),
-          probeCodexBinary(binPath, {
-            callerMode: "voice",
-            effort: "low",
-            model: "gpt-6.1-sol",
-          }),
-        ]);
+        const reports = await probeBothModes(verifiedPath ?? "");
         expect(reports.map(summarizeProbe)).toStrictEqual([
           EXPECTED_PROBE_SUMMARY,
           EXPECTED_PROBE_SUMMARY,

@@ -284,7 +284,7 @@ const readHeadProblems = (
   const problems: string[] = [];
   if (!isBaseInHead(baseOid, headRefOid)) {
     problems.push(
-      `head ${head} lacks ${baseRefName} ${baseOid.slice(0, 12)}: rebase onto it, push the landing check, and record a fresh ## Focused review`
+      `head ${head} lacks ${baseRefName} ${baseOid.slice(0, 12)}: rebase onto it and push the landing check`
     );
   }
   const repo = runOrExit(["git", "rev-parse", "--show-toplevel"]).trim();
