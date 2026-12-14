@@ -1,13 +1,12 @@
-import { afterEach, expect, setSystemTime, test } from "bun:test";
 import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+  afterEach,
+  expect,
+  onTestFinished,
+  setSystemTime,
+  spyOn,
+  test,
+} from "bun:test";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AgentRow } from "../../agent-service-reads/agent-service-read";
 import {
@@ -19,7 +18,6 @@ import { clock, HOUR, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { logEvents, logFileOf } from "../../core/log";
 import { CLAUDE_HOME } from "../../core/platform";
-import { untilAnswers } from "../../core/proc";
 import { requested } from "../../host/acts/change-todo-item";
 import { agentsNow } from "../../host/agents/agents-now";
 import {
@@ -142,7 +140,7 @@ test("open on his Mac, its wakes wait; closed there, they resume with what came 
   rmSync(RECORD);
   await wakeDue(agentService);
   expect(turns(id).length).toBeGreaterThan(before);
-  expect(read()?.sessionOpenIn ?? null).toBeNull();
+  expect(read()?.sessionOpenIn).toBeNull();
 });
 
 test("a runtime that can't open on his Mac is refused by name", async () => {
@@ -153,39 +151,96 @@ test("a runtime that can't open on his Mac is refused by name", async () => {
   expect((await tapped(agentService, id))?.error).toBe("not for fake yet");
 });
 
-/**
- * A process of this test's recorded as Life's launcher on `session`, its last write `quietFor` ago: named as the launcher, or
- * (`isOther`) any other process that took a dead launcher's pid. Named from its spawn, never by a shell's `exec`: `ps`
- * catching that exec prints `(bash)`, the agent service drops the record, and the holder sleeps out the test's time.
- */
-async function holder(session: string, quietFor: number, isOther = false) {
-  // The launcher's script as its command line names it (`isHolderOf`); another process merely naming it is not.
-  const argv0 = isOther ? "sleep pi-terminal" : "/made/up/pi-terminal.ts";
-  const p = Bun.spawn(["sleep", "60"], { argv0 });
-  // Recorded once `ps` reads its name: before its exec it still reads as this test's bun, and the agent service drops the record.
-  await untilAnswers(
-    async () =>
-      Bun.spawnSync(["ps", "-o", "command=", "-p", String(p.pid)])
-        .stdout.toString()
-        .startsWith(argv0) || undefined,
-    `${argv0} started`,
-    20_000,
-    10
-  );
-  mkdirSync(TERMINAL_SESSIONS, { recursive: true });
+// Session records and holder matching are real. Fake only ps and signals, with distinct
+// command and executable names so a reused pid cannot pass by matching argv alone.
+let nextPid = 900_000;
+async function sessionProcesses() {
+  const proc = await import("../../core/proc");
+  const entries = new Map<
+    number,
+    { command: string; executable: string; path: string }
+  >();
+  const signals: number[] = [];
+  const realExec = proc.exec;
+  const ps = spyOn(proc, "exec").mockImplementation((args, opts) => {
+    const entry = entries.get(Number(args.at(-1)));
+    if (args[0] !== "ps" || entry === undefined) {
+      return realExec(args, opts);
+    }
+    const stdout = args[2] === "comm=" ? entry.executable : entry.command;
+    return Promise.resolve({
+      code: 0,
+      killed: null,
+      stderr: "",
+      stdout,
+      timedOut: false,
+    });
+  });
+  const kill = spyOn(process, "kill").mockImplementation((pid, signal) => {
+    if (!entries.has(pid)) {
+      throw new Error("Unknown test process");
+    }
+    if (signal === "SIGTERM") {
+      signals.push(pid);
+    }
+    return true;
+  });
+  onTestFinished(() => {
+    kill.mockRestore();
+    ps.mockRestore();
+    for (const { path } of entries.values()) {
+      rmSync(path, { force: true });
+    }
+  });
+  const holder = (
+    sessionId: string,
+    quietFor: number,
+    options: { command?: string; executable?: string } = {}
+  ) => {
+    const { command = "/made/up/pi-terminal.ts", executable } = options;
+    const row = recordSession(
+      sessionId,
+      quietFor,
+      executable === undefined ? TERMINAL_ENTRYPOINT : "claude-desktop"
+    );
+    entries.set(row.pid, {
+      command,
+      executable: executable ?? "/bin/sleep",
+      path: row.path,
+    });
+    return row;
+  };
+  return { holder, signals };
+}
+
+const recordSession = (
+  sessionId: string,
+  quietFor: number,
+  entrypoint: string
+): { path: string; pid: number } => {
+  nextPid += 1;
+  const pid = nextPid;
+  const dir =
+    entrypoint === TERMINAL_ENTRYPOINT
+      ? TERMINAL_SESSIONS
+      : join(CLAUDE_HOME, "sessions");
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, `${pid}.json`);
+
+  const startedAt = clock().getTime() - quietFor;
   writeFileSync(
-    join(TERMINAL_SESSIONS, `${p.pid}.json`),
+    path,
     JSON.stringify({
-      entrypoint: TERMINAL_ENTRYPOINT,
-      pid: p.pid,
-      sessionId: session,
-      startedAt: clock().getTime() - quietFor,
+      entrypoint,
+      pid,
+      sessionId,
+      startedAt,
       status: "idle",
-      statusUpdatedAt: clock().getTime() - quietFor,
+      statusUpdatedAt: startedAt,
     })
   );
-  return p;
-}
+  return { path, pid };
+};
 
 test("he left it on his Mac: quiet 10 minutes, Life takes it back for a due wake, once; quieter than that, it stays his", async () => {
   const { agentService, fake, queue, waiting } = setup();
@@ -201,27 +256,22 @@ test("he left it on his Mac: quiet 10 minutes, Life takes it back for a due wake
     ).length;
   const before = taken();
 
-  const busy = await holder(session, 9 * MIN);
+  const { holder, signals } = await sessionProcesses();
+  const busy = holder(session, 9 * MIN);
   await wakeDue(agentService);
-  expect(busy.killed || busy.exitCode !== null).toBe(false);
-  busy.kill();
-  await busy.exited;
+  expect(signals).toHaveLength(0);
+  rmSync(busy.path);
 
-  const other = await holder(session, 11 * MIN, true);
+  const other = holder(session, 11 * MIN, { command: "sleep pi-terminal" });
   await wakeDue(agentService);
-  expect(other.exitCode).toBeNull();
-  // Its record is dropped: the pid's new owner never holds the agent's wakes.
-  expect(existsSync(join(TERMINAL_SESSIONS, `${other.pid}.json`))).toBe(false);
-  other.kill();
-  await other.exited;
-  rmSync(join(TERMINAL_SESSIONS, `${other.pid}.json`), { force: true });
+  expect(signals).toHaveLength(0);
+  expect(existsSync(other.path)).toBe(false);
 
-  const left = await holder(session, 11 * MIN);
+  const left = holder(session, 11 * MIN);
   await wakeDue(agentService);
   await wakeDue(agentService);
-  expect(await left.exited).not.toBe(0);
+  expect(signals).toStrictEqual([left.pid]);
   expect(taken() - before).toBe(1);
-  rmSync(join(TERMINAL_SESSIONS, `${left.pid}.json`), { force: true });
   const s = fake.sessions.get(session);
   if (s) {
     s.running = false;
@@ -237,63 +287,33 @@ test("the main session, sitting in his Claude app's sidebar: his app's hold is t
     "update agent set session = 'sess-main-test' where id = ?",
     [main?.id ?? ""]
   );
-  const busy = await holder("sess-main-test", 9 * MIN);
+  const { holder, signals } = await sessionProcesses();
+  const busy = holder("sess-main-test", 9 * MIN);
   await tick(agentService, false);
-  expect(busy.exitCode).toBeNull();
-  busy.kill();
-  await busy.exited;
-  rmSync(join(TERMINAL_SESSIONS, `${busy.pid}.json`), { force: true });
+  expect(signals).toHaveLength(0);
+  rmSync(busy.path);
 
-  const left = await holder("sess-main-test", 11 * MIN);
+  const left = holder("sess-main-test", 11 * MIN);
   await tick(agentService, false);
-  expect(await left.exited).not.toBe(0);
-  rmSync(join(TERMINAL_SESSIONS, `${left.pid}.json`), { force: true });
+  expect(signals).toStrictEqual([left.pid]);
 });
 
 test("claude-holder-substring: a Claude record's pid is signalled only while it runs Claude itself, never a process whose command merely says claude", async () => {
-  const dir = join(CLAUDE_HOME, "sessions");
-  mkdirSync(dir, { recursive: true });
-  const bin = join(mkdtempSync(join(tmpdir(), "life-holder-")), "claude");
-  copyFileSync("/bin/sleep", bin);
-  /** A process recorded by his Claude app on `session`, quiet 11 minutes: `argv` run until `ps` reads `comm` as `named`. */
-  const recorded = async (session: string, argv: string[], argv0: string) => {
-    const p = Bun.spawn(argv, { argv0 });
-    await untilAnswers(
-      async () =>
-        Bun.spawnSync(["ps", "-o", "command=", "-p", String(p.pid)])
-          .stdout.toString()
-          .startsWith(argv0) || undefined,
-      `${argv0} started`,
-      20_000,
-      10
-    );
-    writeFileSync(
-      join(dir, `${p.pid}.json`),
-      JSON.stringify({
-        entrypoint: "claude-desktop",
-        pid: p.pid,
-        sessionId: session,
-        startedAt: clock().getTime() - 11 * MIN,
-        status: "idle",
-        statusUpdatedAt: clock().getTime() - 11 * MIN,
-      })
-    );
-    return p;
-  };
+  const { holder, signals } = await sessionProcesses();
   const agent = (session: string) =>
     ({ id: AGENT_SERVICE_ID, runtime: "claude", session }) as AgentRow;
-  // A reused pid whose command line says "claude" but runs another program.
-  const other = await recorded("sess-holder-1", ["sleep", "60"], "claude");
+  holder("sess-holder-1", 11 * MIN, {
+    command: "claude",
+    executable: "/bin/sleep",
+  });
   await takeBackIfLeft(agent("sess-holder-1"));
-  expect(other.exitCode).toBeNull();
-  other.kill();
-  await other.exited;
-  rmSync(join(dir, `${other.pid}.json`), { force: true });
-  // Claude itself (its program named claude): taken back.
-  const own = await recorded("sess-holder-2", [bin, "60"], bin);
+  expect(signals).toHaveLength(0);
+  const own = holder("sess-holder-2", 11 * MIN, {
+    command: "claude --resume",
+    executable: "/bin/claude",
+  });
   await takeBackIfLeft(agent("sess-holder-2"));
-  expect(await own.exited).not.toBe(0);
-  rmSync(join(dir, `${own.pid}.json`), { force: true });
+  expect(signals).toStrictEqual([own.pid]);
 });
 
 test("pi-terminal-spend-uncounted: what his run on his Mac spent becomes one continued_on_mac turn once it lets go, counted from the session's last row", async () => {

@@ -97,7 +97,7 @@ extension Setup {
     /// The languages answered: voice starts on this Mac (`life voice start`; its own words show in the menu if it can't),
     /// and the pendant becomes a source Life reads.
     public func startVoice() async {
-        guard !isStartingVoice, modeLanguages == langs, languageMode != nil else { return }
+        guard !isStartingVoice, modeLanguages == langs, let languageMode else { return }
         languageWhy = nil
         isStartingVoice = true
         defer { isStartingVoice = false }
@@ -105,7 +105,7 @@ extension Setup {
         do { names = try HelperRead.json(langs.sorted()) } catch {
             languageWhy = HelperReadFailure.decode.reason; return
         }
-        let saved = await host.run(["setup-languages", names])
+        let saved = await host.run(["setup-languages", names, languageMode.rawValue])
         guard saved.code == 0 else {
             languageWhy = saved.err.trimmed.isEmpty ? "Life couldn't save that." : saved.err.trimmed
             return

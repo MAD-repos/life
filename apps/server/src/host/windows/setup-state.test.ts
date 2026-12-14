@@ -97,7 +97,7 @@ test("windows-setup-languages-errors: Other is offered and a refused language sa
   await startVoice(
     S,
     (args: string[]) => {
-      expect(args).toEqual(["setup-languages", '["Other"]']);
+      expect(args).toEqual(["setup-languages", '["Other"]', "mai"]);
       return { code: 2, error: "The voice server is not answering." };
     },
     () => {

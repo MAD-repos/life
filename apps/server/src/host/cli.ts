@@ -550,8 +550,14 @@ export function buildProgram(
       )
     );
 
-  addSub(program, "setup-languages [json]", slot, (raw = "") =>
-    refusingCommand(() => setupLanguages(raw, () => voiceCommand(["start"])))
+  addSub(
+    program,
+    "setup-languages [json] [mode]",
+    slot,
+    (raw = "", displayedMode = "") =>
+      refusingCommand(() =>
+        setupLanguages(raw, displayedMode, () => voiceCommand(["start"]))
+      )
   );
 
   addSub(program, "status", slot, async () => {

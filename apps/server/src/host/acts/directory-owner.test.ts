@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse, stringify } from "yaml";
@@ -186,6 +186,36 @@ async function withSetupVoiceFixture(
   }
 }
 
+describe("displayed speech scope", (): void => {
+  it("setup-speech-scope: a changed capability or missing choice cannot authorize a recording", async (): Promise<void> => {
+    await withSetupVoiceFixture("sk-or-setup-test", async (server) => {
+      const before = file("people.yaml");
+      const choice = settings().voice?.transcriber;
+      let starts = 0;
+      const start = (): Promise<0> => {
+        starts += 1;
+        return Promise.resolve(0);
+      };
+      const runtime = { capable: false };
+      await expect(
+        setupLanguages('["English"]', "local", start, runtime)
+      ).rejects.toThrow("Transcription settings changed");
+      await expect(
+        setupLanguages('["English","Other"]', "hybrid", start, runtime)
+      ).rejects.toThrow("Transcription settings changed");
+      await expect(
+        setupLanguages('["English"]', "", start, runtime)
+      ).rejects.toThrow("Transcription settings changed");
+      expect([
+        file("people.yaml"),
+        settings().voice?.transcriber,
+        starts,
+        server.seen,
+      ]).toStrictEqual([before, choice, 0, []]);
+    });
+  });
+});
+
 describe("setup languages absent key", (): void => {
   test("setup-languages-absent-key: cloud setup refuses without OpenRouter key while local-only works", async (): Promise<void> => {
     await withSetupVoiceFixture("", async (server) => {
@@ -195,10 +225,12 @@ describe("setup languages absent key", (): void => {
         return Promise.resolve(0);
       };
       await expect(
-        setupLanguages('["English", "Thai"]', startVoice, { capable: true })
+        setupLanguages('["English", "Thai"]', "hybrid", startVoice, {
+          capable: true,
+        })
       ).rejects.toThrow("Connect OpenRouter");
       await expect(
-        setupLanguages('["English"]', startVoice, {
+        setupLanguages('["English"]', "mai", startVoice, {
           capable: false,
           windows: true,
         })
@@ -206,7 +238,7 @@ describe("setup languages absent key", (): void => {
       expect([
         settings().voice?.transcriber,
         starts,
-        await setupLanguages('["English", "French"]', startVoice, {
+        await setupLanguages('["English", "French"]', "local", startVoice, {
           capable: true,
           windows: false,
         }),
@@ -226,19 +258,19 @@ describe("setup languages modes and rollback", (): void => {
       };
       const mac = { capable: true, windows: false };
       expect([
-        await setupLanguages('["English", "Thai"]', startVoice, mac),
+        await setupLanguages('["English", "Thai"]', "hybrid", startVoice, mac),
         await readOwnerTruthLanguages(),
         settings().voice?.transcriber,
-        await setupLanguages('["English", "Other"]', startVoice, mac),
+        await setupLanguages('["English", "Other"]', "hybrid", startVoice, mac),
         await readOwnerTruthLanguages(),
         settings().voice?.transcriber,
       ]).toStrictEqual([0, ["en", "th"], "hybrid", 0, ["en"], "hybrid"]);
       const realLanguages = file("people.yaml");
       expect([
-        await setupLanguages('["Other"]', startVoice, mac),
+        await setupLanguages('["Other"]', "hybrid", startVoice, mac),
         file("people.yaml"),
         settings().voice?.transcriber,
-        await setupLanguages('["English"]', startVoice, mac),
+        await setupLanguages('["English"]', "local", startVoice, mac),
         settings().voice?.transcriber,
       ]).toStrictEqual([0, realLanguages, "hybrid", 0, "local"]);
     });
@@ -248,21 +280,21 @@ describe("setup languages modes and rollback", (): void => {
     await withSetupVoiceFixture("sk-or-setup-test", async () => {
       const ok = () => Promise.resolve(0);
       expect([
-        await setupLanguages('["English", "Other"]', ok, {
+        await setupLanguages('["English", "Other"]', "mai", ok, {
           capable: false,
           windows: true,
         }),
         settings().voice?.transcriber,
-        await setupLanguages('["English"]', () => Promise.resolve(1), {
+        await setupLanguages('["English"]', "local", () => Promise.resolve(1), {
           capable: true,
           windows: false,
         }),
         settings().voice?.transcriber,
       ]).toStrictEqual([0, "mai", 1, "mai"]);
-      await expect(setupLanguages('["Made up language"]', ok)).rejects.toThrow(
-        "Unknown setup language"
-      );
-      await expect(setupLanguages("[]", ok)).rejects.toThrow();
+      await expect(
+        setupLanguages('["Made up language"]', "local", ok)
+      ).rejects.toThrow("Unknown setup language");
+      await expect(setupLanguages("[]", "local", ok)).rejects.toThrow();
     });
   });
 });

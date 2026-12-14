@@ -307,7 +307,7 @@ func languageFailureHasBothExits() async throws {
     replay.languageResult = .success(.local)
     await setup.retryLanguages()
     #expect(setup.languageMode == .local && setup.languageWhy == nil && setup.langsAnswer == "Continue")
-    let command = ["setup-languages", try HelperRead.json(setup.langs.sorted())].joined(separator: " ")
+    let command = ["setup-languages", try HelperRead.json(setup.langs.sorted()), "local"].joined(separator: " ")
     replay.replies[command] = (1, "", "Could not save")
     await setup.submitLangs()
     #expect(setup.step == .langs && setup.languageReadFailure == nil && setup.languageWhy != nil)
@@ -544,7 +544,7 @@ internal func refusedSourcesWriteIsShownAndHolds() async throws {
     setup.jump(to: .langs)
     await setup.retryLanguages()
     await setup.submitLangs()
-    #expect(replay.ran.contains { $0.first == "setup-languages" })
+    #expect(replay.ran.contains { $0.first == "setup-languages" && $0.last == "local" })
     #expect(setup.step == .langs && setup.languageWhy?.contains("Could not save") == true)
 }
 

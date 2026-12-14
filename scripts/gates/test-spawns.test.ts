@@ -14,7 +14,6 @@ const HOW_TO =
 const CAPS: Record<string, number> = {
   "apps/server/src/agent-service/agent-service.test.ts": 1,
   "apps/server/src/agent-service/main-session/main-session-design.test.ts": 3,
-  "apps/server/src/agent-service/moves/continue-on-mac.test.ts": 4,
   "apps/server/src/agent-service/runtimes/codex/codex-sessions.test.ts": 1,
   "apps/server/src/agent-service/runtimes/pi/pi-extension.test.ts": 2,
   "apps/server/src/agent-service/runtimes/pi/pi-runtime-constraints.test.ts": 1,

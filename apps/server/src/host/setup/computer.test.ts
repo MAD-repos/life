@@ -53,7 +53,7 @@ test("a Mac's `life computer` answer, as Life.app decodes it (its LifeAppWireTes
         machine_name: "MacBook Air",
         physical_memory: "16 GB",
       },
-      "15.1\n",
+      true,
       "212 GB"
     )
   );

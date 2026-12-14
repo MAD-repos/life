@@ -40,8 +40,12 @@ D01 and D02 passed independent recheck at 7a60afd2b44a07a3b50ff2de7ef6882e65f3cd
 
 Implementation and the branch check passed, including the phone build, Mac tests, packet containment and consent changes. Existing benchmark output replayed offline with matching text, timestamps and speakers. The synthetic Ogg cut decoded locally. Live MAI Ogg acceptance is unverified. No external transcription, account change or installation.
 
-The tracked tree has no old provider API destinations or matching paths. A case-insensitive scan found the vendor in 37 files, the former model in 73 and either in 93. Some references remain in historical billing, compatibility checks, tests, schema comments and dated records. Literal removal is incomplete. Preserve attribution and history.
+The tracked tree has no old provider API destinations. Three historical SQL migration filenames retain the former model name between underscores. A case-insensitive scan found the vendor in 37 files, the former model in 73 and either in 93. Some references remain in historical billing, compatibility checks, tests, schema comments and dated records. Literal removal is incomplete. Preserve attribution and history.
 
 The combined check also exposed an intermittent replay test. Its grade-cache case now uses a saved answer, and the existing proxy tests exercise record and replay separately. The worker test waits on an open pipe without a fixed delay.
 
 Review follow-up. A capable Mac needs the local speech helper even when speaker recognition is disabled. Keep the helper running and turn off the speaker sampler separately. Tests exercise local and hybrid jobs with recognition off. The security inventory now identifies the sign-in key and environment fallback, and connector help explains how untimed notes reuse saved text. Recheck the new head before landing.
+
+Setup now passes the displayed mode and rejects a mismatch before any writes. The Mac preview and save share one capability check. At adjacent turn boundaries the incoming speaker owns the first word, preserving spacing within that turn.
+
+The branch gate also caught the session holder test timing out while polling a fake process. All nine cases now run with synthetic process listings and signals, including the reused process ID safeguard. No runtime change.

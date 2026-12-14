@@ -32,6 +32,7 @@ export function parseSetupLanguages(text: string): string[] {
  */
 export async function setupLanguages(
   text: string,
+  displayedMode: string,
   startVoice: () => Promise<number>,
   opts: { capable?: boolean; windows?: boolean } = {}
 ) {
@@ -39,6 +40,11 @@ export async function setupLanguages(
   const capable = opts.capable ?? hostPlatform.isCapableHere();
   const windows = opts.windows ?? hostPlatform.windows;
   const mode = setupLanguageModeOf(names, capable);
+  if (mode !== displayedMode) {
+    throw new Error(
+      "Transcription settings changed. Review your languages and try again."
+    );
+  }
   if (mode !== "local" && !readOpenRouterKey()) {
     throw new Error("Connect OpenRouter first to use cloud transcription.");
   }

@@ -30,10 +30,12 @@ const seconds = (turns: HeardTurn[]) =>
 const isInside = (turn: Span, at: number) => at >= turn.start && at < turn.end;
 // The turn a word at `at` belongs to: the one holding it, else the nearest.
 const turnAt = <T extends Span>(turns: T[], at: number) => {
+  const containing = turns.find((t) => isInside(t, at));
+  if (containing !== undefined) {
+    return containing;
+  }
   const distance = (t: T) =>
-    isInside(t, at)
-      ? 0
-      : Math.min(Math.abs(t.start - at), Math.abs(t.end - at));
+    Math.min(Math.abs(t.start - at), Math.abs(t.end - at));
   return turns.reduce<T | undefined>(
     (best, t) => (!best || distance(t) < distance(best) ? t : best),
     undefined

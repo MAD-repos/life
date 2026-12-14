@@ -1,5 +1,6 @@
-import { expect, test as it } from "bun:test";
+import { describe, expect, test as it } from "bun:test";
 import type { Word } from "@voice/db/schema";
+import { cutOggOpus, pendantOggOpus } from "../cut/index";
 import { parseTranscript, textOf } from "./mai";
 import { maiRanges, routeIn, transcriptOf, uncut } from "./route-turns";
 import type { Heard } from "./speech-service";
@@ -82,6 +83,40 @@ const maiWord = (start: number, text: string, spacing = ""): Word => ({
   speakerId: "speaker_0",
   start,
   text,
+});
+
+describe("adjacent speakers", (): void => {
+  const boundary = 3.2;
+  const duration = 6.4;
+  const packetCount = 320;
+  const durationMs = 6400;
+  const secondWord = 0.4;
+  const opusFrame = 8;
+  it("mai-speaker-boundary: the first word of the next turn keeps its speaker and spacing", (): void => {
+    const ja = turn(boundary, duration, "B", "ja");
+    const block = heard([turn(0, boundary, "A", "en"), ja], [word(1, "Hello")]);
+    const packets = Array.from(
+      { length: packetCount },
+      () => new Uint8Array([opusFrame, 0])
+    );
+    const cut = cutOggOpus(
+      pendantOggOpus(packets, durationMs),
+      maiRanges([ja])
+    );
+    const words = uncut(
+      [maiWord(0, "東京"), maiWord(secondWord, "です")],
+      cut?.spans ?? []
+    );
+    const { transcript } = parseTranscript(
+      transcriptOf(block, [ja], { languageCode: "jpn", words })
+    );
+    expect(transcript.words.map((w) => w.speakerId)).toStrictEqual([
+      "speaker_0",
+      "speaker_1",
+      "speaker_1",
+    ]);
+    expect(textOf(transcript.words)).toBe("Hello 東京です");
+  });
 });
 
 it("MAI's words come back to the block's seconds by the span they fall in", () => {

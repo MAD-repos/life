@@ -402,6 +402,7 @@ async function startVoice() {
   const saved = await command([
     "setup-languages",
     JSON.stringify(Object.keys(S.langs).filter((name) => S.langs[name])),
+    "mai",
   ]);
   if (saved.code !== 0) {
     S.saveWhy = saved.error || "Life could not save that.";

@@ -158,7 +158,7 @@ export function isSetupCommand(args: readonly string[]): boolean {
   ) {
     return true;
   }
-  if (command === "setup-languages" && rest.length === 1) {
+  if (command === "setup-languages" && rest.length === 2 && rest[1] === "mai") {
     try {
       parseSetupLanguages(rest[0] ?? "");
       return true;
