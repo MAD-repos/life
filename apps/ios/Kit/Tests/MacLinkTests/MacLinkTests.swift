@@ -565,4 +565,43 @@ private actor FirstDialFails {
     #expect(sharedSaves == 1 && lockReleased)
     #expect(readerAResult?.count == expectedLength)
     #expect(readerAResult == readerBResult)
+
+    // Locked reread returning nil (transient Keychain error) never overwrites the winner.
+    var rereadCalls: Int = 0
+    var transientSaves: Int = 0
+    let transientResult: Data? = MacLinkSecret.read(
+        readRaw: { _ in
+            rereadCalls += 1
+            return rereadCalls == 1 ? "corrupt-value" : nil
+        },
+        add: { _, _ in false },
+        save: { _, _ in
+            transientSaves += 1
+            return true
+        },
+        acquireRecoveryLock: noOpLock
+    )
+    #expect(transientResult == nil && transientSaves == 0)
+}
+
+/// Configured App Group returning nil fails recovery safely instead of falling back to process-local temp dir.
+@Test internal func macLinkSecretRequiresConfiguredAppGroupContainer() {
+    let tempDir: URL = .init(fileURLWithPath: "/tmp/life-test-temp")
+    let groupDir: URL = .init(fileURLWithPath: "/tmp/life-test-group")
+    let unresolved: URL? = MacLinkSecret.recoveryLockDirectory(
+        appGroup: "group.com.example.life",
+        containerURL: { _ in nil },
+        temporaryDirectory: tempDir
+    )
+    let resolved: URL? = MacLinkSecret.recoveryLockDirectory(
+        appGroup: "group.com.example.life",
+        containerURL: { _ in groupDir },
+        temporaryDirectory: tempDir
+    )
+    let unbundled: URL? = MacLinkSecret.recoveryLockDirectory(
+        appGroup: nil,
+        containerURL: { _ in nil },
+        temporaryDirectory: tempDir
+    )
+    #expect(unresolved == nil && resolved == groupDir && unbundled == tempDir)
 }

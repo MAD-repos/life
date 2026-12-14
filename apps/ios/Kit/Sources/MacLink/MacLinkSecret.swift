@@ -45,7 +45,8 @@ public enum MacLinkSecret {
             if let valid: Data = decodeValid(text) { return valid }
             guard let release: () -> Void = acquireRecoveryLock() else { return nil }
             defer { release() }
-            if let current: String = readRaw(account), let valid: Data = decodeValid(current) { return valid }
+            guard let current: String = readRaw(account) else { return nil }
+            if let valid: Data = decodeValid(current) { return valid }
             let replacement: Data = randomSecret()
             return save(replacement.base64EncodedString(), account) ? replacement : nil
         }
@@ -54,12 +55,30 @@ public enum MacLinkSecret {
         return add(made.base64EncodedString(), account) ? made : readRaw(account).flatMap(decodeValid)
     }
 
+    /// Resolves the shared lock directory: a configured App Group must resolve (never falling back to a process-local
+    /// temp directory, which would let app and extension take separate locks); unbundled test runs without `LifeAppGroup`
+    /// use `temporaryDirectory`.
+    internal static func recoveryLockDirectory(
+        appGroup: String?,
+        containerURL: (String) -> URL?,
+        temporaryDirectory: URL
+    ) -> URL? {
+        if let appGroup, !appGroup.isEmpty {
+            return containerURL(appGroup)
+        }
+        return temporaryDirectory
+    }
+
     private static func acquireCrossProcessRecoveryLock() -> (() -> Void)? {
         let files: FileManager = .init()
-        let dir: URL =
-            (Bundle.main.object(forInfoDictionaryKey: "LifeAppGroup") as? String)
-            .flatMap { files.containerURL(forSecurityApplicationGroupIdentifier: $0) }
-            ?? files.temporaryDirectory
+        let appGroup: String? = Bundle.main.object(forInfoDictionaryKey: "LifeAppGroup") as? String
+        guard
+            let dir: URL = recoveryLockDirectory(
+                appGroup: appGroup,
+                containerURL: { files.containerURL(forSecurityApplicationGroupIdentifier: $0) },
+                temporaryDirectory: files.temporaryDirectory
+            )
+        else { return nil }
         let path: String = dir.appendingPathComponent("mac-link-secret.lock").path
         let descriptor: Int32 = open(path, O_CREAT | O_RDWR, lockFileMode)
         guard descriptor >= 0 else { return nil }
