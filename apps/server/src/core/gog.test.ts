@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { gogCall, gogJson, googleAccountsOf } from "./gog";
+import { exec } from "./proc";
 import { SECRETS, writeSecret } from "./secret";
 
 const VAR = "GOG_KEYRING_PASSWORD";
@@ -200,6 +201,10 @@ describe("gog-killed-empty-output", () => {
     ).rejects.toThrow("gog didn't answer");
     await expect(
       gogJson("auth", undefined, ["list"], run({ code: EXIT_TWO }))
+    ).rejects.toThrow("gog exited with code 2");
+    // Real `exec` returns `killed: null` on normal non-zero exit; keep the exit code fallback.
+    await expect(
+      gogJson("auth", undefined, ["list"], () => exec(["sh", "-c", "exit 2"]))
     ).rejects.toThrow("gog exited with code 2");
   });
 });

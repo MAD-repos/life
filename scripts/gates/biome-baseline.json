@@ -88,7 +88,7 @@
   "lint/complexity/noImportantStyles": 4,
   "lint/complexity/useArraySome": 1,
   "lint/complexity/useMathMinMax": 26,
-  "lint/complexity/useMaxParams": 299,
+  "lint/complexity/useMaxParams": 298,
   "lint/complexity/useRegexpTest": 1,
   "lint/complexity/useWhile": 24,
   "lint/correctness/noComponentHookFactories": 1,

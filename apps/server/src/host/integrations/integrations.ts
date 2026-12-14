@@ -60,6 +60,7 @@ import type {
   MetRequirement,
 } from "./integration-health";
 import {
+  googleMissingOf,
   integrationHealthOf,
   PHONE_SILENT_MS,
   quietestAt,
@@ -377,23 +378,6 @@ const GOOGLE_TERMS: IntegrationTerms = {
     answer: "Ana sent the quote on Friday and asked for an answer by Tuesday.",
     ask: "What did Ana send me by mail this week?",
   },
-};
-
-/** Why the Google integration needs attention: revoked accounts, ungranted scopes, or an inconclusive probe. */
-export const googleMissingOf = (
-  google: readonly { address: string; valid: boolean }[],
-  short: IntegrationReads["accountsShortOfGrant"]
-): string | undefined => {
-  const revoked = google.filter((a) => !a.valid).map((a) => a.address);
-  const shortList = Array.isArray(short) ? short : [];
-  if (revoked.length > 0 || shortList.length > 0) {
-    const all = [...new Set([...revoked, ...shortList])];
-    const suffix = shortList.length > 0 ? " and tick every box." : ".";
-    return `Sign in with Google again for ${all.join(", ")}${suffix}`;
-  }
-  return Array.isArray(short)
-    ? undefined
-    : "Could not check Google permissions. Life will try again.";
 };
 
 /** Whether anything of Life's reads Google: the Gmail source, his appointments calendar, a Google past calendar or a Google to-do list. */

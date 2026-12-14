@@ -7,12 +7,11 @@ import { NETWORKS } from "../../sources/shared/networks";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import type { IntegrationTerms } from "../../wire/integration";
 import type { HoldingSource } from "../night/backfill";
-import { integrationHealthOf } from "./integration-health";
+import { googleMissingOf, integrationHealthOf } from "./integration-health";
 import type { IntegrationReads } from "./integrations";
 import {
   aiFactsOf,
   backfillLineOf,
-  googleMissingOf,
   holdsLineOf,
   howFarBackOf,
   integrationFactsOf,
