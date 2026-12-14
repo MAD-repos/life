@@ -9,6 +9,8 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     timeout-minutes: 35
+    env:
+      PINNED_CLI: node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -23,9 +25,7 @@ jobs:
           bun install --frozen-lockfile --ignore-scripts
       - name: Inspect Windows publisher and timestamp
         run: |
-          $relative = bun -e 'import { CODEX } from "./apps/server/src/core/platform"; console.log(CODEX)'
-          if ($LASTEXITCODE -ne 0) { throw 'Cannot locate Codex' }
-          $signature = Get-AuthenticodeSignature -LiteralPath (Join-Path $PWD $relative)
+          $signature = Get-AuthenticodeSignature -LiteralPath (Join-Path $PWD $env:PINNED_CLI)
           $signature | Format-List Status, StatusMessage
           $signature.SignerCertificate | Format-List Subject, NotBefore, NotAfter
           $signature.TimeStamperCertificate | Format-List Subject
@@ -35,10 +35,9 @@ jobs:
         run: |
           bun -e '
             import { resolve } from "node:path";
-            import { CODEX } from "./apps/server/src/core/platform";
             import { stageAndVerifyCodexBinary } from "./apps/server/src/models/providers/codex-trust";
             import { probeCodexBinary } from "./apps/server/src/models/providers/codex-verify";
-            const staged = await stageAndVerifyCodexBinary(resolve(CODEX), {
+            const staged = await stageAndVerifyCodexBinary(resolve(process.env.PINNED_CLI), {
               stagingRoot: resolve(process.env.LOCALAPPDATA, "life-codex")
             });
             if (!staged.ok) throw new Error(staged.rejection.detail);
@@ -86,56 +85,18 @@ jobs:
           $install = Start-Process -FilePath $setup[0].FullName -ArgumentList '--silent' -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "Setup failed ($($install.ExitCode))" }
           $current = Join-Path $env:LOCALAPPDATA 'LifeApp/current'
-          $relative = bun -e 'import { CODEX } from "./apps/server/src/core/platform"; console.log(CODEX)'
-          if ($LASTEXITCODE -ne 0) { throw 'Cannot locate packaged Codex' }
-          foreach ($file in @('life.exe', "resources/$relative")) {
-            $built = Get-FileHash -LiteralPath (Join-Path 'dist/windows/app' $file)
-            $installed = Get-FileHash -LiteralPath (Join-Path $current $file)
-            if ($installed.Hash -ne $built.Hash) { throw "Installed file differs: $file" }
-            Write-Host "Verified $file"
-          }
-      - name: Install a separate candidate without the Codex resource
-        if: "!cancelled() && steps.package.outcome == 'success'"
-        timeout-minutes: 6
-        run: |
-          $root = Join-Path $env:RUNNER_TEMP 'candidate'
-          $current = Join-Path $env:LOCALAPPDATA 'LifeProof/current'
-          if ((Test-Path $root) -or (Test-Path (Split-Path $current))) { throw 'Dirty candidate' }
-          New-Item -ItemType Directory $root | Out-Null
-          Copy-Item dist/windows/app (Join-Path $root 'app') -Recurse
-          $relative = bun -e 'import { CODEX } from "./apps/server/src/core/platform"; console.log(CODEX)'
-          if ($LASTEXITCODE -ne 0 -or !$relative) { throw 'Cannot locate candidate Codex' }
-          Remove-Item -LiteralPath (Join-Path $root "app/resources/$relative") -ErrorAction Stop
-          $argsJson = bun -e '
-            import { vpkArgs } from "./scripts/packaging/windows";
-            import { resolve } from "node:path";
-            const root = resolve(process.env.RUNNER_TEMP,"candidate");
-            const args = vpkArgs({icon:resolve("apps/server/src/host/windows/tray.ico"), outDir:resolve(root,"out"),
-              packDir:resolve(root,"app"), platform:process.platform,version:"1.0.0"});
-            if (args[args.indexOf("--packId")+1] !== "LifeApp") throw new Error("Unknown package");
-            args[args.indexOf("--packId")+1] = "LifeProof";
-            console.log(JSON.stringify(args));
-          '
-          if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare candidate' }
-          $packArgs = $argsJson | ConvertFrom-Json
-          vpk @packArgs
-          if ($LASTEXITCODE -ne 0) { throw 'Candidate packaging failed' }
-          $setup = @(Get-ChildItem (Join-Path $root 'out') -File -Filter '*Setup.exe')
-          if ($setup.Count -ne 1) { throw 'Expected one candidate installer' }
-          $install = Start-Process -FilePath $setup[0].FullName -ArgumentList '--silent' -Wait -PassThru
-          if ($install.ExitCode -ne 0) { throw 'Candidate install failed' }
           $built = Get-FileHash -LiteralPath 'dist/windows/app/life.exe'
-          if ((Get-FileHash -LiteralPath (Join-Path $current 'life.exe')).Hash -ne $built.Hash) { throw 'Wrong candidate' }
-          foreach ($dir in @((Join-Path $root 'app'), $current)) {
+          if ((Get-FileHash -LiteralPath (Join-Path $current 'life.exe')).Hash -ne $built.Hash) { throw 'Wrong Life executable' }
+          foreach ($dir in @('dist/windows/app', $current)) {
             if (Get-ChildItem $dir -Recurse -Force -File -Filter 'codex.exe') { throw 'Found bundled Codex' }
           }
-          Write-Host 'Verified separate installer layout without Codex'
+          Write-Host 'Verified installed Life without Codex'
       - name: Exercise installed Life with a private Codex and no credentials
         if: "!cancelled() && steps.package.outcome == 'success'"
         timeout-minutes: 10
         run: |
           $ErrorActionPreference = 'Stop'
-          $app = Join-Path $env:LOCALAPPDATA 'LifeProof/current/life.exe'
+          $app = Join-Path $env:LOCALAPPDATA 'LifeApp/current/life.exe'
           $env:LIFE_MACHINE_DIR = Join-Path $env:LOCALAPPDATA 'proof-machine'
           $env:LIFE_OWNER_DATA_DIR = Join-Path $env:RUNNER_TEMP 'proof-data'
           $env:LIFE_STATE_DIR = Join-Path $env:RUNNER_TEMP 'proof-state'

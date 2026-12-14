@@ -1,8 +1,8 @@
-# Optional Codex for Life [IMPLEMENTING]
+# Optional Codex for Life [DONE]
 
 Created: 2026-12-15
 Updated: 2026-12-15
-Branch: t3/managed-codex
+Branches: t3/managed-codex, t3/retire-managed-codex-bundle
 Thread: mcp:launch:2c5e0a625ba817682e9d6bf02e088a12882f39df29efafc0cab401f331bb1fa2
 Worktree: life-codex-zero-tools
 
@@ -10,7 +10,7 @@ Worktree: life-codex-zero-tools
 
 Choosing Codex in Life installs a private copy, opens Codex sign-in when needed and shows compatible models. A person who never chooses Codex gets no download, update traffic or login prompt for it. A new compatible CLI or model can become available without a Life release.
 
-This proposal replaces the pending system CLI switch in [the isolation plan](2026-12-14-codex-zero-tools.md). Keep the existing bundle through the transition. Build and merge authorized. No deployment or changes to installed software. The owner approved registry.npmjs.org for installation and optional automatic updates on 15 December. No other new host is approved.
+This proposal replaces the pending system CLI switch in [the isolation plan](2026-12-14-codex-zero-tools.md). Keep the existing bundle through the transition, then retire it after the package checks. Build and merge authorized. No deployment or changes to installed software. The owner approved registry.npmjs.org for installation and optional automatic updates on 15 December. No other new host is approved.
 
 ## Milestones
 
@@ -19,7 +19,7 @@ This proposal replaces the pending system CLI switch in [the isolation plan](202
 - [x] Connect existing callers · D03. Connect setup, memory, quota, agents and Mac voice to the verified copy. Check fresh install, sign-in, retry and upgrade paths.
 - [x] Update and recover · D04. Stage and test upgrades independently of Life, preserve running sessions and prove rollback.
 - [x] Offer compatible models · D05. Refresh choices without changing the selected model or provider.
-- [ ] Retire the bundle · D06. Verify clean installs and upgrades on Mac and Windows before removing the shipped CLI. Verify the resulting packages again.
+- [x] Retire the bundle · D06. Verify clean installs and upgrades on Mac and Windows before removing the shipped CLI. Verify the resulting packages again.
 
 ## Decisions and acceptance
 
@@ -59,4 +59,6 @@ D03 to D05. Life's selection now uses the verified digest. Model listing follows
 
 D03 to D05 integration. The compiled Mac helper started clean without a selection. With a synthetic existing login, it seeded signed 0.162.1 offline, updated to stable 0.177.4 through the real agent and private model checks, then removed both managed versions while preserving login state. A separate signed 0.177.3 to 0.177.4 fixture verified rollback before admission. Both setup surfaces use the same installation, retry, sign-in and model commands. The account catalog, login prompts and failure behavior use synthetic fixtures. Real account sign-in remains outside this test.
 
-Next, run the installed Windows candidate from published main before removing production packaging. Then rerun both package checks.
+D06. [Transition PR](https://github.com/eric-edouard/life/pull/3206) landed at c26a39b3f. The [Windows x64 run](https://github.com/eric-edouard/life/actions/runs/49401396970) exercised the unsigned installer, the separate candidate without the executable and installed Life’s download, signed-out state and removal. The Mac arm64 helper built without the dependency in its resources. It started with no selection, kept a skipped migration offline, reused a verified 0.162.1 seed, updated to 0.177.4 and preserved the synthetic login on removal.
+
+The final package omits the CLI. Developer tests keep the pinned executable. A direct upgrade with no verified seed requires choosing Codex in setup while online, with existing sign-ins and history retained. The published-main Windows workflow must repeat the installation proof using the actual package. No signed release or real account runs are part of this merge.

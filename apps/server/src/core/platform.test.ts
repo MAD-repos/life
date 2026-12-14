@@ -2,11 +2,12 @@ import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, posix, win32 } from "node:path";
+import { CODEX } from "../test-data/codex-fixture";
 import { pathInside } from "./path-inside";
 import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "./paths";
-import { APP_FOLDERS, CODEX, isOwnLife, systemZone } from "./platform";
+import { APP_FOLDERS, isOwnLife, systemZone } from "./platform";
 
-test("this system's pinned codex is installed where Life runs it", () => {
+test("the pinned Codex test fixture is present for this system", () => {
   expect(existsSync(join(LIFE_CODE_DIR, CODEX))).toBe(true);
 });
 

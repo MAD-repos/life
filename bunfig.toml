@@ -1,4 +1,4 @@
-# One flat node_modules at the root: the helper and Life run the pinned Codex from node_modules/@openai/codex-<os>-<arch>
-# (apps/server/src/core/platform.ts, CODEX), which only a hoisted install puts there.
+# One flat node_modules at the root: the isolation tests run the pinned Codex fixture from node_modules/@openai/codex-<os>-<arch>
+# (apps/server/src/test-data/codex-fixture.ts, CODEX), which only a hoisted install puts there.
 [install]
 linker = "hoisted"

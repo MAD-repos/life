@@ -104,27 +104,6 @@ for (const clockSet of ["LIFE_NOW", "LIFE_REPLAY_CLOCK"]) {
 }
 
 /**
- * The pinned codex's native binary for `platform` and `arch`, under Life's files (`node_modules`, or the app's helper):
- * `scripts/packaging/windows.ts` builds the Windows package on the Mac, so it asks for that system's.
- */
-export function codexPath(
-  platform: NodeJS.Platform = process.platform,
-  arch: string = process.arch
-) {
-  const name = arch === "arm64" ? "aarch64" : "x86_64";
-  const systems: Partial<Record<NodeJS.Platform, string>> = {
-    linux: "unknown-linux-musl",
-    win32: "pc-windows-msvc",
-  };
-  const system = systems[platform] ?? "apple-darwin";
-  const exe = platform === "win32" ? "codex.exe" : "codex";
-  const pkg = `codex-${platform}-${arch}`;
-  return `node_modules/@openai/${pkg}/vendor/${name}-${system}/bin/${exe}`;
-}
-/** The pinned codex's native binary for this system. */
-export const CODEX = codexPath();
-
-/**
  * The packaged restic binary under the app's helpers folder (`Contents/Helpers/restic` on macOS,
  * `tools/bin/restic.exe` beside `life.exe` on Windows): shared by packaging and `host/processes/voice.ts`.
  */

@@ -5,7 +5,8 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import { isThere, readJson, writeJson } from "../../../core/files";
-import { CODEX, isMac, WINDOWS } from "../../../core/platform";
+import { isMac, WINDOWS } from "../../../core/platform";
+import { CODEX } from "../../../test-data/codex-fixture";
 import { runtimeFakeShell } from "../../test-support/runtime-fakes";
 import type { CodexServer, ThreadEar } from "./codex-server";
 

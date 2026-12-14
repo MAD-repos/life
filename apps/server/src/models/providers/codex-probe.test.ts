@@ -3,7 +3,8 @@ import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LIFE_CODE_DIR } from "../../core/paths";
-import { CODEX, isMac } from "../../core/platform";
+import { isMac } from "../../core/platform";
+import { CODEX } from "../../test-data/codex-fixture";
 import {
   resolveTrustedCodexBinary,
   stageAndVerifyCodexBinary,

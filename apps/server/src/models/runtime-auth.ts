@@ -28,7 +28,6 @@ export {
   registerCodexCheck,
   removeManagedCodex,
   resolveManagedCodex,
-  seedExistingCodex,
   updateManagedCodex,
 } from "./providers/codex-component";
 export {
