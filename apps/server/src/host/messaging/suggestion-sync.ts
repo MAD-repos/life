@@ -32,7 +32,10 @@ import { readPeople } from "../../memory/people/read-people";
 import { chatRefOf, parseRef } from "../../memory/refs/refs";
 import { idPartsOfSource } from "../../memory/units/sources";
 import type { ChatNotify } from "../../records/chat-mark";
-import { notifyPhone } from "../../sources/voice-server/voice-server-push";
+import {
+  notifyPhone,
+  notifyRemovals,
+} from "../../sources/voice-server/voice-server-push";
 import type { MatterWake } from "../matters/matter-waits";
 import { isWatchedByMatter, MATTER_WOKE } from "../matters/matter-waits";
 import { ownerMomentNow } from "../owner-requests/owner-state";
@@ -100,12 +103,7 @@ const dropPushesIn = async (
       })
     )
   );
-  if (removed.length > 0) {
-    await deps.push({
-      kind: "requestsForOwner.removed",
-      removed: removed.slice(0, 100),
-    });
-  }
+  await notifyRemovals(removed, deps.push);
 };
 
 /** Chat refs among `chats` currently held by an active card. */

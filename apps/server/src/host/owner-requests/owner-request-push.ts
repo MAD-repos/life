@@ -28,7 +28,10 @@ import { isLocked } from "../../memory/store/memory-lock";
 import { CORRECTIONS, MEMORY } from "../../memory/store/memory-paths";
 import { dayNow } from "../../memory/time/zone-store";
 import type { ChatNotify } from "../../records/chat-mark";
-import { notifyPhone } from "../../sources/voice-server/voice-server-push";
+import {
+  notifyPhone,
+  notifyRemovals,
+} from "../../sources/voice-server/voice-server-push";
 import { WATCH } from "../../sources/voice-server/voice-store";
 import { personOfChat } from "../messaging/chat-list";
 import {
@@ -51,9 +54,6 @@ import { readInboxRequestsForOwner } from "./inbox";
 export const SEEN = join(WATCH, "seen-requests-for-owner.json");
 /** A card not open for this many days is forgotten, so one that returns is new again. */
 const FORGET_DAYS = 30;
-
-/** The most `pushId`s one removal push carries: Apple's 4 KB payload. */
-const REMOVED_MAX = 100;
 
 interface Seen {
   /** The `pushId`s open at the last whole look (`whole`): one gone since is removed from his phone. */
@@ -176,13 +176,7 @@ async function pushNew(
   const removed = whole
     ? (before.open ?? []).filter((id) => !looked?.includes(id))
     : [];
-  // ponytail: past REMOVED_MAX at once, the phone's next whole read of the inbox removes the rest.
-  if (removed.length > 0) {
-    await notifyPhone({
-      kind: "requestsForOwner.removed",
-      removed: removed.slice(0, REMOVED_MAX),
-    });
-  }
+  await notifyRemovals(removed, notifyPhone);
   const fresh = open.filter(
     (c) =>
       c.group === "agent question" &&

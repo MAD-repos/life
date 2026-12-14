@@ -1,3 +1,4 @@
+import LifeActions
 @testable import LifeMessaging
 @testable import LifeReadState
 @testable import LifeWire
@@ -6,10 +7,7 @@ import Synchronization
 import Testing
 import Wire
 
-// Synthetic regression tests for unified agent reply drafts in Messaging (M3):
-// shared cardVersion answers (Send, Skip, special options, Later without cardVersion),
-// ChatDraftState separation between Send / non-sending / hand-edit / ambiguous failure,
-// double-tap fencing, page convergence, copy-only hand edits, and rollout suggestion gating.
+// One agent request across Home and Messaging, including copy-only and legacy drafts.
 
 private let kBen: ChatRef = .init(source: "whatsapp", key: "33600000001@s.whatsapp.net")
 private let kBenPage: ChatPageTarget = .chat(kBen)
@@ -101,13 +99,10 @@ private func optionsDraft() throws -> ChatPage.Draft {
           "cardVersion": "fedcba9876543210",
           "by": "agent",
           "bubbles": ["Copy this"],
-          "onMessage": null,
-          "translations": null,
-          "notSent": null,
-          "remainderOf": null,
+          "onMessage": null, "translations": null,
+          "notSent": null, "remainderOf": null,
           "options": [{"id": "skip", "label": "Skip", "outgoing": null}],
-          "matter": null,
-          "reaction": null
+          "matter": null, "reaction": null
         }
         """#)
     #expect(copyOnly.sendOption == nil)
@@ -120,13 +115,10 @@ private func optionsDraft() throws -> ChatPage.Draft {
           "cardVersion": "fedcba9876543210",
           "by": "agent",
           "bubbles": ["Hello"],
-          "onMessage": null,
-          "translations": null,
-          "notSent": null,
-          "remainderOf": null,
+          "onMessage": null, "translations": null,
+          "notSent": null, "remainderOf": null,
           "options": null,
-          "matter": null,
-          "reaction": null
+          "matter": null, "reaction": null
         }
         """#)
     #expect(legacy.sendOption == nil)
@@ -141,16 +133,13 @@ private func actionDraft() throws -> ChatPage.Draft {
           "cardVersion": "0123456789abcdef",
           "by": "agent",
           "bubbles": ["On my way"],
-          "onMessage": null,
-          "translations": null,
-          "notSent": null,
-          "remainderOf": null,
+          "onMessage": null, "translations": null,
+          "notSent": null, "remainderOf": null,
           "options": [
             {"id": "send", "label": "Send", "outgoing": true},
             {"id": "skip", "label": "Skip", "outgoing": null}
           ],
-          "matter": null,
-          "reaction": null
+          "matter": null, "reaction": null
         }
         """#)
 }
@@ -385,4 +374,23 @@ private func actionDraft() throws -> ChatPage.Draft {
 
     isOut.withLock { $0 = true }
     #expect(await store.answerSend(.editOnly(submission), in: kBenPage) == .outOfReach)
+}
+
+@Test(arguments: [
+    #"{"ref":"dec_1","kind":"agent question","changed":{"answer":"later","until":"2026-12-18"}}"#,
+    #"{"ref":"dec_1","kind":"agent question","changed":{"answer":"later"}}"#,
+    #"{"ref":"dec_1","kind":"later","changed":{"answer":"later","state":"open"}}"#,
+    #"{"ref":"dec_1","kind":"agent question","changed":{"state":"open"}}"#,
+])
+internal func reopenedDraftAfterLaterOrUndo(_ json: String) throws {
+    let result: AnswerResult = try JSONDecoder.wire.decode(AnswerResult.self, from: Data(json.utf8))
+    var book: ActionBook<String> = .init()
+    let began: Bool = book.begin(result.ref)
+    let applied: Bool = book.apply(.succeeded(.answered(result)), to: result.ref, begunIn: 0)
+    #expect(began && applied)
+    let restored: ChatPage.Draft = try actionDraft()
+    let retained: ActionState<ActionProof> = try #require(book[restored.requestForOwner])
+    #expect(
+        ChatDraftState.of(
+            draft: restored, action: retained, running: nil, lastTappedOption: nil, networkName: "WhatsApp") == .open())
 }

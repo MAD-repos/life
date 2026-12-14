@@ -32,6 +32,9 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
 
     /// What changed, for a voice named: the clips and conversations that now carry the name.
     public struct Changed: Decodable, Sendable, Equatable {
+        /// Later can have no date. Undo returns the same request to the open state.
+        public let answer: String?
+        public let state: String?
         public let voices: Int?
         public let conversations: Int?
         /// The person a typed name was read as. Picked from the card, or no person: absent.

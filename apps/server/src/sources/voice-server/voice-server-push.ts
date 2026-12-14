@@ -59,3 +59,19 @@ export async function notifyPhone(push: Push) {
       return false;
     });
 }
+
+/** The relay limits a removal to 100 ids to fit Apple's payload. Send every batch in order. */
+const REMOVED_MAX = 100;
+export const notifyRemovals = async (
+  ids: readonly string[],
+  push: typeof notifyPhone
+): Promise<void> => {
+  await Array.fromAsync(
+    { length: Math.ceil(ids.length / REMOVED_MAX) },
+    (_, i) =>
+      push({
+        kind: "requestsForOwner.removed",
+        removed: ids.slice(i * REMOVED_MAX, (i + 1) * REMOVED_MAX),
+      })
+  );
+};

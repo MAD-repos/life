@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Push } from "@life/push-relay/push";
 import { MIN, SECOND } from "../../core/clock";
+import { writeJson } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
 import type { Deletions } from "../../memory/corrections/deletions";
 import { messageRefOf, NO_DELETIONS } from "../../memory/corrections/deletions";
@@ -34,9 +35,6 @@ import {
 import type { SuggestionSyncDeps } from "./suggestion-sync";
 import { startQuickSuggestions } from "./suggestion-sync";
 import { adaptMessageToChatLanguage } from "./translate-text";
-
-// Focused tests for agent-reply unification in host/messaging/: suppression across all chats,
-// rollback, delivery-gate visibility, cache invalidation, and active-request suppression.
 
 const NOW: Date = new Date("2026-12-09T12:00:00.000Z");
 const DIGEST_LENGTH = 64;
@@ -437,6 +435,19 @@ const arriveAndFire = async (
   await s.fire(ms);
 };
 
+const REMOVAL_LIMIT = 100;
+const seedExtraPushes = (path: string): string[] => {
+  const existing = readSuggestionPushes(path);
+  const ids = Array.from({ length: REMOVAL_LIMIT }, (_, i) =>
+    suggestionPushIdOf(REF, messageRefOf("whatsapp", `extra-${i}`))
+  );
+  writeJson(path, {
+    ...existing,
+    ...Object.fromEntries(ids.map((id) => [id, existing[PUSH_M2]])),
+  });
+  return ids;
+};
+
 describe("agent-replies sync push suppression", () => {
   it("drops held pushes during a bad moment when agent replies turn on", async () => {
     await withDir("agent-replies-held-", async (dir: string): Promise<void> => {
@@ -461,32 +472,36 @@ describe("agent-replies sync push suppression", () => {
     });
   });
 
-  it("retracts an already-shown suggestion push when agent replies turn on", async () => {
-    await withDir(
-      "agent-replies-retract-",
-      async (dir: string): Promise<void> => {
-        let isOn = false;
-        using flag = spyOn(
-          await import("../../core/settings"),
-          "isAgentRepliesOn"
-        ).mockImplementation((): boolean => isOn);
-        const s = makeSyncHarness(dir);
-        const q = startQuickSuggestions(s.d);
-        await arriveAndFire(s, q, ARRIVAL_DELAY_MS);
-        isOn = true;
-        await s.fire(HELD_LOOK_MS);
-        q.stop();
-        expect([
-          s.pushed.slice(1),
-          readSuggestionPushes(s.d.pushes),
-          Boolean(flag),
-        ]).toStrictEqual([
-          [{ kind: "requestsForOwner.removed", removed: [PUSH_M2] }],
-          {},
-          true,
-        ]);
-      }
-    );
+  it("retracts every shown suggestion in relay-sized batches when agent replies turn on", async () => {
+    await withDir("retract-", async (dir: string): Promise<void> => {
+      let isOn = false;
+      using flag = spyOn(
+        await import("../../core/settings"),
+        "isAgentRepliesOn"
+      ).mockImplementation((): boolean => isOn);
+      const s = makeSyncHarness(dir);
+      const q = startQuickSuggestions(s.d);
+      await arriveAndFire(s, q, ARRIVAL_DELAY_MS);
+      const ids = seedExtraPushes(s.d.pushes);
+      isOn = true;
+      await s.fire(HELD_LOOK_MS);
+      q.stop();
+      expect([
+        s.pushed.slice(1),
+        readSuggestionPushes(s.d.pushes),
+        Boolean(flag),
+      ]).toStrictEqual([
+        [
+          {
+            kind: "requestsForOwner.removed",
+            removed: [PUSH_M2, ...ids.slice(0, -1)],
+          },
+          { kind: "requestsForOwner.removed", removed: ids.slice(-1) },
+        ],
+        {},
+        true,
+      ]);
+    });
   });
 });
 
