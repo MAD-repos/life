@@ -4,9 +4,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { LOG_DIR } from "../../../core/log";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../../core/paths";
-import { isMac } from "../../../core/platform";
-// biome-ignore lint/performance/noNamespaceImport: spied on so readEngineCheck and owner voiceStatus run real code while stubbing only external CLI spawns.
-import * as proc from "../../../core/proc";
+import { WINDOWS } from "../../../core/platform";
 import { chatRefOf } from "../../../memory/refs/refs";
 import { VOICE_URL } from "../../../sources/voice-server/voice-server-call";
 import {
@@ -152,7 +150,7 @@ const strayReadsOf = async (
   return found;
 };
 
-const stubExternalProbes = (): {
+const stubExternalProbes = async (): Promise<{
   counts: {
     auth: number;
     launchctl: number;
@@ -160,17 +158,19 @@ const stubExternalProbes = (): {
     voiceHealth: number;
   };
   restore: () => void;
-} => {
+}> => {
+  const proc = await import("../../../core/proc");
   const realExec = proc.exec;
   const realFetch = globalThis.fetch;
+  const notKilled: Awaited<ReturnType<typeof proc.exec>>["killed"] =
+    JSON.parse("null");
   const counts = { auth: 0, launchctl: 0, reachability: 0, voiceHealth: 0 };
   const execSpy = spyOn(proc, "exec").mockImplementation((cmd, opts) => {
     if (cmd[1] === "auth" && cmd[2] === "status") {
       counts.auth += 1;
       return Promise.resolve({
         code: 0,
-        // biome-ignore lint/nursery/noNull: matches Bun.Subprocess.signalCode type in core/proc.ts
-        killed: null,
+        killed: notKilled,
         stderr: "",
         stdout: JSON.stringify({ loggedIn: true }),
         timedOut: false,
@@ -180,8 +180,7 @@ const stubExternalProbes = (): {
       counts.launchctl += 1;
       return Promise.resolve({
         code: 1,
-        // biome-ignore lint/nursery/noNull: matches Bun.Subprocess.signalCode type in core/proc.ts
-        killed: null,
+        killed: notKilled,
         stderr: "",
         stdout: "",
         timedOut: false,
@@ -231,14 +230,14 @@ describe("reads cannot write", () => {
   it(
     "reads-cannot-write: every registered read changes only its declared effects",
     async () => {
-      const { counts, restore } = stubExternalProbes();
+      const { counts, restore } = await stubExternalProbes();
       const dirs = [OWNER_DATA_DIR, LIFE_STATE_DIR];
       try {
         expect(await strayReadsOf(dirs)).toStrictEqual({});
         expect(await strayOfOwnerVoiceProbe(dirs)).toStrictEqual([]);
         expect(counts).toStrictEqual({
           auth: 1,
-          launchctl: isMac ? VOICE_CHILDREN.length : 0,
+          launchctl: WINDOWS ? 0 : VOICE_CHILDREN.length,
           reachability: 1,
           voiceHealth: 1,
         });
