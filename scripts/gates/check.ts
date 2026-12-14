@@ -121,7 +121,7 @@ const voiceTestStep = (extraArgs: string[] = []): string[] => [
   "bun",
   "test",
   // A fresh global per file, so the preload runs for each (`--parallel` implies `--isolate`).
-  // Landing runs voice uncontended at 6 workers (~11 s); default pushes use 3 workers so 3 slots stay within 12 cores.
+  // Scoped pushes share the first wave with the application and static suites. Landings defer voice.
   `--parallel=${landing ? VOICE_WORKERS.landing : VOICE_WORKERS.push}`,
   "--timeout",
   "60000",

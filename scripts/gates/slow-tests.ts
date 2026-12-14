@@ -33,8 +33,9 @@ const TEST_TIMEOUT_MS = { other: 30_000, voice: 60_000 };
 const STALL_MS = { other: 150_000, voice: 180_000 };
 const FAILURE_TAIL_LINES = 12;
 export const SLOW_SECONDS = 5;
-// Load can inflate a healthy file; only the five slowest over 8 s rerun, with two workers.
+// Load can inflate a healthy file; only the five slowest over 8 s rerun, one at a time.
 const MAX_RERUNS = 5;
+const RERUN_WORKERS = 1;
 const LOADED_SECONDS = 8;
 const TESTSUITE_TAG = /<testsuite\b(?<attrs>[^>]*)>/gu;
 const ATTR_FILE = /\bfile="(?<value>[^"]+)"/u;
@@ -348,7 +349,7 @@ const runSlowCheck = async (
   );
   const measured = await mapPool(
     candidates,
-    2,
+    RERUN_WORKERS,
     async (t: {
       file: string;
       seconds: number;

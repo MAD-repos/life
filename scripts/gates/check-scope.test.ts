@@ -341,9 +341,7 @@ describe("check-scope 5", () => {
   });
 });
 
-// Regression case: every-app-tested (H9 review, 10 Dec 2026): apps/push-relay's tests and types ran nowhere. Each app
-// folder holding a test is in the check's test roots (voice has its own step) and is type-checked (the root
-// tsconfig, or its own).
+// Regression case: every-app-tested. Every app with tests needs test and type coverage, including the push relay.
 const TEST_ROOTS_LIST = /const TEST_ROOTS = \[(?<capture1>[^\]]*)\]/u;
 const QUOTED_PATH = /"\.\/(?<capture1>[^"]+)\/"/gu;
 describe("check-scope 6", () => {
@@ -611,7 +609,8 @@ describe("tool edges retain every door and lane test 12", (): void => {
       "./scripts/gates/heavy-lane-script.test.ts",
       "./scripts/gates/heavy-lane-wait.test.ts",
       "./scripts/gates/heavy-lane-slots.test.ts",
-      "./scripts/gates/heavy-lane-routing.test.ts",
+      "./scripts/gates/heavy-lane-commands.test.ts",
+      "./scripts/gates/heavy-lane-push.test.ts",
       "./scripts/gates/heavy-lane-memory.test.ts",
     ]);
   });
