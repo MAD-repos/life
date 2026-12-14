@@ -1,13 +1,11 @@
-import { describe, expect, it } from "bun:test";
 import assert from "node:assert/strict";
-import { readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Fixture } from "./check-runner-fixture";
 import {
   check,
   fixtureEnv,
   hasPath,
-  runPortableCheck,
   setupFixture,
   TIMEOUT_MS,
   tree,
@@ -18,29 +16,6 @@ import {
   queuedJob,
   readUntil,
 } from "./heavy-job-fixture";
-
-describe("check runner Mac heavy scheduler policy", () => {
-  it(
-    "preserves Mac heavy scheduler queueing on Darwin when HEAVY_HELD is unset",
-    async () => {
-      const f = await setupFixture([process.execPath, "--no-env-file"]);
-      try {
-        const { code, stderr, stepLines } = await runPortableCheck(f);
-        const isDarwin = process.platform === "darwin";
-        expect(code, stderr).toBe(0);
-        expect(await hasPath(join(f.state, "queue"))).toBe(isDarwin);
-        expect(await readdir(f.tmp)).toStrictEqual([]);
-        const liveStep = stepLines.find(([cmd]) =>
-          (cmd ?? "").includes("scripts/gates/baselines.ts")
-        );
-        expect(liveStep?.[2]).toBe(isDarwin ? "1" : "");
-      } finally {
-        await rm(f.root, { force: true, recursive: true });
-      }
-    },
-    TIMEOUT_MS
-  );
-});
 
 const invalidateOnAdmission = async (f: Fixture): Promise<void> => {
   await writeFile(
@@ -93,7 +68,9 @@ const runQueuedCheck = async (
   assert(proc.exitCode === 0, "requeued check failed");
 };
 
-const runInvalidatedCheck = async (isLanding: boolean): Promise<string[]> => {
+export const runInvalidatedCheck = async (
+  isLanding: boolean
+): Promise<string[]> => {
   const f = await setupFixture([process.execPath, "--no-env-file"]);
   try {
     await invalidateOnAdmission(f);
@@ -106,23 +83,3 @@ const runInvalidatedCheck = async (isLanding: boolean): Promise<string[]> => {
     await rm(f.root, { force: true, recursive: true });
   }
 };
-
-describe("invalidated-light-check", (): void => {
-  if (process.platform !== "darwin") {
-    return;
-  }
-  it(
-    "releases light for a quick job before requeuing stale branch and landing checks",
-    async (): Promise<void> => {
-      const lanes = await Promise.all([
-        runInvalidatedCheck(false),
-        runInvalidatedCheck(true),
-      ]);
-      expect(lanes).toStrictEqual([
-        ["light", "light", "default"],
-        ["light", "light", "land"],
-      ]);
-    },
-    TIMEOUT_MS
-  );
-});

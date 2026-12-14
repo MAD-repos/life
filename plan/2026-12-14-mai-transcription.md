@@ -55,3 +55,5 @@ Replace the intermittent replay and session fixtures. Check real JSON record and
 After the scheduler refresh, the Pi talk suite exceeded five seconds alone. Replace its four launches with two. Check normal replies, Unicode separators, usage, session reuse and cancellation together in one real session. Keep a separate fresh process to verify stopping a running turn.
 
 Existing voice archives must remain accessible on hosts without local speech or an authorized cloud provider. The launch decision checks for an archive, while credentials still require explicit permission. Verify historical text, audio, spending and no uploads. During reconciliation replace a pending send after the batch read to test the stale timestamp guard.
+
+Replace the slow scheduler suite with independent queue, branch and landing tests. Both stale checks still give up the light slot, admit a quick job, wait for the occupied slot and complete in the expected lane.
