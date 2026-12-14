@@ -18,7 +18,9 @@ struct TranslationRow: View {
     /// Under each bubble he changed: what it says back in his language (`ComposerBubble.backTranslation`).
     var backTranslations: [String?] = []
     var isTranslating = false
-    /// Why it couldn't translate, word for word.
+    /// True only when translation is actually unavailable and Send will fall back to `from`.
+    internal var isUnavailable: Bool = false
+    /// Why translation or better wording failed, word for word.
     var failure: String?
     /// What he can do about the failure, each a quiet chip after it.
     var fixes: [(String, () -> Void)] = []
@@ -31,7 +33,7 @@ struct TranslationRow: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
             HStack(spacing: Metrics.Spacing.s) {
-                if failure != nil {
+                if isUnavailable {
                     Text("\(to) unavailable · Will send in \(from)")
                         .font(.metaStrong)
                         .foregroundStyle(Palette.muted)
@@ -55,7 +57,14 @@ struct TranslationRow: View {
                     }
                 }
             }
-            if !isOn || failure != nil {
+            if !isUnavailable, let failure {
+                Text(failure)
+                    .font(.meta)
+                    .foregroundStyle(Palette.flag)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .appears(Motion.fade)
+            }
+            if !isOn || isUnavailable {
                 EmptyView()
             } else if isTranslating {
                 ShimmerText(text: Text(GlanceCopy.translating))
@@ -98,7 +107,7 @@ struct TranslationRow: View {
                 from: "English", to: "Thai", isOn: .constant(true), going: .constant([]), isTranslating: true
             ) {}
             TranslationRow(
-                from: "English", to: "French", isOn: .constant(true), going: .constant([]),
+                from: "English", to: "French", isOn: .constant(true), going: .constant([]), isUnavailable: true,
                 failure: "French isn’t downloaded on this iPhone. Send goes as you typed it.",
                 fixes: [("Download French", {})]
             ) {}

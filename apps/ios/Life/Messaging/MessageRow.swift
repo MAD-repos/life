@@ -4,6 +4,27 @@ import LifeUI
 import SwiftUI
 import UIKit
 
+private let kMessageHighlightMultiplier: Double = 1.5
+
+@ViewBuilder internal func messageHighlight(_ radius: CGFloat, _ isOn: Bool) -> some View {
+    if isOn {
+        Rectangle()
+            .fill(Palette.ai.opacity(Metrics.Opacity.wash * kMessageHighlightMultiplier))
+            .clipShape(.rect(cornerRadius: radius))
+            .allowsHitTesting(false)
+            .transition(.opacity)
+    }
+}
+
+@ViewBuilder internal func messageHighlight(_ shape: UnevenRoundedRectangle, _ isOn: Bool) -> some View {
+    if isOn {
+        shape
+            .fill(Palette.ai.opacity(Metrics.Opacity.wash * kMessageHighlightMultiplier))
+            .allowsHitTesting(false)
+            .transition(.opacity)
+    }
+}
+
 /// One message on a chat page: a group sender's face and name on a run's first, then its kind's view, its reactions on
 /// its foot, his swipe to reply and his long press: the reaction bar over it, its menu's acts under it.
 struct MessageRow: View {
@@ -99,7 +120,7 @@ struct MessageRow: View {
         if let unsending {
             DeletedLine(
                 text: unsending ? "Unsending…" : "You unsent this message", isMine: true, look: look, time: time,
-                mark: nil)
+                mark: nil, isHighlighted: isHighlighted)
         } else {
             drawn(as: item.look.body)
         }
@@ -110,7 +131,8 @@ struct MessageRow: View {
         case .deletedByOthers:
             DeletedLine(
                 text: message.text.isEmpty ? ChatPage.word(of: message.files.first?.kind ?? .file) : message.text,
-                isMine: isMine, look: look, time: chatTimeOf(message.at, calendar: .autoupdatingCurrent))
+                isMine: isMine, look: look, time: chatTimeOf(message.at, calendar: .autoupdatingCurrent),
+                isHighlighted: isHighlighted)
         case .hidden:
             kind.hiddenInLife(isMine: isMine)
         case .bubble:
@@ -120,15 +142,18 @@ struct MessageRow: View {
 
     @ViewBuilder private var kind: some View {
         if let call = message.call {
-            CallLine(text: call.line(at: message.at, calendar: .autoupdatingCurrent), isMissed: call.missed)
+            CallLine(
+                text: call.line(at: message.at, calendar: .autoupdatingCurrent), isMissed: call.missed,
+                isHighlighted: isHighlighted)
         } else if message.kind == .system {
-            CallLine(text: message.text)
+            CallLine(text: message.text, isHighlighted: isHighlighted)
         } else {
             VStack(alignment: isMine ? .trailing : .leading, spacing: Metrics.Spacing.xs) {
                 if let sticker = message.sticker {
                     StickerView(format: sticker.format, alt: sticker.alt ?? "🙂", token: sticker.token, time: time) {
                         form in try await page.readFile(token: sticker.token, form: form)
                     }
+                    .overlay { messageHighlight(Metrics.Radius.control, isHighlighted) }
                     .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
                 } else if let captioned {
                     // Its words caption it: one bubble, as the network draws it.
@@ -161,6 +186,9 @@ struct MessageRow: View {
                         url: url, line: link.description, title: link.title,
                         picture: link.image.flatMap { thumbnails[$0] }, time: time, delivery: page.delivery(of: message)
                     )
+                    .overlay {
+                        messageHighlight(Metrics.Radius.control, isHighlighted && shownText.isEmpty && captioned == nil)
+                    }
                     .messageSide(isMine: isMine)
                 }
             }
@@ -235,14 +263,18 @@ struct MessageRow: View {
                 if let pageID, let url = page.loop(of: file.token, on: pageID) {
                     LoopingVideo(
                         url: url, open: chat.open, aspect: Self.aspect(of: file), side: Metrics.Chat.thumb,
-                        radius: look.radius, time: time)
+                        radius: look.radius, time: time
+                    )
+                    .overlay { messageHighlight(look.radius, isHighlighted && !isCaptioned) }
                 } else if let pageID, page.isLoopUnread(file.token, on: pageID) {
                     FileBubble(
                         kind: .video, name: ChatPage.word(of: file.kind), look: look, isMine: isMine, hasFailed: true,
-                        failedWords: "Couldn’t load this GIF", open: chat.open, time: time)
+                        failedWords: "Couldn’t load this GIF", open: chat.open, time: time,
+                        isHighlighted: isHighlighted && !isCaptioned)
                 } else {
                     Spinner().frame(width: Metrics.Chat.thumb * 0.75, height: Metrics.Chat.thumb * 0.75)
                         .background(Palette.tint, in: .rect(cornerRadius: look.radius))
+                        .overlay { messageHighlight(look.radius, isHighlighted && !isCaptioned) }
                 }
             }
             .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
@@ -256,7 +288,8 @@ struct MessageRow: View {
                 token: file.token, durationMs: message.voice?.durationMs ?? 0, transcript: message.voice?.transcript,
                 look: look, isMine: isMine,
                 read: { try await page.readFile(token: $0, form: .playable) },
-                loadWords: { await life.messaging.voiceNoteWords(of: message.id) }, time: time)
+                loadWords: { await life.messaging.voiceNoteWords(of: message.id) }, time: time,
+                isHighlighted: isHighlighted)
         } else {
             let thumb = thumbnails[file.token]
             Button {
@@ -267,7 +300,9 @@ struct MessageRow: View {
                     look: look, isMine: isMine, decodedThumb: thumb,
                     hasFailed: failedThumbnails.contains(file.token), isPresent: file.present, open: chat.open,
                     isCaptioned: isCaptioned,
-                    time: isCaptioned ? nil : time)
+                    time: isCaptioned ? nil : time,
+                    isHighlighted: isHighlighted && !isCaptioned
+                )
             }
             .buttonStyle(.plain)
             .disabled(!file.present)

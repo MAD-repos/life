@@ -22,6 +22,8 @@ struct VoiceNoteBubble: View {
     let loadWords: () async -> [[Int64]]?
     /// "21:04", at its foot as on every bubble.
     var time: String?
+    /// Flashes a soft tint clipped strictly to this voice bubble's shape after a quote jump.
+    internal var isHighlighted: Bool = false
 
     @Environment(PlaybackStore.self) private var playback
     @State private var words: [[Int64]]?
@@ -92,6 +94,7 @@ struct VoiceNoteBubble: View {
             .motion(Motion.standard, value: failed)
         }
         .font(.line)
+        .overlay { messageHighlight(look.bubble(isMine: isMine), isHighlighted) }
         .messageSide(isMine: isMine)
         .onDisappear {
             fetch?.cancel()

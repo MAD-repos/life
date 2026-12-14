@@ -182,8 +182,9 @@ struct ChatComposer: View {
                 $0.isReworded ? $0.backTranslation : nil
             },
             isTranslating: slot.bubbles.contains { !$0.words.isEmpty && $0.translatedFrom != $0.words },
+            isUnavailable: isTranslationLacking,
             failure: translationFailure,
-            fixes: translationFailure == nil ? [] : translationFixes, look: .of(into?.source),
+            fixes: isTranslationLacking ? translationFixes : [], look: .of(into?.source),
             canBetterWord: !life.isOutOfReach, isBetterWordingBusy: isBetterWording, betterWording: betterWording
         )
         .glassEffect(.overContent, in: .rect(cornerRadius: Metrics.Radius.sheet))
@@ -415,6 +416,7 @@ struct ChatComposer: View {
     /// "Better wording": each bubble from his provider, as he writes in this chat.
     private func betterWording() {
         guard let into, let language else { return }
+        if !isTranslationLacking { translationFailure = nil }
         Task {
             let error = await life.composers.betterWording(in: target) { words in
                 await life.messaging.betterWording(words, into: language, in: into)

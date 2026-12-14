@@ -66,6 +66,9 @@
 
         private static let store: Mutex<Store?> = Mutex(nil)
 
+        /// Clears any previously loaded replay state before installing a new E2E session.
+        internal static func reset() { store.withLock { $0 = nil } }
+
         /// Loads optional replay fields from the raw scenario JSON data alongside `E2E.install()`.
         internal static func load(from data: Data) {
             let decoded: Any

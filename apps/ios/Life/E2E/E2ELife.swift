@@ -22,7 +22,12 @@ import LifeTransport
     enum E2E {
         /// UserDefaults is thread-safe; the SDK just doesn't mark it Sendable.
         nonisolated(unsafe) private static let defaults = UserDefaults.standard
-        nonisolated static let isOn = defaults.string(forKey: "e2eScenario") != nil
+        nonisolated static let isOn: Bool =
+            ProcessInfo.processInfo.arguments.contains { $0.hasPrefix("-e2e") }
+            || defaults.string(forKey: "e2eScenario") != nil
+            || defaults.string(forKey: "e2eDir") != nil
+            || defaults.string(forKey: "e2ePaired") != nil
+            || defaults.bool(forKey: "e2eReset")
         private static let dir = defaults.string(forKey: "e2eDir").map { URL(filePath: $0) }
 
         /// `-e2eAwayLimit <seconds>`: a return from the background after that long opens on Life (5 minutes outside a
@@ -38,47 +43,71 @@ import LifeTransport
         }()
 
         /// Before any store opens: the protocol, a clean start, the seeded pairing. Animations off.
+        /// Fails closed whenever any E2E argument is set: network isolation is installed first, and missing or
+        /// malformed scenario configuration clears saved credentials rather than falling back to live pairing.
         static func install() {
-            guard isOn, let dir, let file = defaults.string(forKey: "e2eScenario") else { return }
-            let rawScenario: Data
-            let scenario: E2EScenario
-            do {
-                rawScenario = try Data(contentsOf: URL(filePath: file))
-                scenario = try JSONDecoder.json().decode(E2EScenario.self, from: rawScenario)
-            } catch {
+            guard isOn else { return }
+            FakeLife.state.withLock { $0 = nil }
+            E2EReplay.reset()
+            MacLinkURLProtocol.protocolsOfTests = [FakeLife.self]
+            URLProtocol.registerClass(FakeLife.self)
+            DeviceToken.app.clear()
+            let tokens = LifeToken(defaults: AppGroup.defaults)
+            let hasLivePairing: Bool =
+                tokens.load().map { $0.endpoint.origin.host()?.hasSuffix(".e2e.test") != true } ?? false
+            if defaults.bool(forKey: "e2eReset") || hasLivePairing {
+                clearSavedState(tokens, removeCaches: true)
+            }
+            guard let dir, let file = defaults.string(forKey: "e2eScenario"),
+                let (rawScenario, scenario) = readScenario(at: file)
+            else {
+                clearSavedState(tokens, removeCaches: true)
                 return
             }
             E2EReplay.load(from: rawScenario)
             if !defaults.bool(forKey: "e2eKeepAnimations") { UIView.setAnimationsEnabled(false) }
             let fixtures = URL(filePath: defaults.string(forKey: "e2eFixtures") ?? "")
             FakeLife.state.withLock { $0 = FakeLife.Held(scenario: scenario, fixtures: fixtures, dir: dir) }
-            MacLinkURLProtocol.protocolsOfTests = [FakeLife.self]
             // The lab's voice clips play a quiet tone (the fixtures' job), so read-along runs with no server.
             ClipAudio.writeTone(job: "11111111-2222-3333-4444-555555555555", seconds: 5)
-            let tokens = LifeToken(defaults: AppGroup.defaults)
-            if defaults.bool(forKey: "e2eReset") {
-                tokens.clear()
-                DeviceToken.app.clear()
-                let support = URL.applicationSupportDirectory.appending(path: "lifelog")
-                for name in ["life-reads", "life-thread"] {
-                    try? FileManager.default.removeItem(at: support.appending(path: name))
-                }
+            seedPairing(tokens)
+        }
+
+        private static func readScenario(at file: String) -> (Data, E2EScenario)? {
+            do {
+                let rawScenario: Data = try Data(contentsOf: URL(filePath: file))
+                let scenario: E2EScenario = try JSONDecoder.json().decode(E2EScenario.self, from: rawScenario)
+                return (rawScenario, scenario)
+            } catch {
+                return nil
             }
-            if let origin = defaults.string(forKey: "e2ePaired"), tokens.load() == nil {
-                let host = FakeLife.origin(of: origin)
-                tokens.save(
-                    LifeCredentials(
-                        endpoint: LifeEndpoint(
-                            origin: host, clientID: "e2e-client", tokenEndpoint: host.appending(path: "token"),
-                            resource: host.appending(path: "mcp").absoluteString),
-                        tokens: LifeTokens(access: "e2e-access", refresh: "e2e-refresh", expiresAt: .distantFuture)))
+        }
+
+        private static func clearSavedState(_ tokens: LifeToken, removeCaches: Bool) {
+            tokens.clear()
+            DeviceToken.app.clear()
+            guard removeCaches else { return }
+            let support = URL.applicationSupportDirectory.appending(path: "lifelog")
+            for name in ["life-reads", "life-thread"] {
+                try? FileManager.default.removeItem(at: support.appending(path: name))
             }
+        }
+
+        private static func seedPairing(_ tokens: LifeToken) {
+            guard let origin = defaults.string(forKey: "e2ePaired"), tokens.load() == nil else { return }
+            let host: URL = FakeLife.origin(of: origin)
+            tokens.save(
+                LifeCredentials(
+                    endpoint: LifeEndpoint(
+                        origin: host, clientID: "e2e-client", tokenEndpoint: host.appending(path: "token"),
+                        resource: host.appending(path: "mcp").absoluteString),
+                    tokens: LifeTokens(access: "e2e-access", refresh: "e2e-refresh", expiresAt: .distantFuture)))
         }
 
         /// Once the stores stand: a link to open, and the test's steps: a new one reads Life again (the app's own
         /// reaction to a change of network path), so a screen shows what the step changed.
         static func start(life: LifeStore) {
-            guard isOn, let dir else { return }
+            guard isOn, let dir, FakeLife.state.withLock({ $0 != nil }) else { return }
             if let link = defaults.string(forKey: "e2eOpenURL").flatMap(URL.init(string:)) {
                 Task {
                     try? await Task.sleep(for: .seconds(1))
@@ -202,7 +231,11 @@ import LifeTransport
         }
 
         override func startLoading() {
-            guard let url = request.url, let host = url.host(), let reply = reply(to: url, host: host) else { return }
+            guard let url = request.url, let host = url.host() else {
+                client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
+                return
+            }
+            let reply: Reply = reply(to: url, host: host)
             if let failure = reply.failure, reply.chunks.isEmpty {
                 client?.urlProtocol(self, didFailWithError: URLError(failure)) ?? ()
                 return
@@ -250,8 +283,8 @@ import LifeTransport
                 }, uniquingKeysWith: { $1 })
         }
 
-        private func reply(to url: URL, host: String) -> Reply? {
-            guard let held = Self.state.withLock({ $0 }) else { return nil }
+        private func reply(to url: URL, host: String) -> Reply {
+            guard let held = Self.state.withLock({ $0 }) else { return Reply(failure: .cannotConnectToHost) }
             let name = host.dropFirst("life-".count).split(separator: ".").first.map(String.init) ?? ""
             let step = Self.step(in: held.dir)
             let steps = held.scenario.steps.prefix(step + 1)
