@@ -70,9 +70,9 @@ def prepare(pr, attempt, fd):
             "Expected the clean, current branch of an open same-repository PR targeting main.")
     require(head != base, "No change to land.")
     require(contains(base, head),
-            "Branch is behind origin/main. Rebase/refresh, push and obtain a fresh ## Focused review before running tools/merge-pr.sh --land.")
+            "Branch is behind origin/main. Rebase/refresh, push and reassess before running tools/merge-pr.sh --land.")
     subprocess.run([*DOOR, pr, "--check-only", "--ignore-base"], check=True)
-    # The exact reviewed head is already on the remote. Verify the tree without rewriting the branch.
+    # The exact head is already on the remote. Verify the tree without rewriting the branch.
     subprocess.run(LAND_CHECK,
                    env={**os.environ, "HEAVY_LANE": "land"}, check=True, pass_fds=(fd,))
     attempt.update(head=head, tree=git("rev-parse", f"{head}^{{tree}}"))

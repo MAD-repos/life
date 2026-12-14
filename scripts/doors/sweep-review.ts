@@ -43,7 +43,7 @@ const reviewDetailsOf = (
       .map(({ text }: { text: string }): string => text)
       .filter((line: string): boolean => LEGACY_DETAIL.test(line));
     return [
-      "Legacy ## Debt verdict (retired; requires ## Focused review before merge):",
+      "Legacy ## Debt verdict (retired):",
       ...(details.length > 0 ? details : ["No legacy fields recorded."]),
     ];
   }

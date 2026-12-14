@@ -397,15 +397,14 @@ export const reviewStatusOf = (
   if (hasOpenFence || section.count > 1) {
     return "ambiguous";
   }
-  if (section.kind === "legacy") {
-    return "legacy";
+  if (lines.some(({ text }) => BLOCKING_FINDING.test(text))) {
+    return "not clear";
   }
-  if (section.kind === "none") {
-    return "no review";
+  if (section.kind !== "focused") {
+    return section.kind === "legacy" ? "legacy" : "no review";
   }
   const { values, duplicates } = extractReviewFields(section.lines);
-  return lines.every(({ text }) => !BLOCKING_FINDING.test(text)) &&
-    fieldErrorsOf(duplicates, values).length === 0 &&
+  return fieldErrorsOf(duplicates, values).length === 0 &&
     values.get("Result") === "clear"
     ? "review: clear"
     : "not clear";
@@ -437,7 +436,7 @@ const checkReviewedTargetField = (
   return sha === ctx.baseOid.toLowerCase()
     ? []
     : [
-        `## Focused review \`Reviewed target:\` tip (${sha}) != current \`${ctx.baseRefName}\` tip (${ctx.baseOid.toLowerCase()}) — target moved; refresh and re-review`,
+        `## Focused review \`Reviewed target:\` tip (${sha}) != current \`${ctx.baseRefName}\` tip (${ctx.baseOid.toLowerCase()}) — target moved; refresh and reassess`,
       ];
 };
 
@@ -482,7 +481,7 @@ const checkReviewedRefs = (
       values.get("Reviewed base"),
       ctx.mergeBaseOid,
       {
-        mismatch: "current merge-base — base moved; re-review required",
+        mismatch: "current merge-base — base moved; stale clearance",
         missing: "could not resolve full 40-char merge-base SHA",
         short: "full 40-char merge-base SHA",
       }
@@ -492,7 +491,7 @@ const checkReviewedRefs = (
       values.get("Reviewed head"),
       ctx.headRefOid,
       {
-        mismatch: "PR head — head changed; fresh review required",
+        mismatch: "PR head — head changed; stale clearance",
         missing: "could not resolve full 40-char PR head SHA",
         short: "full 40-char head SHA",
       }
@@ -614,7 +613,7 @@ const checkReviewScalarFields = (
 };
 
 /**
- * Validates the PR body's single `## Focused review` section against current target ref, tip SHA,
+ * Validates the PR body's optional `## Focused review` section against current target ref, tip SHA,
  * merge-base SHA, head SHA and all `base..head` builder trailers. Note: git trailers and PR body
  * text are self-attested; this verifies internal consistency, not host-level isolation.
  */
@@ -623,9 +622,18 @@ export const checkFocusedReview = (
   ctx: FocusedReviewContext
 ): { errors: string[]; outside: MarkdownLine[] } => {
   const section = focusedReviewSectionOf(lines);
+  const blocking = lines
+    .filter((line) => BLOCKING_FINDING.test(line.text))
+    .map(
+      (line) =>
+        `PR body line ${line.line} lists an unresolved blocking finding (P0–P2): ${line.text.trim()}`
+    );
   if (!section.hasReview) {
     return {
-      errors: ["missing ## Focused review section in PR body"],
+      errors: [
+        ...blocking,
+        ...checkBuilderIndependence(undefined, ctx.builderCommits),
+      ],
       outside: lines,
     };
   }
@@ -637,12 +645,6 @@ export const checkFocusedReview = (
   }
   const { duplicates, values } = extractReviewFields(section.review);
   const scalar = checkReviewScalarFields(values);
-  const blocking = lines
-    .filter((line) => BLOCKING_FINDING.test(line.text))
-    .map(
-      (line) =>
-        `PR body line ${line.line} lists an unresolved blocking finding (P0–P2): ${line.text.trim()}`
-    );
   return {
     errors: [
       ...(EXACT_FOCUSED_REVIEW_H2.test(section.headingText)
