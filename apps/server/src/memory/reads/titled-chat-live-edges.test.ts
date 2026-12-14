@@ -9,7 +9,10 @@ import { readBridged } from "../../sources/bridges/bridged-reads";
 import type { Descriptor } from "../../sources/shared/contract";
 import { networkNamed } from "../../sources/shared/networks";
 import { fakeMessaging, TAKES_ALL } from "../../test-data/messaging-fake";
+import { readPeople } from "../people/read-people";
+import { reindex } from "../search/index-writer";
 import { CORRECTIONS, INDEX, UNITS } from "../store/memory-paths";
+import { messageUnits } from "../units/build-units";
 import { PAGE } from "./chat-events";
 import { readChatsPage } from "./words";
 
@@ -375,6 +378,7 @@ const makeBackfilledBridgeFixture = (
   dir: string
 ): {
   liveDesc: Descriptor;
+  messaging: NonNullable<Descriptor["messaging"]>;
   sources: { messenger: (from: Date, to?: Date) => SourceEvent[] };
 } => {
   const network = networkNamed("messenger");
@@ -393,14 +397,30 @@ const makeBackfilledBridgeFixture = (
     id: 2,
     seenAt: "2026-11-27T03:08:10.000Z",
   });
+  insertBridgeRow(db, {
+    at: "2026-05-14T08:30:00.000Z",
+    chat: "!msgr-mixed",
+    chatName: "Future Bridge",
+    id: 3,
+    seenAt: "2026-12-12T10:00:00.000Z",
+  });
+  insertBridgeRow(db, {
+    at: "2026-05-15T08:30:00.000Z",
+    chat: "!msgr-mixed",
+    chatName: "Brave Stable",
+    id: 4,
+    seenAt: "2026-11-27T03:08:10.000Z",
+  });
   db.close();
   const opts = { archive: dir, synapse: join(dir, "missing-synapse.db") };
+  const messaging = bridgedMessaging(network, opts);
   return {
     liveDesc: liveSourceDesc(
       "messenger",
-      ["!msgr-backfilled", "!msgr-proven"],
-      bridgedMessaging(network, opts)
+      ["!msgr-backfilled", "!msgr-proven", "!msgr-mixed"],
+      messaging
     ),
+    messaging,
     sources: {
       messenger: (from: Date, to?: Date): SourceEvent[] =>
         readBridged(network, from, to, opts),
@@ -408,8 +428,26 @@ const makeBackfilledBridgeFixture = (
   };
 };
 
+const indexUnitEvents = async (events: SourceEvent[]): Promise<void> => {
+  const units = messageUnits(events, (await readPeople()).resolve).map(
+    (b) => b.unit
+  );
+  await mkdir(UNITS, { recursive: true });
+  await mkdir(dirname(INDEX), { recursive: true });
+  const grouped = Map.groupBy(units, (u) => u.date);
+  await Promise.all(
+    [...grouped].map(([day, list]) =>
+      writeFile(
+        join(UNITS, `${day}.jsonl`),
+        list.map((u) => `${JSON.stringify(u)}\n`).join("")
+      )
+    )
+  );
+  await reindex();
+};
+
 describe("titled chat backfilled bridge title provenance (babysit-2026-12-09-titled-chat-live-discovery)", () => {
-  it("suppresses bridge titles only observed after the cutoff while keeping titles archived before it", async () => {
+  it("suppresses bridge titles only observed after cutoff in discovery and who headings", async () => {
     const dir = await mkdtemp(join(tmpdir(), "life-bridge-title-"));
     const { liveDesc, sources } = makeBackfilledBridgeFixture(dir);
     try {
@@ -422,6 +460,7 @@ describe("titled chat backfilled bridge title provenance (babysit-2026-12-09-tit
             [liveDesc]
           )) ?? "";
         expect(backfilledPage).not.toContain("!msgr-backfilled");
+        expect(backfilledPage).not.toContain("!msgr-mixed");
         const provenPage =
           (await readChatsPage(
             { before: "2026-12-09T12:00:00.000Z", who: "Brave Stable" },
@@ -429,7 +468,82 @@ describe("titled chat backfilled bridge title provenance (babysit-2026-12-09-tit
             [liveDesc]
           )) ?? "";
         expect(provenPage).toContain('messenger !msgr-proven "Brave Stable"');
-        expect(provenPage).toContain("[id messenger:!msgr-proven/2]");
+        expect(provenPage).toContain(
+          "## Brave Stable (messenger, chat !msgr-mixed)"
+        );
+        expect(provenPage).not.toContain("Future Bridge");
+      });
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("uses proven historical headings or chat ids on explicit chat reads with mixed provenance", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "life-bridge-chat-"));
+    const { liveDesc, sources } = makeBackfilledBridgeFixture(dir);
+    try {
+      await withCleanStore(async () => {
+        setSystemTime(new Date("2026-12-13T12:00:00.000Z"));
+        const mixedByChat =
+          (await readChatsPage(
+            { before: "2026-12-09T12:00:00.000Z", chat: "!msgr-mixed" },
+            sources,
+            [liveDesc]
+          )) ?? "";
+        expect(mixedByChat).toContain(
+          "## Brave Stable (messenger, chat !msgr-mixed)"
+        );
+        expect(mixedByChat).not.toContain("Future Bridge");
+        const backfilledByChat =
+          (await readChatsPage(
+            { before: "2026-12-09T12:00:00.000Z", chat: "!msgr-backfilled" },
+            sources,
+            [liveDesc]
+          )) ?? "";
+        expect(backfilledByChat).toContain(
+          "## !msgr-backfilled (messenger, chat !msgr-backfilled)"
+        );
+        expect(backfilledByChat).not.toContain("Future Bridge");
+      });
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+});
+
+describe("titled chat indexed backfill verification on discovery failure (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("never restores an unproven backfilled indexed title when live chatList throws", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "life-bridge-fail-"));
+    const { messaging, sources } = makeBackfilledBridgeFixture(dir);
+    const failingDesc = liveSourceDesc("messenger", ["!msgr-backfilled"], {
+      ...messaging,
+      chatList: (): ReturnType<
+        NonNullable<Descriptor["messaging"]>["chatList"]
+      > => {
+        throw new Error("bridge offline");
+      },
+    });
+    try {
+      await withCleanStore(async () => {
+        setSystemTime(new Date("2026-12-13T12:00:00.000Z"));
+        await indexUnitEvents([
+          chatEvent("messenger", {
+            at: "2026-05-14T08:30:00.000Z",
+            chat: "!msgr-backfilled",
+            chatName: "Future Bridge",
+            id: "messenger:!msgr-backfilled/1",
+            text: "hello",
+          }),
+        ]);
+        const page =
+          (await readChatsPage(
+            { before: "2026-12-09T12:00:00.000Z", who: "Future Bridge" },
+            sources,
+            [failingDesc]
+          )) ?? "";
+        expect(page).toContain("(could not read: messenger)");
+        expect(page).not.toContain("!msgr-backfilled");
+        expect(page).not.toContain("matched chat:");
       });
     } finally {
       await rm(dir, { force: true, recursive: true });

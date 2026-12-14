@@ -699,6 +699,47 @@ const readIndexedTitled = (
   }
 };
 
+const readVerifiedIndexed = (
+  indexed: readonly TitledChat[],
+  liveSources: readonly Descriptor[],
+  o: {
+    before?: Date;
+    deletions: Deletions;
+    failed?: Set<string>;
+    isHistoricalCutoff: boolean;
+  }
+): TitledChat[] => {
+  if (!o.isHistoricalCutoff || o.before === undefined) {
+    return [...indexed];
+  }
+  const byName = new Map(liveSources.map((s) => [s.name, s]));
+  const bound = o.before;
+  return indexed.flatMap((t): TitledChat[] => {
+    const desc = byName.get(t.source);
+    if (desc?.messaging?.titleBefore === undefined) {
+      return [t];
+    }
+    const proven = readProvenTitleBefore(desc, t.key, bound, o);
+    return proven === "" ? [] : [{ ...t, title: proven }];
+  });
+};
+
+const indexedSourcesOf = (
+  sources: readonly string[],
+  liveSources: readonly Descriptor[],
+  isHistoricalCutoff: boolean
+): readonly string[] => {
+  if (!isHistoricalCutoff) {
+    return sources;
+  }
+  const liveOnly = new Set<string>(
+    liveSources
+      .filter((s) => s.messaging?.hasLiveOnlyChatName === true)
+      .map((s) => s.name)
+  );
+  return sources.filter((s) => !liveOnly.has(s));
+};
+
 /**
  * The newest `TITLED` chats of `sources` (those readable now), less Life's own and, when given, all but `chat`, whose
  * newest title holds `title` as a whole word run (`holdsName`), each with its source, key, newest title and last date:
@@ -723,24 +764,20 @@ export function readChatsTitled(
   const isHistoricalCutoff =
     o?.isHistoricalBefore ??
     (o?.before !== undefined && o.before.getTime() < clock().getTime());
-  const liveOnlySources = new Set<string>(
-    (o?.liveSources ?? [])
-      .filter((s) => s.messaging?.hasLiveOnlyChatName === true)
-      .map((s) => s.name)
-  );
-  const indexedSources = isHistoricalCutoff
-    ? sources.filter((s) => !liveOnlySources.has(s))
-    : sources;
+  const liveSources = o?.liveSources ?? [];
   const indexedTitles = new Map<string, string>();
-  const indexed = readIndexedTitled(title, indexedSources, {
-    before: o?.before,
-    beforeDay,
-    chat,
-    indexedTitles,
-  });
-  const allowed = new Set(sources);
   const deletions = deletionsNow();
-  const live = (o?.liveSources ?? [])
+  const indexed = readVerifiedIndexed(
+    readIndexedTitled(
+      title,
+      indexedSourcesOf(sources, liveSources, isHistoricalCutoff),
+      { before: o?.before, beforeDay, chat, indexedTitles }
+    ),
+    liveSources,
+    { before: o?.before, deletions, failed: o?.failed, isHistoricalCutoff }
+  );
+  const allowed = new Set(sources);
+  const live = liveSources
     .filter((s) => allowed.has(s.name))
     .flatMap((s) =>
       readLiveChatsForSource(s, {

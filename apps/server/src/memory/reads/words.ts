@@ -18,6 +18,8 @@ import {
 } from "../../sources/voice-server/voice-turns";
 import { readChatsStyleLines } from "../communication-styles/record-style-wants";
 import { deletionsNow } from "../corrections/corrections";
+import type { Deletions } from "../corrections/deletions";
+import { isGone, messageRefOf } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
 import { chatTakesLinesOf } from "../owner-requests/draft-ask";
 import { sentDraftsNow } from "../owner-requests/submitted-requests";
@@ -311,32 +313,74 @@ async function spokenPage(
     : { lines, total: turns.length };
 }
 
-const liveOnlySourcesOf = (liveSources: readonly Descriptor[]): Set<string> =>
-  new Set(
-    liveSources
-      .filter((s) => s.messaging?.hasLiveOnlyChatName === true)
-      .map((s) => s.name)
-  );
+const readSafeTitleBefore = (
+  desc: Descriptor,
+  e: SourceEvent,
+  before: Date,
+  deletions: Deletions
+): string | undefined => {
+  const isHidden = (msgId: string): boolean =>
+    isGone(messageRefOf(e.source, msgId), deletions) ||
+    isGone(msgId, deletions);
+  try {
+    return desc.messaging?.titleBefore?.(e.chat, before, isHidden);
+  } catch {
+    return undefined;
+  }
+};
 
-const titledPageEventsOf = (
+const readEventHistoricalTitle = (
+  e: SourceEvent,
+  desc: Descriptor,
+  o: {
+    before: Date;
+    cache: Map<string, string | undefined>;
+    deletions: Deletions;
+    titledMap: ReadonlyMap<string, string>;
+  }
+): string | undefined => {
+  const id = `${e.source}\0${e.chat}`;
+  if (o.cache.has(id)) {
+    return o.cache.get(id);
+  }
+  const resolved =
+    o.titledMap.get(id) ?? readSafeTitleBefore(desc, e, o.before, o.deletions);
+  o.cache.set(id, resolved);
+  return resolved;
+};
+
+const readHistoricalPageEvents = (
   page: readonly SourceEvent[],
   titled: readonly TitledChat[],
-  liveOnly: ReadonlySet<string>,
-  isHistorical: boolean
+  liveSources: readonly Descriptor[],
+  before: Date | undefined
 ): SourceEvent[] => {
-  if (liveOnly.size === 0 || (titled.length === 0 && !isHistorical)) {
+  if (before === undefined) {
     return [...page];
   }
-  const titles = new Map(titled.map((t) => [`${t.source}\0${t.key}`, t.title]));
+  const byName = new Map(liveSources.map((s) => [s.name, s]));
+  const titledMap = new Map(
+    titled.map((t) => [`${t.source}\0${t.key}`, t.title])
+  );
+  const cache = new Map<string, string | undefined>();
+  const deletions = deletionsNow();
   return page.map((e) => {
-    if (!liveOnly.has(e.source)) {
-      return e;
-    }
-    if (isHistorical) {
+    const desc = byName.get(e.source);
+    if (desc?.messaging?.hasLiveOnlyChatName === true) {
       return { ...e, chatName: undefined };
     }
-    const resolved = titles.get(`${e.source}\0${e.chat}`);
-    return resolved === undefined ? e : { ...e, chatName: resolved };
+    if (desc?.messaging?.titleBefore === undefined) {
+      return e;
+    }
+    return {
+      ...e,
+      chatName: readEventHistoricalTitle(e, desc, {
+        before,
+        cache,
+        deletions,
+        titledMap,
+      }),
+    };
   });
 };
 
@@ -423,7 +467,8 @@ export async function readChatsPage(
     before
   );
   const page = taken.toReversed();
-  const liveOnly = liveOnlySourcesOf(liveSources);
+  const historicalBefore =
+    isHistoricalBefore && before !== undefined ? new Date(before) : undefined;
   return asData([
     `${person || titled.length > 0 ? (o.from ?? "From the first") : localDate(start.toISOString())} to ${localDate(end.toISOString())} (the latest ${PAGE} messages)`,
     ...(o.from || person || titled.length > 0
@@ -439,7 +484,7 @@ export async function readChatsPage(
       : chatTakesLinesOf(o.chat)),
     ...nextPageLinesOf(next, titled),
     ...chatLinesOf(
-      titledPageEventsOf(page, titled, liveOnly, isHistoricalBefore),
+      readHistoricalPageEvents(page, titled, liveSources, historicalBefore),
       people
     ),
   ]);
