@@ -98,7 +98,7 @@ records a ref and title once), the archive after its pass, and the app restarts 
 
 [Portable runner](../.github/workflows/portable.yml) checks GNU process discovery and synthetic runner and tree tests on Ubuntu after relevant pushes to main. It cannot authorize a merge. Disable that workflow to stop the trial without affecting releases or local checks.
 
-[Windows Codex proof](../.github/workflows/windows-codex.yml) runs manually on published main. It checks the pinned executable through Windows and Life, probes tool refusals on loopback, then compares a silent installation with the unsigned build. It also installs a separate pinned Codex outside the checkout to check discovery, both models, signed-out status and the agent guard hash. The job checks a separate installer without the CLI, private staging while the server is open and workspace write limits. The candidate tests packaging only. It uses no repository secrets, signs nothing and publishes nothing.
+[Windows Codex proof](../.github/workflows/windows-codex.yml) runs manually on published main. It checks the pinned executable through Windows and Life, probes tool refusals on loopback, then compares a silent installation with the unsigned build. It also installs a separate pinned Codex outside the checkout to check discovery, both models, signed-out status and the agent guard hash. The job checks a separate installer without the CLI, private staging while the server is open and workspace write limits. The installed candidate starts without Codex, installs the current stable version, checks signed-out status and removes it. It uses no repository secrets, signs nothing and publishes nothing.
 
 See [Contributing](../CONTRIBUTING.md) for the publication decision and [recovery](builders.md#review-and-merge) after a lost response.
 The staged hook formats files. The push hook scans outgoing commits and checks admission for main.
@@ -352,7 +352,7 @@ late with harm), or spoken asks above about one a day for a month.
   installed catalog, required reasoning levels, context length and tool isolation. The provider may still deny a request.
   Updating Codex never changes a model choice.
 - Codex always loads `AGENTS.md` from its home, so Life gives it a home of its own, `MACHINE_DIR/codex`, with no instruction
-  files and one login: `CODEX_HOME="$HOME/Library/Application Support/Life/codex" codex login --device-auth`.
+  files and one login. Use the Codex sign-in option in setup.
 - Model calls see no tools and no instruction files: `models/providers/cli-engines.ts` runs them in an empty temp folder.
 - The model bench names its candidates through `LIFE_LLM` (`engine/model[/effort]`, an API engine's as its routes), only
   on a copy of the data; `LIFE_LLM` is refused on the live data.

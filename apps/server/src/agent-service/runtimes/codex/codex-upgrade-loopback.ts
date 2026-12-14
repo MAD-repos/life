@@ -17,7 +17,6 @@ import { WINDOWS } from "../../../core/platform";
 import {
   emitEmptyCompleted,
   isPathPresent as isPresent,
-  isRecord,
   objOf,
   startCodexLoopback,
   windowsSystemRootOf,
@@ -299,14 +298,10 @@ export {
   assertLinkedMainHome,
   createUpgradeFixture,
   isolatedEnvOf,
-  isPresent,
-  isRecord,
   OFFLINE_CONFIG_ARGS,
   OWNER_AGENTS_SENTINEL,
   OWNER_SYNTHETIC_TOKEN,
-  objOf,
   removeUpgradeFixture,
   SECOND_SYNTHETIC_TOKEN,
   startUpgradeLoopback,
-  windowsSystemRootOf,
 };

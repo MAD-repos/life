@@ -17,7 +17,7 @@ type SignatureExec = (
   timedOut?: boolean;
 }>;
 
-export const windowsSystemRootOf = (
+const windowsSystemRootOf = (
   env: Record<string, string | undefined>
 ): string => {
   const raw = (
@@ -149,4 +149,5 @@ export {
   requirePrivateStage,
   runWindowsCheck,
   type SignatureExec,
+  windowsSystemRootOf,
 };

@@ -16,9 +16,9 @@ This proposal replaces the pending system CLI switch in [the isolation plan](202
 
 - [x] Confirm distribution · D01. Prove one official stable artifact per supported platform can be installed and updated safely. Record approval of the exact network destinations before integrating them.
 - [x] Install on demand · D02. Build one Life-owned installer and version resolver. Exercise bad downloads, interruptions and offline reuse using fixtures.
-- [ ] Connect existing callers · D03. Connect setup, memory, quota, agents and Mac voice to the verified copy. Check fresh install, sign-in, retry and upgrade paths.
-- [ ] Update and recover · D04. Stage and test upgrades independently of Life, preserve running sessions and prove rollback.
-- [ ] Offer compatible models · D05. Refresh choices without changing the selected model or provider.
+- [x] Connect existing callers · D03. Connect setup, memory, quota, agents and Mac voice to the verified copy. Check fresh install, sign-in, retry and upgrade paths.
+- [x] Update and recover · D04. Stage and test upgrades independently of Life, preserve running sessions and prove rollback.
+- [x] Offer compatible models · D05. Refresh choices without changing the selected model or provider.
 - [ ] Retire the bundle · D06. Verify clean installs and upgrades on Mac and Windows before removing the shipped CLI. Verify the resulting packages again.
 
 ## Decisions and acceptance
@@ -56,3 +56,7 @@ The npm package metadata for @openai/codex 0.177.4 identifies Apache-2.0 and sam
 D01 and D02. The public registry returned exact same-origin metadata for both Mac and Windows on x64 and arm64. The Mac arm64 stable package passed SHA-512, extraction and the OpenAI Developer ID requirement. The second archive reader produced byte-identical output. Use modern-tar in streaming mode with bounded decompression and fixed destinations. Life runs no package scripts. Synthetic tests cover download rejection, interruption, cold reuse, concurrent checks, caller leases, corruption and login preservation. Native Windows acceptance still requires the published-main job.
 
 D03 to D05. Life's selection now uses the verified digest. Model listing follows account pages and requires text, image and tier effort support from the account and offline catalog before isolation testing. The Mac proof with a stand-in agent boundary installed signed 0.177.3, rejected a failed update, restored the old verified copy after a simulated publication failure, promoted 0.177.4 on retry, identified signed-out Astra and removed the managed files. All 47 voice tests passed, including active version changes, lease admission and the signed binary fixture. Keep the last known version through verification. Rollback is automatic only before admitting real work to the new version.
+
+D03 to D05 integration. The compiled Mac helper started clean without a selection. With a synthetic existing login, it seeded signed 0.162.1 offline, updated to stable 0.177.4 through the real agent and private model checks, then removed both managed versions while preserving login state. A separate signed 0.177.3 to 0.177.4 fixture verified rollback before admission. Both setup surfaces use the same installation, retry, sign-in and model commands. The account catalog, login prompts and failure behavior use synthetic fixtures. Real account sign-in remains outside this test.
+
+Next, run the installed Windows candidate from published main before removing production packaging. Then rerun both package checks.

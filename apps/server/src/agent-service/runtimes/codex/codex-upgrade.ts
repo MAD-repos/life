@@ -4,6 +4,12 @@ import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { WINDOWS } from "../../../core/platform";
 import {
+  isPathPresent as isPresent,
+  isRecord,
+  objOf,
+  windowsSystemRootOf,
+} from "../../../models/runtime-auth";
+import {
   approvalReplyOf,
   codexAppServerCommandOf,
   codexHooksArgOf,
@@ -22,16 +28,12 @@ import {
   assertLinkedMainHome,
   createUpgradeFixture,
   isolatedEnvOf,
-  isPresent,
-  isRecord,
   OFFLINE_CONFIG_ARGS,
   OWNER_AGENTS_SENTINEL,
   OWNER_SYNTHETIC_TOKEN,
-  objOf,
   removeUpgradeFixture,
   SECOND_SYNTHETIC_TOKEN,
   startUpgradeLoopback,
-  windowsSystemRootOf,
 } from "./codex-upgrade-loopback";
 
 const COMMAND_TIMEOUT_MS = 15_000;
@@ -144,10 +146,10 @@ const verifySendGuardPreflight = async (
       const reply = await server.request("hooks/list", {
         cwds: [fixture.workspace],
       });
-      if (
-        !isRecord(reply) ||
-        !Array.isArray(reply.data) ||
-        !reply.data.some(
+      const hasGuard =
+        isRecord(reply) &&
+        Array.isArray(reply.data) &&
+        reply.data.some(
           (row: unknown) =>
             isRecord(row) &&
             Array.isArray(row.hooks) &&
@@ -157,8 +159,8 @@ const verifySendGuardPreflight = async (
                 hook.key === CODEX_GUARD_KEY &&
                 hook.currentHash === expectedHash
             )
-        )
-      ) {
+        );
+      if (!hasGuard) {
         throw new Error("Codex startup did not preserve the send guard");
       }
     }
