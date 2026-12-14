@@ -355,11 +355,9 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
 }
 
 /// The full-screen page a `life:` ref opens: a `chat:` ref its chat page (`.chat`), whatever its `kind` or a held ask;
-/// its card while one is held, or when the caller says `requestForOwner` (every card's deep link) or the ref is a fix's or a
-/// your move card's (`fix:`, `move:`, which the grammar doesn't name); else by its kind, the caller's when given (an
-/// inbox `obs_` link is labeled `matter`), else the server's grammar (`LifeRef`): a whole matter `.matter`, a person
-/// whole or `/now` `.profile`, and anything else `.evidence`, read by `fetch` (a thread, a person's other parts, a
-/// project's or an area's read, an `ask/` page).
+/// its card while one is held, or when `kind` is `requestForOwner` or `ref` is `fix:`/`move:`; else by `kind` (an
+/// inbox `obs_` link is labeled `matter`) or `LifeRef`: whole matter `.matter`, person whole/`/now` `.profile`, else
+/// `.evidence` read by `fetch` (a thread, a person's other parts, a project/area read, an `ask/` page).
 public enum LifeRefPage: Sendable, Equatable {
     case matter, profile, ask, evidence, chat
 
@@ -386,10 +384,16 @@ public enum LifeRefPage: Sendable, Equatable {
         ref.hasSuffix("/now") ? String(ref.dropLast("/now".count)) : ref
     }
 
-    /// Whether tapping `ref` inside an answer opens a full-screen overlay instead of unfolding inline:
-    /// whole matters, profiles, chat pages, held cards, and card refs (`dec_…`, even before the thread refresh lands).
+    /// Tapped `life:` or deep link (`RootView.open`): whole matter links keep `.matter` past held ending/new-matter asks.
+    public static func forLink(_ ref: String, kind: String? = nil, hasHeldAsk: Bool = false) -> Self {
+        let read: LifeRef = .init(ref)
+        let isMatter: Bool = (kind == "matter" || (kind == nil && read.kind == .matter)) && !read.isThread
+        return Self(ref, kind: kind, hasHeldAsk: !isMatter && hasHeldAsk)
+    }
+
+    /// Whether tapping `ref` inside an answer opens full-screen (`RootView`) instead of unfolding inline.
     public static func opensFullScreenFromAnswer(_ ref: String, hasHeldAsk: Bool) -> Bool {
-        let page = Self(ref, hasHeldAsk: hasHeldAsk)
+        let page = Self.forLink(ref, hasHeldAsk: hasHeldAsk)
         return page == .matter || page == .profile || page == .chat
             || (page == .ask && (hasHeldAsk || ref.hasPrefix("dec_")))
     }
