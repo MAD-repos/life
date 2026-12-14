@@ -14,7 +14,9 @@ import {
   stat,
 } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { z } from "zod";
 import { sha256Of } from "../../core/hash";
+import { parseJsonWith } from "../../core/json";
 import { MACHINE_DIR } from "../../core/platform";
 import { exec } from "../../core/proc";
 import type {
@@ -36,6 +38,8 @@ const OPENAI_APPLE_REQUIREMENT =
   'identifier "codex" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and certificate leaf[subject.OU] = "2DC432GLL2"';
 
 const VERIFY_TIMEOUT_MS = 15_000;
+const WINDOWS_VERIFY_TIMEOUT_MS = 45_000;
+const WINDOWS_TERMINATED = 143;
 const PRIVATE_DIR_MODE = 0o700;
 const READONLY_EXEC_MODE = 0o500;
 const WORLD_WRITE_BIT_DIVISOR = 2;
@@ -47,7 +51,12 @@ const DEFAULT_WINDOWS_ROOT = "C:\\Windows";
 type SignatureExec = (
   cmd: string[],
   opts?: { env?: Record<string, string>; timeout?: number }
-) => Promise<{ code: number; stderr: string; stdout: string }>;
+) => Promise<{
+  code: number;
+  stderr: string;
+  stdout: string;
+  timedOut?: boolean;
+}>;
 
 const windowsSystemRootOf = (
   env: Record<string, string | undefined>
@@ -94,17 +103,29 @@ const WINDOWS_AUTHENTICODE_SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
   "$p = $env:LIFE_VERIFY_PATH",
   "if (-not $p) { exit 2 }",
-  "$sig = Get-AuthenticodeSignature -LiteralPath $p",
+  "[Console]::Error.WriteLine('signature')",
+  "$sig = Microsoft.PowerShell.Security\\Get-AuthenticodeSignature -LiteralPath $p",
   "if ($sig.Status -ne 'Valid' -or -not $sig.SignerCertificate) { exit 3 }",
+  "[Console]::Error.WriteLine('name')",
   "$cert = $sig.SignerCertificate",
   "if ($cert.Subject -eq $cert.Issuer) { exit 4 }",
   PS_SPLIT_EXPR,
   "$o = ($parts | Where-Object { $_ -eq 'O=\"OpenAI OpCo, LLC\"' -or $_ -eq 'O=OpenAI OpCo, LLC' }).Count -gt 0",
   "$cn = ($parts | Where-Object { $_ -eq 'CN=\"OpenAI OpCo, LLC\"' -or $_ -eq 'CN=OpenAI OpCo, LLC' }).Count -gt 0",
   "if (-not ($o -and $cn)) { exit 5 }",
+  "[Console]::Error.WriteLine('chain')",
   "$chain = New-Object System.Security.Cryptography.X509Certificates.X509Chain",
   PS_REVOCATION_MODE,
-  "if (-not $chain.Build($cert) -or $chain.ChainElements.Count -lt 2) { exit 6 }",
+  "$valid = $chain.Build($cert)",
+  "if ($chain.ChainElements.Count -lt 2) { exit 6 }",
+  "if ($valid) { [Console]::WriteLine('verified'); exit 0 }",
+  "$issuers = @($chain.ChainElements | Select-Object -Skip 1 | ForEach-Object { $_.ChainElementStatus })",
+  "$evidence = @{issuerErrors = $issuers.Count}",
+  "$evidence.timestamped = ($null -ne $sig.TimeStamperCertificate)",
+  "$evidence.expired = ($cert.NotAfter -lt [DateTime]::Now)",
+  "$evidence.chain = @($chain.ChainStatus | ForEach-Object { [int]$_.Status })",
+  "$evidence.leaf = @($chain.ChainElements[0].ChainElementStatus | ForEach-Object { [int]$_.Status })",
+  "$evidence | ConvertTo-Json -Compress",
   "exit 0",
 ].join("; ");
 
@@ -148,6 +169,32 @@ const verifyDarwinSignature = async (
       };
 };
 
+// Authenticode already validated the signed file at its trusted timestamp. A new X509Chain
+// checks today's date. Only the signing leaf may have expired since the file was signed.
+const NOT_TIME_VALID = 1; // X509ChainStatusFlags.NotTimeValid
+const timestampedExpiry = z.strictObject({
+  chain: z.tuple([z.literal(NOT_TIME_VALID)]),
+  expired: z.literal(true),
+  issuerErrors: z.literal(0),
+  leaf: z.tuple([z.literal(NOT_TIME_VALID)]),
+  timestamped: z.literal(true),
+});
+
+const windowsProofOf = (stdout: string): SignatureVerifyResult => {
+  if (stdout.trim() === "verified") {
+    return { ok: true };
+  }
+  try {
+    parseJsonWith(stdout, timestampedExpiry, "Windows signing chain");
+    return { ok: true };
+  } catch {
+    return {
+      detail: "Windows signing chain invalid or proof incomplete",
+      ok: false,
+    };
+  }
+};
+
 const verifyWindowsSignature = async (
   stagedPath: string,
   env: Record<string, string | undefined>,
@@ -158,32 +205,47 @@ const verifyWindowsSignature = async (
   const r = await runExec(
     [
       psPath,
+      "-NoLogo",
       "-NoProfile",
       "-NonInteractive",
       "-ExecutionPolicy",
       "Bypass",
-      "-Command",
-      WINDOWS_AUTHENTICODE_SCRIPT,
+      "-EncodedCommand",
+      Buffer.from(WINDOWS_AUTHENTICODE_SCRIPT, "utf16le").toString("base64"),
     ],
     {
       env: Object.fromEntries([
         ["LIFE_VERIFY_PATH", stagedPath],
         ["PATH", `${sysRoot}\\System32`],
         ["SYSTEMROOT", sysRoot],
+        ["WINDIR", sysRoot],
+        [
+          "PSModulePath",
+          `${sysRoot}\\System32\\WindowsPowerShell\\v1.0\\Modules`,
+        ],
       ]),
-      timeout: VERIFY_TIMEOUT_MS,
+      timeout: WINDOWS_VERIFY_TIMEOUT_MS,
     }
   );
-  return r.code === 0
-    ? { ok: true }
-    : {
-        detail: verifyFailureDetail(
-          r.stderr,
-          r.stdout,
-          `Authenticode verification exited ${r.code}`
-        ),
-        ok: false,
-      };
+  const stage =
+    r.stderr
+      .split("\n")
+      .map((line) => line.trim())
+      .findLast((line) => ["signature", "name", "chain"].includes(line)) ??
+    "PowerShell startup";
+  if (r.timedOut === true || r.code === WINDOWS_TERMINATED) {
+    return {
+      detail: `Windows verification interrupted during ${stage}`,
+      ok: false,
+    };
+  }
+  if (r.code !== 0) {
+    return {
+      detail: `Windows verification exited ${r.code} during ${stage}`,
+      ok: false,
+    };
+  }
+  return windowsProofOf(r.stdout);
 };
 
 /** Verifies OS publisher signature on an already-staged executable file via absolute system paths. */

@@ -2,8 +2,8 @@
 
 Created: 2026-12-14
 Updated: 2026-12-14
-Branch: t3/windows-codex-proof
-PRs: #3171
+Branch: t3/windows-codex-verifier
+PRs: #3171, #3176
 Thread: mcp:launch:2c5e0a625ba817682e9d6bf02e088a12882f39df29efafc0cab401f331bb1fa2
 Worktree: life-codex-zero-tools
 
@@ -40,3 +40,9 @@ D07. The reviewed Mac changes landed in #3171. Main already had the Pi test spli
 D08. The owner authorized a manual Windows job on published main only. Run the pinned executable through the real trust and loopback paths and exercise Setup.exe with synthetic data on a disposable x64 runner. Use read-only checkout without persisted credentials. No release, secrets, signing, uploads, service starts or change to production selection. Record independent results for the installer and Codex. If the job fails, retain the bundle and diagnose that step. Disable the workflow to stop manual runs.
 
 The manual job passes actionlint. Its embedded staging and loopback command passed on the Mac. Run it on main after merge to obtain Windows evidence. The job covers the pinned executable and a fresh installation, not a signed release.
+
+D09. The first Windows run accepted the pinned executable in Authenticode and installed both files with matching hashes. Life's own PowerShell process exited 143 at its 15 second limit before the probe. Distinguish launch, signature, chain and timeout failures. Keep the system PowerShell path and a minimal environment with system modules only. Bound verification and require explicit proof of completion. Never treat a timeout as trust.
+
+D10. Windows must report a valid Authenticode signature and exact OpenAI organization and common name. Keep the non-self-signed chain requirement. For a timestamped signature that Windows accepts, tolerate only expiry of the signing leaf in the extra current-date chain check. Require a timestamp certificate, an expired leaf and no other chain errors, including on issuers. Reject unsigned, tampered, unrelated signed and invalid-chain inputs before execution. Never accept an arbitrary signing date. Verify with negative controls and the real pinned executable on the manual runner. Keep bundled and do not change any release workflow.
+
+The Windows verifier now requires explicit completion and records the last phase reached. Its deadline is 45 seconds to accommodate cold startup. The 13 local binary tests and actionlint passed. Next run the Windows job on the merged revision and check both rejection reasons alongside the real probe. A longer deadline alone does not establish the cause of the first interruption.
