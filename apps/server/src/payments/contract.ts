@@ -1,12 +1,36 @@
 import { z } from "zod";
+import { sliceWellFormedOf } from "../core/clip-words";
+import { redact } from "../core/redact";
 import type { IntegrationTerms } from "../wire/integration";
 
 // The payments contract: what a payment is to Life (`Payment`) and where it comes from (`PaymentsBackend`). Money is
 // the backend's to decide (whose money, what counts, the category); Life only places a payment in his day.
 // `backend.ts` picks this install's one.
 
+const ACCOUNT_CHARS = 40;
+
+/** A payment's account label sanitized for reads and model payloads: single-line, redacted, clipped to `ACCOUNT_CHARS`. */
+export const paymentAccountOf = (
+  account: string | null | undefined
+): string | undefined => {
+  const clean = account?.replace(/\s+/gu, " ").trim();
+  if (clean === undefined || clean.length === 0) {
+    return undefined;
+  }
+  const safe = redact(clean);
+  return safe.length > ACCOUNT_CHARS
+    ? `${sliceWellFormedOf(safe, ACCOUNT_CHARS - 1)}…`
+    : safe;
+};
+
 /** A payment as every backend gives it: signed (negative is money out), money in included. */
 export const Payment = z.object({
+  /** The bank or wallet account the payment came from, when the backend names it (sanitized). */
+  account: z
+    .string()
+    .transform((value) => paymentAccountOf(value))
+    .nullable()
+    .optional(),
   amount: z.number(),
   category: z.string().nullable(),
   currency: z.string(),
@@ -45,6 +69,13 @@ export interface PaymentsBackend {
   readSync: (o?: { timeoutMs?: number }) => Promise<PaymentsSync>;
 }
 
-/** A payment as one line of its own record's words: its day, merchant and signed amount. Pure. */
-export const paymentLineOf = (p: Payment) =>
-  `${p.date} ${p.merchant} ${p.amount} ${p.currency}`;
+/** Copies a payment with its `account` redacted and clipped when present. */
+export const sanitizePaymentAccount = (p: Payment): Payment =>
+  p.account === undefined ? p : { ...p, account: paymentAccountOf(p.account) };
+
+/** A payment as one line of its own record's words: its day, merchant and signed amount (and sanitized account when named). Pure. */
+export const paymentLineOf = (p: Payment): string => {
+  const account = paymentAccountOf(p.account);
+  const suffix = account === undefined ? "" : ` (${account})`;
+  return `${p.date} ${p.merchant} ${p.amount} ${p.currency}${suffix}`;
+};

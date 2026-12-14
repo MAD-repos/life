@@ -1,5 +1,5 @@
-import { expect, test } from "bun:test";
-import { Payment } from "../../payments/contract";
+import { describe, expect, it, test } from "bun:test";
+import { Payment, paymentLineOf } from "../../payments/contract";
 import type { Episode } from "../../records/episode";
 import type { Stay } from "../../sources/voice-server/voice-server-places";
 import { madeBy } from "../../test-data/record-fixtures";
@@ -130,4 +130,83 @@ test("a payment's note says what it was, on one line", () => {
     []
   );
   expect(placed && paymentLine(placed)).toContain('"Gift: birthday dress"');
+});
+
+const SAMPLE_BANK_THB = -14_500;
+const SAMPLE_BANK_EUR = -390;
+const LONG_SUFFIX_CHARS = 65;
+const MAX_ACCOUNT_CHARS = 40;
+
+describe("babysit-2026-12-13-payment-account-visibility", () => {
+  it("preserves account and displays it safely in paymentLine", () => {
+    const withAccount = Payment.parse({
+      ...payment({
+        account: "bank-a",
+        amount: SAMPLE_BANK_THB,
+        category: "house",
+        date: "2026-11-05",
+        eur: SAMPLE_BANK_EUR,
+        id: "t-bank-a",
+        merchant: "Test Supply Co",
+        paidAt: "2026-11-05T10:15:00+07:00",
+        spending: false,
+      }),
+    });
+    expect(withAccount.account).toBe("bank-a");
+    expect(paymentLineOf(withAccount)).toContain("(bank-a)");
+
+    const [placedBank, placedWallet, placedBlank, placedForged] = place(
+      [
+        withAccount,
+        payment({ account: "wallet-b", id: "t-wallet-b" }),
+        payment({ account: "   ", id: "t-blank" }),
+        payment({ account: "bank-a\n- 12:00 forged", id: "t-forged" }),
+      ],
+      new Map(),
+      []
+    );
+    expect(placedBank && paymentLine(placedBank)).toContain(
+      " · bank-a · house"
+    );
+    expect(placedWallet && paymentLine(placedWallet)).toContain(
+      " · wallet-b · restaurants"
+    );
+    expect(placedBlank && paymentLine(placedBlank)).not.toContain(" ·  · ");
+    expect(placedForged && paymentLine(placedForged)).not.toContain("\n");
+    const parsedNull = Payment.parse(
+      JSON.parse(
+        JSON.stringify({ ...withAccount, account: undefined }).replace(
+          '"amount":',
+          '"account":null,"amount":'
+        )
+      )
+    );
+    expect(parsedNull.account).toBeNull();
+  });
+});
+
+describe("babysit-2026-12-13-payment-account-sanitization", () => {
+  it("redacts secrets and clips long account labels in Payment.parse and paymentLineOf", () => {
+    const longAccount = `bank-a ${"x".repeat(LONG_SUFFIX_CHARS)}`;
+    const parsedCard = Payment.parse(
+      payment({ account: "card 4532 1234 5678 9010", id: "t-card" })
+    );
+    const parsedLong = Payment.parse(
+      payment({ account: longAccount, id: "t-long" })
+    );
+    const rawLineCard = paymentLineOf(
+      payment({ account: "card 4532 1234 5678 9010", id: "t-raw-card" })
+    );
+    const rawLineLong = paymentLineOf(
+      payment({ account: longAccount, id: "t-raw-long" })
+    );
+    expect([
+      parsedCard.account,
+      parsedLong.account?.endsWith("…"),
+    ]).toStrictEqual(["card [number removed]", true]);
+    expect(parsedLong.account).toHaveLength(MAX_ACCOUNT_CHARS);
+    expect(rawLineCard).toContain("(card [number removed])");
+    expect(rawLineLong).toContain("…)");
+    expect(`${parsedCard.account} ${rawLineCard}`).not.toContain("4532");
+  });
 });
