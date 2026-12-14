@@ -149,17 +149,22 @@ export async function readChatStyles(
   const known = readOnce(people);
   const lines = await Promise.all(
     chatRefs.map(async (one) => {
-      const chatRef = readCanonicalChatRef(one);
-      const style = await styleOrWant(
-        await styleTargetOfChat(chatRef, known, undefined, now),
-        chatRef,
-        now,
-        readSent
-      );
-      return communicationStyleLinesOf(
-        `The communication style of ${chatRef}`,
-        style
-      );
+      try {
+        const chatRef = readCanonicalChatRef(one);
+        const style = await styleOrWant(
+          await styleTargetOfChat(chatRef, known, undefined, now),
+          chatRef,
+          now,
+          readSent
+        );
+        return communicationStyleLinesOf(
+          `The communication style of ${chatRef}`,
+          style
+        );
+      } catch {
+        // A messaging store that cannot be read now: skip this chat's style rather than aborting chat history.
+        return [];
+      }
     })
   );
   return lines.flat();
@@ -175,12 +180,18 @@ const chatRefsOfKey = (
     (s) => o?.source === undefined || s.name === o.source
   );
   return list.flatMap((s) => {
-    const key = s.messaging?.readChatKeyOf()(chat);
-    return key !== undefined &&
-      key !== "" &&
-      (s.messaging?.chatList(now, undefined, { chats: [key] }).length ?? 0) > 0
-      ? [chatRefOf(s.name, key)]
-      : [];
+    try {
+      const key = s.messaging?.readChatKeyOf()(chat);
+      return key !== undefined &&
+        key !== "" &&
+        (s.messaging?.chatList(now, undefined, { chats: [key] }).length ?? 0) >
+          0
+        ? [chatRefOf(s.name, key)]
+        : [];
+    } catch {
+      // A messaging store that cannot be read now: isolate per source so readable chat history is preserved.
+      return [];
+    }
   });
 };
 

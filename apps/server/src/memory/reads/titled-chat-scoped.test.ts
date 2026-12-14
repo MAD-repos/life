@@ -432,6 +432,44 @@ describe("source-scoped metadata isolation (babysit-2026-12-09-titled-chat-live-
   });
 });
 
+describe("style lookup failure isolation (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("preserves readable continuation history when chatList throws during style discovery", async () => {
+    const chat = "!sample:example.invalid";
+    const base = fakeMessaging([{ chat, members: ["m1"], name: "Sample" }]);
+    const desc = scopedDesc("messenger", [chat], {
+      ...base.reads,
+      chatList: (): never => {
+        throw new Error("synapse offline");
+      },
+      readEvents: (): SourceEvent[] => [
+        {
+          at: "2026-12-09T09:00:00.000Z",
+          chat,
+          chatName: "Sample",
+          fromMe: false,
+          id: `messenger:${chat}/m1`,
+          sender: "m1",
+          source: "messenger",
+          text: "Continuation survived despite offline chatList",
+        },
+      ],
+    });
+    const sources = tablesOf([desc]).CHATS;
+    await withCleanStore(async () => {
+      const page =
+        (await readChatsPage(
+          {
+            before: "2026-12-09T10:00:00.000Z",
+            chat: `messenger:${chat}`,
+          },
+          sources,
+          [desc]
+        )) ?? "";
+      expect(page).toContain("Continuation survived despite offline chatList");
+    });
+  });
+});
+
 describe("titled chat continuation avoids source-wide 1970 reads (babysit-2026-12-09-titled-chat-live-discovery)", () => {
   it("follows the suggested source-scoped chat + before cursor with zero Phone calls", async () => {
     const dir = await mkdtemp(join(tmpdir(), "life-cont-scoped-"));
