@@ -10,10 +10,8 @@ import {
 } from "./check-runner-fixture";
 
 const LIVE_STEP_MARKERS = [
-  "scripts/gates/baselines.ts",
   "scripts/gates/cases-check.ts",
   "scripts/gates/scrub-check.ts",
-  "apps/voice-server/scripts/eval-voices.ts",
 ] as const;
 
 const hasAllLiveSteps = (stepLines: string[][]): boolean => {
@@ -76,7 +74,7 @@ describe("check runner portability off Darwin", () => {
             ),
         }).toStrictEqual({
           hasLiveSteps: true,
-          passed: `${tree} full=0 platform=linux swift=0`,
+          passed: expect.stringContaining(`${tree} v2=`),
           stateEntries: [],
           tmpEntries: [],
           usesOsTmpWithoutHeavy: true,

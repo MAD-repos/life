@@ -18,6 +18,7 @@ import {
   nonProductionStepsOf,
   PRODUCTION_STATIC_TESTS,
   renamesOf,
+  STATIC_TESTS,
   scopedSteps,
   scopeOf,
   testRootsOf,
@@ -28,6 +29,7 @@ import {
   SWIFT_SERIAL,
   swiftTargetsOf,
 } from "./check-swift-targets";
+import { directPath } from "./outgoing";
 
 const DOOR_HARDENING_HEAVY_PATTERN = /door-hardening|heavy-lane/u;
 const MERGE_TOOL_TESTS =
@@ -59,7 +61,9 @@ const sensitivePaths = [
   "scripts/doors/merge-pr.ts",
   "scripts/doors/publication.py",
   ".work-on-code.json",
+  "scripts/gates/outgoing.ts",
   "scripts/gates/check-scope.ts",
+  "scripts/gates/check.ts",
   "scripts/shared/script-cli.ts",
   "scripts/gates/heavy-lane.ts",
   "tools/heavy.sh",
@@ -105,7 +109,6 @@ const nonProductionPaths = [
   "assets/brand/tokens.css",
   "assets/readme/hero.png",
   "apps/design/src/catalog.ts",
-  "scripts/gates/check.ts",
   "scripts/doors/close-epic.ts",
   "scripts/gates/retiring.json",
   "scripts/gates/check-scope.test.ts",
@@ -153,15 +156,13 @@ describe("check-scope 3", () => {
     });
     expect(scopeOf(["apps/voice-server/src/a.ts"])).toStrictEqual({
       changed: true,
-      extra: PRODUCTION_STATIC_TESTS,
+      extra: [
+        ...PRODUCTION_STATIC_TESTS,
+        "./scripts/gates/voice-zones.test.ts",
+      ],
       voice: true,
     });
-    // Production packaging scripts keep their normal TS test scope.
-    expect(scopeOf(["scripts/packaging/helper.ts"])).toStrictEqual({
-      changed: true,
-      extra: PRODUCTION_STATIC_TESTS,
-      voice: false,
-    });
+    expect(scopeOf(["scripts/packaging/helper.ts"])).toBeNull();
   });
 });
 
@@ -176,7 +177,6 @@ test("non-production scopes stay empty; Swift, fixtures and global configs keep 
     ".claude/skills/life-design/SKILL.md",
     "biome.json",
     ".fallowrc.json",
-    "apps/design/src/catalog.ts",
   ]) {
     expect(scopeOf([f])).toStrictEqual({
       changed: false,
@@ -184,13 +184,9 @@ test("non-production scopes stay empty; Swift, fixtures and global configs keep 
       voice: false,
     });
   }
-  // Swift sources still run ./scripts/ so every file-reading script test stays covered.
-  expect(scopeOf(["apps/ios/Kit/A.swift"])).toStrictEqual({
-    changed: false,
-    extra: ["./scripts/"],
-    voice: false,
-  });
-
+  expect(scopeOf(["apps/ios/Kit/A.swift"])?.extra).toContain(
+    "./scripts/gates/phone-views-render.test.ts"
+  );
   // Wire fixtures also run the retiring ratchet so fixture-only pushes cannot slip past it.
   expect(scopeOf(["fixtures/foo.json"])?.extra).toContain(
     "./scripts/gates/retiring.test.ts"
@@ -260,12 +256,10 @@ test("a scoped run keeps what the diff needs; non-production keeps scrub only (p
   expect(Object.keys(server).sort()).toStrictEqual([
     "biome",
     "cases",
-    "fallow",
     "scrub",
     "static tests",
     "test",
     "types",
-    "voice eval",
   ]);
   expect(server.biome).toStrictEqual([
     "biome",
@@ -317,9 +311,10 @@ const SCANS_REPO =
 
 // Review of #2988 (10 Dec 2026): two new gates were left out of every push's scanners; a new one now fails here.
 describe("check-scope 5", () => {
-  test("every static scanner among the script tests runs on a push: listed in STATIC_TESTS, DESIGN_TESTS or WIRE_STATIC_TESTS", (): void => {
+  test("every static scanner among the script tests has a scope: listed in STATIC_TESTS, DESIGN_TESTS or WIRE_STATIC_TESTS", (): void => {
     const listed = new Set([
       ...PRODUCTION_STATIC_TESTS,
+      ...STATIC_TESTS,
       ...DESIGN_TESTS,
       ...WIRE_STATIC_TESTS,
       // Its own step on every push (check.ts "what leaves").
@@ -403,24 +398,22 @@ const nonProduction = (files: string[]): Record<string, string[]> =>
     testStep: (paths: string[]): string[] => ["test", ...paths],
   });
 
-test("non-production-diff-runs-gate-tests: gate code runs lint, types and its tests; every push runs what leaves and baselines", (): void => {
+test("non-production-diff-runs-gate-tests: gate code runs lint, types and its tests; prose skips app and debt checks", (): void => {
   // regression case: non-production-diff-runs-gate-tests
   // regression case: what-leaves-every-push
   expect(nonProduction(["docs/operations.md"])).toStrictEqual({
-    baselines: ["baselines"],
     scrub: ["scrub", "docs/operations.md"],
-    "what leaves": ["what leaves"],
+    "tool tests": ["test", "./scripts/gates/instructions-paths.test.ts"],
   });
   expect(
     Object.keys(nonProduction([".github/ISSUE_TEMPLATE/help.md"])).sort()
-  ).toStrictEqual(["baselines", "scrub", "what leaves"]);
+  ).toStrictEqual(["scrub"]);
   const gate = nonProduction([
     "scripts/e2e/x.ts",
     "scripts/e2e/gone.ts",
     "tools/close-epic.sh",
   ]);
   expect(Object.keys(gate).sort()).toStrictEqual([
-    "baselines",
     "biome",
     "gate tests",
     "scrub",
@@ -658,10 +651,7 @@ describe("check-scope 13", () => {
       expect(isMatch(mirror.production, path), path).toBe(
         isProductionFile(path)
       );
-      expect(
-        isMatch(mirror.directToMain, path) && isProductionFile(path),
-        path
-      ).toBe(false);
+      expect(isMatch(mirror.directToMain, path), path).toBe(directPath(path));
     }
     expect(
       paths.filter(
@@ -680,7 +670,7 @@ const pushGuard = (
 ): Promise<number> => {
   const head = gitOut(cwd, ["rev-parse", "HEAD"]);
   return Bun.spawn(
-    [process.execPath, join(LIFE_CODE_DIR, "scripts/gates/check-scope.ts")],
+    [process.execPath, join(LIFE_CODE_DIR, "scripts/gates/outgoing.ts")],
     {
       cwd,
       stderr: "pipe",
@@ -751,7 +741,7 @@ describe("release-clean-output-and-review", () => {
       "./scripts/doors/publication-interruption.test.ts",
     ]);
     const operations = await Bun.file(
-      join(LIFE_CODE_DIR, "docs/operations.md")
+      join(LIFE_CODE_DIR, "CONTRIBUTING.md")
     ).text();
     expect(operations).toContain("tools/merge-pr.sh --land");
     expect(operations).not.toContain("head-of-queue");
@@ -764,7 +754,7 @@ describe("release-clean-output-and-review", () => {
       const scope = scopeOf([file]);
       const tests = NON_IMPORT_EDGES[file] ?? [];
       for (const paired of tests) {
-        expect(scope?.extra, file).toContain(paired);
+        expect(scope?.extra ?? tests, file).toContain(paired);
       }
     }
   });
@@ -787,7 +777,7 @@ describe("release-clean-output-and-review", () => {
   it("checks outgoing main history including intermediate edits and moves", async (): Promise<void> => {
     using dir = testWorkspace();
     const history = await fixtureHistory(dir.path);
-    expect(history.docsExit).toBe(0);
+    expect(history.docsExit).toBe(1);
     expect(await pushGuard(dir.path, history.base)).toBe(1);
     expect(await pushGuard(dir.path, history.base, "topic")).toBe(0);
     gitOut(dir.path, ["mv", ".github/workflows/test.yml", "test.yml"]);

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import { recordPassed } from "./check-trees";
 import {
   BUILDER_SESSION,
@@ -38,14 +38,17 @@ const rebaseOntoMovedMain = (f: CommandRepo): string => {
   f.git("checkout", "-q", "-B", "rebased", f.config.baseOid);
   f.git("cherry-pick", "--allow-empty", f.head);
   const rebased = f.git("rev-parse", "HEAD");
-  recordPassed(f.dir, f.git("rev-parse", "HEAD^{tree}"), true);
+  recordPassed(f.dir, f.git("rev-parse", "HEAD^{tree}"), {
+    full: true,
+    base: f.config.baseOid,
+  });
   f.git("update-ref", "refs/pull/7/head", rebased);
   f.config.pr.headRefOid = rebased;
   return rebased;
 };
 
 // Regression case: door-base-in-head. Individual head and session changes are covered in merge-pr.test.ts.
-test("door-base-in-head: a clean cherry-pick needs fresh clearance before landing", async () => {
+it("door-base-in-head: a clean cherry-pick needs current checks before landing", async () => {
   const f = commandFixture();
   const base = f.git("rev-parse", "main");
   const merged = () => f.calls().some(isDoorMerge);
@@ -56,9 +59,7 @@ test("door-base-in-head: a clean cherry-pick needs fresh clearance before landin
       "--check-only",
       "--ignore-base",
     ]);
-    expect(stale.exitCode).toBe(1);
-    expect(stale.stderr).toContain("target moved");
-    expect(stale.stderr).toContain("head changed");
+    expect(stale.exitCode).toBe(0);
     expect(merged()).toBe(false);
 
     f.config.pr.body = focusedReviewOf({

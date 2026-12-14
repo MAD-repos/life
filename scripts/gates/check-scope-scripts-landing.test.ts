@@ -9,6 +9,7 @@ import {
   isScriptsIsolatedLanding,
   isStrictReleasePath,
   SCRIPTS_ISOLATED_LANDING_FILES,
+  scopeOf,
 } from "./check-scope";
 
 const TS_OR_TSX = /\.(?:ts|tsx)$/u;
@@ -47,7 +48,7 @@ const runPushGuard = (
   return Bun.spawn(
     [
       process.execPath,
-      join(LIFE_CODE_DIR, "scripts/gates/check-scope.ts"),
+      join(LIFE_CODE_DIR, "scripts/gates/outgoing.ts"),
       ...extraArgs,
     ],
     {
@@ -198,5 +199,21 @@ describe("ota-server direct push and isolated landing guards", (): void => {
       await Promise.all(appFiles.map(findIsolatedImporters))
     ).flat();
     expect(hits).toStrictEqual([]);
+  });
+});
+
+describe("bounded utility changes", () => {
+  it("runs the unit and caller examples without unrelated integration suites", () => {
+    const scope = scopeOf([
+      "apps/server/src/core/clip-words.ts",
+      "plan/sample.md",
+    ]);
+    expect(scope?.changed).toBe(false);
+    expect(scope?.extra).toContain("./apps/server/src/core/clip-words.test.ts");
+    expect(scope?.extra).toContain(
+      "./apps/server/src/memory/pages/page-format.test.ts"
+    );
+    expect(scope?.voice).toBe(false);
+    expect(scopeOf(["apps/server/src/core/distance.ts"])?.voice).toBe(true);
   });
 });

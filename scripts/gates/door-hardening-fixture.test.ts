@@ -210,7 +210,10 @@ Bun.spawnSync = (cmd, options) => {
       repo.write("apps/a.ts", "head\n");
       commandRepo = { ...repo, base, head: repo.commit() };
       repo.git("remote", "add", "origin", repo.dir);
-      recordPassed(repo.dir, repo.git("rev-parse", "HEAD^{tree}"), true);
+      recordPassed(repo.dir, repo.git("rev-parse", "HEAD^{tree}"), {
+        full: true,
+        base,
+      });
     }
     const f = commandRepo;
     const { base, head } = f;
@@ -276,7 +279,13 @@ Bun.spawnSync = (cmd, options) => {
       f.write("config.json", JSON.stringify(config));
       f.write(
         "attempt.json",
-        JSON.stringify({ target: "7", phase: "preparing" })
+        JSON.stringify({
+          target: "7",
+          phase: "preparing",
+          head: config.pr.headRefOid,
+          base: config.baseOid,
+          tree: f.git("rev-parse", `${config.pr.headRefOid}^{tree}`),
+        })
       );
       const child = Bun.spawn(
         [

@@ -2,16 +2,15 @@ import { describe, expect, it } from "bun:test";
 import { join } from "node:path";
 import { gitOut } from "@life/server/src/core/git";
 import { testWorkspace } from "../shared/test-workspace";
+import { mapPool } from "../shared/worker-pool";
 import {
+  affectedRun,
   checkLaneOf,
   hasPassed,
-  hasPassedWhole,
+  hasPublicationProof,
   readCleanTree,
   recordPassed,
 } from "./check-trees";
-
-const BASE_A = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-const BASE_B = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
 const commitFile = async (
   repo: string,
@@ -48,142 +47,70 @@ const setupOtaRepo = async (
   return { base1, cacheFile, tree };
 };
 
-describe("scripts-isolated cache binding", (): void => {
-  it("binds scriptsBase passes to exact base and never suppresses full runs", async (): Promise<void> => {
+describe("publication evidence", () => {
+  it("ignores legacy records, binds scope, base and environment, and never skips explicit full", async () => {
     using dir = testWorkspace();
-    const { base1, tree } = await setupOtaRepo(dir.path);
-    recordPassed(dir.path, tree, {
-      full: false,
-      platform: "darwin",
-      scriptsBase: base1,
-      swift: false,
-    });
+    const { base1, tree, cacheFile } = await setupOtaRepo(dir.path);
+    const files = ["scripts/release/ota-server.ts"];
+    const run = affectedRun(base1, files);
+    await Bun.write(cacheFile, `${tree} full=1 platform=darwin swift=1\n`);
+    expect(hasPublicationProof(dir.path, tree, base1, files)).toBe(false);
+    recordPassed(dir.path, tree, run);
+    expect(hasPublicationProof(dir.path, tree, base1, files)).toBe(true);
+    expect(hasPublicationProof(dir.path, tree, tree, files)).toBe(false);
     expect(
-      hasPassed(dir.path, tree, {
-        full: false,
-        platform: "darwin",
-        scriptsBase: base1,
-        swift: false,
-      })
-    ).toBe(true);
-    expect(
-      hasPassed(dir.path, tree, {
-        full: false,
-        platform: "darwin",
-        scriptsBase: BASE_B,
-        swift: false,
-      })
+      hasPublicationProof(dir.path, tree, base1, [
+        ...files,
+        "scripts/gates/check.ts",
+      ])
     ).toBe(false);
+    expect(hasPassed(dir.path, tree, { ...run, platform: "aix" })).toBe(false);
     expect(
-      hasPassed(dir.path, tree, {
-        full: true,
-        platform: "darwin",
-        swift: false,
-      })
-    ).toBe(false);
-    expect(hasPassedWhole(dir.path, tree)).toBe(false);
-    expect(hasPassedWhole(dir.path, tree, { scriptsBase: base1 })).toBe(true);
-    expect(hasPassedWhole(dir.path, tree, { scriptsBase: BASE_B })).toBe(false);
-  });
-});
-
-describe("scripts-isolated lane selection", (): void => {
-  it("uses light lane only for non-full landings matching base", async (): Promise<void> => {
-    using dir = testWorkspace();
-    const { base1, tree } = await setupOtaRepo(dir.path);
-    recordPassed(dir.path, tree, {
-      full: false,
-      platform: "darwin",
-      scriptsBase: base1,
-      swift: false,
-    });
-    expect(
-      checkLaneOf(dir.path, {
-        full: false,
-        landing: true,
-        platform: "darwin",
-        unlessPassed: true,
-      })
+      checkLaneOf(dir.path, { full: false, landing: true, unlessPassed: true })
     ).toBe("light");
     expect(
-      checkLaneOf(dir.path, {
-        full: true,
-        landing: true,
-        platform: "darwin",
-        unlessPassed: true,
-      })
+      checkLaneOf(dir.path, { full: true, landing: true, unlessPassed: true })
     ).toBe("land");
+    expect(hasPassed(dir.path, tree, { ...run, full: true })).toBe(false);
   });
 });
-
-describe("scripts-isolated cache invalidation on base move", (): void => {
-  it("invalidates scriptsBase cache in checkLaneOf when origin/main moves", async (): Promise<void> => {
+describe("plan rebase", () => {
+  it("3186: only plain plan prose can move on both sides of a checked change", async () => {
     using dir = testWorkspace();
-    const { base1 } = await setupOtaRepo(dir.path);
-    gitOut(dir.path, ["checkout", "-q", "main"]);
-    const base2 = await commitFile(dir.path, "README.md", "base2", "base2");
-    gitOut(dir.path, ["update-ref", "refs/remotes/origin/main", base2]);
-    gitOut(dir.path, ["checkout", "-q", "ota-fix"]);
-    gitOut(dir.path, ["merge", "-q", "--no-edit", "main"]);
-    const movedTree = readCleanTree(dir.path) ?? "";
-    recordPassed(dir.path, movedTree, {
-      full: false,
-      platform: "darwin",
-      scriptsBase: base1,
-      swift: false,
-    });
-    expect(
-      checkLaneOf(dir.path, {
-        full: false,
-        landing: true,
-        platform: "darwin",
-        unlessPassed: true,
-      })
-    ).toBe("land");
-  });
-});
-
-describe("scripts-isolated cache recording order and legacy format", (): void => {
-  it("preserves whole coverage across recording orders", async (): Promise<void> => {
-    using dir = testWorkspace();
-    const { base1, tree } = await setupOtaRepo(dir.path);
-    recordPassed(dir.path, tree, {
-      full: false,
-      platform: "darwin",
-      scriptsBase: base1,
-      swift: false,
-    });
-    recordPassed(dir.path, tree, {
-      full: false,
-      platform: "darwin",
-      swift: false,
-    });
-    expect(hasPassedWhole(dir.path, tree, { scriptsBase: base1 })).toBe(true);
-    expect(hasPassedWhole(dir.path, tree)).toBe(false);
-    recordPassed(dir.path, tree, {
-      full: true,
-      platform: "darwin",
-      swift: false,
-    });
-    recordPassed(dir.path, tree, {
-      full: false,
-      platform: "darwin",
-      scriptsBase: BASE_A,
-      swift: false,
-    });
-    expect(hasPassedWhole(dir.path, tree)).toBe(true);
-  });
-
-  it("supports legacy 4-field entries and rejects malformed scriptsBase", async (): Promise<void> => {
-    using dir = testWorkspace();
-    const { base1, cacheFile, tree } = await setupOtaRepo(dir.path);
-    await Bun.write(cacheFile, `${tree} full=1 platform=darwin swift=0\n`);
-    expect(hasPassedWhole(dir.path, tree)).toBe(true);
-    expect(hasPassedWhole(dir.path, tree, { scriptsBase: base1 })).toBe(true);
-    await Bun.write(
-      cacheFile,
-      `${tree} full=0 platform=darwin swift=0 scriptsBase=not-a-sha\n`
+    const { base1, tree, cacheFile } = await setupOtaRepo(dir.path);
+    const files = ["scripts/release/ota-server.ts"];
+    recordPassed(dir.path, tree, affectedRun(base1, files));
+    const original = await Bun.file(cacheFile).text();
+    gitOut(dir.path, ["checkout", "-q", "--detach", base1]);
+    const base2 = await commitFile(dir.path, "plan/notes.md", "new", "plan");
+    gitOut(dir.path, ["cherry-pick", "ota-fix"]);
+    const head = readCleanTree(dir.path) ?? "";
+    expect(head).not.toBe(tree);
+    expect(hasPublicationProof(dir.path, head, base2, files)).toBe(true);
+    expect(await Bun.file(cacheFile).text()).toBe(original);
+    expect(hasPublicationProof(dir.path, head, head, files)).toBe(false);
+    await mapPool(
+      [
+        "plan/nested/notes.md",
+        "fixtures/wire/x.json",
+        "bun.lock",
+        "scripts/gates/check.ts",
+        "apps/a.test.ts",
+      ],
+      1,
+      async (file): Promise<void> => {
+        gitOut(dir.path, [
+          "restore",
+          `--source=${head}`,
+          "--staged",
+          "--worktree",
+          ".",
+        ]);
+        const changed = await commitFile(dir.path, file, "changed", file);
+        expect(hasPublicationProof(dir.path, changed, base2, files)).toBe(
+          false
+        );
+      }
     );
-    expect(hasPassedWhole(dir.path, tree, { scriptsBase: base1 })).toBe(false);
   });
 });

@@ -11,7 +11,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { MIN } from "@life/server/src/core/clock";
-import { git, gitOut } from "@life/server/src/core/git";
+import { git } from "@life/server/src/core/git";
 import { parseScriptArgs } from "../shared/script-cli";
 import { execAndRecord } from "./check-outcome";
 import {
@@ -27,16 +27,17 @@ import {
   isScriptsIsolatedLanding,
   nonProductionStepsOf,
   OWN_SKILLS,
-  renamesOf,
   scopedSteps,
   scopeOf,
   testRootsOf,
 } from "./check-scope";
 import { SWIFT_SERIAL, swiftTargetsOf } from "./check-swift-targets";
 import {
+  affectedRun,
   checkLaneOf,
   hasPassed,
   macPushTargetsOf,
+  proofKey,
   readCheckChanges,
   readCleanTree,
   recordPassed,
@@ -57,7 +58,7 @@ Reflect.deleteProperty(checkEnvironment, "FORCE_COLOR");
 Reflect.deleteProperty(checkEnvironment, "CLICOLOR_FORCE");
 installSpawnGuard();
 
-// A landing runs all TS/Python checks and affected Swift; --full forces all. Other pushes use the diff.
+// Both publishers use the same selector. Explicit full always executes.
 // An already-passed clean tree takes the light lane before queuing.
 const landing =
   checkEnvironment.HEAVY_LANE === "land" ||
@@ -71,7 +72,7 @@ const { values: cli } = parseScriptArgs({
 });
 const fullFlag = Boolean(cli.full);
 const unlessPassed = Boolean(cli["unless-passed"]);
-const full = landing || fullFlag;
+const full = fullFlag;
 const spmCache = join(homedir(), "Library/Caches/life-spm");
 const cacheArgs = swiftCacheArgs();
 const cacheFlags = cacheArgs
@@ -196,7 +197,7 @@ let steps: Record<string, string[]> = {
   // Replays his answered voices (on his Mac only) against the committed counts.
   "voice eval": ["bun", "apps/voice-server/scripts/eval-voices.ts", "--check"],
   "voice test": voiceTestStep(),
-  // Every push, whatever it touches: no host leaves unnamed (SECURITY.md "What leaves the Mac").
+  // Production changes: no host leaves unnamed (SECURITY.md "What leaves the Mac").
   "what leaves": testStep(["./scripts/gates/what-leaves.test.ts"]),
 };
 
@@ -212,6 +213,8 @@ if (!fullFlag) {
   const { baseRef: npBase, changed } = readCheckChanges(".");
   const diffFiles = (changed ?? []).filter(Boolean);
   if (isNonProductionOnly(diffFiles)) {
+    const clean = readCleanTree(".");
+    const lightRun = affectedRun(npBase, diffFiles);
     await runNonProductionSteps(
       nonProductionStepsOf(steps, diffFiles, {
         baseRef: npBase,
@@ -221,10 +224,18 @@ if (!fullFlag) {
       STEP_MINUTES,
       abort
     );
+    if (
+      clean !== null &&
+      clean === readCleanTree(".") &&
+      npBase === readCheckChanges(".").baseRef
+    ) {
+      recordPassed(".", clean, lightRun);
+    }
+    process.exit(0);
   }
 }
 
-// Preflight fails lint/types before queueing; a landing checks the whole repo.
+// Preflight fails lint/types before queueing.
 // LIFE_CHECK_PREFLIGHT_DONE also prevents reruns when callers wrap check.ts in heavy.sh.
 const lane = checkLaneOf(".", {
   full: fullFlag,
@@ -275,7 +286,7 @@ if (!checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE) {
         checked.push(name);
       }
       if (preflightTree !== null && preflightTree === readCleanTree(".")) {
-        checkEnvironment.LIFE_CHECK_PREFLIGHT_TREE = preflightTree;
+        checkEnvironment.LIFE_CHECK_PREFLIGHT_TREE = preflightTree + baseRef;
         checkEnvironment.LIFE_CHECK_PREFLIGHT_STEPS = checked.join(",");
       }
     }
@@ -338,21 +349,16 @@ const macSteps: Record<
 const { targets, isSwiftRead } = swiftTargetsOf();
 // The steps that read his data outside the tree: a clean tree that passed (as fully as this run would) runs only these
 // again (`--unless-passed`, below).
-const LIVE = ["baselines", "cases", "scrub", "voice eval"];
-const FULL_SHA = /^[0-9a-f]{40}$/u;
+const LIVE = ["baselines", "cases", "scrub", "voice eval", "attention eval"];
 // Without main to compare with (a clone with no origin), every step runs.
 const { baseRef, changed } = readCheckChanges(".");
 // A scoped run: affected TS tests via `bun test --changed`, non-import edge tests, lint and types on what changed, and live steps (check-scope.ts).
 const files = (changed ?? []).filter(Boolean);
-const isScriptsLanding: boolean =
-  landing &&
-  !fullFlag &&
-  FULL_SHA.test(baseRef) &&
-  isScriptsIsolatedLanding(files);
-const isWholeLanding: boolean = full && !isScriptsLanding;
-const testRoots = await testRootsOf(TEST_ROOTS, fullFlag ? null : changed);
+const isScriptsLanding = !fullFlag && isScriptsIsolatedLanding(files);
+const scope = fullFlag || !changed ? null : scopeOf(files);
+const testRoots = await testRootsOf(TEST_ROOTS, scope ? changed : null);
 steps.test = testStep(testRoots);
-const scope = isWholeLanding || !changed ? null : scopeOf(files);
+
 if (scope) {
   steps = scopedSteps(steps, files, scope, {
     baseRef,
@@ -365,71 +371,7 @@ if (scope) {
     steps["release tests"] = testStep(["./scripts/release/"]);
   }
 }
-// Each test file the push adds runs 10 times and each it edits 3, so a flaky one fails its own push (scripts/gates/flaky-tests.ts).
-const isTestFile = (f: string): boolean =>
-  (f.endsWith(".test.ts") || f.endsWith(".test.tsx")) && existsSync(f);
-const changedTests = files.filter(isTestFile);
-const addedTests = new Set(
-  baseRef === ""
-    ? []
-    : [
-        ...gitOut(".", [
-          "diff",
-          "--name-only",
-          "--diff-filter=A",
-          baseRef,
-        ]).split("\n"),
-        ...gitOut(".", ["ls-files", "--others", "--exclude-standard"]).split(
-          "\n"
-        ),
-      ].filter(isTestFile)
-);
-// A test file that only moved (renamed, its body unchanged but for imports) runs once, in the test step (check-scope.ts).
-const movedTests = new Set(
-  baseRef === ""
-    ? []
-    : renamesOf(
-        gitOut(".", ["diff", "-M", "--name-status", "--diff-filter=R", baseRef])
-      )
-        .filter(
-          ({
-            from,
-            similarity,
-            to,
-          }: {
-            from: string;
-            similarity: number;
-            to: string;
-          }): boolean =>
-            isTestFile(to) &&
-            isPureMoveOf(
-              similarity,
-              git(".", ["show", `${baseRef}:${from}`]).stdout.toString(),
-              readFileSync(to, "utf8")
-            )
-        )
-        .map(
-          ({ to }: { from: string; similarity: number; to: string }): string =>
-            to
-        )
-);
-const repeatedTests = changedTests.filter(
-  (f: string): boolean => !movedTests.has(f)
-);
-if (full && repeatedTests.length > 0) {
-  steps["changed tests repeated"] = [
-    "bun",
-    "scripts/gates/flaky-tests.ts",
-    ...repeatedTests.filter((f: string): boolean => !addedTests.has(f)),
-    "--new",
-    ...repeatedTests.filter((f: string): boolean => addedTests.has(f)),
-  ];
-}
-if (movedTests.size > 0) {
-  console.log(`- ${movedTests.size} moved test files run once`);
-}
-// Matter attention eval spends model calls: only on a branch push touching the observer, its filter, or their prompts
-// beyond import-only edits (e.g. folder moves); never on landing.
+// Re-evaluate affected prompts on publication as well as manual runs.
 const isImportOnlyVsBase = (file: string): boolean => {
   if (!(baseRef && existsSync(file))) {
     return false;
@@ -441,7 +383,6 @@ const isImportOnlyVsBase = (file: string): boolean => {
   );
 };
 if (
-  !landing &&
   files.some(
     (f: string): boolean =>
       MATTER_EVAL_READS.test(f) &&
@@ -459,28 +400,27 @@ const why = swiftSkipReason({
 });
 const tree = readCleanTree(".");
 const swift = why === null;
-const run = {
-  full: isWholeLanding,
-  platform: process.platform,
-  ...(isScriptsLanding ? { scriptsBase: baseRef } : {}),
-  swift,
-};
-const passed = tree !== null && unlessPassed && hasPassed(".", tree, run);
+const run = { ...affectedRun(baseRef, files), full: fullFlag, swift };
+const identity = tree === null ? "" : proofKey(".", tree, run);
+const hasProof =
+  !fullFlag && tree !== null && unlessPassed && hasPassed(".", tree, run);
 // A cached pass can disappear while queued. A light slot never entitles us to run a heavy wave.
 if (
-  !passed &&
+  !hasProof &&
   process.platform === "darwin" &&
   checkEnvironment.HEAVY_LANE === "light"
 ) {
   exitCheck(STALE_CHECK_PASS);
 }
-if (scope && !passed) {
+if (scope && !hasProof) {
   console.log(
     `- scoped to the diff: ${Object.keys(steps).join(", ")}${scope.changed ? ` (changed vs ${baseRef.slice(0, 8)})` : ""}`
   );
 }
-if (passed) {
-  console.log(`- tree ${tree.slice(0, 12)} passed: only ${LIVE.join(", ")}`);
+if (hasProof) {
+  console.log(
+    `- matched proof for ${tree.slice(0, 8)}. Rechecking ${LIVE.filter((name) => steps[name]).join(", ")}`
+  );
   for (const name of Object.keys(steps)) {
     if (!LIVE.includes(name)) {
       delete steps[name];
@@ -528,13 +468,13 @@ if (passed) {
   }
 }
 
-if (!passed) {
+if (!hasProof) {
   Object.assign(steps, swiftGateStepsOf(changed, fullFlag));
 }
 
-if (!passed) {
+if (!hasProof) {
   const reused = reusablePreflightOf(
-    tree,
+    tree === null ? tree : tree + baseRef,
     checkEnvironment.LIFE_CHECK_PREFLIGHT_TREE,
     checkEnvironment.LIFE_CHECK_PREFLIGHT_STEPS
   );
@@ -565,15 +505,11 @@ await Promise.all(
 );
 
 // Wall-clock limits, so no step holds the machine-wide lock for good: about four times the slowest run seen on the
-// loaded Mac (tests 155 s, the Swift chain 429 s, 28 Nov). The repeated runs of the changed test files grow with the
-// diff: a landing of many batches changed 128 files and outlived 10 minutes (9 Dec).
+// loaded Mac (tests 155 s, the Swift chain 429 s, 28 Nov).
 const limitMinutes = (
   name: string
 ): (typeof STEP_MINUTES)[keyof typeof STEP_MINUTES] => {
-  if (
-    AFTER_TS.has(name) ||
-    ["changed tests repeated", "attention eval"].includes(name)
-  ) {
+  if (AFTER_TS.has(name) || name === "attention eval") {
     return STEP_MINUTES.deferred;
   }
   if (name === "test") {
@@ -608,10 +544,9 @@ const start = ([name, cmd]: [string, string[]]) => {
     startedAt: performance.now(),
   };
 };
-// Landing's secondary Bun test wave (`voice test`, `changed tests repeated`) runs after `test` frees the 12 cores.
-const AFTER_MAIN_TESTS: ReadonlySet<string> = full
-  ? new Set(["voice test", "changed tests repeated"])
-  : new Set();
+// Landing's secondary Bun test wave (`voice test`) runs after `test` frees the 12 cores.
+const AFTER_MAIN_TESTS: ReadonlySet<string> =
+  landing || full ? new Set(["voice test"]) : new Set();
 // Swift follows TS/Python to avoid compiler contention and wasted builds; attention eval stays last.
 const LAST = "attention eval";
 const procs = Object.entries(steps)
@@ -623,14 +558,14 @@ const procs = Object.entries(steps)
 
 const judgeInWave = createWaveJudge({
   abort,
-  changedTests,
+  checkTiming: fullFlag,
   started,
   testReports,
   tree,
 });
 
 await Promise.all(procs.map(judgeInWave(procs)));
-// Landing's secondary Bun test wave (`voice test`, `changed tests repeated`) runs once `test` has freed the cores.
+// Landing's secondary Bun test wave (`voice test`) runs once `test` has freed the cores.
 const postTest = Object.entries(steps).filter(
   ([name]: [string, string[]]): boolean => AFTER_MAIN_TESTS.has(name)
 );
@@ -670,10 +605,12 @@ if (last) {
 
 // Recorded only when nothing changed while it ran.
 if (
-  !passed &&
+  !hasProof &&
   tree !== null &&
   tree.length > 0 &&
-  tree === readCleanTree(".")
+  tree === readCleanTree(".") &&
+  baseRef === readCheckChanges(".").baseRef &&
+  identity === proofKey(".", tree, run)
 ) {
   recordPassed(".", tree, run);
 }

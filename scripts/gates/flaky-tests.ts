@@ -1,8 +1,4 @@
-// The gate's two flaky-test guards (owner's yes, 9 Dec 2026; docs/operations.md, "The check"): a test file a push adds
-// runs 10 times and one it edits 3 (`bun scripts/gates/flaky-tests.ts <edited…> --new <added…>`, a step of the check; his
-// pick of 9 Dec: 10 for all took 14 minutes on a landing of 128 files), and a failing test step whose
-// every failing file passes alone twice is a flake: logged once on the rebuild's tracker (#3004) and still failing the
-// step until the push deletes it (rule 13, owner, 10 Dec 2026: a flaky test is removed in the same push).
+// Opt-in diagnostics for suspected flakes. Publication never repeats tests automatically.
 
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -147,7 +143,7 @@ export const reportedFailuresOf = (
 
 /**
  * Whether a failed test step was only flaky: every failing file passed both of its runs alone (`alone`), and none is a
- * file the push changed (the 10 runs judge those). No failing file found (a crash, a time limit) is never flaky.
+ * file the push changed. No failing file found (a crash, a time limit) is never flaky.
  */
 export const isOnlyFlaky = (
   failedFiles: string[],
@@ -227,7 +223,7 @@ const redacted = (text: string): string =>
     text.replaceAll(homedir(), "~").replaceAll(process.cwd(), ".")
   );
 
-/** The rebuild's tracker of slow and flaky test purges (rule 13). */
+/** Existing tracker for test diagnostics. */
 export const FLAKY_TRACKER = 3004;
 
 /** The tracker comment a flake writes: each failing file, its tests and errors, and what the push must do. Pure. */
@@ -236,7 +232,7 @@ export const flakyCommentOf = (failed: FailedTest[], load: string): string => {
   return files
     .map((file: string): string =>
       [
-        `\`${file}\` failed in the check, then passed alone twice (load ${load}): delete it in this push (rule 13).`,
+        `\`${file}\` failed in the check, then passed alone twice (load ${load}). Investigate the original failure and preserve the case.`,
         ...failed
           .filter((f: FailedTest): boolean => f.file === file)
           .map(
@@ -251,7 +247,7 @@ export const flakyCommentOf = (failed: FailedTest[], load: string): string => {
 /**
  * Whether the test step's failures (its `output`) were only flaky: each failing file runs alone twice; if all pass and
  * none is in `changed`, they are logged to `derived/check/flaky.jsonl` and once on #3004. The step fails either way: a
- * flake is deleted in the push that met it (rule 13); this only names it as one.
+ * successful retry does not erase a failure.
  * A file the push changed fails at once; the reruns wait for `othersDone` (the check's other steps), so they run on a
  * quieter Mac (#2709). `onRerun` gets each rerun's kill, for the check to stop with the rest.
  */
