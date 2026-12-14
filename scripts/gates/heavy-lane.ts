@@ -1,16 +1,10 @@
 import { join } from "node:path";
 import process from "node:process";
 
-/**
- * Runs the calling script inside `tools/heavy.sh`'s lane (three default jobs, one per other lane), waiting for its turn:
- * unless it already runs in one (`HEAVY_HELD`), it runs itself again there and exits with that run's code. Every heavy
- * script (the check, Swift and Xcode builds, simulators) calls it first, so none runs outside the lane.
- */
-export async function inHeavyLane(lane = "") {
-  if (process.env.HEAVY_HELD) {
-    return;
-  }
-  const run = Bun.spawn(
+const STALE_CHECK_PASS = 75;
+
+const runInLane = (lane: string): Promise<number> =>
+  Bun.spawn(
     [
       join(import.meta.dir, "../../tools/heavy.sh"),
       process.execPath,
@@ -20,6 +14,27 @@ export async function inHeavyLane(lane = "") {
       env: { ...process.env, HEAVY_LANE: lane },
       stdio: ["inherit", "inherit", "inherit"],
     }
-  );
-  process.exit(await run.exited);
+  ).exited;
+
+/**
+ * Runs the calling script inside `tools/heavy.sh`'s lane (one default job at a time, one per other lane), waiting for its turn:
+ * unless it already runs in one (`HEAVY_HELD`), it runs itself again there and exits with that run's code. Every heavy
+ * script (the check, Swift and Xcode builds, simulators) calls it first, so none runs outside the lane.
+ */
+async function inHeavyLane(lane = "", stalePassLane?: "" | "land") {
+  if (process.env.HEAVY_HELD) {
+    return;
+  }
+  let code = await runInLane(lane);
+  // Only the check launcher retries. The light scheduler's exit trap has released its lock.
+  if (
+    lane === "light" &&
+    stalePassLane !== undefined &&
+    code === STALE_CHECK_PASS
+  ) {
+    code = await runInLane(stalePassLane);
+  }
+  process.exit(code);
 }
+
+export { inHeavyLane, STALE_CHECK_PASS };

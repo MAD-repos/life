@@ -5,6 +5,7 @@ import { testWorkspace } from "../shared/test-workspace";
 import {
   fileTimesOf,
   pruneTimingMap,
+  SLOW_SECONDS,
   slowCandidatesOf,
   timingMapOf,
 } from "./slow-tests";
@@ -112,6 +113,37 @@ test("reports its scratch directory", async () => {
   return marker;
 };
 
+const runRerunScript = async (
+  cwd: string,
+  tmp: string,
+  kind = "slow"
+): Promise<{ code: number; stderr: string }> => {
+  const proc = Bun.spawn(
+    [
+      process.execPath,
+      "--no-env-file",
+      join(import.meta.dir, `${kind}-tests.ts`),
+      kind === "slow" ? "report.xml" : "sample.test.ts",
+    ],
+    {
+      cwd,
+      env: Object.fromEntries([
+        ["PATH", Bun.env.PATH ?? "/usr/bin:/bin"],
+        ["HOME", cwd],
+        ["TMPDIR", tmp],
+      ]),
+      stderr: "pipe",
+      stdout: "ignore",
+      timeout: RERUN_TIMEOUT,
+    }
+  );
+  const [code, stderr] = await Promise.all([
+    proc.exited,
+    new Response(proc.stderr).text(),
+  ]);
+  return { code, stderr };
+};
+
 describe("standalone rerun scratch space", (): void => {
   it.each(["slow", "flaky"])(
     "cleans %s reruns inside the supplied temporary directory",
@@ -119,35 +151,133 @@ describe("standalone rerun scratch space", (): void => {
       using cwd = testWorkspace();
       using tmp = testWorkspace();
       const marker = await setupRerun(cwd.path);
-      const proc = Bun.spawn(
-        [
-          process.execPath,
-          "--no-env-file",
-          join(import.meta.dir, `${kind}-tests.ts`),
-          kind === "slow" ? "report.xml" : "sample.test.ts",
-        ],
-        {
-          cwd: cwd.path,
-          env: Object.fromEntries([
-            ["PATH", Bun.env.PATH ?? "/usr/bin:/bin"],
-            ["HOME", cwd.path],
-            ["TMPDIR", tmp.path],
-          ]),
-          stderr: "pipe",
-          stdout: "ignore",
-          timeout: RERUN_TIMEOUT,
-        }
+      const { code, stderr: error } = await runRerunScript(
+        cwd.path,
+        tmp.path,
+        kind
       );
-      const [code, error] = await Promise.all([
-        proc.exited,
-        new Response(proc.stderr).text(),
-      ]);
       expect(code, error).toBe(0);
       expect(
         (await readFile(marker, "utf8")).startsWith(
           join(tmp.path, `life-${kind}-`)
         )
       ).toBe(true);
+      expect(await readdir(tmp.path)).toStrictEqual([]);
+    },
+    RERUN_TIMEOUT
+  );
+});
+
+const EXPECTED_SLOW_SECONDS = 5;
+const LOADED_TIMES = { fast: 7, slowA: 12, slowB: 15, slowC: 9 } as const;
+
+const writeSerialCandidate = (
+  cwdPath: string,
+  name: string,
+  activeLock: string,
+  eventsLog: string
+): Promise<void> =>
+  writeFile(
+    join(cwdPath, name),
+    `import { test } from "bun:test";
+import { appendFileSync, mkdirSync, rmdirSync } from "node:fs";
+test(${JSON.stringify(name)}, () => {
+  mkdirSync(${JSON.stringify(activeLock)});
+  appendFileSync(${JSON.stringify(eventsLog)}, ${JSON.stringify(`start:${name}\n`)});
+  appendFileSync(${JSON.stringify(eventsLog)}, ${JSON.stringify(`end:${name}\n`)});
+  rmdirSync(${JSON.stringify(activeLock)});
+});`
+  );
+
+const setupSerialSuite = async (cwdPath: string): Promise<string> => {
+  await mkdir(join(cwdPath, "scripts/gates"), { recursive: true });
+  const eventsLog = join(cwdPath, "events.log");
+  const activeLock = join(cwdPath, "active.lock");
+  await Promise.all([
+    writeFile(join(cwdPath, "scripts/gates/note-test-file.ts"), ""),
+    writeSerialCandidate(cwdPath, "a.test.ts", activeLock, eventsLog),
+    writeSerialCandidate(cwdPath, "b.test.ts", activeLock, eventsLog),
+    writeSerialCandidate(cwdPath, "c.test.ts", activeLock, eventsLog),
+    writeSerialCandidate(cwdPath, "fast.test.ts", activeLock, eventsLog),
+    writeFile(
+      join(cwdPath, "report.xml"),
+      report([
+        ["a.test.ts", LOADED_TIMES.slowA],
+        ["b.test.ts", LOADED_TIMES.slowB],
+        ["c.test.ts", LOADED_TIMES.slowC],
+        ["fast.test.ts", LOADED_TIMES.fast],
+      ])
+    ),
+  ]);
+  return eventsLog;
+};
+
+const setupFailureSuite = async (cwdPath: string): Promise<string> => {
+  await mkdir(join(cwdPath, "scripts/gates"), { recursive: true });
+  const skippedMarker = join(cwdPath, "after-ran");
+  await Promise.all([
+    writeFile(join(cwdPath, "scripts/gates/note-test-file.ts"), ""),
+    writeFile(
+      join(cwdPath, "fail.test.ts"),
+      `import { expect, test } from "bun:test";
+test("genuine failure", () => {
+  expect(1).toBe(2);
+});`
+    ),
+    writeFile(
+      join(cwdPath, "after.test.ts"),
+      `import { test } from "bun:test";
+import { writeFileSync } from "node:fs";
+test("should not run after earlier failure", () => {
+  writeFileSync(${JSON.stringify(skippedMarker)}, "ran");
+});`
+    ),
+    writeFile(
+      join(cwdPath, "report.xml"),
+      report([
+        ["fail.test.ts", LOADED_TIMES.slowA],
+        ["after.test.ts", LOADED_TIMES.slowC],
+      ])
+    ),
+  ]);
+  return skippedMarker;
+};
+
+describe("serial slow-test reruns", (): void => {
+  it(
+    "serial-slow-reruns: runs candidates one at a time in slowest-first order",
+    async (): Promise<void> => {
+      using cwd = testWorkspace();
+      using tmp = testWorkspace();
+      const eventsLog = await setupSerialSuite(cwd.path);
+      const { code, stderr } = await runRerunScript(cwd.path, tmp.path);
+      expect(SLOW_SECONDS).toBe(EXPECTED_SLOW_SECONDS);
+      expect(code, stderr).toBe(0);
+      expect(
+        (await readFile(eventsLog, "utf8")).trim().split("\n")
+      ).toStrictEqual([
+        "start:b.test.ts",
+        "end:b.test.ts",
+        "start:a.test.ts",
+        "end:a.test.ts",
+        "start:c.test.ts",
+        "end:c.test.ts",
+      ]);
+      expect(await readdir(tmp.path)).toStrictEqual([]);
+    },
+    RERUN_TIMEOUT
+  );
+
+  it(
+    "stops on a genuine rerun failure, propagates exit code 1, and cleans up scratch space",
+    async (): Promise<void> => {
+      using cwd = testWorkspace();
+      using tmp = testWorkspace();
+      const skippedMarker = await setupFailureSuite(cwd.path);
+      const { code, stderr } = await runRerunScript(cwd.path, tmp.path);
+      expect(code).toBe(1);
+      expect(stderr).toContain("fail.test.ts failed on its slow-test rerun");
+      expect(await Bun.file(skippedMarker).exists()).toBe(false);
       expect(await readdir(tmp.path)).toStrictEqual([]);
     },
     RERUN_TIMEOUT

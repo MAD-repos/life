@@ -2,13 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { testWorkspace } from "../shared/test-workspace";
-
-const laneEnv = (state: string, lane: string): NodeJS.ProcessEnv => ({
-  ...process.env,
-  HEAVY_HELD: "",
-  HEAVY_LANE: lane,
-  LIFE_TOOLS_STATE: state,
-});
+import { laneEnv, memoryShims } from "./heavy-job-fixture";
 
 test("heavy-history-bounded-across-lanes: trim keeps concurrent completions", async () => {
   using state = testWorkspace();
@@ -47,11 +41,9 @@ test("heavy.sh passes bun run check through unqueued before preflight, and queue
     '#!/bin/sh\necho "held=$HEAVY_HELD delegated=$HEAVY_DELEGATED"\n',
     { mode: 0o755 }
   );
-  // Fill all 3 default slots with our live pid so any queued job would block.
-  for (const lock of ["check.lock", "check.lock.2", "check.lock.3"]) {
-    mkdirSync(join(state.path, lock));
-    writeFileSync(join(state.path, lock, "pid"), `${process.pid}\n`);
-  }
+  // Fill the single default slot with our live pid so any queued job would block.
+  mkdirSync(join(state.path, "check.lock"));
+  writeFileSync(join(state.path, "check.lock", "pid"), `${process.pid}\n`);
   const envBase = {
     ...laneEnv(state.path, ""),
     HEAVY_DELEGATED: "1",
@@ -99,7 +91,7 @@ test("tsc, git push, and 1-10 explicit test files auto-route off default; folder
       .split("\n");
     return JSON.parse(lines.at(-1) as string) as { lane: string; slot: string };
   };
-  mkdirSync(join(state.path, "bin"));
+  memoryShims(state.path);
   for (const name of ["bun", "bunx", "tsc", "swift", "git"]) {
     writeFileSync(join(state.path, "bin", name), "#!/bin/sh\nexit 0\n", {
       mode: 0o755,
