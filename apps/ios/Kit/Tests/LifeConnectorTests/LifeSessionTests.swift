@@ -84,6 +84,18 @@ import Testing
     }
 }
 
+/// Regression (#1638): a refresh failing because the Mac link key is unavailable (locked Keychain -> cannotConnectToHost)
+/// surfaces unreachable and keeps the stored pairing tokens intact.
+@Test internal func aRefreshFailingWithNoMacLinkKeyKeepsThePairing() async throws {
+    let host: String = newHost()
+    let session: URLSession = Stub.session(host: host) { _ in Reply(failure: .cannotConnectToHost) }
+    let store: MemoryStore = .init(credentials(host: host, expiresIn: 0))
+    let oauth: LifeOAuth = .init(session: session) { epoch }
+    let life: LifeSession = .init(store: store, oauth: oauth) { epoch }
+    await #expect(throws: MCPError.unreachable) { try await life.bearer() }
+    #expect(store.load()?.tokens.refresh == "refresh-1")
+}
+
 /// Regression case `messaging-phone-speed`: a 401 reloads another process's credentials before refreshing.
 @Test func a401ReloadsCredentialsSavedByTheExtension() async throws {
     final class CachedTokens: TokenStore {

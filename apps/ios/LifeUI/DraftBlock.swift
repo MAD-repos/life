@@ -23,6 +23,7 @@ public struct DraftBlock: View {
 
     @Environment(\.calendar) private var calendar
     @Environment(\.draftFileOpening) private var opening
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var zoomScope = UUID()
 
     public init?(
@@ -351,12 +352,7 @@ public struct DraftBlock: View {
         }
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             ForEach(sheet?.fields ?? [], id: \.label) { field in
-                HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.m) {
-                    Text(field.label).foregroundStyle(Palette.muted).frame(
-                        width: Metrics.Chat.rowFace, alignment: .leading)
-                    Text(field.value).fontWeight(field.isBold ? .semibold : nil)
-                }
-                .font(.line)
+                mailFieldRow(field)
             }
             if !draft.bubbleWords.isEmpty {
                 copyable(
@@ -397,6 +393,25 @@ public struct DraftBlock: View {
                         Metrics.Opacity.faded + Metrics.Opacity.earlier)
                 }
             }
+        }
+    }
+
+    @ViewBuilder private func mailFieldRow(_ field: RequestForOwner.MailSheet.Field) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.hairlineGap) {
+                Text(field.label).foregroundStyle(Palette.muted)
+                Text(field.value).fontWeight(field.isBold ? .semibold : nil)
+            }
+            .font(.line)
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.m) {
+                Text(field.label)
+                    .foregroundStyle(Palette.muted)
+                    .frame(minWidth: Metrics.Chat.rowFace, alignment: .leading)
+                    .fixedSize(horizontal: true, vertical: false)
+                Text(field.value).fontWeight(field.isBold ? .semibold : nil)
+            }
+            .font(.line)
         }
     }
 }

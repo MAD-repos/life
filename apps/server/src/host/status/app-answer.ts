@@ -10,6 +10,8 @@ import { localKey } from "../connector/local-key";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { hostPlatform } from "../platform/host-platform";
 import {
+  GATEWAY_COMMAND,
+  NIGHTLY_COMMAND,
   NIGHTLY_EVERY_MINUTES,
   RESTART_AFTER_SECONDS,
   supervisedOf,
@@ -47,11 +49,13 @@ const ownerInfo = () => {
 export function appAnswer() {
   const agentService = isOn("agentService");
   return {
+    gatewayCommand: [...GATEWAY_COMMAND],
     gatewayFingerprint: digest(
       "sha256",
       JSON.stringify(settings().connector ?? {}),
       64
     ),
+    nightlyCommand: [...NIGHTLY_COMMAND],
     nightlyEveryMinutes: NIGHTLY_EVERY_MINUTES,
     openAtLogin: settings().openAtLogin !== false,
     owner: ownerInfo(),

@@ -229,8 +229,9 @@ public final class Supervisor {
         let wanted = info.started ? info.supervised : []
         let names = Set(wanted.map { $0.joined(separator: " ") })
         let gatewayChanged = previous != nil && previous?.gatewayFingerprint != info.gatewayFingerprint
+        let gatewayName = info.gatewayCommand.joined(separator: " ")
         var changed = false
-        for name in Array(commands.keys) where !names.contains(name) || (name == "gateway" && gatewayChanged) {
+        for name in Array(commands.keys) where !names.contains(name) || (name == gatewayName && gatewayChanged) {
             endCommand(name); changed = true
         }
         for args in wanted {
@@ -360,9 +361,9 @@ public final class Supervisor {
     }
 
     private func tick(isRetry: Bool = false) {
-        guard !isAsleep, !isStopped, nightly?.isRunning != true else { return }
+        guard let info, !isAsleep, !isStopped, nightly?.isRunning != true else { return }
         if !isRetry { lastTick = now() }
-        let p = process(["memory", "nightly"])
+        let p = process(info.nightlyCommand)
         p.terminationHandler = { [weak self] p in
             Task { @MainActor in
                 guard let self, self.nightly === p else { return }

@@ -51,8 +51,32 @@ func answer(
             from: Data(
                 """
                 {"started":\(started),"phonePaired":\(paired),"nightlyEveryMinutes":30,"restartAfterSeconds":5,
+                 "gatewayCommand":["gateway"],"nightlyCommand":["memory","nightly"],
                  "supervised":\(commands),"status":{"url":"http://invalid.test/","key":"made-up"},
                  "openAtLogin":\(login),"updateChecks":false,"settingsFingerprint":"\(fingerprint)","gatewayFingerprint":"\(gateway)",
+                 "setup":\(setup)}
+                """.utf8))
+}
+
+private func answerWithCommands(
+    wanted: [[String]],
+    gateway: String,
+    gatewayCommand: [String],
+    nightlyCommand: [String]
+) throws -> Info {
+    let commands: String = String(bytes: try JSONEncoder().encode(wanted), encoding: .utf8) ?? "[]"
+    let gatewayCmd: String = String(bytes: try JSONEncoder().encode(gatewayCommand), encoding: .utf8) ?? "[]"
+    let nightlyCmd: String = String(bytes: try JSONEncoder().encode(nightlyCommand), encoding: .utf8) ?? "[]"
+    let setup: String = String(bytes: try JSONEncoder().encode(try setupCatalog()), encoding: .utf8) ?? "{}"
+    return
+        try JSONDecoder().decode(
+            Info.self,
+            from: Data(
+                """
+                {"started":true,"phonePaired":true,"nightlyEveryMinutes":30,"restartAfterSeconds":5,
+                 "gatewayCommand":\(gatewayCmd),"nightlyCommand":\(nightlyCmd),
+                 "supervised":\(commands),"status":{"url":"http://invalid.test/","key":"made-up"},
+                 "openAtLogin":false,"updateChecks":false,"settingsFingerprint":"initial","gatewayFingerprint":"\(gateway)",
                  "setup":\(setup)}
                 """.utf8))
 }
@@ -276,6 +300,37 @@ func answer(
         #expect(launched.filter { $0 == ["gateway"] }.count == 3)
         #expect(launched.filter { $0 == ["agent-service"] }.count == 2)
         #expect(launched.filter { $0 == ["memory", "nightly"] }.count == 1)
+    }
+
+    @Test("supervisor uses gatewayCommand and nightlyCommand from appAnswer without hardcoding")
+    internal func supervisorUsesCommandsFromAppAnswer() async throws {
+        let info: TestValue<Info> = TestValue(
+            try answerWithCommands(
+                wanted: [["custom-gateway"], ["archive"]],
+                gateway: "v1",
+                gatewayCommand: ["custom-gateway"],
+                nightlyCommand: ["custom", "nightly"]
+            ))
+        var launched: [[String]] = []
+        let supervisor: Supervisor = .init(
+            readInfo: { .success(info.value) },
+            process: { args in
+                launched.append(args)
+                return Process()
+            },
+            refreshVoice: { 0 }, readIntegrations: { _ in .success([]) }, runProcess: { _ in /* no-op */ })
+        defer { supervisor.stop() }
+        await supervisor.start()
+        info.value = try answerWithCommands(
+            wanted: [["custom-gateway"], ["archive"]],
+            gateway: "v2",
+            gatewayCommand: ["custom-gateway"],
+            nightlyCommand: ["custom", "nightly"]
+        )
+        await supervisor.refresh()
+        #expect(launched.filter { $0 == ["custom-gateway"] }.count == 2)
+        #expect(launched.filter { $0 == ["archive"] }.count == 1)
+        #expect(launched.filter { $0 == ["custom", "nightly"] }.count == 1)
     }
 }
 

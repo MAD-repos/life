@@ -50,6 +50,7 @@ func appAnswerDecodes() throws {
     #expect(info.started)
     #expect(info.owner?.name.isEmpty == false)
     #expect(info.nightlyEveryMinutes > 0 && info.restartAfterSeconds > 0)
+    #expect(!info.gatewayCommand.isEmpty && !info.nightlyCommand.isEmpty)
     #expect(!info.supervised.isEmpty)
     #expect(info.status.url.hasPrefix("http://127.0.0.1:"))
     #expect(info.status.key == "local-key")
