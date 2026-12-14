@@ -7,7 +7,7 @@ struct TintPill: View {
     let title: String
 
     var body: some View {
-        Text(title).font(.line).fontWeight(.medium).foregroundStyle(Palette.muted)
+        Text(title).font(.line).fontWeight(.medium).foregroundStyle(Palette.fg.opacity(Metrics.Opacity.notSent))
             .padding(.horizontal, Metrics.Spacing.m).frame(minHeight: Metrics.chip)
             .pillFill(Palette.wash)
     }

@@ -87,7 +87,7 @@ struct ChatComposer: View {
             banner
             if draftEdit == nil, slot.isEmpty, canSend, !isFocused, !isMenuOpen, let suggestions = readySuggestions {
                 SuggestionChips(suggestions: suggestions.suggestions.map(\.bubbles)) { pick(suggestions, $0) }
-                    .transition(Motion.appears)
+                    .transition(.asymmetric(insertion: Motion.appears, removal: .identity))
             }
             if isTranslated, draftEdit == nil, !isEditUnchanged, !isAllInChatLanguage,
                 !slot.text.isEmpty || !slot.rows.isEmpty
@@ -131,17 +131,24 @@ struct ChatComposer: View {
 
     // MARK: Over the field
 
+    private var isCurrentDraftRedrafting: Bool {
+        guard let redrafting = sends.redrafting else { return false }
+        return page.read.value?.draft?.requestForOwner == redrafting
+    }
+
     /// Pair again, the thread moved, or Life's refusal: one line over the field.
     @ViewBuilder private var banner: some View {
         if life.messaging.isUnpairedToSend {
             NoticeLine(
                 text: PhoneCopy.pairAgainToSend,
                 action: (GlanceCopy.pairAgain, { door.open(.settings(.phone(.pair))) }))
-        } else if let who = sends.movedBy {
+        } else if let who = sends.movedBy, isCurrentDraftRedrafting || !slot.isEmpty {
             NoticeLine(
-                text: sends.redrafting != nil
+                text: isCurrentDraftRedrafting
                     ? "\(who) wrote since this draft. Life is redrafting…"
-                    : "\(who) wrote while you were typing. Your text is kept.")
+                    : "\(who) wrote while you were typing. Your text is kept."
+            )
+            .transition(.identity)
         } else if let refusal = sends.refusal {
             NoticeLine(text: refusal, isFlag: true)
         }
@@ -216,7 +223,7 @@ struct ChatComposer: View {
         AskField(
             owner: .chat(target), text: text, attachments: attachments, canAttach: takes?.file == true,
             isWorking: false, isFocused: $isFocused,
-            contextPrompt: into.map { "Message \(chat?.name ?? "") on \(NetworkName.name($0.source))" },
+            contextPrompt: composerPrompt,
             draftEdit: draftEdit,
             draftRows: Binding(
                 get: { draftEdit != nil ? life.cards.draftEditRows(in: target) : slot.rows },
@@ -227,12 +234,25 @@ struct ChatComposer: View {
                         life.composers[target].rows = rows
                     }
                 }),
-            send: send, stop: {}, cancelDraftEdit: { life.cards.cancelDraftEdit(in: target) },
+            send: send, stop: {},
+            cancelDraftEdit: {
+                isFocused = false
+                life.cards.cancelDraftEdit(in: target)
+            },
             messageTarget: messageTarget, cancelMessageTarget: cancelMessageTarget,
             isSendReady: canSend && (draftEdit != nil || card != nil)
         )
         .sendFlightSource(flight ?? SendFlight())
         .accessibilityIdentifier(AID.chatComposer)
+    }
+
+    /// Short, non-truncating placeholder for the chat composer: first name on single-network chats, network on merged chats.
+    private var composerPrompt: String {
+        if let sendVia = chat?.sendVia, sendVia.count > 1, let into {
+            return "Message on \(NetworkName.name(into.source))"
+        }
+        let firstName: String = chat?.name.split(separator: " ").first.map(String.init) ?? ""
+        return firstName.isEmpty ? "Message" : "Message \(firstName)"
     }
 
     /// The message his Send replies to or edits, over the field.

@@ -52,14 +52,15 @@ struct VoiceNoteBubble: View {
     var body: some View {
         MessageBubble(tone: isMine ? .sent : .theirs, look: look) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                HStack(spacing: Metrics.Spacing.s) {
+                HStack(alignment: .center, spacing: Metrics.Spacing.s) {
                     playButton
                     NoteWaveform(seconds: seconds, heard: seconds > 0 ? heard / seconds : 0)
+                        .layoutPriority(-1)
                     // Its length while still, the time heard while it plays; its slot always held, so Play never
-                    // widens the bubble.
-                    Text("00:00").hidden()
+                    // widens the bubble or wraps onto two lines.
+                    Text("00:00").hidden().accessibleLineLimit().fixedSize()
                         .overlay(alignment: .trailing) {
-                            Text(clock).contentTransition(.numericText())
+                            Text(clock).accessibleLineLimit().fixedSize().contentTransition(.numericText())
                         }
                         .font(.meta).monospacedDigit()
                     speedButton
@@ -127,7 +128,7 @@ struct VoiceNoteBubble: View {
             speed = speed == 1 ? 1.5 : speed == 1.5 ? 2 : 1
             if isCurrent { playback.setRate(speed) }
         } label: {
-            Text(speed.formatted() + "×").font(.metaStrong).monospacedDigit()
+            Text(speed.formatted() + "×").font(.metaStrong).monospacedDigit().accessibleLineLimit().fixedSize()
                 .padding(.horizontal, Metrics.Spacing.s).padding(.vertical, Metrics.Spacing.xs)
                 .pillFill(look.quoteTint)
                 .frame(minWidth: Metrics.tapTarget, minHeight: Metrics.tapTarget)
@@ -159,15 +160,29 @@ struct VoiceNoteBubble: View {
 /// A note's waveform from its length alone: about two bars a second (12 to 28), their heights a fixed pattern seeded by
 /// the length, so a note always looks the same; the heard part in full ink, the rest in the second.
 private struct NoteWaveform: View {
+    private static let compactExtraBars: Int = 6
+
     let seconds: Double
     /// 0 to 1.
     let heard: Double
 
     var body: some View {
-        let count = min(
+        let count: Int = min(
             max(Int(seconds * Double(Metrics.VoiceNote.barsPerSecond)), Metrics.VoiceNote.minBars),
             Metrics.VoiceNote.maxBars)
-        HStack(alignment: .center, spacing: Metrics.Spacing.xs / 2) {
+        ViewThatFits(in: .horizontal) {
+            bars(count)
+            bars(min(count, Metrics.VoiceNote.minBars + Self.compactExtraBars))
+            bars(Metrics.VoiceNote.minBars)
+        }
+        .frame(height: Metrics.Spacing.xl)
+        .accessibilityElement()
+        .accessibilityLabel("Played")
+        .accessibilityValue(heard.formatted(.percent.precision(.fractionLength(0))))
+    }
+
+    private func bars(_ count: Int) -> some View {
+        HStack(alignment: .center, spacing: Metrics.Spacing.optical) {
             ForEach(0..<count, id: \.self) { index in
                 Capsule()
                     .fill(Double(index) < heard * Double(count) ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
@@ -177,15 +192,11 @@ private struct NoteWaveform: View {
                             * Self.level(index, seed: seconds))
             }
         }
-        .frame(height: Metrics.Spacing.xl)
-        .accessibilityElement()
-        .accessibilityLabel("Played")
-        .accessibilityValue(heard.formatted(.percent.precision(.fractionLength(0))))
     }
 
     /// A bar's height, 0 to 1: two slow waves, so neighbours rise and fall together as speech does.
     private static func level(_ index: Int, seed: Double) -> Double {
-        let x = Double(index) + seed
+        let x: Double = Double(index) + seed
         return (abs(sin(x * 0.9)) * 0.6 + abs(sin(x * 2.3 + 1)) * 0.4)
     }
 }

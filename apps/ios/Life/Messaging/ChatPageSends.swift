@@ -19,9 +19,9 @@ struct ChatPageSends: View {
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.xs) {
-            ForEach(sends.outgoing) { one in outgoing(one).transition(Motion.appears) }
+            ForEach(sends.outgoing) { one in outgoing(one).transition(.opacity) }
             if let draft = page.read.value?.draft, life.cards.draftEdit(in: target)?.ref != draft.requestForOwner {
-                agentDraft(draft).transition(Motion.appears)
+                agentDraft(draft).id(draft.requestForOwner).transition(.identity)
             }
         }
         .padding(.top, Metrics.Spacing.s)
@@ -50,9 +50,11 @@ struct ChatPageSends: View {
         case .held:
             bubbles(words, look: look, landing: one, pending: words.map { _ in true })
         case .going, .sent:
-            let delivery =
-                one.phase == .sent ? DraftDelivery.sent : DraftDelivery(life.state(of: .answer(ref: one.ref ?? "")))
-            bubbles(words, look: look, landing: one, pending: words.indices.map(delivery.isDrafted(bubble:)))
+            let confirmed =
+                one.phase == .sent
+                ? words.count
+                : Self.confirmedCount(of: life.state(of: .answer(ref: one.ref ?? "")), total: words.count)
+            bubbles(words, look: look, landing: one, pending: words.indices.map { $0 >= confirmed })
         case .ended(let failure):
             ended(one, words: words, look: look, failure: failure)
         }
@@ -70,23 +72,10 @@ struct ChatPageSends: View {
                 let isPending = pending[i]
                 let isLast = i == words.count - 1
                 let bubbleMentions: [RequestForOwner.Draft.Mention] = i == 0 ? mentions : []
-                HStack(spacing: Metrics.Spacing.xs) {
-                    Spacer(minLength: 0)
-                    if isPending {
-                        Glyph(.clock, size: 12).foregroundStyle(Palette.muted).accessibilityHidden(true)
-                        MessageBubble(tone: .sent, look: look, isLastOfRun: isLast) {
-                            look.mentionText(
-                                RequestForOwner.Draft.TextRun.runs(in: words[i], mentions: bubbleMentions),
-                                tone: .sent)
-                        }
-                        .font(.line).opacity(Metrics.Opacity.pending)
-                    } else {
-                        TextBubble(
-                            text: words[i], look: look, isMine: true, isLastOfRun: isLast, time: time, delivery: .sent,
-                            mentions: bubbleMentions
-                        ) { EmptyView() }
-                    }
-                }
+                TextBubble(
+                    text: words[i], look: look, isMine: true, isLastOfRun: isLast, time: time,
+                    delivery: isPending ? nil : .sent, isPending: isPending, mentions: bubbleMentions
+                ) { EmptyView() }
                 .modifier(Landing(one: isLast ? one : nil, words: words[i]))
                 .accessibilityLabel(isPending ? "Sending: \(words[i])" : "Sent: \(words[i])")
             }
@@ -116,11 +105,13 @@ struct ChatPageSends: View {
     ) -> some View {
         let delivery = DraftDelivery(.failed(failure, steps: []))
         let went: Int = if case .partlySent(let sent, _) = delivery { sent } else { 0 }
+        let time = chatTimeOf(life.now(), calendar: .autoupdatingCurrent)
         VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
             ForEach(words.indices, id: \.self) { i in
                 if i < went {
-                    MessageBubble(tone: .sent, look: look) { Text(words[i]) }.font(.line)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    TextBubble(
+                        text: words[i], look: look, isMine: true, isLastOfRun: false, time: time, delivery: .sent
+                    ) { EmptyView() }
                 } else if delivery == .mayHaveGone {
                     NotSentBubble(
                         text: words[i],
@@ -149,15 +140,15 @@ struct ChatPageSends: View {
     /// then "✓ Sent" a moment; refused, Life's reason stays under it with the options back.
     private func agentDraft(_ draft: LifeWire.ChatPage.Draft) -> some View {
         let look = ChatLook.of(target.chatRef?.source ?? chat.sendVia?.first?.source)
-        let isRedrafting = sends.redrafting == draft.requestForOwner
-        let answer = life.state(of: .answer(ref: draft.requestForOwner))
+        let active: ChatSends.ActiveDraftSend? =
+            sends.activeDraft?.originalRef == draft.requestForOwner ? sends.activeDraft : nil
+        let shownWords: [String] = active?.words ?? draft.bubbles
+        let trackedRef: String = active?.activeRef ?? draft.requestForOwner
+        let answer: ActionState<ActionProof> = life.state(of: .answer(ref: trackedRef))
+        let isRedrafting: Bool = sends.redrafting == draft.requestForOwner || Self.isWroteSince(answer)
         let delivery = DraftDelivery(answer)
-        // Answering or answered on this phone: its words go at once (no second Send), before the page reads it again.
-        let isGoing =
-            switch answer {
-            case .running, .succeeded: true
-            default: false
-            }
+        let confirmed: Int = Self.confirmedCount(of: answer, total: shownWords.count)
+        let isGoing: Bool = active != nil || Self.isActive(answer)
         // Pick P6: a network down mutes only Send; Life out of reach mutes every answer.
         let canSend =
             (target.chatRef ?? chat.sendVia?.first).map { life.messaging.canSend(in: target, through: $0.source) }
@@ -169,19 +160,18 @@ struct ChatPageSends: View {
             if isGoing {
                 VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
                     bubbles(
-                        draft.bubbles, look: look, landing: nil,
-                        pending: draft.bubbles.indices.map(delivery.isDrafted(bubble:)),
-                        mentions: draft.mentions)
-                    if answer.isRunning {
-                        Text(Self.sending(delivery, of: draft.bubbles.count)).font(.meta).foregroundStyle(Palette.muted)
-                            .contentTransition(.numericText())
-                    } else if delivery == .sent {
+                        shownWords, look: look, landing: nil,
+                        pending: shownWords.indices.map { $0 >= confirmed },
+                        mentions: active == nil ? draft.mentions : [])
+                    if delivery == .sent {
                         SentMark().transition(.opacity)
+                    } else if answer.isRunning || active != nil {
+                        Text(Self.sending(delivery, of: shownWords.count)).font(.meta).foregroundStyle(Palette.muted)
+                            .contentTransition(.numericText())
                     }
                 }
-                .transition(.opacity)
             } else {
-                // The card as one block: answered, it leaves at once as his bubbles fade in, never crossfading over them.
+                // The card as one block: answered or replaced, it swaps cleanly without overlapping text.
                 VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
                     Text(isRedrafting ? "Life is redrafting…" : "Life drafted this").font(.meta)
                         .foregroundStyle(Palette.muted)
@@ -193,7 +183,7 @@ struct ChatPageSends: View {
                                 kind: .byHand(original: draft.bubbles), cardVersion: draft.cardVersion),
                             in: target)
                     } label: {
-                        VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
+                        VStack(alignment: .trailing, spacing: Metrics.Spacing.compact) {
                             ForEach(draft.bubbles.indices, id: \.self) { i in
                                 let bubbleText: Text =
                                     i == 0
@@ -212,7 +202,8 @@ struct ChatPageSends: View {
                                             bubbleText
                                         }
                                         if let his = draft.translations, his.indices.contains(i) {
-                                            Text(his[i]).font(.meta).foregroundStyle(Palette.muted)
+                                            Text(his[i]).font(.meta).foregroundStyle(
+                                                Palette.fg.opacity(Metrics.Opacity.notSent))
                                         }
                                     }
                                 }
@@ -224,16 +215,46 @@ struct ChatPageSends: View {
                     .disabled(isRedrafting)
                     .accessibilityHint("Change it before it goes")
                     if let failure { Text(failure).font(.meta).foregroundStyle(Palette.flag) }
-                    options(of: draft, canSend: canSend, isMuted: isRedrafting)
-                        .padding(.top, Metrics.Spacing.xs)
-                        .transition(.opacity)
+                    if !isRedrafting {
+                        options(of: draft, canSend: canSend, isMuted: false)
+                            .padding(.top, Metrics.Spacing.xs)
+                    }
                 }
-                .transition(.asymmetric(insertion: .opacity, removal: .identity))
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
-        .motion(Motion.standard, value: isRedrafting)
-        .motion(Motion.standard, value: isGoing)
+    }
+
+    private static func isActive(_ answer: ActionState<ActionProof>) -> Bool {
+        switch answer {
+        case .running, .succeeded: true
+        default: false
+        }
+    }
+
+    private static func isWroteSince(_ answer: ActionState<ActionProof>) -> Bool {
+        if case .failed(let failure, _) = answer { return failure.wrote != nil && failure.stopped == nil }
+        return false
+    }
+
+    /// How many bubbles of `state` are actually confirmed sent (never merely `handed`, which must not draw a tick).
+    private static func confirmedCount(of state: ActionState<ActionProof>, total: Int) -> Int {
+        switch state {
+        case .succeeded(let proof, _):
+            return proof.isSent ? total : 0
+        case .failed(let failure, _):
+            if let stopped = failure.stopped { return stopped.sent }
+            let isAllConfirmed: Bool = state.steps.contains { step in
+                step.kind == .confirmed && step.passedAt != nil && step.detail["part"] == step.detail["of"]
+            }
+            return isAllConfirmed ? total : 0
+        case .idle, .running:
+            guard let step = state.steps.first(where: { $0.kind == .confirmed && $0.passedAt != nil }) else {
+                return 0
+            }
+            if step.detail["part"] == step.detail["of"] { return total }
+            return step.detail["part"].flatMap(Int.init) ?? 1
+        }
     }
 
     /// Its progress in words while it goes: "Sending 2 of 3…", on Life's progress, never a timer.

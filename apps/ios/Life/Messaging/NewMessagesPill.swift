@@ -15,7 +15,7 @@ struct NewMessagesPill: View {
             .foregroundStyle(Palette.fg)
             .padding(.horizontal, Metrics.Spacing.l)
             .frame(minHeight: Metrics.chip)
-            .glassEffect(.regular.interactive(), in: .capsule)
+            .glassEffect(.overContent.interactive(), in: .capsule)
             .frame(minHeight: Metrics.tapTarget)
             .contentShape(.capsule)
         }

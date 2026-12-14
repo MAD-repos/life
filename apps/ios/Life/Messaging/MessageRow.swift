@@ -17,6 +17,8 @@ struct MessageRow: View {
     let focus: (FocusedMessage?) -> Void
     /// Lifted now: drawn by the focus, so not here.
     var isFocused = false
+    /// Just jumped to via a reply quote or search hit: highlight clipped strictly to the bubble's shape.
+    internal var isHighlighted: Bool = false
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.pageID) private var pageID
@@ -134,6 +136,7 @@ struct MessageRow: View {
                         text: shownText, look: look, isMine: isMine, isLastOfRun: item.place.closesRun,
                         quote: quote, time: chatTimeOf(message.at, calendar: .autoupdatingCurrent),
                         delivery: page.delivery(of: message), isEdited: item.look.isEdited || hisEdit != nil,
+                        isHighlighted: isHighlighted,
                         openVersions: { door.open(.messageVersions(message.id)) }
                     ) {
                         file(captioned, isCaptioned: true)
@@ -146,10 +149,11 @@ struct MessageRow: View {
                     TextBubble(
                         text: shownText, look: look, isMine: isMine, isLastOfRun: item.place.closesRun,
                         quote: quote, time: chatTimeOf(message.at, calendar: .autoupdatingCurrent),
-                        delivery: page.delivery(of: message), isEdited: item.look.isEdited || hisEdit != nil
-                    ) {
-                        door.open(.messageVersions(message.id))
-                    }
+                        delivery: page.delivery(of: message), isEdited: item.look.isEdited || hisEdit != nil,
+                        isHighlighted: isHighlighted,
+                        openVersions: { door.open(.messageVersions(message.id)) },
+                        media: { EmptyView() }
+                    )
                     .opacity(hisEdit?.isSent == false ? Metrics.Opacity.pending : 1)
                 }
                 if let link = message.link, let url = link.url.flatMap(URL.init(string:)) {

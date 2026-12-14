@@ -31,32 +31,37 @@ struct TranslationRow: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
             HStack(spacing: Metrics.Spacing.s) {
-                // The label takes what's left, so the switch and the chip sit on one trailing edge in every row.
-                Toggle(isOn: $isOn) {
-                    Text("Write in \(from) → \(to)").font(.metaStrong).foregroundStyle(.secondary)
-                        .accessibleLineLimit().minimumScaleFactor(0.8)
-                }
-                // Cream marks an on switch, as every switch of the app (`RowSwitch`); never the system's green.
-                .tint(Palette.fg)
-                if isOn, failure == nil {
-                    QuietChip("Better wording", isMuted: true, isBusy: isBetterWordingBusy, action: betterWording)
-                        .fixedSize()
-                        .disabled(!canBetterWord || going.isEmpty || isTranslating || isBetterWordingBusy)
+                if failure != nil {
+                    Text("\(to) unavailable · Will send in \(from)")
+                        .font(.metaStrong)
+                        .foregroundStyle(Palette.muted)
+                        .accessibleLineLimit()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    ForEach(fixes.indices, id: \.self) { i in
+                        QuietChip(fixes[i].0, action: fixes[i].1).fixedSize()
+                    }
+                } else {
+                    // The label takes what's left, so the switch and the chip sit on one trailing edge in every row.
+                    Toggle(isOn: $isOn) {
+                        Text("Write in \(from) → \(to)").font(.metaStrong).foregroundStyle(.secondary)
+                            .accessibleLineLimit().minimumScaleFactor(0.8)
+                    }
+                    // Cream marks an on switch, as every switch of the app (`RowSwitch`); never the system's green.
+                    .tint(Palette.fg)
+                    if isOn {
+                        QuietChip("Better wording", isMuted: true, isBusy: isBetterWordingBusy, action: betterWording)
+                            .fixedSize()
+                            .disabled(!canBetterWord || going.isEmpty || isTranslating || isBetterWordingBusy)
+                    }
                 }
             }
-            if !isOn {
+            if !isOn || failure != nil {
                 EmptyView()
-            } else if let failure {
-                // Calm news, not a fault: Send still goes, as typed.
-                Text(failure).font(.meta).foregroundStyle(Palette.muted)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .appears()
-                ForEach(fixes.indices, id: \.self) { i in
-                    QuietChip(fixes[i].0, action: fixes[i].1).fixedSize()
-                }
             } else if isTranslating {
-                MessageBubble(tone: .washed, look: look) { ShimmerText(text: Text(GlanceCopy.translating)) }
-                    .font(.line).messageSide(isMine: true)
+                ShimmerText(text: Text(GlanceCopy.translating))
+                    .font(.meta)
+                    .foregroundStyle(Palette.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .appears(Motion.fade)
             } else {
                 ForEach(going.indices, id: \.self) { i in

@@ -39,7 +39,9 @@ public struct DraftBlock: View {
     private var look: ChatLook { ChatLook.of(draft.channel) }
     private func isDrafted(bubble i: Int) -> Bool { delivery.isDrafted(bubble: i) }
     private var isDrafted: Bool { isDrafted(bubble: 0) }
-    /// The translations of its bubbles that have one, in order.
+    /// Per-bubble translations paired with chat draft bubbles; mail drafts show a single translation block below.
+    private var hasInlineChatTranslations: Bool { !draft.isMail && !draft.bubbleWords.isEmpty }
+    /// The translations of its bubbles that have one, in order (shown below mail drafts).
     private var translations: [String] {
         draft.bubbleTranslations.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter {
             !$0.isEmpty
@@ -71,7 +73,7 @@ public struct DraftBlock: View {
                 chat
             }
             deliveryLine
-            if !translations.isEmpty {
+            if !hasInlineChatTranslations, !translations.isEmpty {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                     Text(PhoneCopy.translation)
                         .font(.metaStrong)
@@ -95,16 +97,15 @@ public struct DraftBlock: View {
         .accessibilityElement(children: .contain)
     }
 
+    private func inlineTranslation(for i: Int) -> String? {
+        guard hasInlineChatTranslations, draft.bubbleTranslations.indices.contains(i) else { return nil }
+        return draft.bubbleTranslations[i]?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+    }
+
     // MARK: A chat
 
     private var chat: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            if let openChat, !draft.isMail {
-                // The whole chat, above the last messages the card stamped (P5).
-                Button(PhoneCopy.seeFullChat, action: openChat)
-                    .font(.line).foregroundStyle(look.accent).frame(maxWidth: .infinity)
-                    .frame(minHeight: Metrics.tapTarget)
-            }
+        VStack(alignment: .leading, spacing: Metrics.Spacing.compact) {
             chatLines
         }
     }
@@ -130,14 +131,14 @@ public struct DraftBlock: View {
             let files = draft.files ?? []
             if look.isCaptionApart, !files.isEmpty, !draft.bubbleWords.isEmpty {
                 fileBubbles(files[...])
-                copyable(drafted(words.textSelection(.enabled)), draft.bubbleWords.first)
+                copyable(drafted(draftBubbleText(words, index: 0)), draft.bubbleWords.first)
             } else {
                 copyable(drafted(draftContent), draft.bubbleWords.first)
                 fileBubbles(files.dropFirst())
             }
             // Each next bubble whole, in order, as it goes.
             ForEach(Array(draft.bubbleWords.enumerated().dropFirst()), id: \.offset) { i, bubble in
-                copyable(drafted(Text(bubble).textSelection(.enabled), bubble: i), bubble)
+                copyable(drafted(draftBubbleText(Text(bubble), index: i), bubble: i), bubble)
             }
         }
     }
@@ -263,7 +264,19 @@ public struct DraftBlock: View {
             if let file = draft.files?.first {
                 opens(0, file) { fileRow(file.name, size: file.size, glyph: file.glyph) }
             }
-            if !draft.bubbleWords.isEmpty { words.textSelection(.enabled) }
+            if !draft.bubbleWords.isEmpty { draftBubbleText(words, index: 0) }
+        }
+    }
+
+    @ViewBuilder private func draftBubbleText(_ body: Text, index: Int) -> some View {
+        if let translation = inlineTranslation(for: index) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                body.textSelection(.enabled)
+                Text(translation).font(.meta).foregroundStyle(Palette.fg.opacity(Metrics.Opacity.notSent))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } else {
+            body.textSelection(.enabled)
         }
     }
 
@@ -360,13 +373,13 @@ public struct DraftBlock: View {
                 }
             }
         }
-        .foregroundStyle(Palette.fg).padding(Metrics.Spacing.m).frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(Palette.fg).padding(Metrics.Spacing.content).frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.glass, in: .rect(cornerRadius: Metrics.Radius.control))
         .overlay {
             if isDrafted {
                 // The same dashes as a chat's draft: Life's own look takes `fg`, softened.
                 RoundedRectangle(cornerRadius: Metrics.Radius.control).strokeBorder(
-                    look.accent.opacity(Metrics.Opacity.faded), style: ChatLook.dashed)
+                    look.accent.opacity(Metrics.Opacity.earlier), style: ChatLook.dashed)
             }
         }
     }
@@ -436,6 +449,14 @@ private struct ChatHead: View {
                 who
             }
             Spacer(minLength: 0)
+            if let openChat, !draft.isMail {
+                Button(PhoneCopy.seeFullChat, action: openChat)
+                    .font(.metaStrong)
+                    .foregroundStyle(look.accent)
+                    .frame(minHeight: Metrics.tapTarget)
+                    .contentShape(.rect)
+                    .buttonStyle(.plain)
+            }
             if let openChat {
                 // The whole chat in Life, or the network's own app, one tap away (P5).
                 Menu {

@@ -18,6 +18,10 @@ struct RootView: View {
         let prompt: String
     }
 
+    private static let shortMatterPromptLimit: Int = 18
+    private static let scrimMidStop: Double = 0.22
+    private static let scrimSolidStop: Double = 0.4
+
     @Environment(SyncStore.self) private var sync
     @AppStorage(Appearance.key) private var appearance = Appearance.auto
     @Environment(LifeStore.self) private var life
@@ -353,11 +357,13 @@ struct RootView: View {
         case .matter(let presentation):
             guard life.matters[presentation.matterId]?.value != nil else { return nil }
             let title = presentation.title ?? life.matters[presentation.matterId]?.value?.row.name ?? "this matter"
+            let prompt: String =
+                title.count <= Self.shortMatterPromptLimit ? "Ask about \(title)" : "Ask about this matter"
             return OverlayContext(
                 ref: presentation.matterId,
                 title: title,
                 matter: presentation.matterId,
-                prompt: "Ask about \(title)…"
+                prompt: prompt
             )
         case .profile(let presentation):
             guard life.person[presentation.ref]?.value != nil else { return nil }
@@ -375,12 +381,27 @@ struct RootView: View {
 
     private var isResolvingOverlay: Bool { !ComposerOwner.current(door: door, life: life).canSend }
 
-    /// The Life tab's bottom bar, on the thread or under `page`: the field, the compact tabs under it.
+    /// The Life tab's bottom bar, on the thread or under `page`: the field, the compact tabs under it,
+    /// over a smooth page-colored fade that turns solid before the field so scrolled content never bleeds through.
     private func bottomBar(under page: OutsideThread? = nil) -> some View {
         VStack(spacing: Metrics.Spacing.zero) {
             // A file fills its page: nothing to ask there.
             if case .file? = page {} else { askField }
             CompactTabsSlot()
+        }
+        .background {
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: Palette.bg.opacity(Metrics.Opacity.notSent), location: Self.scrimMidStop),
+                    .init(color: Palette.bg, location: Self.scrimSolidStop),
+                    .init(color: Palette.bg, location: 1),
+                ],
+                startPoint: .top, endPoint: .bottom
+            )
+            .padding(.top, -Metrics.Spacing.xl)
+            .ignoresSafeArea(edges: .bottom)
+            .allowsHitTesting(false)
         }
     }
 
@@ -558,23 +579,28 @@ struct RootView: View {
         if case .recording = capture.status.recording { true } else { false }
     }
 
-    /// The thread's top bar on regular iPhones: round Liquid Glass buttons, the Pendant (Settings folded inside) last.
-    /// A pushed page has the system's own bar and back button.
+    /// The thread's top bar on regular iPhones: related utility controls in one smooth glass capsule, with Pendant
+    /// as its own distinct circle beside them (no joined scalloped seam).
     private var buttons: some View {
-        GlassEffectContainer(spacing: Metrics.Spacing.xl) {
-            HStack(spacing: Metrics.Spacing.s) {
+        GlassEffectContainer(spacing: Metrics.Spacing.xs) {
+            HStack(spacing: Metrics.Spacing.m) {
                 Spacer(minLength: 0)
-                #if DEBUG
-                    galleryButton
-                        .floatingTapTarget()
-                        .glassEffect(.regular.interactive(), in: .circle)
-                        .glassEffectID("gallery", in: navGlass)
-                #endif
                 if !hasOnlyPhone {
-                    settingsButton
-                        .floatingTapTarget()
-                        .glassEffect(.regular.interactive(), in: .circle)
-                        .glassEffectID("settings", in: navGlass)
+                    HStack(spacing: Metrics.Spacing.xs) {
+                        #if DEBUG
+                            galleryButton.floatingTapTarget()
+                        #endif
+                        settingsButton.floatingTapTarget()
+                    }
+                    .glassEffect(.regular.interactive())
+                    .glassEffectID("settings", in: navGlass)
+                } else {
+                    #if DEBUG
+                        galleryButton
+                            .floatingTapTarget()
+                            .glassEffect(.regular.interactive(), in: .circle)
+                            .glassEffectID("gallery", in: navGlass)
+                    #endif
                 }
                 pendantButton
                     .floatingTapTarget()

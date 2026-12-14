@@ -5,9 +5,22 @@ import UIKit
 
 public struct NeedRows: View {
     public let rows: [NeedRow]
-    public init(rows: [NeedRow]) { self.rows = rows }
+    public var isBoxed: Bool = true
+    public init(rows: [NeedRow], isBoxed: Bool = true) { (self.rows, self.isBoxed) = (rows, isBoxed) }
 
     public var body: some View {
+        if isBoxed {
+            rowsStack
+                .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s).frame(
+                    maxWidth: .infinity, alignment: .leading
+                )
+                .cardGlass()
+        } else {
+            rowsStack.frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var rowsStack: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(spacing: Metrics.Spacing.m) {
@@ -31,10 +44,6 @@ public struct NeedRows: View {
                 }
             }
         }
-        .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s).frame(
-            maxWidth: .infinity, alignment: .leading
-        )
-        .cardGlass()
     }
 
     private func symbol(_ glyph: NeedRow.Glyph) -> String {

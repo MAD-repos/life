@@ -12,6 +12,6 @@ struct MatterSectionHeading: View {
     var body: some View {
         Text(title)
             .font(.heading)
-            .foregroundStyle(Palette.muted)
+            .foregroundStyle(Palette.fg.opacity(Metrics.Opacity.notSent))
     }
 }

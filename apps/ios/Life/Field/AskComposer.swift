@@ -19,6 +19,8 @@ struct AskComposer<Plus: View>: View {
     let plus: Plus?
     /// Changes (e.g. a re-pair or draft edit closing) cancel any in-flight dictation and drop its captured caret.
     var resetKey = ""
+    /// Isolates the underlying text field when entering or leaving draft-edit mode so draft text never bleeds back.
+    internal var textFieldID: String = "composer"
 
     @State private var run = FieldDictationRun()
     /// His focus as the composer shows it: set in one animation on the keyboard's curve, so the glass, the words, the +
@@ -51,19 +53,25 @@ struct AskComposer<Plus: View>: View {
                     }
                 }
                 .padding(.vertical, Metrics.Spacing.xs)
-                TextField(prompt, text: $text, selection: $run.selection, axis: .vertical).tint(Palette.fg)
-                    .accessibilityLabel(prompt)
-                    .focused(focused)
-                    .lineLimit(isStacked ? 8 : 1)
-                    .padding(.vertical, Metrics.Spacing.xs)
-                    .frame(minHeight: Metrics.ratingMark, alignment: .center)
-                    .allowsHitTesting(!isDictationShown)
-                    // Stacked, the words sit right on the + row: no gap of their own below.
-                    .padding(.top, Metrics.Spacing.s)
-                    .padding(.bottom, isStacked ? Metrics.Spacing.zero : Metrics.Spacing.s)
-                    .padding(.leading, isStacked ? wordsLeadingInset : Metrics.Spacing.zero)
-                    .padding(.trailing, isStacked ? Metrics.Spacing.m : Metrics.Spacing.zero)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                TextField(
+                    "", text: $text, selection: $run.selection,
+                    prompt: Text(prompt).foregroundStyle(Palette.fg.opacity(Metrics.Opacity.pending)),
+                    axis: .vertical
+                )
+                .id(textFieldID)
+                .tint(Palette.fg)
+                .accessibilityLabel(prompt)
+                .focused(focused)
+                .lineLimit(isStacked ? 8 : 1)
+                .padding(.vertical, Metrics.Spacing.xs)
+                .frame(minHeight: Metrics.ratingMark, alignment: .center)
+                .allowsHitTesting(!isDictationShown)
+                // Stacked, the words sit right on the + row: no gap of their own below.
+                .padding(.top, isStacked && text.isEmpty ? Metrics.Spacing.xs : Metrics.Spacing.s)
+                .padding(.bottom, isStacked ? Metrics.Spacing.zero : Metrics.Spacing.s)
+                .padding(.leading, isStacked ? wordsLeadingInset : Metrics.Spacing.zero)
+                .padding(.trailing, isStacked ? Metrics.Spacing.m : Metrics.Spacing.zero)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 // Stop and the keys trade places as a scale and fade in the same spot, as the Back button does.
                 ZStack {
                     switch keys {
@@ -92,6 +100,14 @@ struct AskComposer<Plus: View>: View {
         )
         .onChange(of: focused.wrappedValue) { _, isFocused in
             Motion.animate(Motion.keyboard) { isFocusShown = isFocused }
+            if isFocused, !text.isEmpty {
+                run.selection = TextSelection(insertionPoint: text.endIndex)
+            }
+        }
+        .onChange(of: text) { old, new in
+            if old.isEmpty, new.count > 1 {
+                run.selection = TextSelection(insertionPoint: new.endIndex)
+            }
         }
         .onChange(of: dictation.phase != .rest) { _, isDictating in
             Motion.animate(Motion.keyboard) { isDictationShown = isDictating }

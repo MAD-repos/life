@@ -15,6 +15,8 @@ struct FieldBar: View {
         case changingDraft(title: String)
     }
 
+    private static let quotePreviewLines: Int = 2
+
     let kind: Kind
     /// Another answer runs on the same card: Send waits.
     var isBusy = false
@@ -45,7 +47,7 @@ struct FieldBar: View {
                 switch kind {
                 case .replying(_, let words), .editingMessage(let words):
                     Text(words).font(.line).foregroundStyle(Palette.muted).accessibleLineLimit(
-                        accessibility: Metrics.messagePreviewLines)
+                        Self.quotePreviewLines, accessibility: Metrics.messagePreviewLines)
                 case .editingDraft(let title), .changingDraft(let title):
                     Text(title).font(.bodyStrong).accessibleLineLimit()
                 }

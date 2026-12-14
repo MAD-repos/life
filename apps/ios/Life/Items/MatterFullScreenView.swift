@@ -28,19 +28,9 @@ struct MatterFullScreenView: View {
 
     private var topMeta: String {
         guard let matter = read.value else { return GlanceCopy.matter }
-        let status: String =
-            switch (matter.lifecycle, matter.row.status) {
-            case (.closed, _): matter.closed?.ending == .dropped ? "Dropped" : GlanceCopy.done
-            case (.closing, _): "Looks done"
-            case (_, .moving): "Moving"
-            case (_, .waitingOnSomeone): GlanceCopy.waiting
-            case (_, .stuck): "Stuck"
-            case (_, .dormant): GlanceCopy.quiet
-            default: GlanceCopy.matter
-            }
         let deadline = matter.deadline.map { "Due \($0.relativeDay(now: life.now()))" }
         let project = matter.row.project?.name
-        return [status, project, deadline].compactMap(\.self).joined(separator: " · ")
+        return [project, deadline].compactMap(\.self).joined(separator: " · ")
     }
 
     var body: some View {
@@ -76,8 +66,11 @@ struct MatterFullScreenView: View {
         let id = matter.row.id
         let state = life.state(of: .matter(id))
         let failure: String? = if case .failed(let err, _) = state { err.reason } else { nil }
+        let isNeedsOwner: Bool =
+            matter.lifecycle == .closing || matter.row.status == .stuck || !matter.requestsForOwner.isEmpty
         return MatterControlBar(
-            matterId: id, mover: matter.whoMovesNext, detail: detail(of: matter),
+            matterId: id, mover: matter.whoMovesNext, isNeedsOwner: isNeedsOwner,
+            detail: matterDetail(of: matter, formatted: formatted),
             canChangeResponsibility: matter.canChangeResponsibility, isBusy: state.isRunning,
             isDisabled: life.isOutOfReach, failureReason: failure
         ) {
@@ -92,9 +85,20 @@ struct MatterFullScreenView: View {
 
     // MARK: Matter Body
 
-    @ViewBuilder private func matterHeader(_ matter: Matter) -> some View {
-        // 1. Title + Who Moves Next control
+    @ViewBuilder private func matterHeader(
+        _ matter: Matter, draftRequest: RequestForOwner?, remainingRequests: [RequestForOwner]
+    ) -> some View {
+        let badge = matterStatusBadge(of: matter)
+        let hasPendingWork: Bool = draftRequest != nil || !remainingRequests.isEmpty
+        // 1. Status pill + Title + Ownership + Open decisions + Closure controls grouped cleanly
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            Text(badge.label)
+                .font(.metaStrong)
+                .foregroundStyle(badge.tint)
+                .padding(.horizontal, Metrics.Spacing.m)
+                .padding(.vertical, Metrics.Spacing.xs)
+                .pillFill(badge.fill)
+
             Text(matter.row.name)
                 .font(.profileName)
                 .foregroundStyle(Palette.fg)
@@ -105,19 +109,32 @@ struct MatterFullScreenView: View {
 
             if let closed = matter.closed { MatterProof(closed: closed) }
 
+            // Open owner questions directly beneath ownership, before closure actions.
+            if !remainingRequests.isEmpty {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                    MatterSectionHeading("Waiting on you")
+                    CardList(
+                        rows: CardRow.rows(of: remainingRequests.map(\.ref), ask: life.cards.askOnAMatter),
+                        isOnTheirMatter: true)
+                }
+            }
+
             // Mark step done also closes the matter when it completes the last open step.
             if matter.canChangeResponsibility {
                 HStack(spacing: Metrics.Spacing.s) {
-                    closeChip(matter, title: "Mark matter done", isDropped: false)
-                    closeChip(matter, title: "Drop matter", isDropped: true)
+                    closeChip(
+                        matter, title: "Mark matter done", isDropped: false,
+                        isPrimary: matter.lifecycle == .closing && !hasPendingWork,
+                        isMuted: hasPendingWork)
+                    closeChip(matter, title: "Drop matter", isDropped: true, isPrimary: false, isMuted: true)
                 }
             }
         }
 
-        // 2. The Ending (goal)
+        // 2. The Goal
         if let goal = matter.row.goal?.text.trimmingCharacters(in: .whitespacesAndNewlines), !goal.isEmpty {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                MatterSectionHeading("Ending")
+                MatterSectionHeading("The goal")
                 Text(goal)
                     .font(.threadBody)
                     .foregroundStyle(Palette.fg)
@@ -131,7 +148,7 @@ struct MatterFullScreenView: View {
         let draftRequest = matter.requestsForOwner.first { $0.draft != nil }
         let remainingRequests = matter.requestsForOwner.filter { $0.ref != draftRequest?.ref }
 
-        matterHeader(matter)
+        matterHeader(matter, draftRequest: draftRequest, remainingRequests: remainingRequests)
 
         // 3. Current Draft (if one is waiting)
         if let draftRequest, let draft = DraftBlock(requestForOwner: draftRequest, isBoxed: false) {
@@ -150,17 +167,7 @@ struct MatterFullScreenView: View {
             .pageZoomSource(zoomID(zoomScope))
         }
 
-        // 4. Other open requests for the owner on this matter
-        if !remainingRequests.isEmpty {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                MatterSectionHeading("Waiting on you")
-                CardList(
-                    rows: CardRow.rows(of: remainingRequests.map(\.ref), ask: life.cards.askOnAMatter),
-                    isOnTheirMatter: true)
-            }
-        }
-
-        // 5. What it waits for
+        // 4. What it waits for
         if let watch = matter.watch {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                 MatterSectionHeading("Waiting for")
@@ -251,10 +258,14 @@ struct MatterFullScreenView: View {
 
     // MARK: Helpers
 
-    private func closeChip(_ matter: Matter, title: String, isDropped: Bool) -> some View {
+    private func closeChip(
+        _ matter: Matter, title: String, isDropped: Bool, isPrimary: Bool = false, isMuted: Bool = false
+    ) -> some View {
         let id = matter.row.id
         let what = isDropped ? "Drop" : GlanceCopy.close
-        return QuietChip(title, isBusy: life.state(of: .matter(id)).isRunning) {
+        return QuietChip(
+            title, isMuted: isMuted, isBusy: life.state(of: .matter(id)).isRunning, isPrimary: isPrimary
+        ) {
             let target = life.pairedLife
             door?.open(
                 .confirm(
@@ -276,14 +287,6 @@ struct MatterFullScreenView: View {
         .disabled(life.isOutOfReach)
     }
 
-    private func detail(of matter: Matter) -> String? {
-        if let closed = matter.closed {
-            let ended = closed.ending == .dropped ? "Dropped" : GlanceCopy.done
-            return "\(ended)\(closed.proof == .owner ? " on your word" : "") · \(formatted(closed.at))"
-        }
-        return matter.canChangeResponsibility && matter.control == .life ? matter.mode.line : nil
-    }
-
     private func formatted(_ date: Date) -> String { date.relativeDay(now: life.now(), withTime: true) }
 
     private func reread() async {
@@ -298,4 +301,52 @@ struct MatterFullScreenView: View {
     }
     private func refreshMatter() { Task { await reread() } }
 
+}
+
+private func matterStatusBadge(of matter: Matter) -> (label: String, tint: Color, fill: Color) {
+    switch (matter.lifecycle, matter.row.status) {
+    case (.closed, _):
+        let isDropped: Bool = matter.closed?.ending == .dropped
+        return (
+            isDropped ? "Dropped" : GlanceCopy.done,
+            isDropped ? Palette.muted : Palette.ok,
+            isDropped ? Palette.tint : Palette.ok.opacity(Metrics.Opacity.wash)
+        )
+    case (.closing, _):
+        return ("Looks done", Palette.flag, Palette.flag.opacity(Metrics.Opacity.wash))
+    case (_, .stuck):
+        return ("Stuck", Palette.flag, Palette.flag.opacity(Metrics.Opacity.wash))
+    case (_, .moving):
+        return ("Moving", Palette.ok, Palette.ok.opacity(Metrics.Opacity.wash))
+    case (_, .waitingOnSomeone):
+        return (GlanceCopy.waiting, Palette.fg.opacity(Metrics.Opacity.notSent), Palette.tint)
+    case (_, .dormant):
+        return (GlanceCopy.quiet, Palette.fg.opacity(Metrics.Opacity.notSent), Palette.tint)
+    default:
+        return (GlanceCopy.matter, Palette.fg.opacity(Metrics.Opacity.notSent), Palette.tint)
+    }
+}
+
+private func matterDetail(of matter: Matter, formatted: (Date) -> String) -> String? {
+    if let closed = matter.closed {
+        let ended: String = closed.ending == .dropped ? "Dropped" : GlanceCopy.done
+        return "\(ended)\(closed.proof == .owner ? " on your word" : "") · \(formatted(closed.at))"
+    }
+    if matter.lifecycle == .closing {
+        let count: Int = matter.requestsForOwner.count
+        if count > 1 {
+            return "\(count) items still wait on you below. Review them, or mark done to close."
+        }
+        if matter.requestsForOwner.contains(where: { $0.draft != nil }) {
+            return "Review the final draft below, or mark done to close."
+        }
+        if count == 1 {
+            return "Answer what’s waiting below, or mark done to close."
+        }
+        return "All steps look complete. Mark done to close."
+    }
+    if matter.row.status == .stuck, !matter.requestsForOwner.isEmpty, matter.control == .life {
+        return "Life can continue once you answer."
+    }
+    return matter.canChangeResponsibility && matter.control == .life ? matter.mode.line : nil
 }

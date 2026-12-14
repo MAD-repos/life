@@ -63,5 +63,7 @@ struct QuietChip: View {
     }
 
     /// The chip's colour, its glyph's unless `iconTint` gives it another.
-    private var color: Color { isPrimary ? Palette.bg : isMuted ? Palette.muted : Palette.fg }
+    private var color: Color {
+        isPrimary ? Palette.bg : isMuted ? Palette.fg.opacity(Metrics.Opacity.notSent) : Palette.fg
+    }
 }

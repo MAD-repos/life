@@ -39,25 +39,23 @@ struct NotSentBubble: View {
             .messageSide(isMine: true)
             under
         }
-        .accessibilityElement(children: .combine)
+        .padding(.bottom, Metrics.Spacing.xs)
+        .accessibilityElement(children: .contain)
         .motion(Motion.standard, value: isRetrying)
     }
 
     @ViewBuilder private var under: some View {
         switch outcome {
         case .notSent(let line):
-            HStack(spacing: Metrics.Spacing.s) {
+            VStack(alignment: .trailing, spacing: Metrics.Spacing.xs) {
                 Text(line).font(.meta).foregroundStyle(Palette.flag).multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
                 if isRetrying {
                     Spinner(size: .small)
                 } else {
-                    Button(PhoneCopy.tryAgain, action: retry).font(.metaStrong)
-                        .foregroundStyle(canRetry ? Palette.fg : Palette.muted)
-                        .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
-                        .buttonStyle(.plain).disabled(!canRetry)
+                    QuietChip(PhoneCopy.tryAgain, action: retry).disabled(!canRetry)
                 }
             }
-            .padding(.vertical, -Metrics.Spacing.m)
         case .restOfRun:
             Text(GlanceCopy.notSent).font(.meta).foregroundStyle(Palette.flag)
         case .mayHaveGone(let app, let open):

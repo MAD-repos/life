@@ -9,7 +9,7 @@ struct DraftBubbleRows: View {
     var isBusy = false
 
     var body: some View {
-        VStack(spacing: Metrics.Spacing.xs) {
+        VStack(spacing: Metrics.Spacing.s) {
             ForEach(rows.indices, id: \.self) { i in
                 TextField("Message \(i + 1)", text: $rows[i], axis: .vertical)
                     .font(.ownerMessage).foregroundStyle(Palette.fg)

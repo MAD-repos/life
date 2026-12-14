@@ -19,13 +19,15 @@ struct MessageFocus<Bar: View>: View {
         GeometryReader { space in
             let frame = message.frame
             let gap = Metrics.Spacing.s
+            // Keep the reaction bar above the bubble clear of the chat header and typing subtitle.
+            let minTop: CGFloat = Metrics.tapTarget + 2 * gap
             // A bubble too tall to leave the menu its room (a photo with its words) lifts scaled down to fit, so the
             // menu never runs off the screen's foot.
-            let room = space.size.height - menuHeight - 3 * gap
+            let room = space.size.height - menuHeight - minTop - 2 * gap
             let fit = isLifted ? min(1, max(room, 0) / max(frame.height, 1)) : 1
             let shown = frame.height * fit
-            // Under the bubble where it fits; else bubble and menu rise together, never above the page's top.
-            let top = max(min(frame.minY, space.size.height - gap - menuHeight - shown - gap), gap)
+            // Under the bubble where it fits; else bubble and menu rise together, never above `minTop`.
+            let top = max(min(frame.minY, space.size.height - gap - menuHeight - shown - gap), minTop)
             ZStack(alignment: .topLeading) {
                 Button(action: close) { Rectangle().fill(.clear).contentShape(.rect) }
                     .buttonStyle(.plain)

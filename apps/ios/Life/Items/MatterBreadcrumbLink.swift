@@ -14,11 +14,11 @@ struct MatterBreadcrumbLink: View {
             HStack(spacing: Metrics.Spacing.xs) {
                 Text(title)
                     .font(.lineStrong)
-                    .foregroundStyle(Palette.muted)
+                    .foregroundStyle(Palette.fg.opacity(Metrics.Opacity.notSent))
                     .accessibleLineLimit()
                 Glyph(.fold, size: 12)
                     .rotationEffect(.degrees(90))
-                    .foregroundStyle(Palette.muted)
+                    .foregroundStyle(Palette.fg.opacity(Metrics.Opacity.notSent))
             }
             .padding(.horizontal, Metrics.Spacing.m)
             .padding(.vertical, Metrics.Spacing.xs)

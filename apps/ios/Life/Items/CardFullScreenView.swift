@@ -139,7 +139,7 @@ struct CardFullScreenView: View {
         if let walk { return walk.counter }
         guard let ask else { return nil }
         if let deadline = ask.requestForOwner?.deadline {
-            return deadline.relativeDay(now: life.now())
+            return "Due \(deadline.relativeDay(now: life.now()))"
         }
         if ask.requestForOwner?.draft != nil {
             return GlanceCopy.draft
@@ -347,7 +347,7 @@ struct CardFullScreenView: View {
         let isAnswered = tapped != nil && tapped != AnswerPills.later && !ask.isAnswerable
         let isShown = (ask.isAnswerable || isAnswered) && !life.cards.isQueued(ask.ref)
 
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xl) {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             AskHeader(
                 requestForOwner: card, keptRequest: keptRequest, look: look, title: title, state: state,
                 line: stateBadgeLine(of: ask, look: look, outcome: outcome),
@@ -363,11 +363,15 @@ struct CardFullScreenView: View {
             }
 
             if let card, card.draft != nil {
+                if isShown, let look {
+                    askCardBody(requestForOwner: card, look: look)
+                        .disabled(isAnswered || action.isRunning)
+                }
                 DraftChangeSection(
                     ask: ask, requestForOwner: card, action: action, isEditingThisDraft: isEditingThisDraft,
                     isAnswered: isAnswered, tapped: $tapped, quickEdits: $quickEdits)
                 if isShown {
-                    askExtras(ask: ask, requestForOwner: card, look: look)
+                    askNoteField(ask: ask, requestForOwner: card, look: look)
                         .disabled(isAnswered || action.isRunning)
                 }
             } else if let ownerRequest, isShown {
@@ -456,12 +460,21 @@ struct CardFullScreenView: View {
         -> some View
     {
         if let look {
-            look.body { party in
-                guard let request = requestForOwner.answer(naming: .person(party.ref)) else { return }
-                tap(request, on: requestForOwner)
-            }
+            askCardBody(requestForOwner: requestForOwner, look: look)
         }
+        askNoteField(ask: ask, requestForOwner: requestForOwner, look: look)
+    }
 
+    @ViewBuilder private func askCardBody(requestForOwner: RequestForOwner, look: AskLook) -> some View {
+        look.body { party in
+            guard let request = requestForOwner.answer(naming: .person(party.ref)) else { return }
+            tap(request, on: requestForOwner)
+        }
+    }
+
+    @ViewBuilder private func askNoteField(ask: RequestThreadItem, requestForOwner: RequestForOwner, look: AskLook?)
+        -> some View
+    {
         // His words for an answer that takes a note, sent by the field's own Send.
         if let wordsOption = (look ?? AskLook(requestForOwner: requestForOwner)).answers.first(where: {
             $0.takes == .note

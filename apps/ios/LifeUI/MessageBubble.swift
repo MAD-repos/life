@@ -39,7 +39,11 @@ public struct MessageBubble<Content: View>: View {
             .foregroundStyle(look.ink(tone))
             .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s)
             .background(look.fill(tone), in: shape)
-            .overlay { if isDashed { shape.strokeBorder(look.accent, style: ChatLook.dashed) } }
+            .overlay {
+                if isDashed {
+                    shape.strokeBorder(look.accent.opacity(Metrics.Opacity.pending), style: ChatLook.dashed)
+                }
+            }
     }
 }
 
@@ -64,7 +68,7 @@ public struct ChatLook {
     public var isCaptionApart = false
 
     /// A draft's outline until it is sent.
-    public static let dashed = StrokeStyle(lineWidth: 1.5, dash: [5, 3])
+    public static let dashed = StrokeStyle(lineWidth: 1.25, dash: [5, 3.5])
 
     /// A group's sender colours, in the order they first wrote.
     public static let senders = [

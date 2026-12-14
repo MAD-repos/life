@@ -4,9 +4,10 @@ import SwiftUI
 /// the app draws itself. Group neighbouring glass in a `GlassEffectContainer` so the pieces sample each other, and
 /// use `.buttonStyle(.glass)` with `.buttonBorderShape(.circle)` for round secondary controls.
 extension View {
-    /// A floating bar or control (the selection bar, the mini player).
+    /// A floating bar or control (the selection bar, the mini player, AskField): page-tinted Liquid Glass so
+    /// scrolling bubbles and text never wash through it.
     public func floatingGlass(in shape: some Shape = Capsule()) -> some View {
-        glassEffect(.regular, in: shape)
+        glassEffect(.regular.tint(Palette.bg.opacity(Metrics.Opacity.notSent)), in: shape)
     }
 
     /// A card on an ask's page (the amount, the bank details, a link): clear Liquid Glass, the page showing through
