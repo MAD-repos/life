@@ -199,7 +199,9 @@ jobs:
             await mkdir(root);
             await mkdir(cwd);
             await mkdir(home);
+            console.time("Windows discovery and staging");
             const first = await resolveTrustedCodexBinary({ stagingRoot });
+            console.timeEnd("Windows discovery and staging");
             if (!first.ok) throw new Error(JSON.stringify(first.rejections));
             const {sourcePath, stagedPath, identity} = first.binary;
             const before = await stat(stagedPath, {bigint:true});
@@ -227,7 +229,9 @@ jobs:
                 if (await Bun.file(file).exists()) throw new Error("Dirty sandbox fixture");
                 const result = await server.request("command/exec",{
                   command:[join(process.env.SystemRoot,"System32","cmd.exe"),"/d","/c","echo.fixture>"+target],
-                  cwd, timeoutMs:10000, sandboxPolicy:{type}
+                  cwd, timeoutMs:10000,
+                  // Legacy sandboxPolicy resolves the workspace from the shared server folder.
+                  ...(type === "workspaceWrite" ? {permissionProfile:":workspace"} : {sandboxPolicy:{type}})
                 });
                 console.log(type,target,result.exitCode);
                 if (intercepted) throw new Error("Unexpected server request");
@@ -248,7 +252,7 @@ jobs:
           '
       - name: Reject permissive access, junctions and occupied paths
         if: "!cancelled() && steps.local.outcome == 'success'"
-        timeout-minutes: 5
+        timeout-minutes: 8
         shell: bash
         run: |
           bun -e '

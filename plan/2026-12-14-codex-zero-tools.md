@@ -88,3 +88,13 @@ Branch: t3/windows-codex-native-checks
 D23. Run 49336321484 on #3187 passed both installer layouts, separate model probes, guard discovery, cold reuse, junction, tamper and ACL controls. The first permission check exceeded 45 seconds. Other staging operations took roughly 37 seconds per access check. Read owner and access rules by SID directly through .NET without the PowerShell provider or account name resolution. Keep the same timeout, reparse rejection, grants and negative controls. The exact source of latency is unconfirmed.
 
 D24. The inside command exited zero but the combined assertion failed before checking outside. Use a fresh filesystem read, a single token for the marker command and separate diagnostics for approval, status and content. Exercise the explicit Windows unelevated sandbox in the disposable runner because an empty home can default to disabled. Require the same configuration in any later activation for restricted Windows agents. No change to live agent defaults here.
+
+### Resolve the workspace at the command folder
+
+Branch: t3/windows-codex-workspace-proof
+
+D25. Run 49373065035 on #3198 passed both installers, isolation and cold reuse. The restricted command refused split writable roots before executing. Codex 0.177.3 command_exec_processor.rs chooses the shared server folder for sandboxPolicy but the requested folder for permissionProfile. The server starts in the temporary directory. Use the built-in :workspace profile for the fixture, matching the workspace-write permissions of a thread in its own folder. Keep the same owner control and explicit denial checks.
+
+D26. The last cold rejection ran out of runner time after the warm rejection passed. Avoid loading the PowerShell JSON cmdlet for path lists by passing each path as base64 in a comma-separated environment value. Preserve all ACL checks and the 45 second per-process deadline. Give the aggregate negative controls eight minutes and record elapsed time for staging. Stop if unsafe or inconclusive. No production selection change.
+
+The Mac control with CLI 0.177.3 allowed writes under the system temporary directory, which is a permitted scratch area. With the fixture outside system temporary storage, the inside write passed, the sibling write was denied with no file created, and owner mode wrote that same sibling. Keep the Windows fixture under local application data outside the runner temp folder.
