@@ -14,6 +14,7 @@ import {
   CHAT_UNANSWERED,
   canProposeReply,
   canReassess,
+  canReceiveAgentReplies,
   canStartAgentReply,
   isFreshReplyOf,
   replyTriggerOf,
@@ -35,7 +36,9 @@ const replyAssignment = (db: Store): string | undefined => {
     return undefined;
   }
   const worker = defaultWorkerOf(db);
-  return worker && ownAssignmentOf(db, worker.id);
+  return worker && canReceiveAgentReplies(db, worker.id)
+    ? ownAssignmentOf(db, worker.id)
+    : undefined;
 };
 
 const latestByChat = (

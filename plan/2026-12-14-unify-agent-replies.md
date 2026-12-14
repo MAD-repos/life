@@ -134,6 +134,8 @@ Apply the same checks before previewing and submitting a clarification without a
 
 A page combining one person's conversations can switch networks as new messages arrive. Use See card there for editing and approval so the destination remains visible. Keep inline actions in the individual chat. After Skip, another agent cannot repeat the proposal, but the owner can request a new draft in the same chat. An active proposal still holds its place.
 
+When the selected worker switches to a fallback runtime, drop automatic leads and returns before dispatch, including in a mixed turn. Keep explicit waits. The same runtime chosen directly by the owner remains eligible. Both fallback cases reproduced in synthetic tests before the fix.
+
 ## Pilot outcome
 
 The shared request and rollback paths now pass the server tests. A correction in a linked conversation also drops the draft from a warm chat page and list. Seventy-seven focused Swift tests and a Debug build passed. After the handoff, an isolated Debug app with a synthetic connector showed the same dinner reply and actions on Home and in Messaging in both themes. Skip from Messaging in light mode and Home in dark mode each produced one Skip answer and no send. The other view reflected each change after refresh. Edit and cancel restored the proposal. The first replay used an unrelated sent response after Skip. Repeating with the matching skipped request showed Done. The simulator was restored to light mode and released. This was a simulated connection. There was no live push or real account send.

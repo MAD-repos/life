@@ -32,7 +32,11 @@ import { RECIPIENT_RULE } from "../../memory/owner-requests/owner-request-pages"
 import { clip } from "../../memory/units/units";
 import { briefText } from "../../models/prompt-parts";
 import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
-import { replyBriefOf } from "../owner-requests/chat-replies";
+import {
+  canReceiveAgentReplies,
+  isReplyEvent,
+  replyBriefOf,
+} from "../owner-requests/chat-replies";
 import { isSecondLifeReading } from "../runtimes/connector-reads";
 import type { AgentService } from "../store/agent-service-writes";
 import { readLifeWork } from "../t3/life-work";
@@ -182,7 +186,10 @@ export async function readAgentTurnContext(
     return "";
   }
   const held = agentWaitOf(a, s);
-  const queued = selectedEvents ?? queuedEvents(db, s.id);
+  const waiting = selectedEvents ?? queuedEvents(db, s.id);
+  const queued = canReceiveAgentReplies(db, a.id)
+    ? waiting
+    : waiting.filter((e) => !isReplyEvent(e));
   const notes = readNotes(s);
   const intention = s.matter_id ? undefined : intentionOf(db, s.id);
   const subject = s.matter_id ?? intention;

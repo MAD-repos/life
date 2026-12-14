@@ -1,5 +1,6 @@
 import { describe, expect, it, onTestFinished, spyOn } from "bun:test";
 import { rm } from "node:fs/promises";
+import { runtimeFallbackOf } from "../../agent-service-reads/move-read";
 import { clock, HOUR, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import {
@@ -22,9 +23,11 @@ import {
 } from "../../memory/owner-requests/submitted-request-events";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import { fakeMessaging } from "../../test-data/messaging-fake";
+import { readAgentTurnContext } from "../assignments/agent-packet";
 import { replyOfTurn } from "../owner-requests/chat-replies";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import { queue } from "../store/agent-service-writes";
+import { fakeRuntime } from "../test-support/fake-runtime";
 import {
   advance,
   ahead,
@@ -544,5 +547,55 @@ describe("agent-reply-routing: a clarification without a draft", () => {
     await steerRunningTurns(s.agentService);
     s.enable(false);
     expect((await askQuestion(s)).id).toBeTruthy();
+  });
+});
+
+const withProvider = async (runtime: "pi" | "claude"): Promise<Fixture> => {
+  const s = await start();
+  const claude = fakeRuntime();
+  claude.blocked = "Unavailable";
+  s.agentService.runtimes.claude = claude.runtime;
+  s.agentService.runtimes.pi = s.fake.runtime;
+  seeding(s.agentService.db).run(
+    "update agent set session = null, runtime = ? where id = ?",
+    [runtime, s.id]
+  );
+  return s;
+};
+
+describe("agent-reply-routing: use only the selected runtime", () => {
+  it("a switch to fallback drops a queued lead but preserves an explicit wait", async () => {
+    const s = await withProvider("claude");
+    const watched = s.write();
+    const key = await queueOne(s);
+    await wake(s);
+    expect(runtimeFallbackOf(s.agentService.db, s.id)).toBe("claude");
+    expect(s.fake.said.at(-1)?.message).toContain(watched);
+    expect(s.fake.said.at(-1)?.message).not.toContain(key);
+    expect(s.eventRow(s.id, replyId(key))?.consumed_at).toBeTruthy();
+    expect(s.eventRow(s.id, replyId(await queueOne(s)))).toBeNull();
+  });
+  it("a returned draft cannot enter the fallback context or steer it", async () => {
+    const s = await withProvider("claude");
+    s.write();
+    await s.poll();
+    await wake(s);
+    const event = await queueReturn(s, s.incoming());
+    const packet = await readAgentTurnContext(
+      s.agentService,
+      on(s.agentService, s.id),
+      false
+    );
+    expect(packet).not.toContain(SENT_BACK);
+    await steerRunningTurns(s.agentService);
+    expect(s.eventRow(s.id, event)?.consumed_at).toBeTruthy();
+    expect(s.fake.steered).toHaveLength(0);
+  });
+  it("allows an explicitly selected built-in runtime", async () => {
+    const s = await withProvider("pi");
+    const key = await queueOne(s);
+    await wake(s);
+    expect(s.fake.said.at(-1)?.message).toContain(key);
+    expect(await origin(s)).toMatchObject({ trigger: `msg:whatsapp|${key}` });
   });
 });

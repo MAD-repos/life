@@ -8,6 +8,7 @@ import type {
   EventRow,
 } from "../../agent-service-reads/agent-service-read";
 import { openTurn } from "../../agent-service-reads/agent-service-read";
+import { runtimeFallbackOf } from "../../agent-service-reads/move-read";
 import { clock, HOUR } from "../../core/clock";
 import { notDone } from "../../core/refused";
 import { isAgentRepliesOn, requestedWorkSince } from "../../core/settings";
@@ -43,6 +44,9 @@ const CHAT_UNANSWERED = "chat.unanswered";
 /** Keep quick suggestions suppressed while the owner has paused all unsolicited work. */
 const canStartAgentReply = (): boolean =>
   isAgentRepliesOn() && requestedWorkSince() === undefined;
+
+const canReceiveAgentReplies = (db: Store, agent: string): boolean =>
+  canStartAgentReply() && !runtimeFallbackOf(db, agent);
 
 const hasMatter = (trigger: string): boolean =>
   readOpenMatters().some((matter) =>
@@ -315,13 +319,44 @@ const isAutomaticQuestion = async (
   }
   if (
     !(
-      canStartAgentReply() &&
+      canReceiveAgentReplies(db, s.agent_id) &&
       (await Array.fromAsync(checks, (check) => check())).every(Boolean)
     )
   ) {
     throw notDone("This chat no longer needs an automatic question.");
   }
   return true;
+};
+
+const readReplyOrigin = async (
+  db: Store,
+  s: AssignmentRow,
+  draft: Destination | undefined,
+  revises?: string
+): Promise<ProactiveReply | undefined> => {
+  const turn = openTurn(db, s.agent_id);
+
+  if (!(draft && turn && turn.assignment_id === s.id)) {
+    return undefined;
+  }
+  const previous =
+    revises === undefined ? undefined : readSubmittedRequestById(revises);
+  if (previous?.proactiveReply) {
+    return await checkedRevision(
+      db,
+      previous,
+      previous.proactiveReply.trigger,
+      turn.started_at
+    );
+  }
+  const inputs = handedEvents(db, s.id, turn.id);
+  const destination = destinationOf(draft);
+  const chosen = messagesOf(inputs, CHAT_UNANSWERED).find(
+    (m) => destination !== undefined && m.destination === destination
+  );
+  return chosen === undefined
+    ? await originOf(db, inputs, destination, previous !== undefined)
+    : await checkedReply(db, chosen, revises);
 };
 
 export const replyBriefOf = (events: readonly ReplyEvent[]): string[] =>
@@ -367,34 +402,17 @@ export const replyOfTurn = async (
   draft: Destination | undefined,
   revises?: string
 ): Promise<ProactiveReply | undefined> => {
-  const turn = openTurn(db, s.agent_id);
-
-  if (!(draft && turn && turn.assignment_id === s.id)) {
-    return undefined;
+  const origin = await readReplyOrigin(db, s, draft, revises);
+  if (origin && runtimeFallbackOf(db, s.agent_id)) {
+    throw notDone("Automatic replies cannot use a fallback runtime.");
   }
-  const previous =
-    revises === undefined ? undefined : readSubmittedRequestById(revises);
-  if (previous?.proactiveReply) {
-    return await checkedRevision(
-      db,
-      previous,
-      previous.proactiveReply.trigger,
-      turn.started_at
-    );
-  }
-  const inputs = handedEvents(db, s.id, turn.id);
-  const destination = destinationOf(draft);
-  const chosen = messagesOf(inputs, CHAT_UNANSWERED).find(
-    (m) => destination !== undefined && m.destination === destination
-  );
-  return chosen === undefined
-    ? await originOf(db, inputs, destination, previous !== undefined)
-    : await checkedReply(db, chosen, revises);
+  return origin;
 };
 
 export {
   CHAT_UNANSWERED,
   canReassess,
+  canReceiveAgentReplies,
   canStartAgentReply,
   isAutomaticQuestion,
   isReplyEvent,
