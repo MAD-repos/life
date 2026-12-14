@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -11,6 +11,7 @@ import {
   jsonDigest,
   readPromptVersions,
   receiptCodeDigest,
+  receiptCodeFilesOf,
   receiptProblemsOf,
   STAGES,
   stageOf,
@@ -167,7 +168,7 @@ const receiptFixture = () => {
     systemSha256: sha256Hex(call.system),
   };
   const receipt = {
-    codeSha256: receiptCodeDigest(() => "code"),
+    codeSha256: receiptCodeDigest(stageOf(file), () => "code"),
     engine: "claude",
     file,
     mode: "live",
@@ -258,6 +259,87 @@ test("receipt validator rejects replay, zero/missing calls, stale composition/in
       }
     )
   ).not.toEqual([]);
+});
+
+const BASE_RECEIPT_FILES: Record<string, string> = {
+  "apps/server/src/agent-service/t3/life-work.ts": "v1",
+  "apps/server/src/events/events.ts": "v1",
+  "apps/server/src/models/llm.ts": "v1",
+  "apps/server/src/models/prompt-parts.ts": "v1",
+  "apps/server/src/test-data/model-stage-fixtures.json": JSON.stringify({
+    "event-message": { cases: [{ id: "e1" }] },
+    "life-work-opening": { cases: [{ id: "lw1" }] },
+    "setup-interview": { cases: [{ id: "s1" }] },
+  }),
+  "scripts/evals/prompt-versions.ts": "v1",
+};
+const readReceiptFixture =
+  (overrides: Record<string, string> = {}): ((file: string) => string) =>
+  (file: string): string =>
+    overrides[file] ?? BASE_RECEIPT_FILES[file] ?? "same";
+const byStageName = (a: string, b: string): number => a.localeCompare(b);
+const staleStagesFor = (overrides: Record<string, string>): string[] =>
+  Object.keys(STAGES)
+    .filter(
+      (stage: string): boolean =>
+        receiptCodeDigest(stage, readReceiptFixture(overrides)) !==
+        receiptCodeDigest(stage, readReceiptFixture())
+    )
+    .toSorted(byStageName);
+
+describe("receiptCodeDigest consumer isolation", (): void => {
+  it("isolates life-work.ts to life-work-opening", (): void => {
+    expect(receiptCodeFilesOf("life-work-opening")).toContain(
+      "apps/server/src/agent-service/t3/life-work.ts"
+    );
+    expect(
+      staleStagesFor({
+        "apps/server/src/agent-service/t3/life-work.ts": "v2",
+      })
+    ).toStrictEqual(["life-work-opening"]);
+  });
+
+  it("isolates owner-request submission and needs consumers across ask pages", (): void => {
+    expect(
+      staleStagesFor({
+        "apps/server/src/memory/owner-requests/request-submission.ts": "v2",
+      })
+    ).toStrictEqual(["owner-request-rules", "owner-request-self-check"]);
+    expect(
+      staleStagesFor({ "apps/server/src/memory/asks/needs.ts": "v2" })
+    ).toStrictEqual([
+      "ask-access-page",
+      "ask-account-page",
+      "ask-apify-page",
+      "ask-qr-page",
+      "owner-request-rules",
+      "owner-request-self-check",
+    ]);
+  });
+});
+
+describe("receiptCodeDigest fixtures and shared core", (): void => {
+  it("isolates per-stage fixtures while keeping shared core global", (): void => {
+    const fixtureEdit = readReceiptFixture({
+      "apps/server/src/test-data/model-stage-fixtures.json": JSON.stringify({
+        "event-message": { cases: [{ id: "e1" }] },
+        "life-work-opening": { cases: [{ id: "lw2" }] },
+        "setup-interview": { cases: [{ id: "s1" }] },
+      }),
+    });
+    expect(receiptCodeDigest("life-work-opening", fixtureEdit)).not.toBe(
+      receiptCodeDigest("life-work-opening", readReceiptFixture())
+    );
+    expect(receiptCodeDigest("setup-interview", fixtureEdit)).toBe(
+      receiptCodeDigest("setup-interview", readReceiptFixture())
+    );
+    const sharedEdit = readReceiptFixture({
+      "apps/server/src/models/prompt-parts.ts": "v2",
+    });
+    expect(receiptCodeDigest("setup-interview", sharedEdit)).not.toBe(
+      receiptCodeDigest("setup-interview", readReceiptFixture())
+    );
+  });
 });
 
 test("the actual case runner's injected replay cannot emit an accepted live receipt", async () => {
