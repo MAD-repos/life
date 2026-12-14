@@ -1,6 +1,7 @@
 import { describe, expect, it, onTestFinished } from "bun:test";
 import {
   agentChangeOf,
+  openAssignments,
   openTurn,
   selectQueuedEvents,
 } from "../../agent-service-reads/agent-service-read";
@@ -16,6 +17,7 @@ import {
 import { requested } from "../../host/acts/change-todo-item";
 import { ask, asksFor } from "../../host/owner-requests/asks";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
+import { LEDGER } from "../../memory/store/memory-paths";
 import type { AgentChange } from "../../records/registered-agent";
 import {
   setAssignmentWakeConditions,
@@ -35,8 +37,10 @@ import { openEntry } from "../main-session/thread-entries";
 import { applyAgentChanges } from "../moves/agent-changes";
 import { advanceReassignmentsAndRuntimeSwitches } from "../moves/agent-moves";
 import {
+  closeOpenAssignment,
   openAgentServiceStore,
   saveCursor,
+  saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
 import { stopAgent } from "../store/agent-session-writes";
 import { holding, MATTER, move, STEP } from "../test-support/held-matter";
@@ -156,6 +160,15 @@ const registeredAfterActivation = async (): Promise<{
 }> => {
   const t = setup();
   enable();
+  saveSpokenAndForwardedOwnerAsksCursor(t.agentService.db, {
+    line:
+      (
+        await Bun.file(LEDGER)
+          .text()
+          .catch(() => "")
+      ).split("\n").length - 1,
+    waiting: [],
+  });
   return { t, agent: await t.waiting() };
 };
 
@@ -233,6 +246,48 @@ const questionId = (id: string | undefined): string => {
   return id;
 };
 
+const enableTestRuntime = (t: Fixture): void => {
+  t.agentService.runtimes.claude = t.fake.runtime;
+  setSettings({
+    agentService: { ...readSettings().agentService, defaultRuntime: "claude" },
+  });
+};
+
+const displaced = async (): Promise<{
+  t: Fixture;
+  askId: string;
+  receiver: ReturnType<typeof on>;
+}> => {
+  const { t, agent } = await registeredAfterActivation();
+  const { askId } = handoff(t, agent, "first job");
+  const service = t.agentService;
+  enableTestRuntime(t);
+  closeOpenAssignment(service.db, on(service, agent).id, { outcome: "done" });
+  await receiveSpokenAndForwardedOwnerAsks(service);
+  const receiver = openAssignments(service.db).find((s) =>
+    selectQueuedEvents(service.db, s.id).some((e) => e.eventId === askId)
+  );
+  if (!receiver) {
+    throw new Error("no displaced handoff");
+  }
+  return { t, askId, receiver };
+};
+
+describe("requested-work-restart displaced words", () => {
+  it("checks the receiving assignment again after displaced work changes subject", async () => {
+    const { t, askId, receiver } = await displaced();
+    const service = t.agentService;
+    expect(readForwardedOwnerAsk(service, receiver, askId).words).toBe(
+      "first job"
+    );
+    await point(t, receiver.agent_id);
+    expect(on(service, receiver.agent_id).matter_id).toBe(MATTER.id);
+    expect(() => readForwardedOwnerAsk(service, receiver, askId)).toThrow(
+      "no told ask"
+    );
+  });
+});
+
 describe("requested-work-restart handed words", () => {
   it.each([true, false])(
     "isolates handoffs across re-point (already queued = %s)",
@@ -249,9 +304,8 @@ describe("requested-work-restart handed words", () => {
       expect(
         readAssignmentOriginConversation(service, s, old.entry)
       ).toHaveProperty("error");
-      expect(
-        readAssignmentOriginConversation(service, s, fresh.entry)
-      ).toHaveProperty("entries");
+      const origin = readAssignmentOriginConversation(service, s, fresh.entry);
+      expect(origin.entries?.map((e) => e.words)).toStrictEqual(["new job"]);
     }
   );
 

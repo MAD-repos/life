@@ -53,6 +53,10 @@ Re-point keeps the assignment ID. Record where the subject changed in the existi
 
 A ledger handoff can precede the next intake. Bind it to the subject at the time of writing and check that binding on intake, dispatch and reads. Keep superseded words in the ledger. Limit origin reads to the current handoff. Only questions admitted for this subject can be read, answered or prevent completion. Exercise an old and new handoff and question across a re-point and restart.
 
+## Amendment A8
+
+Check each returned conversation entry against the same handoff permission as the selected entry. Check the receiving assignment’s event position as well as the ledger destination when reading forwarded work. Exercise actual returned words and a handoff displaced onto another assignment.
+
 ## Outcome
 
 Implemented the requests-only switch, scoped event selection, new handoffs and runtime checks. The isolated startup replay retained open cards and assignments and attempted no provider calls through handovers and a second startup. Synthetic tests cover deliberate revisions, deadlines and overlapping waits. Delivery and live activation remain separate checks in the private thread. Install while paused, enable the setting with the chosen runtime, then check each handover. Pause on unexpected work or a provider mismatch. Remove the setting while paused before a downgrade.

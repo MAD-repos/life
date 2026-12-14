@@ -294,20 +294,19 @@ export function readAssignmentOriginConversation(
   entry: number
 ) {
   const since = requestedWorkSince();
-  const isHanded = db
-    .query(
-      `select 1 from handed_work h join assignment s on s.id = h.assignment_id
+  const handed = db.query(
+    `select 1 from handed_work h join assignment s on s.id = h.assignment_id
        where h.entry_id = ?1 and s.agent_id = ?2
        and (?3 = '' or (s.id = ?4 and h.rowid > ?5 and julianday(h.handed_at) >= julianday(?3)))`
-    )
-    .get(
-      entry,
-      s.agent_id,
-      since ?? "",
-      s.id,
-      currentSubjectOf(db, s.id)?.handed ?? 0
-    );
-  return isHanded
-    ? { entries: conversationAroundOf(db, entry) }
+  );
+  const start = currentSubjectOf(db, s.id)?.handed ?? 0;
+  const isHanded = (id: number): boolean =>
+    Boolean(handed.get(id, s.agent_id, since ?? "", s.id, start));
+  return isHanded(entry)
+    ? {
+        entries: conversationAroundOf(db, entry).filter(
+          (e) => since === undefined || isHanded(e.id)
+        ),
+      }
     : { error: `Not done: entry ${entry} was not handed to you.` };
 }

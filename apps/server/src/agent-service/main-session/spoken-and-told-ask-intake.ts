@@ -68,8 +68,8 @@ const separateWorkerAssignment = (
 /** Where told ask `ask` was received (its `ask.told` event row, for any agent), or null before. */
 const receiptOf = (db: AgentService["db"], ask: string) =>
   db
-    .query<{ assignment_id: string }, [string, string]>(
-      "select assignment_id from event where name = ? and event_id = ?"
+    .query<{ assignment_id: string; rowid: number }, [string, string]>(
+      "select assignment_id, rowid from event where name = ? and event_id = ?"
     )
     .get(ASK_TOLD, ask);
 
@@ -332,7 +332,13 @@ export function readForwardedOwnerAsk(
   s: Pick<AssignmentRow, "id">,
   ask: string
 ) {
-  if (receiptOf(db, ask)?.assignment_id !== s.id) {
+  // The ledger destination may have closed. The agent receiving displaced work
+  // must still be working on the subject on which it received this event.
+  const receipt = receiptOf(db, ask);
+  if (
+    receipt?.assignment_id !== s.id ||
+    receipt.rowid <= (currentSubjectOf(db, s.id)?.event ?? 0)
+  ) {
     throw notDone(`no told ask ${ask} was received here.`);
   }
   const a = readLedgerAskById(ask);
