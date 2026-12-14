@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { clock } from "../../core/clock";
 import { linesFrom } from "../../core/line-stream";
 import { selfCommandOf } from "../../core/paths";
-import { LOGS } from "../../core/platform";
+import { LOGS, WINDOWS } from "../../core/platform";
 import type { Containment } from "./job-object";
 import { supervisorJob } from "./job-object";
 
@@ -20,7 +20,8 @@ export interface Child {
 export type SetupRunner = (
   args: string[],
   input: string | undefined,
-  onLine: (line: string) => void
+  onLine: (line: string) => void,
+  signal?: AbortSignal
 ) => Promise<{ code: number; error?: string }>;
 
 /**
@@ -66,6 +67,65 @@ export function containOrEnd(
 export const REFUSED_HELPER =
   "Not done: Windows wouldn't let Life keep this step with it, so it was stopped. Try again.";
 
+const stopRunningChild = (child: { kill: () => void; pid: number }): void => {
+  if (WINDOWS) {
+    stopChild({ pid: child.pid });
+  } else {
+    child.kill();
+  }
+};
+
+const readLastErrorLine = async (
+  stderr: ReadableStream<Uint8Array>
+): Promise<string> => {
+  let error = "";
+  await onLines(stderr, (line) => {
+    if (line.trim()) {
+      error = line;
+    }
+  });
+  return error;
+};
+
+const finishHelperChild = async (
+  child: Bun.Subprocess<"ignore" | "pipe", "pipe", "pipe">,
+  input: string | undefined,
+  onLine: (line: string) => void,
+  wasAborted: () => boolean
+): Promise<{ code: number; error?: string }> => {
+  if (input !== undefined && child.stdin) {
+    child.stdin.write(input);
+    await child.stdin.end();
+  }
+  const errors = readLastErrorLine(child.stderr);
+  await onLines(child.stdout, onLine);
+  const error = await errors;
+  const code = await child.exited;
+  if (wasAborted()) {
+    return { code: code === 0 ? 1 : code, error: "Cancelled." };
+  }
+  return { code, ...(error ? { error } : {}) };
+};
+
+const runWithAbortSignal = async (
+  child: Bun.Subprocess<"ignore" | "pipe", "pipe", "pipe">,
+  input: string | undefined,
+  onLine: (line: string) => void,
+  signal?: AbortSignal
+): Promise<{ code: number; error?: string }> => {
+  let isAborted = false;
+  const onAbort = (): void => {
+    isAborted = true;
+    stopRunningChild(child);
+  };
+  signal?.addEventListener("abort", onAbort, { once: true });
+  try {
+    return await finishHelperChild(child, input, onLine, () => isAborted);
+  } finally {
+    signal?.removeEventListener("abort", onAbort);
+  }
+};
+
 /** Setup's helper commands, each its stdout lines as they come and the last line of its errors, kept in the job like
  * the children: a long one (a sign-in) never outlives the supervisor. */
 export const runHelperOf =
@@ -73,7 +133,10 @@ export const runHelperOf =
     contain: (pid: number) => Containment = containOrEnd,
     commandOf: (args: string[]) => string[] = selfCommandOf
   ): SetupRunner =>
-  async (args, input, onLine) => {
+  async (args, input, onLine, signal) => {
+    if (signal?.aborted === true) {
+      return { code: 1, error: "Cancelled." };
+    }
     const child = Bun.spawn(commandOf(args), {
       env: process.env,
       stderr: "pipe",
@@ -85,19 +148,7 @@ export const runHelperOf =
       await child.exited;
       return { code: 1, error: REFUSED_HELPER };
     }
-    if (input !== undefined && child.stdin) {
-      child.stdin.write(input);
-      await child.stdin.end();
-    }
-    let error = "";
-    const errors = onLines(child.stderr, (line) => {
-      if (line.trim()) {
-        error = line;
-      }
-    });
-    await onLines(child.stdout, onLine);
-    await errors;
-    return { code: await child.exited, ...(error ? { error } : {}) };
+    return await runWithAbortSignal(child, input, onLine, signal);
   };
 
 /** One helper command of setup's (`runHelperOf`), in the supervisor's job. */

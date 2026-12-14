@@ -5,6 +5,7 @@ import { filesIn } from "../../core/files";
 import { holder, isOtherLife } from "../../core/lock";
 import { LOG_DIR, log, logDays, recentEvents } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { settings } from "../../core/settings";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import { readMatterBook } from "../../memory/matters/matters";
 import { readBirthdaysNear } from "../../memory/people/details";
@@ -43,6 +44,7 @@ import type { Window } from "../../memory/time/zone-time";
 import { enabledSources, keptStores } from "../../memory/units/sources";
 import { hasQuota, isModelProviderReachable, quota } from "../../models/llm";
 import type { Quota } from "../../models/model-call";
+import { installCodex } from "../../models/runtime-auth";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { checks } from "../../todo-list/backend";
 import { lastNeedsYouOf } from "../agents/agent-service-health";
@@ -205,6 +207,11 @@ async function runNightly(
     log("offline");
     emit({ kind: "offline" });
     return { failed: 0 };
+  }
+  if (!force && settings().updateChecks !== false) {
+    await installCodex("daily").catch((error) =>
+      log("run.error", { ...errorOf(error), step: "codex.update" })
+    );
   }
   const now = clock();
   // Each tick is a fresh process: the place to notice he moved (`readZoneHere`, never a TZ variable). The phone's

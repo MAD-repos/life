@@ -11,7 +11,7 @@ import {
   readGoogleConsentRevision,
 } from "../../core/gog";
 import { isOwnLife, systemZone } from "../../core/platform";
-import { readProgram } from "../../core/proc";
+
 import { settings } from "../../core/settings";
 import { localDate } from "../../memory/time/zone-store";
 import {
@@ -27,7 +27,7 @@ import {
   readEngineCheck,
 } from "../../models/llm";
 import type { CodexReadiness } from "../../models/runtime-auth";
-import { readCodexBlock } from "../../models/runtime-auth";
+import { readCodexReadiness } from "../../models/runtime-auth";
 import { payments } from "../../payments/backend";
 import type {
   Descriptor,
@@ -613,7 +613,7 @@ export function aiFactsOf(
 }
 
 export interface IntegrationsDeps {
-  /** Optional verified local Codex readiness probe for agent service (M3 injectable path; default keeps `readCodexBlock`). */
+  /** Injectable agent login and trust check. */
   readCodexAgentReadiness?: () => Promise<CodexReadiness>;
   /** Optional AI engine readiness probe (default keeps cached `readEngineCheck`). */
   readEngineCheck?: typeof readEngineCheck;
@@ -639,20 +639,16 @@ const readVoiceStatusFor = (
 const readCodexAgentBlockOf = async (
   deps: IntegrationsDeps
 ): Promise<string | undefined> => {
-  if (deps.readCodexAgentReadiness !== undefined) {
-    const readiness = await deps.readCodexAgentReadiness();
-    const isReady =
-      readiness.installed &&
-      readiness.signedIn &&
-      readiness.trusted !== false &&
-      readiness.verified !== false;
-    return isReady
-      ? undefined
-      : `${readiness.failure ?? "signed_out"}: ${readiness.message ?? "Codex not ready"}`;
-  }
-  return await cached("agent service codex login", MIN, () =>
-    readCodexBlock(readProgram("codex"), isOwnLife())
-  );
+  const readiness = await (deps.readCodexAgentReadiness?.() ??
+    readCodexReadiness({ isOwn: isOwnLife() }));
+  const isReady =
+    readiness.installed &&
+    readiness.signedIn &&
+    readiness.trusted !== false &&
+    readiness.verified !== false;
+  return isReady
+    ? undefined
+    : `${readiness.failure ?? "signed_out"}: ${readiness.message ?? "Codex not ready"}`;
 };
 
 /**

@@ -3,6 +3,7 @@ import { Command } from "commander";
 import { SECOND } from "../../core/clock";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { settings } from "../../core/settings";
+import { ensureManagedCodex } from "../../models/runtime-auth";
 import { readBackupTarget } from "../backups/backup";
 import {
   CODEX_HOME,
@@ -12,7 +13,6 @@ import {
   passedWith,
   setVoiceKey,
   VOICE_CHILDREN,
-  voicePathsHere,
   voiceRun,
   voiceStart,
   voiceStatus,
@@ -46,6 +46,55 @@ function isCompiledHelper(): boolean {
   );
   return false;
 }
+
+const EXIT_FAILED = 1;
+type FailedExit = typeof EXIT_FAILED;
+
+const writeStderr = (message: string): void => {
+  process.stderr.write(`${message}\n`);
+};
+
+/**
+ * Ensures Life's managed Codex binary first, then becomes `codex login` in the browser so Life.app's Cancel stops it;
+ * preserves the voice helper's dedicated `CODEX_HOME` login directory.
+ */
+const signInVoiceChatgpt = async ({
+  codexHome = CODEX_HOME,
+  ensureCodex = ensureManagedCodex,
+  execve = process.execve as NonNullable<typeof process.execve>,
+  mkdir = mkdirSync,
+  onError = writeStderr,
+}: {
+  codexHome?: string;
+  ensureCodex?: () => Promise<string>;
+  execve?: (path: string, args: string[], env: Record<string, string>) => void;
+  mkdir?: typeof mkdirSync;
+  onError?: (message: string) => void;
+} = {}): Promise<FailedExit> => {
+  const codex = await ensureCodex().then(
+    (path: string): string => {
+      const trimmed = path.trim();
+      if (!trimmed) {
+        onError("Managed Codex binary path is unavailable.");
+      }
+      return trimmed;
+    },
+    (error: unknown): string => {
+      onError(error instanceof Error ? error.message : String(error));
+      return "";
+    }
+  );
+  if (!codex) {
+    return EXIT_FAILED;
+  }
+  mkdir(codexHome, { mode: 0o700, recursive: true });
+  execve(
+    codex,
+    [codex, "login"],
+    passedWith(Object.fromEntries([["CODEX_HOME", codexHome]]))
+  );
+  return EXIT_FAILED;
+};
 
 const VOICE_ACTIONS: readonly [
   string,
@@ -97,17 +146,7 @@ const VOICE_ACTIONS: readonly [
   [
     "sign-in-chatgpt",
     "Run codex login in the browser",
-    (): number => {
-      // Becomes `codex login` in the browser, so Life.app's Cancel stops it; the helper reads the login on every call.
-      const { codex } = voicePathsHere();
-      mkdirSync(CODEX_HOME, { mode: 0o700, recursive: true });
-      (process.execve as NonNullable<typeof process.execve>)(
-        codex,
-        [codex, "login"],
-        passedWith({ CODEX_HOME })
-      );
-      return 1;
-    },
+    (): Promise<FailedExit> => signInVoiceChatgpt(),
   ],
 ];
 
@@ -173,3 +212,5 @@ export function buildVoiceCommand(slot: ExitSlot): Command {
 export function voiceCommand(args: string[]): Promise<number> {
   return runCommander(buildVoiceCommand, args);
 }
+
+export { signInVoiceChatgpt };

@@ -457,7 +457,7 @@ describe("local-codex-compatibility: classification and scoped cache", (): void 
       expect(bundledErr?.message).toContain("Update Life");
       expect(bundledErr?.message).not.toContain("npm install -g");
       expect(localErr?.name).toBe("model_unavailable");
-      expect(localErr?.message).toContain("npm install -g @openai/codex");
+      expect(localErr?.message).toContain("Update Codex in Life settings");
       expect(localErr?.message).toContain("without switching providers");
     });
   });

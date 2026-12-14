@@ -14,7 +14,7 @@ internal struct CodexConsumerTests {
     private static func makeFixture(in root: URL) -> Fixture {
         let stagedPath: String = root.appending(path: "staged-codex").path
         let staged: CodexTrust.StagedBinary = .init(
-            sourcePath: "/src/codex",
+            sourcePath: "/managed/versions/\(String(repeating: "c", count: 64))/codex",
             stagedPath: stagedPath,
             identity: .init(
                 path: stagedPath,
@@ -48,7 +48,7 @@ internal struct CodexConsumerTests {
     }
 
     @Test
-    internal func summariesVerifiedLocalResolutionUsesCodexTrustAndFailsClosed() throws {
+    internal func summariesManagedResolutionUsesCodexTrustAndFailsClosed() throws {
         CodexTrust.clearCaches()
         let root: URL = FileManager().temporaryDirectory.appending(path: "quiet-consumer-\(UUID().uuidString)")
         try FileManager().createDirectory(at: root, withIntermediateDirectories: true)
@@ -59,8 +59,8 @@ internal struct CodexConsumerTests {
         let rejectedRes: Summaries.CodexCallResolution = Summaries.resolveCodexForCall(
             model: "gpt-6.3-astra",
             effort: "low",
-            mode: .verifiedLocal(stagingRoot: root.path),
-            stage: { _ in .success(fixture.staged) },
+            mode: .managed(root: root.path, stagingRoot: root.path),
+            stageManaged: { _, _ in .success(fixture.staged) },
             verify: { _, _, _ in fixture.rejected }
         )
         #expect(
@@ -72,42 +72,46 @@ internal struct CodexConsumerTests {
         let readyRes: Summaries.CodexCallResolution = Summaries.resolveCodexForCall(
             model: "gpt-6.3-astra",
             effort: "low",
-            mode: .verifiedLocal(stagingRoot: root.path),
-            stage: { _ in .success(fixture.staged) },
+            mode: .managed(root: root.path, stagingRoot: root.path),
+            stageManaged: { _, _ in .success(fixture.staged) },
             verify: { _, _, _ in fixture.passed }
         )
         #expect(readyRes == .ready(fixture.staged.stagedPath))
     }
 
     @Test
-    internal func summariesVerifiedLocalLoginReturnsStagedPathAndMapsRejections() throws {
+    internal func summariesManagedLoginReturnsStagedPathAndMapsRejections() throws {
         let root: URL = FileManager().temporaryDirectory.appending(path: "quiet-login-\(UUID().uuidString)")
         try FileManager().createDirectory(at: root, withIntermediateDirectories: true)
         defer {
             do { try FileManager().removeItem(at: root) } catch { /* Best-effort cleanup. */  }
         }
         let fixture: Fixture = Self.makeFixture(in: root)
-        let discover: () -> CodexTrust.DiscoveryResult = {
-            .init(candidates: [fixture.staged.sourcePath], rejections: [])
-        }
         let readyRes: Summaries.CodexCallResolution = Summaries.resolveCodexForLogin(
-            mode: .verifiedLocal(stagingRoot: root.path),
-            discover: discover
+            mode: .managed(root: root.path, stagingRoot: root.path)
         ) { _, _ in .success(fixture.staged) }
         #expect(readyRes == .ready(fixture.staged.stagedPath))
         #expect(readyRes != .ready(fixture.staged.sourcePath))
         let stageFailRes: Summaries.CodexCallResolution = Summaries.resolveCodexForLogin(
-            mode: .verifiedLocal(stagingRoot: root.path),
-            discover: discover
-        ) { path, _ in
-            .failure(.init(candidate: path, code: .stageFailed, detail: "permission denied"))
+            mode: .managed(root: root.path, stagingRoot: root.path)
+        ) { _, _ in
+            .failure(.init(candidate: fixture.staged.sourcePath, code: .stageFailed, detail: "permission denied"))
         }
         #expect(stageFailRes == .stageFailed("Codex staging failed: permission denied"))
+        let digestFailRes: Summaries.CodexCallResolution = Summaries.resolveCodexForLogin(
+            mode: .managed(root: root.path, stagingRoot: root.path)
+        ) { _, _ in
+            .failure(.init(candidate: fixture.staged.sourcePath, code: .digestMismatch, detail: "expected a, got b"))
+        }
+        if case let .untrustedCli(why) = digestFailRes {
+            #expect(why.contains("SHA-256"))
+        } else {
+            Issue.record("expected .untrustedCli on digest mismatch, got \(digestFailRes)")
+        }
         let untrustedRes: Summaries.CodexCallResolution = Summaries.resolveCodexForLogin(
-            mode: .verifiedLocal(stagingRoot: root.path),
-            discover: discover
-        ) { path, _ in
-            .failure(.init(candidate: path, code: .untrustedSignature, detail: "bad team id"))
+            mode: .managed(root: root.path, stagingRoot: root.path)
+        ) { _, _ in
+            .failure(.init(candidate: fixture.staged.sourcePath, code: .untrustedSignature, detail: "bad team id"))
         }
         if case .untrustedCli = untrustedRes {
             // Expected: untrusted signature maps to .untrustedCli, not .missingCli.
@@ -136,13 +140,13 @@ internal struct CodexConsumerTests {
             helper.model(
                 request,
                 signedIn: { true },
-                codexMode: .verifiedLocal(stagingRoot: root.path),
+                codexMode: .managed(root: root.path, stagingRoot: root.path),
                 resolveCodex: { model, effort, mode in
                     Summaries.resolveCodexForCall(
                         model: model,
                         effort: effort,
                         mode: mode,
-                        stage: { _ in .success(fixture.staged) },
+                        stageManaged: { _, _ in .success(fixture.staged) },
                         verify: { _, _, _ in fixture.rejected }
                     )
                 },
@@ -185,7 +189,7 @@ internal struct CodexConsumerTests {
         let request: LLMRequest = try #require(LLMRequest(message: message))
         let output: LLMOutput = await withCheckedContinuation { continuation in
             helper.model(
-                request, signedIn: { true }, codexMode: .bundledDefault,
+                request, signedIn: { true }, codexMode: .managed(root: root.path),
                 resolveCodex: { _, _, _ in .ready(binary.path) },
                 then: { continuation.resume(returning: $0) })
         }

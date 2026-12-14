@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
+  aiPicks,
   LANGS,
   live,
   phoneOriginProblem,
@@ -8,7 +9,11 @@ import {
   savedStepOf,
   stepNow,
 } from "./setup/setup-state.js";
-import { createStepsUI, stepAnswerOf } from "./setup/setup-steps.js";
+import {
+  createCodexActions,
+  createStepsUI,
+  stepAnswerOf,
+} from "./setup/setup-steps.js";
 
 const before = structuredClone(S);
 afterEach(() => Object.assign(S, structuredClone(before)));
@@ -179,5 +184,241 @@ describe("windows-setup-mai-disclosure", () => {
       withKey.includes("data-voice-openrouter"),
       stepAnswerOf("langs", { S }),
     ]).toStrictEqual([true, false, "Use cloud transcription"]);
+  });
+});
+
+const parseSetupJson = (raw: string): unknown => {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+};
+
+interface FakeCodexCommandResult {
+  aborted?: boolean;
+  code: number;
+  error: string;
+  lines: string[];
+  out: string;
+}
+
+const awaitFakeAbort = (
+  onAbort: () => void,
+  signal?: AbortSignal
+): Promise<FakeCodexCommandResult> =>
+  new Promise((resolve) => {
+    signal?.addEventListener(
+      "abort",
+      () => {
+        onAbort();
+        resolve({
+          aborted: true,
+          code: -1,
+          error: "Cancelled.",
+          lines: [],
+          out: "",
+        });
+      },
+      { once: true }
+    );
+  });
+
+const handleFakeSignInCodex = async (opts: {
+  isFailingSignIn: () => boolean;
+  onAbort: () => void;
+  onLine?: (line: string) => void;
+  signal?: AbortSignal;
+}): Promise<FakeCodexCommandResult> => {
+  opts.onLine?.("installing");
+  if (opts.isFailingSignIn()) {
+    return await awaitFakeAbort(opts.onAbort, opts.signal);
+  }
+  opts.onLine?.("signing-in");
+  return { code: 0, error: "", lines: [], out: "" };
+};
+
+const handleFakeCodexCommand = async (opts: {
+  args: string[];
+  isFailingSignIn: () => boolean;
+  onAbort: () => void;
+  onLine?: (line: string) => void;
+  signal?: AbortSignal;
+}): Promise<FakeCodexCommandResult> => {
+  const key = opts.args.join(" ");
+  if (key === "sign-in codex") {
+    return await handleFakeSignInCodex(opts);
+  }
+  if (key === "sign-in codex models") {
+    return {
+      code: 0,
+      error: "",
+      lines: ['["gpt-6.1-sol","gpt-6.3-astra"]'],
+      out: '["gpt-6.1-sol","gpt-6.3-astra"]',
+    };
+  }
+  if (key === "sign-in codex update") {
+    opts.onLine?.("updating");
+    opts.onLine?.("updated: 0.52.0");
+    return {
+      code: 0,
+      error: "",
+      lines: ["updating", "updated: 0.52.0"],
+      out: "updating\nupdated: 0.52.0",
+    };
+  }
+  return key === "sign-in codex model gpt-6.3-astra" ||
+    key === "sign-in codex remove"
+    ? { code: 0, error: "", lines: [], out: "" }
+    : { code: 1, error: "unexpected", lines: [], out: "" };
+};
+
+const makeCodexHarness = (): {
+  calls: string[][];
+  codex: ReturnType<typeof createCodexActions>;
+  hasAborted: () => boolean;
+  setFailSignIn: (isFailing: boolean) => void;
+  ui: ReturnType<typeof createStepsUI>;
+} => {
+  const ui = createStepsUI({ aiPicks, state: S });
+  const calls: string[][] = [];
+  let isFailingSignIn = true;
+  let isAborted = false;
+  const codex = createCodexActions({
+    command: (
+      args: string[],
+      _input?: string,
+      onLine?: (line: string) => void,
+      signal?: AbortSignal
+    ): Promise<FakeCodexCommandResult> => {
+      calls.push(args);
+      return handleFakeCodexCommand({
+        args,
+        isFailingSignIn: () => isFailingSignIn,
+        onAbort: () => {
+          isAborted = true;
+        },
+        onLine,
+        signal,
+      });
+    },
+    draw: () => undefined,
+    json: parseSetupJson,
+    readState: () => Promise.resolve(),
+    state: S,
+  });
+  return {
+    calls,
+    codex,
+    hasAborted: (): boolean => isAborted,
+    setFailSignIn: (isFailing: boolean) => {
+      isFailingSignIn = isFailing;
+    },
+    ui,
+  };
+};
+
+const prepareCodexInstallFlow = (
+  codex: ReturnType<typeof createCodexActions>
+): {
+  aiFlow: {
+    at: number;
+    cancellable: boolean;
+    done: boolean;
+    lines: ReturnType<
+      typeof createCodexActions
+    >["codexLines"] extends () => (infer T)[]
+      ? T[]
+      : never;
+    running: boolean;
+    why: string;
+  };
+  line: ReturnType<
+    typeof createCodexActions
+  >["codexLines"] extends () => (infer T)[]
+    ? T
+    : never;
+} => {
+  S.ai = "codex";
+  S.app = { updateChecks: false };
+  const [line] = codex.codexLines();
+  if (line === undefined) {
+    throw new Error("missing codex line");
+  }
+  const aiFlow = {
+    at: 0,
+    cancellable: true,
+    done: false,
+    lines: [line],
+    running: true,
+    why: "",
+  };
+  S.flows = { ai: aiFlow };
+  return { aiFlow, line };
+};
+
+describe("windows-setup-codex-install", (): void => {
+  it("streams install progress, supports cancel and retry, and loads compatible models", async (): Promise<void> => {
+    const { codex, hasAborted, setFailSignIn, ui } = makeCodexHarness();
+    const { aiFlow, line } = prepareCodexInstallFlow(codex);
+    expect(ui.ai()).toContain('data-cancel="ai"');
+    const cancelledRun = line.run();
+    expect(line.wait).toBe("Installing Codex…");
+    codex.cancelAiFlow();
+    expect([await cancelledRun, hasAborted()]).toStrictEqual([
+      { ok: false, why: "Cancelled." },
+      true,
+    ]);
+    setFailSignIn(false);
+    const retried = await line.run();
+    Object.assign(aiFlow, { done: true, running: false });
+    expect([
+      retried,
+      line.wait,
+      ui.ai().includes('data-codex-model="gpt-6.1-sol"'),
+      ui.ai().includes('data-codex-model="gpt-6.3-astra"'),
+      ui.ai().includes("Automatic update checks are off in Settings."),
+    ]).toStrictEqual([{ ok: true }, "Waiting for sign-in…", true, true, true]);
+  });
+});
+
+describe("windows-setup-codex-management", (): void => {
+  it("supports compatible model selection, update and remove", async (): Promise<void> => {
+    const { calls, codex } = makeCodexHarness();
+    S.ai = "codex";
+    const flows: Record<string, unknown> = { ai: { done: true } };
+    S.flows = flows;
+    const loaded = await codex.loadModels();
+    const selected = await codex.selectModel("gpt-6.3-astra");
+    const updated = await codex.update();
+    expect([
+      loaded,
+      selected,
+      S.codexSelectedModel,
+      updated,
+      S.codexStatus,
+    ]).toStrictEqual([
+      true,
+      true,
+      "gpt-6.3-astra",
+      true,
+      "Updated Codex to 0.52.0.",
+    ]);
+    const removed = await codex.remove();
+    expect([
+      removed,
+      S.codexModels,
+      S.codexSelectedModel,
+      flows.ai,
+      S.codexStatus,
+      calls.some((args) => args.join(" ") === "sign-in codex update"),
+    ]).toStrictEqual([
+      true,
+      [],
+      "",
+      undefined,
+      "Codex removed. Your sign-in and pending work were kept.",
+      true,
+    ]);
   });
 });

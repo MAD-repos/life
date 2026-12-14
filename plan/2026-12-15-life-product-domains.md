@@ -134,7 +134,7 @@ Follow [arrival routing](../apps/server/src/agent-service/wakes/arrival-route.ts
 | Owner makes a new request | Separate the qualifying first start from future clock wakes. Preserve the original request key across retries. Repeat while another turn is already active. |
 | Requests-only, matching reply or deadline | Compare an explicit wait established on this subject since the cutoff with an old, default or inherited wait. Recheck the subject after moving away and back. A current explicit wait can qualify. A backlog sweep cannot inherit permission from it. |
 | Initiative allowed | Compare a relevant reply, unrelated group chatter, a duplicate and expiry. Check existing waits and Matters before optional standalone replies. Trace a declined proposal through to silence. A fresh message is evidence, not permission to send. |
-| Owner takes over | On a held Matter, try the owner’s words, then ordinary evidence and a deadline. Check what remains queued, what the running worker can finish and what changes on explicit handback. Compare a human continuing a computer session with taking ownership of the Matter. |
+| Owner takes over | On a held Matter, try the owner’s words, then ordinary evidence and a deadline. Check what remains queued, what the running worker can complete and what changes on explicit handback. Compare a human continuing a computer session with taking ownership of the Matter. |
 | No agent available, service stopped, budget exhausted or provider blocked | Test each independently. Verify which reads still work, why the request stalled, what the owner sees and whether recovery can cause duplicate work. |
 
 ### What to measure before changing the harness

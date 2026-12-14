@@ -119,11 +119,6 @@ extension CodexTrust {
         rejections: inout [Rejection]
     ) -> [String] {
         var raw: [String] = []
-        if let voiceCodex: String = sources.environment["VOICE_CODEX"], !voiceCodex.isEmpty,
-            existsOrSymlink(voiceCodex)
-        {
-            raw.append(voiceCodex)
-        }
         let pathDirs: [String] = (sources.environment["PATH"] ?? "").split(separator: ":").map(String.init)
         for dir in pathDirs where !dir.isEmpty {
             let full: String = URL(filePath: dir).appending(path: "codex").path

@@ -18,7 +18,6 @@ import {
 } from "../../core/paths";
 import {
   APP_MACHINE_DIR,
-  CODEX,
   isOwnLife,
   resticBinaryPath,
 } from "../../core/platform";
@@ -26,6 +25,7 @@ import { exec, execOk } from "../../core/proc";
 import { readOpenRouterKey, SECRETS, writeSecret } from "../../core/secret";
 import type { VoiceTranscriber } from "../../core/settings";
 import { settings } from "../../core/settings";
+import { CODEX_COMPONENT_ROOT } from "../../models/runtime-auth";
 import {
   readOwnerOnly,
   readVoiceSecrets,
@@ -68,7 +68,7 @@ const PASSED = ["HOME", "USER", "LOGNAME", "PATH", "TMPDIR", "LANG", "LC_ALL"];
 
 /** Where voice's files are: its programs in Life.app (beside the helper), its data and logs on the Mac. */
 export interface VoicePaths {
-  codex: string;
+  codexRoot?: string;
   helpers: string;
   resources: string;
   serverEnv: string;
@@ -83,7 +83,7 @@ export function voicePathsHere(): VoicePaths {
   const helpers = dirname(process.execPath);
   const support = join(APP_MACHINE_DIR, "voice");
   return {
-    codex: join(LIFE_CODE_DIR, CODEX),
+    codexRoot: CODEX_COMPONENT_ROOT,
     helpers,
     resources: hostPlatform.resources(helpers),
     serverEnv: join(support, "server.env"),
@@ -272,7 +272,7 @@ export const VOICE_LAUNCHES: Record<
       args: [],
       binary: join(at.helpers, "voice-quiet"),
       env: defined({
-        VOICE_CODEX: at.codex || undefined,
+        VOICE_CODEX_ROOT: at.codexRoot || undefined,
         VOICE_URL,
       }),
       readsAtStart: digest(

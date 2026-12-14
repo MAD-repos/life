@@ -52,6 +52,23 @@ declare module "*/setup-state.js" {
 
 declare module "*/setup-steps.js" {
   const path: string;
+  export function createCodexActions(ctx: Record<string, unknown>): {
+    cancelAction: () => void;
+    cancelAiFlow: () => void;
+    codexLines: () => {
+      fix: string;
+      run: () => Promise<{ ok: boolean; why?: string }>;
+      t: string;
+      wait: string;
+      why: string;
+    }[];
+    isCodexTap: (el: HTMLElement) => boolean;
+    loadModels: () => Promise<boolean>;
+    remove: () => Promise<boolean>;
+    retryAction: () => Promise<boolean>;
+    selectModel: (model: string) => Promise<boolean>;
+    update: () => Promise<boolean>;
+  };
   export function createStepsUI(ctx: Record<string, unknown>): {
     ai: () => string;
     computer: () => string;

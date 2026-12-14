@@ -33,12 +33,16 @@ public final class Flow {
     public var at: Int
     public var why: String?
     public var running = false
+    /// Whether the running line can be cancelled by the owner.
+    public var cancellable: Bool
     /// The page the running line opened in his browser: the step offers his other browsers for it.
     public var opened: URL?
 
-    public init(lines: [FlowLine], at: Int = 0) {
+    /// Creates a flow starting at `at`, optionally allowing cancellation while running.
+    public init(lines: [FlowLine], at: Int = 0, cancellable: Bool = false) {
         self.lines = lines
         self.at = at
+        self.cancellable = cancellable
     }
 
     /// Whether every line has run: the flow's answer is there.

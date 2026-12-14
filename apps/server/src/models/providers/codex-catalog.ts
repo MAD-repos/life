@@ -120,4 +120,46 @@ const withCodexCatalog = async <T>(
   }
 };
 
+const MIN_CONTEXT = 272_000;
+
+const CONTEXT = "context_window";
+const LEVELS = "supported_reasoning_levels";
+const MODALITIES = "input_modalities";
+const supported = z.object({
+  [MODALITIES]: z
+    .array(z.string())
+    .refine((kinds) => kinds.includes("text") && kinds.includes("image")),
+  [CONTEXT]: z.number().min(MIN_CONTEXT),
+  visibility: z.literal("list"),
+  [LEVELS]: z.array(z.object({ effort: z.string() })),
+});
+export const supportedCodexModels = async (
+  binary: string,
+  listed: string[]
+): Promise<string[]> => {
+  const folder = await mkdtemp(join(tmpdir(), "life-codex-models-"));
+  try {
+    const rows = readEntries(
+      await readCatalog(binary, folder, undefined)
+    ).models;
+    return rows
+      .filter((row) => {
+        const parsed = supported.safeParse(row);
+        return (
+          listed.includes(row.slug) &&
+          rows.filter((other) => other.slug === row.slug).length === 1 &&
+          parsed.success &&
+          ["low", "medium", "high"].every((effort) =>
+            parsed.data.supported_reasoning_levels.some(
+              (level) => level.effort === effort
+            )
+          )
+        );
+      })
+      .map((row) => row.slug);
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+};
+
 export { MISSING_BINARY_RE, withCodexCatalog };

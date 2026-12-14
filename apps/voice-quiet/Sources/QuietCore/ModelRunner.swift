@@ -17,15 +17,28 @@ extension Helper {
     /// takes even a late answer). The server sends no more calls than it wants run at once.
     func run(_ request: LLMRequest) {
         let started = Date.now
+        let lease: URL?
+        do {
+            lease =
+                request.engine == .codex
+                ? try CodexTrust.acquireVoiceLease(root: ProcessInfo.processInfo.environment["VOICE_CODEX_ROOT"]) : nil
+        } catch {
+            answer(
+                .unrun(
+                    id: request.id, signedOut: false, why: "Codex is unavailable. Check installation in Life settings.")
+            )
+            return
+        }
         running.insert(request.id)
         model(
             request,
             signedIn: { Summaries.codexSignedIn },
-            codexMode: .bundledDefault,
+            codexMode: .managed(),
             resolveCodex: { model, effort, mode in
                 Summaries.resolveCodexForCall(model: model, effort: effort, mode: mode)
             },
             then: { [self] output in
+                if let lease { CodexTrust.releaseVoiceLease(lease) }
                 running.remove(request.id)
                 let ms = Int(Date.now.timeIntervalSince(started) * 1000)
                 switch output {

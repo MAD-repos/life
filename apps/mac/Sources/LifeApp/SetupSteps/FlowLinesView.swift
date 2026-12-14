@@ -3,6 +3,7 @@ import SwiftUI
 
 struct FlowLinesView: View {
     let flow: Flow
+    internal var cancel: (() -> Void)?
     let retry: () -> Void
 
     var body: some View {
@@ -10,6 +11,9 @@ struct FlowLinesView: View {
             ForEach(Array(flow.lines.enumerated()), id: \.offset) { index, line in
                 VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
                     StepLine(number: index + 1, words: line.text, wait: line.wait, state: state(index))
+                    if index == flow.at, flow.running, !flow.failed, flow.cancellable, let cancel {
+                        Chip(words: "Cancel", small: true, act: cancel).padding(.leading, Brand.Spacing.flowIndent)
+                    }
                     if index == flow.at, !flow.failed, let page = flow.opened {
                         OpenedInBrowser(page: page).padding(.leading, Brand.Spacing.flowIndent)
                     }

@@ -60,7 +60,6 @@ const CAPS: Record<string, number> = {
   "apps/server/src/host/status/snapshot.test.ts": 4,
   "apps/server/src/host/watcher/watch.test.ts": 2,
   "apps/server/src/host/windows/children.test.ts": 1,
-  "apps/server/src/host/windows/setup-server.test.ts": 1,
   "apps/server/src/host/windows/supervise.test.ts": 2,
   "apps/server/src/memory/owner-requests/submitted-requests.test.ts": 1,
   "apps/server/src/memory/owner-requests/answer-owner-request.test.ts": 3,

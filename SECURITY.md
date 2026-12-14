@@ -158,6 +158,10 @@ typed words or a tap, and only after his "Are you sure?"; his keys and sign-ins 
 Mac only, never through Ask Life or a phone field. The voice server (`apps/voice-server`), its own process, keeps its own in
 [docs/voice/SECURITY.md](docs/voice/SECURITY.md).
 
+- Optional Codex downloads go to npm (`registry.npmjs.org`, `models/providers/codex-package.ts`). npm sees the IP address,
+  package, platform, architecture and version. No Life content, login credentials or device identifiers are sent.
+  Choosing Install or Update requests the stable release. Automatic checks run at most daily while installed.
+  Turn off update checks (`updateChecks: false`) or remove the component to stop them.
 - To n0's public iroh relay in Singapore (`aps1-1.relay.n0.iroh.link`), from the first phone pairing on, with the connector on: the Mac link's
   metadata (both devices' IP addresses, their endpoint ids, when they connect and how much moves), never content,
   encrypted end to end between the two keys. An install that never pairs a phone sends it nothing. Off with the

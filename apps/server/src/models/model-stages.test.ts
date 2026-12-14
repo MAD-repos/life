@@ -12,6 +12,7 @@ import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "../core/paths";
 import { describeAt } from "./describer";
 import { askOnce, llmFor, PROVIDERS } from "./llm";
 import type { CallReads } from "./model-call";
+import { askCodexWith } from "./providers/codex";
 
 // These replays exercise actual provider adapters, never attest to prompt quality or replace stage-writer tests.
 const root = mkdtempSync(join(tmpdir(), "life-stage-replay-"));
@@ -24,6 +25,10 @@ let expectedInput: unknown;
 let calls = 0;
 const replayed = new Set<string>();
 
+// The replay owns the fake executable. Keep the provider adapter, catalog and call flags in the path.
+const replayCodex = spyOn(PROVIDERS.codex, "ask").mockImplementation((call) =>
+  askCodexWith(call, { binary: join(root, "codex") })
+);
 const spawned = spyOn(Bun, "spawn").mockImplementation(((
   argv: string[],
   options: { cwd: string; env: Record<string, string>; stdin: Blob }
@@ -125,6 +130,7 @@ const fetched = spyOn(globalThis, "fetch").mockImplementation(((
 }) as typeof fetch);
 
 afterAll(() => {
+  replayCodex.mockRestore();
   spawned.mockRestore();
   files.mockRestore();
   fetched.mockRestore();

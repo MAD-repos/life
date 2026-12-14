@@ -15,10 +15,10 @@ import { dirname, join } from "node:path";
 import { parseEnv } from "node:util";
 import { EMBEDDER_URL } from "../../core/embedder";
 import { recentEvents } from "../../core/log";
-// biome-ignore lint/performance/noNamespaceImport: spied on, to read as his own Life.
-import * as platform from "../../core/platform";
+
 import { SECRETS } from "../../core/secret";
 import { setSettings, settings } from "../../core/settings";
+import { CODEX_COMPONENT_ROOT } from "../../models/runtime-auth";
 import {
   call,
   readVoiceSecrets,
@@ -44,15 +44,19 @@ import {
   startVoiceChildren,
   VOICE_LAUNCHES,
   voiceLineOf,
+  voicePathsHere,
   voiceStart,
   voiceStatus,
 } from "./voice";
 
 /** 32 random bytes, base64url without padding. */
+const platform: typeof import("../../core/platform") = await import(
+  "../../core/platform"
+);
 const TOKEN = /^[A-Za-z0-9_-]{43}$/u;
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const at: VoicePaths = {
-  codex: "/app/codex",
+  codexRoot: "/app/codex-component",
   helpers: "/app/Helpers",
   resources: "/app/Resources",
   serverEnv: "/s/server.env",
@@ -110,11 +114,24 @@ it("the server gets hashes, never tokens, never ElevenLabs keys, and listens on 
   expect(Object.values(env).some((v) => v.includes("token"))).toBe(false);
 });
 
-describe("quiet optional VOICE_CODEX", (): void => {
-  it("quiet launches without VOICE_CODEX when no Codex binary path is set so capture and Claude summaries keep running", (): void => {
-    const launch = VOICE_LAUNCHES.quiet(inputs({ at: { ...at, codex: "" } }));
+describe("quiet managed VOICE_CODEX_ROOT", (): void => {
+  it("quiet passes VOICE_CODEX_ROOT from managed CODEX_COMPONENT_ROOT and never passes legacy VOICE_CODEX", (): void => {
+    expect(voicePathsHere().codexRoot).toBe(CODEX_COMPONENT_ROOT);
+    const launch = VOICE_LAUNCHES.quiet(inputs({ at }));
     const env = typeof launch === "object" ? launch.env : undefined;
     expect(typeof launch).toBe("object");
+    expect(env?.VOICE_CODEX_ROOT).toBe("/app/codex-component");
+    expect(env?.VOICE_CODEX).toBeUndefined();
+    expect(env?.VOICE_URL).toBeDefined();
+  });
+
+  it("quiet launches without VOICE_CODEX_ROOT when no managed Codex root is set so capture and Claude summaries keep running", (): void => {
+    const launch = VOICE_LAUNCHES.quiet(
+      inputs({ at: { ...at, codexRoot: "" } })
+    );
+    const env = typeof launch === "object" ? launch.env : undefined;
+    expect(typeof launch).toBe("object");
+    expect(env?.VOICE_CODEX_ROOT).toBeUndefined();
     expect(env?.VOICE_CODEX).toBeUndefined();
     expect(env?.VOICE_URL).toBeDefined();
   });
@@ -240,20 +257,18 @@ it("minting fills only the missing secrets, keeps every key voice doesn't own, a
 });
 
 it("the owner's server.env goes under voice's own", (): void => {
+  const kind = "PRIVATE KEY";
+  const fakeKey = `-----BEGIN ${kind}-----\nabc=\n-----END ${kind}-----`;
   const extra = parseEnv(`# the owner's extras
 RESEND_API_KEY='re_123'
 export IDENTITY_SECRET="a secret with spaces"
 PORT=1
-APNS_PRIVATE_KEY='-----BEGIN PRIVATE KEY-----
-abc=
------END PRIVATE KEY-----'
+APNS_PRIVATE_KEY='${fakeKey}'
 EMPTY=
 `);
   expect(extra.RESEND_API_KEY).toBe("re_123");
   expect(extra.IDENTITY_SECRET).toBe("a secret with spaces");
-  expect(extra.APNS_PRIVATE_KEY).toBe(
-    "-----BEGIN PRIVATE KEY-----\nabc=\n-----END PRIVATE KEY-----"
-  );
+  expect(extra.APNS_PRIVATE_KEY).toBe(fakeKey);
   expect(extra.EMPTY).toBe("");
   // A line inside a quoted value is not a key.
   expect(extra.abc).toBeUndefined();

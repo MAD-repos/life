@@ -111,8 +111,40 @@ public enum CodexTrust {
         }
     }
 
+    /// Active version record inside `<VOICE_CODEX_ROOT>/active.json`, pointing to `<root>/versions/<sha256>/codex`.
+    public struct ManagedActive: Equatable, Sendable, Decodable {
+        /// Semantic or release version string for the active binary.
+        public let version: String
+        /// Lowercase 64-character SHA-256 digest of the active binary.
+        public let sha256: String
+
+        /// Creates an active manifest entry.
+        public init(version: String, sha256: String) {
+            self.version = version
+            self.sha256 = sha256
+        }
+    }
+
+    /// Active manifest written under `<VOICE_CODEX_ROOT>/active.json`.
+    public struct ManagedManifest: Equatable, Sendable, Decodable {
+        /// Active binary pointer.
+        public let active: ManagedActive
+        /// Optional model slug stored alongside the active version.
+        public let model: String?
+
+        /// Creates a managed manifest record.
+        public init(active: ManagedActive, model: String? = nil) {
+            self.active = active
+            self.model = model
+        }
+    }
+
     /// Machine-readable reason a Codex candidate was rejected.
     public enum RejectionCode: Equatable, Sendable {
+        /// Active binary SHA-256 digest does not match `active.json`.
+        case digestMismatch
+        /// Managed root or `active.json` manifest is malformed, symlinked, or invalid.
+        case invalidManifest
         /// Candidate missing or broken symlink.
         case missing
         /// Candidate inside a project-local `node_modules/.bin`.

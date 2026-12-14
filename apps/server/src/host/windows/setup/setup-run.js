@@ -3,43 +3,49 @@
 
 import { S } from "./setup-state.js";
 
-/** One helper command's lines as they come (each to `onLine`), and its exit: `exit: <code>` is the server's last line, an
- * `error:` line carries what the command said of its failure. */
-export async function runCommand(args, input, onLine) {
-  const reply = await fetch("/run", {
-    body: JSON.stringify({ args, input }),
-    headers: {
-      authorization: `Bearer ${S.key}`,
-      "content-type": "application/json",
-    },
-    method: "POST",
-  });
-  if (!reply.ok) {
-    return { code: -1, error: "Life refused that.", lines: [], out: "" };
+const isAbortError = (err, signal) =>
+  signal?.aborted === true ||
+  (err instanceof Error && err.name === "AbortError");
+
+const abortedResult = (lines) => ({
+  aborted: true,
+  code: -1,
+  error: "Cancelled.",
+  lines,
+  out: lines.join("\n"),
+});
+
+const flushChunkLines = (buffer, keep) => {
+  const parts = buffer.split("\n");
+  const tail = parts.pop() ?? "";
+  for (const line of parts) {
+    keep(line);
   }
+  return tail;
+};
+
+const readStreamLines = async (body, onLine) => {
   const lines = [];
-  const reader = reply.body.getReader();
+  const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   const keep = (line) => {
     lines.push(line);
     onLine(line);
   };
-  for (;;) {
-    const read = await reader.read();
-    if (read.done) {
-      break;
-    }
-    buffer += decoder.decode(read.value, { stream: true });
-    const parts = buffer.split("\n");
-    buffer = parts.pop() ?? "";
-    for (const line of parts) {
-      keep(line);
-    }
+  for (let read = await reader.read(); !read.done; read = await reader.read()) {
+    buffer = flushChunkLines(
+      buffer + decoder.decode(read.value, { stream: true }),
+      keep
+    );
   }
   if (buffer) {
     keep(buffer);
   }
+  return lines;
+};
+
+const parseStreamResult = (lines) => {
   let code = -1;
   let error = "";
   const out = [];
@@ -53,6 +59,40 @@ export async function runCommand(args, input, onLine) {
     }
   }
   return { code, error, lines: out, out: out.join("\n") };
+};
+
+/** One helper command's lines as they come (each to `onLine`), and its exit: `exit: <code>` is the server's last line, an
+ * `error:` line carries what the command said of its failure. */
+export async function runCommand(args, input, onLine, signal) {
+  let reply;
+  try {
+    reply = await fetch("/run", {
+      body: JSON.stringify({ args, input }),
+      headers: {
+        authorization: `Bearer ${S.key}`,
+        "content-type": "application/json",
+      },
+      method: "POST",
+      signal,
+    });
+  } catch (error) {
+    if (isAbortError(error, signal)) {
+      return abortedResult([]);
+    }
+    throw error;
+  }
+  if (!reply.ok) {
+    return { code: -1, error: "Life refused that.", lines: [], out: "" };
+  }
+  try {
+    const lines = await readStreamLines(reply.body, onLine);
+    return parseStreamResult(lines);
+  } catch (error) {
+    if (isAbortError(error, signal)) {
+      return abortedResult([]);
+    }
+    throw error;
+  }
 }
 
 /** A command's JSON answer, or null. */

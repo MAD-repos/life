@@ -4,13 +4,11 @@ import Foundation
 /// Claude Code. Shared by the helper (its calls and its `--setup-*` flags).
 public enum Summaries {
     /// Resolution mode for selecting the Codex executable in the Mac voice helper.
-    /// Production stays on `.bundledDefault` until M4; `.verifiedLocal` exercises `CodexTrust` end-to-end.
-    public enum CodexCallMode: Sendable {
-        /// Preserves existing bundled / PATH executable discovery (`Summaries.codexBinary()`).
-        case bundledDefault
-        /// Discovers, stages into a private 0700/0500 directory, verifies Apple OpenAI signature,
-        /// and (for model calls) runs the standalone Swift loopback isolation probe.
-        case verifiedLocal(stagingRoot: String? = nil)
+    public enum CodexCallMode: Equatable, Sendable {
+        /// Reads `<VOICE_CODEX_ROOT>/active.json` (or an explicit root), stages `<root>/versions/<sha256>/codex`
+        /// into a private `0700`/`0500` directory, independently verifies Mach-O, SHA-256 digest and Apple OpenAI
+        /// Developer ID signature, and (for model calls) runs the standalone Swift loopback isolation probe.
+        case managed(root: String? = nil, stagingRoot: String? = nil)
     }
 
     /// Typed resolution outcome for Mac voice Codex calls and sign-in.
@@ -62,103 +60,78 @@ public enum Summaries {
         ].first(where: FileManager.default.isExecutableFile(atPath:))
     }
 
-    private static func mapCodexFailure(_ rejections: [CodexTrust.Rejection]) -> CodexCallResolution {
-        if let stageErr: CodexTrust.Rejection = rejections.first(where: { rej in rej.code == .stageFailed }) {
-            return .stageFailed("Codex staging failed: \(stageErr.detail)")
-        }
-        let hasUntrusted: Bool = rejections.contains { rej in
-            rej.code == .untrustedSignature || rej.code == .worldWritable || rej.code == .wrongArch
-                || rej.code == .wrongFormat || rej.code == .wrapperUnresolved
-        }
-        if hasUntrusted {
+    private static func mapCodexFailure(_ rejection: CodexTrust.Rejection) -> CodexCallResolution {
+        switch rejection.code {
+        case .stageFailed:
+            return .stageFailed("Codex staging failed: \(rejection.detail)")
+        case .digestMismatch:
             return .untrustedCli(
-                "Found a Codex binary, but it failed OpenAI signature or native executable verification.")
+                "Managed Codex failed SHA-256 digest verification (\(rejection.detail)). Reinstall Codex in Life → Settings."
+            )
+        case .untrustedSignature:
+            return .untrustedCli(
+                "Managed Codex failed OpenAI Apple signature verification (\(rejection.detail)). Reinstall Codex in Life → Settings."
+            )
+        case .invalidManifest:
+            return .untrustedCli(
+                "Managed Codex manifest is invalid (\(rejection.detail)). Reinstall Codex in Life → Settings."
+            )
+        case .worldWritable, .wrongArch, .wrongFormat, .wrapperUnresolved, .projectBin:
+            return .untrustedCli(
+                "Managed Codex failed executable verification (\(rejection.detail)). Reinstall Codex in Life → Settings."
+            )
+        case .missing:
+            return .missingCli(
+                "Managed Codex is not installed (\(rejection.detail)). Install Codex in Life → Settings."
+            )
         }
-        return .missingCli("codex CLI not found")
     }
 
-    private static func stageFirstTrustedCodex(
-        stagingRoot: String?,
-        discover: (() -> CodexTrust.DiscoveryResult)? = nil,
-        stageCandidate: ((String, String?) -> Result<CodexTrust.StagedBinary, CodexTrust.Rejection>)? = nil
+    private static func resolveManagedStaged(
+        mode: CodexCallMode,
+        environment: [String: String],
+        stageManaged: ((String?, String?) -> Result<CodexTrust.StagedBinary, CodexTrust.Rejection>)?
     ) -> Result<CodexTrust.StagedBinary, CodexCallResolution> {
-        let discovery: CodexTrust.DiscoveryResult = discover?() ?? CodexTrust.discoverNativeCandidates()
-        var rejections: [CodexTrust.Rejection] = discovery.rejections
-        for candidate in discovery.candidates {
-            let result: Result<CodexTrust.StagedBinary, CodexTrust.Rejection> =
-                stageCandidate?(candidate, stagingRoot)
-                ?? CodexTrust.stageAndVerify(sourcePath: candidate, stagingRoot: stagingRoot)
-            switch result {
-            case let .success(staged):
-                return .success(staged)
-            case let .failure(rejection):
-                rejections.append(rejection)
-            }
-        }
-        return .failure(mapCodexFailure(rejections))
-    }
-
-    /// Resolves the Codex executable for browser login (`--setup-codex`).
-    public static func resolveCodexForLogin(
-        mode: CodexCallMode = .bundledDefault,
-        discover: (() -> CodexTrust.DiscoveryResult)? = nil,
-        stageCandidate: ((String, String?) -> Result<CodexTrust.StagedBinary, CodexTrust.Rejection>)? = nil
-    ) -> CodexCallResolution {
         switch mode {
-        case .bundledDefault:
-            if let binary: String = codexBinary() { return .ready(binary) }
-            return .missingCli("codex CLI not found")
-        case let .verifiedLocal(stagingRoot):
-            switch stageFirstTrustedCodex(
-                stagingRoot: stagingRoot, discover: discover, stageCandidate: stageCandidate)
-            {
-            case let .success(staged): return .ready(staged.stagedPath)
-            case let .failure(resolution): return resolution
-            }
+        case let .managed(explicitRoot, stagingRoot):
+            let root: String? = explicitRoot ?? environment["VOICE_CODEX_ROOT"]
+            let result: Result<CodexTrust.StagedBinary, CodexTrust.Rejection> =
+                stageManaged?(root, stagingRoot)
+                ?? CodexTrust.stageManagedBinary(root: root, stagingRoot: stagingRoot)
+            return result.mapError(mapCodexFailure)
         }
     }
 
-    /// Resolves and verifies the Codex executable for a voice model call (D01, D02, D05).
+    /// Resolves and independently verifies the managed Codex executable for browser login (`--setup-codex`).
+    public static func resolveCodexForLogin(
+        mode: CodexCallMode = .managed(),
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        stageManaged: ((String?, String?) -> Result<CodexTrust.StagedBinary, CodexTrust.Rejection>)? = nil
+    ) -> CodexCallResolution {
+        switch resolveManagedStaged(mode: mode, environment: environment, stageManaged: stageManaged) {
+        case let .success(staged): return .ready(staged.stagedPath)
+        case let .failure(resolution): return resolution
+        }
+    }
+
+    /// Resolves and independently verifies the managed Codex executable for a voice model call.
     public static func resolveCodexForCall(
         model: String,
         effort: String?,
-        mode: CodexCallMode = .bundledDefault,
-        stage: ((String?) -> Result<CodexTrust.StagedBinary, CodexCallResolution>)? = nil,
+        mode: CodexCallMode = .managed(),
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        stageManaged: ((String?, String?) -> Result<CodexTrust.StagedBinary, CodexTrust.Rejection>)? = nil,
         verify: ((CodexTrust.StagedBinary, String, String?) -> CodexTrust.VerificationReport)? = nil
     ) -> CodexCallResolution {
-        switch mode {
-        case .bundledDefault:
-            if let binary: String = codexBinary() { return .ready(binary) }
-            return .missingCli("codex CLI not found")
-        case let .verifiedLocal(stagingRoot):
-            let stageResult: Result<CodexTrust.StagedBinary, CodexCallResolution> =
-                stage?(stagingRoot) ?? stageFirstTrustedCodex(stagingRoot: stagingRoot)
-            switch stageResult {
-            case let .failure(resolution):
-                return resolution
-            case let .success(staged):
-                let report: CodexTrust.VerificationReport =
-                    verify?(staged, model, effort)
-                    ?? CodexTrust.verifyIsolation(staged: staged, model: model, effort: effort)
-                if report.isPassed { return .ready(staged.stagedPath) }
-                return .unsupportedCli("Codex CLI failed isolation verification for \(model): \(report.detail)")
-            }
+        switch resolveManagedStaged(mode: mode, environment: environment, stageManaged: stageManaged) {
+        case let .failure(resolution):
+            return resolution
+        case let .success(staged):
+            let report: CodexTrust.VerificationReport =
+                verify?(staged, model, effort)
+                ?? CodexTrust.verifyIsolation(staged: staged, model: model, effort: effort)
+            if report.isPassed { return .ready(staged.stagedPath) }
+            return .unsupportedCli("Codex CLI failed isolation verification for \(model): \(report.detail)")
         }
-    }
-
-    /// `VOICE_CODEX` (Life.app's `codex`, `host/voice.ts`), else the native binary in the helper's own runtime (README), found
-    /// by name so a new package layout still works, else the usual install places. The LaunchAgent has no Node, so
-    /// npm's `codex` script won't do.
-    public static func codexBinary() -> String? {
-        let files = FileManager.default
-        let home = files.homeDirectoryForCurrentUser
-        let runtime = folder.appending(path: "codex-runtime/node_modules")
-        let vendored = (files.enumerator(at: runtime, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? [])
-            .filter { $0.lastPathComponent == "codex" && $0.path.contains("/vendor/") }.map(\.path)
-        let candidates =
-            [ProcessInfo.processInfo.environment["VOICE_CODEX"]].compactMap(\.self) + vendored + [
-                home.appending(path: ".local/bin/codex").path, "/opt/homebrew/bin/codex", "/usr/local/bin/codex",
-            ]
-        return candidates.first(where: files.isExecutableFile(atPath:))
     }
 }

@@ -7,7 +7,7 @@ test("`life app`'s answer, as Life.app decodes it (its LifeAppWireTests read thi
   const answer = appAnswer();
   expectWire("life_app", {
     ...answer,
-    setup: setupCatalogOf(true),
+    setup: setupCatalogOf(),
     status: { ...answer.status, key: "local-key" },
   });
 });
@@ -34,12 +34,19 @@ test("update-checks-off-reaches-life-app: his `updateChecks: false` turns Sparkl
 });
 
 describe("codex parity", () => {
-  it("codex-setup-installed: offer Codex only with its own CLI", () => {
-    expect(setupCatalogOf(false).aiPicks.map((p) => p.id)).toStrictEqual([
-      "claude",
-      "openrouter",
-      "both",
-    ]);
-    expect(setupCatalogOf(true).aiPicks.map((p) => p.id)).toContain("codex");
+  it("codex-setup-always-shown: always offer Codex even when its CLI is missing from PATH", () => {
+    const prevPath = Bun.env.PATH;
+    Bun.env.PATH = "";
+    try {
+      expect(setupCatalogOf().aiPicks.map((p) => p.id)).toStrictEqual([
+        "claude",
+        "openrouter",
+        "both",
+        "codex",
+      ]);
+      expect(appAnswer().setup.aiPicks.map((p) => p.id)).toContain("codex");
+    } finally {
+      Bun.env.PATH = prevPath;
+    }
   });
 });

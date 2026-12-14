@@ -692,8 +692,73 @@ const resolveTrustedCodexBinary = async (
   return resolveFailureOf(rejections);
 };
 
+// Active copies already live in the private staging tree. Never replace one to verify it.
+const readPublishedCodex = async (
+  root: string,
+  digest: string
+): Promise<StagedCodexBinary> => {
+  const dir = join(root, digest);
+  const path = join(dir, hostPlatform() === "win32" ? "codex.exe" : "codex");
+  await checkPublishedPath(root, dir, path);
+  const identity = await identityOf(path);
+  if (
+    identity?.sha256 !== digest ||
+    !(await verifyOsPublisherSignature(path)).ok
+  ) {
+    throw new Error("Codex verification failed.");
+  }
+  const after = await lstat(path);
+  if (
+    after.ino !== identity.ino ||
+    after.dev !== identity.dev ||
+    after.ctimeMs !== identity.ctimeMs
+  ) {
+    throw new Error("Codex changed while verifying.");
+  }
+  return { identity, sourcePath: path, stagedPath: path };
+};
+
+const MODE_RANGE = 0o1000;
+const checkPrivateFolder = async (path: string): Promise<void> => {
+  const info = await lstat(path);
+  if (
+    !info.isDirectory() ||
+    info.uid !== process.getuid?.() ||
+    info.mode % MODE_RANGE !== PRIVATE_DIR_MODE
+  ) {
+    throw new Error("Codex folder is not private.");
+  }
+};
+const checkPrivateExecutable = async (path: string): Promise<void> => {
+  const info = await lstat(path);
+  if (
+    !info.isFile() ||
+    info.nlink !== 1 ||
+    info.uid !== process.getuid?.() ||
+    info.mode % MODE_RANGE !== READONLY_EXEC_MODE
+  ) {
+    throw new Error("Unsafe Codex executable.");
+  }
+};
+const checkPublishedPath = async (
+  root: string,
+  dir: string,
+  path: string
+): Promise<void> => {
+  if (hostPlatform() === "win32") {
+    await checkWindowsStage(dir, path);
+  } else {
+    await Promise.all([
+      checkPrivateFolder(root),
+      checkPrivateFolder(dir),
+      checkPrivateExecutable(path),
+    ]);
+  }
+};
+
 export {
   OPENAI_APPLE_REQUIREMENT,
+  readPublishedCodex,
   resolveTrustedCodexBinary,
   stageAndVerifyCodexBinary,
   verifyOsPublisherSignature,

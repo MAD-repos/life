@@ -14,13 +14,36 @@ export { readClaudeAuthStatus } from "./providers/claude";
 export {
   CODEX_HOME,
   codexLoginEnvOf,
+  listManagedCodexModels,
   readCodexBlock,
+  readCodexReadiness,
+  selectManagedCodexModel,
   signInCodex,
 } from "./providers/codex";
 export type { CodexResolveResult } from "./providers/codex-binary";
 export {
+  CODEX_COMPONENT_ROOT,
+  ensureManagedCodex,
+  installCodex,
+  registerCodexCheck,
+  removeManagedCodex,
+  resolveManagedCodex,
+  seedExistingCodex,
+  updateManagedCodex,
+} from "./providers/codex-component";
+export {
+  emitEmptyCompleted,
+  isPathPresent,
+  isRecord,
+  objOf,
+  startCodexLoopback,
+} from "./providers/codex-probe";
+export { takeCodexUse } from "./providers/codex-use";
+export {
   CODEX_AGENT_OFF,
   CODEX_OFF,
   type CodexReadiness,
+  UPGRADE_PROBE_MODEL,
 } from "./providers/codex-verify";
+export { windowsSystemRootOf } from "./providers/codex-windows-stage";
 export { LIFE_WORK_MODELS } from "./providers/t3-models";

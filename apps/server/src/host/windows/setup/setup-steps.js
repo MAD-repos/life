@@ -29,9 +29,15 @@ export async function runFlowSteps(flow, { before, draw, onStartLine }) {
   while (flow.at < flow.lines.length) {
     const line = flow.lines[flow.at];
     onStartLine?.();
-    const ok = await line.run();
-    if (!ok) {
-      flow.why = line.why;
+    const outcome = await line.run();
+    const isOk =
+      typeof outcome === "object" && outcome !== null
+        ? outcome.ok === true
+        : Boolean(outcome);
+    if (!isOk) {
+      flow.why =
+        (typeof outcome === "object" && outcome !== null && outcome.why) ||
+        line.why;
       flow.running = false;
       draw();
       return false;
@@ -134,26 +140,32 @@ export function srcState(x) {
   return x.state === "waiting_on_user" ? '<span class="ai">Waiting</span>' : "";
 }
 
+const flowLineHtml = (flow, id, line, i) => {
+  const now = i === flow.at && !flow.done;
+  const cls =
+    i < flow.at || flow.done ? "done" : now ? (flow.why ? "bad" : "now") : "";
+  const cancel =
+    now && !flow.why && flow.cancellable
+      ? `<button type="button" class="chip sm" data-cancel="${id}">Cancel</button>`
+      : "";
+  const right =
+    now && !flow.why
+      ? `<small><span class="spin"></span>${esc(line.wait)}${cancel}</small>`
+      : "";
+  const why =
+    now && flow.why
+      ? `<span class="why">${esc(flow.why)}${line.fix ? `<button type="button" class="chip sm" data-retry="${id}">${esc(line.fix)}</button>` : ""}</span>`
+      : "";
+  return `<li class="${cls}">${esc(line.t)}${right}${why}</li>`;
+};
+
 /** A step's lines that tick themselves: what it runs, the one running, and, when one failed, its why and fix. */
 export function flowLines(S, id) {
   const flow = S.flows[id];
   if (!flow) {
     return "";
   }
-  const lines = flow.lines.map((line, i) => {
-    const now = i === flow.at && !flow.done;
-    const cls =
-      i < flow.at || flow.done ? "done" : now ? (flow.why ? "bad" : "now") : "";
-    const right =
-      now && !flow.why
-        ? `<small><span class="spin"></span>${esc(line.wait)}</small>`
-        : "";
-    const why =
-      now && flow.why
-        ? `<span class="why">${esc(flow.why)}${line.fix ? `<button type="button" class="chip sm" data-retry="${id}">${esc(line.fix)}</button>` : ""}</span>`
-        : "";
-    return `<li class="${cls}">${esc(line.t)}${right}${why}</li>`;
-  });
+  const lines = flow.lines.map((line, i) => flowLineHtml(flow, id, line, i));
   const opened = S.openedUrl
     ? `<div class="opened">Opened in your browser. <a href="${esc(S.openedUrl)}" target="_blank" rel="noreferrer">Open it again</a></div>`
     : "";
@@ -169,12 +181,337 @@ export function optionCard(o) {
   return `<button type="button" class="opt" role="radio" ${o.data} aria-checked="${o.chosen}"><i></i><span><b>${esc(o.title)}${pick}</b><small>${esc(o.text)}</small></span>${fig}</button>`;
 }
 
+const CODEX_BUSY_LABELS = {
+  models: "Loading compatible models…",
+  removing: "Removing Codex…",
+  selecting: "Saving model…",
+  updating: "Updating Codex…",
+};
+
+const isStringList = (value) =>
+  Array.isArray(value) && value.every((item) => typeof item === "string");
+
+const codexBodyHtml = (S) => {
+  if (S.codexBusy) {
+    const label = CODEX_BUSY_LABELS[S.codexBusy] ?? "Working…";
+    return `<div class="num"><span class="spin"></span>${esc(label)}<button type="button" class="chip sm" data-codex-cancel>Cancel</button></div>`;
+  }
+  const models = Array.isArray(S.codexModels) ? S.codexModels : [];
+  const list =
+    models.length > 0
+      ? `<div class="vals">${models
+          .map(
+            (model) =>
+              `<button type="button" class="val" data-codex-model="${esc(model)}" aria-pressed="${String(S.codexSelectedModel === model)}">${esc(model)}</button>`
+          )
+          .join("")}</div>`
+      : '<div class="say">No compatible models loaded yet.</div>';
+  return `<h3 class="grp">Compatible models</h3>${list}<div class="chips"><button type="button" class="chip sm" data-codex-update>Update Codex</button><button type="button" class="chip sm" data-codex-remove>Remove Codex</button><button type="button" class="chip sm" data-codex-models>Refresh models</button></div>`;
+};
+
+/** Codex update, remove and compatible model controls shown inside the existing AI step. */
+const codexControls = (S) => {
+  const isCodex = S.ai === "codex" || (!S.ai && S.settings?.engine === "codex");
+  if (!isCodex || S.flows.ai?.running === true) {
+    return "";
+  }
+  const status = S.codexStatus
+    ? `<div class="say ok">${esc(S.codexStatus)}</div>`
+    : "";
+  const retry = S.codexLastAction
+    ? '<button type="button" class="chip sm" data-codex-retry>Try again</button>'
+    : "";
+  const why = S.codexWhy
+    ? `<div class="why">${esc(S.codexWhy)}${retry}</div>`
+    : "";
+  const updatesNote =
+    S.app?.updateChecks === false
+      ? "Automatic update checks are off in Settings."
+      : "Automatic update checks follow Settings.";
+  return `<div class="tile">${codexBodyHtml(S)}${status}${why}<div class="priv">${updatesNote}</div></div>`;
+};
+
+const patchCodex = (S, patch) => {
+  Object.assign(S, patch);
+};
+
+const updatedStatusOf = (version) =>
+  version ? `Updated Codex to ${version}.` : "Codex is up to date.";
+
+const beginCodexAction = (ctx, kind, isClearingStatus) => {
+  ctx.aborts.action?.abort();
+  const controller = new AbortController();
+  Object.assign(ctx.aborts, { action: controller });
+  patchCodex(ctx.state, {
+    codexBusy: kind,
+    ...(isClearingStatus ? { codexStatus: "" } : {}),
+    codexWhy: "",
+  });
+  ctx.draw();
+  return controller.signal;
+};
+
+const finishCodexAction = (ctx, patch) => {
+  Object.assign(ctx.aborts, { action: undefined });
+  patchCodex(ctx.state, { ...patch, codexBusy: "" });
+  ctx.draw();
+};
+
+const recordCodexFailure = (ctx, action, why) => {
+  finishCodexAction(ctx, { codexLastAction: action, codexWhy: why });
+};
+
+const runCodexManaged = async (ctx, opts) => {
+  let result;
+  if (!ctx.state.codexBusy) {
+    const signal = beginCodexAction(ctx, opts.busy, opts.clearStatus);
+    const out = await ctx.command(opts.args, undefined, opts.onLine, signal);
+    if (out.aborted || out.code !== 0) {
+      recordCodexFailure(
+        ctx,
+        opts.action,
+        out.aborted ? "Cancelled." : out.error || opts.fallbackError
+      );
+    } else {
+      result = out;
+    }
+  }
+  return result;
+};
+
+const loadCodexModels = async (ctx) => {
+  const out = await runCodexManaged(ctx, {
+    action: { kind: "models" },
+    args: ["sign-in", "codex", "models"],
+    busy: "models",
+    clearStatus: false,
+    fallbackError: "Couldn’t load compatible Codex models.",
+  });
+  if (!out) {
+    return false;
+  }
+  const parsed = ctx.json(out.out);
+  if (!isStringList(parsed)) {
+    recordCodexFailure(
+      ctx,
+      { kind: "models" },
+      "Couldn’t load compatible Codex models."
+    );
+    return false;
+  }
+  const kept = parsed.includes(ctx.state.codexSelectedModel)
+    ? ctx.state.codexSelectedModel
+    : "";
+  finishCodexAction(ctx, {
+    codexLastAction: undefined,
+    codexModels: parsed,
+    codexSelectedModel: kept,
+  });
+  return true;
+};
+
+const selectCodexModel = async (ctx, model) => {
+  if (!model) {
+    return false;
+  }
+  const out = await runCodexManaged(ctx, {
+    action: { kind: "select", model },
+    args: ["sign-in", "codex", "model", model],
+    busy: "selecting",
+    clearStatus: true,
+    fallbackError: `Couldn’t select ${model}.`,
+  });
+  if (!out) {
+    return false;
+  }
+  finishCodexAction(ctx, {
+    codexLastAction: undefined,
+    codexSelectedModel: model,
+    codexStatus: `Model set to ${model}.`,
+  });
+  return true;
+};
+
+const updateCodexBinary = async (ctx) => {
+  let version = "";
+  const out = await runCodexManaged(ctx, {
+    action: { kind: "update" },
+    args: ["sign-in", "codex", "update"],
+    busy: "updating",
+    clearStatus: true,
+    fallbackError: "Codex couldn’t update.",
+    onLine: (line) => {
+      if (line.startsWith("updated: ")) {
+        version = line.slice("updated: ".length).trim();
+      }
+    },
+  });
+  if (!out) {
+    return false;
+  }
+  await ctx.readState?.();
+  finishCodexAction(ctx, {
+    codexLastAction: undefined,
+    codexStatus: updatedStatusOf(version),
+  });
+  await loadCodexModels(ctx);
+  return true;
+};
+
+const removeCodexBinary = async (ctx) => {
+  const out = await runCodexManaged(ctx, {
+    action: { kind: "remove" },
+    args: ["sign-in", "codex", "remove"],
+    busy: "removing",
+    clearStatus: true,
+    fallbackError: "Codex couldn’t be removed.",
+  });
+  if (!out) {
+    return false;
+  }
+  Object.assign(ctx.state.flows, { ai: undefined });
+  await ctx.readState?.();
+  finishCodexAction(ctx, {
+    codexLastAction: undefined,
+    codexModels: [],
+    codexSelectedModel: "",
+    codexStatus: "Codex removed. Your sign-in and pending work were kept.",
+  });
+  return true;
+};
+
+const retryCodexAction = (ctx) => {
+  const last = ctx.state.codexLastAction;
+  const actions = {
+    models: () => loadCodexModels(ctx),
+    remove: () => removeCodexBinary(ctx),
+    select: () => selectCodexModel(ctx, last?.model ?? ""),
+    update: () => updateCodexBinary(ctx),
+  };
+  return actions[last?.kind]?.() ?? Promise.resolve(false);
+};
+
+const CODEX_WAIT_TEXT = {
+  installing: "Installing Codex…",
+  "signing-in": "Waiting for sign-in…",
+};
+
+const updateCodexWait = (ctx, line, text) => {
+  const nextWait = CODEX_WAIT_TEXT[text] ?? "";
+  if (nextWait) {
+    Object.assign(line, { wait: nextWait });
+    ctx.draw();
+  }
+};
+
+const finishCodexInstallLine = async (ctx, line, out) => {
+  if (out.aborted) {
+    return { ok: false, why: "Cancelled." };
+  }
+  if (out.code !== 0) {
+    return { ok: false, why: out.error || line.why };
+  }
+  patchCodex(ctx.state, { codexStatus: "", codexWhy: "" });
+  await loadCodexModels(ctx);
+  return { ok: true };
+};
+
+const runCodexInstallLine = async (ctx, line) => {
+  ctx.aborts.ai?.abort();
+  const controller = new AbortController();
+  Object.assign(ctx.aborts, { ai: controller });
+  Object.assign(line, { wait: "Checking Codex…" });
+  ctx.draw();
+  try {
+    const out = await ctx.command(
+      ["sign-in", "codex"],
+      undefined,
+      (text) => updateCodexWait(ctx, line, text),
+      controller.signal
+    );
+    return await finishCodexInstallLine(ctx, line, out);
+  } finally {
+    Object.assign(ctx.aborts, { ai: undefined });
+  }
+};
+
+const runCodexTapQuiet = (work) => {
+  work().catch(() => {
+    // Action failures are recorded on `codexWhy`.
+  });
+};
+
+const codexTapActionOf = (ctx, dataset) => {
+  const candidates = [
+    [dataset.cancel === "ai", () => ctx.aborts.ai?.abort()],
+    [dataset.codexCancel !== undefined, () => ctx.aborts.action?.abort()],
+    [
+      Boolean(dataset.codexModel),
+      () => runCodexTapQuiet(() => selectCodexModel(ctx, dataset.codexModel)),
+    ],
+    [
+      dataset.codexModels !== undefined,
+      () => runCodexTapQuiet(() => loadCodexModels(ctx)),
+    ],
+    [
+      dataset.codexRemove !== undefined,
+      () => runCodexTapQuiet(() => removeCodexBinary(ctx)),
+    ],
+    [
+      dataset.codexRetry !== undefined,
+      () => runCodexTapQuiet(() => retryCodexAction(ctx)),
+    ],
+    [
+      dataset.codexUpdate !== undefined,
+      () => runCodexTapQuiet(() => updateCodexBinary(ctx)),
+    ],
+  ];
+  return candidates.find(([isMatch]) => Boolean(isMatch))?.[1];
+};
+
+const isCodexTapHandled = (ctx, el) => {
+  const action = codexTapActionOf(ctx, el.dataset);
+  if (!action) {
+    return false;
+  }
+  action();
+  return true;
+};
+
+/** Builds managed Codex actions bound to the shared setup state and command runner. */
+const createCodexActions = (deps) => {
+  const ctx = { ...deps, aborts: { action: undefined, ai: undefined } };
+  return {
+    cancelAction: () => {
+      ctx.aborts.action?.abort();
+    },
+    cancelAiFlow: () => {
+      ctx.aborts.ai?.abort();
+    },
+    codexLines: () => {
+      const line = {
+        fix: "Try again",
+        run: () => runCodexInstallLine(ctx, line),
+        t: "Install and sign in to Codex",
+        wait: "Checking Codex…",
+        why: "Codex couldn’t finish setup.",
+      };
+      return [line];
+    },
+    isCodexTap: (el) => isCodexTapHandled(ctx, el),
+    loadModels: () => loadCodexModels(ctx),
+    remove: () => removeCodexBinary(ctx),
+    retryAction: () => retryCodexAction(ctx),
+    selectModel: (model) => selectCodexModel(ctx, model),
+    update: () => updateCodexBinary(ctx),
+  };
+};
+
 /** Builds each setup step's HTML renderer from shared state `S` and host helpers. */
 export function createStepsUI(ctx) {
   const {
     AI_PICKS,
     LANGS,
-    S,
     aiIntegration,
     aiPicks,
     hasEnabledSources,
@@ -184,6 +521,7 @@ export function createStepsUI(ctx) {
     provider,
     sources,
   } = ctx;
+  const S = ctx.S ?? ctx.state;
   return {
     ai() {
       const running = S.flows.ai?.running === true;
@@ -204,11 +542,12 @@ export function createStepsUI(ctx) {
       const flow = S.flows.ai
         ? `<div class="tile">${flowLines(S, "ai")}</div>`
         : "";
+      const codex = codexControls(S);
       const privacy =
         S.ai === "openrouter" || S.ai === "both"
           ? `<div class="priv">OpenRouter keeps no copy, and Life only uses providers that promise to keep nothing (zero data retention). Life caps your key at $20; change it on OpenRouter any time.</div>`
           : "";
-      return `${mark()}<h2 class="q">Which AI should Life think with?</h2><p class="lead">Life sends it your words to understand them, on your own account. You can switch later by asking Life.</p><div class="opts"${running ? ' style="opacity:.5"' : ""}>${cards}</div>${flow}${privacy}`;
+      return `${mark()}<h2 class="q">Which AI should Life think with?</h2><p class="lead">Life sends it your words to understand them, on your own account. You can switch later by asking Life.</p><div class="opts"${running ? ' style="opacity:.5"' : ""}>${cards}</div>${flow}${codex}${privacy}`;
     },
     backup() {
       if (S.backupKey) {
@@ -339,3 +678,5 @@ export function createStepsUI(ctx) {
     },
   };
 }
+
+export { createCodexActions };

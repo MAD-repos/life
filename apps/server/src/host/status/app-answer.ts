@@ -1,6 +1,5 @@
 import { digest } from "../../core/hash";
 import { isOn } from "../../core/outputs";
-import { readProgram } from "../../core/proc";
 import { readOpenRouterKey } from "../../core/secret";
 import { settings } from "../../core/settings";
 import { readOwner } from "../../memory/identity/read-truth";
@@ -74,10 +73,8 @@ export function appAnswer() {
   };
 }
 
-/** Offer Codex only where the agent service can launch the installed CLI. */
-export const setupCatalogOf = (
-  hasCodex = readProgram("codex") !== "codex"
-) => ({
+/** Offer every AI choice in setup, including Codex when Life installs its private copy on demand. */
+export const setupCatalogOf = () => ({
   ...SETUP_CATALOG,
-  aiPicks: SETUP_CATALOG.aiPicks.filter((p) => p.id !== "codex" || hasCodex),
+  aiPicks: [...SETUP_CATALOG.aiPicks],
 });

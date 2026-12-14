@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import {
   access,
   chmod,
@@ -279,5 +279,77 @@ describe("agent-service Codex compatibility: verified local binary injection", (
       resolveBinary: untrustedResolve,
     });
     expect(await rt.block()).toContain("untrusted_cli");
+  });
+});
+
+describe("agent-service Codex managed resolution", (): void => {
+  it("defaults production resolution to resolveManagedCodex when no test binary is injected", async (): Promise<void> => {
+    const runtimeAuth = await import("../../../models/runtime-auth");
+    const spy = spyOn(runtimeAuth, "resolveManagedCodex").mockResolvedValue({
+      kind: "missing_cli",
+      message: "managed codex not installed",
+      ok: false,
+      rejections: [],
+    });
+    try {
+      await expect(codexServerSpecOf(false)).rejects.toMatchObject({
+        message: "managed codex not installed",
+        name: "missing_cli",
+      });
+      const rt = codexAppRuntime(false, TIMEOUT_MS, TIMEOUT_MS);
+      expect(await rt.block()).toBe("missing_cli: managed codex not installed");
+      expect(spy).toHaveBeenCalledWith();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe("agent-service Codex Windows confinement", (): void => {
+  it("enforces Windows unelevated workspace confinement for non-owner agents only", async (): Promise<void> => {
+    await withTempDir(
+      "life-agent-win-sandbox-",
+      async (dir: string): Promise<void> => {
+        const nonOwnerSpec = await codexServerSpecOf(false, {
+          readProgram: (): string => "/verified/codex.exe",
+          windows: true,
+        });
+        expect(nonOwnerSpec.command).toStrictEqual([
+          "/verified/codex.exe",
+          "app-server",
+          "-c",
+          'windows.sandbox="unelevated"',
+        ]);
+        const nonOwnerParams = codexThreadParamsOf(
+          makeSampleAgent(dir, false),
+          false,
+          true
+        );
+        expect(nonOwnerParams).toMatchObject({
+          approvalPolicy: "on-request",
+          config: { ...SECOND_LIFE_CODEX, windows: { sandbox: "unelevated" } },
+          sandbox: "workspace-write",
+        });
+        const ownerSpec = await codexServerSpecOf(true, {
+          readCodexHooksTrust: () =>
+            Promise.resolve({
+              [CODEX_GUARD_KEY]: Object.fromEntries([["trusted_hash", "h1"]]),
+            }),
+          readProgram: (): string => "/verified/codex.exe",
+          windows: true,
+        });
+        expect(ownerSpec.command).not.toContain('windows.sandbox="unelevated"');
+        const ownerParams = codexThreadParamsOf(
+          makeSampleAgent(dir, false),
+          true,
+          true
+        );
+        expect(ownerParams).toMatchObject({
+          approvalPolicy: "never",
+          sandbox: "danger-full-access",
+        });
+        expect(ownerParams.config).not.toHaveProperty("windows");
+      }
+    );
   });
 });

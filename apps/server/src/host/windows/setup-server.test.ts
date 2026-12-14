@@ -15,11 +15,10 @@ import { isSetupCommand, serveSetup } from "./setup-server";
 // may run. The page's files, the integrations and the QR are untested here: they hold no decision of their own.
 
 /** A command that answers lines without running one: the page's protocol, its exit and its error line. */
-const fakeRun: SetupRunner = async (args, input, onLine) => {
-  await Bun.sleep(0);
+const fakeRun: SetupRunner = (args, input, onLine) => {
   onLine(`ran ${args.join(" ")}`);
   onLine(input === undefined ? "no input" : "input kept off argv");
-  return { code: 0 };
+  return Promise.resolve({ code: 0 });
 };
 
 const setup = serveSetup(fakeRun);
@@ -147,6 +146,11 @@ test("setup runs these commands and no others", () => {
     ["ai", "openrouter"],
     ["ai", "codex"],
     ["sign-in", "codex"],
+    ["sign-in", "codex", "install"],
+    ["sign-in", "codex", "update"],
+    ["sign-in", "codex", "remove"],
+    ["sign-in", "codex", "models"],
+    ["sign-in", "codex", "model", "gpt-6.1-sol"],
     ["init", "--name", "Sam", "--engine", "codex"],
     ["sign-in", "claude", "install"],
     ["sign-in", "claude"],
@@ -170,6 +174,10 @@ test("setup runs these commands and no others", () => {
     ["init", "--name", "Sam", "--engine", "gpt"],
     ["ai", "deepseek"],
     ["sign-in", "openai"],
+    ["sign-in", "codex", "bogus"],
+    ["sign-in", "codex", "model"],
+    ["sign-in", "codex", "model", "--flag"],
+    ["sign-in", "codex", "model", "   "],
     ["voice", "key", "elevenLabsKey"],
     ["voice", "key", "openaiKey"],
     ["voice", "language-mode", "auto"],
@@ -284,16 +292,20 @@ test("setup server invokes onMutate after mutating commands and skips read-only 
   try {
     await postRun(["backup", "folders"]);
     expect(mutations).toBe(0);
+    await postRun(["sign-in", "codex", "models"]);
+    expect(mutations).toBe(0);
     await postRun(["backup", "start", "C:\\Users\\Sam\\OneDrive\\Life"]);
     expect(mutations).toBe(1);
-    await postRun([
-      "settings",
-      "set",
-      "backfillFrom",
-      '"2025-01-01"',
-      "--setup",
-    ]);
-    expect(mutations).toBe(2);
+    await Promise.all(
+      [
+        ["sign-in", "codex", "update"],
+        ["sign-in", "codex", "model", "gpt-6.1-sol"],
+        ["sign-in", "codex", "remove"],
+        ["settings", "set", "backfillFrom", '"2025-01-01"', "--setup"],
+      ].map((args) => postRun(args))
+    );
+    const expectedMutations = 5;
+    expect(mutations).toBe(expectedMutations);
   } finally {
     local.close();
   }
@@ -414,12 +426,69 @@ const runSetupPageRetryRefreshScenario = async (): Promise<{
 };
 
 describe("dynamic /setup-catalog.js and running page AI choices refresh", (): void => {
-  it("refreshes /setup-catalog.js and rendered AI choices on retry without reloading the setup page", async (): Promise<void> => {
+  it("always offers Codex in /setup-catalog.js and rendered AI choices even when missing from PATH", async (): Promise<void> => {
     const out = await runSetupPageRetryRefreshScenario();
-    expect(out.beforeCatalog).not.toContain('"id":"codex"');
+    expect(out.beforeCatalog).toContain('"id":"codex"');
     expect(out.afterCatalog).toContain('"id":"codex"');
-    expect(out.beforeHtml).not.toContain('data-ai="codex"');
+    expect(out.beforeHtml).toContain('data-ai="codex"');
     expect(out.afterHtml).toContain('data-ai="codex"');
+  });
+});
+
+const isAbortablePostRejected = async (
+  localUrl: URL,
+  bearer: string,
+  started: Promise<void>
+): Promise<boolean> => {
+  const clientAbort = new AbortController();
+  const req = fetch(new URL("/run", localUrl), {
+    body: JSON.stringify({ args: ["sign-in", "codex"] }),
+    headers: { authorization: `Bearer ${bearer}`, origin: localUrl.origin },
+    method: "POST",
+    signal: clientAbort.signal,
+  });
+  await started;
+  clientAbort.abort();
+  let isRejected = false;
+  try {
+    await req;
+  } catch (error) {
+    isRejected = error instanceof Error;
+  }
+
+  return isRejected;
+};
+
+describe("setup POST /run cancellation", (): void => {
+  it("aborts the running setup command signal when the client cancels", async (): Promise<void> => {
+    const aborted = Promise.withResolvers<void>();
+    const started = Promise.withResolvers<void>();
+    const local = serveSetup((_args, _input, _onLine, signal) => {
+      started.resolve();
+      return new Promise((resolve) => {
+        signal?.addEventListener(
+          "abort",
+          () => {
+            aborted.resolve();
+            resolve({ code: 1, error: "Cancelled." });
+          },
+          { once: true }
+        );
+      });
+    });
+    const localUrl = new URL(local.url);
+    const bearer = localUrl.hash.slice(1);
+    try {
+      const isRejected = await isAbortablePostRejected(
+        localUrl,
+        bearer,
+        started.promise
+      );
+      await aborted.promise;
+      expect(isRejected).toBe(true);
+    } finally {
+      local.close();
+    }
   });
 });
 
