@@ -6,34 +6,52 @@ import Synchronization
 /// reads back the one that landed, and the app and the notifications keep their keys across launches.
 public enum MacLinkSecret {
     /// Never renamed: a phone's secret is stored under it.
-    static let account = "mac-link-secret"
+    internal static let account: String = "mac-link-secret"
+
+    private static let secretByteCount: Int = 32
 
     /// The secret once read or made: a read that found none is tried again, as the Keychain is locked before the first
     /// unlock.
-    private static let cached = Mutex<Data?>(nil)
+    private static let cached: Mutex<Data?> = .init(nil)
 
     /// The stored secret, made on its first read; nil while none can be read (a Keychain locked before the first
     /// unlock), so a dial waits for one instead of dialing as another phone.
     public static func read() -> Data? {
         cached.withLock { cached in
             if let cached { return cached }
-            if let kept = stored() {
-                cached = kept
-                return kept
-            }
-            let made = Data((0..<32).map { _ in UInt8.random(in: .min ... .max) })
-            // Add-only: a lost race to write keeps the winner's secret, which is the one every process reads.
-            let kept = Keychain.app.add(made.base64EncodedString(), account: account) ? made : stored()
+            let kept: Data? = read(
+                readRaw: { Keychain.app.read($0) },
+                add: { Keychain.app.add($0, account: $1) },
+                save: { Keychain.app.save($0, account: $1) }
+            )
             cached = kept
             return kept
         }
     }
 
-    /// What the Keychain holds, when it holds a whole secret.
-    private static func stored() -> Data? {
-        guard let text = Keychain.app.read(account), let bytes = Data(base64Encoded: text), bytes.count == 32 else {
-            return nil
+    /// Storage seam for unit tests: recovers atomically via `save` when unlocked Keychain holds a corrupted
+    /// non-32-byte value, while keeping add-only race safety and returning nil when Keychain is locked.
+    internal static func read(
+        readRaw: (String) -> String?,
+        add: (String, String) -> Bool,
+        save: (String, String) -> Bool
+    ) -> Data? {
+        if let text: String = readRaw(account) {
+            if let valid: Data = decodeValid(text) { return valid }
+            let replacement: Data = randomSecret()
+            return save(replacement.base64EncodedString(), account) ? replacement : nil
         }
+        let made: Data = randomSecret()
+        // Add-only: a lost race to write keeps the winner's secret, which is the one every process reads.
+        return add(made.base64EncodedString(), account) ? made : readRaw(account).flatMap(decodeValid)
+    }
+
+    private static func randomSecret() -> Data {
+        Data((0..<secretByteCount).map { _ in UInt8.random(in: .min ... .max) })
+    }
+
+    private static func decodeValid(_ text: String) -> Data? {
+        guard let bytes = Data(base64Encoded: text), bytes.count == secretByteCount else { return nil }
         return bytes
     }
 }

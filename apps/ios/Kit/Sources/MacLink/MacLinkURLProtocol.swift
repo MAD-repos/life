@@ -475,9 +475,11 @@ public actor MacLinkDialer {
     {
         let to = EndpointAddr(id: try EndpointId.fromString(s: address.mac), relayUrl: address.relay, addresses: [])
         let deadline = ContinuousClock.now + dialFor
+        let minRetryBudget: Duration = .milliseconds(100)
         while true {
+            let remaining: Duration = max(minRetryBudget, deadline - ContinuousClock.now)
             do {
-                return try await within(dialFor) { try await endpoint.connect(addr: to, alpn: alpn) }
+                return try await within(remaining) { try await endpoint.connect(addr: to, alpn: alpn) }
             } catch  where ContinuousClock.now < deadline {
                 try await Task.sleep(for: .seconds(1))
             }
