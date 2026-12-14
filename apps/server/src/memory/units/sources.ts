@@ -167,16 +167,31 @@ export const otherMailReadersOf = (
 export const isStoredOnly = (s: Descriptor) =>
   s.kind !== "voice" && !hasReader(s);
 
+/** One source's window reader, plus an optional chat-scoped reader when `messaging.readEvents` is available. */
+export type SourceReader = ((since: Date, before?: Date) => SourceEvent[]) & {
+  readChat?: (chat: string, since: Date, before?: Date) => SourceEvent[];
+};
+
+const sourceReaderOf = (s: Readable, show: typeof withFiles): SourceReader => {
+  const all: SourceReader = show(deletedReadOf(s.name, s.read));
+  const byChat = s.messaging?.readEvents;
+  if (byChat === undefined) {
+    return all;
+  }
+  return Object.assign(all, {
+    readChat: (chat: string, since: Date, before?: Date): SourceEvent[] =>
+      show(deletedReadOf(s.name, (f, t) => byChat(chat, f, t)))(since, before),
+  });
+};
+
 export function tablesOf(sources: Descriptor[]) {
   const messages = sources.filter(hasReader);
   const readers = (
     keep: (s: (typeof messages)[number]) => boolean,
     show = withFiles
-  ) =>
+  ): Record<string, SourceReader> =>
     Object.fromEntries(
-      messages
-        .filter(keep)
-        .map((s) => [s.name, show(deletedReadOf(s.name, s.read))])
+      messages.filter(keep).map((s) => [s.name, sourceReaderOf(s, show)])
     );
   return {
     /** The chat apps, where people speak for themselves (not mail, nor his notes). */

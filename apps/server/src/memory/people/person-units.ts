@@ -464,7 +464,12 @@ const readFallbackLiveTitle = (
     sources?: Partial<Tables["CHATS"]>;
   }
 ): string => {
-  const read = o.sources?.[s.name];
+  const sourceRead = o.sources?.[s.name];
+  const readChat = sourceRead?.readChat;
+  const read =
+    readChat === undefined
+      ? sourceRead
+      : (from: Date, to?: Date): SourceEvent[] => readChat(c.chat, from, to);
   const fromSource =
     read === undefined
       ? undefined

@@ -197,14 +197,66 @@ export const imessageOpenOf = ({
     : undefined;
 };
 
+const imessageSelectOf = (columns: ReadonlySet<string>): string =>
+  `select m.guid, cast(m.date as text) as date, m.is_from_me as fromMe, m.text, m.attributedBody, m.associated_message_type as type,
+          h.id as sender, c.chat_identifier as chat, c.display_name as chatName,
+          ${columns.has("associated_message_guid") ? "m.associated_message_guid" : "null"} as onGuid,
+          ${columns.has("associated_message_emoji") ? "m.associated_message_emoji" : "null"} as emoji,
+          (select json_group_array(json_object('ref', 'imessage:' || a.guid, 'mime', a.mime_type,
+                  'name', a.transfer_name, 'path', a.filename))
+             from message_attachment_join j join attachment a on a.ROWID = j.attachment_id
+            where j.message_id = m.ROWID and not a.hide_attachment) as files`;
+
+const readImessageRows = (
+  db: Database,
+  columns: ReadonlySet<string>,
+  bounds: { before?: Date; chat?: string; since: Date }
+): Row[] => {
+  const select = imessageSelectOf(columns);
+  const sinceNs = toAppleNs(bounds.since);
+  const beforeNs =
+    bounds.before === undefined ? null : toAppleNs(bounds.before);
+  if (bounds.chat === undefined) {
+    return db
+      .query<Row, [bigint, bigint | null, bigint | null]>(
+        `${select}
+           from message m
+           left join handle h on h.ROWID = m.handle_id
+           left join chat_message_join cmj on cmj.message_id = m.ROWID
+           left join chat c on c.ROWID = cmj.chat_id
+          where m.date >= ? and (? is null or m.date < ?) and m.item_type = 0
+          order by m.date`
+      )
+      .all(sinceNs, beforeNs, beforeNs);
+  }
+  const upper =
+    beforeNs === null ? "" : " and cmj.message_date < ?3 and m.date < ?3";
+  const params: [string, bigint] | [string, bigint, bigint] =
+    beforeNs === null
+      ? [bounds.chat, sinceNs]
+      : [bounds.chat, sinceNs, beforeNs];
+  return db
+    .query<Row, [string, bigint] | [string, bigint, bigint]>(
+      `${select}
+         from chat c
+         cross join chat_message_join cmj on cmj.chat_id = c.ROWID
+         cross join message m on m.ROWID = cmj.message_id
+         left join handle h on h.ROWID = m.handle_id
+        where c.chat_identifier = ?1 and cmj.message_date >= ?2 and m.date >= ?2${upper} and m.item_type = 0
+        order by m.date`
+    )
+    .all(...params);
+};
+
 /** `names`: his Contacts, which name a 1:1 chat that has no name of its own (Messages keeps only the number). */
 export function readImessage(
   since: Date,
   before?: Date,
   {
+    chat,
     path = DB,
     names = readContacts(),
-  }: { path?: string; names?: Map<string, string> } = {}
+  }: { chat?: string; path?: string; names?: Map<string, string> } = {}
 ): SourceEvent[] {
   const db = openNativeStore(path, "imessage", IMESSAGE_READ_SHAPE);
   try {
@@ -246,28 +298,7 @@ export function readImessage(
           : undefined,
       };
     };
-    const rows = db
-      .query<Row, [bigint, bigint | null, bigint | null]>(
-        `select m.guid, cast(m.date as text) as date, m.is_from_me as fromMe, m.text, m.attributedBody, m.associated_message_type as type,
-                h.id as sender, c.chat_identifier as chat, c.display_name as chatName,
-                ${columns.has("associated_message_guid") ? "m.associated_message_guid" : "null"} as onGuid,
-                ${columns.has("associated_message_emoji") ? "m.associated_message_emoji" : "null"} as emoji,
-                (select json_group_array(json_object('ref', 'imessage:' || a.guid, 'mime', a.mime_type,
-                        'name', a.transfer_name, 'path', a.filename))
-                   from message_attachment_join j join attachment a on a.ROWID = j.attachment_id
-                  where j.message_id = m.ROWID and not a.hide_attachment) as files
-           from message m
-           left join handle h on h.ROWID = m.handle_id
-           left join chat_message_join cmj on cmj.message_id = m.ROWID
-           left join chat c on c.ROWID = cmj.chat_id
-          where m.date >= ? and (? is null or m.date < ?) and m.item_type = 0
-          order by m.date`
-      )
-      .all(
-        toAppleNs(since),
-        before ? toAppleNs(before) : null,
-        before ? toAppleNs(before) : null
-      );
+    const rows = readImessageRows(db, columns, { before, chat, since });
     const active = new Set(
       [
         ...readImessageTapbacks(

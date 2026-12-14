@@ -37,6 +37,7 @@ import {
   imessageTextOf,
   isImessageGroup,
   messageIdOf,
+  readImessage,
   readImessageTapbacks,
   tapbackTargetOf,
   textFromAttributedBody,
@@ -701,6 +702,17 @@ export function imessageMessaging({
       ),
     page: (chat, at, limit) => readPage(path, chat, at, limit),
     readChatKeyOf: () => (key) => key,
+    readEvents: (chat, since, before) =>
+      withImessageDb(
+        path,
+        () =>
+          readImessage(since, before, {
+            chat,
+            ...(path === DB ? {} : { names: new Map() }),
+            path,
+          }),
+        []
+      ),
     readThrough: (chats) => readThroughOf(path, chats),
     versions: (_chat, id) =>
       withImessageDb(

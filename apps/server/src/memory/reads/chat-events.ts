@@ -21,7 +21,7 @@ import {
 } from "../time/zone-store";
 import type { DayRange, InstantRange } from "../time/zone-time";
 import { inRanges } from "../time/zone-time";
-import type { Tables } from "../units/sources";
+import type { SourceReader, Tables } from "../units/sources";
 import { enabledSources } from "../units/sources";
 import { isLifeOutput, UNKNOWN } from "../units/units";
 
@@ -168,12 +168,28 @@ const isPageFullForDay = (
   );
 };
 
+const scopedChatReadOf = (
+  read: SourceReader | undefined,
+  key: string
+): ((from: Date, to?: Date) => SourceEvent[]) | undefined => {
+  if (read === undefined) {
+    return undefined;
+  }
+  const { readChat } = read;
+  if (readChat !== undefined) {
+    return (from: Date, to?: Date): SourceEvent[] => readChat(key, from, to);
+  }
+  return read;
+};
+
 const readUnitChatEvents = (
   u: ReturnType<typeof readChatUnitFiles>["units"][number],
-  sources: Partial<Tables["CHATS"]>,
-  failed: Set<string>
+  o: {
+    failed: Set<string>;
+    sources: Partial<Tables["CHATS"]>;
+  }
 ): SourceEvent[] => {
-  const read = sources[u.source];
+  const read = scopedChatReadOf(o.sources[u.source], u.key);
   try {
     return (
       read?.(new Date(u.start), new Date(Date.parse(u.end) + 1)) ?? []
@@ -185,9 +201,62 @@ const readUnitChatEvents = (
         localDate(e.at) === u.date
     );
   } catch {
-    failed.add(u.source);
+    o.failed.add(u.source);
     return [];
   }
+};
+
+const readScopedWindow = (
+  t: TitledChat,
+  r: DayRange,
+  readChat: NonNullable<SourceReader["readChat"]>,
+  failed: string[]
+): SourceEvent[] => {
+  const end = r.to !== undefined && r.to !== "" ? new Date(r.to) : clock();
+  const start = new Date(r.from ?? 0);
+  try {
+    return between(readChat(t.key, start, end), start, end);
+  } catch {
+    failed.push(t.source);
+    return [];
+  }
+};
+
+const readFreshFallback = (
+  fallback: readonly TitledChat[],
+  windows: readonly DayRange[],
+  sources: Partial<Tables["CHATS"]>
+): { events: SourceEvent[]; failed: string[] } => {
+  const freshSources = titledSourcesOf(fallback, sources);
+  if (Object.keys(freshSources).length === 0) {
+    return { events: [], failed: [] };
+  }
+  const reads = windows.map((r) => readChatHistory(r, freshSources));
+  return {
+    events: reads.flatMap((r) => r.events),
+    failed: reads.flatMap((r) => r.failed),
+  };
+};
+
+const readFreshScoped = (
+  titled: readonly TitledChat[],
+  windows: readonly DayRange[],
+  sources: Partial<Tables["CHATS"]>
+): { events: SourceEvent[]; failed: string[]; fallback: TitledChat[] } => {
+  const events: SourceEvent[] = [];
+  const failed: string[] = [];
+  const fallback: TitledChat[] = [];
+  for (const t of titled) {
+    const readChat = sources[t.source]?.readChat;
+    if (readChat === undefined) {
+      fallback.push(t);
+    } else {
+      events.push(
+        ...windows.flatMap((r) => readScopedWindow(t, r, readChat, failed))
+      );
+    }
+  }
+  return { events, failed, fallback };
 };
 
 const freshTitledOf = (
@@ -201,14 +270,14 @@ const freshTitledOf = (
 } => {
   const endIso = end.toISOString();
   const today = localDate(new Date(end.getTime() - 1).toISOString());
-  const freshSources = titledSourcesOf(titled, sources);
   const windows = windowRanges({ from: today, to: today }, readZones()).filter(
     ({ from }) => from !== undefined && from < endIso
   );
-  const reads = windows.map((r) => readChatHistory(r, freshSources));
+  const scoped = readFreshScoped(titled, windows, sources);
+  const fallback = readFreshFallback(scoped.fallback, windows, sources);
   return {
-    events: reads.flatMap((r) => r.events),
-    failed: reads.flatMap((r) => r.failed),
+    events: [...scoped.events, ...fallback.events],
+    failed: [...scoped.failed, ...fallback.failed],
     spans: windows.map((r) => [
       r.from ?? "",
       r.to !== undefined && r.to < endIso ? r.to : endIso,
@@ -406,7 +475,7 @@ const readUnindexedChatDays = (
     sources: Partial<Tables["CHATS"]>;
   }
 ): void => {
-  const read = ctx.sources[t.source];
+  const read = scopedChatReadOf(ctx.sources[t.source], t.key);
   if (ctx.desc.messaging === undefined || read === undefined) {
     return;
   }
@@ -487,7 +556,7 @@ const collectTitledUnits = (
         u.start,
         new Date(Date.parse(u.end) + 1).toISOString(),
       ]);
-      ctx.keep(readUnitChatEvents(u, ctx.sources, ctx.failed));
+      ctx.keep(readUnitChatEvents(u, ctx));
     }
     day = listed.at(-1)?.date;
   }

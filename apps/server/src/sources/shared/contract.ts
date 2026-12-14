@@ -258,6 +258,8 @@ export interface MessagingReads {
    * to its phone JID; else itself). Read it once per call and apply it to every key.
    */
   readChatKeyOf: () => (key: string) => string;
+  /** One chat's source events in `[since, before)`, oldest first, read chat-scoped without materializing other chats. */
+  readEvents?: (chat: string, since: Date, before?: Date) => SourceEvent[];
   /** Read through, live from the network's own store, of each chat given (canonical keys). */
   readThrough: (chats: string[]) => Map<string, ReadThrough>;
   /** Single implementer (iMessage): reads Messages.app typing indicator for open watch leases (`host/messaging/chat-sync.ts`). */

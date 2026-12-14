@@ -129,33 +129,53 @@ export function readWhatsappPushName(
   return undefined;
 }
 
+const whatsappChatBindingsOf = (
+  chats: readonly string[] | undefined,
+  before: Date | undefined
+): string[] => {
+  if (chats === undefined) {
+    return [];
+  }
+  const encoded = JSON.stringify(chats);
+  return before === undefined ? [encoded] : [encoded, before.toISOString()];
+};
+
 /** Messages since `since` as events, oldest first. The sender is `+<phone>` when known, else the WhatsApp id. */
 function readWhatsappMessages(
   since: Date,
   before: Date | undefined,
-  archive: string,
-  phones: Map<string, string>
+  o: { archive: string; chats?: readonly string[]; phones: Map<string, string> }
 ): SourceEvent[] {
-  return readArchived<WhatsappRow>("whatsapp", whatsappReadSqlOf, since, {
-    archive,
-    before,
-    // The archive keeps a copy of each file under media/.
-    more: (r) => ({
-      ...(r.call && { phoneCall: phoneCallOf(r.call) }),
-      files:
-        r.media || r.name || SENT_AS[r.type]
-          ? [
-              sourceFile({
-                mime: r.media ? Bun.file(r.media).type : SENT_AS[r.type],
-                name: r.name,
-                path: r.media && join(archive, "media", r.media),
-                ref: `whatsapp:${r.chat}/${r.id}`,
-              }),
-            ]
-          : [],
-    }),
-    sender: senderOf(phones),
-  });
+  return readArchived<WhatsappRow>(
+    "whatsapp",
+    (db) =>
+      whatsappReadSqlOf(db, {
+        hasBefore: before !== undefined,
+        hasChats: o.chats !== undefined,
+      }),
+    since,
+    {
+      archive: o.archive,
+      before,
+      bindings: whatsappChatBindingsOf(o.chats, before),
+      // The archive keeps a copy of each file under media/.
+      more: (r) => ({
+        ...(r.call && { phoneCall: phoneCallOf(r.call) }),
+        files:
+          r.media || r.name || SENT_AS[r.type]
+            ? [
+                sourceFile({
+                  mime: r.media ? Bun.file(r.media).type : SENT_AS[r.type],
+                  name: r.name,
+                  path: r.media && join(o.archive, "media", r.media),
+                  ref: `whatsapp:${r.chat}/${r.id}`,
+                }),
+              ]
+            : [],
+      }),
+      sender: senderOf(o.phones),
+    }
+  );
 }
 
 /** SQL selecting call ids that appear in exactly one non-null chat across type-59 messages and `phone_calls`. */
@@ -201,10 +221,27 @@ const REACTION_LOOKBACK = 30 * DAY;
 export function readWhatsapp(
   since: Date,
   before?: Date,
-  { archive = ARCHIVE, bridges = BRIDGES, whatsapp = WHATSAPP } = {}
+  {
+    archive = ARCHIVE,
+    bridges = BRIDGES,
+    chats,
+    whatsapp = WHATSAPP,
+  }: {
+    archive?: string;
+    bridges?: string;
+    chats?: readonly string[];
+    whatsapp?: string;
+  } = {}
 ): SourceEvent[] {
+  if (chats !== undefined && chats.length === 0) {
+    return [];
+  }
   const phones = readWhatsappLidPhones(bridges, whatsapp);
-  const events = readWhatsappMessages(since, before, archive, phones);
+  const events = readWhatsappMessages(since, before, {
+    archive,
+    chats,
+    phones,
+  });
   const calls = Map.groupBy(
     events.flatMap((e) => {
       const id = idPartsOf("whatsapp", e.id)?.key;
@@ -239,6 +276,7 @@ export function readWhatsapp(
   const sender = senderOf(phones);
   const reactions: SourceEvent[] = readWhatsappReactions(whatsapp, {
     before,
+    ...(chats === undefined ? {} : { chats }),
     since: new Date(since.getTime() - REACTION_LOOKBACK),
   }).flatMap((target) =>
     target.reactions

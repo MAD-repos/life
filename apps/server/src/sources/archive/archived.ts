@@ -419,9 +419,12 @@ export const SHOWN_VERSIONS = `from messages m left join files f on f.rowid = (s
 export const DELETED_OF_SHOWN =
   "from deleted d where d.chat = m.chat and d.eventId = m.eventId";
 
-/** `SHOWN_VERSIONS` as `read` takes them, from `?1` on: materialized `touched` (seeks `messages_by_at` once the final migration adds it) + window ranking. */
-export const LATEST_VERSIONS = `with touched as materialized (
-    select distinct +chat as chat, +eventId as eventId from messages where at >= ?1
+/** `SHOWN_VERSIONS` as `read` takes them, from `?1` on; optional `chatFilter` bounds `touched` via `(chat, at)`. */
+export const latestVersionsOf = (chatFilter?: string): string => {
+  const scope =
+    chatFilter === undefined ? "at >= ?1" : `${chatFilter} and at >= ?1`;
+  return `with touched as materialized (
+    select distinct +chat as chat, +eventId as eventId from messages where ${scope}
   ),
   latest_files as (
     select f.chat, f.eventId, f.files,
@@ -448,3 +451,7 @@ export const LATEST_VERSIONS = `with touched as materialized (
   left join latest_files lf on lf.chat = m.chat and lf.eventId = m.eventId and lf.n = 1
   left join has_deleted hd on hd.chat = m.chat and hd.eventId = m.eventId
   where m.n = 1 and m.at >= ?1`;
+};
+
+/** `SHOWN_VERSIONS` as `read` takes them, from `?1` on: materialized `touched` (seeks `messages_by_at` once the final migration adds it) + window ranking. */
+export const LATEST_VERSIONS = latestVersionsOf();

@@ -1,18 +1,25 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, it, setSystemTime } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { SourceEvent } from "../../records/source";
-import { openBridged } from "../../sources/archive/archive-store";
+import { openBridged, openWhatsapp } from "../../sources/archive/archive-store";
 import { bridgedMessaging } from "../../sources/bridges/bridged-chats";
 import { readBridged } from "../../sources/bridges/bridged-reads";
+import { toAppleNs } from "../../sources/imessage/imessage";
+import { imessageMessaging } from "../../sources/imessage/imessage-chats";
 import type { Descriptor } from "../../sources/shared/contract";
 import { networkNamed } from "../../sources/shared/networks";
+import { whatsappMessaging } from "../../sources/whatsapp/whatsapp-chats";
 import { fakeMessaging, TAKES_ALL } from "../../test-data/messaging-fake";
+import { explainedOf } from "../../test-data/query-plan-fixture";
+import { IMESSAGE_STORE_SCHEMA } from "../../test-data/store-fixtures";
 import { readPeople } from "../people/read-people";
 import { reindex } from "../search/index-writer";
 import { CORRECTIONS, INDEX, UNITS } from "../store/memory-paths";
 import { messageUnits } from "../units/build-units";
+import { tablesOf } from "../units/sources";
 import { PAGE } from "./chat-events";
 import { readChatsPage } from "./words";
 
@@ -38,7 +45,7 @@ const chatEvent = (
   ...(o.chatName === undefined ? {} : { chatName: o.chatName }),
   fromMe: false,
   id: o.id,
-  ...(o.isReaction ? { isReaction: true } : {}),
+  ...(o.isReaction === true ? { isReaction: true } : {}),
   sender: "Sam Porter",
   source,
   text: o.text,
@@ -53,12 +60,14 @@ const LABELS: Record<"imessage" | "messenger" | "whatsapp", string> = {
 const liveSourceDesc = (
   name: "imessage" | "messenger" | "whatsapp",
   held: readonly string[],
-  messaging: Descriptor["messaging"]
+  messaging: Descriptor["messaging"],
+  read?: (since: Date, before?: Date) => SourceEvent[]
 ): Descriptor => ({
   kind: "chat",
   label: LABELS[name],
   messaging,
   name,
+  ...(read === undefined ? {} : { read }),
   send: {
     block: (): Promise<undefined> => Promise.resolve(undefined),
     holds: (ids: readonly string[]): string[] =>
@@ -593,5 +602,195 @@ describe("titled chat renamed bridge pagination (babysit-2026-12-09-titled-chat-
         )) ?? "";
       expect(secondPage).toContain("[id ms-old-title]");
     });
+  });
+});
+
+const insertSparseBridgeArchive = (dir: string): void => {
+  const db = openBridged("messenger", dir);
+  insertBridgeRow(db, {
+    at: "2018-05-14T08:30:00.000Z",
+    chat: "!msgr-sparse",
+    chatName: "Sparse Harbor",
+    id: 1,
+    seenAt: "2018-05-14T08:30:00.000Z",
+  });
+  db.run(
+    `insert into reactions (chat, eventId, onEventId, sender, fromMe, key, at, removed, seenAt)
+     values ('!msgr-sparse', '$rx-1', '$ev-1', 'u1', 0, '👍', '2018-05-15T09:00:00.000Z', 0, '2018-05-15T09:00:00.000Z')`
+  );
+  insertBridgeRow(db, {
+    at: "2022-06-01T10:00:00.000Z",
+    chat: "!msgr-noise",
+    chatName: "Unrelated Noise",
+    id: 102,
+    seenAt: "2022-06-01T10:00:00.000Z",
+  });
+  insertBridgeRow(db, {
+    at: "2026-05-14T09:00:00.000Z",
+    chat: "!msgr-noise",
+    chatName: "Unrelated Noise",
+    id: 103,
+    seenAt: "2026-05-14T09:00:00.000Z",
+  });
+  db.run(
+    "insert into files (chat, eventId, files) values ('!msgr-noise', '$ev-102', 'not-valid-json')"
+  );
+  db.close();
+};
+
+const makeSparseWhatsappArchive = (dir: string): void => {
+  const db = openWhatsapp(dir);
+  db.run(
+    `insert into messages (id, chat, chatName, sender, senderName, fromMe, at, type, text, media, seenAt)
+     values ('w1', 'sparse@g.us', 'Sparse WA', 'u1', 'Sam', 0, '2018-05-14T08:30:00.000Z', 0, 'Old WA note', '', '2018-05-14T08:30:00.000Z'),
+            ('w2', 'noise@g.us', 'Noise WA', 'u2', 'Pat', 0, '2024-06-01T10:00:00.000Z', 0, 'Unrelated WA', '', '2024-06-01T10:00:00.000Z')`
+  );
+  db.close();
+};
+
+const makeSparseImessageDb = (path: string): void => {
+  const db = new Database(path);
+  db.run(IMESSAGE_STORE_SCHEMA);
+  db.run("insert into handle (ROWID, id) values (1, '+15550001111')");
+  db.run(
+    "insert into chat (ROWID, chat_identifier, display_name) values (1, 'chat-sparse', 'Sparse iMsg'), (2, 'chat-noise', 'Noise iMsg')"
+  );
+  const t1 = toAppleNs(new Date("2018-05-14T08:30:00.000Z"));
+  const tRx = toAppleNs(new Date("2018-05-15T09:00:00.000Z"));
+  const tNoise = toAppleNs(new Date("2024-06-01T10:00:00.000Z"));
+  db.run(
+    `insert into message (ROWID, guid, text, handle_id, is_from_me, date, item_type, associated_message_type, associated_message_guid)
+     values (1, 'g-sparse', 'Old iMsg note', 1, 0, ?, 0, 0, null),
+            (2, 'g-rx', 'Liked "Old iMsg note"', 1, 0, ?, 0, 2001, 'p:0/g-sparse'),
+            (3, 'g-noise', 'Unrelated iMsg', 1, 0, ?, 0, 0, null)`,
+    [t1, tRx, tNoise]
+  );
+  db.run(
+    "insert into chat_message_join (chat_id, message_id, message_date) values (1, 1, ?), (1, 2, ?), (2, 3, ?)",
+    [t1, tRx, tNoise]
+  );
+  db.close();
+};
+
+const SPARSE_SINCE = new Date("2018-05-14T00:00:00.000Z");
+const SPARSE_BEFORE = new Date("2026-05-14T00:00:00.000Z");
+
+const readPlansOf = (read: () => unknown): string[] =>
+  explainedOf(read).flatMap((q) => q.plan);
+
+const readWhatsappScopedFixture = (
+  dir: string,
+  since: Date,
+  before: Date
+): { plans: string[]; texts: string[] } => {
+  const wa = whatsappMessaging({
+    archive: dir,
+    bridges: join(dir, "missing-bridges"),
+    whatsapp: join(dir, "missing-wa"),
+  });
+  return {
+    plans: readPlansOf(() => wa.readEvents?.("sparse@g.us", since, before)),
+    texts: (wa.readEvents?.("sparse@g.us", since, before) ?? []).map(
+      (e) => e.text
+    ),
+  };
+};
+
+const readImessageScopedFixture = (
+  imPath: string,
+  since: Date,
+  before: Date
+): { ids: string[]; plans: string[] } => {
+  const im = imessageMessaging({ path: imPath });
+  return {
+    ids: (im.readEvents?.("chat-sparse", since, before) ?? []).map((e) => e.id),
+    plans: readPlansOf(() => im.readEvents?.("chat-sparse", since, before)),
+  };
+};
+
+const runSparseBridgeRead = async (
+  dir: string
+): Promise<{ page: string; plans: string[] }> => {
+  insertSparseBridgeArchive(dir);
+  const opts = { archive: dir, synapse: join(dir, "missing-synapse.db") };
+  const messaging = bridgedMessaging(networkNamed("messenger"), opts);
+  const liveDesc = liveSourceDesc(
+    "messenger",
+    ["!msgr-sparse"],
+    messaging,
+    (): SourceEvent[] => {
+      throw new Error("full-source read must not run for sparse titled chat");
+    }
+  );
+  let page = "";
+  await withCleanStore(async () => {
+    setSystemTime(new Date("2026-05-14T12:00:00.000Z"));
+    page =
+      (await readChatsPage(
+        { who: "Sparse Harbor" },
+        tablesOf([liveDesc]).CHATS,
+        [liveDesc]
+      )) ?? "";
+  });
+  return {
+    page,
+    plans: readPlansOf(() =>
+      messaging.readEvents?.("!msgr-sparse", SPARSE_SINCE, SPARSE_BEFORE)
+    ),
+  };
+};
+
+describe("titled chat sparse bridge reads (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("reads a sparse 8-year-old bridge chat and its reaction-only day without materializing unrelated chats", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "life-sparse-bridge-"));
+    try {
+      const { page, plans } = await runSparseBridgeRead(dir);
+      expect(page).toContain('messenger !msgr-sparse "Sparse Harbor"');
+      expect(page).toContain("hello");
+      expect(page).toContain("👍");
+      expect(page).not.toContain("Unrelated Noise");
+      expect(
+        plans.some((l) => l.includes("messages_by_chat_at")) &&
+          plans.some((l) => l.includes("reactions_on")) &&
+          plans.every((l) => !l.includes("SCAN messages"))
+      ).toBe(true);
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+});
+
+describe("titled chat sparse native reads (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("scopes WhatsApp readEvents to the matched chat via the chat-at index", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "life-sparse-wa-"));
+    try {
+      makeSparseWhatsappArchive(dir);
+      const wa = readWhatsappScopedFixture(dir, SPARSE_SINCE, SPARSE_BEFORE);
+      expect(wa.texts).toStrictEqual(["Old WA note"]);
+      expect(wa.plans.some((l) => l.includes("messages_by_chat_at"))).toBe(
+        true
+      );
+      expect(wa.plans.some((l) => l.includes("SCAN messages"))).toBe(false);
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("scopes iMessage readEvents to the matched chat and preserves reaction-only days", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "life-sparse-im-"));
+    try {
+      const imPath = join(dir, "chat.db");
+      makeSparseImessageDb(imPath);
+      const im = readImessageScopedFixture(imPath, SPARSE_SINCE, SPARSE_BEFORE);
+      expect(im.ids).toStrictEqual(["imessage:g-sparse", "imessage:g-rx"]);
+      expect(
+        im.plans.some((l) =>
+          l.includes("chat_message_join_idx_message_date_id_chat_id")
+        )
+      ).toBe(true);
+      expect(im.plans.some((l) => l.includes("SCAN message"))).toBe(false);
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
   });
 });

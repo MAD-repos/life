@@ -62,8 +62,18 @@ function windowSqlOf(
 }
 
 /** The messages whose chosen version is at or after `?1`: the source's read, which `readArchived` bounds by `before`. */
-export const whatsappReadSqlOf = (db: Database) =>
-  windowSqlOf(db, "at >= ?1", "m.at >= ?1");
+export const whatsappReadSqlOf = (
+  db: Database,
+  scope?: { hasBefore: boolean; hasChats: boolean }
+): string => {
+  if (scope?.hasChats !== true) {
+    return windowSqlOf(db, "at >= ?1", "m.at >= ?1");
+  }
+  const bound = scope.hasBefore
+    ? "chat in (select value from json_each(?2)) and at >= ?1 and at < ?3"
+    : "chat in (select value from json_each(?2)) and at >= ?1";
+  return windowSqlOf(db, bound, "m.at >= ?1");
+};
 
 /** Exact stored chat/id pairs in `?1`, chosen with the same version and deletion rules as a page. */
 export const whatsappMessagesSqlOf = (db: Database) =>
