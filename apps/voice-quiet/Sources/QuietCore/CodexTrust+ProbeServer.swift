@@ -300,6 +300,13 @@ extension CodexTrust {
                 ])
             ),
             ProbeInjection(
+                callId: "probe_question", label: "message_user.request_user_input",
+                itemJson: jsonEncodedObject([
+                    "arguments": #"{"questions":[]}"#, "call_id": "probe_question", "id": "fc_question",
+                    "name": "request_user_input", "namespace": "message_user", "type": "function_call",
+                ])
+            ),
+            ProbeInjection(
                 callId: "probe_spawn_agent",
                 label: "collaboration.spawn_agent",
                 itemJson: jsonEncodedObject([

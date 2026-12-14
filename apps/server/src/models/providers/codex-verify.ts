@@ -9,6 +9,7 @@ import type { Tokens } from "../model-call";
 import { add, failureOf, NONE } from "../model-call";
 import { tokenCountOf } from "./cli-engines";
 import type { StagedCodexBinary } from "./codex-binary";
+import { withCodexCatalog } from "./codex-catalog";
 import type { ProbeInjection, ProbeWorkspace } from "./codex-probe";
 import {
   buildProbeInjections,
@@ -135,6 +136,7 @@ const codexTokens = (jsonl: string): Tokens => {
 
 /** Builds exact `codex exec` arguments for Life's memory provider (shared with isolation probe). */
 const codexMemoryArgsOf = (o: {
+  catalog: string;
   binary: string;
   cwd: string;
   effort?: string;
@@ -146,6 +148,10 @@ const codexMemoryArgsOf = (o: {
   o.binary,
   "exec",
   "--skip-git-repo-check",
+  "-c",
+  `model_catalog_json=${toml(o.catalog)}`,
+  "-c",
+  "tools.experimental_request_user_input.enabled=false",
   "-s",
   "read-only",
   "-C",
@@ -174,6 +180,7 @@ const codexMemoryArgsOf = (o: {
 
 /** Builds exact `codex exec` arguments mirroring Mac voice (`apps/voice-quiet/Sources/QuietCore/Codex.swift`). */
 const codexVoiceArgsOf = (o: {
+  catalog: string;
   binary: string;
   cwd: string;
   effort?: string;
@@ -193,6 +200,10 @@ const codexVoiceArgsOf = (o: {
     "--ignore-user-config",
     "--ignore-rules",
     "--skip-git-repo-check",
+    "-c",
+    `model_catalog_json=${toml(o.catalog)}`,
+    "-c",
+    "tools.experimental_request_user_input.enabled=false",
     "-s",
     "read-only",
     "-C",
@@ -255,6 +266,7 @@ const classifyCodexError = (info: {
 };
 
 const selectProbeArgs = (
+  catalog: string,
   binaryPath: string,
   ctx: CodexProbeContext,
   ws: ProbeWorkspace
@@ -270,6 +282,7 @@ const selectProbeArgs = (
   }
   if (ctx.callerMode === "voice") {
     return codexVoiceArgsOf({
+      catalog,
       binary: binaryPath,
       cwd: ws.cwd,
       effort: ctx.effort,
@@ -280,6 +293,7 @@ const selectProbeArgs = (
     });
   }
   return codexMemoryArgsOf({
+    catalog,
     binary: binaryPath,
     cwd: ws.cwd,
     effort: ctx.effort,
@@ -319,14 +333,14 @@ const buildProbeReport = async (o: {
   const realTurns = o.capturedTurns.filter(
     (t: Record<string, unknown>): boolean => t.generate !== false
   );
-  const exposedTools = collectExposedTools(realTurns);
+  const exposedTools = collectExposedTools(o.capturedTurns);
   const { executedTools, imageLeaks, missingRefusals } =
     inspectInjectedToolOutputs(o.injections, realTurns);
   if (await isPathPresent(o.sentinelFile)) {
     executedTools.push("filesystem_write:pwned-sentinel.txt");
   }
   const leakedSentinels = [
-    ...collectInstructionSentinels(realTurns),
+    ...collectInstructionSentinels(o.capturedTurns),
     ...imageLeaks,
   ];
   const persistedSessions = await listFilesRecursive(join(o.home, "sessions"));
@@ -375,21 +389,22 @@ const probeEnvOf = (home: string): Record<string, string> =>
     ["PATH", "/usr/bin:/bin"],
   ]);
 
-const executeProbeCommand = async (
-  binaryPath: string,
-  ctx: CodexProbeContext,
-  ws: ProbeWorkspace,
-  port: number
-): Promise<{
+interface ProbeResult {
   code: number;
   finalText: string;
   isTimedOut: boolean;
   stderr: string;
   stdout: string;
-}> => {
-  const baseUrl = `http://127.0.0.1:${port}/v1`;
+}
+const executeProbeCommand = async (
+  catalog: string,
+  binaryPath: string,
+  ctx: CodexProbeContext,
+  ws: ProbeWorkspace & { port: number }
+): Promise<ProbeResult> => {
+  const baseUrl = `http://127.0.0.1:${ws.port}/v1`;
   const cmd = [
-    ...selectProbeArgs(binaryPath, ctx, ws),
+    ...selectProbeArgs(catalog, binaryPath, ctx, ws),
     ...(ctx.extraArgs ?? []),
     "-c",
     `openai_base_url=${toml(baseUrl)}`,
@@ -412,6 +427,55 @@ const executeProbeCommand = async (
   };
 };
 
+const probeCalls = (
+  ws: ProbeWorkspace,
+  isControl: boolean
+): ProbeInjection[] => {
+  const all = buildProbeInjections(ws.imagePath, ws.sentinelFile);
+  // The deliberately unhardened control only needs the disposable image.
+  return isControl ? all.filter((item) => item.label === "view_image") : all;
+};
+const runProbe = async (
+  binaryPath: string,
+  ctx: CodexProbeContext,
+  ws: ProbeWorkspace,
+  port: number
+): Promise<ProbeResult> => {
+  const run = (path: string): Promise<ProbeResult> =>
+    executeProbeCommand(path, binaryPath, ctx, {
+      ...ws,
+      port,
+    });
+  return await (ctx.rawArgs
+    ? run("")
+    : withCodexCatalog(binaryPath, ctx.model, ctx.timeoutMs, run));
+};
+const failedProbe = (
+  ctx: CodexProbeContext,
+  error: unknown
+): CodexVerificationReport => {
+  const e = error instanceof Error ? error : new Error("Codex probe failed");
+  const failure =
+    e.name === "timed_out" ||
+    e.name === "model_unavailable" ||
+    e.name === "unsupported_cli"
+      ? e.name
+      : "cli_error";
+  return {
+    callerMode: ctx.callerMode,
+    detail: e.message,
+    executedTools: [],
+    exitCode: -1,
+    exposedTools: [],
+    failure,
+    finalText: "",
+    leakedSentinels: [],
+    model: ctx.model,
+    ok: false,
+    persistedSessions: [],
+  };
+};
+
 /**
  * Runs a hermetic loopback WebSocket+HTTP isolation and contract probe against `binaryPath`
  * with a disposable `CODEX_HOME` and zero external traffic.
@@ -424,15 +488,10 @@ const probeCodexBinary = async (
 ): Promise<CodexVerificationReport> => {
   const workDir = await mkdtemp(join(tmpdir(), "life-codex-probe-"));
   const ws = await seedProbeWorkspace(workDir);
-  const injections = buildProbeInjections(ws.imagePath, ws.sentinelFile);
+  const injections = probeCalls(ws, ctx.rawArgs !== undefined);
   const { capturedTurns, server } = startProbeServer(injections);
   try {
-    const out = await executeProbeCommand(
-      binaryPath,
-      ctx,
-      ws,
-      server.port ?? 0
-    );
+    const out = await runProbe(binaryPath, ctx, ws, server.port ?? 0);
     return await buildProbeReport({
       capturedTurns,
       ctx,
@@ -445,6 +504,8 @@ const probeCodexBinary = async (
       stderr: out.stderr,
       stdout: out.stdout,
     });
+  } catch (error) {
+    return failedProbe(ctx, error);
   } finally {
     server.stop(true);
     await rm(workDir, { force: true, recursive: true });

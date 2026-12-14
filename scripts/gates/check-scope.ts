@@ -131,7 +131,8 @@ const publicationTests = [
   "./scripts/doors/publication-interruption.test.ts",
 ];
 const runnerTests = [
-  "./scripts/gates/check-logger-preflight.test.ts",
+  "./scripts/gates/check-logger-scrub.test.ts",
+  "./scripts/gates/check-logger-biome.test.ts",
   "./scripts/gates/check-logger-multiword.test.ts",
   "./scripts/gates/check-logger-availability.test.ts",
   "./scripts/gates/check-runner-detached.test.ts",

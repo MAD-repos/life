@@ -1,0 +1,33 @@
+# Restrict Codex memory and voice calls [REVIEWING]
+
+Created: 2026-12-14
+Updated: 2026-12-14
+Branch: t3/codex-zero-tools
+Thread: mcp:launch:2c5e0a625ba817682e9d6bf02e088a12882f39df29efafc0cab401f331bb1fa2
+Worktree: life-codex-zero-tools
+
+## Goal
+
+Keep the bundle and current provider selection. Close the catalog override found during local Codex preparation. Recorded text must never receive tools. No live data, model requests or release changes.
+
+## Decisions
+
+D01. Count every frame for exposure and instruction leaks, including non-generating warmups. Require explicit refusals in response to synthetic tool calls.
+D02. For memory and voice only, read the selected executable's offline catalog in a disposable home with no login. Use the exact model, preserve its model metadata, strip tool capabilities and explicitly disable user input. Write a private per-call catalog in the temporary workspace, use the same path construction for compatibility tests and real calls, and fail closed on missing models or invalid catalogs. Never fall back to an unrestricted call. Keep agent tools separate.
+D03. Do not retire the bundle without Windows trust, isolation, installer and signed package evidence. Retain the current production selection and release hold.
+
+D04. Plan review required explicit bundled success, including Swift, all frames and refusals for spawning and user input. Bound offline discovery to five seconds or the shorter call deadline. Reject malformed and duplicate entries, report missing models as unavailable and voice calls as unrun, and clean up without inference. Test those failures before landing.
+
+## Milestones
+
+- [x] M1 Detect warmup exposure · D01. Add synthetic regression coverage for both clients.
+- [x] M2 Restrict both clients · D02. Exercise actual flags with loopback data, refusal and failure cases.
+- [ ] M3 Verify and deliver · D03. Run gates and independent review. Record remaining Windows proof.
+
+## Evidence
+
+Bundled Sol passed memory and Swift voice loopback tests, including seven explicit refusals. Verified local Sol and Astra also passed synthetic probes. No inference starts for missing models. An obsolete single-layer exception for the shared JSON parser was removed. The first gate retried two readiness tests after their fixture and missing-executable handling had changed. These were deterministic fixes, so the cases remain. Windows verification remains outstanding. Next, complete the independent review and landing checks.
+
+D05. All 3,727 tests passed but the speed gate timed two runtime files at 5.2 seconds alone. Per rule 13, separate Pi cancellation from replies and real Codex hook verification from synthetic startup checks. Preserve all eleven cases. No runtime change.
+
+D06. The push ran all 3,727 cases successfully. A check-logger subprocess timed out under load, passing twice alone. Split the two preflight fixture scenarios, preserving exact assertions and timeout, and register both names in the existing runner coverage list. No gate exemptions.

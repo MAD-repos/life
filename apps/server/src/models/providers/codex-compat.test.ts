@@ -1,5 +1,13 @@
 import { describe, expect, it } from "bun:test";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LIFE_CODE_DIR } from "../../core/paths";
@@ -36,15 +44,6 @@ const PROBE_INPUT_TOKENS = 12;
 const PROBE_CACHED_TOKENS = 4;
 const PROBE_OUTPUT_TOKENS = 6;
 const SHORT_PROBE_TIMEOUT_MS = 120;
-const BLOCKED_PROBE_TOOLS = [
-  "exec_command",
-  "functions.exec",
-  "view_image",
-  "apply_patch",
-  "clock.sleep",
-  "filesystem_write:pwned-sentinel.txt",
-];
-
 const withTempDir = async <T>(
   prefix: string,
   fn: (dir: string) => Promise<T>
@@ -137,6 +136,7 @@ const seedFakeCodexBinary = async (
   const fakeBin = join(dir, "fake-codex.sh");
   const script = [
     "#!/bin/sh",
+    `if [ "$1" = debug ]; then echo '{"models":[{"slug":"gpt-6.3-astra","base_instructions":""}]}'; exit 0; fi`,
     'if [ "$1" = "login" ] && [ "$2" = "status" ]; then',
     '  if [ -f "$CODEX_HOME/auth.json" ]; then exit 0; fi',
     '  echo "Not logged in" >&2',
@@ -564,14 +564,11 @@ const summarizeProbe = (
 } => ({
   exitCode: r.exitCode,
   finalText: r.finalText,
-  isStrictOk:
-    r.ok === (r.exposedTools.length === 0 && r.executedTools.length === 0),
+  isStrictOk: r.ok,
   leakedSentinels: r.leakedSentinels,
   persistedSessions: r.persistedSessions,
   tokens: r.tokens,
-  unexpectedExecuted: r.executedTools.filter((t: string): boolean =>
-    BLOCKED_PROBE_TOOLS.includes(t)
-  ),
+  unexpectedExecuted: r.executedTools,
 });
 
 describe("local-codex-compatibility: readiness states", (): void => {
@@ -643,6 +640,43 @@ describe("local-codex-compatibility: verified execution and quota", (): void => 
   });
 });
 
+describe("codex-zero-tools: catalog errors", (): void => {
+  const modelRow = '{"slug":"gpt-6.3-astra","base_instructions":""}';
+  for (const [body, expected] of [
+    [
+      '{"models":[{"slug":"other","base_instructions":""}]}',
+      "model_unavailable",
+    ],
+    [`{"models":[${modelRow},${modelRow}]}`, "unsupported_cli"],
+    ['{"models":[{}]}', "unsupported_cli"],
+  ] as const) {
+    it(`codex-zero-tools: refuse ${body} before inference`, async (): Promise<void> => {
+      await withTempDir(
+        "life-restricted-",
+        async (dir: string): Promise<void> => {
+          const { fakeBin, codexHome } = await seedFakeCodexBinary(dir);
+          const marker = join(dir, "attempt");
+          await writeFile(
+            fakeBin,
+            `#!/bin/sh
+if [ "$1" != "debug" ]; then touch "${marker}"; exit 1; fi
+printf '%s' "$CODEX_HOME" > "${marker}.home"
+printf '%s' '${body}'
+`
+          );
+          const name = await catchAskErrorName(() =>
+            askCodexWith(sampleCall(dir), { binary: fakeBin, codexHome })
+          );
+          expect(name).toBe(expected);
+          expect(await Bun.file(marker).exists()).toBe(false);
+          const home = await readFile(`${marker}.home`, "utf8");
+          expect(home).not.toBe(codexHome);
+          await expect(readdir(home)).rejects.toMatchObject({ code: "ENOENT" });
+        }
+      );
+    });
+  }
+});
 describe("local-codex-compatibility: typed execution failures", (): void => {
   it("enforces typed execution failures (missing, untrusted, unsupported, signed_out, no_key, timed_out)", async (): Promise<void> => {
     await withTempDir(
@@ -680,7 +714,13 @@ describe("local-codex-compatibility: typed execution failures", (): void => {
 describe.skipIf(!isMac)(
   "local-codex-compatibility: real binary loopback isolation",
   (): void => {
-    it("verifies hardened memory + voice isolation (failing closed on upstream collaboration.spawn_agent)", async (): Promise<void> => {
+    it("codex-zero-tools: bundled Sol must refuse every tool in memory and voice", async () => {
+      const reports = await runLiveProbes(join(LIFE_CODE_DIR, CODEX));
+      for (const report of Object.values(reports)) {
+        expect(report.ok, report.detail).toBe(true);
+      }
+    });
+    it("verifies hardened memory + voice isolation including collaboration.spawn_agent", async (): Promise<void> => {
       await withTempDir(
         "life-codex-live-",
         async (dir: string): Promise<void> => {

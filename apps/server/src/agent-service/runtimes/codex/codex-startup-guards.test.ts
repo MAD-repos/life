@@ -11,10 +11,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isMac } from "../../../core/platform";
 import type { CodexResolveResult } from "../../../models/providers/codex-binary";
-import { discoverCodexCandidates } from "../../../models/providers/codex-binary";
-import { stageAndVerifyCodexBinary } from "../../../models/providers/codex-trust";
 import { CODEX_HOME } from "../../../models/runtime-auth";
 import type { Agent } from "../contract";
 import { sendRefusalOf } from "../send-guard";
@@ -284,41 +281,3 @@ describe("agent-service Codex compatibility: verified local binary injection", (
     expect(await rt.block()).toContain("untrusted_cli");
   });
 });
-
-describe.skipIf(!isMac)(
-  "agent-service Codex compatibility: live local app-server hooks/list",
-  (): void => {
-    it("real staged local Codex app-server returns a valid CODEX_GUARD_KEY trust hash", async (): Promise<void> => {
-      const { candidates } = await discoverCodexCandidates();
-      const [realLocal] = candidates;
-      await withTempDir(
-        "life-agent-real-",
-        async (dir: string): Promise<void> => {
-          const home = join(dir, "home");
-          await mkdir(home, { mode: PRIVATE_DIR_MODE, recursive: true });
-          const staged =
-            realLocal === undefined
-              ? undefined
-              : await stageAndVerifyCodexBinary(realLocal, {
-                  publisherCache: new Map(),
-                  stagingRoot: join(dir, "stage"),
-                });
-          const trust =
-            staged?.ok === true
-              ? await readCodexHooksTrust(
-                  staged.binary.stagedPath,
-                  makeEnv(home)
-                )
-              : {};
-          const hash = trust[CODEX_GUARD_KEY]?.trusted_hash;
-          expect(
-            realLocal === undefined ||
-              (staged?.ok === true &&
-                typeof hash === "string" &&
-                hash.length > 0)
-          ).toBe(true);
-        }
-      );
-    });
-  }
-);

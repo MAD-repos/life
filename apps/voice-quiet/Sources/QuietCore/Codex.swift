@@ -21,6 +21,8 @@ extension LLMRequest {
             "--skip-git-repo-check",
             "-s", "read-only", "-C", directory, "-m", model,
             "-c", "developer_instructions=\(Self.tomlString(system))",
+            "-c", "model_catalog_json=\(Self.tomlString(CodexCatalog.path(directory).path))",
+            "-c", "tools.experimental_request_user_input.enabled=false",
             "-c", "project_doc_max_bytes=0",
             "-c", "web_search=\"disabled\"",
             "-c", "skills.bundled.enabled=false",

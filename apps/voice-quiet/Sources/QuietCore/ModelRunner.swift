@@ -20,6 +20,7 @@ extension Helper {
         running.insert(request.id)
         model(
             request,
+            signedIn: { Summaries.codexSignedIn },
             codexMode: .bundledDefault,
             resolveCodex: { model, effort, mode in
                 Summaries.resolveCodexForCall(model: model, effort: effort, mode: mode)
@@ -53,6 +54,7 @@ extension Helper {
 
     private func resolveLaunch(
         for request: LLMRequest,
+        signedIn: () -> Bool,
         codexMode: Summaries.CodexCallMode,
         resolveCodex: (String, String?, Summaries.CodexCallMode) -> Summaries.CodexCallResolution
     ) -> Result<ResolvedLaunch, LaunchFailure> {
@@ -67,7 +69,7 @@ extension Helper {
         }
         switch resolveCodex(request.model, request.effort, codexMode) {
         case let .ready(path):
-            guard Summaries.codexSignedIn else {
+            guard signedIn() else {
                 return .failure(LaunchFailure(signedOut: true, why: "sign in: Life → Settings → Voice"))
             }
             return .success(ResolvedLaunch(binary: path, token: nil))
@@ -81,12 +83,13 @@ extension Helper {
     /// pipe can fill up. `done` runs on `queue`.
     func model(
         _ request: LLMRequest,
+        signedIn: () -> Bool,
         codexMode: Summaries.CodexCallMode,
         resolveCodex: (String, String?, Summaries.CodexCallMode) -> Summaries.CodexCallResolution,
         then done: @escaping @Sendable (LLMOutput) -> Void
     ) {
         let launch: ResolvedLaunch
-        switch resolveLaunch(for: request, codexMode: codexMode, resolveCodex: resolveCodex) {
+        switch resolveLaunch(for: request, signedIn: signedIn, codexMode: codexMode, resolveCodex: resolveCodex) {
         case let .success(resolved):
             launch = resolved
         case let .failure(failure):
@@ -134,6 +137,10 @@ extension Helper {
         do {
             try files.createDirectory(at: folder, withIntermediateDirectories: true)
             try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+            if request.engine == .codex {
+                try CodexCatalog.prepare(
+                    binary: binary, model: request.model, directory: folder, timeout: request.timeout)
+            }
             try Data(request.prompt.utf8).write(to: input)
             try Data(request.schema.utf8).write(to: schema)
             for file in [output, errors] { try Data().write(to: file) }
@@ -145,7 +152,9 @@ extension Helper {
             log("llm launch failed: \(error.localizedDescription)")
             do { try files.removeItem(at: folder) } catch CocoaError.fileNoSuchFile {
             } catch { log("llm cleanup failed: \(error.localizedDescription)") }
-            done(.unrun(id: request.id, signedOut: false, why: "\(request.engine.rawValue) did not start"))
+            let why: String =
+                (error as? CodexCatalog.Failure)?.localizedDescription ?? "\(request.engine.rawValue) did not start"
+            done(.unrun(id: request.id, signedOut: false, why: why))
             return
         }
         queue.asyncAfter(deadline: .now() + request.timeout) { [self] in

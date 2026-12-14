@@ -52,6 +52,8 @@ import Testing
     #expect(args.contains("model_reasoning_effort=\"medium\""))
     #expect(args.contains("--ignore-user-config") && args.contains("--ignore-rules") && args.contains("--ephemeral"))
     #expect(args.contains("web_search=\"disabled\""))
+    #expect(args.contains("tools.experimental_request_user_input.enabled=false"))
+    #expect(args.contains(#"model_catalog_json="/empty/restricted.json""#))
     #expect(args.contains("project_doc_max_bytes=0"))
     #expect(args.contains("skills.include_instructions=false"))
     #expect(args.contains("skip_host_skill_discovery") && args.contains("skills.bundled.enabled=false"))

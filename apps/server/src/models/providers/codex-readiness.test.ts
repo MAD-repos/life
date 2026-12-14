@@ -57,6 +57,7 @@ const writeLoginAwareFakeCodex = async (dir: string): Promise<string> => {
   const binPath = join(dir, "login-codex.sh");
   const script = [
     "#!/bin/sh",
+    `if [ "$1" = debug ]; then echo '{"models":[{"slug":"gpt-6.3-astra","base_instructions":""}]}'; exit 0; fi`,
     'if [ "$1" = "login" ] && [ "$2" = "status" ]; then',
     '  test -f "$CODEX_HOME/auth.json" && exit 0',
     '  echo "Not logged in" >&2',

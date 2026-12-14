@@ -135,6 +135,7 @@ internal struct CodexConsumerTests {
         let output: LLMOutput = await withCheckedContinuation { continuation in
             helper.model(
                 request,
+                signedIn: { true },
                 codexMode: .verifiedLocal(stagingRoot: root.path),
                 resolveCodex: { model, effort, mode in
                     Summaries.resolveCodexForCall(
@@ -153,5 +154,45 @@ internal struct CodexConsumerTests {
         } else {
             Issue.record("expected Helper.model to refuse launch on rejected isolation probe, got \(output)")
         }
+    }
+
+    @Test(
+        "codex-zero-tools: reject missing, duplicate or malformed voice models before inference",
+        arguments: [
+            #"{"models":[{"slug":"other","base_instructions":""}]}"#,
+            #"{"models":[{"slug":"selected","base_instructions":""},{"slug":"selected","base_instructions":""}]}"#,
+            #"{"models":[{"slug":"selected","base_instructions":false}]}"#,
+        ])
+    internal func rejectedVoiceCatalog(catalog: String) async throws {
+        let files: FileManager = .default
+        let root: URL = files.temporaryDirectory.appending(path: UUID().uuidString)
+        try files.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { do { try files.removeItem(at: root) } catch { Issue.record(error) } }
+        let binary: URL = root.appending(path: "fake")
+        let script: String = """
+            #!/bin/sh
+            if [ "$1" != debug ]; then touch "\(root.path)/attempt"; exit 1; fi
+            printf '%s' "$CODEX_HOME" > "\(root.path)/home"
+            echo '\(catalog)'
+            """
+        try Data(script.utf8).write(to: binary)
+        try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: binary.path)
+        let helper: Helper = .init(
+            server: "http://127.0.0.1:1", outboxFile: root.appending(path: "outbox"), secrets: Secrets()
+        ) { _ in /* silent test logger */ }
+        let message: String =
+            #"{"type":"llm","id":"test","engine":"codex","model":"selected","system":"sys","prompt":"hi","maxTokens":64,"timeoutMs":5000,"schema":{}}"#
+        let request: LLMRequest = try #require(LLMRequest(message: message))
+        let output: LLMOutput = await withCheckedContinuation { continuation in
+            helper.model(
+                request, signedIn: { true }, codexMode: .bundledDefault,
+                resolveCodex: { _, _, _ in .ready(binary.path) },
+                then: { continuation.resume(returning: $0) })
+        }
+        guard case let .unrun(_, signedOut, why) = output else { Issue.record("Unexpected inference"); return }
+        #expect(!signedOut && why.contains("Update Life"))
+        #expect(!files.fileExists(atPath: root.appending(path: "attempt").path))
+        let home: String = try .init(contentsOf: root.appending(path: "home"), encoding: .utf8)
+        #expect(!files.fileExists(atPath: home))
     }
 }
