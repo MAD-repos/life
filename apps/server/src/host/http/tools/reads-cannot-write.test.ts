@@ -4,15 +4,22 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { LOG_DIR } from "../../../core/log";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../../core/paths";
-// biome-ignore lint/performance/noNamespaceImport: spied on so readEngineCheck runs real code while stubbing only external CLI spawns.
+import { isMac } from "../../../core/platform";
+// biome-ignore lint/performance/noNamespaceImport: spied on so readEngineCheck and owner voiceStatus run real code while stubbing only external CLI spawns.
 import * as proc from "../../../core/proc";
 import { chatRefOf } from "../../../memory/refs/refs";
+import { VOICE_URL } from "../../../sources/voice-server/voice-server-call";
 import {
   ARGS,
   BEN,
   callTool,
   useMessagingToolsSetup,
 } from "../../../test-data/messaging-tools-test-harness";
+import {
+  VOICE_CHILDREN,
+  voicePathsHere,
+  voiceStatus,
+} from "../../processes/voice";
 import { buildServer, CONNECTOR_TOOLS } from "../mcp";
 import type { ConnectorTool } from "../mcp-tool";
 import { capabilitiesAtConnector } from "../mcp-tool";
@@ -145,13 +152,18 @@ const strayReadsOf = async (
   return found;
 };
 
-const stubExternalEngineProbes = (): {
-  counts: { auth: number; reachability: number };
+const stubExternalProbes = (): {
+  counts: {
+    auth: number;
+    launchctl: number;
+    reachability: number;
+    voiceHealth: number;
+  };
   restore: () => void;
 } => {
   const realExec = proc.exec;
   const realFetch = globalThis.fetch;
-  const counts = { auth: 0, reachability: 0 };
+  const counts = { auth: 0, launchctl: 0, reachability: 0, voiceHealth: 0 };
   const execSpy = spyOn(proc, "exec").mockImplementation((cmd, opts) => {
     if (cmd[1] === "auth" && cmd[2] === "status") {
       counts.auth += 1;
@@ -161,6 +173,17 @@ const stubExternalEngineProbes = (): {
         killed: null,
         stderr: "",
         stdout: JSON.stringify({ loggedIn: true }),
+        timedOut: false,
+      });
+    }
+    if (cmd[0] === "launchctl" && cmd[1] === "print") {
+      counts.launchctl += 1;
+      return Promise.resolve({
+        code: 1,
+        // biome-ignore lint/nursery/noNull: matches Bun.Subprocess.signalCode type in core/proc.ts
+        killed: null,
+        stderr: "",
+        stdout: "",
         timedOut: false,
       });
     }
@@ -176,6 +199,10 @@ const stubExternalEngineProbes = (): {
         counts.reachability += 1;
         return Promise.resolve(new Response(undefined, { status: 200 }));
       }
+      if (url === `${VOICE_URL}/health`) {
+        counts.voiceHealth += 1;
+        return Promise.resolve(Response.json({ ok: true }));
+      }
       return realFetch(input, init);
     },
     { preconnect: realFetch.preconnect }
@@ -190,18 +217,31 @@ const stubExternalEngineProbes = (): {
   };
 };
 
+const strayOfOwnerVoiceProbe = async (
+  dirs: readonly string[]
+): Promise<string[]> => {
+  const before = await stampOf(dirs);
+  await voiceStatus(voicePathsHere(), true);
+  return strayChangesOf(before, await stampOf(dirs), DERIVED);
+};
+
 describe("reads cannot write", () => {
   useMessagingToolsSetup();
 
   it(
     "reads-cannot-write: every registered read changes only its declared effects",
     async () => {
-      const { counts, restore } = stubExternalEngineProbes();
+      const { counts, restore } = stubExternalProbes();
+      const dirs = [OWNER_DATA_DIR, LIFE_STATE_DIR];
       try {
-        expect(
-          await strayReadsOf([OWNER_DATA_DIR, LIFE_STATE_DIR])
-        ).toStrictEqual({});
-        expect([counts.auth, counts.reachability]).toStrictEqual([1, 1]);
+        expect(await strayReadsOf(dirs)).toStrictEqual({});
+        expect(await strayOfOwnerVoiceProbe(dirs)).toStrictEqual([]);
+        expect(counts).toStrictEqual({
+          auth: 1,
+          launchctl: isMac ? VOICE_CHILDREN.length : 0,
+          reachability: 1,
+          voiceHealth: 1,
+        });
       } finally {
         restore();
       }
