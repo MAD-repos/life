@@ -228,7 +228,7 @@ extension Setup {
 
     /// Loads available models from the managed Codex installation.
     public func loadCodexModels(quietOnEmpty: Bool = false) async {
-        guard codexAction == nil else { return }
+        guard !isCodexBusy else { return }
         await runCodexAction(.loadingModels) { [weak self, host] in
             guard let self else { return }
             let answer: SetupHost.Ran = await host.run(["sign-in", "codex", "models"])
@@ -261,7 +261,7 @@ extension Setup {
 
     /// Selects a supported Codex model via the CLI; preserves the prior pick on failure.
     public func selectCodexModel(_ model: String) async {
-        guard codexAction == nil, !model.trimmed.isEmpty else { return }
+        guard !isCodexBusy, !model.trimmed.isEmpty else { return }
         let picked: String = model.trimmed
         await runCodexAction(.selectingModel(picked)) { [weak self, host] in
             guard let self else { return }
@@ -287,7 +287,7 @@ extension Setup {
 
     /// Updates the managed Codex installation and refreshes available models on success.
     public func updateCodex() async {
-        guard codexAction == nil else { return }
+        guard !isCodexBusy else { return }
         var succeeded: Bool = false
         await runCodexAction(.updating) { [weak self, host] in
             guard let self else { return }
@@ -318,7 +318,7 @@ extension Setup {
 
     /// Removes managed Codex binaries while preserving login and pending work.
     public func removeCodex() async {
-        guard codexAction == nil else { return }
+        guard !isCodexBusy else { return }
         await runCodexAction(.removing) { [weak self, host] in
             guard let self else { return }
             let code: Int32 = await host.stream(["sign-in", "codex", "remove"]) { _ in () }
