@@ -83,7 +83,6 @@ const CAPS: Record<string, number> = {
   "apps/server/src/sources/imessage/imessage-app.test.ts": 1,
   "apps/server/src/sources/imessage/imessage.test.ts": 1,
   "apps/server/src/sources/matrix/matrix-login.test.ts": 1,
-  "apps/server/src/sources/matrix/matrix-remembered-sign-in.test.ts": 1,
   "apps/server/src/sources/matrix/matrix-send.test.ts": 2,
   "apps/server/src/sources/tests/memory-reads-unchanged.test.ts": 4,
   "apps/server/src/sources/voice-server/voice-server-speakers.test.ts": 1,

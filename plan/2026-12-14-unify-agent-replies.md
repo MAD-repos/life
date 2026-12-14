@@ -98,6 +98,14 @@ The owner requested a fix for a saved Gmail draft withdrawing an approval. Treat
 
 Synthetic verification passed across 50 tests. The request version stayed unchanged through a save and edit, then a confirmed send withdrew the request at the sent time. A mailbox-only draft, All Mail without Sent, a conflicting draft label and Outbox did not count. No live mail, archive or request was touched.
 
+## Check repair on 14 December
+
+The push gate flagged two existing LINE login tests that failed together under load and passed twice in isolation. Rehome all three cases with a simulated HTTP response and separate state for each test. Preserve the retry regression and remove the old socket allowance. No change to production sign-in.
+
+## Per-stage receipt format
+
+Main adopted per-stage checksums in #3181 while this branch was pushing. Applied the same digest-only conversion to the 22 live receipts. Verified that the runner patch was identical to the one on main and that the prompts, fixtures, consumers and recorded calls matched the tested branch byte for byte. Validated all 44 outcomes against the new receipt checks. No additional model calls.
+
 ## Next action
 
 The shared request and rollback paths now pass the server tests. A correction in a linked conversation also drops the draft from a warm chat page and list. Seventy-seven focused Swift tests and a Debug build passed. After the handoff, an isolated Debug app with a synthetic connector showed the same dinner reply and actions on Home and in Messaging in both themes. Skip from Messaging in light mode and Home in dark mode each produced one Skip answer and no send. The other view reflected each change after refresh. Edit and cancel restored the proposal. The first replay used an unrelated sent response after Skip. Repeating with the matching skipped request showed Done. The simulator was restored to light mode and released. This was a simulated connection. There was no live push or real account send.
