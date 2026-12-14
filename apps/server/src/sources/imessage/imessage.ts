@@ -207,6 +207,43 @@ const imessageSelectOf = (columns: ReadonlySet<string>): string =>
              from message_attachment_join j join attachment a on a.ROWID = j.attachment_id
             where j.message_id = m.ROWID and not a.hide_attachment) as files`;
 
+const ZERO_NS = 0n;
+
+const readScopedImessageRows = (
+  db: Database,
+  select: string,
+  bounds: { beforeNs: bigint | null; chat: string; sinceNs: bigint }
+): Row[] => {
+  const from = `${select}
+       from chat c
+       cross join chat_message_join cmj on cmj.chat_id = c.ROWID
+       cross join message m on m.ROWID = cmj.message_id
+       left join handle h on h.ROWID = m.handle_id`;
+  const msgUpper = bounds.beforeNs === null ? "" : " and m.date < ?3";
+  const joinUpper =
+    bounds.beforeNs === null ? "" : " and cmj.message_date < ?3";
+  const dated = `${from}
+      where c.chat_identifier = ?1 and cmj.message_date >= ?2${joinUpper} and m.date >= ?2${msgUpper} and m.item_type = 0`;
+  const missingJoin = (predicate: string): string => `${from}
+      where c.chat_identifier = ?1 and ${predicate} and m.date >= ?2${msgUpper} and m.item_type = 0`;
+  const branches = [dated, missingJoin("cmj.message_date is null")];
+  if (
+    bounds.sinceNs > ZERO_NS ||
+    (bounds.beforeNs !== null && bounds.beforeNs <= ZERO_NS)
+  ) {
+    branches.push(missingJoin("cmj.message_date = 0"));
+  }
+  const params: [string, bigint] | [string, bigint, bigint] =
+    bounds.beforeNs === null
+      ? [bounds.chat, bounds.sinceNs]
+      : [bounds.chat, bounds.sinceNs, bounds.beforeNs];
+  return db
+    .query<Row, [string, bigint] | [string, bigint, bigint]>(
+      `select * from (${branches.join(" union all ")}) order by cast(date as integer)`
+    )
+    .all(...params);
+};
+
 const readImessageRows = (
   db: Database,
   columns: ReadonlySet<string>,
@@ -229,23 +266,11 @@ const readImessageRows = (
       )
       .all(sinceNs, beforeNs, beforeNs);
   }
-  const upper =
-    beforeNs === null ? "" : " and cmj.message_date < ?3 and m.date < ?3";
-  const params: [string, bigint] | [string, bigint, bigint] =
-    beforeNs === null
-      ? [bounds.chat, sinceNs]
-      : [bounds.chat, sinceNs, beforeNs];
-  return db
-    .query<Row, [string, bigint] | [string, bigint, bigint]>(
-      `${select}
-         from chat c
-         cross join chat_message_join cmj on cmj.chat_id = c.ROWID
-         cross join message m on m.ROWID = cmj.message_id
-         left join handle h on h.ROWID = m.handle_id
-        where c.chat_identifier = ?1 and cmj.message_date >= ?2 and m.date >= ?2${upper} and m.item_type = 0
-        order by m.date`
-    )
-    .all(...params);
+  return readScopedImessageRows(db, select, {
+    beforeNs,
+    chat: bounds.chat,
+    sinceNs,
+  });
 };
 
 /** `names`: his Contacts, which name a 1:1 chat that has no name of its own (Messages keeps only the number). */
@@ -284,7 +309,10 @@ export function readImessage(
         return {};
       }
       const key = tapbackKeyOf(r.type, r.emoji);
-      const onGuid = r.onGuid ? tapbackTargetOf(r.onGuid) : undefined;
+      const onGuid =
+        r.onGuid !== null && r.onGuid.length > 0
+          ? tapbackTargetOf(r.onGuid)
+          : undefined;
       const target = onGuid ? parent.get(onGuid) : undefined;
       return {
         isReaction: true,

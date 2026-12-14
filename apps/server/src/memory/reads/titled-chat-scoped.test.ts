@@ -6,11 +6,14 @@ import { dirname, join } from "node:path";
 import type { SourceEvent } from "../../records/source";
 import { openBridged, openWhatsapp } from "../../sources/archive/archive-store";
 import { bridgedMessaging } from "../../sources/bridges/bridged-chats";
+import { readImessage } from "../../sources/imessage/imessage";
+import { imessageMessaging } from "../../sources/imessage/imessage-chats";
 import type { Descriptor } from "../../sources/shared/contract";
 import { networkNamed } from "../../sources/shared/networks";
 import { whatsappMessaging } from "../../sources/whatsapp/whatsapp-chats";
 import { fakeMessaging, TAKES_ALL } from "../../test-data/messaging-fake";
 import { explainedOf } from "../../test-data/query-plan-fixture";
+import { imessageFixture } from "../../test-data/store-fixtures";
 import {
   readStyleWants,
   STYLE_WANTS,
@@ -535,7 +538,11 @@ const runLazyTitleProbe = async (
   let rowsChecked = 0;
   const messaging: NonNullable<Descriptor["messaging"]> = {
     ...base,
-    titleBefore: (chat, before, isHidden): string | undefined =>
+    titleBefore: (
+      chat: string,
+      before: Date,
+      isHidden: (id: string) => boolean
+    ): string | undefined =>
       base.titleBefore?.(chat, before, (id: string): boolean => {
         rowsChecked += 1;
         return isHidden(id);
@@ -567,6 +574,47 @@ describe("titled chat lazy historical titleBefore (babysit-2026-12-09-titled-cha
       expect(plans.every((l) => !l.includes("TEMP B-TREE"))).toBe(true);
     } finally {
       await rm(dir, { force: true, recursive: true });
+    }
+  });
+});
+
+const readImessageJoinDateParity = (
+  path: string
+): {
+  nullJoin: SourceEvent[];
+  unrestricted: SourceEvent[];
+  zero: SourceEvent[];
+  zeroFromEpoch: SourceEvent[];
+} => {
+  const since = new Date("2026-12-10T11:00:00.000Z");
+  const before = new Date("2026-12-10T12:05:00.000Z");
+  const im = imessageMessaging({ path });
+  const unrestricted = readImessage(since, before, { names: new Map(), path });
+  const nullJoin = im.readEvents?.("+33611111111", since, before) ?? [];
+  const db = new Database(path);
+  db.run("update chat_message_join set message_date = 0");
+  db.close();
+  return {
+    nullJoin,
+    unrestricted,
+    zero: im.readEvents?.("+33611111111", since, before) ?? [],
+    zeroFromEpoch: im.readEvents?.("+33611111111", new Date(0), before) ?? [],
+  };
+};
+
+describe("scoped iMessage parity with null and zero join timestamps (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("matches unrestricted readImessage when chat_message_join.message_date is null or zero", async () => {
+    setSystemTime(new Date(NOW_ISO));
+    const path = imessageFixture("salut");
+    try {
+      const res = readImessageJoinDateParity(path);
+      expect(res.unrestricted.map((e) => e.id)).toStrictEqual(["imessage:g1"]);
+      expect(res.nullJoin).toStrictEqual(res.unrestricted);
+      expect(res.zero).toStrictEqual(res.unrestricted);
+      expect(res.zeroFromEpoch).toStrictEqual(res.unrestricted);
+    } finally {
+      setSystemTime();
+      await rm(dirname(path), { force: true, recursive: true });
     }
   });
 });
