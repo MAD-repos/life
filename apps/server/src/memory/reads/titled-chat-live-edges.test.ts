@@ -234,7 +234,7 @@ describe("titled chat two-page unindexed iMessage pagination (babysit-2026-12-09
         (await readChatsPage({ who: "Harbor iMsg" }, sources, [liveDesc])) ??
         "";
       const match = CURSOR_RE.exec(firstPage)?.groups;
-      expect(match?.chat).toBe("imsg-big");
+      expect(match?.chat).toBe("imessage:imsg-big");
       expect(match?.cursor).toBeDefined();
       const secondPage =
         (await readChatsPage(
@@ -592,7 +592,7 @@ describe("titled chat renamed bridge pagination (babysit-2026-12-09-titled-chat-
       const firstPage =
         (await readChatsPage({ who: "New Bridge" }, sources, [liveDesc])) ?? "";
       const match = CURSOR_RE.exec(firstPage)?.groups;
-      expect(match?.chat).toBe("!msgr-rn-page");
+      expect(match?.chat).toBe("messenger:!msgr-rn-page");
       expect(match?.cursor).toBeDefined();
       const secondPage =
         (await readChatsPage(

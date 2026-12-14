@@ -1,5 +1,6 @@
 import { clock, DAY, daysBefore } from "../../core/clock";
 import { isNextPageKnown } from "../../core/lists";
+import { SOURCE_NAMES } from "../../core/source-name";
 import type { SourceEvent } from "../../records/source";
 import { chatGroups, eventKey } from "../../records/source";
 import type { Descriptor } from "../../sources/shared/contract";
@@ -22,7 +23,7 @@ import {
 import type { DayRange, InstantRange } from "../time/zone-time";
 import { inRanges } from "../time/zone-time";
 import type { SourceReader, Tables } from "../units/sources";
-import { enabledSources } from "../units/sources";
+import { chatKeyNormalizerOf, enabledSources } from "../units/sources";
 import { isLifeOutput, UNKNOWN } from "../units/units";
 
 // Reading chat messages from their sources for `read_chat_history` (`readChatsPage`, words.ts): a range of days, or one person's.
@@ -41,22 +42,29 @@ export const between = (events: SourceEvent[], start: Date, end: Date) =>
     )
     .sort((a, b) => a.at.localeCompare(b.at));
 
-/** Canonical chat-key normalizer built once per call from each source's `readChatKeyOf`, resilient to unreadable stores. */
-export const chatKeyNormalizerOf = (
-  liveSources: readonly Descriptor[]
-): ((source: string, key: string) => string) => {
-  const bySource = new Map<string, (key: string) => string>();
-  for (const s of liveSources) {
-    if (s.messaging !== undefined) {
-      try {
-        bySource.set(s.name, s.messaging.readChatKeyOf());
-      } catch {
-        // Store unavailable: leave keys as-is.
-      }
-    }
+const KNOWN_SOURCE_NAMES = new Set<string>(SOURCE_NAMES);
+
+/** Splits an optional `<source>:<chat>` continuation target into its bare chat key and single-source reader map. */
+export const scopedChatTargetOf = (
+  chat: string | undefined,
+  sources: Partial<Tables["CHATS"]>
+): { chat: string | undefined; sources: Partial<Tables["CHATS"]> } => {
+  if (chat === undefined) {
+    return { chat, sources };
   }
-  return (source: string, key: string): string =>
-    bySource.get(source)?.(key) ?? key;
+  const colon = chat.indexOf(":");
+  if (colon <= 0) {
+    return { chat, sources };
+  }
+  const source = chat.slice(0, colon);
+  if (!KNOWN_SOURCE_NAMES.has(source)) {
+    return { chat, sources };
+  }
+  const reader = sources[source];
+  return {
+    chat: chat.slice(colon + 1),
+    sources: reader === undefined ? {} : { [source]: reader },
+  };
 };
 
 /** Source-backed chat reads: the explicit end is exclusive, including backward pagination. */
@@ -88,6 +96,31 @@ export function readChatHistory(
   return { end, events: between(events, start, end), failed, start };
 }
 
+const readTitledFallback = (
+  o: { chat?: string; who?: string },
+  known: string | undefined,
+  first: ReturnType<typeof readChatHistory>,
+  ctx: {
+    activeSources: Partial<Tables["CHATS"]>;
+    isHistoricalBefore: boolean;
+    limit: Date;
+    liveSources: readonly Descriptor[];
+  }
+): { discoveryFailed: Set<string>; titled: TitledChat[] } => {
+  const discoveryFailed = new Set<string>();
+  const titled =
+    o.who && !known && first.events.length === 0
+      ? readChatsTitled(o.who, Object.keys(ctx.activeSources), o.chat, {
+          before: ctx.limit,
+          failed: discoveryFailed,
+          isHistoricalBefore: ctx.isHistoricalBefore,
+          liveSources: ctx.liveSources,
+          sources: ctx.activeSources,
+        })
+      : [];
+  return { discoveryFailed, titled };
+};
+
 /**
  * What `readChatsPage` reads: `who`'s units (all history), or the days of `chat` and the like; a `who` no one is known by whose
  * units hold nothing falls back to the chats its words title, read across all indexed history (plus today's fresh window).
@@ -103,6 +136,7 @@ export function readWhoChats(
   people: People,
   liveSources: readonly Descriptor[] = enabledSources()
 ) {
+  const { chat, sources: activeSources } = scopedChatTargetOf(o.chat, sources);
   const now = clock();
   const isHistoricalBefore = before !== undefined && before < now.toISOString();
   const limit = isHistoricalBefore ? new Date(before) : now;
@@ -117,45 +151,40 @@ export function readWhoChats(
     ok: (e: SourceEvent) => boolean
   ) => ({ ...r, events: r.events.filter(ok) });
   const isChosen = (e: SourceEvent) =>
-    !o.chat || keyOf(e.source, e.chat) === keyOf(e.source, o.chat);
+    !chat || keyOf(e.source, e.chat) === keyOf(e.source, chat);
   const first = keep(
     o.who
-      ? personChats(ref, range, ranges, sources, people, o.chat)
+      ? personChats(ref, range, ranges, activeSources, people, chat)
       : keep(
-          readChatHistory(range, sources, before ? undefined : 7, o.chat),
+          readChatHistory(range, activeSources, before ? undefined : 7, chat),
           (e) => inRanges(e.at, ranges)
         ),
     isChosen
   );
-  const discoveryFailed = new Set<string>();
-  const titled =
-    o.who && !known && first.events.length === 0
-      ? readChatsTitled(o.who, Object.keys(sources), o.chat, {
-          before: limit,
-          failed: discoveryFailed,
-          isHistoricalBefore,
-          liveSources,
-          sources,
-        })
-      : [];
-  if (titled.length === 0) {
-    return {
-      ...first,
-      failed: [...new Set([...first.failed, ...discoveryFailed])],
-      isHistoricalBefore,
-      person: !!o.who,
-      titled,
-    };
-  }
-  const found = keep(
-    titledChats(titled, { keyOf, liveSources, range, ranges, sources }),
-    isChosen
+  const { discoveryFailed, titled } = readTitledFallback(
+    { chat, who: o.who },
+    known,
+    first,
+    { activeSources, isHistoricalBefore, limit, liveSources }
   );
+  const picked =
+    titled.length === 0
+      ? first
+      : keep(
+          titledChats(titled, {
+            keyOf,
+            liveSources,
+            range,
+            ranges,
+            sources: activeSources,
+          }),
+          isChosen
+        );
   return {
-    ...found,
-    failed: [...new Set([...found.failed, ...discoveryFailed])],
+    ...picked,
+    failed: [...new Set([...picked.failed, ...discoveryFailed])],
     isHistoricalBefore,
-    person: false,
+    person: titled.length === 0 && !!o.who,
     titled,
   };
 }

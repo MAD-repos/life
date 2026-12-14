@@ -167,6 +167,24 @@ export const otherMailReadersOf = (
 export const isStoredOnly = (s: Descriptor) =>
   s.kind !== "voice" && !hasReader(s);
 
+/** Canonical chat-key normalizer built once per call from each source's `readChatKeyOf`, resilient to unreadable stores. */
+export const chatKeyNormalizerOf = (
+  liveSources: readonly Descriptor[]
+): ((source: string, key: string) => string) => {
+  const bySource = new Map<string, (key: string) => string>();
+  for (const s of liveSources) {
+    if (s.messaging !== undefined) {
+      try {
+        bySource.set(s.name, s.messaging.readChatKeyOf());
+      } catch {
+        // Store unavailable: leave keys as-is.
+      }
+    }
+  }
+  return (source: string, key: string): string =>
+    bySource.get(source)?.(key) ?? key;
+};
+
 /** One source's window reader, plus an optional chat-scoped reader when `messaging.readEvents` is available. */
 export type SourceReader = ((since: Date, before?: Date) => SourceEvent[]) & {
   readChat?: (chat: string, since: Date, before?: Date) => SourceEvent[];

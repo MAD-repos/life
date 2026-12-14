@@ -41,6 +41,7 @@ import {
 } from "../units/recording-cut";
 import type { Tables } from "../units/sources";
 import {
+  chatKeyNormalizerOf,
   enabledSources,
   isDirect,
   kindOf,
@@ -55,10 +56,10 @@ import { transcripts, turnsOnUnitDay, voiceLines } from "../units/unit-words";
 import { clip, UNKNOWN } from "../units/units";
 import { voiceNames } from "../units/voice-units";
 import {
-  chatKeyNormalizerOf,
   PAGE,
   readChatHistory,
   readWhoChats,
+  scopedChatTargetOf,
 } from "./chat-events";
 import { findTurn, findUnit } from "./find-refs";
 import type { Candidate } from "./open-items";
@@ -404,7 +405,7 @@ const nextPageLinesOf = (
   if (titled.length === 0) {
     return [`(earlier not shown: the same call with \`before\` ${next})`];
   }
-  const byChat = titled.map((t) => `\`chat\` ${t.key}`).join(", ");
+  const byChat = titled.map((t) => `\`chat\` ${t.source}:${t.key}`).join(", ");
   if (titled.length === 1) {
     return [`(earlier not shown: read ${byChat} with \`before\` ${next})`];
   }
@@ -436,6 +437,51 @@ export const readTitledChatLines = (
  * units in the index (`readPersonUnits`), all history without `from`; a `--who` no one is known by that titles chats (`readChatsTitled`) reads those chats across all indexed history and lists each matched chat with its sendability. `before` (exclusive) pages back: each answer
  * names the next one.
  */
+const chatPageSpanLinesOf = (o: {
+  end: Date;
+  from?: string;
+  isFullHistory: boolean;
+  start: Date;
+}): string[] => {
+  const fromLabel = o.isFullHistory
+    ? (o.from ?? "From the first")
+    : localDate(o.start.toISOString());
+  const head = `${fromLabel} to ${localDate(o.end.toISOString())} (the latest ${PAGE} messages)`;
+  if (o.from !== undefined || o.isFullHistory) {
+    return [head];
+  }
+  return [
+    head,
+    `(no \`from\`: ${Math.round((o.end.getTime() - o.start.getTime()) / DAY)} days; give \`from\` to read further back)`,
+  ];
+};
+
+const readPageSlice = (
+  res: ReturnType<typeof readWhoChats>,
+  liveSources: readonly Descriptor[],
+  before: string | undefined
+): { next: string | undefined; page: SourceEvent[] } => {
+  const { next, taken } = newestDays(
+    res.events.toReversed(),
+    (e) => e.at,
+    PAGE,
+    before
+  );
+  const historicalBefore =
+    res.isHistoricalBefore && before !== undefined
+      ? new Date(before)
+      : undefined;
+  return {
+    next,
+    page: readHistoricalPageEvents(
+      taken.toReversed(),
+      res.titled,
+      liveSources,
+      historicalBefore
+    ),
+  };
+};
+
 export async function readChatsPage(
   o: {
     before?: string;
@@ -450,53 +496,43 @@ export async function readChatsPage(
   if (!(o.who || o.chat)) {
     return null;
   }
+  const target = scopedChatTargetOf(o.chat, sources);
+  const query = { ...o, chat: target.chat };
   const people = await readPeople();
   const before = o.before ? new Date(o.before).toISOString() : undefined;
   const known = o.who ? meant(o.who, people).known : undefined;
   const ref = known ? `person:${known}` : `${UNKNOWN}${o.who}`;
-  const {
-    end,
-    events: shown,
-    failed,
-    isHistoricalBefore,
-    person,
-    start,
-    titled,
-  } = readWhoChats(o, known, ref, o, before, sources, people, liveSources);
-  if (person && !known && shown.length === 0) {
+  const res = readWhoChats(
+    query,
+    known,
+    ref,
+    query,
+    before,
+    target.sources,
+    people,
+    liveSources
+  );
+  if (res.person && !known && res.events.length === 0) {
     return asData([
-      ...unread(failed),
+      ...unread(res.failed),
       `(${nameRefusalOf(o.who as string, people)})`,
     ]);
   }
-  // Newest first by instant, the edge instant kept whole: `before` names where the next page starts.
-  const { next, taken } = newestDays(
-    shown.toReversed(),
-    (e) => e.at,
-    PAGE,
-    before
-  );
-  const page = taken.toReversed();
-  const historicalBefore =
-    isHistoricalBefore && before !== undefined ? new Date(before) : undefined;
+  const { next, page } = readPageSlice(res, liveSources, before);
   return asData([
-    `${person || titled.length > 0 ? (o.from ?? "From the first") : localDate(start.toISOString())} to ${localDate(end.toISOString())} (the latest ${PAGE} messages)`,
-    ...(o.from || person || titled.length > 0
-      ? []
-      : [
-          `(no \`from\`: ${Math.round((end.getTime() - start.getTime()) / DAY)} days; give \`from\` to read further back)`,
-        ]),
-    ...unread(failed),
-    // Drafting starts here: the person's or the chat's communication style (`styleDigest`), what a draft there takes.
-    ...(await readChatsStyleLines(o, known && ref, people, sentDraftsNow)),
-    ...(titled.length > 0
-      ? readTitledChatLines(titled, liveSources)
-      : chatTakesLinesOf(o.chat)),
-    ...nextPageLinesOf(next, titled),
-    ...chatLinesOf(
-      readHistoricalPageEvents(page, titled, liveSources, historicalBefore),
-      people
-    ),
+    ...chatPageSpanLinesOf({
+      end: res.end,
+      from: o.from,
+      isFullHistory: res.person || res.titled.length > 0,
+      start: res.start,
+    }),
+    ...unread(res.failed),
+    ...(await readChatsStyleLines(query, known && ref, people, sentDraftsNow)),
+    ...(res.titled.length > 0
+      ? readTitledChatLines(res.titled, liveSources)
+      : chatTakesLinesOf(target.chat)),
+    ...nextPageLinesOf(next, res.titled),
+    ...chatLinesOf(page, people),
   ]);
 }
 

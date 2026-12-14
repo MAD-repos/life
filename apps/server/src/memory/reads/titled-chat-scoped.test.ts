@@ -1,8 +1,8 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, it, setSystemTime } from "bun:test";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { SourceEvent } from "../../records/source";
 import { openBridged, openWhatsapp } from "../../sources/archive/archive-store";
 import { bridgedMessaging } from "../../sources/bridges/bridged-chats";
@@ -11,8 +11,10 @@ import { networkNamed } from "../../sources/shared/networks";
 import { whatsappMessaging } from "../../sources/whatsapp/whatsapp-chats";
 import { TAKES_ALL } from "../../test-data/messaging-fake";
 import { explainedOf } from "../../test-data/query-plan-fixture";
+import { readPeople } from "../people/read-people";
 import { reindex } from "../search/index-writer";
 import { CORRECTIONS, INDEX, UNITS } from "../store/memory-paths";
+import { messageUnits } from "../units/build-units";
 import { tablesOf } from "../units/sources";
 import { PAGE } from "./chat-events";
 import { readChatsPage } from "./words";
@@ -25,6 +27,7 @@ const NOISE_OLD_ID = 999;
 const NOISE_NEW_ID = 1000;
 const MAX_LAZY_ROWS = 5;
 const CURSOR_RE = /`chat` (?<chat>[^\s]+) with `before` (?<cursor>[^\s)]+)/u;
+const MATCHED_CHAT_RE = /\(matched chat:/gu;
 
 const scopedDesc = (
   name: "messenger" | "whatsapp",
@@ -194,6 +197,24 @@ const insertBulkArchive = (dir: string): void => {
   db.close();
 };
 
+const indexUnitEvents = async (events: SourceEvent[]): Promise<void> => {
+  const units = messageUnits(events, (await readPeople()).resolve).map(
+    (b) => b.unit
+  );
+  await mkdir(UNITS, { recursive: true });
+  await mkdir(dirname(INDEX), { recursive: true });
+  const grouped = Map.groupBy(units, (u) => u.date);
+  await Promise.all(
+    [...grouped].map(([day, list]) =>
+      writeFile(
+        join(UNITS, `${day}.jsonl`),
+        list.map((u) => `${JSON.stringify(u)}\n`).join("")
+      )
+    )
+  );
+  await reindex();
+};
+
 describe("titled chat WhatsApp alias normalization (babysit-2026-12-09-titled-chat-live-discovery)", () => {
   it("keeps @lid archived messages when discovery returns the canonical phone JID and preserves original ids", async () => {
     const dir = await mkdtemp(join(tmpdir(), "life-wa-alias-"));
@@ -222,8 +243,42 @@ describe("titled chat WhatsApp alias normalization (babysit-2026-12-09-titled-ch
   });
 });
 
+describe("titled chat WhatsApp alias rename dedupe (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("deduplicates an indexed @lid unit against its canonical live phone JID and never restores a stale renamed title", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "life-wa-alias-rename-"));
+    try {
+      const { desc, sources } = await makeWhatsappAliasFixture(dir);
+      await withCleanStore(async () => {
+        await indexUnitEvents([
+          {
+            at: "2026-05-14T08:30:00.000Z",
+            chat: "99001@lid",
+            chatName: "Old Alias Harbor",
+            fromMe: false,
+            id: "whatsapp:99001@lid/w-lid-1",
+            sender: "+33600000001",
+            source: "whatsapp",
+            text: "Message stored under lid",
+          },
+        ]);
+        const current =
+          (await readChatsPage({ who: "Alias Harbor" }, sources, [desc])) ?? "";
+        expect(current.match(MATCHED_CHAT_RE)?.length).toBe(1);
+        expect(current).toContain("[id whatsapp:99001@lid/w-lid-1]");
+        const stale =
+          (await readChatsPage({ who: "Old Alias Harbor" }, sources, [desc])) ??
+          "";
+        expect(stale).not.toContain("matched chat:");
+        expect(stale).not.toContain("99001@lid");
+      });
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+});
+
 describe("titled chat continuation avoids source-wide 1970 reads (babysit-2026-12-09-titled-chat-live-discovery)", () => {
-  it("follows the suggested chat + before cursor using chat-scoped reads without touching unrelated chats", async () => {
+  it("follows the suggested source-scoped chat + before cursor without calling unrelated Phone or source-wide reads", async () => {
     const dir = await mkdtemp(join(tmpdir(), "life-cont-scoped-"));
     try {
       insertContinuationArchive(dir);
@@ -232,13 +287,18 @@ describe("titled chat continuation avoids source-wide 1970 reads (babysit-2026-1
         synapse: join(dir, "missing-synapse.db"),
       });
       const desc = scopedDesc("messenger", ["!msgr-cont"], messaging);
-      const sources = tablesOf([desc]).CHATS;
+      const sources = {
+        ...tablesOf([desc]).CHATS,
+        phone: (): SourceEvent[] => {
+          throw new Error("unrelated phone read must not run");
+        },
+      };
       await withCleanStore(async () => {
         const first =
           (await readChatsPage({ who: "Continue Harbor" }, sources, [desc])) ??
           "";
         const match = CURSOR_RE.exec(first)?.groups;
-        expect(match?.chat).toBe("!msgr-cont");
+        expect(match?.chat).toBe("messenger:!msgr-cont");
         const second =
           (await readChatsPage(
             { before: match?.cursor, chat: match?.chat },

@@ -18,7 +18,13 @@ import { readIndex } from "../store/read-index";
 import { localDate } from "../time/zone-store";
 import { readUnitDays } from "../units/read-units";
 import type { Tables } from "../units/sources";
-import { isDirect, kindOf, SOURCES, sourceOf } from "../units/sources";
+import {
+  chatKeyNormalizerOf,
+  isDirect,
+  kindOf,
+  SOURCES,
+  sourceOf,
+} from "../units/sources";
 import type { Resolve } from "../units/units";
 import { lifeChat, oneToOnePersonOf, UNKNOWN } from "../units/units";
 import type { People } from "./read-people";
@@ -341,23 +347,45 @@ const readLiveVisibleLast = (
   }
 };
 
+type KeyOf = (source: string, key: string) => string;
+
+interface LiveSourceReadCtx {
+  deletions: Deletions;
+  failed?: Set<string>;
+  keyOf: KeyOf;
+  read: (from: Date, to?: Date) => SourceEvent[];
+}
+
+interface LiveDiscoveryContext {
+  before?: Date;
+  chat?: string;
+  deletions: Deletions;
+  failed?: Set<string>;
+  indexedTitles: ReadonlyMap<string, string>;
+  isHistoricalBefore?: boolean;
+  keyOf: KeyOf;
+  sources?: Partial<Tables["CHATS"]>;
+}
+
 const readSourceTitleIn = (
   source: SourceName,
   chat: string,
   span: { fromAt: string; toAt: string },
-  o: {
-    deletions: Deletions;
-    failed?: Set<string>;
-    read: (from: Date, to?: Date) => SourceEvent[];
-  }
+  o: LiveSourceReadCtx
 ): string | undefined => {
+  const target = o.keyOf(source, chat);
   try {
     return deletedEventsOf(
       source,
       o.read(new Date(span.fromAt), new Date(Date.parse(span.toAt) + 1)),
       o.deletions
     )
-      .filter((e) => e.source === source && e.chat === chat && e.chatName)
+      .filter(
+        (e) =>
+          e.source === source &&
+          o.keyOf(source, e.chat) === target &&
+          e.chatName
+      )
       .at(-1)?.chatName;
   } catch {
     o.failed?.add(source);
@@ -369,35 +397,26 @@ const readBatchSourceTitle = (
   s: Descriptor,
   chat: string,
   batch: ChatMessage[],
-  o: {
-    deletions: Deletions;
-    failed?: Set<string>;
-    read: (from: Date, to?: Date) => SourceEvent[];
-  }
+  o: LiveSourceReadCtx
 ): string | undefined => {
   const shown = chatMessagesShownOf(s.name, batch, o.deletions);
   const [newest] = shown;
   const oldest = shown.at(-1);
-  if (newest === undefined || oldest === undefined) {
-    return undefined;
-  }
-  return readSourceTitleIn(
-    s.name,
-    chat,
-    { fromAt: oldest.at, toAt: newest.at },
-    o
-  );
+  return newest === undefined || oldest === undefined
+    ? undefined
+    : readSourceTitleIn(
+        s.name,
+        chat,
+        { fromAt: oldest.at, toAt: newest.at },
+        o
+      );
 };
 
 const readWalkedSourceTitle = (
   s: Descriptor,
   chat: string,
   startAt: { at: string; id: string },
-  o: {
-    deletions: Deletions;
-    failed?: Set<string>;
-    read: (from: Date, to?: Date) => SourceEvent[];
-  }
+  o: LiveSourceReadCtx
 ): string | undefined => {
   let cursor: { at: string; id: string } | undefined = startAt;
   while (cursor !== undefined) {
@@ -416,11 +435,7 @@ const readSourceLiveTitle = (
   s: Descriptor,
   chat: string,
   visible: ChatMessage,
-  o: {
-    deletions: Deletions;
-    failed?: Set<string>;
-    read: (from: Date, to?: Date) => SourceEvent[];
-  }
+  o: LiveSourceReadCtx
 ): string | undefined => {
   try {
     return (
@@ -457,12 +472,7 @@ const readFallbackLiveTitle = (
   s: Descriptor,
   c: { chat: string; name: string | null },
   visible: ChatMessage,
-  o: {
-    deletions: Deletions;
-    failed?: Set<string>;
-    indexedTitles: ReadonlyMap<string, string>;
-    sources?: Partial<Tables["CHATS"]>;
-  }
+  o: LiveDiscoveryContext
 ): string => {
   const sourceRead = o.sources?.[s.name];
   const readChat = sourceRead?.readChat;
@@ -476,11 +486,12 @@ const readFallbackLiveTitle = (
       : readSourceLiveTitle(s, c.chat, visible, {
           deletions: o.deletions,
           failed: o.failed,
+          keyOf: o.keyOf,
           read,
         });
   return (
     fromSource ??
-    o.indexedTitles.get(`${s.name}\0${c.chat}`) ??
+    o.indexedTitles.get(`${s.name}\0${o.keyOf(s.name, c.chat)}`) ??
     (read === undefined ? (c.name ?? "") : "")
   );
 };
@@ -489,14 +500,7 @@ const readLiveTitleAt = (
   s: Descriptor,
   c: { chat: string; last: ChatMessage; name: string | null },
   visible: ChatMessage,
-  o: {
-    before?: Date;
-    deletions: Deletions;
-    failed?: Set<string>;
-    indexedTitles: ReadonlyMap<string, string>;
-    isHistoricalBefore?: boolean;
-    sources?: Partial<Tables["CHATS"]>;
-  }
+  o: LiveDiscoveryContext
 ): string => {
   const isHistoricalCutoff =
     o.isHistoricalBefore ??
@@ -526,36 +530,29 @@ const readLiveTitleAt = (
   return readFallbackLiveTitle(s, c, visible, o);
 };
 
-interface LiveDiscoveryContext {
-  before?: Date;
-  chat?: string;
-  deletions: Deletions;
-  failed?: Set<string>;
-  indexedTitles: ReadonlyMap<string, string>;
-  isHistoricalBefore?: boolean;
-  sources?: Partial<Tables["CHATS"]>;
-}
-
 const readLiveChatCandidate = (
   s: Descriptor,
   c: { chat: string; last: ChatMessage; name: string | null },
   o: LiveDiscoveryContext
 ): TitledChat[] => {
-  if (c.chat === lifeChat() || (o.chat !== undefined && c.chat !== o.chat)) {
+  const key = o.keyOf(s.name, c.chat);
+  if (
+    c.chat === lifeChat() ||
+    (o.chat !== undefined && key !== o.keyOf(s.name, o.chat))
+  ) {
     return [];
   }
   const visible = readLiveVisibleLast(s, c.chat, c.last, o);
-  if (visible === undefined) {
-    return [];
-  }
-  return [
-    {
-      key: c.chat,
-      lastDate: localDate(visible.at),
-      source: s.name,
-      title: readLiveTitleAt(s, c, visible, o),
-    },
-  ];
+  return visible === undefined
+    ? []
+    : [
+        {
+          key,
+          lastDate: localDate(visible.at),
+          source: s.name,
+          title: readLiveTitleAt(s, c, visible, o),
+        },
+      ];
 };
 
 const readLiveChatsForSource = (
@@ -600,28 +597,39 @@ const mergeTitledChats = (
     .slice(0, TITLED);
 };
 
-interface IndexedTitledRow {
+type IndexedTitledRow = Readonly<{
   chat: string;
   lastDate: string;
   lastTitle: string;
   priorDate: string;
   priorTitle: string;
   source: SourceName;
+}>;
+
+interface IndexedTitledCtx {
+  before?: Date;
+  beforeDay: string;
+  chat?: string;
+  indexedTitles: Map<string, string>;
+  keyOf: KeyOf;
 }
 
 const readCutoffIndexed = (
   rows: readonly IndexedTitledRow[],
   title: string,
-  o: { before?: Date; beforeDay: string; indexedTitles: Map<string, string> }
+  o: IndexedTitledCtx
 ): TitledChat[] => {
   if (o.before === undefined) {
     for (const u of rows) {
-      o.indexedTitles.set(`${u.source}\0${u.chat}`, u.lastTitle);
+      o.indexedTitles.set(
+        `${u.source}\0${o.keyOf(u.source, u.chat)}`,
+        u.lastTitle
+      );
     }
     return rows
       .filter((u) => holdsName(u.lastTitle, [title]))
       .map((u) => ({
-        key: u.chat,
+        key: o.keyOf(u.source, u.chat),
         lastDate: u.lastDate,
         source: u.source,
         title: u.lastTitle,
@@ -636,67 +644,57 @@ const readCutoffIndexed = (
       )
     : new Set<string>();
   return rows.flatMap((u): TitledChat[] => {
-    const id = `${u.source}\0${u.chat}`;
-    const isBeforeOnCutoff = u.lastDate !== o.beforeDay || cutoffKeys.has(id);
+    const key = o.keyOf(u.source, u.chat);
+    const isBeforeOnCutoff =
+      u.lastDate !== o.beforeDay || cutoffKeys.has(`${u.source}\0${u.chat}`);
     const lastDate = isBeforeOnCutoff ? u.lastDate : u.priorDate;
     const pickedTitle = isBeforeOnCutoff ? u.lastTitle : u.priorTitle;
-    o.indexedTitles.set(id, lastDate === "" ? "" : pickedTitle);
+    o.indexedTitles.set(
+      `${u.source}\0${key}`,
+      lastDate === "" ? "" : pickedTitle
+    );
     return lastDate === "" || !holdsName(pickedTitle, [title])
       ? []
-      : [{ key: u.chat, lastDate, source: u.source, title: pickedTitle }];
+      : [{ key, lastDate, source: u.source, title: pickedTitle }];
   });
 };
+
+const INDEXED_TITLED_SQL = `with ranked as (
+  select source, chat, date, coalesce(title, '') as title,
+    row_number() over (partition by source, chat order by date desc, id desc) as rn
+  from units where chat is not null and source in (select value from json_each(?1)) and (?2 = '' or date <= ?2)
+), prior as (
+  select source, chat, date, coalesce(title, '') as title,
+    row_number() over (partition by source, chat order by date desc, id desc) as rn
+  from units where chat is not null and source in (select value from json_each(?1)) and ?2 != '' and date < ?2
+)
+select r.source, r.chat, r.date as lastDate, r.title as lastTitle,
+  coalesce(p.date, '') as priorDate, coalesce(p.title, '') as priorTitle
+from ranked r left join prior p on p.source = r.source and p.chat = r.chat and p.rn = 1
+where r.rn = 1 order by r.date desc`;
 
 const readIndexedTitled = (
   title: string,
   sources: readonly string[],
-  o: {
-    before?: Date;
-    beforeDay: string;
-    chat?: string;
-    indexedTitles: Map<string, string>;
-  }
+  o: IndexedTitledCtx
 ): TitledChat[] => {
   try {
     const rows =
       readIndex((db) =>
         db
-          .query<IndexedTitledRow, [string, string]>(
-            `with ranked as (
-               select source, chat, date, coalesce(title, '') as title,
-                      row_number() over (partition by source, chat order by date desc, id desc) as rn
-                 from units
-                where chat is not null
-                  and source in (select value from json_each(?1))
-                  and (?2 = '' or date <= ?2)
-             ),
-             prior as (
-               select source, chat, date, coalesce(title, '') as title,
-                      row_number() over (partition by source, chat order by date desc, id desc) as rn
-                 from units
-                where chat is not null
-                  and source in (select value from json_each(?1))
-                  and ?2 != '' and date < ?2
-             )
-             select r.source, r.chat, r.date as lastDate, r.title as lastTitle,
-                    coalesce(p.date, '') as priorDate, coalesce(p.title, '') as priorTitle
-               from ranked r
-               left join prior p on p.source = r.source and p.chat = r.chat and p.rn = 1
-              where r.rn = 1
-              order by r.date desc`
-          )
+          .query<IndexedTitledRow, [string, string]>(INDEXED_TITLED_SQL)
           .all(JSON.stringify(sources), o.beforeDay)
           .filter(
             (u) =>
               u.chat !== lifeChat() &&
-              (o.chat === undefined || u.chat === o.chat) &&
+              (o.chat === undefined ||
+                o.keyOf(u.source, u.chat) === o.keyOf(u.source, o.chat)) &&
               (holdsName(u.lastTitle, [title]) ||
                 (u.priorDate !== "" && holdsName(u.priorTitle, [title])))
           )
       ) ?? [];
     return readCutoffIndexed(rows, title, o);
   } catch (e) {
-    // Only an index from before `units.chat` is rebuilding; any other failure is itself.
     if (String(e).includes("no such column: chat")) {
       throw new Error(REBUILDING, { cause: e });
     }
@@ -770,13 +768,14 @@ export function readChatsTitled(
     o?.isHistoricalBefore ??
     (o?.before !== undefined && o.before.getTime() < clock().getTime());
   const liveSources = o?.liveSources ?? [];
+  const keyOf = chatKeyNormalizerOf(liveSources);
   const indexedTitles = new Map<string, string>();
   const deletions = deletionsNow();
   const indexed = readVerifiedIndexed(
     readIndexedTitled(
       title,
       indexedSourcesOf(sources, liveSources, isHistoricalCutoff),
-      { before: o?.before, beforeDay, chat, indexedTitles }
+      { before: o?.before, beforeDay, chat, indexedTitles, keyOf }
     ),
     liveSources,
     { before: o?.before, deletions, failed: o?.failed, isHistoricalCutoff }
@@ -792,6 +791,7 @@ export function readChatsTitled(
         failed: o?.failed,
         indexedTitles,
         isHistoricalBefore: o?.isHistoricalBefore,
+        keyOf,
         sources: o?.sources,
       })
     );
