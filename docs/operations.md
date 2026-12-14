@@ -134,7 +134,7 @@ get only the variables a CLI needs and the demo's own, none of his keys.
 
 Run it after a change to the app's flows, the agent service or the inbox, one at a time and with the Mac's load under 20: about
 5 to 10 minutes (most of it the build and the agent's two turns) and two real Claude turns on Sonnet, about $0.40 of his
-subscription per run. `LIFE_DEMO_RUNTIME=codex bun run e2e:demo` runs the same scenarios on Codex (two real Codex turns, on his Codex subscription). It is kept out of `bun run check` and the pre-push hook for that time and cost.
+subscription per run. `LIFE_DEMO_RUNTIME=codex bun run e2e:demo` runs the same scenarios on Codex (two real Codex turns, on his Codex subscription). Its time and cost keep it outside `bun run check`.
 
 ## The schedule
 
@@ -423,10 +423,9 @@ first.
   missed, extra, duplicates, and start, end and place against the voice server's stays.
 - **Attention eval:** `bun scripts/evals/matter-eval.ts` runs the made-up fixtures (`scripts/evals/matter-fixtures`) through the
   real filter and observer on his provider and scores recall, precision, closures, nudges and wording (`mustNotSay`; a fixture's `{{owner}}` and `{{ownerFirst}}` are his name as the prompts give it). It is a gate: `--check`
-  exits non-zero under `MATTER_EVAL_BAR` (`scripts/evals/matter-eval.ts`), and `bun run check` runs it only on a branch push (never a landing) whose diff
-  touches the observer, its filter or their prompts (about a minute of model calls; skipped, passing, when the provider
-  can't be reached or its engine can't run, out of credits or signed out). A fixture under its bar runs once more and the second run decides: the model's reading varies run to run, a real regression misses both. A skip scores nothing: its PR says what it
-  scored, or that it scored nothing. Each case reports progress as it settles. New cases stop only after a confirmed
+  exits non-zero under `MATTER_EVAL_BAR` (`scripts/evals/matter-eval.ts`). Manual and publication checks run this eval for substantive changes to the observer, its actions, its filter or their prompts, even when other checks are reused.
+  Allow about a minute for model calls. If the provider or engine is unavailable, signed out or out of credits, the eval skips without blocking publication. Report a skip as unscored.
+  A fixture below its bar runs once more to account for model variation. The second score decides. Each case reports progress as it settles. New cases stop only after a confirmed
   critical miss/false closure already exceeds the gate's limit, or too few fixtures can still be judged; in-flight cases
   finish and `matterEvalFailuresOf` gives the verdict. Engine-unusable skips keep trying until all cases run or a
   judged result rules out an unusable-engine skip. A rejected change alone does not stop the run. The step has its

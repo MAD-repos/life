@@ -231,7 +231,7 @@ saving, then Saved, or goes back with the server's reason.
 twice on purpose: the cutter closes no block past it (a late quiet range costs one fragment), and the job worker's
 `claim`, the final check before dispatch, holds a job until it (a range after the block closed withdraws the job). A new shared rule needs its cases in `fixtures/`.
 
-**Before you push.** `bun run check` must be green; the pre-push hook runs it. See `AGENTS.md`.
+See [Life’s check selection](../operations.md#the-check) for how shared fixtures affect publication.
 
 ### Local first
 
