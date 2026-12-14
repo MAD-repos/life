@@ -4,13 +4,18 @@ import { gitOut } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { testWorkspace } from "../shared/test-workspace";
 import {
+  isNonProductionOnly,
   isProductionFile,
   isReleasePath,
   isScriptsIsolatedLanding,
   isStrictReleasePath,
+  nonProductionStepsOf,
   SCRIPTS_ISOLATED_LANDING_FILES,
   scopeOf,
 } from "./check-scope";
+
+import { SWIFT_SERIAL, swiftTargetsOf } from "./check-swift-targets";
+import { directPath } from "./outgoing";
 
 const TS_OR_TSX = /\.(?:ts|tsx)$/u;
 const tsScanner = new Bun.Transpiler({ loader: "ts" });
@@ -215,5 +220,51 @@ describe("bounded utility changes", () => {
     );
     expect(scope?.voice).toBe(false);
     expect(scopeOf(["apps/server/src/core/distance.ts"])?.voice).toBe(true);
+  });
+});
+
+describe("app contributor guides", (): void => {
+  const guides = [
+    "apps/ios/AGENTS.md",
+    "apps/voice-server/AGENTS.md",
+    "apps/voice-identity/AGENTS.md",
+    "apps/voice-quiet/CLAUDE.md",
+  ];
+
+  it("preserves PR admission and selects instruction checks and scrub", (): void => {
+    expect(guides.some(directPath)).toBe(false);
+    expect(guides.every(isProductionFile)).toBe(true);
+    expect(isNonProductionOnly([...guides, "docs/operations.md"])).toBe(true);
+    expect(
+      nonProductionStepsOf({ scrub: ["bun", "scrub"] }, guides, {
+        baseRef: "main",
+        isPresent: () => true,
+        testStep: (paths: string[]): string[] => ["test", ...paths],
+      })
+    ).toStrictEqual({
+      scrub: ["bun", "scrub", ...guides],
+      "tool tests": ["test", "./scripts/gates/instructions-paths.test.ts"],
+    });
+  });
+
+  it("skips Swift builds for guides and retains checks for mixed changes", (): void => {
+    const { isSwiftRead, targets } = swiftTargetsOf();
+    expect(guides.some(isSwiftRead)).toBe(false);
+    for (const target of SWIFT_SERIAL) {
+      expect(guides.some(targets[target])).toBe(false);
+    }
+    for (const file of [
+      "apps/ios/Kit/A.swift",
+      "apps/ios/Kit/AGENTS.md",
+      "apps/voice-server/src/a.ts",
+      "prompts/x.md",
+      "fixtures/wire/x.json",
+    ]) {
+      expect(isNonProductionOnly([...guides, file])).toBe(false);
+    }
+    expect(scopeOf([...guides, "apps/voice-server/src/a.ts"])?.voice).toBe(
+      true
+    );
+    expect(targets.xcodebuild("apps/ios/Kit/A.swift")).toBe(true);
   });
 });

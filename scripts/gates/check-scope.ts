@@ -3,6 +3,9 @@ import { existsSync } from "node:fs";
 import { git } from "@life/server/src/core/git";
 import staticTests from "./static-tests.json" with { type: "json" };
 
+// App-level contributor instructions still require a PR. They are not build inputs.
+const APP_GUIDE =
+  /^apps\/(?:ios|voice-(?:server|quiet|identity))\/(?:AGENTS|CLAUDE)\.md$/u;
 const INSTRUCTIONS =
   /^(?:AGENTS\.md|CONTRIBUTING\.md|docs\/(?:operations|builders|architecture)\.md)$/u;
 const UTILITY =
@@ -91,7 +94,8 @@ export const isSwiftWire = (f: string) =>
   f.startsWith("fixtures/") || f === "apps/voice-server/openapi.json";
 
 /** Whether a path is Swift source or a file Swift reads from the server. */
-export const isSwiftFile = (f: string) => SWIFT_DIR.test(f) || isSwiftWire(f);
+export const isSwiftFile = (f: string) =>
+  (SWIFT_DIR.test(f) && !APP_GUIDE.test(f)) || isSwiftWire(f);
 
 /** The design lane (owner's ruling, 30 Nov): the designs, the brand's tokens and images. Not the designs app's code. */
 export const isDesignFile = (f: string) =>
@@ -113,10 +117,12 @@ export const isProductionFile = (f: string) =>
 
 // Technical check scope is independent of permission to update main.
 export const isNonProductionOnly = (files: string[]) =>
-  files.length > 0 && !files.some(isProductionFile);
+  files.length > 0 &&
+  files.every((file) => !isProductionFile(file) || APP_GUIDE.test(file));
 
 /** The phone app and its Kit: a push touching them compiles the app even before landing (main broke twice, #2539). */
-export const isPhoneFile = (f: string) => f.startsWith("apps/ios/");
+export const isPhoneFile = (f: string) =>
+  f.startsWith("apps/ios/") && !APP_GUIDE.test(f);
 
 /** Life's own skills; the rest of `.claude/skills/` is vendored upstream text, never scrubbed. */
 export const OWN_SKILLS = ["life-design", "score-borrowed"];
@@ -227,7 +233,7 @@ const nonProductionEdgesOf = (
   hasSwiftConfig: boolean
 ): string[] => [
   ...new Set([
-    ...(files.some((f) => INSTRUCTIONS.test(f))
+    ...(files.some((f) => INSTRUCTIONS.test(f) || APP_GUIDE.test(f))
       ? ["./scripts/gates/instructions-paths.test.ts"]
       : []),
     ...files.flatMap((f: string): string[] => NON_IMPORT_EDGES[f] ?? []),
@@ -378,6 +384,13 @@ const scopeOfFile = (f: string): TestScope | null => {
   }
   if (isDesignFile(f) || f.startsWith("apps/design/")) {
     return { changed: false, extra: DESIGN_TESTS, voice: false };
+  }
+  if (APP_GUIDE.test(f)) {
+    return {
+      changed: false,
+      extra: ["./scripts/gates/instructions-paths.test.ts"],
+      voice: false,
+    };
   }
   if (!isProductionFile(f)) {
     return {
@@ -551,6 +564,7 @@ export const scopedSteps = (
   }
 ) => {
   const nonProductionOnly = isNonProductionOnly(files);
+  const inputs = files.filter((f) => !APP_GUIDE.test(f));
   const hasDesign = files.some(isDesignFile);
   const code = files.filter((f) => TS.test(f));
   const { biome = [] } = steps;
@@ -560,11 +574,12 @@ export const scopedSteps = (
       code.some((f) => f.startsWith("apps/design/")) && steps["design types"],
 
     "identity test":
-      files.some((f) => f.startsWith("apps/voice-identity/")) &&
+      inputs.some((f) => f.startsWith("apps/voice-identity/")) &&
       steps["identity test"],
     openapi:
-      files.some((f) => f.startsWith("apps/voice-server/")) && steps.openapi,
-    "py compile": files.some((f) => PYTHON_APPS.test(f)) && steps["py compile"],
+      inputs.some((f) => f.startsWith("apps/voice-server/")) && steps.openapi,
+    "py compile":
+      inputs.some((f) => PYTHON_APPS.test(f)) && steps["py compile"],
     // Run whole-repo static tests in a bounded parallel pool beside the affected suite (SpawnSyncEventLoop is guarded
     // in `note-test-file.ts`, #1650).
     "static tests":
