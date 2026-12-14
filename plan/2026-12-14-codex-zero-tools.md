@@ -2,7 +2,8 @@
 
 Created: 2026-12-14
 Updated: 2026-12-14
-Branch: t3/codex-zero-tools
+Branch: t3/windows-codex-proof
+PRs: #3171
 Thread: mcp:launch:2c5e0a625ba817682e9d6bf02e088a12882f39df29efafc0cab401f331bb1fa2
 Worktree: life-codex-zero-tools
 
@@ -22,7 +23,9 @@ D04. Plan review required explicit bundled success, including Swift, all frames 
 
 - [x] M1 Detect warmup exposure · D01. Add synthetic regression coverage for both clients.
 - [x] M2 Restrict both clients · D02. Exercise actual flags with loopback data, refusal and failure cases.
-- [ ] M3 Verify and deliver · D03. Run gates and independent review. Record remaining Windows proof.
+- [x] M3 Verify and deliver · D03. Mac checks and independent review passed. Windows proof remains open.
+- [ ] M4 Verify Windows · D07–D08. Run the manual workflow on the published revision and inspect both results.
+- [ ] M5 Decide cutover readiness · D03. Require all target evidence before any switch.
 
 ## Evidence
 
@@ -31,3 +34,9 @@ Bundled Sol passed memory and Swift voice loopback tests, including seven explic
 D05. All 3,727 tests passed but the speed gate timed two runtime files at 5.2 seconds alone. Per rule 13, separate Pi cancellation from replies and real Codex hook verification from synthetic startup checks. Preserve all eleven cases. No runtime change.
 
 D06. The push ran all 3,727 cases successfully. A check-logger subprocess timed out under load, passing twice alone. Split the two preflight fixture scenarios, preserving exact assertions and timeout, and register both names in the existing runner coverage list. No gate exemptions.
+
+D07. The reviewed Mac changes landed in #3171. Main already had the Pi test split, so the final change retained it unchanged. The independent Mac probe found no exposed tools. Both reviewed Windows binaries contain timestamp tokens and short-lived signing certificates. The extra chain check might reject a valid timestamped signature. Verify on Windows before changing trust policy.
+
+D08. The owner authorized a manual Windows job on published main only. Run the pinned executable through the real trust and loopback paths and exercise Setup.exe with synthetic data on a disposable x64 runner. Use read-only checkout without persisted credentials. No release, secrets, signing, uploads, service starts or change to production selection. Record independent results for the installer and Codex. If the job fails, retain the bundle and diagnose that step. Disable the workflow to stop manual runs.
+
+The manual job passes actionlint. Its embedded staging and loopback command passed on the Mac. Run it on main after merge to obtain Windows evidence. The job covers the pinned executable and a fresh installation, not a signed release.
