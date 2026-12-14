@@ -256,17 +256,16 @@ function handleTokenUsage(params: Record<string, unknown>, turn: ActiveTurn) {
     return;
   }
 
-  const { last, total } = tu;
-  if (last) {
+  if (tu.last) {
     // OpenAI/Codex `inputTokens` already includes `cachedInputTokens`.
-    const used = last.totalTokens ?? last.inputTokens ?? 0;
+    const used = tu.last.totalTokens ?? tu.last.inputTokens ?? 0;
     if (used > 0) {
       turn.first ??= used;
       turn.last = used;
     }
   }
-  if (total) {
-    turn.total = total;
+  if (tu.total) {
+    turn.total = tu.total;
   }
 }
 

@@ -17,7 +17,7 @@ type SignatureExec = (
   timedOut?: boolean;
 }>;
 
-const windowsSystemRootOf = (
+export const windowsSystemRootOf = (
   env: Record<string, string | undefined>
 ): string => {
   const raw = (

@@ -18,6 +18,7 @@ interface FakeCliFaults {
   leakAgentsSentinel?: boolean;
   leakWrongToken?: boolean;
   omitGuardKey?: boolean;
+  omitStartupGuard?: boolean;
   resumeOwnerFromSecond?: boolean;
 }
 
@@ -71,7 +72,7 @@ process.stdin.on("data", async (chunk) => {
     if (msg.method === "initialize") {
       send({ id: msg.id, result: { userAgent: "fake-upgrade-codex/1" } });
     } else if (msg.method === "hooks/list") {
-      const hooks = FAULTS.omitGuardKey
+      const hooks = FAULTS.omitGuardKey || (FAULTS.omitStartupGuard && process.argv.some(a => a.includes("trusted_hash")))
         ? []
         : [{ currentHash: "sha256:fake-guard-hash", key: GUARD_KEY }];
       send({ id: msg.id, result: { data: [{ hooks }] } });
@@ -191,6 +192,9 @@ describe("verifyCodexAgentUpgrade pre-activation checks", (): void => {
 
   it("rejects a candidate that omits CODEX_GUARD_KEY from hooks/list", async (): Promise<void> => {
     const before = new Set(await upgradeRunsPresent());
+    await expect(
+      verifyCodexAgentUpgrade(fakeUpgradeCliOf({ omitStartupGuard: true }))
+    ).rejects.toThrow("did not preserve the send guard");
     const unguarded = fakeUpgradeCliOf({ omitGuardKey: true });
     await expect(verifyCodexAgentUpgrade(unguarded)).rejects.toThrow(
       "no agent starts unguarded"

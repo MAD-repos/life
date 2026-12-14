@@ -399,19 +399,19 @@ const handleSsePost = async (
   });
 };
 
-const startProbeServer = (
-  injections: ProbeInjection[]
-): {
-  capturedTurns: Record<string, unknown>[];
-  server: Bun.Server<undefined>;
-} => {
-  const capturedTurns: Record<string, unknown>[] = [];
-  const handleTurn = createTurnHandler(injections, capturedTurns);
-  const server = Bun.serve<undefined>({
+const startCodexLoopback = (
+  handleTurn: Parameters<typeof handleSsePost>[1],
+  authHeaders?: string[]
+): Bun.Server<undefined> =>
+  Bun.serve<undefined>({
     async fetch(
       req: Request,
       srv: Bun.Server<undefined>
     ): Promise<Response | undefined> {
+      const auth = req.headers.get("authorization");
+      if (auth) {
+        authHeaders?.push(auth);
+      }
       const isWs = req.headers.get("upgrade")?.toLowerCase() === "websocket";
       if (isWs && srv.upgrade(req)) {
         return undefined;
@@ -420,7 +420,7 @@ const startProbeServer = (
       if (req.method === "POST" && url.pathname.includes("responses")) {
         return await handleSsePost(req, handleTurn);
       }
-      return Response.json({});
+      return Response.json({ models: [] });
     },
     hostname: "127.0.0.1",
     port: 0,
@@ -435,6 +435,16 @@ const startProbeServer = (
       },
     },
   });
+
+const startProbeServer = (
+  injections: ProbeInjection[]
+): {
+  capturedTurns: Record<string, unknown>[];
+  server: Bun.Server<undefined>;
+} => {
+  const capturedTurns: Record<string, unknown>[] = [];
+  const handleTurn = createTurnHandler(injections, capturedTurns);
+  const server = startCodexLoopback(handleTurn);
   return { capturedTurns, server };
 };
 
@@ -617,11 +627,14 @@ export {
   collectExposedTools,
   collectInstructionSentinels,
   collectReportReasons,
+  emitEmptyCompleted,
   inspectInjectedToolOutputs,
   isPathPresent,
   isRecord,
   listFilesRecursive,
+  objOf,
   PROBE_TOKEN,
   seedProbeWorkspace,
+  startCodexLoopback,
   startProbeServer,
 };

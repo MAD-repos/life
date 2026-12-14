@@ -1,6 +1,5 @@
 // Disposable synthetic isolated homes and local 127.0.0.1 loopback server for Codex upgrade verification.
 import {
-  access,
   chmod,
   lstat,
   mkdir,
@@ -15,15 +14,20 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { cliEnv } from "../../../core/cli-env";
 import { WINDOWS } from "../../../core/platform";
+import {
+  emitEmptyCompleted,
+  isPathPresent as isPresent,
+  isRecord,
+  objOf,
+  startCodexLoopback,
+  windowsSystemRootOf,
+} from "../../../models/runtime-auth";
 import { mainCodexHome } from "./codex-sessions";
 
 const PRIVATE_DIR_MODE = 0o700;
 const EXPECTED_INPUT_TOKENS = 10;
 const EXPECTED_OUTPUT_TOKENS = 5;
 const EXPECTED_TOTAL_TOKENS = 15;
-const WINDOWS_DRIVE_ROOT_RE = /^[A-Za-z]:\\/u;
-const TRAILING_BACKSLASH_RE = /\\+$/u;
-const DEFAULT_WINDOWS_ROOT = "C:\\Windows";
 const OWNER_SYNTHETIC_TOKEN = "synthetic-owner-upgrade-token";
 const SECOND_SYNTHETIC_TOKEN = "synthetic-second-upgrade-token";
 const OWNER_AGENTS_SENTINEL = "LIFE_UPGRADE_OWNER_AGENTS_SENTINEL";
@@ -65,34 +69,6 @@ interface LoopbackCapture {
   reset: () => void;
   stop: () => void;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const objOf = (entries: [string, unknown][]): Record<string, unknown> =>
-  Object.fromEntries(entries);
-
-const isPresent = async (target: string): Promise<boolean> => {
-  try {
-    await access(target);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-const windowsSystemRootOf = (
-  env: Record<string, string | undefined>
-): string => {
-  const raw = (
-    env.SystemRoot ??
-    env.SYSTEMROOT ??
-    env.windir ??
-    env.WINDIR ??
-    ""
-  ).replace(TRAILING_BACKSLASH_RE, "");
-  return WINDOWS_DRIVE_ROOT_RE.test(raw) ? raw : DEFAULT_WINDOWS_ROOT;
-};
 
 const upgradeBaseDirOf = (env: Record<string, string | undefined>): string =>
   WINDOWS
@@ -168,11 +144,11 @@ const assertLinkedMainHome = async (fixture: UpgradeFixture): Promise<void> => {
 };
 
 const seedUpgradeHomes = async (fixture: UpgradeFixture): Promise<void> => {
-  await Promise.all([
-    mkdir(fixture.ownerHome, { mode: PRIVATE_DIR_MODE, recursive: true }),
-    mkdir(fixture.secondHome, { mode: PRIVATE_DIR_MODE, recursive: true }),
-    mkdir(fixture.workspace, { mode: PRIVATE_DIR_MODE, recursive: true }),
-  ]);
+  await Promise.all(
+    [fixture.ownerHome, fixture.secondHome, fixture.workspace].map((path) =>
+      mkdir(path, { mode: PRIVATE_DIR_MODE, recursive: true })
+    )
+  );
   await Promise.all([
     writeFile(
       join(fixture.ownerHome, "auth.json"),
@@ -208,8 +184,13 @@ const createUpgradeFixture = async (): Promise<UpgradeFixture> => {
     secondHome: join(root, "codex-second"),
     workspace: join(root, "workspace"),
   };
-  await seedUpgradeHomes(fixture);
-  return fixture;
+  try {
+    await seedUpgradeHomes(fixture);
+    return fixture;
+  } catch (error) {
+    await removeUpgradeFixture(fixture);
+    throw error;
+  }
 };
 
 const removeUpgradeFixture = async (fixture: UpgradeFixture): Promise<void> => {
@@ -268,41 +249,10 @@ const responseEventsFor = (
   },
 ];
 
-const emptyCompletedEvents = (id: string): Record<string, unknown>[] => [
-  { response: { id, status: "in_progress" }, type: "response.created" },
-  {
-    response: {
-      id,
-      status: "completed",
-      usage: objOf([
-        ["input_tokens", 1],
-        ["output_tokens", 0],
-        ["total_tokens", 1],
-      ]),
-    },
-    type: "response.completed",
-  },
-];
-
 type TurnEmitter = (
   parsed: Record<string, unknown>,
   send: (ev: Record<string, unknown>) => void
 ) => void;
-
-const handleLoopbackPost = async (
-  req: Request,
-  emitTurn: TurnEmitter
-): Promise<Response> => {
-  const raw: unknown = await req.json();
-  const parsed = isRecord(raw) ? raw : {};
-  const chunks: string[] = [];
-  emitTurn(parsed, (ev: Record<string, unknown>): void => {
-    chunks.push(`event: ${String(ev.type)}\ndata: ${JSON.stringify(ev)}\n\n`);
-  });
-  return new Response(chunks.join(""), {
-    headers: { "content-type": "text/event-stream" },
-  });
-};
 
 const createLoopbackEmitter = (bodies: string[]): TurnEmitter => {
   let turnIndex = 0;
@@ -312,9 +262,7 @@ const createLoopbackEmitter = (bodies: string[]): TurnEmitter => {
   ): void => {
     bodies.push(JSON.stringify(parsed));
     if (parsed.generate === false) {
-      for (const ev of emptyCompletedEvents("resp_warmup")) {
-        send(ev);
-      }
+      emitEmptyCompleted("resp_warmup", send);
       return;
     }
     turnIndex += 1;
@@ -327,50 +275,11 @@ const createLoopbackEmitter = (bodies: string[]): TurnEmitter => {
   };
 };
 
-const handleLoopbackFetch = async (
-  req: Request,
-  srv: Bun.Server<undefined>,
-  authHeaders: string[],
-  emitTurn: TurnEmitter
-): Promise<Response | undefined> => {
-  const auth = req.headers.get("authorization");
-  if (auth !== null && auth !== "") {
-    authHeaders.push(auth);
-  }
-  const isWs = req.headers.get("upgrade")?.toLowerCase() === "websocket";
-  if (isWs && srv.upgrade(req)) {
-    return undefined;
-  }
-  const url = new URL(req.url);
-  if (req.method === "POST" && url.pathname.includes("responses")) {
-    return await handleLoopbackPost(req, emitTurn);
-  }
-  return Response.json({ models: [] });
-};
-
 const startUpgradeLoopback = (): LoopbackCapture => {
   const authHeaders: string[] = [];
   const bodies: string[] = [];
   const emitTurn = createLoopbackEmitter(bodies);
-  const server = Bun.serve<undefined>({
-    fetch: (
-      req: Request,
-      srv: Bun.Server<undefined>
-    ): Promise<Response | undefined> =>
-      handleLoopbackFetch(req, srv, authHeaders, emitTurn),
-    hostname: "127.0.0.1",
-    port: 0,
-    websocket: {
-      message(ws: Bun.ServerWebSocket<undefined>, raw: string | Buffer): void {
-        const parsed: unknown = JSON.parse(String(raw));
-        if (isRecord(parsed) && parsed.type === "response.create") {
-          emitTurn(parsed, (ev: Record<string, unknown>): void => {
-            ws.send(JSON.stringify(ev));
-          });
-        }
-      },
-    },
-  });
+  const server = startCodexLoopback(emitTurn, authHeaders);
   return {
     authHeaders,
     bodies,

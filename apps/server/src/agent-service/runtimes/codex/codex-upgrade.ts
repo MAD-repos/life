@@ -144,8 +144,22 @@ const verifySendGuardPreflight = async (
       const reply = await server.request("hooks/list", {
         cwds: [fixture.workspace],
       });
-      if (!isRecord(reply)) {
-        throw new Error("Codex candidate hooks/list returned invalid payload");
+      if (
+        !isRecord(reply) ||
+        !Array.isArray(reply.data) ||
+        !reply.data.some(
+          (row: unknown) =>
+            isRecord(row) &&
+            Array.isArray(row.hooks) &&
+            row.hooks.some(
+              (hook: unknown) =>
+                isRecord(hook) &&
+                hook.key === CODEX_GUARD_KEY &&
+                hook.currentHash === expectedHash
+            )
+        )
+      ) {
+        throw new Error("Codex startup did not preserve the send guard");
       }
     }
   );
