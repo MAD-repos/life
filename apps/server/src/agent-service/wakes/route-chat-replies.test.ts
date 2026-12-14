@@ -6,20 +6,19 @@ import {
   setSettings,
   writeSettings,
 } from "../../core/settings";
-import { SENT_BACK } from "../../events/events";
+import { MAIN_QUESTION, SENT_BACK } from "../../events/events";
 import { chatReadDepsNow } from "../../host/messaging/chat-fold";
 import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
 import { fakeMessaging } from "../../test-data/messaging-fake";
 import { replyOfTurn } from "../owner-requests/chat-replies";
-import { advance, on, setup } from "../test-support/test-agent-service";
+import { submitAgentRequest } from "../owner-requests/owner-request-asks";
+import { advance, ahead, on, setup } from "../test-support/test-agent-service";
 import { pollMessages, readPeopleOnce } from "./agent-service-polls";
 import { steerRunningTurns } from "./steer-running-turns";
 import { wakeDue } from "./wake-due";
 
 const CHAT = "Workshop";
-const ask = {
-  draft: { channel: "whatsapp", to: CHAT, text: "Tomorrow works." },
-} as const;
+
 const replyId = (id: string): string => `reply:msg:whatsapp|${id}`;
 const SETTLED: number = HOUR / 2;
 type Fixture = ReturnType<typeof setup> & {
@@ -79,8 +78,14 @@ const wake = async (s: Fixture): Promise<void> => {
   advance(SETTLED);
   await wakeDue(s.agentService);
 };
-const origin = (s: Fixture): ReturnType<typeof replyOfTurn> =>
-  replyOfTurn(s.agentService.db, on(s.agentService, s.id), ask);
+const origin = (
+  s: Fixture,
+  to: string = CHAT
+): ReturnType<typeof replyOfTurn> =>
+  replyOfTurn(s.agentService.db, on(s.agentService, s.id), {
+    channel: "whatsapp",
+    chat: to,
+  });
 const queueOne = async (s: Fixture): Promise<string> => {
   const id = s.incoming();
   await s.poll();
@@ -149,11 +154,8 @@ describe("before the worker acts", () => {
       trigger: `msg:whatsapp|${key}`,
       startedAt: clock().toISOString(),
     });
-    await expect(
-      replyOfTurn(s.agentService.db, on(s.agentService, s.id), {
-        draft: { ...ask.draft, to: "Wrong" },
-      })
-    ).rejects.toThrow("exact channel");
+    expect(await origin(s, "Test Ana")).toBeUndefined();
+    await expect(origin(s, "Wrong")).rejects.toThrow("exact channel");
   });
 });
 
@@ -196,7 +198,8 @@ describe("requested work with agent replies enabled", () => {
 });
 
 const returnedTurn = async (
-  s: Fixture
+  s: Fixture,
+  hasOtherLead = false
 ): Promise<{ trigger: string; startedAt: string; refs: string[] }> => {
   const trigger = `msg:whatsapp|${await queueOne(s)}`;
   await wake(s);
@@ -208,6 +211,21 @@ const returnedTurn = async (
     "handedEvents"
   ).mockReturnValue([
     { name: SENT_BACK, payload: JSON.stringify({ id }), startedAt },
+    ...(hasOtherLead
+      ? [
+          {
+            name: "chat.unanswered",
+            startedAt,
+            payload: JSON.stringify({
+              source: "whatsapp",
+              chat: "Elsewhere",
+              id: "m2",
+              at: startedAt,
+              person: "person:other",
+            }),
+          },
+        ]
+      : []),
   ]);
   const request = spyOn(
     await import("../../memory/owner-requests/submitted-requests"),
@@ -226,7 +244,12 @@ const returnedTurn = async (
     question: "Send?",
     title: "Reply",
     state: "withdrawn",
-    draft: { ...ask.draft, chat: CHAT, to: "Mali" },
+    draft: {
+      channel: "whatsapp",
+      text: "Tomorrow works.",
+      chat: CHAT,
+      to: "Mali",
+    },
     proactiveReply: { trigger, refs, digest: "synthetic" },
   });
   onTestFinished(() => {
@@ -237,17 +260,79 @@ const returnedTurn = async (
 };
 
 describe("a returned automatic reply", () => {
-  it("keeps its evidence and respects a pause even when addressed by name", async () => {
+  it("keeps the returned evidence alongside a lead from a different chat", async () => {
+    const s = await start();
+    const evidence = await returnedTurn(s, true);
+    expect(await origin(s)).toStrictEqual(evidence);
+    await expect(origin(s, "Wrong")).rejects.toThrow("exact channel");
+  });
+  it("keeps its evidence and respects a pause at the resolved room", async () => {
     const s = await start();
     const evidence = await returnedTurn(s);
-    const byName = (to = "Mali"): ReturnType<typeof replyOfTurn> =>
-      replyOfTurn(s.agentService.db, on(s.agentService, s.id), {
-        draft: { ...ask.draft, to },
-      });
     expect(await origin(s)).toStrictEqual(evidence);
-    expect(await byName()).toStrictEqual(evidence);
-    await expect(byName("Other alias")).rejects.toThrow("exact channel");
+    await expect(origin(s, "Mali")).rejects.toThrow("exact channel");
+    await expect(origin(s, "Other alias")).rejects.toThrow("exact channel");
     onlyRequestedWork(evidence.startedAt);
-    await expect(byName()).rejects.toThrow("paused");
+    await expect(origin(s)).rejects.toThrow("paused");
   });
 });
+
+describe("resolved draft ownership", () => {
+  it("a name resolving to the paused lead cannot borrow unrelated owner input", async () => {
+    const s = await start();
+    const id = await queueOne(s);
+    await wake(s);
+    const startedAt = clock().toISOString();
+    using events = spyOn(
+      await import("../../agent-service-reads/agent-reads"),
+      "handedEvents"
+    ).mockReturnValue([
+      { name: MAIN_QUESTION, payload: "{}", startedAt },
+      {
+        name: "chat.unanswered",
+        startedAt,
+        payload: JSON.stringify({
+          id,
+          at: startedAt,
+          source: "whatsapp",
+          chat: CHAT,
+          person: "person:worker",
+        }),
+      },
+    ]);
+    using resolve = spyOn(
+      await import("../../memory/owner-requests/draft-ask"),
+      "resolveDraft"
+    ).mockResolvedValue({
+      channel: "whatsapp",
+      to: "Other name",
+      chat: CHAT,
+      text: "Tomorrow works.",
+    });
+    onlyRequestedWork(startedAt);
+    await expect(submitByName(s)).rejects.toThrow("no longer");
+    expect([events.mock.calls.length, resolve.mock.calls.length]).toStrictEqual(
+      [1, 1]
+    );
+  });
+});
+
+const submitByName = (s: Fixture): ReturnType<typeof submitAgentRequest> =>
+  submitAgentRequest(s.agentService, on(s.agentService, s.id), {
+    ask: "Reply",
+    context: "Discussed in chat",
+    deadline: ahead(HOUR + HOUR),
+    draft: {
+      channel: "whatsapp",
+      to: "Friendly name",
+      styleDigest: "none",
+      text: "Tomorrow works.",
+    },
+    options: [
+      { id: "send", label: "Send", outgoing: true },
+      { id: "skip", label: "Skip" },
+    ],
+    question: "Send this?",
+    title: "Reply",
+    recommended: "send",
+  });

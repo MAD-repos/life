@@ -9,6 +9,7 @@ import { openCardsByChat } from "./draft-contest";
 import { editDraftByHand } from "./hand-edit";
 import { isVisibleToOwner, recordDelivered } from "./owner-request-delivery";
 import { isReplyCurrent } from "./proactive-reply";
+import type { AgentChecks } from "./submit-owner-request";
 import { submitOwnerRequest } from "./submit-owner-request";
 import {
   OWNER_REQUESTS,
@@ -25,6 +26,9 @@ import {
 const NOW = clock();
 const trigger = "msg:telegram|room:1";
 
+const checkAgent = async (): Promise<AgentChecks> => ({
+  proactiveReply: { trigger, startedAt: NOW.toISOString() },
+});
 const card = {
   agent: "agt_0123456789ab",
   ask: "Reply about Friday",
@@ -54,7 +58,7 @@ const ask = (
     { ...card, agent, onSilence },
     NOW,
     async () => ({ ...card.draft, chat }),
-    { proactiveReply: { trigger, startedAt: NOW.toISOString() }, seen }
+    { checkAgent, seen }
   );
 const other = "agt_123456789abc";
 const setup = async (
@@ -166,6 +170,43 @@ const holdReply = async (
   return id;
 };
 describe("proactive reply choices", () => {
+  it("keeps a blocked bridge copy-only through editing and acknowledgement", async () => {
+    let sends = 0;
+    using fixture = await setup(() => {
+      sends += 1;
+    });
+    const { id } = await submitOwnerRequest(
+      "agent_service",
+      {
+        ...card,
+        options: [
+          { id: "done", label: "Sent it myself" },
+          { id: "skip", label: "Skip" },
+        ],
+      },
+      NOW,
+      async () => ({
+        ...card.draft,
+        chat: fixture.reads.readChatKeyOf()("room"),
+        sendBlocked: "Bridge offline",
+      }),
+      { checkAgent }
+    );
+    recordDelivered(id, { verdict: "deliver" }, NOW);
+    const edited = editDraftByHand(
+      id,
+      { bubbles: [{ i: 0, text: "My words" }] },
+      NOW
+    );
+    expect(readCard(edited).draft).toMatchObject({
+      text: "My words",
+      sendBlocked: "Bridge offline",
+    });
+    await expect(send(edited)).rejects.toThrow();
+    await answerSubmittedRequest(edited, ["done"], undefined, { now: NOW });
+    expect(readCard(edited).send).toBeUndefined();
+    expect(sends).toBe(0);
+  });
   it("refuses a sending choice disguised as an edit", async () => {
     using fixture = await setup();
     const options = card.options.map((o) =>
@@ -180,7 +221,7 @@ describe("proactive reply choices", () => {
           ...card.draft,
           chat: fixture.reads.readChatKeyOf()("room"),
         }),
-        { proactiveReply: { trigger, startedAt: NOW.toISOString() } }
+        { checkAgent }
       )
     ).rejects.toThrow("Send");
   });
@@ -282,7 +323,7 @@ describe("proactive reply send", () => {
       { ...card, draft },
       NOW,
       async () => ({ ...draft, chat: "room" }),
-      { proactiveReply: { trigger, startedAt: NOW.toISOString() } }
+      { checkAgent }
     );
     recordDelivered(id, { verdict: "deliver" }, NOW);
     await send(id);

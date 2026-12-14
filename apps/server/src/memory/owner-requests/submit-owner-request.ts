@@ -6,7 +6,7 @@ import { appendJsonl } from "../../core/jsonl";
 import { OWNER_ASKER } from "../../core/life-names";
 import { log } from "../../core/log";
 import { notDone } from "../../core/refused";
-import type { Cursor } from "../asks/draft";
+import type { Cursor, StoredDraft } from "../asks/draft";
 import { isNewMessageDraft } from "../asks/draft";
 import { apifyRunOf } from "../asks/needs";
 import { draftStyleRefusalOf } from "../communication-styles/record-style-wants";
@@ -152,7 +152,7 @@ function withdrawRequestForOwner(asker: string, request: object, now: Date) {
  * Records a request `asker` (an agent's pairing, or `agent_service`) asks, or its withdrawal by that same asker, or its keep
  * (`keepDraft`). A draft's chat is resolved now (`readChat`), so his card names it and nothing is sent to a chat he
  * didn't see; into a chat another asker's open card holds, the card waits on it (`waits`). `held`, the agent service's for an
- * assignment's card: its `claim`, `prefer` (its matter, taken on a tie) and the `instructions` in force on it.
+ * assignment's card: its `claim`, `prefer` (its matter, taken on a tie) and `checkAgent` for its instructions and evidence.
  */
 export function submitOwnerRequest(
   asker: string,
@@ -174,14 +174,19 @@ export function submitOwnerRequest(
     : submitRequestForOwner(asker, request, now, readChat, held);
 }
 
+export interface AgentChecks {
+  instructions?: string[];
+  proactiveReply?: ProactiveReply;
+  sourceVersions?: string;
+}
+
 interface Held {
+  /** Bind agent permissions and evidence to the actual destination before preview or submission. */
+  checkAgent: (draft?: StoredDraft) => Promise<AgentChecks>;
   claim: Claim;
   /** His typed card's quick suggestion, stamped from Life's own file (`Asked.fromSuggestion`). */
   fromSuggestion: NonNullable<SubmittedRequestDetails["fromSuggestion"]>;
-  /** The ids of his instructions in force on the card (`instructionsFor`), kept on its `asked` line. */
-  instructions: string[];
   prefer?: string;
-  proactiveReply?: ProactiveReply;
   /** The preview's digest the asker saw (`previewed`), or null for none: given, the card is asked only when it matches, else its preview is refused in its place (`OwnerRequestPreview`). */
   seen?: string | null;
   /** His typed card's `seenUpTo` (`Cursor`), its chat's newest message his phone showed: a new message needs it. */
@@ -196,9 +201,7 @@ type Claim = (
   matter: string | undefined,
   id: string,
   replacing: string | undefined,
-  write: (
-    stamps: Pick<SubmittedRequestDetails, "assignment" | "sourceVersions">
-  ) => void
+  write: (stamps: Pick<SubmittedRequestDetails, "assignment">) => void
 ) => void;
 
 /** A card's draft with its chat resolved now (`readChat`); refused when its options don't fit what Life can send (`outgoingProblemOf`), or, anyone's but his typed card, without its chat's style (`draftStyleRefusalOf`). */
@@ -278,6 +281,19 @@ function parseAsk(
   return parsed.data;
 }
 
+const evidenceOf = (
+  origin: ProactiveReply | undefined,
+  ask: z.infer<typeof Ask>,
+  cards: ReturnType<typeof agentQuestionsNow>,
+  { draft, matter }: { draft?: StoredDraft; matter?: string }
+): SubmittedRequestDetails["proactiveReply"] =>
+  origin &&
+  readProactiveReply(origin, ask, {
+    draft,
+    matter,
+    previous: cards.find((d) => d.id === ask.revises)?.proactiveReply,
+  });
+
 /** A new card (`submitOwnerRequest`): checked, its draft's chat resolved and its contest found, then written. */
 async function submitRequestForOwner(
   asker: string,
@@ -287,9 +303,8 @@ async function submitRequestForOwner(
   {
     claim = (_subject, _matter, _id, _replacing, write) => write({}),
     fromSuggestion,
-    instructions = [],
+    checkAgent = async (): Promise<AgentChecks> => ({}),
     prefer,
-    proactiveReply,
     seen,
     seenUpTo,
     typed,
@@ -333,17 +348,18 @@ async function submitRequestForOwner(
       since = cursor;
     }
   });
+  const {
+    instructions = [],
+    proactiveReply,
+    sourceVersions,
+  } = await checkAgent(draft);
   const cards = typed
     ? []
     : agentQuestionsNow(now, { includeOwnerComposedMessages: true });
-  const original = cards.find((d) => d.id === ask.revises)?.proactiveReply;
-  const evidence =
-    proactiveReply &&
-    readProactiveReply(proactiveReply, ask, {
-      draft,
-      matter: matter?.id,
-      previous: original,
-    });
+  const evidence = evidenceOf(proactiveReply, ask, cards, {
+    draft,
+    matter: matter?.id,
+  });
   const shown = previewOrShown(ask, draft, seen, {
     now,
     evidence: evidence?.digest,
@@ -363,15 +379,14 @@ async function submitRequestForOwner(
   );
   const id = newId("dec");
   const { draft: _asked, ...given } = ask; // Stored as Life resolved it.
-  const write = (
-    stamps: Pick<SubmittedRequestDetails, "assignment" | "sourceVersions">
-  ) =>
+  const write = (stamps: Pick<SubmittedRequestDetails, "assignment">) =>
     appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
       ...mergeWithdrawalsOf(merged, id, now, replacing), // In the same append as its card.
       {
         ...given,
         ...stamps,
         proactiveReply: evidence,
+        sourceVersions,
         ...(matter ? { matter: matter.id } : {}),
         ...(instructions.length > 0 ? { instructions } : {}),
         ...(contests ? { contests } : {}),

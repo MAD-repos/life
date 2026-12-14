@@ -198,32 +198,47 @@ const sentIds = (
   ]);
 };
 
+type Option = SubmittedRequestDetails["options"][number];
+
+const isPlainChoice = (o: Option): boolean =>
+  !(o.outgoing || o.ends || o.adds || o.looks || o.runs || o.takes);
+
 const checkReplyChoices = (
-  ask: Pick<SubmittedRequestDetails, "options" | "onSilence">
+  ask: Pick<SubmittedRequestDetails, "options" | "onSilence">,
+  draft: StoredDraft
 ): void => {
   const skip = ask.options.find((o) => o.id === "skip");
-  const send = ask.options.find((o) => o.outgoing);
-  if (
-    send?.id !== "send" ||
-    (send.label !== "Send" && send.label !== "Send it") ||
-    send.takes ||
-    ask.options.length !== 2
-  ) {
-    throw notDone("a proactive reply needs an explicit Send and a plain Skip.");
-  }
+  const action = ask.options.find((o) => o.id !== "skip");
   if (
     ask.onSilence !== null ||
     skip?.label !== "Skip" ||
-    skip.outgoing ||
-    skip.ends ||
-    skip.adds ||
-    skip.looks ||
-    skip.runs ||
-    skip.takes
+    !isPlainChoice(skip)
   ) {
     throw notDone(
       "a proactive reply needs a plain Skip option and no action on silence."
     );
+  }
+  if (draft.sendBlocked) {
+    if (
+      ask.options.length !== 2 ||
+      action?.id !== "done" ||
+      action.label !== "Sent it myself" ||
+      !isPlainChoice(action)
+    ) {
+      throw notDone(
+        'a copy-only reply needs "Sent it myself" (id done) and Skip, both without actions.'
+      );
+    }
+    return;
+  }
+  if (
+    ask.options.length !== 2 ||
+    action?.id !== "send" ||
+    !action.outgoing ||
+    (action.label !== "Send" && action.label !== "Send it") ||
+    action.takes
+  ) {
+    throw notDone("a proactive reply needs an explicit Send and a plain Skip.");
   }
 };
 
@@ -255,7 +270,7 @@ export const readProactiveReply = (
   ) {
     throw unavailable();
   }
-  checkReplyChoices(ask);
+  checkReplyChoices(ask, draft);
   const refs = [
     ...new Set([
       ...(previous?.refs ?? []),

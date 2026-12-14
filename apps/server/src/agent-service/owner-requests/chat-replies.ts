@@ -1,4 +1,3 @@
-import type { z } from "zod";
 import type { HandedEvent } from "../../agent-service-reads/agent-reads";
 import {
   handedEvents,
@@ -12,19 +11,24 @@ import { openTurn } from "../../agent-service-reads/agent-service-read";
 import { clock, HOUR } from "../../core/clock";
 import { notDone } from "../../core/refused";
 import { isAgentRepliesOn, requestedWorkSince } from "../../core/settings";
-import { MessagePayload, SENT_BACK } from "../../events/events";
+import {
+  MESSAGE_RECEIVED,
+  MessagePayload,
+  SENT_BACK,
+} from "../../events/events";
 import {
   isUnansweredChat,
   probeOf,
   readSuggestionChat,
 } from "../../host/messaging/quick-suggestions";
+import type { StoredDraft } from "../../memory/asks/draft";
 import { readCanonicalChatRef } from "../../memory/communication-styles/style-targets";
 import { messageRefOf } from "../../memory/corrections/deletions";
 import { modeOf } from "../../memory/ledger/instructions";
 import { readOpenMatters } from "../../memory/matters/matter-index-reads";
 import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
 import type { ProactiveReply } from "../../memory/owner-requests/proactive-reply";
-import type { Ask } from "../../memory/owner-requests/request-submission";
+import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
@@ -45,14 +49,10 @@ const hasMatter = (trigger: string): boolean =>
     sourcesOfMatter(matter).some((s) => s.ref === trigger)
   );
 
-const isSameDestination = (
-  m: MessagePayload,
-  { channel, to }: NonNullable<z.infer<typeof Ask>["draft"]>
-): boolean =>
-  m.source === channel &&
-  (m.person === to ||
-    readCanonicalChatRef(chatRefOf(m.source, m.chat)) ===
-      readCanonicalChatRef(chatRefOf(m.source, to)));
+type Destination = Pick<StoredDraft, "channel" | "chat">;
+
+const destinationOf = ({ channel, chat }: Destination): string | undefined =>
+  channel && chat ? readCanonicalChatRef(chatRefOf(channel, chat)) : undefined;
 
 const isStandalone = (
   db: Store,
@@ -95,61 +95,54 @@ const isStandalone = (
   return isUnansweredChat(chat, key, now, revises);
 };
 
-const chosenLead = (
+/** Only the resolved chat proves where the worker is proposing a reply. A turn can have several unrelated inputs. */
+const messagesOf = (
   inputs: HandedEvent[],
-  draft: NonNullable<z.infer<typeof Ask>["draft"]>,
-  isRevision: boolean
-): { message: MessagePayload; startedAt: string } | undefined => {
-  const events = inputs
-    .filter((e) => e.name === CHAT_UNANSWERED)
-    .map((e) => ({
-      message: MessagePayload.parse(JSON.parse(e.payload)),
-      startedAt: e.startedAt,
-    }));
-  const chosen = events.find((e) => isSameDestination(e.message, draft));
-  if (
-    chosen === undefined &&
-    events.length > 0 &&
-    !isRevision &&
-    inputs.every((e) => !HIS_WORDS.includes(e.name))
-  ) {
-    throw notDone(
-      "Use the exact channel and chat key of the unanswered message."
-    );
-  }
-  return chosen;
-};
-
-/** A gate return is still automatic. Keep the original evidence even when the worker submits a fresh card. */
-const returnedReply = (
-  inputs: HandedEvent[],
-  draft: NonNullable<z.infer<typeof Ask>["draft"]>
-): ProactiveReply | undefined => {
-  const returns = inputs
-    .filter((e) => e.name === SENT_BACK)
-    .flatMap((input) => {
-      const d = readSubmittedRequestById(JSON.parse(input.payload).id);
-      return d?.proactiveReply
-        ? [
-            {
-              draft: d.draft,
-              evidence: d.proactiveReply,
-              startedAt: input.startedAt,
-            },
-          ]
-        : [];
+  name: string
+): { message: MessagePayload; startedAt: string; destination?: string }[] =>
+  inputs
+    .filter((e) => e.name === name)
+    .map((e) => {
+      const message = MessagePayload.parse(JSON.parse(e.payload));
+      return {
+        message,
+        startedAt: e.startedAt,
+        destination: destinationOf({
+          channel: message.source,
+          chat: message.chat,
+        }),
+      };
     });
-  // A name is only a hint here. The evidence check binds the resolved room to the original message.
+
+const returnsOf = (
+  inputs: HandedEvent[]
+): {
+  evidence?: SubmittedRequestForOwner["proactiveReply"];
+  startedAt: string;
+  destination?: string;
+}[] =>
+  inputs
+    .filter((e) => e.name === SENT_BACK)
+    .map((input) => {
+      const d = readSubmittedRequestById(JSON.parse(input.payload).id);
+      return {
+        evidence: d?.proactiveReply,
+        startedAt: input.startedAt,
+        destination: d?.draft && destinationOf(d.draft),
+      };
+    });
+
+const originOf = (
+  inputs: HandedEvent[],
+  destination: string | undefined,
+  isRevision: boolean
+): ProactiveReply | undefined => {
+  const returns = returnsOf(inputs);
   const match = returns.find(
-    ({ draft: previous }) =>
-      previous?.channel === draft.channel &&
-      previous?.chat &&
-      draft.channel &&
-      (previous.to === draft.to ||
-        readCanonicalChatRef(chatRefOf(draft.channel, previous.chat)) ===
-          readCanonicalChatRef(chatRefOf(draft.channel, draft.to)))
+    (r) =>
+      destination !== undefined && r.evidence && r.destination === destination
   );
-  if (match) {
+  if (match?.evidence) {
     if (!canStartAgentReply()) {
       throw notDone("Automatic replies are paused.");
     }
@@ -159,10 +152,36 @@ const returnedReply = (
       match.evidence.refs
     );
   }
-  if (returns.length > 0 && inputs.every((e) => !HIS_WORDS.includes(e.name))) {
-    throw notDone("Use the exact channel and chat key of the returned reply.");
-  }
+  checkOtherDestination(inputs, returns, destination, isRevision);
   return undefined;
+};
+
+const checkOtherDestination = (
+  inputs: HandedEvent[],
+  returns: ReturnType<typeof returnsOf>,
+  destination: string | undefined,
+  isRevision: boolean
+): void => {
+  if (isRevision || inputs.some((e) => HIS_WORDS.includes(e.name))) {
+    return;
+  }
+  const hasAutomatic =
+    returns.some((r) => r.evidence) ||
+    inputs.some((e) => e.name === CHAT_UNANSWERED);
+  if (
+    hasAutomatic &&
+    !(
+      destination !== undefined &&
+      (returns.some((r) => r.destination === destination) ||
+        messagesOf(inputs, MESSAGE_RECEIVED).some(
+          (m) => m.destination === destination
+        ))
+    )
+  ) {
+    throw notDone(
+      "Use the exact channel and chat key of the unanswered message or returned reply."
+    );
+  }
 };
 
 const revisionOf = (
@@ -231,7 +250,8 @@ export const canProposeReply = async (
 export const replyOfTurn = async (
   db: Store,
   s: AssignmentRow,
-  { draft, revises }: Pick<z.infer<typeof Ask>, "draft" | "revises">
+  draft: Destination | undefined,
+  revises?: string
 ): Promise<ProactiveReply | undefined> => {
   const turn = openTurn(db, s.agent_id);
 
@@ -244,10 +264,13 @@ export const replyOfTurn = async (
     return revisionOf(previous.proactiveReply.trigger, turn.started_at);
   }
   const inputs = handedEvents(db, s.id, turn.id);
-  const chosen = chosenLead(inputs, draft, previous !== undefined);
-  return chosen
-    ? await checkedReply(db, chosen, revises)
-    : returnedReply(inputs, draft);
+  const destination = destinationOf(draft);
+  const chosen = messagesOf(inputs, CHAT_UNANSWERED).find(
+    (m) => destination !== undefined && m.destination === destination
+  );
+  return chosen === undefined
+    ? originOf(inputs, destination, previous !== undefined)
+    : await checkedReply(db, chosen, revises);
 };
 
 export { CHAT_UNANSWERED, canStartAgentReply };
