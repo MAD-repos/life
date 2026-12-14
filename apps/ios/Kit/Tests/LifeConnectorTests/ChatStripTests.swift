@@ -82,6 +82,20 @@ private var utc: Calendar {
     #expect(decomposed.map(\.isMention) == [false, true])
     // A mention the send would not find ends the search there.
     #expect(try draft(#""text":"@Anna only","mentions":[{"name":"Ann"}]"#).textRuns.map(\.isMention) == [false])
+    // Combining mark after a mention splits a grapheme cluster: building attributed runs never walks past string bounds.
+    let combining: String = "@Cafe\u{301}"
+    let combiningRuns: [RequestForOwner.Draft.TextRun] = try draft(
+        #""text":"@Cafe\u0301","mentions":[{"name":"Cafe"}]"#
+    ).textRuns
+    #expect(combiningRuns.map(\.text) == ["@Cafe", "\u{301}"])
+    #expect(combiningRuns.map(\.isMention) == [true, false])
+    var words: AttributedString = .init()
+    for run in combiningRuns {
+        var part: AttributedString = .init(run.text)
+        if run.isMention { part.inlinePresentationIntent = .stronglyEmphasized }
+        words.append(part)
+    }
+    #expect(String(words.characters) == combining)
 }
 
 @Test func theBubbleShowsTheSendFromItsProofOnly() throws {

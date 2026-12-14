@@ -1,10 +1,7 @@
 import Foundation
 import Wire
 
-// A draft card's chat strip (decision 82): the chat's head, its last messages as Life stamped them when the card was
-// asked, then the draft. Kit decides what each line is; the app only draws it in its platform's look. What a draft
-// does (a reply, a reaction, mentions, a file) comes from the draft's own fields, which Life refused when its chat
-// can't take them: never from a list of networks.
+// A draft card's chat strip (decision 82): Kit decides each line, the app draws it in its platform's look.
 
 extension RequestForOwner {
     /// A draft card's chat as the card heads it (`draftHeadOf`): the network in words, the chat's name.
@@ -61,15 +58,34 @@ extension RequestForOwner.Draft {
     public struct TextRun: Sendable, Equatable {
         public let text: String
         public let isMention: Bool
+
+        /// Cuts `text` at each mention in `mentions`, matching the send's `mentionsAt` (`sources/shared/chat-takes.ts`).
+        public static func runs(in text: String, mentions: [Mention]) -> [Self] {
+            var runs: [Self] = []
+            var from: String.Index = text.startIndex
+            mentions: for mention in mentions {
+                let needle: String = "@" + mention.name
+                var at: Range<String.Index>? = text.range(of: needle, options: .literal, range: from..<text.endIndex)
+                while let found = at, text.utf16.isWordUnit(at: found.upperBound) {
+                    at = text.range(
+                        of: needle, options: .literal, range: text.index(after: found.lowerBound)..<text.endIndex)
+                }
+                guard let at else { break mentions }
+                if from < at.lowerBound {
+                    runs.append(Self(text: String(text[from..<at.lowerBound]), isMention: false))
+                }
+                runs.append(Self(text: String(text[at]), isMention: true))
+                from = at.upperBound
+            }
+            if from < text.endIndex { runs.append(Self(text: String(text[from...]), isMention: false)) }
+            return runs
+        }
     }
 
     /// A mail draft (it names his address); a chat's never does.
     public var isMail: Bool { from != nil }
 
-    /// The last messages as the strip's lines, oldest first, each where it was: a reply's or a reaction's message is
-    /// never placed among them, since nothing on the wire proves which one it is (no ids on `recent`); it shows apart,
-    /// as Life stamped it (`quoted`). A group's sender names show when two or more people besides him wrote.
-    /// ponytail: the wire has no `members`, so a group where one person wrote lately shows no names.
+    /// The last messages as the strip's lines, oldest first; group sender names show when 2+ others wrote.
     public func chatLines(calendar: Calendar) -> [ChatLine] {
         let messages = recent ?? []
         let others = Set(messages.filter { !$0.isOwner }.map(\.senderRef))
@@ -85,28 +101,8 @@ extension RequestForOwner.Draft {
         }
     }
 
-    /// The draft's words cut at each mention it names, found as the send finds them (`mentionsAt`,
-    /// `sources/matrix/matrix-content.ts`): in order, each after the one before, code unit for code unit as JavaScript's `indexOf`
-    /// (`.literal`: a decomposed `é` is not `é`), a name only whole (`@Ann` isn't in `@Anna`); a mention not found ends
-    /// the search.
-    public var textRuns: [TextRun] {
-        guard let text = bubbleWords.first else { return [] }
-        var runs: [TextRun] = []
-        var from = text.startIndex
-        mentions: for mention in mentions ?? [] {
-            var at = text.range(of: "@" + mention.name, options: .literal, range: from..<text.endIndex)
-            while let found = at, text.utf16.isWordUnit(at: found.upperBound) {
-                let after = text.index(after: found.lowerBound)
-                at = text.range(of: "@" + mention.name, options: .literal, range: after..<text.endIndex)
-            }
-            guard let at else { break mentions }
-            if from < at.lowerBound { runs.append(TextRun(text: String(text[from..<at.lowerBound]), isMention: false)) }
-            runs.append(TextRun(text: String(text[at]), isMention: true))
-            from = at.upperBound
-        }
-        if from < text.endIndex { runs.append(TextRun(text: String(text[from...]), isMention: false)) }
-        return runs
-    }
+    /// The draft's words cut at each mention it names (`mentionsAt`).
+    public var textRuns: [TextRun] { bubbleWords.first.map { TextRun.runs(in: $0, mentions: mentions ?? []) } ?? [] }
 }
 
 extension String.UTF16View {
@@ -214,13 +210,8 @@ extension RequestForOwner.Draft.File {
     public var isPhoto: Bool { mime?.hasPrefix("image/") ?? false }
 }
 
-/// Where a draft he sent stands, as its bubbles show it in place of "Not sent", from proof only: while it runs, the
-/// send's own steps (`sendStepsOf`), `handed` one tick and its last bubble `confirmed` (Life saw it in the chat) two,
-/// a run's bubbles going solid one by one as each is handed (each `confirmed` names its `part`);
-/// once it ended, Life's answer (`send.state`): sent, two; a run of bubbles that stopped partway, `partlySent` (its
-/// first `sent` went, the rest did not) or, when the next may have gone, may have gone; an answer that sent nothing
-/// (`send` absent), none; a call that never gave its answer, may have gone, unless the last bubble's `confirmed` had
-/// already come: then it is sent. Never "delivered": no source reports the other side's receipt.
+/// Where a draft he sent stands, from proof only: `handed` (1 tick) and `confirmed` (2 ticks) as each bubble goes;
+/// once ended, Life's answer (`send.state`): `sent`, `partlySent`, `mayHaveGone`, or `notSent`. Never "delivered".
 public enum DraftDelivery: Sendable, Equatable {
     case notSent, sent, mayHaveGone
     /// The first `bubbles` were handed to the app (they may have gone), the rest not yet; none confirmed as a whole.

@@ -121,6 +121,22 @@ private let ben = ChatRef(source: "whatsapp", key: "33600000001@s.whatsapp.net")
     #expect(page.draft?.matter == "mat_000000000001" && page.draft?.canHandEdit == true)
     let remainder = try read(ChatPage.Draft.self, "read_messaging_chat_page_remainder")
     #expect(remainder.options?.map(\.id) == ["send", "later"] && remainder.remainderOf == "dec_00000000000a")
+    #expect(remainder.mentions.isEmpty)
+}
+
+@Test internal func aChatPageDraftDecodesResolvedMentionsAndSplitsTextRuns() throws {
+    let json: String = #"""
+        {"requestForOwner":"dec_m1","cardVersion":"0104321d383d0c65","by":"agent",
+         "bubbles":["Hi @Idris, let @Nora know (not @SomeoneElse)"],"onMessage":null,"translations":null,
+         "notSent":null,"remainderOf":null,"options":null,"matter":null,
+         "mentions":[{"name":"Idris"},{"name":"Nora"}],"reaction":null}
+        """#
+    let draft: ChatPage.Draft = try JSONDecoder.wire.decode(ChatPage.Draft.self, from: Data(json.utf8))
+    #expect(draft.mentions.map(\.name) == ["Idris", "Nora"])
+    let runs: [RequestForOwner.Draft.TextRun] = RequestForOwner.Draft.TextRun.runs(
+        in: draft.bubbles[0], mentions: draft.mentions)
+    #expect(runs.map(\.text) == ["Hi ", "@Idris", ", let ", "@Nora", " know (not @SomeoneElse)"])
+    #expect(runs.map(\.isMention) == [false, true, false, true, false])
 }
 
 @Test func chatChangedFactsDecodeFromTheHeldPoll() throws {

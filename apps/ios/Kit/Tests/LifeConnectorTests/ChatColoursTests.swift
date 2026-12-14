@@ -51,3 +51,26 @@ func hisSentWordsReadOnTheNetworksColour(network: String) throws {
         }
     }
 }
+
+@Test(arguments: ChatColours.networks)
+internal func aDraftsMentionsReadOnItsWash(network: String) throws {
+    let colours: ChatColours = try #require(ChatColours.of(network))
+    for ground in grounds {
+        #expect(
+            contrast(over(colours.accent.dark, wash, ground.dark), colours.draftMention.dark) >= 3,
+            "\(network) dark draft mention on \(String(ground.dark, radix: 16))")
+        #expect(
+            contrast(over(colours.accent.light, wash, ground.light), colours.draftMention.light) >= 3,
+            "\(network) light draft mention on \(String(ground.light, radix: 16))")
+    }
+}
+
+@Test(arguments: ChatColours.networks)
+internal func hisSentMentionsReadOnTheNetworksColour(network: String) throws {
+    let colours: ChatColours = try #require(ChatColours.of(network))
+    for stop in colours.sent {
+        for (fill, ink) in [(stop.dark, colours.mention.dark), (stop.light, colours.mention.light)] {
+            #expect(contrast(fill, ink) >= 3, "\(network) sent mention \(String(fill, radix: 16))")
+        }
+    }
+}
