@@ -1,79 +1,234 @@
-import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { describe, expect, it } from "bun:test";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { testWorkspace } from "../shared/test-workspace";
 import {
   finishJob,
+  liveSlotHolder,
   memoryShims,
   queuedJob,
   readUntil,
 } from "./heavy-job-fixture";
 
-test("heavy-default-three-slots: three default jobs run together and a fourth waits", async () => {
-  using state = testWorkspace();
-  memoryShims(state.path);
-  const jobs: ReturnType<typeof queuedJob>[] = [];
-  try {
-    for (let i = 0; i < 3; i += 1) {
-      const job = queuedJob(state.path);
-      jobs.push(job);
-      // biome-ignore lint/performance/noAwaitInLoops: establish acquisition order before queuing the next job
-      await readUntil(job.stdout, "READY");
-    }
-    const fourth = queuedJob(state.path);
-    jobs.push(fourth);
-    await readUntil(fourth.stderr, "slots=3, slot=check.lock, holder=");
-    expect(jobs.slice(0, 3).every((job) => job.exitCode === null)).toBe(true);
-    await finishJob(jobs[1] as ReturnType<typeof queuedJob>);
-    await readUntil(fourth.stdout, "READY");
-    await Promise.all(
-      [jobs[0], jobs[2], fourth].map((job) =>
-        finishJob(job as ReturnType<typeof queuedJob>)
-      )
-    );
-    const history = readFileSync(join(state.path, "history.jsonl"), "utf8")
-      .trim()
-      .split("\n")
-      .map((line) => JSON.parse(line) as { slot: string });
-    expect(history.map((entry) => entry.slot).sort()).toEqual([
-      "check.lock",
-      "check.lock.2",
-      "check.lock.2",
-      "check.lock.3",
-    ]);
-  } finally {
-    for (const job of jobs) {
-      job.kill();
-    }
-    await Promise.all(jobs.map((job) => job.exited));
-  }
-}, 30_000);
+type QueuedJob = ReturnType<typeof queuedJob>;
 
-test("land drains every default slot before starting", async () => {
+const EXEC_MODE = 0o755;
+const FAIL_CODE = 7;
+const HOLDER_TIMEOUT_MS = 20_000;
+const SLOT_TEST_TIMEOUT_MS = 30_000;
+
+const withTrackedJobs = async <T>(
+  run: (statePath: string, track: (...jobs: QueuedJob[]) => void) => Promise<T>
+): Promise<T> => {
   using state = testWorkspace();
   memoryShims(state.path);
-  const jobs: ReturnType<typeof queuedJob>[] = [];
+  const jobs: QueuedJob[] = [];
   try {
-    for (let i = 0; i < 3; i += 1) {
-      const job = queuedJob(state.path);
-      jobs.push(job);
-      // biome-ignore lint/performance/noAwaitInLoops: establish slot order
-      await readUntil(job.stdout, "READY");
-    }
-    const land = queuedJob(state.path, "land");
-    jobs.push(land);
-    await readUntil(land.stderr, "slot=check.lock,");
-    await finishJob(jobs[0] as ReturnType<typeof queuedJob>);
-    await readUntil(land.stderr, "slot=check.lock.2,");
-    await finishJob(jobs[1] as ReturnType<typeof queuedJob>);
-    await readUntil(land.stderr, "slot=check.lock.3,");
-    await finishJob(jobs[2] as ReturnType<typeof queuedJob>);
-    await readUntil(land.stdout, "READY");
-    await finishJob(land);
+    return await run(state.path, (...added: QueuedJob[]): void => {
+      jobs.push(...added);
+    });
   } finally {
     for (const job of jobs) {
       job.kill();
     }
-    await Promise.all(jobs.map((job) => job.exited));
+    await Promise.all(
+      jobs.map((job: QueuedJob): Promise<number> => job.exited)
+    );
   }
-}, 30_000);
+};
+
+const readHistory = async (
+  statePath: string
+): Promise<{ rc: number; slot: string }[]> =>
+  (await readFile(join(statePath, "history.jsonl"), "utf8"))
+    .trim()
+    .split("\n")
+    .map((line: string): { rc: number; slot: string } => {
+      const { rc, slot } = JSON.parse(line) as { rc: number; slot: string };
+      return { rc, slot };
+    });
+
+const installLandRaceDateShim = async (
+  statePath: string,
+  landPid: number
+): Promise<void> => {
+  await writeFile(
+    join(statePath, "bin/date"),
+    `#!/bin/sh
+if [ -d "$LIFE_TOOLS_STATE/check.lock" ] && [ ! -f "$LIFE_TOOLS_STATE/raced" ]; then
+  : > "$LIFE_TOOLS_STATE/raced"
+  mkdir -p "$LIFE_TOOLS_STATE/check.lock.land"
+  printf '%s\\n' "${landPid}" > "$LIFE_TOOLS_STATE/check.lock.land/pid"
+fi
+exec /bin/date "$@"
+`,
+    { mode: EXEC_MODE }
+  );
+};
+
+const drainSlot = async (
+  land: QueuedJob,
+  slotName: string,
+  holder: QueuedJob
+): Promise<void> => {
+  await readUntil(land.stderr, `slot=${slotName},`);
+  await finishJob(holder);
+};
+
+const startReady = async (
+  statePath: string,
+  track: (...jobs: QueuedJob[]) => void,
+  lane = ""
+): Promise<QueuedJob> => {
+  const job = queuedJob(statePath, lane);
+  track(job);
+  await readUntil(job.stdout, "READY");
+  return job;
+};
+
+const awaitReadyAndFinish = async (
+  job: QueuedJob,
+  code = 0
+): Promise<number | null> => {
+  await readUntil(job.stdout, "READY");
+  await finishJob(job, code);
+  return job.exitCode;
+};
+
+const runPriorityAndFailureScenario = async (
+  statePath: string,
+  track: (...jobs: QueuedJob[]) => void
+): Promise<{ rc: number; slot: string }[]> => {
+  const first = await startReady(statePath, track);
+  const second = queuedJob(statePath);
+  const urgent = queuedJob(
+    statePath,
+    "",
+    Object.fromEntries([["HEAVY_PRIORITY", "1"]])
+  );
+  track(second, urgent);
+  await Promise.all([
+    readUntil(second.stderr, "slots=1, slot=check.lock, holder="),
+    readUntil(urgent.stderr, "slots=1, slot=check.lock, holder="),
+  ]);
+  await finishJob(first, FAIL_CODE);
+  await awaitReadyAndFinish(urgent);
+  await awaitReadyAndFinish(second);
+  return readHistory(statePath);
+};
+
+const runLandDrainScenario = async (
+  statePath: string,
+  track: (...jobs: QueuedJob[]) => void
+): Promise<number | null> => {
+  const current = await startReady(statePath, track);
+  const [legacy2, legacy3] = await Promise.all([
+    liveSlotHolder(statePath, "check.lock.2"),
+    liveSlotHolder(statePath, "check.lock.3"),
+  ]);
+  const land = queuedJob(statePath, "land");
+  track(legacy2, legacy3, land);
+  await drainSlot(land, "check.lock", current);
+  await drainSlot(land, "check.lock.2", legacy2);
+  await drainSlot(land, "check.lock.3", legacy3);
+  await readUntil(land.stdout, "READY");
+  const afterLand = queuedJob(statePath);
+  track(afterLand);
+  await readUntil(afterLand.stderr, "guard=mem/swap/release/land");
+  await finishJob(land);
+  return awaitReadyAndFinish(afterLand);
+};
+
+const runLegacyRolloutScenario = async (
+  statePath: string,
+  track: (...jobs: QueuedJob[]) => void
+): Promise<number | null> => {
+  const legacy2 = await liveSlotHolder(statePath, "check.lock.2");
+  const queued = queuedJob(statePath);
+  track(legacy2, queued);
+  await readUntil(queued.stderr, "slots=1, slot=check.lock.2, holder=");
+  await finishJob(legacy2);
+  return awaitReadyAndFinish(queued);
+};
+
+const startRaceHolder = async (
+  statePath: string,
+  track: (...jobs: QueuedJob[]) => void
+): Promise<QueuedJob> => {
+  const landHolder = Bun.spawn(["sh", "-c", "echo READY; read -r finish"], {
+    stderr: "pipe",
+    stdin: "pipe",
+    stdout: "pipe",
+    timeout: HOLDER_TIMEOUT_MS,
+  });
+  track(landHolder);
+  await readUntil(landHolder.stdout, "READY");
+  await installLandRaceDateShim(statePath, landHolder.pid);
+  return landHolder;
+};
+
+const runLandAdmissionRaceScenario = async (
+  statePath: string,
+  track: (...jobs: QueuedJob[]) => void
+): Promise<{ hasLockDuringLand: boolean; queuedCode: number | null }> => {
+  const landHolder = await startRaceHolder(statePath, track);
+  const queued = queuedJob(statePath);
+  track(queued);
+  await readUntil(queued.stderr, "guard=mem/swap/release/land");
+  const hasLockDuringLand = await Bun.file(
+    join(statePath, "check.lock/pid")
+  ).exists();
+  await finishJob(landHolder);
+  await rm(join(statePath, "check.lock.land"), {
+    force: true,
+    recursive: true,
+  });
+  return {
+    hasLockDuringLand,
+    queuedCode: await awaitReadyAndFinish(queued),
+  };
+};
+
+describe("heavy lane slots", (): void => {
+  it(
+    "shared-test-capacity: default admits one job at a time, honors priority, and frees the slot on failure",
+    async (): Promise<void> => {
+      const history = await withTrackedJobs(runPriorityAndFailureScenario);
+      expect(history).toStrictEqual([
+        { rc: FAIL_CODE, slot: "check.lock" },
+        { rc: 0, slot: "check.lock" },
+        { rc: 0, slot: "check.lock" },
+      ]);
+    },
+    SLOT_TEST_TIMEOUT_MS
+  );
+
+  it(
+    "heavy-default-three-slots: land drains active check.lock and legacy rollout slots before starting and holds queued default jobs",
+    async (): Promise<void> => {
+      expect(await withTrackedJobs(runLandDrainScenario)).toBe(0);
+    },
+    SLOT_TEST_TIMEOUT_MS
+  );
+
+  it(
+    "default waits for a legacy numbered slot to drain during rollout even when check.lock is free",
+    async (): Promise<void> => {
+      expect(await withTrackedJobs(runLegacyRolloutScenario)).toBe(0);
+    },
+    SLOT_TEST_TIMEOUT_MS
+  );
+
+  it(
+    "default backs off and releases check.lock if land appears during admission",
+    async (): Promise<void> => {
+      expect(await withTrackedJobs(runLandAdmissionRaceScenario)).toStrictEqual(
+        {
+          hasLockDuringLand: false,
+          queuedCode: 0,
+        }
+      );
+    },
+    SLOT_TEST_TIMEOUT_MS
+  );
+});
