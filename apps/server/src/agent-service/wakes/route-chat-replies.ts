@@ -13,11 +13,13 @@ import { defaultWorkerOf, ownAssignmentOf } from "../assignments/role-agents";
 import {
   CHAT_UNANSWERED,
   canProposeReply,
+  canReassess,
   canStartAgentReply,
   isFreshReplyOf,
-  isReplyEvent,
   replyTriggerOf,
+  returnedRequest,
 } from "../owner-requests/chat-replies";
+import { reassessChat } from "../owner-requests/gate";
 import type { AgentService } from "../store/agent-service-writes";
 import { consumeObsoleteReply } from "../store/agent-service-writes";
 
@@ -51,13 +53,9 @@ const latestByChat = (
 };
 
 // Optional work cannot stall explicit waits or rewind the cursor on a failed read.
-const isEligible = async (
-  db: Store,
-  m: MessagePayload,
-  people: People
-): Promise<boolean> => {
+const isEligible = async (canRun: () => Promise<boolean>): Promise<boolean> => {
   try {
-    return await canProposeReply(db, m, people);
+    return await canRun();
   } catch (error) {
     log("run.error", { ...errorOf(error), step: "agent-service.chat-reply" });
     return false;
@@ -70,13 +68,18 @@ const isStillEligible = async (
   assignment: string | undefined
 ): Promise<boolean> => {
   if (e.name !== CHAT_UNANSWERED) {
-    return !isReplyEvent(e) || canStartAgentReply();
+    const card = returnedRequest(e);
+    return (
+      !card?.proactiveReply ||
+      (assignment === e.assignmentId &&
+        (await isEligible(() => canReassess(db, card))))
+    );
   }
   const m = MessagePayload.parse(JSON.parse(e.payload));
   return (
     assignment === e.assignmentId &&
     seenEventIdsOf(db, [m.id]).size === 0 &&
-    (await isEligible(db, m, await readPeople()))
+    (await isEligible(async () => canProposeReply(db, m, await readPeople())))
   );
 };
 
@@ -108,7 +111,10 @@ export const readReplyWakes = async (
   }
   const latest = latestByChat(candidates);
   const eligible = await Array.fromAsync(latest, (m) =>
-    isEligible(db, m, people)
+    isEligible(() => {
+      reassessChat(db, m.source, m.chat, replyTriggerOf(m));
+      return canProposeReply(db, m, people);
+    })
   );
   const wakes = latest.flatMap((m, i) =>
     eligible[i] ? [wakeOf(assignment, m)] : []

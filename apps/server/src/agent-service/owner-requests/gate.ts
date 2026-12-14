@@ -12,6 +12,7 @@ import { MAIN_QUESTION, SENT_BACK } from "../../events/events";
 import { ownerMomentNow } from "../../host/owner-requests/owner-state";
 import type { StoredDraft } from "../../memory/asks/draft";
 import { draftWords, shownRecipientOf } from "../../memory/asks/draft";
+import { readCanonicalChatRef } from "../../memory/communication-styles/style-targets";
 import { OWNER } from "../../memory/identity/read-truth";
 import type { instructionsFor } from "../../memory/ledger/instructions";
 import { decidingOf, effectOf } from "../../memory/ledger/instructions";
@@ -38,6 +39,7 @@ import {
   replyHourOf,
 } from "../../memory/people/exchange-counts";
 import { readPaymentEvidenceProblem } from "../../memory/reads/payment-evidence";
+import { chatRefOf } from "../../memory/refs/refs";
 import { begin, readsOf } from "../../memory/runs/run";
 import { dayNow, dayStart, zoneNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
@@ -639,6 +641,30 @@ const didStopReply = (d: SubmittedRequestForOwner): boolean => {
   }
   returnForReassessment(current);
   return true;
+};
+
+/** A new message may arrive between gating and polling. Retire an obsolete proposal before consuming that arrival. */
+export const reassessChat = (
+  db: AgentService["db"],
+  source: string,
+  chat: string,
+  trigger: string
+): void => {
+  const destination = readCanonicalChatRef(chatRefOf(source, chat));
+  for (const card of tickCardsOf(db).all) {
+    if (
+      card.proactiveReply &&
+      card.proactiveReply.trigger !== trigger &&
+      (card.state === "open" || card.state === "held") &&
+      card.draft?.channel === source &&
+      card.draft.chat &&
+      readCanonicalChatRef(chatRefOf(source, card.draft.chat)) ===
+        destination &&
+      !isReplyVisible(card)
+    ) {
+      returnForReassessment(card);
+    }
+  }
 };
 
 /** His own reply belongs to the watcher's withdrawal, never another agent wake. */

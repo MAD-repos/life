@@ -1,5 +1,6 @@
 import { describe, expect, it, onTestFinished, spyOn } from "bun:test";
 import { clock, HOUR, MIN } from "../../core/clock";
+import { appendJsonl } from "../../core/jsonl";
 import {
   readSettings,
   SETTINGS,
@@ -8,17 +9,31 @@ import {
 } from "../../core/settings";
 import { MAIN_QUESTION, SENT_BACK } from "../../events/events";
 import { chatReadDepsNow } from "../../host/messaging/chat-fold";
-import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
+import { changeLocalChatState } from "../../host/messaging/chat-marks";
+import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import {
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
+  SubmittedRequestDetails,
+} from "../../memory/owner-requests/submitted-request-events";
+import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import { fakeMessaging } from "../../test-data/messaging-fake";
 import { replyOfTurn } from "../owner-requests/chat-replies";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import { queue } from "../store/agent-service-writes";
-import { advance, ahead, on, setup } from "../test-support/test-agent-service";
+import {
+  advance,
+  ahead,
+  on,
+  seeding,
+  setup,
+} from "../test-support/test-agent-service";
 import { pollMessages, readPeopleOnce } from "./agent-service-polls";
 import { steerRunningTurns } from "./steer-running-turns";
 import { wakeDue } from "./wake-due";
 
 const CHAT = "Workshop";
+const DIGEST_LENGTH = 64;
 
 const replyId = (id: string): string => `reply:msg:whatsapp|${id}`;
 const SETTLED: number = HOUR / 2;
@@ -238,6 +253,35 @@ const returnedTurn = async (
   return { trigger, startedAt, refs };
 };
 
+const proposal = (
+  id: string,
+  trigger: string,
+  startedAt: string,
+  refs: string[]
+): SubmittedRequestDetails => ({
+  id,
+  at: startedAt,
+  asker: "agent_service",
+  kind: "asked",
+  schemaVersion: OWNER_REQUESTS_VERSION,
+  context: "Reply",
+  deadline: ahead(HOUR + HOUR),
+  links: [],
+  onSilence: JSON.parse("null"),
+  options: [
+    { id: "send", label: "Send", outgoing: true },
+    { id: "skip", label: "Skip" },
+  ],
+  question: "Send?",
+  title: "Reply",
+  draft: {
+    channel: "whatsapp",
+    text: "Tomorrow works.",
+    chat: CHAT,
+    to: "Mali",
+  },
+  proactiveReply: { trigger, refs, digest: "0".repeat(DIGEST_LENGTH) },
+});
 const mockReturn = async (
   id: string,
   trigger: string,
@@ -248,34 +292,19 @@ const mockReturn = async (
     await import("../../memory/owner-requests/submitted-requests"),
     "readSubmittedRequestById"
   ).mockReturnValue({
-    id,
-    at: startedAt,
-    asker: "agent_service",
-    kind: "asked",
-    schemaVersion: OWNER_REQUESTS_VERSION,
-    context: "Reply",
-    deadline: startedAt,
-    links: [],
-    onSilence: "wait",
-    options: [],
-    question: "Send?",
-    title: "Reply",
-    state: "withdrawn",
-    draft: {
-      channel: "whatsapp",
-      text: "Tomorrow works.",
-      chat: CHAT,
-      to: "Mali",
-    },
-    proactiveReply: { trigger, refs, digest: "synthetic" },
+    ...proposal(id, trigger, startedAt, refs),
+    state: "sent_back",
   });
   onTestFinished(() => request.mockRestore());
 };
 
-const queueReturn = async (s: Fixture): Promise<string> => {
+const queueReturn = async (
+  s: Fixture,
+  original = "original"
+): Promise<string> => {
   const id = "dec_123456789abc";
   const eventId = "queued-return";
-  await mockReturn(id, "msg:whatsapp|original", clock().toISOString(), []);
+  await mockReturn(id, `msg:whatsapp|${original}`, clock().toISOString(), []);
   queue(s.agentService.db, SENT_BACK, [
     { assignment: on(s.agentService, s.id).id, eventId, payload: { id } },
   ]);
@@ -302,6 +331,70 @@ describe("agent-reply-routing: returns queued before opt-out", () => {
     expect(s.fake.steered.at(-1)?.text).toContain(watched);
     expect(s.fake.steered.at(-1)?.text).not.toContain(SENT_BACK);
     expect(s.eventRow(s.id, id)?.consumed_at).toBeTruthy();
+  });
+});
+
+const archiveChat = (): void => {
+  const setArchived = (isArchived: boolean): void => {
+    changeLocalChatState(
+      { chats: [{ chat: "chat:whatsapp|Workshop" }], archived: isArchived },
+      { from: "typed", said: "Archive" }
+    );
+  };
+  onTestFinished(() => setArchived(false));
+  setArchived(true);
+};
+
+describe("agent-reply-routing: eligibility can change during a return", () => {
+  it("keeps a fresh lead when the prior proposal still holds the chat at poll time", async () => {
+    const s = await start();
+    const prior = proposal(
+      "dec_123456789abc",
+      `msg:whatsapp|${s.incoming()}`,
+      clock().toISOString(),
+      []
+    );
+    appendJsonl(OWNER_REQUESTS, SubmittedRequestDetails, [prior]);
+    recordDelivered(prior.id, { verdict: "deliver" });
+    expect(readSubmittedRequestById(prior.id)?.state).toBe("open");
+    const latest = await queueOne(s);
+    expect(s.eventRow(s.id, replyId(latest))?.handed).toBe(0);
+    expect(readSubmittedRequestById(prior.id)?.state).toBe("sent_back");
+  });
+  it("drops a return taken over by a watch", async () => {
+    const s = await start();
+    const id = await queueReturn(s, s.incoming());
+    seeding(s.agentService.db).run(
+      "update assignment set wait_events = ? where agent_id = ?",
+      [JSON.stringify([{ chat: CHAT }]), s.id]
+    );
+    await wake(s);
+    expect(s.eventRow(s.id, id)?.consumed_at).toBeTruthy();
+    expect(s.turns(s.id)).toHaveLength(1);
+  });
+  it("hands a current returned draft to the original worker", async () => {
+    const s = await start();
+    const original = s.incoming();
+    await queueReturn(s, original);
+    await wake(s);
+    expect(s.fake.said.at(-1)?.message).toContain(SENT_BACK);
+    expect(await origin(s)).toMatchObject({
+      trigger: `msg:whatsapp|${original}`,
+    });
+  });
+  it("drops an automatic return if the chat was archived before wake", async () => {
+    const s = await start();
+    const event = await queueReturn(s, s.incoming());
+    archiveChat();
+    await wake(s);
+    expect(s.eventRow(s.id, event)?.consumed_at).toBeTruthy();
+    expect(s.turns(s.id)).toHaveLength(1);
+  });
+  it("an archived chat cannot receive a replacement after dispatch", async () => {
+    const s = await start();
+    await returnedTurn(s);
+    archiveChat();
+    await expect(origin(s)).rejects.toThrow("no longer");
   });
 });
 

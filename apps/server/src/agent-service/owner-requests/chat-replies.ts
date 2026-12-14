@@ -56,29 +56,36 @@ const destinationOf = ({ channel, chat }: Destination): string | undefined =>
 
 const isStandalone = (
   db: Store,
-  m: MessagePayload,
+  trigger: string,
   { chat, key }: NonNullable<Awaited<ReturnType<typeof readSuggestionChat>>>,
-  { now, people, revises }: { now: Date; people: People; revises?: string }
+  {
+    now,
+    people,
+    revises,
+    person,
+  }: { now: Date; people: People; revises?: string; person?: string | null }
 ): boolean => {
   const [last] = chat.messages;
   if (
     last === undefined ||
-    last.id !== m.id ||
+    messageRefOf(chat.source, last.id) !== trigger ||
+    !isFreshReplyOf(last.at, now) ||
     last.deleted !== null ||
     last.kind === "call" ||
     last.kind === "system" ||
     chat.matter !== null ||
-    hasMatter(replyTriggerOf(m))
+    hasMatter(trigger)
   ) {
     return false;
   }
+  const probe = probeOf(chat, last.chat, people);
   const mode = modeOf(
     requestInstructionsOf(
       {
         draft: {
           channel: chat.source,
           chat: last.chat,
-          to: m.person ?? chat.person ?? undefined,
+          to: person ?? probe.people?.[0] ?? chat.person ?? undefined,
         },
       },
       now
@@ -87,7 +94,7 @@ const isStandalone = (
   if (
     mode === "out" ||
     mode === "tell" ||
-    isChatWatchedByAgent(db, probeOf(chat, last.chat, people), people)
+    isChatWatchedByAgent(db, probe, people)
   ) {
     return false;
   }
@@ -131,7 +138,7 @@ const isReplyEvent = (e: ReplyEvent): boolean =>
 const returnsOf = (
   inputs: HandedEvent[]
 ): {
-  evidence?: SubmittedRequestForOwner["proactiveReply"];
+  card?: SubmittedRequestForOwner;
   startedAt: string;
   destination?: string;
 }[] =>
@@ -140,30 +147,65 @@ const returnsOf = (
     .map((input) => {
       const d = returnedRequest(input);
       return {
-        evidence: d?.proactiveReply,
+        card: d,
         startedAt: input.startedAt,
         destination: d?.draft && destinationOf(d.draft),
       };
     });
 
-const originOf = (
+const canReassess = async (
+  db: Store,
+  card: SubmittedRequestForOwner
+): Promise<boolean> => {
+  const destination = card.draft && destinationOf(card.draft);
+  if (
+    !(
+      card.state === "sent_back" &&
+      destination &&
+      card.proactiveReply &&
+      canStartAgentReply()
+    )
+  ) {
+    return false;
+  }
+  const now = clock();
+  const people = await readPeople();
+  const found = await readSuggestionChat(destination, now);
+  return (
+    found !== undefined &&
+    canStartAgentReply() &&
+    isStandalone(db, card.proactiveReply.trigger, found, {
+      now,
+      people,
+      revises: card.id,
+    })
+  );
+};
+
+const originOf = async (
+  db: Store,
   inputs: HandedEvent[],
   destination: string | undefined,
   isRevision: boolean
-): ProactiveReply | undefined => {
+): Promise<ProactiveReply | undefined> => {
   const returns = returnsOf(inputs);
   const match = returns.find(
     (r) =>
-      destination !== undefined && r.evidence && r.destination === destination
+      destination !== undefined &&
+      r.card?.proactiveReply &&
+      r.destination === destination
   );
-  if (match?.evidence) {
+  if (match?.card?.proactiveReply) {
     if (!canStartAgentReply()) {
       throw notDone("Automatic replies are paused.");
     }
+    if (!(await canReassess(db, match.card))) {
+      throw notDone("This chat no longer needs a standalone reply.");
+    }
     return revisionOf(
-      match.evidence.trigger,
+      match.card.proactiveReply.trigger,
       match.startedAt,
-      match.evidence.refs
+      match.card.proactiveReply.refs
     );
   }
   checkOtherDestination(inputs, returns, destination, isRevision);
@@ -180,7 +222,7 @@ const checkOtherDestination = (
     return;
   }
   const hasAutomatic =
-    returns.some((r) => r.evidence) ||
+    returns.some((r) => r.card?.proactiveReply) ||
     inputs.some((e) => e.name === CHAT_UNANSWERED);
   if (
     hasAutomatic &&
@@ -207,6 +249,18 @@ const revisionOf = (
     throw notDone("Agent replies are off.");
   }
   return { startedAt, trigger, refs };
+};
+
+const checkedRevision = async (
+  db: Store,
+  previous: SubmittedRequestForOwner,
+  trigger: string,
+  startedAt: string
+): Promise<ProactiveReply> => {
+  if (previous.state === "sent_back" && !(await canReassess(db, previous))) {
+    throw notDone("This chat no longer needs a standalone reply.");
+  }
+  return revisionOf(trigger, startedAt);
 };
 
 const checkedReply = async (
@@ -253,7 +307,12 @@ export const canProposeReply = async (
   return (
     found !== undefined &&
     canStartAgentReply() &&
-    isStandalone(db, m, found, { now, people, revises })
+    isStandalone(db, replyTriggerOf(m), found, {
+      now,
+      people,
+      revises,
+      person: m.person,
+    })
   );
 };
 
@@ -271,7 +330,12 @@ export const replyOfTurn = async (
   const previous =
     revises === undefined ? undefined : readSubmittedRequestById(revises);
   if (previous?.proactiveReply) {
-    return revisionOf(previous.proactiveReply.trigger, turn.started_at);
+    return await checkedRevision(
+      db,
+      previous,
+      previous.proactiveReply.trigger,
+      turn.started_at
+    );
   }
   const inputs = handedEvents(db, s.id, turn.id);
   const destination = destinationOf(draft);
@@ -279,8 +343,14 @@ export const replyOfTurn = async (
     (m) => destination !== undefined && m.destination === destination
   );
   return chosen === undefined
-    ? originOf(inputs, destination, previous !== undefined)
+    ? await originOf(db, inputs, destination, previous !== undefined)
     : await checkedReply(db, chosen, revises);
 };
 
-export { CHAT_UNANSWERED, canStartAgentReply, isReplyEvent };
+export {
+  CHAT_UNANSWERED,
+  canReassess,
+  canStartAgentReply,
+  isReplyEvent,
+  returnedRequest,
+};
