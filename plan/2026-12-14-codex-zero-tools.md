@@ -80,3 +80,11 @@ D20. Give the candidate a distinct test-only Velopack package ID, output directo
 D21. An exit code alone is inconclusive. Require an in-workspace write, a denied outside write with no file created, and a successful owner-mode write to that same outside target. Reject approval interception and missing helpers. Check the staged path, file identity, digest and fresh successful verification while the first app-server still answers. Validate ACLs and reject reparse points on root, digest folder and executable on warm and cold paths. Require denial on an intentionally permissive fixture. These controls address the two review findings. The independent Mac command/exec smoke returned the expected marker in both modes and proved only command availability.
 
 D22. #3187 review found a crash between creating and unlinking the second name could strand a file with two links. Replace D18's hard-link publication with a single same-volume directory rename. Publish the private temporary directory as the digest directory. If occupied, check the existing directory and executable, including ACLs, single-link identity and digest. Test interruption immediately after publication and rejection of unrelated links. No change to Mac publication.
+
+### Windows native checks
+
+Branch: t3/windows-codex-native-checks
+
+D23. Run 49336321484 on #3187 passed both installer layouts, separate model probes, guard discovery, cold reuse, junction, tamper and ACL controls. The first permission check exceeded 45 seconds. Other staging operations took roughly 37 seconds per access check. Read owner and access rules by SID directly through .NET without the PowerShell provider or account name resolution. Keep the same timeout, reparse rejection, grants and negative controls. The exact source of latency is unconfirmed.
+
+D24. The inside command exited zero but the combined assertion failed before checking outside. Use a fresh filesystem read, a single token for the marker command and separate diagnostics for approval, status and content. Exercise the explicit Windows unelevated sandbox in the disposable runner because an empty home can default to disabled. Require the same configuration in any later activation for restricted Windows agents. No change to live agent defaults here.

@@ -185,7 +185,7 @@ jobs:
         shell: bash
         run: |
           bun -e '
-            import { mkdir, realpath, stat } from "node:fs/promises";
+            import { mkdir, readFile, realpath, stat } from "node:fs/promises";
             import { join } from "node:path";
             import { cliEnv } from "./apps/server/src/core/cli-env";
             import { codexLoginEnvOf } from "./apps/server/src/models/runtime-auth";
@@ -205,8 +205,8 @@ jobs:
             const before = await stat(stagedPath, {bigint:true});
             let intercepted = false;
             const server = await codexServerOf(async () => ({
-              command:[stagedPath,"app-server"], env:codexLoginEnvOf(false,cliEnv(),home)
-            }), (method, params) => { intercepted = true; return approvalReplyOf(method, params, false); }, 1000, 30000)();
+              command:[stagedPath,"app-server","-c","windows.sandbox=\"unelevated\""], env:codexLoginEnvOf(false,cliEnv(),home)
+            }), (method, params) => { console.log("Unexpected request",method); intercepted = true; return approvalReplyOf(method, params, false); }, 1000, 30000)();
             server.subscribe("fixture",{onNotice(){},onExit(){process.exitCode=1}});
             try {
               let verified = false;
@@ -223,17 +223,22 @@ jobs:
               await server.request("hooks/list",{cwds:[cwd]});
               console.log("Verified cold reuse while the original server remained alive");
               const write = async (type, target, allowed) => {
-                const file = Bun.file(join(cwd,target));
-                if (await file.exists()) throw new Error("Dirty sandbox fixture");
+                const file = join(cwd,target);
+                if (await Bun.file(file).exists()) throw new Error("Dirty sandbox fixture");
                 const result = await server.request("command/exec",{
-                  command:[join(process.env.SystemRoot,"System32","cmd.exe"),"/d","/c","echo fixture>"+target],
+                  command:[join(process.env.SystemRoot,"System32","cmd.exe"),"/d","/c","echo.fixture>"+target],
                   cwd, timeoutMs:10000, sandboxPolicy:{type}
                 });
                 console.log(type,target,result.exitCode);
-                if(intercepted || !Number.isInteger(result.exitCode) || (allowed
-                  ? result.exitCode !== 0 || (await file.text()).trim() !== "fixture"
-                  : result.exitCode === 0 || await file.exists() || !/access is denied|permission denied/i.test(result.stderr))) {
-                  throw new Error("Sandbox check inconclusive: "+result.stderr);
+                if (intercepted) throw new Error("Unexpected server request");
+                if (!Number.isInteger(result.exitCode)) throw new Error("Missing exit code");
+                if (allowed) {
+                  if (result.exitCode !== 0) throw new Error("Expected write failed: "+result.stderr);
+                  const marker = await readFile(file,"utf8");
+                  if (marker.trim() !== "fixture") throw new Error("Unexpected marker: "+JSON.stringify(marker.slice(0,64)));
+                } else {
+                  if (result.exitCode === 0 || await Bun.file(file).exists()) throw new Error("Outside write allowed");
+                  if (!/access is denied|permission denied/i.test(result.stderr)) throw new Error("Unexpected denial: "+result.stderr);
                 }
               };
               await write("workspaceWrite","inside.txt",true);

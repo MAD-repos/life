@@ -146,16 +146,16 @@ The device panel warned that another session was active. An install still ran an
 
 The original comparison used each provider response's `usage.cost` in USD and the corresponding model run's `ms`. Each row pairs the same synthetic case. Totals exclude agent discovery and phone delivery.
 
-| Case | Quick USD | Context USD | Quick ms | Context ms |
-| --- | ---: | ---: | ---: | ---: |
-| Meeting | 0.00012279400 | 0.00007604800 | 1809 | 1586 |
-| Invoice | 0.00004968992 | 0.00007938000 | 1543 | 1803 |
-| Date | 0.00004224192 | 0.00005380200 | 1194 | 1265 |
-| Simple | 0.00005419792 | 0.00005919200 | 1452 | 1428 |
-| Schedule | 0.00005449192 | 0.00010437000 | 1494 | 2213 |
-| Promo | 0.00007301392 | 0.00004664800 | 2135 | 1256 |
-| Media | 0.00006732992 | 0.00003773000 | 1650 | 994 |
-| Total | 0.00046375952 | 0.00045717000 | 11277 | 10545 |
+| Case     |     Quick USD |   Context USD | Quick ms | Context ms |
+| -------- | ------------: | ------------: | -------: | ---------: |
+| Meeting  | 0.00012279400 | 0.00007604800 |     1809 |       1586 |
+| Invoice  | 0.00004968992 | 0.00007938000 |     1543 |       1803 |
+| Date     | 0.00004224192 | 0.00005380200 |     1194 |       1265 |
+| Simple   | 0.00005419792 | 0.00005919200 |     1452 |       1428 |
+| Schedule | 0.00005449192 | 0.00010437000 |     1494 |       2213 |
+| Promo    | 0.00007301392 | 0.00004664800 |     2135 |       1256 |
+| Media    | 0.00006732992 | 0.00003773000 |     1650 |        994 |
+| Total    | 0.00046375952 | 0.00045717000 |    11277 |      10545 |
 
 ## Pilot outcome
 

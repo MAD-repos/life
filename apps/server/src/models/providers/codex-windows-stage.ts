@@ -75,9 +75,14 @@ const WINDOWS_STAGE_ACCESS = `
 $ErrorActionPreference = "Stop"
 $trusted = @([Security.Principal.WindowsIdentity]::GetCurrent().User.Value, "S-1-5-18", "S-1-5-32-544")
 foreach ($path in (ConvertFrom-Json -InputObject $env:LIFE_VERIFY_PATH)) {
-  $item = Get-Item -LiteralPath $path -Force
-  if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { exit 7 }
-  $acl = Get-Acl -LiteralPath $path
+  $attributes = [IO.File]::GetAttributes($path)
+  if ($attributes -band [IO.FileAttributes]::ReparsePoint) { exit 7 }
+  $sections = [Security.AccessControl.AccessControlSections]"Owner,Access"
+  $acl = if ($attributes -band [IO.FileAttributes]::Directory) {
+    [IO.Directory]::GetAccessControl($path, $sections)
+  } else {
+    [IO.File]::GetAccessControl($path, $sections)
+  }
   if ($trusted -notcontains $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value) { exit 8 }
   $rules = @($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]))
   if (!$rules.Count -or !$acl.AreAccessRulesCanonical) { exit 9 }
