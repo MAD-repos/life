@@ -1,9 +1,13 @@
 import { parse } from "yaml";
 import { z } from "zod";
+import { BoundedCache } from "../core/cached";
 import { SourceName } from "../core/source-name";
 import { Birthday, slug } from "./fields";
 
 // Truth (truth/): owner-approved, in git, the only data that must survive a rebuild.
+const OWNER_ENTRY_CACHE_MAX = 16;
+const ownerEntryCache = new BoundedCache<string, Person>(OWNER_ENTRY_CACHE_MAX);
+
 export const Handles = z
   .object({
     email: z.array(z.email()).default([]),
@@ -51,8 +55,15 @@ export const PeopleFile = z
   .strict();
 
 /** The one strict parse of the owner's entry, shared by prompt and memory readers. */
-export const parseOwnerEntry = (text: string) =>
-  ownerIn(PeopleFile.parse(parse(text)).people);
+export const parseOwnerEntry = (text: string): Person => {
+  const cached = ownerEntryCache.get(text);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const parsed = ownerIn(PeopleFile.parse(parse(text)).people);
+  ownerEntryCache.set(text, parsed);
+  return parsed;
+};
 
 /** A directory party: someone in his directory, a person or an organization, as the name and handle readers see either. */
 export type DirectoryParty = Pick<
