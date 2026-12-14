@@ -190,6 +190,7 @@ jobs:
             import { cliEnv } from "./apps/server/src/core/cli-env";
             import { codexLoginEnvOf } from "./apps/server/src/models/runtime-auth";
             import { stageAndVerifyCodexBinary, verifyOsPublisherSignature, resolveTrustedCodexBinary } from "./apps/server/src/models/providers/codex-trust";
+            import { approvalReplyOf } from "./apps/server/src/agent-service/runtimes/codex/codex-app-runtime";
             import { codexServerOf } from "./apps/server/src/agent-service/runtimes/codex/codex-server";
             const root = join(await realpath(process.env.LOCALAPPDATA), "LifeAgentFixture");
             const stagingRoot = join(root, "codex-verified");
@@ -205,7 +206,7 @@ jobs:
             let intercepted = false;
             const server = await codexServerOf(async () => ({
               command:[stagedPath,"app-server"], env:codexLoginEnvOf(false,cliEnv(),home)
-            }), () => { intercepted = true; return {result:{decision:"decline"}}; }, 1000, 30000)();
+            }), (method, params) => { intercepted = true; return approvalReplyOf(method, params, false); }, 1000, 30000)();
             server.subscribe("fixture",{onNotice(){},onExit(){process.exitCode=1}});
             try {
               let verified = false;
