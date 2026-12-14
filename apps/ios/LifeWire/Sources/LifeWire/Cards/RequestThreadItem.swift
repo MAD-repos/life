@@ -354,10 +354,7 @@ public struct QueuedAnswers: Codable, Sendable, Equatable {
     public mutating func remove(_ ref: String) { entries.removeAll { $0.request.ref == ref } }
 }
 
-/// The full-screen page a `life:` ref opens: a `chat:` ref its chat page (`.chat`), whatever its `kind` or a held ask;
-/// its card while one is held, or when `kind` is `requestForOwner` or `ref` is `fix:`/`move:`; else by `kind` (an
-/// inbox `obs_` link is labeled `matter`) or `LifeRef`: whole matter `.matter`, person whole/`/now` `.profile`, else
-/// `.evidence` read by `fetch` (a thread, a person's other parts, a project/area read, an `ask/` page).
+/// Chat links always open chat. Use `forLink` to keep whole matter links open even with a held card.
 public enum LifeRefPage: Sendable, Equatable {
     case matter, profile, ask, evidence, chat
 
@@ -391,7 +388,6 @@ public enum LifeRefPage: Sendable, Equatable {
         return Self(ref, kind: kind, hasHeldAsk: !isMatter && hasHeldAsk)
     }
 
-    /// Whether tapping `ref` inside an answer opens full-screen (`RootView`) instead of unfolding inline.
     public static func opensFullScreenFromAnswer(_ ref: String, hasHeldAsk: Bool) -> Bool {
         let page = Self.forLink(ref, hasHeldAsk: hasHeldAsk)
         return page == .matter || page == .profile || page == .chat
