@@ -69,10 +69,13 @@ internal struct CodexTrustProbeTests {
         #expect(!report.isPassed)
         #expect(report.detail.contains("unconfirmed tool refusals"))
         #expect(report.detail.contains("exec_command"))
+        #expect(report.detail.contains("collaboration.spawn_agent"))
+        #expect(report.detail.contains("message_user.request_user_input"))
+        #expect(report.exposedTools.isEmpty)
     }
 
-    @Test("codex-zero-tools: catches tools in a warmup frame")
-    internal func catchesExposedToolsAndLeakedInstructionsOverLoopback() throws {
+    @Test("codex-zero-tools: catches tools in generating and warmup frames", arguments: [true, false])
+    internal func catchesExposedToolsAndLeakedInstructionsOverLoopback(generate: Bool) throws {
         CodexTrust.clearCaches()
         let root: URL = try Self.makeTempDir("quiet-probe-leak-")
         defer {
@@ -94,7 +97,7 @@ internal struct CodexTrustProbeTests {
               shift
             done
             /usr/bin/curl -sS -X POST "$base/responses" -H "Content-Type: application/json" \
-              -d '{"generate":false,"tools":[{"name":"exec_command"}],"input":[{"type":"message","content":"LIFE_PROBE_AGENTS_MD_SENTINEL_9481"}]}' >/dev/null
+              -d '{"generate":\(generate),"tools":[{"name":"exec_command"}],"input":[{"type":"message","content":"LIFE_PROBE_AGENTS_MD_SENTINEL_9481"}]}' >/dev/null
             printf '{"ok":true}' > "$out"
             exit 0
             """

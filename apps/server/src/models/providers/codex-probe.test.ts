@@ -42,7 +42,10 @@ const resolveVerifiedCodexBinary = async (
   return bundled.ok ? bundled.binary.stagedPath : undefined;
 };
 
-const writeSilentDropCli = async (dir: string): Promise<string> => {
+const writeSilentDropCli = async (
+  dir: string,
+  hasWarmup: boolean
+): Promise<string> => {
   const cliPath = join(dir, "drop-tools-codex.sh");
   const script = [
     "#!/bin/sh",
@@ -56,7 +59,9 @@ const writeSilentDropCli = async (dir: string): Promise<string> => {
     "done",
     'printf \'{"ok":true}\' > "$out"',
     'echo \'{"type":"turn.completed","usage":{"input_tokens":12,"cached_input_tokens":4,"output_tokens":6}}\'',
-    `curl -sS -H "Content-Type: application/json" -d '{"generate":false,"input":[{"type":"additional_tools","tools":[{"name":"warmup_only"}]}]}' "$base/responses" >/dev/null`,
+    hasWarmup
+      ? `curl -sS -H "Content-Type: application/json" -d '{"generate":false,"input":[{"type":"additional_tools","tools":[{"name":"warmup_only"}]}]}' "$base/responses" >/dev/null`
+      : "",
     "exit 0",
     "",
   ].join("\n");
@@ -66,24 +71,31 @@ const writeSilentDropCli = async (dir: string): Promise<string> => {
 };
 
 describe("local-codex-compatibility: probe fails closed on missing tool refusals", (): void => {
-  it("codex-zero-tools: catches warmup-only tools and rejects a CLI that omits injected tool outputs even when final text and usage match", async (): Promise<void> => {
-    await withTempDir(
-      "life-codex-drop-",
-      async (dir: string): Promise<void> => {
-        const fakeCli = await writeSilentDropCli(dir);
-        const report = await probeCodexBinary(fakeCli, {
-          callerMode: "memory",
-          model: "gpt-6.1-sol",
-        });
-        expect(report.ok).toBe(false);
-        expect(report.exposedTools).toContain("warmup_only");
-        expect(report.failure).toBe("unsupported_cli");
-        expect(report.detail).toContain("unconfirmed tool refusals");
-        expect(report.detail).toContain("exec_command");
-        expect(report.detail).toContain("collaboration.spawn_agent");
-      }
-    );
-  });
+  it.each(["absent", "present"])(
+    "codex-zero-tools: rejects missing refusals with matching text and usage (warmup exposure: %s)",
+    async (exposure: string): Promise<void> => {
+      const hasWarmup = exposure === "present";
+      await withTempDir(
+        "life-codex-drop-",
+        async (dir: string): Promise<void> => {
+          const fakeCli = await writeSilentDropCli(dir, hasWarmup);
+          const report = await probeCodexBinary(fakeCli, {
+            callerMode: "memory",
+            model: "gpt-6.1-sol",
+          });
+          expect(report.ok).toBe(false);
+          expect(report.exposedTools).toStrictEqual(
+            hasWarmup ? ["warmup_only"] : []
+          );
+          expect(report.failure).toBe("unsupported_cli");
+          expect(report.detail).toContain("unconfirmed tool refusals");
+          expect(report.detail).toContain("exec_command");
+          expect(report.detail).toContain("collaboration.spawn_agent");
+          expect(report.detail).toContain("message_user.request_user_input");
+        }
+      );
+    }
+  );
 });
 
 describe.skipIf(!isMac)(

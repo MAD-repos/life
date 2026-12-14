@@ -156,8 +156,14 @@ internal struct CodexConsumerTests {
         }
     }
 
-    @Test("codex-zero-tools: an unavailable voice model stops before inference")
-    internal func missingVoiceModel() async throws {
+    @Test(
+        "codex-zero-tools: reject missing, duplicate or malformed voice models before inference",
+        arguments: [
+            #"{"models":[{"slug":"other","base_instructions":""}]}"#,
+            #"{"models":[{"slug":"selected","base_instructions":""},{"slug":"selected","base_instructions":""}]}"#,
+            #"{"models":[{"slug":"selected","base_instructions":false}]}"#,
+        ])
+    internal func rejectedVoiceCatalog(catalog: String) async throws {
         let files: FileManager = .default
         let root: URL = files.temporaryDirectory.appending(path: UUID().uuidString)
         try files.createDirectory(at: root, withIntermediateDirectories: false)
@@ -167,7 +173,7 @@ internal struct CodexConsumerTests {
             #!/bin/sh
             if [ "$1" != debug ]; then touch "\(root.path)/attempt"; exit 1; fi
             printf '%s' "$CODEX_HOME" > "\(root.path)/home"
-            echo '{"models":[{"slug":"other","base_instructions":""}]}'
+            echo '\(catalog)'
             """
         try Data(script.utf8).write(to: binary)
         try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: binary.path)
@@ -175,7 +181,7 @@ internal struct CodexConsumerTests {
             server: "http://127.0.0.1:1", outboxFile: root.appending(path: "outbox"), secrets: Secrets()
         ) { _ in /* silent test logger */ }
         let message: String =
-            #"{"type":"llm","id":"test","engine":"codex","model":"absent","system":"sys","prompt":"hi","maxTokens":64,"timeoutMs":5000,"schema":{}}"#
+            #"{"type":"llm","id":"test","engine":"codex","model":"selected","system":"sys","prompt":"hi","maxTokens":64,"timeoutMs":5000,"schema":{}}"#
         let request: LLMRequest = try #require(LLMRequest(message: message))
         let output: LLMOutput = await withCheckedContinuation { continuation in
             helper.model(
