@@ -45,8 +45,8 @@ The design data (`fixtures/design/`, one JSON file per connector read, wire shap
 
 ## How to
 
-- **Look up Apple facts, never guess an API.** Read Apple's docs, HIG and WWDC talks through `https://sosumi.ai/<developer.apple.com path>` (Markdown of the same page); no owner data in a query.
-- **Build, preview and Apple-API work** goes to the `ios-builder` agent (`.claude/agents/ios-builder.md`), the only one that starts Xcode's MCP.
+- **Apple APIs.** Check Apple’s documentation, HIG and WWDC talks. Keep owner data out of queries.
+- **Build and preview** with your preferred tools. Claude Code users can optionally use [ios-builder](../../.claude/agents/ios-builder.md) for Xcode’s MCP.
 - **Regenerate the project** after editing `project.yml`: `bun run ios:project`.
 - **Test Kit alone**, from Life's root: `swift test --package-path apps/ios/Kit --scratch-path .build/kit`.
 - **Share the simulator in T3.** Check `device_open` for another thread before installing or driving the app. If busy, close only your own panel without shutdown, use a free device or arrange a handoff, and recheck before retrying. Release your own session and panel promptly after proof, including on failure.
@@ -67,8 +67,7 @@ The design data (`fixtures/design/`, one JSON file per connector read, wire shap
 - **Remote OTA install** with `bun run install:phone --delivery ota [--notes "…"]` (full `Life` in Release, Watch + extensions +
   Bluetooth, served over private tailnet HTTPS on `:8445`). It archives the current working tree, exports an Ad Hoc
   `.ipa`, and serves it via `tailscale serve` so the phone installs away from the Mac.
-- **Write SwiftUI** after reading Xcode's own `swiftui-whats-new-27` and `swiftui-specialist` skills, in
-  `/Applications/Xcode.app/Contents/PlugIns/IDEIntelligenceChat.framework/Versions/A/Resources/`, and the iOS UI & motion skills in `.claude/skills/` (`apple-motion-feel`, `liquid-glass`, `liquid-glass-motion`, `swiftui-ui-patterns`) when designing or animating interfaces.
+- **SwiftUI references** are optional. Xcode includes `swiftui-whats-new-27` and `swiftui-specialist`. See the [surface rules](../../.claude/rules/surfaces.md) for Life’s design references.
 
 ## Worth knowing
 

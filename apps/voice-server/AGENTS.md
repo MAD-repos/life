@@ -28,7 +28,7 @@ These pipeline rules apply to all Voice apps and packages; each app also has its
 bun install                                        # once; needs Xcode 27, XcodeGen and Bun 1.4
 bun run check                                      # affected checks
 bun run fix                                        # format (Biome and swift format)
-bun run --cwd apps/voice-server test src/reads/feed.test.ts   # one server test file
+bun run --cwd apps/voice-server test ./src/reads/feed-contract.test.ts   # one server test file
 swift test --package-path apps/ios/Kit --scratch-path .build/kit --filter WireTests   # one Kit suite
 swift test --package-path apps/voice-quiet --scratch-path .build/voice-quiet  # the Mac helper
 (cd apps/android && ./gradlew testDebugUnitTest assembleDebug)   # the Android app (outside the gate)
@@ -92,8 +92,7 @@ Break one of these and audio is lost, paid for twice, leaked or acted on.
 
 - A server route or schema change needs `bun run --cwd apps/voice-server openapi`; the gate fails on a stale `openapi.json`,
   and the phone's tests decode the server's real answers in `fixtures/wire/` (`WRITE_WIRE=1` rewrites them).
-- A merge deploys nothing. The server ships inside Life.app (`bun scripts/packaging/app.ts`), the phone through
-  `install:phone` (`apps/ios/AGENTS.md`). Update the server before a helper or phone built from the same commit.
+- Main can [release automatically](../../docs/releasing.md). Update the server before a helper or phone built from the same commit.
 - Several agent sessions work in this repo at once and share the live phone, Mac and archive.
 - Never run the app on a copy of the phone's data with a production token: it would send that copy's edits.
 - A server failure nobody awaits goes through `reportError` (`diagnostics.ts`), a server error the daily triage reads;
@@ -101,7 +100,7 @@ Break one of these and audio is lost, paid for twice, leaked or acted on.
 
 ## Boundaries
 
-**Always:** work in your own worktree; update the doc that describes a behavior
+**Always:** work in a separate clone or worktree. Update the doc that describes a behavior
 in the same commit (docs are for humans, in short sentences); write a new invariant or decision into this file, an
 app's `AGENTS.md` or `docs/voice/decisions.md`; shut down the simulators you booted.
 

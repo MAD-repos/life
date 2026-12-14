@@ -13,7 +13,7 @@ git config --local core.hooksPath .githooks
 bun test --isolate ./apps/server/src/core/clip-words.test.ts
 ```
 
-Add a case that would have caught the bug. For broader changes use [the check](docs/operations.md#the-check) after inspecting the commands and dependencies. Say what changed, what you checked and what remains unverified, especially private or Mac-only behavior. Use ordinary Git authorship. Keep historical review findings and reassess affected conclusions when inputs change.
+Add a case that would have caught the bug. Inspect commands and dependencies before broader checks. [The check](docs/operations.md#the-check) can include live evaluations. For attention changes, run `bun test --isolate ./scripts/evals/matter-eval.test.ts` offline and leave the live evaluation to the maintainer. Never copy owner data or credentials to make a check pass. Say what changed, what you checked and what remains unverified, especially private or Mac-only behavior. Use ordinary Git authorship. Keep historical review findings and reassess affected conclusions when inputs change.
 
 ## Submit work
 
