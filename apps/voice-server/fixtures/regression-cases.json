@@ -10,7 +10,7 @@
   "voice-naming-evidence-expiry": "apps/voice-server/src/naming/naming-incremental.test.ts",
   "voice-a-polish-durable-custody": "apps/voice-server/src/store/custody-crash.test.ts",
   "voice-a-polish-store-boundaries": "scripts/gates/voice-zones.test.ts",
-  "voice-a-polish-page-state": "apps/voice-server/src/thin-phone/page-late-pages.test.ts",
+  "voice-a-polish-page-state": "apps/voice-server/src/thin-phone/late-page-replay.test.ts",
   "voice-a-polish-status-index": "scripts/gates/voice-query-plans.test.ts",
   "voice-a-polish-backpressure": "apps/voice-server/src/intelligence/rolling.test.ts",
   "voice-a-polish-resumable-backup": "apps/voice-server/src/backup/export.test.ts"

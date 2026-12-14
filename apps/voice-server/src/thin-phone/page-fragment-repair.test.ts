@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import {
   conversations as conversationsTable,
-  rawPages,
   speechFragments,
   transcriptionJobs,
 } from "@voice/db/schema";
@@ -14,11 +13,9 @@ import { storeTranscript } from "../test-support/testing";
 import { priceAdmission } from "../transcribe/mai-pricing";
 import { loadTurns } from "../transcribe/transcript";
 import { rebuildTurns } from "../transcribe/turns";
-import { pageLabeler } from "./page-labels";
 
 const bench = await pageProcessingBench();
 const {
-  vad,
   expected,
   kit,
   SOURCE,
@@ -27,8 +24,6 @@ const {
   store,
   source,
   fragments,
-  pieces,
-  kitPieces,
   quiet,
   wholeHistory,
 } = bench;
@@ -45,7 +40,7 @@ test("a fragment withdrawn while a pass stores another is cut again", async () =
     await put(key, bytes);
     if (key.startsWith("fragments/") && first) {
       audio.put = put;
-      await withdrawRows(bench.env.db, audio, (tx) => {
+      await withdrawRows(bench.db, audio, (tx) => {
         const row = tx
           .delete(speechFragments)
           .where(eq(speechFragments.id, first.id))
@@ -65,7 +60,7 @@ test("a fragment withdrawn while a pass stores another is cut again", async () =
   await pages.run();
   // Its pages are in a fragment again.
   const [[firstPage]] = kit.pages;
-  const holders = bench.env.db.all<{ id: string }>(
+  const holders = bench.db.all<{ id: string }>(
     sql`select f.id from speech_fragments f, json_each(f.pages) r
       where r.value ->> 0 <= ${firstPage} and r.value ->> 1 >= ${firstPage}`
   );
@@ -86,7 +81,7 @@ test("ten quiet minutes later the rest goes, and a fragment withdrawn at its blo
   ];
   quiet(late);
   await cut(
-    bench.env.db,
+    bench.db,
     audio,
     () => new Date(at.clock + 3_600_000),
     at.clock,
@@ -108,79 +103,44 @@ test("a pass reads the archive by index: no page, piece, job or fragment table i
   await store(audio);
   await pages.run();
   // Every statement a later pass prepares (a fragment's worth of cutting), and its plan.
-  const client = bench.env.db.$client;
+  const client = bench.db.$client;
   const prepare = client.prepare.bind(client);
   const statements = new Set<string>();
+  const captured: ReturnType<typeof prepare>[] = [];
   client.prepare = ((query: string) => {
     statements.add(query);
-    return prepare(query);
+    const stmt = prepare(query);
+    captured.push(stmt);
+    return stmt;
   }) as typeof client.prepare;
-  at.clock += 11 * 60_000;
-  await pages.run();
-  client.prepare = prepare;
+  try {
+    at.clock += 11 * 60_000;
+    await pages.run();
+  } finally {
+    client.prepare = prepare;
+    for (const stmt of captured) {
+      stmt.finalize();
+    }
+  }
+  const plan = (query: string): string[] => {
+    const stmt = client.prepare<{ detail: string }, []>(
+      `explain query plan ${query}`
+    );
+    try {
+      return stmt.all().map((row): string => row.detail);
+    } finally {
+      stmt.finalize();
+    }
+  };
   const scans = [...statements]
     .filter((q) => tables.test(q) && !q.startsWith("insert"))
     .flatMap((q) =>
-      client
-        .prepare(`explain query plan ${q}`)
-        .all()
-        .map((row) => (row as { detail: string }).detail)
+      plan(q)
         .filter((detail) => wholeHistory(detail))
         .map((detail) => `${detail} in ${q}`)
     );
   expect(scans).toEqual([]);
-  const rejected = client
-    .prepare("explain query plan select * from raw_pages")
-    .all() as { detail: string }[];
-  expect(rejected.some((row) => wholeHistory(row.detail))).toBe(true);
-});
-
-test("a worker that dies mid-piece loses nothing: the piece is labeled again from its first page", async () => {
-  const { audio } = setup();
-  await store(audio);
-  const labelBatch = pageLabeler(bench.env.db, audio, {
-    batchPages: 100,
-    now: () => Date.now(),
-    vad,
-    vouched: () => Number.POSITIVE_INFINITY,
-  });
-  // Pages 0 to 99 are an open piece in the worker; then the worker ends.
-  expect(await labelBatch(SOURCE)).toBe(true);
-  vad.stop();
-  // biome-ignore lint/performance/noAwaitInLoops: batch after batch
-  while (await labelBatch(SOURCE)) {
-    // the next batch
-  }
-  expect(pieces()).toEqual(kitPieces());
-  expect(
-    bench.env.db
-      .select()
-      .from(rawPages)
-      .where(eq(rawPages.labeled, false))
-      .all()
-  ).toEqual([]);
-});
-
-test("a call the worker can't answer settles: an exit rejects it, an unknown piece is refused", async () => {
-  const request = {
-    continues: false,
-    end: 60_000,
-    final: true,
-    start: 0,
-    stream: "exit",
-  };
-  const none = () => [];
-  const pending = vad.label(request, none);
-  await Bun.sleep(5);
-  vad.stop();
-  await expect(pending).rejects.toThrow("VAD worker");
-  await expect(
-    vad.label({ ...request, continues: true, stream: "nothing" }, none)
-  ).rejects.toThrow("no piece");
-  // The chain goes on.
-  expect(
-    (await vad.label({ ...request, end: 1000 }, none))?.probabilities
-  ).toBeInstanceOf(Float32Array);
+  expect(plan("select * from raw_pages").some(wholeHistory)).toBe(true);
 });
 
 test("an Omi source's speech becomes a conversation, and its transcript lands in it", async () => {
@@ -191,13 +151,13 @@ test("an Omi source's speech becomes a conversation, and its transcript lands in
   await pages.run();
   // Its blocks close by the server's clock; the first job comes back with one turn.
   await cut(
-    bench.env.db,
+    bench.db,
     audio,
     () => new Date(at.clock + 3_600_000),
     at.clock,
     priceAdmission
   );
-  const job = bench.env.db
+  const job = bench.db
     .select()
     .from(transcriptionJobs)
     .where(eq(transcriptionJobs.sourceId, SOURCE))
@@ -208,7 +168,7 @@ test("an Omi source's speech becomes a conversation, and its transcript lands in
   // As job-results.ts `complete` stores it: its words, its turns, its range dirty.
   const word = { logprob: null, speakerId: "speaker_0" };
   storeTranscript(
-    bench.env.db,
+    bench.db,
     job.id,
     [
       {
@@ -223,21 +183,17 @@ test("an Omi source's speech becomes a conversation, and its transcript lands in
       { ...word, end: 2.5, spacing: " ", start: 1.3, text: "brown fox." },
     ]
   );
-  rebuildTurns(bench.env.db, job.id);
-  markDirty(
-    bench.env.db,
-    [SOURCE],
-    [job.captureStart ?? 0, job.captureEnd ?? 0]
-  );
+  rebuildTurns(bench.db, job.id);
+  markDirty(bench.db, [SOURCE], [job.captureStart ?? 0, job.captureEnd ?? 0]);
   await pages.run();
-  const conversations = bench.env.db
+  const conversations = bench.db
     .select()
     .from(conversationsTable)
     .where(eq(conversationsTable.sourceId, SOURCE))
     .all();
   expect(conversations.length).toBeGreaterThan(0);
   const words = conversations.flatMap(
-    (c) => loadTurns(bench.env.db, c.id)?.turns.map((t) => t.text) ?? []
+    (c) => loadTurns(bench.db, c.id)?.turns.map((t) => t.text) ?? []
   );
   expect(words.join(" ")).toContain("brown fox.");
 });

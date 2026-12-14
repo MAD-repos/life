@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, mock, spyOn } from "bun:test";
+import { afterAll, afterEach, expect, mock, spyOn } from "bun:test";
 import { clock } from "@life/server/src/core/clock";
 import { sha256Hex } from "@life/server/src/core/hash";
 import {
@@ -34,7 +34,19 @@ export async function pageProcessingBench() {
 
   const PAGES = bin.length / 444;
   const spanEnd = (i: number) => expected.pieces[i].end as number;
-  let env: ReturnType<typeof testDb>;
+  const env = testDb();
+  afterEach(() => {
+    mock.restore();
+    env.reset();
+  });
+  afterAll(() => {
+    try {
+      vad.stop();
+    } finally {
+      env.drop();
+    }
+  });
+
   function setup(batchPages = 3000) {
     const audio = memoryAudioStore();
     const at = {
@@ -155,7 +167,9 @@ export async function pageProcessingBench() {
     });
     return sent;
   }
-  async function labelAll(labelBatch: (sourceId: string) => Promise<boolean>) {
+  async function labelAll(
+    labelBatch: (sourceId: string) => Promise<boolean>
+  ): Promise<void> {
     // biome-ignore lint/performance/noAwaitInLoops: batch after batch
     while (await labelBatch(SOURCE)) {
       // the next batch
@@ -206,19 +220,9 @@ export async function pageProcessingBench() {
     tables.test(detail) &&
     (detail.startsWith("SCAN") ||
       (detail.endsWith("(source_id=?)") && !detail.includes("COVERING INDEX")));
-  beforeEach(() => {
-    env = testDb();
-  });
-  afterEach(() => {
-    mock.restore();
-    env.drop();
-  });
   return {
-    bin,
-    dir,
-    get env() {
-      return env;
-    },
+    db: env.db,
+    reset: env.reset,
     expected,
     expectKitFragment,
     fragments,
@@ -226,8 +230,6 @@ export async function pageProcessingBench() {
     kitPieces,
     labelAll,
     lateOverBothSpans,
-    ms,
-    PAGES,
     pieces,
     quiet,
     restamped,

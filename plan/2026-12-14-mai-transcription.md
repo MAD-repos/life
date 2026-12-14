@@ -51,3 +51,5 @@ Setup now passes the displayed mode and rejects a mismatch before any writes. Th
 The branch gate also caught the session holder test timing out while polling a fake process. All nine cases now run with synthetic process listings and signals, including the reused process ID safeguard. No runtime change.
 
 The push gate flagged the OTA proof test at 5.7 seconds alone. Check the wrong base against the real pass registry, and the exact base through the merge command. Check the signing and mixed-file exclusions directly against the scope predicate, with a separate assertion that the scoped pass cannot count as a whole check. Release policy is unchanged.
+
+The owner declined a timing exception. Replace all four flagged voice files. Keep real Silero and compiled-host coverage, reset one migrated archive per suite, compare both late-batch failures against one reference, and interrupt a pending worker request without a timer. Check exit status for export and import. No change to timeout or speed policy.

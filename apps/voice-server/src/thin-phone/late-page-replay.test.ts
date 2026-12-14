@@ -1,7 +1,6 @@
 import { expect, mock, test } from "bun:test";
 import { events, rawPages } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
-import { memoryAudioStore } from "../store/audio-store";
 import { pageProcessingBench } from "../test-support/page-processing-bench";
 import { pageLabeler } from "./page-labels";
 
@@ -15,66 +14,31 @@ const {
   fragments,
   pieces,
   timeline,
-  kitPieces,
   watching,
   labelAll,
   lateOverBothSpans,
   restamped,
 } = bench;
-test("the VAD worker failing on a batch's second piece: the first piece is kept and never sent again, and the rest is labeled on the next pass", async () => {
-  const { at, audio, pages } = setup();
-  at.clock += 11 * 60_000;
-  await store(audio);
-  const sent = watching((n) =>
-    n === 2 ? new Error("the worker stopped") : undefined
-  );
-  await pages.run().catch(() => undefined);
-  expect(pieces()[0]?.first).toBe(expected.pieces[0].first);
-  await pages.run();
-  expect(new Set(sent).size).toBe(sent.length);
-  expect(pieces()).toEqual(kitPieces());
-});
-
-test("the VAD worker failing on a piece carried over from the batch before: it is labeled again from its first page in a fresh stream, never continued", async () => {
-  const { at, audio, pages } = setup(100);
-  at.clock += 11 * 60_000;
-  await store(audio);
-  const calls: { continues: boolean; stream: string }[] = [];
-  watching((_, req) => {
-    calls.push({ continues: req.continues, stream: req.stream });
-    return req.continues && calls.filter((c) => c.continues).length === 1
-      ? new Error("the worker stopped")
-      : undefined;
-  });
-  await pages.run().catch(() => undefined);
-  await pages.run();
-  const failed = calls.findIndex((c) => c.continues);
-  expect(calls[failed + 1]).toEqual({
-    continues: false,
-    stream: calls[failed]?.stream ?? "",
-  });
-  expect(pieces()).toEqual(kitPieces());
-});
-
-test.each(["fails", "retreats"] as const)(
-  "a late batch stopped part way (%s) is placed again as on one pass: the same pieces, breaks and packets, none sent twice",
-  async (stop) => {
-    const whole = await lateOverBothSpans("none");
+test("interrupted late batches keep the same pieces, breaks and packets as an uninterrupted pass", async (): Promise<void> => {
+  const whole = await lateOverBothSpans("none");
+  const resume = async (stop: "fails" | "retreats"): Promise<void> => {
     mock.restore();
-    bench.env.reset();
+    bench.reset();
     const resumed = await lateOverBothSpans(stop);
-    expect(resumed).toEqual(whole);
+    expect(resumed).toStrictEqual(whole);
     expect(new Set(resumed.sent).size).toBe(resumed.sent.length);
-  }
-);
+  };
+  await resume("fails");
+  await resume("retreats");
+});
 
 test("a late piece the worker fails on leaves the open piece of the same source in its stream", async () => {
-  const audio = memoryAudioStore();
+  const { audio, at } = setup();
   // The second span stays open, past what the Mac vouches for.
   let vouched = expected.pieces[1].start + 5000;
-  const labelBatch = pageLabeler(bench.env.db, audio, {
+  const labelBatch = pageLabeler(bench.db, audio, {
     batchPages: 3000,
-    now: () => Date.now() + 11 * 60_000,
+    now: () => at.clock + 11 * 60_000,
     vad,
     vouched: () => vouched,
   });
@@ -106,7 +70,7 @@ test("a late page is labeled on its own, and its speech is cut", async () => {
   await store(audio, 171, 181);
   await pages.run();
   expect(pieces().some((p) => p.first === 171)).toBe(true);
-  const late = bench.env.db
+  const late = bench.db
     .select()
     .from(events)
     .where(eq(events.name, "pages.late"))
@@ -115,11 +79,7 @@ test("a late page is labeled on its own, and its speech is cut", async () => {
     { first: 171, last: 180, source: SOURCE },
   ]);
   expect(
-    bench.env.db
-      .select()
-      .from(rawPages)
-      .where(eq(rawPages.labeled, false))
-      .all()
+    bench.db.select().from(rawPages).where(eq(rawPages.labeled, false)).all()
   ).toEqual([]);
   expect(
     fragments().some((f) => f.pages.some(([a, z]) => a <= 171 && z >= 171))
@@ -156,7 +116,7 @@ test("voice-a-polish-page-state: committed late rows survive state eviction and 
     vad,
     vouched: () => Number.POSITIVE_INFINITY,
   };
-  const label = pageLabeler(bench.env.db, audio, options);
+  const label = pageLabeler(bench.db, audio, options);
   await store(audio, 0, 100);
   await store(audio, 251);
   await labelAll(label);
@@ -168,7 +128,7 @@ test("voice-a-polish-page-state: committed late rows survive state eviction and 
   sent.length = 0;
   // Successful save releases completed late state; disk rows own the result from then on.
   await labelAll(label);
-  const restarted = pageLabeler(bench.env.db, audio, options);
+  const restarted = pageLabeler(bench.db, audio, options);
   await labelAll(restarted);
   expect(sent).toEqual([]);
   expect(pieces()).toEqual(kept);

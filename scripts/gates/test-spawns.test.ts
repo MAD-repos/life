@@ -46,7 +46,7 @@ const CAPS: Record<string, number> = {
   "apps/server/src/memory/units/message-files.test.ts": 2,
   "apps/server/src/models/prompt-metadata.test.ts": 1,
   "apps/server/src/test-data/only-in-tests.test.ts": 1,
-  "apps/voice-server/scripts/build-server-native.test.ts": 2,
+  "apps/voice-server/scripts/host-archive-roundtrip.test.ts": 2,
   "apps/voice-server/src/store/custody-crash.test.ts": 1,
 };
 
