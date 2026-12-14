@@ -75,6 +75,13 @@ type Secret = keyof typeof SECRETS;
 
 /** Every folder of secret files, each written only by `writePrivate` and left out of an export like `SECRETS`. */
 export const SECRET_DIRS = {
+  /** Per-launch Terminal payloads for pi `continue_on_mac` (`agent-service/runtimes/pi/pi-runtime.ts`): deleted by the launcher on read or on timeout. */
+  piTerminalLaunches: join(
+    LIFE_STATE_DIR,
+    "agent-service",
+    "pi",
+    "terminal-launches"
+  ),
   /** The agent tool server files, each agent session's agent tool server key (`agent-service/runtimes/session-tool-credentials.ts`): the agent tool server rewrites them at its start. */
   sessionToolCredentials: join(
     LIFE_STATE_DIR,

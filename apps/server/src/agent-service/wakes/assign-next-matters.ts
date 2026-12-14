@@ -1,4 +1,4 @@
-import { lastActiveWorkerOnMatter } from "../../agent-service-reads/agent-reads";
+import { agentForMatterInStore } from "../../agent-service-reads/agent-reads";
 import {
   heldByAgents,
   readCursor,
@@ -17,10 +17,7 @@ import type {
   AutomaticAssignmentCandidate,
   AutomaticAssignmentFacts,
 } from "../../memory/matters/matter-list";
-import {
-  agentForMatterOf,
-  readMattersForAutomaticAssignment,
-} from "../../memory/matters/matter-list";
+import { readMattersForAutomaticAssignment } from "../../memory/matters/matter-list";
 import { closeAssignment } from "../agent-turns/recover-agent-turns";
 import { openAssignment } from "../assignments/assignment-writes";
 import { askedAssignmentsOf } from "../owner-requests/owner-request-asks";
@@ -78,7 +75,7 @@ export async function openIntentions(agentService: AgentService) {
   if (standing.length === 0) {
     return;
   }
-  const agentFor = agentForMatterOf(standing, await loadTruth());
+  const agentFor = agentForMatterInStore(db, await loadTruth(), standing);
   for (const i of due) {
     const project = i.scope.startsWith("project:") ? i.scope.slice(8) : null;
     const agent = agentFor({ projects: project ? [project] : [] });
@@ -119,9 +116,7 @@ export async function assignNextMatters(
     return [];
   }
   const { facts, matters } = await read();
-  const agentFor = agentForMatterOf(standing, await loadTruth(), (id) =>
-    lastActiveWorkerOnMatter(db, id)
-  );
+  const agentFor = agentForMatterInStore(db, await loadTruth(), standing);
   const isHeld = isHeldOf(heldByAgents(db));
   const matterNow = readMergedInto();
   return nextMatterAssignmentsOf({

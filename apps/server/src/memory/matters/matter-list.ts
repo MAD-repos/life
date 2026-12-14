@@ -485,18 +485,18 @@ function isOutMatterOf(
   };
 }
 
-/** Select a worker for the displayed project: coding-capable when it has a repo, preferring its previous worker within that pool. */
+/** Select a worker for the displayed project: coding-capable when it has a repo, preferring its previous worker within that pool (owner's explicit pick wins). */
 export const agentForMatterOf = (
   standing: readonly StandingAgent[],
   truth: Pick<People["truth"], "projects">,
   lastWorker?: (matterId: string) => string | undefined
 ) => {
-  const select = selectWorkerOf(standing);
-  const shown = projectOf(truth);
-  return (v: Pick<MatterView, "projects"> & { id?: string }) =>
+  const [select, shown] = [selectWorkerOf(standing), projectOf(truth)];
+  return (v: { id?: string; projects: string[] }, ownerPick?: string) =>
     select({
       lastWorker: v.id ? lastWorker?.(v.id) : undefined,
       needsCoding: Boolean(shown(v)?.repos.length),
+      ownerPick,
     })?.id;
 };
 

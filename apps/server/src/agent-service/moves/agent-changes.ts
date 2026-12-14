@@ -2,8 +2,9 @@ import { existsSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import {
   activeAgentIdForBrief,
-  lastActiveWorkerOnMatter,
+  agentForMatterInStore,
   openAssignmentsOfStoppedAgents,
+  readCursorPair,
 } from "../../agent-service-reads/agent-reads";
 import {
   agentChangeOf,
@@ -11,9 +12,7 @@ import {
   currentAssignmentOf,
   isFull,
   openAssignmentOfMatter,
-  readCursor,
   runtimeOf,
-  standingAgents,
 } from "../../agent-service-reads/agent-service-read";
 import { holderOfMatter } from "../../agent-service-reads/move-read";
 import { ASSIGNMENT_RESUMED } from "../../agent-service-reads/requested-work";
@@ -24,13 +23,11 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { requestedWorkSince } from "../../core/settings";
 import { asksFor } from "../../host/owner-requests/asks";
-import { selectWorkerOf } from "../../memory/matters/held-matters";
 import {
   isAwaitingHisWord,
   matterFinderOf,
 } from "../../memory/matters/matter-steps";
 import { readMatterBook } from "../../memory/matters/matters";
-import { projectOf } from "../../memory/pages/situation-parts";
 import { readPeople } from "../../memory/people/read-people";
 import { dayNow } from "../../memory/time/zone-store";
 import { START_HELD_REF_PREFIX } from "../../records/ledger-entry";
@@ -65,7 +62,13 @@ import {
 } from "../store/agent-session-writes";
 import type { ReassignmentOrRuntimeSwitchFacts } from "./agent-moves";
 import { recordReassignmentOrRuntimeSwitch } from "./agent-moves";
-import { continueOnMac } from "./continue-on-mac";
+import {
+  continueOnMac,
+  hasPendingContinueAsk,
+  hydratePendingContinues,
+  PENDING_CONTINUE_CURSOR,
+  settlePendingContinues,
+} from "./continue-on-mac";
 
 // His word about his registered agents (`change_registered_agent`): each is an ask of the agent service (`AGENT_SERVICE_ID`) in the
 // ledger, read here every tick from the agent service's own cursor and applied once, in code. What was done, or why not, is the
@@ -78,7 +81,7 @@ const STALE_AFTER = 10 * MIN;
 
 /** What a change reads before its transaction: a start's taker, a move's facts, and a continue on his Mac done (`continueOnMac`). */
 type ChangeFacts = ReassignmentOrRuntimeSwitchFacts & {
-  continued?: { error: string } | { id: string };
+  continued?: { error: string } | { id: string; pending?: true };
   taker?: string;
 };
 
@@ -309,18 +312,10 @@ async function readTakerOf(db: AgentService["db"]) {
   const book = await readMatterBook(people, dayNow());
   const byId = new Map(book.map((v) => [v.id, v]));
   const find = matterFinderOf(book);
-  const shown = projectOf(people.truth);
-  const select = selectWorkerOf(standingAgents(db));
+  const agentFor = agentForMatterInStore(db, people.truth);
   return (refs: readonly string[], prefer?: string, ownerPick?: string) => {
     const v = (prefer ? byId.get(prefer) : undefined) ?? find(refs, prefer);
-    if (!v) {
-      return;
-    }
-    return select({
-      lastWorker: lastActiveWorkerOnMatter(db, v.id),
-      needsCoding: Boolean(shown(v)?.repos.length),
-      ownerPick,
-    })?.id;
+    return v ? agentFor(v, ownerPick) : undefined;
   };
 }
 
@@ -358,7 +353,9 @@ async function prepareAgentChange(
     !agentChangeOf(agentService.db, ask.id) &&
     clock().getTime() - Date.parse(ask.at) <= STALE_AFTER
   ) {
-    return { continued: await continueOnMac(agentService, c.data.agent) };
+    return {
+      continued: await continueOnMac(agentService, c.data.agent, ask.id),
+    };
   }
   if (!(c.success && ["start", "hand_over"].includes(c.data.action))) {
     return {};
@@ -436,73 +433,96 @@ function applyAsk(
   }
 }
 
+const finishAppliedAsk = async (
+  agentService: AgentService,
+  ask: ReturnType<typeof asksFor>["asks"][number],
+  r: Record<string, unknown> & {
+    error?: string;
+    failed?: unknown;
+    id?: string;
+    left?: string;
+  }
+): Promise<void> => {
+  if (r.left) {
+    clearWatchOf(r.left);
+  }
+  const { error: refusal, failed, left: _left, ...done } = r;
+  const why = refusal ? { refused: "refused" } : {};
+  log("agent-service.change", {
+    ask: ask.id,
+    ...done,
+    ...(failed ? errorOf(failed) : why),
+  });
+  if (
+    !(
+      typeof r.id === "string" &&
+      (ask.agentChange as AgentChange).action === "stop"
+    )
+  ) {
+    return;
+  }
+  await stopAndSettleOpenTurn(agentService, r.id, {
+    ok: false,
+    why: "he stopped its agent",
+  });
+  await withdrawOpenRequests(
+    agentService.db,
+    { agent_id: r.id },
+    "he stopped its agent"
+  ).catch((e: Error) =>
+    log("agent-service.change", {
+      ask: ask.id,
+      ...errorOf(e),
+      what: "withdraw",
+    })
+  );
+};
+
+const applyOneAgentAsk = async (
+  agentService: AgentService,
+  ask: ReturnType<typeof asksFor>["asks"][number]
+): Promise<void> => {
+  const { db } = agentService;
+  if (hasPendingContinueAsk(db, ask.id)) {
+    return;
+  }
+  const facts = await prepareAgentChange(agentService, ask);
+  if (facts.continued && "pending" in facts.continued) {
+    return;
+  }
+  const r = db.transaction(() => {
+    if (agentChangeOf(db, ask.id)) {
+      return;
+    }
+    const left = leftMatterOf(agentService, ask.agentChange);
+    const done = applyAsk(agentService, ask, facts);
+    const agent = "id" in done ? done.id : (done.agent ?? null);
+    recordAgentChange(db, {
+      agentId: agent,
+      appliedAt: now(),
+      ask: ask.id,
+      error: "error" in done ? done.error : undefined,
+    });
+    return { ...done, agent, left: "id" in done ? left : undefined };
+  })();
+  if (r) {
+    await finishAppliedAsk(agentService, ask, r);
+  }
+};
+
 /**
  * Applies his new asks of the agent service, each once: a change and its row (`agent_change`) are written in one transaction,
  * so a restart neither applies one twice nor skips one. A stopped agent's open request is withdrawn after.
  */
 export async function applyAgentChanges(agentService: AgentService) {
   const { db } = agentService;
-  const page = asksFor(AGENT_SERVICE_ID, readCursor(db, CURSOR) ?? undefined);
+  const cursors = readCursorPair(db, CURSOR, PENDING_CONTINUE_CURSOR);
+  hydratePendingContinues(db, cursors.get(PENDING_CONTINUE_CURSOR));
+  await settlePendingContinues(agentService);
+  const page = asksFor(AGENT_SERVICE_ID, cursors.get(CURSOR) ?? undefined);
   for (const ask of page.asks) {
     // biome-ignore lint/performance/noAwaitInLoops: his asks apply in the order he gave them
-    const facts = await prepareAgentChange(agentService, ask);
-    const r = db.transaction(() => {
-      if (agentChangeOf(db, ask.id)) {
-        return null;
-      }
-      const left = leftMatterOf(agentService, ask.agentChange);
-      const done = applyAsk(agentService, ask, facts);
-      const agent = "id" in done ? done.id : (done.agent ?? null);
-      recordAgentChange(db, {
-        agentId: agent,
-        appliedAt: now(),
-        ask: ask.id,
-        error: "error" in done ? done.error : null,
-      });
-      return { ...done, agent, left: "id" in done ? left : undefined };
-    })();
-    if (!r) {
-      continue;
-    }
-    // A re-point's previous matter keeps no watch once committed: its worker set it, and works it no more.
-    if (r.left) {
-      clearWatchOf(r.left);
-    }
-    // A refusal is logged by its class: its sentence can quote a runtime's output.
-    // A refusal by its class (its sentence can quote a runtime's output); a change that threw is an error, by `errorOf`.
-    const {
-      error: refusal,
-      failed,
-      left: _left,
-      ...done
-    } = r as typeof r & {
-      error?: string;
-      failed?: unknown;
-    };
-    const why = refusal ? { refused: "refused" } : {};
-    log("agent-service.change", {
-      ask: ask.id,
-      ...done,
-      ...(failed ? errorOf(failed) : why),
-    });
-    if ("id" in r && (ask.agentChange as AgentChange).action === "stop") {
-      // His stop ends the turn under way too (his yes of 20 Nov 2026): its run is stopped, the turn closes `failed`.
-      await stopAndSettleOpenTurn(agentService, r.id, {
-        ok: false,
-        why: "he stopped its agent",
-      });
-      await withdrawOpenRequests(
-        db,
-        { agent_id: r.id },
-        "he stopped its agent"
-      ).catch((e: Error) =>
-        log("agent-service.change", {
-          ask: ask.id,
-          ...errorOf(e),
-          what: "withdraw",
-        })
-      );
-    }
+    await applyOneAgentAsk(agentService, ask);
   }
   saveCursor(db, CURSOR, page.cursor);
 }
