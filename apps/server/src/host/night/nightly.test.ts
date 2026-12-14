@@ -1,4 +1,4 @@
-import { afterAll, expect, test as it, spyOn } from "bun:test";
+import { afterAll, describe, expect, test as it, spyOn } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -42,7 +42,7 @@ import {
   readRequestsForNightReport,
   whatIsNew,
 } from "./night-reads";
-import { dropOld, runNight } from "./nightly";
+import { dropOld, isBackfillTurn, runNight } from "./nightly";
 
 // Quota is a provider boundary; these tests exercise the night without invoking an installed CLI.
 const quota = spyOn(PROVIDERS.claude, "quota").mockResolvedValue(undefined);
@@ -540,4 +540,27 @@ it("whatisnew-same-as-before: the night's new observations, key lines, retiremen
     rmSync(EXTRACTED, { force: true });
     rmSync(SUPERSESSIONS, { force: true });
   }
+});
+
+describe("isBackfillTurn", (): void => {
+  it("backfill-turn-requires-ok-night: backfill runs after a daytime ok night, never before FIRST_HOUR or after a 3-failure night", (): void => {
+    const tick10 = scheduleAt(new Date("2026-12-10T10:30:00Z"), "UTC");
+    const tick04 = scheduleAt(new Date("2026-12-10T04:30:00Z"), "UTC");
+    const okToday = {
+      attempts: 1,
+      date: "2026-12-10",
+      lastAt: "2026-12-10T10:00:00Z",
+      status: "ok" as const,
+    };
+    const failedThree = {
+      attempts: 3,
+      date: "2026-12-10",
+      lastAt: "2026-12-10T08:00:00Z",
+      status: "failed" as const,
+    };
+    expect(isBackfillTurn(tick10, okToday)).toBe(true);
+    expect(isBackfillTurn(tick04, okToday)).toBe(false);
+    expect(isBackfillTurn(tick10, failedThree)).toBe(false);
+    expect(isBackfillTurn(tick10, undefined)).toBe(false);
+  });
 });

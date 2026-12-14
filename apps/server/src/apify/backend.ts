@@ -161,6 +161,18 @@ export function capOf(price: ActorPrice, maxUsd: number) {
   return maxUsd;
 }
 
+const actorPathOf = (actor: string): string =>
+  `/acts/${encodeURIComponent(actor.replace("/", "~"))}`;
+
+/** An actor's live price at his plan's tier (`actorPriceOf`), shared by ask-time validation and `startRun`. */
+export const readActorPrice = async (actor: string): Promise<ActorPrice> => {
+  const [tier, act] = await Promise.all([
+    readTier(),
+    askApify<{ pricingInfos?: PricingInfo[] }>(actorPathOf(actor)),
+  ]);
+  return actorPriceOf(priceInForceOf(act.pricingInfos ?? [], clock()), tier);
+};
+
 /** Starts `actor` on `input` held under `maxUsd` (`capOf`); returns the run's id at once, never waiting for it. */
 export async function startRun(
   actor: string,
@@ -168,17 +180,9 @@ export async function startRun(
   maxUsd: number
 ): Promise<string> {
   refuseOutwardInCopy("an Apify run");
-  const path = `/acts/${encodeURIComponent(actor.replace("/", "~"))}`;
-  const [tier, act] = await Promise.all([
-    readTier(),
-    askApify<{ pricingInfos?: PricingInfo[] }>(path),
-  ]);
-  const cap = capOf(
-    actorPriceOf(priceInForceOf(act.pricingInfos ?? [], clock()), tier),
-    maxUsd
-  );
+  const cap = capOf(await readActorPrice(actor), maxUsd);
   const run = await askApify<{ id: string }>(
-    `${path}/runs?maxTotalChargeUsd=${cap}`,
+    `${actorPathOf(actor)}/runs?maxTotalChargeUsd=${cap}`,
     {
       body: JSON.stringify(input ?? {}),
       method: "POST",

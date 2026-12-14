@@ -6,7 +6,13 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { MACHINE_DIR } from "../../core/platform";
 import { openReadOnly, withReadOnlyDb } from "../../core/sqlite";
 import type { SourceEvent, SourceFile } from "../../records/source";
-import type { Holding, MessageAt, Newest, NewRow } from "../shared/contract";
+import type {
+  Holding,
+  HoldingNoun,
+  MessageAt,
+  Newest,
+  NewRow,
+} from "../shared/contract";
 import { NETWORKS } from "../shared/networks";
 import {
   INCOMING_LIMIT,
@@ -55,7 +61,7 @@ export const archiveCheckpointPath = (name: string, dir = ARCHIVE) =>
       );
 
 /** What a store's table counts, for `holding`: a table's name is not always the word for what it holds. */
-const NOUNS: Record<string, string> = {
+const NOUNS: Record<string, HoldingNoun> = {
   calls: "calls",
   events: "events",
   messages: "messages",

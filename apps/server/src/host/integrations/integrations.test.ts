@@ -2,7 +2,7 @@ import { describe, expect, it, spyOn, test } from "bun:test";
 import { Engine } from "../../core/engine";
 import { appHere, SOURCES } from "../../memory/units/sources";
 import { providerOf } from "../../models/llm";
-import type { Descriptor } from "../../sources/shared/contract";
+import type { Descriptor, HoldingNoun } from "../../sources/shared/contract";
 import { NETWORKS } from "../../sources/shared/networks";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import type { IntegrationTerms } from "../../wire/integration";
@@ -188,7 +188,11 @@ test("Google's sign-in is done only once one of his accounts still works", () =>
 });
 
 /** A made-up holding, as a source's own read gives it. */
-const holding = (count: number, earliest: string, noun = "messages") => ({
+const holding = (
+  count: number,
+  earliest: string,
+  noun: HoldingNoun = "messages"
+) => ({
   count,
   earliest,
   noun,
@@ -259,6 +263,37 @@ test("a source's backfill line: the year it reads and its hours left, the estima
       today,
     })
   ).toBeUndefined();
+});
+
+describe("backfillLineOf skipped weeks", (): void => {
+  const skippedAttempts = 3;
+  const weekSeconds = 60;
+  const messageCount = 12_000;
+
+  it("backfill line clears once all remaining weeks finish and stuck weeks are skipped", (): void => {
+    expect(
+      backfillLineOf({
+        engine: "claude",
+        from: "2026-11-01",
+        holding: holding(messageCount, "2019-03-04T00:00:00.000Z"),
+        name: "whatsapp",
+        on: true,
+        paused: false,
+        state: {
+          failed: {
+            "2026-11-15": {
+              attempts: skippedAttempts,
+              error: "stuck",
+              skippedAt: "2026-11-28T06:00:00.000Z",
+            },
+          },
+          phaseB: "done",
+          weeks: { "2026-11-01": weekSeconds, "2026-11-08": weekSeconds },
+        },
+        today: "2026-11-28",
+      })
+    ).toBeUndefined();
+  });
 });
 
 test("a paused import's line wins over the backfill's, and stands with the backfill off", () => {

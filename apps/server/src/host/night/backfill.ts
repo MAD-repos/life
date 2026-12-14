@@ -2,6 +2,8 @@ import { join } from "node:path";
 import { clock, daysBefore, iso, MIN, SECOND } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import { readJson, writeJson } from "../../core/files";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { listUsdOf } from "../../core/prices";
 import { readBackfillEngine, settings } from "../../core/settings";
 import { NIGHT_CALLS } from "../../memory/people/conversation-summaries";
@@ -14,7 +16,7 @@ import type { Evidence } from "../../memory/units/gather";
 import { DAYS } from "../../memory/units/gather";
 import { prepareHistoricalZones } from "../../memory/units/historical-zones";
 import { providerOf } from "../../models/llm";
-import type { Holding } from "../../sources/shared/contract";
+import type { Holding, HoldingNoun } from "../../sources/shared/contract";
 import { spendGuard } from "../outputs/spending";
 import { supervisedJob } from "../watcher/job-status";
 import { processingStepOf, stepContext } from "./processing-steps";
@@ -32,11 +34,12 @@ const MESSAGE_TOKENS = 600;
  * Input tokens one item costs to read through the memory steps, by what the item is (`Holding.noun`).
  * ponytail: measured constants, recalibrate from real imports
  */
-export const TOKENS_PER_ITEM: Record<string, number> = {
+export const TOKENS_PER_ITEM: Record<HoldingNoun, number> = {
   calls: 200,
   commits: 400,
   conversations: 9000,
   events: 50,
+  items: MESSAGE_TOKENS,
   messages: MESSAGE_TOKENS,
   notes: 3000,
   photos: 500,
@@ -120,8 +123,20 @@ export function backfillEstimateOf(
 /** How long one turn keeps taking weeks: the night's tick is every 30 minutes (`schedule.ts`), the rest of it enough. */
 const TURN_MS = 20 * MIN;
 
-/** The backfill's progress: what each done week of phase A took, and the week phase B reads next (or `done`). */
+/** How many consecutive failures on one week before backfill skips it and moves on to older weeks. */
+const MAX_WEEK_ATTEMPTS = 3;
+
+/** Failure tracking for a phase A week that threw during backfill. */
+export interface BackfillWeekFailure {
+  attempts: number;
+  error: string;
+  skippedAt?: string;
+}
+
+/** The backfill's progress: what each done week of phase A took, any failed/skipped weeks, and the week phase B reads next (or `done`). */
 export interface BackfillState {
+  /** Phase A weeks that failed, by the week's first day; skipped once `attempts >= MAX_WEEK_ATTEMPTS`. */
+  failed?: Record<string, BackfillWeekFailure>;
   /** The picked day this progress belongs to; a later pick keeps every week already read and places matters again. */
   from?: string;
   /** The week of phase B (the matters, then the summaries) to read next, or `done`. */
@@ -225,6 +240,11 @@ function newestMonthFirst(weeks: Window[]) {
  * Where the backfill stands: the weeks read and how long they take (their mean), the year it is reading, and the hours
  * left for phase A. Pure: the progress, the picked day and today.
  */
+const isWeekSkipped = (
+  state: BackfillState | undefined,
+  weekStart: string
+): boolean => state?.failed?.[weekStart]?.skippedAt !== undefined;
+
 export function backfillProgressOf(
   state: BackfillState | undefined,
   from: string,
@@ -232,15 +252,18 @@ export function backfillProgressOf(
 ) {
   const weeks = backfillWeeks(from, state?.to ?? backfillEndOf(today));
   const done = weeks.flatMap((w) => state?.weeks[w.from] ?? []);
+  const skipped = weeks.filter((w) => isWeekSkipped(state, w.from)).length;
   const mean =
     done.length === 0 ? 0 : done.reduce((a, b) => a + b, 0) / done.length;
   const nextA = newestMonthFirst(weeks).find(
-    (w) => state?.weeks[w.from] === undefined
+    (w) => state?.weeks[w.from] === undefined && !isWeekSkipped(state, w.from)
   );
+  const remaining = Math.max(0, weeks.length - done.length - skipped);
   return {
     doneWeeks: done.length,
-    hoursLeft: Math.round(((weeks.length - done.length) * mean) / 360) / 10,
+    hoursLeft: Math.round((remaining * mean) / 360) / 10,
     reading: (nextA ?? weeks.at(-1) ?? { from }).from.slice(0, 4),
+    skippedWeeks: skipped,
     totalWeeks: weeks.length,
   };
 }
@@ -278,9 +301,68 @@ async function readWeek(
   }
 }
 
+const recordWeekFailure = (
+  state: BackfillState,
+  weekStart: string,
+  error: unknown
+): void => {
+  const attempts: number = (state.failed?.[weekStart]?.attempts ?? 0) + 1;
+  const message: string = errorOf(error).error;
+  const entry: BackfillWeekFailure = {
+    attempts,
+    error: message,
+    ...(attempts >= MAX_WEEK_ATTEMPTS
+      ? { skippedAt: clock().toISOString() }
+      : {}),
+  };
+  state.failed = { ...state.failed, [weekStart]: entry };
+  if (entry.skippedAt !== undefined) {
+    log("run.error", {
+      attempts,
+      error: message,
+      step: "backfill.week_skipped",
+      week: weekStart,
+    });
+  }
+};
+
+const clearWeekFailure = (state: BackfillState, weekStart: string): void => {
+  if (!state.failed?.[weekStart]) {
+    return;
+  }
+  const rest: Record<string, BackfillWeekFailure> = Object.fromEntries(
+    Object.entries(state.failed).filter(([key]) => key !== weekStart)
+  );
+  state.failed = Object.keys(rest).length > 0 ? rest : undefined;
+};
+
+const hasRunWeek = async (
+  week: Window,
+  state: BackfillState,
+  zones: ZoneReport | undefined,
+  steps: BackfillSteps
+): Promise<boolean> => {
+  const began: number = clock().getTime();
+  try {
+    const done = await locked(() => readWeek(week, zones, steps));
+    if (done === null) {
+      return false;
+    }
+  } catch (error) {
+    recordWeekFailure(state, week.from, error);
+    throw error;
+  }
+  state.weeks[week.from] = Math.round((clock().getTime() - began) / SECOND);
+  clearWeekFailure(state, week.from);
+  writeJson(STATE, state);
+  return true;
+};
+
 /**
  * Phase A: the weeks newest month first, each read and written under the lock when its turn comes. Stops at the turn's
  * twenty minutes, the quota's reserve or the month's amount; `false` when memory's lock belongs to another run.
+ * A week that fails `MAX_WEEK_ATTEMPTS` consecutive turns is recorded in `state.failed` with `skippedAt` so later turns
+ * advance past it to older weeks.
  */
 async function backfillRange(
   weeks: Window[],
@@ -289,21 +371,18 @@ async function backfillRange(
   mayStart: () => Promise<boolean>,
   steps: BackfillSteps
 ) {
-  for (const week of newestMonthFirst(weeks)) {
-    if (state.weeks[week.from] !== undefined) {
-      continue;
-    }
+  const pending: Window[] = newestMonthFirst(weeks).filter(
+    (week) =>
+      state.weeks[week.from] === undefined && !isWeekSkipped(state, week.from)
+  );
+  for (const week of pending) {
     // biome-ignore lint/performance/noAwaitInLoops: one week at a time, in the order the reading goes
     if (!(await mayStart())) {
       return false;
     }
-    const began = clock().getTime();
-    const done = await locked(() => readWeek(week, zones, steps));
-    if (done === null) {
+    if (!(await hasRunWeek(week, state, zones, steps))) {
       return false;
     }
-    state.weeks[week.from] = Math.round((clock().getTime() - began) / SECOND);
-    writeJson(STATE, state);
   }
   return true;
 }

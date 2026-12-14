@@ -452,7 +452,10 @@ export function backfillLineOf(o: {
     return;
   }
   const progress = backfillProgressOf(o.state, o.from, o.today);
-  if (progress.hoursLeft === 0 && progress.doneWeeks === progress.totalWeeks) {
+  if (
+    progress.hoursLeft === 0 &&
+    progress.doneWeeks + progress.skippedWeeks === progress.totalWeeks
+  ) {
     return;
   }
   const hours =

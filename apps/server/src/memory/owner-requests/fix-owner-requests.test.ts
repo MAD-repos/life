@@ -61,7 +61,7 @@ test("the fix list: a bridge to sign in (signed out, or never linked) points to 
   expect(fixesOf([], undefined, "2026-11")).toEqual([]);
 });
 
-test("a messaging sign-in fix card offers Later only (cleared automatically once reconnected on Mac)", () => {
+test("a messaging sign-in fix card offers Later only (cleared automatically once reconnected on Mac)", async () => {
   const fixes = fixesOf(
     [{ label: "LINE", name: "line", state: "signed-out" }],
     undefined,
@@ -69,6 +69,16 @@ test("a messaging sign-in fix card offers Later only (cleared automatically once
   );
   const [card] = requestsForOwnerOf({ ...inputs([]), fixes });
   expect(card?.options.map((o) => o.id)).toEqual(["later"]);
+  if (!card) {
+    throw new Error("no sign-in card");
+  }
+  await expect(
+    answerRequestForOwner(
+      card,
+      { cardVersion: card.cardVersion, options: ["sign-in"] },
+      "connector"
+    )
+  ).rejects.toThrow("Not done");
 });
 
 test("a failed bridge read is never a change: it keeps the network's last good sign-in, and a read sees it gone only from the bridge's own word", () => {

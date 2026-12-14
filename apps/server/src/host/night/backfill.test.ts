@@ -1,5 +1,13 @@
-import { afterAll, expect, test as it, setSystemTime, spyOn } from "bun:test";
+import {
+  afterAll,
+  describe,
+  expect,
+  test as it,
+  setSystemTime,
+  spyOn,
+} from "bun:test";
 import { rmSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { clock, MIN } from "../../core/clock";
 import { writeJson } from "../../core/files";
@@ -7,7 +15,7 @@ import { setSettings } from "../../core/settings";
 import { isLocked } from "../../memory/store/memory-lock";
 import { OUT } from "../../memory/store/memory-paths";
 import type { Evidence } from "../../memory/units/gather";
-import type { Holding } from "../../sources/shared/contract";
+import type { Holding, HoldingNoun } from "../../sources/shared/contract";
 import type { BackfillState, BackfillSteps, HoldingSource } from "./backfill";
 import {
   backfill,
@@ -25,7 +33,7 @@ import {
 const holding = (
   count: number,
   earliest: string | null,
-  noun: string
+  noun: HoldingNoun
 ): Holding => ({
   count,
   earliest,
@@ -35,7 +43,7 @@ const holding = (
 const TODAY = "2025-01-01";
 
 /** Tokens one item of `noun` is estimated at, without a possible `undefined` (the table is indexed by a word). */
-const per = (noun: string) => TOKENS_PER_ITEM[noun] ?? 0;
+const per = (noun: HoldingNoun) => TOKENS_PER_ITEM[noun];
 
 it("items in the range are counted by days from the later of the picked day and the source's first", (): void => {
   const sources: HoldingSource[] = [
@@ -118,10 +126,10 @@ it("a billed engine's credits are priced, a subscription has no dollars", (): vo
   }
 });
 
-it("a noun the table doesn't know is estimated as a message would be", (): void => {
+it("generic items are estimated as a message would be", (): void => {
   const sources: HoldingSource[] = [
     {
-      holding: holding(100, "2024-01-01T00:00:00.000Z", "widgets"),
+      holding: holding(100, "2024-01-01T00:00:00.000Z", "items"),
       name: "made-up",
     },
   ];
@@ -272,6 +280,7 @@ it("progress: the mean of the weeks read, the year being read, and the hours lef
     doneWeeks: 2,
     hoursLeft: 0.8,
     reading: "2023",
+    skippedWeeks: 0,
     totalWeeks: 5,
   });
   // A week read before a later pick is not in its range: a changed pick keeps the weeks it holds, nothing more.
@@ -354,4 +363,81 @@ it("a new pick after phase B runs summaries again; summaries left over keep phas
   await backfill(NOW, rest.steps);
   expect(rest.summarized).toStrictEqual([FROM]);
   expect(readBackfillState()?.phaseB).toBe("done");
+});
+
+interface FailingTurnResult {
+  attempts: number | undefined;
+  error: string;
+}
+
+const runFailingTurn = async (
+  steps: ReturnType<typeof madeUp>["steps"]
+): Promise<FailingTurnResult> => {
+  try {
+    await backfill(NOW, steps);
+    return { attempts: undefined, error: "none" };
+  } catch (error) {
+    return {
+      attempts: readBackfillState()?.failed?.["2024-01-03"]?.attempts,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+};
+
+const runThreeFailingTurns = async (
+  steps: ReturnType<typeof madeUp>["steps"]
+): Promise<FailingTurnResult[]> => [
+  await runFailingTurn(steps),
+  await runFailingTurn(steps),
+  await runFailingTurn(steps),
+];
+
+describe("backfill stuck-week handling", (): void => {
+  it("backfill-skips-stuck-week: a week that fails three turns is recorded as skipped so older weeks still run", async (): Promise<void> => {
+    setSettings({ backfillFrom: FROM });
+    await rm(STATE, { force: true });
+    setSystemTime(NOW);
+    const failing = madeUp({
+      hear: (window: { from: string }): Promise<void> =>
+        window.from === "2024-01-03"
+          ? Promise.reject(new Error("stuck audio week"))
+          : Promise.resolve(),
+    });
+    const failures = await runThreeFailingTurns(failing.steps);
+    const next = madeUp();
+    await backfill(NOW, next.steps);
+    const thirdAttempt = 3;
+    expect({
+      attempts: failures.map((f) => f.attempts),
+      errors: failures.every((f) => f.error.includes("stuck audio")),
+      heard: next.heard,
+      phaseB: readBackfillState()?.phaseB,
+      progress: backfillProgressOf(readBackfillState(), FROM, DAY),
+      skippedAt: readBackfillState()?.failed?.["2024-01-03"]?.skippedAt,
+    }).toMatchObject({
+      attempts: [1, 2, thirdAttempt],
+      errors: true,
+      heard: ["2023-12-06", "2023-12-13", "2023-12-20", "2023-12-27"],
+      phaseB: "done",
+      progress: { doneWeeks: 4, hoursLeft: 0, skippedWeeks: 1, totalWeeks: 5 },
+      skippedAt: NOW.toISOString(),
+    });
+  });
+
+  it("a week that fails once and then succeeds clears its recorded failure", async (): Promise<void> => {
+    setSettings({ backfillFrom: FROM });
+    await rm(STATE, { force: true });
+    setSystemTime(NOW);
+    const once = madeUp({
+      hear: (window: { from: string }): Promise<void> =>
+        window.from === "2024-01-03"
+          ? Promise.reject(new Error("transient"))
+          : Promise.resolve(),
+    });
+    await expect(backfill(NOW, once.steps)).rejects.toThrow("transient");
+    expect(readBackfillState()?.failed?.["2024-01-03"]?.attempts).toBe(1);
+    await backfill(NOW, madeUp().steps);
+    expect(readBackfillState()?.failed).toBeUndefined();
+    expect(readBackfillState()?.weeks["2024-01-03"]).toBeDefined();
+  });
 });
