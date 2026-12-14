@@ -115,9 +115,7 @@ it("the server gets hashes, never tokens, never ElevenLabs keys, and listens on 
 describe("quiet managed VOICE_CODEX_ROOT", (): void => {
   it("quiet passes VOICE_CODEX_ROOT from managed CODEX_COMPONENT_ROOT and never passes legacy VOICE_CODEX", (): void => {
     expect(voicePathsHere().codexRoot).toBe(CODEX_COMPONENT_ROOT);
-    const launch = VOICE_LAUNCHES.quiet(
-      inputs({ at: { ...at, codex: "/legacy/ignored-codex" } })
-    );
+    const launch = VOICE_LAUNCHES.quiet(inputs({ at }));
     const env = typeof launch === "object" ? launch.env : undefined;
     expect(typeof launch).toBe("object");
     expect(env?.VOICE_CODEX_ROOT).toBe("/app/codex-component");

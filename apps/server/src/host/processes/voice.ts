@@ -68,8 +68,6 @@ const PASSED = ["HOME", "USER", "LOGNAME", "PATH", "TMPDIR", "LANG", "LC_ALL"];
 
 /** Where voice's files are: its programs in Life.app (beside the helper), its data and logs on the Mac. */
 export interface VoicePaths {
-  /** Legacy unused path kept optional for external fixture compatibility; ignored by launches. */
-  codex?: string;
   codexRoot?: string;
   helpers: string;
   resources: string;

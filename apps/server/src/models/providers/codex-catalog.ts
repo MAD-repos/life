@@ -124,7 +124,11 @@ const MIN_CONTEXT = 272_000;
 
 const CONTEXT = "context_window";
 const LEVELS = "supported_reasoning_levels";
+const MODALITIES = "input_modalities";
 const supported = z.object({
+  [MODALITIES]: z
+    .array(z.string())
+    .refine((kinds) => kinds.includes("text") && kinds.includes("image")),
   [CONTEXT]: z.number().min(MIN_CONTEXT),
   visibility: z.literal("list"),
   [LEVELS]: z.array(z.object({ effort: z.string() })),

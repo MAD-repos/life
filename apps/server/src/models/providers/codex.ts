@@ -140,10 +140,11 @@ const RateLimits = z.object({
 });
 // The app-server's JSON-RPC (`codex app-server generate-json-schema`): initialized first, then the one read.
 const serverRead = (
-  method: string
+  method: string,
+  cursor?: string
 ): string => `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"life","version":"1"}}}
 {"method":"initialized"}
-{"id":2,"method":"${method}","params":{}}
+${JSON.stringify({ id: 2, method, params: { cursor } })}
 `;
 
 /** The quota in the app-server's answer to `account/rateLimits/read`; undefined for no window or no answer. */
@@ -597,10 +598,44 @@ export { askCodexWith, codexQuotaWith, readCodexReadiness };
 const modelList = z.object({
   result: z.object({
     data: z.array(
-      z.object({ model: z.string(), hidden: z.boolean().optional() })
+      z.object({
+        model: z.string(),
+        hidden: z.boolean(),
+        inputModalities: z.array(z.string()),
+        supportedReasoningEfforts: z.array(
+          z.object({ reasoningEffort: z.string() })
+        ),
+      })
     ),
+    nextCursor: z.string().nullish(),
   }),
 });
+const MAX_MODEL_PAGES = 10;
+export const readListedModels = async (
+  read: (cursor?: string) => Promise<string>,
+  seen: string[] = []
+): Promise<string[]> => {
+  const { data, nextCursor } = modelList.parse(
+    JSON.parse(await read(seen.at(-1)))
+  ).result;
+  const names = data
+    .filter(
+      (row) =>
+        !row.hidden &&
+        ["text", "image"].every((kind) => row.inputModalities.includes(kind)) &&
+        Object.values(CODEX_EFFORT).every((level) =>
+          row.supportedReasoningEfforts.some((e) => e.reasoningEffort === level)
+        )
+    )
+    .map((row) => row.model);
+  if (typeof nextCursor !== "string") {
+    return names;
+  }
+  if (seen.includes(nextCursor) || seen.length >= MAX_MODEL_PAGES) {
+    throw new Error("Incomplete Codex model list.");
+  }
+  return names.concat(await readListedModels(read, [...seen, nextCursor]));
+};
 export const listManagedCodexModels = async (): Promise<string[]> =>
   await duringCodexUse(CODEX_COMPONENT_ROOT, readChoices);
 const readChoices = async (): Promise<string[]> => {
@@ -609,11 +644,10 @@ const readChoices = async (): Promise<string[]> => {
     throw new Error(resolved.message);
   }
   const { binary } = resolved;
-  const line = await readModelList(binary);
-  const listed = modelList
-    .parse(JSON.parse(line))
-    .result.data.filter((row) => !row.hidden)
-    .map((row) => row.model);
+  await requireModelLogin(binary);
+  const listed = await readListedModels((cursor) =>
+    readModelList(binary, cursor)
+  );
   const candidates = await compatibleCodexModels(binary.stagedPath, listed);
   return await probeModels(binary, candidates);
 };
@@ -633,7 +667,7 @@ const probeModels = async (
 };
 export const selectManagedCodexModel = async (model: string): Promise<void> =>
   await chooseCodexModel(model, listManagedCodexModels);
-const readModelList = async (binary: StagedCodexBinary): Promise<string> => {
+const requireModelLogin = async (binary: StagedCodexBinary): Promise<void> => {
   const status = await exec([binary.stagedPath, "login", "status"], {
     env: codexLoginEnvOf(false),
     timeout: LOGIN_STATUS_TIMEOUT_MS,
@@ -641,9 +675,14 @@ const readModelList = async (binary: StagedCodexBinary): Promise<string> => {
   if (status.code !== 0) {
     throw new Error("Sign in to Codex to refresh models.");
   }
+};
+const readModelList = async (
+  binary: StagedCodexBinary,
+  cursor?: string
+): Promise<string> => {
   const line = await firstLine(
     [binary.stagedPath, "app-server"],
-    serverRead("model/list"),
+    serverRead("model/list", cursor),
     (l) => JSON.parse(l).id === 2,
     { env: codexLoginEnvOf(false), timeout: 15_000 }
   );

@@ -11,7 +11,7 @@ test("voice-token-hash-boundary: the voice server authenticates the host's devic
   const token = "fixture-host-device-token";
   const host = serverEnvOf({
     at: {
-      codex: "/fixture/codex",
+      codexRoot: "/fixture/codex-component",
       helpers: "/fixture/helpers",
       resources: "/fixture/resources",
       serverEnv: "/fixture/server.env",

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readdir } from "node:fs/promises";
+import { mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
   held,
@@ -13,8 +13,9 @@ import {
 const gate = (root: string): string => join(root, "switch.lock");
 const busy = (): Error =>
   new Error("Codex is in use. Finish current sessions and retry.");
-const takeCodexUse = async (root: string): Promise<() => void> =>
-  await oneAtATimeAcross(gate(root))(() => {
+const takeCodexUse = async (root: string): Promise<() => void> => {
+  await mkdir(root, { recursive: true, mode: 0o700 });
+  return await oneAtATimeAcross(gate(root))(() => {
     const path = join(root, `use-${randomUUID()}.lock`);
     const token = takeOwned(path);
     if (token === null) {
@@ -24,6 +25,7 @@ const takeCodexUse = async (root: string): Promise<() => void> =>
       releasePath(path, token);
     });
   });
+};
 const whileCodexIsIdle = async (
   root: string,
   run: () => void | Promise<void>

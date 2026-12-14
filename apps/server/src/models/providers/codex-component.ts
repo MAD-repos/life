@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { DAY, realTime } from "../../core/clock";
@@ -9,6 +9,7 @@ import { LIFE_CODE_DIR } from "../../core/paths";
 import { CODEX, isMac, MACHINE_DIR, WINDOWS } from "../../core/platform";
 import { exec } from "../../core/proc";
 import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
+import { compatibleCodexModels } from "./codex-catalog";
 import {
   codexVersion,
   downloadCodex,
@@ -17,7 +18,7 @@ import {
 import { readPublishedCodex, stageAndVerifyCodexBinary } from "./codex-trust";
 import { whileCodexIsIdle } from "./codex-use";
 import { verifyCodexBinary } from "./codex-verify";
-import { runWindowsCheck } from "./codex-windows-stage";
+import { requirePrivateStage, runWindowsCheck } from "./codex-windows-stage";
 
 const CODEX_COMPONENT_ROOT = join(MACHINE_DIR, "codex-component");
 const SHA = /^[a-f0-9]{64}$/u;
@@ -63,6 +64,7 @@ const resolveManagedCodex = async (
   }
   if (state) {
     try {
+      await checkDirectory(root);
       const binary = await readPublishedCodex(
         versions(root),
         state.active.sha256
@@ -110,16 +112,13 @@ const preflight = async (
     previous,
   }: { version: string; model: string; folder: string; previous?: string }
 ): Promise<void> => {
-  const result = await exec([binary.stagedPath, "--version"], {
-    cwd: folder,
-    env: Object.fromEntries([
-      ["HOME", folder],
-      ["CODEX_HOME", folder],
-    ]),
-    timeout: 10_000,
-  });
-  if (result.code !== 0 || result.stdout.trim() !== `codex-cli ${version}`) {
-    throw new Error("Unexpected Codex version.");
+  await checkVersion(binary, folder, version);
+  if (
+    !(await compatibleCodexModels(binary.stagedPath, [model])).includes(model)
+  ) {
+    throw new Error(
+      `This Codex version cannot use the selected model ${model}.`
+    );
   }
   const memory = await verifyCodexBinary(binary, {
     callerMode: "memory",
@@ -142,14 +141,34 @@ const preflight = async (
   await verifyAgent(binary.stagedPath, previous);
 };
 
+const PRIVATE_MODE = 0o700;
+const checkDirectory = async (dir: string): Promise<void> => {
+  if (WINDOWS) {
+    await requirePrivateStage(dir);
+    return;
+  }
+  const info = await lstat(dir);
+  const permissions = 0o1000;
+  if (
+    !info.isDirectory() ||
+    info.uid !== process.getuid?.() ||
+    info.mode % permissions !== PRIVATE_MODE
+  ) {
+    throw new Error("Unsafe Codex component directory.");
+  }
+};
 const locked = async <T>(root: string, run: () => Promise<T>): Promise<T> => {
   await mkdir(root, { recursive: true, mode: 0o700 });
+  await checkDirectory(root);
   return await oneAtATimeAcross(join(root, "install.lock"))(run);
 };
 const discard = async (path: string): Promise<void> =>
   await rm(path, { recursive: true, force: true });
-const prune = async (root: string, state: Manifest): Promise<void> => {
-  const dir = versions(root);
+const prune = async (dir: string, state: Manifest): Promise<void> => {
+  if (!isThere(dir)) {
+    return;
+  }
+  await checkDirectory(dir);
   const names = await readdir(dir);
   await Promise.all(
     names
@@ -237,6 +256,9 @@ const stageCandidate = async (
   { root, options, version }: Upgrade,
   folder: string
 ): Promise<StagedCodexBinary> => {
+  if (isThere(versions(root))) {
+    await checkDirectory(versions(root));
+  }
   const source = await (options.download ?? downloadCodex)(folder, version);
   const stage = await (options.stage ?? stageAndVerifyCodexBinary)(source, {
     stagingRoot: versions(root),
@@ -287,7 +309,10 @@ const publishSelection = async (
     previous: current.ok ? state?.active : state?.previous,
   };
   await whileCodexIsIdle(root, () => writeJson(statePath(root), next));
-  await prune(root, next);
+  await Promise.all([
+    prune(versions(root), next),
+    prune(join(root, "voice"), next),
+  ]);
   return version;
 };
 const activate = async (upgrade: Upgrade): Promise<string> => {
@@ -321,6 +346,7 @@ const removeManagedCodex = async (root = CODEX_COMPONENT_ROOT): Promise<void> =>
     });
     await clearDownloads(root);
     await discard(versions(root));
+    await discard(join(root, "voice"));
   });
 const chooseCodexModel = async (
   model: string,
@@ -372,6 +398,24 @@ const seedExistingCodex = async (): Promise<void> => {
       version: "0.162.1",
     });
   });
+};
+
+const checkVersion = async (
+  binary: StagedCodexBinary,
+  folder: string,
+  version: string
+): Promise<void> => {
+  const result = await exec([binary.stagedPath, "--version"], {
+    cwd: folder,
+    env: Object.fromEntries([
+      ["HOME", folder],
+      ["CODEX_HOME", folder],
+    ]),
+    timeout: 10_000,
+  });
+  if (result.code !== 0 || result.stdout.trim() !== `codex-cli ${version}`) {
+    throw new Error("Unexpected Codex version.");
+  }
 };
 
 export {

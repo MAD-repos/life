@@ -17,6 +17,16 @@ extension Helper {
     /// takes even a late answer). The server sends no more calls than it wants run at once.
     func run(_ request: LLMRequest) {
         let started = Date.now
+        let lease: URL?
+        do {
+            lease = request.engine == .codex ? try CodexTrust.acquireVoiceLease() : nil
+        } catch {
+            answer(
+                .unrun(
+                    id: request.id, signedOut: false, why: "Codex is unavailable. Check installation in Life settings.")
+            )
+            return
+        }
         running.insert(request.id)
         model(
             request,
@@ -26,6 +36,7 @@ extension Helper {
                 Summaries.resolveCodexForCall(model: model, effort: effort, mode: mode)
             },
             then: { [self] output in
+                if let lease { try? FileManager.default.removeItem(at: lease) }
                 running.remove(request.id)
                 let ms = Int(Date.now.timeIntervalSince(started) * 1000)
                 switch output {

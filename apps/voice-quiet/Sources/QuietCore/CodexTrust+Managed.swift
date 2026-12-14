@@ -85,7 +85,7 @@ extension CodexTrust {
     }
 
     private static func readManifestData(at path: String) -> Result<Data, Rejection> {
-        let fileDescriptor: Int32 = open(path, O_RDONLY | O_NOFOLLOW)
+        let fileDescriptor: Int32 = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
         if fileDescriptor < 0 {
             let err: Int32 = errno
             if err == ENOENT {
@@ -223,10 +223,31 @@ extension CodexTrust {
         }
         return stageAndVerify(
             sourcePath: binaryPath,
-            stagingRoot: stagingRoot,
+            stagingRoot: stagingRoot ?? URL(filePath: realRoot).appending(path: "voice").path,
             expectedSha256: manifest.active.sha256,
             arch: arch,
             verifySignature: verifySignature
         )
+    }
+}
+
+extension CodexTrust {
+    /// Publish the same PID record Life checks before switching or removing a version.
+    /// If a writer already has the gate, do not resolve an executable from a changing selection.
+    static func acquireVoiceLease(root: String? = ProcessInfo.processInfo.environment["VOICE_CODEX_ROOT"]) throws -> URL
+    {
+        guard case let .success(path) = resolveManagedRoot(root) else { throw CocoaError(.fileNoSuchFile) }
+        let folder: URL = .init(filePath: path)
+        let lease: URL = folder.appending(path: "use-\(UUID().uuidString).lock")
+        let record: Data = .init("\(getpid())\nvoice\n\(UUID().uuidString)".utf8)
+        try record.write(to: lease, options: .atomic)
+        let gate: URL = folder.appending(path: "switch.lock")
+        if let text = try? String(contentsOf: gate, encoding: .utf8),
+            let first = text.split(separator: "\n").first, let pid = Int32(first), pid > 0, kill(pid, 0) == 0
+        {
+            try? FileManager.default.removeItem(at: lease)
+            throw CocoaError(.fileWriteNoPermission)
+        }
+        return lease
     }
 }

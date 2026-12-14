@@ -133,7 +133,7 @@ const fixture = async (
   root: string
 ): Promise<{ options: Options; path: string }> => {
   const path = join(root, "versions", digest, "codex");
-  await mkdir(join(root, "versions", digest), { recursive: true });
+  await mkdir(join(root, "versions", digest), { recursive: true, mode: 0o700 });
   const identity = {
     path,
     sha256: digest,

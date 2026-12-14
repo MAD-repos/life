@@ -547,12 +547,12 @@ const SECRETISH = /KEY|TOKEN|SECRET/i;
 const STARTS_MODEL = [
   /\[\s*["'`][^"'`]*\b(?:claude|codex)["'`]/,
   /\$`\s*\S*\b(?:claude|codex)\b/,
-  /\b(?:CODEX(?:_BIN)?|resolveManagedCodex|ensureManagedCodex|stageAndVerifyCodexBinary)\b/,
+  /\b(?:CODEX(?:_BIN|_COMPONENT_ROOT)?|resolveManagedCodex|ensureManagedCodex|stageAndVerifyCodexBinary)\b/,
   /readProgram\(\s*["'`](?:claude|codex)["'`]\s*\)/,
   /\[\s*process\.execPath/,
 ];
 const RUNS_PROGRAMS =
-  /Bun\.spawn|Bun\.\$|\bexec\(|spawnSync|child_process|\brunModelCli\(|\bfirstLine\(/;
+  /Bun\.spawn|Bun\.\$|\bexec(?:ve)?\(|spawnSync|child_process|\brunModelCli\(|\bfirstLine\(/;
 // Any use of the Claude Agent SDK but a type-only import starts `claude`, found by the SDK itself or given.
 const SDK_TYPES =
   /^(?:import|export)\s+type\s+(?:\{[^{};]*\}|\*(?:\s+as\s+\w+)?|\w+)\s+from\s+"@anthropic-ai\/claude-agent-sdk";?/gm;
@@ -581,6 +581,7 @@ test("only Life's providers, the agent service's runtimes and voice start the mo
   ).toEqual([
     "apps/server/src/agent-service/runtimes/claude/claude-sdk-runtime.ts",
     "apps/server/src/agent-service/runtimes/pi/pi-runtime.ts",
+    "apps/server/src/host/commands/voice-command.ts",
     "apps/server/src/host/messaging/sign-in.ts",
     "apps/server/src/host/processes/voice.ts",
     "apps/server/src/models/providers/claude.ts",
