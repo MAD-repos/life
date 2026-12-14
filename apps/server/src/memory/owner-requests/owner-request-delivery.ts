@@ -1,6 +1,7 @@
 import { clock, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { notDone } from "../../core/refused";
+import { isReplyVisible } from "./proactive-reply";
 import type { SubmittedRequestForOwner } from "./submitted-request-events";
 import {
   Delivered,
@@ -107,9 +108,22 @@ export function deliveryOf(
 
 /** Whether card `d` is visible to him now in his inbox and thread (delivered, or an actionable urgent card waiting out a bad moment or its pending reassessment for its push). */
 export const isVisibleToOwner = (
-  d: Pick<SubmittedRequestForOwner, "agent" | "ask" | "at" | "delivered">,
+  d: Pick<
+    SubmittedRequestForOwner,
+    | "agent"
+    | "ask"
+    | "at"
+    | "delivered"
+    | "proactiveReply"
+    | "draft"
+    | "changed"
+    | "remainderOf"
+  >,
   now: Date = clock()
 ): boolean => {
+  if (d.proactiveReply) {
+    return deliveryOf(d, now).state === "delivered" && isReplyVisible(d);
+  }
   const state = deliveryOf(d, now);
   return (
     state.state === "delivered" ||

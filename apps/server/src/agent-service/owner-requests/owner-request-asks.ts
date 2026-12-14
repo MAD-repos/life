@@ -32,6 +32,7 @@ import {
   markTurnHeard,
   recordRequestAssignment,
 } from "../store/agent-service-writes";
+import { replyOfTurn } from "./chat-replies";
 import { readOwnerRequestHome } from "./owner-request-home";
 import { recordSpendingStopRequest, spendingStopTurnOf } from "./spending-stop";
 
@@ -258,12 +259,13 @@ export async function submitAgentRequest(
   // silence); or he dropped it, whoever asked (`isDroppedOf`).
   const all = agentQuestionsNow();
   const own = new Set(assignmentRequestsOf(db, home, all).map((d) => d.id));
+  const proactiveReply = stop ? undefined : await replyOfTurn(db, s, ask);
   const { instructions, problem, sourceVersions } = agentRequestOf(
     ask,
     all
       .map((d) => ({ ...d, state: askerStateOf(d, clock()) }))
       .filter((d) => d.state === "lapsed" || own.has(d.id) || isDroppedOf(d)),
-    { isAsked: home.opened_by === "owner", matter }
+    { isAsked: !proactiveReply && home.opened_by === "owner", matter }
   );
   if (problem) {
     throw new Error(`Not done: ${problem}.`);
@@ -331,7 +333,7 @@ export async function submitAgentRequest(
     },
     undefined,
     undefined,
-    { claim, instructions, prefer: matter, seen }
+    { claim, instructions, prefer: matter, proactiveReply, seen }
   );
 }
 

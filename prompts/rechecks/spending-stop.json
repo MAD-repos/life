@@ -1,5 +1,5 @@
 {
-  "codeSha256": "595f5e9a575f036723bd3e6600fe869575be71f5bddd98cb19084c135b121907",
+  "codeSha256": "a05ceeee5cceccac1308a7c6bbd0bf1213b4b38cf92ee00c07a9e366df6d2be7",
   "engine": "openrouter",
   "file": "spending-stop.v2.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/spending-stop.calls.json",
-  "outputsSha256": "61afc232193651a79067b3e2c6c602fb1886c077ec7e57f98efbb67ecf904440",
+  "outputsSha256": "b1e617c27603fe222de56a11c5d16912c94e3851853eb542664581b73e935d5e",
   "promptSha256": "46b57c6e1673f803ca05f9a57f2e299b1c43214f0e5b7654071aa847ad33734b",
   "realCalls": 2
 }

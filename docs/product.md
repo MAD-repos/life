@@ -151,6 +151,11 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - Above the composer, “<who> wrote since this draft. Life is redrafting…” appears when a new message stops an agent’s draft while Life prepares its replacement.
 - “Better wording” appears in the composer’s translation row when translation is on and ready; it asks his provider to improve the translated bubbles in his writing style, and is unavailable while Life is out of reach.
 - “Unsend for everyone” appears in his own message’s long-press menu while its network supports it and its allowed time remains; tapping it asks for confirmation before removing the message for everyone in that chat.
+- Settings → Messaging → Agent reply drafts replaces quick suggestions in direct and group chats. It starts off.
+  The agent can leave a conversation alone, use the current thread or check related conversations and matters.
+  A proposal appears on Home and in the chat as one request. Edit changes the shared draft. Later defers it.
+  Skip dismisses it without closing a matter. Only Send approves the displayed words for the named chat.
+  If no worker is available, the composer stays available for his own reply.
 - A draft into a chat (an agent's chat-draft card, or a quick suggestion Life made when someone wrote) notifies as
   "Draft for Mai is ready", every bubble whole in its body and its expanded view, never a chat strip or picture. Its
   actions are Send, Edit… (opens the chat) and, on an agent's card, Later. Send reads the draft again first and sends

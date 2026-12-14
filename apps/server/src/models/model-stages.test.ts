@@ -141,7 +141,7 @@ for (const [stage, fixture] of Object.entries(STAGES)) {
   for (const item of fixture.cases) {
     if (stage === "photo-description") {
       test(`local photo replay: ${item.id}`, async () => {
-        expectedSystem = await readStageSystem(stage, prompt.file);
+        expectedSystem = await readStageSystem(stage, prompt.file, item);
         const result = await describeAt(
           "http://127.0.0.1:12345",
           new Uint8Array([1, 2]),
@@ -155,7 +155,7 @@ for (const [stage, fixture] of Object.entries(STAGES)) {
     for (const engine of Object.keys(PROVIDERS)) {
       test(`words-only ${engine} replay: ${stage} / ${item.id}`, async () => {
         const llm = llmFor("fast", Engine.parse(engine));
-        expectedSystem = await readStageSystem(stage, prompt.file);
+        expectedSystem = await readStageSystem(stage, prompt.file, item);
         expectedInput = item.input ?? {
           case: item.id,
           source: "fabricated",

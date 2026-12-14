@@ -19,6 +19,8 @@ import { readRequestRefsProblem, readsOnce } from "../reads/find-refs";
 import { resolveDraft } from "./draft-ask";
 import {
   contestOfAskIn,
+  isPending,
+  isSameChat,
   mergeWithdrawalsOf,
   revisionDeliveryOf,
   waitingOnOf,
@@ -31,6 +33,8 @@ import {
   pageHintOf,
   requestSubmissionProblemOf,
 } from "./owner-request-problems";
+import type { ProactiveReply } from "./proactive-reply";
+import { readProactiveReply } from "./proactive-reply";
 import {
   Ask,
   draftPartsRefusalOf,
@@ -42,6 +46,7 @@ import type {
   SubmittedRequestDetails,
 } from "./submitted-request-events";
 import {
+  isOwnerComposedMessage,
   Kept,
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
@@ -177,6 +182,7 @@ interface Held {
   /** The ids of his instructions in force on the card (`instructionsFor`), kept on its `asked` line. */
   instructions: string[];
   prefer?: string;
+  proactiveReply?: ProactiveReply;
   /** The preview's digest the asker saw (`previewed`), or null for none: given, the card is asked only when it matches, else its preview is refused in its place (`OwnerRequestPreview`). */
   seen?: string | null;
   /** His typed card's `seenUpTo` (`Cursor`), its chat's newest message his phone showed: a new message needs it. */
@@ -248,6 +254,31 @@ const checkApifyNeedCap = async (ask: z.infer<typeof Ask>): Promise<void> => {
   }
 };
 
+function parseAsk(
+  request: Record<string, unknown>,
+  now: Date,
+  { typed, seenUpTo }: Pick<Partial<Held>, "typed" | "seenUpTo">
+): z.infer<typeof Ask> {
+  const parsed = Ask.safeParse(request);
+  if (!parsed.success) {
+    throw notDone(
+      `${z.prettifyError(parsed.error)}${pageHintOf(request, parsed.error)}`
+    );
+  }
+  const refusal = askedDraftRefusalOf(parsed.data.draft, typed, seenUpTo);
+  if (refusal) {
+    throw new Error(refusal);
+  }
+  const problem =
+    (parsed.data.changed?.includes("edit:hand") &&
+      "`edit:hand` is his own edit, never an asker's") ||
+    requestSubmissionProblemOf(parsed.data, now);
+  if (problem) {
+    throw notDone(`${problem}.`);
+  }
+  return parsed.data;
+}
+
 /** A new card (`submitOwnerRequest`): checked, its draft's chat resolved and its contest found, then written. */
 async function submitRequestForOwner(
   asker: string,
@@ -259,29 +290,13 @@ async function submitRequestForOwner(
     fromSuggestion,
     instructions = [],
     prefer,
+    proactiveReply,
     seen,
     seenUpTo,
     typed,
   }: Partial<Held> = {}
 ) {
-  const parsed = Ask.safeParse(request);
-  if (!parsed.success) {
-    throw notDone(
-      `${z.prettifyError(parsed.error)}${pageHintOf(request, parsed.error)}`
-    );
-  }
-  const ask = parsed.data;
-  const refusal = askedDraftRefusalOf(ask.draft, typed, seenUpTo);
-  if (refusal) {
-    throw new Error(refusal);
-  }
-  const problem =
-    (ask.changed?.includes("edit:hand") &&
-      "`edit:hand` is his own edit, never an asker's") ||
-    requestSubmissionProblemOf(ask, now);
-  if (problem) {
-    throw notDone(`${problem}.`);
-  }
+  const ask = parseAsk(request, now, { typed, seenUpTo });
   await checkApifyNeedCap(ask);
   // A step no open matter holds would never be listed: refused, so no question goes unseen. A matter's own id rides on
   // its newest step: a step outlives a re-group, a matter id doesn't.
@@ -319,13 +334,33 @@ async function submitRequestForOwner(
       since = cursor;
     }
   });
-  const shown = previewOrShown(ask, draft, seen, now);
+  const cards = typed
+    ? []
+    : agentQuestionsNow(now, { includeOwnerComposedMessages: true });
+  const original = cards.find((d) => d.id === ask.revises)?.proactiveReply;
+  const evidence =
+    proactiveReply &&
+    readProactiveReply(proactiveReply, ask, {
+      draft,
+      matter: matter?.id,
+      previous: original,
+    });
+  const shown = previewOrShown(ask, draft, seen, {
+    now,
+    evidence: evidence?.digest,
+  });
   const { at, claims, contests, merged, replacing, revised } = askContestOf(
     ask,
     asker,
     draft,
     typed,
-    now
+    now,
+    cards
+  );
+  checkReplyContest(
+    cards,
+    { evidence, draft, matter: matter?.id },
+    { replacing, revised, merged }
   );
   const id = newId("dec");
   const { draft: _asked, ...given } = ask; // Stored as Life resolved it.
@@ -337,6 +372,7 @@ async function submitRequestForOwner(
       {
         ...given,
         ...stamps,
+        proactiveReply: evidence,
         ...(matter ? { matter: matter.id } : {}),
         ...(instructions.length > 0 ? { instructions } : {}),
         ...(contests ? { contests } : {}),
@@ -371,7 +407,8 @@ const askContestOf = (
   asker: string,
   draft: Awaited<ReturnType<typeof resolveAskDraft>>,
   typed: true | undefined,
-  now: Date
+  now: Date,
+  cards: ReturnType<typeof agentQuestionsNow>
 ) =>
   typed
     ? {
@@ -382,14 +419,7 @@ const askContestOf = (
         replacing: undefined,
         revised: undefined,
       }
-    : contestOfAskIn(
-        agentQuestionsNow(now, { includeOwnerComposedMessages: true }),
-        ask,
-        asker,
-        draft,
-        isSendingOf,
-        now
-      );
+    : contestOfAskIn(cards, ask, asker, draft, isSendingOf, now);
 
 /** The silent delivery of his typed card `id`, at its ask (`at`). */
 const silentDeliveryOf = (id: string, at: string): Delivered => ({
@@ -419,3 +449,52 @@ function logAsked(
     options,
   });
 }
+
+/** No time-out contest may turn an automatic proposal into a second active decision. */
+const checkReplyContest = (
+  cards: ReturnType<typeof agentQuestionsNow>,
+  {
+    evidence,
+    draft,
+    matter,
+  }: {
+    evidence?: SubmittedRequestDetails["proactiveReply"];
+    draft?: SubmittedRequestDetails["draft"];
+    matter?: string;
+  },
+  {
+    replacing,
+    revised,
+    merged,
+  }: Pick<ReturnType<typeof askContestOf>, "replacing" | "revised" | "merged">
+): void => {
+  if (evidence) {
+    const blocked = cards.find((d) => {
+      if (
+        d.id === revised?.id ||
+        (isOwnerComposedMessage(d) && !isSendingOf(d))
+      ) {
+        return false;
+      }
+      if (d.proactiveReply?.trigger === evidence.trigger && d.answer) {
+        return true;
+      }
+      return (
+        (isPending(d) || d.state === "held" || isSendingOf(d)) &&
+        (isSameChat(d, { draft }) ||
+          (matter !== undefined && d.matter === matter))
+      );
+    });
+    if (blocked !== undefined) {
+      throw notDone(
+        "this reply is already answered or another request holds its chat or matter."
+      );
+    }
+  } else if (
+    replacing?.some((d) => d.proactiveReply) ||
+    merged?.held.proactiveReply ||
+    merged?.waiting.proactiveReply
+  ) {
+    throw notDone("a proactive reply must retain its original evidence.");
+  }
+};

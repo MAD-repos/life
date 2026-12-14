@@ -8,7 +8,7 @@ import { lastTurnsOf } from "../../agent-service-reads/agent-service-turn-reads"
 import { clock, daysBefore, HOUR, iso } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { MAIN_QUESTION } from "../../events/events";
+import { MAIN_QUESTION, SENT_BACK } from "../../events/events";
 import { ownerMomentNow } from "../../host/owner-requests/owner-state";
 import type { StoredDraft } from "../../memory/asks/draft";
 import { draftWords, shownRecipientOf } from "../../memory/asks/draft";
@@ -19,13 +19,16 @@ import {
   readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
+import { wroteSince } from "../../memory/owner-requests/draft-send";
 import {
   deliveryOf,
   isVisibleToOwner,
   recordDelivered,
 } from "../../memory/owner-requests/owner-request-delivery";
 import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
+import { sinceOf } from "../../memory/owner-requests/owner-request-send";
 import { readSubmittedRequestEventsSinceSeq } from "../../memory/owner-requests/owner-request-store";
+import { isReplyVisible } from "../../memory/owner-requests/proactive-reply";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { DELIVERED_NOTE_MAX } from "../../memory/owner-requests/submitted-request-events";
 import { CARD_FOLD } from "../../memory/owner-requests/submitted-request-state";
@@ -349,8 +352,6 @@ export async function readGate(
   }
 }
 
-/** The event a card sent back wakes its agent with: the card's id only; the agent reads the gate's note at its agent tool server. */
-export const SENT_BACK = "requestForOwner.sent_back";
 // A held cursor can replay a pre-upgrade delivery. Its deduplication ID is permanent.
 const sentBackEventIdOf = (id: string): string => `${id}.decision.sent_back`;
 /** The turns whose cards follow what he just did (his answer, his question, his ask): never gated. */
@@ -521,9 +522,16 @@ export async function checkPendingOwnerRequests(
   const cards = tickCardsOf(agentService.db, now);
   queueSentBacks(agentService, cards);
   const { all, owners } = cards;
-  const pending = all.filter(
-    (d) => d.state === "open" && deliveryOf(d, now).state === "pending"
-  );
+  const pending = all.filter((d) => {
+    if (d.state !== "open" && d.state !== "held") {
+      return false;
+    }
+    if (d.proactiveReply && !isReplyVisible(d)) {
+      returnForReassessment(d);
+      return false;
+    }
+    return d.state === "open" && deliveryOf(d, now).state === "pending";
+  });
   if (pending.length === 0) {
     return;
   }
@@ -551,6 +559,9 @@ export async function checkPendingOwnerRequests(
           ok: false,
           requestForOwner: d.id,
         });
+        if (didStopReply(d)) {
+          return;
+        }
         recordDelivered(d.id, {
           rules: ["gate failed"],
           silent: true,
@@ -601,6 +612,41 @@ const didSendBackInvalidPaymentCard = (
   return true;
 };
 
+/** A turn may have taken several seconds. Never publish a stale proposal or gate its replacement by mistake. */
+const didStopReply = (d: SubmittedRequestForOwner): boolean => {
+  if (!d.proactiveReply) {
+    return false;
+  }
+  const current = readSubmittedRequestsByIds([d.id]).find(
+    (card) => card.id === d.id
+  );
+  if (current?.state !== "open" || deliveryOf(current).state !== "pending") {
+    return true;
+  }
+  if (isReplyVisible(current)) {
+    return false;
+  }
+  returnForReassessment(current);
+  return true;
+};
+
+/** His own reply belongs to the watcher's withdrawal, never another agent wake. */
+const returnForReassessment = (d: SubmittedRequestForOwner): void => {
+  if (
+    d.draft &&
+    wroteSince([{ draft: d.draft, since: sinceOf(d) }])[0]?.some(
+      (m) => m.fromMe
+    )
+  ) {
+    return;
+  }
+  recordDelivered(d.id, {
+    verdict: "send_back",
+    rules: ["reply evidence"],
+    note: "The reply evidence changed or could not be verified. Reassess the conversation before asking.",
+  });
+};
+
 /** The gate on one pending card `d`: its verdict, one `delivered` line, and a send-back's wake. */
 async function gateCard(
   d: SubmittedRequestForOwner,
@@ -611,10 +657,10 @@ async function gateCard(
   moment: Awaited<ReturnType<typeof ownerMomentNow>>,
   now: Date
 ) {
-  if (didSendBackInvalidPaymentCard(d)) {
+  if (didStopReply(d) || didSendBackInvalidPaymentCard(d)) {
     return;
   }
-  if (isFollowUp) {
+  if (isFollowUp && !d.proactiveReply) {
     recordDelivered(d.id, { rules: ["follow-up"], verdict: "deliver" });
     return;
   }
@@ -647,6 +693,9 @@ async function gateCard(
     wasSentBack,
     ...(isReadAgain ? {} : effectsOf(instructions, now)),
   });
+  if (didStopReply(d)) {
+    return;
+  }
   const { verdict: _, ...line } = v;
   recordDelivered(
     d.id,

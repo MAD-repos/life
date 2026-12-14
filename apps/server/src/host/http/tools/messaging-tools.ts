@@ -13,6 +13,7 @@ import {
 } from "../../../core/paths";
 import { notDone, Refused } from "../../../core/refused";
 import { secretIn } from "../../../core/secret";
+import { isAgentRepliesOn } from "../../../core/settings";
 import {
   chatFileShownOf,
   chatVersionsShownOf,
@@ -49,6 +50,7 @@ import type { SuggestionDeps } from "../../messaging/quick-suggestions";
 import {
   answerOf,
   chatHeadOf,
+  isChatHeldByCard,
   readSuggestedChats,
   readSuggestionPushes,
   StoredSuggestions,
@@ -307,13 +309,22 @@ export function messagingToolsOf(
           return { chat: null, state: "gone" };
         }
         const head = chatHeadOf(found.chat);
+        if (isAgentRepliesOn()) {
+          return { chat: head, state: "gone" };
+        }
         const [newest] = found.chat.messages;
         const stored = StoredSuggestions.safeParse(
           readJson(join(model.suggestions.dir, push.file))
         );
         if (
           !(newest && stored.success) ||
-          messageRefOf(found.chat.source, newest.id) !== push.forMessage
+          messageRefOf(found.chat.source, newest.id) !== push.forMessage ||
+          isChatHeldByCard(
+            model.suggestions.cards(),
+            found.key,
+            newest.id,
+            model.suggestions.now()
+          )
         ) {
           return { chat: head, state: "gone" };
         }

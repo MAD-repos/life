@@ -101,6 +101,7 @@ export interface RequestVersionAction {
   doneSeen?: { eventId?: string; state: string };
   /** For `ending`: the closing ref basis (`closingRefs[0].ref`). */
   endingBasis?: string;
+  replyEvidence?: string;
 }
 
 /**
@@ -141,6 +142,7 @@ export function cardVersionOf(
         ...(o.runs ? { runs: true } : {}),
       })),
       ref: d.ref,
+      replyEvidence: act.replyEvidence,
       subject: d.subject,
     }),
     16

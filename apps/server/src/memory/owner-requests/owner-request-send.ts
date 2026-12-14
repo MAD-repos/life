@@ -11,6 +11,7 @@ import { chatKeyOf, ownIdsOf } from "./draft-contest";
 import type { sendDraft } from "./draft-send";
 import type { Freshen, OnStep } from "./draft-send-parts";
 import { sendLimitMs } from "./draft-send-parts";
+import { isReplyCurrent } from "./proactive-reply";
 import { TYPED_DEADLINE_MS } from "./request-submission";
 import type {
   Answered,
@@ -21,6 +22,7 @@ import type {
 import {
   answerRevisionOf,
   askedCopyOf,
+  eventIdsOf,
   isOwnerComposedMessage,
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
@@ -158,6 +160,7 @@ function remainderLinesOf(
   return [
     SubmittedRequestEvent.parse({
       ...askedCopyOf(d),
+      proactiveReply: remainingEvidence(d.proactiveReply, line),
       at: line.at,
       deadline: new Date(deadline).toISOString(),
       draft:
@@ -190,6 +193,15 @@ function remainderLinesOf(
   ];
 }
 
+const remainingEvidence = (
+  evidence: SubmittedRequestForOwner["proactiveReply"],
+  line: Send
+): SubmittedRequestForOwner["proactiveReply"] =>
+  evidence && {
+    ...evidence,
+    sent: [...(evidence.sent ?? []), ...eventIdsOf(line)],
+  };
+
 /** A card his answer sends: its `answered` line written, its stored draft the one his answer's version named. */
 export type AnsweredSend = Omit<SubmittedRequestForOwner, "state"> & {
   answer: Answered;
@@ -208,6 +220,9 @@ async function sendInTurn(
   try {
     since = sinceOf(d);
     ownIds = ownIdsOf(readCards(), d, since);
+    if (!isReplyCurrent(d)) {
+      throw new Error("reply evidence changed. Read the conversations again.");
+    }
   } catch (e) {
     return appendOutcome(d, {
       error: `not sent: ${(e as Error).message}`,
@@ -226,6 +241,9 @@ async function sendInTurn(
     const rev = answerRevisionOf(d);
     const outcome = await deliver(d.draft, rev > 0 ? `${d.id}.v${rev}` : d.id, {
       freshen,
+      ...(d.proactiveReply
+        ? { isCurrent: (ids?: ReadonlySet<string>) => isReplyCurrent(d, ids) }
+        : {}),
       ...(isOwnerComposedMessage(d) ? { isTyped: true } : {}),
       onStep,
       ownIds,

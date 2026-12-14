@@ -14,8 +14,12 @@ import { effectOf } from "../../memory/ledger/instructions";
 import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
 import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
 import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
+import { isReplyCurrent } from "../../memory/owner-requests/proactive-reply";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
-import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
+import {
+  agentQuestionsNow,
+  readSubmittedRequestById,
+} from "../../memory/owner-requests/submitted-requests";
 import { readPeople } from "../../memory/people/read-people";
 import { requestSubjectOf } from "../../memory/people/voice-guesses";
 import { readPaymentEvidenceProblem } from "../../memory/reads/payment-evidence";
@@ -83,12 +87,14 @@ const isSeen = (c: Open, seen: Seen["seen"]) =>
  * which his instructions on it hold on as at its gate.
  */
 function gateStatesOf(now: Date) {
-  const open = agentQuestionsNow(now).filter((d) => d.state === "open");
+  const cards = agentQuestionsNow(now);
+  const open = cards.filter((d) => d.state === "open");
   const states = open.map((d) => [d.id, deliveryOf(d, now)] as const);
   return {
     notDelivered: new Set(
       states.flatMap(([id, x]) => (x.state === "delivered" ? [] : [id]))
     ),
+    replies: new Set(cards.filter((d) => d.proactiveReply).map((d) => d.id)),
     projects: new Map(
       open.flatMap((d) => (d.project ? [[d.id, d.project] as const] : []))
     ),
@@ -143,7 +149,7 @@ async function pushNew(
   now = clock(),
   notifyOf = cardNotifyNow
 ) {
-  const { projects, silent } = gateStatesOf(now);
+  const { projects, silent, replies } = gateStatesOf(now);
   const { urgentWithinHours } = readPreferences();
   const today = dayNow(now);
   const before = readJson<Seen>(SEEN);
@@ -205,7 +211,12 @@ async function pushNew(
           },
         ];
   });
-  await pushInOrder(pushes);
+  await pushInOrder(
+    pushes,
+    new Map(
+      fresh.filter((c) => replies.has(c.ref)).map((c) => [c.pushId, c.ref])
+    )
+  );
 }
 
 /**
@@ -242,10 +253,16 @@ export async function cardNotifyNow(now: Date) {
  * One at a time, in his inbox's order: the phone shows them as they come. Each one the voice server took is a
  * `requestForOwner.push_accepted` line (the voice server may still skip Apple), by its push id; Apple's answer is its `apns.sent` event there.
  */
-async function pushInOrder(pushes: CardPush[]) {
+async function pushInOrder(pushes: CardPush[], replies: Map<string, string>) {
   for (const p of pushes) {
+    const ref = replies.get(p.pushId);
+    const current =
+      ref === undefined ? undefined : readSubmittedRequestById(ref);
+    const allowed =
+      ref === undefined ||
+      (current?.state === "open" && isReplyCurrent(current));
     // biome-ignore lint/performance/noAwaitInLoops: in his inbox's order
-    if (await notifyPhone(p)) {
+    if (allowed && (await notifyPhone(p))) {
       log("requestForOwner.push_accepted", {
         loudness: p.level,
         pushId: p.pushId,
@@ -272,6 +289,7 @@ const pushNewSubmittedRequests = (now = clock()) =>
         (d) =>
           d.state === "open" &&
           deliveryOf(d, now).state === "delivered" &&
+          isReplyCurrent(d) &&
           readPaymentEvidenceProblem(d) === undefined
       )
       .map((d) => ({

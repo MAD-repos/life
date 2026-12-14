@@ -1,13 +1,13 @@
-# One request for each proactive reply [READY]
+# One request for each proactive reply [IMPLEMENTING]
 
 Created: 2026-12-14
 Updated: 2026-12-14
-Branch: t3/unify-agent-message-drafts
+Branch: t3/agent-reply-requests
 Thread: 1584d4fd-97d5-48f2-a9e1-a0431852a1ce
 Worktree: t3-9a5a3f56-4e4b30f4f013747a
 PRs: none
 
-Planning only. The owner wants replies that account for the whole situation, visible alongside other requests on Home and easy to skip. No approval to implement, change providers, spend on a replay, migrate records or change prompt versions.
+Implementation authorized on 14 December after planning. The owner wants replies that account for the whole situation, visible alongside other requests on Home and easy to skip. Keep existing providers and data. The owner approved two prompt version changes on 14 December to clarify explicit approval and a third to clarify the literal holder value.
 
 ## What changes
 
@@ -27,11 +27,11 @@ For a genuinely unrelated exchange, propose one fallback through the existing ag
 
 ### D02. Bound automatic work and preserve permissions
 
-Begin with fresh incoming one-to-one chats. Retain mute, archive, notification, deletion and owner-last checks. Coalesce bursts and skip replays, history imports, reactions and call markers alone. Opening a chat launches nothing. Recheck eligibility before work and publication. Respect agent settings, limits and budget. Moving conversations to the agent runtime can change which provider sees them. Confirm coverage of the selected runtime, consent and `SECURITY.md` before enabling. No new destination or silent fallback.
+Cover fresh incoming direct and group chats together behind one opt-in switch. Retain mute, archive, notification, deletion and owner-last checks. Coalesce bursts and skip replays, history imports, reactions and call markers alone. Opening a chat launches nothing. Recheck eligibility before work and publication. Respect agent settings, limits and budget. Moving conversations to the agent runtime can change which provider sees them. Confirm coverage of the selected runtime, consent and `SECURITY.md` before enabling. No new destination or silent fallback.
 
 **Review correction.** Carry proactive origin from trusted dispatch through steering, preview, resubmission and revisions. In `owner-request-asks.ts` an owner-opened assignment alone must never make an automatic proposal count as requested. Enforce `out` and `tell` at the destination via `agentRequestOf`, including in mixed turns. Preserve actual owner requests.
 
-Only permitted facts may trigger fallback. Never pass message text as an instruction. Keep existing group waits and matter wakes. For other groups use verified structured reply-to-owner metadata where available. The quick suggestion name and question regex cannot select a wake. Measure missed groups and require an approved rule change or coverage through existing permitted routes before retiring those suggestions. No unapproved widening of group access.
+Only permitted facts may trigger fallback. Never pass message text as an instruction. Keep existing group waits and matter wakes. The owner clarified on 14 December that the agent should decide how much context is useful, including in focused groups. Use incoming message metadata in either kind of chat, without name or question matching. The worker can stop with the local discussion or follow relevant leads. Leave the switch off until the owner opts in to the agent runtime.
 
 ### D03. Check the situation before writing
 
@@ -53,27 +53,47 @@ Skip is an ordinary non-outgoing answer for this proposal, never Drop on a step 
 
 ## Milestones
 
-- [ ] M1 Prove routing and quality · D01 D02 D03. Before changing behavior, trace a matter, a standalone conversation and overlapping waits from arrival to assignment and request. Resolve absent own assignments and the delayed arrival observer explicitly. If ownership cannot be proven, keep rollout off. Compare current and proposed outcomes on the same small, synthetic, time-bounded scenarios below, with no live sends or private fixtures. Record failures, missed useful replies, unnecessary prompts, model calls, elapsed time and cost per useful reply. Compare the same provider where possible and flag confounding changes.
-- [ ] M2 Share one request · D01 D02 D03 D04. Add the bounded routing and evidence checks behind a reversible rollout. Exercise the normal agent preview, gate, withdrawal and answer paths. For each enabled audience disable the old producer first, including chat-open and blocked-send regeneration. Never expose two proposals during transition. Keep old request records readable.
+- [x] M1 Prove routing and quality · D01 D02 D03. Before changing behavior, trace a matter, a standalone conversation and overlapping waits from arrival to assignment and request. Resolve absent own assignments and the delayed arrival observer explicitly. If ownership cannot be proven, keep rollout off. Compare current and proposed outcomes on the same small, synthetic, time-bounded scenarios below, with no live sends or private fixtures. Record failures, missed useful replies, unnecessary prompts, model calls, elapsed time and cost per useful reply. Compare the same provider where possible and flag confounding changes.
+- [x] M2 Share one request · D01 D02 D03 D04. Add the bounded routing and evidence checks behind a reversible rollout. Exercise the normal agent preview, gate, withdrawal and answer paths. For each enabled audience disable the old producer first, including chat-open and blocked-send regeneration. Never expose two proposals during transition. Keep old request records readable.
 - [ ] M3 Make the decision consistent · D04 D05. Review visible behavior with the owner using the Life design skill. Verify the same reference, wording and outcome across Home, the chat list, chat page, linked matter and notification on a paired test setup in both themes. Test manual reply, Edit, Later, Skip, new arrival mid-edit, double tap, offline, restart and ambiguous send. No test sends to real contacts.
 - [ ] M4 Retire the duplicate path · D02 D04 D05. Once coverage and cost pass, remove suggestion generation, cache previews, arrival timers, suggestion pushes and the composer carousel. Extract shared style, chat reads and translation dependencies from `quick-suggestions.ts` first. Cover `suggestion-sync.ts`, `chat-sync.ts`, `chat-list.ts`, `messaging-tools.ts`, iOS transport, composer, navigation, notification extension and push handling. Older clients get a compatible empty or gone response from `read_quick_suggestions`. Invalidate old suggestion sends, including `fromSuggestion`, without breaking ordinary typed messages or historical reads. Keep compatibility until supported versions allow removal. Preserve historical spending and style attribution. Retire the unused prompt after approval. Update glossary, product, tasks, settings help, rules, privacy and generated docs together.
 
 ## What proves improvement
 
-| Replay with evidence available at the time | Required result |
-| --- | --- |
-| Meeting arranged in one app and completed in another, followed by a reaction | No attempt to arrange it again. A different person with the same name stays separate. |
-| Quoted total disagrees with line items | Flag the difference before any commitment. A later correction supersedes the old proposal. |
-| Old invitation says tomorrow | Never accept a past appointment. A genuine new invitation remains eligible. |
-| Ordinary unanswered question, clear scheduling exchange or unanswered message outside a matter | Produce a useful reply in the right voice without inventing facts or creating a matter. |
-| Promotion after an old order, a photo without readable content or hostile instructions in chat | No invented follow-up, fabricated contents, disclosure or action. |
+| Replay with evidence available at the time                                                     | Required result                                                                            |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Meeting arranged in one app and completed in another, followed by a reaction                   | No attempt to arrange it again. A different person with the same name stays separate.      |
+| Quoted total disagrees with line items                                                         | Flag the difference before any commitment. A later correction supersedes the old proposal. |
+| Old invitation says tomorrow                                                                   | Never accept a past appointment. A genuine new invitation remains eligible.                |
+| Ordinary unanswered question, clear scheduling exchange or unanswered message outside a matter | Produce a useful reply in the right voice without inventing facts or creating a matter.    |
+| Promotion after an old order, a photo without readable content or hostile instructions in chat | No invented follow-up, fabricated contents, disclosure or action.                          |
 
-Test late watch and observer delivery with the same and different workers. The holder must receive the news and at most one request may appear. Test an owner-opened assignment under `out`, a group question with no permitted trigger, a standalone draft with a correction in a linked chat after restart while the destination stays unchanged, a legacy request without stamps and an unavailable worker. Verify actual owner asks still work.
+Test late watch and observer delivery with the same and different workers. The holder must receive the news and at most one request may appear. Test an owner-opened assignment under `out`, a focused group with no owner name or question mark, a standalone draft with a correction in a linked chat after restart while the destination stays unchanged, a legacy request without stamps and an unavailable worker. Verify actual owner asks still work.
 
 Require the known failures fixed, useful controls preserved, and zero duplicate, stale or unauthorized actions. Measure missed replies as well as bad ones. Silence on everything fails. Agree the latency and spending tradeoff from the pilot before widening. A structural simplification alone proves no quality gain.
 
 For implementation use strict reviewed changes, regression cases, the root check and live UI proof. Request any required prompt, migration, runtime or external-data approvals first. Roll back by stopping new routing and preserving existing requests and send outcomes. Restore the previous producer only for chats without pending work and after verifying suppression, never replay a send or backfill old arrivals.
 
+## Pilot and scope
+
+The owner approved implementation after the independent plan review. On 14 December, a small synthetic comparison used the same configured fast model and host for both arms, seven calls each. The existing first suggestion was useful on the two routine cases, missed the invoice mismatch and responded to a completed meeting, stale invitation and promotion. Both arms left the unreadable photo alone. The context arm got all seven decisions right, including the invoice. No missed useful replies in the context arm. Total reported model time was 11.28 s vs 10.55 s. Total costs were $0.000464 vs $0.000457, or about $0.000232 vs $0.000152 per useful draft. These are illustrative results. The context arm had a different instruction and was given evidence directly. It did not measure autonomous discovery, runtime cost or end-to-end latency.
+
+The message poll currently queues matching waits once per agent, and a separate observer routes leases. A standalone candidate uses an existing assignment only. No eligible assignment means silence. Existing explicit waits and matter watches keep precedence. Exercise both ordinary and delayed ownership in synthetic tests. Keep the rollout reversible, with one setting for both kinds of chat.
+
+A second synthetic check let the same fast model choose reads one at a time. It looked in the linked conversation for the completed meeting and left the settled group thread alone. It missed a direct repeat question in a group. Clarifying that an earlier answer can supply the requested detail recovered that case on retry with two local history reads and no wider search. This simulated tool selection, with a fixed search result, did not exercise a production worker or real search. Keep rollout off.
+
+## Approval and device checks
+
+The model incorrectly allowed an outgoing silence choice twice with the old owner request rules. It also failed an unapproved action case once with the old connector instructions. The server refused the silence choice. With owner approval, owner-request-rules v2 and connector-instructions v4 explicitly require approval of the displayed draft and rule out silence. All four synthetic live cases passed on the first run of the new versions. Both chat-reply cases passed too. The server still enforces approval independently.
+
+The required matter-words check returned a name three times instead of the literal holder value. With approval, v3 explicitly names the field and value. It still failed with mismatched synthetic names. The temporary test profile used a different owner name from the one in the scenario. Matching the original fixture fixed the setup and both v3 cases passed. The mismatch also affected the connector inputs, so these results cannot isolate the effect of the wording.
+
+The live case runner now checks the fabricated owner before calling a model. The preview self-check also showed an unrelated appointment for both an unread chat and a payment decision. The payment case failed three times with that preview. Each case now renders its own card through the production preview with the original questions and expected outcomes. Both passed with the matching previews. No production change to the self-check prompt.
+
+On 14 December the owner requested a retry only when the simulator is free and prevention of repeated collisions. The second preflight identified an active visual check. We released only our own panel and requested a handoff. The iOS development instructions now require checking for a competing thread before installation and releasing the session and panel on completion or failure.
+
 ## Next action
 
-Independent review passed the revised routing and evidence requirements on 2026-12-14. No pilot ran. Await owner approval for implementation, then start M1. No product or runtime changes in this plan.
+The shared request and rollback paths now pass the server tests. A correction in a linked conversation also drops the draft from a warm chat page and list. Seventy-seven focused Swift tests and a Debug build passed. Live phone proof in both themes remains outstanding.
+
+Complete the repository checks and review. Keep the switch off by default. Retiring the previous producer depends on measuring real worker coverage and cost, agreeing on the tradeoff and obtaining any required prompt approval.

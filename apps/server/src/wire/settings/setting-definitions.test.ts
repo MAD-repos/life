@@ -5,11 +5,16 @@ import ROWS from "./setting-rows.json";
 
 test("messaging-defaults-in-schema: the schema alone yields every messaging default, and no row repeats one it holds", () => {
   const empty = Settings.parse({});
-  expect(empty.messaging).toEqual({ readReceipts: {}, typing: {} });
+  expect(empty.messaging).toEqual({
+    agentReplies: false,
+    readReceipts: {},
+    typing: {},
+  });
   const messaging = SETTING_DEFINITIONS.filter((d) =>
     d.key.startsWith("messaging.")
   );
   expect(messaging.map((d) => d.key)).toEqual([
+    "messaging.agentReplies",
     "messaging.readReceipts",
     "messaging.typing",
   ]);

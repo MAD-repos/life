@@ -32,6 +32,7 @@ import { RECIPIENT_RULE } from "../../memory/owner-requests/owner-request-pages"
 import { clip } from "../../memory/units/units";
 import { briefText } from "../../models/prompt-parts";
 import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
+import { replyBriefOf } from "../owner-requests/chat-replies";
 import { isSecondLifeReading } from "../runtimes/connector-reads";
 import type { AgentService } from "../store/agent-service-writes";
 import { readLifeWork } from "../t3/life-work";
@@ -226,6 +227,7 @@ export async function readAgentTurnContext(
           `Your wait${held.isDefault ? " (the default: the agent service set it, replace it with set_assignment_wake_conditions)" : ""}: ${JSON.stringify({ events: held.events, reason: held.reason, until: held.until })}`,
         ]
       : []),
+    ...replyBriefOf(queued),
     `Events waiting:\n${eventsDataOf(queued)[0] ?? "(none)"}`,
     `Your pending requests for the owner: ${pending.map((d) => d.id).join(", ") || "none"}`,
     ...marks,

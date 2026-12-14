@@ -353,6 +353,10 @@ reads the rest of its settings. How the report and the alerts go out:
   Life's own requests wait in the inbox and push nothing. Each kind's level is his `notifications` setting (off sends
   nothing), and no push carries a badge: the app counts its own inbox. The first run pushes nothing. Never a title,
   name, question or ref: his phone reads the card and writes the notification's text.
+- With `messaging.agentReplies` enabled the message poll offers a fresh unanswered direct or group chat to the
+  default worker's existing assignment. An existing wait or matter takes priority. No worker means no fallback.
+  A `chat.unanswered` wake contains identifiers and time only. The worker checks the thread and decides whether
+  another source is necessary. The ordinary request gate and notification path handle the resulting draft.
 - A quick suggestion made on arrival or after a blocked send: `chat.suggestions_ready` with its `pushId` (one-way from
   the chat and its newest message), from the `chat-sync` process (`host/messaging/suggestion-sync.ts`), passive for a chat that
   notifies `quiet`, none for `off`, held in a bad moment and pushed once it ends; when the chat's newest message moves

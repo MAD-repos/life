@@ -1,0 +1,244 @@
+import { describe, expect, it, spyOn } from "bun:test";
+import { rm } from "node:fs/promises";
+import { clock, DAY, MIN } from "../../core/clock";
+import type { MessageAt } from "../../sources/shared/contract";
+import { draftSourceLine, source } from "../../test-data/draft-sources";
+import { fakeMessaging } from "../../test-data/messaging-fake";
+import { answerSubmittedRequest } from "./answer-submitted-request";
+import { openCardsByChat } from "./draft-contest";
+import { editDraftByHand } from "./hand-edit";
+import { isVisibleToOwner, recordDelivered } from "./owner-request-delivery";
+import { isReplyCurrent } from "./proactive-reply";
+import { submitOwnerRequest } from "./submit-owner-request";
+import {
+  OWNER_REQUESTS,
+  SubmittedRequestEvent,
+} from "./submitted-request-events";
+import { isDroppedOf } from "./submitted-request-state";
+import { agentQuestionVersionOf } from "./submitted-request-summary";
+import {
+  agentQuestionsNow,
+  readSubmittedRequestById,
+  readSubmittedRequestsForRefs,
+} from "./submitted-requests";
+
+const NOW = clock();
+const trigger = "msg:telegram|room:1";
+
+const card = {
+  agent: "agt_0123456789ab",
+  ask: "Reply about Friday",
+  context: "[The change](life:msg:telegram|other:1)",
+  deadline: new Date(NOW.getTime() + DAY).toISOString(),
+  draft: {
+    channel: "telegram",
+    styleDigest: "none",
+    text: "Friday works.",
+    to: "room",
+  },
+  options: [
+    { id: "send", label: "Send", outgoing: true },
+    { id: "skip", label: "Skip" },
+  ],
+  question: "Confirm Friday?",
+  title: "Dinner",
+};
+const ask = (
+  agent = card.agent,
+  chat = "room",
+  seen?: string,
+  onSilence?: string
+): ReturnType<typeof submitOwnerRequest> =>
+  submitOwnerRequest(
+    "agent_service",
+    { ...card, agent, onSilence },
+    NOW,
+    async () => ({ ...card.draft, chat }),
+    { proactiveReply: { trigger, startedAt: NOW.toISOString() }, seen }
+  );
+const other = "agt_123456789abc";
+const setup = async (
+  afterSend?: () => void
+): Promise<ReturnType<typeof fakeMessaging> & Disposable> => {
+  await rm(OWNER_REQUESTS, { force: true });
+  const chats = fakeMessaging([]);
+  const rows = ["room", "other"].map((c) => draftSourceLine(c, "Test"));
+  for (const r of rows) {
+    chats.add(r.chat, { at: r.at, id: r.id, text: r.text });
+  }
+  const s = source("telegram", rows, false, undefined, () => {
+    afterSend?.();
+    return Promise.resolve(["sent-first"]);
+  });
+  s.messaging = chats.reads;
+  s.messageAt = (): MessageAt => ({
+    first: "2026-11-10T12:00:00.000Z",
+    last: "2026-11-10T12:00:00.000Z",
+  });
+  const stub = spyOn(
+    await import("../units/sources"),
+    "enabledSources"
+  ).mockReturnValue([s]);
+  return { ...chats, [Symbol.dispose]: () => stub.mockRestore() };
+};
+const readCard = (
+  id: string
+): NonNullable<ReturnType<typeof readSubmittedRequestById>> => {
+  const d = readSubmittedRequestById(id, NOW);
+  if (!d) {
+    throw new Error("missing proposal");
+  }
+  return d;
+};
+const send = (id: string): ReturnType<typeof answerSubmittedRequest> =>
+  answerSubmittedRequest(id, ["send"], undefined, {
+    now: NOW,
+    via: "connector",
+  });
+const readStoredAsk = async (): Promise<
+  ReturnType<typeof SubmittedRequestEvent.parse> & { kind: "asked" }
+> => {
+  const stored = SubmittedRequestEvent.parse(
+    JSON.parse((await Bun.file(OWNER_REQUESTS).text()).split("\n")[0] ?? "")
+  );
+  if (stored.kind !== "asked") {
+    throw new Error("no ask");
+  }
+  return stored;
+};
+describe("proactive-reply-evidence", () => {
+  it("binds the card version, deletion index and chat visibility to its evidence", async () => {
+    using fixture = await setup();
+    fixture.reads.readChatKeyOf =
+      (): ((key: string) => string) =>
+      (key: string): string =>
+        key === "alias" ? "room" : key;
+    const { id } = await ask(other, "alias");
+
+    expect(openCardsByChat(agentQuestionsNow(NOW)).size).toBe(0);
+    recordDelivered(id, { verdict: "deliver" }, NOW);
+    expect(openCardsByChat(agentQuestionsNow(NOW)).size).toBe(1);
+    const d = readCard(id);
+    expect(d.proactiveReply?.refs).toStrictEqual(["msg:telegram|other:1"]);
+    expect(
+      readSubmittedRequestsForRefs([trigger], NOW).map((x) => x.id)
+    ).toStrictEqual([id]);
+    expect(agentQuestionVersionOf(d)).not.toBe(
+      agentQuestionVersionOf({ ...d, proactiveReply: undefined })
+    );
+  });
+  it("revalidates persisted evidence after a restart", async () => {
+    using chats = await setup();
+    const { id } = await ask();
+    recordDelivered(id, { verdict: "deliver" }, NOW);
+    const stored = await readStoredAsk();
+    expect(isReplyCurrent(stored)).toBe(true);
+    chats.add("other", {
+      at: NOW.toISOString(),
+      id: "other:2",
+      text: "Actually Saturday",
+    });
+    expect(isReplyCurrent(stored)).toBe(false);
+    expect(openCardsByChat(agentQuestionsNow(NOW)).size).toBe(0);
+    await expect(send(id)).rejects.toThrow("changed");
+  });
+});
+describe("proactive reply dismissal", () => {
+  it("requires an explicit choice even to skip", async () => {
+    using fixture = await setup();
+    const key = fixture.reads.readChatKeyOf()("room");
+    await expect(ask(other, key, undefined, "send")).rejects.toThrow(
+      "outgoing"
+    );
+    await expect(ask(other, key, undefined, "skip")).rejects.toThrow(
+      "no action on silence"
+    );
+    expect(readSubmittedRequestsForRefs([trigger], NOW)).toHaveLength(0);
+  });
+
+  it("skip is local and another agent cannot ask it again", async () => {
+    using fixture = await setup();
+    fixture.reads.readChatKeyOf =
+      (): ((key: string) => string) =>
+      (key: string): string =>
+        key === "alias" ? "room" : key;
+    const { id } = await ask();
+    recordDelivered(
+      id,
+      { verdict: "hold", until: new Date(NOW.getTime() + MIN).toISOString() },
+      NOW
+    );
+    await expect(ask(other)).rejects.toThrow("holds");
+    recordDelivered(id, { verdict: "deliver" }, NOW);
+    await answerSubmittedRequest(id, ["skip"], undefined, { now: NOW });
+    const d = readCard(id);
+    expect(isDroppedOf(d)).toBe(false);
+    await expect(ask(other, "alias")).rejects.toThrow("already answered");
+  });
+});
+
+describe("proactive reply decisions", () => {
+  it("rejects a mismatched chat and binds the preview to linked evidence", async () => {
+    using chats = await setup();
+    await expect(ask(other, "other")).rejects.toThrow("evidence");
+    const preview = await ask(other, "room", "").catch((error) => error.digest);
+    expect(typeof preview).toBe("string");
+    chats.edit("other", "other:1", "Monday");
+    const next = await ask(other, "room", preview).catch(
+      (error) => error.digest
+    );
+    expect(next).not.toBe(preview);
+  });
+  it("preserves a hand edit but refuses Send when the trigger disappears", async () => {
+    using chats = await setup();
+    const { id } = await ask();
+    recordDelivered(id, { verdict: "deliver" }, NOW);
+    const edited = editDraftByHand(
+      id,
+      { bubbles: [{ i: 0, text: "My words" }] },
+      NOW
+    );
+    chats.remove("room", "room:1");
+    const d = readCard(edited);
+    expect(isVisibleToOwner(d, NOW)).toBe(true);
+    expect(d.draft?.text).toBe("My words");
+    await expect(send(edited)).rejects.toThrow("changed");
+    await expect(ask()).rejects.toThrow("evidence");
+  });
+});
+
+describe("proactive reply send", () => {
+  it("stops the remaining bubbles on a linked correction after the first send", async () => {
+    let calls = 0;
+    using chats = await setup(() => {
+      calls += 1;
+      chats.add("other", {
+        id: "other:2",
+        at: NOW.toISOString(),
+        text: "The booking was cancelled.",
+      });
+    });
+    const draft = {
+      ...card.draft,
+      text: undefined,
+      bubbles: ["First", "Second"],
+    };
+    const { id } = await submitOwnerRequest(
+      "agent_service",
+      { ...card, draft },
+      NOW,
+      async () => ({ ...draft, chat: "room" }),
+      { proactiveReply: { trigger, startedAt: NOW.toISOString() } }
+    );
+    recordDelivered(id, { verdict: "deliver" }, NOW);
+    await send(id);
+    expect(calls).toBe(1);
+    expect(readCard(id).send).toMatchObject({
+      kind: "send-failed",
+      stopped: { sent: 1 },
+    });
+    expect(
+      agentQuestionsNow(NOW).find((d) => d.remainderOf === id)?.draft?.text
+    ).toBe("Second");
+  });
+});

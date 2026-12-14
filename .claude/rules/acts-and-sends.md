@@ -57,6 +57,8 @@ Models return JSON that zod validates; every quote is checked against its source
   connector), his words at Ask Life (the main session's agent tool server, `said`) and `bun life chat-marks '<change>' --said '…'`
   (`host/commands/chat-marks-command.ts`, one of `OWNER_WRITES`: never a registered agent); each mark one action-log line naming the
   app or his words.
+- A proactive reply uses the ordinary request and send path. Bind its trigger, canonical chat and cited evidence
+  through preview, revision, delivery and Send. Skip acts on this proposal alone.
 - His read receipts and typing, only on networks he switched on (`messaging.readReceipts`, `messaging.typing`, off by
   default, each default in the settings schema alone), through his chat acts below.
 

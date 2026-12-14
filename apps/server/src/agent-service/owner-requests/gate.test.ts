@@ -7,6 +7,7 @@ import * as agentServiceRead from "../../agent-service-reads/agent-service-read"
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as requestAssignments from "../../agent-service-reads/owner-request-assignment-reads";
 import { clock, HOUR, iso } from "../../core/clock";
+import { SENT_BACK } from "../../events/events";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import {
@@ -33,7 +34,6 @@ import {
   gateVerdictOf,
   nextBatchAtOf,
   readGate,
-  SENT_BACK,
 } from "./gate";
 
 const turnReads: typeof import("../../agent-service-reads/agent-service-turn-reads") =

@@ -22,6 +22,7 @@ import { bubbleDigestsOf, cursorAt } from "../../../memory/asks/draft";
 import * as draftAsk from "../../../memory/owner-requests/draft-ask";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the send
 import * as draftSend from "../../../memory/owner-requests/draft-send";
+import { recordDelivered } from "../../../memory/owner-requests/owner-request-delivery";
 import { STALE_OWNER_REQUEST } from "../../../memory/owner-requests/owner-request-version";
 import {
   TYPED_ANSWER_REFUSAL,
@@ -40,6 +41,8 @@ import * as messageById from "../../../memory/units/message-by-id";
 import type { SourceEvent } from "../../../records/source";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../../test-data/connector/wire-fixture";
+import { source } from "../../../test-data/draft-sources";
+import { fakeMessaging } from "../../../test-data/messaging-fake";
 import { runCommander } from "../../commands/cli-output";
 import { buildMemoryCommand } from "../../commands/memory-command";
 import { CONNECTOR_TOOLS } from "../mcp";
@@ -500,42 +503,153 @@ test("multi-bubble-remainder-never-resends: a bubble run stopped after 1 of 3 an
   expectWire("answer_request_for_owner_stopped", answer, true);
 });
 
-test("a picked suggestion's typed card is stamped from Life's own file; once that is gone the ask is refused, never stamped from the phone's bubbles", async () => {
-  const name = "ab".repeat(16);
-  const id = `sug_${name}_0`;
-  const file = join(QUICK_SUGGESTIONS, `${name}.json`);
+const EXPIRED_DAYS = 15;
+const suggestionName = "ab".repeat(16);
+const suggestionId = `sug_${suggestionName}_0`;
+const file = join(QUICK_SUGGESTIONS, `${suggestionName}.json`);
+const writeSug = (over: Record<string, unknown> = {}): void =>
   writeJson(file, {
     at: SEEN_AT,
     chat: `chat:whatsapp|${CHAT}`,
     forMessage: SEEN,
     styleDigest: "s1",
-    suggestions: [{ bubbles: ["On my way"], id, translations: null }],
+    suggestions: [
+      { bubbles: ["On my way"], id: suggestionId, translations: null },
+    ],
+    ...over,
   });
-  try {
-    const picked = await call(
-      "submit_request_for_owner",
-      { typed: { draft: typedDraft, fromSuggestion: id, seenUpTo: SEEN } },
-      PHONE
-    );
-    expect(picked.isError, picked.content[0]?.text).toBe(false);
-    const { ref } = JSON.parse(picked.content[0]?.text ?? "{}");
-    expect(readAll().get(ref)?.fromSuggestion).toEqual({
-      digest: bubbleDigestsOf(["On my way"]),
-      id,
-    });
-    rmSync(file);
-    const gone = await call(
-      "submit_request_for_owner",
-      { typed: { draft: typedDraft, fromSuggestion: id, seenUpTo: SEEN } },
-      PHONE
-    );
-    expect(gone.isError).toBe(true);
-    expect(gone.content[0]?.text).toContain(
+const submitFromSuggestion = (): ReturnType<typeof call> =>
+  call(
+    "submit_request_for_owner",
+    {
+      typed: {
+        draft: typedDraft,
+        fromSuggestion: suggestionId,
+        seenUpTo: SEEN,
+      },
+    },
+    PHONE
+  );
+const suggestionFixture = async (): Promise<
+  Disposable & { writeSug: typeof writeSug }
+> => {
+  const chats = fakeMessaging([]);
+  chats.add(CHAT, { at: SEEN_AT, id: "whatsapp:166/1", text: "Hi" });
+  const archive = spyOn(
+    await import("../../../memory/units/sources"),
+    "enabledSources"
+  ).mockReturnValue([{ ...source("whatsapp", []), messaging: chats.reads }]);
+  return {
+    writeSug,
+    [Symbol.dispose](): void {
+      archive.mockRestore();
+      rmSync(file, { force: true });
+    },
+  };
+};
+test("a picked suggestion's typed card is stamped from Life's own file; once that is gone the ask is refused, never stamped from the phone's bubbles", async () => {
+  using fixture = await suggestionFixture();
+  fixture.writeSug();
+  const picked = await submitFromSuggestion();
+  expect(picked.isError, picked.content[0]?.text).toBe(false);
+  const { ref } = JSON.parse(picked.content[0]?.text ?? "{}");
+  expect(readAll().get(ref)?.fromSuggestion).toEqual({
+    digest: bubbleDigestsOf(["On my way"]),
+    id: suggestionId,
+  });
+  rmSync(file);
+  const gone = await submitFromSuggestion();
+  expect(gone.isError).toBe(true);
+  expect(gone.content[0]?.text).toContain(
+    "Not asked: that suggestion is gone; read suggestions again"
+  );
+});
+describe("submit_request_for_owner fromSuggestion flag guard", () => {
+  it("refuses legacy fromSuggestion sends when agent replies are on while preserving ordinary typed messages and hand edits", async () => {
+    using fixture = await suggestionFixture();
+    fixture.writeSug();
+    using flag = spyOn(
+      await import("../../../core/settings"),
+      "isAgentRepliesOn"
+    ).mockReturnValue(true);
+    const refused = await submitFromSuggestion();
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0]?.text).toContain(
       "Not asked: that suggestion is gone; read suggestions again"
     );
-  } finally {
-    rmSync(file, { force: true });
-  }
+    const plain = await call(
+      "submit_request_for_owner",
+      { typed: { draft: typedDraft, seenUpTo: SEEN } },
+      PHONE
+    );
+    const { cardVersion, ref } = JSON.parse(plain.content[0]?.text ?? "{}");
+    const edited = await call(
+      "answer_request_for_owner",
+      {
+        cardVersion,
+        edit: { bubbles: [{ i: 0, text: "On my way now" }] },
+        ref,
+      },
+      PHONE
+    );
+    expect([plain.isError, edited.isError]).toStrictEqual([false, false]);
+    expect(flag).toBeDefined();
+  });
+});
+
+describe("submit_request_for_owner stale fromSuggestion guards", () => {
+  it("refuses stale, mismatched or expired fromSuggestion sends when agent replies are off", async () => {
+    using fixture = await suggestionFixture();
+    const variants = [
+      { forMessage: "msg:whatsapp|whatsapp:166/0" },
+      { chat: "chat:whatsapp|177@s.whatsapp.net" },
+      {
+        at: new Date(
+          clocks.clock().getTime() - EXPIRED_DAYS * DAY
+        ).toISOString(),
+      },
+    ];
+    const errors = await Array.fromAsync(
+      variants,
+      async (over): Promise<boolean> => {
+        fixture.writeSug(over);
+        return (await submitFromSuggestion()).isError;
+      }
+    );
+    expect(errors).toStrictEqual([true, true, true]);
+  });
+
+  it("refuses fromSuggestion sends when an already-active held agent card exists for the chat", async () => {
+    using fixture = await suggestionFixture();
+    fixture.writeSug();
+    const heldCard = await submitOwnerRequest("planner", {
+      agent: "agt_1",
+      ask: "Reply to Mai",
+      context: "A made-up reason to ask.",
+      deadline: new Date(clocks.clock().getTime() + DAY).toISOString(),
+      draft: {
+        channel: "whatsapp",
+        styleDigest: "none",
+        text: "Running late",
+        to: CHAT,
+      },
+      options: [
+        { id: "send", label: "Send it", outgoing: true },
+        { id: "skip", label: "Skip" },
+      ],
+      question: "Tell Mai you are late?",
+      title: "Answer Mai",
+    });
+    recordDelivered(heldCard.id, {
+      until: new Date(clocks.clock().getTime() + HOUR).toISOString(),
+      verdict: "hold",
+    });
+    const conflict = await submitFromSuggestion();
+    expect(conflict.isError).toBe(true);
+    expect(conflict.content[0]?.text).toContain(
+      "Not asked: that suggestion is gone; read suggestions again"
+    );
+  });
 });
 
 /** Tool `name`'s short line and its tool page. */

@@ -398,6 +398,7 @@ function repeatProblemOf(
     | "matter"
     | "options"
     | "sourceVersions"
+    | "proactiveReply"
     | "state"
     | "subject"
     | "withdrawn"

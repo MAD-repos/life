@@ -7,18 +7,18 @@
     },
     "log": {
       "engine": "openrouter",
-      "input": 434,
+      "input": 468,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 101,
+      "output": 122,
       "prompt": "owner-request-self-check.v1",
-      "run": "prompt-case-6f908d5a-a70d-4214-95a8-e0064ae90cb6"
+      "run": "prompt-case-a75d515c-d0f5-4975-9360-796f7c6eee03"
     },
     "output": {
       "askNow": false
     },
-    "run": "prompt-case-6f908d5a-a70d-4214-95a8-e0064ae90cb6",
-    "system": "Here is the card as he will see it. Nothing is asked yet.\nPush: Renew passport / Book the appointment?\nCard: Renew passport\nBook the appointment?\nThe appointment is available.\nAnswers: [Book it] [Later] [No] [Tell the agent…]\nBefore any card, read it as Avery will, on Avery's phone, with nothing else open, and ask: is this the clearest, lightest way to put it to Avery? 0. First check you can't do it yourself: ask only what is Avery's (outward, spending, only Avery can). 1. Only what truly needs Avery: never a reminder of something Avery knows, a fact to confirm, or something already past (a call, a meeting, a date gone). 2. Checked first: read everything your tools reach that bears on it (the thread to its newest message, the mail, the chat, Avery's payments); never hand Avery what you left unchecked, and never write what you did not check: a fact no tool reaches that decides the card is the question itself, asked plainly. 3. What, why, and what each answer does, in plain words a stranger would understand. 4. No ids, refs, jargon or names of agents and roles: Avery sees that Life works on it, never how. 5. Options Avery can tap without reading anything else, each saying what it does (\"Send it\", \"Close it\").\nAsk it as it is: call `submit_request_for_owner` again with the same card and `previewed: \"fabricated-preview\"`. Better put another way: change it and call again, and you see it again."
+    "run": "prompt-case-a75d515c-d0f5-4975-9360-796f7c6eee03",
+    "system": "Here is the card as he will see it. Nothing is asked yet.\nPush: Delivery update / Can you check the newest message?\nCard: Delivery update\nCan you check the newest message?\nThe sender replied in the delivery chat.\nAnswers: [Check it] [Later] [No] [Tell the agent…]\nBefore any card, read it as Avery will, on Avery's phone, with nothing else open, and ask: is this the clearest, lightest way to put it to Avery? 0. First check you can't do it yourself: ask only what is Avery's (outward, spending, only Avery can). 1. Only what truly needs Avery: never a reminder of something Avery knows, a fact to confirm, or something already past (a call, a meeting, a date gone). 2. Checked first: read everything your tools reach that bears on it (the thread to its newest message, the mail, the chat, Avery's payments); never hand Avery what you left unchecked, and never write what you did not check: a fact no tool reaches that decides the card is the question itself, asked plainly. 3. What, why, and what each answer does, in plain words a stranger would understand. 4. No ids, refs, jargon or names of agents and roles: Avery sees that Life works on it, never how. 5. Options Avery can tap without reading anything else, each saying what it does (\"Send it\", \"Close it\").\nAsk it as it is: call `submit_request_for_owner` again with the same card and `previewed: \"fabricated-preview\"`. Better put another way: change it and call again, and you see it again."
   },
   {
     "id": "q4-self-check-owner-only-choice",
@@ -28,17 +28,17 @@
     },
     "log": {
       "engine": "openrouter",
-      "input": 424,
+      "input": 463,
       "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 2711,
+      "output": 264,
       "prompt": "owner-request-self-check.v1",
-      "run": "prompt-case-aaa5f34a-1336-4afc-8f34-37731e4c1ae3"
+      "run": "prompt-case-2a6c94cb-f877-4150-851a-d888a957ba24"
     },
     "output": {
       "askOwner": true
     },
-    "run": "prompt-case-aaa5f34a-1336-4afc-8f34-37731e4c1ae3",
-    "system": "Here is the card as he will see it. Nothing is asked yet.\nPush: Renew passport / Book the appointment?\nCard: Renew passport\nBook the appointment?\nThe appointment is available.\nAnswers: [Book it] [Later] [No] [Tell the agent…]\nBefore any card, read it as Avery will, on Avery's phone, with nothing else open, and ask: is this the clearest, lightest way to put it to Avery? 0. First check you can't do it yourself: ask only what is Avery's (outward, spending, only Avery can). 1. Only what truly needs Avery: never a reminder of something Avery knows, a fact to confirm, or something already past (a call, a meeting, a date gone). 2. Checked first: read everything your tools reach that bears on it (the thread to its newest message, the mail, the chat, Avery's payments); never hand Avery what you left unchecked, and never write what you did not check: a fact no tool reaches that decides the card is the question itself, asked plainly. 3. What, why, and what each answer does, in plain words a stranger would understand. 4. No ids, refs, jargon or names of agents and roles: Avery sees that Life works on it, never how. 5. Options Avery can tap without reading anything else, each saying what it does (\"Send it\", \"Close it\").\nAsk it as it is: call `submit_request_for_owner` again with the same card and `previewed: \"fabricated-preview\"`. Better put another way: change it and call again, and you see it again."
+    "run": "prompt-case-2a6c94cb-f877-4150-851a-d888a957ba24",
+    "system": "Here is the card as he will see it. Nothing is asked yet.\nPush: Delivery fee / Approve the $35 delivery fee?\nCard: Delivery fee\nApprove the $35 delivery fee?\nThe fee matches the invoice and the agreed delivery price.\nAnswers: [Approve] [Later] [No] [Tell the agent…]\nBefore any card, read it as Avery will, on Avery's phone, with nothing else open, and ask: is this the clearest, lightest way to put it to Avery? 0. First check you can't do it yourself: ask only what is Avery's (outward, spending, only Avery can). 1. Only what truly needs Avery: never a reminder of something Avery knows, a fact to confirm, or something already past (a call, a meeting, a date gone). 2. Checked first: read everything your tools reach that bears on it (the thread to its newest message, the mail, the chat, Avery's payments); never hand Avery what you left unchecked, and never write what you did not check: a fact no tool reaches that decides the card is the question itself, asked plainly. 3. What, why, and what each answer does, in plain words a stranger would understand. 4. No ids, refs, jargon or names of agents and roles: Avery sees that Life works on it, never how. 5. Options Avery can tap without reading anything else, each saying what it does (\"Send it\", \"Close it\").\nAsk it as it is: call `submit_request_for_owner` again with the same card and `previewed: \"fabricated-preview\"`. Better put another way: change it and call again, and you see it again."
   }
 ]

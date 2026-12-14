@@ -7,6 +7,7 @@ import { filesIn, readJson, writeJson } from "../../core/files";
 import { digest } from "../../core/hash";
 import { QUICK_SUGGESTIONS, SUGGESTION_PUSHES } from "../../core/paths";
 import { pushIdOf } from "../../core/push-id";
+import { isAgentRepliesOn } from "../../core/settings";
 import type { SourceName } from "../../core/source-name";
 import type { Matchable } from "../../events/event-match";
 import type { ChatStyleRead } from "../../memory/communication-styles/communication-style-read";
@@ -35,6 +36,7 @@ import { isOwnerComposedMessage } from "../../memory/owner-requests/submitted-re
 import { isSendingOf } from "../../memory/owner-requests/submitted-request-state";
 import {
   agentQuestionsNow,
+  readOpenSubmittedRequestsWithClosure,
   sentDraftsNow,
 } from "../../memory/owner-requests/submitted-requests";
 import type { People } from "../../memory/people/read-people";
@@ -150,9 +152,10 @@ const isForHim = (c: SuggestionChat, m: ChatMessage) =>
   QUESTION.test(m.text);
 
 /**
- * Whether card `d` holds its chat against a suggestion: an agent's pending or sending card, or his typed card sending;
- * an open typed card holds nothing (§5.1). An agent card a newer message blocked (`newest`) holds it only while its
- * agent may still redraft: within `REDRAFT_MS` of the block, or once a card revising it came within them.
+ * Whether card `d` holds its chat against a suggestion: an agent's active card (open, waiting, held or sending), or
+ * his typed card sending; an open typed card holds nothing (§5.1). An agent card a newer message blocked (`newest`)
+ * holds it only while its agent may still redraft: within `REDRAFT_MS` of the block, or once a card revising it came
+ * within them.
  */
 function isHolding(
   d: SubmittedRequestForOwner,
@@ -163,7 +166,7 @@ function isHolding(
   if (isOwnerComposedMessage(d)) {
     return isSendingOf(d);
   }
-  if (!(isPending(d) || isSendingOf(d))) {
+  if (!(isPending(d) || d.state === "held" || isSendingOf(d))) {
     return false;
   }
   const blocked = d.notSent?.wrote?.id === newest ? d.notSent : undefined;
@@ -176,6 +179,35 @@ function isHolding(
     cards.some((r) => r.revises === d.id && Date.parse(r.at) <= until)
   );
 }
+
+/** Whether any active card in `cards` holds chat `key` (`chatKeyOf`) against a suggestion at `now`. Pure. */
+export const isChatHeldByCard = (
+  cards: readonly SubmittedRequestForOwner[],
+  key: string,
+  newest: string,
+  now: Date
+): boolean =>
+  cards.some((d) => chatKeyOf(d) === key && isHolding(d, cards, newest, now));
+
+/** Only the chat reader sees typed sends. The worker receives no composer contents. */
+export const isUnansweredChat = (
+  chat: SuggestionChat,
+  key: string,
+  now: Date,
+  revises?: string
+): boolean => {
+  const { all } = readOpenSubmittedRequestsWithClosure(now, {
+    includeOwnerComposedMessages: true,
+  });
+  return (
+    suggestionNeedOf(
+      chat,
+      all.filter((c) => c.id !== revises),
+      key,
+      now
+    ) === undefined
+  );
+};
 
 /**
  * Why no suggestion is made for chat `c` now (the pre-check, before any model call), or undefined when one may be: his
@@ -205,9 +237,7 @@ export function suggestionNeedOf(
   if (now.getTime() - Date.parse(newest.at) >= SUGGESTION_DAYS * DAY) {
     return "Too old to answer";
   }
-  return cards.some(
-    (d) => chatKeyOf(d) === key && isHolding(d, cards, newest.id, now)
-  )
+  return isChatHeldByCard(cards, key, newest.id, now)
     ? "A draft is on its way"
     : undefined;
 }
@@ -353,6 +383,9 @@ export async function suggestionsFor(
   }
   const { chat, key } = found;
   const head = chatHeadOf(chat);
+  if (isAgentRepliesOn()) {
+    return { chat: head, state: "none", why: "Agent replies are on" };
+  }
   const why = suggestionNeedOf(chat, deps.cards(), key, deps.now(), onArrival);
   const [newest] = chat.messages;
   if (why || !newest) {
@@ -372,6 +405,9 @@ export async function suggestionsFor(
       owner.languages
     );
   });
+  if (isAgentRepliesOn()) {
+    return { chat: head, state: "none", why: "Agent replies are on" };
+  }
   return { ...answerOf(head, stored), file };
 }
 
@@ -414,15 +450,35 @@ async function storedOrMade(
   }
 }
 
-/** A suggestion by its id, from its stored file: what a typed card that started from it is stamped with; none once swept. */
-export function readSuggestion(id: string, dir = QUICK_SUGGESTIONS) {
+/** A stored suggestion and its chat metadata, by id; none once swept or invalid. */
+export const readStoredSuggestion = (
+  id: string,
+  dir: string = QUICK_SUGGESTIONS
+):
+  | {
+      at: string;
+      chat: string;
+      forMessage: string;
+      suggestion: StoredSuggestions["suggestions"][number];
+    }
+  | undefined => {
   const [, name] = id.match(SUGGESTION_ID) ?? [];
   if (!name) {
-    return;
+    return undefined;
   }
   const s = StoredSuggestions.safeParse(readJson(join(dir, `${name}.json`)));
-  return s.success ? s.data.suggestions.find((x) => x.id === id) : undefined;
-}
+  const suggestion = s.success
+    ? s.data.suggestions.find((x) => x.id === id)
+    : undefined;
+  return s.success && suggestion
+    ? {
+        at: s.data.at,
+        chat: s.data.chat,
+        forMessage: s.data.forMessage,
+        suggestion,
+      }
+    : undefined;
+};
 
 /** One suggestion push `chat-sync` made, by its `pushId`: the chat, the message it answers and its stored file. */
 export const SuggestionPush = z

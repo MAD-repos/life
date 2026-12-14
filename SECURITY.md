@@ -256,6 +256,10 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
 - To a registered agent's runtime (his Claude subscription, his Codex subscription: OpenAI, or pi on OpenRouter with Life's key, to zero-retention hosts only — DeepInfra and Morph for background sessions, and Morph, Together and Baseten priority endpoints falling back to DeepInfra and Morph for interactive sessions and their follow-throughs: the owner's yes of 22 Nov 2026, `docs/plans/pi-runtime.md`, and #1931): its brief and packet
   (his words, its notes, the facts of its queued events (for a payment: its amount, in EUR too, its currency, whether it is spending, the money app's category, and when; for an arrival at a place: when he arrived, and where: its coordinates), its open decision) (his yes to the agent service, 18 Nov 2026; his
   yes to Codex as a runtime, 18 Nov 2026).
+- With Agent reply drafts on, fresh unanswered private and group chats can wake an existing worker.
+  Its runtime receives the chat key, message and sender references and time, then the conversation, style
+  and related records the worker reads. This can use a different provider and quota from quick suggestions.
+  Turn it off in Messaging settings on the phone. The same explicit approval is required before a send.
 - From an agent of his own Life on pi (the main session included, for a public fact he asks: his word of 8 Dec 2026), its `web_search` queries, with his key, to the providers his `agentService.webSearch`
   names, else in Life's order (the owner's yes of 22 Nov 2026, relayed by the orchestrator session): Tavily (`api.tavily.com`; 1,000 free
   credits a month; the account's terms, not reviewed here), Serper (`google.serper.dev`; Google's

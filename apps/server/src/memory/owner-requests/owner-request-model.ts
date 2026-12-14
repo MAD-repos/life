@@ -81,7 +81,7 @@ import {
   agentQuestionCheckOf,
   doneSeenVersionOf,
 } from "./submitted-request-summary";
-import { isOnMatter, readOpenSubmittedRequests } from "./submitted-requests";
+import { isOnMatter, readInboxRequests } from "./submitted-requests";
 import { voiceConfirmationsOf } from "./voice-owner-requests";
 
 // Requests for the owner: everything waiting on his word, in one shape, with no limit: a guess of Life's his word would settle,
@@ -113,7 +113,7 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
           ),
           day: d.at,
           matter: d.matter,
-          ...(doneSeen ? { versionAct: { doneSeen } } : {}),
+          versionAct: { doneSeen, replyEvidence: d.proactiveReply?.digest },
         };
       });
   },
@@ -545,7 +545,7 @@ export async function ownerRequestsAndKeyNow(
   const today = dayNow();
   const fixes = fixesNow(budget, today);
   const voices = await readVoicesScoped(await readNamingQueue());
-  const requestsForOwner = readOpenSubmittedRequests();
+  const requestsForOwner = readInboxRequests();
   const holders = held?.cardHolders?.(requestsForOwner) ?? {};
   const contactStores = readContactStores();
   const key = ownerRequestsKeyOf(
