@@ -1,10 +1,8 @@
-import { log } from "../core/log";
-import { errorOf } from "../core/log-line";
 import { upgradeApp } from "../host/backups/migration-install";
 import { main } from "../host/cli";
 import { buildAgentServiceCommand } from "../host/commands/agent-service-command";
 import { runVelopackHook } from "../host/windows/velopack";
-import { registerCodexCheck, seedExistingCodex } from "../models/runtime-auth";
+import { registerCodexCheck } from "../models/runtime-auth";
 import { postAgentServiceReportLine, runAgentService } from "./agent-service";
 import { convertInstallation } from "./convert-installation";
 import { verifyCodexAgentUpgrade } from "./runtimes/codex/codex-upgrade";
@@ -20,9 +18,6 @@ if (runVelopackHook(process.argv.slice(2))) {
 
 registerCodexCheck(verifyCodexAgentUpgrade);
 await upgradeApp(convertInstallation);
-await seedExistingCodex().catch((error) =>
-  log("run.error", { ...errorOf(error), step: "codex.seed" })
-);
 
 await main(
   [

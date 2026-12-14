@@ -1,13 +1,11 @@
-import { existsSync } from "node:fs";
 import { cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { CODEX } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
 import { parseScriptArgs } from "../shared/script-cli";
 import { REPORTING_FLAGS } from "./reporting-flags";
 
 // The app's helper: Life compiled to one binary (`bun build --compile`), and the files it reads at run time (prompts,
-// every page's assets, the pinned codex, pi and Life's pi extension) beside it, at the paths the code reads them from, for the app to pass as `LIFE_CODE_DIR`. Usage:
+// every page's assets, pi and Life's pi extension) beside it, at the paths the code reads them from, for the app to pass as `LIFE_CODE_DIR`. Usage:
 // `bun scripts/packaging/helper.ts [out]` (default dist/helper). `scripts/packaging/windows.ts` builds the same tree for Windows' `life.exe`
 // (`buildResources`).
 
@@ -48,10 +46,9 @@ export const BUNDLES = [
 
 /**
  * The files `LIFE_CODE_DIR` holds, into `resources`: the bundles above (each built for bun), pi and
- * the jiti it loads Life's extension with, the prompts, the assets and the skills, and the pinned codex at `codex` — the
- * Windows one for `scripts/packaging/windows.ts` — left out only when that other system's build isn't here; this system's must be.
+ * the jiti it loads Life's extension with, prompts, assets and skills. Codex installs separately.
  */
-export async function buildResources(resources: string, codex = CODEX) {
+export async function buildResources(resources: string) {
   await mkdir(join(resources, "docs"), { recursive: true });
   await Promise.all([
     // pi hands its extensions its own copy of its SDK (a subagent's), so the extension leaves it out.
@@ -80,14 +77,6 @@ export async function buildResources(resources: string, codex = CODEX) {
     cp(join(ROOT, "prompts"), join(resources, "prompts"), { recursive: true }),
     cp(join(ROOT, "assets"), join(resources, "assets"), { recursive: true }),
   ]);
-  if (existsSync(join(ROOT, codex))) {
-    await cp(join(ROOT, codex), join(resources, codex));
-  } else if (codex === CODEX) {
-    throw new Error(`resources: no codex at ${codex}: run bun install`);
-  } else {
-    // Another system's build (`scripts/packaging/windows.ts`): this install may carry no codex for it.
-    console.log(`resources: no codex build at ${codex}, left out`);
-  }
   return resources;
 }
 

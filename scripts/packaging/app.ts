@@ -26,7 +26,7 @@ import { buildHelper, writeEntitlements } from "./helper";
 // Life.app, assembled: the menu-bar app (apps/mac/, Swift) as its executable, the helper (scripts/packaging/helper.ts) in
 // Contents/Helpers with its files in Contents/Resources/life, and what voice's launchd jobs run (`host/processes/voice.ts`): its
 // server, the Mac helper, restic and uv in Contents/Helpers, speaker recognition's files and the embedder's model in
-// Contents/Resources, llama.cpp's server shared with the describer, the pinned codex the helper's own, git and gog in
+// Contents/Resources, llama.cpp's server shared with the describer, git and gog in
 // Helpers/tools/bin and the messaging bridges in Helpers/bridges (`scripts/packaging/bundled-tools.ts`). Signed: with `LIFE_SIGN_IDENTITY` (an Apple-issued
 // certificate, Apple Development or Developer ID, by hash or name, from `.env`) under the hardened runtime, which
 // loads Sparkle only from the same team (so no self-signed one), else ad hoc. An ad hoc app is a new app to macOS at each build, so

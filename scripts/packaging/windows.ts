@@ -9,7 +9,7 @@ import {
   MIN_GIT_WINDOWS,
   RESTIC_WINDOWS,
 } from "@life/server/src/core/pinned";
-import { codexPath, resticBinaryPath } from "@life/server/src/core/platform";
+import { resticBinaryPath } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
 import {
   DEFAULT_VERSION,
@@ -163,8 +163,7 @@ async function build(version: string) {
 
   // The files it reads, its pinned tools and voice's server, all beside the exe (`core/paths.ts` puts `tools\bin` first
   // on the PATH its children inherit).
-  const codex = codexPath("win32", "x64");
-  await buildResources(join(APP, "resources"), codex);
+  await buildResources(join(APP, "resources"));
   const resticDest = resticBinaryPath(APP, "win32");
   const bin = dirname(resticDest);
   const tools = join(APP, "tools");

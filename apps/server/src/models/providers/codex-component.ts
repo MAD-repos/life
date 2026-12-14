@@ -3,10 +3,8 @@ import { join } from "node:path";
 import { z } from "zod";
 import { DAY, realTime } from "../../core/clock";
 import { isThere, readJson, writeJson } from "../../core/files";
-import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { oneAtATimeAcross } from "../../core/lock";
-import { LIFE_CODE_DIR } from "../../core/paths";
-import { CODEX, isMac, MACHINE_DIR, WINDOWS } from "../../core/platform";
+import { isMac, MACHINE_DIR, WINDOWS } from "../../core/platform";
 import { exec } from "../../core/proc";
 import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
 import { supportedCodexModels } from "./codex-catalog";
@@ -393,41 +391,6 @@ const chooseCodexModel = async (
     );
   });
 
-// Transition builds may still carry the previous CLI. Seed once for existing Life
-// sign-ins only. A missing resource never triggers a download on startup.
-const seedExistingCodex = async (): Promise<void> => {
-  const root = CODEX_COMPONENT_ROOT;
-  const source = join(LIFE_CODE_DIR, CODEX);
-  if (
-    !IS_COMPILED_HELPER ||
-    isThere(statePath(root)) ||
-    isThere(join(root, "removed.json")) ||
-    !isThere(source)
-  ) {
-    return;
-  }
-  if (
-    !(
-      isThere(join(MACHINE_DIR, "codex", "auth.json")) ||
-      isThere(join(MACHINE_DIR, "voice-quiet", "codex", "auth.json"))
-    )
-  ) {
-    return;
-  }
-  await locked(root, async () => {
-    if (isThere(statePath(root)) || isThere(join(root, "removed.json"))) {
-      return;
-    }
-    const options: InstallOptions = { download: () => Promise.resolve(source) };
-    await activate({
-      root,
-      options,
-      current: await resolveManagedCodex(root),
-      version: "0.162.1",
-    });
-  });
-};
-
 const checkVersion = async (
   binary: StagedCodexBinary,
   folder: string,
@@ -455,6 +418,5 @@ export {
   registerCodexCheck,
   removeManagedCodex,
   resolveManagedCodex,
-  seedExistingCodex,
   updateManagedCodex,
 };
