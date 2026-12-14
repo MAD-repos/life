@@ -96,7 +96,7 @@ const readEveryAgentServiceRead = (
   read("reactedThreadEntriesSince", () =>
     threads.reactedThreadEntriesSince(db, 0)
   );
-  read("lastTurnsOf", () => reads.lastTurnsOf(db, ["assignment"], LAST_TURNS));
+  read("lastTurnsOf", () => turns.lastTurnsOf(db, ["assignment"], LAST_TURNS));
   read("ownedRequestsOf", () => ownedRequestsOf(db, ["assignment"]));
   read(sentBackCardIdsOf.name, () =>
     sentBackCardIdsOf(db, ["assignment"], "requestForOwner.sent_back")
@@ -439,7 +439,7 @@ const readPairsOf = (db: Database): { now: unknown[]; old: unknown[] } => ({
       threads.handedWorkOfEntry(db, entry)
     ),
     ...SAMPLE_ASSIGNMENTS.map((s) =>
-      [...reads.lastTurnsOf(db, [s], LAST_TURNS).values()].flat()
+      [...turns.lastTurnsOf(db, [s], LAST_TURNS).values()].flat()
     ),
   ],
   old: [

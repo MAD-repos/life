@@ -57,6 +57,10 @@ A ledger handoff can precede the next intake. Bind it to the subject at the time
 
 Check each returned conversation entry against the same handoff permission as the selected entry. Check the receiving assignment’s event position as well as the ledger destination when reading forwarded work. Exercise actual returned words and a handoff displaced onto another assignment.
 
+## Amendment A9
+
+Supersedes the in-place re-point in A6 for requested work. A worker may serve several matters. Each matter keeps its own assignment, which owns its history, cards and notes. Select an existing assignment for that worker and matter or open a new one. Keep the old assignment open for replies, suspending its prior waits and unhanded instructions. Keep a running turn on its own assignment. Check delayed polling, answers after switching, draft history and resumed context.
+
 ## Outcome
 
 Implemented the requests-only switch, scoped event selection, new handoffs and runtime checks. The isolated startup replay retained open cards and assignments and attempted no provider calls through handovers and a second startup. Synthetic tests cover deliberate revisions, deadlines and overlapping waits. Delivery and live activation remain separate checks in the private thread. Install while paused, enable the setting with the chosen runtime, then check each handover. Pause on unexpected work or a provider mismatch. Remove the setting while paused before a downgrade.

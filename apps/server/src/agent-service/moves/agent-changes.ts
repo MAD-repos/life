@@ -38,6 +38,7 @@ import { AgentChange, hasFixedSubject } from "../../records/registered-agent";
 import { stopAndSettleOpenTurn } from "../agent-turns/recover-agent-turns";
 import {
   clearWatchOf,
+  focusMatter,
   openAssignment,
   register,
   tellAssignment,
@@ -224,8 +225,12 @@ const writeColumns = ({ db }: AgentService, id: string, c: AgentChange) =>
 
 /** His re-point of agent `id` onto `matter`: the assignment it works on is bound there, its quiet line (the old subject's `doing`) cleared; whether the agent is active. */
 function rePoint(agentService: AgentService, id: string, matter: string) {
-  const assignment = currentAssignmentOf(agentService.db, id)?.id ?? "";
-  writeSubject(agentService, id, assignment, matter);
+  const assignment = currentAssignmentOf(agentService.db, id, true)?.id ?? "";
+  if (requestedWorkSince() === undefined) {
+    writeSubject(agentService, id, assignment, matter);
+  } else {
+    focusMatter(agentService, id, matter);
+  }
   clearQuietLine(agentService.db, assignment);
   return agentOf(agentService.db, id)?.status === "active";
 }
@@ -386,8 +391,12 @@ function leftMatterOf(agentService: AgentService, change: unknown) {
   if (!(c.success && c.data.action === "re_point" && c.data.agent)) {
     return;
   }
-  const prev = currentAssignmentOf(agentService.db, c.data.agent)?.matter_id;
-  return prev && prev !== c.data.matter ? prev : undefined;
+  const prev = currentAssignmentOf(
+    agentService.db,
+    c.data.agent,
+    true
+  )?.matter_id;
+  return prev !== null && prev !== c.data.matter ? prev : undefined;
 }
 
 /** What the agent service does with one ask: why it is refused (spoken, stale, or the change refused), else the change applied. */

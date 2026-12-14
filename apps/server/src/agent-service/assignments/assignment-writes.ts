@@ -8,8 +8,11 @@ import {
   agentHomeOf,
   agentOf,
   assignmentOf,
+  currentAssignmentOf,
   filtersOf,
+  focusCursorOf,
   isFull,
+  openAssignmentsOf,
   openTurn,
   readCursor,
   resolveNotesPath,
@@ -101,21 +104,7 @@ export function writeSubject(
   if (prev?.matter_id && prev.matter_id !== matter) {
     releaseMatterWork(db, prev.matter_id, agent);
   }
-  const changed =
-    prev && prev.matter_id !== matter && requestedWorkSince() !== undefined;
-  if (changed) {
-    saveCursor(
-      db,
-      subjectCursorOf(assignment),
-      JSON.stringify(subjectBoundaryOf(db, newId("subject")))
-    );
-  }
-  repointAssignmentToMatter(
-    db,
-    assignment,
-    matter,
-    changed ? notesPathOf(`${assignment}/${matter}`) : undefined
-  );
+  repointAssignmentToMatter(db, assignment, matter);
   forgetShownSteps(db, assignment);
   const a = agentOf(db, agent);
   upsertMatterWork(db, {
@@ -159,6 +148,34 @@ export function openAssignment(
   })();
   return id;
 }
+
+/** Keep each matter's notes, cards, turns and instructions on their original
+ * assignment. The old work can still receive his explicit answer. */
+export const focusMatter = (
+  service: AgentService,
+  agent: string,
+  matter: string
+): void => {
+  const { db } = service;
+  const previous = currentAssignmentOf(db, agent, true);
+  if (
+    previous &&
+    previous.closed_at === null &&
+    previous.matter_id !== matter
+  ) {
+    saveCursor(
+      db,
+      subjectCursorOf(previous.id),
+      JSON.stringify(subjectBoundaryOf(db, newId("subject")))
+    );
+  }
+  const target = openAssignmentsOf(db, agent).find(
+    (s) => s.matter_id === matter
+  );
+  const id =
+    target?.id ?? openAssignment(service, agent, { matter, openedBy: "owner" });
+  saveCursor(db, focusCursorOf(agent), id);
+};
 
 /** Writes a new active registered agent runtime profile. Its id and folder. */
 export function insertAgent(

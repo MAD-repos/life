@@ -231,3 +231,24 @@ export function estimateOf(db: Database, kind: HandedKind) {
     ? HANDED_GUESS_MS[kind]
     : Math.round(took[Math.floor(took.length / 2)] as number);
 }
+
+/** Each of assignments `ids`' last `n` turns, newest first, in one windowed read (`turn_by_assignment`). */
+export const lastTurnsOf = (
+  db: Database,
+  ids: readonly string[],
+  n: number
+): Map<string, TurnRow[]> => {
+  const out = new Map<string, TurnRow[]>();
+  const rows =
+    ids.length === 0
+      ? []
+      : db
+          .query<TurnRow & { nth: number }, [string, number]>(
+            `select * from (select t.*, row_number() over (partition by t.assignment_id order by t.id desc) as nth from turn t where t.assignment_id in (select value from json_each(?1)) and ${AGENT_SERVICE_RUN}) where nth <= ?2 order by assignment_id, id desc`
+          )
+          .all(JSON.stringify([...new Set(ids)]), n);
+  for (const { nth: _, ...t } of rows) {
+    out.set(t.assignment_id, [...(out.get(t.assignment_id) ?? []), t]);
+  }
+  return out;
+};

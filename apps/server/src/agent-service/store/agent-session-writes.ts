@@ -89,14 +89,12 @@ export function addAssignment(
 export function repointAssignmentToMatter(
   db: Database,
   assignmentId: string,
-  matterId: string,
-  notesPath?: string
+  matterId: string
 ) {
-  runWrite(
-    db,
-    "update assignment set matter_id = ?, notes_path = coalesce(nullif(?, ''), notes_path) where id = ?",
-    [matterId, notesPath ?? "", assignmentId]
-  );
+  runWrite(db, "update assignment set matter_id = ? where id = ?", [
+    matterId,
+    assignmentId,
+  ]);
   runWrite(db, "delete from anchor where assignment_id = ?", [assignmentId]);
 }
 
@@ -243,7 +241,7 @@ export function resumeAgent(
     "update agent set status = 'active', stopped_at = null where id = ?",
     [agentId]
   );
-  const current = currentAssignmentOf(db, agentId);
+  const current = currentAssignmentOf(db, agentId, true);
   if (current) {
     markAssignmentDueNow(db, current.id, reason);
   }

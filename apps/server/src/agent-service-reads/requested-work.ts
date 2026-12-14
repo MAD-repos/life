@@ -212,7 +212,14 @@ export const requestedWakeOf = (
   return {
     allowClock: wait !== undefined || isFirst,
     events: events.filter((e) => {
-      if (boundary && e.rowid <= boundary.event) {
+      // Cards stay with their own immutable matter assignment. A reply already
+      // polled before a change of focus is just as deliberate as one polled later.
+      if (
+        boundary &&
+        e.rowid <= boundary.event &&
+        e.name !== OWNER_REQUEST_ANSWERED &&
+        e.name !== OWNER_REQUEST_REVISION_ASKED
+      ) {
         return false;
       }
       const at = ownerActionAt(e, s.matter_id, boundary?.ref);

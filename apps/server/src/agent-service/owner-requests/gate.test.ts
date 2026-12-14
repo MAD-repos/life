@@ -36,6 +36,9 @@ import {
   SENT_BACK,
 } from "./gate";
 
+const turnReads: typeof import("../../agent-service-reads/agent-service-turn-reads") =
+  await import("../../agent-service-reads/agent-service-turn-reads");
+
 const now = new Date("2026-11-25T12:00:00.000Z");
 const at = (hours: number) => iso(now.getTime() + hours * HOUR);
 const fine: GateReadings = {
@@ -663,7 +666,7 @@ test("thread-card-above-ask: a follow-up card is delivered at the moment its lin
       requestAssignments,
       "requestAssignmentsOf"
     ).mockReturnValue(new Map([[card.id, "asg_x"]]));
-    const turns = spyOn(agentServiceRead, "lastTurnsOf").mockReturnValue(
+    const turns = spyOn(turnReads, "lastTurnsOf").mockReturnValue(
       new Map([
         [
           "asg_x",

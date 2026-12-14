@@ -1,11 +1,16 @@
 import { describe, expect, it, onTestFinished } from "bun:test";
 import {
   agentChangeOf,
+  assignmentOf,
   openAssignments,
   openTurn,
   selectQueuedEvents,
 } from "../../agent-service-reads/agent-service-read";
-import { listeningAssignments } from "../../agent-service-reads/requested-work";
+import {
+  listeningAssignments,
+  requestedWakeOf,
+} from "../../agent-service-reads/requested-work";
+import { toldOnMatterOf } from "../../agent-service-reads/thread-reads";
 import { HOUR, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import {
@@ -17,6 +22,9 @@ import {
 import { requested } from "../../host/acts/change-todo-item";
 import { ask, asksFor } from "../../host/owner-requests/asks";
 import { recordMatterControl } from "../../memory/matters/matter-controls";
+import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
+import { askRevision } from "../../memory/owner-requests/owner-request-revision";
+import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { LEDGER } from "../../memory/store/memory-paths";
 import type { AgentChange } from "../../records/registered-agent";
 import {
@@ -36,9 +44,11 @@ import {
 import { openEntry } from "../main-session/thread-entries";
 import { applyAgentChanges } from "../moves/agent-changes";
 import { advanceReassignmentsAndRuntimeSwitches } from "../moves/agent-moves";
+import { pollAnswers } from "../owner-requests/answer-poll";
 import {
   closeOpenAssignment,
   openAgentServiceStore,
+  recordRequestAssignment,
   saveCursor,
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
@@ -198,6 +208,156 @@ const finishAndPoll = async (t: Fixture, agent: string): Promise<void> => {
   await pollMessages(t.agentService, readPeopleOnce());
 };
 
+const secondMatter = { id: "matter_00000000a079", steps: ["obs_00000000a079"] };
+const moveToSecond = async (t: Fixture, agent: string): Promise<void> =>
+  point(t, agent, secondMatter.id, "obs_00000000a079");
+
+const pendingCard = async (agent: string): Promise<string> => {
+  const draft = {
+    channel: "whatsapp",
+    styleDigest: "none",
+    text: "See you at seven",
+    to: "Climbing group",
+  };
+  const { id } = await submitOwnerRequest(
+    AGENT_SERVICE_ID,
+    {
+      agent,
+      ask: "Choose a time",
+      context: "Confirm today's climb.",
+      deadline: ahead(HOUR),
+      draft,
+      options: [
+        { id: "send", label: "Send it", outgoing: true },
+        { id: "skip", label: "Skip" },
+      ],
+      question: "Send this?",
+      recommended: "send",
+      title: "Reply to the group",
+    },
+    undefined,
+    () =>
+      Promise.resolve({
+        channel: "whatsapp",
+        chat: `${agent}@g.us`,
+        text: draft.text,
+        to: draft.to,
+      })
+  );
+  return id;
+};
+
+const prepareCard = async (): Promise<{
+  t: Awaited<ReturnType<typeof holding>>;
+  card: string;
+}> => {
+  const t = await holding();
+  const card = await pendingCard(t.old);
+  recordRequestAssignment(t.agentService.db, card, t.assignment);
+  pollAnswers(t.agentService);
+  enable();
+  return { t, card };
+};
+
+const answerBeforeSwitch = async (
+  t: Fixture,
+  card: string,
+  when: string
+): Promise<void> => {
+  if (when === "delayed" || when === "queued") {
+    await answerSubmittedRequest(card, ["skip"]);
+  }
+  if (when === "queued") {
+    advance(MIN);
+    pollAnswers(t.agentService);
+  }
+};
+
+const cardAfterSwitch = async (
+  when: string
+): Promise<{ t: Awaited<ReturnType<typeof holding>>; card: string }> => {
+  const { t, card } = await prepareCard();
+  await answerBeforeSwitch(t, card, when);
+  await moveToSecond(t, t.old);
+  if (when === "revision") {
+    askRevision(card, "Change the meeting time");
+  } else if (when === "after") {
+    await answerSubmittedRequest(card, ["skip"]);
+  }
+  advance(MIN);
+  pollAnswers(t.agentService);
+  return { t, card };
+};
+
+const redraft = (t: Fixture, agent: string, words: string): void => {
+  const entry = openEntry(t.agentService.db, { words });
+  tellAssignment(t.agentService, on(t.agentService, agent).id, words, {
+    entry,
+    kind: "redraft",
+    ref: `draft-${agent}-${entry}`,
+  });
+};
+
+const resumedDraft = async (): Promise<Awaited<ReturnType<typeof holding>>> => {
+  const t = await holding();
+  enable();
+  redraft(t, t.old, "Replace the boiler");
+  await moveToSecond(t, t.old);
+  redraft(t, t.old, "Order the tiles");
+  await restart(t);
+  await finishTurn(t, t.old);
+  advance(HOUR);
+  await restart(t);
+  return t;
+};
+
+describe("requested-work-restart matter ownership", () => {
+  it.each(["queued", "delayed", "after", "revision"])(
+    "keeps a %s card response on its original matter",
+    async (when) => {
+      const { t, card } = await cardAfterSwitch(when);
+      const { db } = t.agentService;
+      const old = assignmentOf(db, t.assignment);
+      const current = on(t.agentService, t.old);
+      expect(current.matter_id).toBe(secondMatter.id);
+      expect(old?.matter_id).toBe(MATTER.id);
+      expect(
+        old &&
+          requestedWakeOf(db, old)
+            .events.map((e) => e.payload)
+            .join("")
+      ).toContain(card);
+      expect(
+        requestedWakeOf(db, current)
+          .events.map((e) => e.payload)
+          .join("")
+      ).not.toContain(card);
+      await restart(t);
+      expect(openTurn(t.agentService.db, t.old)?.assignment_id).toBe(
+        t.assignment
+      );
+    }
+  );
+  it("binds redraft instructions in both matter conversation and resumed context", async () => {
+    await withBook(
+      [toDo("obs_00000000a079", "Order supplies")],
+      secondMatter,
+      async () => {
+        const t = await resumedDraft();
+        const { db } = t.agentService;
+        expect(toldOnMatterOf(db, MATTER.id).map((x) => x.words)).toStrictEqual(
+          ["Replace the boiler"]
+        );
+        expect(
+          toldOnMatterOf(db, secondMatter.id).map((x) => x.words)
+        ).toStrictEqual(["Order the tiles"]);
+        expect(t.fake.said.at(-1)?.message).toContain("Order the tiles");
+        expect(t.fake.said.at(-1)?.message).not.toContain("Replace the boiler");
+      }
+    );
+  });
+});
+
 const handoff = (
   t: Fixture,
   agent: string,
@@ -338,13 +498,13 @@ describe("requested-work-restart handed words", () => {
 });
 
 describe("requested-work-restart re-point", () => {
-  it("re-point ends the registration brief on the same assignment", async () => {
+  it("re-point keeps the registration brief with its original assignment", async () => {
     const { t, agent } = await registeredAfterActivation();
     const original = on(t.agentService, agent);
     expect(t.fake.said[0]?.rules).toContain("Test brief");
     await point(t, agent);
     await restart(t);
-    expect(on(t.agentService, agent).id).toBe(original.id);
+    expect(on(t.agentService, agent).id).not.toBe(original.id);
     expect(t.fake.said[1]?.rules).not.toContain("Test brief");
     expect(t.fake.said[1]?.message).toContain("re_point");
     expect(on(t.agentService, agent).notes_path).not.toBe(original.notes_path);

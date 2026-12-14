@@ -18,6 +18,7 @@ paths:
 With `agentService.requestedWorkSince`, use original action times for asks and answers. A poll, inferred completion or
 runtime switch proves no request. Apply the same boundary to matching, claiming and steering. Only an explicit wait
 on requested work admits later matches and deadlines. Keep suspended assignments and their cards intact.
+Re-point selects a distinct assignment for each matter. Its history and replies stay with that assignment.
 Give unrelated handoffs separate assignments. Resume only the same assignment and matter from this period.
 Keep automatic work and idle compaction off. Never fall back to another runtime.
 
