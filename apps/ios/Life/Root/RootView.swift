@@ -478,7 +478,7 @@ struct RootView: View {
     ) {
         dismissKeyboard()
         let destination: OutsideThread
-        switch LifeRefPage(ref, kind: kind, hasHeldAsk: life.cards.ask(ref) != nil) {
+        switch LifeRefPage.forLink(ref, kind: kind, hasHeldAsk: life.cards.ask(ref) != nil) {
         case .matter:
             destination = .matter(
                 MatterPresentation(
