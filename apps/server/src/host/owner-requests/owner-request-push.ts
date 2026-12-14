@@ -40,6 +40,10 @@ import {
   readChatMarks,
   readOnceEach,
 } from "../messaging/chat-marks";
+import {
+  readSuggestionChat,
+  suggestionNeedOf,
+} from "../messaging/quick-suggestions";
 import { readInboxRequestsForOwner } from "./inbox";
 
 // A push for each agent's card the gate delivers, once, the only push of cards (the v4 plan, bundle E; Life's own checks
@@ -243,20 +247,43 @@ export async function cardNotifyNow(now: Date) {
   };
 }
 
+const canPushReply = async (ref: string): Promise<boolean> => {
+  const draft = readSubmittedRequestById(ref)?.draft;
+  if (!(draft?.channel && draft.chat)) {
+    return false;
+  }
+  const now = clock();
+  const found = await readSuggestionChat(
+    chatRefOf(draft.channel, draft.chat),
+    now
+  ).catch((error: unknown) => {
+    log("run.error", { ...errorOf(error), step: "watch.requests_for_owner" });
+  });
+  const current = readSubmittedRequestById(ref);
+  return (
+    found !== undefined &&
+    suggestionNeedOf(found.chat, [], found.key, now) === undefined &&
+    current?.state === "open" &&
+    deliveryOf(current).state === "delivered" &&
+    isReplyCurrent(current)
+  );
+};
+
 /**
  * One at a time, in his inbox's order: the phone shows them as they come. Each one the voice server took is a
  * `requestForOwner.push_accepted` line (the voice server may still skip Apple), by its push id; Apple's answer is its `apns.sent` event there.
  */
+const didNotifyIfCurrent = async (
+  p: CardPush,
+  ref: string | undefined
+): Promise<boolean> =>
+  (ref === undefined || (await canPushReply(ref))) && (await notifyPhone(p));
+
 async function pushInOrder(pushes: CardPush[], replies: Map<string, string>) {
   for (const p of pushes) {
     const ref = replies.get(p.pushId);
-    const current =
-      ref === undefined ? undefined : readSubmittedRequestById(ref);
-    const allowed =
-      ref === undefined ||
-      (current?.state === "open" && isReplyCurrent(current));
     // biome-ignore lint/performance/noAwaitInLoops: in his inbox's order
-    if (allowed && (await notifyPhone(p))) {
+    if (await didNotifyIfCurrent(p, ref)) {
       log("requestForOwner.push_accepted", {
         loudness: p.level,
         pushId: p.pushId,

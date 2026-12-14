@@ -16,9 +16,16 @@ import {
 } from "../../events/events";
 import { chatReadDepsNow } from "../../host/messaging/chat-fold";
 import { changeLocalChatState } from "../../host/messaging/chat-marks";
+import {
+  pushNewRequestsForOwner,
+  SEEN,
+} from "../../host/owner-requests/owner-request-push";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
-import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
+import {
+  deliveryOf,
+  recordDelivered,
+} from "../../memory/owner-requests/owner-request-delivery";
 import { askedOrPreviewOf } from "../../memory/owner-requests/owner-request-preview";
 import { askRevision } from "../../memory/owner-requests/owner-request-revision";
 import {
@@ -30,6 +37,7 @@ import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-
 import { fakeMessaging } from "../../test-data/messaging-fake";
 import { readAgentTurnContext } from "../assignments/agent-packet";
 import { replyOfTurn } from "../owner-requests/chat-replies";
+import { checkPendingOwnerRequests } from "../owner-requests/gate";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import { queue } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
@@ -628,4 +636,117 @@ describe("agent-reply-routing: use only the selected runtime", () => {
     expect(s.fake.said.at(-1)?.message).toContain(key);
     expect(await origin(s)).toMatchObject({ trigger: `msg:whatsapp|${key}` });
   });
+});
+
+const waitingProposal = async (s: Fixture): Promise<string> => {
+  await rm(OWNER_REQUESTS, { force: true });
+  const id = "dec_987654321012";
+  const prior = proposal(
+    id,
+    `msg:whatsapp|${s.incoming()}`,
+    clock().toISOString(),
+    []
+  );
+  onTestFinished(() => rm(OWNER_REQUESTS, { force: true }));
+  appendJsonl(OWNER_REQUESTS, SubmittedRequestDetails, [
+    { ...prior, ask: "Reply", agent: s.id },
+  ]);
+  const moment = spyOn(
+    await import("../../host/owner-requests/owner-state"),
+    "ownerMomentNow"
+  ).mockResolvedValue({ line: "Available" });
+  onTestFinished(() => moment.mockRestore());
+  const valid = spyOn(
+    await import("../../memory/owner-requests/proactive-reply"),
+    "isReplyVisible"
+  ).mockReturnValue(true);
+  onTestFinished(() => valid.mockRestore());
+  return id;
+};
+
+const archivePending = (id: string, isHeld: boolean): void => {
+  if (isHeld) {
+    recordDelivered(id, { verdict: "hold", until: ahead(MIN) });
+  }
+  archiveChat();
+  advance(SETTLED);
+};
+
+describe("agent-reply-routing: delivery needs a current chat", () => {
+  it.each([false, true])(
+    "archive prevents first presentation even after timeout (held %s)",
+    async (held) => {
+      const s = await start();
+      const id = await waitingProposal(s);
+      archivePending(id, held);
+      using gate = spyOn(
+        await import("../../memory/runs/run"),
+        "begin"
+      ).mockRejectedValue(new Error("offline"));
+      const current = readSubmittedRequestById(id);
+      expect(current && deliveryOf(current).state).toBe("pending");
+      await checkPendingOwnerRequests(s.agentService);
+      expect(gate).not.toHaveBeenCalledWith("agent-service-gate", "instant", {
+        requestForOwner: id,
+      });
+      expect(readSubmittedRequestById(id)?.state).toBe("sent_back");
+    }
+  );
+  it("delivers a still eligible reply when a long hold ends", async () => {
+    const s = await start();
+    const id = await waitingProposal(s);
+    recordDelivered(id, { verdict: "hold", until: ahead(HOUR) });
+    advance(HOUR + MIN);
+    await checkPendingOwnerRequests(s.agentService);
+    expect(readSubmittedRequestById(id)?.delivered?.verdict).toBe("deliver");
+  });
+  it("checks archive again when the gate call fails", async () => {
+    const s = await start();
+    const id = await waitingProposal(s);
+    using gate = spyOn(
+      await import("../../memory/runs/run"),
+      "begin"
+    ).mockImplementation(() => {
+      archiveChat();
+      return Promise.reject(new Error("offline"));
+    });
+    await checkPendingOwnerRequests(s.agentService);
+    expect(gate).toHaveBeenCalledWith("agent-service-gate", "instant", {
+      requestForOwner: id,
+    });
+    expect(readSubmittedRequestById(id)?.state).toBe("sent_back");
+  });
+});
+
+const deliveredForPush = async (s: Fixture): Promise<string> => {
+  const current = spyOn(
+    await import("../../memory/owner-requests/proactive-reply"),
+    "isReplyCurrent"
+  ).mockReturnValue(true);
+  onTestFinished(() => current.mockRestore());
+  onTestFinished(() => rm(SEEN, { force: true }));
+  await pushNewRequestsForOwner();
+  const id = await waitingProposal(s);
+  recordDelivered(id, { verdict: "deliver" });
+  return id;
+};
+
+describe("agent-reply-routing: push rechecks the chat", () => {
+  it.each([true, false])(
+    "keeps delivered requests and only pushes unarchived ones (archived %s)",
+    async (archived) => {
+      const s = await start();
+      using push = spyOn(
+        await import("../../sources/voice-server/voice-server-push"),
+        "notifyPhone"
+      ).mockResolvedValue(true);
+      const id = await deliveredForPush(s);
+      if (archived) {
+        archiveChat();
+      }
+      await pushNewRequestsForOwner();
+      expect(readSubmittedRequestById(id)?.state).toBe("open");
+      expect(push).toHaveBeenCalledTimes(archived ? 0 : 1);
+    }
+  );
 });

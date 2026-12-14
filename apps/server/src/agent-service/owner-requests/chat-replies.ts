@@ -67,13 +67,20 @@ const isStandalone = (
     people,
     revises,
     person,
-  }: { now: Date; people: People; revises?: string; person?: string | null }
+    isDelivery,
+  }: {
+    isDelivery?: boolean;
+    now: Date;
+    people: People;
+    revises?: string;
+    person?: string | null;
+  }
 ): boolean => {
   const [last] = chat.messages;
   if (
     last === undefined ||
     messageRefOf(chat.source, last.id) !== trigger ||
-    !isFreshReplyOf(last.at, now) ||
+    (isDelivery !== true && !isFreshReplyOf(last.at, now)) ||
     last.deleted !== null ||
     last.kind === "call" ||
     last.kind === "system" ||
@@ -157,19 +164,12 @@ const returnsOf = (
       };
     });
 
-const canReassess = async (
+const canPresentReply = async (
   db: Store,
   card: SubmittedRequestForOwner
 ): Promise<boolean> => {
   const destination = card.draft && destinationOf(card.draft);
-  if (
-    !(
-      card.state === "sent_back" &&
-      destination &&
-      card.proactiveReply &&
-      canStartAgentReply()
-    )
-  ) {
+  if (!(destination && card.proactiveReply && canStartAgentReply())) {
     return false;
   }
   const now = clock();
@@ -182,9 +182,16 @@ const canReassess = async (
       now,
       people,
       revises: card.id,
+      isDelivery: card.state === "open",
     })
   );
 };
+
+const canReassess = async (
+  db: Store,
+  card: SubmittedRequestForOwner
+): Promise<boolean> =>
+  card.state === "sent_back" && (await canPresentReply(db, card));
 
 const originOf = async (
   db: Store,
@@ -415,6 +422,7 @@ export const replyOfTurn = async (
 
 export {
   CHAT_UNANSWERED,
+  canPresentReply,
   canReassess,
   canReceiveAgentReplies,
   canStartAgentReply,

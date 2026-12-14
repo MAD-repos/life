@@ -41,28 +41,33 @@ const isVisibleWhileHeld = (
 };
 
 const holdDeliveryOf = (
-  d: Pick<SubmittedRequestForOwner, "delivered">,
+  d: Pick<SubmittedRequestForOwner, "delivered" | "proactiveReply">,
   until: string | undefined,
   now: Date
 ):
   | { silent?: true; state: "delivered" }
   | { state: "held"; until: string; visibleInInbox?: true }
   | { state: "pending"; visibleInInbox?: true } => {
-  const visible = isVisibleWhileHeld(d)
-    ? ({ visibleInInbox: true } as const)
-    : {};
+  const visible =
+    !d.proactiveReply && isVisibleWhileHeld(d)
+      ? ({ visibleInInbox: true } as const)
+      : {};
   const hasUntil = until !== undefined && until.length > 0;
   if (hasUntil && Date.parse(until) > now.getTime()) {
     return { state: "held", until, ...visible };
   }
-  return hasUntil && now.getTime() - Date.parse(until) < PENDING_FOR
+  return d.proactiveReply ||
+    (hasUntil && now.getTime() - Date.parse(until) < PENDING_FOR)
     ? { state: "pending", ...visible }
     : { silent: true, state: "delivered" };
 };
 
 /** Clock boundaries that can change this card's delivery without another ledger line. */
 export function deliveryTransitionsOf(
-  d: Pick<SubmittedRequestForOwner, "agent" | "ask" | "at" | "delivered">
+  d: Pick<
+    SubmittedRequestForOwner,
+    "agent" | "ask" | "at" | "delivered" | "proactiveReply"
+  >
 ) {
   if (!d.delivered) {
     return d.agent && d.ask ? [Date.parse(d.at) + PENDING_FOR] : [];
@@ -76,7 +81,10 @@ export function deliveryTransitionsOf(
 }
 
 export function deliveryOf(
-  d: Pick<SubmittedRequestForOwner, "agent" | "ask" | "at" | "delivered">,
+  d: Pick<
+    SubmittedRequestForOwner,
+    "agent" | "ask" | "at" | "delivered" | "proactiveReply"
+  >,
   now = clock()
 ):
   | { silent?: true; state: "delivered" }
@@ -90,7 +98,8 @@ export function deliveryOf(
     if (!(d.agent && d.ask)) {
       return { state: "delivered" };
     }
-    return now.getTime() - Date.parse(d.at) < PENDING_FOR
+    // Optional replies need an actual gate decision, including after a restart.
+    return d.proactiveReply || now.getTime() - Date.parse(d.at) < PENDING_FOR
       ? { state: "pending" }
       : { silent: true, state: "delivered" };
   }
@@ -138,7 +147,10 @@ export const isVisibleToOwner = (
  * null while it is not visible.
  */
 export function deliveredAtOf(
-  d: Pick<SubmittedRequestForOwner, "agent" | "ask" | "at" | "delivered">,
+  d: Pick<
+    SubmittedRequestForOwner,
+    "agent" | "ask" | "at" | "delivered" | "proactiveReply"
+  >,
   now = clock()
 ) {
   const state = deliveryOf(d, now);

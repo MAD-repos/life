@@ -45,7 +45,7 @@ import { dayNow, dayStart, zoneNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
 import type { AgentService } from "../store/agent-service-writes";
 import { queue, saveCursor } from "../store/agent-service-writes";
-import { canStartAgentReply } from "./chat-replies";
+import { canPresentReply, canStartAgentReply } from "./chat-replies";
 import type { TickCards } from "./owner-request-asks";
 import { tickCardsOf } from "./owner-request-asks";
 
@@ -558,6 +558,7 @@ export async function checkPendingOwnerRequests(
   await Promise.all(
     pending.map((d) =>
       gateCard(
+        agentService.db,
         d,
         owners.get(d.id) ?? null,
         followUps.has(d.id),
@@ -565,14 +566,14 @@ export async function checkPendingOwnerRequests(
         waiting,
         moment,
         now
-      ).catch((error: unknown) => {
+      ).catch(async (error: unknown) => {
         // One card that fails never holds the others, nor itself: it goes through, with no push.
         log("agent-service.gate", {
           ...errorOf(error),
           ok: false,
           requestForOwner: d.id,
         });
-        if (didStopReply(d)) {
+        if (d.proactiveReply && (await didStopReply(agentService.db, d))) {
           return;
         }
         recordDelivered(d.id, {
@@ -626,17 +627,21 @@ const didSendBackInvalidPaymentCard = (
 };
 
 /** A turn may have taken several seconds. Never publish a stale proposal or gate its replacement by mistake. */
-const didStopReply = (d: SubmittedRequestForOwner): boolean => {
-  if (!d.proactiveReply) {
+const didStopReply = async (
+  db: AgentService["db"],
+  d: SubmittedRequestForOwner
+): Promise<boolean> => {
+  const allowed = await canPresentReply(db, d).catch((error: unknown) => {
+    log("run.error", { ...errorOf(error), step: "agent-service.chat-reply" });
     return false;
-  }
+  });
   const current = readSubmittedRequestsByIds([d.id]).find(
     (card) => card.id === d.id
   );
   if (current?.state !== "open" || deliveryOf(current).state !== "pending") {
     return true;
   }
-  if (isReplyVisible(current)) {
+  if (allowed && isReplyVisible(current)) {
     return false;
   }
   returnForReassessment(current);
@@ -686,6 +691,7 @@ const returnForReassessment = (d: SubmittedRequestForOwner): void => {
 
 /** The gate on one pending card `d`: its verdict, one `delivered` line, and a send-back's wake. */
 async function gateCard(
+  db: AgentService["db"],
   d: SubmittedRequestForOwner,
   assignment: string | null,
   isFollowUp: boolean,
@@ -694,7 +700,10 @@ async function gateCard(
   moment: Awaited<ReturnType<typeof ownerMomentNow>>,
   now: Date
 ) {
-  if (didStopReply(d) || didSendBackInvalidPaymentCard(d)) {
+  if (
+    (d.proactiveReply && (await didStopReply(db, d))) ||
+    didSendBackInvalidPaymentCard(d)
+  ) {
     return;
   }
   if (isFollowUp && !d.proactiveReply) {
@@ -730,7 +739,7 @@ async function gateCard(
     wasSentBack,
     ...(isReadAgain ? {} : effectsOf(instructions, now)),
   });
-  if (didStopReply(d)) {
+  if (d.proactiveReply && (await didStopReply(db, d))) {
     return;
   }
   const { verdict: _, ...line } = v;
