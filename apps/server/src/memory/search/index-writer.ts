@@ -364,6 +364,37 @@ function projectEpisodes(
   indexEpisodes(db, standing, refOf ? epRows : { ...epRows, people: [] });
 }
 
+const syncSearchedEpisodesInDb = (
+  db: Database,
+  corrections: Correction[]
+): void => {
+  if (
+    db.query<[number], []>("pragma user_version").values()[0]?.[0] !==
+    MEMORY_STORE_VERSION
+  ) {
+    return;
+  }
+  db.transaction(() => {
+    syncEpisodesInDb(db);
+    syncCorrectionRefsInDb(db);
+    syncAnsweredChecksInDb(db);
+    const refs = idsOf(
+      db,
+      "select id from index_dirty where kind in ('episode', 'ref')"
+    );
+    if (refs.length === 0) {
+      return;
+    }
+    const json = JSON.stringify([...new Set(refs)]);
+    const episodes = idsOf(
+      db,
+      "select distinct id from episode_lines where id in (select value from json_each(?1)) union select episode from episode_units where unit in (select value from json_each(?1))",
+      json
+    );
+    projectEpisodes(db, episodes, corrections);
+  }).immediate();
+};
+
 /**
  * Before an unranged episode search (finding 10): brings `searched_texts` and `episode_days` up to the episode files and
  * his corrections and answers, and nothing else: no `reindex()` (search holds no memory lock; a rebuild, an add-on
@@ -378,39 +409,16 @@ export function syncSearchedEpisodes(
   if (!existsSync(path)) {
     return;
   }
-  const db = openWritable(path, busyMs);
+  let db: Database | undefined;
   try {
-    if (
-      db.query<{ user_version: number }, []>("pragma user_version").get()
-        ?.user_version !== MEMORY_STORE_VERSION
-    ) {
-      return;
-    }
-    db.transaction(() => {
-      syncEpisodesInDb(db);
-      syncCorrectionRefsInDb(db);
-      syncAnsweredChecksInDb(db);
-      const refs = idsOf(
-        db,
-        "select id from index_dirty where kind in ('episode', 'ref')"
-      );
-      if (refs.length === 0) {
-        return;
-      }
-      const json = JSON.stringify([...new Set(refs)]);
-      const episodes = idsOf(
-        db,
-        "select distinct id from episode_lines where id in (select value from json_each(?1)) union select episode from episode_units where unit in (select value from json_each(?1))",
-        json
-      );
-      projectEpisodes(db, episodes, corrections);
-    }).immediate();
-  } catch (e) {
-    if (!isBusy(e)) {
-      throw e;
+    db = openWritable(path, busyMs);
+    syncSearchedEpisodesInDb(db, corrections);
+  } catch (error) {
+    if (!isBusy(error)) {
+      throw error;
     }
   } finally {
-    db.close();
+    db?.close();
   }
 }
 

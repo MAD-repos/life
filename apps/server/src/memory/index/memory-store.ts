@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import type { z } from "zod";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { openReadOnly } from "../../core/sqlite";
 import { Correction } from "../../records/correction";
 import { Episode } from "../../records/episode";
 import { Extracted } from "../../records/extracted";
@@ -25,6 +26,7 @@ import {
   IN,
   idsOf,
   isBusy,
+  isRebuildable,
   openProjection,
   readProjectionStamp,
   syncFile,
@@ -200,8 +202,21 @@ create table ending_checks (ref text primary key);
 create table person_digests (person text primary key, digest text not null, names text not null);
 create table frozen_only (observation text primary key);`;
 
+const DEFAULT_BUSY_MS = 10_000;
+const CANT_OPEN = /SQLITE_CANTOPEN|unable to open/iu;
+
+const isMissingOrRebuildable = (error: unknown): boolean => {
+  if (isRebuildable(error)) {
+    return true;
+  }
+  const code =
+    error instanceof Object ? String(Reflect.get(error, "code") ?? "") : "";
+  const message = error instanceof Error ? error.message : "";
+  return CANT_OPEN.test(code) || CANT_OPEN.test(message);
+};
+
 /** Opens `index.sqlite` (`openProjection`): a store made again drops the retired `unit-quotes.sqlite` beside it. */
-export function openMemoryStore(path = INDEX_PATH, busyMs = 10_000) {
+export function openMemoryStore(path = INDEX_PATH, busyMs = DEFAULT_BUSY_MS) {
   const opened = openProjection(path, {
     busyMs,
     schema: MEMORY_STORE_SCHEMA,
@@ -212,8 +227,13 @@ export function openMemoryStore(path = INDEX_PATH, busyMs = 10_000) {
       rmSync(join(OUT_DIR, `unit-quotes.sqlite${suffix}`), { force: true });
     }
   }
-  if (opened.rebuilt || !readProjectionStamp(opened.db, "db_id")) {
-    writeProjectionStamp(opened.db, "db_id", crypto.randomUUID());
+  try {
+    if (opened.rebuilt || !readProjectionStamp(opened.db, "db_id")) {
+      writeProjectionStamp(opened.db, "db_id", crypto.randomUUID());
+    }
+  } catch (error) {
+    opened.db.close();
+    throw error;
   }
   return opened;
 }
@@ -221,7 +241,7 @@ export function openMemoryStore(path = INDEX_PATH, busyMs = 10_000) {
 export function withMemoryStore<T>(
   run: (db: Database) => T,
   path = INDEX_PATH,
-  busyMs = 10_000
+  busyMs = DEFAULT_BUSY_MS
 ): T {
   const { db } = openMemoryStore(path, busyMs);
   try {
@@ -232,15 +252,91 @@ export function withMemoryStore<T>(
 }
 
 /** A connector read's catch-up: `sync`, or, while another connection holds the write lock past the wait, nothing (the reader reads the last synced rows: one locked write behind at most). */
-export function syncUnlessBusy(sync: () => unknown) {
+const syncUnlessBusy = (sync: () => unknown): void => {
   try {
     sync();
-  } catch (e) {
-    if (!isBusy(e)) {
-      throw e;
+  } catch (error) {
+    if (!isBusy(error)) {
+      throw error;
     }
   }
-}
+};
+
+const hasCurrentMemorySchema = (db: Database): boolean =>
+  db.query<[number], []>("pragma user_version").values()[0]?.[0] ===
+  MEMORY_STORE_VERSION;
+
+/** Opens `path` read-only (5 s busy wait, no WAL-mode write) when it already exists at `MEMORY_STORE_VERSION`. */
+const openReadOnlyMemoryStore = (path: string): Database | undefined => {
+  let db: Database | undefined;
+  try {
+    db = openReadOnly(path);
+    if (hasCurrentMemorySchema(db)) {
+      return db;
+    }
+    db.close();
+  } catch (error) {
+    db?.close();
+    if (!isMissingOrRebuildable(error)) {
+      throw error;
+    }
+  }
+  return undefined;
+};
+
+const runWithClose = <T>(db: Database, read: (db: Database) => T): T => {
+  try {
+    return read(db);
+  } finally {
+    db.close();
+  }
+};
+
+const openWritableOrFallback = (
+  path: string,
+  busyMs: number
+): { db: Database; writable: boolean } => {
+  try {
+    const { db } = openMemoryStore(path, busyMs);
+    return { db, writable: true };
+  } catch (error) {
+    const fallback = isBusy(error) ? openReadOnlyMemoryStore(path) : undefined;
+    if (fallback) {
+      return { db: fallback, writable: false };
+    }
+    throw error;
+  }
+};
+
+/**
+ * Reads `index.sqlite` without failing on a busy writer: with `busyMs === 0`, reads the last committed snapshot
+ * read-only when the store already exists at `MEMORY_STORE_VERSION` (never running `pragma journal_mode = wal` with a
+ * zero timeout); with `busyMs > 0`, runs `sync` first when given (skipping it on SQLite busy) and falls back to
+ * read-only if opening writable itself hits SQLite busy.
+ */
+export const withMemoryStoreRead = <T>(
+  read: (db: Database) => T,
+  {
+    busyMs = DEFAULT_BUSY_MS,
+    path = INDEX_PATH,
+    sync,
+  }: {
+    busyMs?: number;
+    path?: string;
+    sync?: (db: Database) => unknown;
+  } = {}
+): T => {
+  const direct = busyMs === 0 ? openReadOnlyMemoryStore(path) : undefined;
+  const { db, writable } = direct
+    ? { db: direct, writable: false }
+    : openWritableOrFallback(path, busyMs > 0 ? busyMs : DEFAULT_BUSY_MS);
+  return runWithClose(db, (handle) => {
+    if (writable && sync) {
+      syncUnlessBusy(() => sync(handle));
+    }
+    return read(handle);
+  });
+};
 
 /**
  * `syncFile` of one log into `index.sqlite`: a reset drops its rows (`onReset`) and bumps `epochKey`, so in-process folds

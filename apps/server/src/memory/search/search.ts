@@ -61,6 +61,7 @@ const cut = (lines: string[], newest = false) =>
 
 const VOICE_LIMIT = 20;
 const VOICE_MAX = 300;
+const EPISODE_SYNC_BUSY_MS = 2000;
 
 const WORD = /[\p{L}\p{N}]+/gu;
 
@@ -328,7 +329,9 @@ export async function search(
     o.from || o.to
       ? readEpisodesOverlapping(
           { from: o.from ?? "0000-01-01", to: o.to ?? "9999-12-31" },
-          corrections
+          corrections,
+          INDEX,
+          EPISODE_SYNC_BUSY_MS
         ).filter(inDays(o))
       : null;
   if (!rangedEpisodes) {
