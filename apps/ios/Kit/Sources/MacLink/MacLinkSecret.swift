@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Synchronization
 
@@ -9,6 +10,7 @@ public enum MacLinkSecret {
     internal static let account: String = "mac-link-secret"
 
     private static let secretByteCount: Int = 32
+    private static let lockFileMode: mode_t = 0o600
 
     /// The secret once read or made: a read that found none is tried again, as the Keychain is locked before the first
     /// unlock.
@@ -22,28 +24,72 @@ public enum MacLinkSecret {
             let kept: Data? = read(
                 readRaw: { Keychain.app.read($0) },
                 add: { Keychain.app.add($0, account: $1) },
-                save: { Keychain.app.save($0, account: $1) }
+                save: { Keychain.app.save($0, account: $1) },
+                acquireRecoveryLock: acquireCrossProcessRecoveryLock
             )
             cached = kept
             return kept
         }
     }
 
-    /// Storage seam for unit tests: recovers atomically via `save` when unlocked Keychain holds a corrupted
+    /// Storage seam for unit tests: recovers atomically via `save` inside a cross-process lock (re-reading before
+    /// replacing so app and extension converge on one replacement) when unlocked Keychain holds a corrupted
     /// non-32-byte value, while keeping add-only race safety and returning nil when Keychain is locked.
     internal static func read(
         readRaw: (String) -> String?,
         add: (String, String) -> Bool,
-        save: (String, String) -> Bool
+        save: (String, String) -> Bool,
+        acquireRecoveryLock: () -> (() -> Void)?
     ) -> Data? {
         if let text: String = readRaw(account) {
             if let valid: Data = decodeValid(text) { return valid }
+            guard let release: () -> Void = acquireRecoveryLock() else { return nil }
+            defer { release() }
+            guard let current: String = readRaw(account) else { return nil }
+            if let valid: Data = decodeValid(current) { return valid }
             let replacement: Data = randomSecret()
             return save(replacement.base64EncodedString(), account) ? replacement : nil
         }
         let made: Data = randomSecret()
         // Add-only: a lost race to write keeps the winner's secret, which is the one every process reads.
         return add(made.base64EncodedString(), account) ? made : readRaw(account).flatMap(decodeValid)
+    }
+
+    /// Resolves the shared lock directory: a configured App Group must resolve (never falling back to a process-local
+    /// temp directory, which would let app and extension take separate locks); unbundled test runs without `LifeAppGroup`
+    /// use `temporaryDirectory`.
+    internal static func recoveryLockDirectory(
+        appGroup: String?,
+        containerURL: (String) -> URL?,
+        temporaryDirectory: URL
+    ) -> URL? {
+        if let appGroup, !appGroup.isEmpty {
+            return containerURL(appGroup)
+        }
+        return temporaryDirectory
+    }
+
+    private static func acquireCrossProcessRecoveryLock() -> (() -> Void)? {
+        let files: FileManager = .init()
+        let appGroup: String? = Bundle.main.object(forInfoDictionaryKey: "LifeAppGroup") as? String
+        guard
+            let dir: URL = recoveryLockDirectory(
+                appGroup: appGroup,
+                containerURL: { files.containerURL(forSecurityApplicationGroupIdentifier: $0) },
+                temporaryDirectory: files.temporaryDirectory
+            )
+        else { return nil }
+        let path: String = dir.appendingPathComponent("mac-link-secret.lock").path
+        let descriptor: Int32 = open(path, O_CREAT | O_RDWR, lockFileMode)
+        guard descriptor >= 0 else { return nil }
+        guard flock(descriptor, LOCK_EX) == 0 else {
+            close(descriptor)
+            return nil
+        }
+        return {
+            flock(descriptor, LOCK_UN)
+            close(descriptor)
+        }
     }
 
     private static func randomSecret() -> Data {

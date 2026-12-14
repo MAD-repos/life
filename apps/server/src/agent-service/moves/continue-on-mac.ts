@@ -9,6 +9,7 @@ import {
   openTurn,
   readCursor,
 } from "../../agent-service-reads/agent-service-read";
+import { BoundedCache } from "../../core/cached";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -254,13 +255,54 @@ export async function continueOnMac(
   }
 }
 
-const removeFiles = async (
-  paths: readonly (string | undefined)[]
+const MAX_PENDING_CLEANUP_PATHS = 256;
+
+/** Launch artifacts whose removal failed (e.g. locked/EBUSY): retried best-effort on later ticks without blocking settlement. */
+const pendingCleanupPaths = new BoundedCache<string, true>(
+  MAX_PENDING_CLEANUP_PATHS
+);
+
+const removeLaunchFiles = async (
+  paths: readonly (string | undefined)[],
+  context: { agentId: string; askId: string }
 ): Promise<void> => {
   await Promise.all(
-    paths.map((path) =>
-      path === undefined ? Promise.resolve() : rm(path, { force: true })
-    )
+    paths.map(async (path): Promise<void> => {
+      if (path === undefined) {
+        return;
+      }
+      try {
+        await rm(path, { force: true });
+        pendingCleanupPaths.delete(path);
+      } catch (error) {
+        if (pendingCleanupPaths.get(path) !== true) {
+          pendingCleanupPaths.set(path, true);
+          log("agent-service.change", {
+            agent: context.agentId,
+            ask: context.askId,
+            ...errorOf(error),
+            what: "continue_on_mac.file_cleanup",
+          });
+        }
+      }
+    })
+  );
+};
+
+const retryPendingCleanups = async (): Promise<void> => {
+  const paths = [...pendingCleanupPaths.keys()];
+  if (paths.length === 0) {
+    return;
+  }
+  await Promise.all(
+    paths.map(async (path): Promise<void> => {
+      try {
+        await rm(path, { force: true });
+        pendingCleanupPaths.delete(path);
+      } catch {
+        // Keep queued for the next tick; already logged once on first failure.
+      }
+    })
   );
 };
 
@@ -318,7 +360,7 @@ const settleTimedOutPending = async (
       what: "continue_on_mac.timeout_cleanup",
     });
   }
-  await removeFiles([p.launchFile, p.scriptFile, p.ackFile]);
+  await removeLaunchFiles([p.launchFile, p.scriptFile, p.ackFile], p);
   recordSettledContinue(db, callbacksMap, p.askId, {
     agentId: p.agentId,
     appliedAt,
@@ -337,7 +379,7 @@ const isPendingSettled = async (
     return true;
   }
   if (await isPendingConfirmed(p, callbacksMap.get(p.askId))) {
-    await removeFiles([p.ackFile, p.scriptFile]);
+    await removeLaunchFiles([p.ackFile, p.scriptFile], p);
     openSessions.add(`${p.agentId} ${p.session}`);
     recordSettledContinue(db, callbacksMap, p.askId, {
       agentId: p.agentId,
@@ -356,19 +398,25 @@ const isPendingSettled = async (
 export const settlePendingContinues = async (
   agentService: AgentService
 ): Promise<void> => {
-  const { db } = agentService;
-  const entries = readPendingContinues(db);
+  await retryPendingCleanups();
+  const entries = readPendingContinues(agentService.db);
   if (entries.length === 0) {
     return;
   }
-  const callbacksMap = callbacksFor(db);
   const at = { iso: clock().toISOString(), ms: clock().getTime() };
   const settled = await Promise.all(
-    entries.map((entry) => isPendingSettled(db, callbacksMap, entry, at))
+    entries.map((entry) =>
+      isPendingSettled(
+        agentService.db,
+        callbacksFor(agentService.db),
+        entry,
+        at
+      )
+    )
   );
   const remaining = entries.filter((_, index) => !settled[index]);
   if (remaining.length !== entries.length) {
-    writePendingContinues(db, remaining);
+    writePendingContinues(agentService.db, remaining);
   }
 };
 

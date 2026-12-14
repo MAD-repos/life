@@ -1,5 +1,5 @@
 import { describe, expect, it, spyOn, test } from "bun:test";
-import { cachedNonBlocking, forgetCached } from "../../core/cached";
+import { cachedNonBlockingState, forgetCached } from "../../core/cached";
 import { Engine } from "../../core/engine";
 import { appHere, SOURCES } from "../../memory/units/sources";
 import { providerOf } from "../../models/llm";
@@ -660,7 +660,7 @@ describe("integrations-holding-nonblocking", (): void => {
     forgetCached(key);
     let runs = 0;
     const scheduled: (() => Promise<void>)[] = [];
-    const cold = cachedNonBlocking({
+    const cold = cachedNonBlockingState({
       fallback: 0,
       key,
       ms: cacheTtlMs,
@@ -671,15 +671,15 @@ describe("integrations-holding-nonblocking", (): void => {
       schedule: (fn): void => {
         scheduled.push(fn);
       },
-    });
+    }).value;
     expect([cold, runs, scheduled.length]).toStrictEqual([0, 0, 1]);
     await scheduled[0]?.();
-    const warm = cachedNonBlocking({
+    const warm = cachedNonBlockingState({
       fallback: 0,
       key,
       ms: cacheTtlMs,
       read: () => staleValue,
-    });
+    }).value;
     expect([warm, runs]).toStrictEqual([firstValue, 1]);
     forgetCached(key);
   });

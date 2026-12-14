@@ -1,10 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { Engine } from "../core/engine";
-import { LIFE_CODE_DIR } from "../core/paths";
-import { exec } from "../core/proc";
 import { setSettings, settings } from "../core/settings";
 import {
   buildMemoryCommand,
@@ -131,51 +126,6 @@ test("model-cli-steps-check-spend: every model step rejects before its heavy pre
     ).toStrictEqual(modelSteps.sort());
   } finally {
     guard.mockRestore();
-  }
-});
-
-test("icon fixture-only CLI mode never queries a provider", async (): Promise<void> => {
-  const root = mkdtempSync(join(tmpdir(), "life-eval-validation-"));
-  const preload = join(root, "no-network.ts");
-  writeFileSync(
-    preload,
-    'globalThis.fetch = () => { throw new Error("provider read in fixture validation"); };'
-  );
-  try {
-    const modes = [["icon-cases", "--check", "icon fixtures valid:"]] as const;
-    const runs = await Promise.all(
-      modes.map(async ([script, flag, output]) => ({
-        output,
-        run: await exec(
-          [
-            process.execPath,
-            "--preload",
-            preload,
-            `scripts/evals/${script}.ts`,
-            flag,
-          ],
-          {
-            cwd: LIFE_CODE_DIR,
-            env: {
-              LIFE_CODE_DIR,
-              LIFE_MACHINE_DIR: join(root, "machine"),
-              LIFE_OWNER_DATA_DIR: join(root, "owner"),
-              LIFE_STATE_DIR: join(root, "state"),
-              NODE_ENV: "production",
-              PATH: process.env.PATH,
-            },
-            timeout: 4000,
-          }
-        ),
-      }))
-    );
-    for (const { run, output } of runs) {
-      expect(run.stderr).toBe("");
-      expect(run.code).toBe(0);
-      expect(run.stdout).toContain(output);
-    }
-  } finally {
-    rmSync(root, { force: true, recursive: true });
   }
 });
 

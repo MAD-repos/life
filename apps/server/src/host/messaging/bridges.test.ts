@@ -331,7 +331,13 @@ describe("heal-bridges-rewrites-config", (): void => {
     writeBridgeConfig(cfgPath, kept);
     const afterFirst = readYaml(cfgPath);
     const files = await readdir(dir);
+    const backups = files.filter((f) => f.startsWith("config.yaml."));
     const mode = (await stat(cfgPath)).mode.toString(octalBase).slice(modeTail);
+    const backupMode = backups[0]
+      ? (await stat(join(dir, backups[0]))).mode
+          .toString(octalBase)
+          .slice(modeTail)
+      : undefined;
     const second = bridgeConfigOf(afterFirst, {
       asToken: "t0k",
       gate: OPEN,
@@ -340,9 +346,10 @@ describe("heal-bridges-rewrites-config", (): void => {
     expect([
       Bun.deepEquals(current, kept),
       Bun.deepEquals(afterFirst, kept),
-      files.filter((f) => f.startsWith("config.yaml.")).length,
+      backups.length,
       mode,
+      backupMode,
       Bun.deepEquals(afterFirst, second),
-    ]).toStrictEqual([false, true, 1, "600", true]);
+    ]).toStrictEqual([false, true, 1, "600", "600", true]);
   });
 });

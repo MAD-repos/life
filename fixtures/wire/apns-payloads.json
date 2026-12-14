@@ -1,0 +1,96 @@
+{
+  "calendar.added": {
+    "aps": {
+      "alert": {
+        "body": "Added to your calendar",
+        "title": "Life"
+      },
+      "category": "life.calendar",
+      "mutable-content": 1,
+      "sound": "default"
+    },
+    "kind": "calendar.added",
+    "pushId": "0123456789abcdef"
+  },
+  "chat.suggestions_ready": {
+    "aps": {
+      "alert": {
+        "body": "A draft is ready",
+        "title": "Life"
+      },
+      "category": "life.suggestion",
+      "mutable-content": 1,
+      "sound": "default"
+    },
+    "kind": "chat.suggestions_ready",
+    "pushId": "1122334455667788"
+  },
+  "requestForOwner.new": {
+    "aps": {
+      "alert": {
+        "body": "Tap to see what it asks.",
+        "title": "Life needs your answer"
+      },
+      "category": "life.requestForOwner",
+      "mutable-content": 1,
+      "thread-id": "life-requests-for-owner",
+      "sound": "default"
+    },
+    "kind": "requestForOwner.new",
+    "pushId": "9f2c41d07ab35e68"
+  },
+  "requestsForOwner.removed": {
+    "aps": {
+      "content-available": 1
+    },
+    "removed": ["9f2c41d07ab35e68", "0123456789abcdef"]
+  },
+  "thread.answered": {
+    "aps": {
+      "alert": {
+        "body": "Tap to read the answer.",
+        "title": "Life answered you"
+      },
+      "sound": "default"
+    },
+    "kind": "thread.answered",
+    "pushId": "0123456789abcdef"
+  },
+  "thread.failed": {
+    "aps": {
+      "alert": {
+        "body": "Tap to see why.",
+        "title": "Life couldn't do what you asked"
+      },
+      "sound": "default"
+    },
+    "kind": "thread.failed",
+    "pushId": "0123456789abcdef"
+  },
+  "thread.heard": {
+    "aps": {
+      "alert": {
+        "body": "On it.",
+        "title": "Life heard you"
+      },
+      "sound": "default"
+    },
+    "kind": "thread.heard",
+    "pushId": "0123456789abcdef"
+  },
+  "voice.ready": {
+    "aps": {
+      "content-available": 1
+    },
+    "voice": "processing"
+  },
+  "voice.waiting": {
+    "aps": {
+      "alert": {
+        "body": "Your Pendant has audio waiting to sync.",
+        "title": "Open Life"
+      },
+      "sound": "default"
+    }
+  }
+}
