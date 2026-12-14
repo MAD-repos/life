@@ -140,6 +140,23 @@ Turning off the pilot preserves Change something on a delivered draft. An open r
 
 Optional replies require a gate verdict even after a timeout. Check the chat again before delivery, after a hold and before notifying. Archiving before delivery prevents a new request from appearing. Archiving after delivery suppresses a new push and preserves the existing request. A long hold alone does not make an unchanged eligible proposal obsolete. The focused delivery, evidence, routing, push and messaging suites passed 104 tests.
 
+## Follow-up on 15 December
+
+The device panel warned that another session was active. An install still ran and the host refused it. Claim the simulator through the bound tool before installation. The first open waits up to one minute if another session wins the race. On a free simulator the host recorded a matching exclusive session, then removed it on close. No second lock is needed.
+
+The original comparison used each provider response's `usage.cost` in USD and the corresponding model run's `ms`. Each row pairs the same synthetic case. Totals exclude agent discovery and phone delivery.
+
+| Case | Quick USD | Context USD | Quick ms | Context ms |
+| --- | ---: | ---: | ---: | ---: |
+| Meeting | 0.00012279400 | 0.00007604800 | 1809 | 1586 |
+| Invoice | 0.00004968992 | 0.00007938000 | 1543 | 1803 |
+| Date | 0.00004224192 | 0.00005380200 | 1194 | 1265 |
+| Simple | 0.00005419792 | 0.00005919200 | 1452 | 1428 |
+| Schedule | 0.00005449192 | 0.00010437000 | 1494 | 2213 |
+| Promo | 0.00007301392 | 0.00004664800 | 2135 | 1256 |
+| Media | 0.00006732992 | 0.00003773000 | 1650 | 994 |
+| Total | 0.00046375952 | 0.00045717000 | 11277 | 10545 |
+
 ## Pilot outcome
 
 The shared request and rollback paths now pass the server tests. A correction in a linked conversation also drops the draft from a warm chat page and list. Seventy-seven focused Swift tests and a Debug build passed. After the handoff, an isolated Debug app with a synthetic connector showed the same dinner reply and actions on Home and in Messaging in both themes. Skip from Messaging in light mode and Home in dark mode each produced one Skip answer and no send. The other view reflected each change after refresh. Edit and cancel restored the proposal. The first replay used an unrelated sent response after Skip. Repeating with the matching skipped request showed Done. The simulator was restored to light mode and released. This was a simulated connection. There was no live push or real account send.
