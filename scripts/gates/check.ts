@@ -465,6 +465,15 @@ const run = {
   swift,
 };
 const passed = tree !== null && unlessPassed && hasPassed(".", tree, run);
+// A cached pass can disappear while queued. A light slot never entitles us to run a heavy wave.
+if (
+  !passed &&
+  process.platform === "darwin" &&
+  checkEnvironment.HEAVY_LANE === "light"
+) {
+  Reflect.deleteProperty(checkEnvironment, "HEAVY_HELD");
+  await inHeavyLane(landing ? "land" : "");
+}
 if (scope && !passed) {
   console.log(
     `- scoped to the diff: ${Object.keys(steps).join(", ")}${scope.changed ? ` (changed vs ${baseRef.slice(0, 8)})` : ""}`

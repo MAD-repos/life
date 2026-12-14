@@ -15,6 +15,8 @@ Keep parallel editing and review useful without letting simultaneous Life gates 
 - D02. After sibling steps pass, measure the candidate files one at a time within that protected run. Preserve the five slowest nonexempt files above eight seconds per report, the five-second failure rule, error propagation and cancellation. Timing is wall time and unrelated Mac activity can still affect it.
 - D03. Exercise real queue ordering with isolated scheduler state and deterministic barriers. Cover failure cleanup, nested commands and the boundary between ordinary pushes and landings. Keep the existing slot regression coverage for handoff and draining under the updated capacity policy. Prove rerun order and genuine failure handling. Run the production gate and independent strict review. Check which scheduler worktrees actually use after merge. Roll back through a reviewed revert if needed. Never remove live locks.
 
+- D04. Review identified a cached pass expiring in the light queue. Both branch and landing fixtures reproduced heavy work in light. Recheck the actual proof before starting a wave and acquire the required heavy slot on a miss. Both fixtures now pass.
+
 ## Milestones
 
 - [x] M1 Confirm scope and scheduler callers · D01, D02
