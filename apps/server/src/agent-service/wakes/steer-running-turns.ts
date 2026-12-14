@@ -21,7 +21,7 @@ import { readIsDirect } from "../../memory/matters/matter-direct";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { activeTurnOf } from "../agent-turns/active-turns";
 import { handSteeredEventsTo } from "../agent-turns/settle-agent-turn";
-import { CHAT_UNANSWERED, replyBriefOf } from "../owner-requests/chat-replies";
+import { isReplyEvent, replyBriefOf } from "../owner-requests/chat-replies";
 import { runtimeFor } from "../runtimes/runtime-fallback";
 import type { AgentService } from "../store/agent-service-writes";
 import { discardObsoleteReplies } from "./route-chat-replies";
@@ -100,9 +100,7 @@ function siblingWakesOf(
         return [];
       }
       const lines = d.selectedEvents
-        .filter(
-          (e) => e.name !== CHAT_UNANSWERED && fresh(`${s.id} ${e.rowid}`)
-        )
+        .filter((e) => !isReplyEvent(e) && fresh(`${s.id} ${e.rowid}`))
         .flatMap((e) => eventsDataOf([e]));
       if (d.isFirst) {
         if (fresh(`${s.id} first`)) {
@@ -196,7 +194,7 @@ async function steerTurn(
   const queued = own
     ? ownEventsOf(db, own, isHeld).filter((e) => !isHandedBefore(e))
     : [];
-  const events = queued.some((e) => e.name === CHAT_UNANSWERED)
+  const events = queued.some(isReplyEvent)
     ? await discardObsoleteReplies(db, queued)
     : queued;
   active.steeredFacts ??= new Set<string>();

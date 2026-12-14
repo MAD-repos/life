@@ -12,6 +12,7 @@ import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-re
 import { fakeMessaging } from "../../test-data/messaging-fake";
 import { replyOfTurn } from "../owner-requests/chat-replies";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
+import { queue } from "../store/agent-service-writes";
 import { advance, ahead, on, setup } from "../test-support/test-agent-service";
 import { pollMessages, readPeopleOnce } from "./agent-service-polls";
 import { steerRunningTurns } from "./steer-running-turns";
@@ -126,6 +127,14 @@ describe("agent-reply-routing", () => {
   });
 });
 
+const startBusy = async (): Promise<Fixture> => {
+  const s = await start();
+  s.write();
+  await s.poll();
+  await wake(s);
+  return s;
+};
+
 describe("before the worker acts", () => {
   it.each([true, false])(
     "a reply or paused drafting cancels queued work (answered %s)",
@@ -143,10 +152,7 @@ describe("before the worker acts", () => {
     }
   );
   it("mid-turn arrivals use the latest steer and cannot cross chats", async () => {
-    const s = await start();
-    s.write();
-    await s.poll();
-    await wake(s);
+    const s = await startBusy();
     const key = await queueOne(s);
     await steerRunningTurns(s.agentService);
     expect(s.fake.steered.at(-1)?.text).toContain("focused discussion");
@@ -227,6 +233,17 @@ const returnedTurn = async (
         ]
       : []),
   ]);
+  onTestFinished(() => events.mockRestore());
+  await mockReturn(id, trigger, startedAt, refs);
+  return { trigger, startedAt, refs };
+};
+
+const mockReturn = async (
+  id: string,
+  trigger: string,
+  startedAt: string,
+  refs: string[]
+): Promise<void> => {
   const request = spyOn(
     await import("../../memory/owner-requests/submitted-requests"),
     "readSubmittedRequestById"
@@ -252,12 +269,41 @@ const returnedTurn = async (
     },
     proactiveReply: { trigger, refs, digest: "synthetic" },
   });
-  onTestFinished(() => {
-    events.mockRestore();
-    request.mockRestore();
-  });
-  return { trigger, startedAt, refs };
+  onTestFinished(() => request.mockRestore());
 };
+
+const queueReturn = async (s: Fixture): Promise<string> => {
+  const id = "dec_123456789abc";
+  const eventId = `${id}.decision.sent_back`;
+  await mockReturn(id, "msg:whatsapp|original", clock().toISOString(), []);
+  queue(s.agentService.db, SENT_BACK, [
+    { assignment: on(s.agentService, s.id).id, eventId, payload: { id } },
+  ]);
+  return eventId;
+};
+
+describe("agent-reply-routing: returns queued before opt-out", () => {
+  it("does not wake an idle worker to reassess a draft", async () => {
+    const s = await start();
+    const id = await queueReturn(s);
+    s.enable(false);
+    await wake(s);
+    expect(s.turns(s.id)).toHaveLength(1);
+    expect(s.eventRow(s.id, id)?.consumed_at).toBeTruthy();
+  });
+
+  it("does not steer a busy worker or lose an explicit wait", async () => {
+    const s = await startBusy();
+    const id = await queueReturn(s);
+    s.enable(false);
+    const watched = s.write();
+    await s.poll();
+    await steerRunningTurns(s.agentService);
+    expect(s.fake.steered.at(-1)?.text).toContain(watched);
+    expect(s.fake.steered.at(-1)?.text).not.toContain(SENT_BACK);
+    expect(s.eventRow(s.id, id)?.consumed_at).toBeTruthy();
+  });
+});
 
 describe("a returned automatic reply", () => {
   it("keeps the returned evidence alongside a lead from a different chat", async () => {

@@ -43,7 +43,7 @@ import {
   takeBackIfLeft,
 } from "../moves/continue-on-mac";
 import { movedLinesOf } from "../moves/moved-lines";
-import { CHAT_UNANSWERED, replyBriefOf } from "../owner-requests/chat-replies";
+import { isReplyEvent, replyBriefOf } from "../owner-requests/chat-replies";
 import { spendingGateOf } from "../owner-requests/spending-stop";
 import { PrePromptCancelled } from "../runtimes/contract";
 import {
@@ -167,7 +167,7 @@ async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
   if (!first) {
     return false;
   }
-  const hasReply = first.selectedEvents.some((e) => e.name === CHAT_UNANSWERED);
+  const hasReply = first.selectedEvents.some(isReplyEvent);
   if (hasReply) {
     await discardObsoleteReplies(db, first.selectedEvents);
   }

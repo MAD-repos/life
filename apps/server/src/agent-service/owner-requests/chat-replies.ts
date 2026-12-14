@@ -114,6 +114,20 @@ const messagesOf = (
       };
     });
 
+type ReplyEvent = Pick<EventRow, "name" | "payload">;
+
+const returnedRequest = (
+  e: ReplyEvent
+): SubmittedRequestForOwner | undefined =>
+  e.name === SENT_BACK
+    ? readSubmittedRequestById(JSON.parse(e.payload).id)
+    : undefined;
+
+/** An automatic reassessment belongs to the same pilot as the original lead. */
+const isReplyEvent = (e: ReplyEvent): boolean =>
+  e.name === CHAT_UNANSWERED ||
+  returnedRequest(e)?.proactiveReply !== undefined;
+
 const returnsOf = (
   inputs: HandedEvent[]
 ): {
@@ -124,7 +138,7 @@ const returnsOf = (
   inputs
     .filter((e) => e.name === SENT_BACK)
     .map((input) => {
-      const d = readSubmittedRequestById(JSON.parse(input.payload).id);
+      const d = returnedRequest(input);
       return {
         evidence: d?.proactiveReply,
         startedAt: input.startedAt,
@@ -211,12 +225,8 @@ const checkedReply = async (
   };
 };
 
-export const replyBriefOf = (
-  events: readonly Pick<EventRow, "name">[]
-): string[] =>
-  events.some((e) => e.name === CHAT_UNANSWERED)
-    ? [briefText("chat-reply.v1")]
-    : [];
+export const replyBriefOf = (events: readonly ReplyEvent[]): string[] =>
+  events.some(isReplyEvent) ? [briefText("chat-reply.v1")] : [];
 
 /** Never use the raw event id here. Its later matter wake must reach its holder. */
 export const replyTriggerOf = (m: MessagePayload): string =>
@@ -273,4 +283,4 @@ export const replyOfTurn = async (
     : await checkedReply(db, chosen, revises);
 };
 
-export { CHAT_UNANSWERED, canStartAgentReply };
+export { CHAT_UNANSWERED, canStartAgentReply, isReplyEvent };

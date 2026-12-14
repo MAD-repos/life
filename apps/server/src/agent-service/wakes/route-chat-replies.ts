@@ -15,6 +15,7 @@ import {
   canProposeReply,
   canStartAgentReply,
   isFreshReplyOf,
+  isReplyEvent,
   replyTriggerOf,
 } from "../owner-requests/chat-replies";
 import type { AgentService } from "../store/agent-service-writes";
@@ -69,7 +70,7 @@ const isStillEligible = async (
   assignment: string | undefined
 ): Promise<boolean> => {
   if (e.name !== CHAT_UNANSWERED) {
-    return true;
+    return !isReplyEvent(e) || canStartAgentReply();
   }
   const m = MessagePayload.parse(JSON.parse(e.payload));
   return (

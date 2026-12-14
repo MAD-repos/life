@@ -43,6 +43,7 @@ import { dayNow, dayStart, zoneNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
 import type { AgentService } from "../store/agent-service-writes";
 import { queue, saveCursor } from "../store/agent-service-writes";
+import { canStartAgentReply } from "./chat-replies";
 import type { TickCards } from "./owner-request-asks";
 import { tickCardsOf } from "./owner-request-asks";
 
@@ -385,11 +386,19 @@ const followUpsOf = (
   );
 };
 
-/** Key matching a prior `sent_back` card on the same subject and assignment (preserving `undefined` subjects and null assignments). */
-const sentBackKeyOf = (
-  subject: string | undefined,
+/** One agent can handle many unrelated, subjectless chats. Revisions keep their original trigger. */
+export const sentBackKeyOf = (
+  {
+    subject,
+    proactiveReply,
+  }: Pick<SubmittedRequestForOwner, "subject" | "proactiveReply">,
   assignment: string | null
-) => JSON.stringify([subject ?? null, subject === undefined, assignment]);
+): string =>
+  JSON.stringify(
+    proactiveReply
+      ? ["reply", proactiveReply.trigger, assignment]
+      : ["subject", subject, assignment]
+  );
 
 /** The card as his phone shows it. */
 const gateCardOf = (d: SubmittedRequestForOwner): RequestGateResult => ({
@@ -445,7 +454,11 @@ export const queueSentBacks = (
   );
   let isOwned = true;
   const events = cards.all.flatMap((d) => {
-    if (!sentBack.has(d.id) || d.state !== "sent_back") {
+    if (
+      !sentBack.has(d.id) ||
+      d.state !== "sent_back" ||
+      (d.proactiveReply && !canStartAgentReply())
+    ) {
       return [];
     }
     const assignment = cards.owners.get(d.id);
@@ -496,13 +509,11 @@ const sentBackKeysOf = (
     ).map((d) => [d.id, d] as const)
   );
   return new Set([
-    ...unsettled.map((o) =>
-      sentBackKeyOf(o.subject, cards.owners.get(o.id) ?? null)
-    ),
+    ...unsettled.map((o) => sentBackKeyOf(o, cards.owners.get(o.id) ?? null)),
     ...heard.flatMap((r) => {
       const o = read.get(r.id);
       return o && deliveryOf(o, now).state === "sent_back"
-        ? [sentBackKeyOf(o.subject, r.assignment)]
+        ? [sentBackKeyOf(o, r.assignment)]
         : [];
     }),
   ]);
@@ -677,7 +688,7 @@ async function gateCard(
     ? momentReadAgainOf(d.delivered?.readings, moment.badUntil !== undefined)
     : await readGate(gateCardOf(d), instructions, waiting, moment.line);
   const ms = isReadAgain ? undefined : Math.round(performance.now() - asked);
-  const wasSentBack = sentBackKeys.has(sentBackKeyOf(d.subject, assignment));
+  const wasSentBack = sentBackKeys.has(sentBackKeyOf(d, assignment));
   const replyAt = isReadAgain ? undefined : replyAtOf(d.draft, now);
   const v = gateVerdictOf({
     ...(moment.badUntil === undefined ? {} : { badUntil: moment.badUntil }),
