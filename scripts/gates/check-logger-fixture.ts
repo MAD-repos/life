@@ -1,8 +1,17 @@
 import { describe, expect, it } from "bun:test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { exec } from "@life/server/src/core/proc";
+import { z } from "zod";
 
 const check = join(import.meta.dir, "check.ts");
 const fakeBun = `#!/bin/sh
@@ -68,35 +77,39 @@ const installFixtureTools = async (
   logger: Logger
 ): Promise<void> => {
   const bin = join(root, "bin");
-  const telemetry = join(root, "home/.agents/workflow-telemetry");
-  await Promise.all([mkdir(bin), mkdir(telemetry, { recursive: true })]);
+  const telemetry = join(
+    root,
+    "home/.local/share/agent-config/tracking/outbox/life"
+  );
+  await Promise.all([
+    mkdir(bin),
+    mkdir(join(telemetry, ".."), { recursive: true }),
+  ]);
   await Promise.all([
     writeFile(join(bin, "bun"), fakeBun, { mode: 0o700 }),
     writeFile(join(bin, "git"), fakeGit, { mode: 0o700 }),
     // Confirming a flake normally comments on GitHub. This fixture stays offline.
     writeFile(join(bin, "gh"), "#!/bin/sh\nexit 0\n", { mode: 0o700 }),
   ]);
-  if (logger === "missing") {
-    return;
+  if (logger === "fixture") {
+    await mkdir(telemetry, { mode: 0o700 });
+  } else if (logger === "broken") {
+    await writeFile(telemetry, "unavailable");
   }
-  await writeFile(
-    join(telemetry, "log.ts"),
-    logger === "broken"
-      ? 'console.error("logger-output"); process.exit(11);'
-      : `import { appendFileSync } from "node:fs";
-         const { HOME, PRIVATE_FIXTURE, T3CODE_THREAD_ID } = process.env;
-         const args = Bun.argv.slice(2);
-         appendFileSync(HOME + "/calls.jsonl", JSON.stringify({
-           args, privateFixture: PRIVATE_FIXTURE, appMarker: T3CODE_THREAD_ID
-         }) + "\\n");`
-  );
 };
 
-const readOptional = async (path: string): Promise<string> =>
-  readFile(path, "utf8").catch((): string => "");
+const calls = async (home: string): Promise<string> => {
+  const dir = join(home, ".local/share/agent-config/tracking/outbox/life");
+  const names = await readdir(dir).catch((): string[] => []);
+  return (
+    await Promise.all(names.map((name) => readFile(join(dir, name), "utf8")))
+  ).join("\n");
+};
 
 const runCheck = async (scenario: Scenario): Promise<CheckResult> => {
-  const root = await mkdtemp(join(tmpdir(), "life-check-outcomes-"));
+  const root = await realpath(
+    await mkdtemp(join(tmpdir(), "life-check-outcomes-"))
+  );
   const cwd = join(root, "repo");
   const home = join(root, "home");
   try {
@@ -121,7 +134,7 @@ const runCheck = async (scenario: Scenario): Promise<CheckResult> => {
       }
     );
     return {
-      calls: await readOptional(join(home, "calls.jsonl")),
+      calls: await calls(home),
       exit,
       stderr,
       timings: await readFile(join(cwd, "derived/check/timings.jsonl"), "utf8"),
@@ -154,28 +167,6 @@ const failures = [
   },
 ];
 
-const expectedCall = ({
-  code,
-  gate,
-  name,
-  mode,
-}: (typeof failures)[number]): string =>
-  JSON.stringify({
-    args: [
-      "--event",
-      "gate",
-      "--repo",
-      "eric-edouard/life",
-      "--gate",
-      gate ?? name,
-      "--code",
-      String(code),
-      "--tree",
-      mode === "fast-fail" ? "dirty" : tree,
-    ],
-    appMarker: "1",
-  });
-
 export const testFailures = (
   selected: "fast-fail" | "preflight" | "multiword"
 ): void => {
@@ -187,7 +178,26 @@ export const testFailures = (
         const run = await runCheck(scenario);
         expect(run.exit).toBe(1);
         expect(run.stderr).toContain(stderr);
-        expect(run.calls.trimEnd()).toBe(expectedCall(scenario));
+        const events = run.calls
+          .trimEnd()
+          .split("\n")
+          .map((line) =>
+            z.looseObject({ code: z.number() }).parse(JSON.parse(line))
+          );
+        expect(events.filter((event) => event.code !== 0)).toStrictEqual([
+          {
+            at: expect.any(String),
+            code,
+            id: expect.any(String),
+            phases: { [name.replaceAll(" ", "-")]: expect.any(Number) },
+            repo: "eric-edouard/life",
+            revision: selected === "fast-fail" ? "dirty" : tree,
+            source: "gate",
+          },
+        ]);
+        expect(run.calls).not.toContain("fixture-thread-id");
+        expect(run.calls).not.toContain("parent-value");
+        expect(run.calls).not.toContain("dotenv-value");
         expect(
           run.timings
             .split("\n")

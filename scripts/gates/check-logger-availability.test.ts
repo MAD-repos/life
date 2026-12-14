@@ -15,11 +15,11 @@ describe("gate logger availability", () => {
   );
 
   it(
-    "a successful non-production check keeps exit 0 and sends no event",
+    "a successful non-production check keeps exit 0 and records success",
     async (): Promise<void> => {
       const run = await runCheck({ mode: "pass" });
       expect(run.exit).toBe(0);
-      expect(run.calls).toBe("");
+      expect(run.calls).toContain('"code":0');
       expect(run.timings).toContain('"code":0,"name":"scrub"');
     },
     TEST_TIMEOUT_MS
