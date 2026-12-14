@@ -1488,5 +1488,15 @@
     "before": ["sha256:d63c66b88ae5e641"],
     "key": "tool:read_design_catalog",
     "ruling": "Owner pick 2026-12-05 (native-answer-blocks) and 2026-12-14 debt burndown (#2267): drop dead A2UI components/draft/blocks from read_design_catalog while keeping basics and change_design."
+  },
+  {
+    "after": [
+      "[\"backup folders\",\"computer\",\"pair --link\",\"sign-in codex models\",\"voice status\"]"
+    ],
+    "before": [
+      "[\"backup folders\",\"computer\",\"pair --link\",\"voice status\"]"
+    ],
+    "key": "const:READ_ONLY_COMMANDS",
+    "ruling": "Owner-approved optional Codex model discovery (15 Dec 2026, D05). Listing models leaves the provider and selection unchanged, so Windows setup need not restart services."
   }
 ]

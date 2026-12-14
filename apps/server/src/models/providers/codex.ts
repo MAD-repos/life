@@ -139,6 +139,11 @@ const RateLimits = z.object({
   }),
 });
 // The app-server's JSON-RPC (`codex app-server generate-json-schema`): initialized first, then the one read.
+const READ_LIMITS = `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"life","version":"1"}}}
+{"method":"initialized"}
+{"id":2,"method":"account/rateLimits/read"}
+`;
+
 const serverRead = (
   method: string,
   cursor?: string
@@ -175,7 +180,7 @@ const codexQuotaWith = async (
   quotaOf(
     await firstLine(
       [program, "app-server"],
-      serverRead("account/rateLimits/read"),
+      READ_LIMITS,
       (l: string): boolean => JSON.parse(l).id === 2,
       { env: { ...cliEnv(), CODEX_HOME: codexHome }, timeout: 15_000 }
     )
@@ -588,7 +593,12 @@ export const codex: Provider = {
   },
   keys: [],
   label: "Codex",
-  models: SOL,
+  get models(): Record<Tier, string> {
+    const model = managedModelOf();
+    return model === SOL.main
+      ? SOL
+      : { deep: model, fast: model, instant: model, judge: model, main: model };
+  },
   quota: codexQuota,
   runtime: "codex",
 };

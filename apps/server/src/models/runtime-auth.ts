@@ -43,6 +43,7 @@ export {
   CODEX_AGENT_OFF,
   CODEX_OFF,
   type CodexReadiness,
+  UPGRADE_PROBE_MODEL,
 } from "./providers/codex-verify";
 export { windowsSystemRootOf } from "./providers/codex-windows-stage";
 export { LIFE_WORK_MODELS } from "./providers/t3-models";

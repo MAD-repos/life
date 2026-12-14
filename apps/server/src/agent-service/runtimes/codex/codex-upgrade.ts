@@ -7,6 +7,7 @@ import {
   isPathPresent as isPresent,
   isRecord,
   objOf,
+  UPGRADE_PROBE_MODEL,
   windowsSystemRootOf,
 } from "../../../models/runtime-auth";
 import {
@@ -42,7 +43,6 @@ const TURN_TIMEOUT_MS = 30_000;
 const MARKER_SLICE_CHARS = 64;
 const DENIAL_RE =
   /access is denied|permission denied|operation not permitted|read-only file system/iu;
-const UPGRADE_PROBE_MODEL = "gpt-5.4";
 
 interface UpgradeSessionCtx {
   activeServers: Set<CodexServer>;

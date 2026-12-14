@@ -25,7 +25,6 @@ import { allmodels, openrouter } from "./providers/api-engines";
 import { MAX_TOKENS } from "./providers/api-routes";
 import { claude } from "./providers/claude";
 import { codex } from "./providers/codex";
-import { managedModelOf } from "./providers/codex-component";
 import type { LocalPhotoCall } from "./providers/local-photo";
 import { askLocalPhoto } from "./providers/local-photo";
 
@@ -70,11 +69,7 @@ const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 export function llmFor(tier: Tier, engine = readEngine()): Llm {
   const p = PROVIDERS[engine];
   return (
-    llmOverride() ?? {
-      effort: p.effort?.[tier],
-      engine,
-      model: engine === "codex" ? managedModelOf() : p.models[tier],
-    }
+    llmOverride() ?? { effort: p.effort?.[tier], engine, model: p.models[tier] }
   );
 }
 

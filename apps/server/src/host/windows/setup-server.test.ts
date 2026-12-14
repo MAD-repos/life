@@ -297,15 +297,14 @@ test("setup server invokes onMutate after mutating commands and skips read-only 
     expect(mutations).toBe(0);
     await postRun(["backup", "start", "C:\\Users\\Sam\\OneDrive\\Life"]);
     expect(mutations).toBe(1);
-    for (const args of [
-      ["sign-in", "codex", "update"],
-      ["sign-in", "codex", "model", "gpt-6.1-sol"],
-      ["sign-in", "codex", "remove"],
-      ["settings", "set", "backfillFrom", '"2025-01-01"', "--setup"],
-    ]) {
-      // biome-ignore lint/performance/noAwaitInLoops: sequential mutation count check
-      await postRun(args);
-    }
+    await Promise.all(
+      [
+        ["sign-in", "codex", "update"],
+        ["sign-in", "codex", "model", "gpt-6.1-sol"],
+        ["sign-in", "codex", "remove"],
+        ["settings", "set", "backfillFrom", '"2025-01-01"', "--setup"],
+      ].map((args) => postRun(args))
+    );
     const expectedMutations = 5;
     expect(mutations).toBe(expectedMutations);
   } finally {

@@ -15,8 +15,7 @@ import { dirname, join } from "node:path";
 import { parseEnv } from "node:util";
 import { EMBEDDER_URL } from "../../core/embedder";
 import { recentEvents } from "../../core/log";
-// biome-ignore lint/performance/noNamespaceImport: spied on, to read as his own Life.
-import * as platform from "../../core/platform";
+
 import { SECRETS } from "../../core/secret";
 import { setSettings, settings } from "../../core/settings";
 import { CODEX_COMPONENT_ROOT } from "../../models/runtime-auth";
@@ -51,6 +50,9 @@ import {
 } from "./voice";
 
 /** 32 random bytes, base64url without padding. */
+const platform: typeof import("../../core/platform") = await import(
+  "../../core/platform"
+);
 const TOKEN = /^[A-Za-z0-9_-]{43}$/u;
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const at: VoicePaths = {
