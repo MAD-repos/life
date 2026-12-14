@@ -23,3 +23,4 @@ export {
   CODEX_OFF,
   type CodexReadiness,
 } from "./providers/codex-verify";
+export { LIFE_WORK_MODELS } from "./providers/t3-models";

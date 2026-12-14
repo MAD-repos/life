@@ -120,7 +120,7 @@ export const CATALOG: Record<string, Entry> = {
   "caretaker-brief": {
     frame: "brief",
     input:
-      "Parts on: `lifeWork` on his own Life with Life work threads, else `audit`. Fill: Life's developer contact (`developerContact`).",
+      "Parts on: `lifeWork` on his own Life with Life work enabled, else `audit`. Fill: Life's developer contact (`developerContact`).",
     subgroup: "Briefs",
     when: "The caretaker's brief, read fresh for each session (`caretakerBriefOf`, `agent-service/assignments/role-agents.ts`; `rulesOf`).",
   },
@@ -182,9 +182,9 @@ export const CATALOG: Record<string, Entry> = {
   },
   "life-work-opening": {
     frame: "brief",
-    input: "After it, the sender's brief.",
+    input: "After it, the report and its context.",
     subgroup: "Briefs",
-    when: "Each message Life sends one of his Life work threads in T3 (`delegateLifeChangeToT3`, `agent-service/t3/life-work.ts`).",
+    when: "Each new T3 thread he chooses for Life work (`delegateLifeChangeToT3`, `agent-service/t3/life-work.ts`).",
   },
   "main-session": {
     frame: "brief",

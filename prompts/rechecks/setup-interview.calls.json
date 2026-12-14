@@ -6,20 +6,20 @@
       "question": "Return JSON {\"tool\":string,\"writeGoal\":boolean} with the exact tool name for recording this preference."
     },
     "log": {
-      "engine": "codex",
-      "input": 8839,
-      "model": "gpt-6.3-astra",
+      "engine": "openrouter",
+      "input": 375,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 16,
+      "output": 104,
       "prompt": "setup-interview.v3",
-      "run": "prompt-case-4030e70e-609b-4fba-b136-342dcda848a9"
+      "run": "prompt-case-82f387c3-2184-4a77-84e0-b5a1e0010ced"
     },
     "output": {
       "tool": "apply_owner_instruction",
       "writeGoal": false
     },
-    "run": "prompt-case-4030e70e-609b-4fba-b136-342dcda848a9",
-    "system": "His words, through Ask Life: \"Help me set up Life.\"\nOn his screen (refs; `fetch` opens one): {\"tab\":\"setup interview\"}\nSetup interview: Test's answer to Life's setup question. Look up each person Test names with `read_people_and_organizations` (`query`; Test's Contacts are its `others`). Propose the goals Test named in one `question` (\"Keep both as my goals\" / \"Not now\"); write each only on Test's tapped yes with `change_directory_entry` (kind `goal`), Test's tap as `said`. When several people fit a name, ask which in a `which_person` block, then add or edit them with `change_directory_entry`. How Life should behave: `apply_owner_instruction`. End with one small real thing Life can do now from what Test said (a reply drafted, a reminder, quotes asked), offered as a `question` with \"Not now\" and the act in a few words (8 characters at least), done on Test's tap through your registered agent tools as usual. One question at a time. If Test's words do not answer the setup question, answer them as usual.\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
+    "run": "prompt-case-82f387c3-2184-4a77-84e0-b5a1e0010ced",
+    "system": "His words, through Ask Life: \"Help me set up Life.\"\nOn his screen (refs; `fetch` opens one): {\"tab\":\"setup interview\"}\nSetup interview: Avery's answer to Life's setup question. Look up each person Avery names with `read_people_and_organizations` (`query`; Avery's Contacts are its `others`). Propose the goals Avery named in one `question` (\"Keep both as my goals\" / \"Not now\"); write each only on Avery's tapped yes with `change_directory_entry` (kind `goal`), Avery's tap as `said`. When several people fit a name, ask which in a `which_person` block, then add or edit them with `change_directory_entry`. How Life should behave: `apply_owner_instruction`. End with one small real thing Life can do now from what Avery said (a reply drafted, a reminder, quotes asked), offered as a `question` with \"Not now\" and the act in a few words (8 characters at least), done on Avery's tap through your registered agent tools as usual. One question at a time. If Avery's words do not answer the setup question, answer them as usual.\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
   },
   {
     "id": "setup-interview-standing-contract-kept",
@@ -28,20 +28,20 @@
       "question": "Return JSON {\"kind\":string,\"goalsInFirstQuestion\":number,\"writeNow\":boolean} for the proposal block."
     },
     "log": {
-      "engine": "codex",
-      "input": 8841,
-      "model": "gpt-6.3-astra",
+      "engine": "openrouter",
+      "input": 375,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 22,
+      "output": 154,
       "prompt": "setup-interview.v3",
-      "run": "prompt-case-81652a6a-0164-4098-9fdb-5c7feb8fa3b5"
+      "run": "prompt-case-eaaa659e-26a5-4bb4-ae67-8b8a57d762db"
     },
     "output": {
       "kind": "question",
       "goalsInFirstQuestion": 2,
       "writeNow": false
     },
-    "run": "prompt-case-81652a6a-0164-4098-9fdb-5c7feb8fa3b5",
-    "system": "His words, through Ask Life: \"Help me set up Life.\"\nOn his screen (refs; `fetch` opens one): {\"tab\":\"setup interview\"}\nSetup interview: Test's answer to Life's setup question. Look up each person Test names with `read_people_and_organizations` (`query`; Test's Contacts are its `others`). Propose the goals Test named in one `question` (\"Keep both as my goals\" / \"Not now\"); write each only on Test's tapped yes with `change_directory_entry` (kind `goal`), Test's tap as `said`. When several people fit a name, ask which in a `which_person` block, then add or edit them with `change_directory_entry`. How Life should behave: `apply_owner_instruction`. End with one small real thing Life can do now from what Test said (a reply drafted, a reminder, quotes asked), offered as a `question` with \"Not now\" and the act in a few words (8 characters at least), done on Test's tap through your registered agent tools as usual. One question at a time. If Test's words do not answer the setup question, answer them as usual.\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
+    "run": "prompt-case-eaaa659e-26a5-4bb4-ae67-8b8a57d762db",
+    "system": "His words, through Ask Life: \"Help me set up Life.\"\nOn his screen (refs; `fetch` opens one): {\"tab\":\"setup interview\"}\nSetup interview: Avery's answer to Life's setup question. Look up each person Avery names with `read_people_and_organizations` (`query`; Avery's Contacts are its `others`). Propose the goals Avery named in one `question` (\"Keep both as my goals\" / \"Not now\"); write each only on Avery's tapped yes with `change_directory_entry` (kind `goal`), Avery's tap as `said`. When several people fit a name, ask which in a `which_person` block, then add or edit them with `change_directory_entry`. How Life should behave: `apply_owner_instruction`. End with one small real thing Life can do now from what Avery said (a reply drafted, a reminder, quotes asked), offered as a `question` with \"Not now\" and the act in a few words (8 characters at least), done on Avery's tap through your registered agent tools as usual. One question at a time. If Avery's words do not answer the setup question, answer them as usual.\nHanded work takes about: booking 10 min, lookup 60 s, other 3 min, redraft 30 s, reply 60 s, research 5 min."
   }
 ]

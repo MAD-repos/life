@@ -14,7 +14,7 @@ import { settings } from "../../core/settings";
 // Who wrote a message (his typing vs. Life's sends) is on no T3 interface Life can call: it is read from T3's own store,
 // read-only, and any change to that store's shape turns the seat off (`readT3Block`), never a guess from the text.
 
-/** T3's store (`T3CODE_HOME`, else `~/.t3`): read-only, for who wrote each message. */
+/** T3's store (`T3CODE_HOME`, else `~/.t3`): read-only, for authorship and completed replies. */
 const T3_STORE = join(
   process.env.T3CODE_HOME ?? join(HOME, ".t3"),
   "userdata",
@@ -64,17 +64,42 @@ const GONE = /is no longer available/;
 const run = (t: T3, args: string[], stdin?: string) =>
   execOk([t.bin, ...args], { env: cliEnv(), stdin, timeout: 30_000 });
 
-function readOwnerTypedAt(t: T3, thread: string) {
+function readT3Values(
+  t: T3,
+  sql: string,
+  thread: string
+): (string | undefined)[] {
   const db = new Database(`file:${t.store}?mode=ro`, { readonly: true });
   try {
-    return (
-      db.query<{ at: string | null }, [string]>(OWNER_TYPED_AT).get(thread)
-        ?.at ?? null
-    );
+    return db
+      .query(sql)
+      .values(thread)
+      .map(([value]) => (typeof value === "string" ? value : undefined));
   } finally {
     db.close();
   }
 }
+
+const readOwnerTypedAt = (t: T3, thread: string): string | null =>
+  readT3Values(t, OWNER_TYPED_AT, thread)[0] ?? null;
+
+/** The CLI shows only the latest run's status. A delivery may precede a later conversation. */
+export const readT3FinalReplies = (
+  thread: string,
+  t: T3 = t3Of()
+): (string | undefined)[] =>
+  readT3Values(
+    t,
+    `select json_extract(m.payload_json, '$.text')
+     from orchestration_v2_projection_runs r
+     join orchestration_v2_projection_messages m on m.rowid = (
+       select rowid from orchestration_v2_projection_messages
+       where run_id = r.run_id and thread_id = r.thread_id and role = 'assistant'
+       order by created_at desc, rowid desc limit 1)
+     where r.thread_id = ? and r.status = 'completed' and m.streaming = 0
+     order by r.ordinal desc`,
+    thread
+  );
 
 /** Why the seat can't run now (no `t3`, its server not answering, its store not as read); none when it can. */
 export async function readT3Block(t = t3Of()): Promise<string | undefined> {
@@ -110,7 +135,8 @@ export async function startT3Thread(
   seat: Seat,
   folder: string,
   branch: string,
-  brief: string
+  brief: string,
+  title?: string
 ) {
   const base =
     (
@@ -127,6 +153,7 @@ export async function startT3Thread(
       "start",
       folder,
       "-",
+      ...(title === undefined ? [] : ["--title", title]),
       "--worktree",
       base,
       "--branch",

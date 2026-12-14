@@ -26,15 +26,11 @@ import { insertAgent, openAssignment, register } from "./assignment-writes";
 export const readWorkerBrief = () => briefText("worker-brief.v1");
 
 /**
- * The caretaker's brief: what it does with a complaint. His words are its plan: it asks none first (his yes of 20 Nov
- * 2026). His rulings of 22 Nov 2026: it is in the end user's hands, so it says nothing technical and fixes what it can
- * itself; what lies in Life's code it audits from Life's public source, anonymized, and offers to send as feedback, a
- * mail to `DEVELOPER_CONTACT` sent only on his Send. On the Life of the one who builds it, with his Life work threads set
- * (`work`, his word of 5 Dec 2026), that cause goes to them instead (`delegate_life_change_to_t3`). Read fresh for every session
- * (`rulesOf`), so the setting holds for a caretaker registered before it.
+ * Read fresh for each session. The builder chooses a T3 model for code issues. Other installs
+ * keep the anonymized feedback draft, mailed only on Send.
  */
-export const caretakerBriefOf = (work = readLifeWork()) =>
-  briefText("caretaker-brief.v2", [work ? "lifeWork" : "audit"], {
+export const caretakerBriefOf = (hasLifeWork = Boolean(readLifeWork())) =>
+  briefText("caretaker-brief.v3", [hasLifeWork ? "lifeWork" : "audit"], {
     developerContact: DEVELOPER_CONTACT,
   });
 

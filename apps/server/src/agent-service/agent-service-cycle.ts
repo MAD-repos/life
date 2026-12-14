@@ -186,7 +186,7 @@ export async function runPhases(
  *    waiting for it) and the gate on the cards left;
  * 8. when the poll is due: each runtime's block, the messages (then the matter wakes, once caught up), the calls that
  *    ended (after the messages, so a chat's messages and its call are one burst), the event channels a wait names,
- *    the T3 threads, Life work he asked to hear about, the assignments whose matter is over for them, automatic assignments
+ *    the T3 threads, Life work awaiting delivery, the assignments whose matter is over for them, automatic assignments
  *    with no card in time, the turns lost to a restart (what they queue is woken next tick), and what the polls
  *    brought for the running turns.
  */

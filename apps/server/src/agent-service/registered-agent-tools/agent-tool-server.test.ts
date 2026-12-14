@@ -694,7 +694,7 @@ test("the send guard lets every tool of the agent tool server through", async ()
 });
 
 // Each tool declares the roles whose agent tool server lists it (`allowedAgentRoles`): the main session its acts on his words, the caretaker
-// and workers their own work; the caretaker alone reads a complaint, and fixes his memory and Life's code on one. Pinned
+// and workers their own work; the caretaker alone reads a complaint, and asks about code fixes. Pinned
 // here, with what each role's agent tool server costs its agent to read (lowered as texts shrink): its longest description and all
 // of them, in characters, as his own Life shows them (9 Dec 2026): the main session's shared writes as short lines, the
 // caretaker's and workers' as their whole text (no reads beside their agent tool server, `isReadingViaAgentTools`).
@@ -707,7 +707,6 @@ const ROLE_TOOL_SERVERS = {
       "answer_assignment_question",
       "correct_memory",
       "create_matter",
-      "delegate_life_change_to_t3",
       "find_apify_actors",
       "finish_assignment",
       "read_agent_turn_context",
@@ -740,7 +739,6 @@ const ROLE_TOOL_SERVERS = {
       "delegate_life_change_to_t3",
       "delete_from_memory",
       "forward_owner_ask_to_agent",
-      "notify_when_life_change_is_live",
       "open_mac_setup_step",
       "read_assignment",
       "remove_or_restore_life_appointment",

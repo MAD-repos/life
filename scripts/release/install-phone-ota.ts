@@ -487,7 +487,7 @@ async function main() {
   );
   if (opts.configuration === "Release") {
     await timedStep("dsyms", () =>
-      archiveDsyms(join(archivePath, "dSYMs"), "*.dSYM", commit, ROOT)
+      archiveDsyms(join(archivePath, "dSYMs"), "*.dSYM", commit)
     );
   }
 

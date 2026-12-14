@@ -87,7 +87,7 @@ await timedStep("checkout", async () => {
   }
 });
 // What the build reads: the iOS app's tree and Life's fonts (`assets/fonts`, absent from commits before they moved
-// there), the Life work its kept record names (`life-work-shipped.json`), the devices it is signed for and Xcode;
+// there), the devices it is signed for and Xcode;
 // written after a build finished.
 const revOrEmpty = (spec: string) => {
   const r = git(tree, ["rev-parse", spec]);
@@ -96,7 +96,6 @@ const revOrEmpty = (spec: string) => {
 const key = [
   gitOut(tree, ["rev-parse", "HEAD:apps/ios"]),
   revOrEmpty("HEAD:assets/fonts"),
-  revOrEmpty("HEAD:apps/server/src/agent-service/t3/life-work-shipped.json"),
   phone,
   watchUdid,
   (await execOk(["xcodebuild", "-version"])).trim(),
@@ -122,7 +121,7 @@ if (isBuilt) {
       build("LifeWatch", watchUdid, "-allowProvisioningDeviceRegistration")
     );
   }
-  const kept = await archive(products, "*/*.dSYM", sha, tree);
+  const kept = await archive(products, "*/*.dSYM", sha);
   console.log(`dSYMs kept for ${sha}:`, kept.binaries);
   await Bun.write(keyFile, key);
 }

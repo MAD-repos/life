@@ -121,10 +121,9 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   agent: no agent tool server, no send guard). The agent service follows it by reading (`t3_thread.changed`, facts only), sends at most once
   per turn and never while it runs or he holds the matter; his typing there (T3's store, `createdBy`, read-only; never
   the text) is his take, and his hand-back in Life resumes the same thread.
-- Life work (`agentService.lifeWork`, `agent-service/t3/life-work.ts`): only while set, and never a second Life's, the main
-  session, on his words reporting a bug in Life or asking a feature of it, sends them to one of his two T3 threads
-  working on Life's code (`delegate_life_change_to_t3`: `ui` for look and screens only, else `core`), once per ask; so does the
-  caretaker, for a complaint whose cause is in Life's code. Life sends once: one row per ask (`life_work_handoff`, so a turn re-run after a restart never sends it again), no wake; on his yes (`notify_when_life_change_is_live`, the main session's on his words) it tells him once it is live, by what the running code and the phone's build carry (`life-work-shipped.json`), never by reading T3 or GitHub; he follows it in T3.
+- Life work (`agentService.lifeWork`, only on his own Life) asks Gemini or Astra for a bug or feature in chat.
+  The main session alone starts a fresh T3 thread on his choice (`delegate_life_change_to_t3`), once per report.
+  The worker's final result names whether to update. Life relays it once in chat with an ID-only push.
 - An agent changes a project's repo only on a card he approved, never writes its notes there, and never starts a
   session of its own.
 - The night, the watcher, the connector and recorded content never start an agent.
@@ -164,8 +163,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   session's question ends only once it read his words (`main_question`).
 - The caretaker says nothing technical, fixes memory itself with `correct_memory` (`said` from the
   complaint, `complaintWordsIn`), and sends a fault in Life's code only as an anonymized card mailed to
-  `DEVELOPER_CONTACT` on his Send; on his own Life with Life work set, that fault goes to his Life work threads
-  instead (`delegate_life_change_to_t3` on the complaint's words, `caretakerBriefOf`). It also wakes on a paused import (`import.paused`, `receivePausedImports`): an
+  `DEVELOPER_CONTACT` on his Send; with Life work enabled it leaves code fixes to the main session. It also wakes on a paused import (`import.paused`, `receivePausedImports`): an
   export Life cannot read yet, its shape report (no words) offered as a mail to the developer; the import resumes by
   itself after an update.
 - The main session (`agent-service/main-session/main-session.ts`, one at most) wakes only on his words, never the clock, an
@@ -173,7 +171,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   session's opens with his last exchanges, as data). It stays small and quick (glossary, "main session"; on Codex `MAIN_SESSION_CODEX` in its own config home with only login and sessions linked): on Claude and pi,
   never give it his connectors, global instruction files, skills, or (on Claude) his own Claude settings, plugins and hooks back (`settingSources: []`; only shell, read and web tools: `MAIN_SESSION_TOOLS` on Claude, `bash`/`read`/`web_fetch`/`web_search` + `LIFE_PI_MAIN` (no `subagent`) on pi; the web for a public fact he asks, his word of 8 Dec 2026); a session past a quarter of an agent's window and quiet 10 minutes is compacted in the background (`compactMainSession`, from the tick; Claude's `/compact` runs in its own process, the only one without `disable-slash-commands`, so his words never run a command); one past half the window, or past a quarter and quiet over an hour with no compaction since, starts fresh; an ask during a compaction stops it and starts fresh, never waits.
   Its agent tool server's extra writers (`SECURITY.md`, "Agents"; also `read_assignment`) are no other
-  agent's, but the caretaker's `correct_memory` and `delegate_life_change_to_t3`.
+  agent's, but the caretaker's `correct_memory`.
 - **A wake for a busy agent steers its running turn; it never queues** (his ruling), on every runtime, main
   session and workers alike. The main session: every ask while its turn opens or runs, written or spoken, however many,
   goes into it (`steeredOf`), its words then the turn's `said`; spoken words never set his phone (`isSpokenWords`). A

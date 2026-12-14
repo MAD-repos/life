@@ -1610,13 +1610,13 @@
       "default": null,
       "info": {
         "default": "Not set, so bug reports go to Life's caretaker agent instead.",
-        "effect": "When you report a bug or ask for a feature in Ask Life, Life sends it straight to the matching thread.",
-        "title": "Life work threads",
-        "what": "Your two T3 Code threads for working on Life itself, one for look and screens and one for everything else."
+        "effect": "Pick Gemini or Astra in chat. Life starts a new T3 thread and lets you know when the change is ready.",
+        "title": "Life fixes in T3",
+        "what": "Use your local Life repository for bugs and features. Existing thread IDs are ignored."
       },
       "isChanged": false,
       "key": "agentService.lifeWork",
-      "label": "Life work threads",
+      "label": "Life fixes in T3",
       "rules": ["developer"],
       "section": "developer",
       "value": null

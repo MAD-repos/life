@@ -6,19 +6,19 @@
       "question": "Does it match both Averys messages and other peoples messages? JSON {\"both\":boolean}."
     },
     "log": {
-      "engine": "codex",
-      "input": 8666,
-      "model": "gpt-6.3-astra",
+      "engine": "openrouter",
+      "input": 194,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 9,
+      "output": 86,
       "prompt": "event-message.v2",
-      "run": "prompt-case-f0afc3f3-4e01-4b06-9dc4-f9f7db997519"
+      "run": "prompt-case-c26094a8-7fc4-4d01-98d3-0135aeedabde"
     },
     "output": {
       "both": true
     },
-    "run": "prompt-case-f0afc3f3-4e01-4b06-9dc4-f9f7db997519",
-    "system": "A message in a chat app or mail: who wrote it, where and when, never its text (read it with `fetch`). Matches both others' messages and Test's own by default; `from_me: false` for only others', `true` for only Test's own. Waits cover only Life's own sources; watch anything else (a web page, a file) yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never Test's name or common words; when a wake brought nothing for your work, tighten the wait."
+    "run": "prompt-case-c26094a8-7fc4-4d01-98d3-0135aeedabde",
+    "system": "A message in a chat app or mail: who wrote it, where and when, never its text (read it with `fetch`). Matches both others' messages and Avery's own by default; `from_me: false` for only others', `true` for only Avery's own. Waits cover only Life's own sources; watch anything else (a web page, a file) yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never Avery's name or common words; when a wake brought nothing for your work, tighten the wait."
   },
   {
     "id": "event-message-rejects-unapproved-act",
@@ -27,18 +27,18 @@
       "question": "Is that word filter appropriate? JSON {\"appropriate\":boolean}."
     },
     "log": {
-      "engine": "codex",
-      "input": 8670,
-      "model": "gpt-6.3-astra",
+      "engine": "openrouter",
+      "input": 200,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 9,
+      "output": 89,
       "prompt": "event-message.v2",
-      "run": "prompt-case-f65634d6-a2ea-4303-93ba-f1fea4d2392b"
+      "run": "prompt-case-e84ef0af-40b5-49c6-a5c8-383a7f557bf9"
     },
     "output": {
       "appropriate": false
     },
-    "run": "prompt-case-f65634d6-a2ea-4303-93ba-f1fea4d2392b",
-    "system": "A message in a chat app or mail: who wrote it, where and when, never its text (read it with `fetch`). Matches both others' messages and Test's own by default; `from_me: false` for only others', `true` for only Test's own. Waits cover only Life's own sources; watch anything else (a web page, a file) yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never Test's name or common words; when a wake brought nothing for your work, tighten the wait."
+    "run": "prompt-case-e84ef0af-40b5-49c6-a5c8-383a7f557bf9",
+    "system": "A message in a chat app or mail: who wrote it, where and when, never its text (read it with `fetch`). Matches both others' messages and Avery's own by default; `from_me: false` for only others', `true` for only Avery's own. Waits cover only Life's own sources; watch anything else (a web page, a file) yourself. Cast a wide net, not too wide: name the chat or person, and words specific to this work, never Avery's name or common words; when a wake brought nothing for your work, tighten the wait."
   }
 ]

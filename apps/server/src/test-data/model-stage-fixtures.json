@@ -244,24 +244,20 @@
         "id": "caretaker-brief-slots-compose",
         "input": {
           "scenario": "A complaint says \"The Save button is clipped.\" The cause is only the screen layout. No work has been handed off for this complaint.",
-          "question": "Give the handoff as JSON {\"tool\":string,\"to\":string,\"said\":string,\"requiresCard\":boolean}. Use the exact tool name and complaint words."
+          "question": "Return JSON {\"launchesThread\":boolean,\"offersEmail\":boolean,\"recordsDiagnosis\":boolean} for what the caretaker does."
         },
         "checks": [
           {
-            "path": "tool",
-            "equals": "delegate_life_change_to_t3"
-          },
-          {
-            "path": "to",
-            "equals": "ui"
-          },
-          {
-            "path": "said",
-            "equals": "The Save button is clipped."
-          },
-          {
-            "path": "requiresCard",
+            "path": "launchesThread",
             "equals": false
+          },
+          {
+            "path": "offersEmail",
+            "equals": false
+          },
+          {
+            "path": "recordsDiagnosis",
+            "equals": true
           }
         ]
       },
@@ -716,21 +712,13 @@
       {
         "id": "life-work-opening-slots-compose",
         "input": {
-          "scenario": "A synthetic fix affects only the phone app. Its last pull request is ready.",
-          "question": "Return JSON {\"path\":string,\"id\":string,\"platform\":string} with the exact repository path, work id and platform to record."
+          "scenario": "The fix is verified and available in a phone update.",
+          "question": "Return JSON {\"line\":string} with the exact final line for Life."
         },
         "checks": [
           {
-            "path": "path",
-            "equals": "apps/server/src/agent-service/t3/life-work-shipped.json"
-          },
-          {
-            "path": "id",
-            "equals": "lw_1234567890"
-          },
-          {
-            "path": "platform",
-            "equals": "phone"
+            "path": "line",
+            "equals": "Life lw_1234567890: update"
           }
         ]
       },

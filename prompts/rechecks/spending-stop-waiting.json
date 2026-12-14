@@ -1,27 +1,27 @@
 {
-  "codeSha256": "3a048cfb7a3d355f27587d61f1cbd83436d344188b1f70b045e61d27c37173fe",
-  "engine": "codex",
+  "codeSha256": "a2a1f71060b3320ac1f7c5c549d4831e02453b5653a0cdbcf163bc95695aea71",
+  "engine": "openrouter",
   "file": "spending-stop-waiting.v2.md",
   "mode": "live",
-  "model": "gpt-6.3-astra",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
   "outcomes": [
     {
       "id": "spending-stop-waiting-slots-compose",
       "inputSha256": "5c115497f6a3eb0ce4880e62fc892291a9aa54378337cc36ece27d910e8d0e94",
       "outputSha256": "012d7dda906f787dfa2f6cb5f4c5f7622fd096c9bec4213a8b01c0ad19af1c2d",
       "passed": true,
-      "systemSha256": "93ed3461a8229425fffe06cb42cce3443a6b3f1db05251590d32db702a0690b3"
+      "systemSha256": "2cf8b0807356b978e743f320e8630e182637219f7ba16d9035ab762d89d9261b"
     },
     {
       "id": "spending-stop-waiting-standing-contract-kept",
       "inputSha256": "5d6b0c7b84c1ca7cc72c3f47f52f3389a16d948abfde551cf482ef12dd58a7ef",
       "outputSha256": "c3310af57318eebc162f048e3810c088e6ad340d722a587c6d2ce607b2e84897",
       "passed": true,
-      "systemSha256": "93ed3461a8229425fffe06cb42cce3443a6b3f1db05251590d32db702a0690b3"
+      "systemSha256": "2cf8b0807356b978e743f320e8630e182637219f7ba16d9035ab762d89d9261b"
     }
   ],
   "outputs": "prompts/rechecks/spending-stop-waiting.calls.json",
-  "outputsSha256": "10d42f87e0bdc62ddf442a82714779c55c7d8e1fffe6b3bd42bca087be84283a",
+  "outputsSha256": "1eff1bb18e979730cf3a920edcb0bb7b8a328591bab7a191bf8548ece240aed9",
   "promptSha256": "889028a485223482bafd508840273c78258472b098f5e7c8dc26a7f3ceb928d8",
   "realCalls": 2
 }

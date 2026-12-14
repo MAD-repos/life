@@ -10,7 +10,6 @@ import type { TestAgentService } from "../test-support/test-agent-service";
 import { flush, reply, setup } from "../test-support/test-agent-service";
 import { askLife, stopMainSession, storedAnswerOf } from "./main-session";
 import {
-  hisAskRefOf,
   hisWordsEntryOf,
   hisWordsIn,
   isSpokenWords,
@@ -248,13 +247,19 @@ test("an act binds to one ask of the turn: the same words twice are one request,
     () => undefined
   );
   await flush();
-  const refOf = (said: string) => hisAskRefOf(t.agentService, turn, said, "x");
+  const entryOf = (said: string) => hisWordsEntryOf(t.agentService, turn, said);
   // His whole words of the two alike asks: the oldest, every time; never the third, which holds them too.
-  expect(refOf("Fix the export button")).toBe("tell-life:ask:k-1:x");
-  expect(refOf("Fix the export button")).toBe("tell-life:ask:k-1:x");
-  expect(refOf("fix the export button yet")).toBe("tell-life:ask:k-3:x");
+  expect(entryOf("Fix the export button")).toBe(
+    askEntryOf(t.agentService.db, "k-1")?.id
+  );
+  expect(entryOf("Fix the export button")).toBe(
+    askEntryOf(t.agentService.db, "k-1")?.id
+  );
+  expect(entryOf("fix the export button yet")).toBe(
+    askEntryOf(t.agentService.db, "k-3")?.id
+  );
   // A part of asks worded differently: refused, never guessed.
-  expect(() => refOf("the export button")).toThrow("quote more");
+  expect(() => entryOf("the export button")).toThrow("quote more");
   t.fake.hear(ref, { kind: "words", text: "Handed." });
   t.fake.exit(ref);
   await Promise.all([first, second, third]);
@@ -318,8 +323,8 @@ test("the same words about two different things on his screen are refused, never
     () => undefined
   );
   await flush();
-  expect(hisAskRefOf(t.agentService, turn, "Fix this", "x")).toBe(
-    "tell-life:ask:k-1:x"
+  expect(hisWordsEntryOf(t.agentService, turn, "Fix this")).toBe(
+    askEntryOf(t.agentService.db, "k-1")?.id
   );
   const other = askLife(
     t.agentService,
@@ -327,7 +332,7 @@ test("the same words about two different things on his screen are refused, never
     () => undefined
   );
   await flush();
-  expect(() => hisAskRefOf(t.agentService, turn, "Fix this", "x")).toThrow(
+  expect(() => hisWordsEntryOf(t.agentService, turn, "Fix this")).toThrow(
     "different things on his screen"
   );
   t.fake.hear(ref, { kind: "words", text: "Done." });

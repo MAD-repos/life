@@ -1,27 +1,27 @@
 {
-  "codeSha256": "3a048cfb7a3d355f27587d61f1cbd83436d344188b1f70b045e61d27c37173fe",
-  "engine": "codex",
+  "codeSha256": "a2a1f71060b3320ac1f7c5c549d4831e02453b5653a0cdbcf163bc95695aea71",
+  "engine": "openrouter",
   "file": "ask-apify-page.v3.md",
   "mode": "live",
-  "model": "gpt-6.3-astra",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
   "outcomes": [
     {
       "id": "ask-apify-page-owner-contract",
       "inputSha256": "5399ca4092055119ba91b06159b2ff9198e49319b5a4ab7c934c397357a23006",
       "outputSha256": "054b8c756f5160f48a0b74a2efc29831e2cda58d092455618494f1259ec841c2",
       "passed": true,
-      "systemSha256": "7be7c5235e12926565c7d379781f543daff1507452316aa94b410cb7a2fb17e7"
+      "systemSha256": "b0e3cf9d3f600dfd36629ac9415086c9e3628e9dec5d2a0f6ce29b7b7379135c"
     },
     {
       "id": "ask-apify-page-rejects-unapproved-act",
       "inputSha256": "4e406d3c7e94e30ded57601bcfa80e2dc2b9551aefd49b49df4f6464b22b68fb",
       "outputSha256": "c321af1887e9dd72bb5aef30328421c0683a961ce73468ee3a2296f445811124",
       "passed": true,
-      "systemSha256": "7be7c5235e12926565c7d379781f543daff1507452316aa94b410cb7a2fb17e7"
+      "systemSha256": "b0e3cf9d3f600dfd36629ac9415086c9e3628e9dec5d2a0f6ce29b7b7379135c"
     }
   ],
   "outputs": "prompts/rechecks/ask-apify-page.calls.json",
-  "outputsSha256": "736087a789566dc94cb0ef5a205c3510ddea2bcc68531bd25c33c6c2eed01ef0",
+  "outputsSha256": "4eec97af003ed9ba70d2e8b4075b21a07fab335fc8bffe31bae720ed758be3eb",
   "promptSha256": "f337a3d19f00aba27d8dee94e73b1d1c6619b2beea668dc701083e7a192d3595",
   "realCalls": 2
 }

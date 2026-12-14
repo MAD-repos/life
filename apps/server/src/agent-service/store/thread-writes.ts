@@ -210,10 +210,11 @@ export const upsertLifeWorkFollow = (
 
 /** Marks `life_work_follow` `id` as told at `at`. */
 export const markLifeWorkFollowTold = (db: Database, id: string, at: string) =>
-  runWrite(db, "update life_work_follow set told_at = ? where id = ?", [
-    at,
-    id,
-  ]);
+  runWrite(
+    db,
+    "update life_work_follow set told_at = ? where id = ? and told_at is null",
+    [at, id]
+  );
 
 /** Records an initial unconfirmed `life_work_handoff` row before sending to T3. */
 export const insertLifeWorkHandoff = (
@@ -226,16 +227,17 @@ export const insertLifeWorkHandoff = (
     [h.key, h.thread, h.handedAt, h.error]
   );
 
-/** Sets or clears `error` on `life_work_handoff` `key`. */
-export const setLifeWorkHandoffError = (
+/** Confirm the new thread only together with its automatic follow. */
+export const recordLifeWorkOutcome = (
   db: Database,
   key: string,
-  error: string | null
+  thread: string
 ) =>
-  runWrite(db, "update life_work_handoff set error = ? where key = ?", [
-    error,
-    key,
-  ]);
+  runWrite(
+    db,
+    "update life_work_handoff set thread = ?, error = null where key = ?",
+    [thread, key]
+  );
 
 /** Records a send to an assignment's T3 thread (update existing or insert/replace new thread). */
 export function recordT3ThreadSend(

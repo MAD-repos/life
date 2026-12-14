@@ -39,8 +39,6 @@ import {
   closeOpenAssignment,
   openAgentServiceStore,
 } from "../store/agent-service-writes";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as t3Seat from "../t3/t3-seat";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import {
   isSettledAtOnce,
@@ -381,47 +379,23 @@ test("the caretaker reads a complaint through its agent tool server only on the 
   ).not.toContain("forward_owner_ask_to_agent");
 });
 
-test("on his own Life with his Life work threads set, the caretaker sends a cause in Life's code to them, once per complaint, on its words", async () => {
-  const id = agentInRole(agentService.db, "caretaker")?.id ?? "";
-  const call = agentToolCallOf(id);
-  // Its brief is read fresh, so a caretaker registered before it gets it too. Off: a mail to the developer.
+test("only the main session handles code fixes, and only his own Life skips the feedback draft", async () => {
   const caretaker = agentInRole(agentService.db, "caretaker");
-  expect(caretaker && rulesOf(caretaker, true)).toContain("Life's developer");
   const was = settings().agentService;
   const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
-  const sent = spyOn(t3Seat, "sendT3").mockResolvedValue(undefined as never);
-  setSettings({
-    agentService: { lifeWork: { core: "t-core", ui: "t-ui" }, runtimes: {} },
-  });
+  setSettings({ agentService: { lifeWork: {}, runtimes: {} } });
   try {
-    const rules = (caretaker && rulesOf(caretaker, true)) ?? "";
-    expect(rules).toContain("delegate_life_change_to_t3");
-    expect(rules).not.toContain("an audit of what went wrong");
-    // A second Life never gets it, the setting notwithstanding.
+    expect(caretaker && rulesOf(caretaker, true)).toContain(
+      "Leave code changes to the main session"
+    );
     expect(caretaker && rulesOf(caretaker, false)).toContain(
       "Life's developer"
     );
-    const brief = { brief: "The name reader drops cousins.", to: "core" };
-    const notHis = await call("delegate_life_change_to_t3", {
-      ...brief,
-      said: "Dre is a stranger to me",
-    });
-    expect(notHis.content[0]?.text).toContain("a complaint you are fixing");
-    const handed = await call("delegate_life_change_to_t3", {
-      ...brief,
-      said: "Dre is my cousin Mina",
-    });
-    expect(handed.content[0]?.text).toContain("t-core");
-    // Other words of the same complaint, on a later wake: the first send, never a second message.
-    const again = await call("delegate_life_change_to_t3", {
-      ...brief,
-      said: "my cousin Mina, not a stranger",
-    });
-    expect(again.content[0]?.text).toContain("t-core");
-    expect(sent).toHaveBeenCalledTimes(1);
-    expect(sent.mock.calls[0]?.[1]).toBe("t-core");
+    const tools = await listAgentTools(agentService, caretaker?.id ?? "");
+    expect(tools.map((t) => t.name)).not.toContain(
+      "delegate_life_change_to_t3"
+    );
   } finally {
-    sent.mockRestore();
     own.mockRestore();
     setSettings({ agentService: was ?? null });
   }

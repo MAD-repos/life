@@ -9,7 +9,9 @@ import { z } from "zod";
 import context from "../../apps/server/src/test-data/agent-prompt-context.json" with {
   type: "json",
 };
-import stageData from "../../apps/server/src/test-data/model-stage-fixtures.json";
+import stageData from "../../apps/server/src/test-data/model-stage-fixtures.json" with {
+  type: "json",
+};
 import { parseScriptArgs } from "../shared/script-cli";
 
 /** A prompt file's frozen record in `prompts/versions.json`: its text's digest and the cases re-run when it was made
@@ -333,7 +335,7 @@ const readAgentStageSystem = async (
     const { caretakerBriefOf } = await import(
       "@life/server/src/agent-service/assignments/role-agents"
     );
-    return caretakerBriefOf({ core: "fixture-core", ui: "fixture-ui" });
+    return caretakerBriefOf(true);
   }
   if (
     stage === "agent-service-brief" ||
@@ -345,7 +347,7 @@ const readAgentStageSystem = async (
     );
     return stage === "agent-service-brief"
       ? rulesOf(context.worker, false)
-      : readMainBrief();
+      : readMainBrief(true);
   }
   if (stage === "first-turn" || stage === "spending-stop") {
     return readAssignmentMessage(stage);
