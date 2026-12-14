@@ -2,8 +2,8 @@
 
 Created: 2026-12-14
 Updated: 2026-12-14
-Branch: t3/windows-codex-verifier
-PRs: #3171, #3176
+Branch: t3/windows-local-codex-proof
+PRs: #3171, #3176, #3177
 Thread: mcp:launch:2c5e0a625ba817682e9d6bf02e088a12882f39df29efafc0cab401f331bb1fa2
 Worktree: life-codex-zero-tools
 
@@ -24,7 +24,7 @@ D04. Plan review required explicit bundled success, including Swift, all frames 
 - [x] M1 Detect warmup exposure · D01. Add synthetic regression coverage for both clients.
 - [x] M2 Restrict both clients · D02. Exercise actual flags with loopback data, refusal and failure cases.
 - [x] M3 Verify and deliver · D03. Mac checks and independent review passed. Windows proof remains open.
-- [ ] M4 Verify Windows · D07–D08. Run the manual workflow on the published revision and inspect both results.
+- [x] M4 Verify Windows · D07–D08. Run the manual workflow on the published revision and inspect both results.
 - [ ] M5 Decide cutover readiness · D03. Require all target evidence before any switch.
 
 ## Evidence
@@ -46,3 +46,7 @@ D09. The first Windows run accepted the pinned executable in Authenticode and in
 D10. Windows must report a valid Authenticode signature and exact OpenAI organization and common name. Keep the non-self-signed chain requirement. For a timestamped signature that Windows accepts, tolerate only expiry of the signing leaf in the extra current-date chain check. Require a timestamp certificate, an expired leaf and no other chain errors, including on issuers. Reject unsigned, tampered, unrelated signed and invalid-chain inputs before execution. Never accept an arbitrary signing date. Verify with negative controls and the real pinned executable on the manual runner. Keep bundled and do not change any release workflow.
 
 The Windows verifier now requires explicit completion and records the last phase reached. Its deadline is 45 seconds to accommodate cold startup. The 13 local binary tests and actionlint passed. Next run the Windows job on the merged revision and check both rejection reasons alongside the real probe. A longer deadline alone does not establish the cause of the first interruption.
+
+D11. Run 49284498343 verified the pinned Windows executable, both negative controls and the unsigned installer. That path bypasses discovery. Before switching, install a separate pinned CLI in a disposable npm prefix, require Life to resolve that exact installation and stage it privately, then verify Sol and Astra with synthetic input, signed-out status and agent hook discovery. No account credentials or live inference. Preserve the original install and trust checks. Any failure holds the switch.
+
+The exact separate-install probe passed locally on macOS using a disposable npm prefix with Codex 0.177.3, an empty home and both models. The Windows result requires a manual dispatch after merge.

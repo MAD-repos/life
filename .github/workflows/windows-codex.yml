@@ -94,3 +94,46 @@ jobs:
             if ($installed.Hash -ne $built.Hash) { throw "Installed file differs: $file" }
             Write-Host "Verified $file"
           }
+      - name: Install a separate Codex outside the checkout
+        id: local
+        if: "!cancelled() && steps.dependencies.outcome == 'success'"
+        run: |
+          $prefix = Join-Path $env:RUNNER_TEMP 'npm'
+          npm install --global --prefix $prefix --ignore-scripts --no-audit --no-fund @openai/codex@0.177.3
+          if ($LASTEXITCODE -ne 0) { throw 'Separate Codex installation failed' }
+          $prefix >> $env:GITHUB_PATH
+      - name: Discover the separate CLI and check both models and the agent guard
+        if: "!cancelled() && steps.local.outcome == 'success'"
+        shell: bash
+        run: |
+          bun -e '
+            import { mkdir, realpath } from "node:fs/promises";
+            import { join, sep } from "node:path";
+            import { cliEnv } from "./apps/server/src/core/cli-env";
+            import { codexLoginEnvOf } from "./apps/server/src/models/runtime-auth";
+            import { resolveTrustedCodexBinary } from "./apps/server/src/models/providers/codex-trust";
+            import { readCodexReadiness } from "./apps/server/src/models/providers/codex";
+            import { CODEX_GUARD_KEY, readCodexHooksTrust } from "./apps/server/src/agent-service/runtimes/codex/codex-sessions";
+            const root = await realpath(process.env.RUNNER_TEMP);
+            const stagingRoot = join(root, "separate-stage");
+            const resolved = await resolveTrustedCodexBinary({ stagingRoot });
+            if (!resolved.ok) throw new Error(resolved.message);
+            const { sourcePath, stagedPath } = resolved.binary;
+            if (!sourcePath.startsWith(join(root, "npm") + sep) || !stagedPath.startsWith(stagingRoot + sep)) {
+              throw new Error("Life did not stage the separate npm installation");
+            }
+            const home = join(root, "empty-codex-home");
+            await mkdir(home);
+            for (const model of ["gpt-6.1-sol", "gpt-6.3-astra"]) {
+              const result = await readCodexReadiness({
+                model, codexHome: home, resolveBinary: async () => resolved
+              });
+              if (!result.installed || !result.trusted || !result.verified || result.signedIn || result.failure !== "signed_out") {
+                throw new Error(model + ": " + result.failure);
+              }
+              console.log(model, "verified isolation and signed-out status");
+            }
+            const hooks = await readCodexHooksTrust(stagedPath, codexLoginEnvOf(false, cliEnv(), home));
+            if (!hooks[CODEX_GUARD_KEY]?.trusted_hash) throw new Error("Missing send guard");
+            console.log("Verified hook discovery on separate Codex");
+          '
