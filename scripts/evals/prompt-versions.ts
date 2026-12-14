@@ -125,29 +125,101 @@ export function casePasses(fixture: StageCase, output: unknown) {
   );
 }
 
-const RECEIPT_CODE = [
+const MODEL_STAGE_FIXTURES =
+  "apps/server/src/test-data/model-stage-fixtures.json";
+const SHARED_RECEIPT_CODE = [
   "scripts/evals/prompt-versions.ts",
-  "apps/server/src/test-data/agent-prompt-context.json",
-  "apps/server/src/test-data/model-stage-fixtures.json",
   "apps/server/src/models/llm.ts",
   "apps/server/src/models/prompt-parts.ts",
-  "apps/server/src/memory/owner-requests/request-submission.ts",
+] as const;
+const OWNER_REQUEST_PAGE_CODE = [
   "apps/server/src/memory/owner-requests/owner-request-pages.ts",
-  "apps/server/src/memory/owner-requests/owner-request-preview.ts",
-  "apps/server/src/agent-service/assignments/agent-packet.ts",
-  "apps/server/src/agent-service/assignments/first-turns.ts",
-  "apps/server/src/agent-service/assignments/role-agents.ts",
-  "apps/server/src/agent-service/owner-requests/spending-stop.ts",
-  "apps/server/src/wire/answer-blocks.ts",
-  "apps/server/src/agent-service/main-session/main-session-prompt.ts",
+  "apps/server/src/memory/owner-requests/request-submission.ts",
   "apps/server/src/memory/asks/needs.ts",
-  "apps/server/src/events/events.ts",
-  "apps/server/src/agent-service/t3/life-work.ts",
-];
+] as const;
+const STAGE_RECEIPT_CODE: Record<string, readonly string[]> = {
+  "agent-service-brief": [
+    "apps/server/src/test-data/agent-prompt-context.json",
+    "apps/server/src/agent-service/assignments/agent-packet.ts",
+    "apps/server/src/memory/owner-requests/owner-request-pages.ts",
+  ],
+  "answer-first": [
+    "apps/server/src/agent-service/assignments/agent-packet.ts",
+    "apps/server/src/wire/answer-blocks.ts",
+    "apps/server/src/memory/owner-requests/owner-request-pages.ts",
+  ],
+  "ask-pages": OWNER_REQUEST_PAGE_CODE,
+  "caretaker-brief": [
+    "apps/server/src/agent-service/assignments/role-agents.ts",
+  ],
+  "first-turn": [
+    "apps/server/src/test-data/agent-prompt-context.json",
+    "apps/server/src/agent-service/assignments/first-turns.ts",
+  ],
+  "life-work-opening": ["apps/server/src/agent-service/t3/life-work.ts"],
+  "main-session": [
+    "apps/server/src/agent-service/assignments/agent-packet.ts",
+    "apps/server/src/wire/answer-blocks.ts",
+    "apps/server/src/memory/owner-requests/owner-request-pages.ts",
+  ],
+  "matter-words": [
+    "apps/server/src/agent-service/main-session/main-session-prompt.ts",
+  ],
+  "owner-request-rules": OWNER_REQUEST_PAGE_CODE,
+  "owner-request-self-check": [
+    "apps/server/src/memory/owner-requests/owner-request-preview.ts",
+    ...OWNER_REQUEST_PAGE_CODE,
+  ],
+  "setup-interview": [
+    "apps/server/src/agent-service/main-session/main-session-prompt.ts",
+  ],
+  "spending-stop": [
+    "apps/server/src/test-data/agent-prompt-context.json",
+    "apps/server/src/agent-service/owner-requests/spending-stop.ts",
+  ],
+  "spending-stop-waiting": [
+    "apps/server/src/agent-service/owner-requests/spending-stop.ts",
+  ],
+};
+const stageCodeOf = (stage: string): readonly string[] => {
+  const direct = STAGE_RECEIPT_CODE[stage];
+  if (direct) {
+    return direct;
+  }
+  if (stage.startsWith("ask-")) {
+    return OWNER_REQUEST_PAGE_CODE;
+  }
+  if (stage.startsWith("event-")) {
+    return ["apps/server/src/events/events.ts"];
+  }
+  return [];
+};
 const readCode = (file: string) =>
   readFileSync(join(LIFE_CODE_DIR, file), "utf8");
-export const receiptCodeDigest = (read = readCode) =>
-  jsonDigest(RECEIPT_CODE.map((file) => [file, sha256Hex(read(file))]));
+const stageFixtureDigestOf = (
+  stage: string,
+  read: (file: string) => string
+): string => {
+  const raw = read(MODEL_STAGE_FIXTURES);
+  try {
+    const parsed = z.record(z.string(), z.unknown()).safeParse(JSON.parse(raw));
+    if (parsed.success && Object.hasOwn(parsed.data, stage)) {
+      return jsonDigest(parsed.data[stage]);
+    }
+  } catch {
+    // Mock readers in unit tests may supply plain placeholder strings.
+  }
+  return sha256Hex(raw);
+};
+export const receiptCodeFilesOf = (stage: string): readonly string[] => [
+  ...SHARED_RECEIPT_CODE,
+  ...stageCodeOf(stage),
+];
+export const receiptCodeDigest = (stage: string, read = readCode): string =>
+  jsonDigest([
+    ...receiptCodeFilesOf(stage).map((file) => [file, sha256Hex(read(file))]),
+    [MODEL_STAGE_FIXTURES, stageFixtureDigestOf(stage, read)],
+  ]);
 
 /** A replay can exercise this writer, but its mode is retained and refused by the frozen-version validator. */
 function resultOf(
@@ -156,7 +228,7 @@ function resultOf(
   calls: CaseCall[],
   fixture: StageFixture,
   mode: "live" | "replay",
-  codeSha256 = receiptCodeDigest()
+  codeSha256 = receiptCodeDigest(stageOf(file))
 ) {
   if (calls.length !== fixture.cases.length || !calls.length) {
     throw new Error("incomplete case run");
@@ -216,7 +288,7 @@ export function receiptProblemsOf(
     if (
       receipt.file !== file ||
       receipt.promptSha256 !== sha256Hex(text) ||
-      receipt.codeSha256 !== receiptCodeDigest(read)
+      receipt.codeSha256 !== receiptCodeDigest(stageOf(file), read)
     ) {
       return ["stale live receipt"];
     }

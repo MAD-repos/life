@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -11,6 +11,7 @@ import {
   jsonDigest,
   readPromptVersions,
   receiptCodeDigest,
+  receiptCodeFilesOf,
   receiptProblemsOf,
   STAGES,
   stageOf,
@@ -167,7 +168,7 @@ const receiptFixture = () => {
     systemSha256: sha256Hex(call.system),
   };
   const receipt = {
-    codeSha256: receiptCodeDigest(() => "code"),
+    codeSha256: receiptCodeDigest(stageOf(file), () => "code"),
     engine: "claude",
     file,
     mode: "live",
@@ -258,6 +259,65 @@ test("receipt validator rejects replay, zero/missing calls, stale composition/in
       }
     )
   ).not.toEqual([]);
+});
+
+describe("receiptCodeDigest", (): void => {
+  const baseFiles: Record<string, string> = {
+    "apps/server/src/agent-service/t3/life-work.ts": "v1",
+    "apps/server/src/events/events.ts": "v1",
+    "apps/server/src/models/llm.ts": "v1",
+    "apps/server/src/models/prompt-parts.ts": "v1",
+    "apps/server/src/test-data/model-stage-fixtures.json": JSON.stringify({
+      "event-message": { cases: [{ id: "e1" }] },
+      "life-work-opening": { cases: [{ id: "lw1" }] },
+      "setup-interview": { cases: [{ id: "s1" }] },
+    }),
+    "scripts/evals/prompt-versions.ts": "v1",
+  };
+  const readFrom =
+    (overrides: Record<string, string> = {}): ((file: string) => string) =>
+    (file: string): string =>
+      overrides[file] ?? baseFiles[file] ?? "same";
+
+  it("isolates stage-specific consumers", (): void => {
+    const lifeWorkEdit = readFrom({
+      "apps/server/src/agent-service/t3/life-work.ts": "v2",
+    });
+    expect(receiptCodeFilesOf("life-work-opening")).toContain(
+      "apps/server/src/agent-service/t3/life-work.ts"
+    );
+    expect(receiptCodeDigest("life-work-opening", lifeWorkEdit)).not.toBe(
+      receiptCodeDigest("life-work-opening", readFrom())
+    );
+    expect(receiptCodeDigest("setup-interview", lifeWorkEdit)).toBe(
+      receiptCodeDigest("setup-interview", readFrom())
+    );
+    expect(receiptCodeDigest("event-message", lifeWorkEdit)).toBe(
+      receiptCodeDigest("event-message", readFrom())
+    );
+  });
+
+  it("isolates per-stage fixtures while keeping shared core global", (): void => {
+    const fixtureEdit = readFrom({
+      "apps/server/src/test-data/model-stage-fixtures.json": JSON.stringify({
+        "event-message": { cases: [{ id: "e1" }] },
+        "life-work-opening": { cases: [{ id: "lw2" }] },
+        "setup-interview": { cases: [{ id: "s1" }] },
+      }),
+    });
+    expect(receiptCodeDigest("life-work-opening", fixtureEdit)).not.toBe(
+      receiptCodeDigest("life-work-opening", readFrom())
+    );
+    expect(receiptCodeDigest("setup-interview", fixtureEdit)).toBe(
+      receiptCodeDigest("setup-interview", readFrom())
+    );
+    const sharedEdit = readFrom({
+      "apps/server/src/models/prompt-parts.ts": "v2",
+    });
+    expect(receiptCodeDigest("setup-interview", sharedEdit)).not.toBe(
+      receiptCodeDigest("setup-interview", readFrom())
+    );
+  });
 });
 
 test("the actual case runner's injected replay cannot emit an accepted live receipt", async () => {

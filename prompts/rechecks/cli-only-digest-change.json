@@ -361,5 +361,33 @@
       "apps/server/src/memory/owner-requests/owner-request-preview.ts",
       "apps/server/src/agent-service/t3/life-work.ts"
     ]
+  },
+  "perStageDigest": {
+    "kind": "per-stage-digest-reattestation",
+    "beforeCodeSha256": "a2a1f71060b3320ac1f7c5c549d4831e02453b5653a0cdbcf163bc95695aea71",
+    "reason": "Owner approved scoping RECEIPT_CODE per stage on 2026-12-14. Prompt text, stage fixtures, inputs, outputs, logs and evaluation logic are unchanged; only codeSha256 switched from a single global digest to per-stage consumer + fixture digests. No paid rerun.",
+    "receipts": {
+      "prompts/rechecks/agent-service-brief.json": "4453dfc8c723d803ecc37be03ca2b04953664a7440b795bf1d968d414d4ad9f7",
+      "prompts/rechecks/agent-service-gate.json": "212b396ed9fce629f10da30490189e756d323fef7ccaae0d533e0da2e4661d80",
+      "prompts/rechecks/answer-first.json": "d3cec75cd4e70014b390bf3b461ef53647e112c489712f37de8671fc2753f21d",
+      "prompts/rechecks/ask-access-page.json": "282b28e0556119e15abf0a55f6b0a9652e02bd41b7bc2ab0ed53dcbb85fce987",
+      "prompts/rechecks/ask-account-page.json": "bfb0f1048e049bee00ae2ca04744966a5db9a270e02a53176e91e43d2cbebaa8",
+      "prompts/rechecks/ask-apify-page.json": "caac774a56cc01682e08d4c45191f1ab8a577bb0df19d260c92ea81dab4fdf04",
+      "prompts/rechecks/ask-pages.json": "70dd9017d2a3863adcda47b53971b3ea846c1b57e37669415c634461d713b60e",
+      "prompts/rechecks/ask-qr-page.json": "60e710d3929adc26ef45f7cf10c018aa74190fff2da74e4271254fe06e42e9f6",
+      "prompts/rechecks/caretaker-brief.json": "a0ce4a3468374ebe3c196f9e790d09016f041027dcb755b9dc4d087c6d3a16af",
+      "prompts/rechecks/connector-instructions.json": "ef7251b83c88722540cfad606faa6d08c395a7b1d7615e32cae2f2fdd2c640c9",
+      "prompts/rechecks/event-message.json": "40c05984c52296ce735691a880fc7f3b30a6a22c7cafbb4b1b9001af26fb9c14",
+      "prompts/rechecks/event-revision-asked.json": "74b0fdf4438367d9894a3ac56c7cd78988f27c510cd8861ae3266b6ce386dba8",
+      "prompts/rechecks/first-turn.json": "3e0d5362e8c184af0ff37d3a7b54bcc4d6d5259893ea3ec0d8641e1c55761b8c",
+      "prompts/rechecks/life-work-opening.json": "c0be1559441f56d5a4961f166439820ed25c7f6c87dc52edcb3c6313405cd304",
+      "prompts/rechecks/main-session.json": "ea3fcf0256bf2f74a82f11fe1a797bed0e4471b6107484912d40d7a0dc729a8d",
+      "prompts/rechecks/matter-words.json": "27aa1943c09a2ec628fda95f2a7a2eb42ac0d609bcd51ee7a9c5bbfeac4a083b",
+      "prompts/rechecks/owner-request-rules.json": "46f50c85e6a983c5c2a21bf3e69a645dff015d7901731cfecf0da7bbb7182d5d",
+      "prompts/rechecks/owner-request-self-check.json": "4ca4837b6a10c0e358901332cbf987972f0f01f897d02faa58ebe9cc07cd0ca4",
+      "prompts/rechecks/setup-interview.json": "75928bd6f218681f917e8448c862ac90a5f1191770232a4aabccefbf98d8c656",
+      "prompts/rechecks/spending-stop-waiting.json": "efde6980da9cb6127fdad6bfbd3e2d6d6f96df778d0f883b52e7c9a560469754",
+      "prompts/rechecks/spending-stop.json": "b26f0328bd9d62992cfc4ecc8a37b67f18d261cbacff464dc5e2cd32420803b5"
+    }
   }
 }
