@@ -163,7 +163,7 @@ function moduleOf({ file, text }: Source): Module {
 }
 
 /** The parsed production code, with the one name every binding resolves to (`<module>:<top-level name>`). */
-function codeOf(sources: Source[]) {
+function parseSources(sources: Source[]) {
   const mods = sources.map(moduleOf);
   const byKey = new Map(mods.map((m) => [m.key, m]));
   const canonical = (key: string | undefined, seen = 0): string | undefined => {
@@ -187,7 +187,17 @@ function codeOf(sources: Source[]) {
   };
   return { byKey, canonical, mods, resolve };
 }
-type Code = ReturnType<typeof codeOf>;
+type Code = ReturnType<typeof parseSources>;
+type IndexedCode = Code & {
+  callers: Map<string, Ref[]>;
+  writes: MemoryWrite[];
+};
+
+// Both checks examine the same immutable syntax tree. Index it once per tree.
+const codeOf = (sources: Source[]): IndexedCode => {
+  const code = parseSources(sources);
+  return { ...code, callers: callersOf(code), writes: memoryWritesOf(code) };
+};
 
 /** Where memory paths are named: a value (`CORRECTIONS`, `join(EPISODES, …)`) or a function (`pagePath`), each to its stored file. */
 interface MemoryPaths {
@@ -390,7 +400,9 @@ function callersOf({ mods, resolve }: Code) {
   const callers = new Map<string, Ref[]>();
   const refer = (to: string | undefined, ref: Ref) => {
     if (to && to !== ref.from) {
-      callers.set(to, [...(callers.get(to) ?? []), ref]);
+      const refs = callers.get(to) ?? [];
+      refs.push(ref);
+      callers.set(to, refs);
     }
   };
   for (const mod of mods) {
@@ -453,11 +465,9 @@ const keyOfWriter = (writer: string) => {
 };
 
 /** G1's problems: a write from an unnamed writer, an `always` writer reachable outside the lock, a `single-line` writer doing more than append. */
-function writerProblemsOf(code: Code, rows: WriterRow[]) {
-  const writes = memoryWritesOf(code).filter(
-    (w) => !w.stored.startsWith(STATE)
-  );
-  const callers = callersOf(code);
+function writerProblemsOf(code: IndexedCode, rows: WriterRow[]) {
+  const writes = code.writes.filter((w) => !w.stored.startsWith(STATE));
+  const { callers } = code;
   const byStored = new Map(rows.map((r) => [r.stored, r]));
   const problems = writes.flatMap((w) => {
     const row = byStored.get(w.stored);
@@ -534,11 +544,11 @@ function deletionDoorProblemsOf(code: Code, importers: string[]) {
  * its own helpers (a stage's rewrite of its own output folder is the stage's: G1 names it); a writer module exports one, and then only writers, types and constants. A read module has no export that
  * reaches a writer, and imports none.
  */
-function readWriteProblemsOf(code: Code) {
-  const writes = memoryWritesOf(code).filter(
+function readWriteProblemsOf(code: IndexedCode) {
+  const writes = code.writes.filter(
     (w) => APPENDS.has(w.call) || w.stored.startsWith(STATE)
   );
-  const callers = callersOf(code);
+  const { callers } = code;
   const direct = new Set(writes.map((w) => keyOfWriter(w.writer)));
   const sameFile = (key: string) => key.slice(0, key.lastIndexOf(":"));
   const writers = new Set<string>();
@@ -603,8 +613,8 @@ const productionSources = () =>
     .filter((f) => !TEST_FILE.test(f))
     .map((file) => ({ file, text: readFileSync(file, "utf8") }));
 
-let parsed: Code | undefined;
-const productionCode = () => {
+let parsed: IndexedCode | undefined;
+const productionCode = (): IndexedCode => {
   parsed ??= codeOf(productionSources());
   return parsed;
 };
@@ -619,7 +629,7 @@ const problemsOf = (sources: Source[]) => {
 
 test("every memory write comes from its named writer, under the lock or as single appends; deleted corrections only from the door", () => {
   const c = productionCode();
-  expect(memoryWritesOf(c).length).toBeGreaterThan(40);
+  expect(c.writes.length).toBeGreaterThan(40);
   expect(writerProblemsOf(c, WRITERS)).toEqual([]);
   expect(deletionDoorProblemsOf(c, DELETION_DOOR_IMPORTERS)).toEqual([]);
   // Every listed exception still names a top-level declaration: a stale one fails.
@@ -666,11 +676,11 @@ const fixture = (file: string, text: string) => ({
   file: `${ROOT}${file}`,
   text,
 });
-const RECORD_CORRECTIONS = fixture(
+const CORRECT = fixture(
   "memory/corrections/record-corrections.ts",
   'import { appendJsonl } from "../../core/files";\nimport { CORRECTIONS } from "../store/memory-paths";\nexport const recordCorrections = (list) => appendJsonl(CORRECTIONS, C, list);'
 );
-const RECORD_INFERRED = fixture(
+const INFER = fixture(
   "memory/episodes/record-inferred.ts",
   'import { INFERRED } from "../store/memory-paths";\nexport const recordInferred = (rows) => appendJsonl(INFERRED, P, rows);'
 );
@@ -686,15 +696,7 @@ const DOOR = fixture(
   "host/acts/deletion-door.ts",
   'import { deleteFromMemory } from "../../memory/corrections/delete-from-memory";\nexport const door = () => deleteFromMemory();'
 );
-const GOOD = [
-  PATHS,
-  LOCK,
-  RECORD_CORRECTIONS,
-  RECORD_INFERRED,
-  NOTE_ZONES,
-  NIGHT,
-  DOOR,
-];
+const GOOD = [PATHS, LOCK, CORRECT, INFER, NOTE_ZONES, NIGHT, DOOR];
 
 /** A made-up tree's G1 problems: the good one, plus `file` holding `text`. */
 const g1 = (file?: string, text = "") =>
