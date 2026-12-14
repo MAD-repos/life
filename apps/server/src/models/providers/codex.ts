@@ -251,7 +251,7 @@ const verificationFailureMessage = (
   if (kind === "cli_error") {
     return `Codex CLI isolation verification could not run${subject}: ${detail}. Check the Codex installation and retry.`;
   }
-  return `Codex CLI failed isolation verification${subject}: ${detail}. Update @openai/codex and retry.`;
+  return `Codex CLI failed isolation verification${subject}: ${detail}. Update Codex in Life and retry.`;
 };
 
 const verificationFailureError = (

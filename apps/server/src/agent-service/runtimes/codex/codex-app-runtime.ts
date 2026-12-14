@@ -713,9 +713,10 @@ const openOf =
       } finally {
         compacting = undefined;
       }
-      const after = lastThreadTotal;
       const usage =
-        before && after ? codexTurnUsageOf(after, before) : undefined;
+        before && lastThreadTotal
+          ? codexTurnUsageOf(lastThreadTotal, before)
+          : undefined;
       // A replayed or no-op total spends nothing: none, never a turn of zero tokens.
       return usage && isSpent(usage) ? usage : undefined;
     };
