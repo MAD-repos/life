@@ -1,50 +1,57 @@
+import { join } from "node:path";
 import { clock } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { isOwnLife } from "../../core/platform";
-import { settings } from "../../core/settings";
+import { notDone } from "../../core/refused";
+import { expand, settings } from "../../core/settings";
 import { briefText } from "../../models/prompt-parts";
+import { LIFE_WORK_MODELS } from "../../models/runtime-auth";
 import type { AgentService } from "../store/agent-service-writes";
+import { runAgentServiceTransaction } from "../store/agent-service-writes";
 import {
   insertLifeWorkHandoff,
-  setLifeWorkHandoffError,
+  recordLifeWorkOutcome,
+  upsertLifeWorkFollow,
 } from "../store/thread-writes";
 import type { T3 } from "./t3-seat";
-import { sendT3, t3Of } from "./t3-seat";
+import { startT3Thread, t3Of } from "./t3-seat";
 
-// Life work (his word of 5 Dec 2026): on the Life of the one who builds it (`agentService.lifeWork`), a bug he reports or a
-// feature he asks of Life in Ask Life goes, from the main session's `delegate_life_change_to_t3`, to one of his two T3 threads
-// working on Life's code: `ui` when only its look or screens change, else `core`. So does a complaint whose cause the
-// caretaker finds in Life's code, instead of a mail to the developer (`caretakerBriefOf`). Life sends it once; on his
-// yes it tells him when it is live (`life-work-live.ts`). No other agent's.
-// Privacy: the brief goes to his local T3 server, and from there to the provider that thread runs on (`SECURITY.md`).
-
-/** His Life work threads, read afresh; never a second Life's. */
+// Privacy: the report goes to his local T3 and the provider he chose. Unset agentService.lifeWork to disable.
+// Old core/ui values still enable it but never select a destination.
 export const readLifeWork = (isOwn = isOwnLife()) =>
   isOwn ? settings().agentService?.lifeWork : undefined;
 
 export const lifeWorkOpeningOf = (lifeWorkId: string): string =>
-  briefText("life-work-opening.v2", [], { lifeWorkId });
+  briefText("life-work-opening.v3", [], { lifeWorkId });
 
-/** Life work's id, which its last PR names where it runs (`life-work-shipped.json`): 10 hex of its handoff's key. */
-export const lifeWorkIdOf = (key: string) => `lw_${digest("sha256", key, 10)}`;
+const lifeWorkIdOf = (key: string) => `lw_${digest("sha256", key, 10)}`;
 
-/**
- * `delegate_life_change_to_t3` for an ask (`key`: the caretaker's complaint, or the main session's ask, `hisAskRefOf`): `brief` to
- * his `ui` or `core` Life work thread, once per ask, across restarts (`life_work_handoff`): a repeat gets the first
- * outcome, failed or not, never a second message (T3 may have taken one whose reply was lost). Refused when off.
- * Its id (`lifeWorkIdOf`) is what `notify_when_life_change_is_live` takes.
- */
-export async function delegateLifeChangeToT3(
-  { db }: AgentService,
-  key: string,
-  to: "core" | "ui",
-  brief: string,
-  work = readLifeWork(),
-  t3: T3 = t3Of()
-) {
-  if (!work) {
-    throw new Error("Not done: no Life work threads here.");
+const lifeRepoOf = (): string => {
+  const root = settings().reposFolder;
+  if (!root) {
+    throw notDone("Set the repositories folder for Life work.");
   }
+  return join(expand(root), "life");
+};
+
+/** Reserve before launch, even across restarts. T3 might have started work despite a lost reply. */
+export const delegateLifeChangeToT3 = async (
+  { db }: AgentService,
+  report: {
+    entry: number;
+    provider: keyof typeof LIFE_WORK_MODELS;
+    brief: string;
+    what: string;
+  },
+  work = readLifeWork(),
+  { t3 = t3Of(), folder }: { t3?: T3; folder?: string } = {}
+): Promise<{ id: string; thread: string }> => {
+  if (!work) {
+    throw notDone("Life work is off.");
+  }
+  const { entry, provider, brief, what } = report;
+  const key = `life-work:${entry}`;
+  const id = lifeWorkIdOf(key);
   const first = db
     .query<{ error: string | null; thread: string }, [string]>(
       "select thread, error from life_work_handoff where key = ?"
@@ -52,31 +59,33 @@ export async function delegateLifeChangeToT3(
     .get(key);
   if (first) {
     if (first.error) {
-      throw new Error(first.error);
+      throw notDone(first.error);
     }
-    return { id: lifeWorkIdOf(key), thread: first.thread };
+    return { id, thread: first.thread };
   }
-  const thread = work[to];
-  // Written before the send as not confirmed, cleared once T3 confirms: one cut by a crash never reads as taken.
-  const unconfirmed = (why: string) =>
-    `Not done: T3 did not confirm it took this (${why}): tell him it may not have reached his ${to} thread.`;
-  insertLifeWorkHandoff(db, {
-    error: unconfirmed("still under way"),
-    handedAt: clock().toISOString(),
-    key,
-    thread,
-  });
+  const repo = folder ?? lifeRepoOf();
+  const handedAt = clock().toISOString();
+  const error = `T3 did not confirm the ${provider} thread. Check T3 before starting another.`;
+  insertLifeWorkHandoff(db, { error, handedAt, key, thread: "" });
+  let thread: string;
   try {
-    await sendT3(
+    thread = await startT3Thread(
       t3,
-      thread,
-      `${lifeWorkOpeningOf(lifeWorkIdOf(key))}\n\n${brief}`
+      LIFE_WORK_MODELS[provider],
+      repo,
+      `life/${id}`,
+      `${lifeWorkOpeningOf(id)}\n\n${brief}`,
+      what
     );
-  } catch (e) {
-    const error = unconfirmed((e as Error).message.slice(-200));
-    setLifeWorkHandoffError(db, key, error);
-    throw new Error(error, { cause: e });
+    if (typeof thread !== "string" || thread.trim().length === 0) {
+      throw notDone(error);
+    }
+  } catch (cause) {
+    throw notDone(error, { cause });
   }
-  setLifeWorkHandoffError(db, key, null);
-  return { id: lifeWorkIdOf(key), thread };
-}
+  runAgentServiceTransaction(db, () => {
+    recordLifeWorkOutcome(db, key, thread);
+    upsertLifeWorkFollow(db, { askedAt: handedAt, entry, id, what });
+  });
+  return { id, thread };
+};

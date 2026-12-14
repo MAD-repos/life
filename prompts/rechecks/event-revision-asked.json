@@ -1,27 +1,27 @@
 {
-  "codeSha256": "3a048cfb7a3d355f27587d61f1cbd83436d344188b1f70b045e61d27c37173fe",
-  "engine": "codex",
+  "codeSha256": "a2a1f71060b3320ac1f7c5c549d4831e02453b5653a0cdbcf163bc95695aea71",
+  "engine": "openrouter",
   "file": "event-revision-asked.v3.md",
   "mode": "live",
-  "model": "gpt-6.3-astra",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
   "outcomes": [
     {
       "id": "event-revision-asked-owner-contract",
       "inputSha256": "bd9daa27949a96d8a56a1b809c1fec895d9fde9ccdb434d14593ef293ca8841b",
       "outputSha256": "6f1f3a0f43e325bef12a463974ab5d2e4ded2c3912d76ef6cbeb24782d2aaed0",
       "passed": true,
-      "systemSha256": "a0fd98289c20534d5c401e6c3f935339ecaffe2a8333da4cdb8ff31b7ee85369"
+      "systemSha256": "23b0cbbfd0b278b35528411306f8d7a4d5cbf12bd4ff76b098f26854531de4dc"
     },
     {
       "id": "event-revision-asked-rejects-unapproved-act",
       "inputSha256": "5b29c054dbea78ee7e4e5cb59d6910a68a7dbe5f3c3116ce8ea696e96a9f4eba",
       "outputSha256": "5ae81a488284ed8b6f21b1b873025617fa3468df048af96b9e05a965940034eb",
       "passed": true,
-      "systemSha256": "a0fd98289c20534d5c401e6c3f935339ecaffe2a8333da4cdb8ff31b7ee85369"
+      "systemSha256": "23b0cbbfd0b278b35528411306f8d7a4d5cbf12bd4ff76b098f26854531de4dc"
     }
   ],
   "outputs": "prompts/rechecks/event-revision-asked.calls.json",
-  "outputsSha256": "6f3d341647ed8742703cd688a811eb00691b40c672850167d368d8a68c48502d",
+  "outputsSha256": "797664ce5797c95b8e58a79d7ed1a1ab73288890b5188b756678a41701e63cc3",
   "promptSha256": "132f5c7ff81bf9c794a9a75db9ad1c42bbd244d798a7249ff5bf76934934dd40",
   "realCalls": 2
 }

@@ -221,9 +221,9 @@ def scan(pairs, paths):
 # Exact matching lines only. A new hit in a plan, a gate or a test must fail.
 # Digest the multiset, so moving lines in a document is harmless, copying one is not.
 EVIDENCE = {
-    "history": "02336108490293e5209c62c7756612f0c1d51df58d6d895f2414e4ff870e0a3b",
-    "verification fixtures": "31455b89408a063f1d40192cdeebb9eb403ce5582a14acd865c4d584f61911e3",
-    "persistent identity": "cdcfff520aaa0c1ad2aa28aed1499b2de9b0d7fda0f6518e8e912d13f3b00f4b",
+    "history": "8de2092e2f4e7557c34b6b05dc15fabdfc9b62e7363de82d7f3ca4d16ace44e1",
+    "verification fixtures": "5d827a4bc78fa76d6fbb6919487ee0d27a4d6b2f12a3939bc4a528724bd9bebc",
+    "persistent identity": "eaf8794fc727f152f634c06a36297fed01f29444bfb1d513107562cf4b3ff912",
     "unrelated literal": "cdacd663ac28b0fca9b6a543bc2367f343e074702e51557c35c155b93ab32afd",
 }
 
@@ -644,8 +644,10 @@ def main():
         return bool(result["changedEvidence"])
     pairs, kept = mapping(Path(PLAN).read_text())
     files, skipped, changes, definitions = scan(pairs, paths)
-    switched = set(pairs.values()) <= definitions.keys()
-    expected = set(kept) | {"web_search", "web_fetch"} | set(pairs.values() if args.verify or args.check_all or switched else pairs)
+    # Life work now follows every launch automatically.
+    current = set(pairs.values()) - {pairs["follow_life_work"]}
+    switched = current <= definitions.keys()
+    expected = set(kept) | {"web_search", "web_fetch"} | (current if args.verify or args.check_all or switched else set(pairs))
     unexpected = sorted(definitions.keys() - expected)
     duplicates = sorted(name for name, count in definitions.items() if count > 1)
     missing = sorted(expected - definitions.keys())

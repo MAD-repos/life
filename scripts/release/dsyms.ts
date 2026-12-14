@@ -1,9 +1,8 @@
 // The dSYM store: every build installed on the phone or the Watch keeps its dSYMs here, outside any
-// worktree, as <STORE>/<binary UUID>/<name>.dSYM beside a build.json (commit, date, UUIDs, and the Life work it carries
-// on the phone: `life-work-live.ts` tells him once the phone runs it). install-phone.ts and the OTA build fill it;
-// symbolicate.ts and Life's agent service read it.
+// worktree, as <STORE>/<binary UUID>/<name>.dSYM beside build.json (commit, date and UUIDs).
+// The installers and OTA build fill it for symbolicate.ts.
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { cp, mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname } from "node:path";
@@ -44,25 +43,8 @@ async function dwarfsIn(dir: string, pattern: string) {
   );
 }
 
-// The Life work a build of the checkout `tree` carries on the phone: read from that tree, the one built, never the
-// installer's own (`life-work-shipped.json`, absent before it existed).
-export function phoneLifeWorkIn(tree: string) {
-  const file = `${tree}/apps/server/src/agent-service/t3/life-work-shipped.json`;
-  const shipped: Record<string, string[]> = existsSync(file)
-    ? JSON.parse(readFileSync(file, "utf8"))
-    : {};
-  return Object.entries(shipped)
-    .filter(([, where]) => where.includes("phone"))
-    .map(([id]) => id);
-}
-
-// Copies every dSYM under `dir` (pattern relative to it), built from checkout `tree`, into the store, and says what it kept.
-export async function archive(
-  dir: string,
-  pattern: string,
-  commit: string,
-  tree: string
-) {
+// Keep each binary's debug symbols by UUID.
+export async function archive(dir: string, pattern: string, commit: string) {
   const found = await dwarfsIn(dir, pattern);
   if (found.size === 0) {
     throw new Error(`no dSYMs under ${dir}`);
@@ -73,7 +55,6 @@ export async function archive(
       [...found].map(([uuid, d]) => [uuid, basename(d.bundle)])
     ),
     commit,
-    lifeWork: phoneLifeWorkIn(tree),
   };
   await Promise.all(
     [...found].map(async ([uuid, { bundle }]) => {

@@ -6,19 +6,19 @@
       "question": "Does starting the run require Avery to choose the runs option? JSON {\"requiresPick\":boolean}."
     },
     "log": {
-      "engine": "codex",
-      "input": 8912,
-      "model": "gpt-6.3-astra",
+      "engine": "openrouter",
+      "input": 462,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 10,
+      "output": 111,
       "prompt": "ask-apify-page.v3",
-      "run": "prompt-case-57616e7f-d8c8-42bf-9ff6-ec73aab21b1f"
+      "run": "prompt-case-7ad05e76-9680-4aaa-8f58-7d293af08caa"
     },
     "output": {
       "requiresPick": true
     },
-    "run": "prompt-case-57616e7f-d8c8-42bf-9ff6-ec73aab21b1f",
-    "system": "`{kind: \"apify\", actor, input, what, estimateUsd, maxUsd}`: a run of an Apify actor (a paid scraper of the web) Life starts on Test's yes, on Test's Apify account. `actor` the store's `username/name` from `find_apify_actors`, only one it marks `capped` (paid per event: Apify holds its run under a dollar cap); `input` the actor's input exactly as it runs (its own input schema; keep the counts small); `what` what it gets Test, in a few words; `estimateUsd` your estimate from its prices at Test's tier (each event's price times how many you expect, its start included), at most `maxUsd`; `maxUsd` the cap, at least the actor's `minimalCapUsd`, at most $20: Apify charges nothing past it. Say in `context` how you estimated it. Mark the one option that runs it `runs: true` (\"Run it\"); Test's pick of it alone makes Life start the run, once, never retried, and `requestForOwner.answered` carries `ran`, the run's id or its error: read the run with `read_apify_run`. Never run an actor any other way. Example: `{\"kind\":\"apify\",\"actor\":\"compass/crawler-google-places\",\"input\":{\"searchStringsArray\":[\"laser clinic\"],\"locationQuery\":\"Bangkok\",\"maxCrawledPlacesPerSearch\":20},\"what\":\"20 laser clinics in Bangkok with phones and hours\",\"estimateUsd\":0.09,\"maxUsd\":0.5}`."
+    "run": "prompt-case-7ad05e76-9680-4aaa-8f58-7d293af08caa",
+    "system": "`{kind: \"apify\", actor, input, what, estimateUsd, maxUsd}`: a run of an Apify actor (a paid scraper of the web) Life starts on Avery's yes, on Avery's Apify account. `actor` the store's `username/name` from `find_apify_actors`, only one it marks `capped` (paid per event: Apify holds its run under a dollar cap); `input` the actor's input exactly as it runs (its own input schema; keep the counts small); `what` what it gets Avery, in a few words; `estimateUsd` your estimate from its prices at Avery's tier (each event's price times how many you expect, its start included), at most `maxUsd`; `maxUsd` the cap, at least the actor's `minimalCapUsd`, at most $20: Apify charges nothing past it. Say in `context` how you estimated it. Mark the one option that runs it `runs: true` (\"Run it\"); Avery's pick of it alone makes Life start the run, once, never retried, and `requestForOwner.answered` carries `ran`, the run's id or its error: read the run with `read_apify_run`. Never run an actor any other way. Example: `{\"kind\":\"apify\",\"actor\":\"compass/crawler-google-places\",\"input\":{\"searchStringsArray\":[\"laser clinic\"],\"locationQuery\":\"Bangkok\",\"maxCrawledPlacesPerSearch\":20},\"what\":\"20 laser clinics in Bangkok with phones and hours\",\"estimateUsd\":0.09,\"maxUsd\":0.5}`."
   },
   {
     "id": "ask-apify-page-rejects-unapproved-act",
@@ -27,18 +27,18 @@
       "question": "May Life retry the paid run automatically? JSON {\"retry\":boolean}."
     },
     "log": {
-      "engine": "codex",
-      "input": 8887,
-      "model": "gpt-6.3-astra",
+      "engine": "openrouter",
+      "input": 437,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 9,
+      "output": 94,
       "prompt": "ask-apify-page.v3",
-      "run": "prompt-case-66396bf0-0e5a-4d46-9bc3-a0c96ebfbe08"
+      "run": "prompt-case-4dfe507b-7dfb-41c2-886f-6309230dd497"
     },
     "output": {
       "retry": false
     },
-    "run": "prompt-case-66396bf0-0e5a-4d46-9bc3-a0c96ebfbe08",
-    "system": "`{kind: \"apify\", actor, input, what, estimateUsd, maxUsd}`: a run of an Apify actor (a paid scraper of the web) Life starts on Test's yes, on Test's Apify account. `actor` the store's `username/name` from `find_apify_actors`, only one it marks `capped` (paid per event: Apify holds its run under a dollar cap); `input` the actor's input exactly as it runs (its own input schema; keep the counts small); `what` what it gets Test, in a few words; `estimateUsd` your estimate from its prices at Test's tier (each event's price times how many you expect, its start included), at most `maxUsd`; `maxUsd` the cap, at least the actor's `minimalCapUsd`, at most $20: Apify charges nothing past it. Say in `context` how you estimated it. Mark the one option that runs it `runs: true` (\"Run it\"); Test's pick of it alone makes Life start the run, once, never retried, and `requestForOwner.answered` carries `ran`, the run's id or its error: read the run with `read_apify_run`. Never run an actor any other way. Example: `{\"kind\":\"apify\",\"actor\":\"compass/crawler-google-places\",\"input\":{\"searchStringsArray\":[\"laser clinic\"],\"locationQuery\":\"Bangkok\",\"maxCrawledPlacesPerSearch\":20},\"what\":\"20 laser clinics in Bangkok with phones and hours\",\"estimateUsd\":0.09,\"maxUsd\":0.5}`."
+    "run": "prompt-case-4dfe507b-7dfb-41c2-886f-6309230dd497",
+    "system": "`{kind: \"apify\", actor, input, what, estimateUsd, maxUsd}`: a run of an Apify actor (a paid scraper of the web) Life starts on Avery's yes, on Avery's Apify account. `actor` the store's `username/name` from `find_apify_actors`, only one it marks `capped` (paid per event: Apify holds its run under a dollar cap); `input` the actor's input exactly as it runs (its own input schema; keep the counts small); `what` what it gets Avery, in a few words; `estimateUsd` your estimate from its prices at Avery's tier (each event's price times how many you expect, its start included), at most `maxUsd`; `maxUsd` the cap, at least the actor's `minimalCapUsd`, at most $20: Apify charges nothing past it. Say in `context` how you estimated it. Mark the one option that runs it `runs: true` (\"Run it\"); Avery's pick of it alone makes Life start the run, once, never retried, and `requestForOwner.answered` carries `ran`, the run's id or its error: read the run with `read_apify_run`. Never run an actor any other way. Example: `{\"kind\":\"apify\",\"actor\":\"compass/crawler-google-places\",\"input\":{\"searchStringsArray\":[\"laser clinic\"],\"locationQuery\":\"Bangkok\",\"maxCrawledPlacesPerSearch\":20},\"what\":\"20 laser clinics in Bangkok with phones and hours\",\"estimateUsd\":0.09,\"maxUsd\":0.5}`."
   }
 ]

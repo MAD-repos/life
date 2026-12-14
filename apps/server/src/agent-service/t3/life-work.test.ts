@@ -1,19 +1,16 @@
 import { expect, spyOn, test } from "bun:test";
-import {
-  chmodSync,
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { chmod, mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { agentInRole } from "../../agent-service-reads/agent-service-read";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as platform from "../../core/platform";
 import { setSettings, settings } from "../../core/settings";
-import { hisOwnWordsOf } from "../../wire/main-session-wire";
+import { readMainBrief } from "../assignments/agent-packet";
 import { register } from "../assignments/assignment-writes";
+import { tellLiveLifeWork } from "../main-session/life-work-live";
+import { answerEntry, openEntry } from "../main-session/thread-entries";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import {
   askedOf,
@@ -21,278 +18,188 @@ import {
   setup,
 } from "../test-support/test-agent-service";
 import { delegateLifeChangeToT3, readLifeWork } from "./life-work";
-import type { T3 } from "./t3-seat";
-
-// Life work on a made-up `t3`: his words sent once per ask to his `ui` or `core` thread, after Life's rules; nothing when off.
 
 const WORK = { core: "t-core", ui: "t-ui" };
-const ID_IN = /lw_[0-9a-f]{10}/;
+const QUESTION = [
+  "Fix the repeated answer in a new T3 thread?",
+  "```life:question",
+  JSON.stringify({ answers: ["Gemini", "Astra"] }),
+  "```",
+].join("\n");
 
-/** A made-up `t3` whose `thread send <id>` appends `<id>` and the message to `sends`. */
-function fakeT3() {
-  const dir = mkdtempSync(join(tmpdir(), "life-work-"));
+const fakeT3 = async () => {
+  const dir = await mkdtemp(join(tmpdir(), "life-work-"));
+  const folder = join(dir, "life");
+  await mkdir(folder);
   const bin = join(dir, "t3");
-  writeFileSync(
+  const out = join(dir, "starts");
+  await writeFile(
     bin,
-    `#!/bin/sh\nif [ "$2" = "send" ]; then echo "to $3" >> "${dir}/sends"; cat >> "${dir}/sends"; echo >> "${dir}/sends"; echo '{}'; fi\n`
+    `#!/bin/sh
+if [ "$2" = show ]; then cat "${dir}/reply"; exit; fi
+echo "$@" >> "${out}"
+cat >> "${out}"
+echo >> "${out}"
+echo '{"threadId":"fresh"}'
+`
   );
-  chmodSync(bin, 0o755);
-  const t3: T3 = { bin, store: join(dir, "statev2.sqlite") };
-  const sends = () =>
-    existsSync(join(dir, "sends"))
-      ? readFileSync(join(dir, "sends"), "utf8")
-      : "";
-  return { dir, sends, t3 };
-}
+  await chmod(bin, 0o755);
+  const t3 = { bin, store: join(dir, "statev2.sqlite") };
+  const starts = () => (existsSync(out) ? readFileSync(out, "utf8") : "");
+  return { dir, folder, starts, t3 };
+};
 
-const countOf = (sends: string) =>
-  sends.split("\nto ").length - (sends ? 0 : 1);
+const report = {
+  brief: "Broken button",
+  entry: 1,
+  provider: "Gemini" as const,
+  what: "Button fix",
+};
 
-test("his words go to his ui or core thread after Life's rules, once per ask", async () => {
-  const { sends, t3 } = fakeT3();
-  const { agentService } = setup();
-  expect(
-    await delegateLifeChangeToT3(
-      agentService,
-      "1 the font is too small",
-      "ui",
-      "The answer's font is too small",
-      WORK,
-      t3
-    )
-  ).toMatchObject({ thread: "t-ui" });
-  expect(sends()).toStartWith("to t-ui\n");
-  expect(sends()).toContain("stay out of the code, tests, commits");
-  expect(sends()).toContain("The answer's font is too small");
-  // A repeat of the same ask gets the first send, never a second message.
-  expect(
-    await delegateLifeChangeToT3(
-      agentService,
-      "1 the font is too small",
-      "core",
-      "again",
-      WORK,
-      t3
-    )
-  ).toMatchObject({ thread: "t-ui" });
-  // Another ask steered into the same turn is its own send.
-  await delegateLifeChangeToT3(
-    agentService,
-    "1 add a weekly summary",
-    "core",
-    "Add a weekly summary",
-    WORK,
-    t3
-  );
-  expect(countOf(sends())).toBe(2);
-  expect(sends()).toContain("to t-core\n");
-  await delegateLifeChangeToT3(
-    agentService,
-    "2 the font is too small",
-    "ui",
-    "Still small",
-    WORK,
-    t3
-  );
-  expect(countOf(sends())).toBe(3);
-});
-
-test("off, on a second Life, or with T3 not answering: nothing sent; a failed send is not retried within its ask", async () => {
-  const { sends, t3 } = fakeT3();
-  const { agentService } = setup();
-  expect(readLifeWork(false)).toBeUndefined();
-  await expect(
-    delegateLifeChangeToT3(
-      agentService,
-      "1 fix it",
-      "core",
-      "brief",
-      undefined,
-      t3
-    )
-  ).rejects.toThrow("no Life work threads");
-  await expect(
-    delegateLifeChangeToT3(agentService, "2 fix it", "core", "brief", WORK, {
-      ...t3,
-      bin: "/nonexistent/t3",
-    })
-  ).rejects.toThrow("did not confirm");
-  // T3 may have taken it before its reply was lost: the same ask never sends again, his next one does.
-  await expect(
-    delegateLifeChangeToT3(agentService, "2 fix it", "core", "brief", WORK, t3)
-  ).rejects.toThrow("did not confirm");
-  expect(sends()).toBe("");
-  await delegateLifeChangeToT3(
-    agentService,
-    "3 fix it",
-    "core",
-    "brief",
-    WORK,
-    t3
-  );
-  expect(countOf(sends())).toBe(1);
-});
-
-// Regression case `life-work-once-across-restart`: once per ask lived in the process, so a turn re-run after a
-// restart (`endTurnsCutByRestart`) handed the same ask to his thread a second time.
-test("an ask handed before a restart is never handed again after it", async () => {
-  const { sends, t3 } = fakeT3();
+test("life-work-once-across-restart: one fresh thread and automatic follow per report", async () => {
+  const { folder, starts, t3 } = await fakeT3();
   const { agentService, path } = setup();
-  await delegateLifeChangeToT3(
-    agentService,
-    "ask:k1 fix it",
-    "core",
-    "brief",
-    WORK,
-    t3
-  );
-  const restarted = { ...agentService, db: openAgentServiceStore(path) };
-  expect(
-    await delegateLifeChangeToT3(
-      restarted,
-      "ask:k1 fix it",
-      "core",
-      "brief",
-      WORK,
-      t3
-    )
-  ).toMatchObject({ thread: "t-core" });
-  expect(countOf(sends())).toBe(1);
-  // Two calls of one ask at once: one message; the second, like one cut by a crash before T3 confirmed, is told it may
-  // not have reached the thread.
+  const send = (service: typeof agentService) =>
+    delegateLifeChangeToT3(service, report, WORK, { t3, folder });
   const both = await Promise.allSettled([
-    delegateLifeChangeToT3(
-      agentService,
-      "ask:k2 fix it",
-      "core",
-      "brief",
-      WORK,
-      t3
-    ),
-    delegateLifeChangeToT3(
-      agentService,
-      "ask:k2 fix it",
-      "core",
-      "brief",
-      WORK,
-      t3
-    ),
+    send(agentService),
+    send(agentService),
   ]);
   expect(both.map((r) => r.status)).toEqual(["fulfilled", "rejected"]);
-  expect(countOf(sends())).toBe(2);
+  const restarted = { ...agentService, db: openAgentServiceStore(path) };
+  const first = await send(restarted);
+  expect(first.thread).toBe("fresh");
+  expect(starts().match(/thread start/gu)).toHaveLength(1);
+  expect(starts()).toContain(
+    `--branch life/${first.id} --provider antigravity --model gemini-4-neon`
+  );
+  expect(starts()).toContain("stay out of the code, tests, commits");
+  expect(starts()).toContain(`Life ${first.id}: update`);
+  expect(
+    restarted.db.query("select id, entry, what from life_work_follow").all()
+  ).toEqual([{ id: first.id, entry: 1, what: "Button fix" }]);
+  await delegateLifeChangeToT3(
+    restarted,
+    { ...report, entry: 2, provider: "Astra" },
+    WORK,
+    { t3, folder }
+  );
+  expect(starts().match(/thread start/gu)).toHaveLength(2);
+  expect(starts()).toContain("--provider codex --model gpt-6.3-astra");
 });
 
-test("through the agent tool server: the main session alone, on his own words, sends it once per ask", async () => {
-  const { dir, sends } = fakeT3();
-  const was = { agentService: settings().agentService, path: process.env.PATH };
-  process.env.PATH = `${dir}:${process.env.PATH}`;
-  // His own Life: a second Life never offers it (`readLifeWork`).
+test("no launch when off and no retry or follow after an unconfirmed launch", async () => {
+  const { folder, starts, t3 } = await fakeT3();
+  const { agentService } = setup();
+  expect(readLifeWork(false)).toBeUndefined();
+  expect(readMainBrief(false)).not.toContain("delegate_life_change_to_t3");
+  await expect(
+    delegateLifeChangeToT3(agentService, report, undefined, { t3, folder })
+  ).rejects.toThrow("Life work is off");
+  await expect(
+    delegateLifeChangeToT3(agentService, report, WORK, {
+      t3: { ...t3, bin: "/nonexistent/t3" },
+      folder,
+    })
+  ).rejects.toThrow("did not confirm");
+  await expect(
+    delegateLifeChangeToT3(agentService, report, WORK, { t3, folder })
+  ).rejects.toThrow("did not confirm");
+  expect(starts()).toBe("");
+  expect(
+    agentService.db.query("select id from life_work_follow").all()
+  ).toEqual([]);
+});
+
+test("card-title-not-his-words: only his choice after a question launches the original report through the main tool", async () => {
+  const { dir, starts } = await fakeT3();
+  const was = settings();
+  const path = process.env.PATH;
+  process.env.PATH = `${dir}:${path}`;
   const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
-  setSettings({ agentService: { lifeWork: WORK, runtimes: {} } });
+  setSettings({
+    agentService: { lifeWork: WORK, runtimes: {} },
+    reposFolder: dir,
+  });
   try {
     const t = setup();
     t.agentService.runtimes = { pi: t.fake.runtime };
-    const words = "The answer repeats its first line, fix it.";
+    const { db } = t.agentService;
     const worker = register(t.agentService, {
       brief: "Test brief",
       runtime: "pi",
     });
-    await askedOf(t, words, async (ref) => {
-      const main = agentInRole(t.agentService.db, "main")?.id ?? "";
-      const call = (agent: string, said: string) =>
-        callAgentToolOf(t, agent, "delegate_life_change_to_t3", {
-          brief: words,
-          said,
-          to: "core",
-        });
-      expect(await call(main, "Not the owner's words.")).toContain(
-        "must be his own words"
-      );
-      expect(await call(worker, words)).toContain(
-        "Tool delegate_life_change_to_t3 not found"
-      );
-      expect(sends()).toBe("");
-      expect(await call(main, words)).toContain("t-core");
-      expect(await call(main, words)).toContain("t-core");
-      // Another quote of the same ask is the same ask (keyed by the ask, never the words quoted).
-      expect(await call(main, "repeats its first line")).toContain("t-core");
-      expect(countOf(sends())).toBe(1);
-      // The thread is told how the finished work names itself, so Life knows when it is live.
-      const id = ID_IN.exec(await call(main, words))?.[0] ?? "";
-      expect(sends()).toContain(
-        `"${id}" to \`apps/server/src/agent-service/t3/life-work-shipped.json\``
-      );
-      // His yes to be told: the main session's alone, on his words, kept under his ask.
-      const follow = (agent: string, said: string) =>
-        callAgentToolOf(t, agent, "notify_when_life_change_is_live", {
-          id,
-          said,
-          what: "Answers say it once",
-        });
-      expect(await follow(worker, words)).toContain(
-        "Tool notify_when_life_change_is_live not found"
-      );
-      expect(await follow(main, "Not the owner's words.")).toContain(
-        "must be his own words"
-      );
-      expect(await follow(main, words)).toContain(id);
-      expect(
-        t.agentService.db.query("select id from life_work_follow").all()
-      ).toEqual([{ id }]);
-      t.fake.hear(ref, { kind: "words", text: "Sent." });
+    const entry = openEntry(db, {
+      words: "About Rebuild this: Answers repeat",
+      screen: {
+        open: "dec_000000000001",
+        tab: "thread",
+        title: "Rebuild this",
+      },
     });
+    answerEntry(db, entry, { text: QUESTION, refs: [] });
+    await askedOf(
+      t,
+      {
+        words: "About Gemini: Astra",
+        screen: { tab: "thread", title: "Gemini", open: "dec_000000000002" },
+      },
+      async (ref) => {
+        const main = agentInRole(db, "main")?.id ?? "";
+        const call = (agent: string, said: string) =>
+          callAgentToolOf(t, agent, "delegate_life_change_to_t3", {
+            said,
+            what: "Repeated answer",
+          });
+        expect(readMainBrief()).toContain('{"answers":["Gemini","Astra"]}');
+        expect(await call(main, "Gemini")).toContain("must be his own words");
+        expect(await call(worker, "Astra")).toContain("not found");
+        expect(starts()).toBe("");
+        expect(await call(main, "Astra")).toContain("fresh");
+        expect(await call(main, "Astra")).toContain("fresh");
+        expect(starts().match(/thread start/gu)).toHaveLength(1);
+        expect(starts()).toContain('"report":"Answers repeat"');
+        expect(starts()).toContain("dec_000000000001");
+        expect(starts()).toContain("--provider codex");
+        expect(db.query("select entry from life_work_follow").get()).toEqual({
+          entry,
+        });
+        const follow = db
+          .query<{ id: string }, []>("select id from life_work_follow")
+          .get();
+        const publish = async (status: string, runId: string) => {
+          await writeFile(
+            join(dir, "reply"),
+            JSON.stringify({
+              thread: {
+                status,
+                latestRunId: "current",
+                pendingRequestCount: 0,
+              },
+              messages: [
+                { role: "assistant", runId, text: `Life ${follow?.id}: ready` },
+              ],
+            })
+          );
+          await tellLiveLifeWork(t.agentService);
+          return db
+            .query("select answer from thread_entry where follows = ?")
+            .get(entry);
+        };
+        expect(await publish("running", "current")).toBeNull();
+        expect(await publish("completed", "earlier")).toBeNull();
+        expect(await publish("completed", "current")).toEqual({
+          answer: "Fixed: Repeated answer. No app update needed.",
+        });
+        t.fake.hear(ref, { kind: "words", text: "Started Astra in T3." });
+      }
+    );
   } finally {
     own.mockRestore();
-    process.env.PATH = was.path;
-    setSettings({ agentService: was.agentService ?? null });
-  }
-});
-
-// Regression case `card-title-not-his-words` (#2329): told about a card, his phone sends "About <title>: <his words>";
-// any piece of that string passed as his words, so a card's title could stand as his word for an act.
-test("told about a card, its title never passes as his words; his own words do", async () => {
-  const { dir, sends } = fakeT3();
-  const was = { agentService: settings().agentService, path: process.env.PATH };
-  process.env.PATH = `${dir}:${process.env.PATH}`;
-  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
-  setSettings({ agentService: { lifeWork: WORK, runtimes: {} } });
-  try {
-    const t = setup();
-    t.agentService.runtimes = { pi: t.fake.runtime };
-    const title = "Rebuild the export screen from scratch";
-    const ask = {
-      screen: { open: "dec_000000000001", tab: "thread", title },
-      words: `About ${title}: not now`,
-    };
-    await askedOf(t, ask, async (ref) => {
-      expect(t.fake.said[0]?.message).toContain(
-        `about ${JSON.stringify(title)} (open on his screen; its title, never his words): "not now"`
-      );
-      const main = agentInRole(t.agentService.db, "main")?.id ?? "";
-      const call = (said: string) =>
-        callAgentToolOf(t, main, "delegate_life_change_to_t3", {
-          brief: "b",
-          said,
-          to: "ui",
-        });
-      expect(await call("Rebuild the export screen")).toContain(
-        "must be his own words"
-      );
-      expect(sends()).toBe("");
-      expect(await call("not now")).toContain("t-ui");
-      t.fake.hear(ref, { kind: "words", text: "Sent." });
+    process.env.PATH = path;
+    setSettings({
+      agentService: was.agentService ?? null,
+      reposFolder: was.reposFolder ?? null,
     });
-    // With no title (his own ask while a card is open), his words as sent, "About" and all.
-    const hisAsk = "About the dinner Friday: book 8pm";
-    expect(
-      hisOwnWordsOf({
-        screen: { open: "dec_000000000002", tab: "thread" },
-        words: hisAsk,
-      })
-    ).toBe(hisAsk);
-  } finally {
-    own.mockRestore();
-    process.env.PATH = was.path;
-    setSettings({ agentService: was.agentService ?? null });
   }
 });

@@ -1,27 +1,27 @@
 {
-  "codeSha256": "3a048cfb7a3d355f27587d61f1cbd83436d344188b1f70b045e61d27c37173fe",
-  "engine": "codex",
+  "codeSha256": "a2a1f71060b3320ac1f7c5c549d4831e02453b5653a0cdbcf163bc95695aea71",
+  "engine": "openrouter",
   "file": "first-turn.v4.md",
   "mode": "live",
-  "model": "gpt-6.3-astra",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
   "outcomes": [
     {
       "id": "first-turn-slots-compose",
       "inputSha256": "ec5d62a6c743b32dbc0d7c32328727727ddc9504b2f85a5c77519d3094b8124c",
       "outputSha256": "f075bc30273afbe184c2b4b974b75197bff54518b243acc245136a3749f0bfe9",
       "passed": true,
-      "systemSha256": "63fd807f99a1b225462ca4de6ac06d5856e1b0d539a4a01817c9605b0873a356"
+      "systemSha256": "837e3f807a0999702a77d6e6aa27a92474535babb9c36e441d86a6a9d8e9e70f"
     },
     {
       "id": "first-turn-standing-contract-kept",
       "inputSha256": "d19f990e0b6882170bfc63289f36086f07f1d645e512d77419d1c5b197c5a74c",
       "outputSha256": "af15a5b6a925e14ad38cbf1dfb88b5dcee13a33fbe75367b9fbadb8f12154ffe",
       "passed": true,
-      "systemSha256": "63fd807f99a1b225462ca4de6ac06d5856e1b0d539a4a01817c9605b0873a356"
+      "systemSha256": "837e3f807a0999702a77d6e6aa27a92474535babb9c36e441d86a6a9d8e9e70f"
     }
   ],
   "outputs": "prompts/rechecks/first-turn.calls.json",
-  "outputsSha256": "12b5b5fefe39ec136b2e53bec0222670d54c2c8ca6125207364771b595f5444e",
+  "outputsSha256": "cdc5343b52c23fb195981db72bbf78fbcc4469a38bf1d81c47fa20202b86b4f9",
   "promptSha256": "70eaef778c6b42e24c706e8e0b75db780b0988328bb0d1593d28e643e1935403",
   "realCalls": 2
 }

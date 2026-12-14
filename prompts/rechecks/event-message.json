@@ -1,27 +1,27 @@
 {
-  "codeSha256": "3a048cfb7a3d355f27587d61f1cbd83436d344188b1f70b045e61d27c37173fe",
-  "engine": "codex",
+  "codeSha256": "a2a1f71060b3320ac1f7c5c549d4831e02453b5653a0cdbcf163bc95695aea71",
+  "engine": "openrouter",
   "file": "event-message.v2.md",
   "mode": "live",
-  "model": "gpt-6.3-astra",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
   "outcomes": [
     {
       "id": "event-message-owner-contract",
       "inputSha256": "57e78d66f0159cba06268cd0efd8f93f9cb9527bec1944fab743e77da18b97e8",
       "outputSha256": "89187268aa9816c485689e03699247d85752cb1fadfc15ed1617adc95d5a2684",
       "passed": true,
-      "systemSha256": "9a0b9bb438402180f67595bd9ab4034d82facc096223cc68c35be909ca08cddf"
+      "systemSha256": "881bf89a36b9316149845c6e31d1a27f7f5a28da31b27d37a98c99b8349bff21"
     },
     {
       "id": "event-message-rejects-unapproved-act",
       "inputSha256": "1b8ac8ca8d6932a5d03ec0ccecf752c8094ddc36489d7c43886594c75a4187ee",
       "outputSha256": "6231366e497dabe59bd9550fb5621170df6cbb1f9449e76959735fc10a253163",
       "passed": true,
-      "systemSha256": "9a0b9bb438402180f67595bd9ab4034d82facc096223cc68c35be909ca08cddf"
+      "systemSha256": "881bf89a36b9316149845c6e31d1a27f7f5a28da31b27d37a98c99b8349bff21"
     }
   ],
   "outputs": "prompts/rechecks/event-message.calls.json",
-  "outputsSha256": "1234ac9b8d3c8a72ac97c3ef2d1d6418b9614f63c481ae78a66b6b6c20c8fd93",
+  "outputsSha256": "ae351a64a56db1da1bf0fa7ef76776868e73770eeaffa8b8e05ed32dd4847571",
   "promptSha256": "27d59f09073e1d2051cd1c0a781f15159d4cdc720f9052830d5a9505eeb36ab7",
   "realCalls": 2
 }

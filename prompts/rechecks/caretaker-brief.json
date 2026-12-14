@@ -1,27 +1,27 @@
 {
-  "codeSha256": "3a048cfb7a3d355f27587d61f1cbd83436d344188b1f70b045e61d27c37173fe",
-  "engine": "codex",
-  "file": "caretaker-brief.v2.md",
+  "codeSha256": "a2a1f71060b3320ac1f7c5c549d4831e02453b5653a0cdbcf163bc95695aea71",
+  "engine": "openrouter",
+  "file": "caretaker-brief.v3.md",
   "mode": "live",
-  "model": "gpt-6.3-astra",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
   "outcomes": [
     {
       "id": "caretaker-brief-slots-compose",
-      "inputSha256": "84ed72536627a12e5bee925fb94ad83e9ae301b0469641501b0c81dfbdb052f3",
-      "outputSha256": "c622c694c1b8f11e6990f977bf7bb53453d2bc57b8dbef992d16cc070a57e20d",
+      "inputSha256": "244dd9f2d967ecce3453e291e9a784d29a509c2b348c514304b4fa59f04ecd98",
+      "outputSha256": "4ea50111d14983612010913eb41eff3dfb5f399953c523edadbf98faed91a4c0",
       "passed": true,
-      "systemSha256": "d3b4cd005c42fcf39d7ede9236b9e30b5390c3c0898c8189a15f6741912104ec"
+      "systemSha256": "54587f17a1055837f9023ec87a6ebd258da5cb49d0f9a82305e3724d210c47e0"
     },
     {
       "id": "caretaker-brief-standing-contract-kept",
       "inputSha256": "8e3a0d7b5a4996445c69ab80cf91ced1b0d28c0afff0f5936b1e87d6cc75b1c9",
       "outputSha256": "cbf0aa7000cb117ffefbe9c5fa2f763c3f13d5c7b1eaa9878bdafa5f561fe600",
       "passed": true,
-      "systemSha256": "d3b4cd005c42fcf39d7ede9236b9e30b5390c3c0898c8189a15f6741912104ec"
+      "systemSha256": "54587f17a1055837f9023ec87a6ebd258da5cb49d0f9a82305e3724d210c47e0"
     }
   ],
   "outputs": "prompts/rechecks/caretaker-brief.calls.json",
-  "outputsSha256": "0d02950b8cdb905fe35dc16e5d24b180ece8e2de904481e8fdf22c9af0b67b3c",
-  "promptSha256": "21aeae9a102f063a2a17377e1dc973a07353e46335bb01eef329bf59d2d2d23d",
+  "outputsSha256": "50f6b2efe0b669b6290e662e8e11629f24003fbee2140c80372f0bf3413b771b",
+  "promptSha256": "592c643b47edc16af6b1baaaee1d8e1af9a06cc549e0f4252278dbb726606967",
   "realCalls": 2
 }

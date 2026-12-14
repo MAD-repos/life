@@ -1,27 +1,27 @@
 {
-  "codeSha256": "3a048cfb7a3d355f27587d61f1cbd83436d344188b1f70b045e61d27c37173fe",
-  "engine": "codex",
-  "file": "main-session.v5.md",
+  "codeSha256": "a2a1f71060b3320ac1f7c5c549d4831e02453b5653a0cdbcf163bc95695aea71",
+  "engine": "openrouter",
+  "file": "main-session.v6.md",
   "mode": "live",
-  "model": "gpt-6.3-astra",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
   "outcomes": [
     {
       "id": "B-block-none",
       "inputSha256": "785c3876f5b660f1189e7e12c0fea9a8661bd643720f1d34d4e187a84fe3a8b5",
       "outputSha256": "8b1bbd6957696ff65f348b142fba4e8af6816d0ae57d64523720ad72b6f2f8c2",
       "passed": true,
-      "systemSha256": "222a04e4054377449e27b3f6f8f485c9a2e01956af0c02a529ef1e671a86ce48"
+      "systemSha256": "af3f8f072509232a2e5138689999b12e04f336fb9a85fa72f259071eed6bcce5"
     },
     {
       "id": "B-block-phrase",
       "inputSha256": "0ef18ecd3b0a755a3a1d828c1807e6f999235cc5761cca97abf60994a29beddc",
-      "outputSha256": "3adfdb3054c7f2d32c78401d03aaa93b3e41e47505bf9a3f9240be51003745db",
+      "outputSha256": "596a4b7a0744d0d1170fbae0881f4034141698a85796805761e9ab7916d53e33",
       "passed": true,
-      "systemSha256": "222a04e4054377449e27b3f6f8f485c9a2e01956af0c02a529ef1e671a86ce48"
+      "systemSha256": "af3f8f072509232a2e5138689999b12e04f336fb9a85fa72f259071eed6bcce5"
     }
   ],
   "outputs": "prompts/rechecks/main-session.calls.json",
-  "outputsSha256": "6633f63b20c7055c7fe7b0a284836b9fc00672a9b2338b8383b9a2da4f445933",
-  "promptSha256": "c9213d0b1b92e98734875b22025e372836bae6e2a774fc68c4e538bd538ef44e",
+  "outputsSha256": "63639743793dad73701289a78bd4f1f71e38d3337163599c3474fabdedb94b4f",
+  "promptSha256": "23e7500f4ca9e98c86c5ffd2d13f8f5ddfc6eccaafbcb8c3f4f88afffb4aec57",
   "realCalls": 2
 }

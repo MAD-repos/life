@@ -70,8 +70,7 @@ await withScratchDir("life-testflight-", async (tmp) => {
   await archive(
     join(archivePath, "dSYMs"),
     "*.dSYM",
-    gitOut(ROOT, ["rev-parse", "HEAD"]),
-    ROOT
+    gitOut(ROOT, ["rev-parse", "HEAD"])
   );
 });
 console.log(

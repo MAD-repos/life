@@ -284,7 +284,7 @@ The agent service's folders, bottom up: each imports only the ones before it (on
 9. `moves/`: an agent or its session changing where it runs (`agent-moves.ts`, what its new holder is told `moved-lines.ts`, `continue-on-mac.ts`).
 10. `wakes/`: what wakes an agent: the due wakes (`wake-due.ts`), the polls (`agent-service-polls.ts`), event routing, matter wakes, steering, the hand-out and hand-back.
 11. `caretaker/`: the caretaker's complaint intake.
-12. `main-session/`: Ask Life's main session, his spoken asks, his thread, its questions to agents (`main-questions.ts`) and Life work's "Live now" (`life-work-live.ts`).
+12. `main-session/`: Ask Life's main session, his spoken asks, his thread, its questions to agents (`main-questions.ts`) and Life work replies (`life-work-live.ts`).
 13. `registered-agent-tools/`: the agent tool server and its tools (`agent-tool-server.ts`, `agent-tool-mcp.ts`, each role's tools in `work-tools.ts`, `main-session-tools.ts`, `outside-work-tools.ts`) and the turn refusal.
 14. Tests sit beside the module they test (a tick's beside `agent-service-cycle.ts`), all in the `agent-service-tests` zone.
 15. The top level: the helper and its tick (`agent-service.ts`, `agent-service-cycle.ts`: the tick is the ordered list of its steps), the command line's entry (`life-entry.ts`), a replay's agent service and a question case's ask (`replay-agent-service.ts`, `ask-in-copy.ts`).

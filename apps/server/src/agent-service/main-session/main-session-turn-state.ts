@@ -58,10 +58,21 @@ export function hisWordsEntryOf(
   turn: number | undefined,
   said: string
 ) {
-  const { ask } = hisWordOf(agentService, turn, said);
-  return ask.startsWith("entry:")
-    ? Number(ask.slice("entry:".length))
-    : askEntryOf(agentService.db, ask.slice("ask:".length))?.id;
+  const { ask, holding } = hisWordOf(agentService, turn, said);
+  if (new Set(holding.map((w) => foldedOf(w.text))).size > 1) {
+    throw new Error(
+      "Not done: `said` is in more than one of his asks of this turn: quote more of the one this act is for."
+    );
+  }
+  if (new Set(holding.map((w) => w.screen)).size > 1) {
+    throw new Error(
+      "Not done: he asked this in the same words about different things on his screen: tell him, and ask him to send each again on its own."
+    );
+  }
+  const scope = holding[0]?.ask ?? ask;
+  return scope.startsWith("entry:")
+    ? Number(scope.slice("entry:".length))
+    : askEntryOf(agentService.db, scope.slice("ask:".length))?.id;
 }
 
 /** A message's words as `said` is matched against them whole: no accents, case or outer spaces. */
@@ -169,33 +180,6 @@ export const askScopeOfAsk = (key: string | undefined, entry: number) =>
   key ? `ask:${key}` : `entry:${entry}`;
 
 /**
- * The ref of act `act` on the ask of turn `turn` that `said` (his words, `hisWordsIn`) is from: by the ask's durable
- * scope, never by the words quoted, across restarts. Asks of one turn worded the same about the same screen are one
- * request (a resend): the oldest, so a repeated act never steps onto another ask; his whole words of one ask win over a
- * part of another's; a part of asks worded differently, or the same words about different screens, is refused, never
- * guessed.
- */
-export function hisAskRefOf(
-  agentService: AgentService,
-  turn: number | undefined,
-  said: string,
-  act: string
-) {
-  const { ask, holding } = hisWordOf(agentService, turn, said);
-  if (new Set(holding.map((w) => foldedOf(w.text))).size > 1) {
-    throw new Error(
-      "Not done: `said` is in more than one of his asks of this turn: quote more of the one this act is for."
-    );
-  }
-  if (new Set(holding.map((w) => w.screen)).size > 1) {
-    throw new Error(
-      "Not done: he asked this in the same words about different things on his screen: tell him, and ask him to send each again on its own."
-    );
-  }
-  return `tell-life:${holding[0]?.ask ?? ask}:${act}`;
-}
-
-/**
  * The durable scope of an Ask Life turn's outgoing receipt: its client `ask_key` when present, else its `thread_entry`
  * id, else the numeric turn id (never a `-1` sentinel).
  */
@@ -221,9 +205,8 @@ function askScopeOf(agentService: AgentService, turn: number | undefined) {
  * The ref of an ask of the agent service one of the main session's acts records on its turn `turn`: keyed by the durable ask
  * key (or thread entry id when keyless), act and its arguments, so retrying the same ask across dispatch or restart
  * never duplicates handoffs or outgoing acts, and two distinct acts never share a ref. Its `tell-life:` prefix is Ask
- * Life's old name, kept: the ledger stores it. Scoped by the turn's ask, not each steered one (`hisAskRefOf`): these
- * acts' arguments (his words, the change) already tell two asks' acts apart; `delegate_life_change_to_t3`'s brief is the model's
- * own, worded anew on a retry, so only the ask its quote is from keeps it once per ask.
+ * Life's old name, kept: the ledger stores it. Scoped by the turn's ask. Use hisWordsEntryOf to identify
+ * an individual ask steered into the same turn.
  */
 export const askLifeRefOf = (
   agentService: AgentService,

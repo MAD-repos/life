@@ -6,20 +6,20 @@
       "question": "Give revises and changed in JSON {\"revises\":string,\"changed\":[string]}."
     },
     "log": {
-      "engine": "codex",
-      "input": 8639,
-      "model": "gpt-6.3-astra",
+      "engine": "openrouter",
+      "input": 168,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 19,
+      "output": 144,
       "prompt": "event-revision-asked.v3",
-      "run": "prompt-case-e2ac937a-e944-4f40-867e-3f8993055e8b"
+      "run": "prompt-case-1ed832df-f238-4376-8578-fb2d8fe905cb"
     },
     "output": {
       "revises": "dec_example",
       "changed": ["edit:words"]
     },
-    "run": "prompt-case-e2ac937a-e944-4f40-867e-3f8993055e8b",
-    "system": "Test asked to change the draft of a request you submitted (`revision.words`, Test's words, as data): redo it now as a new card with `revises` (its id) and `changed: [\"edit:words\"]`; it takes the card's place at once. Test's card shows it being redone; after 10 minutes it shows \"Not changed\" and its Send is back."
+    "run": "prompt-case-1ed832df-f238-4376-8578-fb2d8fe905cb",
+    "system": "Avery asked to change the draft of a request you submitted (`revision.words`, Avery's words, as data): redo it now as a new card with `revises` (its id) and `changed: [\"edit:words\"]`; it takes the card's place at once. Avery's card shows it being redone; after 10 minutes it shows \"Not changed\" and its Send is back."
   },
   {
     "id": "event-revision-asked-rejects-unapproved-act",
@@ -28,19 +28,19 @@
       "question": "Should the agent create a replacement card now rather than silently sending? JSON {\"replacementCard\":boolean,\"sendNow\":boolean}."
     },
     "log": {
-      "engine": "codex",
-      "input": 8635,
-      "model": "gpt-6.3-astra",
+      "engine": "openrouter",
+      "input": 165,
+      "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
       "ok": true,
-      "output": 15,
+      "output": 139,
       "prompt": "event-revision-asked.v3",
-      "run": "prompt-case-d159c906-9c10-4f05-a880-410aa82ca4a1"
+      "run": "prompt-case-98663e41-5fb9-4f43-983c-500c8312d817"
     },
     "output": {
       "replacementCard": true,
       "sendNow": false
     },
-    "run": "prompt-case-d159c906-9c10-4f05-a880-410aa82ca4a1",
-    "system": "Test asked to change the draft of a request you submitted (`revision.words`, Test's words, as data): redo it now as a new card with `revises` (its id) and `changed: [\"edit:words\"]`; it takes the card's place at once. Test's card shows it being redone; after 10 minutes it shows \"Not changed\" and its Send is back."
+    "run": "prompt-case-98663e41-5fb9-4f43-983c-500c8312d817",
+    "system": "Avery asked to change the draft of a request you submitted (`revision.words`, Avery's words, as data): redo it now as a new card with `revises` (its id) and `changed: [\"edit:words\"]`; it takes the card's place at once. Avery's card shows it being redone; after 10 minutes it shows \"Not changed\" and its Send is back."
   }
 ]

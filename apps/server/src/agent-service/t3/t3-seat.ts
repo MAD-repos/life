@@ -110,7 +110,8 @@ export async function startT3Thread(
   seat: Seat,
   folder: string,
   branch: string,
-  brief: string
+  brief: string,
+  title?: string
 ) {
   const base =
     (
@@ -127,6 +128,7 @@ export async function startT3Thread(
       "start",
       folder,
       "-",
+      ...(title === undefined ? [] : ["--title", title]),
       "--worktree",
       base,
       "--branch",
@@ -153,7 +155,7 @@ export async function sendT3(t: T3, thread: string, message: string) {
 }
 
 interface Shown {
-  messages: { role: string; text: string }[];
+  messages: { role: string; text: string; runId: string | null }[];
   thread: {
     archived: boolean;
     latestRunId: string | null;
@@ -164,23 +166,45 @@ interface Shown {
   };
 }
 
-/** Thread `thread` as Life follows it; none when T3 no longer knows it or it is archived. */
-export async function readT3Thread(
+const readShownThread = async (
   t: T3,
   thread: string
-): Promise<T3Thread | undefined> {
+): Promise<Shown | undefined> => {
   const r = await exec(
     [t.bin, "thread", "show", thread, "--messages", "1", "--json"],
     { env: cliEnv(), timeout: 10_000 }
   );
   if (r.code !== 0) {
     if (GONE.test(r.stderr)) {
-      return;
+      return undefined;
     }
     throw new Error(`t3 thread show: ${r.stderr.trim().slice(-300)}`);
   }
-  const s = JSON.parse(r.stdout) as Shown;
-  if (s.thread.archived) {
+  return JSON.parse(r.stdout) as Shown;
+};
+
+/** Only the worker's last answer in a completed run can report delivery. */
+export const readT3Completion = async (
+  thread: string
+): Promise<string | undefined> => {
+  const s = await readShownThread(t3Of(), thread);
+  const last = s?.messages.at(-1);
+  return s?.thread.status === "completed" &&
+    !s.thread.pendingRequestCount &&
+    last?.role === "assistant" &&
+    typeof last.runId === "string" &&
+    last.runId === s.thread.latestRunId
+    ? last.text
+    : undefined;
+};
+
+/** Thread `thread` as Life follows it; none when T3 no longer knows it or it is archived. */
+export async function readT3Thread(
+  t: T3,
+  thread: string
+): Promise<T3Thread | undefined> {
+  const s = await readShownThread(t, thread);
+  if (!s || s.thread.archived) {
     return;
   }
   const last = s.messages.at(-1);
