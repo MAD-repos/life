@@ -76,6 +76,10 @@ step with its regression case, never a `correct` line, even when he confirms it.
 
 ## Anything a person sees
 
+For all Life app design, including prototypes, implementation and visual reviews, use `life-design` with both
+`impeccable` and Taste (`design-taste-frontend`). This overrides the global `frontend-design` rule for Life app work.
+Name all three in design briefs and reviewer instructions. Skip the standalone `frontend-design` skill.
+
 Anything a person sees (the iPhone app, the Mac app, notifications, mail, Ask Life's answers, cards) starts from the
 life-design skill (`.claude/skills/life-design/SKILL.md`, the rules in force; every design brief names it), then
 `docs/design/sources-of-truth.md` for lookup as needed. The newest explicit pick wins within its scope;

@@ -2,10 +2,17 @@
 name: life-design
 description: >
   Life's current design brief for anything a person sees: app UI, answer blocks, cards, notifications, and mail.
-  Read before designing or implementing UI.
+  Read before designing, implementing or reviewing UI.
 ---
 
 # Designing for Life
+
+## Life app design
+
+- Read both `impeccable` and Taste (`design-taste-frontend`) for every app surface and its prototypes. Skip `frontend-design`.
+- Use Impeccable for interaction, hierarchy, accessibility and edge cases, and Taste for composition, typography, spacing and motion.
+- Life’s approved decisions, tokens and native platform rules take priority. Skip Taste’s website scaffolding, scripts and gates for app work.
+- If either skill is missing from the catalog, read `~/.agents/skills/<skill-name>/SKILL.md` where available.
 
 ## Principles
 
