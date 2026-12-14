@@ -61,7 +61,7 @@ const cut = (lines: string[], newest = false) =>
 
 const VOICE_LIMIT = 20;
 const VOICE_MAX = 300;
-const EPISODE_SYNC_BUSY_MS = 2000;
+export const EPISODE_SYNC_BUSY_MS = 2000;
 
 const WORD = /[\p{L}\p{N}]+/gu;
 
@@ -307,10 +307,11 @@ function textCandidates(
  */
 export async function search(
   words: string,
-  asked: DayRange,
+  asked: DayRange & { busyMs?: number },
   hiddenOf: () => Deletions,
   extraSituationRefs: (ref: string) => readonly string[]
 ) {
+  const busyMs = asked.busyMs ?? EPISODE_SYNC_BUSY_MS;
   // A replayed copy's search ends at its clock's day, asked or not: nothing later is found.
   const today = dayNow();
   const o =
@@ -331,11 +332,11 @@ export async function search(
           { from: o.from ?? "0000-01-01", to: o.to ?? "9999-12-31" },
           corrections,
           INDEX,
-          EPISODE_SYNC_BUSY_MS
+          busyMs
         ).filter(inDays(o))
       : null;
   if (!rangedEpisodes) {
-    syncSearchedEpisodes(corrections);
+    syncSearchedEpisodes(corrections, INDEX, busyMs);
   }
   const spoken =
     typeof summaries === "string"

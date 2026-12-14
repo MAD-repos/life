@@ -34,6 +34,7 @@ import { MAC_PROTOCOL, macSocket } from "./mac-socket";
 import { macProvider } from "./providers";
 
 const MAC_TOKEN = "mac-test-token";
+const TEST_TIMEOUT_MS = 250;
 const auth = {
   Authorization: `Bearer ${OWNER_TOKEN}`,
   "Content-Type": "application/json",
@@ -51,7 +52,7 @@ beforeAll(() => {
   const config = testConfig("http://localhost:1", {
     MAC_TOKEN_HASH: sha256Hex(MAC_TOKEN),
   });
-  mac = macSocket(env.db, { timeoutMs: 1000 });
+  mac = macSocket(env.db, { timeoutMs: TEST_TIMEOUT_MS });
   s = services(config, env.db, {
     intelligence: macProvider(mac, () => !switches().ai),
     mac,
@@ -580,30 +581,30 @@ test("the Mac gets 4 calls at once, the rest wait; a timeout fails only its own 
     (n) => n === 6
   );
   reply("e");
-  // "silent" waited for a slot, so its 1 s started late; the others were answered in time.
+  // "silent" waited for a slot, so its timeout started late; the others were answered in time.
   expect(await replies).toEqual(["a", "b", "c", "d", "e", "MacGone"]);
   expect(mac.able()).toBe(true);
   await away(ws);
 });
 
 test("an answer after its call's timeout is kept, and the resumed run doesn't ask for it again", async () => {
-  let late = true;
+  let lateCall: Record<string, unknown> | undefined;
   const ws = await fakeMac((call, socket) => {
-    if (!late) {
+    if (lateCall !== undefined) {
       return answerWell(call, socket);
     }
-    late = false;
-    // Past the 1 s timeout: the run waits, then the answer comes.
-    setTimeout(
-      () => socket.send(JSON.stringify(answerWell(call, socket))),
-      1500
-    );
+    lateCall = call;
     return null;
   });
   await until(mac.able, Boolean);
   const id = conversation();
   await summarize(id);
   await settledRun(id, "waiting");
+  if (lateCall === undefined) {
+    throw new Error("expected an in-flight call before timeout");
+  }
+  // Past the call timeout: the run waits, then the late answer arrives.
+  ws.send(JSON.stringify(answerWell(lateCall, ws)));
   await until(
     () => env.db.select().from(intelligenceCalls).all(),
     (kept) => kept.length === 1

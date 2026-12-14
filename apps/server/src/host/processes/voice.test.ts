@@ -9,6 +9,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseEnv } from "node:util";
@@ -675,6 +676,36 @@ it("a server.env others can read is the status line, never a status stuck on Che
   } finally {
     rmSync(support, { force: true, recursive: true });
   }
+});
+
+describe("voiceStatus non-own isolation", (): void => {
+  it("voice-status-non-own-no-live-probe: non-own Life never probes live loopback voice or launchd", async (): Promise<void> => {
+    const support = await mkdtemp(join(tmpdir(), "voice-non-own-"));
+    const fetchSpy = spyOn(globalThis, "fetch").mockRejectedValue(
+      new Error("non-own voiceStatus must not probe loopback /health")
+    );
+    const jobSpy = spyOn(
+      hostPlatform.launchd,
+      "readJobState"
+    ).mockRejectedValue(
+      new Error("non-own voiceStatus must not probe launchd")
+    );
+    try {
+      const status = await voiceStatus(
+        { ...at, serverEnv: join(support, "server.env"), support },
+        false
+      );
+      expect([
+        fetchSpy.mock.calls.length,
+        jobSpy.mock.calls.length,
+        "answering" in status && status.answering,
+      ]).toStrictEqual([0, 0, false]);
+    } finally {
+      jobSpy.mockRestore();
+      fetchSpy.mockRestore();
+      await rm(support, { force: true, recursive: true });
+    }
+  });
 });
 
 it("RESTIC_BINARY uses the platform-aware packaged path and voice server fingerprint tracks backup and cloud scope changes", async (): Promise<void> => {

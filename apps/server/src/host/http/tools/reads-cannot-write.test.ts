@@ -1,10 +1,12 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { LOG_DIR } from "../../../core/log";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../../core/paths";
 import { chatRefOf } from "../../../memory/refs/refs";
+// biome-ignore lint/performance/noNamespaceImport: spied on so read_integrations never spawns real CLIs or hits the network.
+import * as llm from "../../../models/llm";
 import {
   ARGS,
   BEN,
@@ -128,23 +130,42 @@ const strayOfRead = async (
   ]);
 };
 
+const strayReadsOf = async (
+  dirs: readonly string[]
+): Promise<Record<string, string[]>> => {
+  const reads = CONNECTOR_TOOLS.filter((x) => x.access === "read");
+  const found: Record<string, string[]> = {};
+  for (const t of reads) {
+    // biome-ignore lint/performance/noAwaitInLoops: one read at a time, each stamped before and after
+    const stray = await strayOfRead(t, dirs);
+    if (stray.length > 0) {
+      found[t.name] = stray;
+    }
+  }
+  return found;
+};
+
 describe("reads cannot write", () => {
   useMessagingToolsSetup();
 
   it(
     "reads-cannot-write: every registered read changes only its declared effects",
     async () => {
-      const dirs = [OWNER_DATA_DIR, LIFE_STATE_DIR];
-      const reads = CONNECTOR_TOOLS.filter((x) => x.access === "read");
-      const found: Record<string, string[]> = {};
-      for (const t of reads) {
-        // biome-ignore lint/performance/noAwaitInLoops: one read at a time, each stamped before and after
-        const stray = await strayOfRead(t, dirs);
-        if (stray.length > 0) {
-          found[t.name] = stray;
-        }
+      const engineCheck = spyOn(llm, "readEngineCheck").mockResolvedValue({
+        credits: 1,
+        host: "api.anthropic.com",
+        installed: true,
+        keys: [],
+        online: true,
+        signedIn: true,
+      });
+      try {
+        expect(
+          await strayReadsOf([OWNER_DATA_DIR, LIFE_STATE_DIR])
+        ).toStrictEqual({});
+      } finally {
+        engineCheck.mockRestore();
       }
-      expect(found).toStrictEqual({});
     },
     GATE_MS
   );

@@ -42,7 +42,7 @@ import {
 } from "../setup/computer";
 import { supervisedJob } from "../watcher/job-status";
 
-const { isLoaded, keepRunning, logOf, plistOf, readJobState, stopRunning } =
+const { isLoaded, keepRunning, logOf, plistOf, stopRunning } =
   hostPlatform.launchd;
 
 // Voice: the pendant pipeline's processes on this Mac (its server, the Mac helper, speaker recognition, the embedder),
@@ -617,7 +617,7 @@ export async function isVoiceAnswering(
  * each job's log. Never a secret, never the build (a binary's hash on a 5-second poll). What stops it being read (a
  * secrets file or server.env others can read) is its line alone.
  */
-export async function voiceStatus(at = voicePathsHere()) {
+export async function voiceStatus(at = voicePathsHere(), isOwn = isOwnLife()) {
   let inputs: VoiceInputs;
   try {
     inputs = await readVoiceInputs(
@@ -634,16 +634,16 @@ export async function voiceStatus(at = voicePathsHere()) {
       VOICE_CHILDREN.map(async (c) => {
         const launch = VOICE_LAUNCHES[c](inputs);
         const why = typeof launch === "object" ? null : (launch ?? "off");
-        return [
-          c,
-          { state: (await readJobState(jobOf(c))) ?? null, why },
-        ] as const;
+        const state = isOwn
+          ? await hostPlatform.launchd.readJobState(jobOf(c))
+          : undefined;
+        return [c, { state: state ?? null, why }] as const;
       })
     ).then(
       (entries) =>
         Object.fromEntries(entries) as Record<VoiceChild, VoiceChildStatus>
     ),
-    isVoiceAnswering(),
+    isOwn ? isVoiceAnswering() : Promise.resolve(false),
   ]);
   return {
     answering,

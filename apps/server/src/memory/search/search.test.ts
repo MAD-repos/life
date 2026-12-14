@@ -51,11 +51,19 @@ import {
 } from "../store/memory-paths";
 import { turnKey } from "../units/voice-units";
 import { reindex, syncSearchedEpisodes } from "./index-writer";
-import { readSituations, search, shownVoiceHitsOf } from "./search";
+import {
+  EPISODE_SYNC_BUSY_MS,
+  readSituations,
+  search,
+  shownVoiceHitsOf,
+} from "./search";
 
 const NO_EXTRA = () => [] as const;
-const searchPlain = (words: string, range = {}, hiddenOf = deletionsNow) =>
-  search(words, range, hiddenOf, NO_EXTRA);
+const searchPlain = (
+  words: string,
+  range: { busyMs?: number; from?: string; to?: string } = {},
+  hiddenOf = deletionsNow
+) => search(words, range, hiddenOf, NO_EXTRA);
 
 test("search: an observation hit names the unit it comes from and who is in it", async () => {
   const path = INDEX;
@@ -644,6 +652,7 @@ test("search-unranged-sees-corrected-episode-text: an unranged search catches th
     expect(await searchPlain("lantern")).not.toContain("ep_0000000000c2");
 
     // Held index: another connection's write transaction; search returns the last indexed text, no error.
+    expect(EPISODE_SYNC_BUSY_MS).toBe(2000);
     appendFileSync(
       day,
       episodeLineFixture(
@@ -655,7 +664,9 @@ test("search-unranged-sees-corrected-episode-text: an unranged search catches th
     const holder = new Database(INDEX);
     holder.run("begin immediate");
     try {
-      expect(await searchPlain("lighthouse")).toContain("ep_0000000000c1");
+      expect(
+        await searchPlain("lighthouse", { busyMs: SHORT_BUSY_MS })
+      ).toContain("ep_0000000000c1");
     } finally {
       holder.run("rollback");
       holder.close();
@@ -722,9 +733,12 @@ describe("search-busy-index-reads-readonly", () => {
       const holder = new Database(INDEX);
       holder.run("begin immediate");
       try {
-        expect(await searchPlain("harbour", BUSY_DAY_RANGE)).toContain(
-          BUSY_EPISODE_ID
-        );
+        expect(
+          await searchPlain("harbour", {
+            ...BUSY_DAY_RANGE,
+            busyMs: SHORT_BUSY_MS,
+          })
+        ).toContain(BUSY_EPISODE_ID);
         expect(readBusyOverlapping(SHORT_BUSY_MS)).toStrictEqual([
           BUSY_EPISODE_ID,
         ]);
