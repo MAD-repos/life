@@ -1,5 +1,5 @@
 {
-  "codeSha256": "ca3d82b033c76982147e2e19efe9346f55219defb2f1fbb327aaac8a7e3a7386",
+  "codeSha256": "6aab72747b7b42591ae49e0ffca1fcbddc28f2bef5c4e47d739d4c7425a92b2d",
   "engine": "openrouter",
   "file": "agent-service-brief.v2.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/agent-service-brief.calls.json",
-  "outputsSha256": "5e3d6ed7db44e6050d7742dd27b6d543051aa45404c3acd69a050382c87c55a1",
+  "outputsSha256": "cc7c4946c0b256803f1a1d304bdbc5392ae04a71cf85eef0df68441a273a41a7",
   "promptSha256": "e84f66a05ba3f2ac7b953339953fb19f12455af35c5fddb96c059574eb94e6ef",
   "realCalls": 2
 }
