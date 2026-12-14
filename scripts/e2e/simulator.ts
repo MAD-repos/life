@@ -5,7 +5,7 @@ import { exec, execOk } from "@life/server/src/core/proc";
 import project from "../../apps/ios/project.yml";
 import { startScriptProcess } from "../shared/script-cli";
 
-// The one iOS simulator helper for scripts (`e2e-demo.ts`, `e2e-phone.ts`): build the Debug app, find/create/clone a
+// The one iOS simulator helper for scripts (`e2e-demo.ts`, `e2e-phone.ts`): build the Debug app, find/create a
 // simulator, boot, grant privacy, set appearance, install, launch, open URLs, photograph or record, shut down.
 // Every `xcrun simctl` call in non-test scripts lives here (`scripts/gates/script-helpers.test.ts`).
 
@@ -21,33 +21,25 @@ const IOS_BUILD_INPUTS = [
   "assets/fonts",
 ];
 
-export interface SimulatorDevice {
+interface SimulatorDevice {
+  deviceTypeIdentifier?: string;
   isAvailable: boolean;
   name: string;
   state: string;
   udid: string;
 }
 
-/** Lists every available simulator across runtimes. */
-export async function listSimulators(): Promise<SimulatorDevice[]> {
-  const { devices } = JSON.parse(
-    await execOk(["xcrun", "simctl", "list", "devices", "-j"])
-  ) as { devices: Record<string, SimulatorDevice[]> };
-  return Object.values(devices).flat();
-}
-
-/** The simulator named `name`, if one exists and is available. */
-export async function findSimulator(name: string) {
-  return (await listSimulators()).find((d) => d.name === name && d.isAvailable);
-}
-
 /**
  * A new simulator named `name` on the newest iOS runtime, of `deviceType` (else its first iPhone): an older runtime may
  * be a beta that lacks the SDK's APIs, and the app dies.
  */
-export async function createSimulator(name: string, deviceType?: string) {
+export async function createSimulator(
+  name: string,
+  deviceType?: string,
+  run = execOk
+): Promise<string> {
   const { runtimes } = JSON.parse(
-    await execOk(["xcrun", "simctl", "list", "runtimes", "-j"])
+    await run(["xcrun", "simctl", "list", "runtimes", "-j"])
   ) as {
     runtimes: {
       identifier: string;
@@ -63,7 +55,7 @@ export async function createSimulator(name: string, deviceType?: string) {
     throw new Error(`no iOS runtime with ${deviceType ?? "an iPhone"}`);
   }
   return (
-    await execOk([
+    await run([
       "xcrun",
       "simctl",
       "create",
@@ -74,26 +66,40 @@ export async function createSimulator(name: string, deviceType?: string) {
   ).trim();
 }
 
-/** Clones `sourceName` to `cloneName` if `cloneName` does not already exist; returns its device record. */
-export async function cloneSimulator(
-  sourceName: string,
-  cloneName: string
-): Promise<SimulatorDevice> {
-  const all = await listSimulators();
-  const have = all.find((d) => d.name === cloneName);
-  if (have) {
-    return have;
+export const PHONE_TEST_NAME = "e2e-1";
+
+async function availableSimulators(
+  run: typeof execOk
+): Promise<SimulatorDevice[]> {
+  const { devices } = JSON.parse(
+    await run(["xcrun", "simctl", "list", "devices", "-j"])
+  ) as { devices: Record<string, SimulatorDevice[]> };
+  return Object.values(devices)
+    .flat()
+    .filter((d) => d.isAvailable);
+}
+
+/** Called inside the sim lane. Read only the stock phone's type. Cloning it would shut down an interactive session. */
+export async function phoneTestSimulator(run = execOk): Promise<string> {
+  const available = await availableSimulators(run);
+  const existing = available.find((d) => d.name === PHONE_TEST_NAME);
+  if (existing) {
+    if (existing.state !== "Shutdown") {
+      throw new Error(
+        `${PHONE_TEST_NAME} is ${existing.state}. Leave the current session alone.`
+      );
+    }
+    return existing.udid;
   }
-  const source = all.find((d) => d.name === sourceName);
-  if (!source) {
-    throw new Error(`no ${sourceName} simulator`);
+  const type = available.find(
+    (d) => d.name === "iPhone 18 Pro"
+  )?.deviceTypeIdentifier;
+  if (!type) {
+    throw new Error(
+      "No iPhone 18 Pro simulator to identify the test device type"
+    );
   }
-  // A clone needs its source shut down.
-  await shutdown(source.udid);
-  const udid = (
-    await execOk(["xcrun", "simctl", "clone", source.udid, cloneName])
-  ).trim();
-  return { isAvailable: true, name: cloneName, state: "Shutdown", udid };
+  return createSimulator(PHONE_TEST_NAME, type, run);
 }
 
 /**
@@ -165,7 +171,7 @@ export const boot = (udid: string) =>
 
 /** Starts booting `udid` without blocking until boot finishes. */
 export const bootAsync = (udid: string) =>
-  exec(["xcrun", "simctl", "boot", udid]);
+  execOk(["xcrun", "simctl", "boot", udid]);
 
 /** Waits for an already-booting `udid` to finish booting. */
 export const bootStatus = (udid: string) =>

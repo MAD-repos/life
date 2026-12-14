@@ -9,22 +9,21 @@ import {
   bootAsync,
   bootStatus,
   cleanTestingClones,
-  cloneSimulator,
   grantAllPrivacy,
+  PHONE_TEST_NAME,
+  phoneTestSimulator,
   recordVideo,
   setAppearance,
   shutdown,
   sourceStamp,
 } from "./simulator";
 
-// The iPhone app's end-to-end flows (apps/ios/LifeE2E): build once when what it reads changed, boot one cloned
+// The iPhone app's end-to-end flows (apps/ios/LifeE2E): build once when what it reads changed, boot one dedicated
 // simulator, run the flows on it one after another, print failures only. In the sim lane, like every simulator job.
 // Usage: `bun run e2e:phone [TestClass …]`.
 await inHeavyLane("sim");
 
 const IOS = join(import.meta.dir, "../..", "apps/ios");
-const SOURCE = "iPhone 18 Pro";
-const CLONES = ["e2e-1"];
 const STAMP = join(DERIVED, "built");
 
 /** The test class of a flow id (`O7` is `O7QueueTiedToItsLifeTests`, never `O70…`), or the name as given. */
@@ -32,6 +31,18 @@ const flowClass = (id: string) =>
   new RegExp(`class (${id}(?:[A-Z]\\w*)?Tests)\\b`).exec(
     readFileSync(join(IOS, "LifeE2E/Flows.swift"), "utf8")
   )?.[1] ?? id;
+// --watch <flow> (O7, or a class name): one visible simulator, animations on, a pause per step, recorded to
+// docs/research/2026-11-26-ios-e2e/<flow>.mp4 (not committed).
+const parsed = parseScriptArgs({
+  allowPositionals: true,
+  options: {
+    watch: { type: "string" },
+  },
+  usage: "Usage: bun run e2e:phone [--watch <flow>] [TestClass …]",
+});
+const flow = parsed.values.watch ?? "";
+const classes = (flow ? [flow] : parsed.positionals).map(flowClass);
+
 const t0 = performance.now();
 const lap = (what: string) =>
   console.log(`${((performance.now() - t0) / 1000).toFixed(0)}s  ${what}`);
@@ -42,6 +53,7 @@ const builtKey = await sourceStamp();
 const stale = () =>
   !existsSync(STAMP) || readFileSync(STAMP, "utf8") !== builtKey;
 
+const visible = await phoneTestSimulator();
 if (stale()) {
   await execOk(["xcodegen", "generate", "--quiet"], { cwd: IOS });
   const build = await exec(
@@ -54,7 +66,7 @@ if (stale()) {
       "-configuration",
       "Debug",
       "-destination",
-      `platform=iOS Simulator,name=${SOURCE}`,
+      `platform=iOS Simulator,id=${visible}`,
       "-derivedDataPath",
       DERIVED,
       "-jobs",
@@ -81,71 +93,41 @@ if (stale()) {
   lap("built");
 }
 
-// The clones, made once from the stock simulator and kept between runs, booted only during one: a booted simulator is
-// about 300 processes (30 Nov).
-const udids = await Promise.all(
-  CLONES.map((name) => cloneSimulator(SOURCE, name))
-);
+// A concurrent boot must fail before this runner takes responsibility for shutdown.
+await bootAsync(visible);
 let recording: ReturnType<typeof Bun.spawn> | undefined;
-let cleaned = false;
-const shutdownClones = async () => {
-  if (cleaned) {
-    return;
-  }
-  cleaned = true;
-  await Promise.all(udids.map((d) => shutdown(d.udid)));
+let stopping: ReturnType<typeof shutdown> | undefined;
+const stopPhone = () => {
+  stopping ??= shutdown(visible);
+  return stopping;
 };
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.on(sig, () => {
     recording?.kill("SIGINT");
-    shutdownClones().finally(() => process.exit(130));
+    stopPhone().finally(() => process.exit(130));
   });
 }
-for (const d of udids) {
-  if (d.state !== "Booted") {
-    // biome-ignore lint/performance/noAwaitInLoops: sequential clone readiness
-    await bootAsync(d.udid);
-  }
-  await grantAllPrivacy(d.udid);
-  // The prototype is drawn dark; the app's Appearance is Auto, so the simulators are dark like it.
-  await setAppearance(d.udid, "dark");
-}
-// One simulator, never xcodebuild's parallel clones: three workers booted three more simulators beside e2e-1, a run
-// killed mid-test left its clones behind, and one run reached 633 simulator processes and a load of about 1,000 (30 Nov).
-// A killed run's leftover clones go first.
-for (const name of CLONES) {
-  // biome-ignore lint/performance/noAwaitInLoops: sequential clone cleanup
-  await cleanTestingClones(name);
-}
-const visible = udids[0]?.udid ?? "";
-await bootStatus(visible);
-lap("simulators ready");
-
-// --watch <flow> (O7, or a class name): one visible simulator, animations on, a pause per step, recorded to
-// docs/research/2026-11-26-ios-e2e/<flow>.mp4 (not committed).
-const parsed = parseScriptArgs({
-  allowPositionals: true,
-  options: {
-    watch: { type: "string" },
-  },
-  usage: "Usage: bun run e2e:phone [--watch <flow>] [TestClass …]",
-});
-const flow = parsed.values.watch ?? "";
-const classes = (flow ? [flow] : parsed.positionals).map(flowClass);
-if (flow) {
-  await execOk(["open", "-a", "Simulator"]);
-  const video = join(
-    IOS,
-    "../../../../docs/research/2026-11-26-ios-e2e",
-    `${flow}.mp4`
-  );
-  recording = recordVideo(visible, video);
-  process.env.TEST_RUNNER_E2E_WATCH = "1";
-}
-const only = classes.flatMap((c) => ["-only-testing", `LifeE2E/${c}`]);
-rmSync(RESULT, { force: true, recursive: true });
 let testRes: Awaited<ReturnType<typeof exec>>;
 try {
+  await bootStatus(visible);
+  await grantAllPrivacy(visible);
+  await setAppearance(visible, "dark");
+  // Keep parallel testing off and clear only this runner's leftover xcodebuild clones.
+  await cleanTestingClones(PHONE_TEST_NAME);
+  lap("simulators ready");
+
+  if (flow) {
+    await execOk(["open", "-a", "Simulator"]);
+    const video = join(
+      IOS,
+      "../../../../docs/research/2026-11-26-ios-e2e",
+      `${flow}.mp4`
+    );
+    recording = recordVideo(visible, video);
+    process.env.TEST_RUNNER_E2E_WATCH = "1";
+  }
+  const only = classes.flatMap((c) => ["-only-testing", `LifeE2E/${c}`]);
+  rmSync(RESULT, { force: true, recursive: true });
   testRes = await exec(
     [
       "xcodebuild",
@@ -178,7 +160,7 @@ try {
   );
 } finally {
   recording?.kill("SIGINT");
-  await shutdownClones();
+  await stopPhone();
 }
 const summaryRes = await exec([
   "xcrun",
