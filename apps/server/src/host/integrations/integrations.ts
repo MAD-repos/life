@@ -379,6 +379,23 @@ const GOOGLE_TERMS: IntegrationTerms = {
   },
 };
 
+/** Why the Google integration needs attention: revoked accounts, ungranted scopes, or an inconclusive probe. */
+export const googleMissingOf = (
+  google: readonly { address: string; valid: boolean }[],
+  short: IntegrationReads["accountsShortOfGrant"]
+): string | undefined => {
+  const revoked = google.filter((a) => !a.valid).map((a) => a.address);
+  const shortList = Array.isArray(short) ? short : [];
+  if (revoked.length > 0 || shortList.length > 0) {
+    const all = [...new Set([...revoked, ...shortList])];
+    const suffix = shortList.length > 0 ? " and tick every box." : ".";
+    return `Sign in with Google again for ${all.join(", ")}${suffix}`;
+  }
+  return Array.isArray(short)
+    ? undefined
+    : "Could not check Google permissions. Life will try again.";
+};
+
 /** Whether anything of Life's reads Google: the Gmail source, his appointments calendar, a Google past calendar or a Google to-do list. */
 function isGoogleSet(on: ReadonlySet<string>) {
   const s = settings();
@@ -751,13 +768,7 @@ export async function integrationsNow(
     name: "Voice",
     terms: VOICE_TERMS,
   });
-  const short = reads.accountsShortOfGrant;
-  let missing: string | undefined;
-  if (short === null) {
-    missing = "Could not check Google permissions. Life will try again.";
-  } else if (short.length > 0) {
-    missing = `Sign in with Google again for ${short.join(", ")} and tick every box.`;
-  }
+  const missing = googleMissingOf(reads.google, reads.accountsShortOfGrant);
   const google = integrationOf({
     facts: {
       kind: "google",

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BoundedCache } from "../../core/cached";
 import { clock, DAY, iso, MIN } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
 import type { GogRunner } from "../../core/gog";
@@ -257,9 +258,12 @@ function writeAccountCheckpoint(
   writeJson(path, { ...current, [account]: checkpoint });
 }
 
+/** Undated messages remembered per copier so an unreadable date is not re-fetched every minute. */
+const UNDATED_CACHE_MAX = 1000;
+
 /**
  * Stores each of `ids` the archive doesn't hold yet for `account` (`get` reads one message): how many were new. A
- * gone or malformed message is logged and skipped; other failures throw, so a revoked token pauses that walk
+ * gone, malformed or undated message is logged/remembered and skipped; other failures throw, so a revoked token pauses that walk
  * before its checkpoint or backfill cursor moves past mail it never stored. `isExport` writes them as export
  * rows. Each message and its file rows commit in a single SQLite transaction.
  */
@@ -267,19 +271,23 @@ async function insertNew(
   writer: GmailArchive,
   account: string,
   ids: string[],
-  get: (id: string) => Promise<GmailMessage>,
-  isExport: boolean
+  opts: {
+    get: (id: string) => Promise<GmailMessage>;
+    isExport: boolean;
+    undated: BoundedCache<string, true>;
+  }
 ) {
   const seenAt = iso(clock().getTime());
   let added = 0;
   for (const id of new Set(ids)) {
-    if (writer.has(account, id)) {
+    const undatedKey = `${account}\0${id}`;
+    if (writer.has(account, id) || opts.undated.get(undatedKey) === true) {
       continue;
     }
     let got: GmailMessage;
     try {
       // biome-ignore lint/performance/noAwaitInLoops: one get a message, one gog at a time
-      got = await get(id);
+      got = await opts.get(id);
     } catch (e) {
       if (!(e instanceof z.ZodError || GONE.test((e as Error).message))) {
         throw e;
@@ -287,9 +295,11 @@ async function insertNew(
       log("source.read", { ...errorOf(e), ok: false, source: "gmail" });
       continue;
     }
-    const made = archivedRowOf(account, got, seenAt, isExport);
+    const made = archivedRowOf(account, got, seenAt, opts.isExport);
     if (made) {
       added += writer.save(made);
+    } else {
+      opts.undated.set(undatedKey, true);
     }
   }
   return added;
@@ -328,6 +338,7 @@ export function gmailCopier({
   }
   const live = new Map<string, Pause>();
   const backfill = new Map<string, Pause>();
+  const undated = new BoundedCache<string, true>(UNDATED_CACHE_MAX);
   /** gog's answer to a Gmail read, never a write (`--readonly`). */
   const read = <T = Page>(account: string, args: string[]): Promise<T> =>
     gogJson<T>("gmail", account, [...args, "--readonly"], run, GMAIL_CALL_MS);
@@ -377,7 +388,11 @@ export function gmailCopier({
       seen.add(page);
       // biome-ignore lint/performance/noAwaitInLoops: each page follows the one before
       const got = await searchIds(account, walk.query, LIVE_MAX, page);
-      added += await insertNew(db, account, got.ids, get, isExport);
+      added += await insertNew(db, account, got.ids, {
+        get,
+        isExport,
+        undated,
+      });
       if (!(got.ids.length && got.next)) {
         return { added, done: true };
       }
@@ -429,7 +444,11 @@ export function gmailCopier({
     }
     const page = cursor?.page ?? "";
     const back = await searchIds(account, BACKFILL_QUERY, BACKFILL_MAX, page);
-    const added = await insertNew(db, account, back.ids, get, true);
+    const added = await insertNew(db, account, back.ids, {
+      get,
+      isExport: true,
+      undated,
+    });
     const token = back.next;
     // A page token that doesn't move would walk the same page forever: the mailbox is done.
     const done = !token || token === page ? 1 : 0;
