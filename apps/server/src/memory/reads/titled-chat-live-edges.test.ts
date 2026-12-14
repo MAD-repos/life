@@ -1,8 +1,13 @@
 import { describe, expect, it, setSystemTime } from "bun:test";
-import { mkdir, rm, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import type { SourceEvent } from "../../records/source";
+import { openBridged } from "../../sources/archive/archive-store";
+import { bridgedMessaging } from "../../sources/bridges/bridged-chats";
+import { readBridged } from "../../sources/bridges/bridged-reads";
 import type { Descriptor } from "../../sources/shared/contract";
+import { networkNamed } from "../../sources/shared/networks";
 import { fakeMessaging, TAKES_ALL } from "../../test-data/messaging-fake";
 import { CORRECTIONS, INDEX, UNITS } from "../store/memory-paths";
 import { PAGE } from "./chat-events";
@@ -352,5 +357,127 @@ describe("titled chat summary-name divergence across cutoff and deletions (babys
         "";
       expect(deletedPage).not.toContain("!wa-del-named");
     }, ["msg:whatsapp|wa-del"]);
+  });
+});
+
+const insertBridgeRow = (
+  db: ReturnType<typeof openBridged>,
+  o: { at: string; chat: string; chatName: string; id: number; seenAt: string }
+): void => {
+  db.run(
+    `insert into messages (id, eventId, chat, chatName, sender, senderName, fromMe, at, type, text, deleted, seenAt)
+     values (?, ?, ?, ?, 'u1', 'Sam', 0, ?, 'm.room.message', 'hello', 0, ?)`,
+    [o.id, `$ev-${o.id}`, o.chat, o.chatName, o.at, o.seenAt]
+  );
+};
+
+const makeBackfilledBridgeFixture = (
+  dir: string
+): {
+  liveDesc: Descriptor;
+  sources: { messenger: (from: Date, to?: Date) => SourceEvent[] };
+} => {
+  const network = networkNamed("messenger");
+  const db = openBridged("messenger", dir);
+  insertBridgeRow(db, {
+    at: "2026-05-14T08:30:00.000Z",
+    chat: "!msgr-backfilled",
+    chatName: "Future Bridge",
+    id: 1,
+    seenAt: "2026-12-12T10:00:00.000Z",
+  });
+  insertBridgeRow(db, {
+    at: "2026-05-14T08:30:00.000Z",
+    chat: "!msgr-proven",
+    chatName: "Brave Stable",
+    id: 2,
+    seenAt: "2026-11-27T03:08:10.000Z",
+  });
+  db.close();
+  const opts = { archive: dir, synapse: join(dir, "missing-synapse.db") };
+  return {
+    liveDesc: liveSourceDesc(
+      "messenger",
+      ["!msgr-backfilled", "!msgr-proven"],
+      bridgedMessaging(network, opts)
+    ),
+    sources: {
+      messenger: (from: Date, to?: Date): SourceEvent[] =>
+        readBridged(network, from, to, opts),
+    },
+  };
+};
+
+describe("titled chat backfilled bridge title provenance (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("suppresses bridge titles only observed after the cutoff while keeping titles archived before it", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "life-bridge-title-"));
+    const { liveDesc, sources } = makeBackfilledBridgeFixture(dir);
+    try {
+      await withCleanStore(async () => {
+        setSystemTime(new Date("2026-12-13T12:00:00.000Z"));
+        const backfilledPage =
+          (await readChatsPage(
+            { before: "2026-12-09T12:00:00.000Z", who: "Future Bridge" },
+            sources,
+            [liveDesc]
+          )) ?? "";
+        expect(backfilledPage).not.toContain("!msgr-backfilled");
+        const provenPage =
+          (await readChatsPage(
+            { before: "2026-12-09T12:00:00.000Z", who: "Brave Stable" },
+            sources,
+            [liveDesc]
+          )) ?? "";
+        expect(provenPage).toContain('messenger !msgr-proven "Brave Stable"');
+        expect(provenPage).toContain("[id messenger:!msgr-proven/2]");
+      });
+    } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+});
+
+describe("titled chat renamed bridge pagination (babysit-2026-12-09-titled-chat-live-discovery)", () => {
+  it("paginates a renamed bridge chat by stable chat id so older messages under the old title remain reachable", async () => {
+    const baseMs = Date.parse("2026-05-15T08:00:00.000Z");
+    const older = chatEvent("messenger", {
+      at: "2026-05-14T08:00:00.000Z",
+      chat: "!msgr-rn-page",
+      chatName: "Old Bridge",
+      id: "ms-old-title",
+      text: "Before rename",
+    });
+    const newer = Array.from({ length: PAGE + EXTRA }, (_, i) =>
+      chatEvent("messenger", {
+        at: new Date(baseMs + i * MINUTE_MS).toISOString(),
+        chat: "!msgr-rn-page",
+        chatName: "New Bridge",
+        id: `ms-new-${String(i).padStart(PAD, "0")}`,
+        text: `After rename ${i}`,
+      })
+    );
+    const all = [older, ...newer];
+    const live = fakeMessaging([
+      { chat: "!msgr-rn-page", members: ["u1"], name: "New Bridge" },
+    ]);
+    for (const e of all) {
+      live.add("!msgr-rn-page", { at: e.at, id: e.id });
+    }
+    const liveDesc = liveSourceDesc("messenger", ["!msgr-rn-page"], live.reads);
+    const sources = { messenger: filterByWindow(all) };
+    await withCleanStore(async () => {
+      const firstPage =
+        (await readChatsPage({ who: "New Bridge" }, sources, [liveDesc])) ?? "";
+      const match = CURSOR_RE.exec(firstPage)?.groups;
+      expect(match?.chat).toBe("!msgr-rn-page");
+      expect(match?.cursor).toBeDefined();
+      const secondPage =
+        (await readChatsPage(
+          { before: match?.cursor, chat: match?.chat },
+          sources,
+          [liveDesc]
+        )) ?? "";
+      expect(secondPage).toContain("[id ms-old-title]");
+    });
   });
 });

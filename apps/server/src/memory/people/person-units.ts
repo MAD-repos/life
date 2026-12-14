@@ -7,7 +7,11 @@ import type { ChatMessage } from "../../wire/chat-message";
 import { chatMessagesShownOf } from "../corrections/chat-deletions";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
-import { deletedEventsOf } from "../corrections/deletions";
+import {
+  deletedEventsOf,
+  isGone,
+  messageRefOf,
+} from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
 import { holdsName } from "../identity/unit-names";
 import { readIndex } from "../store/read-index";
@@ -433,6 +437,49 @@ const readSourceLiveTitle = (
   }
 };
 
+const readProvenTitleBefore = (
+  s: Descriptor,
+  chat: string,
+  before: Date,
+  o: { deletions: Deletions; failed?: Set<string> }
+): string => {
+  const isHidden = (id: string): boolean =>
+    isGone(messageRefOf(s.name, id), o.deletions) || isGone(id, o.deletions);
+  try {
+    return s.messaging?.titleBefore?.(chat, before, isHidden) ?? "";
+  } catch {
+    o.failed?.add(s.name);
+    return "";
+  }
+};
+
+const readFallbackLiveTitle = (
+  s: Descriptor,
+  c: { chat: string; name: string | null },
+  visible: ChatMessage,
+  o: {
+    deletions: Deletions;
+    failed?: Set<string>;
+    indexedTitles: ReadonlyMap<string, string>;
+    sources?: Partial<Tables["CHATS"]>;
+  }
+): string => {
+  const read = o.sources?.[s.name];
+  const fromSource =
+    read === undefined
+      ? undefined
+      : readSourceLiveTitle(s, c.chat, visible, {
+          deletions: o.deletions,
+          failed: o.failed,
+          read,
+        });
+  return (
+    fromSource ??
+    o.indexedTitles.get(`${s.name}\0${c.chat}`) ??
+    (read === undefined ? (c.name ?? "") : "")
+  );
+};
+
 const readLiveTitleAt = (
   s: Descriptor,
   c: { chat: string; last: ChatMessage; name: string | null },
@@ -449,7 +496,6 @@ const readLiveTitleAt = (
   const isHistoricalCutoff =
     o.isHistoricalBefore ??
     (o.before !== undefined && o.before.getTime() < clock().getTime());
-  const indexedTitle = o.indexedTitles.get(`${s.name}\0${c.chat}`);
   if (
     s.messaging?.hasLiveOnlyChatName === true &&
     (isHistoricalCutoff || visible.id !== c.last.id)
@@ -464,18 +510,15 @@ const readLiveTitleAt = (
   ) {
     return c.name ?? "";
   }
-  const read = o.sources?.[s.name];
-  const fromSource =
-    read === undefined
-      ? undefined
-      : readSourceLiveTitle(s, c.chat, visible, {
-          deletions: o.deletions,
-          failed: o.failed,
-          read,
-        });
-  return (
-    fromSource ?? indexedTitle ?? (read === undefined ? (c.name ?? "") : "")
-  );
+  if (s.messaging?.titleBefore !== undefined) {
+    return readProvenTitleBefore(
+      s,
+      c.chat,
+      o.before ?? new Date(Date.parse(visible.at) + 1),
+      o
+    );
+  }
+  return readFallbackLiveTitle(s, c, visible, o);
 };
 
 interface LiveDiscoveryContext {

@@ -262,6 +262,16 @@ export interface MessagingReads {
   readThrough: (chats: string[]) => Map<string, ReadThrough>;
   /** Single implementer (iMessage): reads Messages.app typing indicator for open watch leases (`host/messaging/chat-sync.ts`). */
   readTyping?: (chat: string) => Promise<boolean | undefined>;
+  /**
+   * The chat's newest title proven to exist before `before` (from archived rows with both `at < before` and
+   * `seenAt < before`, excluding rows where `isHiddenId(readId)` is true). None when the source cannot prove
+   * historical titles or no qualifying row exists.
+   */
+  titleBefore?: (
+    chat: string,
+    before: Date,
+    isHiddenId: (id: string) => boolean
+  ) => string | undefined;
   /** Every text version of one message, oldest first, each with its edit's instant; empty when it was never edited. */
   versions: (chat: string, id: string) => { at: string; text: string }[];
 }

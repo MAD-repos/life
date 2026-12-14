@@ -342,22 +342,20 @@ const titledPageEventsOf = (
 
 const nextPageLinesOf = (
   next: string | undefined,
-  titled: readonly TitledChat[],
-  liveOnly: ReadonlySet<string>
+  titled: readonly TitledChat[]
 ): string[] => {
   if (next === undefined) {
     return [];
   }
-  const liveOnlyTitled = titled.filter((t) => liveOnly.has(t.source));
-  if (liveOnlyTitled.length === 0) {
+  if (titled.length === 0) {
     return [`(earlier not shown: the same call with \`before\` ${next})`];
   }
-  const byChat = liveOnlyTitled.map((t) => `\`chat\` ${t.key}`).join(", ");
-  if (liveOnlyTitled.length === titled.length && titled.length === 1) {
+  const byChat = titled.map((t) => `\`chat\` ${t.key}`).join(", ");
+  if (titled.length === 1) {
     return [`(earlier not shown: read ${byChat} with \`before\` ${next})`];
   }
   return [
-    `(earlier not shown: the same call with \`before\` ${next}; read ${byChat} with \`before\` ${next} for unindexed live-titled chats)`,
+    `(earlier not shown: the same call with \`before\` ${next} (or read ${byChat} with \`before\` ${next}))`,
   ];
 };
 
@@ -439,7 +437,7 @@ export async function readChatsPage(
     ...(titled.length > 0
       ? readTitledChatLines(titled, liveSources)
       : chatTakesLinesOf(o.chat)),
-    ...nextPageLinesOf(next, titled, liveOnly),
+    ...nextPageLinesOf(next, titled),
     ...chatLinesOf(
       titledPageEventsOf(page, titled, liveOnly, isHistoricalBefore),
       people

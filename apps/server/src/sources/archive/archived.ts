@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { digest } from "../../core/hash";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { MACHINE_DIR } from "../../core/platform";
-import { openReadOnly } from "../../core/sqlite";
+import { openReadOnly, withReadOnlyDb } from "../../core/sqlite";
 import type { SourceEvent, SourceFile } from "../../records/source";
 import type { Holding, MessageAt, Newest, NewRow } from "../shared/contract";
 import { NETWORKS } from "../shared/networks";
@@ -160,6 +160,70 @@ export const shownChatNameOf = (name: string | null | undefined) => {
   const clean = chatNameOf(name)?.replace(NAME_NOISE, "").trim();
   return clean ? shownPhoneOf(clean) : null;
 };
+
+/**
+ * The newest archived `chatName` in `messages` proven before `before` (`at < before` and `seenAt < before`)
+ * across `chats` (queried via the `(chat, at)` index), skipping rows matching `isHiddenId`.
+ */
+const readArchivedTitleBefore = (
+  db: Database,
+  o: {
+    before: Date;
+    chats: readonly string[];
+    extraSql?: string;
+    isHiddenId: (id: string) => boolean;
+    source: SourceEvent["source"];
+  }
+): string | undefined => {
+  const extra =
+    o.extraSql !== undefined && o.extraSql !== "" ? ` and ${o.extraSql}` : "";
+  const rows = db
+    .query<
+      { chat: string; id: number | string; name: string },
+      [string, string]
+    >(
+      `select m.chat, m.id, m.chatName as name from messages m
+        where m.chat in (select value from json_each(?1))
+          and m.at < ?2 and m.seenAt < ?2
+          and m.chatName is not null and m.chatName != ''${extra}
+        order by m.at desc, m.rowid desc`
+    )
+    .all(JSON.stringify(o.chats), o.before.toISOString());
+  const hit = rows.find(
+    (r) => !o.isHiddenId(archivedMessageId(o.source, r.chat, r.id))
+  );
+  return shownChatNameOf(hit?.name) ?? undefined;
+};
+
+/** Factory for `MessagingReads.titleBefore` over an archive store (`bridged-chats.ts`, `whatsapp-chats.ts`). */
+export const archivedTitleReader =
+  (o: {
+    archive: string;
+    chatsOf?: (chat: string) => readonly string[];
+    extraSqlOf?: () => string;
+    source: SourceEvent["source"];
+  }): ((
+    chat: string,
+    before: Date,
+    isHiddenId: (id: string) => boolean
+  ) => string | undefined) =>
+  (
+    chat: string,
+    before: Date,
+    isHiddenId: (id: string) => boolean
+  ): string | undefined =>
+    withReadOnlyDb(
+      archiveDb(o.source, o.archive),
+      (db) =>
+        readArchivedTitleBefore(db, {
+          before,
+          chats: o.chatsOf === undefined ? [chat] : o.chatsOf(chat),
+          extraSql: o.extraSqlOf?.(),
+          isHiddenId,
+          source: o.source,
+        }),
+      undefined
+    );
 
 export interface Row {
   at: string;

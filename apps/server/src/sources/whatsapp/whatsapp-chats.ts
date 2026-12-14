@@ -17,6 +17,7 @@ import {
   ARCHIVE,
   archiveDb,
   archivedMessageId,
+  archivedTitleReader,
   shownChatNameOf,
 } from "../archive/archived";
 import { BRIDGES, withBridgeDb } from "../matrix/matrix-homeserver";
@@ -737,6 +738,12 @@ export function whatsappMessaging({
       return (key) => whatsappChatKeyOf(key, lids);
     },
     readThrough: (chats) => readThroughOf(ctx, chats, now()),
+    titleBefore: archivedTitleReader({
+      archive: ctx.archive,
+      chatsOf: (chat: string): readonly string[] =>
+        whatsappChatKeysOf(chat, ctx.bridges, ctx.whatsapp),
+      source: "whatsapp",
+    }),
     versions: (_chat, id) => readVersions(ctx, id),
   };
 }

@@ -18,6 +18,7 @@ import {
   ARCHIVE,
   archiveDb,
   archivedMessageId,
+  archivedTitleReader,
   DELETED_OF_SHOWN,
   SHOWN_VERSIONS,
   shownChatNameOf,
@@ -764,6 +765,11 @@ export function bridgedMessaging(
         (db) => readBridgedThrough(ctx.source, db, synapse, chats),
         new Map()
       ),
+    titleBefore: archivedTitleReader({
+      archive,
+      extraSqlOf: (): string => asReadOf(readHomeserverRooms(synapse)),
+      source: ctx.source,
+    }),
     versions: (chat, id) => readVersions(ctx, chat, id),
   };
 }
