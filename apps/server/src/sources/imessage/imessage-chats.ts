@@ -689,8 +689,13 @@ function readMessageRow(db: Database, id: string) {
 
 /** iMessage's messaging reads, live from the Messages database at `path`, read-only. */
 export function imessageMessaging({
+  names,
   path = DB,
   now = () => clock().getTime(),
+}: {
+  names?: Map<string, string>;
+  now?: () => number;
+  path?: string;
 } = {}): MessagingReads {
   return {
     changed: (from) => readChanged(path, from),
@@ -766,7 +771,9 @@ export function imessageMessaging({
         () =>
           readImessage(since, before, {
             chat,
-            ...(path === DB ? {} : { names: new Map() }),
+            ...(names === undefined && path === DB
+              ? {}
+              : { names: names ?? new Map() }),
             path,
           }),
         []

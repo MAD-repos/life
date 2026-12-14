@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import type { SourceEvent } from "../../records/source";
 import { openBridged, openWhatsapp } from "../../sources/archive/archive-store";
 import { bridgedMessaging } from "../../sources/bridges/bridged-chats";
+import { handleKey } from "../../sources/contacts/contacts";
 import { readImessage, toAppleNs } from "../../sources/imessage/imessage";
 import { imessageMessaging } from "../../sources/imessage/imessage-chats";
 import type { Descriptor } from "../../sources/shared/contract";
@@ -605,15 +606,75 @@ const readImessageJoinDateParity = (
   };
 };
 
-const imessageDescOf = (path: string): Descriptor => ({
+const imessageDescOf = (
+  path: string,
+  names?: Map<string, string>
+): Descriptor => ({
   kind: "chat",
   label: "iMessage",
-  messaging: imessageMessaging({ path }),
+  messaging: {
+    ...imessageMessaging({ names, path }),
+    hasLiveOnlyChatName: true,
+  },
   name: "imessage",
   read: (since: Date, before?: Date): SourceEvent[] =>
-    readImessage(since, before, { names: new Map(), path }),
+    readImessage(since, before, { names: names ?? new Map(), path }),
   silentAfter: 1,
 });
+
+const createContactsDirectImessageDb = (path: string): void => {
+  const db = new Database(path);
+  db.run(IMESSAGE_STORE_SCHEMA);
+  db.run("insert into handle (ROWID, id) values (1, '+33611111111')");
+  db.run(
+    "insert into chat (ROWID, chat_identifier, display_name) values (1, '+33611111111', '')"
+  );
+  db.run("insert into chat_handle_join (chat_id, handle_id) values (1, 1)");
+  const ns = toAppleNs(new Date("2026-12-09T10:00:00.000Z"));
+  db.run(
+    "insert into message (ROWID, guid, date, is_from_me, text, handle_id, item_type, associated_message_type) values (1, 'g-dm', ?, 0, 'Direct berth confirmed', 1, 0, 0)",
+    [ns]
+  );
+  db.run(
+    "insert into chat_message_join (chat_id, message_id, message_date) values (1, 1, ?)",
+    [ns]
+  );
+  db.close();
+};
+
+const readContactsDirectImessage = async (
+  path: string
+): Promise<{
+  currentPage: string;
+  historicalPage: string;
+}> => {
+  createContactsDirectImessageDb(path);
+  const names = new Map([[handleKey("+33611111111"), "Cobalt Harbor"]]);
+  const desc = imessageDescOf(path, names);
+  await indexUnitEvents([
+    {
+      at: "2026-12-09T10:00:00.000Z",
+      chat: "+33611111111",
+      chatName: "Cobalt Harbor",
+      fromMe: false,
+      id: "imessage:g-dm",
+      sender: "+33611111111",
+      source: "imessage",
+      text: "Direct berth confirmed",
+    },
+  ]);
+  const sources = tablesOf([desc]).CHATS;
+  return {
+    currentPage:
+      (await readChatsPage({ who: "Cobalt Harbor" }, sources, [desc])) ?? "",
+    historicalPage:
+      (await readChatsPage(
+        { before: "2026-12-09T12:00:00.000Z", who: "Cobalt Harbor" },
+        sources,
+        [desc]
+      )) ?? "",
+  };
+};
 
 const runSql = (path: string, sql: string): void => {
   const db = new Database(path);
@@ -686,6 +747,26 @@ describe("scoped iMessage parity with null and zero join timestamps (babysit-202
         expect(res.zeroPage).toContain('imessage chat-cobalt "Cobalt Harbor"');
         expect(res.zeroPage).toContain("Cobalt berth confirmed");
         expect(res.zeroBeforePage).not.toContain("Cobalt berth confirmed");
+      });
+    } finally {
+      setSystemTime();
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("preserves Contacts-derived titles on unnamed direct iMessage chats during live discovery while suppressing historical live-only titles", async () => {
+    setSystemTime(new Date(NOW_ISO));
+    const dir = await mkdtemp(join(tmpdir(), "life-contacts-im-"));
+    try {
+      await withCleanStore(async () => {
+        const res = await readContactsDirectImessage(join(dir, "chat.db"));
+        expect(res.currentPage).toContain(
+          'imessage +33611111111 "Cobalt Harbor"'
+        );
+        expect(res.currentPage).toContain("Direct berth confirmed");
+        expect(res.historicalPage).toContain("(No one goes by Cobalt Harbor)");
+        expect(res.historicalPage).not.toContain("(matched chat:");
+        expect(res.historicalPage).not.toContain("Direct berth confirmed");
       });
     } finally {
       setSystemTime();

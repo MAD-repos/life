@@ -110,31 +110,35 @@ const readLiveVisibleLast = (
   }
 };
 
+const readSourceTitleOutcome = (
+  source: SourceName,
+  chat: string,
+  span: { fromAt: string; toAt: string },
+  o: LiveSourceReadCtx
+): { found: boolean; title: string | undefined } => {
+  const target = o.keyOf(source, chat);
+  try {
+    const matched = deletedEventsOf(
+      source,
+      o.read(new Date(span.fromAt), new Date(Date.parse(span.toAt) + 1)),
+      o.deletions
+    ).filter((e) => e.source === source && o.keyOf(source, e.chat) === target);
+    return {
+      found: matched.length > 0,
+      title: matched.filter((e) => e.chatName).at(-1)?.chatName,
+    };
+  } catch {
+    o.failed?.add(source);
+    return { found: true, title: "" };
+  }
+};
+
 const readSourceTitleIn = (
   source: SourceName,
   chat: string,
   span: { fromAt: string; toAt: string },
   o: LiveSourceReadCtx
-): string | undefined => {
-  const target = o.keyOf(source, chat);
-  try {
-    return deletedEventsOf(
-      source,
-      o.read(new Date(span.fromAt), new Date(Date.parse(span.toAt) + 1)),
-      o.deletions
-    )
-      .filter(
-        (e) =>
-          e.source === source &&
-          o.keyOf(source, e.chat) === target &&
-          e.chatName
-      )
-      .at(-1)?.chatName;
-  } catch {
-    o.failed?.add(source);
-    return "";
-  }
-};
+): string | undefined => readSourceTitleOutcome(source, chat, span, o).title;
 
 const readBatchSourceTitle = (
   s: Descriptor,
@@ -211,18 +215,46 @@ const readProvenTitleBefore = (
   }
 };
 
+const readScopedChatReader = (
+  s: Descriptor,
+  chat: string,
+  o: LiveDiscoveryContext
+): ((from: Date, to?: Date) => SourceEvent[]) | undefined => {
+  const sourceRead = o.sources?.[s.name];
+  const readChat = sourceRead?.readChat;
+  return readChat === undefined
+    ? sourceRead
+    : (from: Date, to?: Date): SourceEvent[] => readChat(chat, from, to);
+};
+
+const readLiveOnlyFallbackTitle = (
+  s: Descriptor,
+  c: { chat: string; name: string | null },
+  visible: ChatMessage,
+  o: LiveDiscoveryContext
+): string => {
+  const read = readScopedChatReader(s, c.chat, o);
+  const indexed =
+    o.indexedTitles.get(`${s.name}\0${o.keyOf(s.name, c.chat)}`) ?? "";
+  if (read === undefined) {
+    return indexed;
+  }
+  const outcome = readSourceTitleOutcome(
+    s.name,
+    c.chat,
+    { fromAt: visible.at, toAt: visible.at },
+    { deletions: o.deletions, failed: o.failed, keyOf: o.keyOf, read }
+  );
+  return outcome.found ? (outcome.title ?? "") : indexed;
+};
+
 const readFallbackLiveTitle = (
   s: Descriptor,
   c: { chat: string; name: string | null },
   visible: ChatMessage,
   o: LiveDiscoveryContext
 ): string => {
-  const sourceRead = o.sources?.[s.name];
-  const readChat = sourceRead?.readChat;
-  const read =
-    readChat === undefined
-      ? sourceRead
-      : (from: Date, to?: Date): SourceEvent[] => readChat(c.chat, from, to);
+  const read = readScopedChatReader(s, c.chat, o);
   const fromSource =
     read === undefined
       ? undefined
@@ -248,11 +280,13 @@ const readLiveTitleAt = (
   const isHistoricalCutoff =
     o.isHistoricalBefore ??
     (o.before !== undefined && o.before.getTime() < clock().getTime());
-  if (
-    s.messaging?.hasLiveOnlyChatName === true &&
-    (isHistoricalCutoff || visible.id !== c.last.id)
-  ) {
-    return "";
+  if (s.messaging?.hasLiveOnlyChatName === true) {
+    if (isHistoricalCutoff || visible.id !== c.last.id) {
+      return "";
+    }
+    return c.name === null || c.name === ""
+      ? readLiveOnlyFallbackTitle(s, c, visible, o)
+      : c.name;
   }
   if (
     visible.id === c.last.id &&
@@ -485,11 +519,11 @@ const readIndexedTitled = (
           )
       ) ?? [];
     return readCutoffIndexed(rows, title, o);
-  } catch (e) {
-    if (String(e).includes("no such column: chat")) {
-      throw new Error(REBUILDING, { cause: e });
+  } catch (error) {
+    if (String(error).includes("no such column: chat")) {
+      throw new Error(REBUILDING, { cause: error });
     }
-    throw e;
+    throw error;
   }
 };
 
@@ -543,7 +577,7 @@ export interface TitledChat {
  * chat lists (`liveSources`) so unindexed historical bridge threads are discovered too. An index from before
  * `units.chat` throws `REBUILDING`.
  */
-export function readChatsTitled(
+export const readChatsTitled = (
   title: string,
   sources: readonly string[],
   chat?: string,
@@ -554,7 +588,7 @@ export function readChatsTitled(
     liveSources?: readonly Descriptor[];
     sources?: Partial<Tables["CHATS"]>;
   }
-): TitledChat[] {
+): TitledChat[] => {
   const beforeDay =
     o?.before === undefined ? "" : localDate(o.before.toISOString());
   const isHistoricalCutoff =
@@ -589,4 +623,4 @@ export function readChatsTitled(
       })
     );
   return mergeTitledChats(indexed, live, title);
-}
+};
