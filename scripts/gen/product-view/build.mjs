@@ -19,6 +19,7 @@ import { promisify } from "node:util";
 import { sha256Hasher } from "../../../apps/server/src/core/hash.ts";
 import { data, files, journeys } from "../product-journeys.mjs";
 import { architecture } from "./architecture.mjs";
+import behaviors from "./behaviors.json" with { type: "json" };
 import catalog from "./catalog.json" with { type: "json" };
 import promise from "./promise.json" with { type: "json" };
 
@@ -70,7 +71,11 @@ if (source === undefined) {
 }
 const unplaced = new Set(Object.keys(journeys));
 const groups = catalog.areas.flatMap((area) => area.groups);
+const ids = new Set(behaviors.map((item) => item.id));
 for (const group of groups) {
+  if (group.related?.some((id) => !ids.has(id))) {
+    throw new Error(`Unknown related behavior in ${group.id}`);
+  }
   for (const key of group.journeys) {
     if (!unplaced.delete(key)) {
       throw new Error(`Duplicate or unknown journey ${key}`);
@@ -78,10 +83,23 @@ for (const group of groups) {
   }
 }
 const references = new Set(files);
-for (const step of promise.steps) {
+if (ids.size !== behaviors.length) {
+  throw new Error("Duplicate behavior ID");
+}
+for (const item of behaviors) {
+  if (
+    !(
+      groups.some((group) => group.id === item.group) && item.sources.length > 0
+    ) ||
+    item.related.some((id) => !ids.has(id))
+  ) {
+    throw new Error(`Invalid product references for ${item.id}`);
+  }
+}
+for (const step of [...promise.steps, ...behaviors]) {
   for (const key of step.journeys) {
     if (!journeys[key]) {
-      throw new Error(`Unknown pilot journey ${key}`);
+      throw new Error(`Unknown journey ${key}`);
     }
   }
   for (const path of [...step.sources, ...step.tests]) {
@@ -121,6 +139,7 @@ try {
   const ui = await asset("view.js");
   const payload = scriptJson({
     ...catalog,
+    behaviors,
     journeys,
     unplaced: [...unplaced],
     promise,
@@ -154,7 +173,7 @@ try {
   const target = ".journeys/life-floorplan.html";
   await rename(index, target);
   stdout.write(
-    `${target} · ${paths.size} files · ${Object.keys(journeys).length} journeys · ${references.size - missing.length} linked files · ${data.length} domains\n`
+    `${target} · ${paths.size} files · ${behaviors.length} behaviors · ${Object.keys(journeys).length} journeys · ${references.size - missing.length} linked files · ${data.length} domains\n`
   );
   if (missing.length > 0 || unplaced.size > 0) {
     stderr.write(

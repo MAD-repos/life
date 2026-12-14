@@ -18,13 +18,13 @@ files, see what can go wrong and check the evidence for each claim. Keep the nat
 one click away.
 
 The owner approved milestones 1 and 2 on December 15. The pilot is ready for review.
-Pause here for the owner’s feedback before expanding, promoting the preview or starting refresh work.
+The owner approved milestone 3. Reuse all nine inventories and check conflicts, gaps and changes. Leave promotion and refresh work paused.
 
 ## Milestones
 
 - [x] Integrate the product view · Make the original hierarchy searchable in the actual Floorplan viewer.
 - [x] Follow one spoken promise · Verify the working path, a refusal and recovery. Present for review.
-- [ ] Map the remaining capabilities · Reconcile code, journeys, omissions and evidence after the pilot.
+- [x] Map the remaining capabilities · Reconcile code, journeys, omissions and evidence after the pilot.
 - [ ] Keep the map current · Prove that a refresh preserves editorial choices and surfaces stale claims.
 
 ## Pilot outcome · 15 December
@@ -52,6 +52,48 @@ accepted a fresh request once and showed one open item after a repeat. Marking i
 were separate operations. Removal suspended automatic adds. The fixture passed 13 assertions, and
 93 related tests passed separately. No live device, production speech service, live model or real task
 list was exercised. The temporary fixture was separate from the committed test suite.
+
+## Mapping outcome · 15 December
+
+Milestone 3 is ready for owner review on the preview branch. Milestone 4, default launcher changes,
+promotion and both schedules remain paused. The initial demo is untouched.
+
+The [behavior inventory](../scripts/gen/product-view/behaviors.json) consolidates nine Hydrogen reports
+from `fc4d58336`. Capture covered recording, communications and personal sources. Memorize covered
+evidence processing, people and derived knowledge, and recall and recovery. Act covered answers,
+external actions and delegation. The reports supplied leads. The map uses repository paths and keeps
+personal material and raw transcripts out of Git. Rebuild from Life’s root with
+`bun scripts/gen/product-view/build.mjs` and open `.journeys/life-floorplan.html`.
+
+There are 114 behaviors across 21 groups. Capture has 27, Memorize 28, Act 47 and Shared 12.
+Each behavior has a home, links to implementation and related tests, and a description of the limits
+of those tests. Follow related behaviors across groups or open a file to see which behaviors use it.
+All 60 journeys and 167 scenarios remain available. Zero journeys are unassigned or assigned twice.
+All 563 distinct file references across the inventory, pilot and OpenSpec resolve in the 3,310-file
+graph. Graph placement beyond the authored links is still provisional.
+
+The overview lists 23 behaviors without a linked journey, including background bridge joins,
+continuous mail capture and quote verification. A related journey can cover only part of a behavior.
+No behavior lacks a related test file. Direct checks can still be missing, for example for audible
+pronunciation. On `90b7a79e5`, 137 isolated Bun tests passed across the 13 files listed in the
+[catalog](../scripts/gen/product-view/catalog.json). 17 behaviors reference one or more of these files,
+97 reference none. File overlap cannot establish that a whole behavior passed. No live accounts,
+devices, models, calendar, list or payment service were exercised in this phase.
+
+Decisions to review before changing OpenSpec
+
+- J024 covers retention. Messages have a version browser. Notes expose archived changes differently.
+- J034 links a worker check. The map connects steering directly to the tested main session and
+  separates it from rating an answer. The original OpenSpec evidence remains visible.
+- A successful nightly run can now allow history processing later that day. A repeatedly failing
+  week can be recorded and skipped. Mac handoffs can remain pending across restarts.
+- The registry includes retired Git and GitHub records. Contacts, visits and calendar guests supply
+  context. Payment matching and approving a payment transfer are different capabilities. Life only
+  matches existing payment evidence.
+
+All seven OpenSpec domains validated. The standalone guide retained 274 linked files. Viewer checks
+covered WhatsApp versus imports, J024, J034, file backlinks, the gap list, cross-group navigation
+from speech to a task, and searching for the send crash test at desktop and compact widths.
 
 ## 1. Integrate the product view
 

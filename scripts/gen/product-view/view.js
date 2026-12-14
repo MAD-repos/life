@@ -1,7 +1,8 @@
 // Loaded by Floorplan after its viewer API. Only the packaged preview gets this extension.
 if (globalThis.Floorplan?.version === 1) {
   const fp = globalThis.Floorplan;
-  const { areas, journeys, unplaced, notes, promise } = "LIFE_PRODUCT_DATA";
+  const { areas, journeys, unplaced, notes, promise, behaviors, run } =
+    "LIFE_PRODUCT_DATA";
   const { h, hk } = fp;
   // Use the same self-contained style injection as Floorplan's built-in UI extensions.
   const style = document.createElement("style");
@@ -58,6 +59,14 @@ button.life-link:hover { color: var(--tone); background: var(--hair); }
 .life-view blockquote { padding: 2px 0 2px 12px; margin: 14px 0; font-size: 16px; color: var(--tone); letter-spacing: -0.3px; border-left: 2px solid var(--tone); }
 .life-view aside { padding: 13px; margin: 15px 0; font-size: 13px; background: var(--hair); border-radius: 12px; }
 .life-view aside strong { color: var(--tone); }
+.life-view .life-summary { margin-top: 18px; }
+.life-view .life-summary summary { color: var(--tone); }
+.life-view .life-summary summary:hover { text-decoration: underline; }
+.life-view .life-crumb { font-size: 12px; color: var(--tone); }
+.life-view .life-crumb:hover { text-decoration: underline; }
+#panel .life-uses { margin: 4px 16px 12px; font-size: 13px; }
+#panel .life-uses summary { cursor: pointer; }
+#panel .life-uses button { display: block; margin: 5px 0; width: 100%; }
 .life-view summary { padding: 8px 0; font-size: 13px; cursor: pointer; }
 .life-view details { border-top: 1px solid var(--hair-2); }
 .life-view details p,
@@ -159,6 +168,8 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
     area.groups.map((group) => ({ ...group, area }))
   );
   const groupBy = (id) => groups.find((group) => group.id === id);
+  const byId = new Map(behaviors.map((item) => [item.id, item]));
+  const gaps = behaviors.filter((item) => item.journeys.length === 0);
   const home = (area = areas[0]) => ({ area, query: "", scroll: 0 });
   const stack = [home()];
   const current = () => stack.at(-1);
@@ -188,6 +199,23 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
           : `<div class="life-row life-file">${label}<small>Unmapped</small></div>`;
       })
       .join("");
+  const behaviorRows = (items, shouldShowContext = false) =>
+    items
+      .map((item) => {
+        const group = groupBy(item.group);
+        const label = shouldShowContext
+          ? `<small class="life-origin">${h(group.area.title)} · ${h(group.title)}</small>`
+          : "";
+        return button(
+          "behavior",
+          item.id,
+          `<span>${label}${h(item.title)}</span>${arrow}`,
+          "life-row"
+        );
+      })
+      .join("");
+  const section = (title, items) =>
+    items.length > 0 ? `<h3>${h(title)}</h3>${behaviorRows(items)}` : "";
   const evidence = ({
     sources,
     tests,
@@ -231,15 +259,29 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
         )
       )
       .join("");
-    const gaps =
+    const found = term
+      ? behaviors.filter((item) =>
+          [item.title, item.outcome, item.limit, ...item.sources, ...item.tests]
+            .join(" ")
+            .toLowerCase()
+            .includes(term)
+        )
+      : [];
+    const awaiting =
       unplaced.length > 0 ? `<h3>Awaiting placement</h3>${rows(unplaced)}` : "";
+    const heading =
+      matches.length > 0 ? `<h3>Groups · ${matches.length}</h3>` : "";
     return (
       rows(direct) +
-      (term
-        ? `<h3>${matches.length} matching groups</h3>`
-        : `<h2>${h(area.question)}</h2>`) +
-      (list || "<p>Try another source, behavior or journey ID.</p>") +
-      gaps
+      (term ? heading : `<h2>${h(area.question)}</h2>`) +
+      list +
+      (found.length > 0
+        ? `<h3>Behaviors · ${found.length}</h3>${behaviorRows(found, true)}`
+        : "") +
+      (list || found.length > 0 || direct.length > 0
+        ? ""
+        : "<p>Try another source, behavior or journey ID.</p>") +
+      awaiting
     );
   };
   const overview = (page) => {
@@ -259,14 +301,24 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
     return `<div class="life-tabs">${tabs}</div>
       <input type="search" placeholder="Search a source, behavior or journey…" aria-label="Search the product" value="${hk(page.query)}">
       ${button("start", "", start, "life-start")}
-      <div class="life-results">${results(page)}</div>`;
+      <div class="life-results">${results(page)}</div>
+      <details class="life-summary"><summary>${behaviors.length} behaviors · ${Object.keys(journeys).length} journeys</summary>
+        <p>Each behavior links to code and explains the limits of its evidence. Related journeys can cover just one part of it.</p>
+        <h3>Local run · ${h(run.revision)}</h3><p>${h(run.result)}</p>
+        <h3>No journey linked · ${gaps.length}</h3>
+        <small>These behaviors appear in code. A neighboring journey may mention them.</small>
+        ${behaviorRows(gaps, true)}</details>`;
   };
-  const detail = (id) => {
+  const journeyPage = (id) => {
     const j = journeys[id];
     const historyNote = j.history ? `<p>${h(j.history)}</p>` : "";
     return `<div class="life-id">OpenSpec · ${id}</div><h2>${h(j.title)}</h2><p>${h(j.rule)}</p>
       <ol>${j.steps.map((step) => `<li>${h(step)}</li>`).join("")}</ol>
       ${notes[id] ? `<aside>${h(notes[id])}</aside>` : ""}
+      ${section(
+        "In the product",
+        behaviors.filter((item) => item.journeys.includes(id))
+      )}
       <h3>Scenarios</h3>${j.scenarios.map(([label, then, limit]) => `<details><summary>${limit ? "Limit · " : ""}${h(label)}</summary><p>${h(then)}</p></details>`).join("")}
       <h3>Named iOS examples</h3><p>${j.methods.length > 0 ? j.methods.map((m) => `<code>${h(m)}</code>`).join("<br>") : "None named here. Other tests may exist."}</p>
       ${historyNote}<small>Links alone do not establish a passing run.</small>${evidence(j)}`;
@@ -275,10 +327,42 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
     const related =
       g.journeys.length > 0
         ? `<h3>Journeys</h3>${rows(g.journeys)}`
-        : "<aside>No dedicated OpenSpec journey in this group.</aside>";
+        : "<aside>No OpenSpec journey has its primary home here. Individual behaviors may link to journeys in other groups.</aside>";
     return `<div class="life-id">${h(g.area.title)}</div><h2>${h(g.title)}</h2><p>${h(g.body)}</p>
       ${button("node", g.id, "Explore implementation →", "life-link")}
-      ${related}`;
+      ${section(
+        "What happens",
+        behaviors.filter((item) => item.group === g.id)
+      )}
+      ${related}
+      ${section(
+        "Elsewhere in Life",
+        (g.related ?? []).map((id) => byId.get(id))
+      )}`;
+  };
+  const behavior = (item) => {
+    const group = groupBy(item.group);
+    const checked = item.tests.filter((path) => run.tests.includes(path));
+    const recorded =
+      checked.length > 0
+        ? `<details><summary>Fixture tests passed · ${h(run.revision)}</summary>
+        ${checked.map((path) => `<small>${h(path.split("/").at(-1))}</small>`).join("")}
+        <small>${h(run.result)}</small></details>`
+        : "<small>No test file here was part of this fixture run.</small>";
+    const links =
+      item.journeys.length > 0
+        ? `<h3>Related journeys</h3>${rows(item.journeys)}`
+        : "<small>No OpenSpec journey linked to this behavior.</small>";
+    const breadcrumb = `${group.area.title} › ${group.title}`;
+    return `${button("group", group.id, h(breadcrumb), "life-crumb")}
+      <h2>${h(item.title)}</h2><p>${h(item.outcome)}</p>
+      <aside><strong>Limits and recovery</strong><p>${h(item.limit)}</p></aside>
+      <h3>What the tests check</h3><p>${h(item.evidence)}</p>${recorded}
+      ${links}${section(
+        "Follow the connection",
+        item.related.map((id) => byId.get(id))
+      )}
+      ${evidence(item)}`;
   };
   const trace = (index) => {
     const step = promise.steps[index];
@@ -338,14 +422,21 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
     const el = panel();
     if (el) {
       current().scroll = el.scrollTop;
+      current().expanded = Array.from(
+        el.querySelectorAll(".life-view details"),
+        (detail) => detail.open
+      );
     }
   };
   const pageContent = (page) => {
+    if (page.behavior) {
+      return behavior(page.behavior);
+    }
     if (page.group) {
       return capability(page.group);
     }
     if (page.journey) {
-      return detail(page.journey);
+      return journeyPage(page.journey);
     }
     if (page.step !== undefined) {
       return trace(page.step);
@@ -364,6 +455,9 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
       `<div class="life-view" data-area="${page.area.id}"><div class="life-top">${back}${button("architecture", "", "Architecture ↗")}</div>${content}</div>`,
       (el) => {
         const view = el.querySelector(".life-view");
+        for (const [i, detail] of view.querySelectorAll("details").entries()) {
+          detail.open = page.expanded?.[i] ?? false;
+        }
         view.addEventListener("keydown", (ev) => ev.stopPropagation());
         view.addEventListener("click", (ev) => {
           const b = ev.target.closest("[data-life]");
@@ -396,6 +490,13 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
     }
   };
   const actions = {
+    behavior(value) {
+      const item = byId.get(value);
+      remember();
+      stop();
+      stack.push({ behavior: item, area: groupBy(item.group).area });
+      show();
+    },
     area(value) {
       stack[0] = home(areas.find((a) => a.id === value));
       fp.go("root", { select: `n:${value}`, after: show });
@@ -459,7 +560,7 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
       seek(page.step);
     } else if (page.group) {
       fp.go(`n:${page.area.id}`, { select: `n:${page.group.id}`, after: show });
-    } else if (page.journey) {
+    } else if (page.journey || page.behavior) {
       show();
     } else {
       fp.go("root", { after: show });
@@ -478,10 +579,23 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
     const group = groupBy(id);
     const label =
       area || group ? `Browse ${(area || group).title}` : "Back to product";
+    const uses = target.startsWith("f:")
+      ? behaviors.filter(
+          (item) => item.sources.includes(id) || item.tests.includes(id)
+        )
+      : [];
+    const links =
+      uses.length > 0
+        ? `<details class="life-uses"><summary>Related behaviors · ${uses.length}</summary>
+      ${uses.map((item) => button("behavior", item.id, h(item.title), "life-link")).join("")}</details>`
+        : "";
     return {
       top: true,
-      html: button("return", "", `${h(label)} →`, "life-link"),
+      html: button("return", "", `${h(label)} →`, "life-link") + links,
       bind: (el) => {
+        for (const b of el.querySelectorAll(".life-uses button")) {
+          b.onclick = () => actions.behavior(b.value);
+        }
         el.querySelector("button").onclick = () => {
           if (area || group) {
             stack.splice(0, stack.length, home(area || group.area));
