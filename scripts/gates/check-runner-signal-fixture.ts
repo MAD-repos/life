@@ -37,6 +37,9 @@ const startCheck = async (
     const gates = ${gates};
     const trees = await import(gates + "/check-trees.ts");
     const scope = await import(gates + "/check-scope.ts");
+    const runner=await import(gates+"/check-runner.ts");
+    const judge=runner.createWaveJudge;
+    mock.module(gates+"/check-runner.ts",()=>({...runner,createWaveJudge:(ctx)=>judge({...ctx,checkTiming:true})}));
     mock.module(gates + "/check-trees.ts", () => ({
       ...trees, checkLaneOf: () => "default", readCleanTree: () => null,
       readCheckChanges: () => ({baseRef: "", changed: ["apps/server/src/fixture.ts"]})

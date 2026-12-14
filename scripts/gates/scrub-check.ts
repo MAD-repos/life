@@ -12,7 +12,7 @@ import {
 } from "@life/server/src/memory/identity/read-truth";
 import { parseScriptArgs } from "../shared/script-cli";
 
-const WORDS = "/usr/share/dict/words";
+const DICTIONARY_PATH = "/usr/share/dict/words";
 const NOT_A_NAME = /[(\d]/u;
 const PHONE = /^\+?\d+$/u;
 // One source for git grep's PCRE and JavaScript's RegExp.
@@ -81,7 +81,11 @@ export function credentialLines(write: (text: string) => void) {
 }
 
 /** The tracked files (under `pathspecs`) holding a credential-shaped string, fakes left out. */
-export function readCredentialFiles(pathspecs: string[], cwd = ".") {
+export function readCredentialFiles(
+  pathspecs: string[],
+  cwd = ".",
+  ref?: string
+) {
   const grep = git(cwd, [
     "grep",
     "-I",
@@ -89,6 +93,7 @@ export function readCredentialFiles(pathspecs: string[], cwd = ".") {
     "-P",
     "-e",
     CREDENTIAL_SOURCE,
+    ...(ref === undefined ? [] : [ref]),
     "--",
     ...pathspecs,
   ]);
@@ -98,25 +103,34 @@ export function readCredentialFiles(pathspecs: string[], cwd = ".") {
   return grep.stdout
     .toString()
     .split("\n")
-    .filter((f) => f && !FAKE_CREDENTIALS.includes(f));
+    .filter(
+      (f) =>
+        f.length > 0 && (ref !== undefined || !FAKE_CREDENTIALS.includes(f))
+    );
 }
 
-async function scrub(pathspecs: string[]) {
-  const leaked = readCredentialFiles(pathspecs);
+export async function scrub(pathspecs: string[], ref?: string): Promise<void> {
+  const leaked = readCredentialFiles(pathspecs, ".", ref);
   if (leaked.length > 0) {
     console.error(`scrub: credentials in\n${leaked.join("\n")}`);
     process.exit(1);
   }
   if (!existsSync(join(OWNER_DATA_DIR, "truth"))) {
+    if (ref !== undefined) {
+      return;
+    }
     console.log(
       `scrub: no credentials; personal pass skipped, no ${OWNER_DATA_DIR}/truth`
     );
     return;
   }
+  await personal(pathspecs, ref);
+}
+const personal = async (pathspecs: string[], ref?: string): Promise<void> => {
   const { people, chats } = await loadTruth();
   const english = new Set(
-    existsSync(WORDS)
-      ? (await Bun.file(WORDS).text()).toLowerCase().split("\n")
+    existsSync(DICTIONARY_PATH)
+      ? (await Bun.file(DICTIONARY_PATH).text()).toLowerCase().split("\n")
       : []
   );
   /** A surname: the last word of a full name ("Ann Smith", not "Shop (team)"), unless it is an English word. */
@@ -139,26 +153,33 @@ async function scrub(pathspecs: string[]) {
   );
   const pattern = `(?<![\\p{L}\\d])(${[...terms].map(term).join("|")})(?![\\p{L}\\d])`;
   // git grep reads the tracked text files (binaries skipped); exit 1 means no match.
-  const grep = git(".", [
-    "grep",
-    "-I",
-    "-n",
-    "-o",
-    "-P",
-    pattern,
-    "--",
-    ...pathspecs,
-  ]);
+  const grep = git(
+    ".",
+    [
+      "grep",
+      "-I",
+      "-l",
+      "-P",
+      "-f",
+      "-",
+      ...(ref === undefined ? [] : [ref]),
+      "--",
+      ...pathspecs,
+    ],
+    `${pattern}\n`
+  );
   if (grep.exitCode > 1) {
-    throw new Error(`scrub: git grep failed: ${grep.stderr.toString()}`);
+    throw new Error("scrub: git grep failed");
   }
   const hits = grep.stdout.toString().trim();
-  if (hits) {
+  if (hits.length > 0) {
     console.error(`scrub: personal traces\n${hits}`);
     process.exit(1);
   }
-  console.log(`scrub: clean (${terms.size} terms, no credentials)`);
-}
+  if (ref === undefined) {
+    console.log(`scrub: clean (${terms.size} terms, no credentials)`);
+  }
+};
 
 if (import.meta.main) {
   const { positionals, values } = parseScriptArgs({

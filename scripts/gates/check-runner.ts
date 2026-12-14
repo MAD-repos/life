@@ -4,8 +4,8 @@ import process from "node:process";
 import { MIN, SECOND } from "@life/server/src/core/clock";
 import { recordStepOutcome } from "./check-outcome";
 import { readCleanTree } from "./check-trees";
-import { confirmFlaky } from "./flaky-tests";
-import { createAbortGroup, startStep, TIMED_OUT } from "./run-step";
+import { createAbortGroup, startStep } from "./run-step";
+import { fileTimesOf, persistSuiteTimings } from "./slow-tests";
 
 const STALL_MS = { other: 150_000, voice: 180_000 } as const;
 const SLOW_CHECK_MINUTES = 10;
@@ -75,7 +75,7 @@ const runNonProductionSteps = async (
   fast: Record<string, string[]>,
   stepMinutes: { other: number; test: number },
   abort: AbortHandle
-): Promise<never> => {
+): Promise<void> => {
   const labels = Object.keys(fast);
   console.log(
     labels.length > 0
@@ -107,7 +107,6 @@ const runNonProductionSteps = async (
       );
     })
   );
-  process.exit(0);
 };
 
 const workerStallOf = (name: string): { maxMs: number } | undefined => {
@@ -123,16 +122,11 @@ const isTestStep = (name: string): boolean =>
 const reportStepFailure = (
   name: string,
   output: string,
-  isFlaky: boolean,
   slowFailure: StepOutput | undefined
 ): void => {
   const log = `derived/check/running/${name}.log`;
   if (slowFailure) {
     console.error(`✗ ${name}: slow test files\n${slowFailure.output.trim()}`);
-  } else if (isFlaky) {
-    console.error(
-      `✗ ${name}: its failures are flaky (they pass alone twice): delete those files in this push, their cases re-homed (rule 13, logged on #3004; full log: ${log})`
-    );
   } else {
     console.error(
       `✗ ${name} (full log: ${log})\n${output.trim().split("\n").slice(-LOG_TAIL_LINES).join("\n")}`
@@ -157,7 +151,7 @@ const reportStepSuccess = (
 
 interface JudgeContext {
   abort: AbortHandle;
-  changedTests: string[];
+  checkTiming: boolean;
   started: number;
   testReports: Map<string, string>;
   tree: string | null;
@@ -214,8 +208,13 @@ const readTestReport = async (
           .text()
           .catch((): string => "")
       : "";
+  if (!ctx.checkTiming && report.length > 0 && hasReport) {
+    await persistSuiteTimings(reportPath, fileTimesOf(report)).catch(() =>
+      console.warn("Could not save test timings")
+    );
+  }
   const slow =
-    input.code === 0 && report.length > 0 && hasReport
+    ctx.checkTiming && input.code === 0 && report.length > 0 && hasReport
       ? await runSlowIfSiblingsPassed(
           reportPath,
           input.siblings,
@@ -231,42 +230,9 @@ const readTestReport = async (
   return { report, slowFailure: slow?.code === 0 ? undefined : slow };
 };
 
-const isFlakyStep = (
-  input: {
-    code: number;
-    name: string;
-    output: string;
-    report: string;
-    siblings: RunningStep[];
-  },
-  ctx: JudgeContext,
-  state: JudgeState
-): Promise<boolean> => {
-  const canCheck =
-    !state.hasDecisiveFailure &&
-    input.code !== 0 &&
-    isTestStep(input.name) &&
-    input.code !== TIMED_OUT;
-  if (!canCheck) {
-    return Promise.resolve(false);
-  }
-  return confirmFlaky(
-    input.output,
-    new Set(ctx.changedTests),
-    (kill: KillFn): void => ctx.abort.addKill(kill),
-    Promise.allSettled(
-      input.siblings.map(
-        (p): Promise<{ code: number; output: string }> => p.result
-      )
-    ),
-    input.report
-  );
-};
-
 const finishJudgedStep = async (
   input: {
     finalCode: number;
-    isFlaky: boolean;
     name: string;
     output: string;
     slowFailure: StepOutput | undefined;
@@ -289,11 +255,16 @@ const finishJudgedStep = async (
     reportStepSuccess(input.name, input.output, ctx.started);
     return;
   }
-  reportStepFailure(input.name, input.output, input.isFlaky, input.slowFailure);
+  reportStepFailure(input.name, input.output, input.slowFailure);
+  if (isTestStep(input.name)) {
+    console.error(
+      "Reproduce with bun test --isolate <failed-file> using the path in the log."
+    );
+  }
   process.exit(1);
 };
 
-/** Coordinates wave execution, JUnit slow-test gating, flaky confirmation, and fail-fast cancellation. */
+/** Coordinates wave execution, JUnit slow-test gating, and fail-fast cancellation. */
 const createWaveJudge = (
   ctx: JudgeContext
 ): ((wave: RunningStep[]) => (step: RunningStep) => Promise<void>) => {
@@ -308,13 +279,8 @@ const createWaveJudge = (
         return;
       }
       const siblings = wave.filter((p): boolean => p.name !== name);
-      const { report, slowFailure } = await readTestReport(
+      const { slowFailure } = await readTestReport(
         { code, name, siblings },
-        ctx,
-        state
-      );
-      const isFlaky = await isFlakyStep(
-        { code, name, output, report, siblings },
         ctx,
         state
       );
@@ -324,7 +290,6 @@ const createWaveJudge = (
       await finishJudgedStep(
         {
           finalCode: slowFailure ? slowFailure.code : code,
-          isFlaky,
           name,
           output,
           slowFailure,

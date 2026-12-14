@@ -100,46 +100,14 @@ records a ref and title once), the archive after its pass, and the app restarts 
 
 [Windows Codex proof](../.github/workflows/windows-codex.yml) runs manually on published main. It checks the pinned executable through Windows and Life, probes tool refusals on loopback, then compares a silent installation with the unsigned build. It also installs a separate pinned Codex outside the checkout to check discovery, both models, signed-out status and the agent guard hash. The job checks a separate installer without the CLI, private staging while the server is open and workspace write limits. The candidate tests packaging only. It uses no repository secrets, signs nothing and publishes nothing.
 
-The pre-push hook rejects direct main pushes touching release or review-protected files, then runs `bun run check`.
-See [the builder guide](builders.md#non-production-changes-owners-ruling-10-dec-2026) for scope. Ordinary
-non-production changes skip the heavy lane and can go directly to main. They run `nonProductionStepsOf`
-(`scripts/gates/check-scope.ts`): `scrub` on changed files, `what leaves` and `baselines` always, and, when gate code
-(`scripts/`, `tools/`, `.githooks/`) changed, its lint, types, fallow, the changed gate tests and the tool tests (plus
-design tests when `docs/design/**` or `assets/brand/**` changed). `baselines` (`scripts/gates/baselines.ts`) fails when any
-cap, allowance or `retiring.json` count rises against the merge base, or a dated entry (`retiring.json`,
-`scripts/gates/exemptions.json`) is overdue or its issue closed. A production push is
-scoped to the branch's diff against `origin/main` (`scripts/gates/check-scope.ts`: Bun's import-graph selection
-`bun test --changed=<base>` plus a small table of non-import edges for Swift, fixtures and whole-repo static scanners;
-production prompts, root dependency/compiler config, packages and patches run every test), with lint and types on what
-changed and scrub, cases and voice eval always. A production landing run (`HEAVY_LANE=land`)
-runs the full TS/Python suite and runs Swift when the diff touches Swift or what it reads (`isSwiftRead`); `--full` runs
-everything unconditionally, Swift included. Fallow's dead-code check runs type-aware (`typeAware` in `.fallowrc.json`);
-`bun run check:similar` lists similar functions on demand, never in the check (once: `bunx fallow similar-code setup --local`
-downloads its local model). A nightly QA sweep (`bun scripts/e2e/nightly-qa.ts [run|status|install]`,
-03:30 daily) runs `--full`, `e2e:phone`, and `e2e:demo` (when phone, agent service, or host code changed) on a clean worktree of
-`origin/main`, reporting through `sendReport` only on failure. A push touching the phone app (`apps/ios/`) also compiles it
-(xcodebuild), landing or not. The check, like every heavy script, takes
-`tools/heavy.sh`'s lane itself (`scripts/gates/heavy-lane.ts`): `default` allows one job at a time, other lanes one each; `light` auto-routes `tsc` and 1–10 explicit test files, `push` serializes plain `git push` (leaving `HEAVY_HELD` unset so pre-push checks still queue in `default` or `light`), `land` (`HEAVY_LANE=land`) handles landings with target-scoped Swift builds (iOS-only diffs skip untouched Mac packages), and `HEAVY_PRIORITY=1` jumps ahead in `default`. Run `tools/merge-pr.sh --land NUMBER` from the clean PR branch after refreshing onto current `origin/main` and recording landing check proof. It holds the shared publication turn through preflight, lease check and confirmation (refusing stale targets rather than auto-rebasing). Direct changes use `tools/push-main.sh`. See [builders](builders.md#review-and-merge) for recovery. Never hold `HEAVY_LANE=sim` across LLM turns with `sleep` loops, and add `phone-urgent` to a PR body when an immediate phone OTA should bypass `release-main.sh`'s 3 h cooldown. Each step has a wall-clock limit (`scripts/gates/check.ts`): past it, its
-processes are killed and the check fails, naming the stuck step and test file. A worker
-is stalled after 150 s (voice: 180 s) on one file without CPU progress in its descendants; its own CPU does not
-extend this window. If ps is unavailable, file age and a liveness probe enforce the same cutoff. The test step
-also has a five-minute wall cap. Output streams live into
-`derived/check/running/<step>.log`; timeout diagnostics go into that same log. The existing clean-tree pass record is the only check cache; partial runs earn no pass.
-Swift targets remain sequential.
+See [Contributing](../CONTRIBUTING.md) for the publication decision and [recovery](builders.md#review-and-merge) after a lost response.
+The staged hook formats files. The push hook scans outgoing commits and checks admission for main.
+`bun run check` selects affected checks against the merge base with origin/main. This includes Bun dependencies, path-based contracts, affected Swift targets on Mac and relevant private evaluations. Ordinary plans get a scrub only.
+`bun run check --full` runs every suite available on the platform, including debt and timing checks, even with `--unless-passed`.
+Nightly QA (`scripts/e2e/nightly-qa.ts`) runs the full check and applicable end-to-end tests. Investigate credible flakes with targeted repetition. A failed assertion still fails its run.
 
-Three guards keep flaky tests out (owner's yes, 9 Dec 2026); every flake seen waited on real time or the real machine:
-
-- No test waits on real time: `scripts/gates/real-time-in-tests.test.ts` counts sleeps, timers, watchers, sockets and wall-clock reads per test file, each older file capped at its count, lowered as it shrinks. Inject a clock or a trigger instead.
-- No new unit test spawns OS subprocesses: `scripts/gates/test-spawns.test.ts` caps `Bun.spawn`/`child_process` spawns in `apps/` and `packages/` tests via `baselines.ts`, lowered as files shrink; edits under `scripts/gates/` run whole-repo Biome plus path-spawned runner tests (`NON_IMPORT_EDGES`), and `scripts/e2e/nightly-qa.ts` alerts via `sendReport` if uncontended `check --full` or the aggregate per-file test sum jumps past its ceiling or rolling 7-run median.
-- On a landing or `--full`, a test file the push adds runs 10 times and one it edits 3, 6 at once (`scripts/gates/flaky-tests.ts`); any failed run fails the push with its failure ratio (`"3/10 failed"`) and tail output.
-- Parallel failures take their file identity from Bun's per-step JUnit report, checked against the console failure/error totals; an incomplete or ambiguous result is never excused. When a test step (`test`, `voice test`, or `static tests`) fails, each failing file runs alone twice, once every other step is done. A file that passes alone is a flake: logged to `derived/check/flaky.jsonl`, commented once on #3004, and the push still fails until the file is deleted (rule 13, case re-homed first). Never retried, skipped or given a longer timeout.
-- Slow tests: each test step's top-level JUnit file times land in `derived/check/test-times.jsonl`, `derived/check/*-times.json`, and the git common dir's shared timing cache (`life-test-times.json`, `life-voice-test-times.json`) so fresh worktrees schedule slowest files first on run 1; a file over 8 s in a passing wave reruns alone, one at a time (`scripts/gates/slow-tests.ts`), and one over 5 s alone blocks the push. Delete it after preserving regression coverage and log it on #3004. Land proven unrelated pre-existing repairs separately first (see [builders](builders.md)). Files exempt while their rewrite is due are rows in `scripts/gates/exemptions.json` (gate `slow-tests`). Measured 10 Dec 2026, alone: `file-trigger` 22.2 s, `oversight-connector` 21.9 s, `backup` 7.2 s, `claude-sdk-runtime` 6.3 s, `start-stages` 5.8 s, `codex-turn-watch` 5.3 s.
-- On Bun `< 1.4.3`, `scripts/gates/note-test-file.ts` and the check runner install `installSpawnGuard` (`scripts/gates/run-step.ts`) to drain GC on the thread's real event loop before sync subprocess waits, preventing Bun 1.4.2's `SpawnSyncEventLoop` 100% CPU + defunct-child spin (#1650). The preload and `startStep` also clear `FORCE_COLOR`/`CLICOLOR_FORCE` (including Bun's omitted-env fallback) so `--parallel` workers match `--isolate` stdout, and `slow-tests.ts` runs under `startStep` (10 min cap) with shared `SIGINT`/`SIGTERM` process-group cleanup. Landing runs stage `voice test` (6 workers) and `changed tests repeated` after `test` (8 workers) to stay within the 12-core P-core envelope; branch pushes run `static tests` (4 workers) and `voice test` (3 workers) in parallel.
-- A pure rename (`git diff -M`, content unchanged) is a moved test: it runs once on a landing, not 3 times.
-
-On Windows it runs by hand on the
-owner's PC over SSH (pending:
-`docs/plans/2026-10-22-platforms.md`, "Verification").
+Publication reuses clean passes only for matching scope, environment and base and head inputs. Plain top-level plan Markdown may differ. Privacy and applicable live inputs run again. Interrupted or dirty runs earn no pass.
+The shared scheduler limits heavy work. Check `derived/check/running/<step>.log` for a failed or stalled command and rerun the affected file in isolation. For urgent phone OTA, the PR's `phone-urgent` marker bypasses the normal cooldown.
 
 ## Demo stress tests
 

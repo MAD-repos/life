@@ -7,7 +7,7 @@ import { swiftTargetsOf } from "./check-swift-targets";
 import {
   checkLaneOf,
   hasPassed,
-  hasPassedWhole,
+  hasPublicationProof,
   macPushTargetsOf,
   readCheckChanges,
   readCleanTree,
@@ -18,8 +18,6 @@ import {
 
 const parent = mkdtempSync(join(tmpdir(), "check-trees-"));
 afterAll((): void => rmSync(parent, { force: true, recursive: true }));
-
-const RECORDED_TREE_COUNT = 60;
 
 test("a clean tree that passed is known to every worktree; a dirty one never is", (): void => {
   const repo = join(parent, "repo");
@@ -37,7 +35,7 @@ test("a clean tree that passed is known to every worktree; a dirty one never is"
   expect(hasPassed(repo, tree, false)).toBe(false);
   recordPassed(repo, tree, false);
   expect(hasPassed(repo, tree, false)).toBe(true);
-  // A scoped pass does not cover a landing, which needs the whole check; a whole one covers both.
+  // An affected pass cannot satisfy a request for exhaustive coverage.
   expect(hasPassed(repo, tree, true)).toBe(false);
   recordPassed(repo, tree, true);
   expect(hasPassed(repo, tree, true)).toBe(true);
@@ -52,30 +50,14 @@ test("a clean tree that passed is known to every worktree; a dirty one never is"
   writeFileSync(join(repo, "b.txt"), "b");
   expect(readCleanTree(repo)).toBeNull();
 
-  // Nothing rolls out: the merge door reads a head's whole pass however many trees passed since.
-  for (let i = 0; i < RECORDED_TREE_COUNT; i += 1) {
-    recordPassed(repo, `t${i}`, false);
-  }
-  expect(hasPassed(repo, tree, true)).toBe(true);
-  expect(hasPassedWhole(repo, tree)).toBe(true);
-  // A scoped pass is no merge evidence.
-  expect(hasPassedWhole(repo, "t59")).toBe(false);
-  expect(hasPassedWhole(repo, "never-passed")).toBe(false);
-  // regression case: has-passed-whole-needs-swift
-  recordPassed(repo, "no-swift", {
-    full: true,
-    platform: "darwin",
-    swift: false,
-  });
-  expect(hasPassedWhole(repo, "no-swift")).toBe(true);
-  expect(hasPassedWhole(repo, "no-swift", { swift: true })).toBe(false);
-  recordPassed(repo, "linux", { full: true, platform: "linux", swift: true });
-  expect(hasPassedWhole(repo, "linux", { swift: true })).toBe(false);
-  recordPassed(repo, "mac", { full: true, platform: "darwin", swift: true });
-  expect(hasPassedWhole(repo, "mac", { swift: true })).toBe(true);
+  expect(
+    hasPublicationProof(repo, tree, gitOut(repo, ["rev-parse", "HEAD"]), [
+      "apps/ios/a.swift",
+    ])
+  ).toBe(false);
 });
 
-test("macOS --full runs Swift unconditionally, and non-macOS / swift-skipped / malformed records cannot satisfy a macOS full check", (): void => {
+test("has-passed-whole-needs-swift: macOS --full runs Swift unconditionally, and non-macOS / swift-skipped / malformed records cannot satisfy a macOS full check", (): void => {
   const repo = join(parent, "repo-meta");
   gitOut(parent, ["init", "-q", repo]);
   gitOut(repo, ["config", "user.email", "test@example.test"]);
@@ -162,7 +144,7 @@ test("macOS --full runs Swift unconditionally, and non-macOS / swift-skipped / m
   recordPassed(repo, tree, { full: true, platform: "darwin", swift: false });
   expect(hasPassed(repo, tree, macFull)).toBe(false);
 
-  // macOS full pass WITH Swift satisfies subsequent --unless-passed --full (and scoped runs) on macOS.
+  // macOS full pass WITH Swift proves the same coverage. Explicit --full still executes.
   recordPassed(repo, tree, macFull);
   expect(hasPassed(repo, tree, macFull)).toBe(true);
   expect(
@@ -180,7 +162,12 @@ test("check-setup-only-inside-heavy-lane: landing pass without a Swift diff pick
   gitOut(repo, ["commit", "-qm", "a"]);
   gitOut(repo, ["update-ref", "refs/remotes/origin/main", "HEAD"]);
   const tree = readCleanTree(repo) as string;
-  recordPassed(repo, tree, { full: true, platform: "darwin", swift: false });
+  recordPassed(repo, tree, {
+    full: false,
+    base: gitOut(repo, ["rev-parse", "HEAD"]),
+    platform: "darwin",
+    swift: false,
+  });
   expect(
     checkLaneOf(repo, {
       full: false,

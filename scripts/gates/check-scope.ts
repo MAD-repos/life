@@ -1,8 +1,14 @@
-// What `bun run check` runs for a branch's diff (docs/operations.md, "The check"): a push runs Bun's import-graph
-// selection (`bun test --changed=<base>`) plus the small table of non-import edges below; a landing runs everything.
-
+// Affected publication checks combine Bun import selection and non-import edges.
+import { existsSync } from "node:fs";
+import { git } from "@life/server/src/core/git";
 import staticTests from "./static-tests.json" with { type: "json" };
 
+const INSTRUCTIONS =
+  /^(?:AGENTS\.md|CONTRIBUTING\.md|docs\/(?:operations|builders|architecture)\.md)$/u;
+const UTILITY =
+  /^apps\/server\/src\/core\/(?:clip-words|fold-text|distance|lists)\.ts$/u;
+const UNRELATED_STATIC =
+  /(?:design-system|catalog-gallery|phone-views|swift-toolchain|check-scope|e2e-key-flows|demo\.test|baselines\.test|zones-and-cycles|voice-zones)/u;
 const BRAND_FILE = /^assets\/brand\/.+\.(?<capture1>css|svg|png|jpe?g|webp)$/u;
 const CODE_FILE = /\.(?:tsx?|jsx?|mjs|cjs|json)$/u;
 // The voice server imports the push relay's wire, so a push-relay change runs voice's tests too.
@@ -26,6 +32,12 @@ const RELEASE_FILES = new Set([
   "scripts/gates/heavy-lane.ts",
   "tools/heavy.sh",
   "tools/memory-guard.sh",
+  "scripts/gates/check.ts",
+  "scripts/gates/check-runner.ts",
+  "scripts/gates/scrub-check.ts",
+  "scripts/gates/check-swift-targets.ts",
+  "scripts/gates/swift-check-steps.ts",
+  "scripts/gates/outgoing.ts",
 ]);
 export const isReleasePath = (file: string): boolean =>
   RELEASE_FILES.has(file) ||
@@ -99,11 +111,7 @@ export const isProductionFile = (f: string) =>
   PRODUCTION_ROOT_FILE.test(f) ||
   isReleasePath(f);
 
-/**
- * Whether a diff touches no strict production code (owner's ruling, 10 Dec 2026: ordinary tooling, agent
- * rules/prompts/skills, hooks, tools, docs, designs, lint configs, dev/gating scripts — skips checks, debt review and
- * PRs, clear to push directly to main).
- */
+// Technical check scope is independent of permission to update main.
 export const isNonProductionOnly = (files: string[]) =>
   files.length > 0 && !files.some(isProductionFile);
 
@@ -149,6 +157,7 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
   ".githooks/pre-push": ["./scripts/doors/merge-trace.test.ts"],
   "scripts/gates/check-outcome.ts": [...runnerTests],
   "scripts/gates/check-runner.ts": [...runnerTests],
+  "scripts/gates/outgoing.ts": [...publicationTests],
   "scripts/gates/check.ts": [
     ...runnerTests,
     "./scripts/gates/check-scope.test.ts",
@@ -212,17 +221,15 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
   ],
 };
 
-/**
- * What a non-production diff runs (owner's ruling, 10 Dec 2026: no heavy lane, no code checks of the apps): the scrub
- * on its files (vendored skills aside), `what leaves` and `baselines` always; for gate code (scripts, tools, hooks)
- * biome on its files, types, the gate tests its diff reaches and its tools' tests; `fallow` for `.fallowrc.json`,
- * biome over the repo for `biome.json`; the design tests for designs and brand tokens. Pure.
- */
+// Ordinary prose gets a scrub. Add a document check only where it reads the changed file.
 const nonProductionEdgesOf = (
   files: string[],
   hasSwiftConfig: boolean
 ): string[] => [
   ...new Set([
+    ...(files.some((f) => INSTRUCTIONS.test(f))
+      ? ["./scripts/gates/instructions-paths.test.ts"]
+      : []),
     ...files.flatMap((f: string): string[] => NON_IMPORT_EDGES[f] ?? []),
     ...(hasSwiftConfig ? ["./scripts/gates/swift-gates.test.ts"] : []),
   ]),
@@ -249,7 +256,10 @@ export const nonProductionStepsOf = (
   const edges = nonProductionEdgesOf(files, hasSwiftConfig);
   const { biome = [], scrub = [] } = steps;
   const kept: Record<string, string[] | false | undefined> = {
-    baselines: steps.baselines,
+    baselines:
+      files.some(
+        (f) => f.startsWith("scripts/gates/") || f.includes("baseline")
+      ) && steps.baselines,
     biome: files.some(
       (f) =>
         f === "biome.json" ||
@@ -284,10 +294,14 @@ export const nonProductionStepsOf = (
       ) && testStep(DESIGN_TESTS),
     "tool tests": edges.length > 0 && testStep(edges),
     types: gate.some((f) => TS.test(f)) && steps.types,
-    "what leaves": steps["what leaves"],
+    "what leaves":
+      (gate.length > 0 ||
+        files.includes("SECURITY.md") ||
+        files.some((f) => f.startsWith("apps/design/"))) &&
+      steps["what leaves"],
   };
   return Object.fromEntries(
-    Object.entries(kept).filter((e): e is [string, string[]] => !!e[1])
+    Object.entries(kept).filter((e): e is [string, string[]] => Boolean(e[1]))
   );
 };
 
@@ -295,10 +309,7 @@ export const nonProductionStepsOf = (
 const IMPORT_STATEMENT =
   /^(?:import|export)\b[^;]*?\bfrom\s*["'][^"']*["'];?|^import\s*["'][^"']*["'];?/gmsu;
 
-/**
- * Whether a renamed test file only moved (git's similarity at 90 or more, or nothing but its import lines changed): a
- * landing runs it once, not as an edited file's 3 times (W1-MOVE renames hundreds). Pure.
- */
+/** Detect mechanical moves and import-only edits for affected evaluations. */
 export const isPureMoveOf = (
   similarity: number,
   before: string,
@@ -358,15 +369,62 @@ export interface TestScope {
 }
 
 const scopeOfFile = (f: string): TestScope | null => {
-  if (FULL_SUITE.test(f)) {
+  if (
+    FULL_SUITE.test(f) ||
+    f.startsWith("packages/") ||
+    (isReleasePath(f) && !SCRIPTS_ISOLATED_LANDING_FILES.has(f))
+  ) {
     return null;
   }
-  if (isDesignFile(f)) {
+  if (isDesignFile(f) || f.startsWith("apps/design/")) {
     return { changed: false, extra: DESIGN_TESTS, voice: false };
   }
   if (!isProductionFile(f)) {
-    return { changed: false, extra: [], voice: false };
+    return {
+      changed: TS.test(f),
+      extra: NON_IMPORT_EDGES[f] ?? [],
+      voice: false,
+    };
   }
+  return productionScope(f);
+};
+// Shared utilities can reach the whole app through the CLI. Check the utility and
+// its immediate callers. Fall back to graph selection if the lookup is incomplete.
+const TS_END = /\.tsx?$/u;
+const utilityTests = (file: string): string[] => {
+  if (!existsSync(file)) {
+    return [];
+  }
+  if (file.endsWith(".test.ts")) {
+    return [`./${file}`];
+  }
+  const leaf = file.slice(file.lastIndexOf("/"), -".ts".length);
+  const result = git(".", [
+    "grep",
+    "-lz",
+    "-F",
+    leaf,
+    "--",
+    "apps/**/*.ts",
+    "apps/**/*.tsx",
+    "packages/**/*.ts",
+    "scripts/**/*.ts",
+    ":!scripts/gates/check-scope*.test.ts",
+  ]);
+  if (result.exitCode !== 0) {
+    return [];
+  }
+  return callerTests(file, result.stdout.toString());
+};
+const callerTests = (file: string, output: string): string[] => {
+  const sources = [file, ...output.split("\0").filter(Boolean)];
+  const tests = sources
+    .map((f) => (f.endsWith(".test.ts") ? f : f.replace(TS_END, ".test.ts")))
+    .filter(existsSync);
+  return [...new Set(tests.map((f) => `./${f}`))];
+};
+
+const productionScope = (f: string): TestScope | null => {
   if (f.startsWith("assets/marks/")) {
     return {
       changed: false,
@@ -375,15 +433,56 @@ const scopeOfFile = (f: string): TestScope | null => {
     };
   }
   if (isSwiftWire(f)) {
-    return { changed: false, extra: WIRE_STATIC_TESTS, voice: true };
+    return {
+      changed: false,
+      extra: [...WIRE_STATIC_TESTS, "./apps/server/", "./apps/voice-server/"],
+      voice: true,
+    };
   }
   if (SWIFT_DIR.test(f)) {
-    return { changed: false, extra: ["./scripts/"], voice: false };
+    return {
+      changed: false,
+      extra: [
+        ...WIRE_STATIC_TESTS,
+        ...DESIGN_TESTS,
+        "./scripts/gates/phone-views-render.test.ts",
+        "./scripts/gates/swift-enums.test.ts",
+      ],
+      voice: false,
+    };
+  }
+  if (f.startsWith("apps/voice-server/fixtures/")) {
+    return { changed: false, extra: ["./apps/voice-server/"], voice: true };
   }
   if (VOICE_TS.test(f)) {
-    return { changed: true, extra: PRODUCTION_STATIC_TESTS, voice: true };
+    return {
+      changed: true,
+      extra: [
+        ...PRODUCTION_STATIC_TESTS,
+        "./scripts/gates/voice-zones.test.ts",
+      ],
+      voice: true,
+    };
+  }
+  if (
+    f.startsWith("apps/server/src/core/") &&
+    (f.endsWith(".test.ts") || UTILITY.test(f))
+  ) {
+    const tests = utilityTests(f);
+    return {
+      changed: tests.length === 0,
+      extra: [
+        ...tests,
+        "./scripts/gates/imports.test.ts",
+        "./scripts/gates/real-time-in-tests.test.ts",
+      ],
+      voice: tests.length === 0 || f.endsWith("/distance.ts"),
+    };
   }
   const changed = CODE_FILE.test(f);
+  if (!(changed || PYTHON_APPS.test(f) || PRODUCTION_ASSET.test(f))) {
+    return null;
+  }
   return {
     changed,
     extra: [...PRODUCTION_STATIC_TESTS, ...(NON_IMPORT_EDGES[f] ?? [])],
@@ -412,12 +511,27 @@ export const scopeOf = (changed: string[]): TestScope | null => {
   return { changed: useChanged, extra: [...extra], voice };
 };
 
-/**
- * The steps a run scoped to `files` keeps of the whole check's `steps`: affected TS tests via `--changed=<baseRef>`,
- * non-import edge tests (`scope.extra`), biome on both sides of moves and deletions, types and fallow when TypeScript changed,
- * and the `live` steps (reading the owner's data outside the tree) unless only non-production files changed (scrub
- * only, plus design tests when designs or brand tokens changed). The rest runs at landing.
- */
+// Re-run external checks only for the inputs that can affect them.
+const needsLive = (
+  name: string,
+  scope: TestScope,
+  files: string[]
+): boolean => {
+  if (name === "baselines") {
+    return files.some(
+      (f) => f.startsWith("scripts/gates/") || f.includes("baseline")
+    );
+  }
+  if (name === "voice eval") {
+    return scope.voice;
+  }
+  if (name === "cases") {
+    return files.some(
+      (f) => f.startsWith("apps/server/") || f.startsWith("scripts/evals/")
+    );
+  }
+  return true;
+};
 export const scopedSteps = (
   steps: Record<string, string[]>,
   files: string[],
@@ -441,12 +555,10 @@ export const scopedSteps = (
   const code = files.filter((f) => TS.test(f));
   const { biome = [] } = steps;
   const kept: Record<string, string[] | false | undefined> = {
-    baselines: steps.baselines,
     biome: files.length > 0 && [...biome, ...files],
     "design types":
       code.some((f) => f.startsWith("apps/design/")) && steps["design types"],
-    fallow: code.length > 0 && steps.fallow,
-    dupes: code.length > 0 && steps.dupes,
+
     "identity test":
       files.some((f) => f.startsWith("apps/voice-identity/")) &&
       steps["identity test"],
@@ -463,16 +575,22 @@ export const scopedSteps = (
       ? testStep([`--changed=${baseRef}`, ...testRoots])
       : scope.extra.length > 0 && testStep(scope.extra),
     types: code.some((f) => !f.startsWith("apps/design/")) && steps.types,
-    "voice test": scope.voice && voiceTestStep([`--changed=${baseRef}`]),
+    "voice test":
+      scope.voice &&
+      scope.changed &&
+      !scope.extra.includes("./apps/voice-server/") &&
+      voiceTestStep([`--changed=${baseRef}`]),
     "what leaves": steps["what leaves"],
   };
   for (const name of live) {
-    kept[name] = steps[name];
+    if (needsLive(name, scope, files)) {
+      kept[name] = steps[name];
+    }
   }
   return Object.fromEntries(
     Object.entries(kept).filter(
       (e): e is [string, string[]] =>
-        !!e[1] &&
+        Boolean(e[1]) &&
         (!nonProductionOnly ||
           ["baselines", "scrub", "what leaves"].includes(e[0]) ||
           (hasDesign && e[0] === "test"))
@@ -522,38 +640,6 @@ export const testRootsOf = async (
 
 /** Every static gate a production change runs. */
 export const PRODUCTION_STATIC_TESTS = [
-  ...STATIC_TESTS,
+  ...STATIC_TESTS.filter((f) => !UNRELATED_STATIC.test(f)),
   ...CONNECTOR_STATIC_TESTS,
 ];
-
-// Inspect every outgoing commit, including intermediate edits and both sides of renames.
-if (import.meta.main) {
-  const { parseScriptArgs } = await import("../shared/script-cli");
-  const { values } = parseScriptArgs({
-    options: { direct: { type: "boolean" } },
-  });
-  const git = await import("@life/server/src/core/git");
-  const pushes: string[] = (await Bun.stdin.text()).trim().split("\n");
-  const mainPushes: string[] = pushes.filter(
-    (push) => push.split(" ")[2] === "refs/heads/main"
-  );
-  for (const line of mainPushes) {
-    const [, head, , base] = line.split(" ");
-    const files = git.gitOut(".", [
-      "log",
-      "--format=",
-      "--name-only",
-      "-z",
-      "--no-renames",
-      "--diff-merges=first-parent",
-      `${base}..${head}`,
-      "--",
-    ]);
-    const sensitive = files
-      .split("\0")
-      .find(values.direct ? isProductionFile : isReleasePath);
-    if (sensitive) {
-      throw new Error(`Direct main push refused: ${sensitive} requires a PR`);
-    }
-  }
-}

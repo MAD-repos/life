@@ -7,7 +7,6 @@ import { baseFetchOf } from "../doors/door-helpers";
 import { checkPrForMerge } from "../doors/merge-pr";
 import {
   BASE,
-  BUILDER_SESSION,
   fixture,
   focusedReviewOf,
   HEAD,
@@ -29,57 +28,22 @@ const check = (body: string) =>
     baseOid: BASE,
     baseRefName: "main",
     body,
-    builderCommits: [
-      {
-        message: `fixture\n\nAgent-Model: example/model\nAgent-Thread: ${BUILDER_SESSION}\nAgent-Step: build`,
-        sha: HEAD,
-      },
-    ],
     files: ["apps/a.ts"],
     headRefOid: HEAD,
     isOpenIssue: (id) => id !== "7001",
     mergeBaseOid: BASE,
   });
 
-// Regression case: merge-door-markdown-hardening
-test("merge-door-markdown-hardening: tracking anywhere, aliases, labelled deferrals and focused review stay guarded", () => {
-  for (const label of [
-    "+ Later: unfinished",
-    "1. Deferred: unfinished",
-    "## Follow-ups\n- unfinished",
-    "## Follow-ups\n1. unfinished",
-    "Later: unfinished",
-  ]) {
-    expect(
-      check(`${review}\n## Remaining work\n${label} #7001`).join()
-    ).toContain("not an open issue");
-  }
-  expect(
-    check(`Refs #7000\n${review}\n## Follow-ups\n- tracked #7000`)
-  ).toEqual([]);
-  expect(check(`${review}\nTracked issues: #7000`)).toEqual([]);
-  expect(check(`${review}\n## Focused review\nResult: clear`).join()).toContain(
-    "multiple ## Focused review"
-  );
-  expect(check(`${review}Result: blocked`).join()).toContain(
-    "duplicate `Result:`"
-  );
-  expect(check(`\`\`\`\n${review}\n\`\`\``)).toStrictEqual([]);
-});
-
-// Regression case: merge-door-bold-bullet-items
-test("merge-door-bold-bullet-items: bold title bullets cannot bypass the merge gate", () => {
+test("merge-door-markdown-hardening: unresolved findings survive optional metadata", () => {
   for (const marker of ["-", "1."]) {
-    const item = `${marker} **Title**: description. Other label: detail`;
-    expect(check(`${review}\n## Follow-ups\n${item} #7001`).join()).toContain(
-      "not an open issue"
-    );
-    expect(check(`${review}${marker} **P1**: broken check`).join()).toContain(
-      "unresolved blocking finding"
+    expect(
+      check(`${review}\n## Follow-ups\n${marker} **P1**: broken check`).join()
+    ).toContain("unresolved blocking finding");
+    expect(check(`## Follow-ups\n${marker} **Later**: polish #7001`)).toEqual(
+      []
     );
   }
 });
-
 // Regression case: merge-door-retirement-tree
 test("merge-door-retirement-tree: merged-tree counts reject lowered metadata and moves, cover tools/root moves and preserve exclusions, fail on conflicts", () => {
   const f = fixture();

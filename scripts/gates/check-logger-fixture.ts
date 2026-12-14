@@ -38,7 +38,8 @@ case "$3" in
       *--diff-filter=*) ;;
       *)
         case "$MODE" in
-          fast-fail|multiword|pass) echo docs/fixture.md ;;
+          multiword) echo SECURITY.md ;;
+          fast-fail|pass) echo docs/fixture.md ;;
           *) echo apps/server/src/fixture.ts ;;
         esac
         ;;
