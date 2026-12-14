@@ -69,9 +69,10 @@ const runQueuedCheck = async (
 };
 
 export const runInvalidatedCheck = async (
+  runner: string[],
   isLanding: boolean
 ): Promise<string[]> => {
-  const f = await setupFixture([process.execPath, "--no-env-file"]);
+  const f = await setupFixture(runner);
   try {
     await invalidateOnAdmission(f);
     await runQueuedCheck(f, isLanding);

@@ -9,7 +9,8 @@ describe("invalidated-light-check", (): void => {
   it(
     "releases light for a quick job before requeuing a stale landing check",
     async (): Promise<void> => {
-      expect(await runInvalidatedCheck(true)).toStrictEqual([
+      const runner = [process.execPath, "--no-env-file"];
+      expect(await runInvalidatedCheck(runner, true)).toStrictEqual([
         "light",
         "light",
         "land",
