@@ -159,7 +159,7 @@
   "lint/nursery/useCalledWith": 3,
   "lint/nursery/useCapitalizedConstructors": 51,
   "lint/nursery/useCatchErrorName": 247,
-  "lint/nursery/useConsistentBooleanName": 698,
+  "lint/nursery/useConsistentBooleanName": 697,
   "lint/nursery/useConsistentBooleanProps": 4,
   "lint/nursery/useConsistentExistenceIndexCheck": 42,
   "lint/nursery/useConsistentFunctionStyle": 4461,

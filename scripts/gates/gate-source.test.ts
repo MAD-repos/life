@@ -42,8 +42,10 @@ export function nodesIn(value: unknown) {
       }
     } else if (isNode(child)) {
       nodes.push(child);
-      for (const item of codeChildrenOf(child)) {
-        visit(item);
+      for (const key of Object.keys(child)) {
+        if (!NODE_METADATA.test(key)) {
+          visit(child[key]);
+        }
       }
     }
   }

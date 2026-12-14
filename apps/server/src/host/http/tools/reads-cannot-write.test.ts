@@ -1,16 +1,23 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { LOG_DIR } from "../../../core/log";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../../core/paths";
+import { WINDOWS } from "../../../core/platform";
 import { chatRefOf } from "../../../memory/refs/refs";
+import { VOICE_URL } from "../../../sources/voice-server/voice-server-call";
 import {
   ARGS,
   BEN,
   callTool,
   useMessagingToolsSetup,
 } from "../../../test-data/messaging-tools-test-harness";
+import {
+  VOICE_CHILDREN,
+  voicePathsHere,
+  voiceStatus,
+} from "../../processes/voice";
 import { buildServer, CONNECTOR_TOOLS } from "../mcp";
 import type { ConnectorTool } from "../mcp-tool";
 import { capabilitiesAtConnector } from "../mcp-tool";
@@ -128,23 +135,115 @@ const strayOfRead = async (
   ]);
 };
 
+const strayReadsOf = async (
+  dirs: readonly string[]
+): Promise<Record<string, string[]>> => {
+  const reads = CONNECTOR_TOOLS.filter((x) => x.access === "read");
+  const found: Record<string, string[]> = {};
+  for (const t of reads) {
+    // biome-ignore lint/performance/noAwaitInLoops: one read at a time, each stamped before and after
+    const stray = await strayOfRead(t, dirs);
+    if (stray.length > 0) {
+      found[t.name] = stray;
+    }
+  }
+  return found;
+};
+
+const stubExternalProbes = async (): Promise<{
+  counts: {
+    auth: number;
+    launchctl: number;
+    reachability: number;
+    voiceHealth: number;
+  };
+  restore: () => void;
+}> => {
+  const proc = await import("../../../core/proc");
+  const realExec = proc.exec;
+  const realFetch = globalThis.fetch;
+  const notKilled: Awaited<ReturnType<typeof proc.exec>>["killed"] =
+    JSON.parse("null");
+  const counts = { auth: 0, launchctl: 0, reachability: 0, voiceHealth: 0 };
+  const execSpy = spyOn(proc, "exec").mockImplementation((cmd, opts) => {
+    if (cmd[1] === "auth" && cmd[2] === "status") {
+      counts.auth += 1;
+      return Promise.resolve({
+        code: 0,
+        killed: notKilled,
+        stderr: "",
+        stdout: JSON.stringify({ loggedIn: true }),
+        timedOut: false,
+      });
+    }
+    if (cmd[0] === "launchctl" && cmd[1] === "print") {
+      counts.launchctl += 1;
+      return Promise.resolve({
+        code: 1,
+        killed: notKilled,
+        stderr: "",
+        stdout: "",
+        timedOut: false,
+      });
+    }
+    return realExec(cmd, opts);
+  });
+  const fetchImpl = Object.assign(
+    (
+      input: Parameters<typeof fetch>[0],
+      init?: Parameters<typeof fetch>[1]
+    ): ReturnType<typeof fetch> => {
+      const url = input instanceof Request ? input.url : input.toString();
+      if (init?.method === "HEAD" && url === "https://api.anthropic.com") {
+        counts.reachability += 1;
+        return Promise.resolve(new Response(undefined, { status: 200 }));
+      }
+      if (url === `${VOICE_URL}/health`) {
+        counts.voiceHealth += 1;
+        return Promise.resolve(Response.json({ ok: true }));
+      }
+      return realFetch(input, init);
+    },
+    { preconnect: realFetch.preconnect }
+  );
+  const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(fetchImpl);
+  return {
+    counts,
+    restore: (): void => {
+      fetchSpy.mockRestore();
+      execSpy.mockRestore();
+    },
+  };
+};
+
+const strayOfOwnerVoiceProbe = async (
+  dirs: readonly string[]
+): Promise<string[]> => {
+  const before = await stampOf(dirs);
+  await voiceStatus(voicePathsHere(), true);
+  return strayChangesOf(before, await stampOf(dirs), DERIVED);
+};
+
 describe("reads cannot write", () => {
   useMessagingToolsSetup();
 
   it(
     "reads-cannot-write: every registered read changes only its declared effects",
     async () => {
+      const { counts, restore } = await stubExternalProbes();
       const dirs = [OWNER_DATA_DIR, LIFE_STATE_DIR];
-      const reads = CONNECTOR_TOOLS.filter((x) => x.access === "read");
-      const found: Record<string, string[]> = {};
-      for (const t of reads) {
-        // biome-ignore lint/performance/noAwaitInLoops: one read at a time, each stamped before and after
-        const stray = await strayOfRead(t, dirs);
-        if (stray.length > 0) {
-          found[t.name] = stray;
-        }
+      try {
+        expect(await strayReadsOf(dirs)).toStrictEqual({});
+        expect(await strayOfOwnerVoiceProbe(dirs)).toStrictEqual([]);
+        expect(counts).toStrictEqual({
+          auth: 1,
+          launchctl: WINDOWS ? 0 : VOICE_CHILDREN.length,
+          reachability: 1,
+          voiceHealth: 1,
+        });
+      } finally {
+        restore();
       }
-      expect(found).toStrictEqual({});
     },
     GATE_MS
   );

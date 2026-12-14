@@ -606,10 +606,29 @@ export function aiFactsOf(
   };
 }
 
-interface IntegrationsDeps {
+export interface IntegrationsDeps {
   /** Optional verified local Codex readiness probe for agent service (M3 injectable path; default keeps `readCodexBlock`). */
   readCodexAgentReadiness?: () => Promise<CodexReadiness>;
+  /** Optional AI engine readiness probe (default keeps cached `readEngineCheck`). */
+  readEngineCheck?: typeof readEngineCheck;
+  /** Optional voice status probe (default keeps cached `voiceStatus`). */
+  voiceStatus?: typeof voiceStatus;
 }
+
+const readEngineCheckFor = (
+  target: Engine,
+  deps: IntegrationsDeps
+): ReturnType<typeof readEngineCheck> =>
+  deps.readEngineCheck === undefined
+    ? cached(`engine check:${target}`, MIN, () => readEngineCheck(target))
+    : deps.readEngineCheck(target);
+
+const readVoiceStatusFor = (
+  deps: IntegrationsDeps
+): ReturnType<typeof voiceStatus> =>
+  deps.voiceStatus === undefined
+    ? cached("voice", 15_000, () => voiceStatus())
+    : deps.voiceStatus();
 
 const readCodexAgentBlockOf = async (
   deps: IntegrationsDeps
@@ -659,19 +678,19 @@ export async function integrationsNow(
     holdingSources,
     paused,
     paymentsRead,
+    v,
   ] = await Promise.all([
     readIntegrationReads(now),
-    cached(`engine check:${engine}`, MIN, () => readEngineCheck(engine)),
+    readEngineCheckFor(engine, deps),
     needsAgentServiceEngine
-      ? cached(`engine check:${agentServiceEngine}`, MIN, () =>
-          readEngineCheck(agentServiceEngine)
-        )
+      ? readEngineCheckFor(agentServiceEngine, deps)
       : Promise.resolve(undefined),
     shouldCheckCodex ? readCodexAgentBlockOf(deps) : Promise.resolve(undefined),
     readBackfillState(),
     holdingSourcesOf(),
     pausedImportsNow(),
     readPayments(now),
+    readVoiceStatusFor(deps),
   ]);
   const facts = aiFactsOf(engineCheck, aiTerms);
   const requirements = [...facts.requirements];
@@ -717,7 +736,6 @@ export async function integrationsNow(
     name: label,
     terms: aiTerms,
   });
-  const v = await cached("voice", 15_000, () => voiceStatus());
   const voiceSource = SOURCES.find((d) => d.kind === "voice");
   const voice = integrationOf({
     facts: {

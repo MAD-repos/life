@@ -17,18 +17,27 @@ export const nodeOf = (value: unknown): CodeNode | undefined =>
 
 /** Code nodes only: comments and source locations never become calls or imports. */
 export function nodesOf(value: unknown): CodeNode[] {
-  if (Array.isArray(value)) {
-    return value.flatMap(nodesOf);
-  }
-  const node = nodeOf(value);
-  return node
-    ? [
-        node,
-        ...Object.entries(node).flatMap(([key, child]) =>
-          NOT_CODE.test(key) ? [] : nodesOf(child)
-        ),
-      ]
-    : [];
+  const out: CodeNode[] = [];
+  const visit = (item: unknown): void => {
+    if (Array.isArray(item)) {
+      for (const child of item) {
+        visit(child);
+      }
+      return;
+    }
+    const node = nodeOf(item);
+    if (!node) {
+      return;
+    }
+    out.push(node);
+    for (const key of Object.keys(node)) {
+      if (!NOT_CODE.test(key)) {
+        visit(node[key]);
+      }
+    }
+  };
+  visit(value);
+  return out;
 }
 
 export const parseCode = (source: string, file = "code.ts") =>

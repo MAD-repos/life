@@ -1,13 +1,33 @@
 import { expect, test } from "bun:test";
 import { notDone } from "../../core/refused";
+import type { readEngineCheck } from "../../models/llm";
 import { LOCAL_PORT } from "../connector/connector-http";
 import { keyRefusal, localKey } from "../connector/local-key";
+import { integrationsNow } from "../integrations/integrations";
 import { publicPortRoutes } from "./server";
 import { createStatusReads } from "./status-reads";
 
+const fakeEngineCheck = (): ReturnType<typeof readEngineCheck> =>
+  Promise.resolve({
+    credits: 1,
+    host: "api.anthropic.com",
+    installed: true,
+    keys: [],
+    online: true,
+    signedIn: true,
+  });
+
+const readFastIntegrations = (): ReturnType<typeof integrationsNow> =>
+  integrationsNow(undefined, { readEngineCheck: fakeEngineCheck });
+
 // The Mac app's local routes (`/status/integrations` and `/network/sign-in`) answer only on loopback `Host`, with no
 // browser `Origin`, and with the local key as a bearer.
-const reads = createStatusReads(keyRefusal(), LOCAL_PORT);
+const reads = createStatusReads(
+  keyRefusal(),
+  LOCAL_PORT,
+  undefined,
+  readFastIntegrations
+);
 const req = (path: string, init: RequestInit & { host?: string } = {}) => {
   const { host, headers, ...rest } = init;
   return reads.request(
@@ -26,7 +46,11 @@ test("the app's local routes open with the local key, loopback Host, and no Orig
   const as = (token: string, path = "/status/integrations") =>
     req(path, { headers: { authorization: `Bearer ${token}` } });
 
-  expect((await as(key)).status).toBe(200);
+  const ok = await as(key);
+  expect([ok.status, await ok.json()]).toStrictEqual([
+    200,
+    expect.arrayContaining([expect.objectContaining({ id: "ai" })]),
+  ]);
   expect((await as(`${key.slice(1)}x`)).status).toBe(401);
   // As many characters as the key, more bytes: refused, not a crash.
   expect((await as("é".repeat(key.length))).status).toBe(401);
@@ -51,8 +75,9 @@ test("the app's local routes open with the local key, loopback Host, and no Orig
     ).status
   ).toBe(403);
   // Unknown paths return 404 when authorized, 401 when unauthorized.
-  expect((await as(key, "/")).status).toBe(404);
-  expect((await req("/")).status).toBe(401);
+  expect([(await as(key, "/")).status, (await req("/")).status]).toStrictEqual([
+    404, 401,
+  ]);
 });
 
 test("POST /network/sign-in requires local key, rejects Origin/rebound Host, sanitizes invalid payloads, and is absent on the public port", async () => {

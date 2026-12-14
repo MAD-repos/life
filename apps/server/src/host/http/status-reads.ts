@@ -17,13 +17,14 @@ import { answerSetupAsk, SetupAsk, webAddressStatus } from "./web-address";
 export function createStatusReads(
   refusal: (req: Request) => Promise<Response | null>,
   port = LOCAL_PORT,
-  signIn = signInToNetwork
+  signIn = signInToNetwork,
+  readIntegrations = integrationsNow
 ) {
   const admit = localAdmission(port, refusal);
   return new Hono()
     .use("*", async (c, next) => (await admit(c.req.raw)) ?? (await next()))
     .get("/status/integrations", async () =>
-      Response.json(await integrationsNow(), { headers: HEADERS })
+      Response.json(await readIntegrations(), { headers: HEADERS })
     )
     .get("/web-address", () =>
       Response.json(webAddressStatus(), { headers: HEADERS })

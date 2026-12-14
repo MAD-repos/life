@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import type { CodeNode } from "@life/server/src/test-data/architecture-gate";
 import {
   calledOf,
   codeNameOf,
@@ -7,6 +8,22 @@ import {
   readGateCode,
 } from "@life/server/src/test-data/architecture-gate";
 import { isExempt } from "./exemptions";
+
+const parsedServerCode: () => {
+  file: string;
+  nodes: CodeNode[];
+  source: string;
+}[] = (() => {
+  let cached: { file: string; nodes: CodeNode[]; source: string }[] | undefined;
+  return (): { file: string; nodes: CodeNode[]; source: string }[] => {
+    cached ??= readGateCode(["apps/server/src"]).map(({ file, source }) => ({
+      file,
+      nodes: parseCode(source, file),
+      source,
+    }));
+    return cached;
+  };
+})();
 
 // Bounded by closed fixed enum cardinality or strictly cleaned up on completion (never grows with history).
 const BOUNDED_BY_CONSTRUCTION: Record<string, string[]> = {
@@ -76,9 +93,13 @@ function factoryBlockOf(decl: ReturnType<typeof nodeOf>) {
  * Finds unbounded `new Map()` / `new Set()` declarations in `source` at module scope OR inside factory functions that
  * return a closure capturing the map/set (catching `keptReader` / `keptOver` patterns like `files.ts:91,118`).
  */
-function unboundedCachesOf(source: string, file = "code.ts"): string[] {
+function unboundedCachesOf(
+  source: string,
+  file = "code.ts",
+  nodes = parseCode(source, file)
+): string[] {
   const found: string[] = [];
-  for (const n of parseCode(source, file)) {
+  for (const n of nodes) {
     if (n.type !== "Program") {
       continue;
     }
@@ -126,8 +147,11 @@ function startParamCountsOf(nodes: ReturnType<typeof parseCode>) {
 }
 
 /** Finds `readAppended(...)` calls whose `start` callback takes a `last` parameter (inline or named). */
-function cloningReadAppendedOf(source: string, file = "code.ts"): number {
-  const nodes = parseCode(source, file);
+function cloningReadAppendedOf(
+  source: string,
+  file = "code.ts",
+  nodes = parseCode(source, file)
+): number {
   const declParams = startParamCountsOf(nodes);
   let count = 0;
   for (const n of nodes) {
@@ -161,17 +185,25 @@ const MEMORY_JSONL_CAPS: Record<string, number> = {
 };
 
 /** These retired daemon caches grew with every export or whole-history card fold. */
-const retiredHostCachesOf = (source: string, file: string): string[] =>
-  parseCode(source, file)
+const retiredHostCachesOf = (
+  source: string,
+  file: string,
+  nodes = parseCode(source, file)
+): string[] =>
+  nodes
     .filter((n) => n.type === "VariableDeclarator")
     .map((n) => codeNameOf(n.id))
     .filter((name) => ["triedExports", "cardActsCache"].includes(name));
 
 test("architecture-bounded-caches: host history caches stay retired", () => {
   expect(
-    readGateCode(["apps/server/src/host"]).flatMap(({ file, source }) =>
-      retiredHostCachesOf(source, file).map((name) => `${file}:${name}`)
-    )
+    parsedServerCode()
+      .filter(({ file }) => file.startsWith("apps/server/src/host/"))
+      .flatMap(({ file, nodes, source }) =>
+        retiredHostCachesOf(source, file, nodes).map(
+          (name) => `${file}:${name}`
+        )
+      )
   ).toEqual([]);
   expect(
     retiredHostCachesOf(
@@ -181,17 +213,22 @@ test("architecture-bounded-caches: host history caches stay retired", () => {
   ).toEqual(["triedExports", "cardActsCache"]);
 });
 
-function stringLiteralsOf(source: string, file: string): string[] {
-  return parseCode(source, file).flatMap((n) =>
+function stringLiteralsOf(nodes: CodeNode[]): string[] {
+  return nodes.flatMap((n) =>
     n.type === "StringLiteral" && typeof n.value === "string" ? [n.value] : []
   );
 }
 
 test("architecture-bounded-caches: every long-lived cache in core/ (module or factory closure) is bounded", () => {
   const unexpected: Record<string, string[]> = {};
-  for (const { file, source } of readGateCode(["apps/server/src/core"])) {
+  const coreFiles = parsedServerCode().filter((entry) =>
+    entry.file.startsWith("apps/server/src/core/")
+  );
+  for (const { file, nodes, source } of coreFiles) {
     const allowed = new Set(BOUNDED_BY_CONSTRUCTION[file] ?? []);
-    const bad = unboundedCachesOf(source, file).filter((n) => !allowed.has(n));
+    const bad = unboundedCachesOf(source, file, nodes).filter(
+      (n) => !allowed.has(n)
+    );
     if (bad.length > 0) {
       unexpected[file] = bad;
     }
@@ -201,8 +238,8 @@ test("architecture-bounded-caches: every long-lived cache in core/ (module or fa
 
 test("architecture-bounded-caches: no readAppended caller clones its previous fold (in place is its only mode)", () => {
   const cloning: Record<string, number> = {};
-  for (const { file, source } of readGateCode(["apps/server/src"])) {
-    const c = cloningReadAppendedOf(source, file);
+  for (const { file, nodes, source } of parsedServerCode()) {
+    const c = cloningReadAppendedOf(source, file, nodes);
     if (c > 0) {
       cloning[file] = c;
     }
@@ -211,7 +248,7 @@ test("architecture-bounded-caches: no readAppended caller clones its previous fo
 });
 
 test("architecture-bounded-caches: every memory/*.jsonl basename literal has one canonical definition", () => {
-  const files = readGateCode(["apps/server/src"]).filter(
+  const files = parsedServerCode().filter(
     ({ file }) =>
       !(
         file.startsWith("apps/server/src/records/") ||
@@ -221,17 +258,15 @@ test("architecture-bounded-caches: every memory/*.jsonl basename literal has one
   const basenames = new Set(
     files
       .filter(({ file }) => MEMORY_JSONL_DEFS.has(file))
-      .flatMap(({ file, source }) =>
-        stringLiteralsOf(source, file).filter((s) =>
-          MEMORY_JSONL_BASENAME.test(s)
-        )
+      .flatMap(({ nodes }) =>
+        stringLiteralsOf(nodes).filter((s) => MEMORY_JSONL_BASENAME.test(s))
       )
   );
   expect(basenames.size).toBeGreaterThan(0);
   const cappedCounts: Record<string, number> = {};
   const uncappedCounts = new Map<string, string[]>();
-  for (const { file, source } of files) {
-    const hits = stringLiteralsOf(source, file).filter((s) => basenames.has(s));
+  for (const { file, nodes } of files) {
+    const hits = stringLiteralsOf(nodes).filter((s) => basenames.has(s));
     if (hits.length === 0) {
       continue;
     }
