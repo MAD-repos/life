@@ -397,10 +397,12 @@ const readHistoricalPageEvents = (
 
 const boundsSuffixOf = (bounds?: { from?: string; to?: string }): string =>
   [
-    bounds?.from ? `\`from\` ${bounds.from}` : "",
-    bounds?.to ? `\`to\` ${bounds.to}` : "",
+    bounds?.from !== undefined && bounds.from !== ""
+      ? `\`from\` ${bounds.from}`
+      : "",
+    bounds?.to !== undefined && bounds.to !== "" ? `\`to\` ${bounds.to}` : "",
   ]
-    .filter(Boolean)
+    .filter((part) => part !== "")
     .join(" and ");
 
 const nextPageLinesOf = (
