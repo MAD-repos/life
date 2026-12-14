@@ -445,6 +445,11 @@ import Wire
                     ) { _, phase in
                         DraftBlock(requestForOwner: bubbles, delivery: phase) {}
                     }
+                    // A draft with a resolved @mention: waiting, then sent.
+                    let mentioned: RequestForOwner = Self.mentionedDraft()
+                    ForEach(Array([DraftDelivery.notSent, .sent].enumerated()), id: \.offset) { _, phase in
+                        DraftBlock(requestForOwner: mentioned, delivery: phase)
+                    }
                     // Drafts to copy: Life can't send into the chat, so each bubble (a mail's words) has its copy mark.
                     ForEach(["whatsapp", "mail"], id: \.self) { channel in
                         DraftBlock(
@@ -595,6 +600,21 @@ import Wire
         }
 
         /// A made-up card carrying a draft to Lena (or Helene, for mail), as the connector sends it.
+        private static func mentionedDraft() -> RequestForOwner {
+            let who: String = #""sender":{"kind":"person","name":"Lena Moreau","ref":"person:inf_lena"}"#
+            let recent: String = #"[{"at":"2026-11-25T09:00:00.000Z",\#(who),"text":"Are you still coming Sunday?"}]"#
+            let json: String =
+                #"{"ref":"dec_catalog_mention","group":"agent question","title":"Reply","question":"Send this?","#
+                + #""asker":"agent_service","options":[],"clips":[],"likelyPeople":[],"links":[],"#
+                + #""draft":{"to":"Sunday plans","channel":"whatsapp","text":"Hi @Lena, I'll be there by 10:15!","#
+                + #""mentions":[{"name":"Lena"}],"recent":\#(recent)}}"#
+            do {
+                return try JSONDecoder.wire.decode(RequestForOwner.self, from: Data(json.utf8))
+            } catch {
+                preconditionFailure("the catalog's own mention card does not decode: \(error)")
+            }
+        }
+
         private static func draft(
             _ channel: String, isMail: Bool = false, hasBubbles: Bool = false, isToCopy: Bool = false
         ) -> RequestForOwner {

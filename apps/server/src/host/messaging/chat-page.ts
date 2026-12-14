@@ -506,6 +506,10 @@ async function pageDraftOf(fold: ChatFoldNow, members: Member[]) {
     cardVersion,
     // The matter his words on it go to while he changes it (its worker hears them); none off a matter.
     matter: card.matter ?? null,
+    // Resolved @mentions on the first bubble, in order; omitted when the draft mentions nobody.
+    ...(card.draft?.mentions
+      ? { mentions: card.draft.mentions.map(({ name }) => ({ name })) }
+      : {}),
     // A remainder card: the answered card whose bubbles stopped, and why the rest was not sent.
     notSent: card.stoppedWhy ?? null,
     onMessage: card.draft?.onMessage ?? null,

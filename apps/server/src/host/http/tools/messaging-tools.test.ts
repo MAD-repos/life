@@ -1,4 +1,4 @@
-import { expect, setSystemTime, test } from "bun:test";
+import { describe, expect, it, setSystemTime, test } from "bun:test";
 import { parseChatFileToken } from "../../../core/chat-file-token";
 import { NO_DELETIONS } from "../../../memory/corrections/deletions";
 import { chatRefOf } from "../../../memory/refs/refs";
@@ -599,6 +599,42 @@ test("multi-bubble-remainder-never-resends: the page's draft names a remainder c
     deps.cards = was.cards;
     deps.ownerRequestsStamp = was.stamp;
   }
+});
+
+describe("chat-page-draft-mentions", () => {
+  it("chat-page-draft-mentions: exposes resolved draft mentions (names only) on the chat's open draft", async () => {
+    const card: (typeof cards)[number] = {
+      asker: "agent_service",
+      at: AT,
+      context: "Reply to Ben",
+      deadline: "2026-12-10T09:00:00.000Z",
+      draft: {
+        channel: "whatsapp",
+        chat: BEN,
+        mentions: [{ name: "Ben", sender: "+33600000001" }],
+        text: "Hi @Ben, see you at 8",
+        to: "Ben",
+      },
+      id: "dec_00000000000c",
+      kind: "asked",
+      links: [],
+      onSilence: "wait",
+      options: [{ id: "send", label: "Send", outgoing: true }],
+      question: "Send this?",
+      schemaVersion: 3,
+      state: "open",
+      title: "Reply",
+    };
+    set.cards([card]);
+    const page = await toolAnswerOf("read_messaging_chat_page", {
+      chat: chatRefOf("whatsapp", BEN),
+    });
+    expect(page.draft).toMatchObject({
+      bubbles: ["Hi @Ben, see you at 8"],
+      requestForOwner: "dec_00000000000c",
+    });
+    expect(page.draft?.mentions).toStrictEqual([{ name: "Ben" }]);
+  });
 });
 
 test("chat-open-link-https-wire: a read page carries the exact HTTPS link and its app fallback", async () => {

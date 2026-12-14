@@ -60,23 +60,31 @@ struct ChatPageSends: View {
 
     /// Each bubble on his side: pending at 60% with a small clock; once it went, his sent bubble with its time and tick,
     /// as the page will show its message. The last lands the flight of a Send from the field.
-    private func bubbles(_ words: [String], look: ChatLook, landing one: ChatSends.Outgoing?, pending: [Bool])
-        -> some View
-    {
+    private func bubbles(
+        _ words: [String], look: ChatLook, landing one: ChatSends.Outgoing?, pending: [Bool],
+        mentions: [RequestForOwner.Draft.Mention] = []
+    ) -> some View {
         let time = chatTimeOf(life.now(), calendar: .autoupdatingCurrent)
         return VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
-            ForEach(words.indices, id: \.self) { i in
+            ForEach(0..<words.count, id: \.self) { i in
                 let isPending = pending[i]
                 let isLast = i == words.count - 1
+                let bubbleMentions: [RequestForOwner.Draft.Mention] = i == 0 ? mentions : []
                 HStack(spacing: Metrics.Spacing.xs) {
                     Spacer(minLength: 0)
                     if isPending {
                         Glyph(.clock, size: 12).foregroundStyle(Palette.muted).accessibilityHidden(true)
-                        MessageBubble(tone: .sent, look: look, isLastOfRun: isLast) { Text(words[i]) }
-                            .font(.line).opacity(Metrics.Opacity.pending)
+                        MessageBubble(tone: .sent, look: look, isLastOfRun: isLast) {
+                            look.mentionText(
+                                RequestForOwner.Draft.TextRun.runs(in: words[i], mentions: bubbleMentions),
+                                tone: .sent)
+                        }
+                        .font(.line).opacity(Metrics.Opacity.pending)
                     } else {
                         TextBubble(
-                            text: words[i], look: look, isMine: true, isLastOfRun: isLast, time: time, delivery: .sent)
+                            text: words[i], look: look, isMine: true, isLastOfRun: isLast, time: time, delivery: .sent,
+                            mentions: bubbleMentions
+                        ) { EmptyView() }
                     }
                 }
                 .modifier(Landing(one: isLast ? one : nil, words: words[i]))
@@ -162,7 +170,8 @@ struct ChatPageSends: View {
                 VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
                     bubbles(
                         draft.bubbles, look: look, landing: nil,
-                        pending: draft.bubbles.indices.map(delivery.isDrafted(bubble:)))
+                        pending: draft.bubbles.indices.map(delivery.isDrafted(bubble:)),
+                        mentions: draft.mentions)
                     if answer.isRunning {
                         Text(Self.sending(delivery, of: draft.bubbles.count)).font(.meta).foregroundStyle(Palette.muted)
                             .contentTransition(.numericText())
@@ -186,14 +195,21 @@ struct ChatPageSends: View {
                     } label: {
                         VStack(alignment: .trailing, spacing: Metrics.Spacing.xs / 2) {
                             ForEach(draft.bubbles.indices, id: \.self) { i in
+                                let bubbleText: Text =
+                                    i == 0
+                                    ? look.mentionText(
+                                        RequestForOwner.Draft.TextRun.runs(
+                                            in: draft.bubbles[i], mentions: draft.mentions),
+                                        tone: .washed)
+                                    : Text(draft.bubbles[i])
                                 MessageBubble(
                                     tone: .washed, look: look, isLastOfRun: i == draft.bubbles.count - 1, isDashed: true
                                 ) {
                                     VStack(alignment: .leading, spacing: Metrics.Spacing.xs / 2) {
                                         if isRedrafting {
-                                            ShimmerText(text: Text(draft.bubbles[i]))
+                                            ShimmerText(text: bubbleText)
                                         } else {
-                                            Text(draft.bubbles[i])
+                                            bubbleText
                                         }
                                         if let his = draft.translations, his.indices.contains(i) {
                                             Text(his[i]).font(.meta).foregroundStyle(Palette.muted)

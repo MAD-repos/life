@@ -566,6 +566,8 @@ public struct ChatPage: Decodable, Sendable, Equatable {
         public let options: [RequestForOwner.Option]?
         /// The matter his words on it go to while he changes it (its worker hears them); nil off a matter.
         public let matter: String?
+        /// Resolved `@Name` mentions on the first bubble, in order; empty from an older Life or when there are none.
+        @DefaultEmpty public var mentions: [RequestForOwner.Draft.Mention]
         /// Its one emoji when it is a reaction, which has no words to change.
         public let reaction: String?
 

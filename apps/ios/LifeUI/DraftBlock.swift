@@ -289,10 +289,7 @@ public struct DraftBlock: View {
 
     /// His first bubble's words, each mention the draft names drawn the platform's way; held, they select.
     private var words: Text {
-        draft.textRuns.reduce(Text(verbatim: "")) { all, run in
-            let piece = run.isMention ? Text(run.text).bold().foregroundStyle(look.mention) : Text(run.text)
-            return Text("\(all)\(piece)")
-        }
+        look.mentionText(draft.textRuns, tone: isDrafted ? .washed : .sent)
     }
 
     /// A bubble of a draft to copy (`sendBlocked`: Life can't send into its chat) with its copy mark: on his side
