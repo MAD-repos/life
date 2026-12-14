@@ -4,6 +4,7 @@ import { newestDays } from "../../core/lists";
 import { redact } from "../../core/redact";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
+import type { Descriptor } from "../../sources/shared/contract";
 import type { openStore } from "../../sources/voice-server/voice-store";
 import {
   readStore,
@@ -17,12 +18,14 @@ import {
 } from "../../sources/voice-server/voice-turns";
 import { readChatsStyleLines } from "../communication-styles/record-style-wants";
 import { deletionsNow } from "../corrections/corrections";
+import type { Deletions } from "../corrections/deletions";
+import { isGone, messageRefOf } from "../corrections/deletions";
 import { OWNER } from "../identity/read-truth";
 import { chatTakesLinesOf } from "../owner-requests/draft-ask";
 import { sentDraftsNow } from "../owner-requests/submitted-requests";
-import type { TitledChat } from "../people/person-units";
 import type { People } from "../people/read-people";
 import { meant, nameRefusalOf, readPeople } from "../people/read-people";
+import type { TitledChat } from "../people/titled-chats";
 import { withGuessesShown } from "../people/voice-guesses";
 import { chatLinesOf, namedSenderOf } from "../search/chat-hits";
 import { localDate, time } from "../time/zone-store";
@@ -38,6 +41,7 @@ import {
 } from "../units/recording-cut";
 import type { Tables } from "../units/sources";
 import {
+  chatKeyNormalizerOf,
   enabledSources,
   isDirect,
   kindOf,
@@ -51,7 +55,12 @@ import { asData, unitLines } from "../units/unit-lines";
 import { transcripts, turnsOnUnitDay, voiceLines } from "../units/unit-words";
 import { clip, UNKNOWN } from "../units/units";
 import { voiceNames } from "../units/voice-units";
-import { PAGE, readChatHistory, readWhoChats } from "./chat-events";
+import {
+  PAGE,
+  readChatHistory,
+  readWhoChats,
+  scopedChatTargetOf,
+} from "./chat-events";
 import { findTurn, findUnit } from "./find-refs";
 import type { Candidate } from "./open-items";
 import { owed } from "./open-items";
@@ -310,10 +319,120 @@ async function spokenPage(
     : { lines, total: turns.length };
 }
 
+const readSafeTitleBefore = (
+  desc: Descriptor,
+  e: SourceEvent,
+  before: Date,
+  deletions: Deletions
+): string | undefined => {
+  const isHidden = (msgId: string): boolean =>
+    isGone(messageRefOf(e.source, msgId), deletions) ||
+    isGone(msgId, deletions);
+  try {
+    return desc.messaging?.titleBefore?.(e.chat, before, isHidden);
+  } catch {
+    return undefined;
+  }
+};
+
+const readEventHistoricalTitle = (
+  e: SourceEvent,
+  desc: Descriptor,
+  o: {
+    before: Date;
+    cache: Map<string, string | undefined>;
+    deletions: Deletions;
+    keyOf: (source: string, key: string) => string;
+    titledMap: ReadonlyMap<string, string>;
+  }
+): string | undefined => {
+  const canonical = o.keyOf(e.source, e.chat);
+  const id = `${e.source}\0${canonical}`;
+  if (o.cache.has(id)) {
+    return o.cache.get(id);
+  }
+  const resolved =
+    o.titledMap.get(id) ??
+    readSafeTitleBefore(desc, { ...e, chat: canonical }, o.before, o.deletions);
+  o.cache.set(id, resolved);
+  return resolved;
+};
+
+const readHistoricalPageEvents = (
+  page: readonly SourceEvent[],
+  titled: readonly TitledChat[],
+  liveSources: readonly Descriptor[],
+  before: Date | undefined
+): SourceEvent[] => {
+  if (before === undefined) {
+    return [...page];
+  }
+  const byName = new Map(liveSources.map((s) => [s.name, s]));
+  const keyOf = chatKeyNormalizerOf(liveSources);
+  const titledMap = new Map(
+    titled.map((t) => [`${t.source}\0${keyOf(t.source, t.key)}`, t.title])
+  );
+  const cache = new Map<string, string | undefined>();
+  const deletions = deletionsNow();
+  return page.map((e) => {
+    const desc = byName.get(e.source);
+    if (desc?.messaging?.hasLiveOnlyChatName === true) {
+      return { ...e, chatName: undefined };
+    }
+    if (desc?.messaging?.titleBefore === undefined) {
+      return e;
+    }
+    return {
+      ...e,
+      chatName: readEventHistoricalTitle(e, desc, {
+        before,
+        cache,
+        deletions,
+        keyOf,
+        titledMap,
+      }),
+    };
+  });
+};
+
+const boundsSuffixOf = (bounds?: { from?: string; to?: string }): string =>
+  [
+    bounds?.from !== undefined && bounds.from !== ""
+      ? `\`from\` ${bounds.from}`
+      : "",
+    bounds?.to !== undefined && bounds.to !== "" ? `\`to\` ${bounds.to}` : "",
+  ]
+    .filter((part) => part !== "")
+    .join(" and ");
+
+const nextPageLinesOf = (
+  next: string | undefined,
+  titled: readonly TitledChat[],
+  bounds?: { from?: string; to?: string }
+): string[] => {
+  if (next === undefined) {
+    return [];
+  }
+  if (titled.length === 0) {
+    return [`(earlier not shown: the same call with \`before\` ${next})`];
+  }
+  const byChat = titled.map((t) => `\`chat\` ${t.source}:${t.key}`).join(", ");
+  const range = boundsSuffixOf(bounds);
+  const withRange = range === "" ? "" : ` and ${range}`;
+  if (titled.length === 1) {
+    return [
+      `(earlier not shown: read ${byChat} with \`before\` ${next}${withRange})`,
+    ];
+  }
+  return [
+    `(earlier not shown: the same call with \`before\` ${next} (or read ${byChat} with \`before\` ${next}${withRange}))`,
+  ];
+};
+
 /** Matched-chat header lines for titled `read_chat_history --who` fallbacks, showing each chat's key, last indexed date, and sendability. */
 export const readTitledChatLines = (
   titled: readonly TitledChat[],
-  sendSources: ReturnType<typeof enabledSources> = enabledSources()
+  sendSources: readonly Descriptor[] = enabledSources()
 ): string[] =>
   titled.map((t) => {
     const takes = chatTakesLinesOf(
@@ -333,6 +452,51 @@ export const readTitledChatLines = (
  * units in the index (`readPersonUnits`), all history without `from`; a `--who` no one is known by that titles chats (`readChatsTitled`) reads those chats across all indexed history and lists each matched chat with its sendability. `before` (exclusive) pages back: each answer
  * names the next one.
  */
+const chatPageSpanLinesOf = (o: {
+  end: Date;
+  from?: string;
+  isFullHistory: boolean;
+  start: Date;
+}): string[] => {
+  const fromLabel = o.isFullHistory
+    ? (o.from ?? "From the first")
+    : localDate(o.start.toISOString());
+  const head = `${fromLabel} to ${localDate(o.end.toISOString())} (the latest ${PAGE} messages)`;
+  if (o.from !== undefined || o.isFullHistory) {
+    return [head];
+  }
+  return [
+    head,
+    `(no \`from\`: ${Math.round((o.end.getTime() - o.start.getTime()) / DAY)} days; give \`from\` to read further back)`,
+  ];
+};
+
+const readPageSlice = (
+  res: ReturnType<typeof readWhoChats>,
+  liveSources: readonly Descriptor[],
+  before: string | undefined
+): { next: string | undefined; page: SourceEvent[] } => {
+  const { next, taken } = newestDays(
+    res.events.toReversed(),
+    (e) => e.at,
+    PAGE,
+    before
+  );
+  const historicalBefore =
+    res.isHistoricalBefore && before !== undefined
+      ? new Date(before)
+      : undefined;
+  return {
+    next,
+    page: readHistoricalPageEvents(
+      taken.toReversed(),
+      res.titled,
+      liveSources,
+      historicalBefore
+    ),
+  };
+};
+
 export async function readChatsPage(
   o: {
     before?: string;
@@ -341,50 +505,57 @@ export async function readChatsPage(
     to?: string;
     who?: string;
   },
-  sources: Partial<Tables["CHATS"]> = tables().CHATS
+  sources: Partial<Tables["CHATS"]> = tables().CHATS,
+  liveSources: readonly Descriptor[] = enabledSources()
 ) {
   if (!(o.who || o.chat)) {
     return null;
   }
+  const target = scopedChatTargetOf(o.chat, sources);
+  const query = { ...o, chat: target.chat };
   const people = await readPeople();
   const before = o.before ? new Date(o.before).toISOString() : undefined;
   const known = o.who ? meant(o.who, people).known : undefined;
   const ref = known ? `person:${known}` : `${UNKNOWN}${o.who}`;
-  const {
-    end,
-    events: shown,
-    failed,
-    person,
-    start,
-    titled,
-  } = readWhoChats(o, known, ref, o, before, sources, people);
-  if (person && !known && shown.length === 0) {
-    return asData([`(${nameRefusalOf(o.who as string, people)})`]);
-  }
-  // Newest first by instant, the edge instant kept whole: `before` names where the next page starts.
-  const { next, taken } = newestDays(
-    shown.toReversed(),
-    (e) => e.at,
-    PAGE,
-    before
+  const res = readWhoChats(
+    query,
+    known,
+    ref,
+    query,
+    before,
+    target.sources,
+    people,
+    liveSources
   );
-  const page = taken.toReversed();
+  if (res.person && !known && res.events.length === 0) {
+    return asData([
+      ...unread(res.failed),
+      `(${nameRefusalOf(o.who as string, people)})`,
+    ]);
+  }
+  const { next, page } = readPageSlice(res, liveSources, before);
+  const metaSources =
+    target.source === undefined
+      ? [...liveSources]
+      : liveSources.filter((s) => s.name === target.source);
   return asData([
-    `${person || titled.length > 0 ? (o.from ?? "From the first") : localDate(start.toISOString())} to ${localDate(end.toISOString())} (the latest ${PAGE} messages)`,
-    ...(o.from || person || titled.length > 0
-      ? []
-      : [
-          `(no \`from\`: ${Math.round((end.getTime() - start.getTime()) / DAY)} days; give \`from\` to read further back)`,
-        ]),
-    ...unread(failed),
-    // Drafting starts here: the person's or the chat's communication style (`styleDigest`), what a draft there takes.
-    ...(await readChatsStyleLines(o, known && ref, people, sentDraftsNow)),
-    ...(titled.length > 0
-      ? readTitledChatLines(titled)
-      : chatTakesLinesOf(o.chat)),
-    ...(next
-      ? [`(earlier not shown: the same call with \`before\` ${next})`]
-      : []),
+    ...chatPageSpanLinesOf({
+      end: res.end,
+      from: o.from,
+      isFullHistory: res.person || res.titled.length > 0,
+      start: res.start,
+    }),
+    ...unread(res.failed),
+    ...(await readChatsStyleLines(
+      { chat: target.chat, source: target.source, sources: metaSources },
+      known && ref,
+      people,
+      sentDraftsNow
+    )),
+    ...(res.titled.length > 0
+      ? readTitledChatLines(res.titled, liveSources)
+      : chatTakesLinesOf(target.chat, metaSources)),
+    ...nextPageLinesOf(next, res.titled, { from: o.from, to: o.to }),
     ...chatLinesOf(page, people),
   ]);
 }

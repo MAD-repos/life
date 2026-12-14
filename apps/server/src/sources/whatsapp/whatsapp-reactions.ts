@@ -63,19 +63,37 @@ export function whatsappReactionsOf(
   return [...active.values()];
 }
 
-/** The receipt query: a page starts at its target list, never at the full receipt table. */
-export const whatsappReactionsSqlOf = (wanted: boolean) =>
-  `select s.ZCONTACTJID as chat, m.ZSTANZAID as id, m.ZTEXT as text, m.ZMESSAGEDATE as at, m.ZISFROMME as fromMe, coalesce(g.ZMEMBERJID, m.ZFROMJID) as sender, i.ZRECEIPTINFO as receipt
-         ${
-           wanted
-             ? `from json_each(?1) w
+const REACTIONS_FROM = {
+  chats: `from json_each(?3) c
+         cross join ZWACHATSESSION s on s.ZCONTACTJID = c.value
+         cross join ZWAMESSAGE m on m.ZCHATSESSION = s.Z_PK
+         cross join ZWAMESSAGEINFO i on i.ZMESSAGE = m.Z_PK`,
+  wanted: `from json_each(?1) w
          join ZWAMESSAGE m on m.ZSTANZAID = json_extract(w.value, '$.id')
          join ZWACHATSESSION s on s.Z_PK = m.ZCHATSESSION and s.ZCONTACTJID = json_extract(w.value, '$.chat')
-         join ZWAMESSAGEINFO i on i.ZMESSAGE = m.Z_PK`
-             : `from ZWAMESSAGE m
+         join ZWAMESSAGEINFO i on i.ZMESSAGE = m.Z_PK`,
+  window: `from ZWAMESSAGE m
          join ZWAMESSAGEINFO i on i.ZMESSAGE = m.Z_PK
-         join ZWACHATSESSION s on s.Z_PK = m.ZCHATSESSION`
-         }
+         join ZWACHATSESSION s on s.Z_PK = m.ZCHATSESSION`,
+} as const;
+
+const reactionsFromKeyOf = (
+  isWanted: boolean,
+  hasChats: boolean
+): keyof typeof REACTIONS_FROM => {
+  if (isWanted) {
+    return "wanted";
+  }
+  return hasChats ? "chats" : "window";
+};
+
+/** The receipt query: a page starts at its target list, never at the full receipt table. */
+export const whatsappReactionsSqlOf = (
+  wanted: boolean,
+  hasChats = false
+): string =>
+  `select s.ZCONTACTJID as chat, m.ZSTANZAID as id, m.ZTEXT as text, m.ZMESSAGEDATE as at, m.ZISFROMME as fromMe, coalesce(g.ZMEMBERJID, m.ZFROMJID) as sender, i.ZRECEIPTINFO as receipt
+         ${REACTIONS_FROM[reactionsFromKeyOf(wanted, hasChats)]}
          left join ZWAGROUPMEMBER g on g.Z_PK = m.ZGROUPMEMBER
          where m.ZSTANZAID is not null and s.ZCONTACTJID is not null
            ${wanted ? "" : "and m.ZMESSAGEDATE >= ?1 and (?2 is null or m.ZMESSAGEDATE < ?2)"}`;
@@ -86,20 +104,51 @@ export const WHATSAPP_REACTIONS_SHAPE: StoreShape = {
   ZWAMESSAGE: ["Z_PK", "ZCHATSESSION", "ZMESSAGEDATE"],
 };
 
+type ReactionsParams =
+  | [string]
+  | [number | null, number | null]
+  | [number | null, number | null, string];
+
+const reactionsParamsOf = (
+  scope:
+    | { before?: Date; chats?: readonly string[]; since: Date }
+    | { wanted: readonly { chat: string; id: string }[] }
+): { hasChats: boolean; params: ReactionsParams; wanted: boolean } => {
+  if ("wanted" in scope) {
+    return {
+      hasChats: false,
+      params: [JSON.stringify(scope.wanted)],
+      wanted: true,
+    };
+  }
+  const since = toAppleS(scope.since.getTime());
+  const before =
+    scope.before === undefined ? null : toAppleS(scope.before.getTime());
+  if (scope.chats !== undefined) {
+    return {
+      hasChats: true,
+      params: [since, before, JSON.stringify(scope.chats)],
+      wanted: false,
+    };
+  }
+  return { hasChats: false, params: [since, before], wanted: false };
+};
+
 /** Active reactions for explicit target ids or a target-date window; no unbounded receipt read. Absent stores give none. */
 export function readWhatsappReactions(
   whatsapp: string,
   scope:
-    | { since: Date; before?: Date }
+    | { before?: Date; chats?: readonly string[]; since: Date }
     | { wanted: readonly { chat: string; id: string }[] }
 ) {
-  const wanted = "wanted" in scope ? scope.wanted : undefined;
-  const since = "since" in scope ? toAppleS(scope.since.getTime()) : null;
-  const before =
-    "since" in scope && scope.before ? toAppleS(scope.before.getTime()) : null;
-  const params: [string] | [number | null, number | null] = wanted
-    ? [JSON.stringify(wanted)]
-    : [since, before];
+  if (
+    "chats" in scope &&
+    scope.chats !== undefined &&
+    scope.chats.length === 0
+  ) {
+    return [];
+  }
+  const { hasChats, params, wanted } = reactionsParamsOf(scope);
   return withReadOnlyDb(
     join(whatsapp, "ChatStorage.sqlite"),
     (db) => {
@@ -121,8 +170,8 @@ export function readWhatsappReactions(
             sender: string | null;
             fromMe: number;
           },
-          typeof params
-        >(whatsappReactionsSqlOf(Boolean(wanted)))
+          ReactionsParams
+        >(whatsappReactionsSqlOf(wanted, hasChats))
         .all(...params)
         .filter((m) => m.receipt !== null)
         .map((m) => ({

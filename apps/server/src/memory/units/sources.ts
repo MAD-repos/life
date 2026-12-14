@@ -167,16 +167,49 @@ export const otherMailReadersOf = (
 export const isStoredOnly = (s: Descriptor) =>
   s.kind !== "voice" && !hasReader(s);
 
+/** Canonical chat-key normalizer built once per call from each source's `readChatKeyOf`, resilient to unreadable stores. */
+export const chatKeyNormalizerOf = (
+  liveSources: readonly Descriptor[]
+): ((source: string, key: string) => string) => {
+  const bySource = new Map<string, (key: string) => string>();
+  for (const s of liveSources) {
+    if (s.messaging !== undefined) {
+      try {
+        bySource.set(s.name, s.messaging.readChatKeyOf());
+      } catch {
+        // Store unavailable: leave keys as-is.
+      }
+    }
+  }
+  return (source: string, key: string): string =>
+    bySource.get(source)?.(key) ?? key;
+};
+
+/** One source's window reader, plus an optional chat-scoped reader when `messaging.readEvents` is available. */
+export type SourceReader = ((since: Date, before?: Date) => SourceEvent[]) & {
+  readChat?: (chat: string, since: Date, before?: Date) => SourceEvent[];
+};
+
+const sourceReaderOf = (s: Readable, show: typeof withFiles): SourceReader => {
+  const all: SourceReader = show(deletedReadOf(s.name, s.read));
+  const byChat = s.messaging?.readEvents;
+  if (byChat === undefined) {
+    return all;
+  }
+  return Object.assign(all, {
+    readChat: (chat: string, since: Date, before?: Date): SourceEvent[] =>
+      show(deletedReadOf(s.name, (f, t) => byChat(chat, f, t)))(since, before),
+  });
+};
+
 export function tablesOf(sources: Descriptor[]) {
   const messages = sources.filter(hasReader);
   const readers = (
     keep: (s: (typeof messages)[number]) => boolean,
     show = withFiles
-  ) =>
+  ): Record<string, SourceReader> =>
     Object.fromEntries(
-      messages
-        .filter(keep)
-        .map((s) => [s.name, show(deletedReadOf(s.name, s.read))])
+      messages.filter(keep).map((s) => [s.name, sourceReaderOf(s, show)])
     );
   return {
     /** The chat apps, where people speak for themselves (not mail, nor his notes). */

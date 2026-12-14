@@ -11,6 +11,7 @@ import {
   archivedMessageId,
   EXPORT_ROW,
   LATEST_VERSIONS,
+  latestVersionsOf,
   openArchiveReadOnly,
   readArchived,
 } from "../archive/archived";
@@ -55,9 +56,14 @@ const collectNotice =
 function readBridgedReactions(
   db: Database,
   bridge: Network["name"],
-  since: Date,
-  before?: Date
+  bounds: { before?: Date; chat?: string; since: Date }
 ): SourceEvent[] {
+  const { before, chat, since } = bounds;
+  const chatClause = chat === undefined ? "" : " and r.chat = ?3";
+  const params: [string, string | null] | [string, string | null, string] =
+    chat === undefined
+      ? [since.toISOString(), before?.toISOString() ?? null]
+      : [since.toISOString(), before?.toISOString() ?? null, chat];
   return db
     .query<
       {
@@ -72,7 +78,7 @@ function readBridgedReactions(
         sender: string;
         eventId: string;
       },
-      [string, string | null]
+      [string, string | null] | [string, string | null, string]
     >(
       `select r.eventId, r.chat, r.sender, r.fromMe, r.at, r.key, m.id as onId,
        case when m.deleted then null else m.text end as onText, case when m.fromMe then 'me' else m.sender end as onSender, m.chatName
@@ -80,11 +86,11 @@ function readBridgedReactions(
        left join reactions rem on rem.chat = r.chat and rem.eventId = r.eventId and rem.removed = 1
        left join messages m on m.chat = r.chat and m.eventId = r.onEventId
        left join messages newer on newer.chat = m.chat and newer.eventId = m.eventId and newer.rowid > m.rowid
-     where r.at >= ?1 and (?2 is null or r.at < ?2) and r.removed = 0
+     where r.at >= ?1 and (?2 is null or r.at < ?2) and r.removed = 0${chatClause}
        and rem.rowid is null and newer.rowid is null
      order by r.at, r.eventId`
     )
-    .all(since.toISOString(), before?.toISOString() ?? null)
+    .all(...params)
     .map((r) => ({
       at: r.at,
       chat: r.chat,
@@ -107,12 +113,32 @@ function readBridgedReactions(
     }));
 }
 
+const bridgedVersionsOf = (
+  chat: string | undefined,
+  to: Date | undefined
+): { bindings: string[]; sql: string } => {
+  if (chat === undefined) {
+    return { bindings: [], sql: LATEST_VERSIONS };
+  }
+  if (to === undefined) {
+    return { bindings: [chat], sql: latestVersionsOf("chat = ?2") };
+  }
+  return {
+    bindings: [chat, to.toISOString()],
+    sql: latestVersionsOf("chat = ?2 and at < ?3"),
+  };
+};
+
 /** The network's messages since `since`, from its archive, oldest first (the latest versions `asReadOf` takes), its calls as phone calls. */
 export function readBridged(
   { callOf, name: bridge }: Network,
   since: Date,
   before?: Date,
-  { archive = ARCHIVE, synapse = SYNAPSE } = {}
+  {
+    archive = ARCHIVE,
+    chat,
+    synapse = SYNAPSE,
+  }: { archive?: string; chat?: string; synapse?: string } = {}
 ): SourceEvent[] {
   const notices = new Map<string, CallNotice>();
   const within = isWithin(since, before);
@@ -126,18 +152,21 @@ export function readBridged(
     to: Date | undefined,
     condition: string,
     withFiles: boolean
-  ) =>
-    readArchived<Row & { files: string | null; type: string }>(
+  ) => {
+    const versions = bridgedVersionsOf(chat, to);
+    return readArchived<Row & { files: string | null; type: string }>(
       bridge,
-      `${LATEST_VERSIONS} and ${history} ${condition}`,
+      `${versions.sql} and ${history} ${condition}`,
       from,
       {
         archive: db,
         before: to,
+        bindings: versions.bindings,
         more: collectNotice(bridge, callOf, notices, withFiles),
         sender: (s) => s,
       }
     );
+  };
   try {
     const messages = db.transaction(() => {
       const bounds = `m.at >= '${since.toISOString()}' ${before ? `and m.at < '${before.toISOString()}'` : ""}`;
@@ -167,7 +196,7 @@ export function readBridged(
     })();
     const reactions = withReadOnlyDb(
       archiveDb(bridge, archive),
-      (store) => readBridgedReactions(store, bridge, since, before),
+      (store) => readBridgedReactions(store, bridge, { before, chat, since }),
       [],
       BRIDGED_CHAT_TABLES
     );

@@ -37,6 +37,7 @@ import {
   imessageTextOf,
   isImessageGroup,
   messageIdOf,
+  readImessage,
   readImessageTapbacks,
   tapbackTargetOf,
   textFromAttributedBody,
@@ -303,13 +304,86 @@ const OF_CHAT_ROW = `from chat_message_join j join message m on m.ROWID = j.mess
   left join handle h on h.ROWID = m.handle_id
   where j.chat_id = ?1 and m.item_type = 0 and m.associated_message_type = 0`;
 
-/** One side over every physical row, bounded on the join's indexed date, including a nanosecond tie. */
+const MISSING_JOIN_DATES = [
+  "j.message_date is null",
+  "j.message_date = 0",
+] as const;
+
+const sideWindowOf = (col: string, side: PageSide, hasDate: boolean): string =>
+  hasDate
+    ? `and ${col} ${side.direction === "before" ? "<" : ">"}= ?2 and (${col} ${side.direction === "before" ? "<" : ">"} ?2 or m.guid ${side.direction === "before" ? "<" : ">"}${side.isInclusive ? "=" : ""} ?3)`
+    : "";
+
+const missingJoinDatesIn = (db: Database, row: number): readonly string[] =>
+  MISSING_JOIN_DATES.filter((pred) =>
+    Boolean(
+      db
+        .query<{ ok: number }, [number]>(
+          `select 1 as ok from chat_message_join j where j.chat_id = ?1 and ${pred} limit 1`
+        )
+        .get(row)
+    )
+  );
+
+const readSideRows = (
+  db: Database,
+  rows: number[],
+  side: PageSide,
+  date: number | bigint | undefined
+): Row[] => {
+  const dir = side.direction === "before" ? "desc" : "asc";
+  const bound = date ?? null;
+  const cursorGuid = side.cursor ? guidOf(side.cursor.id) : null;
+  const dated = db.query<Row, (string | number | bigint | null)[]>(
+    `select ${COLUMNS.replace("m.date,", "j.message_date as date,")} ${OF_CHAT_ROW}
+      and j.message_date is not null and j.message_date <> 0 ${sideWindowOf("j.message_date", side, date !== undefined)}
+      order by j.message_date ${dir}, m.guid ${dir} limit ?4`
+  );
+  const readMissing = (row: number, pred: string): Row[] =>
+    db
+      .query<Row, (string | number | bigint | null)[]>(
+        `select ${COLUMNS} ${OF_CHAT_ROW} and ${pred} ${sideWindowOf("m.date", side, date !== undefined)}
+          order by m.date ${dir}, m.guid ${dir} limit ?4`
+      )
+      .all(row, bound, cursorGuid, side.limit);
+  return rows.flatMap((row) => [
+    ...dated.all(row, bound, cursorGuid, side.limit),
+    ...missingJoinDatesIn(db, row).flatMap((pred) => readMissing(row, pred)),
+  ]);
+};
+
+const activeImessageChats = (
+  db: Database,
+  since: Date,
+  before: Date | undefined
+): string[] => {
+  const sinceNs = toAppleNs(since);
+  const beforeNs = before ? toAppleNs(before) : null;
+  const from = `select c.chat_identifier as chat from chat_message_join j join chat c on c.ROWID = j.chat_id
+    join message m on m.ROWID = j.message_id`;
+  const kind = "and m.item_type = 0 and m.associated_message_type = 0";
+  const branches = [
+    `${from} where j.message_date is not null and j.message_date <> 0 and j.message_date >= ?1 and (?2 is null or j.message_date < ?2) ${kind} group by c.chat_identifier`,
+    ...MISSING_JOIN_DATES.map(
+      (pred) =>
+        `${from} where ${pred} and m.date >= ?1 and (?2 is null or m.date < ?2) ${kind} group by c.chat_identifier`
+    ),
+  ];
+  return branches.flatMap((sql) =>
+    db
+      .query<{ chat: string }, [bigint, bigint | null]>(sql)
+      .all(sinceNs, beforeNs)
+      .map((r) => r.chat)
+  );
+};
+
+/** One side over every physical row, bounded on the join's indexed date, including a nanosecond tie and null/zero join dates. */
 function readSide(db: Database, chat: string, side: PageSide) {
   const isBefore = side.direction === "before";
   const stored = side.cursor
     ? db
         .query<{ date: number | bigint }, [string, string]>(
-          `select j.message_date as date from message m join chat_message_join j on j.message_id = m.ROWID
+          `select coalesce(nullif(j.message_date, 0), m.date) as date from message m join chat_message_join j on j.message_id = m.ROWID
       join chat c on c.ROWID = j.chat_id where m.guid = ? and c.chat_identifier = ? limit 1`
         )
         .get(guidOf(side.cursor.id), chat)?.date
@@ -317,16 +391,7 @@ function readSide(db: Database, chat: string, side: PageSide) {
   const date = side.cursor
     ? (stored ?? toAppleNs(new Date(side.cursor.at)))
     : undefined;
-  const op = isBefore ? "<" : ">";
-  const window =
-    date === undefined
-      ? ""
-      : `and j.message_date ${op}= ?2 and (j.message_date ${op} ?2 or m.guid ${op}${side.isInclusive ? "=" : ""} ?3)`;
-  const query = db.query<Row, (string | number | bigint | null)[]>(
-    `select ${COLUMNS.replace("m.date,", "j.message_date as date,")} ${OF_CHAT_ROW} ${window}
-      order by j.message_date ${isBefore ? "desc" : "asc"}, m.guid ${isBefore ? "desc" : "asc"} limit ?4`
-  );
-  const compare = (a: Row, b: Row) => {
+  const compare = (a: Row, b: Row): number => {
     const order =
       Number(a.date > b.date) - Number(a.date < b.date) ||
       Number(a.guid > b.guid) - Number(a.guid < b.guid);
@@ -334,15 +399,7 @@ function readSide(db: Database, chat: string, side: PageSide) {
   };
   const rows = [
     ...new Map(
-      chatRowsIn(db, chat)
-        .flatMap((row) =>
-          query.all(
-            row,
-            date ?? null,
-            side.cursor ? guidOf(side.cursor.id) : null,
-            side.limit
-          )
-        )
+      readSideRows(db, chatRowsIn(db, chat), side, date)
         .sort(compare)
         .map((r) => [r.guid, r])
     ).values(),
@@ -361,15 +418,28 @@ function newestIn(
   condition: string,
   bound?: number | bigint
 ) {
-  const query = db.query<
-    { date: number | bigint; guid: string },
-    [number, number | bigint | null]
-  >(
-    `select m.guid, j.message_date as date ${OF_CHAT_ROW} and ${condition}
-      and j.message_date <= ?2 order by j.message_date desc, m.guid desc limit 1`
-  );
+  const queries = [
+    db.query<
+      { date: number | bigint; guid: string },
+      [number, number | bigint | null]
+    >(
+      `select m.guid, j.message_date as date ${OF_CHAT_ROW} and ${condition}
+        and j.message_date is not null and j.message_date <> 0 and j.message_date <= ?2
+        order by j.message_date desc, m.guid desc limit 1`
+    ),
+    ...MISSING_JOIN_DATES.map((pred) =>
+      db.query<
+        { date: number | bigint; guid: string },
+        [number, number | bigint | null]
+      >(
+        `select m.guid, m.date as date ${OF_CHAT_ROW} and ${condition}
+          and ${pred} and m.date <= ?2 order by m.date desc, m.guid desc limit 1`
+      )
+    ),
+  ];
+  const cap = bound ?? 9_223_372_036_854_775_807n;
   return chatRowsIn(db, chat)
-    .flatMap((row) => query.get(row, bound ?? 9_223_372_036_854_775_807n) ?? [])
+    .flatMap((row) => queries.flatMap((query) => query.get(row, cap) ?? []))
     .sort(
       (a, b) =>
         Number(a.date < b.date) - Number(a.date > b.date) ||
@@ -415,18 +485,7 @@ function readChatList(
     path,
     (db) => {
       const chats = new Set([
-        ...(only
-          ? []
-          : db
-              .query<{ chat: string }, [bigint, bigint | null]>(
-                `select c.chat_identifier as chat from chat_message_join j join chat c on c.ROWID = j.chat_id
-              join message m on m.ROWID = j.message_id
-              where j.message_date >= ?1 and (?2 is null or j.message_date < ?2)
-                and m.item_type = 0 and m.associated_message_type = 0
-              group by c.chat_identifier`
-              )
-              .all(toAppleNs(since), before ? toAppleNs(before) : null)
-              .map((r) => r.chat)),
+        ...(only ? [] : activeImessageChats(db, since, before)),
         ...named,
       ]);
       const summaryOf = (chat: string): ChatSummary[] => {
@@ -630,8 +689,13 @@ function readMessageRow(db: Database, id: string) {
 
 /** iMessage's messaging reads, live from the Messages database at `path`, read-only. */
 export function imessageMessaging({
+  names,
   path = DB,
   now = () => clock().getTime(),
+}: {
+  names?: Map<string, string>;
+  now?: () => number;
+  path?: string;
 } = {}): MessagingReads {
   return {
     changed: (from) => readChanged(path, from),
@@ -701,6 +765,19 @@ export function imessageMessaging({
       ),
     page: (chat, at, limit) => readPage(path, chat, at, limit),
     readChatKeyOf: () => (key) => key,
+    readEvents: (chat, since, before) =>
+      withImessageDb(
+        path,
+        () =>
+          readImessage(since, before, {
+            chat,
+            ...(names === undefined && path === DB
+              ? {}
+              : { names: names ?? new Map() }),
+            path,
+          }),
+        []
+      ),
     readThrough: (chats) => readThroughOf(path, chats),
     versions: (_chat, id) =>
       withImessageDb(

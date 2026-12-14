@@ -18,6 +18,7 @@ import {
   ARCHIVE,
   archiveDb,
   archivedMessageId,
+  archivedTitleReader,
   DELETED_OF_SHOWN,
   SHOWN_VERSIONS,
   shownChatNameOf,
@@ -51,7 +52,7 @@ import { fileMimeOf, idPartsOf } from "../shared/normalize";
 import { CALL_CONTEXT, withCalls } from "./bridged-calls";
 import { bridgeContextOf } from "./bridged-copy";
 import { readBridgedThrough, readRoomMembers } from "./bridged-read-through";
-import { asReadOf } from "./bridged-reads";
+import { asReadOf, readBridged } from "./bridged-reads";
 
 // A bridged network's chats as Messaging reads them (glossary "messaging reads"), from its archive: pages over the
 // `(chat, at)` index of `messages` (never `LATEST_VERSIONS`), each message's latest version as `read` takes it
@@ -758,12 +759,23 @@ export function bridgedMessaging(
         []
       ),
     readChatKeyOf: () => (key) => key,
+    readEvents: (chat, since, before) =>
+      withArchive(
+        ctx,
+        () => readBridged(network, since, before, { archive, chat, synapse }),
+        []
+      ),
     readThrough: (chats) =>
       withArchive(
         ctx,
         (db) => readBridgedThrough(ctx.source, db, synapse, chats),
         new Map()
       ),
+    titleBefore: archivedTitleReader({
+      archive,
+      extraSqlOf: (): string => asReadOf(readHomeserverRooms(synapse)),
+      source: ctx.source,
+    }),
     versions: (chat, id) => readVersions(ctx, chat, id),
   };
 }

@@ -233,6 +233,8 @@ export interface MessagingReads {
   end: () => ChangeCursor;
   /** The file a chat file token names, read now; none when the message or that part is gone. */
   fileOf: (chat: string, id: string, part: FilePart) => ChatFile | undefined;
+  /** True when historical `read()` rows carry the chat's live current title instead of a per-message archived title (e.g. iMessage `chat.display_name`). */
+  hasLiveOnlyChatName?: boolean;
   /**
    * For a store that changes rows in place (iMessage, native WhatsApp): one fingerprint per chat with messages in the
    * last 7 days, read live, over receipts, unread counts, edits and unsends. None where every change is a new row.
@@ -256,10 +258,22 @@ export interface MessagingReads {
    * to its phone JID; else itself). Read it once per call and apply it to every key.
    */
   readChatKeyOf: () => (key: string) => string;
+  /** One chat's source events in `[since, before)`, oldest first, read chat-scoped without materializing other chats. */
+  readEvents?: (chat: string, since: Date, before?: Date) => SourceEvent[];
   /** Read through, live from the network's own store, of each chat given (canonical keys). */
   readThrough: (chats: string[]) => Map<string, ReadThrough>;
   /** Single implementer (iMessage): reads Messages.app typing indicator for open watch leases (`host/messaging/chat-sync.ts`). */
   readTyping?: (chat: string) => Promise<boolean | undefined>;
+  /**
+   * The chat's newest title proven to exist before `before` (from archived rows with both `at < before` and
+   * `seenAt < before`, excluding rows where `isHiddenId(readId)` is true). None when the source cannot prove
+   * historical titles or no qualifying row exists.
+   */
+  titleBefore?: (
+    chat: string,
+    before: Date,
+    isHiddenId: (id: string) => boolean
+  ) => string | undefined;
   /** Every text version of one message, oldest first, each with its edit's instant; empty when it was never edited. */
   versions: (chat: string, id: string) => { at: string; text: string }[];
 }

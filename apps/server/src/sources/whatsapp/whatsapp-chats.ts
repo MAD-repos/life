@@ -17,6 +17,7 @@ import {
   ARCHIVE,
   archiveDb,
   archivedMessageId,
+  archivedTitleReader,
   shownChatNameOf,
 } from "../archive/archived";
 import { BRIDGES, withBridgeDb } from "../matrix/matrix-homeserver";
@@ -41,7 +42,12 @@ import {
   idPartsOf,
   toAppleS,
 } from "../shared/normalize";
-import { isWhatsappGroup, phoneCallOf, SENT_AS } from "./whatsapp";
+import {
+  isWhatsappGroup,
+  phoneCallOf,
+  readWhatsapp,
+  SENT_AS,
+} from "./whatsapp";
 import { WHATSAPP_PORTAL_ROOM_SHAPE } from "./whatsapp-bridge";
 import {
   phoneOf,
@@ -736,7 +742,31 @@ export function whatsappMessaging({
       const lids = readWhatsappLidPhones(ctx.bridges, ctx.whatsapp);
       return (key) => whatsappChatKeyOf(key, lids);
     },
+    readEvents: (chat, since, before) =>
+      withArchive(ctx, () => {
+        const canonical = whatsappChatKeyOf(
+          chat,
+          readWhatsappLidPhones(ctx.bridges, ctx.whatsapp)
+        );
+        return readWhatsapp(since, before, {
+          archive: ctx.archive,
+          bridges: ctx.bridges,
+          chats: whatsappChatKeysOf(canonical, ctx.bridges, ctx.whatsapp),
+          whatsapp: ctx.whatsapp,
+        });
+      }, []),
     readThrough: (chats) => readThroughOf(ctx, chats, now()),
+    titleBefore: archivedTitleReader({
+      archive: ctx.archive,
+      chatsOf: (chat: string): readonly string[] => {
+        const canonical = whatsappChatKeyOf(
+          chat,
+          readWhatsappLidPhones(ctx.bridges, ctx.whatsapp)
+        );
+        return whatsappChatKeysOf(canonical, ctx.bridges, ctx.whatsapp);
+      },
+      source: "whatsapp",
+    }),
     versions: (_chat, id) => readVersions(ctx, id),
   };
 }

@@ -2,6 +2,7 @@ import { clock } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
 import type { SourceEvent } from "../../records/source";
+import type { Descriptor } from "../../sources/shared/contract";
 import type { StoredDraft } from "../asks/draft";
 import { bubblesOf } from "../asks/draft";
 import { chatRefOf } from "../refs/refs";
@@ -148,41 +149,69 @@ export async function readChatStyles(
   const known = readOnce(people);
   const lines = await Promise.all(
     chatRefs.map(async (one) => {
-      const chatRef = readCanonicalChatRef(one);
-      const style = await styleOrWant(
-        await styleTargetOfChat(chatRef, known, undefined, now),
-        chatRef,
-        now,
-        readSent
-      );
-      return communicationStyleLinesOf(
-        `The communication style of ${chatRef}`,
-        style
-      );
+      try {
+        const chatRef = readCanonicalChatRef(one);
+        const style = await styleOrWant(
+          await styleTargetOfChat(chatRef, known, undefined, now),
+          chatRef,
+          now,
+          readSent
+        );
+        return communicationStyleLinesOf(
+          `The communication style of ${chatRef}`,
+          style
+        );
+      } catch {
+        // A messaging store that cannot be read now: skip this chat's style rather than aborting chat history.
+        return [];
+      }
     })
   );
   return lines.flat();
 }
 
-/** The chat refs a chat key names: one per source on that holds it, by its canonical key. */
-const chatRefsOfKey = (chat: string, now: Date) =>
-  enabledSources().flatMap((s) => {
-    const key = s.messaging?.readChatKeyOf()(chat);
-    return key && s.messaging?.chatList(now, undefined, { chats: [key] }).length
-      ? [chatRefOf(s.name, key)]
-      : [];
+/** The chat refs a chat key names: one per source on that holds it (narrowed to `source` when given), by its canonical key. */
+const chatRefsOfKey = (
+  chat: string,
+  now: Date,
+  o?: { source?: string; sources?: readonly Descriptor[] }
+): string[] => {
+  const list = (o?.sources ?? enabledSources()).filter(
+    (s) => o?.source === undefined || s.name === o.source
+  );
+  return list.flatMap((s) => {
+    try {
+      const key = s.messaging?.readChatKeyOf()(chat);
+      return key !== undefined &&
+        key !== "" &&
+        (s.messaging?.chatList(now, undefined, { chats: [key] }).length ?? 0) >
+          0
+        ? [chatRefOf(s.name, key)]
+        : [];
+    } catch {
+      // A messaging store that cannot be read now: isolate per source so readable chat history is preserved.
+      return [];
+    }
   });
+};
 
 /** `read_chat_history`' style lines: with one `who`, that person's style; else the chat's (`readChatStyles`). */
 export const readChatsStyleLines = async (
-  { chat }: { chat?: string },
+  {
+    chat,
+    source,
+    sources,
+  }: { chat?: string; source?: string; sources?: readonly Descriptor[] },
   person: string | undefined,
   { nameOf }: { nameOf: (ref: string) => string },
   readSent: ReadSentDrafts
 ) =>
   person
     ? communicationStylesOf([person], nameOf)
-    : await readChatStyles(chat ? chatRefsOfKey(chat, clock()) : [], readSent);
+    : await readChatStyles(
+        chat ? chatRefsOfKey(chat, clock(), { source, sources }) : [],
+        readSent
+      );
 
 const ADDRESS = /^[^\s@<>]+@[^\s@<>]+$/;
 

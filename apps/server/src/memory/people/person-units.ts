@@ -3,13 +3,13 @@ import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/shared/contract";
 import { OWNER } from "../identity/read-truth";
-import { holdsName } from "../identity/unit-names";
 import { readIndex } from "../store/read-index";
 import { readUnitDays } from "../units/read-units";
 import { isDirect, kindOf, SOURCES, sourceOf } from "../units/sources";
 import type { Resolve } from "../units/units";
-import { lifeChat, oneToOnePersonOf, UNKNOWN } from "../units/units";
+import { oneToOnePersonOf, UNKNOWN } from "../units/units";
 import type { People } from "./read-people";
+import type { TitledChat } from "./titled-chats";
 
 // A person's units, as the index files them: the one way a reader finds what someone said, wrote or was heard in (the
 // network identity, a person's `latest`, `read_chat_history` with `who`). One query of the index, never a scan of a source.
@@ -192,21 +192,6 @@ export const groupChatUnitsFor = (
     .toSorted((a, b) => b.date.localeCompare(a.date))
     .slice(0, TRIED);
 
-/** How many chats `readChatsTitled` names at most. */
-const TITLED = 5;
-
-/** Said when the index predates `units.chat`: it is rebuilt within the minute (`readStaleness`). */
-const REBUILDING =
-  "Life is rebuilding its index of chat titles: read again in a minute.";
-
-/** A chat matched by title in the unit index (`readChatsTitled`). */
-export interface TitledChat {
-  key: string;
-  lastDate: string;
-  source: SourceName;
-  title: string;
-}
-
 /** A unit listed by chat key in the index (`readChatUnits`). */
 export interface IndexedChatUnit {
   date: string;
@@ -215,42 +200,25 @@ export interface IndexedChatUnit {
   source: SourceName;
 }
 
-/**
- * The newest `count` units of `chats` (each a `{ key, source }` pair), before the day `before` (exclusive), newest
- * first, and the rest of the oldest day's: a day is never cut, so the next page starts `before` that day. One query of
- * the index.
- */
+const CHAT_UNITS_SQL = `with wanted as (
+  select distinct json_extract(value, '$.source') as source, json_extract(value, '$.key') as chat from json_each(?1)
+), mine as (
+  select u.id, u.date, u.source, u.chat as key from units u join wanted w on u.source = w.source and u.chat = w.chat where (?2 = '' or u.date < ?2)
+), edge as (select date from mine order by date desc limit 1 offset ?3 - 1)
+select m.id, m.date, m.source, m.key from mine m where m.date >= coalesce((select date from edge), '') order by m.date desc, m.id`;
+
+/** `chats`'s newest `count` chat units before `before` (exclusive), newest first, whole oldest day kept. */
 export const readChatUnits = (
   chats: readonly Pick<TitledChat, "key" | "source">[],
   o: { before?: string; count: number }
-): IndexedChatUnit[] => {
-  if (chats.length === 0 || o.count <= 0) {
-    return [];
-  }
-  return (
-    readIndex((db) =>
-      db
-        .query<IndexedChatUnit, [string, string, number]>(
-          `with wanted as (
-             select distinct json_extract(value, '$.source') as source,
-                             json_extract(value, '$.key') as chat
-               from json_each(?1)
-           ),
-           mine as (
-             select u.id, u.date, u.source, u.chat as key from units u
-              join wanted w on u.source = w.source and u.chat = w.chat
-              where (?2 = '' or u.date < ?2)
-           ),
-           edge as (select date from mine order by date desc limit 1 offset ?3 - 1)
-           select m.id, m.date, m.source, m.key
-             from mine m
-            where m.date >= coalesce((select date from edge), '')
-            order by m.date desc, m.id`
-        )
-        .all(JSON.stringify(chats), o.before ?? "", o.count)
-    ) ?? []
-  );
-};
+): IndexedChatUnit[] =>
+  chats.length === 0 || o.count <= 0
+    ? []
+    : (readIndex((db) =>
+        db
+          .query<IndexedChatUnit, [string, string, number]>(CHAT_UNITS_SQL)
+          .all(JSON.stringify(chats), o.before ?? "", o.count)
+      ) ?? []);
 
 /** `readChatUnits`' units read from their day files (by the days the index gave). */
 export const readChatUnitFiles = (
@@ -264,55 +232,3 @@ export const readChatUnitFiles = (
   );
   return { listed, units };
 };
-
-/**
- * The newest `TITLED` chats of `sources` (those readable now), less Life's own and, when given, all but `chat`, whose
- * newest title holds `title` as a whole word run (`holdsName`), each with its source, key, newest title and last indexed
- * date: the fallback of `read_chat_history` with a `who` no unit of anyone holds. One query of the index, a chat once
- * however many days or names it has, two rooms of one title two chats; all those filters come before the cap. An index
- * from before `units.chat` throws `REBUILDING`.
- */
-export function readChatsTitled(
-  title: string,
-  sources: readonly string[],
-  chat?: string
-): TitledChat[] {
-  try {
-    return (
-      readIndex((db) =>
-        db
-          .query<
-            {
-              chat: string;
-              lastDate: string;
-              source: SourceName;
-              title: string;
-            },
-            [string]
-          >(
-            "select source, chat, coalesce(title, '') as title, max(date) as lastDate from units where chat is not null and source in (select value from json_each(?)) group by source, chat order by max(date) desc"
-          )
-          .all(JSON.stringify(sources))
-          .filter(
-            (u) =>
-              u.chat !== lifeChat() &&
-              (chat === undefined || u.chat === chat) &&
-              holdsName(u.title, [title])
-          )
-          .slice(0, TITLED)
-          .map((u) => ({
-            key: u.chat,
-            lastDate: u.lastDate,
-            source: u.source,
-            title: u.title,
-          }))
-      ) ?? []
-    );
-  } catch (e) {
-    // Only an index from before `units.chat` is rebuilding; any other failure is itself.
-    if (String(e).includes("no such column: chat")) {
-      throw new Error(REBUILDING, { cause: e });
-    }
-    throw e;
-  }
-}

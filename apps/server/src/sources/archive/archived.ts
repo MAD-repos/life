@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { digest } from "../../core/hash";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { MACHINE_DIR } from "../../core/platform";
-import { openReadOnly } from "../../core/sqlite";
+import { openReadOnly, withReadOnlyDb } from "../../core/sqlite";
 import type { SourceEvent, SourceFile } from "../../records/source";
 import type { Holding, MessageAt, Newest, NewRow } from "../shared/contract";
 import { NETWORKS } from "../shared/networks";
@@ -160,6 +160,120 @@ export const shownChatNameOf = (name: string | null | undefined) => {
   const clean = chatNameOf(name)?.replace(NAME_NOISE, "").trim();
   return clean ? shownPhoneOf(clean) : null;
 };
+
+interface ProvenTitleHit {
+  at: string;
+  name: string;
+  rowid: number;
+}
+
+const isNewerTitleHit = (
+  a: ProvenTitleHit,
+  b: ProvenTitleHit | undefined
+): boolean =>
+  b === undefined || a.at > b.at || (a.at === b.at && a.rowid > b.rowid);
+
+/**
+ * Lazy newest-first lookup for one chat key via `(chat, at)` without a temp B-tree: stops at the first non-hidden
+ * row with a displayable `chatName` (`at < before` and `seenAt < before`).
+ */
+const readKeyTitleBefore = (
+  db: Database,
+  chat: string,
+  o: {
+    beforeIso: string;
+    extra: string;
+    isHiddenId: (id: string) => boolean;
+    source: SourceEvent["source"];
+  }
+): ProvenTitleHit | undefined => {
+  const query = db.query<
+    { at: string; id: number | string; name: string; rowid: number },
+    [string, string]
+  >(
+    `select m.rowid, m.at, m.id, m.chatName as name from messages m
+      where m.chat = ?1
+        and m.at < ?2 and m.seenAt < ?2
+        and m.chatName is not null and m.chatName != ''${o.extra}
+      order by m.at desc, m.rowid desc`
+  );
+  try {
+    for (const r of query.iterate(chat, o.beforeIso)) {
+      const shown = shownChatNameOf(r.name);
+      if (
+        shown !== null &&
+        !o.isHiddenId(archivedMessageId(o.source, chat, r.id))
+      ) {
+        return { at: r.at, name: shown, rowid: r.rowid };
+      }
+    }
+    return undefined;
+  } finally {
+    query.finalize();
+  }
+};
+
+/**
+ * The newest archived `chatName` in `messages` proven before `before` (`at < before` and `seenAt < before`)
+ * across `chats` (queried lazily per key via the `(chat, at)` index), skipping rows matching `isHiddenId`.
+ */
+const readArchivedTitleBefore = (
+  db: Database,
+  o: {
+    before: Date;
+    chats: readonly string[];
+    extraSql?: string;
+    isHiddenId: (id: string) => boolean;
+    source: SourceEvent["source"];
+  }
+): string | undefined => {
+  const extra =
+    o.extraSql !== undefined && o.extraSql !== "" ? ` and ${o.extraSql}` : "";
+  const beforeIso = o.before.toISOString();
+  let best: ProvenTitleHit | undefined;
+  for (const chat of o.chats) {
+    const hit = readKeyTitleBefore(db, chat, {
+      beforeIso,
+      extra,
+      isHiddenId: o.isHiddenId,
+      source: o.source,
+    });
+    if (hit !== undefined && isNewerTitleHit(hit, best)) {
+      best = hit;
+    }
+  }
+  return best?.name;
+};
+
+/** Factory for `MessagingReads.titleBefore` over an archive store (`bridged-chats.ts`, `whatsapp-chats.ts`). */
+export const archivedTitleReader =
+  (o: {
+    archive: string;
+    chatsOf?: (chat: string) => readonly string[];
+    extraSqlOf?: () => string;
+    source: SourceEvent["source"];
+  }): ((
+    chat: string,
+    before: Date,
+    isHiddenId: (id: string) => boolean
+  ) => string | undefined) =>
+  (
+    chat: string,
+    before: Date,
+    isHiddenId: (id: string) => boolean
+  ): string | undefined =>
+    withReadOnlyDb(
+      archiveDb(o.source, o.archive),
+      (db) =>
+        readArchivedTitleBefore(db, {
+          before,
+          chats: o.chatsOf === undefined ? [chat] : o.chatsOf(chat),
+          extraSql: o.extraSqlOf?.(),
+          isHiddenId,
+          source: o.source,
+        }),
+      undefined
+    );
 
 export interface Row {
   at: string;
@@ -355,9 +469,12 @@ export const SHOWN_VERSIONS = `from messages m left join files f on f.rowid = (s
 export const DELETED_OF_SHOWN =
   "from deleted d where d.chat = m.chat and d.eventId = m.eventId";
 
-/** `SHOWN_VERSIONS` as `read` takes them, from `?1` on: materialized `touched` (seeks `messages_by_at` once the final migration adds it) + window ranking. */
-export const LATEST_VERSIONS = `with touched as materialized (
-    select distinct +chat as chat, +eventId as eventId from messages where at >= ?1
+/** `SHOWN_VERSIONS` as `read` takes them, from `?1` on; optional `chatFilter` bounds `touched` via `(chat, at)`. */
+export const latestVersionsOf = (chatFilter?: string): string => {
+  const scope =
+    chatFilter === undefined ? "at >= ?1" : `${chatFilter} and at >= ?1`;
+  return `with touched as materialized (
+    select distinct +chat as chat, +eventId as eventId from messages where ${scope}
   ),
   latest_files as (
     select f.chat, f.eventId, f.files,
@@ -384,3 +501,7 @@ export const LATEST_VERSIONS = `with touched as materialized (
   left join latest_files lf on lf.chat = m.chat and lf.eventId = m.eventId and lf.n = 1
   left join has_deleted hd on hd.chat = m.chat and hd.eventId = m.eventId
   where m.n = 1 and m.at >= ?1`;
+};
+
+/** `SHOWN_VERSIONS` as `read` takes them, from `?1` on: materialized `touched` (seeks `messages_by_at` once the final migration adds it) + window ranking. */
+export const LATEST_VERSIONS = latestVersionsOf();
