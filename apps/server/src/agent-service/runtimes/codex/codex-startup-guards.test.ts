@@ -156,7 +156,7 @@ describe("agent-service Codex compatibility: hooks trust and send guard", (): vo
         const fakeHooks = join(dir, "codex-with-hooks.sh");
         await writeFakeHooksScript(
           fakeHooks,
-          `{"id":2,"result":{"data":[{"hooks":[{"key":"${CODEX_GUARD_KEY}","currentHash":"abc123hash"}]}]}}`
+          `{"id":2,"result":{"data":[{"hooks":[{"key":${JSON.stringify(CODEX_GUARD_KEY)},"currentHash":"abc123hash"}]}]}}`
         );
         const spec = await codexServerSpecOf(true, {
           readProgram: (): string => fakeHooks,
@@ -165,7 +165,7 @@ describe("agent-service Codex compatibility: hooks trust and send guard", (): vo
         expect(spec.command.length).toBeGreaterThanOrEqual(MIN_SPEC_ARGS);
         expect([bin, sub, flag]).toStrictEqual([fakeHooks, "app-server", "-c"]);
         expect(configArg).toContain("PreToolUse");
-        expect(configArg).toContain(CODEX_GUARD_KEY);
+        expect(configArg).toContain(JSON.stringify(CODEX_GUARD_KEY));
         expect(configArg).toContain('trusted_hash="abc123hash"');
       }
     );

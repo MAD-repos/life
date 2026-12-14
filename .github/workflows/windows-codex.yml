@@ -113,6 +113,7 @@ jobs:
             import { codexLoginEnvOf } from "./apps/server/src/models/runtime-auth";
             import { resolveTrustedCodexBinary } from "./apps/server/src/models/providers/codex-trust";
             import { readCodexReadiness } from "./apps/server/src/models/providers/codex";
+            import { codexHooksArgOf } from "./apps/server/src/agent-service/runtimes/codex/codex-app-runtime";
             import { CODEX_GUARD_KEY, readCodexHooksTrust } from "./apps/server/src/agent-service/runtimes/codex/codex-sessions";
             const root = await realpath(process.env.RUNNER_TEMP);
             const stagingRoot = join(root, "separate-stage");
@@ -135,5 +136,10 @@ jobs:
             }
             const hooks = await readCodexHooksTrust(stagedPath, codexLoginEnvOf(false, cliEnv(), home));
             if (!hooks[CODEX_GUARD_KEY]?.trusted_hash) throw new Error("Missing send guard");
-            console.log("Verified hook discovery on separate Codex");
+            const expected = "C:\\<session-flags>\\config.toml:pre_tool_use:0:0";
+            const state = Bun.TOML.parse(codexHooksArgOf(hooks)).hooks.state;
+            if (CODEX_GUARD_KEY !== expected || state[expected]?.trusted_hash !== hooks[expected].trusted_hash) {
+              throw new Error("codex-guard-root: Windows startup lost the guard key");
+            }
+            console.log("Verified hook discovery and startup configuration on separate Codex");
           '

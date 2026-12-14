@@ -48,7 +48,7 @@ test("readCodexHooksTrust asks codex app-server hooks/list and returns trusted_h
   });
   writeFileSync(
     fakeCodex,
-    `#!/bin/sh\nwhile read -r l; do case "$l" in *'"id":2'*) echo '${answer}';; esac; done\n`
+    `#!/bin/sh\nwhile read -r l; do case "$l" in *'"id":2'*) printf '%s\\n' '${answer}';; esac; done\n`
   );
   chmodSync(fakeCodex, 0o755);
   expect(await readCodexHooksTrust(fakeCodex)).toEqual({
@@ -66,7 +66,7 @@ test("readCodexHooksTrust asks codex app-server hooks/list and returns trusted_h
   });
 });
 
-test("readCodexHooksTrust trusts every hook of the session's flags, none other, and refuses without the guard's", async () => {
+test("codex-guard-root: readCodexHooksTrust trusts every hook of the session's flags, none other, and refuses without the guard's", async () => {
   const fake = (
     name: string,
     hooks: { currentHash: string; key: string }[]
@@ -75,12 +75,16 @@ test("readCodexHooksTrust trusts every hook of the session's flags, none other, 
     const answer = JSON.stringify({ id: 2, result: { data: [{ hooks }] } });
     writeFileSync(
       path,
-      `#!/bin/sh\nwhile read -r l; do case "$l" in *'"id":2'*) echo '${answer}';; esac; done\n`
+      `#!/bin/sh\nwhile read -r l; do case "$l" in *'"id":2'*) printf '%s\\n' '${answer}';; esac; done\n`
     );
     chmodSync(path, 0o755);
     return path;
   };
   const notice = CODEX_GUARD_KEY.replace("pre_tool_use", "post_tool_use");
+  const foreign = {
+    currentHash: "sha256:foreign",
+    key: "D:\\<session-flags>\\config.toml:pre_tool_use:0:0",
+  };
   const his = {
     currentHash: "sha256:his",
     key: "/made/up/hooks.json:post_tool_use:0:0",
@@ -91,6 +95,7 @@ test("readCodexHooksTrust trusts every hook of the session's flags, none other, 
         { currentHash: "sha256:g", key: CODEX_GUARD_KEY },
         { currentHash: "sha256:n", key: notice },
         his,
+        foreign,
       ])
     )
   ).toEqual({
@@ -102,6 +107,7 @@ test("readCodexHooksTrust trusts every hook of the session's flags, none other, 
       fake("fake-codex-no-guard", [
         { currentHash: "sha256:n", key: notice },
         his,
+        foreign,
       ])
     )
   ).rejects.toThrow("no agent starts unguarded");
