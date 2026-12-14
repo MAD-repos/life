@@ -6,7 +6,7 @@
 // reads hold under the same keys.
 
 import { runtimeOf } from "../../agent-service-reads/agent-service-read";
-import { cached } from "../../core/cached";
+import { cached, cachedNonBlocking } from "../../core/cached";
 import { clock, daysBefore, MIN } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import {
@@ -391,21 +391,15 @@ function isGoogleSet(on: ReadonlySet<string>) {
   );
 }
 
-/** A source's holding, read once an hour: its "holds" line and "How far back" both use it. */
-const holdingOf = (d: Descriptor) =>
-  cached(
-    `holding:${d.name}`,
-    60 * MIN,
-    () => {
-      try {
-        return d.holding?.() ?? null;
-      } catch {
-        return null;
-      }
-    },
-    undefined,
-    10_000
-  );
+/** A source's holding, read once an hour off the request path: cold calls warm in the background and return null until ready. */
+const holdingOf = (d: Descriptor): Holding | null =>
+  cachedNonBlocking<Holding | undefined>({
+    fallback: undefined,
+    key: `holding:${d.name}`,
+    ms: 60 * MIN,
+    read: () => d.holding?.() ?? undefined,
+    retryNullAfter: 10_000,
+  }) ?? null;
 
 const COUNT = new Intl.NumberFormat("en-US");
 
@@ -433,22 +427,41 @@ const PAUSED_LINE =
  * The backfill's line for a source: its paused import's first; else, while the backfill runs, the year it reads and the
  * hours left (the estimate's before a week is done); nothing when it is done. Pure: the state, the holding and the day.
  */
+const readyBackfillSourcesOf = (o: {
+  holding?: Holding | null;
+  name: string;
+  sources?: readonly HoldingSource[];
+  today: string;
+}): HoldingSource[] => {
+  if (o.sources) {
+    return o.sources.filter(
+      (s) =>
+        typeof s.holding?.earliest === "string" &&
+        s.holding.earliest !== "" &&
+        s.holding.earliest < o.today
+    );
+  }
+  return o.holding?.earliest && o.holding.earliest < o.today
+    ? [{ holding: o.holding, name: o.name }]
+    : [];
+};
+
 export function backfillLineOf(o: {
   engine: Engine;
   from: string | undefined;
-  holding: Holding | null;
+  holding?: Holding | null;
   name: string;
   on: boolean;
   paused: boolean;
+  sources?: readonly HoldingSource[];
   state: BackfillState | undefined;
   today: string;
 }) {
   if (o.paused) {
     return PAUSED_LINE;
   }
-  if (
-    !(o.on && o.from && o.holding?.earliest && o.holding.earliest < o.today)
-  ) {
+  const ready = readyBackfillSourcesOf(o);
+  if (!(o.on && o.from && ready.length > 0)) {
     return;
   }
   const progress = backfillProgressOf(o.state, o.from, o.today);
@@ -458,16 +471,14 @@ export function backfillLineOf(o: {
   ) {
     return;
   }
-  const hours =
-    progress.hoursLeft > 0
-      ? progress.hoursLeft
-      : backfillEstimateOf(
-          [{ holding: o.holding, name: o.name }],
-          o.from,
-          o.engine,
-          o.today
-        ).hours;
-  const left = Math.max(1, Math.round(hours));
+  const left = Math.max(
+    1,
+    Math.round(
+      progress.hoursLeft > 0
+        ? progress.hoursLeft
+        : backfillEstimateOf(ready, o.from, o.engine, o.today).hours
+    )
+  );
   return `reading ${progress.reading}, about ${left} ${left === 1 ? "hour" : "hours"} left`;
 }
 
@@ -509,29 +520,20 @@ export function howFarBackOf(o: {
   return { choices, ...(o.picked ? { picked: o.picked } : {}) };
 }
 
-/** Every ready source's holding, read once an hour: "How far back" prices what each offers. */
-const holdingSourcesOf = async (): Promise<HoldingSource[]> =>
-  Promise.all(
-    readySources().map(async (d) => ({
-      holding: await holdingOf(d),
-      name: d.name as string,
-    }))
-  );
+/** Every ready source's cached holding (non-blocking on cold cache): "How far back" prices what each offers. */
+const holdingSourcesOf = (): HoldingSource[] =>
+  readySources().map((d) => ({
+    holding: holdingOf(d),
+    name: d.name as string,
+  }));
 
-/** A source's two lines, its holding's and the backfill's: what its integration adds to its facts. */
-const linesOf = (o: {
-  engine: Engine;
-  from: string | undefined;
-  holding: Holding | null;
-  name: string;
-  on: boolean;
-  paused: boolean;
-  state: BackfillState | undefined;
-  today: string;
-}) => {
-  const holds = holdsLineOf(o.holding);
-  const backfill = backfillLineOf(o);
-  return { ...(backfill ? { backfill } : {}), ...(holds ? { holds } : {}) };
+/** A source's own lines: its holding and, when its import is paused, the paused line (global backfill shows once on AI). */
+const sourceLinesOf = (holding: Holding | null, isPaused: boolean) => {
+  const holds = holdsLineOf(holding);
+  return {
+    ...(isPaused ? { backfill: PAUSED_LINE } : {}),
+    ...(holds ? { holds } : {}),
+  };
 };
 
 /** Each source read on the Mac as an integration (bridged ones are networks'): the voice source is the pendant. */
@@ -679,7 +681,6 @@ export async function integrationsNow(
     agentServiceCheck,
     codexBlock,
     state,
-    holdingSources,
     paused,
     paymentsRead,
     v,
@@ -691,11 +692,11 @@ export async function integrationsNow(
       : Promise.resolve(undefined),
     shouldCheckCodex ? readCodexAgentBlockOf(deps) : Promise.resolve(undefined),
     readBackfillState(),
-    holdingSourcesOf(),
     pausedImportsNow(),
     readPayments(now),
     readVoiceStatusFor(deps),
   ]);
+  const holdingSources = holdingSourcesOf();
   const facts = aiFactsOf(engineCheck, aiTerms);
   const requirements = [...facts.requirements];
   if (agentServiceCheck && agentServiceEngine) {
@@ -716,17 +717,21 @@ export async function integrationsNow(
   const holding = new Map(holdingSources.map((s) => [s.name, s.holding]));
   const pausedNames = new Set(paused.map((p) => p.source));
   const linesFor = (d: Descriptor) =>
-    linesOf({
+    sourceLinesOf(
+      holding.get(d.name as string) ?? null,
+      pausedNames.has(d.name)
+    );
+  const ai: Integration = integrationOf({
+    backfill: backfillLineOf({
       engine,
       from,
-      holding: holding.get(d.name as string) ?? null,
-      name: d.name as string,
-      on: reads.on.has(d.name),
-      paused: pausedNames.has(d.name),
+      name: "ai",
+      on: true,
+      paused: false,
+      sources: holdingSources,
       state,
       today,
-    });
-  const ai: Integration = integrationOf({
+    }),
     facts: { ...facts, requirements },
     group: "ai",
     howFarBack: howFarBackOf({

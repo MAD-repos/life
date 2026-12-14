@@ -289,11 +289,31 @@ function unreadableCopiesOf(source: Assistant, dir = exportsDir(source)) {
     }));
 }
 
+/** Filesystem/OS error codes that indicate a read failure rather than an unrecognized export format. */
+const IO_ERROR_CODES = new Set([
+  "EACCES",
+  "EBUSY",
+  "EIO",
+  "EISDIR",
+  "EMFILE",
+  "ENFILE",
+  "ENOENT",
+  "EPERM",
+  "EROFS",
+]);
+
+const isIoError = (error: unknown): boolean =>
+  error instanceof Error &&
+  "code" in error &&
+  typeof error.code === "string" &&
+  IO_ERROR_CODES.has(error.code);
+
 /**
  * The export copies kept for an assistant, in copy order, each with his messages and update times. Each is parsed once
  * per process (and again only when its file changes): a unit's `readBuiltFor` reads its source again. A copy whose
  * structure is not recognized is skipped, never a failed night: nothing is stored, and the next process (an update)
- * reads it again, so a fixed parser resumes it by itself.
+ * reads it again, so a fixed parser resumes it by itself. Filesystem I/O errors are rethrown rather than recorded as
+ * shape reports.
  */
 export function exportCopiesOf(source: Assistant, dir = exportsDir(source)) {
   if (!existsSync(dir)) {
@@ -321,6 +341,9 @@ export function exportCopiesOf(source: Assistant, dir = exportsDir(source)) {
           memo.set(path, copy);
           return [copy];
         } catch (error) {
+          if (isIoError(error)) {
+            throw error;
+          }
           unreadable.set(path, {
             mtime: mtimeMs,
             report: reportUnknownCopy(source, f, error),
