@@ -396,6 +396,16 @@ interface Run {
   env: Record<string, string>;
 }
 
+const fakeCatalog = (): {
+  exited: Promise<number>;
+  stderr: Response["body"];
+  stdout: Response["body"];
+} => ({
+  exited: Promise.resolve(0),
+  stderr: new Response("").body,
+  stdout: new Response('{"models":[{"slug":"m","base_instructions":""}]}').body,
+});
+
 /** One claude call then one codex call, each CLI faked where it is spawned, with secrets in the environment. */
 async function spawnBoth() {
   const runs: Run[] = [];
@@ -403,6 +413,9 @@ async function spawnBoth() {
     argv: string[],
     o: { cwd: string; env: Record<string, string> }
   ) => {
+    if (argv.includes("--bundled")) {
+      return fakeCatalog();
+    }
     runs.push({
       argv,
       cwd: o.cwd,

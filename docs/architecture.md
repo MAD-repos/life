@@ -191,7 +191,7 @@ someone else is capped at 0.6 confidence.
 - The exception is the model: the text a step reads is sent to the provider of the chosen engine (Anthropic or
   OpenAI through the owner's subscription's CLI, or OpenRouter and allmodels.io with his keys: `docs/operations.md`, "Model engines"). Calls run in
   an empty temp folder with no tools and no instruction files, so recorded content reaches the model with nothing but
-  the prompt.
+  the prompt. Memory and voice restrict the exact offline Codex model entry for each call because the catalog can override disabled tools. An absent or ambiguous entry stops the call. The isolation tests inspect warmup frames too.
 - The optional backup goes where the `backup` setting says (for example iCloud Drive), encrypted by restic.
 - The connector is reached through the Mac link (the iPhone app, by the Mac's key over iroh, `mac-link.ts`), the
   owner's tailnet or a tunnel the owner controls, behind Life's OAuth; without a tunnel its origin is this Mac's loopback.

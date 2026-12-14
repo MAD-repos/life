@@ -34,7 +34,7 @@ extension CodexTrust {
     private static let probePngBase64: String =
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
     private static let blockedOutputPattern: String =
-        "unsupported call|code-mode host is disabled|approval request failed|denied|disabled"
+        "^unsupported (custom tool )?call(:|$)"
 
     /// Runs a hermetic loopback isolation probe against a publisher-verified staged binary using the exact
     /// voice `LLMRequest.codexArguments(...)` flags. Fails closed on any exposed tool, executed tool,
@@ -155,14 +155,14 @@ extension CodexTrust {
             "TERM": "dumb",
         ]
         let stdinPipe: Pipe = .init()
-        let stdoutPipe: Pipe = .init()
-        let stderrPipe: Pipe = .init()
         proc.standardInput = stdinPipe
-        proc.standardOutput = stdoutPipe
-        proc.standardError = stderrPipe
+        proc.standardOutput = FileHandle.nullDevice
+        proc.standardError = FileHandle.nullDevice
         let done: DispatchSemaphore = .init(value: 0)
         proc.terminationHandler = { _ in done.signal() }
         do {
+            try CodexCatalog.prepare(
+                binary: stagedPath, model: model, directory: workspace.cwd, timeout: Self.probeTimeoutSeconds)
             try proc.run()
             stdinPipe.fileHandleForWriting.write(Data("probe".utf8))
             try stdinPipe.fileHandleForWriting.close()
@@ -184,7 +184,6 @@ extension CodexTrust {
                 guard let dict: [String: Any] = try JSONSerialization.jsonObject(with: body) as? [String: Any] else {
                     return nil
                 }
-                if (dict["generate"] as? Bool) == false { return nil }
                 return dict
             } catch {
                 return nil
@@ -321,8 +320,9 @@ extension CodexTrust {
         capturedBodies: [Data],
         execOutcome: ProbeExecOutcome
     ) -> VerificationReport {
-        let realTurns: [[String: Any]] = decodeTurnBodies(capturedBodies)
-        let exposedTools: [String] = collectExposedTools(turns: realTurns)
+        let turns: [[String: Any]] = decodeTurnBodies(capturedBodies)
+        let realTurns: [[String: Any]] = turns.filter { ($0["generate"] as? Bool) != false }
+        let exposedTools: [String] = collectExposedTools(turns: turns)
         let audit: ToolAudit = auditToolOutputs(
             injections: injections, turns: realTurns, sentinelPath: workspace.sentinelPath)
         let leakedSentinels: [String] = collectLeakedSentinels(bodies: capturedBodies, imageLeaks: audit.imageLeaks)

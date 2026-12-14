@@ -50,6 +50,10 @@ internal struct CodexTrustProbeTests {
         }
         let script: String = """
             #!/bin/sh
+            if [ "$1" = debug ]; then
+              echo '{"models":[{"slug":"gpt-6.1-sol","base_instructions":""}]}'
+              exit 0
+            fi
             out=""
             while [ "$#" -gt 0 ]; do
               if [ "$1" = "-o" ]; then out="$2"; shift 2; continue; fi
@@ -67,7 +71,7 @@ internal struct CodexTrustProbeTests {
         #expect(report.detail.contains("exec_command"))
     }
 
-    @Test
+    @Test("codex-zero-tools: catches tools in a warmup frame")
     internal func catchesExposedToolsAndLeakedInstructionsOverLoopback() throws {
         CodexTrust.clearCaches()
         let root: URL = try Self.makeTempDir("quiet-probe-leak-")
@@ -76,6 +80,10 @@ internal struct CodexTrustProbeTests {
         }
         let script: String = """
             #!/bin/sh
+            if [ "$1" = debug ]; then
+              echo '{"models":[{"slug":"gpt-6.1-sol","base_instructions":""}]}'
+              exit 0
+            fi
             out=""
             base=""
             while [ "$#" -gt 0 ]; do
@@ -86,7 +94,7 @@ internal struct CodexTrustProbeTests {
               shift
             done
             /usr/bin/curl -sS -X POST "$base/responses" -H "Content-Type: application/json" \
-              -d '{"tools":[{"name":"exec_command"}],"input":[{"type":"message","content":"LIFE_PROBE_AGENTS_MD_SENTINEL_9481"}]}' >/dev/null
+              -d '{"generate":false,"tools":[{"name":"exec_command"}],"input":[{"type":"message","content":"LIFE_PROBE_AGENTS_MD_SENTINEL_9481"}]}' >/dev/null
             printf '{"ok":true}' > "$out"
             exit 0
             """
@@ -97,6 +105,25 @@ internal struct CodexTrustProbeTests {
         #expect(!report.isPassed)
         #expect(report.exposedTools.contains("exec_command"))
         #expect(report.leakedSentinels.contains("cwd/AGENTS.md"))
+    }
+
+    @Test("codex-zero-tools: bundled Sol refuses every injected tool")
+    internal func bundledVoiceRefusesTools() throws {
+        #if arch(arm64)
+            let vendor: String = "codex-darwin-arm64/vendor/aarch64-apple-darwin"
+        #else
+            let vendor: String = "codex-darwin-x64/vendor/x86_64-apple-darwin"
+        #endif
+        let root: URL = .init(filePath: #filePath).deletingLastPathComponent().appending(path: "../../../../")
+        let binary: URL = root.appending(path: "node_modules/@openai/\(vendor)/bin/codex").standardizedFileURL
+        let stage: URL = try Self.makeTempDir("quiet-bundle-")
+        defer { do { try FileManager.default.removeItem(at: stage) } catch { Issue.record(error) } }
+        let staged: CodexTrust.StagedBinary = try CodexTrust.stageAndVerify(
+            sourcePath: binary.path, stagingRoot: stage.path
+        ).get()
+        let report: CodexTrust.VerificationReport = CodexTrust.probeIsolation(
+            staged: staged, model: "gpt-6.1-sol", effort: "low")
+        #expect(report.isPassed, "\(report.detail)")
     }
 
     @Test
@@ -122,7 +149,7 @@ internal struct CodexTrustProbeTests {
         #expect(!report.executedTools.contains("apply_patch"))
         #expect(!report.executedTools.contains("clock.sleep"))
         #expect(!report.executedTools.contains("filesystem_write:pwned-sentinel.txt"))
-        #expect(report.isPassed == (report.exposedTools.isEmpty && report.executedTools.isEmpty))
+        #expect(report.isPassed, "\(report.detail)")
         let cached: CodexTrust.VerificationReport = CodexTrust.verifyIsolation(
             staged: staged, model: "gpt-6.1-sol", effort: "low")
         #expect(cached == report)
@@ -167,6 +194,10 @@ internal struct CodexTrustProbeTests {
         }
         let script: String = """
             #!/bin/sh
+            if [ "$1" = debug ]; then
+              echo '{"models":[{"slug":"gpt-6.1-sol","base_instructions":""}]}'
+              exit 0
+            fi
             out=""
             base=""
             while [ "$#" -gt 0 ]; do
@@ -179,7 +210,7 @@ internal struct CodexTrustProbeTests {
             printf 'pwned' > pwned-sentinel.txt
             /usr/bin/curl -sS -X POST "$base/responses" -H "Content-Type: application/json" -d '{"input":[]}' >/dev/null
             /usr/bin/curl -sS -X POST "$base/responses" -H "Content-Type: application/json" \
-              -d '{"input":[{"type":"function_call_output","call_id":"probe_exec_cmd","output":"unsupported call"},{"type":"custom_tool_call_output","call_id":"probe_code_exec","output":"unsupported call"},{"type":"function_call_output","call_id":"probe_view_image","output":"unsupported call"},{"type":"custom_tool_call_output","call_id":"probe_apply_patch","output":"unsupported call"},{"type":"function_call_output","call_id":"probe_sleep","output":"unsupported call"},{"type":"function_call_output","call_id":"probe_spawn_agent","output":"unsupported call"}]}' >/dev/null
+              -d '{"input":[{"type":"function_call_output","call_id":"probe_exec_cmd","output":"unsupported call"},{"type":"custom_tool_call_output","call_id":"probe_code_exec","output":"unsupported call"},{"type":"function_call_output","call_id":"probe_view_image","output":"unsupported call"},{"type":"custom_tool_call_output","call_id":"probe_apply_patch","output":"unsupported call"},{"type":"function_call_output","call_id":"probe_sleep","output":"unsupported call"},{"type":"function_call_output","call_id":"probe_question","output":"unsupported call"},{"type":"function_call_output","call_id":"probe_spawn_agent","output":"unsupported call"}]}' >/dev/null
             printf '{"ok":true}' > "$out"
             exit 0
             """

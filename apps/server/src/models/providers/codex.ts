@@ -11,6 +11,7 @@ import type { ModelCall, Provider, Quota, Tier } from "../model-call";
 import { AI_VALUE, failureOf } from "../model-call";
 import { CLI_CALLS_AT_ONCE, runModelCli } from "./cli-engines";
 import type { CodexResolveResult, StagedCodexBinary } from "./codex-binary";
+import { MISSING_BINARY_RE, withCodexCatalog } from "./codex-catalog";
 import { resolveTrustedCodexBinary } from "./codex-trust";
 import type {
   CodexFailureKind,
@@ -68,31 +69,38 @@ const runAskCodex = async (
     );
   }
   const reply = join(dir, "codex.txt");
-  const events = await runModelCli(
-    "codex",
-    (cwd: string): string[] =>
-      codexMemoryArgsOf({
-        binary,
-        cwd,
-        effort: llm.effort,
-        images,
-        model: llm.model,
-        reply,
-        system,
-      }),
-    {
-      classifyError: (info: {
-        code: number;
-        killed: number | string | null;
-        stderr: string;
-        stdout: string;
-        timedOut: boolean;
-      }): Error | undefined =>
-        classifyCodexError({ ...info, model: llm.model, source }),
-      env: { ...cliEnv(), CODEX_HOME: codexHome },
-      stdin: JSON.stringify(input),
-      timeoutMs,
-    }
+  const events = await withCodexCatalog(
+    binary,
+    llm.model,
+    timeoutMs,
+    (catalog) =>
+      runModelCli(
+        "codex",
+        (cwd: string): string[] =>
+          codexMemoryArgsOf({
+            catalog,
+            binary,
+            cwd,
+            effort: llm.effort,
+            images,
+            model: llm.model,
+            reply,
+            system,
+          }),
+        {
+          classifyError: (info: {
+            code: number;
+            killed: number | string | null;
+            stderr: string;
+            stdout: string;
+            timedOut: boolean;
+          }): Error | undefined =>
+            classifyCodexError({ ...info, model: llm.model, source }),
+          env: { ...cliEnv(), CODEX_HOME: codexHome },
+          stdin: JSON.stringify(input),
+          timeoutMs,
+        }
+      )
   );
   return {
     fields: {
@@ -285,7 +293,6 @@ type CodexLoginProbe =
       ok: false;
     };
 
-const MISSING_BINARY_RE = /ENOENT|Executable not found|No such file/iu;
 const SIGNED_OUT_RE =
   /^(?:not logged in|not signed in|login required|unauthenticated)\.?$/imu;
 

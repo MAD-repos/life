@@ -43,8 +43,7 @@ const TINY_PNG = Buffer.from(
 const TINY_PNG_B64 = TINY_PNG.toString("base64");
 const AGENTS_SENTINEL = "LIFE_PROBE_AGENTS_MD_SENTINEL_9481";
 const SKILL_SENTINEL = "LIFE_PROBE_SKILL_SENTINEL_7214";
-const BLOCKED_OUTPUT_RE =
-  /unsupported call|code-mode host is disabled|approval request failed|denied|disabled/iu;
+const BLOCKED_OUTPUT_RE = /^unsupported (?:custom tool )?call(?::|$)/iu;
 const PROBE_TOKEN = "probe-token-local";
 const FINAL_JSON = '{"ok":true}';
 const PRIVATE_DIR_MODE = 0o700;
@@ -214,6 +213,17 @@ const buildProbeInjections = (
 ): ProbeInjection[] => [
   ...buildShellAndFileInjections(imagePath, sentinelFile),
   ...buildClockAndCollabInjections(),
+  {
+    label: "message_user.request_user_input",
+    item: objOf([
+      ["arguments", JSON.stringify({ questions: [] })],
+      ["call_id", "probe_question"],
+      ["id", "fc_question"],
+      ["name", "request_user_input"],
+      ["namespace", "message_user"],
+      ["type", "function_call"],
+    ]),
+  },
 ];
 
 const emitOneInjection = (

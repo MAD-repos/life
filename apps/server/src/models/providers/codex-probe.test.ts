@@ -46,13 +46,17 @@ const writeSilentDropCli = async (dir: string): Promise<string> => {
   const cliPath = join(dir, "drop-tools-codex.sh");
   const script = [
     "#!/bin/sh",
+    `if [ "$1" = debug ]; then echo '{"models":[{"slug":"gpt-6.1-sol","base_instructions":""}]}'; exit 0; fi`,
     'out=""',
+    'base=""',
     'while [ "$#" -gt 0 ]; do',
     '  if [ "$1" = "-o" ]; then out="$2"; shift 2; continue; fi',
+    `  case "$1" in openai_base_url=*) base=$(printf '%s' "$1" | sed 's/^openai_base_url="//; s/"$//') ;; esac`,
     "  shift",
     "done",
     'printf \'{"ok":true}\' > "$out"',
     'echo \'{"type":"turn.completed","usage":{"input_tokens":12,"cached_input_tokens":4,"output_tokens":6}}\'',
+    `curl -sS -H "Content-Type: application/json" -d '{"generate":false,"input":[{"type":"additional_tools","tools":[{"name":"warmup_only"}]}]}' "$base/responses" >/dev/null`,
     "exit 0",
     "",
   ].join("\n");
@@ -62,7 +66,7 @@ const writeSilentDropCli = async (dir: string): Promise<string> => {
 };
 
 describe("local-codex-compatibility: probe fails closed on missing tool refusals", (): void => {
-  it("rejects a CLI that omits injected tool outputs even when final text and usage match", async (): Promise<void> => {
+  it("codex-zero-tools: catches warmup-only tools and rejects a CLI that omits injected tool outputs even when final text and usage match", async (): Promise<void> => {
     await withTempDir(
       "life-codex-drop-",
       async (dir: string): Promise<void> => {
@@ -72,6 +76,7 @@ describe("local-codex-compatibility: probe fails closed on missing tool refusals
           model: "gpt-6.1-sol",
         });
         expect(report.ok).toBe(false);
+        expect(report.exposedTools).toContain("warmup_only");
         expect(report.failure).toBe("unsupported_cli");
         expect(report.detail).toContain("unconfirmed tool refusals");
         expect(report.detail).toContain("exec_command");

@@ -28,6 +28,15 @@ const spawned = spyOn(Bun, "spawn").mockImplementation(((
   argv: string[],
   options: { cwd: string; env: Record<string, string>; stdin: Blob }
 ) => {
+  if (argv.includes("--bundled")) {
+    return {
+      exited: Promise.resolve(0),
+      stderr: new Response("").body,
+      stdout: new Response(
+        '{"models":[{"slug":"gpt-6.1-sol","base_instructions":""}]}'
+      ).body,
+    };
+  }
   calls += 1;
   expect(readdirSync(options.cwd)).toEqual([]);
   expect(options.cwd.startsWith(LIFE_CODE_DIR)).toBe(false);
