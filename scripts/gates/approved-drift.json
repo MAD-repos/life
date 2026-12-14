@@ -1448,7 +1448,7 @@
   {
     "key": "tool:read_voice_note_transcript",
     "before": ["sha256:c21695f766c5f959"],
-    "after": ["sha256:4363e2f3766e9615"],
-    "ruling": "Owner speech decision 2026-12-14. Switch cloud speech to synchronous MAI through OpenRouter and retire the previous API, webhook and balance checks."
+    "after": ["sha256:9433ba6df1ac3f31"],
+    "ruling": "Owner speech decision 2026-12-14. Describe the MAI cloud route and reuse prior text without rebilling older notes that lack word timings."
   }
 ]

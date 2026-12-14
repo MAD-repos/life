@@ -286,32 +286,53 @@ it("export and import get only the recordings", (): void => {
   });
 });
 
-it("speaker recognition shares one secret with the server on loopback, and server.env can't turn it or restic on", (): void => {
-  const off = serverEnvOf(inputs({ secrets: minted }));
-  expect(off.IDENTITY_URL).toBeUndefined();
-  expect(off.IDENTITY_SECRET).toBeUndefined();
-  const leftover = serverEnvOf(
-    inputs({
-      extra: {
-        IDENTITY_SECRET: "old",
-        IDENTITY_URL: "http://old:8000",
-        RESTIC_PASSWORD: "old",
-      },
-      secrets: minted,
-    })
+describe("local speech", (): void => {
+  it("speaker recognition shares one secret with the server on loopback, and server.env can't turn it or restic on", (): void => {
+    const off = serverEnvOf(inputs({ secrets: minted }));
+    expect(off.IDENTITY_URL).toBeUndefined();
+    expect(off.IDENTITY_SECRET).toBeUndefined();
+    const leftover = serverEnvOf(
+      inputs({
+        extra: parseEnv(
+          "IDENTITY_SECRET=old\nIDENTITY_URL=http://old:8000\nRESTIC_PASSWORD=old"
+        ),
+        secrets: minted,
+      })
+    );
+    expect(leftover.IDENTITY_URL).toBeUndefined();
+    expect(leftover.IDENTITY_SECRET).toBeUndefined();
+    expect(leftover.RESTIC_PASSWORD).toBeUndefined();
+    const on = serverEnvOf(
+      inputs({ capable: true, secrets: minted, speakers: true })
+    );
+    const service = identityEnvOf("/s/identity", minted);
+    expect(on.IDENTITY_URL).toBe("http://127.0.0.1:47614");
+    expect(on.IDENTITY_URL).toBe(`http://${service.HOST}:${service.PORT}`);
+    expect(on.IDENTITY_SECRET).toBe(minted.identitySecret as string);
+    expect(service.IDENTITY_SECRET).toBe(minted.identitySecret as string);
+    expect(service.UV_PROJECT_ENVIRONMENT).toBe("/s/identity/venv");
+    expect(service.MODEL_DIR).toBe("/s/identity/model");
+    expect(service.UV_PYTHON_PREFERENCE).toBe("only-managed");
+  });
+
+  it.each(["local", "hybrid"] as const)(
+    "keeps Parakeet available in %s mode with speaker recognition off",
+    (transcriber): void => {
+      const input = inputs({
+        capable: true,
+        speakers: false,
+        transcriber,
+        secrets: minted,
+        openRouterKey: "test-key",
+        extra: parseEnv("IDENTITY_RECOGNITION=on"),
+      });
+      expect(VOICE_LAUNCHES.identity(input)).toBeDefined();
+      const env = serverEnvOf(input);
+      expect(env.IDENTITY_RECOGNITION).toBe("off");
+      expect(env.IDENTITY_URL).toBe("http://127.0.0.1:47614");
+      expect(env.IDENTITY_SECRET).toBe(minted.identitySecret);
+    }
   );
-  expect(leftover.IDENTITY_URL).toBeUndefined();
-  expect(leftover.IDENTITY_SECRET).toBeUndefined();
-  expect(leftover.RESTIC_PASSWORD).toBeUndefined();
-  const on = serverEnvOf(inputs({ secrets: minted, speakers: true }));
-  const service = identityEnvOf("/s/identity", minted);
-  expect(on.IDENTITY_URL).toBe("http://127.0.0.1:47614");
-  expect(on.IDENTITY_URL).toBe(`http://${service.HOST}:${service.PORT}`);
-  expect(on.IDENTITY_SECRET).toBe(minted.identitySecret as string);
-  expect(service.IDENTITY_SECRET).toBe(minted.identitySecret as string);
-  expect(service.UV_PROJECT_ENVIRONMENT).toBe("/s/identity/venv");
-  expect(service.MODEL_DIR).toBe("/s/identity/model");
-  expect(service.UV_PYTHON_PREFERENCE).toBe("only-managed");
 });
 
 it("start restarts a job only when its plist changed, stops one that can't run, and puts no secret in a plist", async (): Promise<void> => {
@@ -345,8 +366,8 @@ it("start restarts a job only when its plist changed, stops one that can't run, 
       capable
         ? [
             "restarted",
-            ["voice-server", "voice-quiet", "voice-embedder"],
-            ["voice-identity"],
+            ["voice-server", "voice-quiet", "voice-identity", "voice-embedder"],
+            [],
           ]
         : [
             expect.stringContaining("OpenRouter"),
@@ -361,13 +382,11 @@ it("start restarts a job only when its plist changed, stops one that can't run, 
     });
     expect(await voiceStart(paths, o)).toStrictEqual({
       embedder: "running",
-      identity: capable ? "restarted" : "off",
+      identity: capable ? "running" : "off",
       quiet: "running",
       server: "restarted",
     });
-    expect(kept).toStrictEqual(
-      capable ? ["voice-server", "voice-identity"] : ["voice-server"]
-    );
+    expect(kept).toStrictEqual(["voice-server"]);
     const plist = readFileSync(plistOf("voice-server", "", []).path, "utf8");
     expect(
       [

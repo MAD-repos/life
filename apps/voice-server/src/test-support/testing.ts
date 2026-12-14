@@ -366,7 +366,7 @@ export const speechServices = (
     }),
     db
   );
-// No speech service to ask (Windows, or speaker recognition off): `speechServices`' overrides.
+// No speech service to ask (Windows, or a missing helper): `speechServices`' overrides.
 export const NO_SPEECH_SERVICE = {
   IDENTITY_SECRET: undefined,
   IDENTITY_URL: undefined,

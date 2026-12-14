@@ -59,7 +59,12 @@ export function services(
     speakerUpkeep = voiceUpkeep(db),
     // Cuts a job's clean turns from its audio store audio and embeds them (docs/processing.md, "Speakers"). Summaries
     // name speakers when read, so recognition starts nothing.
-    excerpts = excerptSampler(db, config, audio, () => mac.vouchedThrough()),
+    excerpts = excerptSampler(
+      db,
+      config.IDENTITY_RECOGNITION === "off" ? {} : config,
+      audio,
+      () => mac.vouchedThrough()
+    ),
     // The archive's invariants, hourly, with an email to the owner when one breaks.
     health = healthWatch(db, config),
     // The daily restic snapshot, when RESTIC_* is set.
@@ -178,8 +183,8 @@ const Env = z.object({
   // sha256 hex of the owner's device token (`bun run mint-token`); the token itself is only in
   // the iPhone's Keychain.
   DEVICE_TOKEN_HASH: Hex64,
-  // The speaker embedding service (apps/identity), with the same IDENTITY_SECRET as that service.
-  // Recognition is unavailable without it.
+  // The local speech helper stays available for transcription when recognition is off.
+  IDENTITY_RECOGNITION: z.enum(["on", "off"]).optional(),
   IDENTITY_SECRET: z.string().min(16).optional(),
   IDENTITY_URL: z.url().optional(),
   // Explicit cloud speech grant passed by the host beside OPENROUTER_API_KEY; acts as a hard ceiling

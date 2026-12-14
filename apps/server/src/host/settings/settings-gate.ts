@@ -211,7 +211,7 @@ function assertVoiceTranscriberChange(value: unknown, from: OwnerChangeFrom) {
   }
 }
 
-/** Syncs voice switches and (on `voice.transcriber` changes outside setup) restarts voice so credentials/scope activate or revoke promptly. */
+/** Syncs voice switches and (on speech or recognition changes outside setup) restarts voice so credentials/scope activate or revoke promptly. */
 async function syncVoiceAfterSettings(
   checked: readonly { def: SettingDefinition }[],
   from: OwnerChangeFrom,
@@ -221,7 +221,11 @@ async function syncVoiceAfterSettings(
   if (keys.has("engine")) {
     await reconcileVoiceSwitches(saved, { tries: 1 });
   }
-  if (from !== "setup" && keys.has("voice.transcriber") && hasVoiceJobs()) {
+  if (
+    from !== "setup" &&
+    (keys.has("voice.transcriber") || keys.has("voice.speakers")) &&
+    hasVoiceJobs()
+  ) {
     const states = await voiceStart();
     if (states.server === "restarted") {
       await reconcileVoiceSwitches(saved, { tries: 5, waitMs: SECOND });

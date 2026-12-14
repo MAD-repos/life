@@ -5,7 +5,7 @@ Updated: 2026-12-14
 Branch: t3/close-overnight-life-work
 Thread: 1341fb6b-bcbf-4f34-a72a-cc050cd2ee99
 Worktree: t3-ed4ddd15-6782fd07d7dc983d
-PRs: pending
+PRs: https://github.com/eric-edouard/life/pull/3166
 
 ## Objective
 
@@ -44,4 +44,4 @@ The tracked tree has no old provider API destinations or matching paths. A case-
 
 The combined check also exposed an intermittent replay test. Its grade-cache case now uses a saved answer, and the existing proxy tests exercise record and replay separately. The worker test waits on an open pipe without a fixed delay.
 
-Next step is independent review of the published head, then landing and verification.
+Review follow-up. A capable Mac needs the local speech helper even when speaker recognition is disabled. Keep the helper running and turn off the speaker sampler separately. Tests exercise local and hybrid jobs with recognition off. The security inventory now identifies the sign-in key and environment fallback, and connector help explains how untimed notes reuse saved text. Recheck the new head before landing.

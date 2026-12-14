@@ -29,15 +29,18 @@ where the device token writes `/apple-health` and Life's scoped `life` token rea
 
 - **The iPhone:** its device token in the Keychain, this device only (`AfterFirstUnlockThisDeviceOnly`); the server's
   address in the app's defaults. Messaging bridge sign-in happens only in Life on the Mac (never on iPhone).
-- **The Mac:** `~/Library/Application Support/Life/voice-quiet/secrets.json` (mode 0600 in a 0700 folder) holds the
-  tokens Life.app's voice mints, the OpenRouter key and the helper's
-  Claude sign-in; Codex's sign-in is in the helper's own Codex home beside it. `~/Library/Application Support/Life/voice/server.env` (mode 0600; Life refuses to start the server
-  if others can read it) holds keys voice doesn't manage, such as Resend and, on the developer's install alone, the app's
-  APNs key, which then sends the pushes itself; any other install sends them through Life's push relay.
-  Life's helper is the file's one writer (`apps/server/src/host/processes/voice.ts`: it mints the tokens and keeps the OpenRouter key and the
-  Claude token Life.app's Settings give it on stdin) and reads it to start each process and to call the voice server with
-  Life's own scoped `lifeToken`; Life.app's pairing QR carries the phone's device token beside Life's pairing code (the owner's yes of 28 Nov
-  2026).
+- **The Mac** keeps the voice tokens and the helper's Claude sign-in in
+  `~/Library/Application Support/Life/voice-quiet/secrets.json` (mode 0600 in a 0700 folder).
+  Life's helper mints the tokens and writes this file. Codex signs in under its own home beside it.
+  The pairing QR includes the phone's device token. Life calls the server with its scoped `lifeToken`.
+- **OpenRouter** sign-in writes `OPENROUTER_API_KEY` to `LIFE_STATE_DIR/sign-in-keys.json`
+  (normally `~/Library/Application Support/Life/state/sign-in-keys.json`). The host falls back to
+  `OPENROUTER_API_KEY` in its environment. It passes the key to the voice server only for an explicitly
+  authorized cloud mode. Switch transcription to Local to stop cloud speech. Revoke the key in OpenRouter
+  to disable it for every use, including other Life features that share it.
+- **Other server keys** such as Resend and the developer install's APNs key live in
+  `~/Library/Application Support/Life/voice/server.env` (mode 0600). Life refuses to start the server
+  if others can read it. Other installs send pushes through Life's push relay.
 - **The server** stores only the sha256 of each token, and tokens never go on a command line.
 - **A development checkout** keeps its secrets in gitignored `.env` files.
 

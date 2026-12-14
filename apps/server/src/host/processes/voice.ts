@@ -51,7 +51,7 @@ const { isLoaded, keepRunning, logOf, plistOf, readJobState, stopRunning } =
 // (cloud-only MAI via OpenRouter on Azure ZDR when explicitly chosen; no Mac helper, speaker recognition or embedder),
 // kept by the host rather than launchd.
 
-/** Speaker recognition's port, on loopback beside it. */
+/** Local speech and speaker recognition share one loopback service. */
 const IDENTITY_PORT = 47_614;
 export const VOICE_CHILDREN = [
   "server",
@@ -101,7 +101,7 @@ export interface VoiceInputs {
   /** Whether this computer supports local Parakeet speech (`hostPlatform.isCapableHere()`). */
   capable: boolean;
   /** The owner's own server keys voice doesn't manage (APNs, Resend…): `server.env`. */
-  extra: Record<string, string>;
+  extra: Record<string, string | undefined>;
   /** Configured OpenRouter key (`readOpenRouterKey`), passed to voice ONLY with explicit cloud authorization. */
   openRouterKey?: string;
   /** The address the phone reaches the server at: Life's origin and `/voice`, else this Mac alone. */
@@ -138,7 +138,7 @@ export const recordingsEnvOf = (support: string) => ({
  * The server's environment: its recordings, the token hashes (never the tokens), `OPENROUTER_API_KEY` and
  * `LIFE_CLOUD_SPEECH_SCOPE` (`hybrid` or `mai`, only the chosen mode) ONLY when explicit cloud transcription is
  * authorized (`effectiveVoiceTranscriberOf`), the address the phone reaches, restic when backups are on (Life's own
- * target, `backup`), speaker recognition when it is on, the build, and `server.env` under them: restic's, speaker
+ * target, `backup`), local speech and its separate recognition switch, the build, and `server.env` under them: restic's, speaker
  * recognition's, retired ElevenLabs, `OPENROUTER_API_KEY`, and `LIFE_CLOUD_SPEECH_SCOPE` are stripped from
  * `server.env` so no env file override can smuggle credentials, widen scope, or re-enable retired providers.
  */
@@ -153,8 +153,9 @@ export function serverEnvOf(v: VoiceInputs): Record<string, string> {
   const own = defined({
     BUILD_SHA: v.build,
     DEVICE_TOKEN_HASH: hash("deviceToken"),
-    IDENTITY_SECRET: v.speakers ? s("identitySecret") : undefined,
-    IDENTITY_URL: v.speakers ? `http://127.0.0.1:${IDENTITY_PORT}` : undefined,
+    IDENTITY_RECOGNITION: v.capable && !v.speakers ? "off" : undefined,
+    IDENTITY_SECRET: v.capable ? s("identitySecret") : undefined,
+    IDENTITY_URL: v.capable ? `http://127.0.0.1:${IDENTITY_PORT}` : undefined,
     LIFE_CLOUD_SPEECH_SCOPE:
       cloudScope && v.openRouterKey ? cloudScope : undefined,
     LIFE_TOKEN_HASH: hash("lifeToken"),
@@ -185,7 +186,7 @@ export function serverEnvOf(v: VoiceInputs): Record<string, string> {
     )
   );
   extra.LIFE_STATE_DIR = isMeasuredCopy() || TEST ? "" : LIFE_STATE_DIR;
-  return { ...extra, ...recordingsEnvOf(v.at.support), ...own };
+  return { ...defined(extra), ...recordingsEnvOf(v.at.support), ...own };
 }
 
 /**
@@ -241,8 +242,7 @@ export const isCloudVoiceReadyOf = (
   isCloudVoiceAuthorized(v.transcriber, v.capable) && Boolean(v.openRouterKey);
 
 /**
- * The one table: how each child runs now, a reason it can't (a string), or nothing when it isn't wanted (speaker
- * recognition turned off).
+ * The one table: how each child runs now, a reason it can't (a string), or nothing when the host lacks that capability.
  */
 export const VOICE_LAUNCHES: Record<
   VoiceChild,
@@ -254,8 +254,8 @@ export const VOICE_LAUNCHES: Record<
       binary: join(at.helpers, "llama", "llama-server"),
       env: {},
     })),
-  identity: ({ at, secrets, speakers }) =>
-    speakers
+  identity: ({ at, capable, secrets }) =>
+    capable
       ? {
           args: [join(identityProjectOf(at), "app.py")],
           binary: join(identityHomeOf(at), "venv", "bin", "python3"),
@@ -300,10 +300,7 @@ export async function readVoiceInputs(
   readBackup = readBackupTarget
 ): Promise<VoiceInputs> {
   // The same refusal as the secrets': a server.env others can read stops the run.
-  const extra = parseEnv(readOwnerOnly(at.serverEnv) ?? "") as Record<
-    string,
-    string
-  >;
+  const extra = parseEnv(readOwnerOnly(at.serverEnv) ?? "");
   const origin = connectorOrigin();
   const backups = isOn("backup");
   const capable = hostPlatform.isCapableHere();

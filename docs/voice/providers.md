@@ -40,13 +40,13 @@ VoxLingua107, Parakeet Ultra). No outside provider sees audio or embeddings for 
 
 **Running it**
 
-- Life.app's voice installs it and runs it on `127.0.0.1` with its own secret, unless Settings turns it off.
+- On a capable Mac, Life runs it on `127.0.0.1` with its own secret. Turning off speaker recognition keeps Parakeet running.
 - Elsewhere build `apps/voice-identity/Dockerfile`, or run it with `uv` (`apps/voice-identity/AGENTS.md`), on a host the server
   reaches. On it set `IDENTITY_SECRET` (a long random string), `PORT` (8000 by default) and, to listen on one address
   only, `HOST` (every address by default).
 - On the server set `IDENTITY_URL` (for example `http://127.0.0.1:8000`) and the same `IDENTITY_SECRET`, in
-  `server.env`. Without them the server cuts nothing, everything else keeps working, and its status says
-  speaker recognition is off.
+  `server.env`. Without them, local and hybrid transcription wait for the helper. Set
+  `IDENTITY_RECOGNITION=off` to disable speaker sampling while keeping transcription available.
 - The models (about 3 GB on a server, 1.8 GB with MLX on a Mac; every revision pinned) go in a volume at `/models`, fetched at the first start; the image
   build runs the contract tests, and the service runs its self-check at startup before it serves. It needs 4 GB of
   RAM with every model loaded (about 4.4 GB at its peak), and takes a block at a time.

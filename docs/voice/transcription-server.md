@@ -135,11 +135,11 @@ connector is served (`bun life connect` puts it on the owner's tailnet, `--publi
 
 ### Speaker recognition
 
-`apps/voice-identity` (`docs/voice/providers.md`) is optional: without `IDENTITY_URL` and `IDENTITY_SECRET` the server recognizes
-no speakers and everything else works. Life.app's voice installs and runs it itself, on loopback, and sets both (on by
-default). Elsewhere run it where the server can reach it (its Dockerfile, or `uv run
-python app.py`), with the same `IDENTITY_SECRET` on both. `GET /status/live` says under `identity` whether it is set
-up and how it last answered (`lastOkAt`, `lastError`); the server never probes it per poll.
+On a capable Mac, Life runs `apps/voice-identity` on loopback and supplies `IDENTITY_URL` and `IDENTITY_SECRET`.
+Local and hybrid transcription need this service even when speaker recognition is off.
+Turning off recognition sets `IDENTITY_RECOGNITION=off` and stops the server from collecting speaker samples.
+`GET /status/live` reports the sampler's configuration and last response under `identity`.
+See `docs/voice/providers.md` for standalone setup.
 
 ### Export, import and restic
 
