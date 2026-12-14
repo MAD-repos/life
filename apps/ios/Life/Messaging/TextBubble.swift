@@ -13,6 +13,7 @@ struct TextBubble<Media: View>: View {
     let time: String
     var delivery: ChatMessage.Delivery?
     var isEdited = false
+    internal var mentions: [RequestForOwner.Draft.Mention] = []
     var openVersions: () -> Void = {}
     /// The photo or video it captions, drawn edge to edge in the bubble but for a thin rim of its fill.
     @ViewBuilder var media: Media
@@ -45,7 +46,8 @@ struct TextBubble<Media: View>: View {
     }
 
     private var words: some View {
-        Text(Self.linked(text, in: Palette.ai)).tint(Palette.ai).textSelection(.disabled)
+        Text(Self.linked(text, in: Palette.ai, mentions: mentions, mentionColour: look.mention(tone)))
+            .tint(Palette.ai).textSelection(.disabled)
     }
 
     private var foot: some View {
@@ -88,9 +90,24 @@ struct TextBubble<Media: View>: View {
         .accessibilityHint("Shows the message")
     }
 
-    /// The words with every link the system finds made a link, in `colour`.
-    static func linked(_ text: String, in colour: Color) -> AttributedString {
-        var words = AttributedString(text)
+    /// The words with every link the system finds made a link, in `colour`, and any resolved `@mention` drawn bold in
+    /// `mentionColour`.
+    private static func linked(
+        _ text: String, in colour: Color, mentions: [RequestForOwner.Draft.Mention], mentionColour: Color
+    ) -> AttributedString {
+        var words = AttributedString()
+        if mentions.isEmpty {
+            words = AttributedString(text)
+        } else {
+            for run in RequestForOwner.Draft.TextRun.runs(in: text, mentions: mentions) {
+                var part: AttributedString = .init(run.text)
+                if run.isMention {
+                    part.foregroundColor = mentionColour
+                    part.inlinePresentationIntent = .stronglyEmphasized
+                }
+                words.append(part)
+            }
+        }
         guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else {
             return words
         }

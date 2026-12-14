@@ -55,6 +55,8 @@ public struct ChatLook {
     public var bar: Color
     public var hasQuoteBar = false
     public var mention: Color
+    /// A resolved `@mention`'s colour on a drafted (washed) bubble.
+    public var draftMention: Color
     public var radius: CGFloat
     /// The corner on the sender's side of a run's last bubble.
     public var footRadius: CGFloat
@@ -82,11 +84,24 @@ public struct ChatLook {
     /// A tone's words.
     public func ink(_ tone: BubbleTone) -> Color { tone == .sent ? text : Palette.fg }
 
+    /// A resolved `@mention`'s colour on `tone`: the network's own on a sent bubble, and a colour that reads on the
+    /// draft's wash in both themes.
+    public func mention(_ tone: BubbleTone) -> Color { tone == .sent ? mention : draftMention }
+
+    /// A bubble's words (`runs`), each resolved `@Name` mention drawn bold in `mention(tone)` so it stands apart from
+    /// plain text before he sends.
+    public func mentionText(_ runs: [RequestForOwner.Draft.TextRun], tone: BubbleTone) -> Text {
+        runs.reduce(Text(verbatim: "")) { all, run in
+            let piece: Text = run.isMention ? Text(run.text).bold().foregroundStyle(mention(tone)) : Text(run.text)
+            return Text("\(all)\(piece)")
+        }
+    }
+
     public static func of(_ channel: String?) -> ChatLook {
         guard let colours = ChatColours.of(channel) else {
             return ChatLook(
                 sent: AnyShapeStyle(Palette.fg), text: Palette.on, quoteTint: shade(0.22, 0.08), accent: Palette.fg,
-                bar: Palette.on, mention: Palette.on, radius: 16, footRadius: 4)
+                bar: Palette.on, mention: Palette.on, draftMention: Palette.ai, radius: 16, footRadius: 4)
         }
         let color = { (pair: ChatColours.Pair) in Palette.token(dark: pair.dark, light: pair.light) }
         let stops = colours.sent.map(color)
@@ -105,6 +120,7 @@ public struct ChatLook {
                 : AnyShapeStyle(stops[0]),
             text: color(colours.text), quoteTint: shade(shape.quote.0, shape.quote.1), accent: color(colours.accent),
             bar: color(colours.bar), hasQuoteBar: channel == "whatsapp", mention: color(colours.mention),
+            draftMention: color(colours.draftMention),
             radius: shape.radius, footRadius: shape.foot, isCaptionApart: channel == "imessage")
     }
 
