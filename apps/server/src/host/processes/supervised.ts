@@ -6,6 +6,10 @@ import { hostPlatformFor } from "../platform/host-platform";
 export const NIGHTLY_EVERY_MINUTES = 30;
 /** How long a host waits before starting a helper command that stopped. */
 export const RESTART_AFTER_SECONDS = 5;
+/** The gateway helper command the host restarts when connector settings change. */
+export const GATEWAY_COMMAND: readonly string[] = ["gateway"];
+/** The periodic nightly helper command the host ticks every `NIGHTLY_EVERY_MINUTES`. */
+export const NIGHTLY_COMMAND: readonly string[] = ["memory", "nightly"];
 
 /**
  * The helper commands a host keeps running: the archive, the gateway and the watcher always, `chat-sync` on the Mac (no

@@ -62,7 +62,9 @@ test("the app's answer and the settings come back as JSON, with the key", async 
     supervised: string[][];
   };
   expect(Object.keys(app).toSorted()).toEqual([
+    "gatewayCommand",
     "gatewayFingerprint",
+    "nightlyCommand",
     "nightlyEveryMinutes",
     "openAtLogin",
     "owner",
