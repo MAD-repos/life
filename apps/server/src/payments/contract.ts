@@ -7,6 +7,8 @@ import type { IntegrationTerms } from "../wire/integration";
 
 /** A payment as every backend gives it: signed (negative is money out), money in included. */
 export const Payment = z.object({
+  /** The bank or wallet account the payment came from, when the backend names it. */
+  account: z.string().nullable().optional(),
   amount: z.number(),
   category: z.string().nullable(),
   currency: z.string(),
@@ -45,6 +47,9 @@ export interface PaymentsBackend {
   readSync: (o?: { timeoutMs?: number }) => Promise<PaymentsSync>;
 }
 
-/** A payment as one line of its own record's words: its day, merchant and signed amount. Pure. */
-export const paymentLineOf = (p: Payment) =>
-  `${p.date} ${p.merchant} ${p.amount} ${p.currency}`;
+/** A payment as one line of its own record's words: its day, merchant and signed amount (and account when named). Pure. */
+export const paymentLineOf = (p: Payment): string => {
+  const account = p.account?.replace(/\s+/gu, " ").trim();
+  const suffix = account ? ` (${account})` : "";
+  return `${p.date} ${p.merchant} ${p.amount} ${p.currency}${suffix}`;
+};

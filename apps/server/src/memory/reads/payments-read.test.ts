@@ -1,4 +1,4 @@
-import { expect, mock, spyOn, test } from "bun:test";
+import { describe, expect, it, mock, spyOn, test } from "bun:test";
 import type { Payment } from "../../payments/contract";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
 import type { AnswerBlock } from "../../wire/answer-blocks";
@@ -79,4 +79,45 @@ test("stayChunksOf batches sorted days into at most 7-day spans", () => {
     ["2026-01-01", "2026-01-07"],
     ["2026-01-08", "2026-01-08"],
   ]);
+});
+
+const BANK_EUR = 390;
+const BANK_THB = -14_500;
+const WALLET_EUR = 10;
+const WALLET_THB = -360;
+
+describe("babysit-2026-12-13-payment-account-visibility", () => {
+  it("readPaymentDays distinguishes same-currency payments across accounts", async () => {
+    const backend = await import("../../payments/backend");
+    const spy = spyOn(backend, "payments").mockReturnValue({
+      ...PAYMENTS_FIXTURE,
+      between: () =>
+        Promise.resolve([
+          {
+            ...paid("t-bank", "everyday", BANK_EUR),
+            account: "bank-a",
+            amount: BANK_THB,
+            currency: "THB",
+            merchant: "Test Contractor",
+          },
+          {
+            ...paid("t-wallet", "everyday", WALLET_EUR),
+            account: "wallet-b",
+            amount: WALLET_THB,
+            currency: "THB",
+            merchant: "Test Corner Store",
+          },
+        ]),
+    });
+    try {
+      const text = await readPaymentDays({
+        from: "2026-11-03",
+        to: "2026-11-03",
+      });
+      expect(text).toContain("Test Contractor · bank-a · everyday");
+      expect(text).toContain("Test Corner Store · wallet-b · everyday");
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });
