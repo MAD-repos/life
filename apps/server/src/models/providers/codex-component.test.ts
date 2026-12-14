@@ -1,5 +1,4 @@
 import { describe, expect, it } from "bun:test";
-
 import {
   mkdir,
   mkdtemp,
@@ -10,10 +9,12 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { packTar } from "modern-tar";
 import { writeJson } from "../../core/files";
 import { targetTripleOf } from "./codex-binary";
 import {
   installCodex,
+  managedModelOf,
   removeManagedCodex,
   resolveManagedCodex,
 } from "./codex-component";
@@ -256,5 +257,55 @@ describe("codex leases", () => {
     await expect(removeManagedCodex(root)).rejects.toThrow("in use");
     b();
     await expect(removeManagedCodex(root)).resolves.toBeUndefined();
+  });
+});
+
+describe("codex archive bounds", () => {
+  it.each(["package/../outside", "package/symlink"])(
+    "rejects an unsafe archive entry %s",
+    async (name) => {
+      await using dir = await temporary();
+      const file = join(dir.root, "fixture.tgz");
+      const header = name.endsWith("symlink")
+        ? { name, type: "symlink" as const, linkname: "../other", size: 0 }
+        : { name, type: "file" as const, size: 0 };
+      const data = await packTar([{ header }]);
+      await Bun.write(
+        file,
+        new Response(
+          new Blob([data]).stream().pipeThrough(new CompressionStream("gzip"))
+        )
+      );
+      await expect(
+        unpackCodex(file, dir.root, "darwin", "arm64")
+      ).rejects.toThrow("Unsafe Codex archive");
+    }
+  );
+});
+describe("codex selection", () => {
+  it("does not publish an unreadable first installation", async () => {
+    await using dir = await temporary();
+    const { options } = await fixture(dir.root);
+    await expect(
+      installCodex("install", { ...options, confirm: offline })
+    ).rejects.toThrow("offline");
+    expect(await resolveManagedCodex(dir.root)).toMatchObject({
+      ok: false,
+      kind: "missing_cli",
+    });
+  });
+  it("keeps the chosen model through removal and reinstall", async () => {
+    await using dir = await temporary();
+    const { root } = dir;
+    const model = "chosen-model";
+    writeJson(join(root, "active.json"), {
+      active: { version, sha256: digest },
+      model,
+    });
+    await removeManagedCodex(root);
+    expect(await installCodex("daily", { root, latest: offline })).toBe("");
+    const { options } = await fixture(root);
+    await installCodex("install", options);
+    expect(managedModelOf(root)).toBe(model);
   });
 });

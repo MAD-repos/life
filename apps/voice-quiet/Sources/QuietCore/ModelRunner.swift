@@ -38,7 +38,7 @@ extension Helper {
                 Summaries.resolveCodexForCall(model: model, effort: effort, mode: mode)
             },
             then: { [self] output in
-                if let lease { try? FileManager.default.removeItem(at: lease) }
+                if let lease { CodexTrust.releaseVoiceLease(lease) }
                 running.remove(request.id)
                 let ms = Int(Date.now.timeIntervalSince(started) * 1000)
                 switch output {

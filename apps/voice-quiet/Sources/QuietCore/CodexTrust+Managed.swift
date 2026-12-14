@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import Wire
 
 extension CodexTrust {
     private static let maxManifestBytes: Int = 65_536
@@ -131,7 +132,7 @@ extension CodexTrust {
         }
         let manifest: ManagedManifest
         do {
-            manifest = try JSONDecoder().decode(ManagedManifest.self, from: data)
+            manifest = try JSONDecoder.json().decode(ManagedManifest.self, from: data)
         } catch {
             return .failure(Rejection(candidate: manifestPath, code: .invalidManifest, detail: "malformed active.json"))
         }
@@ -239,12 +240,21 @@ extension CodexTrust {
         let record: Data = .init("\(getpid())\nvoice\n\(UUID().uuidString)".utf8)
         try record.write(to: lease, options: .atomic)
         let gate: URL = folder.appending(path: "switch.lock")
-        if let text = try? String(contentsOf: gate, encoding: .utf8),
-            let first = text.split(separator: "\n").first, let pid = Int32(first), pid > 0, kill(pid, 0) == 0
-        {
-            try? FileManager.default.removeItem(at: lease)
-            throw CocoaError(.fileWriteNoPermission)
+        do {
+            let text: String = try String(contentsOf: gate, encoding: .utf8)
+            if let first = text.split(separator: "\n").first, let pid = Int32(first), pid > 0, kill(pid, 0) == 0 {
+                throw CocoaError(.fileWriteNoPermission)
+            }
+        } catch CocoaError.fileReadNoSuchFile {
+            return lease
+        } catch {
+            releaseVoiceLease(lease)
+            throw error
         }
         return lease
+    }
+    internal static func releaseVoiceLease(_ lease: URL) {
+        // Only our unique name. A dead helper's PID is ignored by the host.
+        _ = unlink(lease.path)
     }
 }
