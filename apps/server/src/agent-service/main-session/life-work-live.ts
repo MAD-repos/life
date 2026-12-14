@@ -38,11 +38,11 @@ export const lifeWorkReportOf = (
       },
       [number]
     >(
-      `with previous as (select id, turn_id, follows, deleted_at from thread_entry
-         where id < ? order by id desc limit 1)
+      `with previous as (select id, turn_id, deleted_at from thread_entry
+         where id < ? and follows is null order by id desc limit 1)
        select e.id, e.answer, e.words, e.screen from previous p
        join thread_entry e on e.id = p.id or e.turn_id = p.turn_id
-       where p.deleted_at is null and p.follows is null and e.id <= p.id
+       where p.deleted_at is null and e.id <= p.id
          and e.deleted_at is null and e.follows is null order by e.id`
     )
     .all(choice);

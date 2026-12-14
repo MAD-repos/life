@@ -12,7 +12,11 @@ import { readMainBrief } from "../assignments/agent-packet";
 import { register } from "../assignments/assignment-writes";
 import { tellLiveLifeWork } from "../main-session/life-work-live";
 import { askLife } from "../main-session/main-session";
-import { askEntryOf } from "../main-session/thread-entries";
+import {
+  askEntryOf,
+  followEntry,
+  openEntry,
+} from "../main-session/thread-entries";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import {
   askedOf,
@@ -144,6 +148,7 @@ test("card-title-not-his-words: only his choice after a question launches the or
       brief: "Test brief",
       runtime: "pi",
     });
+    const earlier = openEntry(db, { words: "Earlier report" });
     const first = askLife(
       t.agentService,
       {
@@ -169,6 +174,9 @@ test("card-title-not-his-words: only his choice after a question launches the or
     t.fake.exit(firstRef);
     await Promise.all([first, detail]);
     const entry = askEntryOf(db, "report")?.id;
+    expect(
+      followEntry(db, earlier, { refs: [], text: "Fixed: Earlier report." })
+    ).toBeNumber();
 
     await askedOf(
       t,
