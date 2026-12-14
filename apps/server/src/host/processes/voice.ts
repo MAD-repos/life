@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { parseEnv } from "node:util";
 import { isMeasuredCopy } from "../../core/clock";
 import { EMBEDDER_URL } from "../../core/embedder";
+import { isThere } from "../../core/files";
 import { digest, sha256Hex, sha256Of } from "../../core/hash";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { log } from "../../core/log";
@@ -235,11 +236,15 @@ export const embedderArgsOf = (model: string) => [
 const identityHomeOf = (at: VoicePaths) => join(at.support, "identity");
 const identityProjectOf = (at: VoicePaths) => join(at.resources, "identity");
 
-/** Whether cloud transcription is explicitly authorized for this computer and has its OpenRouter key. */
-export const isCloudVoiceReadyOf = (
-  v: Pick<VoiceInputs, "capable" | "openRouterKey" | "transcriber">
-) =>
-  isCloudVoiceAuthorized(v.transcriber, v.capable) && Boolean(v.openRouterKey);
+/** An existing archive needs its reader even when this computer cannot transcribe.
+ * Only serverEnvOf grants cloud access, independently of the launch decision. */
+export const canRunVoiceServerOf = (
+  v: Pick<VoiceInputs, "at" | "capable" | "openRouterKey" | "transcriber">
+): boolean =>
+  v.capable ||
+  (isCloudVoiceAuthorized(v.transcriber, v.capable) &&
+    Boolean(v.openRouterKey)) ||
+  isThere(recordingsEnvOf(v.at.support).DATABASE_PATH);
 
 /**
  * The one table: how each child runs now, a reason it can't (a string), or nothing when the host lacks that capability.
@@ -277,7 +282,7 @@ export const VOICE_LAUNCHES: Record<
       ),
     })),
   server: (v) => {
-    if (v.capable || isCloudVoiceReadyOf(v)) {
+    if (canRunVoiceServerOf(v)) {
       return {
         args: [],
         binary: join(v.at.helpers, hostPlatformFor(v.windows).voiceExecutable),

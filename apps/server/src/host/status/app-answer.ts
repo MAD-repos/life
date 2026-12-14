@@ -14,16 +14,17 @@ import {
   RESTART_AFTER_SECONDS,
   supervisedOf,
 } from "../processes/supervised";
-import { isCloudVoiceReadyOf } from "../processes/voice";
+import { canRunVoiceServerOf, voicePathsHere } from "../processes/voice";
 import { isSetUp } from "../setup/init";
 
 // `life app`'s answer, one object: the Mac app reads it as the helper's JSON, the Windows host calls it in process.
 // Neither keeps a copy of what a host keeps running or how often it runs the nightly.
 
-/** Whether voice's cloud transcription is explicitly authorized (`mai`) and has its OpenRouter key (what Windows needs). */
+/** Windows supervises the same server that the launch table permits. */
 const canRunVoiceServer = () => {
   try {
-    return isCloudVoiceReadyOf({
+    return canRunVoiceServerOf({
+      at: voicePathsHere(),
       capable: hostPlatform.isCapableHere(),
       openRouterKey: readOpenRouterKey(),
       transcriber: settings().voice?.transcriber,

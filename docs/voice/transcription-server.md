@@ -52,6 +52,10 @@ The worker reads queued jobs oldest first and checks the transcription switch an
 The local speech service supplies turns, language labels and words. See [Who transcribes](processing.md#who-transcribes)
 for the boundary between local and paid work. Interactive dictation has priority over waiting requests.
 
+On Windows and Macs without local speech support, an existing voice archive keeps the server available
+for transcripts, audio and spending even without cloud permission. Without an authorized provider or
+local speech service, pending recordings stay queued.
+
 Paid sends use one allocator (`mai-slots.ts`). A job records its attempt before the synchronous POST.
 The response is final. A rate limit or a refusal for missing credentials or credit can wait. A lost answer,
 timeout, interrupted paid send or invalid transcript may have cost money and cannot trigger automatic resubmission.

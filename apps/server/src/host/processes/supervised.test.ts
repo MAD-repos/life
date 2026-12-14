@@ -31,7 +31,7 @@ test("a host keeps the archive, the gateway and the watcher always, chat-sync on
   ).toEqual([["archive"], ["gateway"], ["watch"], ["agent-service"]]);
 });
 
-test("voice's server runs as a supervised command only on Windows with explicit cloud authorization and OpenRouter key", () => {
+test("only Windows supervises the voice server when it can run", () => {
   expect(
     supervisedOf({
       agentService: false,

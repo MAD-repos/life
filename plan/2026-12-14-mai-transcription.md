@@ -53,3 +53,5 @@ Setup failure revokes the running grant and restores the previous choice. Keep t
 Replace the intermittent replay and session fixtures. Check real JSON record and replay with both provider and judge counts, verify exact process queries and signals, and exercise two real children using a readiness pipe. Run the merge command for the matching OTA pass and for wrong-base, signing and mixed-change refusals. Keep all timing thresholds.
 
 After the scheduler refresh, the Pi talk suite exceeded five seconds alone. Replace its four launches with two. Check normal replies, Unicode separators, usage, session reuse and cancellation together in one real session. Keep a separate fresh process to verify stopping a running turn.
+
+Existing voice archives must remain accessible on hosts without local speech or an authorized cloud provider. The launch decision checks for an archive, while credentials still require explicit permission. Verify historical text, audio, spending and no uploads. During reconciliation replace a pending send after the batch read to test the stale timestamp guard.

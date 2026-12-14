@@ -1,10 +1,13 @@
 // What comes back for a sent job (job-results.ts): synchronous MAI answers and reconcile.
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
+import { DAY, SECOND } from "@life/server/src/core/clock";
 import { countRows } from "@voice/db";
 import { transcriptionJobs, turns } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
 import { setSwitches } from "../store/switches";
 import { jobBench } from "../test-support/job-bench";
+import { storeTranscript } from "../test-support/testing";
+import { reconcile, SPEECH_CUT_OFF_MS } from "./job-results";
 
 const {
   admitFragment,
@@ -22,10 +25,12 @@ const {
   withMai,
 } = jobBench();
 
+const NEXT_BLOCK = 100;
+
 test("reconcile fails old historical scribe sends immediately and cut-off MAI sends past cut-off, never replaying", async () => {
   const app = appWith(withMai);
   const oldScribe = await admitFragment(app, audio(60), 1);
-  const cutOffMai = await admitFragment(app, audio(60), 100);
+  const cutOffMai = await admitFragment(app, audio(60), NEXT_BLOCK);
   const liveMai = await admitFragment(app, audio(60), 200);
   env.db
     .update(transcriptionJobs)
@@ -91,7 +96,7 @@ test("a refusal fails unbilled at once; a 5xx or invalid response fails maybeBil
 
   // 5xx may have been billed: fails immediately as maybeBilled, never sent again.
   fake.respond = () => new Response("upstream", { status: 503 });
-  const maybe = await admitFragment(app, audio(60), 100);
+  const maybe = await admitFragment(app, audio(60), NEXT_BLOCK);
   await app.s.worker.work();
   await app.s.worker.tick();
   expect(jobRow(maybe)).toMatchObject({
@@ -170,17 +175,96 @@ test("the removed ElevenLabs webhook route is closed", async () => {
   expect(authorized.status).toBe(403);
 });
 
-test("a stale reconcile skips a job whose send timestamp moved", async () => {
+const historicalJob = async (
+  app: ReturnType<typeof appWith>
+): Promise<{
+  id: string;
+  original: ReturnType<typeof audio>;
+  saved: { start: number; end: number; text: string; speakerId: string };
+  spending: string;
+}> => {
+  const original = audio();
+  const id = await admitFragment(app, original, 1);
+  env.db
+    .update(transcriptionJobs)
+    .set({
+      state: "completed",
+      transcriber: "scribe",
+      billableSeconds: original.seconds,
+    })
+    .where(eq(transcriptionJobs.id, id))
+    .run();
+  const saved = {
+    start: 0,
+    end: 1,
+    text: "Saved words",
+    speakerId: "speaker_0",
+  };
+  storeTranscript(env.db, id, [saved]);
+  const from = jobRow(id).createdAt;
+  const to = new Date(from.getTime() + DAY);
+  return {
+    id,
+    original,
+    saved,
+    spending: `/spending?from=${from.toISOString()}&to=${to.toISOString()}`,
+  };
+};
+
+describe("archive-only voice", (): void => {
+  it("voice-archive-without-cloud: historical text, audio and costs remain readable while a stale cloud switch sends nothing", async (): Promise<void> => {
+    // Even an unrelated key in the test environment cannot authorize a stale switch.
+    const app = appWith();
+    setSwitches(env.db, { transcriber: "mai" });
+    const { id, original, saved, spending } = await historicalJob(app);
+    const queued = await admitFragment(app, audio(60), NEXT_BLOCK);
+    await app.s.worker.work();
+    const read = (path: string): Promise<Response> =>
+      Promise.resolve(app.request(path, { headers: auth }));
+    expect(
+      await (await read(`/transcription-jobs/${id}/transcript`)).json()
+    ).toMatchObject({ turns: [saved] });
+    expect(
+      await (await read(`/transcripts/${id}/audio`)).bytes()
+    ).toStrictEqual(original.data);
+    expect(await (await read(spending)).json()).toMatchObject({
+      jobs: [{ transcriber: "scribe", billableSeconds: original.seconds }],
+    });
+    expect([jobRow(queued).state, uploads()]).toStrictEqual(["queued", []]);
+  });
+});
+
+test("a stale reconcile skips a job whose send timestamp moved", async (): Promise<void> => {
   const app = appWith(withMai);
-  const jobId = await admitFragment(app, audio(60), 1);
+  const first = await admitFragment(app, audio(60), 1);
+  const second = await admitFragment(app, audio(60), NEXT_BLOCK);
+  const expired = Date.now() - SPEECH_CUT_OFF_MS - SECOND;
   env.db.run(
-    sql`update transcription_jobs set state = 'submitted', transcriber = 'mai', request_sent_at = ${Date.now()} where id = ${jobId}`
+    sql`update transcription_jobs set state='submitted', transcriber='mai', request_sent_at=case when id=${first} then ${expired - 1} else ${expired} end`
   );
-  expect(await app.s.worker.tick()).toEqual({
-    checked: 1,
+  // Both expired sends have been read. Replace the second before its stale update.
+  const fresh = new Date();
+  const result = reconcile(
+    env.db,
+    () => {
+      env.db
+        .update(transcriptionJobs)
+        .set({ requestSentAt: fresh })
+        .where(eq(transcriptionJobs.id, second))
+        .run();
+    },
+    { after: { id: "", requestSentAt: new Date(0) } }
+  );
+  expect(result).toStrictEqual({
+    checked: 2,
     completed: 0,
-    failed: 0,
+    failed: 1,
     retried: 0,
   });
-  expect(jobRow(jobId).state).toBe("submitted");
+  expect(jobRow(first).state).toBe("failed");
+  expect(jobRow(second)).toMatchObject({
+    state: "submitted",
+    requestSentAt: fresh,
+    maybeBilled: false,
+  });
 });

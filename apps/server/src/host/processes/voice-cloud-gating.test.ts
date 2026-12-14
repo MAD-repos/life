@@ -1,6 +1,16 @@
-import { describe, expect, test as it } from "bun:test";
+import { describe, expect, test as it, onTestFinished } from "bun:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { supervisedOf } from "./supervised";
 import type { VoiceInputs, VoicePaths } from "./voice";
-import { passedWith, serverEnvOf, VOICE_LAUNCHES } from "./voice";
+import {
+  canRunVoiceServerOf,
+  passedWith,
+  recordingsEnvOf,
+  serverEnvOf,
+  VOICE_LAUNCHES,
+} from "./voice";
 
 const at: VoicePaths = {
   codex: "/app/codex",
@@ -95,8 +105,45 @@ describe("voice cloud env gating", (): void => {
   });
 });
 
+const existingArchive = async (): Promise<string> => {
+  const support = await mkdtemp(join(tmpdir(), "voice-history-"));
+  onTestFinished(() => rm(support, { force: true, recursive: true }));
+  await writeFile(recordingsEnvOf(support).DATABASE_PATH, "archive fixture");
+  return support;
+};
+
 describe("voice cloud launch gating", (): void => {
-  it("blocks incapable voice server launches without explicit mai and OpenRouter key, while capable local launches stay key-free", (): void => {
+  it.each([false, true])(
+    "voice-archive-without-cloud: existing history can launch without granting transcription (Windows %s)",
+    async (windows): Promise<void> => {
+      const support = await existingArchive();
+      const host = inputs({
+        at: { ...at, support },
+        windows,
+        extra,
+        openRouterKey: "sk-or-unrelated",
+      });
+      const commands = supervisedOf({
+        agentService: false,
+        canRunVoiceServer: canRunVoiceServerOf(host),
+        windows,
+      });
+      expect(
+        commands.some((args) => args.join(" ") === "voice run server")
+      ).toBe(windows);
+      const launch = VOICE_LAUNCHES.server(host);
+      expect(launch).toMatchObject({ env: recordingsEnvOf(support) });
+      if (typeof launch !== "object") {
+        throw new Error("archive server unavailable");
+      }
+      expect([
+        launch.env.OPENROUTER_API_KEY,
+        launch.env.LIFE_CLOUD_SPEECH_SCOPE,
+        launch.env.IDENTITY_URL,
+      ]).toStrictEqual([undefined, undefined, undefined]);
+    }
+  );
+  it("new installs without local speech need authorized MAI, capable local launches stay key-free", (): void => {
     const localLaunch = VOICE_LAUNCHES.server(
       inputs({ capable: true, secrets: {}, speakers: false })
     );

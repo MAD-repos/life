@@ -10,7 +10,7 @@ export const RESTART_AFTER_SECONDS = 5;
 /**
  * The helper commands a host keeps running: the archive, the gateway and the watcher always, `chat-sync` on the Mac (no
  * chat.db, ChatStorage or homeserver on Windows), the agent service when it is on, and voice's server on Windows when
- * explicit cloud transcription (`mai`) is chosen with a configured OpenRouter key (on the Mac, voice runs under launchd).
+ * an archive exists or cloud transcription is authorized and configured (on the Mac, voice runs under launchd).
  */
 export const supervisedOf = (host: {
   agentService: boolean;
