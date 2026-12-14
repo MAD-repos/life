@@ -48,6 +48,6 @@ Setup now passes the displayed mode and rejects a mismatch before any writes. Th
 
 The owner declined a timing exception. Replace all four flagged voice files. Keep real Silero and compiled-host coverage, reset one migrated archive per suite, compare both late-batch failures against one reference, and interrupt a pending worker request without a timer. Check exit status for export and import. No change to timeout or speed policy.
 
-Setup failure revokes the running grant and restores the previous choice. Keep the server stopped if restoration cannot be confirmed. Windows prepares credentials before publishing the choice. Readiness requires a usable mode and cloud authorization where needed.
+Setup failure revokes the running grant and restores the previous choice. Keep the server stopped if restoration cannot be confirmed. Windows prepares credentials before publishing the choice and restores the prior mode if logging fails after saving. Readiness requires a usable mode and cloud authorization where needed.
 
 Replace the intermittent replay and session fixtures. Check real JSON record and replay with both provider and judge counts, verify exact process queries and signals, and exercise two real children using a readiness pipe. Run the merge command for the matching OTA pass and for wrong-base, signing and mixed-change refusals. Keep all timing thresholds.

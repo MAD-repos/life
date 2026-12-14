@@ -1,4 +1,4 @@
-import { describe, expect, it, test } from "bun:test";
+import { describe, expect, it, onTestFinished, spyOn, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse, stringify } from "yaml";
@@ -245,6 +245,31 @@ describe("setup languages absent key", (): void => {
         settings().voice?.transcriber,
         server.seen.at(-1)?.body,
       ]).toMatchObject([undefined, 0, 0, "local", { transcriber: "local" }]);
+    });
+  });
+});
+
+describe("speech authorization on Windows", (): void => {
+  it("setup-windows-save-failure: a failed change log cannot leave an MAI grant for the supervisor", async (): Promise<void> => {
+    await withSetupVoiceFixture("sk-or-setup-test", async () => {
+      setSettings({ voice: {} });
+      const changes = await import("../settings/owner-changes");
+      const published: (string | undefined)[] = [];
+      const log = spyOn(changes, "recordOwnerChange").mockImplementation(
+        (): never => {
+          published.push(settings().voice?.transcriber);
+          throw new Error("change log unwritable");
+        }
+      );
+      onTestFinished(() => log.mockRestore());
+      await expect(
+        setupLanguages('["Other"]', "mai", () => Promise.resolve(0), {
+          capable: false,
+          windows: true,
+        })
+      ).rejects.toThrow("change log unwritable");
+      expect(published[0]).toBe("mai");
+      expect(settings().voice?.transcriber).toBeUndefined();
     });
   });
 });

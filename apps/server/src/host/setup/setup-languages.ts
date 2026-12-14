@@ -27,6 +27,25 @@ const writeLanguages = async (names: string[], said: string): Promise<void> => {
   }
 };
 
+// The Windows supervisor starts the child from the saved choice. Prepare
+// credentials first. A change-log failure can reject a save after persistence.
+const publishWindowsChoice = async (
+  prepare: () => Promise<number>,
+  publish: () => Promise<unknown>,
+  restore: () => Promise<unknown>
+): Promise<number> => {
+  const code = await prepare();
+  if (code === 0) {
+    try {
+      await publish();
+    } catch (error) {
+      await restore();
+      throw error;
+    }
+  }
+  return code;
+};
+
 const activateVoice = async (
   startVoice: () => Promise<number>,
   reconcile: typeof reconcileVoiceSwitches,
@@ -99,14 +118,12 @@ export async function setupLanguages(
     changeSetting([{ key: "voice.transcriber", value }], reason, "setup", {
       by: "tap",
     });
-  // Windows' supervisor owns the process. Prepare secrets before publishing the choice.
-  // The supervisor reads that choice and reconciles the switch when it starts the child.
   if (windows) {
-    const prepared = await startVoice();
-    if (prepared === 0) {
-      await save(mode, said);
-    }
-    return prepared;
+    return publishWindowsChoice(
+      startVoice,
+      () => save(mode, said),
+      () => save(previous, `${said} (reverted)`)
+    );
   }
 
   const stop = opts.stopServer ?? stopVoiceServer;
