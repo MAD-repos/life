@@ -116,6 +116,10 @@ The first independent review found five gaps. Chat now leaves attachments and co
 
 Chat and the answer handler now use the same function to calculate the approved version. The Gmail cache introduced on main initially mistook an unsent draft for undated mail and missed the later Sent record with the same id. The approval regression caught it. Bypass both the archive and the undated cache for drafts. All 38 mail tests and 99 messaging and approval tests passed.
 
+On integration with the revised iPhone chat, preserve edited words across a replacement request and use the current delivery indicators. The combined Swift run passed 229 tests. The landing gate also exposed a timeout in the build queue tests under load. The real launcher now loses its cached proof after taking the light lock. The readmitted worker claims that same lock and records its lane without running a nested build. Both destinations keep the existing time limit.
+
+An open chat also needs to refresh when Later changes. A held poll previously missed both deferral and expiry. The same cursor now sees one change on each deferral, expiry and undo without a request write.
+
 ## Pilot outcome
 
 The shared request and rollback paths now pass the server tests. A correction in a linked conversation also drops the draft from a warm chat page and list. Seventy-seven focused Swift tests and a Debug build passed. After the handoff, an isolated Debug app with a synthetic connector showed the same dinner reply and actions on Home and in Messaging in both themes. Skip from Messaging in light mode and Home in dark mode each produced one Skip answer and no send. The other view reflected each change after refresh. Edit and cancel restored the proposal. The first replay used an unrelated sent response after Skip. Repeating with the matching skipped request showed Done. The simulator was restored to light mode and released. This was a simulated connection. There was no live push or real account send.

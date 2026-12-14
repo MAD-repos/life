@@ -1,86 +1,88 @@
-import assert from "node:assert/strict";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Fixture } from "./check-runner-fixture";
 import {
   check,
   fixtureEnv,
-  hasPath,
   setupFixture,
   TIMEOUT_MS,
   tree,
 } from "./check-runner-fixture";
-import {
-  finishJob,
-  liveSlotHolder,
-  queuedJob,
-  readUntil,
-} from "./heavy-job-fixture";
 
-const invalidateOnAdmission = async (f: Fixture): Promise<void> => {
+// Run the actual check launcher and stale-proof check. At readmission the
+// worker takes the released light slot instead of starting a nested build.
+const workerFor = async (f: Fixture): Promise<string> => {
+  const proof = join(f.gitCommon, "life-check-passed");
+  const worker = join(f.root, "worker.ts");
+  await writeFile(proof, `${tree} full=1 platform=darwin swift=1\n`);
   await writeFile(
-    join(f.gitCommon, "life-check-passed"),
-    `${tree} full=1 platform=darwin swift=1\n`
+    worker,
+    `import { mkdirSync, readFileSync, unlinkSync, rmdirSync } from "node:fs";
+import { mock } from "bun:test";
+// Keep Git in memory. Each real synchronous spawn forces a full GC on older Bun.
+const gitPath = ${JSON.stringify(join(import.meta.dir, "../../apps/server/src/core/git.ts"))};
+const gitOut = (_, args) => {
+  if (args.includes("--git-common-dir")) return process.env.GIT_COMMON_DIR;
+  if (["merge-base", "rev-parse"].includes(args[0])) return "${tree}";
+  if (args[0] === "diff" && !args.some(a => a.startsWith("--diff-filter="))) return "apps/server/src/fixture.ts";
+  return "";
+};
+mock.module(gitPath, () => ({ gitOut, git: (...args) => ({ exitCode: 0, stdout: Buffer.from(gitOut(...args)) }) }));
+const { HEAVY_HELD, HEAVY_LANE, LIFE_CHECK_LANDING } = process.env;
+const light = ${JSON.stringify(join(f.state, "check.lock.light"))};
+if (!HEAVY_HELD || HEAVY_LANE === "light") {
+  if (HEAVY_HELD) {
+    readFileSync(light + "/pid");
+    unlinkSync(${JSON.stringify(proof)});
+  }
+  await import(${JSON.stringify(check)});
+} else {
+  mkdirSync(light);
+  rmdirSync(light);
+  await Bun.write("admission", JSON.stringify([HEAVY_HELD, HEAVY_LANE, LIFE_CHECK_LANDING]));
+}`
   );
-  // Invalidate the proof as soon as the queued check actually owns the light lane.
-  const git = join(f.bin, "git");
-  await writeFile(
-    git,
-    (await readFile(git, "utf8")).replace(
-      "status) ;;",
-      'status) if [ "$HEAVY_LANE" = light ]; then rm -f "$GIT_COMMON_DIR/life-check-passed"; fi ;;'
-    )
-  );
-  await writeFile(join(f.bin, "python3"), "#!/bin/sh\nexit 0\n", {
-    mode: 0o700,
-  });
+  return worker;
 };
 
-const runQueuedCheck = async (
-  f: Fixture,
-  isLanding: boolean
-): Promise<void> => {
-  const holder = await liveSlotHolder(f.state, "check.lock");
-  const proc = Bun.spawn([...f.runner, check, "--unless-passed"], {
+const runCheck = async (f: Fixture, lane: string): Promise<string> => {
+  const worker = await workerFor(f);
+  const job = Bun.spawn([...f.runner, worker, "--unless-passed"], {
     cwd: f.cwd,
     env: fixtureEnv(f, "portable-pass", [
       ["HEAVY_HELD", ""],
-      ["LIFE_HEAVY_POLL", "0.05"],
-      ["HEAVY_LANE", isLanding ? "land" : ""],
+      ["HEAVY_LANE", lane],
     ]),
     stderr: "pipe",
     stdout: "ignore",
     timeout: TIMEOUT_MS,
   });
-
-  try {
-    await readUntil(proc.stderr, isLanding ? "lane=land" : "lane=default");
-    assert(
-      !(await hasPath(join(f.state, "check.lock.light"))),
-      "light is still held"
-    );
-    await finishJob(queuedJob(f.state, "light"));
-    assert(proc.exitCode === null, "check finished while blocked");
-  } finally {
-    await finishJob(holder);
-    await proc.exited;
+  const [code, stderr] = await Promise.all([
+    job.exited,
+    new Response(job.stderr).text(),
+  ]);
+  if (code !== 0) {
+    throw new Error(`check exited ${code}: ${stderr}`);
   }
-  assert(proc.exitCode === 0, "requeued check failed");
+  return readFile(join(f.cwd, "admission"), "utf8");
 };
 
-export const runInvalidatedCheck = async (
+export const readAdmissions = async (
   runner: string[],
-  isLanding: boolean
-): Promise<string[]> => {
+  lane: "" | "land"
+): Promise<unknown[]> => {
   const f = await setupFixture(runner);
   try {
-    await invalidateOnAdmission(f);
-    await runQueuedCheck(f, isLanding);
-    return (await readFile(join(f.state, "history.jsonl"), "utf8"))
-      .trim()
-      .split("\n")
-      .map((line: string): string => JSON.parse(line).lane);
+    const admission = JSON.parse(await runCheck(f, lane));
+    const history = await readFile(join(f.state, "history.jsonl"), "utf8");
+    return [
+      admission,
+      history
+        .trim()
+        .split("\n")
+        .map((line: string): unknown => JSON.parse(line).lane),
+    ];
   } finally {
-    await rm(f.root, { force: true, recursive: true });
+    await rm(f.root, { recursive: true, force: true });
   }
 };

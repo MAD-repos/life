@@ -19,22 +19,21 @@ import { CORRECTIONS } from "../store/memory-paths";
 interface CardLaterFold {
   deferred: Map<string, string>;
   deferredHome: Map<string, string>;
-  /** The matter his latest Later on each check held, as its `deferred` line named it then. */
-  deferredMatter: Map<string, string>;
+  latest: Map<string, Extract<Correction, { kind: "deferred" }>>;
 }
 
 const MOVE = "move:";
 const MOVE_STEP = /^(move:[^/]*)\/.*$/;
 
 /** Raw fold of his `deferred` corrections, cached by `readAppended`. */
-const readRawCardLaters = () =>
+const readRawCardLaters = (): CardLaterFold =>
   readAppended<Correction, CardLaterFold>(
     CORRECTIONS,
     Correction,
     () => ({
       deferred: new Map(),
       deferredHome: new Map(),
-      deferredMatter: new Map(),
+      latest: new Map(),
     }),
     (fold, c) => {
       if (c.kind !== "deferred") {
@@ -42,11 +41,7 @@ const readRawCardLaters = () =>
       }
       const key = c.ref.replace(MOVE_STEP, "$1");
       fold.deferred.set(key, c.until);
-      if (c.matter) {
-        fold.deferredMatter.set(key, c.matter);
-      } else {
-        fold.deferredMatter.delete(key);
-      }
+      fold.latest.set(key, c);
       if (c.home) {
         fold.deferredHome.set(key, c.at);
       } else {
@@ -54,6 +49,32 @@ const readRawCardLaters = () =>
       }
     }
   );
+
+/** A submitted request's last Later change, including undo and expiry without a new ledger line. */
+export const readDraftLaterChanges = (
+  now: Date
+): ((id: string) => string | undefined) => {
+  const { latest, deferredHome } = readRawCardLaters();
+  const arrival = deferredHome.size > 0 ? readHomeArrival() : undefined;
+  return (id): string | undefined => {
+    const change = latest.get(id);
+    if (!change) {
+      return undefined;
+    }
+    const { at, until } = change;
+    if (Date.parse(until) <= Date.parse(at)) {
+      return at;
+    }
+    const end =
+      arrival !== undefined &&
+      change.home === true &&
+      Date.parse(arrival) > Date.parse(at) &&
+      Date.parse(arrival) < Date.parse(until)
+        ? arrival
+        : until;
+    return Date.parse(end) <= now.getTime() ? end : at;
+  };
+};
 
 /** The key his Later holds on: a your move check's matter (`move:<matter>`, followed through merges), else the check. */
 export const laterKeyOf = (ref: string, matterNow = readMergedInto()) => {
@@ -99,9 +120,9 @@ const matterIdOfRef = (key: string, matterNow: (id: string) => string) => {
  * for a line from before it named one, a your move check's own (`laterKeyOf`) or a new matter check's, also followed.
  */
 export const laterMatterOf = (ref: string, matterNow = readMergedInto()) => {
-  const named = readRawCardLaters().deferredMatter.get(
+  const named = readRawCardLaters().latest.get(
     ref.replace(MOVE_STEP, "$1")
-  );
+  )?.matter;
   return named
     ? matterNow(named)
     : matterIdOfRef(laterKeyOf(ref, matterNow), matterNow);

@@ -1,9 +1,13 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { appendJsonl } from "../../core/jsonl";
 import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
+import { CORRECTIONS } from "../../memory/store/memory-paths";
+import { Correction } from "../../records/correction";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { readerOf } from "../http/mcp-tool";
 import type { ChatChangedReads } from "./chat-changes";
@@ -16,7 +20,7 @@ import { openChatChanges, recordChatChanges } from "./chat-sync";
 
 // What the gateway reads of chat-sync's file: the facts that move a row, never typing; each network's reach.
 
-test("typing never moves the chat list's seq; a receipt does, and names its chat; a network with no row yet is ok", () => {
+it("typing never moves the chat list's seq; a receipt does, and names its chat; a network with no row yet is ok", () => {
   const dir = mkdtempSync(join(tmpdir(), "chat-changes-"));
   const path = join(dir, "chat-changes.sqlite");
   try {
@@ -70,7 +74,7 @@ function pollFixture() {
     path,
     refOf: (source: string, chat: string) => `chat:${source}|${chat}`,
   };
-  const poll = (cursor: string | null, args = {}) =>
+  const poll = (cursor: string | null = null, args = {}) =>
     pollChatChanges(
       args,
       cursor,
@@ -82,17 +86,17 @@ function pollFixture() {
   return { cards, deps, dir, fact, marks, path, poll };
 }
 
-const changesOf = (r: ReturnType<typeof pollChatChanges>) =>
+const changesOf = (r: ReturnType<typeof pollChatChanges>): string[] =>
   r.events.map((e) => [e.data.chat, ...e.data.changes].join(" "));
 
-test("chat-changed-survives-restart: a cursor before a restart gets the rows after it; a rebuilt file or trimmed rows get one reread", () => {
+it("chat-changed-survives-restart: a cursor before a restart gets the rows after it; a rebuilt file or trimmed rows get one reread", () => {
   const f = pollFixture();
   try {
     let db = openChatChanges(f.path);
     db.run(
       "insert into typing values ('chat:line|!a', '[\"Mai\"]', '2026-12-09T10:00:10.000Z')"
     );
-    const first = f.poll(null);
+    const first = f.poll();
     expect(changesOf(first)).toEqual(["chat:line|!a typing"]);
     recordChatChanges(db, f.deps, [f.fact("chat:line|!a", ["message"])]);
     db.close();
@@ -131,6 +135,14 @@ test("chat-changed-survives-restart: a cursor before a restart gets the rows aft
   }
 });
 
+const addDraft = (f: ReturnType<typeof pollFixture>, id: string): void => {
+  f.cards.push({
+    at: "2026-12-09T10:00:00.000Z",
+    draft: { channel: "line", chat: "!b" },
+    id,
+  } as never);
+};
+
 const draftChangesOf = (
   f: ReturnType<typeof pollFixture>,
   cursor: string
@@ -158,18 +170,14 @@ const draftChangesOf = (
   return [changesOf(delivered), changesOf(f.poll(delivered.cursor))];
 };
 
-test("chat.changed: marks and cards come through their own cursor parts; marks older than the kept entries get one reread; an agent is refused", () => {
+it("chat.changed: marks and cards come through their own cursor parts; marks older than the kept entries get one reread; an agent is refused", () => {
   const f = pollFixture();
   try {
     openChatChanges(f.path).close();
-    const start = f.poll(null);
+    const start = f.poll();
     f.marks.seq = 1;
     f.marks.changed.push({ scope: "chat:line|!a", seq: 1 });
-    f.cards.push({
-      at: "2026-12-09T10:00:00.000Z",
-      draft: { channel: "line", chat: "!b" },
-      id: "dec_000000000001",
-    } as never);
+    addDraft(f, "dec_000000000001");
     const r = f.poll(start.cursor);
     expect(changesOf(r)).toEqual(["chat:line|!a marks", "chat:line|!b draft"]);
     expect(changesOf(f.poll(r.cursor))).toEqual([]);
@@ -201,13 +209,13 @@ test("chat.changed: marks and cards come through their own cursor parts; marks o
   }
 });
 
-test("chat.changed's wire: a message with its newest, a receipt with its read through, typing, a network reach; a gap's one reread", () => {
+it("chat.changed's wire: a message with its newest, a receipt with its read through, typing, a network reach; a gap's one reread", () => {
   const f = pollFixture();
   try {
     const db = openChatChanges(f.path);
     // The file's own id is random; a made-up one keeps the fixture's cursor the same every run.
     db.run("update cursors set cursor = 'file_made_up' where source = 'file'");
-    const start = f.poll(null);
+    const start = f.poll();
     recordChatChanges(db, f.deps, [
       {
         ...f.fact("chat:line|!a", ["message"]),
@@ -237,4 +245,42 @@ test("chat.changed's wire: a message with its newest, a receipt with its read th
   } finally {
     rmSync(f.dir, { force: true, recursive: true });
   }
+});
+
+describe("chat-draft-later-poll", () => {
+  const ref = "dec_0000000000bb";
+  const until = "2026-12-09T11:00:00.000Z";
+  const undo = "2026-12-09T11:02:00.000Z";
+  const moveTo = (
+    f: ReturnType<typeof pollFixture>,
+    at: string,
+    end?: string
+  ): void => {
+    f.deps.now = (): number => Date.parse(at);
+    if (end !== undefined) {
+      appendJsonl(CORRECTIONS, Correction, [
+        { at, kind: "deferred", ref, schemaVersion: 1, until: end },
+      ]);
+    }
+  };
+  it("an existing cursor sees Later, expiry and undo exactly once", async () => {
+    const f = pollFixture();
+    try {
+      addDraft(f, ref);
+      let page = f.poll();
+      for (const [at, end] of [
+        ["2026-12-09T10:00:01.000Z", until],
+        [until, undefined],
+        ["2026-12-09T11:01:00.000Z", "2026-12-09T12:00:00.000Z"],
+        [undo, undo],
+      ] as const) {
+        moveTo(f, at, end);
+        page = f.poll(page.cursor);
+        expect(changesOf(page)).toStrictEqual(["chat:line|!b draft"]);
+        expect(changesOf(f.poll(page.cursor))).toStrictEqual([]);
+      }
+    } finally {
+      await rm(f.dir, { force: true, recursive: true });
+    }
+  });
 });

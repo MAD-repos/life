@@ -4,6 +4,7 @@ import { byInstant, clock } from "../../core/clock";
 import { CHAT_CHANGES } from "../../core/paths";
 import { withReadOnlyDb } from "../../core/sqlite";
 import type { Reader } from "../../memory/corrections/visibility";
+import { readDraftLaterChanges } from "../../memory/owner-requests/defer-owner-request";
 import { deliveredAtOf } from "../../memory/owner-requests/owner-request-delivery";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { chatRefOf } from "../../memory/refs/refs";
@@ -154,9 +155,10 @@ export const chatChangedReadsNow = (): ChatChangedReads => {
 const isAfter = (a: string, b: string) => !b || Date.parse(a) > Date.parse(b);
 
 /** When a card last moved: asked, delivered, held, withdrawn, answered, sent or ended. */
-const movedAtOf = (c: Card, now: Date) =>
+const movedAtOf = (c: Card, now: Date, later?: string) =>
   [
     c.at,
+    later,
     c.answer?.at,
     c.delivered?.at,
     deliveredAtOf(c, now),
@@ -271,10 +273,21 @@ export function pollChatChanges(
   const was = cursor ? decode(cursor, ChatChangedCursor) : null;
   const read = readChangesFile(reads.path, was?.sync ?? null, now);
   const marks = reads.marks();
-  const cards = reads.cards();
+  const requests = reads.cards();
+  const later = requests.some((c) => c.draft?.chat)
+    ? readDraftLaterChanges(now)
+    : undefined;
+  const cards = requests.map((card) => ({
+    card,
+    moved: movedAtOf(
+      card,
+      now,
+      card.draft?.chat ? later?.(card.id) : undefined
+    ),
+  }));
   const newestCard =
     cards
-      .map((c) => movedAtOf(c, now))
+      .map(({ moved }) => moved)
       .sort(byInstant)
       .at(-1) ?? "";
   const answer = (
@@ -339,13 +352,13 @@ export function pollChatChanges(
       })),
     ...cards
       .filter(
-        (c) =>
+        ({ card: c, moved }) =>
           c.draft?.chat &&
           c.draft.channel &&
-          isAfter(movedAtOf(c, now), was.requestsForOwner)
+          isAfter(moved, was.requestsForOwner)
       )
-      .map((c) => ({
-        at: movedAtOf(c, now),
+      .map(({ card: c, moved }) => ({
+        at: moved,
         changes: ["draft"],
         chat: reads.refOf(c.draft?.channel as string, c.draft?.chat as string),
         source: c.draft?.channel as string,
