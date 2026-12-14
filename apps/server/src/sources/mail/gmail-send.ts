@@ -36,6 +36,8 @@ interface Options {
 
 /** What a Message-ID may hold in a Gmail search: no space, quote, brace, paren or search operator (`|`, `!`, a leading `-`). */
 const MESSAGE_ID = /^\w[\w.#$%&'*+/=?^`~@-]*$/;
+/** Gmail's own message id format (used when a stored mail lacked an RFC `Message-ID` header). */
+const GMAIL_ID = /^[A-Za-z0-9_-]+$/u;
 /** Gmail takes 35 MB a message, its encoding included. ponytail: 25 MB of file; raise it if one is ever refused wrongly. */
 const FILE_MAX = 25_000_000;
 /** What a mail takes besides text: files, a reply into the thread `onMessage` names; no reaction or mention. */
@@ -105,13 +107,60 @@ export function gmailSend({
     const [cmd, { env }] = gogCall("gmail", account, args);
     return run(cmd, { env, timeout });
   };
+  const lookupByGmailId = async (
+    from: string,
+    rfc: string,
+    onMessage: string
+  ): Promise<{ id?: string; problem?: string }> => {
+    const direct = await gog(from, ["get", rfc, "--format=minimal"]);
+    if (direct.code === 0) {
+      return { id: rfc };
+    }
+    if (AUTH.test(direct.stderr)) {
+      return { problem: reauthorize(from) };
+    }
+    return { problem: `${from}'s Gmail has no message ${onMessage}` };
+  };
+  const parseSearchId = (
+    stdout: string,
+    from: string
+  ): { id?: string; problem?: string } => {
+    try {
+      return {
+        id: parseJsonWith(
+          stdout || "{}",
+          gogMessageSearchSchema,
+          "gog gmail search"
+        ).messages?.[0]?.id,
+      };
+    } catch {
+      return { problem: `gog's answer for ${from}'s Gmail wasn't JSON` };
+    }
+  };
+  const resolveReplyId = (
+    from: string,
+    rfc: string,
+    onMessage: string,
+    stdout: string
+  ): Promise<{ id?: string; problem?: string }> => {
+    const parsed = parseSearchId(stdout, from);
+    if (parsed.problem || parsed.id) {
+      return Promise.resolve(parsed);
+    }
+    return GMAIL_ID.test(rfc)
+      ? lookupByGmailId(from, rfc, onMessage)
+      : Promise.resolve({
+          problem: `${from}'s Gmail has no message ${onMessage}`,
+        });
+  };
   /** Proves gog holds `from` with Gmail by a read, and finds the Gmail id of the message replied to: `id` is undefined without one. */
   const lookup = async (
     d: Outgoing
   ): Promise<{ id?: string; problem?: string }> => {
-    const from = d.from as string;
-    const rfc = d.onMessage && messageIdOfMail(d.onMessage);
-    if (d.onMessage && !(rfc && MESSAGE_ID.test(rfc))) {
+    const from = d.from ?? "";
+    const onMessage = d.onMessage ?? "";
+    const rfc = onMessage ? messageIdOfMail(onMessage) : undefined;
+    if (onMessage && !(rfc && MESSAGE_ID.test(rfc))) {
       return { problem: "`onMessage` isn't a mail's id (`mail:<Message-ID>`)" };
     }
     const r = await gog(from, [
@@ -128,22 +177,7 @@ export function gmailSend({
           : `gog couldn't read ${from}'s Gmail: ${r.stderr.trim().slice(-200)}`,
       };
     }
-    if (!rfc) {
-      return {};
-    }
-    let id: string | undefined;
-    try {
-      id = parseJsonWith(
-        r.stdout || "{}",
-        gogMessageSearchSchema,
-        "gog gmail search"
-      ).messages?.[0]?.id;
-    } catch {
-      return { problem: `gog's answer for ${from}'s Gmail wasn't JSON` };
-    }
-    return id
-      ? { id }
-      : { problem: `${from}'s Gmail has no message ${d.onMessage}` };
+    return rfc ? resolveReplyId(from, rfc, onMessage, r.stdout) : {};
   };
   return {
     block: () => Promise.resolve(undefined),

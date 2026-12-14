@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import {
   chmodSync,
   existsSync,
@@ -9,6 +9,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { mkdtemp, readdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { rowsOf } from "../../core/jsonl";
@@ -308,4 +309,40 @@ test("settings-setup-cli-owner-gates: bridge add/remove records each source chan
   } finally {
     writeSettings(SETTINGS, before);
   }
+});
+
+describe("heal-bridges-rewrites-config", (): void => {
+  const octalBase = 8;
+  const modeTail = -3;
+
+  it("heal-bridges-rewrites-config: applies bridgeConfigOf on disk with dated 0600 backup and skips identical rewrite", async (): Promise<void> => {
+    const dir = await mkdtemp(join(tmpdir(), "bridge-heal-"));
+    const cfgPath = join(dir, "config.yaml");
+    await writeFile(
+      cfgPath,
+      "backfill:\n  enabled: false\n  max_initial_messages: 50\n  threads: {}\nbridge:\n  mute_only_on_create: true\n  permissions: {}\n  tag_only_on_create: true\ndouble_puppet:\n  secrets:\n    example.com: as_token:foobar\n"
+    );
+    const current = readYaml(cfgPath);
+    const kept = bridgeConfigOf(current, {
+      asToken: "t0k",
+      gate: OPEN,
+      network: "linkedin",
+    });
+    writeBridgeConfig(cfgPath, kept);
+    const afterFirst = readYaml(cfgPath);
+    const files = await readdir(dir);
+    const mode = (await stat(cfgPath)).mode.toString(octalBase).slice(modeTail);
+    const second = bridgeConfigOf(afterFirst, {
+      asToken: "t0k",
+      gate: OPEN,
+      network: "linkedin",
+    });
+    expect([
+      Bun.deepEquals(current, kept),
+      Bun.deepEquals(afterFirst, kept),
+      files.filter((f) => f.startsWith("config.yaml.")).length,
+      mode,
+      Bun.deepEquals(afterFirst, second),
+    ]).toStrictEqual([false, true, 1, "600", true]);
+  });
 });
