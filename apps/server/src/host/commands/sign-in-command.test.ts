@@ -50,15 +50,13 @@ describe("sign-in codex install and login", (): void => {
   it("installs managed Codex before running sign-in and streams stage lines", async (): Promise<void> => {
     const order: string[] = [];
     const result = await runCodexCli(["codex"], {
-      ensureManagedCodex: async (): Promise<string> => {
-        await Bun.sleep(0);
+      ensureManagedCodex: (): Promise<string> => {
         order.push("ensure");
-        return "/tmp/life/codex/1.0.0/codex";
+        return Promise.resolve<string>("/tmp/life/codex/1.0.0/codex");
       },
-      signInCodex: async (): Promise<number> => {
-        await Bun.sleep(0);
+      signInCodex: (): Promise<number> => {
         order.push("login");
-        return 0;
+        return Promise.resolve<number>(0);
       },
     });
     expect(result).toStrictEqual({
@@ -72,14 +70,11 @@ describe("sign-in codex install and login", (): void => {
   it("stops before login and surfaces the error when install fails", async (): Promise<void> => {
     let hasLoggedIn = false;
     const result = await runCodexCli(["codex"], {
-      ensureManagedCodex: async (): Promise<string> => {
-        await Bun.sleep(0);
-        throw new Error("download refused");
-      },
-      signInCodex: async (): Promise<number> => {
-        await Bun.sleep(0);
+      ensureManagedCodex: (): Promise<string> =>
+        Promise.reject<string>(new Error("download refused")),
+      signInCodex: (): Promise<number> => {
         hasLoggedIn = true;
-        return 0;
+        return Promise.resolve<number>(0);
       },
     });
     expect(result).toStrictEqual({
@@ -95,22 +90,15 @@ describe("sign-in codex management", (): void => {
   it("supports install, update and remove subcommands", async (): Promise<void> => {
     let isRemoved = false;
     const auth: ManagedCodexAuth = {
-      ensureManagedCodex: async (): Promise<string> => {
-        await Bun.sleep(0);
-        return "/managed/codex";
-      },
-      removeManagedCodex: async (): Promise<void> => {
-        await Bun.sleep(0);
+      ensureManagedCodex: (): Promise<string> =>
+        Promise.resolve<string>("/managed/codex"),
+      removeManagedCodex: (): Promise<void> => {
         isRemoved = true;
+        return Promise.resolve();
       },
-      signInCodex: async (): Promise<number> => {
-        await Bun.sleep(0);
-        return 0;
-      },
-      updateManagedCodex: async (): Promise<string> => {
-        await Bun.sleep(0);
-        return "0.52.0";
-      },
+      signInCodex: (): Promise<number> => Promise.resolve<number>(0),
+      updateManagedCodex: (): Promise<string> =>
+        Promise.resolve<string>("0.52.0"),
     };
     expect(await runCodexCli(["codex", "install"], auth)).toStrictEqual({
       code: 0,
@@ -135,18 +123,13 @@ describe("sign-in codex models", (): void => {
   it("supports compatible model listing, selection and blank-name refusal", async (): Promise<void> => {
     const selected: string[] = [];
     const auth: ManagedCodexAuth = {
-      listManagedCodexModels: async (): Promise<string[]> => {
-        await Bun.sleep(0);
-        return ["gpt-6.1-sol", "gpt-6.3-astra"];
-      },
-      selectManagedCodexModel: async (model: string): Promise<void> => {
-        await Bun.sleep(0);
+      listManagedCodexModels: (): Promise<string[]> =>
+        Promise.resolve(["gpt-6.1-sol", "gpt-6.3-astra"]),
+      selectManagedCodexModel: (model: string): Promise<void> => {
         selected.push(model);
+        return Promise.resolve();
       },
-      signInCodex: async (): Promise<number> => {
-        await Bun.sleep(0);
-        return 0;
-      },
+      signInCodex: (): Promise<number> => Promise.resolve<number>(0),
     };
     expect(await runCodexCli(["codex", "models"], auth)).toStrictEqual({
       code: 0,
@@ -168,22 +151,23 @@ describe("sign-in codex models", (): void => {
 describe("sign-in codex cancellation", (): void => {
   it("aborts cleanly before login when cancelled", async (): Promise<void> => {
     const controller = new AbortController();
+    const started = Promise.withResolvers<void>();
     let hasLoggedIn = false;
     const pending = runCodexCli(
       ["codex"],
       {
         ensureManagedCodex: (): Promise<string> =>
           new Promise<string>(() => {
-            // Kept pending until cancelled by the test's AbortController.
+            started.resolve();
           }),
-        signInCodex: async (): Promise<number> => {
-          await Bun.sleep(0);
+        signInCodex: (): Promise<number> => {
           hasLoggedIn = true;
-          return 0;
+          return Promise.resolve<number>(0);
         },
       },
       controller.signal
     );
+    await started.promise;
     controller.abort();
     const cancelled = await pending;
     expect(cancelled).toStrictEqual({

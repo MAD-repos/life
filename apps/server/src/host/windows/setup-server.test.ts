@@ -15,11 +15,10 @@ import { isSetupCommand, serveSetup } from "./setup-server";
 // may run. The page's files, the integrations and the QR are untested here: they hold no decision of their own.
 
 /** A command that answers lines without running one: the page's protocol, its exit and its error line. */
-const fakeRun: SetupRunner = async (args, input, onLine) => {
-  await Bun.sleep(0);
+const fakeRun: SetupRunner = (args, input, onLine) => {
   onLine(`ran ${args.join(" ")}`);
   onLine(input === undefined ? "no input" : "input kept off argv");
-  return { code: 0 };
+  return Promise.resolve({ code: 0 });
 };
 
 const setup = serveSetup(fakeRun);
@@ -436,8 +435,6 @@ describe("dynamic /setup-catalog.js and running page AI choices refresh", (): vo
   });
 });
 
-const ABORT_SETTLE_MS = 10;
-
 const isAbortablePostRejected = async (
   localUrl: URL,
   bearer: string,
@@ -458,13 +455,13 @@ const isAbortablePostRejected = async (
   } catch (error) {
     isRejected = error instanceof Error;
   }
-  await Bun.sleep(ABORT_SETTLE_MS);
+
   return isRejected;
 };
 
 describe("setup POST /run cancellation", (): void => {
   it("aborts the running setup command signal when the client cancels", async (): Promise<void> => {
-    let isAborted = false;
+    const aborted = Promise.withResolvers<void>();
     const started = Promise.withResolvers<void>();
     const local = serveSetup((_args, _input, _onLine, signal) => {
       started.resolve();
@@ -472,7 +469,7 @@ describe("setup POST /run cancellation", (): void => {
         signal?.addEventListener(
           "abort",
           () => {
-            isAborted = true;
+            aborted.resolve();
             resolve({ code: 1, error: "Cancelled." });
           },
           { once: true }
@@ -481,14 +478,14 @@ describe("setup POST /run cancellation", (): void => {
     });
     const localUrl = new URL(local.url);
     const bearer = localUrl.hash.slice(1);
-    localUrl.hash = "";
     try {
       const isRejected = await isAbortablePostRejected(
         localUrl,
         bearer,
         started.promise
       );
-      expect([isRejected, isAborted]).toStrictEqual([true, true]);
+      await aborted.promise;
+      expect(isRejected).toBe(true);
     } finally {
       local.close();
     }
