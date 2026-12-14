@@ -1,12 +1,15 @@
 import {
   afterEach,
+  describe,
   expect,
+  it,
   onTestFinished,
   setSystemTime,
   spyOn,
   test,
 } from "bun:test";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { AgentRow } from "../../agent-service-reads/agent-service-read";
 import {
@@ -153,21 +156,39 @@ test("a runtime that can't open on his Mac is refused by name", async () => {
 
 // Session records and holder matching are real. Fake only ps and signals, with distinct
 // command and executable names so a reused pid cannot pass by matching argv alone.
+const PS_ARGS = 5;
+const LEFT_FOR: number = 11 * MIN;
 let nextPid = 900_000;
+const processListing = (
+  args: readonly string[],
+  entry: { path: string; command: string; executable: string }
+): string => {
+  const field = entry.path.startsWith(TERMINAL_SESSIONS) ? "command=" : "comm=";
+  if (
+    args.join(" ") !== `ps -o ${field} -p ${Number(args.at(-1))}` ||
+    args.length !== PS_ARGS
+  ) {
+    throw new Error("Invalid process query");
+  }
+  return field === "comm=" ? entry.executable : entry.command;
+};
 async function sessionProcesses() {
   const proc = await import("../../core/proc");
   const entries = new Map<
     number,
     { command: string; executable: string; path: string }
   >();
-  const signals: number[] = [];
+  const signals: [number, string | number | undefined][] = [];
   const realExec = proc.exec;
   const ps = spyOn(proc, "exec").mockImplementation((args, opts) => {
     const entry = entries.get(Number(args.at(-1)));
-    if (args[0] !== "ps" || entry === undefined) {
+    if (args[0] !== "ps") {
       return realExec(args, opts);
     }
-    const stdout = args[2] === "comm=" ? entry.executable : entry.command;
+    if (!entry) {
+      throw new Error("Unexpected process query");
+    }
+    const stdout = processListing(args, entry);
     return Promise.resolve({
       code: 0,
       killed: null,
@@ -180,8 +201,8 @@ async function sessionProcesses() {
     if (!entries.has(pid)) {
       throw new Error("Unknown test process");
     }
-    if (signal === "SIGTERM") {
-      signals.push(pid);
+    if (signal !== 0) {
+      signals.push([pid, signal]);
     }
     return true;
   });
@@ -198,10 +219,12 @@ async function sessionProcesses() {
     options: { command?: string; executable?: string } = {}
   ) => {
     const { command = "/made/up/pi-terminal.ts", executable } = options;
+    nextPid += 1;
     const row = recordSession(
       sessionId,
       quietFor,
-      executable === undefined ? TERMINAL_ENTRYPOINT : "claude-desktop"
+      executable === undefined ? TERMINAL_ENTRYPOINT : "claude-desktop",
+      nextPid
     );
     entries.set(row.pid, {
       command,
@@ -216,10 +239,9 @@ async function sessionProcesses() {
 const recordSession = (
   sessionId: string,
   quietFor: number,
-  entrypoint: string
+  entrypoint: string,
+  pid: number
 ): { path: string; pid: number } => {
-  nextPid += 1;
-  const pid = nextPid;
   const dir =
     entrypoint === TERMINAL_ENTRYPOINT
       ? TERMINAL_SESSIONS
@@ -262,7 +284,7 @@ test("he left it on his Mac: quiet 10 minutes, Life takes it back for a due wake
   expect(signals).toHaveLength(0);
   rmSync(busy.path);
 
-  const other = holder(session, 11 * MIN, { command: "sleep pi-terminal" });
+  const other = holder(session, LEFT_FOR, { command: "sleep pi-terminal" });
   await wakeDue(agentService);
   expect(signals).toHaveLength(0);
   expect(existsSync(other.path)).toBe(false);
@@ -270,7 +292,7 @@ test("he left it on his Mac: quiet 10 minutes, Life takes it back for a due wake
   const left = holder(session, 11 * MIN);
   await wakeDue(agentService);
   await wakeDue(agentService);
-  expect(signals).toStrictEqual([left.pid]);
+  expect(signals).toStrictEqual([[left.pid, "SIGTERM"]]);
   expect(taken() - before).toBe(1);
   const s = fake.sessions.get(session);
   if (s) {
@@ -295,25 +317,61 @@ test("the main session, sitting in his Claude app's sidebar: his app's hold is t
 
   const left = holder("sess-main-test", 11 * MIN);
   await tick(agentService, false);
-  expect(signals).toStrictEqual([left.pid]);
+  expect(signals).toStrictEqual([[left.pid, "SIGTERM"]]);
+});
+
+const holderAgent = (session: string): AgentRow =>
+  ({ id: AGENT_SERVICE_ID, runtime: "claude", session }) as AgentRow;
+
+// The shell reports readiness and blocks on stdin. Its argument must not
+// change the executable name ps uses for Claude's session records.
+describe("real session holders", (): void => {
+  it.each([
+    ["claude-desktop", "claude", "exit"],
+    [TERMINAL_ENTRYPOINT, "/made/up/pi-terminal.ts", "SIGTERM"],
+  ] as const)(
+    "checks %s across a process boundary",
+    async (entrypoint, argument, expected): Promise<void> => {
+      const session = `holder-${entrypoint}`;
+      const child = Bun.spawn(
+        ["/bin/sh", "-c", "printf ready; read line || exit 0", argument],
+        {
+          stdin: "pipe",
+          stdout: "pipe",
+        }
+      );
+      const row = recordSession(session, LEFT_FOR, entrypoint, child.pid);
+      onTestFinished(async (): Promise<void> => {
+        child.stdin.end();
+        await child.exited;
+        await rm(row.path, { force: true });
+      });
+      const ready = await child.stdout.getReader().read();
+      expect(new TextDecoder().decode(ready.value)).toBe("ready");
+      await takeBackIfLeft(holderAgent(session));
+      child.stdin.end();
+      await child.exited;
+      expect(
+        child.signalCode ?? (child.exitCode === 0 ? "exit" : "failed")
+      ).toBe(expected);
+    }
+  );
 });
 
 test("claude-holder-substring: a Claude record's pid is signalled only while it runs Claude itself, never a process whose command merely says claude", async () => {
   const { holder, signals } = await sessionProcesses();
-  const agent = (session: string) =>
-    ({ id: AGENT_SERVICE_ID, runtime: "claude", session }) as AgentRow;
-  holder("sess-holder-1", 11 * MIN, {
+  holder("sess-holder-1", LEFT_FOR, {
     command: "claude",
     executable: "/bin/sleep",
   });
-  await takeBackIfLeft(agent("sess-holder-1"));
+  await takeBackIfLeft(holderAgent("sess-holder-1"));
   expect(signals).toHaveLength(0);
-  const own = holder("sess-holder-2", 11 * MIN, {
+  const own = holder("sess-holder-2", LEFT_FOR, {
     command: "claude --resume",
     executable: "/bin/claude",
   });
-  await takeBackIfLeft(agent("sess-holder-2"));
-  expect(signals).toStrictEqual([own.pid]);
+  await takeBackIfLeft(holderAgent("sess-holder-2"));
+  expect(signals).toStrictEqual([[own.pid, "SIGTERM"]]);
 });
 
 test("pi-terminal-spend-uncounted: what his run on his Mac spent becomes one continued_on_mac turn once it lets go, counted from the session's last row", async () => {

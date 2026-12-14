@@ -491,6 +491,10 @@ export async function startVoiceChildren(
 export const hasVoiceJobs = () =>
   VOICE_CHILDREN.some((c) => existsSync(plistOf(jobOf(c), "", []).path));
 
+/** Drop the server's launch grant without stopping the local speech services. */
+export const stopVoiceServer = (): Promise<void> =>
+  stopRunning(jobOf("server"));
+
 /** Every child's job stopped and removed (nothing on Windows, where no job exists). */
 export async function voiceStop(stop = stopRunning) {
   for (const child of VOICE_CHILDREN) {
@@ -661,7 +665,7 @@ export async function exportRecordings(
 ) {
   mkdirSync(join(at.support, "audio"), { recursive: true });
   if (verb === "import") {
-    await stopRunning(jobOf("server"));
+    await stopVoiceServer();
   }
   const r = await exec([join(at.helpers, "voice-server"), verb, folder], {
     env: passedWith(recordingsEnvOf(at.support)),

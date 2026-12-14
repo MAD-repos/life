@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, onTestFinished, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -6,9 +6,12 @@ import {
   readdirSync,
   writeFileSync,
 } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { z } from "zod";
 import { isTranscriptFolderNamedInFull } from "./claude-transcripts";
+import { replayProxy } from "./model-replay";
 import {
   callsOf,
   casesOf,
@@ -258,14 +261,56 @@ test("the marks across read an old result file (tools as names) and a new one (w
   });
 });
 
-// model-replay.test.ts covers provider record/replay. Here the same saved reply
-// reaches the real grade cache without a second HTTP server or a provider.
-test("replaying a saved answer with changed points keeps the reply and marks it ungraded without calling the judge", async () => {
-  const reply = "She lives in Lyon since March.";
-  const dir = mkdtempSync(join(tmpdir(), "question-cases-"));
-  let judgeCalls = 0;
+const questionProvider = (): { url: string; counter: { calls: number } } => {
+  const counter = { calls: 0 };
+  const upstream = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(req: Request): Promise<Response> {
+      counter.calls += 1;
+      const body = z
+        .object({ messages: z.array(z.string()).nonempty() })
+        .safeParse(await req.json());
+      if (
+        req.method !== "POST" ||
+        new URL(req.url).pathname !== "/v1/messages" ||
+        !body.success
+      ) {
+        return new Response("unexpected request", { status: 400 });
+      }
+      return Response.json({ text: "She lives in Lyon since March." });
+    },
+  });
+  onTestFinished(() => upstream.stop(true));
+  return {
+    url: `http://127.0.0.1:${upstream.port}`,
+    counter,
+  };
+};
+const recordedAsk =
+  (
+    proxy: ReturnType<typeof replayProxy>
+  ): ((x: { question: string }) => Promise<string>) =>
+  async (x: { question: string }): Promise<string> => {
+    const response = await fetch(`${proxy.url}/v1/messages`, {
+      body: JSON.stringify({ messages: [x.question] }),
+      headers: { "content-type": "application/json" },
+      keepalive: false,
+      method: "POST",
+    });
+    if (!response.ok) {
+      throw new Error("recorded response missing");
+    }
+    const answer = z.object({ text: z.string() }).parse(await response.json());
+    return answer.text;
+  };
+const questionJudge = (): {
+  counter: { calls: number };
+  judged: Parameters<typeof keptJudge>[2];
+} => {
+  const counter = { calls: 0 };
   const judged: Parameters<typeof keptJudge>[2] = (facts) => {
-    judgeCalls += 1;
+    counter.calls += 1;
     return Promise.resolve(
       facts.map((f) => ({
         fact: f.id,
@@ -275,26 +320,51 @@ test("replaying a saved answer with changed points keeps the reply and marks it 
       }))
     );
   };
+  return { judged, counter };
+};
+
+test("replaying a recorded JSON answer with changed points reuses the provider response and refuses a stale grade", async () => {
+  const provider = questionProvider();
+  const dir = await mkdtemp(join(tmpdir(), "question-cases-"));
+  const judge = questionJudge();
   const [c] = casesOf(file);
   if (!c) {
     throw new Error("missing question fixture");
   }
-  const asked = (
+  onTestFinished(() => rm(dir, { recursive: true, force: true }));
+  const proxyFor = (
+    mode: "record" | "replay"
+  ): ReturnType<typeof replayProxy> =>
+    replayProxy(join(dir, "model.jsonl"), mode, provider.url);
+  const askThrough = (
+    proxy: ReturnType<typeof replayProxy>,
     mode: "record" | "replay",
-    changed = false
+    hasChanged = false
   ): ReturnType<typeof runCase> =>
-    runCase(changed ? { ...c, contain: ["Ana moved to Nice"] } : c, {
-      ask: () => Promise.resolve(reply),
+    runCase(hasChanged ? { ...c, contain: ["Ana moved to Nice"] } : c, {
+      ask: recordedAsk(proxy),
       dir,
-      grade: keptJudge(join(dir, "grades.jsonl"), mode, judged),
+      grade: keptJudge(join(dir, "grades.jsonl"), mode, judge.judged),
       run: "run-1",
       today: "2026-03-01",
     });
-  expect((await asked("record")).passed).toBe(true);
-  expect(judgeCalls).toBe(1);
-  expect((await asked("replay")).passed).toBe(true);
-  const ungraded = await asked("replay", true);
-  expect(judgeCalls).toBe(1);
+  const record = proxyFor("record");
+  try {
+    expect((await askThrough(record, "record")).passed).toBe(true);
+    expect([provider.counter.calls, judge.counter.calls]).toStrictEqual([1, 1]);
+  } finally {
+    await record.stop();
+  }
+  const replay = proxyFor("replay");
+  onTestFinished(() => replay.stop());
+  expect((await askThrough(replay, "replay")).passed).toBe(true);
+  const ungraded = await askThrough(replay, "replay", true);
+  expect([
+    provider.counter.calls,
+    judge.counter.calls,
+    replay.asked.provider,
+    replay.asked.replayed,
+  ]).toStrictEqual([1, 1, 0, 2]);
   // Its row keeps the reply and the points it was to be graded on, each `ungraded`: asked and not found.
   expect(ungraded).toMatchObject({
     error: "no recorded grade",

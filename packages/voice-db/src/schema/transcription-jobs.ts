@@ -50,10 +50,10 @@ const pageBounds = () => ({
 
 // Transcription job lifecycle (jobs.ts). Shared with the client through the OpenAPI document.
 //   queued      admitted, waiting for the worker (or its next attempt not due yet)
-//   submitted   sent to ElevenLabs or the speech service (requestSentAt), waiting for its transcript
+//   submitted   claimed for transcription, with requestSentAt marking a send attempt
 //   completed   transcript stored
-//   failed      never sent again: the audio was refused or left the bucket, or a send that may
-//               have been billed went unanswered for a day. Its pages stay its own.
+//   failed      never sent again: the audio was refused or left the bucket, or a possibly billed
+//               send has no confirmed result. Its pages stay its own.
 export const jobStates = [
   "queued",
   "submitted",
@@ -284,9 +284,8 @@ export const holdsPages = (table: string, pages: PageRanges) => {
     where r.value ->> 0 <= w.value ->> 1 and r.value ->> 1 >= w.value ->> 0)`;
 };
 
-// ElevenLabs credits used up, a block the speech service heard that needs Scribe waits for them:
-// queued, never due, until a read of the credits finds them back (apps/server jobs.ts). The rule over
-// a jobs table or alias, for the worker, the status and the conversations' waiting reasons.
+// Historical credit waits. Only unsent, unbilled jobs may leave this queue once
+// cloud transcription is authorized. Keep the sentinel for existing archives.
 export const UNTIL_CREDITS = new Date(8_640_000_000_000_000);
 export const waitsForCredits = (j = "transcription_jobs") =>
   sql.raw(

@@ -1,6 +1,5 @@
-import { describe, expect, it } from "bun:test";
-import { isScriptsIsolatedLanding } from "./check-scope";
-import { hasPassedWhole, recordPassed } from "./check-trees";
+import { describe, expect, it, onTestFinished } from "bun:test";
+import { recordPassed } from "./check-trees";
 import {
   BUILDER_SESSION,
   focusedReviewOf,
@@ -42,31 +41,24 @@ const commitOtaBranch = (
 };
 
 describe("merge-door-scripts-isolated", (): void => {
-  it("requires an exact base-matched pass for the allowlisted OTA server", async (): Promise<void> => {
+  it("requires an exact base and refuses signing and mixed changes at the merge command", async (): Promise<void> => {
     const f = commandFixture();
-    try {
-      const { tree } = commitOtaBranch(f);
-      f.config.files = [OTA_FILE];
+    const expectRefusal = async (files: string[]): Promise<void> => {
+      f.config.files = files;
+      const refusal = await f.run("merge-pr.ts", ["7", "--check-only"]);
+      expect(refusal.exitCode).toBe(1);
+      expect(refusal.stderr).toContain("never passed the whole check");
+    };
 
-      recordPassed(f.dir, tree, { ...PASS, scriptsBase: OTHER_BASE });
-      expect(hasPassedWhole(f.dir, tree, { scriptsBase: f.base })).toBe(false);
-
-      recordPassed(f.dir, tree, { ...PASS, scriptsBase: f.base });
-      expect((await f.run("merge-pr.ts", ["7", "--check-only"])).exitCode).toBe(
-        0
-      );
-      expect(hasPassedWhole(f.dir, tree)).toBe(false);
-    } finally {
-      f.cleanup();
-    }
+    onTestFinished(() => f.cleanup());
+    const { tree } = commitOtaBranch(f);
+    recordPassed(f.dir, tree, { ...PASS, scriptsBase: OTHER_BASE });
+    await expectRefusal([OTA_FILE]);
+    recordPassed(f.dir, tree, { ...PASS, scriptsBase: f.base });
+    expect((await f.run("merge-pr.ts", ["7", "--check-only"])).exitCode).toBe(
+      0
+    );
+    await expectRefusal(["scripts/release/ota-signing.ts"]);
+    await expectRefusal([OTA_FILE, "scripts/gates/check.ts"]);
   }, 30_000);
-
-  it("signing and mixed gate changes always require a whole check", (): void => {
-    expect(isScriptsIsolatedLanding(["scripts/release/ota-signing.ts"])).toBe(
-      false
-    );
-    expect(isScriptsIsolatedLanding([OTA_FILE, "scripts/gates/check.ts"])).toBe(
-      false
-    );
-  });
 });

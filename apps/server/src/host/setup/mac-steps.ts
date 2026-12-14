@@ -28,6 +28,7 @@ import type { IntegrationState } from "../integrations/integration-health";
 import { isWorkingOrConnecting } from "../integrations/integration-health";
 import { integrationsNow } from "../integrations/integrations";
 import { hostPlatform } from "../platform/host-platform";
+import { effectiveVoiceTranscriberOf } from "./computer";
 import { readAccessNow } from "./mac-access";
 
 // The Mac steps on this computer (`wire/settings/mac-step-catalog.ts`): each one's status, read live, and `openMacSetupStep`, the one way
@@ -61,10 +62,14 @@ export const macStepStatusOf = (
   return state === "broken" ? "broken" : "needed";
 };
 
-/** Cloud transcription step: done on capable local-only installs, else when an OpenRouter key is configured. */
-const transcriptionStepStatus = (current: Settings): MacStepStatus => {
-  if (current.voice?.transcriber === "local" && hostPlatform.isCapableHere()) {
-    return "done";
+/** A key alone does not authorize transcription on a cloud-only computer. */
+export const transcriptionStepStatus = (
+  current: Settings,
+  capable = hostPlatform.isCapableHere()
+): MacStepStatus => {
+  const mode = effectiveVoiceTranscriberOf(current.voice?.transcriber, capable);
+  if (mode === "local") {
+    return capable ? "done" : "needed";
   }
   return readOpenRouterKey() === undefined ? "needed" : "done";
 };

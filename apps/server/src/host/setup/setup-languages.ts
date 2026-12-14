@@ -3,12 +3,48 @@ import { SECOND } from "../../core/clock";
 import { readOpenRouterKey } from "../../core/secret";
 import { settings } from "../../core/settings";
 import { ME } from "../../records/people-file";
-import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
 import { changeDirectoryEntry } from "../acts/change-directory-entry";
 import { hostPlatform } from "../platform/host-platform";
+import { stopVoiceServer } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { changeSetting } from "../settings/settings-gate";
 import { setupLanguageCodesOf, setupLanguageModeOf } from "./computer";
+
+const writeLanguages = async (names: string[], said: string): Promise<void> => {
+  const languages = [
+    ...new Set(
+      setupLanguageCodesOf(names).filter((code) => code !== undefined)
+    ),
+  ];
+  if (languages.length > 0) {
+    await changeDirectoryEntry({
+      action: "edit",
+      id: ME,
+      kind: "person",
+      languages,
+      said,
+    });
+  }
+};
+
+const activateVoice = async (
+  startVoice: () => Promise<number>,
+  reconcile: typeof reconcileVoiceSwitches,
+  isCapable: boolean
+): Promise<number> => {
+  const code = await startVoice();
+  if (
+    code === 0 &&
+    !(await reconcile(settings(), {
+      capable: isCapable,
+      tries: 5,
+      waitMs: SECOND,
+    }))
+  ) {
+    throw new Error("The voice server is not answering.");
+  }
+  return code;
+};
 
 /** The setup tap's labels, before anything is written or allowed through Windows' setup door. */
 export function parseSetupLanguages(text: string): string[] {
@@ -34,7 +70,12 @@ export async function setupLanguages(
   text: string,
   displayedMode: string,
   startVoice: () => Promise<number>,
-  opts: { capable?: boolean; windows?: boolean } = {}
+  opts: {
+    capable?: boolean;
+    windows?: boolean;
+    stopServer?: () => Promise<void>;
+    reconcile?: typeof reconcileVoiceSwitches;
+  } = {}
 ) {
   const names = parseSetupLanguages(text);
   const capable = opts.capable ?? hostPlatform.isCapableHere();
@@ -45,56 +86,57 @@ export async function setupLanguages(
       "Transcription settings changed. Review your languages and try again."
     );
   }
-  if (mode !== "local" && !readOpenRouterKey()) {
+  if (mode !== "local" && readOpenRouterKey() === undefined) {
     throw new Error("Connect OpenRouter first to use cloud transcription.");
   }
   const said = `Setup languages: ${names.join(", ")}`;
-  const languages = [
-    ...new Set(
-      setupLanguageCodesOf(names).filter((code) => code !== undefined)
-    ),
-  ];
-  if (languages.length > 0) {
-    await changeDirectoryEntry({
-      action: "edit",
-      id: ME,
-      kind: "person",
-      languages,
-      said,
+  await writeLanguages(names, said);
+  const previous = settings().voice?.transcriber ?? null;
+  const save = (
+    value: typeof previous,
+    reason: string
+  ): ReturnType<typeof changeSetting> =>
+    changeSetting([{ key: "voice.transcriber", value }], reason, "setup", {
+      by: "tap",
     });
-  }
-  const previousTranscriber = settings().voice?.transcriber ?? null;
-  const revertTranscriber = async () => {
-    try {
-      await changeSetting(
-        [{ key: "voice.transcriber", value: previousTranscriber }],
-        `${said} (reverted)`,
-        "setup",
-        { by: "tap" }
-      );
-    } catch {
-      // Best-effort rollback if voice failed to start or answer.
+  // Windows' supervisor owns the process. Prepare secrets before publishing the choice.
+  // The supervisor reads that choice and reconciles the switch when it starts the child.
+  if (windows) {
+    const prepared = await startVoice();
+    if (prepared === 0) {
+      await save(mode, said);
     }
-  };
-  await changeSetting(
-    [{ key: "voice.transcriber", value: mode }],
-    said,
-    "setup",
-    { by: "tap" }
-  );
-  const exitCode = await startVoice();
-  if (exitCode !== 0) {
-    await revertTranscriber();
-    return exitCode;
+    return prepared;
   }
-  const synced = await reconcileVoiceSwitches(settings(), {
-    capable,
-    tries: windows ? 1 : 5,
-    waitMs: SECOND,
-  });
-  if (!(windows || synced || voiceServerMissing())) {
-    await revertTranscriber();
-    throw new Error("The voice server is not answering.");
+
+  const stop = opts.stopServer ?? stopVoiceServer;
+  const activate = (): Promise<number> =>
+    activateVoice(
+      startVoice,
+      opts.reconcile ?? reconcileVoiceSwitches,
+      capable
+    );
+  let isApplied = false;
+  try {
+    await save(mode, said);
+    const code = await activate();
+    isApplied = code === 0;
+    return code;
+  } finally {
+    if (!isApplied) {
+      // A lost acknowledgement can mean the switch was already applied. Remove
+      // the process holding the grant before rebuilding from the previous choice.
+      try {
+        await stop();
+      } finally {
+        await save(previous, `${said} (reverted)`);
+      }
+      if (capable || previous === "mai") {
+        const restored = await activate().catch(() => 1);
+        if (restored !== 0) {
+          await stop();
+        }
+      }
+    }
   }
-  return 0;
 }

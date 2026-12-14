@@ -249,6 +249,57 @@ describe("setup languages absent key", (): void => {
   });
 });
 
+describe("restoring the speech grant", (): void => {
+  it.each(["lost reply", "startup threw", "restore failed"])(
+    "setup-runtime-rollback: %s",
+    async (failure): Promise<void> => {
+      await withSetupVoiceFixture("sk-or-setup-test", async () => {
+        setSettings({ voice: { ...settings().voice, transcriber: "local" } });
+        const events: string[] = [];
+        let running = "local";
+        let db = "local";
+        const start = (): Promise<number> => {
+          running = settings().voice?.transcriber ?? "local";
+          events.push(running);
+          db = running;
+          if (failure === "startup threw" && running === "hybrid") {
+            return Promise.reject(new Error("startup failed"));
+          }
+          return Promise.resolve(0);
+        };
+        const options = {
+          capable: true,
+          windows: false,
+          reconcile: (): Promise<boolean> =>
+            Promise.resolve(db === "local" && failure !== "restore failed"),
+          stopServer: (): Promise<void> => {
+            events.push("stop");
+            running = "off";
+            return Promise.resolve();
+          },
+        };
+        await expect(
+          setupLanguages('["Other"]', "hybrid", start, options)
+        ).rejects.toThrow(
+          failure === "startup threw" ? "startup failed" : "not answering"
+        );
+        const isStopped = failure === "restore failed";
+        expect([settings().voice?.transcriber, db, running]).toStrictEqual([
+          "local",
+          "local",
+          isStopped ? "off" : "local",
+        ]);
+        expect(events).toStrictEqual([
+          "hybrid",
+          "stop",
+          "local",
+          ...(isStopped ? ["stop"] : []),
+        ]);
+      });
+    }
+  );
+});
+
 describe("setup languages modes and rollback", (): void => {
   test("setup-languages-directory: capable setup stores hybrid for non-local/Other without writing Other into truth", async (): Promise<void> => {
     await withSetupVoiceFixture("sk-or-setup-test", async () => {
@@ -286,6 +337,7 @@ describe("setup languages modes and rollback", (): void => {
         }),
         settings().voice?.transcriber,
         await setupLanguages('["English"]', "local", () => Promise.resolve(1), {
+          stopServer: () => Promise.resolve(),
           capable: true,
           windows: false,
         }),

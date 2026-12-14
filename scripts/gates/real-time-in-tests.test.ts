@@ -112,6 +112,7 @@ const CAPS: Record<string, number> = {
   "apps/voice-server/src/transcribe/mai-dispatch.test.ts": 5,
   "apps/voice-server/src/transcribe/mai-slots.test.ts": 3,
   "scripts/evals/model-replay.test.ts": 3,
+  "scripts/evals/question-evaluation.test.ts": 1,
   "scripts/evals/replay-outside.test.ts": 2,
   "scripts/gates/run-step.test.ts": 2,
   "scripts/release/swap-wait.test.ts": 1,

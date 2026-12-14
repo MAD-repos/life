@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
 import { HOUR } from "../../core/clock";
 import { Settings } from "../../core/settings";
 import {
@@ -10,6 +10,7 @@ import {
   macStepsOf,
   openMacSetupStep,
   readMacStepStatuses,
+  transcriptionStepStatus,
 } from "./mac-steps";
 
 // Mac steps: the closed list, and "Waiting for your Mac" from the moment one opens until its status changes.
@@ -88,6 +89,40 @@ test("a paused backup remains set up without reading its password", async () => 
 });
 
 describe("transcription Mac step", () => {
+  it("setup-speech-readiness: an existing key cannot stand in for authorization", (): void => {
+    const prev = Bun.env.OPENROUTER_API_KEY;
+    try {
+      Bun.env.OPENROUTER_API_KEY = "sk-or-test";
+      for (const transcriber of [
+        undefined,
+        "speech",
+        "scribe",
+        "local",
+        "hybrid",
+      ]) {
+        const current = Settings.parse({ voice: { transcriber } });
+        expect(transcriptionStepStatus(current, false)).toBe("needed");
+        expect(transcriptionStepStatus(current, true)).toBe("done");
+      }
+    } finally {
+      Bun.env.OPENROUTER_API_KEY = prev;
+    }
+  });
+  it("hybrid requires a key and a reset on capable hardware stays local", (): void => {
+    const prev = Bun.env.OPENROUTER_API_KEY;
+    try {
+      Bun.env.OPENROUTER_API_KEY = "";
+      expect(
+        transcriptionStepStatus(
+          Settings.parse({ voice: { transcriber: "hybrid" } }),
+          true
+        )
+      ).toBe("needed");
+      expect(transcriptionStepStatus(Settings.parse({}), true)).toBe("done");
+    } finally {
+      Bun.env.OPENROUTER_API_KEY = prev;
+    }
+  });
   test("replaces retired elevenlabs step and reflects OpenRouter key", async () => {
     const step = macStepsOf().find((s) => s.id === "transcription");
     const prev = Bun.env.OPENROUTER_API_KEY;

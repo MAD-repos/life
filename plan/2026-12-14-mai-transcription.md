@@ -40,16 +40,14 @@ D01 and D02 passed independent recheck at 7a60afd2b44a07a3b50ff2de7ef6882e65f3cd
 
 Implementation and the branch check passed, including the phone build, Mac tests, packet containment and consent changes. Existing benchmark output replayed offline with matching text, timestamps and speakers. The synthetic Ogg cut decoded locally. Live MAI Ogg acceptance is unverified. No external transcription, account change or installation.
 
-The tracked tree has no old provider API destinations. Three historical SQL migration filenames retain the former model name between underscores. A case-insensitive scan found the vendor in 37 files, the former model in 73 and either in 93. Some references remain in historical billing, compatibility checks, tests, schema comments and dated records. Literal removal is incomplete. Preserve attribution and history.
-
-The combined check also exposed an intermittent replay test. Its grade-cache case now uses a saved answer, and the existing proxy tests exercise record and replay separately. The worker test waits on an open pipe without a fixed delay.
+The tracked tree has no old provider API destinations. Three historical SQL migration filenames retain the former model name between underscores. A case-insensitive scan found the vendor in 36 files, the former model in 74 and either in 93. Including underscore-delimited names gives 99 files. Some references remain in historical billing, compatibility checks, tests, schema comments and dated records. Literal removal is incomplete. Preserve attribution and history.
 
 Review follow-up. A capable Mac needs the local speech helper even when speaker recognition is disabled. Keep the helper running and turn off the speaker sampler separately. Tests exercise local and hybrid jobs with recognition off. The security inventory now identifies the sign-in key and environment fallback, and connector help explains how untimed notes reuse saved text. Recheck the new head before landing.
 
 Setup now passes the displayed mode and rejects a mismatch before any writes. The Mac preview and save share one capability check. At adjacent turn boundaries the incoming speaker owns the first word, preserving spacing within that turn.
 
-The branch gate also caught the session holder test timing out while polling a fake process. All nine cases now run with synthetic process listings and signals, including the reused process ID safeguard. No runtime change.
-
-The push gate flagged the OTA proof test at 5.7 seconds alone. Check the wrong base against the real pass registry, and the exact base through the merge command. Check the signing and mixed-file exclusions directly against the scope predicate, with a separate assertion that the scoped pass cannot count as a whole check. Release policy is unchanged.
-
 The owner declined a timing exception. Replace all four flagged voice files. Keep real Silero and compiled-host coverage, reset one migrated archive per suite, compare both late-batch failures against one reference, and interrupt a pending worker request without a timer. Check exit status for export and import. No change to timeout or speed policy.
+
+Setup failure revokes the running grant and restores the previous choice. Keep the server stopped if restoration cannot be confirmed. Windows prepares credentials before publishing the choice. Readiness requires a usable mode and cloud authorization where needed.
+
+Replace the intermittent replay and session fixtures. Check real JSON record and replay with both provider and judge counts, verify exact process queries and signals, and exercise two real children using a readiness pipe. Run the merge command for the matching OTA pass and for wrong-base, signing and mixed-change refusals. Keep all timing thresholds.
