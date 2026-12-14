@@ -136,6 +136,8 @@ A page combining one person's conversations can switch networks as new messages 
 
 When the selected worker switches to a fallback runtime, drop automatic leads and returns before dispatch, including in a mixed turn. Keep explicit waits. The same runtime chosen directly by the owner remains eligible. Both fallback cases reproduced in synthetic tests before the fix.
 
+Turning off the pilot preserves Change something on a delivered draft. An open request with a recorded owner revision keeps its trigger and earlier evidence. Automatic reassessment stays off. Rechecked all six cases for the three standing briefs that share the updated packet reader. The rendered inputs matched the earlier isolated cases.
+
 ## Pilot outcome
 
 The shared request and rollback paths now pass the server tests. A correction in a linked conversation also drops the draft from a warm chat page and list. Seventy-seven focused Swift tests and a Debug build passed. After the handoff, an isolated Debug app with a synthetic connector showed the same dinner reply and actions on Home and in Messaging in both themes. Skip from Messaging in light mode and Home in dark mode each produced one Skip answer and no send. The other view reflected each change after refresh. Edit and cancel restored the proposal. The first replay used an unrelated sent response after Skip. Repeating with the matching skipped request showed Done. The simulator was restored to light mode and released. This was a simulated connection. There was no live push or real account send.

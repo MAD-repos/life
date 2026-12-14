@@ -261,6 +261,10 @@ const checkedRevision = async (
   trigger: string,
   startedAt: string
 ): Promise<ProactiveReply> => {
+  // Change something is an explicit request on a delivered card, even after opt-out.
+  if (previous.state === "open" && previous.revision) {
+    return { trigger, startedAt };
+  }
   if (previous.state === "sent_back" && !(await canReassess(db, previous))) {
     throw notDone("This chat no longer needs a standalone reply.");
   }

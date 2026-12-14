@@ -9,13 +9,18 @@ import {
   setSettings,
   writeSettings,
 } from "../../core/settings";
-import { MAIN_QUESTION, SENT_BACK } from "../../events/events";
+import {
+  MAIN_QUESTION,
+  OWNER_REQUEST_REVISION_ASKED,
+  SENT_BACK,
+} from "../../events/events";
 import { chatReadDepsNow } from "../../host/messaging/chat-fold";
 import { changeLocalChatState } from "../../host/messaging/chat-marks";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { recordDelivered } from "../../memory/owner-requests/owner-request-delivery";
 import { askedOrPreviewOf } from "../../memory/owner-requests/owner-request-preview";
+import { askRevision } from "../../memory/owner-requests/owner-request-revision";
 import {
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
@@ -318,7 +323,39 @@ const queueReturn = async (
   return eventId;
 };
 
+const deliverProposal = (
+  s: Fixture,
+  id: string
+): { prior: SubmittedRequestDetails; trigger: string } => {
+  const trigger = `msg:whatsapp|${s.incoming()}`;
+  const prior = proposal(id, trigger, clock().toISOString(), []);
+  onTestFinished(() => rm(OWNER_REQUESTS, { force: true }));
+  appendJsonl(OWNER_REQUESTS, SubmittedRequestDetails, [prior]);
+  recordDelivered(prior.id, { verdict: "deliver" });
+  return { prior, trigger };
+};
+
 describe("agent-reply-routing: returns queued before opt-out", () => {
+  it("keeps the owner's explicit revision of a delivered draft after opt-out", async () => {
+    const s = await start();
+    const { prior, trigger } = deliverProposal(s, "dec_998877665544");
+    s.enable(false);
+    const words = "Make it shorter";
+    askRevision(prior.id, words);
+    const assignment = on(s.agentService, s.id);
+    queue(s.agentService.db, OWNER_REQUEST_REVISION_ASKED, [
+      {
+        assignment: assignment.id,
+        eventId: "change",
+        payload: { id: prior.id, revision: { at: ahead(0), words } },
+      },
+    ]);
+    await wake(s);
+    expect(
+      await replyOfTurn(s.agentService.db, assignment, prior.draft, prior.id)
+    ).toMatchObject({ trigger, startedAt: clock().toISOString() });
+  });
+
   it("does not wake an idle worker to reassess a draft", async () => {
     const s = await start();
     const id = await queueReturn(s);
@@ -355,14 +392,7 @@ const archiveChat = (): void => {
 describe("agent-reply-routing: eligibility can change during a return", () => {
   it("keeps a fresh lead when the prior proposal still holds the chat at poll time", async () => {
     const s = await start();
-    const prior = proposal(
-      "dec_123456789abc",
-      `msg:whatsapp|${s.incoming()}`,
-      clock().toISOString(),
-      []
-    );
-    appendJsonl(OWNER_REQUESTS, SubmittedRequestDetails, [prior]);
-    recordDelivered(prior.id, { verdict: "deliver" });
+    const { prior } = deliverProposal(s, "dec_123456789abc");
     expect(readSubmittedRequestById(prior.id)?.state).toBe("open");
     const latest = await queueOne(s);
     expect(s.eventRow(s.id, replyId(latest))?.handed).toBe(0);
