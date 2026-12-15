@@ -8,7 +8,7 @@ import { homedir } from "node:os";
 import { basename, dirname } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
-import { exec } from "@life/server/src/core/proc";
+import { execOk } from "@life/server/src/core/proc";
 import { Glob } from "bun";
 
 const STORE = `${homedir()}/Library/Application Support/Life/voice/dsyms`;
@@ -32,9 +32,7 @@ async function dwarfsIn(dir: string, pattern: string) {
       ]
     : [];
   const out =
-    bundles.length > 0
-      ? (await exec(["dwarfdump", "--uuid", ...bundles])).stdout
-      : "";
+    bundles.length > 0 ? await execOk(["dwarfdump", "--uuid", ...bundles]) : "";
   return new Map<string, Dwarf>(
     [...out.matchAll(UUID_LINE)].map(([, uuid = "", arch = "", file = ""]) => [
       uuid,
@@ -42,6 +40,21 @@ async function dwarfsIn(dir: string, pattern: string) {
     ])
   );
 }
+
+// A successful command may still list only an extension or a subset of the app's architectures.
+export const verifyAppSymbols = async (
+  binary: string,
+  binaries: Record<string, string>
+): Promise<void> => {
+  const output = await execOk(["dwarfdump", "--uuid", binary]);
+  const rows = [...output.matchAll(UUID_LINE)];
+  if (
+    rows.length === 0 ||
+    rows.some(([, uuid]) => !(uuid && Object.hasOwn(binaries, uuid)))
+  ) {
+    throw new Error("Missing symbols for the archived application");
+  }
+};
 
 // Keep each binary's debug symbols by UUID.
 export async function archive(dir: string, pattern: string, commit: string) {

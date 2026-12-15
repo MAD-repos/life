@@ -8,6 +8,22 @@ import { swiftGateStepsOf } from "./swift-check-steps";
 const unsafeConfig =
   /secrets\.|environment:|self-hosted|pull_request|persist-credentials: true/u;
 const compare = (a: string, b: string): number => a.localeCompare(b);
+const workflowSchema = z.object({
+  on: z.unknown(),
+  permissions: z.unknown(),
+  jobs: z.object({
+    check: z.object({
+      if: z.string(),
+      strategy: z.object({
+        matrix: z.object({
+          include: z.array(z.object({ group: z.string(), runner: z.string() })),
+        }),
+      }),
+      steps: z.array(z.object({ run: z.string().optional() })),
+    }),
+  }),
+});
+
 describe("hosted checks", () => {
   it("each synthetic command runs once, with no private gate or proof writer", () => {
     const { steps, macSteps } = checkCommands(false);
@@ -31,23 +47,7 @@ describe("hosted checks", () => {
 
   it("published main alone runs all synthetic groups without credentials", async () => {
     const source = await Bun.file(".github/workflows/portable.yml").text();
-    const workflow = z
-      .object({
-        on: z.unknown(),
-        permissions: z.unknown(),
-        jobs: z.object({
-          check: z.object({
-            if: z.string(),
-            strategy: z.object({
-              matrix: z.object({
-                include: z.array(z.object({ group: z.string() })),
-              }),
-            }),
-            steps: z.array(z.object({ run: z.string().optional() })),
-          }),
-        }),
-      })
-      .parse(YAML.parse(source));
+    const workflow = workflowSchema.parse(YAML.parse(source));
     expect(workflow.on).toStrictEqual(
       YAML.parse("push: {branches: [main]}\nworkflow_dispatch: {}")
     );
@@ -60,6 +60,10 @@ describe("hosted checks", () => {
         .map((row: { group: string }) => row.group)
         .sort(compare)
     ).toStrictEqual(Object.keys(hostedGroups).sort(compare));
+    for (const { group, runner } of job.strategy.matrix.include) {
+      expect(runner).toBe(group === "static" ? "ubuntu-24.04" : "xcode-27");
+    }
+    expect(source).toContain("/Applications/Xcode_27.2.app/Contents/Developer");
     expect(job.steps.at(-1)?.run).toContain(
       'bun scripts/gates/hosted-check.ts "$GROUP"'
     );

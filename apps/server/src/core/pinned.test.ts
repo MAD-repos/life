@@ -1,9 +1,15 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { digest } from "./hash";
-import { cachedDownload, download, llamaRelease } from "./pinned";
+import {
+  cachedDownload,
+  download,
+  GIT_SOURCE,
+  GIT_VERSION,
+  llamaRelease,
+} from "./pinned";
 
 const FROM = /bytes=(\d+)-/;
 const body = Buffer.from("made-up model bytes ".repeat(1000));
@@ -32,25 +38,35 @@ const pin = (hash = sha256) => ({
   url: `${server.url}model.gguf`,
 });
 
-test("downloads a file once, checked against its sha256", async () => {
-  const file = join(dir, "whole.gguf");
-  await download(pin(), file);
-  expect(readFileSync(file)).toEqual(body);
-  // An existing file is trusted: no request is made for it.
-  expect(
-    await download({ ...pin(), url: "http://127.0.0.1:1/gone" }, file)
-  ).toBe(file);
-});
+describe("pinned build downloads", () => {
+  test("the Git build pin uses the kernel archive, outside the retired mirrors tree", () => {
+    const source = new URL(GIT_SOURCE.url);
+    expect(source.origin).toBe("https://cdn.kernel.org");
+    expect(source.pathname).toBe(
+      `/pub/software/scm/git/git-${GIT_VERSION}.tar.xz`
+    );
+  });
 
-test("a cached download is filed under its pin's sha256", async () => {
-  const cache = join(dir, "cache");
-  expect(await cachedDownload(pin(), cache)).toBe(
-    join(cache, sha256, "model.gguf")
-  );
-  // A changed pin at the same file name is fetched and checked again, never answered by the older file.
-  await expect(cachedDownload(pin("0".repeat(64)), cache)).rejects.toThrow(
-    "does not match"
-  );
+  test("downloads a file once, checked against its sha256", async () => {
+    const file = join(dir, "whole.gguf");
+    await download(pin(), file);
+    expect(readFileSync(file)).toEqual(body);
+    // An existing file is trusted: no request is made for it.
+    expect(
+      await download({ ...pin(), url: "http://127.0.0.1:1/gone" }, file)
+    ).toBe(file);
+  });
+
+  test("a cached download is filed under its pin's sha256", async () => {
+    const cache = join(dir, "cache");
+    expect(await cachedDownload(pin(), cache)).toBe(
+      join(cache, sha256, "model.gguf")
+    );
+    // A changed pin at the same file name is fetched and checked again, never answered by the older file.
+    await expect(cachedDownload(pin("0".repeat(64)), cache)).rejects.toThrow(
+      "does not match"
+    );
+  });
 });
 
 test("resumes a cut download, and a whole part", async () => {

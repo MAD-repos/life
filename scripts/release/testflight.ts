@@ -1,11 +1,11 @@
 import { join } from "node:path";
-import { buildNumber } from "@life/server/src/core/clock";
+import { buildNumber, HOUR } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
 import { execOk } from "@life/server/src/core/proc";
 import project from "../../apps/ios/project.yml";
 import { inHeavyLane } from "../gates/heavy-lane";
 import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
-import { archive } from "./dsyms";
+import { archive, verifyAppSymbols } from "./dsyms";
 
 // The iPhone app on TestFlight: archived, uploaded and added to the app's internal group with `asc`, one command:
 //   bun scripts/release/testflight.ts [--notes "what to test"]
@@ -48,29 +48,72 @@ if (!group) {
 
 // The build number is the UTC build time (`buildNumber`, as install-phone.ts makes it): it only grows.
 const build = buildNumber();
+const RELEASE_TIMEOUT: number = HOUR / 2;
+const createArchive = async (archivePath: string): Promise<void> => {
+  await execOk(
+    [
+      "asc",
+      "xcode",
+      "archive",
+      "--project",
+      join(IOS, "Life.xcodeproj"),
+      "--scheme",
+      "Life",
+      "--archive-path",
+      archivePath,
+      "--xcodebuild-flag=-allowProvisioningUpdates",
+      "--xcodebuild-flag=-skipPackagePluginValidation",
+      `--xcodebuild-flag=CURRENT_PROJECT_VERSION=${build}`,
+    ],
+    { timeout: RELEASE_TIMEOUT }
+  );
+};
 await execOk(["bun", "run", "ios:project"], { cwd: ROOT });
 await withScratchDir("life-testflight-", async (tmp) => {
   const archivePath = join(tmp, "Life.xcarchive");
+  const ipaPath = join(tmp, "Life.ipa");
+
+  await createArchive(archivePath);
+  // Retain symbols before anything can leave this machine, even if publication later times out.
+  const kept = await archive(
+    join(archivePath, "dSYMs"),
+    "*.dSYM",
+    gitOut(ROOT, ["rev-parse", "HEAD"])
+  );
+  await verifyAppSymbols(
+    join(archivePath, "Products/Applications/Life.app/Life"),
+    kept.binaries
+  );
+  await execOk(
+    [
+      "asc",
+      "xcode",
+      "export",
+      "--archive-path",
+      archivePath,
+      "--ipa-path",
+      ipaPath,
+      "--xcodebuild-flag=-allowProvisioningUpdates",
+    ],
+    { timeout: RELEASE_TIMEOUT }
+  );
   await execOk(
     [
       "asc",
       "publish",
       "testflight",
-      ...["--app", app.id, "--group", group.id, "--wait"],
-      ...["--project", join(IOS, "Life.xcodeproj"), "--scheme", "Life"],
-      ...["--archive-path", archivePath],
-      ...["--archive-xcodebuild-flag", "-allowProvisioningUpdates"],
-      ...["--archive-xcodebuild-flag", "-skipPackagePluginValidation"],
-      ...["--archive-xcodebuild-flag", `CURRENT_PROJECT_VERSION=${build}`],
-      ...["--build-number", build],
+      "--app",
+      app.id,
+      "--group",
+      group.id,
+      "--wait",
+      "--ipa",
+      ipaPath,
+      "--build-number",
+      build,
       ...(notes ? ["--test-notes", notes, "--locale", "en-US"] : []),
     ],
-    { timeout: 30 * 60_000 }
-  );
-  await archive(
-    join(archivePath, "dSYMs"),
-    "*.dSYM",
-    gitOut(ROOT, ["rev-parse", "HEAD"])
+    { timeout: RELEASE_TIMEOUT }
   );
 });
 console.log(
