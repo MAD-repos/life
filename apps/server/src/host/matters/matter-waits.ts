@@ -504,6 +504,7 @@ interface ReplayedItem {
 }
 
 const replayOneSource = (params: {
+  deletions: ReturnType<typeof deletionsNow>;
   needsReplay: readonly OpenWatch[];
   now: Date;
   people: People;
@@ -519,7 +520,7 @@ const replayOneSource = (params: {
     );
     for (const e of s.read(from)) {
       const ref = sourceRefOf(s.name, e.id);
-      if (!params.seenEventIds.has(ref)) {
+      if (!(params.seenEventIds.has(ref) || params.deletions.refs.has(ref))) {
         params.seenEventIds.add(ref);
         const m = messagePayloadOf(e, params.people);
         params.replayedItems.push({
@@ -546,7 +547,8 @@ function replayNewlyRegisteredWatches(
   alreadySeen: ReadonlySet<string>,
   people: People,
   now: Date,
-  activeSources: readonly ListenedSource[]
+  activeSources: readonly ListenedSource[],
+  deletions: ReturnType<typeof deletionsNow>
 ) {
   const replayedSources = new Map<string, Set<string>>();
   const seenEventIds = new Set(alreadySeen);
@@ -570,6 +572,7 @@ function replayNewlyRegisteredWatches(
     );
     if (needsReplay.length > 0) {
       replayOneSource({
+        deletions,
         needsReplay,
         now,
         people,
@@ -673,7 +676,8 @@ export async function lookForMatterWaits(
       new Set(read.items.map((x) => x.source.ref)),
       people,
       now,
-      activeSources
+      activeSources,
+      d
     );
     const claimed = new Set(Object.keys(claimedMap));
     const events = [

@@ -8,6 +8,7 @@ import { agentSessionReferences } from "../../agent-service-reads/agent-reads";
 import {
   agentOf,
   assignmentOf,
+  openTurn,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { clock, MIN } from "../../core/clock";
@@ -147,6 +148,8 @@ const bodyOf = async <T>(
   parse: (v: unknown) => T | undefined
 ): Promise<T | undefined> => parse(await req.json().catch(() => undefined));
 
+const HTTP_UNAUTHORIZED = 401;
+
 /** `POST /spending/<agt_…>`: the spending stop's answer for agent `id`'s running turn, `{ usd }` billed so far. */
 async function spendingFetch(
   agentService: AgentService,
@@ -155,16 +158,15 @@ async function spendingFetch(
   grant?: TurnCredentialGrant
 ) {
   const spend = await bodyOf(req, parseSpend);
-  return spend === undefined
-    ? text("not a spend", 400)
-    : Response.json({
-        stop: await spendingStopInTurn(
-          agentService,
-          id,
-          spend.usd,
-          grant?.turnId
-        ),
-      });
+  if (spend === undefined) {
+    return text("not a spend", 400);
+  }
+  if (grant === undefined && openTurn(agentService.db, id)) {
+    return text("unauthorized", HTTP_UNAUTHORIZED);
+  }
+  return Response.json({
+    stop: await spendingStopInTurn(agentService, id, spend.usd, grant?.turnId),
+  });
 }
 
 /** Authenticates a bearer token for agent `id`: either a live turn-scoped grant (`trn_…`) or the manual session key. */

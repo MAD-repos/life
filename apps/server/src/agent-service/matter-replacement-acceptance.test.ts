@@ -445,8 +445,18 @@ describe("matter and agent replacement acceptance", () => {
       args: object
     ): ReturnType<typeof callMcpTool> =>
       callMcpTool({ args, handle, id, key, name });
-    const [stale, unnamed, named, legit] = await Promise.all([
+    const [stale, spendManual, unnamed, named, legit] = await Promise.all([
       run(grantA.key, "replace_matter_work_notes", { text: "stale" }),
+      handle(
+        new Request(`http://127.0.0.1/spending/${id}`, {
+          body: JSON.stringify({ usd: 1 }),
+          headers: {
+            authorization: `Bearer ${manualKey}`,
+            "content-type": "application/json",
+          },
+          method: "POST",
+        })
+      ),
       run(manualKey, "replace_matter_work_notes", { text: "delayed" }),
       run(manualKey, "replace_matter_work_notes", {
         assignment: asgB,
@@ -460,10 +470,11 @@ describe("matter and agent replacement acceptance", () => {
     ]);
     expect([
       stale.status,
+      spendManual.status,
       unnamed.result?.isError,
       named.result?.isError,
       legit.result?.isError,
-    ]).toStrictEqual([HTTP_UNAUTHORIZED, true, true, false]);
+    ]).toStrictEqual([HTTP_UNAUTHORIZED, HTTP_UNAUTHORIZED, true, true, false]);
     expect(unnamed.text).toContain(
       "manual session calls cannot inherit managed-turn authority"
     );

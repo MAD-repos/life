@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { PUSH_ID } from "@life/push-relay/push";
 import { z } from "zod";
 import { PERSON_PICTURES, pictureFileOf } from "../../../memory/identity/party";
 import { readPersonalGuide } from "../../../memory/ledger/instructions";
@@ -51,6 +52,19 @@ const FetchArgs = z.object({
     .describe("A recording cut before this instant (a call's `until`)"),
 });
 
+const readExactAlertFetch = (
+  id: string
+): Record<string, unknown> | undefined => {
+  if (!(id.startsWith("alrt_") || PUSH_ID.test(id))) {
+    return undefined;
+  }
+  const alert = readExactAlertById(id);
+  if (alert) {
+    return { ...alert };
+  }
+  return id.startsWith("alrt_") ? { error: "alert not found", id } : undefined;
+};
+
 /** Opens any `fetch` ref with per-request appointment calendar bounds, `server`'s tool pages among the ask pages. */
 const openFetched = async (
   { at, fromTurn, id, limit, until }: z.infer<typeof FetchArgs>,
@@ -62,9 +76,9 @@ const openFetched = async (
   if (id === "alerts:exact") {
     return { alerts: readExactAlerts() };
   }
-  if (id.startsWith("alrt_")) {
-    const alert = readExactAlertById(id);
-    return alert ? { ...alert } : { error: "alert not found", id };
+  const exactAlert = readExactAlertFetch(id);
+  if (exactAlert !== undefined) {
+    return exactAlert;
   }
   return await openById(
     id,

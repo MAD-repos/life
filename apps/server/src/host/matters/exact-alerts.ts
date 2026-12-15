@@ -73,12 +73,14 @@ const readAlertStore = (path: string): AlertStore => {
 const readExactAlerts = (storePath = DEFAULT_STORE): ExactAlertRecord[] =>
   readAlertStore(storePath).alerts;
 
-/** Reads one stored exact alert by opaque id. */
+/** Reads one stored exact alert by opaque `alrt_…` id or its 16-hex phone `pushId`. */
 const readExactAlertById = (
-  alertId: string,
+  alertOrPushId: string,
   storePath = DEFAULT_STORE
 ): ExactAlertRecord | undefined =>
-  readAlertStore(storePath).alerts.find((a) => a.id === alertId);
+  readAlertStore(storePath).alerts.find(
+    (a) => a.id === alertOrPushId || pushIdOf(a.id) === alertOrPushId
+  );
 
 const buildExactAlertRecord = (params: {
   allInstructions: ReturnType<typeof instructionsNow>;
@@ -223,11 +225,42 @@ const readMatchedAlerts = (params: {
  * effective time (`at`) and revocation (`replaces`/`until`), suppresses push when marked sensitive or covered by a
  * live `sensitive` instruction, and advances the cursor only after recording matched alerts.
  */
+interface ExactAlertPushOutcome {
+  delivered: boolean;
+}
+
+const deliverExactAlertPushes = async (
+  deliver: NonNullable<Parameters<typeof pollExactAlerts>[0]>["push"],
+  pushed: readonly ExactAlertPush[],
+  store: AlertStore
+): Promise<void> => {
+  if (deliver === undefined || pushed.length === 0) {
+    return;
+  }
+  const outcomes = await Promise.all(pushed.map((payload) => deliver(payload)));
+  const failedIds = new Set(
+    outcomes.flatMap((outcome, i) => {
+      const id = outcome?.delivered === false ? pushed[i]?.alertId : undefined;
+      return id === undefined ? [] : [id];
+    })
+  );
+  if (failedIds.size > 0) {
+    store.seen = Object.fromEntries(
+      Object.entries(store.seen).filter(([id]) => !failedIds.has(id))
+    );
+  }
+};
+
 const pollExactAlerts = async (
   opts: {
     now?: Date;
     people?: People;
-    push?: (payload: ExactAlertPush) => Promise<void> | void;
+    push?: (
+      payload: ExactAlertPush
+    ) =>
+      | Promise<ExactAlertPushOutcome | undefined>
+      | ExactAlertPushOutcome
+      | undefined;
     sources?: readonly ListenedSource[];
     storePath?: string;
   } = {}
@@ -261,11 +294,8 @@ const pollExactAlerts = async (
     people,
     store,
   });
+  await deliverExactAlertPushes(opts.push, pushed, store);
   writeJson(storePath, { ...store, cursor: read.cursor });
-  const deliver = opts.push;
-  if (deliver !== undefined) {
-    await Promise.all(pushed.map((payload) => deliver(payload)));
-  }
   if (matched.length > 0) {
     log("watch.exact_alerts", {
       matched: matched.length,
@@ -278,13 +308,13 @@ const pollExactAlerts = async (
 /** Delivers one ID-only exact alert push to his phone through Life's voice-server push path (zero private content). */
 const deliverExactAlertPush = async (
   payload: ExactAlertPush
-): Promise<void> => {
-  await notifyPhone({
+): Promise<ExactAlertPushOutcome> => ({
+  delivered: await notifyPhone({
     kind: "exactAlert.matched",
     level: "active",
     pushId: pushIdOf(payload.alertId),
-  });
-};
+  }),
+});
 
 export {
   deliverExactAlertPush,

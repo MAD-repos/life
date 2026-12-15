@@ -153,21 +153,35 @@ const selectEligibleNotesRows = (
       "select id, matter_id as matterId, notes_path as notesPath from assignment where matter_id is not null and notes_path != '' order by opened_at desc"
     )
     .all();
-  const seenMatters = new Set<string>();
   return rows.flatMap((row) => {
     const m = byId.get(row.matterId);
     const hasExistingBody = m?.body !== undefined && m.body.trim().length > 0;
-    if (
-      seenMatters.has(row.matterId) ||
-      m === undefined ||
-      m.bodySuppressed === true ||
-      hasExistingBody
-    ) {
-      return [];
-    }
-    seenMatters.add(row.matterId);
-    return [{ m, row }];
+    return m === undefined || m.bodySuppressed === true || hasExistingBody
+      ? []
+      : [{ m, row }];
   });
+};
+
+const groupUniqueMatterNotes = (
+  entries: readonly { entry: { m: MatterNow; row: NotesRow }; raw: string }[]
+): { m: MatterNow; opId: string; parts: string[] }[] => {
+  const byMatter = new Map<
+    string,
+    { m: MatterNow; opId: string; parts: string[] }
+  >();
+  for (const { entry, raw } of entries) {
+    const existing = byMatter.get(entry.row.matterId);
+    if (!existing) {
+      byMatter.set(entry.row.matterId, {
+        m: entry.m,
+        opId: `v8-notes:${entry.row.id}`,
+        parts: [raw],
+      });
+    } else if (!existing.parts.includes(raw)) {
+      existing.parts.push(raw);
+    }
+  }
+  return [...byMatter.values()];
 };
 
 const migrateMatterNotesToLog = async (
@@ -180,8 +194,10 @@ const migrateMatterNotesToLog = async (
     stagedLogPath,
     stagedIndexPath
   );
-  const byId = new Map(matters.map((m) => [m.id, m]));
-  const eligible = selectEligibleNotesRows(db, byId);
+  const eligible = selectEligibleNotesRows(
+    db,
+    new Map(matters.map((m) => [m.id, m]))
+  );
   const texts = await Promise.all(
     eligible.map(({ row }) => readNotesText(row.notesPath))
   );
@@ -189,16 +205,16 @@ const migrateMatterNotesToLog = async (
     .map((entry, index) => ({ entry, raw: texts[index] ?? "" }))
     .filter(({ raw }) => raw.length > 0);
   let notesMigrated = 0;
-  for (const { entry, raw } of nonEmpty) {
+  for (const { m, opId, parts } of groupUniqueMatterNotes(nonEmpty)) {
     const res = appendMatterEvent(
       {
         at: clock().toISOString(),
-        body: raw,
+        body: parts.join("\n\n---\n\n"),
         by: "code",
         kind: "revised",
-        matterId: entry.row.matterId,
-        opId: `v8-notes:${entry.row.id}`,
-        refs: [entry.m.primary],
+        matterId: m.id,
+        opId,
+        refs: [m.primary],
       },
       { file: stagedLogPath }
     );

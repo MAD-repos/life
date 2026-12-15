@@ -287,10 +287,15 @@ describe("exact local alerts & personal guide", () => {
         ],
         storePath: join(dir, "exact-alerts.json"),
       });
+      const alertId = res.matched[0]?.id ?? "";
+      expect(
+        readExactAlertById(pushIdOf(alertId), join(dir, "exact-alerts.json"))
+          ?.id
+      ).toBe(alertId);
       expect(spy).toHaveBeenCalledWith({
         kind: "exactAlert.matched",
         level: "active",
-        pushId: pushIdOf(res.matched[0]?.id ?? ""),
+        pushId: pushIdOf(alertId),
       });
     } finally {
       spy.mockRestore();
