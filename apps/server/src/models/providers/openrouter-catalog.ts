@@ -1,62 +1,91 @@
 // Live OpenRouter catalog discovery & ZDR host selection: public GETs to openrouter.ai (no API key, no user data),
 // cached in memory for 1 hour via `clock()`. Never throws or blocks offline: Flash falls back to vetted static hosts.
+import { z } from "zod";
 import { clock, HOUR } from "../../core/clock";
 import type { OpenRouterSpeed } from "../../core/settings";
 import { OPENROUTER_MODEL_PATTERN } from "../../core/settings";
 
-export const DEFAULT_OPENROUTER_MODEL = "deepseek/deepseek-v4.1-flash-1214";
-export const STATIC_FLASH_CHEAP_HOSTS = ["deepinfra/fp8", "morph/fp8"] as const;
-export const STATIC_FLASH_FAST_HOSTS = [
+const DEFAULT_OPENROUTER_MODEL = "deepseek/deepseek-v4.1-flash-1214";
+const AUTO_FLASH_ALIAS = "~deepseek/deepseek-flash-latest";
+const AUTO_PRO_ALIAS = "~deepseek/deepseek-pro-latest";
+const STATIC_FLASH_CHEAP_HOSTS = ["deepinfra/fp8", "morph/fp8"] as const;
+const STATIC_FLASH_FAST_HOSTS = [
   "modal/fast",
   "fireworks/ultrafast",
   "deepinfra/fp8",
   "morph/fp8",
 ] as const;
 
-const CATALOG_TTL_MS = HOUR;
-const FETCH_TIMEOUT_MS = 5000;
-const MIN_CONTEXT_TOKENS = 1_048_576;
-const MIN_OUTPUT_TOKENS = 131_072;
-const MAX_HOSTS_PER_TIER = 3;
-const MAX_MODEL_CHOICES = 5;
-const MILLION = 1_000_000;
+const LIMITS = {
+  blendedInputWeight: 3,
+  blendedWeightTotal: 4,
+  captionHostLimit: 2,
+  catalogTtlMs: HOUR,
+  fetchTimeoutMs: 5000,
+  maxHostsPerTier: 3,
+  maxModelChoices: 5,
+  million: 1_000_000,
+  minContextTokens: 1_048_576,
+  minOutputTokens: 131_072,
+  standardUsdDecimals: 2,
+  subDimeDecimals: 3,
+  subDimeUsd: 0.1,
+} as const;
 
 /** Strict host-tag validator: rejects routing separators (`@`, `=`, `,`, `:`, whitespace). */
-const VALID_HOST = /^[a-z0-9][a-z0-9._/-]*$/i;
-const FAST_TAG = /(?:^|\/)(?:fast|ultrafast)(?:$|\/)/i;
-const FLASH_MODEL = /deepseek-(?:v4(?:\.\d+)?-)?flash/i;
-const PRO_MODEL = /deepseek-(?:v4(?:\.\d+)?-)?pro/i;
-const SNAPSHOT_SUFFIX = /-(\d{4})$/;
+const VALID_HOST = /^[a-z0-9][a-z0-9._/-]*$/iu;
+const FAST_TAG = /(?:^|\/)(?:fast|ultrafast)(?:$|\/)/iu;
+const FLASH_MODEL = /deepseek-(?:v4(?:\.\d+)?-)?flash/iu;
+const PRO_MODEL = /deepseek-(?:v4(?:\.\d+)?-)?pro/iu;
+const SNAPSHOT_SUFFIX = /-(?<snapshot>\d{4})$/u;
+const DEEPSEEK_PREFIX = /^~?deepseek\//u;
 
-export interface OpenRouterModelEntry {
+const WIRE_KEYS = {
+  contextLength: "context_length",
+  inputCacheRead: "input_cache_read",
+  inputModalities: "input_modalities",
+  maxCompletionTokens: "max_completion_tokens",
+  modelId: "model_id",
+  serviceTier: "service_tier",
+  supportedParameters: "supported_parameters",
+} as const;
+
+const FIXED_LABELS: Readonly<Record<string, string>> = {
+  [AUTO_FLASH_ALIAS]: "Auto-latest Flash",
+  [AUTO_PRO_ALIAS]: "Auto-latest Pro",
+  [DEFAULT_OPENROUTER_MODEL]: "Flash 1214 (default)",
+};
+
+interface TokenPricing {
+  inputPerM: number;
+  outputPerM: number;
+}
+
+interface OpenRouterModelEntry extends TokenPricing {
   contextLength: number;
   created: number;
   id: string;
-  inputPerM: number;
   name: string;
-  outputPerM: number;
 }
 
-export interface OpenRouterEndpointEntry {
+interface OpenRouterEndpointEntry extends TokenPricing {
   cacheReadPerM: number;
   contextLength: number;
-  inputPerM: number;
   isFast: boolean;
   isFp8: boolean;
   isZdr: boolean;
-  maxOutputTokens: number | null;
-  outputPerM: number;
+  maxOutputTokens?: number;
   tag: string;
 }
 
-export interface OpenRouterCatalogSnapshot {
+interface OpenRouterCatalogSnapshot {
   endpointsByModel: Map<string, OpenRouterEndpointEntry[]>;
   fetchedAt: number;
   models: OpenRouterModelEntry[];
   zdrByModel: Map<string, Set<string>>;
 }
 
-export interface ResolvedOpenRouterHosts {
+interface ResolvedOpenRouterHosts {
   concreteModel: string;
   hosts: string[];
   inputPerM?: number;
@@ -64,330 +93,402 @@ export interface ResolvedOpenRouterHosts {
   outputPerM?: number;
 }
 
+interface SettingChoice {
+  label: string;
+  value: unknown;
+}
+
+interface OpenRouterOverlay {
+  modelCaption: string;
+  modelChoices: SettingChoice[];
+  speedCaption: string;
+}
+
 type FetchLike = (
   input: string,
   init?: RequestInit
-) => Promise<{ json(): Promise<unknown>; ok: boolean }>;
+) => Promise<{ json: () => Promise<unknown>; ok: boolean }>;
 
-interface RawModel {
-  architecture?: { input_modalities?: string[] };
-  context_length?: number;
-  created?: number;
-  id?: string;
-  name?: string;
-  pricing?: { completion?: string; prompt?: string };
-  supported_parameters?: string[];
-}
+type RawRecord = Record<string, unknown>;
 
-interface RawEndpoint {
-  context_length?: number;
-  max_completion_tokens?: number | null;
-  pricing?: {
-    completion?: string;
-    input_cache_read?: string;
-    prompt?: string;
-  };
-  quantization?: string | null;
-  service_tier?: string | null;
-  status?: number;
-  supported_parameters?: string[];
-  tag?: string;
-}
-
-interface RawZdr {
-  model_id?: string;
-  tag?: string;
-}
+const RawRecordSchema = z.record(z.string(), z.unknown());
+const DataArrayPayload = z.object({
+  data: z.array(RawRecordSchema).optional(),
+});
+const EndpointsPayload = z.object({
+  data: z.object({ endpoints: z.array(RawRecordSchema).optional() }).optional(),
+});
+const StringArraySchema = z.array(z.string());
 
 let cachedCatalog: OpenRouterCatalogSnapshot | undefined;
 
-/** Clear the in-memory catalog cache (tests). */
-export function clearOpenRouterCatalogCache() {
-  cachedCatalog = undefined;
-}
+const stringOf = (value: unknown): string | undefined =>
+  typeof value === "string" ? value : undefined;
+
+const numberOf = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) ? value : undefined;
+
+const recordOf = (value: unknown): RawRecord | undefined => {
+  const parsed = RawRecordSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+};
+
+const stringListOf = (value: unknown): string[] => {
+  const parsed = StringArraySchema.safeParse(value);
+  return parsed.success ? parsed.data : [];
+};
+
+const isNonEmptyString = (value: string | undefined): value is string =>
+  value !== undefined && value.length > 0;
 
 /** Whether `model` belongs to the DeepSeek Flash family (compatible with vetted static Flash hosts). */
-export const isFlashModel = (model: string) => FLASH_MODEL.test(model);
+const isFlashModel = (model: string): boolean => FLASH_MODEL.test(model);
 
 /** Blended price per 1M tokens (3:1 input:output typical for memory and agent turns). */
-const blendedPerM = (e: { inputPerM: number; outputPerM: number }) =>
-  (3 * e.inputPerM + e.outputPerM) / 4;
+const blendedPerM = (pricing: TokenPricing): number =>
+  (LIMITS.blendedInputWeight * pricing.inputPerM + pricing.outputPerM) /
+  LIMITS.blendedWeightTotal;
 
-const toPerM = (raw: string | undefined) => {
-  const n = Number(raw ?? 0);
-  return Number.isFinite(n) && n >= 0 ? n * MILLION : 0;
+const toPerM = (raw: string | undefined): number => {
+  const amount = Number(raw ?? 0);
+  return Number.isFinite(amount) && amount >= 0 ? amount * LIMITS.million : 0;
 };
 
 /** Resolve an auto-latest alias (`~deepseek/deepseek-{flash,pro}-latest`) to its concrete target model in `models`. */
-export function concreteModelOf(
+const concreteModelOf = (
   model: string,
   models: readonly OpenRouterModelEntry[]
-): string {
+): string => {
   if (!model.startsWith("~")) {
     return model;
   }
-  const wantPro = PRO_MODEL.test(model);
+  const isPro = PRO_MODEL.test(model);
   const candidates = models
     .filter(
-      (m) =>
-        !m.id.startsWith("~") &&
-        (wantPro ? PRO_MODEL.test(m.id) : FLASH_MODEL.test(m.id))
+      (entry): boolean =>
+        !entry.id.startsWith("~") &&
+        (isPro ? PRO_MODEL.test(entry.id) : FLASH_MODEL.test(entry.id))
     )
-    .toSorted((a, b) => b.created - a.created);
-  return candidates[0]?.id ?? (wantPro ? model : DEFAULT_OPENROUTER_MODEL);
-}
+    .toSorted(
+      (a: OpenRouterModelEntry, b: OpenRouterModelEntry): number =>
+        b.created - a.created
+    );
+  return candidates[0]?.id ?? (isPro ? model : DEFAULT_OPENROUTER_MODEL);
+};
 
 /** Compact, unique pill label for an OpenRouter DeepSeek model slug. */
-export function shortModelLabelOf(model: string): string {
-  if (model === DEFAULT_OPENROUTER_MODEL) {
-    return "Flash 1214 (default)";
+const shortModelLabelOf = (model: string): string => {
+  const fixed = FIXED_LABELS[model];
+  if (fixed !== undefined) {
+    return fixed;
   }
-  if (model === "~deepseek/deepseek-flash-latest") {
-    return "Auto-latest Flash";
-  }
-  if (model === "~deepseek/deepseek-pro-latest") {
-    return "Auto-latest Pro";
-  }
-  const snap = SNAPSHOT_SUFFIX.exec(model)?.[1];
+  const snap = SNAPSHOT_SUFFIX.exec(model)?.groups?.snapshot;
   if (FLASH_MODEL.test(model)) {
-    return snap ? `Flash ${snap}` : model.replace("deepseek/deepseek-", "");
+    return snap === undefined
+      ? model.replace("deepseek/deepseek-", "")
+      : `Flash ${snap}`;
   }
   if (PRO_MODEL.test(model)) {
-    return snap ? `Pro ${snap}` : model.replace("deepseek/deepseek-", "");
+    return snap === undefined
+      ? model.replace("deepseek/deepseek-", "")
+      : `Pro ${snap}`;
   }
-  return model.replace(/^~?deepseek\//, "");
-}
+  return model.replace(DEEPSEEK_PREFIX, "");
+};
 
 /** Privacy: public catalog GET to openrouter.ai (no API key, no user data); off unless engine is openrouter (SECURITY.md, "What leaves the Mac"). */
-async function fetchJson(
+const fetchJson = async (
   url: string,
   fetcher: FetchLike = fetch
-): Promise<unknown> {
+): Promise<unknown> => {
   const res = await fetcher(url, {
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    signal: AbortSignal.timeout(LIMITS.fetchTimeoutMs),
   });
   if (!res.ok) {
     throw new Error(`HTTP ${String(res.ok)}`);
   }
   return await res.json();
-}
+};
 
-function parseEligibleModels(
-  rawModels: readonly RawModel[],
-  zdrByModel: Map<string, Set<string>>
-): OpenRouterModelEntry[] {
-  const concrete: OpenRouterModelEntry[] = [];
-  const aliases: OpenRouterModelEntry[] = [];
-  for (const m of rawModels) {
-    const id = m.id;
-    if (!(id && OPENROUTER_MODEL_PATTERN.test(id))) {
-      continue;
-    }
-    const ctx = m.context_length ?? 0;
-    const mods = m.architecture?.input_modalities ?? [];
-    const params = m.supported_parameters ?? [];
-    if (
-      ctx < MIN_CONTEXT_TOKENS ||
-      !mods.includes("text") ||
-      !mods.includes("image") ||
-      !params.includes("reasoning")
-    ) {
-      continue;
-    }
-    const entry: OpenRouterModelEntry = {
-      contextLength: ctx,
-      created: m.created ?? 0,
-      id,
-      inputPerM: toPerM(m.pricing?.prompt),
-      name: m.name ?? id,
-      outputPerM: toPerM(m.pricing?.completion),
-    };
-    if (id.startsWith("~")) {
-      aliases.push(entry);
-    } else if ((zdrByModel.get(id)?.size ?? 0) > 0) {
-      concrete.push(entry);
-    }
+const parseModelEntry = (row: RawRecord): OpenRouterModelEntry | undefined => {
+  const id = stringOf(row.id);
+  const ctx = numberOf(row[WIRE_KEYS.contextLength]) ?? 0;
+  const mods = stringListOf(
+    recordOf(row.architecture)?.[WIRE_KEYS.inputModalities]
+  );
+  const params = stringListOf(row[WIRE_KEYS.supportedParameters]);
+  const isEligible =
+    isNonEmptyString(id) &&
+    OPENROUTER_MODEL_PATTERN.test(id) &&
+    ctx >= LIMITS.minContextTokens &&
+    mods.includes("text") &&
+    mods.includes("image") &&
+    params.includes("reasoning");
+  if (!(isNonEmptyString(id) && isEligible)) {
+    return undefined;
   }
-  concrete.sort((a, b) => b.created - a.created);
-  // Keep only aliases whose concrete target has ZDR endpoints.
-  const validAliases = aliases.filter((a) => {
-    const target = concreteModelOf(a.id, concrete);
+  const pricing = recordOf(row.pricing);
+  return {
+    contextLength: ctx,
+    created: numberOf(row.created) ?? 0,
+    id,
+    inputPerM: toPerM(stringOf(pricing?.prompt)),
+    name: stringOf(row.name) ?? id,
+    outputPerM: toPerM(stringOf(pricing?.completion)),
+  };
+};
+
+const parseEligibleModels = (
+  rawModels: readonly RawRecord[],
+  zdrByModel: Map<string, Set<string>>
+): OpenRouterModelEntry[] => {
+  const entries = rawModels
+    .map(parseModelEntry)
+    .filter((entry): entry is OpenRouterModelEntry => entry !== undefined);
+  const concrete = entries
+    .filter(
+      (entry): boolean =>
+        !entry.id.startsWith("~") && (zdrByModel.get(entry.id)?.size ?? 0) > 0
+    )
+    .toSorted(
+      (a: OpenRouterModelEntry, b: OpenRouterModelEntry): number =>
+        b.created - a.created
+    );
+  const validAliases = entries.filter((entry): boolean => {
+    if (!entry.id.startsWith("~")) {
+      return false;
+    }
+    const target = concreteModelOf(entry.id, concrete);
     return (zdrByModel.get(target)?.size ?? 0) > 0;
   });
   return [...concrete, ...validAliases];
-}
+};
 
-function parseEndpoints(
-  rawEndpoints: readonly RawEndpoint[],
+const parseEndpointEntry = (
+  ep: RawRecord,
   zdrTags: Set<string>
-): OpenRouterEndpointEntry[] {
-  const out: OpenRouterEndpointEntry[] = [];
-  for (const ep of rawEndpoints) {
-    const tag = ep.tag;
-    if (!(tag && VALID_HOST.test(tag))) {
-      continue;
-    }
-    if (ep.status !== undefined && ep.status !== 0) {
-      continue;
-    }
-    const ctx = ep.context_length ?? 0;
-    const maxOut = ep.max_completion_tokens ?? null;
-    const params = ep.supported_parameters ?? [];
-    if (
-      !zdrTags.has(tag) ||
-      ctx < MIN_CONTEXT_TOKENS ||
-      (maxOut !== null && maxOut < MIN_OUTPUT_TOKENS) ||
-      !params.includes("reasoning")
-    ) {
-      continue;
-    }
-    out.push({
-      cacheReadPerM: toPerM(ep.pricing?.input_cache_read),
-      contextLength: ctx,
-      inputPerM: toPerM(ep.pricing?.prompt),
-      isFast: FAST_TAG.test(tag) || ep.service_tier === "priority",
-      isFp8: ep.quantization?.toLowerCase() === "fp8",
-      isZdr: true,
-      maxOutputTokens: maxOut,
-      outputPerM: toPerM(ep.pricing?.completion),
-      tag,
-    });
+): OpenRouterEndpointEntry | undefined => {
+  const tag = stringOf(ep.tag);
+  const status = numberOf(ep.status);
+  const ctx = numberOf(ep[WIRE_KEYS.contextLength]) ?? 0;
+  const maxOut = numberOf(ep[WIRE_KEYS.maxCompletionTokens]);
+  const params = stringListOf(ep[WIRE_KEYS.supportedParameters]);
+  const isHealthy =
+    isNonEmptyString(tag) &&
+    VALID_HOST.test(tag) &&
+    zdrTags.has(tag) &&
+    (status === undefined || status === 0) &&
+    ctx >= LIMITS.minContextTokens &&
+    (maxOut === undefined || maxOut >= LIMITS.minOutputTokens) &&
+    params.includes("reasoning");
+  if (!(isNonEmptyString(tag) && isHealthy)) {
+    return undefined;
   }
-  return out;
-}
+  const pricing = recordOf(ep.pricing);
+  return {
+    cacheReadPerM: toPerM(stringOf(pricing?.[WIRE_KEYS.inputCacheRead])),
+    contextLength: ctx,
+    inputPerM: toPerM(stringOf(pricing?.prompt)),
+    isFast:
+      FAST_TAG.test(tag) || stringOf(ep[WIRE_KEYS.serviceTier]) === "priority",
+    isFp8: stringOf(ep.quantization)?.toLowerCase() === "fp8",
+    isZdr: true,
+    ...(maxOut === undefined ? {} : { maxOutputTokens: maxOut }),
+    outputPerM: toPerM(stringOf(pricing?.completion)),
+    tag,
+  };
+};
+
+const parseEndpoints = (
+  rawEndpoints: readonly RawRecord[],
+  zdrTags: Set<string>
+): OpenRouterEndpointEntry[] =>
+  rawEndpoints
+    .map((ep): OpenRouterEndpointEntry | undefined =>
+      parseEndpointEntry(ep, zdrTags)
+    )
+    .filter((entry): entry is OpenRouterEndpointEntry => entry !== undefined);
+
+const addZdrRow = (
+  zdrByModel: Map<string, Set<string>>,
+  row: RawRecord
+): void => {
+  const modelId = stringOf(row[WIRE_KEYS.modelId]);
+  const tag = stringOf(row.tag);
+  if (
+    isNonEmptyString(modelId) &&
+    isNonEmptyString(tag) &&
+    VALID_HOST.test(tag)
+  ) {
+    const set = zdrByModel.get(modelId) ?? new Set<string>();
+    set.add(tag);
+    zdrByModel.set(modelId, set);
+  }
+};
+
+const parseZdrByModel = (
+  rows: readonly RawRecord[]
+): Map<string, Set<string>> => {
+  const zdrByModel = new Map<string, Set<string>>();
+  for (const row of rows) {
+    addZdrRow(zdrByModel, row);
+  }
+  return zdrByModel;
+};
 
 /** Read the cached OpenRouter catalog snapshot if fresh (synchronous, never hits network). */
-export function cachedOpenRouterCatalog():
-  | OpenRouterCatalogSnapshot
-  | undefined {
+const cachedOpenRouterCatalog = (): OpenRouterCatalogSnapshot | undefined => {
   if (!cachedCatalog) {
     return undefined;
   }
-  if (clock().getTime() - cachedCatalog.fetchedAt > CATALOG_TTL_MS) {
+  const age = clock().getTime() - cachedCatalog.fetchedAt;
+  if (age < 0 || age > LIMITS.catalogTtlMs) {
     return undefined;
   }
   return cachedCatalog;
-}
+};
+
+const fetchCatalogSnapshot = async (
+  fetcher: FetchLike
+): Promise<OpenRouterCatalogSnapshot> => {
+  const [modelsRaw, zdrRaw] = await Promise.all([
+    fetchJson("https://openrouter.ai/api/v1/models", fetcher),
+    fetchJson("https://openrouter.ai/api/v1/endpoints/zdr", fetcher),
+  ]);
+  const zdrByModel = parseZdrByModel(DataArrayPayload.parse(zdrRaw).data ?? []);
+  return {
+    endpointsByModel: new Map(),
+    fetchedAt: clock().getTime(),
+    models: parseEligibleModels(
+      DataArrayPayload.parse(modelsRaw).data ?? [],
+      zdrByModel
+    ),
+    zdrByModel,
+  };
+};
 
 /** Fetch (or return cached) OpenRouter models + ZDR map; returns undefined offline, never throws. */
-export async function readOpenRouterCatalog(
+const readOpenRouterCatalog = async (
   fetcher: FetchLike = fetch
-): Promise<OpenRouterCatalogSnapshot | undefined> {
+): Promise<OpenRouterCatalogSnapshot | undefined> => {
   const fresh = cachedOpenRouterCatalog();
   if (fresh) {
     return fresh;
   }
   try {
-    const [modelsPayload, zdrPayload] = (await Promise.all([
-      fetchJson("https://openrouter.ai/api/v1/models", fetcher),
-      fetchJson("https://openrouter.ai/api/v1/endpoints/zdr", fetcher),
-    ])) as [{ data?: RawModel[] }, { data?: RawZdr[] }];
-    const zdrByModel = new Map<string, Set<string>>();
-    for (const row of zdrPayload.data ?? []) {
-      if (!(row.model_id && row.tag && VALID_HOST.test(row.tag))) {
-        continue;
-      }
-      const set = zdrByModel.get(row.model_id) ?? new Set<string>();
-      set.add(row.tag);
-      zdrByModel.set(row.model_id, set);
-    }
-    const models = parseEligibleModels(modelsPayload.data ?? [], zdrByModel);
-    const snapshot: OpenRouterCatalogSnapshot = {
-      endpointsByModel: new Map(),
-      fetchedAt: clock().getTime(),
-      models,
-      zdrByModel,
-    };
-    cachedCatalog = snapshot;
-    return snapshot;
+    cachedCatalog = await fetchCatalogSnapshot(fetcher);
+    return cachedCatalog;
   } catch {
     return undefined;
   }
-}
+};
+
+const fetchModelEndpoints = async (
+  concrete: string,
+  zdrTags: Set<string>,
+  fetcher: FetchLike
+): Promise<OpenRouterEndpointEntry[] | undefined> => {
+  try {
+    const payload = EndpointsPayload.parse(
+      await fetchJson(
+        `https://openrouter.ai/api/v1/models/${concrete}/endpoints`,
+        fetcher
+      )
+    );
+    return parseEndpoints(payload.data?.endpoints ?? [], zdrTags);
+  } catch {
+    return undefined;
+  }
+};
 
 /** Ensure endpoints for `model` (after alias resolution) are loaded into `catalog`. */
-export async function ensureModelEndpoints(
+const ensureModelEndpoints = async (
   model: string,
   catalog: OpenRouterCatalogSnapshot,
   fetcher: FetchLike = fetch
-): Promise<OpenRouterEndpointEntry[] | undefined> {
+): Promise<OpenRouterEndpointEntry[] | undefined> => {
   const concrete = concreteModelOf(model, catalog.models);
   const existing = catalog.endpointsByModel.get(concrete);
   if (existing) {
     return existing;
   }
   const zdrTags = catalog.zdrByModel.get(concrete);
-  if (!zdrTags || zdrTags.size === 0) {
-    return undefined;
-  }
-  try {
-    const payload = (await fetchJson(
-      `https://openrouter.ai/api/v1/models/${concrete}/endpoints`,
-      fetcher
-    )) as { data?: { endpoints?: RawEndpoint[] } };
-    const parsed = parseEndpoints(payload.data?.endpoints ?? [], zdrTags);
+  const parsed =
+    zdrTags && zdrTags.size > 0
+      ? await fetchModelEndpoints(concrete, zdrTags, fetcher)
+      : undefined;
+  if (parsed) {
     catalog.endpointsByModel.set(concrete, parsed);
-    return parsed;
-  } catch {
-    return undefined;
   }
-}
+  return parsed;
+};
+
+const uniqueEndpointsOf = (
+  entries: readonly OpenRouterEndpointEntry[]
+): OpenRouterEndpointEntry[] => {
+  const seen = new Set<string>();
+  return entries.filter((entry): boolean => {
+    if (seen.has(entry.tag)) {
+      return false;
+    }
+    seen.add(entry.tag);
+    return true;
+  });
+};
+
+const pickEndpointsBySpeed = (
+  all: readonly OpenRouterEndpointEntry[],
+  speed: OpenRouterSpeed,
+  isFastPreferred: boolean
+): OpenRouterEndpointEntry[] => {
+  const fp8 = all.filter((entry): boolean => entry.isFp8);
+  const balanced = (fp8.length > 0 ? fp8 : all).slice(
+    0,
+    LIMITS.maxHostsPerTier
+  );
+  if (isFastPreferred || speed === "fastest") {
+    const fastOnly = all
+      .filter((entry): boolean => entry.isFast)
+      .slice(0, LIMITS.maxHostsPerTier);
+    return uniqueEndpointsOf([...fastOnly, ...balanced]);
+  }
+  return speed === "cheapest" ? all.slice(0, LIMITS.maxHostsPerTier) : balanced;
+};
 
 /** Pure host selection from already-loaded endpoints for `model` and `speed`. */
-export function selectHostsFromEndpoints(
+const selectHostsFromEndpoints = (
   endpoints: readonly OpenRouterEndpointEntry[],
   speed: OpenRouterSpeed,
-  preferFast = false
-): { hosts: string[]; primary?: OpenRouterEndpointEntry } | undefined {
+  isFastPreferred = false
+): { hosts: string[]; primary?: OpenRouterEndpointEntry } | undefined => {
   if (endpoints.length === 0) {
     return undefined;
   }
-  const byPrice = (a: OpenRouterEndpointEntry, b: OpenRouterEndpointEntry) =>
-    blendedPerM(a) - blendedPerM(b);
-  const fp8 = endpoints.filter((e) => e.isFp8).toSorted(byPrice);
-  const all = endpoints.toSorted(byPrice);
-  const balanced = (fp8.length > 0 ? fp8 : all).slice(0, MAX_HOSTS_PER_TIER);
-  const cheapest = all.slice(0, MAX_HOSTS_PER_TIER);
-  const fastOnly = endpoints
-    .filter((e) => e.isFast)
-    .toSorted(byPrice)
-    .slice(0, MAX_HOSTS_PER_TIER);
-
-  let picked: OpenRouterEndpointEntry[];
-  if (preferFast || speed === "fastest") {
-    const seen = new Set<string>();
-    picked = [...fastOnly, ...balanced].filter((e) => {
-      if (seen.has(e.tag)) {
-        return false;
-      }
-      seen.add(e.tag);
-      return true;
-    });
-  } else if (speed === "cheapest") {
-    picked = cheapest;
-  } else {
-    picked = balanced;
-  }
+  const all = endpoints.toSorted(
+    (a: OpenRouterEndpointEntry, b: OpenRouterEndpointEntry): number =>
+      blendedPerM(a) - blendedPerM(b)
+  );
+  const picked = pickEndpointsBySpeed(all, speed, isFastPreferred);
   return picked.length > 0
-    ? { hosts: picked.map((e) => e.tag), primary: picked[0] }
+    ? { hosts: picked.map((entry): string => entry.tag), primary: picked[0] }
     : undefined;
-}
+};
 
 /**
  * Synchronously resolve ZDR hosts from the cached catalog if warm; offline/cold falls back to static vetted hosts
  * ONLY for Flash models (never sends incompatible Flash hosts for a non-Flash model like Pro).
  */
-export function resolveOpenRouterHostsSync(
+const openRouterHostsOf = (
   model: string,
   speed: OpenRouterSpeed,
-  preferFast = false,
+  isFastPreferred = false,
   catalog: OpenRouterCatalogSnapshot | undefined = cachedOpenRouterCatalog()
-): ResolvedOpenRouterHosts | undefined {
+): ResolvedOpenRouterHosts | undefined => {
   if (catalog) {
     const concrete = concreteModelOf(model, catalog.models);
     const endpoints = catalog.endpointsByModel.get(concrete);
     const picked = endpoints
-      ? selectHostsFromEndpoints(endpoints, speed, preferFast)
+      ? selectHostsFromEndpoints(endpoints, speed, isFastPreferred)
       : undefined;
     if (picked) {
       return {
@@ -403,7 +504,7 @@ export function resolveOpenRouterHostsSync(
     return {
       concreteModel: model,
       hosts: [
-        ...(preferFast || speed === "fastest"
+        ...(isFastPreferred || speed === "fastest"
           ? STATIC_FLASH_FAST_HOSTS
           : STATIC_FLASH_CHEAP_HOSTS),
       ],
@@ -411,45 +512,58 @@ export function resolveOpenRouterHostsSync(
     };
   }
   return undefined;
-}
+};
 
 /** Asynchronously resolve ZDR hosts (warming the 1h catalog cache if cold). */
-export async function resolveOpenRouterHostsAsync(
+const readOpenRouterHosts = async (
   model: string,
   speed: OpenRouterSpeed,
-  preferFast = false,
+  isFastPreferred = false,
   fetcher: FetchLike = fetch
-): Promise<ResolvedOpenRouterHosts | undefined> {
+): Promise<ResolvedOpenRouterHosts | undefined> => {
   const catalog = await readOpenRouterCatalog(fetcher);
   if (catalog) {
     await ensureModelEndpoints(model, catalog, fetcher);
   }
-  return resolveOpenRouterHostsSync(model, speed, preferFast, catalog);
-}
+  return openRouterHostsOf(model, speed, isFastPreferred, catalog);
+};
 
-const fmtUsd = (n: number) =>
-  n < 0.1 ? `$${n.toFixed(3)}` : `$${n.toFixed(2)}`;
+const fmtUsd = (amount: number): string =>
+  amount < LIMITS.subDimeUsd
+    ? `$${amount.toFixed(LIMITS.subDimeDecimals)}`
+    : `$${amount.toFixed(LIMITS.standardUsdDecimals)}`;
 
-/** Build live `choices` and `caption` overlays for `openrouter.model` and `openrouter.speed` in Settings → AI. */
-export function openRouterSettingOverlay(
-  currentModel: string | null,
-  currentSpeed: OpenRouterSpeed,
+const orderedModelIdsOf = (
   catalog: OpenRouterCatalogSnapshot | undefined
-): {
-  modelCaption: string;
-  modelChoices: { label: string; value: string | null }[];
-  speedCaption: string;
-} {
-  const activeModel = currentModel ?? DEFAULT_OPENROUTER_MODEL;
-  const defaultLabel = shortModelLabelOf(DEFAULT_OPENROUTER_MODEL);
-  const choices: { label: string; value: string | null }[] = [
-    { label: defaultLabel, value: null },
+): string[] => {
+  if (!catalog) {
+    return [AUTO_FLASH_ALIAS];
+  }
+  const hasAutoFlash = catalog.models.some(
+    (entry): boolean => entry.id === AUTO_FLASH_ALIAS
+  );
+  return [
+    ...(hasAutoFlash ? [AUTO_FLASH_ALIAS] : []),
+    ...catalog.models.map((entry): string => entry.id),
   ];
-  const seenValues = new Set<string | null>([null, DEFAULT_OPENROUTER_MODEL]);
-  const seenLabels = new Set<string>([defaultLabel]);
+};
 
-  const addChoice = (id: string) => {
-    if (seenValues.has(id) || choices.length >= MAX_MODEL_CHOICES) {
+const modelChoicesOf = (
+  currentModel: string | undefined,
+  catalog: OpenRouterCatalogSnapshot | undefined,
+  defaultValue: unknown
+): SettingChoice[] => {
+  const defaultLabel = shortModelLabelOf(DEFAULT_OPENROUTER_MODEL);
+  const choices: SettingChoice[] = [
+    { label: defaultLabel, value: defaultValue },
+  ];
+  const seenValues = new Set<string>([DEFAULT_OPENROUTER_MODEL]);
+  const seenLabels = new Set<string>([defaultLabel]);
+  const append = (id: string, isBounded: boolean): void => {
+    if (
+      seenValues.has(id) ||
+      (isBounded && choices.length >= LIMITS.maxModelChoices)
+    ) {
       return;
     }
     const base = shortModelLabelOf(id);
@@ -458,59 +572,68 @@ export function openRouterSettingOverlay(
     seenLabels.add(label);
     choices.push({ label, value: id });
   };
-
-  if (catalog) {
-    // Prefer auto-latest Flash second, then newest Flash/Pro checkpoints.
-    if (
-      catalog.models.some((m) => m.id === "~deepseek/deepseek-flash-latest")
-    ) {
-      addChoice("~deepseek/deepseek-flash-latest");
-    }
-    for (const m of catalog.models) {
-      addChoice(m.id);
-    }
-  } else {
-    addChoice("~deepseek/deepseek-flash-latest");
+  for (const id of orderedModelIdsOf(catalog)) {
+    append(id, true);
   }
-
-  // Always preserve the saved model even when offline or outside the top 5 so the UI never drops selection.
-  if (currentModel && !seenValues.has(currentModel)) {
-    const base = shortModelLabelOf(currentModel);
-    const label = seenLabels.has(base) ? currentModel : base;
-    choices.push({ label, value: currentModel });
+  if (currentModel !== undefined) {
+    append(currentModel, false);
   }
+  return choices;
+};
 
-  const resolved = resolveOpenRouterHostsSync(
-    activeModel,
-    currentSpeed,
-    false,
-    catalog
-  );
-  const hostLine = resolved
-    ? `${resolved.hosts.slice(0, 2).join(", ")}${
-        resolved.inputPerM !== undefined && resolved.outputPerM !== undefined
-          ? ` · ${fmtUsd(resolved.inputPerM)} in / ${fmtUsd(resolved.outputPerM)} out per 1M`
-          : ""
-      }`
-    : "Resolves ZDR hosts automatically when online";
+const hostLineOf = (resolved: ResolvedOpenRouterHosts | undefined): string => {
+  if (!resolved) {
+    return "Resolves ZDR hosts automatically when online";
+  }
+  const hosts = resolved.hosts.slice(0, LIMITS.captionHostLimit).join(", ");
+  if (resolved.inputPerM === undefined || resolved.outputPerM === undefined) {
+    return hosts;
+  }
+  return `${hosts} · ${fmtUsd(resolved.inputPerM)} in / ${fmtUsd(resolved.outputPerM)} out per 1M`;
+};
 
-  const fastResolved = resolveOpenRouterHostsSync(
+/** Build live `choices` and `caption` overlays for `openrouter.model` and `openrouter.speed` in Settings → AI. */
+const openRouterSettingOverlay = (
+  currentModel: string | undefined,
+  currentSpeed: OpenRouterSpeed,
+  catalog: OpenRouterCatalogSnapshot | undefined,
+  defaultValue?: unknown
+): OpenRouterOverlay => {
+  const activeModel = currentModel ?? DEFAULT_OPENROUTER_MODEL;
+  const resolved = openRouterHostsOf(activeModel, currentSpeed, false, catalog);
+  const fastResolved = openRouterHostsOf(
     activeModel,
     currentSpeed,
     true,
     catalog
   );
-  const speedCaption = resolved
-    ? `Memory: ${hostLine}${
-        fastResolved && fastResolved.hosts[0] !== resolved.hosts[0]
-          ? ` · Interactive: ${fastResolved.hosts[0]}`
-          : ""
-      }`
-    : hostLine;
-
+  const hostLine = hostLineOf(resolved);
+  const fastHost = fastResolved?.hosts[0];
+  const interactiveSuffix =
+    fastHost !== undefined && fastHost !== resolved?.hosts[0]
+      ? ` · Interactive: ${fastHost}`
+      : "";
   return {
     modelCaption: hostLine,
-    modelChoices: choices,
-    speedCaption,
+    modelChoices: modelChoicesOf(currentModel, catalog, defaultValue),
+    speedCaption: resolved
+      ? `Memory: ${hostLine}${interactiveSuffix}`
+      : hostLine,
   };
-}
+};
+
+export type {
+  OpenRouterCatalogSnapshot,
+  OpenRouterEndpointEntry,
+  OpenRouterModelEntry,
+  ResolvedOpenRouterHosts,
+};
+export {
+  DEFAULT_OPENROUTER_MODEL,
+  ensureModelEndpoints,
+  isFlashModel,
+  openRouterHostsOf,
+  openRouterSettingOverlay,
+  readOpenRouterCatalog,
+  readOpenRouterHosts,
+};

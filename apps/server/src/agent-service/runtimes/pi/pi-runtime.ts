@@ -28,7 +28,7 @@ import type { RouteSpeed } from "../../../models/runtime-auth";
 import {
   MAX_TOKENS,
   piRouteOf,
-  resolvePiRouteOf,
+  readPiRoute,
   routingOf,
 } from "../../../models/runtime-auth";
 import { WEB_SEARCH_CHAIN } from "../../../web-search/backend";
@@ -232,7 +232,9 @@ export const outputTokensOf = (window: number) =>
   Math.min(MAX_TOKENS, Math.floor(window / (window < 65_536 ? 4 : 2)));
 
 /** Build a `PiProvider` from a resolved OpenRouter route. */
-function piProviderFromRoute(route: ReturnType<typeof piRouteOf>): PiProvider {
+export const piProviderOf = (
+  route: ReturnType<typeof piRouteOf>
+): PiProvider => {
   const window = agentWindowOf(route.contextTokens);
   return {
     api: "openai-completions",
@@ -251,19 +253,12 @@ function piProviderFromRoute(route: ReturnType<typeof piRouteOf>): PiProvider {
       },
     ],
   };
-}
-
-/** The provider every pi agent asks: the memory's OpenRouter route (`cheap` for background, `fast` for interactive), its hosts as Life's routing on every request. */
-export function lifeProviderOf(speed: RouteSpeed = "cheap"): PiProvider {
-  return piProviderFromRoute(piRouteOf(speed));
-}
+};
 
 /** Async provider builder that reads current `openrouter` settings and resolves live ZDR hosts at spawn time. */
-export async function lifeProviderAsyncOf(
+const readLifeProvider = async (
   speed: RouteSpeed = "cheap"
-): Promise<PiProvider> {
-  return piProviderFromRoute(await resolvePiRouteOf(speed));
-}
+): Promise<PiProvider> => piProviderOf(await readPiRoute(speed));
 
 /** Refuses pi's `model` unless it asks its router for hosts that keep nothing (`routingOf`'s `zdr`, `data_collection: deny`): no pi run starts without it (#2065). */
 function refuseKeepingData(model: NonNullable<PiProvider["models"]>[number]) {
@@ -458,7 +453,7 @@ export function piRowOf(isOwn = isOwnLife(), place?: PiPlace): PiRow {
         ? place.fastProvider
         : place.provider;
     }
-    return await lifeProviderAsyncOf(a.routeSpeed ?? "cheap");
+    return await readLifeProvider(a.routeSpeed ?? "cheap");
   };
   /** What agent `a`'s run on session `ref` needs (the session file to resume, its provider, model and effort), or why it can't run. */
   const runOf = async (

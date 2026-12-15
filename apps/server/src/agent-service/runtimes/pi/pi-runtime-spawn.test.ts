@@ -11,13 +11,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AGENT_ACTS_ENV } from "../../../core/agent-acts";
 import { clock, DAY } from "../../../core/clock";
-import { routingOf } from "../../../models/runtime-auth";
+import { piRouteOf, routingOf } from "../../../models/runtime-auth";
 import { setupPiRuntime } from "../../test-support/test-pi-runtime";
 import { connectorReadsOf } from "../connector-reads";
 import { runHeard } from "./pi-connection";
 import { PI_EXTENSION_ENV } from "./pi-extension";
 import {
-  lifeProviderOf,
+  piProviderOf,
   piRowOf,
   readClaudeHooks,
   readClaudeInstructions,
@@ -178,9 +178,9 @@ test("a spending tool's model usage adds to the turn's billed dollars and tokens
 });
 
 test("piRowOf routes fast sessions to fastProvider and background sessions to cheap provider, both zero-retention", async () => {
-  const cheap = lifeProviderOf("cheap");
-  const fast = lifeProviderOf("fast");
-  const routingIn = (p: ReturnType<typeof lifeProviderOf>) => {
+  const cheap = piProviderOf(piRouteOf("cheap"));
+  const fast = piProviderOf(piRouteOf("fast"));
+  const routingIn = (p: ReturnType<typeof piProviderOf>) => {
     const model = p.models?.[0];
     return model && "compat" in model
       ? (

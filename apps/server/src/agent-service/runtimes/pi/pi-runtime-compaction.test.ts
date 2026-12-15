@@ -1,19 +1,19 @@
 import { expect, test as it, setDefaultTimeout } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { piRouteOf } from "../../../models/runtime-auth";
 import {
   TEST_LAUNCH_WITHIN_MS,
   TEST_RUNTIME_TIMEOUT_MS,
 } from "../../test-support/test-launch";
 import { setupPiRuntime } from "../../test-support/test-pi-runtime";
-
 import { AGENT_CONTEXT_TOKENS, agentWindowOf } from "../contract";
 import { PI_EXTENSION_ENV } from "./pi-extension";
 import {
   compactionOf,
-  lifeProviderOf,
   outputTokensOf,
   PI_CLI,
+  piProviderOf,
   piRuntime,
   sessionConfigOf,
 } from "./pi-runtime";
@@ -84,7 +84,7 @@ it("every registered agent works in 300k of context; a smaller model keeps its o
   expect(agentWindowOf(1_000_000)).toBe(300_000);
   expect(agentWindowOf(200_000)).toBe(200_000);
   // pi's model has a 1M window: the agent's is capped at 300k, its answer sized from that.
-  const [model] = lifeProviderOf().models ?? [];
+  const [model] = piProviderOf(piRouteOf()).models ?? [];
   expect(model).toMatchObject({
     contextWindow: 300_000,
     maxTokens: outputTokensOf(300_000),

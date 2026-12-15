@@ -1602,5 +1602,11 @@
     "before": ["sha256:28a4225bb0f6cc5e"],
     "key": "prompt:prompts/memory-matter-situation.v2.md",
     "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+  },
+  {
+    "after": ["\"openrouter:deepseek/deepseek-v4.1-flash-1214\""],
+    "before": ["\"openrouter:deepseek/deepseek-v4.1-flash-1017\""],
+    "key": "const:OPENROUTER_DEEPSEEK",
+    "ruling": "Owner PR #3214 (15 Dec 2026, 412836212): switch OpenRouter default model to DeepSeek V4.1 Flash 1214 and update fast hosts."
   }
 ]

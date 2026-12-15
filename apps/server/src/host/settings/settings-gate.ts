@@ -379,6 +379,56 @@ function readProfile() {
  * its words and status, and the words every step's row shares; with Agents, `agentPostRepos`; with Profile, `profile`;
  * and, with Devices and pairing, his paired apps.
  */
+type OpenRouterOverlay = ReturnType<typeof openRouterSettingOverlay>;
+
+const loadOpenRouterOverlay = async (
+  defs: readonly SettingDefinition[],
+  current: Settings
+): Promise<OpenRouterOverlay> => {
+  const catalog = await readOpenRouterCatalog();
+  const activeModel = current.openrouter?.model ?? DEFAULT_OPENROUTER_MODEL;
+  if (catalog) {
+    await ensureModelEndpoints(activeModel, catalog);
+  }
+  const modelDef = defs.find((d): boolean => d.key === "openrouter.model");
+  return openRouterSettingOverlay(
+    current.openrouter?.model,
+    current.openrouter?.speed ?? "balanced",
+    catalog,
+    modelDef?.default
+  );
+};
+
+const readOpenRouterOverlay = (
+  defs: readonly SettingDefinition[],
+  current: Settings
+): Promise<OpenRouterOverlay> | undefined => {
+  const isOpenRouterActive =
+    current.engine === "openrouter" || current.backfillEngine === "openrouter";
+  const hasOpenRouterRow = defs.some(
+    (d): boolean => d.key === "openrouter.model" || d.key === "openrouter.speed"
+  );
+  return isOpenRouterActive && hasOpenRouterRow
+    ? loadOpenRouterOverlay(defs, current)
+    : undefined;
+};
+
+const overlayRowOf = (
+  d: SettingDefinition,
+  overlay: OpenRouterOverlay | undefined
+): {
+  caption: string | undefined;
+  choices: readonly { label: string; value: unknown }[] | undefined;
+} => {
+  if (overlay && d.key === "openrouter.model") {
+    return { caption: overlay.modelCaption, choices: overlay.modelChoices };
+  }
+  if (overlay && d.key === "openrouter.speed") {
+    return { caption: overlay.speedCaption, choices: d.choices };
+  }
+  return { caption: d.caption, choices: d.choices };
+};
+
 export async function readSettingsView(
   q: z.infer<typeof SettingsQuery> = {},
   readStatuses = readMacStepStatuses,
@@ -402,50 +452,26 @@ export async function readSettingsView(
       defs.some((d) => d.macStep === m.id)
   );
   const current = settings();
-  const wantsOpenRouterOverlay =
-    (current.engine === "openrouter" ||
-      current.backfillEngine === "openrouter") &&
-    defs.some(
-      (d) => d.key === "openrouter.model" || d.key === "openrouter.speed"
-    );
-  const readOverlay = async () => {
-    if (!wantsOpenRouterOverlay) {
-      return undefined;
-    }
-    const catalog = await readOpenRouterCatalog();
-    const activeModel = current.openrouter?.model ?? DEFAULT_OPENROUTER_MODEL;
-    if (catalog) {
-      await ensureModelEndpoints(activeModel, catalog);
-    }
-    return openRouterSettingOverlay(
-      current.openrouter?.model ?? null,
-      current.openrouter?.speed ?? "balanced",
-      catalog
-    );
-  };
   const [values, statuses, openRouterOverlay] = await Promise.all([
     valuesNowOf(defs, current),
     steps.length > 0 ? readStatuses(steps, undefined, current) : new Map(),
-    readOverlay(),
+    readOpenRouterOverlay(defs, current),
   ]);
   const rows = defs.map((d, i) => {
     const value = values[i];
     const stepStatus = d.macStep ? statuses.get(d.macStep) : undefined;
-    const rawChoices =
-      d.key === "openrouter.model" && openRouterOverlay
-        ? openRouterOverlay.modelChoices
-        : d.choices;
-    const rawCaption =
-      d.key === "openrouter.model" && openRouterOverlay
-        ? openRouterOverlay.modelCaption
-        : d.key === "openrouter.speed" && openRouterOverlay
-          ? openRouterOverlay.speedCaption
-          : d.caption;
+    const { caption: rawCaption, choices: rawChoices } = overlayRowOf(
+      d,
+      openRouterOverlay
+    );
     return {
-      caption: rawCaption && words(rawCaption),
+      caption:
+        rawCaption !== undefined && rawCaption.length > 0
+          ? words(rawCaption)
+          : undefined,
       choices: rawChoices?.map((choice) => ({
-        ...choice,
         label: words(choice.label),
+        value: choice.value,
       })),
       control: controlOf(d),
       default: d.default,

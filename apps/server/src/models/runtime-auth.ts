@@ -4,7 +4,7 @@
 export {
   piRouteOf,
   type RouteSpeed,
-  resolvePiRouteOf,
+  readPiRoute,
 } from "./providers/api-engines";
 export {
   MAX_TOKENS,
