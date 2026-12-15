@@ -776,6 +776,59 @@
     "macStep": "ai"
   },
   {
+    "key": "openrouter.model",
+    "label": "OpenRouter model",
+    "section": "ai",
+    "choices": [
+      {
+        "label": "Flash 1214 (default)",
+        "value": null
+      },
+      {
+        "label": "Auto-latest Flash",
+        "value": "~deepseek/deepseek-flash-latest"
+      }
+    ],
+    "rules": ["leaves"],
+    "info": {
+      "title": "OpenRouter model",
+      "what": "Which zero-retention DeepSeek model OpenRouter runs for memory and interactive agents.",
+      "effect": "Changes future memory steps and new agent sessions. Eval judge stays pinned to the baseline model.",
+      "default": "DeepSeek V4.1 Flash 1214.",
+      "note": "Only zero-data-retention models with 1M context, image input, and reasoning appear here."
+    },
+    "default": null,
+    "hasLiveDefault": true
+  },
+  {
+    "key": "openrouter.speed",
+    "label": "OpenRouter routing",
+    "section": "ai",
+    "choices": [
+      {
+        "label": "Balanced (fp8)",
+        "value": "balanced"
+      },
+      {
+        "label": "Cheapest",
+        "value": "cheapest"
+      },
+      {
+        "label": "Fastest",
+        "value": "fastest"
+      }
+    ],
+    "rules": ["leaves"],
+    "info": {
+      "title": "OpenRouter routing",
+      "what": "How Life picks zero-retention hosts on OpenRouter for background memory work.",
+      "effect": "Balanced prefers fp8 hosts for accuracy and price; Cheapest picks the lowest-cost ZDR hosts; Fastest prioritizes speed.",
+      "default": "Balanced (fp8).",
+      "note": "Interactive Ask Life sessions automatically use the fastest ZDR hosts available for the chosen model."
+    },
+    "default": "balanced"
+  },
+  {
     "key": "budget.monthlyUsd",
     "rules": ["disable"],
     "label": "Monthly limit",

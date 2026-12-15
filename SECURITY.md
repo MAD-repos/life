@@ -228,6 +228,10 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   answer, and the code goes back to `openrouter.ai` once, for the key.
   His words of 28 Nov 2026: DeepSeek Flash latest, a zero data retention policy, flagged for audits as the default
   route. Turn it off by choosing Claude in setup, or by asking Life.
+  When `engine` or `backfillEngine` is `openrouter`, Life also reads OpenRouter's public model and zero-data-retention
+  endpoint catalog (`openrouter.ai`, `models/providers/openrouter-catalog.ts`, cached 1 hour) with no API key and no user
+  data, to populate Settings → AI's model choices and select zero-retention hosts for memory and `pi` sessions
+  (`resolvePiRouteOf`). Off when another engine is selected.
 - Claude in setup, with no Claude Code on the Mac: Life runs Anthropic's installer (`https://claude.ai/install.sh`, the
   download only, nothing of his; Windows, its PowerShell form, `claude.ai/install.ps1`, the same); Claude Code's sign-in
   is its own, in his browser. Not choosing Claude sends nothing.

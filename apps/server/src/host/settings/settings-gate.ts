@@ -8,6 +8,12 @@ import { readMeSync, readOwnerEntry } from "../../memory/identity/read-truth";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import { dayNow } from "../../memory/time/zone-store";
 import { SOURCES } from "../../memory/units/sources";
+import {
+  DEFAULT_OPENROUTER_MODEL,
+  ensureModelEndpoints,
+  openRouterSettingOverlay,
+  readOpenRouterCatalog,
+} from "../../models/runtime-auth";
 import type { OwnerChangeFrom } from "../../records/owner-change";
 import { goalsOf } from "../../records/owner-text";
 import { ownerNameOf } from "../../records/people-file";
@@ -396,16 +402,48 @@ export async function readSettingsView(
       defs.some((d) => d.macStep === m.id)
   );
   const current = settings();
-  const [values, statuses] = await Promise.all([
+  const wantsOpenRouterOverlay =
+    (current.engine === "openrouter" ||
+      current.backfillEngine === "openrouter") &&
+    defs.some(
+      (d) => d.key === "openrouter.model" || d.key === "openrouter.speed"
+    );
+  const readOverlay = async () => {
+    if (!wantsOpenRouterOverlay) {
+      return undefined;
+    }
+    const catalog = await readOpenRouterCatalog();
+    const activeModel = current.openrouter?.model ?? DEFAULT_OPENROUTER_MODEL;
+    if (catalog) {
+      await ensureModelEndpoints(activeModel, catalog);
+    }
+    return openRouterSettingOverlay(
+      current.openrouter?.model ?? null,
+      current.openrouter?.speed ?? "balanced",
+      catalog
+    );
+  };
+  const [values, statuses, openRouterOverlay] = await Promise.all([
     valuesNowOf(defs, current),
     steps.length > 0 ? readStatuses(steps, undefined, current) : new Map(),
+    readOverlay(),
   ]);
   const rows = defs.map((d, i) => {
     const value = values[i];
     const stepStatus = d.macStep ? statuses.get(d.macStep) : undefined;
+    const rawChoices =
+      d.key === "openrouter.model" && openRouterOverlay
+        ? openRouterOverlay.modelChoices
+        : d.choices;
+    const rawCaption =
+      d.key === "openrouter.model" && openRouterOverlay
+        ? openRouterOverlay.modelCaption
+        : d.key === "openrouter.speed" && openRouterOverlay
+          ? openRouterOverlay.speedCaption
+          : d.caption;
     return {
-      caption: d.caption && words(d.caption),
-      choices: d.choices?.map((choice) => ({
+      caption: rawCaption && words(rawCaption),
+      choices: rawChoices?.map((choice) => ({
         ...choice,
         label: words(choice.label),
       })),

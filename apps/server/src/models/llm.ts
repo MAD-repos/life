@@ -21,12 +21,20 @@ import type {
 } from "./model-call";
 import { extractJson, failureOf } from "./model-call";
 import { promptNameOf, promptText } from "./prompt-parts";
-import { allmodels, openrouter } from "./providers/api-engines";
+import {
+  allmodels,
+  openRouterRouteFor,
+  openrouter,
+} from "./providers/api-engines";
 import { MAX_TOKENS } from "./providers/api-routes";
 import { claude } from "./providers/claude";
 import { codex } from "./providers/codex";
 import type { LocalPhotoCall } from "./providers/local-photo";
 import { askLocalPhoto } from "./providers/local-photo";
+import {
+  DEFAULT_OPENROUTER_MODEL,
+  isFlashModel,
+} from "./providers/openrouter-catalog";
 
 /**
  * The engine he chose at `init`; a Life set up before `init --engine` keeps the old default, claude (a test run's
@@ -68,9 +76,9 @@ const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 /** Read once at the start of a run, so the engine cannot change halfway through it. */
 export function llmFor(tier: Tier, engine = readEngine()): Llm {
   const p = PROVIDERS[engine];
-  return (
-    llmOverride() ?? { effort: p.effort?.[tier], engine, model: p.models[tier] }
-  );
+  const model =
+    engine === "openrouter" ? openRouterRouteFor(tier) : p.models[tier];
+  return llmOverride() ?? { effort: p.effort?.[tier], engine, model };
 }
 
 /** Recorded on everything a model made; the engine stays out of the cache key, so switching engines re-runs nothing. */
@@ -119,6 +127,16 @@ export const callsAtOnceOf = (llm: Llm) => PROVIDERS[llm.engine].callsAtOnce;
 /** An engine's label and its terms as an integration, for the integration read. */
 export const providerOf = (engine: Engine) => {
   const { integration, label, pricedAs } = PROVIDERS[engine];
+  if (engine === "openrouter") {
+    const chosen = settings().openrouter?.model;
+    if (
+      chosen &&
+      chosen !== DEFAULT_OPENROUTER_MODEL &&
+      !isFlashModel(chosen)
+    ) {
+      return { integration, label, pricedAs: `openrouter:${chosen}` };
+    }
+  }
   return { integration, label, pricedAs };
 };
 
