@@ -1161,10 +1161,10 @@
     "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
   },
   {
-    "after": ["sha256:5568dc60acea5da0"],
+    "after": ["sha256:4d99338ac4fdb7bb"],
     "before": ["sha256:087405f4dd1d95d6"],
     "key": "const:ALERTS",
-    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use request names in push notifications, polling, logs and memory references."
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13) + Matter/agent replacement exactAlert.matched ID-only alert push (2026-12-15)."
   },
   {
     "after": ["\"requestForOwner.answered\""],

@@ -68,8 +68,8 @@ interface Cursor {
   cursor: string | null;
   seen?: Record<string, string>;
   wakes?: MatterWake[];
-  /** Fingerprints (`<matterId>@<since>`) of watches already caught up through `cursor`: new/earlier watches replay their intervening range once. */
-  watches?: Record<string, string>;
+  /** Per-source replay completion (`watchId -> { sourceName: since }`): only sources whose read succeeded are marked caught up. */
+  watchSources?: Record<string, Record<string, string>>;
 }
 
 /** A matter and an event or expiry it handled, kept so the same trigger never fires twice. */
@@ -482,54 +482,124 @@ const earliestSinceOf = (
   return earliest;
 };
 
+const recordReplayedSource = (
+  replayedSources: Map<string, Set<string>>,
+  watches: readonly OpenWatch[],
+  sourceName: string
+): void => {
+  for (const w of watches) {
+    const set = replayedSources.get(w.id) ?? new Set<string>();
+    set.add(sourceName);
+    replayedSources.set(w.id, set);
+  }
+};
+
+interface ReplayedItem {
+  matchable: ReturnType<typeof messageMatchableOf>;
+  source: {
+    at: string;
+    channel: ReturnType<typeof messagePayloadOf>["source"];
+    ref: string;
+  };
+}
+
+const replayOneSource = (params: {
+  needsReplay: readonly OpenWatch[];
+  now: Date;
+  people: People;
+  replayedItems: ReplayedItem[];
+  replayedSources: Map<string, Set<string>>;
+  seenEventIds: Set<string>;
+  source: ListenedSource;
+}): void => {
+  const { source: s } = params;
+  try {
+    const from = new Date(
+      earliestSinceOf(params.needsReplay, params.now.toISOString())
+    );
+    for (const e of s.read(from)) {
+      const ref = sourceRefOf(s.name, e.id);
+      if (!params.seenEventIds.has(ref)) {
+        params.seenEventIds.add(ref);
+        const m = messagePayloadOf(e, params.people);
+        params.replayedItems.push({
+          matchable: messageMatchableOf(m, e, params.people),
+          source: { at: m.at, channel: m.source, ref },
+        });
+      }
+    }
+    recordReplayedSource(params.replayedSources, params.needsReplay, s.name);
+  } catch (error) {
+    log("source.read", {
+      ...errorOf(error),
+      ok: false,
+      source: s.name,
+      what: "matter_waits_replay",
+    });
+  }
+};
+
 function replayNewlyRegisteredWatches(
   waiting: readonly OpenWatch[],
-  prevWatches: Record<string, string>,
+  prevWatchSources: Record<string, Record<string, string>>,
   hasCursor: boolean,
   alreadySeen: ReadonlySet<string>,
   people: People,
   now: Date,
-  sources?: ListenedSource[]
+  activeSources: readonly ListenedSource[]
 ) {
-  const newlyRegistered = waiting.filter((w) => prevWatches[w.id] !== w.since);
-  if (newlyRegistered.length === 0 || !hasCursor) {
-    return [];
-  }
-  const replayFrom = earliestSinceOf(newlyRegistered, now.toISOString());
+  const replayedSources = new Map<string, Set<string>>();
   const seenEventIds = new Set(alreadySeen);
-  const replayedItems: {
-    matchable: ReturnType<typeof messageMatchableOf>;
-    source: {
-      at: string;
-      channel: ReturnType<typeof messagePayloadOf>["source"];
-      ref: string;
-    };
-  }[] = [];
-  const activeSources = sources ?? listenedSources();
-  for (const s of activeSources) {
-    try {
-      for (const e of s.read(new Date(replayFrom))) {
-        const ref = sourceRefOf(s.name, e.id);
-        if (!seenEventIds.has(ref)) {
-          seenEventIds.add(ref);
-          const m = messagePayloadOf(e, people);
-          replayedItems.push({
-            matchable: messageMatchableOf(m, e, people),
-            source: { at: m.at, channel: m.source, ref },
-          });
-        }
+  const replayedItems: ReplayedItem[] = [];
+
+  if (!hasCursor) {
+    for (const s of activeSources) {
+      try {
+        s.incoming(undefined);
+        recordReplayedSource(replayedSources, waiting, s.name);
+      } catch {
+        // Leave disconnected sources unregistered so reconnect triggers replay.
       }
-    } catch (error) {
-      log("source.read", {
-        ...errorOf(error),
-        ok: false,
-        source: s.name,
-        what: "matter_waits_replay",
+    }
+    return { replayedItems, replayedSources };
+  }
+
+  for (const source of activeSources) {
+    const needsReplay = waiting.filter(
+      (w) => prevWatchSources[w.id]?.[source.name] !== w.since
+    );
+    if (needsReplay.length > 0) {
+      replayOneSource({
+        needsReplay,
+        now,
+        people,
+        replayedItems,
+        replayedSources,
+        seenEventIds,
+        source,
       });
     }
   }
-  return replayedItems;
+  return { replayedItems, replayedSources };
 }
+
+const nextWatchSourcesOf = (
+  current: readonly OpenWatch[],
+  prevWatchSources: Record<string, Record<string, string>>,
+  replayedSources: Map<string, Set<string>>
+): Record<string, Record<string, string>> =>
+  Object.fromEntries(
+    current.flatMap((w) => {
+      const kept = Object.entries(prevWatchSources[w.id] ?? {}).filter(
+        ([, since]) => since === w.since
+      );
+      const fresh = [...(replayedSources.get(w.id) ?? [])].map(
+        (src) => [src, w.since] as const
+      );
+      const merged = Object.fromEntries([...kept, ...fresh]);
+      return Object.keys(merged).length > 0 ? [[w.id, merged] as const] : [];
+    })
+  );
 
 /**
  * The watcher's minute for open matter watches: one at a time; evaluates the log's watches via `matcherOf`,
@@ -593,14 +663,17 @@ export async function lookForMatterWaits(
     );
     // Catch intervening replies that arrived between a watch's last examined evidence (`since`/`effectiveAt`) and
     // watch registration even when the shared local cursor already moved past them (e.g. reply during reasoning or crash).
-    const replayedItems = replayNewlyRegisteredWatches(
+    // Persist replay completion per source only after successful examination so disconnected sources recover on reconnect.
+    const activeSources = opts.sources ?? listenedSources();
+    const prevWatchSources = kept?.watchSources ?? {};
+    const { replayedItems, replayedSources } = replayNewlyRegisteredWatches(
       waiting,
-      kept?.watches ?? {},
+      prevWatchSources,
       Boolean(kept?.cursor),
       new Set(read.items.map((x) => x.source.ref)),
       people,
       now,
-      opts.sources
+      activeSources
     );
     const claimed = new Set(Object.keys(claimedMap));
     const events = [
@@ -631,13 +704,17 @@ export async function lookForMatterWaits(
     for (const ref of claimedPayments) {
       claimedMap[ref] = at;
     }
-    const watches = Object.fromEntries(current.map((w) => [w.id, w.since]));
+    const watchSources = nextWatchSourcesOf(
+      current,
+      prevWatchSources,
+      replayedSources
+    );
     writeJson(cursorFile, {
       claimed: claimedMap,
       cursor: read.cursor,
       seen,
       wakes: mergeWakes(prevWakes, wakes, now),
-      watches,
+      watchSources,
     } satisfies Cursor);
     return { closed, wakes };
   } finally {

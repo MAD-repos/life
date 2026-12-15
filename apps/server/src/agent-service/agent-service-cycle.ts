@@ -178,10 +178,8 @@ export async function runPhases(
  * 1. his word about his agents (`applyAgentChanges`, a guard: his Stop before any wake), a changed runtime setting of a
  *    standing role (`followRuntimeSettings`), and each move one step on (`advanceReassignmentsAndRuntimeSwitches`);
  * 2. the standing main session and caretaker (`standUp`), the main session taken back from his Mac, and compacted;
- * 3. his complaints and paused imports for the caretaker, and his spoken asks for the main session (before the
- *    automatic assignment may take the last place);
- * 4. his intentions (`openIntentions`), then `assignNextMatters` fills available assignment slots every 10 minutes without starting agents;
- * 5. his deleted thread entries blanked, and, when the poll is due, the ask files swept;
+ * 3. his complaints and paused imports for the caretaker, and his spoken asks for the main session;
+ * 4. his deleted thread entries blanked, and, when the poll is due, the ask files swept;
  * 6. his Undo (`stopWithdrawn`, a guard: what he took back is never queued nor woken), his answers (`pollAnswers`)
  *    and hand-backs (`pollHandBacks`), the turns that never began (`endUnbegunTurns`), and what came for the running
  *    turns (`steerRunningTurns`);

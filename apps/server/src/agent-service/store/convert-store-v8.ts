@@ -70,6 +70,24 @@ const clearWalSidecars = async (dbPath: string): Promise<void> => {
 };
 
 /**
+ * Copies a SQLite database using SQLite's own `VACUUM INTO` snapshot so committed, uncheckpointed WAL transactions
+ * are always preserved in a self-contained single-file database.
+ */
+const snapshotSqlite = async (
+  sourcePath: string,
+  destPath: string
+): Promise<void> => {
+  await rm(destPath, { force: true });
+  await clearWalSidecars(destPath);
+  const db = new Database(sourcePath, { readwrite: true });
+  try {
+    db.run("vacuum into ?", [destPath]);
+  } finally {
+    db.close();
+  }
+};
+
+/**
  * Recovers an interrupted v8 conversion cleanly:
  * - Before backup/swap (`staging`): removes staging artifacts; source files remain untouched.
  * - After backup/partial swap (`backed_up` or `swapped`): restores original store and matter log from backup.
@@ -211,9 +229,7 @@ const probeSourceVersion = (storePath: string): number => {
 
 const stageConversion = async (input: ConvertStoreV8Input, hasLog: boolean) => {
   const paths = workPathsOf(input.workDir);
-  await rm(paths.stagedStore, { force: true });
-  await clearWalSidecars(paths.stagedStore);
-  await copyFile(input.storePath, paths.stagedStore);
+  await snapshotSqlite(input.storePath, paths.stagedStore);
   if (hasLog && input.matterLogPath !== undefined) {
     await copyFile(input.matterLogPath, paths.stagedLog);
   }
@@ -244,7 +260,7 @@ const commitStagedConversion = async (
 ): Promise<void> => {
   const { checkpoint, matterLogPath, storePath, workDir } = input;
   const paths = workPathsOf(workDir);
-  await copyFile(storePath, paths.backupStore);
+  await snapshotSqlite(storePath, paths.backupStore);
   if (hasLog && matterLogPath !== undefined) {
     await copyFile(matterLogPath, paths.backupLog);
   }

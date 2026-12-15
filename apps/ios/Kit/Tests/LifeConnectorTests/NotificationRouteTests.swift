@@ -90,6 +90,7 @@ import Testing
     let expected: [String: NotificationRoute?] = [
         "calendar.added": .appointment("0123456789abcdef", kept: nil),
         "chat.suggestions_ready": .suggestion("1122334455667788", kept: nil, life: nil, client: nil),
+        "exactAlert.matched": .thread,
         "requestForOwner.new": .requestForOwner("9f2c41d07ab35e68", requestForOwner: nil, life: nil),
         "requestsForOwner.removed": .removed(["9f2c41d07ab35e68", "0123456789abcdef"]),
         "thread.answered": .thread,

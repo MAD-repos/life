@@ -3,7 +3,15 @@ import {
   seenEventIdsOf,
 } from "../../agent-service-reads/agent-reads";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
-import { leasedAssignmentOf } from "../../agent-service-reads/matter-wake-reads";
+import {
+  assignmentOf,
+  standingAgents,
+} from "../../agent-service-reads/agent-service-read";
+import {
+  lastWorkerOfMatter,
+  leasedAssignmentOf,
+} from "../../agent-service-reads/matter-wake-reads";
+import { matterWorkOf } from "../../agent-service-reads/move-read";
 import { requestedWaitSince } from "../../agent-service-reads/requested-work";
 import { clock, daysBefore, HOUR } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
@@ -18,17 +26,26 @@ import {
   instructionsNow,
   matterOverridesNow,
 } from "../../memory/ledger/instructions";
+import { selectWorkerOf } from "../../memory/matters/held-matters";
 import type { GateMatter } from "../../memory/matters/matter-delivery";
 import {
   readGateMatters,
   recordMatterDelivered,
   shouldInterrupt,
 } from "../../memory/matters/matter-delivery";
+import { isOpenMatter } from "../../memory/matters/matter-events";
 import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
-import { readMergedInto } from "../../memory/matters/matter-index-reads";
+import {
+  readMatterById,
+  readMergedInto,
+} from "../../memory/matters/matter-index-reads";
 import { isOutOf } from "../../memory/matters/matter-list";
-import { matterChatOfNow } from "../../memory/matters/matter-subject";
+import {
+  isMatterAuthorizedForUnattendedWork,
+  matterChatOfNow,
+} from "../../memory/matters/matter-subject";
 import { wroteSince } from "../../memory/owner-requests/draft-send";
+import type { People } from "../../memory/people/read-people";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { localDate } from "../../memory/time/zone-store";
 import { readUnitDays } from "../../memory/units/read-units";
@@ -36,6 +53,7 @@ import type { MatterNow } from "../../records/matter-event";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/shared/contract";
+import { openAssignment } from "../assignments/assignment-writes";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   queue,
@@ -127,12 +145,82 @@ const isListeningFor = (
   );
 };
 
+const isAuthorizedForClaim = (
+  matter: MatterNow,
+  w: MatterWake,
+  people?: Pick<People, "isKnownToHim">
+): boolean => {
+  const isAllowed = people
+    ? isMatterAuthorizedForUnattendedWork(matter, people)
+    : matter.origin !== "inferred";
+  if (!isAllowed) {
+    return false;
+  }
+  const since = requestedWorkSince();
+  if (since === undefined) {
+    return true;
+  }
+  const cutoff = Date.parse(since);
+  const openedAt = Date.parse(matter.openedAt ?? matter.lastEventAt);
+  const wakeAt = Date.parse(w.source?.at ?? w.until ?? w.at);
+  return (
+    w.why !== "news" &&
+    matter.origin !== "inferred" &&
+    openedAt >= cutoff &&
+    wakeAt >= cutoff
+  );
+};
+
+/**
+ * Subject-based claim for an unleased eligible Matter wake: verifies the Matter is open, not owner-held, not parked,
+ * passes the SECURITY.md:82 trust boundary (`isMatterAuthorizedForUnattendedWork`), and honors `requestedWorkSince`
+ * before claiming a standing worker profile (`selectWorkerOf`). Never spawns ad-hoc agents.
+ */
+const claimUnassignedMatter = (
+  agentService: AgentService,
+  w: MatterWake,
+  opts: {
+    matterFile?: string;
+    matterNow: (id: string) => string;
+    people?: Pick<People, "isKnownToHim">;
+  }
+): AssignmentRow | undefined => {
+  const canonical = opts.matterNow(w.matter);
+  const matter =
+    matterWorkOf(agentService.db, canonical)?.lease === "parked"
+      ? undefined
+      : readMatterById(canonical, deletionsNow(), opts.matterFile);
+  if (
+    !(matter && isOpenMatter(matter)) ||
+    matter.control === "owner" ||
+    !isAuthorizedForClaim(matter, w, opts.people)
+  ) {
+    return undefined;
+  }
+  const worker = selectWorkerOf(standingAgents(agentService.db))({
+    lastWorker: lastWorkerOfMatter(agentService.db, canonical),
+  });
+  if (!worker) {
+    return undefined;
+  }
+  const asgId = openAssignment(agentService, worker.id, {
+    matter: canonical,
+    openedBy: matter.origin === "inferred" ? "agent_service" : "owner",
+    ...(matter.origin !== "inferred" && matter.goal
+      ? { said: matter.goal }
+      : {}),
+  });
+  return assignmentOf(agentService.db, asgId) ?? undefined;
+};
+
 export function routeMatterWakes(
   agentService: AgentService,
   wakes: readonly MatterWake[],
   opts: {
     isOwnerHolding?: (id: string | null | undefined) => boolean;
+    matterFile?: string;
     matterNow?: (id: string) => string;
+    people?: Pick<People, "isKnownToHim">;
   } = {}
 ) {
   const isOwnerHolding = opts.isOwnerHolding ?? readIsOwnerHolding();
@@ -149,14 +237,23 @@ export function routeMatterWakes(
       if (isOwnerHolding(w.matter)) {
         continue;
       }
-      const s = leasedAssignmentOf(agentService.db, w.matter, matterNow);
+      let s = leasedAssignmentOf(agentService.db, w.matter, matterNow);
+      let isFreshlyClaimed = false;
+      if (!s) {
+        s = claimUnassignedMatter(agentService, w, {
+          matterFile: opts.matterFile,
+          matterNow,
+          people: opts.people,
+        });
+        isFreshlyClaimed = s !== undefined;
+      }
       if (!s) {
         unleased.push(w);
         continue;
       }
       const rawId = rawWatchEventIdOf(w);
       if (
-        !isListeningFor(agentService.db, s, w) ||
+        !(isFreshlyClaimed || isListeningFor(agentService.db, s, w)) ||
         (rawId && agentHasEventId(agentService.db, s.agent_id, rawId))
       ) {
         continue;
@@ -332,7 +429,13 @@ export async function pollMatterWakes(
   const matterNow = o.matterNow ?? readMergedInto();
   const watchWakes = o.wakes ?? readMatterWakes(o.waitsCursorFile, now);
   if (watchWakes.length > 0) {
-    routeMatterWakes(agentService, watchWakes, { isOwnerHolding, matterNow });
+    const people = await readPeopleNow();
+    routeMatterWakes(agentService, watchWakes, {
+      isOwnerHolding,
+      matterFile: o.matterFile,
+      matterNow,
+      people,
+    });
   }
 
   if (requestedWorkSince() !== undefined) {

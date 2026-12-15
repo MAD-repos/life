@@ -129,6 +129,92 @@ const rehearseCrashAt = async (
   };
 };
 
+const writeUncheckpointedWalRow = async (
+  storePath: string,
+  row: { asgId: string; matterId: string },
+  runWhileOpen: () => Promise<void>
+): Promise<number> => {
+  const writer = new Database(storePath);
+  try {
+    writer.run("pragma journal_mode = wal");
+    writer.run("pragma wal_autocheckpoint = 0");
+    writer.run(
+      "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, wait_until, matter_id) values (?, 'agt_1', ?, 'owner', '', '2026-12-20T09:00:00.000Z', ?)",
+      [row.asgId, AT, row.matterId]
+    );
+    const walBytes = Bun.file(`${storePath}-wal`).size;
+    await runWhileOpen();
+    return walBytes;
+  } finally {
+    writer.close();
+  }
+};
+
+const readAssignmentIds = (storePath: string): string[] => {
+  const db = new Database(storePath, { readonly: true });
+  try {
+    return db
+      .query<{ id: string }, []>(
+        "select id from assignment where id like 'asg_wal_only%' order by id"
+      )
+      .all()
+      .map((r) => r.id);
+  } finally {
+    db.close();
+  }
+};
+
+const runWalRollbackAndConvert = async (
+  storePath: string,
+  workDir: string
+): Promise<{
+  converted: Awaited<ReturnType<typeof convertStoreV8>> | undefined;
+  crashMsg: string;
+  recoveryMsg: string;
+  walBytes1: number;
+  walBytes2: number;
+  idsAfterRollback: string[];
+}> => {
+  let crashMsg = "";
+  const walBytes1 = await writeUncheckpointedWalRow(
+    storePath,
+    { asgId: "asg_wal_only", matterId: "matter_00000000f802" },
+    async () => {
+      crashMsg = await catchMessage(() =>
+        convertStoreV8({
+          checkpoint: (stage: string) => {
+            if (stage === "swapped") {
+              throw new Error("simulated crash after swap");
+            }
+          },
+          storePath,
+          workDir,
+        })
+      );
+    }
+  );
+  const recoveryMsg = await catchMessage(() =>
+    convertStoreV8({ storePath, workDir })
+  );
+  const idsAfterRollback = readAssignmentIds(storePath);
+  let converted: Awaited<ReturnType<typeof convertStoreV8>> | undefined;
+  const walBytes2 = await writeUncheckpointedWalRow(
+    storePath,
+    { asgId: "asg_wal_only_2", matterId: "matter_00000000f803" },
+    async () => {
+      converted = await convertStoreV8({ storePath, workDir });
+    }
+  );
+  return {
+    converted,
+    crashMsg,
+    idsAfterRollback,
+    recoveryMsg,
+    walBytes1,
+    walBytes2,
+  };
+};
+
 describe("convertStoreV8", () => {
   afterEach(async () => {
     await Promise.all(
@@ -140,7 +226,7 @@ describe("convertStoreV8", () => {
     const { storePath, matterLogPath, workDir } = await makeSyntheticV7();
     expect(() => openAgentServiceStore(storePath)).toThrow(NOT_MIGRATED);
     const first = await convertStoreV8({ matterLogPath, storePath, workDir });
-    expect(first).toEqual({
+    expect(first).toStrictEqual({
       alreadyCurrent: false,
       notesMigrated: 1,
       version: STORE_VERSION,
@@ -180,12 +266,31 @@ describe("convertStoreV8", () => {
       expect(r?.recoveryError).toContain("Recovered interrupted v8 conversion");
       expect(r?.versionAfterRollback).toBe(PRIOR_STORE_VERSION);
       expect(r?.logAfterRollback).toBe(r?.origLog);
-      expect(r?.ok).toEqual({
+      expect(r?.ok).toStrictEqual({
         alreadyCurrent: false,
         notesMigrated: 1,
         version: STORE_VERSION,
       });
       expect(r?.leftover).toBe(false);
     }
+  });
+
+  it("preserves committed uncheckpointed WAL transactions across both conversion and crash recovery", async () => {
+    const { storePath, workDir } = await makeSyntheticV7();
+    const r = await runWalRollbackAndConvert(storePath, workDir);
+    expect(r.walBytes1).toBeGreaterThan(0);
+    expect(r.walBytes2).toBeGreaterThan(0);
+    expect(r.crashMsg).toContain("simulated crash after swap");
+    expect(r.recoveryMsg).toContain("Recovered interrupted v8 conversion");
+    expect(r.idsAfterRollback).toStrictEqual(["asg_wal_only"]);
+    expect(r.converted).toStrictEqual({
+      alreadyCurrent: false,
+      notesMigrated: 0,
+      version: STORE_VERSION,
+    });
+    expect(readAssignmentIds(storePath)).toStrictEqual([
+      "asg_wal_only",
+      "asg_wal_only_2",
+    ]);
   });
 });

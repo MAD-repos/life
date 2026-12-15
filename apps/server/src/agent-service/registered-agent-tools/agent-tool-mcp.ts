@@ -82,63 +82,107 @@ const assignmentLineOf = (agentService: AgentService, s: AssignmentRow) =>
       .join(", ") || "none"
   }`;
 
-/**
- * The assignment a call acts on:
- * - For a turn-scoped credential (`grant`), strictly the granted `(turnId, assignmentId, subjectId)` — never falls
- *   back to whatever turn currently occupies the agent, so a delayed call after a turn end or A→B→A move is refused.
- * - For a manual owner-opened Mac session (no `grant`), the agent's open turn if any, else the named open assignment
- *   or its single open/newest assignment.
- */
-function assignmentOfCall(
+const grantedAssignmentOf = (
   agentService: AgentService,
   id: string,
-  named?: string,
-  grant?: TurnCredentialGrant
-) {
-  if (grant) {
-    const turn = turnOf(agentService.db, grant.turnId);
-    const s = assignmentOf(agentService.db, grant.assignmentId);
-    if (
-      !turn ||
-      turn.ended_at !== null ||
-      turn.agent_id !== id ||
-      !s ||
-      s.closed_at !== null ||
-      (s.matter_id ?? null) !== grant.subjectId
-    ) {
-      throw notDone("this turn's authority has ended.");
-    }
-    if (named && named !== s.id) {
-      throw notDone(`this agent service turn is on ${s.id}.`);
-    }
-    return { s, turn };
+  grant: TurnCredentialGrant,
+  named?: string
+): { s: AssignmentRow; turn: ReturnType<typeof turnOf> & object } => {
+  const turn = turnOf(agentService.db, grant.turnId);
+  const s = assignmentOf(agentService.db, grant.assignmentId);
+  const isValid =
+    turn !== null &&
+    turn.ended_at === null &&
+    turn.agent_id === id &&
+    s !== null &&
+    s.closed_at === null &&
+    (s.matter_id ?? undefined) === (grant.subjectId ?? undefined);
+  if (!(isValid && turn && s)) {
+    throw notDone("this turn's authority has ended.");
   }
-  const turn = openTurn(agentService.db, id);
-  if (turn) {
-    const s = assignmentOf(agentService.db, turn.assignment_id);
-    if (!s || (named && named !== s.id)) {
-      throw notDone(`this agent service turn is on ${turn.assignment_id}.`);
-    }
-    return { s, turn };
+  if (named && named !== s.id) {
+    throw notDone(`this agent service turn is on ${turn.assignment_id}.`);
   }
-  const open = openAssignmentsOf(agentService.db, id);
-  let s: AssignmentRow | null | undefined;
-  if (named) {
-    s = open.find((x) => x.id === named);
-  } else if (open.length <= 1) {
-    s = open[0] ?? currentAssignmentOf(agentService.db, id);
+  return { s, turn };
+};
+
+const pickManualAssignment = (
+  agentService: AgentService,
+  id: string,
+  state: {
+    hasActiveTurn: boolean;
+    named?: string;
+    open: readonly AssignmentRow[];
   }
+): AssignmentRow | null | undefined => {
+  if (state.named) {
+    return state.open.find((x) => x.id === state.named);
+  }
+  if (state.open.length === 1) {
+    const [only] = state.open;
+    return only;
+  }
+  return state.open.length === 0 && !state.hasActiveTurn
+    ? currentAssignmentOf(agentService.db, id)
+    : undefined;
+};
+
+const manualRefusalReason = (
+  activeTurn: ReturnType<typeof openTurn>,
+  openCount: number,
+  named?: string
+): string => {
+  if (activeTurn && openCount === 0) {
+    return `a managed turn is running on ${activeTurn.assignment_id}; manual session calls cannot inherit managed-turn authority`;
+  }
+  return named
+    ? `${named} is not one of your open assignments`
+    : "You hold several: name one";
+};
+
+const manualAssignmentOf = (
+  agentService: AgentService,
+  id: string,
+  named?: string
+): { s: AssignmentRow; turn: undefined } => {
+  const activeTurn = openTurn(agentService.db, id);
+  if (activeTurn && named === activeTurn.assignment_id) {
+    throw notDone(
+      `assignment ${activeTurn.assignment_id} is running a managed turn; manual session calls cannot inherit managed-turn authority.`
+    );
+  }
+  const open = openAssignmentsOf(agentService.db, id).filter(
+    (x) => !activeTurn || x.id !== activeTurn.assignment_id
+  );
+  const s = pickManualAssignment(agentService, id, {
+    hasActiveTurn: Boolean(activeTurn),
+    named,
+    open,
+  });
   if (!s) {
-    const why = named
-      ? `${named} is not one of your open assignments`
-      : "You hold several: name one";
+    const why = manualRefusalReason(activeTurn, open.length, named);
     throw new Refused(
       "not_done",
       `${NO_TURN} ${why}:\n${open.map((x) => assignmentLineOf(agentService, x)).join("\n")}`
     );
   }
   return { s, turn: undefined };
-}
+};
+
+/**
+ * The assignment a call acts on:
+ * - For a turn-scoped credential (`grant`), strictly the granted `(turnId, assignmentId, subjectId)`.
+ * - For a manual owner-opened Mac session (no `grant`), kept strictly separate from managed-turn authority.
+ */
+const assignmentOfCall = (
+  agentService: AgentService,
+  id: string,
+  named?: string,
+  grant?: TurnCredentialGrant
+): { s: AssignmentRow; turn: ReturnType<typeof openTurn> | undefined } =>
+  grant
+    ? grantedAssignmentOf(agentService, id, grant, named)
+    : manualAssignmentOf(agentService, id, named);
 
 /** An agent service act's answer, or its refusal (`{ error }`) thrown as the agent tool server's: its words unchanged. */
 const refusedOrAnswerOf = <T>(r: T): T => {

@@ -305,7 +305,7 @@ def retirement(pairs, paths, skipped):
 
 # Pinned multiset digests for non-active retirement evidence (no counts, no broad exclusions).
 FAMILY_EVIDENCE = {
-    "history": "53f24d021044e24ca846fab2d1485b3ba85719d0dd7988a039ca7c668db111df",
+    "history": "fa1834f1e5c171d9b34a1c274c5ac0f59de20fecf81475dd36061638a5950b1f",
     "immutable_evidence": "8a3c05cc37f5061bb4408b831bd5d70025b9c1fa703c08c2b7cf600cffbf0886",
     "migration_input": "0122c9ab44a9348041fb5ca81963cf468a92135b9ac51b28d711f3eb4032cb15",
     "negative_test": "5ce40d7cafd8a61635dbf85efe390bb9117a87fd76b9abec72e1e4364677954f",

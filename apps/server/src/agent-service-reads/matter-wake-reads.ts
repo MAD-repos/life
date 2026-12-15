@@ -38,3 +38,14 @@ export function canonicalAssignmentOf(
     .all(canonical)
     .find((s) => s.matter_id !== null && matterNow(s.matter_id) === canonical);
 }
+
+/** Most recent agent that held an assignment on canonical `matterId` (open or closed), for worker continuity. */
+export const lastWorkerOfMatter = (
+  db: Database,
+  matterId: string
+): string | undefined =>
+  db
+    .query<{ agentId: string }, [string]>(
+      "select agent_id as agentId from assignment where matter_id = ? order by opened_at desc, rowid desc limit 1"
+    )
+    .get(matterId)?.agentId;

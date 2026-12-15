@@ -440,6 +440,7 @@ describe("apns-wire-fixtures-route", (): void => {
     const samples: Push[] = [
       { kind: "calendar.added", pushId: calendarId },
       { kind: "chat.suggestions_ready", pushId: suggestionId },
+      { kind: "exactAlert.matched", pushId: calendarId },
       { kind: "requestForOwner.new", pushId: cardId },
       { kind: "requestsForOwner.removed", removed: [cardId, calendarId] },
       { kind: "thread.answered", pushId: calendarId },

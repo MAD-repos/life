@@ -189,7 +189,7 @@ function authenticateAgentRequest(
       t.agent_id !== id ||
       !s ||
       s.closed_at !== null ||
-      (s.matter_id ?? null) !== grant.subjectId
+      (s.matter_id ?? undefined) !== (grant.subjectId ?? undefined)
     ) {
       revokeTurnCredential(grant.turnId);
       return { ok: false };

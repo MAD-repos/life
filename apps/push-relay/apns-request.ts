@@ -254,6 +254,11 @@ const ALERTS: Record<
     category: "life.suggestion",
     title: "Life",
   },
+  // A local exact alert match: fixed generic words, zero private text leaves the Mac.
+  "exactAlert.matched": {
+    body: "Open Life to see what matched.",
+    title: "Life alert",
+  },
   "requestForOwner.new": {
     body: "Tap to see what it asks.",
     category: "life.requestForOwner",

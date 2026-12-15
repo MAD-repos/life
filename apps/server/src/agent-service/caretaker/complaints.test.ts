@@ -33,7 +33,10 @@ import { complaintOf, isComplaint } from "../../records/ledger-entry";
 import { readAgentTurnContext, rulesOf } from "../assignments/agent-packet";
 import { caretakerBriefOf } from "../assignments/role-agents";
 import { agentToolRequestHandler } from "../registered-agent-tools/agent-tool-server";
-import { agentToolConnectionOf } from "../runtimes/session-tool-credentials";
+import {
+  agentToolConnectionOf,
+  issueTurnCredential,
+} from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   closeOpenAssignment,
@@ -261,40 +264,46 @@ test("a stopped caretaker leaves a complaint unreceived, his words kept; it is r
 }, 15_000);
 
 /** Calls tool `name` on agent `id`'s agent tool server with `args`, as its session would. */
-const agentToolCallOf = (id: string) => async (name: string, args: object) => {
-  const res = await agentToolRequestHandler(agentService)(
-    new Request(`http://127.0.0.1/mcp/${id}`, {
-      body: JSON.stringify({
-        id: 1,
-        jsonrpc: "2.0",
-        method: "tools/call",
-        params: { arguments: args, name },
-      }),
-      headers: {
-        accept: "application/json, text/event-stream",
-        authorization: `Bearer ${agentToolConnectionOf(id).key}`,
-        "content-type": "application/json",
-      },
-      method: "POST",
-    })
-  );
-  const data = (await res.text())
-    .split("\n")
-    .find((l) => l.startsWith("data:"));
-  return JSON.parse(data?.slice(5) ?? "{}").result as {
-    content: { text: string }[];
-    isError?: boolean;
+const agentToolCallOf =
+  (id: string, token?: string) => async (name: string, args: object) => {
+    const res = await agentToolRequestHandler(agentService)(
+      new Request(`http://127.0.0.1/mcp/${id}`, {
+        body: JSON.stringify({
+          id: 1,
+          jsonrpc: "2.0",
+          method: "tools/call",
+          params: { arguments: args, name },
+        }),
+        headers: {
+          accept: "application/json, text/event-stream",
+          authorization: `Bearer ${agentToolConnectionOf(id, token).key}`,
+          "content-type": "application/json",
+        },
+        method: "POST",
+      })
+    );
+    const data = (await res.text())
+      .split("\n")
+      .find((l) => l.startsWith("data:"));
+    return JSON.parse(data?.slice(5) ?? "{}").result as {
+      content: { text: string }[];
+      isError?: boolean;
+    };
   };
-};
 
 test("the caretaker reads a complaint through its agent tool server only on the assignment that received it, and waits with no plan card first", async () => {
   const id = agentInRole(agentService.db, "caretaker")?.id ?? "";
   const [, , , fourth] = received();
-  seeding(agentService.db).run(
+  const turn = seeding(agentService.db).run(
     "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'first turn', ?)",
     [id, fourth?.assignment_id ?? "", clock().toISOString()]
   );
-  const call = agentToolCallOf(id);
+  const grant = issueTurnCredential({
+    agentId: id,
+    assignmentId: fourth?.assignment_id ?? "",
+    turnId: Number(turn.lastInsertRowid),
+  });
+  const call = agentToolCallOf(id, grant.key);
   const mine = await call("read_complaint", { ask: fourth?.event_id });
   // An agent tool server read is data: its JSON inside the data tag's two lines.
   const [open, ...inside] = (mine.content[0]?.text ?? "").split("\n");

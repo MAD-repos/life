@@ -4,10 +4,12 @@ import {
   expect,
   test as it,
   setSystemTime,
+  spyOn,
 } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pushIdOf } from "../../core/push-id";
 import type { ListenedSource } from "../../events/events";
 import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
 import {
@@ -18,6 +20,7 @@ import {
 } from "../../memory/ledger/instructions";
 import type { People } from "../../memory/people/read-people";
 import type { SourceEvent } from "../../records/source";
+import { runExactAlertsJob, WATCH_JOBS } from "../watcher/watch-jobs";
 import type { ExactAlertPush } from "./exact-alerts";
 import {
   pollExactAlerts,
@@ -255,6 +258,42 @@ describe("exact local alerts & personal guide", () => {
       });
       expect(afterRevoke.matched).toEqual([]);
     } finally {
+      await rm(dir, { force: true, recursive: true });
+    }
+  });
+
+  it("delivers ID-only phone pushes through the production watch-jobs entry point", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "life-exact-alerts-watch-"));
+    const voiceServerPush = await import(
+      "../../sources/voice-server/voice-server-push"
+    );
+    const spy = spyOn(voiceServerPush, "notifyPhone").mockResolvedValue(true);
+    try {
+      expect(WATCH_JOBS.some((job) => job.name === "watch.exact-alerts")).toBe(
+        true
+      );
+      seedDeliveryRule();
+      const res = await runExactAlertsJob({
+        now: new Date("2026-12-10T10:03:00.000Z"),
+        people: testPeople(),
+        sources: [
+          fakeSource([
+            msg(
+              "m_watch_1",
+              "2026-12-10T10:02:00.000Z",
+              "Delivery at front lobby"
+            ),
+          ]),
+        ],
+        storePath: join(dir, "exact-alerts.json"),
+      });
+      expect(spy).toHaveBeenCalledWith({
+        kind: "exactAlert.matched",
+        level: "active",
+        pushId: pushIdOf(res.matched[0]?.id ?? ""),
+      });
+    } finally {
+      spy.mockRestore();
       await rm(dir, { force: true, recursive: true });
     }
   });

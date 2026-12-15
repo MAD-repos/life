@@ -18,13 +18,14 @@ import { SEND_GUARD_HOOK } from "./send-guard";
 
 /** Prefix identifying a turn-scoped revocable bearer token (distinct from a manual session key). */
 export const TURN_CREDENTIAL_PREFIX = "trn_";
+const TURN_TOKEN_BYTES = 32;
 
 /** A revocable in-memory credential bound to one claimed agent service turn and its subject. */
 export interface TurnCredentialGrant {
   readonly agentId: string;
   readonly assignmentId: string;
   readonly key: string;
-  readonly subjectId: string | null;
+  readonly subjectId?: string | null;
   readonly turnId: number;
 }
 
@@ -35,11 +36,11 @@ const keyByTurnId = new Map<number, string>();
 export function issueTurnCredential(input: {
   agentId: string;
   assignmentId: string;
-  subjectId: string | null;
+  subjectId?: string | null;
   turnId: number;
 }): TurnCredentialGrant {
   revokeTurnCredential(input.turnId);
-  const key = `${TURN_CREDENTIAL_PREFIX}${randomBytes(32).toString("hex")}`;
+  const key = `${TURN_CREDENTIAL_PREFIX}${randomBytes(TURN_TOKEN_BYTES).toString("hex")}`;
   const grant: TurnCredentialGrant = { ...input, key };
   grantsByKey.set(key, grant);
   keyByTurnId.set(input.turnId, key);

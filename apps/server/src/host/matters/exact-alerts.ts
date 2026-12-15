@@ -4,6 +4,7 @@ import { readJson, writeJson } from "../../core/files";
 import { digest } from "../../core/hash";
 import { log } from "../../core/log";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import { pushIdOf } from "../../core/push-id";
 import { isOnOrAfter } from "../../events/event-channels";
 import { matcherOf } from "../../events/event-match";
 import type { ListenedSource } from "../../events/events";
@@ -16,6 +17,7 @@ import {
 import type { People } from "../../memory/people/read-people";
 import { readPeople } from "../../memory/people/read-people";
 import { MAX_PAGE } from "../../memory/store/page-cursor";
+import { notifyPhone } from "../../sources/voice-server/voice-server-push";
 
 // Exact local alerts evaluated directly by the watcher without any Matters, model provider, or agent service.
 // Every match produces one opaque alert ID per `(instructionId, sourceEventId)`; pushes carry IDs only (zero private
@@ -273,7 +275,19 @@ const pollExactAlerts = async (
   return { matched, pushed };
 };
 
+/** Delivers one ID-only exact alert push to his phone through Life's voice-server push path (zero private content). */
+const deliverExactAlertPush = async (
+  payload: ExactAlertPush
+): Promise<void> => {
+  await notifyPhone({
+    kind: "exactAlert.matched",
+    level: "active",
+    pushId: pushIdOf(payload.alertId),
+  });
+};
+
 export {
+  deliverExactAlertPush,
   type ExactAlertPush,
   type ExactAlertRecord,
   exactAlertIdOf,
