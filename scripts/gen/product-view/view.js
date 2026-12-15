@@ -9,7 +9,7 @@ if (globalThis.Floorplan?.version === 1) {
     unplaced,
     notes,
     promise,
-    matter,
+    walks,
     behaviors,
     run,
   } = "LIFE_PRODUCT_DATA";
@@ -181,6 +181,15 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
 .life-view, .matter-map { --detour: #f2b967; }
 [data-theme="light"] :is(.life-view, .matter-map) { --detour: #935308; }
 .matter-row[data-area="capture"] { --tone: #85b9ff; }
+#flowmenu { max-height: calc(100dvh - 104px); overflow-y:auto; }
+.repair-nav { display:flex; flex-wrap:wrap; gap:4px; margin: 7px 0 16px; }
+.repair-nav button { padding:7px 10px; font:550 13px var(--sans); border-radius:9px; background: transparent; color: var(--text-2); border:1px solid transparent; }
+.repair-nav button:hover { border-color:var(--hair-2); }
+.repair-nav button[aria-current] { color:var(--tone); background:color-mix(in srgb,var(--tone) 10%,var(--surface)); border-color:color-mix(in srgb,var(--tone) 40%,transparent); }
+.repair-head { font-size:12px; color:var(--text-2); }
+.life-view .repair-context { font-size:13px; color:var(--text-2); }
+.life-view .repair-review h3 { color:var(--tone); margin:14px 0 4px; }
+.life-view .repair-review h3:last-of-type { color:var(--detour); }
 [data-theme="light"] .matter-row[data-area="capture"] { --tone: #265da1; }
 body:has(.matter-other[aria-pressed=true]) #flowbar .fk::after { content: " · Paused"; }
 .matter-map { width: min(100%, 652px); padding: 12px; font: 14px/1.3 var(--sans); color: var(--text); }
@@ -206,6 +215,8 @@ body:has(.matter-other[aria-pressed=true]) #flowbar .fk::after { content: " · P
 #life-path:has(.matter-map) { container-type: inline-size; }
 @container (max-width: 550px) {
   .matter-map { padding: 8px 5px; }
+  .repair-nav { gap:2px; margin:4px 0 9px; }
+  .repair-nav button { padding:7px 5px; font-size:12px; }
   .matter-map h2 { font-size: 18px; margin-bottom: 8px; }
   .matter-row { --gap: 16px; }
   .matter-row button { padding: 8px; gap: 5px; min-height: 44px; }
@@ -232,7 +243,11 @@ body:has(.matter-other[aria-pressed=true]) #flowbar .fk::after { content: " · P
   if (!globalThis.FLOORPLAN_SERVER) {
     document.body.classList.add("life-local");
   }
-  const flows = { matter, promise };
+  const [matter, ...chapters] = walks;
+  const flows = {
+    ...Object.fromEntries(walks.map((walk) => [walk.id, walk])),
+    promise,
+  };
   const groups = areas.flatMap((area) =>
     area.groups.map((group) => ({ ...group, area }))
   );
@@ -334,13 +349,13 @@ body:has(.matter-other[aria-pressed=true]) #flowbar .fk::after { content: " · P
       .join("");
   const caseOrigin = (domain) =>
     `<small class="life-origin">${h(domain.title)}</small>`;
-  const caseRows = (list, hasContext = true) =>
+  const caseRows = (list, hasContext) =>
     list
       .map(({ domain, item, key }) =>
         button(
           "case",
           key,
-          `<span>${hasContext ? caseOrigin(domain) : ""}${h(item.title)}</span>${arrow}`,
+          `<span>${hasContext === false ? "" : caseOrigin(domain)}${h(item.title)}</span>${arrow}`,
           "life-row"
         )
       )
@@ -363,7 +378,7 @@ body:has(.matter-other[aria-pressed=true]) #flowbar .fk::after { content: " · P
     return `<div class="life-id">${h(domain.title)}</div>
       <h2>${h(domain.question)}</h2><p>${h(domain.guide)}</p>
       ${domain.example ? `<aside>${h(domain.example)}</aside>` : ""}
-      ${domain.id === "matters" || domain.id === "intent" ? startMatter() : ""}<h3>Explore · ${list.length}</h3>${caseRows(list, false)}
+      ${domain.id === "matters" || domain.id === "intent" ? startMatter() : ""}${startRepair(domain.id)}<h3>Explore · ${list.length}</h3>${caseRows(list, false)}
       ${open ? `<details class="life-summary"><summary>Open questions and gaps · ${questions.length}</summary><p>These are leads from code inspection. Confirm them before treating them as product defects.</p>${open}</details>` : ""}
       <h3>Related domains</h3>${domainRows(domain.related.map((id) => domainBy.get(id)))}`;
   };
@@ -470,6 +485,24 @@ body:has(.matter-other[aria-pressed=true]) #flowbar .fk::after { content: " · P
       `<span aria-hidden="true">▶</span><span><strong>${h(matter.title)}</strong><small>${h(matter.example)} · ${matter.steps.length} steps</small></span>`,
       "life-start matter-start"
     );
+  const startRepair = (domain) => {
+    const chapter = domain
+      ? chapters.find((c) => c.domain === domain)
+      : chapters[0];
+    if (!chapter) {
+      return "";
+    }
+    const label = domain ? chapter.title : "Follow a repair appointment";
+    const caption = domain
+      ? chapter.example
+      : `From a question to taking over · ${chapters.length} flows`;
+    return button(
+      "start",
+      chapter.id,
+      `<span aria-hidden="true">▶</span><span><strong>${h(label)}</strong><small>${h(caption)}</small></span>`,
+      "life-start repair-start"
+    );
+  };
   const overview = (page) => {
     const tabs = areas
       .map((a) =>
@@ -488,6 +521,7 @@ body:has(.matter-other[aria-pressed=true]) #flowbar .fk::after { content: " · P
       <input type="search" placeholder="Search domains, files, behaviors or journeys…" aria-label="Search the product" value="${hk(page.query)}">
       ${button("start", "promise", start, "life-start")}
       ${startMatter()}
+      ${startRepair()}
       <div class="life-results">${results(page)}</div>
       <details class="life-summary"><summary>${behaviors.length} behaviors · ${Object.keys(journeys).length} journeys</summary>
         <p>Each behavior links to code and explains the limits of its evidence. Related journeys can cover just one part of it.</p>
@@ -570,16 +604,36 @@ body:has(.matter-other[aria-pressed=true]) #flowbar .fk::after { content: " · P
     shared:
       "M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0m6 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
   };
-  const matterPage = ({ step, isAlternate }) => {
-    const item = matter.steps[step];
+  const reviewStep = (walk, item, step) => {
+    if (!item.proposal) {
+      return "";
+    }
+    const next = chapters[chapters.indexOf(walk) + 1];
+    const proceed =
+      next && step === walk.steps.length - 1
+        ? button(
+            "start",
+            next.id,
+            `Continue to ${h(next.title)} →`,
+            "life-start"
+          )
+        : "";
+    return `<div class="repair-review"><h3>Proposed rule</h3><p>${h(item.proposal)}</p>
+      <h3>Still unverified</h3><p>${h(item.unknown)}</p></div>${proceed}`;
+  };
+  const matterPage = ({ step, isAlternate, flow }) => {
+    const walk = flows[flow];
+    const item = walk.steps[step];
     const choice = isAlternate ? item.branch : item;
     const other = isAlternate ? item : item.branch;
-    return `<div class="life-id">Matter · ${step + 1} of ${matter.steps.length} · ${h(item.area)}</div>
+    return `<div class="life-id">${walk.intro ? h(walk.title) : "Matter"} · ${step + 1} of ${walk.steps.length} · ${h(item.area)}</div>
       <h2>${h(choice.title)}</h2><small>${h(choice.note)}</small>
+      ${walk.intro ? `<p class="repair-context">Fictional repair · ${h(walk.intro)}</p>` : ""}
       ${isAlternate ? "" : `<blockquote>“${h(item.quote)}”</blockquote>`}
-      <p>${h(choice.outcome)}</p>
+      ${walk.intro ? "<h3>Current behavior</h3>" : ""}<p>${h(choice.outcome)}</p>
       ${button("toggleBranch", "", `<strong>${isAlternate ? "Return to the example" : "What if…"} </strong>${h(other.title)} →`, "matter-option")}
-      <aside><strong>What the evidence shows</strong><p>${h(choice.proof ?? item.proof)}</p><small>Fictional example based on code and separate tests. No live conversation or payment.</small></aside>
+      ${reviewStep(walk, item, step)}
+      <aside><strong>What the evidence shows</strong><p>${h(choice.proof ?? item.proof)}</p><small>${walk.intro ? `Code at ${h(walk.revision)} and separate fixtures. No live run of the repair.` : "Fictional example based on code and separate tests. No live conversation or payment."}</small></aside>
       <h3>Explore the decision</h3>${caseRows(item.cases.map((name) => cases.find((entry) => entry.item.title === name)))}
       ${section(
         "In the product",
@@ -588,7 +642,20 @@ body:has(.matter-other[aria-pressed=true]) #flowbar .fk::after { content: " · P
       ${item.journeys.length > 0 ? `<h3>Related journeys</h3>${rows(item.journeys)}` : ""}
       ${evidence(item)}`;
   };
+  const chapterNav = (walk) => {
+    if (!walk.intro) {
+      return "";
+    }
+    const tabs = chapters
+      .map(
+        (c) =>
+          `<button type="button" data-chapter value="${hk(c.id)}" aria-label="${hk(c.title)}" ${walk === c ? 'aria-current="step"' : ""}>${h(c.tab)}</button>`
+      )
+      .join("");
+    return `<div class="repair-head">Repair appointment · ${chapters.indexOf(walk) + 1} of ${chapters.length}</div><div class="repair-nav">${tabs}</div>`;
+  };
   const drawMatter = (page) => {
+    const walk = flows[page.flow];
     const card = (item, i, other) => {
       const choice = other ? item.branch : item;
       const isActive = page.step === i && Boolean(page.isAlternate) === other;
@@ -596,20 +663,24 @@ body:has(.matter-other[aria-pressed=true]) #flowbar .fk::after { content: " · P
       return `<button type="button" class="${other ? "matter-other" : "matter-main"}" value="${i}" aria-pressed="${isActive}">
         ${number}<span><strong>${h(choice.title)}</strong><small>${h(choice.note)}</small></span></button>`;
     };
-    const steps = matter.steps
+    const steps = walk.steps
       .map(
         (item, i) =>
           `<div class="matter-row" data-area="${item.area.toLowerCase()}">${card(item, i, false)}${card(item, i, true)}</div>`
       )
       .join("");
-    stage.innerHTML = `<div class="matter-map"><h2>${h(matter.example)}</h2>
+    stage.innerHTML = `<div class="matter-map" data-area="act">${chapterNav(walk)}<h2>${h(walk.example)}</h2>
       <div class="matter-row"><span>Example path</span><span>What could change?</span></div>${steps}</div>`;
     stage.onclick = (ev) => {
       const target = ev.target.closest("button");
-      if (target) {
+      if (target?.hasAttribute("data-chapter")) {
+        seek(0, target.value);
+        stage.scrollTop = 0;
+        stage.querySelector("[aria-current]")?.focus({ preventScroll: true });
+      } else if (target) {
         seek(
           Number(target.value),
-          "matter",
+          page.flow,
           target.classList.contains("matter-other")
         );
         stage
@@ -618,7 +689,7 @@ body:has(.matter-other[aria-pressed=true]) #flowbar .fk::after { content: " · P
       }
     };
     const next = document.querySelector("#fl-next");
-    if (next && page.step < matter.steps.length - 1) {
+    if (next && page.step < walk.steps.length - 1) {
       next.title = page.isAlternate ? "Return to the example" : "Next step";
       next.setAttribute("aria-label", next.title);
     }
@@ -708,10 +779,10 @@ body:has(.matter-other[aria-pressed=true]) #flowbar .fk::after { content: " · P
   };
   const show = () => {
     const page = current();
-    const isMatter = page.flow === "matter";
-    const renderBoard = isMatter ? drawMatter : draw;
+    const isWalk = page.flow && page.flow !== "promise";
+    const renderBoard = isWalk ? drawMatter : draw;
     renderBoard(page);
-    const content = isMatter ? matterPage(page) : pageContent(page);
+    const content = isWalk ? matterPage(page) : pageContent(page);
     const back =
       stack.length > 1
         ? button("back", "", "‹ Back")
@@ -820,7 +891,7 @@ body:has(.matter-other[aria-pressed=true]) #flowbar .fk::after { content: " · P
       fp.startFlow(id);
     },
     toggleBranch() {
-      seek(current().step, "matter", !current().isAlternate);
+      seek(current().step, current().flow, !current().isAlternate);
     },
     back() {
       stop();

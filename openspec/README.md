@@ -24,6 +24,15 @@ journey guide instead. Opening the guide requires Bun. Neither action runs an an
 
 Run `bun scripts/gen/product-view/build.mjs` from the repo root with the official Floorplan
 0.11.0 plugin installed in Codex or Claude Code. Open `.journeys/life-floorplan.html` locally.
+
+Choose **Follow a repair appointment** to explore five linked flows. Try a status question while a
+Friday draft is pending, then compare a deliberate assignment, a conditional reminder, approval and
+taking back control. Select any chapter above the diagram or open it from Floorplan’s **Flows** menu.
+Each step separates current behavior from a proposed rule and an open question. The
+[fictional example](../scripts/gen/product-view/repair.json) draws on the
+[agent harness plan](../plan/2026-12-15-agent-harness.md) at `649e78e0d` and separate fixtures.
+No live repair or message is involved.
+
 Choose **Follow a Matter** to explore a fictional deposit dispute. Select a numbered step for
 the example or a dashed card to see what changes. Try asking “What are we waiting for?” while
 a draft is pending. The step links to its cases, code and tests. Return to the example to continue.
