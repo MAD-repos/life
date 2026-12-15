@@ -3,7 +3,13 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { digest } from "./hash";
-import { cachedDownload, download, llamaRelease } from "./pinned";
+import {
+  cachedDownload,
+  download,
+  GIT_SOURCE,
+  GIT_VERSION,
+  llamaRelease,
+} from "./pinned";
 
 const FROM = /bytes=(\d+)-/;
 const body = Buffer.from("made-up model bytes ".repeat(1000));
@@ -30,6 +36,14 @@ afterAll(() => server.stop(true));
 const pin = (hash = sha256) => ({
   sha256: hash,
   url: `${server.url}model.gguf`,
+});
+
+test("the Git build pin uses the kernel archive, outside the retired mirrors tree", () => {
+  const source = new URL(GIT_SOURCE.url);
+  expect(source.origin).toBe("https://cdn.kernel.org");
+  expect(source.pathname).toBe(
+    `/pub/software/scm/git/git-${GIT_VERSION}.tar.xz`
+  );
 });
 
 test("downloads a file once, checked against its sha256", async () => {

@@ -62,3 +62,5 @@ D05 correction. The combined TestFlight build and publish command could distribu
 D05 review. Require successful extraction and all main executable UUIDs in the retained symbols. Widget-only output and a failed extraction with plausible output both stop before export.
 
 D02 follow-up. Linux passed. The older Mac image lacks the Watch SDK API, newer SQLite functions and timeout used on the local Mac. Run synthetic Mac checks on the standard xcode-27 image with Xcode 27.2 and report prerequisites. Retain the separate signing image. Recheck all jobs before using results.
+
+D05 rehearsal. The manual build failed before signing when the Git mirror returned HTTP 404. Cleanup passed, attestation and publication were skipped. Kernel.org’s CDN serves the pinned Git source with the same SHA-256. A cold download through the packaging helper matched the original checksum. The installed personal build has a valid signature but no feed or Sparkle key. Preserve its local updater.

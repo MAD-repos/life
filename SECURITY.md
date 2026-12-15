@@ -382,7 +382,7 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   `appcast.xml` on `github.com`, while `updateChecks` is on (read at launch); and speaker recognition's model files from Hugging Face and its
   pinned code from GitHub, once, at the voice server's setup. Each pinned file is checked against its sha256.
   Building Life from source downloads its pinned tools from their GitHub releases and git's source from
-  `mirrors.edge.kernel.org`, each checked the same way.
+  `cdn.kernel.org`, each checked the same way.
 - On Windows, the update check: `life.exe` reads `releases.win.json` and downloads its package from `github.com`, at
   start and every 6 hours, while `updateChecks` is on (Velopack's `Update.exe` applies it on this PC; no Velopack server
   is involved). The file's sha256 and size are checked against the feed before it is installed.

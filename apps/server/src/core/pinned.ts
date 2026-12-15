@@ -63,7 +63,7 @@ export const IMESSAGE_CLI: Pin = {
 export const GIT_VERSION = "2.56.1";
 export const GIT_SOURCE: Pin = {
   sha256: "f0b0bf89264b9bd2e1c640363e7529643989da76281600473c50745cd34a607f",
-  url: `https://mirrors.edge.kernel.org/pub/software/scm/git/git-${GIT_VERSION}.tar.xz`,
+  url: `https://cdn.kernel.org/pub/software/scm/git/git-${GIT_VERSION}.tar.xz`,
 };
 
 /** restic on Windows (x64), from its release: a zip holding `restic.exe`. */
