@@ -17,7 +17,10 @@ import { setup } from "../../test-support/test-agent-service";
 import { TEST_LAUNCH_WITHIN_MS } from "../../test-support/test-launch";
 import { wakeDue } from "../../wakes/wake-due";
 import type { Agent, RunEnd, Runtime } from "../contract";
-import { agentToolConnectionOf } from "../session-tool-credentials";
+import {
+  activeTurnCredentialOf,
+  agentToolConnectionOf,
+} from "../session-tool-credentials";
 import { PI_EXTENSION_COMMAND, stopAtSpendingStop } from "./pi-extension";
 import { piRowOf, piRuntime } from "./pi-runtime";
 import { SUBAGENT } from "./pi-subagent";
@@ -124,15 +127,22 @@ const SUBAGENT_HEARD: { ctx: unknown; event: unknown } = {
  * Agent `id`'s in-turn spending stop as pi's extension runs it (`stopAtSpendingStop`), its agent tool server answered in-process:
  * the subagent's result heard, what the extension answers its next call.
  */
-const nextCallAfterSubagent = async (id: string): Promise<unknown> => {
+const nextCallAfterSubagent = async (
+  agentService: ReturnType<typeof setup>["agentService"],
+  id: string
+): Promise<unknown> => {
   const on = new Map<string, (event: unknown, ctx: unknown) => unknown>();
   const pi = {
     on: (name: string, f: (event: unknown, ctx: unknown) => unknown): void => {
       on.set(name, f);
     },
   } as unknown as ExtensionAPI;
+  const turnId = openTurn(agentService.db, id)?.id;
   stopAtSpendingStop(pi, {
-    key: agentToolConnectionOf(id).key,
+    key:
+      (turnId === undefined
+        ? undefined
+        : activeTurnCredentialOf(turnId)?.key) ?? agentToolConnectionOf(id).key,
     url: `http://127.0.0.1/mcp/${id}`,
   });
   on.get("agent_start")?.({}, {});
@@ -195,7 +205,7 @@ describe("the pi runtime's spending stop inside a turn", () => {
       )
     );
     try {
-      expect(await nextCallAfterSubagent(id)).toMatchObject({
+      expect(await nextCallAfterSubagent(agentService, id)).toMatchObject({
         block: true,
         reason: expect.stringContaining("This work has used 2.50 dollars"),
       });

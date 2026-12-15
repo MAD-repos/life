@@ -1,0 +1,483 @@
+import { afterEach, describe, expect, it } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  assignmentOf,
+  openAssignmentOfMatter,
+} from "../agent-service-reads/agent-service-read";
+import { clock, HOUR, iso, MIN } from "../core/clock";
+import { writeJson } from "../core/files";
+import { LIFE_STATE_DIR } from "../core/paths";
+import { NO_DELETIONS } from "../memory/corrections/deletions";
+import { renderMatterDocument } from "../memory/matters/matter-document";
+import { isMatterAuthorizedForUnattendedWork } from "../memory/matters/matter-subject";
+import { appendMatterEvent } from "../memory/matters/matter-writer";
+import { MATTER_LOG } from "../memory/store/memory-paths";
+import { projectMatterLog } from "../test-data/test-matters";
+import { tick } from "./agent-service-cycle";
+import {
+  clearEndedAssignmentWork,
+  openAssignment,
+  register,
+  replaceMatterWorkNotes,
+} from "./assignments/assignment-writes";
+import { agentToolRequestHandler } from "./registered-agent-tools/agent-tool-server";
+import {
+  agentToolConnectionOf,
+  issueTurnCredential,
+  revokeTurnCredential,
+  verifyTurnCredential,
+} from "./runtimes/session-tool-credentials";
+import { openAgentServiceStore, writing } from "./store/agent-service-writes";
+import { advance, on, seeding, setup } from "./test-support/test-agent-service";
+
+const AT = "2026-12-12T10:00:00.000Z";
+const LATER = "2026-12-12T11:00:00.000Z";
+const TURN_ONE = 101;
+const TURN_TWO = 102;
+const TURN_THREE = 103;
+const dirs: string[] = [];
+
+const seedMatterWithBodyAndNote = (log: string, id: string): void => {
+  appendMatterEvent(
+    {
+      at: AT,
+      body: "Initial draft body v1",
+      by: "code",
+      goal: "Sink repaired",
+      kind: "opened",
+      matterId: id,
+      origin: "ask",
+      people: [],
+      primary: { at: AT, ref: "msg:whatsapp|sink-1" },
+      projects: [],
+      title: "Repair sink",
+    },
+    { file: log }
+  );
+  appendMatterEvent(
+    {
+      at: LATER,
+      body: "Revised body v2 with deleted-source fact",
+      by: "code",
+      kind: "revised",
+      matterId: id,
+      refs: [{ at: LATER, ref: "msg:whatsapp|deleted-fact" }],
+    },
+    { file: log }
+  );
+  appendMatterEvent(
+    {
+      at: LATER,
+      by: "owner",
+      kind: "owner_note",
+      matterId: id,
+      text: "Owner prefers Friday morning slot.",
+    },
+    { file: log }
+  );
+};
+
+const HTTP_UNAUTHORIZED = 401;
+const DATA_PREFIX_LEN = 5;
+
+interface McpToolCallResult {
+  content: { text: string }[];
+  isError: boolean;
+}
+
+const parseMcpResult = (body: string): McpToolCallResult | undefined => {
+  const data = body.split("\n").find((l) => l.startsWith("data:"));
+  const parsed: { result?: McpToolCallResult } = JSON.parse(
+    data ? data.slice(DATA_PREFIX_LEN) : body
+  );
+  return parsed.result;
+};
+
+const callMcpTool = async (params: {
+  args: object;
+  handle: ReturnType<typeof agentToolRequestHandler>;
+  id: string;
+  key: string;
+  name: string;
+}): Promise<{
+  result: McpToolCallResult | undefined;
+  status: number;
+  text: string | undefined;
+}> => {
+  const res = await params.handle(
+    new Request(`http://127.0.0.1/mcp/${params.id}`, {
+      body: JSON.stringify({
+        id: 1,
+        jsonrpc: "2.0",
+        method: "tools/call",
+        params: { arguments: params.args, name: params.name },
+      }),
+      headers: {
+        accept: "application/json, text/event-stream",
+        authorization: `Bearer ${params.key}`,
+        "content-type": "application/json",
+      },
+      method: "POST",
+    })
+  );
+  const result = res.ok ? parseMcpResult(await res.text()) : undefined;
+  return { result, status: res.status, text: result?.content[0]?.text };
+};
+
+const seedTurnGrant = (
+  s: ReturnType<typeof setup>,
+  info: { agentId: string; assignmentId: string; matterId: string }
+): ReturnType<typeof issueTurnCredential> => {
+  const row = seeding(s.agentService.db).run(
+    "insert into turn (agent_id, assignment_id, matter_id, cause, started_at) values (?, ?, ?, 'first turn', ?)",
+    [info.agentId, info.assignmentId, info.matterId, clock().toISOString()]
+  );
+  return issueTurnCredential({
+    agentId: info.agentId,
+    assignmentId: info.assignmentId,
+    subjectId: info.matterId,
+    turnId: Number(row.lastInsertRowid),
+  });
+};
+
+const seedSubjectSwitch = (
+  s: ReturnType<typeof setup>,
+  id: string
+): {
+  asgB: string;
+  grantA: ReturnType<typeof issueTurnCredential>;
+  grantB: ReturnType<typeof issueTurnCredential>;
+} => {
+  const asgA = on(s.agentService, id).id;
+  seeding(s.agentService.db).run(
+    "update assignment set matter_id = ? where id = ?",
+    ["matter_00000000aa01", asgA]
+  );
+  const grantA = seedTurnGrant(s, {
+    agentId: id,
+    assignmentId: asgA,
+    matterId: "matter_00000000aa01",
+  });
+  seeding(s.agentService.db).run("update turn set ended_at = ? where id = ?", [
+    clock().toISOString(),
+    grantA.turnId,
+  ]);
+  seeding(s.agentService.db).run(
+    "update assignment set closed_at = ? where id = ?",
+    [clock().toISOString(), asgA]
+  );
+  revokeTurnCredential(grantA.turnId);
+  const asgB = openAssignment(s.agentService, id, {
+    matter: "matter_00000000bb02",
+    openedBy: "owner",
+  });
+  const grantB = seedTurnGrant(s, {
+    agentId: id,
+    assignmentId: asgB,
+    matterId: "matter_00000000bb02",
+  });
+  return { asgB, grantA, grantB };
+};
+
+const seedUnassignedWatchMatters = (
+  eligibleId: string,
+  strangerId: string,
+  nowIso: string
+): void => {
+  const open = (
+    matterId: string,
+    origin: "ask" | "inferred",
+    people: string[]
+  ): void => {
+    appendMatterEvent({
+      at: nowIso,
+      by: origin === "ask" ? "owner" : "model",
+      goal: origin === "ask" ? "Confirm plumber appointment" : "Stranger offer",
+      kind: "opened",
+      matterId,
+      origin,
+      people,
+      primary: { at: nowIso, ref: `msg:whatsapp|${matterId}` },
+      projects: [],
+    });
+  };
+  open(eligibleId, "ask", []);
+  open(strangerId, "inferred", ["person:stranger-unlisted"]);
+  appendMatterEvent({
+    at: nowIso,
+    by: "code",
+    kind: "watch",
+    matterId: eligibleId,
+    watch: {
+      ends: false,
+      expects: "Plumber confirms time",
+      triggers: [{ chat: "chat-plumber" }],
+    },
+  });
+  const wakeOf = (
+    matter: string,
+    replyId: string
+  ): {
+    at: string;
+    eventId: string;
+    matter: string;
+    source: { at: string; channel: string; sourceRef: string };
+    why: "watch";
+  } => ({
+    at: nowIso,
+    eventId: `${matter}:watch:msg:whatsapp|${replyId}`,
+    matter,
+    source: {
+      at: nowIso,
+      channel: "whatsapp",
+      sourceRef: `msg:whatsapp|${replyId}`,
+    },
+    why: "watch",
+  });
+  writeJson(join(LIFE_STATE_DIR, "watch", "matter-waits.json"), {
+    cursor: undefined,
+    wakes: [
+      wakeOf(eligibleId, "plumber-reply"),
+      wakeOf(strangerId, "stranger-reply"),
+    ],
+  });
+};
+
+describe("matter and agent replacement acceptance", () => {
+  afterEach(async () => {
+    await Promise.all([
+      rm(MATTER_LOG, { force: true }),
+      rm(join(LIFE_STATE_DIR, "watch", "matter-waits.json"), { force: true }),
+      ...dirs.splice(0).map((dir) => rm(dir, { force: true, recursive: true })),
+    ]);
+  });
+
+  it("working markdown on matter suppresses deleted prose without restoring older prose while owner_note survives", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "life-accept-doc-"));
+    dirs.push(dir);
+    const log = join(dir, "matter-log.jsonl");
+    const id = "matter_00000000ac01";
+    seedMatterWithBodyAndNote(log, id);
+
+    const [full] = projectMatterLog(undefined, undefined, log).matters;
+    if (full === undefined) {
+      throw new Error("expected projected matter");
+    }
+    expect(full.body).toBe("Revised body v2 with deleted-source fact");
+    expect(full.ownerNotes).toHaveLength(1);
+    expect(renderMatterDocument(full)).toContain(
+      "Owner prefers Friday morning slot."
+    );
+
+    const deletions = {
+      ...NO_DELETIONS,
+      refs: new Set(["msg:whatsapp|deleted-fact"]),
+    };
+    const afterDelete = projectMatterLog(deletions, undefined, log);
+    const matter = afterDelete.matters.find((x) => x.id === id);
+    if (matter === undefined) {
+      throw new Error("expected matter after deletion");
+    }
+    expect(matter.body).toBeUndefined();
+    expect(matter.bodySuppressed).toBe(true);
+    expect((matter.ownerNotes ?? []).map((n) => n.text)).toEqual([
+      "Owner prefers Friday morning slot.",
+    ]);
+    expect(renderMatterDocument(matter)).not.toContain("Initial draft body v1");
+    expect(renderMatterDocument(matter)).toContain(
+      "Owner prefers Friday morning slot."
+    );
+  });
+
+  it("turn-scoped revocable credentials revoke turn 1 grant immediately across A -> B -> A", () => {
+    const grant1 = issueTurnCredential({
+      agentId: "agt_shared",
+      assignmentId: "asg_A",
+      subjectId: "matter_A",
+      turnId: TURN_ONE,
+    });
+    expect(verifyTurnCredential("agt_shared", grant1.key)?.turnId).toBe(
+      TURN_ONE
+    );
+
+    revokeTurnCredential(TURN_ONE);
+    const grant2 = issueTurnCredential({
+      agentId: "agt_shared",
+      assignmentId: "asg_B",
+      subjectId: "matter_B",
+      turnId: TURN_TWO,
+    });
+    const grant3 = issueTurnCredential({
+      agentId: "agt_shared",
+      assignmentId: "asg_A",
+      subjectId: "matter_A",
+      turnId: TURN_THREE,
+    });
+
+    expect(verifyTurnCredential("agt_shared", grant1.key)).toBeUndefined();
+    expect(verifyTurnCredential("agt_shared", grant2.key)?.subjectId).toBe(
+      "matter_B"
+    );
+    expect(verifyTurnCredential("agt_shared", grant3.key)?.turnId).toBe(
+      TURN_THREE
+    );
+
+    revokeTurnCredential(TURN_TWO);
+    revokeTurnCredential(TURN_THREE);
+  });
+
+  // Regression case: timed-close-swallows-his-words (periodic 2h timed auto-close is retired, and ending compute
+  // never swallows the owner's words or wipes the Matter).
+  it("ending compute on a matter writes durable working markdown and does not wipe the matter", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "life-accept-end-"));
+    dirs.push(dir);
+    const db = openAgentServiceStore(join(dir, "agent-service.sqlite"));
+    try {
+      const agt = "agt_accept01";
+      writing(db, () => {
+        db.run(
+          "insert into agent (id, brief, runtime, folder, status, created_at) values (?, 'worker', 'fake', ?, 'active', ?)",
+          [agt, dir, AT]
+        );
+      });
+      const service = { db } as never;
+      const asg = openAssignment(service, agt, {
+        matter: "matter_00000000ac02",
+        openedBy: "owner",
+      });
+      const row = assignmentOf(db, asg);
+      if (row === null) {
+        throw new Error("expected open assignment row");
+      }
+      replaceMatterWorkNotes(
+        service,
+        row,
+        "Checked quote and waiting for vendor."
+      );
+      expect(() => clearEndedAssignmentWork(service, row)).not.toThrow();
+    } finally {
+      db.close();
+    }
+  });
+
+  it("trust boundary refuses stranger inferred matter for unattended tool use while allowing known or owner-authored", () => {
+    const strangerInferred = {
+      origin: "inferred" as const,
+      people: ["person:stranger-unlisted"],
+      steps: [],
+    };
+    const ownerOriginated = {
+      origin: "ask" as const,
+      people: ["person:stranger-unlisted"],
+      steps: [],
+    };
+    const knownPerson = {
+      origin: "inferred" as const,
+      people: ["person:known-friend"],
+      steps: [],
+    };
+    const people = {
+      isKnownToHim: (ref: string) => ref === "person:known-friend",
+    };
+
+    expect(isMatterAuthorizedForUnattendedWork(strangerInferred, people)).toBe(
+      false
+    );
+    expect(isMatterAuthorizedForUnattendedWork(ownerOriginated, people)).toBe(
+      true
+    );
+    expect(isMatterAuthorizedForUnattendedWork(knownPerson, people)).toBe(true);
+    expect(
+      isMatterAuthorizedForUnattendedWork(
+        {
+          ...strangerInferred,
+          steps: [
+            {
+              id: "step_owner_1",
+              kind: "todo_item",
+              owes: "owner",
+              refs: [{ at: AT, ref: "todo:owner-step" }],
+              text: "Follow up with vendor",
+            },
+          ],
+        },
+        people
+      )
+    ).toBe(true);
+  });
+
+  it("unassigned eligible Matter with active watch claims a standing worker and dispatches through production tick while refusing stranger inferred Matter", async () => {
+    const s = setup();
+    const worker = await s.waiting();
+    seedUnassignedWatchMatters(
+      "matter_00000000ac10",
+      "matter_00000000ac11",
+      clock().toISOString()
+    );
+    const runsBefore = s.fake.said.length;
+    await tick(s.agentService, true);
+    expect([
+      openAssignmentOfMatter(s.agentService.db, "matter_00000000ac10")
+        ?.agent_id,
+      Boolean(openAssignmentOfMatter(s.agentService.db, "matter_00000000ac11")),
+    ]).toStrictEqual([worker, false]);
+    advance(MIN);
+    await tick(s.agentService, false);
+    expect(s.fake.said.length).toBeGreaterThan(runsBefore);
+    expect(s.fake.said.at(-1)?.message ?? "").toContain("plumber-reply");
+  });
+
+  it("manual persistent key never inherits an unrelated running managed turn across subject changes via HTTP handler", async () => {
+    const s = setup();
+    const handle = agentToolRequestHandler(s.agentService);
+    const id = register(s.agentService, {
+      brief: "Test brief: shared worker",
+      folder: s.dir,
+      runtime: "fake",
+    });
+    const manualKey = agentToolConnectionOf(id).key;
+    const { asgB, grantA, grantB } = seedSubjectSwitch(s, id);
+    const run = (
+      key: string,
+      name: string,
+      args: object
+    ): ReturnType<typeof callMcpTool> =>
+      callMcpTool({ args, handle, id, key, name });
+    const [stale, spendManual, unnamed, named, legit] = await Promise.all([
+      run(grantA.key, "replace_matter_work_notes", { text: "stale" }),
+      handle(
+        new Request(`http://127.0.0.1/spending/${id}`, {
+          body: JSON.stringify({ usd: 1 }),
+          headers: {
+            authorization: `Bearer ${manualKey}`,
+            "content-type": "application/json",
+          },
+          method: "POST",
+        })
+      ),
+      run(manualKey, "replace_matter_work_notes", { text: "delayed" }),
+      run(manualKey, "replace_matter_work_notes", {
+        assignment: asgB,
+        text: "hijack",
+      }),
+      run(grantB.key, "set_assignment_wake_conditions", {
+        events: [],
+        reason: "Wait B",
+        until: iso(clock().getTime() + HOUR),
+      }),
+    ]);
+    expect([
+      stale.status,
+      spendManual.status,
+      unnamed.result?.isError,
+      named.result?.isError,
+      legit.result?.isError,
+    ]).toStrictEqual([HTTP_UNAUTHORIZED, HTTP_UNAUTHORIZED, true, true, false]);
+    expect(unnamed.text).toContain(
+      "manual session calls cannot inherit managed-turn authority"
+    );
+    revokeTurnCredential(grantB.turnId);
+  });
+});

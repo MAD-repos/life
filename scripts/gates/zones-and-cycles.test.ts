@@ -309,8 +309,6 @@ const AGENT_SERVICE_READ_ZONE =
 const AGENT_SERVICE_DDL_FILES = new Set([
   "apps/server/src/agent-service-reads/agent-service-schema.ts",
   "apps/server/src/agent-service/store/store-step.ts",
-  // Historical DDL for isolated pre-anchor restore. Never used by current readers.
-  "apps/server/src/agent-service/store/migration-source-schema.ts",
 ]);
 const RESTORE_COPY = "apps/server/src/agent-service-reads/store-copies.ts";
 const RESTORE_WRITER =

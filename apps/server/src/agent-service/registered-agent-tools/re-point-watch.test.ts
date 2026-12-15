@@ -1,9 +1,9 @@
 import { afterAll, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock } from "../../core/clock";
-import { projectMatterLog } from "../../memory/matters/matter-events";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
+import { projectMatterLog } from "../../test-data/test-matters";
 import { register } from "../assignments/assignment-writes";
 import { setupOversight } from "../test-support/test-oversight";
 

@@ -4,7 +4,12 @@ import type { Agent } from "../contract";
 import { invalidCallsOf } from "../invalid-calls";
 import { EXIT_WITHIN_MS } from "../session-runtime";
 import { inTurnSpendingStop } from "../spending-in-turn";
-import { turnUsageOf, watchTurnOf } from "./codex-turn-watch";
+import {
+  codexTurnUsageOf,
+  isSpent,
+  turnUsageOf,
+  watchTurnOf,
+} from "./codex-turn-watch";
 
 /** The agent service's answer in memory, not over a socket (#2422). */
 const askLifeMainSession = (_agentToolConnection: unknown, usd: number) =>
@@ -28,6 +33,7 @@ const turnOf = (ends: unknown[] = []) =>
     last: null,
     onBegun: () => undefined,
     openItems: new Set(),
+    prevTotal: {},
     resolve: (r: unknown) => ends.push(r),
     turnId: "turn_1",
   }) as Turn;
@@ -197,5 +203,66 @@ describe("codex-subagent-tokens-count", () => {
     expect(sent).toStrictEqual(["turn/steer"]);
     expect(turnUsageOf(turn)?.tokensOut).toBe(HELPER_SPENT);
     expect(turn.calls).toBe(0);
+  });
+
+  it("unknown baseline, counter reset, repeated total, cached/reasoning accounting, and unknown helper baseline", () => {
+    // Resumed thread without baseline: returns undefined instead of charging lifetime totals.
+    expect(
+      codexTurnUsageOf(
+        { cachedInputTokens: 500, inputTokens: 1000, outputTokens: 200 },
+        undefined
+      )
+    ).toBeUndefined();
+
+    // Counter reset (total < prev): returns undefined instead of clamping to zero.
+    expect(
+      codexTurnUsageOf(
+        { cachedInputTokens: 100, inputTokens: 200, outputTokens: 50 },
+        { cachedInputTokens: 100, inputTokens: 500, outputTokens: 50 }
+      )
+    ).toBeUndefined();
+
+    // Repeated identical total: zero delta, isSpent is false.
+    const same = codexTurnUsageOf(
+      { cachedInputTokens: 300, inputTokens: 500, outputTokens: 80 },
+      { cachedInputTokens: 300, inputTokens: 500, outputTokens: 80 }
+    );
+    expect(same).toMatchObject({
+      tokensCached: 0,
+      tokensIn: 0,
+      tokensOut: 0,
+    });
+    expect(same && isSpent(same)).toBe(false);
+
+    // Cached reads and reasoning tokens counted once (`inputTokens` includes cached, `outputTokens` includes reasoning).
+    expect(
+      codexTurnUsageOf(
+        {
+          cachedInputTokens: 800,
+          inputTokens: 1200,
+          outputTokens: 150,
+          reasoningOutputTokens: 90,
+        },
+        {
+          cachedInputTokens: 200,
+          inputTokens: 300,
+          outputTokens: 50,
+          reasoningOutputTokens: 30,
+        }
+      )
+    ).toMatchObject({
+      tokensCached: 600,
+      tokensIn: 300,
+      tokensOut: 100,
+    });
+
+    // Helper with unknown baseline invalidates turnUsageOf rather than fabricating a delta.
+    const unknownHelperTurn = turnOf();
+    unknownHelperTurn.total = { inputTokens: 100, outputTokens: 10 };
+    unknownHelperTurn.helpers.set("thr_old_helper", {
+      inputTokens: 900,
+      outputTokens: 90,
+    });
+    expect(turnUsageOf(unknownHelperTurn)).toBeUndefined();
   });
 });

@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, test as it } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,8 +6,7 @@ import type { MatterNow } from "../../records/matter-event";
 import type { MatterSeed } from "../../test-data/test-matters";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
-import { matterOpsOf } from "../matters/matter-catch";
-import { reopenMatter } from "../matters/matter-controls";
+import { matterOpsOf, reopenMatter } from "../matters/matter-controls";
 import {
   readOpenMatters,
   readUnmergedMatters,
@@ -50,7 +49,7 @@ const rule = (effect: OwnerInstruction["effect"]): OwnerInstruction => ({
   text: "The shop's supplier orders are Noa's",
 });
 
-test.each(["suppress", "out"] as const)(
+it.each(["suppress", "out"] as const)(
   "supplier-suppression-replay: %s closes matching matters with its citation and respects Undo",
   async (effect) => {
     const file = tempFile();
@@ -90,7 +89,7 @@ test.each(["suppress", "out"] as const)(
   }
 );
 
-test("only a suppress closes anything", async () => {
+it("only a suppress closes anything", async () => {
   const file = tempFile();
   seedMatterEvents([matterOf(1, "Order tea from the supplier")], file);
   let asked = false;
@@ -107,7 +106,7 @@ test("only a suppress closes anything", async () => {
   expect(asked).toBe(false);
 });
 
-test("a failed call closes nothing, and a rule scoped elsewhere never reaches the call", async () => {
+it("a failed call closes nothing, and a rule scoped elsewhere never reaches the call", async () => {
   const file = tempFile();
   const tea = matterOf(1, "Order tea from the supplier");
   seedMatterEvents([tea], file);
@@ -132,7 +131,7 @@ test("a failed call closes nothing, and a rule scoped elsewhere never reaches th
 });
 
 // Regression (the legacy matters step, 19 Nov handover "Seen, not fixed"): a size cap split the open matters a call sees.
-test("no size cap splits the open matters: a long store goes in one call, short, or throws", () => {
+it("no size cap splits the open matters: a long store goes in one call, short, or throws", () => {
   const file = tempFile();
   seedMatterEvents(
     Array.from({ length: 60 }, (_, i) => ({

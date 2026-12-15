@@ -34,11 +34,6 @@ type Asker = Pick<SubmittedRequestForOwner, "agent" | "asker">;
 export const isPending = (d: Pick<SubmittedRequestForOwner, "state">) =>
   d.state === "open" || d.state === "waiting";
 
-/** Whether `d` counts as asked: not withdrawn, or withdrawn because another card took its place (`replacedBy`). An assignment's first such card is its plan (`hasAsked`). */
-export const isAsked = (
-  d: Pick<SubmittedRequestForOwner, "state" | "withdrawn">
-) => d.state !== "withdrawn" || !!d.withdrawn?.replacedBy;
-
 /**
  * The cards whose askers hear card `d` settle (his answer, its lapse, its withdrawal), `d`'s own first: `d`, and the card
  * it merged (`merges`, or the card it `revises` merged), whose asker hears it too, never its words. The one rule for the

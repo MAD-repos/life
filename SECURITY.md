@@ -55,7 +55,7 @@ agents that act for him. This page says what it protects and what it does not.
 Model calls that read his data run with no tools and no instruction files, and return JSON checked by schemas, with
 every quote checked against its source. The text goes to the provider the owner chose (his subscriptions, or
 OpenRouter and allmodels.io with his keys, through the hosts he chose; OpenRouter's only when it lists them as keeping no data). Photos of his Photos library are described on the Mac by
-a local model (llama.cpp, `describePhotos` setting): none of those images goes to a provider. Today's arriving mail and chat lines (with their sitting: the thread's earlier lines that day) and the turns of a closed voice conversation he spoke in go to his chosen provider through the two-stage matter pipeline (`matter-filter.ts` -> `matter-observer.ts`), like the night's. A file inside a
+a local model (llama.cpp, `describePhotos` setting): none of those images goes to a provider. Today's arriving mail and chat lines (with their sitting: the thread's earlier lines that day) and the turns of a closed voice conversation he spoke in go to his chosen provider through the tool-free Attention observer (`matter-observer.ts`), like the night's. A file inside a
 message (a photo, a PDF's pages) is described by the provider's fast model: that image goes to the provider, once,
 when its message arrives or at night (his word of 19 Nov 2026).
 

@@ -1,13 +1,13 @@
-# Life’s personal assistant and Matter architecture [DRAFTING]
+# Life’s personal assistant and Matter architecture [IMPLEMENTING]
 
 Created: 2026-12-15
 Updated: 2026-12-15
-Branch: t3/life-agent-harness-plan
-Thread: 0f5335f2-2b66-4fe7-ac58-3afe96df71cf
-Worktree: t3-894e8a9c-7882db71afb90fc9
-PRs: None
+Branch: t3/matter-agent-replacement
+Thread: f9e6dc5e-c244-4917-9f64-644ec6cc3830 (parent: 0f5335f2-2b66-4fe7-ac58-3afe96df71cf)
+Worktree: t3-b642d467-8997958f03fa522f
+PRs: Pending
 
-**Planning only.** Complete the simplification in one redesign. Limit the initial exposure to new work while verifying that it helps. No global restart, implementation, model trial, prompt change, migration or activation is approved by this draft. Keep the current requests-only boundary and its original timestamp intact. Preserve Capture, Memory, paused jobs and provider choice. A missing source capability needs its own decision before a preference can rely on it.
+**Implementation authorized (15 Dec 2026).** Complete the simplification in one clean pre-release replacement with zero legacy compatibility shims. Prompt retirements (5 files) and prompt version bumps (8 files, with live recheck receipts) are approved. Live data migration and initiative activation remain separately gated. Keep the current requests-only boundary and its original timestamp intact. Preserve Capture, Memory, paused jobs, provider choice, and the owner's full local Mac autonomy + send guard ruling across all turns. A missing source capability needs its own decision before a preference can rely on it.
 
 ## Recommendation
 
@@ -47,9 +47,12 @@ This draft supersedes the [initial activation proposal](https://github.com/eric-
 
 ### Independent plan reviews, December 15
 
-Astra 6.3 and Gemini 4 Neon both returned **reshape** on `aea9fea32`. The [revised specification](2026-12-15-agent-architecture-spec.md#who-starts-what) addresses their findings. The revision has not been independently cleared. Keep development focused on working behavior. Defer price optimization, model experiments, cache tuning and new spending infrastructure. Respect configured limits and the selected provider.
+Astra 6.3 and Gemini 4 Neon both returned **reshape** on `aea9fea32`. The [revised specification](2026-12-15-agent-architecture-spec.md#who-starts-what) addressed those findings in `b094516bd`. A focused follow-up review by GPT-6.3 Astra on `b094516bd` flagged two remaining blockers, both now resolved:
 
-Astra found lifetime tool access, the gap between reading and listening, and discovery calls outside worker admission. Gemini also traced assignment dependencies in concurrency and replies, missing alert delivery, deletion of mixed-source Markdown, nonportable cursor positions and sensitive push handling. Both favor one inbound path. Check the changed contracts and their dependencies before implementing them.
+1. **Unattended authority (resolved by owner, 15 Dec 2026):** The owner explicitly ruled that his earlier full-local-autonomy rulings ([AGENTS.md](../AGENTS.md) and [SECURITY.md](../SECURITY.md), 19 Nov & 9 Dec 2026) supersede the unapproved restricted-profile restriction in `b094516bd`. Agents on his own Mac keep full local autonomy across all turns, bounded only by Life's send guard and turn-scoped revocable Life-API credentials (preventing accidental cross-subject / stale-turn tool writes; OS-level user sharing remains documented in `SECURITY.md`). Keep instructions minimal with no duplicate rules.
+2. **Automatic admission trust boundary (resolved):** Preserved `isOneOfHis` ([SECURITY.md](../SECURITY.md)) at unattended dispatch so a stranger's inferred Matter cannot independently trigger unattended tool use, while an explicitly authorized wait still matches that stranger. Covered by regression tests.
+
+Keep development focused on working behavior. Defer price optimization, model experiments, cache tuning and new spending infrastructure. Respect configured limits and the selected provider.
 
 ## Milestones
 
@@ -58,8 +61,12 @@ Astra found lifetime tool access, the gap between reading and listening, and dis
 - [x] Replacement · Design the replacement, deletions, cost policy and acceptance cases.
 - [x] Record · Save and verify the design and private cost evidence.
 - [x] Specification · Trace Attention and specify the clean replacement, migration and tests.
+- [x] M1 Contracts & runtime · Turn-scoped revocable credentials, subject-addressed turns, honest Codex/runtime usage accounting, `isOneOfHis` dispatch gate, clean store schema epoch (`STORE_VERSION = 8`).
+- [x] M2 State & conversation · Markdown Matter working document + deletion-safe prose + independent `owner_note`, Personal Guide, unified Ask Life without `tellMatter`/`matter-words.v3`/draft withdrawal, `matter-situations` retirement.
+- [x] M3 Discovery, waits & dispatcher · Unified pending evidence path, retired Stage 1 `matter-filter` / `matter-catch` / synthetic 14/30/90d rechecks / `agent-service-gate` LLM judge / `chat-replies` / automatic assignment, complete step waits + portable fallback cursors, exact local alerts (ID-only push, zero-Matter/model-off).
+- [x] M4 Clients, deletion & synthetic recovery · iOS/connector/prompt updates (5 retirements, 4 bumps + 20 live recheck receipts), dead-code deletion (55+ legacy files removed), isolated one-time v8 converter & crash-recovery rehearsal on synthetic copies, full checks & GPT-6.3 Astra final review.
 
-The checkboxes cover the design only. Implementation and activation are separate decisions.
+Live data migration and initiative activation remain separate owner approvals after M4 lands.
 
 ## Evidence behind the choices
 
@@ -72,13 +79,13 @@ The [full discovery trace and targeted comparison](https://github.com/eric-edoua
 
 ## What remains durable
 
-| Existing authority | Responsibility after the change | What disappears |
-| --- | --- | --- |
-| Capture and Memory | Source evidence, observations and deletion-aware retrieval | Feeding the entire stream into a global conversation |
-| Owner instructions | One readable personal guide with scoped, correctable preferences | A second independent copy in worker instructions |
-| Matter writer and index | One editable Markdown account, identity, revisions and dated events. Derive search and app views. | Assignment notebooks, duplicate summaries and rival versions of the next move |
-| Existing event service | One complete wait for each waiting responsibility, durable cursors and a single claim for a decision | Partial watch copies, competing renewal clocks and speculative backlog starts |
-| Direct requests, turns and delivery records | Scoped execution, original subject, pending decisions, usage, approvals and receipts | Permanent Matter assignments and worker-based card routing |
+| Existing authority                          | Responsibility after the change                                                                      | What disappears                                                               |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Capture and Memory                          | Source evidence, observations and deletion-aware retrieval                                           | Feeding the entire stream into a global conversation                          |
+| Owner instructions                          | One readable personal guide with scoped, correctable preferences                                     | A second independent copy in worker instructions                              |
+| Matter writer and index                     | One editable Markdown account, identity, revisions and dated events. Derive search and app views.    | Assignment notebooks, duplicate summaries and rival versions of the next move |
+| Existing event service                      | One complete wait for each waiting responsibility, durable cursors and a single claim for a decision | Partial watch copies, competing renewal clocks and speculative backlog starts |
+| Direct requests, turns and delivery records | Scoped execution, original subject, pending decisions, usage, approvals and receipts                 | Permanent Matter assignments and worker-based card routing                    |
 
 Keep the Matter ID independent of the title. Store changes to the Markdown body through the existing versioned writer. Render its current prose together with authoritative facts and the dated timeline. Edits to the narrative cannot change a recorded approval, receipt or clock. Referenced history and evidence stay accessible after renaming, splitting or reassignment. Indexes are rebuildable. A future plain-file export is optional. No separate folder migration is needed to give the model this reading experience.
 
@@ -159,12 +166,12 @@ Optimize for useful outcomes per unit of actual consumption, including the cost 
 
 The [runtime](../apps/server/src/agent-service/runtimes/session-runtime.ts) currently keeps a compatible connection for five minutes by default. [Ask Life presence](../apps/server/src/agent-service/main-session/main-session.ts) can retain an existing session. [Freshness policy](../apps/server/src/agent-service/main-session/main-session-fresh.ts) already considers age and context size. These are different from a provider reporting cached tokens.
 
-| Available evidence | Decision |
-| --- | --- |
-| A compatible connection is ready and the same responsibility is still current | Continue it for nearby turns. Supply changed evidence and authoritative corrections. |
-| The connection is gone but the conversation remains useful | Resume only within the same scope when reconstructing from the Matter would omit useful working context. Verify a usage baseline first. |
-| Scope, user, permission or policy is incompatible, context is oversized, or continuity is uncertain | Start clean from current records. Never borrow an unrelated warm session. |
-| Cache status is unknown | Plan for uncached input. Count actual cache reads afterward. A time gap alone proves neither a hit nor a miss. |
+| Available evidence                                                                                  | Decision                                                                                                                                |
+| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| A compatible connection is ready and the same responsibility is still current                       | Continue it for nearby turns. Supply changed evidence and authoritative corrections.                                                    |
+| The connection is gone but the conversation remains useful                                          | Resume only within the same scope when reconstructing from the Matter would omit useful working context. Verify a usage baseline first. |
+| Scope, user, permission or policy is incompatible, context is oversized, or continuity is uncertain | Start clean from current records. Never borrow an unrelated warm session.                                                               |
+| Cache status is unknown                                                                             | Plan for uncached input. Count actual cache reads afterward. A time gap alone proves neither a hit nor a miss.                          |
 
 For isolated Matter work, default to a fresh session after a long wait. For a rapid Ask Life follow-up, prefer continuity. Keep the present warm interval until comparable measurements justify changing it. No paid keepalives, speculative compaction, permanent worker processes or central cache manager. A lost session must change speed at most, never the obligation.
 
@@ -187,15 +194,15 @@ One replacement with one cutover. The order below is for dependencies and proof.
 
 Use isolated cases with known expected outcomes on the replacement. No old-system benchmark. Start with deterministic fixtures. Model behavior and actual delivery require their own evidence and authorization.
 
-| Case | What must be true |
-| --- | --- |
-| Exact notification, first by default and then explicitly requested | Respect each preference. Each new match gets the requested delivery once, with no model turn. Stop on revocation. Unsupported sources are disclosed. |
-| A real request inside routine mail, plus similar noise | Preserve the useful opportunity without promoting the entire batch. A partial answer leaves the other question visible. |
-| An earlier Matter becomes relevant after a cross-channel lookup | Recover it even when a query changes language. Read evidence, avoid a duplicate and keep independent outcomes separate. |
-| A tentative idea becomes a commitment | No invented obligation. Once the owner commits, a fresh session can identify the next step, evidence and reasoned fallback. |
-| A question, revision, takeover and explicit hand-back | Preserve the draft on the question. Only the requested edit changes it. Stale work cannot overwrite a correction or resume through a hold. |
-| A burst, a reply concurrent with a fallback, then a quiet week | One decision for the same obligation. No renewal turns. Explicit per-message alerts remain distinct. An unanswered commitment is checked when due. |
-| Restart with old queues, unavailable sources, a failed write, an interrupted transfer or unknown spend | No unsolicited historical starts, lost replies, duplicate actions or silent budget resets. Pending work remains recoverable. |
+| Case                                                                                                   | What must be true                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Exact notification, first by default and then explicitly requested                                     | Respect each preference. Each new match gets the requested delivery once, with no model turn. Stop on revocation. Unsupported sources are disclosed. |
+| A real request inside routine mail, plus similar noise                                                 | Preserve the useful opportunity without promoting the entire batch. A partial answer leaves the other question visible.                              |
+| An earlier Matter becomes relevant after a cross-channel lookup                                        | Recover it even when a query changes language. Read evidence, avoid a duplicate and keep independent outcomes separate.                              |
+| A tentative idea becomes a commitment                                                                  | No invented obligation. Once the owner commits, a fresh session can identify the next step, evidence and reasoned fallback.                          |
+| A question, revision, takeover and explicit hand-back                                                  | Preserve the draft on the question. Only the requested edit changes it. Stale work cannot overwrite a correction or resume through a hold.           |
+| A burst, a reply concurrent with a fallback, then a quiet week                                         | One decision for the same obligation. No renewal turns. Explicit per-message alerts remain distinct. An unanswered commitment is checked when due.   |
+| Restart with old queues, unavailable sources, a failed write, an interrupted transfer or unknown spend | No unsolicited historical starts, lost replies, duplicate actions or silent budget resets. Pending work remains recoverable.                         |
 
 Measure first useful answer and completed outcome separately from first streamed words. Count misses, duplicate decisions, unnecessary interruptions, tool reads, uncached input, cached input, output, elapsed time and actual cost including later retries. Require the same correct outcome after a warm follow-up, cold resume or fresh start. A smaller first prompt is insufficient if rereads erase the gain. Reject any design that loses a promised follow-up, leaks subjects, invents approval or repeats a send.
 
@@ -207,4 +214,20 @@ After approval verify the installed build, permissions, runtime, spending bounds
 
 Stop initiative on a stale wake, wrong provider, lost obligation, unauthorized action, duplicate decision or inability to enforce an agreed limit. Return to requests-only, block new unsolicited claims and steering, retain original state and reconcile in-flight effects. Do not roll back real-world actions or replay a backlog. Review a week of actual opportunities, including skipped work, before widening exposure. Do not widen on an uneventful week alone.
 
-**Resume here.** The revised draft is ready for a focused check of the changed decisions. Implementation requires a separate decision. If authorized, begin with the clean Matter, promise, action and turn contracts and read them through the repair conversation. Leave live data, prompt versions and activation unchanged until separately approved.
+## Implementation delivery (15 Dec 2026)
+
+- **Branch & thread:** `t3/matter-agent-replacement`, builder thread `f9e6dc5e-c244-4917-9f64-644ec6cc3830` (from parent `0f5335f2-2b66-4fe7-ac58-3afe96df71cf`, base `b094516bd`).
+- **Owner rulings applied:**
+  - Full local Mac autonomy + send guard kept across all turns (`AGENTS.md`, `SECURITY.md`); no restricted profiles.
+  - Known-person / owner-authored trust boundary (`isMatterAuthorizedForUnattendedWork` in `memory/matters/matter-subject.ts`) enforced at unattended dispatch (`agent-service/wakes/wake-due.ts`).
+  - Nuclear legacy deletion authorized across retired Matter, gate, catch, situation, auto-assignment, chat-reply, and pre-release `desk -> agent-service` migration code/tests.
+  - Prompt retirements (5) and version bumps (4: `memory-matter-observer.v13`, `main-session.v7`, `agent-service-brief.v3`, `first-turn.v5`) approved and live-rechecked on isolated synthetic Avery fixtures (20/20 stages green, zero `/Users/` paths).
+- **Retired components:** Stage 1 `matter-filter.ts`, `matter-catch.ts`, `matter-situations.ts`, synthetic 14/30/90d `matterRecheckOf`, `agent-service-gate` LLM judge (`agent-service-gate.v1.md`), `chat-replies.ts` / `route-chat-replies.ts` (`chat-reply.v1.md`), `tellMatter` / `withdrawStaleDrafts` (`matter-words.v3.md`), `assign-next-matters.ts` / `automatic-matter-assignment.ts`, iOS `matter+files` drop, and 40+ legacy pre-release `desk -> agent-service` v0..v7 migration & restore scripts/fixtures.
+- **Net code deletion (vs `b094516bd`):**
+  - Production code: **-8,064 net LOC** (`+2,121 / -10,185`, 40 production files deleted).
+  - Test & fixture code: **-7,561 net LOC** (`+1,318 / -8,879`, 26 test files deleted).
+  - Docs, generated files, baselines, plans: **-608 net LOC** (`+1,235 / -1,843`).
+- **Verification:** Full `bun run check` passed 100% (all 27 steps including 5,861 TS/server/gate tests, `swift test`, `swift test mac`, `swift test life`, `xcodebuild`, `periphery`, `attention eval`, `scrub`, `biome`, `fallow`, `dupes`, `naming retirement`). Offline v7→v8 converter (`convert-store-v8.ts`) rehearsed across `staged`/`backed_up`/`swapped` crash checkpoints on synthetic copies; app refuses to auto-touch unconverted v7 stores (`NOT_MIGRATED`).
+- **Still separately gated (NOT executed):**
+  1. Live v7→v8 conversion on the owner's real store (`convertStoreV8`).
+  2. Activating unattended initiative / changing `requestedWorkSince` cutoff (requests-only boundary preserved).

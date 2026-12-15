@@ -2,7 +2,7 @@ import { Command } from "commander";
 import { isMeasuredCopy } from "../../core/clock";
 import { OwnerInstruction } from "../../memory/ledger/instructions";
 import { applyRuleToOpenMatters } from "../../memory/ledger/rule-matches";
-import { matterOpsOf } from "../../memory/matters/matter-catch";
+import { matterOpsOf } from "../../memory/matters/matter-controls";
 import { answerRequestForOwner } from "../../memory/owner-requests/answer-owner-request";
 import { ownerRequestsText } from "../../memory/owner-requests/owner-request-text";
 import { OwnerAnswerInput } from "../../memory/owner-requests/owner-request-version";
@@ -134,7 +134,6 @@ const PROCESSING_COMMANDS: Partial<
   },
   "historical-units": { cliOptions: RANGE_OPTS },
   index: { cliSilent: true, noLock: true },
-  "matter-situations": {},
   pages: { spendsOnCli: true, cliOptions: ["--only <id>", "--rebuild"] },
   passages: { cliOptions: RANGE_OPTS },
   "project-situations": { spendsOnCli: true },

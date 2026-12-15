@@ -1,10 +1,10 @@
-import { upgradeApp } from "../host/backups/migration-install";
+// Ensure Zod schemas initialize before `@modelcontextprotocol/server` (imported by `../host/cli`) in compiled Bun bundles.
+import "../core/settings";
 import { main } from "../host/cli";
 import { buildAgentServiceCommand } from "../host/commands/agent-service-command";
 import { runVelopackHook } from "../host/windows/velopack";
 import { registerCodexCheck } from "../models/runtime-auth";
 import { postAgentServiceReportLine, runAgentService } from "./agent-service";
-import { convertInstallation } from "./convert-installation";
 import { verifyCodexAgentUpgrade } from "./runtimes/codex/codex-upgrade";
 
 // Velopack's installer and updater start the app with a `--veloapp-` hook: it runs that hook only and ends at once,
@@ -17,15 +17,11 @@ if (runVelopackHook(process.argv.slice(2))) {
 // imports the agent service).
 
 registerCodexCheck(verifyCodexAgentUpgrade);
-await upgradeApp(convertInstallation);
 
-await main(
-  [
-    (slot) =>
-      buildAgentServiceCommand(slot, {
-        run: runAgentService,
-        reportLine: postAgentServiceReportLine,
-      }),
-  ],
-  convertInstallation
-);
+await main([
+  (slot) =>
+    buildAgentServiceCommand(slot, {
+      reportLine: postAgentServiceReportLine,
+      run: runAgentService,
+    }),
+]);

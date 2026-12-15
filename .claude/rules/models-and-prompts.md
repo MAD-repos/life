@@ -32,12 +32,11 @@ Moved from the root `AGENTS.md`. `apps/server/src/models/prompt-parts.test.ts` c
   (`docs/operations.md`, "Model engines"). One model runs on the Mac instead of a provider: photo descriptions, Qwen3.5-9B
   under llama.cpp (`models/describer.ts`, through `askOnce` and `models/providers/local-photo.ts`), his decision. The image never leaves the Mac; the description
   then reaches his provider inside the photo lines like the rest of the line. Real-time arrivals (mail, chat, voice)
-  go through the two-stage matter pipeline (`memory/matters/matter-filter.ts` -> `memory/matters/matter-observer.ts`) on his
+  go through the single-stage Attention observer (`memory/matters/matter-observer.ts`) on his
   chosen provider.
   Messaging's three calls run on it too: quick suggestions (`messaging-quick-suggestions`), a chat's style
   (`memory-chat-style`) and a draft's translation (`messaging-translate`); each sees words only, no tools.
 
-- Agent reply drafts replace quick suggestions when enabled. The worker reads `chat-reply.v1` in its normal
-  runtime and chooses relevant context. Translation and style keep their existing model calls.
+- Translation and style keep their existing model calls.
 
 - Codex runs from Life’s verified optional installation and memory uses its own `CODEX_HOME` (`docs/operations.md`).

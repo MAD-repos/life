@@ -7,16 +7,12 @@ import {
   isEligibleForMatterReview,
   isOpenMatter,
 } from "@life/server/src/memory/matters/matter-events";
-import type { FilterAsk } from "@life/server/src/memory/matters/matter-filter";
-import {
-  filterMatterBatch,
-  relevantMattersOf,
-} from "@life/server/src/memory/matters/matter-filter";
 import type { ObserverAsk } from "@life/server/src/memory/matters/matter-observer";
 import { observeMatter } from "@life/server/src/memory/matters/matter-observer";
 import type { ObserverReaders } from "@life/server/src/memory/matters/matter-observer-readers";
 import type { ReadRequest } from "@life/server/src/memory/matters/matter-reread";
 import { unavailable } from "@life/server/src/memory/matters/matter-reread";
+import { relevantMattersOf } from "@life/server/src/memory/matters/matter-subject";
 import type { FreshRead } from "@life/server/src/memory/matters/matter-support";
 import { isModelProviderReachable } from "@life/server/src/models/llm";
 import type { MatterNow } from "@life/server/src/records/matter-event";
@@ -201,7 +197,6 @@ export async function runMatterFixture(
   fixture: MatterEvalFixture,
   opts: {
     engine?: Engine;
-    filterAsk?: FilterAsk;
     observeAsk?: ObserverAsk;
   } = {}
 ) {
@@ -211,16 +206,7 @@ export async function runMatterFixture(
   let rejected = 0;
   for (const batch of fixture.batches) {
     const all = [...byId.values()];
-    const eligible = all.filter(isEligibleForMatterReview);
     // biome-ignore lint/performance/noAwaitInLoops: sequential batch replay
-    const gate = await filterMatterBatch(batch, eligible, {
-      ask: opts.filterAsk,
-      engine: opts.engine,
-      now,
-    });
-    if (!gate.review) {
-      continue;
-    }
     const res = await observeMatter(
       {
         items: batch,

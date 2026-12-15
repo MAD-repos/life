@@ -292,6 +292,3 @@ create index if not exists assignment_by_closed_matter on assignment (closed_at,
 export const TURN_MATTER_INDEX =
   "create index if not exists turn_by_matter on turn (matter_id);";
 export const SCHEMA: string = SCHEMA_BEFORE_TURN_INDEX + TURN_MATTER_INDEX;
-
-/** Only a budget anchor for pre-upgrade costs. Never evidence of a turn's matter. */
-export const SPENDING_MATTER_AT_UPGRADE_PREFIX = "spending-matter-at-upgrade:";

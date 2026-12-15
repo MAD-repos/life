@@ -79,6 +79,9 @@ const readBoundary = (
   return boundary;
 };
 
+/** Event name for facts-only matter wakes (`host/matters/matter-waits.ts`). */
+const MATTER_WOKE_EVENT = "matter.woke";
+
 /** One deliberate resume or re-point, atomically recorded with the accepted change. */
 export const ASSIGNMENT_RESUMED = "assignment.resumed";
 
@@ -226,7 +229,12 @@ export const requestedWakeOf = (
       if (at !== undefined) {
         return Date.parse(at) >= cutoff;
       }
-      return wait !== undefined && Date.parse(e.receivedAt) >= Date.parse(wait);
+      return (
+        (wait !== undefined && Date.parse(e.receivedAt) >= Date.parse(wait)) ||
+        (isFirst &&
+          e.name === MATTER_WOKE_EVENT &&
+          Date.parse(e.receivedAt) >= cutoff)
+      );
     }),
   };
 };

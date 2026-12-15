@@ -48,12 +48,11 @@ export const isArriving = (source: Unit["source"]) =>
 const isAlwaysThrough = ({ b }: Seen) => Boolean(b.unit.marked?.length);
 
 /**
- * The lines a read may show, per message (true for anyone, never per thread): not one a read showed, not his agents'
- * report, not an automated message (`isAutomatedOf`), not a reaction (his or anyone's: never an arrival, never his
- * answer), and not another person's line he answered (written before his last line). His own lines stay: never an ask, they are context and where his promises are.
+ * The lines a read may show, per message: excludes already-read messages, agent reports, automated noise, and
+ * reactions, while keeping unread messages from others even when he sent a quick partial reply in the same window so
+ * coherent exchanges and explicit watches never miss prior lines.
  */
 function freshOf(b: Built, read: ArrivalReads) {
-  const hisLast = b.messages.findLast((m) => m.fromMe && !m.reaction)?.at ?? "";
   return b.messages.filter(
     (m) =>
       !(
@@ -61,8 +60,7 @@ function freshOf(b: Built, read: ArrivalReads) {
         read.read.has(eventKey({ id: m.id, source: b.unit.source })) ||
         isAgentReport(m.sender) ||
         isAutomatedOf(m, b.unit)
-      ) &&
-      (m.fromMe || m.at > hisLast)
+      )
   );
 }
 
@@ -83,8 +81,8 @@ const RULES: [string, (s: Seen) => boolean][] = [
       return (
         kindOf(b.unit.source) === "chat" &&
         !isDirect(b.unit.source, b.unit.key, others.size) &&
-        !b.messages.some((m) => m.fromMe) &&
-        !fresh.some((m) => holdsName(m.text, read.ownerNames))
+        b.messages.every((m) => !m.fromMe) &&
+        fresh.every((m) => !holdsName(m.text, read.ownerNames))
       );
     },
   ],

@@ -1,4 +1,3 @@
-import { z } from "zod";
 import { cliEnv } from "../../../core/cli-env";
 import { AGENT_SERVICE_ID, RULES_HEADING } from "../../../core/life-names";
 import { errorOf, fromModel } from "../../../core/log-line";
@@ -15,7 +14,7 @@ import { AGENT_CONTEXT_TOKENS, READS_SERVER, SessionLive } from "../contract";
 import { guardEnv, loginEnvLess } from "../host-sessions";
 import { invalidCallsOf } from "../invalid-calls";
 import { isProviderFailure, providerPause } from "../provider-pause";
-import type { Open, SessionRow } from "../session-runtime";
+import type { Open } from "../session-runtime";
 import {
   EXIT_WITHIN_MS,
   KEEP_WARM_MS,
@@ -29,14 +28,10 @@ import type { CodexServer } from "./codex-server";
 import { codexServerOf } from "./codex-server";
 import {
   codexHooksBody,
+  codexSessionRow,
   codexWindowsSandboxArgsOf,
   mainCodexHome,
-  readCodexExchanges,
   readCodexHooksTrust,
-  readCodexSessionBlock,
-  readCodexSessionFolder,
-  readCodexSessionState,
-  readCodexSpentSince,
   resolveCodexRuntimeProgram,
 } from "./codex-sessions";
 import type { ActiveTurn, TokenBreakdown } from "./codex-turn-watch";
@@ -44,6 +39,7 @@ import {
   codexTurnUsageOf,
   isSpent,
   itemUpdateOf,
+  spawnedHelpersOf,
   stoppedEndOf,
   totalOf,
   turnUsageOf,
@@ -242,12 +238,7 @@ export function approvalReplyOf(
   }
 }
 
-/** A Codex item that spawned or reached helpers (`collabAgentToolCall`): their thread ids. */
-const SpawnedHelpers = z.object({
-  receiverThreadIds: z.array(z.string()),
-  type: z.literal("collabAgentToolCall"),
-});
-
+/** A Codex item that spawned or reached helpers (`collabAgentToolCall`): their thread ids and tool kind. */
 function handleTokenUsage(params: Record<string, unknown>, turn: ActiveTurn) {
   const tu = params.tokenUsage as
     | { last?: TokenBreakdown; total?: TokenBreakdown }
@@ -431,9 +422,13 @@ const openOf =
     const server = await serverOf(isOwn && a.isMainSession === true);
     const turns = turnSlot<ActiveTurn>(a, isAsk, pause);
     const gone = Promise.withResolvers<void>();
-    let lastThreadTotal: TokenBreakdown | undefined;
+    // A fresh thread starts at zero tokens; a resumed thread's baseline is unknown until `thread/resume` or a
+    // pre-turn `thread/tokenUsage/updated` reports it.
+    let lastThreadTotal: TokenBreakdown | undefined = resume ? undefined : {};
     /** Its helpers' (subagent threads') totals at the last turn's end, by thread id. */
     const helperTotals = new Map<string, TokenBreakdown>();
+    /** Subagent thread ids subscribed on this ear (including pre-existing ones whose baseline may be unknown). */
+    const subscribedHelpers = new Set<string>();
     let ref = resume ?? "";
     let inForce = "";
     const spending = inTurnSpendingStop(a.agentToolConnection);
@@ -504,27 +499,41 @@ const openOf =
         }
         subscribeHelpers(params, turn);
         handleNotification(method, params, turn);
-      } else if (turn.helpers.has(helper) && total) {
+      } else if (subscribedHelpers.has(helper) && total) {
         turn.helpers.set(helper, total);
       }
       onNotified(method, params, turn);
+    };
+    const recordHelperBaseline = (
+      id: string,
+      isFresh: boolean,
+      turn?: ActiveTurn
+    ): void => {
+      subscribedHelpers.add(id);
+      const known = helperTotals.get(id);
+      if (known) {
+        if (turn && !turn.helpersBefore?.has(id)) {
+          turn.helpersBefore?.set(id, known);
+        }
+      } else if (isFresh) {
+        helperTotals.set(id, {});
+        turn?.helpersBefore?.set(id, {});
+      }
+      server.subscribe(id, ear);
     };
     /** A helper this thread spawned (a Codex subagent, `collabAgentToolCall`) is heard by the same ear, so its tokens count. */
     const subscribeHelpers = (
       params: Record<string, unknown>,
       turn?: ActiveTurn
     ): void => {
-      const spawned = SpawnedHelpers.safeParse(params.item);
-      const ids =
-        params.threadId === ref && spawned.success
-          ? spawned.data.receiverThreadIds.filter((helper) => helper !== ref)
-          : [];
-      for (const id of ids) {
-        // A late total from a previous helper must not be charged to a new turn.
-        const before = helperTotals.get(id) ?? {};
-        helperTotals.set(id, before);
-        turn?.helpers.set(id, turn.helpers.get(id) ?? before);
-        server.subscribe(id, ear);
+      const spawned = spawnedHelpersOf(params.item);
+      if (params.threadId !== ref || !spawned) {
+        return;
+      }
+      for (const id of spawned.receiverThreadIds) {
+        if (id !== ref) {
+          recordHelperBaseline(id, spawned.isFresh, turn);
+        }
       }
     };
     /** Set by `close`: a thread `thread/start` gives after it is let go at once. */
@@ -534,7 +543,7 @@ const openOf =
       isClosed = true;
       // A compaction stopped (his ask, its deadline) hears no more of its thread: it ends here.
       compacting?.reject(new Error("cancelled"));
-      const ids = [...helperTotals.keys()];
+      const ids = [...new Set([...helperTotals.keys(), ...subscribedHelpers])];
       if (ref) {
         ids.push(ref);
       }
@@ -544,23 +553,32 @@ const openOf =
       gone.resolve();
       return Promise.resolve();
     };
+    const resumeExistingThread = async (threadId: string): Promise<void> => {
+      server.subscribe(threadId, ear);
+      try {
+        const resumed = await server.request("thread/resume", {
+          ...threadParams,
+          threadId,
+        });
+        const threadObj =
+          resumed.thread instanceof Object
+            ? (resumed.thread as Record<string, unknown>)
+            : {};
+        lastThreadTotal =
+          totalOf(resumed) ?? totalOf(threadObj) ?? lastThreadTotal;
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          error.message.includes("already has an active writer")
+        ) {
+          throw new SessionLive(error.message, { cause: error });
+        }
+        throw error;
+      }
+    };
     const setup = (async () => {
       if (resume) {
-        server.subscribe(resume, ear);
-        try {
-          await server.request("thread/resume", {
-            ...threadParams,
-            threadId: resume,
-          });
-        } catch (error) {
-          if (
-            error instanceof Error &&
-            error.message.includes("already has an active writer")
-          ) {
-            throw new SessionLive(error.message, { cause: error });
-          }
-          throw error;
-        }
+        await resumeExistingThread(resume);
         return;
       }
       const res = await server.request("thread/start", threadParams);
@@ -734,23 +752,6 @@ const openOf =
       stop,
     };
   };
-
-/** Codex's host row (`SessionRow`). */
-const codexSessionRow = (
-  isOwn: boolean,
-  program?: string,
-  probeWithin?: number,
-  resolveBinary?: () => Promise<CodexResolveResult>
-): SessionRow => ({
-  block: () =>
-    readCodexSessionBlock(isOwn, program, probeWithin, resolveBinary),
-  canCompact: true,
-  link: (ref) => `codex://threads/${ref}`,
-  readExchanges: (ref, page) => readCodexExchanges(ref, isOwn, page),
-  readSessionFolder: (ref) => readCodexSessionFolder(ref, isOwn),
-  readSessionState: (ref) => readCodexSessionState(ref, isOwn),
-  readSpentSince: (ref, since) => readCodexSpentSince(ref, since, isOwn),
-});
 
 /** Codex as a native runtime: each agent's thread on one shared `codex app-server` (`codex-server.ts`). */
 export const codexAppRuntime = (

@@ -26,6 +26,12 @@ import { isOwnLife } from "../../core/platform";
 import { requestedWorkSince } from "../../core/settings";
 import { monthBudgetOf } from "../../host/outputs/spending";
 import { readIsDirect } from "../../memory/matters/matter-direct";
+import {
+  readMatterById,
+  readMergedInto,
+} from "../../memory/matters/matter-index-reads";
+import { isMatterAuthorizedForUnattendedWork } from "../../memory/matters/matter-subject";
+import { readPeople } from "../../memory/people/read-people";
 import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { recordSpendTurn } from "../agent-turns/settle-agent-turn";
@@ -43,7 +49,6 @@ import {
   takeBackIfLeft,
 } from "../moves/continue-on-mac";
 import { movedLinesOf } from "../moves/moved-lines";
-import { isReplyEvent, replyBriefOf } from "../owner-requests/chat-replies";
 import { spendingGateOf } from "../owner-requests/spending-stop";
 import { PrePromptCancelled } from "../runtimes/contract";
 import {
@@ -53,7 +58,6 @@ import {
 } from "../runtimes/runtime-fallback";
 import type { AgentService } from "../store/agent-service-writes";
 import { unreadLinesOf } from "./agent-service-polls";
-import { discardObsoleteReplies } from "./route-chat-replies";
 import type { WakeCause } from "./wake-rule";
 import {
   assignmentWakeOf,
@@ -84,7 +88,6 @@ const wakeMessageOf = (
     `Woken by the agent service: ${cause}.`,
     ...on,
     ...unread,
-    ...replyBriefOf(events),
     ...eventsDataOf(events),
   ].join("\n");
 
@@ -163,17 +166,40 @@ async function wake(agentService: AgentService, a: AgentRow, s: AssignmentRow) {
   }
   // Read again right before claiming: since the tick listed it, the agent may have finished, set a later wait or been
   // woken (a runtime's start can take 30 s); its session takes one turn at a time.
-  const first = dueOf(db, a.id, s.id);
-  if (!first) {
-    return false;
-  }
-  const hasReply = first.selectedEvents.some(isReplyEvent);
-  if (hasReply) {
-    await discardObsoleteReplies(db, first.selectedEvents);
-  }
-  const found = hasReply ? dueOf(db, a.id, s.id) : first;
+  const found = dueOf(db, a.id, s.id);
   if (!found || found.at > clock().getTime()) {
     return false;
+  }
+  // Trust boundary (SECURITY.md:82, `isOneOfHis`): an inferred Matter from a stranger cannot independently trigger
+  // unattended tool use unless opened by the owner, woken by an explicit owner ask/answer, or matched by an
+  // explicitly authorized wait filter.
+  const isExplicitWaitMatch =
+    found.cause === "event" &&
+    found.selectedEvents.some(
+      (e) =>
+        e.name === "message.received" ||
+        e.name === "call.ended" ||
+        e.name.startsWith("channel.")
+    );
+  if (
+    found.s.matter_id &&
+    found.s.opened_by !== "owner" &&
+    found.rank !== 0 &&
+    !isExplicitWaitMatch
+  ) {
+    const matter = readMatterById(readMergedInto()(found.s.matter_id));
+    if (
+      matter &&
+      !isMatterAuthorizedForUnattendedWork(matter, await readPeople())
+    ) {
+      log("agent-service.trust_boundary", {
+        assignment: found.s.id,
+        cause: found.cause,
+        matter: matter.id,
+        why: "stranger_inferred_matter",
+      });
+      return false;
+    }
   }
   // Read here, not at the tick (a cap or month's amount changed while a runtime was asked counts); his answer landing
   // meanwhile wins the claim (`canClaim`, pinned by stop-loses-to-answer).
@@ -301,6 +327,7 @@ async function dispatchWake(
     cause,
     matterWork,
     session: isFresh ? null : session,
+    turnId: turn,
   });
   if (isFresh) {
     const packet = [

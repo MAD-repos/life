@@ -119,7 +119,7 @@
     {
       "title": "Can I steer an answer in progress?",
       "trigger": "New Ask Life message arrives while main session opens or runs, or new queued/sibling wakes arrive during a worker turn",
-      "outcome": "steerIntoTurn calls runtime.steer on running main turns and binds the steered thread_entry to that turn so its words qualify for said gates; if steering is unsupported, the ask streams queued and waits; steerRunningTurns steers queued own events and sibling wake facts into running worker turns and refuses finish or card submission once per step when new owner words arrive.",
+      "outcome": "steerIntoTurn calls runtime.steer on running main turns and binds the steered thread_entry to that turn so its words qualify for said gates; if steering is unsupported, the ask streams queued and waits; steerRunningTurns steers queued own events and sibling wake facts into running worker turns and refuses completion or card submission once per step when new owner words arrive.",
       "limits": "Steered main-session asks resolve with empty reply text because the answer lands in the original turn; identical steered words on two different screens cause hisWordsEntryOf to refuse the act; sibling wake steering is skipped in requestedWork mode.",
       "sources": [
         "apps/server/src/agent-service/main-session/main-session.ts:266",

@@ -10,6 +10,7 @@ import {
 } from "../../todo-list/todo-items-from-ledger";
 import { deletionsNow, readCorrections } from "../corrections/corrections";
 import { reopenedAtOf } from "../corrections/status-folds";
+import type { InstructionMatterOps } from "../ledger/apply-instruction";
 import { readLedger } from "../ledger/read-ledger";
 import { isDerivedRefOf } from "../refs/refs";
 import { MATTER_LOG } from "../store/memory-paths";
@@ -20,6 +21,7 @@ import {
   readMatterWithEvents,
   readOpenMatters,
 } from "./matter-index-reads";
+import { matterSubjectOf } from "./matter-subject";
 import type { MatterEventDraft } from "./matter-writer";
 import { appendMatterEvents } from "./matter-writer";
 import type { IsMoveEndBack, MoveEnded } from "./move-ended";
@@ -422,3 +424,15 @@ export function restoreMatter(
   );
   return done.matter ?? now;
 }
+
+/** What an instruction change does to the open matters of `file`: applies dismissals without running historical catch-up scans. */
+export const matterOpsOf = (
+  _readers?: unknown,
+  file = MATTER_LOG
+): InstructionMatterOps => ({
+  dismiss: (id, by) =>
+    recordMatterControl(id, { by, kind: "dismiss" }, { file })?.now,
+  readOpen: () => readOpenMatters(deletionsNow(), file).filter(isOpenMatter),
+  startCatchUp: () => Promise.resolve(),
+  subjectOf: matterSubjectOf,
+});

@@ -61,8 +61,8 @@ public enum NotificationRoute: Sendable, Equatable {
                 kept: userInfo[DraftReadyNotification.keptKey] as? String,
                 life: userInfo[OwnerRequestNotification.lifeKey] as? String,
                 client: userInfo[OwnerRequestNotification.pairingKey] as? String)
-        } else if kind?.hasPrefix("thread.") == true {
-            // A spoken ask heard, answered or not done (one id, so the answer replaces "heard"): Life's thread.
+        } else if kind == "exactAlert.matched" || kind?.hasPrefix("thread.") == true {
+            // A spoken ask heard, answered or not done, or a local exact alert match: Life's thread.
             self = .thread
         } else if let pushId = userInfo["pushId"] as? String {
             self = .requestForOwner(

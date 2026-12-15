@@ -34,7 +34,7 @@ export interface ActiveTurn extends ActiveTurnBase {
   /** Its helpers' (subagent threads') latest totals, by thread id: their tokens count toward its spending stop. */
   helpers: Map<string, TokenBreakdown>;
   /** Those helpers' totals at its start (a helper may outlive a turn): each token is counted once. */
-  helpersBefore?: ReadonlyMap<string, TokenBreakdown>;
+  helpersBefore?: Map<string, TokenBreakdown>;
   /** Its invalid-call stop (`invalid-calls.ts`), on its own thread's MCP calls. */
   invalidCalls: ReturnType<typeof invalidCallsOf>;
   /** The spending stop's line was steered into it. */
@@ -94,22 +94,39 @@ export function itemUpdateOf(
   }
 }
 
-/** Per-turn `Usage` from Codex's cumulative thread totals (`inputTokens` includes cached; `outputTokens` includes reasoning). */
+/**
+ * Per-turn `Usage` from Codex's cumulative thread totals (`inputTokens` includes cached; `outputTokens` includes
+ * reasoning). Returns `undefined` when the prior baseline is unknown (for example on a resumed thread with no prior
+ * total) or when any monotonic counter resets below the prior total — never fabricates a delta.
+ */
 export function codexTurnUsageOf(
   total: TokenBreakdown,
   prev: TokenBreakdown | undefined,
   first: number | null = null,
   last: number | null = null
-): Usage {
-  const delta = (now?: number, before?: number) =>
-    Math.max(0, (now ?? 0) - (before ?? 0));
-  const input = delta(total.inputTokens, prev?.inputTokens);
-  const cached = delta(total.cachedInputTokens, prev?.cachedInputTokens);
+): Usage | undefined {
+  if (prev === undefined) {
+    return undefined;
+  }
+  const delta = (now?: number, before?: number): number | undefined => {
+    const d = (now ?? 0) - (before ?? 0);
+    return d < 0 ? undefined : d;
+  };
+  const input = delta(total.inputTokens, prev.inputTokens);
+  const cached = delta(total.cachedInputTokens, prev.cachedInputTokens);
   const cacheWrite = delta(
     total.cacheWriteInputTokens,
-    prev?.cacheWriteInputTokens
+    prev.cacheWriteInputTokens
   );
-  const output = delta(total.outputTokens, prev?.outputTokens);
+  const output = delta(total.outputTokens, prev.outputTokens);
+  if (
+    input === undefined ||
+    cached === undefined ||
+    cacheWrite === undefined ||
+    output === undefined
+  ) {
+    return undefined;
+  }
   return {
     contextFirst: first,
     contextLast: last,
@@ -131,19 +148,54 @@ export const totalOf = (
 export const isSpent = (u: Usage): boolean =>
   u.tokensIn + u.tokensCached + u.tokensOut > 0;
 
-/** What turn `turn` spent so far, from its thread's and its helpers' totals, one `Usage` each. */
-const usagesOf = (turn: ActiveTurn): Usage[] => [
-  ...(turn.total
-    ? [codexTurnUsageOf(turn.total, turn.prevTotal, turn.first, turn.last)]
-    : []),
-  ...[...turn.helpers].map(([id, total]) =>
-    codexTurnUsageOf(total, turn.helpersBefore?.get(id))
-  ),
-];
+/** Known per-thread usages in `turn` (for live spending-stop checks). */
+const usagesOf = (turn: ActiveTurn): Usage[] => {
+  const out: Usage[] = [];
+  if (turn.total) {
+    const own = codexTurnUsageOf(
+      turn.total,
+      turn.prevTotal,
+      turn.first,
+      turn.last
+    );
+    if (own) {
+      out.push(own);
+    }
+  }
+  for (const [id, total] of turn.helpers) {
+    const helper = codexTurnUsageOf(total, turn.helpersBefore?.get(id));
+    if (helper) {
+      out.push(helper);
+    }
+  }
+  return out;
+};
 
-/** What turn `turn` spent so far, its helpers' tokens included; none before Codex reported any. */
+/**
+ * What turn `turn` spent so far, its helpers' tokens included; `undefined` before Codex reports a known delta, or when
+ * the thread's (or any active helper's) baseline is unknown or reset.
+ */
 export const turnUsageOf = (turn: ActiveTurn): Usage | undefined => {
-  const usages = usagesOf(turn);
+  const usages: Usage[] = [];
+  if (turn.total) {
+    const own = codexTurnUsageOf(
+      turn.total,
+      turn.prevTotal,
+      turn.first,
+      turn.last
+    );
+    if (!own) {
+      return undefined;
+    }
+    usages.push(own);
+  }
+  for (const [id, total] of turn.helpers) {
+    const helper = codexTurnUsageOf(total, turn.helpersBefore?.get(id));
+    if (!helper) {
+      return undefined;
+    }
+    usages.push(helper);
+  }
   const sum = (k: "tokensCached" | "tokensIn" | "tokensOut"): number =>
     usages.reduce((n: number, u: Usage): number => n + u[k], 0);
   return usages.length === 0
@@ -319,4 +371,25 @@ export function watchTurnOf(
       steer(turn, text);
     }
   };
+}
+
+/** Parses a `collabAgentToolCall` item that spawns/addresses Codex helper threads. */
+export function spawnedHelpersOf(
+  item: unknown
+): { isFresh: boolean; receiverThreadIds: string[] } | undefined {
+  if (typeof item !== "object" || item === null) {
+    return undefined;
+  }
+  const rec = item as Record<string, unknown>;
+  if (
+    rec.type !== "collabAgentToolCall" ||
+    !Array.isArray(rec.receiverThreadIds) ||
+    !rec.receiverThreadIds.every((id): id is string => typeof id === "string")
+  ) {
+    return undefined;
+  }
+  const tool = typeof rec.tool === "string" ? rec.tool : undefined;
+  const isFresh =
+    tool === undefined || tool === "spawnAgent" || tool === "spawn_agent";
+  return { isFresh, receiverThreadIds: rec.receiverThreadIds };
 }

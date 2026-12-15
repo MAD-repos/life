@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, test as it, spyOn } from "bun:test";
 import {
   agentOf,
   assignmentOf,
@@ -11,7 +11,7 @@ import { agentQuestionsNow } from "../../memory/owner-requests/submitted-request
 import { closeAssignment } from "../agent-turns/recover-agent-turns";
 import { openAssignment } from "../assignments/assignment-writes";
 import {
-  askedAssignmentsOf,
+  pendingOwnerRequestsOf,
   submitAgentRequest,
 } from "../owner-requests/owner-request-asks";
 import { readOwnerRequestHome } from "../owner-requests/owner-request-home";
@@ -39,7 +39,7 @@ import { deltaTextOf, MOVE_DELTA_CHARS } from "./moved-lines";
 // Moving a matter between runtimes (decision 78): the commit, the new agent's first turn told the move delta,
 // done or rolled back; never half-moved. Made-up agents and matters.
 
-test("a whole agent switches runtime, its model and session cleared; one that never starts gets them back", async () => {
+it("a whole agent switches runtime, its model and session cleared; one that never starts gets them back", async () => {
   const { agentService, old, other } = await holding();
   seeding(agentService.db).run(
     "update agent set model = 'test-model' where id = ?",
@@ -68,7 +68,7 @@ test("a whole agent switches runtime, its model and session cleared; one that ne
 
 // Verdict (decision 78, PR A): a failed look at the old session, or a stop that left the new one running, let two
 // sessions share one agent's agent tool server.
-test("a switch waits until the session it leaves is seen stopped, at its commit and at its rollback", async () => {
+it("a switch waits until the session it leaves is seen stopped, at its commit and at its rollback", async () => {
   const { agentService, fake, old, other } = await holding();
   expect(move(agentService, { agent: old, runtime: "other" })).toEqual({
     id: old,
@@ -95,7 +95,7 @@ test("a switch waits until the session it leaves is seen stopped, at its commit 
 
 // Verdict (decision 78, PR A): the old holder ended once its last other assignment closed while the move was starting,
 // so a rollback gave the matter back to an ended agent; and a stopped old holder was never ended after a move done.
-test("the old holder is kept until the move is done: a rollback finds it active, and a stopped one ends once done", async () => {
+it("the old holder is kept until the move is done: a rollback finds it active, and a stopped one ends once done", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
     const { assignment, agentService, old, other } = await holding();
     const second = openAssignment(agentService, old, {
@@ -134,7 +134,7 @@ test("the old holder is kept until the move is done: a rollback finds it active,
 
 // Verdict (decision 78, PR A): the agent a matter was moved away from still filed cards on it under its own assignment,
 // as the agent that takes the matter.
-test("the old holder's cards on a matter moved away are refused, though its agent takes that matter", async () => {
+it("the old holder's cards on a matter moved away are refused, though its agent takes that matter", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
     const { assignment, agentService, old } = await holding();
     const own = openAssignment(agentService, old, { openedBy: "owner" });
@@ -168,7 +168,7 @@ test("the old holder's cards on a matter moved away are refused, though its agen
 
 // Verdict (decision 78, PR A): a card whose step Life saw done before the move still counted as asked, and an assignment
 // the agent service opened, once he moved it, could not ask a plan.
-test("after a move, a card seen done before it does not count as asked, and an assignment opened by the agent service starts with a plan", async () => {
+it("after a move, a card seen done before it does not count as asked, and an assignment opened by the agent service starts with a plan", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
     const { assignment, agentService, old } = await holding();
     seeding(agentService.db).run(
@@ -195,9 +195,7 @@ test("after a move, a card seen done before it does not count as asked, and an a
     if (!moved) {
       throw new Error("no assignment");
     }
-    expect(askedAssignmentsOf(agentService.db, [moved]).has(moved.id)).toBe(
-      false
-    );
+    expect(pendingOwnerRequestsOf(agentService.db, moved)).toHaveLength(0);
     // The new holder's card may present its plan, its steps in `plan`.
     const plan = await submitAgentRequest(agentService, moved, {
       ask: "Approve the plan",
@@ -216,15 +214,13 @@ test("after a move, a card seen done before it does not count as asked, and an a
     expect(
       agentQuestionsNow().find((d) => d.id === plan.id)?.plan
     ).toBeDefined();
-    expect(askedAssignmentsOf(agentService.db, [moved]).has(moved.id)).toBe(
-      true
-    );
+    expect(pendingOwnerRequestsOf(agentService.db, moved)).toHaveLength(1);
   });
 });
 
 // Confirming round (decision 78, PR A): the move found the open matter, but its new agent was named after a smaller,
 // closed matter sharing the step.
-test("a matter's new agent is named after its matter, never a closed one sharing its step", async () => {
+it("a matter's new agent is named after its matter, never a closed one sharing its step", async () => {
   const views = [
     { ...matterView(MATTER.id, [STEP, "obs_00000000a079"]) },
     { ...matterView("matter_00000000000b", [STEP]), lifecycle: "closed" },
@@ -240,7 +236,7 @@ test("a matter's new agent is named after its matter, never a closed one sharing
 });
 
 // Confirming round (decision 78, PR A): a matter that closed before the commit kept its old holder active, holding nothing.
-test("a matter that closes before the commit fails the move, and its old holder, left with nothing, ends", async () => {
+it("a matter that closes before the commit fails the move, and its old holder, left with nothing, ends", async () => {
   const { assignment, agentService, old } = await holding();
   move(agentService, { runtime: "other", steps: [STEP] });
   await closeAssignment(agentService, assignment, "test: done");
@@ -249,7 +245,7 @@ test("a matter that closes before the commit fails the move, and its old holder,
   expect(agentOf(agentService.db, old)?.status).toBe("ended");
 });
 
-test("a move's delta lists the files changed and commands run with their newest outcome, then the newest exchanges, within the receiving runtime's share of its window", () => {
+it("a move's delta lists the files changed and commands run with their newest outcome, then the newest exchanges, within the receiving runtime's share of its window", () => {
   const at = "2026-11-18T09:00:00.000Z";
   const did = (
     text: string,

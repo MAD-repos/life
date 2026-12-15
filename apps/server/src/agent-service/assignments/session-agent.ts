@@ -13,7 +13,10 @@ import { requestedWorkSince } from "../../core/settings";
 import { MAIN_QUESTION } from "../../events/events";
 import { readInForce } from "../../memory/ledger/instructions";
 import type { Agent as SessionAgent } from "../runtimes/contract";
-import { agentToolConnectionOf } from "../runtimes/session-tool-credentials";
+import {
+  activeTurnCredentialOf,
+  agentToolConnectionOf,
+} from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { rulesOf } from "./agent-packet";
 import { codingFolderOf } from "./coding-worktree";
@@ -118,6 +121,8 @@ export function sessionAgentFor(
   a: AgentRow,
   start: Parameters<typeof sessionSpeedOf>[2] & {
     matterWork?: { matterId?: string | null; repoPath?: string };
+    subjectKey?: string;
+    turnId?: number;
   } = { session: a.session }
 ): SessionAgent {
   const model = modelOf(a);
@@ -133,6 +138,12 @@ export function sessionAgentFor(
     a.role === "main"
       ? codingFolderOf(a)
       : codingFolderOf(a, undefined, start.matterWork);
+  const turnToken =
+    start.turnId === undefined
+      ? undefined
+      : activeTurnCredentialOf(start.turnId)?.key;
+  const subjectKey =
+    start.subjectKey ?? start.matterWork?.matterId ?? undefined;
   return {
     ...model,
     routeSpeed,
@@ -143,11 +154,12 @@ export function sessionAgentFor(
           routeSpeed: "fast" as const,
         }
       : {}),
-    agentToolConnection: agentToolConnectionOf(a.id),
+    agentToolConnection: agentToolConnectionOf(a.id, turnToken),
     folder,
     id: a.id,
     inForce: readInForce(),
     rules: rulesOf(profile, isOwnLife()),
+    ...(subjectKey ? { subjectKey } : {}),
     title: `${AGENT_TITLE}${a.name ?? (a.role ? ROLE_NAMES[a.role] : undefined) ?? (profile.brief.trim().split("\n")[0] ?? "").slice(0, 60)}`,
   };
 }

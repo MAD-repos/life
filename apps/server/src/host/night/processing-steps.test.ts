@@ -82,7 +82,7 @@ describe("night phase inventory", (): void => {
       nightWhen: undefined,
       run: (): Promise<never> => {
         visited.push(step.name);
-        if (step.name === "matter-situations") {
+        if (step.name === "project-situations") {
           throw new Error("made-up failure");
         }
         return Promise.resolve({ failed: 0 } as never);
@@ -98,7 +98,7 @@ describe("night phase inventory", (): void => {
         (s) => s.name
       )
     );
-    expect(result["matter-situations"]).toStrictEqual({
+    expect(result["project-situations"]).toStrictEqual({
       error: "made-up failure",
       state: "failed",
     });

@@ -6,7 +6,6 @@ import type {
 } from "../../records/matter-event";
 import { MatterEvent } from "../../records/matter-event";
 import { todoItemsOf } from "../../todo-list/todo-items-from-ledger";
-import { deletionsNow } from "../corrections/corrections";
 import type { Deletions, HoldsDeleted } from "../corrections/deletions";
 import { isCut, isGone, NO_DELETIONS } from "../corrections/deletions";
 import { readLedger } from "../ledger/read-ledger";
@@ -77,6 +76,7 @@ const VALID: { [K in Kind]: (m: MatterNow, e: EventOf<K>) => boolean } = {
   },
   merged_into: (m) => m.lifecycle !== "closed",
   opened: () => false,
+  owner_note: () => true,
   // A merged matter stays where it went: its holder carries it.
   reopened: (m) => m.lifecycle !== "open" && !m.mergedInto,
   revised: (m, e) => e.by === "owner" || isChangeOf(m, e),
@@ -247,6 +247,13 @@ const APPLY: {
     lifecycle: "closed",
     mergedInto: e.into,
   }),
+  owner_note: (m, e) => {
+    const kept = (m.ownerNotes ?? []).filter((n) => n.id !== e.replaces);
+    return {
+      ...m,
+      ownerNotes: [...kept, { at: e.at, id: e.id, text: e.text }],
+    };
+  },
   // Reopened, it is new to him again: a delivery mark older than this counts as none.
   reopened: (m, e) => ({
     ...without(m, "closed", "closingAskedAt", "closingRefs"),
@@ -255,8 +262,27 @@ const APPLY: {
   }),
   revised: (
     m,
-    { at: _a, by: _b, id: _i, kind: _k, matterId: _m, refs, said: _s, ...read }
-  ) => ({ ...m, ...read, sources: refs }),
+    {
+      at,
+      body,
+      by,
+      id: _i,
+      kind: _k,
+      matterId: _m,
+      opId: _o,
+      refs,
+      said: _s,
+      ...read
+    }
+  ) => {
+    const base = body === undefined ? m : without(m, "bodySuppressed");
+    return {
+      ...base,
+      ...read,
+      ...(body === undefined ? {} : { body, bodyAt: at, bodyBy: by }),
+      ...(refs.length > 0 ? { sources: refs } : {}),
+    };
+  },
   split: (m, e) => ({
     ...m,
     splitInto: [...new Set([...m.splitInto, ...e.into])],
@@ -303,14 +329,17 @@ const APPLY: {
 
 const openedOf = ({
   at,
-  by: _b,
+  body,
+  by,
   id: _i,
   kind: _k,
   matterId,
+  opId: _o,
   said: _s,
   ...e
 }: EventOf<"opened">): MatterNow => ({
   ...e,
+  ...(body === undefined ? {} : { body, bodyAt: at, bodyBy: by }),
   control: "life",
   id: matterId,
   lastEventAt: at,
@@ -385,6 +414,7 @@ export interface AcceptedMatterEvent {
   by: MatterEvent["by"];
   id: string;
   kind: MatterEvent["kind"];
+  opId?: string;
   step?: string;
   undoes?: string;
 }
@@ -403,6 +433,7 @@ const acceptedEventOf = (e: MatterEvent): AcceptedMatterEvent => ({
   by: e.by,
   id: e.id,
   kind: e.kind,
+  ...(e.opId && { opId: e.opId }),
   ...("step" in e && { step: e.step }),
   ...("undoes" in e && e.undoes && { undoes: e.undoes }),
 });
@@ -477,7 +508,7 @@ export function projectMatterEvents(
   instants: InstantOf,
   d: Deletions
 ) {
-  const { byId, refused } = foldMatterEvents(
+  const { byId, refused } = foldVisibleMatterEvents(
     emptyMatterFold(),
     events,
     instants,
@@ -547,17 +578,34 @@ export const isEventDeleted = (e: MatterEvent, d: Deletions) =>
   isGone(e.matterId, d) ||
   citedOfEvent(e).some((r) => isGone(r, d) || isCut(r, d));
 
-/** Project a file or previously verified events in log order.
- * For a restored snapshot, supply the backup's deletions and record instants. */
-export const projectMatterLog = (
-  d: Deletions = deletionsNow(),
-  instants: InstantOf = recordInstantsNow(),
-  source: string | readonly MatterEvent[] = MATTER_LOG
-) => {
-  const events = typeof source === "string" ? readMatterLog(source) : source;
-  const visible = events.filter((event) => !isEventDeleted(event, d));
-  return projectMatterEvents(visible, instants, d);
-};
+/**
+ * Folds `events` in log order while applying deletion visibility (`isEventDeleted`): when a deleted `revised` event
+ * carried working Markdown (`body`), suppresses any earlier `body` immediately (`bodySuppressed: true`) rather than
+ * silently restoring stale prose, until a later clean revision replaces it.
+ */
+export function foldVisibleMatterEvents(
+  fold: MatterFold,
+  events: readonly MatterEvent[],
+  instants: InstantOf,
+  d: Deletions
+) {
+  for (const e of events) {
+    if (isEventDeleted(e, d)) {
+      if (e.kind === "revised" && e.body !== undefined) {
+        const cur = fold.byId.get(e.matterId);
+        if (cur) {
+          fold.byId.set(e.matterId, {
+            ...without(cur, "body", "bodyAt", "bodyBy"),
+            bodySuppressed: true,
+          });
+        }
+      }
+      continue;
+    }
+    foldMatterEvents(fold, [e], instants, d);
+  }
+  return fold;
+}
 
 /** The log's events a deletion takes by id (`isReached` or holding deleted words). */
 export const matterEventsReachedOf = (

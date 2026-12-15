@@ -166,9 +166,9 @@
         },
         {
           "deadline": "2026-10-15T09:00:00.000Z",
-          "requestForOwner": "dec_000000000001",
           "kind": "answer",
-          "question": "Book the shop?"
+          "question": "Book the shop?",
+          "requestForOwner": "dec_000000000001"
         },
         {
           "kind": "wide_net"
@@ -182,12 +182,8 @@
   ],
   "situation": [
     {
-      "cites": ["obs_000000000005"],
-      "markdown": "Getting the watch repaired at the shop."
-    },
-    {
-      "cites": ["obs_000000000005"],
-      "markdown": "- 12 Oct: you called the shop\n- 13 Oct: they sent a quote"
+      "cites": ["msg:whatsapp|g1"],
+      "markdown": "Getting the watch repaired at the shop.\n\n- 12 Oct: you called the shop\n- 13 Oct: they sent a quote"
     }
   ],
   "spending": {
@@ -252,6 +248,8 @@
     "expects": "The shop's quote",
     "until": "2026-10-17T09:00:00.000Z"
   },
+  "document": "# Mend Gran's watch\n\nGoal: Gran has her watch back\n\nGetting the watch repaired at the shop.\n\n- 12 Oct: you called the shop\n- 13 Oct: they sent a quote\n\n## Waiting\nThe shop's quote — fallback 2026-10-17T09:00:00.000Z",
+  "body": "Getting the watch repaired at the shop.\n\n- 12 Oct: you called the shop\n- 13 Oct: they sent a quote",
   "sources": [
     {
       "at": "2026-10-02T10:00:00.000Z",

@@ -11,8 +11,6 @@ import { errorOf } from "../../core/log-line";
 import { MAIN_QUESTION, SENT_BACK } from "../../events/events";
 import { ownerMomentNow } from "../../host/owner-requests/owner-state";
 import type { StoredDraft } from "../../memory/asks/draft";
-import { draftWords, shownRecipientOf } from "../../memory/asks/draft";
-import { readCanonicalChatRef } from "../../memory/communication-styles/style-targets";
 import { OWNER } from "../../memory/identity/read-truth";
 import type { instructionsFor } from "../../memory/ledger/instructions";
 import { decidingOf, effectOf } from "../../memory/ledger/instructions";
@@ -20,16 +18,12 @@ import {
   readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
-import { wroteSince } from "../../memory/owner-requests/draft-send";
 import {
   deliveryOf,
-  isVisibleToOwner,
   recordDelivered,
 } from "../../memory/owner-requests/owner-request-delivery";
 import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
-import { sinceOf } from "../../memory/owner-requests/owner-request-send";
 import { readSubmittedRequestEventsSinceSeq } from "../../memory/owner-requests/owner-request-store";
-import { isReplyVisible } from "../../memory/owner-requests/proactive-reply";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { DELIVERED_NOTE_MAX } from "../../memory/owner-requests/submitted-request-events";
 import { CARD_FOLD } from "../../memory/owner-requests/submitted-request-state";
@@ -39,13 +33,10 @@ import {
   replyHourOf,
 } from "../../memory/people/exchange-counts";
 import { readPaymentEvidenceProblem } from "../../memory/reads/payment-evidence";
-import { chatRefOf } from "../../memory/refs/refs";
-import { begin, readsOf } from "../../memory/runs/run";
 import { dayNow, dayStart, zoneNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
 import type { AgentService } from "../store/agent-service-writes";
 import { queue, saveCursor } from "../store/agent-service-writes";
-import { canPresentReply, canStartAgentReply } from "./chat-replies";
 import type { TickCards } from "./owner-request-asks";
 import { tickCardsOf } from "./owner-request-asks";
 
@@ -53,14 +44,11 @@ const Level = z.enum(["low", "normal", "high"]);
 
 type Instruction = ReturnType<typeof instructionsFor>[number];
 
-// The gate on every agent's card (the v4 plan, verdict 1, bundle E): one model call with no tools, on the agents' own
-// model, reads the card as he would see it with what he is doing now (`ownerMomentNow`) and returns five readings;
-// code alone turns them into deliver, hold or send back, inside fixed limits (`gateVerdictOf`). Those limits, and a
-// failed call delivering with no push, are the safety: a model can't talk a card past them, nor its failure push one.
+// Deterministic delivery gate on every agent's card (retiring the routine second-model `agent-service-gate` judge):
+// applies payment-evidence validation, his instructions (`interrupt`, `quiet`, `batch`), his current moment
+// (`ownerMomentNow`), his reply hour, and any explicit urgency/sensitivity carried by the proposing turn.
+// Missing or sensitive judgments default to silent delivery (never fail-open push).
 
-export const GATE_PROMPT = "agent-service-gate.v1";
-/** A call that takes longer delivers the card with no push; each call's time is on its `agent-service.gate` line (`ms`). */
-const GATE_WITHIN_MS = 5000;
 /** The longest hold, and how near its deadline a card is never held. */
 const MAX_HOLD = 12 * HOUR;
 const DEADLINE_MARGIN = 3 * HOUR;
@@ -285,76 +273,6 @@ export function replyAtOf(
     .find((t) => t > now.getTime());
 }
 
-/** A card as the gate reads it: what his phone shows of it. */
-export interface RequestGateResult {
-  ask?: string;
-  context: string;
-  deadline: string;
-  draft?: { text?: string; to: string };
-  id: string;
-  options: { id: string; label: string }[];
-  question: string;
-  recommended?: string;
-  title: string;
-}
-
-/** The five readings of `card` now, with what he is doing (`state`), or null when the call failed or took over 5 seconds. */
-export async function readGate(
-  card: RequestGateResult,
-  instructions: readonly Instruction[],
-  waiting: number,
-  state: string
-): Promise<GateReadings | null> {
-  let step: Awaited<ReturnType<typeof begin>> | undefined;
-  try {
-    step = await begin("agent-service-gate", "instant", {
-      requestForOwner: card.id,
-    });
-    const run = step;
-    const input = {
-      card: {
-        ask: card.ask,
-        context: card.context.slice(0, 1200),
-        deadline: card.deadline,
-        draft: card.draft,
-        options: card.options.map((o) => o.label),
-        question: card.question,
-        recommended: card.options.find((o) => o.id === card.recommended)?.label,
-        title: card.title,
-      },
-      instructions: instructions.map((i) => ({
-        effect: i.effect ?? null,
-        text: i.text,
-      })),
-      now: clock().toISOString(),
-      state,
-      waiting,
-    };
-    const reply = await Promise.race([
-      run.ask({
-        dir: run.dir,
-        input,
-        prompt: GATE_PROMPT,
-        reads: readsOf([{ source: "memory", unit: card.id }]),
-      }),
-      Bun.sleep(GATE_WITHIN_MS).then(() => {
-        throw new Error("the gate took over 5 seconds");
-      }),
-    ]);
-    step.end({ ok: 1 });
-    return GateReadings.parse(reply);
-  } catch (e) {
-    log("run.error", {
-      ...errorOf(e),
-      card: card.id,
-      step: "agent-service.gate",
-    });
-    // Its run is closed too (a late call still logs its own `model.run` line when it ends).
-    step?.end({ ok: 0 });
-    return null;
-  }
-}
-
 // A held cursor can replay a pre-upgrade delivery. Its deduplication ID is permanent.
 const sentBackEventIdOf = (id: string): string => `${id}.decision.sent_back`;
 /** The turns whose cards follow what he just did (his answer, his question, his ask): never gated. */
@@ -402,26 +320,6 @@ export const sentBackKeyOf = (
       : ["subject", subject, assignment]
   );
 
-/** The card as his phone shows it. */
-const gateCardOf = (d: SubmittedRequestForOwner): RequestGateResult => ({
-  ask: d.ask,
-  context: d.context,
-  deadline: d.deadline,
-  ...(d.draft
-    ? {
-        draft: {
-          text: draftWords(d.draft).join("\n"),
-          to: shownRecipientOf(d.draft),
-        },
-      }
-    : {}),
-  id: d.id,
-  options: d.options,
-  question: d.question,
-  recommended: d.recommended,
-  title: d.title,
-});
-
 /** How far the gate queued sent-back cards: the card index's position (`owner_request_lines` seq) and its epoch. */
 const SENT_BACK_CURSOR = "gate:sent_back";
 /** The tick cards each store last queued sent-back cards through, all of them owned: an unchanged tick reads nothing. */
@@ -456,11 +354,7 @@ export const queueSentBacks = (
   );
   let isOwned = true;
   const events = cards.all.flatMap((d) => {
-    if (
-      !sentBack.has(d.id) ||
-      d.state !== "sent_back" ||
-      (d.proactiveReply && !canStartAgentReply())
-    ) {
+    if (!sentBack.has(d.id) || d.state !== "sent_back") {
       return [];
     }
     const assignment = cards.owners.get(d.id);
@@ -535,70 +429,39 @@ export async function checkPendingOwnerRequests(
   const cards = tickCardsOf(agentService.db, now);
   queueSentBacks(agentService, cards);
   const { all, owners } = cards;
-  const pending = all.filter((d) => {
-    if (d.state !== "open" && d.state !== "held") {
-      return false;
-    }
-    if (d.proactiveReply && !isReplyVisible(d)) {
-      returnForReassessment(d);
-      return false;
-    }
-    return d.state === "open" && deliveryOf(d, now).state === "pending";
-  });
+  const pending = all.filter(
+    (d) => d.state === "open" && deliveryOf(d, now).state === "pending"
+  );
   if (pending.length === 0) {
     return;
   }
-  const waiting = all.filter(
-    (d) => d.state === "open" && isVisibleToOwner(d, now)
-  ).length;
   const sentBackKeys = sentBackKeysOf(agentService.db, cards, pending, now);
   const followUps = followUpsOf(agentService.db, pending, owners);
   const moment = await ownerMomentNow(now);
-  // ponytail: one call per pending card at once; a burst of hundreds would want a pool.
-  await Promise.all(
-    pending.map((d) =>
+  for (const d of pending) {
+    try {
       gateCard(
-        agentService.db,
         d,
         owners.get(d.id) ?? null,
         followUps.has(d.id),
         sentBackKeys,
-        waiting,
         moment,
         now
-      ).catch(async (error: unknown) => {
-        // One card that fails never holds the others, nor itself: it goes through, with no push.
-        log("agent-service.gate", {
-          ...errorOf(error),
-          ok: false,
-          requestForOwner: d.id,
-        });
-        if (d.proactiveReply && (await didStopReply(agentService.db, d))) {
-          return;
-        }
-        recordDelivered(d.id, {
-          rules: ["gate failed"],
-          silent: true,
-          verdict: "deliver",
-        });
-      })
-    )
-  );
-}
-
-/**
- * A hold that ended, read again: code only, on the readings it had (`deliveryOf`), never a second call; their moment
- * readings were of the moment it was held in, so only `ownerMomentNow` says now (keeping `canActNow` when still in a
- * bad moment so a retry cannot promote a `canActNow: false` card into inbox visibility). None stored (a failed call): none.
- */
-function momentReadAgainOf(
-  stored: unknown,
-  isStillBad = false
-): GateReadings | null {
-  const r = GateReadings.safeParse(stored).data;
-  return r
-    ? { ...r, canActNow: isStillBad ? r.canActNow : true, goodMoment: true }
-    : null;
+      );
+    } catch (error: unknown) {
+      // One card that fails never holds the others, nor itself: it goes through, with no push.
+      log("agent-service.gate", {
+        ...errorOf(error),
+        ok: false,
+        requestForOwner: d.id,
+      });
+      recordDelivered(d.id, {
+        rules: ["gate failed"],
+        silent: true,
+        verdict: "deliver",
+      });
+    }
+  }
 }
 
 /** Sends back a payment card whose cited evidence became deleted or unreadable before gating; returns true if sent back. */
@@ -626,87 +489,51 @@ const didSendBackInvalidPaymentCard = (
   return true;
 };
 
-/** A turn may have taken several seconds. Never publish a stale proposal or gate its replacement by mistake. */
-const didStopReply = async (
-  db: AgentService["db"],
-  d: SubmittedRequestForOwner
-): Promise<boolean> => {
-  const allowed = await canPresentReply(db, d).catch((error: unknown) => {
-    log("run.error", { ...errorOf(error), step: "agent-service.chat-reply" });
-    return false;
-  });
-  const current = readSubmittedRequestsByIds([d.id]).find(
-    (card) => card.id === d.id
-  );
-  if (current?.state !== "open" || deliveryOf(current).state !== "pending") {
-    return true;
+const resolveGateReadings = (
+  storedReadings: GateReadings | undefined,
+  moment: Awaited<ReturnType<typeof ownerMomentNow>>,
+  isUrgent: boolean,
+  isSensitive: boolean
+): GateReadings | null => {
+  if (storedReadings) {
+    return {
+      ...storedReadings,
+      canActNow: storedReadings.canActNow || moment.badUntil === undefined,
+      goodMoment: moment.badUntil === undefined,
+      sensitive: storedReadings.sensitive || isSensitive,
+    };
   }
-  if (allowed && isReplyVisible(current)) {
-    return false;
+  if (isUrgent && !isSensitive) {
+    return {
+      canActNow: true,
+      evidence: "strong",
+      goodMoment: moment.badUntil === undefined,
+      importance: "high",
+      sendBack: null,
+      sensitive: false,
+      urgency: "high",
+    };
   }
-  returnForReassessment(current);
-  return true;
+  return null;
 };
 
-/** A new message may arrive between gating and polling. Retire an obsolete proposal before consuming that arrival. */
-export const reassessChat = (
-  db: AgentService["db"],
-  source: string,
-  chat: string,
-  trigger: string
-): void => {
-  const destination = readCanonicalChatRef(chatRefOf(source, chat));
-  for (const card of tickCardsOf(db).all) {
-    if (
-      card.proactiveReply &&
-      card.proactiveReply.trigger !== trigger &&
-      (card.state === "open" || card.state === "held") &&
-      card.draft?.channel === source &&
-      card.draft.chat &&
-      readCanonicalChatRef(chatRefOf(source, card.draft.chat)) ===
-        destination &&
-      !isReplyVisible(card)
-    ) {
-      returnForReassessment(card);
-    }
-  }
-};
-
-/** His own reply belongs to the watcher's withdrawal, never another agent wake. */
-const returnForReassessment = (d: SubmittedRequestForOwner): void => {
-  if (
-    d.draft &&
-    wroteSince([{ draft: d.draft, since: sinceOf(d) }])[0]?.some(
-      (m) => m.fromMe
-    )
-  ) {
-    return;
-  }
-  recordDelivered(d.id, {
-    verdict: "send_back",
-    rules: ["reply evidence"],
-    note: "The reply evidence changed or could not be verified. Reassess the conversation before asking.",
-  });
-};
-
-/** The gate on one pending card `d`: its verdict, one `delivered` line, and a send-back's wake. */
-async function gateCard(
-  db: AgentService["db"],
+/**
+ * Deterministic gate on one pending card `d` (no routine second-model judge): validates payment evidence, delivers
+ * follow-ups directly, applies instructions (`interrupt`, `quiet`, `batch`), bad moment, and reply-hour holds, and
+ * defaults to silent delivery whenever urgency is absent or content is sensitive.
+ */
+function gateCard(
   d: SubmittedRequestForOwner,
   assignment: string | null,
   isFollowUp: boolean,
   sentBackKeys: ReadonlySet<string>,
-  waiting: number,
   moment: Awaited<ReturnType<typeof ownerMomentNow>>,
   now: Date
 ) {
-  if (
-    (d.proactiveReply && (await didStopReply(db, d))) ||
-    didSendBackInvalidPaymentCard(d)
-  ) {
+  if (didSendBackInvalidPaymentCard(d)) {
     return;
   }
-  if (isFollowUp && !d.proactiveReply) {
+  if (isFollowUp) {
     recordDelivered(d.id, { rules: ["follow-up"], verdict: "deliver" });
     return;
   }
@@ -715,14 +542,16 @@ async function gateCard(
     matter: d.matter,
     project: d.project,
   });
-  // A hold that ended is checked against the moment now only: its own rule (a batch moment, a reply hour, his `quiet`)
-  // would hold it again for good.
   const isReadAgain = d.delivered?.verdict === "hold";
-  const asked = performance.now();
-  const readings = isReadAgain
-    ? momentReadAgainOf(d.delivered?.readings, moment.badUntil !== undefined)
-    : await readGate(gateCardOf(d), instructions, waiting, moment.line);
-  const ms = isReadAgain ? undefined : Math.round(performance.now() - asked);
+  const isSensitive = instructions.some((i) => i.effect === "sensitive");
+  const isUrgent = Date.parse(d.deadline) - now.getTime() <= MAX_HOLD;
+  const storedReadings = GateReadings.safeParse(d.delivered?.readings).data;
+  const readings = resolveGateReadings(
+    storedReadings,
+    moment,
+    isUrgent,
+    isSensitive
+  );
   const wasSentBack = sentBackKeys.has(sentBackKeyOf(d, assignment));
   const replyAt = isReadAgain ? undefined : replyAtOf(d.draft, now);
   const v = gateVerdictOf({
@@ -739,9 +568,6 @@ async function gateCard(
     wasSentBack,
     ...(isReadAgain ? {} : effectsOf(instructions, now)),
   });
-  if (d.proactiveReply && (await didStopReply(db, d))) {
-    return;
-  }
   const { verdict: _, ...line } = v;
   recordDelivered(
     d.id,
@@ -749,7 +575,6 @@ async function gateCard(
     clock()
   );
   log("agent-service.gate", {
-    ...(ms === undefined ? {} : { ms }),
     requestForOwner: d.id,
     rules: v.rules,
     verdict: v.verdict,

@@ -106,11 +106,6 @@
   },
   {
     "locked": "always",
-    "stored": "matter-situations/*",
-    "writers": ["memory/matters/matter-situations.ts:matterSituations"]
-  },
-  {
-    "locked": "always",
     "stored": "observations/*",
     "writers": ["memory/observations/record-reading.ts:recordReading"]
   },

@@ -260,6 +260,7 @@ try {
     pathToFileURL(join(skill, "assets/page-safety.mjs"))
   );
   const ui = await asset("view.js");
+  const walkUi = await asset("view-walk.js");
   // The graph omits some documentation and configuration. Only link real text files in this checkout.
   const localText = [...references].filter((path) =>
     localTextExtension.test(path)
@@ -289,7 +290,7 @@ try {
   if (code === ui) {
     throw new Error("Missing product view data slot");
   }
-  await writeFile(join(skill, "assets/ui/01-life.js"), code);
+  await writeFile(join(skill, "assets/ui/01-life.js"), `${walkUi}\n${code}`);
   await run("scan", "--out", join(output, ".cache/scan.json"));
   await writeFile(
     join(output, "architecture.json"),

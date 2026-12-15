@@ -100,7 +100,7 @@ test("later-baseline-unchanged: primary first, null deadline, identical source v
   expect(mark?.deadline).toBeNull();
   expect(mark?.versions).toBe(expectedVersions);
   expect(hasChangedSinceShown({ ...result.now, delivered: mark })).toBe(false);
-  expect(nextLookOfMatter(result.now).startsWith("2026-12-")).toBe(true);
+  expect(nextLookOfMatter(result.now)).toBeUndefined();
 });
 
 test("reopen-rejects-completed-and-pending-refs: Life's close refs and pending refs are rejected, owner close refs are not", () => {

@@ -104,10 +104,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   closed when replaced or past `until`).
 - A matter is never an agent: it is an assignment of the worker that takes it (`selectWorkerOf`: his pick, a coding
   worker for a repo, the matter's last active worker in that pool, else the first).
-- An agent gets a matter on his Start, or from automatic assignment, only one of his (`isOneOfHis`, `nextMatterAssignmentsOf`,
-  `agent-service/wakes/automatic-matter-assignment.ts`), while fewer than `MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS` automatic assignments still work and within
-  the month's amount; no pace setting (#2038). His own new matter gets no Start card; another's waits for
-  his Start. A matter waiting on its expected fact (its `wait`, before its next look) is not assigned automatically.
+- An agent wakes on a Matter on his Start, arrival, or watch match; unattended dispatch checks the `SECURITY.md` known-person / owner-authored trust boundary (`isMatterAuthorizedForUnattendedWork`, `memory/matters/matter-subject.ts`) and configured spending limits. Periodic automatic assignment is retired.
 - Who moves next (plan step 6): a matter he holds (`heldSince`: his "I'm handling it", `matter-holder`
   on `correct_memory`, or his own send) is never assigned automatically, offered or interrupted about, and its agent wakes only on
   his own words or answer, handed them alone; the rest waits. Under his `out` mode on a matter, an assignment Life started automatically waits the same way (`readIsHeld`, #2302); one he started keeps working. Only his hand-back returns it: never idle time or

@@ -78,12 +78,6 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Briefs",
     when: "Every session of a registered agent, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`).",
   },
-  "agent-service-gate": {
-    input:
-      "Input: the `card` (`title`, `question`, `draft`, `options`, `recommended`, `deadline`, `context`), the owner's `instructions`, `now`, its `state` and `waiting`.",
-    subgroup: "Cards",
-    when: "Before the owner sees a pending request from an agent (`checkPendingOwnerRequests`, `agent-service/owner-requests/gate.ts`).",
-  },
   "answer-first": {
     frame: "brief",
     subgroup: "Briefs",
@@ -165,7 +159,7 @@ export const CATALOG: Record<string, Entry> = {
   "first-turn": {
     frame: "brief",
     input:
-      "Parts on: who gave it (`agent_service` or `owner`) and his mode on the matter (`out`, `prepare`, `tell`).",
+      "Parts on: who gave it (`owner`) and his mode on the matter (`out`, `prepare`, `tell`).",
     subgroup: "Briefs",
     when: "An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`).",
   },
@@ -203,11 +197,6 @@ export const CATALOG: Record<string, Entry> = {
     input: "After it, his new message.",
     subgroup: "Briefs",
     when: "His words that come while the main session's turn runs, steered into it (`steeredOf`, `agent-service/main-session/main-session-prompt.ts`).",
-  },
-  "matter-words": {
-    frame: "brief",
-    subgroup: "Briefs",
-    when: "His words in a matter's conversation while no agent works on the matter, after the line saying so (`tellMatter`; `agent-service/main-session/main-session-prompt.ts`).",
   },
   "memory-appointments": {
     input:
@@ -281,23 +270,11 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Matters",
     when: "Night step `icons`; by day by the watcher for open matters and asks with none (`pickIconsOnArrival`).",
   },
-  "memory-matter-filter": {
-    input:
-      "Input: the new `items` (`at`, `channel`, `people`, `text`), `now`, the open matters' index (`openMatters`), the owner's `rules`.",
-    subgroup: "Arrivals",
-    when: "First stage on every arrival (mail, chat, voice) by the watcher; at night for held arrivals (`screenHeldArrivals`); on a `catch` rule (`startCatchUp`).",
-  },
   "memory-matter-observer": {
     input:
       "Input: the `items`, the `matters` they touch, the open index (`openIndex`), `projects`, earlier read results (`reads`), the owner's `rules`, rounds left (`roundsRemaining`).",
     subgroup: "Arrivals",
-    when: "After the filter passes a chunk, in rounds; and in the night's matter sweep (`sweepMatters`).",
-  },
-  "memory-matter-situation": {
-    input:
-      "Input: the `matter`'s `steps` and `open` cards, each with its own words, `later` observations. Context: the owner and their areas.",
-    subgroup: "Matters",
-    when: "Night step `matter situations`.",
+    when: "On each arrival chunk, in rounds; and in the night's matter sweep (`sweepMatters`).",
   },
   "memory-mentions": {
     input:
@@ -400,11 +377,6 @@ export const CATALOG: Record<string, Entry> = {
     input: "After it, the agent's brief for the coding step.",
     subgroup: "Briefs",
     when: "Each T3 thread Life opens for a coding step (`agent-service/t3/t3-thread.ts`).",
-  },
-  "chat-reply": {
-    frame: "brief",
-    subgroup: "Briefs",
-    when: "An existing worker considers an unanswered chat on its own assignment, on a fresh turn, a resumed turn or a steer.",
   },
   "worker-brief": {
     frame: "brief",

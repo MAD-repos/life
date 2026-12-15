@@ -14,9 +14,12 @@ import { sourceRefOf } from "../corrections/deletions";
 import { matterPolicyHash, matterRulesNow } from "../ledger/instructions";
 import { begin, readsOf } from "../runs/run";
 import type { MatterBatchItem, openIndexOfMatters } from "./matter-candidates";
-import { candidatesForLook, inReachOf } from "./matter-candidates";
-import { isClosingMatter, isEligibleForMatterReview } from "./matter-events";
-import { matterSubjectOf, sourceOfChannel } from "./matter-filter";
+import {
+  candidatesForLook,
+  inReachOf,
+  searchMatterIndex,
+} from "./matter-candidates";
+import { isClosingMatter } from "./matter-events";
 import type {
   BuildContext,
   ObserveRejection,
@@ -31,17 +34,17 @@ import type { ObserverReaders, ShownStep } from "./matter-observer-readers";
 import { defaultObserverReaders, runRead } from "./matter-observer-readers";
 import type { ObserverReadResult } from "./matter-reread";
 import { ReadRequest } from "./matter-reread";
+import { matterSubjectOf, sourceOfChannel } from "./matter-subject";
 import type { FreshRead } from "./matter-support";
 import type { MatterEventDraft } from "./matter-writer";
 import { projectMatterDrafts } from "./matter-writer";
 
 // The v12 observer has no native tools: at most 3 rounds / 12 reads, writing MatterNow events.
 
-export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v12";
+export const MATTER_OBSERVER_PROMPT = "memory-matter-observer.v13";
 export const MAX_OBSERVER_ROUNDS = 3;
 export const MAX_READS = 12;
 export const MAX_LOOKED_UP_MATTERS = 8;
-const WHITESPACE = /\s+/;
 
 const ObserverTurn = z.strictObject({
   actions: z.array(z.unknown()).optional(),
@@ -144,26 +147,12 @@ async function lookUpMatters(
   readers: Pick<ObserverReaders, "openSteps">,
   roundNotes?: ReadonlyMap<string, { benefit?: string; delayCost?: string }>
 ): Promise<ObserverReadResult> {
-  const words = (req.query ?? "")
-    .toLowerCase()
-    .split(WHITESPACE)
-    .filter(Boolean);
-  const hits = lookup
-    .filter((m) => {
-      if (req.person && !m.people.includes(req.person)) {
-        return false;
-      }
-      const hay =
-        `${titleOfMatter(m)} ${m.goal} ${matterKeyOf(m)} ${m.people.join(" ")}`.toLowerCase();
-      return words.every((w) => hay.includes(w));
-    })
-    .toSorted(
-      (a, b) =>
-        Number(isEligibleForMatterReview(b)) -
-          Number(isEligibleForMatterReview(a)) ||
-        b.lastEventAt.localeCompare(a.lastEventAt)
-    )
-    .slice(0, MAX_LOOKED_UP_MATTERS);
+  const { person } = req;
+  const pool =
+    person === undefined
+      ? lookup
+      : lookup.filter((m) => m.people.includes(person));
+  const hits = searchMatterIndex(req.query ?? "", pool, MAX_LOOKED_UP_MATTERS);
   for (const m of hits) {
     byId.set(m.id, m);
   }

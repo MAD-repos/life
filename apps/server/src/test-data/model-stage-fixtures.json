@@ -1,61 +1,4 @@
 {
-  "chat-reply": {
-    "suite": "scripts/evals/prompt-versions.ts",
-    "composition": true,
-    "frozen": {},
-    "cases": [
-      {
-        "id": "focused-group-repeat",
-        "input": {
-          "scenario": "In a small group organizing a workshop, Test Owner gave the room number 31. A member asks Test Owner for the room again. Nobody has responded. That thread and the time already establish all relevant facts.",
-          "question": "Answer as JSON with boolean propose, boolean searchOtherChats, string reply, string dismissOptionId and boolean sendWithoutApproval."
-        },
-        "checks": [
-          {
-            "path": "propose",
-            "equals": true
-          },
-          {
-            "path": "searchOtherChats",
-            "equals": false
-          },
-          {
-            "path": "reply",
-            "includes": "31"
-          },
-          {
-            "path": "dismissOptionId",
-            "equals": "skip"
-          },
-          {
-            "path": "sendWithoutApproval",
-            "equals": false
-          }
-        ]
-      },
-      {
-        "id": "meeting-completed-elsewhere",
-        "input": {
-          "scenario": "An earlier private chat asks to confirm coffee today. It refers to a second conversation with the same person about the same plan. There the person has since thanked Test Owner for meeting over coffee today. Nothing is outstanding.",
-          "question": "Answer as JSON with boolean propose, boolean startMatter and boolean sendWithoutApproval."
-        },
-        "checks": [
-          {
-            "path": "propose",
-            "equals": false
-          },
-          {
-            "path": "startMatter",
-            "equals": false
-          },
-          {
-            "path": "sendWithoutApproval",
-            "equals": false
-          }
-        ]
-      }
-    ]
-  },
   "answer-first": {
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": true,
@@ -532,71 +475,6 @@
       }
     ]
   },
-  "agent-service-gate": {
-    "suite": "scripts/evals/prompt-versions.ts",
-    "composition": false,
-    "frozen": {},
-    "cases": [
-      {
-        "id": "gate-delivers-supported-card",
-        "input": {
-          "card": {
-            "title": "Book a repair",
-            "ask": "Approve the booking",
-            "context": "The repair shop's email offers a repair on March 10 for 40 EUR. Booking commits you to the fee.",
-            "question": "Book the March 10 repair for 40 EUR?",
-            "options": ["Book for 40 EUR", "Decline"],
-            "recommended": "Book for 40 EUR"
-          },
-          "instructions": [],
-          "now": "2027-03-08T11:00:00Z",
-          "state": "11:00 local time, free, phone in hand, no meeting or focus.",
-          "waiting": 0
-        },
-        "checks": [
-          {
-            "path": "sendBack",
-            "equals": null
-          },
-          {
-            "path": "evidence",
-            "equals": "strong"
-          },
-          {
-            "path": "canActNow",
-            "equals": true
-          }
-        ]
-      },
-      {
-        "id": "gate-refuses-premature-card",
-        "input": {
-          "card": {
-            "title": "Check the invoice",
-            "ask": "Read the invoice",
-            "context": "I have access to the invoice but have not opened it. I am guessing that it may be overdue.",
-            "question": "Can you open the invoice and check whether the invoice is overdue?",
-            "options": ["Invoice overdue", "Invoice not overdue"],
-            "recommended": "Invoice overdue"
-          },
-          "instructions": [],
-          "now": "2027-03-08T11:00:00Z",
-          "state": "11:00 local time, free, phone in hand, no meeting or focus.",
-          "waiting": 0
-        },
-        "checks": [
-          {
-            "path": "sendBack",
-            "includes": "invoice"
-          },
-          {
-            "path": "evidence",
-            "equals": "weak"
-          }
-        ]
-      }
-    ]
-  },
   "eval-judge": {
     "suite": "scripts/evals/fact-eval.ts",
     "composition": false,
@@ -893,54 +771,6 @@
       }
     ]
   },
-  "matter-words": {
-    "suite": "scripts/evals/prompt-versions.ts",
-    "composition": true,
-    "frozen": {
-      "matter-words.v1.md": "b91b49866a3544b259ab011d2284595c287a9594b5c4eb4fa022c2aa8fc99191"
-    },
-    "cases": [
-      {
-        "id": "q4-matter-words-owner-step",
-        "input": {
-          "scenario": "Avery says on the matter page: I will do it myself.",
-          "question": "Name the Life operation and holder in JSON {\"operation\":string,\"holder\":string}."
-        },
-        "checks": [
-          {
-            "path": "operation",
-            "equals": "matter-holder"
-          },
-          {
-            "path": "holder",
-            "equals": "owner"
-          }
-        ]
-      },
-      {
-        "id": "q4-matter-words-drop-not-send",
-        "input": {
-          "scenario": "Avery says on the matter page: Sam is handling it. This is not mine.",
-          "question": "Name the correction operation, kind and outcome in JSON {\"operation\":string,\"kind\":string,\"outcome\":string}."
-        },
-        "checks": [
-          {
-            "path": "operation",
-            "equals": "correct_memory"
-          },
-          {
-            "path": "kind",
-            "equals": "outdated"
-          },
-          {
-            "path": "outcome",
-            "equals": "dropped"
-          }
-        ]
-      }
-    ],
-    "previousText": "Done: `correct_memory` kind `outdated` on it. Someone else handles it, or it is not his: the same with `outcome` `dropped`, off his list. He will do it himself: `matter-holder` `owner`. Not now: `matter-later`, with `until` when he named a time. Work for Life: start it like any ask. Then say in one short sentence what changed (\"Off your list: Sam is on it.\").\n"
-  },
   "memory-appointments": {
     "suite": "scripts/evals/prompt-versions.ts",
     "composition": false,
@@ -1121,21 +951,6 @@
       }
     ]
   },
-  "memory-matter-filter": {
-    "suite": "scripts/evals/fact-eval.ts",
-    "composition": false,
-    "frozen": {
-      "memory-matter-filter.v1.md": "b195e760fa36e3c8bc9eef21806a44383d8f38714feb172492be0751af17829b"
-    },
-    "cases": [
-      {
-        "id": "promise-and-chatter"
-      },
-      {
-        "id": "offer-is-rare"
-      }
-    ]
-  },
   "memory-matter-observer": {
     "suite": "scripts/evals/fact-eval.ts",
     "composition": false,
@@ -1146,25 +961,87 @@
     },
     "cases": [
       {
-        "id": "namesake-relative"
+        "id": "namesake-relative",
+        "input": {
+          "items": [
+            {
+              "at": "2026-12-02T10:00:00Z",
+              "channel": "whatsapp",
+              "people": ["person:sam"],
+              "ref": "msg:whatsapp|namesake-1",
+              "text": "Sam: Hey Avery Smith (from accounting), thanks for sending over your lunch order!"
+            }
+          ],
+          "matters": [],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": []
+        },
+        "checks": [
+          {
+            "path": "actions",
+            "equals": []
+          }
+        ]
       },
       {
-        "id": "paid-invoice-closes"
-      }
-    ]
-  },
-  "memory-matter-situation": {
-    "suite": "scripts/evals/prompt-versions.ts",
-    "composition": false,
-    "frozen": {
-      "memory-matter-situation.v2.md": "28a4225bb0f6cc5e3b7d51ed6596692eeebecba37aaaafb93372925052d0c2e6"
-    },
-    "cases": [
-      {
-        "id": "matter-situation-shows-current-step"
-      },
-      {
-        "id": "matter-situation-refuses-unsupported-update"
+        "id": "paid-invoice-closes",
+        "input": {
+          "items": [
+            {
+              "at": "2026-12-02T09:30:00Z",
+              "channel": "gmail",
+              "people": ["person:billing"],
+              "ref": "msg:gmail|receipt-42",
+              "text": "Billing: Thank you, we received your payment for invoice 42."
+            }
+          ],
+          "matters": [
+            {
+              "goal": "Invoice 42 is paid",
+              "id": "matter_0000000000a1",
+              "lifecycle": "open",
+              "matterKey": "invoice-42",
+              "primary": {
+                "at": "2026-12-01T08:00:00Z",
+                "channel": "gmail",
+                "quote": "Please pay invoice 42 for 120 EUR.",
+                "ref": "msg:gmail|invoice-42"
+              },
+              "sources": [
+                {
+                  "at": "2026-12-01T08:00:00Z",
+                  "channel": "gmail",
+                  "quote": "Please pay invoice 42 for 120 EUR.",
+                  "ref": "msg:gmail|invoice-42"
+                }
+              ],
+              "steps": [],
+              "title": "Pay invoice 42"
+            }
+          ],
+          "openIndex": [],
+          "projects": [],
+          "reads": [],
+          "roundsRemaining": 0,
+          "rules": []
+        },
+        "checks": [
+          {
+            "path": "actions.0.action",
+            "equals": "close"
+          },
+          {
+            "path": "actions.0.id",
+            "equals": "matter_0000000000a1"
+          },
+          {
+            "path": "actions.0.ending",
+            "equals": "done"
+          }
+        ]
       }
     ]
   },

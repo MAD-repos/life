@@ -12,6 +12,10 @@ import { readySources, SOURCES } from "../../memory/units/sources";
 import { isModelProviderReachable } from "../../models/llm";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
+import {
+  deliverExactAlertPush,
+  pollExactAlerts,
+} from "../matters/exact-alerts";
 import { lookForMatterWaits } from "../matters/matter-waits";
 import { afterLinked } from "../messaging/bridges";
 import { syncAppointments } from "../outputs/appointments-calendar";
@@ -164,6 +168,11 @@ export function embedEvery(units?: readonly string[]) {
   );
 }
 
+/** Watcher entry point for local exact alerts: evaluates rules and delivers ID-only pushes to his phone. */
+export const runExactAlertsJob = (
+  opts?: Parameters<typeof pollExactAlerts>[0]
+) => pollExactAlerts({ push: deliverExactAlertPush, ...opts });
+
 const refreshStyles = styleRefresher();
 
 /** Named jobs retain their original startup order and individual cadence. */
@@ -182,6 +191,7 @@ const WATCH_JOB_DEFINITIONS: {
   { every: MIN, name: "watch.lock", run: mailStuckLock },
   { every: MIN, name: "watch.done-seen", run: lookForPaymentsDone },
   { every: MIN, name: "watch.access-seen", run: lookForAccessDone },
+  { every: MIN, name: "watch.exact-alerts", run: () => runExactAlertsJob() },
   { every: MIN, name: "watch.matter-waits", run: lookForMatterWaits },
   {
     every: MIN,

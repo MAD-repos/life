@@ -40,7 +40,6 @@ import {
 } from "../store/agent-service-writes";
 import { stopAgent } from "../store/agent-session-writes";
 import { seeding } from "../test-support/test-agent-service";
-import { closeOverdueAutomaticAssignments } from "../wakes/assign-next-matters";
 import { pollAnswers } from "./answer-poll";
 import { checkPendingOwnerRequests } from "./gate";
 import { spendingGateOf } from "./spending-stop";
@@ -205,7 +204,6 @@ const cardWorkFor = async (
     return await executionsOf(async () => {
       pollAnswers(agentService);
       await checkPendingOwnerRequests(agentService);
-      await closeOverdueAutomaticAssignments(agentService);
       extra?.(db);
     });
   } finally {

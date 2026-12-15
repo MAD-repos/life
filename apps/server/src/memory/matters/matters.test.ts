@@ -8,6 +8,7 @@ import type { MatterSeed } from "../../test-data/test-matters";
 import {
   gateMatterFixture,
   matterNowFixture,
+  projectMatterLog,
 } from "../../test-data/test-matters";
 import { readCorrections } from "../corrections/corrections";
 import { OWNER } from "../identity/read-truth";
@@ -15,7 +16,6 @@ import { readPeople } from "../people/read-people";
 import { threadPlanOf } from "../reads/matter-thread";
 import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { matterGateOf, sourceVersionsOfMatter } from "./matter-delivery";
-import { projectMatterLog } from "./matter-events";
 import type { MatterRecords, MatterStepNow } from "./matter-steps";
 import {
   isOpenAndNotDormant,

@@ -9,8 +9,8 @@ import {
   isLiveOf,
   readInstructions,
 } from "../ledger/instructions";
-import { matterSubjectOf } from "./matter-filter";
 import { readMergedInto, readOpenMatters } from "./matter-index-reads";
+import { matterSubjectOf } from "./matter-subject";
 
 // Where his `direct` holds (his word of 7 Dec 2026, "answer this person's messages directly"): on an agent service event, by its
 // assignment's matter and its own facts. Read once a tick; its wake skips the settle (`nextWakeOf`) and its matter's

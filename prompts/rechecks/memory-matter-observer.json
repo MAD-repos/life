@@ -1,0 +1,27 @@
+{
+  "codeSha256": "58db5bfbebed8b1292a2b8e1b5bab3a9b1105f90b790fe19af9bc77f15f9baeb",
+  "engine": "openrouter",
+  "file": "memory-matter-observer.v13.md",
+  "mode": "live",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+  "outcomes": [
+    {
+      "id": "namesake-relative",
+      "inputSha256": "c99da179d431b87836c3682a38e7d830086e9971a10c955e2a9d4a1e77bd715c",
+      "outputSha256": "7d357b0ef1f85ba71c5ccebb6671b0c34f4b3950f5b21d2af7b4a3d4e9dcd570",
+      "passed": true,
+      "systemSha256": "66cb6a7ab27a9514943a50ae77555e2f1c7c1adf11954f6f51cd4f95ce618194"
+    },
+    {
+      "id": "paid-invoice-closes",
+      "inputSha256": "fce13b6cf9146a17a5780352f67374259953a3cc0cad211ed93ec3f3ab8685fd",
+      "outputSha256": "28795d85255da3349489d39a780615751d88987df9132b1e613089c4c829ccd0",
+      "passed": true,
+      "systemSha256": "66cb6a7ab27a9514943a50ae77555e2f1c7c1adf11954f6f51cd4f95ce618194"
+    }
+  ],
+  "outputs": "prompts/rechecks/memory-matter-observer.calls.json",
+  "outputsSha256": "dc7173a344eb42f0f503ddcaa5cf0f1bbeabc3e0d82e53628adf73879e97507d",
+  "promptSha256": "070edb7ea22baee69bb53f14eb6155b977f20529e23b65b2634195ce502a3c4a",
+  "realCalls": 2
+}

@@ -562,7 +562,12 @@ async function answerNow(
         const message = messageOf(db, ask, entry);
         recordTold(db, entry, message.told);
         const run = await runtime.talk(
-          sessionAgentFor(db, a),
+          sessionAgentFor(db, a, {
+            assignmentId: s.id,
+            cause: MAIN_ASK,
+            session: isFresh ? null : a.session,
+            turnId: turn,
+          }),
           isFresh ? null : a.session,
           `${moved}${isFresh ? carriedOf(db, entry) : ""}${message.text}`,
           heard.hear,

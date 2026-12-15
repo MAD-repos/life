@@ -6,11 +6,7 @@ import {
   openTurn,
   siblingOn,
 } from "../../agent-service-reads/agent-service-read";
-import { countsAsAskedOf } from "../../agent-service-reads/move-read";
-import {
-  ownedRequestsOf,
-  requestAssignmentsOf,
-} from "../../agent-service-reads/owner-request-assignment-reads";
+import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { notDone } from "../../core/refused";
@@ -28,14 +24,12 @@ import {
 import {
   agentQuestionsNow,
   readOpenSubmittedRequestsWithClosure,
-  readSubmittedRequestsByIds,
 } from "../../memory/owner-requests/submitted-requests";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   markTurnHeard,
   recordRequestAssignment,
 } from "../store/agent-service-writes";
-import { isAutomaticQuestion, replyOfTurn } from "./chat-replies";
 import { readOwnerRequestHome } from "./owner-request-home";
 import { recordSpendingStopRequest, spendingStopTurnOf } from "./spending-stop";
 
@@ -48,23 +42,6 @@ import { recordSpendingStopRequest, spendingStopTurnOf } from "./spending-stop";
  * only an unresolved owner (its agent's first assignment not yet opened) can change without the cards changing.
  */
 const keptTickCards = new WeakMap<AgentService["db"], TickCards>();
-
-/** The cards assignments `ids` own: their `request_owner` rows, and the unsettled cards owned by the legacy rule (`TickCards`), each with its own. */
-const ownedCardsOf = (
-  db: AgentService["db"],
-  ids: ReadonlySet<string>,
-  cards: TickCards
-): Map<string, string> => {
-  const owned = new Map(
-    ownedRequestsOf(db, [...ids]).map((r) => [r.requestId, r.assignmentId])
-  );
-  for (const [card, assignment] of cards.owners) {
-    if (ids.has(assignment) && !owned.has(card)) {
-      owned.set(card, assignment);
-    }
-  }
-  return owned;
-};
 
 const isWithdrawable = (d: Pick<SubmittedRequestForOwner, "state">): boolean =>
   isPending(d) || d.state === "held";
@@ -123,36 +100,6 @@ export const tickCardsOf = (
     keptTickCards.set(db, cards);
   }
   return cards;
-};
-
-/**
- * The assignments among `rows` with a card he was asked (`countsAsAskedOf`): one assigned automatically with neither card nor wait in
- * time closes (`isFirstRequestOrWaitOverdue`). Their cards (`ownedCardsOf`) are the tick's, else read by id: never the whole fold.
- */
-export const askedAssignmentsOf = (
-  db: AgentService["db"],
-  rows: readonly Pick<AssignmentRow, "agent_id" | "id">[],
-  cards: TickCards = tickCardsOf(db)
-): Set<string> => {
-  const owned = [...ownedCardsOf(db, new Set(rows.map((s) => s.id)), cards)];
-  const unsettled = new Map(cards.all.map((d) => [d.id, d]));
-  const settled = owned.flatMap(([card]) =>
-    unsettled.has(card) ? [] : [card]
-  );
-  const read = new Map(
-    readSubmittedRequestsByIds(settled).map((d) => [d.id, d] as const)
-  );
-  return new Set(
-    rows.flatMap((s) => {
-      const counts = countsAsAskedOf(db, s);
-      return owned.some(([card, assignment]) => {
-        const d = unsettled.get(card) ?? read.get(card);
-        return assignment === s.id && d !== undefined && counts(d);
-      })
-        ? [s.id]
-        : [];
-    })
-  );
 };
 
 /** Withdraws the open, waiting, or delivery-held cards of assignment `s`, or of every assignment of its agent when `s` names none (the agent service asked them, as `agent_service`): it closed or its agent stopped, so no answer could reach them. */
@@ -262,18 +209,14 @@ export async function submitAgentRequest(
   // silence); or he dropped it, whoever asked (`isDroppedOf`).
   const all = agentQuestionsNow();
   const own = new Set(assignmentRequestsOf(db, home, all).map((d) => d.id));
-  const validate = (
-    chat?: string,
-    proactiveReply?: AgentChecks["proactiveReply"],
-    isAutomatic = false
-  ): AgentChecks => {
+  const validate = (chat?: string): AgentChecks => {
     const { instructions, problem, sourceVersions } = agentRequestOf(
       ask,
       all
         .map((d) => ({ ...d, state: askerStateOf(d, clock()) }))
         .filter((d) => d.state === "lapsed" || own.has(d.id) || isDroppedOf(d)),
       {
-        isAsked: !(isAutomatic || proactiveReply) && home.opened_by === "owner",
+        isAsked: home.opened_by === "owner",
         matter,
         chat,
       }
@@ -281,28 +224,18 @@ export async function submitAgentRequest(
     if (problem) {
       throw new Error(`Not done: ${problem}.`);
     }
-    return { instructions, proactiveReply, sourceVersions };
+    return { instructions, sourceVersions };
   };
   // Refuse forbidden requests before reading any draft data. Recheck the actual room after resolution.
   if (ask.draft) {
     validate();
   }
   const turn = openTurn(db, id)?.id;
-  const checkAgent = async (draft?: StoredDraft): Promise<AgentChecks> => {
+  const checkAgent = (draft?: StoredDraft): Promise<AgentChecks> => {
     if (openTurn(db, id)?.id !== turn) {
       throw notDone("The turn changed while resolving the draft.");
     }
-    if (!draft) {
-      const isAutomatic =
-        !stop &&
-        turn !== undefined &&
-        (await isAutomaticQuestion(db, s, turn, ask.context ?? ""));
-      return validate(undefined, undefined, isAutomatic);
-    }
-    const reply = stop
-      ? undefined
-      : await replyOfTurn(db, s, draft, ask.revises);
-    return validate(draft.chat, reply);
+    return Promise.resolve(validate(draft?.chat));
   };
   const claim = (
     on: string | undefined,

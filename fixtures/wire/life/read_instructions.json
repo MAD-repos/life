@@ -65,6 +65,10 @@
   ],
   "effects": [
     {
+      "effect": "alert",
+      "label": "Alert me immediately"
+    },
+    {
       "effect": "quiet",
       "label": "Limit interruptions"
     },

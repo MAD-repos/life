@@ -35,8 +35,6 @@ import {
   readDataHead,
   rowsIn,
 } from "./export";
-import { prepareRestore } from "./migration-restore";
-import type { Converter } from "./migration-snapshot";
 
 // A Life export (`stage`, export.ts) put back: a new install's data, state and archive, and the agent service's notes files at the
 // paths its store names (refused over a different file there). All or nothing: refused at
@@ -502,11 +500,7 @@ const putState = async (
  * secrets, for the owner to give by hand (a project's files that could not be copied are its `projectFilesLeftOut`,
  * named at export and not returned here).
  */
-export async function restore(
-  dir: string,
-  to: Install = HERE,
-  convert?: Converter
-) {
+export async function restore(dir: string, to: Install = HERE) {
   const m = JSON.parse(
     readFileSync(join(dir, "manifest.json"), "utf8")
   ) as Manifest;
@@ -539,8 +533,7 @@ export async function restore(
       }
     }
     await recount(m, at, kept);
-    const prepared = await prepareRestore(side, to, m, convert);
-    await putState(dir, prepared, side.state, to);
+    await putState(dir, m, side.state, to);
     for (const p of kept
       ? ["data" as const]
       : ["archive" as const, "data" as const]) {

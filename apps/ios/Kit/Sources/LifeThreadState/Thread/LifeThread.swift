@@ -338,12 +338,12 @@ public final class LifeThread {
     /// Whether Life is answering something now.
     public var isWorking: Bool { entries.contains { $0.phase == .sending } }
 
-    /// Submit words and uploaded files with the current screen. Return nil for empty input or files sent to a matter.
+    /// Submit words and uploaded files with the current screen (including when open on a matter). Return nil for empty input.
     @discardableResult public func ask(
         _ text: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false, matter: String? = nil
     ) -> UUID? {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty || !files.isEmpty, matter == nil || files.isEmpty else { return nil }
+        guard !text.isEmpty || !files.isEmpty else { return nil }
         var entry = ThreadEntry(
             id: UUID(), at: now(), timeZone: TimeZone.current.identifier, words: text, key: UUID().uuidString,
             phase: .sending)
@@ -359,15 +359,11 @@ public final class LifeThread {
         return entry.id
     }
 
-    /// "Tell Life about this": his words about the item `ref` called `title`, one of his normal turns, with that item as
-    /// the screen's open one. On a matter (`matter`), his words as he wrote them, told by code to its worker; else, and
-    /// whenever he attached files (a matter's conversation takes words only), "About <title>: <his words>", the title also in
-    /// the screen so Life tells it from his words. The sent
-    /// entry's id; nil when his words and files are empty.
+    /// "Tell Life about this": his words (and any attached files) about the item `ref` called `title`, sent through
+    /// Ask Life with the open item and optional matter ref intact.
     @discardableResult public func tell(
         about ref: String, titled title: String, matter: String? = nil, _ words: String, files: [ThreadFile] = []
     ) -> UUID? {
-        let matter = files.isEmpty ? matter : nil
         let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
         let said = matter != nil ? words : words.isEmpty ? "About \(title)" : "About \(title): \(words)"
         guard !words.isEmpty || !files.isEmpty else { return nil }
@@ -469,8 +465,7 @@ public final class LifeThread {
             }
         }
         // His screen when he wrote them: the setup interview's words stay the interview's, whatever screen sends them.
-        // A matter's words go to its worker alone: his phone's changes wait for his next ask of Life.
-        let sent = e.matter == nil ? changes : []
+        let sent = changes
         let outcome: Result<MainSessionResult, any Error>
         do {
             let text = try await api.askLife(

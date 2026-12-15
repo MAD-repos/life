@@ -118,12 +118,9 @@ describe("content is data", () => {
     expect([
       ...placementProblemsOf(fresh.message, {
         his: [SAID],
-        recorded: [
-          "matter step obs_a",
-          "peer note",
-          "chat name a",
-          "message a",
-        ].map(injectOf),
+        recorded: ["matter step obs_a", "chat name a", "message a"].map(
+          injectOf
+        ),
       }),
       ...placementProblemsOf(woken, {
         recorded: ["matter step obs_b", "chat name b", "message b"].map(

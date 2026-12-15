@@ -3,8 +3,7 @@ import { digest } from "../core/hash";
 import { MatterId } from "../wire/matter-id";
 import { isoDate, isoDateTime, PersonRef, slug } from "./fields";
 import { GoalText, NextStep } from "./matter";
-import type { WaitFilter } from "./registered-agent";
-import { EventFilter, eventFilterOf } from "./registered-agent";
+import { EventFilter } from "./registered-agent";
 
 // A matter as its events (docs/SCHEMA.md, `matter-log.jsonl`; #2443): one narrow, append-only line per change, folded
 // into `MatterNow` (`projectMatterEvents`, `memory/matters/matter-events.ts`).
@@ -135,6 +134,8 @@ const digest16 = z.string().regex(/^[0-9a-f]{16}$/);
  * each `revised`; absent on lines before them.
  */
 const READING = {
+  /** The matter's durable working Markdown document (replaces assignment notebooks and nightly matter situations). */
+  body: z.string().trim().min(1).max(20_000).optional(),
   deadline: isoDateTime.nullable().optional(),
   delivery: MatterDelivery.optional(),
   evidence: MatterEvidence.optional(),
@@ -177,15 +178,22 @@ function isEndingText(pattern: string | undefined) {
 export const MatterEventId = z.string().regex(/^mev_[0-9a-f]{12}$/);
 
 /**
- * A matter's one watch (docs/glossary.md, "matter watch"): the expected fact in words, who can supply it, the
- * `EventFilter`s code tests it on (messages and payments only), when silence makes it due (`until`), and whether a
- * match is the ending itself (`ends`: only ending filters, `isEndingFilter`; any other match wakes a reread).
+ * A matter or step's complete wait (docs/glossary.md, "matter watch"): the expected fact in words, who can supply it,
+ * the full `EventFilter` vocabulary (up to 20 filters) evaluated locally by the watcher, portable evidence cursor
+ * (`afterRef` / `effectiveAt`) so intervening replies are never missed across crashes or new machines, optional
+ * `until` fallback with `fallbackReason`, standing vs inferred origin, optional attached `stepId`, and whether a
+ * narrow match closes the matter by code (`ends`).
  */
 export const MatterWatch = z
   .object({
+    afterRef: z.string().min(1).max(400).optional(),
+    effectiveAt: isoDateTime.optional(),
     ends: z.boolean().default(false),
     expects: text(200),
-    triggers: z.array(EventFilter).min(1).max(5),
+    fallbackReason: text(200).optional(),
+    origin: z.enum(["standing", "inferred"]).optional(),
+    stepId: MatterEventId.optional(),
+    triggers: z.array(EventFilter).min(1).max(20),
     until: isoDateTime.optional(),
     who: text(120).optional(),
   })
@@ -203,31 +211,13 @@ export const MatterWatch = z
   );
 export type MatterWatch = z.infer<typeof MatterWatch>;
 
-/**
- * An agent service wait (`AgentWait`) as a matter's watch: its message and payment filters (up to five), else none; never its
- * deadline, which stays the assignment's (`wait_until`: one deadline). Pure.
- */
-export function matterWatchOf(wait: {
-  events: readonly WaitFilter[];
-  reason: string;
-}) {
-  const triggers = wait.events
-    .filter((f) => !f.channels?.includes("places"))
-    .slice(0, 5)
-    .map(eventFilterOf);
-  const parsed = MatterWatch.safeParse({
-    ends: false,
-    expects: wait.reason,
-    triggers,
-  });
-  return triggers.length > 0 && parsed.success ? parsed.data : undefined;
-}
-
 const head = {
   at: isoDateTime,
   by: MatterEventBy,
   id: MatterEventId,
   matterId: MatterId,
+  /** Optional idempotency key: retrying the same operation on a matter is a safe no-op once accepted. */
+  opId: text(160).optional(),
   /** His words, verbatim, when `by` is `owner` and he spoke them. */
   said: text(2000).optional(),
 };
@@ -257,17 +247,27 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
       text: text(200),
     })
     .strict(),
-  // Life's newer reading of the matter (`READING`, its areas, next step and open premises) and the records it rests on
-  // (`refs`, its sources): each field given replaces the one before.
+  // Life's newer reading of the matter (`READING`, including its working Markdown `body`, areas, next step and open
+  // premises) and the records it rests on (`refs`, its sources): each field given replaces the one before.
   z
     .object({
       ...head,
       areas: z.array(slug).optional(),
       kind: z.literal("revised"),
       nextStep: NextStep.optional(),
-      refs: z.array(RawRef).min(1).max(6),
+      refs: z.array(RawRef).max(6).default([]),
       unknowns: z.array(text(500)).max(8).optional(),
       ...READING,
+    })
+    .strict(),
+  // Independent owner correction/note on the matter: survives prose rewrites and prose deletion suppression.
+  z
+    .object({
+      ...head,
+      by: z.literal("owner"),
+      kind: z.literal("owner_note"),
+      replaces: MatterEventId.optional(),
+      text: text(2000),
     })
     .strict(),
   z
@@ -421,6 +421,12 @@ type Opening = Extract<MatterEvent, { kind: "opened" }>;
 export interface MatterNow
   extends Pick<Opening, "people" | "primary" | "projects"> {
   areas?: string[];
+  /** Current working Markdown document (hidden and marked `bodySuppressed` if any of its sources is deleted). */
+  body?: string;
+  bodyAt?: string;
+  bodyBy?: MatterEventBy;
+  /** True when a deletion took a prose revision and no clean revision has replaced it yet (never silently restores old prose). */
+  bodySuppressed?: true;
   closed?: {
     at: string;
     ending: MatterEnding;
@@ -457,6 +463,8 @@ export interface MatterNow
   nextStep?: NextStep;
   openedAt?: string;
   origin: z.infer<typeof MatterOrigin>;
+  /** Independent owner corrections/notes on the matter: never overwritten by model prose or wiped by prose suppression. */
+  ownerNotes?: { at: string; id: string; text: string }[];
   policyHash?: string;
   /** The closing refs his reopen rejected for good: none of them closes it again. */
   rejectedClosures?: string[];
@@ -491,22 +499,3 @@ export const sourcesOfMatter = (
     ? sources
     : [m.primary, ...sources];
 };
-
-/** Prose lines written by a model on a matter, for long-number grounding checks. Pure. */
-export const writtenLinesOfMatter = (m: {
-  goal?: string;
-  nextStep?: { text?: string; waitsOn?: string } | null;
-  steps?: readonly { text?: string }[];
-  title?: string;
-  unknowns?: readonly string[];
-  watch?: { expects?: string } | null;
-}): string[] =>
-  [
-    m.title,
-    m.goal,
-    m.nextStep?.text,
-    m.nextStep?.waitsOn,
-    m.watch?.expects,
-    ...(m.unknowns ?? []),
-    ...(m.steps ?? []).map((s) => s.text),
-  ].filter((x): x is string => Boolean(x));

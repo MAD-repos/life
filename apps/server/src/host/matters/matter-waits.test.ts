@@ -1,11 +1,13 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test as it, test } from "bun:test";
 import { existsSync, mkdtempSync } from "node:fs";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { ListenedSource } from "../../events/events";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
-import { projectMatterLog } from "../../memory/matters/matter-events";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import type { MatterNow, MatterWatch } from "../../records/matter-event";
+import { projectMatterLog } from "../../test-data/test-matters";
 import {
   expiredWatchesOf,
   lookForMatterWaits,
@@ -460,4 +462,149 @@ test("lookForMatterWaits persists facts-only wakes for until expiry and reads th
     sources: [],
   });
   expect(second.wakes).toEqual([]);
+});
+
+const SILENT_AFTER_SECS = 3600;
+
+const seedWatchMatter = (
+  logFile: string,
+  info: {
+    at: string;
+    chat: string;
+    effectiveAt?: string;
+    id: string;
+    watchAt?: string;
+  }
+): void => {
+  appendMatterEvent(
+    {
+      at: info.at,
+      by: "owner",
+      goal: "Vendor confirmation",
+      kind: "opened",
+      matterId: info.id,
+      origin: "ask",
+      people: [],
+      primary: { at: info.at, ref: `msg:whatsapp|${info.id}` },
+      projects: [],
+    },
+    { file: logFile }
+  );
+  appendMatterEvent(
+    {
+      at: info.watchAt ?? info.at,
+      by: "code",
+      kind: "watch",
+      matterId: info.id,
+      watch: {
+        ...(info.effectiveAt ? { effectiveAt: info.effectiveAt } : {}),
+        ends: false,
+        expects: "Reply",
+        triggers: [{ chat: info.chat }],
+      },
+    },
+    { file: logFile }
+  );
+};
+
+const makeReplaySource = (state: {
+  isDisconnected: boolean;
+}): ListenedSource => {
+  const events = [
+    {
+      at: "2026-11-28T10:05:00.000Z",
+      chat: "chat-intervening",
+      fromMe: false,
+      id: "m_intervening",
+      sender: "vendor@example.test",
+      source: "whatsapp" as const,
+      text: "Confirmed for Tuesday",
+    },
+    {
+      at: "2026-11-28T10:10:00.000Z",
+      chat: "chat-noise",
+      fromMe: false,
+      id: "m_noise",
+      sender: "other@example.test",
+      source: "whatsapp" as const,
+      text: "Unrelated chatter",
+    },
+  ];
+  return {
+    incoming: (
+      from?: number
+    ): { end: number; rows: { at: string; id: string; row: number }[] } => ({
+      end: events.length,
+      rows:
+        from === undefined
+          ? []
+          : events
+              .slice(from)
+              .map((e, i) => ({ at: e.at, id: e.id, row: from + i })),
+    }),
+    kind: "chat" as const,
+    label: "WhatsApp",
+    name: "whatsapp" as const,
+    read: (since: Date): typeof events => {
+      if (state.isDisconnected) {
+        throw new Error("whatsapp disconnected");
+      }
+      return events.filter((e) => Date.parse(e.at) >= since.getTime());
+    },
+    silentAfter: SILENT_AFTER_SECS,
+  };
+};
+
+const setupReplayRecoveryDirs = async (): Promise<{
+  cursorFile: string;
+  indexFile: string;
+  logFile: string;
+}> => {
+  const dir = await mkdtemp(join(tmpdir(), "matter-waits-replay-disconnect-"));
+  const paths = {
+    cursorFile: join(dir, "matter-waits.json"),
+    indexFile: join(dir, "matter-index.json"),
+    logFile: join(dir, "matter-log.jsonl"),
+  };
+  seedWatchMatter(paths.logFile, {
+    at: "2026-11-28T10:00:00.000Z",
+    chat: "chat-other",
+    id: "matter_00000000c230",
+  });
+  return paths;
+};
+
+describe("matter-waits replay recovery", () => {
+  it("recovers intervening reply after a disconnected source reconnects", async () => {
+    const paths = await setupReplayRecoveryDirs();
+    const state = { isDisconnected: false };
+    const source = makeReplaySource(state);
+    await lookForMatterWaits(new Date("2026-11-28T10:11:00.000Z"), {
+      ...paths,
+      channels: [],
+      sources: [source],
+    });
+    seedWatchMatter(paths.logFile, {
+      at: "2026-11-28T10:00:00.000Z",
+      chat: "chat-intervening",
+      effectiveAt: "2026-11-28T10:00:00.000Z",
+      id: "matter_00000000c231",
+      watchAt: "2026-11-28T10:10:00.000Z",
+    });
+    state.isDisconnected = true;
+    const whileDown = await lookForMatterWaits(
+      new Date("2026-11-28T10:12:00.000Z"),
+      { ...paths, channels: [], sources: [source] }
+    );
+    state.isDisconnected = false;
+    const recovered = await lookForMatterWaits(
+      new Date("2026-11-28T10:13:00.000Z"),
+      { ...paths, channels: [], sources: [source] }
+    );
+    expect([
+      whileDown.wakes,
+      recovered.wakes[0]?.matter,
+      recovered.wakes[0]?.source?.sourceRef,
+    ]).toStrictEqual([[], "matter_00000000c231", "msg:whatsapp|m_intervening"]);
+  });
 });

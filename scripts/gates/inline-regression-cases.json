@@ -1,6 +1,5 @@
 {
   "active": [
-    "migration-settings-preservation",
     "desk-card-snapshot-shared",
     "pi-session-repair-tail-bounded",
     "action-log-answered-reads-on",
@@ -112,7 +111,6 @@
     "desk-spend-thread-reads-bounded",
     "desk-spending-stop-repeats-until-card",
     "desk-store-query-only-outside-writes",
-    "desk-store-steps-from-every-version",
     "desk-store-transitions",
     "desk-tick-budget-history-flat",
     "desk-tick-phase-order",
@@ -144,7 +142,6 @@
     "guarded-store-without-full-disk-access-reads-absent",
     "has-passed-whole-needs-swift",
     "held-check-from-new-source",
-    "held-matter-missed-on-arrival",
     "his-send-busy-matter-index",
     "host-action-log-bounded-window",
     "html-text-invalid-numeric-entity",
@@ -185,10 +182,7 @@
     "matter-arrival-crash-resumes",
     "matter-arrival-rerun-appends-nothing",
     "matter-by-id-never-folds",
-    "matter-catch-chunk-cap-25",
-    "matter-catch-unit-blind-only-unit-rules",
     "matter-closure-proof-parity",
-    "pre-anchor-restore",
     "matter-control-busy-refused",
     "matter-deadline-default-look",
     "matter-deadline-passed",
@@ -249,7 +243,6 @@
     "matter-override-undo",
     "matter-public-reads-only",
     "matter-readers-on-log",
-    "matter-situation-step-words",
     "matter-step-ending-derived-proof-counts",
     "matter-sweep-crash-resumes",
     "matter-sweep-failed-look-keeps-its-hash",
@@ -437,6 +430,13 @@
     "matter-event-legacy-adapter-reads-as-old-reader": "Owner approved 10 Dec 2026 (#2978): legacy snapshot adapter deleted.",
     "matter-event-legacy-reopen-opens-what-reads-closed": "Owner approved 10 Dec 2026 (#2978): legacy snapshot reopen path deleted.",
     "matter-log-carry": "Owner approved 10 Dec 2026 (#2978): snapshot-to-event carry layer deleted.",
-    "stale-next-step-old-prompt-dormant": "Owner approved 10 Dec 2026 (#2978): v11/legacy prompt dormancy path deleted."
+    "stale-next-step-old-prompt-dormant": "Owner approved 10 Dec 2026 (#2978): v11/legacy prompt dormancy path deleted.",
+    "desk-store-steps-from-every-version": "Owner approved 15 Dec 2026: pre-release v0..v7 desk store step chain retired for clean v8 epoch.",
+    "held-matter-missed-on-arrival": "Owner approved 15 Dec 2026: Stage 1 matter-filter retired; arrivals go directly to Attention observer.",
+    "matter-catch-chunk-cap-25": "Owner approved 15 Dec 2026: historical matter-catch loop retired.",
+    "matter-catch-unit-blind-only-unit-rules": "Owner approved 15 Dec 2026: historical matter-catch loop retired.",
+    "matter-situation-step-words": "Owner approved 15 Dec 2026: nightly matter-situations LLM step retired for durable working Markdown on Matter.",
+    "migration-settings-preservation": "Owner approved 15 Dec 2026: pre-release desk naming migration retired.",
+    "pre-anchor-restore": "Owner approved 15 Dec 2026: pre-release v0 pre-anchor restore retired for clean v8 epoch."
   }
 }

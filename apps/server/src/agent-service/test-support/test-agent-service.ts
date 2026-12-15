@@ -45,7 +45,10 @@ import { askLife } from "../main-session/main-session";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import { agentToolRequestHandler } from "../registered-agent-tools/agent-tool-server";
 import { refuseAgentToolCall } from "../registered-agent-tools/turn-refusal";
-import { agentToolConnectionOf } from "../runtimes/session-tool-credentials";
+import {
+  activeTurnCredentialOf,
+  agentToolConnectionOf,
+} from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore, runWrite } from "../store/agent-service-writes";
 import { wakeDue } from "../wakes/wake-due";
@@ -500,6 +503,7 @@ export async function askedOf(
   play: (ref: string) => unknown,
   key?: string
 ) {
+  const before = t.fake.said.length;
   const lines: MainSessionLine[] = [];
   const answer = askLife(
     t.agentService,
@@ -507,7 +511,7 @@ export async function askedOf(
     (l) => lines.push(l)
   );
   // Let the ask reach the runtime.
-  for (let i = 0; i < 20 && !t.fake.said.length; i += 1) {
+  for (let i = 0; i < 20 && t.fake.said.length === before; i += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: a poll
     await Bun.sleep(5);
   }
@@ -533,12 +537,14 @@ export async function agentToolRpcOf(
   id: string,
   rpc: { method: string; params?: object }
 ) {
+  const turn = openTurn(agentService.db, id);
+  const token = turn ? activeTurnCredentialOf(turn.id)?.key : undefined;
   const res = await agentToolRequestHandler(agentService)(
     new Request(`http://127.0.0.1/${path}/${id}`, {
       body: JSON.stringify({ id: 1, jsonrpc: "2.0", ...rpc }),
       headers: {
         accept: "application/json, text/event-stream",
-        authorization: `Bearer ${agentToolConnectionOf(id).key}`,
+        authorization: `Bearer ${agentToolConnectionOf(id, token).key}`,
         "content-type": "application/json",
       },
       method: "POST",

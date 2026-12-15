@@ -16,14 +16,12 @@ import { MATTER_LOG } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
 import type { AskPreferences, GateMatter } from "./matter-delivery";
 import { askLookOf, readGateMatters } from "./matter-delivery";
-import { matterRecheckOf } from "./matter-due";
 import {
   isActionableStepKind,
   isClosingMatter,
   isEligibleForMatterReview,
   isOpenMatter,
 } from "./matter-events";
-import { isPolicyStale, matterSubjectOf } from "./matter-filter";
 import {
   readMatterById,
   readSweepMatters,
@@ -34,6 +32,7 @@ import { observeMatter } from "./matter-observer";
 import type { ObserverReaders } from "./matter-observer-readers";
 import { defaultObserverReaders } from "./matter-observer-readers";
 import { isActiveWithinQuietDays } from "./matter-steps";
+import { isPolicyStale, matterSubjectOf } from "./matter-subject";
 import type { MatterEventDraft } from "./matter-writer";
 import { appendMatterEvents } from "./matter-writer";
 
@@ -45,10 +44,11 @@ export const MIN_SWEEP_MATTERS = 25;
 export const SWEEP_NIGHTS = 7;
 const RETRY_AFTER = DAY;
 
-/** When an active matter is next due: its `nextLook` (else private back-off `matterRecheckOf`) or `askLookOf`. */
+/** When an active matter is next due: only its explicit `nextLook`, active watch fallback, or `askLookOf` (no synthetic 14/30/90d private rechecks). */
 export const dueAtOf = (m: GateMatter, prefs?: AskPreferences) =>
   Math.min(
-    Date.parse(m.nextLook ?? matterRecheckOf(m)),
+    m.nextLook ? Date.parse(m.nextLook) : Number.POSITIVE_INFINITY,
+    m.watch?.until ? Date.parse(m.watch.until) : Number.POSITIVE_INFINITY,
     askLookOf(m, prefs) ?? Number.POSITIVE_INFINITY
   );
 
@@ -158,9 +158,7 @@ function inspectedDraftOf(
   const isSnoozed =
     Boolean(m.snoozedUntil) &&
     Date.parse(m.snoozedUntil as string) > now.getTime();
-  const afterLook = isRejected
-    ? iso(now.getTime() + RETRY_AFTER)
-    : matterRecheckOf({ ...m, lastEventAt: at });
+  const afterLook = isRejected ? iso(now.getTime() + RETRY_AFTER) : null;
   const nextLook = isSnoozed ? (m.snoozedUntil ?? null) : afterLook;
   return {
     at,

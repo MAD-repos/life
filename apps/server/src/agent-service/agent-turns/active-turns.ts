@@ -1,3 +1,4 @@
+import { revokeTurnCredential } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 
 // The turns this process claimed or drives, in memory only: a restart cuts them (`endLostTurns`).
@@ -77,4 +78,5 @@ export function refusedStepAt(active: ActiveTurn | undefined, nowMs: number) {
 
 export const unwatchTurn = (db: AgentService["db"], turn: number) => {
   activeByDb.get(db)?.delete(turn);
+  revokeTurnCredential(turn);
 };

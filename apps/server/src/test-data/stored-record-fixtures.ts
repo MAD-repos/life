@@ -471,6 +471,11 @@ export const HISTORICAL_DISCRIMINATED_LINES = [
     schema: "MatterEvent",
   },
   {
+    kind: "owner_note",
+    line: '{"at":"2026-10-09T10:00:00.000Z","by":"owner","id":"mev_0123456789ac","matterId":"matter_0123456789ab","kind":"owner_note","text":"Keep Friday morning open."}',
+    schema: "MatterEvent",
+  },
+  {
     kind: "asked",
     line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"asked","schemaVersion":3,"asker":"made-up-agent","deadline":"2026-10-10T10:00:00.000Z","question":"Which day?","title":"Pick a day","options":[{"id":"a","label":"Monday"},{"id":"b","label":"Tuesday"}]}',
     schema: "OwnerRequestLine",

@@ -19,6 +19,7 @@ import type { Usage } from "../contract";
 import type { SessionState } from "../host-sessions";
 import { cwdOf } from "../host-sessions";
 import { SEND_GUARD_HOOK } from "../send-guard";
+import type { SessionRow } from "../session-runtime";
 import type { TokenBreakdown } from "./codex-turn-watch";
 import { codexTurnUsageOf, isSpent } from "./codex-turn-watch";
 
@@ -233,7 +234,7 @@ export const codexSpentSinceOf = (
       return undefined;
     }
     const before = since ? totals.find((t) => t.at <= sinceMs) : undefined;
-    const u = codexTurnUsageOf(last.total, before?.total);
+    const u = codexTurnUsageOf(last.total, before?.total ?? {});
     return u && isSpent(u) ? u : undefined;
   } finally {
     totals.return?.();
@@ -357,3 +358,20 @@ export const readCodexSessionBlock = async (
   }
   return await readCodexBlock(resolved.binary.stagedPath, isOwn, probeWithin);
 };
+
+/** Codex's host row (`SessionRow`). */
+export const codexSessionRow = (
+  isOwn: boolean,
+  program?: string,
+  probeWithin?: number,
+  resolveBinary?: () => Promise<CodexResolveResult>
+): SessionRow => ({
+  block: () =>
+    readCodexSessionBlock(isOwn, program, probeWithin, resolveBinary),
+  canCompact: true,
+  link: (ref) => `codex://threads/${ref}`,
+  readExchanges: (ref, page) => readCodexExchanges(ref, isOwn, page),
+  readSessionFolder: (ref) => readCodexSessionFolder(ref, isOwn),
+  readSessionState: (ref) => readCodexSessionState(ref, isOwn),
+  readSpentSince: (ref, since) => readCodexSpentSince(ref, since, isOwn),
+});

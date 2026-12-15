@@ -89,16 +89,3 @@ export function openAssignmentAgentsOf(
       .map((r) => [r.id, r.agent_id])
   );
 }
-
-/** The `request_owner` rows of assignments `ids` (`request_owner_by_assignment`): the cards each asked, settled ones too. */
-export const ownedRequestsOf = (
-  db: Database,
-  ids: readonly string[]
-): { assignmentId: string; requestId: string }[] =>
-  ids.length === 0
-    ? []
-    : db
-        .query<{ assignmentId: string; requestId: string }, [string]>(
-          "select request_id as requestId, assignment_id as assignmentId from request_owner where assignment_id in (select value from json_each(?))"
-        )
-        .all(JSON.stringify(ids));

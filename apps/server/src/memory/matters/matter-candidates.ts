@@ -27,6 +27,25 @@ export interface MatterBatchItem {
 export const CANDIDATE_LIMIT = 60;
 const WORD = /[\p{L}\p{N}]+/gu;
 const wordsOf = (s: string) => new Set(s.toLowerCase().match(WORD));
+/** Partial-word & multilingual (e.g. Thai/CJK without spaces) overlap score between `query` and `candidate`. */
+const partialMatchScoreOf = (query: string, candidate: string) => {
+  const q = query.trim().toLowerCase();
+  const c = candidate.toLowerCase();
+  if (!(q && c)) {
+    return 0;
+  }
+  const qWords = [...wordsOf(q)];
+  let score = 0;
+  for (const w of qWords) {
+    if (w.length >= 2 && c.includes(w)) {
+      score += 1;
+    }
+  }
+  if (score === 0 && q.length >= 3 && c.includes(q)) {
+    score = 1;
+  }
+  return score;
+};
 const passages = new WeakMap<Embedder, Map<string, number[]>>();
 
 async function embedCandidates(
@@ -77,7 +96,9 @@ export async function readMatterCandidates(
   const ranked = active.map((m, i) => {
     const text = texts[i] ?? "";
     const candidate = vectors ? vectors.get(text) : undefined;
-    const shared = [...wordsOf(text)].filter((w) => words.has(w)).length;
+    const shared =
+      [...wordsOf(text)].filter((w) => words.has(w)).length +
+      partialMatchScoreOf(query, text);
     const touch = touches(m);
     return {
       identity: touch === "ref",
@@ -173,4 +194,45 @@ export function touchOf(
     }
     return m.people.some((p) => people.has(refOf(p))) ? "person" : undefined;
   };
+}
+
+/**
+ * Searches the full matter index (including closed and dismissed matters) by exact ID, partial words, and
+ * multilingual substrings, returning the top ranked matches. Pure.
+ */
+export function searchMatterIndex(
+  query: string,
+  matters: readonly MatterNow[],
+  limit = CANDIDATE_LIMIT
+): MatterNow[] {
+  const trimmed = query.trim();
+  if (!trimmed) {
+    return matters.slice(0, limit);
+  }
+  const exact = matters.find((m) => m.id === trimmed);
+  if (exact) {
+    return [exact];
+  }
+  const qWords = wordsOf(trimmed);
+  return matters
+    .map((m) => {
+      const hay = [
+        titleOfMatter(m),
+        m.goal,
+        matterKeyOf(m),
+        m.body ?? "",
+        ...m.people,
+        ...m.projects,
+      ].join(" ");
+      const whole = [...wordsOf(hay)].filter((w) => qWords.has(w)).length;
+      const partial = partialMatchScoreOf(trimmed, hay);
+      return { m, score: whole * 2 + partial };
+    })
+    .filter((x) => x.score > 0)
+    .toSorted(
+      (a, b) =>
+        b.score - a.score || b.m.lastEventAt.localeCompare(a.m.lastEventAt)
+    )
+    .slice(0, limit)
+    .map((x) => x.m);
 }

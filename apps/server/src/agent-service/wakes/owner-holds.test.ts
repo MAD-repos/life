@@ -1,4 +1,4 @@
-import { afterEach, expect, setSystemTime, test } from "bun:test";
+import { afterEach, expect, test as it, setSystemTime } from "bun:test";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
@@ -13,10 +13,7 @@ import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { MatterSeed } from "../../test-data/test-matters";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { register } from "../assignments/assignment-writes";
-import {
-  CHANGE_ASKED,
-  forwardOwnerAskToAgent,
-} from "../main-session/main-session-handed-work";
+import { forwardOwnerAskToAgent } from "../main-session/main-session-handed-work";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import {
   advance,
@@ -57,7 +54,7 @@ afterEach(() => {
   setSystemTime();
 });
 
-test("take holds a matter for him, once; hand_back alone frees it; a held matter interrupts no one", () => {
+it("take holds a matter for him, once; hand_back alone frees it; a held matter interrupts no one", () => {
   const [m] = seedMatterEvents([matter()]);
   if (!m) {
     throw new Error("expected seeded matter");
@@ -89,7 +86,7 @@ test("take holds a matter for him, once; hand_back alone frees it; a held matter
   expect(control("take")?.isWritten).toBe(false);
 });
 
-test("on a matter he holds, its agent wakes on his words alone, handed only them; the rest waits for his hand-back", async () => {
+it("on a matter he holds, its agent wakes on his words alone, handed only them; the rest waits for his hand-back", async () => {
   const { agentService, eventRow, queue, turns, waiting } = setup();
   const id = await waiting(HOUR);
   seeding(agentService.db).run(
@@ -110,7 +107,7 @@ test("on a matter he holds, its agent wakes on his words alone, handed only them
   expect(readMatterById(MATTER)?.heldSince).toBeDefined();
 });
 
-test("a matter folded into one he holds keeps his hold for the assignment still naming it", () => {
+it("a matter folded into one he holds keeps his hold for the assignment still naming it", () => {
   seedMatterEvents([
     matter({ heldSince: clock().toISOString() }),
     matter({
@@ -138,7 +135,7 @@ const testRequest = (): Parameters<typeof submitAgentRequest>[2] => ({
   title: "a test card",
 });
 
-test("a worker never asks or finishes while his words wait unread; withdraw stays open, his session on the Mac is never refused", async () => {
+it("a worker never asks or finishes while his words wait unread; withdraw stays open, his session on the Mac is never refused", async () => {
   const { agentService, queue } = setup();
   const id = register(agentService, {
     brief: "Test brief: get the deposit back",
@@ -190,7 +187,7 @@ test("a worker never asks or finishes while his words wait unread; withdraw stay
   await finishAssignmentViaTool(agentService, id);
 });
 
-test("his ask for a change withdraws the matter's pending card at once: the old draft is never sent, the redraft asks afresh", async () => {
+it("forwarding words to an agent hands them over without blindly withdrawing pending cards on the matter", async () => {
   const { agentService } = setup();
   const id = await started(agentService, "obs_00000000b602");
   const s = on(agentService, id);
@@ -212,7 +209,5 @@ test("his ask for a change withdraws the matter's pending card at once: the old 
       "redraft"
     )
   );
-  expect(agentQuestionsNow().find((d) => d.id === card)?.withdrawn?.why).toBe(
-    CHANGE_ASKED
-  );
+  expect(agentQuestionsNow().find((d) => d.id === card)?.state).toBe("open");
 });

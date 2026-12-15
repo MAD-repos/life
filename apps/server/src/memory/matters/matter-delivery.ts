@@ -22,12 +22,12 @@ import {
 } from "./matter-attention";
 import { isOwedByHim } from "./matter-due";
 import { isOpenMatter } from "./matter-events";
-import { matterSubjectOf } from "./matter-filter";
 import {
   readHiddenClosures,
   readOpenMatters,
   resolveMatterPeople,
 } from "./matter-index-reads";
+import { matterSubjectOf } from "./matter-subject";
 
 export type { MatterOverrides } from "./matter-attention";
 

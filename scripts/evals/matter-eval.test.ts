@@ -59,7 +59,6 @@ test("all 8 event-native matter fixtures load cleanly and paid-invoice-closes / 
     join(FIXTURES_DIR, "promise-and-chatter.json")
   );
   const promiseRes = await runMatterFixture(promiseFixture, {
-    filterAsk: () => Promise.resolve({ review: true }),
     observeAsk: () =>
       Promise.resolve({
         actions: [
@@ -113,7 +112,6 @@ describe("observer-namesake-relative", () => {
       join(FIXTURES_DIR, "namesake-relative.json")
     );
     const { metrics } = await runMatterFixture(fixture, {
-      filterAsk: () => Promise.resolve({ review: true }),
       observeAsk: () => Promise.resolve({ actions: [] }),
     });
     expect(metrics.unwanted).toBe(0);
@@ -223,7 +221,7 @@ test("matter-eval-call-timeout: a hung call is terminated and retried once", asy
         dir,
         input: {},
         llm: { engine: "claude", model: "fixture" },
-        prompt: "memory-matter-observer.v12",
+        prompt: "memory-matter-observer.v13",
         reads: readsOf([{ source: "memory", unit: "fixture" }]),
         run: "fixture",
         timeoutMs: CALL_TIMEOUT_MS,

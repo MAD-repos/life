@@ -27,16 +27,16 @@ import {
   projectHeaderOf,
 } from "../../memory/identity/read-truth";
 import { lifeVoice } from "../../memory/ledger/instructions";
+import { renderMatterDocument } from "../../memory/matters/matter-document";
+import {
+  readMatterById,
+  readMergedInto,
+} from "../../memory/matters/matter-index-reads";
 import { readPacketMatter } from "../../memory/matters/matter-list";
 import { RECIPIENT_RULE } from "../../memory/owner-requests/owner-request-pages";
 import { clip } from "../../memory/units/units";
 import { briefText } from "../../models/prompt-parts";
 import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
-import {
-  canReceiveAgentReplies,
-  isReplyEvent,
-  replyBriefOf,
-} from "../owner-requests/chat-replies";
 import { isSecondLifeReading } from "../runtimes/connector-reads";
 import type { AgentService } from "../store/agent-service-writes";
 import { readLifeWork } from "../t3/life-work";
@@ -53,7 +53,7 @@ import { caretakerBriefOf } from "./role-agents";
 // hold (`rulesOf`): its brief, then the agent tool contract.
 
 /**
- * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/agent-service-brief.v2.md`): the
+ * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/agent-service-brief.v3.md`): the
  * agent tool contract, his one gate (what waits on his yes), Life's voice for its cards, where it may write and how it
  * waits; on his own Life, the send guard (`send-guard.ts`) and the repos it may post to itself; while he connected Apify
  * (his word of 22 Nov 2026), how to use it.
@@ -66,7 +66,7 @@ function contractOf(id: string, isOwn: boolean) {
     ...(!isOwn && isSecondLifeReading() ? ["secondLifeReading"] : []),
     ...(apifyToken() ? ["apify"] : []),
   ];
-  return briefText("agent-service-brief.v2", on, {
+  return briefText("agent-service-brief.v3", on, {
     id,
     lifeVoice: lifeVoice(),
     recipientRule: RECIPIENT_RULE,
@@ -81,13 +81,13 @@ const BLOCK_GUIDE = Object.entries(BLOCKS)
   .join(", ");
 
 /**
- * The main session's brief (`prompts/main-session.v6.md`): what it is, how it answers and acts, read at each call so his
+ * The main session's brief (`prompts/main-session.v7.md`): what it is, how it answers and acts, read at each call so his
  * name stays current. His words come in each message after it. Its `answerFirst` (`prompts/answer-first.v2.md`) is how
  * an answer opens; regression (4 Dec 2026): asked who his usual taxi was, the answer drafted the card first, then
  * retold the draft at length instead of naming her.
  */
 export const readMainBrief = (hasLifeWork = Boolean(readLifeWork())) =>
-  briefText("main-session.v6", hasLifeWork ? ["lifeWork"] : [], {
+  briefText("main-session.v7", hasLifeWork ? ["lifeWork"] : [], {
     answerFirst: briefText("answer-first.v2"),
     blockGuide: BLOCK_GUIDE,
     designHelper: JSON.stringify({
@@ -186,10 +186,7 @@ export async function readAgentTurnContext(
     return "";
   }
   const held = agentWaitOf(a, s);
-  const waiting = selectedEvents ?? queuedEvents(db, s.id);
-  const queued = canReceiveAgentReplies(db, a.id)
-    ? waiting
-    : waiting.filter((e) => !isReplyEvent(e));
+  const queued = selectedEvents ?? queuedEvents(db, s.id);
   const notes = readNotes(s);
   const intention = s.matter_id ? undefined : intentionOf(db, s.id);
   const subject = s.matter_id ?? intention;
@@ -210,7 +207,13 @@ export async function readAgentTurnContext(
   const projects = ids.map((p, i) =>
     projectContextOf(truth, p, situations[i] ?? "")
   );
-  const { others, pending, marks } = readPacketRecords(db, s, {
+  const storedMatter = s.matter_id
+    ? readMatterById(readMergedInto()(s.matter_id))
+    : undefined;
+  const workingDocument = storedMatter
+    ? renderMatterDocument(storedMatter)
+    : notes;
+  const { pending, marks } = readPacketRecords(db, s, {
     book,
     ids,
     turn,
@@ -219,22 +222,16 @@ export async function readAgentTurnContext(
     subjectLineOf(a, matter, steps, intention),
     ...saidLineOf(s, matter?.goal?.text),
     ...projects.flat(),
-    ...(others.length > 0
-      ? [
-          `The other work under the same project, read-only (never their sessions):\n${asDataOf("other_work", others.join("\n"))}`,
-        ]
-      : []),
     // Every agent service runtime pins `rulesOf` natively (`turn !== undefined`); keep it in `read_agent_turn_context` (`turn === undefined`)
     // for sessions opened outside the agent service (`apps/claude-plugin/hooks/life.ts`).
     ...(turn === undefined ? [rulesOf(a, isOwn)] : []),
     firstTurnOf(a, s).trim(),
-    `Your notes:\n${notes ? asDataOf("notes", notes) : "(none yet)"}`,
+    `Working document:\n${workingDocument ? asDataOf("notes", workingDocument) : "(none yet)"}`,
     ...(held
       ? [
           `Your wait${held.isDefault ? " (the default: the agent service set it, replace it with set_assignment_wake_conditions)" : ""}: ${JSON.stringify({ events: held.events, reason: held.reason, until: held.until })}`,
         ]
       : []),
-    ...replyBriefOf(queued),
     `Events waiting:\n${eventsDataOf(queued)[0] ?? "(none)"}`,
     `Your pending requests for the owner: ${pending.map((d) => d.id).join(", ") || "none"}`,
     ...marks,

@@ -318,7 +318,6 @@ it("case night-order, look-2-lone-step-never-read: held arrivals and the sweep r
       gather: await import("../../memory/units/gather"),
       icons: await import("../../memory/ledger/pick-icons"),
       log: await import("../../core/log"),
-      matterSituations: await import("../../memory/matters/matter-situations"),
       matters: await import("../../memory/matters/matters"),
       models: await import("../../models/llm"),
       projects: await import("../../memory/pages/project-situations"),
@@ -371,9 +370,6 @@ it("case night-order, look-2-lone-step-never-read: held arrivals and the sweep r
       } as never);
     }),
     spyOn(mods.icons, "pickIcons").mockImplementation(() => at("icons")),
-    spyOn(mods.matterSituations, "matterSituations").mockImplementation(() =>
-      at("situations")
-    ),
     spyOn(mods.projects, "projectSituations").mockRejectedValue(
       new Error("logged")
     ),
@@ -395,7 +391,6 @@ it("case night-order, look-2-lone-step-never-read: held arrivals and the sweep r
       // The open requests for the owner, for their icons and lines.
       "read records:locked",
       "icons:locked",
-      "situations:locked",
     ]);
     // The records and the icons' book were read cleanly: no error logged for either.
     const failedSteps = logged.mock.calls

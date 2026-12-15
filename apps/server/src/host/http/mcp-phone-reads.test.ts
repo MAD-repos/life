@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, test as it, spyOn } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readChangeStamp } from "../../core/file-stamp";
@@ -6,8 +6,6 @@ import { writeJson } from "../../core/files";
 import { setSettings } from "../../core/settings";
 import { PERSON_PICTURES, pictureFileOf } from "../../memory/identity/party";
 import {
-  MATTER_SITUATION_PROMPT,
-  matterSituationPath,
   PROJECT_SITUATION_PROMPT,
   PROJECT_SITUATIONS,
   projectSituationPath,
@@ -30,7 +28,7 @@ import type { WakeLine } from "../agents/registered-agents";
 
 // The phone's reads, as real answers (`wire-fixture.ts`).
 
-test("the phone's reads: read_pending_owner_requests, read_matters, read_matter, read_registered_agents and read_people_and_organization_pictures answer what Kit's models decode", async () => {
+it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, read_registered_agents and read_people_and_organization_pictures answer what Kit's models decode", async () => {
   const requestsForOwner = await import(
     "../../memory/owner-requests/owner-request-model"
   );
@@ -544,35 +542,11 @@ test("the phone's reads: read_pending_owner_requests, read_matters, read_matter,
       ).unchanged
     ).toBeUndefined();
     rmSync(projectSituationPath("shop-fit-out"), { force: true });
-    // A matter's page: its situation, Life's reading written to him, made by the prompt variant in force.
-    writeJson(matterSituationPath("matter_aaaaaaaaaaaa"), {
-      built: "2026-10-14T00:00:00.000Z",
-      inputs: "0123456789abcdef",
-      madeBy: {
-        engine: "claude",
-        model: "m",
-        prompt: promptNameNow(MATTER_SITUATION_PROMPT),
-        run: "r",
-      },
-      parts: [
-        {
-          cites: ["obs_000000000005"],
-          markdown: "Getting the watch repaired at the shop.",
-        },
-        {
-          cites: ["obs_000000000005"],
-          markdown:
-            "- 12 Oct: you called the shop\n- 13 Oct: they sent a quote",
-        },
-      ],
-      schemaVersion: 2,
-      shown: [],
-      subject: "matter_aaaaaaaaaaaa",
-    });
-    // Stored, so its read carries the v2 fields too (#2443: `lifecycle`, `control`, `mode`, `watch`, `work`, `history`).
+    // Stored with its working Markdown body, so its read carries the v2 fields and live situation (#2443).
     seedMatterEvents([
       {
         at: "2026-10-12T10:00:00.000Z",
+        body: "Getting the watch repaired at the shop.\n\n- 12 Oct: you called the shop\n- 13 Oct: they sent a quote",
         goal: "Gran has her watch back",
         id: "matter_aaaaaaaaaaaa",
         matterKey: "matter_aaaaaaaaaaaa",
@@ -593,7 +567,6 @@ test("the phone's reads: read_pending_owner_requests, read_matters, read_matter,
       await read("read_matter", { id: "matter_aaaaaaaaaaaa" })
     );
     rmSync(MATTER_LOG, { force: true });
-    rmSync(matterSituationPath("matter_aaaaaaaaaaaa"), { force: true });
     expectWire(
       "read_matter_found",
       await read("read_matter", { id: "matter_cccccccccccc" })

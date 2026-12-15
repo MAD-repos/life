@@ -92,6 +92,19 @@ export const stoppedOnRunningOf = (
       : [];
   });
 
+/** Open running matters missing any next step or active watch (replaces worker-count coverage). */
+export const obligationsMissingNextStepOf = (
+  matters: readonly Pick<
+    MatterView,
+    "id" | "lifecycle" | "name" | "nextStep" | "openSteps" | "status"
+  >[]
+): Row[] =>
+  matters.flatMap((v) =>
+    isOpenAndNotDormant(v) && !v.nextStep && v.openSteps.length === 0
+      ? [oddity(v.name, "open obligation has no next step or active wait")]
+      : []
+  );
+
 /** Each open request on a matter that is not running: a card on a closed matter. */
 export const requestOnIdleMatterOf = (
   requestsForOwner: readonly {
@@ -193,6 +206,7 @@ export function healthRowsOf(i: {
     ...activeOnIdleMatterOf(i.agents, find),
     ...heldByTwoOf(i.book, i.holds),
     ...stoppedOnRunningOf(i.agents, find),
+    ...obligationsMissingNextStepOf(i.matters),
     ...requestOnIdleMatterOf(i.requestsForOwner, find),
     ...agentCoverageOf(i.matters, i.facts),
     needsYouRowOf(i.needsYou, i.lastNeedsYou),

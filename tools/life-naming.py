@@ -221,7 +221,7 @@ def scan(pairs, paths):
 # Exact matching lines only. A new hit in a plan, a gate or a test must fail.
 # Digest the multiset, so moving lines in a document is harmless, copying one is not.
 EVIDENCE = {
-    "history": "8de2092e2f4e7557c34b6b05dc15fabdfc9b62e7363de82d7f3ca4d16ace44e1",
+    "history": "70bfcc4c3985a7f2256d34562edb35a6b6d08de77a6164860e6746255e7d9297",
     "verification fixtures": "5d827a4bc78fa76d6fbb6919487ee0d27a4d6b2f12a3939bc4a528724bd9bebc",
     "persistent identity": "eaf8794fc727f152f634c06a36297fed01f29444bfb1d513107562cf4b3ff912",
     "unrelated literal": "cdacd663ac28b0fca9b6a543bc2367f343e074702e51557c35c155b93ab32afd",
@@ -305,10 +305,10 @@ def retirement(pairs, paths, skipped):
 
 # Pinned multiset digests for non-active retirement evidence (no counts, no broad exclusions).
 FAMILY_EVIDENCE = {
-    "history": "53f24d021044e24ca846fab2d1485b3ba85719d0dd7988a039ca7c668db111df",
-    "immutable_evidence": "92b250c81fb626e96ca3562b2905352b252687f2038edc7c0fd0a24d211c9e75",
-    "migration_input": "f250ea743aa8af441a6339c610222aeceda496ff93d471492ee005cdd2117512",
-    "negative_test": "f26344ed2b0fb617945eb3e0c46f040c64e12962d4a3027a4cd0fd6d95e4a197",
+    "history": "fa1834f1e5c171d9b34a1c274c5ac0f59de20fecf81475dd36061638a5950b1f",
+    "immutable_evidence": "8a3c05cc37f5061bb4408b831bd5d70025b9c1fa703c08c2b7cf600cffbf0886",
+    "migration_input": "0122c9ab44a9348041fb5ca81963cf468a92135b9ac51b28d711f3eb4032cb15",
+    "negative_test": "5ce40d7cafd8a61635dbf85efe390bb9117a87fd76b9abec72e1e4364677954f",
     "unrelated_domain": "97659a2cdf659f84011fcc1cf6b0ad5e2232c894e2e9a7ea0811fae9dedaac5b",
 }
 
@@ -406,7 +406,7 @@ def classify_shared_evidence(path, line, start, token, context, drift_field=None
         key_end = json_key_end(line)
         if key_end >= 0 and start < key_end:
             return "immutable_evidence", "behaviour-rename-frozen-key"
-    if path == APPROVED_DRIFT and drift_field in {"before", "ruling"}:
+    if path == APPROVED_DRIFT and drift_field in {"before", "ruling", "retired_key"}:
         return "immutable_evidence", "approved-drift-frozen-evidence"
     if token in context["inline_case_ids"]:
         return "immutable_evidence", "opaque-inline-regression-case-id"
@@ -552,11 +552,15 @@ def desk_inventory(paths, context=None, expected_evidence=None):
         if not has_desk and not has_other:
             continue
         drift_field = None
+        drift_is_removal = False
         for number, line in enumerate(text.splitlines(), 1):
             if path == APPROVED_DRIFT:
                 fm = APPROVED_DRIFT_FIELD.match(line)
                 if fm:
-                    drift_field = fm.group(1)
+                    field_name = fm.group(1)
+                    if field_name == "after":
+                        drift_is_removal = line.strip().startswith('"after": null')
+                    drift_field = "retired_key" if field_name == "key" and drift_is_removal else field_name
             for start, token, contract in line_contract_matches(line, has_desk, has_other):
                 category, reason = classify_contract_hit(path, line, start, token, contract, ctx, drift_field, reviewed)
                 ev = line[:json_key_end(line)] if reason == "behaviour-rename-frozen-key" else line

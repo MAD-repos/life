@@ -51,11 +51,6 @@ import {
   readPeopleOnce,
 } from "./wakes/agent-service-polls";
 import { pollMatterWakes } from "./wakes/arrival-route";
-import {
-  assignNextMatters,
-  closeOverdueAutomaticAssignments,
-  openIntentions,
-} from "./wakes/assign-next-matters";
 import { endAgentsOnOverMatters } from "./wakes/close-over-matter-assignments";
 import type { ReadPeople } from "./wakes/event-queue";
 import { pollHandBacks } from "./wakes/hand-back";
@@ -183,10 +178,8 @@ export async function runPhases(
  * 1. his word about his agents (`applyAgentChanges`, a guard: his Stop before any wake), a changed runtime setting of a
  *    standing role (`followRuntimeSettings`), and each move one step on (`advanceReassignmentsAndRuntimeSwitches`);
  * 2. the standing main session and caretaker (`standUp`), the main session taken back from his Mac, and compacted;
- * 3. his complaints and paused imports for the caretaker, and his spoken asks for the main session (before the
- *    automatic assignment may take the last place);
- * 4. his intentions (`openIntentions`), then `assignNextMatters` fills available assignment slots every 10 minutes without starting agents;
- * 5. his deleted thread entries blanked, and, when the poll is due, the ask files swept;
+ * 3. his complaints and paused imports for the caretaker, and his spoken asks for the main session;
+ * 4. his deleted thread entries blanked, and, when the poll is due, the ask files swept;
  * 6. his Undo (`stopWithdrawn`, a guard: what he took back is never queued nor woken), his answers (`pollAnswers`)
  *    and hand-backs (`pollHandBacks`), the turns that never began (`endUnbegunTurns`), and what came for the running
  *    turns (`steerRunningTurns`);
@@ -239,13 +232,6 @@ export const TICK_PHASES: readonly TickPhase[] = [
     name: "spoken_asks",
     run: receiveSpokenAndForwardedOwnerAsks,
   },
-  { after: [], isAutomatic: true, name: "intentions", run: openIntentions },
-  {
-    after: ["complaints", "paused_imports", "spoken_asks", "intentions"],
-    isAutomatic: true,
-    name: "hand_out",
-    run: (agentService) => assignNextMatters(agentService),
-  },
   {
     after: [],
     name: "thread_deletions",
@@ -278,7 +264,7 @@ export const TICK_PHASES: readonly TickPhase[] = [
   // What came for a running worker turn reaches it now, not at its next wake.
   { after: ["answers", "hand_backs"], name: "steer", run: steerRunningTurns },
   {
-    after: ["moves", "stand_up", "hand_out", "unbegun_turns", "steer"],
+    after: ["moves", "stand_up", "spoken_asks", "unbegun_turns", "steer"],
     name: "wake_due",
     run: wakeDue,
   },
@@ -331,13 +317,6 @@ export const TICK_PHASES: readonly TickPhase[] = [
     isAutomatic: true,
     name: "over_matters",
     run: endAgentsOnOverMatters,
-  },
-  {
-    after: [],
-    isPoll: true,
-    isAutomatic: true,
-    name: "without_owner_request",
-    run: closeOverdueAutomaticAssignments,
   },
   { after: ["wake_due"], isPoll: true, name: "lost_turns", run: endLostTurns },
   // What the polls brought for a running turn reaches it this tick.

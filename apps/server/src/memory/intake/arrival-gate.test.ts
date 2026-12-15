@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import { MIN } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
 import { eventKey } from "../../records/source";
@@ -74,7 +74,7 @@ const heard = (c: VoiceConversation) =>
     new Date(NOW)
   ).map((a) => ("wait" in a ? a.wait : "due"));
 
-test("a quiet 1:1 chat with someone he knows is due; once read, it waits until a new line comes", () => {
+it("a quiet 1:1 chat with someone he knows is due; once read, it waits until a new line comes", () => {
   const first = msg();
   expect(gate([first])).toEqual(["due"]);
   const read = reads({ read: new Set([eventKey(first)]) });
@@ -84,7 +84,7 @@ test("a quiet 1:1 chat with someone he knows is due; once read, it waits until a
   ).toEqual(["due"]);
 });
 
-test("reaction-not-an-arrival: a reaction is never fresh, and his own reaction is not his answer", () => {
+it("reaction-not-an-arrival: a reaction is never fresh, and his own reaction is not his answer", () => {
   const first = msg({ at: ago(20) });
   const read = reads({ read: new Set([eventKey(first)]) });
   const thumbs = (over: Partial<SourceEvent>) =>
@@ -100,16 +100,16 @@ test("reaction-not-an-arrival: a reaction is never fresh, and his own reaction i
   ]);
 });
 
-test("a recording is the night's: voice waits for a measured cut of its own", () => {
+it("a recording is the night's: voice waits for a measured cut of its own", () => {
   expect(heard(talk(8))).toEqual(["night-only"]);
 });
 
-test("a chat still being written waits, unless its first unread line has waited 10 minutes", () => {
+it("a chat still being written waits, unless its first unread line has waited 10 minutes", () => {
   expect(gate([msg({ at: ago(1) })])).toEqual(["still-written"]);
   expect(gate([msg({ at: ago(11) }), msg({ at: ago(1) })])).toEqual(["due"]);
 });
 
-test("a group he wrote nothing in waits, unless a new line names him", () => {
+it("a group he wrote nothing in waits, unless a new line names him", () => {
   const group = (text: string) =>
     msg({ chat: GROUP, chatName: "Climbing", text });
   expect(gate([group("Who brings the rope on Sunday?")])).toEqual([
@@ -121,7 +121,7 @@ test("a group he wrote nothing in waits, unless a new line names him", () => {
   ]);
 });
 
-test("mail is due at once whoever sent it, a stranger's chat too; an automated message never is", () => {
+it("mail is due at once whoever sent it, a stranger's chat too; an automated message never is", () => {
   const mail = (over: Partial<SourceEvent>) =>
     msg({
       chat: "thread-1",
@@ -144,7 +144,7 @@ test("mail is due at once whoever sent it, a stranger's chat too; an automated m
   ).toEqual(["due"]);
 });
 
-test("case reply-owed-2-nudge-too-short: a short nudge in a direct chat is due; in a group, or his own, it stays dropped", () => {
+it("case reply-owed-2-nudge-too-short: a short nudge in a direct chat is due; in a group, or his own, it stays dropped", () => {
   const asked = msg({
     at: ago(3 * 24 * 60),
     text: "I have a question for you",
@@ -161,7 +161,7 @@ test("case reply-owed-2-nudge-too-short: a short nudge in a direct chat is due; 
   expect(gate([msg({ fromMe: true, text: "ok" })])).toEqual(["dropped"]);
 });
 
-test("nudge-closing-line: an emoji or a closing word alone is no nudge; a closing word then a real nudge is", () => {
+it("nudge-closing-line: an emoji or a closing word alone is no nudge; a closing word then a real nudge is", () => {
   for (const text of ["ok", "Thanks!", "👍", "👍 🙏", "555", "hahaha", "ครับ"]) {
     expect(gate([msg({ text })])).toEqual(["dropped"]);
   }
@@ -181,7 +181,7 @@ const freshTexts = (events: SourceEvent[]) =>
     new Date(NOW)
   ).flatMap((a) => ("due" in a ? a.fresh.map((m) => m.text) : []));
 
-test("another person's line he answered is never read; his own lines and what came after his last are", () => {
+it("unread lines from another person stay visible even when he already replied in the same window", () => {
   const ask = msg({ at: ago(30), text: "Lmk where you decide tonight" });
   const his = msg({
     at: ago(25),
@@ -189,19 +189,23 @@ test("another person's line he answered is never read; his own lines and what ca
     sender: "me",
     text: "Let's try out the new place by the river",
   });
-  expect(freshTexts([ask, his])).toEqual([his.text]);
+  expect(freshTexts([ask, his])).toEqual([ask.text, his.text]);
   const later = msg({ at: ago(5), text: "Great, and can you book a table?" });
-  expect(freshTexts([ask, his, later])).toEqual([his.text, later.text]);
+  expect(freshTexts([ask, his, later])).toEqual([
+    ask.text,
+    his.text,
+    later.text,
+  ]);
 });
 
-test("a login code in a chat is never read, the person's other lines are", () => {
+it("a login code in a chat is never read, the person's other lines are", () => {
   const code = msg({ at: ago(6), text: "Your verification code is 482913" });
   expect(freshTexts([msg({ at: ago(7) }), code])).toEqual([
     "Can you send me the transcript tonight?",
   ]);
 });
 
-test("a retired chat source's thread (GitHub) is never an arrival: nothing new comes from it", () => {
+it("a retired chat source's thread (GitHub) is never an arrival: nothing new comes from it", () => {
   expect(
     gate([
       msg({
@@ -215,13 +219,13 @@ test("a retired chat source's thread (GitHub) is never an arrival: nothing new c
   ).toEqual(["night-only"]);
 });
 
-test("notes wait for the night whatever they say", () => {
+it("notes wait for the night whatever they say", () => {
   expect(
     gate([msg({ chat: "note-1", id: "notes:1", source: "notes" })])
   ).toEqual(["night-only"]);
 });
 
-test("his words to Life are always through; his agents' report is skipped per message, a person's line in its thread still read", () => {
+it("his words to Life are always through; his agents' report is skipped per message, a person's line in its thread still read", () => {
   const stranger = {
     chat: "33600000002@s.whatsapp.net",
     sender: "33600000002",
@@ -252,7 +256,7 @@ test("his words to Life are always through; his agents' report is skipped per me
   ).toEqual(["Thanks, can you also send the slides?"]);
 });
 
-test("a unit held back is the night's: it has no verdict, so the night reads it", () => {
+it("a unit held back is the night's: it has no verdict, so the night reads it", () => {
   const held = messageUnits([msg({ at: ago(1) })], known);
   expect(gate([msg({ at: ago(1) })])).toEqual(["still-written"]);
   expect(unread(held, new Map())).toBe(true);

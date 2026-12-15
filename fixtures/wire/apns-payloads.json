@@ -25,6 +25,17 @@
     "kind": "chat.suggestions_ready",
     "pushId": "1122334455667788"
   },
+  "exactAlert.matched": {
+    "aps": {
+      "alert": {
+        "body": "Open Life to see what matched.",
+        "title": "Life alert"
+      },
+      "sound": "default"
+    },
+    "kind": "exactAlert.matched",
+    "pushId": "0123456789abcdef"
+  },
   "requestForOwner.new": {
     "aps": {
       "alert": {

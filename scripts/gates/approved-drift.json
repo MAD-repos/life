@@ -151,19 +151,13 @@
     ],
     "before": ["[\"agents\",\"notifications\",\"aura\"]"],
     "key": "const:GONE",
-    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": ["\"/^[@+_\\\\d]|@/\""],
     "before": ["\"/^(\\\\+\\\\d+|[^@\\\\s]+@[^@\\\\s]+)$/\""],
     "key": "const:HANDLE",
     "ruling": "round-1-unaudited: Wave 4 audit"
-  },
-  {
-    "after": ["19", "2"],
-    "before": ["10"],
-    "key": "const:INDEX_VERSION",
-    "ruling": "approved Round-1 change 6: matters delete-first rebuild (#2993); W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts; B-MATTERS (owner standing Wave-2B A-everywhere rebuild authorization): matter index 14 -> 15 for the no-op refusal fold, a derived store rebuilt on first open; W2A (owner standing Wave-2 A-everywhere rebuild authorization): matter index 16 adds the derived `changed_at` column and its index (rebuilt on first open), so the sweep reads recently closed matters by index; W3-D1 (same standing authorization): matter index 17 refolds the same-watch `since` fix and adds the partial feedback index, rebuilt on first open; Wave 2-A capture/matters scale brief (12 Dec 2026, same standing rebuild authorization): derived matter index 18 adds due/ask/quiet bounds and arrival match keys for the explicitly requested indexed candidate reads; rebuilt on first open, no authoritative memory or archive schema change. Requested-work restart (2026-12-14, A5): index 19 caches the accepted hand-back time for explicit follow-ups under the same derived-index rebuild rule."
   },
   {
     "after": null,
@@ -278,19 +272,19 @@
     "after": null,
     "before": ["\"\\\"file\\\":{\\\"mime\\\"\""],
     "key": "const:OLD_FILE",
-    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
     "before": ["\"attention:\""],
     "key": "const:OLD_KEY",
-    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
     "before": ["\"\\\"not-worth-naming\\\"\""],
     "key": "const:OLD_KIND",
-    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
@@ -433,7 +427,7 @@
   {
     "after": null,
     "before": [
-      "\"usage: bun life chat-marks '<change as change_chat_marks takes it, JSON>' --said '…'\"",
+      "\"usage: bun life chat-marks '<change as change_chat_marks takes it, JSON>' --said '\u2026'\"",
       "\"usage: bun life chat-sync [join-proof [<room>] [--pass | --fail <why>] | double-puppet <network> [--remove]]\"",
       "\"usage: bun life web-address status | check <name> | pick [<name>] | own-domain <domain>\"",
       "sha256:406d81e36563cf42"
@@ -650,7 +644,7 @@
   },
   {
     "after": null,
-    "before": ["\"/[’'`-]/g\""],
+    "before": ["\"/[\u2019'`-]/g\""],
     "key": "const:JOINERS",
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   },
@@ -664,7 +658,7 @@
   },
   {
     "after": null,
-    "before": ["\"/[A-Za-zÀ-ÖØ-öø-ÿ]/\""],
+    "before": ["\"/[A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u00ff]/\""],
     "key": "const:LATIN",
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   },
@@ -707,13 +701,15 @@
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   },
   {
-    "after": ["{\"$\":\"USD\",\"£\":\"GBP\",\"฿\":\"THB\",\"€\":\"EUR\"}"],
+    "after": [
+      "{\"$\":\"USD\",\"\u00a3\":\"GBP\",\"\u0e3f\":\"THB\",\"\u20ac\":\"EUR\"}"
+    ],
     "before": ["\"/[^\\\\p{L}\\\\p{M}\\\\p{N}\\\\s]/gu\""],
     "key": "const:SYMBOLS",
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   },
   {
-    "after": ["\"/[฀-๿]/\""],
+    "after": ["\"/[\u0e00-\u0e7f]/\""],
     "before": ["\"/[\\\\u0E00-\\\\u0E7F]/\""],
     "key": "const:THAI",
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
@@ -776,7 +772,7 @@
       "[\"desk/runtimes/send-guard-hook\",\"desk/runtimes/pi/pi-extension\",\"desk/runtimes/pi/pi-terminal\"]"
     ],
     "key": "const:BUNDLES",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": [
@@ -787,13 +783,13 @@
       "\"Ask him with a card instead (`request_decision` with the message as its draft): Life sends it on his yes.\""
     ],
     "key": "const:CARD",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": ["sha256:3363ca4945ce2d1c"],
     "before": ["sha256:88bc5c0f596c069f"],
     "key": "const:CONNECTOR_WRITES",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": [
@@ -803,13 +799,13 @@
       "\"/\\\\b((obs|unit|matter|dec|agt|asg|apt)_[0-9a-f]{6,}|personal agent|main session|request_decision|life's connector)\\\\b/i\""
     ],
     "key": "const:INTERNAL",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": ["sha256:af435e2b835bf0d3"],
     "before": ["sha256:eb12b3e813f95250"],
     "key": "const:RECIPIENT_RULE",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": [
@@ -819,7 +815,7 @@
       "\"Before you stop, call `set_wait` (what you wait for, until when) or `finish`.\""
     ],
     "key": "const:REMINDER",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": [
@@ -836,30 +832,12 @@
       "sha256:9239aac97283bc8a"
     ],
     "key": "const:SCHEMA",
-    "ruling": "round-1-unaudited: Wave 4 audit; W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts; B-MEMORY plan (Fable review): index store version 4 adds answered_checks, ending_checks, correction_refs, person_digests, index_dirty; period-cursors store gains closeness_days, style_targets, persona_inputs, exchange_months, history_months (derived, rebuilt on open); B-DESK plan S2 (Fable review): the desk store's step 3 indexes (data changes b-desk.md) and B-DESK tick work's thread_entry_settings_offer and assignment_by_closed_matter (same step 3); W2A (owner standing Wave-2 A-everywhere rebuild authorization): matter index 16 adds the derived `changed_at` column and its index (rebuilt on first open), so the sweep reads recently closed matters by index; W3-D1 (same standing authorization): matter index 17 adds the partial `matters_by_feedback` index over `MARKED_WHERE` (rebuilt on first open); Wave 2-A capture/matters scale brief (12 Dec 2026, same standing rebuild authorization): derived matter index 18 adds due/ask/quiet bounds and arrival match keys for the explicitly requested indexed candidate reads; rebuilt on first open, no authoritative memory or archive schema change; Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved matter at turn start and spending attribution (#2789)"
+    "ruling": "round-1-unaudited: Wave 4 audit; W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts; B-MEMORY plan (Fable review): index store version 4 adds answered_checks, ending_checks, correction_refs, person_digests, index_dirty; period-cursors store gains closeness_days, style_targets, persona_inputs, exchange_months, history_months (derived, rebuilt on open); B-DESK plan S2 (Fable review): the desk store's step 3 indexes (data changes b-desk.md) and B-DESK tick work's thread_entry_settings_offer and assignment_by_closed_matter (same step 3); W2A (owner standing Wave-2 A-everywhere rebuild authorization): matter index 16 adds the derived `changed_at` column and its index (rebuilt on first open), so the sweep reads recently closed matters by index; W3-D1 (same standing authorization): matter index 17 adds the partial `matters_by_feedback` index over `MARKED_WHERE` (rebuilt on first open); Wave 2-A capture/matters scale brief (12 Dec 2026, same standing rebuild authorization): derived matter index 18 adds due/ask/quiet bounds and arrival match keys for the explicitly requested indexed candidate reads; rebuilt on first open, no authoritative memory or archive schema change; Owner-approved naming switch, 2026-12-12 (D16\u2013D20); Owner-approved matter at turn start and spending attribution (#2789)"
   },
   {
     "after": ["sha256:592c643b47edc16a"],
     "before": ["sha256:c4727732f4aad7f5"],
     "key": "prompt:prompts/caretaker-brief.v3.md",
-    "ruling": "Owner chose a fresh T3 thread by model and automatic delivery notices, 2026-12-14"
-  },
-  {
-    "after": ["sha256:e84f66a05ba3f2ac"],
-    "before": ["sha256:a9d2940c4aec06c0"],
-    "key": "prompt:prompts/agent-service-brief.v2.md",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
-  },
-  {
-    "after": ["sha256:70eaef778c6b42e2"],
-    "before": ["sha256:5f249cf877ab464a"],
-    "key": "prompt:prompts/first-turn.v4.md",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
-  },
-  {
-    "after": ["sha256:23e7500f4ca9e98c"],
-    "before": ["sha256:eedde19733cc509b"],
-    "key": "prompt:prompts/main-session.v6.md",
     "ruling": "Owner chose a fresh T3 thread by model and automatic delivery notices, 2026-12-14"
   },
   {
@@ -872,31 +850,31 @@
     "after": ["sha256:46b57c6e1673f803"],
     "before": ["sha256:b17db9279e136f7d"],
     "key": "prompt:prompts/spending-stop.v2.md",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": ["sha256:3162a3bf14da4639"],
     "before": ["sha256:c05f37081180ec99"],
     "key": "tool:answer_request_for_owner",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30"
   },
   {
     "after": ["sha256:c5ec63f4bc5e62c9"],
     "before": ["sha256:d9e811998921de10"],
     "key": "tool:answer_assignment_question",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": ["sha256:cc8f19e787f72932"],
     "before": ["sha256:ea5da7dc0a50872c"],
     "key": "tool:change_setting",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": ["sha256:62747fe867740706"],
     "before": ["sha256:553ddeba6a96924f"],
     "key": "tool:correct_memory",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30"
   },
   {
     "after": null,
@@ -914,19 +892,19 @@
     "after": ["sha256:677902656db03e23"],
     "before": ["sha256:7c5bfbd0b9cf5b9b"],
     "key": "tool:read_assignment",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": ["sha256:82cef21acb2cac82"],
     "before": ["sha256:90b9178216403f0a"],
     "key": "tool:read_pending_owner_requests",
-    "ruling": "Owner-approved naming plan D01 and D02 clarifies request direction in tool help. B-CARDS Finding 5 (connector-answer-says-names-card-version), Fable-approved plan section 4.5: one clause naming `cardVersion` added (answer_decision's short line: `Pass the card's cardVersion when acting.`, shortened to fit the 15,400-character description budget; both tools' pages: `Pass each card's cardVersion back with an acting answer.`); no other word changes.; Owner-approved naming switch, 2026-12-12 (D16–D20) Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
+    "ruling": "Owner-approved naming plan D01 and D02 clarifies request direction in tool help. B-CARDS Finding 5 (connector-answer-says-names-card-version), Fable-approved plan section 4.5: one clause naming `cardVersion` added (answer_decision's short line: `Pass the card's cardVersion when acting.`, shortened to fit the 15,400-character description budget; both tools' pages: `Pass each card's cardVersion back with an acting answer.`); no other word changes.; Owner-approved naming switch, 2026-12-12 (D16\u2013D20) Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
   },
   {
     "after": ["sha256:e7b169a32f082856"],
     "before": ["sha256:d317b64fa64b8c2f"],
     "key": "tool:read_instructions",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": ["sha256:7d99557f9e445106"],
@@ -944,85 +922,79 @@
     "after": ["sha256:31f345ce44056f02"],
     "before": ["sha256:23ab59a65427799d"],
     "key": "tool:read_matter",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30"
   },
   {
     "after": ["sha256:e480a75cb682155b"],
     "before": ["sha256:f434193b30d825f6"],
     "key": "tool:read_matters",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30"
   },
   {
     "after": ["sha256:94623f4d49f9f43a"],
     "before": ["sha256:3aa2c835ab21b216"],
     "key": "tool:read_events_since_cursor",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30"
   },
   {
     "after": ["sha256:55e5075c79dd9bed"],
     "before": ["sha256:795d205f717952e9"],
     "key": "tool:read_observation",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": ["sha256:d1eb1b2d60523c0c"],
     "before": ["sha256:c1f8f8b0b179a8d1"],
     "key": "tool:read_people_and_organizations",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": ["sha256:3314b0ce7cf957f9"],
     "before": ["sha256:8f12bb54e0d29b1f"],
     "key": "tool:read_people_and_organization_pictures",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": ["sha256:8359f8292758415b"],
     "before": ["sha256:7f15bafada14a556"],
     "key": "tool:read_assignment_question",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": ["sha256:0bbcd66cf1bfb4d1"],
     "before": ["sha256:22f14a88b87fc0c4"],
     "key": "tool:read_registered_agents",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved service, tool and request terminology (D02, D14) Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20); Owner-approved service, tool and request terminology (D02, D14) Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
   },
   {
     "after": ["sha256:2f22a3803b1caa68"],
     "before": ["sha256:e0fc1d6ab3763b06"],
     "key": "tool:read_settings",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": ["sha256:49eecf947ba7f2ba"],
     "before": ["sha256:66c7447d44e9cc5e"],
     "key": "tool:read_life_conversation",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
     "after": ["sha256:6ed83d03da13697a"],
     "before": ["sha256:ad19158e459a0daa"],
     "key": "tool:submit_request_for_owner",
-    "ruling": "Owner approved one request vocabulary, 2026-12-13, D28–D30, and explicit draft approval with no send on silence, 2026-12-14. Condensed preview instructions to fit the same description budget."
+    "ruling": "Owner approved one request vocabulary, 2026-12-13, D28\u2013D30, and explicit draft approval with no send on silence, 2026-12-14. Condensed preview instructions to fit the same description budget."
   },
   {
     "after": ["sha256:b503887449af646b"],
     "before": ["sha256:2433b13b82f6158c"],
     "key": "tool:forward_owner_ask_to_agent",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20), and isolated requested work, 2026-12-14 (D02). Explain when a new handoff gets its own assignment."
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20), and isolated requested work, 2026-12-14 (D02). Explain when a new handoff gets its own assignment."
   },
   {
     "after": ["sha256:f6e07cd8da6e139e"],
     "before": ["sha256:c11f50cff8538574"],
     "key": "prompt:prompts/life-work-opening.v3.md",
     "ruling": "Owner chose a fresh T3 thread by model and automatic delivery notices, 2026-12-14"
-  },
-  {
-    "after": ["sha256:30f8cc89bfbc0bc0"],
-    "before": ["sha256:f99f52206ec952f0"],
-    "key": "const:EFFECT_LABELS",
-    "ruling": "Owner-approved naming plan 2026-12-12 D09 instruction effects"
   },
   {
     "after": ["Unsend for everyone"],
@@ -1153,12 +1125,6 @@
     "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
   },
   {
-    "after": ["\"agent-service-gate.v1\""],
-    "before": ["\"desk-gate.v3\""],
-    "key": "const:GATE_PROMPT",
-    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
-  },
-  {
     "after": ["\"life-agent-service\""],
     "before": ["\"life-desk\""],
     "key": "const:PI_EXTENSION_COMMAND",
@@ -1195,10 +1161,10 @@
     "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
   },
   {
-    "after": ["sha256:5568dc60acea5da0"],
+    "after": ["sha256:4d99338ac4fdb7bb"],
     "before": ["sha256:087405f4dd1d95d6"],
     "key": "const:ALERTS",
-    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use request names in push notifications, polling, logs and memory references."
+    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13) + Matter/agent replacement exactAlert.matched ID-only alert push (2026-12-15)."
   },
   {
     "after": ["\"requestForOwner.answered\""],
@@ -1323,19 +1289,19 @@
     "after": [
       "[\"requestForOwner\",\"episode\",\"file\",\"matter\",\"message\",\"observation\",\"turn\",\"unit\"]"
     ],
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30"
   },
   {
     "key": "const:HIS_ONLY_KINDS",
     "before": ["[\"matter-reopened\",\"deferred\",\"decision-dismissed\"]"],
     "after": ["[\"matter-reopened\",\"deferred\",\"owner-request-dismissed\"]"],
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30"
   },
   {
     "key": "const:HIS_WORD_ALONE",
     "before": ["sha256:a6334bc64452762a"],
     "after": ["sha256:3162fd21e1eeafd1"],
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30"
   },
   {
     "key": "const:ACCOUNT_REFUSED",
@@ -1498,5 +1464,143 @@
     ],
     "key": "const:READ_ONLY_COMMANDS",
     "ruling": "Owner-approved optional Codex model discovery (15 Dec 2026, D05). Listing models leaves the provider and selection unchanged, so Windows setup need not restart services."
+  },
+  {
+    "after": null,
+    "before": ["14"],
+    "key": "const:CATCH_DAYS",
+    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+  },
+  {
+    "after": null,
+    "before": ["\"he asked for a change; the new draft follows\""],
+    "key": "const:CHANGE_ASKED",
+    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+  },
+  {
+    "after": ["\"asks\"", "\"held_matters\"", "\"index-summary-replies\""],
+    "before": ["\"hand_out\""],
+    "key": "const:CURSOR",
+    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+  },
+  {
+    "after": ["sha256:49587a2ebd41f982"],
+    "before": ["sha256:b3ca5d806b1ed3e2"],
+    "key": "const:EFFECTS",
+    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+  },
+  {
+    "after": ["sha256:caf43d6473705a1f"],
+    "before": ["sha256:f99f52206ec952f0"],
+    "key": "const:EFFECT_LABELS",
+    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+  },
+  {
+    "after": null,
+    "before": ["\"desk-gate.v3\""],
+    "key": "const:GATE_PROMPT",
+    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+  },
+  {
+    "after": null,
+    "before": ["5000"],
+    "key": "const:GATE_WITHIN_MS",
+    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+  },
+  {
+    "after": ["2", "20"],
+    "before": ["10"],
+    "key": "const:INDEX_VERSION",
+    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+  },
+  {
+    "after": null,
+    "before": ["12"],
+    "key": "const:LATER_SHOWN",
+    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+  },
+  {
+    "after": null,
+    "before": ["\"memory-matter-filter.v1\""],
+    "key": "const:MATTER_FILTER_PROMPT",
+    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+  },
+  {
+    "after": ["\"memory-matter-observer.v13\""],
+    "before": ["\"memory-matter-observer.v12\""],
+    "key": "const:MATTER_OBSERVER_PROMPT",
+    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+  },
+  {
+    "after": null,
+    "before": ["\"memory-matter-situation.v2\""],
+    "key": "const:MATTER_SITUATION_PROMPT",
+    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+  },
+  {
+    "after": null,
+    "before": ["25"],
+    "key": "const:MAX_CATCH_CHUNKS",
+    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+  },
+  {
+    "after": null,
+    "before": ["120000"],
+    "key": "const:NIGHT_CHARS",
+    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+  },
+  {
+    "after": null,
+    "before": ["\"/^(project|matter):/\""],
+    "key": "const:UNIT_BLIND",
+    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+  },
+  {
+    "after": null,
+    "before": ["\"its steps map to no matter\""],
+    "key": "const:UNMAPPED_OUTCOME",
+    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+  },
+  {
+    "after": null,
+    "before": ["3"],
+    "key": "const:WORKING_AT_ONCE",
+    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+  },
+  {
+    "after": ["sha256:b3f87b0eb9835f9a"],
+    "before": ["sha256:a9d2940c4aec06c0"],
+    "key": "prompt:prompts/agent-service-brief.v3.md",
+    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+  },
+  {
+    "after": null,
+    "before": ["sha256:91a19fa9093db4bb"],
+    "key": "prompt:prompts/desk-gate.v3.md",
+    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+  },
+  {
+    "after": ["sha256:8819406d1b1e9438"],
+    "before": ["sha256:5f249cf877ab464a"],
+    "key": "prompt:prompts/first-turn.v5.md",
+    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+  },
+  {
+    "after": ["sha256:a3300c49a8aceef7"],
+    "before": ["sha256:eedde19733cc509b"],
+    "key": "prompt:prompts/main-session.v7.md",
+    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+  },
+  {
+    "after": null,
+    "before": ["sha256:b195e760fa36e3c8"],
+    "key": "prompt:prompts/memory-matter-filter.v1.md",
+    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
+  },
+  {
+    "after": null,
+    "before": ["sha256:28a4225bb0f6cc5e"],
+    "key": "prompt:prompts/memory-matter-situation.v2.md",
+    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
   }
 ]

@@ -1,6 +1,7 @@
 import { clock } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import type { MatterNow } from "../../records/matter-event";
+import { sourcesOfMatter } from "../../records/matter-event";
 import { goalsOf } from "../../records/owner-text";
 import type { Project } from "../../records/project";
 import { isUnderway } from "../../records/project";
@@ -22,7 +23,6 @@ import { agentQuestionsNow } from "../owner-requests/submitted-requests";
 import {
   projectOf,
   projectStepRefsOf,
-  readMatterSituationNow,
   readProjectSituationNow,
   readProjectSituationsNow,
 } from "../pages/situation-parts";
@@ -40,10 +40,10 @@ import { isMoveEndBack } from "./matter-controls";
 import type { GateMatter } from "./matter-delivery";
 import { askLookOf, readGateMatters } from "./matter-delivery";
 import { isOpenMatter } from "./matter-events";
-import { matterSubjectOf, readChatsOfMatters } from "./matter-filter";
 import { isOwnerHoldingOf, readOpenMatterHolders } from "./matter-folds";
 import {
   readAutomaticAssignmentCandidates,
+  readMatterById,
   readMergedInto,
   readOpenMatters,
   resolveMatterPeople,
@@ -55,6 +55,7 @@ import {
   matterOfSteps,
   matterPeopleOf,
 } from "./matter-steps";
+import { matterSubjectOf, readChatsOfMatters } from "./matter-subject";
 import type { MatterView } from "./matters";
 import {
   matterBookOf,
@@ -618,7 +619,17 @@ export async function oneMatter<A, S = undefined>(
       knownPeopleOf(v, people),
       people.nameOf
     ),
-    situation: readMatterSituationNow(v.id),
+    situation: (() => {
+      const stored = readMatterById(v.id);
+      return stored?.body && !stored.bodySuppressed
+        ? [
+            {
+              cites: sourcesOfMatter(stored).map((s) => s.ref),
+              markdown: stored.body,
+            },
+          ]
+        : [];
+    })(),
     spending: spendingOf?.(v.id),
     steps: stepsWithUndoOf(v, people),
   };
@@ -651,8 +662,9 @@ export const waitingIdsOf = (stored: readonly GateMatter[], now: Date) =>
   new Set(
     stored.flatMap((m) => {
       const watch = m.nextStep?.kind !== "do" && m.watch;
+      const look = nextLookOfMatter(m);
       const due = Math.min(
-        Date.parse(nextLookOfMatter(m)),
+        look ? Date.parse(look) : Number.POSITIVE_INFINITY,
         askLookOf(m, PREFERENCE_DEFAULTS) ?? Number.POSITIVE_INFINITY
       );
       return watch && due > now.getTime() ? [m.id] : [];

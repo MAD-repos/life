@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { MatterSeed } from "../../test-data/test-matters";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
-import { matterOpsOf } from "../matters/matter-catch";
+import { matterOpsOf } from "../matters/matter-controls";
 import { readUnmergedMatters } from "../matters/matter-index-reads";
 import { applyInstruction } from "./apply-instruction";
 import { INSTRUCTIONS, instructionsNow } from "./instructions";

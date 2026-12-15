@@ -174,9 +174,6 @@ const STAGE_RECEIPT_CODE: Record<string, readonly string[]> = {
     "apps/server/src/wire/answer-blocks.ts",
     OWNER_REQUEST_PAGES,
   ],
-  "matter-words": [
-    "apps/server/src/agent-service/main-session/main-session-prompt.ts",
-  ],
   "owner-request-rules": OWNER_REQUEST_RULES_CODE,
   "owner-request-self-check": [
     "apps/server/src/memory/owner-requests/owner-request-preview.ts",
@@ -436,11 +433,9 @@ const readAgentStageSystem = async (
   if (stage === "first-turn" || stage === "spending-stop") {
     return readAssignmentMessage(stage);
   }
-  return stage === "matter-words" || stage === "setup-interview"
-    ? readSessionMessage(stage)
-    : undefined;
+  return stage === "setup-interview" ? readSessionMessage(stage) : undefined;
 };
-const readSessionMessage = async (stage: string): Promise<string> => {
+const readSessionMessage = async (_stage: string): Promise<string> => {
   const { messageOf, SETUP_INTERVIEW } = await import(
     "@life/server/src/agent-service/main-session/main-session-prompt"
   );
@@ -450,15 +445,9 @@ const readSessionMessage = async (stage: string): Promise<string> => {
   const { LIFE_STATE_DIR } = await import("@life/server/src/core/paths");
   const db = openAgentServiceStore(join(LIFE_STATE_DIR, "prompt-cases.sqlite"));
   try {
-    if (stage === "setup-interview") {
-      return messageOf(db, {
-        screen: { tab: SETUP_INTERVIEW },
-        words: "Help me set up Life.",
-      }).text;
-    }
     return messageOf(db, {
-      matter: "matter_example",
-      words: "What should happen on this matter?",
+      screen: { tab: SETUP_INTERVIEW },
+      words: "Help me set up Life.",
     }).text;
   } finally {
     db.close();
@@ -528,7 +517,7 @@ export async function readStageSystem(
       "fabricated-preview"
     );
   }
-  if (stage === "chat-reply" || stage.startsWith("event-")) {
+  if (stage.startsWith("event-")) {
     // Evaluate the event brief, without eventTypes' unrelated live-account discovery.
     return briefText(file.replace(MD_END, ""));
   }

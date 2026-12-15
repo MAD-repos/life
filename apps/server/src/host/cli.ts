@@ -31,7 +31,6 @@ import {
 import { AskedChange, changeAskedTodoItem } from "./acts/change-todo-item";
 import { stage } from "./backups/export";
 import { importData } from "./backups/import-data";
-import type { Converter } from "./backups/migration-snapshot";
 import { restore } from "./backups/restore";
 import { buildArchiveCommand } from "./commands/archive-command";
 import { buildBackupCommand } from "./commands/backup-command";
@@ -235,8 +234,7 @@ export type ExtraCommandBuilder = (slot: ExitSlot) => Command;
  */
 export function buildProgram(
   extra: readonly ExtraCommandBuilder[] = [],
-  slot: ExitSlot = { code: 0 },
-  convert?: Converter
+  slot: ExitSlot = { code: 0 }
 ): Command {
   const program = new Command("life");
   program.hook("preAction", (_thisCommand, actionCommand) => {
@@ -477,7 +475,7 @@ export function buildProgram(
           );
           return 2;
         }
-        const r = await restore(dir, undefined, convert);
+        const r = await restore(dir);
         console.log(
           `Life: ${r.files} files imported, checked and counted.${typeof r.kept === "string" && r.kept.length > 0 ? ` The archive at ${r.kept} was kept as it was.` : ""} Give by hand: ${Object.values(r.leftOut).flat().join("; ")}`
         );
@@ -602,8 +600,7 @@ export function buildProgram(
  */
 export async function runCli(
   userArgs: readonly string[],
-  extra: readonly ExtraCommandBuilder[] = [],
-  convert?: Converter
+  extra: readonly ExtraCommandBuilder[] = []
 ): Promise<number> {
   // Pre-parse refusal: registered agents are refused before parsing or running any owner-write command.
   if (process.env.LIFE_AGENT_SERVICE_AGENT && isPreParseOwnerWrite(userArgs)) {
@@ -613,7 +610,7 @@ export async function runCli(
 
   try {
     return await runCommander(
-      (slot) => buildProgram(extra, slot, convert),
+      (slot) => buildProgram(extra, slot),
       [...userArgs]
     );
   } catch (e) {
@@ -630,8 +627,7 @@ export async function runCli(
  * entry: host never imports the agent service).
  */
 export async function main(
-  extra: readonly ExtraCommandBuilder[] = [],
-  convert?: Converter
+  extra: readonly ExtraCommandBuilder[] = []
 ): Promise<void> {
   // The keys the sign-in command made, over the environment's copies: a newer sign-in is never shadowed by an older one.
   loadSignInKeys();
@@ -659,7 +655,7 @@ export async function main(
 
   try {
     prepareVoiceSecrets();
-    const code = await runCli(userArgs, extra, convert);
+    const code = await runCli(userArgs, extra);
     await drainReporting();
     process.exit(code);
   } catch (e) {

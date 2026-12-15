@@ -70,6 +70,7 @@ const ObserverStep = z.strictObject({
 const sharedFields = {
   areas: z.array(slug).max(8).optional(),
   benefit: str(240).nullable().optional(),
+  body: str(20_000).optional(),
   deadline: isoDateTime.nullable().optional(),
   delayCost: str(240).nullable().optional(),
   delivery: MatterDelivery.optional(),
@@ -494,6 +495,7 @@ function buildMutateDrafts(
     drafts.push({
       ...timing,
       ...base,
+      ...(a.body ? { body: a.body } : {}),
       evidence: a.evidence,
       goal: a.goal,
       impact: a.impact,
@@ -526,6 +528,7 @@ function buildMutateDrafts(
       ...extra,
       ...timing,
       ...defined({
+        body: a.body,
         evidence: a.evidence,
         impact: a.impact,
         matterKey: a.matterKey,

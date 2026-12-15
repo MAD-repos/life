@@ -10,8 +10,8 @@ import { Observation } from "../../records/observation";
 import type { SourceEvent } from "../../records/source";
 import { Unit } from "../../records/unit";
 import { buildIndex } from "../../test-data/build-index";
+import { projectMatterLog } from "../../test-data/test-matters";
 import { writePassages } from "../../test-data/write-passages";
-import { projectMatterLog } from "../matters/matter-events";
 import { MATTER_INDEX } from "../matters/matter-index";
 import { readMatterById, readOpenMatters } from "../matters/matter-index-reads";
 import { appendMatterEvent } from "../matters/matter-writer";
@@ -19,7 +19,7 @@ import { submitOwnerRequest } from "../owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../owner-requests/submitted-requests";
 import {
-  matterSituationPath,
+  projectSituationPath,
   readShownSituations,
 } from "../pages/situation-parts";
 import { search } from "../search/search";
@@ -122,9 +122,9 @@ it("`said` is his words and is required; `withSources` and `cuts` are left out b
   ).toBe(false);
 });
 
-it("a matter's situation is hidden by a deleted fact its call was shown, even one no part cites", async () => {
-  const id = "matter_dddddddddddd";
-  const path = matterSituationPath(id);
+it("a project's situation is hidden by a deleted fact its call was shown, even one no part cites", async () => {
+  const id = "shop-fit-out";
+  const path = projectSituationPath(id);
   writeJson(path, {
     built: "2026-11-20T00:00:00.000Z",
     inputs: "0123456789abcdef",
@@ -152,8 +152,8 @@ it("a matter's situation is hidden by a deleted fact its call was shown, even on
         units: [{ id: "unit_9", refs: ["m9"] }],
       }).shown;
     // The message holding the fact no part cites: its fact is reached, so the reading hides until redone.
-    expect(reached(["m9"])).toEqual([shownKeyOf.matterSituation(id)]);
-    expect(reached(["unit_found"])).toEqual([shownKeyOf.matterSituation(id)]);
+    expect(reached(["m9"])).toEqual([shownKeyOf.projectSituation(id)]);
+    expect(reached(["unit_found"])).toEqual([shownKeyOf.projectSituation(id)]);
     expect(reached(["m_other"])).toEqual([]);
   } finally {
     rmSync(path, { force: true });

@@ -1,4 +1,4 @@
-import { afterEach, expect, setSystemTime, test } from "bun:test";
+import { afterEach, expect, test as it, setSystemTime } from "bun:test";
 import { rmSync } from "node:fs";
 import { clock, DAY, iso, MIN } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
@@ -12,8 +12,8 @@ import {
 } from "../../memory/ledger/instructions";
 import { withOverridesOf } from "../../memory/matters/matter-delivery";
 import { readIsDirect } from "../../memory/matters/matter-direct";
-import { matterSubjectOf } from "../../memory/matters/matter-filter";
 import { MATTER_INDEX } from "../../memory/matters/matter-index";
+import { matterSubjectOf } from "../../memory/matters/matter-subject";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { readPeople } from "../../memory/people/read-people";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
@@ -40,12 +40,12 @@ const line = (
   when = at
 ) => ({ at: when, effect, scope });
 
-test("settle-default-60: his default settle is 60 seconds", () => {
+it("settle-default-60: his default settle is 60 seconds", () => {
   expect(PREFERENCE_DEFAULTS.wakeSettleSeconds).toBe(60);
   expect(DEFAULT_SETTLE_MS).toBe(60_000);
 });
 
-test("direct-matter-interrupts: direct reads as offer, high impact and interrupt; a later narrower no-direct or private wins", () => {
+it("direct-matter-interrupts: direct reads as offer, high impact and interrupt; a later narrower no-direct or private wins", () => {
   const onKit = [line("direct", "person:test-kit")];
   expect(isDirectOn(onKit)).toBe(true);
   expect(effectOf(onKit, "interrupt", "quiet")).toBe(true);
@@ -85,7 +85,7 @@ test("direct-matter-interrupts: direct reads as offer, high impact and interrupt
   expect(effectOf(kept, "interrupt", "quiet")).toBe(false);
 });
 
-test("direct-wakes-at-once: a direct person's message wakes its agent at once; others settle; stop puts the settle back", async () => {
+it("direct-wakes-at-once: a direct person's message wakes its agent at once; others settle; stop puts the settle back", async () => {
   const { agentService, waiting } = setup();
   const id = await waiting();
   advance(30 * 60_000);
@@ -132,7 +132,7 @@ test("direct-wakes-at-once: a direct person's message wakes its agent at once; o
   expect(due()).toMatchObject({ in: DEFAULT_SETTLE_MS });
 });
 
-test("direct-watch: a direct matter's watch hears each message of its people and never closes by code", async () => {
+it("direct-watch: a direct matter's watch hears each message of its people and never closes by code", async () => {
   const m = (id: string, over: Partial<MatterNow> = {}) =>
     ({
       control: "life",
@@ -178,7 +178,7 @@ test("direct-watch: a direct matter's watch hears each message of its people and
   expect(waiting[1]?.triggers).toHaveLength(2);
 });
 
-test("direct-watch: one without people still never closes by code; one he holds wakes nothing; one wake a look per chat, per channel", async () => {
+it("direct-watch: one without people still never closes by code; one he holds wakes nothing; one wake a look per chat, per channel", async () => {
   const people = await readPeople();
   const ending = {
     ends: true,
@@ -277,7 +277,7 @@ test("direct-watch: one without people still never closes by code; one he holds 
   ).toHaveLength(1);
 });
 
-test("direct-channel: a direct chat or app holds on a matter in it, through the matter's own subject", () => {
+it("direct-channel: a direct chat or app holds on a matter in it, through the matter's own subject", () => {
   const m = {
     id: "matter_000000000006",
     people: [],
@@ -296,7 +296,7 @@ test("direct-channel: a direct chat or app holds on a matter in it, through the 
   ).toBe(false);
 });
 
-test("direct-primary-channel: readIsDirect includes the primary source's channel even when revised sources omit it", () => {
+it("direct-primary-channel: readIsDirect includes the primary source's channel even when revised sources omit it", () => {
   const id = "matter_000000000007";
   appendMatterEvent({
     at,
@@ -331,7 +331,7 @@ test("direct-primary-channel: readIsDirect includes the primary source's channel
   expect(readIsDirect()(id, "{}")).toBe(true);
 });
 
-test("direct-wakes-at-once: his answer still outranks an earlier direct event; an expired direct line costs no read", () => {
+it("direct-wakes-at-once: his answer still outranks an earlier direct event; an expired direct line costs no read", () => {
   const t0 = Date.parse(at);
   const s = { opened_at: iso(t0 - DAY), wait_until: iso(t0 + DAY) };
   const events = [

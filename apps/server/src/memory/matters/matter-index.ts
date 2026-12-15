@@ -26,7 +26,7 @@ import {
   syncFile,
   writeProjectionStamp,
 } from "../store/projection";
-import { isOwedByHim, matterRecheckOf } from "./matter-due";
+import { isOwedByHim } from "./matter-due";
 import type {
   AcceptedMatterEvent,
   InstantOf,
@@ -35,7 +35,7 @@ import type {
 import {
   emptyMatterFold,
   eventRefsOf,
-  foldMatterEvents,
+  foldVisibleMatterEvents,
   isActionableStepKind,
   isClosingMatter,
   isEventDeleted,
@@ -77,8 +77,10 @@ function deletionsStampFor(db: Database, d: Deletions): string {
     "select 1 as one from log_refs where ref = ?"
   );
   const inLog = (r: string) => hasRef.get(refKeyOf(r)) !== null;
-  const gone = [...d.refs].filter(inLog).sort();
-  const cut = [...d.cuts.keys()].filter((r) => isCut(r, d) && inLog(r)).sort();
+  const gone = [...d.refs].filter(inLog).sort((a, b) => a.localeCompare(b));
+  const cut = [...d.cuts.keys()]
+    .filter((r) => isCut(r, d) && inLog(r))
+    .sort((a, b) => a.localeCompare(b));
   if (gone.length === 0 && cut.length === 0) {
     return EMPTY_DELETIONS_STAMP;
   }
@@ -125,10 +127,13 @@ function upsertFoldMatters(
       JSON.stringify(m),
       JSON.stringify(holdsByMatter.get(m.id) ?? []),
       JSON.stringify(accepted),
-      Math.min(
-        Date.parse(m.nextLook ?? matterRecheckOf(m)),
-        Date.parse(m.watch?.until ?? "") || Number.POSITIVE_INFINITY
-      ),
+      (() => {
+        const next = Math.min(
+          m.nextLook ? Date.parse(m.nextLook) : Number.POSITIVE_INFINITY,
+          m.watch?.until ? Date.parse(m.watch.until) : Number.POSITIVE_INFINITY
+        );
+        return Number.isFinite(next) ? next : null;
+      })(),
       Math.min(
         ...m.steps.flatMap((step) =>
           step.due && !step.ending && isOwedByHim(step.kind ?? "to_do")
@@ -185,12 +190,7 @@ function rebuildInTx(
   );
   recordLogRefs(db, events);
   const instants = recordInstantsNow();
-  const fold = foldMatterEvents(
-    emptyMatterFold(),
-    events.filter((e) => !isEventDeleted(e, d)),
-    instants,
-    d
-  );
+  const fold = foldVisibleMatterEvents(emptyMatterFold(), events, instants, d);
   upsertFoldMatters(db, fold, new Map(), placesOf(events, 0));
   const insertClosure = db.query(
     "insert into hidden_closures (id, closure_json) values (?, ?)"
@@ -262,7 +262,7 @@ const isSliceGrownInTx = (
   const fold = emptyMatterFold();
   let positions: Map<string, number>;
   try {
-    positions = loadRowsInto(db, new Set(kept.map((e) => e.matterId)), fold);
+    positions = loadRowsInto(db, new Set(events.map((e) => e.matterId)), fold);
   } catch {
     return false;
   }
@@ -282,7 +282,7 @@ const isSliceGrownInTx = (
       return false;
     }
   }
-  foldMatterEvents(fold, kept, recordInstantsNow(), d);
+  foldVisibleMatterEvents(fold, events, recordInstantsNow(), d);
   const first =
     db
       .query<{ n: number }, []>(

@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { PUSH_ID } from "@life/push-relay/push";
 import { z } from "zod";
 import { PERSON_PICTURES, pictureFileOf } from "../../../memory/identity/party";
+import { readPersonalGuide } from "../../../memory/ledger/instructions";
 import { readPlacesVisited } from "../../../memory/people/places";
 import { readObservation } from "../../../memory/reads/changes";
 import { readsOnce } from "../../../memory/reads/find-refs";
@@ -14,6 +16,10 @@ import { deepLinkOf } from "../../../memory/refs/refs";
 import { personalParts } from "../../../personal/person-parts";
 import { situationDescriptionSuffix } from "../../../personal/personal-add-ons";
 import { isoDateTime } from "../../../records/fields";
+import {
+  readExactAlertById,
+  readExactAlerts,
+} from "../../matters/exact-alerts";
 import { readPeopleAndOrganizations } from "../../matters/matter-rows";
 import { readPublishedMeeting } from "../../outputs/appointments-calendar";
 import { searchInWorker } from "../../search/search-in-worker";
@@ -46,12 +52,35 @@ const FetchArgs = z.object({
     .describe("A recording cut before this instant (a call's `until`)"),
 });
 
+const readExactAlertFetch = (
+  id: string
+): Record<string, unknown> | undefined => {
+  if (!(id.startsWith("alrt_") || PUSH_ID.test(id))) {
+    return undefined;
+  }
+  const alert = readExactAlertById(id);
+  if (alert) {
+    return { ...alert };
+  }
+  return id.startsWith("alrt_") ? { error: "alert not found", id } : undefined;
+};
+
 /** Opens any `fetch` ref with per-request appointment calendar bounds, `server`'s tool pages among the ask pages. */
-const openFetched = (
+const openFetched = async (
   { at, fromTurn, id, limit, until }: z.infer<typeof FetchArgs>,
   server: LifeServer
-) =>
-  openById(
+) => {
+  if (id === "guide:personal") {
+    return readPersonalGuide();
+  }
+  if (id === "alerts:exact") {
+    return { alerts: readExactAlerts() };
+  }
+  const exactAlert = readExactAlertFetch(id);
+  if (exactAlert !== undefined) {
+    return exactAlert;
+  }
+  return await openById(
     id,
     fromTurn,
     limit,
@@ -60,6 +89,7 @@ const openFetched = (
     { at, until },
     server.pages
   );
+};
 
 /** What `read_people_and_organizations` returns (its page): the parts on offer are only those whose add-on is on (`personalParts()`), so a client is never told of one that is not there. */
 export function peopleAndOrganizationsPage() {
@@ -85,7 +115,8 @@ const MAX_IDS = 64;
 function readPeopleAndOrganizationPictures(ids: readonly string[]) {
   const pictures: { data: string; id: string; mime: "image/jpeg" }[] = [];
   const missing: string[] = [];
-  for (const id of new Set(ids)) {
+  const uniqueIds = new Set(ids);
+  for (const id of uniqueIds) {
     try {
       const data = readFileSync(
         join(PERSON_PICTURES, pictureFileOf(id))
