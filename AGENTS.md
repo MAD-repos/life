@@ -1,5 +1,17 @@
 # Life
 
+## Development phase
+
+Life is pre-release. There are no external users or commitments to support earlier Life versions.
+Design for a fresh installation. A converted installation must run the same code.
+
+- Remove superseded implementations and update all clients together. Prefer deletion even when the change is larger.
+- Before reporting, assigning or fixing a regression, ask whether a fresh installation needs that behavior. Identify any real work or data at risk separately.
+- Check what still has value before building a migration. Get the owner's approval before migrating or discarding data. An expired request can still represent an open obligation.
+- Convert needed data once and remove the converter after verifying the result. Keep backups for recovery. Never add runtime compatibility paths for old Life versions.
+
+## Project
+
 A self-running memory of one person's life (the owner), built on his Mac from his voice, chats, iMessage, mail, Apple
 Notes, git and imported assistant chats: sources → units → episodes → observations → people and area pages, plus an
 always-on archive of deleted messages and old note versions. Shipped as Life.app; a checkout is for development.
@@ -85,8 +97,7 @@ doc named.
   (`memory-lock.ts`) guards every writer but the single-line appends listed there.
 - **What he deletes is one `deleted` correction, applied at read**, through `deleteFromMemory` alone (preview, then the
   write on its digest). The voice server's chapter units stay as stored. Both in `memory.md`.
-- **A rename or a new field backfills**: one migration in code, with his OK on the list, run by the app under the lock;
-  never by hand or from a worktree. The agent service store changes shape only by a store step. `memory.md`.
+- **Stored changes** follow the approved inventory and one-time conversion rules in `memory.md`. Use the designated writer under lock, never by hand or from a worktree on live data.
 - **The export copies in `imports/<source>/` are never rewritten, merged or deleted without his yes.**
 - **The archive is the only live copy of deleted messages and old note versions.** Never move, wipe or migrate its
   files; a new table only with his OK; keep it running. `sources.md`.

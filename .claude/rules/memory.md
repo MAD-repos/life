@@ -139,6 +139,9 @@ goes only with its conversation (`frozenUnits`, `units.ts`).
 
 ## A rename or a new field backfills
 
+Apply [Life's development phase](../../AGENTS.md#development-phase). Inventory affected records and outstanding work first.
+Verify the approved conversion on a copy before changing live data. Check that fresh and converted stores have the same shape and that continuing work still reaches its destination.
+
 - Under the 10 Dec 2026 rebuild ruling, live-data release steps (the retired startup migration module) are deleted once run; record each PR's stored-shape changes in its own file under `docs/plans/2026-12-10-rebuild-data-changes/<pr-or-batch>.md` (one file per PR avoids GitHub merge conflicts) for the single end-of-rebuild migration. Outside a rebuild, renaming anything stored (field, enum value, id, file, a unit id's recipe) or adding a field ships one run-once release step with his OK on the list, run under the lock at app start (never by hand or from a worktree; a checkout only on a copy), deleted once run on his data.
 - A new memory has nothing to migrate: `init` builds it whole in a folder beside it and moves it in at the end, so no
   other `life` process ever sees it half-made. Its one-time steps run and tick themselves on the first start.
@@ -147,12 +150,12 @@ goes only with its conversation (`frozenUnits`, `units.ts`).
 - A renamed value the models return keeps its prompt's version; cached outputs are backfilled.
 - Not a rename: a new recipe for new units only. A migration may drop lines of a day's episode file.
 - No migration: an optional field old lines truly lack, on a latest-line-wins file or where lacking it is true.
-- The agent service's store (`agent-service.sqlite`) changes shape only by a numbered step appended to `STORE_STEPS`
-  (`agent-service/store/store-step.ts`; step n stamps `pragma user_version` n, `STORE_VERSION` raised with it), the same change
-  made in `SCHEMA`, run in order by `runStoreSteps` at the helper's start, each behind a dated copy, in one transaction,
-  never on the app's state from a checkout (`isAppState`); steps are kept forever. `openAgentServiceStore` never migrates: it makes a
-  fresh store from `SCHEMA` and refuses one below `STORE_VERSION` or of another shape (`isOldShape`,
-  `agent-service-reads/agent-service-shape.ts`). `store-step.test.ts` steps every version to a fresh store's shape. Its handle is
+- The agent service's store (`agent-service.sqlite`) starts from the current `SCHEMA` and `STORE_VERSION`.
+  `openAgentServiceStore` refuses a mismatched store. The v7 to v8 conversion runs offline only with owner approval.
+  For subsequent store changes, update the schema and version together. When existing data needs conversion, use a numbered
+  step in `STORE_STEPS` (`agent-service/store/store-step.ts`). `runStoreSteps` runs each step at helper startup with a dated
+  backup and a transaction that stamps `pragma user_version`. Never run against live app state from a checkout.
+  Retire completed steps after verification and keep the current schema as the baseline. The handle is
   query-only: every write goes through `writing` (`agent-service/store/agent-service-writes.ts`). A failed step parks the helper and turns
   the Agents card red.
 - A store step that spreads old state over turns writes nothing on an open turn (it may still end, fail or be cut);
