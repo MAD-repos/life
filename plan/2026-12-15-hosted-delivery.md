@@ -2,7 +2,8 @@
 
 Created: 2026-12-15
 Updated: 2026-12-15
-Branch: t3/life-claude-runners
+Branch: ci/hosted-parity-1215
+PRs: [#3223](https://github.com/eric-edouard/life/pull/3223)
 
 Reduce local builds while retaining every required check. Build on the protected release rehearsal and portable trial in [parallel delivery](2026-12-13-parallel-delivery.md). Life is pre-release. No public version exists yet.
 
@@ -11,7 +12,7 @@ Reduce local builds while retaining every required check. Build on the protected
 - [x] Secure release refs · D01
 - [ ] Exercise synthetic checks on hosted runners · D02
 - [ ] Compare exact trees and replace proven checks · D03
-- [ ] Prepare versioned releases and notes · D04
+- [x] Prepare versioned releases and notes · D04
 - [ ] Rehearse Apple delivery · D05
 
 ## Decisions
@@ -22,7 +23,7 @@ D02. Standard runners only. Main pushes and main-only dispatch run read-only, pi
 
 D03. Do not enable PR execution before protected secret migration, access tests and an approved scope. Reuse only equivalent successful evidence tied to trusted workflow code, exact tree, base, tools and test selection. Keep local fallback, private cases, scrub, evaluations and publication checks. Missing evidence means local verification. No substitution on the strength of a main-only pilot.
 
-D04. Prepare release notes from public changes since the previous numeric tag. Use subscription AI in a private preparation session with no paid fallback. Review the notes, audit outcome and voice contract changes before creating a new tag. Retain provenance and the signed Sparkle feed. Keep private setup and hardware out of public jobs.
+D04. Prepare release notes from public changes since the last published numeric release. Use subscription AI in a private preparation session with no paid fallback. Review the notes, audit outcome and voice contract changes before creating a new tag. Retain provenance and the signed Sparkle feed. Keep private setup and hardware out of public jobs.
 
 D05. Separate personal distribution from public release. Exercise signing without public uploads. Verify TestFlight prerequisites, private symbol retention and installed Mac update readiness before changing delivery. Preserve working local delivery and rollback. Never silently drop local settings or deploy to testers during rehearsal.
 
@@ -49,3 +50,11 @@ D03 authorization. The owner approved removing only the seven repository duplica
 The release rules and environment ref restrictions were verified. Recovery sources for all seven credentials were validated. The hosted jobs share commands with the local gate. A synthetic git repository exercises release preparation and refusal of wrong refs, stale commits, missing audits and inconsistent notes. Next, land the advisory workflow, run it and repeat the protected rehearsal. No publication or tester distribution.
 
 Review correction. A failed release consumes its immutable tag but ships no changes. Reserve all numeric tags when selecting a version and use only published stable GitHub releases for the notes and contract baseline. Refuse incomplete history. Reused the shared serial worker for the hosted jobs.
+
+## Hosted results
+
+[Initial rollout](https://github.com/eric-edouard/life/pull/3223) landed as 80a4709fb. The published tree matched the local check (5,897 application tests and 617 voice tests). The first notes draft uses the full history and identifies the changed contract. No audit verdict or tag was created. The review's history lookup case passed with synthetic released and reserved tags and an unavailable API.
+
+[Hosted checks](https://github.com/eric-edouard/life/actions/runs/49583168694) and the [protected manual rehearsal](https://github.com/eric-edouard/life/actions/runs/49583203125) started on that commit. Verify the terminal jobs before changing credentials or crediting any hosted result.
+
+D05 correction. The combined TestFlight build and publish command could distribute the build before symbols were retained. Split archive, symbol capture, local export and explicit upload. A synthetic CLI fixture requires stored symbol metadata at upload and proves missing symbols prevent even export. App Store Connect has an app record but no internal group. No tester changes or uploads.

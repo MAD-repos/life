@@ -98,7 +98,7 @@ Every phone release archives its dSYMs (`scripts/release/dsyms.ts`):
 
 - `bun run install:phone` (`scripts/release/install-phone.ts`): build from a clean standing worktree (`derived/install-build`) and install onto the owner's connected phone over USB/Wi-Fi.
 - `bun run install:phone --delivery ota` (`scripts/release/install-phone-ota.ts`): signed over-the-air build uploaded to the phone update feed.
-- `bun run install:phone --delivery testflight` (`scripts/release/testflight.ts`): archive, archive dSYMs, and upload to TestFlight's internal group via `asc`.
+- `bun run install:phone --delivery testflight` (`scripts/release/testflight.ts`): locally archive and retain dSYMs before exporting an IPA, then upload to TestFlight's internal group via `asc`.
 
 ## A release that migrates stored data
 
