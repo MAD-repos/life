@@ -13,6 +13,7 @@ import {
   runMatterFixture,
   summarizeMatterPopulation,
 } from "./matter-eval";
+import { matterEvalCoverageLineOf } from "./matter-eval-retry";
 
 const FIXTURES_DIR = join(import.meta.dir, "matter-fixtures");
 
@@ -159,6 +160,52 @@ test("attention-eval-stops-only-on-decided-failure: retries once under bar and s
   expect(
     matterEvalFailuresOf(summarizeMatterPopulation(res.rows), 2, [])
   ).toStrictEqual([]);
+});
+
+describe("matter-eval json retry and coverage", () => {
+  it("retries a single invalid-JSON parse error once and reports coverage", async () => {
+    const f1 = join(FIXTURES_DIR, "paid-invoice-closes.json");
+    const lines: string[] = [];
+    let attempts = 0;
+    const res = await evaluateMatterFiles(
+      [f1],
+      { check: true },
+      (fixture) => {
+        attempts += 1;
+        if (attempts === 1) {
+          return Promise.reject(new SyntaxError("Unexpected token in JSON"));
+        }
+        return Promise.resolve({
+          matters: [],
+          metrics: {
+            arm: "engine",
+            closureExpected: 0,
+            closureHits: 0,
+            criticalMissed: 0,
+            duplicates: 0,
+            expected: 1,
+            falseCloses: 0,
+            fixtureId: fixture.id,
+            hits: 1,
+            produced: 1,
+            rejected: 0,
+            unnecessaryAsks: 0,
+            unwanted: 0,
+          },
+        });
+      },
+      (line) => {
+        lines.push(line);
+      }
+    );
+    expect(attempts).toBe(2);
+    expect(res.rows).toHaveLength(1);
+    expect(res.skipped).toStrictEqual([]);
+    expect(lines).toContain("matter eval coverage: 1/1 judged (0 skipped)");
+    expect(
+      matterEvalCoverageLineOf(1, 2, [{ failure: "SyntaxError", id: "x" }])
+    ).toBe("matter eval coverage: 1/2 judged (1 skipped: x)");
+  });
 });
 
 test("matter-eval-skips-unusable-engine: an engine that can't run skips the gate, a model's failure still counts", () => {

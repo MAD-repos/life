@@ -23,6 +23,10 @@ import {
 import { Engine } from "../../apps/server/src/core/engine";
 import type { ProjectShown } from "../../apps/server/src/records/project";
 import { parseScriptArgs } from "../shared/script-cli";
+import {
+  evaluateOneWithRetries,
+  matterEvalCoverageLineOf,
+} from "./matter-eval-retry";
 
 const CLI_CALLS_AT_ONCE = 4;
 
@@ -349,15 +353,12 @@ export async function evaluateMatterFiles(
   const rows: MatterPopulationMetrics[] = [];
   const skipped: SkippedMatterFixture[] = [];
   let [lastMessage, next, stopped] = ["", 0, false];
-  const evalOne = async (file: string, index: number) => {
+  const evalOpts = { ...opts, isUnderBar: isFixtureUnderBarOf, progress, run };
+  const evalOne = async (file: string, index: number): Promise<void> => {
     let status = "passed";
     const fixture = readMatterFixture(file);
     try {
-      let { metrics } = await run(fixture, { engine: opts.engine });
-      if (opts.check && isFixtureUnderBarOf(metrics)) {
-        progress(`matter eval ${fixture.id}: under bar, retrying once`);
-        ({ metrics } = await run(fixture, { engine: opts.engine }));
-      }
+      const metrics = await evaluateOneWithRetries(fixture, evalOpts);
       rows.push(metrics);
       if (
         metrics.criticalMissed > MATTER_EVAL_MOST.criticalMissed ||
@@ -366,8 +367,8 @@ export async function evaluateMatterFiles(
         status = "failed";
         stopped ||= opts.check;
       }
-    } catch (e) {
-      const { message, name } = e as Error;
+    } catch (error) {
+      const { message, name } = error as Error;
       status = "skipped";
       skipped.push({ failure: name, id: fixture.id });
       if (
@@ -387,7 +388,7 @@ export async function evaluateMatterFiles(
   await Promise.all(
     Array.from(
       { length: Math.min(CLI_CALLS_AT_ONCE, files.length) },
-      async () => {
+      async (): Promise<void> => {
         while (!stopped && next < files.length) {
           const i = next;
           next += 1;
@@ -397,6 +398,7 @@ export async function evaluateMatterFiles(
       }
     )
   );
+  progress(matterEvalCoverageLineOf(rows.length, files.length, skipped));
   return { lastMessage, rows, skipped };
 }
 

@@ -171,6 +171,27 @@ class DeskFamilyInventory(unittest.TestCase):
         self.assertIn(("apps/web-relay/relay.ts", "signupDesk"), unrelated_domain)
         self.assertIn(("docs/design/2026-11-28-onboarding/index.html", "desk"), unrelated_domain)
 
+    def test_ordinary_desk_prose_passes_while_code_identifiers_still_fail(self):
+        files = {
+            "apps/server/src/delivery.test.ts": (
+                'const msg = "Package left at the front desk and hotel reception desk.";\n'
+                'const note = "Left my keys on my desk at home.";\n'
+                'const bad = "Use front_desk or `desk` or desk.sqlite";\n'
+            ),
+        }
+        res = self.scan_virtual(files)
+        active = [(ln, tok) for _, ln, _, tok, _, _ in res["active"]]
+        self.assertEqual(active, [(3, "front_desk"), (3, "desk"), (3, "desk")])
+        prose = [(ln, tok, why) for _, ln, _, tok, why, _ in res["classified"]["unrelated_word"]]
+        self.assertEqual(
+            prose,
+            [
+                (1, "desk", "ordinary-desk-prose"),
+                (1, "desk", "ordinary-desk-prose"),
+                (2, "desk", "ordinary-desk-prose"),
+            ],
+        )
+
     def test_migration_immutable_negative_and_history_evidence(self):
         files = {
             "apps/server/src/agent-service/test-support/desk-store-v2.sql": (

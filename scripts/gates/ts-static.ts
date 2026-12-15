@@ -11,7 +11,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
-import { gitOut } from "@life/server/src/core/git";
+import { git, gitOut } from "@life/server/src/core/git";
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 import type { GateFinding } from "./findings-baseline";
 import {
@@ -71,19 +71,86 @@ const biomeFindingsOf = (report: {
         };
       }
     );
-const readBiomeFindings = (paths: string[] = [], cwd?: string): GateFinding[] =>
-  biomeFindingsOf(
-    reportOf(
-      [
-        resolve("node_modules/.bin/biome"),
-        "check",
-        "--reporter=json",
-        "--max-diagnostics=none",
-        ...paths,
-      ],
-      cwd
-    )
+interface BiomeSummary {
+  diagnosticsNotPrinted?: number;
+  errors?: number;
+  skipped?: number;
+  unchanged?: number;
+  warnings?: number;
+}
+interface BiomeReport {
+  command?: string;
+  diagnostics: Diagnostic[];
+  summary?: BiomeSummary;
+}
+const FAILED_BIOME_SCAN =
+  /^(?:parse|deserialize|internalError|internal|io)(?:\/|$)/u;
+const LINTABLE_PATH = /\.(?:tsx?|json)$/u;
+
+const isSummaryIncomplete = (
+  report: BiomeReport,
+  findingsCount: number,
+  isSummaryRequired: boolean
+): boolean => {
+  const { summary } = report;
+  if (!summary) {
+    return isSummaryRequired;
+  }
+  const hasBadTotals =
+    isSummaryRequired &&
+    (report.command !== "check" ||
+      !((summary.unchanged ?? 0) > 0) ||
+      (summary.errors ?? 0) + (summary.warnings ?? 0) !== findingsCount);
+  return (
+    hasBadTotals ||
+    (summary.skipped ?? 0) !== 0 ||
+    (summary.diagnosticsNotPrinted ?? 0) !== 0
   );
+};
+
+const assertCompleteBiomeReport = (
+  report: BiomeReport,
+  findings: GateFinding[],
+  isSummaryRequired = false
+): void => {
+  const hasFatal = report.diagnostics.some(
+    (d: Diagnostic): boolean =>
+      d.severity === "fatal" ||
+      !d.category ||
+      FAILED_BIOME_SCAN.test(d.category)
+  );
+  if (
+    isSummaryIncomplete(report, findings.length, isSummaryRequired) ||
+    hasFatal
+  ) {
+    throw new Error("Incomplete Biome scan. Refusing to use partial report.");
+  }
+};
+
+const readBiomeReport = (paths: string[] = [], cwd?: string): BiomeReport => {
+  const report: BiomeReport = reportOf(
+    [
+      resolve("node_modules/.bin/biome"),
+      "check",
+      "--reporter=json",
+      "--max-diagnostics=none",
+      ...paths,
+    ],
+    cwd
+  );
+  return report;
+};
+
+const readBiomeFindings = (
+  paths: string[] = [],
+  cwd?: string,
+  isSummaryRequired = false
+): GateFinding[] => {
+  const report = readBiomeReport(paths, cwd);
+  const findings = biomeFindingsOf(report);
+  assertCompleteBiomeReport(report, findings, isSummaryRequired);
+  return findings;
+};
 /** A scoped lint cannot spend a whole-repo allowance: each rule stays at or below its base-file count. */
 const scopedBiomeProblemsOf = (
   before: GateFinding[],
@@ -202,7 +269,6 @@ const reportScopedBiome = (problems: string[], count: number): void => {
   }
 };
 
-const EXAMPLE_LIMIT = 3;
 const reductionsOf = (
   before: GateFinding[],
   after: GateFinding[]
@@ -231,13 +297,49 @@ const checkScopedBiome = async (paths: string[]): Promise<void> => {
   }
   const before =
     previous.length > 0 ? readBiomeFindings(previous, snapshot) : [];
-  const reductions = reductionsOf(before, findings);
-  if (reductions.length > 0) {
-    process.stderr.write(
-      `Possible stale Biome baseline: ${reductions.length} decreases in changed files, including ${reductions.slice(0, EXAMPLE_LIMIT).join(", ")}. Confirm with bun scripts/gates/shrink-baselines.ts biome and inspect the diff before review.\n`
-    );
-  }
   reportScopedBiome(scopedBiomeProblemsOf(before, findings), paths.length);
+};
+
+const changedLintablePathsOf = (base: string): string[] => [
+  ...new Set(
+    [
+      ...gitOut(".", ["diff", "--no-renames", "--name-only", "-z", base]).split(
+        "\0"
+      ),
+      ...gitOut(".", [
+        "ls-files",
+        "--others",
+        "--exclude-standard",
+        "-z",
+      ]).split("\0"),
+    ].filter(
+      (path: string): boolean => Boolean(path) && LINTABLE_PATH.test(path)
+    )
+  ),
+];
+
+/** On full Biome runs, changed files still cannot rise above origin/main even when global ceilings have headroom. */
+const changedBiomeProblems = async (
+  findings: GateFinding[]
+): Promise<string[]> => {
+  const mergeBase = git(".", ["merge-base", "origin/main", "HEAD"]);
+  const base =
+    mergeBase.exitCode === 0 ? mergeBase.stdout.toString().trim() : "";
+  const changed = base ? changedLintablePathsOf(base) : [];
+  if (changed.length === 0) {
+    return [];
+  }
+  const snapshot = await readBiomeBaseSnapshot(base);
+  const previous = await presentPathsOf(changed, snapshot);
+  const before =
+    previous.length > 0 ? readBiomeFindings(previous, snapshot) : [];
+  const changedSet = new Set(changed);
+  return scopedBiomeProblemsOf(
+    before,
+    findings.filter((finding: GateFinding): boolean =>
+      changedSet.has(finding.path)
+    )
+  );
 };
 
 /** A row of Fallow's JSON report. */
@@ -377,12 +479,21 @@ if (import.meta.main) {
   try {
     if (positionals[0] === "biome" && positionals.length > 1) {
       await checkScopedBiome(positionals.slice(1));
+    } else if (positionals[0] === "biome") {
+      const isShrinking = Bun.env.SHRINK_BASELINES === "1";
+      const findings = readBiomeFindings([], undefined, isShrinking);
+      const extraProblems = isShrinking
+        ? []
+        : await changedBiomeProblems(findings);
+      runFindingGate((): void => {
+        checkFindingBaseline(TS_BASELINES.biome, findings, [], {
+          extraProblems,
+        });
+      });
     } else {
       runFindingGate((): void => {
         const kind = positionals[0];
-        if (kind === "biome") {
-          checkFindingBaseline(TS_BASELINES.biome, readBiomeFindings());
-        } else if (kind === "fallow") {
+        if (kind === "fallow") {
           checkFallowBaselines(readFallowFindings());
         } else if (kind === "dupes") {
           checkFindingBaseline(TS_BASELINES.dupes, readDupeFindings());
@@ -399,8 +510,10 @@ if (import.meta.main) {
 }
 
 export {
+  assertCompleteBiomeReport,
   biomeFindingsOf,
   readBiomeFindings,
+  readBiomeReport,
   readDupeFindings,
   readFallowFindings,
   reductionsOf,

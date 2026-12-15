@@ -6,7 +6,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { execSyncResult } from "../shared/script-cli";
@@ -17,20 +17,19 @@ import {
   risingFindingsOf,
 } from "./findings-baseline";
 import {
+  assertCompleteBiomeReport,
   biomeFindingsOf,
   reductionsOf,
   scopedBiomeProblemsOf,
+  TS_BASELINES,
 } from "./ts-static";
 
 describe("ts-static 1", () => {
-  test("ts-gate-exact-baselines: additions, stale counts and invalid counts fail", (): void => {
+  test("ts-gate-exact-baselines: additions and invalid counts fail while reductions within ceiling pass", (): void => {
     expect(baselineProblemsOf({ rule: 2 }, { rule: 2 })).toStrictEqual([]);
-    for (const actual of [{ rule: 3 }, { rule: 1 }, {}] as Record<
-      string,
-      number
-    >[]) {
-      expect(baselineProblemsOf({ rule: 2 }, actual)).not.toStrictEqual([]);
-    }
+    expect(baselineProblemsOf({ rule: 2 }, { rule: 1 })).toStrictEqual([]);
+    expect(baselineProblemsOf({ rule: 2 }, {})).toStrictEqual([]);
+    expect(baselineProblemsOf({ rule: 2 }, { rule: 3 })).not.toStrictEqual([]);
     expect(baselineProblemsOf({}, { rule: 1 })).not.toStrictEqual([]);
     expect(baselineProblemsOf({ rule: -1 }, {})).not.toStrictEqual([]);
     const finding = biomeFindingsOf({
@@ -377,6 +376,51 @@ const scopedLintFixture = async (): Promise<
   return Object.assign(ws, { run });
 };
 
+const SHRINK_SCAN_JSON = JSON.stringify({
+  command: "check",
+  diagnostics: [{ category: "lint/new", message: "new", severity: "error" }],
+  summary: {
+    diagnosticsNotPrinted: 0,
+    errors: 1,
+    skipped: 0,
+    unchanged: 1,
+    warnings: 0,
+  },
+});
+
+const setupShrinkPatchFixture = async (
+  ws: ReturnType<typeof testWorkspace>
+): Promise<{ file: string; run: FixtureRun }> => {
+  const file = join(ws.path, TS_BASELINES.biome);
+  await mkdir(join(ws.path, "node_modules/.bin"), { recursive: true });
+  await mkdir(join(ws.path, "scripts/gates"), { recursive: true });
+  await Promise.all([
+    writeFile(
+      join(ws.path, "node_modules/.bin/biome"),
+      "#!/bin/sh\ncat scan.json\nexit 1\n",
+      { mode: 0o755 }
+    ),
+    writeFile(file, '{"lint/old": 2}\n'),
+    writeFile(join(ws.path, "scan.json"), SHRINK_SCAN_JSON),
+  ]);
+  const run: FixtureRun = (...args: string[]) =>
+    execSyncResult(args, { cwd: ws.path });
+  run("git", "init", "-q");
+  run("git", "add", TS_BASELINES.biome);
+  run(
+    "git",
+    "-c",
+    "user.name=T",
+    "-c",
+    "user.email=t@example.invalid",
+    "commit",
+    "-qm",
+    "base"
+  );
+  run("git", "update-ref", "refs/remotes/origin/main", "HEAD");
+  return { file, run };
+};
+
 describe("ts-static 4", () => {
   test("scoped-biome-includes-deletions: deleting a script is checked against its base and a typo is rejected", async () => {
     using fixture = await scopedLintFixture();
@@ -386,5 +430,60 @@ describe("ts-static 4", () => {
     const typo = run("bun", script, "biome", "never-existed.ts");
     expect(typo.code).toBe(1);
     expect(typo.stderr).toContain("exists in neither tree");
+  });
+});
+
+describe("ts-static 5", () => {
+  it("rejects incomplete Biome reports when shrinking or when fatal/skipped", () => {
+    const valid = {
+      command: "check",
+      diagnostics: [{ category: "lint/a", message: "m", severity: "error" }],
+      summary: {
+        diagnosticsNotPrinted: 0,
+        errors: 1,
+        skipped: 0,
+        unchanged: 1,
+        warnings: 0,
+      },
+    };
+    expect(() =>
+      assertCompleteBiomeReport(valid, biomeFindingsOf(valid), true)
+    ).not.toThrow();
+    for (const bad of [
+      { ...valid, summary: { ...valid.summary, skipped: 1 } },
+      { ...valid, summary: { ...valid.summary, diagnosticsNotPrinted: 1 } },
+      { ...valid, summary: { ...valid.summary, unchanged: 0 } },
+      { ...valid, summary: { ...valid.summary, errors: 2 } },
+      {
+        ...valid,
+        diagnostics: [{ category: "parse", message: "bad", severity: "error" }],
+      },
+    ]) {
+      expect(() =>
+        assertCompleteBiomeReport(bad, biomeFindingsOf(bad), true)
+      ).toThrow();
+    }
+  });
+});
+
+describe("ts-static 6", () => {
+  it("emits an idempotent downward-only diff from shrink-baselines --patch without mutating disk", async () => {
+    using ws = testWorkspace();
+    const { file, run } = await setupShrinkPatchFixture(ws);
+    const shrink = resolve("scripts/gates/shrink-baselines.ts");
+    const patch = run("bun", shrink, "--patch", "biome");
+    expect(patch.code).toBe(0);
+    expect(await readFile(file, "utf8")).toBe('{"lint/old": 2}\n');
+    expect(
+      execSyncResult(["git", "apply", "-"], {
+        cwd: ws.path,
+        stdin: patch.stdout,
+      }).code
+    ).toBe(0);
+    expect(await readFile(file, "utf8")).toBe("{}\n");
+    expect(run("bun", shrink, "--patch", "biome")).toMatchObject({
+      code: 0,
+      stdout: "",
+    });
   });
 });

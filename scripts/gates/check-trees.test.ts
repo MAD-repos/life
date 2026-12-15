@@ -3,12 +3,14 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitOut } from "@life/server/src/core/git";
+import { formatStepDuration } from "./check-runner";
 import { swiftTargetsOf } from "./check-swift-targets";
 import {
   checkLaneOf,
   hasPassed,
   hasPublicationProof,
   macPushTargetsOf,
+  proofMissReasonOf,
   readCheckChanges,
   readCleanTree,
   recordPassed,
@@ -253,5 +255,58 @@ describe("check artifact retention", () => {
     );
     expect(cleanup).toContain('"timings.jsonl"');
     expect(cleanup).toContain(".includes(entry)");
+  });
+});
+
+describe("check duration and proof miss formatting", () => {
+  it("formats step durations from step start and shows wave offset only for deferred steps", () => {
+    const waveStart = 10_000;
+    const slightOffset = 10_500;
+    const earlyEnd = 14_200;
+    const deferredStart = 200_000;
+    const deferredEnd = 266_200;
+    expect(formatStepDuration(waveStart, waveStart, earlyEnd)).toBe("4.2 s");
+    expect(formatStepDuration(slightOffset, waveStart, earlyEnd)).toBe("3.7 s");
+    expect(formatStepDuration(deferredStart, waveStart, deferredEnd)).toBe(
+      "66.2 s, wave +256.2 s"
+    );
+  });
+
+  it("explains proof cache misses for dirty trees and unmatched clean trees", () => {
+    const baseRef = "aaaa1111bbbb";
+    const cleanTree = "cccc2222dddd";
+    expect(
+      proofMissReasonOf({
+        baseRef,
+        full: false,
+        hasProof: false,
+        scope: "affected",
+        swift: false,
+        tree: undefined,
+        unlessPassed: true,
+      })
+    ).toContain("dirty working tree");
+    expect(
+      proofMissReasonOf({
+        baseRef,
+        full: false,
+        hasProof: false,
+        scope: "affected",
+        swift: true,
+        tree: cleanTree,
+        unlessPassed: true,
+      })
+    ).toBe("no matching pass for cccc2222 (base aaaa1111, affected, swift)");
+    expect(
+      proofMissReasonOf({
+        baseRef,
+        full: false,
+        hasProof: true,
+        scope: "affected",
+        swift: false,
+        tree: cleanTree,
+        unlessPassed: true,
+      })
+    ).toBe("");
   });
 });
