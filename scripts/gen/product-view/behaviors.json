@@ -265,7 +265,7 @@
     "id": "gmail",
     "group": "mail",
     "title": "Collect Gmail independently of Apple Mail",
-    "outcome": "A connected Google account lets Life poll Gmail into a local archive and fetch older mail separately.",
+    "outcome": "A connected Google account lets Life poll Gmail into a local archive and fetch older mail separately. Gmail drafts stay out of that archive, so an unsent draft cannot stand in for your reply.",
     "limit": "Account discovery can lag the first poll. Reconnect Google if authorization expires. A successful read grants no approval to send.",
     "journeys": [],
     "sources": [
@@ -911,6 +911,20 @@
     "related": ["voice-feed", "speaker"]
   },
   {
+    "id": "matter-link",
+    "group": "find",
+    "title": "Return to the Matter behind a link",
+    "outcome": "On iPhone a link to the whole Matter opens the Matter page, even when a decision about closing it is waiting.",
+    "limit": "A link to a particular request opens that card instead. Check the destination before deciding whether the work is finished.",
+    "journeys": ["J026"],
+    "sources": [
+      "apps/ios/LifeWire/Sources/LifeWire/Cards/RequestThreadItem.swift"
+    ],
+    "tests": ["apps/ios/Kit/Tests/LifeConnectorTests/LifeRefPageTests.swift"],
+    "evidence": "The reference tests check destination selection. They do not establish delivery of a push.",
+    "related": ["matters", "approval", "notify"]
+  },
+  {
     "id": "proof",
     "group": "find",
     "title": "Open the words behind an answer",
@@ -1039,7 +1053,7 @@
       "apps/server/src/agent-service/main-session/matter-conversation.test.ts",
       "apps/android/app/src/test/kotlin/com/ericedouard/life/ThreadModelTest.kt"
     ],
-    "evidence": "Fixtures cover an explicit revision and routing “Done” without a worker. They do not establish that asking a question preserves the matter or draft.",
+    "evidence": "The linked fixtures cover an explicit revision and routing “Done” without a worker. In a separate synthetic check at 2047118ed, asking “What are we waiting for?” withdrew the pending draft before the worker answered. No live model ran.",
     "related": ["steer", "attach", "review", "assign"]
   },
   {
@@ -1399,8 +1413,8 @@
   {
     "id": "suggest",
     "group": "send",
-    "title": "Get a suggested reply",
-    "outcome": "Life can prepare up to three suggestions for an unanswered conversation. Tap one to work with the words in the composer.",
+    "title": "Get quick reply suggestions",
+    "outcome": "With agent replies off, Life can prepare up to three suggestions for an unanswered conversation. Tap one to work with the words in the composer.",
     "limit": "Muted or archived chats can be skipped. A new message can invalidate the suggestion. Nothing is sent by generating it.",
     "journeys": ["J042"],
     "sources": [
@@ -1409,7 +1423,28 @@
     ],
     "tests": ["apps/server/src/host/messaging/quick-suggestions.test.ts"],
     "evidence": "Eligibility, freshness and wording with model replies supplied.",
-    "related": ["style", "review"]
+    "related": ["style", "review", "agent-reply"]
+  },
+  {
+    "id": "agent-reply",
+    "group": "send",
+    "title": "Review one agent draft in Home or Messaging",
+    "outcome": "With agent replies on, a fresh unanswered chat can reach an existing worker instead of producing quick suggestions. The worker can check other evidence, stay quiet or offer one draft that you can edit from either place.",
+    "limit": "Requests-only mode, a missing worker or an exhausted budget can leave no proposal. Skip dismisses this proposal. New evidence can stop a send between parts. Check the outcome before trying again.",
+    "journeys": ["J042", "J002", "J001"],
+    "sources": [
+      "apps/server/src/agent-service/wakes/route-chat-replies.ts",
+      "apps/server/src/agent-service/owner-requests/chat-replies.ts",
+      "apps/server/src/memory/owner-requests/proactive-reply.ts",
+      "apps/server/src/memory/owner-requests/owner-request-send.ts"
+    ],
+    "tests": [
+      "apps/server/src/agent-service/wakes/route-chat-replies.test.ts",
+      "apps/server/src/memory/owner-requests/proactive-reply.test.ts",
+      "apps/ios/Kit/Tests/LifeConnectorTests/AgentReplyDraftTests.swift"
+    ],
+    "evidence": "Fixtures check routing, stale evidence and phone choices. The related journeys cover parts of approval and sending. No live test here measures the usefulness of unsolicited drafts.",
+    "related": ["suggest", "wait", "review", "delivery", "partial"]
   },
   {
     "id": "translate",
@@ -1926,14 +1961,17 @@
     "group": "access",
     "title": "Diagnose an unreachable computer",
     "outcome": "Choose the address used by your phone. Check reachability and the paired route from diagnostics when away from home.",
-    "limit": "A valid pairing does not guarantee a working route. Recheck the host and address before pairing again.",
+    "limit": "After restarting the phone, unlock it before retrying. The app waits for Keychain access and can replace a damaged link secret. If the route still fails, check the computer address before pairing again.",
     "journeys": ["J010"],
     "sources": [
+      "apps/ios/Kit/Sources/MacLink/MacLinkSecret.swift",
+      "apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift",
       "apps/ios/Kit/Sources/ServerAPI/MacReach.swift",
       "apps/ios/Life/Settings/DiagnosticsView.swift",
       "apps/server/src/host/http/mac-link.ts"
     ],
     "tests": [
+      "apps/ios/Kit/Tests/MacLinkTests/MacLinkTests.swift",
       "apps/ios/Kit/Tests/UploadTests/MacReachTests.swift",
       "apps/server/src/host/http/mac-link.test.ts"
     ],

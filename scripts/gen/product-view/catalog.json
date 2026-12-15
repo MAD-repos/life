@@ -137,7 +137,7 @@
           "id": "send",
           "title": "Prepare and send messages",
           "summary": "Suggest · translate · edit · forward · react · send · recover",
-          "body": "Suggestions are text. Sending requires the reviewed draft and destination. If nothing went out, the card can reopen. If delivery is uncertain, Life avoids an automatic retry. Editing and unsending depend on the channel.",
+          "body": "Quick suggestions are text. Turning on agent replies replaces them with a worker that can check other evidence and propose a draft or stay quiet. Sending requires the reviewed draft and destination. If nothing went out, the card can reopen. If delivery is uncertain, Life avoids an automatic retry. Editing and unsending depend on the channel.",
           "journeys": ["J042", "J043", "J001", "J044"]
         },
         {
@@ -182,7 +182,7 @@
         {
           "id": "recovery",
           "title": "Protect and move data",
-          "summary": "Phone exports · recorder library · computer backup · Mac migration",
+          "summary": "Phone exports · recorder library · computer backup · move to another Mac",
           "body": "A phone export, a voice-server transfer and a complete computer recovery protect different material. Keep the original safe while checking the restored copy. Access and credentials can require setup again.",
           "journeys": ["J053", "J054", "J055", "J056"],
           "related": ["rebuild"]

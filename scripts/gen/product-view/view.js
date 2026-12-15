@@ -1,8 +1,17 @@
 // Loaded by Floorplan after its viewer API. Only the packaged preview gets this extension.
 if (globalThis.Floorplan?.version === 1) {
   const fp = globalThis.Floorplan;
-  const { areas, journeys, unplaced, notes, promise, behaviors, run } =
-    "LIFE_PRODUCT_DATA";
+  const {
+    areas,
+    domains,
+    localText,
+    journeys,
+    unplaced,
+    notes,
+    promise,
+    behaviors,
+    run,
+  } = "LIFE_PRODUCT_DATA";
   const { h, hk } = fp;
   // Use the same self-contained style injection as Floorplan's built-in UI extensions.
   const style = document.createElement("style");
@@ -50,6 +59,7 @@ button.life-link:focus-visible { outline: 2px solid var(--tone, var(--text)); ou
 .life-view .life-row:hover,
 .life-view .life-start:hover,
 button.life-link:hover { color: var(--tone); background: var(--hair); }
+.life-view a.life-file { color: inherit; text-decoration: none; }
 .life-arrow { margin-left: auto; font-size: 20px; color: var(--text-3); }
 .life-id,
 .life-view .life-origin { font: 12px / 1.6 var(--mono); color: var(--tone); }
@@ -133,6 +143,20 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
   body.in-flow:has(.life-view) #flowbar { top: calc(var(--hh) + 2px); bottom: auto; left: 50%; width: calc(100% - 16px); padding: 4px 8px; }
   body:has(.life-view) #panel { height: min(56vh, 480px); }
 }
+.life-board.life-domains { width: min(100%, 560px); }
+.life-domains .life-heading { display: flex; align-items: baseline; gap: 10px; }
+.life-domains .life-heading button { width: auto; font: inherit; padding: 0; color: var(--text-2); background: none; border: none; }
+.life-domain-list { display: grid; gap: 7px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr)); }
+.life-domain-list button { font-size: 14px; font-weight: 560; padding: 12px 14px; border-radius: 12px; }
+.life-domain-list small { font-weight: 400; font-size: 12px; margin: 5px 0 0; }
+.life-domain-list button[aria-pressed=true] { border-color: var(--text-2); }
+.life-top .life-crumb { color: var(--tone); }
+@media(max-width: 760px) {
+  .life-domain-list { grid-template-columns: 1fr 1fr; }
+  .life-domain-list button { padding: 9px; font-size: 12px; }
+  .life-domain-list small { display: none; }
+  .life-domains .life-heading { margin-bottom: 9px; font-size: 17px; }
+}
 .life-stop:hover { text-decoration: underline; }
 .life-stop { padding: 3px 0; }
 .life-view .life-tabs button:last-child.chosen { font-weight: 560; }
@@ -168,6 +192,27 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
     area.groups.map((group) => ({ ...group, area }))
   );
   const groupBy = (id) => groups.find((group) => group.id === id);
+  const domainBy = new Map(domains.map((domain) => [domain.id, domain]));
+  const cases = domains.flatMap((domain) =>
+    domain.items.map((item, index) => ({
+      domain,
+      item,
+      key: `${domain.id}/${index}`,
+      search: [
+        item.title,
+        item.answer,
+        item.proof,
+        item.trigger,
+        item.outcome,
+        item.limits,
+        ...item.sources,
+        ...item.tests,
+        ...item.journeys,
+      ]
+        .join(" ")
+        .toLowerCase(),
+    }))
+  );
   const byId = new Map(behaviors.map((item) => [item.id, item]));
   const gaps = behaviors.filter((item) => item.journeys.length === 0);
   const home = (area = areas[0]) => ({ area, query: "", scroll: 0 });
@@ -191,12 +236,22 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
   const files = (paths) =>
     paths
       .map((path) => {
-        const linkedFile = fp.exists(`f:${path}`);
-        const name = path.split("/").at(-1);
-        const label = `<span><strong>${h(name)}</strong><small>${h(path.slice(0, -name.length))}</small></span>`;
+        const [file, line] = path.split(":");
+        const linkedFile = fp.exists(`f:${file}`);
+        const name = file.split("/").at(-1);
+        const at = line ? ` · L${h(line)}` : "";
+        const label = `<span><strong>${h(name)}${at}</strong><small>${h(file.slice(0, -name.length))}</small></span>`;
+        if (
+          !linkedFile &&
+          localText.includes(file) &&
+          location.protocol === "file:"
+        ) {
+          const relative = file.split("/").map(encodeURIComponent).join("/");
+          return `<a class="life-row life-file" href="../${hk(relative)}" target="_blank" rel="noopener noreferrer">${label}<small>Local text ↗</small></a>`;
+        }
         return linkedFile
-          ? button("file", path, label + arrow, "life-row life-file")
-          : `<div class="life-row life-file">${label}<small>Unmapped</small></div>`;
+          ? button("file", file, label + arrow, "life-row life-file")
+          : `<div class="life-row life-file">${label}<small>Outside graph</small></div>`;
       })
       .join("");
   const behaviorRows = (items, shouldShowContext = false) =>
@@ -221,6 +276,65 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
     tests,
   }) => `<h3>Implementation</h3>${files(sources)}
     <h3>Linked tests</h3>${files(tests) || "<p>No tests linked.</p>"}`;
+  const domainRows = (list) =>
+    list
+      .map((domain) =>
+        button(
+          "domain",
+          domain.id,
+          `<span><strong>${h(domain.title)}</strong><small>${h(domain.question)}</small></span>${arrow}`,
+          "life-row"
+        )
+      )
+      .join("");
+  const caseOrigin = (domain) =>
+    `<small class="life-origin">${h(domain.title)}</small>`;
+  const caseRows = (list, hasContext = true) =>
+    list
+      .map(({ domain, item, key }) =>
+        button(
+          "case",
+          key,
+          `<span>${hasContext ? caseOrigin(domain) : ""}${h(item.title)}</span>${arrow}`,
+          "life-row"
+        )
+      )
+      .join("");
+  const caseLinks = (list) =>
+    list.length > 0
+      ? `<details class="life-summary"><summary>Across domains · ${list.length}</summary>${caseRows(list)}</details>`
+      : "";
+  const prose = (value) =>
+    value
+      .split("`")
+      .map((part, index) =>
+        index % 2 === 0 ? h(part) : `<code>${h(part)}</code>`
+      )
+      .join("");
+  const domainPage = (domain) => {
+    const list = cases.filter((entry) => entry.domain === domain);
+    const questions = [...domain.gaps, ...domain.outside];
+    const open = questions.map((gap) => `<p>${prose(gap)}</p>`).join("");
+    return `<div class="life-id">${h(domain.title)}</div>
+      <h2>${h(domain.question)}</h2><p>${h(domain.guide)}</p>
+      ${domain.example ? `<aside>${h(domain.example)}</aside>` : ""}
+      <h3>Explore · ${list.length}</h3>${caseRows(list, false)}
+      ${open ? `<details class="life-summary"><summary>Open questions and gaps · ${questions.length}</summary><p>These are leads from code inspection. Confirm them before treating them as product defects.</p>${open}</details>` : ""}
+      <h3>Related domains</h3>${domainRows(domain.related.map((id) => domainBy.get(id)))}`;
+  };
+  const casePage = ({ domain, item }) =>
+    `${button("domain", domain.id, h(domain.title), "life-crumb")}
+     <h2>${h(item.title)}</h2><p>${h(item.answer)}</p>
+     <details><summary>How it works</summary><p>${prose(item.trigger)}</p><p>${prose(item.outcome)}</p></details>
+     <details><summary>Limits and recovery</summary><p>${prose(item.limits)}</p></details>
+     <details><summary>Evidence · ${h(domain.revision)}</summary><p>${prose(item.proof)}</p>
+     <small>Line numbers refer to the reviewed revision. Test links show inspected evidence, not a new test run.</small></details>
+     ${section(
+       "In the product",
+       item.behaviors.map((id) => byId.get(id))
+     )}
+     ${item.journeys.length > 0 ? `<h3>Related journeys</h3>${rows(item.journeys)}` : "<small>No OpenSpec journey linked.</small>"}
+     ${evidence(item)}`;
   const lookup = (group) =>
     [
       group.area.title,
@@ -239,6 +353,24 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
       .join(" ")
       .toLowerCase();
   const journeyPrefix = /^life-j/u;
+  const findDomains = (term) => {
+    if (!term) {
+      return "";
+    }
+    const topics = domains.filter((d) =>
+      [d.title, d.question, d.guide, d.example]
+        .join(" ")
+        .toLowerCase()
+        .includes(term)
+    );
+    const examples = cases.filter((entry) => entry.search.includes(term));
+    return (
+      (topics.length > 0 ? `<h3>Domains</h3>${domainRows(topics)}` : "") +
+      (examples.length > 0
+        ? `<h3>Cases · ${examples.length}</h3>${caseRows(examples)}`
+        : "")
+    );
+  };
   const results = ({ area, query }) => {
     const term = query.trim().toLowerCase().replace(journeyPrefix, "j");
     const matches = term
@@ -267,18 +399,20 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
             .includes(term)
         )
       : [];
+    const domainMatches = findDomains(term);
     const awaiting =
       unplaced.length > 0 ? `<h3>Awaiting placement</h3>${rows(unplaced)}` : "";
     const heading =
       matches.length > 0 ? `<h3>Groups · ${matches.length}</h3>` : "";
     return (
       rows(direct) +
+      domainMatches +
       (term ? heading : `<h2>${h(area.question)}</h2>`) +
       list +
       (found.length > 0
         ? `<h3>Behaviors · ${found.length}</h3>${behaviorRows(found, true)}`
         : "") +
-      (list || found.length > 0 || direct.length > 0
+      (domainMatches || list || found.length > 0 || direct.length > 0
         ? ""
         : "<p>Try another source, behavior or journey ID.</p>") +
       awaiting
@@ -299,7 +433,7 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
       <span><strong>Follow a spoken promise</strong>
       <small>From a recording to a task · ${promise.steps.length} steps</small></span>`;
     return `<div class="life-tabs">${tabs}</div>
-      <input type="search" placeholder="Search a source, behavior or journey…" aria-label="Search the product" value="${hk(page.query)}">
+      <input type="search" placeholder="Search domains, files, behaviors or journeys…" aria-label="Search the product" value="${hk(page.query)}">
       ${button("start", "", start, "life-start")}
       <div class="life-results">${results(page)}</div>
       <details class="life-summary"><summary>${behaviors.length} behaviors · ${Object.keys(journeys).length} journeys</summary>
@@ -319,6 +453,7 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
         "In the product",
         behaviors.filter((item) => item.journeys.includes(id))
       )}
+      ${caseLinks(cases.filter(({ item }) => item.journeys.includes(id)))}
       <h3>Scenarios</h3>${j.scenarios.map(([label, then, limit]) => `<details><summary>${limit ? "Limit · " : ""}${h(label)}</summary><p>${h(then)}</p></details>`).join("")}
       <h3>Named iOS examples</h3><p>${j.methods.length > 0 ? j.methods.map((m) => `<code>${h(m)}</code>`).join("<br>") : "None named here. Other tests may exist."}</p>
       ${historyNote}<small>Links alone do not establish a passing run.</small>${evidence(j)}`;
@@ -355,9 +490,10 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
         : "<small>No OpenSpec journey linked to this behavior.</small>";
     const breadcrumb = `${group.area.title} › ${group.title}`;
     return `${button("group", group.id, h(breadcrumb), "life-crumb")}
-      <h2>${h(item.title)}</h2><p>${h(item.outcome)}</p>
+      <h2>${h(item.title)}</h2><p>${prose(item.outcome)}</p>
       <aside><strong>Limits and recovery</strong><p>${h(item.limit)}</p></aside>
       <h3>What the tests check</h3><p>${h(item.evidence)}</p>${recorded}
+      ${caseLinks(cases.filter((entry) => entry.item.behaviors.includes(item.id)))}
       ${links}${section(
         "Follow the connection",
         item.related.map((id) => byId.get(id))
@@ -382,6 +518,22 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
       "M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0m6 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
   };
   const draw = (page) => {
+    if (page.domain) {
+      stage.innerHTML = `<div class="life-board life-domains"><div class="life-heading">${button("home", "", "Life")} / Domains</div>
+        <div class="life-domain-list">${domains
+          .map(
+            (d) =>
+              `<button data-life="domain" value="${hk(d.id)}" aria-pressed="${d === page.domain}">${h(d.title)}<small>${h(d.question)}</small></button>`
+          )
+          .join("")}</div></div>`;
+      stage.onclick = (ev) => {
+        const b = ev.target.closest("[data-life]");
+        if (b) {
+          actions[b.dataset.life](b.value);
+        }
+      };
+      return;
+    }
     const isTracing = page.step !== undefined;
     const nodes = areas
       .filter((area) => !isTracing || area.id !== "shared")
@@ -429,6 +581,9 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
     }
   };
   const pageContent = (page) => {
+    if (page.domain) {
+      return page.entry ? casePage(page.entry) : domainPage(page.domain);
+    }
     if (page.behavior) {
       return behavior(page.behavior);
     }
@@ -438,10 +593,7 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
     if (page.journey) {
       return journeyPage(page.journey);
     }
-    if (page.step !== undefined) {
-      return trace(page.step);
-    }
-    return overview(page);
+    return page.step === undefined ? overview(page) : trace(page.step);
   };
   const show = () => {
     const page = current();
@@ -451,8 +603,16 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
       stack.length > 1
         ? button("back", "", "‹ Back")
         : "<strong>Product</strong>";
+    const switchView = page.domain
+      ? button("home", "", "Product", "life-crumb")
+      : button(
+          "domain",
+          domains[0].id,
+          `Domains · ${domains.length}`,
+          "life-crumb"
+        );
     fp.showPanel(
-      `<div class="life-view" data-area="${page.area.id}"><div class="life-top">${back}${button("architecture", "", "Architecture ↗")}</div>${content}</div>`,
+      `<div class="life-view" data-area="${page.area.id}"><div class="life-top">${back}${switchView}${button("architecture", "", "Architecture ↗")}</div>${content}</div>`,
       (el) => {
         const view = el.querySelector(".life-view");
         for (const [i, detail] of view.querySelectorAll("details").entries()) {
@@ -490,6 +650,33 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
     }
   };
   const actions = {
+    home() {
+      stop();
+      stack.splice(1);
+      restore();
+    },
+    domain(value) {
+      const domain = domainBy.get(value);
+
+      remember();
+      stop();
+      if (current().entry && stack.at(-2)?.domain === domain) {
+        stack.pop();
+      } else {
+        if (current().domain && !current().entry) {
+          stack.pop();
+        }
+        stack.push({ domain, area: current().area });
+      }
+      show();
+    },
+    case(value) {
+      const entry = cases.find((c) => c.key === value);
+      remember();
+      stop();
+      stack.push({ domain: entry.domain, entry, area: current().area });
+      show();
+    },
     behavior(value) {
       const item = byId.get(value);
       remember();
@@ -584,6 +771,18 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
           (item) => item.sources.includes(id) || item.tests.includes(id)
         )
       : [];
+    const refs = target.startsWith("f:")
+      ? cases.filter(({ item }) =>
+          [...item.sources, ...item.tests].some((ref) =>
+            ref.startsWith(`${id}:`)
+          )
+        )
+      : [];
+    const references =
+      refs.length > 0
+        ? `<details class="life-uses"><summary>Domain cases · ${refs.length}</summary>
+      ${refs.map(({ item, key }) => button("case", key, h(item.title), "life-link")).join("")}</details>`
+        : "";
     const links =
       uses.length > 0
         ? `<details class="life-uses"><summary>Related behaviors · ${uses.length}</summary>
@@ -591,10 +790,11 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
         : "";
     return {
       top: true,
-      html: button("return", "", `${h(label)} →`, "life-link") + links,
+      html:
+        button("return", "", `${h(label)} →`, "life-link") + links + references,
       bind: (el) => {
         for (const b of el.querySelectorAll(".life-uses button")) {
-          b.onclick = () => actions.behavior(b.value);
+          b.onclick = () => actions[b.dataset.life](b.value);
         }
         el.querySelector("button").onclick = () => {
           if (area || group) {

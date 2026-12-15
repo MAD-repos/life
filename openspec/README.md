@@ -27,6 +27,17 @@ Run `bun scripts/gen/product-view/build.mjs` from the repo root with the officia
 Choose **Follow a spoken promise** or search for a source or journey ID. **Architecture** opens
 the native graph. The **Product** button (house icon on smaller screens) returns to your place.
 
+Open **Domains** for questions that cross Capture, Memorize and Act. Try “What are we waiting for?”
+under Intent & interaction. Open a case for the answer, the routing rules, limits and evidence.
+A case can link several behaviors and journeys. The same links work in reverse. Source and test
+locations refer to the revision shown in Evidence. Code opens in the current graph. Local text links
+open prompts, configuration and documentation from the checkout when the preview is in its usual location.
+
+The [domain index](../scripts/gen/product-view/domains.json) contains the questions and connections.
+The [case files](../scripts/gen/product-view/discovery/) preserve individual outcomes, supporting
+references, evidence gaps and areas to investigate. Cases describe inspected paths, not additional
+OpenSpec requirements or successful E2E runs. Update the evidence revision only when rechecking the case file.
+
 The [catalog](../scripts/gen/product-view/catalog.json) organizes the journeys. Open a group
 to explore [individual behaviors](../scripts/gen/product-view/behaviors.json), their limits
 and the files behind them. Expand the counts below the groups to see gaps in journey coverage.
