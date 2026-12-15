@@ -250,8 +250,8 @@ function apply(
   const refusal = (allowed: string[]) =>
     statusRefusal(agentService, c.agent, allowed);
   /** The agent active again, the assignment it works on due now. */
-  const due = (reason: string, shouldUnpark = false): void => {
-    const s = resumeAgent(db, id, reason, shouldUnpark);
+  const due = (reason: string): void => {
+    const s = resumeAgent(db, id, reason);
     if (s && requestedWorkSince() !== undefined) {
       queue(db, ASSIGNMENT_RESUMED, [
         {
@@ -283,7 +283,7 @@ function apply(
     case "resume":
       refused = resumeRefusal(agentService, c.agent);
       if (!refused) {
-        due("resumed", true);
+        due("resumed");
       }
       break;
     case "re_point":

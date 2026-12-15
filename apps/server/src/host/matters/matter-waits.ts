@@ -22,8 +22,8 @@ import {
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { sourceRefOf } from "../../memory/corrections/deletions";
 import {
+  expandWatchTriggersOf,
   readIsDirect,
-  watchTriggersOf,
 } from "../../memory/matters/matter-direct";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import { readOpenMatters } from "../../memory/matters/matter-index-reads";
@@ -33,7 +33,7 @@ import { readPeople } from "../../memory/people/read-people";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { MAX_PAGE } from "../../memory/store/page-cursor";
 import type { MatterNow, RawRef } from "../../records/matter-event";
-import { MatterWatch } from "../../records/matter-event";
+import { activeWaitsOfMatter, MatterWatch } from "../../records/matter-event";
 import type { EventFilter } from "../../records/registered-agent";
 
 // The one watch loop (#2443, docs/glossary.md "matter watch"): on the watcher's minute, new messages and event-channel
@@ -48,6 +48,7 @@ export const MATTER_WOKE = "matter.woke";
 export interface MatterWake {
   at: string;
   eventId: string;
+  fallbackReason?: string;
   matter: string;
   source?: {
     at: string;
@@ -55,6 +56,7 @@ export interface MatterWake {
     sourceRef: string;
   };
   until?: string;
+  waitId?: string;
   why: "news" | "until" | "watch";
 }
 
@@ -81,6 +83,7 @@ const PAYMENTS = "payments";
 export interface Waiting {
   /** True only when `ends: true` AND every trigger satisfies `MatterWatch`'s narrow ending rule (`isEndingFilter`). */
   canCloseByCode: boolean;
+  fallbackReason?: string;
   id: string;
   /** Handled directly (`readIsDirect`): a look wakes it once per chat, not once. */
   isDirect: boolean;
@@ -89,7 +92,12 @@ export interface Waiting {
   since: string;
   triggers: EventFilter[];
   until?: string;
+  waitId: string;
+  watchKey: string;
 }
+
+const watchKeyOf = (matterId: string, waitId: string): string =>
+  waitId === "default" ? matterId : `${matterId}#${waitId}`;
 
 /** Whether `watch` satisfies `MatterWatch`'s strict ending rule (bounded payment or person/chat with non-empty text_matches). */
 const isNarrowEndingWatch = (w: MatterWatch) =>
@@ -98,48 +106,93 @@ const isNarrowEndingWatch = (w: MatterWatch) =>
     ends: true,
     expects: w.expects,
     triggers: w.triggers,
-    ...(w.until ? { until: w.until } : {}),
-    ...(w.who ? { who: w.who } : {}),
+    ...(w.until === undefined ? {} : { until: w.until }),
+    ...(w.who === undefined ? {} : { who: w.who }),
   }).success;
 
+const compileOneWait = ({
+  isHandledDirectly,
+  matter,
+  people,
+  waitId,
+  watch,
+}: {
+  isHandledDirectly: boolean;
+  matter: MatterNow;
+  people: People | undefined;
+  waitId: string;
+  watch: (MatterWatch & { since: string }) | undefined;
+}): Waiting | undefined => {
+  const triggers = expandWatchTriggersOf(
+    watch?.triggers ?? [],
+    matter.people,
+    isHandledDirectly
+  );
+  const matchers = triggers.flatMap((f) => matcherOf(f, people) ?? []);
+  if (matchers.length === 0 && watch?.until === undefined) {
+    return undefined;
+  }
+  return {
+    canCloseByCode:
+      !isHandledDirectly && watch !== undefined && isNarrowEndingWatch(watch),
+    ...(watch?.fallbackReason === undefined
+      ? {}
+      : { fallbackReason: watch.fallbackReason }),
+    id: matter.id,
+    isDirect: isHandledDirectly,
+    isMatch: (x) => matchers.some((f) => f(x)),
+    isOwnerHeld: matter.control === "owner",
+    since:
+      watch?.effectiveAt ??
+      watch?.since ??
+      matter.openedAt ??
+      matter.lastEventAt,
+    triggers,
+    ...(watch?.until === undefined ? {} : { until: watch.until }),
+    waitId,
+    watchKey: watchKeyOf(matter.id, waitId),
+  };
+};
+
 /**
- * The open matters with a watch, each with its compiled matcher and owner-hold flag. A filter naming no one Life knows
- * matches nothing. A matter he said to handle directly (`isDirect`, `readIsDirect`) also hears each message of its
- * people, watch or none, and never closes by code: its agent reads every one. One wake a look per chat (`matchesOf`),
- * its first message there cited: the worker reads that chat, so a second line of it the same minute is in it.
+ * The open matters with one or more active waits, each with its compiled matcher and owner-hold flag.
+ * Supports multiple independent waits per Matter (keyed by `waitId` / `stepId`), full `EventFilter` vocabulary
+ * including `places`, and time-only `until` fallbacks with `fallbackReason`.
  */
 export function openWatchesOf(
   matters: readonly MatterNow[],
   people?: People,
   isDirect: (matter: string) => boolean = () => false
 ): Waiting[] {
-  return matters.flatMap((m): Waiting[] => {
-    const { watch } = m;
-    const isHandledDirectly = isDirect(m.id);
-    const triggers = watchTriggersOf(m, isHandledDirectly);
-    if (!(isOpenMatter(m) && (watch || triggers.length > 0))) {
+  return matters.flatMap((matter): Waiting[] => {
+    if (!isOpenMatter(matter)) {
       return [];
     }
-    const matchers = triggers.flatMap((f) => matcherOf(f, people) ?? []);
-    if (matchers.length === 0 && watch?.until === undefined) {
-      return [];
+    const isHandledDirectly = isDirect(matter.id);
+    const active = activeWaitsOfMatter(matter);
+    if (active.length === 0) {
+      if (!isHandledDirectly) {
+        return [];
+      }
+      const direct = compileOneWait({
+        isHandledDirectly: true,
+        matter,
+        people,
+        waitId: "default",
+        watch: undefined,
+      });
+      return direct === undefined ? [] : [direct];
     }
-    return [
-      {
-        canCloseByCode:
-          !isHandledDirectly &&
-          watch !== undefined &&
-          isNarrowEndingWatch(watch),
-        id: m.id,
-        isDirect: isHandledDirectly,
-        isMatch: (x) => matchers.some((f) => f(x)),
-        isOwnerHeld: m.control === "owner",
-        since:
-          watch?.effectiveAt ?? watch?.since ?? m.openedAt ?? m.lastEventAt,
-        triggers,
-        ...(watch?.until ? { until: watch.until } : {}),
-      },
-    ];
+    return active.flatMap(([waitId, watch]) => {
+      const compiled = compileOneWait({
+        isHandledDirectly: isHandledDirectly && waitId === active[0]?.[0],
+        matter,
+        people,
+        waitId,
+        watch,
+      });
+      return compiled === undefined ? [] : [compiled];
+    });
   });
 }
 
@@ -172,11 +225,11 @@ export interface WaitEvent {
   when?: { at?: string; day: string };
 }
 
-/** What a look matches once: a matter, or a direct matter's chat (its channel and name: a name alone repeats across apps). */
+/** What a look matches once: a watch key, or a direct matter's chat (its channel and name: a name alone repeats across apps). */
 const matchKeyOf = (x: Waiting, e: WaitEvent) =>
   x.isDirect
-    ? `${x.id}\0${e.matchable.channel}\0${e.matchable.chat ?? ""}`
-    : x.id;
+    ? `${x.watchKey}\0${e.matchable.channel}\0${e.matchable.chat ?? ""}`
+    : x.watchKey;
 
 /** Whether `x` is eligible to match `e` right now (not held by owner for a non-ending wake, not already matched/seen, at or after `since`). */
 const canMatchWatch = (
@@ -188,14 +241,14 @@ const canMatchWatch = (
   !(
     (x.isOwnerHeld && !x.canCloseByCode) ||
     matchedKeys.has(matchKeyOf(x, e)) ||
-    seen.has(seenKeyOf(x.id, e.source.ref))
+    seen.has(seenKeyOf(x.watchKey, e.source.ref))
   ) &&
   isOnOrAfter(e.when ?? e.source, x.since) &&
   x.isMatch(e.matchable);
 
 /**
  * The first event each open watch matches, at or after its `since` (by day when the event has no instant), in the
- * events' order, never one it already matched (`seen`): one event per matter, per chat on a direct one (`matchKeyOf`); a message may answer every matter
+ * events' order, never one it already matched (`seen`): one event per watch key, per chat on a direct one (`matchKeyOf`); a message may answer every watch
  * waiting on it, a payment settles one. Non-ending watches on owner-held matters never match for an autonomous wake.
  * The one place a watch's `since` is tested. Pure.
  */
@@ -218,7 +271,7 @@ export function matchesOf(
         continue;
       }
       matchedKeys.add(matchKeyOf(x, e));
-      found.set(x.id, [...(found.get(x.id) ?? []), e.source]);
+      found.set(x.watchKey, [...(found.get(x.watchKey) ?? []), e.source]);
       if (isPayment) {
         taken.add(e.source.ref);
       }
@@ -230,7 +283,7 @@ export function matchesOf(
 /** Facts-only `matter.woke` wakes for open watches whose `until` passed at `now`, skipping owner-held and already-matched/seen ones. Pure. */
 export function expiredWatchesOf(
   waiting: readonly Waiting[],
-  matchedIds: ReadonlySet<string>,
+  matchedKeys: ReadonlySet<string>,
   seen: ReadonlySet<string>,
   now: Date
 ): MatterWake[] {
@@ -239,19 +292,23 @@ export function expiredWatchesOf(
   return waiting.flatMap((w): MatterWake[] => {
     if (
       w.isOwnerHeld ||
-      matchedIds.has(w.id) ||
+      matchedKeys.has(w.watchKey) ||
       w.until === undefined ||
       Date.parse(w.until) > nowMs ||
-      seen.has(seenKeyOf(w.id, `until:${w.until}`))
+      seen.has(seenKeyOf(w.watchKey, `until:${w.until}`))
     ) {
       return [];
     }
     return [
       {
         at,
-        eventId: `${w.id}:until:${w.until}`,
+        eventId: `${w.watchKey}:until:${w.until}`,
+        ...(w.fallbackReason === undefined
+          ? {}
+          : { fallbackReason: w.fallbackReason }),
         matter: w.id,
         until: w.until,
+        ...(w.waitId === "default" ? {} : { waitId: w.waitId }),
         why: "until",
       },
     ];
@@ -364,13 +421,17 @@ function applyMatchedWatch(
   return {
     wake: {
       at,
-      eventId: `${w.id}:watch:${source.ref}`,
+      eventId: `${w.watchKey}:watch:${source.ref}`,
+      ...(w.fallbackReason === undefined
+        ? {}
+        : { fallbackReason: w.fallbackReason }),
       matter: w.id,
       source: {
         at: source.at,
         ...(source.channel ? { channel: source.channel } : {}),
         sourceRef: source.ref,
       },
+      ...(w.waitId === "default" ? {} : { waitId: w.waitId }),
       why: "watch",
     },
   };
@@ -388,26 +449,26 @@ export function recordWaitMatches(
   file = MATTER_LOG
 ) {
   const at = now.toISOString();
-  const byId = new Map(waiting.map((w) => [w.id, w]));
+  const byKey = new Map(waiting.map((w) => [w.watchKey, w]));
   const closed: string[] = [];
   const claimedPayments: string[] = [];
   const wakes: MatterWake[] = [];
 
-  for (const [id, sources] of matched) {
-    const w = byId.get(id);
+  for (const [watchKey, sources] of matched) {
+    const w = byKey.get(watchKey);
     if (!w) {
       continue;
     }
     for (const source of sources) {
       const res = applyMatchedWatch(w, source, at, file);
       if ("closed" in res) {
-        seen[seenKeyOf(id, source.ref)] = at;
-        closed.push(id);
+        seen[seenKeyOf(watchKey, source.ref)] = at;
+        closed.push(w.id);
         if (res.claimedPayment) {
           claimedPayments.push(res.claimedPayment);
         }
       } else if ("wake" in res) {
-        seen[seenKeyOf(id, source.ref)] = at;
+        seen[seenKeyOf(watchKey, source.ref)] = at;
         wakes.push(res.wake);
       }
     }
@@ -420,11 +481,13 @@ export function recordWaitMatches(
     now
   );
   for (const wake of expired) {
-    seen[seenKeyOf(wake.matter, `until:${wake.until}`)] = at;
+    const key = watchKeyOf(wake.matter, wake.waitId ?? "default");
+    seen[seenKeyOf(key, `until:${wake.until}`)] = at;
     wakes.push(wake);
     log("matter.wait_matched", {
       matter: wake.matter,
       until: wake.until,
+      ...(wake.waitId === undefined ? {} : { waitId: wake.waitId }),
       why: "until",
     });
   }
@@ -488,9 +551,9 @@ const recordReplayedSource = (
   sourceName: string
 ): void => {
   for (const w of watches) {
-    const set = replayedSources.get(w.id) ?? new Set<string>();
+    const set = replayedSources.get(w.watchKey) ?? new Set<string>();
     set.add(sourceName);
-    replayedSources.set(w.id, set);
+    replayedSources.set(w.watchKey, set);
   }
 };
 
@@ -568,7 +631,7 @@ function replayNewlyRegisteredWatches(
 
   for (const source of activeSources) {
     const needsReplay = waiting.filter(
-      (w) => prevWatchSources[w.id]?.[source.name] !== w.since
+      (w) => prevWatchSources[w.watchKey]?.[source.name] !== w.since
     );
     if (needsReplay.length > 0) {
       replayOneSource({
@@ -593,14 +656,16 @@ const nextWatchSourcesOf = (
 ): Record<string, Record<string, string>> =>
   Object.fromEntries(
     current.flatMap((w) => {
-      const kept = Object.entries(prevWatchSources[w.id] ?? {}).filter(
+      const kept = Object.entries(prevWatchSources[w.watchKey] ?? {}).filter(
         ([, since]) => since === w.since
       );
-      const fresh = [...(replayedSources.get(w.id) ?? [])].map(
+      const fresh = [...(replayedSources.get(w.watchKey) ?? [])].map(
         (src) => [src, w.since] as const
       );
       const merged = Object.fromEntries([...kept, ...fresh]);
-      return Object.keys(merged).length > 0 ? [[w.id, merged] as const] : [];
+      return Object.keys(merged).length > 0
+        ? [[w.watchKey, merged] as const]
+        : [];
     })
   );
 

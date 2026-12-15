@@ -1,5 +1,5 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import type {
   AgentRow,
   AssignmentRow,
@@ -7,7 +7,6 @@ import type {
 import {
   agentHomeOf,
   agentOf,
-  assignmentOf,
   currentAssignmentOf,
   filtersOf,
   focusCursorOf,
@@ -15,7 +14,6 @@ import {
   openAssignmentsOf,
   openTurn,
   readCursor,
-  resolveNotesPath,
 } from "../../agent-service-reads/agent-service-read";
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
 import {
@@ -62,14 +60,13 @@ import { runtimeFor } from "../runtimes/runtime-fallback";
 import { revokeAgentTurnCredentials } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import {
+  clearAssignmentWait,
   closeOpenAssignment,
   forgetShownSteps,
   markTurnHeard,
   recordToldWork,
-  releaseMatterWork,
   runAgentServiceTransaction,
   saveCursor,
-  upsertMatterWork,
   writeWait,
 } from "../store/agent-service-writes";
 import {
@@ -83,23 +80,25 @@ import { waitOf, withStandingOf } from "../wakes/wake-rule";
 // active): how an agent is registered, an assignment opened, re-pointed, waited, noted and closed. Each writes its row
 // at once; an agent service turn running notes that it was heard from (`heard_at`) and how it will end.
 
-const didWriteStoredMatterBody = (
+const MAX_BODY_REFS = 6;
+
+const writeStoredMatterBody = (
   s: AssignmentRow,
   text: string,
   opts: { expectedRevision?: number; opId?: string }
-): boolean => {
+): { error: string } | { ok: true } | { skipped: true } => {
   if (typeof s.matter_id !== "string" || s.matter_id.length === 0) {
-    return false;
+    return { skipped: true };
   }
   const existing = readMatterById(readMergedInto()(s.matter_id));
   if (!existing) {
-    return false;
+    return { skipped: true };
   }
   const expected =
     opts.expectedRevision === undefined
       ? undefined
       : new Map([[existing.id, opts.expectedRevision]]);
-  appendMatterEvent(
+  const res = appendMatterEvent(
     {
       at: clock().toISOString(),
       body: text,
@@ -109,46 +108,37 @@ const didWriteStoredMatterBody = (
       ...(opts.opId !== undefined && opts.opId.length > 0
         ? { opId: opts.opId }
         : {}),
-      refs: sourcesOfMatter(existing).slice(0, 6),
+      refs: sourcesOfMatter(existing).slice(0, MAX_BODY_REFS),
     },
     { expectedRevisions: expected }
   );
-  return true;
+  if ("refused" in res) {
+    if (res.refused === "not_accepted" && existing.body === text) {
+      return { ok: true };
+    }
+    return { error: `matter write refused: ${res.refused}` };
+  }
+  return { ok: true };
 };
 
 /** The wait a new assignment opens with (`openAssignment`): due at once, never its agent's own. */
 export const FIRST_TURN_WAIT = "first turn";
 
-/** Where a new assignment's notes file goes: in his agents repo (`agentService.agentsRepo`), else under the agent service's folders. */
-const notesPathOf = (id: string) =>
-  resolveNotesPath(`assignments/${id}/NOTES.md`);
-
 /**
  * Writes assignment `assignment`'s subject, replacing the old one (his re-point): binds `matter` in
- * `assignment.matter_id` and `matter_work`. Nothing of the old subject counts as shown on the new (`forgetShownSteps`).
+ * `assignment.matter_id`. Nothing of the old subject counts as shown on the new (`forgetShownSteps`).
  */
 export function writeSubject(
   { db }: AgentService,
-  agent: string,
+  _agent: string,
   assignment: string,
   matter: string
 ) {
-  const prev = assignmentOf(db, assignment);
-  if (prev?.matter_id && prev.matter_id !== matter) {
-    releaseMatterWork(db, prev.matter_id, agent);
-  }
   repointAssignmentToMatter(db, assignment, matter);
   forgetShownSteps(db, assignment);
-  const a = agentOf(db, agent);
-  upsertMatterWork(db, {
-    agentId: agent,
-    lease: a?.status === "stopped" ? "parked" : "idle",
-    matterId: matter,
-    session: a?.session ?? null,
-  });
 }
 
-/** Opens an assignment for agent `agent` on `matter` (creating its `matter_work` lease), or on a standing `intention` (its `ins_…` id, anchored), else its own. Its id. */
+/** Opens an assignment for agent `agent` on `matter`, or on a standing `intention` (its `ins_…` id, anchored), else its own. Its id. */
 export function openAssignment(
   { db }: AgentService,
   agent: string,
@@ -163,21 +153,11 @@ export function openAssignment(
       id,
       intention: a.intention,
       matter,
-      notesPath: notesPathOf(id),
       openedAt: now,
       openedBy,
       said,
       waitReason: FIRST_TURN_WAIT,
     });
-    if (matter) {
-      const row = agentOf(db, agent);
-      upsertMatterWork(db, {
-        agentId: agent,
-        lease: row?.status === "stopped" ? "parked" : "idle",
-        matterId: matter,
-        session: row?.session,
-      });
-    }
   })();
   return id;
 }
@@ -272,20 +252,54 @@ export function register(
 export function writeMatterWatch(
   s: { matter_id: string | null },
   watch: MatterWatch | null,
-  at: Date
-) {
+  at: Date,
+  opts?: { expectedRevision?: number; waitId?: string }
+): { error: string } | { ok: true } {
   // A lone step's assignment (`obs_…`) works no log matter: it has no watch.
   const matter = MatterId.safeParse(s.matter_id);
   if (!matter.success) {
-    return;
+    return { ok: true };
   }
-  appendMatterEvent({
-    at: at.toISOString(),
-    by: "code",
-    kind: "watch",
-    matterId: matter.data,
-    watch,
-  });
+  const canonical = readMergedInto()(matter.data);
+  const res = appendMatterEvent(
+    {
+      at: at.toISOString(),
+      by: "code",
+      kind: "watch",
+      matterId: canonical,
+      ...(opts?.waitId !== undefined && opts.waitId.length > 0
+        ? { waitId: opts.waitId }
+        : {}),
+      watch,
+    },
+    opts?.expectedRevision === undefined
+      ? {}
+      : { expectedRevisions: new Map([[canonical, opts.expectedRevision]]) }
+  );
+  if ("refused" in res) {
+    if (res.refused === "not_accepted") {
+      const current = readMatterById(canonical);
+      const waitKey = opts?.waitId ?? watch?.stepId ?? "default";
+      const existingWatch =
+        current?.waits?.[waitKey] ??
+        (waitKey === "default" ? current?.watch : undefined);
+      const isAlreadySame =
+        watch === null
+          ? existingWatch === undefined
+          : existingWatch !== undefined &&
+            Bun.deepEquals(
+              Object.fromEntries(
+                Object.entries(existingWatch).filter(([k]) => k !== "since")
+              ),
+              watch
+            );
+      if (isAlreadySame) {
+        return { ok: true };
+      }
+    }
+    return { error: `matter write refused: ${res.refused}` };
+  }
+  return { ok: true };
 }
 
 /** A reply can arrive before the first listening poll. Record missing source ends
@@ -325,10 +339,57 @@ const prepareMessageWait = ({ db, sources }: AgentService): void => {
   }
 };
 
+const commitCanonicalMatterWatch = (params: {
+  afterCommit?: (cur: AssignmentRow) => void;
+  agentService: AgentService;
+  asked: ReturnType<typeof waitOf> & {
+    wait: NonNullable<ReturnType<typeof waitOf>["wait"]>;
+  };
+  at: Date;
+  cur: AssignmentRow;
+  merged: {
+    wait: NonNullable<
+      Extract<ReturnType<typeof withStandingOf>, { wait: unknown }>["wait"]
+    >;
+  };
+}):
+  | { error: string }
+  | {
+      wait: NonNullable<
+        Extract<ReturnType<typeof withStandingOf>, { wait: unknown }>["wait"]
+      >;
+    } => {
+  const { afterCommit, agentService, asked, at, cur, merged } = params;
+  const watch = asked.wait.cancel
+    ? null
+    : (matterWatchOf({
+        afterRef: asked.wait.afterRef,
+        effectiveAt: asked.wait.effectiveAt,
+        events: merged.wait.events,
+        fallbackReason: asked.wait.fallbackReason,
+        reason: merged.wait.reason,
+        stepId: asked.wait.stepId,
+        until: merged.wait.until,
+      }) ?? null);
+  const written = writeMatterWatch(cur, watch, at, {
+    expectedRevision: asked.wait.expectedRevision,
+    waitId: asked.wait.waitId ?? asked.wait.stepId,
+  });
+  if ("error" in written) {
+    return written;
+  }
+  runAgentServiceTransaction(agentService.db, () => {
+    clearAssignmentWait(agentService.db, cur.id);
+    markTurnHeard(agentService.db, cur, "waited");
+    afterCommit?.(cur);
+  });
+  return merged;
+};
+
 /**
  * `set_assignment_wake_conditions`: assignment `s`'s new wait, or why it is refused (the old wait then stands): a channel unknown, off or that
  * cannot be read, keys a filter's channels cannot answer, a person who is no one Life knows, or an account not his.
- * On a matter assignment, also records the matter's `watch` event (its triggers, or none) in `matter-log.jsonl`.
+ * On a canonical Matter assignment, writes to `matter-log.jsonl` first and clears the SQL wait so `matter-waits.ts` is the sole scheduler.
  */
 export async function setAssignmentWakeConditions(
   agentService: AgentService,
@@ -345,11 +406,11 @@ export async function setAssignmentWakeConditions(
   const asked = r.wait;
   const channels = agentService.channels ?? EVENT_CHANNELS;
   const lists = waitChannelsOf(agentService.sources, channels);
-  for (const f of asked.events) {
-    const refusal = filterRefusalOf(f, lists, channels);
-    if (refusal) {
-      return { error: refusal };
-    }
+  const refusal = asked.events
+    .map((f) => filterRefusalOf(f, lists, channels))
+    .find(Boolean);
+  if (refusal) {
+    return { error: refusal };
   }
   if (asked.events.length > 0) {
     const people = await readPeople();
@@ -361,26 +422,38 @@ export async function setAssignmentWakeConditions(
     }
     prepareMessageWait(agentService);
   }
-  // His standing filters carry over from the wait this one replaces, read in the commit (`withStandingOf`).
-  let committed = s;
-  const result = runAgentServiceTransaction(agentService.db, () => {
-    const cur = beforeCommit ? beforeCommit() : s;
-    committed = cur;
-    const merged = withStandingOf(
-      hasCurrentWait(agentService.db, cur) ? filtersOf(cur) : [],
-      asked
-    );
-    if ("wait" in merged) {
-      writeWait(agentService.db, cur.id, merged.wait, false);
-      markTurnHeard(agentService.db, cur, "waited");
-      afterCommit?.(cur);
-    }
+  const cur = beforeCommit ? beforeCommit() : s;
+  const merged = withStandingOf(
+    hasCurrentWait(agentService.db, cur) ? filtersOf(cur) : [],
+    asked
+  );
+  if (!("wait" in merged)) {
     return merged;
-  });
-  if ("wait" in result) {
-    writeMatterWatch(committed, matterWatchOf(result.wait) ?? null, at);
   }
-  return result;
+  const parsedMatter = MatterId.safeParse(cur.matter_id);
+  const storedMatter = parsedMatter.success
+    ? readMatterById(readMergedInto()(parsedMatter.data))
+    : undefined;
+  if (storedMatter) {
+    return commitCanonicalMatterWatch({
+      afterCommit,
+      agentService,
+      asked: r,
+      at,
+      cur,
+      merged,
+    });
+  }
+  runAgentServiceTransaction(agentService.db, () => {
+    const active = beforeCommit ? beforeCommit() : cur;
+    writeWait(agentService.db, active.id, merged.wait, false);
+    markTurnHeard(agentService.db, active, "waited");
+    afterCommit?.(active);
+  });
+  writeMatterWatch(cur, matterWatchOf(merged.wait) ?? null, at, {
+    waitId: asked.waitId ?? asked.stepId,
+  });
+  return merged;
 }
 
 /**
@@ -443,7 +516,7 @@ export async function stopOpenRun(
 }
 
 /**
- * Commits agent `a`'s home (`agentHomeOf`) and its assignment `s`'s folder in his agents repo (`agentService.agentsRepo`) after
+ * Commits agent `a`'s home (`agentHomeOf`) in his agents repo (`agentService.agentsRepo`) after
  * a turn: in code, never left to the agent. A failure is logged, never fatal.
  */
 export function commitAgentFiles(a: AgentRow, s: AssignmentRow) {
@@ -451,17 +524,15 @@ export function commitAgentFiles(a: AgentRow, s: AssignmentRow) {
   if (!repo) {
     return;
   }
-  const paths = [
-    agentHomeOf(repo, a),
-    dirname(resolveNotesPath(s.notes_path)),
-  ].flatMap((p) => {
-    const inRepo = p ? pathInside(repo, p) : null;
-    return inRepo === null ? [] : [inRepo || "."];
-  });
+  const home = agentHomeOf(repo, a);
+  const inRepo = home ? pathInside(repo, home) : null;
+  if (inRepo === null) {
+    return;
+  }
   try {
     commitPaths(
       repo,
-      [...new Set(paths)],
+      [inRepo || "."],
       `agent service: ${a.id}'s turn on ${s.id}`
     );
   } catch (error) {
@@ -475,23 +546,22 @@ export function commitAgentFiles(a: AgentRow, s: AssignmentRow) {
 }
 
 /**
- * Updates the durable working Markdown document:
- * - For a Matter (`s.matter_id`), writes `body` directly onto the Matter in `matter-log.jsonl` (single source of
- *   truth shared by `read_matter` and fresh agent sessions, deletion-safe and revision-tracked).
- * - For a direct non-Matter task, updates its local task note.
+ * Updates the durable working Markdown document for a Matter (`s.matter_id`) directly in `matter-log.jsonl`
+ * (single source of truth shared by `read_matter` and fresh sessions, deletion-safe and revision-tracked).
+ * Refuses stale `expectedRevision` writes without marking the turn heard; direct non-Matter tasks keep no notebook file.
  */
 export function replaceMatterWorkNotes(
   agentService: AgentService,
   s: AssignmentRow,
   text: string,
   opts: { expectedRevision?: number; opId?: string } = {}
-) {
-  if (!didWriteStoredMatterBody(s, text, opts) && s.notes_path) {
-    const path = resolveNotesPath(s.notes_path);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, text);
+): { error: string } | { ok: true } {
+  const written = writeStoredMatterBody(s, text, opts);
+  if ("error" in written) {
+    return written;
   }
   markTurnHeard(agentService.db, s);
+  return { ok: true };
 }
 
 /**

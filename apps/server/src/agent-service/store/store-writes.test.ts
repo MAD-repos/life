@@ -10,11 +10,11 @@ import {
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
+import { matterWorkOf } from "../../agent-service-reads/move-read";
 import {
   markAssignmentDueNow,
   openAgentServiceStore,
   saveCursor,
-  upsertMatterWork,
   writeWait,
   writing,
 } from "./agent-service-writes";
@@ -32,7 +32,7 @@ const openMemoryAgentService = () => {
   return db;
 };
 
-test("case agent-service-store-sql-ownership-core: switchAgentSession keeps agent, session and matter_work.session in sync", () => {
+test("case agent-service-store-sql-ownership-core: switchAgentSession keeps agent and session in sync", () => {
   const db = openMemoryAgentService();
   try {
     const at = "2026-12-10T01:00:00.000Z";
@@ -51,7 +51,6 @@ test("case agent-service-store-sql-ownership-core: switchAgentSession keeps agen
       agentId: "agt_1",
       id: "asg_1",
       matter: "matter_1",
-      notesPath: "/tmp/notes.md",
       openedAt: at,
       openedBy: "owner",
       said: null,
@@ -64,25 +63,13 @@ test("case agent-service-store-sql-ownership-core: switchAgentSession keeps agen
     db.run(
       "update agent set session = 'ses_old', link = 'link_old' where id = 'agt_1'"
     );
-    upsertMatterWork(db, {
-      agentId: "agt_1",
-      lease: "idle",
-      matterId: "matter_1",
-      session: "ses_old",
-    });
     recordRuntimeFallback(
       db,
       { effort: "high", id: "agt_1", model: "opus", runtime: "claude" },
       "pi",
       at
     );
-    expect(
-      db
-        .query<{ session: string | null }, []>(
-          "select session from matter_work where matter_id = 'matter_1'"
-        )
-        .get()?.session
-    ).toBeNull();
+    expect(matterWorkOf(db, "matter_1")?.session).toBeNull();
 
     switchAgentSession(db, {
       agentId: "agt_1",
@@ -137,7 +124,6 @@ test("case agent-service-store-sql-ownership-core: markAssignmentDueNow preserve
       agentId: "agt_2",
       id: "asg_2",
       matter: null,
-      notesPath: "/tmp/notes2.md",
       openedAt: at,
       openedBy: "owner",
       said: null,

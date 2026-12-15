@@ -15,13 +15,11 @@ export const LIFE_LINK = /^life:/;
 
 export const MatterImpact = z.enum(["low", "medium", "high"]);
 export type MatterImpact = z.infer<typeof MatterImpact>;
-
 export const MatterEvidence = z.enum(["strong", "uncertain"]);
 export type MatterEvidence = z.infer<typeof MatterEvidence>;
 
 export const MatterDelivery = z.enum(["private", "offer"]);
 export type MatterDelivery = z.infer<typeof MatterDelivery>;
-
 export const MaterialChange = z.enum([
   "none",
   "deadline_advanced",
@@ -32,7 +30,6 @@ export type MaterialChange = z.infer<typeof MaterialChange>;
 
 export const MatterFeedback = z.enum(["useful", "not_useful"]);
 export type MatterFeedback = z.infer<typeof MatterFeedback>;
-
 export const MatterStepKind = z.enum([
   "to_do",
   "promise",
@@ -54,7 +51,6 @@ export type MatterEventBy = z.infer<typeof MatterEventBy>;
 /** Where a matter stands: `closing` is an indirect clue surfaced to him, never a close. */
 export const MatterLifecycle = z.enum(["open", "closing", "closed"]);
 export type MatterLifecycle = z.infer<typeof MatterLifecycle>;
-
 /** Owner action applied to a matter. */
 export const MatterControl = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("handled") }).strict(),
@@ -110,14 +106,10 @@ export const RawRef = z
   .object({
     at: isoDateTime,
     /** A message's sender (`messageSenderOf`: his ref, else `unknown:<sender>`), read from it when written, never a model's. */
-    by: z.string().min(1).max(400).optional(),
-    channel: z.string().min(1).optional(),
-    quote: z.string().min(1).max(300).optional(),
-    ref: z
-      .string()
-      .min(1)
-      .max(400)
-      .transform((r) => r.replace(LIFE_LINK, "")),
+    by: text(400).optional(),
+    channel: text(120).optional(),
+    quote: text(300).optional(),
+    ref: text(400).transform((r) => r.replace(LIFE_LINK, "")),
   })
   .strict();
 export type RawRef = z.infer<typeof RawRef>;
@@ -147,9 +139,6 @@ const READING = {
   policyHash: digest16.optional(),
   title: text(160).optional(),
 };
-
-/** The event channels a watch is never matched on (`host/matters/matter-waits.ts` reads messages and payments only). */
-const UNWATCHED_CHANNELS = ["places"];
 
 /**
  * Whether a match of `f` is the ending itself: a payment's amount within bounds, or a person's or chat's message whose
@@ -193,20 +182,18 @@ export const MatterWatch = z
     fallbackReason: text(200).optional(),
     origin: z.enum(["standing", "inferred"]).optional(),
     stepId: MatterEventId.optional(),
-    triggers: z.array(EventFilter).min(1).max(20),
+    triggers: z.array(EventFilter).max(20).default([]),
     until: isoDateTime.optional(),
     who: text(120).optional(),
   })
   .strict()
   .refine(
-    (w) =>
-      w.triggers.every(
-        (f) => !f.channels?.some((c) => UNWATCHED_CHANNELS.includes(c))
-      ),
-    "a matter's watch reads messages and payments only"
+    (w) => w.triggers.length > 0 || w.until !== undefined,
+    "a matter's watch needs at least one trigger or an `until` fallback"
   )
   .refine(
-    (w) => !w.ends || w.triggers.every(isEndingFilter),
+    (w) =>
+      !w.ends || (w.triggers.length > 0 && w.triggers.every(isEndingFilter)),
     "`ends: true` needs each trigger to be a payment's amount with `above` and `below`, or a person's or chat's `text_matches`"
   );
 export type MatterWatch = z.infer<typeof MatterWatch>;
@@ -288,11 +275,12 @@ const MatterEventKinds = z.discriminatedUnion("kind", [
       undoes: MatterEventId.optional(),
     })
     .strict(),
-  // `null`: the matter has no watch any more (its agent service wait has none, or its assignment ended).
+  // `null`: clears the named wait (`waitId`, defaulting to `"default"`), leaving any other independent waits active.
   z
     .object({
       ...head,
       kind: z.literal("watch"),
+      waitId: text(120).optional(),
       watch: MatterWatch.nullable(),
     })
     .strict(),
@@ -479,8 +467,20 @@ export interface MatterNow
   steps: MatterNowStep[];
   title?: string;
   unknowns?: string[];
+  waits?: Record<string, MatterWatch & { since: string }>;
   watch?: MatterWatch & { since: string };
 }
+
+/** Active waits on `m` (`[waitId, watch]` pairs), supporting both `waits` and single `watch`. Pure. */
+export const activeWaitsOfMatter = (
+  m: Pick<MatterNow, "waits" | "watch">
+): readonly (readonly [string, MatterWatch & { since: string }])[] => {
+  const entries = Object.entries(m.waits ?? {});
+  if (entries.length > 0) {
+    return entries;
+  }
+  return m.watch === undefined ? [] : [["default", m.watch]];
+};
 
 /** `m`'s title as readers show it: its title when set, else the first 160 characters of its goal. Pure. */
 export const titleOfMatter = (m: Pick<MatterNow, "goal" | "title">): string =>

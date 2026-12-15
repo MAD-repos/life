@@ -30,7 +30,7 @@ it("waiting since its oldest unheard event; failures in a row up to the first th
     ["asg_closed", at(1)],
   ] as const) {
     seeding(db).run(
-      "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, wait_until, closed_at) values (?, 'agt_a', ?, 'owner', '', ?, ?)",
+      "insert into assignment (id, agent_id, opened_at, opened_by, wait_until, closed_at) values (?, 'agt_a', ?, 'owner', ?, ?)",
       [id, at(1), at(1), closed]
     );
   }

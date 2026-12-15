@@ -2,8 +2,7 @@
 // `clock()` (`wake-rule.ts`); nothing about an agent is kept in memory between ticks. Readers are bounded: active
 // agents, or one agent's rows. The Life thread's entries are here too (`thread_entry`: one per ask of his to the main
 // session, its words and answer blankable in place, the row, its time and `deleted_at` kept), with the work each handed
-// on (`handed_work`): never `memory/`, since Life's own words are never read back as his life. Per-matter worker state
-// lives in `matter_work` (one row per leased `matter_id`). Any change to it, a new table or index included, is one
+// on (`handed_work`): never `memory/`, since Life's own words are never read back as his life. Any change to it, a new table or index included, is one
 // numbered store step (`agent-service/store/store-step.ts`) making the same change; `store-step.test.ts` fails a store stepped
 // from any version that differs from a fresh one.
 
@@ -39,12 +38,11 @@ create table if not exists assignment (
   wait_until text,
   wait_reason text,
   wait_is_default integer not null default 0,
-  notes_path text not null,
   closed_at text,
   outcome text,
   why_not_started text,
   matter_id text,
-  check (closed_at is not null or wait_until is not null)
+  check (closed_at is not null or matter_id is not null or wait_until is not null)
 );
 create index if not exists assignment_by_agent on assignment (agent_id, closed_at);
 create index if not exists assignment_by_matter on assignment (matter_id);
@@ -141,10 +139,6 @@ create table if not exists agent_change (
   applied_at text not null
 );
 create index if not exists agent_change_by_applied on agent_change (applied_at);
-create table if not exists request_owner (
-  request_id text primary key,
-  assignment_id text not null
-);
 create table if not exists spending_stop_request (
   request_id text primary key,
   assignment_id text not null,
@@ -207,16 +201,6 @@ create table if not exists quiet_line (
   at text not null,
   rev text not null
 );
--- Per-matter agent service work (#2443): live worker state bound directly by \`matter_id\`.
-create table if not exists matter_work (
-  matter_id text primary key,
-  agent_id text not null,
-  session text,
-  lease text not null default 'idle' check (lease in ('idle', 'running', 'parked')),
-  last_result text,
-  last_turn_at text
-);
-create index if not exists matter_work_by_agent on matter_work (agent_id, lease);
 -- A matter's coding step in T3 Code (\`agent-service/t3/t3-thread.ts\`): its one thread, Life's last send, and what Life last saw of it.
 create table if not exists t3_thread (
   assignment_id text primary key,
@@ -284,7 +268,6 @@ create index if not exists thread_entry_by_turn on thread_entry (turn_id);
 create index if not exists thread_entry_settings_offer on thread_entry (id) where instr(answer, '\`\`\`life:settings') > 0;
 create index if not exists thread_entry_reacted_at on thread_entry (unixepoch(json_extract(reactions, '$[#-1].at'))) where reactions != '[]' and deleted_at is null;
 create index if not exists main_question_by_assignment on main_question (assignment_id);
-create index if not exists request_owner_by_assignment on request_owner (assignment_id);
 create index if not exists life_work_follow_untold on life_work_follow (id) where told_at is null;
 create index if not exists assignment_by_opened on assignment (opened_by, opened_at);
 create index if not exists assignment_by_closed_matter on assignment (closed_at, matter_id);`;

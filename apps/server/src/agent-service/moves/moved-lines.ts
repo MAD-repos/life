@@ -1,4 +1,3 @@
-import { existsSync, statSync } from "node:fs";
 import type {
   AgentRow,
   AssignmentRow,
@@ -6,7 +5,6 @@ import type {
 import {
   agentOf,
   openAssignmentsOf,
-  resolveNotesPath,
 } from "../../agent-service-reads/agent-service-read";
 import type { MoveRow } from "../../agent-service-reads/move-read";
 import {
@@ -94,7 +92,7 @@ export function deltaTextOf(exchanges: readonly Exchange[], chars: number) {
   };
 }
 
-/** When assignment `s`'s notes were last written (`replace_matter_work_notes`), as ms; none before any. */
+/** When assignment `s`'s Matter working document was last written (`replace_matter_work_notes`), as ms; 0 before any or for direct non-Matter tasks. */
 const notesWrittenAt = (s: AssignmentRow): number => {
   if (typeof s.matter_id === "string" && s.matter_id.length > 0) {
     const bodyAt = readMatterById(readMergedInto()(s.matter_id))?.bodyAt;
@@ -102,8 +100,7 @@ const notesWrittenAt = (s: AssignmentRow): number => {
       return Date.parse(bodyAt);
     }
   }
-  const path = resolveNotesPath(s.notes_path);
-  return path && existsSync(path) ? statSync(path).mtimeMs : 0;
+  return 0;
 };
 
 /** The windows of assignment `s`'s turns on session `ref` (a matter move carries only its own matter's work from the old agent's session). */

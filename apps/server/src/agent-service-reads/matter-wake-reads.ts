@@ -1,27 +1,33 @@
 import type { Database } from "bun:sqlite";
 import { readMergedInto } from "../memory/matters/matter-index-reads";
 import type { AssignmentRow } from "./agent-service-read";
-import { matterWorkOf } from "./move-read";
 
-// Carrying assignment selection for a matter (resolving folded aliases through `matterNow`).
+// Subject-based active execution lookup for a matter (resolving folded aliases through `matterNow`, no `matter_work` table).
 
 /**
- * The active open assignment holding `matterId`'s live `matter_work` lease (`lease !== "parked"`), or undefined when
- * unleased or parked. Resolves folded matter ids through `matterNow`.
+ * The active open execution assignment currently running or queued on `matterId`, or undefined when none is allocated.
  */
-export function leasedAssignmentOf(
+export function activeAssignmentOfMatter(
   db: Database,
   matterId: string,
   matterNow: (id: string) => string = readMergedInto()
 ): AssignmentRow | undefined {
-  const canonical = matterNow(matterId);
-  const carrier = canonicalAssignmentOf(db, canonical, matterNow);
-  if (!carrier) {
-    return;
-  }
-  const work = matterWorkOf(db, carrier.matter_id ?? canonical);
-  return work?.lease === "parked" ? undefined : carrier;
+  return canonicalAssignmentOf(db, matterNow(matterId), matterNow);
 }
+
+/** Whether a stopped agent currently holds an open paused assignment on `canonical`. */
+export const isMatterPausedOnStoppedAgent = (
+  db: Database,
+  canonical: string,
+  matterNow: (id: string) => string = readMergedInto()
+): boolean =>
+  db
+    .query<{ matter_id: string }, []>(
+      `select s.matter_id from assignment s join agent a on a.id = s.agent_id
+       where s.closed_at is null and a.status = 'stopped' and s.matter_id is not null`
+    )
+    .all()
+    .some((s) => matterNow(s.matter_id) === canonical);
 
 /** The carrying assignment: owner-started before agent service, direct before alias, then oldest; active agents only. */
 export function canonicalAssignmentOf(

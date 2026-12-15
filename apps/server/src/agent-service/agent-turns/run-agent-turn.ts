@@ -28,8 +28,6 @@ import type { AgentService } from "../store/agent-service-writes";
 import {
   recordSession,
   runAgentServiceTransaction,
-  setMatterWorkLease,
-  upsertMatterWork,
 } from "../store/agent-service-writes";
 import {
   claimTurn,
@@ -101,7 +99,7 @@ export function claimAgentTurn(
     if (
       agentOf(db, input.agent.id)?.status !== "active" ||
       assignmentOf(db, input.assignmentId)?.closed_at !== null ||
-      (input.canClaim && !input.canClaim())
+      (input.canClaim !== undefined && !input.canClaim())
     ) {
       return null;
     }
@@ -123,14 +121,6 @@ export function claimAgentTurn(
       startedAt
     );
     const matterId = assignmentOf(db, input.assignmentId)?.matter_id ?? null;
-    if (matterId) {
-      upsertMatterWork(db, {
-        agentId: input.agent.id,
-        lease: "running",
-        matterId,
-        session: input.agent.session,
-      });
-    }
     return { id, matterId };
   })();
   if (turn !== null) {
@@ -156,19 +146,7 @@ export function rollbackUnstartedTurn(
   turn: number
 ): boolean {
   return db.transaction(() => {
-    const row = turnOf(db, turn);
     if (rollbackUnbegunTurn(db, turn)) {
-      const matterId = row
-        ? assignmentOf(db, row.assignment_id)?.matter_id
-        : null;
-      if (matterId && row) {
-        const status = agentOf(db, row.agent_id)?.status;
-        setMatterWorkLease(
-          db,
-          matterId,
-          status === "stopped" ? "parked" : "idle"
-        );
-      }
       unwatchTurn(db, turn);
       return true;
     }
@@ -285,22 +263,27 @@ async function finishLaunchedTurn(
   agentService: AgentService,
   options: RunAgentTurnOptions,
   turn: number,
-  controller: AbortController,
-  dispatched: Launched
+  {
+    controller,
+    dispatched,
+  }: {
+    controller: AbortController;
+    dispatched: Launched;
+  }
 ): Promise<RunAgentTurnResult> {
   const { context } = options;
   const { isFresh, run, session } = dispatched;
   const isAlreadyClosed = Boolean(turnOf(agentService.db, turn)?.ended_at);
   if (controller.signal.aborted || isAlreadyClosed) {
-    if (dispatched.cancel) {
-      await dispatched.cancel();
-    } else {
+    if (dispatched.cancel === undefined) {
       const ref = session?.ref ?? options.agent.session;
-      if (ref) {
+      if (ref !== null && ref.length > 0) {
         await runtimeFor(agentService, options.agent.runtime)
           ?.stop(ref)
           .catch(() => undefined);
       }
+    } else {
+      await dispatched.cancel();
     }
     const end: RunEnd = { ok: false, why: "cancelled" };
     if (isAlreadyClosed) {
@@ -309,7 +292,7 @@ async function finishLaunchedTurn(
     }
     return await settleWith(agentService, context, turn, { end });
   }
-  if (dispatched.cancel) {
+  if (dispatched.cancel !== undefined) {
     const cancelRun = dispatched.cancel;
     trackActiveTurn(agentService.db, turn, {
       cancel: async () => {
@@ -318,7 +301,7 @@ async function finishLaunchedTurn(
       },
     });
   }
-  if (isFresh && session) {
+  if (isFresh === true && session !== undefined) {
     startSession(agentService, options.agent, turn, session);
   }
   if (context.mode === "wake") {
@@ -389,13 +372,10 @@ export async function runAgentTurn(
       signal: controller.signal,
       turn,
     });
-    return await finishLaunchedTurn(
-      agentService,
-      options,
-      turn,
+    return await finishLaunchedTurn(agentService, options, turn, {
       controller,
-      dispatched
-    );
+      dispatched,
+    });
   } catch (error) {
     if (error instanceof SessionLive || error instanceof PrePromptCancelled) {
       rollbackUnstartedTurn(db, turn);

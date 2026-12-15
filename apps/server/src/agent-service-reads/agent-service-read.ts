@@ -1,13 +1,11 @@
 import type { Database } from "bun:sqlite";
-import { existsSync, readFileSync } from "node:fs";
-import { isAbsolute, join } from "node:path";
+import { existsSync } from "node:fs";
 import type { AgentStatus } from "../core/agent-lifecycle";
 import type { AgentRole } from "../core/agent-role";
 import { clock, DAY } from "../core/clock";
 import { off } from "../core/outputs";
 import { pathInside } from "../core/path-inside";
-import { AGENT_SERVICE_STORE, LIFE_STATE_DIR } from "../core/paths";
-import { slashed } from "../core/platform";
+import { AGENT_SERVICE_STORE } from "../core/paths";
 import { requestedWorkSince, settings } from "../core/settings";
 import { openReadOnly } from "../core/sqlite";
 import { COMPLAINT_RECEIVED, MAIN_QUESTION } from "../events/events";
@@ -21,7 +19,7 @@ import type {
   WaitFilter,
 } from "../records/registered-agent";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
-import { hasTable, isOldShape, NOT_MIGRATED } from "./agent-service-shape";
+import { isOldShape, NOT_MIGRATED } from "./agent-service-shape";
 import {
   openAssignmentAgentsOf,
   requestAssignmentsOf,
@@ -56,17 +54,15 @@ export interface AgentRow {
 }
 
 /**
- * One subject given to one agent: its anchors (none: the agent's own, its listening), its wait, its notes file, who
- * opened it and how it closed. Open while `closed_at` is null.
+ * One execution subject given to an agent: a Matter (`matter_id`, whose durable state and waits live in `matter-log.jsonl`)
+ * or a direct non-Matter task (its own wait columns), who opened it and how it closed. Open while `closed_at` is null.
  */
 export interface AssignmentRow {
   agent_id: string;
   closed_at: string | null;
   id: string;
-  /** The matter he (or automatic assignment) chose, by its id when it was opened or re-pointed: the finder's tie-breaker between matters sharing its anchors (`matterFinderOf`'s `prefer`). Null: none chosen (an agent's own, or opened before 21 Nov 2026), or an id a re-group has since replaced. */
+  /** The matter he (or a wake claim) chose, by its id when it was opened or re-pointed. Null for direct non-Matter tasks. */
   matter_id: string | null;
-  /** Where its notes are: a file in his agents repo (`agentService.agentsRepo`), else under the agent service's folders. */
-  notes_path: string;
   opened_at: string;
   opened_by: OpenedBy;
   /** How it closed, in the agent's words (`finish_assignment`) or the agent service's ("its matter is done"); null for one never started. */
@@ -305,102 +301,30 @@ export const agentWaitOf = (a: AgentRow, s: AssignmentRow) =>
       }
     : null;
 
-const STATE_AGENT_SERVICE_AGENTS = /(?:^|\/)agent-service\/agents\/(.+)$/;
-const ASSIGNMENTS_SUBPATH = /(?:^|\/)(assignments\/.+)$/;
-const EXTERNAL_ASSIGNMENT_NOTES = /(?:^|\/)(assignments\/[^/]+\/NOTES\.md)$/;
-
-const isSafeRelative = (rel: string) => {
-  const parts = rel.split("/");
-  return (
-    parts.length > 0 &&
-    parts.every((part) => part !== "" && part !== "." && part !== "..")
-  );
-};
-
-const rehomeUnder = (root: string, rel: string, original: string) => {
-  if (!isSafeRelative(rel)) {
-    throw new Error(`invalid assignment notes path: ${original}`);
-  }
-  const candidate = join(root, rel);
-  if (pathInside(root, candidate) === null) {
-    throw new Error(`invalid assignment notes path: ${original}`);
-  }
-  return candidate;
-};
-
-/**
- * Resolves a stored assignment `notes_path` against the current state dir and `agentService.agentsRepo`:
- * state-internal paths (`.../agent-service/agents/...`) always rehome under `stateDir`, external assignment notes rehome under
- * `agentsRepo` when configured, and relative `assignments/...` paths resolve under `agentsRepo ?? <stateDir>/agent-service/agents`.
- * Rejects any traversal (empty, `.`, or `..` segments) or path escaping its target root.
- */
-export function resolveNotesPath(
-  notesPath: string,
-  {
-    agentsRepo = settings().agentService?.agentsRepo,
-    stateDir = LIFE_STATE_DIR,
-  }: { agentsRepo?: string; stateDir?: string } = {}
-) {
-  if (!notesPath) {
-    return notesPath;
-  }
-  const normalized = slashed(notesPath);
-  const inAgentServiceAgents = STATE_AGENT_SERVICE_AGENTS.exec(normalized);
-  if (inAgentServiceAgents?.[1]) {
-    return rehomeUnder(
-      join(stateDir, "agent-service", "agents"),
-      inAgentServiceAgents[1],
-      notesPath
-    );
-  }
-  if (!isAbsolute(notesPath) && normalized.startsWith("assignments/")) {
-    return rehomeUnder(
-      agentsRepo ?? join(stateDir, "agent-service", "agents"),
-      normalized,
-      notesPath
-    );
-  }
-  const underAssignments = ASSIGNMENTS_SUBPATH.exec(normalized);
-  if (underAssignments?.[1]) {
-    if (!isSafeRelative(underAssignments[1])) {
-      throw new Error(`invalid assignment notes path: ${notesPath}`);
-    }
-    if (
-      agentsRepo &&
-      pathInside(agentsRepo, notesPath) === null &&
-      EXTERNAL_ASSIGNMENT_NOTES.test(normalized)
-    ) {
-      return rehomeUnder(agentsRepo, underAssignments[1], notesPath);
-    }
-  }
-  return notesPath;
-}
-
-/** An assignment's notes, as its file holds them; none before the agent wrote any. */
-export const readNotes = (s: Pick<AssignmentRow, "notes_path">) => {
-  const path = resolveNotesPath(s.notes_path);
-  return path && existsSync(path) ? readFileSync(path, "utf8") : "";
-};
-
 /** Agent `a`'s home in his agents repo (`agentsRepo`): its folder when that sits in the repo, else none. Its rules and know-how live there. */
 export const agentHomeOf = (agentsRepo: string, a: Pick<AgentRow, "folder">) =>
   pathInside(agentsRepo, a.folder) ? a.folder : null;
 
-/** Which assignment owns card `d`: delegates to `requestAssignmentsOf` (written once when asked, else its line's assignment, else legacy asker's first assignment; none for a card no registered agent asked). */
+/** Which assignment owns card `d`: delegates to `requestAssignmentsOf` (durable Matter subject routing, else its line's assignment, else legacy asker's first assignment; none for a card no registered agent asked). */
 export const assignmentOfOwnerRequest = (
   db: Database,
-  d: { agent?: string; assignment?: string; id: string }
+  d: { agent?: string; assignment?: string; id: string; matter?: string }
 ) => requestAssignmentsOf(db, [d]).get(d.id) ?? null;
 
 /**
  * Where each of `cards` (his open ones) stands with the agent service, by its id: the open assignment that owns it
- * (`requestAssignmentsOf`, legacy cards included) and that assignment's agent, its holder, whoever asked it; none for a card
+ * (`requestAssignmentsOf`, durable Matter routing and legacy cards included) and that assignment's agent, its holder, whoever asked it; none for a card
  * no open assignment owns. The one read of a card's holder: the inbox shows it, and an agent's read finds its open card
  * by its assignment. Batched across `cards`.
  */
 export const requestOwnersOf = (
   db: Database,
-  cards: readonly { agent?: string; assignment?: string; id: string }[]
+  cards: readonly {
+    agent?: string;
+    assignment?: string;
+    id: string;
+    matter?: string;
+  }[]
 ): Record<string, { assignment: string; holder: string }> => {
   const owners = requestAssignmentsOf(db, cards);
   if (owners.size === 0) {
@@ -448,7 +372,7 @@ export const handedSteps = (db: Database, id: string) =>
 export const eventRefOf = (e: string) =>
   `${e}.event_id || '@' || ${e}.received_at`;
 
-export const readCursor = (db: Database, name: string) =>
+export const readCursor = (db: Database, name: string): string | null =>
   db
     .query<{ value: string }, [string]>(
       "select value from cursor where name = ?"
@@ -460,7 +384,7 @@ export const handedCountOf = (e: string) =>
   `(select count(*) from turn_input i join turn t on t.id = i.turn_id where i.source = 'event' and i.ref = ${eventRefOf(e)} and t.assignment_id = ${e}.assignment_id)`;
 
 /** The standing intention assignment `id` was opened on (its `ins_…` anchor), or undefined: its matter is its `matter_id`. */
-export const intentionOf = (db: Database, id: string) =>
+export const intentionOf = (db: Database, id: string): string | undefined =>
   db
     .query<{ step: string }, [string]>(
       "select step from anchor where assignment_id = ? and step like 'ins\\_%' escape '\\' order by rowid limit 1"
@@ -538,7 +462,10 @@ export const heldStampOf = (db: Database) =>
  * The agent in standing role `role`: its one active or stopped, else its newest that ended (`ended_at`); with why its
  * newest assignment's first turn never began (`why_not_started`), if it did not. None ever: null.
  */
-export const agentInRole = (db: Database, role: AgentRole) =>
+export const agentInRole = (
+  db: Database,
+  role: AgentRole
+): (AgentRow & Pick<AssignmentRow, "why_not_started">) | null =>
   db
     .query<AgentRow & Pick<AssignmentRow, "why_not_started">, [string]>(
       "select a.*, s.why_not_started from agent a left join assignment s on s.agent_id = a.id where a.role = ? order by a.status in ('active', 'stopped') desc, a.created_at desc, s.opened_at desc limit 1"
@@ -546,7 +473,10 @@ export const agentInRole = (db: Database, role: AgentRole) =>
     .get(role);
 
 /** The newest worker (no role) registered on `brief`, with why its newest assignment's first turn never began, if it did not. None ever: null. */
-export const newestWorkerOn = (db: Database, brief: string) =>
+export const newestWorkerOn = (
+  db: Database,
+  brief: string
+): (AgentRow & Pick<AssignmentRow, "why_not_started">) | null =>
   db
     .query<AgentRow & Pick<AssignmentRow, "why_not_started">, [string]>(
       "select a.*, s.why_not_started from agent a left join assignment s on s.agent_id = a.id where a.brief = ? and a.role is null order by a.created_at desc, s.opened_at desc limit 1"
@@ -554,7 +484,7 @@ export const newestWorkerOn = (db: Database, brief: string) =>
     .get(brief);
 
 /** The caretaker's events named `name`, of every caretaker it ever had: one received by one is received for good. */
-const caretakerEventsOf = (name: string) =>
+const caretakerEventsOf = (name: string): string =>
   `select e.*, s.closed_at, s.id as assignment from event e join assignment s on s.id = e.assignment_id join agent a on a.id = s.agent_id where a.role = 'caretaker' and e.name = '${name}'`;
 
 /** Where event `eventId` of a caretaker's event named `name` was received (its event row), or null before. */
@@ -562,15 +492,18 @@ export const caretakerReceiptOf = (
   db: Database,
   name: string,
   eventId: string
-) =>
+): (Pick<EventRow, "received_at"> & { assignment: string }) | null =>
   db
-    .query<{ assignment: string; received_at: string }, [string]>(
+    .query<Pick<EventRow, "received_at"> & { assignment: string }, [string]>(
       `${caretakerEventsOf(name)} and e.event_id = ?`
     )
     .get(eventId);
 
 /** Where complaint `ask` was received (its receipt: the event row the agent service queued for a caretaker's assignment), or null before. */
-export const complaintReceiptOf = (db: Database, ask: string) =>
+export const complaintReceiptOf = (
+  db: Database,
+  ask: string
+): (Pick<EventRow, "received_at"> & { assignment: string }) | null =>
   caretakerReceiptOf(db, COMPLAINT_RECEIVED, ask);
 
 /**
@@ -578,7 +511,9 @@ export const complaintReceiptOf = (db: Database, ask: string) =>
  * event not dropped, with that assignment and whether it is all that assignment holds. Bounded: the caretaker's open
  * assignments. A few rows: the inbox's key holds them.
  */
-export const complaintsAtWork = (db: Database) =>
+export const complaintsAtWork = (
+  db: Database
+): { alone: number; ask: string; assignment: string; since: string }[] =>
   db
     .query<
       { alone: number; ask: string; assignment: string; since: string },
@@ -677,7 +612,7 @@ export function readStartFacts(
  */
 export const runtimeOf = (
   c: Pick<AgentChange, "runtime"> & { role?: AgentRole | null }
-) =>
+): string =>
   c.runtime ??
   (c.role ? settings().agentService?.roleRuntimes?.[c.role] : undefined) ??
   settings().agentService?.defaultRuntime ??
@@ -714,27 +649,6 @@ export const reportLinesSince = (db: Database, since: string) =>
       "select source, day, line, link from report_line where posted_at > ? order by day, source"
     )
     .all(since);
-
-/**
- * Each assignment's notes file kept outside `state` (his agents repo, `agentService.agentsRepo`), read from the store at `path`:
- * what an export carries beside Life's state and a restore puts back (`stage`, `restore`). None for a store without
- * assignments.
- */
-export function notesOutsideOf(path: string, state: string) {
-  const db = openReadOnly(path);
-  try {
-    return hasTable(db, "assignment")
-      ? db
-          .query<Pick<AssignmentRow, "id" | "notes_path">, []>(
-            "select id, notes_path from assignment"
-          )
-          .all()
-          .filter((s) => pathInside(state, s.notes_path) === null)
-      : [];
-  } finally {
-    db.close();
-  }
-}
 
 /** What reading the agent service's store gave: nothing while the agent service is off, why when it could not be read. */
 export type AgentServiceRead<T> =

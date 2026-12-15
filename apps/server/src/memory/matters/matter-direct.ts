@@ -1,5 +1,4 @@
 import { clock } from "../../core/clock";
-import type { MatterNow } from "../../records/matter-event";
 import type { EventFilter } from "../../records/registered-agent";
 import { deletionsNow } from "../corrections/corrections";
 import {
@@ -12,15 +11,8 @@ import {
 import { readMergedInto, readOpenMatters } from "./matter-index-reads";
 import { matterSubjectOf } from "./matter-subject";
 
-// Where his `direct` holds (his word of 7 Dec 2026, "answer this person's messages directly"): on an agent service event, by its
-// assignment's matter and its own facts. Read once a tick; its wake skips the settle (`nextWakeOf`) and its matter's
-// watch hears each message of its people (`openWatchesOf`).
-
-/**
- * Whether his `direct` holds on an agent service event, read once (a tick's): on its assignment's matter (merged ids followed;
- * `matterSubjectOf`) or the event's own person, people, chat, source or matter. With no `direct` line in force,
- * false at the cost of reading the instruction file.
- */
+// Direct-handling predicate (`direct` / `no-direct` instructions) and watch trigger expansion.
+/** Whether his `direct` holds on a matter/event, read once per tick. */
 export function readIsDirect(now = clock()) {
   const all = readInstructions();
   const replaced = new Set(all.flatMap((i) => i.replaces ?? []));
@@ -47,15 +39,15 @@ export function readIsDirect(now = clock()) {
   };
 }
 
-/** One watch trigger expansion rule for both `host/matters/matter-waits.ts` and `agent-service-reads/matter-wake-reads.ts` (#2254 incoming-only default). Pure. */
-export const watchTriggersOf = (
-  m: Pick<MatterNow, "people" | "watch">,
+/** Trigger expansion for one watch's filters (#2254 incoming-only default). Pure. */
+export const expandWatchTriggersOf = (
+  triggers: readonly EventFilter[],
+  people: readonly string[],
   isDirect: boolean
 ): EventFilter[] =>
-  [
-    ...(m.watch?.triggers ?? []),
-    ...(isDirect ? m.people.map((person) => ({ person })) : []),
-  ].map((f) => ({ from_me: false, ...f }));
+  [...triggers, ...(isDirect ? people.map((person) => ({ person })) : [])].map(
+    (f) => ({ from_me: false, ...f })
+  );
 
 /** Who and where an agent service event is about, from its payload's facts (`person`, `people`, `chat`, `source`, `matter`). Pure. */
 function payloadSubjectOf(payload: string) {

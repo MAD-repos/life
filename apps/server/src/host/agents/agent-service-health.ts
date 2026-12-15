@@ -1,10 +1,5 @@
 import { handlesOf } from "../../memory/identity/read-truth";
 import type { AgentHold } from "../../memory/matters/held-matters";
-import type {
-  AutomaticAssignmentBlock,
-  AutomaticAssignmentFacts,
-} from "../../memory/matters/matter-list";
-import { automaticAssignmentBlockOf } from "../../memory/matters/matter-list";
 import {
   isOpenAndNotDormant,
   matterFinderOf,
@@ -15,9 +10,9 @@ import type { Person } from "../../records/people-file";
 import { ME } from "../../records/people-file";
 import { isActiveAgentStatus } from "../../wire/agent-status";
 
-// The agent service health check (his yes of 20 Nov 2026), a report in code, no model, no action: where agents and matters
-// drift apart (the oddities), how many of the matters to do have an agent and why not the others (`agentCoverageOf`, "agent
-// coverage"), the row of how many running matters need him (`matterRowsNowOf`), and the people rows (`peopleRowsOf`):
+// The agent service health check, a report in code, no model, no action: where agents and matters
+// drift apart (the oddities), obligations missing a real next step (`obligationsMissingNextStepOf`),
+// the row of how many running matters need him (`matterRowsNowOf`), and the people rows (`peopleRowsOf`):
 // what the folds leave for him to tidy. Each rule is pure; `readAgentSection` reads and the nightly shows every row,
 // never capped.
 
@@ -127,65 +122,13 @@ export const requestOnIdleMatterOf = (
       : [];
   });
 
-/** What `agentCoverageOf` calls each reason a matter to do is not assigned automatically, in the order of the gates (an array: key order carries no meaning), ending with a matter that passes them all. */
-const REASONS: readonly [AutomaticAssignmentBlock | null, string][] = [
-  ["project_parked", "project parked"],
-  ["dismissed", "dismissed"],
-  ["held", "held by a stopped or ended agent"],
-  ["out", "his mode on it is out: Life does nothing there unasked"],
-  [
-    "move_hidden",
-    "its your move card is hidden: his own work elsewhere, someone else's, or his words say not to ask",
-  ],
-  ["owner_holds", "he holds it: Life starts nothing until he hands it back"],
-  ["waiting", "waits on its expected fact until its next look"],
-  ["not_his", "not one of his"],
-  ["no_agent", "no active registered agent takes it"],
-  [null, "ready: automatic assignment takes it once fewer are at work"],
-];
-
-/**
- * Agent coverage: of the running matters (`matters`, his ranking), how many have a next step to do and how many of
- * those an active agent holds, then for each of the others the first gate it fails (`automaticAssignmentBlockOf`, automatic assignment's own
- * rule, so the report never disagrees with it), one row per reason with its matters' names. `facts` are automatic assignment's.
- */
-export function agentCoverageOf(
-  matters: readonly MatterView[],
-  facts: AutomaticAssignmentFacts
-) {
-  const gates = matters.map(
-    (v) => [v, automaticAssignmentBlockOf(v, facts)] as const
-  );
-  const toDo = gates.filter(([, g]) => g !== "not_do");
-  const isActiveHold = (v: MatterView) => facts.isHeld(v)?.status === "active";
-  const active = toDo.filter(([v]) => isActiveHold(v));
-  const others = toDo.filter(([v]) => !isActiveHold(v));
-  return [
-    {
-      name: "Agent coverage",
-      relation: `${toDo.length} of ${matters.length} running matters have a next step to do · ${active.length} held by an active agent`,
-    },
-    ...REASONS.flatMap(([reason, label]) => {
-      const names = others.filter(([, g]) => g === reason).map(([v]) => v.name);
-      return names.length > 0
-        ? [
-            {
-              name: `Agent coverage · ${label}`,
-              relation: `${names.length}: ${names.join(", ")}`,
-            },
-          ]
-        : [];
-    }),
-  ];
-}
-
 /** The number's row, with last night's when the last `run.end` of the nightly held one (`lastNeedsYou`). */
 export const needsYouRowOf = (now: number, lastNeedsYou?: number): Row => ({
   name: "Agent service health · needs you",
   relation: `${now} running matters${lastNeedsYou === undefined ? "" : ` (${lastNeedsYou} last night)`}`,
 });
 
-/** The health rows, in the report's order: the oddities, the agent coverage, then the number. */
+/** The health rows, in the report's order: the oddities, obligations missing a real next step, then the number. */
 export function healthRowsOf(i: {
   agents: readonly HealthAgent[];
   book: readonly MatterView[];
@@ -195,7 +138,6 @@ export function healthRowsOf(i: {
     question: string;
     subject?: string;
   }[];
-  facts: AutomaticAssignmentFacts;
   holds: readonly AgentHold[];
   lastNeedsYou?: number;
   matters: readonly MatterView[];
@@ -208,7 +150,6 @@ export function healthRowsOf(i: {
     ...stoppedOnRunningOf(i.agents, find),
     ...obligationsMissingNextStepOf(i.matters),
     ...requestOnIdleMatterOf(i.requestsForOwner, find),
-    ...agentCoverageOf(i.matters, i.facts),
     needsYouRowOf(i.needsYou, i.lastNeedsYou),
   ];
 }

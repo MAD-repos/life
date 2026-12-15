@@ -318,7 +318,14 @@ async function dispatchWake(
   ];
   const record = isFresh
     ? null
-    : await resumedRecordOf(agentService, a, s, turn, { isOwn, move, session });
+    : await resumedRecordOf(agentService, {
+        a,
+        isOwn,
+        move,
+        s,
+        session,
+        turn,
+      });
   if (signal.aborted) {
     throw new PrePromptCancelled("cancelled");
   }

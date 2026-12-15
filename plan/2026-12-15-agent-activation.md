@@ -2,7 +2,7 @@
 
 Created: 2026-12-15
 Updated: 2026-12-15
-Branch: t3/matter-agent-replacement (merged as PR #3216 at 7bfef2644), follow-up fix/matter-cards-and-working-doc
+Branch: t3/matter-agent-replacement (merged as PR #3216 at 7bfef2644), follow-up fix/matter-cards-and-working-doc (merged at 833cbb139), clean-break follow-up feat/canonical-waits-and-clean-v8-schema
 Thread: f9e6dc5e-c244-4917-9f64-644ec6cc3830 (parent: 0f5335f2-2b66-4fe7-ac58-3afe96df71cf)
 Worktree: t3-b642d467-8997958f03fa522f
 PRs: https://github.com/eric-edouard/life/pull/3216 (merged at 7bfef2644853f8ec86bde78a952ad89c4043ef30)
@@ -228,6 +228,10 @@ Stop initiative on a stale wake, wrong provider, lost obligation, unauthorized a
   - Test & fixture code: **-7,561 net LOC** (`+1,318 / -8,879`, 26 test files deleted).
   - Docs, generated files, baselines, plans: **-608 net LOC** (`+1,235 / -1,843`).
 - **Verification:** Full `bun run check` passed 100% (all 27 steps including 5,861 TS/server/gate tests, `swift test`, `swift test mac`, `swift test life`, `xcodebuild`, `periphery`, `attention eval`, `scrub`, `biome`, `fallow`, `dupes`, `naming retirement`). Offline v7→v8 converter (`convert-store-v8.ts`) rehearsed across `staged`/`backed_up`/`swapped` crash checkpoints on synthetic copies; app refuses to auto-touch unconverted v7 stores (`NOT_MIGRATED`).
+- **Clean-break follow-up (`feat/canonical-waits-and-clean-v8-schema`, from `833cbb139`):**
+  - **Canonical multi-wait Matters & single watcher:** `records/matter-event.ts`, `memory/matters/matter-events.ts`, `memory/matters/matter-document.ts`, and `host/matters/matter-waits.ts` store, reduce, render, and index multiple independent waits per Matter (keyed by `waitId`/`stepId`), preserving `places` triggers, time-only `until` fallbacks with `fallbackReason`, portable anchors (`afterRef`/`effectiveAt`), and read-to-listen gap replay (including intervening replies). `setAssignmentWakeConditions` writes `matter-log.jsonl` first (`commitCanonicalMatterWatch`) and clears SQL `wait_*` (`clearAssignmentWait`) on canonical Matters so `matter-waits.ts` is the sole scheduler. `settle-agent-turn.ts` never invents `defaultWaitOf` SQL renewal timers on Matter assignments (direct non-Matter tasks retain default waits). `replace_matter_work_notes` writes strictly to `matter-log.jsonl` with optimistic `expectedRevision`/`opId` refusal handling and zero `NOTES.md` files (retaining the tool name to preserve `prompts/agent-service-brief.v3.md` without paid prompt reruns).
+  - **Complete v8 schema cleanup & fresh-schema converter:** Removed `assignment.notes_path`, `matter_work`, and `request_owner` from `agent-service-schema.ts`, `agent-service-shape.ts`, and all store readers, writers, callers, and backup/restore paths. Rebuilt `convert-store-v8.ts` to create a brand-new v8 DB via `openAgentServiceStore()` from a WAL-safe `VACUUM INTO` v7 snapshot, migrate unique Matter notes and active v7 Matter waits into `matter-log.jsonl`, preserve direct non-Matter tasks and `requestedWorkSince`, and assert exact `schemaFingerprintOf` parity against a fresh v8 store.
+  - **Verified runtime boundaries:** `arrival-route.ts` wakes on fresh observer news without `shouldInterrupt` or blanket `hasAnsweredOf` filtering and retains undelivered evidence when no active worker is available; `canResumeWork` (`requested-work.ts`) enforces Matter subject isolation even when initiative is enabled (`requestedWorkSince() === undefined`); `agent-service-health.ts` retires worker-count `agentCoverageOf` in favor of `obligationsMissingNextStepOf`; daily reconciliation (`matter-night.ts`) and exact alerts (`exact-alerts.ts`, delivery failure rollback + ID-only pushes) verified.
 - **Still separately gated (NOT executed):**
   1. Live v7→v8 conversion on the owner's real store (`convertStoreV8`).
   2. Activating unattended initiative / changing `requestedWorkSince` cutoff (requests-only boundary preserved).

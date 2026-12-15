@@ -3,20 +3,15 @@ import type {
   AssignmentRow,
 } from "../../agent-service-reads/agent-service-read";
 import {
-  agentOf,
   handedSteps,
   intentionOf,
   lastSweptEnd,
   lastTurns,
-  openAssignments,
-  readNotes,
-  resolveNotesPath,
 } from "../../agent-service-reads/agent-service-read";
 import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
 import { toldOnMatterOf } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
-import { requestedWorkSince } from "../../core/settings";
 import { instructionsNow } from "../../memory/ledger/instructions";
 import { renderMatterDocument } from "../../memory/matters/matter-document";
 import {
@@ -24,8 +19,6 @@ import {
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
 import { oneMatter } from "../../memory/matters/matter-list";
-import { matterOfSteps } from "../../memory/matters/matter-steps";
-import type { MatterView } from "../../memory/matters/matters";
 import { isPending } from "../../memory/owner-requests/draft-contest";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { clip } from "../../memory/units/units";
@@ -34,105 +27,49 @@ import type { AgentService } from "../store/agent-service-writes";
 import { recordShownStepInputs } from "../store/turn-writes";
 import { firstTurnOf } from "./first-turns";
 
-// What a packet holds beside its own matter (the v4.1 plan): the standing intention an assignment is anchored on
-// (`openIntentions`), the records of the other work under the same project (read-only, never their sessions), and the
-// resumed wake record (`resumedRecordOf`, with the steps it shows handed to its turn, `handStepsTo`).
+// What a packet holds beside its own matter: the standing intention an assignment is anchored on
+// (`openIntentions`) and the resumed wake record (`resumedRecordOf`, with the steps it shows handed to its turn, `handStepsTo`).
 
-/** How much of another assignment's last note line a packet shows. */
-const OTHER_NOTE_CHARS = 200;
-/** A matter's record on a wake (`matterRecordOf`): its newest steps since the last turn, each step's text, and its notes, at most. */
+/** A matter's record on a wake (`matterRecordOf`): its newest steps since the last turn, each step's text, and its working document, at most. */
 const RECORD_STEPS = 8;
 const RECORD_STEP_CHARS = 200;
 const RECORD_NOTES_CHARS = 1500;
 
-/** Renders the deletion-safe Matter working Markdown when a stored Matter exists; falls back to legacy task notes only for synthetic/non-Matter rows. */
+/** Renders the deletion-safe Matter working Markdown when a stored Matter exists; empty for direct non-Matter tasks. */
 const matterWorkingDocBlockOf = (
-  s: Pick<AssignmentRow, "matter_id" | "notes_path">
+  s: Pick<AssignmentRow, "matter_id">
 ): string => {
   const stored =
     typeof s.matter_id === "string" && s.matter_id.length > 0
       ? readMatterById(readMergedInto()(s.matter_id))
       : undefined;
   if (!stored) {
-    return notesBlockOf(s, "Your notes on it");
+    return "";
   }
   const rendered = renderMatterDocument(stored);
-  return `Working document:\n${rendered.length > 0 ? asDataOf("notes", clip(rendered, RECORD_NOTES_CHARS)) : "(empty)"}`;
-};
-const notesBlockOf = (
-  s: Pick<AssignmentRow, "notes_path">,
-  heading = "Your notes"
-) => {
-  const notes = clip(readNotes(s), RECORD_NOTES_CHARS);
-  return `${heading}:\n${notes ? asDataOf("notes", notes) : "(none yet)"}`;
+  const body =
+    rendered.length > 0
+      ? asDataOf("notes", clip(rendered, RECORD_NOTES_CHARS))
+      : "(empty)";
+  return `Working document:\n${body}`;
 };
 
 /** The standing intention steps `steps` are, when they are one instruction's id (`openIntentions`): his words, as its subject reads. */
-export function intentionLineOf(intention: string | undefined) {
-  const i = intention
-    ? instructionsNow().find(
-        (x) => x.effect === "intention" && x.id === intention
-      )
-    : undefined;
-  return (
-    i &&
-    `Your subject: his standing intention (${i.scope}${i.until ? `, until ${i.until}` : ""}): ${JSON.stringify(i.text)}, from his words ${JSON.stringify(i.said)}. Wait on what brings it about (\`set_assignment_wake_conditions\` on that person's messages, a date) and act on it when it comes; \`finish_assignment\` once it is done.`
-  );
-}
-
-/**
- * The records of the other open assignments under projects `ids` (by their matter's projects in `book`), for a packet, read-only: each one's subject, newest plan's steps and last note line.
- * Never their sessions.
- */
-/** Formats one sibling open assignment under `ids` as a read-only packet line, or null if unrelated. */
-function otherProjectLineOf(
-  db: AgentService["db"],
-  o: AssignmentRow,
-  ids: readonly string[],
-  book: readonly MatterView[],
-  planned: ReturnType<typeof agentQuestionsNow>,
-  planOwners: ReadonlyMap<string, string>
-) {
-  const a = agentOf(db, o.agent_id);
-  if (!a || a.role === "main" || a.role === "caretaker") {
-    return null;
+export function intentionLineOf(
+  intention: string | undefined
+): string | undefined {
+  const i =
+    intention !== undefined && intention.length > 0
+      ? instructionsNow().find(
+          (x) => x.effect === "intention" && x.id === intention
+        )
+      : undefined;
+  if (i === undefined) {
+    return undefined;
   }
-  const v = o.matter_id
-    ? matterOfSteps(book, [o.matter_id], o.matter_id)
-    : undefined;
-  if (!v?.projects.some((p) => ids.includes(p))) {
-    return null;
-  }
-  const plan =
-    planned.findLast((d) => planOwners.get(d.id) === o.id)?.plan ?? [];
-  const last = readNotes(o).trim().split("\n").at(-1) ?? "";
-  return `- \`${o.id}\` on ${v.name} (${v.id}); its plan: ${plan.map((x) => x.text).join("; ") || "none"}; its last note: ${clip(last, OTHER_NOTE_CHARS) || "none"}`;
-}
-
-function othersOnProjectsOf(
-  db: AgentService["db"],
-  s: Pick<AssignmentRow, "id">,
-  ids: readonly string[],
-  {
-    book,
-    cards,
-  }: {
-    book: readonly MatterView[];
-    cards: ReturnType<typeof agentQuestionsNow>;
-  }
-) {
-  if (ids.length === 0 || requestedWorkSince() !== undefined) {
-    return [];
-  }
-  const planned = cards.filter((d) => Boolean(d.plan));
-  const planOwners = requestAssignmentsOf(db, planned);
-  return openAssignments(db).flatMap((o) => {
-    const line =
-      o.id === s.id
-        ? null
-        : otherProjectLineOf(db, o, ids, book, planned, planOwners);
-    return line ? [line] : [];
-  });
+  const untilSuffix =
+    i.until !== undefined && i.until.length > 0 ? `, until ${i.until}` : "";
+  return `Your subject: his standing intention (${i.scope}${untilSuffix}): ${JSON.stringify(i.text)}, from his words ${JSON.stringify(i.said)}. Wait on what brings it about (\`set_assignment_wake_conditions\` on that person's messages, a date) and act on it when it comes; \`finish_assignment\` once it is done.`;
 }
 
 /** Hands matter steps `steps` to turn `turn` (`turn_input`): kept as shown once it ends unfailed (`closeTurnInTx`). */
@@ -160,7 +97,7 @@ async function matterRecordOf(
 ) {
   const intention = intentionLineOf(intentionOf(db, s.id));
   if (intention) {
-    return `${intention}\n${notesBlockOf(s, "Your notes on it")}`;
+    return intention;
   }
   const m = s.matter_id
     ? await oneMatter([s.matter_id], { prefer: s.matter_id })
@@ -173,8 +110,9 @@ async function matterRecordOf(
     turn,
     shown.map((x) => x.ref)
   );
+  const workingDoc = matterWorkingDocBlockOf(s);
   return [
-    `Your matter, as Life reads it now (\`read_matter\` with ${m?.id ?? s.matter_id ?? "its step"} reads it whole; your notes file: ${resolveNotesPath(s.notes_path)}):`,
+    `Your matter, as Life reads it now (\`read_matter\` with ${m?.id ?? s.matter_id ?? "its step"} reads it whole):`,
     m
       ? asDataOf(
           "matter",
@@ -208,7 +146,7 @@ async function matterRecordOf(
         ]
       : []),
     ...(m ? hisDraftChangesOf(db, m.id, s.id) : []),
-    matterWorkingDocBlockOf(s),
+    ...(workingDoc ? [workingDoc] : []),
   ].join("\n");
 }
 
@@ -269,24 +207,24 @@ export function marksLinesOf(
 /** What a resumed session opens with: a matter's record (plus its first-turn line if first), or `NOTES.md` on an own wake after a runtime switch / session change; then his marks on its cards since its last turn (`marksLinesOf`); null when none of these. */
 export async function resumedRecordOf(
   agentService: AgentService,
-  a: AgentRow,
-  s: AssignmentRow,
-  turn: number,
   {
+    a,
     isOwn,
-    move,
-    session,
-  }: { isOwn: boolean; move?: string | null; session: string }
-) {
+    s,
+    turn,
+  }: {
+    a: AgentRow;
+    isOwn: boolean;
+    move?: string | null;
+    s: AssignmentRow;
+    session: string;
+    turn: number;
+  }
+): Promise<string | null> {
   const prevTurns = lastTurns(agentService.db, s.id).filter((t) => t.id < turn);
   const marks = marksLinesOf(agentService.db, s, turn);
   if (isOwn) {
-    const prevBegun = prevTurns.find((t) => t.begun_at !== null);
-    const lines = [
-      ...(move || prevBegun?.session !== session ? [notesBlockOf(s)] : []),
-      ...marks,
-    ];
-    return lines.length > 0 ? lines.join("\n") : null;
+    return marks.length > 0 ? marks.join("\n") : null;
   }
   return [
     await matterRecordOf(agentService, s, turn),
@@ -299,24 +237,14 @@ export async function resumedRecordOf(
 export const readPacketRecords = (
   db: AgentService["db"],
   s: AssignmentRow,
-  {
-    ids,
-    book,
-    turn,
-  }: {
-    ids: readonly string[];
-    book: readonly MatterView[];
-    turn?: number;
-  }
+  { turn }: { turn?: number } = {}
 ): {
   marks: string[];
-  others: string[];
   pending: ReturnType<typeof pendingOwnerRequestsOf>;
 } => {
   const cards = agentQuestionsNow();
   return {
     marks: marksLinesOf(db, s, turn, cards),
-    others: othersOnProjectsOf(db, s, ids, { book, cards }),
     pending: pendingOwnerRequestsOf(db, s, cards),
   };
 };

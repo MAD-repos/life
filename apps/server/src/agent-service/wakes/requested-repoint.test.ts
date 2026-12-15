@@ -56,7 +56,7 @@ describe("requested-work-restart re-point", () => {
     expect(on(t.agentService, agent).id).not.toBe(original.id);
     expect(t.fake.said[1]?.rules).not.toContain("Test brief");
     expect(t.fake.said[1]?.message).toContain("re_point");
-    expect(on(t.agentService, agent).notes_path).not.toBe(original.notes_path);
+    expect(on(t.agentService, agent).matter_id).not.toBe(original.matter_id);
   });
 
   it("a turn still running on A cannot take a steer or finish after a round trip", async () => {

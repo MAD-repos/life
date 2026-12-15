@@ -1,17 +1,16 @@
-import { expect, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import type { AgentStatus } from "../../core/agent-lifecycle";
 import type { AgentHold } from "../../memory/matters/held-matters";
-import type { AutomaticAssignmentFacts } from "../../memory/matters/matter-list";
 import { matterFinderOf } from "../../memory/matters/matter-steps";
 import type { MatterView } from "../../memory/matters/matters";
 import { Organization } from "../../records/organizations";
 import { Person } from "../../records/people-file";
 import {
   activeOnIdleMatterOf,
-  agentCoverageOf,
   heldByTwoOf,
   lastNeedsYouOf,
   needsYouRowOf,
+  obligationsMissingNextStepOf,
   peopleRowsOf,
   requestOnIdleMatterOf,
   stoppedOnRunningOf,
@@ -54,7 +53,7 @@ const hold = (
   ...over,
 });
 
-test("an active agent whose matter is not running is an oddity; a stopped one, or one on a running matter, is not", () => {
+it("an active agent whose matter is not running is an oddity; a stopped one, or one on a running matter, is not", () => {
   expect(
     activeOnIdleMatterOf(
       [
@@ -72,7 +71,7 @@ test("an active agent whose matter is not running is an oddity; a stopped one, o
   ]);
 });
 
-test("a matter held by two agents, active or stopped, is an oddity; an ended one does not count", () => {
+it("a matter held by two agents, active or stopped, is an oddity; an ended one does not count", () => {
   const two = heldByTwoOf(book, [
     hold("agt_1", "a"),
     hold("agt_2", "a", { status: "stopped" }),
@@ -87,7 +86,7 @@ test("a matter held by two agents, active or stopped, is an oddity; an ended one
   ]);
 });
 
-test("a stopped agent on a running matter is an oddity", () => {
+it("a stopped agent on a running matter is an oddity", () => {
   expect(
     stoppedOnRunningOf(
       [
@@ -100,7 +99,7 @@ test("a stopped agent on a running matter is an oddity", () => {
   ).toEqual(["Agent service health · agt_1"]);
 });
 
-test("an open request on a matter that is not running is an oddity", () => {
+it("an open request on a matter that is not running is an oddity", () => {
   expect(
     requestOnIdleMatterOf(
       [
@@ -118,48 +117,17 @@ test("an open request on a matter that is not running is an oddity", () => {
   ]);
 });
 
-test("coverage counts the matters to do and those an active agent holds, then names the first gate each other fails, no_agent last", () => {
-  const wait = matter("w", { nextStep: { kind: "wait_owner" } as never });
-  const ids = (...x: string[]) => new Set(x);
-  const matters = ["p", "x", "h", "s", "r", "v", "n"].map((id) => matter(id));
-  const HOLDS: Record<string, AgentHold> = {
-    h: hold("agt_1", "h"),
-    s: hold("agt_2", "s", { status: "stopped" }),
-  };
-  const facts: AutomaticAssignmentFacts = {
-    agentFor: (v) => (v.id === "n" ? undefined : "agt_1"),
-    requestsForOwner: [],
-    dismissed: ids("x"),
-    isHeld: (v) => HOLDS[v.id],
-    isHis: (id) => id !== "v",
-    isParked: (id) => id === "p",
-  };
-  const rows = agentCoverageOf([...matters, wait], facts);
-  expect(rows).toEqual([
+it("obligations missing a real next step are reported instead of worker-count coverage", () => {
+  const missing = matter("m", { nextStep: undefined, openSteps: [] });
+  expect(obligationsMissingNextStepOf([running, done, missing])).toEqual([
     {
-      name: "Agent coverage",
-      relation:
-        "7 of 8 running matters have a next step to do · 1 held by an active agent",
-    },
-    { name: "Agent coverage · project parked", relation: "1: Matter p" },
-    { name: "Agent coverage · dismissed", relation: "1: Matter x" },
-    {
-      name: "Agent coverage · held by a stopped or ended agent",
-      relation: "1: Matter s",
-    },
-    { name: "Agent coverage · not one of his", relation: "1: Matter v" },
-    {
-      name: "Agent coverage · no active registered agent takes it",
-      relation: "1: Matter n",
-    },
-    {
-      name: "Agent coverage · ready: automatic assignment takes it once fewer are at work",
-      relation: "1: Matter r",
+      name: "Agent service health · Matter m",
+      relation: "open obligation has no next step or active wait",
     },
   ]);
 });
 
-test("the number's row shows last night's only when one was written", () => {
+it("the number's row shows last night's only when one was written", () => {
   expect(needsYouRowOf(5)).toEqual({
     name: "Agent service health · needs you",
     relation: "5 running matters",
@@ -178,7 +146,7 @@ test("the number's row shows last night's only when one was written", () => {
 
 // Verdict on PR 841: the health rules found an agent's matter from its steps alone, so an agent on the running matter
 // he chose, sharing its step with a done one, read as idle. Each rule takes the chosen matter on a tie.
-test("an agent on the matter he chose, sharing its step with a done one, is at work; a card on it is not on an idle matter", () => {
+it("an agent on the matter he chose, sharing its step with a done one, is at work; a card on it is not on an idle matter", () => {
   const shared = [
     { at: "2026-11-18T09:00:00.000Z", ref: "obs_shared" },
   ] as unknown as MatterView["steps"];
@@ -205,7 +173,7 @@ test("an agent on the matter he chose, sharing its step with a done one, is at w
   expect(activeOnIdleMatterOf([{ ...on, matter: null }], tied)).toEqual([]);
 });
 
-test("the people rows: a guess with no live evidence, a changed person with no handle, a changed organization with nobody, a link whose year ran out since the last night or that changed and has", () => {
+it("the people rows: a guess with no live evidence, a changed person with no handle, a changed organization with nobody, a link whose year ran out since the last night or that changed and has", () => {
   const truth = {
     organizations: [
       Organization.parse({ id: "acme", name: "Acme", people: [] }),

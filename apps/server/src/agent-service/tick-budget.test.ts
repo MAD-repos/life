@@ -13,7 +13,7 @@ import { tick } from "./agent-service-cycle";
 import { register } from "./assignments/assignment-writes";
 // biome-ignore lint/performance/noNamespaceImport: a test counts the tick's card snapshots
 import * as ownerRequestAsks from "./owner-requests/owner-request-asks";
-import { queue, recordRequestAssignment } from "./store/agent-service-writes";
+import { queue } from "./store/agent-service-writes";
 import type { TestAgentService } from "./test-support/test-agent-service";
 import { asgOf, seeding, setup } from "./test-support/test-agent-service";
 import { STARTS_PER_TICK } from "./wakes/wake-rule";
@@ -31,7 +31,6 @@ const TICK_TABLES = [
   "turn_input",
   "thread_entry",
   "assignment",
-  "request_owner",
   "main_question",
   "life_work_handoff",
   "life_work_follow",
@@ -130,7 +129,7 @@ const seedClosed = (db: Database, i: number, at: string): string[] => {
     [agent, at, at]
   );
   seeding(db).run(
-    "insert into assignment (id, agent_id, opened_at, opened_by, wait_until, notes_path, closed_at, outcome) values (?, ?, ?, 'agent_service', ?, '/n', ?, 'done')",
+    "insert into assignment (id, agent_id, opened_at, opened_by, wait_until, closed_at, outcome) values (?, ?, ?, 'agent_service', ?, ?, 'done')",
     [s, agent, at, at, at]
   );
   seedWork(db, agent, i, at);
@@ -148,7 +147,6 @@ const seedClosed = (db: Database, i: number, at: string): string[] => {
   );
   return Array.from({ length: CARDS_PER_ASSIGNMENT }, (_, j) => {
     const card = `dec_${String(i * CARDS_PER_ASSIGNMENT + j).padStart(ID_DIGITS, "0")}`;
-    recordRequestAssignment(db, card, s);
     return settledCardLinesOf(agent, card, at);
   }).flat();
 };
@@ -190,20 +188,24 @@ const seedLive = async (t: TestAgentService): Promise<void> => {
   );
   for (const [i, agent] of live.slice(0, LIVE_CARDS).entries()) {
     // biome-ignore lint/performance/noAwaitInLoops: one append at a time
-    const card = await submitOwnerRequest("agent_service", {
-      agent,
-      ask: `Live ask ${i}`,
-      context: "Made-up card.",
-      deadline: deadlineOf(),
-      options: OPTIONS,
-      question: `Live question ${i}?`,
-      recommended: "yes",
-      title: `Live card ${i}`,
-    });
-    recordRequestAssignment(
-      agentService.db,
-      card.id,
-      asgOf(agentService, agent)
+    await submitOwnerRequest(
+      "agent_service",
+      {
+        agent,
+        ask: `Live ask ${i}`,
+        context: "Made-up card.",
+        deadline: deadlineOf(),
+        options: OPTIONS,
+        question: `Live question ${i}?`,
+        recommended: "yes",
+        title: `Live card ${i}`,
+      },
+      undefined,
+      undefined,
+      {
+        claim: (_on, _matter, _id, _merging, write) =>
+          write({ assignment: asgOf(agentService, agent) }),
+      }
     );
   }
 };

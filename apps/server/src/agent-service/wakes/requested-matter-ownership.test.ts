@@ -13,7 +13,6 @@ import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-req
 import { tellAssignment } from "../assignments/assignment-writes";
 import { openEntry } from "../main-session/thread-entries";
 import { pollAnswers } from "../owner-requests/answer-poll";
-import { recordRequestAssignment } from "../store/agent-service-writes";
 import { holding, MATTER } from "../test-support/held-matter";
 import type { Fixture } from "../test-support/requested-controls-fixture";
 import {
@@ -31,7 +30,10 @@ import {
   withBook,
 } from "../test-support/test-agent-service";
 
-const pendingCard = async (agent: string): Promise<string> => {
+const pendingCard = async (
+  agent: string,
+  assignmentId?: string
+): Promise<string> => {
   const draft = {
     channel: "whatsapp",
     styleDigest: "none",
@@ -61,7 +63,13 @@ const pendingCard = async (agent: string): Promise<string> => {
         chat: `${agent}@g.us`,
         text: draft.text,
         to: draft.to,
-      })
+      }),
+    assignmentId
+      ? {
+          claim: (_on, _matter, _id, _merging, write) =>
+            write({ assignment: assignmentId }),
+        }
+      : undefined
   );
   return id;
 };
@@ -71,8 +79,7 @@ const prepareCard = async (): Promise<{
   card: string;
 }> => {
   const t = await holding();
-  const card = await pendingCard(t.old);
-  recordRequestAssignment(t.agentService.db, card, t.assignment);
+  const card = await pendingCard(t.old, t.assignment);
   pollAnswers(t.agentService);
   enable();
   return { t, card };

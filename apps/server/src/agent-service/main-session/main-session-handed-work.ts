@@ -3,7 +3,6 @@ import {
   agentOf,
   assignmentOf,
   openAssignmentsOf,
-  readNotes,
 } from "../../agent-service-reads/agent-service-read";
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
 import { shortNameOf } from "../../agent-service-reads/move-read";
@@ -12,6 +11,11 @@ import { requestedWorkSince } from "../../core/settings";
 import { entryId } from "../../host/acts/change-todo-item";
 import { conversationAroundOf } from "../../host/owner-requests/life-thread";
 import { readLedgerAskById } from "../../memory/ledger/ledger-store";
+import { renderMatterDocument } from "../../memory/matters/matter-document";
+import {
+  readMatterById,
+  readMergedInto,
+} from "../../memory/matters/matter-index-reads";
 import {
   openAssignment,
   tellAssignment,
@@ -186,12 +190,15 @@ export function assignmentRecordOf({ db }: AgentService, id: string) {
   if (!(s && a) || a.role === "main") {
     return { error: `Not done: ${id} is not an assignment of his agents.` };
   }
+  const stored = s.matter_id
+    ? readMatterById(readMergedInto()(s.matter_id))
+    : undefined;
   return {
     agent: shortNameOf(a),
     cards: pendingOwnerRequestsOf(db, s).map((d) => d.id),
     closed: s.closed_at ? { at: s.closed_at, outcome: s.outcome } : null,
     matter: s.matter_id,
-    notes: readNotes(s) || null,
+    notes: stored ? renderMatterDocument(stored) || null : null,
     wait: { reason: s.wait_reason, until: s.wait_until },
   };
 }

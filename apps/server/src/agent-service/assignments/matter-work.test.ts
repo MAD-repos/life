@@ -12,7 +12,7 @@ import {
   agentOf,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
-import { leasedAssignmentOf } from "../../agent-service-reads/matter-wake-reads";
+import { activeAssignmentOfMatter } from "../../agent-service-reads/matter-wake-reads";
 import {
   holderOfMatter,
   matterWorkOf,
@@ -29,10 +29,9 @@ import {
   closeOpenAssignment,
   moveAssignment,
   openAgentServiceStore,
-  parkAgentMatterWork,
   recordSession,
-  unparkAgentMatterWork,
 } from "../store/agent-service-writes";
+import { resumeAgent, stopAgent } from "../store/agent-session-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { openAssignment, register } from "./assignment-writes";
 import { codingFolderOf } from "./coding-worktree";
@@ -119,7 +118,7 @@ it("c1-matter-work-lease: turn claim, rollback, settle, park/unpark, move, and c
   if (!open) {
     throw new Error("expected open turn");
   }
-  db.transaction(() => closeTurnInTx(db, open, "waited", undefined))();
+  db.transaction(() => closeTurnInTx(db, open, "waited"))();
   expect(matterWorkOf(db, "matter_live")).toEqual({
     agent_id: a1,
     last_result: "waited",
@@ -129,22 +128,22 @@ it("c1-matter-work-lease: turn claim, rollback, settle, park/unpark, move, and c
     session: "sess-1",
   });
 
-  // Stop / resume parks and unparks matter_work.
-  parkAgentMatterWork(db, a1);
+  // Stop / resume derives parked and idle states from agent status without any matter_work table.
+  stopAgent(db, a1, clock().toISOString());
   expect(matterWorkOf(db, "matter_live")?.lease).toBe("parked");
-  expect(leasedAssignmentOf(db, "matter_live")).toBeUndefined();
-  unparkAgentMatterWork(db, a1);
+  expect(activeAssignmentOfMatter(db, "matter_live")).toBeUndefined();
+  resumeAgent(db, a1, "resumed");
   expect(matterWorkOf(db, "matter_live")?.lease).toBe("idle");
 
-  // Moving the assignment rebinds matter_work to the new agent.
-  moveAssignment(db, asgId, a2, []);
+  // Moving the assignment rebinds matterWorkOf to the new agent.
+  moveAssignment(db, asgId, a2);
   expect(matterWorkOf(db, "matter_live")?.agent_id).toBe(a2);
   expect(holderOfMatter(db, "matter_live")).toBe(a2);
 
-  // Closing the assignment releases matter_work.
+  // Closing the assignment releases active execution.
   closeOpenAssignment(db, asgId, { outcome: "done" });
   expect(matterWorkOf(db, "matter_live")).toBeNull();
-  expect(leasedAssignmentOf(db, "matter_live")).toBeUndefined();
+  expect(activeAssignmentOfMatter(db, "matter_live")).toBeUndefined();
   db.close();
 });
 

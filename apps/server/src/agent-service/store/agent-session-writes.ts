@@ -1,8 +1,6 @@
 import type { Database } from "bun:sqlite";
 import {
-  agentOf,
   currentAssignmentOf,
-  resolveNotesPath,
   standingAgents,
 } from "../../agent-service-reads/agent-service-read";
 import { lastWorkerOfMatter } from "../../agent-service-reads/matter-wake-reads";
@@ -15,10 +13,7 @@ import type { OpenedBy } from "../../records/registered-agent";
 import {
   forgetShownSteps,
   markAssignmentDueNow,
-  parkAgentMatterWork,
   runWrite,
-  unparkAgentMatterWork,
-  upsertMatterWork,
 } from "./agent-service-writes";
 
 // Store write transitions for `agent`, `assignment` creation/repoint, `anchor`, `session` switches,
@@ -65,7 +60,6 @@ export function addAssignment(
     id: string;
     intention?: string;
     matter: string | null;
-    notesPath: string;
     openedAt: string;
     openedBy: OpenedBy;
     said?: string | null;
@@ -74,14 +68,13 @@ export function addAssignment(
 ) {
   runWrite(
     db,
-    "insert into assignment (id, agent_id, opened_at, opened_by, said, wait_until, wait_reason, notes_path, matter_id) values (?1, ?2, ?3, ?4, ?5, ?3, ?8, ?6, ?7)",
+    "insert into assignment (id, agent_id, opened_at, opened_by, said, wait_until, wait_reason, matter_id) values (?1, ?2, ?3, ?4, ?5, ?3, ?7, ?6)",
     [
       s.id,
       s.agentId,
       s.openedAt,
       s.openedBy,
       s.said ?? null,
-      s.notesPath,
       s.matter,
       s.waitReason,
     ]
@@ -108,7 +101,7 @@ export function repointAssignmentToMatter(
   runWrite(db, "delete from anchor where assignment_id = ?", [assignmentId]);
 }
 
-/** Updates `agent`'s runtime, model, effort, session, and link together with `matter_work.session`. */
+/** Updates `agent`'s runtime, model, effort, session, and link. */
 export function setAgentRuntime(
   db: Database,
   id: string,
@@ -133,14 +126,10 @@ export function setAgentRuntime(
       id,
     ]
   );
-  runWrite(db, "update matter_work set session = ? where agent_id = ?", [
-    sessionRef,
-    id,
-  ]);
 }
 
 /**
- * Canonical agent session switch: updates `agent` and `matter_work.session` together, parks the current open
+ * Canonical agent session switch: updates `agent`, parks the current open
  * `session` row (`parkedAs`), optionally reopens a verified `reusable` parked session, forgets shown steps on all
  * assignments of `agentId`, and clears any `runtime_fallback` row.
  */
@@ -236,16 +225,8 @@ export const clearQuietLine = (db: Database, assignmentId: string) =>
     assignmentId,
   ]);
 
-/** Activates agent `agentId`, unparks its `matter_work` when `unpark` is true, and marks its current assignment due now via `writeWait`. */
-export function resumeAgent(
-  db: Database,
-  agentId: string,
-  reason: string,
-  unpark = false
-) {
-  if (unpark) {
-    unparkAgentMatterWork(db, agentId);
-  }
+/** Activates agent `agentId` and marks its current assignment due now via `writeWait`. */
+export function resumeAgent(db: Database, agentId: string, reason: string) {
   runWrite(
     db,
     "update agent set status = 'active', stopped_at = null where id = ?",
@@ -258,16 +239,13 @@ export function resumeAgent(
   return current;
 }
 
-/** Stops active agent `agentId` and parks all its `matter_work` leases; 0 (nothing changed) when it is not active. */
+/** Stops active agent `agentId`; 0 (nothing changed) when it is not active. */
 export function stopAgent(db: Database, agentId: string, at: string) {
   const { changes } = runWrite(
     db,
     "update agent set status = 'stopped', stopped_at = ? where id = ? and status = 'active'",
     [at, agentId]
   );
-  if (changes > 0) {
-    parkAgentMatterWork(db, agentId);
-  }
   return changes;
 }
 
@@ -313,7 +291,7 @@ export const upsertRuntimeBlock = (
     [runtime, why, at]
   );
 
-/** Claims a standing worker profile for `matterId` and creates its `assignment` + `matter_work` lease without opening a nested transaction. */
+/** Claims a standing worker profile for `matterId` and creates its disposable `assignment` without opening a nested transaction. */
 export const claimStandingWorkerForMatter = (
   db: Database,
   matterId: string,
@@ -330,18 +308,10 @@ export const claimStandingWorkerForMatter = (
     agentId: worker.id,
     id,
     matter: matterId,
-    notesPath: resolveNotesPath(`assignments/${id}/NOTES.md`),
     openedAt: clock().toISOString(),
     openedBy: opts.openedBy,
     said: opts.said,
     waitReason: "first turn",
-  });
-  const row = agentOf(db, worker.id);
-  upsertMatterWork(db, {
-    agentId: worker.id,
-    lease: row?.status === "stopped" ? "parked" : "idle",
-    matterId,
-    session: row?.session,
   });
   return { agentId: worker.id, assignmentId: id };
 };

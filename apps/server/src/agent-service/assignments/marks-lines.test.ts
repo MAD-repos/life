@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from "bun:test";
+import { beforeEach, expect, test as it } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,12 +20,12 @@ const at = (h: number) => new Date(NOW.getTime() + h * 3_600_000);
 
 beforeEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 
-test("his mark on an assignment's card reaches its next turn once, and a mark taken back says so", async () => {
+it("his mark on an assignment's card reaches its next turn once, and a mark taken back says so", async () => {
   const db = openAgentServiceStore(
     join(mkdtempSync(join(tmpdir(), "life-marks-")), "d.sqlite")
   );
   seeding(db).run(
-    "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, wait_until) values ('asg_a', 'agt_0123456789ab', ?, 'owner', '', ?)",
+    "insert into assignment (id, agent_id, opened_at, opened_by, wait_until) values ('asg_a', 'agt_0123456789ab', ?, 'owner', ?)",
     [NOW.toISOString(), at(48).toISOString()]
   );
   const { id } = await submitOwnerRequest(
@@ -44,11 +44,12 @@ test("his mark on an assignment's card reaches its next turn once, and a mark ta
       recommended: "tue",
       title: "Book the plumber",
     },
-    NOW
-  );
-  seeding(db).run(
-    "insert into request_owner (request_id, assignment_id) values (?, 'asg_a')",
-    [id]
+    NOW,
+    undefined,
+    {
+      claim: (_on, _matter, _id, _merging, write) =>
+        write({ assignment: "asg_a" }),
+    }
   );
   await answerSubmittedRequest(id, ["tue"], undefined, {
     now: NOW,

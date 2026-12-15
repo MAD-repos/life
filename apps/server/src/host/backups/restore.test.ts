@@ -144,48 +144,6 @@ test("an import that stopped while moving in runs again: its own state files lef
   await expect(restore(dir, other)).rejects.toThrow("holds another file");
 });
 
-/** An export holding one agent service assignment's notes, kept in a test agents folder outside Life's state, and their path. */
-async function exportedWithNotes() {
-  const agents = temp("agents");
-  const notes = join(agents, "assignments", "asg_000000000001", "NOTES.md");
-  mkdirSync(dirname(notes), { recursive: true });
-  writeFileSync(notes, "Test notes: waiting on Ana");
-  mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });
-  const db = new Database(AGENT_SERVICE_STORE, { create: true });
-  db.run(`${SCHEMA}; pragma user_version=${STORE_VERSION}`);
-  db.run(
-    "insert into assignment(id,agent_id,opened_at,opened_by,closed_at,notes_path) values ('asg_000000000001','worker','01','owner','02',?)",
-    [notes]
-  );
-  db.close();
-  let dir = "";
-  try {
-    dir = await exported();
-  } finally {
-    rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
-  }
-  return { agents, dir, notes };
-}
-
-test("an agent service assignment's notes kept outside Life's state travel with the export and come back where its store says, the agents folder gone", async () => {
-  const { agents, dir, notes } = await exportedWithNotes();
-  rmSync(agents, { force: true, recursive: true });
-  await restore(dir, install());
-  expect(readFileSync(notes, "utf8")).toBe("Test notes: waiting on Ana");
-});
-
-test("an import over other notes at a notes file's place changes nothing; the same notes there pass", async () => {
-  const { dir, notes } = await exportedWithNotes();
-  writeFileSync(notes, "Older test notes");
-  const to = install();
-  await expect(restore(dir, to)).rejects.toThrow("holds other notes");
-  expect(readFileSync(notes, "utf8")).toBe("Older test notes");
-  expect(existsSync(to.data) || existsSync(to.state)).toBe(false);
-  writeFileSync(notes, "Test notes: waiting on Ana");
-  await restore(dir, to);
-  expect(readFileSync(notes, "utf8")).toBe("Test notes: waiting on Ana");
-});
-
 // Verdict on PR 831: notes were placed after a check made before the whole export was hashed; a note written there
 // meanwhile was overwritten. Each note is made only where nothing is.
 test("a note another writer puts in place after the check is kept, and the notes this import made are taken back", async () => {
@@ -532,32 +490,15 @@ test("an occupied archive accepts advanced mutable cursors (bridged copied.strea
   expect(ok.kept).toBe(advanced.archive);
 });
 
-test("disposable restore rehearsal: export -> restore to new root -> rehomed notes_path works -> next backup succeeds", async () => {
-  const oldAgents = temp("old-agents");
-  const stateNote = join(
-    LIFE_STATE_DIR,
-    "agent-service",
-    "agents",
-    "assignments",
-    "asg_state_0001",
-    "NOTES.md"
-  );
-  const extNote = join(oldAgents, "assignments", "asg_ext_0001", "NOTES.md");
-  mkdirSync(dirname(stateNote), { recursive: true });
-  mkdirSync(dirname(extNote), { recursive: true });
-  writeFileSync(stateNote, "State-internal assignment notes");
-  writeFileSync(extNote, "External agentsRepo assignment notes");
-
+test("disposable restore rehearsal: export -> restore to new root -> v8 store survives -> next backup succeeds", async () => {
   mkdirSync(dirname(AGENT_SERVICE_STORE), { recursive: true });
   const agentService = new Database(AGENT_SERVICE_STORE, { create: true });
   agentService.run(`${SCHEMA}; pragma user_version=${STORE_VERSION}`);
   agentService.run(
-    "insert into assignment(id,agent_id,opened_at,opened_by,closed_at,notes_path) values ('asg_state_0001','worker','01','owner','02',?)",
-    [stateNote]
+    "insert into assignment(id,agent_id,opened_at,opened_by,closed_at) values ('asg_state_0001','worker','01','owner','02')"
   );
   agentService.run(
-    "insert into assignment(id,agent_id,opened_at,opened_by,closed_at,notes_path) values ('asg_ext_0001','worker','01','owner','02',?)",
-    [extNote]
+    "insert into assignment(id,agent_id,opened_at,opened_by,closed_at) values ('asg_ext_0001','worker','01','owner','02')"
   );
   agentService.close();
 
@@ -566,42 +507,17 @@ test("disposable restore rehearsal: export -> restore to new root -> rehomed not
     exportDir = await exportedWithMedia();
   } finally {
     rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
-    rmSync(oldAgents, { force: true, recursive: true });
   }
 
   // Restore into a completely fresh, separate root directory.
   const root = temp("restored-root");
-  const newAgents = join(root, "agents");
   const to = {
-    agentsRepo: newAgents,
     archive: join(root, "machine", "archive"),
     data: join(root, "data"),
     state: join(root, "state"),
   };
   await restore(exportDir, to);
 
-  const expectedStateNote = join(
-    to.state,
-    "agent-service",
-    "agents",
-    "assignments",
-    "asg_state_0001",
-    "NOTES.md"
-  );
-  const expectedExtNote = join(
-    newAgents,
-    "assignments",
-    "asg_ext_0001",
-    "NOTES.md"
-  );
-  expect(readFileSync(expectedStateNote, "utf8")).toBe(
-    "State-internal assignment notes"
-  );
-  expect(readFileSync(expectedExtNote, "utf8")).toBe(
-    "External agentsRepo assignment notes"
-  );
-
-  // Verify agent-service.sqlite stored paths were rehomed to the new root (no old-root paths remain).
   const restoredAgentService = new Database(
     join(to.state, "agent-service", "agent-service.sqlite"),
     {
@@ -611,14 +527,9 @@ test("disposable restore rehearsal: export -> restore to new root -> rehomed not
   try {
     expect(
       restoredAgentService
-        .query<{ id: string; notes_path: string }, []>(
-          "select id, notes_path from assignment order by id"
-        )
+        .query<{ id: string }, []>("select id from assignment order by id")
         .all()
-    ).toEqual([
-      { id: "asg_ext_0001", notes_path: expectedExtNote },
-      { id: "asg_state_0001", notes_path: expectedStateNote },
-    ]);
+    ).toEqual([{ id: "asg_ext_0001" }, { id: "asg_state_0001" }]);
   } finally {
     restoredAgentService.close();
   }

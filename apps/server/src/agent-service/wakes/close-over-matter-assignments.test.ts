@@ -14,7 +14,7 @@ import {
   currentAssignmentOf,
   queuedEvents,
 } from "../../agent-service-reads/agent-service-read";
-import { leasedAssignmentOf } from "../../agent-service-reads/matter-wake-reads";
+import { activeAssignmentOfMatter } from "../../agent-service-reads/matter-wake-reads";
 import { matterWorkOf } from "../../agent-service-reads/move-read";
 import { clock, DAY, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
@@ -38,7 +38,6 @@ import {
 import type { AgentService } from "../store/agent-service-writes";
 import {
   openAgentServiceStore,
-  parkAgentMatterWork,
   saveCursor,
 } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
@@ -206,7 +205,7 @@ it("set_assignment_wake_conditions on a matter assignment writes the matter's wa
   });
 
   // Closing the log-only matter by code closes its assignment and releases its `matter_work` lease.
-  expect(leasedAssignmentOf(agentService.db, matterId)).toBeDefined();
+  expect(activeAssignmentOfMatter(agentService.db, matterId)).toBeDefined();
   appendMatterEvent({
     at: new Date(T0 + MIN).toISOString(),
     by: "code",
@@ -216,7 +215,7 @@ it("set_assignment_wake_conditions on a matter assignment writes the matter's wa
     refs: [{ at: new Date(T0 + MIN).toISOString(), ref: "msg:whatsapp|done1" }],
   });
   await endAgentsOnOverMatters(agentService);
-  expect(leasedAssignmentOf(agentService.db, matterId)).toBeUndefined();
+  expect(activeAssignmentOfMatter(agentService.db, matterId)).toBeUndefined();
   const closedAsg = agentService.db
     .query<{ outcome: string | null }, [string]>(
       "select outcome from assignment where id = ?"
@@ -281,9 +280,9 @@ it("assignment-on-missing-matter-closes: an open assignment whose matter is abse
   const { agent, agentService } = setup(missing);
   openLoggedMatter(MATTER_A);
   const asgId = asgOf(agentService, agent);
-  expect(leasedAssignmentOf(agentService.db, missing)).toBeDefined();
+  expect(activeAssignmentOfMatter(agentService.db, missing)).toBeDefined();
   await endAgentsOnOverMatters(agentService);
-  expect(leasedAssignmentOf(agentService.db, missing)).toBeUndefined();
+  expect(activeAssignmentOfMatter(agentService.db, missing)).toBeUndefined();
   expect(agentOf(agentService.db, agent)?.status).toBe("ended");
   const closedAsg = agentService.db
     .query<{ outcome: string | null }, [string]>(
@@ -320,7 +319,7 @@ for (const unavailable of [
       await endAgentsOnOverMatters(agentService);
       expect(agentOf(agentService.db, agent)?.status).toBe("active");
       expect(currentAssignmentOf(agentService.db, agent)?.outcome).toBeNull();
-      expect(leasedAssignmentOf(agentService.db, missing)).toBeDefined();
+      expect(activeAssignmentOfMatter(agentService.db, missing)).toBeDefined();
     } finally {
       if (unavailable === "unreadable") {
         chmodSync(MATTER_LOG, 0o600);
@@ -365,7 +364,7 @@ it("log-vanishes-mid-tick-closes-nothing: an unavailable read discards closures 
     expect(agentOf(agentService.db, id)?.status).toBe("active");
     expect(currentAssignmentOf(agentService.db, id)?.outcome).toBeNull();
   }
-  expect(leasedAssignmentOf(agentService.db, MATTER_A)).toBeDefined();
+  expect(activeAssignmentOfMatter(agentService.db, MATTER_A)).toBeDefined();
 });
 
 it("an open assignment on a merged matter follows the merge map: stays open while target is open, closes once target closes", async () => {
@@ -441,7 +440,8 @@ for (const chained of [false, true]) {
   it(`merged-aliases-keep-one-assignment: ${chained ? "chained" : "parallel"} aliases keep first, direct target wins`, async () => {
     const { agentService, first, second } = mergedAssignments(chained);
     expect(
-      leasedAssignmentOf(agentService.db, MERGE_TARGET, readMergedInto())?.id
+      activeAssignmentOfMatter(agentService.db, MERGE_TARGET, readMergedInto())
+        ?.id
     ).toBe(first);
     await endAgentsOnOverMatters(agentService);
     expect(assignmentOf(agentService.db, first)?.closed_at).toBeNull();
@@ -449,11 +449,12 @@ for (const chained of [false, true]) {
       MATTER_MERGED_DUPLICATE_OUTCOME
     );
     expect(matterWorkOf(agentService.db, ALIAS_B)).toBeNull();
-    expect(leasedAssignmentOf(agentService.db, ALIAS_B)).toBeDefined();
-    expect(leasedAssignmentOf(agentService.db, MATTER_A)).toBeDefined();
+    expect(activeAssignmentOfMatter(agentService.db, ALIAS_B)).toBeDefined();
+    expect(activeAssignmentOfMatter(agentService.db, MATTER_A)).toBeDefined();
     await endAgentsOnOverMatters(agentService);
     expect(
-      leasedAssignmentOf(agentService.db, MERGE_TARGET, readMergedInto())?.id
+      activeAssignmentOfMatter(agentService.db, MERGE_TARGET, readMergedInto())
+        ?.id
     ).toBe(first);
 
     const anotherAlias = register(agentService, {
@@ -481,9 +482,12 @@ for (const chained of [false, true]) {
     }
     expect(assignmentOf(agentService.db, winner)?.closed_at).toBeNull();
     expect(agentOf(agentService.db, direct)?.status).toBe("active");
-    expect(leasedAssignmentOf(agentService.db, MERGE_TARGET)).toBeDefined();
     expect(
-      leasedAssignmentOf(agentService.db, MERGE_TARGET, readMergedInto())?.id
+      activeAssignmentOfMatter(agentService.db, MERGE_TARGET)
+    ).toBeDefined();
+    expect(
+      activeAssignmentOfMatter(agentService.db, MERGE_TARGET, readMergedInto())
+        ?.id
     ).toBe(winner);
   });
 }
@@ -534,9 +538,9 @@ it("merged-aliases-keep-one-assignment: stopped direct worker cannot hide the ac
     "update agent set status = 'stopped' where id = ?",
     [direct]
   );
-  parkAgentMatterWork(agentService.db, direct);
   expect(
-    leasedAssignmentOf(agentService.db, MERGE_TARGET, readMergedInto())?.id
+    activeAssignmentOfMatter(agentService.db, MERGE_TARGET, readMergedInto())
+      ?.id
   ).toBe(first);
   await endAgentsOnOverMatters(agentService);
   for (const id of [first, asgOf(agentService, direct)]) {
@@ -581,7 +585,7 @@ it("merged-aliases-keep-one-assignment: two direct assignments are never duplica
       assignmentOf(agentService.db, asgOf(agentService, agent))?.closed_at
     ).toBeNull();
   }
-  expect(leasedAssignmentOf(agentService.db, MERGE_TARGET)).toBeDefined();
+  expect(activeAssignmentOfMatter(agentService.db, MERGE_TARGET)).toBeDefined();
 });
 
 it("merged-aliases-keep-one-assignment: owner-started alias beats an assignment made by the agent service without clearing the target watch", async () => {
@@ -608,7 +612,8 @@ it("merged-aliases-keep-one-assignment: owner-started alias beats an assignment 
     watch,
   });
   expect(
-    leasedAssignmentOf(agentService.db, MERGE_TARGET, readMergedInto())?.id
+    activeAssignmentOfMatter(agentService.db, MERGE_TARGET, readMergedInto())
+      ?.id
   ).toBe(first);
   await endAgentsOnOverMatters(agentService);
   expect(assignmentOf(agentService.db, first)?.closed_at).toBeNull();
@@ -619,9 +624,10 @@ it("merged-aliases-keep-one-assignment: owner-started alias beats an assignment 
     );
   }
   expect(readMatterById(MERGE_TARGET)?.watch).toMatchObject(watch);
-  expect(leasedAssignmentOf(agentService.db, MATTER_A)).toBeDefined();
+  expect(activeAssignmentOfMatter(agentService.db, MATTER_A)).toBeDefined();
   expect(
-    leasedAssignmentOf(agentService.db, MERGE_TARGET, readMergedInto())?.id
+    activeAssignmentOfMatter(agentService.db, MERGE_TARGET, readMergedInto())
+      ?.id
   ).toBe(first);
   await endAgentsOnOverMatters(agentService);
   expect(assignmentOf(agentService.db, first)?.closed_at).toBeNull();
@@ -635,7 +641,8 @@ it("merged-aliases-keep-one-assignment: both owner-started aliases stay open", a
     expect(assignmentOf(agentService.db, id)?.closed_at).toBeNull();
   }
   expect(
-    leasedAssignmentOf(agentService.db, MERGE_TARGET, readMergedInto())?.id
+    activeAssignmentOfMatter(agentService.db, MERGE_TARGET, readMergedInto())
+      ?.id
   ).toBe(first);
 });
 
@@ -661,8 +668,8 @@ it("merged-aliases-keep-one-assignment: null after a proposed duplicate discards
   for (const id of [first, second]) {
     expect(assignmentOf(agentService.db, id)?.closed_at).toBeNull();
   }
-  expect(leasedAssignmentOf(agentService.db, MATTER_A)).toBeDefined();
-  expect(leasedAssignmentOf(agentService.db, ALIAS_B)).toBeDefined();
+  expect(activeAssignmentOfMatter(agentService.db, MATTER_A)).toBeDefined();
+  expect(activeAssignmentOfMatter(agentService.db, ALIAS_B)).toBeDefined();
 });
 
 it("matterEndOutcomeOf: closed ends any, closing only assignments opened by the agent service, open neither, missing closes with explicit outcome", () => {

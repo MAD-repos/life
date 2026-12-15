@@ -32,7 +32,6 @@ import { requestedWorkSince } from "../../core/settings";
 import { oneMatter } from "../../memory/matters/matter-list";
 import { isAwaitingHisWord } from "../../memory/matters/matter-steps";
 import { readMatterBook } from "../../memory/matters/matters";
-import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPeople } from "../../memory/people/read-people";
 import { dayNow } from "../../memory/time/zone-store";
 import type { AgentChange } from "../../records/registered-agent";
@@ -234,7 +233,6 @@ function commitMatterMove(
   if (!m.to_agent && runtimeBlocksOf(db)[m.to_runtime ?? ""]) {
     return fail(db, m, "target_blocked");
   }
-  const requestsForOwner = agentQuestionsNow();
   db.transaction(() => {
     const to =
       m.to_agent ??
@@ -244,7 +242,7 @@ function commitMatterMove(
         name,
         runtime: m.to_runtime ?? "",
       }).id;
-    moveAssignment(db, m.assignment_id ?? "", to, requestsForOwner);
+    moveAssignment(db, m.assignment_id ?? "", to);
     markAssignmentDueNow(db, m.assignment_id ?? "", "moved to you");
     markMoveCompleted(db, m.ask, to, now());
   })();
@@ -363,10 +361,9 @@ function rollback(
   failure: MoveFailure
 ) {
   const { db } = agentService;
-  const requestsForOwner = agentQuestionsNow();
   db.transaction(() => {
     if (m.assignment_id) {
-      moveAssignment(db, m.assignment_id, m.agent_id, requestsForOwner);
+      moveAssignment(db, m.assignment_id, m.agent_id);
       markAssignmentDueNow(db, m.assignment_id, "his move did not go");
       if (m.to_runtime && m.to_agent) {
         endWhenIdle(db, m.to_agent, "ended", "its move did not start");
@@ -481,15 +478,16 @@ function endLeftHolders({ db }: AgentService) {
     )
     .all();
   for (const { agent_id, to_agent } of left) {
-    if (!busy.has(agent_id)) {
-      const to = agentOf(db, to_agent);
-      endWhenIdle(
-        db,
-        agent_id,
-        "ended",
-        `moved to the ${to ? shortNameOf(to) : "new"} agent`
-      );
+    if (busy.has(agent_id)) {
+      continue;
     }
+    const to = agentOf(db, to_agent);
+    endWhenIdle(
+      db,
+      agent_id,
+      "ended",
+      `moved to the ${to ? shortNameOf(to) : "new"} agent`
+    );
   }
 }
 

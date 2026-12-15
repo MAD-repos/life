@@ -149,9 +149,6 @@ const BASELINE: Record<string, Record<string, number>> = {
     "apps/server/src/agent-service/registered-agent-tools/apify-reads.ts": 1,
     "apps/server/src/agent-service/registered-agent-tools/turn-refusal.ts": 1,
   },
-  "apps/server/src/agent-service/moves:agentQuestionsNow": {
-    "apps/server/src/agent-service/moves/agent-moves.ts": 2,
-  },
   "apps/server/src/agent-service/wakes:agentQuestionsNow": {
     "apps/server/src/agent-service/wakes/agent-service-polls.ts": 1,
   },

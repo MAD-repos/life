@@ -307,10 +307,10 @@ export const runtimeBlocksOf = (db: Database): Record<string, string | null> =>
       .map((r) => [r.runtime, r.why])
   );
 
-/** A `matter_work` lease state (#2443): `running` during a turn, `idle` waiting between turns, `parked` when stopped. */
+/** Live execution status for a matter derived directly from `assignment`, `agent`, and `turn` (no `matter_work` table). */
 export type MatterWorkLease = "idle" | "parked" | "running";
 
-/** One matter's live agent service work binding (`matter_work` table, keyed by `matter_id`). */
+/** One matter's derived live execution state. */
 export interface MatterWorkRow {
   agent_id: string;
   last_result: string | null;
@@ -320,38 +320,70 @@ export interface MatterWorkRow {
   session: string | null;
 }
 
-/** Matter `matterId`'s live work row (`matter_work`), or null when none is bound (or store predates the table). */
-export const matterWorkOf = (db: Database, matterId: string) =>
-  hasTable(db, "matter_work")
-    ? (db
-        .query<MatterWorkRow, [string]>(
-          "select * from matter_work where matter_id = ?"
-        )
-        .get(matterId) ?? null)
-    : null;
+interface DerivedMatterRow {
+  agent_id: string;
+  agent_status: string;
+  has_open_turn: number;
+  last_result: string | null;
+  last_turn_at: string | null;
+  matter_id: string;
+  session: string | null;
+}
 
-/** Every live `matter_work` row (`idle` or `running`, bounded by 50). */
+const leaseOfRow = (row: DerivedMatterRow): MatterWorkRow["lease"] => {
+  if (row.agent_status === "stopped") {
+    return "parked";
+  }
+  return row.has_open_turn > 0 ? "running" : "idle";
+};
+
+const toMatterWorkRow = (row: DerivedMatterRow): MatterWorkRow => ({
+  agent_id: row.agent_id,
+  last_result: row.last_result,
+  last_turn_at: row.last_turn_at,
+  lease: leaseOfRow(row),
+  matter_id: row.matter_id,
+  session: row.session,
+});
+
+/** Matter `matterId`'s live execution state derived from open assignments and turns, or null when unallocated. */
+export const matterWorkOf = (
+  db: Database,
+  matterId: string
+): MatterWorkRow | null => {
+  const row = db
+    .query<DerivedMatterRow, [string]>(
+      `select s.matter_id, s.agent_id, a.session, a.status as agent_status,
+        exists(select 1 from turn t where t.assignment_id = s.id and t.ended_at is null) as has_open_turn,
+        (select t.outcome from turn t where t.assignment_id in (select id from assignment where matter_id = s.matter_id) and t.ended_at is not null order by t.id desc limit 1) as last_result,
+        (select t.ended_at from turn t where t.assignment_id in (select id from assignment where matter_id = s.matter_id) and t.ended_at is not null order by t.id desc limit 1) as last_turn_at
+       from assignment s join agent a on a.id = s.agent_id
+       where s.matter_id = ? and s.closed_at is null and a.status in ('active', 'stopped')
+       order by (a.status = 'active') desc, s.opened_at, s.rowid limit 1`
+    )
+    .get(matterId);
+  return row ? toMatterWorkRow(row) : null;
+};
+
+/** Every live matter execution state (active agents with open matter assignments, bounded by 50). */
 export const liveMatterWorks = (db: Database): MatterWorkRow[] =>
-  hasTable(db, "matter_work")
-    ? db
-        .query<MatterWorkRow, []>(
-          "select * from matter_work where lease in ('idle', 'running') order by rowid limit 50"
-        )
-        .all()
-    : [];
+  db
+    .query<DerivedMatterRow, []>(
+      `select s.matter_id, s.agent_id, a.session, a.status as agent_status,
+        exists(select 1 from turn t where t.assignment_id = s.id and t.ended_at is null) as has_open_turn,
+        (select t.outcome from turn t where t.assignment_id in (select id from assignment where matter_id = s.matter_id) and t.ended_at is not null order by t.id desc limit 1) as last_result,
+        (select t.ended_at from turn t where t.assignment_id in (select id from assignment where matter_id = s.matter_id) and t.ended_at is not null order by t.id desc limit 1) as last_turn_at
+       from assignment s join agent a on a.id = s.agent_id
+       where s.matter_id is not null and s.closed_at is null and a.status = 'active'
+       order by s.rowid limit 50`
+    )
+    .all()
+    .map(toMatterWorkRow);
 
-/** The active agent holding `matterId` directly (via `matter_work` or open `assignment.matter_id`), or null. */
+/** The active agent holding an open execution claim on `matterId`, or null. */
 export const holderOfMatter = (db: Database, matterId: string) =>
-  (hasTable(db, "matter_work")
-    ? db
-        .query<{ id: string }, [string]>(
-          "select a.id from matter_work w join agent a on a.id = w.agent_id where w.matter_id = ? and a.status = 'active' limit 1"
-        )
-        .get(matterId)?.id
-    : undefined) ??
   db
     .query<{ id: string }, [string]>(
       "select a.id from assignment s join agent a on a.id = s.agent_id where s.matter_id = ? and s.closed_at is null and a.status = 'active' limit 1"
     )
-    .get(matterId)?.id ??
-  null;
+    .get(matterId)?.id ?? null;

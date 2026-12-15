@@ -1,47 +1,41 @@
 import type { MatterNow } from "../../records/matter-event";
-import { MatterWatch, titleOfMatter } from "../../records/matter-event";
+import {
+  activeWaitsOfMatter,
+  MatterWatch,
+  titleOfMatter,
+} from "../../records/matter-event";
 import type { WaitFilter } from "../../records/registered-agent";
 import { eventFilterOf } from "../../records/registered-agent";
 
 const MAX_WATCH_TRIGGERS = 20;
-
 const tagOf = (prefix: string, value?: string, suffix = ""): string =>
   value !== undefined && value.length > 0 ? prefix + value + suffix : "";
+const optField = (key: string, value?: string): Record<string, string> =>
+  value !== undefined && value.length > 0 ? { [key]: value } : {};
 
-/**
- * An agent service wait (`AgentWait`) as a matter's watch: up to 20 message/payment filters, plus optional portable
- * evidence anchor (`afterRef` / `effectiveAt`) and fallback reason. Pure.
- */
+/** An agent wait as a canonical Matter watch (full EventFilter incl. places, time-only fallbacks, anchors, stepId). Pure. */
 const matterWatchOf = (wait: {
   afterRef?: string;
   effectiveAt?: string;
   events: readonly WaitFilter[];
   fallbackReason?: string;
+  origin?: "standing" | "inferred";
   reason: string;
+  stepId?: string;
   until?: string;
 }): MatterWatch | undefined => {
-  const triggers = wait.events
-    .filter((f) => !f.channels?.includes("places"))
-    .slice(0, MAX_WATCH_TRIGGERS)
-    .map(eventFilterOf);
   const parsed = MatterWatch.safeParse({
-    ...(wait.afterRef !== undefined && wait.afterRef.length > 0
-      ? { afterRef: wait.afterRef }
-      : {}),
-    ...(wait.effectiveAt !== undefined && wait.effectiveAt.length > 0
-      ? { effectiveAt: wait.effectiveAt }
-      : {}),
+    ...optField("afterRef", wait.afterRef),
+    ...optField("effectiveAt", wait.effectiveAt),
     ends: false,
     expects: wait.reason,
-    ...(wait.fallbackReason !== undefined && wait.fallbackReason.length > 0
-      ? { fallbackReason: wait.fallbackReason }
-      : {}),
-    triggers,
-    ...(wait.until !== undefined && wait.until.length > 0
-      ? { until: wait.until }
-      : {}),
+    ...optField("fallbackReason", wait.fallbackReason),
+    ...optField("origin", wait.origin),
+    ...optField("stepId", wait.stepId),
+    triggers: wait.events.slice(0, MAX_WATCH_TRIGGERS).map(eventFilterOf),
+    ...optField("until", wait.until),
   });
-  return triggers.length > 0 && parsed.success ? parsed.data : undefined;
+  return parsed.success ? parsed.data : undefined;
 };
 
 /** Prose lines written by a model on a matter, for long-number grounding checks. Pure. */
@@ -63,11 +57,7 @@ const writtenLinesOfMatter = (m: {
     ...(m.steps ?? []).map((s) => s.text),
   ].filter((x): x is string => x !== undefined && x.length > 0);
 
-/**
- * Renders the single durable working Markdown document for matter `m` (shared by `read_matter` and fresh agent turns).
- * When `m.bodySuppressed` is set after a deletion, renders strictly from surviving authoritative state plus independent
- * owner corrections — never re-exposing deleted or stale older prose. Pure.
- */
+/** Renders the durable working Markdown document for `m` (deletion-safe; shared by `read_matter` and fresh turns). Pure. */
 const renderMatterDocument = (m: MatterNow): string => {
   const sections: string[] = [`# ${titleOfMatter(m)}`, `Goal: ${m.goal}`];
   if (m.body !== undefined && m.body.length > 0 && m.bodySuppressed !== true) {
@@ -75,7 +65,7 @@ const renderMatterDocument = (m: MatterNow): string => {
   }
   if (m.ownerNotes !== undefined && m.ownerNotes.length > 0) {
     sections.push(
-      `## Owner corrections\n${m.ownerNotes.map((n) => "- ".concat(n.text)).join("\n")}`
+      `## Owner corrections\n${m.ownerNotes.map((n) => `- ${n.text}`).join("\n")}`
     );
   }
   const openSteps = m.steps.filter((s) => s.ending === undefined);
@@ -85,10 +75,17 @@ const renderMatterDocument = (m: MatterNow): string => {
     );
     sections.push(`## Open steps\n${lines.join("\n")}`);
   }
-  if (m.watch !== undefined) {
-    sections.push(
-      `## Waiting\n${m.watch.expects}${tagOf(" (from ", m.watch.who, ")")}${tagOf(" — fallback ", m.watch.until)}`
-    );
+  const waits = activeWaitsOfMatter(m);
+  if (waits.length > 0) {
+    const lineOf = ([key, w]: (typeof waits)[number]): string => {
+      const prefix = key === "default" ? "" : `[${key}] `;
+      return `${prefix}${w.expects}${tagOf(" (from ", w.who, ")")}${tagOf(" — fallback ", w.until)}${tagOf(" (", w.fallbackReason, ")")}`;
+    };
+    const body =
+      waits.length === 1 && waits[0]?.[0] === "default"
+        ? lineOf(waits[0])
+        : waits.map((entry) => `- ${lineOf(entry)}`).join("\n");
+    sections.push(`## Waiting\n${body}`);
   }
   if (m.control === "owner") {
     sections.push(
@@ -101,7 +98,7 @@ const renderMatterDocument = (m: MatterNow): string => {
   }
   if (m.unknowns !== undefined && m.unknowns.length > 0) {
     sections.push(
-      `## Open questions\n${m.unknowns.map((u) => "- ".concat(u)).join("\n")}`
+      `## Open questions\n${m.unknowns.map((u) => `- ${u}`).join("\n")}`
     );
   }
   return sections.join("\n\n");

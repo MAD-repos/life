@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, test as it } from "bun:test";
 import { rmSync } from "node:fs";
 import {
   assignmentOf,
@@ -116,7 +116,7 @@ const agentEvents = (t: ReturnType<typeof setup>, id: string) =>
     )
     .all(id);
 
-test("agent-service-one-wake-per-message: a leased matter's agent, its own assignment hearing the same chat, wakes once for one message", async () => {
+it("agent-service-one-wake-per-message: a leased matter's agent, its own assignment hearing the same chat, wakes once for one message", async () => {
   const t = setup();
   const matter = "matter_00000000e101";
   seedOpenMatter(matter, [], [{ chat: "Test Ana" }]);
@@ -136,7 +136,7 @@ test("agent-service-one-wake-per-message: a leased matter's agent, its own assig
   ).toEqual([m]);
 });
 
-test("agent-service-one-wake-per-message: a leased matter he handles directly hears its person's message once, though its wait names another chat", async () => {
+it("agent-service-one-wake-per-message: a leased matter he handles directly hears its person's message once, though its wait names another chat", async () => {
   const t = setup();
   const matter = "matter_00000000e102";
   seedOpenMatter(matter, ["person:test-ana"]);
@@ -159,7 +159,7 @@ test("agent-service-one-wake-per-message: a leased matter he handles directly he
   ]);
 });
 
-test("agent-service-one-wake-per-message: a model's watch deadline on a leased matter wakes its worker once", () => {
+it("agent-service-one-wake-per-message: a model's watch deadline on a leased matter wakes its worker once", () => {
   const t = setup();
   const matter = "matter_00000000e103";
   const until = new Date(clock().getTime() + MIN).toISOString();
@@ -180,7 +180,7 @@ test("agent-service-one-wake-per-message: a model's watch deadline on a leased m
   ]);
 });
 
-test("agent-service-agents-now-hears-matter-watch / agents-now-shows-only-heard-wakes: leased matter triggers stay out of the view; assignment channel waits remain heard", async () => {
+it("agent-service-agents-now-hears-matter-watch / agents-now-shows-only-heard-wakes: leased matter triggers stay out of the view; assignment channel waits remain heard", async () => {
   const t = setup();
   const matter = "matter_00000000e768";
   seedOpenMatter(
@@ -228,7 +228,7 @@ test("agent-service-agents-now-hears-matter-watch / agents-now-shows-only-heard-
 });
 
 // Regression case: merged-matter-wake-filter-heard
-test("merged-matter-wake-filter-heard: an assignment on a merged matter hears the target matter's watch when the agent service polls (#2773)", async () => {
+it("merged-matter-wake-filter-heard: an assignment on a merged matter hears the target matter's watch when the agent service polls (#2773)", async () => {
   const t = setup();
   const source = "matter_00000000277a";
   const target = "matter_00000000277b";
@@ -258,24 +258,14 @@ test("merged-matter-wake-filter-heard: an assignment on a merged matter hears th
 });
 
 // Regression case: one-wake-path (#2254 incoming-only default shared between watcher and agent service polls)
-test("one-wake-path: watchTriggersOf applies incoming-only default and honors explicit from_me: true", async () => {
-  const { watchTriggersOf } = await import(
+it("one-wake-path: expandWatchTriggersOf applies incoming-only default and honors explicit from_me: true", async () => {
+  const { expandWatchTriggersOf } = await import(
     "../../memory/matters/matter-direct"
   );
   expect(
-    watchTriggersOf(
-      {
-        people: ["person:test-ana"],
-        watch: {
-          ends: false,
-          expects: "Reply",
-          since: "2026-12-01T00:00:00Z",
-          triggers: [
-            { person: "person:test-ben" },
-            { chat: "chat-1", from_me: true },
-          ],
-        },
-      },
+    expandWatchTriggersOf(
+      [{ person: "person:test-ben" }, { chat: "chat-1", from_me: true }],
+      ["person:test-ana"],
       true
     )
   ).toEqual([

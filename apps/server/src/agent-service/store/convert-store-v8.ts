@@ -1,7 +1,9 @@
 import { Database } from "bun:sqlite";
 import { copyFile, mkdir, readFile, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import {
+  columnsOf,
   isOldShape,
   STORE_VERSION,
   storeVersionOf,
@@ -9,20 +11,29 @@ import {
 import { clock } from "../../core/clock";
 import { isThere, readJson, writeJson } from "../../core/files";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
+import { matterWatchOf } from "../../memory/matters/matter-document";
 import { readUnmergedMatters } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import type { MatterNow } from "../../records/matter-event";
+import { activeWaitsOfMatter } from "../../records/matter-event";
+import type { WaitFilter } from "../../records/registered-agent";
+import {
+  HANDOFF_TRIGGERS,
+  openAgentServiceStore,
+  writing,
+} from "./agent-service-writes";
 
 // Explicit, offline, one-time conversion from a pre-replacement v7 agent-service store + matter log to the clean v8
-// Matter/agent epoch. Never runs automatically at app startup. Supports crash/interruption recovery via a staged
-// transaction directory and deterministic `opId` idempotency for Matter working-document migration.
+// Matter/agent epoch. Materializes a brand-new v8 SQLite store from `openAgentServiceStore`, copies kept v8 tables from
+// a WAL-safe `VACUUM INTO` snapshot (dropping `assignment.notes_path`, `matter_work`, and `request_owner`), migrates
+// unique Matter notes and active Matter waits into `matter-log.jsonl`, and proves exact schema parity with a fresh store.
 
 const PRIOR_STORE_VERSION = 7;
 
 interface ConvertStoreV8Input {
   /** Optional test hook invoked at `"staged"`, `"backed_up"`, `"swapped"` to rehearse crash/interruption recovery. */
   checkpoint?: (stage: "staged" | "backed_up" | "swapped") => void;
-  /** Path to `memory/matter-log.jsonl` (migrates non-empty Matter assignment notes into Matter `body`). */
+  /** Path to `memory/matter-log.jsonl` (migrates non-empty Matter notes and active Matter waits into canonical events). */
   matterLogPath?: string;
   /** Path to the agent-service SQLite database (`agent-service.sqlite`). */
   storePath: string;
@@ -34,6 +45,7 @@ interface ConvertStoreV8Result {
   alreadyCurrent: boolean;
   notesMigrated: number;
   version: number;
+  waitsMigrated: number;
 }
 
 interface TransactionState {
@@ -48,9 +60,18 @@ interface NotesRow {
   notesPath: string;
 }
 
+interface ActiveMatterWaitRow {
+  id: string;
+  matterId: string;
+  waitEvents: string;
+  waitReason: string | null;
+  waitUntil: string;
+}
+
 interface WorkPaths {
   backupLog: string;
   backupStore: string;
+  sourceSnapshot: string;
   stagedLog: string;
   stagedStore: string;
   tx: string;
@@ -59,6 +80,7 @@ interface WorkPaths {
 const workPathsOf = (workDir: string): WorkPaths => ({
   backupLog: join(workDir, "backup-matter-log.jsonl"),
   backupStore: join(workDir, "backup.sqlite"),
+  sourceSnapshot: join(workDir, "source-v7.sqlite"),
   stagedLog: join(workDir, "staged-matter-log.jsonl"),
   stagedStore: join(workDir, "staged.sqlite"),
   tx: join(workDir, "v8-transaction.json"),
@@ -87,6 +109,34 @@ const snapshotSqlite = async (
   }
 };
 
+/** Deterministic structural fingerprint of every table, column, index and trigger in `db` for clean-vs-converted parity. */
+const schemaFingerprintOf = (db: Database): string => {
+  const objects = db
+    .query<
+      { name: string; sql: string | null; tbl_name: string; type: string },
+      []
+    >(
+      "select type, name, tbl_name, sql from sqlite_master where name not like 'sqlite_%' order by type, name"
+    )
+    .all();
+  const cols = [...columnsOf(db).entries()].toSorted(([a], [b]) =>
+    a.localeCompare(b)
+  );
+  return JSON.stringify({ cols, objects });
+};
+
+let freshFingerprintCache: string | undefined;
+
+const freshSchemaFingerprint = (): string => {
+  if (freshFingerprintCache === undefined) {
+    const db = new Database(":memory:");
+    db.run(SCHEMA + HANDOFF_TRIGGERS);
+    freshFingerprintCache = schemaFingerprintOf(db);
+    db.close();
+  }
+  return freshFingerprintCache;
+};
+
 /**
  * Recovers an interrupted v8 conversion cleanly:
  * - Before backup/swap (`staging`): removes staging artifacts; source files remain untouched.
@@ -113,6 +163,7 @@ const recoverInterruptedV8Conversion = async (
       await copyFile(paths.backupLog, tx.matterLogPath);
     }
   }
+  await rm(paths.sourceSnapshot, { force: true });
   await rm(paths.stagedStore, { force: true });
   await clearWalSidecars(paths.stagedStore);
   await rm(paths.stagedLog, { force: true });
@@ -132,6 +183,9 @@ const verifySqliteHealthy = (dbPath: string, expectedVersion: number): void => {
         `Converted store failed schema/version check (got v${storeVersionOf(db)}, want v${expectedVersion})`
       );
     }
+    if (schemaFingerprintOf(db) !== freshSchemaFingerprint()) {
+      throw new Error("Converted store schema does not match fresh v8 schema");
+    }
   } finally {
     db.close();
   }
@@ -148,6 +202,10 @@ const selectEligibleNotesRows = (
   db: Database,
   byId: Map<string, MatterNow>
 ) => {
+  const cols = columnsOf(db).get("assignment")?.split(",") ?? [];
+  if (!cols.includes("notes_path")) {
+    return [];
+  }
   const rows = db
     .query<NotesRow, []>(
       "select id, matter_id as matterId, notes_path as notesPath from assignment where matter_id is not null and notes_path != '' order by opened_at desc"
@@ -184,20 +242,18 @@ const groupUniqueMatterNotes = (
   return [...byMatter.values()];
 };
 
+const writtenCountOf = (
+  event: Parameters<typeof appendMatterEvent>[0],
+  stagedLogPath: string
+): 0 | 1 =>
+  "isWritten" in appendMatterEvent(event, { file: stagedLogPath }) ? 1 : 0;
+
 const migrateMatterNotesToLog = async (
   db: Database,
-  stagedLogPath: string,
-  stagedIndexPath: string
+  byId: Map<string, MatterNow>,
+  stagedLogPath: string
 ) => {
-  const matters = readUnmergedMatters(
-    NO_DELETIONS,
-    stagedLogPath,
-    stagedIndexPath
-  );
-  const eligible = selectEligibleNotesRows(
-    db,
-    new Map(matters.map((m) => [m.id, m]))
-  );
+  const eligible = selectEligibleNotesRows(db, byId);
   const texts = await Promise.all(
     eligible.map(({ row }) => readNotesText(row.notesPath))
   );
@@ -206,7 +262,7 @@ const migrateMatterNotesToLog = async (
     .filter(({ raw }) => raw.length > 0);
   let notesMigrated = 0;
   for (const { m, opId, parts } of groupUniqueMatterNotes(nonEmpty)) {
-    const res = appendMatterEvent(
+    notesMigrated += writtenCountOf(
       {
         at: clock().toISOString(),
         body: parts.join("\n\n---\n\n"),
@@ -216,13 +272,137 @@ const migrateMatterNotesToLog = async (
         opId,
         refs: [m.primary],
       },
-      { file: stagedLogPath }
+      stagedLogPath
     );
-    if ("isWritten" in res) {
-      notesMigrated += 1;
-    }
   }
   return notesMigrated;
+};
+
+const parseWaitFilters = (raw: string): WaitFilter[] => {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as WaitFilter[]) : [];
+  } catch {
+    return [];
+  }
+};
+
+const migrateMatterWaitsToLog = (
+  db: Database,
+  byId: Map<string, MatterNow>,
+  stagedLogPath: string
+): { canonicalMatterIds: Set<string>; waitsMigrated: number } => {
+  const canonicalMatterIds = new Set(byId.keys());
+  const rows = db
+    .query<ActiveMatterWaitRow, []>(
+      "select id, matter_id as matterId, wait_events as waitEvents, wait_until as waitUntil, wait_reason as waitReason from assignment where closed_at is null and matter_id is not null and wait_until is not null order by (wait_events != '[]') desc, (wait_reason is not null) desc, opened_at desc"
+    )
+    .all();
+  const seenMatters = new Set<string>();
+  let waitsMigrated = 0;
+  for (const row of rows) {
+    const m = byId.get(row.matterId);
+    const hasWait = m !== undefined && activeWaitsOfMatter(m).length > 0;
+    const watch =
+      m === undefined || hasWait || seenMatters.has(m.id)
+        ? undefined
+        : matterWatchOf({
+            events: parseWaitFilters(row.waitEvents),
+            reason: row.waitReason ?? "follow up",
+            until: row.waitUntil,
+          });
+    if (m !== undefined && watch !== undefined) {
+      seenMatters.add(m.id);
+      waitsMigrated += writtenCountOf(
+        {
+          at: clock().toISOString(),
+          by: "code",
+          kind: "watch",
+          matterId: m.id,
+          opId: `v8-wait:${row.id}`,
+          waitId: "default",
+          watch,
+        },
+        stagedLogPath
+      );
+    }
+  }
+  return { canonicalMatterIds, waitsMigrated };
+};
+
+const tableNamesOf = (db: Database, schema: "main" | "v7"): string[] =>
+  db
+    .query<{ name: string }, []>(
+      `select name from ${schema}.sqlite_master where type = 'table' and name not like 'sqlite_%' order by name`
+    )
+    .all()
+    .map((r) => r.name);
+
+const columnNamesOf = (
+  db: Database,
+  schema: "main" | "v7",
+  table: string
+): string[] =>
+  db
+    .query<{ name: string }, []>(`pragma ${schema}.table_info("${table}")`)
+    .all()
+    .map((r) => r.name);
+
+const copyTableFromV7 = (db: Database, table: string): void => {
+  const v7Cols = new Set(columnNamesOf(db, "v7", table));
+  const common = columnNamesOf(db, "main", table).filter((c) => v7Cols.has(c));
+  if (common.length === 0) {
+    return;
+  }
+  const cols = common.map((c) => `"${c}"`).join(", ");
+  db.run(
+    `insert into main."${table}" (${cols}) select ${cols} from v7."${table}"`
+  );
+};
+
+const clearMigratedMatterWaits = (
+  db: Database,
+  canonicalMatterIds: ReadonlySet<string>
+): void => {
+  for (const matterId of canonicalMatterIds) {
+    db.run(
+      "update assignment set wait_events = '[]', wait_until = null, wait_reason = null, wait_is_default = 0 where closed_at is null and matter_id = ?",
+      [matterId]
+    );
+  }
+};
+
+const materializeCleanV8Store = async (
+  sourceSnapshotPath: string,
+  stagedStorePath: string,
+  canonicalMatterIds: ReadonlySet<string>
+): Promise<void> => {
+  await rm(stagedStorePath, { force: true });
+  await clearWalSidecars(stagedStorePath);
+  const v8db = openAgentServiceStore(stagedStorePath);
+  try {
+    v8db.run("attach database ? as v7", [sourceSnapshotPath]);
+    const v7Tables = new Set(tableNamesOf(v8db, "v7"));
+    const v8Tables = tableNamesOf(v8db, "main");
+    writing(v8db, () => {
+      for (const table of v8Tables) {
+        if (v7Tables.has(table)) {
+          copyTableFromV7(v8db, table);
+        }
+      }
+      clearMigratedMatterWaits(v8db, canonicalMatterIds);
+    });
+    v8db.run("detach database v7");
+  } finally {
+    v8db.close();
+  }
+  const compact = new Database(stagedStorePath);
+  try {
+    compact.run("pragma journal_mode = delete");
+  } finally {
+    compact.close();
+  }
+  await clearWalSidecars(stagedStorePath);
 };
 
 const probeSourceVersion = (storePath: string): number => {
@@ -245,28 +425,45 @@ const probeSourceVersion = (storePath: string): number => {
 
 const stageConversion = async (input: ConvertStoreV8Input, hasLog: boolean) => {
   const paths = workPathsOf(input.workDir);
-  await snapshotSqlite(input.storePath, paths.stagedStore);
+  await snapshotSqlite(input.storePath, paths.sourceSnapshot);
   if (hasLog && input.matterLogPath !== undefined) {
     await copyFile(input.matterLogPath, paths.stagedLog);
   }
   let notesMigrated = 0;
-  const db = new Database(paths.stagedStore);
+  let waitsMigrated = 0;
+  let canonicalMatterIds = new Set<string>();
+  const v7db = new Database(paths.sourceSnapshot, { readonly: true });
   try {
     if (hasLog) {
-      notesMigrated = await migrateMatterNotesToLog(
-        db,
+      const stagedIndexPath = join(input.workDir, "staged-matter-index.sqlite");
+      const matters = readUnmergedMatters(
+        NO_DELETIONS,
         paths.stagedLog,
-        join(input.workDir, "staged-matter-index.sqlite")
+        stagedIndexPath
       );
+      const byId = new Map(matters.map((m) => [m.id, m]));
+      notesMigrated = await migrateMatterNotesToLog(
+        v7db,
+        byId,
+        paths.stagedLog
+      );
+      ({ canonicalMatterIds, waitsMigrated } = migrateMatterWaitsToLog(
+        v7db,
+        byId,
+        paths.stagedLog
+      ));
     }
-    db.run(`pragma user_version = ${STORE_VERSION}`);
-    db.run("pragma journal_mode = delete");
   } finally {
-    db.close();
+    v7db.close();
   }
-  await clearWalSidecars(paths.stagedStore);
+  await materializeCleanV8Store(
+    paths.sourceSnapshot,
+    paths.stagedStore,
+    canonicalMatterIds
+  );
+  await rm(paths.sourceSnapshot, { force: true });
   verifySqliteHealthy(paths.stagedStore, STORE_VERSION);
-  return notesMigrated;
+  return { notesMigrated, waitsMigrated };
 };
 
 const commitStagedConversion = async (
@@ -300,7 +497,8 @@ const commitStagedConversion = async (
 };
 
 /**
- * Converts a v7 store (and optionally its Matter assignment notes into `matter-log.jsonl`) to `STORE_VERSION` (v8).
+ * Converts a v7 store (and optionally its Matter notes and active Matter waits into `matter-log.jsonl`) to a clean
+ * `STORE_VERSION` (v8) store with exact schema parity against `openAgentServiceStore`.
  * Idempotent: returns `{ alreadyCurrent: true }` on a store already at `STORE_VERSION`.
  * Refuses any store that is neither `PRIOR_STORE_VERSION` (v7) nor `STORE_VERSION` (v8).
  */
@@ -319,15 +517,25 @@ const convertStoreV8 = async (
     );
   }
   if (probeSourceVersion(storePath) === STORE_VERSION) {
-    return { alreadyCurrent: true, notesMigrated: 0, version: STORE_VERSION };
+    return {
+      alreadyCurrent: true,
+      notesMigrated: 0,
+      version: STORE_VERSION,
+      waitsMigrated: 0,
+    };
   }
   const tx: TransactionState = { matterLogPath, stage: "staging", storePath };
   writeJson(paths.tx, tx);
   const hasLog = matterLogPath !== undefined && isThere(matterLogPath);
-  const notesMigrated = await stageConversion(input, hasLog);
+  const { notesMigrated, waitsMigrated } = await stageConversion(input, hasLog);
   checkpoint?.("staged");
   await commitStagedConversion(input, tx, hasLog);
-  return { alreadyCurrent: false, notesMigrated, version: STORE_VERSION };
+  return {
+    alreadyCurrent: false,
+    notesMigrated,
+    version: STORE_VERSION,
+    waitsMigrated,
+  };
 };
 
 export {
@@ -336,4 +544,5 @@ export {
   convertStoreV8,
   PRIOR_STORE_VERSION,
   recoverInterruptedV8Conversion,
+  schemaFingerprintOf,
 };

@@ -4,13 +4,13 @@ import {
   agentOf,
   assignmentOf,
   openTurn,
-  resolveNotesPath,
 } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY } from "../../core/clock";
 import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
 import {
   openAssignment,
   register,
+  replaceMatterWorkNotes,
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
 import type { AgentService } from "../store/agent-service-writes";
@@ -51,7 +51,7 @@ export const placementProblemsOf = (
 };
 
 /** A made-up agent on matter `matter`, its own assignment waiting a day (so the matter's first turn is the one due), its notes `notes`. */
-export const agentOnMatterOf = async (
+export const agentOnMatterOf = (
   agentService: AgentService,
   matter: string,
   { notes, said }: { notes: string; said?: string }
@@ -68,8 +68,10 @@ export const agentOnMatterOf = async (
   if (!s) {
     throw new Error(`no assignment ${opened}`);
   }
-  await Bun.write(resolveNotesPath(s.notes_path), notes);
-  return { id, s };
+  if (notes) {
+    replaceMatterWorkNotes(agentService, s, notes);
+  }
+  return Promise.resolve({ id, s });
 };
 
 /** Queues a made-up message event `key` holding `payload` on assignment `s`, received now. */

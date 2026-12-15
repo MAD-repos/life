@@ -907,10 +907,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
   },
   {
-    "after": ["sha256:7d99557f9e445106"],
+    "after": null,
     "before": ["sha256:62f86c9fff8d3dd5"],
     "key": "const:REASONS",
-    "ruling": "Owner naming audit follow-up D03, 2026-12-13. Describe automatic assignment in agent coverage."
+    "ruling": "Clean v8 replacement (2026-12-15): retired worker-count agentCoverageOf and its REASONS table in favor of obligationsMissingNextStepOf."
   },
   {
     "after": ["sha256:eb3525c005417311"],
@@ -1149,10 +1149,44 @@
     "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
   },
   {
-    "after": ["\"/(?:^|\\\\/)agent-service\\\\/agents\\\\/(.+)$/\""],
+    "after": null,
     "before": ["\"/(?:^|\\\\/)desk\\\\/agents\\\\/(.+)$/\""],
-    "key": "const:STATE_AGENT_SERVICE_AGENTS",
-    "ruling": "Owner naming plan D24, D25 and D33 (2026-12-13). Use the agent service actor, command, settings, paths and MCP namespace."
+    "key": "const:STATE_DESK_AGENTS",
+    "ruling": "Clean v8 schema replacement (2026-12-15): retired assignment.notes_path, resolveNotesPath and legacy NOTES.md path constants."
+  },
+  {
+    "after": null,
+    "before": ["\"/(?:^|\\\\/)(assignments\\\\/.+)$/\""],
+    "key": "const:ASSIGNMENTS_SUBPATH",
+    "ruling": "Clean v8 schema replacement (2026-12-15): retired assignment.notes_path and resolveNotesPath."
+  },
+  {
+    "after": null,
+    "before": ["\"/(?:^|\\\\/)(assignments\\\\/[^/]+\\\\/NOTES\\\\.md)$/\""],
+    "key": "const:EXTERNAL_ASSIGNMENT_NOTES",
+    "ruling": "Clean v8 schema replacement (2026-12-15): retired assignment.notes_path and resolveNotesPath."
+  },
+  {
+    "after": null,
+    "before": ["200"],
+    "key": "const:OTHER_NOTE_CHARS",
+    "ruling": "Clean v8 replacement (2026-12-15): retired sibling notes excerpts from packet-records.ts."
+  },
+  {
+    "after": null,
+    "before": ["[\"places\"]"],
+    "key": "const:UNWATCHED_CHANNELS",
+    "ruling": "Clean v8 canonical waits (2026-12-15): places triggers are now first-class MatterWatch triggers."
+  },
+  {
+    "after": [
+      "Replace the working document on this turn's matter (what you did, wait on, why; optional expectedRevision/opId). ${QUIET_LINE}"
+    ],
+    "before": [
+      "Replace your notes on this turn's matter: what you did, what you wait on, why. They open your next packet and every wake on it. ${QUIET_LINE}"
+    ],
+    "key": "tool:replace_matter_work_notes",
+    "ruling": "Clean v8 working document (2026-12-15): replace_matter_work_notes writes revision-checked working Markdown directly to matter-log.jsonl with optional expectedRevision/opId."
   },
   {
     "after": ["\"agent-service.tick.\""],

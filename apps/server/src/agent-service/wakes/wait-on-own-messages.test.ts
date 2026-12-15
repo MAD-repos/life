@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, expect, setSystemTime, test } from "bun:test";
+import { afterEach, expect, test as it, setSystemTime } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -52,7 +52,7 @@ const sourceOf = (
     silentAfter: 0,
   }) as ListenedSource;
 
-test("a wait omitting `from_me` wakes on the owner's own message; `from_me: false` does not", async () => {
+it("a wait omitting `from_me` wakes on the owner's own message; `from_me: false` does not", async () => {
   const { agentService, waiting } = setup();
   const list: SourceEvent[] = [];
   agentService.sources = [sourceOf("whatsapp", "chat", list)];
@@ -94,7 +94,7 @@ test("a wait omitting `from_me` wakes on the owner's own message; `from_me: fals
   ).toEqual([]);
 });
 
-test("a draft sent by Life never double-wakes the assignment that owns its card (direct id or Gmail sendId), while another agent still wakes", async () => {
+it("a draft sent by Life never double-wakes the assignment that owns its card (direct id or Gmail sendId), while another agent still wakes", async () => {
   const { agentService, waiting } = setup();
   const whatsappList: SourceEvent[] = [];
   const gmailList: SourceEvent[] = [];
@@ -120,20 +120,25 @@ test("a draft sent by Life never double-wakes the assignment that owns its card 
 
   // Sender asks two cards; owner approves both and Life records their send lines (a WhatsApp id, a Gmail sendId).
   const askAndAnswer = async (title: string) => {
-    const asked = await submitOwnerRequest(AGENT_SERVICE_ID, {
-      agent: sender,
-      context: "Test context for Ana.",
-      deadline: ahead(DAY),
-      options: [
-        { id: "send", label: "Send" },
-        { id: "skip", label: "Skip" },
-      ],
-      question: `${title}?`,
-      title,
-    });
-    seeding(agentService.db).run(
-      "insert into request_owner (request_id, assignment_id) values (?, ?)",
-      [asked.id, senderAsg]
+    const asked = await submitOwnerRequest(
+      AGENT_SERVICE_ID,
+      {
+        agent: sender,
+        context: "Test context for Ana.",
+        deadline: ahead(DAY),
+        options: [
+          { id: "send", label: "Send" },
+          { id: "skip", label: "Skip" },
+        ],
+        question: `${title}?`,
+        title,
+      },
+      undefined,
+      undefined,
+      {
+        claim: (_on, _matter, _id, _merging, write) =>
+          write({ assignment: senderAsg }),
+      }
     );
     await answerSubmittedRequest(asked.id, ["send"]);
     return asked;
@@ -211,7 +216,7 @@ test("a draft sent by Life never double-wakes the assignment that owns its card 
   ]);
 });
 
-test("readGmail exposes `sendId` (`gmail:<id>`) for both live and export rows", () => {
+it("readGmail exposes `sendId` (`gmail:<id>`) for both live and export rows", () => {
   const archive = mkdtempSync(join(tmpdir(), "life-gmail-sendid-"));
   try {
     const db = new Database(join(archive, "gmail.sqlite"));

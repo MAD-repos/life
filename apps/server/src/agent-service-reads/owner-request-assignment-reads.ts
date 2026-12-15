@@ -1,11 +1,12 @@
 import type { Database } from "bun:sqlite";
 
-// Batched request-owner lookups over `request_owner` (and legacy first-assignment fallback).
+// Durable request-owner lookups by Matter subject or direct task assignment (no `request_owner` pin table).
 
 export interface RequestAssignmentLookup {
   agent?: string;
   assignment?: string;
   id: string;
+  matter?: string;
 }
 
 /** First assignment (oldest by `opened_at, rowid`) for each legacy agent id in `agents`. */
@@ -29,10 +30,34 @@ function firstAssignmentsOf(
   return firstByAgent;
 }
 
+/** Active open assignment per matter id among `matters` (owner-opened first, oldest first). */
+function openByMatterOf(
+  db: Database,
+  matters: ReadonlySet<string>
+): Map<string, string> {
+  const out = new Map<string, string>();
+  if (matters.size === 0) {
+    return out;
+  }
+  for (const row of db
+    .query<{ id: string; matter_id: string }, [string]>(
+      `select s.id, s.matter_id from assignment s join agent a on a.id = s.agent_id
+       where s.closed_at is null and a.status in ('active', 'stopped')
+         and s.matter_id in (select value from json_each(?))
+       order by (a.status = 'active') desc, (s.opened_by = 'owner') desc, s.opened_at, s.rowid`
+    )
+    .all(JSON.stringify([...matters]))) {
+    if (!out.has(row.matter_id)) {
+      out.set(row.matter_id, row.id);
+    }
+  }
+  return out;
+}
+
 /**
- * Resolves the owning assignment id for each card in `cards` that has an `agent`, in at most two SQL queries:
- * 1) one batched lookup in `request_owner`, falling back to `d.assignment`,
- * 2) one batched fallback lookup of each remaining legacy agent's first assignment.
+ * Resolves the owning assignment id for each card in `cards` that has an `agent` purely by durable subject:
+ * 1) For a Matter card (`d.matter`), prefers the Matter's active open assignment (if one exists), else `d.assignment`.
+ * 2) For a direct non-Matter task card, uses `d.assignment`, else legacy `firstAssignmentsOf(db, ...)`.
  */
 export function requestAssignmentsOf(
   db: Database,
@@ -43,18 +68,17 @@ export function requestAssignmentsOf(
   if (agentCards.length === 0) {
     return out;
   }
-  const ids = [...new Set(agentCards.map((d) => d.id))];
-  const stored = new Map(
-    db
-      .query<{ assignment_id: string; request_id: string }, [string]>(
-        "select request_id, assignment_id from request_owner where request_id in (select value from json_each(?))"
-      )
-      .all(JSON.stringify(ids))
-      .map((row) => [row.request_id, row.assignment_id] as const)
+  const matters = new Set(
+    agentCards.flatMap((d) =>
+      typeof d.matter === "string" && d.matter.length > 0 ? [d.matter] : []
+    )
   );
+  const byMatter = openByMatterOf(db, matters);
   const missingAgents = new Set<string>();
   for (const d of agentCards) {
-    const owner = stored.get(d.id) ?? d.assignment;
+    const owner =
+      (typeof d.matter === "string" ? byMatter.get(d.matter) : undefined) ??
+      d.assignment;
     if (owner) {
       out.set(d.id, owner);
     } else if (d.agent) {
@@ -64,7 +88,7 @@ export function requestAssignmentsOf(
   const firstByAgent = firstAssignmentsOf(db, missingAgents);
   for (const d of agentCards) {
     const first = !out.has(d.id) && d.agent ? firstByAgent.get(d.agent) : null;
-    if (first) {
+    if (first !== null && first !== undefined && first.length > 0) {
       out.set(d.id, first);
     }
   }

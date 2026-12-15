@@ -27,7 +27,7 @@ it("W1: the store refuses an open assignment with no deadline", () => {
   const { agentService } = setup();
   expect(() =>
     seeding(agentService.db).run(
-      "insert into assignment (id, agent_id, opened_at, opened_by, notes_path) values ('asg_x', 'agt_x', ?, 'owner', '/x')",
+      "insert into assignment (id, agent_id, opened_at, opened_by) values ('asg_x', 'agt_x', ?, 'owner')",
       [clock().toISOString()]
     )
   ).toThrow();

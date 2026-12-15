@@ -196,15 +196,15 @@ it("junked-mail-closes-matter: a close because its mail went to junk reads why, 
   });
 });
 
-it("matter-wire-v2: a matter's work is its matter_work row: agent, lease and last result; idle with no agent when none", () => {
+it("matter-wire-v2: a matter's work is derived from assignment/agent/turn: agent, lease and last result; idle with no agent when none", () => {
   const id = "matter_00000000aa04";
   storedMatter(id);
   const agentService = new Database(":memory:");
-  // The agent service's own table (`matter_work`, `agent-service-reads/agent-service-schema.ts`) as `readAgentServiceStore` hands it: host reads, never imports, the agent service.
-  agentService.run(
-    "create table matter_work (matter_id text primary key, agent_id text not null, session text, lease text not null, last_result text, last_turn_at text)"
-  );
-  // Only `matter_work` is made: any other read of this agent service reads as an agent service Life can't read.
+  agentService.run(`
+    create table agent (id text primary key, status text not null, session text);
+    create table assignment (id text primary key, agent_id text not null, matter_id text, opened_at text not null, closed_at text);
+    create table turn (id integer primary key, assignment_id text not null, cause text not null, outcome text, ended_at text);
+  `);
   const read = spyOn(
     agentServiceRead,
     "readAgentServiceStore"
@@ -218,8 +218,14 @@ it("matter-wire-v2: a matter's work is its matter_work row: agent, lease and las
   try {
     expect(readMatterTalk(id).work).toEqual({ lease: "idle" });
     agentService.run(
-      "insert into matter_work (matter_id, agent_id, lease, last_result) values (?, 'agt_000000000001', 'running', 'replied')",
+      "insert into agent (id, status) values ('agt_000000000001', 'active')"
+    );
+    agentService.run(
+      "insert into assignment (id, agent_id, matter_id, opened_at) values ('asg_000000000001', 'agt_000000000001', ?, '2026-12-03T10:00:00Z')",
       [id]
+    );
+    agentService.run(
+      "insert into turn (id, assignment_id, cause, outcome, ended_at) values (1, 'asg_000000000001', 'event', 'replied', '2026-12-03T10:01:00Z'), (2, 'asg_000000000001', 'event', null, null)"
     );
     expect(readMatterTalk(id).work).toEqual({
       agent: "agt_000000000001",

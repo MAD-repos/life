@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, expect, test as it, spyOn } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
@@ -369,14 +369,14 @@ const openTestStore = () => {
   return db;
 };
 
-test("paginated readActionLog matches the whole-history oracle across all 7 sources, ties, overrides and deletions", async (): Promise<void> => {
+it("paginated readActionLog matches the whole-history oracle across all 7 sources, ties, overrides and deletions", async (): Promise<void> => {
   setSettings(testSettings);
   const db = openTestStore();
   db.run(
     "insert into agent (id, name, brief, runtime, folder, status, created_at) values ('agt_0a', 'Garden', '', 'claude', '', 'active', ''), ('agt_0b', null, '', 'claude', '', 'active', '')"
   );
   db.run(
-    "insert into assignment (id, said, matter_id, agent_id, opened_at, opened_by, notes_path, wait_until) values ('asg_1', 'fix gate', null, 'agt_0a', '', 'owner', '', ''), ('asg_2', null, 'mat_9', 'agt_0b', '', 'owner', '', ''), ('asg_3', 'kept', null, 'agt_0a', '', 'owner', '', '')"
+    "insert into assignment (id, said, matter_id, agent_id, opened_at, opened_by, wait_until) values ('asg_1', 'fix gate', null, 'agt_0a', '', 'owner', ''), ('asg_2', null, 'mat_9', 'agt_0b', '', 'owner', ''), ('asg_3', 'kept', null, 'agt_0a', '', 'owner', '')"
   );
   db.run(
     "insert into turn (agent_id, assignment_id, session, started_at, cause) values ('agt_0a', 'asg_1', 's1', '2026-12-01T00:00:00.000Z', 'start'), ('agt_0a', 'asg_3', 's1', '2026-12-01T00:10:00.000Z', 'start'), ('agt_0b', 'asg_2', 's2', '2026-12-01T00:00:00.000Z', 'start')"
@@ -628,7 +628,7 @@ test("paginated readActionLog matches the whole-history oracle across all 7 sour
 });
 
 // Regression case: action-log-bounded-cursor-and-turn-join
-test("action-log-bounded-cursor-and-turn-join: readActionLog({ limit: 50 }) keeps rows parsed and SQLite queries flat as history grows 10x", async (): Promise<void> => {
+it("action-log-bounded-cursor-and-turn-join: readActionLog({ limit: 50 }) keeps rows parsed and SQLite queries flat as history grows 10x", async (): Promise<void> => {
   setSettings(testSettings);
 
   const seedAndMeasure = async (perSource: number) => {
@@ -638,7 +638,7 @@ test("action-log-bounded-cursor-and-turn-join: readActionLog({ limit: 50 }) keep
       "insert into agent (id, name, brief, runtime, folder, status, created_at) values ('agt_0a', 'Garden', '', 'claude', '', 'active', '')"
     );
     db.run(
-      "insert into assignment (id, said, matter_id, agent_id, opened_at, opened_by, notes_path, wait_until) values ('asg_1', 'maintain garden', null, 'agt_0a', '', 'owner', '', '')"
+      "insert into assignment (id, said, matter_id, agent_id, opened_at, opened_by, wait_until) values ('asg_1', 'maintain garden', null, 'agt_0a', '', 'owner', '')"
     );
     const baseMs = Date.parse("2026-01-01T00:00:00.000Z");
     const insertTurn = db.query(

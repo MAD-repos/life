@@ -123,7 +123,7 @@ test("the main session and the caretaker stand from the agent service's start: a
   // A caretaker whose first turn never began: none again until a complaint (`roleStartBlockOf`); one that finished: again.
   const caretaker = agentInRole(db, "caretaker")?.id ?? "";
   seeding(db).run(
-    "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, why_not_started, closed_at) values ('asg_t', ?, ?, 'owner', '', 'never began', ?)",
+    "insert into assignment (id, agent_id, opened_at, opened_by, why_not_started, closed_at) values ('asg_t', ?, ?, 'owner', 'never began', ?)",
     [caretaker, clock().toISOString(), clock().toISOString()]
   );
   seeding(db).run(
@@ -464,7 +464,7 @@ test("an ended worker that never began blocks a new one until an ask newer than 
   });
   const endedAt = "2026-12-06T10:00:00.000Z";
   seeding(db).run(
-    "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, why_not_started, closed_at) values ('asg_loop', ?, ?, 'owner', '', 'never began', ?)",
+    "insert into assignment (id, agent_id, opened_at, opened_by, why_not_started, closed_at) values ('asg_loop', ?, ?, 'owner', 'never began', ?)",
     [id, endedAt, endedAt]
   );
   seeding(db).run(

@@ -5,21 +5,46 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import {
+  hasTable,
   NOT_MIGRATED,
   STORE_VERSION,
   storeVersionOf,
 } from "../../agent-service-reads/agent-service-shape";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
+import { activeWaitsOfMatter } from "../../records/matter-event";
 import { projectMatterLog } from "../../test-data/test-matters";
 import { openAgentServiceStore } from "./agent-service-writes";
 import {
   convertStoreV8,
   PRIOR_STORE_VERSION,
   recoverInterruptedV8Conversion,
+  schemaFingerprintOf,
 } from "./convert-store-v8";
 
 const AT = "2026-12-10T09:00:00.000Z";
+const LATER = "2026-12-10T10:00:00.000Z";
+const WAIT_UNTIL = "2026-12-20T09:00:00.000Z";
+const DIRECT_UNTIL = "2026-12-21T09:00:00.000Z";
 const dirs: string[] = [];
+
+const V7_LEGACY_DDL = `
+  alter table assignment add column notes_path text not null default '';
+  create table if not exists request_owner (
+    request_id text primary key,
+    assignment_id text not null
+  );
+  create index if not exists request_owner_by_assignment on request_owner (assignment_id);
+  create table if not exists matter_work (
+    matter_id text primary key,
+    agent_id text not null,
+    session text,
+    lease text not null default 'idle',
+    last_result text,
+    last_turn_at text
+  );
+  create index if not exists matter_work_by_agent on matter_work (agent_id);
+  pragma user_version = ${PRIOR_STORE_VERSION};
+`;
 
 const seedV7Sqlite = (
   storePath: string,
@@ -27,15 +52,31 @@ const seedV7Sqlite = (
   notesPath: string
 ): void => {
   const db = new Database(storePath, { create: true });
-  db.run(`${SCHEMA}; pragma user_version = ${PRIOR_STORE_VERSION};`);
+  db.run(SCHEMA);
+  db.run(V7_LEGACY_DDL);
   db.run(
     "insert into agent (id, brief, runtime, folder, status, created_at) values ('agt_1', 'worker', 'fake', ?, 'active', ?)",
     [dir, AT]
   );
   db.run(
-    "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, wait_until, matter_id) values ('asg_1', 'agt_1', ?, 'owner', ?, '2026-12-20T09:00:00.000Z', 'matter_00000000f801')",
-    [AT, notesPath]
+    "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, wait_events, wait_until, wait_reason, matter_id) values ('asg_1', 'agt_1', ?, 'owner', ?, ?, ?, 'Plumber quote', 'matter_00000000f801')",
+    [AT, notesPath, JSON.stringify([{ chat: "chat-plumber" }]), WAIT_UNTIL]
   );
+  db.run(
+    "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, wait_until, matter_id) values ('asg_2_empty', 'agt_1', ?, 'owner', ?, ?, 'matter_00000000f801')",
+    [LATER, join(dir, "missing-newer-notes.md"), WAIT_UNTIL]
+  );
+  db.run(
+    "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, wait_until, matter_id) values ('asg_direct', 'agt_1', ?, 'owner', '', ?, null)",
+    [AT, DIRECT_UNTIL]
+  );
+  db.run(
+    "insert into matter_work (matter_id, agent_id, lease) values ('matter_00000000f801', 'agt_1', 'idle')"
+  );
+  db.run(
+    "insert into request_owner (request_id, assignment_id) values ('dec_legacy_1', 'asg_1')"
+  );
+  db.run("insert into cursor (name, value) values ('complaints', '42')");
   db.close();
 };
 
@@ -170,10 +211,10 @@ const runWalRollbackAndConvert = async (
 ): Promise<{
   converted: Awaited<ReturnType<typeof convertStoreV8>> | undefined;
   crashMsg: string;
+  idsAfterRollback: string[];
   recoveryMsg: string;
   walBytes1: number;
   walBytes2: number;
-  idsAfterRollback: string[];
 }> => {
   let crashMsg = "";
   const walBytes1 = await writeUncheckpointedWalRow(
@@ -222,24 +263,65 @@ describe("convertStoreV8", () => {
     );
   });
 
-  it("refuses v7 store before conversion, converts cleanly with Matter notes -> body, and is idempotent", async () => {
-    const { storePath, matterLogPath, workDir } = await makeSyntheticV7();
+  it("refuses v7 store, materializes a fresh v8 DB with exact schema parity, migrates notes and active Matter waits, and is idempotent", async () => {
+    const { dir, storePath, matterLogPath, workDir } = await makeSyntheticV7();
     expect(() => openAgentServiceStore(storePath)).toThrow(NOT_MIGRATED);
     const first = await convertStoreV8({ matterLogPath, storePath, workDir });
     expect(first).toStrictEqual({
       alreadyCurrent: false,
       notesMigrated: 1,
       version: STORE_VERSION,
+      waitsMigrated: 1,
     });
-    const db = openAgentServiceStore(storePath);
-    expect(storeVersionOf(db)).toBe(STORE_VERSION);
-    db.close();
+    const freshDb = openAgentServiceStore(join(dir, "fresh-v8.sqlite"));
+    const convertedDb = openAgentServiceStore(storePath);
+    try {
+      expect(storeVersionOf(convertedDb)).toBe(STORE_VERSION);
+      expect(schemaFingerprintOf(convertedDb)).toBe(
+        schemaFingerprintOf(freshDb)
+      );
+      expect(hasTable(convertedDb, "matter_work")).toBe(false);
+      expect(hasTable(convertedDb, "request_owner")).toBe(false);
+      expect(
+        convertedDb
+          .query<{ wait_until: string | null }, []>(
+            "select wait_until from assignment where id = 'asg_1'"
+          )
+          .get()?.wait_until
+      ).toBeNull();
+      expect(
+        convertedDb
+          .query<{ wait_until: string | null }, []>(
+            "select wait_until from assignment where id = 'asg_direct'"
+          )
+          .get()?.wait_until
+      ).toBe(DIRECT_UNTIL);
+      expect(
+        convertedDb
+          .query<{ value: string }, []>(
+            "select value from cursor where name = 'complaints'"
+          )
+          .get()?.value
+      ).toBe("42");
+    } finally {
+      freshDb.close();
+      convertedDb.close();
+    }
     const matter = projectMatterLog(
       undefined,
       undefined,
       matterLogPath
     ).matters.find((m) => m.id === "matter_00000000f801");
     expect(matter?.body).toContain("Confirmed contractor arrives Friday.");
+    expect(
+      matter
+        ? Object.fromEntries(activeWaitsOfMatter(matter)).default
+        : undefined
+    ).toMatchObject({
+      expects: "Plumber quote",
+      triggers: [{ chat: "chat-plumber" }],
+      until: WAIT_UNTIL,
+    });
     const linesBefore = (await readFile(matterLogPath, "utf8"))
       .trim()
       .split("\n");
@@ -270,6 +352,7 @@ describe("convertStoreV8", () => {
         alreadyCurrent: false,
         notesMigrated: 1,
         version: STORE_VERSION,
+        waitsMigrated: 1,
       });
       expect(r?.leftover).toBe(false);
     }
@@ -287,6 +370,7 @@ describe("convertStoreV8", () => {
       alreadyCurrent: false,
       notesMigrated: 0,
       version: STORE_VERSION,
+      waitsMigrated: 0,
     });
     expect(readAssignmentIds(storePath)).toStrictEqual([
       "asg_wal_only",

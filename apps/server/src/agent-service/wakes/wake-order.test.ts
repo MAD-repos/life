@@ -1,4 +1,4 @@
-import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
+import { afterEach, expect, test as it, setSystemTime, spyOn } from "bun:test";
 import { tmpdir } from "node:os";
 import { agentOf } from "../../agent-service-reads/agent-service-read";
 import { DAY, HOUR, MIN } from "../../core/clock";
@@ -24,13 +24,13 @@ afterEach(() => {
   setSystemTime();
 });
 
-test("an assignment moved to another agent while a wake was launching gets no turn of its old holder", async () => {
+it("an assignment moved to another agent while a wake was launching gets no turn of its old holder", async () => {
   const { agentService, fake, turns, waiting } = setup();
   const first = await waiting();
   const second = await waiting();
   advance(HOUR + MIN);
   fake.duringSend = () => {
-    moveAssignment(agentService.db, on(agentService, second).id, first, []);
+    moveAssignment(agentService.db, on(agentService, second).id, first);
     fake.duringSend = undefined;
     return Promise.resolve();
   };
@@ -38,7 +38,7 @@ test("an assignment moved to another agent while a wake was launching gets no tu
   expect(turns(second)).toHaveLength(1);
 });
 
-test("his answer starts ahead of three new agents' first turns", async () => {
+it("his answer starts ahead of three new agents' first turns", async () => {
   const { agentService, queue, turns, waiting } = setup();
   const id = await waiting(DAY);
   advance(2 * HOUR);
@@ -57,7 +57,7 @@ test("his answer starts ahead of three new agents' first turns", async () => {
   expect(fresh.filter((f) => turns(f).length > 0)).toHaveLength(2);
 });
 
-test("his answer starts ahead of three older contests, which wait for the next tick", async () => {
+it("his answer starts ahead of three older contests, which wait for the next tick", async () => {
   const { agentService, queue, turns, waiting } = setup();
   const contested = [
     await waiting(DAY),
@@ -76,7 +76,7 @@ test("his answer starts ahead of three older contests, which wait for the next t
   expect(contested.filter((c) => turns(c).length > 1)).toHaveLength(2);
 });
 
-test("his answer while the session runs elsewhere (his app) starts no second process on it: it stays queued and runs once the session is idle", async () => {
+it("his answer while the session runs elsewhere (his app) starts no second process on it: it stays queued and runs once the session is idle", async () => {
   const { agentService, fake, queue, turns, waiting } = setup();
   const id = await waiting(DAY);
   const session = fake.sessions.get(
@@ -101,7 +101,7 @@ test("his answer while the session runs elsewhere (his app) starts no second pro
   expect(turns(id).at(-1)).toEqual({ cause: "answer", outcome: null });
 });
 
-test("his answer while its agent is stopped is queued once, and wakes it when he resumes it", async () => {
+it("his answer while its agent is stopped is queued once, and wakes it when he resumes it", async () => {
   const { agentService, turns, waiting } = setup();
   const id = await waiting(DAY);
   pollAnswers(agentService);
