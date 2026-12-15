@@ -36,6 +36,7 @@ import type { SendFacts } from "../runtimes/send-guard";
 import { sendRefusalOf } from "../runtimes/send-guard";
 import type { TurnCredentialGrant } from "../runtimes/session-tool-credentials";
 import {
+  activeTurnCredentialOf,
   keyOf,
   revokeTurnCredential,
   TURN_CREDENTIAL_PREFIX,
@@ -161,7 +162,8 @@ async function spendingFetch(
   if (spend === undefined) {
     return text("not a spend", 400);
   }
-  if (grant === undefined && openTurn(agentService.db, id)) {
+  const open = openTurn(agentService.db, id);
+  if (grant === undefined && open && activeTurnCredentialOf(open.id)) {
     return text("unauthorized", HTTP_UNAUTHORIZED);
   }
   return Response.json({

@@ -240,23 +240,13 @@ export const requestedWakeOf = (
 };
 
 /** A profile can host several assignments, but its current conversation belongs to just one.
- * The pending claim already has the session ref. Always enforce same-subject isolation; under requests-only also require post-cutoff continuity. */
+ * The pending claim already has the session ref. Require earlier evidence, all on this subject. */
 export const canResumeWork = (
   db: Database,
   s: AssignmentRow,
   session: string,
   turn: number
 ): boolean => {
-  const hasOtherSubject = Boolean(
-    db
-      .query(
-        "select 1 from turn where session = ? and id < ? and (assignment_id <> ? or matter_id is not ?) limit 1"
-      )
-      .get(session, turn, s.id, s.matter_id)
-  );
-  if (hasOtherSubject) {
-    return false;
-  }
   const since = requestedWorkSince();
   if (since === undefined) {
     return true;
@@ -273,7 +263,12 @@ export const canResumeWork = (
     previous?.assignment_id === s.id &&
     previous.matter_id === s.matter_id &&
     previous.id > (readBoundary(db, s.id)?.turn ?? 0) &&
-    Date.parse(previous.started_at) >= Date.parse(since)
+    Date.parse(previous.started_at) >= Date.parse(since) &&
+    !db
+      .query(
+        "select 1 from turn where session = ? and id < ? and (assignment_id <> ? or matter_id is not ?) limit 1"
+      )
+      .get(session, turn, s.id, s.matter_id)
   );
 };
 
