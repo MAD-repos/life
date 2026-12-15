@@ -264,13 +264,13 @@ test("receipt validator rejects replay, zero/missing calls, stale composition/in
 });
 
 const BASE_RECEIPT_FILES: Record<string, string> = {
-  "apps/server/src/agent-service/assignments/role-agents.ts": "v1",
+  "apps/server/src/agent-service/assignments/first-turns.ts": "v1",
   "apps/server/src/events/events.ts": "v1",
   "apps/server/src/models/llm.ts": "v1",
   "apps/server/src/models/prompt-parts.ts": "v1",
   "apps/server/src/test-data/model-stage-fixtures.json": JSON.stringify({
-    "caretaker-brief": { cases: [{ id: "cb1" }] },
     "event-message": { cases: [{ id: "e1" }] },
+    "first-turn": { cases: [{ id: "ft1" }] },
     "setup-interview": { cases: [{ id: "s1" }] },
   }),
   "scripts/evals/prompt-versions.ts": "v1",
@@ -290,15 +290,15 @@ const staleStagesFor = (overrides: Record<string, string>): string[] =>
     .toSorted(byStageName);
 
 describe("receiptCodeDigest consumer isolation", (): void => {
-  it("isolates role-agents.ts to caretaker-brief", (): void => {
-    expect(receiptCodeFilesOf("caretaker-brief")).toContain(
-      "apps/server/src/agent-service/assignments/role-agents.ts"
+  it("isolates first-turns.ts to first-turn", (): void => {
+    expect(receiptCodeFilesOf("first-turn")).toContain(
+      "apps/server/src/agent-service/assignments/first-turns.ts"
     );
     expect(
       staleStagesFor({
-        "apps/server/src/agent-service/assignments/role-agents.ts": "v2",
+        "apps/server/src/agent-service/assignments/first-turns.ts": "v2",
       })
-    ).toStrictEqual(["caretaker-brief"]);
+    ).toStrictEqual(["first-turn"]);
   });
 
   it("isolates owner-request submission and needs consumers across ask pages", (): void => {
@@ -324,13 +324,13 @@ describe("receiptCodeDigest fixtures and shared core", (): void => {
   it("isolates per-stage fixtures while keeping shared core global", (): void => {
     const fixtureEdit = readReceiptFixture({
       "apps/server/src/test-data/model-stage-fixtures.json": JSON.stringify({
-        "caretaker-brief": { cases: [{ id: "cb2" }] },
         "event-message": { cases: [{ id: "e1" }] },
+        "first-turn": { cases: [{ id: "ft2" }] },
         "setup-interview": { cases: [{ id: "s1" }] },
       }),
     });
-    expect(receiptCodeDigest("caretaker-brief", fixtureEdit)).not.toBe(
-      receiptCodeDigest("caretaker-brief", readReceiptFixture())
+    expect(receiptCodeDigest("first-turn", fixtureEdit)).not.toBe(
+      receiptCodeDigest("first-turn", readReceiptFixture())
     );
     expect(receiptCodeDigest("setup-interview", fixtureEdit)).toBe(
       receiptCodeDigest("setup-interview", readReceiptFixture())
@@ -350,11 +350,11 @@ describe("receiptCodeDigest fixtures and shared core", (): void => {
   });
 
   it("plans stage call counts and bootstraps an isolated synthetic dir", async (): Promise<void> => {
-    const plan = planStageCalls(["first-turn", "caretaker-brief"]);
+    const plan = planStageCalls(["first-turn", "spending-stop"]);
     expect(plan).toStrictEqual({
       stages: [
         { calls: 2, stage: "first-turn" },
-        { calls: 2, stage: "caretaker-brief" },
+        { calls: 2, stage: "spending-stop" },
       ],
       totalCalls: 4,
     });

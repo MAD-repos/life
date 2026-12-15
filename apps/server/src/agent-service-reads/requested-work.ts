@@ -2,7 +2,6 @@ import type { Database } from "bun:sqlite";
 import { requestedWorkSince, settings } from "../core/settings";
 import {
   ASK_TOLD,
-  COMPLAINT_RECEIVED,
   MAIN_QUESTION,
   MATTER_HANDED_BACK,
   OWNER_REQUEST_ANSWERED,
@@ -61,8 +60,6 @@ const ownerActionAt = (
       return p?.subject === subject ? at : "";
     case ASK_TOLD:
       return p?.subjectRef === subjectRef ? at : "";
-    case COMPLAINT_RECEIVED:
-      return at;
     default:
       return undefined;
   }

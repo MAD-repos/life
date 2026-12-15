@@ -160,9 +160,6 @@ const STAGE_RECEIPT_CODE: Record<string, readonly string[]> = {
     OWNER_REQUEST_PAGES,
   ],
   "ask-pages": [OWNER_REQUEST_PAGES],
-  "caretaker-brief": [
-    "apps/server/src/agent-service/assignments/role-agents.ts",
-  ],
   "first-turn": [
     "apps/server/src/test-data/agent-prompt-context.json",
     "apps/server/src/agent-service/assignments/first-turns.ts",
@@ -389,7 +386,7 @@ const readAssignmentMessage = async (
     const { firstTurnOf } = await import(
       "@life/server/src/agent-service/assignments/first-turns"
     );
-    return firstTurnOf(context.worker, {
+    return firstTurnOf({
       ...context.assignment,
       opened_by: "owner",
     });
@@ -409,12 +406,6 @@ const readAgentStageSystem = async (
       "@life/server/src/agent-service/owner-requests/spending-stop"
     );
     return spendingStopWaitingMessage();
-  }
-  if (stage === "caretaker-brief") {
-    const { caretakerBriefOf } = await import(
-      "@life/server/src/agent-service/assignments/role-agents"
-    );
-    return caretakerBriefOf();
   }
   if (
     stage === "agent-service-brief" ||

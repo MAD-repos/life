@@ -21,11 +21,7 @@ import {
   stopWithdrawn,
 } from "./agent-turns/recover-agent-turns";
 import { readMainBrief } from "./assignments/agent-packet";
-import { caretakerBriefOf, standUp } from "./assignments/role-agents";
-import {
-  receiveComplaints,
-  receivePausedImports,
-} from "./caretaker/complaint-intake";
+import { standUp } from "./assignments/role-agents";
 import { applyThreadDeletions } from "./main-session/main-questions";
 import { compactMainSession } from "./main-session/main-session";
 import { receiveSpokenAndForwardedOwnerAsks } from "./main-session/spoken-and-told-ask-intake";
@@ -175,8 +171,8 @@ export async function runPhases(
  * The agent service's tick, its phases in order (`runPhases`: a failing phase is logged and the rest run):
  * 1. his word about his agents (`applyAgentChanges`, a guard: his Stop before any wake), a changed runtime setting of a
  *    standing role (`followRuntimeSettings`), and each move one step on (`advanceReassignmentsAndRuntimeSwitches`);
- * 2. the standing main session and caretaker (`standUp`), the main session taken back from his Mac, and compacted;
- * 3. his complaints and paused imports for the caretaker, and his spoken asks for the main session;
+ * 2. the standing main session (`standUp`), taken back from his Mac, and compacted;
+ * 3. his spoken and forwarded asks for the main session and workers;
  * 4. his deleted thread entries blanked, and, when the poll is due, the ask files swept;
  * 6. his Undo (`stopWithdrawn`, a guard: what he took back is never queued nor woken), his answers (`pollAnswers`)
  *    and hand-backs (`pollHandBacks`), the turns that never began (`endUnbegunTurns`), and what came for the running
@@ -206,7 +202,6 @@ export const TICK_PHASES: readonly TickPhase[] = [
     name: "stand_up",
     run: (agentService) => {
       standUp(agentService, "main", readMainBrief());
-      standUp(agentService, "caretaker", caretakerBriefOf());
     },
   },
   // Ask Life may come at any moment: the main session is taken back from his Mac whenever he left it, no wake needed.
@@ -217,13 +212,6 @@ export const TICK_PHASES: readonly TickPhase[] = [
     isAutomatic: true,
     name: "compact_main",
     run: (agentService) => compactMainSession(agentService),
-  },
-  { after: ["stand_up"], name: "complaints", run: receiveComplaints },
-  {
-    after: ["stand_up"],
-    isAutomatic: true,
-    name: "paused_imports",
-    run: receivePausedImports,
   },
   {
     after: ["stand_up"],

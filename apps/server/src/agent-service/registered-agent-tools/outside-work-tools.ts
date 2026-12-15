@@ -6,7 +6,7 @@ import type { RegisteredAgentTool } from "./registered-agent-tool";
 import { registeredAgentTool } from "./registered-agent-tool";
 
 // The registered agent tools that reach outside Life, each offered only while he set it:
-// Apify (his token in Life: reads only; a run starts on his yes to a card alone). The caretaker's and workers'.
+// Apify (his token in Life: reads only; a run starts on his yes to a card alone). Workers'.
 
 /** The outside-work tools of agent `id`'s agent tool server. */
 export function outsideWorkToolsOf(
@@ -16,7 +16,7 @@ export function outsideWorkToolsOf(
   return [
     registeredAgentTool({
       access: "read",
-      allowedAgentRoles: ["caretaker", "worker"],
+      allowedAgentRoles: ["worker"],
       input: z.object({ query: z.string().min(1).max(200) }),
       isOffered: () => Boolean(apifyToken()),
       name: "find_apify_actors",
@@ -25,7 +25,7 @@ export function outsideWorkToolsOf(
     }),
     registeredAgentTool({
       access: "read",
-      allowedAgentRoles: ["caretaker", "worker"],
+      allowedAgentRoles: ["worker"],
       input: z.object({ requestId: z.string().min(1) }),
       isOffered: () => Boolean(apifyToken()),
       name: "read_apify_run",

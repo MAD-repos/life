@@ -45,9 +45,9 @@ export interface CallerCapabilities {
   isHisRead: boolean;
   /** Opens a matter from his words in `said` (the main session); any other agent names the `ask` holding them. */
   requiresSaid: boolean;
-  /** Whose word it acts on: `his` (his token, or the main session on his turn), `complaint` (the caretaker), else `agent`. */
-  word: "agent" | "complaint" | "his";
-  /** Shows a quiet line with its waits (every registered agent but the caretaker). */
+  /** Whose word it acts on: `his` (his token, or the main session on his turn), else `agent`. */
+  word: "agent" | "his";
+  /** Shows a quiet line with its waits. */
   writesQuietLine: boolean;
 }
 

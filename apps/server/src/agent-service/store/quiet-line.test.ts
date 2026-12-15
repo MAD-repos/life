@@ -90,19 +90,6 @@ it("the quiet line: the agent tool server's set_assignment_wake_conditions and r
     doing: "Checking the photos",
     eta: null,
   });
-  // The caretaker's work is his complaints: no quiet line, as no notes, on its read.
-  const caretaker = register(t.agentService, {
-    brief: "Test: the caretaker",
-    folder: t.dir,
-    matter: "obs_000000000001",
-    role: "caretaker",
-    runtime: "fake",
-  });
-  await callAgentToolOf(t, caretaker, "replace_matter_work_notes", {
-    doing: "Fixing the complaint",
-    text: "notes",
-  });
-  expect(lineOf(t.agentService.db, caretaker).doing).toBeNull();
 });
 
 it("the quiet line uses the submission instant even if a wait finishes later", async () => {

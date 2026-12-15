@@ -11,28 +11,17 @@ import {
   standingAgents,
 } from "../../agent-service-reads/agent-service-read";
 import type { AgentRole } from "../../core/agent-role";
-import { DEVELOPER_CONTACT } from "../../core/life-names";
 import { selectWorkerOf } from "../../memory/matters/held-matters";
 import { briefText } from "../../models/prompt-parts";
 import { startBlockOf } from "../runtimes/runtime-fallback";
 import type { AgentService } from "../store/agent-service-writes";
 import { insertAgent, openAssignment, register } from "./assignment-writes";
 
-// The agent service's standing roles (the main session, the caretaker): the one place their agent is found, or registered by the
-// agent service itself from its start (`standUp`, his word of 22 Nov 2026: "we should create a main agent, and then we should also
-// create the caretaker"); one at most of each, never a second while one is active or stopped.
+// The agent service's standing role (the main session): the one place its agent is found, or registered by the
+// agent service itself from its start (`standUp`); one at most, never a second while one is active or stopped.
 
 /** A worker's brief when the agent service registers one itself (`prompts/worker-brief.v1.md`): his words come in its events. */
 export const readWorkerBrief = () => briefText("worker-brief.v1");
-
-/**
- * Read fresh for each session: fixes memory errors directly and prepares an anonymized feedback audit draft for code
- * or design issues, mailed only on Send.
- */
-export const caretakerBriefOf = () =>
-  briefText("caretaker-brief.v4", [], {
-    developerContact: DEVELOPER_CONTACT,
-  });
 
 /** The agent of `role` that holds its work now: active or stopped; none once it ended. */
 export function standingAgentOf(db: AgentService["db"], role: AgentRole) {
@@ -147,6 +136,6 @@ export function roleAssignmentOf(
   };
 }
 
-/** The default active worker registered agent (excludes `main` and `caretaker`). */
+/** The default active worker registered agent (excludes `main`). */
 export const defaultWorkerOf = (db: AgentService["db"]) =>
   selectWorkerOf(standingAgents(db))();

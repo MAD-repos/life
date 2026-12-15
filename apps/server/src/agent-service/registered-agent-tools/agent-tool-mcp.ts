@@ -47,9 +47,7 @@ function roleLineOf(roles: readonly AgentToolRole[]) {
   if (roles.includes("worker") || !roles.includes("main")) {
     return "";
   }
-  return roles.includes("caretaker")
-    ? `The main session, ${HIS_WORDS}, or the caretaker, on his complaint's (\`said\`, the words of a complaint it is fixing, verbatim): `
-    : `The main session only, ${HIS_WORDS}: `;
+  return `The main session only, ${HIS_WORDS}: `;
 }
 
 /**

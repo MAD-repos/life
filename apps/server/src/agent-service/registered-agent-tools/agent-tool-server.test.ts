@@ -650,7 +650,7 @@ async function everyRoleToolServer() {
   process.env[APIFY_KEY_ENV] = "test-apify-token";
   try {
     // One agent per standing role (`one_agent_per_role`), made once.
-    const ofRole = (role: "caretaker" | "main") => {
+    const ofRole = (role: "main") => {
       const held = agentInRole(service.db, role)?.id;
       if (held) {
         return held;
@@ -663,7 +663,6 @@ async function everyRoleToolServer() {
       return id;
     };
     return {
-      caretaker: await listAgentTools(service, ofRole("caretaker")),
       main: await listAgentTools(service, ofRole("main")),
       worker: await listAgentTools(service, agent()),
     };
@@ -692,35 +691,13 @@ test("the send guard lets every tool of the agent tool server through", async ()
   ).toEqual([]);
 });
 
-// Each tool declares the roles whose agent tool server lists it (`allowedAgentRoles`): the main session its acts on his words, the caretaker
-// and workers their own work; the caretaker alone reads a complaint, and asks about code fixes. Pinned
-// here, with what each role's agent tool server costs its agent to read (lowered as texts shrink): its longest description and all
+// Each tool declares the roles whose agent tool server lists it (`allowedAgentRoles`): the main session its acts on his words,
+// and workers their own work. Pinned here, with what each role's agent tool server costs its agent to read (lowered as texts shrink): its longest description and all
 // of them, in characters, as his own Life shows them (9 Dec 2026): the main session's shared writes as short lines, the
-// caretaker's and workers' as their whole text (no reads beside their agent tool server, `isReadingViaAgentTools`).
+// workers' as their whole text (no reads beside their agent tool server, `isReadingViaAgentTools`).
 // Q4 adds exactly 122 characters to submit_request_for_owner by keeping owner placeholders literal in static metadata.
 const OWNER_PLACEHOLDER_GROWTH = 122;
 const ROLE_TOOL_SERVERS = {
-  caretaker: {
-    longest: 4358 + OWNER_PLACEHOLDER_GROWTH,
-    tools: [
-      "answer_assignment_question",
-      "correct_memory",
-      "create_matter",
-      "find_apify_actors",
-      "finish_assignment",
-      "read_agent_turn_context",
-      "read_apify_run",
-      "read_assignment_origin_conversation",
-      "read_assignment_question",
-      "read_complaint",
-      "read_contested_request",
-      "read_forwarded_owner_ask",
-      "replace_matter_work_notes",
-      "set_assignment_wake_conditions",
-      "submit_request_for_owner",
-    ],
-    total: 15_334 + OWNER_PLACEHOLDER_GROWTH,
-  },
   main: {
     longest: 1013,
     tools: [
@@ -738,7 +715,6 @@ const ROLE_TOOL_SERVERS = {
       "open_mac_setup_step",
       "read_assignment",
       "remove_or_restore_life_appointment",
-      "report_life_problem",
       "revoke_paired_app",
       "save_owner_words_to_memory",
       "submit_request_for_owner",

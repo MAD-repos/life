@@ -1,8 +1,6 @@
 import type { Database } from "bun:sqlite";
 import {
   agentOf,
-  beingFixedOf,
-  complaintsAtWork,
   heldByAgents,
   heldStampOf,
   readAgentServiceStore,
@@ -39,8 +37,7 @@ import { withRequestChatFiles } from "./owner-request-chat-files";
 
 // The open requests for the owner as every reader sees them (the connector, the app's answers, pushes, the nightly report, the status, the CLI):
 // `readRequestsForOwner` over what registered agents hold, read from the agent service's store, which memory cannot read: a cheap stamp for
-// its key, the facts only when the list is read again; and his complaints the caretaker holds (a few rows, in its key),
-// shown with the caretaker's open card among the requests the list is read from.
+// its key, the facts only when the list is read again.
 
 /** Each registered agent's open card as its holder's (its assignment's agent, else its asker): who, and that agent's session now, if any (never a link the card was asked with). */
 export const requestHoldersOf = (
@@ -68,31 +65,16 @@ function readHeld(): HeldRead | null {
   if (stamp.state !== "ok") {
     return null;
   }
-  const complaints = readAgentServiceStore(complaintsAtWork, []);
-  const atWork = complaints.state === "ok" ? complaints.value : [];
   return {
     cardHolders: (open) => {
       const r = readAgentServiceStore((db) => requestHoldersOf(db, open), []);
       return Object.fromEntries(r.state === "ok" ? r.value : []);
     },
-    // Over the requests the list is read from, so a card answered since never shows; the agent service unreadable then, the
-    // complaints still show as being fixed, without the card (they never block again on a failed read).
-    complaints: (requests) => {
-      const r = readAgentServiceStore((db) => beingFixedOf(db, requests), []);
-      return r.state === "ok"
-        ? r.value
-        : atWork.map(({ ask, since }) => ({
-            ask,
-            context: null,
-            line: null,
-            since,
-          }));
-    },
     read: () => {
       const r = readAgentServiceStore(heldByAgents, []);
       return r.state === "ok" ? r.value : null;
     },
-    stamp: JSON.stringify([stamp.value, atWork]),
+    stamp: stamp.value,
   };
 }
 

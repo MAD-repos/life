@@ -24,7 +24,6 @@ it (G1), and that a module exporting a writer exports no read, nor a read module
 | `appointments.json` | `memory/appointments/build-appointments.ts:appointments` | always |
 | `closeness.jsonl` | `memory/people/record-closeness.ts:recordCloseness` | always |
 | `communication-styles/*` | `memory/communication-styles/communication-styles.ts:writeStyle` | always |
-| `complaints.jsonl` | `memory/ledger/complaint-record.ts:mendTail`, `memory/ledger/complaint-record.ts:recordComplaints` | single synchronous append calls |
 | `corrections.jsonl` | `memory/corrections/record-corrections.ts:recordCorrections` | single synchronous append calls |
 | `requests-for-owner.jsonl` | `memory/owner-requests/answer-submitted-request.ts:answerSubmittedRequest`, `memory/owner-requests/answer-submitted-request.ts:recordDoneSeen`, `memory/owner-requests/answer-submitted-request.ts:settleOnAnswer`, `memory/owner-requests/owner-request-after-answer.ts:rateSubmittedRequest`, `memory/owner-requests/owner-request-after-answer.ts:withdrawAnswer`, `memory/owner-requests/submit-owner-request.ts:appendWithdrawals`, `memory/owner-requests/submit-owner-request.ts:submitRequestForOwner`, `memory/owner-requests/submit-owner-request.ts:keepDraft`, `memory/owner-requests/owner-request-delivery.ts:recordDelivered`, `memory/owner-requests/owner-request-revision.ts:askRevision`, `memory/owner-requests/owner-request-send.ts:appendOutcome`, `memory/owner-requests/owner-request-send.ts:sendInTurn`, `memory/owner-requests/hand-edit.ts:editDraftByHand` | single synchronous append calls |
 | `episodes/*` | `memory/episodes/episodes.ts:writeDay` | always |
@@ -64,7 +63,6 @@ What each writer is for, and a line is never rewritten:
 - `instructions.jsonl`: `appendOwnerInstruction` (`memory/ledger/apply-instruction.ts`; a correction `replaces` a line), called only by
   `applyInstruction` (`memory/ledger/apply-instruction.ts`, every door's one way in), read only by
   `instructionsFor` and `inForceOf`, and whole by the action log (`readActionLog`, each line with his words).
-- `complaints.jsonl`: `recordComplaints`, run by the agent service; it may drop only a torn last line.
 - `publications.jsonl`: `recordPublication`, from `publishUnits`.
 - `icon-picks.jsonl`: `pickIcons` (`memory/ledger/pick-icons.ts`; matters' and asks' icons, steps' lines).
 - `matter-versions.jsonl`: retired history, never read or written; `init` makes none. Old corrections' version keys
@@ -165,7 +163,7 @@ Verify the approved conversion on a copy before changing live data. Check that f
 
 Everything that writes `memory/` holds `locked` (`memory-lock.ts`), except single synchronous append calls: his
 corrections, `told-life.jsonl`, `instructions.jsonl`,
-`complaints.jsonl`, `requests-for-owner.jsonl`, `matter-log.jsonl`, `files.jsonl`, the by-day `read-replies/` lines, `ledger.jsonl`'s writers, the
+`requests-for-owner.jsonl`, `matter-log.jsonl`, `files.jsonl`, the by-day `read-replies/` lines, `ledger.jsonl`'s writers, the
 watcher's `icon-picks.jsonl` lines (skipped while the lock is held) and `appointment-events.jsonl` (one chain across
 processes: `inTurn`, `oneAtATimeAcross`). One Life per Mac: the archive, the watcher and the agent service each hold a lock in
 `MACHINE_DIR` (`docs/operations.md`); the agent service never takes the memory lock.

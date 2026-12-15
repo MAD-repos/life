@@ -93,9 +93,8 @@ matter is marked offered for automatic assignment (`pollMatterWakes`).
 His yes. The agent service (`apps/server/src/agent-service/`, off until his `agentService` setting) is the only dispatcher.
 
 - It creates an agent only on his word. It wakes a session on its events, his answer or its deadline.
-- An agent's quiet line is written only by the agent tool server (`set_assignment_wake_conditions`, `replace_matter_work_notes`), never by the caretaker.
-- The main session and the caretaker stand from the agent service's start (`standUp`), running no turn until his
-  words or complaint.
+- An agent's quiet line is written only by the agent tool server (`set_assignment_wake_conditions`, `replace_matter_work_notes`).
+- The main session stands from the agent service's start (`standUp`), running no turn until his words.
 - A change of a standing role's runtime setting switches its standing agent as one `hand_over` move
   (`followRuntimeSettings`, his word of 9 Dec 2026); his own switch away from the setting stays until it changes again.
 - With no worker active, the agent service registers one on the worker brief for his words to an ended agent
@@ -159,17 +158,12 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   `agent-service.md`/`SECURITY.md` line and the owner's dated ruling in the same PR.
 - An automatic assignment that neither asked nor waits in two hours closes (`isFirstRequestOrWaitOverdue`). A turn holding the main
   session's question ends only once it read his words (`main_question`).
-- The caretaker says nothing technical, fixes memory itself with `correct_memory` (`said` from the
-  complaint, `complaintWordsIn`), and sends a fault in Life's code only as an anonymized card mailed to
-  `DEVELOPER_CONTACT` on his Send. It also wakes on a paused import (`import.paused`, `receivePausedImports`): an
-  export Life cannot read yet, its shape report (no words) offered as a mail to the developer; the import resumes by
-  itself after an update.
+- A paused export (`pausedImportsNow`, `host/integrations/paused-import-requests.ts`) is offered directly by watcher code as an owner-request email draft card of its zero-PII shape report to `DEVELOPER_CONTACT` (sent only on his Send; no agent or model call).
 - The main session (`agent-service/main-session/main-session.ts`, one at most) wakes only on his words, never the clock, an
   event or automatic assignment; low-confidence words run no turn. His words are its prompt as he sent them (a fresh
   session's opens with his last exchanges, as data). It stays small and quick (glossary, "main session"; on Codex `MAIN_SESSION_CODEX` in its own config home with only login and sessions linked): on Claude and pi,
   never give it his connectors, global instruction files, skills, or (on Claude) his own Claude settings, plugins and hooks back (`settingSources: []`; only shell, read and web tools: `MAIN_SESSION_TOOLS` on Claude, `bash`/`read`/`web_fetch`/`web_search` + `LIFE_PI_MAIN` (no `subagent`) on pi; the web for a public fact he asks, his word of 8 Dec 2026); a session past a quarter of an agent's window and quiet 10 minutes is compacted in the background (`compactMainSession`, from the tick; Claude's `/compact` runs in its own process, the only one without `disable-slash-commands`, so his words never run a command); one past half the window, or past a quarter and quiet over an hour with no compaction since, starts fresh; an ask during a compaction stops it and starts fresh, never waits.
-  Its agent tool server's extra writers (`SECURITY.md`, "Agents"; also `read_assignment`) are no other
-  agent's, but the caretaker's `correct_memory`.
+  Its agent tool server's extra writers (`SECURITY.md`, "Agents"; also `read_assignment`) are no other agent's.
 - **A wake for a busy agent steers its running turn; it never queues** (his ruling), on every runtime, main
   session and workers alike. The main session: every ask while its turn opens or runs, written or spoken, however many,
   goes into it (`steeredOf`), its words then the turn's `said`; spoken words never set his phone (`isSpokenWords`). A
@@ -190,7 +184,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 ## Matters' workers and wakes (#2443, the owner's yes of 6 Dec 2026)
 
 - Registered agents are runtime profiles (runtime, model, permissions, brief): no project, no role but the
-  standing `main` and `caretaker`, no fold. A matter step's need picks its worker (`selectWorkerOf`: his pick; a coding
+  standing `main`, no fold. A matter step's need picks its worker (`selectWorkerOf`: his pick; a coding
   step, a coding-capable agent in a worktree of the repo; the matter's last active worker in that pool; else the
   default agent); the agent service keeps one `matter_work` row per
   matter (worker, session, lease, last result).

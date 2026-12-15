@@ -52,7 +52,7 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
     }
 
     public enum Role: String, UnknownTolerant, Sendable {
-        case caretaker, main
+        case main
         case unknown
     }
 
@@ -97,7 +97,7 @@ public struct RegisteredAgent: Decodable, Sendable, Equatable, Identifiable {
     public let outcome: String?
     /// Why its first turn never began (it was ended); nil when it began.
     public let notStarted: String?
-    /// Its standing role, which the app names it by ("the caretaker"); nil for any other agent.
+    /// Its standing role (`main`), or nil for any worker.
     public let role: Role?
     /// The matter its first anchor finds, when its subject is one (not in a matter's own `agents`).
     public let matter: Matter?

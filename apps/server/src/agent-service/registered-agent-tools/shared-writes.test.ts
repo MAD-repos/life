@@ -95,14 +95,10 @@ test("each shared write has one text: the connector shows its line, the agent to
     tools.find((t) => t.name === name)?.description;
   const mainOnly =
     "The main session only, on his words (`said`, his own words of this ask, verbatim): ";
-  const mainOrCaretaker =
-    "The main session, on his words (`said`, his own words of this ask, verbatim), or the caretaker, on his complaint's (`said`, the words of a complaint it is fixing, verbatim): ";
   for (const w of SHARED) {
     const [line, page] = saysOf(w.says);
     const role =
-      { "caretaker,main": mainOrCaretaker, main: mainOnly }[
-        [...w.allowedAgentRoles].sort().join()
-      ] ?? "";
+      { main: mainOnly }[[...w.allowedAgentRoles].sort().join()] ?? "";
     expect([w.name, said(connector, w.name)]).toEqual([
       w.name,
       descriptionOf(w.name, line, page !== undefined, w.isHisOnly),

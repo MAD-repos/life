@@ -1692,7 +1692,7 @@
             "choices": ["claude", "codex", "pi"],
             "kind": "choice"
           },
-          "keys": ["caretaker", "main"],
+          "keys": ["main"],
           "kind": "map"
         },
         "kind": "page"

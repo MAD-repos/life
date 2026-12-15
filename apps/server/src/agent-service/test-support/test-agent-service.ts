@@ -83,19 +83,6 @@ export const flush = async (): Promise<void> => {
   }
 };
 
-/** Whether `promise` settled, either way, within a few turns of the event loop: "at once", with no wall clock. */
-export const isSettledAtOnce = async (
-  promise: Promise<unknown>
-): Promise<boolean> => {
-  let isSettled = false;
-  const mark = (): void => {
-    isSettled = true;
-  };
-  promise.then(mark, mark);
-  await flush();
-  return isSettled;
-};
-
 /** Turns the event loop until `isDone`, with no sleep: a test that never gets there ends at its timeout. */
 export const turnsUntil = async (isDone: () => boolean): Promise<void> => {
   while (!isDone()) {
@@ -282,17 +269,6 @@ export function markHanded(
       "insert into turn_input (turn_id, source, ref, handed_at, applied_at) select ?1, 'event', event_id || '@' || received_at, ?2, ?2 from event where assignment_id = ?3 and event_id = ?4",
       [turn, at, assignment, eventId]
     );
-  }
-}
-
-/** Marks every queued event handed once (`markHanded`), or only assignment `assignment`'s. */
-export function markAllHanded(agentService: AgentService, assignment?: string) {
-  for (const e of agentService.db
-    .query<{ assignment_id: string; event_id: string }, [string | null]>(
-      "select assignment_id, event_id from event where ?1 is null or assignment_id = ?1"
-    )
-    .all(assignment ?? null)) {
-    markHanded(agentService, e.assignment_id, e.event_id);
   }
 }
 

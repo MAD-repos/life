@@ -30,13 +30,11 @@ import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-req
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { LEDGER } from "../../memory/store/memory-paths";
 import { readToldLife } from "../../memory/units/told-life";
-import { complaintOf, isComplaint } from "../../records/ledger-entry";
 import type { AgentChange } from "../../records/registered-agent";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
 import { readMainBrief, rulesOf } from "../assignments/agent-packet";
 import { openAssignment, register } from "../assignments/assignment-writes";
-import { receiveComplaints } from "../caretaker/complaint-intake";
 import { applyAgentChanges } from "../moves/agent-changes";
 import { SessionLive } from "../runtimes/contract";
 import { openAgentServiceStore } from "../store/agent-service-writes";
@@ -372,7 +370,7 @@ test("his word never re-points the main session: it takes no other subject", asy
   ).toBe(error);
 });
 
-test("on his words the main session acts through its agent tool server: each act's `said` must be his words of this ask; it tells an agent, stops one, asks a card as his and hands a complaint to the caretaker; never on itself; no other agent has its acts", async () => {
+test("on his words the main session acts through its agent tool server: each act's `said` must be his words of this ask; it tells an agent, stops one, asks a card as his; never on itself; no other agent has its acts", async () => {
   // The connector's waits read the agent service's own store (`readAgentServiceStore`): this test's agent service is it.
   rmSync(dirname(AGENT_SERVICE_STORE), { force: true, recursive: true });
   rmSync(LEDGER, { force: true });
@@ -396,7 +394,6 @@ test("on his words the main session acts through its agent tool server: each act
     while (!asking.signal.aborted) {
       // biome-ignore lint/performance/noAwaitInLoops: one tick after the other
       await applyAgentChanges(t.agentService);
-      receiveComplaints(t.agentService);
       await flush();
     }
   })();
@@ -461,9 +458,6 @@ test("on his words the main session acts through its agent tool server: each act
           withdraw: stale,
         }
       );
-      await act("report_life_problem", {
-        said: "The names keep coming out wrong",
-      });
       t.fake.hear(r, { kind: "words", text: "**Done**." });
     }));
   } finally {
@@ -512,17 +506,6 @@ test("on his words the main session acts through its agent tool server: each act
   expect(agentQuestionsNow().find((d) => d.question === "Friday?")?.asker).toBe(
     OWNER_ASKER
   );
-  // The complaint is answered at once, recorded for the agent service to hand the caretaker, on his words alone: no card.
-  expect(results.report_life_problem).toContain(
-    '\\"reached\\":\\"pending_caretaker_receipt\\"'
-  );
-  const complaint = readLedger().find(isComplaint);
-  expect(complaint?.instruction?.quote).toBe("The names keep coming out wrong");
-  expect(complaintOf(complaint as never)).toMatchObject({
-    requestForOwner: null,
-    ref: "",
-    report: false,
-  });
   // Its answer carries its acts, from what each act wrote, with its words.
   expect(answered).toEqual(
     reply("**Done**.", {
@@ -530,15 +513,12 @@ test("on his words the main session acts through its agent tool server: each act
         { agent: "Test brief", kind: "agent", told: "book the dentist" },
         { agent: "Test brief", kind: "agent", told: "then stop it" },
         { kind: "requestForOwner", requestForOwner: expect.any(String) },
-        { kind: "fix" },
       ],
     })
   );
-  // No other agent has its acts: the caretaker, active once the agent service's tick received his complaint, is refused them.
-  await receiveComplaints(t.agentService);
-  const caretaker = agentInRole(t.agentService.db, "caretaker")?.id ?? "";
+  // No other agent has its acts: a worker is refused them.
   expect(
-    await callRegisteredAgentTool(caretaker, "forward_owner_ask_to_agent", {
+    await callRegisteredAgentTool(other, "forward_owner_ask_to_agent", {
       agent: other,
       said: "x",
     })

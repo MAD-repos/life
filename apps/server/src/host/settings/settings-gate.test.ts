@@ -652,7 +652,7 @@ test("settings-switches-preserve-config: pause/resume retains every configured s
       claudeApp: "/Applications/Example.app",
       claudeLogin: { configDir: "/tmp/claude", email: "owner@example.test" },
       defaultRuntime: "codex",
-      roleRuntimes: { caretaker: "pi", main: "codex" },
+      roleRuntimes: { main: "codex" },
       runtimes: { codex: { effort: "low", model: "sample" } },
       webSearch: ["brave"],
     },

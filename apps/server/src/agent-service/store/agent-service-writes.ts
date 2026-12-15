@@ -26,13 +26,7 @@ import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { openWritable } from "../../core/sqlite";
 import type { EventChannel } from "../../events/event-channels";
 import type { ListenedSource } from "../../events/events";
-import {
-  ASK_TOLD,
-  COMPLAINT_RECEIVED,
-  IMPORT_PAUSED,
-  requestAnswerEventMatchOf,
-} from "../../events/events";
-import { readAskPlace } from "../../memory/ledger/read-ledger";
+import { ASK_TOLD, requestAnswerEventMatchOf } from "../../events/events";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import type { AgentWait, QuietLine } from "../../records/registered-agent";
 import type { Runtime } from "../runtimes/contract";
@@ -134,9 +128,6 @@ export const saveCursor = (db: Database, name: string, value: string | null) =>
         [name, value]
       );
 
-/** The agent service's cursor over the ledger for his complaints (`agent-service/caretaker/complaint-intake.ts`): how many lines it has read. */
-export const COMPLAINTS_CURSOR = "complaints";
-
 /**
  * The agent service's cursor over the ledger for his spoken and told asks (`agent-service/main-session/spoken-and-told-ask-intake.ts`): how many lines it has read, and
  * the asks read that still wait for a place (`waiting`), so one that waits never holds the scan.
@@ -159,35 +150,19 @@ export const saveSpokenAndForwardedOwnerAsksCursor = (
 
 /**
  * Gives back what assignment `id` received from an intake and never handed to a turn (its agent finished, or its first
- * turn never began, while one came): his complaints, his told asks (`ask.told`) and paused imports. Their receipts (the event rows) go, and each
- * intake takes them again on its next tick, for an agent that will read them: the complaints' cursor steps back to the
- * first of them, the told asks join the asks that wait, a paused import is received again once its receipt is gone.
+ * turn never began, while one came): his told asks (`ask.told`). Their receipts (the event rows) go, and the
+ * intake takes them again on its next tick, for an agent that will read them: the told asks join the asks that wait.
  * In the caller's transaction.
  */
 function giveBack(db: Database, id: string) {
   const back = writing(db, () =>
     db
-      .query<
-        { event_id: string; name: string },
-        [string, string, string, string]
-      >(
-        `delete from event where assignment_id = ? and name in (?, ?, ?) and ${handedCountOf("event")} = 0 and consumed_at is null and dropped_at is null returning event_id, name`
+      .query<{ event_id: string }, [string, string]>(
+        `delete from event where assignment_id = ? and name = ? and ${handedCountOf("event")} = 0 and consumed_at is null and dropped_at is null returning event_id`
       )
-      .all(id, COMPLAINT_RECEIVED, ASK_TOLD, IMPORT_PAUSED)
+      .all(id, ASK_TOLD)
   );
-  const complaints = back.flatMap((e) =>
-    e.name === COMPLAINT_RECEIVED ? (readAskPlace(e.event_id) ?? []) : []
-  );
-  if (complaints.length > 0) {
-    saveCursor(
-      db,
-      COMPLAINTS_CURSOR,
-      String(
-        Math.min(Number(readCursor(db, COMPLAINTS_CURSOR) ?? 0), ...complaints)
-      )
-    );
-  }
-  const asks = back.flatMap((e) => (e.name === ASK_TOLD ? e.event_id : []));
+  const asks = back.map((e) => e.event_id);
   if (asks.length > 0) {
     const c = readSpokenAndForwardedOwnerAsksCursor(db);
     saveSpokenAndForwardedOwnerAsksCursor(db, {

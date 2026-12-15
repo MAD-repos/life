@@ -28,7 +28,6 @@ const now = () => clock().toISOString();
 
 /** The names of the standing roles whose brief is Life's, not his: what their sessions are called until he names them. */
 const ROLE_NAMES: Record<AgentRole, string> = {
-  caretaker: "Caretaker",
   main: "Ask Life",
 };
 
