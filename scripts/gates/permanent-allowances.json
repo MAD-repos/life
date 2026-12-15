@@ -1,5 +1,6 @@
 {
   "biome": {
+    "** complexity/useMaxParams": "Owner-retired arbitrary parameter count quota; function readability is judged in review.",
     "** correctness/noNextAsyncClientComponent": "The named framework is not used in this workspace.",
     "** correctness/noNodejsModules": "Life is a Bun host application using Node-compatible modules.",
     "** correctness/noProcessGlobal": "Bun exposes the process global used by host and development code.",
@@ -24,6 +25,7 @@
     "** nursery/noConvexTimeOrRandomInQueries": "The named framework is not used in this workspace.",
     "** nursery/noConvexTopOfHourCrons": "The named framework is not used in this workspace.",
     "** nursery/noConvexWrongRuntimeImports": "The named framework is not used in this workspace.",
+    "** nursery/noExcessiveStatementsPerFunction": "Owner-retired arbitrary statement count quota; function length and complexity rules remain active.",
     "** nursery/useAstroClientOnlyDirectiveValue": "The named framework is not used in this workspace.",
     "** nursery/useConvexAccessControl": "The named framework is not used in this workspace.",
     "** nursery/useConvexArgsValidator": "The named framework is not used in this workspace.",
@@ -33,6 +35,7 @@
     "** performance/useSolidForComponent": "The named framework is not used in this workspace.",
     "** style/noReactNativeLiteralColors": "The named framework is not used in this workspace.",
     "** style/noTernary": "Conflicts with the stricter noNestedTernary rule; simple conditional expressions remain valid.",
+    "** style/useConsistentTestIt": "Owner-retired cosmetic test-vs-it spelling rule.",
     "** suspicious/noReactNativeDeepImports": "The named framework is not used in this workspace."
   },
   "fallow": {
