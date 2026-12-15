@@ -32,7 +32,7 @@ const SOL = { cached: 0.1, input: 2, output: 10 };
  * (`host/night/backfill.ts`): it is billed, so this is its list price, not an equivalent.
  */
 export const OPENROUTER_DEEPSEEK =
-  "openrouter:deepseek/deepseek-v4.1-flash-1017";
+  "openrouter:deepseek/deepseek-v4.1-flash-1214";
 
 /**
  * List prices of the models his subscriptions run (Life's calls, his agents), by `<runtime>:<model>`; `default` is the
@@ -78,15 +78,25 @@ export const TOKEN_PRICES: Row<TokenPrice>[] = [
     read: "2026-11-21",
     source: CLAUDE,
   },
-  // OpenRouter's own list price of the model (its public models API).
+  // OpenRouter's own list price of the 1017 model (historical).
   {
     cached: 0.003,
     from: "2026-11-08",
     input: 0.15,
-    item: OPENROUTER_DEEPSEEK,
+    item: "openrouter:deepseek/deepseek-v4.1-flash-1017",
     output: 0.6,
     read: "2026-11-28",
     source: "https://openrouter.ai/deepseek/deepseek-v4.1-flash-1017",
+  },
+  // DeepInfra fp8 rate on OpenRouter (Life's primary ZDR host for 1214).
+  {
+    cached: 0.002_94,
+    from: "2026-12-15",
+    input: 0.098,
+    item: OPENROUTER_DEEPSEEK,
+    output: 0.294,
+    read: "2026-12-15",
+    source: "https://openrouter.ai/deepseek/deepseek-v4.1-flash-1214",
   },
   {
     from: "2026-09-30",

@@ -683,7 +683,7 @@ test("each provider's model and effort by tier", () => {
     "allmodels/deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high"
   );
   expect(llmSpec(llmFor("judge", "openrouter"))).toBe(
-    "openrouter/openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high"
+    "openrouter/openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high"
   );
   // The app asks for every key an engine's routes need.
   expect(engineKeys().openrouter).toEqual([
@@ -772,9 +772,8 @@ test("piRouteOf splits OpenRouter zero-retention hosts into cheap (background) a
   expect(cheap).toEqual(piRouteOf("cheap"));
   expect(cheap.hosts).toEqual(["deepinfra/fp8", "morph/fp8"]);
   expect(fast.hosts).toEqual([
-    "morph/fast",
-    "together/fast",
-    "baseten/fast",
+    "modal/fast",
+    "fireworks/ultrafast",
     "deepinfra/fp8",
     "morph/fp8",
   ]);
