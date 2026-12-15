@@ -78,12 +78,38 @@ describe("tag selection", () => {
     for (const tag of ["v0.9.1", "v0.10.2", "v1.0.0-preview"]) {
       run("tag", tag);
     }
-    const { header, version } = releaseRange(dir.path);
+    const { header, version } = releaseRange(dir.path, undefined, false, [
+      "v0.9.1",
+    ]);
     expect(version).toBe("v0.10.3");
-    expect(header).toContain("Since: v0.10.2");
+    expect(header).toContain("Since: v0.9.1");
     expect(header).toContain("contract: unchanged");
     for (const tag of ["v0.9.9", "v0.10.2", "v0.10.3-test", "v1.00.0"]) {
       expect(() => releaseRange(dir.path, tag)).toThrow("numeric");
     }
+  });
+});
+
+describe("failed release recovery", () => {
+  it("reserves the failed first tag without dropping unshipped contract changes", async () => {
+    using dir = testWorkspace();
+    const run = repository(dir.path);
+    await Bun.write(`${dir.path}/apps/voice-server/openapi.json`, "{}");
+    run("add", ".");
+    run("commit", "-m", "Contract");
+    run("update-ref", "refs/remotes/origin/main", "HEAD");
+    run("tag", "v0.1.0");
+    const { version, header } = releaseRange(dir.path);
+    expect(version).toBe("v0.1.1");
+    expect(header).toContain(
+      "Since: initial commit\nVoice server contract: changed"
+    );
+  });
+  it("fails closed when published history is incomplete", () => {
+    using dir = testWorkspace();
+    repository(dir.path);
+    expect(() => releaseRange(dir.path, undefined, false, ["v0.1.0"])).toThrow(
+      "missing"
+    );
   });
 });

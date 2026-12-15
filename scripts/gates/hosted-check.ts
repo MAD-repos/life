@@ -1,6 +1,7 @@
 // Read-only, synthetic diagnostics. Deliberately no check-trees writer or local gate bypass.
 import { mkdir } from "node:fs/promises";
 import { parseScriptArgs, startScriptProcess } from "../shared/script-cli";
+import { mapPool } from "../shared/worker-pool";
 import { checkCommands } from "./check-commands";
 import { prepareTestTimings } from "./slow-tests";
 import { swiftGateStepsOf } from "./swift-check-steps";
@@ -66,19 +67,18 @@ if (import.meta.main) {
   await mkdir(".build", { recursive: true });
   await prepareTestTimings();
   const failed: string[] = [];
-  for (const { name, command } of selected) {
+  await mapPool(selected, 1, async ({ name, command }): Promise<void> => {
     process.stdout.write(`::group::${name}\n`);
     const child = startScriptProcess(command, {
       stdout: "inherit",
       stderr: "inherit",
     });
-    // biome-ignore lint/performance/noAwaitInLoops: serialize compilers on the same runner
     const code = await child.exited;
     process.stdout.write("::endgroup::\n");
     if (code !== 0) {
       failed.push(name);
     }
-  }
+  });
   if (failed.length > 0) {
     throw new Error(`Failed hosted checks: ${failed.join(", ")}`);
   }

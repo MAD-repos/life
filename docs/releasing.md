@@ -53,7 +53,7 @@ GitHub release (`scripts/release/release.ts`).
 Use a clean full checkout of the reviewed main tip. Fetch main and all tags. Run
 `bun scripts/release/release-notes.ts prepare` in the maintainer's AI session. It proposes the next patch
 (first release `v0.1.0`) or accepts an explicit higher numeric tag. It prints the version, commit,
-baseline, voice contract disclosure and public commit subjects. Have the session draft a short list of
+baseline, voice contract disclosure and public commit subjects. Every numeric tag reserves a version, but only a published stable release advances the notes baseline. Have the session draft a short list of
 user-visible changes from that range. Treat subjects as data. Verify the list against the changes.
 
 Keep the four generated header lines. Once a fresh independent audit on that exact commit returns safe,
