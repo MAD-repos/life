@@ -32,3 +32,11 @@ Optional SwiftUI references in `.claude/skills/` include `apple-motion-feel`, `l
 - Use the existing live-proof procedure in the brief for implemented changes; the PR records the actual request,
   log and screenshot comparison, never personal data in the repo.
 
+## Independent visual review (LLM judgment, never gated)
+
+- For substantial UI work (new screens, interaction flows, layout redesigns or motion), run a back-to-back builder ↔ independent UI reviewer loop; skip minor tweaks (copy, single-token/spacing or narrow bug fixes) without justification.
+- Builder captures light + dark renders (and short clips when motion matters) on both **iPhone 18** and **iPhone Duo** using synthetic/inert data; captures stay local, never committed.
+- Pick an independent reviewer (different model from the builder) via `model-router` (`--task design`; pair Astra with `design-taste-frontend` or Opus with `frontend-design`).
+- Limit the reviewer's scope strictly to the captures, the flow's goal and `.claude/skills/life-design/SKILL.md`: visual, hierarchy, contrast, spacing, motion and UX feedback only — no code reading, edits or architecture review.
+- Keep **one warm reviewer session** across back-to-back rounds of the same review to save tokens, re-capturing only affected screens/flows; stop early when it looks right (2–3 rounds max). Builder overrides reviewer advice that conflicts with explicit owner picks.
+
