@@ -117,17 +117,28 @@ export function workToolsOf(
     registeredAgentTool({
       access: "write",
       allowedAgentRoles: ["caretaker", "worker"],
-      input: z.object({ text: z.string().min(1) }).extend(QuietLine.shape),
+      input: QuietLine.extend({
+        expectedRevision: z.int().min(0).optional(),
+        opId: z.string().trim().min(1).max(120).optional(),
+        text: z.string().min(1),
+      }),
       name: "replace_matter_work_notes",
-      run: async ({ doing, eta, text: notes }, s) => {
+      run: async ({ doing, eta, expectedRevision, opId, text: notes }, s) => {
         const at = quietLineAt({ doing, eta });
-        await inQuietLineOrder(agentService.db, s.id, () => {
+        const result = await inQuietLineOrder(agentService.db, s.id, () => {
           const cur = admitAssignmentCall(agentService, id, ANY_TURN, s.id);
-          replaceMatterWorkNotes(agentService, cur, notes);
-          writeQuietLineOf(cur, { doing, eta }, at);
+          const written = replaceMatterWorkNotes(agentService, cur, notes, {
+            expectedRevision,
+            opId,
+          });
+          if ("ok" in written) {
+            writeQuietLineOf(cur, { doing, eta }, at);
+          }
+          return written;
         });
+        return "error" in result ? result : undefined;
       },
-      says: `Replace your notes on this turn's matter: what you did, what you wait on, why. They open your next packet and every wake on it. ${QUIET_LINE}`,
+      says: `Replace the working document on this turn's matter (what you did, wait on, why; optional expectedRevision/opId). ${QUIET_LINE}`,
     }),
     registeredAgentTool({
       access: "read",

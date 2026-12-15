@@ -10,17 +10,15 @@ import {
   rmdirSync,
   rmSync,
 } from "node:fs";
-import { basename, dirname, join } from "node:path";
-import { notesOutsideOf } from "../../agent-service-reads/agent-service-read";
+import { dirname, join } from "node:path";
 import { rehomeRestoredAgentServiceNotes } from "../../agent-service-reads/store-copies";
-import { readJson } from "../../core/files";
 import { sha256Hasher, sha256Of } from "../../core/hash";
 import {
   AGENT_SERVICE_STORE,
   LIFE_STATE_DIR,
   OWNER_DATA_DIR,
 } from "../../core/paths";
-import { expand, SETTINGS } from "../../core/settings";
+import { SETTINGS } from "../../core/settings";
 import { openReadOnly } from "../../core/sqlite";
 import { ARCHIVED } from "../../memory/units/sources";
 import { ARCHIVE, archiveDb } from "../../sources/archive/archived";
@@ -79,47 +77,8 @@ const partOf = (p: string) => {
 };
 
 /**
- * Where each agent service notes file of the export (`dir`) goes, as its staged store (`store`, verified) names it, outside the
- * state folder it goes to (`state`): refused when a note names no such assignment, or a different file is there
- * already; one there with the same bytes is still listed, so `putRestoredFiles` finds it again.
- */
-async function notesPlacesOf(
-  dir: string,
-  m: Manifest,
-  store: string,
-  state: string
-) {
-  const names = m.files.filter((f) => partOf(f.path).part === "notes");
-  if (names.length === 0) {
-    return [];
-  }
-  const at = new Map(
-    existsSync(store)
-      ? notesOutsideOf(store, state).map((s) => [s.id, s.notes_path])
-      : []
-  );
-  const places: { from: string; sha256: string; to: string }[] = [];
-  for (const f of names) {
-    const to = at.get(basename(f.path, ".md"));
-    if (!to) {
-      throw new Error(
-        `${f.path} is no assignment's notes outside ${state}: nothing was changed`
-      );
-    }
-    // biome-ignore lint/performance/noAwaitInLoops: one file at a time, streamed
-    if (existsSync(to) && (await sha256Of(to)) !== f.sha256) {
-      throw new Error(`${to} holds other notes: nothing was changed`);
-    }
-    places.push({ from: join(dir, f.path), sha256: f.sha256, to });
-  }
-  return places;
-}
-
-/**
- * Puts notes and project files in place, never over another file: made only where nothing is (`COPYFILE_EXCL`), one there with the
- * same bytes kept as it is. Any failure (another writer's note there meanwhile, a folder it cannot make, a read that
- * fails) refuses the import and takes back the notes this call made, but only those still holding its bytes: a note
- * someone edited since is theirs, and stays.
+ * Puts project files in place, never over another file: made only where nothing is (`COPYFILE_EXCL`), one there with the
+ * same bytes kept as it is. Any failure refuses the import and takes back the files this call made.
  */
 // ponytail: a note edited between its hash and its removal is lost; a rename aside, then a check, if that bites.
 export async function putRestoredFiles(
@@ -383,14 +342,6 @@ async function proveOccupiedArchive(
   }
 }
 
-/** Reads the restored settings' `agentService.agentsRepo` (expanded for this machine), if configured. */
-function readRestoredAgentsRepo(stateDir: string) {
-  const raw = readJson<{ agentService?: { agentsRepo?: string } }>(
-    join(stateDir, "settings.json")
-  )?.agentService?.agentsRepo;
-  return raw ? expand(raw) : undefined;
-}
-
 /**
  * Refuses at once when the import would write over something; whether the archive is there already (then kept, never
  * written to). A state file left by an earlier try that failed while moving in passes when it is the export's own.
@@ -459,7 +410,7 @@ async function recount(m: Manifest, at: Install, kept: boolean) {
 }
 
 const putState = async (
-  dir: string,
+  _dir: string,
   m: Manifest,
   staged: string,
   to: Install
@@ -469,12 +420,7 @@ const putState = async (
     staged,
     pathIn(LIFE_STATE_DIR, AGENT_SERVICE_STORE)
   );
-  rehomeRestoredAgentServiceNotes(
-    stagedAgentService,
-    state,
-    to.agentsRepo ?? readRestoredAgentsRepo(staged)
-  );
-  const notes = await notesPlacesOf(dir, m, stagedAgentService, state);
+  rehomeRestoredAgentServiceNotes(stagedAgentService, state);
   const files = m.files.flatMap((f) => {
     const { part, path } = partOf(f.path);
     return part === "state"
@@ -488,7 +434,7 @@ const putState = async (
         ]
       : [];
   });
-  await putRestoredFiles([...notes, ...files.filter((f) => f.isProject)]);
+  await putRestoredFiles(files.filter((f) => f.isProject));
   for (const f of files.filter((file) => !file.isProject)) {
     mkdirSync(dirname(f.to), { recursive: true });
     renameSync(f.from, f.to);

@@ -73,9 +73,8 @@ const readBoundary = (
   assignment: string
 ): SubjectBoundary | undefined => {
   const cursor = readCursor(db, subjectCursorOf(assignment));
-  const boundary: SubjectBoundary | undefined = cursor
-    ? JSON.parse(cursor)
-    : undefined;
+  const boundary: SubjectBoundary | undefined =
+    cursor !== null && cursor.length > 0 ? JSON.parse(cursor) : undefined;
   return boundary;
 };
 
@@ -249,7 +248,14 @@ export const canResumeWork = (
 ): boolean => {
   const since = requestedWorkSince();
   if (since === undefined) {
-    return true;
+    if (s.matter_id === null) {
+      return true;
+    }
+    return !db
+      .query(
+        "select 1 from turn where session = ? and id < ? and begun_at is not null and matter_id is not null and matter_id <> ? limit 1"
+      )
+      .get(session, turn, s.matter_id);
   }
   const previous = db
     .query<

@@ -18,7 +18,6 @@ import {
 } from "../../agent-service-reads/agent-service-shape";
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
 import { HANDED_KINDS } from "../../agent-service-reads/agent-service-turn-reads";
-import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
 import { clock } from "../../core/clock";
 import type { Embedder } from "../../core/embedder";
 import { log } from "../../core/log";
@@ -34,7 +33,6 @@ import {
   requestAnswerEventMatchOf,
 } from "../../events/events";
 import { readAskPlace } from "../../memory/ledger/read-ledger";
-import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import type { AgentWait, QuietLine } from "../../records/registered-agent";
 import type { Runtime } from "../runtimes/contract";
@@ -226,28 +224,12 @@ export function markAssignmentDueNow(db: Database, id: string, reason: string) {
   );
 }
 
-/** Records `assignmentId` as the owner of `requestId` (`request_owner`). */
-export const recordRequestAssignment = (
-  db: Database,
-  requestId: string,
-  assignmentId: string
-) =>
+/** Clears a canonical Matter assignment's SQL wait columns so `matter-waits.ts` is its sole wake scheduler. */
+export const clearAssignmentWait = (db: Database, id: string) =>
   runWrite(
     db,
-    "insert into request_owner (request_id, assignment_id) values (?, ?)",
-    [requestId, assignmentId]
-  );
-
-/** Pins a pre-existing or legacy card's owner in `request_owner` if not already recorded (used by `moveAssignment`). */
-const pinRequestAssignment = (
-  db: Database,
-  requestId: string,
-  assignmentId: string
-) =>
-  runWrite(
-    db,
-    "insert or ignore into request_owner (request_id, assignment_id) values (?, ?)",
-    [requestId, assignmentId]
+    "update assignment set wait_events = '[]', wait_until = null, wait_reason = null, wait_is_default = 0 where id = ? and closed_at is null and matter_id is not null",
+    [id]
   );
 
 /** Marks the agent service turn running on assignment `s`, if any, as heard from now, and how it ends (`outcome`) when given: a turn on another assignment of its agent is never touched. */
@@ -402,88 +384,9 @@ export function recordToldWork(db: Database, a: LedgerEntry) {
   }
 }
 
-/** Binds `matterId` to `agentId` in `matter_work`, preserving `last_result`/`last_turn_at` across updates. */
-export const upsertMatterWork = (
-  db: Database,
-  w: {
-    agentId: string;
-    lease?: "idle" | "parked" | "running";
-    matterId: string;
-    session?: string | null;
-  }
-) =>
-  runWrite(
-    db,
-    `insert into matter_work (matter_id, agent_id, session, lease)
-      values (?, ?, ?, ?)
-      on conflict (matter_id) do update set
-        agent_id = excluded.agent_id,
-        session = coalesce(excluded.session, matter_work.session),
-        lease = excluded.lease`,
-    [w.matterId, w.agentId, w.session ?? null, w.lease ?? "idle"]
-  );
-
-/** Updates the lease (and optionally session) of `matterId` in `matter_work`. */
-export const setMatterWorkLease = (
-  db: Database,
-  matterId: string,
-  lease: "idle" | "parked" | "running",
-  session?: string | null
-) =>
-  runWrite(
-    db,
-    "update matter_work set lease = ?, session = coalesce(?, session) where matter_id = ?",
-    [lease, session ?? null, matterId]
-  );
-
-/** Records a completed turn's outcome and instant on `matterId` in `matter_work`. */
-export const recordMatterWorkTurn = (
-  db: Database,
-  matterId: string,
-  t: {
-    lastResult: string | null;
-    lastTurnAt: string;
-    lease: "idle" | "parked";
-    session?: string | null;
-  }
-) =>
-  runWrite(
-    db,
-    "update matter_work set lease = ?, last_result = ?, last_turn_at = ?, session = coalesce(?, session) where matter_id = ?",
-    [t.lease, t.lastResult, t.lastTurnAt, t.session ?? null, matterId]
-  );
-
-/** Releases `matterId`'s active lease from `matter_work` (when closed); optionally scoped to `agentId`. */
-export const releaseMatterWork = (
-  db: Database,
-  matterId: string,
-  agentId?: string
-) =>
-  agentId
-    ? runWrite(
-        db,
-        "delete from matter_work where matter_id = ? and agent_id = ?",
-        [matterId, agentId]
-      )
-    : runWrite(db, "delete from matter_work where matter_id = ?", [matterId]);
-
-/** Parks every `matter_work` lease held by `agentId` when that agent stops. */
-export const parkAgentMatterWork = (db: Database, agentId: string) =>
-  runWrite(db, "update matter_work set lease = 'parked' where agent_id = ?", [
-    agentId,
-  ]);
-
-/** Resumes every parked `matter_work` lease held by `agentId` when that agent resumes. */
-export const unparkAgentMatterWork = (db: Database, agentId: string) =>
-  runWrite(
-    db,
-    "update matter_work set lease = 'idle' where agent_id = ? and lease = 'parked'",
-    [agentId]
-  );
-
 /**
- * Closes assignment `id` once (`outcome`, or `whyNotStarted` for one whose first turn never began), releases its
- * `matter_work` lease, gives back the complaints and spoken asks it never handed (`giveBack`), and ends its agent when
+ * Closes assignment `id` once (`outcome`, or `whyNotStarted` for one whose first turn never began),
+ * gives back the complaints and spoken asks it never handed (`giveBack`), and ends its agent when
  * it holds no open assignment after: the one way anything closes, in the caller's transaction. Its agent must be
  * active, or, for a stopped agent he replaced by a new start (`replaced`), stopped: it then ends `handed_over`.
  * Whether it closed.
@@ -506,9 +409,6 @@ export function closeOpenAssignment(
     "update assignment set closed_at = ?, outcome = ?, why_not_started = ? where id = ?",
     [clock().toISOString(), end.outcome, end.whyNotStarted ?? null, id]
   );
-  if (s.matter_id) {
-    releaseMatterWork(db, s.matter_id, s.agent_id);
-  }
   giveBack(db, id);
   endWhenIdle(
     db,
@@ -520,18 +420,11 @@ export function closeOpenAssignment(
 }
 
 /**
- * Moves open assignment `id` to agent `to`, rebinding `matter_work`, with its wait, times, events, notes file and cards: both agents'
- * cards asked before the agent service kept owners are pinned to their owners first (`assignmentOfOwnerRequest` over `requests`), since
- * a move changes which assignment is either agent's first. What the old agent's sessions were shown of it is shown
- * again to the new one (`forgetShownSteps`). The agent it leaves is the caller's to end (`endWhenIdle`). In the caller's
- * transaction. The agent it left, or null when nothing moved.
+ * Moves open assignment `id` to agent `to`, with its wait, times, events and cards. What the old agent's sessions were shown
+ * of it is shown again to the new one (`forgetShownSteps`). The agent it leaves is the caller's to end (`endWhenIdle`).
+ * In the caller's transaction. The agent it left, or null when nothing moved.
  */
-export function moveAssignment(
-  db: Database,
-  id: string,
-  to: string,
-  ownerRequests: readonly Pick<SubmittedRequestForOwner, "agent" | "id">[]
-) {
+export function moveAssignment(db: Database, id: string, to: string) {
   const row = db
     .query<{ agent_id: string; matter_id: string | null }, [string]>(
       "select agent_id, matter_id from assignment where id = ? and closed_at is null"
@@ -541,31 +434,7 @@ export function moveAssignment(
   if (!from || from === to) {
     return null;
   }
-  const candidates = ownerRequests.filter(
-    (d) => d.agent === from || d.agent === to
-  );
-  const owners = requestAssignmentsOf(db, candidates);
-  for (const d of candidates) {
-    const owner = owners.get(d.id);
-    if (owner) {
-      pinRequestAssignment(db, d.id, owner);
-    }
-  }
   runWrite(db, "update assignment set agent_id = ? where id = ?", [to, id]);
-  if (row.matter_id) {
-    const toSession =
-      db
-        .query<{ session: string | null }, [string]>(
-          "select session from agent where id = ?"
-        )
-        .get(to)?.session ?? null;
-    upsertMatterWork(db, {
-      agentId: to,
-      lease: "idle",
-      matterId: row.matter_id,
-      session: toSession,
-    });
-  }
   forgetShownSteps(db, id);
   return from;
 }
@@ -616,10 +485,6 @@ export function recordSession(
         a.id,
       ]);
       db.run("update turn set session = ? where id = ?", [started.ref, turn]);
-      db.run("update matter_work set session = ? where agent_id = ?", [
-        started.ref,
-        a.id,
-      ]);
     });
     return true;
   } catch (error) {
@@ -646,16 +511,3 @@ export const HANDOFF_TRIGGERS = `
         and (ended_at is null or ended_at > new.ended_at);
   end;
 `;
-
-/** Rebinds `requestId` to a newly claimed Matter assignment (`request_owner`) when a durable Matter card's previous assignment ended. */
-export const rebindRequestAssignment = (
-  db: Database,
-  requestId: string,
-  assignmentId: string
-): void => {
-  runWrite(
-    db,
-    "insert or replace into request_owner (request_id, assignment_id) values (?, ?)",
-    [requestId, assignmentId]
-  );
-};

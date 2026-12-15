@@ -27,14 +27,12 @@ import type { AgentService } from "../store/agent-service-writes";
 import {
   deleteStaleRequestAnswers,
   queue,
-  rebindRequestAssignment,
   saveCursor,
 } from "../store/agent-service-writes";
 import { claimStandingWorkerForMatter } from "../store/agent-session-writes";
 
 const claimMatterCardWorker = (
   agentService: AgentService,
-  cardId: string,
   matterId: string,
   opts: { onPendingWorker?: () => void; open: Map<string, string> }
 ): string | undefined => {
@@ -45,22 +43,26 @@ const claimMatterCardWorker = (
     opts.onPendingWorker?.();
     return undefined;
   }
-  rebindRequestAssignment(agentService.db, cardId, claimed.assignmentId);
   opts.open.set(claimed.assignmentId, claimed.agentId);
   return claimed.assignmentId;
 };
 
 const resolveMatterCardAssignment = (
   agentService: AgentService,
-  cardId: string,
-  ownerAssignmentId: string,
+  matterHint: string | undefined,
+  ownerAssignmentId: string | undefined,
   opts: {
     canClaim: boolean;
     onPendingWorker?: () => void;
     open: Map<string, string>;
   }
 ): string | undefined => {
-  const matterId = assignmentOf(agentService.db, ownerAssignmentId)?.matter_id;
+  const matterId =
+    matterHint ??
+    (ownerAssignmentId
+      ? (assignmentOf(agentService.db, ownerAssignmentId)?.matter_id ??
+        undefined)
+      : undefined);
   if (typeof matterId !== "string" || matterId.length === 0) {
     return undefined;
   }
@@ -70,7 +72,7 @@ const resolveMatterCardAssignment = (
     return existing.id;
   }
   return opts.canClaim
-    ? claimMatterCardWorker(agentService, cardId, matterId, opts)
+    ? claimMatterCardWorker(agentService, matterId, opts)
     : undefined;
 };
 
@@ -148,17 +150,21 @@ export function pollAnswers(agentService: AgentService) {
     canClaim = false
   ) =>
     ids.flatMap((id) => {
+      const card = id ? cards.get(id) : undefined;
       const assignment = id ? owners.get(id) : undefined;
-      if (!assignment) {
-        return [];
+      if (assignment && open.has(assignment)) {
+        return [{ assignment, eventId, payload }];
       }
-      const target = open.has(assignment)
-        ? assignment
-        : resolveMatterCardAssignment(agentService, id ?? "", assignment, {
-            canClaim,
-            onPendingWorker: markPendingWorker,
-            open,
-          });
+      const target = resolveMatterCardAssignment(
+        agentService,
+        card?.matter,
+        assignment,
+        {
+          canClaim,
+          onPendingWorker: markPendingWorker,
+          open,
+        }
+      );
       return target ? [{ assignment: target, eventId, payload }] : [];
     });
   for (const { name, read } of reads) {

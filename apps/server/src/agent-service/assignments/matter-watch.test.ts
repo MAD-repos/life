@@ -20,7 +20,7 @@ const linesOf = (id: string) =>
     .split("\n")
     .filter((l) => l.includes(id)).length;
 
-it("agent-service-matter-watch-clears: a time-only wait and a finish clear the matter's watch; a stale carry cannot put it back", async () => {
+it("agent-service-matter-watch-clears: a time-only wait is preserved, cancel clears the watch, and ending a session keeps durable watches", async () => {
   const { agentService: service, dir } = setup();
   const matterId = "matter_00000000d662";
   const now = clock().toISOString();
@@ -54,15 +54,30 @@ it("agent-service-matter-watch-clears: a time-only wait and a finish clear the m
 
   await setAssignmentWakeConditions(service, on(service, id), {
     events: [],
+    fallbackReason: "Only time can tell if the quote arrives",
     reason: "Later",
     until,
   });
+  expect(watchOf(matterId)).toMatchObject({
+    expects: "Later",
+    fallbackReason: "Only time can tell if the quote arrives",
+    triggers: [],
+    until,
+  });
+
+  await setAssignmentWakeConditions(service, on(service, id), {
+    cancel: true,
+    events: [],
+    reason: "Cancel watch",
+    until,
+  });
   expect(watchOf(matterId)).toBeUndefined();
-  // A clear on a matter with no watch writes no line.
+  // A second cancel on a matter with no watch writes no line.
   const lines = linesOf(matterId);
   await setAssignmentWakeConditions(service, on(service, id), {
+    cancel: true,
     events: [],
-    reason: "Later",
+    reason: "Cancel watch",
     until,
   });
   expect(linesOf(matterId)).toBe(lines);

@@ -24,7 +24,6 @@ import {
   MAX_ACTIVE,
   modelOf,
   queuedEvents,
-  readNotes,
 } from "../../agent-service-reads/agent-service-read";
 import {
   isWaitingSwitch,
@@ -61,6 +60,11 @@ import {
   REPLY_REACTED,
   T3_THREAD_CHANGED,
 } from "../../events/events";
+import { renderMatterDocument } from "../../memory/matters/matter-document";
+import {
+  readMatterById,
+  readMergedInto,
+} from "../../memory/matters/matter-index-reads";
 import type { WaitFilter } from "../../records/registered-agent";
 import type { ProjectedAgentStatus } from "../../wire/agent-status";
 import { MATTER_WOKE } from "../matters/matter-waits";
@@ -339,6 +343,10 @@ function subjectPartOf(
       : null;
   const line = quietLineOf(db, s.id);
   const filters = filtersOf(s);
+  const storedMatter =
+    a.role !== "caretaker" && s.matter_id
+      ? readMatterById(readMergedInto()(s.matter_id))
+      : undefined;
   return {
     amber: amberOf(a, s, last, open, dropped, now, openIn),
     assignment: s.id,
@@ -348,8 +356,8 @@ function subjectPartOf(
     eta: line?.eta ?? null,
     filters,
     matterId: s.matter_id,
-    // The caretaker's notes are about his complaints: they stay with it, never in a read or the nightly.
-    notes: a.role === "caretaker" ? "" : headOf(readNotes(s)),
+    // The caretaker's notes stay private; Matter rows render their canonical working document.
+    notes: storedMatter ? headOf(renderMatterDocument(storedMatter)) : "",
     notStarted: s.why_not_started,
     ...(openIn ? { queued: queuedWordsOf(queuedEvents(db, s.id)) } : {}),
     wait: waitOf(a, s),

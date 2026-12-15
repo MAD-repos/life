@@ -26,10 +26,7 @@ import {
   readOpenSubmittedRequestsWithClosure,
 } from "../../memory/owner-requests/submitted-requests";
 import type { AgentService } from "../store/agent-service-writes";
-import {
-  markTurnHeard,
-  recordRequestAssignment,
-} from "../store/agent-service-writes";
+import { markTurnHeard } from "../store/agent-service-writes";
 import { readOwnerRequestHome } from "./owner-request-home";
 import { recordSpendingStopRequest, spendingStopTurnOf } from "./spending-stop";
 
@@ -297,7 +294,6 @@ export async function submitAgentRequest(
       );
     }
     db.transaction(() => {
-      recordRequestAssignment(db, requestId, home.id);
       if ("options" in ask) {
         recordSpendingStopRequest(db, home, ask, {
           expectedTurn: stop?.id,

@@ -697,14 +697,13 @@ test("agent-service-gate-send-back-crash: top-of-tick reconcile queues SENT_BACK
       [agentId, "brief", "fake", dir, "active", tickTime.toISOString()]
     );
     seeding(agentService.db).run(
-      "insert into assignment (id, agent_id, opened_at, opened_by, wait_until, notes_path) values (?, ?, ?, ?, ?, ?)",
+      "insert into assignment (id, agent_id, opened_at, opened_by, wait_until) values (?, ?, ?, ?, ?)",
       [
         assignmentId,
         agentId,
         tickTime.toISOString(),
         "owner",
         iso(tickTime.getTime() + HOUR),
-        join(dir, "notes.md"),
       ]
     );
     const card = await submitOwnerRequest("agent_service", {

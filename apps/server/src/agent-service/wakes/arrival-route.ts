@@ -4,8 +4,10 @@ import {
 } from "../../agent-service-reads/agent-reads";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
-import { leasedAssignmentOf } from "../../agent-service-reads/matter-wake-reads";
-import { matterWorkOf } from "../../agent-service-reads/move-read";
+import {
+  activeAssignmentOfMatter,
+  isMatterPausedOnStoppedAgent,
+} from "../../agent-service-reads/matter-wake-reads";
 import { requestedWaitSince } from "../../agent-service-reads/requested-work";
 import { clock, daysBefore, HOUR } from "../../core/clock";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
@@ -16,16 +18,15 @@ import { MATTER_WOKE, readMatterWakes } from "../../host/matters/matter-waits";
 import { cursorAt } from "../../memory/asks/draft";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { sourceRefOf } from "../../memory/corrections/deletions";
-import {
-  instructionsNow,
-  matterOverridesNow,
-} from "../../memory/ledger/instructions";
+import { instructionsNow } from "../../memory/ledger/instructions";
 import type { GateMatter } from "../../memory/matters/matter-delivery";
 import {
+  deliveredHoldsOf,
+  hasChangedSinceShown,
   readGateMatters,
   recordMatterDelivered,
-  shouldInterrupt,
 } from "../../memory/matters/matter-delivery";
+import { readIsDirect } from "../../memory/matters/matter-direct";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
 import {
@@ -43,6 +44,7 @@ import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { localDate } from "../../memory/time/zone-store";
 import { readUnitDays } from "../../memory/units/read-units";
 import type { MatterNow } from "../../records/matter-event";
+import { activeWaitsOfMatter } from "../../records/matter-event";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/shared/contract";
@@ -63,24 +65,7 @@ import type { ReadPeople } from "./event-queue";
 const LOOK_BACK = 12 * HOUR;
 
 /**
- * Whether he answered an arrival: he wrote in its chat after its newest line, another person's (`events`: what was
- * written there since before it, oldest first), so no agent wakes. His own newest line is a commitment, never answered
- * by his next one. Unseen newest line (older than the read): after the confirm. A mail arrival's chat is its thread.
- */
-export function hasAnsweredOf(
-  events: Pick<SourceEvent, "at" | "fromMe" | "id">[],
-  f: Pick<ArrivalFacts, "at" | "id">
-) {
-  const newest = events.find((e) => e.id === f.id);
-  if (newest?.fromMe) {
-    return false;
-  }
-  const after = newest?.at ?? f.at;
-  return events.some((e) => e.fromMe && e.at > after);
-}
-
-/**
- * Whether an arrival is his own commitment, its newest line his (`events` as `hasAnsweredOf` reads them), still within
+ * Whether an arrival is his own commitment, its newest line his, still within
  * his `ownPromiseWaitHours` of its confirm at `now`: its wake waits for a later poll, as he may still be doing it
  * himself, with context an agent lacks (life#785).
  */
@@ -179,10 +164,9 @@ const claimUnassignedMatter = (
   }
 ): AssignmentRow | undefined => {
   const canonical = opts.matterNow(w.matter);
-  const matter =
-    matterWorkOf(agentService.db, canonical)?.lease === "parked"
-      ? undefined
-      : readMatterById(canonical, deletionsNow(), opts.matterFile);
+  const matter = isMatterPausedOnStoppedAgent(agentService.db, canonical)
+    ? undefined
+    : readMatterById(canonical, deletionsNow(), opts.matterFile);
   if (
     !(matter && isOpenMatter(matter)) ||
     matter.control === "owner" ||
@@ -203,6 +187,29 @@ const claimUnassignedMatter = (
     : undefined;
 };
 
+const isWakeStillActive = (
+  w: MatterWake,
+  canonical: string,
+  matterFile: string | undefined,
+  isDirect: (matter: string) => boolean
+): boolean => {
+  const stored = readMatterById(canonical, deletionsNow(), matterFile);
+  if (stored === null || stored === undefined) {
+    return true;
+  }
+  if (!isOpenMatter(stored) || stored.control === "owner") {
+    return false;
+  }
+  if (w.why !== "until" && w.why !== "watch") {
+    return true;
+  }
+  const active = activeWaitsOfMatter(stored);
+  const found = active.find(([key]) => key === (w.waitId ?? "default"))?.[1];
+  return found === undefined
+    ? w.why === "watch" && active.length === 0 && isDirect(stored.id)
+    : w.why !== "until" || found.until === w.until;
+};
+
 export function routeMatterWakes(
   agentService: AgentService,
   wakes: readonly MatterWake[],
@@ -214,6 +221,7 @@ export function routeMatterWakes(
   } = {}
 ) {
   const isOwnerHolding = opts.isOwnerHolding ?? readIsOwnerHolding();
+  const isDirect = readIsDirect();
   const matterNow = opts.matterNow ?? readMergedInto();
   const queued: MatterWake[] = [];
   const unleased: MatterWake[] = [];
@@ -224,10 +232,14 @@ export function routeMatterWakes(
       payload: Omit<MatterWake, "eventId">;
     }[] = [];
     for (const w of wakes) {
-      if (isOwnerHolding(w.matter)) {
+      const canonical = matterNow(w.matter);
+      if (
+        isOwnerHolding(w.matter) ||
+        !isWakeStillActive(w, canonical, opts.matterFile, isDirect)
+      ) {
         continue;
       }
-      let s = leasedAssignmentOf(agentService.db, w.matter, matterNow);
+      let s = activeAssignmentOfMatter(agentService.db, w.matter, matterNow);
       let isFreshlyClaimed = false;
       if (!s) {
         s = claimUnassignedMatter(agentService, w, {
@@ -290,7 +302,18 @@ function answersOf(facts: ArrivalFacts[], sources?: Descriptor[]) {
   return out;
 }
 
-/** Loads open matters with unoffered observer news (`shouldInterrupt`), separating those under his `out` mode (`isOutOf`). */
+const isFreshObserverNews = (m: GateMatter): boolean => {
+  if (!isOpenMatter(m) || m.control === "owner") {
+    return false;
+  }
+  const holds = deliveredHoldsOf(m, m.delivered);
+  if (holds.deferredAt !== undefined || holds.snoozedUntil !== undefined) {
+    return false;
+  }
+  return holds.shown === undefined || hasChangedSinceShown(m);
+};
+
+/** Loads open matters with fresh observer news (independent of phone-interruption presentation gates), separating those under his `out` mode (`isOutOf`). */
 function loadArrivalNews(
   o: {
     matterFile?: string;
@@ -310,11 +333,9 @@ function loadArrivalNews(
   ];
   const unitList = o.units ?? readUnitDays([...new Set(days)]);
   const file = o.matterFile ?? MATTER_LOG;
-  const { minInterruptImpact } = readPreferences();
-  const overrides = matterOverridesNow(now);
   const offerable = (
     o.storedMatters ?? readGateMatters(deletionsNow(), refOf, file)
-  ).filter((m) => shouldInterrupt(m, now, minInterruptImpact, overrides));
+  ).filter(isFreshObserverNews);
   const isOut = isOutOf(
     instructionsNow(now),
     new Map(offerable.map((m) => [m.id, m]))
@@ -343,59 +364,47 @@ function loadArrivalNews(
   return { items, out };
 }
 
-/** Splits unqueued observer news into leased `matter.woke` wakes and matters to mark offered. */
+/** Builds facts-only `matter.woke` news wakes for eligible fresh observer news without dropping quiet work or assuming an owner reply settles every question. */
 function classifyArrivalNews(
-  agentService: AgentService,
   fresh: readonly { facts: ArrivalFacts; matter: MatterNow }[],
   wrote: Pick<SourceEvent, "at" | "fromMe" | "id">[][],
   opts: {
     isOwnerHolding: (id: string | null | undefined) => boolean;
-    matterNow: (id: string) => string;
     now: Date;
   }
 ) {
-  const toMarkOffered: MatterNow[] = [];
   const newsWakes: MatterWake[] = [];
   const { ownPromiseWaitHours } = readPreferences();
 
   for (const [i, { facts: f, matter: m }] of fresh.entries()) {
     const events = wrote[i] ?? [];
-    if (hasAnsweredOf(events, f)) {
-      toMarkOffered.push(m);
-      continue;
-    }
     if (
       isOwnPromiseWaitingOf(events, f, opts.now, ownPromiseWaitHours) ||
       opts.isOwnerHolding(m.id)
     ) {
       continue;
     }
-    toMarkOffered.push(m);
-    if (leasedAssignmentOf(agentService.db, m.id, opts.matterNow)) {
-      newsWakes.push({
+    newsWakes.push({
+      at: f.at,
+      eventId: `${m.id}:news:${f.id}`,
+      matter: m.id,
+      source: {
         at: f.at,
-        eventId: `${m.id}:news:${f.id}`,
-        matter: m.id,
-        source: {
-          at: f.at,
-          channel: f.source,
-          sourceRef: sourceRefOf(f.source, f.id),
-        },
-        why: "news",
-      });
-    }
+        channel: f.source,
+        sourceRef: sourceRefOf(f.source, f.id),
+      },
+      why: "news",
+    });
   }
-  return { newsWakes, toMarkOffered };
+  return newsWakes;
 }
 
 /**
  * The agent service's single wake poll (`matter.woke`):
- * 1. Routes watch wakes (`watch` matches and `until` expiries from `host/matters/matter-waits.ts`) to each matter's leased
- *    worker (`matter_work`).
- * 2. Routes observer-attached news to leased workers as facts-only `matter.woke` (`why: "news"`), respecting
- *    `control === "owner"`, `out` mode, chat replies, and his `ownPromiseWaitHours`.
- * Unleased matters are never auto-assigned to an agent: the matter is marked offered and stays eligible for
- * `assignNextMatters` (`MAX_CONCURRENT_AUTOMATIC_ASSIGNMENTS`).
+ * 1. Routes watch wakes (`watch` matches and `until` expiries from `host/matters/matter-waits.ts`) by durable Matter
+ *    subject (reusing an active execution or claiming an eligible standing worker under `SECURITY.md` trust checks).
+ * 2. Routes fresh observer-attached news through the same trust-checked claim path, independent of presentation gates
+ *    (`shouldInterrupt`) and blanket `hasAnsweredOf` drops, retaining undelivered evidence when no worker is available.
  */
 export async function pollMatterWakes(
   agentService: AgentService,
@@ -439,14 +448,16 @@ export async function pollMatterWakes(
     shown.push(
       ...routeArrivalNews(agentService, items, o.sources, now, {
         isOwnerHolding,
+        matterFile: o.matterFile,
         matterNow,
+        people,
       })
     );
   }
   recordMatterDelivered(shown, now.toISOString(), o.matterFile ?? MATTER_LOG);
 }
 
-/** Routes fresh arrival news to leased workers; the matters it showed him, to mark delivered. */
+/** Routes fresh arrival news through `routeMatterWakes`; marks only already-seen or actually-queued matters delivered so unclaimed evidence is retained. */
 function routeArrivalNews(
   agentService: AgentService,
   items: readonly { facts: ArrivalFacts; matter: MatterNow }[],
@@ -454,7 +465,9 @@ function routeArrivalNews(
   now: Date,
   route: {
     isOwnerHolding: (id: string | null | undefined) => boolean;
+    matterFile?: string;
     matterNow: (id: string) => string;
+    people?: Pick<People, "isKnownToHim">;
   }
 ) {
   const alreadySeen = seenEventIdsOf(
@@ -470,17 +483,19 @@ function routeArrivalNews(
     fresh.map((x) => x.facts),
     sources
   );
-  const { newsWakes, toMarkOffered } = classifyArrivalNews(
-    agentService,
-    fresh,
-    wrote,
-    {
-      ...route,
-      now,
-    }
-  );
-  if (newsWakes.length > 0) {
-    routeMatterWakes(agentService, newsWakes, route);
-  }
-  return [...seen.map((item) => item.matter), ...toMarkOffered];
+  const newsWakes = classifyArrivalNews(fresh, wrote, {
+    isOwnerHolding: route.isOwnerHolding,
+    now,
+  });
+  const routed =
+    newsWakes.length > 0
+      ? routeMatterWakes(agentService, newsWakes, route)
+      : { queued: [], unleased: [] };
+  const queuedMatters = new Set(routed.queued.map((w) => w.matter));
+  return [
+    ...seen.map((item) => item.matter),
+    ...fresh
+      .filter((item) => queuedMatters.has(item.matter.id))
+      .map((item) => item.matter),
+  ];
 }

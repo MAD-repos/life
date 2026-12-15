@@ -7,7 +7,6 @@ import {
   assignmentOf,
   openAssignmentOfMatter,
   queuedEvents,
-  resolveNotesPath,
 } from "../agent-service-reads/agent-service-read";
 import { clock, HOUR, iso, MIN } from "../core/clock";
 import { writeJson } from "../core/files";
@@ -303,7 +302,6 @@ const setupResumedMatterDoc = async (
   s: ReturnType<typeof setup>,
   matterId: string
 ): Promise<{
-  notesPath: string;
   resumed: string;
 }> => {
   seedMatterWithBodyAndNote(MATTER_LOG, matterId);
@@ -328,13 +326,15 @@ const setupResumedMatterDoc = async (
     CORRECTIONS,
     `${JSON.stringify({ at: LATER, kind: "deleted", refs: ["msg:whatsapp|deleted-fact"], said: "Forget that message", schemaVersion: 1, withSources: true })}\n`
   );
-  const resumed = await resumedRecordOf(s.agentService, agt, row, TURN_ONE, {
+  const resumed = await resumedRecordOf(s.agentService, {
+    a: agt,
     isOwn: false,
     move: undefined,
+    s: row,
     session: agt.session ?? "sess_1",
+    turn: TURN_ONE,
   });
   return {
-    notesPath: resolveNotesPath(row.notes_path),
     resumed: resumed ?? "",
   };
 };
@@ -673,13 +673,9 @@ describe("matter and agent replacement acceptance", () => {
     ).toContain("requestForOwner.answered");
   });
 
-  it("resumed Matter turns read deletion-safe working Markdown without writing or reading legacy NOTES.md", async () => {
+  it("resumed Matter turns read deletion-safe working Markdown without legacy NOTES.md", async () => {
     const s = setup();
-    const { notesPath, resumed } = await setupResumedMatterDoc(
-      s,
-      "matter_00000000ac21"
-    );
-    expect(await Bun.file(notesPath).exists()).toBe(false);
+    const { resumed } = await setupResumedMatterDoc(s, "matter_00000000ac21");
     expect(resumed).not.toContain("deleted-source fact");
     expect(resumed).toContain("Owner prefers Friday morning slot.");
   });

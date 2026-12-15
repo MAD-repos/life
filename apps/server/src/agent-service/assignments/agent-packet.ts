@@ -8,7 +8,6 @@ import {
   agentWaitOf,
   intentionOf,
   queuedEvents,
-  readNotes,
 } from "../../agent-service-reads/agent-service-read";
 import { apifyToken } from "../../apify/backend";
 import { asDataOf } from "../../core/data-tag";
@@ -64,7 +63,7 @@ function contractOf(id: string, isOwn: boolean) {
     isOwn ? "ownLife" : "otherLife",
     ...(isOwn && repos.length > 0 ? ["agentPostRepos"] : []),
     ...(!isOwn && isSecondLifeReading() ? ["secondLifeReading"] : []),
-    ...(apifyToken() ? ["apify"] : []),
+    ...(apifyToken() === undefined ? [] : ["apify"]),
   ];
   return briefText("agent-service-brief.v3", on, {
     id,
@@ -122,8 +121,9 @@ function projectContextOf(
   situation: string
 ) {
   const p = projects.find((x) => x.id === id);
-  return p
-    ? [
+  return p === undefined
+    ? []
+    : [
         [
           asDataOf(
             "project",
@@ -137,14 +137,13 @@ function projectContextOf(
           ),
           `Its running matters: \`read_matters\` with \`project: "${id}"\`.`,
         ].join("\n"),
-      ]
-    : [];
+      ];
 }
 
 /** An assignment's subject as its packet opens: a standing role's (the caretaker's: Life's data, never a matter), else its intention, else its matter as read now. */
 function subjectLineOf(
   a: Pick<AgentRow, "role">,
-  matter: { id: string } | undefined,
+  matter: { document?: unknown; id: string; situation?: unknown } | undefined,
   steps: readonly string[],
   intention: string | undefined
 ) {
@@ -152,10 +151,22 @@ function subjectLineOf(
     return "Your subject: Life's data. Your work is his complaints, each a `complaint.received` event naming one (`read_complaint`); you hold no matter.";
   }
   const intentionLine = intentionLineOf(intention);
-  if (intentionLine) {
+  if (intentionLine !== undefined) {
     return intentionLine;
   }
-  return `Your subject, the matter as read now (\`read_matter\` with ${matter?.id ?? steps[0] ?? "its step"} reads it again):\n${matter ? asDataOf("matter", JSON.stringify(matter)) : JSON.stringify(`No matter holds ${steps.join(", ")} now.`)}`;
+  const summary =
+    matter === undefined
+      ? undefined
+      : Object.fromEntries(
+          Object.entries(matter).filter(
+            ([k]) => k !== "document" && k !== "situation"
+          )
+        );
+  const body =
+    summary === undefined
+      ? JSON.stringify(`No matter holds ${steps.join(", ")} now.`)
+      : asDataOf("matter", JSON.stringify(summary));
+  return `Your subject, the matter as read now (\`read_matter\` with ${matter?.id ?? steps[0] ?? "its step"} reads it again):\n${body}`;
 }
 
 /** His starting words on a matter assignment when they differ from the matter's own goal. */
@@ -163,7 +174,7 @@ const saidLineOf = (
   s: Pick<AssignmentRow, "matter_id" | "said">,
   goalText?: string
 ) =>
-  s.said && s.matter_id && s.said !== goalText
+  s.said !== null && s.matter_id !== null && s.said !== goalText
     ? [`His words starting this work: ${JSON.stringify(s.said)}`]
     : [];
 
@@ -182,17 +193,16 @@ export async function readAgentTurnContext(
 ) {
   const { db } = agentService;
   const a = agentOf(db, s.agent_id);
-  if (!a) {
+  if (a === null) {
     return "";
   }
   const held = agentWaitOf(a, s);
   const queued = selectedEvents ?? queuedEvents(db, s.id);
-  const notes = readNotes(s);
-  const intention = s.matter_id ? undefined : intentionOf(db, s.id);
+  const intention = s.matter_id === null ? intentionOf(db, s.id) : undefined;
   const subject = s.matter_id ?? intention;
-  const steps = subject ? [subject] : [];
+  const steps = subject === undefined ? [] : [subject];
   const truth = await loadTruth();
-  const { book, ids, matter, situations } = await readPacketMatter(
+  const { ids, matter, situations } = await readPacketMatter(
     steps,
     truth,
     s.matter_id ?? undefined
@@ -207,17 +217,14 @@ export async function readAgentTurnContext(
   const projects = ids.map((p, i) =>
     projectContextOf(truth, p, situations[i] ?? "")
   );
-  const storedMatter = s.matter_id
-    ? readMatterById(readMergedInto()(s.matter_id))
-    : undefined;
+  const storedMatter =
+    s.matter_id === null
+      ? undefined
+      : readMatterById(readMergedInto()(s.matter_id));
   const workingDocument = storedMatter
     ? renderMatterDocument(storedMatter)
-    : notes;
-  const { pending, marks } = readPacketRecords(db, s, {
-    book,
-    ids,
-    turn,
-  });
+    : "";
+  const { pending, marks } = readPacketRecords(db, s, { turn });
   return [
     subjectLineOf(a, matter, steps, intention),
     ...saidLineOf(s, matter?.goal?.text),

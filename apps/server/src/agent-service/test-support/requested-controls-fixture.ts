@@ -1,6 +1,7 @@
 import "../../test-data/only-in-tests";
 import { onTestFinished } from "bun:test";
-import { HOUR, MIN } from "../../core/clock";
+import { join } from "node:path";
+import { clock, HOUR, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import {
   readSettings,
@@ -9,6 +10,7 @@ import {
   writeSettings,
 } from "../../core/settings";
 import { requested } from "../../host/acts/change-todo-item";
+import { lookForMatterWaits } from "../../host/matters/matter-waits";
 import { ask, asksFor } from "../../host/owner-requests/asks";
 import { LEDGER } from "../../memory/store/memory-paths";
 import type { AgentChange } from "../../records/registered-agent";
@@ -20,6 +22,7 @@ import {
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
 import { stopAgent } from "../store/agent-session-writes";
+import { routeMatterWakes } from "../wakes/arrival-route";
 import { wakeDue } from "../wakes/wake-due";
 import { MATTER, STEP } from "./held-matter";
 import { advance, ahead, flush, on, setup } from "./test-agent-service";
@@ -46,6 +49,14 @@ export const restart = async (t: Fixture): Promise<void> => {
   service.db.close();
   service.db = openAgentServiceStore(t.path);
   await applyAgentChanges(service);
+  const { wakes } = await lookForMatterWaits(clock(), {
+    channels: [],
+    cursorFile: join(t.dir, "matter-waits.json"),
+    sources: [],
+  });
+  if (wakes.length > 0) {
+    routeMatterWakes(service, wakes);
+  }
   await wakeDue(service);
   await flush();
 };

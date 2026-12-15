@@ -44,12 +44,17 @@ function schemaColumnsNow() {
   return schemaColumns;
 }
 
+const RETIRED_TABLES = ["matter_work", "request_owner"] as const;
+
 /**
  * Whether the store at `db` is of an old shape: a table of `SCHEMA` it has with other columns, or, for `openAgentServiceStore`
- * (`isMissingOld`), lacks; the readers guard a missing table themselves (`hasTable`).
+ * (`isMissingOld`), lacks a required table or still holds a retired v7 table; the readers guard a missing table themselves (`hasTable`).
  */
 export const isOldShape = (db: Database, isMissingOld = false) => {
   const columns = columnsOf(db);
+  if (isMissingOld && RETIRED_TABLES.some((t) => columns.has(t))) {
+    return true;
+  }
   return [...schemaColumnsNow()].some(([table, c]) =>
     columns.has(table) ? columns.get(table) !== c : isMissingOld
   );

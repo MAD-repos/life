@@ -2,9 +2,9 @@ import {
   afterAll,
   beforeAll,
   expect,
+  test as it,
   setSystemTime,
   spyOn,
-  test,
 } from "bun:test";
 import { appendFileSync, readFileSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
@@ -117,7 +117,7 @@ afterAll(() => {
   setSettings({ agentService: null });
 });
 
-test("a complaint reaches the caretaker once its ask, its row and its receipt are written; its key's repeat is the first; a new key is a second complaint on the same assignment", async () => {
+it("a complaint reaches the caretaker once its ask, its row and its receipt are written; its key's repeat is the first; a new key is a second complaint on the same assignment", async () => {
   const first = await tell("key-1");
   expect(first).toEqual({
     ask: expect.stringMatching(ENTRY_ID),
@@ -186,7 +186,7 @@ test("a complaint reaches the caretaker once its ask, its row and its receipt ar
   ]);
 });
 
-test("a stopped caretaker leaves a complaint unreceived, his words kept; it is received once it resumes; one a caretaker received is never received again after it finished, and a new complaint starts a new caretaker", async () => {
+it("a stopped caretaker leaves a complaint unreceived, his words kept; it is received once it resumes; one a caretaker received is never received again after it finished, and a new complaint starts a new caretaker", async () => {
   const caretaker = agentInRole(agentService.db, "caretaker")?.id ?? "";
   seeding(agentService.db).run(
     "update agent set status = 'stopped' where id = ?",
@@ -249,7 +249,7 @@ test("a stopped caretaker leaves a complaint unreceived, his words kept; it is r
   );
   // A newer card of another open assignment never shows.
   seeding(agentService.db).run(
-    "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, wait_until) select 'asg_other', agent_id, opened_at, opened_by, notes_path, wait_until from assignment where id = ?",
+    "insert into assignment (id, agent_id, opened_at, opened_by, wait_until) select 'asg_other', agent_id, opened_at, opened_by, wait_until from assignment where id = ?",
     [nextAsg]
   );
   const other = {
@@ -291,7 +291,7 @@ const agentToolCallOf =
     };
   };
 
-test("the caretaker reads a complaint through its agent tool server only on the assignment that received it, and waits with no plan card first", async () => {
+it("the caretaker reads a complaint through its agent tool server only on the assignment that received it, and waits with no plan card first", async () => {
   const id = agentInRole(agentService.db, "caretaker")?.id ?? "";
   const [, , , fourth] = received();
   const turn = seeding(agentService.db).run(
@@ -388,7 +388,7 @@ test("the caretaker reads a complaint through its agent tool server only on the 
   ).not.toContain("forward_owner_ask_to_agent");
 });
 
-test("only the main session handles code fixes, and only his own Life skips the feedback draft", async () => {
+it("only the main session handles code fixes, and only his own Life skips the feedback draft", async () => {
   const caretaker = agentInRole(agentService.db, "caretaker");
   const was = settings().agentService;
   const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
@@ -410,7 +410,7 @@ test("only the main session handles code fixes, and only his own Life skips the 
   }
 });
 
-test("a caretaker that finishes while a complaint it never handed waits gives it back: received again for a caretaker that reads it, its receipt never stranded on a closed assignment", async () => {
+it("a caretaker that finishes while a complaint it never handed waits gives it back: received again for a caretaker that reads it, its receipt never stranded on a closed assignment", async () => {
   // Its turn had every complaint so far: handed.
   markAllHanded(agentService);
   const b = await tell("key-5");
@@ -453,7 +453,7 @@ const askedOnly = (key: string) =>
     "test"
   );
 
-test("a crash after the ask, before its row and receipt: the agent service's next tick writes both, with no second ask", async () => {
+it("a crash after the ask, before its row and receipt: the agent service's next tick writes both, with no second ask", async () => {
   const asked = askedOnly("key-crash");
   expect(readFileSync(COMPLAINTS, "utf8")).not.toContain(asked.id);
   await receiveComplaints(agentService);
@@ -461,10 +461,9 @@ test("a crash after the ask, before its row and receipt: the agent service's nex
   expect(complaintReceiptOf(agentService.db, asked.id)).toBeTruthy();
 });
 
-test("the caretaker's notes stay out of its row; its packet names Life's data and no plan", async () => {
+it("the caretaker's notes stay out of its row; its packet names Life's data and no plan", async () => {
   const id = agentInRole(agentService.db, "caretaker")?.id ?? "";
   const s = currentAssignmentOf(agentService.db, id);
-  await Bun.write(s?.notes_path ?? "", "Mina is his cousin\n");
   expect(
     agentsNow(agentService.db, clock().getTime()).find((a) => a.id === id)
       ?.notes
@@ -475,7 +474,7 @@ test("the caretaker's notes stay out of its row; its packet names Life's data an
   expect(packet).not.toContain("asks your plan");
 });
 
-test("a caretaker whose first launch fails is not registered again for the same complaint: it waits, unreceived, for his next complaint", async () => {
+it("a caretaker whose first launch fails is not registered again for the same complaint: it waits, unreceived, for his next complaint", async () => {
   // The caretaker so far handled everything and finished.
   markAllHanded(agentService);
   const done = agentInRole(agentService.db, "caretaker");
@@ -546,7 +545,7 @@ test("a caretaker whose first launch fails is not registered again for the same 
   }
 });
 
-test("complaint-pending-receipt: his complaint is answered at once, before the agent service receives it: never a wait on the caretaker's receipt (6 Dec 2026: 20 s an ask)", async () => {
+it("complaint-pending-receipt: his complaint is answered at once, before the agent service receives it: never a wait on the caretaker's receipt (6 Dec 2026: 20 s an ask)", async () => {
   const answering = complainThroughAskLife(WORDS, "name:dre", false, "key-now");
   expect(await isSettledAtOnce(answering)).toBe(true);
   const told = await answering;

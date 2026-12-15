@@ -43,7 +43,6 @@ const TABLES = [
   "turn_input",
   "thread_entry",
   "assignment",
-  "request_owner",
   "main_question",
   "life_work_handoff",
   "life_work_follow",
@@ -274,7 +273,7 @@ const seedAssignments = (
 ): void => {
   for (const [i, id] of assignments.entries()) {
     db.run(
-      "insert into assignment (id, agent_id, opened_at, opened_by, wait_until, notes_path, closed_at, matter_id) values (?, ?, ?, ?, ?, '/n', nullif(?, ''), nullif(?, ''))",
+      "insert into assignment (id, agent_id, opened_at, opened_by, wait_until, closed_at, matter_id) values (?, ?, ?, ?, ?, nullif(?, ''), nullif(?, ''))",
       [
         id,
         r.pick(agents),

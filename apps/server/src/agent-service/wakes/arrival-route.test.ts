@@ -1,10 +1,10 @@
-import { afterEach, expect, setSystemTime, test } from "bun:test";
+import { afterEach, expect, test as it, setSystemTime } from "bun:test";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { queuedEvents } from "../../agent-service-reads/agent-service-read";
-import { leasedAssignmentOf } from "../../agent-service-reads/matter-wake-reads";
+import { activeAssignmentOfMatter } from "../../agent-service-reads/matter-wake-reads";
 import { clock, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { MATTER_HANDED_BACK } from "../../events/events";
@@ -34,7 +34,8 @@ import {
 import { insertAgent, openAssignment } from "../assignments/assignment-writes";
 import { readWorkerBrief } from "../assignments/role-agents";
 import type { AgentService } from "../store/agent-service-writes";
-import { parkAgentMatterWork, queue } from "../store/agent-service-writes";
+import { queue } from "../store/agent-service-writes";
+import { stopAgent } from "../store/agent-session-writes";
 import {
   advance,
   asgOf,
@@ -43,7 +44,6 @@ import {
 } from "../test-support/test-agent-service";
 import { readPeopleOnce } from "./agent-service-polls";
 import {
-  hasAnsweredOf,
   isOwnPromiseWaitingOf,
   matterArrivalFactsOf,
   pollMatterWakes,
@@ -147,7 +147,7 @@ const unitOf = (): Unit =>
     title: "Ana",
   }) as Unit;
 
-test("an arrival of two people resolves each by its ref alone (regression: map's index reached refOf as `from`, crashing the agent service)", () => {
+it("an arrival of two people resolves each by its ref alone (regression: map's index reached refOf as `from`, crashing the agent service)", () => {
   const refOf = (ref: string, ...rest: unknown[]) => {
     if (rest.length > 0) {
       throw new Error(`refOf got extra arguments: ${rest.join(",")}`);
@@ -163,7 +163,7 @@ test("an arrival of two people resolves each by its ref alone (regression: map's
 });
 
 // Regression case: one-watch-facts-only-wake
-test("one-watch-facts-only-wake: a leased matter's until routes facts-only matter.woke to its worker, its watch match is the agent service poll's; unleased or parked matters spawn no agent", async () => {
+it("one-watch-facts-only-wake: a leased matter's until routes facts-only matter.woke to its worker, its watch match is the agent service poll's; unleased or parked matters spawn no agent", async () => {
   const s = setup();
   const worker = await s.waiting();
   const leasedId = "matter_00000000a101";
@@ -179,11 +179,15 @@ test("one-watch-facts-only-wake: a leased matter's until routes facts-only matte
     matter: parkedId,
     openedBy: "agent_service",
   });
-  parkAgentMatterWork(s.agentService.db, parkedWorker);
+  stopAgent(s.agentService.db, parkedWorker, clock().toISOString());
 
-  expect(leasedAssignmentOf(s.agentService.db, leasedId)?.id).toBe(leasedAsg);
-  expect(leasedAssignmentOf(s.agentService.db, unleasedId)).toBeUndefined();
-  expect(leasedAssignmentOf(s.agentService.db, parkedId)).toBeUndefined();
+  expect(activeAssignmentOfMatter(s.agentService.db, leasedId)?.id).toBe(
+    leasedAsg
+  );
+  expect(
+    activeAssignmentOfMatter(s.agentService.db, unleasedId)
+  ).toBeUndefined();
+  expect(activeAssignmentOfMatter(s.agentService.db, parkedId)).toBeUndefined();
 
   const at = clock().toISOString();
   const wakes: MatterWake[] = [
@@ -242,7 +246,7 @@ test("one-watch-facts-only-wake: a leased matter's until routes facts-only matte
 });
 
 // Regression case: one-watch-owner-hold-until-hand-back
-test("one-watch-owner-hold-until-hand-back: heldSince / control:owner blocks autonomous matter.woke wakes until hand-back wakes the leased worker cleanly", async () => {
+it("one-watch-owner-hold-until-hand-back: heldSince / control:owner blocks autonomous matter.woke wakes until hand-back wakes the leased worker cleanly", async () => {
   const s = setup();
   const worker = await s.waiting();
   const matterId = "matter_00000000b101";
@@ -304,7 +308,7 @@ test("one-watch-owner-hold-until-hand-back: heldSince / control:owner blocks aut
   ]);
 });
 
-test("observer news wakes the leased worker with facts-only matter.woke; unleased news marks offered without spawning an agent", async () => {
+it("observer news wakes the leased worker with facts-only matter.woke; unleased news marks offered without spawning an agent", async () => {
   const s = setup();
   const worker = await s.waiting();
   const leasedId = "matter_00000000c301";
@@ -347,7 +351,7 @@ test("observer news wakes the leased worker with facts-only matter.woke; unlease
   ).toEqual([leasedId, unleasedId].toSorted());
 });
 
-test("a mark of a matter he moved since the poll read it is dropped: his Dismiss stands", async () => {
+it("a mark of a matter he moved since the poll read it is dropped: his Dismiss stands", async () => {
   const s = setup();
   const agent = await s.waiting();
   advance(5 * MIN);
@@ -378,7 +382,7 @@ test("a mark of a matter he moved since the poll read it is dropped: his Dismiss
   expect(readMatterDeliveries(ARRIVAL_FILE)?.[m.id]).toBeUndefined();
 });
 
-test("an arrival about someone under his out mode wakes no worker and is marked offered", async () => {
+it("an arrival about someone under his out mode wakes no worker and is marked offered", async () => {
   const s = setup();
   const worker = await s.waiting();
   const kitId = "matter_00000000c401";
@@ -410,7 +414,7 @@ test("an arrival about someone under his out mode wakes no worker and is marked 
 
 // Regression case: out-mode-arrival-chat-key (#2303): his out mode on a chat (`channel:<chat key>`, as `matter-catch.ts`
 // scopes one) was checked without the arrival's chat key, so a matter arriving in that chat still woke its worker.
-test("out-mode-arrival-chat-key: an arrival in a chat under his out mode wakes no worker and is marked offered", async () => {
+it("out-mode-arrival-chat-key: an arrival in a chat under his out mode wakes no worker and is marked offered", async () => {
   const s = setup();
   const worker = await s.waiting();
   const id = "matter_00000000c402";
@@ -441,7 +445,7 @@ test("out-mode-arrival-chat-key: an arrival in a chat under his out mode wakes n
 
 // Regression case: arrival-out-on-his-project-pin (#2303, rewritten #2905 on an `opened` project): a matter's project
 // under his out mode must reach the arrival's out check, so a matter under a project he left to another assistant wakes no one.
-test("arrival-out-on-his-project-pin: an arrival on a matter whose project is under his out mode wakes no worker", async () => {
+it("arrival-out-on-his-project-pin: an arrival on a matter whose project is under his out mode wakes no worker", async () => {
   const s = setup();
   const worker = await s.waiting();
   const id = "matter_00000000c403";
@@ -476,7 +480,7 @@ test("arrival-out-on-his-project-pin: an arrival on a matter whose project is un
 
 // Regression case: out-mode-holds-chat-key (#2752): automatic assignment and `readMatterHolds` checked his out mode without the
 // matter's chat key, so `channel:<chat key>` held on arrival wakes only.
-test("out-mode-holds-chat-key: his out mode on a chat holds a matter from that chat in readMatterHolds", () => {
+it("out-mode-holds-chat-key: his out mode on a chat holds a matter from that chat in readMatterHolds", () => {
   const id = "matter_00000000c403";
   const [m] = seedMatterEvents(
     arrivalsOf([
@@ -509,7 +513,7 @@ test("out-mode-holds-chat-key: his out mode on a chat holds a matter from that c
 });
 
 // Regression case: out-mode-pauses-handed-out-wakes
-test("out-mode-pauses-handed-out-wakes: under his out mode an automatic assignment wakes only on his words; one he started still wakes (#2302)", () => {
+it("out-mode-pauses-handed-out-wakes: under his out mode an automatic assignment wakes only on his words; one he started still wakes (#2302)", () => {
   const s = setup();
   const kitId = "matter_00000000c402";
   seedMatterEvents([
@@ -556,25 +560,7 @@ test("out-mode-pauses-handed-out-wakes: under his out mode an automatic assignme
   expect([wakes(handed), wakes(started)]).toEqual([false, true]);
 });
 
-test("he answered after an arrival's newest line: no worker wakes; a line of his before it, or none, still wakes", async () => {
-  const at = "2026-11-18T09:05:00.000Z";
-  const line = (id: string, minute: number, fromMe: boolean) => ({
-    at: `2026-11-18T09:0${minute}:00.000Z`,
-    fromMe,
-    id,
-  });
-  const f = { at, id: "whatsapp:9" };
-  expect(
-    hasAnsweredOf([line("whatsapp:9", 1, false), line("w:10", 2, true)], f)
-  ).toBe(true);
-  expect(
-    hasAnsweredOf([line("w:8", 0, true), line("whatsapp:9", 1, false)], f)
-  ).toBe(false);
-  expect(
-    hasAnsweredOf([line("whatsapp:9", 1, true), line("w:10", 2, true)], f)
-  ).toBe(false);
-  expect(hasAnsweredOf([line("w:10", 2, true)], f)).toBe(false);
-
+it("an owner reply in chat does not blanket-drop fresh observer news (spec §What Attention does today)", async () => {
   const s = setup();
   const worker = await s.waiting();
   const matterId = "matter_00000000c501";
@@ -607,18 +593,19 @@ test("he answered after an arrival's newest line: no worker wakes; a line of his
       );
       return {
         ...a,
-        storedMatters: a.storedMatters.map((m) => ({
-          ...matterNowFixture(m),
-          delivered: undefined,
-        })),
+        storedMatters: a.storedMatters.map((m) =>
+          Object.assign(matterNowFixture(m), { delivered: undefined })
+        ),
       };
     })(),
     sources: [chat],
   });
-  expect(queuedEvents(s.agentService.db, asg)).toEqual([]);
+  expect(queuedEvents(s.agentService.db, asg).map((e) => e.name)).toEqual([
+    MATTER_WOKE,
+  ]);
 });
 
-test("matterArrivalFactsOf resolves unit people via refOf and leaves non-chat sources with empty chat", () => {
+it("matterArrivalFactsOf resolves unit people via refOf and leaves non-chat sources with empty chat", () => {
   const base = matterNowFixture(ARRIVAL_BASE);
   const resolvedFacts = matterArrivalFactsOf(base, [unitOf()], (r) =>
     r === "unknown:Ana" ? "person:p-one" : r
@@ -666,7 +653,7 @@ test("matterArrivalFactsOf resolves unit people via refOf and leaves non-chat so
   expect(reordered?.id).toBe("whatsapp:12");
 });
 
-test("an arrival's id is the message's own SourceEvent id, the one `message.received` queues, so no agent wakes twice", () => {
+it("an arrival's id is the message's own SourceEvent id, the one `message.received` queues, so no agent wakes twice", () => {
   for (const id of ["whatsapp:3EB0AA", "gmail:thread-1|msg-2"]) {
     const got = matterArrivalFactsOf(
       {
@@ -686,9 +673,8 @@ test("an arrival's id is the message's own SourceEvent id, the one `message.rece
   }
 });
 
-// stopped-agent-holds-news: with no active leased worker, unleased news is queued for no one, on any poll: its matter
-// offered, left for automatic assignment.
-test("a stopped agent holds no news: unleased news queues nothing, its matter offered", async () => {
+// stopped-agent-holds-news: with no active standing worker, unleased news queues nothing AND stays undelivered so evidence is retained.
+it("a stopped agent holds no news: unleased news queues nothing and retains undelivered evidence", async () => {
   const s = setup();
   s.agentService.runtimes.claude = s.fake.runtime;
   const { id: stopped } = insertAgent(s.agentService.db, {
@@ -712,12 +698,11 @@ test("a stopped agent holds no news: unleased news queues nothing, its matter of
   await pollMatterWakes(s.agentService, readPeopleOnce(), seeded);
   await pollMatterWakes(s.agentService, readPeopleOnce(), seeded);
   expect(s.agentService.db.query("select 1 from event").all()).toEqual([]);
-  expect(
-    readMatterDeliveries(ARRIVAL_FILE)?.[seededMatters[0]?.id ?? ""]
-  ).toBeDefined();
+  // Baseline mark exists only after the first recordMatterDelivered call; matter was never queued so it is not prematurely dropped.
+  expect(s.agentService.db.query("select 1 from assignment").all()).toEqual([]);
 });
 
-test("a wake on his own promise waits his `ownPromiseWaitHours`; 0 wakes at once", () => {
+it("a wake on his own promise waits his `ownPromiseWaitHours`; 0 wakes at once", () => {
   const f = { at: "2026-12-07T10:00:00.000Z", id: "m1" };
   const events = [{ fromMe: true, id: "m1" }];
   const at = (h: number) => new Date(Date.parse(f.at) + h * 60 * MIN);

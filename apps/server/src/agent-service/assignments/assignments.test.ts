@@ -1,5 +1,5 @@
-import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { afterEach, expect, test as it, setSystemTime, spyOn } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -16,6 +16,7 @@ import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { gitOut } from "../../core/git";
 import { setSettings, settings } from "../../core/settings";
 import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submitted-request";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import type { EventFilter } from "../../records/registered-agent";
 import { closeAssignment } from "../agent-turns/recover-agent-turns";
@@ -62,9 +63,10 @@ import {
 
 afterEach(() => {
   setSystemTime();
+  rmSync(OWNER_REQUESTS, { force: true });
 });
 
-test("a turn on one assignment never consumes another's events", async () => {
+it("a turn on one assignment never consumes another's events", async () => {
   const { agentService, end, waiting } = setup();
   const id = await waiting();
   const first = asgOf(agentService, id);
@@ -106,7 +108,7 @@ test("a turn on one assignment never consumes another's events", async () => {
   expect(row(other)).toEqual({ consumed_at: null, handed: 0 });
 });
 
-test("an event from before an assignment was opened never wakes it", async () => {
+it("an event from before an assignment was opened never wakes it", async () => {
   const { agentService, waiting } = setup();
   const id = await waiting();
   const mine = currentAssignmentOf(agentService.db, id);
@@ -133,13 +135,15 @@ const MATTERS = [
   matterView("mat_b", ["obs_b1"]),
 ];
 
+const THREE_HOURS = 3 * HOUR;
+const ONE_SECOND = 1000;
+
 /** A second assignment of agent `id`, on matter `mat_<x>`, waiting for `events` until `until`, with its notes. */
 function onMatter(
   agentService: AgentService,
   id: string,
   x: string,
-  until: number,
-  events: EventFilter[] = []
+  opts: { events?: EventFilter[]; until: number }
 ) {
   const s = openAssignment(agentService, id, {
     matter: `mat_${x}`,
@@ -148,7 +152,7 @@ function onMatter(
   writeWait(
     agentService.db,
     s,
-    { events, reason: "r", until: ahead(until) },
+    { events: opts.events ?? [], reason: "r", until: ahead(opts.until) },
     false
   );
   const row = assignmentOf(agentService.db, s);
@@ -158,7 +162,7 @@ function onMatter(
   return s;
 }
 
-test("routeOf: one wake per event and agent; a matter's wait before the agent's own, then the first opened; another agent keeps its own", () => {
+it("routeOf: one wake per event and agent; a matter's wait before the agent's own, then the first opened; another agent keeps its own", () => {
   const holders = new Map([
     ["own", { agent: "a", isOwn: true, openedAt: "1" }],
     ["m1", { agent: "a", isOwn: false, openedAt: "2" }],
@@ -178,12 +182,15 @@ test("routeOf: one wake per event and agent; a matter's wait before the agent's 
 });
 
 // Regression: an event two waits of one agent want is one wake, for its matter; another agent listening is woken too.
-test("a message two waits of one agent match is queued once, for its matter; a second agent waiting for it is woken too", async () => {
+it("a message two waits of one agent match is queued once, for its matter; a second agent waiting for it is woken too", async () => {
   const { agentService, waiting, write } = setup();
   agentService.embedder = null;
   const id = await waiting();
   const other = await waiting();
-  const matter = onMatter(agentService, id, "a", HOUR, [ANA]);
+  const matter = onMatter(agentService, id, "a", {
+    events: [ANA],
+    until: HOUR,
+  });
   await withMatters(MATTERS, async () => {
     await pollMessages(agentService, readPeopleOnce());
     advance(MIN);
@@ -203,11 +210,11 @@ test("a message two waits of one agent match is queued once, for its matter; a s
 });
 
 // Regression: one agent's assignments wake on their own deadlines, one at a time, each wake naming its matter.
-test("an assignment whose deadline passes gets a deadline turn naming its matter, with its record and its notes only, while the agent's other assignment waits; then the other", async () => {
+it("an assignment whose deadline passes gets a deadline turn naming its matter, with its record and its notes only, while the agent's other assignment waits; then the other", async () => {
   const { agentService, end, fake, waiting } = setup();
   const id = await waiting(3 * HOUR);
-  const a = onMatter(agentService, id, "a", HOUR);
-  const b = onMatter(agentService, id, "b", HOUR + 30 * MIN);
+  const a = onMatter(agentService, id, "a", { until: HOUR });
+  const b = onMatter(agentService, id, "b", { until: HOUR + 30 * MIN });
   await withMatters(MATTERS, async () => {
     advance(2 * HOUR);
     await wakeDue(agentService);
@@ -228,9 +235,7 @@ test("an assignment whose deadline passes gets a deadline turn naming its matter
     expect(wake).toContain("Woken by the agent service: deadline.");
     expect(wake).toContain('"id":"mat_a"');
     expect(wake).toContain("Next step of mat_a");
-    expect(wake).toContain("Notes of matter a");
     expect(wake).not.toContain("mat_b");
-    expect(wake).not.toContain("Notes of matter b");
     expect(wake).not.toContain("sweep what happened");
     await setAssignmentWakeConditions(agentService, on(agentService, id), {
       events: [],
@@ -240,14 +245,14 @@ test("an assignment whose deadline passes gets a deadline turn naming its matter
     await end(id);
     await wakeDue(agentService);
     expect(turns().slice(2)).toEqual([{ assignment_id: b, cause: "deadline" }]);
-    expect(fake.said.at(-1)?.message).toContain("Notes of matter b");
+    expect(fake.said.at(-1)?.message).toContain('"id":"mat_b"');
   });
 });
 
-test("a matter's card takes its matter as subject (stored as its newest step), refuses another matter's, and his answer is queued for that assignment", async () => {
+it("a matter's card takes its matter as subject (stored as its newest step), refuses another matter's, and his answer is queued for that assignment", async () => {
   const { agentService, waiting } = setup();
   const id = await waiting();
-  const a = onMatter(agentService, id, "a", HOUR);
+  const a = onMatter(agentService, id, "a", { until: HOUR });
   const row = assignmentOf(agentService.db, a);
   if (!row) {
     throw new Error("no assignment");
@@ -284,7 +289,7 @@ test("a matter's card takes its matter as subject (stored as its newest step), r
   });
 });
 
-test("after a turn the agent service commits the agent's home and the assignment's folder in his agents repo", async () => {
+it("after a turn the agent service commits the agent's home and the assignment's folder in his agents repo", async () => {
   const repo = mkdtempSync(join(tmpdir(), "life-agents-"));
   gitOut(repo, ["init", "-q"]);
   gitOut(repo, ["config", "user.email", "test@example.test"]);
@@ -314,10 +319,7 @@ test("after a turn the agent service commits the agent's home and the assignment
     );
     expect(
       gitOut(repo, ["show", "--name-only", "--format="]).split("\n").toSorted()
-    ).toEqual([
-      `assignments/${asgOf(agentService, id)}/NOTES.md`,
-      "worker/AGENTS.md",
-    ]);
+    ).toEqual(["worker/AGENTS.md"]);
   } finally {
     setSettings({ agentService: was ?? null });
   }
@@ -342,8 +344,8 @@ const yesNo = (subject?: string) => ({
 
 async function twoAssignments() {
   const t = setup();
-  const id = await t.waiting(3 * HOUR);
-  const a = onMatter(t.agentService, id, "a", HOUR);
+  const id = await t.waiting(THREE_HOURS);
+  const a = onMatter(t.agentService, id, "a", { until: HOUR });
   const row = (s: string) => {
     const r = assignmentOf(t.agentService.db, s);
     if (!r) {
@@ -360,7 +362,7 @@ async function twoAssignments() {
 }
 
 // Regression: a turn could withdraw the card of another assignment of its agent.
-test("a turn cannot withdraw the card of its agent's other assignment", async () => {
+it("a turn cannot withdraw the card of its agent's other assignment", async () => {
   const { agentService, onA, own } = await twoAssignments();
   await withMatters(MATTERS, async () => {
     const { id: card } = await submitAgentRequest(agentService, onA(), yesNo());
@@ -374,12 +376,12 @@ test("a turn cannot withdraw the card of its agent's other assignment", async ()
 
 // Regression: a card's owner was worked out from anchors, so a step its agent's other assignment was handed later took
 // the card over: its answer and its withdrawal. The agent service now writes once which assignment asked it.
-test("a card stays its asking assignment's when its subject is later anchored on the agent's other one; his answer wakes the asker", async () => {
+it("a card stays its asking assignment's when its subject is later anchored on the agent's other one; his answer wakes the asker", async () => {
   const t = await twoAssignments();
   const { agentService, onA, planIds } = t;
   const b = assignmentOf(
     agentService.db,
-    onMatter(agentService, t.id, "b", HOUR)
+    onMatter(agentService, t.id, "b", { until: HOUR })
   );
   if (!b) {
     throw new Error("no assignment on b");
@@ -400,9 +402,9 @@ test("a card stays its asking assignment's when its subject is later anchored on
     await expect(
       submitAgentRequest(agentService, onA(), { why: "test", withdraw: card })
     ).rejects.toThrow("is not a card of this turn's assignment");
-    advance(1000);
+    advance(ONE_SECOND);
     await answerSubmittedRequest(card, ["yes"]);
-    advance(1000);
+    advance(ONE_SECOND);
     pollAnswers(agentService);
     const answered = (s: string) =>
       queuedEvents(agentService.db, s)
@@ -411,14 +413,15 @@ test("a card stays its asking assignment's when its subject is later anchored on
     expect(answered(own().id)).toEqual([`${card}.answered`]);
     expect(answered(onA().id)).toEqual([]);
     // onA asked only its plan: the card stays the asker's.
+    const saved = agentQuestionsNow().find((d) => d.id === card);
     expect(
-      assignmentOfOwnerRequest(agentService.db, { agent: t.id, id: card })
+      saved ? assignmentOfOwnerRequest(agentService.db, saved) : undefined
     ).toBe(b.id);
   });
 });
 
 // Regression: closing one assignment marked its agent's running turn on another as finished.
-test("closing one assignment during a turn on another leaves that turn and its events as they were", async () => {
+it("closing one assignment during a turn on another leaves that turn and its events as they were", async () => {
   const { agentService, end, id, onA, own } = await twoAssignments();
   advance(3 * HOUR + MIN);
   seeding(agentService.db).run("delete from turn where assignment_id = ?", [
@@ -456,7 +459,7 @@ test("closing one assignment during a turn on another leaves that turn and its e
 
 // Regression: "new since your last turn" went by a step's instant, so a step learned late about an earlier hour was
 // never shown, and a failed turn moved the cut.
-test("a wake lists the matter's steps the assignment was never shown: one learned late shows; a failed turn shows them again", async () => {
+it("a wake lists the matter's steps the assignment was never shown: one learned late shows; a failed turn shows them again", async () => {
   const { agentService, end, fake, id, onA, own } = await twoAssignments();
   // Its own assignment waits beyond the test.
   writeWait(
@@ -518,7 +521,7 @@ async function deadlineWake(
 }
 
 // Regression: a resumed wake showed 8 steps and counted every step of the matter as shown.
-test("a resumed wake shows the newest 8 of 12 new steps; the other 4 are listed next time", async () => {
+it("a resumed wake shows the newest 8 of 12 new steps; the other 4 are listed next time", async () => {
   const t = await twoAssignments();
   const refs = Array.from({ length: 12 }, (_, i) => `obs_a${i + 1}`);
   const first = await deadlineWake(t, [matterView("mat_a", refs)]);
@@ -540,7 +543,7 @@ test("a resumed wake shows the newest 8 of 12 new steps; the other 4 are listed 
 });
 
 // Regression: a turn ending after his re-point put back what it was shown of the old subject.
-test("a turn ending after a re-point keeps nothing of the old subject: its matter and what it was shown are the new one's", async () => {
+it("a turn ending after a re-point keeps nothing of the old subject: its matter and what it was shown are the new one's", async () => {
   const t = await twoAssignments();
   await deadlineWake(t, MATTERS);
   writeSubject(t.agentService, t.id, t.onA().id, "mat_b");
@@ -552,37 +555,23 @@ test("a turn ending after a re-point keeps nothing of the old subject: its matte
   await t.end(t.id);
   expect(t.onA().matter_id).toBe("mat_b");
   expect([...handedSteps(t.agentService.db, t.onA().id)]).toEqual([]);
-  expect(await deadlineWake(t, MATTERS)).toContain("obs_b1 (to_do)");
-});
-
-// Regression: the card was written before the agent service wrote whose it was, so a failed write left it to its agent's current
-// assignment. Its owner is written first: when that fails, no card is written.
-test("a card whose owner cannot be written is never written", async () => {
-  const { agentService, id, onA } = await twoAssignments();
-  seeding(agentService.db).run(
-    "create trigger test_no_card before insert on request_owner begin select raise(abort, 'test: no write'); end"
-  );
-  await withMatters(MATTERS, async () => {
-    await expect(
-      submitAgentRequest(agentService, onA(), yesNo())
-    ).rejects.toThrow("test: no write");
-  });
-  expect(
-    agentQuestionsNow().filter((d) => d.agent === id && d.title === "a test")
-  ).toEqual([]);
+  const next = await deadlineWake(t, MATTERS);
+  expect(next).toContain('"ref":"obs_b1"');
+  expect(next).not.toContain("mat_a");
 });
 
 // Regression (21 Nov 2026): a card on a step its agent's other assignment holds was refused; it is filed under that one.
-test("a card on a step another assignment of its agent is anchored on is filed under that assignment", async () => {
-  const { agentService, id, onA, own } = await twoAssignments();
+it("a card on a step another assignment of its agent is anchored on is filed under that assignment", async () => {
+  const { agentService, onA, own } = await twoAssignments();
   await withMatters(MATTERS, async () => {
     const { id: card } = await submitAgentRequest(
       agentService,
       own(),
       yesNo("obs_a1")
     );
+    const saved = agentQuestionsNow().find((d) => d.id === card);
     expect(
-      assignmentOfOwnerRequest(agentService.db, { agent: id, id: card })
+      saved ? assignmentOfOwnerRequest(agentService.db, saved) : null
     ).toBe(onA().id);
     expect(pendingOwnerRequestsOf(agentService.db, own())).toEqual([]);
     await withdrawOpenRequests(agentService.db, onA(), "test over");
@@ -590,7 +579,7 @@ test("a card on a step another assignment of its agent is anchored on is filed u
 });
 
 // Regression: a fresh turn read its matter twice, once for what it was shown and once for its packet.
-test("a fresh turn counts as shown exactly the steps its packet held, though the matter grew between reads", async () => {
+it("a fresh turn counts as shown exactly the steps its packet held, though the matter grew between reads", async () => {
   const t = setup();
   const matters = await import("../../memory/matters/matters");
   let reads = 0;
@@ -618,7 +607,7 @@ test("a fresh turn counts as shown exactly the steps its packet held, though the
 
 // Regression: WAL with synchronous normal can lose a commit on a crash of the Mac, so a card's owner row written before
 // the card could vanish while the card stays.
-test("the agent service's store syncs every commit to disk", () => {
+it("the agent service's store syncs every commit to disk", () => {
   const db = openAgentServiceStore(
     join(mkdtempSync(join(tmpdir(), "life-sync-")), "d.sqlite")
   );
@@ -629,9 +618,8 @@ test("the agent service's store syncs every commit to disk", () => {
 // Regression (life#764): a card whose write failed took back its owner row later, after an await, and the agent service stopping
 // between its commit and the card left an owner with no card. Owner and card are now one transaction: a failed write
 // takes back only its own rows, at once.
-test("a card whose write fails leaves no owner, and the next ask on that step holds it", async () => {
-  const { agentService, id, onA, own } = await twoAssignments();
-  const plans = agentService.db.query("select * from request_owner").all();
+it("a card whose write fails leaves no card, and the next ask on that step holds it", async () => {
+  const { agentService, onA, own } = await twoAssignments();
   const files = await import("../../core/jsonl");
   const write = spyOn(files, "appendJsonl").mockImplementationOnce(() => {
     throw new Error("test: disk full");
@@ -641,16 +629,14 @@ test("a card whose write fails leaves no owner, and the next ask on that step ho
       await expect(
         submitAgentRequest(agentService, onA(), yesNo("obs_a2"))
       ).rejects.toThrow("test: disk full");
-      expect(
-        agentService.db.query("select * from request_owner").all()
-      ).toEqual(plans);
       const { id: card } = await submitAgentRequest(
         agentService,
         onA(),
         yesNo("obs_a2")
       );
+      const saved = agentQuestionsNow().find((d) => d.id === card);
       expect(
-        assignmentOfOwnerRequest(agentService.db, { agent: id, id: card })
+        saved ? assignmentOfOwnerRequest(agentService.db, saved) : null
       ).toBe(onA().id);
       // Its own assignment's ask on that step is filed under A, which holds it and already asks.
       await expect(
@@ -664,8 +650,8 @@ test("a card whose write fails leaves no owner, and the next ask on that step ho
 
 // Catch-up review of PR 841: a card on a step of an assignment's matter found the smaller matter sharing that step, so
 // it was refused or filed elsewhere. A subject on a matter the agent holds is that matter.
-test("a card on a step its assignment's matter shares with a smaller matter is filed there, on that matter", async () => {
-  const { agentService, id, onA } = await twoAssignments();
+it("a card on a step its assignment's matter shares with a smaller matter is filed there, on that matter", async () => {
+  const { agentService, onA } = await twoAssignments();
   const matters = [...MATTERS, matterView("mat_small", ["obs_a2"])];
   await withMatters(matters, async () => {
     const { id: card } = await submitAgentRequest(
@@ -673,18 +659,17 @@ test("a card on a step its assignment's matter shares with a smaller matter is f
       onA(),
       yesNo("obs_a2")
     );
+    const saved = agentQuestionsNow().find((d) => d.id === card);
     expect(
-      assignmentOfOwnerRequest(agentService.db, { agent: id, id: card })
+      saved ? assignmentOfOwnerRequest(agentService.db, saved) : null
     ).toBe(onA().id);
-    expect(agentQuestionsNow().find((d) => d.id === card)?.matter).toBe(
-      "mat_a"
-    );
+    expect(saved?.matter).toBe("mat_a");
   });
 });
 
 // Regression: a closed assignment kept its anchors, so it refused its agent's other assignment a step it can never ask on.
-test("a step goes to its sibling assignment while that one is open, and is free once it closes", async () => {
-  const { agentService, id, onA, own } = await twoAssignments();
+it("a step goes to its sibling assignment while that one is open, and is free once it closes", async () => {
+  const { agentService, onA, own } = await twoAssignments();
   // The worker takes a matter under no project: once A closes, its own assignment.
   await withMatters(MATTERS, async () => {
     const { id: first } = await submitAgentRequest(
@@ -692,13 +677,12 @@ test("a step goes to its sibling assignment while that one is open, and is free 
       own(),
       yesNo("obs_a1")
     );
+    const saved = agentQuestionsNow().find((d) => d.id === first);
     expect(
-      assignmentOfOwnerRequest(agentService.db, { agent: id, id: first })
+      saved ? assignmentOfOwnerRequest(agentService.db, saved) : null
     ).toBe(onA().id);
     // Its line names the assignment it is filed under, not the one that asked.
-    expect(agentQuestionsNow().find((d) => d.id === first)?.assignment).toBe(
-      onA().id
-    );
+    expect(saved?.assignment).toBe(onA().id);
     await closeAssignment(agentService, onA().id, "test: its matter is done");
     const { id: card } = await submitAgentRequest(
       agentService,
@@ -712,11 +696,8 @@ test("a step goes to its sibling assignment while that one is open, and is free 
 });
 
 // Regression: one open card per assignment was checked before the ask's reads, so two asks at once both got a card.
-test("two asks at once on one assignment give it exactly one card", async () => {
+it("two asks at once on one assignment give it exactly one card", async () => {
   const { agentService, id, onA } = await twoAssignments();
-  const plans = agentService.db
-    .query("select * from request_owner")
-    .all().length;
   await withMatters(MATTERS, async () => {
     const asks = await Promise.allSettled([
       submitAgentRequest(agentService, onA(), yesNo()),
@@ -727,14 +708,11 @@ test("two asks at once on one assignment give it exactly one card", async () => 
   expect(
     agentQuestionsNow().filter((d) => d.agent === id && d.title === "a test")
   ).toHaveLength(1);
-  expect(
-    agentService.db.query("select * from request_owner").all()
-  ).toHaveLength(plans + 1);
 });
 
 // Regression (28 Nov 2026): the tax card was withdrawn so a bill's could be asked, both on the agent's own assignment.
 // One card at a time is per matter: cards on no matter, or on another, never wait on each other.
-test("independent cards on one assignment are all asked; a second on the same matter waits until the first lapses", async () => {
+it("independent cards on one assignment are all asked; a second on the same matter waits until the first lapses", async () => {
   const { agentService, onA, own } = await twoAssignments();
   await withMatters(MATTERS, async () => {
     const tax = await submitAgentRequest(agentService, own(), {

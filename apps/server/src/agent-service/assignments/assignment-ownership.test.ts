@@ -1,4 +1,4 @@
-import { afterEach, expect, setSystemTime, test } from "bun:test";
+import { afterEach, expect, test as it, setSystemTime } from "bun:test";
 import {
   agentOf,
   assignmentOf,
@@ -35,7 +35,11 @@ afterEach(() => {
   setSystemTime();
 });
 
-const later = () => new Date(clock().getTime() + 30 * DAY).toISOString();
+const THIRTY_DAYS = 30;
+const OBS_PREFIX_LEN = 4;
+
+const later = () =>
+  new Date(clock().getTime() + THIRTY_DAYS * DAY).toISOString();
 
 /** An agent of the made-up agent service, its own listening waiting a month. */
 function standing(agentService: ReturnType<typeof setup>["agentService"]) {
@@ -47,7 +51,7 @@ function standing(agentService: ReturnType<typeof setup>["agentService"]) {
   return id;
 }
 
-test("a start on matter A hands over only A of the stopped agent: its matter B keeps its wait, its own stays, it stays stopped", () => {
+it("a start on matter A hands over only A of the stopped agent: its matter B keeps its wait, its own stays, it stays stopped", () => {
   const { agentService } = setup();
   const worker = standing(agentService);
   const a = openAssignment(agentService, worker, {
@@ -85,7 +89,7 @@ test("a start on matter A hands over only A of the stopped agent: its matter B k
   expect(agentOf(agentService.db, worker)?.status).toBe("stopped");
 });
 
-test("an agent's 51st open assignment is read and woken like its first", async () => {
+it("an agent's 51st open assignment is read and woken like its first", async () => {
   const { agentService } = setup();
   const id = standing(agentService);
   const opened = Array.from({ length: 51 }, (_, i) =>
@@ -112,7 +116,7 @@ test("an agent's 51st open assignment is read and woken like its first", async (
 
 // Verdict on PR 841: the card's line is written before the agent service's row of it commits; the agent service stopping between them
 // left the card to its agent's first assignment. The line names the assignment that asked it.
-test("a card whose owner row never committed stays with the assignment that asked it, not its agent's first", async () => {
+it("a card whose owner row never committed stays with the assignment that asked it, not its agent's first", async () => {
   const { agentService } = setup();
   const id = standing(agentService);
   const second = openAssignment(agentService, id, { openedBy: "owner" });
@@ -133,10 +137,6 @@ test("a card whose owner row never committed stays with the assignment that aske
     recommended: "yes",
     title: "a test",
   });
-  seeding(agentService.db).run(
-    "delete from request_owner where request_id = ?",
-    [asked.id]
-  );
   const card = agentQuestionsNow().find((d) => d.id === asked.id);
   expect(card?.assignment).toBe(second);
   expect(assignmentOfOwnerRequest(agentService.db, card ?? { id: "" })).toBe(
@@ -145,7 +145,7 @@ test("a card whose owner row never committed stays with the assignment that aske
   await withdrawOpenRequests(agentService.db, s, "test over");
 });
 
-test("a fold onto an agent leaves its own older card on its own assignment", async () => {
+it("a fold onto an agent leaves its own older card on its own assignment", async () => {
   const { agentService } = setup();
   agentService.embedder = null;
   const step = "obs_00000000f061";
@@ -183,14 +183,12 @@ test("a fold onto an agent leaves its own older card on its own assignment", asy
         recommended: "yes",
         title: "a test",
       });
-      // Asked before the agent service kept owners.
-      seeding(agentService.db).run(
-        "delete from request_owner where request_id = ?",
-        [id]
-      );
-      const card = { agent: worker, id };
+      const card = agentQuestionsNow().find((d) => d.id === id) ?? {
+        agent: worker,
+        id,
+      };
       expect(assignmentOfOwnerRequest(agentService.db, card)).toBe(own.id);
-      moveAssignment(agentService.db, onOld.id, worker, agentQuestionsNow());
+      moveAssignment(agentService.db, onOld.id, worker);
       endWhenIdle(agentService.db, old, "ended", `moved to ${worker}`);
       expect(
         openAssignments(agentService.db).filter((s) => s.agent_id === worker)
@@ -202,7 +200,7 @@ test("a fold onto an agent leaves its own older card on its own assignment", asy
   );
 });
 
-test("a repeated Start reports the open assignment it found by matter_id, never a newer closed one on that matter", () => {
+it("a repeated Start reports the open assignment it found by matter_id, never a newer closed one on that matter", () => {
   const { agentService } = setup();
   const id = standing(agentService);
   const open = openAssignment(agentService, id, {
@@ -229,7 +227,7 @@ test("a repeated Start reports the open assignment it found by matter_id, never 
   ).toBe(open);
 });
 
-test("moving an assignment shows its card as asked by the new holder, and the agent it emptied is still read", async () => {
+it("moving an assignment shows its card as asked by the new holder, and the agent it emptied is still read", async () => {
   const { agentService } = setup();
   agentService.embedder = null;
   const step = "obs_00000000f062";
@@ -262,11 +260,13 @@ test("moving an assignment shows its card as asked by the new holder, and the ag
         recommended: "yes",
         title: "a test",
       });
-      moveAssignment(agentService.db, onMatter.id, worker, agentQuestionsNow());
+      moveAssignment(agentService.db, onMatter.id, worker);
       endWhenIdle(agentService.db, old, "ended", `moved to ${worker}`);
-      expect(
-        requestOwnersOf(agentService.db, [{ agent: old, id }])[id]
-      ).toEqual({
+      const movedCard = agentQuestionsNow().find((d) => d.id === id) ?? {
+        agent: old,
+        id,
+      };
+      expect(requestOwnersOf(agentService.db, [movedCard])[id]).toEqual({
         assignment: onMatter.id,
         holder: worker,
       });
@@ -282,7 +282,24 @@ test("moving an assignment shows its card as asked by the new holder, and the ag
   );
 });
 
-test("each open card is its own assignment's, so an agent holding two shows each one's on it", async () => {
+const askSimpleCard = (
+  agentService: ReturnType<typeof setup>["agentService"],
+  s: Parameters<typeof submitAgentRequest>[1]
+) =>
+  submitAgentRequest(agentService, s, {
+    ask: "Decide it",
+    context: "A made-up reason to ask.",
+    deadline: iso(clock().getTime() + DAY),
+    options: [
+      { id: "yes", label: "Yes" },
+      { id: "no", label: "No" },
+    ],
+    question: "Test: go on?",
+    recommended: "yes",
+    title: "a test",
+  });
+
+it("each open card is its own assignment's, so an agent holding two shows each one's on it", async () => {
   const { agentService } = setup();
   const step = "obs_00000000f063";
   await withBook(
@@ -302,30 +319,16 @@ test("each open card is its own assignment's, so an agent holding two shows each
       }
       await pastFirstRequest(agentService, own);
       await pastFirstRequest(agentService, other);
-      const ask = (s: typeof own) =>
-        submitAgentRequest(agentService, s, {
-          ask: "Decide it",
-          context: "A made-up reason to ask.",
-          deadline: iso(clock().getTime() + DAY),
-          options: [
-            { id: "yes", label: "Yes" },
-            { id: "no", label: "No" },
-          ],
-          question: "Test: go on?",
-          recommended: "yes",
-          title: "a test",
-        });
-      const a = await ask(own);
-      const b = await ask(other);
-      const owners = requestOwnersOf(agentService.db, [
-        { agent: id, id: a.id },
-        { agent: id, id: b.id },
-      ]);
+      const a = await askSimpleCard(agentService, own);
+      const b = await askSimpleCard(agentService, other);
+      const saved = agentQuestionsNow().filter(
+        (d) => d.id === a.id || d.id === b.id
+      );
+      const owners = requestOwnersOf(agentService.db, saved);
       expect([owners[a.id]?.assignment, owners[b.id]?.assignment]).toEqual([
         own.id,
         other.id,
       ]);
-      // The matter's read shows the agent by its assignment on that matter, so its card is B's, never its own A's.
       const [onIt] = agentsOnMatter(
         agentService.db,
         step,
@@ -343,7 +346,7 @@ test("each open card is its own assignment's, so an agent holding two shows each
   );
 });
 
-test("a folded card opens its holder's session now, or none: never a session it was asked from", () => {
+it("a folded card opens its holder's session now, or none: never a session it was asked from", () => {
   const { agentService } = setup();
   const asker = standing(agentService);
   const holder = standing(agentService);
@@ -351,17 +354,13 @@ test("a folded card opens its holder's session now, or none: never a session it 
     matter: "obs_test_fold",
     openedBy: "owner",
   });
-  seeding(agentService.db).run(
-    "insert into request_owner (request_id, assignment_id) values (?, ?)",
-    ["dec_test_fold", held]
-  );
   // The asker's session was replaced since it asked (its old link stays on its cards).
   seeding(agentService.db).run(
     "update agent set link = 'fake://asker-new' where id = ?",
     [asker]
   );
   const cards = [
-    { agent: asker, id: "dec_test_fold" },
+    { agent: asker, assignment: held, id: "dec_test_fold" },
     { agent: asker, id: "dec_test_own" },
   ];
   const shown = () =>
@@ -401,7 +400,37 @@ const askOn = (
     title: "a test",
   });
 
-test("a card goes on any matter its agent holds, filed under the assignment holding it; another is refused", async () => {
+const setupMultiMatterWorkers = (
+  agentService: ReturnType<typeof setup>["agentService"],
+  [a, b, d]: [string, string, string]
+) => {
+  const worker = standing(agentService);
+  const own = openAssignments(agentService.db).find(
+    (s) => s.agent_id === worker
+  );
+  const onA = assignmentOf(
+    agentService.db,
+    openAssignment(agentService, worker, { matter: a, openedBy: "owner" })
+  );
+  const onB = openAssignment(agentService, worker, {
+    matter: b,
+    openedBy: "agent_service",
+  });
+  const other = standing(agentService);
+  const onD = assignmentOf(
+    agentService.db,
+    openAssignment(agentService, other, { matter: d, openedBy: "owner" })
+  );
+  const otherOwn = openAssignments(agentService.db).find(
+    (s) => s.agent_id === other && s.id !== onD?.id
+  );
+  if (!(own && onA && onD && otherOwn)) {
+    throw new Error("no assignments");
+  }
+  return { onA, onB, onD, otherOwn, own, worker };
+};
+
+it("a card goes on any matter its agent holds, filed under the assignment holding it; another is refused", async () => {
   const { agentService } = setup();
   const [a, b, c, d] = ["a", "b", "c", "d"].map(
     (x) => `obs_00000000f0${x}${x}`
@@ -413,52 +442,27 @@ test("a card goes on any matter its agent holds, filed under the assignment hold
       toDo(c, "I'll renew the insurance"),
       toDo(d, "I'll water the plants"),
     ],
-    // Each step on its own matter: a step he owes on none is an owner step, no agent's (case owner-step-not-a-matter).
     [a, b, c, d].map((step) => ({
-      id: `matter_${step.slice(4)}`,
+      id: `matter_${step.slice(OBS_PREFIX_LEN)}`,
       steps: [step],
     })),
     async () => {
-      const worker = standing(agentService);
-      const own = openAssignments(agentService.db).find(
-        (s) => s.agent_id === worker
+      const { onA, onB, onD, otherOwn, own, worker } = setupMultiMatterWorkers(
+        agentService,
+        [a, b, d]
       );
-      const onA = assignmentOf(
-        agentService.db,
-        openAssignment(agentService, worker, { matter: a, openedBy: "owner" })
-      );
-      const onB = openAssignment(agentService, worker, {
-        matter: b,
-        openedBy: "agent_service",
-      });
-      const other = standing(agentService);
-      const onD = assignmentOf(
-        agentService.db,
-        openAssignment(agentService, other, { matter: d, openedBy: "owner" })
-      );
-      if (!(own && onA && onD)) {
-        throw new Error("no assignments");
-      }
-      // Its own assignment gets a card below; onB, the agent service's, holds no plan card.
       await pastFirstRequest(agentService, own);
-      const ownerOf = (id: string) =>
-        requestOwnersOf(agentService.db, [{ agent: worker, id }])[id]
-          ?.assignment;
-      // Woken on A, asks on B's matter: filed under B.
+      const ownerOf = (cardId: string) => {
+        const card = agentQuestionsNow().find((item) => item.id === cardId);
+        return card
+          ? requestOwnersOf(agentService.db, [card])[cardId]?.assignment
+          : undefined;
+      };
       expect(ownerOf((await askOn(agentService, onA, b)).id)).toBe(onB);
-      // A matter under no project, which the worker takes: asked from its own assignment, filed under its own.
       expect(ownerOf((await askOn(agentService, own, c)).id)).toBe(own.id);
-      // Another agent, on a matter it neither is assigned nor takes (the worker takes it): refused.
       await expect(askOn(agentService, onD, c)).rejects.toThrow(
         "is not on a matter you hold"
       );
-      // Nor from its own assignment.
-      const otherOwn = openAssignments(agentService.db).find(
-        (s) => s.agent_id === other && s.id !== onD.id
-      );
-      if (!otherOwn) {
-        throw new Error("no own assignment");
-      }
       await expect(askOn(agentService, otherOwn, c)).rejects.toThrow(
         "is not on a matter you hold"
       );

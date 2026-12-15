@@ -28,7 +28,6 @@ const AGENT_SERVICE_TABLES: readonly string[] = [
   "event",
   "turn",
   "turn_input",
-  "matter_work",
   "thread_entry",
 ];
 

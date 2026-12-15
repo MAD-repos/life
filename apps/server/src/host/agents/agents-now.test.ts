@@ -1,11 +1,11 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_WOKE } from "../matters/matter-waits";
 import { agentsNow } from "./agents-now";
 
-test("agents-now-shows-only-heard-wakes: a leased watch is absent, the registered wait and facts-only wake remain", (): void => {
+it("agents-now-shows-only-heard-wakes: a leased watch is absent, the registered wait and facts-only wake remain", (): void => {
   const db = new Database(":memory:");
   db.run(SCHEMA);
   const at = "2026-12-10T10:00:00.000Z";
@@ -38,7 +38,7 @@ test("agents-now-shows-only-heard-wakes: a leased watch is absent, the registere
   );
   const filters = [{ chat: "actually-heard", from_me: false }];
   db.run(
-    "insert into assignment(id,agent_id,opened_at,opened_by,wait_events,wait_until,notes_path,matter_id) values ('asg_visible','agt_visible',?,'owner',?,'2026-12-10T12:00:00Z','/tmp/made-up-notes',?)",
+    "insert into assignment(id,agent_id,opened_at,opened_by,wait_events,wait_until,matter_id) values ('asg_visible','agt_visible',?,'owner',?,'2026-12-10T12:00:00Z',?)",
     [at, JSON.stringify(filters), matter]
   );
   const payload = JSON.stringify({

@@ -113,9 +113,9 @@ const seedRouting = (db: Database): void => {
     ('agt_000000000001', 'First', 'Test brief', 'claude', null, 'active', '/tmp/a', '2026-12-01T00:00:00Z'),
     ('agt_000000000002', 'Admin', 'Test brief', 'pi', null, 'active', '/tmp/b', '2026-12-01T00:01:00Z'),
     ('agt_000000000003', 'SecondCoder', 'Test brief', 'codex', null, 'active', '/tmp/c', '2026-12-01T00:02:00Z')`);
-  db.run(`insert into assignment (id, agent_id, notes_path, matter_id, opened_at, closed_at, opened_by) values
-    ('asg_1', 'agt_000000000002', '/tmp/n1', 'matter_admin', '2026-12-01T01:00:00Z', '2026-12-01T02:00:00Z', 'owner'),
-    ('asg_2', 'agt_000000000003', '/tmp/n2', 'matter_code', '2026-12-01T01:00:00Z', '2026-12-01T02:00:00Z', 'owner')`);
+  db.run(`insert into assignment (id, agent_id, matter_id, opened_at, closed_at, opened_by) values
+    ('asg_1', 'agt_000000000002', 'matter_admin', '2026-12-01T01:00:00Z', '2026-12-01T02:00:00Z', 'owner'),
+    ('asg_2', 'agt_000000000003', 'matter_code', '2026-12-01T01:00:00Z', '2026-12-01T02:00:00Z', 'owner')`);
 };
 
 describe("agentForMatterInStore", () => {

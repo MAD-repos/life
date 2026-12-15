@@ -15,14 +15,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, join, relative } from "node:path";
-import { notesOutsideOf } from "../../agent-service-reads/agent-service-read";
 import { CHAT_FILES } from "../../core/chat-file-token";
 import { clock } from "../../core/clock";
 import { isThere, writeJson } from "../../core/files";
 import { sha256Of } from "../../core/hash";
 import { pathInside } from "../../core/path-inside";
 import {
-  AGENT_SERVICE_STORE,
   CHAT_CHANGES,
   CHAT_CHANGES_WRITTEN,
   CHAT_LEASES,
@@ -343,23 +341,6 @@ function givenByHand() {
   };
 }
 
-/** The agent service's notes kept in his agents repo, as `notes/<asg>.md`: the staged store names them, so a restore puts them back where it says. */
-function stageNotes(dir: string) {
-  const agentService = join(
-    dir,
-    "state",
-    relative(LIFE_STATE_DIR, AGENT_SERVICE_STORE)
-  );
-  for (const s of existsSync(agentService)
-    ? notesOutsideOf(agentService, LIFE_STATE_DIR)
-    : []) {
-    if (isThere(s.notes_path)) {
-      mkdirSync(join(dir, "notes"), { recursive: true });
-      cpSync(s.notes_path, join(dir, "notes", `${s.id}.md`));
-    }
-  }
-}
-
 /**
  * Where Life's state sits inside his data (`state`'s path under `data`), else null. Refused when they are one folder:
  * the data's copy would carry the state's secrets past the state's filter (SECURITY.md).
@@ -507,7 +488,6 @@ export async function stage(
   }
   rmSync(join(dir, "data", basename(LOCK)), { force: true });
   const { omitted: projectFilesLeftOut, rows } = stageState(dir);
-  stageNotes(dir);
   const watch = join(dir, "state", relative(LIFE_STATE_DIR, WATCH));
   mkdirSync(watch, { recursive: true });
   const { cursor, file } = storeFiles();

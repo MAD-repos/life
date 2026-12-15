@@ -484,5 +484,43 @@
       }
     },
     "diff": "diff --git a/apps/server/src/models/llm.ts b/apps/server/src/models/llm.ts\nindex 8ef679a23..140842078 100644\n--- a/apps/server/src/models/llm.ts\n+++ b/apps/server/src/models/llm.ts\n@@ -21,12 +21,20 @@ import type {\n } from \"./model-call\";\n import { extractJson, failureOf } from \"./model-call\";\n import { promptNameOf, promptText } from \"./prompt-parts\";\n-import { allmodels, openrouter } from \"./providers/api-engines\";\n+import {\n+  allmodels,\n+  openRouterRouteFor,\n+  openrouter,\n+} from \"./providers/api-engines\";\n import { MAX_TOKENS } from \"./providers/api-routes\";\n import { claude } from \"./providers/claude\";\n import { codex } from \"./providers/codex\";\n import type { LocalPhotoCall } from \"./providers/local-photo\";\n import { askLocalPhoto } from \"./providers/local-photo\";\n+import {\n+  DEFAULT_OPENROUTER_MODEL,\n+  isFlashModel,\n+} from \"./providers/openrouter-catalog\";\n \n /**\n  * The engine he chose at `init`; a Life set up before `init --engine` keeps the old default, claude (a test run's\n@@ -68,9 +76,9 @@ const EFFORTS = [\"none\", \"minimal\", \"low\", \"medium\", \"high\", \"xhigh\", \"max\"];\n /** Read once at the start of a run, so the engine cannot change halfway through it. */\n export function llmFor(tier: Tier, engine = readEngine()): Llm {\n   const p = PROVIDERS[engine];\n-  return (\n-    llmOverride() ?? { effort: p.effort?.[tier], engine, model: p.models[tier] }\n-  );\n+  const model =\n+    engine === \"openrouter\" ? openRouterRouteFor(tier) : p.models[tier];\n+  return llmOverride() ?? { effort: p.effort?.[tier], engine, model };\n }\n \n /** Recorded on everything a model made; the engine stays out of the cache key, so switching engines re-runs nothing. */\n@@ -119,6 +127,16 @@ export const callsAtOnceOf = (llm: Llm) => PROVIDERS[llm.engine].callsAtOnce;\n /** An engine's label and its terms as an integration, for the integration read. */\n export const providerOf = (engine: Engine) => {\n   const { integration, label, pricedAs } = PROVIDERS[engine];\n+  if (engine === \"openrouter\") {\n+    const chosen = settings().openrouter?.model;\n+    if (\n+      chosen &&\n+      chosen !== DEFAULT_OPENROUTER_MODEL &&\n+      !isFlashModel(chosen)\n+    ) {\n+      return { integration, label, pricedAs: `openrouter:${chosen}` };\n+    }\n+  }\n   return { integration, label, pricedAs };\n };\n \n"
+  },
+  "cleanV8AgentPacket": {
+    "kind": "non-prompt-code-digest-reattestation",
+    "reason": "Removed legacy readNotes(s) fallback and sibling othersOnProjectsOf args from agent-packet.ts while keeping prompt text, rendered fixture inputs, evaluation functions, paid outputs and provider logs byte-identical. No paid rerun.",
+    "receipts": {
+      "prompts/rechecks/agent-service-brief.json": {
+        "before": "2b8dae4e4d1bdfc94feeb1e2a56c23a5ec1670257a6ea30e6b500c52be725f2d",
+        "after": "675428e5f31d84956e5a3638c857c5b509c55f47732907e52939c22a4e7bfebd"
+      },
+      "prompts/rechecks/answer-first.json": {
+        "before": "ce65a4296300c3cca24ddaeb4d075b32c4a00686f4b4a570c291b245b5d96392",
+        "after": "0f2b1f012974c4ad368a8221d9fac0accdf31ba8fb4061df97da640d084de789"
+      },
+      "prompts/rechecks/main-session.json": {
+        "before": "54548cdaca074b0c87a4c1ec2f35c424a658564aaa76a175d6c0c0a9c0f3778b",
+        "after": "ae3c3004fe6471403544ab27d74b3f4802e0474a8caf292f6b298cf774ced48a"
+      }
+    },
+    "diff": "diff --git a/apps/server/src/agent-service/assignments/agent-packet.ts b/apps/server/src/agent-service/assignments/agent-packet.ts\nindex 65b3d77aa..4fa91dbdd 100644\n--- a/apps/server/src/agent-service/assignments/agent-packet.ts\n+++ b/apps/server/src/agent-service/assignments/agent-packet.ts\n@@ -8,7 +8,6 @@ import {\n   agentWaitOf,\n   intentionOf,\n   queuedEvents,\n-  readNotes,\n } from \"../../agent-service-reads/agent-service-read\";\n import { apifyToken } from \"../../apify/backend\";\n import { asDataOf } from \"../../core/data-tag\";\n@@ -187,12 +186,11 @@ export async function readAgentTurnContext(\n   }\n   const held = agentWaitOf(a, s);\n   const queued = selectedEvents ?? queuedEvents(db, s.id);\n-  const notes = readNotes(s);\n   const intention = s.matter_id ? undefined : intentionOf(db, s.id);\n   const subject = s.matter_id ?? intention;\n   const steps = subject ? [subject] : [];\n   const truth = await loadTruth();\n-  const { book, ids, matter, situations } = await readPacketMatter(\n+  const { ids, matter, situations } = await readPacketMatter(\n     steps,\n     truth,\n     s.matter_id ?? undefined\n@@ -212,12 +210,8 @@ export async function readAgentTurnContext(\n     : undefined;\n   const workingDocument = storedMatter\n     ? renderMatterDocument(storedMatter)\n-    : notes;\n-  const { pending, marks } = readPacketRecords(db, s, {\n-    book,\n-    ids,\n-    turn,\n-  });\n+    : \"\";\n+  const { pending, marks } = readPacketRecords(db, s, { turn });\n   return [\n     subjectLineOf(a, matter, steps, intention),\n     ...saidLineOf(s, matter?.goal?.text),\n",
+    "afterCodeSha256": {
+      "agent-service-brief": "899022db39b4bc08d8e1cf845fcf4cef5c7afcf794543c4cd9152c6087b90620",
+      "answer-first": "028fab5af57dcd04881bf7cd920b65330098b976ebe53513318e296f3e31247b",
+      "main-session": "ce802cf6f7f4ee8c9273dd69a5bebbd618dfc9ffcbd546d2fe52eea02a9b7807"
+    }
+  },
+  "missingCursorReplayEvents": {
+    "kind": "non-prompt-code-digest-reattestation",
+    "reason": "Fixed missing-cursor fallback pagination truncation in events.ts (readNewMessages) so replay > MAX_PAGE sets isCut and preserves cursor progression. Prompt text, rendered fixture inputs, evaluation functions, paid outputs and provider logs are byte-identical. No paid rerun.",
+    "receipts": {
+      "prompts/rechecks/event-message.json": {
+        "before": "e58421a2923848c0aacd4abe58dbfdb9eed25ed47592e1787ee032dce679724c",
+        "after": "014182623efe6c73ff3f87e8a094a3aa8f33e381edb1eb32393fb2e6ba9d6c06"
+      },
+      "prompts/rechecks/event-revision-asked.json": {
+        "before": "c64f48dc1f056c4790021445a03b86d2f7183eb6bacf725e6b6d7843117e18a4",
+        "after": "7de608e9e2a8a36399e070a4065e6be4b3665dbfde731149b9d4ba65768ab599"
+      }
+    }
   }
 }

@@ -28,11 +28,7 @@ import type { Run, RunEnd, Usage } from "../runtimes/contract";
 import { SessionLive } from "../runtimes/contract";
 import { runtimeFor } from "../runtimes/runtime-fallback";
 import type { AgentService } from "../store/agent-service-writes";
-import {
-  closeOpenAssignment,
-  recordMatterWorkTurn,
-  writeWait,
-} from "../store/agent-service-writes";
+import { closeOpenAssignment, writeWait } from "../store/agent-service-writes";
 import {
   beginTurn,
   clearTurnReminded,
@@ -240,9 +236,14 @@ export function closeTurnInTx(
   db: AgentService["db"],
   t: TurnRow,
   outcome: TurnOutcome,
-  usage: Usage | undefined,
-  options?: SettleOptions
-) {
+  {
+    options,
+    usage,
+  }: {
+    options?: SettleOptions;
+    usage?: Usage;
+  } = {}
+): boolean {
   const refusedAt = refusedStepAt(drivenTurnOf(db, t.id), clock().getTime());
   unwatchTurn(db, t.id);
   const at = now();
@@ -262,22 +263,16 @@ export function closeTurnInTx(
     return false;
   }
   options?.settleInTx?.(db, t, outcome);
-  const s = assignmentOf(db, t.assignment_id);
-  if (s?.matter_id && s.closed_at === null) {
-    const status = agentOf(db, t.agent_id)?.status;
-    recordMatterWorkTurn(db, s.matter_id, {
-      lastResult: outcome,
-      lastTurnAt: at,
-      lease: status === "stopped" ? "parked" : "idle",
-      session: t.session,
-    });
-  }
   return true;
 }
 
 /** An assignment whose first turn failed before it began is closed, not retried, with why (`why_not_started`). */
 function endNotStarted({ db }: AgentService, t: TurnRow, why: string) {
-  if (lastTurns(db, t.assignment_id, 2).length !== 1 || t.begun_at || t.move) {
+  if (
+    lastTurns(db, t.assignment_id, 2).length !== 1 ||
+    t.begun_at !== null ||
+    t.move !== null
+  ) {
     return false;
   }
   closeOpenAssignment(db, t.assignment_id, {
@@ -287,9 +282,21 @@ function endNotStarted({ db }: AgentService, t: TurnRow, why: string) {
   return true;
 }
 
-/** After a failed turn of `s`: once its retries are spent, the default wait stands. */
+/** After a failed turn of `s`: direct non-Matter tasks fall back to `defaultWaitOf`; Matters never silently invent a renewal timer. */
 function afterFailure({ db }: AgentService, a: AgentRow, s: AssignmentRow) {
   if (isWaiting(a, s) && failuresOf(lastTurns(db, s.id)) >= MAX_HANDED) {
+    if (s.matter_id !== null) {
+      closeOpenAssignment(db, s.id, {
+        outcome: "failed: released compute without default timer",
+      });
+      log("agent-service.turn", {
+        agent: a.id,
+        assignment: s.id,
+        matter: s.matter_id,
+        what: "matter.released_after_failure",
+      });
+      return;
+    }
     writeWait(db, s.id, defaultWaitOf(s, clock().getTime()), true);
   }
 }
@@ -309,15 +316,22 @@ async function tryRemind(
   const decision = db.transaction(() => {
     const cur = turnOf(db, t.id);
     const curAgent = agentOf(db, a.id);
-    if (!cur || cur.ended_at || activeTurnOf(db, t.id)?.isReminding) {
+    if (
+      cur === null ||
+      cur.ended_at !== null ||
+      activeTurnOf(db, t.id)?.isReminding === true
+    ) {
       return { kind: "closed" as const };
     }
-    const runtime = curAgent && runtimeFor(agentService, curAgent.runtime);
+    const runtime =
+      curAgent === null
+        ? undefined
+        : runtimeFor(agentService, curAgent.runtime);
     if (
-      cur.reminded_at ||
+      cur.reminded_at !== null ||
       curAgent?.status !== "active" ||
-      !curAgent.session ||
-      !runtime
+      curAgent.session === null ||
+      runtime === undefined
     ) {
       return { kind: "no_remind" as const };
     }
@@ -414,7 +428,7 @@ export async function settleAgentTurn(
   let ended: [TurnOutcome, Usage | undefined] = ["failed", usage];
   if (!end.ok) {
     closed = db.transaction(() => {
-      const ok = closeTurnInTx(db, t, "failed", usage, options);
+      const ok = closeTurnInTx(db, t, "failed", { options, usage });
       isNotStarted =
         ok &&
         endNotStarted(
@@ -428,7 +442,7 @@ export async function settleAgentTurn(
       return ok;
     })();
   } else if (
-    endsAs ||
+    endsAs !== undefined ||
     t.outcome === "waited" ||
     t.outcome === "finished" ||
     t.outcome === "replied"
@@ -436,7 +450,7 @@ export async function settleAgentTurn(
     const outcome: TurnOutcome = endsAs ?? (t.outcome as TurnOutcome);
     ended = [outcome, usage];
     closed = db.transaction(() =>
-      closeTurnInTx(db, t, outcome, usage, options)
+      closeTurnInTx(db, t, outcome, { options, usage })
     )();
   } else {
     const reminded = await tryRemind(agentService, t, a, usage);
@@ -445,9 +459,21 @@ export async function settleAgentTurn(
     }
     ended = ["default_wait", reminded.usageRecorded ? undefined : usage];
     closed = db.transaction(() => {
-      const ok = closeTurnInTx(db, t, ...ended, options);
+      const ok = closeTurnInTx(db, t, ended[0], { options, usage: ended[1] });
       if (ok && isWaiting(a, s)) {
-        writeWait(db, s.id, defaultWaitOf(s, clock().getTime()), true);
+        if (s.matter_id === null) {
+          writeWait(db, s.id, defaultWaitOf(s, clock().getTime()), true);
+        } else {
+          closeOpenAssignment(db, s.id, {
+            outcome: "released compute without default timer",
+          });
+          log("agent-service.turn", {
+            agent: a.id,
+            assignment: s.id,
+            matter: s.matter_id,
+            what: "matter.released_without_wait",
+          });
+        }
       }
       return ok;
     })();

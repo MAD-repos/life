@@ -51,7 +51,6 @@
   "prompt:prompts/spending-stop-waiting.v1.md": "prompt:prompts/spending-stop-waiting.v2.md",
   "const:DOOR_KEY_ENV": "const:AGENT_TOOL_KEY_ENV",
   "const:DOOR_TOOL": "const:AGENT_TOOL_PREFIX",
-  "const:STATE_DESK_AGENTS": "const:STATE_AGENT_SERVICE_AGENTS",
   "const:LIFE_DECISIONS": "const:LIFE_OWNER_REQUESTS",
   "refusal:Not done: the desk keeps 50 agents active at most.": "refusal:Not done: the agent service keeps 50 agents active at most.",
   "refusal:Not done: this desk turn is on ${turn.assignment_id}.": "refusal:Not done: this agent service turn is on ${turn.assignment_id}.",

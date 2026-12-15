@@ -1,5 +1,12 @@
 import { Database } from "bun:sqlite";
-import { afterAll, afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  expect,
+  test as it,
+  spyOn,
+} from "bun:test";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
@@ -43,7 +50,7 @@ const OPTIONS = [
   { id: "send", label: "Send it", outgoing: true as const },
   { id: "wait", label: "Wait" },
 ];
-const card = (asker = "planner", agent?: string) =>
+const card = (asker = "planner", agent?: string, assignment?: string) =>
   submitOwnerRequest(
     asker,
     {
@@ -57,7 +64,8 @@ const card = (asker = "planner", agent?: string) =>
       title: "Ask Kit",
     },
     undefined,
-    readChat
+    readChat,
+    assignment ? { claim: (...args) => args[4]({ assignment }) } : undefined
   );
 
 const asInbox = (c: Partial<RequestForOwner>) =>
@@ -148,7 +156,7 @@ const withBook = async (matters: unknown[]) => {
   };
 };
 
-test("a send: the plan first, the steps in order, the lines written, the send and the asker, no inbox", async () => {
+it("a send: the plan first, the steps in order, the lines written, the send and the asker, no inbox", async () => {
   sends.mockImplementation(
     (
       _d: unknown,
@@ -196,7 +204,7 @@ test("a send: the plan first, the steps in order, the lines written, the send an
 });
 
 // 19 Nov 2026: the phone showed a failed send that had gone out; the second tap carried a new key and was refused.
-test("an answered request asked the same answer again under a new key: its first result, nothing sent, nothing written; another answer is refused", async () => {
+it("an answered request asked the same answer again under a new key: its first result, nothing sent, nothing written; another answer is refused", async () => {
   sends.mockResolvedValue(["$ev9"]);
   const { id } = await card();
   const first = await call(id, ["send"], "tap-1").result;
@@ -212,7 +220,7 @@ test("an answered request asked the same answer again under a new key: its first
 });
 
 // A registered agent's agent service that never queues: the answer once waited 5 s for it.
-test("an asker whose agent service never queues is not waited for: the result comes at the proof", async () => {
+it("an asker whose agent service never queues is not waited for: the result comes at the proof", async () => {
   const { id } = await card("agent_service", "agt_0123456789ab");
   const started = performance.now();
   const { result, steps } = call(id, ["wait"], "tap-w");
@@ -224,7 +232,7 @@ test("an asker whose agent service never queues is not waited for: the result co
   expect(r.asker).toMatchObject({ told: "not_yet" });
 });
 
-test("a not-sent outcome reopens the card: the result says so and whether to try again; the same tap again returns it, a new tap sends once", async () => {
+it("a not-sent outcome reopens the card: the result says so and whether to try again; the same tap again returns it, a new tap sends once", async () => {
   sends.mockRejectedValueOnce(
     notSent("someone wrote in Kit Moreau since this card was asked")
   );
@@ -259,7 +267,7 @@ test("a not-sent outcome reopens the card: the result says so and whether to try
   expect(sends).toHaveBeenCalledTimes(2);
 });
 
-test("an older not-sent tap replayed returns its own stored result and sends nothing; a different key and answer on an open call is refused", async () => {
+it("an older not-sent tap replayed returns its own stored result and sends nothing; a different key and answer on an open call is refused", async () => {
   sends.mockRejectedValueOnce(notSent("someone wrote"));
   sends.mockRejectedValueOnce(notSent("someone wrote again"));
   const { id } = await card();
@@ -283,7 +291,7 @@ test("an older not-sent tap replayed returns its own stored result and sends not
   sends.mockReset();
 });
 
-test("a late not-sent, after the card's deadline, cannot be retried", async () => {
+it("a late not-sent, after the card's deadline, cannot be retried", async () => {
   const { id } = await card();
   const d = agentQuestionsNow().find(
     (x) => x.id === id
@@ -296,7 +304,7 @@ test("a late not-sent, after the card's deadline, cannot be retried", async () =
   ).toBe(false);
 });
 
-test("a never-retryable not-sent says canRetry false; may have gone stays answered", async () => {
+it("a never-retryable not-sent says canRetry false; may have gone stays answered", async () => {
   sends.mockRejectedValueOnce(notSent("the file is gone", { canRetry: false }));
   const { id } = await card();
   expect((await call(id, ["send"], "a").result).send).toMatchObject({
@@ -318,7 +326,7 @@ test("a never-retryable not-sent says canRetry false; may have gone stays answer
   expect(sends).toHaveBeenCalledTimes(2);
 });
 
-test("two calls at once on one check: one answer, both get its result", async () => {
+it("two calls at once on one check: one answer, both get its result", async () => {
   sends.mockResolvedValue(["$ev3"]);
   const { id } = await card();
   const [a, b] = await Promise.all([
@@ -330,7 +338,7 @@ test("two calls at once on one check: one answer, both get its result", async ()
 });
 
 // 19 Nov 2026 (review A, B2): two keyless calls with different answers: the second was handed the first's result as its own.
-test("two calls at once with different answers: the second is refused, keyed or not; only the first is written", async () => {
+it("two calls at once with different answers: the second is refused, keyed or not; only the first is written", async () => {
   sends.mockImplementation(
     () => new Promise((r) => setTimeout(() => r(["$e"]), 50))
   );
@@ -345,7 +353,7 @@ test("two calls at once with different answers: the second is refused, keyed or 
 });
 
 // PR 600's verdict: two "it is this person" answers at once naming different people: the second got the first's result.
-test("two calls at once naming different people, or a new person by another name: the second is refused", async () => {
+it("two calls at once naming different people, or a new person by another name: the second is refused", async () => {
   guesses = [asInbox({ about: ["Sam"], group: "name", ref: "name:sam" })];
   const first = call("name:sam", ["this-is"], undefined, {
     person: "person:gran",
@@ -361,7 +369,7 @@ test("two calls at once naming different people, or a new person by another name
   expect(readCorrections()).toMatchObject([{ person: "person:gran" }]);
 });
 
-test("a request without a send: its plan has no send steps", async () => {
+it("a request without a send: its plan has no send steps", async () => {
   const { id } = await card();
   const { result, steps } = call(id, ["wait"]);
   const r = await result;
@@ -370,7 +378,7 @@ test("a request without a send: its plan has no send steps", async () => {
   expect(sends).not.toHaveBeenCalled();
 });
 
-test("a registered agent's asker: not yet without an agent service, queued then woken as the agent service's rows say", async () => {
+it("a registered agent's asker: not yet without an agent service, queued then woken as the agent service's rows say", async () => {
   const { id } = await card("agent_service", "agt_0123456789ab");
   setSettings({
     agentService: { defaultRuntime: "claude", runtimes: { claude: {} } },
@@ -380,7 +388,7 @@ test("a registered agent's asker: not yet without an agent service, queued then 
   const db = new Database(AGENT_SERVICE_STORE, { create: true, strict: true });
   db.run(SCHEMA);
   db.run(
-    "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, wait_until) values ('asg_test', 'agt_0123456789ab', '2026-11-18T08:00:00.000Z', 'owner', 'NOTES.md', '2026-11-19T08:00:00.000Z')"
+    "insert into assignment (id, agent_id, opened_at, opened_by, wait_until) values ('asg_test', 'agt_0123456789ab', '2026-11-18T08:00:00.000Z', 'owner', '2026-11-19T08:00:00.000Z')"
   );
   try {
     const r = await call(id, ["wait"]).result;
@@ -403,7 +411,11 @@ test("a registered agent's asker: not yet without an agent service, queued then 
     expect((await call(id2, ["wait"]).result).asker).toMatchObject({
       told: "queued",
     });
-    const { id: id3 } = await card("agent_service", "agt_0123456789ab");
+    const { id: id3 } = await card(
+      "agent_service",
+      "agt_0123456789ab",
+      "asg_test"
+    );
     db.run(
       "insert into event (assignment_id, event_id, name, payload, received_at) values (?, ?, ?, ?, ?)",
       [
@@ -421,14 +433,12 @@ test("a registered agent's asker: not yet without an agent service, queued then 
     expect((await call(id3, ["wait"]).result).asker).toMatchObject({
       told: "woken",
     });
-    // Folded or moved to another agent: the receipt names the agent holding its card now.
-    const { id: id4 } = await card("agent_service", "agt_0123456789ab");
-    db.run(
-      "insert into request_owner values (?, 'asg_test'), (?, 'asg_test')",
-      [id3, id4]
+    const { id: id4 } = await card(
+      "agent_service",
+      "agt_0123456789ab",
+      "asg_test"
     );
     db.run("update assignment set agent_id = 'agt_00000000fe11'");
-    // The one that woke on it stays the one told, after its card moved on.
     expect((await call(id3, ["wait"]).result).asker).toMatchObject({
       agent: "agt_0123456789ab",
       told: "woken",
@@ -443,7 +453,7 @@ test("a registered agent's asker: not yet without an agent service, queued then 
   }
 }, 15_000);
 
-test("each kind says what changed: an ending, a person (two parallel calls write once), a voice with its counts", async () => {
+it("each kind says what changed: an ending, a person (two parallel calls write once), a voice with its counts", async () => {
   const record = spyOn(
     await import("../../memory/matters/matter-controls"),
     "recordMatterControl"
@@ -537,7 +547,7 @@ test("each kind says what changed: an ending, a person (two parallel calls write
   }
 });
 
-test("a new matter: Start asks the agent service with his words, reports its stages in one plan and returns the agent service's result", async () => {
+it("a new matter: Start asks the agent service with his words, reports its stages in one plan and returns the agent service's result", async () => {
   const steps = ["obs_000000000071", "unit_000000000072"];
   const newMatter = asInbox({
     group: "new matter",
@@ -627,7 +637,7 @@ function readStarted(name = "started") {
   ) as { stages: { stage: string }[] };
 }
 
-test("registered-agent-goal-kept: a new matter's Start the agent service did not start: the result says where it stopped, the card stays, and his next tap starts again", async () => {
+it("registered-agent-goal-kept: a new matter's Start the agent service did not start: the result says where it stopped, the card stays, and his next tap starts again", async () => {
   const newMatter = asInbox({
     group: "new matter",
     matter: { id: "matter_000000000008", name: "Frame the photo" },
@@ -683,7 +693,7 @@ test("registered-agent-goal-kept: a new matter's Start the agent service did not
 
 // life#765: the tapped voice card is the group he saw. Grown by a recording since: refused, nothing sent. The same
 // recordings in another order: the same card, accepted.
-test("a voice card's tap: refused with no write once its group grew, accepted when only reordered", async () => {
+it("a voice card's tap: refused with no write once its group grew, accepted when only reordered", async () => {
   const shown: NamingQueueItem = {
     clips: [],
     conversations: 1,
@@ -735,7 +745,7 @@ test("a voice card's tap: refused with no write once its group grew, accepted wh
 
 // A your move card is titled by its step (his word, 4 Dec 2026, replacing mark-done-closes-matter of 30 Nov): his Mark as
 // done or Drop is about that step; the matter's next step of his is asked next.
-test("your move: Mark step done ends its step alone; Drop ends another's the same way, recorded as dropped; each fresh Not now press is its own answer, the same press retried writes once", async () => {
+it("your move: Mark step done ends its step alone; Drop ends another's the same way, recorded as dropped; each fresh Not now press is its own answer, the same press retried writes once", async () => {
   const step = (ref: string, text: string) => ({
     at: "2026-11-01T09:00:00.000Z",
     day: "2026-11-01",

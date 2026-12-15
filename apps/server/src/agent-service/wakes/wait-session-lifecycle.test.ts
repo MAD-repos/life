@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { rmSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
 import {
   agentOf,
   openTurn,
@@ -7,12 +9,16 @@ import {
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { takeOwned } from "../../core/lock";
 import { flagsOf } from "../../host/agents/agents-now";
+import { lookForMatterWaits } from "../../host/matters/matter-waits";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { LOCK } from "../../memory/store/memory-lock";
+import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
 import {
   endAssignment,
+  register,
   replaceMatterWorkNotes,
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
@@ -24,6 +30,7 @@ import {
   seeding,
   setup,
 } from "../test-support/test-agent-service";
+import { routeMatterWakes } from "./arrival-route";
 import { wakeDue } from "./wake-due";
 
 test("W15: while he runs the session himself, the agent waits; its old wait still fires after", async () => {
@@ -61,11 +68,57 @@ test("a run's end ends its turn, once: the lost-turn check leaves a healthy watc
   expect(turns(id).at(-1)).toEqual({ cause: "deadline", outcome: "waited" });
 });
 
-test("W16: a wake into a session that is gone starts a fresh one from the packet; the old link stays", async () => {
-  const { agentService, fake, waiting } = setup();
-  const id = await waiting();
-  const old = agentOf(agentService.db, id);
-  expect(fake.said.at(-1)?.title).toBe("Agent: Test brief: follow up with Ana");
+const seedW16WaitingAgent = async (
+  ctx: ReturnType<typeof setup>,
+  matterId: string
+): Promise<{
+  firstTitle: string | undefined;
+  id: string;
+  old: ReturnType<typeof agentOf>;
+}> => {
+  appendMatterEvent({
+    at: clock().toISOString(),
+    by: "owner",
+    goal: "Follow up with Ana",
+    kind: "opened",
+    matterId,
+    origin: "ask",
+    people: [],
+    primary: { at: clock().toISOString(), ref: "msg:whatsapp|w16" },
+    projects: [],
+  });
+  const id = register(ctx.agentService, {
+    brief: "Test brief: follow up with Ana",
+    matter: matterId,
+    runtime: "fake",
+  });
+  await wakeDue(ctx.agentService);
+  await setAssignmentWakeConditions(
+    ctx.agentService,
+    on(ctx.agentService, id),
+    {
+      events: [],
+      reason: "Ana's reply",
+      until: ahead(HOUR),
+    }
+  );
+  await ctx.end(id);
+  return {
+    firstTitle: ctx.fake.said.at(-1)?.title,
+    id,
+    old: agentOf(ctx.agentService.db, id),
+  };
+};
+
+const wakeW16AfterSessionGone = async (
+  ctx: ReturnType<typeof setup>,
+  id: string,
+  old: ReturnType<typeof agentOf>
+): Promise<{
+  now: ReturnType<typeof agentOf>;
+  sessions: unknown[];
+}> => {
+  const { agentService, dir, fake } = ctx;
   fake.sessions.delete(old?.session ?? "");
   replaceMatterWorkNotes(
     agentService,
@@ -76,23 +129,48 @@ test("W16: a wake into a session that is gone starts a fresh one from the packet
     id,
   ]);
   advance(HOUR);
+  const { wakes } = await lookForMatterWaits(clock(), {
+    channels: [],
+    cursorFile: join(dir, "matter-waits.json"),
+    sources: [],
+  });
+  routeMatterWakes(agentService, wakes);
   await wakeDue(agentService);
-  const now = agentOf(agentService.db, id);
-  expect(now?.session).not.toBe(old?.session);
-  expect(fake.said.at(-1)?.rules).toContain("Test brief");
-  expect(fake.said.at(-1)?.message).toContain("Ana may answer Friday");
-  // A session's title is "Agent: " and the name he gave it, else its brief's first line (the first session's, above).
-  expect(fake.said.at(-1)?.title).toBe("Agent: Ana");
-  expect(
-    agentService.db
+  return {
+    now: agentOf(agentService.db, id),
+    sessions: agentService.db
       .query(
         "select link, why_ended from session where agent_id = ? order by rowid"
       )
-      .all(id)
-  ).toEqual([
-    { link: old?.link, why_ended: "fresh" },
-    { link: now?.link, why_ended: null },
-  ]);
+      .all(id),
+  };
+};
+
+test("W16: a wake into a session that is gone starts a fresh one from the packet; the old link stays", async () => {
+  const ctx = setup();
+  await rm(MATTER_LOG, { force: true });
+  try {
+    const { firstTitle, id, old } = await seedW16WaitingAgent(
+      ctx,
+      "matter_000000001616"
+    );
+    const { now, sessions } = await wakeW16AfterSessionGone(ctx, id, old);
+    expect([firstTitle, now?.session === old?.session]).toStrictEqual([
+      "Agent: Test brief: follow up with Ana",
+      false,
+    ]);
+    expect(ctx.fake.said.at(-1)).toMatchObject({
+      message: expect.stringContaining("Ana may answer Friday"),
+      rules: expect.stringContaining("Test brief"),
+      title: "Agent: Ana",
+    });
+    expect(sessions).toEqual([
+      { link: old?.link, why_ended: "fresh" },
+      { link: now?.link, why_ended: null },
+    ]);
+  } finally {
+    await rm(MATTER_LOG, { force: true });
+  }
 });
 
 test("W17: a turn silent for 61 minutes is flagged, never killed", async () => {

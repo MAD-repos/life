@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, expect, test as it, spyOn } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { z } from "zod";
@@ -44,7 +44,7 @@ beforeEach(async () => {
   db = new Database(AGENT_SERVICE_STORE, { create: true, strict: true });
   db.run(SCHEMA);
   db.run(
-    "insert into assignment (id, agent_id, opened_at, opened_by, notes_path, wait_until) values ('asg_a', 'agt_a', '', 'owner', '', ''), ('asg_b', 'agt_b', '', 'owner', '', ''), ('asg_p', 'agt_p', '', 'owner', '', '')"
+    "insert into assignment (id, agent_id, opened_at, opened_by, wait_until) values ('asg_a', 'agt_a', '', 'owner', ''), ('asg_b', 'agt_b', '', 'owner', ''), ('asg_p', 'agt_p', '', 'owner', '')"
   );
   db.run(
     "insert into agent (id, status, created_at, brief, runtime, folder) values ('agt_a', 'active', '', '', 'claude', ''), ('agt_b', 'active', '', '', 'claude', ''), ('agt_p', 'active', '', '', 'claude', '')"
@@ -81,7 +81,7 @@ const entry = (words: string, refs: string[]) =>
     ]
   );
 
-test("an ask with no answer past ten minutes reads as ended unanswered; a newer one is still under way", async () => {
+it("an ask with no answer past ten minutes reads as ended unanswered; a newer one is still under way", async () => {
   const ask = (minutesAgo: number) =>
     db.run(
       "insert into thread_entry (asked_at, words, refs) values (?, 'Made-up ask', '[]')",
@@ -95,7 +95,7 @@ test("an ask with no answer past ten minutes reads as ended unanswered; a newer 
   expect(items.map((i) => i.error)).toEqual([STALLED, null]);
 });
 
-test("a thread item's one state: open needs him unless his Later holds it; answered runs, waits on someone or is settled; withdrawn or lapsed is outdated", () => {
+it("a thread item's one state: open needs him unless his Later holds it; answered runs, waits on someone or is settled; withdrawn or lapsed is outdated", () => {
   expect(itemStateOf({ isOpen: true, running: false })).toBe("needs_you");
   expect(
     itemStateOf({
@@ -129,7 +129,7 @@ test("a thread item's one state: open needs him unless his Later holds it; answe
 });
 
 // His opening screen in three parts (his words of 4 Dec 2026): what waits on him now, Life's questions, done or still on.
-test("the opening screen: a plain greeting, and each part's asks in the inbox's order; the cards the thread lacks ride with it", async () => {
+it("the opening screen: a plain greeting, and each part's asks in the inbox's order; the cards the thread lacks ride with it", async () => {
   const check = (ref: string, group: string, isBlocking?: boolean) =>
     ({
       at: null,
@@ -193,7 +193,7 @@ test("the opening screen: a plain greeting, and each part's asks in the inbox's 
   expect((older as { opening?: unknown }).opening).toBeUndefined();
 });
 
-test("an entry whose answer cites what he deleted is hidden; a blanked entry is gone; the rest show, oldest first", async () => {
+it("an entry whose answer cites what he deleted is hidden; a blanked entry is gone; the rest show, oldest first", async () => {
   entry("What did Kit say?", ["obs_000000000001"]);
   entry("When is the dentist?", ["obs_000000000002"]);
   db.run(
@@ -219,7 +219,7 @@ test("an entry whose answer cites what he deleted is hidden; a blanked entry is 
   });
 });
 
-test("a correction to an entry's event zone refreshes the thread version", async () => {
+it("a correction to an entry's event zone refreshes the thread version", async () => {
   entry("An earlier exchange", []);
   const zone = spyOn(
     await import("../../memory/time/zone-store"),
@@ -234,7 +234,7 @@ test("a correction to an entry's event zone refreshes the thread version", async
   expect(next.version).not.toBe(first.version);
 });
 
-test("an agent's late reply is an entry of its own that follows his ask", async () => {
+it("an agent's late reply is an entry of its own that follows his ask", async () => {
   entry("How is the boiler going?", []);
   db.run(
     "insert into thread_entry (asked_at, answer, answered_at, follows) values (?1, 'The plumber comes Thursday.', ?1, 1)",
@@ -254,7 +254,7 @@ test("an agent's late reply is an entry of its own that follows his ask", async 
   );
 });
 
-test("an entry carries its handed work (kind, estimate, whether it runs, its matter) and both sides' reactions", async () => {
+it("an entry carries its handed work (kind, estimate, whether it runs, its matter) and both sides' reactions", async () => {
   entry("Find me a plumber", []);
   db.run(
     "update assignment set matter_id = 'matter_plumber' where id = 'asg_a'"
@@ -293,7 +293,7 @@ test("an entry carries its handed work (kind, estimate, whether it runs, its mat
   );
 });
 
-test("a project's handed work runs until its assignment closes, and shows its agent's quiet line: what it does now, its eta as the time from the hand-over", async () => {
+it("a project's handed work runs until its assignment closes, and shows its agent's quiet line: what it does now, its eta as the time from the hand-over", async () => {
   entry("Tidy my made-up garden photos", []);
   const at = new Date(Date.now() - 60_000).toISOString();
   db.run(
@@ -377,7 +377,7 @@ test("a project's handed work runs until its assignment closes, and shows its ag
   expect((await handed())?.running).toBe(false);
 });
 
-test("an entry his deletion names is hidden at read, before the agent service blanks it", async () => {
+it("an entry his deletion names is hidden at read, before the agent service blanks it", async () => {
   entry("Where is the spare key?", []);
   appendJsonl(CORRECTIONS, Correction, [
     {
@@ -400,7 +400,7 @@ test("an entry his deletion names is hidden at read, before the agent service bl
   }
 });
 
-test("How am I doing? shows on the first card he answered in the app that day, with his mark", async () => {
+it("How am I doing? shows on the first card he answered in the app that day, with his mark", async () => {
   const now = new Date(Date.now() - 3_600_000);
   const { id } = await submitOwnerRequest(
     "agent_service",
@@ -448,7 +448,7 @@ test("How am I doing? shows on the first card he answered in the app that day, w
   );
 });
 
-test("a closed card on the page: a second poll with nothing changed reads no people (#2569)", async () => {
+it("a closed card on the page: a second poll with nothing changed reads no people (#2569)", async () => {
   const now = new Date(Date.now() - 3_600_000);
   const { id } = await submitOwnerRequest(
     "agent_service",
@@ -481,7 +481,7 @@ test("a closed card on the page: a second poll with nothing changed reads no peo
   expect(readPeople.mock.calls.length).toBe(reads);
 });
 
-test("an old open card shows only on the first page; after it closes it belongs to its dated page", async () => {
+it("an old open card shows only on the first page; after it closes it belongs to its dated page", async () => {
   const asked = new Date(Date.now() - 10 * 86_400_000);
   const { id } = await submitOwnerRequest(
     "agent_service",
@@ -545,7 +545,7 @@ const check = (ref: string, group: string, at: string | null) =>
     ref,
   }) as never;
 
-test("an open fix check is on the first page with 100 older asks; ending checks are no ask at all", async () => {
+it("an open fix check is on the first page with 100 older asks; ending checks are no ask at all", async () => {
   const checks = [
     ...Array.from({ length: 100 }, (_, i) =>
       check(`name:p${i}`, "name", "2026-11-20T10:00:00.000Z")
@@ -564,7 +564,7 @@ test("an open fix check is on the first page with 100 older asks; ending checks 
 
 // Regression case home-lost-your-move (4 Dec 2026): his urgent your move cards left his opening screen with the thread;
 // they ride in `opening` (its part and its card), never in the thread.
-test("a due your move card opens his screen, never the thread", async () => {
+it("a due your move card opens his screen, never the thread", async () => {
   entry("Who drives me tomorrow?", []);
   spyOn(await import("./inbox"), "readOpenRequests").mockResolvedValue([
     check("voice:v1", "voice", null),
@@ -582,7 +582,7 @@ test("a due your move card opens his screen, never the thread", async () => {
   expect(items.map((i) => i.ref).filter(Boolean)).toEqual(["voice:v1"]);
 });
 
-test("a card carries its matters' icons for the row's face; a matter with none stays as it was", () => {
+it("a card carries its matters' icons for the row's face; a matter with none stays as it was", () => {
   const looks = new Map([
     ["matter_leak", { icon: "water", status: "moving" as const }],
     ["matter_vague", { status: "moving" as const }],
@@ -606,7 +606,7 @@ test("a card carries its matters' icons for the row's face; a matter with none s
 });
 
 // Regression case other-message-files-open: the phone reads cards here, not only from read_pending_owner_requests.
-test("other-message-files-open: read_life_conversation mints recent and quoted chat-file tokens after version checks, for open and closed cards", async () => {
+it("other-message-files-open: read_life_conversation mints recent and quoted chat-file tokens after version checks, for open and closed cards", async () => {
   const now = new Date(clock().getTime() - SECOND);
   const file = { kind: "photo", name: "picture.jpg" };
   const { id } = await submitOwnerRequest(

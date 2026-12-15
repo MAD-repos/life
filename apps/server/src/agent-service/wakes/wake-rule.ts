@@ -45,14 +45,24 @@ import type { AgentService } from "../store/agent-service-writes";
 // contract's rules. Its own fallow zone below the turns: it reads the store and the memory, never the agent service above it.
 // The due wakes (`wake-due.ts`), the steering (`steer-running-turns.ts`), the turns and the agent's actions apply it.
 
-/** An agent's `set_assignment_wake_conditions`: its new wait, and whether he lifted his standing watch (`end_standing`, never stored). */
+const optWaitText = (max: number) =>
+  z.string().trim().min(1).max(max).optional();
+
+/** An agent's `set_assignment_wake_conditions`: its new wait, optional independent Matter wait key/anchors/fallback reason, and whether he lifted his standing watch (`end_standing`, never stored). */
 export const AgentWaitAsk = AgentWait.extend({
+  afterRef: optWaitText(400),
+  cancel: z.literal(true).optional(),
+  effectiveAt: z.iso.datetime().optional(),
   end_standing: z
     .literal(true)
     .optional()
     .describe(
       "Drop every standing filter not named again in `events`: he lifted a standing watch"
     ),
+  expectedRevision: z.int().min(1).optional(),
+  fallbackReason: optWaitText(200),
+  stepId: optWaitText(120),
+  waitId: optWaitText(120),
 }).strict();
 export type AgentWaitAsk = z.infer<typeof AgentWaitAsk>;
 
@@ -110,7 +120,17 @@ export function withStandingOf(
   previous: readonly WaitFilter[],
   wait: AgentWaitAsk
 ): { error: string } | { wait: AgentWait } {
-  const { end_standing: isEnding, ...rest } = wait;
+  const {
+    afterRef: _a,
+    cancel: _c,
+    effectiveAt: _ea,
+    end_standing: isEnding,
+    expectedRevision: _er,
+    fallbackReason: _fr,
+    stepId: _si,
+    waitId: _wi,
+    ...rest
+  } = wait;
   const standing = new Set(
     isEnding ? [] : previous.filter((f) => f.standing).map(standingKeyOf)
   );
@@ -262,6 +282,42 @@ const causeOf = (
   return AT_ONCE.includes(e.name) || !isDirect(e) ? "answer" : "event";
 };
 
+const isMatterDeadlineEvent = (e: EventRow): boolean => {
+  if (e.name !== "matter.woke") {
+    return false;
+  }
+  try {
+    const parsed: unknown = JSON.parse(e.payload);
+    return (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "why" in parsed &&
+      parsed.why === "until"
+    );
+  } catch {
+    return false;
+  }
+};
+
+const earliestDeadlineOf = (
+  waitUntil: string | null,
+  deadlineEvent: EventRow | undefined
+): { at: number; cause: "deadline" } | null => {
+  const sqlAt = waitUntil === null ? undefined : at(waitUntil);
+  const eventAt =
+    deadlineEvent === undefined ? undefined : at(deadlineEvent.received_at);
+  if (sqlAt === undefined && eventAt === undefined) {
+    return null;
+  }
+  if (sqlAt === undefined) {
+    return { at: eventAt ?? 0, cause: "deadline" };
+  }
+  if (eventAt === undefined) {
+    return { at: sqlAt, cause: "deadline" };
+  }
+  return { at: Math.min(sqlAt, eventAt), cause: "deadline" };
+};
+
 /**
  * When an assignment's next turn is due and why, from its own turns and events, or null while its turn runs: a failed
  * turn's retry; else the soonest of his answer (at once, or, its retries spent, the last retry's gap after the last
@@ -302,15 +358,17 @@ export function nextWakeOf(
       cause: causeOf(answer, isDirect),
     };
   }
-  const deadline = {
-    at: at(s.wait_until ?? s.opened_at),
-    cause: "deadline" as const,
-  };
-  const [first] = events;
-  if (!first) {
+  const deadlineEvent = events.find(isMatterDeadlineEvent);
+  const deadline = earliestDeadlineOf(s.wait_until, deadlineEvent);
+  const rest =
+    deadlineEvent === undefined
+      ? events
+      : events.filter((e) => e !== deadlineEvent);
+  const [first] = rest;
+  if (first === undefined) {
     return deadline;
   }
-  const newest = Math.max(...events.map((e) => at(e.received_at)));
+  const newest = Math.max(...rest.map((e) => at(e.received_at)));
   const event = {
     at: Math.max(
       Math.min(
@@ -321,7 +379,7 @@ export function nextWakeOf(
     ),
     cause: "event" as const,
   };
-  return event.at < deadline.at ? event : deadline;
+  return deadline === null || event.at < deadline.at ? event : deadline;
 }
 
 /**

@@ -551,13 +551,12 @@ function readNewMessages(
       s.read
     )(new Date(fallbackSince))
       .filter((e) => !isLifeOutput(e) && (!isMeasuredCopy() || e.at <= now))
-      .toSorted((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
-      .slice(0, MAX_PAGE);
+      .toSorted((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
     const startRow = Math.max(0, end - replayed.length);
     return {
-      end,
+      end: Math.max(end, startRow + replayed.length),
       from: startRow,
-      isCut: false,
+      isCut: replayed.length > MAX_PAGE,
       messages: replayed.map(
         (e, i) => [startRow + i, e] as [number, SourceEvent]
       ),

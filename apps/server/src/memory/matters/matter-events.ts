@@ -19,6 +19,14 @@ import { citedOfEvent, wordsOfEvent } from "./matter-support";
 type Kind = MatterEvent["kind"];
 type EventOf<K extends Kind> = Extract<MatterEvent, { kind: K }>;
 
+const CONTROL_FIELD = new Map<string, string>([
+  ["dismissed", "dismissed"],
+  ["feedback", "feedback"],
+  ["hand_back", "control"],
+  ["reject_close", "rejectedClosures"],
+  ["take", "control"],
+]);
+
 /** The fields an event sets, which his own event on them holds against Life's later ones. */
 function fieldsOf(e: MatterEvent): string[] {
   switch (e.kind) {
@@ -30,19 +38,7 @@ function fieldsOf(e: MatterEvent): string[] {
     case "merged_into":
       return ["lifecycle"];
     case "control":
-      if (e.action === "take" || e.action === "hand_back") {
-        return ["control"];
-      }
-      if (e.action === "dismissed") {
-        return ["dismissed"];
-      }
-      if (e.action === "reject_close") {
-        return ["rejectedClosures"];
-      }
-      if (e.action === "feedback") {
-        return ["feedback"];
-      }
-      return ["snooze"];
+      return [CONTROL_FIELD.get(e.action) ?? "snooze"];
     case "step_ended":
     case "step_reopened":
       return [`step:${e.step}`];
@@ -118,19 +114,17 @@ const clearOnClose = [
   "handBack",
   "heldSince",
   "snoozedUntil",
+  "waits",
   "watch",
 ] as const;
-
-/** The step kinds that can be open: a to-do, a promise, a wait, a to-do item (none named: a to-do). */
-const ACTIONABLE_STEP_KINDS: readonly string[] = [
+const ACTIONABLE_STEP_KINDS = new Set([
   "promise",
   "to_do",
   "todo_item",
   "waiting_on_someone",
-];
-/** Whether a step of `kind` can be open, whatever record holds it. The one actionable rule. Pure. */
+]);
 export const isActionableStepKind = (kind?: string) =>
-  kind === undefined || ACTIONABLE_STEP_KINDS.includes(kind);
+  kind === undefined || ACTIONABLE_STEP_KINDS.has(kind);
 
 /** Applies `step_ended` and fold-closes an open matter once its last actionable step ends, obeying the same guards as `closed` (`rejectedClosures`, `isOnRaisingLineOnly`, and `isPastHold` after his reopen). Pure. */
 function foldStepEnded(
@@ -301,12 +295,20 @@ const APPLY: {
       },
     ],
   }),
-  step_ended: (m, e) => ({
-    ...m,
-    steps: m.steps.map((s) =>
-      s.id === e.step ? { ...s, endedBy: e.by, ending: e.ending } : s
+  step_ended: (m, e) =>
+    withWaits(
+      {
+        ...m,
+        steps: m.steps.map((s) =>
+          s.id === e.step ? { ...s, endedBy: e.by, ending: e.ending } : s
+        ),
+      },
+      Object.fromEntries(
+        Object.entries(m.waits ?? {}).filter(
+          ([key, w]) => key !== e.step && w.stepId !== e.step
+        )
+      )
     ),
-  }),
   step_reopened: (m, e) => ({
     ...m,
     steps: m.steps.map((s) => {
@@ -317,14 +319,35 @@ const APPLY: {
       return owed;
     }),
   }),
-  // The same watch again keeps its `since` (case matter-watch-unchanged-preserves-since).
+  // Independent per-wait updates/cancels (`waitId ?? watch.stepId ?? "default"`); unchanged keeps `since`.
   watch: (m, e) => {
-    const { since = e.at, ...was } = m.watch ?? {};
+    const key = e.waitId ?? e.watch?.stepId ?? "default";
+    const prior: Record<string, NonNullable<MatterNow["watch"]>> = {
+      ...(m.waits ?? (m.watch ? { default: m.watch } : {})),
+    };
+    if (e.watch === null) {
+      return withWaits(
+        m,
+        Object.fromEntries(Object.entries(prior).filter(([k]) => k !== key))
+      );
+    }
+    const { since = e.at, ...was } = prior[key] ?? {};
     const kept = Bun.deepEquals(was, e.watch) ? since : e.at;
-    return e.watch
-      ? { ...m, watch: { ...e.watch, since: kept } }
-      : without(m, "watch");
+    return withWaits(m, { ...prior, [key]: { ...e.watch, since: kept } });
   },
+};
+
+const withWaits = (
+  m: MatterNow,
+  waits: Record<string, NonNullable<MatterNow["watch"]>>
+): MatterNow => {
+  const entries = Object.entries(waits);
+  const primary = waits.default ?? entries[0]?.[1];
+  return {
+    ...without(m, "waits", "watch"),
+    ...(entries.length > 0 ? { waits } : {}),
+    ...(primary ? { watch: primary } : {}),
+  };
 };
 
 const openedOf = ({
@@ -517,28 +540,22 @@ export function projectMatterEvents(
   return { matters: [...byId.values()], refused };
 }
 
-/** Whether `m` is open (not closing, closed, or merged). The one "is open" predicate. Pure. */
+/** Whether `m` is open (not closing, closed, or merged). Pure. */
 export const isOpenMatter = (m: Pick<MatterNow, "lifecycle" | "mergedInto">) =>
   m.lifecycle === "open" && !m.mergedInto;
-
-/** Whether `m` is still active in screening: open or closing, never closed or merged. Pure. */
-export const isEligibleForMatterReview = (
-  m: Pick<MatterNow, "lifecycle" | "mergedInto">
-) => isOpenMatter(m) || isClosingMatter(m);
-
-/** A step by its id or first ref, which owns it; later refs only cite evidence. */
-export const stepOfRef = (m: MatterNow, ref: string) =>
-  m.steps.find((s) => s.id === ref || s.refs[0]?.ref === ref);
-
 /** Whether `m` is closing (an indirect ending clue awaiting confirmation, not merged). Pure. */
 export const isClosingMatter = (
   m: Pick<MatterNow, "lifecycle" | "mergedInto">
 ) => m.lifecycle === "closing" && !m.mergedInto;
-
-/** A step still owed: not ended, nor ended on an unconfirmed clue. */
+/** Whether `m` is still active in screening: open or closing, never closed or merged. Pure. */
+export const isEligibleForMatterReview = (
+  m: Pick<MatterNow, "lifecycle" | "mergedInto">
+) => isOpenMatter(m) || isClosingMatter(m);
+/** A step by its id or first ref, which owns it; later refs only cite evidence. */
+export const stepOfRef = (m: MatterNow, ref: string) =>
+  m.steps.find((s) => s.id === ref || s.refs[0]?.ref === ref);
 const isOwed = (s: MatterNowStep) => !s.ending;
-
-/** The open matters breaking the invariant: each must carry a watch, a step he owes, or a live worker lease (`hasLiveLease`, the agent service's `matter_work`). Pure. */
+/** Open matters breaking the invariant: each must carry a watch, an owner step, or a live worker lease. Pure. */
 export const uncarriedOpenMattersOf = (
   matters: readonly MatterNow[],
   hasLiveLease: (matterId: string) => boolean
@@ -550,8 +567,7 @@ export const uncarriedOpenMattersOf = (
       !m.steps.some((s) => s.owes === "owner" && isOwed(s)) &&
       !hasLiveLease(m.id)
   );
-
-/** The log's events in order, each line parsed once per process (`readAppended`, grown in place: only read). */
+/** The log's events in order, each line parsed once per process (`readAppended`). */
 export const readMatterLog = (file = MATTER_LOG): readonly MatterEvent[] =>
   readAppended(
     file,
@@ -561,7 +577,6 @@ export const readMatterLog = (file = MATTER_LOG): readonly MatterEvent[] =>
       all.push(e);
     }
   );
-
 /** Every ref whose deletion changes `e` or its folded rejection list, for index invalidation. */
 export const eventRefsOf = (e: MatterEvent) => [
   e.id,
@@ -571,18 +586,12 @@ export const eventRefsOf = (e: MatterEvent) => [
     ? (e.rejectedRefs ?? [])
     : []),
 ];
-
 /** Whether a deletion takes event `e`: its id, matter, or any cited record deleted/cut. */
 export const isEventDeleted = (e: MatterEvent, d: Deletions) =>
   isGone(e.id, d) ||
   isGone(e.matterId, d) ||
   citedOfEvent(e).some((r) => isGone(r, d) || isCut(r, d));
-
-/**
- * Folds `events` in log order while applying deletion visibility (`isEventDeleted`): when a deleted `revised` event
- * carried working Markdown (`body`), suppresses any earlier `body` immediately (`bodySuppressed: true`) rather than
- * silently restoring stale prose, until a later clean revision replaces it.
- */
+/** Folds visible events in log order; deleting a `revised` prose body sets `bodySuppressed` instead of restoring stale prose. */
 export function foldVisibleMatterEvents(
   fold: MatterFold,
   events: readonly MatterEvent[],

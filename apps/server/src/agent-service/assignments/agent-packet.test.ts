@@ -8,6 +8,7 @@ import {
   test,
 } from "bun:test";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock, DAY, HOUR, iso, MIN } from "../../core/clock";
@@ -16,8 +17,10 @@ import { writeJson } from "../../core/files";
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { matcherOf } from "../../events/event-match";
 import { messageMatchableOf, messagePayloadOf } from "../../events/events";
+import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { projectSituationPath } from "../../memory/pages/situation-parts";
 import { readPeople } from "../../memory/people/read-people";
+import { MATTER_LOG } from "../../memory/store/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the sources Life reads
 import * as sourcesModule from "../../memory/units/sources";
 import { promptNameOf } from "../../models/prompt-parts";
@@ -334,12 +337,29 @@ const markedViewOf = (id: string, refs: string[], goal?: string): unknown => {
   return goal === undefined ? v : { ...v, goal: { by: "life", text: goal } };
 };
 
-/** The due wakes while matter `marked` holds steps `refs` (its goal marked) and a peer's matter shares its project. */
+const MARKED_MATTER = "matter_000000000001";
+const PEER_MATTER = "matter_000000000002";
+
+const seedMarkedMatter = (id: string, goal: string): void => {
+  appendMatterEvent({
+    at: clock().toISOString(),
+    by: "owner",
+    goal,
+    kind: "opened",
+    matterId: id,
+    origin: "ask",
+    people: [],
+    primary: { at: clock().toISOString(), ref: `msg:whatsapp|${id}` },
+    projects: [],
+  });
+};
+
+/** The due wakes while matter `MARKED_MATTER` holds steps `refs` (its goal marked) and a peer's matter shares its project. */
 const wakeOnMarkedOf = (d: AgentService, refs: string[]): Promise<void> =>
   withMatters(
     [
-      markedViewOf("marked", refs, markOf("goal")),
-      markedViewOf("peer", ["obs_peer"]),
+      markedViewOf(MARKED_MATTER, refs, markOf("goal")),
+      markedViewOf(PEER_MATTER, ["obs_peer"]),
     ],
     () => wakeDue(d)
   );
@@ -360,16 +380,19 @@ const threadEntryOf = (
     ).lastInsertRowid
   );
 
-/** A fresh packet: an agent on matter `marked` from his marked words, a peer on the same project, a queued event. */
+/** A fresh packet: an agent on matter `MARKED_MATTER` from his marked words, a peer on the same project, a queued event. */
 const freshPacketOf = async (
   t: TestAgentService
 ): Promise<{ message: string; mine: OnMatter }> => {
+  await rm(MATTER_LOG, { force: true });
+  seedMarkedMatter(MARKED_MATTER, "Oven repair");
+  seedMarkedMatter(PEER_MATTER, "Peer goal");
   project("test-marked", "", `Oven plan. ${markOf("project")}`);
-  const mine = await agentOnMatterOf(t.agentService, "marked", {
+  const mine = await agentOnMatterOf(t.agentService, MARKED_MATTER, {
     notes: markOf("notes"),
     said: markOf("said"),
   });
-  await agentOnMatterOf(t.agentService, "peer", { notes: markOf("peer") });
+  await agentOnMatterOf(t.agentService, PEER_MATTER, { notes: markOf("peer") });
   queueMessageOf(t.agentService, mine.s, "a", { note: markOf("event") });
   await wakeOnMarkedOf(t.agentService, ["obs_m1"]);
   const said = t.fake.said.find((x) => x.message.includes(markOf("said")));
@@ -415,18 +438,24 @@ const askThreadOf = (db: AgentService["db"]): number => {
 describe("content as data", () => {
   it("desk-packet-his-words-never-wrapped: a fresh packet and a resumed wake carry recorded content in one data block and his words outside every one", async () => {
     const t = setup();
-    const fresh = await freshPacketOf(t);
-    const woken = await resumedWakeOf(t, fresh.mine);
-    expect([
-      ...placementProblemsOf(fresh.message, {
-        his: [markOf("said")],
-        recorded: ["goal", "obs_m1", "project", "notes", "event"].map(markOf),
-      }),
-      ...placementProblemsOf(woken, {
-        his: [markOf("redraft")],
-        recorded: ["goal", "obs_m2", "notes", "event2"].map(markOf),
-      }),
-    ]).toStrictEqual([]);
+    try {
+      const fresh = await freshPacketOf(t);
+      const woken = await resumedWakeOf(t, fresh.mine);
+      expect(
+        placementProblemsOf(fresh.message, {
+          his: [markOf("said")],
+          recorded: ["goal", "obs_m1", "project", "notes", "event"].map(markOf),
+        })
+      ).toStrictEqual([]);
+      expect(
+        placementProblemsOf(woken, {
+          his: [markOf("redraft")],
+          recorded: ["goal", "obs_m2", "notes", "event2"].map(markOf),
+        })
+      ).toStrictEqual([]);
+    } finally {
+      await rm(MATTER_LOG, { force: true });
+    }
   });
 
   it("desk-packet-his-words-never-wrapped: an ask, a steer and a carried start hold what Life posted and his past exchanges as data, his ask as his", () => {

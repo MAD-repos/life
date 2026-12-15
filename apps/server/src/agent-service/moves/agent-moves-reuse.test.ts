@@ -1,11 +1,9 @@
-import { afterEach, expect, setSystemTime, test } from "bun:test";
-import { utimesSync } from "node:fs";
+import { afterEach, expect, test as it, setSystemTime } from "bun:test";
 import {
   agentOf,
   assignmentOf,
   handedSteps,
   openTurn,
-  resolveNotesPath,
 } from "../../agent-service-reads/agent-service-read";
 import {
   PARKED_FOR,
@@ -125,7 +123,7 @@ async function holding() {
   return { ...t, old, other };
 }
 
-test("switching A -> B -> A resumes A's prior idle session with fresh NOTES.md on an isOwn agent", async () => {
+it("switching A -> B -> A resumes A's prior idle session with fresh NOTES.md on an isOwn agent", async () => {
   const { agentService, dir, fake } = setup();
   agentService.embedder = null;
   const other = fakeRuntime();
@@ -172,7 +170,7 @@ test("switching A -> B -> A resumes A's prior idle session with fresh NOTES.md o
     { at: ago(4), kind: "said", text: "Test: before fake last spoke" },
     { at: ago(2), kind: "said", text: "Test: other booked the plumber" },
   ]);
-  // Switch other -> fake: prior fake session is idle, so it is reopened and resumed with fresh NOTES.md.
+  // Switch other -> fake: prior fake session is idle, so it is reopened and resumed.
   await commitRuntimeSwitch(
     agentService,
     id,
@@ -180,9 +178,7 @@ test("switching A -> B -> A resumes A's prior idle session with fresh NOTES.md o
     "ask_back_to_fake",
     "Test notes: latest handoff from other"
   );
-  // Notes written before both: the parked session's last word is the later watermark.
-  const notes = resolveNotesPath(on(agentService, id).notes_path) ?? "";
-  utimesSync(notes, new Date(ago(5)), new Date(ago(5)));
+  // The parked session's last word is the watermark for delta handoff.
   expect(agentOf(agentService.db, id)).toMatchObject({
     link: first?.link,
     runtime: "fake",
@@ -220,13 +216,11 @@ test("switching A -> B -> A resumes A's prior idle session with fresh NOTES.md o
   await wakeDue(agentService);
   const resumed = fake.said.at(-1);
   expect(resumed?.ref).toBe(first?.session ?? "");
-  expect(resumed?.message).toContain("Test notes: latest handoff from other");
-  expect(resumed?.message).toContain("notes above");
   expect(resumed?.message).toContain("Test: other booked the plumber");
   expect(resumed?.message).not.toContain("Test: before fake last spoke");
 });
 
-test.each(["gone", "running"] as const)(
+it.each(["gone", "running"] as const)(
   "switching back falls back cleanly to a fresh session when the prior session is %s",
   async (state) => {
     const { agentService, fake, old, other } = await holding();
@@ -258,7 +252,7 @@ test.each(["gone", "running"] as const)(
   }
 );
 
-test("a switch whose reopened session fails to resume starts fresh; only a fresh one failing rolls back, the old session kept", async () => {
+it("a switch whose reopened session fails to resume starts fresh; only a fresh one failing rolls back, the old session kept", async () => {
   const { agentService, fake, old, other } = await holding();
   const firstSession = agentOf(agentService.db, old)?.session ?? "";
   advance(MIN);
@@ -314,7 +308,7 @@ test("a switch whose reopened session fails to resume starts fresh; only a fresh
   expect(fresh).not.toBe(firstSession);
 });
 
-test("a switch whose reopened session fails to resume goes on fresh and is done when the fresh turn begins", async () => {
+it("a switch whose reopened session fails to resume goes on fresh and is done when the fresh turn begins", async () => {
   const { agentService, fake, old, other } = await holding();
   const firstSession = agentOf(agentService.db, old)?.session ?? "";
   advance(MIN);
@@ -353,7 +347,7 @@ test("a switch whose reopened session fails to resume goes on fresh and is done 
   ).toEqual({ failed: null });
 });
 
-test("a parked session comes back with the model and effort it ran on, and only within a day of its end", async () => {
+it("a parked session comes back with the model and effort it ran on, and only within a day of its end", async () => {
   const { agentService, old, other } = await holding();
   seeding(agentService.db).run(
     "update agent set model = 'made-up-model', effort = 'high' where id = ?",
@@ -390,7 +384,7 @@ test("a parked session comes back with the model and effort it ran on, and only 
   });
 });
 
-test("a switch back within a day reopens the parked session on the model and effort it ran on", async () => {
+it("a switch back within a day reopens the parked session on the model and effort it ran on", async () => {
   const { agentService, old, other } = await holding();
   seeding(agentService.db).run(
     "update agent set model = 'made-up-model', effort = 'high' where id = ?",
@@ -414,7 +408,7 @@ test("a switch back within a day reopens the parked session on the model and eff
   });
 });
 
-test("switching a matter holder back to its prior idle session forgets the steps it was shown and includes fresh NOTES.md without repeating firstTurnOf", async () => {
+it("switching a matter holder back to its prior idle session forgets the steps it was shown and includes fresh NOTES.md without repeating firstTurnOf", async () => {
   const matter = { id: "matter_00000000a078", steps: [STEP] };
   await withBook([toDo(STEP, "I'll fix the boiler")], matter, async () => {
     const { agentService, fake, old, other } = await holding();
@@ -456,7 +450,7 @@ test("switching a matter holder back to its prior idle session forgets the steps
   });
 });
 
-test("a secondary isOwn assignment waking after move clears still receives NOTES.md when its previous turn ran on another session", async () => {
+it("a secondary isOwn assignment waking after move clears still receives NOTES.md when its previous turn ran on another session", async () => {
   const { agentService, fake, old, other } = await holding();
   const firstSession = agentOf(agentService.db, old)?.session ?? "";
   // Give `other` a distinct session ref sequence from `fake` (real runtimes never share session ids).
@@ -528,9 +522,7 @@ test("a secondary isOwn assignment waking after move clears still receives NOTES
   await wakeDue(agentService);
   const ownResumed = fake.said.at(-1);
   expect(ownResumed?.ref).toBe(firstSession);
-  expect(ownResumed?.message).toContain(
-    "Test notes: own assignment update from other"
-  );
+  expect(ownResumed?.message).toContain("Woken by the agent service: retry.");
   await setAssignmentWakeConditions(agentService, own, {
     events: [ANA],
     reason: "own next",

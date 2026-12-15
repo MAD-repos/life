@@ -177,7 +177,7 @@ export async function fenceOpenTurn(
 
 /** Whether open turn `t` can be reconciled against its runtime state (`endLostTurns`). */
 function canReconcileTurn(db: AgentService["db"], t: TurnRow) {
-  if (activeTurnOf(db, t.id)?.isReminding) {
+  if (activeTurnOf(db, t.id)?.isReminding === true) {
     return null;
   }
   const watched = isWatchedTurn(db, t.id);
@@ -213,7 +213,7 @@ async function settleLostTurn(
   await settleRecoveredTurn(agentService, t.id, {
     ok:
       turnRuleOf(t.cause).endsAs === undefined && typeof t.outcome === "string",
-    ...(watched && !t.outcome
+    ...(watched && t.outcome === null
       ? { why: "the runtime session ended before the turn settled" }
       : {}),
   });
@@ -280,7 +280,7 @@ export function endTurnsCutByRestart(agentService: AgentService) {
     const usage = readRecoveredUsage(agentService, t, t.runtime);
     if (
       runAgentServiceTransaction(agentService.db, () =>
-        closeTurnInTx(agentService.db, t, "cut", usage)
+        closeTurnInTx(agentService.db, t, "cut", { usage })
       )
     ) {
       logTurnEnded(t, "cut", usage);

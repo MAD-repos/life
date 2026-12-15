@@ -1,4 +1,3 @@
-import { agentForMatterInStore } from "../../agent-service-reads/agent-reads";
 import type {
   AgentServiceRead,
   AssignmentRow,
@@ -26,7 +25,7 @@ import type { EventChannel } from "../../events/event-channels";
 import { EVENT_CHANNELS } from "../../events/event-channels";
 import type { Party } from "../../memory/identity/party";
 import { readDirectoryChangesSince } from "../../memory/identity/read-truth";
-import { isHeldOf } from "../../memory/matters/held-matters";
+import { readOpenMatters } from "../../memory/matters/matter-index-reads";
 import { readMattersForAutomaticAssignment } from "../../memory/matters/matter-list";
 import { matterFinderOf } from "../../memory/matters/matter-steps";
 import type { MatterView } from "../../memory/matters/matters";
@@ -47,6 +46,7 @@ import { latestInUseOf } from "../../memory/refs/ref-kinds";
 import { dayNow, localDate, localTime } from "../../memory/time/zone-store";
 import { readLiveUnits } from "../../memory/units/read-units";
 import { sourceOf } from "../../memory/units/sources";
+import { activeWaitsOfMatter } from "../../records/matter-event";
 import type { EventFilter } from "../../records/registered-agent";
 import { hasMessageKeys } from "../../records/registered-agent";
 import { matterRowsNowOf } from "../matters/matter-rows";
@@ -582,19 +582,10 @@ async function readHealth(
     people
   );
   const agentService = readAgentServiceStore(
-    (db) => {
-      const agentFor = agentForMatterInStore(db, people.truth);
-      return {
-        agentByMatter: new Map(matters.map((v) => [v.id, agentFor(v)])),
-        holds: heldByAgents(db),
-      };
-    },
-    { agentByMatter: new Map<string, string | undefined>(), holds: [] }
+    (db) => heldByAgents(db),
+    [] as ReturnType<typeof heldByAgents>
   );
-  const { agentByMatter, holds } =
-    agentService.state === "ok"
-      ? agentService.value
-      : { agentByMatter: new Map<string, string | undefined>(), holds: [] };
+  const holds = agentService.state === "ok" ? agentService.value : [];
   const needsYou = matterRowsNowOf(
     matters.map((v) => ({
       id: v.id,
@@ -603,17 +594,18 @@ async function readHealth(
     })),
     await readOpenRequests()
   ).filter((row) => row.needsYou).length;
+  const coveredByWatchOrHold = new Set(
+    readOpenMatters()
+      .filter((m) => m.control === "owner" || activeWaitsOfMatter(m).length > 0)
+      .map((m) => m.id)
+  );
   return {
     needsYou,
     rows: healthRowsOf({
       agents: r.agents,
       book: read.book,
+      coveredByWatchOrHold,
       requestsForOwner: facts.requestsForOwner,
-      facts: {
-        ...facts,
-        agentFor: (v) => (v.id ? agentByMatter.get(v.id) : undefined),
-        isHeld: isHeldOf(holds),
-      },
       holds,
       lastNeedsYou,
       matters,

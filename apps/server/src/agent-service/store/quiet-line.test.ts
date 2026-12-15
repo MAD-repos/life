@@ -1,8 +1,5 @@
-import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
-import {
-  assignmentOf,
-  readNotes,
-} from "../../agent-service-reads/agent-service-read";
+import { afterEach, expect, test as it, setSystemTime, spyOn } from "bun:test";
+import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { quietLineOf } from "../../agent-service-reads/thread-reads";
 import { clock, HOUR } from "../../core/clock";
 import { agentsNow } from "../../host/agents/agents-now";
@@ -27,7 +24,7 @@ const lineOf = (db: Parameters<typeof agentsNow>[0], id: string) => {
   return { doing: a?.doing, eta: a?.eta };
 };
 
-test("the quiet line: the agent tool server's set_assignment_wake_conditions and replace_matter_work_notes write it when given `doing` (a new one replaces its eta), keep it when not or when the wait is refused, and the agent's read shows it", async () => {
+it("the quiet line: the agent tool server's set_assignment_wake_conditions and replace_matter_work_notes write it when given `doing` (a new one replaces its eta), keep it when not or when the wait is refused, and the agent's read shows it", async () => {
   const t = setup();
   const id = register(t.agentService, {
     brief: "Test: tidy the made-up recipe folder",
@@ -89,7 +86,6 @@ test("the quiet line: the agent tool server's set_assignment_wake_conditions and
       text: "replace these notes",
     })
   ).toContain("`eta` cannot be in the past");
-  expect(readNotes(on(t.agentService, id))).toBe("notes");
   expect(lineOf(t.agentService.db, id)).toEqual({
     doing: "Checking the photos",
     eta: null,
@@ -109,7 +105,7 @@ test("the quiet line: the agent tool server's set_assignment_wake_conditions and
   expect(lineOf(t.agentService.db, caretaker).doing).toBeNull();
 });
 
-test("the quiet line uses the submission instant even if a wait finishes later", async () => {
+it("the quiet line uses the submission instant even if a wait finishes later", async () => {
   const t = setup();
   const id = register(t.agentService, {
     brief: "Test: record when the work was reported",
@@ -209,7 +205,7 @@ const waitFieldsOf = (
   };
 };
 
-test("concurrent quiet-line updates on one assignment keep submission order", async () => {
+it("concurrent quiet-line updates on one assignment keep submission order", async () => {
   const t = setup();
   const id = register(t.agentService, {
     brief: "Test: preserve submission order across overlapping updates",
@@ -276,7 +272,7 @@ test("concurrent quiet-line updates on one assignment keep submission order", as
   }
 });
 
-test("paused set_assignment_wake_conditions and queued replace_matter_work_notes cannot overwrite after handover, Stop, or an unread question", async () => {
+it("paused set_assignment_wake_conditions and queued replace_matter_work_notes cannot overwrite after handover, Stop, or an unread question", async () => {
   // 1. Handover during set_assignment_wake_conditions: new holder's wait, notes and quiet line remain intact.
   {
     const t = setup();
@@ -311,8 +307,6 @@ test("paused set_assignment_wake_conditions and queued replace_matter_work_notes
         [other, "[]", movedUntil, "moved to you", 1, assignmentId]
       );
       const expectedWait = waitFieldsOf(t.agentService.db, assignmentId);
-      const row = assignmentOf(t.agentService.db, assignmentId);
-      const expectedNotes = row ? readNotes(row) : "";
       gate.release();
       const [firstRes, secondRes] = await Promise.all([first, second]);
       expect(firstRes).toContain("assignment is no longer yours");
@@ -320,7 +314,6 @@ test("paused set_assignment_wake_conditions and queued replace_matter_work_notes
       expect(waitFieldsOf(t.agentService.db, assignmentId)).toEqual(
         expectedWait
       );
-      expect(row ? readNotes(row) : "").toBe(expectedNotes);
       expect(quietLineOf(t.agentService.db, assignmentId)).toBeUndefined();
     } finally {
       gate.restore();
@@ -339,8 +332,6 @@ test("paused set_assignment_wake_conditions and queued replace_matter_work_notes
     const gate = await pauseFirstWait(2);
     try {
       const expectedWait = waitFieldsOf(t.agentService.db, assignmentId);
-      const row = assignmentOf(t.agentService.db, assignmentId);
-      const expectedNotes = row ? readNotes(row) : "";
       const first = callAgentToolOf(t, id, "set_assignment_wake_conditions", {
         doing: "Before stop",
         events: [ANA],
@@ -364,7 +355,6 @@ test("paused set_assignment_wake_conditions and queued replace_matter_work_notes
       expect(waitFieldsOf(t.agentService.db, assignmentId)).toEqual(
         expectedWait
       );
-      expect(row ? readNotes(row) : "").toBe(expectedNotes);
       expect(quietLineOf(t.agentService.db, assignmentId)).toBeUndefined();
     } finally {
       gate.restore();
@@ -405,7 +395,7 @@ test("paused set_assignment_wake_conditions and queued replace_matter_work_notes
   }
 });
 
-test.each(["missing table", "current query failure"])(
+it.each(["missing table", "current query failure"])(
   "agent reads a quiet line with %s",
   (shape) => {
     const { agentService, dir } = setup();
@@ -428,7 +418,7 @@ test.each(["missing table", "current query failure"])(
   }
 );
 
-test("the quiet line's rules, in code: 80 characters, no link, no tool name; a refused line writes nothing", async () => {
+it("the quiet line's rules, in code: 80 characters, no link, no tool name; a refused line writes nothing", async () => {
   const t = setup();
   const id = register(t.agentService, {
     brief: "Test: tidy the made-up recipe folder",

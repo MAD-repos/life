@@ -33,11 +33,7 @@ import {
   explainedOf,
   planProblemsOf,
 } from "../../test-data/query-plan-fixture";
-import {
-  openAgentServiceStore,
-  queue,
-  recordRequestAssignment,
-} from "../store/agent-service-writes";
+import { openAgentServiceStore, queue } from "../store/agent-service-writes";
 import { stopAgent } from "../store/agent-session-writes";
 import { seeding } from "../test-support/test-agent-service";
 import { pollAnswers } from "./answer-poll";
@@ -82,8 +78,8 @@ const insertWorker = (
     [id, folder, at]
   );
   seeding(db).run(
-    "insert into assignment (id, agent_id, opened_at, opened_by, wait_until, wait_reason, notes_path) values (?, ?, ?, 'agent_service', ?, 'budget test', ?)",
-    [assignment, id, at, at, join(folder, "NOTES.md")]
+    "insert into assignment (id, agent_id, opened_at, opened_by, wait_until, wait_reason) values (?, ?, ?, 'agent_service', ?, 'budget test')",
+    [assignment, id, at, at]
   );
 };
 
@@ -137,14 +133,13 @@ const settledCardLinesOf = (agentId: string, id: string, i: number): string => {
 
 /** `count` settled cards of made-up assignment `assignmentId`, written as their lines (asked, then withdrawn) and owned. */
 const seedSettledCards = async (
-  db: Database,
+  _db: Database,
   agentId: string,
-  assignmentId: string,
+  _assignmentId: string,
   count: number
 ): Promise<void> => {
   const lines = Array.from({ length: count }, (_, i) => {
     const id = `dec_${i.toString(HEX).padStart(ID_DIGITS, "0")}`;
-    recordRequestAssignment(db, id, assignmentId);
     return settledCardLinesOf(agentId, id, i);
   });
   await appendFile(OWNER_REQUESTS, lines.map((l) => `${l}\n`).join(""));
@@ -161,7 +156,7 @@ const seedClosedAssignments = (db: Database, count: number): void => {
       [agent, at, at]
     );
     seeding(db).run(
-      "insert into assignment (id, agent_id, opened_at, opened_by, wait_until, notes_path, closed_at) values (?, ?, ?, 'agent_service', ?, '/n', ?)",
+      "insert into assignment (id, agent_id, opened_at, opened_by, wait_until, closed_at) values (?, ?, ?, 'agent_service', ?, ?)",
       [s, agent, at, at, at]
     );
     seeding(db).run(
@@ -200,7 +195,7 @@ const cardWorkFor = async (
   try {
     seedClosedAssignments(db, closed);
     await seedSettledCards(db, agent.id, asg.id, cards);
-    recordRequestAssignment(db, (await pendingCard(agent.id)).id, asg.id);
+    await pendingCard(agent.id);
     return await executionsOf(async () => {
       pollAnswers(agentService);
       await checkPendingOwnerRequests(agentService);
@@ -214,9 +209,9 @@ const cardWorkFor = async (
 
 /** A query per settled card, the shape the budget rejects. */
 const perCard = (db: Database): void => {
-  const one = db.query("select 1 from request_owner where request_id = ?");
+  const one = db.query("select 1 from assignment where id = ?");
   for (const d of agentQuestionsNow()) {
-    one.get(d.id);
+    one.get(d.assignment ?? d.id);
   }
 };
 
@@ -327,20 +322,28 @@ describe("agent-service-tick-card-work-budget: reads", () => {
   it("requestOwnersOf keeps stopped agents' open assignments", async () => {
     const { agent, asg, db, done } = await makeAgentService();
     try {
-      const card = await submitOwnerRequest("agent_service", {
-        agent: agent.id,
-        ask: "Stopped agent card",
-        context: "Agent stopped while assignment stayed open.",
-        deadline: deadlineOf(),
-        options: [
-          { id: "ok", label: "OK" },
-          { id: "stop", label: "Stop" },
-        ],
-        question: "Keep going?",
-        recommended: "ok",
-        title: "Stopped card",
-      });
-      recordRequestAssignment(db, card.id, asg.id);
+      const card = await submitOwnerRequest(
+        "agent_service",
+        {
+          agent: agent.id,
+          ask: "Stopped agent card",
+          context: "Agent stopped while assignment stayed open.",
+          deadline: deadlineOf(),
+          options: [
+            { id: "ok", label: "OK" },
+            { id: "stop", label: "Stop" },
+          ],
+          question: "Keep going?",
+          recommended: "ok",
+          title: "Stopped card",
+        },
+        undefined,
+        undefined,
+        {
+          claim: (_on, _matter, _id, _merging, write) =>
+            write({ assignment: asg.id }),
+        }
+      );
       stopAgent(db, agent.id, clock().toISOString());
       const owners = requestOwnersOf(db, agentQuestionsNow());
       expect(owners[card.id]).toStrictEqual({
