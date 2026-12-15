@@ -20,7 +20,7 @@ jobs:
         include:
           - { group: static, runner: ubuntu-24.04 }
           - { group: voice, runner: ubuntu-24.04 }
-          - { group: application, runner: ubuntu-24.04 }
+          - { group: application, runner: xcode-27 }
           - { group: apple, runner: xcode-27 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
@@ -35,6 +35,8 @@ jobs:
           no-cache: true
       - run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git config --global user.name "Life CI"
+          git config --global user.email "ci@example.com"
           bun install --frozen-lockfile --ignore-scripts
       - name: Check the live GNU process table
         if: runner.os == 'Linux'
@@ -55,8 +57,17 @@ jobs:
       - name: Check application prerequisites
         if: matrix.group == 'application'
         run: |
-          if ! command -v restic >/dev/null 2>&1; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq restic
+          if ! command -v timeout >/dev/null 2>&1 || ! command -v restic >/dev/null 2>&1 || ! openssl version | grep -qi '^OpenSSL'; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install coreutils restic openssl
+          fi
+          if [ -d /opt/homebrew/opt/coreutils/libexec/gnubin ]; then
+            echo "/opt/homebrew/opt/coreutils/libexec/gnubin" >> "$GITHUB_PATH"
+            export PATH="/opt/homebrew/opt/coreutils/libexec/gnubin:$PATH"
+          fi
+          OPENSSL_BIN="$(brew --prefix openssl)/bin"
+          if [ -d "$OPENSSL_BIN" ]; then
+            echo "$OPENSSL_BIN" >> "$GITHUB_PATH"
+            export PATH="$OPENSSL_BIN:$PATH"
           fi
           command -v jq timeout restic openssl
           timeout 5 jq --version

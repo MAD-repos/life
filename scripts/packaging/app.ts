@@ -56,7 +56,7 @@ const arch = process.arch === "arm64" ? "arm64" : "amd64";
 const hardened =
   identity === "-" ? [] : ["--options", "runtime", "--timestamp"];
 const run = (cmd: string[], cwd = ROOT) =>
-  execOk(cmd, { cwd, timeout: 900_000 });
+  execOk(cmd, { cwd, timeout: 1_800_000 });
 const sign = (file: string) =>
   run(["codesign", "--force", "--sign", identity, ...hardened, file]);
 const signWith = (entitlementsFile: string, file: string): Promise<string> =>
