@@ -627,7 +627,7 @@ const CHECK_INFRASTRUCTURE_INPUT =
 const DESIGN_INPUT =
   /^(?:apps\/design\/|scripts\/gates\/(?:check\.ts|check-scope\.ts|design-system))/u;
 
-const changesRunner = (file: string): boolean =>
+const isRunnerInput = (file: string): boolean =>
   file === "scripts/gates/check-commands.ts" ||
   file === "scripts/gates/hosted-check.ts";
 
@@ -642,13 +642,13 @@ export const testRootsOf = async (
     files === null ||
     files.some(
       (file: string): boolean =>
-        changesRunner(file) || CHECK_INFRASTRUCTURE_INPUT.test(file)
+        isRunnerInput(file) || CHECK_INFRASTRUCTURE_INPUT.test(file)
     );
   const hasDesign =
     files === null ||
     files.some(
       (file: string): boolean =>
-        isDesignFile(file) || changesRunner(file) || DESIGN_INPUT.test(file)
+        isDesignFile(file) || isRunnerInput(file) || DESIGN_INPUT.test(file)
     );
   const scripts = hasInfrastructure
     ? []
