@@ -179,7 +179,7 @@ const support = [
   },
 ];
 
-export const architecture = (areas, steps) => {
+export const architecture = (areas, steps, matter) => {
   const nodes = areas.flatMap(({ id, title, question, groups }) => [
     {
       id,
@@ -209,6 +209,14 @@ export const architecture = (areas, steps) => {
     },
     nodes: [...nodes, ...support],
     flows: [
+      {
+        id: "matter",
+        title: matter.title,
+        steps: matter.steps.map(({ sources, title }) => ({
+          node: sources[0],
+          note: title,
+        })),
+      },
       {
         id: "promise",
         title: "Follow a spoken promise",

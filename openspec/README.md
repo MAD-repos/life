@@ -24,7 +24,11 @@ journey guide instead. Opening the guide requires Bun. Neither action runs an an
 
 Run `bun scripts/gen/product-view/build.mjs` from the repo root with the official Floorplan
 0.11.0 plugin installed in Codex or Claude Code. Open `.journeys/life-floorplan.html` locally.
-Choose **Follow a spoken promise** or search for a source or journey ID. **Architecture** opens
+Choose **Follow a Matter** to explore a fictional deposit dispute. Select a numbered step for
+the example or a dashed card to see what changes. Try asking “What are we waiting for?” while
+a draft is pending. The step links to its cases, code and tests. Return to the example to continue.
+
+You can also **Follow a spoken promise** or search for a source or journey ID. **Architecture** opens
 the native graph. The **Product** button (house icon on smaller screens) returns to your place.
 
 Open **Domains** for questions that cross Capture, Memorize and Act. Try “What are we waiting for?”
