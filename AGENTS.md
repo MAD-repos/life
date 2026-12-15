@@ -186,4 +186,5 @@ normal publication rules would refuse it. Verify the remote result. The exceptio
 - Cover fixes with regression cases. Measure prompt changes on relevant cases. Prove reprocessing on the smallest useful copy first.
 - Prefer a single implementation and preserve [layer boundaries](.claude/rules/one-way.md). Tests use fixtures independent of live remotes.
 - Keep automatic runner tests synthetic, read-only and secret-free on published main. Only the release workflow signs releases.
+- Run single-file tests locally for fast iteration; offload full suites and heavy checks to GitHub runners (`gh workflow run portable.yml --ref <branch>` or PR checks).
 - When pairing from a worktree set `LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state"` so keys stay out of the worktree.

@@ -1,0 +1,154 @@
+// Consumes exact-commit, trusted-workflow synthetic check passes from GitHub Actions.
+// Private/live local checks are never skipped here; any mismatch or offline state falls back to local execution.
+
+import { z } from "zod";
+import { execSyncResult } from "../shared/script-cli";
+import { hostedGroups } from "./hosted-check";
+
+const TRUSTED_WORKFLOW_PATH = ".github/workflows/portable.yml";
+const FILTERED_TITLE_TAG = "[filtered";
+const GH_TIMEOUT_MS = 5000;
+const ALLOWED_EVENTS = new Set(["pull_request", "push", "workflow_dispatch"]);
+const HOSTED_JOB_LABELS: Record<string, keyof typeof hostedGroups> = {
+  "Static checks (Linux)": "static",
+  "Voice tests (Linux)": "voice",
+  "Server & script tests (macOS)": "application",
+  "iOS & macOS Swift checks (macOS)": "apple",
+};
+const HOSTED_JOB_RE =
+  /^check \((?<group>static|voice|application|apple), (?<runner>ubuntu-24\.04|xcode-27)\)$/u;
+
+const SELF_CERTIFYING_PATHS = new Set([
+  ".github/workflows/portable.yml",
+  "scripts/gates/check-commands.ts",
+  "scripts/gates/check.ts",
+  "scripts/gates/hosted-check.ts",
+  "scripts/gates/hosted-proof.ts",
+  "scripts/gates/swift-check-steps.ts",
+]);
+
+const runSchema = z.object({
+  display_title: z.string().default(""),
+  event: z.string(),
+  head_sha: z.string(),
+  id: z.number(),
+  path: z.string(),
+  status: z.string(),
+});
+
+const runsResponseSchema = z.object({
+  workflow_runs: z.array(runSchema),
+});
+
+const jobSchema = z.object({
+  conclusion: z.string().nullable(),
+  name: z.string(),
+  status: z.string(),
+});
+
+const jobsResponseSchema = z.object({
+  jobs: z.array(jobSchema),
+});
+
+export type HostedRunRecord = z.infer<typeof runSchema>;
+export type HostedJobRecord = z.infer<typeof jobSchema>;
+
+export interface HostedProofResult {
+  groups: string[];
+  runId: number;
+  steps: ReadonlySet<string>;
+}
+
+/** A PR that changes the hosted workflow or gate harness must not self-certify via hosted proof. */
+export const canReuseHostedProof = (changed: string[] | null): boolean =>
+  changed !== null &&
+  !changed.some((file: string): boolean => SELF_CERTIFYING_PATHS.has(file));
+
+/** Pure selection of trusted, unfiltered runs matching the exact commit SHA. */
+export const selectTrustedHostedRun = (
+  runs: HostedRunRecord[],
+  headSha: string
+): HostedRunRecord | undefined =>
+  runs.find(
+    (run: HostedRunRecord): boolean =>
+      run.head_sha === headSha &&
+      run.path === TRUSTED_WORKFLOW_PATH &&
+      ALLOWED_EVENTS.has(run.event) &&
+      !run.display_title.includes(FILTERED_TITLE_TAG) &&
+      (run.status === "completed" || run.status === "in_progress")
+  );
+
+/** Maps successful hosted jobs from a trusted run to their exact step names. */
+export const hostedProofFromJobs = (
+  runId: number,
+  jobs: HostedJobRecord[]
+): HostedProofResult | undefined => {
+  const groups: string[] = [];
+  const steps = new Set<string>();
+  const groupEntries = Object.entries(hostedGroups);
+  for (const job of jobs) {
+    if (job.status === "completed" && job.conclusion === "success") {
+      const labeledGroup = HOSTED_JOB_LABELS[job.name];
+      const match = labeledGroup ? undefined : HOSTED_JOB_RE.exec(job.name);
+      const groupName = labeledGroup ?? match?.groups?.group;
+      const runner = labeledGroup ? "xcode-27" : match?.groups?.runner;
+      const entry = groupEntries.find(
+        ([key]: [string, string[]]): boolean => key === groupName
+      );
+      if (entry && runner && (groupName !== "apple" || runner === "xcode-27")) {
+        groups.push(entry[0]);
+        for (const step of entry[1]) {
+          steps.add(step);
+        }
+      }
+    }
+  }
+  return groups.length > 0 ? { groups, runId, steps } : undefined;
+};
+
+const ghJson = (endpoint: string): unknown => {
+  const res = execSyncResult(["gh", "api", endpoint], {
+    timeout: GH_TIMEOUT_MS,
+  });
+  if (res.code !== 0) {
+    return undefined;
+  }
+  try {
+    return JSON.parse(res.stdout);
+  } catch {
+    return undefined;
+  }
+};
+
+/** Queries GitHub for a trusted Synthetic checks run on `headSha`. Fails closed to undefined. */
+export const readHostedProof = (
+  headSha: string,
+  changed: string[] | null
+): HostedProofResult | undefined => {
+  if (
+    process.env.LIFE_NO_HOSTED_PROOF === "1" ||
+    !headSha ||
+    !canReuseHostedProof(changed)
+  ) {
+    return undefined;
+  }
+  const rawRuns = ghJson(
+    `repos/eric-edouard/life/actions/workflows/portable.yml/runs?head_sha=${headSha}&per_page=10`
+  );
+  const parsedRuns = runsResponseSchema.safeParse(rawRuns);
+  if (!parsedRuns.success) {
+    return undefined;
+  }
+  const run = selectTrustedHostedRun(parsedRuns.data.workflow_runs, headSha);
+  if (!run) {
+    return undefined;
+  }
+  const rawJobs = ghJson(
+    `repos/eric-edouard/life/actions/runs/${run.id}/jobs?per_page=20`
+  );
+  const parsedJobs = jobsResponseSchema.safeParse(rawJobs);
+  if (!parsedJobs.success) {
+    return undefined;
+  }
+  return hostedProofFromJobs(run.id, parsedJobs.data.jobs);
+};

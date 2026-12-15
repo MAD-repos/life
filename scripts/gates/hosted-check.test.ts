@@ -6,7 +6,7 @@ import { hostedGroups, hostedSteps } from "./hosted-check";
 import { swiftGateStepsOf } from "./swift-check-steps";
 
 const unsafeConfig =
-  /secrets\.|environment:|self-hosted|pull_request|persist-credentials: true/u;
+  /secrets\.|environment:|self-hosted|pull_request_target|persist-credentials: true/u;
 const compare = (a: string, b: string): number => a.localeCompare(b);
 const workflowSchema = z.object({
   on: z.unknown(),
@@ -45,16 +45,17 @@ describe("hosted checks", () => {
     expect(() => hostedSteps("apple", "linux")).toThrow();
   });
 
-  it("published main alone runs all synthetic groups without credentials", async () => {
+  it("runs all synthetic groups read-only on main, pull requests and branch dispatch without credentials", async () => {
     const source = await Bun.file(".github/workflows/portable.yml").text();
     const workflow = workflowSchema.parse(YAML.parse(source));
-    expect(workflow.on).toStrictEqual(
-      YAML.parse("push: {branches: [main]}\nworkflow_dispatch: {}")
-    );
+    expect(workflow.on).toMatchObject({
+      pull_request: { branches: ["main"] },
+      push: { branches: ["main"] },
+    });
     expect(workflow.permissions).toStrictEqual({ contents: "read" });
     expect(source).not.toMatch(unsafeConfig);
     const job = workflow.jobs.check;
-    expect(job.if).toBe("github.ref == 'refs/heads/main'");
+    expect(job.if).toContain("workflow_dispatch");
     expect(
       job.strategy.matrix.include
         .map((row: { group: string }) => row.group)

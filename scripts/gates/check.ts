@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { MIN } from "@life/server/src/core/clock";
-import { git } from "@life/server/src/core/git";
+import { git, gitOut } from "@life/server/src/core/git";
 import { parseScriptArgs } from "../shared/script-cli";
 import { checkCommands, TEST_ROOTS } from "./check-commands";
 import {
@@ -51,6 +51,7 @@ import {
   swiftSkipReason,
 } from "./check-trees";
 import { inHeavyLane, STALE_CHECK_PASS } from "./heavy-lane";
+import { readHostedProof } from "./hosted-proof";
 import { installSpawnGuard, startStep } from "./run-step";
 import { prepareTestTimings } from "./slow-tests";
 import { swiftGateStepsOf } from "./swift-check-steps";
@@ -381,6 +382,30 @@ if (hasProof) {
 
 if (!hasProof) {
   Object.assign(steps, swiftGateStepsOf(changed, fullFlag));
+}
+
+if (
+  !hasProof &&
+  !fullFlag &&
+  tree !== null &&
+  (unlessPassed || checkEnvironment.LIFE_USE_HOSTED_PROOF === "1")
+) {
+  const headSha = gitOut(".", ["rev-parse", "HEAD"]);
+  const hostedProof = readHostedProof(headSha, changed);
+  if (hostedProof) {
+    const skipped: string[] = [];
+    for (const name of Object.keys(steps)) {
+      if (!LIVE.includes(name) && hostedProof.steps.has(name)) {
+        delete steps[name];
+        skipped.push(name);
+      }
+    }
+    if (skipped.length > 0) {
+      console.log(
+        `- hosted proof (run ${hostedProof.runId}, ${headSha.slice(0, 8)}): reusing ${hostedProof.groups.join(", ")} (${skipped.length} steps)`
+      );
+    }
+  }
 }
 
 if (!hasProof) {

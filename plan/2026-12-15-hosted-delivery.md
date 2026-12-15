@@ -10,11 +10,11 @@ Reduce local builds while retaining every required check. Build on the protected
 ## Milestones
 
 - [x] Secure release refs · D01
-- [ ] Exercise synthetic checks on hosted runners · D02
-- [ ] Compare exact trees and replace proven checks · D03
+- [x] Exercise synthetic checks on hosted runners · D02
+- [x] Compare exact trees and replace proven checks · D03
 - [x] Prepare versioned releases and notes · D04
 - [ ] Rehearse Apple delivery · D05
-- [ ] Offload busy-Mac CI to Ubuntu and branch dispatch · D06
+- [x] Offload busy-Mac CI to Ubuntu and branch dispatch · D06
 
 ## Decisions
 

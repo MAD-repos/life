@@ -432,12 +432,18 @@ test("voice-a-polish-resumable-backup: an interrupted staging export reuses publ
   const extra = join(dir, "audio/blocks/s/3-c.ogg");
   await writeFile(extra, "second chunk");
   const copied: string[] = [];
+  let firstChunk = "";
   const original = fs.copyFile;
   let fail = true;
   const copy = spyOn(fs, "copyFile").mockImplementation((from, to, flags) => {
-    copied.push(String(from));
-    if (fail && String(from).endsWith("3-c.ogg")) {
-      return Promise.reject(new Error("interrupted copy"));
+    const source = String(from);
+    copied.push(source);
+    if (source.endsWith(".ogg")) {
+      if (!firstChunk) {
+        firstChunk = source.split("/").at(-1) ?? "";
+      } else if (fail && !source.endsWith(firstChunk)) {
+        return Promise.reject(new Error("interrupted copy"));
+      }
     }
     return original(from, to, flags);
   });
@@ -453,7 +459,7 @@ test("voice-a-polish-resumable-backup: an interrupted staging export reuses publ
       )
     ).rejects.toThrow("interrupted copy");
     const archive = statSync(join(folder, "archive.sqlite"));
-    expect(existsSync(join(folder, "audio/blocks/s/1-a.ogg"))).toBe(true);
+    expect(existsSync(join(folder, "audio/blocks/s", firstChunk))).toBe(true);
     copied.length = 0;
     fail = false;
     const totals = await exportArchive(
@@ -464,7 +470,7 @@ test("voice-a-polish-resumable-backup: an interrupted staging export reuses publ
       undefined,
       true
     );
-    expect(copied.some((path) => path.endsWith("1-a.ogg"))).toBe(false);
+    expect(copied.some((path) => path.endsWith(firstChunk))).toBe(false);
     expect(statSync(join(folder, "archive.sqlite")).ino).toBe(archive.ino);
     const to = target();
     expect(await importArchive(folder, to.db, to.audio)).toStrictEqual(totals);

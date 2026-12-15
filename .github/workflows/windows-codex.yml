@@ -1,4 +1,4 @@
-name: Windows Codex proof
+name: Windows Codex smoke test
 on: workflow_dispatch
 
 permissions:
@@ -6,6 +6,7 @@ permissions:
 
 jobs:
   windows:
+    name: Verify Windows Codex signature & loopback
     if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     timeout-minutes: 35
