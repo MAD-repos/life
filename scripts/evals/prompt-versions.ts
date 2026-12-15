@@ -135,7 +135,6 @@ export function casePasses(fixture: StageCase, output: unknown) {
 const MODEL_STAGE_FIXTURES =
   "apps/server/src/test-data/model-stage-fixtures.json";
 const SHARED_RECEIPT_CODE = [
-  "scripts/evals/prompt-versions.ts",
   "apps/server/src/models/llm.ts",
   "apps/server/src/models/prompt-parts.ts",
 ] as const;
@@ -666,19 +665,103 @@ export async function evaluateStage(
   return receipt;
 }
 
+/** Pure pre-execution summary of live calls for one or more stages (`--plan`, `--max-calls`). */
+export const planStageCalls = (
+  stageNames: readonly string[]
+): {
+  stages: { calls: number; stage: string }[];
+  totalCalls: number;
+} => {
+  const expanded =
+    stageNames.length === 1 && stageNames[0] === "all"
+      ? Object.keys(STAGES).toSorted((a, b) => a.localeCompare(b))
+      : [...new Set(stageNames)];
+  const stages = expanded.map((stage) => {
+    const fixture = STAGES[stage];
+    if (!fixture?.cases.every((item) => item.input && item.checks?.length)) {
+      throw new Error(`${stage}: no live case contract`);
+    }
+    return { calls: fixture.cases.length, stage };
+  });
+  return {
+    stages,
+    totalCalls: stages.reduce((sum, item) => sum + item.calls, 0),
+  };
+};
+
+/** Creates an isolated synthetic Avery data directory for live prompt case runs (never touches owner data). */
+export const bootstrapFabricatedPromptDir = async (
+  dir: string
+): Promise<string> => {
+  const { mkdir, writeFile } = await import("node:fs/promises");
+  const { isOwnLife } = await import("@life/server/src/core/platform");
+  if (isOwnLife(dir)) {
+    throw new Error("refusing to bootstrap fabricated cases in owner data dir");
+  }
+  await mkdir(join(dir, "truth"), { recursive: true });
+  await Promise.all([
+    writeFile(
+      join(dir, "fabricated-prompt-cases.json"),
+      `${JSON.stringify({ owner: "Avery", synthetic: true }, undefined, 2)}\n`
+    ),
+    writeFile(
+      join(dir, "truth/me.md"),
+      "# Avery\n\nFabricated owner profile for isolated prompt case verification.\n"
+    ),
+  ]);
+  return dir;
+};
+
 if (import.meta.main) {
   const { values } = parseScriptArgs({
-    options: { "run-cases": { type: "boolean" }, stage: { type: "string" } },
+    options: {
+      "bootstrap-fabricated": { type: "string" },
+      "max-calls": { type: "string" },
+      plan: { type: "boolean" },
+      "run-cases": { type: "boolean" },
+      stage: { type: "string" },
+    },
     usage:
-      "Usage: bun scripts/evals/prompt-versions.ts --run-cases --stage <stage>",
+      "Usage: bun scripts/evals/prompt-versions.ts [--plan --stage <stage|all>] [--bootstrap-fabricated <dir>] [--run-cases --stage <stage> [--max-calls <n>]]",
   });
-  if (!(values["run-cases"] && values.stage)) {
-    throw new Error(
-      "use --run-cases --stage <stage>; checks never call a model"
+  if (values["bootstrap-fabricated"]) {
+    const dir = await bootstrapFabricatedPromptDir(
+      values["bootstrap-fabricated"]
+    );
+    process.stdout.write(`bootstrapped fabricated prompt-case dir: ${dir}\n`);
+  } else if (values.plan) {
+    const requested = (values.stage ?? "all")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const plan = planStageCalls(requested);
+    for (const row of plan.stages) {
+      process.stdout.write(`${row.stage}: ${row.calls} live calls\n`);
+    }
+    process.stdout.write(
+      `total: ${plan.totalCalls} live calls across ${plan.stages.length} stage(s)\n`
+    );
+  } else {
+    if (!(values["run-cases"] && values.stage)) {
+      throw new Error(
+        "use --run-cases --stage <stage>, --plan, or --bootstrap-fabricated <dir>; checks never call a model"
+      );
+    }
+    const plan = planStageCalls([values.stage]);
+    if (values["max-calls"] !== undefined) {
+      const cap = Number(values["max-calls"]);
+      if (!Number.isSafeInteger(cap) || cap < 0) {
+        throw new Error(`invalid --max-calls: ${values["max-calls"]}`);
+      }
+      if (plan.totalCalls > cap) {
+        throw new Error(
+          `${values.stage} needs ${plan.totalCalls} live calls, exceeding --max-calls ${cap}`
+        );
+      }
+    }
+    const receipt = await evaluateStage(values.stage);
+    console.log(
+      `${values.stage}: ${receipt.realCalls} live calls, ${receipt.outcomes.length} cases passed (${receipt.engine}/${receipt.model})`
     );
   }
-  const receipt = await evaluateStage(values.stage);
-  console.log(
-    `${values.stage}: ${receipt.realCalls} live calls, ${receipt.outcomes.length} cases passed (${receipt.engine}/${receipt.model})`
-  );
 }

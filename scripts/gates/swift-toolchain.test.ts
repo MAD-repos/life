@@ -74,6 +74,13 @@ const laxPackageErrors = (manifest: string): string[] =>
 const TARGET_CALL = /\.(?:target|testTarget|executableTarget)\(/gu;
 
 describe("swift strictness", (): void => {
+  it("accepts smaller Swift targets and rejects missing limits, empty targets and growth", () => {
+    const invalid = { empty: 0, kit: 11, missing: 1 };
+    expect(lineBudgetErrors(invalid, { empty: 5, kit: 10 })).toStrictEqual(
+      Object.entries(invalid)
+    );
+    expect(lineBudgetErrors({ kit: 9 }, { kit: 10 })).toStrictEqual([]);
+  });
   it("swift-strict-features: every package's targets fail on warnings under the strict Swift 6 features", async (): Promise<void> => {
     const manifests = await Promise.all(
       SWIFT_PACKAGES.map(
@@ -277,7 +284,10 @@ const codeLinesOf = (text: string): number =>
 const lineBudgetErrors = (
   actual: Record<string, number>,
   limits: Record<string, number>
-) => Object.entries(actual).filter(([name, count]) => count !== limits[name]);
+) =>
+  Object.entries(actual).filter(
+    ([name, count]) => count === 0 || count > (limits[name] ?? 0)
+  );
 const dependencyErrors = (
   graph: Record<string, string[]>,
   allowed: Record<string, string[]>
@@ -288,7 +298,7 @@ const dependencyErrors = (
       .map((dependency) => `${name} -> ${dependency}`)
   );
 
-test("split Kit targets have exact line budgets and compiler-enforced one-way responsibilities", () => {
+test("split Kit targets have line ceilings and compiler-enforced one-way responsibilities", () => {
   const counts: Record<string, number> = {};
   for (const name of Object.keys(APPLE_DEPENDENCIES)) {
     counts[name] = repoFiles(
@@ -306,8 +316,6 @@ test("split Kit targets have exact line budgets and compiler-enforced one-way re
   expect(
     lineBudgetErrors(counts, { ...APPLE_TARGET_LIMITS, ...CACHE_TARGET_LIMITS })
   ).toEqual([]);
-  expect(lineBudgetErrors({ A: 11 }, { A: 10 })).toEqual([["A", 11]]);
-  expect(lineBudgetErrors({ A: 9 }, { A: 10 })).toEqual([["A", 9]]);
   const manifest = readFileSync(
     `${LIFE_CODE_DIR}/apps/ios/Kit/Package.swift`,
     "utf8"

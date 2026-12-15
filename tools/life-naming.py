@@ -27,6 +27,12 @@ DESK_RAW = re.compile(r"desk", re.I)
 DESK_TOKEN = re.compile(r"[A-Za-z0-9_-]*desk[A-Za-z0-9_-]*", re.I)
 DESKTOP_SUB = re.compile(r"desktop", re.I)
 ACCIDENTAL_CAMEL = re.compile(r"(?<=[a-z])des(?=K)")
+DESK_ORDINARY_PROSE = re.compile(
+    r"\b(?:front|reception|check-in|hotel|concierge|lobby|help|service|info(?:rmation)?|"
+    r"standing|writing|study|wooden|corner)\s+desks?\b"
+    r"|\b(?:at|on|under|behind|from|to)\s+(?:my|her|their|a)\s+desk\b",
+    re.I,
+)
 # Literal-anchored prefilter for non-desk D23-D25/D33/N1-N4 contracts (fast C scan, no leading wildcards).
 CONTRACT_OTHER_RAW = re.compile(r"[dD]oors|decision|billed|equivalent|reported|\"ok\"|'ok'|\bcase\s+\.?ok\b")
 CONTRACT_OTHER_SCAN = re.compile(
@@ -308,7 +314,7 @@ FAMILY_EVIDENCE = {
     "history": "fa1834f1e5c171d9b34a1c274c5ac0f59de20fecf81475dd36061638a5950b1f",
     "immutable_evidence": "d1c3b9f8530699f38177895e7b1c2e1933a1f6e15a13d1f5cfb28cd32e7e2439",
     "migration_input": "0122c9ab44a9348041fb5ca81963cf468a92135b9ac51b28d711f3eb4032cb15",
-    "negative_test": "5ce40d7cafd8a61635dbf85efe390bb9117a87fd76b9abec72e1e4364677954f",
+    "negative_test": "b1d7c361eb87dba3eafd6e2d88bc6b33223fa80296374db90eaa7ec3fe352e22",
     "unrelated_domain": "97659a2cdf659f84011fcc1cf6b0ad5e2232c894e2e9a7ea0811fae9dedaac5b",
 }
 
@@ -434,6 +440,15 @@ def classify_desk_hit(path, line, start, token, context, drift_field=None):
     shared = classify_shared_evidence(path, line, start, token, context, drift_field)
     if shared is not None:
         return shared
+    if (
+        line is not None
+        and token.lower() in {"desk", "desks"}
+        and (start == 0 or line[start - 1] not in "`./_-")
+        and (start + len(token) >= len(line) or line[start + len(token)] not in "`/_-")
+        and not re.match(r"\.[A-Za-z0-9_]", line[start + len(token):])
+        and any(m.start() <= start < m.end() for m in DESK_ORDINARY_PROSE.finditer(line))
+    ):
+        return "unrelated_word", "ordinary-desk-prose"
     return "active", desk_surface(path)
 
 

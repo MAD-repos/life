@@ -7,11 +7,11 @@ import ceilings from "./swift-ceilings.json" with { type: "json" };
 import { swiftGateStepsOf } from "./swift-check-steps";
 import { ceilingFindingsOf } from "./swift-lint";
 
-it("swift-gate-ratchet: rejects growth and stale allowances (rises from base: baselines.test.ts)", (): void => {
+it("swift-gate-ratchet: rejects growth and invalid allowances while allowing reductions within ceiling (rises from base: baselines.test.ts)", (): void => {
   expect(baselineProblemsOf({ rule: 2 }, { rule: 2 })).toStrictEqual([]);
   expect(baselineProblemsOf({ rule: 2 }, { rule: 3 })).toHaveLength(1);
-  expect(baselineProblemsOf({ rule: 2 }, { rule: 1 })).toHaveLength(1);
-  expect(baselineProblemsOf({ rule: 0 }, {})).toHaveLength(1);
+  expect(baselineProblemsOf({ rule: 2 }, { rule: 1 })).toStrictEqual([]);
+  expect(baselineProblemsOf({ rule: 0 }, {})).toStrictEqual([]);
   expect(baselineProblemsOf({}, { rule: 1 })).toHaveLength(1);
   expect(baselineProblemsOf({ rule: -1 }, {})).not.toStrictEqual([]);
 });

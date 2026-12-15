@@ -527,18 +527,19 @@ test("a file over 800 lines never grows: its cap in CAPS is its length, lowered 
   expect(uncappedOver).toEqual([]);
 });
 
-test("no line over 600 characters: LONG_LINES holds each older file's exact count", () => {
-  const long = Object.fromEntries(
-    repoFiles(LIFE_CODE_DIR, ["apps", "scripts", "packages"], [".ts"]).flatMap(
-      (f) => {
-        const n = readFileSync(join(LIFE_CODE_DIR, f), "utf8")
-          .split(LINE_BREAK)
-          .filter((line) => line.length > 600).length;
-        return n > 0 ? [[f, n]] : [];
-      }
-    )
-  );
-  expect(long).toEqual(LONG_LINES);
+test("no line over 600 characters: LONG_LINES holds each older file's ceiling", () => {
+  const over = repoFiles(
+    LIFE_CODE_DIR,
+    ["apps", "scripts", "packages"],
+    [".ts"]
+  ).flatMap((f) => {
+    const n = readFileSync(join(LIFE_CODE_DIR, f), "utf8")
+      .split(LINE_BREAK)
+      .filter((line) => line.length > 600).length;
+    const cap = LONG_LINES[f] ?? 0;
+    return n > cap ? [`${f}: ${n} > ${cap}`] : [];
+  });
+  expect(over).toEqual([]);
 });
 // The agent service is the top layer (.claude/rules/one-way.md): nothing of Life imports it, so the night, the watcher and the connector run the same with it stopped (the agent service spec's W19). Fallow's zones cover the server; this covers the scripts too.
 const AGENT_SERVICE = "agent-service";

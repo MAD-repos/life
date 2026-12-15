@@ -98,10 +98,16 @@ const runNonProductionSteps = async (
       if (res.code !== 0) {
         hasFailed = true;
         abort.killAll();
-        await recordStepOutcome(name, res.code, startedAt, () => npTree);
+        await recordStepOutcome(name, res.code, startedAt, {
+          readTree: () => npTree,
+          stage: "non-production",
+        });
         failNonProduction(name, res.output);
       }
-      await recordStepOutcome(name, res.code, startedAt, () => npTree);
+      await recordStepOutcome(name, res.code, startedAt, {
+        readTree: () => npTree,
+        stage: "non-production",
+      });
       console.log(
         `✓ ${name} (${((performance.now() - startedAt) / SECOND).toFixed(1)} s)`
       );
@@ -134,16 +140,31 @@ const reportStepFailure = (
   }
 };
 
+const formatStepDuration = (
+  startedAt: number,
+  waveStarted: number,
+  now = performance.now()
+): string => {
+  const stepSeconds = ((now - startedAt) / SECOND).toFixed(1);
+  if (startedAt - waveStarted < SECOND) {
+    return `${stepSeconds} s`;
+  }
+  const waveSeconds = ((now - waveStarted) / SECOND).toFixed(1);
+  return `${stepSeconds} s, wave +${waveSeconds} s`;
+};
+
 const reportStepSuccess = (
   name: string,
   output: string,
-  started: number
+  startedAt: number,
+  waveStarted: number
 ): void => {
-  console.log(
-    `✓ ${name} (${((performance.now() - started) / SECOND).toFixed(1)} s)`
-  );
+  console.log(`✓ ${name} (${formatStepDuration(startedAt, waveStarted)})`);
   for (const line of output.split("\n")) {
-    if (line.startsWith("matter eval skipped")) {
+    if (
+      line.startsWith("matter eval skipped") ||
+      line.startsWith("matter eval coverage:")
+    ) {
       console.log(`  ${line}`);
     }
   }
@@ -252,7 +273,7 @@ const finishJudgedStep = async (
     () => ctx.tree
   );
   if (input.finalCode === 0) {
-    reportStepSuccess(input.name, input.output, ctx.started);
+    reportStepSuccess(input.name, input.output, input.startedAt, ctx.started);
     return;
   }
   reportStepFailure(input.name, input.output, input.slowFailure);
@@ -304,6 +325,7 @@ const createWaveJudge = (
 export {
   createAbortController,
   createWaveJudge,
+  formatStepDuration,
   runNonProductionSteps,
   workerStallOf,
 };
