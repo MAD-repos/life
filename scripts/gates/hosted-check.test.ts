@@ -61,7 +61,9 @@ describe("hosted checks", () => {
         .sort(compare)
     ).toStrictEqual(Object.keys(hostedGroups).sort(compare));
     for (const { group, runner } of job.strategy.matrix.include) {
-      expect(runner).toBe(group === "apple" ? "xcode-27" : "ubuntu-24.04");
+      expect(runner).toBe(
+        group === "static" || group === "voice" ? "ubuntu-24.04" : "xcode-27"
+      );
     }
     expect(source).toContain("/Applications/Xcode_27.2.app/Contents/Developer");
     expect(job.steps.at(-1)?.run).toContain(

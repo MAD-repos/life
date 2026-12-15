@@ -38,7 +38,7 @@ private final class PairingStubProtocol: URLProtocol, @unchecked Sendable {
                     auth: request.value(forHTTPHeaderField: "Authorization")))
         }
         let shouldHold = Self.holdHost.withLock { $0 == host }
-        nonisolated(unsafe) let proto = self
+        let proto = self
         Task {
             if shouldHold {
                 Self.heldStarted.withLock {
