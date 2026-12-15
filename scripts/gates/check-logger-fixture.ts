@@ -27,6 +27,7 @@ type Logger = "fixture" | "missing" | "broken";
 interface Scenario {
   logger?: Logger;
   mode: string;
+  v2Logger?: Logger;
 }
 
 interface CheckResult {
@@ -34,6 +35,7 @@ interface CheckResult {
   exit: number;
   stderr: string;
   timings: string;
+  v2Calls: string;
 }
 
 const SHA1_LENGTH = 40;
@@ -72,18 +74,32 @@ const initFixture = async (cwd: string): Promise<void> => {
   ]);
 };
 
+const setupOutbox = async (path: string, mode: Logger): Promise<void> => {
+  if (mode === "fixture") {
+    await mkdir(path, { mode: 0o700 });
+  } else if (mode === "broken") {
+    await writeFile(path, "unavailable");
+  }
+};
+
 const installFixtureTools = async (
   root: string,
-  logger: Logger
+  logger: Logger,
+  v2Logger: Logger = "missing"
 ): Promise<void> => {
   const bin = join(root, "bin");
   const telemetry = join(
     root,
     "home/.local/share/agent-config/tracking/outbox/life"
   );
+  const telemetryV2 = join(
+    root,
+    "home/.local/share/agent-config/tracking/outbox-v2/life"
+  );
   await Promise.all([
     mkdir(bin),
     mkdir(join(telemetry, ".."), { recursive: true }),
+    mkdir(join(telemetryV2, ".."), { recursive: true }),
   ]);
   await Promise.all([
     writeFile(join(bin, "bun"), fakeBun, { mode: 0o700 }),
@@ -91,20 +107,24 @@ const installFixtureTools = async (
     // Confirming a flake normally comments on GitHub. This fixture stays offline.
     writeFile(join(bin, "gh"), "#!/bin/sh\nexit 0\n", { mode: 0o700 }),
   ]);
-  if (logger === "fixture") {
-    await mkdir(telemetry, { mode: 0o700 });
-  } else if (logger === "broken") {
-    await writeFile(telemetry, "unavailable");
-  }
+  await Promise.all([
+    setupOutbox(telemetry, logger),
+    setupOutbox(telemetryV2, v2Logger),
+  ]);
 };
 
-const calls = async (home: string): Promise<string> => {
-  const dir = join(home, ".local/share/agent-config/tracking/outbox/life");
-  const names = await readdir(dir).catch((): string[] => []);
+const readOutbox = async (dir: string): Promise<string> => {
+  const names = (await readdir(dir).catch((): string[] => [])).sort();
   return (
     await Promise.all(names.map((name) => readFile(join(dir, name), "utf8")))
   ).join("\n");
 };
+
+const calls = async (home: string): Promise<string> =>
+  readOutbox(join(home, ".local/share/agent-config/tracking/outbox/life"));
+
+const v2Calls = async (home: string): Promise<string> =>
+  readOutbox(join(home, ".local/share/agent-config/tracking/outbox-v2/life"));
 
 const runCheck = async (scenario: Scenario): Promise<CheckResult> => {
   const root = await realpath(
@@ -115,7 +135,11 @@ const runCheck = async (scenario: Scenario): Promise<CheckResult> => {
   try {
     await Promise.all([
       initFixture(cwd),
-      installFixtureTools(root, scenario.logger ?? "fixture"),
+      installFixtureTools(
+        root,
+        scenario.logger ?? "fixture",
+        scenario.v2Logger ?? "missing"
+      ),
     ]);
     const program = process.execPath;
     const { code: exit, stderr } = await exec(
@@ -138,6 +162,7 @@ const runCheck = async (scenario: Scenario): Promise<CheckResult> => {
       exit,
       stderr,
       timings: await readFile(join(cwd, "derived/check/timings.jsonl"), "utf8"),
+      v2Calls: await v2Calls(home),
     };
   } finally {
     await rm(root, { force: true, recursive: true });

@@ -20,6 +20,7 @@ describe("gate logger availability", () => {
       const run = await runCheck({ mode: "pass" });
       expect(run.exit).toBe(0);
       expect(run.calls).toContain('"code":0');
+      expect(run.v2Calls).toBe("");
       expect(run.timings).toContain('"code":0,"name":"scrub"');
     },
     TEST_TIMEOUT_MS

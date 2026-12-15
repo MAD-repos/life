@@ -2,7 +2,7 @@
 import { mkdir, rm } from "node:fs/promises";
 import process from "node:process";
 import { MIN, SECOND } from "@life/server/src/core/clock";
-import { recordStepOutcome } from "./check-outcome";
+import { finishCheckAttempt, recordStepOutcome } from "./check-outcome";
 import { readCleanTree } from "./check-trees";
 import { createAbortGroup, startStep } from "./run-step";
 import { fileTimesOf, persistSuiteTimings } from "./slow-tests";
@@ -101,6 +101,12 @@ const runNonProductionSteps = async (
         await recordStepOutcome(name, res.code, startedAt, {
           readTree: () => npTree,
           stage: "non-production",
+        });
+        await finishCheckAttempt({
+          adjudication: "rejected",
+          code: res.code,
+          result: "failed",
+          revision: npTree,
         });
         failNonProduction(name, res.output);
       }
@@ -276,6 +282,12 @@ const finishJudgedStep = async (
     reportStepSuccess(input.name, input.output, input.startedAt, ctx.started);
     return;
   }
+  await finishCheckAttempt({
+    adjudication: "rejected",
+    code: input.finalCode,
+    result: "failed",
+    revision: ctx.tree,
+  });
   reportStepFailure(input.name, input.output, input.slowFailure);
   if (isTestStep(input.name)) {
     console.error(
