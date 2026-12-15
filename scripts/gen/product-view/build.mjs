@@ -24,8 +24,24 @@ import catalog from "./catalog.json" with { type: "json" };
 import domains from "./domains.json" with { type: "json" };
 import matter from "./matter.json" with { type: "json" };
 import promise from "./promise.json" with { type: "json" };
+import repair from "./repair.json" with { type: "json" };
 
 const localTextExtension = /\.(?:md|json|xml|yml)$/u;
+
+const walks = [
+  {
+    id: "matter",
+    title: matter.title,
+    example: matter.example,
+    steps: matter.steps,
+  },
+  ...repair.chapters.map((chapter) => ({
+    ...chapter,
+    revision: repair.revision,
+  })),
+];
+const walkSteps = walks.flatMap((walk) => walk.steps);
+const descriptions = { ...promise.files, ...matter.files, ...repair.files };
 const read = (path) => readFile(path, "utf8");
 const asset = (name) => read(new URL(name, import.meta.url));
 const version = "0.11.0";
@@ -99,7 +115,7 @@ for (const item of behaviors) {
     throw new Error(`Invalid product references for ${item.id}`);
   }
 }
-for (const step of [...promise.steps, ...matter.steps, ...behaviors]) {
+for (const step of [...promise.steps, ...walkSteps, ...behaviors]) {
   for (const key of step.journeys) {
     if (!journeys[key]) {
       throw new Error(`Unknown journey ${key}`);
@@ -150,14 +166,55 @@ for (const [index, domain] of domains.entries()) {
   Object.assign(domain, report);
 }
 
+const flowIds = new Set(["promise"]);
+for (const walk of walks) {
+  if (
+    !walk.id ||
+    flowIds.has(walk.id) ||
+    !walk.title ||
+    walk.steps.length < 2
+  ) {
+    throw new Error(`Invalid walkthrough: ${walk.id}`);
+  }
+  flowIds.add(walk.id);
+}
+for (const chapter of repair.chapters) {
+  if (
+    !(
+      domainIds.has(chapter.domain) &&
+      chapter.tab &&
+      chapter.example &&
+      chapter.intro
+    ) ||
+    chapter.steps.some(
+      (step) =>
+        !(
+          groups.some((group) => group.id === step.node) &&
+          step.proposal &&
+          step.unknown &&
+          step.cases.length > 0 &&
+          step.behaviors.length > 0
+        )
+    )
+  ) {
+    throw new Error(`Incomplete repair chapter: ${chapter.id}`);
+  }
+}
+
 // A title must lead back to exactly one case, even if the domain inventories move.
 const caseTitles = domains.flatMap((domain) =>
   domain.items.map((item) => item.title)
 );
-for (const step of matter.steps) {
+for (const step of walkSteps) {
   if (
     !(
-      step.branch?.outcome &&
+      step.title &&
+      step.note &&
+      step.outcome &&
+      step.quote &&
+      step.branch?.title &&
+      step.branch.note &&
+      step.branch.outcome &&
       step.proof &&
       step.sources.length > 0 &&
       step.tests.length > 0 &&
@@ -167,9 +224,9 @@ for (const step of matter.steps) {
     step.cases.some(
       (title) => caseTitles.filter((entry) => entry === title).length !== 1
     ) ||
-    step.sources.some((path) => !matter.files[path]?.description)
+    step.sources.some((path) => !descriptions[path]?.description)
   ) {
-    throw new Error(`Invalid Matter step: ${step.title}`);
+    throw new Error(`Invalid walkthrough step: ${step.title}`);
   }
 }
 
@@ -220,7 +277,7 @@ try {
   );
   const payload = scriptJson({
     localText,
-    matter,
+    walks,
     ...catalog,
     domains,
     behaviors,
@@ -236,20 +293,20 @@ try {
   await run("scan", "--out", join(output, ".cache/scan.json"));
   await writeFile(
     join(output, "architecture.json"),
-    JSON.stringify(architecture(catalog.areas, promise.steps, matter))
+    JSON.stringify(architecture(catalog.areas, promise.steps, walks))
   );
   await mkdir(join(output, "descriptions"));
   await writeFile(
     join(output, "descriptions/walkthroughs.json"),
-    JSON.stringify({ files: { ...promise.files, ...matter.files } })
+    JSON.stringify({ files: descriptions })
   );
   await run("build", "--out", output);
   const graph = JSON.parse(await read(join(output, "graph.json")));
   const paths = new Set(graph.files.map((file) => file.p));
-  for (const step of matter.steps) {
+  for (const step of walkSteps) {
     for (const path of [...step.sources, ...step.tests]) {
       if (!paths.has(path)) {
-        throw new Error(`Missing Matter file: ${path}`);
+        throw new Error(`Missing walkthrough file: ${path}`);
       }
     }
   }
