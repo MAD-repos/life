@@ -55,8 +55,21 @@ jobs:
       - name: Check application prerequisites
         if: matrix.group == 'application'
         run: |
-          command -v jq timeout
+          if ! command -v timeout >/dev/null 2>&1 || ! command -v restic >/dev/null 2>&1 || ! openssl version | grep -qi '^OpenSSL'; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install coreutils restic openssl
+          fi
+          if [ -d /opt/homebrew/opt/coreutils/libexec/gnubin ]; then
+            echo "/opt/homebrew/opt/coreutils/libexec/gnubin" >> "$GITHUB_PATH"
+            export PATH="/opt/homebrew/opt/coreutils/libexec/gnubin:$PATH"
+          fi
+          OPENSSL_BIN="$(brew --prefix openssl)/bin"
+          if [ -d "$OPENSSL_BIN" ]; then
+            echo "$OPENSSL_BIN" >> "$GITHUB_PATH"
+            export PATH="$OPENSSL_BIN:$PATH"
+          fi
+          command -v jq timeout restic openssl
           timeout 5 jq --version
+          restic version
           openssl version
           bun -e 'import { Database } from "bun:sqlite"; console.log(new Database(":memory:").query("select sqlite_version(), iif(1, 1, 0, 0, 0)").get())'
       - name: Install Swift check tools
@@ -81,4 +94,9 @@ jobs:
           if [[ "$RUNNER_OS" = macOS ]]; then xcodebuild -version && swift format --version; fi
           git rev-parse HEAD "HEAD^{tree}"
           bun --version
-          bun scripts/gates/hosted-check.ts "$GROUP"
+          if ! bun scripts/gates/hosted-check.ts "$GROUP"; then
+            if [[ "$GROUP" = apple ]]; then
+              swift build --build-tests --package-path apps/ios/Kit --scratch-path .build/kit --cache-path "$HOME/Library/Caches/life-spm" || true
+            fi
+            exit 1
+          fi
