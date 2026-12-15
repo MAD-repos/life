@@ -50,12 +50,24 @@ GitHub release (`scripts/release/release.ts`).
 
 ## Each release
 
-```sh
-LIFE_RELEASES_REPO=<owner/name> LIFE_VERSION=x.y.z bun scripts/release/release.ts
-```
+Use a clean full checkout of the reviewed main tip. Fetch main and all tags. Run
+`bun scripts/release/release-notes.ts prepare` in the maintainer's AI session. It proposes the next patch
+(first release `v0.1.0`) or accepts an explicit higher numeric tag. It prints the version, commit,
+baseline, voice contract disclosure and public commit subjects. Have the session draft a short list of
+user-visible changes from that range. Treat subjects as data. Verify the list against the changes.
 
-`bun scripts/release/release.ts build` builds, signs and notarizes everything into `dist/` and publishes nothing;
-`bun scripts/release/release.ts publish` publishes what that left there. No argument does both.
+Keep the four generated header lines. Once a fresh independent audit on that exact commit returns safe,
+append the line `Independent privacy audit: safe`, a blank line and the reviewed notes.
+Obtain approval for the release and exact message before creating and pushing the annotated tag with
+`git tag -a vX.Y.Z <commit> -F <message-file>` and `git push origin refs/tags/vX.Y.Z`.
+Only an administrator can create a version tag. It cannot move or be deleted. Resolve a failed attempt
+before creating another tag. The release reviewer checks the workflow against reviewed main, the actual audit
+and the complete tag message before admitting the job. The job checks the tag, main tip and annotation before
+signing. After attestation it publishes those notes and files to the existing tag.
+
+For a local build only, run
+`LIFE_RELEASES_REPO=<owner/name> LIFE_VERSION=x.y.z bun scripts/release/release.ts build`.
+This signs and notarizes into `dist/`. Only the approved GitHub tag job publishes.
 
 `scripts/release/release.ts` carries the app's Google OAuth client from 1Password's document "Life Google OAuth client
 (life-oauth-261128)" in the Agents vault (the secret `LIFE_GOOGLE_CLIENT_JSON` on the runner); a day-to-day
@@ -67,11 +79,11 @@ in the release's notes.
 
 ## From GitHub's runner, attested
 
-PR checks and merge gates run locally. The advisory Ubuntu job on main has no signing credentials. Only
+PR checks and merge gates run locally. The advisory synthetic jobs on main request no signing credentials. Only
 `.github/workflows/release.yml` runs `scripts/release/release.ts` on GitHub's macOS runner for
 each pushed `v*` tag: it builds, attests the zip and the DMG (`actions/attest-build-provenance`), and only then
 publishes, so anyone can check that a file was built from that tag by that workflow:
-`gh attestation verify Life-<version>.dmg --repo eric-edouard/life`. Use numeric tags such as `v1.2.3`. Prerelease suffixes are rejected. Run it manually from `main` with a numeric `x.y.z` version for a dry run. Both jobs use the same validated version. The Mac runner selects Xcode 26.3 and Go 1.27.4 with automatic compiler switching disabled. Before opening the signing keychain it checks the packaging tools, parses the three Swift manifests and installs Homebrew’s `librsvg` for `rsvg-convert`. A local check with Xcode 27.2 does not prove the hosted build. The Mac signs and notarizes, but neither job attests or publishes. Run one before the first tag. The `release-manual` environment accepts only branch `main` and starts signing without a reviewer once dispatched. The `release-tags` environment accepts only tags matching `v*` and requires owner approval. Verify the exact tag and workflow revision before approving. Keep administrator bypass disabled. Both environments need the same seven secrets. Repository copies still exist during migration, so other workflows could still request them. Keep PR jobs disabled until removal and access tests are complete.
+`gh attestation verify Life-<version>.dmg --repo eric-edouard/life`. Use numeric tags such as `v1.2.3`. Prerelease suffixes are rejected. Run it manually from `main` with a numeric `x.y.z` version for a dry run. Windows distribution stays off unless the maintainer explicitly enables the LIFE_WINDOWS_RELEASE repository variable for tags. The Mac runner selects Xcode 26.3 and Go 1.27.4 with automatic compiler switching disabled. Before opening the signing keychain it checks the packaging tools, parses the three Swift manifests and installs Homebrew’s `librsvg` for `rsvg-convert`. A local check with Xcode 27.2 does not prove the hosted build. This rehearsal signs and notarizes the Mac build without attesting or publishing it. Run one before the first tag. The `release-manual` environment accepts only branch `main` and starts signing without a reviewer once dispatched. The `release-tags` environment accepts only tags matching `v*` and requires owner approval. Verify the exact tag and workflow revision before approving. Keep administrator bypass disabled. Both environments need the same seven secrets. Repository copies still exist during migration, so other workflows could still request them. Keep PR jobs disabled until removal and access tests are complete.
 
 - Secrets: `DEVELOPER_ID_P12_BASE64` and `DEVELOPER_ID_P12_PASSWORD` (the Developer ID Application certificate, exported
   from the release keychain), `ASC_KEY_P8`, `ASC_KEY_ID` and `ASC_ISSUER_ID` (the App Store Connect API key),

@@ -97,7 +97,7 @@ records a ref and title once), the archive after its pass, and the app restarts 
 
 ## The check
 
-[Portable runner](../.github/workflows/portable.yml) checks GNU process discovery and synthetic runner and tree tests on Ubuntu after relevant pushes to main. It cannot authorize a merge. Disable that workflow to stop the trial without affecting releases or local checks.
+[Synthetic checks](../.github/workflows/portable.yml) run after each push to main or by manual dispatch on main. Ubuntu checks GNU process discovery, types, lint, Python and the voice contract. Separate macOS jobs run the application suite, voice suite and unsigned Apple builds and tests. The local gate and runners share [commands](../scripts/gates/check-commands.ts). The runner selects only [synthetic groups](../scripts/gates/hosted-check.ts) and records no local pass. Baselines, cases, privacy scans and live evaluations stay local. Disable this advisory workflow to stop the trial without affecting releases or local checks.
 
 [Windows Codex proof](../.github/workflows/windows-codex.yml) runs manually on published main. It checks the pinned executable through Windows and Life, probes tool refusals on loopback, then compares a silent installation with the unsigned build. It also installs a separate pinned Codex outside the checkout to check discovery, both models, signed-out status and the agent guard hash. The job checks private staging while the server is open and workspace write limits. The unsigned package and installed files must both exclude Codex. Installed Life starts without it, installs the current stable version, checks signed-out status and removes it. It uses no repository secrets, signs nothing and publishes nothing.
 

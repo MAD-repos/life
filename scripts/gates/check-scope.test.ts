@@ -64,6 +64,8 @@ const sensitivePaths = [
   "scripts/gates/outgoing.ts",
   "scripts/gates/check-scope.ts",
   "scripts/gates/check.ts",
+  "scripts/gates/check-commands.ts",
+  "scripts/gates/hosted-check.ts",
   "scripts/shared/script-cli.ts",
   "scripts/gates/heavy-lane.ts",
   "tools/heavy.sh",
@@ -342,7 +344,7 @@ const QUOTED_PATH = /"\.\/(?<capture1>[^"]+)\/"/gu;
 describe("check-scope 6", () => {
   test("every-app-tested: each app folder with tests is in the test roots and type-checked", (): void => {
     const check = readFileSync(
-      join(LIFE_CODE_DIR, "scripts/gates/check.ts"),
+      join(LIFE_CODE_DIR, "scripts/gates/check-commands.ts"),
       "utf8"
     );
     const roots = new Set(

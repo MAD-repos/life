@@ -36,6 +36,8 @@ const RELEASE_FILES = new Set([
   "tools/heavy.sh",
   "tools/memory-guard.sh",
   "scripts/gates/check.ts",
+  "scripts/gates/check-commands.ts",
+  "scripts/gates/hosted-check.ts",
   "scripts/gates/check-runner.ts",
   "scripts/gates/scrub-check.ts",
   "scripts/gates/check-swift-targets.ts",
@@ -164,6 +166,11 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
   "scripts/gates/check-outcome.ts": [...runnerTests],
   "scripts/gates/check-runner.ts": [...runnerTests],
   "scripts/gates/outgoing.ts": [...publicationTests],
+  "scripts/gates/check-commands.ts": [
+    ...runnerTests,
+    "./scripts/gates/check-scope.test.ts",
+    "./scripts/gates/workspace-types.test.ts",
+  ],
   "scripts/gates/check.ts": [
     ...runnerTests,
     "./scripts/gates/check-scope.test.ts",
@@ -616,9 +623,9 @@ export const scopedSteps = (
 const CHECK_INFRASTRUCTURE_TEST =
   /(?:^|\/)scripts\/gates\/(?:door-hardening|heavy-lane)[^/]*\.test\.ts$/u;
 const CHECK_INFRASTRUCTURE_INPUT =
-  /^(?:scripts\/doors\/|scripts\/gates\/(?:door-hardening|heavy-lane|check\.ts|check-scope\.ts)|tools\/(?:merge-pr|close-epic|heavy)\.sh)/u;
+  /^(?:scripts\/doors\/|scripts\/gates\/(?:door-hardening|heavy-lane|check(?:-commands)?\.ts|hosted-check\.ts|check-scope\.ts)|tools\/(?:merge-pr|close-epic|heavy)\.sh)/u;
 const DESIGN_INPUT =
-  /^(?:apps\/design\/|scripts\/gates\/(?:check\.ts|check-scope\.ts|design-system))/u;
+  /^(?:apps\/design\/|scripts\/gates\/(?:check(?:-commands)?\.ts|hosted-check\.ts|check-scope\.ts|design-system))/u;
 
 /** Input-scoped development suites; --full retains every test root. */
 export const isCheckInfrastructureTest = (file: string): boolean =>
@@ -654,7 +661,7 @@ export const testRootsOf = async (
 };
 
 /** Every static gate a production change runs. */
-export const PRODUCTION_STATIC_TESTS = [
+export const PRODUCTION_STATIC_TESTS: string[] = [
   ...STATIC_TESTS.filter((f) => !UNRELATED_STATIC.test(f)),
   ...CONNECTOR_STATIC_TESTS,
 ];
