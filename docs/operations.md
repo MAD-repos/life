@@ -52,8 +52,9 @@ One file says how this install differs from another: `LIFE_STATE_DIR/settings.js
 the connector's origin, the voice server's address, Life's mail, the engine, the backup, the repos folder, the
 sources, `describePhotos` (the local photo describer), the agents' report senders, the Reminders and Past calendar plugins.
 
-- Agent service, Backup and Connector retain configuration on off and reset; `off: true` pauses them. Resuming keeps the same configuration and connector issuer. Legacy `connector: false` remains readable without a migration.
-- A part left out is off, never an error: a fresh install with no settings runs.
+- Agent service, Backup and Connector retain their configuration on pause (`off: true`) and reset. Resuming keeps the same configuration and connector issuer.
+- A fresh install can run without settings. Connector defaults to on. Agent service and Backup default to off.
+- The current reader treats the old `connector: false` setting as `connector: { off: true }`. Preserve that off choice when converting settings, then retire the old reader under [Life's pre-release policy](../AGENTS.md#development-phase).
 - It is strict: a new key lands in code first; a bad file stops the watcher and the nightly, like a bad `truth/`.
   `settings()` reads again when the file changes. Values captured when modules load (units, email, git) still need
   a service restart (the app restarts them).
