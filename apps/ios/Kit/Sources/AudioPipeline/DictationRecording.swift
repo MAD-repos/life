@@ -12,6 +12,7 @@ public final class DictationRecording {
     /// A dictation stops taking sound before this: the server takes at most 10 minutes of audio.
     public static let capMillis: Int64 = 600_000
 
+    private let capMillis: Int64
     private let ogg: (encoder: OpusPacketEncoder, writer: OggOpusWriter)?
     private var pcmData: Data
     private var samples: Int = 0
@@ -22,7 +23,12 @@ public final class DictationRecording {
     /// How long it holds, in ms.
     public var millis: Int64 { Int64(samples / PendantAudio.samplesPerMilli) }
 
-    public init(encoding: Encoding = .oggOpus) throws {
+    public convenience init(encoding: Encoding = .oggOpus) throws {
+        try self.init(encoding: encoding, capMillis: Self.capMillis)
+    }
+
+    internal init(encoding: Encoding, capMillis: Int64) throws {
+        self.capMillis = capMillis
         switch encoding {
         case .oggOpus:
             let encoder: OpusPacketEncoder = try OpusPacketEncoder(bitRate: PreparedAudio.bitRate)
@@ -37,7 +43,7 @@ public final class DictationRecording {
 
     /// Takes 16 kHz mono samples; past the cap they're left out.
     public func append(_ new: [Float]) throws {
-        let room: Int = Int(Self.capMillis) * PendantAudio.samplesPerMilli - samples
+        let room: Int = Int(capMillis) * PendantAudio.samplesPerMilli - samples
         let taken: [Float] = Array(new.prefix(max(0, room)))
         guard !taken.isEmpty else { return }
         if let ogg {

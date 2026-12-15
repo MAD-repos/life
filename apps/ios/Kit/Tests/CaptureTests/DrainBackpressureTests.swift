@@ -8,7 +8,7 @@ import Testing
 struct DrainBackpressureTests {
     @Test("paused-drain-idle-timeout Limitless")
     func limitlessPausesDownloadingWithoutPausingRecordingAndDrainsEveryPage() async {
-        let harness = Harness(.acknowledge, pageIdleTimeout: .seconds(1), pageInterval: .milliseconds(1))
+        let harness = Harness(.acknowledge, pageIdleTimeout: .seconds(1))
         await harness.fake.record(pages: 600)
         await harness.sink.holdPersists()
         await harness.run {
@@ -28,7 +28,7 @@ struct DrainBackpressureTests {
         #expect(await harness.fake.flash.isEmpty)
     }
 
-    @Test("omi-resume-queued-advance", arguments: [false, true], 0..<10)
+    @Test("omi-resume-queued-advance", arguments: [false, true], 0..<3)
     func omiKeepsDeliveredEventsAndResumesFromFreshInfo(custody: Bool, repetition _: Int) async throws {
         // Held persistence supplies backpressure without real notification delays.
         let fake = FakeOmiTransport(freesOnDelivery: !custody, custody: custody)

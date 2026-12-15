@@ -402,10 +402,12 @@ extension Array {
     #expect(memory == (try Data(contentsOf: url)))
     #expect(try AVAudioFile(forReading: url).length == AVAudioFramePosition(1_230 * 48))
 
-    let long = try DictationRecording()
-    let minute = [Float](repeating: 0, count: 60 * PendantAudio.sampleRate)
-    for _ in 0..<11 { try long.append(minute) }
-    #expect(long.millis == DictationRecording.capMillis)
+    #expect(DictationRecording.capMillis == 600_000)
+    let capMillis: Int64 = 2_000
+    let long = try DictationRecording(encoding: .oggOpus, capMillis: capMillis)
+    let second = [Float](repeating: 0, count: PendantAudio.sampleRate)
+    for _ in 0..<3 { try long.append(second) }
+    #expect(long.millis == capMillis)
 }
 
 /// A loud syllable followed by a quiet tail within one bar still shows: the bar is the loudness of all of it.
@@ -505,9 +507,10 @@ extension Array {
     }
     #expect(ints == [-Int16.max, -16_384, 0, 16_384, Int16.max])
 
-    let capped: DictationRecording = try DictationRecording(encoding: .pcm16kMono)
-    let chunk: [Float] = .init(repeating: 0.1, count: 160_000)
-    for _ in 0..<65 { try capped.append(chunk) }
-    #expect(capped.millis == DictationRecording.capMillis)
-    #expect(try capped.finish().count == Int(DictationRecording.capMillis) * PendantAudio.samplesPerMilli * 2)
+    let capMillis: Int64 = 2_000
+    let capped: DictationRecording = try DictationRecording(encoding: .pcm16kMono, capMillis: capMillis)
+    let chunk: [Float] = .init(repeating: 0.1, count: PendantAudio.sampleRate)
+    for _ in 0..<3 { try capped.append(chunk) }
+    #expect(capped.millis == capMillis)
+    #expect(try capped.finish().count == Int(capMillis) * PendantAudio.samplesPerMilli * 2)
 }
