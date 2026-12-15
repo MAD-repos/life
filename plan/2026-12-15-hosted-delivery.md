@@ -3,7 +3,7 @@
 Created: 2026-12-15
 Updated: 2026-12-15
 Branch: ci/hosted-parity-1215
-PRs: [#3223](https://github.com/eric-edouard/life/pull/3223)
+PRs: [#3223](https://github.com/eric-edouard/life/pull/3223), [#3227](https://github.com/eric-edouard/life/pull/3227)
 
 Reduce local builds while retaining every required check. Build on the protected release rehearsal and portable trial in [parallel delivery](2026-12-13-parallel-delivery.md). Life is pre-release. No public version exists yet.
 
@@ -58,3 +58,7 @@ Review correction. A failed release consumes its immutable tag but ships no chan
 [Hosted checks](https://github.com/eric-edouard/life/actions/runs/49583168694) and the [protected manual rehearsal](https://github.com/eric-edouard/life/actions/runs/49583203125) started on that commit. Verify the terminal jobs before changing credentials or crediting any hosted result.
 
 D05 correction. The combined TestFlight build and publish command could distribute the build before symbols were retained. Split archive, symbol capture, local export and explicit upload. A synthetic CLI fixture requires stored symbol metadata at upload and proves missing symbols prevent even export. App Store Connect has an app record but no internal group. No tester changes or uploads.
+
+D05 review. Require successful extraction and all main executable UUIDs in the retained symbols. Widget-only output and a failed extraction with plausible output both stop before export.
+
+D02 follow-up. Linux passed. The older Mac image lacks the Watch SDK API, newer SQLite functions and timeout used on the local Mac. Run synthetic Mac checks on the standard xcode-27 image with Xcode 27.2 and report prerequisites. Retain the separate signing image. Recheck all jobs before using results.

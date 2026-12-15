@@ -19,9 +19,9 @@ jobs:
       matrix:
         include:
           - { group: static, runner: ubuntu-24.04 }
-          - { group: application, runner: macos-15 }
-          - { group: voice, runner: macos-15 }
-          - { group: apple, runner: macos-15 }
+          - { group: application, runner: xcode-27 }
+          - { group: voice, runner: xcode-27 }
+          - { group: apple, runner: xcode-27 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
@@ -50,8 +50,15 @@ jobs:
       - name: Select Xcode
         if: runner.os == 'macOS'
         run: |
-          test -d /Applications/Xcode_26.3.app/Contents/Developer
-          echo 'DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer' >> "$GITHUB_ENV"
+          test -d /Applications/Xcode_27.2.app/Contents/Developer
+          echo 'DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer' >> "$GITHUB_ENV"
+      - name: Check application prerequisites
+        if: matrix.group == 'application'
+        run: |
+          command -v jq timeout
+          timeout 5 jq --version
+          openssl version
+          bun -e 'import { Database } from "bun:sqlite"; console.log(new Database(":memory:").query("select sqlite_version(), iif(1, 1, 0, 0, 0)").get())'
       - name: Install Swift check tools
         if: matrix.group == 'apple'
         run: |
@@ -71,6 +78,7 @@ jobs:
         env:
           GROUP: ${{ matrix.group }}
         run: |
+          if [[ "$RUNNER_OS" = macOS ]]; then xcodebuild -version && swift format --version; fi
           git rev-parse HEAD "HEAD^{tree}"
           bun --version
           bun scripts/gates/hosted-check.ts "$GROUP"

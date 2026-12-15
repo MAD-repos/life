@@ -5,7 +5,7 @@ import { execOk } from "@life/server/src/core/proc";
 import project from "../../apps/ios/project.yml";
 import { inHeavyLane } from "../gates/heavy-lane";
 import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
-import { archive } from "./dsyms";
+import { archive, verifyAppSymbols } from "./dsyms";
 
 // The iPhone app on TestFlight: archived, uploaded and added to the app's internal group with `asc`, one command:
 //   bun scripts/release/testflight.ts [--notes "what to test"]
@@ -75,10 +75,14 @@ await withScratchDir("life-testflight-", async (tmp) => {
 
   await createArchive(archivePath);
   // Retain symbols before anything can leave this machine, even if publication later times out.
-  await archive(
+  const kept = await archive(
     join(archivePath, "dSYMs"),
     "*.dSYM",
     gitOut(ROOT, ["rev-parse", "HEAD"])
+  );
+  await verifyAppSymbols(
+    join(archivePath, "Products/Applications/Life.app/Life"),
+    kept.binaries
   );
   await execOk(
     [
