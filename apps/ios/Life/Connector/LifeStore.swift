@@ -155,8 +155,6 @@ final class LifeStore {
 
         let chatCache = Self.chatListCache(tokens)
         let threadCache = ReadCache(directory: URL.applicationSupportDirectory.appending(path: "lifelog/life-thread"))
-        ClientNamingMigration.migrateReadsCache(cache)
-        if let chatCache { ClientNamingMigration.migrateChatListCache(chatCache) }
         messaging = MessagingStore(
             api: api, generation: parties.generation, rows: .kept(), cache: chatCache, now: now, event: appEvent)
         runner = LifeActions(api: api, now: now)
@@ -468,8 +466,6 @@ final class LifeStore {
     func migrateProtectedCachesIfNeeded() {
         thread.restoreIfNeeded()
         cards.restoreQueuedIfNeeded()
-        ClientNamingMigration.migrateReadsCache(cache)
-        if let chats = Self.chatListCache(tokens) { ClientNamingMigration.migrateChatListCache(chats) }
     }
 
     private static func chatListCache(_ tokens: any TokenStore) -> ReadCache? {

@@ -2,7 +2,7 @@ import AVFoundation
 import Foundation
 import Library
 import PendantProtocol
-import SourceStore
+@testable import SourceStore
 import Synchronization
 import Testing
 import Timeline
@@ -27,17 +27,30 @@ func requestBody(_ request: URLRequest) -> Data {
     return data
 }
 
+private let kSyntheticCycleSeconds: Int = 4
+private let kCachedSyntheticOpus: Mutex<[Data]> = .init([])
+
+private func syntheticOpusCycle() throws -> [Data] {
+    let cached: [Data] = kCachedSyntheticOpus.withLock { $0 }
+    if !cached.isEmpty { return cached }
+    let encoder: OpusPacketEncoder = try OpusPacketEncoder(bitRate: 24_000)
+    let samples: [Float] = (0..<(kSyntheticCycleSeconds * 16_000)).map { index in
+        let time: Float = Float(index) / 16_000
+        guard Int(time) % 4 != 3 else { return Float(0.001) }
+        let voice: Float = (1...6).reduce(Float(0)) { $0 + sin(2 * .pi * 140 * Float($1) * time) / Float($1) }
+        return 0.15 * voice * (0.5 + 0.5 * sin(2 * .pi * 4 * time))
+    }
+    let packets: [Data] = try encoder.encode(samples) + encoder.encode(nil)
+    kCachedSyntheticOpus.withLock { $0 = packets }
+    return packets
+}
+
 /// The seconds in `range` of a speech-like signal (harmonic voice, 3 s on, 1 s off), one Pendant page each.
 /// Pages of one second each, stamped `shift` seconds after their index.
 func persistPages(_ range: Range<Int>, in store: SourceStore, shift: Int64 = 0) async throws {
-    let encoder = try OpusPacketEncoder(bitRate: 24_000)
-    let samples = (0..<(range.upperBound * 16_000)).map { index in
-        let time = Float(index) / 16_000
-        guard Int(time) % 4 != 3 else { return Float(0.001) }
-        let voice = (1...6).reduce(Float(0)) { $0 + sin(2 * .pi * 140 * Float($1) * time) / Float($1) }
-        return 0.15 * voice * (0.5 + 0.5 * sin(2 * .pi * 4 * time))
-    }
-    let packets = try encoder.encode(samples) + encoder.encode(nil)
+    let packets: [Data] = try syntheticOpusCycle()
+    let packetsPerSecond: Int = 50
+    let cycleCount: Int = kSyntheticCycleSeconds * packetsPerSecond
     for index in range {
         let stamp = base + (shift + Int64(index)) * 1000  // stamped when the page opens
         var buffer = ProtoWriter()
@@ -45,7 +58,8 @@ func persistPages(_ range: Range<Int>, in store: SourceStore, shift: Int64 = 0) 
         buffer.varint(5, UInt64(index))
         buffer.message(6) { flash in
             flash.varint(1, UInt64(stamp))
-            for (offset, packet) in packets[index * 50..<(index + 1) * 50].enumerated() {
+            let start: Int = (index * packetsPerSecond) % cycleCount
+            for (offset, packet) in packets[start..<(start + packetsPerSecond)].enumerated() {
                 flash.message(3) { chunk in
                     chunk.varint(1, UInt64(offset * 20))
                     chunk.message(2) { $0.bytes(4, packet) }
@@ -87,10 +101,14 @@ struct ScannerFixture {
     let worker: DerivedAudioWorker
 
     init() throws {
-        source = try SourceStore(directory: directory.appending(path: "source"))
+        source = try SourceStore(directory: directory.appending(path: "source"), flushes: false)
         derived = DerivedAudioDirectory(url: directory.appending(path: "derived"))
         library = try LibraryStore(directory: directory.appending(path: "library"))
-        worker = DerivedAudioWorker(store: source, output: derived, canRunHeavyWork: { true })
+        worker = DerivedAudioWorker(
+            store: source, output: derived, canRunHeavyWork: { true },
+            event: { _, _ in /* unused in fixture */ },
+            wall: { ProcessInfo.processInfo.systemUptime },
+            encodesAudio: false)
     }
 
     func scanner() throws -> TimelineScanner {

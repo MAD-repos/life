@@ -313,8 +313,8 @@ def retirement(pairs, paths, skipped):
 FAMILY_EVIDENCE = {
     "history": "fa1834f1e5c171d9b34a1c274c5ac0f59de20fecf81475dd36061638a5950b1f",
     "immutable_evidence": "d1c3b9f8530699f38177895e7b1c2e1933a1f6e15a13d1f5cfb28cd32e7e2439",
-    "migration_input": "0122c9ab44a9348041fb5ca81963cf468a92135b9ac51b28d711f3eb4032cb15",
-    "negative_test": "b1d7c361eb87dba3eafd6e2d88bc6b33223fa80296374db90eaa7ec3fe352e22",
+    "migration_input": "ffdaf8ac59137be88d81fe5daaa8d34feb82346e88ed4835a8f0b26e5e289d8b",
+    "negative_test": "7ec9e7cb68eb2f4ebfd5d472ffb0159889d662e236cf3d9fd9730248e947759a",
     "unrelated_domain": "97659a2cdf659f84011fcc1cf6b0ad5e2232c894e2e9a7ea0811fae9dedaac5b",
 }
 

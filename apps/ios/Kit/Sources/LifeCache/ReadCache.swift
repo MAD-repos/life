@@ -50,8 +50,7 @@ public struct ReadCache: Sendable {
         if write(text, key: key, asked: asked) { prune() }
     }
 
-    /// Migration replaces an existing entry without evicting other offline records.
-    package func write(_ text: String, key: String, asked: Date) -> Bool {
+    private func write(_ text: String, key: String, asked: Date) -> Bool {
         var folder: URL = directory
         do { try files().createDirectory(at: folder, withIntermediateDirectories: true) } catch { return false }
         var excluded: URLResourceValues = .init()
@@ -84,17 +83,7 @@ public struct ReadCache: Sendable {
         return (text, timestamp)
     }
 
-    /// Every key currently stored as a `.json` file in this cache directory, sorted deterministically.
-    internal func allKeys() throws -> [String] {
-        let urls: [URL]
-        do {
-            urls = try files().contentsOfDirectory(
-                at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
-        } catch CocoaError.fileReadNoSuchFile { return [] }
-        return urls.filter { $0.pathExtension == "json" }.map { $0.deletingPathExtension().lastPathComponent }.sorted()
-    }
-
-    /// Reads a cached entry for one-time migration without exposing plaintext on disk or dropping locked files.
+    /// Reads a cached entry without exposing plaintext on disk or dropping locked files.
     package func loadForMigration(_ key: String) -> MigrationLoad {
         let url: URL = file(key)
         let data: Data

@@ -197,9 +197,9 @@ import Timeline
     }
 
     @Test func progressCountsOnlyUnsavedPages() async throws {
-        // Nothing ACKed, so the second download re-sends all 55 pages: only 5 are a catch-up.
-        let harness = Harness(.observe, pageInterval: .milliseconds(20), pushesSealedPages: false)
-        await harness.fake.record(pages: 50)
+        // Nothing ACKed, so the second download re-sends all 30 pages: only 5 are a catch-up.
+        let harness = Harness(.observe, pageInterval: .milliseconds(4), pushesSealedPages: false)
+        await harness.fake.record(pages: 25)
         await harness.run {
             #expect(await eventually { await harness.status().sync.isCaughtUp })
             await harness.fake.record(pages: 5)
@@ -232,7 +232,7 @@ import Timeline
     @Test func pagesStillArrivingAfterADownloadEndedEarlyAreNotCaughtUp() async throws {
         // A Pendant slower than the idle timeout: the download ends after its first page, the rest still stream.
         let idle = Duration.seconds(45)
-        let harness = Harness(.observe, pageIdleTimeout: idle, pageInterval: .milliseconds(500))
+        let harness = Harness(.observe, pageIdleTimeout: idle, pageInterval: .milliseconds(50))
         await harness.fake.record(pages: 8)
         let newest: UInt64 = 107
         try await harness.run {

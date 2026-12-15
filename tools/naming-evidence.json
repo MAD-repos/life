@@ -17,36 +17,6 @@
     },
     "sha256": "df5829bdd7d5fc14dbfe0782256396885b416e5470a3db26ffe86ca5317367de"
   },
-  "apps/ios/Kit/Sources/LifeCache/ClientNamingMigration.swift": {
-    "contracts": {
-      "d33-notification": "staged-conversion",
-      "desk-family": "staged-conversion"
-    },
-    "sha256": "893dd6d16e0dbaf67536b5eefe9e68e9bcac22431be2ac2d5a8985e5f60b6117"
-  },
-  "apps/ios/Kit/Tests/LifeConnectorTests/ClientNamingMigrationFixtures.swift": {
-    "contracts": {
-      "desk-family": "staged-conversion",
-      "n4-decision-payload": "staged-conversion",
-      "n4-network-reach-ok": "staged-conversion"
-    },
-    "sha256": "f25a111ef8be2d4edee52c5768724e1ad7c5c8432bd3962e07408621a88af157"
-  },
-  "apps/ios/Kit/Tests/LifeConnectorTests/ClientNamingMigrationTests.swift": {
-    "contracts": {
-      "desk-family": "staged-conversion",
-      "n4-network-reach-ok": "staged-conversion"
-    },
-    "sha256": "8db9440e47339cd354cf99aa75a9568b1e4792547c962511069e8c61741cce9a"
-  },
-  "apps/ios/Kit/Tests/LifeConnectorTests/ClientNotificationMigrationTests.swift": {
-    "contracts": {
-      "d33-notification": "staged-conversion",
-      "desk-family": "staged-conversion",
-      "n4-decision-payload": "staged-conversion"
-    },
-    "sha256": "d5c496b73828518d7aba0ea16694696f49f04afef9955823e1a73bf926cf89c2"
-  },
   "apps/server/src/agent-service-reads/store-copies.ts": {
     "contracts": {
       "desk-family": "staged-conversion",

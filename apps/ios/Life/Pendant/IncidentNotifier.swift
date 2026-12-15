@@ -1,4 +1,3 @@
-import LifeCache
 import Wire
 import CaptureTypes
 import LifeTransport
@@ -27,7 +26,6 @@ final class IncidentNotifier: NSObject {
     private var reducer: IncidentReducer
     private var changes: PendantChangeReducer
     private var macReach: MacReach
-    private let notificationCutover: Date
     /// Opens what a tapped notification points to. Set by the capture store.
     var open: ((NotificationRoute) -> Void)?
     /// A push of Life's cards arrived while the app is in front. Set by the capture store.
@@ -90,7 +88,6 @@ final class IncidentNotifier: NSObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        notificationCutover = ClientNamingMigration.notificationCutover(defaults: defaults, now: .now)
         reducer =
             defaults.data(forKey: Self.stateKey).flatMap {
                 try? JSONDecoder.json().decode(IncidentReducer.self, from: $0)
@@ -267,11 +264,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         _: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
         let request = response.notification.request
-        guard
-            let userInfo = try? ClientNamingMigration.responseInfo(
-                request.content.userInfo, delivered: response.notification.date, cutover: notificationCutover
-            )
-        else { return }
+        let userInfo = request.content.userInfo
         switch response.actionIdentifier {
         case UNNotificationDefaultActionIdentifier, DraftReadyNotification.edit:
             NotificationRoute(userInfo: userInfo).map { open?($0) }
@@ -385,7 +378,7 @@ extension IncidentNotifier: UNUserNotificationCenterDelegate {
         content.body = result.line
         content.userInfo = userInfo.filter { $0.key as? String != OwnerRequestNotification.userInfoKey }
             .merging([Self.resultKey: true]) { $1 }
-        content.threadIdentifier = ClientNamingMigration.convertedThreadIdentifier(request.content.threadIdentifier)
+        content.threadIdentifier = request.content.threadIdentifier
         content.interruptionLevel = .passive
         try? await center.add(UNNotificationRequest(identifier: request.identifier, content: content, trigger: nil))
     }

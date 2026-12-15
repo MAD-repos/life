@@ -22,6 +22,7 @@ public actor DerivedAudioWorker {
     static let keepSeconds: TimeInterval = 7 * 86_400
     /// A file written this recently is never evicted (just rebuilt, perhaps playing): a day.
     static let graceSeconds: TimeInterval = 86_400
+    private let encodesAudio: Bool
 
     public init(
         store: SourceStore, output: DerivedAudioDirectory,
@@ -29,11 +30,24 @@ public actor DerivedAudioWorker {
         event: @escaping @Sendable (String, [String: String]) -> Void = { _, _ in },
         wall: @escaping @Sendable () -> Double = { ProcessInfo.processInfo.systemUptime }
     ) {
+        self.init(
+            store: store, output: output, canRunHeavyWork: canRunHeavyWork, event: event, wall: wall,
+            encodesAudio: true)
+    }
+
+    internal init(
+        store: SourceStore, output: DerivedAudioDirectory,
+        canRunHeavyWork: @escaping @Sendable () -> Bool,
+        event: @escaping @Sendable (String, [String: String]) -> Void,
+        wall: @escaping @Sendable () -> Double,
+        encodesAudio: Bool
+    ) {
         self.event = event
         self.wall = wall
         self.store = store
         self.output = output
         self.canRunHeavyWork = canRunHeavyWork
+        self.encodesAudio = encodesAudio
     }
 
     /// False while the phone is hot (thermal state serious or critical) or in Low Power Mode.
@@ -136,6 +150,15 @@ public actor DerivedAudioWorker {
     private func encode(
         _ piece: (pages: ClosedRange<UInt64>, interval: Range<CaptureInstant>), from source: SourceAudio
     ) async throws -> PlaybackSegment {
+        guard encodesAudio else {
+            let final: URL = output.audioURL(source.deviceID, pages: piece.pages)
+            try Data().write(to: final, options: .atomic)
+            let segment: PlaybackSegment = .init(
+                deviceID: source.deviceID, file: final.lastPathComponent, pages: piece.pages,
+                interval: piece.interval, decodeGaps: [], windows: [])
+            try output.write(segment)
+            return segment
+        }
         var energy: [ActivityWindow] = []
         let silero = try SileroDetector()
         var gaps: [DecodeGap] = []

@@ -163,12 +163,10 @@ public final class LifeThread {
         switch cache.loadForMigration(Self.key) {
         case .missing: restored = true
         case .unavailable, .unreadable: return
-        case let .loaded(text, timestamp):
-            let converted = ClientNamingMigration.convertThreadPayload(text)
-            guard let saved = try? JSONDecoder.json().decode(Kept.self, from: Data((converted ?? text).utf8)) else {
+        case let .loaded(text, _):
+            guard let saved = try? JSONDecoder.json().decode(Kept.self, from: Data(text.utf8)) else {
                 return
             }
-            if let converted, !cache.write(converted, key: Self.key, asked: timestamp) { return }
             // Keep changes made during a locked launch. Only interrupted sends go back to waiting.
             pending =
                 saved.pending.map { entry in
