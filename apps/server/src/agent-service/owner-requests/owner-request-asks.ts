@@ -111,15 +111,16 @@ export const tickCardsOf = (
   return cards;
 };
 
-/** Withdraws the open, waiting, or delivery-held cards of assignment `s`, or of every assignment of its agent when `s` names none (the agent service asked them, as `agent_service`): it closed or its agent stopped, so no answer could reach them. Delivered Matter cards outlive a disposable runtime stop. */
+/** Withdraws the open, waiting, or delivery-held cards of assignment `s`, or of every assignment of its agent when `s` names none (the agent service asked them, as `agent_service`): it closed or its agent stopped, so no answer could reach them. Delivered Matter cards outlive a disposable runtime stop or compute end. */
 export async function withdrawOpenRequests(
   db: AgentService["db"],
   s: { agent_id: string; id?: string },
-  why: string
+  why: string,
+  opts?: { isKeepingDeliveredMatter?: boolean }
 ) {
   const pending = agentQuestionsNow().filter(isWithdrawable);
-  const owners =
-    s.id === undefined ? requestAssignmentsOf(db, pending) : undefined;
+  const isKeeping = opts?.isKeepingDeliveredMatter ?? s.id === undefined;
+  const owners = isKeeping ? requestAssignmentsOf(db, pending) : undefined;
   for (const d of assignmentRequestsOf(db, s, pending)) {
     if (!(owners && isDurableMatterCard(db, d, owners.get(d.id)))) {
       // As the agent that asked it, a folded card's included: the agent service checked it is this assignment's.

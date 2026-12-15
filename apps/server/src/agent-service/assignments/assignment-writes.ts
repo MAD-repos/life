@@ -393,10 +393,9 @@ export const clearEndedAssignmentWork = async (
   agentService: AgentService,
   s: Pick<AssignmentRow, "agent_id" | "id" | "matter_id">
 ): Promise<void> => {
-  if (s.matter_id) {
-    return;
-  }
-  await withdrawOpenRequests(agentService.db, s, "its agent finished");
+  await withdrawOpenRequests(agentService.db, s, "its agent finished", {
+    isKeepingDeliveredMatter: Boolean(s.matter_id),
+  });
 };
 
 /** Clears matter `matterId`'s watch now: its worker works it no more. */
