@@ -14,6 +14,7 @@ Reduce local builds while retaining every required check. Build on the protected
 - [ ] Compare exact trees and replace proven checks · D03
 - [x] Prepare versioned releases and notes · D04
 - [ ] Rehearse Apple delivery · D05
+- [ ] Offload busy-Mac CI to Ubuntu and branch dispatch · D06
 
 ## Decisions
 
@@ -26,6 +27,8 @@ D03. Do not enable PR execution before protected secret migration, access tests 
 D04. Prepare release notes from public changes since the last published numeric release. Use subscription AI in a private preparation session with no paid fallback. Review the notes, audit outcome and voice contract changes before creating a new tag. Retain provenance and the signed Sparkle feed. Keep private setup and hardware out of public jobs.
 
 D05. Separate personal distribution from public release. Exercise signing without public uploads. Verify TestFlight prerequisites, private symbol retention and installed Mac update readiness before changing delivery. Preserve working local delivery and rollback. Never silently drop local settings or deploy to testers during rehearsal.
+
+D06. Bake in "use CI when the Mac is busy" once D03 lands: (1) check whether JS/TS `application` and `voice` test groups can run on `ubuntu-24.04` instead of `xcode-27` (keeping `apple` on `xcode-27`) for fast startup and 10x cheaper minutes; (2) allow `workflow_dispatch` on feature branches with an optional test filter so agents can trigger targeted or full runs on GitHub without waiting on the Mac; (3) add a short rule in `CONTRIBUTING.md` / `AGENTS.md`: run single-file tests locally for fast iteration, and offload full suites and heavy checks to GitHub runners.
 
 ## Recovery
 

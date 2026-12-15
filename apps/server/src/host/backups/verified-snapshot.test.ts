@@ -11,13 +11,10 @@ import type { Manifest } from "./export";
 import { rowsIn, stage } from "./export";
 import { restore } from "./restore";
 
+const RESTIC = Bun.which("restic") ?? "/opt/homebrew/bin/restic";
+
 const run: typeof exec = (args, options) =>
-  exec(
-    args[0] === "restic"
-      ? ["/opt/homebrew/bin/restic", ...args.slice(1)]
-      : args,
-    options
-  );
+  exec(args[0] === "restic" ? [RESTIC, ...args.slice(1)] : args, options);
 
 const writeSyntheticArchive = (archive: string): void => {
   const db = new Database(join(archive, "whatsapp.sqlite"));

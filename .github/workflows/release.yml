@@ -27,9 +27,9 @@ jobs:
     environment: ${{ github.event_name == 'push' && 'release-tags' || 'release-manual' }}
     outputs:
       version: ${{ steps.version.outputs.version }}
-    runs-on: macos-15
+    runs-on: xcode-27
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       GOTOOLCHAIN: local
     timeout-minutes: 120
     steps:
