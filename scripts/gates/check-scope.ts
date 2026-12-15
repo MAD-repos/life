@@ -623,9 +623,13 @@ export const scopedSteps = (
 const CHECK_INFRASTRUCTURE_TEST =
   /(?:^|\/)scripts\/gates\/(?:door-hardening|heavy-lane)[^/]*\.test\.ts$/u;
 const CHECK_INFRASTRUCTURE_INPUT =
-  /^(?:scripts\/doors\/|scripts\/gates\/(?:door-hardening|heavy-lane|check(?:-commands)?\.ts|hosted-check\.ts|check-scope\.ts)|tools\/(?:merge-pr|close-epic|heavy)\.sh)/u;
+  /^(?:scripts\/doors\/|scripts\/gates\/(?:door-hardening|heavy-lane|check\.ts|check-scope\.ts)|tools\/(?:merge-pr|close-epic|heavy)\.sh)/u;
 const DESIGN_INPUT =
-  /^(?:apps\/design\/|scripts\/gates\/(?:check(?:-commands)?\.ts|hosted-check\.ts|check-scope\.ts|design-system))/u;
+  /^(?:apps\/design\/|scripts\/gates\/(?:check\.ts|check-scope\.ts|design-system))/u;
+
+const changesRunner = (file: string): boolean =>
+  file === "scripts/gates/check-commands.ts" ||
+  file === "scripts/gates/hosted-check.ts";
 
 /** Input-scoped development suites; --full retains every test root. */
 export const isCheckInfrastructureTest = (file: string): boolean =>
@@ -636,13 +640,15 @@ export const testRootsOf = async (
 ): Promise<string[]> => {
   const hasInfrastructure =
     files === null ||
-    files.some((file: string): boolean =>
-      CHECK_INFRASTRUCTURE_INPUT.test(file)
+    files.some(
+      (file: string): boolean =>
+        changesRunner(file) || CHECK_INFRASTRUCTURE_INPUT.test(file)
     );
   const hasDesign =
     files === null ||
     files.some(
-      (file: string): boolean => isDesignFile(file) || DESIGN_INPUT.test(file)
+      (file: string): boolean =>
+        isDesignFile(file) || changesRunner(file) || DESIGN_INPUT.test(file)
     );
   const scripts = hasInfrastructure
     ? []
