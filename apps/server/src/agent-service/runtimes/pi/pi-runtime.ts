@@ -25,7 +25,12 @@ import {
   TERMINAL_SESSIONS,
 } from "../../../host/agents/open-session-records";
 import type { RouteSpeed } from "../../../models/runtime-auth";
-import { MAX_TOKENS, piRouteOf, routingOf } from "../../../models/runtime-auth";
+import {
+  MAX_TOKENS,
+  piRouteOf,
+  resolvePiRouteOf,
+  routingOf,
+} from "../../../models/runtime-auth";
 import { WEB_SEARCH_CHAIN } from "../../../web-search/backend";
 import { connectorReadsOf, isSecondLifeReading } from "../connector-reads";
 import type { Agent, PendingContinueOnMac, Runtime } from "../contract";
@@ -226,9 +231,8 @@ export interface PiPlace {
 export const outputTokensOf = (window: number) =>
   Math.min(MAX_TOKENS, Math.floor(window / (window < 65_536 ? 4 : 2)));
 
-/** The provider every pi agent asks: the memory's OpenRouter route (`cheap` for background, `fast` for interactive), its hosts as Life's routing on every request. */
-export function lifeProviderOf(speed: RouteSpeed = "cheap"): PiProvider {
-  const route = piRouteOf(speed);
+/** Build a `PiProvider` from a resolved OpenRouter route. */
+function piProviderFromRoute(route: ReturnType<typeof piRouteOf>): PiProvider {
   const window = agentWindowOf(route.contextTokens);
   return {
     api: "openai-completions",
@@ -247,6 +251,18 @@ export function lifeProviderOf(speed: RouteSpeed = "cheap"): PiProvider {
       },
     ],
   };
+}
+
+/** The provider every pi agent asks: the memory's OpenRouter route (`cheap` for background, `fast` for interactive), its hosts as Life's routing on every request. */
+export function lifeProviderOf(speed: RouteSpeed = "cheap"): PiProvider {
+  return piProviderFromRoute(piRouteOf(speed));
+}
+
+/** Async provider builder that reads current `openrouter` settings and resolves live ZDR hosts at spawn time. */
+export async function lifeProviderAsyncOf(
+  speed: RouteSpeed = "cheap"
+): Promise<PiProvider> {
+  return piProviderFromRoute(await resolvePiRouteOf(speed));
 }
 
 /** Refuses pi's `model` unless it asks its router for hosts that keep nothing (`routingOf`'s `zdr`, `data_collection: deny`): no pi run starts without it (#2065). */
@@ -430,25 +446,28 @@ function writeSessionConfig(
  * pi's row for his own Life, or a second Life's (`isOwn` false: no login environment, context file, skill or built-in
  * tool). `place` is where its sessions and settings live and the provider it asks (a test passes its own).
  */
-export function piRowOf(
-  isOwn = isOwnLife(),
-  place: PiPlace = {
-    askEffort: ASK_EFFORT,
-    claude: CLAUDE_HOME,
-    dir: PI_DIR,
-    effort: piRouteOf().effort,
-    fastProvider: lifeProviderOf("fast"),
-    provider: lifeProviderOf("cheap"),
-  }
-): PiRow {
-  const sessions = join(place.dir, "sessions");
-  const providerFor = (a: Agent) =>
-    a.routeSpeed === "fast" && place.fastProvider
-      ? place.fastProvider
-      : place.provider;
+export function piRowOf(isOwn = isOwnLife(), place?: PiPlace): PiRow {
+  const dir = place?.dir ?? PI_DIR;
+  const claude = place?.claude ?? CLAUDE_HOME;
+  const askEffort = place ? place.askEffort : ASK_EFFORT;
+  const defaultEffort = place ? place.effort : piRouteOf().effort;
+  const sessions = join(dir, "sessions");
+  const providerFor = async (a: Agent): Promise<PiProvider> => {
+    if (place) {
+      return a.routeSpeed === "fast" && place.fastProvider
+        ? place.fastProvider
+        : place.provider;
+    }
+    return await lifeProviderAsyncOf(a.routeSpeed ?? "cheap");
+  };
   /** What agent `a`'s run on session `ref` needs (the session file to resume, its provider, model and effort), or why it can't run. */
-  const runOf = (a: Agent, ref: string, isNew: boolean, isAsk = false) => {
-    const provider = providerFor(a);
+  const runOf = async (
+    a: Agent,
+    ref: string,
+    isNew: boolean,
+    isAsk = false
+  ) => {
+    const provider = await providerFor(a);
     const [model] = provider.models ?? [];
     if (!(PI_EXTENSION && model)) {
       throw new Error("Life's pi extension or its model is missing");
@@ -467,7 +486,7 @@ export function piRowOf(
       closeDanglingCalls(file);
     }
     return {
-      effort: a.effort ?? (isAsk ? place.askEffort : place.effort),
+      effort: a.effort ?? (isAsk ? askEffort : defaultEffort),
       extension: PI_EXTENSION,
       file,
       id: model.id,
@@ -487,7 +506,7 @@ export function piRowOf(
     canCompact: true,
     continueOnMac: isOwn
       ? async (a, ref) => {
-          const run = runOfMode(a, ref, false, false);
+          const run = await runOfMode(a, ref, false, false);
           // Not a record (`.json`): the launcher reads it into its record and removes it at its end.
           const status = join(TERMINAL_SESSIONS, `${ref}.status`);
           const launch: PiTerminalLaunch = {
@@ -501,7 +520,7 @@ export function piRowOf(
             ref,
             status,
           };
-          return await openInTerminal(launch, place.dir);
+          return await openInTerminal(launch, dir);
         }
       : undefined,
     // pi has no app to open: its session stays in pi's own file on the Mac.
@@ -525,7 +544,7 @@ export function piRowOf(
       return file === undefined ? undefined : readPiSpentSince(file, since);
     },
     async spawn(a, ref, isNew, isAsk) {
-      const run = runOfMode(a, ref, isNew, true, isAsk);
+      const run = await runOfMode(a, ref, isNew, true, isAsk);
       return {
         command: run.command,
         env: { ...(isOwn ? await loginEnvLess([KEY]) : {}), ...run.env },
@@ -537,28 +556,28 @@ export function piRowOf(
    * The command of agent `a`'s pi on session `ref` and Life's part of its environment (his own Life's run adds his login
    * environment less the engine's key): the agent service's turn in pi's RPC mode (`isRpc`), else pi's own interface, in Terminal.
    */
-  function runOfMode(
+  async function runOfMode(
     a: Agent,
     ref: string,
     isNew: boolean,
     isRpc: boolean,
     isAsk = false
   ) {
-    const { effort, extension, file, id, provider, window } = runOf(
+    const { effort, extension, file, id, provider, window } = await runOf(
       a,
       ref,
       isNew,
       isAsk
     );
     const agentDir = writeSessionConfig(
-      place.dir,
+      dir,
       ref,
-      place.claude,
+      claude,
       isOwn,
       a.isMainSession,
       window
     );
-    const inForceFile = join(place.dir, "in-force", `${ref}.md`);
+    const inForceFile = join(dir, "in-force", `${ref}.md`);
     const search = settings().agentService?.webSearch ?? WEB_SEARCH_CHAIN;
     return {
       command: [
@@ -602,9 +621,7 @@ export function piRowOf(
         ...(isOwn
           ? {
               // His own Claude hooks: never the main session's (kept small and quick, like Claude's `settingSources: []`).
-              [PI_EXTENSION_ENV.hooks]: JSON.stringify(
-                ownHooksOf(a, place.claude)
-              ),
+              [PI_EXTENSION_ENV.hooks]: JSON.stringify(ownHooksOf(a, claude)),
               [PI_EXTENSION_ENV.own]: "1",
               [PI_EXTENSION_ENV.session]: ref,
               [AGENT_ACTS_ENV]: AGENT_ACTS,

@@ -4,6 +4,7 @@
 export {
   piRouteOf,
   type RouteSpeed,
+  resolvePiRouteOf,
 } from "./providers/api-engines";
 export {
   MAX_TOKENS,
@@ -45,4 +46,10 @@ export {
   UPGRADE_PROBE_MODEL,
 } from "./providers/codex-verify";
 export { windowsSystemRootOf } from "./providers/codex-windows-stage";
+export {
+  DEFAULT_OPENROUTER_MODEL,
+  ensureModelEndpoints,
+  openRouterSettingOverlay,
+  readOpenRouterCatalog,
+} from "./providers/openrouter-catalog";
 export { LIFE_WORK_MODELS } from "./providers/t3-models";

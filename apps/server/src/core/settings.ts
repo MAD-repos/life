@@ -70,6 +70,14 @@ export type MessagingSignals = z.infer<typeof MessagingSignals>;
 export const VoiceTranscriber = z.enum(["local", "hybrid", "mai"]);
 export type VoiceTranscriber = z.infer<typeof VoiceTranscriber>;
 
+/** Allowed OpenRouter model slugs: DeepSeek V4+ Flash/Pro checkpoints and the two official auto-latest aliases. */
+export const OPENROUTER_MODEL_PATTERN =
+  /^(?:~deepseek\/deepseek-(?:flash|pro)-latest|deepseek\/deepseek-v4(?:\.\d+)?-(?:flash|pro)(?:-\d{4})?)$/;
+
+/** OpenRouter host-selection preference: balanced fp8, cheapest ZDR, or fastest ZDR. */
+export const OpenRouterSpeed = z.enum(["balanced", "cheapest", "fastest"]);
+export type OpenRouterSpeed = z.infer<typeof OpenRouterSpeed>;
+
 export const Settings = z
   .object({
     /** Who mails him his agents' reports: the night judges them; the arrival reader skips them, message by message. */
@@ -232,6 +240,14 @@ export const Settings = z
      * its run key (`host/windows/supervise.ts`). On unless `false`.
      */
     openAtLogin: z.boolean().optional(),
+    /** OpenRouter model and host-routing preferences for memory and interactive `pi` sessions; absent uses defaults. */
+    openrouter: z
+      .object({
+        model: z.string().regex(OPENROUTER_MODEL_PATTERN).optional(),
+        speed: OpenRouterSpeed.optional(),
+      })
+      .strict()
+      .optional(),
     /** The calendar the episodes are projected on (`host/outputs/past-calendar.ts`): a Google one through `gog` as `account`, or without one an Apple one through the app's EventKit tool. */
     pastCalendar: z
       .object({ account: z.string().optional(), calendar: z.string() })

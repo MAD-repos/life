@@ -1465,6 +1465,69 @@
       "value": "claude"
     },
     {
+      "choices": [
+        {
+          "label": "Flash 1214 (default)",
+          "value": null
+        },
+        {
+          "label": "Auto-latest Flash",
+          "value": "~deepseek/deepseek-flash-latest"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": null,
+      "hasLiveDefault": true,
+      "info": {
+        "default": "DeepSeek V4.1 Flash 1214.",
+        "effect": "Changes future memory steps and new agent sessions. Eval judge stays pinned to the baseline model.",
+        "note": "Only zero-data-retention models with 1M context, image input, and reasoning appear here.",
+        "title": "OpenRouter model",
+        "what": "Which zero-retention DeepSeek model OpenRouter runs for memory and interactive agents."
+      },
+      "isChanged": false,
+      "key": "openrouter.model",
+      "label": "OpenRouter model",
+      "rules": ["leaves"],
+      "section": "ai",
+      "value": null
+    },
+    {
+      "choices": [
+        {
+          "label": "Balanced (fp8)",
+          "value": "balanced"
+        },
+        {
+          "label": "Cheapest",
+          "value": "cheapest"
+        },
+        {
+          "label": "Fastest",
+          "value": "fastest"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": "balanced",
+      "info": {
+        "default": "Balanced (fp8).",
+        "effect": "Balanced prefers fp8 hosts for accuracy and price; Cheapest picks the lowest-cost ZDR hosts; Fastest prioritizes speed.",
+        "note": "Interactive Ask Life sessions automatically use the fastest ZDR hosts available for the chosen model.",
+        "title": "OpenRouter routing",
+        "what": "How Life picks zero-retention hosts on OpenRouter for background memory work."
+      },
+      "isChanged": false,
+      "key": "openrouter.speed",
+      "label": "OpenRouter routing",
+      "rules": ["leaves"],
+      "section": "ai",
+      "value": "balanced"
+    },
+    {
       "control": {
         "kind": "number",
         "max": 100000,

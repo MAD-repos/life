@@ -5,6 +5,8 @@ import { z } from "zod";
 import { MIN } from "../../core/clock";
 import { linesFrom } from "../../core/line-stream";
 import { log } from "../../core/log";
+import type { OpenRouterSpeed } from "../../core/settings";
+import { OpenRouterSpeed as OpenRouterSpeedSchema } from "../../core/settings";
 import type { Answer, ModelCall, Tokens } from "../model-call";
 import {
   add,
@@ -14,6 +16,10 @@ import {
   MODEL_TIMEOUT_MS,
   NONE,
 } from "../model-call";
+import { resolveOpenRouterHostsAsync } from "./openrouter-catalog";
+
+/** Placeholder host prefix in a deferred route (`@auto:<speed>`), expanded asynchronously in `askRoutes`. */
+export const DYNAMIC_OPENROUTER_HOST = "auto";
 
 /** One chunk of a router's streamed reply: the text so far comes in deltas; the host, finish and tokens on any chunk. */
 const ChatChunk = z.object({
@@ -114,13 +120,42 @@ export function routesOf(spec: string, engine: string) {
  * mid-reply). Any other failure (no key, no credit, another host) skips that router's hosts. Every host's tokens, cost and
  * refusal are kept, its reply in the call's folder.
  */
+async function expandDynamicRoutes(
+  rawHosts: readonly Route[]
+): Promise<Route[]> {
+  const hosts: Route[] = [];
+  for (const route of rawHosts) {
+    if (
+      route.router !== "openrouter" ||
+      !route.host.startsWith(`${DYNAMIC_OPENROUTER_HOST}:`)
+    ) {
+      hosts.push(route);
+      continue;
+    }
+    const rawSpeed = route.host.slice(DYNAMIC_OPENROUTER_HOST.length + 1);
+    const parsed = OpenRouterSpeedSchema.safeParse(rawSpeed);
+    const speed: OpenRouterSpeed = parsed.success ? parsed.data : "balanced";
+    // biome-ignore lint/performance/noAwaitInLoops: at most one deferred route per call
+    const resolved = await resolveOpenRouterHostsAsync(
+      route.model,
+      speed,
+      false
+    );
+    if (resolved) {
+      hosts.push(...resolved.hosts.map((host) => ({ ...route, host })));
+    }
+  }
+  return hosts;
+}
+
 export async function askRoutes(call: ModelCall): Promise<Answer> {
-  const hosts = routesOf(call.llm.model, call.llm.engine);
-  if (!hosts.length) {
+  const rawHosts = routesOf(call.llm.model, call.llm.engine);
+  if (!rawHosts.length) {
     throw new Error(
       `an API engine's model is [router:]author/model@host[,host][=effort], not ${call.llm.model}`
     );
   }
+  const hosts = await expandDynamicRoutes(rawHosts);
   const pictures = await Promise.all(
     call.images.map(async (path) => {
       const { source } = await imageBlock(path);
