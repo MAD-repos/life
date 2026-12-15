@@ -72,7 +72,7 @@ export type VoiceTranscriber = z.infer<typeof VoiceTranscriber>;
 
 /** Allowed OpenRouter model slugs: DeepSeek V4+ Flash/Pro checkpoints and the two official auto-latest aliases. */
 export const OPENROUTER_MODEL_PATTERN =
-  /^(?:~deepseek\/deepseek-(?:flash|pro)-latest|deepseek\/deepseek-v4(?:\.\d+)?-(?:flash|pro)(?:-\d{4})?)$/;
+  /^(?:~deepseek\/deepseek-(?:flash|pro)-latest|deepseek\/deepseek-v4(?:\.\d+)?-(?:flash|pro)(?:-\d{4})?)$/u;
 
 /** OpenRouter host-selection preference: balanced fp8, cheapest ZDR, or fastest ZDR. */
 export const OpenRouterSpeed = z.enum(["balanced", "cheapest", "fastest"]);

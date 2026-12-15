@@ -16,7 +16,7 @@ import {
   MODEL_TIMEOUT_MS,
   NONE,
 } from "../model-call";
-import { resolveOpenRouterHostsAsync } from "./openrouter-catalog";
+import { readOpenRouterHosts } from "./openrouter-catalog";
 
 /** Placeholder host prefix in a deferred route (`@auto:<speed>`), expanded asynchronously in `askRoutes`. */
 export const DYNAMIC_OPENROUTER_HOST = "auto";
@@ -120,33 +120,35 @@ export function routesOf(spec: string, engine: string) {
  * mid-reply). Any other failure (no key, no credit, another host) skips that router's hosts. Every host's tokens, cost and
  * refusal are kept, its reply in the call's folder.
  */
-async function expandDynamicRoutes(
-  rawHosts: readonly Route[]
-): Promise<Route[]> {
-  const hosts: Route[] = [];
-  for (const route of rawHosts) {
-    if (
-      route.router !== "openrouter" ||
-      !route.host.startsWith(`${DYNAMIC_OPENROUTER_HOST}:`)
-    ) {
-      hosts.push(route);
-      continue;
-    }
-    const rawSpeed = route.host.slice(DYNAMIC_OPENROUTER_HOST.length + 1);
-    const parsed = OpenRouterSpeedSchema.safeParse(rawSpeed);
-    const speed: OpenRouterSpeed = parsed.success ? parsed.data : "balanced";
-    // biome-ignore lint/performance/noAwaitInLoops: at most one deferred route per call
-    const resolved = await resolveOpenRouterHostsAsync(
-      route.model,
-      speed,
-      false
-    );
-    if (resolved) {
-      hosts.push(...resolved.hosts.map((host) => ({ ...route, host })));
-    }
+const expandSingleRoute = async (route: Route): Promise<Route[]> => {
+  if (
+    route.router !== "openrouter" ||
+    !route.host.startsWith(`${DYNAMIC_OPENROUTER_HOST}:`)
+  ) {
+    return [route];
   }
-  return hosts;
-}
+  const rawSpeed = route.host.slice(DYNAMIC_OPENROUTER_HOST.length + 1);
+  const parsed = OpenRouterSpeedSchema.safeParse(rawSpeed);
+  const speed: OpenRouterSpeed = parsed.success ? parsed.data : "balanced";
+  const resolved = await readOpenRouterHosts(route.model, speed, false);
+  return resolved
+    ? resolved.hosts.map(
+        (host): Route => ({
+          effort: route.effort,
+          host,
+          model: route.model,
+          router: route.router,
+        })
+      )
+    : [];
+};
+
+const expandDynamicRoutes = async (
+  rawHosts: readonly Route[]
+): Promise<Route[]> => {
+  const expanded = await Promise.all(rawHosts.map(expandSingleRoute));
+  return expanded.flat();
+};
 
 export async function askRoutes(call: ModelCall): Promise<Answer> {
   const rawHosts = routesOf(call.llm.model, call.llm.engine);

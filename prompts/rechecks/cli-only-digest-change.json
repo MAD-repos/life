@@ -389,5 +389,100 @@
       "prompts/rechecks/spending-stop-waiting.json": "acdaf652397163d3f80ab7d42b37c5b459e62f3ef861d64f606f1ef251e1ef7f",
       "prompts/rechecks/spending-stop.json": "595f5e9a575f036723bd3e6600fe869575be71f5bddd98cb19084c135b121907"
     }
+  },
+  "openRouterDynamicPicker": {
+    "kind": "llm-default-preserving-receipt-reattestation",
+    "sourceCommit": "df3af0603ac03be9b9b88b03c89cc001fdd55a9c",
+    "reason": "PR #3215 added optional OpenRouter model/speed routing in llmFor and providerOf (apps/server/src/models/llm.ts). When settings().openrouter is unset (default and all fabricated prompt cases), openRouterRouteFor returns OPENROUTER_MODELS[tier] unchanged and askOnce, prompt text, stage fixtures, inputs, outputs and provider logs are untouched. Existing paid receipts are retained byte-for-byte with updated codeSha256 and zero paid calls.",
+    "files": [
+      {
+        "path": "apps/server/src/models/llm.ts",
+        "beforeSha256": "645268fac4fd897af382a985ead66f000f9fb17d07df750ba4b9d52eb3816aaf",
+        "afterSha256": "1f911969941e4b69cc939f6d687b1f2ce6fc26f9fcd19368a7d6fdb8cae78a50"
+      }
+    ],
+    "receipts": {
+      "prompts/rechecks/agent-service-brief.json": {
+        "before": "30a3446c08464195695277b31a0b26f627d97021c9d307faf403bab1b6ca0fd0",
+        "after": "2b8dae4e4d1bdfc94feeb1e2a56c23a5ec1670257a6ea30e6b500c52be725f2d"
+      },
+      "prompts/rechecks/answer-first.json": {
+        "before": "4b0a5983f4a5600b09d5bc3878b3e976c828431e8fe1e9f24d4f855db024e05a",
+        "after": "ce65a4296300c3cca24ddaeb4d075b32c4a00686f4b4a570c291b245b5d96392"
+      },
+      "prompts/rechecks/ask-access-page.json": {
+        "before": "52729bf03ae5e353bfc04f0def430b6e00570adfbeb7900759576c9591140406",
+        "after": "a77023144aadbef896777c26fac25c1cc004702d7da66e1351f747b9a6c548b9"
+      },
+      "prompts/rechecks/ask-account-page.json": {
+        "before": "cc0f86c1d79306c7592ad1f47169b91490ee5a91c1b438d30dfe2bf59bd5a762",
+        "after": "11afb8e4acc4ec02ee8df50b3e5d88dfbd4199c392259478360ec30e69239134"
+      },
+      "prompts/rechecks/ask-apify-page.json": {
+        "before": "933c0645abde0ec96701346f25973f3fca399037f509809cceea98a8097ed05d",
+        "after": "8d168cece681221c64371b3e2ed154faf72186b1871fa1f421348ff20669e395"
+      },
+      "prompts/rechecks/ask-pages.json": {
+        "before": "cc4dfca19a6f37e5a88ef2516594134e3b31823b2d03729868365f2a599cf691",
+        "after": "d8fdfd6ee5101319e92883c40e47ce693e04274af008cc06f8e39cdcaa4db68d"
+      },
+      "prompts/rechecks/ask-qr-page.json": {
+        "before": "ae98286f182324e4cc2f399754a71fbfaf87bcfc4231820684be19401cb328db",
+        "after": "71ca807854b588f4f6b5d5e7c43c83edcc13219568b850c7222f933a3e0c3d74"
+      },
+      "prompts/rechecks/caretaker-brief.json": {
+        "before": "a57c91b889c763dc2f505b46758ed74c58f100c9c6e417d0d814b60effb7441f",
+        "after": "e930d6a44a7aaee273a08402e5c9480353d49de5f29b959f26ea6f317978f079"
+      },
+      "prompts/rechecks/connector-instructions.json": {
+        "before": "1150672e60c3e0d1d81056ede75caff50a436cdd5dad3bb0247c090a4859d5b5",
+        "after": "8573af269901a84a0c7c386ecfe1ac07209c936c5219672f2d20bce48943ac6f"
+      },
+      "prompts/rechecks/event-message.json": {
+        "before": "f77c8712b1676238aa732379e10668679bb842412fc4e1d69ce8532dedad1f42",
+        "after": "e58421a2923848c0aacd4abe58dbfdb9eed25ed47592e1787ee032dce679724c"
+      },
+      "prompts/rechecks/event-revision-asked.json": {
+        "before": "53c960807340e2ed145f2161d45f0ce44b1b650db44ccf8ff3da9cb94fa11a4d",
+        "after": "c64f48dc1f056c4790021445a03b86d2f7183eb6bacf725e6b6d7843117e18a4"
+      },
+      "prompts/rechecks/first-turn.json": {
+        "before": "5bb9494df1b1506a613372a0a2777f7e510640e59e9e1db5f43d107941cde028",
+        "after": "8098099ce61c630f4f0726a75f07931fc5f5761e3c9c64e4970eb8c1e26d1590"
+      },
+      "prompts/rechecks/life-work-opening.json": {
+        "before": "83c185858c8bab51d1aa3fd3774d998b8c38b8f09e7a1794ed69f48fdcb06175",
+        "after": "7ec93e5caaaf1cfd5ec8050408b8e065229e095b205448810c7c51a26055ea65"
+      },
+      "prompts/rechecks/main-session.json": {
+        "before": "861c0da65db5275b61276b5047d8b042e013cb776976abe7f9433eed0565c147",
+        "after": "54548cdaca074b0c87a4c1ec2f35c424a658564aaa76a175d6c0c0a9c0f3778b"
+      },
+      "prompts/rechecks/memory-matter-observer.json": {
+        "before": "58db5bfbebed8b1292a2b8e1b5bab3a9b1105f90b790fe19af9bc77f15f9baeb",
+        "after": "ab53d427b32bdbc37575e529f9c5114df3f6e0ae021aa111f5d476fe4bf3f039"
+      },
+      "prompts/rechecks/owner-request-rules.json": {
+        "before": "31359b3634f3c1068e060d8a82c5043fa9045ae0a57318667f8a7699795d3761",
+        "after": "e09ab33c8b60a92c7b0124b57b6afd8a93a2941a438b375f2388fe8a412b6a87"
+      },
+      "prompts/rechecks/owner-request-self-check.json": {
+        "before": "ae24ecd791abba46ecf1b492a67c0455933a5231c0dcf6f6809a663f1b9d92c9",
+        "after": "aa68fde0a11215100f623dae31b4aa78e2966e7b78bdb1c33b580d69c988978e"
+      },
+      "prompts/rechecks/setup-interview.json": {
+        "before": "f08788ab1070bcfc0f1e2930a637cf4161e5927064f89fa84987ffcc3c2afd12",
+        "after": "f852932cdccb775dfbbbe08f1924a6488914186a9cfa70df279fa4e7c80c76b4"
+      },
+      "prompts/rechecks/spending-stop-waiting.json": {
+        "before": "087dfbe496c8455acf39bcc5dfcd3c3bd8e6a46c8c449a87a7250599d9187ebb",
+        "after": "043dfbd8e4499ef4c404e90a3cdfbdd2a91b719e01b3995cd758b2eb6cee720e"
+      },
+      "prompts/rechecks/spending-stop.json": {
+        "before": "9f8b9bf5215a017937854b437033fac8d8b4a6d23fb2f6802e5076cc9f20b1b8",
+        "after": "dbd9a350653ebcabd92391b0a1838384bda245761a1d375eedc9781520b068a9"
+      }
+    },
+    "diff": "diff --git a/apps/server/src/models/llm.ts b/apps/server/src/models/llm.ts\nindex 8ef679a23..140842078 100644\n--- a/apps/server/src/models/llm.ts\n+++ b/apps/server/src/models/llm.ts\n@@ -21,12 +21,20 @@ import type {\n } from \"./model-call\";\n import { extractJson, failureOf } from \"./model-call\";\n import { promptNameOf, promptText } from \"./prompt-parts\";\n-import { allmodels, openrouter } from \"./providers/api-engines\";\n+import {\n+  allmodels,\n+  openRouterRouteFor,\n+  openrouter,\n+} from \"./providers/api-engines\";\n import { MAX_TOKENS } from \"./providers/api-routes\";\n import { claude } from \"./providers/claude\";\n import { codex } from \"./providers/codex\";\n import type { LocalPhotoCall } from \"./providers/local-photo\";\n import { askLocalPhoto } from \"./providers/local-photo\";\n+import {\n+  DEFAULT_OPENROUTER_MODEL,\n+  isFlashModel,\n+} from \"./providers/openrouter-catalog\";\n \n /**\n  * The engine he chose at `init`; a Life set up before `init --engine` keeps the old default, claude (a test run's\n@@ -68,9 +76,9 @@ const EFFORTS = [\"none\", \"minimal\", \"low\", \"medium\", \"high\", \"xhigh\", \"max\"];\n /** Read once at the start of a run, so the engine cannot change halfway through it. */\n export function llmFor(tier: Tier, engine = readEngine()): Llm {\n   const p = PROVIDERS[engine];\n-  return (\n-    llmOverride() ?? { effort: p.effort?.[tier], engine, model: p.models[tier] }\n-  );\n+  const model =\n+    engine === \"openrouter\" ? openRouterRouteFor(tier) : p.models[tier];\n+  return llmOverride() ?? { effort: p.effort?.[tier], engine, model };\n }\n \n /** Recorded on everything a model made; the engine stays out of the cache key, so switching engines re-runs nothing. */\n@@ -119,6 +127,16 @@ export const callsAtOnceOf = (llm: Llm) => PROVIDERS[llm.engine].callsAtOnce;\n /** An engine's label and its terms as an integration, for the integration read. */\n export const providerOf = (engine: Engine) => {\n   const { integration, label, pricedAs } = PROVIDERS[engine];\n+  if (engine === \"openrouter\") {\n+    const chosen = settings().openrouter?.model;\n+    if (\n+      chosen &&\n+      chosen !== DEFAULT_OPENROUTER_MODEL &&\n+      !isFlashModel(chosen)\n+    ) {\n+      return { integration, label, pricedAs: `openrouter:${chosen}` };\n+    }\n+  }\n   return { integration, label, pricedAs };\n };\n \n"
   }
 }

@@ -4,12 +4,15 @@ Date: 2026-12-15
 Branch: `t3/openrouter-dynamic-picker`
 
 ## Goal
+
 Let the owner pick their OpenRouter model and speed tier directly from Settings → AI (iOS/Mac/CLI/Ask Life) with dynamic OpenRouter catalog discovery, live price/host captions, and zero custom SwiftUI screens.
 
 ## Design
 
 ### 1. Settings schema (`apps/server/src/core/settings.ts`)
+
 Add an optional strict `openrouter` block to `Settings`:
+
 ```ts
 openrouter: z
   .object({
@@ -24,10 +27,12 @@ openrouter: z
   .strict()
   .optional(),
 ```
+
 - `openrouter.model` unset (`null`) → pinned default (`deepseek/deepseek-v4.1-flash-1214`).
 - `openrouter.speed` unset (`null`) → `"balanced"` (fp8 ZDR hosts cheapest-first for memory/background; fast ZDR hosts falling back to balanced for interactive `pi`).
 
 ### 2. Settings definitions (`apps/server/src/wire/settings/setting-rows.json`, `setting-definitions.ts`, `CatalogMetadata.swift`)
+
 - Add `openrouter.model` and `openrouter.speed` in `section: "ai"`, `rules: ["leaves"]`, `hasLiveDefault: true`.
 - Static fallback `choices` in `setting-rows.json`:
   - `openrouter.model`: `Flash 1214 (default)` (`null`), `Auto-latest` (`~deepseek/deepseek-flash-latest`).
@@ -36,6 +41,7 @@ openrouter: z
 - Keep pill labels compact so `ChoicePills` in `SettingRow.swift` wraps cleanly; put price + host details in `caption`.
 
 ### 3. Live OpenRouter discovery (`apps/server/src/models/providers/openrouter-catalog.ts`)
+
 - Public GETs (no API key, no user data, 5s timeout, 1-hour in-memory TTL using `clock()`):
   - `https://openrouter.ai/api/v1/models`
   - `https://openrouter.ai/api/v1/endpoints/zdr`
@@ -57,11 +63,13 @@ openrouter: z
 - **Important nuance on `changeSetting` validation**: validate `openrouter.model` syntactically via Zod (no network call required to save, so offline resets/changes work), and warn/reject only on invalid format.
 
 ### 4. Settings view enrichment (`apps/server/src/host/settings/settings-gate.ts`)
+
 - In `readSettingsView`, when `openrouter.model` or `openrouter.speed` is requested and `current.engine === "openrouter"` (or `current.backfillEngine === "openrouter"`), fetch the cached OpenRouter catalog (best-effort, never fails `readSettingsView` offline):
   - Enrich `openrouter.model`'s `choices` with live discovered models (always preserving the currently saved value if not in the top 5 so the UI never loses selection).
   - Enrich `openrouter.model` and `openrouter.speed` `caption` with live pricing and resolved ZDR hosts (e.g. `deepinfra/fp8, morph/fp8 · $0.10 in / $0.29 out per 1M`).
 
 ### 5. Runtime routing (`apps/server/src/models/providers/api-engines.ts`, `llm.ts`)
+
 - `llmFor(tier, engine)` reads `settings().openrouter` for working tiers (`deep`, `fast`, `instant`, `main`):
   - **`judge` stays pinned** to `OPENROUTER_DEEPSEEK` so eval baselines never drift.
   - Background memory tiers use `openrouter.speed ?? "balanced"` hosts; fallback stays `allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper`.
@@ -71,6 +79,7 @@ openrouter: z
   - For `speed === "fast"` (interactive), uses `fastest` ZDR hosts for the chosen model; for `speed === "cheap"` (background), uses `openrouter.speed ?? "balanced"` hosts.
 
 ## Verification
+
 1. Unit tests for `openrouter-catalog.ts` (mocked fetch: ZDR + image + reasoning + 512k filtering, blended cost ranking for `balanced`/`cheapest`/`fastest`, `~`-latest resolution, offline fallback, 1h TTL via `clock()`).
 2. `settings-gate.test.ts`: live choices & captions enriched when `engine === "openrouter"`, preserved custom saved value, offline fallback, `leaves` rule enforcement.
 3. `llm.test.ts` + `pi-runtime-spawn.test.ts`: `openrouter.model` and `openrouter.speed` affect working tiers and `piRouteOf`, while `judge` stays pinned.

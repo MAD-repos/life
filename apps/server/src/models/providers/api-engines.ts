@@ -16,8 +16,8 @@ import {
 } from "./api-routes";
 import {
   DEFAULT_OPENROUTER_MODEL,
-  resolveOpenRouterHostsAsync,
-  resolveOpenRouterHostsSync,
+  openRouterHostsOf,
+  readOpenRouterHosts,
 } from "./openrouter-catalog";
 
 /**
@@ -153,7 +153,7 @@ export async function creditsNow() {
 /** OpenRouter routing speed for pi sessions: `fast` (interactive and its follow-throughs) or `cheap` (background). */
 export type RouteSpeed = "cheap" | "fast";
 
-const CHAT_COMPLETIONS = /\/chat\/completions$/;
+const CHAT_COMPLETIONS = /\/chat\/completions$/u;
 
 const TIER_EFFORTS: Record<Tier, { effort: string; fallback: string }> = {
   deep: { effort: "low", fallback: "high" },
@@ -163,51 +163,69 @@ const TIER_EFFORTS: Record<Tier, { effort: string; fallback: string }> = {
   main: { effort: "high", fallback: "high" },
 };
 
+interface PiRoute {
+  baseUrl: string;
+  contextTokens: number;
+  effort: string | undefined;
+  hosts: string[];
+  model: string;
+}
+
 /**
  * Resolve the OpenRouter route string for `tier` from his `openrouter` settings. `judge` always stays pinned to the
  * baseline model/hosts so evals never drift; when `openrouter` is unset, returns the static `OPENROUTER_MODELS[tier]`.
  */
-export function openRouterRouteFor(
+export const openRouterRouteFor = (
   tier: Tier,
   cfg: Settings["openrouter"] = settings().openrouter
-): string {
+): string => {
   if (tier === "judge" || !(cfg?.model || cfg?.speed)) {
     return OPENROUTER_MODELS[tier];
   }
   const model = cfg.model ?? DEFAULT_OPENROUTER_MODEL;
   const speed: OpenRouterSpeed = cfg.speed ?? "balanced";
   const { effort, fallback } = TIER_EFFORTS[tier];
-  const resolved = resolveOpenRouterHostsSync(model, speed, false);
+  const resolved = openRouterHostsOf(model, speed, false);
   // If catalog is warm (non-static), use concrete ZDR hosts now; else defer to async resolution in `askRoutes`.
   const hostSpec =
     resolved && !resolved.isStaticFallback
       ? resolved.hosts.join(",")
       : `${DYNAMIC_OPENROUTER_HOST}:${speed}`;
   return `openrouter:${model}@${hostSpec}=${effort} allmodels:${DEEPSEEK_FLASH}=${fallback}`;
-}
+};
+
+const baseOpenRouterRoute = (): {
+  effort: string | undefined;
+  model: string;
+} => {
+  const [base] = routesOf(OPENROUTER_MODELS.main, "openrouter").filter(
+    (r): boolean => r.router === "openrouter"
+  );
+  if (!base) {
+    throw new Error("the OpenRouter engine names no OpenRouter host");
+  }
+  return base;
+};
 
 /**
  * What the agent service's pi agents run on (the owner's decisions of 22 Nov 2026, `docs/plans/pi-runtime.md`, and #1931): the
  * memory's main-tier OpenRouter model and effort, on its zero-retention hosts — `fast` (priority hosts, falling back
  * to cheap) for interactive sessions and their follow-throughs, `cheap` for background sessions.
  */
-export function piRouteOf(
+export const piRouteOf = (
   speed: RouteSpeed = "cheap",
   cfg: Settings["openrouter"] = settings().openrouter
-) {
-  const [base] = routesOf(OPENROUTER_MODELS.main, "openrouter").filter(
-    (r) => r.router === "openrouter"
-  );
-  if (!base) {
-    throw new Error("the OpenRouter engine names no OpenRouter host");
-  }
+): PiRoute => {
+  const base = baseOpenRouterRoute();
   const model = cfg?.model ?? base.model;
   const pref: OpenRouterSpeed = cfg?.speed ?? "balanced";
-  const preferFast = speed === "fast";
-  const resolved = resolveOpenRouterHostsSync(model, pref, preferFast);
+  const isFastPreferred = speed === "fast";
+  const resolved = openRouterHostsOf(model, pref, isFastPreferred);
   const hosts =
     resolved?.hosts ??
-    (preferFast ? OPENROUTER_FAST_HOSTS : OPENROUTER_CHEAP_HOSTS).split(",");
+    (isFastPreferred ? OPENROUTER_FAST_HOSTS : OPENROUTER_CHEAP_HOSTS).split(
+      ","
+    );
   return {
     baseUrl: ROUTERS.openrouter.url.replace(CHAT_COMPLETIONS, ""),
     contextTokens: openrouter.contextTokens,
@@ -215,23 +233,18 @@ export function piRouteOf(
     hosts,
     model,
   };
-}
+};
 
 /** Async version of `piRouteOf` used at session spawn so live ZDR hosts and settings changes apply without restart. */
-export async function resolvePiRouteOf(
+export const readPiRoute = async (
   speed: RouteSpeed = "cheap",
   cfg: Settings["openrouter"] = settings().openrouter
-) {
-  const [base] = routesOf(OPENROUTER_MODELS.main, "openrouter").filter(
-    (r) => r.router === "openrouter"
-  );
-  if (!base) {
-    throw new Error("the OpenRouter engine names no OpenRouter host");
-  }
+): Promise<PiRoute> => {
+  const base = baseOpenRouterRoute();
   const model = cfg?.model ?? base.model;
   const pref: OpenRouterSpeed = cfg?.speed ?? "balanced";
-  const preferFast = speed === "fast";
-  const resolved = await resolveOpenRouterHostsAsync(model, pref, preferFast);
+  const isFastPreferred = speed === "fast";
+  const resolved = await readOpenRouterHosts(model, pref, isFastPreferred);
   if (!resolved) {
     throw new Error(
       `no zero-retention OpenRouter hosts available for ${model} (offline or uncached)`
@@ -244,4 +257,4 @@ export async function resolvePiRouteOf(
     hosts: resolved.hosts,
     model,
   };
-}
+};
