@@ -196,9 +196,8 @@ test("piRowOf routes fast sessions to fastProvider and background sessions to ch
   expect(fastRouting?.zdr).toBe(true);
   expect(cheapRouting?.only).toEqual(["deepinfra/fp8", "morph/fp8"]);
   expect(fastRouting?.only).toEqual([
-    "morph/fast",
-    "together/fast",
-    "baseten/fast",
+    "modal/fast",
+    "fireworks/ultrafast",
     "deepinfra/fp8",
     "morph/fp8",
   ]);

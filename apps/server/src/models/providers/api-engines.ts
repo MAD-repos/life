@@ -31,7 +31,7 @@ const ALLMODELS_MODELS: Record<Tier, string> = {
 /** OpenRouter zero-retention hosts, cheapest first: for background memory steps and background agent sessions. */
 export const OPENROUTER_CHEAP_HOSTS = "deepinfra/fp8,morph/fp8";
 /** OpenRouter zero-retention priority hosts, falling back to the cheap ones: for interactive agent sessions (Ask Life and user-initiated work). */
-export const OPENROUTER_FAST_HOSTS = `morph/fast,together/fast,baseten/fast,${OPENROUTER_CHEAP_HOSTS}`;
+export const OPENROUTER_FAST_HOSTS = `modal/fast,fireworks/ultrafast,${OPENROUTER_CHEAP_HOSTS}`;
 
 /**
  * OpenRouter's model for every tier, his choice of 8 Nov 2026: the same model, not abliterated, about half the price, on
@@ -87,7 +87,7 @@ function apiEngine(
   };
 }
 
-// Context sizes as each lists them (9 Nov 2026): DeepSeek V4.1 Flash 1017 on OpenRouter's hosts and allmodels'
+// Context sizes as each lists them (15 Dec 2026): DeepSeek V4.1 Flash 1214 on OpenRouter's hosts and allmodels'
 // abliterated one, 1,048,576.
 export const allmodels = apiEngine(
   "allmodels",
