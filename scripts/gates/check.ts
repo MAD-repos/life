@@ -14,7 +14,12 @@ import { MIN } from "@life/server/src/core/clock";
 import { git } from "@life/server/src/core/git";
 import { parseScriptArgs } from "../shared/script-cli";
 import { checkCommands, TEST_ROOTS } from "./check-commands";
-import { execAndRecord } from "./check-outcome";
+import {
+  beginCheckAttempt,
+  execAndRecord,
+  finishCheckAttempt,
+  markCheckWaveStarted,
+} from "./check-outcome";
 import {
   createAbortController,
   createWaveJudge,
@@ -93,6 +98,11 @@ if (!fullFlag) {
   const diffFiles = (changed ?? []).filter(Boolean);
   if (isNonProductionOnly(diffFiles)) {
     const clean = readCleanTree(".");
+    await beginCheckAttempt({
+      lane: "local",
+      revision: clean,
+      scope: "non_production",
+    });
     const lightRun = affectedRun(npBase, diffFiles);
     await runNonProductionSteps(
       nonProductionStepsOf(steps, diffFiles, {
@@ -110,6 +120,12 @@ if (!fullFlag) {
     ) {
       recordPassed(".", clean, lightRun);
     }
+    await finishCheckAttempt({
+      adjudication: "accepted",
+      code: 0,
+      result: "passed",
+      revision: clean,
+    });
     process.exit(0);
   }
 }
@@ -120,6 +136,23 @@ const lane = checkLaneOf(".", {
   full: fullFlag,
   landing,
   unlessPassed,
+});
+let initialLane: "landing" | "light" | "preflight" = "preflight";
+if (landing) {
+  initialLane = "landing";
+} else if (lane === "light") {
+  initialLane = "light";
+}
+let initialScope: "default" | "full" | "light_lane" = "default";
+if (fullFlag) {
+  initialScope = "full";
+} else if (lane === "light") {
+  initialScope = "light_lane";
+}
+await beginCheckAttempt({
+  lane: initialLane,
+  revision: readCleanTree("."),
+  scope: initialScope,
 });
 if (!checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE) {
   if (lane !== "light") {
@@ -180,6 +213,14 @@ if (!checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE) {
             `✗ preflight failed (${failed.join(", ")}): fix them before queueing.\n`
           );
         }
+        await finishCheckAttempt({
+          adjudication: "rejected",
+          code: 1,
+          hasExecutedTests: false,
+          lane: "preflight",
+          result: "preflight_failed",
+          revision: preflightTree,
+        });
         exitCheck(1);
       }
       if (preflightTree !== null && preflightTree === readCleanTree(".")) {
@@ -195,6 +236,13 @@ if (process.platform === "darwin" && !checkEnvironment.HEAVY_HELD) {
   checkEnvironment.LIFE_CHECK_LANDING = landing ? "1" : "";
   await inHeavyLane(lane, landing ? "land" : "");
 }
+let waveLane: "heavy" | "landing" | "light" = "heavy";
+if (landing) {
+  waveLane = "landing";
+} else if (lane === "light") {
+  waveLane = "light";
+}
+markCheckWaveStarted(waveLane);
 
 // And every server file the phone's tests read by path (ContractTests' mirrored enums): a change there can break them.
 const { targets, isSwiftRead } = swiftTargetsOf();
@@ -477,3 +525,20 @@ if (
 ) {
   recordPassed(".", tree, run);
 }
+let finalScope: "default" | "full" | "reuse" | "scoped" = "default";
+if (hasProof) {
+  finalScope = "reuse";
+} else if (fullFlag) {
+  finalScope = "full";
+} else if (scope) {
+  finalScope = "scoped";
+}
+await finishCheckAttempt({
+  adjudication: hasProof ? "reused" : "accepted",
+  code: 0,
+  isReusedProof: hasProof,
+  lane: waveLane,
+  result: hasProof ? "reused" : "passed",
+  revision: tree,
+  scope: finalScope,
+});
