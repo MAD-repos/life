@@ -9,6 +9,8 @@ PRs: None
 
 Design discussion only. No decision to build, change prompts, migrate memory, run models or enable initiative. Keep the [independent agent proposal](2026-12-15-disposable-agents.md) intact for comparison.
 
+The [follow-up on coordination](2026-12-15-matter-coordination.md) revisits the question of one logical agent per Matter. It preserves context isolation while making sessions replaceable.
+
 ## Milestones
 
 - [x] Alternative · Preserve the owner's proposal and its open choices.
