@@ -21,8 +21,10 @@ import { data, files, journeys } from "../product-journeys.mjs";
 import { architecture } from "./architecture.mjs";
 import behaviors from "./behaviors.json" with { type: "json" };
 import catalog from "./catalog.json" with { type: "json" };
+import domains from "./domains.json" with { type: "json" };
 import promise from "./promise.json" with { type: "json" };
 
+const localTextExtension = /\.(?:md|json|xml|yml)$/u;
 const read = (path) => readFile(path, "utf8");
 const asset = (name) => read(new URL(name, import.meta.url));
 const version = "0.11.0";
@@ -107,6 +109,46 @@ for (const step of [...promise.steps, ...behaviors]) {
   }
 }
 
+// Keep the reviewed line numbers tied to their evidence snapshot, even as files move.
+const domainIds = new Set(domains.map((domain) => domain.id));
+if (domainIds.size !== domains.length) {
+  throw new Error("Duplicate domain ID");
+}
+const reports = await Promise.all(
+  domains.map((domain) => asset(`discovery/${domain.id}.json`))
+);
+for (const [index, domain] of domains.entries()) {
+  const report = JSON.parse(reports[index]);
+  if (
+    report.id !== domain.id ||
+    report.items.length === 0 ||
+    domain.related.some((id) => !domainIds.has(id))
+  ) {
+    throw new Error(`Invalid domain ${domain.id}`);
+  }
+  const titles = new Set();
+  for (const item of report.items) {
+    if (
+      !(item.title && item.answer) ||
+      titles.has(item.title) ||
+      item.sources.length === 0 ||
+      item.behaviors.some((id) => !ids.has(id)) ||
+      item.journeys.some((id) => !Object.hasOwn(journeys, id))
+    ) {
+      throw new Error(`Invalid domain entry ${domain.id} / ${item.title}`);
+    }
+    titles.add(item.title);
+    for (const ref of [...item.sources, ...item.tests]) {
+      const match = /^(?<path>.+):[1-9]\d*$/u.exec(ref);
+      if (!match || ref.startsWith("/") || ref.split("/").includes("..")) {
+        throw new Error(`Missing source location for ${ref}`);
+      }
+      references.add(match.groups.path);
+    }
+  }
+  Object.assign(domain, report);
+}
+
 await mkdir(".journeys", { recursive: true });
 const stage = await mkdtemp(".journeys/product-");
 const output = join(stage, "map");
@@ -137,8 +179,25 @@ try {
     pathToFileURL(join(skill, "assets/page-safety.mjs"))
   );
   const ui = await asset("view.js");
+  // The graph omits some documentation and configuration. Only link real text files in this checkout.
+  const localText = [...references].filter((path) =>
+    localTextExtension.test(path)
+  );
+  await Promise.all(
+    localText.map(async (path) => {
+      if (
+        path.startsWith("/") ||
+        path.split("/").includes("..") ||
+        !(await lstat(path)).isFile()
+      ) {
+        throw new Error(`Invalid local document: ${path}`);
+      }
+    })
+  );
   const payload = scriptJson({
+    localText,
     ...catalog,
+    domains,
     behaviors,
     journeys,
     unplaced: [...unplaced],
@@ -162,7 +221,8 @@ try {
   await run("build", "--out", output);
   const graph = JSON.parse(await read(join(output, "graph.json")));
   const paths = new Set(graph.files.map((file) => file.p));
-  const missing = [...references.difference(paths)];
+  const outside = [...references.difference(paths)];
+  const missing = outside.filter((path) => !localText.includes(path));
   const index = join(output, "index.html");
   if (
     !(await read(index)).includes("life-product") ||
@@ -173,7 +233,7 @@ try {
   const target = ".journeys/life-floorplan.html";
   await rename(index, target);
   stdout.write(
-    `${target} · ${paths.size} files · ${behaviors.length} behaviors · ${Object.keys(journeys).length} journeys · ${references.size - missing.length} linked files · ${data.length} domains\n`
+    `${target} · ${paths.size} files · ${behaviors.length} behaviors · ${Object.keys(journeys).length} journeys · ${references.size - outside.length} linked graph files · ${outside.length - missing.length} local documents · ${data.length} OpenSpec domains · ${domains.length} product domains · ${domains.flatMap((d) => d.items).length} cases\n`
   );
   if (missing.length > 0 || unplaced.size > 0) {
     stderr.write(
