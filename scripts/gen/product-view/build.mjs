@@ -22,6 +22,7 @@ import { architecture } from "./architecture.mjs";
 import behaviors from "./behaviors.json" with { type: "json" };
 import catalog from "./catalog.json" with { type: "json" };
 import domains from "./domains.json" with { type: "json" };
+import matter from "./matter.json" with { type: "json" };
 import promise from "./promise.json" with { type: "json" };
 
 const localTextExtension = /\.(?:md|json|xml|yml)$/u;
@@ -98,7 +99,7 @@ for (const item of behaviors) {
     throw new Error(`Invalid product references for ${item.id}`);
   }
 }
-for (const step of [...promise.steps, ...behaviors]) {
+for (const step of [...promise.steps, ...matter.steps, ...behaviors]) {
   for (const key of step.journeys) {
     if (!journeys[key]) {
       throw new Error(`Unknown journey ${key}`);
@@ -149,6 +150,29 @@ for (const [index, domain] of domains.entries()) {
   Object.assign(domain, report);
 }
 
+// A title must lead back to exactly one case, even if the domain inventories move.
+const caseTitles = domains.flatMap((domain) =>
+  domain.items.map((item) => item.title)
+);
+for (const step of matter.steps) {
+  if (
+    !(
+      step.branch?.outcome &&
+      step.proof &&
+      step.sources.length > 0 &&
+      step.tests.length > 0 &&
+      catalog.areas.some((area) => area.title === step.area)
+    ) ||
+    step.behaviors.some((id) => !ids.has(id)) ||
+    step.cases.some(
+      (title) => caseTitles.filter((entry) => entry === title).length !== 1
+    ) ||
+    step.sources.some((path) => !matter.files[path]?.description)
+  ) {
+    throw new Error(`Invalid Matter step: ${step.title}`);
+  }
+}
+
 await mkdir(".journeys", { recursive: true });
 const stage = await mkdtemp(".journeys/product-");
 const output = join(stage, "map");
@@ -196,6 +220,7 @@ try {
   );
   const payload = scriptJson({
     localText,
+    matter,
     ...catalog,
     domains,
     behaviors,
@@ -211,16 +236,23 @@ try {
   await run("scan", "--out", join(output, ".cache/scan.json"));
   await writeFile(
     join(output, "architecture.json"),
-    JSON.stringify(architecture(catalog.areas, promise.steps))
+    JSON.stringify(architecture(catalog.areas, promise.steps, matter))
   );
   await mkdir(join(output, "descriptions"));
   await writeFile(
-    join(output, "descriptions/promise.json"),
-    JSON.stringify({ files: promise.files })
+    join(output, "descriptions/walkthroughs.json"),
+    JSON.stringify({ files: { ...promise.files, ...matter.files } })
   );
   await run("build", "--out", output);
   const graph = JSON.parse(await read(join(output, "graph.json")));
   const paths = new Set(graph.files.map((file) => file.p));
+  for (const step of matter.steps) {
+    for (const path of [...step.sources, ...step.tests]) {
+      if (!paths.has(path)) {
+        throw new Error(`Missing Matter file: ${path}`);
+      }
+    }
+  }
   const outside = [...references.difference(paths)];
   const missing = outside.filter((path) => !localText.includes(path));
   const index = join(output, "index.html");

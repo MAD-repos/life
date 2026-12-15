@@ -9,6 +9,7 @@ if (globalThis.Floorplan?.version === 1) {
     unplaced,
     notes,
     promise,
+    matter,
     behaviors,
     run,
   } = "LIFE_PRODUCT_DATA";
@@ -171,6 +172,49 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
   #life-product svg { display: block; }
   #life-product.btn { width: 44px; padding: 0; }
 }
+.life-view .life-start + .life-start { margin-top: -12px; }
+.life-view .life-start.matter-start { color: var(--text); border: 1px solid var(--hair-2); background: var(--surface); }
+.life-view .matter-start:hover { border-color: var(--tone); }
+.life-view .matter-option { display: block; width: 100%; padding: 11px 13px; border: 1px dashed currentColor; border-radius: 11px; font-size: 13px; color: var(--detour); }
+.life-view .matter-option:hover { background: var(--hair); }
+.life-view .matter-option strong { display: block; }
+.life-view, .matter-map { --detour: #f2b967; }
+[data-theme="light"] :is(.life-view, .matter-map) { --detour: #935308; }
+.matter-row[data-area="capture"] { --tone: #85b9ff; }
+[data-theme="light"] .matter-row[data-area="capture"] { --tone: #265da1; }
+body:has(.matter-other[aria-pressed=true]) #flowbar .fk::after { content: " · Paused"; }
+.matter-map { width: min(100%, 652px); padding: 12px; font: 14px/1.3 var(--sans); color: var(--text); }
+.matter-map h2 { margin: 0 0 16px; font: 600 24px/1.14 var(--sans); letter-spacing: -.8px; }
+.matter-row { --gap: clamp(24px, 4vw, 60px); display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: center; column-gap: var(--gap); position: relative; }
+.matter-row + .matter-row { margin-top: 14px; }
+.matter-row:first-of-type { font-size: 12px; color: var(--text-2); }
+.matter-row button { font: inherit; color: inherit; position: relative; text-align: left; border: 1px solid var(--hair-2); background: var(--surface); border-radius: 13px; padding: 10px 12px; display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.matter-row button strong { font-size: 14px; font-weight: 570; letter-spacing: -.18px; display: block; }
+.matter-row button small { font-size: 12px; color: var(--text-2); display: block; margin-top: 3px; }
+.matter-row button b { font: 550 12px var(--mono); border: 1px solid color-mix(in srgb, var(--tone) 28%, transparent); border-radius: 50%; width: 25px; height: 25px; flex: none; display: grid; place-items: center; color: var(--tone); }
+.matter-row .matter-other { --tone: var(--detour); border-style: dashed; }
+.matter-row button:is(:hover,:focus-visible,[aria-pressed=true]) { border-color: var(--tone); background: color-mix(in srgb, var(--tone) 8%, var(--surface)); }
+.matter-row button[aria-pressed=true] { box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone) 14%, transparent); }
+.matter-row button[aria-pressed=true] :is(b,strong) { color: var(--tone); }
+.matter-row button:focus-visible { outline: 2px solid var(--tone); outline-offset: 3px; }
+.matter-row:not(:last-child) .matter-main::after { content: ""; position: absolute; height: 14px; width: 1px; left: 24px; top: calc(100% + 1px); background: var(--text-3); }
+.matter-row:not(:last-child) .matter-main::before { content: ""; position: absolute; border: solid var(--text-3); border-width: 0 1px 1px 0; width: 5px; height: 5px; transform: rotate(45deg); top: calc(100% + 6px); left: 21.5px; }
+.matter-row .matter-other::before { content: ""; position: absolute; width: var(--gap); right: calc(100% + 1px); top: 50%; border-top: 1px dashed var(--text-3); }
+.matter-row .matter-other[aria-pressed=true]::before { border-color: var(--detour); }
+.matter-row:has([aria-pressed=true]) .matter-main::after { background: var(--tone); }
+.matter-row:has(.matter-other[aria-pressed=true]) ~ .matter-row button:not(:hover,:focus-visible) { opacity: .53; }
+#life-path:has(.matter-map) { container-type: inline-size; }
+@container (max-width: 550px) {
+  .matter-map { padding: 8px 5px; }
+  .matter-map h2 { font-size: 18px; margin-bottom: 8px; }
+  .matter-row { --gap: 16px; }
+  .matter-row button { padding: 8px; gap: 5px; min-height: 44px; }
+  .matter-row button small,.matter-row button b { display: none; }
+  .matter-row button strong { font-size: 12px; }
+}
+@media(max-width:700px) {
+  body.in-flow:has(.life-view) #life-path:has(.matter-map) { bottom: min(56vh + 14px, 494px); }
+}
 `;
   document.head.append(style);
   const stage = document.createElement("nav");
@@ -188,6 +232,7 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
   if (!globalThis.FLOORPLAN_SERVER) {
     document.body.classList.add("life-local");
   }
+  const flows = { matter, promise };
   const groups = areas.flatMap((area) =>
     area.groups.map((group) => ({ ...group, area }))
   );
@@ -318,7 +363,7 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
     return `<div class="life-id">${h(domain.title)}</div>
       <h2>${h(domain.question)}</h2><p>${h(domain.guide)}</p>
       ${domain.example ? `<aside>${h(domain.example)}</aside>` : ""}
-      <h3>Explore · ${list.length}</h3>${caseRows(list, false)}
+      ${domain.id === "matters" || domain.id === "intent" ? startMatter() : ""}<h3>Explore · ${list.length}</h3>${caseRows(list, false)}
       ${open ? `<details class="life-summary"><summary>Open questions and gaps · ${questions.length}</summary><p>These are leads from code inspection. Confirm them before treating them as product defects.</p>${open}</details>` : ""}
       <h3>Related domains</h3>${domainRows(domain.related.map((id) => domainBy.get(id)))}`;
   };
@@ -418,6 +463,13 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
       awaiting
     );
   };
+  const startMatter = () =>
+    button(
+      "start",
+      "matter",
+      `<span aria-hidden="true">▶</span><span><strong>${h(matter.title)}</strong><small>${h(matter.example)} · ${matter.steps.length} steps</small></span>`,
+      "life-start matter-start"
+    );
   const overview = (page) => {
     const tabs = areas
       .map((a) =>
@@ -434,7 +486,8 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
       <small>From a recording to a task · ${promise.steps.length} steps</small></span>`;
     return `<div class="life-tabs">${tabs}</div>
       <input type="search" placeholder="Search domains, files, behaviors or journeys…" aria-label="Search the product" value="${hk(page.query)}">
-      ${button("start", "", start, "life-start")}
+      ${button("start", "promise", start, "life-start")}
+      ${startMatter()}
       <div class="life-results">${results(page)}</div>
       <details class="life-summary"><summary>${behaviors.length} behaviors · ${Object.keys(journeys).length} journeys</summary>
         <p>Each behavior links to code and explains the limits of its evidence. Related journeys can cover just one part of it.</p>
@@ -517,6 +570,64 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
     shared:
       "M3 7h4m4 0h10M3 17h10m4 0h4M7 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0m6 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
   };
+  const matterPage = ({ step, isAlternate }) => {
+    const item = matter.steps[step];
+    const choice = isAlternate ? item.branch : item;
+    const other = isAlternate ? item : item.branch;
+    return `<div class="life-id">Matter · ${step + 1} of ${matter.steps.length} · ${h(item.area)}</div>
+      <h2>${h(choice.title)}</h2><small>${h(choice.note)}</small>
+      ${isAlternate ? "" : `<blockquote>“${h(item.quote)}”</blockquote>`}
+      <p>${h(choice.outcome)}</p>
+      ${button("toggleBranch", "", `<strong>${isAlternate ? "Return to the example" : "What if…"} </strong>${h(other.title)} →`, "matter-option")}
+      <aside><strong>What the evidence shows</strong><p>${h(choice.proof ?? item.proof)}</p><small>Fictional example based on code and separate tests. No live conversation or payment.</small></aside>
+      <h3>Explore the decision</h3>${caseRows(item.cases.map((name) => cases.find((entry) => entry.item.title === name)))}
+      ${section(
+        "In the product",
+        item.behaviors.map((id) => byId.get(id))
+      )}
+      ${item.journeys.length > 0 ? `<h3>Related journeys</h3>${rows(item.journeys)}` : ""}
+      ${evidence(item)}`;
+  };
+  const drawMatter = (page) => {
+    const card = (item, i, other) => {
+      const choice = other ? item.branch : item;
+      const isActive = page.step === i && Boolean(page.isAlternate) === other;
+      const number = other ? "" : `<b>${i + 1}</b>`;
+      return `<button type="button" class="${other ? "matter-other" : "matter-main"}" value="${i}" aria-pressed="${isActive}">
+        ${number}<span><strong>${h(choice.title)}</strong><small>${h(choice.note)}</small></span></button>`;
+    };
+    const steps = matter.steps
+      .map(
+        (item, i) =>
+          `<div class="matter-row" data-area="${item.area.toLowerCase()}">${card(item, i, false)}${card(item, i, true)}</div>`
+      )
+      .join("");
+    stage.innerHTML = `<div class="matter-map"><h2>${h(matter.example)}</h2>
+      <div class="matter-row"><span>Example path</span><span>What could change?</span></div>${steps}</div>`;
+    stage.onclick = (ev) => {
+      const target = ev.target.closest("button");
+      if (target) {
+        seek(
+          Number(target.value),
+          "matter",
+          target.classList.contains("matter-other")
+        );
+        stage
+          .querySelector('[aria-pressed="true"]')
+          ?.focus({ preventScroll: true });
+      }
+    };
+    const next = document.querySelector("#fl-next");
+    if (next && page.step < matter.steps.length - 1) {
+      next.title = page.isAlternate ? "Return to the example" : "Next step";
+      next.setAttribute("aria-label", next.title);
+    }
+    requestAnimationFrame(() => {
+      stage
+        .querySelector('[aria-pressed="true"]')
+        ?.scrollIntoView({ block: "nearest" });
+    });
+  };
   const draw = (page) => {
     if (page.domain) {
       stage.innerHTML = `<div class="life-board life-domains"><div class="life-heading">${button("home", "", "Life")} / Domains</div>
@@ -597,8 +708,10 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
   };
   const show = () => {
     const page = current();
-    draw(page);
-    const content = pageContent(page);
+    const isMatter = page.flow === "matter";
+    const renderBoard = isMatter ? drawMatter : draw;
+    renderBoard(page);
+    const content = isMatter ? matterPage(page) : pageContent(page);
     const back =
       stack.length > 1
         ? button("back", "", "‹ Back")
@@ -645,7 +758,7 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
     );
   };
   const stop = () => {
-    if (fp.state.flow?.f.id === "promise") {
+    if (Object.hasOwn(flows, fp.state.flow?.f.id)) {
       fp.stopFlow();
     }
   };
@@ -702,9 +815,12 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
       stack.push({ journey: value, area });
       show();
     },
-    start() {
+    start(id) {
       remember();
-      fp.startFlow("promise");
+      fp.startFlow(id);
+    },
+    toggleBranch() {
+      seek(current().step, "matter", !current().isAlternate);
     },
     back() {
       stop();
@@ -729,22 +845,23 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
     },
   };
   // Floorplan v1 exposes startFlow and its previous/next controls, with no jump API.
-  const seek = (index) => {
-    if (fp.state.flow?.f.id !== "promise") {
-      fp.startFlow("promise");
+  const seek = (index, id = "promise", isAlternate = false) => {
+    if (fp.state.flow?.f.id !== id) {
+      fp.startFlow(id);
     }
     const offset = index - fp.state.flow.i;
+    if (offset > 0 && current().isAlternate) {
+      syncStep(id, fp.state.flow.i);
+    }
     for (let i = 0; i < Math.abs(offset); i += 1) {
       document.querySelector(offset > 0 ? "#fl-next" : "#fl-prev").click();
     }
-    if (!offset) {
-      show();
-    }
+    syncStep(id, index, isAlternate);
   };
   const restore = () => {
     const page = current();
     if (page.step !== undefined) {
-      seek(page.step);
+      seek(page.step, page.flow, page.isAlternate);
     } else if (page.group) {
       fp.go(`n:${page.area.id}`, { select: `n:${page.group.id}`, after: show });
     } else if (page.journey || page.behavior) {
@@ -808,35 +925,52 @@ body.in-flow:has(.life-view) #flowbar .fk { font-size: 11px; }
       },
     };
   });
-  fp.on("panel", () => {
-    const { flow } = fp.state;
-    if (flow?.f.id !== "promise" || panel() || fp.state.selected) {
-      return;
-    }
-    const step = flow.i;
-    if (current().step !== step) {
-      if (current().step !== undefined) {
+  // Floorplan can finish its graph layout after we have already selected a branch.
+  // Preserve that selection when its panel event catches up with the canvas.
+  const syncStep = (id, step, isAlternate = false) => {
+    const page = current();
+    if (
+      page.flow !== id ||
+      page.step !== step ||
+      Boolean(page.isAlternate) !== isAlternate
+    ) {
+      if (page.flow) {
         stack.pop();
       }
+      const title = flows[id].steps[step].area;
       stack.push({
+        flow: id,
         step,
-        area: areas.find((a) => a.title === promise.steps[step].area),
+        isAlternate,
+        area: areas.find((a) => a.title === title),
       });
     }
     show();
+  };
+  fp.on("panel", () => {
+    const { flow } = fp.state;
+    if (!Object.hasOwn(flows, flow?.f.id) || panel() || fp.state.selected) {
+      return;
+    }
+    const page = current();
+    const isSame = page.flow === flow.f.id && page.step === flow.i;
+    syncStep(flow.f.id, flow.i, isSame && page.isAlternate);
   });
   document.addEventListener(
     "click",
     (ev) => {
-      const done =
-        ev.target.closest("#fl-next") &&
-        current().step === promise.steps.length - 1;
-      if (
-        (done || ev.target.closest("#fl-x")) &&
-        fp.state.flow?.f.id === "promise"
-      ) {
+      const { flow } = fp.state;
+      if (!Object.hasOwn(flows, flow?.f.id)) {
+        return;
+      }
+      const next = ev.target.closest("#fl-next");
+      const isLast = flow.i === flow.f.steps.length - 1;
+      if (next && !isLast && current().isAlternate) {
+        ev.stopImmediatePropagation();
+        actions.toggleBranch();
+      } else if ((next && isLast) || ev.target.closest("#fl-x")) {
         requestAnimationFrame(() => {
-          if (current().step !== undefined) {
+          if (current().flow) {
             stack.pop();
           }
           restore();
