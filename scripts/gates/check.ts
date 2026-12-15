@@ -38,6 +38,7 @@ import {
   hasPassed,
   macPushTargetsOf,
   proofKey,
+  proofMissReasonOf,
   readCheckChanges,
   readCleanTree,
   recordPassed,
@@ -137,20 +138,32 @@ if (!checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE) {
             })
           : steps;
       const preflightTree = readCleanTree(".");
-      const checked: string[] = [];
-      for (const name of ["biome", "types", "design types"]) {
-        const cmd = quick[name];
-        if (!cmd) {
-          continue;
-        }
-        // biome-ignore lint/performance/noAwaitInLoops: fail fast in order before queueing
-        const res = await execAndRecord(
+      const preflightSteps = [
+        "biome",
+        "types",
+        "design types",
+        "naming retirement",
+      ]
+        .map((name) => [name, quick[name]] as const)
+        .filter((entry): entry is [string, string[]] => Boolean(entry[1]));
+      const results = await Promise.all(
+        preflightSteps.map(async ([name, cmd]) => ({
           name,
-          cmd,
-          { env: { ...checkEnvironment }, timeout: 120_000 },
-          () => preflightTree
-        );
-        if (res.code !== 0) {
+          res: await execAndRecord(
+            name,
+            cmd,
+            { env: { ...checkEnvironment }, timeout: 120_000 },
+            { readTree: () => preflightTree, stage: "preflight" }
+          ),
+        }))
+      );
+      const checked: string[] = [];
+      const failed: string[] = [];
+      for (const { name, res } of results) {
+        if (res.code === 0) {
+          process.stderr.write(name === "biome" ? res.stderr : "");
+          checked.push(name);
+        } else {
           if (res.stdout) {
             process.stdout.write(res.stdout);
           }
@@ -158,10 +171,16 @@ if (!checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE) {
             process.stderr.write(res.stderr);
           }
           console.error(`✗ preflight ${name} failed: fix it before queueing.`);
-          exitCheck(1);
+          failed.push(name);
         }
-        process.stderr.write(name === "biome" ? res.stderr : "");
-        checked.push(name);
+      }
+      if (failed.length > 0) {
+        if (failed.length > 1) {
+          process.stderr.write(
+            `✗ preflight failed (${failed.join(", ")}): fix them before queueing.\n`
+          );
+        }
+        exitCheck(1);
       }
       if (preflightTree !== null && preflightTree === readCleanTree(".")) {
         checkEnvironment.LIFE_CHECK_PREFLIGHT_TREE = preflightTree + baseRef;
@@ -244,9 +263,21 @@ if (
 ) {
   exitCheck(STALE_CHECK_PASS);
 }
+const proofMiss = proofMissReasonOf({
+  baseRef,
+  full: fullFlag,
+  hasProof,
+  scope: run.scope,
+  swift,
+  tree,
+  unlessPassed,
+});
+if (proofMiss.length > 0) {
+  process.stdout.write(`- proof miss: ${proofMiss}\n`);
+}
 if (scope && !hasProof) {
   console.log(
-    `- scoped to the diff: ${Object.keys(steps).join(", ")}${scope.changed ? ` (changed vs ${baseRef.slice(0, 8)})` : ""}`
+    `- scoped to the diff (not --full): ${Object.keys(steps).join(", ")}${scope.changed ? ` (changed vs ${baseRef.slice(0, 8)})` : ""}`
   );
 }
 if (hasProof) {

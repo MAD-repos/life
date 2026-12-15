@@ -8,6 +8,8 @@ import { withSyncLock } from "@life/server/src/core/lock";
 import { execSyncResult } from "../shared/script-cli";
 import { isScriptsIsolatedLanding, isSwiftFile } from "./check-scope";
 
+const SHORT_SHA_LEN = 8;
+
 /** HEAD's tree when the working tree is clean (untracked files count as changes); null otherwise. */
 export const readCleanTree = (cwd: string): string | null =>
   gitOut(cwd, ["status", "--porcelain", "--untracked-files=normal"]) === ""
@@ -294,3 +296,26 @@ export const reusablePreflightOf = (
   tree !== undefined && tree === preflightTree
     ? (checked ?? "").split(",").filter(Boolean)
     : [];
+
+/** Explains why `--unless-passed` could not reuse a cached proof, or empty string when reuse is not requested or hit. */
+export const proofMissReasonOf = (opts: {
+  baseRef: string;
+  full: boolean;
+  hasProof: boolean;
+  scope?: string;
+  swift: boolean;
+  tree: string | null | undefined;
+  unlessPassed: boolean;
+}): string => {
+  if (!opts.unlessPassed || opts.full || opts.hasProof) {
+    return "";
+  }
+  if (opts.tree === null || opts.tree === undefined || opts.tree.length === 0) {
+    return "dirty working tree (commit edits to reuse check proof)";
+  }
+  const base = opts.baseRef
+    ? `base ${opts.baseRef.slice(0, SHORT_SHA_LEN)}, `
+    : "";
+  const swift = opts.swift ? ", swift" : "";
+  return `no matching pass for ${opts.tree.slice(0, SHORT_SHA_LEN)} (${base}${opts.scope ?? "affected"}${swift})`;
+};

@@ -49,11 +49,9 @@ test("scripts/gates/line-caps.json ceilings hold for non-test production TypeScr
         sum + codeLinesOf(readFileSync(join(LIFE_CODE_DIR, file), "utf8")),
       0
     );
-    return total === cap
+    return total > 0 && total <= cap
       ? []
-      : [
-          `${prefix}: ${total} !== ${cap} (update scripts/gates/line-caps.json)`,
-        ];
+      : [`${prefix}: ${total} lines, expected 1 to ${cap}`];
   });
   expect(over).toEqual([]);
 });

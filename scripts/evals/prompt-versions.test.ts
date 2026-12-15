@@ -7,8 +7,10 @@ import { LIFE_CODE_DIR, OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { readPromptFiles } from "../gen/prompts-doc";
 import type { StageFixture } from "./prompt-versions";
 import {
+  bootstrapFabricatedPromptDir,
   evaluateStage,
   jsonDigest,
+  planStageCalls,
   readPromptVersions,
   receiptCodeDigest,
   receiptCodeFilesOf,
@@ -339,6 +341,29 @@ describe("receiptCodeDigest fixtures and shared core", (): void => {
     expect(receiptCodeDigest("setup-interview", sharedEdit)).not.toBe(
       receiptCodeDigest("setup-interview", readReceiptFixture())
     );
+    const runnerEdit = readReceiptFixture({
+      "scripts/evals/prompt-versions.ts": "v2",
+    });
+    expect(receiptCodeDigest("setup-interview", runnerEdit)).toBe(
+      receiptCodeDigest("setup-interview", readReceiptFixture())
+    );
+  });
+
+  it("plans stage call counts and bootstraps an isolated synthetic dir", async (): Promise<void> => {
+    const plan = planStageCalls(["first-turn", "life-work-opening"]);
+    expect(plan).toStrictEqual({
+      stages: [
+        { calls: 2, stage: "first-turn" },
+        { calls: 2, stage: "life-work-opening" },
+      ],
+      totalCalls: 4,
+    });
+    const dir = join(OWNER_DATA_DIR, "bootstrap-test-dir");
+    await bootstrapFabricatedPromptDir(dir);
+    expect(await readFile(join(dir, "truth/me.md"), "utf8")).toContain("Avery");
+    expect(
+      await readFile(join(dir, "fabricated-prompt-cases.json"), "utf8")
+    ).toContain('"synthetic": true');
   });
 });
 

@@ -67,17 +67,38 @@ const recordGate = async (
   }
 };
 
+type CheckStage = "non-production" | "preflight" | "wave";
+
+type OutcomeTarget =
+  | (() => string | null)
+  | { readTree?: () => string | null; stage?: CheckStage };
+
+const resolveOutcomeTarget = (
+  target: OutcomeTarget | undefined,
+  defaultStage: CheckStage
+): { readTree: () => string | null; stage: CheckStage } => {
+  if (typeof target === "function") {
+    return { readTree: target, stage: defaultStage };
+  }
+  return {
+    readTree: target?.readTree ?? ((): string | null => readCleanTree(".")),
+    stage: target?.stage ?? defaultStage,
+  };
+};
+
 export const recordStepOutcome = async (
   name: string,
   code: number,
   startedAt: number,
-  readTree: () => string | null = (): string | null => readCleanTree(".")
+  target?: OutcomeTarget
 ): Promise<void> => {
+  const { readTree, stage } = resolveOutcomeTarget(target, "wave");
   const timing = {
     at: iso(realTime()),
     code,
     name,
     seconds: Number(((performance.now() - startedAt) / SECOND).toFixed(1)),
+    stage,
   };
   try {
     await mkdir("derived/check", { recursive: true });
@@ -95,10 +116,13 @@ export const execAndRecord = async (
   name: string,
   cmd: string[],
   options: Parameters<typeof exec>[1] = {},
-  readTree: () => string | null = (): string | null => readCleanTree(".")
+  target?: OutcomeTarget
 ): Promise<Awaited<ReturnType<typeof exec>>> => {
+  const resolved = resolveOutcomeTarget(target, "preflight");
   const startedAt = performance.now();
   const res = await exec(cmd, options);
-  await recordStepOutcome(name, res.code, startedAt, readTree);
+  await recordStepOutcome(name, res.code, startedAt, resolved);
   return res;
 };
+
+export type { CheckStage };

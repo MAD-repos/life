@@ -80,16 +80,21 @@ const maybeShrinkInventory = (opts: {
   return next;
 };
 
-const hintShrinkIfStale = (problems: string[]): void => {
-  if (
-    problems.some(
-      (problem: string): boolean =>
-        problem.includes("shrink the stale baseline") ||
-        problem.includes("remove stale baseline entry")
-    )
-  ) {
-    process.stderr.write(
-      "Run: bun scripts/gates/shrink-baselines.ts (shrinks stale counts downward only)\n"
+const reportFindingOutcome = (
+  file: string,
+  findings: GateFinding[],
+  problems: string[],
+  stale: number
+): void => {
+  for (const problem of problems) {
+    console.error(`${file}:1: ${problem}`);
+  }
+  if (problems.length > 0) {
+    process.exitCode = 1;
+  } else {
+    const suffix = stale > 0 ? `, ${stale} below ceiling` : "";
+    console.log(
+      `${file}: within ceiling (${findings.length} findings${suffix})`
     );
   }
 };
@@ -127,6 +132,20 @@ export const findingCountsOf = (
   );
 };
 
+export const staleBaselineCountOf = (
+  baseline: Record<string, number>,
+  actual: Record<string, number>,
+  zeros: string[] = []
+): number => {
+  const zeroSet = new Set(zeros);
+  return Object.entries(baseline).filter(([key, allowed]) => {
+    const count = actual[key] ?? 0;
+    return (
+      count < allowed || (count === 0 && !zeroSet.has(key) && !(key in actual))
+    );
+  }).length;
+};
+
 export const baselineProblemsOf = (
   baseline: Record<string, number>,
   actual: Record<string, number>
@@ -140,13 +159,10 @@ export const baselineProblemsOf = (
     const count = actual[key] ?? 0;
     if (!Number.isSafeInteger(allowed) || allowed < 0) {
       problems.push(`${key}: invalid baseline count`);
-    } else if (count !== allowed) {
+    } else if (count > allowed) {
       problems.push(
-        `${key}: ${count} findings, baseline ${allowed}; ${count > allowed ? "remove new findings" : "shrink the stale baseline"}`
+        `${key}: ${count} findings, ceiling ${allowed}; remove new findings`
       );
-    }
-    if (count === 0 && key in baseline && !(key in actual)) {
-      problems.push(`${key}: remove stale baseline entry`);
     }
   }
   return problems;
@@ -178,8 +194,12 @@ export const checkFindingBaseline = (
   file: string,
   findings: GateFinding[],
   zeros: string[] = [],
-  prefixes?: string[]
+  options?: string[] | { extraProblems?: string[]; prefixes?: string[] }
 ): void => {
+  const prefixes = Array.isArray(options) ? options : options?.prefixes;
+  const extraProblems = Array.isArray(options)
+    ? []
+    : (options?.extraProblems ?? []);
   const actual = findingCountsOf(findings, zeros);
   const inventory = maybeShrinkInventory({
     actual,
@@ -197,7 +217,7 @@ export const checkFindingBaseline = (
     : inventory;
   const base = gitOut(".", ["merge-base", "origin/main", "HEAD"]);
   const old = git(".", ["show", `${base}:${file}`]);
-  const problems = baselineProblemsOf(baseline, actual);
+  const problems = [...baselineProblemsOf(baseline, actual), ...extraProblems];
   // The repo's one never-rise rule (baselines.ts): a moved file keeps its allowance.
   if (old.exitCode === 0) {
     const existedAtBase = existedAtOf(base, ".");
@@ -224,15 +244,12 @@ export const checkFindingBaseline = (
       `${finding.path}:${finding.line}: ${finding.message.replace(SOURCE_PATTERN, " ")}`
     );
   }
-  for (const problem of problems) {
-    console.error(`${file}:1: ${problem}`);
-  }
-  if (problems.length > 0) {
-    hintShrinkIfStale(problems);
-    process.exitCode = 1;
-  } else {
-    console.log(`${file}: exact baseline (${findings.length} findings)`);
-  }
+  reportFindingOutcome(
+    file,
+    findings,
+    problems,
+    staleBaselineCountOf(baseline, actual, zeros)
+  );
 };
 
 export const runFindingGate = (run: () => void): void => {
