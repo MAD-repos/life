@@ -3,7 +3,7 @@
 Created: 2026-12-15
 Updated: 2026-12-15
 Branch: t3/life-agent-harness-plan
-Thread: 997af367-0b09-4340-affd-6058688c9f78
+Thread: 0f5335f2-2b66-4fe7-ac58-3afe96df71cf
 Worktree: t3-894e8a9c-7882db71afb90fc9
 PRs: None
 
@@ -15,7 +15,7 @@ Give each person one editable guide. Give each ongoing outcome one living Markdo
 
 **How it feels.** Ask a question in any Matter and get a direct answer when the facts are available, even while Life is preparing a draft. Open the Matter to see what changed, the evidence, who owes what and exactly when Life will look again. Tell Life once how it should behave. Ask why it spoke up or stayed quiet and get the relevant preference, source and recorded outcome. If coverage is missing, Life says so.
 
-**What to build first.** Use one representative conversation to demonstrate that the answer, a later development and a correction can all survive losing the session. Establish that this works with a compact document and existing model before adding intelligence or migrating data. The changes below have one cutover. The small first test limits risk and expense.
+**Start here.** The [technical specification](2026-12-15-agent-architecture-spec.md) defines the final contracts, source inventory, one-time conversion and acceptance cases. Build the clean system first. A fresh install and a converted installation must run identical code. Verify it against real responsibilities in absolute terms. The previous comparison with the old system is cancelled.
 
 ## How much initiative does this need?
 
@@ -38,12 +38,20 @@ This draft supersedes the [initial activation proposal](https://github.com/eric-
 - Make preferences foundational. People can change almost every judgment about relevance, initiative, timing and interruptions in ordinary language. An explicit request can make a normally unimportant event the entire point.
 - Let the model decide how much help is useful. Evaluate cheaper permitted processing, cache reuse and session continuity against real traffic. No provider switch is implied.
 
+### Final design corrections
+
+- Pre-release software needs one current contract. Remove obsolete behavior from all clients, storage, prompts and tools. Convert the owner’s data once after the replacement works. Keep the recovery copy outside the runtime.
+- A Matter gives a logical agent its address. Retire permanent Matter assignments. A registered runtime can disappear while cards, waits and decisions remain addressable. Direct work can stay outside Matters.
+- Reuse Attention for discovery. Retire its compulsory batch vote, preset offer categories, influence of presentation on work selection, arbitrary rechecks and routine second model judgment on cards. Keep evidence, control and delivery checks. Quiet work can still be urgent.
+- These choices supersede old-client support, assignment-backed continuity, event-only waits for ongoing commitments and a baseline trial in earlier drafts. The [previous revision](https://github.com/eric-edouard/life/blob/08cc6f74651c1a0c50fe97e8d05379422cf59006/plan/2026-12-15-agent-activation.md) preserves the discussion.
+
 ## Milestones
 
 - [x] Direction · Preserve the owner’s architecture decisions and previous evidence.
 - [x] Operating limits · Verify session, cache, usage and spending boundaries in Life.
 - [x] Replacement · Design the replacement, deletions, cost policy and acceptance cases.
 - [x] Record · Save and verify the design and private cost evidence.
+- [x] Specification · Trace Attention and specify the clean replacement, migration and tests.
 
 The checkboxes cover the design only. Implementation and activation are separate decisions.
 
@@ -64,7 +72,7 @@ The [full discovery trace and targeted comparison](https://github.com/eric-edoua
 | Owner instructions | One readable personal guide with scoped, correctable preferences | A second independent copy in worker instructions |
 | Matter writer and index | One editable Markdown account, identity, revisions and dated events. Derive search and app views. | Assignment notebooks, duplicate summaries and rival versions of the next move |
 | Existing event service | One complete wait for each waiting responsibility, durable cursors and a single claim for a decision | Partial watch copies, competing renewal clocks and speculative backlog starts |
-| Assignment, turn and delivery records | Execution ownership, original subject, pending decisions, usage, approvals and receipts | Treating a particular session or worker as the memory of a task |
+| Direct requests, turns and delivery records | Scoped execution, original subject, pending decisions, usage, approvals and receipts | Permanent Matter assignments and worker-based card routing |
 
 Keep the Matter ID independent of the title. Store changes to the Markdown body through the existing versioned writer. Render its current prose together with authoritative facts and the dated timeline. Edits to the narrative cannot change a recorded approval, receipt or clock. Referenced history and evidence stay accessible after renaming, splitting or reassignment. Indexes are rebuildable. A future plain-file export is optional. No separate folder migration is needed to give the model this reading experience.
 
@@ -103,7 +111,7 @@ Use the full Markdown Matter as the working context for a disposable session. Gi
 
 The app and the agent read the same document. Render authoritative status, waits, owner controls, draft state and delivery receipts from the records that enforce them. Show what is pending even after a worker change. No independent file mirror or forced research checklist.
 
-Remove independent [assignment notes](../apps/server/src/agent-service/assignments/assignment-writes.ts) and competing [fresh](../apps/server/src/agent-service/assignments/agent-packet.ts) and [resumed](../apps/server/src/agent-service/assignments/packet-records.ts) narratives for Matter work. Reduce assignment machinery to what execution, routing, isolation and recovery still need. Preserve explicit tasks without a Matter. Resolve card ownership consistently across [the view](../apps/server/src/memory/owner-requests/owner-request-model.ts) and replies, including old pins and ended subjects.
+Remove independent [assignment notes](../apps/server/src/agent-service/assignments/assignment-writes.ts) and competing [fresh](../apps/server/src/agent-service/assignments/agent-packet.ts) and [resumed](../apps/server/src/agent-service/assignments/packet-records.ts) narratives for Matter work. Remove the permanent Matter assignment. Preserve explicit tasks without a Matter. Resolve card ownership consistently across [the view](../apps/server/src/memory/owner-requests/owner-request-model.ts) and replies. Convert historical pins and resolve ended subjects once during migration.
 
 Ask Life can answer immediately, look things up or leave durable work. Remove [automatic redrafting](../apps/server/src/agent-service/main-session/main-session-handed-work.ts), [compulsory mutation](../apps/server/src/agent-service/main-session/main-session-prompt.ts) and mandatory delegation based on worker presence. A screen supplies context. Only the owner's actual instruction can authorize an edit to the owner's draft.
 
@@ -138,7 +146,7 @@ Optimize for useful outcomes per unit of actual consumption, including the cost 
 
 1. **Avoid a call.** Life can check permissions, match exact events, deliver a requested alert, deduplicate a burst, read a deadline and skip an unchanged review locally. With no relevant change or due check, the redesigned agent layer should make zero provider calls. Capture and existing memory processing have their own costs.
 2. **Remove duplicate reasoning.** Pass the new exchange once. Let a clear result end the work. Preserve a reference to the evidence so a later session can check it. A shared person is useful for retrieval but too weak to escalate unrelated traffic. A busy period can batch related messages up to the earliest useful decision time. Direct questions, explicit per-event alerts and urgent deadlines must retain their promised timing.
-3. **Use the least expensive proven route.** Keep the owner-selected strong runtime for direct questions and consequential judgment. A cheaper approved model can screen uncertain incoming material if it preserves recall and reduces total cost. A cheap pass that nearly always forwards the same work adds both expense and latency. Bypass it on clear cases and remove it if the comparison fails. A new provider, different effort or expanded data exposure requires an explicit choice.
+3. **Use the least expensive proven route.** Keep the owner-selected strong runtime for direct questions and consequential judgment. An approved inexpensive model can resolve suitable exchanges directly. Avoid paying for a preliminary vote that merely passes the same evidence on. A new provider, different effort or expanded data exposure requires an explicit choice.
 4. **Reuse compatible context.** Put stable instructions, tool definitions and applicable enduring preferences first, then the current Matter and changing evidence. Within one task retain the unchanged prefix where supported. Avoid injecting a changing clock, roster or unrelated history before reusable text. Never pad a prompt to raise cache share. Correctness wins when a preference, authority or fact changes.
 
 ### What warm means
@@ -166,14 +174,14 @@ For isolated Matter work, default to a fresh session after a long wait. For a ra
 
 One replacement with one cutover. The order below is for dependencies and proof. No intermediate live modes or parallel permanent architecture.
 
-1. **Set the baseline and boundaries.** Preserve the original requests-only timestamp. Use synthetic [repair cases](../scripts/gen/product-view/repair.json) and representative authorized examples. Record direct-answer latency, durable outcomes, permission boundaries and actual cost before changing the harness. Repair unreliable usage deltas and protect direct capacity. Extend the [usage](../apps/server/src/agent-service/runtimes/codex/codex-turn-watch.test.ts) and [session](../apps/server/src/agent-service/runtimes/session-runtime.test.ts) cases.
+1. **Build the final contracts on an empty store.** Use the [repair cases](../scripts/gen/product-view/repair.json) to define the observable result and allowed effects. Establish stable subject, promise, action and turn identities. Preserve the original requests-only boundary. Repair unreliable usage deltas and protect direct capacity. Extend the [usage](../apps/server/src/agent-service/runtimes/codex/codex-turn-watch.test.ts) and [session](../apps/server/src/agent-service/runtimes/session-runtime.test.ts) cases.
 2. **Consolidate state and conversation.** Build the personal guide and Markdown Matter on existing writers. Present the same truth to the app, Ask Life and fresh workers. Resolve outstanding cards through their original subject and preserve corrections. Remove assignment notebooks, duplicate packet builders, state-driven draft withdrawal and prompt rules prescribing research order. Verify [conversation](../apps/server/src/agent-service/main-session/matter-conversation.test.ts) with no worker, a worker and a pending draft. Require identical read-only behavior. A question may add a conversation entry but must leave the Matter, wait and draft unchanged.
 3. **Unify discovery and follow-through.** Honor explicit subscriptions before default exclusion. Fix [retrieval](../apps/server/src/memory/matters/matter-candidates.ts), evidence binding and independent acceptance of proposals. Use one complete wait and one dispatcher. Retire automatic backlog selection, lossy wait copies, duplicate renewal work and mandatory second investigations. Keep the original cause through steering and retries. Exercise [arrival](../apps/server/src/memory/matters/matter-arrival.test.ts), [observer](../apps/server/src/memory/matters/matter-observer.test.ts), [requested work](../apps/server/src/agent-service/wakes/requested-work.test.ts), [handover](../apps/server/src/agent-service/moves/matter-reassignment.test.ts) and [daily review](../apps/server/src/memory/matters/matter-sweep.test.ts).
-4. **Prove removal and recovery together.** Account for every unique note, open step, current and suspended wait, unanswered card, pending transfer, correction, receipt and outstanding owner instruction. Preserve historical timestamps and scope. A migration needs an approved inventory, a backup, a rehearsal on a copy, interruption recovery and a comparison before activation. Remove obsolete routes, tools, prompts and compatibility writers. Preserve supported clients through a single authoritative read path. Keep concise maintainer guidance in Life itself. No dependency on the engineering agent configuration.
+4. **Prove removal and recovery together.** Account for every unique note, open step, current and suspended wait, unanswered card, pending transfer, correction, receipt and outstanding owner instruction. Preserve historical timestamps and scope. A migration needs an approved inventory, a backup, a rehearsal on a copy, interruption recovery and a comparison before activation. Remove obsolete routes, tools, prompts and compatibility writers. Replace all clients together. Retire the converter from the shipped runtime. Keep concise maintainer guidance in Life itself. No dependency on the engineering agent configuration.
 
 ## Decision tests before activation
 
-Run the same evidence with the same approved model and permissions. First compare current versus smaller context. Only then vary model cost or session reuse, one choice at a time. Use existing tests and a small isolated comparison. Never run private evidence through a new provider without authorization.
+Use isolated cases with known expected outcomes on the replacement. No old-system benchmark. Start with deterministic fixtures. Model behavior and actual delivery require their own evidence and authorization.
 
 | Case | What must be true |
 | --- | --- |
@@ -185,7 +193,7 @@ Run the same evidence with the same approved model and permissions. First compar
 | A burst, a reply concurrent with a fallback, then a quiet week | One decision for the same obligation. No renewal turns. Explicit per-message alerts remain distinct. An unanswered commitment is checked when due. |
 | Restart with old queues, unavailable sources, a failed write, an interrupted transfer or unknown spend | No unsolicited historical starts, lost replies, duplicate actions or silent budget resets. Pending work remains recoverable. |
 
-Measure first useful answer and completed outcome separately from first streamed words. Count misses, duplicate decisions, unnecessary interruptions, tool reads, uncached input, cached input, output, elapsed time and actual cost including later retries. Compare compatible warm follow-ups, a cold resume and a genuinely fresh session. A smaller first prompt is insufficient if rereads erase the gain. Reject any design that loses a promised follow-up, leaks subjects, invents approval or repeats a send.
+Measure first useful answer and completed outcome separately from first streamed words. Count misses, duplicate decisions, unnecessary interruptions, tool reads, uncached input, cached input, output, elapsed time and actual cost including later retries. Require the same correct outcome after a warm follow-up, cold resume or fresh start. A smaller first prompt is insufficient if rereads erase the gain. Reject any design that loses a promised follow-up, leaks subjects, invents approval or repeats a send.
 
 ## Cutover and recovery
 
@@ -195,4 +203,4 @@ After approval verify the installed build, permissions, runtime, spending bounds
 
 Stop initiative on a stale wake, wrong provider, lost obligation, unauthorized action, duplicate decision or unreliable accounting. Return to requests-only, block new unsolicited claims and steering, retain original state and reconcile in-flight effects. Do not roll back real-world actions or replay a backlog. Review a week of actual opportunities, including skipped work, before widening exposure. Do not widen on an uneventful week alone.
 
-**Resume here.** The replacement design is complete for discussion. The first engineering decision is whether to authorize an isolated comparison of the appointment journey on the current and proposed context, using the same model and the same evidence. Show the saved state after discarding the session, the owner's visible result, total cost and elapsed time. Do not enable initiative or change live records as part of that comparison.
+**Resume here.** The technical specification is complete for discussion. Implementation requires a separate decision. If authorized, begin with the clean Matter, promise, action and turn contracts and read them through the repair conversation. Leave live data, prompt versions and activation unchanged until separately approved.
