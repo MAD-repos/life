@@ -1,13 +1,13 @@
-# Life’s personal assistant and Matter architecture [IMPLEMENTING]
+# Life’s personal assistant and Matter architecture [DONE]
 
 Created: 2026-12-15
 Updated: 2026-12-15
-Branch: t3/matter-agent-replacement
+Branch: t3/matter-agent-replacement (merged as PR #3216 at 7bfef2644), follow-up fix/matter-cards-and-working-doc
 Thread: f9e6dc5e-c244-4917-9f64-644ec6cc3830 (parent: 0f5335f2-2b66-4fe7-ac58-3afe96df71cf)
 Worktree: t3-b642d467-8997958f03fa522f
-PRs: Pending
+PRs: https://github.com/eric-edouard/life/pull/3216 (merged at 7bfef2644853f8ec86bde78a952ad89c4043ef30)
 
-**Implementation authorized (15 Dec 2026).** Complete the simplification in one clean pre-release replacement with zero legacy compatibility shims. Prompt retirements (5 files) and prompt version bumps (8 files, with live recheck receipts) are approved. Live data migration and initiative activation remain separately gated. Keep the current requests-only boundary and its original timestamp intact. Preserve Capture, Memory, paused jobs, provider choice, and the owner's full local Mac autonomy + send guard ruling across all turns. A missing source capability needs its own decision before a preference can rely on it.
+**Implementation authorized (15 Dec 2026).** Complete the simplification in one clean pre-release replacement with zero legacy compatibility shims. Prompt retirements (5 files) and prompt version bumps (4 bumped prompts — 8 git path entries with live recheck receipts) are approved. Live data migration and initiative activation remain separately gated. Keep the current requests-only boundary and its original timestamp intact. Preserve Capture, Memory, paused jobs, provider choice, and the owner's full local Mac autonomy + send guard ruling across all turns. A missing source capability needs its own decision before a preference can rely on it.
 
 ## Recommendation
 

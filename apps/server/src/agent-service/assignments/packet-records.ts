@@ -18,6 +18,11 @@ import { clock } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { requestedWorkSince } from "../../core/settings";
 import { instructionsNow } from "../../memory/ledger/instructions";
+import { renderMatterDocument } from "../../memory/matters/matter-document";
+import {
+  readMatterById,
+  readMergedInto,
+} from "../../memory/matters/matter-index-reads";
 import { oneMatter } from "../../memory/matters/matter-list";
 import { matterOfSteps } from "../../memory/matters/matter-steps";
 import type { MatterView } from "../../memory/matters/matters";
@@ -40,7 +45,20 @@ const RECORD_STEPS = 8;
 const RECORD_STEP_CHARS = 200;
 const RECORD_NOTES_CHARS = 1500;
 
-/** Assignment `s`'s notes clipped for a resumed wake (`matterRecordOf`, and a switched `isOwn` wake in `resumedRecordOf`), as data. */
+/** Renders the deletion-safe Matter working Markdown when a stored Matter exists; falls back to legacy task notes only for synthetic/non-Matter rows. */
+const matterWorkingDocBlockOf = (
+  s: Pick<AssignmentRow, "matter_id" | "notes_path">
+): string => {
+  const stored =
+    typeof s.matter_id === "string" && s.matter_id.length > 0
+      ? readMatterById(readMergedInto()(s.matter_id))
+      : undefined;
+  if (!stored) {
+    return notesBlockOf(s, "Your notes on it");
+  }
+  const rendered = renderMatterDocument(stored);
+  return `Working document:\n${rendered.length > 0 ? asDataOf("notes", clip(rendered, RECORD_NOTES_CHARS)) : "(empty)"}`;
+};
 const notesBlockOf = (
   s: Pick<AssignmentRow, "notes_path">,
   heading = "Your notes"
@@ -190,7 +208,7 @@ async function matterRecordOf(
         ]
       : []),
     ...(m ? hisDraftChangesOf(db, m.id, s.id) : []),
-    notesBlockOf(s, "Your notes on it"),
+    matterWorkingDocBlockOf(s),
   ].join("\n");
 }
 
@@ -258,7 +276,7 @@ export async function resumedRecordOf(
     isOwn,
     move,
     session,
-  }: { isOwn: boolean; move: string | null; session: string }
+  }: { isOwn: boolean; move?: string | null; session: string }
 ) {
   const prevTurns = lastTurns(agentService.db, s.id).filter((t) => t.id < turn);
   const marks = marksLinesOf(agentService.db, s, turn);

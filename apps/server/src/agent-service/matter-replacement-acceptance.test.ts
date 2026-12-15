@@ -3,8 +3,11 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  agentOf,
   assignmentOf,
   openAssignmentOfMatter,
+  queuedEvents,
+  resolveNotesPath,
 } from "../agent-service-reads/agent-service-read";
 import { clock, HOUR, iso, MIN } from "../core/clock";
 import { writeJson } from "../core/files";
@@ -13,15 +16,26 @@ import { NO_DELETIONS } from "../memory/corrections/deletions";
 import { renderMatterDocument } from "../memory/matters/matter-document";
 import { isMatterAuthorizedForUnattendedWork } from "../memory/matters/matter-subject";
 import { appendMatterEvent } from "../memory/matters/matter-writer";
-import { MATTER_LOG } from "../memory/store/memory-paths";
+import { answerSubmittedRequest } from "../memory/owner-requests/answer-submitted-request";
+import { recordDelivered } from "../memory/owner-requests/owner-request-delivery";
+import { agentQuestionsNow } from "../memory/owner-requests/submitted-requests";
+import { CORRECTIONS, MATTER_LOG } from "../memory/store/memory-paths";
 import { projectMatterLog } from "../test-data/test-matters";
 import { tick } from "./agent-service-cycle";
 import {
   clearEndedAssignmentWork,
+  endAssignment,
   openAssignment,
   register,
   replaceMatterWorkNotes,
 } from "./assignments/assignment-writes";
+import { resumedRecordOf } from "./assignments/packet-records";
+import { pollAnswers } from "./owner-requests/answer-poll";
+import {
+  submitAgentRequest,
+  withdrawOpenRequests,
+  withdrawOrphanedRequests,
+} from "./owner-requests/owner-request-asks";
 import { agentToolRequestHandler } from "./registered-agent-tools/agent-tool-server";
 import {
   agentToolConnectionOf,
@@ -245,10 +259,91 @@ const seedUnassignedWatchMatters = (
   });
 };
 
+const setupDurableMatterCard = async (
+  s: ReturnType<typeof setup>,
+  matterId: string
+): Promise<{
+  asgId: string;
+  cardId: string;
+  row: NonNullable<ReturnType<typeof assignmentOf>>;
+  worker: string;
+}> => {
+  seedMatterWithBodyAndNote(MATTER_LOG, matterId);
+  const worker = await s.waiting();
+  const asgId = openAssignment(s.agentService, worker, {
+    matter: matterId,
+    openedBy: "owner",
+  });
+  const row = assignmentOf(s.agentService.db, asgId);
+  if (!row) {
+    throw new Error("expected open assignment row");
+  }
+  const submitted = await submitAgentRequest(s.agentService, row, {
+    ask: "Book the Friday slot",
+    context: "Plumber offered Friday morning.",
+    deadline: iso(clock().getTime() + HOUR),
+    options: [
+      { id: "book", label: "Book Friday" },
+      { id: "skip", label: "Skip" },
+    ],
+    question: "Book the Friday morning repair slot?",
+    recommended: "book",
+    subject: matterId,
+    title: "Confirm repair slot",
+  });
+  recordDelivered(
+    submitted.id,
+    { rules: ["test"], verdict: "deliver" },
+    clock()
+  );
+  return { asgId, cardId: submitted.id, row, worker };
+};
+
+const setupResumedMatterDoc = async (
+  s: ReturnType<typeof setup>,
+  matterId: string
+): Promise<{
+  notesPath: string;
+  resumed: string;
+}> => {
+  seedMatterWithBodyAndNote(MATTER_LOG, matterId);
+  const worker = await s.waiting();
+  const row = assignmentOf(
+    s.agentService.db,
+    openAssignment(s.agentService, worker, {
+      matter: matterId,
+      openedBy: "owner",
+    })
+  );
+  const agt = agentOf(s.agentService.db, worker);
+  if (!(row && agt)) {
+    throw new Error("expected assignment and agent");
+  }
+  replaceMatterWorkNotes(
+    s.agentService,
+    row,
+    "Working prose from deleted-source fact"
+  );
+  await Bun.write(
+    CORRECTIONS,
+    `${JSON.stringify({ at: LATER, kind: "deleted", refs: ["msg:whatsapp|deleted-fact"], said: "Forget that message", schemaVersion: 1, withSources: true })}\n`
+  );
+  const resumed = await resumedRecordOf(s.agentService, agt, row, TURN_ONE, {
+    isOwn: false,
+    move: undefined,
+    session: agt.session ?? "sess_1",
+  });
+  return {
+    notesPath: resolveNotesPath(row.notes_path),
+    resumed: resumed ?? "",
+  };
+};
+
 describe("matter and agent replacement acceptance", () => {
   afterEach(async () => {
     await Promise.all([
       rm(MATTER_LOG, { force: true }),
+      rm(CORRECTIONS, { force: true }),
       rm(join(LIFE_STATE_DIR, "watch", "matter-waits.json"), { force: true }),
       ...dirs.splice(0).map((dir) => rm(dir, { force: true, recursive: true })),
     ]);
@@ -479,5 +574,42 @@ describe("matter and agent replacement acceptance", () => {
       "manual session calls cannot inherit managed-turn authority"
     );
     revokeTurnCredential(grantB.turnId);
+  });
+
+  it("durable Matter card survives finish_assignment, restart reconciliation, runtime stop, and routes owner answers to a claimed worker", async () => {
+    const s = setup();
+    const matterId = "matter_00000000ac20";
+    const { cardId, row } = await setupDurableMatterCard(s, matterId);
+    await endAssignment(s.agentService, row, "Waiting on owner decision");
+    expect(await withdrawOrphanedRequests(s.agentService.db)).toStrictEqual([]);
+    await withdrawOpenRequests(
+      s.agentService.db,
+      { ...row, id: undefined },
+      "he stopped its agent"
+    );
+    expect(agentQuestionsNow().find((d) => d.id === cardId)?.state).toBe(
+      "open"
+    );
+    pollAnswers(s.agentService);
+    advance(MIN);
+    await answerSubmittedRequest(cardId, ["book"]);
+    advance(MIN);
+    pollAnswers(s.agentService);
+    const claimed = openAssignmentOfMatter(s.agentService.db, matterId);
+    expect(claimed?.id).toBeDefined();
+    expect(
+      queuedEvents(s.agentService.db, claimed?.id ?? "").map((e) => e.name)
+    ).toContain("requestForOwner.answered");
+  });
+
+  it("resumed Matter turns read deletion-safe working Markdown without writing or reading legacy NOTES.md", async () => {
+    const s = setup();
+    const { notesPath, resumed } = await setupResumedMatterDoc(
+      s,
+      "matter_00000000ac21"
+    );
+    expect(await Bun.file(notesPath).exists()).toBe(false);
+    expect(resumed).not.toContain("deleted-source fact");
+    expect(resumed).toContain("Owner prefers Friday morning slot.");
   });
 });

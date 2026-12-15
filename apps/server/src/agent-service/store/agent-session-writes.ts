@@ -1,7 +1,16 @@
 import type { Database } from "bun:sqlite";
-import { currentAssignmentOf } from "../../agent-service-reads/agent-service-read";
+import {
+  agentOf,
+  currentAssignmentOf,
+  resolveNotesPath,
+  standingAgents,
+} from "../../agent-service-reads/agent-service-read";
+import { lastWorkerOfMatter } from "../../agent-service-reads/matter-wake-reads";
 import type { ParkedSession } from "../../agent-service-reads/move-read";
 import type { AgentRole } from "../../core/agent-role";
+import { clock } from "../../core/clock";
+import { newId } from "../../core/hash";
+import { selectWorkerOf } from "../../memory/matters/held-matters";
 import type { OpenedBy } from "../../records/registered-agent";
 import {
   forgetShownSteps,
@@ -9,6 +18,7 @@ import {
   parkAgentMatterWork,
   runWrite,
   unparkAgentMatterWork,
+  upsertMatterWork,
 } from "./agent-service-writes";
 
 // Store write transitions for `agent`, `assignment` creation/repoint, `anchor`, `session` switches,
@@ -58,7 +68,7 @@ export function addAssignment(
     notesPath: string;
     openedAt: string;
     openedBy: OpenedBy;
-    said: string | null;
+    said?: string | null;
     waitReason: string;
   }
 ) {
@@ -70,7 +80,7 @@ export function addAssignment(
       s.agentId,
       s.openedAt,
       s.openedBy,
-      s.said,
+      s.said ?? null,
       s.notesPath,
       s.matter,
       s.waitReason,
@@ -302,3 +312,36 @@ export const upsertRuntimeBlock = (
     "insert into runtime_block (runtime, why, checked_at) values (?, ?, ?) on conflict (runtime) do update set why = excluded.why, checked_at = excluded.checked_at",
     [runtime, why, at]
   );
+
+/** Claims a standing worker profile for `matterId` and creates its `assignment` + `matter_work` lease without opening a nested transaction. */
+export const claimStandingWorkerForMatter = (
+  db: Database,
+  matterId: string,
+  opts: { openedBy: OpenedBy; said?: string }
+): { agentId: string; assignmentId: string } | undefined => {
+  const worker = selectWorkerOf(standingAgents(db))({
+    lastWorker: lastWorkerOfMatter(db, matterId),
+  });
+  if (worker === undefined) {
+    return undefined;
+  }
+  const id = newId("asg");
+  addAssignment(db, {
+    agentId: worker.id,
+    id,
+    matter: matterId,
+    notesPath: resolveNotesPath(`assignments/${id}/NOTES.md`),
+    openedAt: clock().toISOString(),
+    openedBy: opts.openedBy,
+    said: opts.said,
+    waitReason: "first turn",
+  });
+  const row = agentOf(db, worker.id);
+  upsertMatterWork(db, {
+    agentId: worker.id,
+    lease: row?.status === "stopped" ? "parked" : "idle",
+    matterId,
+    session: row?.session,
+  });
+  return { agentId: worker.id, assignmentId: id };
+};

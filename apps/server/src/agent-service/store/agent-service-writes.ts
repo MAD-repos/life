@@ -646,3 +646,16 @@ export const HANDOFF_TRIGGERS = `
         and (ended_at is null or ended_at > new.ended_at);
   end;
 `;
+
+/** Rebinds `requestId` to a newly claimed Matter assignment (`request_owner`) when a durable Matter card's previous assignment ended. */
+export const rebindRequestAssignment = (
+  db: Database,
+  requestId: string,
+  assignmentId: string
+): void => {
+  runWrite(
+    db,
+    "insert or replace into request_owner (request_id, assignment_id) values (?, ?)",
+    [requestId, assignmentId]
+  );
+};

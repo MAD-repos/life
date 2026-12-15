@@ -1,4 +1,8 @@
-import { readCursor } from "../../agent-service-reads/agent-service-read";
+import {
+  assignmentOf,
+  openAssignmentOfMatter,
+  readCursor,
+} from "../../agent-service-reads/agent-service-read";
 import {
   openAssignmentAgentsOf,
   requestAssignmentsOf,
@@ -23,8 +27,47 @@ import type { AgentService } from "../store/agent-service-writes";
 import {
   deleteStaleRequestAnswers,
   queue,
+  rebindRequestAssignment,
   saveCursor,
 } from "../store/agent-service-writes";
+import { claimStandingWorkerForMatter } from "../store/agent-session-writes";
+
+const claimMatterCardWorker = (
+  agentService: AgentService,
+  cardId: string,
+  matterId: string,
+  open: Map<string, string>
+): string | undefined => {
+  const claimed = claimStandingWorkerForMatter(agentService.db, matterId, {
+    openedBy: "owner",
+  });
+  if (claimed === undefined) {
+    return undefined;
+  }
+  rebindRequestAssignment(agentService.db, cardId, claimed.assignmentId);
+  open.set(claimed.assignmentId, claimed.agentId);
+  return claimed.assignmentId;
+};
+
+const resolveMatterCardAssignment = (
+  agentService: AgentService,
+  cardId: string,
+  ownerAssignmentId: string,
+  opts: { canClaim: boolean; open: Map<string, string> }
+): string | undefined => {
+  const matterId = assignmentOf(agentService.db, ownerAssignmentId)?.matter_id;
+  if (typeof matterId !== "string" || matterId.length === 0) {
+    return undefined;
+  }
+  const existing = openAssignmentOfMatter(agentService.db, matterId);
+  if (existing) {
+    opts.open.set(existing.id, existing.agent_id);
+    return existing.id;
+  }
+  return opts.canClaim
+    ? claimMatterCardWorker(agentService, cardId, matterId, opts.open)
+    : undefined;
+};
 
 // His answers to the agents' cards, polled into their queues each tick (`agent-service-cycle.ts`).
 
@@ -36,7 +79,8 @@ import {
  * `draft.contested` to the holder of the card a card waits on, `draft.kept` to the waiting card's own (once each,
  * `queue`).
  */
-export function pollAnswers({ db }: AgentService) {
+export function pollAnswers(agentService: AgentService) {
+  const { db } = agentService;
   const all = agentQuestionsNow();
   const reads = OWNER_REQUEST_EVENTS.map((name) => ({
     name,
@@ -91,13 +135,21 @@ export function pollAnswers({ db }: AgentService) {
   const wakesOf = (
     ids: (string | undefined)[],
     eventId: string,
-    payload: unknown
+    payload: unknown,
+    canClaim = false
   ) =>
     ids.flatMap((id) => {
       const assignment = id ? owners.get(id) : undefined;
-      return assignment && open.has(assignment)
-        ? [{ assignment, eventId, payload }]
-        : [];
+      if (!assignment) {
+        return [];
+      }
+      const target = open.has(assignment)
+        ? assignment
+        : resolveMatterCardAssignment(agentService, id ?? "", assignment, {
+            canClaim,
+            open,
+          });
+      return target ? [{ assignment: target, eventId, payload }] : [];
     });
   for (const { name, read } of reads) {
     db.transaction(() => {
@@ -128,13 +180,17 @@ export function pollAnswers({ db }: AgentService) {
             card && name !== OWNER_REQUEST_REVISION_ASKED
               ? hearingOf(card)
               : [];
+          const canClaim =
+            name === OWNER_REQUEST_ANSWERED ||
+            name === OWNER_REQUEST_REVISION_ASKED;
           return [
-            ...wakesOf([e.data.id], deliveryId, e.data),
+            ...wakesOf([e.data.id], deliveryId, e.data, canClaim),
             // The merged card's agent hears his answer, never the holder's words or its `onSilence`.
             ...wakesOf(
               merged.map((m) => m.id),
               deliveryId,
-              { ...e.data, onSilence: null, question: undefined }
+              { ...e.data, onSilence: null, question: undefined },
+              canClaim
             ),
           ];
         })
