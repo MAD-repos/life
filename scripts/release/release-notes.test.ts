@@ -1,5 +1,8 @@
 import { describe, expect, test as it } from "bun:test";
+import { chmod } from "node:fs/promises";
+import { join } from "node:path";
 import { gitOut } from "@life/server/src/core/git";
+import { execSyncResult } from "../shared/script-cli";
 import { testWorkspace } from "../shared/test-workspace";
 import { releaseRange, verifiedNotes } from "./release-notes";
 
@@ -110,6 +113,59 @@ describe("failed release recovery", () => {
     repository(dir.path);
     expect(() => releaseRange(dir.path, undefined, false, ["v0.1.0"])).toThrow(
       "missing"
+    );
+  });
+});
+
+const cliFixture = async (
+  cwd: string
+): Promise<{
+  run: (...args: string[]) => string;
+  notes: string;
+  verify: () => ReturnType<typeof execSyncResult>;
+}> => {
+  const run = repository(cwd);
+  run("tag", "v0.1.0", "HEAD^");
+  run("tag", "v0.1.1");
+  const { commit, header } = releaseRange(cwd, undefined, false, ["v0.1.0"]);
+  const notes = `${header}\nIndependent privacy audit: safe\n\nChanges since first release.`;
+  await Bun.write(
+    join(cwd, "gh"),
+    '#!/bin/sh\n[ "$1" = api ] && [ "$2" = --paginate ] || exit 1\necho v0.1.0\n'
+  );
+  const ownerExecutable = 0o700;
+  await chmod(join(cwd, "gh"), ownerExecutable);
+  const env = Object.fromEntries([
+    ["PATH", `${cwd}:/usr/bin:/bin`],
+    ["GITHUB_REF", "refs/tags/v0.1.2"],
+    ["GITHUB_SHA", commit],
+    ["LIFE_VERSION", "0.1.2"],
+  ]);
+  const verify = (): ReturnType<typeof execSyncResult> =>
+    execSyncResult(
+      [process.execPath, join(import.meta.dir, "release-notes.ts"), "verify"],
+      { cwd, env }
+    );
+  return { notes, run, verify };
+};
+describe("release verification CLI", () => {
+  it("reads published history and rejects an unshipped baseline or an unavailable API", async () => {
+    using dir = testWorkspace();
+    const { notes, run, verify } = await cliFixture(dir.path);
+    run("tag", "-a", "v0.1.2", "-m", notes);
+    expect(verify().stdout.trim()).toBe(notes);
+    run(
+      "tag",
+      "-f",
+      "-a",
+      "v0.1.2",
+      "-m",
+      notes.replace("Since: v0.1.0", "Since: v0.1.1")
+    );
+    expect(verify().stderr).toContain("Missing release notes");
+    await Bun.write(join(dir.path, "gh"), "#!/bin/sh\nexit 1\n");
+    expect(verify().stderr).toContain(
+      "Cannot determine published release history"
     );
   });
 });
