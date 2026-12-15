@@ -25,6 +25,7 @@ const AT = "2026-12-10T09:00:00.000Z";
 const LATER = "2026-12-10T10:00:00.000Z";
 const WAIT_UNTIL = "2026-12-20T09:00:00.000Z";
 const DIRECT_UNTIL = "2026-12-21T09:00:00.000Z";
+const TWO_WAITS = 2;
 const dirs: string[] = [];
 
 const V7_LEGACY_DDL = `
@@ -271,7 +272,7 @@ describe("convertStoreV8", () => {
       alreadyCurrent: false,
       notesMigrated: 1,
       version: STORE_VERSION,
-      waitsMigrated: 1,
+      waitsMigrated: TWO_WAITS,
     });
     const freshDb = openAgentServiceStore(join(dir, "fresh-v8.sqlite"));
     const convertedDb = openAgentServiceStore(storePath);
@@ -352,7 +353,7 @@ describe("convertStoreV8", () => {
         alreadyCurrent: false,
         notesMigrated: 1,
         version: STORE_VERSION,
-        waitsMigrated: 1,
+        waitsMigrated: TWO_WAITS,
       });
       expect(r?.leftover).toBe(false);
     }
@@ -376,5 +377,65 @@ describe("convertStoreV8", () => {
       "asg_wal_only",
       "asg_wal_only_2",
     ]);
+  });
+
+  const placeFilter = { channels: ["places"] };
+
+  const seedLossyV7Watches = (
+    matterLogPath: string,
+    storePath: string
+  ): void => {
+    appendMatterEvent(
+      {
+        at: AT,
+        by: "code",
+        kind: "watch",
+        matterId: "matter_00000000f801",
+        watch: {
+          ends: false,
+          expects: "Lossy v7 watch",
+          triggers: [{ chat: "chat-plumber" }],
+        },
+      },
+      { file: matterLogPath }
+    );
+    const db = new Database(storePath);
+    try {
+      db.run(
+        `update assignment set wait_events = ?, wait_until = ?, wait_reason = 'Chat or arrival' where id = 'asg_1'`,
+        [JSON.stringify([{ chat: "chat-plumber" }, placeFilter]), WAIT_UNTIL]
+      );
+      db.run(
+        `update assignment set wait_events = ?, wait_until = ?, wait_reason = 'Backup supplier' where id = 'asg_2_empty'`,
+        [JSON.stringify([{ chat: "chat-backup" }]), DIRECT_UNTIL]
+      );
+    } finally {
+      db.close();
+    }
+  };
+
+  it("upgrades lossy v7 watches with places triggers and preserves multiple active SQL obligations per Matter", async () => {
+    const { matterLogPath, storePath, workDir } = await makeSyntheticV7();
+    seedLossyV7Watches(matterLogPath, storePath);
+    const res = await convertStoreV8({ matterLogPath, storePath, workDir });
+    expect(res.waitsMigrated).toBe(TWO_WAITS);
+    const matter = projectMatterLog(
+      undefined,
+      undefined,
+      matterLogPath
+    ).matters.find((m) => m.id === "matter_00000000f801");
+    const waits =
+      matter === undefined
+        ? {}
+        : Object.fromEntries(activeWaitsOfMatter(matter));
+    expect(waits.default?.triggers).toStrictEqual([
+      { chat: "chat-plumber" },
+      { chat: "chat-backup" },
+    ]);
+    expect(waits["v7:asg_1"]?.triggers).toStrictEqual([
+      { chat: "chat-plumber" },
+      placeFilter,
+    ]);
+    expect(waits["v7:asg_1"]?.until).toBe(WAIT_UNTIL);
   });
 });

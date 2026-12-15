@@ -339,6 +339,27 @@ const prepareMessageWait = ({ db, sources }: AgentService): void => {
   }
 };
 
+const priorWaitFiltersOf = (
+  db: AgentService["db"],
+  cur: AssignmentRow,
+  storedMatter: ReturnType<typeof readMatterById>,
+  waitKey: string
+): ReturnType<typeof filtersOf> => {
+  const sqlFilters = hasCurrentWait(db, cur) ? filtersOf(cur) : [];
+  if (storedMatter === null || storedMatter === undefined) {
+    return sqlFilters;
+  }
+  const existingWatch =
+    storedMatter.waits?.[waitKey] ??
+    (waitKey === "default" ? storedMatter.watch : undefined);
+  const standingTriggers = existingWatch?.standingTriggers ?? [];
+  const standing: ReturnType<typeof filtersOf> = [];
+  for (const filter of standingTriggers) {
+    standing.push({ ...filter, standing: true });
+  }
+  return standing.length > 0 ? [...standing, ...sqlFilters] : sqlFilters;
+};
+
 const commitCanonicalMatterWatch = (params: {
   afterCommit?: (cur: AssignmentRow) => void;
   agentService: AgentService;
@@ -360,17 +381,27 @@ const commitCanonicalMatterWatch = (params: {
       >;
     } => {
   const { afterCommit, agentService, asked, at, cur, merged } = params;
-  const watch = asked.wait.cancel
-    ? null
-    : (matterWatchOf({
-        afterRef: asked.wait.afterRef,
-        effectiveAt: asked.wait.effectiveAt,
-        events: merged.wait.events,
-        fallbackReason: asked.wait.fallbackReason,
-        reason: merged.wait.reason,
-        stepId: asked.wait.stepId,
-        until: merged.wait.until,
-      }) ?? null);
+  let watch: MatterWatch | null;
+  if (asked.wait.cancel) {
+    watch = null;
+  } else {
+    const built = matterWatchOf({
+      afterRef: asked.wait.afterRef,
+      effectiveAt: asked.wait.effectiveAt,
+      events: merged.wait.events,
+      fallbackReason: asked.wait.fallbackReason,
+      reason: merged.wait.reason,
+      stepId: asked.wait.stepId,
+      until: merged.wait.until,
+    });
+    if (built === undefined) {
+      return {
+        error:
+          "invalid wait: cannot represent as canonical Matter watch (check stepId, filters, or until)",
+      };
+    }
+    watch = built;
+  }
   const written = writeMatterWatch(cur, watch, at, {
     expectedRevision: asked.wait.expectedRevision,
     waitId: asked.wait.waitId ?? asked.wait.stepId,
@@ -423,18 +454,19 @@ export async function setAssignmentWakeConditions(
     prepareMessageWait(agentService);
   }
   const cur = beforeCommit ? beforeCommit() : s;
+  const parsedMatter = MatterId.safeParse(cur.matter_id);
+  const storedMatter = parsedMatter.success
+    ? readMatterById(readMergedInto()(parsedMatter.data))
+    : undefined;
+  const waitKey = asked.waitId ?? asked.stepId ?? "default";
   const merged = withStandingOf(
-    hasCurrentWait(agentService.db, cur) ? filtersOf(cur) : [],
+    priorWaitFiltersOf(agentService.db, cur, storedMatter, waitKey),
     asked
   );
   if (!("wait" in merged)) {
     return merged;
   }
-  const parsedMatter = MatterId.safeParse(cur.matter_id);
-  const storedMatter = parsedMatter.success
-    ? readMatterById(readMergedInto()(parsedMatter.data))
-    : undefined;
-  if (storedMatter) {
+  if (storedMatter !== null && storedMatter !== undefined) {
     return commitCanonicalMatterWatch({
       afterCommit,
       agentService,

@@ -47,7 +47,6 @@ export const matterIdOf = (matterKey: string, primary: string) =>
 /** Who wrote an event: his word, a model's reading, or code (a narrow watch match, a ticked item, his send). */
 export const MatterEventBy = z.enum(["owner", "model", "code"]);
 export type MatterEventBy = z.infer<typeof MatterEventBy>;
-
 /** Where a matter stands: `closing` is an indirect clue surfaced to him, never a close. */
 export const MatterLifecycle = z.enum(["open", "closing", "closed"]);
 export type MatterLifecycle = z.infer<typeof MatterLifecycle>;
@@ -166,12 +165,12 @@ function isEndingText(pattern: string | undefined) {
 /** An event's id: minted by code (`newId("mev")`). */
 export const MatterEventId = z.string().regex(/^mev_[0-9a-f]{12}$/);
 
+const MAX_WATCH_TRIGGERS = 20;
+
 /**
- * A matter or step's complete wait (docs/glossary.md, "matter watch"): the expected fact in words, who can supply it,
- * the full `EventFilter` vocabulary (up to 20 filters) evaluated locally by the watcher, portable evidence cursor
- * (`afterRef` / `effectiveAt`) so intervening replies are never missed across crashes or new machines, optional
- * `until` fallback with `fallbackReason`, standing vs inferred origin, optional attached `stepId`, and whether a
- * narrow match closes the matter by code (`ends`).
+ * A matter or step's complete wait (docs/glossary.md, "matter watch"): expected fact, triggers (up to 20), portable
+ * evidence cursor (`afterRef` / `effectiveAt`), optional `until` + `fallbackReason`, standing/inferred origin,
+ * optional `stepId`, and narrow `ends` code-close flag.
  */
 export const MatterWatch = z
   .object({
@@ -181,8 +180,9 @@ export const MatterWatch = z
     expects: text(200),
     fallbackReason: text(200).optional(),
     origin: z.enum(["standing", "inferred"]).optional(),
+    standingTriggers: z.array(EventFilter).max(MAX_WATCH_TRIGGERS).optional(),
     stepId: MatterEventId.optional(),
-    triggers: z.array(EventFilter).max(20).default([]),
+    triggers: z.array(EventFilter).max(MAX_WATCH_TRIGGERS).default([]),
     until: isoDateTime.optional(),
     who: text(120).optional(),
   })

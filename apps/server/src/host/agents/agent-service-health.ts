@@ -87,15 +87,19 @@ export const stoppedOnRunningOf = (
       : [];
   });
 
-/** Open running matters missing any next step or active watch (replaces worker-count coverage). */
+/**
+ * Open running matters lacking both a valid next step and an active watch (unless explicitly held by the owner).
+ * An owner-owed step or worker lease alone does not prove a scheduled check.
+ */
 export const obligationsMissingNextStepOf = (
   matters: readonly Pick<
     MatterView,
-    "id" | "lifecycle" | "name" | "nextStep" | "openSteps" | "status"
-  >[]
+    "id" | "lifecycle" | "name" | "nextStep" | "status"
+  >[],
+  coveredByWatchOrHold: ReadonlySet<string> = new Set()
 ): Row[] =>
   matters.flatMap((v) =>
-    isOpenAndNotDormant(v) && !v.nextStep && v.openSteps.length === 0
+    isOpenAndNotDormant(v) && !v.nextStep && !coveredByWatchOrHold.has(v.id)
       ? [oddity(v.name, "open obligation has no next step or active wait")]
       : []
   );
@@ -132,6 +136,7 @@ export const needsYouRowOf = (now: number, lastNeedsYou?: number): Row => ({
 export function healthRowsOf(i: {
   agents: readonly HealthAgent[];
   book: readonly MatterView[];
+  coveredByWatchOrHold?: ReadonlySet<string>;
   requestsForOwner: readonly {
     id: string;
     matter?: string;
@@ -148,7 +153,7 @@ export function healthRowsOf(i: {
     ...activeOnIdleMatterOf(i.agents, find),
     ...heldByTwoOf(i.book, i.holds),
     ...stoppedOnRunningOf(i.agents, find),
-    ...obligationsMissingNextStepOf(i.matters),
+    ...obligationsMissingNextStepOf(i.matters, i.coveredByWatchOrHold),
     ...requestOnIdleMatterOf(i.requestsForOwner, find),
     needsYouRowOf(i.needsYou, i.lastNeedsYou),
   ];

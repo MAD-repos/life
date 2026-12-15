@@ -25,6 +25,7 @@ import type { EventChannel } from "../../events/event-channels";
 import { EVENT_CHANNELS } from "../../events/event-channels";
 import type { Party } from "../../memory/identity/party";
 import { readDirectoryChangesSince } from "../../memory/identity/read-truth";
+import { readOpenMatters } from "../../memory/matters/matter-index-reads";
 import { readMattersForAutomaticAssignment } from "../../memory/matters/matter-list";
 import { matterFinderOf } from "../../memory/matters/matter-steps";
 import type { MatterView } from "../../memory/matters/matters";
@@ -45,6 +46,7 @@ import { latestInUseOf } from "../../memory/refs/ref-kinds";
 import { dayNow, localDate, localTime } from "../../memory/time/zone-store";
 import { readLiveUnits } from "../../memory/units/read-units";
 import { sourceOf } from "../../memory/units/sources";
+import { activeWaitsOfMatter } from "../../records/matter-event";
 import type { EventFilter } from "../../records/registered-agent";
 import { hasMessageKeys } from "../../records/registered-agent";
 import { matterRowsNowOf } from "../matters/matter-rows";
@@ -592,11 +594,17 @@ async function readHealth(
     })),
     await readOpenRequests()
   ).filter((row) => row.needsYou).length;
+  const coveredByWatchOrHold = new Set(
+    readOpenMatters()
+      .filter((m) => m.control === "owner" || activeWaitsOfMatter(m).length > 0)
+      .map((m) => m.id)
+  );
   return {
     needsYou,
     rows: healthRowsOf({
       agents: r.agents,
       book: read.book,
+      coveredByWatchOrHold,
       requestsForOwner: facts.requestsForOwner,
       holds,
       lastNeedsYou,

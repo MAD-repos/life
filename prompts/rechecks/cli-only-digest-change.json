@@ -508,5 +508,19 @@
       "answer-first": "028fab5af57dcd04881bf7cd920b65330098b976ebe53513318e296f3e31247b",
       "main-session": "ce802cf6f7f4ee8c9273dd69a5bebbd618dfc9ffcbd546d2fe52eea02a9b7807"
     }
+  },
+  "missingCursorReplayEvents": {
+    "kind": "non-prompt-code-digest-reattestation",
+    "reason": "Fixed missing-cursor fallback pagination truncation in events.ts (readNewMessages) so replay > MAX_PAGE sets isCut and preserves cursor progression. Prompt text, rendered fixture inputs, evaluation functions, paid outputs and provider logs are byte-identical. No paid rerun.",
+    "receipts": {
+      "prompts/rechecks/event-message.json": {
+        "before": "e58421a2923848c0aacd4abe58dbfdb9eed25ed47592e1787ee032dce679724c",
+        "after": "014182623efe6c73ff3f87e8a094a3aa8f33e381edb1eb32393fb2e6ba9d6c06"
+      },
+      "prompts/rechecks/event-revision-asked.json": {
+        "before": "c64f48dc1f056c4790021445a03b86d2f7183eb6bacf725e6b6d7843117e18a4",
+        "after": "7de608e9e2a8a36399e070a4065e6be4b3665dbfde731149b9d4ba65768ab599"
+      }
+    }
   }
 }

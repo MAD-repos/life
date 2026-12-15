@@ -15,7 +15,7 @@ import { matterWatchOf } from "../../memory/matters/matter-document";
 import { readUnmergedMatters } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import type { MatterNow } from "../../records/matter-event";
-import { activeWaitsOfMatter } from "../../records/matter-event";
+import { MatterWatch } from "../../records/matter-event";
 import type { WaitFilter } from "../../records/registered-agent";
 import {
   HANDOFF_TRIGGERS,
@@ -287,12 +287,103 @@ const parseWaitFilters = (raw: string): WaitFilter[] => {
   }
 };
 
+const MAX_MIGRATED_TRIGGERS = 20;
+
+const stripSince = (watch: MatterWatch & { since?: string }): MatterWatch =>
+  MatterWatch.parse(
+    Object.fromEntries(Object.entries(watch).filter(([k]) => k !== "since"))
+  );
+
+const appendUniqueTriggers = (
+  base: readonly MatterWatch["triggers"][number][],
+  incoming: readonly MatterWatch["triggers"][number][]
+): MatterWatch["triggers"] => {
+  const out = [...base];
+  for (const trigger of incoming) {
+    if (out.every((cur) => !Bun.deepEquals(cur, trigger))) {
+      out.push(trigger);
+    }
+  }
+  return out;
+};
+
+const mergeV7Watch = (
+  existing: MatterWatch & { since?: string },
+  sqlWatch: MatterWatch
+): MatterWatch => {
+  const cleanExisting = stripSince(existing);
+  const mergedTriggers = appendUniqueTriggers(
+    cleanExisting.triggers,
+    sqlWatch.triggers
+  );
+  const mergedStanding = appendUniqueTriggers(
+    cleanExisting.standingTriggers ?? [],
+    sqlWatch.standingTriggers ?? []
+  );
+  return {
+    ...cleanExisting,
+    ...(mergedStanding.length > 0 ? { standingTriggers: mergedStanding } : {}),
+    triggers: mergedTriggers.slice(0, MAX_MIGRATED_TRIGGERS),
+    until: sqlWatch.until ?? cleanExisting.until,
+  };
+};
+
+const migrateOneWaitRow = (
+  row: ActiveMatterWaitRow,
+  m: MatterNow,
+  isFirstForMatter: boolean,
+  stagedLogPath: string
+): 0 | 1 => {
+  const sqlWatch = matterWatchOf({
+    events: parseWaitFilters(row.waitEvents),
+    reason: row.waitReason ?? "follow up",
+    until: row.waitUntil,
+  });
+  if (sqlWatch === undefined) {
+    return 0;
+  }
+  const existingDefault = isFirstForMatter
+    ? (m.waits?.default ?? m.watch)
+    : undefined;
+  const targetWatch =
+    existingDefault === undefined
+      ? sqlWatch
+      : mergeV7Watch(existingDefault, sqlWatch);
+  if (
+    existingDefault !== undefined &&
+    Bun.deepEquals(stripSince(existingDefault), targetWatch)
+  ) {
+    return 0;
+  }
+  return writtenCountOf(
+    {
+      at: clock().toISOString(),
+      by: "code",
+      kind: "watch",
+      matterId: m.id,
+      opId: `v8-wait:${row.id}`,
+      waitId: isFirstForMatter ? "default" : `v7:${row.id}`,
+      watch: targetWatch,
+    },
+    stagedLogPath
+  );
+};
+
+const matchedWaitRowsOf = (
+  rows: readonly ActiveMatterWaitRow[],
+  byId: ReadonlyMap<string, MatterNow>
+): { m: MatterNow; row: ActiveMatterWaitRow }[] =>
+  rows.flatMap((row) => {
+    const m = byId.get(row.matterId);
+    return m === undefined ? [] : [{ m, row }];
+  });
+
 const migrateMatterWaitsToLog = (
   db: Database,
   byId: Map<string, MatterNow>,
   stagedLogPath: string
-): { canonicalMatterIds: Set<string>; waitsMigrated: number } => {
-  const canonicalMatterIds = new Set(byId.keys());
+): { migratedAssignmentIds: Set<string>; waitsMigrated: number } => {
+  const migratedAssignmentIds = new Set<string>();
   const rows = db
     .query<ActiveMatterWaitRow, []>(
       "select id, matter_id as matterId, wait_events as waitEvents, wait_until as waitUntil, wait_reason as waitReason from assignment where closed_at is null and matter_id is not null and wait_until is not null order by (wait_events != '[]') desc, (wait_reason is not null) desc, opened_at desc"
@@ -300,34 +391,17 @@ const migrateMatterWaitsToLog = (
     .all();
   const seenMatters = new Set<string>();
   let waitsMigrated = 0;
-  for (const row of rows) {
-    const m = byId.get(row.matterId);
-    const hasWait = m !== undefined && activeWaitsOfMatter(m).length > 0;
-    const watch =
-      m === undefined || hasWait || seenMatters.has(m.id)
-        ? undefined
-        : matterWatchOf({
-            events: parseWaitFilters(row.waitEvents),
-            reason: row.waitReason ?? "follow up",
-            until: row.waitUntil,
-          });
-    if (m !== undefined && watch !== undefined) {
-      seenMatters.add(m.id);
-      waitsMigrated += writtenCountOf(
-        {
-          at: clock().toISOString(),
-          by: "code",
-          kind: "watch",
-          matterId: m.id,
-          opId: `v8-wait:${row.id}`,
-          waitId: "default",
-          watch,
-        },
-        stagedLogPath
-      );
-    }
+  for (const { m, row } of matchedWaitRowsOf(rows, byId)) {
+    waitsMigrated += migrateOneWaitRow(
+      row,
+      m,
+      !seenMatters.has(m.id),
+      stagedLogPath
+    );
+    seenMatters.add(m.id);
+    migratedAssignmentIds.add(row.id);
   }
-  return { canonicalMatterIds, waitsMigrated };
+  return { migratedAssignmentIds, waitsMigrated };
 };
 
 const tableNamesOf = (db: Database, schema: "main" | "v7"): string[] =>
@@ -362,12 +436,12 @@ const copyTableFromV7 = (db: Database, table: string): void => {
 
 const clearMigratedMatterWaits = (
   db: Database,
-  canonicalMatterIds: ReadonlySet<string>
+  migratedAssignmentIds: ReadonlySet<string>
 ): void => {
-  for (const matterId of canonicalMatterIds) {
+  for (const assignmentId of migratedAssignmentIds) {
     db.run(
-      "update assignment set wait_events = '[]', wait_until = null, wait_reason = null, wait_is_default = 0 where closed_at is null and matter_id = ?",
-      [matterId]
+      "update assignment set wait_events = '[]', wait_until = null, wait_reason = null, wait_is_default = 0 where id = ?",
+      [assignmentId]
     );
   }
 };
@@ -375,7 +449,7 @@ const clearMigratedMatterWaits = (
 const materializeCleanV8Store = async (
   sourceSnapshotPath: string,
   stagedStorePath: string,
-  canonicalMatterIds: ReadonlySet<string>
+  migratedAssignmentIds: ReadonlySet<string>
 ): Promise<void> => {
   await rm(stagedStorePath, { force: true });
   await clearWalSidecars(stagedStorePath);
@@ -390,7 +464,7 @@ const materializeCleanV8Store = async (
           copyTableFromV7(v8db, table);
         }
       }
-      clearMigratedMatterWaits(v8db, canonicalMatterIds);
+      clearMigratedMatterWaits(v8db, migratedAssignmentIds);
     });
     v8db.run("detach database v7");
   } finally {
@@ -431,7 +505,7 @@ const stageConversion = async (input: ConvertStoreV8Input, hasLog: boolean) => {
   }
   let notesMigrated = 0;
   let waitsMigrated = 0;
-  let canonicalMatterIds = new Set<string>();
+  let migratedAssignmentIds = new Set<string>();
   const v7db = new Database(paths.sourceSnapshot, { readonly: true });
   try {
     if (hasLog) {
@@ -447,7 +521,7 @@ const stageConversion = async (input: ConvertStoreV8Input, hasLog: boolean) => {
         byId,
         paths.stagedLog
       );
-      ({ canonicalMatterIds, waitsMigrated } = migrateMatterWaitsToLog(
+      ({ migratedAssignmentIds, waitsMigrated } = migrateMatterWaitsToLog(
         v7db,
         byId,
         paths.stagedLog
@@ -459,7 +533,7 @@ const stageConversion = async (input: ConvertStoreV8Input, hasLog: boolean) => {
   await materializeCleanV8Store(
     paths.sourceSnapshot,
     paths.stagedStore,
-    canonicalMatterIds
+    migratedAssignmentIds
   );
   await rm(paths.sourceSnapshot, { force: true });
   verifySqliteHealthy(paths.stagedStore, STORE_VERSION);

@@ -26,6 +26,7 @@ import {
   readGateMatters,
   recordMatterDelivered,
 } from "../../memory/matters/matter-delivery";
+import { readIsDirect } from "../../memory/matters/matter-direct";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
 import {
@@ -43,6 +44,7 @@ import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { localDate } from "../../memory/time/zone-store";
 import { readUnitDays } from "../../memory/units/read-units";
 import type { MatterNow } from "../../records/matter-event";
+import { activeWaitsOfMatter } from "../../records/matter-event";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/shared/contract";
@@ -185,6 +187,29 @@ const claimUnassignedMatter = (
     : undefined;
 };
 
+const isWakeStillActive = (
+  w: MatterWake,
+  canonical: string,
+  matterFile: string | undefined,
+  isDirect: (matter: string) => boolean
+): boolean => {
+  const stored = readMatterById(canonical, deletionsNow(), matterFile);
+  if (stored === null || stored === undefined) {
+    return true;
+  }
+  if (!isOpenMatter(stored) || stored.control === "owner") {
+    return false;
+  }
+  if (w.why !== "until" && w.why !== "watch") {
+    return true;
+  }
+  const active = activeWaitsOfMatter(stored);
+  const found = active.find(([key]) => key === (w.waitId ?? "default"))?.[1];
+  return found === undefined
+    ? w.why === "watch" && active.length === 0 && isDirect(stored.id)
+    : w.why !== "until" || found.until === w.until;
+};
+
 export function routeMatterWakes(
   agentService: AgentService,
   wakes: readonly MatterWake[],
@@ -196,6 +221,7 @@ export function routeMatterWakes(
   } = {}
 ) {
   const isOwnerHolding = opts.isOwnerHolding ?? readIsOwnerHolding();
+  const isDirect = readIsDirect();
   const matterNow = opts.matterNow ?? readMergedInto();
   const queued: MatterWake[] = [];
   const unleased: MatterWake[] = [];
@@ -206,7 +232,11 @@ export function routeMatterWakes(
       payload: Omit<MatterWake, "eventId">;
     }[] = [];
     for (const w of wakes) {
-      if (isOwnerHolding(w.matter)) {
+      const canonical = matterNow(w.matter);
+      if (
+        isOwnerHolding(w.matter) ||
+        !isWakeStillActive(w, canonical, opts.matterFile, isDirect)
+      ) {
         continue;
       }
       let s = activeAssignmentOfMatter(agentService.db, w.matter, matterNow);

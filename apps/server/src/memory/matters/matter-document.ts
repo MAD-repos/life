@@ -13,7 +13,7 @@ const tagOf = (prefix: string, value?: string, suffix = ""): string =>
 const optField = (key: string, value?: string): Record<string, string> =>
   value !== undefined && value.length > 0 ? { [key]: value } : {};
 
-/** An agent wait as a canonical Matter watch (full EventFilter incl. places, time-only fallbacks, anchors, stepId). Pure. */
+/** An agent wait as a canonical Matter watch (full EventFilter incl. places, standing triggers, time-only fallbacks, anchors, stepId). Pure. */
 const matterWatchOf = (wait: {
   afterRef?: string;
   effectiveAt?: string;
@@ -24,6 +24,10 @@ const matterWatchOf = (wait: {
   stepId?: string;
   until?: string;
 }): MatterWatch | undefined => {
+  const capped = wait.events.slice(0, MAX_WATCH_TRIGGERS);
+  const standingTriggers = capped
+    .filter((f) => f.standing === true)
+    .map(eventFilterOf);
   const parsed = MatterWatch.safeParse({
     ...optField("afterRef", wait.afterRef),
     ...optField("effectiveAt", wait.effectiveAt),
@@ -31,8 +35,9 @@ const matterWatchOf = (wait: {
     expects: wait.reason,
     ...optField("fallbackReason", wait.fallbackReason),
     ...optField("origin", wait.origin),
+    ...(standingTriggers.length > 0 ? { standingTriggers } : {}),
     ...optField("stepId", wait.stepId),
-    triggers: wait.events.slice(0, MAX_WATCH_TRIGGERS).map(eventFilterOf),
+    triggers: capped.map(eventFilterOf),
     ...optField("until", wait.until),
   });
   return parsed.success ? parsed.data : undefined;

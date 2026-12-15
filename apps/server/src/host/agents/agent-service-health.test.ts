@@ -117,11 +117,34 @@ it("an open request on a matter that is not running is an oddity", () => {
   ]);
 });
 
-it("obligations missing a real next step are reported instead of worker-count coverage", () => {
+it("obligations missing a real next step or active wait are reported even with owner-owed steps", () => {
   const missing = matter("m", { nextStep: undefined, openSteps: [] });
-  expect(obligationsMissingNextStepOf([running, done, missing])).toEqual([
+  const ownerStepOnly = matter("o", {
+    nextStep: undefined,
+    openSteps: [
+      {
+        at: "2026-11-18T09:00:00.000Z",
+        day: "2026-11-18",
+        kind: "to_do",
+        quote: "Call plumber",
+        ref: "obs_o",
+        text: "Call plumber",
+      },
+    ],
+  });
+  const watched = matter("w", { nextStep: undefined, openSteps: [] });
+  expect(
+    obligationsMissingNextStepOf(
+      [running, done, missing, ownerStepOnly, watched],
+      new Set(["w"])
+    )
+  ).toStrictEqual([
     {
       name: "Agent service health · Matter m",
+      relation: "open obligation has no next step or active wait",
+    },
+    {
+      name: "Agent service health · Matter o",
       relation: "open obligation has no next step or active wait",
     },
   ]);
