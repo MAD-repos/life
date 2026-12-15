@@ -34,9 +34,15 @@ Optional SwiftUI references in `.claude/skills/` include `apple-motion-feel`, `l
 
 ## Independent visual review (LLM judgment, never gated)
 
-- For substantial UI work (new screens, interaction flows, layout redesigns or motion), run a back-to-back builder ↔ independent UI reviewer loop; skip minor tweaks (copy, single-token/spacing or narrow bug fixes) without justification.
-- Builder captures light + dark renders (and short clips when motion matters) on both **iPhone 18** and **iPhone Duo** using synthetic/inert data; captures stay local, never committed.
+- For substantial autonomous UI work (new screens, interaction flows, layout redesigns or motion), run a back-to-back builder ↔ independent UI reviewer loop; skip minor tweaks (copy, single-token/spacing or narrow bug fixes) without justification.
+- Builder captures light + dark renders (and short clips when motion matters) on both **iPhone 18** (`iPhone 18 Pro` or standard) and **iPhone Duo** using synthetic/inert data; captures stay local, never committed.
 - Pick an independent reviewer (different model from the builder) via `model-router` (`--task design`; pair Astra with `design-taste-frontend` or Opus with `frontend-design`).
 - Limit the reviewer's scope strictly to the captures, the flow's goal and `.claude/skills/life-design/SKILL.md`: visual, hierarchy, contrast, spacing, motion and UX feedback only — no code reading, edits or architecture review.
 - Keep **one warm reviewer session** across back-to-back rounds of the same review to save tokens, re-capturing only affected screens/flows; stop early when it looks right (2–3 rounds max). Builder overrides reviewer advice that conflicts with explicit owner picks.
+
+## Live owner design iteration (fast loop)
+
+- When the owner is iterating live on small UI tweaks, skip the independent reviewer and keep one warm simulator (iPhone Duo or iPhone 18 Pro) open in T3's Device panel (`device_open`).
+- Reuse one persistent Debug `DerivedData` path (e.g. `derived/ios-dev`) for fast incremental `xcodebuild` + `simctl install` + `agent-device open`, so each tweak appears live in seconds.
+- Defer full repo checks until the owner is happy with the batch of tweaks, then close the session cleanly.
 
