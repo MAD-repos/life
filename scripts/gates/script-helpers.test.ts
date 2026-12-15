@@ -225,6 +225,7 @@ const workflow = z
         outputs: z.object({ version: z.string() }),
       }),
       windows: jobSchema.extend({
+        if: z.string(),
         needs: z.string(),
         env: z.record(z.string(), z.string()),
       }),
@@ -296,6 +297,27 @@ describe("release-ref-boundary", () => {
     expect(releaseWorkflow.split("inputs.version")).toHaveLength(2);
     expect(release.if).toContain("!github.event.deleted");
   });
+  it("uses the approved annotation before signing and at publication", () => {
+    const check = release.steps.findIndex((s) =>
+      s.run?.includes("release-notes.ts verify")
+    );
+    const sign = release.steps.findIndex((s) =>
+      s.run?.includes("security create-keychain")
+    );
+    expect(check).toBeGreaterThan(0);
+    expect(check).toBeLessThan(sign);
+    expect(release.steps[check]?.if).toBe("github.event_name == 'push'");
+    const publish = release.steps.find((s) =>
+      s.run?.includes("gh release create")
+    );
+    expect(publish?.run).toContain("--verify-tag");
+    expect(publish?.run).toContain(
+      '--notes-file "$RUNNER_TEMP/approved-notes.md"'
+    );
+    expect(windows.if).toBe(
+      "github.event_name == 'push' && vars.LIFE_WINDOWS_RELEASE == 'enabled'"
+    );
+  });
   it("keeps publishing and attestation exclusive to tag pushes", () => {
     for (const job of [release, windows]) {
       const checkout = job.steps.find((s) =>
@@ -305,7 +327,7 @@ describe("release-ref-boundary", () => {
       const publish = job.steps.filter(
         (s) =>
           s.uses?.startsWith("actions/attest-") ||
-          s.run?.includes("release.ts publish") ||
+          s.run?.includes("gh release create") ||
           s.run?.includes("gh release upload")
       );
       expect(publish.map((s) => s.if)).toStrictEqual([

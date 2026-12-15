@@ -36,6 +36,8 @@ const RELEASE_FILES = new Set([
   "tools/heavy.sh",
   "tools/memory-guard.sh",
   "scripts/gates/check.ts",
+  "scripts/gates/check-commands.ts",
+  "scripts/gates/hosted-check.ts",
   "scripts/gates/check-runner.ts",
   "scripts/gates/scrub-check.ts",
   "scripts/gates/check-swift-targets.ts",
@@ -164,6 +166,11 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
   "scripts/gates/check-outcome.ts": [...runnerTests],
   "scripts/gates/check-runner.ts": [...runnerTests],
   "scripts/gates/outgoing.ts": [...publicationTests],
+  "scripts/gates/check-commands.ts": [
+    ...runnerTests,
+    "./scripts/gates/check-scope.test.ts",
+    "./scripts/gates/workspace-types.test.ts",
+  ],
   "scripts/gates/check.ts": [
     ...runnerTests,
     "./scripts/gates/check-scope.test.ts",
@@ -620,6 +627,10 @@ const CHECK_INFRASTRUCTURE_INPUT =
 const DESIGN_INPUT =
   /^(?:apps\/design\/|scripts\/gates\/(?:check\.ts|check-scope\.ts|design-system))/u;
 
+const isRunnerInput = (file: string): boolean =>
+  file === "scripts/gates/check-commands.ts" ||
+  file === "scripts/gates/hosted-check.ts";
+
 /** Input-scoped development suites; --full retains every test root. */
 export const isCheckInfrastructureTest = (file: string): boolean =>
   CHECK_INFRASTRUCTURE_TEST.test(file);
@@ -629,13 +640,15 @@ export const testRootsOf = async (
 ): Promise<string[]> => {
   const hasInfrastructure =
     files === null ||
-    files.some((file: string): boolean =>
-      CHECK_INFRASTRUCTURE_INPUT.test(file)
+    files.some(
+      (file: string): boolean =>
+        isRunnerInput(file) || CHECK_INFRASTRUCTURE_INPUT.test(file)
     );
   const hasDesign =
     files === null ||
     files.some(
-      (file: string): boolean => isDesignFile(file) || DESIGN_INPUT.test(file)
+      (file: string): boolean =>
+        isDesignFile(file) || isRunnerInput(file) || DESIGN_INPUT.test(file)
     );
   const scripts = hasInfrastructure
     ? []
@@ -654,7 +667,7 @@ export const testRootsOf = async (
 };
 
 /** Every static gate a production change runs. */
-export const PRODUCTION_STATIC_TESTS = [
+export const PRODUCTION_STATIC_TESTS: string[] = [
   ...STATIC_TESTS.filter((f) => !UNRELATED_STATIC.test(f)),
   ...CONNECTOR_STATIC_TESTS,
 ];

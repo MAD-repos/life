@@ -5,13 +5,12 @@ import { HOUR } from "@life/server/src/core/clock";
 import { execOk } from "@life/server/src/core/proc";
 import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
 
-// A release a friend can open, published: Life.app signed with the owner's Developer ID under the hardened runtime,
+// Build a release a friend can open: Life.app signed with the owner's Developer ID under the hardened runtime,
 // notarized and stapled; a zip of it (what Sparkle downloads, listed in appcast.xml with its EdDSA signature) and a DMG
 // holding it; both as a GitHub release of the
 // repository the releases go to (`LIFE_RELEASES_REPO`, owner/name). Usage:
-//   LIFE_RELEASES_REPO=<owner/name> LIFE_VERSION=0.1.0 bun scripts/release/release.ts [build|publish]
-// `build` builds, signs and notarizes into dist/ and publishes nothing; `publish` publishes what a `build` left in dist/
-// (GitHub's runner attests the files between the two); no argument does both.
+//   LIFE_RELEASES_REPO=<owner/name> LIFE_VERSION=0.1.0 bun scripts/release/release.ts build
+// Publication is exclusive to the protected release workflow after attestation.
 // Notarizing, the app's Google client and the appcast's signature take secrets, read once before the build: 1Password's
 // Agents vault on the maintainer's Mac ("App Store Connect API key", "Life Sparkle EdDSA key", the document "Life Google
 // OAuth client (life-oauth-261128)"), the environment on GitHub's runner. The Developer ID certificate is in the release
@@ -39,8 +38,10 @@ const out = join(ROOT, "dist");
 const {
   positionals: [step],
 } = parseScriptArgs({ allowPositionals: true });
-if (step && step !== "build" && step !== "publish") {
-  throw new Error(`unknown step ${step}: build, publish or none`);
+if (step !== "build") {
+  throw new Error(
+    "Use build. Only the protected tag workflow publishes releases."
+  );
 }
 const version = process.env.LIFE_VERSION;
 const repo = process.env.LIFE_RELEASES_REPO;
@@ -50,26 +51,6 @@ if (!(version && repo)) {
 const zip = join(out, `Life-${version}.zip`);
 const dmg = join(out, `Life-${version}.dmg`);
 const updates = join(out, "updates");
-
-/** Publishes the zip, the DMG and the appcast a build left in dist/ as the GitHub release `v<version>`. */
-const publish = async () => {
-  await execOk(
-    [
-      ...["gh", "release", "create", `v${version}`, "--repo", repo],
-      ...["--title", `Life ${version}`, "--notes", `Life ${version}`],
-      ...[zip, dmg, join(updates, "appcast.xml")],
-    ],
-    { cwd: ROOT, timeout: HOUR }
-  );
-  console.log(
-    `release ${version}: https://github.com/${repo}/releases/tag/v${version}`
-  );
-};
-
-if (step === "publish") {
-  await publish();
-  process.exit(0);
-}
 
 const SIGNING_KEYCHAIN = join(
   homedir(),
@@ -194,8 +175,4 @@ await run(
   ],
   sparklePrivateKey
 );
-if (step === "build") {
-  console.log(`built, nothing published: ${zip} ${dmg} ${updates}/appcast.xml`);
-} else {
-  await publish();
-}
+console.log(`built, nothing published: ${zip} ${dmg} ${updates}/appcast.xml`);

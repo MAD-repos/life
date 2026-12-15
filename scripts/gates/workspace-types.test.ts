@@ -10,7 +10,7 @@ describe("workspace TypeScript coverage", (): void => {
     expect(config.compilerOptions.jsx).toBe("react-jsx");
     expect(config.include).toContain("src");
     expect(config.include).toContain("vite.config.ts");
-    expect(await Bun.file("scripts/gates/check.ts").text()).toMatch(
+    expect(await Bun.file("scripts/gates/check-commands.ts").text()).toMatch(
       DESIGN_TYPES
     );
   });
