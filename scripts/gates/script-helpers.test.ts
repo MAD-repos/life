@@ -271,7 +271,7 @@ describe("release prerequisites", () => {
   });
   it("release-toolchain: validates the three release packages with the selected Xcode", () => {
     expect(release.env.DEVELOPER_DIR).toBe(
-      "/Applications/Xcode_26.3.app/Contents/Developer"
+      "/Applications/Xcode_27.2.app/Contents/Developer"
     );
     expect(preflight?.run).toContain(
       "apps/mac apps/voice-quiet apps/ios/LifeWire"
