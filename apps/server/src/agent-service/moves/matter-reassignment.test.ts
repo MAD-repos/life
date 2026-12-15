@@ -1,9 +1,7 @@
 import { expect, test as it } from "bun:test";
-import { utimesSync } from "node:fs";
 import {
   agentOf,
   assignmentOf,
-  resolveNotesPath,
 } from "../../agent-service-reads/agent-service-read";
 import { MOVE_REASONS } from "../../agent-service-reads/move-read";
 import { clock, DAY, HOUR, iso, MIN } from "../../core/clock";
@@ -48,9 +46,6 @@ it("a matter moves: a new agent on the other runtime takes it, told its notes an
       on(agentService, old),
       "Test notes: the plumber comes Tuesday"
     );
-    // The notes' time is their file's: on the test's clock.
-    const notes = resolveNotesPath(on(agentService, old).notes_path) ?? "";
-    utimesSync(notes, clock(), clock());
     const ref = agentOf(agentService.db, old)?.session ?? "";
     const at = (ms: number) => iso(clock().getTime() + ms);
     // A turn on the matter, after the notes: what the delta carries; one before them is not.

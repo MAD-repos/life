@@ -3,14 +3,8 @@ import {
   seenEventIdsOf,
 } from "../../agent-service-reads/agent-reads";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
-import {
-  assignmentOf,
-  standingAgents,
-} from "../../agent-service-reads/agent-service-read";
-import {
-  lastWorkerOfMatter,
-  leasedAssignmentOf,
-} from "../../agent-service-reads/matter-wake-reads";
+import { assignmentOf } from "../../agent-service-reads/agent-service-read";
+import { leasedAssignmentOf } from "../../agent-service-reads/matter-wake-reads";
 import { matterWorkOf } from "../../agent-service-reads/move-read";
 import { requestedWaitSince } from "../../agent-service-reads/requested-work";
 import { clock, daysBefore, HOUR } from "../../core/clock";
@@ -26,7 +20,6 @@ import {
   instructionsNow,
   matterOverridesNow,
 } from "../../memory/ledger/instructions";
-import { selectWorkerOf } from "../../memory/matters/held-matters";
 import type { GateMatter } from "../../memory/matters/matter-delivery";
 import {
   readGateMatters,
@@ -53,12 +46,12 @@ import type { MatterNow } from "../../records/matter-event";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/shared/contract";
-import { openAssignment } from "../assignments/assignment-writes";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   queue,
   runAgentServiceTransaction,
 } from "../store/agent-service-writes";
+import { claimStandingWorkerForMatter } from "../store/agent-session-writes";
 import type { ReadPeople } from "./event-queue";
 
 // Unified matter wake router (#2443, C2): routes facts-only `matter.woke` wakes from the single watch loop
@@ -197,20 +190,17 @@ const claimUnassignedMatter = (
   ) {
     return undefined;
   }
-  const worker = selectWorkerOf(standingAgents(agentService.db))({
-    lastWorker: lastWorkerOfMatter(agentService.db, canonical),
-  });
-  if (!worker) {
-    return undefined;
-  }
-  const asgId = openAssignment(agentService, worker.id, {
-    matter: canonical,
-    openedBy: matter.origin === "inferred" ? "agent_service" : "owner",
-    ...(matter.origin !== "inferred" && matter.goal
-      ? { said: matter.goal }
-      : {}),
-  });
-  return assignmentOf(agentService.db, asgId) ?? undefined;
+  const claimed = runAgentServiceTransaction(agentService.db, () =>
+    claimStandingWorkerForMatter(agentService.db, canonical, {
+      openedBy: matter.origin === "inferred" ? "agent_service" : "owner",
+      ...(matter.origin !== "inferred" && matter.goal
+        ? { said: matter.goal }
+        : {}),
+    })
+  );
+  return claimed
+    ? (assignmentOf(agentService.db, claimed.assignmentId) ?? undefined)
+    : undefined;
 };
 
 export function routeMatterWakes(

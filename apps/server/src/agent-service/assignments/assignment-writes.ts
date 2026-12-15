@@ -83,6 +83,39 @@ import { waitOf, withStandingOf } from "../wakes/wake-rule";
 // active): how an agent is registered, an assignment opened, re-pointed, waited, noted and closed. Each writes its row
 // at once; an agent service turn running notes that it was heard from (`heard_at`) and how it will end.
 
+const didWriteStoredMatterBody = (
+  s: AssignmentRow,
+  text: string,
+  opts: { expectedRevision?: number; opId?: string }
+): boolean => {
+  if (typeof s.matter_id !== "string" || s.matter_id.length === 0) {
+    return false;
+  }
+  const existing = readMatterById(readMergedInto()(s.matter_id));
+  if (!existing) {
+    return false;
+  }
+  const expected =
+    opts.expectedRevision === undefined
+      ? undefined
+      : new Map([[existing.id, opts.expectedRevision]]);
+  appendMatterEvent(
+    {
+      at: clock().toISOString(),
+      body: text,
+      by: "code",
+      kind: "revised",
+      matterId: existing.id,
+      ...(opts.opId !== undefined && opts.opId.length > 0
+        ? { opId: opts.opId }
+        : {}),
+      refs: sourcesOfMatter(existing).slice(0, 6),
+    },
+    { expectedRevisions: expected }
+  );
+  return true;
+};
+
 /** The wait a new assignment opens with (`openAssignment`): due at once, never its agent's own. */
 export const FIRST_TURN_WAIT = "first turn";
 
@@ -142,7 +175,7 @@ export function openAssignment(
         agentId: agent,
         lease: row?.status === "stopped" ? "parked" : "idle",
         matterId: matter,
-        session: row?.session ?? null,
+        session: row?.session,
       });
     }
   })();
@@ -454,29 +487,7 @@ export function replaceMatterWorkNotes(
   text: string,
   opts: { expectedRevision?: number; opId?: string } = {}
 ) {
-  if (s.matter_id) {
-    const canonical = readMergedInto()(s.matter_id);
-    const existing = readMatterById(canonical);
-    if (existing) {
-      const expected =
-        opts.expectedRevision === undefined
-          ? undefined
-          : new Map([[existing.id, opts.expectedRevision]]);
-      appendMatterEvent(
-        {
-          at: clock().toISOString(),
-          body: text,
-          by: "code",
-          kind: "revised",
-          matterId: existing.id,
-          ...(opts.opId ? { opId: opts.opId } : {}),
-          refs: sourcesOfMatter(existing).slice(0, 6),
-        },
-        { expectedRevisions: expected }
-      );
-    }
-  }
-  if (s.notes_path) {
+  if (!didWriteStoredMatterBody(s, text, opts) && s.notes_path) {
     const path = resolveNotesPath(s.notes_path);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text);

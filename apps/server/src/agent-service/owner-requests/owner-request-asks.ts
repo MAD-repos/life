@@ -46,6 +46,15 @@ const keptTickCards = new WeakMap<AgentService["db"], TickCards>();
 const isWithdrawable = (d: Pick<SubmittedRequestForOwner, "state">): boolean =>
   isPending(d) || d.state === "held";
 
+const isDurableMatterCard = (
+  db: AgentService["db"],
+  d: Pick<SubmittedRequestForOwner, "state">,
+  assignmentId: string | undefined
+): boolean =>
+  d.state !== "held" &&
+  assignmentId !== undefined &&
+  Boolean(assignmentOf(db, assignmentId)?.matter_id);
+
 /** The cards of assignment `s.id`, else of every assignment agent `s.agent_id` holds (`requestAssignmentsOf`): a card folded with its assignment is its new agent's. */
 export function assignmentRequestsOf(
   db: AgentService["db"],
@@ -102,29 +111,32 @@ export const tickCardsOf = (
   return cards;
 };
 
-/** Withdraws the open, waiting, or delivery-held cards of assignment `s`, or of every assignment of its agent when `s` names none (the agent service asked them, as `agent_service`): it closed or its agent stopped, so no answer could reach them. */
+/** Withdraws the open, waiting, or delivery-held cards of assignment `s`, or of every assignment of its agent when `s` names none (the agent service asked them, as `agent_service`): it closed or its agent stopped, so no answer could reach them. Delivered Matter cards outlive a disposable runtime stop. */
 export async function withdrawOpenRequests(
   db: AgentService["db"],
   s: { agent_id: string; id?: string },
   why: string
 ) {
   const pending = agentQuestionsNow().filter(isWithdrawable);
+  const owners =
+    s.id === undefined ? requestAssignmentsOf(db, pending) : undefined;
   for (const d of assignmentRequestsOf(db, s, pending)) {
-    // As the agent that asked it, a folded card's included: the agent service checked it is this assignment's.
-    // biome-ignore lint/performance/noAwaitInLoops: one append at a time
-    await submitOwnerRequest(AGENT_SERVICE_ID, {
-      agent: d.agent,
-      why,
-      withdraw: d.id,
-    });
+    if (!(owners && isDurableMatterCard(db, d, owners.get(d.id)))) {
+      // As the agent that asked it, a folded card's included: the agent service checked it is this assignment's.
+      // biome-ignore lint/performance/noAwaitInLoops: one append at a time
+      await submitOwnerRequest(AGENT_SERVICE_ID, {
+        agent: d.agent,
+        why,
+        withdraw: d.id,
+      });
+    }
   }
 }
 
 /**
  * What a crash left after an assignment closed or an agent stopped (`reconcileAgentService`): each of his pending or
  * delivery-held cards whose owning assignment is closed, or whose agent is stopped, withdrawn as the live path would
- * have; a card withdrawn is withdrawable no more, so a second run writes nothing. Bounded by his unsettled cards. The
- * cards it reached.
+ * have; delivered Matter cards outlive disposable compute assignments and stay addressable across restarts.
  */
 export const withdrawOrphanedRequests = async (
   db: AgentService["db"]
@@ -132,7 +144,11 @@ export const withdrawOrphanedRequests = async (
   const pending = agentQuestionsNow().filter(isWithdrawable);
   const owners = requestAssignmentsOf(db, pending);
   const orphans = pending.flatMap((d) => {
-    const s = assignmentOf(db, owners.get(d.id) ?? "");
+    const ownerId = owners.get(d.id);
+    if (isDurableMatterCard(db, d, ownerId)) {
+      return [];
+    }
+    const s = assignmentOf(db, ownerId ?? "");
     const isStopped = agentOf(db, s?.agent_id ?? "")?.status === "stopped";
     const isClosed = Boolean(s?.closed_at);
     return isStopped || isClosed

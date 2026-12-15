@@ -17,6 +17,10 @@ import {
 } from "../../agent-service-reads/move-read";
 import { asDataOf } from "../../core/data-tag";
 import type { Exchange } from "../../core/session-exchanges";
+import {
+  readMatterById,
+  readMergedInto,
+} from "../../memory/matters/matter-index-reads";
 import { briefText } from "../../models/prompt-parts";
 import { AGENT_CONTEXT_TOKENS } from "../runtimes/contract";
 import { runtimeFor } from "../runtimes/runtime-fallback";
@@ -91,7 +95,13 @@ export function deltaTextOf(exchanges: readonly Exchange[], chars: number) {
 }
 
 /** When assignment `s`'s notes were last written (`replace_matter_work_notes`), as ms; none before any. */
-const notesWrittenAt = (s: AssignmentRow) => {
+const notesWrittenAt = (s: AssignmentRow): number => {
+  if (typeof s.matter_id === "string" && s.matter_id.length > 0) {
+    const bodyAt = readMatterById(readMergedInto()(s.matter_id))?.bodyAt;
+    if (bodyAt !== undefined) {
+      return Date.parse(bodyAt);
+    }
+  }
   const path = resolveNotesPath(s.notes_path);
   return path && existsSync(path) ? statSync(path).mtimeMs : 0;
 };
