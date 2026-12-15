@@ -339,6 +339,82 @@ const setupResumedMatterDoc = async (
   };
 };
 
+const setupHeldMatterCard = async (
+  s: ReturnType<typeof setup>,
+  matterId: string
+): Promise<{
+  cardId: string;
+  row: NonNullable<ReturnType<typeof assignmentOf>>;
+}> => {
+  seedMatterWithBodyAndNote(MATTER_LOG, matterId);
+  const worker = await s.waiting();
+  const row = assignmentOf(
+    s.agentService.db,
+    openAssignment(s.agentService, worker, {
+      matter: matterId,
+      openedBy: "owner",
+    })
+  );
+  if (!row) {
+    throw new Error("expected open assignment row");
+  }
+  const submitted = await submitAgentRequest(s.agentService, row, {
+    ask: "Confirm delivery window",
+    context: "Vendor asked for a window.",
+    deadline: iso(clock().getTime() + HOUR),
+    options: [
+      { id: "am", label: "Morning" },
+      { id: "pm", label: "Afternoon" },
+    ],
+    question: "Pick a delivery window?",
+    recommended: "am",
+    subject: matterId,
+    title: "Delivery window",
+  });
+  recordDelivered(
+    submitted.id,
+    { rules: ["test"], until: iso(clock().getTime() + HOUR), verdict: "hold" },
+    clock()
+  );
+  return { cardId: submitted.id, row };
+};
+
+const setupSoleWorkerMatterCard = async (
+  s: ReturnType<typeof setup>,
+  matterId: string
+): Promise<{
+  cardId: string;
+  row: NonNullable<ReturnType<typeof assignmentOf>>;
+}> => {
+  seedMatterWithBodyAndNote(MATTER_LOG, matterId);
+  const sole = register(s.agentService, {
+    brief: "Test brief: sole worker",
+    folder: s.dir,
+    matter: matterId,
+    runtime: "fake",
+  });
+  const row = on(s.agentService, sole);
+  const submitted = await submitAgentRequest(s.agentService, row, {
+    ask: "Approve quote",
+    context: "Plumber sent quote.",
+    deadline: iso(clock().getTime() + HOUR),
+    options: [
+      { id: "yes", label: "Approve" },
+      { id: "no", label: "Decline" },
+    ],
+    question: "Approve the repair quote?",
+    recommended: "yes",
+    subject: matterId,
+    title: "Approve quote",
+  });
+  recordDelivered(
+    submitted.id,
+    { rules: ["test"], verdict: "deliver" },
+    clock()
+  );
+  return { cardId: submitted.id, row };
+};
+
 describe("matter and agent replacement acceptance", () => {
   afterEach(async () => {
     await Promise.all([
@@ -590,13 +666,8 @@ describe("matter and agent replacement acceptance", () => {
     expect(agentQuestionsNow().find((d) => d.id === cardId)?.state).toBe(
       "open"
     );
-    pollAnswers(s.agentService);
-    advance(MIN);
-    await answerSubmittedRequest(cardId, ["book"]);
-    advance(MIN);
-    pollAnswers(s.agentService);
+    await answerAfterPoll(s, cardId, ["book"]);
     const claimed = openAssignmentOfMatter(s.agentService.db, matterId);
-    expect(claimed?.id).toBeDefined();
     expect(
       queuedEvents(s.agentService.db, claimed?.id ?? "").map((e) => e.name)
     ).toContain("requestForOwner.answered");
@@ -611,5 +682,47 @@ describe("matter and agent replacement acceptance", () => {
     expect(await Bun.file(notesPath).exists()).toBe(false);
     expect(resumed).not.toContain("deleted-source fact");
     expect(resumed).toContain("Owner prefers Friday morning slot.");
+  });
+});
+
+const answerAfterPoll = async (
+  s: ReturnType<typeof setup>,
+  cardId: string,
+  picks: string[]
+): Promise<void> => {
+  pollAnswers(s.agentService);
+  advance(MIN);
+  await answerSubmittedRequest(cardId, picks);
+  advance(MIN);
+  pollAnswers(s.agentService);
+};
+
+describe("durable matter card edge cases", () => {
+  it("endAssignment withdraws undelivered held Matter cards cleanly", async () => {
+    const s = setup();
+    const held = await setupHeldMatterCard(s, "matter_00000000ac22");
+    await endAssignment(s.agentService, held.row, "Done for now");
+    expect(agentQuestionsNow().find((d) => d.id === held.cardId)?.state).toBe(
+      "withdrawn"
+    );
+    await rm(MATTER_LOG, { force: true });
+  });
+
+  it("pollAnswers retains cursor when no standing worker exists and routes the answer once a worker stands", async () => {
+    const s2 = setup();
+    const matterId = "matter_00000000ac23";
+    const sole = await setupSoleWorkerMatterCard(s2, matterId);
+    await endAssignment(s2.agentService, sole.row, "Waiting on owner");
+    await answerAfterPoll(s2, sole.cardId, ["yes"]);
+    expect(openAssignmentOfMatter(s2.agentService.db, matterId)).toBeNull();
+    await s2.waiting();
+    pollAnswers(s2.agentService);
+    expect(
+      queuedEvents(
+        s2.agentService.db,
+        openAssignmentOfMatter(s2.agentService.db, matterId)?.id ?? ""
+      ).map((e) => e.name)
+    ).toContain("requestForOwner.answered");
+    await rm(MATTER_LOG, { force: true });
   });
 });

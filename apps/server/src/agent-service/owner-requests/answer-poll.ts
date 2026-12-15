@@ -36,16 +36,17 @@ const claimMatterCardWorker = (
   agentService: AgentService,
   cardId: string,
   matterId: string,
-  open: Map<string, string>
+  opts: { onPendingWorker?: () => void; open: Map<string, string> }
 ): string | undefined => {
   const claimed = claimStandingWorkerForMatter(agentService.db, matterId, {
     openedBy: "owner",
   });
   if (claimed === undefined) {
+    opts.onPendingWorker?.();
     return undefined;
   }
   rebindRequestAssignment(agentService.db, cardId, claimed.assignmentId);
-  open.set(claimed.assignmentId, claimed.agentId);
+  opts.open.set(claimed.assignmentId, claimed.agentId);
   return claimed.assignmentId;
 };
 
@@ -53,7 +54,11 @@ const resolveMatterCardAssignment = (
   agentService: AgentService,
   cardId: string,
   ownerAssignmentId: string,
-  opts: { canClaim: boolean; open: Map<string, string> }
+  opts: {
+    canClaim: boolean;
+    onPendingWorker?: () => void;
+    open: Map<string, string>;
+  }
 ): string | undefined => {
   const matterId = assignmentOf(agentService.db, ownerAssignmentId)?.matter_id;
   if (typeof matterId !== "string" || matterId.length === 0) {
@@ -65,7 +70,7 @@ const resolveMatterCardAssignment = (
     return existing.id;
   }
   return opts.canClaim
-    ? claimMatterCardWorker(agentService, cardId, matterId, opts.open)
+    ? claimMatterCardWorker(agentService, cardId, matterId, opts)
     : undefined;
 };
 
@@ -132,6 +137,10 @@ export function pollAnswers(agentService: AgentService) {
   }
   const owners = requestAssignmentsOf(db, [...needed.values()]);
   const open = openAssignmentAgentsOf(db, owners.values());
+  const pendingWorkers = new Set<string>();
+  const markPendingWorker = (): void => {
+    pendingWorkers.add("pending");
+  };
   const wakesOf = (
     ids: (string | undefined)[],
     eventId: string,
@@ -147,11 +156,13 @@ export function pollAnswers(agentService: AgentService) {
         ? assignment
         : resolveMatterCardAssignment(agentService, id ?? "", assignment, {
             canClaim,
+            onPendingWorker: markPendingWorker,
             open,
           });
       return target ? [{ assignment: target, eventId, payload }] : [];
     });
   for (const { name, read } of reads) {
+    pendingWorkers.clear();
     db.transaction(() => {
       if (name === OWNER_REQUEST_ANSWERED) {
         // Supersede any stale unconsumed earlier-revision answer rows when a card was undone and re-answered.
@@ -195,7 +206,9 @@ export function pollAnswers(agentService: AgentService) {
           ];
         })
       );
-      saveCursor(db, name, read.cursor);
+      if (pendingWorkers.size === 0) {
+        saveCursor(db, name, read.cursor);
+      }
     })();
   }
   db.transaction(() => {
