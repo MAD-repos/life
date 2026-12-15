@@ -36,7 +36,6 @@ it (G1), and that a module exporting a writer exports no read, nor a read module
 | `instructions.jsonl` | `memory/ledger/apply-instruction.ts:appendOwnerInstruction` | single synchronous append calls |
 | `ledger.jsonl` | `host/acts/change-todo-item.ts:attempt`, `host/acts/change-todo-item.ts:changeTodoItem`, `host/acts/change-todo-item.ts:setAutoAdd`, `host/owner-requests/asks.ts:ask`, `host/watcher/todo-list-read.ts:readTodoList` | single synchronous append calls |
 | `matter-log.jsonl` | `memory/matters/matter-writer.ts:appendMatterEvents` | single synchronous append calls |
-| `matter-situations/*` | `memory/matters/matter-situations.ts:matterSituations` | always |
 | `observations/*` | `memory/observations/record-reading.ts:recordReading` | always |
 | `pages/rejects.json` | `memory/pages/pages.ts:buildOne` | always |
 | `people-contacts.jsonl` | `memory/people/record-contact-people.ts:recordContactPeople` | always |
@@ -58,7 +57,7 @@ it (G1), and that a module exporting a writer exports no read, nor a read module
 What each writer is for, and a line is never rewritten:
 
 - `corrections.jsonl`: `recordCorrection`, `recordCorrections` (`memory/corrections/record-corrections.ts`), and
-  `deleteFromMemory`, the only builder of a `deleted` line. The approved dismissal migration in `host/backups/migrate-request-dismissals.ts` replaces only the dismissal kind under the startup locks or on verified restore scratch.
+  `deleteFromMemory`, the only builder of a `deleted` line.
 
 - `ledger.jsonl`: `changeTodoItem`, `setAutoAdd`, `ask`, the sync pass (`inbound`). The `read_memory_changes` cursor
   counts its lines: a line never moves.
@@ -102,7 +101,7 @@ What each writer is for, and a line is never rewritten:
   a send blocked by a message its `SendFailed.wrote.id` and `sameSecond`. No new `withdrawn` reason: his Send's
   preemption keeps "he sent a newer draft into its chat instead", for new-message drafts only. No `sends.jsonl`.
 
-Code rewrites only `units/`, `episodes/<day>.jsonl`, `situations/`, `project-situations/`, `matter-situations/`,
+Code rewrites only `units/`, `episodes/<day>.jsonl`, `situations/`, `project-situations/`,
 `personas/`, `communication-styles/`, `histories/` (a month or story only by its re-read), `appointments.json` (whole),
 and a migration's backfill (`communication-styles/` also holds chat styles and mail styles: written only by `memory/communication-styles/communication-styles.ts` under
 `locked`, from the night and from `host/watcher/style-refresh.ts`, the one maker of a style want; a read never writes a style, it appends

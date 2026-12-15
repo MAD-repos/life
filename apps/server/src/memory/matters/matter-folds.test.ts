@@ -6,7 +6,10 @@ import type { MatterNow } from "../../records/matter-event";
 import { MatterEvent } from "../../records/matter-event";
 import { unit } from "../../test-data/record-fixtures";
 import type { MatterSeed } from "../../test-data/test-matters";
-import { seedMatterEvents } from "../../test-data/test-matters";
+import {
+  projectMatterLog,
+  seedMatterEvents,
+} from "../../test-data/test-matters";
 import { deletionsOf, NO_DELETIONS } from "../corrections/deletions";
 import { recordCorrection } from "../corrections/record-corrections";
 import {
@@ -20,7 +23,6 @@ import {
   isClosingMatter,
   isOpenMatter,
   projectMatterEvents,
-  projectMatterLog,
 } from "./matter-events";
 import { isOwnerHoldingOf, readOpenMatterHolders } from "./matter-folds";
 import {

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import {
   agentOf,
   agentWaitOf,
@@ -23,7 +23,7 @@ import {
 import { pollMessages, readPeopleOnce } from "./agent-service-polls";
 import { wakeDue } from "./wake-due";
 
-test("W1: the store refuses an open assignment with no deadline", () => {
+it("W1: the store refuses an open assignment with no deadline", () => {
   const { agentService } = setup();
   expect(() =>
     seeding(agentService.db).run(
@@ -33,12 +33,12 @@ test("W1: the store refuses an open assignment with no deadline", () => {
   ).toThrow();
 });
 
-test("W2: a wait under 5 minutes or over 7 days is refused, and the old wait stands", async () => {
+it("W2: a wait under 5 minutes or over 365 days is refused, and the old wait stands", async () => {
   const { agentService, waiting } = setup();
   const id = await waiting();
   const before = currentAssignmentOf(agentService.db, id)?.wait_until;
   const refused = await Promise.all(
-    [ahead(2 * MIN), ahead(8 * DAY)].map((until) =>
+    [ahead(2 * MIN), ahead(366 * DAY)].map((until) =>
       setAssignmentWakeConditions(agentService, on(agentService, id), {
         events: [],
         reason: "r",
@@ -68,7 +68,7 @@ test("W2: a wait under 5 minutes or over 7 days is refused, and the old wait sta
   expect(currentAssignmentOf(agentService.db, id)?.wait_until).toBe(before);
 });
 
-test("W3: after set_assignment_wake_conditions, no turn before the deadline, one right after", async () => {
+it("W3: after set_assignment_wake_conditions, no turn before the deadline, one right after", async () => {
   const { agentService, turns, waiting } = setup();
   const id = await waiting(HOUR);
   expect(openTurn(agentService.db, id)).toBeNull();
@@ -80,7 +80,7 @@ test("W3: after set_assignment_wake_conditions, no turn before the deadline, one
   expect(turns(id).at(-1)).toEqual({ cause: "deadline", outcome: null });
 });
 
-test("W4: a turn ending with no set_assignment_wake_conditions is reminded once; set then, no default wait", async () => {
+it("W4: a turn ending with no set_assignment_wake_conditions is reminded once; set then, no default wait", async () => {
   const { agentService, end, fake, turns } = setup();
   const id = register(agentService, {
     brief: "b",
@@ -100,7 +100,7 @@ test("W4: a turn ending with no set_assignment_wake_conditions is reminded once;
   expect(currentAssignmentOf(agentService.db, id)?.wait_is_default).toBe(0);
 });
 
-test("W5: the reminded turn ending with nothing gets the default wait: old filters, 24 h, flagged", async () => {
+it("W5: the reminded turn ending with nothing gets the default wait: old filters, 24 h, flagged", async () => {
   const { agentService, end, turns, waiting } = setup();
   const id = await waiting();
   advance(HOUR);
@@ -117,7 +117,7 @@ test("W5: the reminded turn ending with nothing gets the default wait: old filte
   ).toBe(true);
 });
 
-test("W6: a failure mid-turn leaves its events queued and retries at 5 minutes", async () => {
+it("W6: a failure mid-turn leaves its events queued and retries at 5 minutes", async () => {
   const { agentService, end, eventRow, queue, turns, waiting } = setup();
   const id = await waiting();
   queue(id, "e1");
@@ -134,7 +134,7 @@ test("W6: a failure mid-turn leaves its events queued and retries at 5 minutes",
   expect(turns(id).at(-1)).toEqual({ cause: "retry", outcome: null });
 });
 
-test("W7: a matching message wakes a waiting agent once its last turn is 10 minutes old; others don't", async () => {
+it("W7: a matching message wakes a waiting agent once its last turn is 10 minutes old; others don't", async () => {
   const { agentService, turns, waiting, write } = setup();
   const id = await waiting(DAY);
   await pollMessages(agentService, readPeopleOnce());
@@ -153,7 +153,7 @@ test("W7: a matching message wakes a waiting agent once its last turn is 10 minu
   ]);
 });
 
-test("W8: an event during a turn waits in the queue; a turn starts after the first ends", async () => {
+it("W8: an event during a turn waits in the queue; a turn starts after the first ends", async () => {
   const { agentService, end, eventRow, turns, waiting, write } = setup();
   const id = await waiting();
   await pollMessages(agentService, readPeopleOnce());
@@ -178,7 +178,7 @@ test("W8: an event during a turn waits in the queue; a turn starts after the fir
   expect(eventRow(id, m)?.handed).toBe(1);
 });
 
-test("W9: an event read twice is one row, handed once", async () => {
+it("W9: an event read twice is one row, handed once", async () => {
   const { agentService, eventRow, turns, waiting, write } = setup();
   const id = await waiting();
   await pollMessages(agentService, readPeopleOnce());
@@ -200,7 +200,7 @@ test("W9: an event read twice is one row, handed once", async () => {
   expect(eventRow(id, m)?.handed).toBe(1);
 });
 
-test("W10: killed before the transaction commits, the next poll reads the same events", async () => {
+it("W10: killed before the transaction commits, the next poll reads the same events", async () => {
   const { agentService, path, waiting, write } = setup();
   await waiting();
   await pollMessages(agentService, readPeopleOnce());

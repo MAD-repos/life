@@ -724,6 +724,7 @@ const config = {
     "scripts/**/*.ts",
     "scripts/gen/product-map.mjs",
     "scripts/gen/product-view/build.mjs",
+    "scripts/gen/product-view/view-walk.js",
     "scripts/gen/product-view/view.js",
     "assets/**/*.js",
     "assets/**/*.css",

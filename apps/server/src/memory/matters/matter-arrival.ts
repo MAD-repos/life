@@ -35,8 +35,6 @@ import { chatLines, turnLines } from "../units/unit-words";
 import type { Built, Resolve } from "../units/units";
 import type { MatterBatchItem } from "./matter-candidates";
 import { CANDIDATE_LIMIT, openIndexOfMatters } from "./matter-candidates";
-import type { FilterAsk } from "./matter-filter";
-import { filterMatterBatch, relevantMattersOf } from "./matter-filter";
 import {
   readArrivalMatters,
   readArrivalPrefix,
@@ -45,11 +43,12 @@ import {
 import type { ObserverAsk } from "./matter-observer";
 import { observeMatter } from "./matter-observer";
 import type { ObserverReaders } from "./matter-observer-readers";
+import { relevantMattersOf } from "./matter-subject";
 import { appendMatterEvents } from "./matter-writer";
 
 // Real-time arrival entry point for `host/watcher/watch.ts`, `host/night/nightly.ts`, and `agent-service/replay-agent-service.ts`:
 // collects quiet-window-ready chat/mail & voice arrivals, runs `runAppointmentReads`, and screens
-// chunks through Stage 1 (`filterMatterBatch`) + Stage 2 (`observeMatter`) directly onto `MatterNow`.
+// Screens pending arrival evidence chunks directly through the tool-free Attention observer (`observeMatter`) onto `MatterNow`.
 
 const SEEN_RETENTION_MS = 32 * DAY;
 const DEFAULT_SEEN_PATH = join(LIFE_STATE_DIR, "watch", "matter-seen.json");
@@ -357,13 +356,12 @@ function isOutOfTries(chunk: readonly MatterBatchItem[]): boolean {
   return isOut;
 }
 
-/** Screens one chunk through Stage 1 + Stage 2 and appends validated events via `appendMatterEvents`. */
+/** Screens one chunk directly through the Attention observer (`observeMatter`) and appends validated events via `appendMatterEvents`. */
 export async function screenChunk(
   chunk: MatterBatchItem[],
   file: string,
   refOf: (ref: string) => string,
   opts: {
-    filterAsk?: FilterAsk;
     now: Date;
     observerAsk?: ObserverAsk;
     readers?: ObserverReaders;
@@ -374,15 +372,6 @@ export async function screenChunk(
     items: chunk,
     refOf,
   }).map((m) => resolveMatterPeople(m, refOf));
-  const filter = await filterMatterBatch(chunk, all, {
-    ask: opts.filterAsk,
-    now: opts.now,
-    refOf,
-  });
-  if (!filter.review) {
-    forgetWrittenBeforeStale(chunk, file);
-    return { applied: 0, isSeen: true, reviewed: false };
-  }
   const res = await observeMatter(
     {
       items: chunk,
@@ -423,13 +412,9 @@ export async function screenChunk(
       .map((r) => r.draft.matterId)
   );
   const isStale = stale.size > 0;
-  const isSeen =
-    !isStale &&
-    (written.matters.size > 0 ||
-      keepIds.size < res.applied.length ||
-      res.rejected.length === 0 ||
-      isOutOfTries(chunk));
-  if (isStale) {
+  // Track rejected proposals independently: one accepted sibling write must never mark a rejected sibling seen.
+  const isSeen = !isStale && (res.rejected.length === 0 || isOutOfTries(chunk));
+  if (isStale || (!isSeen && written.matters.size > 0)) {
     const done = [...written.matters.keys()].filter((id) => !stale.has(id));
     for (const item of chunk) {
       writtenBeforeStale.set(
@@ -495,7 +480,6 @@ export async function runMatterArrival(
       | false
       | ((ready: AppointmentCandidate[]) => Promise<AppointmentReads>);
     file?: string;
-    filterAsk?: FilterAsk;
     night?: boolean;
     now?: Date;
     observerAsk?: ObserverAsk;
@@ -550,7 +534,6 @@ export async function runMatterArrival(
     chunksOf(items, chars).slice(0, MAX_CHUNKS_PER_TICK),
     (chunk) =>
       screenChunk(chunk, file, people.refOf, {
-        filterAsk: opts.filterAsk,
         now,
         observerAsk: opts.observerAsk,
         readers: opts.readers,

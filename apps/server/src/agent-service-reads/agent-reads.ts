@@ -10,7 +10,6 @@ import {
   AGENT_SERVICE_RUN,
   agentOf,
   agentWaitOf,
-  eventRefOf,
   handedCountOf,
   openAssignments,
   standingAgents,
@@ -364,22 +363,3 @@ export const recoverableAgentTurns = (
       "select t.*, a.runtime from turn t left join agent a on a.id = t.agent_id where t.ended_at is null and (t.outcome is null or t.cause in (select value from json_each(?)))"
     )
     .all(JSON.stringify(cutCauses));
-
-export interface HandedEvent {
-  name: string;
-  payload: string;
-  startedAt: string;
-}
-
-/** Only events the running turn actually received establish automatic origin, including accepted steers. */
-export const handedEvents = (
-  db: Database,
-  assignmentId: string,
-  turn: number
-): HandedEvent[] =>
-  db
-    .query<HandedEvent, [number, string]>(
-      `select e.name, e.payload, i.handed_at as startedAt from event e join turn_input i on i.ref = ${eventRefOf("e")}
-     where i.source = 'event' and i.turn_id = ? and e.assignment_id = ? order by e.rowid desc`
-    )
-    .all(turn, assignmentId);

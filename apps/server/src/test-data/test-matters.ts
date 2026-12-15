@@ -3,8 +3,9 @@ import { existsSync } from "node:fs";
 import type { z } from "zod";
 import { writeJson } from "../core/files";
 import { newId } from "../core/hash";
-import { appendJsonl } from "../core/jsonl";
+import { appendJsonl, readAppended } from "../core/jsonl";
 import { deletionsNow } from "../memory/corrections/corrections";
+import type { Deletions } from "../memory/corrections/deletions";
 import { NO_DELETIONS } from "../memory/corrections/deletions";
 import type {
   DeliveryMark,
@@ -14,6 +15,7 @@ import {
   deliveriesFileOf,
   readMatterDeliveries,
 } from "../memory/matters/matter-delivery";
+import type { InstantOf } from "../memory/matters/matter-events";
 import {
   projectMatterEvents,
   recordInstantsNow,
@@ -51,6 +53,7 @@ export interface MatterStepSeed {
 export interface MatterSeed {
   areas?: string[];
   at?: string;
+  body?: string;
   closed?: {
     at?: string;
     by?: "owner" | "model" | "code";
@@ -173,6 +176,7 @@ function appendOpened(
   push: PushEvent
 ) {
   push({
+    ...(seed.body ? { body: seed.body } : {}),
     by: seed.origin === "inferred" ? "model" : "owner",
     deadline: seed.deadline ?? null,
     delivery: seed.delivery ?? "offer",
@@ -242,9 +246,16 @@ export function eventsOfSeed(seed: MatterSeed): MatterEvent[] {
   return events;
 }
 
+const foldEventsForTest = (
+  events: readonly MatterEvent[],
+  instants: InstantOf,
+  d: Deletions
+): ReturnType<typeof projectMatterEvents> =>
+  projectMatterEvents(events, instants, d);
+
 /** Tests only: folds `seed`'s events in memory into a `MatterNow`, with no disk writes. */
 export function matterNowFixture(seed: MatterSeed): MatterNow {
-  const { matters } = projectMatterEvents(
+  const { matters } = foldEventsForTest(
     eventsOfSeed(seed),
     recordInstantsNow(),
     NO_DELETIONS
@@ -295,3 +306,23 @@ export function seedMatterEvents(
     return now;
   });
 }
+
+/** Tests only: projects a matter log file or event array in log order without the SQLite matter index. */
+export const projectMatterLog = (
+  d: Deletions = deletionsNow(),
+  instants: InstantOf = recordInstantsNow(),
+  source: string | readonly MatterEvent[] = MATTER_LOG
+) => {
+  const events =
+    typeof source === "string"
+      ? readAppended(
+          source,
+          MatterEvent,
+          (): MatterEvent[] => [],
+          (all, e) => {
+            all.push(e);
+          }
+        )
+      : source;
+  return foldEventsForTest(events, instants, d);
+};

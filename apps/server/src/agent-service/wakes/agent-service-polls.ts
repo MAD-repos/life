@@ -37,15 +37,10 @@ import { readPeople } from "../../memory/people/read-people";
 import { MAX_PAGE } from "../../memory/store/page-cursor";
 import { readySources } from "../../memory/units/sources";
 import { WATCH } from "../../sources/voice-server/voice-store";
-import {
-  CHAT_UNANSWERED,
-  canStartAgentReply,
-} from "../owner-requests/chat-replies";
 import type { AgentService } from "../store/agent-service-writes";
 import { queue, saveCursor } from "../store/agent-service-writes";
 import type { ReadPeople } from "./event-queue";
 import { agentWakesOf, holdersOf, routeOf } from "./event-queue";
-import { isReplyArrival, readReplyWakes } from "./route-chat-replies";
 
 // The agent service's polls (the agent service spec, section 7): what its agents wait for, read into their queues (`queue`): the
 // messages, the calls that ended and the event channels a wait names. The tick (`agent-service-cycle.ts`) runs them in order.
@@ -152,7 +147,6 @@ export async function pollMessages(
       return isMatch ? [{ id: a.id, isMatch, since: a.opened_at }] : [];
     })
   );
-  const repliesOn = canStartAgentReply();
   const read = await readMessageEvents(
     readCursor(db, MESSAGE_RECEIVED),
     MAX_PAGE,
@@ -167,7 +161,7 @@ export async function pollMessages(
           )
           .map((x) => x.id)
       );
-      return ids.size || (repliesOn && isReplyArrival(e))
+      return ids.size > 0
         ? { fromMe: e.fromMe, ids, m, sendId: e.sendId }
         : null;
     },
@@ -199,14 +193,8 @@ export async function pollMessages(
       .filter((w) => !isOwnSend(w.assignment, w.eventId)),
     holdersOf(db, assignments)
   );
-  const replies = await readReplyWakes(
-    db,
-    read.items.filter((x) => x.ids.size === 0).map((x) => x.m),
-    people
-  );
   db.transaction(() => {
     queue(db, MESSAGE_RECEIVED, wakes);
-    queue(db, CHAT_UNANSWERED, replies);
     saveCursor(db, MESSAGE_RECEIVED, read.cursor);
   })();
   return !read.hasMore;
@@ -300,15 +288,17 @@ export async function pollChannels(
   const filters = assignments.flatMap((s) => filtersOf(s));
   const reads = channelReadsIn(db);
   const t = clock().getTime();
-  for (const c of agentService.channels ?? EVENT_CHANNELS) {
-    const last = reads.get(c.name);
-    const naming = filters.filter((f) => f.channels?.includes(c.name));
-    if (naming.length === 0) {
-      continue;
-    }
-    if (last && t - last.at < c.beat) {
-      continue;
-    }
+  const channels = (agentService.channels ?? EVENT_CHANNELS)
+    .map((c) => ({
+      c,
+      last: reads.get(c.name),
+      naming: filters.filter((f) => f.channels?.includes(c.name)),
+    }))
+    .filter(
+      ({ c, last, naming }) =>
+        naming.length > 0 && (last === undefined || t - last.at >= c.beat)
+    );
+  for (const { c, last, naming } of channels) {
     const failed = (why: string) =>
       reads.set(c.name, {
         at: t,
@@ -316,7 +306,7 @@ export async function pollChannels(
         why,
       });
     const blocked = c.block();
-    if (blocked) {
+    if (blocked !== null && blocked.length > 0) {
       failed(blocked);
       continue;
     }

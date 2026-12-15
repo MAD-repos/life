@@ -8,7 +8,7 @@ import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { execOk } from "@life/server/src/core/proc";
 import { EPISODES_PROMPT } from "@life/server/src/memory/episodes/episodes";
 import { matterPolicyHash } from "@life/server/src/memory/ledger/instructions";
-import { matterSubjectOf } from "@life/server/src/memory/matters/matter-filter";
+import { matterSubjectOf } from "@life/server/src/memory/matters/matter-subject";
 import type { PageLine } from "@life/server/src/memory/pages/page-format";
 import {
   layoutOf,

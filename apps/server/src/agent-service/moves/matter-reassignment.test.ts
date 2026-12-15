@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import { utimesSync } from "node:fs";
 import {
   agentOf,
@@ -13,7 +13,7 @@ import {
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
 import {
-  askedAssignmentsOf,
+  pendingOwnerRequestsOf,
   submitAgentRequest,
   withdrawOpenRequests,
 } from "../owner-requests/owner-request-asks";
@@ -40,7 +40,7 @@ import { advanceReassignmentsAndRuntimeSwitches } from "./agent-moves";
 // Moving a matter between runtimes (decision 78): the commit, the new agent's first turn told the move delta,
 // done or rolled back; never half-moved. Made-up agents and matters.
 
-test("a matter moves: a new agent on the other runtime takes it, told its notes and what the old session did since them, and the old one ends at done", async () => {
+it("a matter moves: a new agent on the other runtime takes it, told its notes and what the old session did since them, and the old one ends at done", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
     const { assignment, agentService, fake, old, other } = await holding();
     replaceMatterWorkNotes(
@@ -98,7 +98,7 @@ test("a matter moves: a new agent on the other runtime takes it, told its notes 
   });
 });
 
-test("a move waits for the turn running on its matter to end, then commits", async () => {
+it("a move waits for the turn running on its matter to end, then commits", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
     const { assignment, agentService, end, fake, old, queue } = await holding();
     queue(old, "dec_test.answered", "requestForOwner.answered");
@@ -118,7 +118,7 @@ test("a move waits for the turn running on its matter to end, then commits", asy
   });
 });
 
-test("a move to a runtime that can't run is refused, and nothing moves", async () => {
+it("a move to a runtime that can't run is refused, and nothing moves", async () => {
   const { assignment, agentService, old } = await holding();
   expect(
     move(agentService, { runtime: "other", steps: [STEP] }, "entry_b", "down")
@@ -133,7 +133,7 @@ test("a move to a runtime that can't run is refused, and nothing moves", async (
   });
 });
 
-test("a move finds its assignment by the matter he chose, whatever its anchors", async () => {
+it("a move finds its assignment by the matter he chose, whatever its anchors", async () => {
   const { assignment, agentService, old } = await holding();
   seeding(agentService.db).run(
     "update assignment set matter_id = ? where id = ?",
@@ -150,7 +150,7 @@ test("a move finds its assignment by the matter he chose, whatever its anchors",
   ).toEqual({ id: old });
 });
 
-test("a matter never moves to an agent that takes no other subject (the main session)", async () => {
+it("a matter never moves to an agent that takes no other subject (the main session)", async () => {
   const { agentService, dir } = await holding();
   const main = register(agentService, {
     brief: "Test brief: main",
@@ -163,7 +163,7 @@ test("a matter never moves to an agent that takes no other subject (the main ses
   });
 });
 
-test("a second move while one is under way is refused", async () => {
+it("a second move while one is under way is refused", async () => {
   const { agentService } = await holding();
   move(agentService, { runtime: "other", steps: [STEP] });
   expect(
@@ -173,7 +173,7 @@ test("a second move while one is under way is refused", async () => {
   });
 });
 
-test("a new agent whose first turn never begins rolls the move back: the old one holds it all again, the new one ends", async () => {
+it("a new agent whose first turn never begins rolls the move back: the old one holds it all again, the new one ends", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
     const { assignment, agentService, old, other } = await holding();
     move(agentService, { runtime: "other", steps: [STEP] });
@@ -195,7 +195,7 @@ test("a new agent whose first turn never begins rolls the move back: the old one
   });
 });
 
-test("a turn running on what moves past 10 minutes is stopped, and the matter moves", async () => {
+it("a turn running on what moves past 10 minutes is stopped, and the matter moves", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
     const { assignment, agentService, fake, old, queue } = await holding();
     queue(old, "dec_test.answered", "requestForOwner.answered");
@@ -209,7 +209,7 @@ test("a turn running on what moves past 10 minutes is stopped, and the matter mo
   });
 });
 
-test("a moved matter stays with its new agent: the fold leaves it, and its new holder asks its plan first", async () => {
+it("a moved matter stays with its new agent: the fold leaves it, and its new holder asks its plan first", async () => {
   await withBook([toDo(STEP, "I'll fix the boiler")], MATTER, async () => {
     const { assignment, agentService, old } = await holding();
     const s = on(agentService, old);
@@ -232,14 +232,10 @@ test("a moved matter stays with its new agent: the fold leaves it, and its new h
     if (!moved) {
       throw new Error("no assignment");
     }
-    // The inherited open card stands; once withdrawn, the new holder owes its own plan.
-    expect(askedAssignmentsOf(agentService.db, [moved]).has(moved.id)).toBe(
-      true
-    );
+    // The inherited open card stands; once withdrawn, none remain pending.
+    expect(pendingOwnerRequestsOf(agentService.db, moved)).toHaveLength(1);
     await withdrawOpenRequests(agentService.db, moved, `test over ${card.id}`);
-    expect(askedAssignmentsOf(agentService.db, [moved]).has(moved.id)).toBe(
-      false
-    );
+    expect(pendingOwnerRequestsOf(agentService.db, moved)).toHaveLength(0);
     expect(assignmentOf(agentService.db, assignment)?.agent_id).toBe(
       moved.agent_id
     );

@@ -15,7 +15,6 @@ import { endStepsOnRecords } from "../../memory/matters/matter-controls";
 import { isOpenMatter } from "../../memory/matters/matter-events";
 import { readMattersSince } from "../../memory/matters/matter-index-reads";
 import { openAgentQuestions } from "../../memory/matters/matter-list";
-import { matterSituations } from "../../memory/matters/matter-situations";
 import { isOpenAndNotDormant } from "../../memory/matters/matter-steps";
 import type { MatterView } from "../../memory/matters/matters";
 import {
@@ -120,7 +119,6 @@ interface ProcessingStepResults extends AddOnStepResults {
   icons: { failed: number };
   index: { failed: number };
   "matter-records": { failed: number };
-  "matter-situations": Awaited<ReturnType<typeof matterSituations>>;
   matters: { failed: number };
   mentions: ReturnType<typeof writeMentions>;
   pages: Awaited<ReturnType<typeof pages>>;
@@ -383,16 +381,6 @@ const PROCESSING_STEPS: readonly ProcessingStep[] = [
       await pickIcons([...open.map(matterItemOf), ...asks]);
       return { failed: 0 };
     },
-  }),
-  defineStep({
-    inNight: true,
-    logStep: "memory.matter-situations",
-    name: "matter-situations",
-    perNight:
-      "Each open matter's indexed evidence and prior digest; unchanged situations make no model call.",
-    nightName: "matter situations",
-    run: async (ctx) =>
-      matterSituations(await peopleIn(ctx), { records: ctx.records }),
   }),
   defineStep({
     inNight: true,

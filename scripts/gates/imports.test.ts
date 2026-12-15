@@ -85,7 +85,6 @@ const TOTAL_LINE_CAPS: Record<string, number> = {};
 const LONG_LINES: Record<string, number> = {
   "apps/server/src/host/agents/change-registered-agent.ts": 1,
   "apps/server/src/memory/asks/needs.ts": 1,
-  "apps/server/src/wire/main-session-wire.ts": 1,
   "scripts/bench/bench.ts": 1,
 };
 
@@ -770,8 +769,6 @@ const SUMMARY_READERS = [
 const DAY_WRITERS = [
   "matter-arrival",
   "matter-candidates",
-  "matter-catch",
-  "matter-filter",
   "matter-observer",
   "matter-observer-actions",
   "matter-reread",

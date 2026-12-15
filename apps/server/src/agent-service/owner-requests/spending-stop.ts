@@ -9,6 +9,7 @@ import {
   MAX_ACTIVE,
   openTurn,
   SPENDING_STOP,
+  turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import {
   assignmentSpendOf,
@@ -265,9 +266,18 @@ export const spendingGateOf = (
 export function spendingStopInTurn(
   { db }: AgentService,
   agent: string,
-  usd: number
+  usd: number,
+  boundTurnId?: number
 ) {
-  const t = openTurn(db, agent);
+  const t =
+    boundTurnId === undefined
+      ? openTurn(db, agent)
+      : (() => {
+          const row = turnOf(db, boundTurnId);
+          return row && row.ended_at === null && row.agent_id === agent
+            ? row
+            : null;
+        })();
   if (
     !t ||
     t.stopped_spending !== null ||

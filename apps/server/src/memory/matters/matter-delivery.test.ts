@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, test as it } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { appendJsonl } from "../../core/jsonl";
 import { Correction } from "../../records/correction";
@@ -12,7 +12,6 @@ import { CORRECTIONS, MATTER_LOG } from "../store/memory-paths";
 import { askLookAtOf, nextLookOfMatter } from "./matter-attention";
 import type { GateMatter, MatterOverrides } from "./matter-delivery";
 import { matterGateOf, shouldInterrupt } from "./matter-delivery";
-import { matterRecheckOf } from "./matter-due";
 import { isOutOf } from "./matter-list";
 
 const NOW = new Date("2026-12-07T10:00:00.000Z");
@@ -30,7 +29,7 @@ const matter = (impact: "high" | "low" | "medium", evidence = "strong") =>
     sources: [],
   }) as unknown as Parameters<typeof matterGateOf>[0];
 
-test("his `minInterruptImpact` sets which matters stay quiet; an uncertain one stays quiet at `low`", () => {
+it("his `minInterruptImpact` sets which matters stay quiet; an uncertain one stays quiet at `low`", () => {
   // The default, `medium`: only a low impact is quiet.
   expect(matterGateOf(matter("low"), NOW)).toBe("quiet");
   expect(matterGateOf(matter("medium"), NOW)).toBeUndefined();
@@ -67,7 +66,7 @@ const live = (): GateMatter =>
 
 afterEach(() => rmSync(INSTRUCTIONS, { force: true }));
 
-test("matter-override-offer: his offer and high-impact on its person lift a private, low, strong matter's quiet gate", () => {
+it("matter-override-offer: his offer and high-impact on its person lift a private, low, strong matter's quiet gate", () => {
   expect(matterGateOf(quietOne, NOW)).toBe("quiet");
   const offerOnly = [rule(1, "offer", "person:kit")];
   // Offer alone: still below his `minInterruptImpact`, unless he lowered it.
@@ -82,7 +81,7 @@ test("matter-override-offer: his offer and high-impact on its person lift a priv
   ).toBe("quiet");
 });
 
-test("matter-override-precedence: a later narrower line replaces a broader one; a later broader never lifts a narrower, restraint wins", () => {
+it("matter-override-precedence: a later narrower line replaces a broader one; a later broader never lifts a narrower, restraint wins", () => {
   const offered = { ...quietOne, delivery: "offer", impact: "high" } as const;
   expect(
     matterGateOf(offered, NOW, undefined, [
@@ -104,7 +103,7 @@ test("matter-override-precedence: a later narrower line replaces a broader one; 
   ).toBe("quiet");
 });
 
-test("matter-override-uncertain-stays-quiet: offer and high-impact never lift uncertain evidence, his snooze or his Later", () => {
+it("matter-override-uncertain-stays-quiet: offer and high-impact never lift uncertain evidence, his snooze or his Later", () => {
   const lift = [rule(1, "offer", "all"), rule(2, "high-impact", "all")];
   expect(
     matterGateOf({ ...quietOne, evidence: "uncertain" }, NOW, "low", lift)
@@ -122,7 +121,7 @@ test("matter-override-uncertain-stays-quiet: offer and high-impact never lift un
   ).toBe("hidden");
 });
 
-test("matter-override-out-wins: his out mode and his hold still block a matter he asked offered", () => {
+it("matter-override-out-wins: his out mode and his hold still block a matter he asked offered", () => {
   const lift = [rule(1, "offer", "all"), rule(2, "high-impact", "all")];
   expect(
     shouldInterrupt({ ...live(), control: "owner" }, NOW, undefined, lift)
@@ -146,7 +145,7 @@ test("matter-override-out-wins: his out mode and his hold still block a matter h
   ).toBe(true);
 });
 
-test("matter-override-undo: replacing or deleting his override gives back the observer's reading at once, the log untouched", () => {
+it("matter-override-undo: replacing or deleting his override gives back the observer's reading at once, the log untouched", () => {
   const logBefore = existsSync(MATTER_LOG)
     ? readFileSync(MATTER_LOG, "utf8")
     : null;
@@ -204,19 +203,8 @@ test("matter-override-undo: replacing or deleting his override gives back the ob
   );
 });
 
-// Re-homed: held-check-from-new-source & quiet-step-never-looked-at (live recheck/nextLook).
-test("held-check-from-new-source, quiet-step-never-looked-at, look-1-asked-before-looked: recheck spread and askLookAtOf", () => {
-  const quiet = {
-    id: "matter_0000000000q1",
-    lastEventAt: "2026-12-10T09:00:00Z",
-    sources: [{ at: "2026-08-01T09:00:00Z" }],
-    steps: [{ kind: "to_do" }],
-  };
-  const days =
-    (Date.parse(matterRecheckOf(quiet)) - Date.parse(quiet.lastEventAt)) /
-    86_400_000;
-  expect(days).toBeGreaterThanOrEqual(1);
-  expect(days).toBeLessThanOrEqual(14);
+// Re-homed: explicit nextLook and askLookAtOf (no synthetic 14/30/90d private rechecks).
+it("held-check-from-new-source, quiet-step-never-looked-at, look-1-asked-before-looked: explicit nextLook and askLookAtOf", () => {
   expect(
     nextLookOfMatter({
       ...live(),
@@ -225,6 +213,14 @@ test("held-check-from-new-source, quiet-step-never-looked-at, look-1-asked-befor
       steps: [],
     })
   ).toBe("2026-12-15T09:00:00Z");
+  expect(
+    nextLookOfMatter({
+      ...live(),
+      lastEventAt: "2026-12-10T09:00:00Z",
+      nextLook: null,
+      steps: [],
+    })
+  ).toBeUndefined();
   const look = askLookAtOf(
     ["2026-12-20T09:00:00Z"],
     "2026-12-10T09:00:00Z",

@@ -2,7 +2,7 @@ import { Command } from "commander";
 import { applyInstruction } from "../../memory/ledger/apply-instruction";
 import type { EFFECTS } from "../../memory/ledger/instructions";
 import { readInstructions } from "../../memory/ledger/instructions";
-import { matterOpsOf } from "../../memory/matters/matter-catch";
+import { matterOpsOf } from "../../memory/matters/matter-controls";
 import { readInstructionsView } from "../../memory/reads/instructions-view";
 import { deleteFromMemoryAndTodoItems } from "../acts/deletion-door";
 import { hostObserverReaders } from "../matters/observer-readers";

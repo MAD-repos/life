@@ -1,6 +1,6 @@
 /** Bump on any change to the index schema or to the fold it caches (`foldMatterEvents`, `isEventDeleted`). */
-// Version 19 includes the accepted owner hand-back in the cached view; prior changes remain in git history.
-export const INDEX_VERSION = 19;
+// Version 20 adds working Markdown (`body` + deletion suppression), `owner_note`, and `opId` idempotency.
+export const INDEX_VERSION = 20;
 
 export const MARKED_WHERE =
   "iif(json_valid(matter_json), json_extract(matter_json, '$.feedback'), null) is not null";

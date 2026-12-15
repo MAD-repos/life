@@ -1,4 +1,4 @@
-import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
+import { afterEach, expect, test as it, setSystemTime, spyOn } from "bun:test";
 import { rmSync } from "node:fs";
 import { openTurn } from "../../agent-service-reads/agent-service-read";
 import { toldOnMatterOf } from "../../agent-service-reads/thread-reads";
@@ -12,6 +12,7 @@ import { answerSubmittedRequest } from "../../memory/owner-requests/answer-submi
 import { withdrawDraftsAnsweredInChat } from "../../memory/owner-requests/answered-himself";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as draftAsk from "../../memory/owner-requests/draft-ask";
+import { CHANGED_DRAFT } from "../../memory/owner-requests/draft-contest";
 // biome-ignore lint/performance/noNamespaceImport: a test stands in for the send
 import * as draftSend from "../../memory/owner-requests/draft-send";
 import {
@@ -19,6 +20,7 @@ import {
   editDraftByHand,
 } from "../../memory/owner-requests/hand-edit";
 import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
+import { askRevision } from "../../memory/owner-requests/owner-request-revision";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
@@ -28,6 +30,7 @@ import type { Descriptor } from "../../sources/shared/contract";
 import type { MatterSeed } from "../../test-data/test-matters";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import type { MainSessionLine } from "../../wire/main-session-wire";
+import { tellAssignment } from "../assignments/assignment-writes";
 import { hisDraftChangesOf } from "../assignments/packet-records";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import { refusalOf } from "../registered-agent-tools/turn-refusal";
@@ -42,8 +45,9 @@ import {
   started,
   withMatters,
 } from "../test-support/test-agent-service";
-import { CHANGE_ASKED, tellMatter } from "./main-session-handed-work";
+import { askLife } from "./main-session";
 import { hisWordsIn } from "./main-session-turn-state";
+import { openEntry } from "./thread-entries";
 
 // The matter's conversation and its draft (plan step 6), replayed on a made-up dispute over a flat's deposit: his words
 // reach the matter's worker by id, his asked-for changes reach every redraft, his hand edit is the draft sent as shown,
@@ -146,50 +150,112 @@ async function dispute() {
   return { ...t, ask, id, resolved, s };
 }
 
-test("the dispute, replayed: two recipients, arrivals, his changes, his hand edit, his own reply, take and hand-back", async () => {
-  const { ask, agentService, resolved, s } = await dispute();
-  const tell = (key: string, words: string) =>
-    withMatters([view], () =>
-      tellMatter(agentService, { key, matter: MATTER, words }, () => undefined)
-    );
-
-  // His words in the matter's conversation reach its worker by id, no main session turn; a retry tells once.
-  expect(
-    await tell("k1", "Write to the landlord about the deposit")
-  ).toMatchObject({
-    acts: [{ kind: "agent", told: "Write to the landlord about the deposit" }],
-    kind: "reply",
+async function runQuestionDuringDraft(
+  agentService: Awaited<ReturnType<typeof dispute>>["agentService"],
+  fake: Awaited<ReturnType<typeof dispute>>["fake"],
+  firstId: string
+) {
+  const prevSaid = fake.said.length;
+  const questionAsk = {
+    files: [
+      {
+        id: `file_${"a".repeat(64)}`,
+        name: "lease.pdf",
+        type: "application/pdf",
+      },
+    ],
+    key: "k-question",
+    matter: MATTER,
+    screen: { open: MATTER },
+    words: "What is the status of the deposit?",
+  };
+  const pendingReply = withMatters([view], () =>
+    askLife(agentService, questionAsk, () => undefined)
+  );
+  for (let i = 0; i < 20 && fake.said.length <= prevSaid; i += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: poll fake runtime
+    await flush();
+  }
+  const qSaid = fake.said.at(-1);
+  fake.hear(qSaid?.ref ?? "", {
+    kind: "words",
+    text: "Waiting for your approval on the draft to Ana.",
   });
-  await tell("k1", "Write to the landlord about the deposit");
-  expect(toldOnMatterOf(agentService.db, MATTER).map((t) => t.kind)).toEqual([
-    "other",
-  ]);
+  fake.exit(qSaid?.ref ?? "", true);
+  return {
+    firstCardState: agentQuestionsNow().find((d) => d.id === firstId)?.state,
+    message: qSaid?.message,
+    reply: await pendingReply,
+  };
+}
 
-  // The first draft, to the landlord. An arrival meanwhile leaves it waiting: nothing withdraws it for a slot.
+it("the dispute, replayed: questions never withdraw drafts, explicit edits replace only their card, hand edit and own reply work", async () => {
+  const { ask, agentService, fake, id, resolved, s } = await dispute();
+  agentService.runtimes = { ...agentService.runtimes, pi: fake.runtime };
+  setSettings({ agentService: { runtimes: {} } });
+
+  // The first draft, to the landlord.
   const first = await ask("Ana", "Hi Ana, when will the deposit come back?");
   advance(MIN);
-  // His change while it waits: told as a redraft, the old card withdrawn at once (never sent stale).
-  await tell("k2", "Mention the inspection photos");
-  expect(
-    agentQuestionsNow().find((d) => d.id === first.id)?.withdrawn?.why
-  ).toBe(CHANGE_ASKED);
-  const second = await ask(
-    "Ana",
-    "Hi Ana, the inspection photos show the flat clean: when will the deposit come back?",
-    true
+  const asked = await runQuestionDuringDraft(agentService, fake, first.id);
+  expect(asked.message).toContain("What is the status of the deposit?");
+  expect(asked.message).toContain("lease.pdf");
+  expect(asked.message).toContain(`matter \`${MATTER}\``);
+  expect(asked.message).not.toContain("must change it");
+  expect(asked.reply).toMatchObject({
+    kind: "reply",
+    text: "Waiting for your approval on the draft to Ana.",
+  });
+  expect(asked.firstCardState).toBe("open");
+
+  // Explicit revision (`askRevision`) puts only that card in revision; submitting with `revises` replaces only that card.
+  askRevision(first.id, "Mention the inspection photos");
+  const e1 = openEntry(agentService.db, {
+    key: "k2",
+    words: "Mention the inspection photos",
+  });
+  tellAssignment(agentService, s.id, "Mention the inspection photos", {
+    entry: e1,
+    kind: "redraft",
+    ref: `tell:e:${e1}`,
+  });
+  advance(MIN);
+  const second = await withMatters([view], () =>
+    submitAgentRequest(agentService, on(agentService, id), {
+      ...draftCard(
+        "Ana",
+        "Hi Ana, the inspection photos show the flat clean: when will the deposit come back?"
+      ),
+      changed: ["edit:words"],
+      revises: first.id,
+    } as never)
+  );
+  expect(agentQuestionsNow().find((d) => d.id === first.id)?.state).toBe(
+    "withdrawn"
   );
   advance(MIN);
-  await tell("k3", "And keep it short");
+  askRevision(second.id, "And keep it short");
+  const e2 = openEntry(agentService.db, {
+    key: "k3",
+    words: "And keep it short",
+  });
+  tellAssignment(agentService, s.id, "And keep it short", {
+    entry: e2,
+    kind: "redraft",
+    ref: `tell:e:${e2}`,
+  });
   // Every change he asked reaches the next redraft, not only the newest.
   expect(
     toldOnMatterOf(agentService.db, MATTER)
       .filter((t) => t.kind === "redraft")
       .map((t) => t.words)
   ).toEqual(["Mention the inspection photos", "And keep it short"]);
-  const third = await ask(
-    "Ana",
-    "Hi Ana, photos show it clean. Deposit date?",
-    true
+  const third = await withMatters([view], () =>
+    submitAgentRequest(agentService, on(agentService, id), {
+      ...draftCard("Ana", "Hi Ana, photos show it clean. Deposit date?"),
+      changed: ["edit:words"],
+      revises: second.id,
+    } as never)
   );
   expect(agentQuestionsNow().find((d) => d.id === second.id)?.state).toBe(
     "withdrawn"
@@ -304,14 +370,14 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
     )
   ).toEqual([]);
 
-  // Zero withdrawals for a slot: every card that left went for his change, his edit or his own reply.
+  // Zero withdrawals for a slot: every card that left went for an explicit revision, his hand edit, or his own reply.
   const reasons = agentQuestionsNow().flatMap((d) =>
     d.withdrawn ? [d.withdrawn.why] : []
   );
   expect(
     reasons.every((w) =>
       [
-        CHANGE_ASKED,
+        CHANGED_DRAFT,
         EDITED_BY_HAND,
         "he answered in the chat himself",
       ].includes(w)
@@ -320,16 +386,19 @@ test("the dispute, replayed: two recipients, arrivals, his changes, his hand edi
   resolved.mockRestore();
 });
 
-test("his words on a matter no agent works on are an ask about it, answered with what changed, once, never a dead end", async () => {
-  // Regression (4 Dec 2026): "Someone else is taking care of that." and "Done" on matters with no worker were refused
-  // with "start an agent first"; "Done" was also too short for the main session's `said` gate.
+it("his words on a matter with no worker go through Ask Life, answered once without forcing mutation", async () => {
   const t = setup();
   t.agentService.runtimes = { pi: t.fake.runtime };
   setSettings({ agentService: { runtimes: {} } });
   seedMatterEvents([matter()]);
-  const ask = { key: "k9", matter: MATTER, words: "Done" };
+  const ask = {
+    key: "k9",
+    matter: MATTER,
+    screen: { open: MATTER },
+    words: "Done",
+  };
   const lines: MainSessionLine[] = [];
-  const answer = tellMatter(t.agentService, ask, (l) => lines.push(l));
+  const answer = askLife(t.agentService, ask, (l) => lines.push(l));
   for (let i = 0; i < 20 && !t.fake.said.length; i += 1) {
     // biome-ignore lint/performance/noAwaitInLoops: a poll
     await flush();
@@ -338,6 +407,7 @@ test("his words on a matter no agent works on are an ask about it, answered with
   expect(said?.message).toContain('"Done"');
   expect(said?.message).toContain(`matter \`${MATTER}\``);
   expect(said?.message).toContain(`"open":"${MATTER}"`);
+  expect(said?.message).not.toContain("must change it");
   const turn = t.agentService.db
     .query<{ id: number }, []>("select max(id) as id from turn")
     .get()?.id;
@@ -346,7 +416,7 @@ test("his words on a matter no agent works on are an ask about it, answered with
     "his own words"
   );
   // His phone's retry while it runs hears the same turn: no second ask.
-  const retried = tellMatter(t.agentService, ask, () => undefined);
+  const retried = askLife(t.agentService, ask, () => undefined);
   t.fake.hear(said?.ref ?? "", { kind: "words", text: "Closed: done." });
   t.fake.exit(said?.ref ?? "", true);
   const reply = { kind: "reply", text: "Closed: done." };
@@ -354,12 +424,12 @@ test("his words on a matter no agent works on are an ask about it, answered with
   expect(await retried).toMatchObject(reply);
   expect(lines.some((l) => l.kind === "words")).toBe(true);
   expect(t.fake.said).toHaveLength(1);
-  expect(await tellMatter(t.agentService, ask, () => undefined)).toMatchObject(
+  expect(await askLife(t.agentService, ask, () => undefined)).toMatchObject(
     reply
   );
 });
 
-test("no asker writes his hand edit; a worker never proposes past it; only one text draft is edited", async () => {
+it("no asker writes his hand edit; a worker never proposes past it; only one text draft is edited", async () => {
   const { ask, agentService, id, resolved } = await dispute();
   const card = await ask("Ana", "Hi Ana, any news?");
   await expect(

@@ -6,14 +6,45 @@ import type {
 import { matterWorkOf } from "../../agent-service-reads/move-read";
 import { toldOnMatterOf } from "../../agent-service-reads/thread-reads";
 import { instructionsFor, modeOf } from "../../memory/ledger/instructions";
-import { matterSubjectOf } from "../../memory/matters/matter-filter";
+import { renderMatterDocument } from "../../memory/matters/matter-document";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
+import { matterSubjectOf } from "../../memory/matters/matter-subject";
 import type { MatterMode, MatterNow } from "../../records/matter-event";
 import { sourcesOfMatter } from "../../records/matter-event";
 
 // What a matter's conversation adds to `read_matter` (plan step 6, "The matter and its seat"): his words told to its
 // workers, read from the agent service by the matter's id, never a scan of the ledger; and the matter as `MatterNow` reads it
 // (#2443, wire v2), read from the matter index.
+
+const matterDocumentFieldsOf = (
+  now: MatterNow
+): {
+  body?: string;
+  bodySuppressed?: true;
+  deadline?: string;
+  document: string;
+  ownerNotes?: MatterNow["ownerNotes"];
+  unknowns?: string[];
+} => ({
+  document: renderMatterDocument(now),
+  ...(now.body !== undefined &&
+  now.body.length > 0 &&
+  now.bodySuppressed !== true
+    ? { body: now.body }
+    : {}),
+  ...(now.bodySuppressed === true ? { bodySuppressed: true } : {}),
+  ...(now.ownerNotes !== undefined && now.ownerNotes.length > 0
+    ? { ownerNotes: now.ownerNotes }
+    : {}),
+  ...(now.deadline !== undefined &&
+  now.deadline !== null &&
+  now.deadline.length > 0
+    ? { deadline: now.deadline }
+    : {}),
+  ...(now.unknowns !== undefined && now.unknowns.length > 0
+    ? { unknowns: now.unknowns }
+    : {}),
+});
 
 /**
  * Matter `id`'s conversation and matter state: the matter as its events read (`matterWireOf`), his words told to its
@@ -38,9 +69,8 @@ export function readMatterTalk(id: string) {
         modeOf(instructionsFor(matterSubjectOf(now))),
         work.state === "ok" ? work.value : IDLE
       )),
-    ...(now?.deadline ? { deadline: now.deadline } : {}),
-    ...(sources.length ? { sources } : {}),
-    ...(now?.unknowns?.length ? { unknowns: now.unknowns } : {}),
+    ...(now === null || now === undefined ? {} : matterDocumentFieldsOf(now)),
+    ...(sources.length > 0 ? { sources } : {}),
     told: read.state === "ok" ? read.value : [],
   };
 }
@@ -60,7 +90,9 @@ const workOf = (row: MatterWorkRow | null): MatterWork =>
     ? {
         agent: row.agent_id,
         lease: row.lease,
-        ...(row.last_result && { lastResult: row.last_result }),
+        ...(row.last_result !== null && row.last_result.length > 0
+          ? { lastResult: row.last_result }
+          : {}),
       }
     : IDLE;
 
@@ -85,14 +117,16 @@ function matterHistoryOf(m: MatterNow): HistoryLine[] {
         at: s.refs[0]?.at ?? m.primary.at,
         kind: "step",
         ...(s.refs[0] && { ref: s.refs[0].ref }),
-        ...(s.text && { text: s.text }),
-        ...(s.ending && { ending: s.ending }),
+        ...(s.text !== undefined && s.text.length > 0 ? { text: s.text } : {}),
+        ...(s.ending === undefined ? {} : { ending: s.ending }),
       })
     ),
     ...(m.watch
       ? [{ at: m.watch.since, kind: "watch" as const, text: m.watch.expects }]
       : []),
-    ...(m.deferredAt ? [{ at: m.deferredAt, kind: "deferred" as const }] : []),
+    ...(m.deferredAt !== undefined && m.deferredAt.length > 0
+      ? [{ at: m.deferredAt, kind: "deferred" as const }]
+      : []),
     ...(m.closed
       ? [
           {
@@ -114,7 +148,9 @@ function matterHistoryOf(m: MatterNow): HistoryLine[] {
  */
 const matterWireOf = (m: MatterNow, mode: MatterMode, work: MatterWork) => ({
   control: m.control,
-  ...(m.heldSince && { heldSince: m.heldSince }),
+  ...(m.heldSince !== undefined && m.heldSince.length > 0
+    ? { heldSince: m.heldSince }
+    : {}),
   history: matterHistoryOf(m),
   lifecycle: m.lifecycle,
   mode,

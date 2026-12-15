@@ -1,0 +1,22 @@
+# Agent Harness
+
+How Life runs tool-using sessions, durable Matter state, waits, exact alerts, and the Personal Guide.
+
+## Authority & Safety
+
+- **Single dispatcher:** Only `apps/server/src/agent-service/` starts tool-using turns (`wakeDue`, `askLife`). Capture, Memory, and the Attention observer (`memory-matter-observer.v13.md`) remain tool-free.
+- **Full local Mac autonomy + send guard:** Registered agents keep full local Mac access bounded by Life's send guard (`agent-service/runtimes/send-guard.ts`) and turn-scoped revocable tool credentials (`trn_<hex>`, `session-tool-credentials.ts`).
+- **Unattended trust boundary (`SECURITY.md`):** `isMatterAuthorizedForUnattendedWork` blocks unattended tool use on stranger-inferred Matters unless the Matter involves a known person, was owner-originated, has an owner-authored step, or matched an explicitly authorized wait.
+- **Requests-only boundary:** `agentService.requestedWorkSince` remains enforced on original action times.
+
+## Durable State vs Disposable Sessions
+
+- **Matter working Markdown:** Each Matter stores its working Markdown document directly on `memory/matter-log.jsonl` (`body` on `opened`/`revised`, independent `owner_note` events, rendered via `renderMatterDocument`). Deleting an event that carried `body` suppresses prose (`bodySuppressed: true`) rather than reverting to older text, while `owner_note` entries survive.
+- **Disposable sessions:** `session-runtime.ts` keys warm sessions by `(agentId, subjectKey)` so concurrent subjects on one profile never collide. Ending compute (`finish_assignment`) releases the session without clearing a Matter's durable watch or open cards.
+- **Unified Ask Life:** Questions on a Matter read `read_matter` (including working document & history) directly via `askLife` without mutating Matters or withdrawing drafts; files and Matter context travel together.
+
+## Discovery, Waits, Alerts & Store Epoch
+
+- **Single Attention observer:** Pending arrivals go directly to `observeMatter` (no Stage 1 `matter-filter`, no `matter-catch` historical loop, no synthetic 14/30/90d private rechecks, no nightly `matter-situations` LLM step, no routine second card judge).
+- **Complete step waits & exact local alerts:** `MatterWatch` carries up to 20 triggers, portable `afterRef`/`effectiveAt`, and intervening-reply replay (`matter-waits.ts`). Exact local alerts (`effect: "alert"` in `instructions.jsonl`, `host/matters/exact-alerts.ts`) run locally without Matters or model calls, push opaque `alrt_<12 hex>` IDs only, and respect sensitive push suppression (`silent: true`).
+- **Clean store epoch (`STORE_VERSION = 8`):** Unconverted v7 stores are safely refused (`NOT_MIGRATED`) at startup and never auto-migrated. Explicit offline conversion with crash recovery lives in `apps/server/src/agent-service/store/convert-store-v8.ts`.

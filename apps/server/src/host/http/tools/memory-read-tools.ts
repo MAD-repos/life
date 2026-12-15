@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { PERSON_PICTURES, pictureFileOf } from "../../../memory/identity/party";
+import { readPersonalGuide } from "../../../memory/ledger/instructions";
 import { readPlacesVisited } from "../../../memory/people/places";
 import { readObservation } from "../../../memory/reads/changes";
 import { readsOnce } from "../../../memory/reads/find-refs";
@@ -14,6 +15,10 @@ import { deepLinkOf } from "../../../memory/refs/refs";
 import { personalParts } from "../../../personal/person-parts";
 import { situationDescriptionSuffix } from "../../../personal/personal-add-ons";
 import { isoDateTime } from "../../../records/fields";
+import {
+  readExactAlertById,
+  readExactAlerts,
+} from "../../matters/exact-alerts";
 import { readPeopleAndOrganizations } from "../../matters/matter-rows";
 import { readPublishedMeeting } from "../../outputs/appointments-calendar";
 import { searchInWorker } from "../../search/search-in-worker";
@@ -47,11 +52,21 @@ const FetchArgs = z.object({
 });
 
 /** Opens any `fetch` ref with per-request appointment calendar bounds, `server`'s tool pages among the ask pages. */
-const openFetched = (
+const openFetched = async (
   { at, fromTurn, id, limit, until }: z.infer<typeof FetchArgs>,
   server: LifeServer
-) =>
-  openById(
+) => {
+  if (id === "guide:personal") {
+    return readPersonalGuide();
+  }
+  if (id === "alerts:exact") {
+    return { alerts: readExactAlerts() };
+  }
+  if (id.startsWith("alrt_")) {
+    const alert = readExactAlertById(id);
+    return alert ? { ...alert } : { error: "alert not found", id };
+  }
+  return await openById(
     id,
     fromTurn,
     limit,
@@ -60,6 +75,7 @@ const openFetched = (
     { at, until },
     server.pages
   );
+};
 
 /** What `read_people_and_organizations` returns (its page): the parts on offer are only those whose add-on is on (`personalParts()`), so a client is never told of one that is not there. */
 export function peopleAndOrganizationsPage() {
@@ -85,7 +101,8 @@ const MAX_IDS = 64;
 function readPeopleAndOrganizationPictures(ids: readonly string[]) {
   const pictures: { data: string; id: string; mime: "image/jpeg" }[] = [];
   const missing: string[] = [];
-  for (const id of new Set(ids)) {
+  const uniqueIds = new Set(ids);
+  for (const id of uniqueIds) {
     try {
       const data = readFileSync(
         join(PERSON_PICTURES, pictureFileOf(id))

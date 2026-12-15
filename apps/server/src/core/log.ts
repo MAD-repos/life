@@ -48,6 +48,7 @@ type LogKind =
   | "agent-service.t3"
   | "agent-service.store_step"
   | "agent-service.step_recovered"
+  | "agent-service.trust_boundary"
   | "agent-service.turn"
   | "draft.send"
   | "email.sent"
@@ -70,7 +71,8 @@ type LogKind =
   | "source.read"
   | "sync.pull"
   | "trigger.missed"
-  | "voice.write";
+  | "voice.write"
+  | "watch.exact_alerts";
 
 /** A run event's line (`run.start`, `run.entered`, `run.end`, `run.error`): every one names its step. */
 export interface LogEvent {

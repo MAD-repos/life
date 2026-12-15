@@ -100,8 +100,8 @@ test("quiet-matter-backs-off & sweep-update-on-stored-raw: clean no-op advances 
   expect(res.failed).toEqual(["matter_0000000000a2"]);
   const a1 = readMatterById("matter_0000000000a1", NO_DELETIONS, file);
   const a2 = readMatterById("matter_0000000000a2", NO_DELETIONS, file);
-  // Clean no-op pushed nextLook past now; failed look pushed by 1 day retry.
-  expect(Date.parse(a1?.nextLook ?? "")).toBeGreaterThan(now.getTime());
+  // Clean no-op clears nextLook (no synthetic 14/30/90d recheck); failed look retries after 1 day.
+  expect(a1?.nextLook).toBeNull();
   expect(a2?.nextLook).toBe("2026-12-11T03:00:00.000Z");
 });
 

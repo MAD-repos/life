@@ -54,77 +54,6 @@
     },
     "sha256": "052bce70cbcd915023cdf82bf3aee897d26c36ee44e4f04e23f818189608d4c9"
   },
-  "apps/server/src/agent-service/installation-recovery.test.ts": {
-    "contracts": {
-      "desk-family": "refusal-or-source-comparison",
-      "n4-cost-fields": "refusal-or-source-comparison",
-      "n4-network-reach-ok": "refusal-or-source-comparison"
-    },
-    "sha256": "a6573e43cae3d78d5e61955c039f1adada18b6615fb8b151da439cca51744ef6"
-  },
-  "apps/server/src/agent-service/naming-migration-data.ts": {
-    "contracts": {
-      "n3-decisions-jsonl": "staged-conversion",
-      "n4-network-reach-ok": "staged-conversion"
-    },
-    "sha256": "9c2567551e854dea969ce5cc7b7ccc894a102f8c1ea2443801cacf5ff7ee4de6"
-  },
-  "apps/server/src/agent-service/naming-migration-notifications.ts": {
-    "contracts": {
-      "d33-notification": "staged-conversion"
-    },
-    "sha256": "988078449320b01015ef54c04625521167b047e34ce463c6444d6c45bbb65930"
-  },
-  "apps/server/src/agent-service/naming-migration-parity.test.ts": {
-    "contracts": {
-      "desk-family": "staged-conversion",
-      "n1-doors": "staged-conversion",
-      "n3-decisions-jsonl": "staged-conversion",
-      "n4-decision-payload": "staged-conversion"
-    },
-    "sha256": "d932016656cb395753b661c4d9804cfca0097ebbe196bf0f2c0f8ce646aef88c"
-  },
-  "apps/server/src/agent-service/naming-migration-roots.ts": {
-    "contracts": {
-      "desk-family": "staged-conversion"
-    },
-    "sha256": "64b4d29deb23da7f2335146fb8710b226e507678e9938be33ac429a1f1e48cad"
-  },
-  "apps/server/src/agent-service/naming-migration-spending.test.ts": {
-    "contracts": {
-      "d33-notification": "staged-conversion",
-      "n4-cost-fields": "staged-conversion"
-    },
-    "sha256": "afbd119d3b18d3a6726ede3cc34928160563566a6eac5ac1bf1729292f65e601"
-  },
-  "apps/server/src/agent-service/naming-migration-spending.ts": {
-    "contracts": {
-      "n4-cost-fields": "staged-conversion"
-    },
-    "sha256": "0f3bf19711300b6b363f7a1fce217c798b25f70d46a87dc240ead7d0f1f4968e"
-  },
-  "apps/server/src/agent-service/naming-migration-state.test.ts": {
-    "contracts": {
-      "desk-family": "staged-conversion"
-    },
-    "sha256": "6976c61184da1e02dd504bece7163beb2f379eab241d2b490381be03d6a43390"
-  },
-  "apps/server/src/agent-service/naming-migration-state.ts": {
-    "contracts": {
-      "desk-family": "staged-conversion",
-      "n1-doors": "staged-conversion"
-    },
-    "sha256": "06ae0c1d20a90161652f8df3240b2f7b6248840536034c650eb6701be4571465"
-  },
-  "apps/server/src/agent-service/naming-migration.test.ts": {
-    "contracts": {
-      "desk-family": "staged-conversion",
-      "n1-doors": "staged-conversion",
-      "n3-decisions-jsonl": "staged-conversion",
-      "n4-network-reach-ok": "staged-conversion"
-    },
-    "sha256": "3305bc38da31a7152c8ce8558629b796edc35fea0d51387205b1858bfdf2f95c"
-  },
   "apps/server/src/agent-service/owner-requests/card-work-budget.test.ts": {
     "contracts": {
       "d33-notification": "stable-event-or-idempotency-key"
@@ -185,66 +114,6 @@
     },
     "sha256": "4de4f6a05023064337da752418a12a6f50ee8f2cb03c553220dd8a3e43bb52d4"
   },
-  "apps/server/src/agent-service/store/migration-source-schema.ts": {
-    "contracts": {
-      "desk-family": "staged-conversion",
-      "n2-store-decision": "staged-conversion"
-    },
-    "sha256": "d0e565ae83a49bfb9f7bb47593125feb2ce06965b7900c23268812484d7b1c55"
-  },
-  "apps/server/src/agent-service/store/naming-store-events.test.ts": {
-    "contracts": {
-      "d33-notification": "staged-conversion",
-      "desk-family": "staged-conversion"
-    },
-    "sha256": "b8d38804ee9da4d0006a9522eba64936b0dd44ae90d7d015d4532ec1a047f6d8"
-  },
-  "apps/server/src/agent-service/store/naming-store-parity.ts": {
-    "contracts": {
-      "d33-notification": "staged-conversion",
-      "desk-family": "staged-conversion",
-      "n2-store-decision": "staged-conversion"
-    },
-    "sha256": "e1bb7e786074630e2e0c99233cddf6a20bef80051b7117e469e79524844669f4"
-  },
-  "apps/server/src/agent-service/store/naming-store-step.test.ts": {
-    "contracts": {
-      "desk-family": "staged-conversion",
-      "n2-store-decision": "staged-conversion"
-    },
-    "sha256": "486098fcc4425960838bc750b737e84cae60553a7255558db69bbeb83f04939c"
-  },
-  "apps/server/src/agent-service/store/naming-store-step.ts": {
-    "contracts": {
-      "desk-family": "staged-conversion",
-      "n2-store-decision": "staged-conversion"
-    },
-    "sha256": "985d01e9772e9df6dc41e3da06d35fd2d520c98d62c71359b5e676323a22f488"
-  },
-  "apps/server/src/agent-service/store/pre-anchor-restore-fixture.json": {
-    "contracts": {
-      "n2-store-decision": "staged-conversion"
-    },
-    "sha256": "0384959fc7abe8a62d38b2ec5d50ded6ca60f8c03130cd52467293ab02e5758f"
-  },
-  "apps/server/src/agent-service/store/pre-anchor-restore.test.ts": {
-    "contracts": {
-      "desk-family": "staged-conversion"
-    },
-    "sha256": "f35def689156c45c716708abb8a8f0d9fc85900b8161eb1a179bb5608e6c35ea"
-  },
-  "apps/server/src/agent-service/store/pre-anchor-restore.ts": {
-    "contracts": {
-      "desk-family": "staged-conversion"
-    },
-    "sha256": "7e3af29c0650f92f4ad5f95286c2ec6de5b8899eadccf1915f61c1cc45f630c7"
-  },
-  "apps/server/src/agent-service/store/rehearse-store-restore.ts": {
-    "contracts": {
-      "desk-family": "staged-conversion"
-    },
-    "sha256": "73b2e7ac57f679604d8d27f963c92bbda1200d0a27717054ce202b561592d0a2"
-  },
   "apps/server/src/agent-service/store/store-step.test.ts": {
     "contracts": {
       "desk-family": "staged-conversion",
@@ -258,30 +127,6 @@
       "n2-store-decision": "staged-conversion"
     },
     "sha256": "04bdabfd5592b9b95501611e58073fe77f216ebd42b816ac70cde017de039b1a"
-  },
-  "apps/server/src/agent-service/test-support/convert-prepared-store.ts": {
-    "contracts": {
-      "desk-family": "staged-conversion"
-    },
-    "sha256": "38f631a34504a9850ccc5e604d80292720764aa1653cddf225131fb02b618f9e"
-  },
-  "apps/server/src/agent-service/test-support/desk-store-v0-changes.sql": {
-    "contracts": {
-      "desk-family": "staged-conversion"
-    },
-    "sha256": "cebea40e2d00e9140345aeea78591c9e89aba503a67bf45b5d9a1a36f35b357d"
-  },
-  "apps/server/src/agent-service/test-support/installation-fixture.ts": {
-    "contracts": {
-      "desk-family": "refusal-or-source-comparison"
-    },
-    "sha256": "ef142e2cf3365aa41eb080a028e0bfdfe1a82905e4e64e93c9bdcdcc346e8163"
-  },
-  "apps/server/src/agent-service/test-support/restore-snapshot.ts": {
-    "contracts": {
-      "desk-family": "staged-conversion"
-    },
-    "sha256": "bfec6820aa9dc938f3d3110dae5039a1f4e2ab238e24e21cb43777054018b91e"
   },
   "apps/server/src/core/file-trigger.ts": {
     "contracts": {
@@ -307,38 +152,6 @@
       "desk-family": "refusal-or-source-comparison"
     },
     "sha256": "0efd971f54448ff9f82f7eb1481885139a17f8dcb1a08431ee3924aef628e9cd"
-  },
-  "apps/server/src/host/backups/final-migration.ts": {
-    "contracts": {
-      "desk-family": "staged-conversion"
-    },
-    "sha256": "e6ff2ee8baf9d8128b9d50517e9c4a323f90d7f81c6b17fee59e403ee83f1133"
-  },
-  "apps/server/src/host/backups/migration-install.ts": {
-    "contracts": {
-      "desk-family": "staged-conversion"
-    },
-    "sha256": "e0e21e97382bf88f995939b709b1fab3c28dd824c79ac5c8f0f7d8dd89b1fd5c"
-  },
-  "apps/server/src/host/backups/migration-snapshot.ts": {
-    "contracts": {
-      "d33-notification": "staged-conversion",
-      "desk-family": "staged-conversion",
-      "n3-decisions-jsonl": "staged-conversion"
-    },
-    "sha256": "55bb8b2439b679b521a325b5a209fbfc273f59ada6adfc9657981f314984bb98"
-  },
-  "apps/server/src/host/backups/prepare-migration-settings.test.ts": {
-    "contracts": {
-      "desk-family": "staged-conversion"
-    },
-    "sha256": "cc9afaf03d8b830584303b4be6e029185c9014f361713fabbd2fba98d6fd8d8f"
-  },
-  "apps/server/src/host/backups/prepare-migration-settings.ts": {
-    "contracts": {
-      "desk-family": "staged-conversion"
-    },
-    "sha256": "481dd64e03e0dd03c5e033c4927f421bb90c9842ee3e1aba4f56b393593e8e8c"
   },
   "apps/server/src/host/backups/restore.test.ts": {
     "contracts": {

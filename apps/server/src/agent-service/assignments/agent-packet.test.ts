@@ -101,7 +101,7 @@ afterAll(() => {
   rmSync(BACKUP, { force: true, recursive: true });
 });
 
-test("read_agent_turn_context includes the agent's rules (for sessions outside the agent service); an agent service turn's packet omits them since every runtime pins rules natively", async () => {
+it("read_agent_turn_context includes the agent's rules (for sessions outside the agent service); an agent service turn's packet omits them since every runtime pins rules natively", async () => {
   const s = on(
     agentService,
     register(agentService, {
@@ -120,7 +120,30 @@ test("read_agent_turn_context includes the agent's rules (for sessions outside t
   expect(text).not.toContain(contract);
 });
 
-test("an agent on a project's matter gets the project's line, his notes clipped and where its matters are read, never a list of them; a project gone from his directory gives nothing", async () => {
+const writeTestBakerySituation = (): void => {
+  writeJson(projectSituationPath("test-bakery"), {
+    built: "2026-11-10T00:00:00.000Z",
+    inputs: "0123456789abcdef",
+    madeBy: {
+      engine: "claude",
+      model: "m",
+      prompt: promptNameOf("memory-project-situation.v2"),
+      run: "r",
+    },
+    parts: [
+      {
+        cites: ["obs_mine"],
+        markdown: "You sent the oven quote on 10 Nov.",
+      },
+      { cites: ["obs_gone"], markdown: "A step since re-grouped away." },
+    ],
+    schemaVersion: 2,
+    shown: [],
+    subject: "test-bakery",
+  });
+};
+
+it("an agent on a project's matter gets the project's line, his notes clipped and where its matters are read, never a list of them; a project gone from his directory gives nothing", async () => {
   const view = (id: string, projects: string[]) => ({
     ...matterView(id, [`obs_${id}`]),
     projects,
@@ -157,26 +180,7 @@ test("an agent on a project's matter gets the project's line, his notes clipped 
       expect(text).toContain('"id":"mine"');
       expect(text).not.toContain('"id":"two"');
       // Where the project stands (Life's reading, nightly): a line whose cited step a matter of the project holds shows; one whose step is gone does not.
-      writeJson(projectSituationPath("test-bakery"), {
-        built: "2026-11-10T00:00:00.000Z",
-        inputs: "0123456789abcdef",
-        madeBy: {
-          engine: "claude",
-          model: "m",
-          prompt: promptNameOf("memory-project-situation.v2"),
-          run: "r",
-        },
-        parts: [
-          {
-            cites: ["obs_mine"],
-            markdown: "You sent the oven quote on 10 Nov.",
-          },
-          { cites: ["obs_gone"], markdown: "A step since re-grouped away." },
-        ],
-        schemaVersion: 2,
-        shown: [],
-        subject: "test-bakery",
-      });
+      writeTestBakerySituation();
       const standing = await onMatter("obs_mine");
       expect(standing).toContain(
         "You sent the oven quote on 10 Nov. [obs_mine]"
@@ -416,9 +420,7 @@ describe("content as data", () => {
     expect([
       ...placementProblemsOf(fresh.message, {
         his: [markOf("said")],
-        recorded: ["goal", "obs_m1", "project", "notes", "event", "peer"].map(
-          markOf
-        ),
+        recorded: ["goal", "obs_m1", "project", "notes", "event"].map(markOf),
       }),
       ...placementProblemsOf(woken, {
         his: [markOf("redraft")],

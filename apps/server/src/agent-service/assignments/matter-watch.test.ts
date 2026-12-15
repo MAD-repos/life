@@ -1,9 +1,9 @@
-import { expect, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { clock, DAY } from "../../core/clock";
-import { projectMatterLog } from "../../memory/matters/matter-events";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
+import { projectMatterLog } from "../../test-data/test-matters";
 import { on, setup } from "../test-support/test-agent-service";
 import {
   endAssignment,
@@ -20,7 +20,7 @@ const linesOf = (id: string) =>
     .split("\n")
     .filter((l) => l.includes(id)).length;
 
-test("agent-service-matter-watch-clears: a time-only wait and a finish clear the matter's watch; a stale carry cannot put it back", async () => {
+it("agent-service-matter-watch-clears: a time-only wait and a finish clear the matter's watch; a stale carry cannot put it back", async () => {
   const { agentService: service, dir } = setup();
   const matterId = "matter_00000000d662";
   const now = clock().toISOString();
@@ -70,5 +70,6 @@ test("agent-service-matter-watch-clears: a time-only wait and a finish clear the
   await setAssignmentWakeConditions(service, on(service, id), messageWait);
   expect(watchOf(matterId)).toBeDefined();
   await endAssignment(service, on(service, id), "done");
-  expect(watchOf(matterId)).toBeUndefined();
+  // Ending a session releases compute without wiping the Matter's durable watch.
+  expect(watchOf(matterId)).toBeDefined();
 });

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test as it } from "bun:test";
 import { PROCESSING_STEPS } from "@life/server/src/host/night/processing-steps";
 import type { SyntaxNode } from "./gate-source.test";
 import { nameOf, nodesOf, readCode } from "./gate-source.test";
@@ -129,7 +129,7 @@ const allowedNightLabels = () =>
     ...NIGHT_ORCHESTRATOR_LABELS,
   ]);
 
-test("processing-steps: every step has a unique name and nightly/CLI/backfill never import step runners directly", (): void => {
+it("processing-steps: every step has a unique name and nightly/CLI/backfill never import step runners directly", (): void => {
   const names = PROCESSING_STEPS.map((s) => s.name);
   expect(new Set(names).size).toBe(names.length);
 
@@ -148,7 +148,7 @@ test("processing-steps: every step has a unique name and nightly/CLI/backfill ne
   }
 });
 
-test("processing-steps: nightly.ts steps match PROCESSING_STEPS order and allowed labels", (): void => {
+it("processing-steps: nightly.ts steps match PROCESSING_STEPS order and allowed labels", (): void => {
   const nightly = readCode("apps/server/src/host/night/nightly.ts");
   const allowed = allowedNightLabels();
   expect(
@@ -161,12 +161,9 @@ test("processing-steps: nightly.ts steps match PROCESSING_STEPS order and allowe
   const names = PROCESSING_STEPS.map((s) => s.name);
   expect(names.indexOf("matters")).toBeGreaterThan(names.indexOf("extract"));
   expect(names.indexOf("icons")).toBeGreaterThan(names.indexOf("matters"));
-  expect(names.indexOf("matter-situations")).toBeGreaterThan(
-    names.indexOf("icons")
-  );
 });
 
-test("processing-steps: gate rejects a bypassed step import and an undeclared night step name", (): void => {
+it("processing-steps: gate rejects a bypassed step import and an undeclared night step name", (): void => {
   const owned = ownedStepImports();
   expect(
     stepImportsOf(
@@ -182,7 +179,7 @@ test("processing-steps: gate rejects a bypassed step import and an undeclared ni
   ).toStrictEqual(["unlisted step", "also unlisted"]);
 });
 
-test("processing-steps: rejects a second ordering loop or dropped inventory outcomes", (): void => {
+it("processing-steps: rejects a second ordering loop or dropped inventory outcomes", (): void => {
   const source = readCode("apps/server/src/host/night/processing-steps.ts");
   expect(
     inventoryProblems(

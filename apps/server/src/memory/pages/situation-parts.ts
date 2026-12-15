@@ -32,10 +32,6 @@ export interface ProjectMatter {
 export const PROJECT_SITUATIONS = join(MEMORY, "project-situations");
 export const projectSituationPath = (project: string) =>
   join(PROJECT_SITUATIONS, `${project}.json`);
-/** Where each matter stands (`matter-situations.ts`), one file per matter. */
-export const MATTER_SITUATIONS = join(MEMORY, "matter-situations");
-export const matterSituationPath = (matter: string) =>
-  join(MATTER_SITUATIONS, `${matter}.json`);
 
 /** A prompt's name as the add-ons choose it now: a situation made by another variant is hidden at once, until redone. */
 export const promptNameNow = (prompt: string, mayKeep = readMayKeep()) =>
@@ -78,7 +74,6 @@ export const situationPartsNow = (
 
 export const SITUATION_PROMPT = "memory-situation.v5";
 export const PROJECT_SITUATION_PROMPT = "memory-project-situation.v2";
-export const MATTER_SITUATION_PROMPT = "memory-matter-situation.v2";
 
 /** A project's situation parts a reader may show: those resting only on `held`, the steps of the matters under it now (`projectStepRefsOf`). */
 export const readProjectSituationNow = (
@@ -90,17 +85,6 @@ export const readProjectSituationNow = (
     shownKeyOf.projectSituation(project),
     PROJECT_SITUATION_PROMPT,
     held
-  );
-
-/**
- * A matter's situation parts a reader may show. Not filtered by its steps: it cites records from outside the matter too,
- * a matter whose steps change is redone that night, and a deletion hides it until then (`shownKeyOf`).
- */
-export const readMatterSituationNow = (matter: string) =>
-  situationPartsNow(
-    matterSituationPath(matter),
-    shownKeyOf.matterSituation(matter),
-    MATTER_SITUATION_PROMPT
   );
 
 /** A situation as an agent or a search reads it, under `title`: its "you" is him. Nothing when it has no part. */
@@ -283,8 +267,5 @@ export const readShownSituations = async () => {
         ? [{ id: key(id), units: [...also(id), ...stored.data.shown] }]
         : [];
     });
-  return [
-    ...(await of(PROJECT_SITUATIONS, shownKeyOf.projectSituation, () => [])),
-    ...(await of(MATTER_SITUATIONS, shownKeyOf.matterSituation, (id) => [id])),
-  ];
+  return await of(PROJECT_SITUATIONS, shownKeyOf.projectSituation, () => []);
 };

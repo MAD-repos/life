@@ -6,17 +6,17 @@ import { appendJsonl } from "../../core/jsonl";
 import { Correction } from "../../records/correction";
 import type { RawRef } from "../../records/matter-event";
 import { MatterEvent } from "../../records/matter-event";
+import { projectMatterLog } from "../../test-data/test-matters";
 import { copyMatchOf } from "../corrections/delete-from-memory";
 import { deletionsOf, NO_DELETIONS, refKeyOf } from "../corrections/deletions";
 import type { OwnerInstruction } from "../ledger/instructions";
 import { applyRuleToOpenMatters } from "../ledger/rule-matches";
 import { CORRECTIONS } from "../store/memory-paths";
-import { matterOpsOf } from "./matter-catch";
+import { matterOpsOf } from "./matter-controls";
 import {
   eventRefsOf,
   isEventDeleted,
   matterEventsReachedOf,
-  projectMatterLog,
 } from "./matter-events";
 import { indexFileOf } from "./matter-index";
 import { readUnmergedMatters } from "./matter-index-reads";

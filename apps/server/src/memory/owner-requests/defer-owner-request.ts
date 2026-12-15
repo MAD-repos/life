@@ -1,4 +1,4 @@
-import { clock } from "../../core/clock";
+import { clock, DAY } from "../../core/clock";
 import { readAppended } from "../../core/jsonl";
 import { Correction } from "../../records/correction";
 import { deletionsNow } from "../corrections/corrections";
@@ -143,7 +143,9 @@ function matterHoldUntil(
     return holds.snoozedUntil;
   }
   if (holds.deferredAt) {
-    const deferUntil = nextLookOfMatter(m);
+    const deferUntil =
+      nextLookOfMatter(m) ??
+      new Date(Date.parse(holds.deferredAt) + 14 * DAY).toISOString();
     if (Date.parse(deferUntil) > now.getTime()) {
       return deferUntil;
     }

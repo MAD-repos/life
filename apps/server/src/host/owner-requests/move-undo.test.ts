@@ -18,10 +18,7 @@ import {
   isStoreBack,
   recordMatterControl,
 } from "../../memory/matters/matter-controls";
-import {
-  projectMatterLog,
-  readMatterLog,
-} from "../../memory/matters/matter-events";
+import { readMatterLog } from "../../memory/matters/matter-events";
 // biome-ignore lint/performance/noNamespaceImport: spies on the combined index query.
 import * as matterIndex from "../../memory/matters/matter-index-reads";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
@@ -39,6 +36,7 @@ import { action } from "../../test-data/record-fixtures";
 import type { MatterSeed } from "../../test-data/test-matters";
 import {
   matterNowFixture,
+  projectMatterLog,
   seedMatterEvents,
 } from "../../test-data/test-matters";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions

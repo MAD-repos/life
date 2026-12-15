@@ -319,34 +319,16 @@ describe("urgent-actionable-card-visible-during-bad-moment: answer and retry", (
       expect(pushed).toStrictEqual([]);
     });
   });
-
-  it("retry while still in bad moment preserves canActNow: false and never promotes", async () => {
-    await withGateEnv(async ({ setBadUntil, setReadings, store }) => {
-      setReadings({ ...URGENT_READINGS, canActNow: false });
-      const id = await submitAndGate(store);
-      expect(requireCard(id).state).toBe("held");
-      const nextBadUntil = BAD_UNTIL + BAD_WINDOW_MIN * MIN;
-      setBadUntil(nextBadUntil);
-      setSystemTime(new Date(BAD_UNTIL + SECOND));
-      await checkPendingOwnerRequests(store, clock());
-      expect(requireCard(id).delivered?.readings).toMatchObject({
-        canActNow: false,
-      });
-      expect(deliveryOf(requireCard(id), clock())).toStrictEqual({
-        state: "held",
-        until: iso(nextBadUntil),
-      });
-    });
-  });
 });
 
 describe("urgent-actionable-card-visible-during-bad-moment: policy boundaries", () => {
   it("normal importance and quiet instructions stay held and hidden during a bad moment", async () => {
-    await withGateEnv(async ({ setReadings, store }) => {
-      setReadings({ ...URGENT_READINGS, importance: "normal" });
-      const normalId = await submitAndGate(store);
+    await withGateEnv(async ({ store }) => {
+      const normalId = await submitAndGate(
+        store,
+        BASE.getTime() + LONG_DEADLINE_DAYS * DAY
+      );
       expect(requireCard(normalId).state).toBe("held");
-      setReadings(URGENT_READINGS);
       appendOwnerInstruction({
         effect: "quiet",
         said: "Stay quiet",

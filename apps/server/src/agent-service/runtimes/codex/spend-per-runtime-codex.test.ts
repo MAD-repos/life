@@ -56,6 +56,12 @@ process.stdin.on("data", (chunk) => {
     const msg = JSON.parse(line);
     if (msg.method === "initialize") send({ id: msg.id, result: {} });
     else if (msg.method === "thread/start") send({ id: msg.id, result: { thread: { id: "thr_1" } } });
+    else if (msg.method === "thread/resume") {
+      // Simulate a thread that already accumulated 5,000 in / 500 out before this process resumed it.
+      input = 5000;
+      output = 500;
+      send({ id: msg.id, result: { thread: { id: msg.params.threadId } } });
+    }
     else if (msg.method === "thread/unsubscribe") send({ id: msg.id, result: {} });
     else if (msg.method === "turn/start") {
       turns += 1;
@@ -203,6 +209,26 @@ describe("codex-subagent-tokens-count", () => {
       expect({
         in: next.usage?.tokensIn,
         out: next.usage?.tokensOut,
+      }).toStrictEqual({ in: 100, out: 10 });
+    },
+    TEST_RUNTIME_TIMEOUT_MS
+  );
+
+  it(
+    "resuming a Codex thread without a baseline never charges historical cumulative tokens to the first resumed turn, then counts the next turn's delta accurately",
+    async () => {
+      const rt = runtime();
+      // First turn after resume without a reported baseline: usage is unknown (undefined), never 5100/510.
+      const resumed = await rt.send(agent, "thr_existing", "Continue");
+      const firstEnd = await resumed.ended;
+      expect(firstEnd.usage).toBeUndefined();
+      // Second turn on the same warm connection has the exact baseline from turn 1's end total.
+      const second = await rt.send(agent, "thr_existing", "Next");
+      const secondEnd = await second.ended;
+      await rt.stop("thr_existing");
+      expect({
+        in: secondEnd.usage?.tokensIn,
+        out: secondEnd.usage?.tokensOut,
       }).toStrictEqual({ in: 100, out: 10 });
     },
     TEST_RUNTIME_TIMEOUT_MS

@@ -2,7 +2,7 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import { filtersOf } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, HOUR, iso, MIN, SECOND } from "../../core/clock";
 import { setSettings, settings } from "../../core/settings";
-import { matterWatchOf } from "../../records/matter-event";
+import { matterWatchOf } from "../../memory/matters/matter-document";
 import { setAssignmentWakeConditions } from "../assignments/assignment-writes";
 import { queue } from "../store/agent-service-writes";
 import {

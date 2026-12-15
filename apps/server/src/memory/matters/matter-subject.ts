@@ -1,0 +1,199 @@
+import { DAY } from "../../core/clock";
+import { SourceName } from "../../core/source-name";
+import type { MatterNow } from "../../records/matter-event";
+import {
+  matterKeyOf,
+  sourcesOfMatter,
+  titleOfMatter,
+} from "../../records/matter-event";
+import type { Unit } from "../../records/unit";
+import { OWNER } from "../identity/read-truth";
+import type { InstructionSubject } from "../ledger/instructions";
+import type { People } from "../people/read-people";
+import { localDate } from "../time/zone-store";
+import { readUnitDays } from "../units/read-units";
+import type { MatterBatchItem } from "./matter-candidates";
+import { touchOf } from "./matter-candidates";
+import { POLICY_LOOKBACK_DAYS } from "./matter-due";
+import { isEligibleForMatterReview, isOpenMatter } from "./matter-events";
+import { REOPEN_WINDOW_MS } from "./matter-index-reads";
+
+// Pure subject, chat, and candidate-relevance helpers over `MatterNow` (retained after retiring Stage 1 `matter-filter`).
+
+/** Matters one call sees at most: the safety net, not the rule (owner's choice of 3 Dec 2026). */
+export const MAX_MATTERS_PER_CALL = 60;
+const WORD = /[\p{L}\p{N}]{4,}/gu;
+const wordsOf = (text: string) => new Set(text.toLowerCase().match(WORD));
+const MARKED_WORDS = 2;
+
+/** Shared subject builder for `MatterNow` (`instructionsOn`): id, people, projects, and channels from sources and watch. */
+export const matterSubjectOf = (
+  m: Pick<
+    MatterNow,
+    "id" | "people" | "primary" | "projects" | "sources" | "watch"
+  >
+): InstructionSubject => ({
+  channels: [
+    ...new Set([
+      ...sourcesOfMatter(m).flatMap((s) => (s.channel ? [s.channel] : [])),
+      ...(m.watch?.triggers?.flatMap((e) =>
+        e.from_me && e.chat ? [e.chat] : []
+      ) ?? []),
+    ]),
+  ],
+  matter: m.id,
+  people: m.people,
+  projects: m.projects,
+});
+
+interface SourceWithRef {
+  at: string;
+  channel?: string;
+  ref: string;
+}
+
+function chatOfSources(
+  matterPeople: readonly string[],
+  sources: readonly SourceWithRef[],
+  units: readonly Unit[],
+  refOf: (ref: string) => string
+) {
+  const newest = sources.reduce<SourceWithRef | undefined>(
+    (best, s) => (!best || Date.parse(s.at) > Date.parse(best.at) ? s : best),
+    undefined
+  );
+  if (!newest) {
+    return;
+  }
+  const raw = newest.ref.startsWith("msg:") ? newest.ref.slice(4) : newest.ref;
+  const bar = raw.indexOf("|");
+  const id = bar >= 0 ? raw.slice(bar + 1) : raw;
+  const channel = newest.channel ?? (bar >= 0 ? raw.slice(0, bar) : undefined);
+  const source = channel ? SourceName.safeParse(channel).data : undefined;
+  const people = new Set(matterPeople.map((p) => refOf(p)));
+  const unit = source
+    ? (units.find(
+        (u) =>
+          u.source === source && (u.refs.includes(id) || u.refs.includes(raw))
+      ) ??
+      units.find(
+        (u) =>
+          u.source === source && u.people.some((up) => people.has(refOf(up)))
+      ))
+    : undefined;
+  return { chat: unit?.key ?? "", id, people, source };
+}
+
+/** Current matter's newest source placed among an arrival's already-read units. */
+export const matterChatOfNow = (
+  m: Pick<MatterNow, "people" | "primary" | "sources">,
+  units: readonly Unit[],
+  refOf: (ref: string) => string
+) => chatOfSources(m.people, sourcesOfMatter(m), units, refOf);
+
+/** Each of `matters`' chat keys for `MatterNow` rows, from the units of each matter's newest source's day. */
+export function readChatsOfMatters(
+  matters: readonly Pick<MatterNow, "id" | "people" | "primary" | "sources">[],
+  refOf: (ref: string) => string = (r) => r
+) {
+  const items = matters.map((m) => ({
+    id: m.id,
+    people: m.people,
+    sources: sourcesOfMatter(m),
+  }));
+  const days = items.flatMap((m) =>
+    m.sources.length > 0
+      ? [
+          localDate(
+            m.sources
+              .map((s) => s.at)
+              .toSorted()
+              .at(-1) ?? ""
+          ),
+        ]
+      : []
+  );
+  const units = readUnitDays([...new Set(days)]);
+  return new Map(
+    items.flatMap((m) => {
+      const chat = chatOfSources(m.people, m.sources, units, refOf)?.chat;
+      return chat ? [[m.id, [chat]] as const] : [];
+    })
+  );
+}
+
+/** Maps an item channel string to a known `SourceName` (or `"memory"` fallback) for `readsOf`. */
+export const sourceOfChannel = (channel: string): SourceName | "memory" =>
+  SourceName.safeParse(channel).data ?? "memory";
+
+/** 14-day bounded policy staleness check: true iff `m` is open, updated within `POLICY_LOOKBACK_DAYS`, and `policyHash` differs. */
+export function isPolicyStale(
+  m: MatterNow,
+  now: Date,
+  policyHashFor: (m: MatterNow) => string
+): boolean {
+  if (!isOpenMatter(m)) {
+    return false;
+  }
+  if (now.getTime() - Date.parse(m.lastEventAt) > POLICY_LOOKBACK_DAYS * DAY) {
+    return false;
+  }
+  return m.policyHash !== policyHashFor(m);
+}
+
+/** The matters one call sees, most relevant first, at most `MAX_MATTERS_PER_CALL`. */
+export function relevantMattersOf(
+  items: readonly MatterBatchItem[],
+  all: readonly MatterNow[],
+  now: Date
+): MatterNow[] {
+  const nowMs = now.getTime();
+  const touches = touchOf(items);
+  const itemWords = wordsOf(items.map((i) => i.text).join(" "));
+  const sharedWordsOf = (m: MatterNow) =>
+    [...wordsOf(`${titleOfMatter(m)} ${m.goal} ${matterKeyOf(m)}`)].filter(
+      (w) => itemWords.has(w)
+    ).length;
+  const ranked = all.flatMap((m) => {
+    const touch = touches(m);
+    const isMarked = m.feedback !== undefined && m.feedback !== null;
+    const isShown =
+      isEligibleForMatterReview(m) ||
+      isMarked ||
+      nowMs - Date.parse(m.closed?.at ?? m.lastEventAt) <= REOPEN_WINDOW_MS;
+    if (!(isShown && (touch || isMarked))) {
+      return [];
+    }
+    if (touch === "ref") {
+      return [{ m, shared: Number.POSITIVE_INFINITY }];
+    }
+    const shared = sharedWordsOf(m);
+    return shared >= (touch ? 1 : MARKED_WORDS) ? [{ m, shared }] : [];
+  });
+  return ranked
+    .toSorted(
+      (a, b) =>
+        b.shared - a.shared || b.m.lastEventAt.localeCompare(a.m.lastEventAt)
+    )
+    .slice(0, MAX_MATTERS_PER_CALL)
+    .map((x) => x.m);
+}
+
+/**
+ * Trust boundary (SECURITY.md:82; `isOneOfHis`): an inferred Matter may only trigger unattended tool use if it
+ * involves someone `isKnownToHim` knows, was opened by his own ask/agent (`origin !== "inferred"`), or has an open
+ * step he authored himself (a to-do item or a source authored by `person:me` / `ask_…`).
+ * An explicitly authorized wait (`wait_match`) bypasses this check because the owner or an authorized step registered it.
+ */
+export const isMatterAuthorizedForUnattendedWork = (
+  m: Pick<MatterNow, "origin" | "people" | "steps">,
+  people: Pick<People, "isKnownToHim">
+): boolean =>
+  m.origin !== "inferred" ||
+  m.people.some((p) => people.isKnownToHim(p)) ||
+  m.steps.some(
+    (s) =>
+      !s.ending &&
+      (s.kind === "todo_item" ||
+        s.refs.some((r) => r.by === OWNER || r.ref.startsWith("ask_")))
+  );

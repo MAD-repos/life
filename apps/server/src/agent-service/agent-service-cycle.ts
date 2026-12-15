@@ -51,11 +51,6 @@ import {
   readPeopleOnce,
 } from "./wakes/agent-service-polls";
 import { pollMatterWakes } from "./wakes/arrival-route";
-import {
-  assignNextMatters,
-  closeOverdueAutomaticAssignments,
-  openIntentions,
-} from "./wakes/assign-next-matters";
 import { endAgentsOnOverMatters } from "./wakes/close-over-matter-assignments";
 import type { ReadPeople } from "./wakes/event-queue";
 import { pollHandBacks } from "./wakes/hand-back";
@@ -239,13 +234,6 @@ export const TICK_PHASES: readonly TickPhase[] = [
     name: "spoken_asks",
     run: receiveSpokenAndForwardedOwnerAsks,
   },
-  { after: [], isAutomatic: true, name: "intentions", run: openIntentions },
-  {
-    after: ["complaints", "paused_imports", "spoken_asks", "intentions"],
-    isAutomatic: true,
-    name: "hand_out",
-    run: (agentService) => assignNextMatters(agentService),
-  },
   {
     after: [],
     name: "thread_deletions",
@@ -278,7 +266,7 @@ export const TICK_PHASES: readonly TickPhase[] = [
   // What came for a running worker turn reaches it now, not at its next wake.
   { after: ["answers", "hand_backs"], name: "steer", run: steerRunningTurns },
   {
-    after: ["moves", "stand_up", "hand_out", "unbegun_turns", "steer"],
+    after: ["moves", "stand_up", "spoken_asks", "unbegun_turns", "steer"],
     name: "wake_due",
     run: wakeDue,
   },
@@ -331,13 +319,6 @@ export const TICK_PHASES: readonly TickPhase[] = [
     isAutomatic: true,
     name: "over_matters",
     run: endAgentsOnOverMatters,
-  },
-  {
-    after: [],
-    isPoll: true,
-    isAutomatic: true,
-    name: "without_owner_request",
-    run: closeOverdueAutomaticAssignments,
   },
   { after: ["wake_due"], isPoll: true, name: "lost_turns", run: endLostTurns },
   // What the polls brought for a running turn reaches it this tick.

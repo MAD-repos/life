@@ -1,7 +1,7 @@
 {
-  "codeSha256": "6aab72747b7b42591ae49e0ffca1fcbddc28f2bef5c4e47d739d4c7425a92b2d",
+  "codeSha256": "30a3446c08464195695277b31a0b26f627d97021c9d307faf403bab1b6ca0fd0",
   "engine": "openrouter",
-  "file": "agent-service-brief.v2.md",
+  "file": "agent-service-brief.v3.md",
   "mode": "live",
   "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
   "outcomes": [
@@ -10,18 +10,18 @@
       "inputSha256": "a4ea87d21798a0a65626e92ab18a55972ae7a2abde13c7bf8da06632f2c049af",
       "outputSha256": "7e0c9728a8e9d0ef487f64627b99000a046827e4d8c519c80e725397549145c6",
       "passed": true,
-      "systemSha256": "ed8485cc7f0114fea789d5a219c429a67df423de44f115de15ff8cfccfcb7502"
+      "systemSha256": "ecf1e50f3b3c301c2f245e74372d187c2199c8c6ae5bac8dd15ccb342926e69a"
     },
     {
       "id": "agent-service-brief-standing-contract-kept",
       "inputSha256": "fafb1a7459ea82765fb62d5c2431e365858824fee47429444ff2fb64b3325788",
       "outputSha256": "629bf5d46ca98a51075d201b99b4f0796a72cb08a856883b1647ebc619948a32",
       "passed": true,
-      "systemSha256": "ed8485cc7f0114fea789d5a219c429a67df423de44f115de15ff8cfccfcb7502"
+      "systemSha256": "ecf1e50f3b3c301c2f245e74372d187c2199c8c6ae5bac8dd15ccb342926e69a"
     }
   ],
   "outputs": "prompts/rechecks/agent-service-brief.calls.json",
-  "outputsSha256": "cc7c4946c0b256803f1a1d304bdbc5392ae04a71cf85eef0df68441a273a41a7",
-  "promptSha256": "e84f66a05ba3f2ac7b953339953fb19f12455af35c5fddb96c059574eb94e6ef",
+  "outputsSha256": "1125a06924cfe373855b445e2a5d2d1e147338167ffe4c766631deb6084e75d3",
+  "promptSha256": "b3f87b0eb9835f9ad98de1345a13e8f3ce9f1c7996c15aa05bc5e7a5eb851436",
   "realCalls": 2
 }

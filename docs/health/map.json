@@ -5839,8 +5839,8 @@
           "mode": "global",
           "sources": [
             "apps/server/src/agent-service/store/store-step*.ts",
+            "apps/server/src/agent-service/store/convert-store-v8*.ts",
             "apps/server/src/agent-service/store/agent-service-writes.ts",
-            "apps/server/src/agent-service/test-support/desk-store-v2.sql",
             "apps/server/src/agent-service/agent-service.ts"
           ]
         }

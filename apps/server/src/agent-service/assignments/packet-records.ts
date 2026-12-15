@@ -17,7 +17,7 @@ import { toldOnMatterOf } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { requestedWorkSince } from "../../core/settings";
-import { intentionsNow } from "../../memory/ledger/instructions";
+import { instructionsNow } from "../../memory/ledger/instructions";
 import { oneMatter } from "../../memory/matters/matter-list";
 import { matterOfSteps } from "../../memory/matters/matter-steps";
 import type { MatterView } from "../../memory/matters/matters";
@@ -52,7 +52,9 @@ const notesBlockOf = (
 /** The standing intention steps `steps` are, when they are one instruction's id (`openIntentions`): his words, as its subject reads. */
 export function intentionLineOf(intention: string | undefined) {
   const i = intention
-    ? intentionsNow().find((x) => x.id === intention)
+    ? instructionsNow().find(
+        (x) => x.effect === "intention" && x.id === intention
+      )
     : undefined;
   return (
     i &&

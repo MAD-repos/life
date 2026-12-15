@@ -46,6 +46,12 @@ const tryMatterGroup = (
   };
   const pending: MatterEvent[] = [];
   for (const draft of group) {
+    if (
+      draft.opId &&
+      trial.accepted.get(matterId)?.some((a) => a.opId === draft.opId)
+    ) {
+      continue;
+    }
     const event = withSendersOf(
       MatterEvent.parse({ ...draft, id: newId("mev") })
     );
@@ -160,13 +166,14 @@ export function appendMatterEvents(
       for (const [matterId, group] of groups) {
         const res = tryMatterGroup(matterId, group, state, instants, d, opts);
         refused.push(...res.refused);
-        if (res.pending.length > 0 && res.after) {
-          events.push(...res.pending);
-          matters.set(matterId, res.after);
-          state.byId.set(matterId, res.after);
-          state.accepted = res.trial.accepted;
-          state.holds = res.trial.holds;
+        if (!(res.pending.length > 0 && res.after)) {
+          continue;
         }
+        events.push(...res.pending);
+        matters.set(matterId, res.after);
+        state.byId.set(matterId, res.after);
+        state.accepted = res.trial.accepted;
+        state.holds = res.trial.holds;
       }
       if (events.length > 0) {
         appendJsonl(file, MatterEvent, events);

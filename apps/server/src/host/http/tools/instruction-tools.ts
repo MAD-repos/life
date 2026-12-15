@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { applyInstruction } from "../../../memory/ledger/apply-instruction";
 import { InstructionRequest } from "../../../memory/ledger/instructions";
-import { matterOpsOf } from "../../../memory/matters/matter-catch";
+import { matterOpsOf } from "../../../memory/matters/matter-controls";
 import { readInstructionsView } from "../../../memory/reads/instructions-view";
 import { recordToldLife } from "../../../memory/units/record-told-life";
 import { enabledSources } from "../../../memory/units/sources";

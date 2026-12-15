@@ -6,6 +6,7 @@ import { appendJsonl } from "../../core/jsonl";
 import { LedgerEntry } from "../../records/ledger-entry";
 import type { RawRef } from "../../records/matter-event";
 import { action } from "../../test-data/record-fixtures";
+import { projectMatterLog } from "../../test-data/test-matters";
 import { copyMatchOf } from "../corrections/delete-from-memory";
 import { NO_DELETIONS } from "../corrections/deletions";
 import type { OwnerInstruction } from "../ledger/instructions";
@@ -13,19 +14,15 @@ import { applyRuleToOpenMatters } from "../ledger/rule-matches";
 import { LEDGER } from "../store/memory-paths";
 // biome-ignore lint/performance/noNamespaceImport: test spies on messageSenderOf
 import * as messageById from "../units/message-by-id";
-import { matterOpsOf } from "./matter-catch";
 import {
   endMatterSteps,
   endStepsOnRecords,
+  matterOpsOf,
   recordMatterControl,
   restoreMatter,
 } from "./matter-controls";
 import { readGateMatters } from "./matter-delivery";
-import {
-  matterEventsReachedOf,
-  projectMatterLog,
-  readMatterLog,
-} from "./matter-events";
+import { matterEventsReachedOf, readMatterLog } from "./matter-events";
 import { readMatterById, readUnmergedMatters } from "./matter-index-reads";
 import type { MatterRecords } from "./matter-steps";
 import type { FreshRead } from "./matter-support";

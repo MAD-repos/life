@@ -43,6 +43,8 @@ interface Kept {
   /** Its agent, while its session is new: listed in his app (`listInApp`) once Life's process lets it go. ponytail: in memory, so a restart before that close drops this one listing. */
   agentToList?: Agent;
   c?: Connection;
+  /** The bearer key this warm connection was opened (or rotated) with: a different key without `setCredential` reopens cleanly. */
+  credentialKey: string;
   id: string;
   /** It answers him (`talk`, `keep`): opened at an ask's effort; an agent service turn's is not. */
   isAsk: boolean;
@@ -54,6 +56,8 @@ interface Kept {
   opening: Opening;
   ready: Promise<Connection>;
   ref?: string;
+  /** Map key in `kept`: `agentId` alone, or `agentId\0subjectKey` when concurrent subjects share one profile. */
+  slotKey: string;
   timer?: Timer;
 }
 
@@ -71,6 +75,8 @@ export interface Connection {
   /** Sends `message` as one run on the session; `onUpdate` hears what its model says and does. */
   prompt: (message: string, onUpdate?: (u: Update) => void) => Run;
   ref: string;
+  /** Optional live bearer-credential rotation for a warm connection reused across turns on the same subject. */
+  setCredential?: (key: string) => void;
   /** Gives the running prompt `text` as his words mid-run (`Runtime.steer`): true once the runtime took it. */
   steer: (text: string) => Promise<boolean>;
   /** Cancels the running prompt and waits for its end, its process killed after `EXIT_WITHIN_MS`; never prompted, nothing. */
@@ -325,8 +331,8 @@ export function sessionRuntime(
   /** Forgets kept session `k`, if it is still the one kept: its timer and its place in `kept`. */
   const forget = (k: Kept) => {
     clearTimeout(k.timer);
-    if (kept.get(k.id) === k) {
-      kept.delete(k.id);
+    if (kept.get(k.slotKey) === k) {
+      kept.delete(k.slotKey);
     }
   };
 
@@ -388,12 +394,37 @@ export function sessionRuntime(
   }
 
   const modelKeyOf = (a: Agent) => `${a.model ?? ""}|${a.effort ?? ""}`;
+  const slotKeyOf = (a: Agent) =>
+    a.subjectKey ? `${a.id}\0${a.subjectKey}` : a.id;
+
+  function isReusableWarm(
+    k: Kept,
+    a: Agent,
+    ref: string | null,
+    isAsk: boolean,
+    isCompact: boolean,
+    isNew: boolean
+  ): boolean {
+    if (isNew) {
+      return false;
+    }
+    const credKey = a.agentToolConnection.key;
+    const canReuseCred =
+      k.credentialKey === credKey || Boolean(k.c?.setCredential);
+    return (
+      (ref === null || k.ref === ref) &&
+      k.isAsk === isAsk &&
+      k.isCompact === isCompact &&
+      k.model === modelKeyOf(a) &&
+      canReuseCred
+    );
+  }
 
   /**
    * Agent `a`'s kept session on `ref` (null: the one kept, or with `isNew` a new one), opened when none fits. It is
    * reserved in `kept` in the same synchronous step as the checks, so a `send`, a `keep` or a `talk` racing it waits on it
-   * or is refused; a session another process runs is refused. A kept session on another ref, or opened at another effort or model,
-   * is closed first, unless it is answering.
+   * or is refused; a session another process runs is refused. A kept session on another ref, or opened at another effort,
+   * model, or unrotatable turn credential, is closed first, unless it is answering.
    */
   async function keptOf(
     a: Agent,
@@ -413,28 +444,28 @@ export function sessionRuntime(
     if (signal?.aborted) {
       throw new PrePromptCancelled("cancelled");
     }
-    const k = kept.get(a.id);
-    if (
-      k &&
-      !isNew &&
-      (ref === null || k.ref === ref) &&
-      k.isAsk === isAsk &&
-      k.isCompact === isCompact &&
-      k.model === modelKeyOf(a)
-    ) {
+    const slotKey = slotKeyOf(a);
+    const k = kept.get(slotKey);
+    const credKey = a.agentToolConnection.key;
+    if (k !== undefined && isReusableWarm(k, a, ref, isAsk, isCompact, isNew)) {
       await awaitReady(k.ready, signal);
+      if (k.c && k.credentialKey !== credKey && k.c.setCredential) {
+        k.c.setCredential(credKey);
+        k.credentialKey = credKey;
+      }
       return k;
     }
     if (k?.isPrompting) {
       throw new SessionLive(`session ${k.ref} is answering`);
     }
-    // Another agent's kept session on it: never two processes on one session.
+    // Another slot's kept session on it: never two processes on one session.
     if (ref && keptOn(ref) && keptOn(ref) !== k) {
       throw new SessionLive(`session ${ref} is running`);
     }
     const made = {
       // Only a session this call makes is new; one resumed was listed when it was.
       agentToList: ref === null ? a : undefined,
+      credentialKey: credKey,
       id: a.id,
       isAsk,
       isCompact,
@@ -442,19 +473,19 @@ export function sessionRuntime(
       model: modelKeyOf(a),
       opening: openingOf(),
       ref: ref ?? undefined,
+      slotKey,
     } as Kept;
     // The one before it is let go first: its process gone before another opens.
     const closing = k ? closeKept(k).catch(() => undefined) : undefined;
-    kept.set(a.id, made);
+    kept.set(slotKey, made);
     made.ready = (async () => {
       await closing;
       if (ref && (await row.readSessionState(ref)) === "running") {
         throw new SessionLive(`session ${ref} is running`);
       }
       const c = await open(a, ref ?? undefined, made.opening, isAsk, isCompact);
-      made.c = c;
-      made.ref = c.ref;
-      if (kept.get(a.id) !== made) {
+      Object.assign(made, { c, ref: c.ref });
+      if (kept.get(slotKey) !== made) {
         await c.close();
         throw new SessionLive(`session ${c.ref} was closed while it opened`);
       }
@@ -483,7 +514,7 @@ export function sessionRuntime(
   ) {
     const { c } = k;
     // A stop between its open and here closed it: refused as a session not taken.
-    if (!c || k.isPrompting || kept.get(a.id) !== k) {
+    if (!c || k.isPrompting || kept.get(k.slotKey) !== k) {
       throw new SessionLive(`session ${k.ref} is answering or closed`);
     }
     k.isPrompting = true;
@@ -492,7 +523,7 @@ export function sessionRuntime(
     const ended = run.ended.then((end) => {
       onEnded?.(end.ok);
       k.isPrompting = false;
-      if (kept.get(k.id) === k) {
+      if (kept.get(k.slotKey) === k) {
         keepFor(k);
       }
       return end;
@@ -522,7 +553,7 @@ export function sessionRuntime(
           // An idle kept process on it is let go first; one answering refuses (`keptOf`).
           const k = await keptOf(a, ref, { isAsk: true, isCompact: true });
           try {
-            if (!k.c?.compact || k.isPrompting || kept.get(a.id) !== k) {
+            if (!k.c?.compact || k.isPrompting || kept.get(k.slotKey) !== k) {
               throw new SessionLive(`session ${k.ref} is answering or closed`);
             }
             k.isPrompting = true;

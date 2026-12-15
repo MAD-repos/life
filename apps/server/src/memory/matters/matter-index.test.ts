@@ -14,9 +14,9 @@ import { writeWhole } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
 import { releasePath, takeOwned } from "../../core/lock";
 import { MatterEvent } from "../../records/matter-event";
+import { projectMatterLog } from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
 import { CANDIDATE_LIMIT, openIndexOfMatters } from "./matter-candidates";
-import { projectMatterLog } from "./matter-events";
 import { indexFileOf } from "./matter-index";
 import {
   ARRIVAL_PREFIX,

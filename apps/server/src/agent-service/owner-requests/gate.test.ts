@@ -35,13 +35,12 @@ import { replyHourOf } from "../../memory/people/exchange-counts";
 import * as run from "../../memory/runs/run";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { seeding } from "../test-support/test-agent-service";
-import type { GateReadings } from "./gate";
 import {
   checkPendingOwnerRequests,
   effectsOf,
+  GateReadings,
   gateVerdictOf,
   nextBatchAtOf,
-  readGate,
   sentBackKeyOf,
 } from "./gate";
 
@@ -579,89 +578,49 @@ test("a batch hold that ended is read against the moment now only, never held ag
   });
 });
 
-// Regression (gate-long-note, 6 Dec 2026): the model's send-back note ran 528 characters past the 500 the readings
-// allowed; the whole reading was thrown away, and a card it meant to send back reached him with no push.
-test("gate-long-note: a send-back note too long is clipped, an empty one is none; the readings stand and send the card back", async () => {
+// Regression cases: gate-deterministic-no-second-judge, gate-times-out-live: pending cards are gated deterministically
+// with zero LLM call (so the gate can never time out on a live model), defaulting to silent when no urgency reading is provided.
+test("gate-deterministic-no-second-judge: checkPendingOwnerRequests makes zero model calls and defaults to silent delivery; long sendBack notes clip cleanly", async () => {
+  const note = "Say what the draft rests on. ".repeat(19);
+  expect(note.length).toBeGreaterThan(DELIVERED_NOTE_MAX);
+  const clipped = GateReadings.parse({ ...fine, sendBack: note });
+  expect((clipped.sendBack ?? "").length).toBeLessThanOrEqual(
+    DELIVERED_NOTE_MAX
+  );
+  expect(clipped.sendBack?.endsWith("…")).toBe(true);
+  expect(GateReadings.parse({ ...fine, sendBack: " " }).sendBack).toBeNull();
+
   const agentService = {
     db: openAgentServiceStore(
       join(mkdtempSync(join(tmpdir(), "life-gate-")), "d.sqlite")
     ),
     runtimes: {},
   };
-  const ask = (n: number) =>
-    submitOwnerRequest("agent_service", {
-      agent: "agt_0123456789ab",
-      ask: `Pick a day ${n}`,
-      context: "A made-up reason to ask.",
-      deadline: iso(clock().getTime() + 48 * HOUR),
-      options: [
-        { id: "tue", label: "Tuesday" },
-        { id: "wed", label: "Wednesday" },
-      ],
-      question: `Which day suits you, ${n}?`,
-      recommended: "tue",
-      title: "Book the plumber",
-    });
-  const note = "Say what the draft rests on. ".repeat(19);
-  expect(note.length).toBeGreaterThan(DELIVERED_NOTE_MAX);
-  const long = await ask(1);
-  const begin = spyOn(run, "begin").mockResolvedValue({
-    ask: async () => ({ ...fine, sendBack: note }),
-    dir: "",
-    end: () => undefined,
-  } as never);
+  const card = await submitOwnerRequest("agent_service", {
+    agent: "agt_0123456789ab",
+    ask: "Pick a day",
+    context: "A made-up reason to ask.",
+    deadline: iso(clock().getTime() + 48 * HOUR),
+    options: [
+      { id: "tue", label: "Tuesday" },
+      { id: "wed", label: "Wednesday" },
+    ],
+    question: "Which day suits you?",
+    recommended: "tue",
+    title: "Book the plumber",
+  });
+  const calls = spyOn(run, "begin");
   try {
     await checkPendingOwnerRequests(agentService);
-    const stored = agentQuestionsNow().find((d) => d.id === long.id);
-    expect(deliveryOf(stored as never).state).toBe("sent_back");
-    expect(stored?.delivered?.verdict).toBe("send_back");
-    const kept = stored?.delivered?.note ?? "";
-    expect(kept.length).toBeLessThanOrEqual(DELIVERED_NOTE_MAX);
-    expect(kept.startsWith("Say what the draft rests on.")).toBe(true);
-    expect(kept.endsWith("…")).toBe(true);
-    // A blank note is none: the readings still stand.
-    const blank = await ask(2);
-    begin.mockResolvedValue({
-      ask: async () => ({ ...fine, sendBack: " " }),
-      dir: "",
-      end: () => undefined,
-    } as never);
-    await checkPendingOwnerRequests(agentService);
-    const delivered = agentQuestionsNow().find(
-      (d) => d.id === blank.id
-    )?.delivered;
-    expect(delivered?.readings).toMatchObject({ sendBack: null });
-    expect(delivered?.rules).not.toContain("failed: no push");
+    expect(calls).not.toHaveBeenCalled();
   } finally {
-    begin.mockRestore();
+    calls.mockRestore();
   }
-});
-
-// Case gate-times-out-live: the deep tier took 4.7 to 15 s on his provider; the instant tier answers in 2 s at most.
-test("the gate runs on the provider he chose: no engine pinned, so a Life with no OpenRouter key still gates", async () => {
-  const begin = spyOn(run, "begin").mockRejectedValue(new Error("stop"));
-  try {
-    await readGate(
-      {
-        context: "A made-up reason.",
-        deadline: iso(clock().getTime() + 48 * HOUR),
-        id: "dec_made_up",
-        options: [],
-        question: "Test?",
-        title: "a test",
-      },
-      [],
-      0,
-      "local time 10:00"
-    );
-    expect(begin.mock.calls[0]).toEqual([
-      "agent-service-gate",
-      "instant",
-      { requestForOwner: "dec_made_up" },
-    ]);
-  } finally {
-    begin.mockRestore();
-  }
+  const delivered = agentQuestionsNow().find(
+    (d) => d.id === card.id
+  )?.delivered;
+  expect(delivered?.verdict).toBe("deliver");
+  expect(delivered?.silent).toBe(true);
 });
 
 test("thread-card-above-ask: a follow-up card is delivered at the moment its line is written, not the tick's start: an ask during the tick's wait still sees it next", async () => {

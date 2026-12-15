@@ -20,7 +20,10 @@ import type { TurnOutcome } from "../../records/registered-agent";
 import type { Run, RunEnd, Usage } from "../runtimes/contract";
 import { PrePromptCancelled, SessionLive } from "../runtimes/contract";
 import { runtimeFor } from "../runtimes/runtime-fallback";
-import { writeSessionToolCredentialFile } from "../runtimes/session-tool-credentials";
+import {
+  issueTurnCredential,
+  writeSessionToolCredentialFile,
+} from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   recordSession,
@@ -119,7 +122,7 @@ export function claimAgentTurn(
       startedAt,
       startedAt
     );
-    const matterId = assignmentOf(db, input.assignmentId)?.matter_id;
+    const matterId = assignmentOf(db, input.assignmentId)?.matter_id ?? null;
     if (matterId) {
       upsertMatterWork(db, {
         agentId: input.agent.id,
@@ -128,12 +131,19 @@ export function claimAgentTurn(
         session: input.agent.session,
       });
     }
-    return id;
+    return { id, matterId };
   })();
   if (turn !== null) {
-    trackActiveTurn(db, turn);
+    issueTurnCredential({
+      agentId: input.agent.id,
+      assignmentId: input.assignmentId,
+      subjectId: turn.matterId,
+      turnId: turn.id,
+    });
+    trackActiveTurn(db, turn.id);
+    return turn.id;
   }
-  return turn;
+  return null;
 }
 
 /**
@@ -280,8 +290,8 @@ async function finishLaunchedTurn(
 ): Promise<RunAgentTurnResult> {
   const { context } = options;
   const { isFresh, run, session } = dispatched;
-  const alreadyClosed = Boolean(turnOf(agentService.db, turn)?.ended_at);
-  if (controller.signal.aborted || alreadyClosed) {
+  const isAlreadyClosed = Boolean(turnOf(agentService.db, turn)?.ended_at);
+  if (controller.signal.aborted || isAlreadyClosed) {
     if (dispatched.cancel) {
       await dispatched.cancel();
     } else {
@@ -293,7 +303,7 @@ async function finishLaunchedTurn(
       }
     }
     const end: RunEnd = { ok: false, why: "cancelled" };
-    if (alreadyClosed) {
+    if (isAlreadyClosed) {
       unwatchTurn(agentService.db, turn);
       return { end, kind: "settled", turn };
     }

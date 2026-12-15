@@ -2,13 +2,11 @@ import { DAY } from "../../core/clock";
 import type { Preferences } from "../../core/preferences";
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import type { MatterNow } from "../../records/matter-event";
-import { sourcesOfMatter } from "../../records/matter-event";
 import type {
   InstructionSubject,
   OwnerInstruction,
 } from "../ledger/instructions";
 import { effectOf, instructionsOn } from "../ledger/instructions";
-import { matterRecheckOf } from "./matter-due";
 
 export type MatterOverrides = readonly Pick<
   OwnerInstruction,
@@ -105,11 +103,6 @@ export const askLookAtOf = (
   return looks.length ? Math.min(...looks) : undefined;
 };
 
-/** Current matter's private next look, sharing the one recheck calculation and primary-first sources. */
+/** Current matter's explicit next look or active watch fallback; undefined when none is set (no synthetic private rechecks). */
 export const nextLookOfMatter = (m: MatterNow) =>
-  m.nextLook ??
-  m.watch?.until ??
-  matterRecheckOf({
-    ...m,
-    sources: sourcesOfMatter(m),
-  });
+  m.nextLook ?? m.watch?.until ?? undefined;

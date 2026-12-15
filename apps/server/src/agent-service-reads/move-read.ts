@@ -2,8 +2,6 @@ import type { Database } from "bun:sqlite";
 import { clock, DAY } from "../core/clock";
 import { capabilitiesOf } from "../core/runtimes";
 import { requestedWorkSince } from "../core/settings";
-import { isAsked } from "../memory/owner-requests/draft-contest";
-import type { SubmittedRequestForOwner } from "../memory/owner-requests/submitted-request-events";
 import { isWokenOnlyByHisWords } from "../records/registered-agent";
 import type { AgentRow, AssignmentRow, TurnRow } from "./agent-service-read";
 import {
@@ -104,12 +102,17 @@ export const moveLatestTurnOf = (db: Database, m: MoveRow) =>
 
 /** The words of why move `m` failed after apply (`MoveFailure`). */
 function failureWordsOf(db: Database, m: MoveRow) {
-  const to = m.to_agent ? agentOf(db, m.to_agent) : null;
+  const to =
+    m.to_agent !== null && m.to_agent.length > 0
+      ? agentOf(db, m.to_agent)
+      : null;
   const toName = to ? `The ${shortNameOf(to)} agent` : "The new agent";
   switch (m.failed) {
     case "not_started":
       return MOVE_REASONS.notStarted(
-        m.to_runtime ? runtimeWordOf(m.to_runtime) : toName
+        m.to_runtime !== null && m.to_runtime.length > 0
+          ? runtimeWordOf(m.to_runtime)
+          : toName
       );
     case "replaced":
       return MOVE_REASONS.replaced;
@@ -193,7 +196,8 @@ export function startableSinceOf(db: Database, id: string, m: MoveRow) {
 
 /** Whether committed switch `x` of agent `id` still waits for a first turn the agent service can't run (`startableSinceOf`), no turn claimed on it: his next switch replaces it. */
 export const isWaitingSwitch = (db: Database, x: MoveRow, id: string) =>
-  !(x.assignment_id || x.to_agent) &&
+  x.assignment_id === null &&
+  x.to_agent === null &&
   x.agent_id === id &&
   x.moved_at !== null &&
   startableSinceOf(db, id, x) === null &&
@@ -280,27 +284,6 @@ export const movedInOf = (
   const from = m && agentOf(db, m.agent_id);
   return m && from ? { at: m.moved_at, from } : null;
 };
-
-/**
- * Which of assignment `s`'s cards count as asked (`isAsked`): for a holder that got it by his move (`movedInOf`), only a
- * card still open at the move or asked after, so its first card is the open one it inherited, else its own plan. The one
- * rule for the agent tool server's `hasAsked`.
- */
-export function countsAsAskedOf(
-  db: Database,
-  s: Pick<AssignmentRow, "agent_id" | "id">
-) {
-  const since = movedInOf(db, s)?.at;
-  return (d: SubmittedRequestForOwner) =>
-    isAsked(d) && (!since || d.at >= since || (endedAtOf(d) ?? since) >= since);
-}
-
-/** When card `d` stopped waiting on him: his answer, its withdrawal, its step seen done (`doneSeen`), its lapse (its deadline); none while open. */
-const endedAtOf = (d: SubmittedRequestForOwner) =>
-  d.answer?.at ??
-  d.withdrawn?.at ??
-  (d.doneSeen?.state === "seen" ? d.doneSeen.at : undefined) ??
-  (d.state === "lapsed" ? d.deadline : undefined);
 
 /** The assignments a matter move holds with their new agent (not failed): the fold leaves them (his answer 3 of decision 78). */
 export const pinnedAssignmentsOf = (db: Database) =>

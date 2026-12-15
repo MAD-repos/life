@@ -3,9 +3,9 @@ import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
-import { projectMatterLog } from "../../memory/matters/matter-events";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
 import type { MatterNow, MatterWatch } from "../../records/matter-event";
+import { projectMatterLog } from "../../test-data/test-matters";
 import {
   expiredWatchesOf,
   lookForMatterWaits,

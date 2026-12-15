@@ -20,6 +20,7 @@ afterEach(() => {
 const TALK_KEYS = [
   "control",
   "deadline",
+  "document",
   "heldSince",
   "history",
   "lifecycle",

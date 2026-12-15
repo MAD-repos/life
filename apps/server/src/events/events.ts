@@ -192,7 +192,7 @@ const isListened = (s: Descriptor): s is ListenedSource =>
   (s.kind === "chat" || s.kind === "mail") && Boolean(s.incoming);
 
 /** The sources with events now: on, readable and listened. */
-const listenedSources = () => readySources().filter(isListened);
+export const listenedSources = () => readySources().filter(isListened);
 
 /**
  * The apps a message wait may name: every listened source he turned on, readable this second or not. One that cannot
@@ -527,15 +527,40 @@ export const PollParams = z.object({
  * as `read` makes them: a row it skips (a newsletter, a draft) is no message. With no `from`, none: the cursor starts at
  * the source's end, now.
  */
-function readNewMessages(s: ListenedSource, from: number | undefined) {
+function readNewMessages(
+  s: ListenedSource,
+  from: number | undefined,
+  fallbackSince?: string
+) {
   const { end, rows } = s.incoming(from);
-  // No cursor yet, or Mail rebuilt its index (renumbered): start at its end, and say so on a rebuild.
+  // No cursor yet, or Mail rebuilt its index (renumbered): when a portable `fallbackSince` is supplied (watch/alert
+  // effective time), replay from `s.read(fallbackSince)` instead of jumping to `end` and dropping pending messages.
   if (from === undefined || from > end) {
+    if (!fallbackSince) {
+      return {
+        end,
+        from: end,
+        isCut: false,
+        messages: [],
+        truncated: from !== undefined,
+      };
+    }
+    const now = clock().toISOString();
+    const replayed = deletedReadOf(
+      s.name,
+      s.read
+    )(new Date(fallbackSince))
+      .filter((e) => !isLifeOutput(e) && (!isMeasuredCopy() || e.at <= now))
+      .toSorted((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
+      .slice(0, MAX_PAGE);
+    const startRow = Math.max(0, end - replayed.length);
     return {
       end,
-      from: end,
+      from: startRow,
       isCut: false,
-      messages: [],
+      messages: replayed.map(
+        (e, i) => [startRow + i, e] as [number, SourceEvent]
+      ),
       truncated: from !== undefined,
     };
   }
@@ -618,7 +643,8 @@ export async function readMessageEvents<T>(
   max: number,
   people: People,
   item: (m: MessagePayload, e: SourceEvent) => T | null,
-  sources = listenedSources()
+  sources = listenedSources(),
+  fallbackSince?: string
 ) {
   const at = parseCursor(cursor ?? undefined);
   let truncated = false;
@@ -627,7 +653,7 @@ export async function readMessageEvents<T>(
     (s) => {
       const from = at[s.name];
       try {
-        const r = readNewMessages(s, from);
+        const r = readNewMessages(s, from, fallbackSince);
         truncated ||= r.truncated;
         isCut ||= r.isCut;
         return [

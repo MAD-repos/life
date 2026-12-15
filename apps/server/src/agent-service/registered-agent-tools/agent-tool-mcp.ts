@@ -7,6 +7,7 @@ import {
   currentAssignmentOf,
   openAssignmentsOf,
   openTurn,
+  turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { notDone, Refused } from "../../core/refused";
 import { buildServer } from "../../host/http/mcp";
@@ -19,6 +20,7 @@ import { ANY_TURN, inputAt } from "../../host/http/tools/shared-write";
 import { SHARED_WRITES } from "../../host/http/tools/shared-writes";
 import { pendingOwnerRequestsOf } from "../owner-requests/owner-request-asks";
 import { isReadingViaAgentTools } from "../runtimes/connector-reads";
+import type { TurnCredentialGrant } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { agentToolCallerOf } from "./agent-tool-caller";
 import { mainSessionToolsOf } from "./main-session-tools";
@@ -57,12 +59,12 @@ function roleLineOf(roles: readonly AgentToolRole[]) {
 export function readsServerOf(agentService: AgentService, id: string) {
   const server = buildServer("reads");
   const role = agentToolRoleOf(agentOf(agentService.db, id));
-  for (const w of SHARED_WRITES) {
-    if (!w.allowedAgentRoles.includes(role) || w.isOffered?.() === false) {
-      continue;
-    }
+  const allowed = SHARED_WRITES.filter(
+    (w) => w.allowedAgentRoles.includes(role) && w.isOffered?.() !== false
+  );
+  for (const w of allowed) {
     const [, page] = saysOf(w.says);
-    if (page) {
+    if (page !== undefined && page.length > 0) {
       server.pages.set(w.name, page);
     }
   }
@@ -81,15 +83,36 @@ const assignmentLineOf = (agentService: AgentService, s: AssignmentRow) =>
   }`;
 
 /**
- * The assignment a call acts on: its agent service turn's (a name that is not it refused); outside one (he wrote in the agent's
- * session himself), the open one it names (`assignment`), else its one open assignment, else, with none open, its
- * newest; several open and none named is refused with their list.
+ * The assignment a call acts on:
+ * - For a turn-scoped credential (`grant`), strictly the granted `(turnId, assignmentId, subjectId)` — never falls
+ *   back to whatever turn currently occupies the agent, so a delayed call after a turn end or A→B→A move is refused.
+ * - For a manual owner-opened Mac session (no `grant`), the agent's open turn if any, else the named open assignment
+ *   or its single open/newest assignment.
  */
 function assignmentOfCall(
   agentService: AgentService,
   id: string,
-  named?: string
+  named?: string,
+  grant?: TurnCredentialGrant
 ) {
+  if (grant) {
+    const turn = turnOf(agentService.db, grant.turnId);
+    const s = assignmentOf(agentService.db, grant.assignmentId);
+    if (
+      !turn ||
+      turn.ended_at !== null ||
+      turn.agent_id !== id ||
+      !s ||
+      s.closed_at !== null ||
+      (s.matter_id ?? null) !== grant.subjectId
+    ) {
+      throw notDone("this turn's authority has ended.");
+    }
+    if (named && named !== s.id) {
+      throw notDone(`this agent service turn is on ${s.id}.`);
+    }
+    return { s, turn };
+  }
   const turn = openTurn(agentService.db, id);
   if (turn) {
     const s = assignmentOf(agentService.db, turn.assignment_id);
@@ -156,7 +179,8 @@ const agentToolInputOf = (name: string, input: z.ZodObject): z.ZodObject => {
  */
 export function registeredAgentToolServer(
   agentService: AgentService,
-  id: string
+  id: string,
+  grant?: TurnCredentialGrant
 ) {
   const server = lifeServerOf(
     "registered-agent-tools",
@@ -181,7 +205,8 @@ export function registeredAgentToolServer(
         const at = assignmentOfCall(
           agentService,
           id,
-          typeof assignment === "string" ? assignment : undefined
+          typeof assignment === "string" ? assignment : undefined,
+          grant
         );
         refuseAgentToolCall(agentService, turnRules, args, at.turn, a, at.s);
         const r = await run(

@@ -6,6 +6,7 @@ import { readAppended } from "../../core/jsonl";
 import { briefText, readOwnerName } from "../../models/prompt-parts";
 import { InstructionId, isoDateTime } from "../../records/fields";
 import { MatterMode } from "../../records/matter-event";
+import { EventFilter } from "../../records/registered-agent";
 import { deletionsNow } from "../corrections/corrections";
 import type { HoldsDeleted } from "../corrections/deletions";
 import { isGone } from "../corrections/deletions";
@@ -21,6 +22,7 @@ export const INSTRUCTIONS = join(MEMORY, "instructions.jsonl");
 
 /** The effects code enforces (an instruction with none is text a model follows): each one's enforcement, by bundle, in the v4 plan. */
 export const EFFECTS = [
+  "alert",
   "quiet",
   "interrupt",
   "batch",
@@ -50,6 +52,7 @@ export type Effect = (typeof STORED_EFFECTS)[number];
 
 /** Each effect as he reads it, on his instructions' lines and the screen's pills; `what-to-ask` is never offered. */
 export const EFFECT_LABELS: Record<Effect, string> = {
+  alert: "Alert me immediately",
   batch: "Group into one",
   budget: "Spend at most",
   catch: "Always catch this topic",
@@ -80,9 +83,36 @@ export const NO_EFFECT_LABEL = "Life follows this";
 /** Where an instruction holds: everything, or one person, project, matter or channel (a source, or a chat by its key). */
 const SCOPE = /^(all|(person|project|matter|channel):\S+)$/;
 
-/** What an asker gives `appendOwnerInstruction`: his instruction, its scope and words, and what it replaces. */
-export const InstructionRequest = z
+/** Unsupported folders/sources that Life's local watcher cannot monitor (refused explicitly with disclosure). */
+const UNSUPPORTED_ALERT_CHANNELS = new Set([
+  "gmail_spam",
+  "spam",
+  "junk",
+  "trash",
+  "deleted",
+]);
+
+/** Structured exact local alert rule evaluated directly by the watcher without Matters or model calls. */
+export const ExactAlertSpec = z
   .object({
+    delivery: z.enum(["push", "silent"]).default("push"),
+    filter: EventFilter,
+    sensitive: z.boolean().optional(),
+  })
+  .strict()
+  .refine(
+    (spec) =>
+      !(spec.filter.channels ?? []).some((c) =>
+        UNSUPPORTED_ALERT_CHANNELS.has(c.toLowerCase())
+      ),
+    "Exact alerts cannot watch unsupported folders such as spam, junk, or trash"
+  );
+export type ExactAlertSpec = z.infer<typeof ExactAlertSpec>;
+
+const InstructionRequestBase = z
+  .object({
+    /** Structured local predicate for `effect: "alert"`, evaluated directly by the watcher without any model call. */
+    alert: ExactAlertSpec.optional(),
     effect: z.enum(EFFECTS).optional(),
     /** An instruction it corrects: that one stops; nothing else it does not address changes. */
     replaces: InstructionId.optional(),
@@ -96,7 +126,11 @@ export const InstructionRequest = z
     via: z.literal("tap").optional(),
   })
   .strict();
-export const OwnerInstruction = InstructionRequest.extend({
+export const InstructionRequest = InstructionRequestBase.refine(
+  (req) => req.alert === undefined || req.effect === "alert",
+  '`alert` requires `effect: "alert"`'
+);
+export const OwnerInstruction = InstructionRequestBase.extend({
   at: isoDateTime,
   effect: z.enum(STORED_EFFECTS).optional(),
   id: InstructionId,
@@ -162,9 +196,44 @@ export function instructionsNow(now = clock()) {
     );
 }
 
-/** His standing intentions in force now, oldest first: each opens one assignment (`openIntentions`, the agent service's automatic assignment tick). */
-export const intentionsNow = (now = clock()) =>
-  instructionsNow(now).filter((i) => i.effect === "intention");
+/** His exact local alert instructions in force now, oldest first. */
+export const exactAlertsNow = (now = clock()) =>
+  instructionsNow(now).filter(
+    (i): i is Instruction & { alert: ExactAlertSpec } =>
+      i.effect === "alert" && i.alert !== undefined
+  );
+
+/**
+ * Readable personal guide view over active `instructions.jsonl` entries (shared by discovery, watcher, app, and fresh
+ * agent sessions): preserves provenance (`id`, `at`, `said`, `until`), scope grouping, and conflict-resolved order.
+ */
+export function readPersonalGuide(now = clock()): {
+  entries: Instruction[];
+  markdown: string;
+} {
+  const entries = instructionsNow(now);
+  if (entries.length === 0) {
+    return {
+      entries,
+      markdown: "# Personal Guide\n\n(No active instructions.)",
+    };
+  }
+  const byScope = Map.groupBy(entries, (i) => i.scope);
+  const sections = [...byScope.entries()]
+    .toSorted(([a], [b]) => narrowness(b) - narrowness(a) || a.localeCompare(b))
+    .map(([scope, list]) => {
+      const lines = list.map((i) => {
+        const label = i.effect ? EFFECT_LABELS[i.effect] : NO_EFFECT_LABEL;
+        const until = i.until ? ` (until ${i.until})` : "";
+        return `- [${label}] ${i.text}${until} (${i.id}, since ${i.at})`;
+      });
+      return `## ${scope}\n${lines.join("\n")}`;
+    });
+  return {
+    entries,
+    markdown: `# Personal Guide\n\n${sections.join("\n\n")}`,
+  };
+}
 
 /** The ids of the instructions in force whose words (`said`, `text`) hold what a deletion removes: the door's preview. */
 export const instructionsHolding = (holds: HoldsDeleted, now = clock()) =>

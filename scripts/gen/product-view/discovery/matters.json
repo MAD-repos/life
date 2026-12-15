@@ -168,7 +168,7 @@
       "title": "What if I ask a question while a draft is pending?",
       "trigger": "Owner sending words in a matter conversation (ask_life with matter), answering a your move card or editing a draft on iOS",
       "outcome": "With an active worker, tellMatter forwards words directly to its open assignment without a main-session turn, tagging redraft and withdrawing pending draft cards when a draft exists; without an active worker, askLife answers and can modify the matter. On iOS, editing a draft acquires a temporary MatterHoldLease and releases on leave unless sent",
-      "limits": "Your move cards hide when a matter is held by an active worker (unless wait_owner), parked, deferred/snoozed or covered by an agent request. Drop on Google Tasks items disables Undo. Hand edits hold the matter against new worker cards or finish calls until a subsequent turn runs.",
+      "limits": "Your move cards hide when a matter is held by an active worker (unless wait_owner), parked, deferred/snoozed or covered by an agent request. Drop on Google Tasks items disables Undo. Hand edits hold the matter against new worker cards or completion calls until a subsequent turn runs.",
       "sources": [
         "apps/server/src/agent-service/main-session/main-session-handed-work.ts:157",
         "apps/server/src/agent-service/main-session/main-session-handed-work.ts:218",

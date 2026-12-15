@@ -4,7 +4,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { MatterSeed } from "../../test-data/test-matters";
-import { seedMatterEvents } from "../../test-data/test-matters";
+import {
+  matterNowFixture,
+  seedMatterEvents,
+} from "../../test-data/test-matters";
 import { NO_DELETIONS } from "../corrections/deletions";
 import type { Built } from "../units/units";
 import {
@@ -19,6 +22,7 @@ import { MARKED_WHERE, SCHEMA } from "./matter-index-schema";
 import type { ObserverReaders } from "./matter-observer-readers";
 import type { ObserverReadResult, ReadRequest } from "./matter-reread";
 import { unavailable } from "./matter-reread";
+import { relevantMattersOf } from "./matter-subject";
 
 const dirs: string[] = [];
 const tempDir = () => {
@@ -85,8 +89,8 @@ describe("runMatterArrival (appointment shell)", () => {
             return Promise.resolve({ failed: [], stored: ready.length });
           },
           file: join(dir, "matter-log.jsonl"),
-          filterAsk: () => Promise.resolve({ review: false }),
           now: new Date("2026-12-02T10:20:00.000Z"),
+          observerAsk: () => Promise.resolve({ actions: [] }),
           online: async () => true,
           seenPath,
         }
@@ -130,8 +134,8 @@ describe("runMatterArrival (appointment shell)", () => {
             );
           },
           file: join(dir, "matter-log.jsonl"),
-          filterAsk: () => Promise.resolve({ review: false }),
           now: new Date("2026-12-02T10:20:00.000Z"),
+          observerAsk: () => Promise.resolve({ actions: [] }),
           online: async () => true,
           seenPath: join(dir, "matter-seen.json"),
         }
@@ -170,9 +174,9 @@ describe("runMatterArrival (appointment shell)", () => {
         {
           appointments: false,
           file: join(dir, "matter-log.jsonl"),
-          filterAsk: () => Promise.resolve({ review: false }),
           night,
           now: new Date("2026-12-03T05:00:00.000Z"),
+          observerAsk: () => Promise.resolve({ actions: [] }),
           online: async () => true,
           seenPath,
         }
@@ -191,7 +195,6 @@ describe("runMatterArrival (appointment shell)", () => {
       {
         appointments: false,
         file,
-        filterAsk: () => Promise.resolve({ review: true }),
         now: new Date("2026-12-02T10:20:00.000Z"),
         observerAsk: () =>
           Promise.resolve({
@@ -255,7 +258,8 @@ describe("runMatterArrival (appointment shell)", () => {
       {
         appointments: false,
         file,
-        filterAsk: () => Promise.reject(new Error("should not screen again")),
+        observerAsk: () =>
+          Promise.reject(new Error("should not observe again")),
         now: new Date("2026-12-02T10:25:00.000Z"),
         online: async () => true,
         seenPath,
@@ -312,11 +316,11 @@ describe("arrival ticks (findings 1, 2, 11a)", () => {
       {
         appointments: false,
         file: join(dir, "matter-log.jsonl"),
-        filterAsk: () => {
-          calls += 1;
-          return Promise.resolve({ review: false });
-        },
         now: new Date("2026-12-02T12:20:00.000Z"),
+        observerAsk: () => {
+          calls += 1;
+          return Promise.resolve({ actions: [] });
+        },
         online: async () => true,
         seenPath,
       }
@@ -375,12 +379,13 @@ describe("arrival crashes (finding 2)", () => {
               return Promise.resolve({ failed: [], stored: ready.length });
             },
             file: join(dir, "matter-log.jsonl"),
-            filterAsk: () => {
-              calls += 1;
-              return Promise.resolve({ review: isFailing && calls === 2 });
-            },
-            observerAsk: () => Promise.reject(new Error("crash mid-pass")),
             now: new Date("2026-12-02T12:20:00.000Z"),
+            observerAsk: () => {
+              calls += 1;
+              return isFailing && calls === 2
+                ? Promise.reject(new Error("crash mid-pass"))
+                : Promise.resolve({ actions: [] });
+            },
             online: async () => true,
             seenPath,
           }
@@ -416,8 +421,8 @@ describe("arrival crashes (finding 2)", () => {
       {
         appointments: false,
         file: join(tempDir(), "matter-log.jsonl"),
-        filterAsk: () => Promise.reject(new Error("never screened")),
         now: new Date("2026-12-02T12:20:00.000Z"),
+        observerAsk: () => Promise.reject(new Error("never screened")),
         online: async () => true,
         seenPath: join(tempDir(), "matter-seen.json"),
       }
@@ -493,7 +498,6 @@ const ARRIVAL_SEEDS: MatterSeed[] = [
 /** Screens the contract ask in `file`, the observer answering with its matter. */
 const screenAsk = (file: string): ReturnType<typeof screenChunk> =>
   screenChunk([askItem], file, (r) => r, {
-    filterAsk: () => Promise.resolve({ review: true }),
     now: NOW,
     observerAsk: contractAsk,
     readers: stubReaders,
@@ -513,8 +517,8 @@ describe("matters-arrival-bounded-reads", () => {
         file,
         (r) => r,
         {
-          filterAsk: () => Promise.resolve({ review: false }),
           now: NOW,
+          observerAsk: () => Promise.resolve({ actions: [] }),
         }
       );
       expect(bounded).toHaveBeenCalledWith(
@@ -577,5 +581,37 @@ describe("matter-arrival-busy-not-stamped-seen", () => {
     }
     expect(await screenAsk(file)).toMatchObject({ applied: 1, isSeen: true });
     expect(readOpenMatters(NO_DELETIONS, file)).toHaveLength(1);
+  });
+});
+
+// Regression case: held-matter-missed-on-arrival: with Stage 1 matter-filter retired, arrivals reach the observer
+// directly and an owner-held open Matter sharing a person and keyword stays in relevantMattersOf.
+describe("held-matter-missed-on-arrival", () => {
+  it("keeps an owner-held open matter in relevant matters on arrival", () => {
+    const held = matterNowFixture({
+      at: "2026-12-01T09:00:00.000Z",
+      control: "owner",
+      goal: "Confirm invoice payment",
+      id: "matter_00000000a001",
+      people: ["person:kestrel"],
+      steps: [{ ref: "msg:whatsapp|h1" }],
+      title: "Studio invoice payment",
+    });
+    const batch = [
+      {
+        at: "2026-12-02T10:00:00.000Z",
+        channel: "whatsapp",
+        people: ["person:kestrel"],
+        ref: "msg:whatsapp|h2",
+        text: "Sent the updated invoice payment receipt.",
+      },
+    ];
+    expect(
+      relevantMattersOf(
+        batch,
+        [held],
+        new Date("2026-12-02T10:05:00.000Z")
+      ).map((m) => m.id)
+    ).toContain("matter_00000000a001");
   });
 });

@@ -12,6 +12,7 @@ import { readySources, SOURCES } from "../../memory/units/sources";
 import { isModelProviderReachable } from "../../models/llm";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import { voiceServerMissing } from "../../sources/voice-server/voice-server-call";
+import { pollExactAlerts } from "../matters/exact-alerts";
 import { lookForMatterWaits } from "../matters/matter-waits";
 import { afterLinked } from "../messaging/bridges";
 import { syncAppointments } from "../outputs/appointments-calendar";
@@ -182,6 +183,7 @@ const WATCH_JOB_DEFINITIONS: {
   { every: MIN, name: "watch.lock", run: mailStuckLock },
   { every: MIN, name: "watch.done-seen", run: lookForPaymentsDone },
   { every: MIN, name: "watch.access-seen", run: lookForAccessDone },
+  { every: MIN, name: "watch.exact-alerts", run: () => pollExactAlerts() },
   { every: MIN, name: "watch.matter-waits", run: lookForMatterWaits },
   {
     every: MIN,

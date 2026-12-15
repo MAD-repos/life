@@ -38,6 +38,3 @@ export const PINNED = {
   matter: z.string().min(1).optional(),
   steps: z.array(z.string().min(1)).min(1),
 };
-
-/** How many later records a direction is shown, and compared with: the newest. */
-export const LATER_SHOWN = 12;

@@ -1,4 +1,4 @@
-import { afterEach, expect, spyOn, test } from "bun:test";
+import { afterEach, expect, test as it, spyOn } from "bun:test";
 import { rmSync } from "node:fs";
 import {
   deletionsNow,
@@ -10,7 +10,7 @@ import {
   INSTRUCTIONS,
   instructionsNow,
 } from "../../../memory/ledger/instructions";
-import { matterOpsOf } from "../../../memory/matters/matter-catch";
+import { matterOpsOf } from "../../../memory/matters/matter-controls";
 import { readUnmergedMatters } from "../../../memory/matters/matter-index-reads";
 import { CORRECTIONS, MATTER_LOG } from "../../../memory/store/memory-paths";
 import { rpc, token } from "../../../test-data/connector/mcp-test-harness";
@@ -65,7 +65,7 @@ async function cli(...args: string[]) {
   }
 }
 
-test("his tap records a line through the connector, an agent's token is refused, and the read groups and labels it", async () => {
+it("his tap records a line through the connector, an agent's token is refused, and the read groups and labels it", async () => {
   const tapped = await call(await his(), "apply_owner_instruction", {
     effect: "interrupt",
     said: "Test Ana: interrupt me",
@@ -107,7 +107,7 @@ test("his tap records a line through the connector, an agent's token is refused,
   expect(groups[0].lines[0].overriddenFor).toBeUndefined();
 });
 
-test("the read lists his two defaults on Everything; a pick replaces the line, the default's ends it with no model asked", async () => {
+it("the read lists his two defaults on Everything; a pick replaces the line, the default's ends it with no model asked", async () => {
   interface Row {
     choices: { effect: string | null; label: string }[];
     effect: string | null;
@@ -161,7 +161,7 @@ test("the read lists his two defaults on Everything; a pick replaces the line, t
   ]);
 });
 
-test("a later narrower line overrides a broader one for its scope, and History keeps what it replaced", async () => {
+it("a later narrower line overrides a broader one for its scope, and History keeps what it replaced", async () => {
   await cli(
     "add",
     "--scope",
@@ -243,7 +243,7 @@ test("a later narrower line overrides a broader one for its scope, and History k
   expect(instructionsNow().map((i) => i.scope)).toEqual(["all"]);
 });
 
-test("case instruction-delete-by-ref: an instruction is deleted by its id, a preview first, then one `deleted` correction", async () => {
+it("case instruction-delete-by-ref: an instruction is deleted by its id, a preview first, then one `deleted` correction", async () => {
   const added = await cli(
     "add",
     "--scope",
@@ -289,7 +289,7 @@ test("case instruction-delete-by-ref: an instruction is deleted by its id, a pre
   expect(JSON.parse(again.text).refs[0].kind).toBe("instruction");
 });
 
-test("case instruction-delete-by-ref: deleting a rule leaves the matters it closed closed, and its suppress lines stand together", async () => {
+it("case instruction-delete-by-ref: deleting a rule leaves the matters it closed closed, and its suppress lines stand together", async () => {
   seedMatterEvents([matterOf("Order tea from the supplier")]);
   const rule = await applyInstruction(
     {
@@ -337,7 +337,7 @@ test("case instruction-delete-by-ref: deleting a rule leaves the matters it clos
   ).toBe("dropped");
 });
 
-test("the terminal's owner writes are refused under the agent service, its reads are not", () => {
+it("the terminal's owner writes are refused under the agent service, its reads are not", () => {
   expect(isOwnerWriteOf("ask")).toBe(true);
   expect(
     ["add", "replace", "end", "delete"].every((v) =>
@@ -348,7 +348,7 @@ test("the terminal's owner writes are refused under the agent service, its reads
   expect(isOwnerWriteOf("memory", "search")).toBe(false);
 });
 
-test("instruction-until-now: until 'now' stamps Life's clock, stores an ISO instant, skips rule matching, and ends the instruction immediately", async () => {
+it("instruction-until-now: until 'now' stamps Life's clock, stores an ISO instant, skips rule matching, and ends the instruction immediately", async () => {
   const added = await call(await his(), "apply_owner_instruction", {
     effect: "quiet",
     said: "Keep quiet",
@@ -395,7 +395,7 @@ test("instruction-until-now: until 'now' stamps Life's clock, stores an ISO inst
   expect(instructionsNow()).toEqual([]);
 });
 
-test("instruction-tap-requires-phone: an external owner token cannot claim a screen tap", async () => {
+it("instruction-tap-requires-phone: an external owner token cannot claim a screen tap", async () => {
   const external = await token({ agent: undefined, client_id: "external" });
   const request = {
     effect: "quiet",

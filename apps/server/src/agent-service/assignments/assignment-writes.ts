@@ -18,7 +18,6 @@ import {
   resolveNotesPath,
 } from "../../agent-service-reads/agent-service-read";
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
-import { canonicalAssignmentOf } from "../../agent-service-reads/matter-wake-reads";
 import {
   currentSubjectOf,
   hasCurrentWait,
@@ -44,7 +43,7 @@ import {
 } from "../../events/events";
 import { filterRefusalOf } from "../../events/wait-filters";
 import { ask as recordAsk } from "../../host/owner-requests/asks";
-import { deletionsNow } from "../../memory/corrections/corrections";
+import { matterWatchOf } from "../../memory/matters/matter-document";
 import {
   readMatterById,
   readMergedInto,
@@ -55,11 +54,12 @@ import { parseCursor } from "../../memory/reads/changes";
 import { encode } from "../../memory/store/page-cursor";
 import { enabledSources } from "../../memory/units/sources";
 import type { MatterWatch } from "../../records/matter-event";
-import { matterWatchOf } from "../../records/matter-event";
+import { sourcesOfMatter } from "../../records/matter-event";
 import type { OpenedBy } from "../../records/registered-agent";
 import { MatterId } from "../../wire/matter-id";
 import { withdrawOpenRequests } from "../owner-requests/owner-request-asks";
 import { runtimeFor } from "../runtimes/runtime-fallback";
+import { revokeAgentTurnCredentials } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   closeOpenAssignment,
@@ -351,17 +351,17 @@ export async function setAssignmentWakeConditions(
 }
 
 /**
- * What follows an assignment `s` that ended, derived from the store, never queued: its matter's watch cleared when no
- * open assignment of an active agent carries it any more (`canonicalAssignmentOf`), and its open cards withdrawn (the
- * agent service asked them, as `agent_service`). Each is checked before its write, so a second run (`reconcileAgentService` after a crash)
- * writes nothing.
+ * What follows an assignment `s` that ended:
+ * - For a Matter (`s.matter_id`), ending a session releases compute only — the Matter owns its durable working
+ *   document, waits, and open owner requests, so ending the session never wipes the Matter's watch or open cards.
+ * - For a direct non-Matter task, withdraws its open cards cleanly on finish.
  */
 export const clearEndedAssignmentWork = async (
   agentService: AgentService,
   s: Pick<AssignmentRow, "agent_id" | "id" | "matter_id">
 ): Promise<void> => {
   if (s.matter_id) {
-    clearUncarriedWatch(agentService.db, s.matter_id);
+    return;
   }
   await withdrawOpenRequests(agentService.db, s, "its agent finished");
 };
@@ -369,20 +369,6 @@ export const clearEndedAssignmentWork = async (
 /** Clears matter `matterId`'s watch now: its worker works it no more. */
 export const clearWatchOf = (matterId: string): void => {
   writeMatterWatch({ matter_id: matterId }, null, clock());
-};
-
-/** Clears matter `matterId`'s watch when it has one and no open assignment of an active agent carries it. */
-const clearUncarriedWatch = (
-  db: AgentService["db"],
-  matterId: string
-): void => {
-  const d = deletionsNow();
-  const matterNow = readMergedInto(d);
-  const canonical = matterNow(matterId);
-  const hasWatch = Boolean(readMatterById(canonical, d)?.watch);
-  if (hasWatch && !canonicalAssignmentOf(db, canonical, matterNow)) {
-    clearWatchOf(matterId);
-  }
 };
 
 /**
@@ -408,6 +394,7 @@ export async function stopOpenRun(
   id: string,
   turn = openTurn(agentService.db, id)
 ) {
+  revokeAgentTurnCredentials(id);
   if (!turn?.session) {
     return;
   }
@@ -455,15 +442,45 @@ export function commitAgentFiles(a: AgentRow, s: AssignmentRow) {
   }
 }
 
-/** `replace_matter_work_notes`: replaces assignment `s`'s notes file, which opens its next packet and every wake's record (`resumedRecordOf`, `packet-records.ts`). */
+/**
+ * Updates the durable working Markdown document:
+ * - For a Matter (`s.matter_id`), writes `body` directly onto the Matter in `matter-log.jsonl` (single source of
+ *   truth shared by `read_matter` and fresh agent sessions, deletion-safe and revision-tracked).
+ * - For a direct non-Matter task, updates its local task note.
+ */
 export function replaceMatterWorkNotes(
   agentService: AgentService,
   s: AssignmentRow,
-  text: string
+  text: string,
+  opts: { expectedRevision?: number; opId?: string } = {}
 ) {
-  const path = resolveNotesPath(s.notes_path);
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, text);
+  if (s.matter_id) {
+    const canonical = readMergedInto()(s.matter_id);
+    const existing = readMatterById(canonical);
+    if (existing) {
+      const expected =
+        opts.expectedRevision === undefined
+          ? undefined
+          : new Map([[existing.id, opts.expectedRevision]]);
+      appendMatterEvent(
+        {
+          at: clock().toISOString(),
+          body: text,
+          by: "code",
+          kind: "revised",
+          matterId: existing.id,
+          ...(opts.opId ? { opId: opts.opId } : {}),
+          refs: sourcesOfMatter(existing).slice(0, 6),
+        },
+        { expectedRevisions: expected }
+      );
+    }
+  }
+  if (s.notes_path) {
+    const path = resolveNotesPath(s.notes_path);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  }
   markTurnHeard(agentService.db, s);
 }
 

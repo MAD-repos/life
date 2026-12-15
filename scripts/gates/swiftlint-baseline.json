@@ -16,12 +16,12 @@
   "discouraged_optional_collection": 152,
   "empty_collection_literal": 7,
   "empty_count": 1,
-  "empty_string": 5,
+  "empty_string": 4,
   "enum_case_associated_values_count": 2,
   "explicit_acl": 5230,
   "explicit_enum_raw_value": 714,
   "explicit_top_level_acl": 1573,
-  "explicit_type_interface": 8684,
+  "explicit_type_interface": 8683,
   "fatal_error_message": 1,
   "file_length": 48,
   "file_name": 159,
@@ -83,6 +83,6 @@
   "unused_closure_parameter": 4,
   "unused_enumerated": 1,
   "unused_parameter": 95,
-  "variable_shadowing": 282,
+  "variable_shadowing": 281,
   "void_function_in_ternary": 1
 }

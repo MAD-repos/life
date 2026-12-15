@@ -13,7 +13,12 @@ import {
 import type { Matchable } from "../../events/event-match";
 import { matcherOf } from "../../events/event-match";
 import type { ListenedSource } from "../../events/events";
-import { messageMatchableOf, readMessageEvents } from "../../events/events";
+import {
+  listenedSources,
+  messageMatchableOf,
+  messagePayloadOf,
+  readMessageEvents,
+} from "../../events/events";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { sourceRefOf } from "../../memory/corrections/deletions";
 import {
@@ -63,6 +68,8 @@ interface Cursor {
   cursor: string | null;
   seen?: Record<string, string>;
   wakes?: MatterWake[];
+  /** Fingerprints (`<matterId>@<since>`) of watches already caught up through `cursor`: new/earlier watches replay their intervening range once. */
+  watches?: Record<string, string>;
 }
 
 /** A matter and an event or expiry it handled, kept so the same trigger never fires twice. */
@@ -127,7 +134,8 @@ export function openWatchesOf(
         isDirect: isHandledDirectly,
         isMatch: (x) => matchers.some((f) => f(x)),
         isOwnerHeld: m.control === "owner",
-        since: watch?.since ?? m.openedAt ?? m.lastEventAt,
+        since:
+          watch?.effectiveAt ?? watch?.since ?? m.openedAt ?? m.lastEventAt,
         triggers,
         ...(watch?.until ? { until: watch.until } : {}),
       },
@@ -405,12 +413,13 @@ export function recordWaitMatches(
     }
   }
 
-  for (const wake of expiredWatchesOf(
+  const expired = expiredWatchesOf(
     waiting,
     new Set(matched.keys()),
     new Set(Object.keys(seen)),
     now
-  )) {
+  );
+  for (const wake of expired) {
     seen[seenKeyOf(wake.matter, `until:${wake.until}`)] = at;
     wakes.push(wake);
     log("matter.wait_matched", {
@@ -458,6 +467,70 @@ export function readMatterWakes(
   return mergeWakes(kept?.wakes, [], now);
 }
 
+type OpenWatch = ReturnType<typeof openWatchesOf>[number];
+
+const earliestSinceOf = (
+  watches: readonly OpenWatch[],
+  fallback: string
+): string => {
+  let earliest = watches[0]?.since ?? fallback;
+  for (const w of watches) {
+    if (w.since < earliest) {
+      earliest = w.since;
+    }
+  }
+  return earliest;
+};
+
+function replayNewlyRegisteredWatches(
+  waiting: readonly OpenWatch[],
+  prevWatches: Record<string, string>,
+  hasCursor: boolean,
+  alreadySeen: ReadonlySet<string>,
+  people: People,
+  now: Date,
+  sources?: ListenedSource[]
+) {
+  const newlyRegistered = waiting.filter((w) => prevWatches[w.id] !== w.since);
+  if (newlyRegistered.length === 0 || !hasCursor) {
+    return [];
+  }
+  const replayFrom = earliestSinceOf(newlyRegistered, now.toISOString());
+  const seenEventIds = new Set(alreadySeen);
+  const replayedItems: {
+    matchable: ReturnType<typeof messageMatchableOf>;
+    source: {
+      at: string;
+      channel: ReturnType<typeof messagePayloadOf>["source"];
+      ref: string;
+    };
+  }[] = [];
+  const activeSources = sources ?? listenedSources();
+  for (const s of activeSources) {
+    try {
+      for (const e of s.read(new Date(replayFrom))) {
+        const ref = sourceRefOf(s.name, e.id);
+        if (!seenEventIds.has(ref)) {
+          seenEventIds.add(ref);
+          const m = messagePayloadOf(e, people);
+          replayedItems.push({
+            matchable: messageMatchableOf(m, e, people),
+            source: { at: m.at, channel: m.source, ref },
+          });
+        }
+      }
+    } catch (error) {
+      log("source.read", {
+        ...errorOf(error),
+        ok: false,
+        source: s.name,
+        what: "matter_waits_replay",
+      });
+    }
+  }
+  return replayedItems;
+}
+
 /**
  * The watcher's minute for open matter watches: one at a time; evaluates the log's watches via `matcherOf`,
  * closes narrow `ends: true` matches by code, emits facts-only `matter.woke` wakes for other matches and expired
@@ -502,6 +575,7 @@ export async function lookForMatterWaits(
       } satisfies Cursor);
       return { closed: [], wakes: [] };
     }
+    const earliestSince = earliestSinceOf(waiting, now.toISOString());
     const read = await readMessageEvents(
       kept?.cursor ?? null,
       MAX_PAGE,
@@ -514,10 +588,23 @@ export async function lookForMatterWaits(
           ref: sourceRefOf(m.source, m.id),
         },
       }),
+      opts.sources,
+      earliestSince
+    );
+    // Catch intervening replies that arrived between a watch's last examined evidence (`since`/`effectiveAt`) and
+    // watch registration even when the shared local cursor already moved past them (e.g. reply during reasoning or crash).
+    const replayedItems = replayNewlyRegisteredWatches(
+      waiting,
+      kept?.watches ?? {},
+      Boolean(kept?.cursor),
+      new Set(read.items.map((x) => x.source.ref)),
+      people,
+      now,
       opts.sources
     );
     const claimed = new Set(Object.keys(claimedMap));
     const events = [
+      ...replayedItems,
       ...read.items,
       ...(await readChannelsFor(waiting, now.getTime(), people, opts.channels)),
     ];
@@ -544,11 +631,13 @@ export async function lookForMatterWaits(
     for (const ref of claimedPayments) {
       claimedMap[ref] = at;
     }
+    const watches = Object.fromEntries(current.map((w) => [w.id, w.since]));
     writeJson(cursorFile, {
       claimed: claimedMap,
       cursor: read.cursor,
       seen,
       wakes: mergeWakes(prevWakes, wakes, now),
+      watches,
     } satisfies Cursor);
     return { closed, wakes };
   } finally {

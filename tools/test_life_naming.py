@@ -332,7 +332,7 @@ class DeskFamilyInventory(unittest.TestCase):
         self.assertIn("immutable_evidence", self.scan_virtual(tampered_key, expected=pinned)["changedEvidence"])
 
     def test_new_usage_in_real_migration_file_invalidates_review(self):
-        path = "apps/server/src/agent-service/naming-migration-notifications.ts"
+        path = "apps/ios/Kit/Sources/LifeCache/ClientNamingMigration.swift"
         original = Path(path).read_text()
         self.assertTrue(script["reviewed_contracts"](path, original))
         extra = 'const activeReader = "seen-decisions.json";'

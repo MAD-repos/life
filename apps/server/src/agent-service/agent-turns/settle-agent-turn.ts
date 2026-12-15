@@ -345,6 +345,7 @@ async function tryRemind(
       at: t.started_at,
       cause: t.cause,
       session: decision.session,
+      turnId: t.id,
     });
     const run = await decision.runtime.send(
       sessionAgent,

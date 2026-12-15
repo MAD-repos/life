@@ -351,7 +351,7 @@
       "title": "What follows me to a new computer?",
       "trigger": "Owner runs `bun life export <dir>`, `bun life import <dir>`, or Mac menu Voice Export / Import recordings",
       "outcome": "`stage` clones `data/`, SQLite-copies live stores under `.nightly.lock`, strips `reporting` consent, omits secrets and derived stores, and writes SHA-256 `manifest.json`. `restore` checks format, file hashes, row counts, and read-only superset archive proof, runs restore migrations, and moves `.importing` folders into place all-or-nothing. Voice exports and imports independently via `voice-server export|import`, stopping Voice server during import and checking audio receipts against stored hashes.",
-      "limits": "Life.app has no UI button for full Life export or import (`docs/use/move.md:6`), requiring CLI on both Macs; `restore` refuses non-empty `data/` or conflicting state files, and `stage` refuses if pre-upgrade `desk` credentials exist or `.nightly.lock` is held. After moving, secrets, Full Disk Access, bridges, and paired apps must be re-established, and the new Mac gets a new Mac-link / web address.",
+      "limits": "Life.app has no UI button for full Life export or import (`docs/use/move.md:6`), requiring CLI on both Macs; `restore` refuses non-empty `data/` or conflicting state files, and `stage` refuses if `.nightly.lock` is held. After moving, secrets, Full Disk Access, bridges, and paired apps must be re-established, and the new Mac gets a new Mac-link / web address.",
       "sources": [
         "apps/server/src/host/backups/export.ts:432",
         "apps/server/src/host/backups/export.ts:479",
@@ -436,6 +436,6 @@
   "outside": [
     "Web relay (`apps/web-relay`) and APNs push relay (`apps/push-relay`) outage recovery, slot expiry, and attestation failure recovery on hosted infrastructure (`apps/web-relay/relay.ts`, `apps/push-relay/relay.ts`).",
     "Hardware Pendant and Omi BLE firmware crash, storage-full backpressure, and custody-incident recovery flows on iOS/Android (`apps/ios/Life/Pendant/IncidentCards.swift`, `apps/ios/Kit/Sources/Capture/DrainCoordinator+Drain.swift`, `apps/android/app/src/main/kotlin/com/ericedouard/life/OmiDrain.kt`).",
-    "Migration of pre-upgrade `desk` installations (`apps/server/src/host/backups/migration-install.ts`) and worktree path re-pointing (`apps/server/src/host/backups/migration-worktrees.ts`) during major version upgrades."
+    "Explicit offline v8 store conversion (`apps/server/src/agent-service/store/convert-store-v8.ts`) and crash-safe rollback recovery."
   ]
 }

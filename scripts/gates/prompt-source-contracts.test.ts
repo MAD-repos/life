@@ -279,7 +279,6 @@ it("prompts moved out of code render byte for byte as the code said them", () =>
 
 const pageVersions = new Map([
   ["connector-instructions", "connector-instructions.v4"],
-  ["matter-words", "matter-words.v3"],
   ["owner-request-rules", "owner-request-rules.v2"],
   ["owner-request-self-check", "owner-request-self-check.v1"],
   ["event-revision-asked", "event-revision-asked.v3"],
@@ -294,12 +293,6 @@ const named = (text: string): string =>
     .replaceAll("decision.lapsed", "requestForOwner.lapsed");
 
 describe("owner request and matter instructions", () => {
-  it("uses the literal holder value when the owner takes over", async () => {
-    const words = await Bun.file(
-      join(LIFE_CODE_DIR, "prompts", "matter-words.v3.md")
-    ).text();
-    expect(words).toContain('"holder":"owner"');
-  });
   it("both prompts require explicit approval for sends and exclude silence", async () => {
     const [rules, connector] = await Promise.all(
       ["owner-request-rules.v2.md", "connector-instructions.v4.md"].map(
@@ -319,12 +312,6 @@ describe("owner request and matter instructions", () => {
 
 // Undo only the approved clarifications before comparing the complete historical wording.
 const beforeClarifications = (stage: string, text: string): string => {
-  if (stage === "matter-words") {
-    return text.replace(
-      'use `matter-holder` with `"holder":"owner"`. Always use the literal string `owner` for this field, never {{owner}}\'s name.',
-      "`matter-holder` `owner`."
-    );
-  }
   if (stage === "connector-instructions") {
     return text
       .replace(

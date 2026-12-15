@@ -117,6 +117,8 @@ export interface Agent {
   routeSpeed?: "cheap" | "fast";
   /** What every session of the agent must always hold (`rulesOf`: its brief, the agent tool contract; the main session's: its brief alone), pinned natively by every runtime (`claude`, `codex`, `pi`) as standing instructions. */
   rules?: string;
+  /** Durable subject key (e.g. a Matter id) when concurrent subjects share one runtime profile: isolates warm slots per subject. */
+  subjectKey?: string;
   title: string;
 }
 

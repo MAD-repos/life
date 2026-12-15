@@ -3,11 +3,11 @@ import type {
   AssignmentRow,
 } from "../../agent-service-reads/agent-service-read";
 import { instructionsFor, modeOf } from "../../memory/ledger/instructions";
-import { matterSubjectOf } from "../../memory/matters/matter-filter";
 import {
   readMatterById,
   readMergedInto,
 } from "../../memory/matters/matter-index-reads";
+import { matterSubjectOf } from "../../memory/matters/matter-subject";
 import { briefText } from "../../models/prompt-parts";
 
 // What an assignment's first turn does, as its contract tells it (`agent-packet.ts`). No plan card (his yes of 25 Nov
@@ -25,5 +25,5 @@ export const firstTurnOf = (
   const m = id ? readMatterById(id) : undefined;
   const of = m ? matterSubjectOf(m) : { matter: id };
   const mode = modeOf(instructionsFor(of));
-  return briefText("first-turn.v4", [s.opened_by, mode]);
+  return briefText("first-turn.v5", [s.opened_by, mode]);
 };

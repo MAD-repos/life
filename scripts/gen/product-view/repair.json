@@ -675,7 +675,7 @@
             "outcome": "Stopping the registered agent ends its open turns and withdraws its pending cards. The stop does not time out. Stopping an Ask Life answer has a narrower scope."
           },
           "proposal": "Distinguish holding one Matter, stopping one answer and stopping the agent. Show which work will remain active.",
-          "unknown": "Can an already-running tool finish after a stop? A stop alone cannot reverse an external action.",
+          "unknown": "Can an already-running tool complete after a stop? A stop alone cannot reverse an external action.",
           "proof": "Hold fixtures check suppressed wakes. Stop fixtures cover open turns and blocked writes. Main-session tests cover stopping an answer.",
           "cases": [
             "Does taking over stop every update?",

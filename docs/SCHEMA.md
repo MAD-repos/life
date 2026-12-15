@@ -579,15 +579,9 @@ people's. Rewritten whole, never from its own last version; removed when the pro
 running matter. A reader drops a part whose step no matter of the project holds any more, and the whole situation when
 `madeBy.prompt` is not the variant now or a deletion reached a step it was shown (`project-situation:<project>`).
 
-## matter-situations/<matter>.json
+## matter-situations/<matter>.json (retired)
 
-A matter's situation, written by `matter-situations.ts` each night after the directions for a matter of two steps or
-more whose inputs changed, those with none yet first, then the newest, within the night's 120,000 characters, in the situation's shape: `subject`
-(the matter id), `parts` (`cites`: its steps, open steps, later records and the units and payments found near its
-words), `shown` (every one of those the call was shown, cited or not), `inputs` (a hash of the prompt's variant name and its goal, newest 12 steps, open steps and later records by
-ids and words; never its name, people, status, the evidence or the date), `built`, `madeBy`, `schemaVersion` (2).
-Rewritten whole; removed when the matter leaves the book or has one step. A reader shows it whole while `madeBy.prompt`
-is the variant now and no deletion reached the matter or anything it was shown (`matter-situation:<matter>`).
+Retired in the pre-release Matter replacement: each Matter's durable working Markdown (`body` plus independent `owner_note` events on `memory/matter-log.jsonl`, rendered by `renderMatterDocument`) replaced the nightly LLM situation file. No writer or reader remains.
 
 ## personas/<id>.json
 

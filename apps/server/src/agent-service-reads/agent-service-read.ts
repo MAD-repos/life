@@ -152,15 +152,6 @@ export const readAutomaticAssignmentsSince = (db: Database, since: string) =>
     )
     .all(since);
 
-/** The open assignments the agent service opened itself, of active agents, each with when its holder's first turn on it began (`first_begun_at`: after the last turn another agent ran on it, so a moved one counts from its new holder; null before). Its limit: moved away and back before the other agent ran a turn, it counts from its first holder's old turn again. */
-export const readOpenAutomaticAssignmentsForActiveAgents = (db: Database) =>
-  db
-    .query<AssignmentRow & { first_begun_at: string | null }, []>(
-      "select s.*, min(case when t.id > coalesce(o.last, 0) then t.begun_at end) as first_begun_at from agent a cross join assignment s on s.agent_id = a.id and s.closed_at is null and +s.opened_by = 'agent_service' " +
-        "left join (select x.assignment_id, max(x.id) as last from agent b cross join assignment y on y.agent_id = b.id and y.closed_at is null and +y.opened_by = 'agent_service' cross join turn x on x.assignment_id = y.id and x.agent_id <> y.agent_id where b.status = 'active' group by x.assignment_id) o on o.assignment_id = s.id left join turn t on t.assignment_id = s.id where a.status = 'active' group by s.id"
-    )
-    .all();
-
 export const activeAgents = (db: Database) =>
   db
     .query<AgentRow, [number]>(
@@ -302,7 +293,10 @@ export const filtersOf = (s: Pick<AssignmentRow, "wait_events">) =>
 
 /** The agent wait an active agent still holds for this assignment, flagged when it is the default; none for an agent woken only by his words. */
 export const agentWaitOf = (a: AgentRow, s: AssignmentRow) =>
-  isWaiting(a, s) && s.wait_until && !isWokenOnlyByHisWords(a.role)
+  isWaiting(a, s) &&
+  s.wait_until !== null &&
+  s.wait_until.length > 0 &&
+  !isWokenOnlyByHisWords(a.role)
     ? {
         events: filtersOf(s),
         isDefault: s.wait_is_default === 1,
@@ -477,7 +471,7 @@ export const intentionOf = (db: Database, id: string) =>
 export const isOwnAssignmentOf = (
   db: Database,
   s: Pick<AssignmentRow, "id" | "matter_id">
-) => !s.matter_id && intentionOf(db, s.id) === undefined;
+) => s.matter_id === null && intentionOf(db, s.id) === undefined;
 
 /** The open assignment on the matter he chose, by its id (`matter_id`), if one is. */
 export const openAssignmentOfMatter = (db: Database, matter: string) =>
@@ -658,9 +652,12 @@ export function readStartFacts(
         .get(id, matter ?? null)) ||
     null;
   const one = <T>(sql: string, key?: string | null) =>
-    (key ? db.query<T, [string]>(sql).get(key) : null) ?? null;
+    (key !== undefined && key !== null && key.length > 0
+      ? db.query<T, [string]>(sql).get(key)
+      : null) ?? null;
   return {
-    agent: id ? agentOf(db, id) : null,
+    agent:
+      id !== undefined && id !== null && id.length > 0 ? agentOf(db, id) : null,
     assignment,
     change,
     session: one<{ link: string; ref: string; started_at: string }>(
@@ -752,7 +749,7 @@ export function readAgentServiceStore<T>(
   // A history read (spending) reads the store even while the agent service is off.
   isEvenOff = false
 ): AgentServiceRead<T> {
-  if (off("agentService") && !isEvenOff) {
+  if (off("agentService") !== undefined && !isEvenOff) {
     return { state: "off" };
   }
   if (!existsSync(AGENT_SERVICE_STORE)) {

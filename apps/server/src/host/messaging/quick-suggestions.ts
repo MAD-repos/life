@@ -36,7 +36,6 @@ import {
 } from "../../memory/owner-requests/submitted-request-state";
 import {
   agentQuestionsNow,
-  readOpenSubmittedRequestsWithClosure,
   sentDraftsNow,
 } from "../../memory/owner-requests/submitted-requests";
 import type { People } from "../../memory/people/read-people";
@@ -188,26 +187,6 @@ export const isChatHeldByCard = (
   now: Date
 ): boolean =>
   cards.some((d) => chatKeyOf(d) === key && isHolding(d, cards, newest, now));
-
-/** Only the chat reader sees typed sends. The worker receives no composer contents. */
-export const isUnansweredChat = (
-  chat: SuggestionChat,
-  key: string,
-  now: Date,
-  revises?: string
-): boolean => {
-  const { all } = readOpenSubmittedRequestsWithClosure(now, {
-    includeOwnerComposedMessages: true,
-  });
-  return (
-    suggestionNeedOf(
-      chat,
-      all.filter((c) => c.id !== revises),
-      key,
-      now
-    ) === undefined
-  );
-};
 
 /**
  * Why no suggestion is made for chat `c` now (the pre-check, before any model call), or undefined when one may be: his

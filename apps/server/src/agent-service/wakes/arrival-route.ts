@@ -24,10 +24,10 @@ import {
   recordMatterDelivered,
   shouldInterrupt,
 } from "../../memory/matters/matter-delivery";
-import { matterChatOfNow } from "../../memory/matters/matter-filter";
 import { readIsOwnerHolding } from "../../memory/matters/matter-folds";
 import { readMergedInto } from "../../memory/matters/matter-index-reads";
 import { isOutOf } from "../../memory/matters/matter-list";
+import { matterChatOfNow } from "../../memory/matters/matter-subject";
 import { wroteSince } from "../../memory/owner-requests/draft-send";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { localDate } from "../../memory/time/zone-store";
@@ -178,10 +178,11 @@ function answersOf(facts: ArrivalFacts[], sources?: Descriptor[]) {
   const chatIndices: number[] = [];
   const chatFacts: ArrivalFacts[] = [];
   for (const [i, f] of facts.entries()) {
-    if (f.chat) {
-      chatIndices.push(i);
-      chatFacts.push(f);
+    if (!f.chat) {
+      continue;
     }
+    chatIndices.push(i);
+    chatFacts.push(f);
   }
   const out: Pick<SourceEvent, "at" | "fromMe" | "id">[][] = facts.map(
     () => []

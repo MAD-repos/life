@@ -5,7 +5,11 @@ import {
   parseSpend,
 } from "../../../../claude-plugin/agent-tool-wire";
 import { agentSessionReferences } from "../../agent-service-reads/agent-reads";
-import { agentOf } from "../../agent-service-reads/agent-service-read";
+import {
+  agentOf,
+  assignmentOf,
+  turnOf,
+} from "../../agent-service-reads/agent-service-read";
 import { clock, MIN } from "../../core/clock";
 import { same } from "../../core/secret";
 import {
@@ -24,14 +28,17 @@ import {
   STOP_NEEDS_KEY,
   stopMainSession,
 } from "../main-session/main-session";
-import { tellMatter } from "../main-session/main-session-handed-work";
 import { spendingStopInTurn } from "../owner-requests/spending-stop";
 import { isReadingThisLife } from "../runtimes/connector-reads";
 import { readSendFacts } from "../runtimes/host-sessions";
 import type { SendFacts } from "../runtimes/send-guard";
 import { sendRefusalOf } from "../runtimes/send-guard";
+import type { TurnCredentialGrant } from "../runtimes/session-tool-credentials";
 import {
   keyOf,
+  revokeTurnCredential,
+  TURN_CREDENTIAL_PREFIX,
+  verifyTurnCredential,
   writeSessionToolCredentialFile,
 } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
@@ -110,17 +117,16 @@ async function mainSessionFetch(
           // The connector went: the turn runs on, and a retry under its key hears it.
         }
       };
-      const { matter, words } = ask.data;
+      const { matter } = ask.data;
       say({
-        // His words in a matter's conversation go to its worker, never to the main session's reading; with none, an ask about it.
-        answer:
-          matter && words
-            ? await tellMatter(
-                agentService,
-                { ...ask.data, matter, words },
-                say
-              )
-            : await askLife(agentService, ask.data, say),
+        // All asks (including on a matter screen, with or without files or an active worker) go through Ask Life.
+        answer: await askLife(
+          agentService,
+          matter
+            ? { ...ask.data, screen: ask.data.screen ?? { open: matter } }
+            : ask.data,
+          say
+        ),
         kind: "answer",
       });
       try {
@@ -145,18 +151,57 @@ const bodyOf = async <T>(
 async function spendingFetch(
   agentService: AgentService,
   id: string,
-  req: Request
+  req: Request,
+  grant?: TurnCredentialGrant
 ) {
   const spend = await bodyOf(req, parseSpend);
   return spend === undefined
     ? text("not a spend", 400)
     : Response.json({
-        stop: await spendingStopInTurn(agentService, id, spend.usd),
+        stop: await spendingStopInTurn(
+          agentService,
+          id,
+          spend.usd,
+          grant?.turnId
+        ),
       });
 }
 
+/** Authenticates a bearer token for agent `id`: either a live turn-scoped grant (`trn_…`) or the manual session key. */
+function authenticateAgentRequest(
+  agentService: AgentService,
+  id: string,
+  given: string
+): { grant?: TurnCredentialGrant; ok: true } | { ok: false } {
+  if (!agentOf(agentService.db, id)) {
+    return { ok: false };
+  }
+  if (given.startsWith(TURN_CREDENTIAL_PREFIX)) {
+    const grant = verifyTurnCredential(id, given);
+    if (!grant) {
+      return { ok: false };
+    }
+    const t = turnOf(agentService.db, grant.turnId);
+    const s = assignmentOf(agentService.db, grant.assignmentId);
+    if (
+      !t ||
+      t.ended_at !== null ||
+      t.agent_id !== id ||
+      !s ||
+      s.closed_at !== null ||
+      (s.matter_id ?? null) !== grant.subjectId
+    ) {
+      revokeTurnCredential(grant.turnId);
+      return { ok: false };
+    }
+    return { grant, ok: true };
+  }
+  return same(given, keyOf(id)) ? { ok: true } : { ok: false };
+}
+
 /**
- * The agent tool server's requests, each with that agent's key as a bearer (else 401, the same for an unknown agent and a wrong key):
+ * The agent tool server's requests, each with either that turn's revocable bearer token (`trn_…`) or that agent's
+ * manual session key (else 401, the same for an unknown agent, wrong key, or revoked turn):
  * `/mcp/<agt_…>`, its tools (`agent-tool-mcp.ts`); `/reads/<agt_…>`, the connector's reads and its shared writes' tool pages
  * (`readsServerOf`: no tool that writes is registered), on his own Life and a frozen copy only (`isReadingThisLife`); `POST /guard/<agt_…>`, the send guard's answer for one tool call (`{ refusal }`, null when
  * it may run); `POST /spending/<agt_…>`, `{ usd }` its running turn was billed so far, the spending stop's answer
@@ -167,33 +212,36 @@ export function agentToolRequestHandler(
   agentService: AgentService,
   readFacts = guardFacts
 ) {
-  const paths: Record<string, (req: Request, id: string) => Promise<Response>> =
-    {
-      guard: async (req) => {
-        const call = await bodyOf(req, parseGuardBody);
-        return call === undefined
-          ? text("not a call", 400)
-          : Response.json({
-              refusal: sendRefusalOf(call, readFacts()) ?? null,
-            });
-      },
-      mcp: (req, id) =>
-        servedOnce(
-          registeredAgentToolServer(agentService, id),
-          req,
-          "registered-agent-tools",
-          {
-            agent: id,
-          }
-        ),
-      reads: (req, id) =>
-        isReadingThisLife()
-          ? servedOnce(readsServerOf(agentService, id), req, `reads:${id}`, {
-              readsFor: id,
-            })
-          : Promise.resolve(text("not found", 404)),
-      spending: (req, id) => spendingFetch(agentService, id, req),
-    };
+  const paths: Record<
+    string,
+    (req: Request, id: string, grant?: TurnCredentialGrant) => Promise<Response>
+  > = {
+    guard: async (req) => {
+      const call = await bodyOf(req, parseGuardBody);
+      return call === undefined
+        ? text("not a call", 400)
+        : Response.json({
+            refusal: sendRefusalOf(call, readFacts()) ?? null,
+          });
+    },
+    mcp: (req, id, grant) =>
+      servedOnce(
+        registeredAgentToolServer(agentService, id, grant),
+        req,
+        "registered-agent-tools",
+        {
+          agent: id,
+          ...(grant ? { turn: String(grant.turnId) } : {}),
+        }
+      ),
+    reads: (req, id) =>
+      isReadingThisLife()
+        ? servedOnce(readsServerOf(agentService, id), req, `reads:${id}`, {
+            readsFor: id,
+          })
+        : Promise.resolve(text("not found", 404)),
+    spending: (req, id, grant) => spendingFetch(agentService, id, req, grant),
+  };
   return async (req: Request, server?: Bun.Server<undefined>) => {
     const url = new URL(req.url);
     if (url.pathname === MAIN_SESSION_PATH) {
@@ -205,10 +253,11 @@ export function agentToolRequestHandler(
       return text("not found", 404);
     }
     const given = req.headers.get("authorization")?.replace(BEARER, "") ?? "";
-    if (!(agentOf(agentService.db, id) && same(given, keyOf(id)))) {
+    const auth = authenticateAgentRequest(agentService, id, given);
+    if (!auth.ok) {
       return text("unauthorized", 401);
     }
-    return await serve(req, id);
+    return await serve(req, id, auth.grant);
   };
 }
 

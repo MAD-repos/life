@@ -56,9 +56,9 @@ export const AgentWaitAsk = AgentWait.extend({
 }).strict();
 export type AgentWaitAsk = z.infer<typeof AgentWaitAsk>;
 
-/** An agent wait ends 5 minutes to 7 days ahead. */
+/** An agent wait ends 5 minutes to 365 days ahead (no artificial 7-day churn cap on long-term deadlines/waits). */
 const WAIT_FROM = 5 * MIN;
-const WAIT_TO = 7 * DAY;
+const WAIT_TO = 365 * DAY;
 /** The default wait, when a turn ends with neither `set_assignment_wake_conditions` nor `finish_assignment`. */
 const DEFAULT_WAIT = DAY;
 /** An event other than his answer wakes an agent once this has passed since its last turn. */
@@ -80,7 +80,7 @@ export function waitOf(input: unknown, now: number) {
   }
   const ahead = at(parsed.data.until) - now;
   return ahead < WAIT_FROM || ahead > WAIT_TO
-    ? { error: "until must be 5 minutes to 7 days ahead" }
+    ? { error: "until must be 5 minutes to 365 days ahead" }
     : { wait: parsed.data };
 }
 

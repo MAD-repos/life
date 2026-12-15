@@ -122,9 +122,9 @@
         },
         {
           "deadline": "2026-10-15T09:00:00.000Z",
-          "requestForOwner": "dec_000000000001",
           "kind": "answer",
-          "question": "Book the shop?"
+          "question": "Book the shop?",
+          "requestForOwner": "dec_000000000001"
         },
         {
           "kind": "wide_net"

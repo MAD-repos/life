@@ -7,11 +7,11 @@ import type {
   MatterNow,
   RawRef,
 } from "../../records/matter-event";
-import { writtenLinesOfMatter } from "../../records/matter-event";
 import { sourceRefOf } from "../corrections/deletions";
 import { isDerivedRefOf } from "../refs/refs";
 import { messageSenderOf } from "../units/message-by-id";
 import { locate, unsupportedNumbersOf } from "../units/quote-check";
+import { writtenLinesOfMatter } from "./matter-document";
 
 /** One source verified as read fresh in the current Observer run. */
 export interface FreshRead {
@@ -121,11 +121,14 @@ export const citedOfEvent = (e: MatterEvent): string[] => {
 /** The words event `e` writes, never its cited quotes or `said`. */
 export function wordsOfEvent(e: MatterEvent): string[] {
   if (e.kind === "opened") {
-    return [e.goal, e.title, e.matterKey].filter((w): w is string =>
+    return [e.goal, e.title, e.matterKey, e.body].filter((w): w is string =>
       Boolean(w)
     );
   }
   if (e.kind === "step") {
+    return [e.text];
+  }
+  if (e.kind === "owner_note") {
     return [e.text];
   }
   if (e.kind === "revised") {
@@ -133,6 +136,7 @@ export function wordsOfEvent(e: MatterEvent): string[] {
     return [
       e.title ?? "",
       e.matterKey ?? "",
+      e.body ?? "",
       ...(n ? [n.text, n.waitsOn ?? "", n.context ?? ""] : []),
       ...(e.unknowns ?? []),
     ].filter(Boolean);

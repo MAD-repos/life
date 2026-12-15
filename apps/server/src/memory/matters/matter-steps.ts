@@ -2,7 +2,6 @@ import { DAY } from "../../core/clock";
 import type { Episode } from "../../records/episode";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { entryLine, isListed, stands } from "../../records/ledger-entry";
-import { LATER_SHOWN } from "../../records/matter";
 import type { MatterLifecycle } from "../../records/matter-event";
 import type { Observation } from "../../records/observation";
 import { KEEP_AT, TOP_AT } from "../../records/unit";
@@ -513,55 +512,6 @@ export const matterOfSteps = <V extends FoundMatter>(
   refs: readonly string[],
   prefer?: string
 ) => matterFinderOf(book)(refs, prefer);
-
-type LaterObservation = Pick<
-  Observation,
-  "at" | "date" | "id" | "modality" | "speaker" | "subjects" | "type"
->;
-
-/** Later records: unheld observations involving its people from its oldest open day, excluding plans, conditions, promises, waits and to-dos. Each links pair runs once per prompt; no age cap. */
-export function laterRecordsOf<T extends LaterObservation>(
-  open: readonly MatterStepNow[],
-  people: ReadonlySet<string>,
-  observations: readonly T[],
-  isHeld: (id: string) => boolean,
-  refOf: (ref: string) => string
-) {
-  const [from] = open.map((s) => s.day).toSorted();
-  if (!from) {
-    return [];
-  }
-  return observations.filter(
-    (o) =>
-      o.date >= from &&
-      !isHeld(o.id) &&
-      !isActionable(o.type) &&
-      o.modality !== "plan" &&
-      o.modality !== "conditional" &&
-      [o.speaker, ...o.subjects].some((r) => people.has(refOf(r)))
-  );
-}
-
-/** The newest `LATER_SHOWN` of `v`'s later records from outside it (`laterRecordsOf`: all but its own steps), oldest first: what its direction is drafted against. Pure. */
-export function laterShownOf<T extends LaterObservation>(
-  v: Pick<
-    MatterReading,
-    "openSteps" | "owedTo" | "steps" | "waitingOn" | "with"
-  >,
-  observations: readonly T[],
-  refOf: (ref: string) => string
-) {
-  const own = new Set(v.steps.map((s) => s.ref));
-  return laterRecordsOf(
-    v.openSteps,
-    new Set(matterPeopleOf(v)),
-    observations,
-    (id) => own.has(id),
-    refOf
-  )
-    .toSorted((a, b) => a.at.localeCompare(b.at))
-    .slice(-LATER_SHOWN);
-}
 
 /** Every matter `lines` name as its records read on `today` (`matterOf`), his pins not applied: the book's step reading (`matterBookOf`). Pure. */
 export function matterReadingsOf(

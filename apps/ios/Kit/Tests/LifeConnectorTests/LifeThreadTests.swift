@@ -117,22 +117,28 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     #expect(life.askedKeys.withLock { $0.count } == 2)
 }
 
-@MainActor @Test func filesGoWithAnAskEvenAloneButNeverIntoAMattersConversation() async throws {
+@MainActor @Test func filesGoWithAnAskEvenAloneAndIntoAMattersConversation() async throws {
     let life = FakeLife()
     life.asked = { _ in #"{"kind":"reply","entry":9,"text":"A receipt.","refs":[],"acts":[]}"# }
     let thread = LifeThread(api: life)
     let photo = ThreadFile(id: "file_a", name: "Receipt.jpg", type: "image/jpeg")
-    #expect(thread.ask("Look", files: [photo], screen: MainSessionScreen(), matter: "matter/m") == nil)
-    #expect(thread.ask(" ", files: [photo], screen: MainSessionScreen()) != nil)
+    #expect(thread.ask("Look", files: [photo], screen: MainSessionScreen(), matter: "matter/m") != nil)
     try await until { thread.entries.first?.phase == .answered }
-    #expect(thread.entries.first?.files == [photo] && thread.entries.first?.words == "")
-    let sent = try #require(life.askedRequests.withLock { $0.first })
-    #expect(sent.files == [.init(id: "file_a", name: "Receipt.jpg", type: "image/jpeg")] && sent.words == "")
-    // Told on a matter's card with a photo: it goes to Life about that card, not into the matter's conversation.
-    #expect(thread.tell(about: "dec_a", titled: "Dentist", matter: "matter/m", "This one", files: [photo]) != nil)
+    #expect(thread.entries.first?.files == [photo] && thread.entries.first?.words == "Look")
+    let sentMatter = try #require(life.askedRequests.withLock { $0.first })
+    #expect(
+        sentMatter.matter == "matter/m"
+            && sentMatter.files == [.init(id: "file_a", name: "Receipt.jpg", type: "image/jpeg")])
+    #expect(thread.ask(" ", files: [photo], screen: MainSessionScreen()) != nil)
     try await until { life.askedRequests.withLock { $0.count } == 2 }
+    #expect(
+        life.askedRequests.withLock { $0.last?.files } == [.init(id: "file_a", name: "Receipt.jpg", type: "image/jpeg")]
+            && life.askedRequests.withLock { $0.last?.words } == "")
+    // Told on a matter's card with a photo: Ask Life handles it directly with both matter context and attached files.
+    #expect(thread.tell(about: "dec_a", titled: "Dentist", matter: "matter/m", "This one", files: [photo]) != nil)
+    try await until { life.askedRequests.withLock { $0.count } == 3 }
     let told = try #require(life.askedRequests.withLock { $0.last })
-    #expect(told.matter == nil && told.words == "About Dentist: This one" && told.files?.count == 1)
+    #expect(told.matter == "matter/m" && told.words == "This one" && told.files?.count == 1)
 }
 
 @MainActor @Test func askingAgainAFailedRecordKeepsItsFiles() async throws {
@@ -189,19 +195,19 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
 
 @MainActor @Test func tellingAMatterSendsHisWordsAsWrittenToItsConversation() async throws {
     let life = FakeLife()
-    life.asked = { _ in #"{"kind":"reply","entry":4,"text":"Told the Planner agent.","refs":[],"acts":[]}"# }
+    life.asked = { _ in #"{"kind":"reply","entry":4,"text":"Told Ask Life.","refs":[],"acts":[]}"# }
     let thread = LifeThread(api: life)
     thread.note(.bluetooth, .allowed)
     #expect(thread.tell(about: "dec_a", titled: "Dentist", matter: "matter_a", " Make it Friday ") != nil)
     try await until { thread.entries.first?.phase == .answered }
     let sent = try #require(life.askedRequests.withLock { $0.first })
     #expect(sent.words == "Make it Friday" && sent.matter == "matter_a")
-    // His phone's changes are Ask Life's: they wait for his next ask of it.
-    #expect(sent.phoneChanges == nil)
+    // Unified Ask Life carries pending phone changes on the very next Ask Life turn, matter-scoped or not.
+    #expect(sent.phoneChanges?.count == 1)
     thread.ask("Hello", screen: MainSessionScreen())
     try await until { life.askedRequests.withLock { $0.count } == 2 }
     let next = try #require(life.askedRequests.withLock { $0.last })
-    #expect(next.matter == nil && next.phoneChanges?.count == 1)
+    #expect(next.matter == nil && next.phoneChanges == nil)
 }
 
 @MainActor @Test func retryingAFailedTellShowsProgressInTheThread() async throws {
