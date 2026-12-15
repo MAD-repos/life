@@ -9,6 +9,8 @@ PRs: None
 
 This draft follows the [independent proposal](2026-12-15-disposable-agents.md) and [Markdown discussion](2026-12-15-matters-as-markdown.md). It records a change of recommendation and two alternatives from the owner. All are design proposals. No code, prompt, migration, automation, model trial or change to requests-only is authorized here.
 
+**Superseded on waits and daily review.** Use the [current activation plan](2026-12-15-agent-activation.md). Every ongoing wait needs a reasoned fallback. Daily reconciliation belongs in the design. The alternatives below are preserved for comparison.
+
 ## Milestones
 
 - [x] Isolation · Resolve the distinction between a Matter's responsibility and a session.
