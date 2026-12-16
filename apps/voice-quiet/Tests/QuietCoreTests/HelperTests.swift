@@ -76,18 +76,18 @@ func helperSleepWake() throws {
         old.holdSends = true
     }
     helper.sleep()
-    helper.queue.sync {}
+    helper.queue.sync { /* sleep flush scheduled */  }
     helper.queue.sync { helper.makeSocket = { _ in fresh } }
     helper.wake()
-    helper.queue.sync {}
+    helper.queue.sync { /* wake reconnect */  }
     old.completions.forEach { $0(nil) }
-    helper.queue.sync {}
+    helper.queue.sync { /* stale send completions */  }
     #expect(helper.socket === fresh)
     #expect(!fresh.cancelled)
     #expect(!helper.fence.isAsleep)
     #expect(helper.outbox.events.contains { $0.capturing == nil })
     helper.queue.sync { helper.welcomed(fresh, generation: helper.fence.generation, applied: 0) }
-    helper.queue.sync {}
+    helper.queue.sync { /* hello after wake */  }
     let types = try fresh.sent.map {
         (try JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any])?["type"] as? String
     }
@@ -111,7 +111,7 @@ func helperAnswersAndHeartbeat() throws {
         #expect(helper.unsent.isEmpty)
         helper.tickHeartbeat()
     }
-    helper.queue.sync {}
+    helper.queue.sync { /* heartbeat tick */  }
     let frames = try socket.sent.map {
         try #require(JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any])
     }
@@ -157,32 +157,38 @@ func captureEdgesKeepFIFOOrder() throws {
 
 @Test("voice-quiet-proof-request: on-demand proof drains unacked events before sending ordered heartbeat")
 func proofRequestDrainsEventsFirst() throws {
-    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let folder: URL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: folder) }
-    let file = folder.appending(path: "outbox.json")
-    let helper = Helper(
-        server: "http://localhost:1234", outboxFile: file, secrets: Secrets(macToken: "fixture-token"), log: { _ in })
-    let socket = TestSocket()
+    let file: URL = folder.appending(path: "outbox.json")
+    let macToken: String = "fixture-token"
+    let helper: Helper = {
+        Helper(
+            server: "http://localhost:1234", outboxFile: file, secrets: Secrets(macToken: macToken)
+        ) { _ in
+            // Discard test logs.
+        }
+    }()
+    let socket: TestSocket = { TestSocket() }()
     helper.queue.sync {
         helper.makeSocket = { _ in socket }
         helper.connect()
         helper.welcomed(socket, generation: helper.fence.generation, applied: 5)
     }
-    helper.queue.sync {}
-    let beforeCount = socket.sent.count
+    helper.queue.sync { /* URLSession completions drain on the helper queue */  }
+    let beforeCount: Int = socket.sent.count
     helper.queue.sync {
         helper.enqueue(capturing: ["com.FluidApp.app"])
     }
     socket.received?(.success(.string("{\"type\":\"proof.request\"}")))
-    helper.queue.sync {}
-    helper.queue.sync {}
-    let added = try socket.sent.dropFirst(beforeCount).map {
-        try #require(JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any])
+    helper.queue.sync { /* proof.request handling */  }
+    helper.queue.sync { /* heartbeat after mic */  }
+    let added: [[String: Any]] = try socket.sent.dropFirst(beforeCount).map { frame in
+        try #require(JSONSerialization.jsonObject(with: Data(frame.utf8)) as? [String: Any])
     }
     // Mic event is sent first, then heartbeat carrying lastSeq >= that mic event's seq.
     #expect(added.first?["type"] as? String == "mic")
     #expect(added.last?["type"] as? String == "heartbeat")
-    let micSeq = try #require(added.first?["seq"] as? Int)
-    let proofSeq = try #require(added.last?["lastSeq"] as? Int)
+    let micSeq: Int = try #require(added.first?["seq"] as? Int)
+    let proofSeq: Int = try #require(added.last?["lastSeq"] as? Int)
     #expect(proofSeq >= micSeq)
 }

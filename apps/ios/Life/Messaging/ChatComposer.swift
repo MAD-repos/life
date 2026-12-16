@@ -215,7 +215,7 @@ struct ChatComposer: View {
     private var isDraftingReply: Bool {
         guard let entry = draftAskEntry else { return false }
         if entry.phase == .sending || entry.phase == .waiting { return true }
-        return entry.handed?.contains(where: { $0.running == true }) == true
+        return entry.handed?.contains { $0.running == true } == true
     }
 
     private var draftAskFailure: String? {
@@ -229,7 +229,6 @@ struct ChatComposer: View {
         if draftEdit == nil, slot.isEmpty, !isFocused, !isMenuOpen, let chat = draftReplyChat {
             if isDraftingReply, let entry = draftAskEntry {
                 draftReplyProgress(for: entry)
-                    .lineLimit(1)
                     .padding(.horizontal, Metrics.Spacing.m)
                     .frame(minHeight: Metrics.chip)
                     .glassEffect(.overContent, in: .rect(cornerRadius: Metrics.Radius.pill))

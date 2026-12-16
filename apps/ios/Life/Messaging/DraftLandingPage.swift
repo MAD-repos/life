@@ -1,4 +1,3 @@
-import Wire
 import LifeMessaging
 import LifeNavigation
 import LifeWire
