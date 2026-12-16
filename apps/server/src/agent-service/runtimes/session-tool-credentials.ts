@@ -1,3 +1,4 @@
+import type { Database } from "bun:sqlite";
 import { createHmac, randomBytes } from "node:crypto";
 import { join } from "node:path";
 import type { SessionToolCredentials } from "../../../../claude-plugin/agent-tool-wire";
@@ -29,65 +30,59 @@ export interface TurnCredentialGrant {
   readonly turnId: number;
 }
 
-const grantsByKey = new Map<string, TurnCredentialGrant>();
-const keyByTurnId = new Map<number, string>();
+// A turn ID is unique only inside the service database that claimed it.
+const grants = new WeakMap<Database, Map<number, TurnCredentialGrant>>();
 
-/** Mints a fresh revocable turn token bound strictly to `(turnId, agentId, assignmentId, subjectId)`. */
-export function issueTurnCredential(input: {
-  agentId: string;
-  assignmentId: string;
-  subjectId?: string | null;
-  turnId: number;
-}): TurnCredentialGrant {
-  revokeTurnCredential(input.turnId);
+export function issueTurnCredential(
+  db: Database,
+  input: Omit<TurnCredentialGrant, "key">
+): TurnCredentialGrant {
+  const turns = grants.get(db) ?? new Map<number, TurnCredentialGrant>();
   const key = `${TURN_CREDENTIAL_PREFIX}${randomBytes(TURN_TOKEN_BYTES).toString("hex")}`;
-  const grant: TurnCredentialGrant = { ...input, key };
-  grantsByKey.set(key, grant);
-  keyByTurnId.set(input.turnId, key);
+  const grant = { ...input, key };
+  turns.set(input.turnId, grant);
+  grants.set(db, turns);
   return grant;
 }
 
-/** Immediately revokes any turn-scoped credential for `turnId`. */
-export function revokeTurnCredential(turnId: number): void {
-  const existing = keyByTurnId.get(turnId);
-  if (existing !== undefined) {
-    keyByTurnId.delete(turnId);
-    grantsByKey.delete(existing);
+export function revokeTurnCredential(db: Database, turnId: number): void {
+  grants.get(db)?.delete(turnId);
+}
+
+export function revokeAgentTurnCredentials(
+  db: Database,
+  agentId: string
+): void {
+  const turns = grants.get(db);
+  if (!turns) {
+    return;
+  }
+  for (const [id, grant] of turns) {
+    if (grant.agentId === agentId) {
+      turns.delete(id);
+    }
   }
 }
 
-/** Immediately revokes every turn-scoped credential currently held by `agentId`. */
-export function revokeAgentTurnCredentials(agentId: string): void {
-  const matching = [...grantsByKey.entries()].filter(
-    ([, grant]) => grant.agentId === agentId
-  );
-  for (const [key, grant] of matching) {
-    grantsByKey.delete(key);
-    keyByTurnId.delete(grant.turnId);
-  }
-}
-
-/** The active turn-scoped credential minted for `turnId`, if still valid. */
 export function activeTurnCredentialOf(
+  db: Database,
   turnId: number
 ): TurnCredentialGrant | undefined {
-  const key = keyByTurnId.get(turnId);
-  return key === undefined ? undefined : grantsByKey.get(key);
+  return grants.get(db)?.get(turnId);
 }
 
-/** Verifies bearer token `given` as a live turn-scoped credential for `agentId`; undefined if unknown, wrong agent, or revoked. */
 export function verifyTurnCredential(
+  db: Database,
   agentId: string,
   given: string
 ): TurnCredentialGrant | undefined {
-  if (!given.startsWith(TURN_CREDENTIAL_PREFIX)) {
-    return undefined;
+  const active = grants.get(db)?.values() ?? [];
+  for (const grant of active) {
+    if (grant.agentId === agentId && same(given, grant.key)) {
+      return grant;
+    }
   }
-  const grant = grantsByKey.get(given);
-  if (!(grant && grant.agentId === agentId && same(given, grant.key))) {
-    return undefined;
-  }
-  return grant;
+  return undefined;
 }
 
 /** The derived manual-session key of agent `id`'s agent tool server (for Continue on your Mac plugin files). */

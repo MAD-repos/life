@@ -76,7 +76,7 @@ import {
 // (`main-session-fresh.ts`, its first message then opening with his last exchanges): its brief is never a
 // message but its standing instructions, sent from code on every open (`mainAgentOf`), so a brief changed by an update
 // reaches the same session and its conversation; an ask while one opens or runs steers it (`answer`). His presence on the Ask
-// Life screen keeps the session open (`keepMainSession`). Its answer is its Markdown, with Life's blocks
+// Life screen warms the runtime (`keepMainSession`). Its answer is its Markdown, with Life's blocks
 // (`wire/answer-blocks.ts`) checked before he sees them. It runs as one of his own sessions in full and acts on his
 // word with full power (his yes of 21 Nov 2026): its agent tool server's acts (`main-session-tools.ts`, the shared writes) each take `said`, his words of this
 // ask found by `hisWordsIn`; the send guard still refuses its sends and his connector's writes, so anything outward in
@@ -142,7 +142,7 @@ async function mainOf(agentService: AgentService) {
 }
 
 /**
- * His presence on the Ask Life screen: keeps the main session's session open, when it stands and has one (none: his
+ * His presence on the Ask Life screen: warms the runtime, when it stands and has one (none: his
  * first words make it; presence makes nothing). Why not, when it can't.
  */
 export async function keepMainSession(
@@ -571,7 +571,8 @@ async function answerNow(
           isFresh ? null : a.session,
           `${moved}${isFresh ? carriedOf(db, entry) : ""}${message.text}`,
           heard.hear,
-          signal
+          signal,
+          isFresh
         );
         const cancelRun = () => runtime.cancel(run.ref).catch(() => undefined);
         handle.phase = "running";

@@ -163,7 +163,11 @@ async function spendingFetch(
     return text("not a spend", 400);
   }
   const open = openTurn(agentService.db, id);
-  if (grant === undefined && open && activeTurnCredentialOf(open.id)) {
+  if (
+    grant === undefined &&
+    open &&
+    activeTurnCredentialOf(agentService.db, open.id)
+  ) {
     return text("unauthorized", HTTP_UNAUTHORIZED);
   }
   return Response.json({
@@ -181,7 +185,7 @@ function authenticateAgentRequest(
     return { ok: false };
   }
   if (given.startsWith(TURN_CREDENTIAL_PREFIX)) {
-    const grant = verifyTurnCredential(id, given);
+    const grant = verifyTurnCredential(agentService.db, id, given);
     if (!grant) {
       return { ok: false };
     }
@@ -191,11 +195,12 @@ function authenticateAgentRequest(
       !t ||
       t.ended_at !== null ||
       t.agent_id !== id ||
+      t.assignment_id !== grant.assignmentId ||
       !s ||
       s.closed_at !== null ||
       (s.matter_id ?? undefined) !== (grant.subjectId ?? undefined)
     ) {
-      revokeTurnCredential(grant.turnId);
+      revokeTurnCredential(agentService.db, grant.turnId);
       return { ok: false };
     }
     return { grant, ok: true };

@@ -157,7 +157,7 @@ export interface Runtime {
     agent: Agent,
     ref: string
   ) => Promise<PendingContinueOnMac | undefined> | Promise<void>;
-  /** Keeps session `ref` open for `agent` with no prompt (his presence on Ask Life), as `talk` keeps it; refused with `SessionLive` while anything else runs it. */
+  /** Warms the runtime without prompting. Codex warms only the process until the turn is claimed. */
   keep: (agent: Agent, ref: string) => Promise<void>;
   /**
    * Why background turns on `model` (`Agent.model`) wait now though the program runs (its model provider failing,
@@ -203,6 +203,7 @@ export interface Runtime {
     ref: string | null,
     message: string,
     onUpdate: (u: Update) => void,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    isNew?: boolean
   ) => Promise<Run & { link: string; ref: string }>;
 }

@@ -46,18 +46,9 @@ import {
   watchTurnOf,
 } from "./codex-turn-watch";
 
-// Codex native runtime over `codex app-server` (JSON-RPC 2.0 over stdio NDJSON): every agent's thread on one shared
-// server (`codex-server.ts`), kept warm across its runs (`session-runtime.ts`). Passes Life's send guard + trust via the
-// server's startup `-c hooks=...` so `CODEX_GUARD_KEY` matches; per thread, `a.rules` via native
-// `developerInstructions`, `mcp_servers` (its own agent tool server key) on both `thread/start` and `thread/resume`, and its agent on
-// its tools' environment (`LIFE_AGENT_SERVICE_AGENT`).
-
 const CODEX_ENGINE_KEYS = ["CODEX_API_KEY", "OPENAI_API_KEY"];
 
-/**
- * A second Life's Codex isolation config: runs under `CODEX_HOME` (Life's own Codex home, none of his `~/.codex`),
- * with agent/extra features, project docs, skills and web search disabled.
- */
+/** A second Life uses its own CODEX_HOME, without personal config, project docs, skills, extra features or web search. */
 export const SECOND_LIFE_CODEX = {
   features: Object.fromEntries(
     [...CODEX_OFF, ...CODEX_AGENT_OFF].map((f) => [f, false])
@@ -401,7 +392,6 @@ function heardCompaction(
   }
 }
 
-/** A cancelled turn's end. */
 const CANCELLED = {
   end: { ok: false, why: "cancelled" },
   isProviderError: false,
@@ -787,13 +777,22 @@ export const codexAppRuntime = (
     deps.probeWithin,
     deps.resolveBinary
   );
+  const serverOf = (isMain: boolean): Promise<CodexServer> =>
+    isMain ? mainServer() : workers();
   const open = openOf(
     isOwn,
     launchWithin,
     pause,
-    (isMain) => (isMain ? mainServer() : workers()),
+    serverOf,
     deps.silentWithin,
     deps.windows ?? WINDOWS
   );
-  return { ...sessionRuntime(row, open, keepWarm), paused: pause.block };
+  return {
+    ...sessionRuntime(row, open, keepWarm),
+    // A resumed thread pins its MCP headers. Only warm the shared process until the claim supplies its key.
+    async keep(a): Promise<void> {
+      await serverOf(isOwn && a.isMainSession === true);
+    },
+    paused: pause.block,
+  };
 };
