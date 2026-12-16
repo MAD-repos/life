@@ -3,6 +3,7 @@
 
 import { z } from "zod";
 import { execSyncResult } from "../shared/script-cli";
+import { hasStaticTests, scopeOf } from "./check-scope";
 import { hostedGroups } from "./hosted-check";
 
 const TRUSTED_WORKFLOW_PATH = ".github/workflows/portable.yml";
@@ -23,6 +24,12 @@ const HOSTED_JOB_RE =
 const SELF_CERTIFYING_PATHS = new Set([
   ".github/workflows/portable.yml",
   "scripts/gates/check-commands.ts",
+  "scripts/gates/check-scope.ts",
+  "scripts/gates/check-swift-targets.ts",
+  "scripts/gates/check-trees.ts",
+  "scripts/gates/static-tests.json",
+  "scripts/gates/note-test-file.ts",
+  "apps/server/src/core/git.ts",
   "scripts/gates/check.ts",
   "scripts/gates/hosted-check.ts",
   "scripts/gates/hosted-digest.ts",
@@ -121,8 +128,10 @@ const groupOfJob = (job: HostedJobRecord): [string, string[]] | undefined => {
 
 /** Maps successful hosted jobs from a trusted run to their exact step names. */
 export const hostedProofFromJobs = (
-  runId: number,
-  jobs: HostedJobRecord[]
+  run: HostedRunRecord,
+  jobs: HostedJobRecord[],
+  changed: string[] | null,
+  baseRef?: string
 ): HostedProofResult | undefined => {
   const entries = jobs
     .map(groupOfJob)
@@ -133,6 +142,19 @@ export const hostedProofFromJobs = (
   const steps = new Set<string>(
     entries.flatMap(([, stepNames]: [string, string[]]): string[] => stepNames)
   );
+  // The PR application job also runs the extra static suite for this selection.
+  // A full application job, a static lint job or a cache hit alone cannot prove it.
+  if (
+    groups.includes("application") &&
+    run.event === "pull_request" &&
+    baseRef?.length === run.head_sha.length &&
+    run.display_title === `Life CI [scoped:${baseRef}]` &&
+    changed &&
+    hasStaticTests(scopeOf(changed))
+  ) {
+    steps.add("static tests");
+  }
+  const runId = run.id;
   return groups.length > 0 ? { groups, runId, steps } : undefined;
 };
 
@@ -185,5 +207,10 @@ export const readHostedProof = (
   if (!parsedJobs.success) {
     return undefined;
   }
-  return hostedProofFromJobs(run.id, parsedJobs.data.jobs);
+  return hostedProofFromJobs(
+    run,
+    parsedJobs.data.jobs,
+    changed,
+    options?.baseRef
+  );
 };

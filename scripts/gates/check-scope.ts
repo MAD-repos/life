@@ -3,6 +3,29 @@ import { existsSync } from "node:fs";
 import { git } from "@life/server/src/core/git";
 import staticTests from "./static-tests.json" with { type: "json" };
 
+/** Include both sides of renames and preserve unusual paths in every check selector. */
+export const readChangedPaths = (
+  cwd: string,
+  base: string,
+  head?: string
+): string[] => {
+  const diff = git(cwd, [
+    "diff",
+    "--no-renames",
+    "--name-only",
+    "-z",
+    base,
+    ...(head === undefined ? [] : [head]),
+    "--",
+  ]);
+  if (diff.exitCode !== 0) {
+    throw new Error(
+      `Cannot determine check scope: ${diff.stderr.toString().trim()}`
+    );
+  }
+  return diff.stdout.toString().split("\0").filter(Boolean);
+};
+
 // App-level contributor instructions still require a PR. They are not build inputs.
 const APP_GUIDE =
   /^apps\/(?:ios|voice-(?:server|quiet|identity))\/(?:AGENTS|CLAUDE)\.md$/u;
@@ -552,6 +575,9 @@ const needsLive = (
   }
   return true;
 };
+export const hasStaticTests = (scope: TestScope | null): boolean =>
+  scope?.changed === true && scope.extra.length > 0;
+
 export const scopedSteps = (
   steps: Record<string, string[]>,
   files: string[],
@@ -589,10 +615,7 @@ export const scopedSteps = (
       inputs.some((f) => PYTHON_APPS.test(f)) && steps["py compile"],
     // Run whole-repo static tests in a bounded parallel pool beside the affected suite (SpawnSyncEventLoop is guarded
     // in `note-test-file.ts`, #1650).
-    "static tests":
-      scope.changed &&
-      scope.extra.length > 0 &&
-      testStep(scope.extra, "static"),
+    "static tests": hasStaticTests(scope) && testStep(scope.extra, "static"),
     test: scope.changed
       ? testStep([`--changed=${baseRef}`, ...testRoots])
       : scope.extra.length > 0 && testStep(scope.extra),

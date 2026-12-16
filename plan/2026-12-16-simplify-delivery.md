@@ -1,4 +1,4 @@
-# Simplify Life CI and delivery [PAUSED]
+# Simplify Life CI and delivery [REVIEWING]
 
 Created: 2026-12-16
 Updated: 2026-12-16
@@ -9,17 +9,47 @@ An agent can take an ordinary change from a focused test through a verified rele
 negotiating a turn on the Mac. It chooses the debugging strategy, additional tests and optional
 reviews. The tools enforce permission, required evidence and recovery. No new coordinator.
 
-Paused after planning at the owner's request for a plan. Implementation, changes to GitHub
-rules and shared agent instructions, and release actions remain out of scope. Keep the existing
-publisher until its replacement passes the cases below. Preserve explicit exceptions and approvals.
+## Scope amendment, 16 December
+
+The owner selected the script cleanup only. The broader rollout below stays paused.
+No ruleset, agent configuration, deployment or new merge service. Retain the scheduling
+guard, privacy checks, approvals, lock, recorded attempt and remote verification.
 
 ## Milestones
 
-- [ ] Show one CI result · D01
-- [ ] Avoid duplicate local checks · D02
-- [ ] Enforce safe publication · D03
-- [ ] Retire redundant coordination · D04
-- [ ] Verify each release target · D05
+- [x] Verify the integrated tree · S01
+- [x] Reuse the scoped application checks · S02
+- [ ] Exercise the three regressions and publish · S03
+
+S01 replaces both filename comparisons with Git's actual merge. For a behind branch,
+require confirmed mergeability and check the exact combined tree against the admitted base
+in a disposable detached checkout before locking. Require matching evidence on that tree
+and base, recheck branch identity under lock and verify the squash against the same tree.
+Remove the redundant flag. Exercise clean same-file changes, disjoint changes, conflicts,
+stale evidence and interrupted publication.
+
+S02 credits the extra static tests only for successful scoped application jobs on the
+matching PR head and base. Restrict changes to shared selectors from certifying themselves.
+Leave private checks local and keep the fallback for missing evidence. Cover a mixed
+fixture and server change, partial jobs, filtered runs and base drift.
+
+S03 uses focused fixture tests and the normal PR flow. Revert via a PR on incorrect
+admission or reuse. Reconcile any uncertain write before another attempt.
+
+Review correction. Keep outgoing proof on direct publication. For PRs inspect the original
+history for privacy and check the candidate in the merge command against its actual parent.
+Use the same NUL-delimited diff with rename detection off for hosted and local selection.
+
+## Outcome
+
+The same-file fixture writes proof for the proposed squash and preserves the topic branch.
+The merge harness rejects old proof and verifies the new tree and trailer. A mixed fixture
+and code change credits static tests only to the scoped application job. The current PR
+changes verification itself, so local verification must still run. The two focused test
+runs passed 77 cases. TypeScript and the repository Biome check passed. Hosted CI and
+remote squash verification are pending at submission.
+
+## Earlier proposal, deferred except where superseded above
 
 ## Starting point
 
@@ -108,7 +138,7 @@ or changing holds still need a local decision, keep one small local publisher. N
 
 ## D04. Retire redundant coordination
 
-Remove the redundant `--land` spelling and update callers together. Remove the landing queue
+Remove the landing queue
 once real local work uses the normal resource guard. Keep memory and swap limits, build
 concurrency limits, simulator exclusion and release protection. Test two competing builds,
 a release, a stale lock and nested commands. A hosted wait must hold no Mac slot.
@@ -140,6 +170,3 @@ On an unexplained disagreement, retain existing enforcement and fix the smallest
 If a cutover fails, stop new publication, reconcile in-flight writes, restore the previous
 publisher and verify it before reverting only the new rule with authorization. Never weaken
 unrelated protections. Revert scheduling and status changes independently. Keep recovery records.
-
-Next after implementation authorization, replay D01 locally with synthetic job results, then
-publish the advisory result through the existing process. Retire nothing on the strength of a plan.

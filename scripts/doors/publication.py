@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -69,18 +70,6 @@ def direct(path, attempt, fd):
     print(f"Verified {head} on origin/main")
 
 
-def can_merge_behind_main(base, head, mergeable):
-    if mergeable != "MERGEABLE":
-        return False
-    merge_tree = subprocess.run(["git", "merge-tree", "--write-tree", base, head], capture_output=True)
-    if merge_tree.returncode != 0:
-        return False
-    merge_base = git("merge-base", base, head)
-    base_files = set(git("diff", "--name-only", "--no-renames", "-z", merge_base, base).split("\0")) - {""}
-    head_files = set(git("diff", "--name-only", "--no-renames", "-z", merge_base, head).split("\0")) - {""}
-    return not (base_files & head_files)
-
-
 def admit(pr, attempt):
     data = json.loads(read("gh", "pr", "view", pr, "--json",
                            "state,isCrossRepository,baseRefName,headRefName,headRefOid,isDraft,reviewDecision,labels,mergeable"))
@@ -94,20 +83,42 @@ def admit(pr, attempt):
             and not any(label["name"].lower() in ("hold", "do not merge", "do-not-merge") for label in data.get("labels", [])),
             "PR is on hold, draft or awaiting approval.")
     require(head != base, "No change to land.")
-    if not contains(base, head):
-        require(can_merge_behind_main(base, head, data.get("mergeable")),
-                "Branch is behind origin/main with conflicts, overlapping changes, or unconfirmed mergeability. Rebase/refresh, push and reassess before running tools/merge-pr.sh --land.")
+    if contains(base, head):
+        return git("rev-parse", head + "^{tree}")
+    merge = subprocess.run(["git", "merge-tree", "--write-tree", base, head], capture_output=True, text=True)
+    require(data.get("mergeable") == "MERGEABLE" and merge.returncode == 0,
+            "Branch is behind origin/main with conflicts or unconfirmed mergeability. Resolve or refresh and retry.")
+    return merge.stdout.splitlines()[0]
+
+
+def check_candidate(attempt, env):
+    # A squash has one parent. The detached checkout writes proof to the shared Git directory.
+    print("Main advanced. Checking the proposed squash in a detached checkout.", flush=True)
+    candidate = git("commit-tree", attempt["candidateTree"], "-p", attempt["base"], "-m", "Check proposed squash")
+    with tempfile.TemporaryDirectory(prefix="life-merge-") as directory:
+        checkout = str(Path(directory) / "candidate")
+        git("worktree", "add", "--quiet", "--detach", checkout, candidate)
+        try:
+            env = {**env, "LIFE_CODE_DIR": checkout, "LIFE_NO_HOSTED_PROOF": "1"}
+            subprocess.run(["bun", "install", "--frozen-lockfile", "--ignore-scripts"], cwd=checkout, env=env, check=True)
+            subprocess.run(LAND_CHECK, cwd=checkout, env=env, check=True)
+        finally:
+            git("worktree", "remove", "--force", checkout)
 
 
 def prepare(pr, attempt):
     if pr:
-        admit(pr, attempt)
+        attempt["candidateTree"] = admit(pr, attempt)
         subprocess.run([*DOOR, pr, "--check-only", "--ignore-base"], check=True)
     else:
         require(contains(attempt["base"], attempt["head"]), "Refresh this branch on origin/main before pushing.")
         inspect_range(attempt, "--direct")
     env = {k: v for k, v in os.environ.items() if not k.startswith("LIFE_CHECK_") and k != "HEAVY_HELD"}
-    subprocess.run(LAND_CHECK, env={**env, "HEAVY_LANE": "land"}, check=True)
+    env["HEAVY_LANE"] = "land"
+    if pr and not contains(attempt["base"], attempt["head"]):
+        check_candidate(attempt, env)
+    else:
+        subprocess.run(LAND_CHECK, env=env, check=True)
 
 
 def reconcile_first(path):
@@ -131,10 +142,12 @@ def publish(pr, path, lock):
     reconcile_first(path)
     require(fetch_main() == attempt["base"] and snapshot() == {k: attempt[k] for k in ("head", "tree")},
             "Publication target moved during checks. Refresh and reassess.")
-    inspect_range(attempt, "--proof")
     if pr:
-        admit(pr, attempt)
+        require(admit(pr, attempt) == attempt["candidateTree"], "Merged tree changed during checks.")
+        # The merge command verifies candidate proof. Scrub every original commit here.
         inspect_range(attempt, "--pr")
+    else:
+        inspect_range(attempt, "--proof")
     record(path, attempt)
     if pr:
         subprocess.run([*DOOR, pr], check=True, pass_fds=(lock.fileno(),),
@@ -149,7 +162,7 @@ def mark(pr, branch, base, head, tree):
     attempt = json.loads(path.read_text())
     require(attempt["phase"] == "preparing" and attempt["target"] == pr
             and branch == "main" and attempt["head"] == head
-            and attempt["base"] == base and attempt["tree"] == tree,
+            and attempt["base"] == base and attempt["candidateTree"] == tree,
             "Publication target moved during landing.")
     record(path, {**attempt, "base": base, "head": head, "tree": tree, "phase": "publishing"})
 
@@ -159,11 +172,9 @@ def main(mode, *args):
         return mark(*args)
     if mode == "merge" and "--check-only" in args:
         os.execvp("bun", [*DOOR, *args])
-    if mode == "merge" and args[:1] == ("--land",):
-        mode, args = "land", args[1:]
     require((mode == "direct" and not args) or
-            (mode in ("merge", "land") and len(args) == 1 and args[0].isdecimal()),
-            "Usage: tools/merge-pr.sh [--land] NUMBER or tools/push-main.sh")
+            (mode == "merge" and len(args) == 1 and args[0].isdecimal()),
+            "Usage: tools/merge-pr.sh NUMBER or tools/push-main.sh")
     common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir"))
     with (common / "life-publication.lock").open("a") as lock:
         path = common / "life-publication.json"

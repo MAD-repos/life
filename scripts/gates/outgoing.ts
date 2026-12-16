@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { gitOut } from "@life/server/src/core/git";
 import policy from "../../.work-on-code.json" with { type: "json" };
 import { mapPool } from "../shared/worker-pool";
+import { readChangedPaths } from "./check-scope";
 import { hasPublicationProof, readCleanTree } from "./check-trees";
 import { scrub } from "./scrub-check";
 
@@ -89,16 +90,7 @@ const inspect = async (commit: string, isOwner: boolean): Promise<void> => {
 
 const assertProof = (base: string, head: string): void => {
   const tree = readCleanTree(".");
-  const files = gitOut(".", [
-    "diff",
-    "--name-only",
-    "--no-renames",
-    "-z",
-    base,
-    head,
-  ])
-    .split("\0")
-    .filter(Boolean);
+  const files = readChangedPaths(".", base, head);
   if (
     tree === null ||
     gitOut(".", ["rev-parse", "HEAD"]) !== head ||
@@ -134,9 +126,7 @@ const checkRef = async (line: string, mode: string): Promise<void> => {
       gitOut(".", ["merge-base", "--is-ancestor", base, head]);
     }
     if (mode === "--proof" || mode === "hook") {
-      const proofBase =
-        mode === "--proof" ? gitOut(".", ["merge-base", base, head]) : base;
-      assertProof(proofBase, head);
+      assertProof(base, head);
     }
   }
   if (mode === "--proof") {
