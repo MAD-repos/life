@@ -157,6 +157,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   Off), then Pin, Mute, Archive, Unread and "Show hidden messages"). The Messaging tab's badge counts his
   chats with unread, read while Life is in front too; while Messaging is in front one held poll keeps the list and the
   open chat live. Messaging sends the exact draft shown on his Send; replies, reactions and edits use the same card flow.
+- A draft he sends from a chat page stays where it is, header and all: each bubble turns from dashed to pending to
+  sent in place ("Sending 2 of 3…", then "✓ Sent" where the chips were) and leaves the foot as its own message lands
+  above, so the page never jumps and no words show twice. A draft sent from another tab or a notification still leaves
+  the page once answered.
 - A chat page has its composer and a failed send stays as "Not sent" with Try again. Long press lifts a message with
   its reaction bar; swipe replies, and the menu offers Forward and Translate. Voice notes light their words as they play.
 - Above the composer, “Pair again to send from Messaging” appears when this phone is not paired to send, with Pair again opening pairing in Settings.

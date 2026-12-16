@@ -465,13 +465,14 @@ struct ChatComposer: View {
             return
         }
         if !isChanged { life.cards.cancelDraftEdit(in: target) }
+        let shown: LifeWire.ChatPage.Draft? = page.read.value?.draft.flatMap { $0.requestForOwner == ref ? $0 : nil }
         Task {
             let end = await sends.answerDraft(
                 isChanged
                     ? .editThenSend(submission, option: option)
                     : .card(
                         AnswerRequest(ref: ref, options: [option], cardVersion: submission.edit.cardVersion)),
-                ref: ref)
+                ref: ref, shown: shown)
             if end == .outOfReach, !isChanged {
                 // Nothing went: his draft opens here again, as it was.
                 life.cards.beginDraftEdit(submission.edit, in: target)

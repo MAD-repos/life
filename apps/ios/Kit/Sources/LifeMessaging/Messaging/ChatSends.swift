@@ -55,10 +55,12 @@ public final class ChatSends {
         public let words: String
         public var isSent: Bool
     }
-    /// An edited agent draft currently sending: keeps his edited words and replacement ref until shown.
+    /// An agent draft he sent from this page: the draft as he saw it, its words (his edited ones, else the draft's),
+    /// and the ref that sends (an edit's copy), standing in for its messages until every one is shown.
     public struct ActiveDraftSend: Equatable, Sendable {
         public let originalRef: String
         public var activeRef: String
+        public let draft: ChatPage.Draft
         public let words: [String]
     }
     /// Confirmed sends are reloadable from Life; unfinished or uncertain work pins its composer.
@@ -68,7 +70,7 @@ public final class ChatSends {
     }
     /// His Sends on this page, in order.
     public private(set) var outgoing: [Outgoing] = []
-    /// An edited agent draft currently sending, before the page refreshes past its card.
+    /// An agent draft sending or sent from this page, until the page shows each of its messages.
     public private(set) var activeDraft: ActiveDraftSend?
     /// His edits on this page, pending on their own bubble until shown.
     public private(set) var edits: [MessageRef: Edit] = [:]
@@ -88,7 +90,7 @@ public final class ChatSends {
     private let now: @Sendable () -> Date
     private let newest: @MainActor (ChatRef) -> MessageRef?
     private let handBackMatter: @MainActor (String) async -> Void
-    private var shownByCards: Set<String> = []
+    private var landedByCard: [String: Int] = [:]
     private var shownTexts: [MessageRef: String] = [:]
     /// Puts Sends back in the composer, in order.
     @ObservationIgnored public var giveBack: @MainActor ([ReturnedSend]) -> Void = { _ in }
@@ -104,7 +106,7 @@ public final class ChatSends {
 
     /// Submit now or hold behind the active send. For an unchanged blocked draft, check for new messages since the block.
     public func send(_ card: OwnerComposedMessage, id: UUID = UUID()) async {
-        (refusal, movedBy, redrafting, activeDraft) = (nil, nil, nil, nil)
+        (refusal, movedBy, redrafting) = (nil, nil, nil)
         if let message = card.editedMessage { await edit(message, card); return }
         var one = Outgoing(id: id, card: card, phase: .held)
         if let blocked, blocked.card.draft == card.draft { (one.ref, one.askedAt) = (blocked.ref, blocked.askedAt) }
@@ -122,14 +124,22 @@ public final class ChatSends {
         await go(id, after: failure)
     }
 
-    /// Fence double taps. If the chat moved, restore his edits and release the matter.
-    public func answerDraft(_ answer: ChatAnswer, ref: String) async -> ChatAnswerEnd {
+    /// Fence double taps. If the chat moved, restore his edits and release the matter. An outgoing answer keeps
+    /// `shown`, the draft as he saw it, standing in for its messages (`activeDraft`) from his tap until they land.
+    public func answerDraft(_ answer: ChatAnswer, ref: String, shown: ChatPage.Draft? = nil) async -> ChatAnswerEnd {
         guard answeringDraft != ref else { return .answered(ref: ref, .anotherAnswerRunning) }
         answeringDraft = ref
         defer { if answeringDraft == ref { answeringDraft = nil } }
-        (refusal, movedBy, redrafting, activeDraft) = (nil, nil, nil, nil)
-        if case .editThenSend(let submission, _) = answer {
-            activeDraft = ActiveDraftSend(originalRef: ref, activeRef: ref, words: submission.words)
+        (refusal, movedBy, redrafting) = (nil, nil, nil)
+        if let shown {
+            switch answer {
+            case .card:
+                activeDraft = ActiveDraftSend(originalRef: ref, activeRef: ref, draft: shown, words: shown.bubbles)
+            case .editThenSend(let submission, _):
+                activeDraft = ActiveDraftSend(originalRef: ref, activeRef: ref, draft: shown, words: submission.words)
+            case .editOnly, .sendsNothing, .typed:
+                break
+            }
         }
         let end = await answerSend(answer) { [weak self] newRef, _ in
             guard let self, activeDraft?.originalRef == ref else { return }
@@ -157,25 +167,30 @@ public final class ChatSends {
         return end
     }
 
-    /// A newer draft landed: the redraft is over.
+    /// A newer draft landed: the redraft is over. A draft he sent stands in until its messages land, whatever the
+    /// page's draft became.
     public func redrafted() {
         if redrafting != nil { movedBy = nil }
-        (redrafting, activeDraft) = (nil, nil)
+        redrafting = nil
     }
 
-    /// Reach went away (Life, or the chat's network), or he left the page: every held Send back to the composer.
+    /// Reach went away (Life, or the chat's network), or he left the page: every held Send back to the composer, and a
+    /// sent draft whose answer ended no longer stands in (the page shows its messages as they land).
     public func stopHolding() {
+        if let active = activeDraft, answeringDraft != active.originalRef { activeDraft = nil }
         let held = outgoing.filter { $0.phase == .held }
         guard !held.isEmpty else { return }
         outgoing.removeAll { $0.phase == .held }
         giveBack(held.map(\.card.returned))
     }
 
-    /// The cards whose message the page now shows (`sentByCard`).
-    public func shown(byCards refs: Set<String>) {
-        shownByCards = refs
+    /// How many of each card's messages the page now shows (`sentByCard`, each part as it is confirmed).
+    public func shown(byCards counts: [String: Int]) {
+        landedByCard = counts
         dropShown()
     }
+    /// How many of `ref`'s messages the page shows: its first ones, which no longer stand in at the foot.
+    public func landed(_ ref: String?) -> Int { ref.flatMap { landedByCard[$0] } ?? 0 }
     /// The words the page now shows on each message he edits.
     public func shown(texts: [MessageRef: String]) {
         shownTexts = texts
@@ -183,9 +198,9 @@ public final class ChatSends {
     }
 
     private func dropShown() {
-        outgoing.removeAll { $0.phase == .sent && $0.ref.map(shownByCards.contains) == true }
+        outgoing.removeAll { $0.phase == .sent && landed($0.ref) >= $0.card.words.count }
         edits = edits.filter { !($0.value.isSent && shownTexts[$0.key] == $0.value.words) }
-        if let active = activeDraft, shownByCards.contains(active.activeRef) { activeDraft = nil }
+        if let active = activeDraft, landed(active.activeRef) >= active.words.count { activeDraft = nil }
     }
     private func edit(_ message: MessageRef, _ card: OwnerComposedMessage) async {
         edits[message] = Edit(words: card.words.first ?? "", isSent: false)
