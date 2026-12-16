@@ -223,7 +223,6 @@ it("otaHandlerOf serves only its routes, logs a whole download, and leaves HEAD 
   const eventsPath = join(dir, "events.jsonl");
   const handle = otaHandlerOf({
     eventsPath,
-    hint: "",
     ipaPrefix: "Life",
     port: 0,
     publicDir: dir,

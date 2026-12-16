@@ -8,10 +8,12 @@ import { dirname, join } from "node:path";
 import { buildNumber, clock } from "@life/server/src/core/clock";
 import { git, gitOut } from "@life/server/src/core/git";
 import { exec, execOk } from "@life/server/src/core/proc";
+import { SECRETS } from "@life/server/src/core/secret";
 import {
   launchdDomain,
   plistOf,
 } from "@life/server/src/host/platform/launchd-mac";
+import { VOICE_URL } from "@life/server/src/sources/voice-server/voice-server-call";
 import project from "../../apps/ios/project.yml";
 import { inHeavyLane } from "../gates/heavy-lane";
 import { parseScriptArgs, timedStep } from "../shared/script-cli";
@@ -41,7 +43,6 @@ const TRAILING_DOT = /\.$/u;
 const APP = {
   defaultPort: 8445,
   derivedDirName: "phone-ota",
-  hint: "Tailscale-only Ad Hoc build. Full app (Bluetooth, Watch, Widgets).",
   ipaPrefix: "Life",
   localPort: 46_245,
   otaDirName: "ota",
@@ -260,8 +261,16 @@ async function waitHealthy(
   return waitHealthy(check, attempts - 1);
 }
 
+/** The page's own files, copied beside its server: code under these names, and the icon and font it shows. */
+const OTA_CODE = ["ota-page.ts", "ota-push.ts"];
+const OTA_ASSETS: Record<string, string> = {
+  "DMSans.ttf": join(ROOT, "assets/fonts/DMSans.ttf"),
+  "icon-180.png": join(ROOT, "assets/brand/app-icon-180.png"),
+  "icon-512.png": join(ROOT, "assets/brand/app-icon-512.png"),
+};
+
 async function ensureLocalOtaServer(opts: {
-  hint: string;
+  origin: string;
   ipaPrefix: string;
   launchLabel: string;
   localPort: number;
@@ -274,14 +283,42 @@ async function ensureLocalOtaServer(opts: {
   const expectedScript = await Bun.file(
     join(import.meta.dir, "ota-server.ts")
   ).text();
+  const assetsDir = join(opts.otaDir, "assets");
   const expectedConfig = `${JSON.stringify({
+    assetsDir,
     eventsPath: join(opts.otaDir, "events.jsonl"),
-    hint: opts.hint,
     ipaPrefix: opts.ipaPrefix,
+    origin: opts.origin,
     port: opts.localPort,
     publicDir: opts.publicDir,
+    pushDir: opts.otaDir,
     title: opts.title,
+    voice: { secretsPath: SECRETS.voiceSecrets, url: VOICE_URL },
   })}\n`;
+  const expectedCode = await Promise.all(
+    OTA_CODE.map(
+      async (name: string): Promise<{ path: string; text: string }> => ({
+        path: join(opts.otaDir, name),
+        text: await Bun.file(join(import.meta.dir, name)).text(),
+      })
+    )
+  );
+  const isCodeStale = async (): Promise<boolean> =>
+    (
+      await Promise.all(
+        expectedCode.map(
+          async ({
+            path,
+            text,
+          }: {
+            path: string;
+            text: string;
+          }): Promise<boolean> =>
+            !(await Bun.file(path).exists()) ||
+            (await Bun.file(path).text()) !== text
+        )
+      )
+    ).some(Boolean);
   const logPath = join(homedir(), "Library/Logs", `${opts.launchLabel}.log`);
   const bunBin = process.execPath;
   const { path: launchPlist, text: expectedPlist } = plistOf(
@@ -300,6 +337,7 @@ async function ensureLocalOtaServer(opts: {
   };
 
   const scriptChanged =
+    (await isCodeStale()) ||
     !existsSync(scriptPath) ||
     (await Bun.file(scriptPath).text()) !== expectedScript ||
     !existsSync(configPath) ||
@@ -315,6 +353,15 @@ async function ensureLocalOtaServer(opts: {
   await mkdir(dirname(launchPlist), { recursive: true });
   await mkdir(opts.otaDir, { recursive: true });
   await Bun.write(scriptPath, expectedScript);
+  await Promise.all(
+    expectedCode.map(({ path, text }) => Bun.write(path, text))
+  );
+  await mkdir(assetsDir, { recursive: true });
+  await Promise.all(
+    Object.entries(OTA_ASSETS).map(([name, from]) =>
+      cp(from, join(assetsDir, name))
+    )
+  );
   await Bun.write(configPath, expectedConfig);
   await Bun.write(launchPlist, expectedPlist);
 
@@ -527,6 +574,7 @@ async function main() {
   const manifestUrl = `${baseUrl}/manifest.plist?v=${build}`;
   const installUrl = otaInstallLink(manifestUrl);
 
+  // The build lists main's last 40 merges; the page splits them at his iPhone's build.
   let ipaBytes = 0;
   await publishOtaFeed(
     publicDir,
@@ -568,8 +616,8 @@ async function main() {
       if (target) {
         await timedStep("ota server", () =>
           ensureLocalOtaServer({
-            hint: APP.hint,
             ipaPrefix: APP.ipaPrefix,
+            origin: baseUrl,
             launchLabel: `${baseBundleId}.ota`,
             localPort: APP.localPort,
             otaDir,

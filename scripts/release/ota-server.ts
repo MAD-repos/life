@@ -1,341 +1,662 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { chmod, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { PageBuild, PageStatus, PhoneReport } from "./ota-page";
+import {
+  changesSinceOf,
+  otaLandingHtml,
+  SERVICE_WORKER,
+  webManifestOf,
+} from "./ota-page";
+import type { PushSubscriptionJson, VapidKeys } from "./ota-push";
+import { isPushSubscription, newVapidKeys, pushRequestOf } from "./ota-push";
 
-// The install page's server (`install-phone-ota.ts` copies this file beside its `config.json` and runs it under
-// launchd): the page, the manifest, the build's .ipa, and `status.json`, what the page shows. It sees what an iPhone
-// does with an install: the manifest read once he taps Install (`asked`), the .ipa sent (`downloading`), then all of it
-// (`downloaded`, the last step it can see; iOS installs it after). Standalone: it imports nothing of the repo.
+// The install page's server (`install-phone-ota.ts` copies this file, `ota-page.ts` and `ota-push.ts` beside its
+// `config.json` and runs it under launchd, behind `tailscale serve`): the page and its Home Screen parts, the manifest,
+// the build's .ipa, and `status.json`, what the page shows. It sees what an iPhone does with an install: the manifest
+// read once he taps Install (`asked`), the .ipa sent (`downloading`), then all of it (`downloaded`); the build his phone
+// then runs comes from its own heartbeat, read from the voice server on loopback. When a new build appears it pushes one
+// notification to each subscribed Home Screen copy (`ota-push.ts`). Standalone: it imports nothing of the repo.
 
-export interface OtaBuild {
-  build: string;
-  builtAt: string;
-  bytes: number;
-  changes: { at: string; sha: string; subject: string }[];
-  commit: string;
-  installUrl: string;
-  notes?: string;
-}
+type OtaBuild = PageBuild;
 
-export interface OtaEvent {
+interface OtaEvent {
   at: string;
   build: string;
   commit?: string;
   kind: "asked" | "cut" | "downloaded" | "downloading";
 }
 
-export interface OtaStatus {
-  /** Last complete transfer to any client. Only iOS knows whether installation succeeded. */
-  lastDownload: { at: string; build: string; commit?: string } | null;
-  latest: OtaBuild | null;
-  /** The install under way: its last step, when, and how much of the .ipa went. */
-  progress: {
-    at: string;
-    kind: OtaEvent["kind"];
-    sent?: number;
-    total?: number;
-  } | null;
+type OtaStatus = PageStatus;
+
+interface OtaConfig {
+  /** The icon and font the page shows (`ASSETS`). */
+  assetsDir?: string;
+  eventsPath: string;
+  ipaPrefix: string;
+  /** The page's own https origin on the tailnet: the sender its pushes name. */
+  origin?: string;
+  port: number;
+  publicDir: string;
+  /** Where the push keys, subscriptions and the last announced build live (owner-only files). */
+  pushDir?: string;
+  title: string;
+  /** The voice server on loopback and the file holding Life's token for it: where the phone's build is read. */
+  voice?: { secretsPath: string; url: string };
+}
+
+/** What the server sends a push service with: `fetch` in the running server, a recorder in tests. */
+type PushSend = (
+  endpoint: string,
+  init: { body: Uint8Array<ArrayBuffer>; headers: Record<string, string> }
+) => Promise<{ status: number }>;
+
+/** The build his phone last reported, "none" before any; undefined when unreadable. */
+type PhoneState = PhoneReport | "none" | undefined;
+type PhoneReader = () => Promise<PhoneState>;
+
+/** The .ipa being sent: how much went of how much. */
+interface Transfer {
+  sent: number;
+  total: number;
+}
+
+interface PushMessage {
+  body: string;
+  tag: string;
+  title: string;
+}
+
+/** The push side: its keys, his subscriptions, and one announcement per new build. */
+interface OtaPush {
+  /** Announces `latest` once: the first build seen is remembered, never announced. */
+  announce: (latest: PageBuild | null) => Promise<number>;
+  publicKey: () => Promise<string>;
+  subscribe: (sub: PushSubscriptionJson) => Promise<void>;
+  test: (endpoint: string) => Promise<number>;
+  unsubscribe: (endpoint: string) => Promise<void>;
+}
+
+interface PushFiles {
+  announced: string;
+  keys: string;
+  subscriptions: string;
+}
+
+/** One running server: its config, its parts and what it remembers between requests. */
+interface OtaServer {
+  config: OtaConfig;
+  ipa: RegExp;
+  manifest: string;
+  page: string;
+  /** One reading of the phone's build and when it was taken. */
+  phone: { at: number; value: PhoneState };
+  push: OtaPush;
+  readPhone: PhoneReader;
+  /** The .ipa being sent now; a newer send takes its place. */
+  sending: Transfer | undefined;
 }
 
 /** An install's steps older than this are over, whatever the last one was. */
-const PROGRESS_MS = 5 * 60 * 1000;
+const PROGRESS_MS = 300_000;
+const ASKED_MS = 45_000;
+/** How long one reading of the phone's build serves the page. */
+const PHONE_CACHE_MS = 15_000;
+/** How often the server looks for a new build to announce. */
+const ANNOUNCE_EVERY_MS = 20_000;
+const VOICE_TIMEOUT_MS = 5000;
+const PUSH_TIMEOUT_MS = 15_000;
+const BODY_LIMIT = 8192;
+const HTTP_BAD_REQUEST = 400;
+const HTTP_GONE = 410;
+const HTTP_NOT_FOUND = 404;
+/** The first status that is not a success. */
+const HTTP_NOT_SUCCESS = 300;
+const OWNER_ONLY = 0o600;
+const NO_STORE = { "cache-control": "no-store" };
+const ASSETS = new Map([
+  ["DMSans.ttf", "font/ttf"],
+  ["icon-180.png", "image/png"],
+  ["icon-512.png", "image/png"],
+]);
 
-/** The install page: a shell whose script reads `status.json` each time it shows, so a page kept on the home screen
- * always tells the latest build, its changes and the current transfer after a tap. */
-export function otaLandingHtml(opts: { hint: string; title: string }): string {
-  return `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="${Bun.escapeHTML(opts.title)}">
-  <title>${Bun.escapeHTML(opts.title)}</title>
-  <style>
-    :root { color-scheme: light dark; }
-    body { font-family: -apple-system, system-ui, sans-serif; margin: 0; padding: max(32px, env(safe-area-inset-top)) 20px 32px; }
-    main { max-width: 400px; margin: 0 auto; }
-    h1 { font-size: 24px; margin: 0 0 4px; }
-    .state { font-weight: 600; margin: 0 0 4px; }
-    a.install[hidden] { display: none; }
-    .meta { opacity: 0.65; font-size: 13px; line-height: 1.5; margin: 0 0 20px; font-variant-numeric: tabular-nums; }
-    .notes { background: color-mix(in srgb, currentColor 8%, transparent); border-radius: 12px; padding: 12px 14px; font-size: 14px; margin: 0 0 20px; }
-    a.install { display: block; text-align: center; padding: 15px 20px; border-radius: 14px; background: #111; color: #fff; text-decoration: none; font-weight: 600; font-size: 17px; }
-    a.install.busy { opacity: 0.6; }
-    @media (prefers-color-scheme: dark) { a.install { background: #fff; color: #111; } }
-    .progress { font-size: 14px; min-height: 20px; margin: 10px 0 24px; text-align: center; }
-    h2 { font-size: 15px; margin: 0 0 8px; }
-    ul { list-style: none; padding: 0; margin: 0; font-size: 14px; line-height: 1.4; }
-    li { padding: 8px 0; border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
-    li small { display: block; opacity: 0.55; font-variant-numeric: tabular-nums; }
-    .hint { opacity: 0.55; font-size: 12px; margin-top: 20px; }
-  </style>
-</head>
-<body>
-  <main>
-    <h1>${Bun.escapeHTML(opts.title)}</h1>
-    <p class="state" id="state">Checking…</p>
-    <p class="meta" id="meta"></p>
-    <p class="notes" id="notes" hidden></p>
-    <a class="install" id="install" hidden>Install ${Bun.escapeHTML(opts.title)}</a>
-    <p class="progress" id="progress"></p>
-    <h2 id="changesTitle"></h2>
-    <ul id="changes"></ul>
-    <p class="hint">${Bun.escapeHTML(opts.hint)}</p>
-  </main>
-  <script>${OTA_PAGE_SCRIPT}</script>
-</body>
-</html>
-`;
-}
-
-/** The page's script: plain text into the page (never HTML), the poll fast while an install runs, slow otherwise. */
-const OTA_PAGE_SCRIPT = `
-const $ = (id) => document.getElementById(id);
-let tappedAt = 0;
-let timer = 0;
-const ago = (at) => {
-  const s = Math.round((Date.now() - Date.parse(at)) / 1000);
-  if (s < 60) return "just now";
-  if (s < 3600) return Math.round(s / 60) + " min ago";
-  if (s < 86400) return Math.round(s / 3600) + " h ago";
-  return Math.round(s / 86400) + " d ago";
-};
-let revision = 0;
-function unavailable(message) {
-  tappedAt = 0;
-  $("state").textContent = message;
-  $("install").hidden = true;
-  $("install").removeAttribute("href");
-  $("install").classList.remove("busy");
-  $("notes").hidden = true;
-  $("changes").replaceChildren();
-  for (const id of ["meta", "changesTitle", "progress"]) $(id).textContent = "";
-  return false;
-}
-function render(status) {
-  const {latest, lastDownload} = status;
-  if (!latest) return unavailable("No build yet");
-  if ($("install").getAttribute("href") !== latest.installUrl) tappedAt = 0;
-  $("state").textContent = "Latest build " + latest.build;
-  $("meta").textContent = latest.commit + " · " + (latest.bytes / 1048576).toFixed(1) + " MB · built " + ago(latest.builtAt);
-  $("notes").hidden = !latest.notes;
-  $("notes").textContent = latest.notes || "";
-  $("install").href = latest.installUrl;
-  $("install").hidden = false;
-  const changes = latest.changes.slice(0, 10);
-  $("changesTitle").textContent = changes.length ? "Latest changes" : "";
-  $("changes").replaceChildren(...changes.map((c) => {
-    const li = document.createElement("li");
-    li.textContent = c.subject;
-    const when = document.createElement("small");
-    when.textContent = c.sha + " · " + ago(c.at);
-    li.append(when);
-    return li;
-  }));
-  const afterTap = (event) => tappedAt && event && Date.parse(event.at) >= tappedAt;
-  const p = afterTap(status.progress) ? status.progress : null;
-  let line = "";
-  if (tappedAt && Date.now() - tappedAt > 300000) {
-    tappedAt = 0;
-    line = "Check your Home Screen for Life.";
-  } else if (p && p.kind === "cut") {
-    tappedAt = 0;
-    line = "The download stopped. Tap Install again.";
-  } else if (p && p.kind === "downloading") {
-    line = "Downloading" + (p.total ? " " + Math.floor((100 * (p.sent || 0)) / p.total) + "%" : "…");
-  } else if (p) line = "Download requested…";
-  else if (afterTap(lastDownload) && lastDownload.build === latest.build) {
-    tappedAt = 0;
-    line = "Download complete. Check your Home Screen for Life.";
-  } else if (tappedAt && Date.now() - tappedAt > 45000) {
-    line = "No download detected. Tap Install again.";
-    tappedAt = 0;
-  } else if (tappedAt) line = "Waiting for the download…";
-  $("progress").textContent = line;
-  $("install").classList.toggle("busy", Boolean(tappedAt));
-  return Boolean(tappedAt);
-}
-async function refresh() {
-  const request = ++revision;
-  clearTimeout(timer);
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 10000);
-  let busy = false;
-  try {
-    const res = await fetch("/status.json", { cache: "no-store", signal: controller.signal });
-    if (!res.ok) throw new Error();
-    const status = await res.json();
-    if (request !== revision) return;
-    busy = render(status);
-  } catch {
-    if (request !== revision) return;
-    unavailable("Can’t reach the Mac. Retrying…");
-  } finally {
-    clearTimeout(timeout);
-  }
-  timer = setTimeout(refresh, busy ? 1500 : 30000);
-}
-$("install").addEventListener("click", () => { tappedAt = Date.now(); $("progress").textContent = "Waiting for the download…"; refresh(); });
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(); });
-addEventListener("pageshow", refresh);
-refresh();
-`;
-
-export function statusOf(
-  latest: OtaBuild | null,
+const statusOf = (
+  latest: PageBuild | null,
   events: OtaEvent[],
   now: number,
-  sending: { sent: number; total: number } | null
-): OtaStatus {
-  const done = events.findLast((e) => e.kind === "downloaded");
+  sending: Transfer | undefined
+): OtaStatus => {
+  const done = events.findLast(
+    (e: OtaEvent): boolean => e.kind === "downloaded"
+  );
   const last = events.at(-1);
+  // A download counts only while its .ipa is still going (none after a restart); an alert he cancelled is forgotten
+  // once the page's own wait for it is over; a cut stays news for a while.
+  const age = last === undefined ? 0 : now - Date.parse(last.at);
   const isUnderWay =
     last !== undefined &&
     last.build === latest?.build &&
-    last.kind !== "downloaded" &&
-    (sending !== null || now - Date.parse(last.at) < PROGRESS_MS);
+    (sending !== undefined ||
+      (last.kind === "asked" && age < ASKED_MS) ||
+      (last.kind === "cut" && age < PROGRESS_MS));
   return {
     lastDownload: done
       ? { at: done.at, build: done.build, commit: done.commit }
       : null,
     latest,
     progress: isUnderWay
-      ? { at: last.at, kind: last.kind, ...(sending ?? {}) }
+      ? {
+          at: last.at,
+          kind: sending === undefined ? last.kind : "downloading",
+          ...sending,
+        }
       : null,
   };
+};
+
+const readJson = <T>(path: string, fallback: T): T => {
+  try {
+    if (!existsSync(path)) {
+      return fallback;
+    }
+    const value: T = JSON.parse(readFileSync(path, "utf8"));
+    return value;
+  } catch {
+    return fallback;
+  }
+};
+const writeOwnerOnly = async (path: string, value: unknown): Promise<void> => {
+  await writeFile(path, `${JSON.stringify(value)}\n`, { mode: OWNER_ONLY });
+  await chmod(path, OWNER_ONLY);
+};
+
+/** The phone's newest heartbeat as the voice server's `/status/live` names it. */
+interface VoiceLive {
+  phoneHeartbeat?: {
+    build?: { appBuild?: string };
+    observedAt?: string;
+    receivedAt?: string;
+  } | null;
 }
 
-export interface OtaConfig {
-  eventsPath: string;
-  hint: string;
-  ipaPrefix: string;
-  port: number;
-  publicDir: string;
-  title: string;
-}
+const phoneReportOf = (
+  beat: VoiceLive["phoneHeartbeat"]
+): PhoneReport | "none" => {
+  const build = beat?.build?.appBuild ?? "";
+  const seenAt = beat?.observedAt ?? beat?.receivedAt ?? "";
+  return build !== "" && seenAt !== "" ? { build, seenAt } : "none";
+};
 
-/** The server's one handler: the page, its status, the manifest and the build's .ipa; anything else is not found. */
-export function otaHandlerOf(
-  config: OtaConfig
-): (req: Request) => Response | Promise<Response> {
-  const page = otaLandingHtml(config);
-  const ipa = new RegExp(`^/${config.ipaPrefix}-[0-9.]+\\.ipa$`);
-  const noStore = { "cache-control": "no-store" };
-  /** The .ipa being sent now; a newer send takes its place. */
-  let sending: { sent: number; total: number } | null = null;
+/** The build his phone last reported (its newest heartbeat), "none" before any; undefined when unreadable. */
+const readPhoneBuild = async (
+  voice: NonNullable<OtaConfig["voice"]>
+): Promise<PhoneState> => {
+  try {
+    const token =
+      readJson<{ lifeToken?: string }>(voice.secretsPath, {}).lifeToken ?? "";
+    if (token === "") {
+      return undefined;
+    }
+    const res = await fetch(`${voice.url}/status/live`, {
+      headers: { authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(VOICE_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      return undefined;
+    }
+    const live: VoiceLive = await res.json();
+    return phoneReportOf(live.phoneHeartbeat);
+  } catch {
+    return undefined;
+  }
+};
 
-  const readLatest = (): OtaBuild | null => {
-    const path = join(config.publicDir, "build.json");
-    return existsSync(path)
-      ? (JSON.parse(readFileSync(path, "utf8")) as OtaBuild)
-      : null;
+const phoneReaderOf = (voice: OtaConfig["voice"]): PhoneReader =>
+  voice === undefined
+    ? (): Promise<PhoneState> => Promise.resolve(undefined)
+    : (): Promise<PhoneState> => readPhoneBuild(voice);
+
+const readVapidKeys = async (path: string): Promise<VapidKeys> => {
+  const kept = readJson<VapidKeys | undefined>(path, undefined);
+  if (kept) {
+    return kept;
+  }
+  const made = await newVapidKeys();
+  await writeOwnerOnly(path, made);
+  return made;
+};
+const readSubscriptions = (path: string): PushSubscriptionJson[] =>
+  readJson<PushSubscriptionJson[]>(path, []).filter(isPushSubscription);
+
+/** Sends one message to one subscription: sent, gone (its service answered 404 or 410) or failed. A push that could
+ * not go is not retried: the page still shows the build. */
+const pushOne = async (
+  sub: PushSubscriptionJson,
+  message: PushMessage,
+  vapid: VapidKeys,
+  subject: string,
+  send: PushSend
+): Promise<"failed" | "gone" | "sent"> => {
+  try {
+    const req = await pushRequestOf(
+      JSON.stringify(message),
+      sub,
+      vapid,
+      subject
+    );
+    const { status } = await send(req.endpoint, {
+      body: req.body,
+      headers: req.headers,
+    });
+    if (status === HTTP_GONE || status === HTTP_NOT_FOUND) {
+      return "gone";
+    }
+    return status < HTTP_NOT_SUCCESS ? "sent" : "failed";
+  } catch {
+    return "failed";
+  }
+};
+
+/** Sends one message to the given subscriptions; a service that answers 404 or 410 loses its subscription. */
+const pushTo = async (
+  files: PushFiles,
+  sendTo: (sub: PushSubscriptionJson, vapid: VapidKeys) => Promise<string>,
+  targets: PushSubscriptionJson[]
+): Promise<number> => {
+  const vapid = await readVapidKeys(files.keys);
+  const outcomes = await Promise.all(
+    targets.map(
+      (sub: PushSubscriptionJson): Promise<string> => sendTo(sub, vapid)
+    )
+  );
+  const gone = new Set(
+    targets
+      .filter(
+        (_: PushSubscriptionJson, i: number): boolean => outcomes[i] === "gone"
+      )
+      .map((sub: PushSubscriptionJson): string => sub.endpoint)
+  );
+  if (gone.size > 0) {
+    await writeOwnerOnly(
+      files.subscriptions,
+      readSubscriptions(files.subscriptions).filter(
+        (s: PushSubscriptionJson): boolean => !gone.has(s.endpoint)
+      )
+    );
+  }
+  return outcomes.filter((outcome: string): boolean => outcome === "sent")
+    .length;
+};
+
+/** "Build X is ready to install, with 3 changes." counting the changes made since the build announced before. */
+const announcementOf = (latest: PageBuild, previous: string): string => {
+  const changes = changesSinceOf(latest, previous);
+  const tail = changes === "" ? "" : `, with ${changes}`;
+  return `Build ${latest.build} is ready to install${tail}.`;
+};
+
+const announceTo = async (
+  files: PushFiles,
+  pushAll: (message: PushMessage) => Promise<number>,
+  latest: PageBuild | null
+): Promise<number> => {
+  if (!latest) {
+    return 0;
+  }
+  const last = readJson<{ build?: string }>(files.announced, {}).build;
+  if (last === latest.build) {
+    return 0;
+  }
+  await writeOwnerOnly(files.announced, { build: latest.build });
+  if (last === undefined) {
+    return 0;
+  }
+  return pushAll({
+    body: announcementOf(latest, last),
+    tag: "build",
+    title: "New Life build",
+  });
+};
+
+/** The push side: its keys, his subscriptions, and one announcement per new build. */
+const otaPushOf = (config: OtaConfig, send: PushSend): OtaPush => {
+  const dir = config.pushDir ?? join(config.publicDir, "..");
+  const files: PushFiles = {
+    announced: join(dir, "push-announced.json"),
+    keys: join(dir, "push-keys.json"),
+    subscriptions: join(dir, "push-subscriptions.json"),
   };
-  const readEvents = (): OtaEvent[] =>
-    existsSync(config.eventsPath)
-      ? readFileSync(config.eventsPath, "utf8")
-          .split("\n")
-          .filter(Boolean)
-          .map((line) => JSON.parse(line) as OtaEvent)
-      : [];
-  const note = (kind: OtaEvent["kind"]) => {
-    const latest = readLatest();
-    const event: OtaEvent = {
-      at: new Date().toISOString(),
-      build: latest?.build ?? "",
-      commit: latest?.commit,
-      kind,
-    };
-    appendFileSync(config.eventsPath, `${JSON.stringify(event)}\n`);
+  const subject = config.origin ?? "https://localhost";
+  const pushMessage = (
+    targets: PushSubscriptionJson[],
+    message: PushMessage
+  ): Promise<number> =>
+    pushTo(
+      files,
+      (sub: PushSubscriptionJson, vapid: VapidKeys): Promise<string> =>
+        pushOne(sub, message, vapid, subject, send),
+      targets
+    );
+  const keepWithout = (endpoint: string): PushSubscriptionJson[] =>
+    readSubscriptions(files.subscriptions).filter(
+      (s: PushSubscriptionJson): boolean => s.endpoint !== endpoint
+    );
+  return {
+    announce: (latest: PageBuild | null): Promise<number> =>
+      announceTo(
+        files,
+        (message: PushMessage): Promise<number> =>
+          pushMessage(readSubscriptions(files.subscriptions), message),
+        latest
+      ),
+    publicKey: async (): Promise<string> =>
+      (await readVapidKeys(files.keys)).publicKey,
+    subscribe: (sub: PushSubscriptionJson): Promise<void> =>
+      writeOwnerOnly(files.subscriptions, [...keepWithout(sub.endpoint), sub]),
+    test: (endpoint: string): Promise<number> =>
+      pushMessage(
+        readSubscriptions(files.subscriptions).filter(
+          (s: PushSubscriptionJson): boolean => s.endpoint === endpoint
+        ),
+        {
+          body: "Notifications from your Mac work.",
+          tag: "test",
+          title: "Life Builds",
+        }
+      ),
+    unsubscribe: (endpoint: string): Promise<void> =>
+      writeOwnerOnly(files.subscriptions, keepWithout(endpoint)),
   };
+};
 
-  /** The .ipa as a stream that counts what went, noting when all of it did or the iPhone hung up. Only the newest
-   * send moves the progress and its notes. */
-  const counted = (file: Blob): ReadableStream<Uint8Array> => {
-    const reader = file.stream().getReader();
-    const transfer = { sent: 0, total: file.size };
-    sending = transfer;
-    note("downloading");
-    const end = (kind: OtaEvent["kind"]) => {
-      if (sending !== transfer) {
+/** Posts one push to the service his phone named. */
+const sendPush: PushSend = (
+  endpoint: string,
+  init: { body: Uint8Array<ArrayBuffer>; headers: Record<string, string> }
+): Promise<{ status: number }> =>
+  fetch(endpoint, {
+    body: init.body,
+    headers: init.headers,
+    method: "POST",
+    signal: AbortSignal.timeout(PUSH_TIMEOUT_MS),
+  });
+
+const notFound = (): Response =>
+  new Response("not found\n", { status: HTTP_NOT_FOUND });
+
+const readLatest = (config: OtaConfig): PageBuild | null =>
+  readJson<PageBuild | null>(join(config.publicDir, "build.json"), null);
+const parseEvent = (line: string): OtaEvent => {
+  const event: OtaEvent = JSON.parse(line);
+  return event;
+};
+const readEvents = (path: string): OtaEvent[] =>
+  existsSync(path)
+    ? readFileSync(path, "utf8")
+        .split("\n")
+        .filter((line: string): boolean => line !== "")
+        .map(parseEvent)
+    : [];
+const note = (config: OtaConfig, kind: OtaEvent["kind"]): void => {
+  const latest = readLatest(config);
+  const event: OtaEvent = {
+    at: new Date().toISOString(),
+    build: latest?.build ?? "",
+    commit: latest?.commit,
+    kind,
+  };
+  appendFileSync(config.eventsPath, `${JSON.stringify(event)}\n`);
+};
+/** A fresh reading of the phone's build, stamped when it was asked for. */
+const phoneReadingOf = async (
+  readPhone: PhoneReader
+): Promise<OtaServer["phone"]> => {
+  const at = Date.now();
+  return { at, value: await readPhone() };
+};
+const phoneNowOf = (server: OtaServer): Promise<PhoneState> => {
+  if (Date.now() - server.phone.at <= PHONE_CACHE_MS) {
+    return Promise.resolve(server.phone.value);
+  }
+  return phoneReadingOf(server.readPhone).then(
+    (reading: OtaServer["phone"]): PhoneState => {
+      server.phone = reading;
+      return reading.value;
+    }
+  );
+};
+
+/** The .ipa as a stream that counts what went, noting when all of it did or the iPhone hung up. Only the newest
+ * send moves the progress and its notes. */
+const countedStreamOf = (
+  server: OtaServer,
+  file: Blob
+): ReadableStream<Uint8Array> => {
+  const reader = file.stream().getReader();
+  const transfer: Transfer = { sent: 0, total: file.size };
+  server.sending = transfer;
+  note(server.config, "downloading");
+  const end = (kind: OtaEvent["kind"]): void => {
+    if (server.sending !== transfer) {
+      return;
+    }
+    server.sending = undefined;
+    note(server.config, kind);
+    // A finished download makes the phone's next report worth reading at once.
+    server.phone.at = 0;
+  };
+  return new ReadableStream({
+    cancel(): void {
+      end("cut");
+      reader.cancel().catch((): undefined => undefined);
+    },
+    async pull(
+      controller: ReadableStreamDefaultController<Uint8Array>
+    ): Promise<void> {
+      const { done, value } = await reader.read();
+      if (done) {
+        end("downloaded");
+        controller.close();
         return;
       }
-      sending = null;
-      note(kind);
-    };
-    return new ReadableStream({
-      cancel() {
-        end("cut");
-        reader.cancel().catch(() => undefined);
-      },
-      async pull(controller) {
-        const { done, value } = await reader.read();
-        if (done) {
-          end("downloaded");
-          controller.close();
-          return;
-        }
-        transfer.sent += value.byteLength;
-        controller.enqueue(value);
-      },
-    });
-  };
+      transfer.sent += value.byteLength;
+      controller.enqueue(value);
+    },
+  });
+};
 
-  const serveIpa = async (path: string, isHead: boolean): Promise<Response> => {
-    const file = Bun.file(join(config.publicDir, path.slice(1)));
-    if (!(await file.exists())) {
-      return new Response("not found\n", { status: 404 });
-    }
-    return new Response(isHead ? null : counted(file), {
+const serveIpa = async (
+  server: OtaServer,
+  path: string,
+  isHead: boolean
+): Promise<Response> => {
+  const file = Bun.file(join(server.config.publicDir, path.slice(1)));
+  if (!(await file.exists())) {
+    return notFound();
+  }
+  return new Response(isHead ? undefined : countedStreamOf(server, file), {
+    headers: {
+      ...NO_STORE,
+      "content-length": String(file.size),
+      "content-type": "application/octet-stream",
+    },
+  });
+};
+
+const bodyOf = async (req: Request): Promise<unknown> => {
+  const text = await req.text();
+  return text.length > BODY_LIMIT ? undefined : JSON.parse(text);
+};
+/** The endpoint a push switch names, "" for none. */
+const endpointOf = (body: unknown): string =>
+  typeof body === "object" &&
+  body !== null &&
+  "endpoint" in body &&
+  typeof body.endpoint === "string"
+    ? body.endpoint
+    : "";
+
+const pushRoute = async (
+  push: OtaPush,
+  path: string,
+  req: Request
+): Promise<Response> => {
+  if (path === "/push/key") {
+    return Response.json(
+      { publicKey: await push.publicKey() },
+      { headers: NO_STORE }
+    );
+  }
+  if (req.method !== "POST") {
+    return notFound();
+  }
+  const body = await bodyOf(req).catch((): undefined => undefined);
+  if (path === "/push/subscribe" && isPushSubscription(body)) {
+    await push.subscribe({ endpoint: body.endpoint, keys: body.keys });
+    return Response.json({ ok: true });
+  }
+  const endpoint = endpointOf(body);
+  if (path === "/push/unsubscribe" && endpoint !== "") {
+    await push.unsubscribe(endpoint);
+    return Response.json({ ok: true });
+  }
+  if (path === "/push/test" && endpoint !== "") {
+    return Response.json({ sent: await push.test(endpoint) });
+  }
+  return new Response("bad request\n", { status: HTTP_BAD_REQUEST });
+};
+
+/** The page and its Home Screen parts, which never change while the server runs. */
+const pageRouteOf = (server: OtaServer, path: string): Response | undefined => {
+  if (path === "/health") {
+    return new Response("ok\n");
+  }
+  if (path === "/" || path === "/index.html") {
+    return new Response(server.page, {
+      headers: { ...NO_STORE, "content-type": "text/html; charset=utf-8" },
+    });
+  }
+  if (path === "/app.webmanifest") {
+    return new Response(server.manifest, {
+      headers: { ...NO_STORE, "content-type": "application/manifest+json" },
+    });
+  }
+  if (path === "/sw.js") {
+    return new Response(SERVICE_WORKER, {
       headers: {
-        ...noStore,
-        "content-length": String(file.size),
-        "content-type": "application/octet-stream",
+        ...NO_STORE,
+        "content-type": "text/javascript; charset=utf-8",
       },
     });
-  };
+  }
+  return undefined;
+};
 
-  return (req) => {
-    const path = new URL(req.url).pathname;
-    const isHead = req.method === "HEAD";
-    if (path === "/health") {
-      return new Response("ok\n");
+const statusResponseOf = async (server: OtaServer): Promise<Response> => {
+  const status = statusOf(
+    readLatest(server.config),
+    readEvents(server.config.eventsPath),
+    Date.now(),
+    server.sending
+  );
+  const reported = await phoneNowOf(server);
+  return Response.json(
+    reported === undefined ? status : { ...status, phone: reported },
+    { headers: NO_STORE }
+  );
+};
+
+const assetResponseOf = async (
+  config: OtaConfig,
+  asset: string
+): Promise<Response> => {
+  const type = ASSETS.get(asset);
+  const dir = config.assetsDir ?? "";
+  if (type === undefined || dir === "") {
+    return notFound();
+  }
+  const file = Bun.file(join(dir, asset));
+  return (await file.exists())
+    ? new Response(file, {
+        headers: { "cache-control": "max-age=86400", "content-type": type },
+      })
+    : notFound();
+};
+
+const manifestResponseOf = (server: OtaServer, req: Request): Response => {
+  if (req.method !== "HEAD" && req.headers.get("X-Life-OTA-Probe") !== "1") {
+    note(server.config, "asked");
+  }
+  return new Response(
+    Bun.file(join(server.config.publicDir, "manifest.plist")),
+    {
+      headers: {
+        ...NO_STORE,
+        "content-type": "application/xml; charset=utf-8",
+      },
     }
-    if (path === "/" || path === "/index.html") {
-      return new Response(page, {
-        headers: { ...noStore, "content-type": "text/html; charset=utf-8" },
-      });
-    }
-    if (path === "/status.json") {
-      return Response.json(
-        statusOf(readLatest(), readEvents(), Date.now(), sending),
-        { headers: noStore }
-      );
-    }
-    if (path === "/manifest.plist") {
-      if (!isHead && req.headers.get("X-Life-OTA-Probe") !== "1") {
-        note("asked");
-      }
-      return new Response(Bun.file(join(config.publicDir, "manifest.plist")), {
-        headers: {
-          ...noStore,
-          "content-type": "application/xml; charset=utf-8",
-        },
-      });
-    }
-    if (ipa.test(path)) {
-      return serveIpa(path, isHead);
-    }
-    return new Response("not found\n", { status: 404 });
+  );
+};
+
+const routeOf = (server: OtaServer, req: Request): Promise<Response> => {
+  const path = new URL(req.url).pathname;
+  const page = pageRouteOf(server, path);
+  if (page) {
+    return Promise.resolve(page);
+  }
+  if (path === "/status.json") {
+    return statusResponseOf(server);
+  }
+  if (path.startsWith("/assets/")) {
+    return assetResponseOf(server.config, path.slice("/assets/".length));
+  }
+  if (path.startsWith("/push/")) {
+    return pushRoute(server.push, path, req);
+  }
+  if (path === "/manifest.plist") {
+    return Promise.resolve(manifestResponseOf(server, req));
+  }
+  if (server.ipa.test(path)) {
+    return serveIpa(server, path, req.method === "HEAD");
+  }
+  return Promise.resolve(notFound());
+};
+
+/** The server's one handler: the page and its parts, its status, the manifest, the build's .ipa and the push
+ * switches; anything else is not found. */
+const otaHandlerOf = (
+  config: OtaConfig,
+  push: OtaPush = otaPushOf(config, sendPush),
+  readPhone: PhoneReader = phoneReaderOf(config.voice)
+): ((req: Request) => Promise<Response>) => {
+  const server: OtaServer = {
+    config,
+    ipa: new RegExp(`^/${config.ipaPrefix}-[0-9.]+\\.ipa$`),
+    manifest: webManifestOf(config.title),
+    page: otaLandingHtml(config),
+    phone: { at: 0, value: undefined },
+    push,
+    readPhone,
+    sending: undefined,
   };
-}
+  return (req: Request): Promise<Response> => routeOf(server, req);
+};
 
 if (import.meta.main) {
-  const config = JSON.parse(
-    readFileSync(join(import.meta.dir, "config.json"), "utf8")
-  ) as OtaConfig;
+  const config: OtaConfig = await Bun.file(
+    join(import.meta.dir, "config.json")
+  ).json();
+  const push = otaPushOf(config, sendPush);
   Bun.serve({
-    fetch: otaHandlerOf(config),
+    fetch: otaHandlerOf(config, push),
     hostname: "127.0.0.1",
     port: config.port,
   });
+  const announce = (): Promise<number> =>
+    push.announce(readLatest(config)).catch((): number => 0);
+  await announce();
+  setInterval(announce, ANNOUNCE_EVERY_MS);
 }
+
+export type { OtaBuild, OtaConfig, OtaEvent, OtaStatus, PushSend };
+export { otaHandlerOf, otaPushOf, statusOf };
