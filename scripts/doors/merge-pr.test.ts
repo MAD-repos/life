@@ -338,3 +338,30 @@ describe("reviewed landing proof: refusals and squash", () => {
     expect(reviewEvidenceOf(body, HEAD).problems).toHaveLength(1);
   });
 });
+
+describe("reviewed landing proof: structure is no evidence", () => {
+  it("refuses comment-only, heading-only and repeated empty markers", () => {
+    for (const proof of [
+      "Proof: <!-- screenshot to come -->",
+      "Proof:\n<!--\nTODO\n-->",
+      "Proof:\nProof:",
+      "### Proof\n\n#### Screenshots\n",
+    ]) {
+      expect(reviewEvidenceOf(reviewOf(proof), HEAD).problems).toStrictEqual([
+        EMPTY_PROOF,
+      ]);
+    }
+  });
+
+  it("still accepts evidence beside a comment or under a sub-heading, and fenced lines as written", () => {
+    for (const proof of [
+      `Proof:\n<!-- reviewer note -->\n${media("after.png", "After")}`,
+      `### Proof\n\n#### Screenshots\n\n${media("after.png", "After")}`,
+      "### Proof\n\n```\n# the request log\n```",
+    ]) {
+      expect(reviewEvidenceOf(reviewOf(proof), HEAD).problems).toStrictEqual(
+        []
+      );
+    }
+  });
+});

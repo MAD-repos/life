@@ -200,6 +200,37 @@ const proofOf = (
   return [rest, ...raw].join("\n").trim();
 };
 
+const HTML_COMMENT = /<!--[\s\S]*?(?:-->|$)/gu;
+
+/**
+ * Whether the proof shows anything: structure alone is no evidence. Outside fences, blank lines, headings, a bare
+ * `Proof:` marker and HTML comments (invisible on GitHub) don't count; inside a fence, any non-blank line does (a
+ * diagram, a log). Code never judges what the evidence shows; the reviewer does.
+ */
+const hasEvidence = (proof: string): boolean => {
+  let isFenced = false;
+  return proof
+    .replace(HTML_COMMENT, "")
+    .split(LINE_BREAK)
+    .some((line) => {
+      if (FENCE_DELIMITER.test(line)) {
+        isFenced = !isFenced;
+        return false;
+      }
+      if (line.trim() === "") {
+        return false;
+      }
+      return (
+        isFenced ||
+        !(
+          HEADING.test(line) ||
+          (PROOF_START.test(line) &&
+            (PROOF_START.exec(line)?.groups?.rest ?? "").trim() === "")
+        )
+      );
+    });
+};
+
 /**
  * Main admits a PR on its review, never on a check: a clear `## Focused review` of this exact head and its proof of the
  * shown outcome, as rich as useful (Markdown, screenshots, video, diagrams, HTML links), never empty. Returns the
@@ -227,9 +258,7 @@ export const reviewEvidenceOf = (
         : [
             `Focused review must name one Reviewed head matching ${shortSha(head)}; review the current head`,
           ]),
-      ...(proof
-        .split(LINE_BREAK)
-        .some((line) => line.trim() !== "" && !FENCE_DELIMITER.test(line))
+      ...(hasEvidence(proof)
         ? []
         : [
             "Focused review needs its proof: a Proof: line or ### Proof section showing the outcome",
