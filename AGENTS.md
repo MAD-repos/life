@@ -1,5 +1,13 @@
 # Life
 
+## Temporary hold until Fullspeed lands
+
+Until `origin/main`'s CONTRIBUTING.md says builders land on main and releases ship from production, this overrides normal delivery for new work. The Fullspeed rollout itself is exempt.
+
+- Build, review and show proof of the requested outcome. Run focused checks and keep all privacy and approval safeguards.
+- Commit and push only your feature branch. Report the branch, commit and proof, then stop.
+- Do not open a PR, merge, push to main, dispatch full CI or wait for CI. On resume, check the latest `origin/main` instructions before publishing.
+
 ## Development phase
 
 Life is pre-release. There are no external users or commitments to support earlier Life versions.
