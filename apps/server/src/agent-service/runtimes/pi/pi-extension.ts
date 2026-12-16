@@ -9,6 +9,7 @@ import type {
 import { callRegisteredAgentTool } from "../../../../../claude-plugin/agent-tool-wire";
 import { recordAgentAct } from "../../../core/agent-acts";
 import { clock } from "../../../core/clock";
+import { AGENT_SERVICE_ID } from "../../../core/life-names";
 import type { WebSearchProviderName } from "../../../core/web-search-provider";
 import { searchableOf } from "../../../web-search/backend";
 import { AGENT_TOOL_KEY_ENV, READS_SERVER } from "../contract";
@@ -16,9 +17,10 @@ import type { SendFacts } from "../send-guard";
 import { agentActOf, SEND_FACTS_ENV, sendRefusalOf } from "../send-guard";
 import { inTurnSpendingStop } from "../spending-in-turn";
 import type { RecordedRoots } from "../tool-results";
-import { AGENT_TOOL_PREFIX, pruneResults, resultTextOf } from "../tool-results";
+import { pruneResults, resultTextOf } from "../tool-results";
 import type { ClaudeHookGroup } from "./claude-hooks";
 import { runClaudeHooks } from "./claude-hooks";
+import { openControlPayload, signControlAck } from "./pi-control-crypto";
 import type { SpentDetails } from "./pi-subagent";
 import { registerSubagent, SPENDING_TOOLS } from "./pi-subagent";
 import { registerWebFetch, registerWebSearch } from "./web-tools";
@@ -44,6 +46,10 @@ export const PI_PROVIDER = "life";
 export const PI_EXTENSION_ENV = {
   agentToolKey: AGENT_TOOL_KEY_ENV,
   agentToolUrl: "LIFE_AGENT_SERVICE_URL",
+  /** Random per-process command name for encrypted dynamic turn control (`pi-main-tools.ts`). */
+  controlCmd: "LIFE_PI_CONTROL_CMD",
+  /** Per-process 256-bit hex secret for dynamic turn control (`pi-control-crypto.ts`). */
+  controlKey: "LIFE_PI_CONTROL_KEY",
   facts: SEND_FACTS_ENV,
   /** His Claude `PreToolUse` hooks (JSON), for his own Life (`claude-hooks.ts`). */
   hooks: "LIFE_PI_HOOKS",
@@ -86,10 +92,12 @@ const guardedCallOf = (toolName: string, input: unknown) => ({
 
 /** What the extension runs on, read from the spawn's environment once (`lifeAgentServiceOf`'s default) or handed to a subagent. */
 export interface LifeAgentServiceConfig {
-  /** The agent's agent tool server; none in a subagent: its cards and waits stay the agent's own. */
+  /** The agent's agent tool server; none in a subagent or an idle dynamic Ask session. */
   agentToolConnection?: { key: string; url: string };
   apiKey: string;
-  facts: SendFacts;
+  /** Dynamic per-turn control channel for managed own-Life Ask sessions. */
+  control?: { cmd: string; key: string };
+  facts?: SendFacts;
   hooks: ClaudeHookGroup[];
   /** The file of what is in force on every request (`PI_EXTENSION_ENV.inForce`); none in a subagent. */
   inForce?: string;
@@ -130,6 +138,8 @@ const taken = (name: string) => {
 /** Environment variables holding extension secrets, stripped from `process.env` and from bash children. */
 const SECRET_ENV_KEYS = [
   PI_EXTENSION_ENV.agentToolKey,
+  PI_EXTENSION_ENV.controlCmd,
+  PI_EXTENSION_ENV.controlKey,
   PI_EXTENSION_ENV.key,
   PI_EXTENSION_ENV.reads,
 ] as const;
@@ -143,31 +153,63 @@ export function isolatedBashEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return clean;
 }
 
+const dynamicControlOf = (
+  env: typeof PI_EXTENSION_ENV
+): { cmd: string; key: string } | undefined => {
+  const key = taken(env.controlKey);
+  const cmd = taken(env.controlCmd);
+  return key !== undefined &&
+    cmd !== undefined &&
+    key.length > 0 &&
+    cmd.length > 0
+    ? { cmd, key }
+    : undefined;
+};
+
+const staticAuthOf = (
+  env: typeof PI_EXTENSION_ENV,
+  vars: NodeJS.ProcessEnv,
+  control: { cmd: string; key: string } | undefined
+): Pick<LifeAgentServiceConfig, "agentToolConnection" | "facts" | "reads"> => {
+  const agentToolKey = taken(env.agentToolKey);
+  const agentToolUrl = vars[env.agentToolUrl];
+  const reads = taken(env.reads);
+  if (control !== undefined) {
+    return {};
+  }
+  if (!(agentToolKey && agentToolUrl)) {
+    throw new Error(
+      `Life's pi extension needs ${env.agentToolKey} and ${env.agentToolUrl}`
+    );
+  }
+  return {
+    agentToolConnection: { key: agentToolKey, url: agentToolUrl },
+    facts: JSON.parse(required(env.facts)),
+    ...(reads ? { reads: { key: agentToolKey, url: reads } } : {}),
+  };
+};
+
 /** The extension's config from the spawn's environment (`PI_EXTENSION_ENV`), its secrets taken out. */
 export function configOfEnv(): LifeAgentServiceConfig {
   const env = PI_EXTENSION_ENV;
   const vars = process.env;
   const apiKey = required(env.key);
   taken(env.key);
-  const agentToolKey = required(env.agentToolKey);
-  taken(env.agentToolKey);
+  const control = dynamicControlOf(env);
   const isOwn = vars[env.own] === "1";
   const isMainSession = vars[env.main] === "1";
-  const reads = taken(env.reads);
   const rules = vars[env.rules];
   const inForce = vars[env.inForce];
   const session = vars[env.session];
   return {
     apiKey,
-    agentToolConnection: { key: agentToolKey, url: required(env.agentToolUrl) },
-    facts: JSON.parse(required(env.facts)),
+    ...staticAuthOf(env, vars, control),
+    ...(control ? { control } : {}),
     hooks: isOwn ? JSON.parse(vars[env.hooks] ?? "[]") : [],
     ...(inForce ? { inForce } : {}),
     ...(isMainSession ? { isMainSession } : {}),
     isOwn,
     provider: JSON.parse(required(env.provider)),
-    // Given by the spawn only where its agents read (`pi-runtime.ts`).
-    ...(reads ? { reads: { key: agentToolKey, url: reads } } : {}),
     results: join(vars.PI_CODING_AGENT_DIR ?? ".", "results"),
     roots: JSON.parse(vars[env.roots] ?? '{"own":[],"recorded":[]}'),
     ...(rules ? { rules } : {}),
@@ -178,46 +220,6 @@ export function configOfEnv(): LifeAgentServiceConfig {
 
 /** The system prompt section holding the agent's rules (`<life-agent-service>`). */
 const RULES_SECTION = "life-agent-service";
-
-/** An old tool answer kept whole up to this many characters: a note of it would not be much shorter. */
-const OLD_ANSWER_KEPT = 1000;
-
-/**
- * What the model is sent of the session: each tool answer of an earlier wake (before the last prompt), but the agent tool server's,
- * as a one-line note of what was read; the session file keeps every answer (pi's `context` hook changes only the
- * request). None when nothing changes, so the request keeps its cached prefix.
- */
-export function contextOf(messages: ContextEvent["messages"]) {
-  const last = messages.findLastIndex((m) => m.role === "user");
-  let isChanged = false;
-  const sent = messages.map((m, i) => {
-    if (
-      i > last ||
-      m.role !== "toolResult" ||
-      m.toolName.startsWith(AGENT_TOOL_PREFIX)
-    ) {
-      return m;
-    }
-    const chars = m.content.reduce(
-      (n, c) => n + (c.type === "text" ? c.text.length : OLD_ANSWER_KEPT),
-      0
-    );
-    if (chars <= OLD_ANSWER_KEPT) {
-      return m;
-    }
-    isChanged = true;
-    return {
-      ...m,
-      content: [
-        {
-          text: `(${m.toolName}'s answer of an earlier turn, ${chars} characters, is out of your context: call it again if you need it.)`,
-          type: "text" as const,
-        },
-      ],
-    };
-  });
-  return isChanged ? { messages: sent } : undefined;
-}
 
 /** Images the request keeps, the newest; older ones go in steps of `IMAGE_STEP`, so the cached prefix holds between steps (Nod's `recentImages`). */
 const KEPT_IMAGES = 4;
@@ -307,10 +309,14 @@ const fetchText = async (
  */
 function keepRecordOnCompaction(
   pi: ExtensionAPI,
-  agentToolConnection: { key: string; url: string },
+  getAgentToolConnection: () => { key: string; url: string } | undefined,
   apiKey: string
 ) {
   pi.on("session_before_compact", async (event, ctx) => {
+    const agentToolConnection = getAgentToolConnection();
+    if (!agentToolConnection) {
+      return;
+    }
     const record = await callRegisteredAgentTool(
       fetchText,
       agentToolConnection,
@@ -408,19 +414,30 @@ function writeStatus(pi: ExtensionAPI) {
 /** The spending stop inside a turn (`spending-in-turn.ts`): what the turn was billed goes to the agent tool server after each call. */
 export function stopAtSpendingStop(
   pi: ExtensionAPI,
-  agentToolConnection: { key: string; url: string }
+  spendingSource:
+    | { key: string; url: string }
+    | (() => ReturnType<typeof inTurnSpendingStop> | undefined)
 ) {
-  const stop = inTurnSpendingStop(agentToolConnection);
-  pi.on("agent_start", () => stop.begin());
+  const fixed =
+    typeof spendingSource === "function"
+      ? undefined
+      : inTurnSpendingStop(spendingSource);
+  const current = () =>
+    typeof spendingSource === "function" ? spendingSource() : fixed;
+  pi.on("agent_start", () => current()?.begin());
   pi.on("tool_result", async (event, ctx) => {
-    await stop.heard(turnBilledOf(ctx.sessionManager.getBranch(), event));
+    await current()?.heard(turnBilledOf(ctx.sessionManager.getBranch(), event));
   });
   pi.on("tool_call", (event, ctx) => {
+    const stop = current();
+    if (stop === undefined) {
+      return { block: false };
+    }
     const { isEnd, why } = stop.callOf(event.toolName);
     if (isEnd) {
       ctx.abort();
     }
-    return why === undefined ? undefined : { block: true, reason: why };
+    return why === undefined ? { block: false } : { block: true, reason: why };
   });
 }
 
@@ -447,28 +464,212 @@ function registerOwnTools(pi: ExtensionAPI, config: LifeAgentServiceConfig) {
   }
 }
 
+const MCP_ATTACH_POLL_MS = 5;
+const MCP_ATTACH_WAIT_MS = 10_000;
+
+interface DynamicTurnState {
+  agentToolConnection?: { key: string; url: string };
+  facts?: SendFacts;
+  isAttached: boolean;
+  spending?: ReturnType<typeof inTurnSpendingStop>;
+}
+
+const isServerReady = (pi: ExtensionAPI, serverName: string): boolean => {
+  const prefix = `mcp__${serverName}__`;
+  const active = new Set(pi.getActiveTools());
+  return pi
+    .getAllTools()
+    .some(
+      (t) =>
+        t.name.startsWith(prefix) &&
+        t.exposure !== "hidden" &&
+        active.has(t.name)
+    );
+};
+
+const hasVisibleManagedTools = (pi: ExtensionAPI): boolean =>
+  pi
+    .getAllTools()
+    .some(
+      (t) =>
+        (t.name.startsWith(`mcp__${AGENT_SERVICE_ID}__`) ||
+          t.name.startsWith(`mcp__${READS_SERVER}__`)) &&
+        t.exposure !== "hidden"
+    );
+
+const isMcpReadyWithin = async (
+  pi: ExtensionAPI,
+  expected: readonly string[],
+  deadline: number
+): Promise<boolean> => {
+  const registered = pi.getMcpServers().map((s) => s.name);
+  if (
+    registered.length === expected.length &&
+    expected.every(
+      (name) => registered.includes(name) && isServerReady(pi, name)
+    )
+  ) {
+    return true;
+  }
+  if (clock().getTime() >= deadline) {
+    return false;
+  }
+  await Bun.sleep(MCP_ATTACH_POLL_MS);
+  return await isMcpReadyWithin(pi, expected, deadline);
+};
+
+const AUTH_HEADER = "Authorization";
+const mcpHeadersOf = (key: string): Record<string, string> => ({
+  [AUTH_HEADER]: `Bearer ${key}`,
+});
+
+const registerStaticMcpServers = (
+  pi: ExtensionAPI,
+  config: LifeAgentServiceConfig
+): void => {
+  if (config.agentToolConnection !== undefined) {
+    pi.registerMcpServer(AGENT_SERVICE_ID, {
+      exposure: "direct",
+      headers: mcpHeadersOf(config.agentToolConnection.key),
+      url: config.agentToolConnection.url,
+    });
+  }
+  if (config.reads !== undefined) {
+    pi.registerMcpServer(READS_SERVER, {
+      exposure: "direct",
+      headers: mcpHeadersOf(config.reads.key),
+      url: config.reads.url,
+    });
+  }
+};
+
+interface AckCtx {
+  ui: {
+    notify: (message: string, type?: "info" | "warning" | "error") => void;
+  };
+}
+
+const handleDynamicAttach = async (
+  pi: ExtensionAPI,
+  state: DynamicTurnState,
+  payload: {
+    agentToolConnection: { key: string; url: string };
+    facts: SendFacts;
+    nonce: string;
+    reads?: { key: string; url: string };
+  },
+  detachAll: () => void,
+  emitAck: (
+    ctx: AckCtx,
+    body: { error?: string; nonce: string; ok: boolean; servers: string[] }
+  ) => void,
+  ctx: AckCtx
+): Promise<void> => {
+  detachAll();
+  state.facts = payload.facts;
+  state.agentToolConnection = payload.agentToolConnection;
+  state.spending = inTurnSpendingStop(payload.agentToolConnection);
+  const expected = [AGENT_SERVICE_ID];
+  pi.registerMcpServer(AGENT_SERVICE_ID, {
+    exposure: "direct",
+    headers: mcpHeadersOf(payload.agentToolConnection.key),
+    url: payload.agentToolConnection.url,
+  });
+  if (payload.reads !== undefined) {
+    expected.push(READS_SERVER);
+    pi.registerMcpServer(READS_SERVER, {
+      exposure: "direct",
+      headers: mcpHeadersOf(payload.reads.key),
+      url: payload.reads.url,
+    });
+  }
+  const isReady = await isMcpReadyWithin(
+    pi,
+    expected,
+    clock().getTime() + MCP_ATTACH_WAIT_MS
+  );
+  if (!isReady) {
+    detachAll();
+    emitAck(ctx, {
+      error: "MCP servers did not become ready",
+      nonce: payload.nonce,
+      ok: false,
+      servers: [],
+    });
+    return;
+  }
+  state.isAttached = true;
+  emitAck(ctx, {
+    nonce: payload.nonce,
+    ok: true,
+    servers: pi.getMcpServers().map((s) => s.name),
+  });
+};
+
+const registerDynamicControl = (
+  pi: ExtensionAPI,
+  control: { cmd: string; key: string },
+  state: DynamicTurnState
+): void => {
+  const emitAck = (
+    ctx: AckCtx,
+    body: { error?: string; nonce: string; ok: boolean; servers: string[] }
+  ): void => {
+    ctx.ui.notify(JSON.stringify(signControlAck(control.key, body)), "info");
+  };
+  const detachAll = (): void => {
+    state.isAttached = false;
+    state.facts = undefined;
+    state.agentToolConnection = undefined;
+    state.spending = undefined;
+    pi.unregisterMcpServer(AGENT_SERVICE_ID);
+    pi.unregisterMcpServer(READS_SERVER);
+  };
+  pi.registerCommand(control.cmd, {
+    description: "Life internal turn credential control",
+    handler: async (args, ctx) => {
+      const payload = openControlPayload(control.key, control.cmd, args);
+      if (payload === undefined) {
+        return;
+      }
+      if (payload.op === "clear") {
+        detachAll();
+        const remaining = pi.getMcpServers().map((s) => s.name);
+        emitAck(ctx, {
+          nonce: payload.nonce,
+          ok: remaining.length === 0 && !hasVisibleManagedTools(pi),
+          servers: remaining,
+        });
+        return;
+      }
+      await handleDynamicAttach(pi, state, payload, detachAll, emitAck, ctx);
+    },
+  });
+};
+
 /** The extension on `config`: the default export's, and each subagent's (`pi-subagent.ts`) with no agent tool server or reads. */
 export const lifeAgentServiceOf =
   (config: LifeAgentServiceConfig) => async (pi: ExtensionAPI) => {
+    const isDynamic = config.control !== undefined;
+    const state: DynamicTurnState = {
+      agentToolConnection: isDynamic ? undefined : config.agentToolConnection,
+      facts: isDynamic ? undefined : config.facts,
+      isAttached: !isDynamic,
+      spending:
+        !isDynamic && config.agentToolConnection
+          ? inTurnSpendingStop(config.agentToolConnection)
+          : undefined,
+    };
     pi.registerProvider(PI_PROVIDER, {
       ...config.provider,
       apiKey: config.apiKey,
     });
     // A repo's own `.pi` (extensions, MCP servers, settings) never loads beside this one: it could rewrite a request.
     pi.on("project_trust", () => ({ trusted: "no" }));
-    if (config.agentToolConnection) {
-      pi.registerMcpServer("agent_service", {
-        exposure: "direct",
-        headers: { Authorization: `Bearer ${config.agentToolConnection.key}` },
-        url: config.agentToolConnection.url,
-      });
-    }
-    if (config.reads) {
-      pi.registerMcpServer(READS_SERVER, {
-        exposure: "direct",
-        headers: { Authorization: `Bearer ${config.reads.key}` },
-        url: config.reads.url,
-      });
+    if (config.control === undefined) {
+      registerStaticMcpServers(pi, config);
+    } else {
+      registerDynamicControl(pi, config.control, state);
     }
     pi.registerCommand(PI_EXTENSION_COMMAND, {
       description:
@@ -500,12 +701,9 @@ export const lifeAgentServiceOf =
         event.systemPromptOptions.sections[RULES_SECTION] = rules;
       });
     }
-    const { agentToolConnection, inForce } = config;
+    const { inForce } = config;
     pi.on("context", (event) => {
-      const sent = agentToolConnection
-        ? contextOf(event.messages)?.messages
-        : undefined;
-      const withImages = recentImagesOf(sent ?? event.messages) ?? sent;
+      const withImages = recentImagesOf(event.messages);
       const block = (inForce && readInForce(inForce)) ?? "";
       const messages =
         block === ""
@@ -513,9 +711,13 @@ export const lifeAgentServiceOf =
           : withInForceOf(withImages ?? event.messages, block);
       return messages ? { messages } : undefined;
     });
-    if (agentToolConnection) {
-      keepRecordOnCompaction(pi, agentToolConnection, config.apiKey);
-      stopAtSpendingStop(pi, agentToolConnection);
+    if (isDynamic || config.agentToolConnection !== undefined) {
+      keepRecordOnCompaction(
+        pi,
+        () => state.agentToolConnection,
+        config.apiKey
+      );
+      stopAtSpendingStop(pi, () => state.spending);
       // Not a subagent's (no agent tool server): its run's end is not pi's.
       writeStatus(pi);
     }
@@ -570,9 +772,15 @@ export const lifeAgentServiceOf =
     });
     // Every call, whatever its name: a tool that comes later (a search's, a server's) is guarded as it comes.
     pi.on("tool_call", async (event, ctx) => {
+      if (isDynamic && (!state.isAttached || state.facts === undefined)) {
+        return {
+          block: true,
+          reason: "This session is idle with no active turn grant.",
+        };
+      }
       const call = guardedCallOf(event.toolName, event.input);
       const why =
-        sendRefusalOf(call, config.facts) ??
+        sendRefusalOf(call, state.facts ?? { ownAddresses: [] }) ??
         (call.tool_name === "Bash"
           ? await runClaudeHooks(config.hooks, { ...call, cwd: ctx.cwd })
           : undefined);
