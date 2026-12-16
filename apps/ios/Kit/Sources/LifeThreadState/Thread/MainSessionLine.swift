@@ -16,12 +16,8 @@ enum MainSessionLine: Equatable {
         guard let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let kind = o["kind"] as? String
         else { return nil }
         switch kind {
-        case "status":
-            switch o["state"] as? String {
-            case "received": self = .status(.received)
-            case "queued": self = .status(.queued)
-            default: return nil
-            }
+        case "status" where o["state"] as? String == "received": self = .status(.received)
+        case "status" where o["state"] as? String == "queued": self = .status(.queued)
         case "thinking": self = .thinking
         case "step": self = .step(verb: o["verb"] as? String ?? "", what: o["what"] as? String ?? "")
         case "words": guard let text = o["text"] as? String else { return nil }; self = .words(text)
