@@ -26,7 +26,7 @@ export const readChangedPaths = (
   return diff.stdout.toString().split("\0").filter(Boolean);
 };
 
-// App-level contributor instructions still require a PR. They are not build inputs.
+// App-level contributor instructions are not build inputs.
 const APP_GUIDE =
   /^apps\/(?:ios|voice-(?:server|quiet|identity))\/(?:AGENTS|CLAUDE)\.md$/u;
 const INSTRUCTIONS =
