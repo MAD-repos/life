@@ -522,5 +522,20 @@
         "after": "7de608e9e2a8a36399e070a4065e6be4b3665dbfde731149b9d4ba65768ab599"
       }
     }
+  },
+  "pendantPressSpokenAsk": {
+    "kind": "non-prompt-code-digest-reattestation",
+    "sourceCommit": "8421380fae37fc7acf226d5ee651a06b5ed23d1a",
+    "reason": "PR #3271 added optional spoken.trigger ('press' | 'wake') formatting in wordsLineOf inside apps/server/src/agent-service/main-session/main-session-prompt.ts. Setup-interview cases pass typed Ask with spoken undefined, so prompt text, stage fixtures, both rendered setup-interview case system prompts (byte-identical to prompts/rechecks/setup-interview.calls.json), outputs and provider logs are unchanged. No paid rerun.",
+    "file": "apps/server/src/agent-service/main-session/main-session-prompt.ts",
+    "beforeFileSha256": "96e911fdc78c0e06ab9187fff9d200ed4bca6da650bac4c91f775bdab1c367f",
+    "afterFileSha256": "26faa4474401aff6d47588a17efd829c3185fa8dccf0d3ec03061e52a157763a",
+    "receipts": {
+      "prompts/rechecks/setup-interview.json": {
+        "before": "ad31b32445d0ebd67d8e77a29a907208797af74a76225369d6aaa211fa04ccc2",
+        "after": "b4b1a605e7790de27ed33e10be46a945cad6c0c346341113e33c9cd9e819cc61"
+      }
+    },
+    "diff": "diff --git a/apps/server/src/agent-service/main-session/main-session-prompt.ts b/apps/server/src/agent-service/main-session/main-session-prompt.ts\nindex 02a783f5df..630d44294a 100644\n--- a/apps/server/src/agent-service/main-session/main-session-prompt.ts\n+++ b/apps/server/src/agent-service/main-session/main-session-prompt.ts\n@@ -29,7 +29,7 @@ export const SETUP_INTERVIEW = \"setup interview\";\n \n /** An ask, or one of his spoken asks (`spoken-and-told-ask-intake.ts`: its conversation and the turn it starts at; never on the strict wire). */\n export type Ask = MainSessionAsk & {\n-  spoken?: { conversation?: string; turn?: number };\n+  spoken?: { conversation?: string; trigger?: \"press\" | \"wake\"; turn?: number };\n };\n \n /** A duration in words: seconds under a minute and a half, else minutes. */\n@@ -152,7 +152,9 @@ const reactionsSinceOf = (db: AgentService[\"db\"], entry: number) => {\n /** His words of an ask as he spoke or wrote them, or that he sent files alone. */\n function wordsLineOf(ask: Ask) {\n   if (ask.spoken) {\n-    return `His words, spoken to Life (\"hey Life\"${ask.spoken.conversation ? `, turn ${ask.spoken.turn} of conversation \\`${ask.spoken.conversation}\\`` : \"\"}): ${JSON.stringify(ask.words)}`;\n+    const how =\n+      ask.spoken.trigger === \"press\" ? \"pendant short press\" : '\"hey Life\"';\n+    return `His words, spoken to Life (${how}${ask.spoken.conversation ? `, turn ${ask.spoken.turn} of conversation \\`${ask.spoken.conversation}\\`` : \"\"}): ${JSON.stringify(ask.words)}`;\n   }\n   const words = hisOwnWordsOf(ask);\n   const about = ask.screen?.title\n"
   }
 }
