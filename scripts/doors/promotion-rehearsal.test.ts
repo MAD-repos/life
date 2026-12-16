@@ -112,6 +112,7 @@ interface Run {
 const runs: Run[] = [];
 const agents: string[] = [];
 const mails: string[] = [];
+const logs: string[] = [];
 const closed: string[] = [];
 const localOk = true;
 let localCalls = 0;
@@ -237,7 +238,9 @@ const io = (): Io => ({
     localCalls += 1;
     return { log: "synthetic private checks", ok: localOk };
   },
-  log: () => undefined,
+  log: (line) => {
+    logs.push(line);
+  },
   mail: (subject) => {
     mails.push(subject);
   },
@@ -531,17 +534,18 @@ describe("promotion rehearsal", () => {
     expect(stale.out).toContain("does not verify this candidate");
   });
 
-  it("refuses a main commit no door admitted", () => {
+  it("lists a main commit no door admitted and still verifies it in full", () => {
     advance();
     tick(io());
     finishRun("success");
     tick(io());
-    const before = tip("production");
-    landReviewed(14, "i.md", "i", "raw");
+    const raw = landReviewed(14, "i.md", "i", "raw");
     advance();
-    const state = tick(io());
-    expect(state.phase).toBe("failed");
-    expect(state.note).toContain("no door admitted");
-    expect(tip("production")).toBe(before);
+    let state = tick(io());
+    expect(logs).toContain(`untraced on main: ${raw.slice(0, 12)}`);
+    expect(state.phase).toBe("hosted");
+    finishRun("success");
+    state = tick(io());
+    expect(tip("production")).toBe(raw);
   });
 });

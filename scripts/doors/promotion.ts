@@ -409,13 +409,14 @@ export const tick = (
       rerun: false,
       run: undefined,
     };
-    if (untraced.length > 0) {
-      return fail(
-        io,
-        { ...state, ...pin, branch: undefined },
-        `main holds commits no door admitted: ${untraced.map((c) => c.sha.slice(0, 12)).join(", ")}`,
-        "bun scripts/doors/merge-trace.ts"
-      );
+    // Listed, never blocking (as merge-trace.ts): a GitHub merge-button merge can't be repaired, and the full
+    // verification and the verifier approval below cover the whole range either way.
+    const untracedNote =
+      untraced.length > 0
+        ? `untraced on main: ${untraced.map((c) => c.sha.slice(0, 12)).join(", ")}`
+        : undefined;
+    if (untracedNote) {
+      io.log(untracedNote);
     }
     state = save(io, {
       ...state,
