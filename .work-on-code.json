@@ -66,6 +66,7 @@
     "scripts/gates/outgoing.ts"
   ],
   "strict": [
+    "apps/**/skills/**",
     "apps/server/src/agent-service/**",
     "apps/server/src/host/http/**",
     "apps/server/src/agent-service-reads/agent-service-shape.ts",

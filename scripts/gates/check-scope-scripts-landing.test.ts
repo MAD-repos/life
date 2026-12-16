@@ -234,6 +234,8 @@ describe("app contributor guides", (): void => {
   it("allows guidance while keeping runtime prompts and publication paths protected", (): void => {
     expect(["AGENTS.md", ...guides].every(directPath)).toBe(true);
     expect(directPath("prompts/example.v1.md")).toBe(false);
+    expect(directPath("apps/claude-plugin/skills/rebill/SKILL.md")).toBe(false);
+    expect(directPath("apps/future/skills/example/guide.md")).toBe(false);
     expect(directPath("scripts/release/example.md")).toBe(false);
   });
 
