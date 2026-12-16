@@ -130,9 +130,13 @@ const checkRef = async (line: string, mode: string): Promise<void> => {
     if (mode === "hook") {
       requirePublisher(base, head);
     }
-    gitOut(".", ["merge-base", "--is-ancestor", base, head]);
+    if (mode === "hook" || mode === "--direct") {
+      gitOut(".", ["merge-base", "--is-ancestor", base, head]);
+    }
     if (mode === "--proof" || mode === "hook") {
-      assertProof(base, head);
+      const proofBase =
+        mode === "--proof" ? gitOut(".", ["merge-base", base, head]) : base;
+      assertProof(proofBase, head);
     }
   }
   if (mode === "--proof") {

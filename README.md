@@ -1,23 +1,74 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/banner-dark.png">
-    <img src="assets/readme/banner-light.png" alt="Life. Your whole life, captured and remembered on your own computer. Then ask it anything, or plug in your own agent." width="100%">
+    <source
+      media="(prefers-color-scheme: dark)"
+      srcset="assets/readme/banner-dark.png"
+    >
+    <img
+      src="assets/readme/banner-light.png"
+      alt="Life. Your whole life, captured and remembered on your own computer. Then ask it anything, or plug in your own agent."
+      width="100%"
+    >
   </picture>
 </p>
 
 <p align="center">
-  <a href="https://github.com/eric-edouard/life/actions/workflows/portable.yml"><img src="https://github.com/eric-edouard/life/actions/workflows/portable.yml/badge.svg?branch=main" alt="Life CI"></a>
-  <a href="#install"><img src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20iPhone%20%C2%B7%20Android-1f2328?style=flat-square" alt="macOS, Windows, iPhone and Android"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-59636e?style=flat-square&labelColor=1f2328" alt="MIT license"></a>
-  <a href="SECURITY.md#what-leaves-the-mac"><img src="https://img.shields.io/badge/memory-on%20your%20computer-59636e?style=flat-square&labelColor=1f2328" alt="Memory on your computer"></a>
+  <a href="https://github.com/eric-edouard/life/actions/workflows/portable.yml"
+    ><img
+      src="https://github.com/eric-edouard/life/actions/workflows/portable.yml/badge.svg?branch=main"
+      alt="Life CI"
+    ></a
+  >
+  <a href="#install"
+    ><img
+      src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20iPhone%20%C2%B7%20Android-1f2328?style=flat-square"
+      alt="macOS, Windows, iPhone and Android"
+    ></a
+  >
+  <a href="LICENSE"
+    ><img
+      src="https://img.shields.io/badge/license-MIT-59636e?style=flat-square&labelColor=1f2328"
+      alt="MIT license"
+    ></a
+  >
+  <a href="SECURITY.md#what-leaves-the-mac"
+    ><img
+      src="https://img.shields.io/badge/memory-on%20your%20computer-59636e?style=flat-square&labelColor=1f2328"
+      alt="Memory on your computer"
+    ></a
+  >
 </p>
 
 <!-- codebase-health:start -->
 <p align="center">
-  <a href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md"><img src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/health.svg" alt="Health"></a>
-  <a href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md#latest-matrix"><img src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/grade.svg" alt="Grade"></a>
-  <a href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md#systemic-risks"><img src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/risks.svg" alt="Risks"></a>
-  <a href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md"><img src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/audited.svg" alt="Audited"></a>
+  <a
+    href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md"
+    ><img
+      src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/health.svg"
+      alt="Health"
+    ></a
+  >
+  <a
+    href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md#latest-matrix"
+    ><img
+      src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/grade.svg"
+      alt="Grade"
+    ></a
+  >
+  <a
+    href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md#systemic-risks"
+    ><img
+      src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/risks.svg"
+      alt="Risks"
+    ></a
+  >
+  <a
+    href="https://github.com/eric-edouard/life/blob/health-reports/docs/health/README.md"
+    ><img
+      src="https://github.com/eric-edouard/life/raw/health-reports/docs/health/badges/audited.svg"
+      alt="Audited"
+    ></a
+  >
 </p>
 <!-- codebase-health:end -->
 
@@ -34,8 +85,15 @@
 <br>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-dark.png">
-  <img src="assets/readme/hero-light.png" alt="Life on an iPhone: what waits on you this morning; what you and a friend decided about a trip, from a dinner conversation, a flight booking and a WhatsApp message; and whether your week matched your goals." width="100%">
+  <source
+    media="(prefers-color-scheme: dark)"
+    srcset="assets/readme/hero-dark.png"
+  >
+  <img
+    src="assets/readme/hero-light.png"
+    alt="Life on an iPhone: what waits on you this morning; what you and a friend decided about a trip, from a dinner conversation, a flight booking and a WhatsApp message; and whether your week matched your goals."
+    width="100%"
+  >
 </picture>
 
 ### It captures your whole life
@@ -45,8 +103,15 @@ deleted messages and old versions of a note. Each source is a switch, so it read
 best with a pendant that hears your conversations (a Limitless Pendant or an Omi), and works without one.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/capture-dark.png">
-  <img src="assets/readme/capture-light.png" alt="Sources as switches (a pendant, WhatsApp, iMessage, Mail, Apple Notes, calls, photos, Telegram, Instagram, Screen Time on; LINE, Messenger, LinkedIn, code and past AI chats off) beside an answer that joins a dinner conversation, a flight booking from mail and a WhatsApp message." width="100%">
+  <source
+    media="(prefers-color-scheme: dark)"
+    srcset="assets/readme/capture-dark.png"
+  >
+  <img
+    src="assets/readme/capture-light.png"
+    alt="Sources as switches (a pendant, WhatsApp, iMessage, Mail, Apple Notes, calls, photos, Telegram, Instagram, Screen Time on; LINE, Messenger, LinkedIn, code and past AI chats off) beside an answer that joins a dinner conversation, a flight booking from mail and a WhatsApp message."
+    width="100%"
+  >
 </picture>
 
 What each source reads: [sources](docs/sources.md). The pendant: [set up voice](docs/use/voice.md). The chat
@@ -59,8 +124,15 @@ open. Ask it anything in the app, by text or by voice, and every answer quotes w
 Nothing is ready the first day: tonight Life reads your last 7 days, then every night after.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/answer-dark.png">
-  <img src="assets/readme/answer-light.png" alt="Asked whether the week matched the goals, Life answers 'Mostly, yes' with a table of each goal, a quote from a voice note and a link to a friend's birthday dinner." width="100%">
+  <source
+    media="(prefers-color-scheme: dark)"
+    srcset="assets/readme/answer-dark.png"
+  >
+  <img
+    src="assets/readme/answer-light.png"
+    alt="Asked whether the week matched the goals, Life answers 'Mostly, yes' with a table of each goal, a quote from a voice note and a link to a friend's birthday dinner."
+    width="100%"
+  >
 </picture>
 
 The models misread: a fact can name the wrong person or the wrong day. Check its source before you act on it, and
@@ -80,8 +152,15 @@ Life is a memory, not another assistant you have to switch to. Plug the one you 
 MCP connector, and it answers from your life too, with the same sources.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/agents-dark.png">
-  <img src="assets/readme/agents-light.png" alt="Life's memory, on your computer, reached through one MCP connector by ChatGPT, Claude, Grok, Hermes Agent, OpenClaw, Claude Code, Codex or any MCP client." width="100%">
+  <source
+    media="(prefers-color-scheme: dark)"
+    srcset="assets/readme/agents-dark.png"
+  >
+  <img
+    src="assets/readme/agents-light.png"
+    alt="Life's memory, on your computer, reached through one MCP connector by ChatGPT, Claude, Grok, Hermes Agent, OpenClaw, Claude Code, Codex or any MCP client."
+    width="100%"
+  >
 </picture>
 
 Connect one: [connect your assistant](docs/use/connect.md). Agents that work for you in the background, started and
@@ -105,8 +184,15 @@ the code calls one that isn't listed there.
 ## How it works
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/how-dark.png">
-  <img src="assets/readme/how-light.png" alt="Capture, each a switch: your chats, mail and notes, what gets deleted, your conversations. Memory, on your computer: your days, the people in your life, what's open. Use, your pick: Life's app, your agent over MCP, messages you approve." width="100%">
+  <source
+    media="(prefers-color-scheme: dark)"
+    srcset="assets/readme/how-dark.png"
+  >
+  <img
+    src="assets/readme/how-light.png"
+    alt="Capture, each a switch: your chats, mail and notes, what gets deleted, your conversations. Memory, on your computer: your days, the people in your life, what's open. Use, your pick: Life's app, your agent over MCP, messages you approve."
+    width="100%"
+  >
 </picture>
 
 Life runs on a computer of yours that stays on: a Mac, or a Windows PC. A model reads your

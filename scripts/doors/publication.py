@@ -69,9 +69,21 @@ def direct(path, attempt, fd):
     print(f"Verified {head} on origin/main")
 
 
+def can_merge_behind_main(base, head, mergeable):
+    if mergeable != "MERGEABLE":
+        return False
+    merge_tree = subprocess.run(["git", "merge-tree", "--write-tree", base, head], capture_output=True)
+    if merge_tree.returncode != 0:
+        return False
+    merge_base = git("merge-base", base, head)
+    base_files = set(git("diff", "--name-only", "--no-renames", "-z", merge_base, base).split("\0")) - {""}
+    head_files = set(git("diff", "--name-only", "--no-renames", "-z", merge_base, head).split("\0")) - {""}
+    return not (base_files & head_files)
+
+
 def admit(pr, attempt):
     data = json.loads(read("gh", "pr", "view", pr, "--json",
-                           "state,isCrossRepository,baseRefName,headRefName,headRefOid,isDraft,reviewDecision,labels"))
+                           "state,isCrossRepository,baseRefName,headRefName,headRefOid,isDraft,reviewDecision,labels,mergeable"))
     branch = data["headRefName"]
     head, base = attempt["head"], attempt["base"]
     require(data["state"] == "OPEN" and not data["isCrossRepository"]
@@ -82,8 +94,9 @@ def admit(pr, attempt):
             and not any(label["name"].lower() in ("hold", "do not merge", "do-not-merge") for label in data.get("labels", [])),
             "PR is on hold, draft or awaiting approval.")
     require(head != base, "No change to land.")
-    require(contains(base, head),
-            "Branch is behind origin/main. Rebase/refresh, push and reassess before running tools/merge-pr.sh --land.")
+    if not contains(base, head):
+        require(can_merge_behind_main(base, head, data.get("mergeable")),
+                "Branch is behind origin/main with conflicts, overlapping changes, or unconfirmed mergeability. Rebase/refresh, push and reassess before running tools/merge-pr.sh --land.")
 
 
 def prepare(pr, attempt):
