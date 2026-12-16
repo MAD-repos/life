@@ -81,6 +81,7 @@ const setupThreadPushFixture = async (): Promise<{
         s.mockRestore();
       }
       db.close();
+      setSystemTime();
     },
     db,
   };
