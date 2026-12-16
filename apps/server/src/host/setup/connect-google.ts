@@ -28,6 +28,10 @@ import { changeSetting } from "../settings/settings-gate";
 /** How long the sign-in is given: gog's own `--timeout=5m` for his answer in the browser, and a moment more. */
 const AUTH_MS = 6 * MIN;
 
+/** gog's words for a sign-in that stopped short: a timeout, a cancel, Google's `access_denied`. */
+const NOT_FINISHED_WORDS =
+  /timed out|timeout waiting|deadline exceeded|cancel|access_denied|didn't answer|interrupt/iu;
+
 /** What `connectGoogle` runs gog through, and the client JSON this build carries; a test passes both. */
 interface ConnectOptions {
   /** The JSON `scripts/packaging/app.ts` copied in, `<LIFE_CODE_DIR>/google-client.json` by default. */
@@ -65,30 +69,35 @@ export async function connectGoogle(
     const file = o.clientFile ?? join(LIFE_CODE_DIR, "google-client.json");
     if (!existsSync(file)) {
       throw new Error(
-        `This build has no Google client: store your own with \`gog auth credentials set <file> --client ${client}\`, then run this again.`
+        `This build has no Google client: store your own with \`gog auth credentials set <file> --client ${client}\`, then connect again.`
       );
     }
     await call(["credentials", "set", file, `--client=${client}`]);
   }
   // His sign-in, in his own browser on a loopback port: no `--no-input`, which would stop gog from opening it.
-  await call(
-    [
-      "add",
-      address,
-      "--services=gmail,calendar,tasks",
-      "--gmail-scope=read-send",
-      `--extra-scopes=${CONTACTS_SCOPE}`,
-      "--force-consent",
-      "--timeout=5m",
-    ],
-    AUTH_MS
-  );
+  try {
+    await call(
+      [
+        "add",
+        address,
+        "--services=gmail,calendar,tasks",
+        "--gmail-scope=read-send",
+        `--extra-scopes=${CONTACTS_SCOPE}`,
+        "--force-consent",
+        "--timeout=5m",
+      ],
+      AUTH_MS
+    );
+  } catch (error) {
+    const words = error instanceof Error ? error.message : String(error);
+    throw new Error(signInWhyOf(words), { cause: error });
+  }
   recordGoogleConsentRevision();
   // His consent screen lets him untick boxes: signed in short of a scope is no sign-in Life can read with.
   const refused = await readRefusedScopes(address, o.run);
   if (refused.length > 0) {
     throw new Error(
-      `Google didn't grant everything for ${address} (${refused.join(", ")}): run this again and tick every box.`
+      `Google didn't grant everything for ${address} (${refused.join(", ")}): connect again and tick every box.`
     );
   }
 }
@@ -123,3 +132,11 @@ export async function applyGoogleConnectDefaults(address: string) {
     });
   }
 }
+
+/** What setup shows when he closed, refused or let the browser's sign-in run out. */
+export const SIGN_IN_NOT_FINISHED =
+  "Sign-in wasn't finished. Connect again to retry.";
+
+/** What setup shows for gog's words: plain words for a sign-in he didn't finish, else gog's own words. */
+export const signInWhyOf = (gogWords: string): string =>
+  NOT_FINISHED_WORDS.test(gogWords) ? SIGN_IN_NOT_FINISHED : gogWords;

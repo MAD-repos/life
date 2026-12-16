@@ -48,6 +48,9 @@ Life does not copy your data to anyone. What leaves your Mac, and to whom, is li
 ## When something does not work
 
 - macOS says Life cannot be opened: you opened the copy inside the disk image. Drag it to **Applications** and open that one.
+- Life asks to move itself to Applications: you opened it from the disk image. Press **Move to Applications**; if it can't, drag it there yourself and open it from Applications.
+- Google warns that Life isn't verified: choose **Advanced**, then **Go to Life**.
+- Life isn't in Full Disk Access' list: press **+** and choose Life in Applications.
 - The QR code does not scan: check that the Mac and the phone are online, then wait: the setup window shows a new code every few minutes.
 - Anything else: write to the person who gave you Life, with what you saw on the screen.
 
