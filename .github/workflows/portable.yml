@@ -57,21 +57,24 @@ jobs:
       - name: Check application prerequisites
         if: matrix.group == 'application'
         run: |
-          if ! command -v timeout >/dev/null 2>&1 || ! command -v restic >/dev/null 2>&1 || ! openssl version | grep -qi '^OpenSSL'; then
-            HOMEBREW_NO_AUTO_UPDATE=1 brew install coreutils restic openssl
+          if ! command -v timeout >/dev/null 2>&1 || ! command -v restic >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1 || ! openssl version | grep -qi '^OpenSSL'; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install coreutils restic openssl ffmpeg
           fi
-          if [ -d /opt/homebrew/opt/coreutils/libexec/gnubin ]; then
-            echo "/opt/homebrew/opt/coreutils/libexec/gnubin" >> "$GITHUB_PATH"
-            export PATH="/opt/homebrew/opt/coreutils/libexec/gnubin:$PATH"
+          if [ -x /opt/homebrew/opt/coreutils/libexec/gnubin/timeout ] && ! command -v timeout >/dev/null 2>&1; then
+            mkdir -p "$RUNNER_TEMP/bin"
+            ln -sf /opt/homebrew/opt/coreutils/libexec/gnubin/timeout "$RUNNER_TEMP/bin/timeout"
+            echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+            export PATH="$RUNNER_TEMP/bin:$PATH"
           fi
           OPENSSL_BIN="$(brew --prefix openssl)/bin"
           if [ -d "$OPENSSL_BIN" ]; then
             echo "$OPENSSL_BIN" >> "$GITHUB_PATH"
             export PATH="$OPENSSL_BIN:$PATH"
           fi
-          command -v jq timeout restic openssl
+          command -v jq timeout restic ffmpeg openssl
           timeout 5 jq --version
           restic version
+          ffmpeg -version | head -1
           openssl version
           bun -e 'import { Database } from "bun:sqlite"; console.log(new Database(":memory:").query("select sqlite_version(), iif(1, 1, 0, 0, 0)").get())'
       - name: Install Swift check tools

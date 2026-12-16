@@ -20,6 +20,7 @@ import { TRUTH } from "../../memory/identity/read-truth";
 import { OwnerChange } from "../../records/owner-change";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { voiceServer } from "../../test-data/store-fixtures";
+import { hostPlatform } from "../platform/host-platform";
 import type {
   MacStep,
   MacStepStatus,
@@ -494,6 +495,7 @@ test("settings-voice-unpin-transcriber: cloud requires OpenRouter key and resett
       return switches;
     },
   });
+  const capable = spyOn(hostPlatform, "isCapableHere").mockReturnValue(true);
   try {
     fs.writeFileSync(
       peoplePath,
@@ -525,6 +527,7 @@ test("settings-voice-unpin-transcriber: cloud requires OpenRouter key and resett
       undefined,
     ]);
   } finally {
+    capable.mockRestore();
     Bun.env.OPENROUTER_API_KEY = prevKey;
     fs.writeFileSync(peoplePath, peopleBefore);
     server.close();
