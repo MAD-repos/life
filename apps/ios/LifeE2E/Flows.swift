@@ -550,8 +550,8 @@ import XCTest
     }
 }
 
-/// TL1: a timeline draws its rows by day in time order (one written out of order among them); its row with a ref opens
-/// that matter's page. One read, no model.
+/// TL1: a timeline draws its rows by day in time order (one written out of order among them); a row's message ref unfolds
+/// under the answer as evidence, a row's matter ref opens that matter's page. No model.
 @MainActor final class TL1TimelineInAnswerTests: FlowTest {
     func testATimelineDrawsByDayAndItsRefOpens() {
         launch("TL1")
@@ -561,12 +561,20 @@ import XCTest
         }
         let opens = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Shop quoted the repair")).firstMatch
         appears(opens, "the row that opens its matter")
-        let took = row("Took the watch to the repair shop, done")
+        let took = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS %@", "Took the watch to the repair shop, done")
+        )
+        .firstMatch
         let cancelled = row("Second shop visit, cancelled")
-        appears(took, "the first row, done")
+        appears(took, "the first row, done, its message ref a button")
         appears(cancelled, "the row written out of order, cancelled")
         XCTAssertLessThan(took.frame.minY, cancelled.frame.minY, "rows in time order")
         XCTAssertLessThan(cancelled.frame.minY, opens.frame.minY, "rows in time order")
+        // A message ref unfolds as evidence under the answer (one `fetch`): the thread stays, no page opens.
+        took.tap()
+        poll("the message read") { self.calls().contains { $0["tool"] as? String == "fetch" } }
+        XCTAssertTrue(took.exists, "still on the thread")
+        XCTAssertFalse(text("Getting the watch repaired").exists, "no matter page")
         opens.tap()
         appears(text("Getting the watch repaired"), "the matter's page")
     }
