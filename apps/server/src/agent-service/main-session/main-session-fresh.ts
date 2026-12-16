@@ -1,10 +1,13 @@
+import { sessionRulesDigestOf } from "../../agent-service-reads/agent-reads";
 import { AGENT_SERVICE_RUN } from "../../agent-service-reads/agent-service-read";
 
 import { isAskSqlOf } from "../../agent-service-reads/ask-files";
 import { clock, HOUR, MIN } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
+import { sha256Hex } from "../../core/hash";
 import { briefText } from "../../models/prompt-parts";
 import { runCompactionTurn } from "../agent-turns/run-agent-turn";
+import { readMainBrief } from "../assignments/agent-packet";
 import type { Runtime, Usage } from "../runtimes/contract";
 import { AGENT_CONTEXT_TOKENS } from "../runtimes/contract";
 import { KEEP_WARM_MS } from "../runtimes/session-runtime";
@@ -180,9 +183,17 @@ export function carriedOf(db: AgentService["db"], entry: number) {
     : "";
 }
 
+/** Only resume a session whose original developer instructions are known to match. A resume can retain the old rules. */
+export const hasCurrentRules = (
+  db: AgentService["db"],
+  agent: string,
+  session: string
+): boolean =>
+  sessionRulesDigestOf(db, agent, session) === sha256Hex(readMainBrief());
+
 /**
  * Whether the main session's ask starts a fresh session, ending an outgrown one first (`Runtime.stop`): its session
- * gone (none yet included), outgrown, or being compacted (his ask never waits on it: the compaction is stopped, and a
+ * gone (none yet included), stale, outgrown, or being compacted (his ask never waits on it: the compaction is stopped, and a
  * fresh session answers sooner than the whole session read again).
  */
 export async function freshenSession(
@@ -201,7 +212,10 @@ export async function freshenSession(
     runtime.stop(a.session).catch(() => undefined);
     return true;
   }
-  if (!isOutgrown(db, a.id, a.session)) {
+  if (
+    hasCurrentRules(db, a.id, a.session) &&
+    !isOutgrown(db, a.id, a.session)
+  ) {
     return false;
   }
   await runtime.stop(a.session).catch(() => undefined);

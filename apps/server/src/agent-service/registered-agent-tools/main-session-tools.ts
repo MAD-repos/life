@@ -30,7 +30,7 @@ export function mainSessionToolsOf(
       isData: true,
       name: "forward_owner_ask_to_agent",
       run: async ({ agent, kind, said, to }, _, turn, caller) => {
-        const words = caller.hisWords(said);
+        const words = caller.hisWords(said, "quote");
         if (kind === "question") {
           return await askAgent(agentService, agent, words, turn?.id, to);
         }

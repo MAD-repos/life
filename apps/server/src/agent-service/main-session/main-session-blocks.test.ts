@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import {
   agentInRole,
   ownAssignmentOf,
@@ -13,6 +13,8 @@ import * as matters from "../../memory/matters/matters";
 import * as findRefs from "../../memory/reads/find-refs";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as openByIdModule from "../../memory/reads/open-by-id";
+import { MATTER_LOG } from "../../memory/store/memory-paths";
+import { projectMatterLog } from "../../test-data/test-matters";
 import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
 import { readMainBrief } from "../assignments/agent-packet";
 import { openAssignment, register } from "../assignments/assignment-writes";
@@ -286,7 +288,50 @@ test("items-asks-the-phone-holds: an items block keeps the asks his thread holds
   }
 });
 
-// An agent's reply enters the main session as data: an act still takes `said` from his words of this ask alone.
+describe("owner evidence", () => {
+  test("create_matter keeps a confirmation as evidence with a useful title and outcome", async () => {
+    const name = "Track the repair";
+    const goal = "Notify me once the repair is verified";
+    await asked("Yes", async (r) => {
+      const id = main()?.id ?? "";
+      expect(
+        await callRegisteredAgentTool(id, "create_matter", {
+          said: "Yes",
+          name,
+          goal,
+        })
+      ).toContain("opened");
+      expect(
+        await callRegisteredAgentTool(id, "create_matter", {
+          said: "Yes",
+          name: "Different title",
+        })
+      ).toContain("already_open");
+      t.fake.hear(r, { kind: "words", text: "Tracking." });
+    });
+    expect(projectMatterLog().matters).toContainEqual(
+      expect.objectContaining({ title: name, goal })
+    );
+    expect(await Bun.file(MATTER_LOG).text()).toContain('"said":"Yes"');
+    await asked("Sure", async (r) => {
+      expect(
+        await callRegisteredAgentTool(main()?.id ?? "", "create_matter", {
+          said: "Sure",
+          name: "Arrange delivery",
+        })
+      ).toContain("opened");
+      t.fake.hear(r, { kind: "words", text: "Okay." });
+    });
+    expect(projectMatterLog().matters).toContainEqual(
+      expect.objectContaining({
+        title: "Arrange delivery",
+        goal: "Arrange delivery",
+      })
+    );
+  });
+});
+
+// A worker’s answer cannot be saved as an owner quote.
 test("a question to an agent returns its reply as data; an act refuses `said` taken from that reply", async () => {
   const plumber = register(t.agentService, {
     brief: "Test plumber agent",
@@ -321,12 +366,12 @@ test("a question to an agent returns its reply as data; an act refuses `said` ta
       text: "The plumber comes on Tuesday at nine.",
     });
     expect(await asking).toContain("The plumber comes on Tuesday at nine.");
-    // Main session accepts paraphrased/cross-turn `said` during an active owner turn without verbatim rejection.
+    // The returned answer is data, never an owner quote.
     expect(
       await callRegisteredAgentTool(id, "save_owner_words_to_memory", {
         said: "The plumber comes on Tuesday at nine",
       })
-    ).toContain("Kept:");
+    ).toContain("Not done");
     t.fake.hear(r, { kind: "words", text: "Tuesday at nine." });
   });
 });

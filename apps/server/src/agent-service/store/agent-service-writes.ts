@@ -441,7 +441,7 @@ export function recordSession(
   { db }: AgentService,
   a: Pick<AgentRow, "id" | "runtime">,
   turn: number,
-  started: { link: string; ref: string }
+  started: { link: string; ref: string; rulesDigest?: string }
 ) {
   const at = clock().toISOString();
   try {
@@ -451,8 +451,15 @@ export function recordSession(
         [at, a.id]
       );
       db.run(
-        "insert into session (agent_id, runtime, ref, link, started_at) values (?, ?, ?, ?, ?)",
-        [a.id, a.runtime, started.ref, started.link, at]
+        "insert into session (agent_id, runtime, ref, link, started_at, rules_digest) values (?, ?, ?, ?, ?, ?)",
+        [
+          a.id,
+          a.runtime,
+          started.ref,
+          started.link,
+          at,
+          started.rulesDigest ?? null,
+        ]
       );
       db.run("update agent set session = ?, link = ? where id = ?", [
         started.ref,

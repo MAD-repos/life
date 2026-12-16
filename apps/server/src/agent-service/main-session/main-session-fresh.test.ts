@@ -61,6 +61,32 @@ const lastTurn = (context: number, minutes: number) =>
     [context, new Date(clock().getTime() - minutes * 60 * 1000).toISOString()]
   );
 
+describe("session rule changes", () => {
+  const quietMinutes = 11;
+  const largeContext = 80_000;
+  it.each(["obsolete", "missing"])(
+    "rules digest %s skips warming and compaction, then carries the conversation exactly once",
+    async (stored) => {
+      const first = await next("Find the invoice")();
+      seeding(t.agentService.db).run(
+        "update session set rules_digest = nullif(?, 'missing')",
+        [stored]
+      );
+      lastTurn(largeContext, quietMinutes);
+      await keepMainSession(t.agentService);
+      compactMainSession(t.agentService);
+      await flush();
+      expect(t.fake.kept).toStrictEqual([]);
+      expect(t.fake.compacted).toStrictEqual([]);
+      const fresh = await next("Continue")();
+      expect(fresh?.ref).not.toBe(first?.ref);
+      expect(fresh?.message).toContain('"asked":"Find the invoice"');
+      expect(fresh?.rules).toBe(first?.rules);
+      expect((await next("Thanks")())?.ref).toBe(fresh?.ref);
+    }
+  );
+});
+
 it("a main session past its size, or quiet over an hour, is stopped and the next ask starts a fresh one given his last exchanges", async () => {
   const first = await asked("Hello", (r) =>
     t.fake.hear(r, { kind: "words", text: "Hi." })

@@ -139,7 +139,7 @@ function readVersionBlock(program: string, timeout: number) {
  */
 export function sendGuardHookOf(
   isOwn: boolean,
-  facts: SendFacts,
+  facts: SendFacts | (() => SendFacts),
   allowedPrefixes?: string[]
 ): HookCallback {
   // biome-ignore lint/suspicious/useAwait: SDK HookCallback returns Promise<HookJSONOutput>
@@ -159,13 +159,14 @@ export function sendGuardHookOf(
               `This session may only call its registered agent tools (${(allowedPrefixes ?? []).join(", ")}).`
             );
       }
+      const currentFacts = typeof facts === "function" ? facts() : facts;
       const why = sendRefusalOf(
         {
           isHelper: input.agent_id !== undefined,
           tool_input: input.tool_input,
           tool_name: input.tool_name,
         },
-        facts
+        currentFacts
       );
       return why === undefined ? {} : denyPreToolUse(why);
     } catch (error) {
@@ -176,7 +177,7 @@ export function sendGuardHookOf(
   };
 }
 
-function claudeMcpServersOf(
+export function claudeMcpServersOf(
   a: Agent,
   reads: ReturnType<typeof hostReadsOf>
 ): Record<string, McpServerConfig> {
@@ -231,6 +232,26 @@ async function readClaudeSessionEnv(
   };
 }
 
+const hooksOf = (
+  isOwn: boolean,
+  hook: HookCallback,
+  turnHooks: { post: HookCallback; pre: HookCallback } | undefined,
+  windowOf: (() => Promise<number | undefined>) | undefined
+): Options["hooks"] => ({
+  PostToolUse: [
+    {
+      hooks: [resultHookOf(CLAUDE_RESULTS, windowOf)],
+      matcher: OUTSIDE_MATCHER,
+    },
+    ...(turnHooks ? [{ hooks: [turnHooks.post], matcher: ".*" }] : []),
+    ...(isOwn ? [{ hooks: [agentActHook], matcher: ".*" }] : []),
+  ],
+  PreToolUse: [
+    { hooks: [hook], matcher: SEND_GUARD_HOOK.matcher },
+    ...(turnHooks ? [{ hooks: [turnHooks.pre], matcher: ".*" }] : []),
+  ],
+});
+
 /** Builds the SDK `Options` for one Claude session (`open`). Pure aside from login env / version lookup. */
 export async function readClaudeQueryOptions(
   a: Agent,
@@ -239,7 +260,11 @@ export async function readClaudeQueryOptions(
     /** Life's own compaction run (`Runtime.compact`): the one process that may run a slash command, `/compact`. */
     isCompact?: boolean;
     isOwn: boolean;
+    /** Whether MCP servers are managed dynamically via `setMcpServers` rather than at `initialize`. */
+    isDynamicMcp?: boolean;
     program: string;
+    /** Dynamic send-guard facts getter for warm sessions rotated across turns; falls back to `readSendFacts()`. */
+    readFacts?: () => SendFacts;
     ref: string;
     resume?: string;
     /** The connection's own hooks on the running turn (`turnHooksOf`): its spending stop, his context again. */
@@ -248,8 +273,18 @@ export async function readClaudeQueryOptions(
     windowOf?: () => Promise<number | undefined>;
   }
 ): Promise<Options> {
-  const { isAsk, isCompact, isOwn, program, ref, resume, turnHooks, windowOf } =
-    opts;
+  const {
+    isAsk,
+    isCompact,
+    isDynamicMcp,
+    isOwn,
+    program,
+    readFacts,
+    ref,
+    resume,
+    turnHooks,
+    windowOf,
+  } = opts;
   const reads = hostReadsOf(a, isOwn);
   const allowedPrefixes = isOwn
     ? undefined
@@ -257,8 +292,11 @@ export async function readClaudeQueryOptions(
         "mcp__agent_service__",
         ...(isSecondLifeReading() ? [`mcp__${READS_SERVER}__`] : []),
       ];
-  const facts = isOwn ? readSendFacts() : { ownAddresses: [] };
+  const facts: SendFacts | (() => SendFacts) = isOwn
+    ? (readFacts ?? readSendFacts())
+    : { ownAddresses: [] };
   const hook = sendGuardHookOf(isOwn, facts, allowedPrefixes);
+  const mcpServers = isDynamicMcp ? {} : claudeMcpServersOf(a, reads);
   pruneResults(CLAUDE_RESULTS, clock().getTime());
   return {
     cwd: a.folder,
@@ -270,22 +308,9 @@ export async function readClaudeQueryOptions(
         ? { "disable-slash-commands": null }
         : {}),
     },
-    hooks: {
-      PostToolUse: [
-        {
-          hooks: [resultHookOf(CLAUDE_RESULTS, windowOf)],
-          matcher: OUTSIDE_MATCHER,
-        },
-        ...(turnHooks ? [{ hooks: [turnHooks.post], matcher: ".*" }] : []),
-        ...(isOwn ? [{ hooks: [agentActHook], matcher: ".*" }] : []),
-      ],
-      PreToolUse: [
-        { hooks: [hook], matcher: SEND_GUARD_HOOK.matcher },
-        ...(turnHooks ? [{ hooks: [turnHooks.pre], matcher: ".*" }] : []),
-      ],
-    },
+    hooks: hooksOf(isOwn, hook, turnHooks, windowOf),
     includePartialMessages: true,
-    mcpServers: claudeMcpServersOf(a, reads),
+    mcpServers,
     mcpServersDelivery: "initialize",
     pathToClaudeCodeExecutable: program,
     stderr: (data: string) => {

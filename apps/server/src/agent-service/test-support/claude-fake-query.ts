@@ -161,28 +161,56 @@ const SCRIPTED = {
 export function fakeQueryFactory(
   captured: Options[],
   stats: {
+    closes?: number;
+    emitters?: ((m: SDKMessage) => void)[];
     interrupts: number;
     /** Its interrupt never answers, as a Claude that hangs. */
     isInterruptHung?: boolean;
+    mcpCalls?: Record<string, unknown>[];
+    onInit?: (index: number) => Promise<void> | void;
+    onSetMcpServers?: (
+      servers: Record<string, unknown>,
+      callIndex: number,
+      emit: (m: SDKMessage) => void
+    ) =>
+      | Promise<{
+          added: string[];
+          errors: Record<string, string>;
+          removed: string[];
+        }>
+      | {
+          added: string[];
+          errors: Record<string, string>;
+          removed: string[];
+        };
     seen?: SDKUserMessage[];
   } = { interrupts: 0 }
 ) {
+  let spawnIndex = 0;
+  let mcpCallIndex = 0;
   return (params: {
     options?: Options;
     prompt: string | AsyncIterable<SDKUserMessage>;
   }): Query => {
+    const myIndex = spawnIndex;
+    spawnIndex += 1;
     if (params.options) {
       captured.push(params.options);
     }
     let closed = false;
     let pendingCancel: (() => void) | undefined;
+    let currentServers: string[] = [];
     const promptIter = (params.prompt as AsyncIterable<SDKUserMessage>)[
       Symbol.asyncIterator
     ]();
     const out = asyncQueue<SDKMessage>();
     const emit = out.push;
+    stats.emitters?.push(emit);
     const finish = () => {
-      closed = true;
+      if (!closed) {
+        closed = true;
+        stats.closes = (stats.closes ?? 0) + 1;
+      }
       pendingCancel?.();
       out.end();
     };
@@ -381,15 +409,38 @@ export function fakeQueryFactory(
       close() {
         finish();
       },
-      initializationResult: () =>
-        Promise.resolve({ mcp_servers_applied: true } as never),
-      interrupt: () => {
+      initializationResult: async (): ReturnType<
+        Query["initializationResult"]
+      > => {
+        await stats.onInit?.(myIndex);
+        return { mcp_servers_applied: true } as never;
+      },
+      interrupt: (): Promise<void> => {
         stats.interrupts += 1;
         if (stats.isInterruptHung) {
           return new Promise(() => undefined);
         }
         pendingCancel?.();
         return Promise.resolve(undefined);
+      },
+      setMcpServers: async (
+        servers: Record<string, unknown>
+      ): Promise<{
+        added: string[];
+        errors: Record<string, string>;
+        removed: string[];
+      }> => {
+        const idx = mcpCallIndex;
+        mcpCallIndex += 1;
+        stats.mcpCalls?.push(servers);
+        if (stats.onSetMcpServers) {
+          return await stats.onSetMcpServers(servers, idx, emit);
+        }
+        const nextNames = Object.keys(servers);
+        const removed = currentServers.filter((n) => !nextNames.includes(n));
+        const added = nextNames;
+        currentServers = nextNames;
+        return { added, errors: {}, removed };
       },
     } as unknown as Query;
   };

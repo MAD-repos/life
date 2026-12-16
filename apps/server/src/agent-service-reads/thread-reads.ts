@@ -9,6 +9,12 @@ import { HANDED_END, HANDED_END_JOINS } from "./agent-service-turn-reads";
 // the agents' quiet lines. Raw rows only; the thread's shaping, its joins with memory and its wakes stay with their
 // callers (`host/owner-requests/life-thread.ts`).
 
+interface OwnerAskRow {
+  id: number;
+  screen: string | null;
+  words: string;
+}
+
 /** A thread entry as the thread reads it. */
 export interface ThreadEntryRow {
   answer: string | null;
@@ -43,6 +49,17 @@ export const threadEntriesAskedIn = (
     .all(from, to, beforeId, Math.max(1, Math.min(THREAD_PAGE, limit)));
   return rows.reverse();
 };
+
+/** Retained asks that reached a turn, including failures. Keep screen data so callers can strip the automatic title. */
+export const recentOwnerAsksBefore = (
+  db: Database,
+  entry: number
+): OwnerAskRow[] =>
+  db
+    .query<OwnerAskRow, [number]>(
+      "select id, words, screen from thread_entry where id < ? and deleted_at is null and turn_id is not null and words != '' order by id desc limit 10"
+    )
+    .all(entry);
 
 /** Whether any entry was asked before `at`. */
 export const hasThreadEntryBefore = (db: Database, at: string) =>

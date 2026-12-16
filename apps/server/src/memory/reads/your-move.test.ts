@@ -1,4 +1,4 @@
-import { expect, setSystemTime, test } from "bun:test";
+import { describe, expect, setSystemTime, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { clock, daysBefore } from "../../core/clock";
 import { writeWhole } from "../../core/files";
@@ -663,6 +663,32 @@ const payMoves = (over: Partial<RequestInputs> = {}) =>
     ...over,
   });
 
+describe("direct payments", () => {
+  test.each(["650 baht", "650-baht"])("paying %s stays his", (price) => {
+    const bill = { ...OWN, text: `The ${price} bill is settled` };
+    const matter = {
+      ...MATTER,
+      newestOpenStep: bill,
+      openSteps: [bill],
+      steps: [bill],
+      status: "moving" as const,
+    };
+    const cards = (text: string, isHeld = false): RequestForOwner[] =>
+      requestsForOwnerOf({
+        ...base,
+        ...(isHeld && { heldByAgents: [holdOn(MATTER.id)] }),
+        matters: [{ ...matter, nextStep: { ...MATTER.nextStep, text } }],
+        today: "2026-10-22",
+      });
+    const [card] = cards("Pay the shop 650 baht.");
+    expect(card?.group).toBe("your move");
+    expect(card?.needs?.[0]?.line).toBe("650 THB");
+    expect(idsOf(card)).toStrictEqual(["done", "not-now", "drop"]);
+    expect(cards("Pay the shop.", true)[0]?.group).toBe("your move");
+    expect(cards("Check the bill.")[0]?.group).toBe("new matter");
+  });
+});
+
 test("a your move card to pay shows the amount, his bank app and, on his app's read, the payee's IBAN as written", () => {
   const cards = payMoves();
   const [card] = withPayeeAccountsOf(cards, (step) =>
@@ -709,11 +735,11 @@ test("a project's payment gets the project's pay-with app; a step with two amoun
     "88 EUR",
     "In Company Bank",
   ]);
-  for (const text of ["Pay 40 EUR or 50 EUR", "Call the glazier"]) {
+  const ambiguous = ["Pay 40 EUR or 50 EUR", "650-baht fee or 700 THB"];
+  for (const text of [...ambiguous, "650 bahtsized", "Call the glazier"]) {
     const step = { ...PAY, quote: text, text };
-    const [none] = payMoves({
-      matters: [{ ...MATTER, openSteps: [step], steps: [step] }],
-    });
+    const matters = [{ ...MATTER, openSteps: [step], steps: [step] }];
+    const [none] = payMoves({ matters });
     expect(none?.needs).toEqual([]);
   }
 });
