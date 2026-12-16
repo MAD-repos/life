@@ -274,7 +274,7 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   NSFileProtectionComplete and excluded from backups; edits, marks, rereads, local hides and pairing changes clear it. Messages, images
   and chat pictures stay in memory; chat-file HTTP responses use a memory-only URLCache cleared on a deletion or hide; a GIF's video or a file he opens full page goes to a protected temp file deleted
   when its page closes and at every launch. One exception: a draft-ready notification (an agent's draft card into a chat) keeps its title and the draft's words, which iOS stores with the notification until it is
-  removed; its stored details hold only the push id, a digest of the words shown and the pairing, never the chat, its
+  removed; its stored details hold only the push id, a digest of the words shown, whether its Send applies and the pairing, never the chat, its
   handles or its messages, and the phone reads those again from the Mac when he taps or sends. Other cards'
   notifications keep the card, as before.
 - To an assistant he connected, and to his agents: what they read through the connector or on the Mac; a wait's own

@@ -79,7 +79,8 @@ public struct OwnerRequestNotification: Sendable, Equatable {
                 title: DraftReadyNotification.title(to: draft.to), subtitle: "",
                 body: DraftReadyNotification.body(words),
                 thread: thread, card: card, category: category,
-                draftReady: .init(digest: DraftReadyNotification.digest(of: words)))
+                draftReady: .init(
+                    digest: DraftReadyNotification.digest(of: words), isSendable: sendOption(requestForOwner) != nil))
         }
         let who = requestForOwner.agentName(runtime: nil) ?? "Life"
         let subtitle = [who, requestForOwner.matter?.name, requestForOwner.deadline.map { DeadlineWords.when($0) }]
@@ -247,6 +248,17 @@ public struct OwnerRequestNotification: Sendable, Equatable {
             return UNNotificationAction(identifier: id, title: opt.label, options: opts, icon: icon)
         }
         return picked + trailing
+    }
+
+    /// The expanded notification's actions, from what its `userInfo` kept: a draft-ready one's (no Send when what it
+    /// kept doesn't read), else the kept card's; nil when it kept neither (its card couldn't be read in time), so its
+    /// category's own Reply… and Later stay.
+    public static func expandedActions(userInfo: [AnyHashable: Any]) -> [UNNotificationAction]? {
+        if DraftReadyNotification.isDraftReady(userInfo) {
+            return DraftReadyNotification.actions(
+                DraftReadyNotification.kept(in: userInfo) ?? .init(digest: "", isSendable: false))
+        }
+        return card(in: userInfo).map(actions)
     }
 
     /// The answer a tapped action gives: one of `buttons`, or his words through `reply`; nil when the card can't be

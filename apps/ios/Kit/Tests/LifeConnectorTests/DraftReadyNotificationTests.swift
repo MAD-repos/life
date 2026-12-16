@@ -14,19 +14,19 @@ import Testing
 }
 
 @Test func itKeepsOnlyTheDigest() throws {
-    let card = DraftReadyNotification.Kept(digest: DraftReadyNotification.digest(of: ["Hi Mai"]))
+    let card = DraftReadyNotification.Kept(digest: DraftReadyNotification.digest(of: ["Hi Mai"]), isSendable: true)
     let encoded = try JSONEncoder().encode(card)
     let keys = try #require(
         try JSONSerialization.jsonObject(with: encoded) as? [String: Any]
     ).keys
-    #expect(Set(keys) == ["digest"])
+    #expect(Set(keys) == ["digest", "isSendable"])
     #expect(try JSONDecoder().decode(DraftReadyNotification.Kept.self, from: encoded) == card)
 }
 
 @Test func anyChangeToTheBubblesChangesTheDigest() {
     let digest = DraftReadyNotification.digest
     let shown = ["On my way", "Ten minutes"]
-    let kept = DraftReadyNotification.Kept(digest: digest(shown))
+    let kept = DraftReadyNotification.Kept(digest: digest(shown), isSendable: true)
     #expect(DraftReadyNotification.isUnchanged(shown, kept: kept))
     #expect(!DraftReadyNotification.isUnchanged(["On my way", "Twenty minutes"], kept: kept))
     #expect(!DraftReadyNotification.isUnchanged(["Ten minutes", "On my way"], kept: kept))

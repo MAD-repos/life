@@ -20,9 +20,12 @@ public enum DraftReadyNotification {
             icon: UNNotificationActionIcon(systemImageName: "pencil"))
     }
 
-    /// A draft-ready notification's actions: Send, Edit… and Later.
-    public static var actions: [UNNotificationAction] {
-        [OwnerRequestNotification.sendAction, editAction, OwnerRequestNotification.laterAction]
+    /// A draft-ready notification's actions: Send, Edit… and Later; no Send on a card that asks who its recipient is or
+    /// whose draft is being redone (`isSendable`), which its Send would refuse.
+    public static func actions(_ kept: Kept) -> [UNNotificationAction] {
+        (kept.isSendable ? [OwnerRequestNotification.sendAction] : []) + [
+            editAction, OwnerRequestNotification.laterAction,
+        ]
     }
 
     /// A chat draft's words, one per message it sends (`bubbleWords`); none (an ordinary card, its draft drawn whole
@@ -47,19 +50,27 @@ public enum DraftReadyNotification {
         return String(decoding: (try? encoder.encode(kept)) ?? Data(), as: UTF8.self)
     }
 
-    /// Why a card read again can't be answered from its draft-ready notification: its bubbles are not the ones shown.
-    /// Nil for a card the notification kept no digest for (an ordinary card).
+    /// Why a card read again can't be answered from its draft-ready notification: its bubbles are not the ones shown,
+    /// or what it kept no longer reads (it can't prove they are). Nil for a card the notification kept no digest for (an
+    /// ordinary card).
     public static func refusal(of requestForOwner: RequestForOwner, in userInfo: [AnyHashable: Any]) -> String? {
-        guard let kept = kept(in: userInfo) else { return nil }
+        guard isDraftReady(userInfo) else { return nil }
+        guard let kept = kept(in: userInfo) else { return changed }
         return isUnchanged(requestForOwner.draft.map(words) ?? [], kept: kept) ? nil : changed
     }
 
-    /// What a draft-ready notification keeps: the digest of the bubbles it shows (the card's push id names it).
+    /// Whether the notification is a draft-ready one, what it kept readable or not.
+    public static func isDraftReady(_ userInfo: [AnyHashable: Any]) -> Bool { userInfo[keptKey] != nil }
+
+    /// What a draft-ready notification keeps: the digest of the bubbles it shows (the card's push id names it), and
+    /// whether its Send can answer the card.
     public struct Kept: Codable, Sendable, Equatable {
         public let digest: String
+        public let isSendable: Bool
 
-        public init(digest: String) {
+        public init(digest: String, isSendable: Bool) {
             self.digest = digest
+            self.isSendable = isSendable
         }
     }
 
