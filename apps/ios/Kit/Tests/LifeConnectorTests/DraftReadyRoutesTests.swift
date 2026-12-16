@@ -31,7 +31,8 @@ private func card(draft: String = #"{"to":"Mai Tran","channel":"whatsapp","text"
     #expect(Set(note.kept.keys) == [DraftReadyNotification.keptKey])
     #expect(note.kept.values.allSatisfy { !$0.contains("chat:") && !$0.contains("166@") && !$0.contains("Mai") })
     #expect(
-        DraftReadyNotification.kept(in: note.kept) == .init(digest: DraftReadyNotification.digest(of: ["On my way"])))
+        DraftReadyNotification.kept(in: note.kept)
+            == .init(digest: DraftReadyNotification.digest(of: ["On my way"]), isSendable: true))
     // A mail, or a draft with files, is an ordinary card: kept whole, its draft drawn from it.
     let mail = try card(draft: #"{"to":"Mai Tran","channel":"mail","from":"me@example.test","text":"Signed."}"#)
     #expect(Set(OwnerRequestNotification.of(mail, card: "{}").kept.keys) == [OwnerRequestNotification.userInfoKey])
@@ -54,5 +55,6 @@ private func card(draft: String = #"{"to":"Mai Tran","channel":"whatsapp","text"
 }
 
 @Test func aDraftReadyCardHasSendEditAndLater() {
-    #expect(DraftReadyNotification.actions.map(\.identifier) == ["send", "edit", "later"])
+    let kept = DraftReadyNotification.Kept(digest: "", isSendable: true)
+    #expect(DraftReadyNotification.actions(kept).map(\.identifier) == ["send", "edit", "later"])
 }

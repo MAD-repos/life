@@ -172,6 +172,30 @@ private let drafted = requestForOwnerJSON(
             == nil)
 }
 
+/// Regression case `draft-ready-send-only-when-sendable`: a chat draft whose card asks who it goes to is still
+/// draft-ready (ids alone on disk), but its expanded notification offers no Send, which would only be refused.
+@Test func aDraftReadyNotificationOffersSendOnlyWhenTheCardCanBeSentFromIt() throws {
+    let sendable = try #require(OwnerRequestNotification.of(pushId: "0123456789abcdef", inbox: inbox([drafted])))
+    let ids = { (note: OwnerRequestNotification) in
+        OwnerRequestNotification.expandedActions(userInfo: note.kept)?.map(\.identifier)
+    }
+    #expect(sendable.draftReady?.isSendable == true)
+    #expect(
+        ids(sendable) == [OwnerRequestNotification.send, DraftReadyNotification.edit, OwnerRequestNotification.later])
+    let asking = drafted.replacingOccurrences(
+        of: #""draft":"#, with: #""confirm":[\#(requestForOwnerJSON(pushId: "fedcba9876543210"))],"draft":"#)
+    let unsure = try #require(OwnerRequestNotification.of(pushId: "0123456789abcdef", inbox: inbox([asking])))
+    #expect(unsure.draftReady?.isSendable == false)
+    #expect(ids(unsure) == [DraftReadyNotification.edit, OwnerRequestNotification.later])
+}
+
+/// Regression case `card-notification-keeps-category-actions`: a card's push whose card the service extension couldn't
+/// read in time keeps nothing, so its expanded view leaves the category's Reply… and Later instead of clearing them.
+@Test func aCardNotificationThatKeptNoCardKeepsItsCategoryActions() {
+    #expect(OwnerRequestNotification.expandedActions(userInfo: ["kind": "requestForOwner.new"]) == nil)
+    #expect(OwnerRequestNotification.expandedActions(userInfo: [:]) == nil)
+}
+
 @Test func aDraftCardsNotificationShowsTheWholeDraftAndAlwaysSendsFromTheWatch() throws {
     let long = String(repeating: "Thursday works for me. ", count: 10)
     let text = drafted.replacingOccurrences(of: "Thursday works", with: long)

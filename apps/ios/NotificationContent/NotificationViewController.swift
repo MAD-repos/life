@@ -47,10 +47,10 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         currentRequest = ownerRequest
         // A draft-ready notification keeps no card: Send, Edit… and Later, its words its title and body.
         let draftReady = DraftReadyNotification.kept(in: content.userInfo)
-        extensionContext?.notificationActions =
-            draftReady != nil
-            ? DraftReadyNotification.actions
-            : ownerRequest.map(OwnerRequestNotification.actions) ?? []
+        // With neither kept, the category's own actions stay.
+        if let actions = OwnerRequestNotification.expandedActions(userInfo: content.userInfo) {
+            extensionContext?.notificationActions = actions
+        }
         let view = NotificationCardView(
             requestForOwner: ownerRequest,
             isDraftReady: draftReady != nil,
