@@ -4,6 +4,7 @@ import { appendJsonl } from "../../core/jsonl";
 import { readTasks } from "../../memory/ledger/read-ledger";
 import { CORRECTIONS, LEDGER } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
+import type { StoredPress } from "../../sources/voice-server/voice-server-feed";
 import { apply } from "../../sources/voice-server/voice-server-feed";
 import {
   conversation,
@@ -13,6 +14,7 @@ import {
   voiceStore,
 } from "../../test-data/store-fixtures";
 import { boundedTurnText, hearPress } from "./hear-wake-words";
+import { drainPendingPresses } from "./watch";
 
 const NOW = Date.parse("2026-10-19T10:05:00.000Z");
 const FIVE_SEC_MS = 5000;
@@ -290,6 +292,161 @@ describe("hearPress guard: source isolation", (): void => {
       expect(tasks).toHaveLength(1);
       expect(tasks[0]?.ask.instruction.quote).toBe("");
       expect(tasks[0]?.ask.after.noFreshSpeech).toBe(true);
+    } finally {
+      server.close();
+      await rm(LEDGER, { force: true });
+    }
+  });
+});
+
+const RETRY_BEFORE_FAIL = 4;
+
+describe("hearPress guard: concurrent deletion during transcript fetch", (): void => {
+  test("a cut appended while transcript retrieval is pending never restores deleted words", async (): Promise<void> => {
+    const text = "Private note 9999 remind me to call the glazier";
+    const server = voiceServer({
+      "/transcription-jobs/job-1/transcript": () => {
+        seedCutCorrection();
+        return {
+          turns: [
+            {
+              captureTiming: {
+                at: "2026-10-19T10:00:00.000Z",
+                text,
+                words: uniformWords(text),
+              },
+              speakerId: undefined,
+              text,
+            },
+          ],
+        };
+      },
+    });
+    const store = seedStore(
+      "c1",
+      "job-1",
+      "pendant-1",
+      "2026-10-19T10:00:05.000Z",
+      [
+        {
+          ...fed(0, "2026-10-19T10:00:00.000Z", "p-me", "Me", "c1", true),
+          endAt: "2026-10-19T10:00:03.000Z",
+        },
+      ]
+    );
+    try {
+      const res = await hearPress(
+        store,
+        {
+          id: "p-race-cut",
+          pressedAt: "2026-10-19T10:00:03.500Z",
+          sourceId: "pendant-1",
+        },
+        NOW
+      );
+      expect(res.heard).toBe(true);
+      const tasks = readTasks();
+      expect(tasks).toHaveLength(1);
+      expect(tasks[0]?.ask.instruction.quote).toBe("");
+      expect(tasks[0]?.ask.after.noFreshSpeech).toBe(true);
+    } finally {
+      server.close();
+      await rm(CORRECTIONS, { force: true });
+      await rm(LEDGER, { force: true });
+    }
+  });
+});
+
+describe("hearPress guard: ambiguous trailing speech", (): void => {
+  test("an untimed trailing turn overlapping the press rejects instead of submitting an earlier owner instruction", async (): Promise<void> => {
+    const server = voiceServer({
+      "/transcription-jobs/job-1/transcript": () => ({
+        turns: [
+          { speakerId: undefined, text: "Remind me tomorrow" },
+          { speakerId: undefined, text: "Actually, cancel that" },
+        ],
+      }),
+    });
+    const store = seedStore(
+      "c1",
+      "job-1",
+      "pendant-1",
+      "2026-10-19T10:00:10.000Z",
+      [
+        {
+          ...fed(0, "2026-10-19T10:00:00.000Z", "p-me", "Me", "c1", true),
+          endAt: "2026-10-19T10:00:02.000Z",
+        },
+        {
+          ...fed(1, "2026-10-19T10:00:03.000Z", "p-me", "Me", "c1", true),
+          endAt: "2026-10-19T10:00:08.000Z",
+        },
+      ]
+    );
+    try {
+      const res = await hearPress(
+        store,
+        {
+          id: "p-ambig-tail",
+          pressedAt: "2026-10-19T10:00:04.000Z",
+          sourceId: "pendant-1",
+        },
+        NOW
+      );
+      expect(res.heard).toBe(true);
+      const tasks = readTasks();
+      expect(tasks).toHaveLength(1);
+      expect(tasks[0]?.ask.instruction.quote).toBe("");
+      expect(tasks[0]?.ask.after.ambiguousTiming).toBe(true);
+    } finally {
+      server.close();
+      await rm(LEDGER, { force: true });
+    }
+  });
+});
+
+describe("watch drainPendingPresses: terminal failure visibility", (): void => {
+  test("repeated transcript failures stay retryable until the final attempt records a visible failure before retiring", async (): Promise<void> => {
+    const server = voiceServer({});
+    const store = seedStore(
+      "c1",
+      "job-1",
+      "pendant-1",
+      "2026-10-19T10:00:05.000Z",
+      [
+        {
+          ...fed(0, "2026-10-19T10:00:00.000Z", "p-me", "Me", "c1", true),
+          endAt: "2026-10-19T10:00:03.000Z",
+        },
+      ]
+    );
+    const pending = new Map<string, { press: StoredPress; tries: number }>();
+    const incoming: StoredPress[] = [
+      {
+        id: "p-fail-5",
+        pressedAt: "2026-10-19T10:00:03.500Z",
+        readyAt: "2026-10-19T10:00:04.000Z",
+        sourceId: "pendant-1",
+      },
+    ];
+    try {
+      for (let i = 0; i < RETRY_BEFORE_FAIL; i += 1) {
+        // biome-ignore lint/performance/noAwaitInLoops: sequential retry attempts
+        await drainPendingPresses(
+          store,
+          pending,
+          i === 0 ? incoming : [],
+          NONE
+        );
+      }
+      expect(pending.has("p-fail-5")).toBe(true);
+      expect(readTasks()).toHaveLength(0);
+      await drainPendingPresses(store, pending, [], NONE);
+      expect(pending.has("p-fail-5")).toBe(false);
+      const tasks = readTasks();
+      expect(tasks).toHaveLength(1);
+      expect(tasks[0]?.ask.after.trigger).toBe("press");
+      expect(tasks[0]?.ask.after.transcriptUnavailable).toBe(true);
     } finally {
       server.close();
       await rm(LEDGER, { force: true });

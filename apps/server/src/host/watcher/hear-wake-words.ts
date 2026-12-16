@@ -331,6 +331,26 @@ export const boundedTurnText = (
   };
 };
 
+export const recordTranscriptUnavailablePress = (
+  store: Store,
+  press: PressEvent,
+  now = clock().getTime()
+): void => {
+  ask(
+    { at: press.pressedAt, quote: "", ref: `press:${press.id}` },
+    {
+      agent: AGENT_SERVICE_ID,
+      confidence: "low",
+      transcriptUnavailable: true,
+      trigger: "press",
+    },
+    "watch",
+    "pendant press transcript unavailable after retries",
+    now
+  );
+  markPressHandled(store, press.id, new Date(now).toISOString(), press);
+};
+
 const recordNoFreshSpeechPress = (
   store: Store,
   press: PressEvent,
@@ -398,7 +418,6 @@ const boundedTurnsForPress = async (
     sourceJobs.has(t.jobId)
   );
   const cutoffMs = pressedMs + PRESS_WORD_GRACE_MS;
-  const deletions = deletionsNow();
   const windowJobs = all
     .filter(
       (t) =>
@@ -409,6 +428,9 @@ const boundedTurnsForPress = async (
   const words = await readEach(windowJobs, (jobId) =>
     readRequiredTranscript(jobId, true)
   );
+  // Read deletions AFTER the async transcript fetch so a cut written while the
+  // request was in flight can never be bypassed by an earlier deletion snapshot.
+  const deletions = deletionsNow();
   return all.map((t, index) => {
     const startMs = Date.parse(t.at);
     const endMs = Date.parse(t.end ?? t.at);
@@ -589,26 +611,16 @@ const settleMissingTailPress = (
   press: PressEvent,
   pressedMs: number,
   prevPressMs: number,
-  hasAmbiguousOverlap: boolean,
   now: number
 ): { heard: boolean; marked: boolean } => {
   if (
-    !hasAmbiguousOverlap &&
     Number.isFinite(prevPressMs) &&
     pressedMs - prevPressMs <= DUPLICATE_PRESS_WINDOW_MS
   ) {
     markPressHandled(store, press.id, new Date(now).toISOString(), press);
     return { heard: true, marked: false };
   }
-  return recordNoFreshSpeechPress(
-    store,
-    press,
-    now,
-    hasAmbiguousOverlap ? { ambiguousTiming: true, confidence: "low" } : {},
-    hasAmbiguousOverlap
-      ? "pendant press with ambiguous untimed overlap"
-      : "pendant press with no fresh speech"
-  );
+  return recordNoFreshSpeechPress(store, press, now);
 };
 
 /**
@@ -647,20 +659,21 @@ export const hearPress = async (
     pressedMs,
     prevPressMs
   );
+  // Reject untimed speech straddling the press before picking any earlier actionable turn,
+  // so an ambiguous correction/cancellation never submits an earlier instruction.
+  if (bounded.some((t) => t.ambiguous)) {
+    return recordNoFreshSpeechPress(
+      store,
+      press,
+      now,
+      { ambiguousTiming: true, confidence: "low" },
+      "pendant press with ambiguous untimed overlap"
+    );
+  }
   const endIdx = findPressTailIndex(bounded, pressedMs, prevPressMs);
   const tail = endIdx >= 0 ? bounded[endIdx] : undefined;
   if (!tail || pressedMs - tail.boundedEndMs > GAP_MS) {
-    const hasAmbiguousOverlap = bounded.some(
-      (t) => t.ambiguous && Date.parse(t.at) <= pressedMs
-    );
-    return settleMissingTailPress(
-      store,
-      press,
-      pressedMs,
-      prevPressMs,
-      hasAmbiguousOverlap,
-      now
-    );
+    return settleMissingTailPress(store, press, pressedMs, prevPressMs, now);
   }
   if (tail.who !== "me") {
     return submitNonOwnerPress(store, press, conversation, tail, now);

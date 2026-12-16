@@ -129,7 +129,9 @@ export const isComplaint = (a: LedgerEntry) =>
 export const isSpokenOrForwardedOwnerAsk = (a: LedgerEntry) =>
   a.kind === "ask" &&
   a.after.agent === AGENT_SERVICE_ID &&
-  (a.after.conversation !== undefined || a.after.to !== undefined);
+  (a.after.conversation !== undefined ||
+    a.after.to !== undefined ||
+    a.after.trigger === "press");
 
 /** Instruction ref prefix for a follow-up told ask derived from a Start on an already-held matter (`startOnHisWords`). */
 export const START_HELD_REF_PREFIX = "start-held:";

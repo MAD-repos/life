@@ -1,9 +1,9 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  agentOf,
   currentAssignmentOf,
+  openTurn,
 } from "../../agent-service-reads/agent-service-read";
 import { clock, HOUR, MIN } from "../../core/clock";
 import { writeWhole } from "../../core/files";
@@ -28,13 +28,13 @@ import { buildIndex } from "../../test-data/build-index";
 import { madeBy, unit, verdict } from "../../test-data/record-fixtures";
 import { reminders } from "../../todo-list/remctl";
 import { endTurnsCutByRestart } from "../agent-turns/recover-agent-turns";
-import { claimAgentTurn } from "../agent-turns/run-agent-turn";
 import {
   register,
   replaceMatterWorkNotes,
   setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
-import { setup } from "../test-support/test-agent-service";
+import { flush, setup } from "../test-support/test-agent-service";
+import { wakeDue } from "../wakes/wake-due";
 import { nextWakeOf, waitOf } from "../wakes/wake-rule";
 import { forwardOwnerAskToAgent } from "./main-session-handed-work";
 
@@ -128,6 +128,7 @@ const runTimedReminderActions = async (t0: number) => {
     const refusalError = await tryGoogleAlarmRefusal(timedDue);
     const ledgerAfterRefusal = (await readLedger()).length;
     return {
+      calls,
       dateOnly,
       dateOnlyDue,
       ledgerAfterRefusal,
@@ -269,7 +270,7 @@ const buildItineraryCorrections = (day: string): Correction[] => [
 ];
 
 const setupFallbackAfterRestart = async (t0: number) => {
-  const { agentService } = setup();
+  const { agentService, fake } = setup();
   const id = register(agentService, {
     brief: "Test: synthetic errand helper",
     runtime: "fake",
@@ -282,17 +283,14 @@ const setupFallbackAfterRestart = async (t0: number) => {
     undefined,
     "research"
   );
-  const a = agentOf(agentService.db, id);
+  // Start the real first research turn, set the timed fallback wait when contact
+  // lookup fails, finish the turn cleanly, and simulate a process restart.
+  await wakeDue(agentService);
+  const firstRef = fake.said[0]?.ref;
   const s = currentAssignmentOf(agentService.db, id);
-  if (!(a && s)) {
-    throw new Error("missing synthetic agent or assignment");
+  if (s === undefined || typeof firstRef !== "string") {
+    throw new Error("missing synthetic assignment or initial turn");
   }
-  const claimed = claimAgentTurn(agentService.db, {
-    agent: a,
-    assignmentId: s.id,
-    cause: "event",
-    selectedEvents: [],
-  });
   const fallbackUntil = new Date(t0 + FALLBACK_HOURS * HOUR).toISOString();
   const waitResult = await setAssignmentWakeConditions(
     agentService,
@@ -306,12 +304,22 @@ const setupFallbackAfterRestart = async (t0: number) => {
     },
     new Date(t0)
   );
+  fake.exit(firstRef, true);
+  await flush();
   endTurnsCutByRestart(agentService);
   const afterRestart = currentAssignmentOf(agentService.db, id);
   if (!afterRestart) {
     throw new Error("missing assignment after restart");
   }
-  return { afterRestart, claimed, fallbackUntil, handed, id, waitResult };
+  return {
+    afterRestart,
+    agentService,
+    fake,
+    fallbackUntil,
+    handed,
+    id,
+    waitResult,
+  };
 };
 
 describe("generalization: non-Matter work notes", (): void => {
@@ -336,35 +344,64 @@ describe("generalization: non-Matter work notes", (): void => {
 });
 
 describe("generalization: same-day reminder fallback", (): void => {
-  it("same-day reminder handoff survives restart and unsuccessful contact research via timed fallback without unearned confirmation", async (): Promise<void> => {
+  it("same-day reminder handoff survives restart and executes its timed fallback wake with exact alarm arguments", async (): Promise<void> => {
     const t0 = clock().getTime();
-    const state = await setupFallbackAfterRestart(t0);
-    expect(state.handed).toMatchObject({
-      agent: state.id,
-      kind: "research",
-      state: "handed",
-    });
-    expect(state.claimed).toBeNumber();
-    expect(state.waitResult).toMatchObject({
-      wait: { until: state.fallbackUntil },
-    });
-    expect(state.afterRestart.wait_until).toBe(state.fallbackUntil);
-    expect(state.afterRestart.wait_reason).toContain("timed fallback");
-    expect(nextWakeOf(state.afterRestart, [], [])).toStrictEqual({
-      at: Date.parse(state.fallbackUntil),
-      cause: "deadline",
-    });
-
-    const r = await runTimedReminderActions(t0);
-    expect(Date.parse(state.fallbackUntil)).toBeLessThan(r.reminderDeadlineMs);
-    expect(r.timed.result).toBe("ok");
-    expect(r.timed.after.due).toBe(r.timedDue);
-    expect(entryLine(r.timed)).toContain(`due ${r.timedDue}`);
-    expect(r.dateOnly.result).toBe("ok");
-    expect(r.dateOnly.after.due).toBe(r.dateOnlyDue);
-    expect(entryLine(r.dateOnly)).not.toContain(r.timedDue);
-    expect(r.refusalError).toContain("Google Tasks cannot do this (no alarms)");
-    expect(r.ledgerAfterRefusal).toBe(r.ledgerBeforeRefusal);
+    try {
+      const state = await setupFallbackAfterRestart(t0);
+      expect(state.handed).toMatchObject({
+        agent: state.id,
+        kind: "research",
+        state: "handed",
+      });
+      expect(state.waitResult).toMatchObject({
+        wait: { until: state.fallbackUntil },
+      });
+      expect(state.afterRestart.wait_until).toBe(state.fallbackUntil);
+      expect(nextWakeOf(state.afterRestart, [], [])).toStrictEqual({
+        at: Date.parse(state.fallbackUntil),
+        cause: "deadline",
+      });
+      setSystemTime(new Date(Date.parse(state.fallbackUntil) + MIN));
+      await wakeDue(state.agentService);
+      expect(openTurn(state.agentService.db, state.id)?.cause).toBe("deadline");
+      const fallbackTurn = state.fake.said.at(-1);
+      expect(fallbackTurn?.message).toContain(
+        "Woken by the agent service: deadline."
+      );
+      const r = await runTimedReminderActions(t0);
+      if (fallbackTurn !== undefined) {
+        state.fake.exit(fallbackTurn.ref, true);
+        await flush();
+      }
+      expect(Date.parse(state.fallbackUntil)).toBeLessThan(
+        r.reminderDeadlineMs
+      );
+      expect(r.calls).toStrictEqual([
+        {
+          due: r.timedDue,
+          kind: "add",
+          list: "Reminders",
+          title: "Call synthetic clinic",
+        },
+        {
+          due: r.dateOnlyDue,
+          kind: "add",
+          list: "Reminders",
+          title: "Pack charger",
+        },
+      ]);
+      expect(r.timed.result).toBe("ok");
+      expect(r.timed.after.due).toBe(r.timedDue);
+      expect(entryLine(r.timed)).toContain(`due ${r.timedDue}`);
+      expect(r.dateOnly.result).toBe("ok");
+      expect(r.dateOnly.after.due).toBe(r.dateOnlyDue);
+      expect(r.refusalError).toContain(
+        "Google Tasks cannot do this (no alarms)"
+      );
+      expect(r.ledgerAfterRefusal).toBe(r.ledgerBeforeRefusal);
+    } finally {
+      setSystemTime();
+    }
   });
 });
 

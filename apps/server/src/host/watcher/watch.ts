@@ -44,7 +44,12 @@ import {
   pushNewRequestsIfChanged,
 } from "../owner-requests/owner-request-push";
 import { readRunning, untilNewCode } from "../processes/running-code";
-import { hear, hearPress, speechIn } from "./hear-wake-words";
+import {
+  hear,
+  hearPress,
+  recordTranscriptUnavailablePress,
+  speechIn,
+} from "./hear-wake-words";
 import type { Speech } from "./hearing-queue";
 import { fold, hearings, holdFor, resumed, TRIES } from "./hearing-queue";
 import { supervisedJob } from "./job-status";
@@ -263,12 +268,12 @@ export async function watch(
   }
 }
 
-async function drainPendingPresses(
+export const drainPendingPresses = async (
   store: Parameters<typeof hearPress>[0],
   pendingPresses: Map<string, { press: StoredPress; tries: number }>,
   incoming: readonly StoredPress[],
   owed: Date | null
-): Promise<Date | null> {
+): Promise<Date | null> => {
   let nextOwed = owed;
   for (const press of incoming) {
     if (!pendingPresses.has(press.id)) {
@@ -287,10 +292,15 @@ async function drainPendingPresses(
         finished.push(pressId);
       }
     } catch (error: unknown) {
-      const lost = entry.tries + 1 >= TRIES;
+      const isLost = entry.tries + 1 >= TRIES;
       entry.tries += 1;
-      log("run.error", { ...errorOf(error), lost, step: "watch.hear_press" });
-      if (lost) {
+      log("run.error", {
+        ...errorOf(error),
+        lost: isLost,
+        step: "watch.hear_press",
+      });
+      if (isLost) {
+        recordTranscriptUnavailablePress(store, entry.press);
         finished.push(pressId);
       }
     }
@@ -300,7 +310,7 @@ async function drainPendingPresses(
     pendingPresses.delete(pressId);
   }
   return nextOwed;
-}
+};
 
 async function listen(
   running: string,

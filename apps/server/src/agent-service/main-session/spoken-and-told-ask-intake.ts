@@ -136,6 +136,14 @@ export const NO_FRESH_SPEECH =
 export const BYSTANDER_SPEECH =
   "Life heard someone else right before you pressed the button: say it again if you meant that for Life.";
 
+/** What he sees when an untimed turn overlaps a short button press so pre- and post-press speech cannot be separated safely. */
+export const AMBIGUOUS_TIMING =
+  "Life couldn't separate what you said before the press from speech right after it: say it again if you meant that for Life.";
+
+/** What he sees when transcript retrieval fails permanently for a short button press. */
+export const TRANSCRIPT_UNAVAILABLE =
+  "Life couldn't fetch the recording for your Pendant press: say it again if you still want it.";
+
 /** Distinct opaque push IDs for a thread exchange's receipt vs outcome so APNs never collapses them. */
 export const threadPushIdOf = (
   entryId: number,
@@ -173,6 +181,8 @@ function askSpoken(agentService: AgentService, a: LedgerEntry) {
   const said = Date.parse(a.instruction?.at ?? a.at);
   const since = ownerWorkSince();
   const why =
+    (a.after.transcriptUnavailable === true && TRANSCRIPT_UNAVAILABLE) ||
+    (a.after.ambiguousTiming === true && AMBIGUOUS_TIMING) ||
     (a.after.noFreshSpeech === true && NO_FRESH_SPEECH) ||
     (a.after.bystanderSpeech === true && BYSTANDER_SPEECH) ||
     (since !== undefined && said < Date.parse(since) && TOO_OLD) ||
