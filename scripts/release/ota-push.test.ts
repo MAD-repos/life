@@ -207,6 +207,8 @@ const BAD_ENDPOINTS = [
   "https://fcm.googleapis.com/abc",
 ];
 
+const FIXTURE_NOW_MS = Date.parse("2026-12-16T12:00:00Z");
+
 describe("ota-push: one encrypted message his phone can read", () => {
   it("encrypts for the phone's keys and signs a VAPID token for its service", async () => {
     const phone = await makePhone();
@@ -216,7 +218,7 @@ describe("ota-push: one encrypted message his phone can read", () => {
       phone.subscription,
       keys,
       "https://mac.example.ts.net",
-      Date.now()
+      FIXTURE_NOW_MS
     );
     expect(await phone.decrypt(req.body)).toBe('{"title":"x"}');
     expect(req.headers["content-encoding"]).toBe("aes128gcm");
