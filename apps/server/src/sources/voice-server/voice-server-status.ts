@@ -2,15 +2,18 @@ import { z } from "zod";
 import { isTimeZone } from "../../core/time-zone";
 import { call, voiceServerMissing } from "./voice-server-call";
 
+/** Absent-or-null string fields in voice-server and Gmail API payload shapes. */
+export const looseString = () => z.string().nullish();
+
 /** What Life reads of the voice server's `GET /status/live`: the Pendant and the phone as last reported, every field may be absent or null. */
 export const VoiceServerStatus = z.object({
   pendant: z
     .object({
       batteryPercent: z.number().nullish(),
-      connection: z.string().nullish(),
-      knownAt: z.string().nullish(),
-      recording: z.string().nullish(),
-      recordingKnownAt: z.string().nullish(),
+      connection: looseString(),
+      knownAt: looseString(),
+      recording: looseString(),
+      recordingKnownAt: looseString(),
     })
     .nullish(),
   phoneHeartbeat: z
@@ -18,14 +21,14 @@ export const VoiceServerStatus = z.object({
       backlog: z.object({ pages: z.number().nullish() }).nullish(),
       build: z
         .object({
-          appBuild: z.string().nullish(),
-          executableUUID: z.string().nullish(),
+          appBuild: looseString(),
+          executableUUID: looseString(),
         })
         .nullish(),
       focus: z.boolean().nullish(),
-      observedAt: z.string().nullish(),
+      observedAt: looseString(),
       onCall: z.boolean().nullish(),
-      timeZone: z.string().nullish(),
+      timeZone: looseString(),
     })
     .nullish(),
 });

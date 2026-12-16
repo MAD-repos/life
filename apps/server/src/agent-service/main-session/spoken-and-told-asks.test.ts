@@ -521,7 +521,7 @@ describe("press-only failure asks reach spoken intake without conversation or to
   test("silent, ambiguous, and transcript-unavailable presses create visible failed thread entries and pushes without starting a model turn", async (): Promise<void> => {
     const d = agentServiceOf();
     const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
-    const now = Date.now();
+    const now = clock().getTime();
     try {
       const silentId = pressAsk(
         "press:p-silent",

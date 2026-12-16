@@ -281,30 +281,33 @@ export const drainPendingPresses = async (
     }
   }
   const finished: string[] = [];
-  for (const [pressId, entry] of pendingPresses) {
-    try {
-      // biome-ignore lint/performance/noAwaitInLoops: one press at a time
-      const res = await hearPress(store, entry.press);
-      if (res.marked) {
-        nextOwed = earliest(nextOwed, new Date(entry.press.pressedAt));
+  await [...pendingPresses.entries()].reduce<Promise<void>>(
+    async (prev, [pressId, entry]) => {
+      await prev;
+      try {
+        const res = await hearPress(store, entry.press);
+        if (res.marked) {
+          nextOwed = earliest(nextOwed, new Date(entry.press.pressedAt));
+        }
+        if (res.heard) {
+          finished.push(pressId);
+        }
+      } catch (error: unknown) {
+        const isLost = entry.tries + 1 >= TRIES;
+        entry.tries += 1;
+        log("run.error", {
+          ...errorOf(error),
+          lost: isLost,
+          step: "watch.hear_press",
+        });
+        if (isLost) {
+          recordTranscriptUnavailablePress(store, entry.press);
+          finished.push(pressId);
+        }
       }
-      if (res.heard) {
-        finished.push(pressId);
-      }
-    } catch (error: unknown) {
-      const isLost = entry.tries + 1 >= TRIES;
-      entry.tries += 1;
-      log("run.error", {
-        ...errorOf(error),
-        lost: isLost,
-        step: "watch.hear_press",
-      });
-      if (isLost) {
-        recordTranscriptUnavailablePress(store, entry.press);
-        finished.push(pressId);
-      }
-    }
-  }
+    },
+    Promise.resolve()
+  );
   for (const pressId of finished) {
     markPressHandled(store, pressId);
     pendingPresses.delete(pressId);
