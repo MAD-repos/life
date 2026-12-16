@@ -170,7 +170,7 @@ describe("nightly-qa launch", () => {
 });
 
 describe("nightly-qa release check", () => {
-  it("release-check-runs-own-flows: runs only the checkout's own flows, never a linked checkout's copy", async () => {
+  it("release-check-runs-own-flows: runs only the checkout's own flows, never a linked checkout's copy", () => {
     // regression case: release-check-runs-own-flows
     using ws = testWorkspace();
     const write = (path: string, body: string) => {
