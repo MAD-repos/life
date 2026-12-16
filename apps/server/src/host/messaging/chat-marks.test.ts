@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { rowsOf } from "../../core/jsonl";
 import { SECRETS, writeSecret } from "../../core/secret";
@@ -14,6 +14,8 @@ import {
   CHAT_READ_THROUGH,
   changeLocalChatState,
   chatNotifyOf,
+  foldedMarksOf,
+  isArchivedInLifeOf,
   MARKED_CHATS_MAX,
   readChatMarks,
   readChatReadThrough,
@@ -411,10 +413,14 @@ test("whatsapp-lid-key-drift: marks stored under a @lid are undone through the p
     pinned: null,
   });
   await change({ chats: [{ chat: BEN }], unhide: ["msg:whatsapp|m1"] });
+  // Unarchived stays as his word (it beats the kinds archived automatically), on the phone-JID key alone.
   expect(readChatMarks(new Date(), messagingOf).chats).toEqual({
     [ANA]: { pinned: 1 },
+    [BEN]: { archived: false },
   });
-  expect(Object.keys(marksFile().chats)).toEqual([ANA]);
+  expect(new Set(Object.keys(marksFile().chats))).toStrictEqual(
+    new Set([ANA, BEN])
+  );
 });
 
 test("two concurrent changes both land", async () => {
@@ -463,4 +469,90 @@ test("a read or a change reads each source's chat key rule once, however many ch
     markedUnread: true,
   });
   expect(keyRuleReads).toBe(1);
+});
+
+// chat-kind-archive: the kinds of chat archived in Life automatically are one more Life-only mark, at list scope, in the
+// same file and through the same writer; a chat he unarchives keeps `archived: false`, which beats the kind.
+describe("chat-kind-archive", (): void => {
+  test("archiveKinds alone is the list scope, written once with its line, answered and cleared by []", async (): Promise<void> => {
+    const on = await change({ archiveKinds: ["business", "business"] });
+    expect(on.marks).toStrictEqual([
+      { archiveKinds: ["business"], scope: "list" },
+    ]);
+    expect(marksFile().archiveKinds).toStrictEqual(["business"]);
+    expect(marksFile().seq).toBe(1);
+    expect(marksFile().changed).toStrictEqual([{ scope: "list", seq: 1 }]);
+    // The same kinds again change nothing: no write, no line.
+    await change({ archiveKinds: ["business"] });
+    expect(marksFile().seq).toBe(1);
+    const off = await change({ archiveKinds: [] });
+    expect(off.marks).toStrictEqual([{ archiveKinds: [], scope: "list" }]);
+    expect("archiveKinds" in marksFile()).toBe(false);
+    expect(marksFile().seq).toBe(2);
+    expect(
+      rowsOf(OWNER_CHANGES, OwnerChange).map((c) => [c.ref, c.what])
+    ).toStrictEqual([
+      ["list", "archives business chats automatically"],
+      ["list", "archives no chats automatically"],
+    ]);
+  });
+
+  test("archiveKinds takes no other scope and no other field; nothing is written", async (): Promise<void> => {
+    await expect(
+      change({ archiveKinds: ["business"], chats: [{ chat: BEN }] })
+    ).rejects.toThrow("exactly one of chats, person, source or archiveKinds");
+    await expect(
+      change({ archiveKinds: ["business"], source: "whatsapp" })
+    ).rejects.toThrow("exactly one");
+    await expect(
+      change({ archiveKinds: ["business"], notify: "off" })
+    ).rejects.toThrow("archiveKinds takes no other field");
+    await expect(
+      change({ archiveKinds: ["business"], archived: true })
+    ).rejects.toThrow("archiveKinds takes no other field");
+    expect(await Bun.file(CHAT_MARKS).exists()).toBe(false);
+  });
+});
+
+describe("chat-kind-archive: unarchived beats the kind", (): void => {
+  test("unarchive keeps archived false; his own mark beats the kind, the kind applies only where he set none", async (): Promise<void> => {
+    await change({ archived: true, chats: [{ chat: BEN }] });
+    await change({ archived: false, chats: [{ chat: BEN }] });
+    expect(marksFile().chats[BEN]).toStrictEqual({ archived: false });
+    expect(
+      isArchivedInLifeOf({ archived: false }, ["business"], "business")
+    ).toBe(false);
+    expect(isArchivedInLifeOf({ archived: true }, [], undefined)).toBe(true);
+    expect(isArchivedInLifeOf(undefined, ["business"], "business")).toBe(true);
+    expect(isArchivedInLifeOf(undefined, ["business"], undefined)).toBe(false);
+    expect(isArchivedInLifeOf(undefined, undefined, "business")).toBe(false);
+    // Folding: archived only when every one is, else unarchived when one was (his word kept), else unset.
+    expect(
+      foldedMarksOf([{ archived: true }, { archived: true }])
+    ).toStrictEqual({
+      archived: true,
+    });
+    expect(
+      foldedMarksOf([{ archived: true }, { archived: false }])
+    ).toStrictEqual({
+      archived: false,
+    });
+    expect(foldedMarksOf([{ archived: true }, {}])).toStrictEqual({});
+  });
+
+  test("a file written before archiveKinds (no field, archived only true) still reads", async (): Promise<void> => {
+    await Bun.write(
+      CHAT_MARKS,
+      JSON.stringify({
+        changed: [],
+        chats: { [BEN]: { archived: true } },
+        people: {},
+        seq: 3,
+        sources: {},
+      })
+    );
+    const now = readChatMarks(new Date(), messagingOf);
+    expect(now.archiveKinds).toBeUndefined();
+    expect(now.chats[BEN]).toStrictEqual({ archived: true });
+  });
 });

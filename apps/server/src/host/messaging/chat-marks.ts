@@ -10,6 +10,7 @@ import { enabledSources } from "../../memory/units/sources";
 import type { ChatMarks } from "../../records/chat-mark";
 import {
   CHANGED_KEPT,
+  ChatKind,
   ChatMarksFile,
   ChatNotify,
   HIDDEN_MAX,
@@ -22,12 +23,14 @@ import { clientNameOf } from "../connector/oauth-store";
 import { recordOwnerChange } from "../settings/owner-changes";
 
 /**
- * One change of chat marks (`change_local_chat_state`): exactly one scope, `chats`, `person` or `source`. Each field applies to
- * every chat listed but `readInLifeThrough` (a `msg:` ref), which each chat carries; `null` clears a pin, a mute or a
- * notify (back to the default: a chat's person's, then its network's, then `on`).
+ * One change of chat marks (`change_local_chat_state`): exactly one scope, `chats`, `person`, `source` or `archiveKinds`.
+ * Each field applies to every chat listed but `readInLifeThrough` (a `msg:` ref), which each chat carries; `null` clears a
+ * pin, a mute or a notify (back to the default: a chat's person's, then its network's, then `on`). `archiveKinds`, alone,
+ * sets the kinds of chat archived in Life automatically (`[]`: none).
  */
 export const ChatMarksChange = z
   .object({
+    archiveKinds: z.array(ChatKind).optional(),
     archived: z.boolean().optional(),
     chats: z
       .array(
@@ -140,9 +143,20 @@ function liveMarksOf(m: ChatMarks, now: Date): ChatMarks | undefined {
   return Object.keys(live).length > 0 ? live : undefined;
 }
 
+/** Several chats' archived as one: archived when every one is, else unarchived when one was, else unset. */
+const isFoldedArchivedOf = (
+  list: readonly ChatMarks[]
+): boolean | undefined => {
+  if (list.every((m) => m.archived === true)) {
+    return true;
+  }
+  return list.some((m) => m.archived === false) ? false : undefined;
+};
+
 /**
  * Several chats' marks as one (a merged row, or stored keys that fold to one chat): the smallest pin, the latest mute
- * (`"always"` wins), marked unread if any is, archived only when every one is, every hidden message, the first notify.
+ * (`"always"` wins), marked unread if any is, archived only when every one is (else unarchived when one was), every
+ * hidden message, the first notify.
  */
 export function foldedMarksOf(list: readonly ChatMarks[]): ChatMarks {
   const pins = list.flatMap((m) => m.pinned ?? []);
@@ -157,8 +171,9 @@ export function foldedMarksOf(list: readonly ChatMarks[]): ChatMarks {
       Date.parse(a) > Date.parse(b) ? a : b
     );
   }
+  const archived = isFoldedArchivedOf(list);
   return {
-    ...(list.every((m) => m.archived) ? { archived: true } : {}),
+    ...(archived === undefined ? {} : { archived }),
     ...(hidden.length > 0 ? { hidden } : {}),
     ...(list.some((m) => m.markedUnread) ? { markedUnread: true } : {}),
     ...(mutedUntil ? { mutedUntil } : {}),
@@ -235,11 +250,28 @@ export function readChatReadThrough(messaging = messagingNow) {
   return { chats, seq: file.seq };
 }
 
+/**
+ * Whether a chat is archived in Life now: his own mark when he set one (archived, or unarchived), else whether its kind
+ * (`chatKindOf`, undefined when it has none) is one he archives automatically. Pure; every reader of a chat's archived goes
+ * through it.
+ */
+export const isArchivedInLifeOf = (
+  marks: Pick<ChatMarks, "archived"> | undefined,
+  archiveKinds: readonly ChatKind[] | undefined,
+  kind: ChatKind | undefined
+): boolean =>
+  marks?.archived ??
+  (kind !== undefined && (archiveKinds ?? []).includes(kind));
+
 /** Refuses `c` with words when its shape is wrong, before anything is read. */
 function checkChange(c: ChatMarksChange) {
-  const scopes = [c.chats, c.person, c.source].filter(Boolean).length;
+  const scopes = [c.chats, c.person, c.source, c.archiveKinds].filter(
+    Boolean
+  ).length;
   if (scopes !== 1) {
-    throw new Error("Not done: name exactly one of chats, person or source.");
+    throw new Error(
+      "Not done: name exactly one of chats, person, source or archiveKinds."
+    );
   }
   if ((c.hide || c.unhide) && c.chats?.length !== 1) {
     throw new Error("Not done: hide and unhide take exactly one chat.");
@@ -252,6 +284,9 @@ function checkChange(c: ChatMarksChange) {
     c.pinned,
     c.unhide,
   ].some((v) => v !== undefined);
+  if (c.archiveKinds && (isChatOnly || c.notify !== undefined)) {
+    throw new Error("Not done: archiveKinds takes no other field.");
+  }
   if (!c.chats && isChatOnly) {
     throw new Error(
       "Not done: Marks are per chat; a person or a network takes only notify."
@@ -300,8 +335,9 @@ function chatMarksAfter(
   if (c.mutedUntil !== undefined) {
     next.mutedUntil = c.mutedUntil ?? undefined;
   }
+  // Unarchived is kept (false), not cleared: his word on this chat beats the kinds archived automatically.
   if (c.archived !== undefined) {
-    next.archived = c.archived || undefined;
+    next.archived = c.archived;
   }
   if (c.markedUnread !== undefined) {
     next.markedUnread = c.markedUnread || undefined;
@@ -326,6 +362,18 @@ function chatMarksAfter(
   }
   return JSON.parse(JSON.stringify(next));
 }
+
+/** The action log's line for an `archiveKinds` change, none for any other. */
+const archiveKindsLinesOf = (c: ChatMarksChange): string[] => {
+  if (!c.archiveKinds) {
+    return [];
+  }
+  return [
+    c.archiveKinds.length > 0
+      ? `archives ${[...new Set(c.archiveKinds)].join(", ")} chats automatically`
+      : "archives no chats automatically",
+  ];
+};
 
 /** The lines an action log shows for `c`, one per mark he set; a read (with its unread mark cleared) and an unhide show none. */
 function ownerChangeLinesOf(c: ChatMarksChange) {
@@ -355,7 +403,7 @@ function ownerChangeLinesOf(c: ChatMarksChange) {
   if (c.notify !== undefined) {
     lines.push(`notify set to ${c.notify ?? "default"}`);
   }
-  return lines;
+  return [...lines, ...archiveKindsLinesOf(c)];
 }
 
 /** Each chat's read through in `c` as a cursor, its message read through its source (refused when there is none). */
@@ -424,7 +472,7 @@ function readThroughAfter(
 /** The marks after `c` over `before`, refused with words as a whole (a scope, a hide, the ceiling). */
 function marksAfter(before: ChatMarksFile, c: ChatMarksChange): ChatMarksFile {
   checkChange(c);
-  const after: ChatMarksFile = structuredClone(before);
+  let after: ChatMarksFile = structuredClone(before);
   const refs = [...new Set((c.chats ?? []).map((x) => x.chat))];
   for (const ref of refs) {
     after.chats[ref] = chatMarksAfter(
@@ -445,13 +493,19 @@ function marksAfter(before: ChatMarksFile, c: ChatMarksChange): ChatMarksFile {
       ? { ...people, [c.person]: { notify: c.notify } }
       : people;
   }
+  if (c.archiveKinds) {
+    // In the enum's order, each once; none leaves the field out.
+    const kinds = ChatKind.options.filter((k) => c.archiveKinds?.includes(k));
+    const { archiveKinds: _, ...rest } = after;
+    after = kinds.length > 0 ? { ...rest, archiveKinds: kinds } : rest;
+  }
   if (c.source && c.notify !== undefined) {
     const { [c.source]: _, ...sources } = after.sources;
     after.sources = c.notify
       ? { ...sources, [c.source]: { notify: c.notify } }
       : sources;
   }
-  const marked = (f: ChatMarksFile) => Object.keys(f.chats).length;
+  const marked = (f: ChatMarksFile): number => Object.keys(f.chats).length;
   if (marked(after) > MARKED_CHATS_MAX && marked(after) > marked(before)) {
     throw new Error(
       `Not done: too many chats marked (${MARKED_CHATS_MAX} at most); unmark some first.`
@@ -460,11 +514,16 @@ function marksAfter(before: ChatMarksFile, c: ChatMarksChange): ChatMarksFile {
   return after;
 }
 
-/** The scopes `c` names: its chats as listed, or its one person or network. */
-const scopesOf = (c: ChatMarksChange) =>
-  c.chats
-    ? [...new Set(c.chats.map((x) => x.chat))]
-    : [c.person ?? c.source ?? ""];
+/** The scope an `archiveKinds` change names: the whole list. */
+export const LIST_SCOPE = "list";
+
+/** The scopes `c` names: its chats as listed, or its one person or network, or the list. */
+const scopesOf = (c: ChatMarksChange) => {
+  if (c.chats) {
+    return [...new Set(c.chats.map((x) => x.chat))];
+  }
+  return [c.archiveKinds ? LIST_SCOPE : (c.person ?? c.source ?? "")];
+};
 
 /**
  * Who allowed a change of chat marks: his tap in an app (`clientId`, the sign-in's OAuth client), or his words (`said`,
@@ -534,10 +593,9 @@ export function changeLocalChatState(
       advances.length > 0
         ? readThroughAfter(kept, advances, messagingOf)
         : kept;
-    if (
-      JSON.stringify([before.chats, before.people, before.sources]) !==
-      JSON.stringify([after.chats, after.people, after.sources])
-    ) {
+    const stored = (f: ChatMarksFile): string =>
+      JSON.stringify([f.archiveKinds, f.chats, f.people, f.sources]);
+    if (stored(before) !== stored(after)) {
       writeMarks(after, c, by);
     }
     if (advances.length > 0) {
@@ -546,6 +604,9 @@ export function changeLocalChatState(
     return Promise.resolve({
       marks: scopesOf(c).map((scope) => ({
         scope,
+        ...(scope === LIST_SCOPE && c.archiveKinds
+          ? { archiveKinds: after.archiveKinds ?? [] }
+          : {}),
         ...((after.chats[scope] ??
           after.people[scope] ??
           after.sources[scope as keyof ChatMarksFile["sources"]] ??

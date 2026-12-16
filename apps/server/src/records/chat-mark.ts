@@ -18,10 +18,21 @@ export const ChatNotify = z.enum(["on", "quiet", "off"]);
 
 export type ChatNotify = z.infer<typeof ChatNotify>;
 
-/** A chat's marks, each absent while unset: `pinned` is an order (1 the top), `mutedUntil` an instant or `"always"`. */
+/**
+ * A kind of chat he can have archived in Life automatically (`archiveKinds`): `business`, a 1:1 chat with an
+ * organization. Groups are never of a kind.
+ */
+export const ChatKind = z.enum(["business"]);
+
+export type ChatKind = z.infer<typeof ChatKind>;
+
+/**
+ * A chat's marks, each absent while unset: `pinned` is an order (1 the top), `mutedUntil` an instant or `"always"`;
+ * `archived` true when he archived it, false when he unarchived it (which beats `archiveKinds`), absent otherwise.
+ */
 export const ChatMarks = z
   .object({
-    archived: z.literal(true).optional(),
+    archived: z.boolean().optional(),
     hidden: z.array(z.string()).min(1).max(HIDDEN_MAX).optional(),
     markedUnread: z.literal(true).optional(),
     mutedUntil: z.union([isoDateTime, z.literal("always")]).optional(),
@@ -34,9 +45,13 @@ export type ChatMarks = z.infer<typeof ChatMarks>;
 
 const NotifyOnly = z.object({ notify: ChatNotify }).strict();
 
-/** `chat-marks.json`: the marks, `seq` raised by each write, and the last `CHANGED_KEPT` scopes written. */
+/**
+ * `chat-marks.json`: the marks, `seq` raised by each write, and the last `CHANGED_KEPT` scopes written; `archiveKinds`
+ * the kinds of chat archived in Life automatically (absent: none).
+ */
 export const ChatMarksFile = z
   .object({
+    archiveKinds: z.array(ChatKind).optional(),
     changed: z
       .array(z.object({ scope: z.string(), seq: z.int().min(1) }).strict())
       .max(CHANGED_KEPT),

@@ -25,6 +25,7 @@ import {
   chatPictureOf,
   chatRowNameOf,
   draftBubblesOf,
+  marksInLifeOf,
   marksOf,
   personOfChat,
 } from "./chat-list";
@@ -592,7 +593,11 @@ function headerOf(
   const e = head?.entry;
   const marks = marksOf(
     members.length > 0
-      ? foldedMarksOf(members.map((x) => fold.marks[x.ref] ?? {}))
+      ? foldedMarksOf(
+          members.map((x) =>
+            x.entry ? marksInLifeOf(fold, x.entry) : (fold.marks[x.ref] ?? {})
+          )
+        )
       : undefined
   );
   const networkReach = fold.reach.get(head?.source.name ?? "") ?? {
