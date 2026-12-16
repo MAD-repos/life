@@ -70,7 +70,7 @@ esac
 # One release at a time: the lock holds its pid; a dead holder's lock is taken over.
 mkdir $ST/lock 2>/dev/null || { kill -0 $(cat $ST/lock/pid 2>/dev/null) 2>/dev/null && exit 0; rm -rf $ST/lock; mkdir $ST/lock || exit 0 }
 print $$ >$ST/lock/pid; trap 'rm -rf $ST/lock' EXIT
-wait_for() { print -r -- "$(date '+%F %T') $*" >$ST/waiting; exit 0 }
+wait_for() { print -r -- "$(date '+%F %T') $*${HELD:+; ${(j:; :)HELD}}" >$ST/waiting; exit 0 }
 cd $REPO && git fetch -q origin || wait_for "fetch failed"
 HEAD=$(git rev-parse origin/main)
 # The quiet period counts from when main was seen to move: a landing can carry commits made long before.
