@@ -348,6 +348,7 @@
     "relay-wire-examples-parse",
     "relay-writes-bounded",
     "release-big-diff-releases",
+    "release-check-runs-own-flows",
     "release-exact-sha-e2e-required",
     "release-mac-busy-retries",
     "release-main-refuses-non-ff",

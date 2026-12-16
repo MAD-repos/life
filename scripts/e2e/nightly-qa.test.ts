@@ -1,5 +1,5 @@
 import { describe, expect, test as it } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { testWorkspace } from "../shared/test-workspace";
 import type { NightlyRecord } from "./nightly-qa";
@@ -8,6 +8,7 @@ import {
   lastPassedDemoSha,
   nightlyArgs,
   perfBudgetWarningsOf,
+  RELEASE_CHECK_TEST,
   readNightlyLog,
   runCmd,
   shouldRunDemo,
@@ -165,5 +166,34 @@ describe("nightly-qa launch", () => {
     } finally {
       Reflect.deleteProperty(Bun.env, "NIGHTLY_QA_FIXTURE");
     }
+  });
+});
+
+describe("nightly-qa release check", () => {
+  it("release-check-runs-own-flows: runs only the checkout's own flows, never a linked checkout's copy", async () => {
+    // regression case: release-check-runs-own-flows
+    using ws = testWorkspace();
+    const write = (path: string, body: string) => {
+      mkdirSync(join(ws.path, path, ".."), { recursive: true });
+      writeFileSync(join(ws.path, path), body);
+    };
+    write(
+      "scripts/e2e/e2e-key-flows.test.ts",
+      'import { test } from "bun:test"; test("own", () => {});'
+    );
+    mkdirSync(join(ws.path, "elsewhere/scripts/e2e"), { recursive: true });
+    writeFileSync(
+      join(ws.path, "elsewhere/scripts/e2e/e2e-key-flows.test.ts"),
+      'import { test } from "bun:test"; test("linked", () => { throw new Error("linked copy ran"); });'
+    );
+    symlinkSync(join(ws.path, "elsewhere"), join(ws.path, "derived"));
+    const run = (path: string) =>
+      Bun.spawnSync([process.execPath, "test", path], {
+        cwd: ws.path,
+        stderr: "pipe",
+        stdout: "pipe",
+      }).exitCode;
+    expect(run(RELEASE_CHECK_TEST)).toBe(0);
+    expect(run(RELEASE_CHECK_TEST.slice(2))).not.toBe(0);
   });
 });
