@@ -354,7 +354,7 @@ private let replyText = #"{"kind":"reply","entry":4,"text":"Done.","refs":[],"ac
     #expect(keys.count == 2 && keys[1] == firstKey)
 }
 
-private func wireEntry(
+func wireEntry(
     _ id: Int, words: String, answer: String? = nil, error: String? = nil, at: Date = Date()
 ) throws -> ThreadWireEntry {
     var fields: [String: Any] = [

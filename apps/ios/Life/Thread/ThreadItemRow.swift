@@ -32,7 +32,7 @@ struct ThreadItemRow<Detail: View>: View {
                         .accessibilityValue(
                             [
                                 state == .stopped ? GlanceCopy.stopped : nil,
-                                canFold && !isCard ? (isOpen ? "Expanded" : "Collapsed") : nil,
+                                canFold && !isCard ? (isOpen ? UICopy.expanded : UICopy.collapsed) : nil,
                             ].compactMap { $0 }.joined(separator: ", ")
                         )
                         .accessibilityHint(canFold && !isCard ? (isOpen ? "Folds" : "Unfolds") : "")

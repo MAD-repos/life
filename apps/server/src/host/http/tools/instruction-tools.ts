@@ -84,8 +84,8 @@ export const SAVE_OWNER_WORDS_TO_MEMORY = sharedWrite({
   isOffered: () => enabledSources().some((s) => s.toldLife),
   name: "save_owner_words_to_memory",
   run: ({ asked, said }, caller) => {
-    recordToldLife(caller.hisWords(said, "quote"), asked);
-    caller.acted({ kind: "done" });
+    const saved = recordToldLife(caller.hisWords(said, "quote"), asked);
+    caller.acted({ kind: "done", savedWords: saved.said });
     return Promise.resolve("Kept: Life reads it at the night's run.");
   },
   says: 'Keep what the owner tells Life, only when he asked it to remember ("remember that…", an interview he asked for): `said`, his own words, verbatim, never a summary, and `asked`, the question he answered, if any. Life reads it with the rest of his day, at the night\'s run.',

@@ -159,7 +159,7 @@ export type MainSessionAsk = z.infer<typeof MainSessionAsk>;
  * T3), `setting` (one of his phone's own settings changed: his phone reads `read_settings` again).
  */
 export type MainSessionAct =
-  | { kind: "done"; matter?: string }
+  | { kind: "done"; matter?: string; savedWords?: string }
   | { kind: "setting" }
   | { agent: string; kind: "agent"; told: string }
   | { kind: "requestForOwner"; requestForOwner: string }
