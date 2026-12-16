@@ -28,6 +28,7 @@ import { sessionAgentFor } from "../assignments/session-agent";
 import type { Run, RunEnd, Usage } from "../runtimes/contract";
 import { SessionLive } from "../runtimes/contract";
 import { runtimeFor } from "../runtimes/runtime-fallback";
+import { issueTurnCredential } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { closeOpenAssignment, writeWait } from "../store/agent-service-writes";
 import {
@@ -366,6 +367,20 @@ async function tryRemind(
     ) {
       return { kind: "no_remind" as const };
     }
+    // A parked reminder outlives its process. Only recover the original, still-open assignment.
+    const isRestarted = activeTurnOf(db, t.id) === undefined;
+    if (isRestarted) {
+      const assignment = assignmentOf(db, cur.assignment_id);
+      if (
+        cur.outcome !== "default_wait" ||
+        cur.session !== curAgent.session ||
+        assignment?.closed_at !== null ||
+        assignment.agent_id !== curAgent.id ||
+        assignment.matter_id !== cur.matter_id
+      ) {
+        return { kind: "no_remind" as const };
+      }
+    }
     if (!setTurnReminded(db, t.id, now())) {
       return { kind: "closed" as const };
     }
@@ -373,6 +388,7 @@ async function tryRemind(
     trackActiveTurn(db, t.id, { isReminding: true });
     return {
       agent: curAgent,
+      isRestarted,
       kind: "send" as const,
       runtime,
       session: curAgent.session,
@@ -385,6 +401,14 @@ async function tryRemind(
     return { fallback: true, usageRecorded: false };
   }
   try {
+    if (decision.isRestarted) {
+      issueTurnCredential(db, {
+        agentId: t.agent_id,
+        assignmentId: t.assignment_id,
+        subjectId: t.matter_id,
+        turnId: t.id,
+      });
+    }
     const sessionAgent = sessionAgentFor(db, decision.agent, {
       assignmentId: t.assignment_id,
       at: t.started_at,
