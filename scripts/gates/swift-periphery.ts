@@ -1,7 +1,8 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { execOk } from "@life/server/src/core/proc";
+import { parseScriptArgs } from "../shared/script-cli";
 import type { GateFinding } from "./findings-baseline";
 import { checkFindingBaseline, runFindingGate } from "./findings-baseline";
 import emptyProject from "./periphery-project.json" with { type: "json" };
@@ -70,22 +71,45 @@ const findingsOf = (rows: PeripheryFinding[]): GateFinding[] =>
     );
   });
 
-/** Every client's index store, built or incrementally refreshed. */
-const buildIndexes = async (): Promise<string[]> => {
-  await Promise.all(
+const hasPath = async (path: string): Promise<boolean> => {
+  try {
+    await access(path);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Every client's index store, built or incrementally refreshed (reused when already built in the same run). */
+const buildIndexes = async (shouldReuseIndexes = false): Promise<string[]> => {
+  const checks = await Promise.all(
     SWIFT_PACKAGES.map(
-      ([root, name]: (typeof SWIFT_PACKAGES)[number]): Promise<void> =>
-        buildPackage(root, name)
+      async (entry: (typeof SWIFT_PACKAGES)[number]): Promise<boolean> =>
+        shouldReuseIndexes && (await hasPath(resolve(`.build/${entry[1]}/out`)))
     )
   );
-  await execOk(["tools/heavy.sh", ...phoneBuildCommand()], {
-    timeout: BUILD_TIMEOUT_MS,
-  });
+  const missingPackages = SWIFT_PACKAGES.filter(
+    (_, index: number): boolean => !checks[index]
+  );
+  if (missingPackages.length > 0) {
+    await Promise.all(
+      missingPackages.map(
+        ([root, name]: (typeof SWIFT_PACKAGES)[number]): Promise<void> =>
+          buildPackage(root, name)
+      )
+    );
+  }
+  const phoneIndex = resolve(".build/DerivedData/Index.noindex/DataStore");
+  if (!(shouldReuseIndexes && (await hasPath(phoneIndex)))) {
+    await execOk(["tools/heavy.sh", ...phoneBuildCommand()], {
+      timeout: BUILD_TIMEOUT_MS,
+    });
+  }
   return [
     ...SWIFT_PACKAGES.map(([, name]: (typeof SWIFT_PACKAGES)[number]): string =>
       resolve(`.build/${name}/out`)
     ),
-    resolve(".build/DerivedData/Index.noindex/DataStore"),
+    phoneIndex,
   ];
 };
 
@@ -124,16 +148,26 @@ const scan = async (indexstores: string[]): Promise<PeripheryFinding[]> => {
 };
 
 /** One scan over every client's index: only then is an unused `public` in Kit or LifeWire really unused. */
-export const readPeripheryFindings = async (): Promise<GateFinding[]> => {
+export const readPeripheryFindings = async (
+  shouldReuseIndexes = false
+): Promise<GateFinding[]> => {
   if (swiftCommand(["periphery", "version"]).trim() !== "3.8.0") {
     throw new Error("Periphery 3.8.0 required");
   }
-  return findingsOf(await scan(await buildIndexes()));
+  return findingsOf(await scan(await buildIndexes(shouldReuseIndexes)));
 };
 
 if (import.meta.main) {
+  const { values } = parseScriptArgs({
+    options: {
+      "reuse-indexes": { type: "boolean" },
+    },
+    usage: "Usage: bun scripts/gates/swift-periphery.ts [--reuse-indexes]",
+  });
   try {
-    const findings = await readPeripheryFindings();
+    const findings = await readPeripheryFindings(
+      Boolean(values["reuse-indexes"])
+    );
     runFindingGate((): void =>
       checkFindingBaseline("scripts/gates/periphery-baseline.json", findings)
     );

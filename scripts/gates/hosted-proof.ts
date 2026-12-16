@@ -7,6 +7,7 @@ import { hostedGroups } from "./hosted-check";
 
 const TRUSTED_WORKFLOW_PATH = ".github/workflows/portable.yml";
 const FILTERED_TITLE_TAG = "[filtered";
+const SCOPED_TITLE_RE = /\[scoped:(?<base>[0-9a-f]{7,40})\]/u;
 const GH_TIMEOUT_MS = 5000;
 const ALLOWED_EVENTS = new Set(["pull_request", "push", "workflow_dispatch"]);
 const HOSTED_JOB_LABELS: Record<string, keyof typeof hostedGroups> = {
@@ -23,6 +24,8 @@ const SELF_CERTIFYING_PATHS = new Set([
   "scripts/gates/check-commands.ts",
   "scripts/gates/check.ts",
   "scripts/gates/hosted-check.ts",
+  "scripts/gates/hosted-digest.ts",
+  "scripts/gates/hosted-plan.ts",
   "scripts/gates/hosted-proof.ts",
   "scripts/gates/swift-check-steps.ts",
 ]);
@@ -64,10 +67,30 @@ export const canReuseHostedProof = (changed: string[] | null): boolean =>
   changed !== null &&
   !changed.some((file: string): boolean => SELF_CERTIFYING_PATHS.has(file));
 
-/** Pure selection of trusted, unfiltered runs matching the exact commit SHA. */
+export interface HostedProofOptions {
+  baseRef?: string;
+  isFull?: boolean;
+}
+
+const isCompatibleScope = (
+  title: string,
+  options?: HostedProofOptions
+): boolean => {
+  const scoped = SCOPED_TITLE_RE.exec(title)?.groups?.base;
+  if (!scoped) {
+    return true;
+  }
+  if (options?.isFull === true) {
+    return false;
+  }
+  return Boolean(options?.baseRef?.startsWith(scoped));
+};
+
+/** Pure selection of trusted, unfiltered runs matching the exact commit SHA and compatible scope. */
 export const selectTrustedHostedRun = (
   runs: HostedRunRecord[],
-  headSha: string
+  headSha: string,
+  options?: HostedProofOptions
 ): HostedRunRecord | undefined =>
   runs.find(
     (run: HostedRunRecord): boolean =>
@@ -75,12 +98,11 @@ export const selectTrustedHostedRun = (
       run.path === TRUSTED_WORKFLOW_PATH &&
       ALLOWED_EVENTS.has(run.event) &&
       !run.display_title.includes(FILTERED_TITLE_TAG) &&
+      isCompatibleScope(run.display_title, options) &&
       (run.status === "completed" || run.status === "in_progress")
   );
 
-const resolvedJobGroupOf = (
-  job: HostedJobRecord
-): [string, string[]] | undefined => {
+const groupOfJob = (job: HostedJobRecord): [string, string[]] | undefined => {
   if (job.status !== "completed" || job.conclusion !== "success") {
     return undefined;
   }
@@ -101,17 +123,15 @@ export const hostedProofFromJobs = (
   runId: number,
   jobs: HostedJobRecord[]
 ): HostedProofResult | undefined => {
-  const groups: string[] = [];
-  const steps = new Set<string>();
-  for (const job of jobs) {
-    const entry = resolvedJobGroupOf(job);
-    if (entry) {
-      groups.push(entry[0]);
-      for (const step of entry[1]) {
-        steps.add(step);
-      }
-    }
-  }
+  const entries = jobs
+    .map(groupOfJob)
+    .filter((entry): entry is [string, string[]] => entry !== undefined);
+  const groups = entries.map(
+    ([groupName]: [string, string[]]): string => groupName
+  );
+  const steps = new Set<string>(
+    entries.flatMap(([, stepNames]: [string, string[]]): string[] => stepNames)
+  );
   return groups.length > 0 ? { groups, runId, steps } : undefined;
 };
 
@@ -132,7 +152,8 @@ const ghJson = (endpoint: string): unknown => {
 /** Queries GitHub for a trusted Synthetic checks run on `headSha`. Fails closed to undefined. */
 export const readHostedProof = (
   headSha: string,
-  changed: string[] | null
+  changed: string[] | null,
+  options?: HostedProofOptions
 ): HostedProofResult | undefined => {
   if (
     process.env.LIFE_NO_HOSTED_PROOF === "1" ||
@@ -148,7 +169,11 @@ export const readHostedProof = (
   if (!parsedRuns.success) {
     return undefined;
   }
-  const run = selectTrustedHostedRun(parsedRuns.data.workflow_runs, headSha);
+  const run = selectTrustedHostedRun(
+    parsedRuns.data.workflow_runs,
+    headSha,
+    options
+  );
   if (!run) {
     return undefined;
   }
