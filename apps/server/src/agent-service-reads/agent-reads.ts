@@ -80,14 +80,15 @@ export const failedInARowOf = (db: Database, id: string) => {
 };
 
 /** When agent `id`'s oldest event not yet handed to a turn came, on any of its open assignments. */
-export const waitingSinceOf = (db: Database, id: string) => {
-  const visible = ownerWorkSince()
-    ? JSON.stringify(
-        openAssignmentsOf(db, id).flatMap((s) =>
-          requestedWakeOf(db, s).events.map((e) => e.rowid)
-        )
-      )
-    : "";
+export const waitingSinceOf = (db: Database, id: string): string | null => {
+  const visible =
+    ownerWorkSince() === undefined
+      ? ""
+      : JSON.stringify(
+          openAssignmentsOf(db, id).flatMap((s) =>
+            requestedWakeOf(db, s).events.map((e) => e.rowid)
+          )
+        );
   return (
     db
       .query<{ at: string | null }, [string, string]>(

@@ -308,9 +308,14 @@ const isMatterDeadlineEvent = (e: EventRow): boolean => {
 
 const earliestDeadlineOf = (
   waitUntil: string | null,
-  deadlineEvent: EventRow | undefined
+  deadlineEvent: EventRow | undefined,
+  activation?: string
 ): { at: number; cause: "deadline" } | null => {
-  const sqlAt = waitUntil === null ? undefined : at(waitUntil);
+  const sqlAt =
+    waitUntil === null ||
+    (activation !== undefined && at(waitUntil) < at(activation))
+      ? undefined
+      : at(waitUntil);
   const eventAt =
     deadlineEvent === undefined ? undefined : at(deadlineEvent.received_at);
   if (sqlAt === undefined && eventAt === undefined) {
@@ -336,7 +341,8 @@ export function nextWakeOf(
   turns: TurnRow[],
   events: EventRow[],
   settleMs = DEFAULT_SETTLE_MS,
-  isDirect: (e: EventRow) => boolean = () => false
+  isDirect: (e: EventRow) => boolean = () => false,
+  activation?: string
 ): { at: number; cause: WakeCause } | null {
   const [last] = turns;
   if (last && !last.ended_at) {
@@ -366,7 +372,7 @@ export function nextWakeOf(
     };
   }
   const deadlineEvent = events.find(isMatterDeadlineEvent);
-  const deadline = earliestDeadlineOf(s.wait_until, deadlineEvent);
+  const deadline = earliestDeadlineOf(s.wait_until, deadlineEvent, activation);
   const rest =
     deadlineEvent === undefined
       ? events
@@ -412,12 +418,21 @@ export type IsDirect = ReturnType<typeof readIsDirect>;
 /** The events of his own answer to a card: they wake its agent first. */
 const HIS_ANSWER = [OWNER_REQUEST_ANSWERED, OWNER_REQUEST_REVISION_ASKED];
 
-export function isClosedSubject(s: AssignmentRow) {
-  return (
-    !!s.matter_id &&
-    readMatterById(readMergedInto()(s.matter_id))?.lifecycle === "closed"
-  );
-}
+const wakeRank = (
+  events: EventRow[],
+  cause: WakeCause,
+  isFirst: boolean,
+  move: string | null
+): 0 | 1 | 2 => {
+  if (events.some((e) => HIS_ANSWER.includes(e.name))) {
+    return 0;
+  }
+  return cause === "answer" || isFirst || move !== null ? 1 : 2;
+};
+
+export const isClosedSubject = (s: AssignmentRow): boolean =>
+  s.matter_id !== null &&
+  readMatterById(readMergedInto()(s.matter_id))?.lifecycle === "closed";
 
 /**
  * When assignment `s` would next wake and why (`nextWakeOf`), as read now, with its rank: his answer 0, a first turn 1,
@@ -448,10 +463,6 @@ export function assignmentWakeOf(
     Date.parse(m.asked_at) >= Date.parse(since);
   const activation = initiativeSince();
   const start = since ?? activation;
-  const staleDeadline =
-    activation &&
-    s.wait_until &&
-    Date.parse(s.wait_until) < Date.parse(activation);
   const turns = lastTurns(db, s.id).filter(
     (t) => start === undefined || Date.parse(t.started_at) >= Date.parse(start)
   );
@@ -470,22 +481,17 @@ export function assignmentWakeOf(
     (held || !(requested.allowClock || isHandedOver)) && events.length === 0
       ? null
       : nextWakeOf(
-          staleDeadline ? { ...s, wait_until: null } : s,
+          s,
           turns,
           events,
           settleMsOf(filtersOf(s), readPreferences().wakeSettleSeconds),
-          (e) => isDirect(s.matter_id, e.payload)
+          (e) => isDirect(s.matter_id, e.payload),
+          activation
         );
   if (!d || isClosedSubject(s)) {
     return null;
   }
   const isFirst = turns.length === 0;
-  // His answer (or his change asked of a card) first; a contest or a lapse (also at once) goes with the first turns.
-  let rank = 2;
-  if (events.some((e) => HIS_ANSWER.includes(e.name))) {
-    rank = 0;
-  } else if (d.cause === "answer" || isFirst || move) {
-    rank = 1;
-  }
+  const rank = wakeRank(events, d.cause, isFirst, move);
   return { ...d, events, isFirst, move, rank, s, selectedEvents };
 }

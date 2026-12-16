@@ -98,7 +98,7 @@ export function agentWakesOf<T>(
       return (f && matcherOf(f, people)) ?? [];
     });
     return events.flatMap((e) =>
-      (!start ||
+      (start === undefined ||
         (e.at
           ? Date.parse(e.at) >= Date.parse(start)
           : (e.day ?? "") > localDate(start))) &&

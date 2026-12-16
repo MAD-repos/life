@@ -85,6 +85,29 @@ const readBoundary = (
 /** Event name for facts-only matter wakes (`host/matters/matter-waits.ts`). */
 const MATTER_WOKE_EVENT = "matter.woke";
 
+const initiativeEvents = (
+  db: Database,
+  s: AssignmentRow,
+  events: SelectedEvent[]
+): SelectedEvent[] => {
+  const period = settings().agentService?.initiative;
+  if (!period) {
+    return events;
+  }
+  const cutoff = Date.parse(period.since);
+  const boundary = readBoundary(db, s.id);
+  return events.filter((e) => {
+    const action = ownerActionAt(e, s.matter_id, boundary?.ref);
+    if (action !== undefined) {
+      return Date.parse(action) >= Date.parse(period.requestedSince);
+    }
+    if (e.name === OWNER_REQUEST_LAPSED || e.name === OWNER_REQUEST_WITHDRAWN) {
+      return Date.parse(JSON.parse(e.payload).at) >= cutoff;
+    }
+    return Date.parse(e.receivedAt) >= cutoff;
+  });
+};
+
 /** One deliberate resume or re-point, atomically recorded with the accepted change. */
 export const ASSIGNMENT_RESUMED = "assignment.resumed";
 
@@ -162,7 +185,7 @@ export const listeningAssignments = (db: Database): AssignmentRow[] => {
   const open = openAssignments(db);
   if (since === undefined) {
     const start = initiativeSince();
-    if (start) {
+    if (start !== undefined) {
       for (const s of open) {
         if (Date.parse(s.opened_at) < Date.parse(start)) {
           s.opened_at = start;
@@ -204,32 +227,7 @@ export const requestedWakeOf = (
   const since = requestedWorkSince();
   const events = selectQueuedEvents(db, s.id);
   if (since === undefined) {
-    const start = initiativeSince();
-    if (!start) {
-      return { events, allowClock: true };
-    }
-    const cutoff = Date.parse(start);
-    const requested = Date.parse(ownerWorkSince() ?? start);
-    const boundary = readBoundary(db, s.id);
-    return {
-      allowClock: true,
-      events: events.filter((e) => {
-        const action = ownerActionAt(e, s.matter_id, boundary?.ref);
-        if (action !== undefined) {
-          return Date.parse(action) >= requested;
-        }
-        if (Date.parse(e.receivedAt) < cutoff) {
-          return false;
-        }
-        if (
-          e.name === OWNER_REQUEST_LAPSED ||
-          e.name === OWNER_REQUEST_WITHDRAWN
-        ) {
-          return Date.parse(JSON.parse(e.payload).at) >= cutoff;
-        }
-        return true;
-      }),
-    };
+    return { events: initiativeEvents(db, s, events), allowClock: true };
   }
   const wait = requestedWaitSince(db, s, since);
   const cutoff = Date.parse(since);

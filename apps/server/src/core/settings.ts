@@ -401,8 +401,9 @@ export const requestedWorkSince = (): string | undefined =>
   settings().agentService?.requestedWorkSince;
 
 /** The switch preserves pending owner input while starting automatic work from now. */
-export const initiativeSince = () => settings().agentService?.initiative?.since;
-export const ownerWorkSince = () =>
+export const initiativeSince = (): string | undefined =>
+  settings().agentService?.initiative?.since;
+export const ownerWorkSince = (): string | undefined =>
   requestedWorkSince() ?? settings().agentService?.initiative?.requestedSince;
 
 export const isBackupOn = (s: Pick<Settings, "backup">) =>

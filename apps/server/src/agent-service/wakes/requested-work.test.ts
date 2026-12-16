@@ -70,9 +70,11 @@ import { pollMessages, readPeopleOnce } from "./agent-service-polls";
 import { steerRunningTurns } from "./steer-running-turns";
 import { wakeDue } from "./wake-due";
 
-const activate = () => {
+const activate = (): void => {
   const def = settingDefinitionOf("agentService.requestedWorkSince");
-  if (!def) throw new Error("missing setting");
+  if (!def) {
+    throw new Error("missing setting");
+  }
   writeSettings(SETTINGS, settingsWithOf(readSettings(), def, false));
 };
 
@@ -226,49 +228,51 @@ const reply = async (t: TestService): Promise<void> => {
   await wakeDue(t.agentService);
 };
 
-it("initiative ignores stale clocks and delayed lapses, keeps an actual pending answer and admits a new message once", async () => {
-  const t = setup();
-  const id = await t.waiting(HOUR);
-  const assignment = asgOf(t.agentService, id);
-  const db = t.agentService.db;
-  t.queue(id, "old");
-  advance(2 * HOUR);
-  enable();
-  const earlier = ahead(0);
-  advance(MIN);
-  activate();
-  queue(db, OWNER_REQUEST_LAPSED, [
-    { assignment, eventId: "lapsed", payload: { at: earlier } },
-  ]);
-  await wakeDue(t.agentService);
-  await wakeDue(t.agentService);
-  expect(t.fake.said).toHaveLength(1);
-  queue(db, OWNER_REQUEST_ANSWERED, [
-    { assignment, eventId: "answer", payload: { answer: { at: earlier } } },
-  ]);
-  await wakeDue(t.agentService);
-  expect(t.eventRow(id, "answer")?.handed).toBe(1);
-  await flush();
-  t.queue(id, "new");
-  await steerRunningTurns(t.agentService);
-  await steerRunningTurns(t.agentService);
-  expect(t.eventRow(id, "new")?.handed).toBe(1);
-  expect(t.eventRow(id, "old")?.handed).toBe(0);
-  expect(t.eventRow(id, "lapsed")?.handed).toBe(0);
-});
+describe("fresh initiative", () => {
+  it("initiative ignores stale clocks and delayed lapses, keeps an actual pending answer and admits a new message once", async () => {
+    const t = setup();
+    const id = await t.waiting(HOUR);
+    const assignment = asgOf(t.agentService, id);
+    const { db } = t.agentService;
+    t.queue(id, "old");
+    advance(2 * HOUR);
+    enable();
+    const earlier = ahead(0);
+    advance(MIN);
+    activate();
+    queue(db, OWNER_REQUEST_LAPSED, [
+      { assignment, eventId: "lapsed", payload: { at: earlier } },
+    ]);
+    await wakeDue(t.agentService);
+    await wakeDue(t.agentService);
+    expect(t.fake.said).toHaveLength(1);
+    queue(db, OWNER_REQUEST_ANSWERED, [
+      { assignment, eventId: "answer", payload: { answer: { at: earlier } } },
+    ]);
+    await wakeDue(t.agentService);
+    expect(t.eventRow(id, "answer")?.handed).toBe(1);
+    await flush();
+    t.queue(id, "new");
+    await steerRunningTurns(t.agentService);
+    await steerRunningTurns(t.agentService);
+    expect(t.eventRow(id, "new")?.handed).toBe(1);
+    expect(t.eventRow(id, "old")?.handed).toBe(0);
+    expect(t.eventRow(id, "lapsed")?.handed).toBe(0);
+  });
 
-it("an upcoming deadline survives activation and limits the provider sweep to the fresh period", async () => {
-  const t = setup();
-  await t.waiting(HOUR);
-  advance(MIN);
-  enable();
-  const start = ahead(0);
-  activate();
-  advance(HOUR);
-  await wakeDue(t.agentService);
-  expect(t.fake.said.at(-1)?.message).toContain(
-    `since initiative began at ${start}`
-  );
+  it("an upcoming deadline survives activation and limits the provider sweep to the fresh period", async () => {
+    const t = setup();
+    await t.waiting(HOUR);
+    advance(MIN);
+    enable();
+    const start = ahead(0);
+    activate();
+    advance(HOUR);
+    await wakeDue(t.agentService);
+    expect(t.fake.said.at(-1)?.message).toContain(
+      `since initiative began at ${start}`
+    );
+  });
 });
 
 describe("requested-work-restart", () => {
@@ -283,7 +287,7 @@ describe("requested-work-restart", () => {
     advance(HOUR);
     expect(settingsWithOf(initial, def, true)).toStrictEqual(initial);
     const active = settingsWithOf(initial, def, false);
-    expect(active).toEqual({
+    expect(active).toStrictEqual({
       agentService: {
         runtimes: {},
         initiative: {
@@ -293,8 +297,8 @@ describe("requested-work-restart", () => {
       },
     });
     advance(MIN);
-    expect(settingsWithOf(active, def, false)).toEqual(active);
-    expect(settingsWithOf(active, def, true)).toEqual({
+    expect(settingsWithOf(active, def, false)).toStrictEqual(active);
+    expect(settingsWithOf(active, def, true)).toStrictEqual({
       agentService: { runtimes: {}, requestedWorkSince: ahead(0) },
     });
   });

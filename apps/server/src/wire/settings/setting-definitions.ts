@@ -306,6 +306,26 @@ export function settingValueOf(def: SettingDefinition, settings: unknown) {
   return stored ?? def.default;
 }
 
+const withInitiative = (
+  service: Record<string, unknown>,
+  next: unknown
+): Record<string, unknown> => {
+  const { requestedWorkSince, initiative: _, ...rest } = service;
+  if (next !== undefined) {
+    return { ...rest, requestedWorkSince: next };
+  }
+  if (typeof requestedWorkSince !== "string") {
+    return service;
+  }
+  return {
+    ...rest,
+    initiative: {
+      requestedSince: requestedWorkSince,
+      since: clock().toISOString(),
+    },
+  };
+};
+
 /**
  * `settings` with `value` set at `def`'s key (`null`: its default, the key removed); a parent left empty goes, unless it
  * is a switch that keeps it (`keepsEmpty`). Pure; the caller parses the whole.
@@ -352,19 +372,7 @@ export function settingsWithOf(
         !settingDefinitionOf(here)?.kept?.keepsEmpty);
     const { [part as string]: _, ...others } = at;
     if (here === "agentService.requestedWorkSince") {
-      const previous = at.requestedWorkSince;
-      if (isGone && typeof previous === "string") {
-        return {
-          ...others,
-          initiative: {
-            requestedSince: previous,
-            since: clock().toISOString(),
-          },
-        };
-      }
-      if (!isGone) {
-        delete others.initiative;
-      }
+      return withInitiative(at, next);
     }
     return isGone ? others : { ...others, [part as string]: next };
   };

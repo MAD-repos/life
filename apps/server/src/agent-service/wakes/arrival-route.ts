@@ -214,9 +214,9 @@ const isWakeStillActive = (
     : w.why !== "until" || found.until === w.until;
 };
 
-function isFreshWake(w: MatterWake, start: string) {
+const isFreshWake = (w: MatterWake, start: string): boolean => {
   const at = w.why === "until" ? w.until : w.source?.at;
-  if (!at) {
+  if (at === undefined) {
     return false;
   }
   // Day-only payments are represented as midnight UTC by the watcher.
@@ -224,7 +224,7 @@ function isFreshWake(w: MatterWake, start: string) {
     return at.slice(0, 10) > localDate(start);
   }
   return Date.parse(at) >= Date.parse(start);
-}
+};
 
 export function routeMatterWakes(
   agentService: AgentService,
@@ -240,6 +240,8 @@ export function routeMatterWakes(
   const isDirect = readIsDirect();
   const matterNow = opts.matterNow ?? readMergedInto();
   const start = initiativeSince();
+  const eligible =
+    start === undefined ? wakes : wakes.filter((w) => isFreshWake(w, start));
   const queued: MatterWake[] = [];
   const unleased: MatterWake[] = [];
   runAgentServiceTransaction(agentService.db, () => {
@@ -248,10 +250,7 @@ export function routeMatterWakes(
       eventId: string;
       payload: Omit<MatterWake, "eventId">;
     }[] = [];
-    for (const w of wakes) {
-      if (start && !isFreshWake(w, start)) {
-        continue;
-      }
+    for (const w of eligible) {
       const canonical = matterNow(w.matter);
       if (
         isOwnerHolding(w.matter) ||
@@ -365,7 +364,10 @@ function loadArrivalNews(
   const items: { facts: ArrivalFacts; matter: MatterNow }[] = [];
   for (const m of offerable) {
     const facts = matterArrivalFactsOf(m, unitList, refOf);
-    if (start && !(facts && Date.parse(facts.at) >= Date.parse(start))) {
+    if (
+      start !== undefined &&
+      (!facts || Date.parse(facts.at) < Date.parse(start))
+    ) {
       continue;
     }
     if (
@@ -379,9 +381,7 @@ function loadArrivalNews(
       })
     ) {
       out.push(m);
-      continue;
-    }
-    if (facts) {
+    } else if (facts) {
       items.push({ facts, matter: m });
     }
   }

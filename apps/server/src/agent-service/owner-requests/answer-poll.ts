@@ -100,11 +100,14 @@ export function pollAnswers(agentService: AgentService) {
   const start = initiativeSince();
   const waiting = [...cards.values()].filter(
     (d) =>
-      d.state === "waiting" && (!start || Date.parse(d.at) >= Date.parse(start))
+      d.state === "waiting" &&
+      (start === undefined || Date.parse(d.at) >= Date.parse(start))
   );
   // A keep is heard even when its card settled before this poll.
   const kept = [...cards.values()].filter(
-    (d) => d.kept && (!start || Date.parse(d.kept.at) >= Date.parse(start))
+    (d) =>
+      d.kept &&
+      (start === undefined || Date.parse(d.kept.at) >= Date.parse(start))
   );
   const mergedByCard = new Map<
     string,

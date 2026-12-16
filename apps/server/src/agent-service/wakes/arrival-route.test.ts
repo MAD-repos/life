@@ -611,7 +611,7 @@ it("matterArrivalFactsOf resolves unit people via refOf and leaves non-chat sour
     r === "unknown:Ana" ? "person:p-one" : r
   );
   expect(resolvedFacts).toEqual({
-    at: ARRIVAL_BASE.primary?.at,
+    at: "2026-12-02T09:50:00.000Z",
     chat: "Test Ana",
     id: "whatsapp:9",
     people: ["person:p-one"],

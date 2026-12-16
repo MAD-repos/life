@@ -1,4 +1,10 @@
-import { afterEach, expect, test as it, onTestFinished } from "bun:test";
+import {
+  afterEach,
+  describe,
+  expect,
+  test as it,
+  onTestFinished,
+} from "bun:test";
 import { rmSync } from "node:fs";
 import {
   assignmentOf,
@@ -285,84 +291,89 @@ it("one-wake-path: expandWatchTriggersOf applies incoming-only default and honor
   ]);
 });
 
-it("fresh initiative rejects delayed historical wakes before allocation, then wakes once on new evidence", async () => {
-  const t = setup();
-  const matter = "matter_00000000e302";
-  seedOpenMatter(matter, [], [ANA]);
-  const old = watchWake(matter, "old");
-  const before = readSettings();
-  onTestFinished(() => writeSettings(SETTINGS, before));
-  advance(MIN);
-  const since = clock().toISOString();
-  setSettings({
-    agentService: {
-      ...before.agentService,
-      initiative: { since, requestedSince: old.at },
-    },
-  });
-  const late = { ...old, at: since };
-  expect(
-    routeMatterWakes(t.agentService, [
-      late,
-      { ...late, why: "until", until: old.at },
-      { ...late, why: "news" },
-    ])
-  ).toEqual({ queued: [], unleased: [] });
-  const { id } = workerOn(t, matter, [ANA]);
-  const fresh = watchWake(matter, "fresh");
-  routeMatterWakes(t.agentService, [late, fresh]);
-  routeMatterWakes(t.agentService, [fresh]);
-  advance(2 * MIN);
-  await wakeDue(t.agentService);
-  await wakeDue(t.agentService);
-  expect(agentEvents(t, id).map((e) => e.event_id)).toEqual([fresh.eventId]);
-  expect(t.fake.said).toHaveLength(1);
-});
-
-for (const receiver of [true, false]) {
-  it(`a closed Matter cannot start or steer when it is the ${receiver ? "receiver" : "sibling"}`, async () => {
+describe("initiative and closed Matters", () => {
+  it("fresh initiative rejects delayed historical wakes before allocation, then wakes once on new evidence", async () => {
     const t = setup();
-    const matter = "matter_00000000e303";
-    seedOpenMatter(matter, []);
-    const { id, onMatter } = workerOn(t, matter, []);
-    const db = t.agentService.db;
-    const own = assignmentOf(db, onMatter);
-    expect(own?.matter_id).toBe(matter);
-    const other =
-      db
-        .query<{ id: string }, [string]>(
-          "select id from assignment where agent_id=? and matter_id is null"
-        )
-        .get(id)?.id ?? "";
-    const first = receiver ? onMatter : other;
-    const second = receiver ? other : onMatter;
-    const send = (assignment: string, eventId: string) =>
-      queue(db, "requestForOwner.withdrawn", [
-        { assignment, eventId, payload: { at: clock().toISOString() } },
-      ]);
-    send(first, "first");
-    await wakeDue(t.agentService);
-    await flush();
-    expect(t.fake.said).toHaveLength(1);
-    const at = clock().toISOString();
-    appendMatterEvent({
-      at,
-      by: "code",
-      ending: "done",
-      kind: "closed",
-      matterId: matter,
-      refs: [{ at, ref: "msg:whatsapp|done1" }],
+    const matter = "matter_00000000e302";
+    seedOpenMatter(matter, [], [ANA]);
+    const old = watchWake(matter, "old");
+    const before = readSettings();
+    onTestFinished(() => writeSettings(SETTINGS, before));
+    advance(MIN);
+    const since = clock().toISOString();
+    setSettings({
+      agentService: {
+        ...before.agentService,
+        initiative: { since, requestedSince: old.at },
+      },
     });
-    send(second, "sibling");
-    if (receiver) send(onMatter, "closed");
-    await steerRunningTurns(t.agentService);
-    expect(t.fake.steered).toHaveLength(0);
-    if (!receiver) {
+    const late = { ...old, at: since };
+    expect(
+      routeMatterWakes(t.agentService, [
+        late,
+        { ...late, why: "until", until: old.at },
+        { ...late, why: "news" },
+      ])
+    ).toStrictEqual({ queued: [], unleased: [] });
+    const { id } = workerOn(t, matter, [ANA]);
+    const fresh = watchWake(matter, "fresh");
+    routeMatterWakes(t.agentService, [late, fresh]);
+    routeMatterWakes(t.agentService, [fresh]);
+    advance(2 * MIN);
+    await wakeDue(t.agentService);
+    await wakeDue(t.agentService);
+    expect(agentEvents(t, id).map((e) => e.event_id)).toStrictEqual([
+      fresh.eventId,
+    ]);
+    expect(t.fake.said).toHaveLength(1);
+  });
+});
+describe("closed Matter steering", () => {
+  for (const receiver of [true, false]) {
+    it(`a closed Matter cannot start or steer when it is the ${receiver ? "receiver" : "sibling"}`, async () => {
+      const t = setup();
+      const matter = "matter_00000000e303";
+      seedOpenMatter(matter, []);
+      const { id, onMatter } = workerOn(t, matter, []);
+      const { db } = t.agentService;
+      const own = assignmentOf(db, onMatter);
+      expect(own?.matter_id).toBe(matter);
+      const other =
+        db
+          .query<{ id: string }, [string]>(
+            "select id from assignment where agent_id=? and matter_id is null"
+          )
+          .get(id)?.id ?? "";
+      const first = receiver ? onMatter : other;
+      const second = receiver ? other : onMatter;
+      const send = (assignment: string, eventId: string): void =>
+        queue(db, "requestForOwner.withdrawn", [
+          { assignment, eventId, payload: { at: clock().toISOString() } },
+        ]);
+      send(first, "first");
+      await wakeDue(t.agentService);
+      await flush();
+      expect(t.fake.said).toHaveLength(1);
+      const at = clock().toISOString();
+      appendMatterEvent({
+        at,
+        by: "code",
+        ending: "done",
+        kind: "closed",
+        matterId: matter,
+        refs: [{ at, ref: "msg:whatsapp|done1" }],
+      });
+      send(second, "sibling");
+      if (receiver) {
+        send(onMatter, "closed");
+      }
+      await steerRunningTurns(t.agentService);
+      expect(t.fake.steered).toHaveLength(0);
       await t.end(id);
       await wakeDue(t.agentService);
       expect(
         db.query("select id from turn where assignment_id=?").all(onMatter)
-      ).toEqual([]);
-    }
-  });
-}
+      ).toHaveLength(receiver ? 1 : 0);
+    });
+  }
+});
