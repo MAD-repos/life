@@ -13,7 +13,7 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { z } from "zod";
 import type { Io } from "./promotion-io";
 import type { JobRecord } from "./promotion-run";
-import { failedJobsOf, readJobs } from "./promotion-run";
+import { failedJobsOf, GROUPS, readJobs } from "./promotion-run";
 import type {
   PromotionState,
   Repair,
@@ -113,8 +113,16 @@ const collectEvidence = async (
     state.run === undefined ? [] : failedJobsOf(readJobs(io, state.run) ?? []);
   const logs = failed
     .map((j: JobRecord): string => {
-      const path = `repos/${io.repository}/actions/jobs/${j.id}/logs`;
-      return `=== ${j.name}\n${io.gh(["api", path]).stdout.slice(-LOG_LIMIT)}`;
+      const res = io.gh([
+        "api",
+        `repos/${io.repository}/actions/jobs/${j.id}/logs`,
+      ]);
+      // A job's log can 404 for a moment after it completes: say so, with how to read it later.
+      const log =
+        res.code === 0
+          ? res.stdout.slice(-LOG_LIMIT)
+          : `log not yet available (${res.stderr.trim()}); read it with gh run view --job ${j.id} --log`;
+      return `=== ${j.name}\n${log}`;
     })
     .join("\n");
   await Promise.all([
@@ -154,24 +162,24 @@ const coordinatorBriefOf = (
         `Cause ${id} already had ${MAX_REPAIR_ATTEMPTS} fixes. If it recurs, do not repair it: report it unfixed at once and the promoter escalates to the owner.`
     ),
     "",
-    `1. First run: ${promoterCommandOf("claim")} ${repair.batch} <your thread id>. If it refuses, another coordinator owns this batch: stop.`,
+    `First run: ${promoterCommandOf("claim")} ${repair.batch} <your thread id>. If it refuses, another coordinator owns this batch: stop.`,
     ...(state.run === undefined
       ? []
       : [
           `Hosted run: https://github.com/${repository}/actions/runs/${state.run}.${state.note?.includes(RUN_STILL_RUNNING) === true ? " It is still running: repair started on its first failed job. Watch it until it ends and repair later failures in this same batch before reporting." : ""}`,
         ]),
-    "2. The formatters already ran and landed what they could. Reproduce each failure on current main with its focused test or gate only (never the full suite); drop what main already fixed. Group the rest by root cause, one repair per cause.",
-    "   Before any worker starts, write a scope map: cause → the exact files its worker owns, tier, model. A file several causes touch (a gate baseline, a shared fixture) has one owner; a worker needing a file outside its scope asks you instead of editing it.",
-    `3. Start every cause at once, at most ${MAX_WORKERS} concurrent workers, each in its own worktree from origin/main. Route each through model-router pick with exactly its tier's pairs, never the project default, no paid fallback:`,
-    "   mechanical (lint, unused export, stale count or fixture, copy): pick --task mechanical --available cursor:composer-2.5",
+    "Goal: every failure of this batch fixed on main, fast and cheap. The formatters already ran and landed what they could. Fix only what still fails on current main (focused tests and gates, never the full suite), one repair per root cause; how you triage and order the work is yours.",
+    `Capabilities: hosted CI is yours and your workers' (push the branch, then gh workflow run portable.yml --ref <branch> -f group=<${GROUPS.join("|")}>; read it with gh run view). The Mac is shared with the owner's live services: locally run at most single test files; repo-wide gates, Swift builds and suites go to hosted CI. Tell every worker so.`,
+    `Limits: at most ${MAX_WORKERS} concurrent workers, each in its own worktree from origin/main. No two workers edit the same file at once (a scope map of cause → owned files is the easy way; a shared baseline or fixture has one owner).`,
+    "Route each worker through model-router pick by tier, never the project default, no paid fallback:",
+    "   mechanical (lint, unused export, stale count or fixture): pick --task mechanical --available cursor:composer-2.5",
     "   real debugging (broken test, behaviour regression, removing duplicated code): pick --task mechanical --available antigravity:gemini-4-hydrogen claudeAgent:claude-sonnet-5-5",
-    "   genuinely hard (architecture, cross-module design): pick --task complex --available claude-overflow:claude-opus-5-5 claudeAgent:claude-opus-5-5, or pick --task build --available antigravity:gemini-4-neon",
-    "   A worker brief names its cause, owned files and the focused command that must pass, and asks for the smallest diff.",
-    "4. Never weaken a test or gate, drop a regression case or change intended behavior to get green. A verifier or gate change needs its separate approval at promotion.",
-    "5. Each fix: its own small PR to main with focused proof. Mechanical fixes (lint, formatting, unused exports, stale counts) need no review: the worker writes its own Focused review and the combined recheck proves it. Fixes touching tests or behaviour get your quick check that no expectation was bent to fit a bug. Strict paths (.work-on-code.json) also get a strict review: pick --task review-strict --available claude-overflow:claude-opus-5-5 claudeAgent:claude-opus-5-5. Land with tools/merge-pr.sh. Main keeps moving; do not wait for it to settle.",
-    `6. Then report once: ${promoterCommandOf("report")} ${repair.batch} <your thread id> repaired|unrepaired '[{"id":"<cause>","status":"fixed|unfixed","landed":["<main sha>"],"workers":["<thread id>"]}]'.`,
+    "   genuinely hard, and any change to prompts/ or other model-facing text however small: pick --task complex --available claude-overflow:claude-opus-5-5 claudeAgent:claude-opus-5-5, or pick --task build --available antigravity:gemini-4-neon",
+    "Never weaken a test or gate, raise a ceiling, add a suppression, drop a regression case or change intended behavior to get green. A behaviour change the gates flag that only the owner can approve: report it as needing him.",
+    "Landing: each fix its own small PR to main with focused proof, through tools/merge-pr.sh; main keeps moving. Mechanical fixes need no review (the worker writes its own Focused review; the recheck proves it). You check any fix touching tests or behaviour for an expectation bent to fit a bug. Strict paths (.work-on-code.json) and prompts also get a strict review: pick --task review-strict --available claude-overflow:claude-opus-5-5 claudeAgent:claude-opus-5-5.",
+    "Done when every originally failing focused test and gate passes on current main with your fixes landed. Do not dispatch full CI yourself: the promoter runs ONE combined recheck after your report.",
+    `Then report once: ${promoterCommandOf("report")} ${repair.batch} <your thread id> repaired|unrepaired '[{"id":"<cause>","status":"fixed|unfixed","landed":["<main sha>"],"workers":["<thread id>"]}]'.`,
     "   A fix counts only when its landed commits are on main.",
-    "   The promoter then runs ONE combined recheck of main, including later work. Do not dispatch full CI yourself.",
   ].join("\n");
 
 /** Launches the batch's coordinator once per call; the state is saved first, so a crash never launches twice unseen. */

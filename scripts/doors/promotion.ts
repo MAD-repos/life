@@ -35,6 +35,7 @@ import {
   readJobs,
   readRun,
   verifyRunOf,
+  writeRunEvidence,
 } from "./promotion-run";
 import type { PromotionState } from "./promotion-state";
 import {
@@ -532,18 +533,6 @@ const startBatch = async (
   return approveOrDispatch(io, await pinCandidate(io, state, tips));
 };
 
-const writeRunEvidence = async (
-  io: Io,
-  state: PromotionState,
-  evidence: { jobs: JobRecord[]; run: RunRecord; verdict: unknown }
-): Promise<void> => {
-  await mkdir(evidenceDir(io), { recursive: true });
-  await writeFile(
-    join(evidenceDir(io), `${state.candidate}-run-${state.run}.json`),
-    JSON.stringify(evidence, undefined, JSON_INDENT)
-  );
-};
-
 /** GitHub not answering for a dispatched run or its jobs: wait a bounded time, then count it as infrastructure. */
 const waitOnUnreadable = async (
   io: Io,
@@ -567,20 +556,30 @@ const waitOnUnreadable = async (
 };
 
 /** A run still running: its first job failed for the code starts repair at once (the coordinator watches the rest). */
-const failEarlyOrWait = (
+const failEarlyOrWait = async (
   io: Io,
   state: PromotionState,
-  jobs: JobRecord[],
-  runUrl: string
+  hosted: { jobs: JobRecord[]; run: RunRecord; runUrl: string }
 ): Promise<PromotionState> => {
-  const failed = failedJobsOf(jobs)
+  const failed = failedJobsOf(hosted.jobs)
     .map((j: JobRecord): string => `job "${j.name}" ${j.conclusion}`)
     .join("; ");
   if (failed !== "") {
-    return fail(io, state, `${failed} (${RUN_STILL_RUNNING})`, runUrl, "check");
+    await writeRunEvidence(io.common, state, {
+      jobs: hosted.jobs,
+      run: hosted.run,
+      verdict: { early: failed },
+    });
+    return fail(
+      io,
+      state,
+      `${failed} (${RUN_STILL_RUNNING})`,
+      hosted.runUrl,
+      "check"
+    );
   }
   return state.unreadableSince === undefined
-    ? Promise.resolve(state)
+    ? state
     : save(io, { ...state, unreadableSince: undefined });
 };
 
@@ -612,14 +611,18 @@ const followHostedRun = async (
   }
   const runUrl = `https://github.com/${io.repository}/actions/runs/${run}`;
   if (runData.status !== "completed" || jobs === undefined) {
-    return failEarlyOrWait(io, state, jobs ?? [], runUrl);
+    return failEarlyOrWait(io, state, {
+      jobs: jobs ?? [],
+      run: runData,
+      runUrl,
+    });
   }
   const verdict = verifyRunOf(runData, jobs, {
     branch: state.branch ?? "",
     candidate: state.candidate ?? "",
     repository: io.repository,
   });
-  await writeRunEvidence(io, state, { jobs, run: runData, verdict });
+  await writeRunEvidence(io.common, state, { jobs, run: runData, verdict });
   if (verdict.problems.length === 0) {
     deleteBranch(io, state.branch);
     return runLocal(io, await save(io, { ...state, phase: "local" }));

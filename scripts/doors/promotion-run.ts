@@ -1,10 +1,13 @@
 // The promoter's hosted run: finds the dispatched portable.yml run of a candidate and verifies it, read through `gh`.
 // GitHub's field names are snake_case: they are named once here, as string constants.
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import process from "node:process";
 import { z } from "zod";
 import { hostedProofFromJobs, jobsResponseSchema } from "../gates/hosted-proof";
 import { parseScriptArgs } from "../shared/script-cli";
 import { commandOf } from "./promotion-io";
+import { evidenceDirOf } from "./promotion-state";
 
 const PROMOTION_GROUPS = ["static", "voice", "application", "apple"] as const;
 const WORKFLOW = ".github/workflows/portable.yml";
@@ -140,6 +143,22 @@ const readJobs = (io: GhReader, run: number): JobRecord[] | undefined =>
     ],
     promotionJobsSchema
   )?.jobs;
+
+const JSON_INDENT = 2;
+
+/** Keeps the run and its jobs as read, beside the promoter's state: what a verdict or an early repair rested on. */
+const writeRunEvidence = async (
+  common: string,
+  state: { candidate?: string; run?: number },
+  evidence: { jobs: JobRecord[]; run: RunRecord; verdict: unknown }
+): Promise<void> => {
+  const dir = evidenceDirOf(common);
+  await mkdir(dir, { recursive: true });
+  await writeFile(
+    join(dir, `${state.candidate}-run-${state.run}.json`),
+    JSON.stringify(evidence, undefined, JSON_INDENT)
+  );
+};
 
 /** Jobs already failed for the code (not the runner): repair starts on the first, without waiting for the whole run. */
 const failedJobsOf = (jobs: JobRecord[]): JobRecord[] =>
@@ -282,4 +301,5 @@ export {
   readJobs,
   readRun,
   verifyRunOf,
+  writeRunEvidence,
 };

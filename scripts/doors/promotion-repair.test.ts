@@ -1,6 +1,6 @@
 // The promotion rehearsal's repair cases: autofix, one coordinator per batch, rounds, attribution, launches, infrastructure.
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
-import { rm, writeFile } from "node:fs/promises";
+import { readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { stepPromotion } from "./promotion";
 import type { Rehearsal } from "./promotion-rehearsal-fixture";
@@ -475,6 +475,10 @@ describe("promotion rehearsal: early repair", () => {
     const logs = await Bun.file(join(evidence, "failed-jobs.log")).text();
     expect(logs).toContain("=== Voice tests (Linux)");
     expect(logs).toContain("synthetic failed job log");
+    const runs = (await readdir(join(r.common, "life-promotion"))).filter(
+      (f: string): boolean => f.includes("-run-")
+    );
+    expect(runs).toHaveLength(1);
   });
 });
 
