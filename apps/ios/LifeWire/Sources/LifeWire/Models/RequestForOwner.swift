@@ -615,9 +615,7 @@ extension RequestForOwner {
     /// matter's goal goes with its own option that takes them.
     public func answer(words: String, option: String? = nil) -> AnswerRequest? {
         let picked = options.first { $0.takes == .note && (group == .agentQuestion ? $0.id == option : true) }
-        if let picked {
-            return AnswerRequest(ref: ref, options: [picked.id], note: words, cardVersion: cardVersion)
-        }
+        if let picked { return AnswerRequest(ref: ref, options: [picked.id], note: words, cardVersion: cardVersion) }
         return group == .agentQuestion
             ? AnswerRequest(ref: ref, options: [], note: words, cardVersion: cardVersion) : nil
     }
@@ -647,9 +645,7 @@ extension RequestForOwner {
     /// One muted line on what a tap leads to (calendar add, paid run, or payment verification including a `maybe`
     /// candidate transfer); shared by the app and expanded notifications.
     public var needsFoot: String? {
-        if options.contains(where: { $0.adds == true }) {
-            return "Add: it goes in your calendar with these reminders."
-        }
+        if options.contains(where: { $0.adds == true }) { return "Add: it goes in your calendar with these reminders." }
         if options.contains(where: { $0.runs == true }) { return "I search once and stop at the limit." }
         if doneSeenBy == .payment {
             if doneSeen?.state == .maybe, let line = doneSeen?.line { return line }

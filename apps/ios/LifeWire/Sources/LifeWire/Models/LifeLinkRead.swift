@@ -274,9 +274,7 @@ public enum LifeLinkRead: Sendable, Equatable {
         refresh: () async -> ReadOutcome,
         fetch: (String) async -> Bool
     ) async -> Resolution {
-        if stamp.isMismatched(pairedTarget()) {
-            return .notFound
-        }
+        if stamp.isMismatched(pairedTarget()) { return .notFound }
         let startPairing = pairing()
         if isEvidence {
             let kept = await fetch(ref)
@@ -286,9 +284,7 @@ public enum LifeLinkRead: Sendable, Equatable {
         if hasAsk(ref) { return .ask(ref) }
         let outcome = await refresh()
         guard !Task.isCancelled, pairing() == startPairing else { return .stalePairing }
-        if stamp.isMismatched(pairedTarget()) {
-            return .notFound
-        }
+        if stamp.isMismatched(pairedTarget()) { return .notFound }
         if hasAsk(ref) { return .ask(ref) }
         if ref.hasPrefix("dec_") { return missingCardResolution(after: outcome) }
         let kept = await fetch(ref)

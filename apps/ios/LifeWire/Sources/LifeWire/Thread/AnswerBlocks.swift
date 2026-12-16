@@ -109,9 +109,7 @@ public enum LifeBlock: Equatable, Sendable {
             return Party(
                 ref: "unknown:\(name) (\(line))", name: name, kind: .person, line: line, picture: nil)
         }
-        guard people.count == tiles.count, people.count >= 2 else {
-            return nil
-        }
+        guard people.count == tiles.count, people.count >= 2 else { return nil }
         return people
     }
 
