@@ -617,7 +617,6 @@ as documented in [SCHEMA.md](SCHEMA.md).
 | candidate | The main commit a promotion batch pinned. Later main commits wait for the next batch. | |
 | fold | The promoter's two-parent merge of production's own commits into main (`Synced-production:` trailer). Never a squash or rewrite. | |
 | verifier change | A promotion range touching the code that judges it (workflows, gates, hooks, doors, release, packaging, tools); it waits for an independent approval bound to the candidate. | |
-| personal build | A main revision installed on the owner's Mac or iPhone before promotion (`tools/try-dev.sh`), pinned until he returns to stable. Not a release. | Dev build |
 
 ## The phone
 

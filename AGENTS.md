@@ -52,7 +52,7 @@ Apply the `unhobble` skill when designing or changing model behavior, agent capa
 ## Development
 
 See [Contributing](CONTRIBUTING.md) for synthetic setup, checks, access and publication.
-Keep the running checkout on production (verified; releases ship it). Branch from main in a separate worktree; land on main.
+Keep the running checkout on main: his own Mac and iPhone follow it (`docs/releasing.md`). Branch from main in a separate worktree; land on main.
 Use `bun life validate` for truth only from the live checkout.
 
 ## Working with the owner

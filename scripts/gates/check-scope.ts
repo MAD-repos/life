@@ -56,7 +56,6 @@ const RELEASE_FILES = new Set([
   "scripts/doors/promotion-io.ts",
   "scripts/doors/promotion-run.ts",
   "tools/promote.sh",
-  "tools/try-dev.sh",
   "tools/release-main.sh",
   "tools/build-and-swap.sh",
   ".work-on-code.json",
@@ -250,7 +249,6 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
   ],
   "tools/relay-rollback.sh": ["./scripts/release/relay-rollback.test.ts"],
   "tools/promote.sh": ["./scripts/doors/promotion-rehearsal.test.ts"],
-  "tools/try-dev.sh": ["./scripts/release/try-dev.test.ts"],
   "tools/release-main.sh": [
     "./scripts/release/release-eligibility.test.ts",
     "./scripts/release/release-recovery.test.ts",

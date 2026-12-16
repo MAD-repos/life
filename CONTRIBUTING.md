@@ -23,7 +23,7 @@ A maintainer inspects the submitted diff, dependencies, scripts and workflows in
 
 ## Owner publication
 
-Builders branch from `origin/main`, land on main and move on. Releases ship production, which only receives main snapshots the promoter verified in full ([Promotion](docs/releasing.md#promotion)).
+Builders branch from `origin/main`, land on main and move on; the owner's own devices follow main. Public releases ship production, which only receives main snapshots the promoter verified in full ([Promotion](docs/releasing.md#promotion)).
 
 A PR to main lands on its review and its shown outcome, with no landing check or CI wait. Its body needs a `## Focused review` of the exact head with `Reviewed head: <sha>`, `Result: clear` and one `Proof:` line naming what you showed: the UI transition with synthetic data, or a request's observed response and resulting state. A fix carries its regression case. A boundary change shows its rejection too. Say whether the proof was local, simulated or live, and keep private proof off GitHub. Then `tools/merge-pr.sh NUMBER` from the PR branch: it keeps holds, conflicts, the privacy scan of every commit, retirement checks, the lock and lost-response recovery. Stop once your PR is on main; nothing waits for production.
 
@@ -31,4 +31,4 @@ For routine, reversible changes use `tools/push-main.sh` from a clean branch con
 
 An emergency fix that cannot wait for promotion is a PR to `production`. It takes the full landing check (a clean Git merge runs the checks against the proposed squash in a temporary checkout) and folds back into main automatically. If a target moved, refresh the branch, reassess and retry. See [recovery](docs/builders.md#review-and-merge) for uncertain writes. Close an epic with `tools/close-epic.sh` after proving completion and clearing retirement searches.
 
-GitHub restricts main and production updates to the owner. Local tools coordinate one clone and enforce evidence for participating writers; the pre-push hook refuses a production write without the promoter's evidence. A bypassed or missing hook cannot prevent raw owner writes from elsewhere. Production releases automatically after ten quiet minutes. Keep signing, release checks and health probes intact.
+GitHub restricts main and production updates to the owner. Local tools coordinate one clone and enforce evidence for participating writers; the pre-push hook refuses a production write without the promoter's evidence. A bypassed or missing hook cannot prevent raw owner writes from elsewhere. His own Mac, iPhone and relays follow main after ten quiet minutes; production is for public releases. Keep signing, release checks and health probes intact.

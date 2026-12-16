@@ -2,18 +2,15 @@
 
 How-to for the maintainer: publish a signed release.
 
-The owner's own Life follows production by itself: `tools/release-main.sh` (a LaunchAgent, `install <mail-to>` once)
-swaps the Mac app, sends a phone build over the air and deploys the push relay and the web relay for what each promotion
-touches, 10 minutes after production was seen to move, and mails him a failure or a new phone build. Its checkout stays
-on the production branch. `tools/release-main.sh status` shows the last release and any pinned personal build.
+The owner's own Mac, iPhone and relays follow main by themselves: `tools/release-main.sh` (a LaunchAgent,
+`install <mail-to>` once) swaps the Mac app, sends a phone build over the air (the install page on his tailnet) and
+deploys the push relay and the web relay for what each landing touches, 10 minutes after main was last seen to move,
+and mails him a failure or a new phone build. Its checkout stays on main. `tools/release-main.sh status` shows the last
+release of each target.
 
-Builders land on main; only verified snapshots reach production (see [Promotion](#promotion)). To try a main revision
-before that, `tools/try-dev.sh <mac|phone|both> <revision>` builds it from a clean separate checkout (the phone build
-first, then the Mac build and swap, then the phone install, so a failed build changes neither device) and pins those
-targets: automatic releases skip a pinned target until `tools/try-dev.sh stable [mac|phone|both]` installs production
-again. It refuses any switch, either way, whose range changes stored data, its schema, or the app, connector or relay
-contracts (`tools/try-dev.sh check <target> <revision>` shows why): a binary rollback cannot undo a write, and a data
-conversion needs the owner's own approval. It never tags, publishes, writes the stable OTA feed or deploys a relay.
+Three lines, three cadences: main reaches his own devices continuously; production moves only to main snapshots the
+promoter verified in full (see [Promotion](#promotion)); a public release is cut from production only on his decision
+(see [Each release](#each-release)).
 
 ## Promotion
 

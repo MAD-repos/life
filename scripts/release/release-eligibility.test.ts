@@ -2,14 +2,14 @@ import { describe, expect, test as it } from "bun:test";
 import { release } from "./release-main-fixture";
 
 describe("release-eligibility", () => {
-  it.concurrent("release-main-refuses-non-ff: a checkout that is not on production or does not fast-forward to it releases nothing and exits 1", async () => {
+  it.concurrent("release-main-refuses-non-ff: a checkout that is not on main or does not fast-forward to it releases nothing and exits 1", async () => {
     // regression case: release-main-refuses-non-ff
     const result = await release({ diverged: true });
     expect(result.code).toBe(1);
     expect(result.deployed).toBe(false);
     expect(result.read("ff.failed")).toBe(result.head);
     expect(result.read("release.log")).toContain(
-      "is not on production or does not fast-forward to it"
+      "is not on main or does not fast-forward to it"
     );
   });
 
