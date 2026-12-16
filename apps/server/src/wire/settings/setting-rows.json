@@ -1276,32 +1276,6 @@
     "hasLiveDefault": true
   },
   {
-    "key": "agentService.t3Seat",
-    "label": "T3 coding seat",
-    "caption": "Provider, model, and options",
-    "section": "developer",
-    "rules": ["developer", "leaves"],
-    "info": {
-      "title": "T3 coding seat",
-      "what": "Uses your T3 Code app to run coding steps on your matters, along with the provider, model, and options each thread uses.",
-      "effect": "When set, coding steps open as T3 Code threads with those settings. Clear it to run coding agents without T3 Code.",
-      "default": "Not set, so coding agents work directly in their own copy of each project without T3 Code."
-    }
-  },
-  {
-    "key": "agentService.lifeWork",
-    "label": "Life fixes in T3",
-    "caption": "For bugs and features you ask of Life",
-    "section": "developer",
-    "rules": ["developer"],
-    "info": {
-      "title": "Life fixes in T3",
-      "what": "Use your local Life repository for bugs and features. Existing thread IDs are ignored.",
-      "effect": "Pick Gemini or Astra in chat. Life starts a new T3 thread and lets you know when the change is ready.",
-      "default": "Not set, so bug reports go to Life's caretaker agent instead."
-    }
-  },
-  {
     "key": "githubRepos",
     "label": "Archived repos",
     "section": "developer",

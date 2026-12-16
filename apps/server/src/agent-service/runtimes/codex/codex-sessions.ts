@@ -17,7 +17,6 @@ import {
 } from "../../../models/runtime-auth";
 import type { Usage } from "../contract";
 import type { SessionState } from "../host-sessions";
-import { cwdOf } from "../host-sessions";
 import { SEND_GUARD_HOOK } from "../send-guard";
 import type { SessionRow } from "../session-runtime";
 import type { TokenBreakdown } from "./codex-turn-watch";
@@ -149,18 +148,6 @@ const newestFirstOf = (file: string): Iterable<string> =>
   file.endsWith(".zst")
     ? compressedLinesOf(file).reverse()
     : readLinesReverse(file);
-
-/** The folder Codex session `ref` ran in, as its rollout's `session_meta` says; none without one. */
-export const readCodexSessionFolder = (ref: string, isOwn: boolean) => {
-  const file = codexRolloutOf(ref, isOwn);
-  return file === undefined
-    ? undefined
-    : cwdOf(
-        file.endsWith(".zst")
-          ? compressedLinesOf(file).slice(0, 1)
-          : readLinePage(file, { cursor: 0, limit: 1 })
-      );
-};
 
 /** Codex session `ref`'s exchanges (`codexExchangesOf`), none when it has no rollout. */
 // biome-ignore lint/suspicious/useAwait: async, so a read that throws is a rejected read
@@ -371,7 +358,6 @@ export const codexSessionRow = (
   canCompact: true,
   link: (ref) => `codex://threads/${ref}`,
   readExchanges: (ref, page) => readCodexExchanges(ref, isOwn, page),
-  readSessionFolder: (ref) => readCodexSessionFolder(ref, isOwn),
   readSessionState: (ref) => readCodexSessionState(ref, isOwn),
   readSpentSince: (ref, since) => readCodexSpentSince(ref, since, isOwn),
 });

@@ -88,8 +88,6 @@ export const COMPLAINT_RECEIVED = "complaint.received";
 export const IMPORT_PAUSED = "import.paused";
 /** His hand-back of a matter he held, to its open assignment: the agent service's event alone, facts only (the matter, since when he held it; `agent-service/wakes/hand-back.ts`). */
 export const MATTER_HANDED_BACK = "matter.handed_back";
-/** A T3 thread of a matter's coding step changed (its run ended, a question, a pull request's state): the agent service's event alone, facts only (`agent-service/t3/t3-thread.ts`). */
-export const T3_THREAD_CHANGED = "t3_thread.changed";
 /** His words the main session told one agent (`forward_owner_ask_to_agent`): the agent service's event alone, facts only (where his words are, never them; `agent-service/main-session/spoken-and-told-ask-intake.ts`). */
 export const ASK_TOLD = "ask.told";
 /** The main session's question to an agent about its matter, and its turn's cause: the agent service's event alone, woken like his answer (`agent-service/main-session/main-questions.ts`). */

@@ -3,7 +3,6 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AGENT_ACTS_ENV } from "../../core/agent-acts";
-import { AGENT_POST_SIGNATURE } from "../../core/life-names";
 import { exec } from "../../core/proc";
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
 import { CODEX } from "../../test-data/codex-fixture";
@@ -24,7 +23,6 @@ const SHA256 = /^sha256:[0-9a-f]{64}$/;
 
 const facts = {
   ownAddresses: ["owner@example.com", "owner@work.example"],
-  postRepos: ["acme/hub"],
 };
 const bash = (command: string): GuardedCall => ({
   tool_input: { command },
@@ -134,12 +132,6 @@ const REFUSED: [string, GuardedCall][] = [
     "resend to a list after one of his",
     bash("resend emails send --to owner@example.com bob@example.org"),
   ],
-  [
-    "a signed post chained to an unlisted repo",
-    bash(
-      `gh issue comment 1 --repo acme/hub --body "x\n${AGENT_POST_SIGNATURE}" && gh issue comment 2 --repo other/x --body hi`
-    ),
-  ],
   ["imsg", bash("imsg send --to +15550100 'hi'")],
   [
     "imessage-cli",
@@ -168,18 +160,12 @@ const REFUSED: [string, GuardedCall][] = [
     bash("resend emails send --file mail.json"),
   ],
   [
-    "a comment on a repo not listed",
-    bash(
-      `gh issue comment 3 --repo other/repo --body "x\n${AGENT_POST_SIGNATURE}"`
-    ),
+    "a GitHub issue comment",
+    bash(`gh issue comment 3 --repo other/repo --body "x"`),
   ],
+  ["a GitHub PR comment", bash(`gh pr comment 3 --repo acme/hub --body "x"`)],
   [
-    "a comment with no repo named",
-    bash(`gh issue comment 3 --body "x\n${AGENT_POST_SIGNATURE}"`),
-  ],
-  ["a comment unsigned", bash(`gh pr comment 3 --repo acme/hub --body "x"`)],
-  [
-    "a comment from a file",
+    "a GitHub issue create",
     bash("gh issue create --repo acme/hub --title t --body-file b.md"),
   ],
 ];
@@ -215,12 +201,6 @@ const LET_THROUGH: [string, GuardedCall][] = [
     "resend to him",
     bash("resend emails send --to owner@example.com --from a@send.example"),
   ],
-  [
-    "a signed comment on his listed repo",
-    bash(
-      `gh issue comment 3 --repo acme/hub --body "Found it.\n${AGENT_POST_SIGNATURE}"`
-    ),
-  ],
   ["reading issues", bash("gh issue list --repo other/repo")],
   [
     "a note written with a messaging link in it",
@@ -245,12 +225,6 @@ describe("send restrictions", () => {
     for (const [what, call] of LET_THROUGH) {
       expect([what, sendRefusalOf(call, facts)]).toEqual([what, undefined]);
     }
-  });
-
-  it("a refused GitHub post says what to fix", () => {
-    expect(
-      sendRefusalOf(bash(`gh pr comment 3 --repo acme/hub --body "x"`), facts)
-    ).toContain(AGENT_POST_SIGNATURE);
   });
 });
 test("the hook's own command: exit 2 with the reason for a send, 0 for a read, 2 when its facts are missing (fails closed)", async () => {
@@ -393,7 +367,7 @@ test("a Codex turn past its spending stop has every call but the agent tool serv
     exec(["sh", "-c", SEND_GUARD_HOOK.command], {
       env: {
         LIFE_BUN: process.execPath,
-        LIFE_SEND_FACTS: JSON.stringify({ ownAddresses: [], postRepos: [] }),
+        LIFE_SEND_FACTS: JSON.stringify({ ownAddresses: [] }),
         LIFE_SEND_GUARD: join(import.meta.dir, "send-guard-hook.ts"),
         [SPENDING_STOPS_ENV]: stops,
         PATH: process.env.PATH ?? "",
@@ -499,24 +473,6 @@ test("tool activity omits read-only calls and private arguments", () => {
   }
 });
 
-// Regression case: send-guard-refuses-agent-post-repos.
-test("send-guard-refuses-agent-post-repos: an agent never changes the repos it may post to, however it runs the CLI", () => {
-  for (const command of [
-    "bun life send-guard repos add acme/site --said 'let it post' --yes",
-    "cd ~/Life && bun apps/server/src/agent-service/life-entry.ts send-guard repos remove acme/site --said x --yes",
-    "life send-guard  repos add acme/site --said x",
-  ]) {
-    expect([command, sendRefusalOf(bash(command), facts)]).toEqual([
-      command,
-      expect.any(String),
-    ]);
-  }
-  // Reading what Life lets through is not a write.
-  expect(
-    sendRefusalOf(bash("bun life settings list agents"), facts)
-  ).toBeUndefined();
-});
-
 test("send-guard-owner-writes-all-forms: every OWNER_WRITES entry is refused in 4 shell forms and prefixes; status reads stay allowed", () => {
   for (const [command, verbs] of Object.entries(OWNER_WRITES)) {
     const invocations =
@@ -560,11 +516,8 @@ test("send-guard-owner-writes-all-forms: every OWNER_WRITES entry is refused in 
 });
 
 describe("tool-rename-authority", () => {
-  it("only registered agents may use the two internal handoffs", () => {
-    for (const name of [
-      "forward_owner_ask_to_agent",
-      "send_coding_brief_to_t3",
-    ]) {
+  it("only registered agents may use the internal handoff", () => {
+    for (const name of ["forward_owner_ask_to_agent"]) {
       const agentToolConnection = mcp(`agent_service__${name}`);
       expect(sendRefusalOf(agentToolConnection, facts)).toBeUndefined();
       expect(
@@ -577,11 +530,7 @@ describe("tool-rename-authority", () => {
     }
   });
   it("refuses the retired MCP namespace for handoffs and writes", () => {
-    for (const name of [
-      "forward_owner_ask_to_agent",
-      "send_coding_brief_to_t3",
-      ...CONNECTOR_WRITES,
-    ]) {
+    for (const name of ["forward_owner_ask_to_agent", ...CONNECTOR_WRITES]) {
       expect(sendRefusalOf(mcp(`desk__${name}`), facts)).toBeDefined();
     }
   });

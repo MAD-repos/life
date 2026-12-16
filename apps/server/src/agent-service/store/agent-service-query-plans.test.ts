@@ -44,8 +44,6 @@ const TABLES = [
   "thread_entry",
   "assignment",
   "main_question",
-  "life_work_handoff",
-  "life_work_follow",
   "session",
 ];
 

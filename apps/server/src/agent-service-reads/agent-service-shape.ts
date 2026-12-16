@@ -6,7 +6,7 @@ import { SCHEMA } from "./agent-service-schema";
 // `openAgentServiceStore` and readers (`NOT_MIGRATED`) until explicitly converted. A table `SCHEMA` no longer names is ignored.
 
 /** The store's current schema epoch version. */
-export const STORE_VERSION = 8;
+export const STORE_VERSION = 9;
 
 /** The store's `pragma user_version`: 0 for one never stamped. */
 export const storeVersionOf = (db: Database): number =>
@@ -44,7 +44,13 @@ function schemaColumnsNow() {
   return schemaColumns;
 }
 
-const RETIRED_TABLES = ["matter_work", "request_owner"] as const;
+const RETIRED_TABLES = [
+  "matter_work",
+  "request_owner",
+  "t3_thread",
+  "life_work_handoff",
+  "life_work_follow",
+] as const;
 
 /**
  * Whether the store at `db` is of an old shape: a table of `SCHEMA` it has with other columns, or, for `openAgentServiceStore`

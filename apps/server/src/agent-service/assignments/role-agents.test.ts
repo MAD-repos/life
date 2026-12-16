@@ -22,6 +22,8 @@ import {
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
+import { appendOwnerInstruction } from "../../memory/ledger/apply-instruction";
+import { INSTRUCTIONS } from "../../memory/ledger/instructions";
 import { AgentChange } from "../../records/registered-agent";
 import { writeRuntimeBlocks } from "../moves/agent-moves";
 import { movedLinesOf } from "../moves/moved-lines";
@@ -43,7 +45,6 @@ import {
   roleAssignmentOf,
   roleStartBlockOf,
   standUp,
-  workerStartBlockOf,
 } from "./role-agents";
 import { sessionAgentFor } from "./session-agent";
 
@@ -453,7 +454,7 @@ test("old-move-not-fallback: a switch at his word is never told as a trip home; 
   );
 });
 
-// The loop guard (`workerStartBlockOf`): a worker whose first turn never began is not registered again until a newer
+// The loop guard (`roleStartBlockOf` for `"worker"`): a worker whose first turn never began is not registered again until a newer
 // orphan ask comes.
 test("an ended worker that never began blocks a new one until an ask newer than its end", async () => {
   const { db } = agentService;
@@ -471,14 +472,22 @@ test("an ended worker that never began blocks a new one until an ask newer than 
     "update agent set status = 'ended', ended_at = ? where id = ?",
     [endedAt, id]
   );
-  expect(await workerStartBlockOf(agentService, () => endedAt)).toBe(
+  expect(await roleStartBlockOf(agentService, "worker", () => endedAt)).toBe(
     "the worker did not start (never began); what comes next tries again"
   );
   expect(
-    await workerStartBlockOf(agentService, () => "2026-12-06T09:00:00.000Z")
+    await roleStartBlockOf(
+      agentService,
+      "worker",
+      () => "2026-12-06T09:00:00.000Z"
+    )
   ).toContain("did not start");
   expect(
-    await workerStartBlockOf(agentService, () => "2026-12-06T10:00:01.000Z")
+    await roleStartBlockOf(
+      agentService,
+      "worker",
+      () => "2026-12-06T10:00:01.000Z"
+    )
   ).toBeUndefined();
 });
 
@@ -500,4 +509,34 @@ describe("codex parity", () => {
     });
     expect(agentOf(d.db, id)?.runtime).toBe("codex");
   });
+});
+
+test("effectless standing owner instructions reach both main-session and matter worker sessions via inForce", () => {
+  rmSync(INSTRUCTIONS, { force: true });
+  try {
+    appendOwnerInstruction({
+      said: "Whenever I ask for code changes, follow my coding workflow",
+      scope: "all",
+      text: "Whenever Test asks for code changes, follow Test's coding workflow",
+    });
+    const main = agentInRole(agentService.db, "main");
+    const { id: workerId } = insertAgent(agentService.db, {
+      brief: "Handle matter work",
+      runtime: "pi",
+    });
+    const worker = agentOf(agentService.db, workerId);
+    if (!(main && worker)) {
+      throw new Error("missing agents");
+    }
+    const mainSession = sessionAgentFor(agentService.db, main);
+    const workerSession = sessionAgentFor(agentService.db, worker);
+    expect(mainSession.inForce).toContain(
+      "Instruction from Test: Whenever Test asks for code changes, follow Test's coding workflow"
+    );
+    expect(workerSession.inForce).toContain(
+      "Instruction from Test: Whenever Test asks for code changes, follow Test's coding workflow"
+    );
+  } finally {
+    rmSync(INSTRUCTIONS, { force: true });
+  }
 });

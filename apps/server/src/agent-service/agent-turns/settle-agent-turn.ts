@@ -5,6 +5,7 @@ import type {
   TurnRow,
 } from "../../agent-service-reads/agent-service-read";
 import {
+  agentHomeOf,
   agentOf,
   assignmentOf,
   CONTINUED_ON_MAC,
@@ -16,13 +17,13 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 
 import { clock } from "../../core/clock";
+import { commitPaths } from "../../core/git";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { pathInside } from "../../core/path-inside";
+import { settings } from "../../core/settings";
 import type { TurnOutcome } from "../../records/registered-agent";
-import {
-  commitAgentFiles,
-  stopOpenRun,
-} from "../assignments/assignment-writes";
+import { stopOpenRun } from "../assignments/assignment-writes";
 import { sessionAgentFor } from "../assignments/session-agent";
 import type { Run, RunEnd, Usage } from "../runtimes/contract";
 import { SessionLive } from "../runtimes/contract";
@@ -56,6 +57,36 @@ import { turnRuleOf } from "./turn-modes";
 // One settlement path for every agent service turn (clock wakes, Ask Life, reminders, move fencing, recovery): tracks active
 // in-process turns with their exact frozen/handed event rows and cancel hooks, marks a turn begun once, and settles
 // outcome, usage, exact event delivery, and optional thread-entry state in one atomic transaction.
+
+/**
+ * Commits agent `a`'s home (`agentHomeOf`) in his agents repo (`agentService.agentsRepo`) after
+ * a turn: in code, never left to the agent. A failure is logged, never fatal.
+ */
+function commitAgentFiles(a: AgentRow, s: AssignmentRow) {
+  const repo = settings().agentService?.agentsRepo;
+  if (!repo) {
+    return;
+  }
+  const home = agentHomeOf(repo, a);
+  const inRepo = home ? pathInside(repo, home) : null;
+  if (inRepo === null) {
+    return;
+  }
+  try {
+    commitPaths(
+      repo,
+      [inRepo || "."],
+      `agent service: ${a.id}'s turn on ${s.id}`
+    );
+  } catch (error) {
+    log("agent-service.runtime", {
+      agent: a.id,
+      ...errorOf(error),
+      ok: false,
+      what: "commit",
+    });
+  }
+}
 
 const REMINDER =
   "Before you stop, call `set_assignment_wake_conditions` (what you wait for, until when) or `finish_assignment`.";

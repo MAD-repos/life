@@ -70,20 +70,18 @@ const BRIEFS = new Set([
   "ask-pages.v5",
   "owner-request-rules.v2",
   "owner-request-self-check.v1",
-  "caretaker-brief.v3",
+  "caretaker-brief.v4",
   "caretaker-first-turn.v1",
-  "agent-service-brief.v3",
+  "agent-service-brief.v4",
   "first-turn.v5",
   "life-voice.v1",
-  "life-work-opening.v3",
   "move-lines.v1",
   "main-session-carried.v1",
   "main-session-steer.v1",
-  "main-session.v7",
+  "main-session.v8",
   "setup-interview.v3",
   "spending-stop.v2",
   "spending-stop-waiting.v2",
-  "t3-thread-opening.v1",
   "worker-brief.v1",
 ]);
 /** Pieces of a text, never a call's own: the owner rule itself, and the contract's words an agent reads about him (`briefText` fills). */
@@ -313,7 +311,7 @@ it("extract-3-pledge-not-promise: the facts prompt keeps a pledge about his beha
 });
 
 it("an agent service brief starts with who {{owner}} is and names him, filled", () => {
-  const brief = briefText("main-session.v7", [], {
+  const brief = briefText("main-session.v8", [], {
     answerFirst: "",
     blockGuide: "",
     designHelper: "",

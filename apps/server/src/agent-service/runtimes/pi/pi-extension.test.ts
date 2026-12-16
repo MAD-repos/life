@@ -134,7 +134,6 @@ async function runTurn() {
         [PI_EXTENSION_ENV.agentToolUrl]: `http://127.0.0.1:${provider.port}/door`,
         [PI_EXTENSION_ENV.facts]: JSON.stringify({
           ownAddresses: [],
-          postRepos: [],
         }),
         // His Claude hook, as Claude runs it: the call's JSON on stdin, exit 2 refuses with its stderr.
         [PI_EXTENSION_ENV.inForce]: inForce,
@@ -392,7 +391,6 @@ test("live pi main session drops AGENTS.md, skills, and non-main tools while kee
           [PI_EXTENSION_ENV.agentToolUrl]: `http://127.0.0.1:${mainProvider.port}/door`,
           [PI_EXTENSION_ENV.facts]: JSON.stringify({
             ownAddresses: [],
-            postRepos: [],
           }),
           [PI_EXTENSION_ENV.key]: "main-life-key",
           [PI_EXTENSION_ENV.main]: "1",
@@ -470,7 +468,6 @@ test("LIFE_PI_MAIN gates subagent alone: the main session has the web (a public 
       [PI_EXTENSION_ENV.agentToolUrl]: "http://127.0.0.1:1/mcp/agt_test",
       [PI_EXTENSION_ENV.facts]: JSON.stringify({
         ownAddresses: [],
-        postRepos: [],
       }),
       [PI_EXTENSION_ENV.key]: "pi-key",
       [PI_EXTENSION_ENV.main]: isMain ? "1" : undefined,

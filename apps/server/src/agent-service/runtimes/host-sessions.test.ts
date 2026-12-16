@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { hostReadsOf } from "./connector-reads";
-import { cwdOf, guardEnv, loginEnvLess } from "./host-sessions";
+import { guardEnv, loginEnvLess } from "./host-sessions";
 import { agentToolConnectionOf } from "./session-tool-credentials";
 
 // Shared host-session helpers: login env filtering, the send guard's env, a session file's folder, and where the
@@ -70,27 +70,4 @@ test("on Claude and Codex the main session and a frozen copy's agents read the c
   } finally {
     delete process.env.LIFE_NOW;
   }
-});
-
-test("cwdOf reads a session file's own folder: Claude's top-level cwd, Codex's session_meta, never one quoted in text", () => {
-  const quoted = JSON.stringify({
-    message: { content: 'see "cwd":"/tmp/elsewhere"' },
-    type: "user",
-  });
-  expect(
-    cwdOf([
-      JSON.stringify({ type: "summary" }),
-      quoted,
-      JSON.stringify({ cwd: '/repo/wt "a"', type: "user" }),
-    ])
-  ).toBe('/repo/wt "a"');
-  expect(
-    cwdOf([
-      JSON.stringify({
-        payload: { cwd: "/repo/main", id: "s1" },
-        type: "session_meta",
-      }),
-    ])
-  ).toBe("/repo/main");
-  expect(cwdOf([quoted])).toBeUndefined();
 });

@@ -8,7 +8,6 @@ import Testing
     for key in [
         "mail", "todoList", "appointmentsCalendar", "pastCalendar", "payments.payWith", "deviceNames",
         "agentService.roleRuntimes", "agentService.runtimes", "agentService.claudeLogin", "personal.histories",
-        "agentService.t3Seat", "agentService.lifeWork",
     ] {
         let setting = try #require(view.setting(key))
         #expect(setting.control == .page)
@@ -106,14 +105,6 @@ import Testing
     #expect(
         !runtime.needsConfirm(to: .record(["codex": .record(["model": .string("model-b"), "effort": .string("low")])])))
     #expect(runtime.destructiveChange(to: .record([:])) == .reset)
-    let seat = try page(
-        "agentService.t3Seat",
-        .record([
-            "provider": .string("codex"), "model": .string("model-a"), "options": .record(["effort": .string("low")]),
-        ]))
-    #expect(
-        seat.destructiveChange(to: .record(["provider": .string("codex"), "model": .string("model-a")]))
-            == .remove("options"))
     let map = try page("deviceNames", .record(["a": .string("Phone"), "b": .string("Tablet")]))
     #expect(map.destructiveChange(to: .record(["a": .string("Phone")])) == .remove("b"))
     #expect(map.destructiveChange(to: .record([:])) == .reset)

@@ -2,8 +2,7 @@ import type { Database } from "bun:sqlite";
 import { requestedWorkSince } from "../../core/settings";
 import { runWrite, writing } from "./agent-service-writes";
 
-// Store write transitions for `thread_entry`, `thread_entry_file`, `main_question`, `life_work_follow`,
-// `life_work_handoff`, `t3_thread`, and deleted `quiet_line` revisions.
+// Store write transitions for `thread_entry`, `thread_entry_file`, `main_question`, and deleted `quiet_line` revisions.
 // Store functions never open their own `db.transaction(...)`; callers own transaction boundaries.
 
 /** Inserts a new `thread_entry` and its `thread_entry_file` rows in order. Returns the new entry id. */
@@ -122,7 +121,7 @@ export const updateThreadEntryReactions = (
     entryId,
   ]);
 
-/** Blanks deleted thread entries, file names, linked questions/follows, and deleted quiet lines. Returns count of newly blanked entries. */
+/** Blanks deleted thread entries, file names, linked questions, and deleted quiet lines. Returns count of newly blanked entries. */
 export function blankThreadEntries(
   db: Database,
   ids: readonly number[],
@@ -137,9 +136,6 @@ export function blankThreadEntries(
       "update thread_entry_file set name = '' where entry_id = ?"
     );
     const question = db.prepare("delete from main_question where entry = ?");
-    const follow = db.prepare(
-      "update life_work_follow set what = '', told_at = coalesce(told_at, ?) where entry = ?"
-    );
     const unquote = db.prepare(
       "delete from quiet_line where assignment_id = ? and rev = ?"
     );
@@ -148,7 +144,6 @@ export function blankThreadEntries(
     }
     return ids.reduce((n, id) => {
       question.run(id);
-      follow.run(at, id);
       unname.run(id);
       return n + blank.run(at, id).changes;
     }, 0);
@@ -197,95 +192,3 @@ export const markMainQuestionRead = (db: Database, id: string, at: string) =>
 /** Deletes `main_question` `id`. Returns number of deleted rows. */
 export const deleteMainQuestion = (db: Database, id: string) =>
   runWrite(db, "delete from main_question where id = ?", [id]).changes;
-
-/** Records a `life_work_follow` subscription once per `id`. */
-export const upsertLifeWorkFollow = (
-  db: Database,
-  f: { askedAt: string; entry: number; id: string; what: string }
-) =>
-  runWrite(
-    db,
-    "insert into life_work_follow (id, what, entry, asked_at) values (?, ?, ?, ?) on conflict (id) do nothing",
-    [f.id, f.what, f.entry, f.askedAt]
-  );
-
-/** Marks `life_work_follow` `id` as told at `at`. */
-export const markLifeWorkFollowTold = (db: Database, id: string, at: string) =>
-  runWrite(
-    db,
-    "update life_work_follow set told_at = ? where id = ? and told_at is null",
-    [at, id]
-  );
-
-/** Records an initial unconfirmed `life_work_handoff` row before sending to T3. */
-export const insertLifeWorkHandoff = (
-  db: Database,
-  h: { error: string; handedAt: string; key: string; thread: string }
-) =>
-  runWrite(
-    db,
-    "insert into life_work_handoff (key, thread, handed_at, error) values (?, ?, ?, ?)",
-    [h.key, h.thread, h.handedAt, h.error]
-  );
-
-/** Confirm the new thread only together with its automatic follow. */
-export const recordLifeWorkOutcome = (
-  db: Database,
-  key: string,
-  thread: string
-) =>
-  runWrite(
-    db,
-    "update life_work_handoff set thread = ?, error = null where key = ?",
-    [thread, key]
-  );
-
-/** Records a send to an assignment's T3 thread (update existing or insert/replace new thread). */
-export function recordT3ThreadSend(
-  db: Database,
-  t:
-    | { assignmentId: string; sentAt: string; sentTurn: number | null }
-    | {
-        assignmentId: string;
-        link: string;
-        sentAt: string;
-        sentTurn: number | null;
-        threadId: string;
-      }
-) {
-  if ("threadId" in t) {
-    runWrite(
-      db,
-      "insert or replace into t3_thread (assignment_id, thread_id, link, sent_at, sent_turn) values (?, ?, ?, ?, ?)",
-      [t.assignmentId, t.threadId, t.link, t.sentAt, t.sentTurn]
-    );
-  } else {
-    runWrite(
-      db,
-      "update t3_thread set sent_at = ?, sent_turn = ? where assignment_id = ?",
-      [t.sentAt, t.sentTurn, t.assignmentId]
-    );
-  }
-}
-
-/** Stamps `taken_at` on `t3_thread` for `assignmentId`. */
-export const markT3ThreadTaken = (
-  db: Database,
-  assignmentId: string,
-  takenAt: string
-) =>
-  runWrite(db, "update t3_thread set taken_at = ? where assignment_id = ?", [
-    takenAt,
-    assignmentId,
-  ]);
-
-/** Records the last seen T3 thread state digest on `t3_thread`. */
-export const updateT3ThreadSeen = (
-  db: Database,
-  assignmentId: string,
-  seen: string
-) =>
-  runWrite(db, "update t3_thread set seen = ? where assignment_id = ?", [
-    seen,
-    assignmentId,
-  ]);

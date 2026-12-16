@@ -1,25 +1,19 @@
 import { z } from "zod";
 import { HANDED_KINDS } from "../../agent-service-reads/agent-service-turn-reads";
-import { notDone } from "../../core/refused";
 import { RegisteredAgentChange } from "../../host/agents/change-registered-agent";
 import { complainThroughAskLife } from "../../host/owner-requests/complaints";
-import { lifeWorkReportOf } from "../main-session/life-work-live";
 import {
   askAgent,
   assignmentRecordOf,
   forwardOwnerAskToAgent,
 } from "../main-session/main-session-handed-work";
-import {
-  askLifeRefOf,
-  hisWordsEntryOf,
-} from "../main-session/main-session-turn-state";
+import { askLifeRefOf } from "../main-session/main-session-turn-state";
 import type { AgentService } from "../store/agent-service-writes";
-import { delegateLifeChangeToT3, readLifeWork } from "../t3/life-work";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
 import { registeredAgentTool } from "./registered-agent-tool";
 
 // The main session's own tools at its agent tool server, beside the shared writes, on a turn of his words: his words to an agent,
-// a complaint, his Life work and its reads of an assignment.
+// a complaint, and its reads of an assignment.
 
 /** The main session's tools of the agent tool server. */
 export function mainSessionToolsOf(
@@ -85,32 +79,7 @@ export function mainSessionToolsOf(
         caller.acted({ kind: "fix" });
         return result;
       },
-      says: "Main session only. Report a memory error to the caretaker for an owner-approved fix. `said`: his exact words from this ask. For bugs or features use `delegate_life_change_to_t3` when available. `requestForOwner`: affected on-screen request ref, if any. `report`: he requested an anonymized developer report. One per ask and request. Repeats return the same ask. Returns `{ask, reached}` immediately: `pending_caretaker_receipt` means recorded, `caretaker` confirms receipt. Neither confirms a fix.",
-    }),
-    registeredAgentTool({
-      access: "write",
-      allowedAgentRoles: ["main"],
-      input: z.object({
-        said: z.enum(["Gemini", "Astra"]),
-        what: z.string().trim().min(1).max(200),
-      }),
-      isOffered: () => Boolean(readLifeWork()),
-      name: "delegate_life_change_to_t3",
-      run: async ({ said, what }, _, turn, caller) => {
-        const entry = hisWordsEntryOf(agentService, turn?.id, said);
-        if (entry === undefined) {
-          throw notDone("no ask of his holds this turn.");
-        }
-        const report = lifeWorkReportOf(agentService.db, entry);
-        const done = await delegateLifeChangeToT3(agentService, {
-          ...report,
-          provider: said,
-          what,
-        });
-        caller.acted({ kind: "fix" });
-        return done;
-      },
-      says: "Only after his answer to the T3 question. `said`: exactly the provider he tapped. `what`: a short title naming the fix for his notification. Life supplies the original report, starts one new T3 thread and automatically tells him when ready. Confirm the chosen provider only on success.",
+      says: "Main session only. Report a Life problem or memory error to the caretaker for an owner-approved fix or anonymized developer audit. `said`: his exact words from this ask. `requestForOwner`: affected on-screen request ref, if any. `report`: he requested an anonymized developer report. One per ask and request. Repeats return the same ask. Returns `{ask, reached}` immediately: `pending_caretaker_receipt` means recorded, `caretaker` confirms receipt. Neither confirms a fix.",
     }),
     registeredAgentTool({
       access: "read",

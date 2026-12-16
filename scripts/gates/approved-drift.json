@@ -144,16 +144,6 @@
     "ruling": "B-BASE exact mechanical hunk granted by orchestrator, recorded in acommon.md (10 Dec 2026, standing Wave-2B authorization): Canonical ownerSection parsing replaces the duplicate section regex; missing/empty/boundary fixtures preserve its outputs."
   },
   {
-    "after": [
-      "\"/\\\\b(404|410)\\\\b/\"",
-      "\"/is no longer available/\"",
-      "\"/not found|404/i\""
-    ],
-    "before": ["[\"agents\",\"notifications\",\"aura\"]"],
-    "key": "const:GONE",
-    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
-  },
-  {
     "after": ["\"/^[@+_\\\\d]|@/\""],
     "before": ["\"/^(\\\\+\\\\d+|[^@\\\\s]+@[^@\\\\s]+)$/\""],
     "key": "const:HANDLE",
@@ -272,19 +262,19 @@
     "after": null,
     "before": ["\"\\\"file\\\":{\\\"mime\\\"\""],
     "key": "const:OLD_FILE",
-    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
     "before": ["\"attention:\""],
     "key": "const:OLD_KEY",
-    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
     "before": ["\"\\\"not-worth-naming\\\"\""],
     "key": "const:OLD_KIND",
-    "ruling": "\u00a74.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
+    "ruling": "§4.5 rows 3 and 9 (B-MIGRATION counts the deleted host/migrate.ts rewrites)"
   },
   {
     "after": null,
@@ -306,12 +296,6 @@
     "before": ["sha256:1c14a8072dcf0a47"],
     "key": "const:OWNER_RULE",
     "ruling": "round-1-unaudited: Wave 4 audit"
-  },
-  {
-    "after": ["sha256:54c74bfe68f92e94"],
-    "before": ["sha256:bfb161a0b209ba4f"],
-    "key": "const:OWNER_WRITES",
-    "ruling": "Owner pick 2026-12-05 (native-answer-blocks) and #2267: removed dead A2UI design save and publish CLI subcommands from OWNER_WRITES"
   },
   {
     "after": ["30000"],
@@ -427,7 +411,7 @@
   {
     "after": null,
     "before": [
-      "\"usage: bun life chat-marks '<change as change_chat_marks takes it, JSON>' --said '\u2026'\"",
+      "\"usage: bun life chat-marks '<change as change_chat_marks takes it, JSON>' --said '…'\"",
       "\"usage: bun life chat-sync [join-proof [<room>] [--pass | --fail <why>] | double-puppet <network> [--remove]]\"",
       "\"usage: bun life web-address status | check <name> | pick [<name>] | own-domain <domain>\"",
       "sha256:406d81e36563cf42"
@@ -644,7 +628,7 @@
   },
   {
     "after": null,
-    "before": ["\"/[\u2019'`-]/g\""],
+    "before": ["\"/[’'`-]/g\""],
     "key": "const:JOINERS",
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   },
@@ -658,7 +642,7 @@
   },
   {
     "after": null,
-    "before": ["\"/[A-Za-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u00ff]/\""],
+    "before": ["\"/[A-Za-zÀ-ÖØ-öø-ÿ]/\""],
     "key": "const:LATIN",
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   },
@@ -701,15 +685,13 @@
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   },
   {
-    "after": [
-      "{\"$\":\"USD\",\"\u00a3\":\"GBP\",\"\u0e3f\":\"THB\",\"\u20ac\":\"EUR\"}"
-    ],
+    "after": ["{\"$\":\"USD\",\"£\":\"GBP\",\"฿\":\"THB\",\"€\":\"EUR\"}"],
     "before": ["\"/[^\\\\p{L}\\\\p{M}\\\\p{N}\\\\s]/gu\""],
     "key": "const:SYMBOLS",
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
   },
   {
-    "after": ["\"/[\u0e00-\u0e7f]/\""],
+    "after": ["\"/[฀-๿]/\""],
     "before": ["\"/[\\\\u0E00-\\\\u0E7F]/\""],
     "key": "const:THAI",
     "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
@@ -772,7 +754,7 @@
       "[\"desk/runtimes/send-guard-hook\",\"desk/runtimes/pi/pi-extension\",\"desk/runtimes/pi/pi-terminal\"]"
     ],
     "key": "const:BUNDLES",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": [
@@ -783,13 +765,13 @@
       "\"Ask him with a card instead (`request_decision` with the message as its draft): Life sends it on his yes.\""
     ],
     "key": "const:CARD",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": ["sha256:3363ca4945ce2d1c"],
     "before": ["sha256:88bc5c0f596c069f"],
     "key": "const:CONNECTOR_WRITES",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": [
@@ -799,13 +781,13 @@
       "\"/\\\\b((obs|unit|matter|dec|agt|asg|apt)_[0-9a-f]{6,}|personal agent|main session|request_decision|life's connector)\\\\b/i\""
     ],
     "key": "const:INTERNAL",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": ["sha256:af435e2b835bf0d3"],
     "before": ["sha256:eb12b3e813f95250"],
     "key": "const:RECIPIENT_RULE",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": [
@@ -815,7 +797,7 @@
       "\"Before you stop, call `set_wait` (what you wait for, until when) or `finish`.\""
     ],
     "key": "const:REMINDER",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": [
@@ -832,13 +814,7 @@
       "sha256:9239aac97283bc8a"
     ],
     "key": "const:SCHEMA",
-    "ruling": "round-1-unaudited: Wave 4 audit; W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts; B-MEMORY plan (Fable review): index store version 4 adds answered_checks, ending_checks, correction_refs, person_digests, index_dirty; period-cursors store gains closeness_days, style_targets, persona_inputs, exchange_months, history_months (derived, rebuilt on open); B-DESK plan S2 (Fable review): the desk store's step 3 indexes (data changes b-desk.md) and B-DESK tick work's thread_entry_settings_offer and assignment_by_closed_matter (same step 3); W2A (owner standing Wave-2 A-everywhere rebuild authorization): matter index 16 adds the derived `changed_at` column and its index (rebuilt on first open), so the sweep reads recently closed matters by index; W3-D1 (same standing authorization): matter index 17 adds the partial `matters_by_feedback` index over `MARKED_WHERE` (rebuilt on first open); Wave 2-A capture/matters scale brief (12 Dec 2026, same standing rebuild authorization): derived matter index 18 adds due/ask/quiet bounds and arrival match keys for the explicitly requested indexed candidate reads; rebuilt on first open, no authoritative memory or archive schema change; Owner-approved naming switch, 2026-12-12 (D16\u2013D20); Owner-approved matter at turn start and spending attribution (#2789)"
-  },
-  {
-    "after": ["sha256:592c643b47edc16a"],
-    "before": ["sha256:c4727732f4aad7f5"],
-    "key": "prompt:prompts/caretaker-brief.v3.md",
-    "ruling": "Owner chose a fresh T3 thread by model and automatic delivery notices, 2026-12-14"
+    "ruling": "round-1-unaudited: Wave 4 audit; W1-ENGINE brief (owner Wave 0 yes, data changes w1-engine.md): derived stores rebuilt on first open; error classes moved into memory/store/projection.ts; B-MEMORY plan (Fable review): index store version 4 adds answered_checks, ending_checks, correction_refs, person_digests, index_dirty; period-cursors store gains closeness_days, style_targets, persona_inputs, exchange_months, history_months (derived, rebuilt on open); B-DESK plan S2 (Fable review): the desk store's step 3 indexes (data changes b-desk.md) and B-DESK tick work's thread_entry_settings_offer and assignment_by_closed_matter (same step 3); W2A (owner standing Wave-2 A-everywhere rebuild authorization): matter index 16 adds the derived `changed_at` column and its index (rebuilt on first open), so the sweep reads recently closed matters by index; W3-D1 (same standing authorization): matter index 17 adds the partial `matters_by_feedback` index over `MARKED_WHERE` (rebuilt on first open); Wave 2-A capture/matters scale brief (12 Dec 2026, same standing rebuild authorization): derived matter index 18 adds due/ask/quiet bounds and arrival match keys for the explicitly requested indexed candidate reads; rebuilt on first open, no authoritative memory or archive schema change; Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved matter at turn start and spending attribution (#2789)"
   },
   {
     "after": ["sha256:4c15a2a78e11e695"],
@@ -850,31 +826,31 @@
     "after": ["sha256:46b57c6e1673f803"],
     "before": ["sha256:b17db9279e136f7d"],
     "key": "prompt:prompts/spending-stop.v2.md",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": ["sha256:3162a3bf14da4639"],
     "before": ["sha256:c05f37081180ec99"],
     "key": "tool:answer_request_for_owner",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
   },
   {
     "after": ["sha256:c5ec63f4bc5e62c9"],
     "before": ["sha256:d9e811998921de10"],
     "key": "tool:answer_assignment_question",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": ["sha256:cc8f19e787f72932"],
     "before": ["sha256:ea5da7dc0a50872c"],
     "key": "tool:change_setting",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": ["sha256:62747fe867740706"],
     "before": ["sha256:553ddeba6a96924f"],
     "key": "tool:correct_memory",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
   },
   {
     "after": null,
@@ -883,28 +859,22 @@
     "ruling": "Owner chose a fresh T3 thread by model and automatic delivery notices, 2026-12-14"
   },
   {
-    "after": ["sha256:1d0d55f668e3e50c"],
-    "before": ["sha256:0e1cd987c6cace94"],
-    "key": "tool:delegate_life_change_to_t3",
-    "ruling": "Owner chose a fresh T3 thread by model and automatic delivery notices, 2026-12-14"
-  },
-  {
     "after": ["sha256:677902656db03e23"],
     "before": ["sha256:7c5bfbd0b9cf5b9b"],
     "key": "tool:read_assignment",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": ["sha256:82cef21acb2cac82"],
     "before": ["sha256:90b9178216403f0a"],
     "key": "tool:read_pending_owner_requests",
-    "ruling": "Owner-approved naming plan D01 and D02 clarifies request direction in tool help. B-CARDS Finding 5 (connector-answer-says-names-card-version), Fable-approved plan section 4.5: one clause naming `cardVersion` added (answer_decision's short line: `Pass the card's cardVersion when acting.`, shortened to fit the 15,400-character description budget; both tools' pages: `Pass each card's cardVersion back with an acting answer.`); no other word changes.; Owner-approved naming switch, 2026-12-12 (D16\u2013D20) Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
+    "ruling": "Owner-approved naming plan D01 and D02 clarifies request direction in tool help. B-CARDS Finding 5 (connector-answer-says-names-card-version), Fable-approved plan section 4.5: one clause naming `cardVersion` added (answer_decision's short line: `Pass the card's cardVersion when acting.`, shortened to fit the 15,400-character description budget; both tools' pages: `Pass each card's cardVersion back with an acting answer.`); no other word changes.; Owner-approved naming switch, 2026-12-12 (D16–D20) Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
   },
   {
     "after": ["sha256:e7b169a32f082856"],
     "before": ["sha256:d317b64fa64b8c2f"],
     "key": "tool:read_instructions",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": null,
@@ -922,79 +892,67 @@
     "after": ["sha256:31f345ce44056f02"],
     "before": ["sha256:23ab59a65427799d"],
     "key": "tool:read_matter",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
   },
   {
     "after": ["sha256:e480a75cb682155b"],
     "before": ["sha256:f434193b30d825f6"],
     "key": "tool:read_matters",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
   },
   {
     "after": ["sha256:94623f4d49f9f43a"],
     "before": ["sha256:3aa2c835ab21b216"],
     "key": "tool:read_events_since_cursor",
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
   },
   {
     "after": ["sha256:55e5075c79dd9bed"],
     "before": ["sha256:795d205f717952e9"],
     "key": "tool:read_observation",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": ["sha256:d1eb1b2d60523c0c"],
     "before": ["sha256:c1f8f8b0b179a8d1"],
     "key": "tool:read_people_and_organizations",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": ["sha256:3314b0ce7cf957f9"],
     "before": ["sha256:8f12bb54e0d29b1f"],
     "key": "tool:read_people_and_organization_pictures",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": ["sha256:8359f8292758415b"],
     "before": ["sha256:7f15bafada14a556"],
     "key": "tool:read_assignment_question",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": ["sha256:0bbcd66cf1bfb4d1"],
     "before": ["sha256:22f14a88b87fc0c4"],
     "key": "tool:read_registered_agents",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20); Owner-approved service, tool and request terminology (D02, D14) Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
-  },
-  {
-    "after": ["sha256:2f22a3803b1caa68"],
-    "before": ["sha256:e0fc1d6ab3763b06"],
-    "key": "tool:read_settings",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20); Owner-approved service, tool and request terminology (D02, D14) Owner naming plan D24, D25 and D33 (2026-12-13). Match the current owner request, agent service and spending fields in agent help."
   },
   {
     "after": ["sha256:49eecf947ba7f2ba"],
     "before": ["sha256:66c7447d44e9cc5e"],
     "key": "tool:read_life_conversation",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20)"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
     "after": ["sha256:6ed83d03da13697a"],
     "before": ["sha256:ad19158e459a0daa"],
     "key": "tool:submit_request_for_owner",
-    "ruling": "Owner approved one request vocabulary, 2026-12-13, D28\u2013D30, and explicit draft approval with no send on silence, 2026-12-14. Condensed preview instructions to fit the same description budget."
+    "ruling": "Owner approved one request vocabulary, 2026-12-13, D28–D30, and explicit draft approval with no send on silence, 2026-12-14. Condensed preview instructions to fit the same description budget."
   },
   {
     "after": ["sha256:b503887449af646b"],
     "before": ["sha256:2433b13b82f6158c"],
     "key": "tool:forward_owner_ask_to_agent",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16\u2013D20), and isolated requested work, 2026-12-14 (D02). Explain when a new handoff gets its own assignment."
-  },
-  {
-    "after": ["sha256:f6e07cd8da6e139e"],
-    "before": ["sha256:c11f50cff8538574"],
-    "key": "prompt:prompts/life-work-opening.v3.md",
-    "ruling": "Owner chose a fresh T3 thread by model and automatic delivery notices, 2026-12-14"
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20), and isolated requested work, 2026-12-14 (D02). Explain when a new handoff gets its own assignment."
   },
   {
     "after": ["Unsend for everyone"],
@@ -1323,19 +1281,19 @@
     "after": [
       "[\"requestForOwner\",\"episode\",\"file\",\"matter\",\"message\",\"observation\",\"turn\",\"unit\"]"
     ],
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
   },
   {
     "key": "const:HIS_ONLY_KINDS",
     "before": ["[\"matter-reopened\",\"deferred\",\"decision-dismissed\"]"],
     "after": ["[\"matter-reopened\",\"deferred\",\"owner-request-dismissed\"]"],
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
   },
   {
     "key": "const:HIS_WORD_ALONE",
     "before": ["sha256:a6334bc64452762a"],
     "after": ["sha256:3162fd21e1eeafd1"],
-    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28\u2013D30"
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30"
   },
   {
     "key": "const:ACCOUNT_REFUSED",
@@ -1602,12 +1560,6 @@
     "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
   },
   {
-    "after": ["sha256:b3f87b0eb9835f9a"],
-    "before": ["sha256:a9d2940c4aec06c0"],
-    "key": "prompt:prompts/agent-service-brief.v3.md",
-    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
-  },
-  {
     "after": null,
     "before": ["sha256:91a19fa9093db4bb"],
     "key": "prompt:prompts/desk-gate.v3.md",
@@ -1617,12 +1569,6 @@
     "after": ["sha256:8819406d1b1e9438"],
     "before": ["sha256:5f249cf877ab464a"],
     "key": "prompt:prompts/first-turn.v5.md",
-    "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
-  },
-  {
-    "after": ["sha256:a3300c49a8aceef7"],
-    "before": ["sha256:eedde19733cc509b"],
-    "key": "prompt:prompts/main-session.v7.md",
     "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
   },
   {
@@ -1642,5 +1588,182 @@
     "before": ["\"openrouter:deepseek/deepseek-v4.1-flash-1017\""],
     "key": "const:OPENROUTER_DEEPSEEK",
     "ruling": "Owner PR #3214 (15 Dec 2026, 412836212): switch OpenRouter default model to DeepSeek V4.1 Flash 1214 and update fast hosts."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "cli:send-guard",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": [
+      "\"— Posted by an AI agent for this account, not reviewed before posting.\""
+    ],
+    "key": "const:AGENT_POST_SIGNATURE",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["\"/\\\"cwd\\\":(\\\"(?:[^\\\"\\\\\\\\]|\\\\\\\\.)*\\\")/\""],
+    "key": "const:CWD",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["\"/^\\\\s*([\\\"']|\\\\n|$)/\""],
+    "key": "const:ENDS_BODY",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": [
+      "\"/(?:--repo|-R)[=\\\\s]+[\\\"']?([\\\\w.-]+\\\\/[\\\\w.-]+)/g\""
+    ],
+    "key": "const:GH_REPO",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": ["\"/\\\\b(404|410)\\\\b/\"", "\"/not found|404/i\""],
+    "before": [
+      "\"/is no longer available/\"",
+      "[\"agents\",\"notifications\",\"aura\"]"
+    ],
+    "key": "const:GONE",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": [
+      "\"Not done: he holds this matter: Life sends its T3 thread nothing until his hand-back.\""
+    ],
+    "key": "const:HE_HOLDS",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["sha256:0d2fa564102424d3"],
+    "key": "const:OWNER_TYPED_AT",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": ["sha256:e1cfc8df2eb284ca"],
+    "before": ["sha256:bfb161a0b209ba4f"],
+    "key": "const:OWNER_WRITES",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["\"/^[\\\\w.-]+\\\\/[\\\\w.-]+$/\""],
+    "key": "const:REPO",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["\"t3_thread.changed\""],
+    "key": "const:T3_THREAD_CHANGED",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": ["[401,402,403,429]"],
+    "before": ["\"wait for `t3_thread.changed`\""],
+    "key": "const:WAIT",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": ["sha256:14bd64698af26c7d"],
+    "before": ["sha256:c4727732f4aad7f5"],
+    "key": "prompt:prompts/caretaker-brief.v4.md",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": ["sha256:f4fed500a385b692"],
+    "before": ["sha256:a9d2940c4aec06c0"],
+    "key": "prompt:prompts/agent-service-brief.v4.md",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["sha256:c11f50cff8538574"],
+    "key": "prompt:prompts/life-work-opening.v1.md",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": ["sha256:6bafba0c64883978"],
+    "before": ["sha256:eedde19733cc509b"],
+    "key": "prompt:prompts/main-session.v8.md",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["sha256:73665de4a3fe4beb"],
+    "key": "prompt:prompts/t3-thread-opening.v1.md",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${blocked}. Make the edits yourself.",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: `${repo}` is not a repo; name it `owner/name`.",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: he holds this matter: Life sends its T3 thread nothing until his hand-back.",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: his T3 seat is off: make the edits yourself.",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: his agents are off (`desk`).",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: its T3 thread is working: ${WAIT}.",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: no ask of his holds this turn.",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: only an agent whose folder is in one of his repos codes in T3.",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: you sent its T3 thread a brief this turn: ${WAIT}.",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["sha256:0e1cd987c6cace94"],
+    "key": "tool:hand_life_work",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": ["sha256:5322027f60f5874a"],
+    "before": ["sha256:e0fc1d6ab3763b06"],
+    "key": "tool:read_settings",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
   }
 ]

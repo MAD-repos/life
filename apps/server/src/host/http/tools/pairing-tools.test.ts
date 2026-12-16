@@ -182,7 +182,6 @@ test("the terminal revokes only with his words and --yes, and a registered agent
   for (const [command, verb] of [
     ["pair", "revoke"],
     ["agents", "change"],
-    ["send-guard", "repos"],
     ["settings", "mac-step"],
   ] as const) {
     expect([command, isOwnerWriteOf(command, verb)]).toEqual([command, true]);

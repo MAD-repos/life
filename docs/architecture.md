@@ -276,17 +276,16 @@ The agent service's folders, bottom up: each imports only the ones before it (on
 2. `store/`: the store's writes and its one opener, query-only outside `writing` (`agent-service-writes.ts`, `turn-writes.ts`, `agent-session-writes.ts`, `thread-writes.ts`; callers own every transaction boundary; enforced by `scripts/gates/zones-and-cycles.test.ts`; its shape changed only by the numbered `STORE_STEPS`, `store-step.ts`).
 3. `wakes/wake-rule.ts`: the wake rule and wait contract, pure: a file of `wakes/` in its own zone, below the turns.
 4. `runtimes/`: the layer every runtime shares (the send guard, the agent tool server's keys, the runtime fallback), one folder per runtime (`claude/`, `codex/`, `pi/`).
-5. `t3/`: his T3 seat, Life work's hand-off and coding worktrees.
-6. `owner-requests/`: every rule about a card: asking, its home, the gate, the spending stop, his answers polled.
-7. `assignments/`: an assignment's lifecycle (`assignment-writes.ts`), a fresh session's packet and an agent's rules (`agent-packet.ts`), packet records, first turns and the standing roles (`role-agents.ts`).
-8. `agent-turns/`: the turn lifecycle: run, settle, recover.
-9. `moves/`: an agent or its session changing where it runs (`agent-moves.ts`, what its new holder is told `moved-lines.ts`, `continue-on-mac.ts`).
-10. `wakes/`: what wakes an agent: the due wakes (`wake-due.ts`), the polls (`agent-service-polls.ts`), event routing, matter wakes, steering, the hand-out and hand-back.
-11. `caretaker/`: the caretaker's complaint intake.
-12. `main-session/`: Ask Life's main session, his spoken asks, his thread, its questions to agents (`main-questions.ts`) and Life work replies (`life-work-live.ts`).
-13. `registered-agent-tools/`: the agent tool server and its tools (`agent-tool-server.ts`, `agent-tool-mcp.ts`, each role's tools in `work-tools.ts`, `main-session-tools.ts`, `outside-work-tools.ts`) and the turn refusal.
-14. Tests sit beside the module they test (a tick's beside `agent-service-cycle.ts`), all in the `agent-service-tests` zone.
-15. The top level: the helper and its tick (`agent-service.ts`, `agent-service-cycle.ts`: the tick is the ordered list of its steps), the command line's entry (`life-entry.ts`), a replay's agent service and a question case's ask (`replay-agent-service.ts`, `ask-in-copy.ts`).
+5. `owner-requests/`: every rule about a card: asking, its home, the gate, the spending stop, his answers polled.
+6. `assignments/`: an assignment's lifecycle (`assignment-writes.ts`), a fresh session's packet and an agent's rules (`agent-packet.ts`), packet records, first turns and the standing roles (`role-agents.ts`).
+7. `agent-turns/`: the turn lifecycle: run, settle, recover.
+8. `moves/`: an agent or its session changing where it runs (`agent-moves.ts`, what its new holder is told `moved-lines.ts`, `continue-on-mac.ts`).
+9. `wakes/`: what wakes an agent: the due wakes (`wake-due.ts`), the polls (`agent-service-polls.ts`), event routing, matter wakes, steering, the hand-out and hand-back.
+10. `caretaker/`: the caretaker's complaint intake.
+11. `main-session/`: Ask Life's main session, his spoken asks, his thread and its questions to agents (`main-questions.ts`).
+12. `registered-agent-tools/`: the agent tool server and its tools (`agent-tool-server.ts`, `agent-tool-mcp.ts`, each role's tools in `work-tools.ts`, `main-session-tools.ts`, `outside-work-tools.ts`) and the turn refusal.
+13. Tests sit beside the module they test (a tick's beside `agent-service-cycle.ts`), all in the `agent-service-tests` zone.
+14. The top level: the helper and its tick (`agent-service.ts`, `agent-service-cycle.ts`: the tick is the ordered list of its steps), the command line's entry (`life-entry.ts`), a replay's agent service and a question case's ask (`replay-agent-service.ts`, `ask-in-copy.ts`).
 
 Connectors are built in, not loaded. Every source and to-do backend ships inside Life, behind its contract, and an
 install turns on the ones it wants in its settings (`sources`, `todoList`). That is what packaging Life for others

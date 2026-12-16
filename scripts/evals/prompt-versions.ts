@@ -167,7 +167,6 @@ const STAGE_RECEIPT_CODE: Record<string, readonly string[]> = {
     "apps/server/src/test-data/agent-prompt-context.json",
     "apps/server/src/agent-service/assignments/first-turns.ts",
   ],
-  "life-work-opening": ["apps/server/src/agent-service/t3/life-work.ts"],
   "main-session": [
     "apps/server/src/agent-service/assignments/agent-packet.ts",
     "apps/server/src/wire/answer-blocks.ts",
@@ -415,7 +414,7 @@ const readAgentStageSystem = async (
     const { caretakerBriefOf } = await import(
       "@life/server/src/agent-service/assignments/role-agents"
     );
-    return caretakerBriefOf(true);
+    return caretakerBriefOf();
   }
   if (
     stage === "agent-service-brief" ||
@@ -427,7 +426,7 @@ const readAgentStageSystem = async (
     );
     return stage === "agent-service-brief"
       ? rulesOf(context.worker, false)
-      : readMainBrief(true);
+      : readMainBrief();
   }
   if (stage === "first-turn" || stage === "spending-stop") {
     return readAssignmentMessage(stage);
@@ -462,12 +461,6 @@ export async function readStageSystem(
   const { briefText, promptText } = await import(
     "@life/server/src/models/prompt-parts"
   );
-  if (stage === "life-work-opening") {
-    const { lifeWorkOpeningOf } = await import(
-      "@life/server/src/agent-service/t3/life-work"
-    );
-    return lifeWorkOpeningOf("lw_1234567890");
-  }
   const agentText = await readAgentStageSystem(stage);
   if (agentText !== undefined) {
     return agentText;

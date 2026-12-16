@@ -58,7 +58,6 @@ import {
   OWNER_REQUEST_REVISION_ASKED,
   OWNER_REQUEST_WITHDRAWN,
   REPLY_REACTED,
-  T3_THREAD_CHANGED,
 } from "../../events/events";
 import { renderMatterDocument } from "../../memory/matters/matter-document";
 import {
@@ -241,7 +240,6 @@ const QUEUED_WORDS: Record<string, string> = {
   [PAYMENT_BOOKED]: "a payment",
   [REPLY_REACTED]: "your reaction to its reply",
   [STAY_ARRIVED]: "your arrival somewhere",
-  [T3_THREAD_CHANGED]: "a change in its coding thread",
 };
 
 /** What waits for an agent whose session is open on his Mac (`AgentNow.queued`): its queued events `events`, oldest first, each in words, with the chat's name and app its payload carries. Pure. */

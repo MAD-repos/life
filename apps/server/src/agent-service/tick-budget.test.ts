@@ -32,21 +32,18 @@ const TICK_TABLES = [
   "thread_entry",
   "assignment",
   "main_question",
-  "life_work_handoff",
-  "life_work_follow",
   "session",
 ];
 
 /**
  * Tick statements flagged here whose files this suite's change does not own, each to its owner: the moves' anti-joins
  * (`agent-service-reads/move-read.ts`, `agent-service/moves/agent-moves.ts`: a correlated `not exists`) and the thread deletions' writes
- * by `entry` (`agent-service/store/thread-writes.ts`: no index on `main_question.entry`, `life_work_follow.entry`).
+ * by `entry` (`agent-service/store/thread-writes.ts`: no index on `main_question.entry`).
  */
 const OWNED_ELSEWHERE = [
   "select m.* from move m join agent_change c",
   "select m.agent_id, m.to_agent from move m",
   "delete from main_question where entry = ?",
-  "update life_work_follow set what = ''",
 ];
 
 const SMALL_HISTORY = 10;
@@ -136,14 +133,6 @@ const seedClosed = (db: Database, i: number, at: string): string[] => {
   seeding(db).run(
     "insert into handed_work (entry_id, assignment_id, kind, handed_at) values (?, ?, 'lookup', ?)",
     [i + 1, s, at]
-  );
-  seeding(db).run(
-    "insert into life_work_follow (id, what, entry, asked_at, told_at) values (?, 'x', ?, ?, ?)",
-    [`lwf_${i}`, i + 1, at, at]
-  );
-  seeding(db).run(
-    "insert into life_work_handoff (key, thread, handed_at) values (?, 't', ?)",
-    [`lwh_${i}`, at]
   );
   return Array.from({ length: CARDS_PER_ASSIGNMENT }, (_, j) => {
     const card = `dec_${String(i * CARDS_PER_ASSIGNMENT + j).padStart(ID_DIGITS, "0")}`;

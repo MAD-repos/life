@@ -1,8 +1,8 @@
 {
-  "agent-service-brief.v3.md": {
+  "agent-service-brief.v4.md": {
     "receipt": "prompts/rechecks/agent-service-brief.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: agent-service-brief-slots-compose, agent-service-brief-standing-contract-kept; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)",
-    "sha256": "b3f87b0eb9835f9ad98de1345a13e8f3ce9f1c7996c15aa05bc5e7a5eb851436"
+    "sha256": "f4fed500a385b692dd1f1fb4659c3df3aa0e17d34d906f2a13649cf8f16b2e95"
   },
   "answer-first.v2.md": {
     "sha256": "9ac76d8eaa32db2e5a937e7148cb65885e7f5191c3ae81e9905dd7b4b676fdaa",
@@ -34,8 +34,8 @@
     "receipt": "prompts/rechecks/ask-qr-page.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-qr-page: ask-qr-page-owner-contract, ask-qr-page-rejects-unapproved-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)"
   },
-  "caretaker-brief.v3.md": {
-    "sha256": "592c643b47edc16af6b1baaaee1d8e1af9a06cc549e0f4252278dbb726606967",
+  "caretaker-brief.v4.md": {
+    "sha256": "14bd64698af26c7d2b4ac2499b0b6e73418634bfe2e461746da0d94a4ff0f857",
     "receipt": "prompts/rechecks/caretaker-brief.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage caretaker-brief: caretaker-brief-slots-compose, caretaker-brief-standing-contract-kept; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)"
   },
@@ -75,11 +75,6 @@
     "sha256": "6a957852897ebefdef2f57d0ddce1bf75efd806cb520ac29c9e6c574d9194b4f",
     "rechecked": "none: life-voice.md renamed, text unchanged (10 Dec 2026)"
   },
-  "life-work-opening.v3.md": {
-    "sha256": "f6e07cd8da6e139eaa14b015ae8c85c20b47fcf2e9f30aa3b5c6b66df3562c83",
-    "receipt": "prompts/rechecks/life-work-opening.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage life-work-opening: life-work-opening-slots-compose, life-work-opening-standing-contract-kept; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)"
-  },
   "main-session-carried.v1.md": {
     "sha256": "4b0d10330b52df69773c502cb8d30c9c2256d6894b1a38d4c3307d1c4679b672",
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
@@ -88,10 +83,10 @@
     "sha256": "bc88c47af21fd7a6b5bd2fbbd246feb9d597b02e4f588010cec4442e5b842aed",
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
   },
-  "main-session.v7.md": {
+  "main-session.v8.md": {
     "receipt": "prompts/rechecks/main-session.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: B-block-none, B-block-phrase; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)",
-    "sha256": "a3300c49a8aceef7f2a3df5b1dcb01962bb3e0b0b0294c172dc8e3a09dee51ec"
+    "sha256": "6bafba0c648839785d17d73183f21e8db59f1ceb768d3b21f225cb4834df89bb"
   },
   "memory-appointments.v2.md": {
     "sha256": "6951bc1a514bf3d636304a03404b2064da082188ccf8e8be06c2bd1846716684",
@@ -222,10 +217,6 @@
     "sha256": "46b57c6e1673f803ca05f9a57f2e299b1c43214f0e5b7654071aa847ad33734b",
     "receipt": "prompts/rechecks/spending-stop.json",
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage spending-stop: spending-stop-slots-compose, spending-stop-standing-contract-kept; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)"
-  },
-  "t3-thread-opening.v1.md": {
-    "sha256": "73665de4a3fe4beb3bb2640158b7d3f4dd253901076870ffd7033d23f552b52d",
-    "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
   },
   "worker-brief.v1.md": {
     "sha256": "0727f5b522bfef036ac608bf5b60588701ace59e7e33c70c2e79878cbfd10e82",

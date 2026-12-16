@@ -9,7 +9,6 @@ import { FILE_TOOLS } from "../../../../claude-plugin/agent-tool-wire";
 // Partial on purpose (SECURITY.md): it reads a call's text, so a tab already open on a messaging site, a script that
 // builds its address, `gh api` or `curl` to a service's API, or another program the agent starts get past it.
 
-import { AGENT_POST_SIGNATURE } from "../../core/life-names";
 import { changesOf } from "../../core/session-exchanges";
 import { CONNECTOR_WRITES, OWNER_WRITES } from "../../core/write-allowlists";
 import { AGENT_TOOL_PREFIX, CONNECTOR_TOOL } from "./tool-results";
@@ -22,10 +21,9 @@ export interface GuardedCall {
   tool_name: string;
 }
 
-/** What the row knows at spawn and the hook can't read itself: his own addresses and the repos an agent may post to itself. */
+/** What the row knows at spawn and the hook can't read itself: his own addresses. */
 export interface SendFacts {
   ownAddresses: string[];
-  postRepos: string[];
 }
 
 /** The environment variable that carries `SendFacts` to the guard outside the agent service's process (the hook, pi's extension). */
@@ -78,9 +76,6 @@ const LIFE_OWNER_WRITE = new RegExp(
     .join("|")})\\b`
 );
 const GH_POST = /\bgh\s+(issue\s+(comment|create)|pr\s+(comment|review))\b/;
-const GH_REPO = /(?:--repo|-R)[=\s]+["']?([\w.-]+\/[\w.-]+)/g;
-/** The signature ends the body: a closing quote, a line end or the command's end follows it. */
-const ENDS_BODY = /^\s*(["']|\n|$)/;
 
 /**
  * A tool name shortened to fit or to tell twins apart: what is left, then `_` and a hash, 12 hex from Codex
@@ -118,25 +113,6 @@ const othersIn = (text: string, own: string[]) =>
     (a) => !own.some((o) => o.toLowerCase() === a.toLowerCase())
   );
 
-/** Why a `gh` post is refused: a repo it names is not one he listed, or its body does not end with the signature. */
-function ghRefusalOf(command: string, f: SendFacts) {
-  const repos = [...command.matchAll(GH_REPO)].map((m) => m[1] ?? "");
-  if (repos.length === 0) {
-    return "Name the repo with --repo: posts go only to the repos he listed for agents.";
-  }
-  const unlisted = repos.find(
-    (repo) => !f.postRepos.some((r) => r.toLowerCase() === repo.toLowerCase())
-  );
-  if (unlisted) {
-    return `He has not listed ${unlisted} for agents' posts. ${CARD}`;
-  }
-  const at = command.lastIndexOf(AGENT_POST_SIGNATURE);
-  return at >= 0 &&
-    ENDS_BODY.test(command.slice(at + AGENT_POST_SIGNATURE.length))
-    ? undefined
-    : `End the body (given with --body, not a file) with this line: ${AGENT_POST_SIGNATURE}`;
-}
-
 /** Each rule: why it refuses the call, or undefined when it doesn't. */
 const SEND_RULES: {
   name: string;
@@ -172,7 +148,6 @@ const SEND_RULES: {
       const tool = c.tool_name.split("__").at(-1) ?? "";
       return c.tool_name.startsWith("mcp__") &&
         c.tool_name !== `${AGENT_TOOL_PREFIX}forward_owner_ask_to_agent` &&
-        c.tool_name !== `${AGENT_TOOL_PREFIX}send_coding_brief_to_t3` &&
         (SEND_TOOL.test(tool) || tool === "respond_to_event")
         ? `Agents don't send, reply, forward or answer invitations. A draft is fine. ${CARD}`
         : undefined;
@@ -236,9 +211,9 @@ const SEND_RULES: {
   },
   {
     name: "a GitHub post",
-    why: (c, text, f) =>
+    why: (c, text) =>
       c.tool_name === "Bash" && GH_POST.test(text)
-        ? ghRefusalOf(text, f)
+        ? `Agents don't post on GitHub. ${CARD}`
         : undefined,
   },
 ];

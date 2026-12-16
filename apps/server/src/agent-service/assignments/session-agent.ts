@@ -19,11 +19,10 @@ import {
 } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { rulesOf } from "./agent-packet";
-import { codingFolderOf } from "./coding-worktree";
 import { readWorkerBrief } from "./role-agents";
 
 // Single session-agent builder for every agent service runtime call (`wakeDue`, `tryRemind`, `continueOnMac`, `main-session`):
-// resolves sticky routing speed, standing rules (`rulesOf`, including `main`), and matter coding worktrees in one place.
+// resolves sticky routing speed and standing rules (`rulesOf`, including `main`) in one place.
 
 const now = () => clock().toISOString();
 
@@ -112,15 +111,13 @@ export function sessionSpeedOf(
 }
 
 /**
- * Builds the runtime `SessionAgent` for `a`: its agent tool server, working folder (`codingFolderOf`, with per-matter coding
- * worktree only when `start.matterWork` is provided by `wakeDue`), title, model/effort, sticky routing speed
- * (`sessionSpeedOf`), standing rules (`rulesOf`, including `main`), and `readInForce`, read fresh.
+ * Builds the runtime `SessionAgent` for `a`: its agent tool server, working folder, title, model/effort, sticky routing
+ * speed (`sessionSpeedOf`), standing rules (`rulesOf`, including `main`), and `readInForce`, read fresh.
  */
 export function sessionAgentFor(
   db: AgentService["db"],
   a: AgentRow,
   start: Parameters<typeof sessionSpeedOf>[2] & {
-    matterWork?: { matterId?: string | null; repoPath?: string };
     subjectKey?: string;
     turnId?: number;
   } = { session: a.session }
@@ -134,16 +131,11 @@ export function sessionAgentFor(
       !isRegistrationAssignment(db, a.id, start.assignmentId));
   const profile = isOtherWork ? { ...a, brief: readWorkerBrief() } : a;
   const routeSpeed = sessionSpeedOf(db, a, start);
-  const folder =
-    a.role === "main"
-      ? codingFolderOf(a)
-      : codingFolderOf(a, undefined, start.matterWork);
   const turnToken =
     start.turnId === undefined
       ? undefined
       : activeTurnCredentialOf(start.turnId)?.key;
-  const subjectKey =
-    start.subjectKey ?? start.matterWork?.matterId ?? undefined;
+  const { subjectKey } = start;
   return {
     ...model,
     routeSpeed,
@@ -155,7 +147,7 @@ export function sessionAgentFor(
         }
       : {}),
     agentToolConnection: agentToolConnectionOf(a.id, turnToken),
-    folder,
+    folder: a.folder,
     id: a.id,
     inForce: readInForce(),
     rules: rulesOf(profile, isOwnLife()),

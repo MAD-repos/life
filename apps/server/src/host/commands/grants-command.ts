@@ -1,9 +1,5 @@
 import { Command } from "commander";
 import {
-  changeAgentPostRepos,
-  readAgentPostRepos,
-} from "../agents/agent-post-repos";
-import {
   changeRegisteredAgent,
   RegisteredAgentChange,
 } from "../agents/change-registered-agent";
@@ -12,7 +8,7 @@ import { readPairedApps, revokePairedApp } from "../connector/oauth-store";
 import type { ExitSlot } from "./cli-output";
 import { addSub, printJson, refusingCommand } from "./cli-output";
 
-// His grants from a shell (`bun life agents`, `bun life pair list|revoke`, `bun life send-guard repos`),
+// His grants from a shell (`bun life agents`, `bun life pair list|revoke`),
 // run on his words (`--said`), never by a registered agent (`OWNER_WRITES`).
 
 /** Builds `bun life agents` (`list` | `change`). Zero options on `agents` itself. */
@@ -58,32 +54,4 @@ export function addPairedAppsSubcommands(parent: Command, slot: ExitSlot) {
     { required: ["--said <words>", "--yes"] }
   );
   return parent;
-}
-
-/** Builds `bun life send-guard` (`repos [add|remove <owner/repo> --said … --yes]`). Zero options on parent commands. */
-export function buildSendGuardCommand(slot: ExitSlot): Command {
-  const cmd = new Command("send-guard");
-  const repos = cmd.command("repos");
-  addSub(
-    repos,
-    "list",
-    slot,
-    () => refusingCommand(() => printJson(readAgentPostRepos())),
-    { cmd: { hidden: true, isDefault: true } }
-  );
-  for (const action of ["add", "remove"] as const) {
-    addSub(
-      repos,
-      `${action} <repo>`,
-      slot,
-      (repo: string, opts: { said: string }) =>
-        refusingCommand(() =>
-          printJson(
-            changeAgentPostRepos({ action, repo }, opts.said, "terminal")
-          )
-        ),
-      { required: ["--said <words>", "--yes"] }
-    );
-  }
-  return cmd;
 }

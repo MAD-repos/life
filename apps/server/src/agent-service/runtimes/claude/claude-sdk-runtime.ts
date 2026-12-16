@@ -39,7 +39,6 @@ import {
   continueInClaudeApp,
   listInClaudeApp,
   readClaudeExchanges,
-  readClaudeSessionFolder,
   readClaudeSessionState,
   readClaudeSpentSince,
   spentTogetherOf,
@@ -521,7 +520,6 @@ const claudeSessionRow = (isOwn: boolean): SessionRow => ({
     isUsingOwnerClaudeLogin() ? `claude://claude.ai/epitaxy/local_${ref}` : "",
   listInApp: isOwn && !WINDOWS ? listInClaudeApp : undefined,
   readExchanges: readClaudeExchanges,
-  readSessionFolder: readClaudeSessionFolder,
   readSessionState: readClaudeSessionState,
   readSpentSince: readClaudeSpentSince,
 });

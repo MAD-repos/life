@@ -90,7 +90,6 @@ test("a due wake on a session open in his Claude app waits, is logged once, and 
     "payment.booked",
     "reply.reacted",
     "stay.arrived",
-    "t3_thread.changed",
   ]) {
     expect(queuedWordsOf([{ name, payload: "{}" }])).not.toEqual([name]);
   }

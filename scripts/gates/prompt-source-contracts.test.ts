@@ -43,7 +43,7 @@ const SOURCE = [".ts", ".tsx"];
  */
 const TOOL_DESCRIPTIONS_IN_CODE: Record<string, number> = {
   "apps/server/src/agent-service/registered-agent-tools/main-session-tools.ts": 1,
-  "apps/server/src/agent-service/registered-agent-tools/outside-work-tools.ts": 2,
+  "apps/server/src/agent-service/registered-agent-tools/outside-work-tools.ts": 1,
   "apps/server/src/agent-service/registered-agent-tools/work-tools.ts": 1,
   "apps/server/src/host/http/tools/owner-request-tools.ts": 2,
   "apps/server/src/host/http/tools/event-tools.ts": 2,

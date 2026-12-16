@@ -1,11 +1,5 @@
 import { afterEach, expect, test as it, setSystemTime } from "bun:test";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -18,7 +12,6 @@ import {
   matterWorkOf,
 } from "../../agent-service-reads/move-read";
 import { clock, HOUR, iso } from "../../core/clock";
-import { gitOut } from "../../core/git";
 import {
   claimAgentTurn,
   rollbackUnstartedTurn,
@@ -34,7 +27,6 @@ import {
 import { resumeAgent, stopAgent } from "../store/agent-session-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { openAssignment, register } from "./assignment-writes";
-import { codingFolderOf } from "./coding-worktree";
 
 const dirs: string[] = [];
 const tempDir = (prefix: string) => {
@@ -145,35 +137,4 @@ it("c1-matter-work-lease: turn claim, rollback, settle, park/unpark, move, and c
   expect(matterWorkOf(db, "matter_live")).toBeNull();
   expect(activeAssignmentOfMatter(db, "matter_live")).toBeUndefined();
   db.close();
-});
-
-it("codingFolderOf creates a per-matter git worktree for a coding step when repoPath is supplied", () => {
-  const dir = tempDir("life-mw-wt-");
-  const repo = join(dir, "repo");
-  const root = join(dir, "worktrees");
-  const agentDir = join(dir, "agent-home");
-  mkdirSync(repo, { recursive: true });
-  mkdirSync(agentDir, { recursive: true });
-  gitOut(repo, ["init", "-q"]);
-  gitOut(repo, ["config", "user.email", "test@example.test"]);
-  gitOut(repo, ["config", "user.name", "Test"]);
-  writeFileSync(join(repo, "README.md"), "test\n");
-  gitOut(repo, ["add", "README.md"]);
-  gitOut(repo, ["commit", "-q", "-m", "init"]);
-
-  const tree = codingFolderOf(
-    { folder: agentDir, id: "agt_000000000001", role: null },
-    root,
-    { matterId: "matter_code_1", repoPath: repo }
-  );
-  expect(tree).toBe(join(root, "matter_code_1"));
-  expect(existsSync(join(tree, "README.md"))).toBe(true);
-  // Second call reuses the existing worktree idempotently.
-  expect(
-    codingFolderOf(
-      { folder: agentDir, id: "agt_000000000001", role: null },
-      root,
-      { matterId: "matter_code_1", repoPath: repo }
-    )
-  ).toBe(tree);
 });

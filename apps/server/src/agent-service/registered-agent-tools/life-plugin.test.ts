@@ -46,10 +46,9 @@ const agentService: AgentService = {
   db: openAgentServiceStore(join(dir, "agent-service.sqlite")),
   runtimes: { fake: fakeRuntime().runtime },
 };
-// His addresses and the repos agents post to, made up: the test never reads this Mac's Mail.
+// His addresses, made up: the test never reads this Mac's Mail.
 const handle = agentToolRequestHandler(agentService, () => ({
   ownAddresses: ["owner@example.test"],
-  postRepos: [],
 }));
 /** The plugin's fetch, served by the agent tool server in this process. */
 const fetch: Fetch = async (url, init) => {

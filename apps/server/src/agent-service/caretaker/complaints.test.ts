@@ -18,9 +18,7 @@ import {
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
-// biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
-import * as platform from "../../core/platform";
-import { setSettings, settings } from "../../core/settings";
+import { setSettings } from "../../core/settings";
 import { agentsNow } from "../../host/agents/agents-now";
 import { ask, asksFor } from "../../host/owner-requests/asks";
 import { complainThroughAskLife } from "../../host/owner-requests/complaints";
@@ -388,26 +386,10 @@ it("the caretaker reads a complaint through its agent tool server only on the as
   ).not.toContain("forward_owner_ask_to_agent");
 });
 
-it("only the main session handles code fixes, and only his own Life skips the feedback draft", async () => {
+it("the caretaker always prepares an anonymized developer feedback draft for code issues", () => {
   const caretaker = agentInRole(agentService.db, "caretaker");
-  const was = settings().agentService;
-  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
-  setSettings({ agentService: { lifeWork: {}, runtimes: {} } });
-  try {
-    expect(caretaker && rulesOf(caretaker, true)).toContain(
-      "Leave code changes to the main session"
-    );
-    expect(caretaker && rulesOf(caretaker, false)).toContain(
-      "Life's developer"
-    );
-    const tools = await listAgentTools(agentService, caretaker?.id ?? "");
-    expect(tools.map((t) => t.name)).not.toContain(
-      "delegate_life_change_to_t3"
-    );
-  } finally {
-    own.mockRestore();
-    setSettings({ agentService: was ?? null });
-  }
+  expect(caretaker && rulesOf(caretaker, true)).toContain("Life's developer");
+  expect(caretaker && rulesOf(caretaker, false)).toContain("Life's developer");
 });
 
 it("a caretaker that finishes while a complaint it never handed waits gives it back: received again for a caretaker that reads it, its receipt never stranded on a closed assignment", async () => {

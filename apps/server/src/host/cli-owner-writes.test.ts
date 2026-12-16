@@ -145,7 +145,6 @@ test("cli-owner-writes-all-forms: every OWNER_WRITES entry is refused in 4 forms
         ["ask", "hello"],
         ["chat-marks", "{}", "--said", "ok"],
         ["instructions", "add", "--text", "be concise", "--said", "ok"],
-        ["send-guard", "repos"],
         ["settings", "set", "mail", "true", "--said", "ok"],
         ["settings", "reset", "mail", "--said", "ok"],
         ["settings", "mac-step", "fda"],

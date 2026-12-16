@@ -1,12 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { insideDataTagOf } from "../../../core/data-tag";
-import {
-  readSettings,
-  SETTINGS,
-  setSettings,
-  writeSettings,
-} from "../../../core/settings";
+import { readSettings, SETTINGS, writeSettings } from "../../../core/settings";
 import {
   RESOURCE,
   rpc,
@@ -76,10 +71,7 @@ test("his tap changes a setting, his yes only from his tap; an empty change and 
   expect(readSettings().budget?.monthlyUsd).toBe(40);
 });
 
-test("settings-reads-budget: read_settings stays under the reads server's 30 KB budget by omitting info unless key is given, while connector keeps info, profile and agentPostRepos", async () => {
-  setSettings({
-    agentService: { agentPostRepos: ["acme/site"], runtimes: {} },
-  });
+test("settings-reads-budget: read_settings stays under the reads server's 30 KB budget by omitting info unless key is given, while connector keeps info and profile", async () => {
   const connectorRead = JSON.parse(
     (await call(await his(), "read_settings", {})).text
   );
@@ -90,7 +82,6 @@ test("settings-reads-budget: read_settings stays under the reads server's 30 KB 
     languages: [],
     mayKeep: null,
   });
-  expect(connectorRead.agentPostRepos).toEqual(["acme/site"]);
   expect(connectorRead.settings[0].info).toBeDefined();
 
   const reads = createMcpHandler(() => buildServer("reads").mcp);
@@ -120,7 +111,6 @@ test("settings-reads-budget: read_settings stays under the reads server's 30 KB 
   const whole = JSON.parse(wholeText);
   expect(whole.cut).toBeUndefined();
   expect(whole.profile).toBeUndefined();
-  expect(whole.agentPostRepos).toEqual(["acme/site"]);
   expect(
     whole.settings.every((s: { info?: unknown }) => s.info === undefined)
   ).toBe(true);

@@ -114,7 +114,7 @@ test("a later narrower line decides; within a scope the latest line; across the 
   ).toBe(false);
 });
 
-test("what is in force on every request: the voice, then every style and sensitive instruction, whatever its scope", () => {
+test("what is in force on every request: the voice, then every style, sensitive, and effectless standing instruction, whatever its scope", () => {
   appendOwnerInstruction({
     effect: "style",
     said,
@@ -128,6 +128,16 @@ test("what is in force on every request: the voice, then every style and sensiti
     text: "The lawsuit",
   });
   appendOwnerInstruction({
+    said,
+    scope: "all",
+    text: "Prefer direct answers over summaries",
+  });
+  appendOwnerInstruction({
+    said,
+    scope: "project:boat",
+    text: "Always check marina hours first",
+  });
+  appendOwnerInstruction({
     effect: "out",
     said,
     scope: "project:boat",
@@ -137,6 +147,8 @@ test("what is in force on every request: the voice, then every style and sensiti
   expect(block).toStartWith("Life's voice");
   expect(block).toContain("Never an emoji");
   expect(block).toContain("(person:kit): The lawsuit");
+  expect(block).toContain("Prefer direct answers over summaries");
+  expect(block).toContain("(project:boat): Always check marina hours first");
   expect(block).not.toContain("Leave it");
   expect(block).not.toContain("{{owner}}");
 });

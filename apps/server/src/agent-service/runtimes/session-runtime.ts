@@ -264,7 +264,6 @@ export interface SessionRow {
   link: (ref: string) => string;
   listInApp?: (a: Agent, ref: string) => Promise<void>;
   readExchanges: Runtime["readExchanges"];
-  readSessionFolder?: Runtime["readSessionFolder"];
   readSessionState: (ref: string) => Promise<SessionState>;
   readSpentSince?: Runtime["readSpentSince"];
 }
@@ -582,7 +581,6 @@ export function sessionRuntime(
       }
     },
     readExchanges: row.readExchanges,
-    readSessionFolder: row.readSessionFolder,
     readSpentSince: row.readSpentSince,
     async send(a, ref, message) {
       // A turn running beside his would branch the conversation: one kept idle reads idle unless another process holds it.

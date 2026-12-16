@@ -1,5 +1,8 @@
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
-import { agentInRole } from "../../agent-service-reads/agent-service-read";
+import {
+  agentInRole,
+  ownAssignmentOf,
+} from "../../agent-service-reads/agent-service-read";
 import { setSettings } from "../../core/settings";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its functions
 import * as lifeThread from "../../host/owner-requests/life-thread";
@@ -13,7 +16,6 @@ import * as openByIdModule from "../../memory/reads/open-by-id";
 import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
 import { readMainBrief } from "../assignments/agent-packet";
 import { openAssignment, register } from "../assignments/assignment-writes";
-import { ownAssignmentOf } from "../assignments/role-agents";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   askedOf,

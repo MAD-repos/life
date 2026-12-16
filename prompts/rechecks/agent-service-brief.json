@@ -1,27 +1,27 @@
 {
-  "codeSha256": "a18c16d0004a4dacbd7069d76973a16faf6d6461bd3ec08595d1920f3a93bbf9",
+  "codeSha256": "68ae6162c7fa83ed7df31dde7341505b2437506c7f1193e6cbf444103ba3c187",
   "engine": "openrouter",
-  "file": "agent-service-brief.v3.md",
+  "file": "agent-service-brief.v4.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
   "outcomes": [
     {
       "id": "agent-service-brief-slots-compose",
       "inputSha256": "a4ea87d21798a0a65626e92ab18a55972ae7a2abde13c7bf8da06632f2c049af",
       "outputSha256": "7e0c9728a8e9d0ef487f64627b99000a046827e4d8c519c80e725397549145c6",
       "passed": true,
-      "systemSha256": "ecf1e50f3b3c301c2f245e74372d187c2199c8c6ae5bac8dd15ccb342926e69a"
+      "systemSha256": "ac5bd86c66cf5bdfc7ac0164b344e8ec1385a6b19a29d6c2898e535bb486b8fb"
     },
     {
       "id": "agent-service-brief-standing-contract-kept",
       "inputSha256": "fafb1a7459ea82765fb62d5c2431e365858824fee47429444ff2fb64b3325788",
       "outputSha256": "629bf5d46ca98a51075d201b99b4f0796a72cb08a856883b1647ebc619948a32",
       "passed": true,
-      "systemSha256": "ecf1e50f3b3c301c2f245e74372d187c2199c8c6ae5bac8dd15ccb342926e69a"
+      "systemSha256": "ac5bd86c66cf5bdfc7ac0164b344e8ec1385a6b19a29d6c2898e535bb486b8fb"
     }
   ],
   "outputs": "prompts/rechecks/agent-service-brief.calls.json",
-  "outputsSha256": "1125a06924cfe373855b445e2a5d2d1e147338167ffe4c766631deb6084e75d3",
-  "promptSha256": "b3f87b0eb9835f9ad98de1345a13e8f3ce9f1c7996c15aa05bc5e7a5eb851436",
+  "outputsSha256": "ef53224bcfbcbea7e629ec06389ddd03c6f561ad91d25cb09102c3c97ebb212b",
+  "promptSha256": "f4fed500a385b692dd1f1fb4659c3df3aa0e17d34d906f2a13649cf8f16b2e95",
   "realCalls": 2
 }

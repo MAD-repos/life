@@ -36,7 +36,6 @@ import {
 } from "../../wire/settings/setting-definitions";
 import { SETTING_SECTIONS } from "../../wire/settings/setting-sections";
 import { autoAddOffOf, setAutoAdd } from "../acts/change-todo-item";
-import { readAgentPostRepos } from "../agents/agent-post-repos";
 import { readPairedApps } from "../connector/oauth-store";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
 import { hasVoiceJobs, voiceStart } from "../processes/voice";
@@ -376,7 +375,7 @@ function readProfile() {
  * His settings as the screen, Ask Life and the terminal read them: per setting its key, words, section, choices, how
  * it is drawn (`controlOf`), default, value now, whether it differs from the default, its rules, and the Mac step that
  * sets it up with its status (`macStep`); the sections in the screen's order; the Mac steps of those sections, each with
- * its words and status, and the words every step's row shares; with Agents, `agentPostRepos`; with Profile, `profile`;
+ * its words and status, and the words every step's row shares; with Profile, `profile`;
  * and, with Devices and pairing, his paired apps.
  */
 type OpenRouterOverlay = ReturnType<typeof openRouterSettingOverlay>;
@@ -506,7 +505,6 @@ export async function readSettingsView(
   const includes = (section: string) =>
     q.key === undefined && (q.section ?? section) === section;
   return {
-    ...(includes("agents") && { agentPostRepos: readAgentPostRepos(current) }),
     ...(steps.length > 0 && {
       macSteps: steps.map(({ page, permission: _, ...m }) => ({
         ...m,
