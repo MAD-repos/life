@@ -18,12 +18,7 @@ import { LEDGER } from "../../memory/store/memory-paths";
 import type { LedgerEntry } from "../../records/ledger-entry";
 import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
 import { notifyPhone } from "../../sources/voice-server/voice-server-push";
-import { openAssignment } from "../assignments/assignment-writes";
-import {
-  defaultWorkerOf,
-  workerAssignmentOf,
-  workerStartBlockOf,
-} from "../assignments/role-agents";
+import { roleAssignmentOf, roleStartBlockOf } from "../assignments/role-agents";
 import type { AgentService } from "../store/agent-service-writes";
 import {
   queue,
@@ -53,17 +48,6 @@ import {
 // tick, plus the asks that wait; never dropped, no age limit.
 
 const ROWS_PER_TICK = 1000;
-
-// A displaced request in this period also needs its own assignment. Registration already opens one.
-const separateWorkerAssignment = (
-  service: AgentService,
-  blocked: string | undefined
-): ReturnType<typeof workerAssignmentOf> => {
-  const worker = defaultWorkerOf(service.db);
-  return worker
-    ? { assignment: openAssignment(service, worker.id, { openedBy: "owner" }) }
-    : workerAssignmentOf(service, blocked);
-};
 
 /** Where told ask `ask` was received (its `ask.told` event row, for any agent), or null before. */
 const receiptOf = (db: AgentService["db"], ask: string) =>
@@ -251,12 +235,16 @@ export async function receiveSpokenAndForwardedOwnerAsks(
   );
   if (orphans.length > 0) {
     const newest = orphans.reduce((n, { a }) => (a.at > n ? a.at : n), "");
-    const blocked = await workerStartBlockOf(agentService, () => newest);
+    const blocked = await roleStartBlockOf(
+      agentService,
+      "worker",
+      () => newest
+    );
     try {
       db.transaction(() => {
         const place =
           since === undefined
-            ? workerAssignmentOf(agentService, blocked)
+            ? roleAssignmentOf(agentService, "worker", undefined, blocked)
             : undefined;
         queue(
           db,
@@ -266,7 +254,10 @@ export async function receiveSpokenAndForwardedOwnerAsks(
               return [];
             }
             const target =
-              place ?? separateWorkerAssignment(agentService, blocked);
+              place ??
+              roleAssignmentOf(agentService, "worker", undefined, blocked, {
+                separate: true,
+              });
             return "assignment" in target
               ? [
                   {

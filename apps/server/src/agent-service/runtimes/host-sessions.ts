@@ -7,7 +7,6 @@ import { log } from "../../core/log";
 import { AGENT_ACTS, LIFE_CODE_DIR } from "../../core/paths";
 import { HAS_LOGIN_SHELL } from "../../core/platform";
 import { exec } from "../../core/proc";
-import { settings } from "../../core/settings";
 import { TERMINAL_ENTRYPOINT } from "../../host/agents/open-session-records";
 import { mailedTo } from "../../host/outputs/report";
 import { ownMailAddressesNow } from "../../memory/units/sources";
@@ -101,7 +100,6 @@ const readOwnAddresses = () => {
 /** What the guard reads beside a call (`SendFacts`): the hook's environment at each spawn, the agent tool server's `/guard`. */
 export const readSendFacts = (): SendFacts => ({
   ownAddresses: readOwnAddresses(),
-  postRepos: settings().agentService?.agentPostRepos ?? [],
 });
 
 /** The environment the guard's hook reads (`send-guard-hook.ts`), read at each spawn. Throws with no script: no agent starts unguarded. */
@@ -134,19 +132,6 @@ export async function isRunByAnother(args: string[], own?: Set<number>) {
   }
   return stdout.split("\n").some((pid) => pid.trim() && !mine.has(Number(pid)));
 }
-
-/** A session file's folder field. */
-const CWD = /"cwd":("(?:[^"\\]|\\.)*")/;
-/** The folder the first of `lines` naming one (`"cwd"`, a top-level field: inside text it is escaped) says. */
-export const cwdOf = (lines: string[]): string | undefined => {
-  for (const l of lines) {
-    const m = CWD.exec(l);
-    if (m?.[1]) {
-      return JSON.parse(m[1]) as string;
-    }
-  }
-  return undefined;
-};
 
 /** Life's Terminal launcher's script, as its command line names it (`pi-terminal.ts`, or `.js` bundled). */
 const TERMINAL_LAUNCHER = /\/pi-terminal\.[jt]s(?: |$)/;

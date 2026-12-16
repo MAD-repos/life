@@ -15,12 +15,8 @@ const AGENT_SERVICE_WITH_RUNTIMES: string[] = [
   ...AGENT_SERVICE_BASE,
   "agent-service-runtimes",
 ];
-const AGENT_SERVICE_WITH_T3: string[] = [
-  ...AGENT_SERVICE_WITH_RUNTIMES,
-  "agent-service-t3",
-];
 const AGENT_SERVICE_WITH_OWNER_REQUESTS: string[] = [
-  ...AGENT_SERVICE_WITH_T3,
+  ...AGENT_SERVICE_WITH_RUNTIMES,
   "agent-service-owner-requests",
 ];
 const AGENT_SERVICE_WITH_ASSIGNMENTS: string[] = [
@@ -486,20 +482,10 @@ memory-allow-owner-requests memory-reads memory-entry events agent-service-reads
     ],
   ],
   [
-    "agent-service-t3",
-    words("apps/server/src/agent-service/t3/**"),
-    [
-      ...AGENT_SERVICE_WITH_RUNTIMES,
-      ...words(
-        "agent-service-assignments wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters"
-      ),
-    ],
-  ],
-  [
     "agent-service-owner-requests",
     words("apps/server/src/agent-service/owner-requests/**"),
     [
-      ...AGENT_SERVICE_WITH_T3,
+      ...AGENT_SERVICE_WITH_RUNTIMES,
       ...words(
         "wire host-settings host-design host-watcher host-processes host-owner-requests host-platform host-setup host-agents host-status host-acts host-search host-integrations host-connector host-commands host-windows host-night host-messaging host-outputs host-backups host-matters"
       ),

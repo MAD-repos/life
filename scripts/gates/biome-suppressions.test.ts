@@ -11,7 +11,7 @@ const CAPS: Record<string, number> = {
   "lint/nursery/useAtomicUpdates": 1,
   "lint/performance/noAwaitInLoops": 362,
   "lint/performance/noBarrelFile": 19,
-  "lint/performance/noNamespaceImport": 174,
+  "lint/performance/noNamespaceImport": 170,
   "lint/security/noSecrets": 1,
   "lint/style/noNonNullAssertion": 3,
   "lint/style/useErrorCause": 1,

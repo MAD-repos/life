@@ -121,18 +121,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - Cards never block one another: an agent keeps one pending card per matter, any number across matters.
 - The fold: a matter's open assignment moves to its agent; an agent left with nothing open ends.
 - A matter he moved (`hand_over`) stays put (`pinnedAssignmentsOf`); a move whose new holder never begins is rolled back.
-- A matter's coding step (6c): an agent on any runtime whose folder is one of his repos works in its own
-  worktree (`codingFolderOf`, `agent-service/assignments/coding-worktree.ts`), never his checkout; a Claude or Codex session begun elsewhere
-  starts fresh there (#2111); made failing, the session does not start. pi starts
-  no run whose route may keep data (`zdr`, `data_collection: deny`; `pi-runtime.ts`). T3 Code is never needed.
-- His T3 seat (`agentService.t3Seat`, `agent-service/t3/t3-thread.ts`): only while set, and never a second Life's, the worker on a matter's coding step in one of
-  his repos may hand its edits to one T3 thread per assignment (`send_coding_brief_to_t3`), never a runtime of Life's (T3 spawns its own
-  agent: no agent tool server, no send guard). The agent service follows it by reading (`t3_thread.changed`, facts only), sends at most once
-  per turn and never while it runs or he holds the matter; his typing there (T3's store, `createdBy`, read-only; never
-  the text) is his take, and his hand-back in Life resumes the same thread.
-- Life work (`agentService.lifeWork`, only on his own Life) asks Gemini or Astra for a bug or feature in chat.
-  The main session alone starts a fresh T3 thread on his choice (`delegate_life_change_to_t3`), once per report.
-  The worker's final result names whether to update. Life relays it once in chat with an ID-only push.
+- pi starts no run whose route may keep data (`zdr`, `data_collection: deny`; `pi-runtime.ts`).
 - An agent changes a project's repo only on a card he approved, never writes its notes there, and never starts a
   session of its own.
 - The night, the watcher, the connector and recorded content never start an agent.
@@ -153,7 +142,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
 - An assignment's lifecycle (register, open, re-point, wait, notes, close) is `agent-service/assignments/assignment-writes.ts`;
   a fresh session's packet and an agent's rules are `assignments/agent-packet.ts`; the standing roles `role-agents.ts`.
 - The agent service's folders, bottom up, each importing only those before it (fallow's zones; tests and `test-support/` sit
-  above them all): `runtimes/contract.ts`, `store/`, `wakes/wake-rule.ts`, `runtimes/`, `t3/`, `owner-requests/`,
+  above them all): `runtimes/contract.ts`, `store/`, `wakes/wake-rule.ts`, `runtimes/`, `owner-requests/`,
   `assignments/`, `agent-turns/`, `moves/`, `wakes/`, `caretaker/`, `main-session/`, `registered-agent-tools/`, then the top level.
   An upward import fails fallow: move the code down, never allow the edge.
 - A second Life's agent (`isOwnLife` false) gets its agent tool server alone: none of his settings, tools or environment
@@ -172,7 +161,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   session's question ends only once it read his words (`main_question`).
 - The caretaker says nothing technical, fixes memory itself with `correct_memory` (`said` from the
   complaint, `complaintWordsIn`), and sends a fault in Life's code only as an anonymized card mailed to
-  `DEVELOPER_CONTACT` on his Send; with Life work enabled it leaves code fixes to the main session. It also wakes on a paused import (`import.paused`, `receivePausedImports`): an
+  `DEVELOPER_CONTACT` on his Send. It also wakes on a paused import (`import.paused`, `receivePausedImports`): an
   export Life cannot read yet, its shape report (no words) offered as a mail to the developer; the import resumes by
   itself after an update.
 - The main session (`agent-service/main-session/main-session.ts`, one at most) wakes only on his words, never the clock, an

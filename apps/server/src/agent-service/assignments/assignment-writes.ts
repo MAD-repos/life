@@ -1,11 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import type {
-  AgentRow,
-  AssignmentRow,
-} from "../../agent-service-reads/agent-service-read";
+import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import {
-  agentHomeOf,
   agentOf,
   currentAssignmentOf,
   filtersOf,
@@ -24,14 +20,12 @@ import {
 } from "../../agent-service-reads/requested-work";
 import type { AgentRole } from "../../core/agent-role";
 import { clock } from "../../core/clock";
-import { commitPaths } from "../../core/git";
 import { newId } from "../../core/hash";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { pathInside } from "../../core/path-inside";
 import { AGENT_SERVICE_AGENT_FOLDERS } from "../../core/paths";
-import { requestedWorkSince, settings } from "../../core/settings";
+import { requestedWorkSince } from "../../core/settings";
 import { EVENT_CHANNELS } from "../../events/event-channels";
 import { unknownInFilterOf } from "../../events/event-match";
 import {
@@ -545,36 +539,6 @@ export async function stopOpenRun(
         what: "stop",
       })
     );
-}
-
-/**
- * Commits agent `a`'s home (`agentHomeOf`) in his agents repo (`agentService.agentsRepo`) after
- * a turn: in code, never left to the agent. A failure is logged, never fatal.
- */
-export function commitAgentFiles(a: AgentRow, s: AssignmentRow) {
-  const repo = settings().agentService?.agentsRepo;
-  if (!repo) {
-    return;
-  }
-  const home = agentHomeOf(repo, a);
-  const inRepo = home ? pathInside(repo, home) : null;
-  if (inRepo === null) {
-    return;
-  }
-  try {
-    commitPaths(
-      repo,
-      [inRepo || "."],
-      `agent service: ${a.id}'s turn on ${s.id}`
-    );
-  } catch (error) {
-    log("agent-service.runtime", {
-      agent: a.id,
-      ...errorOf(error),
-      ok: false,
-      what: "commit",
-    });
-  }
 }
 
 /**

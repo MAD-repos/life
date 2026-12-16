@@ -421,16 +421,16 @@ test("readClaudeQueryOptions isolates a second Life and forwards loopback replay
 });
 
 test("sendGuardHookOf denies sends under bypassPermissions, fails closed on error, and restricts second-Life tools", async () => {
-  const ownHook = sendGuardHookOf(true, { ownAddresses: [], postRepos: [] });
+  const ownHook = sendGuardHookOf(true, { ownAddresses: [] });
   const sig = new AbortController().signal;
-  const call = (hook: HookCallback, tool_name: string, tool_input: unknown) =>
+  const call = (hook: HookCallback, toolName: string, toolInput: unknown) =>
     hook(
       {
         cwd: tmpdir(),
         hook_event_name: "PreToolUse",
         session_id: "s1",
-        tool_input,
-        tool_name,
+        tool_input: toolInput,
+        tool_name: toolName,
         tool_use_id: "t1",
         transcript_path: "",
       } as never,
@@ -474,11 +474,9 @@ test("sendGuardHookOf denies sends under bypassPermissions, fails closed on erro
   expect(await call(ownHook, "Bash", { command: "ls -la" })).toEqual({});
 
   // Second Life allows only mcp__agent_service__<bare> tools.
-  const secondHook = sendGuardHookOf(
-    false,
-    { ownAddresses: [], postRepos: [] },
-    ["mcp__agent_service__"]
-  );
+  const secondHook = sendGuardHookOf(false, { ownAddresses: [] }, [
+    "mcp__agent_service__",
+  ]);
   expect(
     await call(
       secondHook,
@@ -664,14 +662,14 @@ test("Claude's shell, web and MCP results are rewritten in each tool's own shape
     )
   ).toEqual([{ text: "[hi]", type: "text" }, image]);
   const run = (
-    tool_name: string,
-    tool_response: unknown,
+    toolName: string,
+    toolResponse: unknown,
     hook = resultHookOf(tmpdir())
   ) =>
     hook({
       hook_event_name: "PostToolUse",
-      tool_name,
-      tool_response,
+      tool_name: toolName,
+      tool_response: toolResponse,
       tool_use_id: "toolu_1",
     });
   const out = (await run("WebFetch", {

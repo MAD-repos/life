@@ -151,7 +151,7 @@ Verify the approved conversion on a copy before changing live data. Check that f
 - Not a rename: a new recipe for new units only. A migration may drop lines of a day's episode file.
 - No migration: an optional field old lines truly lack, on a latest-line-wins file or where lacking it is true.
 - The agent service's store (`agent-service.sqlite`) starts from the current `SCHEMA` and `STORE_VERSION`.
-  `openAgentServiceStore` refuses a mismatched store. The v7 to v8 conversion runs offline only with owner approval.
+  `openAgentServiceStore` refuses a mismatched store. Pre-v8 stores are never auto-migrated.
   For subsequent store changes, update the schema and version together. When existing data needs conversion, use a numbered
   step in `STORE_STEPS` (`agent-service/store/store-step.ts`). `runStoreSteps` runs each step at helper startup with a dated
   backup and a transaction that stamps `pragma user_version`. Never run against live app state from a checkout.

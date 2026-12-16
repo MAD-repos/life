@@ -4,8 +4,8 @@ import Testing
 import Wire
 
 /// `read_settings`' parts beside its settings: Mac steps by section with their shared words, a setting's own step,
-/// paired apps, his profile and the repos agents may post to; an older Life's read has none of them.
-@Test func settingsDecodeMacStepsPairedAppsProfileAndPostRepos() throws {
+/// paired apps and his profile; an older Life's read has none of them.
+@Test func settingsDecodeMacStepsPairedAppsAndProfile() throws {
     let view = try SettingsView.parsed(wireText("life/read_settings.json"))
     let words = try #require(view.macStepWords)
     #expect(!words.button.isEmpty && words.word(.needed) != nil && words.word(.broken) != nil)
@@ -16,7 +16,7 @@ import Wire
     #expect(!view.needsMac("general"))
     let profile = try #require(view.profile)
     #expect(profile.goals.first?.number == 1 && profile.called != nil)
-    #expect(view.pairedApps.isEmpty && view.agentPostRepos.isEmpty)
+    #expect(view.pairedApps.isEmpty)
 
     let older = try SettingsView.parsed(#"{"sections":[],"settings":[]}"#)
     #expect(older.macSteps.isEmpty && older.macStepWords == nil && older.profile == nil && older.pairedApps.isEmpty)

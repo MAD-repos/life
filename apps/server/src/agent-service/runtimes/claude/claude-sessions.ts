@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isMeasuredCopy } from "../../../core/clock";
 import type { LinePage } from "../../../core/file-lines";
@@ -15,7 +14,7 @@ import {
 import { readOpenSessionRecords } from "../../../host/agents/open-session-records";
 import type { Agent, Usage } from "../contract";
 import type { SessionState } from "../host-sessions";
-import { cwdOf, isRunByAnother, readOwnChildren } from "../host-sessions";
+import { isRunByAnother, readOwnChildren } from "../host-sessions";
 
 // Claude Code's host sessions: its transcripts under the agent service's login, whether a process holds one, opening and listing
 // one in his Claude app, and where a frozen copy's turns go. The runtime is `claude-sdk-runtime.ts`.
@@ -186,17 +185,6 @@ export const readClaudeSpentSince = (
   return file === undefined
     ? undefined
     : claudeSpentSinceOf(linesOf(file), since);
-};
-
-/** The bytes of a transcript read for its folder: Claude names it in its first lines. */
-const HEAD_BYTES = 256 * 1024;
-
-/** The folder Claude session `ref` ran in, as its transcript says; none without one. */
-export const readClaudeSessionFolder = (ref: string) => {
-  const file = transcriptOf(ref);
-  return file === undefined
-    ? undefined
-    : cwdOf(readFileSync(file).subarray(0, HEAD_BYTES).toString().split("\n"));
 };
 
 /** Whether Claude session `ref` is running elsewhere, idle on disk, or gone. */

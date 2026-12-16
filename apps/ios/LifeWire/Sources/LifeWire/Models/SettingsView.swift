@@ -328,11 +328,9 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
     public let macStepWords: MacStepWords?
     public let pairedApps: [PairedApp]
     public let profile: ProfileSummary?
-    /// The repos his agents may post to (`bun life send-guard repos`), read-only here.
-    public let agentPostRepos: [String]
 
     private enum CodingKeys: String, CodingKey {
-        case version, sections, settings, macSteps, macStepWords, pairedApps, profile, agentPostRepos
+        case version, sections, settings, macSteps, macStepWords, pairedApps, profile
     }
 
     public init(from decoder: any Decoder) throws {
@@ -343,7 +341,6 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         macStepWords = try c.decodeIfPresent(MacStepWords.self, forKey: .macStepWords)
         pairedApps = try c.decodeIfPresent([PairedApp].self, forKey: .pairedApps) ?? []
         profile = try c.decodeIfPresent(ProfileSummary.self, forKey: .profile)
-        agentPostRepos = try c.decodeIfPresent([String].self, forKey: .agentPostRepos) ?? []
         // Android's own pendant sync never shows on the iPhone.
         settings = try c.decode([Setting].self, forKey: .settings).filter {
             $0.key != PhoneSettingValues.Key.androidSyncOn

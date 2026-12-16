@@ -172,7 +172,7 @@ describe("agent-service Codex compatibility: hooks trust and send guard", (): vo
   });
 
   it("enforces PreToolUse send-guard denial on outbound commands while allowing read-only commands", (): void => {
-    const facts = { ownAddresses: ["owner@example.com"], postRepos: [] };
+    const facts = { ownAddresses: ["owner@example.com"] };
     const blockedInput = Object.fromEntries([
       [
         "tool_input",

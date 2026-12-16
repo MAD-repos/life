@@ -8,6 +8,7 @@ import {
   agentWaitOf,
   currentAssignmentOf,
   openTurn,
+  ownAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
 import { MOVE_REASONS } from "../../agent-service-reads/move-read";
 import { clock } from "../../core/clock";
@@ -35,7 +36,6 @@ import type { MainSessionLine } from "../../wire/main-session-wire";
 import { endLostTurns } from "../agent-turns/recover-agent-turns";
 import { readMainBrief, rulesOf } from "../assignments/agent-packet";
 import { openAssignment, register } from "../assignments/assignment-writes";
-import { ownAssignmentOf } from "../assignments/role-agents";
 import { receiveComplaints } from "../caretaker/complaint-intake";
 import { applyAgentChanges } from "../moves/agent-changes";
 import { SessionLive } from "../runtimes/contract";

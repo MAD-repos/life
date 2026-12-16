@@ -202,6 +202,14 @@ export const openAssignmentsOf = (db: Database, id: string) =>
     )
     .all(id);
 
+/** Agent `agent`'s own open assignment (no matter_id and no anchors), the first opened: where its role's work goes. */
+export const ownAssignmentOf = (db: Database, agent: string) =>
+  db
+    .query<{ id: string }, [string]>(
+      "select id from assignment where agent_id = ? and closed_at is null and matter_id is null and id not in (select assignment_id from anchor) order by opened_at limit 1"
+    )
+    .get(agent)?.id;
+
 /** An assignment's last turns, newest first: enough for its last one and a run of failures. */
 export const lastTurns = (db: Database, id: string, n = 4) =>
   db

@@ -3,6 +3,7 @@ import {
   agentOf,
   assignmentOf,
   openAssignmentsOf,
+  ownAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
 import { shortNameOf } from "../../agent-service-reads/move-read";
@@ -20,11 +21,15 @@ import {
   openAssignment,
   tellAssignment,
 } from "../assignments/assignment-writes";
-import { ownAssignmentOf } from "../assignments/role-agents";
 import { pendingOwnerRequestsOf } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
 import { askAssignment, QUESTION_WAIT } from "./main-questions";
-import { askLifeRefOf, entryOfTurn, eyesOn } from "./main-session-turn-state";
+import {
+  askLifeRefOf,
+  entryOfTurn,
+  eyesOn,
+  hisWordsEntryOf,
+} from "./main-session-turn-state";
 
 // A receipt binds a retry to the original handoff, even after a restart.
 const handoffOf = (
@@ -114,7 +119,10 @@ export async function forwardOwnerAskToAgent(
     to,
   });
   const told = await handOn(agentService, destination, said, kind, {
-    entry: entryOfTurn(agentService, turn),
+    entry:
+      entryOfTurn(agentService, turn) === undefined
+        ? undefined
+        : hisWordsEntryOf(agentService, turn, said),
     ref,
   });
   eyesOn(agentService, turn);

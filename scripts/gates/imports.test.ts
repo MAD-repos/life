@@ -314,15 +314,13 @@ test("case instruction-out-reaches-open-matters-from-every-door: appendOwnerInst
 });
 
 // His settings change one way (`changeSetting`, `host/settings/settings-gate.ts`): it alone of his doors writes settings.json; the
-// rest that do are Life's own state (a backup's place, a bridge's source, the tunnel's address) and the send guard's
-// repos (`changeAgentPostRepos`, never a setting).
+// rest that do are Life's own state (a backup's place, a bridge's source, the tunnel's address).
 test("his settings have one writer: setSettings is imported by the gate and the known seeds and state writers only", () => {
   expect(
     importers(["setSettings"], "settings")
       .filter((f) => !f.includes("/test-"))
       .toSorted()
   ).toEqual([
-    "apps/server/src/host/agents/agent-post-repos.ts",
     "apps/server/src/host/backups/backup.ts",
     "apps/server/src/host/http/tailscale.ts",
     "apps/server/src/host/http/web-address.ts",

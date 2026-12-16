@@ -1,5 +1,4 @@
 {
-  "agentPostRepos": ["example/notes", "example/site"],
   "macSteps": [
     {
       "label": "Pair an app",

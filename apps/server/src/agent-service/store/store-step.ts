@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import {
+  hasTable,
   STORE_VERSION,
   storeVersionOf,
 } from "../../agent-service-reads/agent-service-shape";
@@ -11,9 +12,9 @@ import { isAppState } from "../../core/platform";
 import { backUpDb, openWritable } from "../../core/sqlite";
 import { writing } from "./agent-service-writes";
 
-// The agent service's store steps (.claude/rules/memory.md): future post-v8 schema changes append one numbered step
+// The agent service's store steps (.claude/rules/memory.md): post-v8 schema changes append one numbered step
 // here and bump `STORE_VERSION`. Pre-v8 stores are never auto-migrated at startup: `openAgentServiceStore` refuses
-// them (`NOT_MIGRATED`) until an explicit owner-approved offline conversion (`convert-store-v8.ts`) runs.
+// them (`NOT_MIGRATED`).
 
 /** One change to the store's shape: whether a store still needs it, and the change, run in one transaction. */
 export interface StoreStep {
@@ -22,8 +23,24 @@ export interface StoreStep {
   isBefore: (db: Database) => boolean;
 }
 
-/** Post-v8 live store steps. Empty at the v8 epoch; pre-v8 conversion is explicit and offline. */
-export const STORE_STEPS: readonly StoreStep[] = [];
+const RETIRED_T3_TABLES = [
+  "t3_thread",
+  "life_work_handoff",
+  "life_work_follow",
+] as const;
+
+/** Post-v8 live store steps. */
+export const STORE_STEPS: readonly StoreStep[] = [
+  {
+    change: (db) => {
+      for (const table of RETIRED_T3_TABLES) {
+        db.run(`drop table if exists ${table}`);
+      }
+    },
+    id: "drop-t3-life-work",
+    isBefore: (db) => RETIRED_T3_TABLES.some((table) => hasTable(db, table)),
+  },
+];
 
 const MIN_STORE_VERSION = 1;
 

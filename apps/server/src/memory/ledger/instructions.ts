@@ -395,21 +395,34 @@ export const modeOf = (list: readonly Ranked[]): Mode =>
 /** Life's voice (`prompts/life-voice.v1.md`), his name in it: how Life talks to him, an ask in the same voice as an answer. */
 export const lifeVoice = () => briefText("life-voice.v1");
 
+const IN_FORCE_PREFIX = {
+  sensitive: "Never bring this up yourself",
+  style: "How to talk to {{owner}}",
+} as const;
+
 /**
  * What holds on every request a session makes, read fresh each time so it never fades in a long session or at a
- * compaction: Life's voice, then each `style` and `sensitive` instruction in force, whatever its scope.
+ * compaction: Life's voice, then each `style`, `sensitive`, and effectless standing instruction (`NO_EFFECT_LABEL`) in
+ * force, whatever its scope.
  */
 export const readInForce = (now = clock()) =>
   [
     lifeVoice(),
-    ...instructionsNow(now).flatMap((i) =>
-      i.effect === "style" || i.effect === "sensitive"
-        ? [
-            `${i.effect === "sensitive" ? "Never bring this up yourself" : "How to talk to {{owner}}"}${i.scope === "all" ? "" : ` (${i.scope})`}: ${i.text}`.replaceAll(
-              "{{owner}}",
-              readOwnerName()
-            ),
-          ]
-        : []
-    ),
+    ...instructionsNow(now).flatMap((i) => {
+      if (
+        i.effect !== undefined &&
+        i.effect !== "style" &&
+        i.effect !== "sensitive"
+      ) {
+        return [];
+      }
+      const prefix =
+        i.effect === undefined
+          ? "Instruction from {{owner}}"
+          : IN_FORCE_PREFIX[i.effect];
+      const scope = i.scope === "all" ? "" : ` (${i.scope})`;
+      return [
+        `${prefix}${scope}: ${i.text}`.replaceAll("{{owner}}", readOwnerName()),
+      ];
+    }),
   ].join("\n");

@@ -93,8 +93,6 @@ export const CHAT_LEASES = stateFile("chat-leases.json");
 export const AGENT_ACTS = agentServicePath("agent-acts.jsonl");
 /** Where an agent started with no folder runs: a folder of its own, `<agt_…>`, made by the agent service. */
 export const AGENT_SERVICE_AGENT_FOLDERS = agentServicePath("agents");
-/** A coding agent's own git worktree of its project's repo, on any runtime, `<agt_…>` (`agent-service/t3/coding-worktree.ts`): where its sessions run, never his checkout. */
-export const AGENT_SERVICE_WORKTREES = agentServicePath("worktrees");
 /** One-off projects' work folders, `<id>/` each with its own repo: where its agent's sessions run, made when it registers, kept after it ends (the owner, 28 Nov 2026: outside his agents repo). */
 export const PROJECT_WORK_FOLDERS = join(LIFE_STATE_DIR, "projects");
 /** Where the agent service's pi keeps its sessions (`sessions/`) and its agent folder (`agent-service/runtimes/pi/pi-runtime.ts`). */

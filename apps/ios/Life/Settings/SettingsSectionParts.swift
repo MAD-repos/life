@@ -20,8 +20,6 @@ struct SettingsSectionParts: View {
             if let profile = view?.profile { ProfileRows(profile: profile, path: $path) }
         case ("agents", true):
             YourAgents(path: $path)
-        case ("agents", false):
-            if let view { AgentPostRepos(repos: view.agentPostRepos) }
         case ("devicesAndPairing", false):
             if let view { PairedApps(apps: view.pairedApps) }
         default:

@@ -178,10 +178,6 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
 
 Its message poll first hears voice notes with no line (`hearVoiceNotes`): reading, not an act.
 
-The repos his agents may post to (`agentService.agentPostRepos`) are part of the send guard, never a setting: changed only by
-`changeAgentPostRepos` (`host/agents/agent-post-repos.ts`) from the terminal (`bun life send-guard repos`), never by Ask
-Life, the connector or an agent (`OWNER_WRITES` and the send guard refuse it).
-
 ## Life serves no page
 
 Only `/mcp`, its OAuth, Ask Life's files (`/files`, his app's token only, never an agent's: an upload up to 25 MiB (also a typed card's files, stamped into `draft-files/` by `host/owner-requests/draft-files.ts`), a download of a file his thread still shows, and of a card's draft file as stamped when asked, while his deletion hides neither; `http/ask-files-routes.ts`), a chat message's files (`/chat-files/<token>`, his app's token only, a sealed chat file token the only key; `http/chat-files-routes.ts`), the phone's web address proof (`POST /web-address/proof`, his app's token only: the relay's challenge out, the App Attest proof in; `http/web-address.ts`), the voice server's routes under `/voice` (forwarded as they came, their own tokens the only auth, never its map page;

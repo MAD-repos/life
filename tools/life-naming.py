@@ -156,6 +156,10 @@ def other_finish(path, line):
             'expect(stream.ends).toEqual(["finish"]);',
             'ends.push("finish");', 'ends: ["finish"],',
         }
+    if path == "scripts/gates/check-outcome.ts":
+        return line.strip() == 'eventKind: "finish",'
+    if path == "scripts/gates/check-logger-v2.test.ts":
+        return line.strip() == '(e) => e.eventKind === "finish" && e.result === "preflight_failed"'
     return path.endswith("/2026-11-26-original-components.md") and "(`finish`, `:716`)" in line
 
 
@@ -227,10 +231,10 @@ def scan(pairs, paths):
 # Exact matching lines only. A new hit in a plan, a gate or a test must fail.
 # Digest the multiset, so moving lines in a document is harmless, copying one is not.
 EVIDENCE = {
-    "history": "70bfcc4c3985a7f2256d34562edb35a6b6d08de77a6164860e6746255e7d9297",
-    "verification fixtures": "5d827a4bc78fa76d6fbb6919487ee0d27a4d6b2f12a3939bc4a528724bd9bebc",
+    "history": "bcc3a831d21fd1b4b793d0e593b3ae8db0165872ef7f3aeaf906410882ca3267",
+    "verification fixtures": "989ed1cc46b9f4d3f9db74fbbd66308cca6c1149ae20fa9b542a18ced8b2173c",
     "persistent identity": "eaf8794fc727f152f634c06a36297fed01f29444bfb1d513107562cf4b3ff912",
-    "unrelated literal": "cdacd663ac28b0fca9b6a543bc2367f343e074702e51557c35c155b93ab32afd",
+    "unrelated literal": "abc0fbfe63872b146b8b7b7bb91e8cafc02a790d9b4b641a6d8e7ee6c36c359e",
 }
 
 
@@ -312,7 +316,7 @@ def retirement(pairs, paths, skipped):
 # Pinned multiset digests for non-active retirement evidence (no counts, no broad exclusions).
 FAMILY_EVIDENCE = {
     "history": "fa1834f1e5c171d9b34a1c274c5ac0f59de20fecf81475dd36061638a5950b1f",
-    "immutable_evidence": "d1c3b9f8530699f38177895e7b1c2e1933a1f6e15a13d1f5cfb28cd32e7e2439",
+    "immutable_evidence": "6897f32b6ba974288b5e9805b2acd409e104d3a9e17f2fe441df93b2dc0e187b",
     "migration_input": "ffdaf8ac59137be88d81fe5daaa8d34feb82346e88ed4835a8f0b26e5e289d8b",
     "negative_test": "7ec9e7cb68eb2f4ebfd5d472ffb0159889d662e236cf3d9fd9730248e947759a",
     "unrelated_domain": "97659a2cdf659f84011fcc1cf6b0ad5e2232c894e2e9a7ea0811fae9dedaac5b",
@@ -663,10 +667,16 @@ def main():
         return bool(result["changedEvidence"])
     pairs, kept = mapping(Path(PLAN).read_text())
     files, skipped, changes, definitions = scan(pairs, paths)
-    # Life work now follows every launch automatically.
-    current = set(pairs.values()) - {pairs["follow_life_work"]}
+    # Retired tools removed after the naming switch (follow_life_work, lifeWork and T3 seat tools).
+    retired_tools = {
+        pairs["follow_life_work"],
+        "delegate_life_change_to_t3",
+        "read_t3_thread",
+        "send_coding_brief_to_t3",
+    }
+    current = set(pairs.values()) - retired_tools
     switched = current <= definitions.keys()
-    expected = set(kept) | {"web_search", "web_fetch"} | (current if args.verify or args.check_all or switched else set(pairs))
+    expected = (set(kept) - retired_tools) | {"web_search", "web_fetch"} | (current if args.verify or args.check_all or switched else set(pairs))
     unexpected = sorted(definitions.keys() - expected)
     duplicates = sorted(name for name, count in definitions.items() if count > 1)
     missing = sorted(expected - definitions.keys())

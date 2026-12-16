@@ -641,21 +641,12 @@ test("the agent tool server serves the connector's reads beside an agent's tools
   }
 });
 
-/** What the agent tool server of an agent of each role lists, every tool offered: his own Life, its Life work, T3 and Apify set, his to-do list and `told-life` on. */
+/** What the agent tool server of an agent of each role lists, every tool offered: his own Life, Apify set, his to-do list and `told-life` on. */
 async function everyRoleToolServer() {
   const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
   const todoList = spyOn(outputs, "isOn").mockReturnValue(true);
   const wasSources = settings().sources;
   setSettings({ sources: [...new Set([...wasSources, "told-life" as const])] });
-  const was = settings().agentService;
-  setSettings({
-    agentService: {
-      ...was,
-      lifeWork: { core: "t-core", ui: "t-ui" },
-      runtimes: was?.runtimes ?? {},
-      t3Seat: { model: "test-model", provider: "testProvider" },
-    },
-  });
   process.env[APIFY_KEY_ENV] = "test-apify-token";
   try {
     // One agent per standing role (`one_agent_per_role`), made once.
@@ -678,26 +669,23 @@ async function everyRoleToolServer() {
     };
   } finally {
     delete process.env[APIFY_KEY_ENV];
-    setSettings({ agentService: was ?? null });
     own.mockRestore();
     todoList.mockRestore();
     setSettings({ sources: wasSources });
   }
 }
 
-// Regression case `every-door-tool-passes-the-send-guard` (#2325): `send_life_work` shipped refused by the guard as a
-// send (#2322), so his code asks reached no thread. Every tool the agent tool server offers, the optional ones on, goes through.
+// Regression case `every-door-tool-passes-the-send-guard` (#2325): every tool the agent tool server offers, the optional ones on, goes through.
 test("the send guard lets every tool of the agent tool server through", async () => {
   const names = Object.values(await everyRoleToolServer()).flatMap((tools) =>
     tools.map((t) => t.name)
   );
-  expect(names).toContain("delegate_life_change_to_t3");
-  expect(names).toContain("send_coding_brief_to_t3");
+  expect(names).toContain("forward_owner_ask_to_agent");
   expect(
     names.flatMap((name) => {
       const why = sendRefusalOf(
         { tool_input: {}, tool_name: `mcp__agent_service__${name}` },
-        { ownAddresses: [], postRepos: [] }
+        { ownAddresses: [] }
       );
       return why === undefined ? [] : [`${name}: ${why}`];
     })
@@ -727,9 +715,7 @@ const ROLE_TOOL_SERVERS = {
       "read_complaint",
       "read_contested_request",
       "read_forwarded_owner_ask",
-      "read_t3_thread",
       "replace_matter_work_notes",
-      "send_coding_brief_to_t3",
       "set_assignment_wake_conditions",
       "submit_request_for_owner",
     ],
@@ -747,7 +733,6 @@ const ROLE_TOOL_SERVERS = {
       "change_todo_item",
       "correct_memory",
       "create_matter",
-      "delegate_life_change_to_t3",
       "delete_from_memory",
       "forward_owner_ask_to_agent",
       "open_mac_setup_step",
@@ -774,9 +759,7 @@ const ROLE_TOOL_SERVERS = {
       "read_assignment_question",
       "read_contested_request",
       "read_forwarded_owner_ask",
-      "read_t3_thread",
       "replace_matter_work_notes",
-      "send_coding_brief_to_t3",
       "set_assignment_wake_conditions",
       "submit_request_for_owner",
     ],

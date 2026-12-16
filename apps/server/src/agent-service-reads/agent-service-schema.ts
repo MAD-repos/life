@@ -201,30 +201,6 @@ create table if not exists quiet_line (
   at text not null,
   rev text not null
 );
--- A matter's coding step in T3 Code (\`agent-service/t3/t3-thread.ts\`): its one thread, Life's last send, and what Life last saw of it.
-create table if not exists t3_thread (
-  assignment_id text primary key,
-  thread_id text not null,
-  link text not null,
-  sent_at text not null,
-  sent_turn integer,
-  taken_at text,
-  seen text not null default ''
-);
--- Life work's one hand-off per ask (\`agent-service/t3/life-work.ts\`): its thread; \`error\` until T3 confirms it took it.
-create table if not exists life_work_handoff (
-  key text primary key,
-  thread text not null,
-  handed_at text not null,
-  error text
-);
-create table if not exists life_work_follow (
-  id text primary key,
-  what text not null,
-  entry integer not null,
-  asked_at text not null,
-  told_at text
-);
 create table if not exists move (
   ask text primary key,
   agent_id text not null,
@@ -268,7 +244,6 @@ create index if not exists thread_entry_by_turn on thread_entry (turn_id);
 create index if not exists thread_entry_settings_offer on thread_entry (id) where instr(answer, '\`\`\`life:settings') > 0;
 create index if not exists thread_entry_reacted_at on thread_entry (unixepoch(json_extract(reactions, '$[#-1].at'))) where reactions != '[]' and deleted_at is null;
 create index if not exists main_question_by_assignment on main_question (assignment_id);
-create index if not exists life_work_follow_untold on life_work_follow (id) where told_at is null;
 create index if not exists assignment_by_opened on assignment (opened_by, opened_at);
 create index if not exists assignment_by_closed_matter on assignment (closed_at, matter_id);`;
 

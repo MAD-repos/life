@@ -1,7 +1,6 @@
 {
   "ActionPill": "DesignSystem/ActionPill.swift",
   "AgentPage": "Settings/AgentPage.swift",
-  "AgentPostRepos": "Settings/AgentPostRepos.swift",
   "AllSetCelebrationMark": "Onboarding/AllSetCelebrationMark.swift",
   "AllSetInlineCard": "Onboarding/AllSetInlineCard.swift",
   "AmountBox": "LifeUI/AmountBox.swift",

@@ -25,14 +25,13 @@ export const OwnerChange = z
       "chat-marks",
       "chat-act",
       "paired-app",
-      "agent-post-repos",
     ]),
     allowedBy: z.string().min(1),
     at: z.iso.datetime({ offset: true }),
     from: OwnerChangeFrom.optional(),
     /**
-     * What it changed: a setting's key, the file of truth/ a directory change wrote, the chat marks' scopes, an app's
-     * client id, or `agentService.agentPostRepos`.
+     * What it changed: a setting's key, the file of truth/ a directory change wrote, the chat marks' scopes, or an app's
+     * client id.
      */
     ref: z.string().min(1),
     schemaVersion: z.literal(1),

@@ -143,31 +143,22 @@ export const Settings = z
      * left out, and every worker, takes `defaultRuntime` (the owner's word of 22 Nov 2026). A runtime named here
      * that can't run falls to pi (`agent-service/runtimes/runtime-fallback.ts`). Changing either switches the standing agent it
      * names a new runtime for, as his `hand_over` would (`followRuntimeSettings`, his word of 9 Dec 2026).
-     * `agentPostRepos`: the GitHub repos (`owner/name`) where an agent of his own Life may comment, open an issue or review
-     * by itself, each post ending with `AGENT_POST_SIGNATURE` (`agent-service/runtimes/send-guard.ts`); absent means none.
      * `agentsRepo`: his agents' git repo (an absolute path): each assignment's notes file, under `assignments/`, and each
      * agent's home, committed by the agent service after each turn; absent, the notes files live under the agent service's own folders and
      * nothing is committed.
      * `claudeApp`: the Claude app (an absolute path to its `.app`) his "Continue on your Mac" opens a Claude agent's session in; left out,
      * `/Applications/Claude.app`. Two Claude apps share one bundle id, so it is named by path (22 Nov 2026).
      * `claudeLogin`: the Claude Code login his own agents' Claude sessions, and Life's own claude engine calls (pipeline,
-     * quota, evals: `models/providers/claude.ts`), run on (`CLAUDE_CONFIG_DIR`, as T3's provider instances point theirs),
+     * quota, evals: `models/providers/claude.ts`), run on (`CLAUDE_CONFIG_DIR`),
      * and the account it must be signed in as: on another, or signed out, no Claude session
      * starts (`readClaudeBlock`); his Claude app then neither lists nor opens them (`isUsingOwnerClaudeLogin`). Left out,
      * Claude Code's default login (`~/.claude`).
      * `webSearch`: the providers `web_search` asks, in order, for an agent of his own Life on pi (`web-search/`); one
      * whose key his environment lacks is skipped. Left out, Life's chain (`WEB_SEARCH_CHAIN`, the owner's word of 22 Nov
      * 2026).
-     * `t3Seat`: his own T3 Code install as the seat of a matter's coding step (plan step 7, #2040; `agent-service/t3/t3-thread.ts`):
-     * the T3 provider instance, model and model options its threads run on. Left out, no T3 code runs: pi codes in
-     * its own worktree (`agent-service/t3/coding-worktree.ts`).
-     * `lifeWork`: opt into a new T3 thread in reposFolder/life per report. Legacy thread ids are ignored.
      */
     agentService: z
       .object({
-        agentPostRepos: z
-          .array(z.string().regex(/^[\w.-]+\/[\w.-]+$/))
-          .optional(),
         agentsRepo: z
           .string()
           .refine(isAbsolute, "an absolute path")
@@ -181,13 +172,6 @@ export const Settings = z
           .strict()
           .optional(),
         defaultRuntime: RuntimeName.optional(),
-        lifeWork: z
-          .object({
-            core: z.string().min(1).optional(),
-            ui: z.string().min(1).optional(),
-          })
-          .strict()
-          .optional(),
         off: z.boolean().optional(),
         requestedWorkSince: z.iso.datetime().optional(),
         roleRuntimes: z.partialRecord(AgentRole, RuntimeName).optional(),
@@ -202,14 +186,6 @@ export const Settings = z
               .strict()
           )
           .default({}),
-        t3Seat: z
-          .object({
-            model: z.string().min(1),
-            options: z.record(z.string(), z.string()).optional(),
-            provider: z.string().min(1),
-          })
-          .strict()
-          .optional(),
         webSearch: z.array(WebSearchProviderName).min(1).optional(),
       })
       .strict()

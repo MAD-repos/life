@@ -257,7 +257,7 @@ export async function readClaudeQueryOptions(
         "mcp__agent_service__",
         ...(isSecondLifeReading() ? [`mcp__${READS_SERVER}__`] : []),
       ];
-  const facts = isOwn ? readSendFacts() : { ownAddresses: [], postRepos: [] };
+  const facts = isOwn ? readSendFacts() : { ownAddresses: [] };
   const hook = sendGuardHookOf(isOwn, facts, allowedPrefixes);
   pruneResults(CLAUDE_RESULTS, clock().getTime());
   return {

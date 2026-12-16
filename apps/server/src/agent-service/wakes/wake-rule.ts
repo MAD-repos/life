@@ -33,7 +33,6 @@ import {
   OWNER_REQUEST_EVENTS,
   OWNER_REQUEST_REVISION_ASKED,
   REPLY_REACTED,
-  T3_THREAD_CHANGED,
 } from "../../events/events";
 import type { readIsDirect } from "../../memory/matters/matter-direct";
 import { readMatterHolds } from "../../memory/matters/matter-list";
@@ -225,7 +224,6 @@ const AT_ONCE = [
   MAIN_QUESTION,
   MATTER_HANDED_BACK,
   REPLY_REACTED,
-  T3_THREAD_CHANGED,
 ];
 
 /** His words to an agent: told (`forward_owner_ask_to_agent`), asked (the main session's question) or reacted to (its late reply). */

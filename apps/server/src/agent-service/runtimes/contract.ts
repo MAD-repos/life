@@ -168,12 +168,6 @@ export interface Runtime {
   /** Session `ref`'s exchanges as its own file holds them (`session-exchanges.ts`), read for a move's delta; none when it has no file. */
   readExchanges: (ref: string, page?: LinePage) => Promise<Exchange[]>;
   /**
-   * The folder session `ref` ran in, as its own file says (Claude's transcript, Codex's rollout: both find or keep a
-   * session by its folder); none when unknown, or on a runtime whose session goes wherever it runs (pi). The wake starts
-   * fresh rather than resume one begun elsewhere (a coding agent's new worktree, `codingFolderOf`).
-   */
-  readSessionFolder?: (ref: string) => string | undefined;
-  /**
    * What session `ref` spent after `since` (ISO), as its own file holds it (Claude's transcript, Codex's rollout, pi's
    * session file): read once his own run of it on his Mac let go, when the agent service ran none meanwhile, and for an agent service turn a
    * restart cut (from its start); none when nothing was spent.

@@ -44,8 +44,6 @@ type LogKind =
   | "agent-service.runtime_fallback"
   | "agent-service.session_open"
   | "agent-service.session_taken_back"
-  | "agent-service.life_work"
-  | "agent-service.t3"
   | "agent-service.store_step"
   | "agent-service.step_recovered"
   | "agent-service.trust_boundary"

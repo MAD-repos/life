@@ -36,11 +36,6 @@ import { isWokenOnlyByHisWords } from "../../records/registered-agent";
 import { runAgentTurn } from "../agent-turns/run-agent-turn";
 import { recordSpendTurn } from "../agent-turns/settle-agent-turn";
 import { readAgentTurnContext } from "../assignments/agent-packet";
-import {
-  codingFolderOf,
-  isSessionElsewhere,
-  readMatterCodingRepo,
-} from "../assignments/coding-worktree";
 import { resumedRecordOf } from "../assignments/packet-records";
 import { sessionAgentFor } from "../assignments/session-agent";
 import {
@@ -293,23 +288,8 @@ async function dispatchWake(
       ? lastSweptEnd(db, s.id, turn)
       : undefined;
   const { session } = a;
-  const repoPath = await readMatterCodingRepo(s.matter_id);
-  const matterWork = { matterId: s.matter_id, repoPath };
-  const workFolder = codingFolderOf(a, undefined, matterWork);
-  const isElsewhere =
-    session !== null && isSessionElsewhere(runtime, session, workFolder);
-  if (isElsewhere) {
-    log("agent-service.turn", {
-      agent: a.id,
-      turn,
-      what: "fresh.session_elsewhere",
-    });
-  }
   const isFresh =
-    !session ||
-    state === "gone" ||
-    isElsewhere ||
-    !canResumeWork(db, s, session, turn);
+    !session || state === "gone" || !canResumeWork(db, s, session, turn);
   const moved = [
     ...(requestedWorkSince() === undefined
       ? await movedLinesOf(agentService, move, s, a)
@@ -332,8 +312,8 @@ async function dispatchWake(
   const agent = sessionAgentFor(db, a, {
     assignmentId: s.id,
     cause,
-    matterWork,
     session: isFresh ? null : session,
+    subjectKey: s.matter_id ?? undefined,
     turnId: turn,
   });
   if (isFresh) {

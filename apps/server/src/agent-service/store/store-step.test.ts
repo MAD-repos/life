@@ -3,6 +3,8 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  columnsOf,
+  hasTable,
   isOldShape,
   NOT_MIGRATED,
   STORE_VERSION,
@@ -11,7 +13,7 @@ import {
 import { openWritable } from "../../core/sqlite";
 import { openAgentServiceStore } from "./agent-service-writes";
 import type { StoreStep } from "./store-step";
-import { applyStoreStep, runStoreSteps } from "./store-step";
+import { applyStoreStep, runStoreSteps, STORE_STEPS } from "./store-step";
 
 const COPY_OF_FIRST = /^agent-service-before-first-.*\.sqlite$/;
 const COPY_OF_SECOND = /^agent-service-before-second-.*\.sqlite$/;
@@ -137,17 +139,52 @@ describe("applyStoreStep", () => {
 });
 
 describe("the old shape", () => {
-  it("a column gone is old; a table SCHEMA lacks is ignored; a table of SCHEMA gone is old to openAgentServiceStore only", () => {
+  it("a column gone is old; an unknown table SCHEMA lacks is ignored; a table of SCHEMA gone is old to openAgentServiceStore only", () => {
     const { path } = fresh();
     const db = openWritable(path, WAIT_MS, { strict: true });
-    db.run("create table retired_one (x text)");
-    const withRetired = isOldShape(db);
-    db.run("drop table life_work_follow");
-    const shapes = [withRetired, isOldShape(db), isOldShape(db, true)];
+    db.run("create table unrelated_extra (x text)");
+    const withExtra = isOldShape(db);
+    db.run("drop table move");
+    const shapes = [withExtra, isOldShape(db), isOldShape(db, true)];
     db.run("alter table quiet_line drop column eta");
     shapes.push(isOldShape(db));
     db.close();
     expect(shapes).toStrictEqual([false, false, true, true]);
+  });
+
+  it("runStoreSteps upgrades a v8 store holding retired T3/life-work tables to exact v9 schema parity", () => {
+    const { dir, path } = freshAt(STORE_VERSION - 1);
+    const db = openWritable(path, WAIT_MS, { strict: true });
+    db.run(
+      "create table t3_thread (assignment_id text primary key, thread_id text not null, link text not null, sent_at text not null, sent_turn integer, taken_at text, seen text not null default '')"
+    );
+    db.run(
+      "create table life_work_handoff (key text primary key, thread text not null, handed_at text not null, error text)"
+    );
+    db.run(
+      "create table life_work_follow (id text primary key, what text not null, entry integer not null, asked_at text not null, told_at text)"
+    );
+    db.run(
+      "create index life_work_follow_untold on life_work_follow (id) where told_at is null"
+    );
+    db.close();
+    expect(isRefused(path)).toBe(true);
+
+    runStoreSteps(path, dir, STORE_STEPS);
+
+    expect(isRefused(path)).toBe(false);
+    const upgraded = openWritable(path, WAIT_MS, { strict: true });
+    const clean = openAgentServiceStore(join(dir, "clean.sqlite"));
+    try {
+      expect(storeVersionOf(upgraded)).toBe(STORE_VERSION);
+      expect(hasTable(upgraded, "t3_thread")).toBe(false);
+      expect(hasTable(upgraded, "life_work_handoff")).toBe(false);
+      expect(hasTable(upgraded, "life_work_follow")).toBe(false);
+      expect(columnsOf(upgraded)).toEqual(columnsOf(clean));
+    } finally {
+      upgraded.close();
+      clean.close();
+    }
   });
 
   it("openAgentServiceStore refuses a store below STORE_VERSION, and opens it once stamped", () => {

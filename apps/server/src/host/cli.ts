@@ -49,7 +49,6 @@ import { buildDesignCommand } from "./commands/design-command";
 import {
   addPairedAppsSubcommands,
   buildAgentsCommand,
-  buildSendGuardCommand,
 } from "./commands/grants-command";
 import { buildImessageAutomationCommand } from "./commands/imessage-automation-command";
 import { buildInstructionsCommand } from "./commands/instructions-command";
@@ -268,7 +267,6 @@ export function buildProgram(
     buildInstructionsCommand,
     buildMemoryCommand,
     buildPairCommand,
-    buildSendGuardCommand,
     buildSettingsCommand,
     buildSignInCommand,
     buildVoiceCommand,

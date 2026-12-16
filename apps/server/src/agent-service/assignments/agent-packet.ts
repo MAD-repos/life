@@ -11,14 +11,12 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { apifyToken } from "../../apify/backend";
 import { asDataOf } from "../../core/data-tag";
-import { AGENT_POST_SIGNATURE } from "../../core/life-names";
 import {
   LIFE_CODE_DIR,
   LIFE_STATE_DIR,
   OWNER_DATA_DIR,
   selfCommandOf,
 } from "../../core/paths";
-import { settings } from "../../core/settings";
 import type { Truth } from "../../memory/identity/read-truth";
 import {
   loadTruth,
@@ -38,7 +36,6 @@ import { briefText } from "../../models/prompt-parts";
 import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
 import { isSecondLifeReading } from "../runtimes/connector-reads";
 import type { AgentService } from "../store/agent-service-writes";
-import { readLifeWork } from "../t3/life-work";
 import { eventsDataOf } from "../wakes/wake-rule";
 import { firstTurnOf } from "./first-turns";
 import {
@@ -52,25 +49,21 @@ import { caretakerBriefOf } from "./role-agents";
 // hold (`rulesOf`): its brief, then the agent tool contract.
 
 /**
- * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/agent-service-brief.v3.md`): the
+ * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/agent-service-brief.v4.md`): the
  * agent tool contract, his one gate (what waits on his yes), Life's voice for its cards, where it may write and how it
- * waits; on his own Life, the send guard (`send-guard.ts`) and the repos it may post to itself; while he connected Apify
+ * waits; on his own Life, the send guard (`send-guard.ts`); while he connected Apify
  * (his word of 22 Nov 2026), how to use it.
  */
 function contractOf(id: string, isOwn: boolean) {
-  const repos = settings().agentService?.agentPostRepos ?? [];
   const on = [
     isOwn ? "ownLife" : "otherLife",
-    ...(isOwn && repos.length > 0 ? ["agentPostRepos"] : []),
     ...(!isOwn && isSecondLifeReading() ? ["secondLifeReading"] : []),
     ...(apifyToken() === undefined ? [] : ["apify"]),
   ];
-  return briefText("agent-service-brief.v3", on, {
+  return briefText("agent-service-brief.v4", on, {
     id,
     lifeVoice: lifeVoice(),
     recipientRule: RECIPIENT_RULE,
-    repos: repos.join(", "),
-    signature: AGENT_POST_SIGNATURE,
   });
 }
 
@@ -80,13 +73,13 @@ const BLOCK_GUIDE = Object.entries(BLOCKS)
   .join(", ");
 
 /**
- * The main session's brief (`prompts/main-session.v7.md`): what it is, how it answers and acts, read at each call so his
+ * The main session's brief (`prompts/main-session.v8.md`): what it is, how it answers and acts, read at each call so his
  * name stays current. His words come in each message after it. Its `answerFirst` (`prompts/answer-first.v2.md`) is how
  * an answer opens; regression (4 Dec 2026): asked who his usual taxi was, the answer drafted the card first, then
  * retold the draft at length instead of naming her.
  */
-export const readMainBrief = (hasLifeWork = Boolean(readLifeWork())) =>
-  briefText("main-session.v7", hasLifeWork ? ["lifeWork"] : [], {
+export const readMainBrief = () =>
+  briefText("main-session.v8", [], {
     answerFirst: briefText("answer-first.v2"),
     blockGuide: BLOCK_GUIDE,
     designHelper: JSON.stringify({
@@ -107,8 +100,8 @@ export const rulesOf = (
   isOwn: boolean
 ) =>
   a.role === "main"
-    ? readMainBrief(Boolean(readLifeWork(isOwn)))
-    : `${a.role === "caretaker" ? caretakerBriefOf(Boolean(readLifeWork(isOwn))) : a.brief}\n\n${contractOf(a.id, isOwn)}`;
+    ? readMainBrief()
+    : `${a.role === "caretaker" ? caretakerBriefOf() : a.brief}\n\n${contractOf(a.id, isOwn)}`;
 
 /**
  * A project in a packet, read as data: its line and his notes from his directory (`projectHeaderOf`, clipped to

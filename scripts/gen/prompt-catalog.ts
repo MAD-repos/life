@@ -49,7 +49,7 @@ export const FRAMES = {
   },
   voice: {
     after:
-      "Each `style` and `sensitive` instruction of the owner's in force, read fresh on every request (`inForceOf`).",
+      "Each `style`, `sensitive`, and effectless standing instruction of the owner's in force, read fresh on every request (`readInForce`).",
     before: "No owner rule: `{{owner}}` filled.",
     hasOwnerRule: false,
     title: "Life's voice (`lifeVoice`, `memory/ledger/instructions.ts`)",
@@ -74,7 +74,7 @@ export const CATALOG: Record<string, Entry> = {
   "agent-service-brief": {
     frame: "brief",
     input:
-      "Parts on: own Life or a second one (`ownLife`, `otherLife`), its reads (`secondLifeReading`), repos it may post on (`agentPostRepos`), Apify (`apify`). Fills: its `id`, Life's voice (`lifeVoice`), the `recipientRule`, the `repos`, the `signature`. Before it, the agent's own brief.",
+      "Parts on: own Life or a second one (`ownLife`, `otherLife`), its reads (`secondLifeReading`), Apify (`apify`). Fills: its `id`, Life's voice (`lifeVoice`), the `recipientRule`. Before it, the agent's own brief.",
     subgroup: "Briefs",
     when: "Every session of a registered agent, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`).",
   },
@@ -113,8 +113,7 @@ export const CATALOG: Record<string, Entry> = {
   },
   "caretaker-brief": {
     frame: "brief",
-    input:
-      "Parts on: `lifeWork` on his own Life with Life work enabled, else `audit`. Fill: Life's developer contact (`developerContact`).",
+    input: "Fill: Life's developer contact (`developerContact`).",
     subgroup: "Briefs",
     when: "The caretaker's brief, read fresh for each session (`caretakerBriefOf`, `agent-service/assignments/role-agents.ts`; `rulesOf`).",
   },
@@ -172,13 +171,7 @@ export const CATALOG: Record<string, Entry> = {
   "life-voice": {
     frame: "voice",
     subgroup: "Briefs",
-    when: "Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `inForceOf`).",
-  },
-  "life-work-opening": {
-    frame: "brief",
-    input: "After it, the report and its context.",
-    subgroup: "Briefs",
-    when: "Each new T3 thread he chooses for Life work (`delegateLifeChangeToT3`, `agent-service/t3/life-work.ts`).",
+    when: "Every agent request: in the registered agent's standing brief and first in what holds on each request (`lifeVoice`, `readInForce`).",
   },
   "main-session": {
     frame: "brief",
@@ -371,12 +364,6 @@ export const CATALOG: Record<string, Entry> = {
     frame: "brief",
     subgroup: "Briefs",
     when: "Inside a turn whose assignment's spending stop card is still open (`spendingStopInTurn`, `agent-service/owner-requests/spending-stop.ts`): every call but the door's is refused with it.",
-  },
-  "t3-thread-opening": {
-    frame: "brief",
-    input: "After it, the agent's brief for the coding step.",
-    subgroup: "Briefs",
-    when: "Each T3 thread Life opens for a coding step (`agent-service/t3/t3-thread.ts`).",
   },
   "worker-brief": {
     frame: "brief",

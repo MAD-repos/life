@@ -25,8 +25,6 @@ const NOT_SETTINGS: Record<string, string> = {
     "set with the backup's key by its Mac step; `backup` turns it off",
   "connector.off":
     "connector's existing service switch preserves its configuration",
-  "agentService.agentPostRepos":
-    "the send guard's: its own writer, never Ask Life (B2)",
   "agentService.off":
     "agentService's existing service switch preserves its configuration",
   lifeChat: "legacy: the retired bot's chat key, read only, never a want",
@@ -73,7 +71,6 @@ const MUST_LEAVE = [
   "agentService.defaultRuntime",
   "agentService.roleRuntimes",
   "agentService.runtimes",
-  "agentService.t3Seat",
   "agentService.webSearch",
   "engine",
   "githubRepos",
@@ -91,7 +88,7 @@ const MUST_LEAVE = [
 ];
 
 /** A safety value or a secret: never a setting. */
-const SAFETY = /agentPostRepos|sendGuard|password|secret|token|apiKey/i;
+const SAFETY = /sendGuard|password|secret|token|apiKey/i;
 
 /** Every stored leaf's path: an object's fields, a union's object's fields beside the union itself. */
 function leavesOf(t: z.ZodType, path: string): string[] {
@@ -310,13 +307,14 @@ function swiftCallBodyOf(source: string, start: number) {
     if (c === '"') {
       quoted = !quoted;
     }
-    if (!quoted) {
-      if (c === "(") {
-        depth += 1;
-      }
-      if (c === ")") {
-        depth -= 1;
-      }
+    if (quoted) {
+      continue;
+    }
+    if (c === "(") {
+      depth += 1;
+    }
+    if (c === ")") {
+      depth -= 1;
     }
   }
   return source.slice(start, end - 1);

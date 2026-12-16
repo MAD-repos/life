@@ -92,7 +92,6 @@
       "message": "Stores own SQL: call a function of the owning store.",
       "zones": [
         "agent-service-runtimes",
-        "agent-service-t3",
         "agent-service-owner-requests",
         "agent-service-assignments",
         "agent-service-agent-turns",
@@ -140,7 +139,6 @@
       "ignoreTypeOnly": true,
       "zones": [
         "agent-service-runtimes",
-        "agent-service-t3",
         "agent-service-owner-requests",
         "agent-service-assignments",
         "agent-service-agent-turns",

@@ -26,7 +26,6 @@ import {
   receiveComplaints,
   receivePausedImports,
 } from "./caretaker/complaint-intake";
-import { tellLiveLifeWork } from "./main-session/life-work-live";
 import { applyThreadDeletions } from "./main-session/main-questions";
 import { compactMainSession } from "./main-session/main-session";
 import { receiveSpokenAndForwardedOwnerAsks } from "./main-session/spoken-and-told-ask-intake";
@@ -43,7 +42,6 @@ import { pollAnswers } from "./owner-requests/answer-poll";
 import { checkPendingOwnerRequests } from "./owner-requests/gate";
 import { recordArrivalHome } from "./owner-requests/later-home";
 import type { AgentService } from "./store/agent-service-writes";
-import { pollT3Threads } from "./t3/t3-thread";
 import {
   pollCalls,
   pollChannels,
@@ -187,7 +185,7 @@ export async function runPhases(
  *    waiting for it) and the gate on the cards left;
  * 8. when the poll is due: each runtime's block, the messages (then the matter wakes, once caught up), the calls that
  *    ended (after the messages, so a chat's messages and its call are one burst), the event channels a wait names,
- *    the T3 threads, Life work awaiting delivery, the assignments whose matter is over for them, automatic assignments
+ *    the assignments whose matter is over for them, automatic assignments
  *    with no card in time, the turns lost to a restart (what they queue is woken next tick), and what the polls
  *    brought for the running turns.
  */
@@ -302,18 +300,6 @@ export const TICK_PHASES: readonly TickPhase[] = [
   {
     after: [],
     isPoll: true,
-    name: "t3",
-    run: (agentService) => pollT3Threads(agentService),
-  },
-  {
-    after: [],
-    isPoll: true,
-    name: "life_work",
-    run: (agentService) => tellLiveLifeWork(agentService),
-  },
-  {
-    after: [],
-    isPoll: true,
     isAutomatic: true,
     name: "over_matters",
     run: endAgentsOnOverMatters,
@@ -321,7 +307,7 @@ export const TICK_PHASES: readonly TickPhase[] = [
   { after: ["wake_due"], isPoll: true, name: "lost_turns", run: endLostTurns },
   // What the polls brought for a running turn reaches it this tick.
   {
-    after: ["messages", "calls", "channels", "t3", "life_work", "lost_turns"],
+    after: ["messages", "calls", "channels", "lost_turns"],
     isPoll: true,
     name: "steer_after_polls",
     run: steerRunningTurns,

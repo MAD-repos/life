@@ -1584,44 +1584,6 @@
       "value": "https://voice.example.test"
     },
     {
-      "caption": "Provider, model, and options",
-      "control": {
-        "kind": "page"
-      },
-      "default": null,
-      "info": {
-        "default": "Not set, so coding agents work directly in their own copy of each project without T3 Code.",
-        "effect": "When set, coding steps open as T3 Code threads with those settings. Clear it to run coding agents without T3 Code.",
-        "title": "T3 coding seat",
-        "what": "Uses your T3 Code app to run coding steps on your matters, along with the provider, model, and options each thread uses."
-      },
-      "isChanged": false,
-      "key": "agentService.t3Seat",
-      "label": "T3 coding seat",
-      "rules": ["developer", "leaves"],
-      "section": "developer",
-      "value": null
-    },
-    {
-      "caption": "For bugs and features you ask of Life",
-      "control": {
-        "kind": "page"
-      },
-      "default": null,
-      "info": {
-        "default": "Not set, so bug reports go to Life's caretaker agent instead.",
-        "effect": "Pick Gemini or Astra in chat. Life starts a new T3 thread and lets you know when the change is ready.",
-        "title": "Life fixes in T3",
-        "what": "Use your local Life repository for bugs and features. Existing thread IDs are ignored."
-      },
-      "isChanged": false,
-      "key": "agentService.lifeWork",
-      "label": "Life fixes in T3",
-      "rules": ["developer"],
-      "section": "developer",
-      "value": null
-    },
-    {
       "control": {
         "kind": "list"
       },

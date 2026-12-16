@@ -20,7 +20,6 @@ import { TRUTH } from "../../memory/identity/read-truth";
 import { OwnerChange } from "../../records/owner-change";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { voiceServer } from "../../test-data/store-fixtures";
-import { hostPlatform } from "../platform/host-platform";
 import type {
   MacStep,
   MacStepStatus,
@@ -29,6 +28,7 @@ import {
   changeRulesOf,
   settingDefinitionOf,
 } from "../../wire/settings/setting-definitions";
+import { hostPlatform } from "../platform/host-platform";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { effectiveVoiceTranscriberOf } from "../setup/computer";
 import { OWNER_CHANGES } from "./owner-changes";
@@ -384,16 +384,12 @@ test("readSettingsView omits macStep when the step is absent on this platform (s
   expect(settings[0]?.macStep).toBeUndefined();
 });
 
-test("settings-single-read: readSettingsView reads settings.json once per call and scopes profile and agentPostRepos to their sections", async (): Promise<void> => {
-  setSettings({
-    agentService: { agentPostRepos: ["acme/site"], runtimes: {} },
-  });
+test("settings-single-read: readSettingsView reads settings.json once per call and scopes profile to its section", async (): Promise<void> => {
   const reads = spyOn(fs, "readFileSync");
   try {
     const whole = await readSettingsView({}, async () => new Map());
     const settingsReads = reads.mock.calls.filter(([p]) => p === SETTINGS);
     expect(settingsReads.length).toBe(1);
-    expect(whole.agentPostRepos).toStrictEqual(["acme/site"]);
     expect(whole.profile).toStrictEqual({
       about: "The owner, in tests.",
       called: "Test",
@@ -409,12 +405,10 @@ test("settings-single-read: readSettingsView reads settings.json once per call a
     async () => new Map()
   );
   expect(profileOnly.profile?.called).toBe("Test");
-  expect(profileOnly.agentPostRepos).toBeUndefined();
   const agentsOnly = await readSettingsView(
     { section: "agents" },
     async () => new Map()
   );
-  expect(agentsOnly.agentPostRepos).toStrictEqual(["acme/site"]);
   expect(agentsOnly.profile).toBeUndefined();
 });
 
@@ -589,8 +583,6 @@ test("structured-settings-editors: mail and every composite value exposes editab
     "agentService.runtimes",
     "agentService.claudeLogin",
     "personal.histories",
-    "agentService.t3Seat",
-    "agentService.lifeWork",
   ]) {
     expect(view.settings.find((s) => s.key === key)?.control).toMatchObject({
       editor: { kind: expect.any(String) },
@@ -656,19 +648,12 @@ test("settings-unreachable-voice-is-unavailable-not-changed", async (): Promise<
 test("settings-switches-preserve-config: pause/resume retains every configured service field and legacy input", async (): Promise<void> => {
   const { agentService } = SettingsSchema.parse({
     agentService: {
-      agentPostRepos: ["sample/repo"],
       agentsRepo: "/tmp/agents",
       claudeApp: "/Applications/Example.app",
       claudeLogin: { configDir: "/tmp/claude", email: "owner@example.test" },
       defaultRuntime: "codex",
-      lifeWork: { core: "core-thread", ui: "ui-thread" },
       roleRuntimes: { caretaker: "pi", main: "codex" },
       runtimes: { codex: { effort: "low", model: "sample" } },
-      t3Seat: {
-        model: "sample",
-        options: { effort: "low" },
-        provider: "codex",
-      },
       webSearch: ["brave"],
     },
   });

@@ -46,7 +46,6 @@ const CAPS: Record<string, Record<string, number>> = {
   },
   "apps/server/src/agent-service/assignments/role-agents.ts": {
     "async:roleStartBlockOf": 1,
-    "async:workerStartBlockOf": 1,
   },
   "apps/server/src/agent-service/main-session/main-session-lines.ts": {
     "async:checkedTextOf": 1,
@@ -63,9 +62,6 @@ const CAPS: Record<string, Record<string, number>> = {
   "apps/server/src/agent-service/runtimes/runtime-fallback.ts": {
     "async:blockOf": 1,
     "async:startBlockOf": 1,
-  },
-  "apps/server/src/agent-service/t3/t3-thread.ts": {
-    "async:readT3ThreadOf": 1,
   },
   "apps/server/src/host/owner-requests/answer-result.ts": {
     "decisionName:agentQuestionCheckOf": 3,
