@@ -12,7 +12,7 @@ struct LinkUnfold: View {
     var body: some View {
         Group {
             if let value = read.value {
-                FetchedLinkBody(read: value)
+                FetchedLinkBody(read: value, ref: ref)
             } else if read.phase == .unreachable {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
                     Text(GlanceCopy.canTReachYourComputer)

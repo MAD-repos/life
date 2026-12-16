@@ -114,6 +114,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   Every button that waits on Life shows it at once: its own spinner, the others faded and off, then its result or
   its failure in words, never a silent tap (his ask of 6 Dec 2026). Naming a voice moves to the next one as soon as
   Life took it, or as soon as it is kept for when Life is back.
+- A voice clip plays at the speed he last picked (1×, 1.5×, 2×, its pill under Play), kept across clips so naming
+  voice after voice keeps his pace. A recorded turn or conversation an answer cites plays where its link unfolds or
+  opens: a turn as a read-along of its words, a conversation whole with its length and speed. Nothing shows while
+  the voice server is out of reach or holds no audio for it.
 - A matter shows who moves next ("I'm handling it" / "Let Life handle it") and closes or drops whole by his word; an ask's
   Mark step done ends its step and closes the matter only when no open step remains. A step he ended keeps its page: a Done or Dropped block with when, then what it
   was and the words that raised it (his ask of 7 Dec 2026), and Undo while Life offers one.

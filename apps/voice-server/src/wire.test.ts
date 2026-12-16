@@ -394,6 +394,35 @@ it("PUT /sources/{id}/pages and GET /sources/{id}/ingest", async () => {
   await expectWire("ingest-state", state);
 });
 
+// What the phone plays when an answer cites a recording: a conversation (its parts' time maps, two stretches with a
+// separator between) and one turn's clip.
+it("GET /conversations/{id} and GET /turns/clip: a cited conversation and turn as the phone plays them", async () => {
+  job(JOB);
+  env.db
+    .insert(conversations)
+    .values({
+      captureEndedAt: new Date(iso(50)),
+      captureStartedAt: new Date(T),
+      id: LIVE,
+    })
+    .run();
+  mapJob(env.db, JOB, [
+    [T, T + 30_000],
+    [T + 40_000, T + 70_000],
+  ]);
+  // Its audio is in the store, so the turn's clip says where it plays.
+  env.db
+    .update(transcriptionJobs)
+    .set({ objectKey: `jobs/${sha256Hex(JOB)}.ogg` })
+    .where(eq(transcriptionJobs.id, JOB))
+    .run();
+  await expectWire("conversation", await send("GET", `/conversations/${LIVE}`));
+  await expectWire(
+    "turn-clip",
+    await send("GET", `/turns/clip?jobId=${JOB}&turnIndex=0`)
+  );
+});
+
 it("a replayed answer naming a new person makes one person, and a replayed merge answers the same", async () => {
   job(JOB);
   const request = (method: string, path: string, body: unknown) =>

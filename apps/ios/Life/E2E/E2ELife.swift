@@ -71,6 +71,7 @@ import LifeTransport
             // The lab's voice clips play a quiet tone (the fixtures' job), so read-along runs with no server.
             ClipAudio.writeTone(job: "11111111-2222-3333-4444-555555555555", seconds: 5)
             seedPairing(tokens)
+            if scenario.voice == true { seedVoiceServer() }
         }
 
         private static func readScenario(at file: String) -> (Data, E2EScenario)? {
@@ -102,6 +103,13 @@ import LifeTransport
                         origin: host, clientID: "e2e-client", tokenEndpoint: host.appending(path: "token"),
                         resource: host.appending(path: "mcp").absoluteString),
                     tokens: LifeTokens(access: "e2e-access", refresh: "e2e-refresh", expiresAt: .distantFuture)))
+        }
+
+        /// `voice`: paired to the fake voice server too (`FakeLife.voiceHost`), whose cited recordings play the fixtures'
+        /// job, a quiet tone already on the phone.
+        private static func seedVoiceServer() {
+            _ = DeviceToken.app.pair(Pairing(server: FakeLife.voiceHost, token: "e2e-voice"))
+            ClipAudio.writeTone(job: "00000000-0000-4000-8000-000000000003", seconds: 60)
         }
 
         /// Once the stores stand: a link to open, and the test's steps: a new one reads Life again (the app's own
@@ -159,6 +167,9 @@ import LifeTransport
         var items: [String] = []
         /// The answer's words before its block (`life:` links to open a page from); by default a line that counts the asks ("Five things wait on you:").
         var text: String?
+        /// Also paired to the fake voice server (`FakeLife.voiceHost`), which answers a cited turn and conversation from
+        /// the server's wire fixtures (`turn-clip`, `conversation`).
+        var voice: Bool?
         /// Seconds between the lines of that answer, which then comes as it is written: a step, its words a few at a time,
         /// then its block (for watching motion).
         var pace: Double?
@@ -198,6 +209,9 @@ import LifeTransport
             var signals: [String: [String: Bool]] = [:]
         }
         static let state = Mutex<Held?>(nil)
+
+        /// The fake voice server a `voice` scenario pairs with.
+        static let voiceHost = URL(string: "https://voice.e2e.test") ?? URL(filePath: "/")
 
         static func origin(of name: String) -> URL {
             URL(string: "https://life-\(name).e2e.test") ?? URL(filePath: "/")
@@ -329,6 +343,7 @@ import LifeTransport
                 let isOffline = steps.last(where: { $0.up != nil })?.offline ?? false
                 return Reply(failure: isOffline ? .notConnectedToInternet : .cannotConnectToHost)
             }
+            if host == Self.voiceHost.host() { return voiceReply(to: url, held: held, log: log) }
             let origin = "https://\(host)"
             switch url.path() {
             case "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource":
@@ -371,6 +386,22 @@ import LifeTransport
                     ?? Self.json([:], status: 404)
             default: return Self.json([:], status: 404)
             }
+        }
+
+        /// The fake voice server: a cited turn's clip and a recorded conversation, as the server's wire test answered them;
+        /// anything else it doesn't hold.
+        private func voiceReply(to url: URL, held: Held, log: ([String: Any]) -> Void) -> Reply {
+            log(["voice": url.path()])
+            let file: String? =
+                switch url.path() {
+                case "/turns/clip": "wire/turn-clip.json"
+                case let path where path.hasPrefix("/conversations/"): "wire/conversation.json"
+                default: nil
+                }
+            guard let file, let data = try? Data(contentsOf: held.fixtures.appending(path: file)) else {
+                return Self.json(["error": "not_found", "message": "not on the fake voice server"], status: 404)
+            }
+            return Reply(chunks: [data])
         }
 
         private static func read(_ stream: InputStream) -> Data {
