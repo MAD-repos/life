@@ -706,24 +706,17 @@ test("Ask Life has everything (his rulings of 22 Nov 2026): his to-do list, an a
     }
   );
   expect(results.apt).toContain('\\"result\\":\\"failed\\"');
-  expect(
-    answer.kind === "reply" &&
-      answer.acts.filter((a) => a.kind === "done" && a.savedWords)
-  ).toEqual([
-    { kind: "done", savedWords: "the test boiler is fixed" },
-    {
-      kind: "done",
-      savedWords: "Remember to use local t3 cli for code changes",
-    },
-  ]);
   expect(results.told).toContain("Kept");
   expect(results.priorTurn).toContain("Kept");
-  expect(readToldLife(since).map((e) => e.text)).toContain(
-    "the test boiler is fixed"
-  );
-  expect(readToldLife(since).map((e) => e.text)).toContain(
-    "Remember to use local t3 cli for code changes"
-  );
+  const saved = readToldLife(since).map((e) => e.text);
+  expect(saved).toStrictEqual([
+    "the test boiler is fixed",
+    "Remember to use local t3 cli for code changes",
+  ]);
+  expect(
+    answer.kind === "reply" &&
+      answer.acts.filter((a) => a.kind === "done" && a.savedWords !== undefined)
+  ).toStrictEqual(saved.map((savedWords) => ({ kind: "done", savedWords })));
   expect(results.dir).toContain("unknown area nowhere");
   // No other agent has them.
   const other = register(t.agentService, {

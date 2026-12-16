@@ -25,7 +25,7 @@ struct SavedMemoryRow: View {
                 .frame(minHeight: Metrics.tapTarget).contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+            .accessibilityValue(isExpanded ? UICopy.expanded : UICopy.collapsed)
             .accessibilityHint(isExpanded ? "Hide saved words" : "Show saved words")
             if isExpanded {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {

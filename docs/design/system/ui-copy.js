@@ -2,6 +2,8 @@
 export const uiCopy = {
   unsendForEveryone: "Unsend for everyone",
   deleted: "Unsent for everyone",
+  expanded: "Expanded",
+  collapsed: "Collapsed",
   keep: "Keep it",
   later: "Later",
   openChat: (app) => `Open in ${app}`,
