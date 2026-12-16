@@ -40,6 +40,7 @@ import {
   REPLY_REACTED,
 } from "../../events/events";
 import type { readIsDirect } from "../../memory/matters/matter-direct";
+import { isEligibleForMatterReview } from "../../memory/matters/matter-events";
 import {
   readMatterById,
   readMergedInto,
@@ -430,9 +431,13 @@ const wakeRank = (
   return cause === "answer" || isFirst || move !== null ? 1 : 2;
 };
 
-export const isClosedSubject = (s: AssignmentRow): boolean =>
-  s.matter_id !== null &&
-  readMatterById(readMergedInto()(s.matter_id))?.lifecycle === "closed";
+export const isClosedSubject = (s: AssignmentRow): boolean => {
+  if (s.matter_id === null) {
+    return false;
+  }
+  const matter = readMatterById(readMergedInto()(s.matter_id));
+  return matter ? !isEligibleForMatterReview(matter) : false;
+};
 
 /**
  * When assignment `s` would next wake and why (`nextWakeOf`), as read now, with its rank: his answer 0, a first turn 1,
