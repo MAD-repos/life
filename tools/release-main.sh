@@ -98,7 +98,7 @@ for t in $RELEASE_TARGETS; do
     HELD+=("mac waits for open agent turns"); continue
   fi
   if [[ $t == phone && -s $ST/phone.at ]] && (( NOW - $(<$ST/phone.at) < 10800 )); then
-    [[ $(cut -d' ' -f1 $ST/phone.urgent 2>/dev/null) == $HEAD ]] || print "$HEAD $(prs $from -b | grep -qi phone-urgent && print yes || print no)" >$ST/phone.urgent
+    [[ $(cut -d' ' -f1 $ST/phone.urgent 2>/dev/null) == $HEAD ]] || print "$HEAD $([[ ${(L)$(prs $from -b)} == *phone-urgent* ]] && print yes || print no)" >$ST/phone.urgent
     [[ $(cut -d' ' -f2 $ST/phone.urgent) == yes ]] || { HELD+=("phone waits 3 h since the last phone build"); continue }
   fi
   DUE+=($t)
