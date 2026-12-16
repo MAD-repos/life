@@ -4,7 +4,7 @@ import Foundation
 /// `read_life_conversation(pushId:)` response. Zero owner text ever leaves through APNs or the push relay.
 public struct ThreadNotification: Sendable, Equatable {
     /// The APNs category every thread push carries (`ALERTS`, `apps/push-relay/apns-request.ts`).
-    public static let category: String = "life.thread"
+    public static let category = "life.thread"
     /// Where the service extension stores the matched `thread_entry.id` for immediate reveal on tap.
     public static let entryIdKey: String = "threadEntryId"
     private static let previewLimit: Int = 180
