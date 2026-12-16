@@ -26,7 +26,7 @@ const dark = Object.fromEntries(
 );
 const hex = (n: string) => `#${n.slice(2)}`;
 const HEX_COLOUR = /#[0-9a-f]{6}\b|0x[0-9a-f]{6}\b/iu;
-const L_OUTLINE = /d="(M14 0[^"]+)"/u;
+const L_OUTLINE = /(?:d|pathData)="(M14 0[^"]+)"/u;
 
 test("the email's colours are tokens.css's", (): void => {
   for (const [name, value] of Object.entries(C)) {
@@ -289,7 +289,7 @@ test("no colour is written anywhere else: every hex colour is in tokens.css or a
   expect(strays).toStrictEqual([]);
 });
 
-test("the L is one outline: the icons', the wordmark's and the menu bar's are the same", async (): Promise<void> => {
+test("the L is one outline: the icons', the tab's, Android's, the wordmark's and the menu bar's are the same", async (): Promise<void> => {
   const outline = async (path: string) =>
     (await asset(path)).match(L_OUTLINE)?.[1];
   const l = await outline("assets/brand/life-l.svg");
@@ -298,7 +298,14 @@ test("the L is one outline: the icons', the wordmark's and the menu bar's are th
     await outline("assets/brand/life.svg"),
     await outline("assets/icon/icon.svg"),
     await outline("apps/ios/Life/AppIcon.icon/Assets/glyph.svg"),
-  ]).toStrictEqual([l, l, l]);
+    await outline(
+      "apps/ios/Life/Marks.xcassets/tab.life.imageset/tab.life.svg"
+    ),
+    await outline("apps/android/app/src/main/res/drawable/ic_mark.xml"),
+    await outline(
+      "apps/android/app/src/main/res/drawable/ic_launcher_foreground.xml"
+    ),
+  ]).toStrictEqual([l, l, l, l, l, l]);
 });
 
 test("the ask field floats in clear native Liquid Glass (1 Dec 2026 pick, clear since 16 Dec 2026)", async (): Promise<void> => {
