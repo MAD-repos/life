@@ -105,6 +105,20 @@ describe("release-phone-spacing", () => {
     expect(result.read("relay.released")).toBe(result.head);
   });
 
+  it.concurrent("release-phone-notes-dash-list: a what's-new list starting with a dash still builds the phone", async () => {
+    // regression case: release-phone-notes-dash-list
+    const result = await release({
+      diverged: false,
+      phoneAt: 1,
+      whatsNew: "- Faster replies",
+    });
+    expect(result.calls).toContain(
+      "install:phone --delivery ota --notes=- Faster replies"
+    );
+    expect(result.read("phone.failed")).toBe("");
+    expect(result.read("phone.released")).toBe(result.head);
+  });
+
   it.concurrent("release-big-diff-releases: a landing too big for a pipe still releases what it touches", async () => {
     // regression case: release-big-diff-releases
     const result = await release({ diverged: false, bigDiff: true });
