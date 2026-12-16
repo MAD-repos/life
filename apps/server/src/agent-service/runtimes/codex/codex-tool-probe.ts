@@ -5,9 +5,11 @@ import { isMac } from "../../../core/platform";
 import {
   emitEmptyCompleted,
   isRecord,
+  LIFE_WORK_MODELS,
   objOf,
   startCodexLoopback,
 } from "../../../models/runtime-auth";
+import { guardCommandEnvOf } from "../host-sessions";
 import {
   approvalReplyOf,
   codexAppServerCommandOf,
@@ -133,7 +135,7 @@ const checkTurns = async (
     approvalPolicy: "never",
     config: MAIN_SESSION_CODEX,
     cwd: fixture.workspace,
-    model: "gpt-6.3-astra",
+    model: LIFE_WORK_MODELS.Astra.model,
     sandbox: "read-only",
   };
   const home = fixture.linkedMainHome;
@@ -168,15 +170,16 @@ const probeTools = async (
   candidate: string,
   fixture: UpgradeFixture
 ): Promise<void> => {
-  const env = isolatedEnvOf(fixture, fixture.linkedMainHome);
   const hook = join(fixture.root, "hook.ts");
   const log = join(fixture.root, "hook.log");
   await writeFile(
     hook,
     `import { appendFileSync } from "node:fs"; appendFileSync(${JSON.stringify(log)}, JSON.parse(await Bun.stdin.text()).hook_event_name+"\\n");`
   );
-  env.LIFE_BUN = process.execPath;
-  env.LIFE_SEND_GUARD = hook;
+  const env = {
+    ...isolatedEnvOf(fixture, fixture.linkedMainHome),
+    ...guardCommandEnvOf(hook),
+  };
   const hooks = codexHooksArgOf(await readCodexHooksTrust(candidate, env));
   const seen: string[] = [];
   const mcp = probeMcp(seen);

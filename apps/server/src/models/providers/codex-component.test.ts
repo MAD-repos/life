@@ -212,6 +212,29 @@ describe("codex activation", () => {
 });
 const offline = (): Promise<never> => Promise.reject(new Error("offline"));
 describe("codex same-version repair", () => {
+  it("repairs only a selected incomplete pair on startup without asking for the latest version", async () => {
+    await using dir = await temporary();
+    const { root } = dir;
+    const { options, path } = await fixture(root);
+    const startup = { ...options, latest: offline };
+    expect(await installCodex("startup", startup)).toBe("");
+    const manifest = join(root, "active.json");
+    writeJson(manifest, {
+      active: { version, sha256: digest },
+      checkedAt: Number.MAX_SAFE_INTEGER,
+      blocked: version,
+      model: "chosen-model",
+    });
+    expect(await installCodex("startup", startup)).toBe(version);
+    expect(JSON.parse(await readFile(manifest, "utf8"))).toMatchObject({
+      active: { version, sha256: digest, hostSha256: digest },
+      model: "chosen-model",
+    });
+    expect(await readFile(`${path}-code-mode-host`, "utf8")).toBe("host");
+    expect(
+      await installCodex("startup", { ...startup, download: offline })
+    ).toBe(version);
+  });
   it("restores the selected directory and model if confirming a same-version repair fails", async () => {
     await using dir = await temporary();
     const { root } = dir;

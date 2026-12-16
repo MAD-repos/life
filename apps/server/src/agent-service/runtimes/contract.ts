@@ -208,4 +208,6 @@ export interface Runtime {
     signal?: AbortSignal,
     isNew?: boolean
   ) => Promise<Run & { link: string; ref: string }>;
+  /** Keep the selected main runtime ready even before the first ask. Never starts a turn. */
+  warmMain?: (ref?: string) => Promise<void>;
 }

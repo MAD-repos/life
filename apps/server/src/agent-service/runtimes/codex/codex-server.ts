@@ -94,6 +94,7 @@ interface Server extends CodexServer {
   at: number;
   claimed?: boolean;
   ready: Promise<void>;
+  renew: () => void;
   /** Takes no new thread, and ends once its own let go. */
   retire: () => void;
 }
@@ -215,6 +216,7 @@ export function codexServerOf(
       close: closeNow,
       ready: Promise.resolve(),
       refresh: scheduleIdleCheck,
+      renew: () => whenIdle(),
       release(id) {
         if (!threads.delete(id)) {
           return;
@@ -409,6 +411,9 @@ export function codexServerOf(
       s.claimed = true;
     }
     await s.ready;
+    if (!(isClaim || s.claimed)) {
+      s.renew();
+    }
     return s;
   };
 }

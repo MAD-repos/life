@@ -102,15 +102,21 @@ export const readSendFacts = (): SendFacts => ({
   ownAddresses: readOwnAddresses(),
 });
 
+export const guardCommandEnvOf = (
+  hook: string
+): Record<"LIFE_BUN" | "LIFE_SEND_GUARD", string> => ({
+  LIFE_BUN: process.execPath,
+  LIFE_SEND_GUARD: hook,
+});
+
 /** The environment the guard's hook reads (`send-guard-hook.ts`), read at each spawn. Throws with no script: no agent starts unguarded. */
 export function guardEnv() {
   if (!SEND_GUARD) {
     throw new Error("Life's send guard is missing: no agent starts unguarded");
   }
   return {
-    LIFE_BUN: process.execPath,
+    ...guardCommandEnvOf(SEND_GUARD),
     [SEND_FACTS_ENV]: JSON.stringify(readSendFacts()),
-    LIFE_SEND_GUARD: SEND_GUARD,
     [SPENDING_STOPS_ENV]: SPENDING_STOPS_DIR,
     [AGENT_ACTS_ENV]: AGENT_ACTS,
   };

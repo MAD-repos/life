@@ -64,6 +64,8 @@ export function codexHooksArgOf(
 
 export interface CodexAppDeps {
   componentRoot?: string;
+  /** Override platform detection in synthetic runtime tests. */
+  mac?: boolean;
   /** `codex login status`'s bound (5 s), longer in tests on a loaded Mac. */
   probeWithin?: number;
   readCodexHooksTrust?: (
@@ -75,7 +77,6 @@ export interface CodexAppDeps {
   resolveBinary?: () => Promise<CodexResolveResult>;
   /** `SILENT_CODEX_MS`, shorter in tests. */
   silentWithin?: number;
-  /** Override Windows platform detection in tests (`WINDOWS` in production). */
   windows?: boolean;
 }
 
@@ -324,15 +325,14 @@ const openOf =
     launchWithin: number,
     pause: ReturnType<typeof providerPause>,
     serverOf: (main: boolean, isDedicated?: boolean) => Promise<CodexServer>,
-    silentWithin?: number,
-    isWindows = WINDOWS
+    deps: CodexAppDeps,
+    canReload: boolean
   ): Open =>
   async (a, resume, opening, isAsk, isCompact) => {
     const isMain = isOwn && a.isMainSession === true;
     const isDedicated =
       isMain &&
-      isMac &&
-      !isWindows &&
+      canReload &&
       isAsk === true &&
       !isCompact &&
       a.hasTurnGrant !== undefined;
@@ -341,7 +341,7 @@ const openOf =
     const threadParams = codexThreadParamsOf(
       a,
       isOwn,
-      isWindows,
+      deps.windows ?? WINDOWS,
       home !== undefined
     );
     const state: { isSuccessful: boolean; previous: Agent } = {
@@ -372,7 +372,7 @@ const openOf =
       () => inForce,
       spending,
       server.request,
-      silentWithin
+      deps.silentWithin
     );
     let compacting: Compacting | undefined;
     const early: [string, Record<string, unknown>][] = [];
@@ -776,23 +776,15 @@ export const codexAppRuntime = (
     deps.probeWithin,
     deps.resolveBinary
   );
-  const open = openOf(
-    isOwn,
-    launchWithin,
-    pause,
-    serverOf,
-    deps.silentWithin,
-    deps.windows ?? WINDOWS
-  );
+  const dedicated = isOwn && (deps.mac ?? isMac) && !(deps.windows ?? WINDOWS);
+  const open = openOf(isOwn, launchWithin, pause, serverOf, deps, dedicated);
+  const prewarm = dedicated
+    ? asks
+    : (): Promise<CodexServer> => serverOf(isOwn);
   return {
-    ...sessionRuntime(row, open, keepWarm),
-    // Presence holds no tool authority. Only the first claimed ask owns this server.
+    ...sessionRuntime(row, open, keepWarm, prewarm),
     async keep(a): Promise<void> {
-      if (isOwn && isMac && deps.windows !== true && a.isMainSession === true) {
-        await asks();
-        return;
-      }
-      await serverOf(isOwn && a.isMainSession === true);
+      await (a.isMainSession ? prewarm() : serverOf(false));
     },
     paused: pause.block,
   };

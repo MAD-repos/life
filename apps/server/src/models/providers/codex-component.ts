@@ -221,11 +221,40 @@ interface InstallOptions {
   root?: string;
   stage?: typeof stageManagedPair;
 }
+// A Life update can add a required companion to an already selected release.
+// Recheck under the install lock so a concurrent removal or update wins.
+const repairMissingHost = async (
+  root: string,
+  options: InstallOptions
+): Promise<string> => {
+  const selected = readState(root)?.active;
+  if (!selected || selected.hostSha256) {
+    return selected?.version ?? "";
+  }
+  return await locked(root, async () => {
+    const state = readState(root);
+    if (!state || state.active.hostSha256) {
+      return state?.active.version ?? "";
+    }
+    const current = await resolveManagedCodex(root);
+    return await activate({
+      root,
+      version: state.active.version,
+      current,
+      state,
+      options,
+    });
+  });
+};
+
 const installCodex = async (
-  mode: "install" | "update" | "daily",
+  mode: "install" | "update" | "daily" | "startup",
   options: InstallOptions = {}
 ): Promise<string> => {
   const root = options.root ?? CODEX_COMPONENT_ROOT;
+  if (mode === "startup") {
+    return await repairMissingHost(root, options);
+  }
   if (mode === "daily" && !readState(root)) {
     return "";
   }

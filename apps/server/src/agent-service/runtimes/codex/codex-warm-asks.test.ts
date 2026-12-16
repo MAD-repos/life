@@ -1,7 +1,6 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { isMac } from "../../../core/platform";
 import { untilAnswers } from "../../../core/proc";
 import {
   agent,
@@ -15,9 +14,8 @@ import { codexAppRuntime } from "./codex-app-runtime";
 
 const ref = "existing_main";
 const CLAIMS = 3;
-const fixture = async (
-  url = agent.agentToolConnection.url
-): Promise<{
+const fixture = async (): Promise<{
+  startup: string;
   ask: (key: string, signal?: AbortSignal) => Promise<void>;
   change: (key: string) => void;
   close: () => Promise<void>;
@@ -28,6 +26,7 @@ const fixture = async (
     TEST_LAUNCH_WITHIN_MS,
     TEST_LAUNCH_WITHIN_MS,
     {
+      mac: true,
       readCodexHooksTrust: async () => ({}),
       readProgram: () => fakeCodex,
     }
@@ -38,7 +37,7 @@ const fixture = async (
     const run = await runtime.talk(
       {
         ...main,
-        agentToolConnection: { url, key },
+        agentToolConnection: { ...main.agentToolConnection, key },
         hasTurnGrant: () => key === active,
       },
       ref,
@@ -50,8 +49,12 @@ const fixture = async (
       throw new Error("Ask lost the original thread");
     }
   };
+  await runtime.warmMain?.();
+  const startup = await readFile(logFile, "utf8");
   await Promise.all([runtime.keep(main, ref), ask(active)]);
+  await runtime.warmMain?.(ref);
   return {
+    startup,
     ask,
     close: (): Promise<void> => runtime.stop(ref),
     change: (key: string): void => {
@@ -61,11 +64,16 @@ const fixture = async (
 };
 const count = (log: string, method: string): number =>
   log.split(JSON.stringify(method)).length - 1;
-describe.skipIf(!isMac)("managed Mac asks", () => {
+describe("managed Mac asks", () => {
   it("keeps the existing thread subscribed and reloads only when it is alone", async () => {
     const f = await fixture();
     const marker = join(fakeDir, "other-loaded");
     try {
+      const { startup } = f;
+      expect(count(startup, "initialize")).toBe(1);
+      expect(startup).not.toContain("thread/");
+      expect(startup).not.toContain("turn/start");
+      expect(count(await readFile(logFile, "utf8"), "initialize")).toBe(1);
       f.change("trn_second");
       await f.ask("trn_second");
       await writeFile(marker, "");
@@ -99,7 +107,7 @@ describe.skipIf(!isMac)("managed Mac asks", () => {
   });
 });
 
-describe.skipIf(!isMac)("cancellation during Codex reload", () => {
+describe("cancellation during Codex reload", () => {
   it("drops the interrupted connection and does not prompt twice", async () => {
     const f = await fixture();
     const marker = join(fakeDir, "stall-reload");
@@ -131,36 +139,25 @@ describe.skipIf(!isMac)("cancellation during Codex reload", () => {
   });
 });
 
-describe.skipIf(!isMac)("warm spending checks", () => {
+describe("warm spending checks", () => {
   it("charges each turn with the same credential as its tools", async () => {
-    const seen: string[] = [];
-    const listener = Bun.serve({
-      hostname: "127.0.0.1",
-      port: 0,
-      fetch(req: Request): Response {
-        seen.push(req.headers.get("authorization") ?? "");
-        return Response.json({});
-      },
-    });
+    const request = spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json({}));
     try {
-      const f = await fixture(
-        `http://127.0.0.1:${listener.port}/mcp/${agent.id}`
-      );
+      const f = await fixture();
       try {
         f.change("trn_second");
         await f.ask("trn_second");
-        await untilAnswers(
-          async () => seen.length === 2 || undefined,
-          "two spending checks",
-          TEST_LAUNCH_WITHIN_MS,
-          10
+        const seen = request.mock.calls.map(([, init]) =>
+          new Headers(init?.headers).get("authorization")
         );
         expect(seen).toStrictEqual(["Bearer trn_first", "Bearer trn_second"]);
       } finally {
         await f.close();
       }
     } finally {
-      listener.stop(true);
+      request.mockRestore();
     }
   });
 });

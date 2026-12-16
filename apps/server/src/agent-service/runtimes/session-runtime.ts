@@ -324,7 +324,8 @@ function timedAsk(
 export function sessionRuntime(
   row: SessionRow,
   open: Open,
-  keepWarm = KEEP_WARM_MS
+  keepWarm = KEEP_WARM_MS,
+  prewarm?: () => Promise<unknown>
 ): Runtime {
   /** The sessions kept open across prompts, by agent, each closed after `keepWarm` without a prompt. */
   const kept = new Map<string, Kept>();
@@ -630,6 +631,21 @@ export function sessionRuntime(
 
   const runtime: Runtime = {
     block: row.block,
+    warmMain:
+      prewarm &&
+      (async (ref?: string): Promise<void> => {
+        const k = ref ? keptOn(ref) : undefined;
+        if (
+          k?.isAsk &&
+          !k.isCompact &&
+          !k.isPrompting &&
+          k.c &&
+          !preparing.has(k.slotKey)
+        ) {
+          keepFor(k);
+        }
+        await prewarm();
+      }),
     async cancel(ref) {
       await answeringOn(ref)?.c?.stop();
     },
