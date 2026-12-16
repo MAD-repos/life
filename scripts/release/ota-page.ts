@@ -11,20 +11,26 @@ interface InstallAction {
   primary: boolean;
 }
 
-interface PageBuild {
-  build: string;
-  builtAt: string;
-  bytes: number;
-  changes: { at: string; sha: string; subject: string }[];
-  commit: string;
-  installUrl: string;
-  notes?: string;
-}
-
 /** A build his phone reported running (its heartbeat) and when. */
 interface PhoneReport {
   build: string;
   seenAt: string;
+}
+
+interface PageChange {
+  at: string;
+  sha: string;
+  subject: string;
+}
+
+interface PageBuild {
+  build: string;
+  builtAt: string;
+  bytes: number;
+  changes: PageChange[];
+  commit: string;
+  installUrl: string;
+  notes?: string;
 }
 
 interface PageStatus {

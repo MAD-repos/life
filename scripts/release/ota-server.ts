@@ -97,21 +97,27 @@ interface OtaServer {
   sending: Transfer | undefined;
 }
 
-/** An install's steps older than this are over, whatever the last one was. */
-const PROGRESS_MS = 300_000;
-const ASKED_MS = 45_000;
-/** How long one reading of the phone's build serves the page. */
-const PHONE_CACHE_MS = 15_000;
-/** How often the server looks for a new build to announce. */
-const ANNOUNCE_EVERY_MS = 20_000;
-const VOICE_TIMEOUT_MS = 5000;
-const PUSH_TIMEOUT_MS = 15_000;
-const BODY_LIMIT = 8192;
-const HTTP_BAD_REQUEST = 400;
-const HTTP_GONE = 410;
-const HTTP_NOT_FOUND = 404;
-/** The first status that is not a success. */
-const HTTP_NOT_SUCCESS = 300;
+const TIMINGS_MS = {
+  /** How often the server looks for a new build to announce. */
+  announceEvery: 20_000,
+  asked: 45_000,
+  /** How long one reading of the phone's build serves the page. */
+  phoneCache: 15_000,
+  /** An install's steps older than this are over, whatever the last one was. */
+  progress: 300_000,
+  pushTimeout: 15_000,
+  voiceTimeout: 5000,
+} as const;
+
+const HTTP = {
+  badRequest: 400,
+  bodyLimit: 8192,
+  gone: 410,
+  notFound: 404,
+  /** The first status that is not a success. */
+  notSuccess: 300,
+} as const;
+
 const OWNER_ONLY = 0o600;
 const NO_STORE = { "cache-control": "no-store" };
 const ASSETS = new Map([
@@ -137,8 +143,8 @@ const statusOf = (
     last !== undefined &&
     last.build === latest?.build &&
     (sending !== undefined ||
-      (last.kind === "asked" && age < ASKED_MS) ||
-      (last.kind === "cut" && age < PROGRESS_MS));
+      (last.kind === "asked" && age < TIMINGS_MS.asked) ||
+      (last.kind === "cut" && age < TIMINGS_MS.progress));
   return {
     lastDownload: done
       ? { at: done.at, build: done.build, commit: done.commit }
@@ -199,7 +205,7 @@ const readPhoneBuild = async (
     }
     const res = await fetch(`${voice.url}/status/live`, {
       headers: { authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(VOICE_TIMEOUT_MS),
+      signal: AbortSignal.timeout(TIMINGS_MS.voiceTimeout),
     });
     if (!res.ok) {
       return undefined;
@@ -242,16 +248,17 @@ const pushOne = async (
       JSON.stringify(message),
       sub,
       vapid,
-      subject
+      subject,
+      Date.now()
     );
     const { status } = await send(req.endpoint, {
       body: req.body,
       headers: req.headers,
     });
-    if (status === HTTP_GONE || status === HTTP_NOT_FOUND) {
+    if (status === HTTP.gone || status === HTTP.notFound) {
       return "gone";
     }
-    return status < HTTP_NOT_SUCCESS ? "sent" : "failed";
+    return status < HTTP.notSuccess ? "sent" : "failed";
   } catch {
     return "failed";
   }
@@ -378,11 +385,11 @@ const sendPush: PushSend = (
     body: init.body,
     headers: init.headers,
     method: "POST",
-    signal: AbortSignal.timeout(PUSH_TIMEOUT_MS),
+    signal: AbortSignal.timeout(TIMINGS_MS.pushTimeout),
   });
 
 const notFound = (): Response =>
-  new Response("not found\n", { status: HTTP_NOT_FOUND });
+  new Response("not found\n", { status: HTTP.notFound });
 
 const readLatest = (config: OtaConfig): PageBuild | null =>
   readJson<PageBuild | null>(join(config.publicDir, "build.json"), null);
@@ -415,7 +422,7 @@ const phoneReadingOf = async (
   return { at, value: await readPhone() };
 };
 const phoneNowOf = (server: OtaServer): Promise<PhoneState> => {
-  if (Date.now() - server.phone.at <= PHONE_CACHE_MS) {
+  if (Date.now() - server.phone.at <= TIMINGS_MS.phoneCache) {
     return Promise.resolve(server.phone.value);
   }
   return phoneReadingOf(server.readPhone).then(
@@ -485,7 +492,7 @@ const serveIpa = async (
 
 const bodyOf = async (req: Request): Promise<unknown> => {
   const text = await req.text();
-  return text.length > BODY_LIMIT ? undefined : JSON.parse(text);
+  return text.length > HTTP.bodyLimit ? undefined : JSON.parse(text);
 };
 /** The endpoint a push switch names, "" for none. */
 const endpointOf = (body: unknown): string =>
@@ -523,7 +530,7 @@ const pushRoute = async (
   if (path === "/push/test" && endpoint !== "") {
     return Response.json({ sent: await push.test(endpoint) });
   }
-  return new Response("bad request\n", { status: HTTP_BAD_REQUEST });
+  return new Response("bad request\n", { status: HTTP.badRequest });
 };
 
 /** The page and its Home Screen parts, which never change while the server runs. */
@@ -655,7 +662,7 @@ if (import.meta.main) {
   const announce = (): Promise<number> =>
     push.announce(readLatest(config)).catch((): number => 0);
   await announce();
-  setInterval(announce, ANNOUNCE_EVERY_MS);
+  setInterval(announce, TIMINGS_MS.announceEvery);
 }
 
 export type { OtaBuild, OtaConfig, OtaEvent, OtaStatus, PushSend };
