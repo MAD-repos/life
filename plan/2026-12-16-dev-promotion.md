@@ -30,6 +30,14 @@ A builder shows the requested behavior, lands on main and takes another task. On
   - Each repair is focused, proved and lands through main. One combined verification batch includes later work, and only that exact snapshot reaches production.
   - Synthetic regressions cover concurrent main movement while repairing, deduplication, bounded routing, restart and launch failure, and the combined recheck.
 
+- **D7 · 2026-12-16 · Owner (via coordinator).** Operating model:
+  - Main IS the dev branch. Reviewed work with proof lands there without waiting for CI, cache, cleanup, promotion or devices.
+  - Personal Mac and iPhone delivery follows main directly. The Continuous Delivery thread (54f83b8d) owns implementing and activating it, including the live checkout.
+  - In parallel, this thread verifies pinned batches of main and repairs failures through main. Only fully verified snapshots advance production.
+  - Public releases ship from production only when the owner chooses. No extra branch.
+  - Personal delivery and public releases stay independent. The promoter keeps its trusted production checkout, separate from the live checkout.
+- **D8 · 2026-12-16 · Owner.** Proof on a reviewed landing has no size or one-line limit: rich Markdown, images, video, diagrams and HTML are all accepted, and absent or empty proof is refused (#3267). The 300-character cap was this thread's own unapproved choice.
+
 ## Milestones
 
 - [x] Rehearse the split (synthetic) · D01
@@ -40,8 +48,10 @@ A builder shows the requested behavior, lands on main and takes another task. On
 - [ ] Hosted pilot on real Actions · D03
 - [x] Land on main: #3265 squash `f491a7c74` (landed through its own review door; the independent review covers it with D6) · D05
 - [x] Cutover 1/2: `production` created at `f491a7c74`; both rulesets and `release-manual` cover production; live checkout on `production` · D05
-- [ ] Independent review of 9a6beedc7..D6 head, then land D6 · D05
-- [ ] Private launcher, `tools/promote.sh install`, hosted pilot · D05
+- [ ] Independent review of 9a6beedc7..D6 head: blocked with 9 P1 and 3 P2 findings; fixing them (#1, #2, #3, #4, #5, #6, #7 and #10 done, rehearsal 12/12), then a delta recheck and landing D6 · D05
+- [ ] Rich proof (D8, #3267): delta recheck, then land · D05
+- [ ] Trusted bootstrap (production gets the reviewed D6 through one verified promotion: the hosted pilot), then the private launcher and `tools/promote.sh install` · D05
+- [ ] Reconcile with Continuous Delivery's tools/promote.sh and docs/releasing.md changes before activation · D05
 - [ ] Measure the first eight changes · D05
 
 ## What exists (branch t3/life-dev-promotion)
