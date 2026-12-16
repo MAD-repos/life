@@ -13,8 +13,8 @@ import { HANDED_END, HANDED_END_JOINS } from "./agent-service-turn-reads";
 export interface ThreadEntryRow {
   answer: string | null;
   answered_at: string | null;
-  askKey: string | null;
   asked_at: string;
+  askKey: string | null;
   error: string | null;
   follows: number | null;
   id: number;
