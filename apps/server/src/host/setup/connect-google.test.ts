@@ -167,6 +167,7 @@ test("a build with no Google client says so in one sentence, and nothing is sign
 test("a sign-in he didn't finish in the browser reads as plain words, not gog's", async () => {
   for (const words of [
     "timed out waiting for OAuth callback",
+    "timeout waiting for the browser",
     "context deadline exceeded",
     "oauth error: access_denied",
     "authorization canceled",
@@ -175,6 +176,10 @@ test("a sign-in he didn't finish in the browser reads as plain words, not gog's"
     expect(signInWhyOf(words)).toBe(SIGN_IN_NOT_FINISHED);
   }
   expect(signInWhyOf("keyring is locked")).toBe("keyring is locked");
+  // A flag gog doesn't know is a real error to act on, though it names `--timeout`: its words stay.
+  expect(signInWhyOf("unknown flag: --timeout")).toBe(
+    "unknown flag: --timeout"
+  );
   const g = gog(["life"]);
   const run = (cmd: string[]): ReturnType<typeof g.run> =>
     cmd[2] === "add"

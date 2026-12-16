@@ -30,7 +30,7 @@ const AUTH_MS = 6 * MIN;
 
 /** gog's words for a sign-in that stopped short: a timeout, a cancel, Google's `access_denied`. */
 const NOT_FINISHED_WORDS =
-  /time[sd]? ?out|deadline exceeded|cancel|access_denied|didn't answer|interrupt/iu;
+  /timed out|timeout waiting|deadline exceeded|cancel|access_denied|didn't answer|interrupt/iu;
 
 /** What `connectGoogle` runs gog through, and the client JSON this build carries; a test passes both. */
 interface ConnectOptions {

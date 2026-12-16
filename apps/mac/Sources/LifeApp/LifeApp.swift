@@ -31,8 +31,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Run from its disk image or a translocated copy: move to Applications before anything points at this path.
-        if AppLocation.shouldMove(bundlePath: Bundle.main.bundlePath) {
-            MoveToApplications.offer()
+        let place = MoveToApplications.plan()
+        guard place == .stay else {
+            MoveToApplications.follow(place)
             return
         }
         // Unknown status never opens setup. Apply launch settings after the first successful read, including a retry.
