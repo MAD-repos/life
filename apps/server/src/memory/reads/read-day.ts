@@ -131,18 +131,20 @@ const unitSectionLines = (units: UnitRow[] | undefined): string[] => {
 const labelledSection = (heading: string, lines: string[]): string[] =>
   lines.length > 0 ? [heading, ...lines, ""] : [];
 
-interface DayLinesInput {
+type DayTextSection =
+  | "born"
+  | "done"
+  | "due"
+  | "facts"
+  | "payments"
+  | "summaries";
+
+interface DayLinesInput extends Partial<Record<DayTextSection, string[]>> {
   actions?: readonly LedgerEntry[];
-  born?: string[];
   covered?: SourceDay[];
-  done?: string[];
-  due?: string[];
   episodes?: DayEpisode[];
-  facts?: string[];
-  payments?: string[];
   /** The day's record as the night wrote it (`dayRecordLines`), shown first. */
   record?: string[];
-  summaries?: string[];
   units?: UnitRow[];
   whereUnknown?: boolean;
 }
