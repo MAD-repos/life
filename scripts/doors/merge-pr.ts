@@ -164,7 +164,7 @@ const HEADING = /^\s*(?<hashes>#{1,6})\s+/u;
 const LINE_BREAK = /\r?\n/u;
 const FENCE_DELIMITER = /^\s*(?:`{3,}|~{3,})/u;
 const REVIEW_FIELD =
-  /^\s*(?:[-*+]\s+)?(?:\*\*)?(?:Reviewed head|Reviewed target|Reviewed base|Target ref|Reviewer|Result|Checks|Coverage)\b[^:\n]*(?:\*\*)?:/iu;
+  /^\s*(?:[-*+]\s+)?(?:\*\*)?(?:Reviewed head|Reviewed target|Reviewed base|Target ref|Reviewer|Result|Checks|Coverage(?:\s*\/\s*Gaps)?)(?:\*\*)?\s*:/iu;
 
 /** Whether an unfenced line ends the proof: a sibling or higher heading, or the review's own next field. */
 const isProofEnd = (text: string, level: number | undefined): boolean => {

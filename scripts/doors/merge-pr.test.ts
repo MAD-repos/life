@@ -283,6 +283,20 @@ describe("reviewed landing proof: rich", () => {
 });
 
 describe("reviewed landing proof: refusals and squash", () => {
+  it("keeps prose that starts like a review field as proof", () => {
+    for (const proof of [
+      "### Proof\n\nResult shown: the invalid request returned HTTP 403",
+      "Proof:\nChecks passed on the device: the card opened",
+    ]) {
+      expect(reviewEvidenceOf(reviewOf(proof), HEAD).problems).toStrictEqual(
+        []
+      );
+    }
+    expect(
+      reviewEvidenceOf(reviewOf("Proof:\nCoverage / Gaps: none"), HEAD).problems
+    ).toStrictEqual([EMPTY_PROOF]);
+  });
+
   it("refuses absent or empty proof", () => {
     for (const proof of [
       "",
