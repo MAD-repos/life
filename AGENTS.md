@@ -24,6 +24,14 @@ REST contract (`apps/voice-server/openapi.json`), never its code or its database
 Life's `core/`. Only instants cross that contract: a local day is Life's to bound (`zoneAt`). The phone app is a client
 of Life's connector, paired like any app; it holds no second API. One gate, `bun run check` at the root, covers both.
 
+## Model judgment
+
+Apply the `unhobble` skill when designing or changing model behavior, agent capabilities, routing or workflows.
+
+- Give models the context, available actions and product capabilities they need to decide.
+- Let models interpret meaning and choose how to reach the goal. Keep permissions, invariants, validation and rendering in deterministic code.
+- Expose verified capabilities of the user’s environment and registered agents. Leave unknowns explicit so agents can investigate.
+
 ## Where to look
 
 | For                                                                                                              | Read                                                                                                                                                                                                                                                                                                                                                                                 |
