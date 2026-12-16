@@ -44,8 +44,7 @@ internal struct ChatAgentDraft: View {
             : .sending(DraftDelivery(answer), isRunning: answer.isRunning)
         let isBusy: Bool = answer.isRunning || sends.answeringDraft == draft.requestForOwner
         return VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
-            draftContent(
-                draft, state: draftState, answer: answer, look: look, isRedrafting: isRedrafting, isBusy: isBusy)
+            draftContent(state: draftState, answer: answer, look: look, isRedrafting: isRedrafting, isBusy: isBusy)
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .motion(Motion.standard, value: isRedrafting)
@@ -70,8 +69,7 @@ internal struct ChatAgentDraft: View {
     /// One column for the open draft and its send, so each bubble keeps its place (and its identity) from dashed to
     /// sent, and the header and the chips' room stay until the last bubble hands off to its message.
     @ViewBuilder private func draftContent(
-        _ draft: LifeWire.ChatPage.Draft, state: ChatDraftState, answer: ActionState<ActionProof>, look: ChatLook,
-        isRedrafting: Bool, isBusy: Bool
+        state: ChatDraftState, answer: ActionState<ActionProof>, look: ChatLook, isRedrafting: Bool, isBusy: Bool
     ) -> some View {
         if state != .settled {
             let words: [String] = active?.words ?? draft.bubbles
@@ -80,8 +78,7 @@ internal struct ChatAgentDraft: View {
             VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
                 Text(isRedrafting ? "Life is redrafting…" : "Life drafted this").font(.meta)
                     .foregroundStyle(Palette.muted)
-                bubbles(
-                    draft, words: words, confirmed: confirmed, look: look, isRedrafting: isRedrafting, isBusy: isBusy)
+                bubbles(words: words, confirmed: confirmed, look: look, isRedrafting: isRedrafting, isBusy: isBusy)
                 if let sending {
                     sendingLine(sending, of: words.count)
                         .frame(minHeight: chipsHeight, alignment: .top)
@@ -127,8 +124,7 @@ internal struct ChatAgentDraft: View {
     /// its time and tick, as the page will show its message. A bubble's id is its place in the draft, so it changes in
     /// place and leaves the foot at once when its message lands.
     private func bubbles(
-        _ draft: LifeWire.ChatPage.Draft, words: [String], confirmed: Int?, look: ChatLook, isRedrafting: Bool,
-        isBusy: Bool
+        words: [String], confirmed: Int?, look: ChatLook, isRedrafting: Bool, isBusy: Bool
     ) -> some View {
         let landed: Int = min(sends.landed(active?.activeRef), words.count)
         let mentions: [RequestForOwner.Draft.Mention] = words == draft.bubbles ? draft.mentions : []
@@ -148,7 +144,7 @@ internal struct ChatAgentDraft: View {
                     .accessibilityLabel(isPending ? "Sending: \(words[i])" : "Sent: \(words[i])")
                     .transition(.asymmetric(insertion: .opacity, removal: .identity))
                 } else {
-                    draftBubble(draft, i, look: look, isLast: isLast, mentions: mentions, isRedrafting: isRedrafting)
+                    draftBubble(i, look: look, isLast: isLast, mentions: mentions, isRedrafting: isRedrafting)
                         .transition(.asymmetric(insertion: .opacity, removal: .identity))
                 }
             }
@@ -156,15 +152,15 @@ internal struct ChatAgentDraft: View {
         .contentShape(.rect)
         .onTapGesture { if isEditable { beginEdit(draft) } }
         .accessibilityElement(children: confirmed == nil ? .combine : .contain)
-        .accessibilityAddTraits(confirmed == nil ? .isButton : [])
+        .accessibilityAddTraits(.isButton)
+        .accessibilityRemoveTraits(confirmed == nil ? [] : .isButton)
         .accessibilityHint(confirmed == nil ? "Change it before it goes" : "")
         .accessibilityAction { if isEditable { beginEdit(draft) } }
     }
 
     /// One bubble of the open draft, dashed, with its translation under it.
     private func draftBubble(
-        _ draft: LifeWire.ChatPage.Draft, _ i: Int, look: ChatLook, isLast: Bool,
-        mentions: [RequestForOwner.Draft.Mention], isRedrafting: Bool
+        _ i: Int, look: ChatLook, isLast: Bool, mentions: [RequestForOwner.Draft.Mention], isRedrafting: Bool
     ) -> some View {
         let bubbleText: Text =
             i == 0
@@ -231,8 +227,7 @@ internal struct ChatAgentDraft: View {
     /// `LaterChoice` menu and date picker), and "See card". Only outgoing sends wait on the chat's network (`canSend`);
     /// non-sending answers wait on Life alone.
     private func options(
-        of draft: LifeWire.ChatPage.Draft, isMuted: Bool, busyOption: String?,
-        blockedOption: String?
+        of draft: LifeWire.ChatPage.Draft, isMuted: Bool, busyOption: String?, blockedOption: String?
     ) -> some View {
         // Pick P6: a network down mutes only outgoing sends; Life out of reach mutes every answer.
         let canSend: Bool =
