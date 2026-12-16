@@ -653,7 +653,11 @@ describe("check-scope 13", () => {
       expect(isMatch(mirror.production, path), path).toBe(
         isProductionFile(path)
       );
-      expect(isMatch(mirror.directToMain, path), path).toBe(directPath(path));
+      expect(directPath(path), path).toBe(
+        isMatch(mirror.directToMain, path) &&
+          !isMatch(mirror.strict, path) &&
+          !isReleasePath(path)
+      );
     }
     expect(
       paths.filter(

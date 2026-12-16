@@ -1,12 +1,9 @@
 {
   "design": ["docs/design/**", "assets/brand/**"],
   "directToMain": [
-    "README.md",
-    "CONTRIBUTING.md",
+    "**/*.md",
     "LICENSE",
     "NOTICE",
-    "plan/*.md",
-    "docs/**/*.md",
     "apps/design/src/styles.css",
     "apps/server/src/core/*.test.ts",
     "apps/server/src/core/clip-words.ts",

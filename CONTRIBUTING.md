@@ -23,7 +23,7 @@ A maintainer inspects the submitted diff, dependencies, scripts and workflows in
 
 ## Owner publication
 
-Use a clean branch containing current `origin/main`. For routine, reversible changes use `tools/push-main.sh`. Only known prose, presentation, test and utility paths qualify. Check the entire history being pushed. Use a PR whenever effects are uncertain or involve access, private data, sends, persistence, migrations, runtime prompts, dependencies, gates, signing or release. A harmless-looking filename never authorizes those effects.
+Use a clean branch containing current `origin/main`. For routine, reversible changes use `tools/push-main.sh`. Check the entire history being pushed. Use a PR whenever effects are uncertain or involve access, private data, sends, persistence, migrations, runtime prompts, dependencies, gates, signing or release. A harmless-looking filename never authorizes those effects.
 
 From the accepted PR branch use `tools/merge-pr.sh --land NUMBER` (plain NUMBER does the same). Both publishers prepare relevant checks before taking the shared lock. If the target moved, refresh the branch, reassess and retry. See [recovery](docs/builders.md#review-and-merge) for uncertain writes. Close an epic with `tools/close-epic.sh` after proving completion and clearing retirement searches.
 

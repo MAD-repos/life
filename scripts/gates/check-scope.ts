@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { git } from "@life/server/src/core/git";
 import staticTests from "./static-tests.json" with { type: "json" };
 
-// App-level contributor instructions still require a PR. They are not build inputs.
+// App-level contributor instructions are not build inputs.
 const APP_GUIDE =
   /^apps\/(?:ios|voice-(?:server|quiet|identity))\/(?:AGENTS|CLAUDE)\.md$/u;
 const INSTRUCTIONS =

@@ -231,8 +231,13 @@ describe("app contributor guides", (): void => {
     "apps/voice-quiet/CLAUDE.md",
   ];
 
-  it("preserves PR admission and selects instruction checks and scrub", (): void => {
-    expect(guides.some(directPath)).toBe(false);
+  it("allows guidance while keeping runtime prompts and publication paths protected", (): void => {
+    expect(["AGENTS.md", ...guides].every(directPath)).toBe(true);
+    expect(directPath("prompts/example.v1.md")).toBe(false);
+    expect(directPath("scripts/release/example.md")).toBe(false);
+  });
+
+  it("selects instruction checks and scrub", (): void => {
     expect(guides.every(isProductionFile)).toBe(true);
     expect(isNonProductionOnly([...guides, "docs/operations.md"])).toBe(true);
     expect(

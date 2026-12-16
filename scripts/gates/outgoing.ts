@@ -12,11 +12,15 @@ const SHA = /^[a-f0-9]{40}$/u;
 const direct = policy.directToMain.map(
   (pattern: string) => new Bun.Glob(pattern)
 );
+const protectedPaths = policy.strict
+  .filter((pattern: string): boolean => !pattern.startsWith("!"))
+  .map((pattern: string): Bun.Glob => new Bun.Glob(pattern));
 const CODE = /\.(?:ts|swift|css)$/u;
 const SENSITIVE =
   /\b(?:import\s+(?!SwiftUI\b|(?:\{[^}]*\}\s+from\s+)?["'](?:bun:test|\.\/[\w-]+)["'])|require\s*\(|fetch|Bun|process|globalThis|eval|Function|URLSession|FileManager|UserDefaults|Keychain|UIApplication|Task|send|writeFile|openURL)\b|https?:|@import|url\s*\(/u;
 const directPath = (file: string): boolean =>
-  direct.some((g: Bun.Glob) => g.match(file));
+  direct.some((g: Bun.Glob) => g.match(file)) &&
+  !protectedPaths.some((g: Bun.Glob): boolean => g.match(file));
 
 const requirePublisher = (base: string, head: string): void => {
   const file = join(
