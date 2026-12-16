@@ -182,12 +182,12 @@ extension Setup {
         defer { isSigningInToGoogle = false }
         rowWhy["google"] = nil
         let signedIn = await host.run(["connect-google", address])
-        return signedIn.code == 0 ? nil : Setup.googleSignInWhy(signedIn.err)
+        return signedIn.code == 0 ? nil : Self.googleSignInWhy(signedIn.err)
     }
 
     /// The helper's words for a sign-in that failed (it already turns gog's timeout, cancel and `access_denied` into
     /// plain words, `connect-google.ts`); nothing said, as when the helper itself was stopped, reads the same way.
-    static func googleSignInWhy(_ err: String) -> String {
+    internal static func googleSignInWhy(_ err: String) -> String {
         err.trimmed.isEmpty ? "Sign-in wasn't finished. Connect again to retry." : err.trimmed
     }
 

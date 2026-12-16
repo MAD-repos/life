@@ -4,11 +4,11 @@ import os
 
 /// Life opened from its disk image or a translocated copy (`AppLocation.shouldMove`): before anything starts, it offers
 /// to copy itself to Applications, opens that copy and quits. A copy that fails says how to do it by hand.
-@MainActor enum MoveToApplications {
+@MainActor internal enum MoveToApplications {
     private static let log = Logger(subsystem: "app.life.mac", category: "move")
 
     /// Asks, then moves or quits: Life never runs on from a place that vanishes.
-    static func offer() {
+    internal static func offer() {
         NSApp.activate()
         let ask = NSAlert()
         ask.messageText = "Move Life to Applications?"

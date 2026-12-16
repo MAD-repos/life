@@ -2,7 +2,7 @@ import Testing
 
 @testable import LifeAppCore
 
-@Suite struct AppLocationTests {
+@Suite internal struct AppLocationTests {
     @Test(
         "app-location-move: a copy run from its disk image or a translocated path moves to Applications",
         arguments: [
@@ -10,7 +10,7 @@ import Testing
             "/Volumes/Life 0.9.0/Life.app",
             "/private/var/folders/x1/abc/T/AppTranslocation/0A1B2C3D/d/Life.app",
         ])
-    func movesFromDiskImageOrTranslocation(path: String) {
+    internal func movesFromDiskImageOrTranslocation(path: String) {
         #expect(AppLocation.shouldMove(bundlePath: path))
     }
 
@@ -22,12 +22,12 @@ import Testing
             "/Users/ana/code/life/dist/Life.app",
             "/Volumes/Work/life/dist/Life.app",
         ])
-    func staysWhereItIs(path: String) {
+    internal func staysWhereItIs(path: String) {
         #expect(!AppLocation.shouldMove(bundlePath: path))
     }
 
     @Test("app-location-replace: only an older Life at Applications is replaced")
-    func replacesOnlyLife() {
+    internal func replacesOnlyLife() {
         #expect(AppLocation.mayReplace(existingIdentifier: "app.life.mac", ownIdentifier: "app.life.mac"))
         #expect(!AppLocation.mayReplace(existingIdentifier: "com.example.other", ownIdentifier: "app.life.mac"))
         #expect(!AppLocation.mayReplace(existingIdentifier: nil, ownIdentifier: "app.life.mac"))
