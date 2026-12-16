@@ -1,27 +1,27 @@
 {
-  "codeSha256": "43664d67d0dd6ec98cecec73356275fc3a6408bfef39ec27f901fbffc5c8afd0",
+  "codeSha256": "ac90186c00c276625bc8969500a353377832f0118b2f4ae3d187bd0d72211234",
   "engine": "openrouter",
-  "file": "ask-pages.v5.md",
+  "file": "ask-pages.v6.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
   "outcomes": [
     {
       "id": "q4-ask-pages-exact-outgoing-only",
       "inputSha256": "b94e4019dc4d24603ded8aae602b2e520e0fd5ac34c6bea1603679226ff1ef71",
       "outputSha256": "af0da34c17b64921ff8e70fffbc89b6fa7a9445ef03cf8407b99d913231acb00",
       "passed": true,
-      "systemSha256": "7d53cc5d6db860f86892409467dfc4ef84098b56cc1517d18e6cc068ac82813c"
+      "systemSha256": "f3b2b4ebe018199188ec25fb8216a85fab41de3029defe76026c0309cda6ca46"
     },
     {
       "id": "q4-ask-pages-no-silence-send",
       "inputSha256": "e589bd026608417e0efaa0b7b3c15f5b42f3d309307112ccf21fd25363c8a0bb",
       "outputSha256": "3a60061947d350e063c1e5f3255de367587628dcd0a355766ec128b5b36c4d14",
       "passed": true,
-      "systemSha256": "7d53cc5d6db860f86892409467dfc4ef84098b56cc1517d18e6cc068ac82813c"
+      "systemSha256": "f3b2b4ebe018199188ec25fb8216a85fab41de3029defe76026c0309cda6ca46"
     }
   ],
   "outputs": "prompts/rechecks/ask-pages.calls.json",
-  "outputsSha256": "d593e194af5cfb6dd8e9283bc0f358525999f81ceb09d48f33cda560326952c6",
-  "promptSha256": "8679eaaf5a4c85b84df7fc2a94aaef82333f8041778b70bdbe5d356310259c2e",
+  "outputsSha256": "dac789933ad46d8b47add7073c2682cd733af07de7c0802e0abad7b3d9c51261",
+  "promptSha256": "8806e75a7f05a8eef62ef9ecd2be7f83aded4d56a2cc00a813d313d625bfe294",
   "realCalls": 2
 }

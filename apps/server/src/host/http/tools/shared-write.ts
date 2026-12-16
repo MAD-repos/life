@@ -36,7 +36,7 @@ export interface WriteCaller extends Caller {
   needsTapConfirm: boolean;
   submitRequestForOwner: (
     ask: Card,
-    previewed?: string
+    isRecentMailAcknowledged?: boolean
   ) => Promise<Record<string, unknown>>;
 }
 
@@ -152,8 +152,8 @@ export const connectorCallerOf = (call: Caller): WriteCaller => ({
   acted: () => undefined,
   // No agent service here to read its name from: its id.
   agentNameOf: (agent) => agent ?? "A new agent",
-  submitRequestForOwner: (ask, previewed) =>
-    submitRequestAtConnector(call, ask, previewed),
+  submitRequestForOwner: (ask, isRecentMailAcknowledged) =>
+    submitRequestAtConnector(call, ask, isRecentMailAcknowledged),
   askedVia: { via: "connector", why: "asked in a chat" },
   askLifeRefOf: () => undefined,
   byOf: () => ({

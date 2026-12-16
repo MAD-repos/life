@@ -283,16 +283,6 @@ export function readMailStyleSample(
   return styleSampleOf(events, sent);
 }
 
-/** The first address of a mail draft's `to`, bare and lower case. */
-export const firstAddressOf = (to: string) => {
-  const first = to.split(ADDRESS_SEPARATOR)[0] ?? "";
-  return (first.match(BRACKETED)?.[1] ?? first).trim().toLowerCase();
-};
-
-const ADDRESS_SEPARATOR = /[,;]/;
-
-const BRACKETED = /<([^>]+)>/;
-
 /** People as a style target reads them: who a handle is, and who has a page now. */
 export interface StylePeople {
   paged: ReadonlySet<string>;

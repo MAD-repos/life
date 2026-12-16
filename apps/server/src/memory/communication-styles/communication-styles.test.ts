@@ -27,8 +27,7 @@ import { sentDraftsOf, styleSampleOf } from "./style-samples";
 import { STYLE_WANTS } from "./style-wants";
 
 /** A style's head, under its digest. */
-const BO_HEAD =
-  /^With Test Bo \(styleDigest: [0-9a-f]{12}: a draft here carries it\):$/;
+const BO_HEAD = /^With Test Bo \(styleDigest: [0-9a-f]{12}\):$/;
 
 const msg = (
   i: number,
@@ -257,9 +256,7 @@ test("communication-style-none-head: each person has a style block or an explici
     expect(lines.join("\n")).toContain(
       '- you, chat (whatsapp): Lowercase, no emoji. E.g. "ok cool"'
     );
-    expect(lines.join("\n")).toContain(
-      "With Test Cy (styleDigest: none: a draft here carries it):"
-    );
+    expect(lines.join("\n")).toContain("With Test Cy (styleDigest: none):");
     expect(communicationStylesOf([], () => "")).toEqual([]);
   } finally {
     rmSync(path, { force: true });
@@ -273,7 +270,7 @@ test("communication-style-being-made-head: an agent read names the person whose 
       `${JSON.stringify({ at: clock().toISOString(), ref: "person:pending", sample: "chat:whatsapp|fake" })}\n`
     );
     expect(communicationStylesOf(["person:pending"], () => "Test Dy")).toEqual([
-      "With Test Dy (its communication style is being made: read again in a minute before drafting):",
+      "With Test Dy (its communication style is being made):",
     ]);
   } finally {
     rmSync(STYLE_WANTS, { force: true });

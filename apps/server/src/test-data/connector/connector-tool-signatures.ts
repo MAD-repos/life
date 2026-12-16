@@ -51,6 +51,6 @@ revoke_paired_app(client,confirmed,said)
 save_owner_words_to_memory(asked,said)
 search(from,query,to)
 search_chat_messages(before,chat,limit,q,sources)
-submit_request_for_owner(ask,changed,context,deadline,doneSeenBy,draft,edits,gathered,keep,links,merges,multiSelect,needs,onSilence,options,plan,previewed,question,recommended,revises,subject,title,typed,why,withdraw)`.split(
+submit_request_for_owner(acknowledgeRecentMail,ask,changed,context,deadline,doneSeenBy,draft,edits,gathered,keep,links,merges,multiSelect,needs,onSilence,options,plan,question,recommended,revises,subject,title,typed,why,withdraw)`.split(
     "\n"
   );

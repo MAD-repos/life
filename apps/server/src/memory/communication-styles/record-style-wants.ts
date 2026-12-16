@@ -1,12 +1,9 @@
 import { clock } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
-import type { SourceEvent } from "../../records/source";
 import type { Descriptor } from "../../sources/shared/contract";
-import type { StoredDraft } from "../asks/draft";
-import { bubblesOf } from "../asks/draft";
 import { chatRefOf } from "../refs/refs";
-import { enabledSources, kindOf } from "../units/sources";
+import { enabledSources } from "../units/sources";
 import type { StyleNow } from "./communication-style-read";
 import {
   communicationStyleLinesOf,
@@ -17,14 +14,12 @@ import {
 import type { ReadSentDrafts, StylePeople } from "./style-samples";
 import {
   chatOfRef,
-  firstAddressOf,
   hasWritingFor,
   messagingOfSource,
   readStylePeople,
 } from "./style-samples";
 import type { StyleRef } from "./style-targets";
 import {
-  mailStyleRefOf,
   readCanonicalChatRef,
   readOnce,
   styleTargetOfChat,
@@ -77,59 +72,6 @@ export async function styleOrWant(
   );
   return { state: "being made" };
 }
-
-/** The words a draft's style refusals say: they name the tool to read it with, never the digest. */
-const BEING_MADE = (tool: string) =>
-  `Not asked: this chat's communication style is being made: read it with \`${tool}\` again in a minute.`;
-
-const NOT_READ = (tool: string, by: string) =>
-  `Not asked: the chat's communication style changed or was not read: read it with \`${tool}\` (\`${by}\`) and draft with it, its \`styleDigest\` on the draft.`;
-
-/**
- * Why an agent's draft (anyone's but his typed card) is refused for its communication style: it must name the style's
- * current digest (`"none"` where no writing exists yet); being made, it waits. None for a draft with no words or no chat.
- */
-export async function draftStyleRefusalOf(
-  draft: StoredDraft,
-  given: string | undefined,
-  now: Date,
-  readSent: ReadSentDrafts,
-  people: () => Promise<StylePeople> = readStylePeople
-) {
-  if (bubblesOf(draft).length === 0 || !draft.channel) {
-    return;
-  }
-  if (kindOf(draft.channel as SourceEvent["source"]) === "mail") {
-    const address = firstAddressOf(draft.to);
-    const ref = styleTargetOfMail(address, draft.channel, await people());
-    const style = await styleOrWant(
-      ref,
-      mailStyleRefOf(address),
-      now,
-      readSent
-    );
-    return refusalOf(style, given, "read_people_and_organizations", "name");
-  }
-  if (!draft.chat) {
-    return;
-  }
-  const chatRef = readCanonicalChatRef(chatRefOf(draft.channel, draft.chat));
-  const ref = await styleTargetOfChat(chatRef, people, undefined, now);
-  const style = await styleOrWant(ref, chatRef, now, readSent);
-  return refusalOf(style, given, "read_chat_history", "chat");
-}
-
-const refusalOf = (
-  style: StyleNow,
-  given: string | undefined,
-  tool: string,
-  by: string
-) => {
-  if (isBeingMade(style)) {
-    return BEING_MADE(tool);
-  }
-  return given === style.digest ? undefined : NOT_READ(tool, by);
-};
 
 /**
  * The styles drafts into `chatRefs` take, each under its chat ref and digest, or that it is being made (a want appended

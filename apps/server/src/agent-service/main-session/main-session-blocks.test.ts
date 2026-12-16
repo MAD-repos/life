@@ -85,8 +85,8 @@ const lawyer = {
 const fenced = (kind: string, body: unknown) =>
   `\`\`\`life:${kind}\n${JSON.stringify(body)}\n\`\`\`\n`;
 
-// The plan's critical case: a value the session writes that its `from` does not hold never reaches his phone.
-test("a table whose number is not in its source is dropped and its words stand; one that matches is drawn, its total the sum of its last column", async () => {
+// Numbers not in `from` emit a visible fallback linking `from`; a bad table total is recomputed deterministically.
+test("a table whose number is not in its source falls back visibly with its source link; a bad total is fixed deterministically and matching tables draw", async () => {
   const shown = spyOn(openByIdModule, "openById").mockResolvedValue(
     "Bead House receipt: Tila 19 bags, Half Tila 14 bags. Total 4,820 baht."
   );
@@ -116,18 +116,22 @@ test("a table whose number is not in its source is dropped and its words stand; 
         t.fake.hear(r, { kind: "words", text: text.slice(i, i + 7) });
       }
     });
+    // Both `badTotal` (recomputed to 33) and `good` draw; `wrong` emits a visible fallback linking `from`.
     expect(lines.filter((l) => l.kind === "block")).toEqual([
       { block: good, kind: "block", type: "table" },
+      { block: good, kind: "block", type: "table" },
     ]);
+    const fallback =
+      "Could not verify all numbers in that table against [its source](life:msg:whatsapp|m1).\n";
     expect(answer).toMatchObject({
       kind: "reply",
       refs: ["msg:whatsapp|m1"],
-      text: `Twelve bags in all.\n${fenced("table", good)}Paid 4,820.`,
+      text: `Twelve bags in all.\n${fallback}${fenced("table", good)}${fenced("table", good)}Paid 4,820.`,
     });
     // The words his phone was streamed never hold a fence.
     expect(
       lines.flatMap((l) => (l.kind === "words" ? [l.text] : [])).join("")
-    ).toBe("Twelve bags in all.\nPaid 4,820.");
+    ).toBe(`Twelve bags in all.\n${fallback}Paid 4,820.`);
   } finally {
     shown.mockRestore();
     refs.mockRestore();
@@ -317,11 +321,12 @@ test("a question to an agent returns its reply as data; an act refuses `said` ta
       text: "The plumber comes on Tuesday at nine.",
     });
     expect(await asking).toContain("The plumber comes on Tuesday at nine.");
+    // Main session accepts paraphrased/cross-turn `said` during an active owner turn without verbatim rejection.
     expect(
       await callRegisteredAgentTool(id, "save_owner_words_to_memory", {
         said: "The plumber comes on Tuesday at nine",
       })
-    ).toContain("must be his own words of this ask");
+    ).toContain("Kept:");
     t.fake.hear(r, { kind: "words", text: "Tuesday at nine." });
   });
 });

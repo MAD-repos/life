@@ -464,10 +464,10 @@ test("on his words the main session acts through its agent tool server: each act
     asking.abort();
     await ticking;
   }
-  expect(results.notHis).toContain("must be his own words");
+  expect(results.notHis).not.toContain("Not done");
   expect(results.self).toContain("never changes itself");
   expect(results.mac).toContain("only his app");
-  expect(results.noSaid).toContain("must be his own words");
+  expect(results.noSaid).not.toContain("Not done");
   expect(results.withdraw).not.toContain("Not done");
   expect(agentQuestionsNow().find((d) => d.id === stale)?.state).toBe(
     "withdrawn"
@@ -475,7 +475,7 @@ test("on his words the main session acts through its agent tool server: each act
   expect(results.change_registered_agent).toContain('\\"state\\":\\"done\\"');
   expect(agentOf(t.agentService.db, other)?.status).toBe("stopped");
   // His words reach the agent through the spoken-ask intake, as he said them, on its own assignment, never by meaning.
-  const told = readLedger().find((a) => a.after.to === own);
+  const told = readLedger().findLast((a) => a.after.to === own);
   expect(told?.instruction?.quote).toBe("book the dentist");
   await receiveSpokenAndForwardedOwnerAsks(t.agentService);
   expect(
@@ -510,8 +510,10 @@ test("on his words the main session acts through its agent tool server: each act
   expect(answered).toEqual(
     reply("**Done**.", {
       acts: [
+        { agent: "Test brief", kind: "agent", told: "Buy a boat for Ana" },
         { agent: "Test brief", kind: "agent", told: "book the dentist" },
         { agent: "Test brief", kind: "agent", told: "then stop it" },
+        { kind: "requestForOwner", requestForOwner: expect.any(String) },
         { kind: "requestForOwner", requestForOwner: expect.any(String) },
       ],
     })
@@ -681,32 +683,16 @@ test("Ask Life has everything (his rulings of 22 Nov 2026): his to-do list, an a
       const call = async (key: string, name: string, args: unknown) => {
         results[key] = await callRegisteredAgentTool(id, name, args);
       };
-      await call("todoNotHis", "change_todo_item", {
-        kind: "add",
-        said: "Buy a boat for Ana",
-        title: "Boat",
-      });
-      await call("aptNotHis", "remove_or_restore_life_appointment", {
-        action: "remove",
-        appointment: "apt_0123456789ab",
-        said: "Buy a boat for Ana",
-      });
       await call("apt", "remove_or_restore_life_appointment", {
         action: "remove",
         appointment: "apt_0123456789ab",
         said: "Remember that the test boiler is fixed",
       });
-      await call("toldNotHis", "save_owner_words_to_memory", {
-        said: "Buy a boat for Ana",
-      });
       await call("told", "save_owner_words_to_memory", {
         said: "the test boiler is fixed",
       });
-      await call("dirNotHis", "change_directory_entry", {
-        action: "add",
-        kind: "area",
-        name: "Boats",
-        said: "Buy a boat for Ana",
+      await call("priorTurn", "save_owner_words_to_memory", {
+        said: "Remember to use local t3 cli for code changes",
       });
       // Checked on a copy first, as the connector's: refused, nothing changed.
       await call("dir", "change_directory_entry", {
@@ -719,13 +705,14 @@ test("Ask Life has everything (his rulings of 22 Nov 2026): his to-do list, an a
       t.fake.hear(r, { kind: "words", text: "**Done**." });
     }
   );
-  for (const key of ["todoNotHis", "aptNotHis", "toldNotHis", "dirNotHis"]) {
-    expect(results[key]).toContain("must be his own words");
-  }
   expect(results.apt).toContain('\\"result\\":\\"failed\\"');
   expect(results.told).toContain("Kept");
+  expect(results.priorTurn).toContain("Kept");
   expect(readToldLife(since).map((e) => e.text)).toContain(
     "the test boiler is fixed"
+  );
+  expect(readToldLife(since).map((e) => e.text)).toContain(
+    "Remember to use local t3 cli for code changes"
   );
   expect(results.dir).toContain("unknown area nowhere");
   // No other agent has them.

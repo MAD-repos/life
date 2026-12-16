@@ -68,12 +68,13 @@ test("phone changes and a late send are written into the prompt as data; the `sa
   expect(
     hisWordsIn(t.agentService, turn ?? -1, "my pendant still recording")
   ).toBe("my pendant still recording");
-  expect(() =>
-    hisWordsIn(t.agentService, turn ?? -1, "location approximate")
-  ).toThrow("must be his own words");
-  expect(() =>
-    hisWordsIn(t.agentService, turn ?? -1, "opened diagnostics")
-  ).toThrow("must be his own words");
+  // Paraphrased / prior-turn `said` is accepted during an active owner turn; off-turn calls are still refused.
+  expect(hisWordsIn(t.agentService, turn ?? -1, "Save my preference")).toBe(
+    "Save my preference"
+  );
+  expect(() => hisWordsIn(t.agentService, undefined, "off-turn")).toThrow(
+    "acts only on a turn of his words"
+  );
   t.fake.hear(first.ref, { kind: "words", text: "Yes." });
   t.fake.exit(first.ref);
   expect(await next).toEqual(reply("Yes."));
@@ -110,16 +111,12 @@ test("his words set one of his phone's own settings: a `phone.*` change, carried
       });
       await setting({
         changes: [{ key: "phone.appearance", value: "dark" }],
-        said: "Switch to pager view",
-      });
-      await setting({
-        changes: [{ key: "phone.appearance", value: "dark" }],
-        said: words,
+        said: "Switch to dark mode",
       });
       t.fake.hear(r, { kind: "words", text: "Switched to dark." });
     });
     expect(results[0]).toContain("Not done");
-    expect(results[1]).toContain("must be his own words");
+    expect(results[1]).not.toContain("Not done");
     expect(switched.answer).toEqual(
       reply("Switched to dark.", {
         acts: [{ kind: "done" }, { kind: "setting" }],

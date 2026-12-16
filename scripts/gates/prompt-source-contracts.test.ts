@@ -42,7 +42,6 @@ const SOURCE = [".ts", ".tsx"];
  * short (each tool's whole answer is its `ask/` page).
  */
 const TOOL_DESCRIPTIONS_IN_CODE: Record<string, number> = {
-  "apps/server/src/agent-service/registered-agent-tools/main-session-tools.ts": 1,
   "apps/server/src/agent-service/registered-agent-tools/outside-work-tools.ts": 1,
   "apps/server/src/agent-service/registered-agent-tools/work-tools.ts": 1,
   "apps/server/src/host/http/tools/owner-request-tools.ts": 2,
@@ -282,7 +281,7 @@ const pageVersions = new Map([
   ["owner-request-rules", "owner-request-rules.v2"],
   ["owner-request-self-check", "owner-request-self-check.v1"],
   ["event-revision-asked", "event-revision-asked.v3"],
-  ["ask-pages", "ask-pages.v5"],
+  ["ask-pages", "ask-pages.v6"],
   ["ask-access-page", "ask-access-page.v3"],
   ["ask-apify-page", "ask-apify-page.v3"],
 ]);
@@ -333,6 +332,12 @@ const beforeClarifications = (stage: string, text: string): string => {
         "send exactly as shown only after {{owner}} explicitly approves the draft. Silence never sends",
         "sent on {{owner}}'s yes"
       );
+  }
+  if (stage === "ask-pages") {
+    return text.replace(
+      "`translations`, one per bubble, as `translation` is for `text`), `files` (absolute paths",
+      "`translations`, one per bubble, as `translation` is for `text`), `styleDigest` (that style's digest as the read gave it, `\"none\"` where it says none: a words draft without the current one is refused, and one whose style is being made waits a minute; mail: the first `to`'s, from `read_people_and_organizations` with their name or address), `files` (absolute paths"
+    );
   }
   return text;
 };

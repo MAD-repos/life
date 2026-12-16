@@ -52,7 +52,7 @@ export function mainSessionToolsOf(
         return told;
       },
       says: [
-        "The main session only: his words (`said`, his own words of this ask, verbatim, never your summary) to one registered agent (`agent`, active), which works on them in a turn of its own (an `ask.told` event it reads with `read_forwarded_owner_ask`), `kind` the work it is (`redraft`, `reply`, `research`, `booking`, `lookup` or `other`: he sees it under way, with how long that kind takes), or `question`: his question about its work, its reply returned as data within a minute (else none:",
+        "The main session only: his ask (`said`) to one registered agent (`agent`, active), which works on it in a turn of its own (an `ask.told` event it reads with `read_forwarded_owner_ask`), `kind` the work it is (`redraft`, `reply`, `research`, `booking`, `lookup` or `other`: he sees it under way, with how long that kind takes), or `question`: his question about its work, its reply returned as data within a minute (else none:",
         "answer from `read_assignment`; its reply then follows in his thread): on `to` when given (one of its open assignments, as `read_matter`'s agents give it: the matter he means, when it holds several), in requests-only mode omit `to` for distinct new work. Otherwise defaults to its own assignment, else the one it works on now. The same words to the same place twice in one ask are told once. Returns where they went.",
       ].join(" "),
     }),

@@ -45,9 +45,8 @@ test("a step he already sees is said once, until words come between", async () =
   ]);
 });
 
-test("main-block-check-throws: a block whose check throws is dropped with its reason, and the words after it still reach him", async () => {
+test("main-block-check-throws: a block whose check throws is dropped with its reason, and the words after it still reach him; repeated settings offers stay allowed", async () => {
   const said: MainSessionLine[] = [];
-  // No store behind it: a settings offer's check reads one and throws.
   const h = hearAnswer(
     {} as AgentService,
     1,
@@ -55,21 +54,29 @@ test("main-block-check-throws: a block whose check throws is dropped with its re
     (l) => said.push(l),
     () => undefined
   );
+  // Settings offer blocks are no longer suppressed permanently after first appearance.
   h.hear({
     kind: "words",
     text: '```life:settings\n{"offer":{"key":"quiet","label":"Keep Sam quiet?"}}\n```\nKit wrote twice.',
   });
-  expect(await h.text()).toBe("Kit wrote twice.");
-  expect(said).toEqual([{ kind: "words", text: "Kit wrote twice." }]);
+  expect(await h.text()).toContain("Kit wrote twice.");
+  expect(said.some((l) => l.kind === "block" && l.type === "settings")).toBe(
+    true
+  );
+  // A block check that throws on a bad reads dependency returns `check: ...` without losing words.
   const c = await checkedBlockOf(
     {} as AgentService["db"],
     {
-      json: '{"offer":{"key":"quiet","label":"Keep Sam quiet?"}}',
-      kind: "settings",
+      json: '["life:matter_000000000001"]',
+      kind: "items",
     },
     false,
     undefined,
-    {} as never
+    {
+      book: () => {
+        throw new Error("boom");
+      },
+    } as never
   );
   expect("why" in c && c.why.startsWith("check: ")).toBe(true);
 });

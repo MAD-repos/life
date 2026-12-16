@@ -37,18 +37,11 @@ afterEach(() =>
 );
 afterAll(() => setSettings({ agentService: null }));
 
-test("the main session revokes an app on his typed words, never on words he did not say", async () => {
+test("the main session revokes an app on his typed ask during an active turn", async () => {
   const main = () => agentInRole(t.agentService.db, "main")?.id ?? "";
   const words = "Revoke Test Chat";
   const results: string[] = [];
   await askedOf(t, words, async (r) => {
-    results.push(
-      await callAgentToolOf(t, main(), "revoke_paired_app", {
-        client: "chat-app",
-        said: "Revoke every app",
-      })
-    );
-    expect(readPairedApps().map((a) => a.client)).toEqual(["chat-app"]);
     results.push(
       await callAgentToolOf(t, main(), "revoke_paired_app", {
         client: "chat-app",
@@ -57,7 +50,6 @@ test("the main session revokes an app on his typed words, never on words he did 
     );
     t.fake.hear(r, { kind: "words", text: "Revoked." });
   });
-  expect(results[0]).toContain("must be his own words");
-  expect(results[1]).toContain('\\"revoked\\":true');
+  expect(results[0]).toContain('\\"revoked\\":true');
   expect(readPairedApps()).toEqual([]);
 });

@@ -249,14 +249,13 @@
     "ruling": "W1-ENGINE brief (owner Wave 0 yes): prefix regexes and string refusal tables replaced by typed Refused kinds (core/refused.ts); refusal words byte-identical"
   },
   {
-    "after": [
-      "\"Not done: `said` must be his own words of this ask, verbatim (8 characters at least, or all of them).\""
-    ],
+    "after": null,
     "before": [
+      "\"Not done: `said` must be his own words of this ask, verbatim (8 characters at least, or all of them).\"",
       "\"Not done: this app was paired as an agent, and an agent's words are not his.\""
     ],
     "key": "const:NOT_HIS",
-    "ruling": "round-1-unaudited: Wave 4 audit"
+    "ruling": "Owner-approved friction-gate removal (16 Dec 2026): remove verbatim current-turn `said` gate (`hisWordsIn`) while keeping active-turn and steered-ask boundaries."
   },
   {
     "after": null,
@@ -925,10 +924,10 @@
     "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20)"
   },
   {
-    "after": ["sha256:b503887449af646b"],
+    "after": ["sha256:d3c7dc4809ad756b"],
     "before": ["sha256:2433b13b82f6158c"],
     "key": "tool:forward_owner_ask_to_agent",
-    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20), and isolated requested work, 2026-12-14 (D02). Explain when a new handoff gets its own assignment."
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20), isolated requested work, 2026-12-14 (D02), and friction-gate removal, 2026-12-16 (drop verbatim `said` requirement in tool description)."
   },
   {
     "after": ["Unsend for everyone"],
@@ -1769,10 +1768,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:537e1cdde063cf80"],
+    "after": ["sha256:ace52a0884d3002e"],
     "before": ["sha256:eedde19733cc509b"],
-    "key": "prompt:prompts/main-session.v9.md",
-    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+    "key": "prompt:prompts/main-session.v10.md",
+    "ruling": "Owner ruling 15 Dec 2026 (retire caretaker) + owner-approved friction-gate removal 16 Dec 2026 (drop verbatim current-turn `said` rule and document unlocked low-risk settings)."
   },
   {
     "after": null,
@@ -1835,9 +1834,57 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:82f17f4905bb3faa"],
+    "after": ["sha256:9b80da601739d37e"],
     "before": ["sha256:ad19158e459a0daa"],
     "key": "tool:submit_request_for_owner",
-    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+    "ruling": "Owner ruling 15 Dec 2026 (retire caretaker) + owner-approved friction-gate removal 16 Dec 2026 (submit cards in one call, replace mandatory preview digest with targeted recent-owner-mail warning, drop styleDigest echo)."
+  },
+  {
+    "after": null,
+    "before": ["\"/[,;]/\""],
+    "key": "const:ADDRESS_SEPARATOR",
+    "ruling": "Owner-approved friction-gate removal (16 Dec 2026): remove unused `firstAddressOf` helper after dropping `draftStyleRefusalOf`."
+  },
+  {
+    "after": null,
+    "before": ["\"/<([^>]+)>/\""],
+    "key": "const:BRACKETED",
+    "ruling": "Owner-approved friction-gate removal (16 Dec 2026): remove unused `firstAddressOf` helper after dropping `draftStyleRefusalOf`."
+  },
+  {
+    "after": null,
+    "before": ["sha256:d076ede6a00b657c"],
+    "key": "const:HEDGE",
+    "ruling": "Owner-approved friction-gate removal (16 Dec 2026): drop English `HEDGE` regex from `loadProblemOf` while keeping `INTERNAL` id leak check and `CONTEXT_CHARS` cap."
+  },
+  {
+    "after": null,
+    "before": ["\"/```life:settings\\\\n(.*?)\\\\n```/gs\""],
+    "key": "const:SETTINGS_FENCE",
+    "ruling": "Owner-approved friction-gate removal (16 Dec 2026): remove permanent one-shot suppression (`offeredOf`) of `life:settings` offer blocks."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not asked: the chat's communication style changed or was not read: read it with `${tool}` (`${by}`) and draft with it, its `styleDigest` on the draft.",
+    "ruling": "Owner-approved friction-gate removal (16 Dec 2026): remove `styleDigest` hash-echo refusal (`draftStyleRefusalOf`) while keeping communication style reads as guidance."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not asked: this chat's communication style is being made: read it with `${tool}` again in a minute.",
+    "ruling": "Owner-approved friction-gate removal (16 Dec 2026): remove `styleDigest` hash-echo refusal (`draftStyleRefusalOf`) while keeping communication style reads as guidance."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: `said` must be his own words of this ask, verbatim (8 characters at least, or all of them).",
+    "ruling": "Owner-approved friction-gate removal (16 Dec 2026): remove verbatim current-turn `said` gate (`hisWordsIn`) while keeping active-turn and steered-ask boundaries."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: the main session must pass `said` (his verbatim words).",
+    "ruling": "Owner-approved friction-gate removal (16 Dec 2026): remove verbatim current-turn `said` gate (`hisWordsIn`); fall back to latest turn words if `said` is omitted."
   }
 ]

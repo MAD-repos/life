@@ -568,15 +568,20 @@ test("a card that says it did not check, shows Life's inside or runs long is ref
     question: "Close the watch repair?",
     title,
   });
-  const refusals = await Promise.allSettled([
+  // Honest uncertainty is allowed; internal IDs/plumbing and overly long context are still refused.
+  await expect(
     submitOwnerRequest(AGENT_SERVICE_ID, {
       ...card("Not verified: whether Kit was paid."),
       agent,
-    }),
+    })
+  ).resolves.toMatchObject({ id: expect.any(String) });
+  await expect(
     submitOwnerRequest(AGENT_SERVICE_ID, {
       ...card("I didn't open the mail thread past 18 Nov."),
       agent,
-    }),
+    })
+  ).resolves.toMatchObject({ id: expect.any(String) });
+  const refusals = await Promise.allSettled([
     submitOwnerRequest(AGENT_SERVICE_ID, {
       ...card("Kit fixed it.", "Personal agent: close the watch"),
       agent,
@@ -593,8 +598,6 @@ test("a card that says it did not check, shows Life's inside or runs long is ref
   expect(
     refusals.map((r) => r.status === "rejected" && String(r.reason))
   ).toEqual([
-    expect.stringContaining('"Not verified": check it with your tools'),
-    expect.stringContaining('"I didn\'t open": check it with your tools'),
     expect.stringContaining('"Personal agent" is Life\'s inside'),
     expect.stringContaining('"obs_5bdeee7a8a60" is Life\'s inside'),
     expect.stringContaining("`context` holds 1400 characters"),

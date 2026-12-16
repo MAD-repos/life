@@ -81,12 +81,12 @@ test("c1-open-matter-no-truth: main session create_matter opens a matter from ve
     .query<{ n: number }, []>("select count(*) as n from agent")
     .get()?.n;
 
-  // Words not in his ask are refused.
+  // Off-turn calls are still refused.
   expect(
-    createMatter(agentService, s, turn, { said: "Buy a yacht instead" })
-  ).rejects.toThrow("must be his own words");
+    createMatter(agentService, s, undefined, { said: "Buy a yacht instead" })
+  ).rejects.toThrow("acts only on a turn of his words");
 
-  // Verbatim words open a matter with his verbatim goal.
+  // Main session opens a matter directly from his ask.
   const first = await createMatter(agentService, s, turn, {
     name: "Notary near station",
     said: words,

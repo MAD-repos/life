@@ -177,8 +177,8 @@ export async function submitAgentRequest(
   agentService: AgentService,
   s: AssignmentRow,
   { keep, withdraw, why, ...ask }: z.infer<typeof OwnerRequestSubmission>,
-  /** The agent tool server's: the preview's digest the agent saw, or null; the card is asked only on its match (`OwnerRequestPreview`). */
-  seen?: string | null
+  /** Agent acknowledged a recent-owner-mail warning and still wants to submit this mail draft. */
+  isRecentMailAcknowledged?: boolean
 ) {
   const { db } = agentService;
   const id = s.agent_id;
@@ -313,7 +313,12 @@ export async function submitAgentRequest(
     },
     undefined,
     undefined,
-    { claim, checkAgent, prefer: matter, seen }
+    {
+      acknowledgeRecentMail: isRecentMailAcknowledged,
+      claim,
+      checkAgent,
+      prefer: matter,
+    }
   );
 }
 

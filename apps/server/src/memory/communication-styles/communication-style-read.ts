@@ -78,11 +78,11 @@ export const communicationStyleBlock = (lines: CommunicationStyleLine[]) =>
       ]
     : [];
 
-/** A style's head as a reader shows it: its digest, which a draft's `styleDigest` names, or that it is being made. */
+/** A style's head as a reader shows it: its digest, or that it is being made. */
 export const styleHeadOf = (s: StyleNow) =>
   isBeingMade(s)
-    ? "(its communication style is being made: read again in a minute before drafting)"
-    : `(styleDigest: ${s.digest}: a draft here carries it)`;
+    ? "(its communication style is being made)"
+    : `(styleDigest: ${s.digest})`;
 
 /** One named style's state head and, when ready, its writing lines. */
 export function communicationStyleLinesOf(subject: string, style: StyleNow) {

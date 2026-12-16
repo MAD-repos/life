@@ -134,7 +134,7 @@ export const BLOCKS = {
    * Life's settings, drawn by the phone (`keys`: only those, each a setting's key or a page the phone holds itself,
    * `PHONE_PAGES`; none: a row to Settings); `offer`, one setting offered at the moment it
    * helps, drawn as a single switch: `key` the setting, `label` the question ("Keep Sam quiet until Monday?"), sent as
-   * his words on a tap. Each setting is offered once (`agent-service/main-session/main-session.ts`).
+   * his words on a tap.
    */
   settings: {
     body: z
@@ -151,10 +151,10 @@ export const BLOCKS = {
       .strict(),
     example: { keys: ["phone.appearance", "connection"] },
     guide:
-      "Life's settings: optional `keys`: settings' keys as `read_settings` lists them, or a page of his phone (`permissions`, `connection`, `diagnostics`, `phone-backup`, `pair`); optional `offer`, `{key, label}`: one setting offered as a switch, only at the moment it helps, like after his third Later for one person \"Keep Sam quiet until Monday?\"; each setting is offered once",
+      "Life's settings: optional `keys`: settings' keys as `read_settings` lists them, or a page of his phone (`permissions`, `connection`, `diagnostics`, `phone-backup`, `pair`); optional `offer`, `{key, label}`: one setting offered as a switch at the moment it helps, like \"Keep Sam quiet until Monday?\"",
     since: 1,
   },
-  /** Values in rows, each checked against `from`; `total`, the sum of the last column. */
+  /** Values in rows, numeric cells checked against `from`; `total`, the sum of the last column. */
   table: {
     body: z
       .object({
@@ -177,7 +177,7 @@ export const BLOCKS = {
       total: 239,
     },
     guide:
-      "values in rows, never a Markdown table (what he spent, amounts, times): `from` the ref whose text holds every cell word for word, names as it writes them (`cafes-coffee`), never renamed or regrouped (his payments of some days: `payments-days:<from>/<to>`, as `read_payments` shows them, its per-category lines included; a unit, a message), `columns` (1 to 4), `rows` (1 to 40, one cell per column, numbers as numbers), optional `total`, the sum of the last column",
+      "values in rows, never a Markdown table (what he spent, amounts, times): `from` the ref holding the numbers (`payments-days:<from>/<to>`, a unit, a message), `columns` (1 to 4), `rows` (1 to 40, one cell per column, clear readable labels, numbers as numbers matching `from`), optional `total`, the sum of the last column",
     since: 1,
   },
   /**
@@ -297,10 +297,28 @@ const wordsOf = (s: string) =>
 const numberOf = (word: string) =>
   NUMBER.test(word) ? Number(word.replace(COMMAS, "")) : undefined;
 
+const FLOAT_EPSILON = 1e-6;
+const ROUND_SCALE = 1e6;
+
+/** Exact numeric sum of a table's last column (rounded to 6 decimals), or undefined when no last-column cell is numeric. */
+export function tableLastColumnSumOf(
+  body: z.infer<(typeof BLOCKS)["table"]["body"]>
+): number | undefined {
+  const nums = body.rows
+    .map((r) => r.at(-1))
+    .filter((v): v is number => typeof v === "number");
+  if (nums.length === 0) {
+    return undefined;
+  }
+  const sum = nums.reduce((acc, v) => acc + v, 0);
+  return Math.round(sum * ROUND_SCALE) / ROUND_SCALE;
+}
+
 /**
- * Why a block's written values are not all in `source`, the text of its `from` (none when they are): each number must be
- * one the source writes, each name or line must be in it as written (no accents, case or spacing), and a table's
- * `total` must be the sum of its last column.
+ * Why a block's written values fail grounding against `source`, the text of its `from` (none when grounded):
+ * - `table`: every numeric cell must appear as a whole number in `source` (string labels may be renamed/translated),
+ *   and `total` (when given) must match the sum of numeric last-column cells within floating-point tolerance.
+ * - `document`: original receipt/invoice/ticket — title, lines, and total must all appear in `source`.
  */
 export function valueProblemOf(
   { body, kind }: AnswerBlock,
@@ -309,26 +327,28 @@ export function valueProblemOf(
   const words = wordsOf(source);
   const numbers = new Set(words.flatMap((w) => numberOf(w) ?? []));
   const text = ` ${words.join(" ")} `;
-  // A number, written as one or as a cell's whole text, must be one the source writes whole; any other text must be
-  // in the source as whole words, in order.
-  const missing = (v: string | number) => {
-    const n = typeof v === "number" ? v : numberOf(wordsOf(v).join(" "));
+  const numericValueOf = (v: string | number) =>
+    typeof v === "number" ? v : numberOf(wordsOf(v).join(" "));
+  const missingStrict = (v: string | number) => {
+    const n = numericValueOf(v);
     return n === undefined
       ? !text.includes(` ${wordsOf(String(v)).join(" ")} `)
       : !numbers.has(n);
   };
   if (kind === "table") {
     const t = body as z.infer<(typeof BLOCKS)["table"]["body"]>;
-    const bad = t.rows.flat().find(missing);
+    const bad = t.rows.flat().find((v) => {
+      const n = numericValueOf(v);
+      return n !== undefined && !numbers.has(n);
+    });
     if (bad !== undefined) {
       return `${bad} is not in its source`;
     }
-    const last = t.rows.map((r) => r.at(-1));
-    const sum = last.reduce<number>(
-      (s, v) => s + (typeof v === "number" ? v : 0),
-      0
-    );
-    return t.total === undefined || t.total === sum
+    if (t.total === undefined) {
+      return undefined;
+    }
+    const sum = tableLastColumnSumOf(t) ?? 0;
+    return Math.abs(t.total - sum) <= FLOAT_EPSILON
       ? undefined
       : `its total ${t.total} is not ${sum}`;
   }
@@ -338,7 +358,7 @@ export function valueProblemOf(
       d.title,
       ...d.lines,
       ...(d.total === undefined ? [] : [d.total]),
-    ].find(missing);
+    ].find(missingStrict);
     return bad === undefined ? undefined : `${bad} is not in its source`;
   }
   return undefined;
