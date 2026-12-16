@@ -1,447 +1,28 @@
-// The promotion rehearsal: a file-only origin, two writers, a trusted production checkout, the real publisher and the
-// real pre-push hook. GitHub's PR squashes, Actions runs, the local private check, the repair agent and mail are fakes.
-// No credentials or network. Each case builds its own origin.
+// The promotion rehearsal: pinned snapshots, folds, approvals, lost responses, untraced commits.
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
-import {
-  chmod,
-  mkdir,
-  mkdtemp,
-  readFile,
-  realpath,
-  rm,
-  writeFile,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { execSyncResult } from "../shared/script-cli";
-import type { Io, PromotionState } from "./promotion";
-import { readState, stepPromotion } from "./promotion";
-
-const ROOT = join(import.meta.dir, "../..");
-const REPOSITORY = "owner/life";
-const SHA_LENGTH = 40;
-const SHORT_SHA = 12;
-const MINUTE = 60_000;
-const NEXT_BATCH_MINUTES = 31;
-const FIRST_RUN_ID = 100;
-const EXECUTABLE = 0o755;
-const CASE_TIMEOUT_MS = 120_000;
-const MERGE_PARENT_LINE_PARTS = 3;
-const DISPLAY_TITLE = "display_title";
-const FULL_NAME = "full_name";
-const HEAD_BRANCH = "head_branch";
-const HEAD_SHA = "head_sha";
-const WORKFLOW_RUNS = "workflow_runs";
-const RUNS_OF_BRANCH = /branch=(?<b>[^&]+)/u;
-const JOBS_OF_RUN = /actions\/runs\/(?<id>\d+)\/jobs/u;
-const RUN_OF_ID = /actions\/runs\/(?<id>\d+)$/u;
-const ENV: Record<string, string | undefined> = {
-  ...Bun.env,
-  ...Object.fromEntries([
-    ["GIT_AUTHOR_EMAIL", "test@example.test"],
-    ["GIT_AUTHOR_NAME", "Test"],
-    ["GIT_COMMITTER_EMAIL", "test@example.test"],
-    ["GIT_COMMITTER_NAME", "Test"],
-    ["GIT_CONFIG_GLOBAL", "/dev/null"],
-    ["GIT_CONFIG_NOSYSTEM", "1"],
-  ]),
-};
-const JOBS = [
-  "Plan checks",
-  "Static checks (Linux)",
-  "Voice tests (Linux)",
-  "Server & script tests (Linux)",
-  "iOS & macOS Swift checks (macOS)",
-];
-// The publisher, with a lost response after the production push when the rehearsal asks for one.
-const PUBLISHER = `import os, sys, publication as p
-if os.environ.get("LIFE_TEST_KILL_AFTER_PUSH"):
-    real = p.fetch
-    def lost(branch):
-        if branch == "production" and p.Path(p.files_of("production")[1]).exists() and "publishing" in p.files_of("production")[1].read_text():
-            os._exit(75)
-        return real(branch)
-    p.fetch = lost
-p.main(*sys.argv[1:])`;
-
-const LOCAL_PASS: { isPassed: boolean; log: string } = {
-  isPassed: true,
-  log: "synthetic private checks",
-};
-
-interface Run {
-  branch: string;
-  conclusion?: string;
-  failJob?: string;
-  headSha: string;
-  id: number;
-  status: string;
-}
-
-interface Rehearsal extends AsyncDisposable {
-  agents: string[];
-  clock: number;
-  common: string;
-  dir: string;
-  isKillingAfterPush: boolean;
-  localCalls: number;
-  logs: string[];
-  mails: string[];
-  origin: string;
-  prs: number;
-  runs: Run[];
-  trusted: string;
-  writer: string;
-}
-
-interface GhResult {
-  code: number;
-  stderr: string;
-  stdout: string;
-}
-
-const sh = (
-  cmd: string[],
-  cwd: string,
-  extra: Record<string, string> = {}
-): { code: number; out: string } => {
-  const res = execSyncResult(cmd, { cwd, env: { ...ENV, ...extra } });
-  return { code: res.code, out: `${res.stdout}${res.stderr}` };
-};
-const git = (cwd: string, ...args: string[]): string => {
-  const res = sh(["git", ...args], cwd);
-  if (res.code !== 0) {
-    throw new Error(`git ${args.join(" ")}: ${res.out}`);
-  }
-  return res.out.trim();
-};
-const tip = (r: Rehearsal, branch: string): string =>
-  git(r.origin, "rev-parse", `refs/heads/${branch}`);
-const fakeSha = (letter: string): string => letter.repeat(SHA_LENGTH);
-const ok = (data: unknown): GhResult => ({
-  code: 0,
-  stderr: "",
-  stdout: JSON.stringify(data),
-});
-
-/** GitHub's server-side squash of a reviewed PR onto main: no hook runs, as on GitHub. */
-const landReviewed = async (
-  r: Rehearsal,
-  file: string,
-  text: string,
-  trailer = "reviewed"
-): Promise<string> => {
-  r.prs += 1;
-  git(r.writer, "fetch", "-q", "origin");
-  git(r.writer, "checkout", "-q", "--detach", "origin/main");
-  await mkdir(join(r.writer, file, ".."), { recursive: true });
-  await writeFile(join(r.writer, file), text);
-  git(r.writer, "add", file);
-  const tree = git(r.writer, "write-tree");
-  const message =
-    trailer === "reviewed"
-      ? `Change ${file} (#${r.prs})\n\nReviewed-landing: ${fakeSha("a")} ${tree} clear\nShown-outcome: synthetic`
-      : `Unreviewed ${file}`;
-  const commit = git(
-    r.writer,
-    "commit-tree",
-    tree,
-    "-p",
-    "origin/main",
-    "-m",
-    message
-  );
-  git(
-    r.writer,
-    "push",
-    "-q",
-    "--no-verify",
-    "origin",
-    `${commit}:refs/heads/main`
-  );
-  return commit;
-};
-
-/** Ref writes and workflow dispatches against the file origin. */
-const writeGh = (r: Rehearsal, verb: string, rest: string[]): GhResult => {
-  if (rest[1] === "POST") {
-    const ref = rest.find((a: string): boolean => a.startsWith("ref="));
-    const sha = rest.find((a: string): boolean => a.startsWith("sha="));
-    git(
-      r.origin,
-      "update-ref",
-      ref?.slice("ref=".length) ?? "",
-      sha?.slice("sha=".length) ?? ""
-    );
-  } else if (rest[1] === "DELETE") {
-    const ref = rest.at(-1)?.split("/git/refs/")[1] ?? "";
-    sh(["git", "update-ref", "-d", `refs/${ref}`], r.origin);
-  } else if (verb === "workflow") {
-    const branch = rest[rest.indexOf("--ref") + 1] ?? "";
-    r.runs.push({
-      branch,
-      headSha: tip(r, branch),
-      id: FIRST_RUN_ID + r.runs.length,
-      status: "in_progress",
-    });
-  } else {
-    const run = r.runs.find((x: Run): boolean => x.id === Number(rest[1]));
-    if (run !== undefined) {
-      run.status = "in_progress";
-      run.conclusion = undefined;
-      run.failJob = undefined;
-    }
-  }
-  return ok({});
-};
-
-const jobConclusionOf = (
-  run: Run | undefined,
-  name: string
-): "success" | "cancelled" | "failure" => {
-  if (run?.failJob !== name) {
-    return "success";
-  }
-  return run.conclusion === "cancelled" ? "cancelled" : "failure";
-};
-
-const runJsonOf = (run: Run | undefined): Record<string, unknown> => ({
-  conclusion: run?.conclusion,
-  [DISPLAY_TITLE]: "Life CI",
-  event: "workflow_dispatch",
-  [HEAD_BRANCH]: run?.branch,
-  [HEAD_SHA]: run?.headSha,
-  id: run?.id,
-  path: ".github/workflows/portable.yml",
-  repository: { [FULL_NAME]: REPOSITORY },
-  status: run?.status,
-});
-
-/** Actions reads: the runs of a branch, one run, its jobs. */
-const readGh = (r: Rehearsal, path: string): GhResult | undefined => {
-  const runOf = (id: string | undefined): Run | undefined =>
-    r.runs.find((x: Run): boolean => x.id === Number(id));
-  if (path.includes("/workflows/portable.yml/runs")) {
-    const branch = RUNS_OF_BRANCH.exec(path)?.groups?.b;
-    return ok({
-      [WORKFLOW_RUNS]: r.runs
-        .filter((x: Run): boolean => x.branch === branch)
-        .map(runJsonOf),
-    });
-  }
-  const jobsOf = JOBS_OF_RUN.exec(path);
-  if (jobsOf) {
-    const run = runOf(jobsOf.groups?.id);
-    return ok({
-      jobs: JOBS.map((name: string) => ({
-        conclusion: jobConclusionOf(run, name),
-        name,
-        status: "completed",
-      })),
-    });
-  }
-  const single = RUN_OF_ID.exec(path);
-  return single ? ok(runJsonOf(runOf(single.groups?.id))) : undefined;
-};
-
-const fakeGhOf =
-  (r: Rehearsal) =>
-  (args: string[]): GhResult => {
-    const [verb = "", ...rest] = args;
-    const isRefWrite = verb === "api" && rest[0] === "-X";
-    if (
-      isRefWrite ||
-      verb === "workflow" ||
-      (verb === "run" && rest[0] === "rerun")
-    ) {
-      return writeGh(r, verb, rest);
-    }
-    return (
-      readGh(r, rest[0] ?? "") ?? {
-        code: 1,
-        stderr: `unhandled gh ${args.join(" ")}`,
-        stdout: "",
-      }
-    );
-  };
-
-const finishRun = (
-  r: Rehearsal,
-  conclusion: "success" | "failure" | "cancelled",
-  failJob?: string
-): void => {
-  const run = r.runs.at(-1);
-  if (!run) {
-    throw new Error("no run");
-  }
-  run.status = "completed";
-  run.conclusion = conclusion;
-  run.failJob = failJob;
-};
-
-const publicationOf =
-  (r: Rehearsal) =>
-  (args: string[]): { code: number; out: string } =>
-    sh(["python3", "-c", PUBLISHER, ...args], r.trusted, {
-      ...Object.fromEntries(
-        r.isKillingAfterPush ? [["LIFE_TEST_KILL_AFTER_PUSH", "1"]] : []
-      ),
-      ...ownerDataEnvOf(r.dir),
-      ...Object.fromEntries([["PYTHONPATH", join(ROOT, "scripts/doors")]]),
-    });
-
-const ioOf = (r: Rehearsal): Io => ({
-  agent: (brief: string, title: string): Promise<string> => {
-    r.agents.push(`${title}\n${brief}`);
-    return Promise.resolve(`thread-${r.agents.length}`);
-  },
-  common: r.common,
-  gh: fakeGhOf(r),
-  git: (args: string[], cwd: string = r.trusted): string => git(cwd, ...args),
-  gitOk: (args: string[]): boolean =>
-    sh(["git", ...args], r.trusted).code === 0,
-  localCheck: (): Promise<typeof LOCAL_PASS> => {
-    r.localCalls += 1;
-    return Promise.resolve(LOCAL_PASS);
-  },
-  log: (line: string): Promise<void> => {
-    r.logs.push(line);
-    return Promise.resolve();
-  },
-  mail: (subject: string): Promise<void> => {
-    r.mails.push(subject);
-    return Promise.resolve();
-  },
-  now: (): number => r.clock,
-  publication: publicationOf(r),
-  pushed: (): Set<string> => new Set<string>(),
-  repository: REPOSITORY,
-});
-
-const advance = (r: Rehearsal, minutes = NEXT_BATCH_MINUTES): void => {
-  r.clock += minutes * MINUTE;
-};
-const step = (r: Rehearsal, isNow = false): Promise<PromotionState> =>
-  stepPromotion(ioOf(r), { isNow });
-const repairs = (r: Rehearsal): string[] =>
-  r.agents.filter((a: string): boolean => a.startsWith("Repair"));
-
-interface Paths {
-  dir: string;
-  origin: string;
-  trusted: string;
-  writer: string;
-}
-
-const ownerDataEnvOf = (dir: string): Record<string, string> =>
-  Object.fromEntries([["LIFE_OWNER_DATA_DIR", join(dir, "no-data")]]);
-
-/** The real pre-push hook logic, from this checkout's code. Seeding production at main passes it. */
-const installHookAndSeed = async (p: Paths): Promise<void> => {
-  const hooks = join(p.dir, "hooks");
-  await mkdir(hooks);
-  await writeFile(
-    join(hooks, "pre-push"),
-    `#!/bin/sh\ncd "$(git rev-parse --show-toplevel)" || exit 1\nexec bun ${ROOT}/scripts/gates/outgoing.ts\n`
-  );
-  await chmod(join(hooks, "pre-push"), EXECUTABLE);
-  git(p.trusted, "config", "core.hooksPath", hooks);
-  const seeded = sh(
-    ["git", "push", "-q", "origin", "origin/main:refs/heads/production"],
-    p.trusted,
-    ownerDataEnvOf(p.dir)
-  );
-  if (seeded.code !== 0) {
-    throw new Error(`seeding production failed: ${seeded.out}`);
-  }
-  git(p.trusted, "fetch", "-q", "origin");
-  git(p.trusted, "checkout", "-q", "--detach", "origin/production");
-};
-
-/** A bare origin with one seed commit on main and production, a writer clone and the trusted production checkout. */
-const seedOrigin = async (p: Paths): Promise<string> => {
-  await mkdir(join(p.dir, "no-data"));
-  git(p.dir, "init", "-q", "--bare", "-b", "main", p.origin);
-  git(p.dir, "clone", "-q", p.origin, p.writer);
-  await writeFile(join(p.writer, "README.md"), "seed\n");
-  git(p.writer, "add", ".");
-  git(p.writer, "commit", "-qm", "seed");
-  git(p.writer, "push", "-q", "origin", "HEAD:main");
-  git(p.dir, "clone", "-q", p.origin, p.trusted);
-  await installHookAndSeed(p);
-  return git(
-    p.trusted,
-    "rev-parse",
-    "--path-format=absolute",
-    "--git-common-dir"
-  );
-};
-
-const rehearsalOf = async (): Promise<Rehearsal> => {
-  const dir = await realpath(await mkdtemp(join(tmpdir(), "life-promotion-")));
-  const removeDir = (): Promise<void> =>
-    rm(dir, { force: true, recursive: true });
-  const paths: Paths = {
-    dir,
-    origin: join(dir, "origin.git"),
-    trusted: join(dir, "production"),
-    writer: join(dir, "writer"),
-  };
-  const common = await seedOrigin(paths).catch(
-    async (error: unknown): Promise<never> => {
-      await removeDir();
-      throw error;
-    }
-  );
-  return {
-    ...paths,
-    agents: [],
-    clock: 0,
-    common,
-    isKillingAfterPush: false,
-    localCalls: 0,
-    logs: [],
-    mails: [],
-    prs: 0,
-    runs: [],
-    [Symbol.asyncDispose]: removeDir,
-  };
-};
-
-/** One due batch: a step dispatches, the hosted run passes, the next step promotes. */
-const promoteNextBatch = async (r: Rehearsal): Promise<PromotionState> => {
-  advance(r);
-  await step(r);
-  finishRun(r, "success");
-  return step(r);
-};
-
-/** An emergency PR squash onto production (GitHub, server side). */
-const landHotfix = async (r: Rehearsal): Promise<string> => {
-  git(r.writer, "fetch", "-q", "origin");
-  git(r.writer, "checkout", "-q", "--detach", "origin/production");
-  await writeFile(join(r.writer, "hotfix.md"), "hotfix");
-  git(r.writer, "add", "hotfix.md");
-  const tree = git(r.writer, "write-tree");
-  const hotfix = git(
-    r.writer,
-    "commit-tree",
-    tree,
-    "-p",
-    "origin/production",
-    "-m",
-    `Hotfix (#7)\n\nMerged-through-door: ${fakeSha("b")} ${tree}`
-  );
-  git(
-    r.writer,
-    "push",
-    "-q",
-    "--no-verify",
-    "origin",
-    `${hotfix}:refs/heads/production`
-  );
-  return hotfix;
-};
+import { approve } from "./promotion-approval";
+import type { Rehearsal } from "./promotion-rehearsal-fixture";
+import {
+  APPROVAL_TOKEN,
+  advance,
+  CASE_TIMEOUT_MS,
+  FIRST_RUN_ID,
+  finishRun,
+  git,
+  ioOf,
+  landHotfix,
+  landReviewed,
+  MERGE_PARENT_LINE_PARTS,
+  ownerDataEnvOf,
+  promoteNextBatch,
+  rehearsalOf,
+  SHORT_SHA,
+  sh,
+  step,
+  tip,
+} from "./promotion-rehearsal-fixture";
 
 setDefaultTimeout(CASE_TIMEOUT_MS);
 
@@ -483,51 +64,8 @@ describe("promotion rehearsal: pinned snapshot", () => {
     const next = await promoteNextBatch(r);
     expect(tip(r, "production")).toBe(later);
     expect(next.lastPromoted?.head).toBe(later);
-  });
-});
-
-describe("promotion rehearsal: failure", () => {
-  it("keeps production on failure, launches one repair, retries a runner fault once and escalates a repeat", async () => {
-    await using r = await rehearsalOf();
-    const before = tip(r, "production");
-    await landReviewed(r, "bad.md", "bad");
-    advance(r);
-    await step(r);
-    finishRun(r, "cancelled", "Voice tests (Linux)");
-    const retried = await step(r);
-    expect(retried.rerun).toBe(true);
-    expect(retried.phase).toBe("hosted");
-    finishRun(r, "failure", "Server & script tests (Linux)");
-    expect((await step(r)).phase).toBe("failed");
-    expect(tip(r, "production")).toBe(before);
-    expect(repairs(r)).toHaveLength(1);
-    // The same failed snapshot is never re-run.
-    advance(r);
-    expect((await step(r)).phase).toBe("failed");
-    expect(r.runs.at(-1)?.status).toBe("completed");
-    // The repair lands but the next batch still fails: escalate once, no second agent.
-    await landReviewed(r, "fix.md", "attempt");
-    advance(r);
-    await step(r);
-    finishRun(r, "failure", "Static checks (Linux)");
-    expect((await step(r)).phase).toBe("escalated");
-    expect(r.mails).toHaveLength(1);
-    expect(repairs(r)).toHaveLength(1);
-    expect(tip(r, "production")).toBe(before);
-    // Resumed after a real fix, the batch includes the fix and everything after it.
-    await writeFile(
-      join(r.common, "life-promotion.json"),
-      JSON.stringify({
-        ...(await readState(r.common)),
-        failures: 0,
-        phase: "idle",
-        repair: undefined,
-      })
-    );
-    const fixed = await landReviewed(r, "bad.md", "fixed");
-    const resumed = await promoteNextBatch(r);
-    expect(tip(r, "production")).toBe(fixed);
-    expect(resumed.failures).toBe(0);
+    // Healthy batches make no model call.
+    expect(r.agents).toHaveLength(0);
   });
 });
 
@@ -572,17 +110,39 @@ describe("promotion rehearsal: verifier approval", () => {
       r.agents.filter((a: string): boolean => a.startsWith("Approve"))
     ).toHaveLength(1);
     expect(r.runs.at(-1)?.branch).not.toBe(held.branch);
-    // An approval of another commit grants nothing.
+    // A self-approval without the approver's token, or a hand-written entry, grants nothing.
+    const candidate = held.candidate ?? "";
+    await expect(
+      approve(r.common, {
+        candidate,
+        note: "",
+        reviewer: "builder",
+        token: "guess",
+      })
+    ).rejects.toThrow("only the launched approver");
     const approvals = join(r.common, "life-promotion-approvals.jsonl");
+    const stateHash = JSON.parse(
+      await readFile(join(r.common, "life-promotion.json"), "utf8")
+    ).approval.tokenHash;
     await writeFile(
       approvals,
-      `${JSON.stringify({ candidate: fakeSha("c"), reviewer: "r" })}\n`
+      [
+        { candidate, reviewer: "builder", token: "guess" },
+        { candidate, receipt: stateHash, reviewer: "builder" },
+      ]
+        .map((entry) => `${JSON.stringify(entry)}\n`)
+        .join("")
     );
     expect((await step(r)).phase).toBe("approval");
-    await writeFile(
-      approvals,
-      `${JSON.stringify({ candidate: held.candidate, reviewer: "independent" })}\n`
-    );
+    // The launched approver's own token approves exactly this candidate.
+    const brief =
+      r.agents.find((a: string): boolean => a.startsWith("Approve")) ?? "";
+    const token = APPROVAL_TOKEN.exec(brief)?.groups?.token ?? "";
+    const approval = { candidate, note: "clear", reviewer: "astra", token };
+    await approve(r.common, approval);
+    // The journal keeps a receipt, never the token, and the token approves once.
+    expect(await readFile(approvals, "utf8")).not.toContain(token);
+    await expect(approve(r.common, approval)).rejects.toThrow("already used");
     expect((await step(r)).phase).toBe("hosted");
     finishRun(r, "success");
     await step(r);
@@ -590,17 +150,59 @@ describe("promotion rehearsal: verifier approval", () => {
   });
 });
 
+/** Promotes one reviewed change, losing the publisher's response once; returns what landed and the phase left. */
+const promoteLosingResponse = async (
+  r: Rehearsal
+): Promise<{ fixed: string; phase: string }> => {
+  const fixed = await landReviewed(r, "g.md", "reviewed g");
+  advance(r);
+  await step(r);
+  finishRun(r, "success");
+  Object.assign(r, { isKillingAfterPush: true });
+  const lost = await step(r);
+  Object.assign(r, { isKillingAfterPush: false });
+  return { fixed, phase: lost.phase };
+};
+
+const forgeEvidence = async (
+  r: Rehearsal,
+  fields: Record<string, unknown>
+): Promise<string> => {
+  const dir = join(r.common, "life-promotion");
+  const local = join(dir, "forged-local.log");
+  await writeFile(local, "forged");
+  const evidence = join(dir, "forged.json");
+  await writeFile(
+    evidence,
+    JSON.stringify({
+      base: tip(r, "production"),
+      branch: `promote/${tip(r, "main").slice(0, SHORT_SHA)}`,
+      candidate: tip(r, "main"),
+      local,
+      run: FIRST_RUN_ID,
+      verdict: "green",
+      ...fields,
+    })
+  );
+  return evidence;
+};
+
+const promoteWith = async (
+  r: Rehearsal,
+  evidence: string
+): Promise<{ code: number; out: string }> =>
+  ioOf(r).publication([
+    "promote",
+    tip(r, "production"),
+    tip(r, "main"),
+    evidence,
+  ]);
+
 describe("promotion rehearsal: lost response", () => {
-  it("reconciles a lost promotion response once and refuses stale evidence", async () => {
+  it("reconciles a lost promotion response once", async () => {
     await using r = await rehearsalOf();
-    const fixed = await landReviewed(r, "g.md", "reviewed g");
-    advance(r);
-    await step(r);
-    finishRun(r, "success");
-    r.isKillingAfterPush = true;
-    const lost = await step(r);
-    r.isKillingAfterPush = false;
-    expect(lost.phase).toBe("publishing");
+    const { fixed, phase } = await promoteLosingResponse(r);
+    expect(phase).toBe("publishing");
     expect(tip(r, "production")).toBe(fixed);
     const record = join(r.common, "life-publication-production.json");
     expect(JSON.parse(await readFile(record, "utf8")).phase).toBe("publishing");
@@ -609,27 +211,55 @@ describe("promotion rehearsal: lost response", () => {
     expect(reconciled.phase).toBe("idle");
     expect(reconciled.lastPromoted?.head).toBe(fixed);
     expect(r.localCalls).toBeGreaterThan(0);
+  });
 
-    // Stale evidence: a green record for another candidate cannot move production.
-    await landReviewed(r, "h.md", "h");
-    const evidence = join(r.dir, "stale.json");
+  it("settles an interrupted promotion once production moved elsewhere", async () => {
+    await using r = await rehearsalOf();
+    await promoteLosingResponse(r);
+    const record = join(r.common, "life-publication-production.json");
+    // The interrupted write named a snapshot production never got, and production moved on by a hotfix since.
+    const unpublished = await landReviewed(r, "u.md", "u");
     await writeFile(
-      evidence,
+      record,
       JSON.stringify({
-        base: tip(r, "production"),
-        candidate: fixed,
-        run: 1,
-        verdict: "green",
+        ...JSON.parse(await readFile(record, "utf8")),
+        head: unpublished,
       })
     );
-    const stale = ioOf(r).publication([
-      "promote",
-      tip(r, "production"),
-      tip(r, "main"),
-      evidence,
-    ]);
+    await landHotfix(r);
+    const settled = await step(r);
+    expect(await Bun.file(record).exists()).toBe(false);
+    expect(settled.phase).not.toBe("publishing");
+    expect(
+      r.logs.some((line: string): boolean => line.includes("uncertain write"))
+    ).toBe(false);
+  });
+});
+
+describe("promotion rehearsal: forged evidence", () => {
+  it("refuses stale, fabricated and outside evidence", async () => {
+    await using r = await rehearsalOf();
+    const { fixed } = await promoteLosingResponse(r);
+    await step(r);
+    await landReviewed(r, "h.md", "h");
+    // Stale evidence: a green record for another candidate cannot move production.
+    const stale = await promoteWith(
+      r,
+      await forgeEvidence(r, { candidate: fixed })
+    );
     expect(stale.code).not.toBe(0);
     expect(stale.out).toContain("does not verify this candidate");
+    // Fabricated evidence naming exactly this range: its run is another commit's, and GitHub says so.
+    const fabricated = await promoteWith(r, await forgeEvidence(r, {}));
+    expect(fabricated.code).not.toBe(0);
+    expect(fabricated.out).toContain(`run ${FIRST_RUN_ID} does not verify`);
+    // Evidence outside the promoter's own directory is refused outright.
+    const outside = join(r.dir, "outside.json");
+    await writeFile(outside, await Bun.file(await forgeEvidence(r, {})).text());
+    expect((await promoteWith(r, outside)).out).toContain(
+      "must be the promoter's own record"
+    );
+    expect(tip(r, "production")).toBe(fixed);
   });
 });
 

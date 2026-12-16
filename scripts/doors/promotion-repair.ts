@@ -1,0 +1,514 @@
+// Batched repair of a failed promotion. A healthy batch never reaches this file. A failed batch keeps its pinned
+// candidate: the promoter first lands the formatters' own fixes through main without a model and rechecks; then it
+// collects the evidence locally and
+// launches ONE coordinator for the batch (role "coordinate"; the private launcher picks its model, outside Life). The
+// coordinator claims the batch (a duplicate is refused), groups the failures by root cause, lands focused fixes through
+// main's review door and reports. The next step pins main once for a combined recheck. Main keeps admitting work the
+// whole time and its movement never counts as a repair. Infrastructure failures retry the same candidate on their own
+// budget, without a model. Two unsuccessful attempts escalate with the evidence and stop the loop.
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { z } from "zod";
+import type { Io } from "./promotion-io";
+import type {
+  PromotionState,
+  Repair,
+  RepairCause,
+  RepairReport,
+} from "./promotion-state";
+import {
+  evidenceDirOf,
+  promoterCommandOf,
+  readState,
+  SHORT_SHA,
+  save,
+  shortOf,
+  writeState,
+} from "./promotion-state";
+
+const MINUTE = 60_000;
+const TITLE_SHA = 9;
+/** Unsuccessful attempts on one cause before the loop stops and mails. */
+const MAX_REPAIR_ATTEMPTS = 2;
+/** Coordinator rounds for one batch, whatever the causes: the runaway guard. */
+const MAX_ROUNDS = 4;
+/** A claimed coordinator that has not reported within this window is presumed lost and relaunched. */
+const REPORT_HOURS = 6;
+const REPORT_MS: number = REPORT_HOURS * 60 * MINUTE;
+/** Infrastructure retries of one candidate before it mails instead. */
+const MAX_INFRA_RETRIES = 2;
+/** Coordinator launches per attempt: a launch that never claims within CLAIM_MINUTES is retried. */
+const MAX_LAUNCHES = 3;
+const CLAIM_MINUTES = 20;
+const CLAIM_MS: number = CLAIM_MINUTES * MINUTE;
+const MAX_WORKERS = 4;
+const LOG_LIMIT = 200_000;
+
+type FailureKind = "check" | "infra";
+
+const deleteBranch = (io: Io, branch?: string): void => {
+  if (branch?.startsWith("promote/") === true) {
+    io.gh([
+      "api",
+      "-X",
+      "DELETE",
+      `repos/${io.repository}/git/refs/heads/${branch}`,
+    ]);
+  }
+};
+
+const escalate = async (
+  io: Io,
+  state: PromotionState,
+  why: string
+): Promise<PromotionState> => {
+  await io.log(`ESCALATED ${shortOf(state.candidate)}: ${why}`);
+  const mail = {
+    subject: "Life promotion needs attention",
+    text: [
+      `Main snapshot ${state.candidate} could not be promoted to production (${state.base}).`,
+      `Why: ${why}`,
+      `Evidence (on the Mac): ${state.repair?.evidence ?? "none collected"}`,
+      `Causes: ${JSON.stringify(state.repair?.causes ?? [])}`,
+      "Automatic repair is stopped. Production and releases are unchanged and main keeps admitting work.",
+      "An agent resumes it with tools/promote.sh resume promotion once main is fixed.",
+    ].join("\n"),
+  };
+  const isMailed = await io.mail(mail.subject, mail.text);
+  // An escalation the owner never heard of is no escalation: an unaccepted mail is retried on every step.
+  return save(io, {
+    ...state,
+    note: why,
+    phase: "escalated",
+    unsentMail: isMailed ? undefined : mail,
+  });
+};
+
+/** Writes the failure, the failed job logs, the changed files and an autofix patch under the evidence directory. */
+const collectEvidence = async (
+  io: Io,
+  state: PromotionState,
+  why: string,
+  detail: string,
+  patch: string
+): Promise<string> => {
+  const candidate = state.candidate ?? "";
+  const dir = join(evidenceDirOf(io.common), `${candidate}-repair`);
+  await mkdir(dir, { recursive: true });
+  const changed = io.git([
+    "diff",
+    "--name-only",
+    "--no-renames",
+    state.base ?? "",
+    candidate,
+  ]);
+  const logs =
+    state.run === undefined
+      ? ""
+      : io
+          .gh(["run", "view", String(state.run), "--log-failed"])
+          .stdout.slice(-LOG_LIMIT);
+  await Promise.all([
+    writeFile(
+      join(dir, "failure.md"),
+      `# ${shortOf(candidate)} (production ${shortOf(state.base)})\n\nWhy: ${why}\nDetail: ${detail}\n`
+    ),
+    writeFile(join(dir, "changed-files.txt"), `${changed}\n`),
+    writeFile(join(dir, "failed-jobs.log"), logs),
+    ...(patch === "" ? [] : [writeFile(join(dir, "autofix.patch"), patch)]),
+  ]);
+  await io.log(
+    `evidence for ${shortOf(candidate)} in ${dir}${patch === "" ? "" : " (autofix patch ready)"}`
+  );
+  return dir;
+};
+
+/** Causes that already used their attempts: one more recurrence escalates, so no coordinator repairs them again. */
+const exhaustedOf = (repair: Repair): string[] =>
+  repair.causes
+    .filter((c: RepairCause): boolean => c.attempts >= MAX_REPAIR_ATTEMPTS)
+    .map((c: RepairCause): string => c.id);
+
+const coordinatorBriefOf = (state: PromotionState, repair: Repair): string =>
+  [
+    `Coordinate the repair of Life promotion batch ${repair.batch} (round ${repair.rounds + 1} of at most ${MAX_ROUNDS}).`,
+    `Latest failed candidate: ${state.candidate} (production ${state.base}). Why: ${state.note ?? "see evidence"}.`,
+    `Private evidence on this Mac (never publish it): ${repair.evidence}. failure.md, failed-jobs.log, changed-files.txt, and autofix.patch when the formatters changed something but could not land it.`,
+    `Earlier causes (a cause failing ${MAX_REPAIR_ATTEMPTS} times stops the loop): ${JSON.stringify(repair.causes)}.`,
+    "Attribute each current failure: reuse an earlier cause's id only when it is the same root cause recurring.",
+    ...exhaustedOf(repair).map(
+      (id: string): string =>
+        `Cause ${id} already had ${MAX_REPAIR_ATTEMPTS} fixes. If it recurs, do not repair it: report it unfixed at once and the promoter escalates to the owner.`
+    ),
+    "",
+    `1. First run: ${promoterCommandOf("claim")} ${repair.batch} <your thread id>. If it refuses, another coordinator owns this batch: stop.`,
+    "2. The formatters already ran and landed what they could. Group the remaining failures by root cause. One repair per cause.",
+    `3. At most ${MAX_WORKERS} concurrent workers, only for independent changes, each in its own worktree; serialize changes to overlapping files.`,
+    "   Route every worker through model-router at dispatch with live availability, quotas and preferences, never the project default:",
+    "   mechanical lint, simple types and stale fixtures → Hydrogen; broken tests and integration regressions → Neon; Opus or Astra only for hard architectural failures. No paid fallback.",
+    "4. Never weaken a test or gate, drop a regression case or change intended behavior to get green. A verifier or gate change needs its separate approval at promotion.",
+    "5. Each fix: focused proof, a reviewed PR to main landed with tools/merge-pr.sh. Main keeps moving; do not wait for it to settle.",
+    `6. Then report once: ${promoterCommandOf("report")} ${repair.batch} <your thread id> repaired|unrepaired '[{"id":"<cause>","status":"fixed|unfixed","landed":["<main sha>"],"workers":["<thread id>"]}]'.`,
+    "   A fix counts only when its landed commits are on main.",
+    "   The promoter then runs ONE combined recheck of main, including later work. Do not dispatch full CI yourself.",
+  ].join("\n");
+
+/** Launches the batch's coordinator once per call; the state is saved first, so a crash never launches twice unseen. */
+const launchCoordinator = async (
+  io: Io,
+  state: PromotionState,
+  repair: Repair
+): Promise<PromotionState> => {
+  const pending = await save(io, {
+    ...state,
+    phase: "repairing",
+    repair: {
+      ...repair,
+      claimedBy: undefined,
+      launchedAt: io.now(),
+      launches: repair.launches + 1,
+      reported: undefined,
+    },
+  });
+  const ref = await io
+    .agent(
+      coordinatorBriefOf(pending, pending.repair ?? repair),
+      `Repair Life promotion ${repair.batch.slice(0, TITLE_SHA)}`,
+      "coordinate"
+    )
+    .catch((error: unknown): string => `failed: ${String(error)}`);
+  await io.log(
+    `repair coordinator for ${shortOf(repair.batch)} (launch ${repair.launches + 1}): ${ref}`
+  );
+  return pending;
+};
+
+/** Escalates when a cause failed twice or the batch ran out of rounds; otherwise launches the next round. */
+const nextRound = (
+  io: Io,
+  state: PromotionState,
+  repair: Repair,
+  why: string
+): Promise<PromotionState> => {
+  const spent = repair.causes.filter(
+    (c: RepairCause): boolean => c.failed >= MAX_REPAIR_ATTEMPTS
+  );
+  if (spent.length > 0 || repair.rounds >= MAX_ROUNDS) {
+    return escalate(
+      io,
+      { ...state, repair },
+      [
+        why,
+        ...spent.map(
+          (c: RepairCause): string => `${c.id} failed ${c.failed} attempts`
+        ),
+        ...(repair.rounds >= MAX_ROUNDS ? [`${repair.rounds} rounds`] : []),
+      ].join("; ")
+    );
+  }
+  return launchCoordinator(io, state, { ...repair, launches: 0 });
+};
+
+/** A failed candidate: infrastructure retries the same snapshot; a check failure starts or continues its repair. */
+const failCandidate = async (
+  io: Io,
+  state: PromotionState,
+  why: string,
+  detail: string,
+  kind: FailureKind
+): Promise<PromotionState> => {
+  deleteBranch(io, state.branch);
+  await io.log(`FAILED ${shortOf(state.candidate)} (${kind}): ${why}`);
+  if (kind === "infra") {
+    const infra = (state.infra ?? 0) + 1;
+    if (infra > MAX_INFRA_RETRIES) {
+      return escalate(
+        io,
+        { ...state, infra },
+        `infrastructure failed ${infra} times: ${why} (${detail})`
+      );
+    }
+    // Retry the same pinned snapshot from the approval step (a granted approval stays bound to it).
+    return save(io, {
+      ...state,
+      infra,
+      note: why,
+      phase: "approval",
+      rerun: false,
+      run: undefined,
+    });
+  }
+  const failed = { ...state, infra: 0, note: why };
+  // Deterministic fixes first, once per batch lineage, without a model: a landed autofix gets an immediate recheck.
+  const fix =
+    state.autofixedFrom === undefined
+      ? await io.autofix(state.base ?? "", state.candidate ?? "")
+      : { landed: "", patch: "" };
+  if (fix.landed !== "") {
+    await io.log(
+      `autofix landed ${shortOf(fix.landed)} for ${shortOf(state.candidate)}: rechecking`
+    );
+    return save(io, {
+      ...failed,
+      autofixedFrom: state.candidate,
+      lastStart: undefined,
+      note: "autofix landed; combined recheck due",
+      phase: "idle",
+    });
+  }
+  const evidence = await collectEvidence(io, failed, why, detail, fix.patch);
+  if (state.repair === undefined) {
+    return launchCoordinator(io, failed, {
+      batch: state.candidate ?? "",
+      causes: [],
+      evidence,
+      launchedAt: 0,
+      launches: 0,
+      rounds: 0,
+    });
+  }
+  // A combined recheck failed. Which cause failed is the next coordinator's to attribute: a recurring cause it reports
+  // again counts against that cause; new work's failure is a new cause.
+  return nextRound(
+    io,
+    failed,
+    { ...state.repair, evidence },
+    `recheck of ${shortOf(state.candidate)} failed`
+  );
+};
+
+/** A reported fix counts only when its landed commits are on main; otherwise that cause failed this round. */
+const checkLandedFixes = (
+  io: Io,
+  causes: RepairCause[],
+  mainTip: string
+): RepairCause[] =>
+  causes.map((c: RepairCause): RepairCause => {
+    const isOnMain =
+      (c.landed ?? []).length > 0 &&
+      (c.landed ?? []).every((sha: string): boolean =>
+        io.gitOk(["merge-base", "--is-ancestor", sha, mainTip])
+      );
+    return c.status === "fixed" && !isOnMain
+      ? { ...c, failed: c.failed + 1, status: "unfixed" }
+      : c;
+  });
+
+/** Ends a reported round: checks its fixes against main, then rechecks main once or starts the next round. */
+const endRound = (
+  io: Io,
+  state: PromotionState,
+  repair: Repair & { reported: RepairReport },
+  mainTip: string
+): Promise<PromotionState> => {
+  const causes = checkLandedFixes(io, repair.causes, mainTip);
+  const ended: Repair = {
+    ...repair,
+    causes,
+    claimedAt: undefined,
+    claimedBy: undefined,
+    reported: undefined,
+    rounds: repair.rounds + 1,
+  };
+  const hasFix = causes.some((c: RepairCause): boolean => c.status === "fixed");
+  if (
+    repair.reported.outcome === "repaired" &&
+    hasFix &&
+    mainTip !== state.candidate
+  ) {
+    // Pin main now for one combined recheck, including later work; the repair stays until production moves.
+    return causes.some(
+      (c: RepairCause): boolean => c.failed >= MAX_REPAIR_ATTEMPTS
+    )
+      ? nextRound(io, state, ended, "a cause failed twice")
+      : save(io, {
+          ...state,
+          lastStart: undefined,
+          note: "combined recheck due",
+          phase: "idle",
+          repair: ended,
+        });
+  }
+  return nextRound(
+    io,
+    state,
+    ended,
+    repair.reported.outcome === "repaired"
+      ? "reported repaired but no fix reached main"
+      : "the coordinator could not repair it"
+  );
+};
+
+/** One step while repairing. Main's movement is ignored here: only the coordinator's report ends a round. */
+const stepRepair = (
+  io: Io,
+  state: PromotionState,
+  mainTip: string
+): Promise<PromotionState> => {
+  const { repair } = state;
+  if (repair === undefined) {
+    return save(io, { ...state, phase: "idle" });
+  }
+  if (repair.reported !== undefined) {
+    return endRound(
+      io,
+      state,
+      { ...repair, reported: repair.reported },
+      mainTip
+    );
+  }
+  const isUnclaimed =
+    repair.claimedBy === undefined && io.now() - repair.launchedAt >= CLAIM_MS;
+  const isSilent =
+    repair.claimedBy !== undefined &&
+    io.now() - (repair.claimedAt ?? repair.launchedAt) >= REPORT_MS;
+  if (isUnclaimed || isSilent) {
+    return repair.launches >= MAX_LAUNCHES
+      ? escalate(
+          io,
+          state,
+          `no coordinator ${isSilent ? "reported" : "claimed"} batch ${shortOf(repair.batch)} after ${repair.launches} launches`
+        )
+      : launchCoordinator(io, state, repair);
+  }
+  return Promise.resolve(state);
+};
+
+const repairingStateOf = async (
+  common: string,
+  batch: string
+): Promise<PromotionState & { repair: Repair }> => {
+  const state = await readState(common);
+  if (state.phase !== "repairing" || state.repair?.batch !== batch) {
+    throw new Error(
+      `No repair is open for batch ${batch.slice(0, SHORT_SHA)} (phase ${state.phase})`
+    );
+  }
+  return { ...state, repair: state.repair };
+};
+
+/** A coordinator claims its batch; a second coordinator (a duplicate or lost launch) is refused and stops. */
+const claimRepair = async (
+  common: string,
+  batch: string,
+  claimant: string,
+  now: number = Date.now()
+): Promise<void> => {
+  const state = await repairingStateOf(common, batch);
+  if (claimant === "") {
+    throw new Error("Usage: claim <batch sha> <thread id>");
+  }
+  if (
+    state.repair.claimedBy !== undefined &&
+    state.repair.claimedBy !== claimant
+  ) {
+    throw new Error(
+      `Batch ${batch.slice(0, SHORT_SHA)} is already claimed by ${state.repair.claimedBy}: stop`
+    );
+  }
+  if (state.repair.claimedBy === claimant) {
+    return;
+  }
+  await writeState(
+    common,
+    {
+      ...state,
+      repair: { ...state.repair, claimedAt: now, claimedBy: claimant },
+    },
+    now
+  );
+};
+
+const REPORTED_CAUSES = z.array(
+  z.object({
+    id: z.string().min(1),
+    landed: z.array(z.string()).optional(),
+    status: z.enum(["fixed", "unfixed"]),
+    workers: z.array(z.string()).optional(),
+  })
+);
+
+/** Merges a round's reported causes: a cause reported again after being fixed recurred, so that fix failed. */
+const mergeCauses = (
+  known: RepairCause[],
+  reported: z.infer<typeof REPORTED_CAUSES>
+): RepairCause[] => {
+  const causes = [...known];
+  for (const cause of reported) {
+    const at = causes.findIndex((c: RepairCause): boolean => c.id === cause.id);
+    const prior = at === -1 ? undefined : causes[at];
+    const failed =
+      (prior?.failed ?? 0) +
+      (prior?.status === "fixed" ? 1 : 0) +
+      (cause.status === "unfixed" ? 1 : 0);
+    const next: RepairCause = {
+      ...cause,
+      attempts: (prior?.attempts ?? 0) + 1,
+      failed,
+    };
+    if (at === -1) {
+      causes.push(next);
+    } else {
+      causes[at] = next;
+    }
+  }
+  return causes;
+};
+
+/** The claimed coordinator reports its round once; an identical repeat (a lost response) is a no-op. */
+const reportRepair = async (
+  common: string,
+  report: { batch: string; by: string; causes: string; outcome: string }
+): Promise<void> => {
+  const state = await repairingStateOf(common, report.batch);
+  if (
+    state.repair.claimedBy === undefined ||
+    state.repair.claimedBy !== report.by
+  ) {
+    throw new Error(
+      `Only the coordinator that claimed batch ${report.batch.slice(0, SHORT_SHA)} reports it`
+    );
+  }
+  if (report.outcome !== "repaired" && report.outcome !== "unrepaired") {
+    throw new Error(
+      "Usage: report <batch sha> <thread id> repaired|unrepaired '<causes json>'"
+    );
+  }
+  const parsed = REPORTED_CAUSES.safeParse(JSON.parse(report.causes));
+  if (!parsed.success) {
+    throw new Error(
+      'Causes must be [{"id","status":"fixed|unfixed","landed"?,"workers"?}]'
+    );
+  }
+  const digest = new Bun.CryptoHasher("sha256")
+    .update(`${report.outcome}\n${JSON.stringify(parsed.data)}`)
+    .digest("hex");
+  if (state.repair.reported !== undefined) {
+    if (state.repair.reported.digest === digest) {
+      return;
+    }
+    throw new Error("This round is already reported");
+  }
+  await writeState(
+    common,
+    {
+      ...state,
+      repair: {
+        ...state.repair,
+        causes: mergeCauses(state.repair.causes, parsed.data),
+        reported: { by: report.by, digest, outcome: report.outcome },
+      },
+    },
+    Date.now()
+  );
+};
+
+export type { FailureKind };
+export {
+  claimRepair,
+  deleteBranch,
+  escalate,
+  failCandidate,
+  reportRepair,
+  stepRepair,
+};
