@@ -108,7 +108,7 @@ The staged hook formats files. The push hook scans outgoing commits and checks a
 Nightly QA (`scripts/e2e/nightly-qa.ts`) runs the full check and applicable end-to-end tests. Investigate credible flakes with targeted repetition. A failed assertion still fails its run.
 
 Publication reuses clean passes only for matching scope, environment and base and head inputs. Plain top-level plan Markdown may differ. Privacy and applicable live inputs run again. Interrupted or dirty runs earn no pass.
-The shared scheduler limits heavy work. Check `derived/check/running/<step>.log` for a failed or stalled command and rerun the affected file in isolation. For urgent phone OTA, the PR's `phone-urgent` marker bypasses the normal cooldown.
+The shared scheduler limits heavy work. Check `derived/check/running/<step>.log` for a failed or stalled command and rerun the affected file in isolation.
 
 ## Demo stress tests
 
