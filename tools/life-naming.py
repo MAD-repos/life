@@ -231,9 +231,9 @@ def scan(pairs, paths):
 # Exact matching lines only. A new hit in a plan, a gate or a test must fail.
 # Digest the multiset, so moving lines in a document is harmless, copying one is not.
 EVIDENCE = {
-    "history": "bcc3a831d21fd1b4b793d0e593b3ae8db0165872ef7f3aeaf906410882ca3267",
-    "verification fixtures": "989ed1cc46b9f4d3f9db74fbbd66308cca6c1149ae20fa9b542a18ced8b2173c",
-    "persistent identity": "eaf8794fc727f152f634c06a36297fed01f29444bfb1d513107562cf4b3ff912",
+    "history": "32a59ab6774d3b0c059143021eaa1db0fcde2195343d59c31ef0396e1c80fa28",
+    "verification fixtures": "bbf9bb9b7c607f530f8cd23260f33080853720ec701c3f933a3a5427d1e85c8c",
+    "persistent identity": "523eb49696214e12064814806499ee4a90f566bd712530ee7ab732d6bece91fa",
     "unrelated literal": "abc0fbfe63872b146b8b7b7bb91e8cafc02a790d9b4b641a6d8e7ee6c36c359e",
 }
 
@@ -316,10 +316,10 @@ def retirement(pairs, paths, skipped):
 # Pinned multiset digests for non-active retirement evidence (no counts, no broad exclusions).
 FAMILY_EVIDENCE = {
     "history": "fa1834f1e5c171d9b34a1c274c5ac0f59de20fecf81475dd36061638a5950b1f",
-    "immutable_evidence": "6897f32b6ba974288b5e9805b2acd409e104d3a9e17f2fe441df93b2dc0e187b",
+    "immutable_evidence": "213270a5f6b2f0b352d061c15a4a580a418749ed6152f26d570bd4b844972bee",
     "migration_input": "ffdaf8ac59137be88d81fe5daaa8d34feb82346e88ed4835a8f0b26e5e289d8b",
     "negative_test": "7ec9e7cb68eb2f4ebfd5d472ffb0159889d662e236cf3d9fd9730248e947759a",
-    "unrelated_domain": "97659a2cdf659f84011fcc1cf6b0ad5e2232c894e2e9a7ea0811fae9dedaac5b",
+    "unrelated_domain": "dae9d67c7db04680ebcf8b2f64cea5935aa05306fe9f03c5a882b811cd27fda1",
 }
 
 
@@ -667,11 +667,13 @@ def main():
         return bool(result["changedEvidence"])
     pairs, kept = mapping(Path(PLAN).read_text())
     files, skipped, changes, definitions = scan(pairs, paths)
-    # Retired tools removed after the naming switch (follow_life_work, lifeWork and T3 seat tools).
+    # Retired tools removed after the naming switch (follow_life_work, lifeWork/T3 seat tools, and caretaker tools).
     retired_tools = {
         pairs["follow_life_work"],
         "delegate_life_change_to_t3",
+        "read_complaint",
         "read_t3_thread",
+        "report_life_problem",
         "send_coding_brief_to_t3",
     }
     current = set(pairs.values()) - retired_tools

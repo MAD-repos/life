@@ -416,7 +416,7 @@ test("a new matter an agent could move asks 'Start an agent on this?' for 7 days
   };
   const asked = { ...matter, openSteps: [matter.newestOpenStep] };
   const base = inputs([], { matters: [matter] });
-  expect(requestsForOwnerOf(base).map(({ misread: _, ...c }) => c)).toEqual([
+  expect(requestsForOwnerOf(base)).toEqual([
     {
       about: [],
       asker: "life",
@@ -550,7 +550,7 @@ test("the inbox is read again only when what it reads changed: not a unit sync; 
     await readRequestsForOwner(null);
     reads.mockClear();
     await readRequestsForOwner(null);
-    expect(reads).toHaveBeenCalledTimes(0);
+    expect(reads).not.toHaveBeenCalled();
     // The watcher's sync: today's units written, under the lock.
     await locked(() => {
       mkdirSync(UNITS, { recursive: true });
@@ -558,7 +558,7 @@ test("the inbox is read again only when what it reads changed: not a unit sync; 
       return Promise.resolve();
     });
     await readRequestsForOwner(null);
-    expect(reads).toHaveBeenCalledTimes(0);
+    expect(reads).not.toHaveBeenCalled();
     // A night's run: an observation written.
     mkdirSync(OBSERVATIONS, { recursive: true });
     writeFileSync(day, "");

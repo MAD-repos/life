@@ -11,6 +11,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { apifyToken } from "../../apify/backend";
 import { asDataOf } from "../../core/data-tag";
+import { DEVELOPER_CONTACT } from "../../core/life-names";
 import {
   LIFE_CODE_DIR,
   LIFE_STATE_DIR,
@@ -43,7 +44,6 @@ import {
   intentionLineOf,
   readPacketRecords,
 } from "./packet-records";
-import { caretakerBriefOf } from "./role-agents";
 
 // What a fresh session of a registered agent starts from (`read_agent_turn_context`) and what every one of its sessions must always
 // hold (`rulesOf`): its brief, then the agent tool contract.
@@ -73,13 +73,13 @@ const BLOCK_GUIDE = Object.entries(BLOCKS)
   .join(", ");
 
 /**
- * The main session's brief (`prompts/main-session.v8.md`): what it is, how it answers and acts, read at each call so his
+ * The main session's brief (`prompts/main-session.v9.md`): what it is, how it answers and acts, read at each call so his
  * name stays current. His words come in each message after it. Its `answerFirst` (`prompts/answer-first.v2.md`) is how
  * an answer opens; regression (4 Dec 2026): asked who his usual taxi was, the answer drafted the card first, then
  * retold the draft at length instead of naming her.
  */
 export const readMainBrief = () =>
-  briefText("main-session.v8", [], {
+  briefText("main-session.v9", [], {
     answerFirst: briefText("answer-first.v2"),
     blockGuide: BLOCK_GUIDE,
     designHelper: JSON.stringify({
@@ -91,17 +91,18 @@ export const readMainBrief = () =>
         LIFE_STATE_DIR,
       },
     }),
+    developerContact: DEVELOPER_CONTACT,
     recipientRule: RECIPIENT_RULE,
   });
 
-/** What every session of `a` must always hold, its brief (main session's `readMainBrief`, a caretaker's read fresh via `caretakerBriefOf`, else `a.brief`) then the agent tool contract (workers & caretaker): every agent service runtime pins it natively as standing instructions; `read_agent_turn_context` still includes it for sessions opened outside the agent service (`apps/claude-plugin/hooks/life.ts`). */
+/** What every session of `a` must always hold, its brief (main session's `readMainBrief`, else `a.brief`) then the agent tool contract (workers): every agent service runtime pins it natively as standing instructions; `read_agent_turn_context` still includes it for sessions opened outside the agent service (`apps/claude-plugin/hooks/life.ts`). */
 export const rulesOf = (
   a: Pick<AgentRow, "brief" | "id" | "role">,
   isOwn: boolean
 ) =>
   a.role === "main"
     ? readMainBrief()
-    : `${a.role === "caretaker" ? caretakerBriefOf() : a.brief}\n\n${contractOf(a.id, isOwn)}`;
+    : `${a.brief}\n\n${contractOf(a.id, isOwn)}`;
 
 /**
  * A project in a packet, read as data: its line and his notes from his directory (`projectHeaderOf`, clipped to
@@ -133,16 +134,12 @@ function projectContextOf(
       ];
 }
 
-/** An assignment's subject as its packet opens: a standing role's (the caretaker's: Life's data, never a matter), else its intention, else its matter as read now. */
+/** An assignment's subject as its packet opens: its intention, else its matter as read now. */
 function subjectLineOf(
-  a: Pick<AgentRow, "role">,
   matter: { document?: unknown; id: string; situation?: unknown } | undefined,
   steps: readonly string[],
   intention: string | undefined
 ) {
-  if (a.role === "caretaker") {
-    return "Your subject: Life's data. Your work is his complaints, each a `complaint.received` event naming one (`read_complaint`); you hold no matter.";
-  }
   const intentionLine = intentionLineOf(intention);
   if (intentionLine !== undefined) {
     return intentionLine;
@@ -219,13 +216,13 @@ export async function readAgentTurnContext(
     : "";
   const { pending, marks } = readPacketRecords(db, s, { turn });
   return [
-    subjectLineOf(a, matter, steps, intention),
+    subjectLineOf(matter, steps, intention),
     ...saidLineOf(s, matter?.goal?.text),
     ...projects.flat(),
     // Every agent service runtime pins `rulesOf` natively (`turn !== undefined`); keep it in `read_agent_turn_context` (`turn === undefined`)
     // for sessions opened outside the agent service (`apps/claude-plugin/hooks/life.ts`).
     ...(turn === undefined ? [rulesOf(a, isOwn)] : []),
-    firstTurnOf(a, s).trim(),
+    firstTurnOf(s).trim(),
     `Working document:\n${workingDocument ? asDataOf("notes", workingDocument) : "(none yet)"}`,
     ...(held
       ? [

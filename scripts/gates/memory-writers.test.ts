@@ -43,10 +43,7 @@ const LOCKED_TABLES: Record<string, string> = {
   "host/watcher/style-refresh.ts:depsNow": "deps.locked(() => deps.make(w))",
 };
 /** Writers that may do more than append on a `single-line` file: each with its reason. */
-const NOT_APPENDS: Record<string, string> = {
-  // Drops only a torn last line, inside the same turn as the append that follows.
-  "memory/ledger/complaint-record.ts:mendTail": "drops a torn last line",
-};
+const NOT_APPENDS: Record<string, string> = {};
 /** The modules that may hold the deletion door (`deleteFromMemory`): the CLI, the connector's door and the main session. */
 const DELETION_DOOR_IMPORTERS = ["host/acts/deletion-door.ts"];
 

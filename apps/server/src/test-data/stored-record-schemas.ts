@@ -4,7 +4,6 @@ import { Intent } from "../core/replay-intent";
 import { WakePointer } from "../core/replay-wake";
 import { DesignRevision } from "../host/design/design-basics";
 import { StyleWant } from "../memory/communication-styles/style-wants";
-import { ComplaintRow } from "../memory/ledger/complaint-record";
 import { OwnerInstruction } from "../memory/ledger/instructions";
 import { SubmittedRequestEvent as OwnerRequestLine } from "../memory/owner-requests/submitted-request-events";
 import { Appointments } from "../records/appointment";
@@ -113,19 +112,6 @@ export const ROWS: Row[] = [
       via: "session",
     },
     "options"
-  ),
-  row(
-    "ComplaintRow",
-    ComplaintRow,
-    {
-      ask: "made-up-ask",
-      at: AT,
-      kind: "unknown",
-      prompt: null,
-      schemaVersion: 1,
-      stage: "unknown",
-    },
-    "stage"
   ),
   row(
     "OwnerInstruction",

@@ -111,17 +111,6 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Cards",
     when: 'An agent opens the `qr` need\'s page with `fetch("ask/qr")` (`needPageOf`, `memory/asks/needs.ts`).',
   },
-  "caretaker-brief": {
-    frame: "brief",
-    input: "Fill: Life's developer contact (`developerContact`).",
-    subgroup: "Briefs",
-    when: "The caretaker's brief, read fresh for each session (`caretakerBriefOf`, `agent-service/assignments/role-agents.ts`; `rulesOf`).",
-  },
-  "caretaker-first-turn": {
-    frame: "brief",
-    subgroup: "Briefs",
-    when: "The caretaker's first turn on an assignment (`firstTurnOf`, `agent-service/assignments/first-turns.ts`).",
-  },
   "connector-instructions": {
     frame: "brief",
     subgroup: "Briefs",

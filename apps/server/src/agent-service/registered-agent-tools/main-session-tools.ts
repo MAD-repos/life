@@ -1,19 +1,17 @@
 import { z } from "zod";
 import { HANDED_KINDS } from "../../agent-service-reads/agent-service-turn-reads";
 import { RegisteredAgentChange } from "../../host/agents/change-registered-agent";
-import { complainThroughAskLife } from "../../host/owner-requests/complaints";
 import {
   askAgent,
   assignmentRecordOf,
   forwardOwnerAskToAgent,
 } from "../main-session/main-session-handed-work";
-import { askLifeRefOf } from "../main-session/main-session-turn-state";
 import type { AgentService } from "../store/agent-service-writes";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
 import { registeredAgentTool } from "./registered-agent-tool";
 
-// The main session's own tools at its agent tool server, beside the shared writes, on a turn of his words: his words to an agent,
-// a complaint, and its reads of an assignment.
+// The main session's own tools at its agent tool server, beside the shared writes, on a turn of his words: his words to an agent
+// and its reads of an assignment.
 
 /** The main session's tools of the agent tool server. */
 export function mainSessionToolsOf(
@@ -57,29 +55,6 @@ export function mainSessionToolsOf(
         "The main session only: his words (`said`, his own words of this ask, verbatim, never your summary) to one registered agent (`agent`, active), which works on them in a turn of its own (an `ask.told` event it reads with `read_forwarded_owner_ask`), `kind` the work it is (`redraft`, `reply`, `research`, `booking`, `lookup` or `other`: he sees it under way, with how long that kind takes), or `question`: his question about its work, its reply returned as data within a minute (else none:",
         "answer from `read_assignment`; its reply then follows in his thread): on `to` when given (one of its open assignments, as `read_matter`'s agents give it: the matter he means, when it holds several), in requests-only mode omit `to` for distinct new work. Otherwise defaults to its own assignment, else the one it works on now. The same words to the same place twice in one ask are told once. Returns where they went.",
       ].join(" "),
-    }),
-    registeredAgentTool({
-      access: "write",
-      allowedAgentRoles: ["main"],
-      input: z.object({
-        report: z.boolean().optional(),
-        requestForOwner: z.string().min(1).max(200).optional(),
-        said: z.string().min(1).max(8000),
-      }),
-      name: "report_life_problem",
-      run: async ({ report, requestForOwner, said }, _, turn, caller) => {
-        const result = await complainThroughAskLife(
-          caller.hisWords(said),
-          requestForOwner,
-          report ?? false,
-          askLifeRefOf(agentService, turn?.id, "complain", {
-            decision: requestForOwner ?? "",
-          })
-        );
-        caller.acted({ kind: "fix" });
-        return result;
-      },
-      says: "Main session only. Report a Life problem or memory error to the caretaker for an owner-approved fix or anonymized developer audit. `said`: his exact words from this ask. `requestForOwner`: affected on-screen request ref, if any. `report`: he requested an anonymized developer report. One per ask and request. Repeats return the same ask. Returns `{ask, reached}` immediately: `pending_caretaker_receipt` means recorded, `caretaker` confirms receipt. Neither confirms a fix.",
     }),
     registeredAgentTool({
       access: "read",

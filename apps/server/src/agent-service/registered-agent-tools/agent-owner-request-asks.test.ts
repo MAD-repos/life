@@ -326,7 +326,7 @@ test("the first turn names his mode on its matter: prepare and tell, nothing for
   if (!s) {
     throw new Error("no assignment");
   }
-  const first = () => firstTurnOf({ role: null }, s);
+  const first = () => firstTurnOf(s);
   expect(first()).not.toContain("Test's mode here");
   appendOwnerInstruction({
     effect: "prepare",

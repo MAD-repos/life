@@ -58,7 +58,7 @@ beforeAll(() => {
   setSettings({
     agentService: {
       defaultRuntime: "pi",
-      roleRuntimes: { caretaker: "claude" },
+      roleRuntimes: { main: "claude" },
       runtimes: {},
     },
   });
@@ -73,19 +73,15 @@ afterAll(() => {
   setSettings({ agentService: null });
 });
 
-test("a role takes its own runtime from the settings, a role left out the agent service's default", async () => {
-  // Claude not driven: the caretaker still starts, pi being able to run (`startBlockOf`).
-  expect(
-    await roleStartBlockOf(agentService, "caretaker", () => "")
-  ).toBeUndefined();
+test("a role takes its own runtime from the settings, and workers take the agent service's default", async () => {
+  // Claude not driven: main still starts, pi being able to run (`startBlockOf`).
   expect(
     await roleStartBlockOf(agentService, "main", () => "")
   ).toBeUndefined();
   agentService.runtimes.claude = fakeRuntime().runtime;
-  roleAssignmentOf(agentService, "caretaker", "fix what went wrong", undefined);
   roleAssignmentOf(agentService, "main", "answer his words", undefined);
-  expect(agentInRole(agentService.db, "caretaker")?.runtime).toBe("claude");
-  expect(agentInRole(agentService.db, "main")?.runtime).toBe("pi");
+  expect(agentInRole(agentService.db, "main")?.runtime).toBe("claude");
+  expect(runtimeOf({})).toBe("pi");
 });
 
 // #2443: no Personal role and no project subject; an old change naming either is refused whole.
@@ -98,13 +94,12 @@ test("a change naming a role or a project is refused by its schema", () => {
   expect(AgentChange.safeParse({ action: "start" }).success).toBe(true);
 });
 
-test("the main session and the caretaker stand from the agent service's start: an agent row with no assignment, so no turn; once each; none after one never began; a finished one stands again", () => {
+test("the main session stands from the agent service's start: an agent row with no assignment, so no turn; once; none after one never began; a finished one stands again", () => {
   const { db } = agentService;
   seeding(db).run("delete from assignment");
   seeding(db).run("delete from agent");
   const stand = () => {
     standUp(agentService, "main", "answer his words");
-    standUp(agentService, "caretaker", "fix what went wrong");
   };
   stand();
   stand();
@@ -114,31 +109,28 @@ test("the main session and the caretaker stand from the agent service's start: a
         "select id, role, status from agent order by created_at"
       )
       .all();
-  expect(rows().map((r) => [r.role, r.status])).toEqual([
-    ["main", "active"],
-    ["caretaker", "active"],
-  ]);
+  expect(rows().map((r) => [r.role, r.status])).toEqual([["main", "active"]]);
   expect(db.query("select count(*) as n from assignment").get()).toMatchObject({
     n: 0,
   });
-  // A caretaker whose first turn never began: none again until a complaint (`roleStartBlockOf`); one that finished: again.
-  const caretaker = agentInRole(db, "caretaker")?.id ?? "";
+  // A main session whose first turn never began: none again until a new ask (`roleStartBlockOf`); one that finished: again.
+  const mainId = agentInRole(db, "main")?.id ?? "";
   seeding(db).run(
     "insert into assignment (id, agent_id, opened_at, opened_by, why_not_started, closed_at) values ('asg_t', ?, ?, 'owner', 'never began', ?)",
-    [caretaker, clock().toISOString(), clock().toISOString()]
+    [mainId, clock().toISOString(), clock().toISOString()]
   );
   seeding(db).run(
     "update agent set status = 'ended', ended_at = ? where id = ?",
-    [clock().toISOString(), caretaker]
+    [clock().toISOString(), mainId]
   );
   stand();
-  expect(agentInRole(db, "caretaker")?.id).toBe(caretaker);
+  expect(agentInRole(db, "main")?.id).toBe(mainId);
   seeding(db).run(
     "update assignment set why_not_started = null where id = 'asg_t'"
   );
   stand();
-  expect(agentInRole(db, "caretaker")).toMatchObject({ status: "active" });
-  expect(agentInRole(db, "caretaker")?.id).not.toBe(caretaker);
+  expect(agentInRole(db, "main")).toMatchObject({ status: "active" });
+  expect(agentInRole(db, "main")?.id).not.toBe(mainId);
 });
 
 test("a standing role's session is titled by its role until he names it", () => {
@@ -153,9 +145,13 @@ test("a standing role's session is titled by its role until he names it", () => 
 
 test("case agent-service-runtime-selector-isolation: the main session uses readMainBrief and low effort; runtimeFor looks up registered runtimes only", () => {
   const a = agentInRole(agentService.db, "main");
-  const c = agentInRole(agentService.db, "caretaker");
-  if (!(a && c)) {
-    throw new Error("no standing agents");
+  const { id: workerId } = insertAgent(agentService.db, {
+    brief: "worker brief",
+    runtime: "pi",
+  });
+  const w = agentOf(agentService.db, workerId);
+  if (!(a && w)) {
+    throw new Error("no agents");
   }
   expect(sessionAgentFor(agentService.db, a)).toMatchObject({
     effort: "low",
@@ -165,24 +161,21 @@ test("case agent-service-runtime-selector-isolation: the main session uses readM
   expect(
     sessionAgentFor(agentService.db, { ...a, effort: "high" }).effort
   ).toBe("high");
-  expect(sessionAgentFor(agentService.db, c).isMainSession).toBeUndefined();
+  expect(sessionAgentFor(agentService.db, w).isMainSession).toBeUndefined();
   expect(runtimeFor(agentService, a.runtime)).toBe(
     agentService.runtimes[a.runtime]
   );
   expect(runtimeFor(agentService, "missing-runtime")).toBeUndefined();
 });
 
-test("a fresh install, no runtime or AI provider in its settings: every role and every worker runs on pi; with Codex as his AI, on Codex", () => {
+test("a fresh install, no runtime or AI provider in its settings: main and every worker runs on pi; with Codex as his AI, on Codex", () => {
   const { engine } = settings();
   setSettings({ agentService: { runtimes: {} }, engine: null });
   const { db } = agentService;
   seeding(db).run("delete from assignment");
   seeding(db).run("delete from agent");
   standUp(agentService, "main", "answer his words");
-  standUp(agentService, "caretaker", "fix what went wrong");
-  expect(
-    (["main", "caretaker"] as const).map((r) => agentInRole(db, r)?.runtime)
-  ).toEqual(["pi", "pi"]);
+  expect(agentInRole(db, "main")?.runtime).toBe("pi");
   expect(runtimeOf({})).toBe("pi");
   // No runtime set: the agent service follows his AI provider when it is Claude or Codex (`runtimeOfEngine`).
   setSettings({ engine: "codex" });
@@ -190,7 +183,7 @@ test("a fresh install, no runtime or AI provider in its settings: every role and
   setSettings({
     agentService: {
       defaultRuntime: "pi",
-      roleRuntimes: { caretaker: "claude" },
+      roleRuntimes: { main: "claude" },
       runtimes: {},
     },
     engine: engine ?? null,

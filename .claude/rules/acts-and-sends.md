@@ -153,7 +153,7 @@ Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`,
   spoken words and a `confirm` one without his "Are you sure?"; his token or the main session; his phone's own
   settings (`phone.*`) the same way, carried out by his phone from its next read). No phone setting gates a send
 - `ask_life` (his token, over the door's loopback, keeping nothing but the files he attached, uploaded first by `POST /files`; with `matter`, his words told by code to
-  that matter's worker); his complaint reaches the caretaker only this way
+  that matter's worker)
 - `change_directory_entry`; `delete_from_memory` (his token, or the main session through the agent tool server on his words; preview,
   then the write on its digest; an instruction by its `ins_…`)
 - `apply_owner_instruction` (his token, his screen's tap included, `via: "tap"`; or the main session through the agent tool server on his

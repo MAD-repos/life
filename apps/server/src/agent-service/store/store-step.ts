@@ -5,6 +5,7 @@ import {
   STORE_VERSION,
   storeVersionOf,
 } from "../../agent-service-reads/agent-service-shape";
+import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { AGENT_SERVICE_STORE, LIFE_STATE_DIR } from "../../core/paths";
@@ -29,7 +30,7 @@ const RETIRED_T3_TABLES = [
   "life_work_follow",
 ] as const;
 
-/** Post-v8 live store steps. */
+/** Post-v8 live store steps; pre-v8 conversion stays explicit and offline. */
 export const STORE_STEPS: readonly StoreStep[] = [
   {
     change: (db) => {
@@ -39,6 +40,36 @@ export const STORE_STEPS: readonly StoreStep[] = [
     },
     id: "drop-t3-life-work",
     isBefore: (db) => RETIRED_T3_TABLES.some((table) => hasTable(db, table)),
+  },
+  {
+    change: (db) => {
+      const at = clock().toISOString();
+      db.run(
+        "update assignment set closed_at = ?, outcome = 'caretaker role retired' where closed_at is null and agent_id in (select id from agent where role = 'caretaker')",
+        [at]
+      );
+      db.run(
+        "update agent set status = 'ended', ended_at = ?, outcome = 'caretaker role retired' where role = 'caretaker' and status in ('active', 'stopped')",
+        [at]
+      );
+      db.run("delete from role_runtime_seen where role = 'caretaker'");
+      db.run("delete from cursor where name = 'complaints'");
+    },
+    id: "retire-caretaker",
+    isBefore: (db) =>
+      db
+        .query(
+          "select 1 from agent where role = 'caretaker' and status in ('active', 'stopped') limit 1"
+        )
+        .get() !== null ||
+      db
+        .query(
+          "select 1 from role_runtime_seen where role = 'caretaker' limit 1"
+        )
+        .get() !== null ||
+      db
+        .query("select 1 from cursor where name = 'complaints' limit 1")
+        .get() !== null,
   },
 ];
 

@@ -11,7 +11,6 @@ import type { WriteCaller } from "../../host/http/tools/shared-write";
 import { requestSubmitterOf } from "../../host/http/tools/submit-request-for-owner";
 import { askedOrPreviewOf } from "../../memory/owner-requests/owner-request-preview";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
-import { complaintWordsIn } from "../caretaker/complaint-intake";
 import {
   askLifeRefOf,
   changedOn,
@@ -25,7 +24,7 @@ import { agentToolCapabilitiesOf } from "./registered-agent-tool";
 
 /**
  * Who calls a registered agent tool (`WriteCaller`), resolved once per call: agent `a` on assignment `s`, in its agent service turn `turn`
- * (none outside one). The main session acts on his words of its turn, the caretaker on his complaint's; its acts are
+ * (none outside one). The main session acts on his words of its turn; its acts are
  * kept as the main session's answer (`keepAct`). The agent tool server reports no step of a call: its agent reads the answer alone.
  */
 export function agentToolCallerOf(
@@ -38,9 +37,7 @@ export function agentToolCallerOf(
   const can = agentToolCapabilitiesOf(a);
   const { word } = can;
   const hisWords = (said: string | undefined): string =>
-    word === "complaint"
-      ? complaintWordsIn(agentService, s, said ?? "").words
-      : hisWordsIn(agentService, turn?.id, said ?? "");
+    hisWordsIn(agentService, turn?.id, said ?? "");
   const isSpoken = (said: string): boolean =>
     isSpokenWords(agentService, turn?.id, said);
   const acted: WriteCaller["acted"] = (act) => {

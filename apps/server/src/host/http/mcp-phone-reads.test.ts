@@ -354,7 +354,7 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
       agentService: "ok",
       health: {
         verdict: "broken",
-        why: ["No caretaker: your complaints have no one to fix them."],
+        why: ["No main session: Ask Life can't answer."],
       },
       helper: "running",
     }),
@@ -441,17 +441,6 @@ it("the phone's reads: read_pending_owner_requests, read_matters, read_matter, r
       translations: ["Got it", "I'll sign tonight"],
     });
     expect(bubbled).not.toHaveProperty("text");
-    // "Wrong…" shows on Life's own cards alone, by their cause; a nested confirm's is its twin's at the top.
-    const ownCards = shown.filter((c) => c.misread);
-    expect(ownCards.length).toBeGreaterThan(0);
-    expect(ownCards.every((c) => c.asker === "life")).toBe(true);
-    const nested = shown.flatMap(
-      (c) => c.confirm as { misread: unknown; ref: string }[]
-    );
-    expect(nested.length).toBeGreaterThan(0);
-    for (const x of nested) {
-      expect(x.misread).toEqual(shown.find((c) => c.ref === x.ref)?.misread);
-    }
     const matters = await read("read_matters");
     expectWire("read_matters", matters);
     const rows: { icon?: object; name: string }[] = JSON.parse(matters).matters;

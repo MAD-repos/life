@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { packTar } from "modern-tar";
 import { writeJson } from "../../core/files";
+import { untilAnswers } from "../../core/proc";
 import { targetTripleOf } from "./codex-binary";
 import {
   installCodex,
@@ -23,7 +24,11 @@ import {
   latestCodexVersion,
   unpackCodex,
 } from "./codex-package";
-import { takeCodexUse } from "./codex-use";
+import {
+  isCodexDrainRequested,
+  takeCodexUse,
+  takeCodexWarmUse,
+} from "./codex-use";
 
 const temporary = async (): Promise<{
   root: string;
@@ -245,6 +250,55 @@ describe("codex recovery", () => {
   });
 });
 
+const DRAIN_CHECK_MS = 5;
+const DRAIN_TEST_TIMEOUT_MS = 5000;
+const releaseOnDrain = async (
+  root: string,
+  release: () => void
+): Promise<void> => {
+  await untilAnswers(
+    (): Promise<true | undefined> =>
+      Promise.resolve(isCodexDrainRequested(root) ? true : undefined),
+    "codex drain request",
+    DRAIN_TEST_TIMEOUT_MS,
+    DRAIN_CHECK_MS
+  );
+  release();
+};
+const upgradeFixture = async (
+  root: string,
+  options: Options
+): Promise<{ nextDigest: string; upgradeOptions: Options }> => {
+  const nextDigest = "c".repeat(SHA_LENGTH);
+  const nextPath = join(root, "versions", nextDigest, "codex");
+  await mkdir(join(root, "versions", nextDigest), {
+    mode: 0o700,
+    recursive: true,
+  });
+  const nextBinary = {
+    identity: {
+      ctimeMs: 3,
+      dev: 2,
+      ino: 2,
+      mtimeMs: 4,
+      path: nextPath,
+      sha256: nextDigest,
+      size: 5,
+    },
+    sourcePath: "fixture",
+    stagedPath: nextPath,
+  };
+  return {
+    nextDigest,
+    upgradeOptions: {
+      ...options,
+      confirm: async () => nextBinary,
+      latest: async () => "2.0.0",
+      stage: async () => ({ binary: nextBinary, ok: true as const }),
+    },
+  };
+};
+
 describe("codex leases", () => {
   it("defers an update and removal until both callers exit", async () => {
     await using dir = await temporary();
@@ -257,6 +311,39 @@ describe("codex leases", () => {
     await expect(removeManagedCodex(root)).rejects.toThrow("in use");
     b();
     await expect(removeManagedCodex(root)).resolves.toBeUndefined();
+  });
+});
+
+describe("codex warm leases", () => {
+  it("drains an idle warm lease for update and removal, and defers while busy without suppressing daily retries", async () => {
+    await using dir = await temporary();
+    const { root } = dir;
+    const { options } = await fixture(root);
+    const active = { sha256: digest, version };
+    writeJson(join(root, "active.json"), { active });
+    const { nextDigest, upgradeOptions } = await upgradeFixture(root, options);
+
+    const warm = await takeCodexWarmUse(root);
+    await expect(installCodex("daily", upgradeOptions)).rejects.toThrow(
+      "in use"
+    );
+    expect(
+      JSON.parse(await readFile(join(root, "active.json"), "utf8"))
+    ).toStrictEqual({ active });
+
+    warm.setBusy(false);
+    const waitDrain = releaseOnDrain(root, warm.release);
+    await expect(installCodex("daily", upgradeOptions)).resolves.toBe("2.0.0");
+    await waitDrain;
+    expect(
+      JSON.parse(await readFile(join(root, "active.json"), "utf8")).active
+    ).toStrictEqual({ sha256: nextDigest, version: "2.0.0" });
+
+    const warmForRemove = await takeCodexWarmUse(root);
+    warmForRemove.setBusy(false);
+    const waitRemoveDrain = releaseOnDrain(root, warmForRemove.release);
+    await expect(removeManagedCodex(root)).resolves.toBeUndefined();
+    await waitRemoveDrain;
   });
 });
 

@@ -78,7 +78,6 @@ describe("stored schema coverage", () => {
         .map((r) => r.name)
         .sort((a, b) => a.localeCompare(b))
     ).toStrictEqual([
-      "ComplaintRow",
       "DesignRevision",
       "Intent",
       "OwnerInstruction",

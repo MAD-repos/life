@@ -297,13 +297,6 @@ export const HISTORICAL_STORED_LINES = [
     source: "5cb86cd05:unchanged outside-records stored schema",
   },
   {
-    line: '{"ask":"made-up-ask","at":"2026-10-09T10:00:00.000Z","kind":"unknown","prompt":null,"schemaVersion":1,"stage":"unknown"}',
-    name: "ComplaintRow",
-    reject:
-      '{"ask":"made-up-ask","at":"not an instant","kind":"unknown","prompt":null,"schemaVersion":1,"stage":"unknown","extra":true}',
-    source: "5cb86cd05:unchanged outside-records stored schema",
-  },
-  {
     line: '{"at":"2026-10-09T10:00:00.000Z","id":"ins_0123456789ab","said":"Keep these made-up words short.","scope":"all","text":"Keep it short.","schemaVersion":1}',
     name: "OwnerInstruction",
     reject:

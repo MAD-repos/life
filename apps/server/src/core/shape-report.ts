@@ -1,5 +1,5 @@
 // An export whose structure Life does not know, said as its shape alone: a parser met one and stopped, and what a
-// person reads (the caretaker's mail, `docs/sources.md`) is structure, never content. An export's files are untrusted
+// person reads (the paused-import mail draft, `docs/sources.md`) is structure, never content. An export's files are untrusted
 // and carry his life: file names become patterns, keys and column names are kept only when they are structure, and
 // nothing else of it ever leaves (not a line's words, a name, a phone, an email).
 
@@ -121,7 +121,7 @@ const SAID = "Life does not know this export's structure";
 
 /**
  * A parser met an export it cannot read, as an error: its `message` is one fixed sentence and the JSON of the shape,
- * and its fields are the shape itself (a log line's, the caretaker's mail).
+ * and its fields are the shape itself (a log line's, the paused-import mail draft).
  */
 export class ShapeReport extends Error {
   /** The shape alone, as a log line's fields. */

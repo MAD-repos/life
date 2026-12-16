@@ -8,7 +8,6 @@
   "apps/server/src/agent-service/assignments/role-agents.ts:policy_violations:agent-service-sql:db.query": 1,
   "apps/server/src/agent-service/assignments/role-agents.ts:policy_violations:agent-service-sql:db.transaction": 1,
   "apps/server/src/agent-service/assignments/session-agent.ts:policy_violations:agent-service-sql:db.query": 2,
-  "apps/server/src/agent-service/caretaker/complaint-intake.ts:policy_violations:agent-service-sql:db.transaction": 2,
   "apps/server/src/agent-service/main-session/life-work-live.ts:policy_violations:agent-service-sql:db.query": 2,
   "apps/server/src/agent-service/main-session/main-questions.ts:policy_violations:agent-service-sql:db.prepare": 1,
   "apps/server/src/agent-service/main-session/main-questions.ts:policy_violations:agent-service-sql:db.query": 2,

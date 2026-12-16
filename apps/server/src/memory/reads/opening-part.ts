@@ -17,8 +17,6 @@ export type OpeningPart = "now" | "questions" | "done";
 export const HOW_ASKED: unique symbol = Symbol("how asked");
 
 interface Rankable {
-  /** His complaint on it at work with the caretaker: it then leaves his opening screen. */
-  beingFixed?: unknown;
   deadline: string | null;
   group: RequestForOwnerGroup;
   /** A your move card's: whether it is due (`now`) and whether it is on its matter's page only (`askOfStep`). */
@@ -40,12 +38,9 @@ const isMove = (c: Pick<Rankable, "group">) => c.group === "your move";
  * step `askOfStep` says is due; `done` ("Done, or still on?", his pick of 6 Dec 2026: his app is his inbox) for an
  * ending check (its step reads probably done until his word) and every other step of his, quiet ones included;
  * `questions` for the rest (a voice to name, a guess in use, a new matter's offer). Never there: a hidden step (on its
- * matter's page only), or a card the caretaker is at work on (`beingFixed`).
+ * matter's page only).
  */
 export const openingPartOf = (c: Rankable): OpeningPart | null => {
-  if (c.beingFixed) {
-    return null;
-  }
   if (isMove(c)) {
     if (c[HOW_ASKED]?.isMoveHidden) {
       return null;
@@ -108,7 +103,6 @@ const liveDeadlineOf = (c: Orderable, now: number) =>
 const beforeAt = (now: number) => (a: Orderable, b: Orderable) => {
   const [da, db] = [liveDeadlineOf(a, now), liveDeadlineOf(b, now)];
   return (
-    Number(Boolean(a.beingFixed)) - Number(Boolean(b.beingFixed)) ||
     Number(isQuiet(a)) - Number(isQuiet(b)) ||
     Number(b.group === "fix") - Number(a.group === "fix") ||
     Number(b.group === "agent question") -
@@ -122,17 +116,14 @@ const beforeAt = (now: number) => (a: Orderable, b: Orderable) => {
   );
 };
 
-/** A matter's place among the asks: those the caretaker is fixing keep to their own group, never pulled ahead with its other asks. */
-const matterKeyOf = (c: Orderable) => {
-  const id = c.matter?.id ?? c.ridesOn.matterIds[0];
-  return id && `${c.beingFixed ? "fixing " : ""}${id}`;
-};
+/** A matter's place among the asks. */
+const matterKeyOf = (c: Orderable) => c.matter?.id ?? c.ridesOn.matterIds[0];
 
 /**
  * His inbox's order, the one rule: what is broken first, then the requests his agents ask (his pick of 4 Dec 2026:
  * old steps of his own buried them), then his your move cards by his ranking of their matters (`matterRankOf`), then by
  * deadline still ahead, soonest first (a passed one ranks as none), then what is important (`isImportant`), then the longest waiting; a quiet your move card (a
- * private, uncertain or low impact matter's, `matterGateOf`) after all of those; the asks the caretaker is fixing last. Then a matter's asks follow its first one; an ask with no matter keeps its place.
+ * private, uncertain or low impact matter's, `matterGateOf`) after all of those. Then a matter's asks follow its first one; an ask with no matter keeps its place.
  */
 export const inboxOrderOf = <C extends Orderable>(
   list: C[],

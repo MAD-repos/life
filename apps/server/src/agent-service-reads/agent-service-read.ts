@@ -8,10 +8,8 @@ import { pathInside } from "../core/path-inside";
 import { AGENT_SERVICE_STORE } from "../core/paths";
 import { requestedWorkSince, settings } from "../core/settings";
 import { openReadOnly } from "../core/sqlite";
-import { COMPLAINT_RECEIVED, MAIN_QUESTION } from "../events/events";
+import { MAIN_QUESTION } from "../events/events";
 import type { AgentHold, StandingAgent } from "../memory/matters/held-matters";
-import type { BeingFixed } from "../memory/owner-requests/requests-for-owner";
-import type { SubmittedRequestForOwner } from "../memory/owner-requests/submitted-request-events";
 import { runtimeOfEngine } from "../models/llm";
 import type {
   AgentChange,
@@ -413,11 +411,11 @@ export const openAssignmentOfMatter = (db: Database, matter: string) =>
     )
     .get(matter);
 
-/** Active worker registered agents (runtime profiles, oldest first): excludes standing system roles (`main`, `caretaker`). */
+/** Active worker registered agents (runtime profiles, oldest first): excludes the standing `main` system role. */
 export const standingAgents = (db: Database): StandingAgent[] =>
   db
     .query<StandingAgent, [number]>(
-      "select id, name, role, runtime from agent where status = 'active' and (role is null or role not in ('main', 'caretaker')) order by created_at limit ?"
+      "select id, name, role, runtime from agent where status = 'active' and (role is null or role != 'main') order by created_at limit ?"
     )
     .all(MAX_ACTIVE);
 
@@ -490,80 +488,6 @@ export const newestWorkerOn = (
       "select a.*, s.why_not_started from agent a left join assignment s on s.agent_id = a.id where a.brief = ? and a.role is null order by a.created_at desc, s.opened_at desc limit 1"
     )
     .get(brief);
-
-/** The caretaker's events named `name`, of every caretaker it ever had: one received by one is received for good. */
-const caretakerEventsOf = (name: string): string =>
-  `select e.*, s.closed_at, s.id as assignment from event e join assignment s on s.id = e.assignment_id join agent a on a.id = s.agent_id where a.role = 'caretaker' and e.name = '${name}'`;
-
-/** Where event `eventId` of a caretaker's event named `name` was received (its event row), or null before. */
-export const caretakerReceiptOf = (
-  db: Database,
-  name: string,
-  eventId: string
-): (Pick<EventRow, "received_at"> & { assignment: string }) | null =>
-  db
-    .query<Pick<EventRow, "received_at"> & { assignment: string }, [string]>(
-      `${caretakerEventsOf(name)} and e.event_id = ?`
-    )
-    .get(eventId);
-
-/** Where complaint `ask` was received (its receipt: the event row the agent service queued for a caretaker's assignment), or null before. */
-export const complaintReceiptOf = (
-  db: Database,
-  ask: string
-): (Pick<EventRow, "received_at"> & { assignment: string }) | null =>
-  caretakerReceiptOf(db, COMPLAINT_RECEIVED, ask);
-
-/**
- * His complaints the caretaker is at work on, in the order received: each received for an assignment still open, its
- * event not dropped, with that assignment and whether it is all that assignment holds. Bounded: the caretaker's open
- * assignments. A few rows: the inbox's key holds them.
- */
-export const complaintsAtWork = (
-  db: Database
-): { alone: number; ask: string; assignment: string; since: string }[] =>
-  db
-    .query<
-      { alone: number; ask: string; assignment: string; since: string },
-      []
-    >(
-      `select ask, since, assignment, alone from (select e.event_id as ask, e.received_at as since, s.id as assignment, e.dropped_at, count(*) over (partition by s.id) = 1 as alone from agent a cross join assignment s on s.agent_id = a.id and s.closed_at is null cross join event e on e.assignment_id = s.id and e.name = '${COMPLAINT_RECEIVED}' where a.role = 'caretaker') where dropped_at is null order by since, ask`
-    )
-    .all();
-
-/**
- * His complaints at work (`complaintsAtWork`) as cards show them (`BeingFixed`): each with the newest open card of
- * `cards` its assignment owns (`requestOwnersOf`), its question as the line and its `context`, only when the complaint is
- * all that assignment holds, so a card is never shown on a complaint it may not be about; else both null. The rows and
- * the owners are read in one transaction: one moment of the agent service.
- */
-export function beingFixedOf(
-  db: Database,
-  cards: readonly Pick<
-    SubmittedRequestForOwner,
-    "agent" | "assignment" | "context" | "id" | "question" | "state"
-  >[]
-): BeingFixed[] {
-  const open = cards.filter((d) => d.state === "open");
-  const [atWork, owners] = db.transaction(() => {
-    const rows = complaintsAtWork(db);
-    return [
-      rows,
-      rows.some((w) => w.alone) ? requestOwnersOf(db, open) : {},
-    ] as const;
-  })();
-  return atWork.map(({ alone, ask, assignment, since }) => {
-    const card = alone
-      ? open.findLast((d) => owners[d.id]?.assignment === assignment)
-      : undefined;
-    return {
-      ask,
-      context: card?.context || null,
-      line: card?.question ?? null,
-      since,
-    };
-  });
-}
 
 /** What the agent service did with an ask of his (`change_registered_agent`): the agent it touched, or why it refused; null until applied. */
 export const agentChangeOf = (db: Database, ask: string) =>

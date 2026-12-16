@@ -21,8 +21,7 @@ import { localDate } from "../time/zone-store";
 
 // The fix asks (the v4 plan, bundle E): what is broken and needs him, written by code from a fixed list, never by a
 // model: a network's bridge signed out or never linked, the month's amount about to be passed, and iMessage automation
-// proven on another macOS build or tool version. The caretaker takes what is not on
-// the list. A health read that fails is never a change: neither a new fix ask nor one gone; only what the bridge itself
+// proven on another macOS build or tool version. A health read that fails is never a change: neither a new fix ask nor one gone; only what the bridge itself
 // says, or what was spent.
 
 /** The bridges are asked at most this often: the watcher's minute comes every minute. */

@@ -14,10 +14,9 @@ const check = (group: string, subject: string | null = null) =>
   ({ deadline: null, group, subject }) as never;
 
 // His opening screen in three parts (his words of 4 Dec 2026): what waits on him now, Life's questions, done or still on (6 Dec 2026).
-test("the opening screen's parts: a fix, an agent question, a name and a contacts card now; an ending and a step not due done; a voice, a guess and an offer are questions; a card being fixed on none", () => {
+test("the opening screen's parts: a fix, an agent question, a name and a contacts card now; an ending and a step not due done; a voice, a guess and an offer are questions", () => {
   const list = [
     check("fix"),
-    { ...(check("fix") as object), beingFixed: { ask: "a1" } } as never,
     check("agent question"),
     check("voice"),
     check("name"),
@@ -31,7 +30,6 @@ test("the opening screen's parts: a fix, an agent question, a name and a contact
   ];
   expect(list.map(openingPartOf)).toEqual([
     "now",
-    null,
     "now",
     "questions",
     "now",
@@ -196,21 +194,6 @@ test("the order is a consistent sort: ranked your move cards first, then a name 
       inboxOrderOf(turn as never[], clock()).map((c: { ref: string }) => c.ref)
     ).toEqual(["move-a", "move-b", "name-c"]);
   }
-});
-
-// Review of #782: matter grouping pulled a card the caretaker is fixing back ahead of an actionable one.
-test("a card the caretaker is fixing comes after every actionable card of its tier, its matter's included", () => {
-  const order = inboxOrderOf(
-    [
-      Object.assign(ask("fixing-on-m1", "name", { matter: "m1" }), {
-        beingFixed: {},
-      }),
-      ask("guess-on-m2", "guessed person", { matter: "m2" }),
-      ask("guess-on-m1", "guessed person", { matter: "m1", observations: 3 }),
-    ],
-    clock()
-  ).map((c: { ref: string }) => c.ref);
-  expect(order).toEqual(["guess-on-m1", "guess-on-m2", "fixing-on-m1"]);
 });
 
 // The cognitive-load rule of 22 Nov 2026: "is this done?" leaves his inbox, never Life. The link stays Life's evidence (the

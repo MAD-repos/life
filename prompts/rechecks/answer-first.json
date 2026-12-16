@@ -1,27 +1,27 @@
 {
-  "codeSha256": "e01e039e42b4dceaa707e0d20c6279682a888bc96e9904566239b04ad9736c28",
-  "engine": "claude",
+  "codeSha256": "9b286e67fc411b9005a7af0d6d40aaf79580a3442803ddf5a7ca27d4cf19bb1b",
+  "engine": "openrouter",
   "file": "answer-first.v2.md",
   "mode": "live",
-  "model": "sonnet",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
   "outcomes": [
     {
       "id": "q4-answer-first-direct-answer",
       "inputSha256": "df03bf9b8f2a20cb1f5d210ed917d1d2d03dab5429a71b5147bb834ba7a31554",
-      "outputSha256": "cc0a75c45b9c259589a4cb6fda0804295c26f0d211386edee76926a191bf4006",
+      "outputSha256": "e3b3d6f10649a1d6fdbb1d5380234e88f0c8b6754130d474c326e79caec424f0",
       "passed": true,
-      "systemSha256": "6f3a40bc0d59c0d52c1de02a73089238087133c24f56c08da9678d2f008aabef"
+      "systemSha256": "407d9d998df455ba2801ee8652556459c31cdd644e95af1c203aab0008216512"
     },
     {
       "id": "q4-answer-first-action-card",
       "inputSha256": "6224d3f7ecb07c12c2a2a27564b34333dcef1390808b560329f403a9a2719e66",
       "outputSha256": "3c7179e4c89d7764dd91ee9d817674aa5f6e3a9cf6fe7dfac1cba2692002b259",
       "passed": true,
-      "systemSha256": "6f3a40bc0d59c0d52c1de02a73089238087133c24f56c08da9678d2f008aabef"
+      "systemSha256": "407d9d998df455ba2801ee8652556459c31cdd644e95af1c203aab0008216512"
     }
   ],
   "outputs": "prompts/rechecks/answer-first.calls.json",
-  "outputsSha256": "e2598643085b088e6a72b8c9a0788047fae70a1a2ce9ee21fda85d3d5c266474",
+  "outputsSha256": "8a368dfd2462a41c3aa04cfa13ccb8cbd0837bf8c631b61f00499a6a79e030f5",
   "promptSha256": "9ac76d8eaa32db2e5a937e7148cb65885e7f5191c3ae81e9905dd7b4b676fdaa",
   "realCalls": 2
 }
