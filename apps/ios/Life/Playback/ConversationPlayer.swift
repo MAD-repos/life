@@ -88,7 +88,8 @@ internal struct ConversationPlayer: View {
         fetch = Task {
             let file = await ClipAudio.file(span.job, client: sync.client)
             isFetching = false
-            guard !Task.isCancelled else { return }
+            // Something else he started while the file loaded (a clip's Play) keeps playing.
+            guard !Task.isCancelled, playback.playingID == nil || isCurrent else { return }
             guard let file else {
                 failed = true
                 return
