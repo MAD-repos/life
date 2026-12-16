@@ -28,6 +28,7 @@ import {
 } from "../../memory/owner-requests/answer-owner-request";
 import type { EndByHisWord } from "../../memory/owner-requests/answer-submitted-request";
 import {
+  STEP,
   sendLimitMs,
   sendStepsOf,
 } from "../../memory/owner-requests/draft-send-parts";
@@ -80,6 +81,10 @@ import {
   QUICK_MS,
   ticksLimitMsOf,
 } from "../matters/correct-matter";
+import {
+  endCardSendInFlight,
+  noteCardPartSent,
+} from "../messaging/card-sends-in-flight";
 import { freshenChannel } from "../messaging/chat-sync";
 import { changeSetting } from "../settings/settings-gate";
 import { checkMessagesAutomation } from "../setup/mac-access";
@@ -614,6 +619,13 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
     item,
     recordedAs,
   } = await answerRequestForOwner(open, a, "connector", {
+    // Each part confirmed names its card on its chat page at once (`card-sends-in-flight.ts`), until the send line does.
+    onStep: (step, detail) => {
+      if (step === STEP.confirmed && known?.draft && detail) {
+        noteCardPartSent(ref, known.draft, eventIdsOf(detail));
+      }
+      report({ at: at(), step, ...detail });
+    },
     add: addEventByHisWord,
     addDirectoryEntry: (kind, name, fields) =>
       addDirectoryEntryByHisWord(kind, name, `New ${kind}: ${name}`, fields),
@@ -662,10 +674,9 @@ async function answer(ref: string, a: OwnerAnswer, call: AnswerCall) {
     },
     freshen: freshenChannel,
     look: lookForDone,
-    onStep: (step, detail) => report({ at: at(), step, ...detail }),
     run: runApifyByHisWord,
     startAgent,
-  });
+  }).finally(() => endCardSendInFlight(ref));
   if (isNonDeferredSubmittedRequestAnswer(check, asRead)) {
     return ownerRequestResult(ref, answerKey);
   }

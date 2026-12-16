@@ -1,0 +1,88 @@
+{
+  "chat": {
+    "isGroup": false,
+    "languages": [],
+    "marks": {
+      "archived": false,
+      "markedUnread": false,
+      "mutedUntil": null,
+      "notify": null,
+      "pinned": null
+    },
+    "members": 2,
+    "name": "Ben",
+    "networkReach": {
+      "state": "unknown"
+    },
+    "open": null,
+    "personNotify": {
+      "notify": null,
+      "person": "person:ben"
+    },
+    "picture": null,
+    "ref": "chat:whatsapp|33600000001@s.whatsapp.net",
+    "signals": {
+      "readReceipts": false,
+      "typing": false
+    },
+    "takes": null
+  },
+  "draft": null,
+  "earlier": null,
+  "isStart": true,
+  "later": null,
+  "resume": "eyJhdCI6IjIwMjYtMTItMDlUMTI6MDA6MDEuMDAwWiIsImlkIjoib3V0MSJ9",
+  "messages": [
+    {
+      "at": "2026-12-09T12:00:01.000Z",
+      "call": null,
+      "chat": "chat:whatsapp|33600000001@s.whatsapp.net",
+      "deleted": null,
+      "delivery": null,
+      "edited": null,
+      "files": [],
+      "fromMe": true,
+      "hidden": false,
+      "id": "msg:whatsapp|out1",
+      "kind": "text",
+      "link": null,
+      "reactions": [],
+      "replyTo": null,
+      "sender": null,
+      "sentByCard": "dec_000000000001",
+      "sticker": null,
+      "text": "Perfect, see you there",
+      "voice": null
+    },
+    {
+      "at": "2026-12-09T11:40:00.000Z",
+      "call": null,
+      "chat": "chat:whatsapp|33600000001@s.whatsapp.net",
+      "deleted": null,
+      "delivery": null,
+      "edited": null,
+      "files": [],
+      "fromMe": false,
+      "hidden": false,
+      "id": "msg:whatsapp|in1",
+      "kind": "text",
+      "link": null,
+      "reactions": [],
+      "replyTo": null,
+      "sender": {
+        "name": "Ben",
+        "picture": null,
+        "ref": "person:ben"
+      },
+      "sentByCard": null,
+      "sticker": null,
+      "text": "Dinner at 8 tonight?",
+      "voice": null
+    }
+  ],
+  "readThrough": {
+    "delivered": null,
+    "mine": null,
+    "theirs": null
+  }
+}
