@@ -260,7 +260,10 @@ export const homeserverInstallStepsOf = (
   hasVenv: boolean,
   env: Record<string, string | undefined> = process.env
 ) => {
-  const uvEnv = { ...env, ...UV_MANAGED_PYTHON_ENV };
+  const uvEnv: Record<string, string | undefined> = {
+    ...env,
+    ...UV_MANAGED_PYTHON_ENV,
+  };
   return [
     ...(hasVenv
       ? []
