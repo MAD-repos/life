@@ -189,6 +189,19 @@ private let drafted = requestForOwnerJSON(
     #expect(ids(unsure) == [DraftReadyNotification.edit, OwnerRequestNotification.later])
 }
 
+/// Regression case `draft-ready-unreadable-kept-refuses`: a draft-ready notification whose kept ids no longer read (an
+/// older shape) proves nothing about the words shown: its Send is refused and not offered, never sending the card's
+/// current draft unchecked.
+@Test func aDraftReadyNotificationWhoseKeptIdsDontReadNeverSends() throws {
+    let card = try #require(OwnerRequestNotification.card(in: ["requestForOwner": drafted]))
+    let old: [AnyHashable: Any] = [DraftReadyNotification.keptKey: #"{"digest":"0000"}"#]
+    #expect(DraftReadyNotification.refusal(of: card, in: old) == DraftReadyNotification.changed)
+    #expect(
+        OwnerRequestNotification.expandedActions(userInfo: old)?.map(\.identifier)
+            == [DraftReadyNotification.edit, OwnerRequestNotification.later])
+    #expect(DraftReadyNotification.refusal(of: card, in: [:]) == nil)
+}
+
 /// Regression case `card-notification-keeps-category-actions`: a card's push whose card the service extension couldn't
 /// read in time keeps nothing, so its expanded view leaves the category's Reply… and Later instead of clearing them.
 @Test func aCardNotificationThatKeptNoCardKeepsItsCategoryActions() {

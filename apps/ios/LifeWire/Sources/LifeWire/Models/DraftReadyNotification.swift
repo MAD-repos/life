@@ -50,12 +50,17 @@ public enum DraftReadyNotification {
         return String(decoding: (try? encoder.encode(kept)) ?? Data(), as: UTF8.self)
     }
 
-    /// Why a card read again can't be answered from its draft-ready notification: its bubbles are not the ones shown.
-    /// Nil for a card the notification kept no digest for (an ordinary card).
+    /// Why a card read again can't be answered from its draft-ready notification: its bubbles are not the ones shown,
+    /// or what it kept no longer reads (it can't prove they are). Nil for a card the notification kept no digest for (an
+    /// ordinary card).
     public static func refusal(of requestForOwner: RequestForOwner, in userInfo: [AnyHashable: Any]) -> String? {
-        guard let kept = kept(in: userInfo) else { return nil }
+        guard isDraftReady(userInfo) else { return nil }
+        guard let kept = kept(in: userInfo) else { return changed }
         return isUnchanged(requestForOwner.draft.map(words) ?? [], kept: kept) ? nil : changed
     }
+
+    /// Whether the notification is a draft-ready one, what it kept readable or not.
+    public static func isDraftReady(_ userInfo: [AnyHashable: Any]) -> Bool { userInfo[keptKey] != nil }
 
     /// What a draft-ready notification keeps: the digest of the bubbles it shows (the card's push id names it), and
     /// whether its Send can answer the card.

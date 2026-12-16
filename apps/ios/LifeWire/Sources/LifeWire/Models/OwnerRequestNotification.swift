@@ -250,10 +250,14 @@ public struct OwnerRequestNotification: Sendable, Equatable {
         return picked + trailing
     }
 
-    /// The expanded notification's actions, from what its `userInfo` kept: a draft-ready one's, else the kept card's;
-    /// nil when it kept neither (its card couldn't be read in time), so its category's own Reply… and Later stay.
+    /// The expanded notification's actions, from what its `userInfo` kept: a draft-ready one's (no Send when what it
+    /// kept doesn't read), else the kept card's; nil when it kept neither (its card couldn't be read in time), so its
+    /// category's own Reply… and Later stay.
     public static func expandedActions(userInfo: [AnyHashable: Any]) -> [UNNotificationAction]? {
-        if let kept = DraftReadyNotification.kept(in: userInfo) { return DraftReadyNotification.actions(kept) }
+        if DraftReadyNotification.isDraftReady(userInfo) {
+            return DraftReadyNotification.actions(
+                DraftReadyNotification.kept(in: userInfo) ?? .init(digest: "", isSendable: false))
+        }
         return card(in: userInfo).map(actions)
     }
 
