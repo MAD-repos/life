@@ -123,61 +123,70 @@ const waitBounded = async (
   clearTimeout(timer);
 };
 
-const setPrevious = (state: PiMainToolsState, agent: Agent): void => {
-  state.previous = agent;
-};
-
-const setClean = (state: PiMainToolsState, isClean: boolean): void => {
-  state.isClean = isClean;
-};
-
-const closeAndInvalidate = async (
+const closeSession = async (
   state: PiMainToolsState,
   deps: PiMainToolsDeps
 ): Promise<void> => {
   state.isClean = false;
+  state.waiters.clear();
   await deps.closeQuietly();
 };
+
+const recordAttached = (state: PiMainToolsState, agent: Agent): void => {
+  state.previous = agent;
+};
+
+const markIdleClean = (state: PiMainToolsState): void => {
+  state.isClean = true;
+};
+
+const buildAttachSpec = (
+  agent: Agent,
+  deps: PiMainToolsDeps
+): { expected: string[]; payload: PiControlPayload } => {
+  const reads = hostReadsOf(agent, deps.isOwn);
+  const expected =
+    reads === undefined ? [AGENT_SERVICE_ID] : [AGENT_SERVICE_ID, READS_SERVER];
+  const payload: PiControlPayload = {
+    agentToolConnection: agent.agentToolConnection,
+    facts: deps.readFacts(),
+    nonce: randomBytes(NONCE_BYTES).toString("hex"),
+    op: "attach",
+    ...(reads === undefined ? {} : { reads }),
+  };
+  return { expected, payload };
+};
+
+const isUsableForGrant = (
+  state: PiMainToolsState,
+  deps: PiMainToolsDeps,
+  agent: Agent
+): boolean =>
+  !(state.isCancelled || deps.hasActiveTurn()) && isGrantLive(agent);
 
 const attachFor = async (
   state: PiMainToolsState,
   deps: PiMainToolsDeps,
   agent: Agent
 ): Promise<void> => {
-  if (state.isCancelled || deps.hasActiveTurn() || !isGrantLive(agent)) {
-    await closeAndInvalidate(state, deps);
+  if (!isUsableForGrant(state, deps, agent)) {
+    await closeSession(state, deps);
     throw new Error("Pi turn grant is not live for attach");
   }
-  const reads = hostReadsOf(agent, deps.isOwn);
-  const expected = [
-    AGENT_SERVICE_ID,
-    ...(reads === undefined ? [] : [READS_SERVER]),
-  ];
-  const nonce = randomBytes(NONCE_BYTES).toString("hex");
+  const { expected, payload } = buildAttachSpec(agent, deps);
   state.isClean = false;
   const isAttached = await isControlApplied(
     deps,
     state.waiters,
-    {
-      agentToolConnection: agent.agentToolConnection,
-      facts: deps.readFacts(),
-      nonce,
-      op: "attach",
-      ...(reads === undefined ? {} : { reads }),
-    },
+    payload,
     expected,
     deps.launchWithin
   );
-  if (
-    !isAttached ||
-    state.isCancelled ||
-    deps.hasActiveTurn() ||
-    !isGrantLive(agent)
-  ) {
-    await closeAndInvalidate(state, deps);
+  if (!(isAttached && isUsableForGrant(state, deps, agent))) {
+    await closeSession(state, deps);
     throw new Error("Failed to attach Pi MCP servers for turn");
   }
-  setPrevious(state, agent);
+  recordAttached(state, agent);
 };
 
 const trackOp = async (
@@ -207,7 +216,7 @@ const clearTurn = async (
   state.isClean = false;
   const run = (async (): Promise<void> => {
     if (!isOk || state.isCancelled) {
-      await closeAndInvalidate(state, deps);
+      await closeSession(state, deps);
       return;
     }
     const nonce = randomBytes(NONCE_BYTES).toString("hex");
@@ -219,10 +228,10 @@ const clearTurn = async (
       EXIT_WITHIN_MS
     );
     if (!isCleared || state.isCancelled) {
-      await closeAndInvalidate(state, deps);
+      await closeSession(state, deps);
       return;
     }
-    setClean(state, true);
+    markIdleClean(state);
   })();
   state.pendingCleanup = run;
   try {
@@ -249,7 +258,7 @@ const hasRotatedTurnGrant = async (
     state.previous?.hasTurnGrant?.() === true ||
     !isGrantLive(next)
   ) {
-    await closeAndInvalidate(state, deps);
+    await closeSession(state, deps);
     return false;
   }
   try {

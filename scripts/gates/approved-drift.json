@@ -1902,5 +1902,11 @@
     "before": ["sha256:b40f22a67722973c"],
     "key": "tool:create_matter",
     "ruling": "Owner request to fix Matter naming (16 Dec 2026, #3256). Describe the contextual title and goal separately from the original confirmation."
+  },
+  {
+    "after": null,
+    "before": ["1000"],
+    "key": "const:OLD_ANSWER_KEPT",
+    "ruling": "Owner request to unhobble Pi to match Claude and Codex (16 Dec 2026): remove Pi-only `contextOf` old-turn tool-result stripping so KV prompt cache prefixes hold across follow-up turns; `resultTextOf` and `compactionOf` remain in force."
   }
 ]
