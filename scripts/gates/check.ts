@@ -390,14 +390,17 @@ if (
   (unlessPassed || checkEnvironment.LIFE_USE_HOSTED_PROOF === "1")
 ) {
   const headSha = gitOut(".", ["rev-parse", "HEAD"]);
-  const hostedProof = readHostedProof(headSha, changed);
+  const hostedProof = readHostedProof(headSha, changed, {
+    baseRef,
+    isFull: fullFlag,
+  });
   if (hostedProof) {
-    const skipped: string[] = [];
-    for (const name of Object.keys(steps)) {
-      if (!LIVE.includes(name) && hostedProof.steps.has(name)) {
-        Reflect.deleteProperty(steps, name);
-        skipped.push(name);
-      }
+    const skipped = Object.keys(steps).filter(
+      (name: string): boolean =>
+        !LIVE.includes(name) && hostedProof.steps.has(name)
+    );
+    for (const name of skipped) {
+      Reflect.deleteProperty(steps, name);
     }
     if (skipped.length > 0) {
       process.stdout.write(

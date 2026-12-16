@@ -1,12 +1,33 @@
 import { describe, expect, test as it } from "bun:test";
+import type { HostedRunRecord } from "./hosted-proof";
 import {
   canReuseHostedProof,
   hostedProofFromJobs,
   selectTrustedHostedRun,
 } from "./hosted-proof";
 
-const HEAD_SHA = "a".repeat(40);
-const OTHER_SHA = "b".repeat(40);
+const SHA_LEN = 40;
+const HEAD_SHA = "a".repeat(SHA_LEN);
+const OTHER_SHA = "b".repeat(SHA_LEN);
+const RUN_IDS = {
+  filtered: 101,
+  scoped: 105,
+  valid: 104,
+  wrongSha: 102,
+  wrongWorkflow: 103,
+} as const;
+const makeRun = (
+  id: number,
+  title: string,
+  opts?: { event?: string; path?: string; sha?: string }
+): HostedRunRecord => ({
+  display_title: title,
+  event: opts?.event ?? "pull_request",
+  head_sha: opts?.sha ?? HEAD_SHA,
+  id,
+  path: opts?.path ?? ".github/workflows/portable.yml",
+  status: "completed",
+});
 
 describe("hosted proof consumption", () => {
   it("refuses hosted proof when the diff modifies the workflow or gate harness", () => {
@@ -14,42 +35,22 @@ describe("hosted proof consumption", () => {
     expect(canReuseHostedProof(null)).toBe(false);
     expect(canReuseHostedProof([".github/workflows/portable.yml"])).toBe(false);
     expect(canReuseHostedProof(["scripts/gates/hosted-check.ts"])).toBe(false);
+    expect(canReuseHostedProof(["scripts/gates/hosted-plan.ts"])).toBe(false);
+    expect(canReuseHostedProof(["scripts/gates/hosted-digest.ts"])).toBe(false);
     expect(canReuseHostedProof(["scripts/gates/check.ts"])).toBe(false);
   });
 
   it("selects only trusted, unfiltered runs matching the exact commit SHA", () => {
-    const filtered = {
-      display_title: "Synthetic checks [filtered]",
+    const filtered = makeRun(RUN_IDS.filtered, "Synthetic checks [filtered]", {
       event: "workflow_dispatch",
-      head_sha: HEAD_SHA,
-      id: 101,
-      path: ".github/workflows/portable.yml",
-      status: "completed",
-    };
-    const wrongSha = {
-      display_title: "Synthetic checks",
-      event: "pull_request",
-      head_sha: OTHER_SHA,
-      id: 102,
-      path: ".github/workflows/portable.yml",
-      status: "completed",
-    };
-    const wrongWorkflow = {
-      display_title: "Other",
-      event: "pull_request",
-      head_sha: HEAD_SHA,
-      id: 103,
+    });
+    const wrongSha = makeRun(RUN_IDS.wrongSha, "Synthetic checks", {
+      sha: OTHER_SHA,
+    });
+    const wrongWorkflow = makeRun(RUN_IDS.wrongWorkflow, "Other", {
       path: ".github/workflows/other.yml",
-      status: "completed",
-    };
-    const valid = {
-      display_title: "Synthetic checks",
-      event: "pull_request",
-      head_sha: HEAD_SHA,
-      id: 104,
-      path: ".github/workflows/portable.yml",
-      status: "completed",
-    };
+    });
+    const valid = makeRun(RUN_IDS.valid, "Synthetic checks");
     expect(
       selectTrustedHostedRun([filtered, wrongSha, wrongWorkflow], HEAD_SHA)
     ).toBeUndefined();
@@ -58,7 +59,29 @@ describe("hosted proof consumption", () => {
         [filtered, wrongSha, wrongWorkflow, valid],
         HEAD_SHA
       )?.id
-    ).toBe(104);
+    ).toBe(RUN_IDS.valid);
+  });
+
+  it("accepts scoped PR runs only for matching base and non-full checks", () => {
+    const scoped = makeRun(RUN_IDS.scoped, "Life CI [scoped:58bee7e8]");
+    expect(
+      selectTrustedHostedRun([scoped], HEAD_SHA, {
+        baseRef: "58bee7e8deadbeef",
+        isFull: false,
+      })?.id
+    ).toBe(scoped.id);
+    expect(
+      selectTrustedHostedRun([scoped], HEAD_SHA, {
+        baseRef: "58bee7e8deadbeef",
+        isFull: true,
+      })
+    ).toBeUndefined();
+    expect(
+      selectTrustedHostedRun([scoped], HEAD_SHA, {
+        baseRef: "99999999deadbeef",
+        isFull: false,
+      })
+    ).toBeUndefined();
   });
 
   it("maps only successful hosted jobs to their exact synthetic steps and never includes private steps", () => {
