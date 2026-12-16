@@ -6,13 +6,11 @@ public struct ChatRef: Hashable, Sendable, Codable, CustomStringConvertible {
 
     public init?(_ ref: String) {
         guard let (source, key) = sourcedOf(ref, prefix: "chat:") else { return nil }
-        self.source = source
-        self.key = key
+        (self.source, self.key) = (source, key)
     }
 
     public init(source: String, key: String) {
-        self.source = source
-        self.key = key
+        (self.source, self.key) = (source, key)
     }
 
     /// The ref as the server writes it.
@@ -41,8 +39,7 @@ public struct MessageRef: Hashable, Sendable, Codable, CustomStringConvertible {
 
     public init?(_ ref: String) {
         guard let (source, id) = sourcedOf(ref, prefix: "msg:") else { return nil }
-        self.source = source
-        self.id = id
+        (self.source, self.id) = (source, id)
     }
 
     public init(source: String, id: String) { (self.source, self.id) = (source, id) }

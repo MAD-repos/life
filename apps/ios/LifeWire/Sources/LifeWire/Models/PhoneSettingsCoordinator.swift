@@ -10,8 +10,7 @@ public struct PhoneSettingsCoordinator: Sendable, Equatable {
         public let shouldSendNoPendant: Bool
 
         public init(phone: PhoneSettingValues, shouldSendNoPendant: Bool) {
-            self.phone = phone
-            self.shouldSendNoPendant = shouldSendNoPendant
+            (self.phone, self.shouldSendNoPendant) = (phone, shouldSendNoPendant)
         }
     }
 
@@ -34,8 +33,7 @@ public struct PhoneSettingsCoordinator: Sendable, Equatable {
     public var isUploading: Bool { isUploadingFirstMove || isUploadingNoPendant }
 
     public init(movedKeys: Set<String>, noPendantUnsent: Bool) {
-        self.movedKeys = movedKeys
-        self.noPendantUnsent = noPendantUnsent
+        (self.movedKeys, self.noPendantUnsent) = (movedKeys, noPendantUnsent)
     }
 
     /// A `read_settings` result arrived: starts first-move if keys are unmoved, defers carry-out while any upload is

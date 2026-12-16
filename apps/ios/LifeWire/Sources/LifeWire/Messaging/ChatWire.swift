@@ -642,8 +642,7 @@ public enum ChatSnippet {
         public let isMatch: Bool
 
         public init(_ text: String, isMatch: Bool) {
-            self.text = text
-            self.isMatch = isMatch
+            (self.text, self.isMatch) = (text, isMatch)
         }
     }
 
