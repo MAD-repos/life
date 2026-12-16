@@ -17,6 +17,8 @@ const PRESENTS =
 const LAYERS = /\.(overlay|safeAreaInset|safeAreaBar)\s*[({]/;
 const COMPACT_TABS = /CompactTabsSlot\(\)/;
 const TAB_VIEW = /\bTabView\b/;
+const TOAST_ABOVE_TABS =
+  /VStack\(spacing: Metrics\.Spacing\.zero\) \{\s*ConnectionToast\(\)\s*TabView\(/;
 const NOTICES = /\bNotices\(\)/;
 const TOAST = /\bConnectionToast\(\)/;
 /** A line that only closes, continues or binds: no child of the block. */
@@ -148,9 +150,7 @@ test("Life out of reach and back online are one toast above the tab view, never 
   );
   expect(users).toEqual(["Root/RootView.swift"]);
   // Laid out above the tab view in one stack, so the tab view gets the room that is left: no overlay, no bar.
-  expect(code("Root/RootView.swift").join("\n")).toMatch(
-    /VStack\(spacing: Metrics\.Spacing\.zero\) \{\s*ConnectionToast\(\)\s*TabView\(/
-  );
+  expect(code("Root/RootView.swift").join("\n")).toMatch(TOAST_ABOVE_TABS);
 });
 
 /** The direct children of the block opened by the first line equal to `start` after the line equal to `after`. */

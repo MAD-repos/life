@@ -170,10 +170,14 @@ const checks: Record<string, () => void> = {
     // One toast for the whole app, above the tab view (which gives it the room), never a turn in the thread nor an
     // inline mark atop a Messaging screen; a sheet, which covers it, repeats the notice inline.
     const toast = app("Root/ConnectionToast");
-    expect(toast).toContain("OutOfReachNotice.of(isOffline: life.isOffline)");
-    expect(toast).toContain(".accessibilityIdentifier(AID.noticeOutOfReach)");
-    expect(toast).toContain(".accessibilityIdentifier(AID.noticeBack)");
-    expect(toast).toContain(".glassEffect(");
+    for (const part of [
+      "OutOfReachNotice.of(isOffline: life.isOffline)",
+      ".accessibilityIdentifier(AID.noticeOutOfReach)",
+      ".accessibilityIdentifier(AID.noticeBack)",
+      ".glassEffect(",
+    ]) {
+      expect(toast).toContain(part);
+    }
     expect(app("Root/RootView")).toMatch(TABS_ONCE_SET_UP);
     expect(app("Items/Notices")).not.toContain("isOutOfReach");
     for (const screen of ["ChatListScreen", "ChatPage", "ChatSearchResults"]) {

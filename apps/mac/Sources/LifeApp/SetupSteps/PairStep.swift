@@ -59,7 +59,7 @@ struct PairStep: View {
         NSPasteboard.general.setString(url, forType: .string)
         copied = true
         Task {
-            try? await Task.sleep(for: Brand.Motion.copiedFor)
+            do { try await Task.sleep(for: Brand.Motion.copiedFor) } catch { return }
             copied = false
         }
     }

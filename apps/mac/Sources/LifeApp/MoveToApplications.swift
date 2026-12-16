@@ -109,21 +109,17 @@ import os
         removeQuarantine(destination)
     }
 
-    /// Lifts the quarantine mark, or macOS would hide the copy away again on open (macOS already checked this signed
-    /// copy when it opened). A copy never marked answers non-zero: nothing to undo either way.
+    /// Lifts the quarantine mark from the copy and every file in it, or macOS would hide the copy away again on open
+    /// (macOS already checked this signed copy when it opened). A file never marked has nothing to lift.
     private static func removeQuarantine(_ app: URL) {
-        let unmark = Process()
-        unmark.executableURL = URL(filePath: "/usr/bin/xattr")
-        unmark.arguments = ["-dr", "com.apple.quarantine", app.path]
-        do {
-            try unmark.run()
-            unmark.waitUntilExit()
-            if unmark.terminationStatus != 0 {
-                log.info("xattr answered \(unmark.terminationStatus, privacy: .public) for the quarantine mark")
+        var paths = [app.path]
+        if let inside = FileManager.default.enumerator(atPath: app.path) {
+            for case let relative as String in inside {
+                paths.append(app.appending(path: relative).path)
             }
-        } catch {
-            log.error("Could not run xattr: \(error.localizedDescription, privacy: .public)")
         }
+        let lifted = paths.filter { removexattr($0, "com.apple.quarantine", XATTR_NOFOLLOW) == 0 }.count
+        log.info("Lifted the quarantine mark from \(lifted, privacy: .public) files")
     }
 
     /// Where a translocated bundle really lives, macOS's own answer (`SecTranslocateCreateOriginalPathForURL`, looked up

@@ -53,10 +53,8 @@ public struct PairingStamp: Sendable, Equatable {
         guard let target, let life, !life.isEmpty, life == target.origin.absoluteString,
             client != OwnerRequestNotification.unpairedStamp
         else { return false }
-        if let clientID = target.clientID, !clientID.isEmpty {
-            return client == clientID
-        }
-        return true
+        guard let clientID = target.clientID, !clientID.isEmpty else { return true }
+        return client == clientID
     }
 
     /// Convenience for callers holding `PairedLife?`.

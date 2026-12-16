@@ -34,10 +34,8 @@ public struct OwnerRequestNotification: Sendable, Equatable {
 
     /// The card `pushId` names in a `read_pending_owner_requests` reply, as its notification; nil when it is not open (or unreadable).
     public static func of(pushId: String, inbox: String) -> Self? {
-        if case .found(let requestForOwner, let card) = find(pushId: pushId, in: inbox) {
-            return of(requestForOwner, card: card)
-        }
-        return nil
+        guard case .found(let requestForOwner, let card) = find(pushId: pushId, in: inbox) else { return nil }
+        return of(requestForOwner, card: card)
     }
 
     public enum InboxLookup {
@@ -53,19 +51,13 @@ public struct OwnerRequestNotification: Sendable, Equatable {
         guard
             let read = try? JSONSerialization.jsonObject(with: Data(inbox.utf8)) as? [String: Any],
             let requests = read["requestsForOwner"] as? [[String: Any]]
-        else {
-            return .unreadable("Couldn’t read Life’s reply.")
-        }
-        guard let matched = requests.first(where: { $0["pushId"] as? String == pushId }) else {
-            return .notFound
-        }
+        else { return .unreadable("Couldn’t read Life’s reply.") }
+        guard let matched = requests.first(where: { $0["pushId"] as? String == pushId }) else { return .notFound }
         do {
             let data = try JSONSerialization.data(withJSONObject: matched)
             let requestForOwner = try JSONDecoder.wire.decode(RequestForOwner.self, from: data)
             return .found(requestForOwner: requestForOwner, card: String(decoding: data, as: UTF8.self))
-        } catch {
-            return .unreadableCard("Couldn’t read this card.")
-        }
+        } catch { return .unreadableCard("Couldn’t read this card.") }
     }
 
     static func of(_ requestForOwner: RequestForOwner, card: String) -> Self {
@@ -260,15 +252,11 @@ public struct OwnerRequestNotification: Sendable, Equatable {
         if action == reply {
             guard requestForOwner.takesOwnWords, let typed,
                 !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            else {
-                return nil
-            }
+            else { return nil }
             return requestForOwner.answer(words: typed)
         }
         if action == later { return requestForOwner.isAboutWho ? nil : .later(requestForOwner.ref) }
-        if action == send {
-            return sendOption(requestForOwner).flatMap(requestForOwner.answer)
-        }
+        if action == send { return sendOption(requestForOwner).flatMap(requestForOwner.answer) }
         guard let option = requestForOwner.options.first(where: { "\(optionPrefix)\($0.id)" == action }),
             isOneTap(option, of: requestForOwner)
         else { return nil }

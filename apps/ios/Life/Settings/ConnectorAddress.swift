@@ -10,7 +10,7 @@ struct ConnectorAddress: View {
     var body: some View {
         Part(
             title: "Connect an assistant",
-            empty: address == nil ? "Life has no web address yet, so assistants can't reach it." : nil,
+            empty: address == nil ? "Life has no web address yet, so assistants can’t reach it." : nil,
             caption: address == nil
                 ? nil
                 : "Add it as a connector in Claude, ChatGPT or any MCP app. For its pairing code, use Pair an app."

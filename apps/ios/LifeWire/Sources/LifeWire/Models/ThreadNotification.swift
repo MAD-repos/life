@@ -71,11 +71,7 @@ public struct ThreadNotification: Sendable, Equatable {
             text = text.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "__", with: "")
                 .replacingOccurrences(of: "`", with: "")
             while text.hasPrefix("#") || text.hasPrefix(">") || text.hasPrefix("- ") || text.hasPrefix("* ") {
-                if text.hasPrefix("- ") || text.hasPrefix("* ") {
-                    text.removeFirst("- ".count)
-                } else {
-                    text.removeFirst()
-                }
+                text.removeFirst(text.hasPrefix("- ") || text.hasPrefix("* ") ? 2 : 1)
                 text = text.trimmingCharacters(in: .whitespaces)
             }
             if !text.isEmpty { lines.append(text) }
@@ -85,11 +81,8 @@ public struct ThreadNotification: Sendable, Equatable {
 
     private static func handedSummary(of entry: ThreadWireEntry) -> String? {
         guard let work = entry.handed.first else { return nil }
-        if work.running == true { return work.title }
-        if let status = work.matterStatus, !status.isEmpty {
-            return "\(work.title) (\(status.replacingOccurrences(of: "_", with: " ")))"
-        }
-        return work.title
+        guard work.running != true, let status = work.matterStatus, !status.isEmpty else { return work.title }
+        return "\(work.title) (\(status.replacingOccurrences(of: "_", with: " ")))"
     }
 
     private static func clipped(_ text: String, to limit: Int) -> String {
