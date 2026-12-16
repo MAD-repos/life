@@ -6,12 +6,13 @@ const groupsOf = (entries: { group: string }[]): string[] =>
 const allGroups = groupsOf([...ALL_HOSTED_MATRIX]);
 
 describe("hosted CI push and dispatch planning", () => {
-  it("runs all 4 groups on push to main and unfiltered dispatch", () => {
+  it("runs all 4 groups on push to main and unfiltered dispatch, ignoring skipGroups", () => {
     expect(
       groupsOf(
         planHostedMatrix({
           changedFiles: ["docs/architecture.md"],
           eventName: "push",
+          skipGroups: ["application", "apple", "voice"],
         })
       )
     ).toStrictEqual(allGroups);
@@ -20,6 +21,7 @@ describe("hosted CI push and dispatch planning", () => {
         planHostedMatrix({
           dispatchGroup: "all",
           eventName: "workflow_dispatch",
+          skipGroups: ["application"],
         })
       )
     ).toStrictEqual(allGroups);
@@ -48,7 +50,7 @@ describe("hosted CI push and dispatch planning", () => {
 });
 
 describe("hosted CI pull request planning", () => {
-  it("skips apple and voice on server-only PRs, but includes voice on core/ and push-relay", () => {
+  it("skips apple and voice on server-only PRs, and skips application on pure Swift UI PRs", () => {
     expect(
       groupsOf(
         planHostedMatrix({
@@ -57,6 +59,34 @@ describe("hosted CI pull request planning", () => {
         })
       )
     ).toStrictEqual(["static", "application"]);
+    expect(
+      groupsOf(
+        planHostedMatrix({
+          changedFiles: ["apps/ios/Life/Views/Button.swift"],
+          eventName: "pull_request",
+        })
+      )
+    ).toStrictEqual(["static", "apple"]);
+  });
+
+  it("skips already-proven groups on mixed-PR follow-up commits while keeping static", () => {
+    expect(
+      groupsOf(
+        planHostedMatrix({
+          changedFiles: [
+            "apps/server/src/memory/matters/store.ts",
+            "apps/ios/Life/Views/Button.swift",
+          ],
+          eventName: "pull_request",
+          skipGroups: ["application", "static"],
+        })
+      )
+    ).toStrictEqual(["static", "apple"]);
+  });
+});
+
+describe("hosted CI pull request wire and fallback rules", () => {
+  it("includes voice on core/ and push-relay, and all groups on wire fixtures", () => {
     expect(
       groupsOf(
         planHostedMatrix({
@@ -73,25 +103,6 @@ describe("hosted CI pull request planning", () => {
         })
       )
     ).toStrictEqual(["static", "voice", "application"]);
-  });
-
-  it("includes apple on Swift files, wire fixtures, and Swift gate configs", () => {
-    expect(
-      groupsOf(
-        planHostedMatrix({
-          changedFiles: ["apps/ios/Life/Views/Button.swift"],
-          eventName: "pull_request",
-        })
-      )
-    ).toStrictEqual(["static", "application", "apple"]);
-    expect(
-      groupsOf(
-        planHostedMatrix({
-          changedFiles: [".swiftlint.yml"],
-          eventName: "pull_request",
-        })
-      )
-    ).toStrictEqual(["static", "apple"]);
     expect(
       groupsOf(
         planHostedMatrix({
@@ -101,10 +112,8 @@ describe("hosted CI pull request planning", () => {
       )
     ).toStrictEqual(allGroups);
   });
-});
 
-describe("hosted CI pull request fallbacks", () => {
-  it("runs only static on pure prose PRs and falls back to all groups on global files or unknown diff", () => {
+  it("runs only static on prose PRs and falls back to all groups on global files or unknown diff", () => {
     expect(
       groupsOf(
         planHostedMatrix({
@@ -117,14 +126,6 @@ describe("hosted CI pull request fallbacks", () => {
       groupsOf(
         planHostedMatrix({
           changedFiles: ["package.json"],
-          eventName: "pull_request",
-        })
-      )
-    ).toStrictEqual(allGroups);
-    expect(
-      groupsOf(
-        planHostedMatrix({
-          changedFiles: [".github/workflows/portable.yml"],
           eventName: "pull_request",
         })
       )

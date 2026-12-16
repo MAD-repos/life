@@ -1,5 +1,5 @@
 name: Life CI
-run-name: "${{ inputs.filter != '' && format('Life CI [filtered: {0}]', inputs.filter) || 'Life CI' }}"
+run-name: "${{ inputs.filter != '' && format('Life CI [filtered: {0}]', inputs.filter) || (github.event_name == 'pull_request' && format('Life CI [scoped:{0}]', github.event.pull_request.base.sha) || 'Life CI') }}"
 on:
   push:
     branches: [ main ]
@@ -38,6 +38,7 @@ jobs:
     outputs:
       has_jobs: ${{ steps.plan.outputs.has_jobs }}
       matrix: ${{ steps.plan.outputs.matrix }}
+      scope_key: ${{ steps.digests.outputs.scope_key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -55,14 +56,53 @@ jobs:
           restore-keys: |
             bun-cache-${{ runner.os }}-
       - run: bun install --frozen-lockfile --ignore-scripts
+      - id: digests
+        name: Compute group input digests
+        run: |
+          bun scripts/gates/hosted-plan.ts \
+            --mode digests \
+            --event "${{ github.event_name }}" \
+            --base "${{ github.event.pull_request.base.sha }}" \
+            --head "${{ github.event.pull_request.head.sha || github.sha }}" \
+            --github-output "$GITHUB_OUTPUT"
+      - id: proof-voice
+        name: Check voice proof cache
+        if: github.event_name == 'pull_request' && steps.digests.outputs.voice_digest != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/hosted-proof/voice
+          key: hosted-proof-v1-voice-${{ steps.digests.outputs.voice_digest }}-${{ steps.digests.outputs.scope_key }}
+          lookup-only: true
+      - id: proof-application
+        name: Check application proof cache
+        if: github.event_name == 'pull_request' && steps.digests.outputs.application_digest != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/hosted-proof/application
+          key: hosted-proof-v1-application-${{ steps.digests.outputs.application_digest }}-${{ steps.digests.outputs.scope_key }}
+          lookup-only: true
+      - id: proof-apple
+        name: Check apple proof cache
+        if: github.event_name == 'pull_request' && steps.digests.outputs.apple_digest != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/hosted-proof/apple
+          key: hosted-proof-v1-apple-${{ steps.digests.outputs.apple_digest }}-${{ steps.digests.outputs.scope_key }}
+          lookup-only: true
       - id: plan
         name: Plan hosted check groups
         run: |
+          SKIP=()
+          if [[ "${{ steps.proof-voice.outputs.cache-hit }}" == "true" ]]; then SKIP+=(voice); fi
+          if [[ "${{ steps.proof-application.outputs.cache-hit }}" == "true" ]]; then SKIP+=(application); fi
+          if [[ "${{ steps.proof-apple.outputs.cache-hit }}" == "true" ]]; then SKIP+=(apple); fi
+          SKIP_CSV="$(IFS=,; echo "${SKIP[*]}")"
           bun scripts/gates/hosted-plan.ts \
             --event "${{ github.event_name }}" \
             --group "${{ inputs.group }}" \
             --base "${{ github.event.pull_request.base.sha }}" \
             --head "${{ github.event.pull_request.head.sha || github.sha }}" \
+            --skip-groups "$SKIP_CSV" \
             --github-output "$GITHUB_OUTPUT"
 
   check:
@@ -198,18 +238,32 @@ jobs:
       - name: Run synthetic checks
         env:
           GROUP: ${{ matrix.group }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           TEST_FILTER: ${{ inputs.filter }}
         run: |
           if [[ "$RUNNER_OS" = macOS ]]; then xcodebuild -version && swift format --version; fi
           git rev-parse HEAD "HEAD^{tree}"
           bun --version
-          FILTER_ARGS=()
+          EXTRA_ARGS=()
           if [[ -n "$TEST_FILTER" ]]; then
-            FILTER_ARGS=(--filter "$TEST_FILTER")
+            EXTRA_ARGS=(--filter "$TEST_FILTER")
+          elif [[ "${{ github.event_name }}" == "pull_request" && -n "$PR_BASE_SHA" ]]; then
+            EXTRA_ARGS=(--base "$PR_BASE_SHA")
           fi
-          if ! bun scripts/gates/hosted-check.ts "$GROUP" "${FILTER_ARGS[@]}"; then
+          if ! bun scripts/gates/hosted-check.ts "$GROUP" "${EXTRA_ARGS[@]}"; then
             if [[ "$GROUP" = apple ]]; then
               swift build --build-tests --package-path apps/ios/Kit --scratch-path .build/kit --cache-path "$HOME/Library/Caches/life-spm" || true
             fi
             exit 1
           fi
+      - name: Write group proof marker
+        if: success() && inputs.filter == '' && matrix.group != 'static' && matrix.digest != ''
+        run: |
+          mkdir -p ".build/hosted-proof/${{ matrix.group }}"
+          echo "${{ github.event.pull_request.head.sha || github.sha }}" > ".build/hosted-proof/${{ matrix.group }}/passed"
+      - name: Save group proof cache
+        if: success() && inputs.filter == '' && matrix.group != 'static' && matrix.digest != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/hosted-proof/${{ matrix.group }}
+          key: hosted-proof-v1-${{ matrix.group }}-${{ matrix.digest }}-${{ needs.plan.outputs.scope_key }}

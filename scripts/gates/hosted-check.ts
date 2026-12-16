@@ -1,12 +1,30 @@
 // Read-only, synthetic diagnostics. Deliberately no check-trees writer or local gate bypass.
 import { mkdir } from "node:fs/promises";
+import { git } from "@life/server/src/core/git";
 import { parseScriptArgs, startScriptProcess } from "../shared/script-cli";
 import { mapPool } from "../shared/worker-pool";
-import { checkCommands } from "./check-commands";
+import { checkCommands, TEST_ROOTS } from "./check-commands";
+import {
+  DESIGN_TESTS,
+  SWIFT_DIR,
+  scopedSteps,
+  scopeOf,
+  testRootsOf,
+  WIRE_STATIC_TESTS,
+} from "./check-scope";
+import { SWIFT_SERIAL, swiftTargetsOf } from "./check-swift-targets";
 import { prepareTestTimings } from "./slow-tests";
 import { swiftGateStepsOf } from "./swift-check-steps";
 
 const STATIC_CONCURRENCY = 4;
+const SWIFT_CONTRACT_TESTS: string[] = [
+  ...new Set([
+    ...WIRE_STATIC_TESTS,
+    ...DESIGN_TESTS,
+    "./scripts/gates/phone-views-render.test.ts",
+    "./scripts/gates/swift-enums.test.ts",
+  ]),
+];
 
 const hostedGroups = {
   application: ["test"],
@@ -36,10 +54,15 @@ const hostedGroups = {
   voice: ["voice test"],
 };
 
+interface HostedStep {
+  command: string[];
+  name: string;
+}
+
 const hostedSteps = (
   group: string,
   platform = process.platform
-): { command: string[]; name: string }[] => {
+): HostedStep[] => {
   const names = Object.entries(hostedGroups).find(
     ([key]) => key === group
   )?.[1];
@@ -64,8 +87,94 @@ const hostedSteps = (
   });
 };
 
+const scopeAppleSteps = (
+  baseSteps: HostedStep[],
+  changed: string[]
+): HostedStep[] => {
+  const { targets } = swiftTargetsOf();
+  return baseSteps.filter((step: HostedStep): boolean => {
+    const targetName = SWIFT_SERIAL.find(
+      (name: (typeof SWIFT_SERIAL)[number]): boolean => name === step.name
+    );
+    return targetName === undefined ? true : changed.some(targets[targetName]);
+  });
+};
+
+const scopeApplicationSteps = async (
+  baseSteps: HostedStep[],
+  base: string,
+  changed: string[],
+  scope: NonNullable<ReturnType<typeof scopeOf>>
+): Promise<HostedStep[]> => {
+  const { steps, testStep, voiceTestStep } = checkCommands(false);
+  const testRoots = await testRootsOf(TEST_ROOTS, changed);
+  const scoped = scopedSteps(steps, changed, scope, {
+    baseRef: base,
+    live: [],
+    testRoots,
+    testStep,
+    voiceTestStep,
+  });
+  const out: HostedStep[] = [];
+  if (scoped.test) {
+    out.push({ command: scoped.test, name: "test" });
+  }
+  if (scoped["static tests"]) {
+    out.push({ command: scoped["static tests"], name: "static tests" });
+  }
+  return out.length > 0 ? out : baseSteps;
+};
+
+/** Scopes hosted steps to a PR diff using the same rules as `check.ts`; falls back to full on global changes. */
+const scopedHostedSteps = async (
+  group: string,
+  base: string,
+  changed: string[],
+  platform = process.platform
+): Promise<HostedStep[]> => {
+  const baseSteps = hostedSteps(group, platform);
+  if (!(base && changed.length > 0)) {
+    return baseSteps;
+  }
+  const { testStep, voiceTestStep } = checkCommands(false);
+  if (group === "static") {
+    const hasSwift = changed.some((file: string): boolean =>
+      SWIFT_DIR.test(file)
+    );
+    return hasSwift
+      ? [
+          ...baseSteps,
+          {
+            command: testStep(SWIFT_CONTRACT_TESTS, "static"),
+            name: "swift contract tests",
+          },
+        ]
+      : baseSteps;
+  }
+  const scope = scopeOf(changed);
+  if (!scope) {
+    return baseSteps;
+  }
+  if (group === "apple") {
+    return scopeAppleSteps(baseSteps, changed);
+  }
+  if (group === "voice") {
+    const canScopeVoice =
+      scope.voice &&
+      scope.changed &&
+      !scope.extra.includes("./apps/voice-server/");
+    return canScopeVoice
+      ? [{ command: voiceTestStep([`--changed=${base}`]), name: "voice test" }]
+      : baseSteps;
+  }
+  if (group === "application") {
+    return await scopeApplicationSteps(baseSteps, base, changed, scope);
+  }
+  return baseSteps;
+};
+
 const runHostedStep = async (
-  { command, name }: { command: string[]; name: string },
+  { command, name }: HostedStep,
   isParallel: boolean
 ): Promise<number> => {
   if (!isParallel) {
@@ -98,22 +207,41 @@ const runHostedStep = async (
   return code;
 };
 
-const selectSteps = (
+const readDiffFiles = (base: string): string[] | undefined => {
+  if (!base) {
+    return undefined;
+  }
+  const diff = git(".", ["diff", "--name-only", `${base}...HEAD`]);
+  if (diff.exitCode !== 0) {
+    return undefined;
+  }
+  return diff.stdout
+    .toString()
+    .split("\n")
+    .map((line: string): string => line.trim())
+    .filter(Boolean);
+};
+
+const selectSteps = async (
   group: string,
-  filter: string
-): { command: string[]; name: string }[] => {
-  if (!filter) {
-    return hostedSteps(group);
+  filter: string,
+  base: string
+): Promise<HostedStep[]> => {
+  if (filter) {
+    return group === "application" || group === "voice"
+      ? [
+          {
+            command: ["bun", "test", "--isolate", "--timeout", "30000", filter],
+            name: `filtered (${filter})`,
+          },
+        ]
+      : [];
   }
-  if (group === "application" || group === "voice") {
-    return [
-      {
-        command: ["bun", "test", "--isolate", "--timeout", "30000", filter],
-        name: `filtered (${filter})`,
-      },
-    ];
+  const changed = readDiffFiles(base);
+  if (changed && changed.length > 0) {
+    return await scopedHostedSteps(group, base, changed);
   }
-  return [];
+  return hostedSteps(group);
 };
 
 if (import.meta.main) {
@@ -123,6 +251,7 @@ if (import.meta.main) {
   } = parseScriptArgs({
     allowPositionals: true,
     options: {
+      base: { type: "string" },
       filter: { type: "string" },
     },
   });
@@ -130,7 +259,8 @@ if (import.meta.main) {
   if (filter.startsWith("-")) {
     throw new Error("Hosted test filter must be a test path, not a flag");
   }
-  const selected = selectSteps(group ?? "", filter);
+  const base = values.base?.trim() ?? "";
+  const selected = await selectSteps(group ?? "", filter, base);
   await mkdir(".build", { recursive: true });
   await prepareTestTimings();
   const failed: string[] = [];
@@ -147,4 +277,4 @@ if (import.meta.main) {
   }
 }
 
-export { hostedGroups, hostedSteps };
+export { hostedGroups, hostedSteps, scopedHostedSteps };

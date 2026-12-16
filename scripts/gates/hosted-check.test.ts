@@ -2,7 +2,7 @@ import { describe, expect, test as it } from "bun:test";
 import { YAML } from "bun";
 import { z } from "zod";
 import { checkCommands } from "./check-commands";
-import { hostedGroups, hostedSteps } from "./hosted-check";
+import { hostedGroups, hostedSteps, scopedHostedSteps } from "./hosted-check";
 import { ALL_HOSTED_MATRIX } from "./hosted-plan";
 import { swiftGateStepsOf } from "./swift-check-steps";
 
@@ -88,8 +88,42 @@ describe("hosted workflow", () => {
       );
     }
     expect(source).toContain("/Applications/Xcode_27.2.app/Contents/Developer");
-    expect(job.steps.at(-1)?.run).toContain(
-      'bun scripts/gates/hosted-check.ts "$GROUP"'
+    expect(
+      job.steps.some((step) =>
+        step.run?.includes('bun scripts/gates/hosted-check.ts "$GROUP"')
+      )
+    ).toBe(true);
+  });
+});
+
+describe("hosted PR scoping", () => {
+  it("scopes PR steps for Swift contracts, application tests, and touched Swift targets", async () => {
+    const swiftStatic = await scopedHostedSteps(
+      "static",
+      "58bee7e8",
+      ["apps/ios/Life/Views/Button.swift"],
+      "linux"
+    );
+    expect(
+      swiftStatic.some((step) => step.name === "swift contract tests")
+    ).toBe(true);
+    const macApple = await scopedHostedSteps(
+      "apple",
+      "58bee7e8",
+      ["apps/mac/Sources/LifeApp/App.swift"],
+      "darwin"
+    );
+    expect(macApple.map((step) => step.name)).toContain("swift test life");
+    expect(macApple.map((step) => step.name)).not.toContain("xcodebuild");
+    expect(macApple.map((step) => step.name)).not.toContain("swift test");
+    const serverApp = await scopedHostedSteps(
+      "application",
+      "58bee7e8",
+      ["apps/server/src/memory/matters/store.ts"],
+      "darwin"
+    );
+    expect(serverApp.find((step) => step.name === "test")?.command).toContain(
+      "--changed=58bee7e8"
     );
   });
 });
