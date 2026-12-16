@@ -405,13 +405,16 @@ function rekeyDrifted(
   moved: Map<string, Set<string>>,
   messagingOf: MessagingOf
 ) {
-  for (const [ref, e] of entries) {
+  const rekeyOne = (ref: string, e: ChatEntry): void => {
     const key = messagingOf(e.source)?.readChatKeyOf()(e.summary.chat);
-    if (!(key !== undefined && key !== e.summary.chat)) {
-      continue;
+    if (key === undefined || key === e.summary.chat) {
+      return;
     }
     entries.delete(ref);
     moved.get(e.source)?.add(key);
+  };
+  for (const [ref, e] of entries) {
+    rekeyOne(ref, e);
   }
 }
 
@@ -421,21 +424,25 @@ function recountUnread(
   messagingOf: MessagingOf,
   at: FoldAt
 ) {
-  for (const [ref, e] of entries) {
+  const refreshUnread = (ref: string, e: ChatEntry): void => {
     const m = messagingOf(e.source);
-    if (m) {
-      const unread = unreadOf(
-        e.source,
-        e.summary.chat,
-        m,
-        e.through,
-        at.life[ref],
-        at.d
-      );
-      if (unread.unread !== e.unread || unread.unreadFrom !== e.unreadFrom) {
-        entries.set(ref, { ...e, ...unread });
-      }
+    if (!m) {
+      return;
     }
+    const unread = unreadOf(
+      e.source,
+      e.summary.chat,
+      m,
+      e.through,
+      at.life[ref],
+      at.d
+    );
+    if (unread.unread !== e.unread || unread.unreadFrom !== e.unreadFrom) {
+      entries.set(ref, { ...e, ...unread });
+    }
+  };
+  for (const [ref, e] of entries) {
+    refreshUnread(ref, e);
   }
 }
 
@@ -446,19 +453,22 @@ function refoldMoved(
   moved: Map<string, Set<string>>,
   at: FoldAt
 ) {
-  for (const s of sources) {
-    const chats = [...(moved.get(s.name) ?? [])];
-    if (chats.length > 0) {
-      const summaries = s.messaging.chatList(at.now, undefined, {
-        chats,
-        only: true,
-      });
-      const found = new Set(summaries.map((x) => x.chat));
-      for (const chat of chats.filter((c) => !found.has(c))) {
-        entries.delete(chatRefOf(s.name, chat));
-      }
-      foldSummaries(entries, s, summaries, at);
+  const refoldSource = (s: MessagingSource, chats: string[]): void => {
+    if (chats.length === 0) {
+      return;
     }
+    const summaries = s.messaging.chatList(at.now, undefined, {
+      chats,
+      only: true,
+    });
+    const found = new Set(summaries.map((x) => x.chat));
+    for (const chat of chats.filter((c) => !found.has(c))) {
+      entries.delete(chatRefOf(s.name, chat));
+    }
+    foldSummaries(entries, s, summaries, at);
+  };
+  for (const s of sources) {
+    refoldSource(s, [...(moved.get(s.name) ?? [])]);
   }
 }
 

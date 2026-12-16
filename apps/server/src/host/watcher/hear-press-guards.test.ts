@@ -430,17 +430,18 @@ describe("watch drainPendingPresses: terminal failure visibility", (): void => {
       },
     ];
     try {
-      await Array.from({ length: RETRY_BEFORE_FAIL }, (_, i) => i).reduce<
-        Promise<void>
-      >(async (prev, i) => {
-        await prev;
-        await drainPendingPresses(
-          store,
-          pending,
-          i === 0 ? incoming : [],
-          NONE
-        );
-      }, Promise.resolve());
+      const drainRetries = async (attempt: number): Promise<void> => {
+        if (attempt < RETRY_BEFORE_FAIL) {
+          await drainPendingPresses(
+            store,
+            pending,
+            attempt === 0 ? incoming : [],
+            NONE
+          );
+          await drainRetries(attempt + 1);
+        }
+      };
+      await drainRetries(0);
       expect(pending.has("p-fail-5")).toBe(true);
       expect(readTasks()).toHaveLength(0);
       await drainPendingPresses(store, pending, [], NONE);

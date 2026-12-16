@@ -50,20 +50,22 @@ function readListed() {
       return []; // a file beside the folders (.DS_Store)
     }
   };
+  const rememberCli = (path: string, name: string): void => {
+    // Only an id found is kept: a file read while the app writes it is read again next time.
+    const cli = cliIdOf.get(path) ?? cliIdIn(path);
+    if (!cli) {
+      return;
+    }
+    cliIdOf.set(path, cli);
+    byCli.set(cli, name.slice(0, -".json".length));
+  };
   for (const scope of inside(SESSIONS)) {
     for (const inner of inside(join(SESSIONS, scope))) {
       for (const name of inside(join(SESSIONS, scope, inner))) {
         if (!(name.startsWith("local_") && name.endsWith(".json"))) {
           continue;
         }
-        const path = join(SESSIONS, scope, inner, name);
-        // Only an id found is kept: a file read while the app writes it is read again next time.
-        const cli = cliIdOf.get(path) ?? cliIdIn(path);
-        if (!cli) {
-          continue;
-        }
-        cliIdOf.set(path, cli);
-        byCli.set(cli, name.slice(0, -".json".length));
+        rememberCli(join(SESSIONS, scope, inner, name), name);
       }
     }
   }
