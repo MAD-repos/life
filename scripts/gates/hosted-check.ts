@@ -73,16 +73,19 @@ if (import.meta.main) {
   if (filter.startsWith("-")) {
     throw new Error("Hosted test filter must be a test path, not a flag");
   }
-  const selected = filter
-    ? group === "application" || group === "voice"
-      ? [
-          {
-            command: ["bun", "test", "--isolate", "--timeout", "30000", filter],
-            name: `filtered (${filter})`,
-          },
-        ]
-      : []
-    : hostedSteps(group ?? "");
+  let selected: { command: string[]; name: string }[];
+  if (!filter) {
+    selected = hostedSteps(group ?? "");
+  } else if (group === "application" || group === "voice") {
+    selected = [
+      {
+        command: ["bun", "test", "--isolate", "--timeout", "30000", filter],
+        name: `filtered (${filter})`,
+      },
+    ];
+  } else {
+    selected = [];
+  }
   await mkdir(".build", { recursive: true });
   await prepareTestTimings();
   const failed: string[] = [];

@@ -98,8 +98,9 @@ const installFixtureTools = async (
   );
   await Promise.all([
     mkdir(bin),
-    mkdir(join(telemetry, ".."), { recursive: true }),
-    mkdir(join(telemetryV2, ".."), { recursive: true }),
+    ...[telemetry, telemetryV2].map((dir) =>
+      mkdir(join(dir, ".."), { recursive: true })
+    ),
   ]);
   await Promise.all([
     writeFile(join(bin, "bun"), fakeBun, { mode: 0o700 }),

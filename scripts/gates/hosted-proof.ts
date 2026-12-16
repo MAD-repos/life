@@ -78,6 +78,24 @@ export const selectTrustedHostedRun = (
       (run.status === "completed" || run.status === "in_progress")
   );
 
+const resolvedJobGroupOf = (
+  job: HostedJobRecord
+): [string, string[]] | undefined => {
+  if (job.status !== "completed" || job.conclusion !== "success") {
+    return undefined;
+  }
+  const labeledGroup = HOSTED_JOB_LABELS[job.name];
+  const match = labeledGroup ? undefined : HOSTED_JOB_RE.exec(job.name);
+  const groupName = labeledGroup ?? match?.groups?.group;
+  const runner = labeledGroup ? "xcode-27" : match?.groups?.runner;
+  if (!runner || (groupName === "apple" && runner !== "xcode-27")) {
+    return undefined;
+  }
+  return Object.entries(hostedGroups).find(
+    ([key]: [string, string[]]): boolean => key === groupName
+  );
+};
+
 /** Maps successful hosted jobs from a trusted run to their exact step names. */
 export const hostedProofFromJobs = (
   runId: number,
@@ -85,21 +103,12 @@ export const hostedProofFromJobs = (
 ): HostedProofResult | undefined => {
   const groups: string[] = [];
   const steps = new Set<string>();
-  const groupEntries = Object.entries(hostedGroups);
   for (const job of jobs) {
-    if (job.status === "completed" && job.conclusion === "success") {
-      const labeledGroup = HOSTED_JOB_LABELS[job.name];
-      const match = labeledGroup ? undefined : HOSTED_JOB_RE.exec(job.name);
-      const groupName = labeledGroup ?? match?.groups?.group;
-      const runner = labeledGroup ? "xcode-27" : match?.groups?.runner;
-      const entry = groupEntries.find(
-        ([key]: [string, string[]]): boolean => key === groupName
-      );
-      if (entry && runner && (groupName !== "apple" || runner === "xcode-27")) {
-        groups.push(entry[0]);
-        for (const step of entry[1]) {
-          steps.add(step);
-        }
+    const entry = resolvedJobGroupOf(job);
+    if (entry) {
+      groups.push(entry[0]);
+      for (const step of entry[1]) {
+        steps.add(step);
       }
     }
   }

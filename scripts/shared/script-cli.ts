@@ -83,6 +83,7 @@ const execSyncResult = (
     cwd?: string;
     env?: Record<string, string | undefined>;
     stdin?: string;
+    timeout?: number;
   } = {}
 ): { code: number; stderr: string; stdout: string } => {
   const proc = Bun.spawnSync(cmd, {
@@ -91,6 +92,7 @@ const execSyncResult = (
     stderr: "pipe",
     stdin: o.stdin === undefined ? undefined : Buffer.from(o.stdin),
     stdout: "pipe",
+    timeout: o.timeout,
     windowsHide: true,
   });
   return {
