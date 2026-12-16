@@ -161,6 +161,7 @@ const PROOF_START =
   /^\s*(?:[-*+]\s+)?(?:\*\*)?Proof(?:\*\*)?:(?<rest>.*)$|^\s*#{3,6}\s+Proof\s*$/iu;
 
 const HEADING = /^\s*(?<hashes>#{1,6})\s+/u;
+const LINE_BREAK = /\r?\n/u;
 const REVIEW_FIELD =
   /^\s*(?:[-*+]\s+)?(?:\*\*)?(?:Reviewed head|Reviewed target|Reviewed base|Target ref|Reviewer|Result|Checks|Coverage)\b[^:\n]*(?:\*\*)?:/iu;
 
@@ -192,7 +193,7 @@ const proofOf = (
     (line) => line.line > first.line && isProofEnd(line.text, level)
   )?.line;
   const raw = body
-    .split(/\r?\n/u)
+    .split(LINE_BREAK)
     .slice(first.line, end === undefined ? undefined : end - 1);
   const rest = PROOF_START.exec(first.text)?.groups?.rest ?? "";
   return [rest, ...raw].join("\n").trim();
