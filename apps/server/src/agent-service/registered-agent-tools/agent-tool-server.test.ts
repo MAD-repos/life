@@ -129,14 +129,11 @@ async function call(id: string, key: string, name: string, args: object) {
   return { result, status: res.status, text: result?.content[0]?.text };
 }
 
-const DIGEST = /^[0-9a-f]{12}$/;
 const OWNER_REQUEST_ID = /^dec_/;
 
-/** A card asked as an agent asks it: its preview first, then the same card with the preview's digest. */
-async function submitRequestForOwner(id: string, key: string, card: object) {
-  const preview = await call(id, key, "submit_request_for_owner", card);
-  const { previewed } = JSON.parse(preview.text ?? "{}");
-  return call(id, key, "submit_request_for_owner", { ...card, previewed });
+/** A card asked as an agent asks it: submitted directly in one call. */
+function submitRequestForOwner(id: string, key: string, card: object) {
+  return call(id, key, "submit_request_for_owner", card);
 }
 
 const ask = (question: string) => ({
@@ -250,31 +247,18 @@ test("submit_request_for_owner asks as the agent service, stamped with the agent
   );
 });
 
-// Cards that added to his load (22 Nov 2026): an agent reads each card as his phone shows it before it is asked.
-test("an agent's card comes back as its preview, asked only when repeated unchanged with its digest", async () => {
+// An agent's card submits directly in one call and returns `shown` mirroring how his phone renders it.
+test("an agent's card submits directly in one call and returns shown", async () => {
   const id = agent();
   const key = turnKeyOf(id);
   const card = planAsk("Test: bake the cake?");
   const before = agentQuestionsNow().length;
   const first = await call(id, key, "submit_request_for_owner", card);
-  const shown = JSON.parse(first.text ?? "{}");
-  expect(shown.asked).toBe(false);
-  expect(shown.previewed).toMatch(DIGEST);
-  expect(shown.preview).toContain("Card: a test\nTest: bake the cake?");
-  expect(shown.preview).toContain("[Tell the agent…]");
-  expect(shown.preview).toContain("Before any card, read it as Test will");
-  expect(agentQuestionsNow()).toHaveLength(before);
-  const changed = await call(id, key, "submit_request_for_owner", {
-    ...planAsk("Test: bake the pie?"),
-    previewed: shown.previewed,
-  });
-  expect(JSON.parse(changed.text ?? "{}").asked).toBe(false);
-  expect(agentQuestionsNow()).toHaveLength(before);
-  const done = await call(id, key, "submit_request_for_owner", {
-    ...card,
-    previewed: shown.previewed,
-  });
-  expect(JSON.parse(done.text ?? "{}").id).toMatch(OWNER_REQUEST_ID);
+  const res = JSON.parse(first.text ?? "{}");
+  expect(res.id).toMatch(OWNER_REQUEST_ID);
+  expect(res.shown).toContain("Card: a test\nTest: bake the cake?");
+  expect(res.shown).toContain("[Tell the agent…]");
+  expect(agentQuestionsNow()).toHaveLength(before + 1);
 });
 
 // Each registered agent tool declares its access and data-ness (`tool()`): its reads alone are read-only (`find_apify_actors`, a store

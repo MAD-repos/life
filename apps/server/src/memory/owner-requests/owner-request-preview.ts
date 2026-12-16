@@ -1,6 +1,5 @@
 import type { z } from "zod";
 import { sliceWellFormedOf } from "../../core/clip-words";
-import { digest as hexHash } from "../../core/hash";
 import { SourceName } from "../../core/source-name";
 import { optionRoleOf } from "../../wire/answer-icon";
 import type { StoredDraft } from "../asks/draft";
@@ -8,49 +7,46 @@ import { bubblesOf, quotedWordsOf, sizeWords } from "../asks/draft";
 import { needsShownOf } from "../asks/needs";
 import { sourceOf } from "../units/sources";
 import type { HisMail } from "./draft-ask";
-import { readHisMailTo } from "./draft-ask";
-import { readRequestSelfCheck } from "./owner-request-pages";
 import type { Ask, DONE_SEEN_BY, Option } from "./request-submission";
 import { doneSeenByOf } from "./submitted-request-events";
 
-// The request preview: a request as his phone shows it, in text, handed to the asking agent before it is asked (any
-// agent's `submit_request_for_owner`, through the agent tool server or the connector, his word of 22 Nov 2026: put yourself in his shoes, then ask
-// whether that is the lightest way to put it) and returned as `shown` on his own card. It mirrors the iOS app in its order
-// and words (the push, `OwnerRequestNotification.swift`; the card, `CardFullScreenView.swift`, `DraftBlock.swift` and its body,
-// `RequestCard.swift` over `CardWords.swift` and `Payment.swift`) without clipping, so the asker reads every word and knows
-// which buttons are hidden or replaced on his phone. `scripts/gates/owner-request-preview-parity.test.ts` keeps this aligned with Swift.
+// The request rendering: a request as his phone shows it, in text, returned as `shown` when a card is submitted.
+// It mirrors the iOS app in its order and words (the push, `OwnerRequestNotification.swift`; the card,
+// `CardFullScreenView.swift`, `DraftBlock.swift` and its body, `RequestCard.swift` over `CardWords.swift` and
+// `Payment.swift`) without clipping, so the asker reads every word and knows which buttons are hidden or replaced on
+// his phone. `scripts/gates/owner-request-preview-parity.test.ts` keeps this aligned with Swift.
 
-/** The preview returned before submission. The caller must repeat the request with its digest. */
-export class OwnerRequestPreview extends Error {
-  readonly preview: string;
-  readonly digest: string;
-  constructor(preview: string, digest: string) {
-    super(`Not asked yet: ${preview}`);
-    this.preview = preview;
-    this.digest = digest;
+/** Targeted warning returned before publishing a mail draft when the owner already emailed the recipients recently. */
+export class RecentOwnerMailWarning extends Error {
+  readonly recentOwnerMail: readonly HisMail[];
+  readonly warning: string;
+  constructor(hisMail: readonly HisMail[]) {
+    const warning = [
+      ...hisMailLinesOf(hisMail),
+      "If this draft is still needed, call `submit_request_for_owner` again with `acknowledgeRecentMail: true`.",
+    ].join("\n");
+    super(`Not asked yet: ${warning}`);
+    this.recentOwnerMail = hisMail;
+    this.warning = warning;
   }
 }
 
-/** An agent's card as its asker reads the answer: asked, or its preview (nothing asked) and the digest to repeat it with. */
-export const askedOrPreviewOf = <T>(asking: Promise<T>) =>
+/** An agent's card submission result, converting a recent-owner-mail warning into a structured non-error response. */
+export const askedOrRecentMailWarningOf = <T>(asking: Promise<T>) =>
   asking.catch((e) => {
-    if (e instanceof OwnerRequestPreview) {
-      return { asked: false as const, preview: e.preview, previewed: e.digest };
+    if (e instanceof RecentOwnerMailWarning) {
+      return {
+        asked: false as const,
+        recentOwnerMail: e.recentOwnerMail.map((m) => ({
+          at: m.at,
+          ref: `msg:${m.source}|${m.id}`,
+          subject: m.subject,
+        })),
+        warning: e.warning,
+      };
     }
     throw e;
   });
-
-/** The digest of a checked card and its draft as Life resolved it (its chat's last messages included), with his own mail to them (`readHisMailTo`). */
-export const requestDigestOf = (
-  ask: z.infer<typeof Ask>,
-  draft: StoredDraft | undefined,
-  hisMail: readonly HisMail[] = []
-) =>
-  hexHash(
-    "sha256",
-    JSON.stringify([ask, draft, ...(hisMail.length ? [hisMail] : [])]),
-    12
-  );
 
 /** Put-off option labels hidden on the phone in favor of its built-in Later button (`RequestForOwner.swift:isPutOff`). */
 const HIDDEN_PUTOFF_LABELS = new Set(["Later", "Not now", "Not yet"]);
@@ -272,50 +268,5 @@ export function requestShownOf(
     ...(footer ? [footer] : []),
     ...(ask.plan?.length ? [`Plan: ${planSentenceOf(ask.plan)}`] : []),
     ...answerLinesOf(ask),
-  ].join("\n");
-}
-
-/**
- * When `seen` is given (an agent's card), throws the card's preview unless `seen` matches its digest, returning `{}` once
- * matched; when omitted (his own card: his app's or the main session's), returns `{ shown }` so he sees what his phone renders.
- */
-export function previewOrShown(
-  ask: z.infer<typeof Ask>,
-  draft: StoredDraft | undefined,
-  seen: string | null | undefined,
-  { now, evidence }: { now: Date; evidence?: string }
-) {
-  if (seen === undefined) {
-    return { shown: requestShownOf(ask, draft) };
-  }
-  const hisMail = readHisMailTo(ask.draft, now);
-  const preview = requestDigestOf(ask, draft, hisMail);
-  const digest =
-    evidence === undefined
-      ? preview
-      : hexHash("sha256", preview + evidence, preview.length);
-  if (digest !== seen) {
-    throw new OwnerRequestPreview(
-      readOwnerRequestPreview(ask, draft, digest, hisMail),
-      digest
-    );
-  }
-  return {};
-}
-
-/** The card in text, in his app's order, then the self-check and how to ask it. */
-export function readOwnerRequestPreview(
-  ask: z.infer<typeof Ask>,
-  draft: StoredDraft | undefined,
-  digest: string,
-  hisMail: readonly HisMail[] = [],
-  doneSeenBy?: (typeof DONE_SEEN_BY)[number]
-) {
-  return [
-    ...hisMailLinesOf(hisMail),
-    "Here is the card as he will see it. Nothing is asked yet.",
-    requestShownOf(ask, draft, doneSeenBy),
-    readRequestSelfCheck(),
-    `Ask it as it is: call \`submit_request_for_owner\` again with the same card and \`previewed: "${digest}"\`. Better put another way: change it and call again, and you see it again.`,
   ].join("\n");
 }

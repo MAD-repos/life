@@ -9,14 +9,13 @@ import { notDone } from "../../core/refused";
 import type { Cursor, StoredDraft } from "../asks/draft";
 import { isNewMessageDraft } from "../asks/draft";
 import { apifyRunOf } from "../asks/needs";
-import { draftStyleRefusalOf } from "../communication-styles/record-style-wants";
 import {
   isAwaitingHisWord,
   matterOfSteps,
   openStepsOf,
 } from "../matters/matter-steps";
 import { readRequestRefsProblem, readsOnce } from "../reads/find-refs";
-import { resolveDraft } from "./draft-ask";
+import { readHisMailTo, resolveDraft } from "./draft-ask";
 import {
   contestOfAskIn,
   isSameChat,
@@ -25,7 +24,10 @@ import {
   waitingOnOf,
   waitsOf,
 } from "./draft-contest";
-import { previewOrShown } from "./owner-request-preview";
+import {
+  RecentOwnerMailWarning,
+  requestShownOf,
+} from "./owner-request-preview";
 import {
   endsProblemOf,
   outgoingProblemOf,
@@ -58,7 +60,6 @@ import {
   agentQuestionsNow,
   isOnMatter,
   readOpenSubmittedRequest,
-  sentDraftsNow,
 } from "./submitted-requests";
 
 // A card's writes: his asker's new card (`submitOwnerRequest`: checked, its draft's chat resolved, its contest found, then
@@ -181,14 +182,14 @@ export interface AgentChecks {
 }
 
 interface Held {
-  /** Bind agent permissions and evidence to the actual destination before preview or submission. */
+  /** Agent acknowledged a recent-owner-mail warning and still wants to submit this mail draft. */
+  acknowledgeRecentMail?: boolean;
+  /** Bind agent permissions and evidence to the actual destination before submission. */
   checkAgent: (draft?: StoredDraft) => Promise<AgentChecks>;
   claim: Claim;
   /** His typed card's quick suggestion, stamped from Life's own file (`Asked.fromSuggestion`). */
   fromSuggestion: NonNullable<SubmittedRequestDetails["fromSuggestion"]>;
   prefer?: string;
-  /** The preview's digest the asker saw (`previewed`), or null for none: given, the card is asked only when it matches, else its preview is refused in its place (`OwnerRequestPreview`). */
-  seen?: string | null;
   /** His typed card's `seenUpTo` (`Cursor`), its chat's newest message his phone showed: a new message needs it. */
   seenUpTo: Cursor;
   /** His typed card (`typedRequestOf`), from his phone's token alone (the connector checks the caller): `origin: "typed"` on its asked line, delivered silently in the same append. */
@@ -204,32 +205,19 @@ type Claim = (
   write: (stamps: Pick<SubmittedRequestDetails, "assignment">) => void
 ) => void;
 
-/** A card's draft with its chat resolved now (`readChat`); refused when its options don't fit what Life can send (`outgoingProblemOf`), or, anyone's but his typed card, without its chat's style (`draftStyleRefusalOf`). */
+/** A card's draft with its chat resolved now (`readChat`); refused when its options don't fit what Life can send (`outgoingProblemOf`). */
 async function resolveAskDraft(
   ask: z.infer<typeof Ask>,
-  asker: string,
   readChat: typeof resolveDraft,
   now: Date,
-  typed: true | undefined,
   onSeen: (since: Cursor) => void
 ) {
-  // `styleDigest` is the ask's proof it read the style (`draftStyleRefusalOf`), never stored.
-  const { styleDigest, ...asked } = ask.draft ?? { to: "" };
+  // Strip optional `styleDigest` if a caller supplied it; communication style is guidance, not a submission gate.
+  const { styleDigest: _styleDigest, ...asked } = ask.draft ?? { to: "" };
   const draft = ask.draft && (await readChat(asked, now, undefined, onSeen));
   const outgoingProblem = outgoingProblemOf(ask.options, draft);
   if (outgoingProblem) {
     throw notDone(`${outgoingProblem}.`);
-  }
-  // Every draft but his typed card or Life's own structural report is written in the chat's communication style, named by its digest (D39).
-  const styleRefusal =
-    !typed &&
-    asker !== LIFE_ASKER &&
-    draft &&
-    (await draftStyleRefusalOf(draft, styleDigest, now, () =>
-      sentDraftsNow(now)
-    ));
-  if (styleRefusal) {
-    throw new Error(styleRefusal);
   }
   return draft;
 }
@@ -296,6 +284,29 @@ const evidenceOf = (
     previous: cards.find((d) => d.id === ask.revises)?.proactiveReply,
   });
 
+/** Warns an agent before publishing a mail draft when the owner already emailed those recipients recently. */
+const warnIfRecentOwnerMail = (
+  asker: string,
+  ask: z.infer<typeof Ask>,
+  now: Date,
+  typed: true | undefined,
+  isRecentMailAcknowledged: boolean | undefined
+) => {
+  if (
+    asker === OWNER_ASKER ||
+    asker === LIFE_ASKER ||
+    typed ||
+    isRecentMailAcknowledged ||
+    !ask.draft
+  ) {
+    return;
+  }
+  const hisMail = readHisMailTo(ask.draft, now);
+  if (hisMail.length > 0) {
+    throw new RecentOwnerMailWarning(hisMail);
+  }
+};
+
 /** A new card (`submitOwnerRequest`): checked, its draft's chat resolved and its contest found, then written. */
 async function submitRequestForOwner(
   asker: string,
@@ -303,11 +314,11 @@ async function submitRequestForOwner(
   now: Date,
   readChat: typeof resolveDraft,
   {
+    acknowledgeRecentMail,
     claim = (_subject, _matter, _id, _replacing, write) => write({}),
     fromSuggestion,
     checkAgent = async (): Promise<AgentChecks> => ({}),
     prefer,
-    seen,
     seenUpTo,
     typed,
   }: Partial<Held> = {}
@@ -345,18 +356,11 @@ async function submitRequestForOwner(
   const subject =
     matter && matter.id === ask.subject ? newest?.ref : ask.subject;
   let since: Cursor | undefined;
-  const draft = await resolveAskDraft(
-    ask,
-    asker,
-    readChat,
-    now,
-    typed,
-    (cursor) => {
-      if (!typed) {
-        since = cursor;
-      }
+  const draft = await resolveAskDraft(ask, readChat, now, (cursor) => {
+    if (!typed) {
+      since = cursor;
     }
-  );
+  });
   const {
     instructions = [],
     proactiveReply,
@@ -369,10 +373,8 @@ async function submitRequestForOwner(
     draft,
     matter: matter?.id,
   });
-  const shown = previewOrShown(ask, draft, seen, {
-    now,
-    evidence: evidence?.digest,
-  });
+  warnIfRecentOwnerMail(asker, ask, now, typed, acknowledgeRecentMail);
+  const shown = { shown: requestShownOf(ask, draft) };
   const { at, claims, contests, merged, replacing, revised } = askContestOf(
     ask,
     asker,

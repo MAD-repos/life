@@ -32,14 +32,13 @@ test("q4-import-without-truth / q4-metadata-keeps-owner-slot / q4-owner-name-ref
     owner("Rowan");
     assert(request.readRequestRules().includes("Rowan"));
     assert(!request.readRequestRules().includes("Avery"));
-    assert(request.readRequestSelfCheck().includes("Rowan"));
     assert.equal(JSON.stringify(SUBMIT_REQUEST_FOR_OWNER), metadata);
     writeFileSync(file, "schemaVersion: 1\\npeople: []\\n");
     assert.throws(() => request.readRequestRules(), /has no "me"/);
     writeFileSync(file, "broken: [");
     assert.throws(() => request.readRequestRules());
     rmSync(file);
-    assert.throws(() => request.readRequestSelfCheck(), /ENOENT/);
+    assert.throws(() => request.readRequestRules(), /ENOENT/);
     assert.equal(JSON.stringify(SUBMIT_REQUEST_FOR_OWNER), metadata);
     console.log("q4 lazy metadata and rendering pass");
   `;

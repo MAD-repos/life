@@ -5,8 +5,10 @@ import { shownCardOf } from "../refs/refs";
 // biome-ignore lint/performance/noNamespaceImport: a test spies on its reader
 import * as draftAsk from "./draft-ask";
 import { readHisMailTo } from "./draft-ask";
-import type { OwnerRequestPreview } from "./owner-request-preview";
-import { requestShownOf } from "./owner-request-preview";
+import {
+  RecentOwnerMailWarning,
+  requestShownOf,
+} from "./owner-request-preview";
 import type { Ask } from "./request-submission";
 import { submitOwnerRequest } from "./submit-owner-request";
 import { OWNER_REQUESTS } from "./submitted-request-events";
@@ -48,34 +50,27 @@ const chatWith = (text: string) => () =>
     ],
     to: "Kit Moreau",
   });
-/** The preview the card comes back as, given the digest the asker saw; none once it is asked. */
-const previewOf = (text: string, seen: string | null) =>
-  submitOwnerRequest("planner", card, NOW, chatWith(text), { seen }).then(
-    () => undefined,
-    (e: OwnerRequestPreview) => e
-  );
+const OWNER_REQUEST_ID = /^dec_/;
 
 beforeEach(() => rmSync(OWNER_REQUESTS, { force: true }));
 
-// His load (22 Nov 2026): a card the agent tool server previews shows its draft with the chat's last messages, and a new message
-// in that chat previews it again, nothing asked meanwhile.
-test("a previewed draft card shows its chat and draft; a new message in the chat previews it again", async () => {
-  const first = await previewOf("Friday works?", null);
-  expect(first?.preview).toContain("Draft to Kit Moreau on whatsapp:");
-  expect(first?.preview).toContain(
-    "Kit Moreau, 2026-11-18T09:00: Friday works?"
+test("an agent's draft card submits directly in one call and returns shown with its chat and draft", async () => {
+  const res = await submitOwnerRequest(
+    "planner",
+    card,
+    NOW,
+    chatWith("Friday works?")
   );
-  expect(first?.preview).toContain("> Can you come Friday?");
-  const again = await previewOf("Or Monday?", first?.digest ?? "");
-  expect(again?.digest).not.toBe(first?.digest);
-  expect(agentQuestionsNow(NOW)).toHaveLength(0);
-  expect(await previewOf("Or Monday?", again?.digest ?? "")).toBeUndefined();
+  expect(res.id).toMatch(OWNER_REQUEST_ID);
+  expect(res.shown).toContain("Draft to Kit Moreau on whatsapp:");
+  expect(res.shown).toContain("Kit Moreau, 2026-11-18T09:00: Friday works?");
+  expect(res.shown).toContain("> Can you come Friday?");
   expect(agentQuestionsNow(NOW)).toHaveLength(1);
 });
 
 // Regression (3 Dec 2026): a draft to the accountant was asked a day after he had mailed them himself from another
-// inbox. His own mail to a draft's recipients, from every inbox Life reads, comes before the card on its preview.
-test("a mail draft's preview lists his own mail to its recipients first, and changes the digest", async () => {
+// inbox. When recent owner mail exists, a targeted pre-submission warning fires; acknowledging it submits cleanly.
+test("a mail draft warns before submission only when he recently mailed its recipients, and submits with acknowledgeRecentMail", async () => {
   const mail = {
     at: "2026-11-17T16:00:00.000Z",
     id: "mail:m1@example.test",
@@ -84,16 +79,34 @@ test("a mail draft's preview lists his own mail to its recipients first, and cha
   };
   const read = spyOn(draftAsk, "readHisMailTo").mockReturnValue([mail]);
   try {
-    const shown = await previewOf("Friday works?", null);
-    expect(shown?.preview.split("\n")[0]).toContain(
+    const err = await submitOwnerRequest(
+      "planner",
+      card,
+      NOW,
+      chatWith("Friday works?")
+    ).then(
+      () => undefined,
+      (e: unknown) => e
+    );
+    expect(err).toBeInstanceOf(RecentOwnerMailWarning);
+    const { warning } = err as RecentOwnerMailWarning;
+    expect(warning.split("\n")[0]).toContain(
       "He already wrote to them himself"
     );
-    expect(shown?.preview).toContain(
+    expect(warning).toContain(
       '2026-11-17T16:00: "Sales figures" (msg:mail|mail:m1@example.test)'
     );
-    read.mockReturnValue([]);
-    const without = await previewOf("Friday works?", null);
-    expect(without?.digest).not.toBe(shown?.digest);
+    expect(agentQuestionsNow(NOW)).toHaveLength(0);
+    // Resubmitting with acknowledgeRecentMail submits directly.
+    const res = await submitOwnerRequest(
+      "planner",
+      card,
+      NOW,
+      chatWith("Friday works?"),
+      { acknowledgeRecentMail: true }
+    );
+    expect(res.id).toMatch(OWNER_REQUEST_ID);
+    expect(agentQuestionsNow(NOW)).toHaveLength(1);
   } finally {
     read.mockRestore();
   }

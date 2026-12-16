@@ -12,6 +12,7 @@ import {
   blockSourceOf,
   blockSplitter,
   parseBlock,
+  tableLastColumnSumOf,
   valueProblemOf,
 } from "../../wire/answer-blocks";
 import type { MainSessionLine } from "../../wire/main-session-wire";
@@ -35,37 +36,18 @@ async function readVisibleRequestsForOwner() {
   );
 }
 
-const SETTINGS_FENCE = /```life:settings\n(.*?)\n```/gs;
-/** The settings offered in the answers so far, per store: read once from them, then kept as each offer is drawn. */
-const offered = new WeakMap<AgentService["db"], Set<string>>();
-function offeredOf(db: AgentService["db"]) {
-  let keys = offered.get(db);
-  if (!keys) {
-    keys = new Set();
-    const answers = db
-      .query<{ answer: string }, []>(
-        "select answer from thread_entry where instr(answer, '```life:settings') > 0"
-      )
-      .all();
-    for (const { answer } of answers) {
-      for (const [, json = ""] of answer.matchAll(SETTINGS_FENCE)) {
-        try {
-          const key = (JSON.parse(json) as { offer?: { key?: unknown } }).offer
-            ?.key;
-          if (typeof key === "string") {
-            keys.add(key);
-          }
-        } catch {
-          // not a block Life drew
-        }
-      }
-    }
-    offered.set(db, keys);
-  }
-  return keys;
-}
+type BlockCheck =
+  | { block: AnswerBlock; dropped: string[] }
+  | { fallback?: string; refs?: string[]; why: string };
 
-type BlockCheck = { block: AnswerBlock; dropped: string[] } | { why: string };
+/** Visible fallback when a `table` or `document` block fails value grounding, so the answer never silently disappears. */
+function unverifiedFallbackOf(b: AnswerBlock, from: string): string {
+  if (b.kind === "document") {
+    const d = b.body as { title?: string };
+    return `Could not verify exact lines for "${d.title ?? "document"}" — see [the original source](life:${from}).\n`;
+  }
+  return `Could not verify all numbers in that table against [its source](life:${from}).\n`;
+}
 
 /** A turn's log line for a block that failed (`block.miss`) or lost refs (`block.trim`, the `dropped` ones); none when drawn whole. */
 export function logBlockCheck(entry: number, kind: string, c: BlockCheck) {
@@ -89,10 +71,10 @@ export function logBlockCheck(entry: number, kind: string, c: BlockCheck) {
 }
 
 /**
- * What of block `f` can be drawn: the block, or `why` it can't (a setting offered before, a ref of the wrong kind or that
- * opens nothing, a written value not in its `from`: `valueProblemOf`, over the text `fetch` shows of it, or a check
- * that threw: `check: <error>`, so the blocks and words after it still reach him). A list block (`items`, `pictures`)
- * keeps the refs that open and names the `dropped` ones, failing only when none is left.
+ * What of block `f` can be drawn: the block, or `why` it can't (a ref of the wrong kind or that opens nothing, a
+ * written value not in its `from`: `valueProblemOf`, over the text `fetch` shows of it — with a visible fallback
+ * linking `from` — or a check that threw: `check: <error>`, so the blocks and words after it still reach him). A list
+ * block (`items`, `pictures`) keeps the refs that open and names the `dropped` ones, failing only when none is left.
  */
 export const checkedBlockOf = (
   ...args: Parameters<typeof readBlockCheck>
@@ -102,7 +84,7 @@ export const checkedBlockOf = (
   }));
 
 async function readBlockCheck(
-  db: AgentService["db"],
+  _db: AgentService["db"],
   f: FencedBlock,
   isOpen: boolean | undefined,
   catalog: number | undefined,
@@ -111,16 +93,6 @@ async function readBlockCheck(
   const b = isOpen ? { error: "open" } : parseBlock(f, catalog);
   if ("error" in b) {
     return { why: b.error };
-  }
-  const offer =
-    b.kind === "settings" && (b.body as { offer?: { key: string } }).offer;
-  // Each setting is offered once, whatever he did with it: a settings block has nothing else to check, so it is drawn.
-  if (offer) {
-    const keys = offeredOf(db);
-    if (keys.has(offer.key)) {
-      return { why: "offered" };
-    }
-    keys.add(offer.key);
   }
   const all = blockRefsOf(b);
   // An `items` ref is a request his phone draws (`readVisibleRequestsForOwner`), by the ref `read_pending_owner_requests` gives it, or a matter (never
@@ -167,12 +139,29 @@ async function readBlockCheck(
     readPeopleAndOrganizations,
     reads
   );
-  return valueProblemOf(
-    b,
-    typeof shown === "string" ? shown : JSON.stringify(shown)
-  )
-    ? { why: "values" }
-    : { block, dropped };
+  const source = typeof shown === "string" ? shown : JSON.stringify(shown);
+  const problem = valueProblemOf(b, source);
+  if (!problem) {
+    return { block, dropped };
+  }
+  // If only a table's `total` arithmetic was off, recompute it deterministically (or omit it) instead of dropping the table.
+  if (b.kind === "table" && problem.startsWith("its total ")) {
+    const body = b.body as {
+      columns: string[];
+      from: string;
+      rows: (string | number)[][];
+      total?: number;
+    };
+    const sum = tableLastColumnSumOf(body);
+    const { total: _badTotal, ...rest } = body;
+    const fixedBody = sum === undefined ? rest : { ...rest, total: sum };
+    return { block: { ...b, body: fixedBody }, dropped };
+  }
+  return {
+    fallback: unverifiedFallbackOf(b, from),
+    refs: [from],
+    why: "values",
+  };
 }
 
 /** The verb and object of a step, by the tool and what it is given (never a tool's name, an agent's or a ref). */
@@ -303,6 +292,13 @@ export function hearAnswer(
         }
         logBlockCheck(entry, f.kind, c);
         if ("why" in c) {
+          if (c.fallback !== undefined && c.fallback.length > 0) {
+            parts.push(c.fallback);
+            if (c.refs !== undefined) {
+              refs.push(...c.refs);
+            }
+            say({ kind: "words", text: c.fallback });
+          }
           return;
         }
         const b = c.block;
@@ -377,7 +373,10 @@ export async function checkedTextOf(db: AgentService["db"], text: string) {
       parts.push(
         checkedBlockOf(db, f, isOpen, undefined, reads).then((c) => {
           if ("why" in c) {
-            return "";
+            if (c.refs !== undefined) {
+              refs.push(...c.refs);
+            }
+            return c.fallback ?? "";
           }
           refs.push(...blockRefsOf(c.block));
           return `\`\`\`life:${c.block.kind}\n${JSON.stringify(c.block.body)}\n\`\`\`\n`;

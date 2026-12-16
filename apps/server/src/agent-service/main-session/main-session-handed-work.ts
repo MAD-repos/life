@@ -122,7 +122,7 @@ export async function forwardOwnerAskToAgent(
     entry:
       entryOfTurn(agentService, turn) === undefined
         ? undefined
-        : hisWordsEntryOf(agentService, turn, said),
+        : (hisWordsEntryOf(agentService, turn, said) ?? undefined),
     ref,
   });
   eyesOn(agentService, turn);

@@ -1,5 +1,6 @@
 import { firstThreadEntryOfTurn } from "../../agent-service-reads/agent-reads";
 import { digest } from "../../core/hash";
+import { notDone } from "../../core/refused";
 import type { CHANGES } from "../../memory/owner-requests/request-submission";
 import { isRedraftOf } from "../../memory/owner-requests/request-submission";
 import { folded, locate } from "../../memory/units/quote-check";
@@ -10,8 +11,8 @@ import type {
 import type { AgentService } from "../store/agent-service-writes";
 import { askEntryOf, react } from "./thread-entries";
 
-// A running turn of his words on the main session (`main-session.ts`), as its agent tool server's acts read it: his words (the one
-// gate, `hisWordsIn`), its acts in order, its thread entry and the durable refs of what it asks of the agent service.
+// A running turn of his words on the main session (`main-session.ts`), as its agent tool server's acts read it: his words
+// (`hisWordsIn`), its acts in order, its thread entry and the durable refs of what it asks of the agent service.
 
 /** Life's reaction on his words when work is handed on (never to say it got them: it always does, his word of 4 Dec 2026). */
 const EYES = "👀";
@@ -38,38 +39,60 @@ export const turnsIn = (db: AgentService["db"]) => {
   return byTurn;
 };
 
-const NOT_HIS =
-  "Not done: `said` must be his own words of this ask, verbatim (8 characters at least, or all of them).";
-
 /**
- * The one gate of the main session's acts: `said` found in his words of its turn `turn` (`locate`: no accents, case,
- * quote style or spacing; 8 characters at least, or his whole words, like "Done" on a matter), returned as he said them. It proves the words are his, sent this
- * ask, never that the act matches them: anything outward stays a card he taps. Throws when they are not there.
+ * The owner's words on main-session turn `turn`: accepts `said` as given (including paraphrases or references to an
+ * earlier turn), falling back to this turn's latest words when `said` is blank. Requires an active main-session turn.
  */
-export const hisWordsIn = (
+export function hisWordsIn(
   agentService: AgentService,
   turn: number | undefined,
   said: string
-) => hisWordOf(agentService, turn, said).verbatim;
+): string {
+  const state =
+    turn === undefined ? undefined : turnsIn(agentService.db).get(turn);
+  if (!state) {
+    throw notDone("the main session acts only on a turn of his words.");
+  }
+  const trimmed = said.trim();
+  if (trimmed.length > 0) {
+    return trimmed;
+  }
+  const fallback = state.words.at(-1)?.text.trim() ?? "";
+  if (fallback.length > 0) {
+    return fallback;
+  }
+  throw notDone("provide what he asked in `said`.");
+}
 
-/** His thread entry holding `said` (`hisWordsIn`'s find): the turn's own ask, or one steered into it. */
+/**
+ * His thread entry holding `said`: the matching steered ask when found (still refusing colliding same-words asks across
+ * different screens in the same turn), otherwise falling back to the turn's own thread entry.
+ */
 export function hisWordsEntryOf(
   agentService: AgentService,
   turn: number | undefined,
   said: string
 ) {
-  const { ask, holding } = hisWordOf(agentService, turn, said);
-  if (new Set(holding.map((w) => foldedOf(w.text))).size > 1) {
-    throw new Error(
-      "Not done: `said` is in more than one of his asks of this turn: quote more of the one this act is for."
+  const state =
+    turn === undefined ? undefined : turnsIn(agentService.db).get(turn);
+  if (state === undefined) {
+    return null;
+  }
+  const matched = hisWordMatchOf(state, said);
+  if (matched === null) {
+    return state.entry;
+  }
+  if (new Set(matched.holding.map((w) => foldedOf(w.text))).size > 1) {
+    throw notDone(
+      "`said` is in more than one of his asks of this turn: quote more of the one this act is for."
     );
   }
-  if (new Set(holding.map((w) => w.screen)).size > 1) {
-    throw new Error(
-      "Not done: he asked this in the same words about different things on his screen: tell him, and ask him to send each again on its own."
+  if (new Set(matched.holding.map((w) => w.screen)).size > 1) {
+    throw notDone(
+      "he asked this in the same words about different things on his screen: tell him, and ask him to send each again on its own."
     );
   }
-  const scope = holding[0]?.ask ?? ask;
+  const scope = matched.holding[0]?.ask ?? matched.ask;
   return scope.startsWith("entry:")
     ? Number(scope.slice("entry:".length))
     : askEntryOf(agentService.db, scope.slice("ask:".length))?.id;
@@ -79,24 +102,18 @@ export function hisWordsEntryOf(
 const foldedOf = (text: string) => folded(text).out.trim();
 
 /**
- * `hisWordsIn`'s find, the one matcher: his words holding `said`, as he said them, whether any of them were spoken, and
- * every message holding it (`holding`): those that are all of it when any is, else those holding a part.
+ * Best-effort non-throwing match of `said` against the messages of a running turn, used to attribute a steered ask's
+ * entry or spoken origin without rejecting paraphrases or prior-turn references.
  */
-function hisWordOf(
-  agentService: AgentService,
-  turn: number | undefined,
-  said: string
-) {
-  const words =
-    turn === undefined ? undefined : turnsIn(agentService.db).get(turn)?.words;
-  if (words === undefined) {
-    throw new Error(NOT_HIS);
-  }
-  // His whole words of one message (an ask, or one steered into its turn), however short.
+function hisWordMatchOf(state: TurnState, said: string) {
+  const { words } = state;
   const wanted = foldedOf(said);
-  const whole = wanted ? words.filter((w) => foldedOf(w.text) === wanted) : [];
+  if (wanted.length === 0) {
+    return null;
+  }
+  const whole = words.filter((w) => foldedOf(w.text) === wanted);
   const [first] = whole;
-  if (first) {
+  if (first !== undefined) {
     return {
       ask: first.ask,
       holding: whole,
@@ -107,7 +124,7 @@ function hisWordOf(
   const texts = words.map((w) => w.text);
   const found = locate(said, texts);
   if (!found) {
-    throw new Error(NOT_HIS);
+    return null;
   }
   return {
     ask: words[found.line]?.ask ?? "",
@@ -139,17 +156,24 @@ export function changedOn(
 }
 
 /**
- * Whether `said`, his words of turn `turn`, came spoken to Life, or the turn opened on spoken words: either way its
- * answer never reaches his phone's Ask Life. Throws when they are not his (`hisWordsIn`).
+ * Whether `said` on turn `turn` came spoken to Life, or the turn opened on spoken words: either way its
+ * answer never reaches his phone's Ask Life. Never throws on paraphrases or prior-turn references.
  */
-export const isSpokenWords = (
+export function isSpokenWords(
   agentService: AgentService,
   turn: number | undefined,
   said: string
-) =>
-  (turn !== undefined &&
-    turnsIn(agentService.db).get(turn)?.words[0]?.isSpoken === true) ||
-  hisWordOf(agentService, turn, said).isSpoken;
+): boolean {
+  const state =
+    turn === undefined ? undefined : turnsIn(agentService.db).get(turn);
+  if (!state) {
+    return false;
+  }
+  return (
+    state.words[0]?.isSpoken === true ||
+    hisWordMatchOf(state, said)?.isSpoken === true
+  );
+}
 
 /** What the main session did on its turn `turn`, by one of its agent tool server's acts, in order. */
 export function keepAct(

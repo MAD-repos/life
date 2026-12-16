@@ -475,8 +475,14 @@ export async function readStageSystem(
     return readAskPage(`ask/${stage.slice(4, -5)}`) ?? "";
   }
   if (stage === "owner-request-self-check") {
-    const { readOwnerRequestPreview } = await import(
+    const { requestShownOf } = await import(
       "@life/server/src/memory/owner-requests/owner-request-preview"
+    );
+    const { OWNER_REQUEST_SELF_CHECK } = await import(
+      "@life/server/src/memory/owner-requests/owner-request-pages"
+    );
+    const { readOwnerName } = await import(
+      "@life/server/src/models/prompt-parts"
     );
     const { Ask } = await import(
       "@life/server/src/memory/owner-requests/request-submission"
@@ -485,20 +491,22 @@ export async function readStageSystem(
       throw new Error(`Missing preview for ${item.id}`);
     }
     const { yes, ...preview } = item.preview;
-    return readOwnerRequestPreview(
-      Ask.parse({
-        ...preview,
-        deadline: "2027-01-01T12:00:00Z",
-        onSilence: null,
-        options: [
-          { id: "yes", label: yes },
-          { id: "no", label: "No" },
-        ],
-        recommended: "yes",
-      }),
-      undefined,
-      "fabricated-preview"
-    );
+    return [
+      requestShownOf(
+        Ask.parse({
+          ...preview,
+          deadline: "2027-01-01T12:00:00Z",
+          onSilence: null,
+          options: [
+            { id: "yes", label: yes },
+            { id: "no", label: "No" },
+          ],
+          recommended: "yes",
+        }),
+        undefined
+      ),
+      OWNER_REQUEST_SELF_CHECK.replaceAll("{{owner}}", readOwnerName()),
+    ].join("\n");
   }
   if (stage.startsWith("event-")) {
     // Evaluate the event brief, without eventTypes' unrelated live-account discovery.

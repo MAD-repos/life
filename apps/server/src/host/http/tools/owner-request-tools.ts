@@ -28,8 +28,8 @@ import { TypedPart } from "./submit-request-for-owner";
 // of him (`submit_request_for_owner`) and his answer to one (`answer_request_for_owner`: his answer, or his own text for a draft, `edit`).
 
 /**
- * A request for the owner, submitted by the caller (`WriteCaller.submitRequestForOwner`): an agent's previewed first (`previewed`), his own
- * at once; the main session's only on his words of its turn (`said`, the agent tool server's), as his own.
+ * A request for the owner, submitted directly by the caller (`WriteCaller.submitRequestForOwner`); the main session's
+ * is asked as his own.
  */
 export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
   access: "reversible",
@@ -38,34 +38,31 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
   agentTool: { omit: ["typed"] },
   allowedAgentRoles: ["main", "worker"],
   input: OwnerRequestSubmission.extend({
-    previewed: z
-      .string()
+    acknowledgeRecentMail: z
+      .boolean()
       .optional()
       .describe(
-        "An agent only (a registered agent, or a paired agent's token), never his own card. The digest of the card's preview you read: a card is asked only when you repeat it unchanged with it. Without it, or changed, you get its preview (as his phone shows it) and nothing is asked."
+        "An agent only, after receiving a `recentOwnerMail` warning on a mail draft: pass `true` once you checked those sent messages and confirmed this draft is still needed."
       ),
     said: z
       .string()
       .optional()
       .describe(
-        "The main session only, and always: his own words of this ask asking for the card, verbatim. Its card is asked as his own (`owner`): his answer wakes no agent."
+        "The main session only: what he asked for. Its card is asked as his own (`owner`): his answer wakes no agent."
       ),
     typed: TypedPart.optional(),
   }),
   name: "submit_request_for_owner",
-  run: ({ previewed, said, ...request }, caller) => {
+  run: ({ acknowledgeRecentMail, said, ...request }, caller) => {
     if (caller.can.word === "his") {
       caller.hisWords(said);
     }
-    return caller.submitRequestForOwner(request, previewed);
+    return caller.submitRequestForOwner(request, acknowledgeRecentMail);
   },
   says: [
+    'Ask the owner by inbox card (`read_pending_owner_requests`, a push). Send its `draft` only when he picks the outgoing option (in his app, or `answer_request_for_owner` after he approves the exact text). Rules: `fetch("ask/owner_request")`. Submits directly (mail drafts warn first only if he recently emailed recipients; pass `acknowledgeRecentMail: true` if still needed). Or `withdraw` / `keep` with `why`. Returns id, `shown`, and an agent `cursor` for `read_events_since_cursor`. Held chats: its page.',
     [
-      'Ask the owner by inbox card (`read_pending_owner_requests`, a push). Send only its `draft` when he picks the outgoing option (in his own app, by `answer_request_for_owner` once he approved the exact text in this chat). Rules and self-check: `fetch("ask/owner_request")`. Agents get a preview. Repeat it unchanged with `previewed` to ask. Or `withdraw` (yours, or any on his word) or `keep`, with `why`. Returns its id and, to an agent,',
-      "a `cursor` for `read_events_since_cursor`. Held chats, returns: its page.",
-    ].join(" "),
-    [
-      `Ask the owner (one open request per matter). ${OWNER_REQUEST_RULES} Agents self-check the private preview, then revise or resubmit unchanged with \`previewed\`. Owner requests (app or main session with \`said\`) are asked immediately and return \`shown\`. Workers may name a held matter or step (default: this turn's matter,`,
+      `Ask the owner (one open request per matter). ${OWNER_REQUEST_RULES} Requests submit directly and return \`shown\` (a mail draft returns a targeted \`recentOwnerMail\` warning first only when he recently emailed the recipients; pass \`acknowledgeRecentMail: true\` if still needed). Workers may name a held matter or step (default: this turn's matter,`,
       `so for \`ends: "step"\` name the open step). A card on another assignment's matter is filed under it, and his answer wakes that one; a matter it does not hold is refused. Or \`withdraw\` (yours; as an agent, this turn's assignment's, or one filed under another, withdrawn from its turn; his word: any) with \`why\`. A draft into a chat another asker's open card holds waits on it (the result's \`waits\`): its holder yields, merges or keeps; silent 10 minutes, yours is asked, replacing that card, and his`,
       "Send withdraws it. Another card waiting on yours: yield (`withdraw` yours), merge (one card for both: `merges` its id; yours is withdrawn and its asker hears his answer too) or keep (`keep` its id, with `why`: it waits until yours settles, and its asker reads why). A registered agent only: `draft.contested` wakes it to read that card first (`read_contested_request`); `draft.kept` (the holder kept its card against yours) wakes it to read why (`read_contested_request` yours), then withdraw yours or let it wait. Returns its id and `shown` (what his phone",
       "actually renders, hidden buttons and footers included); at the connector also `deepLink` (`life://open?…`, opens this card in the Life app) and, to a paired agent, a `cursor`: poll `read_events_since_cursor` from it for `requestForOwner.answered` (his answer) and `requestForOwner.lapsed` (no answer by the deadline: take `onSilence`). A registered agent's card: his answer wakes it. His card also shows in the nightly report.",

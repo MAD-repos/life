@@ -178,8 +178,8 @@ test("read_matters lists the open matters, of one project when asked; read_matte
       ...row,
       agents: [],
       communicationStyles: [
-        "With gran (styleDigest: none: a draft here carries it):",
-        "With partner (styleDigest: none: a draft here carries it):",
+        "With gran (styleDigest: none):",
+        "With partner (styleDigest: none):",
       ],
       situation: [],
       steps: [steps[0], { ...steps[1], with: party("person:partner") }],

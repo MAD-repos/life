@@ -40,9 +40,22 @@ test('a number is matched whole: 820, 11 from a date, and "4,820" as text are no
   expect(
     valueProblemOf(table([["Bags", 3]]), "Refund (-3 bags)")
   ).toBeDefined();
-  // Text matches whole words only.
+  // Table string labels are relaxed (clear readable/translated labels pass); document keeps strict whole-word grounding.
   expect(valueProblemOf(table([["Half Tila", 14]]), SOURCE)).toBeUndefined();
-  expect(valueProblemOf(table([["alf Til", 14]]), SOURCE)).toBeDefined();
+  expect(
+    valueProblemOf(table([["Coffee & Beads", 14]]), SOURCE)
+  ).toBeUndefined();
+  const doc = (lines: (string | number)[]): AnswerBlock => ({
+    body: {
+      from: "life:obs_000000000001",
+      kind: "receipt",
+      lines,
+      title: "Bead House",
+    },
+    kind: "document",
+  });
+  expect(valueProblemOf(doc(["Half Tila 14 bags"]), SOURCE)).toBeUndefined();
+  expect(valueProblemOf(doc(["alf Til 14"]), SOURCE)).toBeDefined();
 });
 
 /** What a splitter hears of `chunks`: its words and its blocks' kinds. */

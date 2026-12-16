@@ -193,7 +193,6 @@
       "effect": "Set it to 30% for earlier charging reminders, or Off if you prefer to check the battery yourself.",
       "default": "20%, giving you time to plug in before your pendant stops recording."
     },
-    "rules": ["typed"],
     "needs": "pendant"
   },
   {
@@ -225,7 +224,6 @@
       "effect": "Lower it to 70% if you often go hours away from your phone and want earlier notice to sync.",
       "default": "90%, alerting you only when storage is close to running out."
     },
-    "rules": ["typed"],
     "needs": "pendant"
   },
   {
@@ -262,8 +260,7 @@
       "what": "How Messaging lists your chats: one row per chat, or one row per person.",
       "effect": "Pick Person to see someone's WhatsApp, Telegram and iMessage chats with you as one row and one page. Groups always keep their own row.",
       "default": "Chat, so each app's conversation keeps its own row."
-    },
-    "rules": ["typed"]
+    }
   },
   {
     "key": "messaging.agentReplies",
@@ -330,8 +327,7 @@
       "what": "Sets the light or dark look of Life on this phone.",
       "effect": "Pick Dark or Light to keep one look, or Auto to follow your phone's setting. Your choice is saved on your Mac so a new phone gets the same look.",
       "default": "Auto, so Life matches your phone's light and dark look automatically."
-    },
-    "rules": ["typed"]
+    }
   },
   {
     "key": "todoList",
@@ -486,7 +482,6 @@
       "default": "65, easy to notice without being distracting.",
       "note": "Limitless pendants only. There is no Off level."
     },
-    "rules": ["typed"],
     "needs": "pendantLight"
   },
   {
@@ -499,8 +494,7 @@
       "what": "Tells Life you are using the app without a wearable pendant.",
       "effect": "Hides pendant controls and alerts while keeping Ask Life, dictation, and all your other sources working normally.",
       "default": "Off, assuming you may pair a pendant. You can switch this back anytime."
-    },
-    "rules": ["typed"]
+    }
   },
   {
     "key": "phone.androidSyncOn",
@@ -885,7 +879,6 @@
     "key": "memoryLanguage",
     "label": "Memory language",
     "section": "ai",
-    "rules": ["confirm"],
     "info": {
       "title": "Memory language",
       "what": "The language Life writes your memory summaries, pages, and translations into.",
@@ -912,7 +905,9 @@
     "key": "agentService.requestedWorkSince",
     "label": "Only what I ask for",
     "section": "agents",
-    "kept": { "since": true },
+    "kept": {
+      "since": true
+    },
     "rules": ["disable"],
     "info": {
       "title": "Only what I ask for",

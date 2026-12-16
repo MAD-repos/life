@@ -24,10 +24,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-apify-page: ask-apify-page-owner-contract, ask-apify-page-rejects-unapproved-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)",
     "receipt": "prompts/rechecks/ask-apify-page.json"
   },
-  "ask-pages.v5.md": {
-    "sha256": "8679eaaf5a4c85b84df7fc2a94aaef82333f8041778b70bdbe5d356310259c2e",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: q4-ask-pages-exact-outgoing-only, q4-ask-pages-no-silence-send; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)",
-    "receipt": "prompts/rechecks/ask-pages.json"
+  "ask-pages.v6.md": {
+    "receipt": "prompts/rechecks/ask-pages.json",
+    "rechecked": "2 live fabricated cases passed (openrouter/openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high)",
+    "sha256": "8806e75a7f05a8eef62ef9ecd2be7f83aded4d56a2cc00a813d313d625bfe294"
   },
   "ask-qr-page.v3.md": {
     "sha256": "1b06f7a8c2fac3680ad95eee8d84d1818909767f732815723406b8cc6ebb3986",
@@ -74,10 +74,10 @@
     "sha256": "bc88c47af21fd7a6b5bd2fbbd246feb9d597b02e4f588010cec4442e5b842aed",
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded"
   },
-  "main-session.v9.md": {
+  "main-session.v10.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: B-block-none, B-block-phrase; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)",
-    "sha256": "537e1cdde063cf809a67fb008e3e0299bb961612e0f4c1ee7e9da143b3ae7a15"
+    "rechecked": "2 live fabricated cases passed (openrouter/openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high)",
+    "sha256": "ace52a0884d3002eb3ccafede031d7d1757a5e48abdefb95244a754257861307"
   },
   "memory-appointments.v2.md": {
     "sha256": "6951bc1a514bf3d636304a03404b2064da082188ccf8e8be06c2bd1846716684",

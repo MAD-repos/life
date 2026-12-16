@@ -25,8 +25,8 @@ import {
 } from "./communication-style-read";
 import { makeCommunicationStyle } from "./communication-styles";
 import {
-  draftStyleRefusalOf,
   readChatStyles,
+  readMailStyleNow,
   styleOrWant,
 } from "./record-style-wants";
 import type { StylePeople } from "./style-samples";
@@ -158,34 +158,26 @@ test("drafts-always-styled: a group and an unpaged 1:1 take a chat style, a page
     chatRefOf("whatsapp", ONE)
   );
 
-  // No writing of his (200 of theirs, none of his): "none" is the truthful style, nothing wanted.
+  // Drafts submit directly without requiring a styleDigest echo, while readChatStyles still computes and surfaces style guidance.
   const ask = (over: Partial<MessageDraft> = {}) =>
     submitOwnerRequest("planner", cardWith(over), NOW, intoChat(GROUP));
-  await expect(ask()).rejects.toThrow(
-    "Not asked: the chat's communication style changed or was not read: read it with `read_chat_history` (`chat`)"
-  );
-  const asked = await ask({ styleDigest: "none" });
+  const asked = await ask();
+  expect(asked.id).toMatch(OWNER_REQUEST_ID);
   await submitOwnerRequest("planner", { why: "test", withdraw: asked.id }, NOW);
   expect(readStyleWants()).toEqual([]);
 
-  // Writing exists and no style: the ask is refused "being made" and one want is appended, however many ask.
+  // Writing exists and no style: reading chat styles appends one want and reports "being made".
   his[GROUP] = MIN_HIS_MESSAGES;
-  for (const _ of [1, 2]) {
-    // biome-ignore lint/performance/noAwaitInLoops: two asks one after the other
-    await expect(ask({ styleDigest: "none" })).rejects.toThrow(
-      "Not asked: this chat's communication style is being made: read it with `read_chat_history` again in a minute."
-    );
-  }
-  expect(readStyleWants().map((w) => w.ref)).toEqual([
-    chatRefOf("whatsapp", GROUP),
-  ]);
   expect(
     await readChatStyles([chatRefOf("whatsapp", GROUP)], noneSent, NOW, nobody)
   ).toEqual([
-    `The communication style of ${chatRefOf("whatsapp", GROUP)} (its communication style is being made: read again in a minute before drafting):`,
+    `The communication style of ${chatRefOf("whatsapp", GROUP)} (its communication style is being made):`,
+  ]);
+  expect(readStyleWants().map((w) => w.ref)).toEqual([
+    chatRefOf("whatsapp", GROUP),
   ]);
 
-  // Made (by the maker, under the lock): the read gives its digest, and the draft naming it is asked.
+  // Made (by the maker, under the lock): the read gives its digest, and drafts submit cleanly with or without styleDigest.
   rmSync(STYLE_WANTS, { force: true });
   await writeStyle(chatRefOf("whatsapp", GROUP));
   const style = styleForChat(chatRefOf("whatsapp", GROUP));
@@ -198,24 +190,16 @@ test("drafts-always-styled: a group and an unpaged 1:1 take a chat style, a page
     NOW,
     nobody
   );
-  expect(head).toContain(
-    `(styleDigest: ${style.digest}: a draft here carries it)`
-  );
-  const refused = ask({ styleDigest: "none" });
-  await expect(refused).rejects.toThrow(
-    "read it with `read_chat_history` (`chat`)"
-  );
-  await refused.catch((e: Error) =>
-    expect(e.message).not.toContain(style.digest)
-  );
+  expect(head).toContain(`(styleDigest: ${style.digest})`);
   expect((await ask({ styleDigest: style.digest })).id).toMatch(
     OWNER_REQUEST_ID
   );
 
-  // The main session asking as the owner carries it too; only his typed card is exempt (`typed`).
-  await expect(
-    submitOwnerRequest(OWNER_ASKER, cardWith({}), NOW, intoChat(GROUP))
-  ).rejects.toThrow("styleDigest");
+  // Both main session and typed cards submit without styleDigest refusal.
+  expect(
+    (await submitOwnerRequest(OWNER_ASKER, cardWith({}), NOW, intoChat(GROUP)))
+      .id
+  ).toMatch(OWNER_REQUEST_ID);
   const typed = await submitOwnerRequest(
     OWNER_ASKER,
     typedRequestOf(
@@ -247,13 +231,6 @@ test("drafts-always-styled: a read over a read-only styles folder writes nothing
       NOW,
       nobody
     );
-    await draftStyleRefusalOf(
-      { channel: "whatsapp", chat: GROUP, text: "hi", to: "Climbing group" },
-      undefined,
-      NOW,
-      noneSent,
-      nobody
-    );
     expect(readdirSync(COMMUNICATION_STYLES)).toEqual([]);
     expect(readStyleWants().map((w) => w.ref)).toEqual([
       chatRefOf("whatsapp", GROUP),
@@ -281,7 +258,7 @@ test("drafts-always-styled: a chat style is made from the chat's own sample with
       sample: chatRefOf("whatsapp", GROUP),
     };
     expect(await makeCommunicationStyle(want, SENT, NOW)).toBe("no writing");
-    expect(ask).toHaveBeenCalledTimes(0);
+    expect(ask).not.toHaveBeenCalled();
     his[GROUP] = MIN_HIS_MESSAGES;
     expect(await makeCommunicationStyle(want, SENT, NOW)).toBe("made");
     expect(ask).toHaveBeenCalledTimes(1);
@@ -321,7 +298,7 @@ test("styles-unchanged-inputs-no-call: a style made again from the same sample b
   }
 });
 
-test("mail-draft-carries-style: an agent's mail draft names its first recipient's style; 'none' where no writing exists; an unpaged recipient with writing gets a mail style of its own", async () => {
+test("mail-draft-carries-style: an unpaged mail recipient with writing gets a mail style of its own via readMailStyleNow", async () => {
   const sentTo: { at: string; id: string; subject: string }[] = [];
   const mail = {
     kind: "mail",
@@ -340,19 +317,13 @@ test("mail-draft-carries-style: an agent's mail draft names its first recipient'
     readSentTo: () => sentTo,
   } as unknown as Descriptor;
   spyOn(sourcesModule, "enabledSources").mockReturnValue([mail] as never);
-  const draft = {
-    channel: "mail",
-    from: "me@example.com",
-    subject: "Invoice",
-    text: "Dear Kit, attached.",
-    to: "Kit <kit@example.com>",
-  };
   expect(
-    await draftStyleRefusalOf(draft, undefined, NOW, noneSent, nobody)
-  ).toContain("read it with `read_people_and_organizations` (`name`)");
-  expect(
-    await draftStyleRefusalOf(draft, "none", NOW, noneSent, nobody)
-  ).toBeUndefined();
+    await readMailStyleNow("kit@example.com", noneSent, NOW, nobody)
+  ).toEqual({
+    address: "kit@example.com",
+    communicationStyle: [],
+    communicationStyleState: { digest: "none" },
+  });
   for (let i = 0; i < MIN_HIS_MESSAGES; i += 1) {
     sentTo.push({
       at: new Date(NOW.getTime() - (i + 1) * DAY).toISOString(),
@@ -361,8 +332,12 @@ test("mail-draft-carries-style: an agent's mail draft names its first recipient'
     });
   }
   expect(
-    await draftStyleRefusalOf(draft, "none", NOW, noneSent, nobody)
-  ).toContain("being made");
+    await readMailStyleNow("kit@example.com", noneSent, NOW, nobody)
+  ).toEqual({
+    address: "kit@example.com",
+    communicationStyle: [],
+    communicationStyleState: { state: "being made" },
+  });
   const ref = mailStyleRefOf("kit@example.com");
   expect(readStyleWants()).toMatchObject([{ ref, sample: ref }]);
   const ask = spyOn(models, "askOnce").mockResolvedValue({
@@ -392,20 +367,11 @@ test("mail-draft-carries-style: an agent's mail draft names its first recipient'
   const digest = "digest" in style ? style.digest : "";
   expect(digest).toMatch(DIGEST);
   expect(
-    await draftStyleRefusalOf(draft, digest, NOW, noneSent, nobody)
-  ).toBeUndefined();
-  // A paged recipient's mail takes the person's style.
-  await writeStyle(MAI);
-  const mais = styleForChat(MAI);
-  expect(
-    await draftStyleRefusalOf(
-      draft,
-      "digest" in mais ? mais.digest : "",
-      NOW,
-      noneSent,
-      maiPaged
-    )
-  ).toBeUndefined();
+    await readMailStyleNow("kit@example.com", noneSent, NOW, nobody)
+  ).toMatchObject({
+    address: "kit@example.com",
+    communicationStyleState: { digest },
+  });
 });
 
 /** A sent card as read, with what its send went into. */
@@ -540,7 +506,7 @@ test("drafts-never-teach: a chat whose messages of his are all drafts Life sent 
     NOW,
     nobody
   );
-  expect(head).toContain("(styleDigest: none: a draft here carries it)");
+  expect(head).toContain("(styleDigest: none)");
   expect(readStyleWants()).toEqual([]);
   const drafts = spyOn(agentQuestions, "sentDraftsNow").mockReturnValue(sent);
   const ask = spyOn(models, "askOnce");
@@ -550,7 +516,7 @@ test("drafts-never-teach: a chat whose messages of his are all drafts Life sent 
       sample: chatRefOf("whatsapp", GROUP),
     };
     expect(await makeCommunicationStyle(want, SENT, NOW)).toBe("no writing");
-    expect(ask).toHaveBeenCalledTimes(0);
+    expect(ask).not.toHaveBeenCalled();
   } finally {
     drafts.mockRestore();
     ask.mockRestore();

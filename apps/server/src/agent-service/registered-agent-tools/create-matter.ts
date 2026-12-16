@@ -52,10 +52,7 @@ function verifiedAskOf(
   if (
     agentToolCapabilitiesOf(agentOf(agentService.db, s.agent_id)).requiresSaid
   ) {
-    if (!o.said) {
-      throw notDone("the main session must pass `said` (his verbatim words).");
-    }
-    const words = hisWordsIn(agentService, turn?.id, o.said);
+    const words = hisWordsIn(agentService, turn?.id, o.said ?? "");
     return {
       at: clock().toISOString(),
       origin: "ask",

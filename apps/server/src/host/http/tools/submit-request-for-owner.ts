@@ -19,7 +19,7 @@ import { deletionsNow } from "../../../memory/corrections/corrections";
 import { messageRefOf } from "../../../memory/corrections/deletions";
 import { resolveDraft } from "../../../memory/owner-requests/draft-ask";
 import { chatKeyOf } from "../../../memory/owner-requests/draft-contest";
-import { askedOrPreviewOf } from "../../../memory/owner-requests/owner-request-preview";
+import { askedOrRecentMailWarningOf } from "../../../memory/owner-requests/owner-request-preview";
 import {
   OwnerRequestSubmission,
   TYPED_ONLY_REFUSAL,
@@ -67,15 +67,15 @@ export type Card = z.infer<typeof OwnerRequestSubmission> & {
 
 /** What a card is asked through: `submit_request_for_owner`'s one flow (`requestSubmitterOf`) leaves each surface only these. */
 export interface AskCardHooks {
-  /** What an asked card's answer adds (never a preview's): a withdraw or keep is `settled`. */
+  /** What an asked card's answer adds (never a warning's): a withdraw or keep is `settled`. */
   addedTo: (
     asked: Record<string, unknown>,
     settled: boolean
   ) => Record<string, unknown>;
-  /** Asks the card, or the withdraw or keep alone (`settled`), answering it asked or its preview. */
+  /** Asks the card, or the withdraw or keep alone (`settled`), answering it asked or a recent-mail warning. */
   ask: (
     card: z.infer<typeof OwnerRequestSubmission>,
-    previewed: string | undefined,
+    isRecentMailAcknowledged: boolean | undefined,
     settled: boolean
   ) => Promise<Record<string, unknown>>;
   /** His phone's typed card, for the one caller that may ask it (his phone's token); else refused. */
@@ -87,14 +87,14 @@ export interface AskCardHooks {
 
 /**
  * `submit_request_for_owner`'s one flow, whoever asks: his typed card only through `typed`, refused to every other caller; a
- * withdraw or keep alone with its `why` (`withdrawOrKeepOf`), never previewed; else the card, its preview returned
- * as is, its answer with what the surface adds (`after`).
+ * withdraw or keep alone with its `why` (`withdrawOrKeepOf`); else the card, asked directly (or returning a targeted
+ * recent-owner-mail warning as is), its answer with what the surface adds (`addedTo`).
  */
 export const requestSubmitterOf =
   ({ addedTo, ask, typed: askTyped }: AskCardHooks) =>
   async (
     { keep, withdraw, why, typed, ...card }: Card,
-    previewed: string | undefined
+    isRecentMailAcknowledged: boolean | undefined
   ): Promise<Record<string, unknown>> => {
     if (typed) {
       if (!askTyped) {
@@ -103,22 +103,26 @@ export const requestSubmitterOf =
       return await askTyped(typed, { keep, why, withdraw, ...card });
     }
     const settled = withdrawOrKeepOf({ keep, why, withdraw });
-    const asked = await ask(settled ?? card, previewed, settled !== undefined);
-    return "preview" in asked
+    const asked = await ask(
+      settled ?? card,
+      isRecentMailAcknowledged,
+      settled !== undefined
+    );
+    return "warning" in asked
       ? asked
       : { ...asked, ...addedTo(asked, settled !== undefined) };
   };
 
 /**
- * A card asked from the connector: his token's as his own (`owner`), at once; a paired agent's as its, previewed first
- * like any agent's (asked only when repeated unchanged with its preview's digest, `previewed`), with a `cursor` for its
- * answer; his phone's typed card (`typed`, alone) filled by `typedRequestOf` at one `now` and asked silently, from his
- * phone's token alone (`isHisPhone`). Its draft's uploads are copied to draft files first (`withDraftFilesOf`).
+ * A card asked from the connector: his token's as his own (`owner`) or a paired agent's as its, submitted directly with
+ * a `cursor` for its answer (with a targeted warning if the owner recently emailed the draft's recipients); his phone's
+ * typed card (`typed`, alone) filled by `typedRequestOf` at one `now` and asked silently, from his phone's token alone
+ * (`isHisPhone`). Its draft's uploads are copied to draft files first (`withDraftFilesOf`).
  */
 export function submitRequestAtConnector(
   { agent, isHisPhone }: Caller,
   card: Card,
-  previewed: string | undefined
+  isRecentMailAcknowledged: boolean | undefined
 ): Promise<Record<string, unknown>> {
   // Taken before the ask, so its answer is past the cursor.
   const cursor =
@@ -130,20 +134,20 @@ export function submitRequestAtConnector(
         : {}),
       ...(cursor === undefined ? {} : { cursor }),
     }),
-    ask: (ask, seen): Promise<Record<string, unknown>> => {
+    ask: (ask, isAcknowledged): Promise<Record<string, unknown>> => {
       const files = withDraftFilesOf(ask.draft, agent);
-      return askedOrPreviewOf(
+      return askedOrRecentMailWarningOf(
         submitOwnerRequest(
           agent ?? OWNER_ASKER,
           files ? { ...ask, draft: files } : ask,
           undefined,
           undefined,
-          agent ? { seen: seen ?? null } : undefined
+          agent ? { acknowledgeRecentMail: isAcknowledged } : undefined
         )
       );
     },
     ...(isHisPhone ? { typed: submitOwnerComposedMessage } : {}),
-  })(card, previewed);
+  })(card, isRecentMailAcknowledged);
 }
 
 /** A withdraw or keep alone with its `why`, as `submitOwnerRequest` takes it (`Withdrawal`, `Keep` are strict); none for a card to ask. */

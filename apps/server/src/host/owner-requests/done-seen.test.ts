@@ -18,8 +18,8 @@ import {
 } from "../../memory/owner-requests/answer-submitted-request";
 import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
 import {
+  OWNER_REQUEST_SELF_CHECK,
   readRequestRules,
-  readRequestSelfCheck,
 } from "../../memory/owner-requests/owner-request-pages";
 import { submitOwnerRequest } from "../../memory/owner-requests/submit-owner-request";
 import {
@@ -645,10 +645,9 @@ test("a card's parts are checked when asked, each refusal pointing at its page; 
 });
 
 test("the card's rules are short and each part's are a fetch away", async () => {
-  expect(
-    readRequestRules().length - readRequestSelfCheck().length
-  ).toBeLessThan(1650);
-  expect(readRequestSelfCheck().length).toBeLessThan(1000);
+  const selfCheck = OWNER_REQUEST_SELF_CHECK.replaceAll("{{owner}}", "Test");
+  expect(readRequestRules().length - selfCheck.length).toBeLessThan(1650);
+  expect(selfCheck.length).toBeLessThan(1000);
   const page = await openById("ask/payment", undefined, undefined, () =>
     Promise.resolve("")
   );

@@ -51,7 +51,7 @@ const card = {
 const ask = (
   agent = card.agent,
   chat = "room",
-  seen?: string,
+  _seen?: string,
   onSilence?: string
 ): ReturnType<typeof submitOwnerRequest> =>
   submitOwnerRequest(
@@ -59,7 +59,7 @@ const ask = (
     { ...card, agent, onSilence },
     NOW,
     async () => ({ ...card.draft, chat }),
-    { checkAgent, seen }
+    { checkAgent }
   );
 const other = "agt_123456789abc";
 const setup = async (
@@ -274,16 +274,14 @@ describe("proactive reply dismissal", () => {
 });
 
 describe("proactive reply decisions", () => {
-  it("rejects a mismatched chat and binds the preview to linked evidence", async () => {
+  it("rejects a mismatched chat and persists the linked evidence digest on direct submission", async () => {
     using chats = await setup();
     await expect(ask(other, "other")).rejects.toThrow("evidence");
-    const preview = await ask(other, "room", "").catch((error) => error.digest);
-    expect(typeof preview).toBe("string");
+    const first = await ask(other, "room");
+    const firstDigest = readCard(first.id).proactiveReply?.digest;
+    expect(typeof firstDigest).toBe("string");
     chats.edit("other", "other:1", "Monday");
-    const next = await ask(other, "room", preview).catch(
-      (error) => error.digest
-    );
-    expect(next).not.toBe(preview);
+    await expect(send(first.id)).rejects.toThrow("changed");
   });
   it("preserves a hand edit but refuses Send when the trigger disappears", async () => {
     using chats = await setup();

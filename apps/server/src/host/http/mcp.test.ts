@@ -10,7 +10,6 @@ import { OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
 import { CONNECTOR_WRITES } from "../../core/write-allowlists";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
-import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPlacesVisited } from "../../memory/people/places";
 import { readToldLife, TOLD_LIFE } from "../../memory/units/told-life";
 import { apply } from "../../sources/voice-server/voice-server-feed";
@@ -461,9 +460,7 @@ test("with the to-do list off, the connector offers no Reminders tool", async ()
   }
 });
 
-// Regression case paired-agent-card-previewed: a paired agent's card was asked at once, with no preview, no self-check
-// and no check of his own mail to its recipients, while a registered agent's was previewed (his word of 22 Nov 2026).
-test("a paired agent's card is previewed before it is asked; only he answers it, through answer_request_for_owner; the agent is told by its own event, another agent is not", async () => {
+test("a paired agent's card submits directly with shown and cursor; only he answers it, through answer_request_for_owner; the agent is told by its own event, another agent is not", async () => {
   rmSync(OWNER_REQUESTS, { force: true });
   const call = async (name: string, args: object, over = {}) =>
     (await rpc(await token(over), "tools/call", { arguments: args, name })).json
@@ -478,28 +475,10 @@ test("a paired agent's card is previewed before it is asked; only he answers it,
     question: "Send Kit the signed quote?",
     title: "He asked for it by Friday.",
   };
-  const first = await call("submit_request_for_owner", ownerRequest);
-  expect(first.isError).toBe(false);
-  const {
-    asked: isAsked,
-    preview,
-    previewed,
-  } = JSON.parse(first.content[0].text);
-  expect(isAsked).toBe(false);
-  expect(preview).toContain("Hidden on phone: [Not now]");
-  expect(agentQuestionsNow()).toEqual([]);
-  const changed = await call("submit_request_for_owner", {
-    ...ownerRequest,
-    previewed: "not its digest",
-  });
-  expect(JSON.parse(changed.content[0].text).asked).toBe(false);
-  expect(agentQuestionsNow()).toEqual([]);
-  const asked = await call("submit_request_for_owner", {
-    ...ownerRequest,
-    previewed,
-  });
+  const asked = await call("submit_request_for_owner", ownerRequest);
   expect(asked.isError).toBe(false);
-  const { cursor, deepLink, id } = JSON.parse(asked.content[0].text);
+  const { cursor, deepLink, id, shown } = JSON.parse(asked.content[0].text);
+  expect(shown).toContain("Hidden on phone: [Not now]");
   expect(deepLink).toBe(`life://open?kind=requestForOwner&ref=${id}`);
   expect(cursor).toBeString();
   const his = { agent: undefined };

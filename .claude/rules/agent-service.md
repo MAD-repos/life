@@ -173,9 +173,8 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   never consumed unread at its end, nor when applied in the step it ended on); what is due on its other assignments (`assignmentWakeOf`,
   the clock's one wake rule) as facts, never handed, its agent tool server acts staying on this assignment. Only a runtime that
   refuses the steer leaves a wake for the next turn; never add a path that waits behind a running turn instead.
-- Each such act takes `said` from his words of that ask (`hisWordsIn`): proof the words are his, not that the act
-  matches them. `forward_owner_ask_to_agent` goes to one assignment, never routed by meaning. The send guard still applies.
-- Its answer's blocks are checked as they close and dropped when wrong (`wire/answer-blocks.ts`).
+- Each such act requires an active owner turn (`turn-refusal.ts`, `hisWordsIn`) and accepts `said` as given (matching the connector; spoken provenance is still tracked non-destructively). `forward_owner_ask_to_agent` goes to one assignment, never routed by meaning. The send guard still applies.
+- Its answer's blocks are checked as they close (`wire/answer-blocks.ts`): table string labels are relaxed, table numeric cells and `document` lines stay grounded (with a deterministic total fix and a visible source-link fallback on mismatch), and `settings` offers are not permanently suppressed.
 - An agent's state lives in `agent-service.sqlite`, never `memory/`; an assignment's notes are a file in `agentService.agentsRepo`.
 - A first turn that never began closes its assignment (`why_not_started`), never retried; one cut by a restart is due
   again (`endTurnsCutByRestart`). An agent ends with its last open assignment.
@@ -188,8 +187,7 @@ His yes. The agent service (`apps/server/src/agent-service/`, off until his `age
   step, a coding-capable agent in a worktree of the repo; the matter's last active worker in that pool; else the
   default agent); the agent service keeps one `matter_work` row per
   matter (worker, session, lease, last result).
-- `create_matter` on the agent tool server replaced `promote` and one-off projects: an agent opens a matter from his ask, goal
-  his words verbatim (`said`); it never writes `truth/` and starts no agent.
+- `create_matter` on the agent tool server replaced `promote` and one-off projects: an agent opens a matter from his ask (`said`); it never writes `truth/` and starts no agent.
 - One wake loop (#2060): the agent service's own polls hear an assignment's wait (`filtersOf`, also read by `wakesOn` and
   `unreadLinesOf`; `routeOf` and `queue` make one wake of overlaps). `host/matters/matter-waits.ts` tests every open matter's
   watch: a narrow ending match closes by code; any other match emits one facts-only `matter.woke`, routed to the worker

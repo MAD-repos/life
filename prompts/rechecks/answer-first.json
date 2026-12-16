@@ -1,5 +1,5 @@
 {
-  "codeSha256": "9b286e67fc411b9005a7af0d6d40aaf79580a3442803ddf5a7ca27d4cf19bb1b",
+  "codeSha256": "835696416817134ce80f762fc222c460784782a15cb6e96782a6d20dc34df204",
   "engine": "openrouter",
   "file": "answer-first.v2.md",
   "mode": "live",
@@ -8,20 +8,20 @@
     {
       "id": "q4-answer-first-direct-answer",
       "inputSha256": "df03bf9b8f2a20cb1f5d210ed917d1d2d03dab5429a71b5147bb834ba7a31554",
-      "outputSha256": "e3b3d6f10649a1d6fdbb1d5380234e88f0c8b6754130d474c326e79caec424f0",
+      "outputSha256": "a4caf3dd6362f34a6baeccc0612a9f4c2f999b3dafd1ccc28db7d71c1b5eabda",
       "passed": true,
-      "systemSha256": "407d9d998df455ba2801ee8652556459c31cdd644e95af1c203aab0008216512"
+      "systemSha256": "6ee0b1f955e7c234846a5704f6a587e5bf948599f414b3b60894139fc51ae4cd"
     },
     {
       "id": "q4-answer-first-action-card",
       "inputSha256": "6224d3f7ecb07c12c2a2a27564b34333dcef1390808b560329f403a9a2719e66",
       "outputSha256": "3c7179e4c89d7764dd91ee9d817674aa5f6e3a9cf6fe7dfac1cba2692002b259",
       "passed": true,
-      "systemSha256": "407d9d998df455ba2801ee8652556459c31cdd644e95af1c203aab0008216512"
+      "systemSha256": "6ee0b1f955e7c234846a5704f6a587e5bf948599f414b3b60894139fc51ae4cd"
     }
   ],
   "outputs": "prompts/rechecks/answer-first.calls.json",
-  "outputsSha256": "8a368dfd2462a41c3aa04cfa13ccb8cbd0837bf8c631b61f00499a6a79e030f5",
+  "outputsSha256": "b85e690a9268fb271c8176b4800e475338006e244f8e445f8565aa0a3ebdaa62",
   "promptSha256": "9ac76d8eaa32db2e5a937e7148cb65885e7f5191c3ae81e9905dd7b4b676fdaa",
   "realCalls": 2
 }

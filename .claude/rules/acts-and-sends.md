@@ -22,7 +22,7 @@ first, one change at a time across processes (`oneAtATimeAcross`). Its doors:
 - his token's `answer_request_for_owner`: a new person or organization he names answering a request, when no one holds that name
   (`addDirectoryEntryByHisWord`, life#721), and his Yes on an at organization card
   (`addOrganizationPersonByHisWord`, life#874)
-- the main session's `change_directory_entry`, `said` found in his words of that ask (`hisWordsIn`)
+- the main session's `change_directory_entry` on an active owner turn (`hisWordsIn`)
 - `bun life change-directory-entry '<json>'`, run by his own sessions on his words, never by another registered agent (a
   CLI and send-guard refusal via `OWNER_WRITES`).
 
@@ -138,8 +138,7 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
 
 Never add a tool that sends or edits anything beyond this list (`docs/tasks.md`, "The connector"):
 
-- reads; his corrections and fact-check answers; `save_owner_words_to_memory`; `submit_request_for_owner` (a paired agent's card previewed first,
-  asked only when repeated with `previewed`, as at the door; his own at once)
+- reads; his corrections and fact-check answers; `save_owner_words_to_memory`; `submit_request_for_owner` (submitted directly with `shown`; an agent's mail draft warns first only when he recently emailed the recipients, overridden with `acknowledgeRecentMail: true`)
 - `answer_request_for_owner`, his token only, through each kind's own writer: a draft's send, Start on a new matter (asks the
   agent service), `adds` (`addEventByHisWord`), `runs` (`runApifyByHisWord`), an access card's `looks` (`lookAtMac`), `ends` and his Mark step done or Drop on a your move
   card (`endByHisWord`) and his Undo of it (`undoMoveEnd`: exactly what its `move-ended` line closed, while nothing moved since), a new directory entry, his hand edit of a draft (`editDraftByHand`: the card's copy with his

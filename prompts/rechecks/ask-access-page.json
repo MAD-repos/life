@@ -1,9 +1,9 @@
 {
-  "codeSha256": "a383992c7a5e2970269b2c1686818217d165f6f2a819bb84d654768ea9871b38",
+  "codeSha256": "ccc5ff5bf491b87b936c93e6663f9ea0eb19f2ca25d3eb3ad8f77ad28bfefee0",
   "engine": "openrouter",
   "file": "ask-access-page.v3.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1017@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
+  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
   "outcomes": [
     {
       "id": "ask-access-page-owner-contract",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/ask-access-page.calls.json",
-  "outputsSha256": "5c6bd8608928519c72a0ec385efc9171fc5053de7c7a447ece84aea1bc39f482",
+  "outputsSha256": "13dfd21404506f7961a4fb97f770bad57d4fbee140091527cd002c46525ce66f",
   "promptSha256": "9efb1fe25c805c38fcbb6c9a598d2c293cf723f5a3b8523fcedef533f0d4e113",
   "realCalls": 2
 }

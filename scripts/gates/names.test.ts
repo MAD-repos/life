@@ -74,10 +74,6 @@ const CAPS: Record<string, Record<string, number>> = {
     "decisionName:check": 3,
     "decisionName:checkLaterByHisWord": 2,
   },
-  // Kept until B-CARDS splits `memory/owner-requests/submitted-requests.ts`, its one caller, and renames it there (#3005).
-  "apps/server/src/memory/communication-styles/record-style-wants.ts": {
-    "async:draftStyleRefusalOf": 1,
-  },
   "apps/server/src/memory/owner-requests/answer-owner-request.ts": {
     "async:liftLaterOf": 1,
   },

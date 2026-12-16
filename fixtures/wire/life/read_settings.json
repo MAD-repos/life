@@ -464,7 +464,6 @@
       "needs": "pendant",
       "key": "phone.pendantBatteryWarning",
       "label": "Low battery alert",
-      "rules": ["typed"],
       "section": "notifications",
       "value": 20
     },
@@ -501,7 +500,6 @@
       "needs": "pendant",
       "key": "phone.pendantStorageWarning",
       "label": "Full storage alert",
-      "rules": ["typed"],
       "section": "notifications",
       "value": 90
     },
@@ -573,7 +571,6 @@
       "isChanged": false,
       "key": "phone.messagingRows",
       "label": "Show chats by",
-      "rules": ["typed"],
       "section": "messaging",
       "value": "chat"
     },
@@ -722,7 +719,6 @@
       "isChanged": false,
       "key": "phone.appearance",
       "label": "Theme",
-      "rules": ["typed"],
       "section": "appearance",
       "value": "auto"
     },
@@ -1063,7 +1059,6 @@
       "needs": "pendantLight",
       "key": "phone.pendantLight",
       "label": "Pendant light",
-      "rules": ["typed"],
       "section": "pendant",
       "value": 65
     },
@@ -1081,7 +1076,6 @@
       "isChanged": false,
       "key": "phone.noPendant",
       "label": "No pendant",
-      "rules": ["typed"],
       "section": "pendant",
       "value": false
     },
@@ -1607,7 +1601,6 @@
       "isChanged": false,
       "key": "memoryLanguage",
       "label": "Memory language",
-      "rules": ["confirm"],
       "section": "ai",
       "value": "English"
     },

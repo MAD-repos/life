@@ -335,18 +335,18 @@ test("his words told to one agent go there; its agent ended, to a worker the age
   expect(d.entryOf(kept)).toBeNull();
 });
 
-test("his phone's own settings are typed: never set on spoken words", async () => {
+test("typed phone settings are never set on spoken words", async () => {
   const d = agentServiceOf();
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   try {
-    spoken("switch to dark view");
+    spoken("use Mac dictation");
     await d.receive();
     const ref = await d.toldMain(1);
     const main = agentInRole(d.s.agentService.db, "main")?.id ?? "";
     expect(
       await callAgentToolOf(d.s, main, "change_setting", {
-        changes: [{ key: "phone.appearance", value: "dark" }],
-        said: "switch to dark view",
+        changes: [{ key: "phone.dictation", value: "host" }],
+        said: "use Mac dictation",
       })
     ).toContain("Not done");
     d.s.fake.exit(ref, true);
