@@ -8,7 +8,7 @@ import {
   requestAssignmentsOf,
 } from "../../agent-service-reads/owner-request-assignment-reads";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
-import { initiativeSince } from "../../core/settings";
+import { initiativeSince, ownerWorkSince } from "../../core/settings";
 import {
   DRAFT_CONTESTED,
   DRAFT_KEPT,
@@ -75,6 +75,24 @@ const resolveMatterCardAssignment = (
   return opts.canClaim
     ? claimMatterCardWorker(agentService, matterId, opts)
     : undefined;
+};
+
+// A claim itself creates a due first turn, even if dispatch later filters its event.
+const canClaimForCard = (
+  name: string,
+  data: { answer?: { at: string }; revision?: { at: string } }
+): boolean => {
+  if (
+    name !== OWNER_REQUEST_ANSWERED &&
+    name !== OWNER_REQUEST_REVISION_ASKED
+  ) {
+    return false;
+  }
+  const since = ownerWorkSince();
+  const action = name === OWNER_REQUEST_ANSWERED ? data.answer : data.revision;
+  return (
+    since === undefined || Date.parse(action?.at ?? "") >= Date.parse(since)
+  );
 };
 
 // His answers to the agents' cards, polled into their queues each tick (`agent-service-cycle.ts`).
@@ -207,9 +225,7 @@ export function pollAnswers(agentService: AgentService) {
             card && name !== OWNER_REQUEST_REVISION_ASKED
               ? hearingOf(card)
               : [];
-          const canClaim =
-            name === OWNER_REQUEST_ANSWERED ||
-            name === OWNER_REQUEST_REVISION_ASKED;
+          const canClaim = canClaimForCard(name, e.data);
           return [
             ...wakesOf([e.data.id], deliveryId, e.data, canClaim),
             // The merged card's agent hears his answer, never the holder's words or its `onSilence`.

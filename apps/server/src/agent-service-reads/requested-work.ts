@@ -219,6 +219,25 @@ export const isRegistrationAssignment = (
     )
     .get(agent)?.id === assignment;
 
+export const isPendingOwnerStart = (
+  db: Database,
+  s: AssignmentRow,
+  cutoff: number
+): boolean =>
+  !readBoundary(db, s.id) &&
+  s.opened_by === "owner" &&
+  Date.parse(s.opened_at) >= cutoff &&
+  (s.said !== null ||
+    (s.matter_id === null &&
+      isRegistrationAssignment(db, s.agent_id, s.id) &&
+      agentOf(db, s.agent_id)?.role === null &&
+      Date.parse(agentOf(db, s.agent_id)?.created_at ?? "") >= cutoff)) &&
+  !db
+    .query(
+      "select 1 from turn where assignment_id = ? and begun_at is not null limit 1"
+    )
+    .get(s.id);
+
 /** Admission for both the first selection and the recheck at claim, and for in-turn steering. */
 export const requestedWakeOf = (
   db: Database,
@@ -232,20 +251,7 @@ export const requestedWakeOf = (
   const wait = requestedWaitSince(db, s, since);
   const cutoff = Date.parse(since);
   const boundary = readBoundary(db, s.id);
-  const isFirst =
-    !boundary &&
-    s.opened_by === "owner" &&
-    Date.parse(s.opened_at) >= cutoff &&
-    (s.said !== null ||
-      (s.matter_id === null &&
-        isRegistrationAssignment(db, s.agent_id, s.id) &&
-        agentOf(db, s.agent_id)?.role === null &&
-        Date.parse(agentOf(db, s.agent_id)?.created_at ?? "") >= cutoff)) &&
-    !db
-      .query(
-        "select 1 from turn where assignment_id = ? and begun_at is not null limit 1"
-      )
-      .get(s.id);
+  const isFirst = isPendingOwnerStart(db, s, cutoff);
   return {
     allowClock: wait !== undefined || isFirst,
     events: events.filter((e) => {

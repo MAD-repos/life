@@ -52,6 +52,7 @@ import {
   phaseOf,
   STEP,
 } from "../test-support/held-matter";
+import { activate } from "../test-support/requested-controls-fixture";
 import {
   ANA,
   advance,
@@ -69,14 +70,6 @@ import {
 import { pollMessages, readPeopleOnce } from "./agent-service-polls";
 import { steerRunningTurns } from "./steer-running-turns";
 import { wakeDue } from "./wake-due";
-
-const activate = (): void => {
-  const def = settingDefinitionOf("agentService.requestedWorkSince");
-  if (!def) {
-    throw new Error("missing setting");
-  }
-  writeSettings(SETTINGS, settingsWithOf(readSettings(), def, false));
-};
 
 const enable = (): void => {
   const before = readSettings();
@@ -227,6 +220,36 @@ const reply = async (t: TestService): Promise<void> => {
   advance(THIRD * MIN);
   await wakeDue(t.agentService);
 };
+
+describe("pending owner work across activation", () => {
+  it("dispatches a committed owner handover across activation", async () => {
+    await withBook([toDo(STEP, "Fix the boiler")], MATTER, async () => {
+      const { agentService, agent, assignment } = await handOverMatter();
+      advance(MIN);
+      activate();
+      await wakeDue(agentService);
+      await flush();
+      expect(openTurn(agentService.db, agent)?.assignment_id).toBe(assignment);
+    });
+  });
+
+  it("dispatches a pending owner Start once across activation", async () => {
+    const t = setup();
+    enable();
+    const id = register(t.agentService, {
+      brief: "Check a receipt",
+      folder: t.dir,
+      runtime: "fake",
+    });
+    advance(MIN);
+    activate();
+    await wakeDue(t.agentService);
+    await flush();
+    await wakeDue(t.agentService);
+    expect(t.turns(id)).toHaveLength(1);
+    expect(t.fake.said).toHaveLength(1);
+  });
+});
 
 describe("fresh initiative", () => {
   it("initiative ignores stale clocks and delayed lapses, keeps an actual pending answer and admits a new message once", async () => {
