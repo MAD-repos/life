@@ -32,7 +32,7 @@ concurrency:
 jobs:
   check:
     name: ${{ matrix.label }}
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.group == 'all' || inputs.group == matrix.group }}
+    if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -45,22 +45,25 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name != 'workflow_dispatch' || inputs.group == 'all' || inputs.group == matrix.group
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
           fetch-depth: 0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: github.event_name != 'workflow_dispatch' || inputs.group == 'all' || inputs.group == matrix.group
         with:
           bun-version-file: package.json
           no-cache: true
-      - run: |
+      - if: github.event_name != 'workflow_dispatch' || inputs.group == 'all' || inputs.group == matrix.group
+        run: |
           EXPECTED_SHA="${{ github.event.pull_request.head.sha || github.sha }}"
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
           git config --global user.name "Life CI"
           git config --global user.email "ci@example.com"
           bun install --frozen-lockfile --ignore-scripts
       - name: Check the live GNU process table
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && (github.event_name != 'workflow_dispatch' || inputs.group == 'all' || inputs.group == matrix.group)
         run: |
           bun -e '
             import { PS_COMMAND, parseProcessTable } from "./scripts/gates/run-step";
@@ -68,15 +71,15 @@ jobs:
             if (!ps.success || !parseProcessTable(ps.stdout.toString()).some(row => row.pid === process.pid)) {
               throw new Error("Current process missing from parsed GNU ps output");
             }'
-      - if: runner.os == 'Linux'
+      - if: runner.os == 'Linux' && (github.event_name != 'workflow_dispatch' || inputs.group == 'all' || inputs.group == matrix.group)
         run: bun test --isolate scripts/gates/run-step.test.ts scripts/gates/check-trees.test.ts
       - name: Select Xcode
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && (github.event_name != 'workflow_dispatch' || inputs.group == 'all' || inputs.group == matrix.group)
         run: |
           test -d /Applications/Xcode_27.2.app/Contents/Developer
           echo 'DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer' >> "$GITHUB_ENV"
       - name: Check application prerequisites
-        if: matrix.group == 'application'
+        if: matrix.group == 'application' && (github.event_name != 'workflow_dispatch' || inputs.group == 'all' || inputs.group == matrix.group)
         run: |
           if ! command -v timeout >/dev/null 2>&1 || ! command -v restic >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1 || ! openssl version | grep -qi '^OpenSSL'; then
             HOMEBREW_NO_AUTO_UPDATE=1 brew install coreutils restic openssl ffmpeg
@@ -99,7 +102,7 @@ jobs:
           openssl version
           bun -e 'import { Database } from "bun:sqlite"; console.log(new Database(":memory:").query("select sqlite_version(), iif(1, 1, 0, 0, 0)").get())'
       - name: Install Swift check tools
-        if: matrix.group == 'apple'
+        if: matrix.group == 'apple' && (github.event_name != 'workflow_dispatch' || inputs.group == 'all' || inputs.group == matrix.group)
         run: |
           HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
           mkdir "$RUNNER_TEMP/swift-tools"
@@ -114,6 +117,7 @@ jobs:
           install_tool ast-grep/ast-grep/releases/download/0.51.3/app-aarch64-apple-darwin.zip 7954eab1e2803d1485f263377be7f359db6d3915312b5d773cd575eb009330b1
           echo "$PWD" >> "$GITHUB_PATH"
       - name: Run synthetic checks
+        if: github.event_name != 'workflow_dispatch' || inputs.group == 'all' || inputs.group == matrix.group
         env:
           GROUP: ${{ matrix.group }}
           TEST_FILTER: ${{ inputs.filter }}
