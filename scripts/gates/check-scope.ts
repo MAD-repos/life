@@ -75,6 +75,8 @@ const RELEASE_FILES = new Set([
   "scripts/gates/check-swift-targets.ts",
   "scripts/gates/swift-check-steps.ts",
   "scripts/gates/outgoing.ts",
+  // The L's MARK_SCALE, which the app package draws its mark at (`scripts/packaging/app.ts`).
+  "scripts/gen/life-l.ts",
 ]);
 export const isReleasePath = (file: string): boolean =>
   RELEASE_FILES.has(file) ||

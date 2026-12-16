@@ -65,7 +65,8 @@
     "scripts/gates/scrub-check.ts",
     "scripts/gates/check-swift-targets.ts",
     "scripts/gates/swift-check-steps.ts",
-    "scripts/gates/outgoing.ts"
+    "scripts/gates/outgoing.ts",
+    "scripts/gen/life-l.ts"
   ],
   "strict": [
     "apps/**/skills/**",
@@ -117,6 +118,7 @@
     "scripts/gates/scrub-check.ts",
     "scripts/gates/check-swift-targets.ts",
     "scripts/gates/swift-check-steps.ts",
-    "scripts/gates/outgoing.ts"
+    "scripts/gates/outgoing.ts",
+    "scripts/gen/life-l.ts"
   ]
 }
