@@ -177,6 +177,14 @@ import LifeTransport
             return "\(number.prefix(1).uppercased() + number.dropFirst()) things wait on you:"
         }
 
+        private struct Reply: Sendable {
+            var status = 200
+            var headers = ["content-type": "application/json"]
+            var chunks: [Data] = []
+            var failure: URLError.Code?
+            var pace: Double?
+        }
+
         struct Held {
             let scenario: E2EScenario
             let fixtures: URL
@@ -203,7 +211,11 @@ import LifeTransport
             E2E.isOn || request.url?.host()?.hasSuffix(".e2e.test") == true
         }
         override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-        override func stopLoading() { Self.note("stopped \(request.url?.path() ?? "")") }
+        private let delivery: Mutex<Task<Void, Never>?> = .init(nil)
+        override func stopLoading() {
+            delivery.withLock { $0?.cancel() }
+            Self.note("stopped \(request.url?.path() ?? "")")
+        }
         static func note(_ text: String) {
             guard let dir = state.withLock({ $0?.dir }),
                 let data = try? JSONSerialization.data(withJSONObject: ["note": text])
@@ -217,14 +229,6 @@ import LifeTransport
         }
 
         // MARK: Answering
-
-        private struct Reply {
-            var status = 200
-            var headers = ["content-type": "application/json"]
-            var chunks: [Data] = []
-            var failure: URLError.Code?
-            var pace: Double?
-        }
 
         private static func json(_ object: Any, status: Int = 200) -> Reply {
             Reply(status: status, chunks: [(try? JSONSerialization.data(withJSONObject: object)) ?? Data()])
@@ -245,12 +249,25 @@ import LifeTransport
                     url: url, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: reply.headers)
             else { return }
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            for chunk in reply.chunks {
-                if let pace = reply.pace { Thread.sleep(forTimeInterval: pace) }
-                client?.urlProtocol(self, didLoad: chunk)
+            guard let pace = reply.pace else {
+                for chunk in reply.chunks { client?.urlProtocol(self, didLoad: chunk) }
+                finish(reply)
+                return
             }
-            // When a paced answer ended, so a flow can check what reached Life while it was still answering.
-            if reply.pace != nil { Self.note("paced answer ended") }
+            // Never block URLProtocol's loading queue. A second ask can arrive mid-answer.
+            let paced: Task<Void, Never> = Task { @Sendable [self, reply, pace] in
+                for chunk in reply.chunks {
+                    do { try await Task.sleep(for: .seconds(pace)) } catch { return }
+                    client?.urlProtocol(self, didLoad: chunk)
+                }
+                // A long poll has a delay too, but is not an answer.
+                if reply.headers["content-type"] == "text/event-stream" { Self.note("paced answer ended") }
+                finish(reply)
+            }
+            delivery.withLock { $0 = paced }
+        }
+
+        private func finish(_ reply: Reply) {
             if let failure = reply.failure {
                 client?.urlProtocol(self, didFailWithError: URLError(failure))
             } else {

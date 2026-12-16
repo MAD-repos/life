@@ -1,7 +1,7 @@
 {
-  "codeSha256": "ced2278b4841469048566b434d024c56fee196d056410b89f2e6c5e3df6df6f7",
+  "codeSha256": "37f74b3bb01331a5648af5b7c8003af0de8ee18671a4ee415ba6b8c8b2d2617f",
   "engine": "openrouter",
-  "file": "main-session.v10.md",
+  "file": "main-session.v11.md",
   "mode": "live",
   "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@deepinfra/fp8,morph/fp8=high allmodels:deepseek/deepseek-v4.1-flash-abliterated@refuseless,hopper=high",
   "outcomes": [
@@ -10,18 +10,32 @@
       "inputSha256": "785c3876f5b660f1189e7e12c0fea9a8661bd643720f1d34d4e187a84fe3a8b5",
       "outputSha256": "8b1bbd6957696ff65f348b142fba4e8af6816d0ae57d64523720ad72b6f2f8c2",
       "passed": true,
-      "systemSha256": "40c0e1550df3188fbb2f9228d8ab4bef0997216743bb36be62d281839092f1e4"
+      "systemSha256": "92a41941c311ecb79197cf216f5284d1011cadcc8652e0b50a6160be494a6241"
     },
     {
       "id": "B-block-phrase",
       "inputSha256": "0ef18ecd3b0a755a3a1d828c1807e6f999235cc5761cca97abf60994a29beddc",
-      "outputSha256": "596a4b7a0744d0d1170fbae0881f4034141698a85796805761e9ab7916d53e33",
+      "outputSha256": "3adfdb3054c7f2d32c78401d03aaa93b3e41e47505bf9a3f9240be51003745db",
       "passed": true,
-      "systemSha256": "40c0e1550df3188fbb2f9228d8ab4bef0997216743bb36be62d281839092f1e4"
+      "systemSha256": "92a41941c311ecb79197cf216f5284d1011cadcc8652e0b50a6160be494a6241"
+    },
+    {
+      "id": "progress-open-question",
+      "inputSha256": "2b431b3a2425eded9bac1f5b69700b9ea900ebc3f9587bdcf4eedf9846cdfc41",
+      "outputSha256": "eae354e282008d49c21151edfaa9de2ff62c826ee4aa555dc5df264a691c752b",
+      "passed": true,
+      "systemSha256": "92a41941c311ecb79197cf216f5284d1011cadcc8652e0b50a6160be494a6241"
+    },
+    {
+      "id": "progress-no-evidence",
+      "inputSha256": "f74da0c4b80580bca93e6e03a68cb3160f6436d1483204660f9f5bac46fd38b0",
+      "outputSha256": "89b906baf1ad3c4269d7d3a52de96b14dbef4604abc1820adb8f8bc928a23cc0",
+      "passed": true,
+      "systemSha256": "92a41941c311ecb79197cf216f5284d1011cadcc8652e0b50a6160be494a6241"
     }
   ],
   "outputs": "prompts/rechecks/main-session.calls.json",
-  "outputsSha256": "ed28976fc854f9284cad579669f75b8f16c3b0d0e421b2794bd862c6caa723f5",
-  "promptSha256": "ace52a0884d3002eb3ccafede031d7d1757a5e48abdefb95244a754257861307",
-  "realCalls": 2
+  "outputsSha256": "10bef071ac26edd1610a48f8e17f049021dd0cf8b50b2801bcd757ee671d7fab",
+  "promptSha256": "191701a0f45f8a858835b3726638129efbc7142ab65cc4f40929489c699032cd",
+  "realCalls": 4
 }

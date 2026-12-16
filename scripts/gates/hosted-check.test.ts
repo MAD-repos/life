@@ -102,13 +102,16 @@ describe("hosted workflow", () => {
     expect(source).toContain("github.ref == 'refs/heads/main'");
   });
 
-  it("runs planned synthetic groups read-only on main, pull requests and branch dispatch without credentials", async () => {
+  it("runs planned synthetic groups read-only on dispatch and main's Swift refresh, never on PRs, without credentials", async () => {
     const source = await Bun.file(".github/workflows/portable.yml").text();
     const workflow = workflowSchema.parse(YAML.parse(source));
     expect(workflow.on).toMatchObject({
-      pull_request: { branches: ["main"] },
-      push: { branches: ["main"] },
+      push: {
+        branches: ["main"],
+        paths: expect.arrayContaining(["apps/ios/**"]),
+      },
     });
+    expect(workflow.on).not.toHaveProperty("pull_request");
     expect(workflow.permissions).toStrictEqual({ contents: "read" });
     expect(source).not.toMatch(unsafeConfig);
     expect(workflow.jobs.plan.if).toContain("workflow_dispatch");

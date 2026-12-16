@@ -113,7 +113,7 @@ test("his first words register the main session and start its session holding it
   expect(lines[3]).toEqual({
     kind: "step",
     verb: "Opening",
-    what: "what Life holds",
+    what: "the original source",
   });
   const a = main();
   expect(a).toMatchObject({ role: "main", session: ref, status: "active" });

@@ -1,5 +1,5 @@
 {
-  "codeSha256": "e1d81b5f8f13df68223aa47f648da77598b0142a5f68c473c968e192debdc642",
+  "codeSha256": "92b5308c300101d4d3a92fb6bb7558ca4603064cec8b872bbcd10058239d7b0a",
   "engine": "openrouter",
   "file": "agent-service-brief.v4.md",
   "mode": "live",
@@ -10,18 +10,18 @@
       "inputSha256": "a4ea87d21798a0a65626e92ab18a55972ae7a2abde13c7bf8da06632f2c049af",
       "outputSha256": "7e0c9728a8e9d0ef487f64627b99000a046827e4d8c519c80e725397549145c6",
       "passed": true,
-      "systemSha256": "ac5bd86c66cf5bdfc7ac0164b344e8ec1385a6b19a29d6c2898e535bb486b8fb"
+      "systemSha256": "ecf1e50f3b3c301c2f245e74372d187c2199c8c6ae5bac8dd15ccb342926e69a"
     },
     {
       "id": "agent-service-brief-standing-contract-kept",
       "inputSha256": "fafb1a7459ea82765fb62d5c2431e365858824fee47429444ff2fb64b3325788",
       "outputSha256": "629bf5d46ca98a51075d201b99b4f0796a72cb08a856883b1647ebc619948a32",
       "passed": true,
-      "systemSha256": "ac5bd86c66cf5bdfc7ac0164b344e8ec1385a6b19a29d6c2898e535bb486b8fb"
+      "systemSha256": "ecf1e50f3b3c301c2f245e74372d187c2199c8c6ae5bac8dd15ccb342926e69a"
     }
   ],
   "outputs": "prompts/rechecks/agent-service-brief.calls.json",
-  "outputsSha256": "70485e404728fbc66e7d1dbd0b4eeec3d4a92816fb7774cacd4f99a34e07eb87",
+  "outputsSha256": "d9958476346acfa58c73f50114a86ac1fa718969922db682b9354cb5a89b5f5b",
   "promptSha256": "f4fed500a385b692dd1f1fb4659c3df3aa0e17d34d906f2a13649cf8f16b2e95",
   "realCalls": 2
 }

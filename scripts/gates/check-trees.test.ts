@@ -1,9 +1,11 @@
 import { afterAll, describe, expect, it, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitOut } from "@life/server/src/core/git";
 import { formatStepDuration } from "./check-runner";
+import { readChangedPaths } from "./check-scope";
 import { swiftTargetsOf } from "./check-swift-targets";
 import {
   checkLaneOf,
@@ -20,6 +22,27 @@ import {
 
 const parent = mkdtempSync(join(tmpdir(), "check-trees-"));
 afterAll((): void => rmSync(parent, { force: true, recursive: true }));
+
+describe("check scope", () => {
+  test("hosted and local selectors see both sides of a fixture rename with a newline", async (): Promise<void> => {
+    const repo = join(parent, "rename");
+    gitOut(parent, ["init", "-q", repo]);
+    gitOut(repo, ["config", "user.email", "test@example.test"]);
+    gitOut(repo, ["config", "user.name", "Test"]);
+    await mkdir(join(repo, "fixtures"));
+    const old = "fixtures/example.json";
+    const renamed = "renamed\nexample.txt";
+    await writeFile(join(repo, old), "{}");
+    gitOut(repo, ["add", "."]);
+    gitOut(repo, ["commit", "-qm", "base"]);
+    gitOut(repo, ["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    gitOut(repo, ["mv", old, renamed]);
+    gitOut(repo, ["commit", "-qm", "rename"]);
+    const hosted = readChangedPaths(repo, "origin/main...HEAD");
+    expect(hosted).toStrictEqual([old, renamed]);
+    expect(readCheckChanges(repo).changed).toStrictEqual(hosted);
+  });
+});
 
 test("a clean tree that passed is known to every worktree; a dirty one never is", (): void => {
   const repo = join(parent, "repo");

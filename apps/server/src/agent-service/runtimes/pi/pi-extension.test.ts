@@ -9,7 +9,6 @@ import { READS_SERVER } from "../contract";
 import { OUTSIDE_NOTICE, outsideDataOf } from "../tool-results";
 import lifeExtension, {
   configOfEnv,
-  contextOf,
   isolatedBashEnv,
   PI_EXTENSION_COMMAND,
   PI_EXTENSION_ENV,
@@ -248,34 +247,17 @@ test("guards pi's every call (a subagent's too, a tool neither shell nor MCP), r
   }
 }, 30_000);
 
-test("an earlier turn's tool answers reach the model as a note, the agent tool server's and this turn's whole", () => {
-  const answer = (id: string, toolName: string, text: string) => ({
-    content: [{ text, type: "text" }],
-    isError: false,
-    role: "toolResult",
-    timestamp: 0,
-    toolCallId: id,
-    toolName,
+test("isolatedBashEnv strips dynamic control credentials alongside agent and provider secrets", () => {
+  const e = PI_EXTENSION_ENV;
+  const cleaned = isolatedBashEnv({
+    KEEP: "ok",
+    [e.agentToolKey]: "door",
+    [e.controlCmd]: "life-ctl-1234",
+    [e.controlKey]: "deadbeef",
+    [e.key]: "provider",
+    [e.reads]: "reads",
   });
-  const long = "x".repeat(5000);
-  const messages = [
-    { content: "wake one", role: "user", timestamp: 0 },
-    answer("a", "mcp__life_connector__read_chat_history", long),
-    answer("b", "mcp__agent_service__submit_request_for_owner", long),
-    answer("c", "bash", "short"),
-    { content: "wake two", role: "user", timestamp: 0 },
-    answer("d", "bash", long),
-  ] as unknown as Parameters<typeof contextOf>[0];
-  const sent = contextOf(messages)?.messages as unknown as {
-    content: { text: string }[];
-  }[];
-  expect(sent[1]?.content[0]?.text).toBe(
-    "(mcp__life_connector__read_chat_history's answer of an earlier turn, 5000 characters, is out of your context: call it again if you need it.)"
-  );
-  expect(sent[2]?.content[0]?.text).toBe(long);
-  expect(sent[3]?.content[0]?.text).toBe("short");
-  expect(sent[5]?.content[0]?.text).toBe(long);
-  expect(contextOf(messages.slice(3))).toBeUndefined();
+  expect(cleaned).toStrictEqual({ KEEP: "ok" });
 });
 
 test("a second Life's extension takes the reads its spawn gave (a frozen copy's), by its agent tool server's key, none of his hooks or search, the keys gone from the environment", () => {

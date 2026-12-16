@@ -42,7 +42,7 @@ Optional SwiftUI references in `.claude/skills/` include `apple-motion-feel`, `l
 
 ## Live owner design iteration (fast loop)
 
-- When the owner is iterating live on small UI tweaks, skip the independent reviewer and keep one warm simulator (iPhone Duo or iPhone 18 Pro) open in T3's Device panel (`device_open`).
+- When the owner is iterating live on small UI tweaks, skip the independent reviewer. Keep up to two warm simulators open in T3's Device panel (`device_open`) for side by side checks of appearance or layout.
 - Reuse one persistent Debug `DerivedData` path (e.g. `derived/ios-dev`) for fast incremental `xcodebuild` + `simctl install` + `agent-device open`, so each tweak appears live in seconds.
 - Defer full repo checks until the owner is happy with the batch of tweaks, then close the session cleanly.
 
