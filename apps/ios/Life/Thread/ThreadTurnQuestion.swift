@@ -91,7 +91,7 @@ struct ThreadTurnQuestion: View {
                 // As the prototype's `.q`: a clock and when it goes.
                 HStack(spacing: Metrics.Spacing.xs) {
                     Glyph(.clock, size: 13)
-                    Text("when you’re back")
+                    Text("Waiting for a connection")
                 }
                 .font(.threadCaption).foregroundStyle(Palette.muted)
             }

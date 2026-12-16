@@ -223,6 +223,7 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
         }
     }
 
+    public var askKey: String?
     /// Life's number for the entry: what a reaction names.
     public let id: Int
     public var timeZone: String?

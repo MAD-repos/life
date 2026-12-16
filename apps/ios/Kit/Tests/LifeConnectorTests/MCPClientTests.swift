@@ -62,13 +62,14 @@ private func progress(_ token: String, _ message: String) -> String {
 }
 
 @Test func aStreamGivesItsProgressThenTheResult() async throws {
-    let host = newHost()
-    let mcp = client(host: host) { request in
+    let mcp = client(host: newHost()) { request in
         let params = request.json["params"] as? [String: Any]
         let token = (params?["_meta"] as? [String: Any])?["progressToken"] as? String ?? ""
         return .stream(
-            progress("someone-else", "ignored"), progress(token, "one"), progress(token, "two"),
-            "data: \(resultMessage("done"))\n\n")
+            progress("someone-else", "ignored"), progress(token, "one"),
+            #"data: {"jsonrpc":"2.0","method":"notifications/progress","params":{"progressToken":"\#(token)","progress":2}}"#
+                + "\n\n",
+            progress(token, "two"), "data: \(resultMessage("done"))\n\n")
     }
     let heard = Mutex<[String]>([])
     let text = try await mcp.call("change_registered_agent", ["action": "start"]) { message in

@@ -86,6 +86,7 @@ import { withRequestChatFiles } from "./owner-request-chat-files";
 
 /** How many days of the thread a page holds. */
 const PAGE_DAYS = 3;
+const ASK_UUID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/iu;
 
 /** A thread item's state, the only place that names one. The phone alone adds `queued` (answered while offline). */
 export const ITEM_STATES = [
@@ -322,7 +323,12 @@ const closedWhyOf = (d: SubmittedRequestForOwner) => {
  * screen shows (`openingOf`). With `ifNot` its version, only `unchangedOf` it.
  */
 export async function readLifeConversation(
-  o: { beforeId?: number; before?: string; ifNot?: string } = {}
+  o: {
+    beforeId?: number;
+    before?: string;
+    ifNot?: string;
+    isHisPhone?: boolean;
+  } = {}
 ) {
   const now = clock();
   const to = o.before ?? now.toISOString();
@@ -405,6 +411,10 @@ export async function readLifeConversation(
       .map((e) => ({
         answer: e.answer,
         answeredAt: e.answered_at,
+        askKey:
+          o.isHisPhone === true && e.askKey !== null && ASK_UUID.test(e.askKey)
+            ? e.askKey
+            : undefined,
         at: e.asked_at,
         error: e.error,
         // The files he attached, in his order (`GET /files/<id>` serves each).

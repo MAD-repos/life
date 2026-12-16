@@ -1,5 +1,12 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, expect, test as it, spyOn } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  test as it,
+  spyOn,
+} from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { z } from "zod";
@@ -80,6 +87,18 @@ const entry = (words: string, refs: string[]) =>
       new Date().toISOString(),
     ]
   );
+
+describe("recovering a disconnected ask", () => {
+  it("only the phone receives the ask UUID to reconcile its pending row", async () => {
+    const askKey = crypto.randomUUID();
+    entry("Hello", []);
+    db.run("update thread_entry set ask_key = ?", [askKey]);
+    expect(JSON.stringify(await readLifeConversation())).not.toContain(askKey);
+    expect(
+      JSON.stringify(await readLifeConversation({ isHisPhone: true }))
+    ).toContain(askKey);
+  });
+});
 
 it("an ask with no answer past ten minutes reads as ended unanswered; a newer one is still under way", async () => {
   const ask = (minutesAgo: number) =>

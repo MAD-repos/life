@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { describe, expect, jest, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
@@ -177,4 +177,67 @@ test("progress-step-closed: a step outside ProgressStep does not compile", () =>
   // @ts-expect-error "plann" is no step: tsc fails here when the union stops being closed.
   call.report({ step: "plann" });
   expect(steps).toHaveLength(1);
+});
+
+describe("ask_life transport", () => {
+  test("ask_life keeps a quiet stream alive without reporting a fictional step", async () => {
+    const server = lifeServerOf(
+      "connector",
+      new McpServer({ name: "test", version: "1" })
+    );
+    tool(server, {
+      access: "read",
+      input: z.object({}),
+      name: "ask_life",
+      run: (_a: unknown, call: ToolCall): Promise<"ok"> => {
+        call.report({ step: "thinking" });
+        const quietMs = 6000;
+        jest.advanceTimersByTime(quietMs);
+        return Promise.resolve<"ok">("ok");
+      },
+      says: "A made-up tool.",
+    });
+    jest.useFakeTimers();
+    try {
+      const response = await createMcpHandler(() => server.mcp).fetch(
+        new Request("https://life.example.test/mcp", {
+          body: JSON.stringify({
+            id: 1,
+            jsonrpc: "2.0",
+            method: "tools/call",
+            params: {
+              _meta: { ...META, progressToken: "p" },
+              arguments: {},
+              name: "ask_life",
+            },
+          }),
+          headers: {
+            accept: "application/json, text/event-stream",
+            "content-type": "application/json",
+            "mcp-method": "tools/call",
+            "mcp-name": "ask_life",
+            "mcp-protocol-version": "2026-07-28",
+          },
+          method: "POST",
+        })
+      );
+      const events = (await response.text())
+        .split("\n")
+        .filter((l) => l.startsWith("data:"))
+        .map((line): unknown => JSON.parse(line.slice("data:".length)));
+      const totalFrames = 5;
+      expect(events).toHaveLength(totalFrames);
+      expect(events[0]).toMatchObject({
+        params: { message: JSON.stringify({ step: "thinking" }) },
+      });
+      expect(events[1]).toStrictEqual({
+        jsonrpc: "2.0",
+        method: "notifications/progress",
+        params: { progressToken: "p", progress: 2 },
+      });
+      expect(events.at(-1)).toHaveProperty("result");
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });

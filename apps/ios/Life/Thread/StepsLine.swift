@@ -13,6 +13,7 @@ struct StepsLine: View {
     private var standing: String {
         switch stage {
         case .sending: UICopy.sending
+        case .reconnecting: "Reconnecting…"
         case .received: UICopy.received
         case .queued: UICopy.queuedAsk
         case .thinking: UICopy.thinking

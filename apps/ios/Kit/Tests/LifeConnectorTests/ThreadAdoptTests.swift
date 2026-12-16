@@ -3,6 +3,7 @@
 @testable import LifeTransport
 @testable import LifeWire
 import Foundation
+import Synchronization
 import Testing
 import Wire
 
@@ -45,4 +46,43 @@ private func record(_ id: Int, words: String, answer: String) throws -> ThreadWi
     let wire = String(decoding: try JSONEncoder().encode([record(4, words: "Hi", answer: "Yes.")]), as: UTF8.self)
     cache.store(#"{"pending":[],"wire":\#(wire)}"#, key: "thread")
     #expect(LifeThread(api: FakeLife(), cache: cache).entries.map(\.entry) == [4])
+}
+
+@MainActor @Test(arguments: [MCPError.timedOut, .streamDropped])
+internal func droppedAskReattachesWithoutForegroundChange(_ failure: MCPError) async throws {
+    let life: FakeLife = .init()
+    let thread: LifeThread = .init(api: life)
+    life.asked = { _ in throw failure }
+    let id: UUID = try #require(thread.ask("Hello", screen: MainSessionScreen()))
+    try await until { thread.live[id]?.stage == .reconnecting }
+    #expect(thread.entries.first?.phase == .sending)
+    life.asked = { _ in reply }
+    try await until { thread.entries.first?.answer == "Done." }
+    let keys: [String?] = life.askedKeys.withLock { $0 }
+    #expect(keys.count == 2 && keys[0] == keys[1])
+}
+
+@MainActor @Test internal func droppedAskSettlesByKeyFromHistoryBeforeRetry() async throws {
+    let life: FakeLife = .init()
+    let thread: LifeThread = .init(api: life)
+    life.asked = { _ in throw MCPError.streamDropped }
+    let id: UUID = try #require(thread.ask("Hello", screen: MainSessionScreen()))
+    var finished: ThreadWireEntry = try record(4, words: "Hello", answer: "Done.")
+    finished.askKey = thread.entries.first?.key
+    thread.refreshConversation = { [weak thread] in thread?.adopt([finished]) }
+    try await until { thread.entries.first?.answer == "Done." }
+    #expect(thread.entries.count == 1 && thread.entries.first?.id == id)
+    #expect(life.askedKeys.withLock { $0.count } == 1)
+}
+
+@MainActor @Test internal func stopDuringReconnectDoesNotResubmit() async throws {
+    let life: FakeLife = .init()
+    let thread: LifeThread = .init(api: life)
+    life.asked = { _ in throw MCPError.streamDropped }
+    let id: UUID = try #require(thread.ask("Hello", screen: MainSessionScreen()))
+    try await until { thread.live[id]?.stage == .reconnecting }
+    await thread.stop()
+    await thread.sendWaiting(screen: MainSessionScreen())
+    #expect(thread.entries.first?.phase == .stopped)
+    #expect(life.askedKeys.withLock { $0.count } == 2)
 }
