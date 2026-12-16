@@ -29,6 +29,8 @@ import LifeTransport
             || defaults.string(forKey: "e2ePaired") != nil
             || defaults.bool(forKey: "e2eReset")
         private static let dir = defaults.string(forKey: "e2eDir").map { URL(filePath: $0) }
+        /// Longer than the fixtures' recordings (the conversation plays about 40 s).
+        private static let voiceToneSeconds = 60
 
         /// `-e2eAwayLimit <seconds>`: a return from the background after that long opens on Life (5 minutes outside a
         /// run), so a capture can show the return rule live.
@@ -71,7 +73,7 @@ import LifeTransport
             // The lab's voice clips play a quiet tone (the fixtures' job), so read-along runs with no server.
             ClipAudio.writeTone(job: "11111111-2222-3333-4444-555555555555", seconds: 5)
             seedPairing(tokens)
-            if scenario.voice == true { seedVoiceServer() }
+            if scenario.voice != nil { seedVoiceServer() }
         }
 
         private static func readScenario(at file: String) -> (Data, E2EScenario)? {
@@ -109,7 +111,7 @@ import LifeTransport
         /// job, a quiet tone already on the phone.
         private static func seedVoiceServer() {
             _ = DeviceToken.app.pair(Pairing(server: FakeLife.voiceHost, token: "e2e-voice"))
-            ClipAudio.writeTone(job: "00000000-0000-4000-8000-000000000003", seconds: 60)
+            ClipAudio.writeTone(job: "00000000-0000-4000-8000-000000000003", seconds: voiceToneSeconds)
         }
 
         /// Once the stores stand: a link to open, and the test's steps: a new one reads Life again (the app's own
@@ -159,6 +161,8 @@ import LifeTransport
             /// Life's state moves on once it has this answer: the next step begins.
             var advance: Bool?
         }
+        /// `"voice": {}`: the fake voice server is paired.
+        internal struct VoiceServer: Decodable, Sendable {}
         var name: String
         var origins: [String: String]
         var steps: [Step]
@@ -169,7 +173,7 @@ import LifeTransport
         var text: String?
         /// Also paired to the fake voice server (`FakeLife.voiceHost`), which answers a cited turn and conversation from
         /// the server's wire fixtures (`turn-clip`, `conversation`).
-        var voice: Bool?
+        internal var voice: VoiceServer?
         /// Seconds between the lines of that answer, which then comes as it is written: a step, its words a few at a time,
         /// then its block (for watching motion).
         var pace: Double?
@@ -209,9 +213,9 @@ import LifeTransport
             var signals: [String: [String: Bool]] = [:]
         }
         static let state = Mutex<Held?>(nil)
-
         /// The fake voice server a `voice` scenario pairs with.
-        static let voiceHost = URL(string: "https://voice.e2e.test") ?? URL(filePath: "/")
+        internal static let voiceHost = URL(string: "https://voice.e2e.test") ?? URL(filePath: "/")
+        private static let notFound = 404
 
         static func origin(of name: String) -> URL {
             URL(string: "https://life-\(name).e2e.test") ?? URL(filePath: "/")
@@ -343,7 +347,7 @@ import LifeTransport
                 let isOffline = steps.last(where: { $0.up != nil })?.offline ?? false
                 return Reply(failure: isOffline ? .notConnectedToInternet : .cannotConnectToHost)
             }
-            if host == Self.voiceHost.host() { return voiceReply(to: url, held: held, log: log) }
+            if host == Self.voiceHost.host() { return Self.voiceReply(to: url, held: held, log: log) }
             let origin = "https://\(host)"
             switch url.path() {
             case "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource":
@@ -388,22 +392,6 @@ import LifeTransport
             }
         }
 
-        /// The fake voice server: a cited turn's clip and a recorded conversation, as the server's wire test answered them;
-        /// anything else it doesn't hold.
-        private func voiceReply(to url: URL, held: Held, log: ([String: Any]) -> Void) -> Reply {
-            log(["voice": url.path()])
-            let file: String? =
-                switch url.path() {
-                case "/turns/clip": "wire/turn-clip.json"
-                case let path where path.hasPrefix("/conversations/"): "wire/conversation.json"
-                default: nil
-                }
-            guard let file, let data = try? Data(contentsOf: held.fixtures.appending(path: file)) else {
-                return Self.json(["error": "not_found", "message": "not on the fake voice server"], status: 404)
-            }
-            return Reply(chunks: [data])
-        }
-
         private static func read(_ stream: InputStream) -> Data {
             var data = Data()
             stream.open()
@@ -415,6 +403,22 @@ import LifeTransport
             }
             stream.close()
             return data
+        }
+
+        /// The fake voice server: a cited turn's clip and a recorded conversation, as the server's wire test answered them;
+        /// anything else it doesn't hold.
+        private static func voiceReply(to url: URL, held: Held, log: ([String: Any]) -> Void) -> Reply {
+            log(["voice": url.path()])
+            let file: String? =
+                switch url.path() {
+                case "/turns/clip": "wire/turn-clip.json"
+                case let path where path.hasPrefix("/conversations/"): "wire/conversation.json"
+                default: nil
+                }
+            guard let file, let data = try? Data(contentsOf: held.fixtures.appending(path: file)) else {
+                return json(["error": "not_found", "message": "not on the fake voice server"], status: notFound)
+            }
+            return Reply(chunks: [data])
         }
 
         /// A fixture under `fixtures/` (`wire/life/`: a server test's; `e2e/`: hand-made). One naming a `base` holds only

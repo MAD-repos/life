@@ -4,7 +4,6 @@ import AVFoundation
 import AudioPipeline
 import Library
 import Observation
-import ServerAPI
 import Timeline
 
 /// Plays one recording, app-wide, on one `AVPlayer`: the cut of a voice a card asks about (a file), or a chat's voice
@@ -42,8 +41,6 @@ final class PlaybackStore {
     @ObservationIgnored private var statusWatch: Task<Void, Never>?
     /// Told when the clip plays to its end; a stop forgets it.
     @ObservationIgnored private var onEnded: (() -> Void)?
-    /// A recorded conversation's spans still to play after the one playing (`play(_:id:)`); a stop forgets them.
-    @ObservationIgnored private var nextSpans: ArraySlice<RecordingSpan> = []
     /// Fires when the clip reaches its `forwardPlaybackEndTime` or the file's end.
     @ObservationIgnored private var itemEnd: NSObjectProtocol?
     /// Playing out loud, the Pendant hears it: the span is kept from transcription (`PlaybackQuiet`).
@@ -148,54 +145,6 @@ final class PlaybackStore {
         }
     }
 
-    /// A cited turn's clip from the paired voice server (`GET /turns/clip`) as a read-along; `nil` when unpaired, when the
-    /// server holds no such turn or has no audio for it.
-    func turnClip(job: UUID, turn: Int) async -> ReadAlongSource? {
-        guard let clip = try? await sync?.client?.turnClip(job: job, turn: turn), let span = clip.span else {
-            return nil
-        }
-        return ReadAlongSource(audio: .clip(span.job, from: span.from, to: span.to), text: clip.text, words: clip.words)
-    }
-
-    /// A cited recorded conversation's spans of its jobs' audio (`GET /conversations/{id}`), in the order they play;
-    /// `nil` when unpaired or the voice server doesn't hold it (an imported conversation).
-    func conversationSpans(_ id: UUID) async -> [RecordingSpan]? {
-        guard let spans = try? await sync?.client?.recordedConversation(id).spans, !spans.isEmpty else { return nil }
-        return spans
-    }
-
-    /// Plays a recorded conversation's spans one after another as `id`, at the speed set while it plays; each next
-    /// job's audio is fetched while the one before plays. `false` when the first can't be had or played.
-    func play(_ spans: [RecordingSpan], id: String) async -> Bool {
-        guard let first = spans.first, let file = await clipFile(first.job) else { return false }
-        guard play(file, from: first.from, for: first.to - first.from, id: id) else { return false }
-        nextSpans = spans.dropFirst()
-        prefetchNext()
-        return true
-    }
-
-    private func prefetchNext() {
-        guard let next = nextSpans.first else { return }
-        Task { _ = await clipFile(next.job) }
-    }
-
-    /// The next span of the conversation playing as `id`, under the same id, so its speed holds; nothing once stopped
-    /// or another recording took the player while it was fetched.
-    private func playNextSpan(id: String) {
-        guard let next = nextSpans.popFirst() else { return }
-        Task {
-            guard let file = await clipFile(next.job), playingID == id else {
-                if playingID == id { stop() }
-                return
-            }
-            // The session is still this player's: taking it again would end its own turn (`stop`).
-            _ = play(
-                AVPlayerItem.precise(url: file, end: next.to), from: next.from, id: id, onEnd: nil,
-                takesSession: lease == nil)
-            prefetchNext()
-        }
-    }
-
     /// Plays `file` from `start` seconds, and for `length` seconds when given (a clip is a span of its job's audio).
     /// `id` names the recording for whoever shows where it is (`playingID`).
     @discardableResult func play(
@@ -204,21 +153,16 @@ final class PlaybackStore {
         play(AVPlayerItem.precise(url: file, end: length.map { start + max($0, 0) }), from: start, id: id, onEnd: onEnd)
     }
 
-    private func play(
-        _ item: AVPlayerItem, from start: Double, id: String?, onEnd: (() -> Void)?, takesSession: Bool = true
-    ) -> Bool {
+    private func play(_ item: AVPlayerItem, from start: Double, id: String?, onEnd: (() -> Void)?) -> Bool {
         // The app's one session, shared with dictation (the Pendant's capture is Bluetooth, not AVAudioSession).
         // Without its turn at the session nothing plays.
-        guard !takesSession || takePlayback() else { return false }
+        guard takePlayback() else { return false }
         itemEnd.map(NotificationCenter.default.removeObserver)
         itemEnd = NotificationCenter.default.addObserver(
             forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
         ) { [weak self] _ in MainActor.assumeIsolated { self?.end() } }
         // Another recording starts at 1: a note's speed (`setRate`) holds for that note only, while a seek in it keeps it.
-        if id == nil || id != playingID {
-            setRate(1)
-            nextSpans = []
-        }
+        if id == nil || id != playingID { setRate(1) }
         player.replaceCurrentItem(with: item)
         playingID = id
         if start > 0 { seek(to: start) } else { (position, seekStart) = (0, 0) }
@@ -244,10 +188,6 @@ final class PlaybackStore {
 
     /// The clip played to its end (the span's or the file's), as against `stop`: tells whoever asked.
     private func end() {
-        if !nextSpans.isEmpty, let id = playingID {
-            playNextSpan(id: id)
-            return
-        }
         let done = onEnded
         stop()
         done?()
@@ -271,7 +211,6 @@ final class PlaybackStore {
             speech.voice.stopSpeaking(at: .immediate)
         }
         onEnded = nil
-        nextSpans = []
         itemEnd.map(NotificationCenter.default.removeObserver)
         itemEnd = nil
         player.pause()

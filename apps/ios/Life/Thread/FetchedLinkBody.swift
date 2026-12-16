@@ -8,7 +8,7 @@ import SwiftUI
 struct FetchedLinkBody: View {
     let read: LifeLinkRead
     /// The link's ref, for what it plays.
-    var ref: String?
+    internal var ref: String?
     var paragraph: TypeStep = .body15
     @Environment(\.openURL) private var openURL
 
