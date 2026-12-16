@@ -168,8 +168,14 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   page, or Messaging's list when the read names no chat. Out of reach, the skeleton shows the out-of-reach notice and
   reads again once Life answers; a read that fails, or 15 s with no answer, ends on Messaging's list with "Couldn't open
   that draft: <reason>". Messages themselves never notify: the real apps do.
-- Out of reach, every Messaging screen shows the same inline notice as the thread at the top of its content
-  (its title, then "Since 5:00 PM. Nothing is sent until your computer answers", or "until you're online"), never a toast, and its marks are off: rows
+- Out of reach, one connection toast says so for the whole app: a small glass capsule at the top of the screen, above
+  both tabs and every page pushed on them, never over the thread's or a chat's words ("You're offline" when the phone
+  has no network, "Your computer isn't answering" when it has one but Life doesn't answer, with "since 5:00 PM"). A tap
+  shows what that means where he is: on the Life tab what waits ("2 waiting to go", "Nothing is lost"), on Messaging
+  that chat changes wait for the computer. Once Life answers it reads "Back online" (with "· 1 sent" when his waiting
+  answers went, or "Back · caught up" when they were dropped) for 4 s, then goes. A sheet covers it, so a Messaging
+  sheet (forward, chat info, edited versions, Messaging's settings) repeats the notice inline at its top. On Messaging
+  the marks are off: rows
   don't swipe and every menu entry, Mute's included, is greyed, while the chats he holds stay at full contrast to read
   and open; a network signed out on his Mac keeps its Life-only marks.
 - When his Mac stops answering the phone's syncs for 2 minutes while the phone has a network, one notification says

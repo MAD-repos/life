@@ -31,10 +31,6 @@ struct FilePage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            // A chat's file is Messaging's: its out-of-reach mark heads it as on every Messaging screen.
-            if case .chat = presentation.source {
-                MessagingOutOfReach().padding(.horizontal, Metrics.Spacing.l)
-            }
             switch url {
             case .none:
                 Spinner().frame(maxWidth: .infinity, maxHeight: .infinity)

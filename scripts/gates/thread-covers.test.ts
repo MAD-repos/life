@@ -18,6 +18,7 @@ const LAYERS = /\.(overlay|safeAreaInset|safeAreaBar)\s*[({]/;
 const COMPACT_TABS = /CompactTabsSlot\(\)/;
 const TAB_VIEW = /\bTabView\b/;
 const NOTICES = /\bNotices\(\)/;
+const TOAST = /\bConnectionToast\(\)/;
 /** A line that only closes, continues or binds: no child of the block. */
 const NOT_A_CHILD = /^[}.]|^let /;
 const OPENS = /{/g;
@@ -134,11 +135,22 @@ test("a chat page layers exactly its field (§10.5), its '3 new' pill (23 Nov pi
   ]);
 });
 
-test("Life out of reach and back online are drawn only in the thread (flow L6 sees both)", () => {
+test("the thread's notices are drawn only in the thread", () => {
   const users = files.filter((file) =>
     code(file).some((line) => NOTICES.test(line))
   );
   expect(users).toEqual(["Thread/ThreadView.swift"]);
+});
+
+test("Life out of reach and back online are one toast above the tab view, never a layer over it (flow L6 sees both)", () => {
+  const users = files.filter((file) =>
+    code(file).some((line) => TOAST.test(line))
+  );
+  expect(users).toEqual(["Root/RootView.swift"]);
+  // Laid out above the tab view in one stack, so the tab view gets the room that is left: no overlay, no bar.
+  expect(code("Root/RootView.swift").join("\n")).toMatch(
+    /VStack\(spacing: Metrics\.Spacing\.zero\) \{\s*ConnectionToast\(\)\s*TabView\(/
+  );
 });
 
 /** The direct children of the block opened by the first line equal to `start` after the line equal to `after`. */
