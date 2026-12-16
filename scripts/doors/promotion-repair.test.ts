@@ -188,7 +188,14 @@ describe("promotion rehearsal: exhausted cause", () => {
     await coordinate(r, "thread-3", "unrepaired", [
       { id: "server-test", status: "unfixed" },
     ]);
-    expect((await step(r)).phase).toBe("escalated");
+    // The escalation mail is refused: the promoter keeps it until the mail command accepts it.
+    Object.assign(r, { isMailDown: true });
+    const escalated = await step(r);
+    expect(escalated.phase).toBe("escalated");
+    expect(escalated.unsentMail).toBeDefined();
+    Object.assign(r, { isMailDown: false });
+    expect((await step(r)).unsentMail).toBeUndefined();
+    expect(r.mails).toHaveLength(1);
   });
 });
 
@@ -364,39 +371,55 @@ describe("promotion rehearsal: dispatch correlation", () => {
     // An earlier run inside the clock skew: taken without knowing the runs before dispatch, never with it.
     // An unreadable baseline is no baseline: dispatch waits for it instead of guessing none.
     expect(latestRunOf(io, dispatch)).toBe(EARLIER_RUN);
-    expect(
-      latestRunOf(
-        { ...io, gh: () => ({ code: 1, stderr: "502", stdout: "" }) },
-        dispatch
-      )
-    ).toBeUndefined();
+    for (const answer of [
+      { code: 1, stderr: "502", stdout: "" },
+      { code: 0, stderr: "", stdout: "{}" },
+      { code: 0, stderr: "", stdout: "<html>" },
+    ]) {
+      expect(
+        latestRunOf({ ...io, gh: () => answer }, dispatch)
+      ).toBeUndefined();
+    }
     expect(findRun(io, dispatch)).toBe(EARLIER_RUN);
     expect(findRun(io, { ...dispatch, priorRun: EARLIER_RUN })).toBeUndefined();
   });
 });
 
+/** Leaves a main landing's record behind, as a failed squash does: only a person reconciles it. */
+const leaveMainRecord = (r: Rehearsal, pr: string): Promise<number> =>
+  Bun.write(
+    join(r.common, "life-publication.json"),
+    JSON.stringify({
+      branch: "main",
+      phase: "publishing",
+      pid: 1,
+      start: "gone",
+      target: pr,
+    })
+  );
+
 describe("promotion rehearsal: uncertain write", () => {
-  it("mails the owner once about a write left for a person, and resumes after it is reconciled", async () => {
+  it("mails the owner once per blocked write, retries a refused mail, and resumes after a reconcile", async () => {
     await using r = await rehearsalOf();
     await landReviewed(r, "m.md", "m");
-    const record = join(r.common, "life-publication.json");
-    await writeFile(
-      record,
-      JSON.stringify({
-        branch: "main",
-        phase: "publishing",
-        pid: 1,
-        start: "gone",
-        target: "7",
-      })
-    );
+    await leaveMainRecord(r, "7");
     advance(r);
     expect((await step(r)).phase).toBe("idle");
     advance(r, UNCERTAIN_WAIT_MINUTES);
+    // A mail the command refuses is retried, never marked sent.
+    Object.assign(r, { isMailDown: true });
+    expect((await step(r)).uncertain?.isMailed).toBe(false);
+    Object.assign(r, { isMailDown: false });
     await step(r);
     await step(r);
     expect(r.mails).toHaveLength(1);
-    await rm(record);
+    // A different blocked write gets its own clock and its own mail.
+    await leaveMainRecord(r, "8");
+    expect((await step(r)).uncertain?.isMailed).toBe(false);
+    advance(r, UNCERTAIN_WAIT_MINUTES);
+    await step(r);
+    expect(r.mails).toHaveLength(2);
+    await rm(join(r.common, "life-publication.json"));
     const resumed = await step(r);
     expect(resumed.uncertain).toBeUndefined();
     expect(resumed.phase).toBe("hosted");

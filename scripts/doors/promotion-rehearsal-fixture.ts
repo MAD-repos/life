@@ -96,6 +96,8 @@ interface Rehearsal extends AsyncDisposable {
   /** GitHub stops answering for runs and jobs (the run list still answers). */
   isGitHubDown: boolean;
   isKillingAfterPush: boolean;
+  /** The mail command fails (Resend down, no network). */
+  isMailDown: boolean;
   localCalls: number;
   logs: string[];
   mails: string[];
@@ -371,9 +373,11 @@ const ioOf = (r: Rehearsal): Io => ({
     r.logs.push(line);
     return Promise.resolve();
   },
-  mail: (subject: string): Promise<void> => {
-    r.mails.push(subject);
-    return Promise.resolve();
+  mail: (subject: string): Promise<boolean> => {
+    if (!r.isMailDown) {
+      r.mails.push(subject);
+    }
+    return Promise.resolve(!r.isMailDown);
   },
   now: (): number => r.clock,
   publication: publicationOf(r),
@@ -502,6 +506,7 @@ const rehearsalOf = async (): Promise<Rehearsal> => {
     common,
     isGitHubDown: false,
     isKillingAfterPush: false,
+    isMailDown: false,
     localCalls: 0,
     logs: [],
     mails: [],

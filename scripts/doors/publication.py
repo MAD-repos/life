@@ -286,7 +286,8 @@ def reconcile(branch):
         alive = subprocess.run(["ps", "-p", str(attempt["pid"]), "-o", "lstart="], capture_output=True, text=True)
         require(attempt.get("kind") in ("promotion", "sync")
                 and alive.stdout.strip() != attempt.get("start"),
-                f"Stop. Reconcile {path} by hand (docs/builders.md).")
+                f"Stop. Reconcile {path} ({attempt.get('kind', 'landing')} of {attempt.get('target')},"
+                f" attempt {attempt.get('attempt')}) by hand (docs/builders.md).")
         remote = fetch(branch)
         # The remote decides, wherever it moved since: the write reached it exactly when its head is in the remote.
         if remote == attempt["head"] or contains(attempt["head"], remote):

@@ -636,24 +636,25 @@ const waitOnUncertainWrite = async (
   what: string
 ): Promise<PromotionState> => {
   await io.log(`waiting on an uncertain write: ${what}`);
-  const uncertain = state.uncertain ?? {
-    isMailed: false,
-    since: io.now(),
-    what,
-  };
+  // Each blocked write is its own: a different one starts its own clock and its own mail.
+  const uncertain =
+    state.uncertain?.what === what
+      ? state.uncertain
+      : { isMailed: false, since: io.now(), what };
   if (uncertain.isMailed || io.now() - uncertain.since < UNCERTAIN_WRITE_MS) {
-    return state.uncertain === undefined
-      ? save(io, { ...state, uncertain })
-      : state;
+    return state.uncertain === uncertain
+      ? state
+      : save(io, { ...state, uncertain });
   }
-  await io.mail(
+  const isMailed = await io.mail(
     "Life publication needs attention",
     [
       `A publication write has stayed uncertain for ${UNCERTAIN_WRITE_MINUTES} minutes: ${what}.`,
       "Main admissions or promotion wait until an agent reconciles it by hand (docs/builders.md). Promotion resumes on its own after that.",
     ].join("\n")
   );
-  return save(io, { ...state, uncertain: { ...uncertain, isMailed: true } });
+  // A failed mail is retried on the next step; only an accepted one marks the write as reported.
+  return save(io, { ...state, uncertain: { ...uncertain, isMailed } });
 };
 
 /** One step of the promotion. Returns the new state. */
@@ -667,7 +668,10 @@ const stepPromotion = async (
     return state;
   }
   if (state.phase === "escalated") {
-    return state;
+    const unsent = state.unsentMail;
+    return unsent !== undefined && (await io.mail(unsent.subject, unsent.text))
+      ? save(io, { ...state, unsentMail: undefined })
+      : state;
   }
   const unreconciled = await reconcileWrites(io);
   if (unreconciled !== undefined) {

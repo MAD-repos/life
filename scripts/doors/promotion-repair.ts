@@ -63,18 +63,25 @@ const escalate = async (
   why: string
 ): Promise<PromotionState> => {
   await io.log(`ESCALATED ${shortOf(state.candidate)}: ${why}`);
-  await io.mail(
-    "Life promotion needs attention",
-    [
+  const mail = {
+    subject: "Life promotion needs attention",
+    text: [
       `Main snapshot ${state.candidate} could not be promoted to production (${state.base}).`,
       `Why: ${why}`,
       `Evidence (on the Mac): ${state.repair?.evidence ?? "none collected"}`,
       `Causes: ${JSON.stringify(state.repair?.causes ?? [])}`,
       "Automatic repair is stopped. Production and releases are unchanged and main keeps admitting work.",
       "An agent resumes it with tools/promote.sh resume promotion once main is fixed.",
-    ].join("\n")
-  );
-  return save(io, { ...state, note: why, phase: "escalated" });
+    ].join("\n"),
+  };
+  const isMailed = await io.mail(mail.subject, mail.text);
+  // An escalation the owner never heard of is no escalation: an unaccepted mail is retried on every step.
+  return save(io, {
+    ...state,
+    note: why,
+    phase: "escalated",
+    unsentMail: isMailed ? undefined : mail,
+  });
 };
 
 /** Writes the failure, the failed job logs, the changed files and an autofix patch under the evidence directory. */

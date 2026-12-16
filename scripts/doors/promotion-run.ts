@@ -42,6 +42,10 @@ const runsSchema = z.object({
     .array(z.object({ [CREATED_AT]: z.string(), id: z.number() }))
     .optional(),
 });
+/** A baseline needs the list itself: a response without it is unreadable, never "no runs". */
+const listedRunsSchema = z.object({
+  [WORKFLOW_RUNS]: z.array(z.object({ id: z.number() })),
+});
 const jobsSchema = z.object({ jobs: z.array(jobSchema) });
 
 type RunRecord = z.infer<typeof runSchema>;
@@ -62,8 +66,12 @@ const ghParsed = <S extends z.ZodType>(
   if (res.code !== 0) {
     return undefined;
   }
-  const parsed = schema.safeParse(JSON.parse(res.stdout));
-  return parsed.success ? parsed.data : undefined;
+  try {
+    const parsed = schema.safeParse(JSON.parse(res.stdout));
+    return parsed.success ? parsed.data : undefined;
+  } catch {
+    return undefined;
+  }
 };
 
 /** Finds this dispatch's run of portable.yml: the candidate's branch and commit, created at or after the dispatch and newer than any run seen before it. */
@@ -107,15 +115,13 @@ const latestRunOf = (
       "api",
       `repos/${io.repository}/actions/workflows/portable.yml/runs?event=workflow_dispatch&branch=${state.branch}&head_sha=${state.candidate}&per_page=${RUNS_PAGE}`,
     ],
-    runsSchema
+    listedRunsSchema
   );
   return listed === undefined
     ? undefined
     : Math.max(
         0,
-        ...(listed[WORKFLOW_RUNS] ?? []).map(
-          (r: { id: number }): number => r.id
-        )
+        ...listed[WORKFLOW_RUNS].map((r: { id: number }): number => r.id)
       );
 };
 

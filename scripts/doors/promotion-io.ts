@@ -26,7 +26,8 @@ interface Io {
     groups: string[]
   ) => Promise<{ isInfra?: boolean; isPassed: boolean; log: string }>;
   log: (line: string) => Promise<void>;
-  mail: (subject: string, text: string) => Promise<void>;
+  /** True only when the mail command accepted the message; a failure is retried by the caller. */
+  mail: (subject: string, text: string) => Promise<boolean>;
   now: () => number;
   publication: (args: string[]) => Promise<{ code: number; out: string }>;
   pushed: () => Set<string>;
@@ -334,7 +335,7 @@ const agentOf =
 
 const mailOf =
   (log: (line: string) => Promise<void>) =>
-  async (subject: string, text: string): Promise<void> => {
+  async (subject: string, text: string): Promise<boolean> => {
     const res = commandOf([
       "sh",
       "-c",
@@ -346,6 +347,7 @@ const mailOf =
     if (res.code !== 0) {
       await log(`mail failed: ${subject}`);
     }
+    return res.code === 0;
   };
 
 const readRepositoryName = (): string =>

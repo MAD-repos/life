@@ -93,6 +93,8 @@ interface PromotionState {
   uncertain?: { isMailed: boolean; since: number; what: string };
   /** When GitHub first failed to answer for the dispatched run or its jobs (bounded, then infrastructure). */
   unreadableSince?: number;
+  /** An escalation mail the mail command has not accepted yet: retried on every step until it is. */
+  unsentMail?: { subject: string; text: string };
   updatedAt?: string;
 }
 
