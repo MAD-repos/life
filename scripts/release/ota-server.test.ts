@@ -2,9 +2,9 @@ import { describe, expect, it } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runInNewContext } from "node:vm";
+import { otaLandingHtml } from "./ota-page";
 import type { OtaBuild, OtaEvent } from "./ota-server";
-import { otaHandlerOf, otaLandingHtml, statusOf } from "./ota-server";
+import { otaHandlerOf, statusOf } from "./ota-server";
 
 const MINUTE_MS = 60_000;
 const HOUR_MINUTES = 60;
@@ -16,41 +16,6 @@ const SAMPLE_BYTES = 42;
 const IPA_BYTES = 1000;
 const HTTP_NOT_FOUND = 404;
 
-const noop = (): undefined => undefined;
-
-class PageElement {
-  busy = false;
-  hidden = false;
-  href = "";
-  textContent = "";
-  classList = {
-    remove: (): void => {
-      this.busy = false;
-    },
-    toggle: (_: string, isBusy: boolean): void => {
-      this.busy = isBusy;
-    },
-  };
-  getAttribute = (): string => this.href;
-  removeAttribute = (): void => {
-    this.href = "";
-  };
-  replaceChildren = noop;
-  click: () => void = noop;
-  addEventListener = (event: string, action: () => void): void => {
-    if (event === "click") {
-      this.click = action;
-    }
-  };
-}
-
-interface PageFixture {
-  at: string;
-  element: (id: string) => PageElement;
-  latest: OtaBuild;
-  page: { refresh: () => Promise<void>; render: (status: object) => boolean };
-}
-
 const sampleBuild = (build: string, at: string): OtaBuild => ({
   build,
   builtAt: at,
@@ -59,32 +24,6 @@ const sampleBuild = (build: string, at: string): OtaBuild => ({
   commit: "abc",
   installUrl: "itms-services://example",
 });
-
-const makePageFixture = (): PageFixture => {
-  const html = otaLandingHtml({ hint: "", title: "Life" });
-  const elements = new Map<string, PageElement>();
-  const element = (id: string): PageElement => {
-    const el = elements.get(id) ?? new PageElement();
-    elements.set(id, el);
-    return el;
-  };
-  const at = new Date().toISOString();
-  const latest = sampleBuild("2", at);
-  const context = {
-    AbortController,
-    addEventListener: noop,
-    clearTimeout: noop,
-    document: { addEventListener: noop, getElementById: element },
-    fetch: async (): Promise<{ ok: boolean }> => ({ ok: false }),
-    setTimeout: (): number => 0,
-  };
-  const page: PageFixture["page"] = runInNewContext(
-    `${html.split("<script>")[1]?.split("</script>")[0]}\n;({render,refresh})`,
-    context
-  );
-  page.render({ latest });
-  return { at, element, latest, page };
-};
 
 const setupHandlerFixture = async (): Promise<{
   eventsPath: string;
@@ -105,7 +44,6 @@ const setupHandlerFixture = async (): Promise<{
   const eventsPath = join(dir, "events.jsonl");
   const handle = otaHandlerOf({
     eventsPath,
-    hint: "",
     ipaPrefix: "Life",
     port: 0,
     publicDir: dir,
@@ -120,16 +58,12 @@ const setupHandlerFixture = async (): Promise<{
 
 describe("ota-server html and status", (): void => {
   it("otaLandingHtml reads status.json on every show and writes only text", (): void => {
-    const html = otaLandingHtml({
-      hint: "Tailscale <only>",
-      title: 'Life "phone\'s"',
-    });
-    expect(html).toContain("Install Life");
-    expect(html).toContain('content="Life &quot;phone&#x27;s&quot;"');
-    expect(html).toContain("Tailscale &lt;only&gt;");
+    const html = otaLandingHtml({ title: 'Life "phone\'s"' });
+    expect(html).toContain('content="Life &quot;phone&#x27;s&quot; Builds"');
     expect(html).toContain('fetch("/status.json"');
     expect(html).toContain("visibilitychange");
     expect(html).not.toContain("innerHTML");
+    expect(html).not.toContain("googleapis");
   });
 
   it("statusOf records active progress and clears on build mismatch or staleness", (): void => {
@@ -157,7 +91,8 @@ describe("ota-server html and status", (): void => {
       },
     });
     expect(
-      statusOf(latest, events, now + STALE_MINUTES * MINUTE_MS, null).progress
+      statusOf(latest, events, now + STALE_MINUTES * MINUTE_MS, undefined)
+        .progress
     ).toBeNull();
   });
 
@@ -169,70 +104,15 @@ describe("ota-server html and status", (): void => {
       latest,
       [{ at, build: "2", kind: "downloaded" }],
       now,
-      null
+      undefined
     );
     expect(status.lastDownload?.build).toBe("2");
     expect(status.progress).toBeNull();
-    expect(statusOf(null, [], now, null)).toStrictEqual({
+    expect(statusOf(null, [], now, undefined)).toStrictEqual({
       lastDownload: null,
       latest: null,
       progress: null,
     });
-  });
-});
-
-describe("ota-server page and routes", (): void => {
-  it("shows transfer progress only after Install and resets on completion", (): void => {
-    const { element, latest, page } = makePageFixture();
-    const install = element("install");
-    install.click();
-    const at = new Date().toISOString();
-    expect(
-      page.render({
-        latest,
-        progress: { at, kind: "downloading", sent: 1, total: 2 },
-      })
-    ).toBe(true);
-    expect(element("progress").textContent).toBe("Downloading 50%");
-    expect(
-      page.render({ lastDownload: { at, build: latest.build }, latest })
-    ).toBe(false);
-    expect(element("progress").textContent).toContain("Download complete");
-    expect(install.busy).toBe(false);
-  });
-
-  it("stops tracking after a cut or a replacement build", (): void => {
-    const { element, latest, page } = makePageFixture();
-    const install = element("install");
-    install.click();
-    const progress = { at: new Date().toISOString(), kind: "cut" };
-    expect(page.render({ latest, progress })).toBe(false);
-    expect(element("progress").textContent).toContain("stopped");
-    install.click();
-    expect(
-      page.render({
-        latest: { ...latest, build: "3", installUrl: "itms-services://new" },
-      })
-    ).toBe(false);
-    expect(install.href).toBe("itms-services://new");
-    expect(element("progress").textContent).toBe("");
-  });
-
-  it("shared downloads never establish phone state and a failed refresh removes Install", async (): Promise<void> => {
-    const { at, element, latest, page } = makePageFixture();
-    const assertIdle = (event: object): void => {
-      expect(page.render({ ...event, latest })).toBe(false);
-      expect(element("state").textContent).toBe("Latest build 2");
-      expect(element("install").busy).toBe(false);
-      expect(element("install").href).toBe(latest.installUrl);
-      expect(element("progress").textContent).toBe("");
-    };
-    await page.refresh();
-    assertIdle({ progress: { at, kind: "asked" } });
-    assertIdle({ lastDownload: { at, build: "2" } });
-    await page.refresh();
-    expect(element("install").hidden).toBe(true);
-    expect(element("install").href).toBe("");
   });
 });
 

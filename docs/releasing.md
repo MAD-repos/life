@@ -13,6 +13,12 @@ release job's own code is main's too: release checks, swap health and rollback g
 install page (what he can download) and the build his phone last reported running (its heartbeat): the two differ
 until he installs.
 
+The install page (`scripts/release/ota-server.ts`, served on his tailnet, `ota-page.ts` its screen) shows where his
+iPhone stands against the newest build, from the phone's own heartbeat: update ready (with the changes since his
+build), downloading with its share, installing, installed once the phone reports the new build, and a cut download
+or an unreachable Mac. Added to the Home Screen, it can notify him of each new build (`ota-push.ts`, web push, see
+`SECURITY.md`).
+
 Three lines, three cadences: main reaches his own devices continuously; production moves only to main snapshots the
 promoter verified in full (see [Promotion](#promotion)); a public release is cut from production only on his decision
 (see [Each release](#each-release)).

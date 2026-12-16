@@ -1,0 +1,277 @@
+import { describe, expect, it } from "bun:test";
+import { runInNewContext } from "node:vm";
+import type {
+  InstallView,
+  PageBuild,
+  PageStatus,
+  PhoneReport,
+} from "./ota-page";
+import {
+  agoOf,
+  buildLabelOf,
+  changesSinceOf,
+  installViewOf,
+  otaLandingHtml,
+} from "./ota-page";
+
+const NOW = Date.parse("2026-12-16T12:00:00Z");
+const MINUTE_MS = 60_000;
+const SECOND_MS = 1000;
+const MINUTES_AGO_FAR = 40;
+const OPEN_NUDGE_MINUTES = 4;
+const HALF = 0.5;
+const SENT = 5;
+const TOTAL = 10;
+const NO_START_S = 50;
+const STILL_ASKING_S = 10;
+const MINUTES_PER_HOUR = 60;
+const HOURS = 3;
+const DAYS = 2;
+const HOURS_PER_DAY = 24;
+
+const ago = (minutes: number): string =>
+  new Date(NOW - minutes * MINUTE_MS).toISOString();
+
+const latest: PageBuild = {
+  build: "20261216.1100",
+  builtAt: ago(MINUTES_PER_HOUR),
+  bytes: 1,
+  changes: [],
+  commit: "abc1234",
+  installUrl: "itms-services://latest",
+};
+
+const statusWith = (part: PageStatus): PageStatus => ({
+  latest,
+  ...part,
+});
+
+const phoneOn = (build: string, minutes = 1): PhoneReport => ({
+  build,
+  seenAt: ago(minutes),
+});
+
+const downloaded = (minutes: number): { at: string; build: string } => ({
+  at: ago(minutes),
+  build: latest.build,
+});
+
+describe("installViewOf: where his phone stands", () => {
+  it("names an unreachable Mac and a page with no build", () => {
+    expect(installViewOf(undefined, 0, NOW)).toMatchObject({
+      action: { href: "/", label: "Try again" },
+      title: "Can't reach your Mac",
+      tone: "flag",
+    });
+    expect(installViewOf(statusWith({ latest: undefined }), 0, NOW).title).toBe(
+      "No build yet"
+    );
+  });
+
+  it("tells not installed, behind, current, ahead and unknown apart", () => {
+    const view = (phone: PageStatus["phone"]): InstallView =>
+      installViewOf(statusWith({ phone }), 0, NOW);
+    expect(view("none")).toMatchObject({
+      action: { label: "Install Life", primary: true },
+      title: "Not installed",
+    });
+    expect(view(phoneOn("20261215.0900"))).toMatchObject({
+      action: { href: latest.installUrl, label: "Update", primary: true },
+      detail: "Newer than your iPhone's build.",
+      title: "Update ready",
+    });
+    expect(view(phoneOn(latest.build))).toMatchObject({
+      action: { label: "Reinstall", primary: false },
+      title: "Up to date",
+      tone: "ok",
+    });
+    expect(view(phoneOn("20261217.0100")).title).toBe("Ahead of this page");
+    expect(view(undefined)).toMatchObject({
+      action: { label: "Install", primary: true },
+      title: "Ready to install",
+    });
+  });
+});
+
+describe("changesSinceOf: the difference from his iPhone's build", () => {
+  const withChanges: PageBuild = {
+    ...latest,
+    changes: [
+      { at: "2026-12-16T10:30:00Z", sha: "c3", subject: "Third" },
+      { at: "2026-12-16T09:30:00Z", sha: "c2", subject: "Second" },
+      { at: "2026-12-15T08:00:00Z", sha: "c1", subject: "First" },
+    ],
+  };
+  it("counts the changes made after a build and names them in the update", () => {
+    expect(changesSinceOf(withChanges, "20261216.0900")).toBe("2 changes");
+    expect(changesSinceOf(withChanges, "20261216.1000")).toBe("1 change");
+    expect(changesSinceOf(withChanges, "20261216.1100")).toBe("");
+    expect(changesSinceOf(withChanges, "1.2")).toBe("");
+    expect(
+      installViewOf(
+        statusWith({ latest: withChanges, phone: phoneOn("20261216.0900") }),
+        0,
+        NOW
+      ).detail
+    ).toBe("2 changes since your iPhone's build.");
+  });
+});
+
+describe("installViewOf: an install from tap to first report", () => {
+  it("follows a tap, the manifest read and the download with its share", () => {
+    const tapped = NOW - STILL_ASKING_S * SECOND_MS;
+    const asking = installViewOf(statusWith({ phone: "none" }), tapped, NOW);
+    expect(asking.action).toBeUndefined();
+    expect(asking).toMatchObject({ isLive: true, title: "Asking your iPhone" });
+    expect(
+      installViewOf(
+        statusWith({ phone: "none" }),
+        NOW - NO_START_S * SECOND_MS,
+        NOW
+      ).title
+    ).toBe("Not installed");
+    expect(
+      installViewOf(
+        statusWith({ progress: { at: ago(0), kind: "asked" } }),
+        tapped,
+        NOW
+      ).title
+    ).toBe("Starting the download");
+    expect(
+      installViewOf(
+        statusWith({
+          progress: {
+            at: ago(0),
+            kind: "downloading",
+            sent: SENT,
+            total: TOTAL,
+          },
+        }),
+        tapped,
+        NOW
+      )
+    ).toMatchObject({
+      fill: HALF,
+      isLive: true,
+      title: "Downloading 50%",
+    });
+  });
+
+  it("offers a retry after a cut that followed his tap", () => {
+    const view = installViewOf(
+      statusWith({ progress: { at: ago(0), kind: "cut" } }),
+      NOW - SECOND_MS,
+      NOW
+    );
+    expect(view).toMatchObject({
+      action: { label: "Try again" },
+      title: "Download stopped",
+      tone: "flag",
+    });
+  });
+});
+
+describe("installViewOf: after the download", () => {
+  it("installs, nudges to open Life, then confirms by the phone's own report", () => {
+    expect(
+      installViewOf(
+        statusWith({
+          lastDownload: downloaded(1),
+          phone: phoneOn("20261215.0900"),
+        }),
+        0,
+        NOW
+      )
+    ).toMatchObject({ isLive: true, title: "Installing" });
+    expect(
+      installViewOf(
+        statusWith({
+          lastDownload: downloaded(OPEN_NUDGE_MINUTES),
+          phone: phoneOn("20261215.0900"),
+        }),
+        0,
+        NOW
+      )
+    ).toMatchObject({ isLive: true, title: "Open Life to finish" });
+    expect(
+      installViewOf(
+        statusWith({
+          lastDownload: downloaded(OPEN_NUDGE_MINUTES),
+          phone: phoneOn(latest.build, 1),
+        }),
+        0,
+        NOW
+      )
+    ).toMatchObject({ isLive: false, title: "Installed", tone: "ok" });
+  });
+
+  it("forgets an old download: a report from before it proves nothing", () => {
+    expect(
+      installViewOf(
+        statusWith({
+          lastDownload: { at: ago(MINUTES_AGO_FAR), build: latest.build },
+          phone: phoneOn("20261215.0900"),
+        }),
+        0,
+        NOW
+      ).title
+    ).toBe("Update ready");
+    expect(
+      installViewOf(
+        statusWith({
+          lastDownload: { at: ago(1), build: latest.build },
+          phone: phoneOn(latest.build, 2),
+        }),
+        0,
+        NOW
+      ).title
+    ).toBe("Installing");
+  });
+});
+
+describe("the page", () => {
+  it("embeds the tested view as written and runs", () => {
+    const html = otaLandingHtml({ title: "Life" });
+    const script = html.split("<script>")[1]?.split("</script>")[0] ?? "";
+    const view: typeof installViewOf = runInNewContext(
+      `${script.split("const $ =")[0]}\n;installViewOf`,
+      {}
+    );
+    expect(view(statusWith({ phone: "none" }), 0, NOW).title).toBe(
+      "Not installed"
+    );
+    const behind = statusWith({
+      latest: {
+        ...latest,
+        changes: [{ at: ago(1), sha: "c1", subject: "One" }],
+      },
+      phone: phoneOn("20261216.0900"),
+    });
+    expect(view(behind, 0, NOW).detail).toBe(
+      "1 change since your iPhone's build."
+    );
+    expect(html).toContain('rel="manifest"');
+    expect(html).toContain('rel="apple-touch-icon"');
+    expect(html).not.toContain("—");
+  });
+
+  it("names a build by when it was made, any other as written", () => {
+    expect(buildLabelOf("20261216.0905")).toBe(
+      new Date("2026-12-16T09:05:00Z").toLocaleString("en-GB", {
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        month: "short",
+      })
+    );
+    expect(buildLabelOf("dev")).toBe("dev");
+  });
+
+  it("says how long ago in his words", () => {
+    expect(agoOf(ago(0), NOW)).toBe("just now");
+    expect(agoOf(ago(HOURS * MINUTES_PER_HOUR), NOW)).toBe("3 h ago");
+    expect(agoOf(ago(DAYS * HOURS_PER_DAY * MINUTES_PER_HOUR), NOW)).toBe(
+      "2 d ago"
+    );
+  });
+});

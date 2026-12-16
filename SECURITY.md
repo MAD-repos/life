@@ -367,6 +367,10 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   stores none but LINE's email and password (`SECRETS.networkForms`, mode 600, beside the bridges), with which it signs
   LINE back in itself on loopback once LINE signs it out, so he only confirms the PIN its card shows (his yes of 4 Dec 2026); the bridge keeps its session as when he links via the CLI (his yes of 26 Nov 2026; moved to host-only on
   2 Dec 2026).
+- From the maintainer's phone install page (`scripts/release/ota-server.ts`, a checkout's tool on his own tailnet, not
+  part of Life.app), once he turns its notifications on from the Home Screen copy: a web push per new phone build to
+  the push service his iPhone names (Apple's), encrypted end to end to that phone (RFC 8291) and signed with a key kept
+  on the Mac; it carries the build number and how many changes it has, nothing of his. Off: the page's Turn off.
 
 ## Known risks
 
