@@ -1,7 +1,8 @@
 // Life's L everywhere it is drawn, from its one outline (`assets/brand/life-l.svg`, kept as drawn, at full size). Each
 // place keeps the outline's `d` byte for byte and gets only its own placement, drawn at `MARK_SCALE` of the size it was
 // first placed at, about the same centre. `bun scripts/gen/life-l.ts` writes the text files below; its test fails on a
-// stale one. `bun scripts/gen/life-l-images.ts` draws the pictures (PNG, ICO) from the same placements.
+// stale one. `scripts/gen/tray-icons.ts` draws the Windows tray from the same placements; the other pictures are drawn
+// again by hand (docs/brand.md, "The mark").
 import { join } from "node:path";
 import svgpath from "svgpath";
 
