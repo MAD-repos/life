@@ -187,7 +187,7 @@ export const MEMORY_READ_TOOLS = [
       day(date, { cursor, sections, view }),
     says: [
       "To plan a day (a week: one call per day), review a past one, or see what is due: everything on one day, with ids. Birthdays of that day and the next 7 (name, date, days left, age); what is due, most pressing first (to-dos, promises and list items of that day or up to a week late, waiting items on their day, undated ones and replies he owes the day after and 3 days after); its episodes; recorded conversations with their chapters; matters that ended (Done); key observations; chat and mail units.",
-      'Optional `view: "summary"` returns compact counts, highlights, and a `cursor`; `sections` expands specific sections.',
+      '`view: "summary"` returns compact counts, highlights and a `cursor`; `sections` expands chosen ones.',
     ].join(" "),
     surfaces: ["connector", "reads"],
   }),
