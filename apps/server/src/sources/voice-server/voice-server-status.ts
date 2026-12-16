@@ -2,8 +2,7 @@ import { z } from "zod";
 import { isTimeZone } from "../../core/time-zone";
 import { call, voiceServerMissing } from "./voice-server-call";
 
-/** Absent-or-null string fields in voice-server and Gmail API payload shapes. */
-export const looseString = () => z.string().nullish();
+const looseString = () => z.string().nullish();
 
 /** What Life reads of the voice server's `GET /status/live`: the Pendant and the phone as last reported, every field may be absent or null. */
 export const VoiceServerStatus = z.object({
