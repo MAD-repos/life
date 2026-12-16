@@ -36,7 +36,7 @@ A builder shows the requested behavior, lands on main and takes another task. On
 - [x] Land reviewed work on main without the landing check (implemented) · D02
 - [x] Promote a verified snapshot (implemented, rehearsed) · D03
 - [x] Try a personal build and return to stable (implemented, rehearsed with fake builds) · D04
-- [ ] Batched repairs with persisted repairing state (D6) · D03
+- [ ] Batched repairs with persisted repairing state (D6, follow-up PR, before activation) · D03
 - [ ] Hosted pilot on real Actions · D03
 - [ ] Land through today's door, then cut over · D05
 - [ ] Measure the first eight changes · D05
@@ -66,11 +66,11 @@ Not yet evidenced: hosted pilot, merge, production branch, rulesets, LaunchAgent
 1. Create `production` at main; add it to the "Only the owner can update" and "Protect" rulesets; allow branch `production` in the `release-manual` environment.
 2. Land this PR through today's door (it still requires the landing check).
 3. Switch the live checkout `~/Work/life` to `production` (life-pull then pulls production); `tools/promote.sh install`.
-4. Report the verified revision and any remaining holds here, and steer coordinator 956cbadc if it's running (it wakes the feature owners; this thread doesn't). Don't announce a release if only the cache cleared.
+4. Report the verified revision and any remaining holds here, and steer coordinator 956cbadc if it's running (it wakes the feature owners; this thread doesn't). If the steer is rejected as idle, run `run_scheduled_task_now` on `scheduled-task:command:mcp:1d386b09-652f-4747-9278-54e554448d1c:schedule-task:life-9a6beed-cutover-handoff-single`. If that can't start, say so. Don't announce a release if only the cache cleared.
 5. Builders follow CONTRIBUTING from then on. Retire nothing else until the first eight changes are measured.
 
 **Recovery.** `tools/promote.sh pause promotion|admissions`. The promoter reconciles only its own writes; anything ambiguous stays frozen (`docs/builders.md`). Device choices persist in `~/.local/state/life-release/pin/`.
 
-**Shared blocker.** Main 9a6beedc7 fails SwiftLint `type_body_length` on the unchanged `CatalogView` (5 lines over), so main's Swift cache isn't saved. #3258 has parked it. Check for a fix in flight, then fix it once with the threshold intact.
+**Shared blocker (fixed in this PR).** Main 9a6beedc7 failed SwiftLint `type_body_length` on `CatalogView` (5 over) and `accessibility_label_for_image` (18 over a ceiling of 17), so main's Swift cache wasn't saved. Nothing was in flight. `CatalogSample` moved to its own file and the checkmark got a label; `check:swiftlint` is 13 below its ceiling and no threshold changed.
 
-**Next action.** Commit the green lint state, build D6, fix the shared SwiftLint blocker, run the hosted pilot, open the PR.
+**Next action (owner: merge to main ASAP).** Land this PR. Then do cutover steps 1–3 without installing the promoter, run D6 as a follow-up PR before `tools/promote.sh install`, and run the hosted pilot.
