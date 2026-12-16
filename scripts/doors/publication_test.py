@@ -152,16 +152,16 @@ class Admission(Fixture):
                 turn.main("direct")
         self.assertEqual(turn.fetch_main(), self.base)
 
-    def test_both_writing_modes_refuse_forks_drafts_and_holds(self):
-        for mode, change in [((), {"isCrossRepository": True}), (("--land",), {"isDraft": True}),
-                             ((), {"reviewDecision": "CHANGES_REQUESTED"}), (("--land",), {"labels": [{"name": "hold"}]})]:
+    def test_refuse_forks_drafts_and_holds(self):
+        for change in [{"isCrossRepository": True}, {"isDraft": True},
+                       {"reviewDecision": "CHANGES_REQUESTED"}, {"labels": [{"name": "hold"}]}]:
             original = turn.read
             data = dict(state="OPEN", isCrossRepository=False, baseRefName="main", headRefName="topic", headRefOid=self.ready)
             data.update(change)
             def fake(*args):
                 return json.dumps(data) if args[0] == "gh" else original(*args)
             with patch.object(turn, "read", fake), self.assertRaises(SystemExit):
-                turn.main("merge", *mode, "7")
+                turn.main("merge", "7")
             self.assertFalse(self.path.exists())
 
     def test_guard(self):
@@ -201,6 +201,40 @@ class Admission(Fixture):
             with self.assertRaisesRegex(RuntimeError, "check-only"):
                 turn.main("merge", "7", "--check-only")
 
+    def test_same_file_candidate_is_checked_and_pinned(self):
+        shared = self.commit("first\nunchanged\nlast\n")
+        head = self.commit("topic\nunchanged\nlast\n")
+        turn.git("checkout", "-q", "--detach", shared)
+        base = self.commit("first\nunchanged\nmain\n")
+        turn.git("push", "-q", "origin", "HEAD:main")
+        turn.git("checkout", "-q", "topic")
+        attempt = dict(**turn.snapshot(), base=base, phase="preparing", target="7")
+        expected = turn.git("merge-tree", "--write-tree", base, head)
+        self.assertNotEqual(attempt["tree"], expected)
+        data = dict(state="OPEN", isCrossRepository=False, baseRefName="main",
+                    headRefName="topic", headRefOid=head, mergeable="MERGEABLE")
+        original = turn.read
+        def fake(*args):
+            return json.dumps(data) if args[0] == "gh" else original(*args)
+        before = turn.git("worktree", "list", "--porcelain")
+        with patch.object(turn, "read", fake), patch.object(turn, "DOOR", ("true",)):
+            with patch.object(turn, "LAND_CHECK", ("false",)):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    turn.prepare("7", attempt)
+            self.assertEqual(turn.git("worktree", "list", "--porcelain"), before)
+            turn.prepare("7", attempt)
+        proof = Path(".git/life-check-passed").read_text()
+        self.assertIn(expected + " v2=", proof)
+        self.assertNotIn(attempt["tree"] + " v2=", proof)
+        self.assertEqual(turn.git("worktree", "list", "--porcelain"), before)
+        self.assertEqual(turn.git("rev-parse", "HEAD"), head)
+        turn.record(self.path, attempt)
+        with patch.dict(os.environ, LIFE_PUBLICATION_RECORD=str(self.path)):
+            with self.assertRaisesRegex(SystemExit, "moved"):
+                turn.mark("7", "main", base, head, attempt["tree"])
+            turn.mark("7", "main", base, head, expected)
+        self.assertEqual(json.loads(self.path.read_text())["tree"], expected)
+
     def test_landing_refuses_stale_target_changed_head_and_failed_precheck(self):
         head = self.ready
         turn.git("push", "-q", "origin", "HEAD:topic")
@@ -216,7 +250,7 @@ class Admission(Fixture):
             with self.assertRaises(subprocess.CalledProcessError):
                 turn.prepare("7", stale_attempt)
 
-        # Advance origin/main on an unrelated file: prepare allows mergeable PRs, refuses conflicting/overlapping/unknown.
+        # Advance origin/main on an unrelated file: prepare allows mergeable PRs, refuses conflicting/unknown.
         other = Path.cwd() / ".git/other-main"
         turn.git("worktree", "add", "-q", "--detach", str(other), self.base)
         (other / "CHANGELOG.md").write_text("moved main\n")
@@ -235,7 +269,7 @@ class Admission(Fixture):
         data["mergeable"] = "MERGEABLE"
         with patch.object(turn, "read", fake), patch.object(turn, "DOOR", ("true",)), patch.object(turn, "LAND_CHECK", ("true",)):
             turn.prepare("7", stale_target)
-        # Overlapping file change on main is still refused even when GitHub says MERGEABLE.
+        # Conflicting edit on main is still refused even when GitHub says MERGEABLE.
         (other / "README.md").write_text("main edit\n")
         turn.git("-C", str(other), "add", "README.md")
         turn.git("-C", str(other), "commit", "-qm", "overlap main")
@@ -247,7 +281,7 @@ class Admission(Fixture):
         self.assertEqual(turn.git("rev-parse", "HEAD"), head)
         self.assertEqual(turn.git("rev-parse", "origin/topic"), head)
 
-        # Changed local head (unpushed commit) is also refused before --land.
+        # Changed local head (unpushed commit) is also refused before publication.
         newer = self.commit("local-only")
         changed_head = dict(head=newer, base=self.base, tree=turn.git("rev-parse", "HEAD^{tree}"), phase="preparing", target="7")
         with patch.object(turn, "read", fake), patch.object(turn, "DOOR", ("true",)):

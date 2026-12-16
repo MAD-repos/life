@@ -301,21 +301,16 @@ private struct EntryView: View {
         // entry's own `LiveAnswer`, so it redraws this turn alone.
         let live = thread.live[entry.id]
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            if let live, case let words = live.words.filter({ !$0.isEmpty }), !words.isEmpty {
-                AnswerView(parts: words.map(AnswerPart.markdown), actions: BlockActions())
-                    .disabled(true).allowsHitTesting(false).accessibilityHidden(true)
-                if live.isPastStep, let step = live.step {
-                    StepsLine(verb: step.verb, what: step.what).frame(maxWidth: .infinity).appears(Motion.arrives)
+            if let live {
+                let words: [String] = live.words.filter { !$0.isEmpty }
+                if !words.isEmpty {
+                    AnswerView(parts: words.map(AnswerPart.markdown), actions: BlockActions())
+                        .disabled(true).allowsHitTesting(false)
                 }
-            } else if let live {
-                Group {
-                    if let step = live.step {
-                        StepsLine(verb: step.verb, what: step.what)
-                    } else {
-                        StepsLine(stage: live.stage)
-                    }
+                if words.isEmpty || live.isPastStep || live.stage == .reconnecting || live.stage == .offline {
+                    StepsLine(verb: live.step?.verb, what: live.step?.what ?? "", stage: live.stage)
+                        .appears(Motion.fade)
                 }
-                .frame(maxWidth: .infinity).appears(Motion.arrives)
             } else if entry.answer != nil {
                 if let receipt = entry.memoryReceipt {
                     SavedMemoryRow(words: receipt.words)

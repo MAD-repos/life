@@ -216,7 +216,6 @@
   "TapLine": "DesignSystem/TapLine.swift",
   "TextAndSpacingPage": "Settings/TextAndSpacingPage.swift",
   "TextBubble": "Messaging/TextBubble.swift",
-  "ThinkingMark": "Thread/ThinkingMark.swift",
   "ThreadItemRow": "Thread/ThreadItemRow.swift",
   "ThreadTurnQuestion": "Thread/ThreadTurnQuestion.swift",
   "ThreadView": "Thread/ThreadView.swift",

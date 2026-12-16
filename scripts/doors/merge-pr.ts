@@ -1,6 +1,7 @@
 import process from "node:process";
 import { git as runGitProc } from "@life/server/src/core/git";
 import { checkBaselinesMerge } from "../gates/baselines";
+import { readChangedPaths } from "../gates/check-scope";
 import { hasPublicationProof } from "../gates/check-trees";
 import type { RetiringEntry } from "../gates/retiring";
 import {
@@ -147,68 +148,6 @@ const issueReaderOf = (repository: string): ((id: string) => IssueEntry) => {
     cache.set(id, entry);
     return entry;
   };
-};
-
-const hasOverlappingBaseChanges = (
-  files: string[],
-  baseOid: string,
-  mergeBaseOid: string
-): boolean => {
-  if (!mergeBaseOid) {
-    return true;
-  }
-  const res = runGitProc(".", [
-    "diff",
-    "--name-only",
-    "--no-renames",
-    "-z",
-    mergeBaseOid,
-    baseOid,
-  ]);
-  if (res.exitCode !== 0) {
-    return true;
-  }
-  const prFiles = new Set(files);
-  return res.stdout
-    .toString()
-    .split("\0")
-    .filter(Boolean)
-    .some((file: string): boolean => prFiles.has(file));
-};
-
-const readHeadProblems = (
-  files: string[],
-  headRefOid: string,
-  baseOid: string,
-  baseRefName: string,
-  mergeBaseOid: string,
-  mergeable: string | undefined,
-  ignoreBase: boolean
-): string[] => {
-  if (ignoreBase) {
-    return [];
-  }
-  const head = headRefOid.slice(0, 12);
-  const problems: string[] = [];
-  if (
-    !isBaseInHead(baseOid, headRefOid) &&
-    (mergeable === "CONFLICTING" ||
-      hasOverlappingBaseChanges(files, baseOid, mergeBaseOid))
-  ) {
-    problems.push(
-      `head ${head} lacks ${baseRefName} ${baseOid.slice(0, 12)}: rebase onto it and push the landing check`
-    );
-  }
-  const repo = runOrExit(["git", "rev-parse", "--show-toplevel"]).trim();
-  const tree = runOrExit(["git", "rev-parse", `${headRefOid}^{tree}`]).trim();
-  if (!hasPublicationProof(repo, tree, mergeBaseOid || baseOid, files)) {
-    problems.push(
-      "head " +
-        head +
-        " lacks matching check evidence. Run tools/merge-pr.sh --land from the current branch."
-    );
-  }
-  return problems;
 };
 
 const FULL_SHA = /^[0-9a-f]{40}$/u;
@@ -472,28 +411,30 @@ const main = (): void => {
   const baseOid = runOrExit(["git", "rev-parse", baseRef]).trim().toLowerCase();
   const readIssue = issueReaderOf(repository);
   const headRefOid = data.headRefOid.toLowerCase();
-  const mergeBaseProc = runGitProc(".", ["merge-base", baseOid, headRefOid]);
-  const mergeBaseOid =
-    mergeBaseProc.exitCode === 0
-      ? mergeBaseProc.stdout.toString().trim().toLowerCase()
-      : "";
+  const mergeBaseOid = runOrExit([
+    "git",
+    "merge-base",
+    baseOid,
+    headRefOid,
+  ]).trim();
   const errors: string[] = [];
-  errors.push(
-    ...readHeadProblems(
-      files,
-      headRefOid,
-      baseOid,
-      baseRefName,
-      mergeBaseOid,
-      data.mergeable,
-      ignoreBase
-    )
-  );
   let retiringIssues = new Set<number>();
   let mergedTree = "";
   try {
     const tree = mergedTreeOf(baseOid, data.headRefOid);
     mergedTree = tree;
+    if (!ignoreBase) {
+      const repo = runOrExit(["git", "rev-parse", "--show-toplevel"]).trim();
+      const candidateFiles =
+        mergeBaseOid === baseOid
+          ? files
+          : readChangedPaths(repo, baseOid, tree);
+      if (!hasPublicationProof(repo, tree, baseOid, candidateFiles)) {
+        errors.push(
+          `Merged tree ${shortSha(tree)} lacks matching check evidence. Run tools/merge-pr.sh ${pr} from the current branch.`
+        );
+      }
+    }
     const readRetiringSide = (ref: string): string => {
       const moved = runGitProc(".", [
         "show",
@@ -583,19 +524,14 @@ const main = (): void => {
     currentBase === baseOid ? [] : [moved],
     false
   );
-  const passedTree = runOrExit([
-    "git",
-    "rev-parse",
-    `${data.headRefOid}^{tree}`,
-  ]).trim();
   mergePullRequest({
     admittedBaseOid: baseOid,
     baseRefName,
-    expectedTree: mergedTree || passedTree,
+    expectedTree: mergedTree,
     headRefOid: data.headRefOid,
     label: data.url ?? pr,
     number: data.number,
-    passedTree,
+    passedTree: mergedTree,
     repository,
     title: data.title,
   });

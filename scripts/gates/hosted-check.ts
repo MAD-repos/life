@@ -1,11 +1,11 @@
 // Read-only, synthetic diagnostics. Deliberately no check-trees writer or local gate bypass.
 import { mkdir } from "node:fs/promises";
-import { git } from "@life/server/src/core/git";
 import { parseScriptArgs, startScriptProcess } from "../shared/script-cli";
 import { mapPool } from "../shared/worker-pool";
 import { checkCommands, TEST_ROOTS } from "./check-commands";
 import {
   DESIGN_TESTS,
+  readChangedPaths,
   SWIFT_DIR,
   scopedSteps,
   scopeOf,
@@ -17,9 +17,6 @@ import { prepareTestTimings } from "./slow-tests";
 import { swiftGateStepsOf } from "./swift-check-steps";
 
 const STATIC_CONCURRENCY = 4;
-// Serialize SwiftPM/Xcode builds to avoid shared `life-spm` cache contention and oversubscribing 3-4 core Mac runners,
-// while still overlapping all read-only Swift linters in parallel with the build queue.
-const APPLE_BUILD_CONCURRENCY = 1;
 const MS_PER_SECOND = 1000;
 const APPLE_LINT_STEPS = new Set([
   "swift format",
@@ -260,27 +257,25 @@ const runApplePhases = async (
   failed: string[]
 ): Promise<void> => {
   const { linters, builds, indexScans } = partitionAppleSteps(steps);
+  // Short-lived read-only linters run safely in parallel with buffered output.
+  await Promise.all(
+    linters.map(async (step: HostedStep): Promise<void> => {
+      const code = await runHostedStep(step, true);
+      if (code !== 0) {
+        failed.push(step.name);
+      }
+    })
+  );
+  // SwiftPM/Xcode spawn long-lived daemons (SWBBuildService) that can inherit piped stdout/stderr FDs
+  // and block EOF forever. Keep builds and index scans on inherited stdio for streaming and reliability.
   const buildFailed: string[] = [];
-  const runBuffered = async (
-    step: HostedStep,
-    bucket: string[]
-  ): Promise<void> => {
-    const code = await runHostedStep(step, true);
+  await mapPool(builds, 1, async (step): Promise<void> => {
+    const code = await runHostedStep(step, false);
     if (code !== 0) {
-      bucket.push(step.name);
+      buildFailed.push(step.name);
       failed.push(step.name);
     }
-  };
-  await Promise.all([
-    Promise.all(
-      linters.map((step: HostedStep): Promise<void> => runBuffered(step, []))
-    ),
-    mapPool(
-      builds,
-      APPLE_BUILD_CONCURRENCY,
-      (step: HostedStep): Promise<void> => runBuffered(step, buildFailed)
-    ),
-  ]);
+  });
   if (buildFailed.length === 0) {
     await mapPool(indexScans, 1, async (step): Promise<void> => {
       const code = await runHostedStep(step, false);
@@ -289,21 +284,6 @@ const runApplePhases = async (
       }
     });
   }
-};
-
-const readDiffFiles = (base: string): string[] | undefined => {
-  if (!base) {
-    return undefined;
-  }
-  const diff = git(".", ["diff", "--name-only", `${base}...HEAD`]);
-  if (diff.exitCode !== 0) {
-    return undefined;
-  }
-  return diff.stdout
-    .toString()
-    .split("\n")
-    .map((line: string): string => line.trim())
-    .filter(Boolean);
 };
 
 const selectSteps = async (
@@ -321,7 +301,7 @@ const selectSteps = async (
         ]
       : [];
   }
-  const changed = readDiffFiles(base);
+  const changed = base ? readChangedPaths(".", `${base}...HEAD`) : undefined;
   if (changed && changed.length > 0) {
     return await scopedHostedSteps(group, base, changed);
   }
