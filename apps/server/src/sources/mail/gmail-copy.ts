@@ -24,7 +24,6 @@ import {
   normalizeMessageId,
   sourceFile,
 } from "../shared/normalize";
-import { looseString } from "../voice-server/voice-server-status";
 
 // The Gmail copier: every account he signed in with Google (`readGoogleAccounts`) copied into `archive/gmail-send.sqlite`.
 // One row a message (Gmail's never change): its Message-ID is its id, so a reply finds it again (`rfc822msgid:`,
@@ -63,10 +62,10 @@ interface Part {
 }
 const PartSchema: z.ZodType<Part> = z.lazy(() =>
   z.object({
-    body: z.object({ attachmentId: looseString() }).optional(),
-    filename: looseString(),
-    mimeType: looseString(),
-    partId: looseString(),
+    body: z.object({ attachmentId: z.string().optional() }).optional(),
+    filename: z.string().optional(),
+    mimeType: z.string().optional(),
+    partId: z.string().optional(),
     parts: z.array(PartSchema).optional(),
   })
 );
