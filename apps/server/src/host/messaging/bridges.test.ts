@@ -41,6 +41,7 @@ import {
   isHomeserverInstalled,
   parseAppKeyValues,
   RUN_BRIDGES,
+  SYNAPSE_VERSION,
   syncBundledBridge,
   withKeys,
   writeBridgeConfig,
@@ -48,43 +49,44 @@ import {
 import type { PortalJoins } from "./portal-joins";
 import { readPortalJoins } from "./portal-joins";
 
-test("every uv call of the homeserver's install uses uv's own Python only, so no Mac is asked to install developer tools", () => {
-  const steps = homeserverInstallStepsOf(false, { PATH: "/made/up" });
-  expect(steps.map((s) => s.cmd.slice(0, 2))).toEqual([
-    ["uv", "venv"],
-    ["uv", "pip"],
-  ]);
-  for (const s of steps) {
-    expect(s.env).toEqual({
-      PATH: "/made/up",
-      UV_PYTHON_PREFERENCE: "only-managed",
-    });
-  }
-  // A venv already made (a half-done try) installs Synapse alone, the same way.
-  expect(
-    homeserverInstallStepsOf(true).map((s) => [
-      s.cmd[1],
-      s.env.UV_PYTHON_PREFERENCE,
-    ])
-  ).toEqual([["pip", "only-managed"]]);
-  // No Synapse in the test's bridges folder: a first sign-in here would download it.
-  expect(isHomeserverInstalled()).toBe(false);
-});
+// `signInTimeout` in the Mac's Status.swift, in seconds.
+const SIGN_IN_TIMEOUT = /signInTimeout: TimeInterval = (?<seconds>[\d_]+)/u;
+const MS_PER_SECOND = 1000;
+// Beyond the uv steps: the config, the homeserver's start, his account and the bridge's own start.
+const AFTER_INSTALL_MS = 600_000;
 
-test("the Mac's sign-in waits well past the homeserver's first install at its limits", () => {
-  const status = readFileSync(
-    join(LIFE_CODE_DIR, "apps/mac/Sources/LifeAppWire/Status.swift"),
-    "utf8"
-  );
-  const seconds = Number(
-    status
-      .match(/signInTimeout: TimeInterval = ([\d_]+)/)?.[1]
-      ?.replaceAll("_", "")
-  );
-  // Ten minutes beyond the uv steps: the config, the homeserver's start, his account and the bridge's own start.
-  expect(seconds * 1000).toBeGreaterThanOrEqual(
-    HOMESERVER_INSTALL_LIMIT_MS + 600_000
-  );
+describe("the homeserver's install on a Mac without developer tools", () => {
+  it("runs every uv call on uv's own Python only, never the system's", async () => {
+    const first = homeserverInstallStepsOf(false);
+    // A venv already made (a half-done try) installs Synapse alone, the same way.
+    const again = homeserverInstallStepsOf(true);
+    expect(
+      [first.venv, first.pip, again.venv, again.pip].map((step) => [
+        step?.cmd.slice(0, 2),
+        step?.env.UV_PYTHON_PREFERENCE,
+        step?.env.PATH === Bun.env.PATH,
+      ])
+    ).toStrictEqual([
+      [["uv", "venv"], "only-managed", true],
+      [["uv", "pip"], "only-managed", true],
+      [undefined, undefined, false],
+      [["uv", "pip"], "only-managed", true],
+    ]);
+    // No Synapse in the test's bridges folder: a first sign-in here would download it.
+    expect(await isHomeserverInstalled()).toBe(false);
+  });
+
+  it("is outlasted by the Mac's sign-in wait, every step at its limit", async () => {
+    const status = await Bun.file(
+      join(LIFE_CODE_DIR, "apps/mac/Sources/LifeAppWire/Status.swift")
+    ).text();
+    const seconds = Number(
+      status.match(SIGN_IN_TIMEOUT)?.groups?.seconds?.replaceAll("_", "")
+    );
+    expect(seconds * MS_PER_SECOND).toBeGreaterThanOrEqual(
+      HOMESERVER_INSTALL_LIMIT_MS + AFTER_INSTALL_MS
+    );
+  });
 });
 
 // A made-up program: says it started, and that it was stopped on TERM.
@@ -101,7 +103,14 @@ test("the one job runs the homeserver and every added bridge, and stops each on 
   const dir = mkdtempSync(join(tmpdir(), "bridges-"));
   const out = join(dir, "out");
   mkdirSync(out);
-  put(join(dir, "synapse", ".venv", "bin", "python"), program("synapse"));
+  // The homeserver is given its version, so Synapse never runs git (a developer-tools prompt on a Mac without them).
+  put(
+    join(dir, "synapse", ".venv", "bin", "python"),
+    program("synapse").replace(
+      "\n",
+      '\nprintf %s "$SYNAPSE_VERSION_STRING" > "$OUT/synapse.version"\n'
+    )
+  );
   put(join(dir, "line", "bridge"), program("line"));
   put(join(dir, "line", "config.yaml"), "");
   put(join(dir, "gone", "bridge"), program("gone")); // no config: not added
@@ -118,6 +127,9 @@ test("the one job runs the homeserver and every added bridge, and stops each on 
     5000
   );
   expect(has("gone.started")).toBe(false);
+  expect(await Bun.file(join(out, "synapse.version")).text()).toBe(
+    SYNAPSE_VERSION
+  );
   job.kill("SIGTERM");
   await job.exited;
   expect(has("synapse.stopped") && has("line.stopped")).toBe(true);

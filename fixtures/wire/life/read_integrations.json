@@ -91,13 +91,13 @@
     }
   },
   {
-    "isHomeserverMissing": true,
     "backfill": "reading 2019, about 3 hours left",
     "bridgeLinked": false,
     "group": "messaging",
     "holds": "48,000 messages since 2014",
     "icon": "telegram",
     "id": "network:telegram",
+    "isHomeserverMissing": true,
     "name": "Telegram",
     "needsSignIn": true,
     "privacy": "Signed in through Life's bridge on this computer: your Telegram messages come straight to it, then what Life reads goes to the AI you chose.",

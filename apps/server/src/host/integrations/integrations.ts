@@ -105,7 +105,7 @@ export async function readNetworkIntegrationReads(now: Date) {
     ...mac,
     bridges: bridgeChecks,
     failingStores,
-    isHomeserverMissing: !isHomeserverInstalled() || undefined,
+    isHomeserverMissing: !(await isHomeserverInstalled()) || undefined,
     newest,
     now,
     t: now.getTime(),
@@ -313,6 +313,7 @@ export function integrationOf(o: {
   icon: string;
   id: string;
   isHiddenInSetup?: boolean;
+  isHomeserverMissing?: true;
   name: string;
   needsSignIn?: true;
   terms: IntegrationTerms;
@@ -327,6 +328,7 @@ export function integrationOf(o: {
     icon: o.icon,
     id: o.id,
     ...(o.isHiddenInSetup ? { isHiddenInSetup: true } : {}),
+    ...(o.isHomeserverMissing ? { isHomeserverMissing: true } : {}),
     name: o.name,
     ...(o.needsSignIn ? { needsSignIn: true } : {}),
     privacy: o.terms.privacy,
@@ -579,20 +581,18 @@ export const networkIntegrationsOf = (
     SOURCES.filter((d) => d.bridge === n && appHere(d)).map((d) => ({ d, n }))
   ).map(({ d, n }) => {
     const bridge = reads.bridges.get(n.name);
-    return {
+    return integrationOf({
+      ...linesFor(d),
+      bridgeLinked: bridge?.signedIn === true,
+      facts: integrationFactsOf(d, reads),
+      group: "messaging",
+      icon: n.name,
+      id: `network:${n.name}`,
       isHomeserverMissing: reads.isHomeserverMissing,
-      ...integrationOf({
-        ...linesFor(d),
-        bridgeLinked: bridge?.signedIn === true,
-        facts: integrationFactsOf(d, reads),
-        group: "messaging",
-        icon: n.name,
-        id: `network:${n.name}`,
-        name: n.label,
-        ...(bridge?.needsSignIn ? { needsSignIn: true as const } : {}),
-        terms: d.integration as IntegrationTerms,
-      }),
-    };
+      name: n.label,
+      ...(bridge?.needsSignIn ? { needsSignIn: true as const } : {}),
+      terms: d.integration as IntegrationTerms,
+    });
   });
 
 /** The AI's facts, from its engine check and terms: the keys he makes first, then what its terms ask. */

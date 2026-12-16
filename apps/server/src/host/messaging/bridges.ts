@@ -165,12 +165,21 @@ export function writeBridgeConfig(path: string, config: unknown): void {
 }
 
 /**
+ * Synapse's version, given to the job so Synapse never asks git for one at import (`synapse/util/__init__.py`):
+ * under launchd's PATH, `git` is `/usr/bin/git`, whose stub on a Mac without the command line tools opens macOS's
+ * "install developer tools" prompt at every start. (Setup's own Synapse calls run from Life's helper, whose PATH
+ * finds Life's bundled git first.)
+ */
+export const SYNAPSE_VERSION = "life";
+
+/**
  * The one job's program: the homeserver and every added bridge (a folder holding its config, run as `./bridge`), each
  * started again 10 s after it stops; on TERM each is stopped and waited for, so the homeserver shuts down cleanly. A
  * bridge's folder names it to the resource sample (`LIFE_BRIDGE`, inherited). A bridge's stdout repeats its own capped log (logs/bridge.log, every level): only its stderr reaches the job's log, which nothing caps.
  */
 export const RUN_BRIDGES = `
 trap 'kill $(jobs -p) 2>/dev/null; wait; exit 0' TERM
+export SYNAPSE_VERSION_STRING=${SYNAPSE_VERSION}
 keep() { (
   cd "$1" || exit 1
   export LIFE_BRIDGE="$1"
@@ -258,51 +267,36 @@ export async function healBridges(): Promise<void> {
  */
 export const homeserverInstallStepsOf = (
   hasVenv: boolean,
-  env: Record<string, string | undefined> = process.env
-) => {
-  const uvEnv: Record<string, string | undefined> = {
-    ...env,
-    ...UV_MANAGED_PYTHON_ENV,
+  env: Record<string, string | undefined> = Bun.env
+): { pip: InstallStep; venv?: InstallStep } => {
+  const uvEnv = { ...env, ...UV_MANAGED_PYTHON_ENV };
+  const venv = ["uv", "venv", "-q", "-p", "3.12", ".venv"];
+  const pip = ["uv", "pip", "install", "-q", "-p", PYTHON, "matrix-synapse"];
+  return {
+    pip: { cmd: [...pip, "qrcode"], env: uvEnv, timeout: 600_000 },
+    ...(hasVenv ? {} : { venv: { cmd: venv, env: uvEnv, timeout: 300_000 } }),
   };
-  return [
-    ...(hasVenv
-      ? []
-      : [
-          {
-            cmd: ["uv", "venv", "-q", "-p", "3.12", ".venv"],
-            env: uvEnv,
-            timeout: 300_000,
-          },
-        ]),
-    {
-      cmd: [
-        "uv",
-        "pip",
-        "install",
-        "-q",
-        "-p",
-        PYTHON,
-        "matrix-synapse",
-        "qrcode",
-      ],
-      env: uvEnv,
-      timeout: 600_000,
-    },
-  ];
 };
 
+/** One step of the homeserver's install: a uv call, its environment and its limit. */
+interface InstallStep {
+  cmd: string[];
+  env: Record<string, string | undefined>;
+  timeout: number;
+}
+
 /** The longest the homeserver's install may take, every step at its limit: the Mac's sign-in waits longer. */
-export const HOMESERVER_INSTALL_LIMIT_MS = homeserverInstallStepsOf(
-  false
-).reduce((sum, step) => sum + step.timeout, 0);
+const firstInstall = homeserverInstallStepsOf(false);
+export const HOMESERVER_INSTALL_LIMIT_MS: number =
+  firstInstall.pip.timeout + (firstInstall.venv?.timeout ?? 0);
 
 /**
  * Whether Synapse is installed in its venv (its `register_new_matrix_user` script there): until then the first
  * sign-in downloads Python and Synapse, which takes minutes. Read by the messaging integrations
  * (`isHomeserverMissing`), so the Mac's sign-in window says so.
  */
-export const isHomeserverInstalled = () =>
-  existsSync(join(VENV, "register_new_matrix_user"));
+export const isHomeserverInstalled = (): Promise<boolean> =>
+  Bun.file(join(VENV, "register_new_matrix_user")).exists();
 
 /**
  * The homeserver, set up once and safe to run again after a half-done try: Synapse in its own venv, local only, kept
@@ -314,13 +308,17 @@ async function addHomeserver(): Promise<void> {
   if (!hasVenv) {
     log("run.entered", { step: "bridge.homeserver" });
   }
-  for (const step of homeserverInstallStepsOf(hasVenv)) {
-    await execOk(step.cmd, {
+  const install = homeserverInstallStepsOf(hasVenv);
+  const run = (step: InstallStep): Promise<string> =>
+    execOk(step.cmd, {
       cwd: SYNAPSE_DIR,
       env: step.env,
       timeout: step.timeout,
     });
+  if (install.venv) {
+    await run(install.venv);
   }
+  await run(install.pip);
   if (!existsSync(HOMESERVER_YAML)) {
     await execOk(
       [
