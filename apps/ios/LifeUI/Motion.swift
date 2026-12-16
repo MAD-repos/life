@@ -40,6 +40,8 @@ public enum Motion {
     static let washLevel = 0.1
     /// One sweep of the thinking line's shimmer.
     public static let shimmer: TimeInterval = 2
+    /// One unhurried pass across the whole Ask Life activity.
+    public static let askShimmer: TimeInterval = 3
     /// One breath of the lit lens.
     public static let pulse: TimeInterval = 2.4
     /// The lit lens breathing: half a pulse each way, forever.
@@ -165,7 +167,11 @@ private struct Blurred: ViewModifier {
 /// The thinking line's words: muted, with a bright sweep across them every `shimmer` seconds (still under Reduce Motion).
 public struct ShimmerText: View {
     public let text: Text
-    public init(text: Text) { self.text = text }
+    private let duration: TimeInterval
+    public init(text: Text, duration: TimeInterval = Motion.shimmer) {
+        self.text = text
+        self.duration = duration
+    }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public var body: some View {
@@ -173,10 +179,10 @@ public struct ShimmerText: View {
             if !reduceMotion {
                 TimelineView(.animation) { context in
                     let t =
-                        context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: Motion.shimmer)
-                        / Motion.shimmer
+                        context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: duration)
+                        / duration
                     let at = -0.3 + 1.6 * t
-                    text.foregroundStyle(Palette.fg).mask {
+                    text.accessibilityHidden(true).foregroundStyle(Palette.fg).mask {
                         LinearGradient(
                             stops: [
                                 .init(color: .clear, location: at - 0.25), .init(color: .black, location: at),

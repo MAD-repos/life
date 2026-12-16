@@ -268,14 +268,6 @@ public enum Metrics {
         public static let fileGlyph: CGFloat = 20
     }
 
-    /// The thinking dots beside "Thinking…".
-    public enum Thinking {
-        /// One thinking dot diameter.
-        public static let dot: CGFloat = 4
-        /// Spacing scale between dots.
-        public static let spacingScale: CGFloat = 0.8
-    }
-
     /// An unknown host's mark on a link card.
     public static let linkHostMarkRadius: CGFloat = disc / 4
 }

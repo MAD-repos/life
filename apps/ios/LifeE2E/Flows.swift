@@ -335,6 +335,7 @@ import XCTest
         app.buttons["Send"].tap()
         let stop = app.buttons["Stop"]
         appears(stop, "Stop, while Life answers")
+        appears(text("Reading your asks"), "the activity while waiting for words")
         field.tap()
         if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { field.tap() }
         field.typeText("Skip Friday")
