@@ -29,6 +29,20 @@ const EXECUTABLE = 0o755;
 /** Over 64 KiB of file names: more than a pipe holds once its reader has gone. */
 const BIG_DIFF_FILES = 2000;
 
+/** Writes each state file that has a value, one line each. */
+const writeStateFiles = async (
+  state: string,
+  files: [string, number | string | undefined][]
+): Promise<void> => {
+  await Promise.all(
+    files.map(([name, value]) =>
+      value === undefined
+        ? Promise.resolve()
+        : writeFile(join(state, name), `${value}\n`)
+    )
+  );
+};
+
 export async function release({
   diverged,
   deployFails = false,
@@ -84,23 +98,15 @@ export async function release({
   ].map((d) => String(join(root, d)));
   await mkdir(stubs);
   await mkdir(state);
-  await writeFile(join(state, "mail-to"), "owner@example.invalid");
-  await writeFile(join(state, "relay.rollbacks"), String(priorRollbacks));
-  if (phoneAt !== undefined) {
-    await writeFile(join(state, "phone.at"), `${phoneAt}\n`);
-  }
-  if (macBusyAt !== undefined) {
-    await writeFile(join(state, "mac.busy-at"), `${macBusyAt}\n`);
-  }
-  if (held !== undefined) {
-    await writeFile(join(state, "hold"), `${held}\n`);
-  }
-  if (repairAt !== undefined) {
-    await writeFile(join(state, "relay.repair-at"), `${repairAt}\n`);
-  }
-  if (dueSince !== undefined) {
-    await writeFile(join(state, "due.since"), `${dueSince}\n`);
-  }
+  await writeStateFiles(state, [
+    ["mail-to", "owner@example.invalid"],
+    ["relay.rollbacks", priorRollbacks],
+    ["phone.at", phoneAt],
+    ["mac.busy-at", macBusyAt],
+    ["hold", held],
+    ["relay.repair-at", repairAt],
+    ["due.since", dueSince],
+  ]);
   const calls = join(root, "calls");
   const stub = async (name: string, body: string): Promise<void> => {
     await writeFile(

@@ -46,7 +46,9 @@ describe("release-recovery", () => {
     expect(result.read("relay.released")).not.toBe(result.head);
     expect(result.read("release.log")).toContain("restored and verified");
   });
+});
 
+describe("release-blocked", () => {
   it.concurrent("release-failure-starts-one-repair: a failed release starts one repair builder with the failure", async () => {
     // regression case: release-failure-starts-one-repair
     const result = await release({
