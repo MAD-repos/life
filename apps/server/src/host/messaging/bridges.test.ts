@@ -62,7 +62,9 @@ test("the one job runs the homeserver and every added bridge, and stops each on 
   put(join(dir, "line", "bridge"), program("line"));
   put(join(dir, "line", "config.yaml"), "");
   put(join(dir, "gone", "bridge"), program("gone")); // no config: not added
-  const job = Bun.spawn(["/bin/sh", "-c", RUN_BRIDGES], {
+  // Ubuntu's /bin/sh (dash) drops `jobs -p` inside `$(...)`, whereas macOS /bin/sh and Linux bash keep it.
+  const shell = process.platform === "darwin" ? "/bin/sh" : "bash";
+  const job = Bun.spawn([shell, "-c", RUN_BRIDGES], {
     cwd: dir,
     env: { ...process.env, OUT: out },
   });
