@@ -1,7 +1,13 @@
 import { expect, spyOn, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { SECRETS } from "../../core/secret";
-import { authUrlOf, challengeOf, codeOf, signInOpenRouter } from "./sign-in";
+import {
+  authUrlOf,
+  challengeOf,
+  claudeSignInPageOf,
+  codeOf,
+  signInOpenRouter,
+} from "./sign-in";
 
 test("the challenge is the verifier's SHA-256, base64url without padding", (): void => {
   // RFC 7636's own example.
@@ -91,4 +97,14 @@ test("a sign-in's wrong state writes no key; its own state's code earns one, kep
     said.mockRestore();
     rmSync(SECRETS.signInKeys, { force: true });
   }
+});
+
+test("Claude Code's login names its sign-in page: it is handed on, so a browser that never opened is no dead end", (): void => {
+  // Claude Code 2.1's words with no terminal: it tries the browser, then names the page and waits.
+  const printed =
+    "Opening browser to sign in…\nIf the browser didn't open, visit:\nhttps://claude.ai/oauth/authorize?code=true&state=abc\nPaste code here if prompted > ";
+  expect(claudeSignInPageOf(printed)).toBe(
+    "https://claude.ai/oauth/authorize?code=true&state=abc"
+  );
+  expect(claudeSignInPageOf("Opening browser to sign in…")).toBeUndefined();
 });

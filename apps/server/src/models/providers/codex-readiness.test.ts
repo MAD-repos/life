@@ -430,3 +430,54 @@ describe("codex verified sign-in", (): void => {
     );
   });
 });
+
+describe("codex second sign-in", (): void => {
+  it("says so before Life's own home asks a second browser sign-in, and not when it is already signed in", async (): Promise<void> => {
+    await withTempDir(
+      "life-codex-second-",
+      async (dir: string): Promise<void> => {
+        const run = async (lifeHomeSignedIn: boolean): Promise<string[]> => {
+          const said: string[] = [];
+          const runExec = (
+            cmd: string[],
+            opts?: { env?: Record<string, string | undefined> }
+          ): Promise<{ code: 0 | 1; timedOut: false }> => {
+            const isLifeHome = opts?.env?.CODEX_HOME === join(dir, "life");
+            said.push(
+              `${cmd.slice(1).join(" ")}${isLifeHome ? " (life)" : ""}`
+            );
+            const isStatus = cmd[2] === "status";
+            const code = isStatus && isLifeHome && !lifeHomeSignedIn ? 1 : 0;
+            return Promise.resolve({ code, timedOut: false });
+          };
+          const code = await signInCodex({
+            codexHome: join(dir, "life"),
+            isOwn: true,
+            onSecondSignIn: (): void => {
+              said.push("one more sign-in");
+            },
+            resolveBinary: (): Promise<CodexResolveResult> =>
+              Promise.resolve({
+                binary: stagedAt("4", "/staged/verified-codex"),
+                ok: true,
+                rejections: [],
+              }),
+            runExec,
+          });
+          expect(code).toBe(0);
+          return said;
+        };
+        expect(await run(false)).toStrictEqual([
+          "login status",
+          "login status (life)",
+          "one more sign-in",
+          "login (life)",
+        ]);
+        expect(await run(true)).toStrictEqual([
+          "login status",
+          "login status (life)",
+        ]);
+      }
+    );
+  });
+});

@@ -33,7 +33,8 @@ extension Setup {
             codexWhy = nil
             lastFailedCodexAction = nil
         }
-        flows["ai"] = Flow(lines: aiLines(pick), cancellable: pick == .codexCLI)
+        // Every pick can be cancelled: a sign-in left in a browser, or credits he won't add, never holds the cards.
+        flows["ai"] = Flow(lines: aiLines(pick), cancellable: true)
         await runFlow("ai")
     }
 
@@ -68,6 +69,11 @@ extension Setup {
                         } else if line == "signing-in" {
                             self?.reword(
                                 "ai", at: 0, text: "Install and sign in to Codex", wait: "Waiting for sign-in…")
+                        } else if line == "signing-in-again" {
+                            // Life's memory keeps a Codex sign-in of its own, apart from his: one more page opens.
+                            self?.reword(
+                                "ai", at: 0, text: "Install and sign in to Codex",
+                                wait: "One more sign-in, for Life’s memory…")
                         }
                     }
                     if Task.isCancelled { return .failed("Cancelled.") }
@@ -101,8 +107,13 @@ extension Setup {
             FlowLine(
                 text: "Sign in to Claude", wait: "Waiting for you to sign in…",
                 why: "You didn't finish signing in to Claude.", fix: "Try again"
-            ) { [host] in
-                let code = await host.stream(["sign-in", "claude"]) { _ in }
+            ) { [weak self, host] in
+                // Claude Code opens its page itself; its `open:` line is kept so the step can open it again.
+                let code = await host.stream(["sign-in", "claude"]) { line in
+                    guard line.hasPrefix("open: "), let page = URL(string: String(line.dropFirst(6))) else { return }
+                    self?.flows["ai"]?.opened = page
+                }
+                if code == 0 { self?.host.activate() }
                 return code == 0 ? .done : .failed(nil)
             },
         ]

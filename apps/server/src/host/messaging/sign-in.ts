@@ -149,8 +149,38 @@ export async function installClaude(
       };
 }
 
-/** Claude Code's sign-in in his browser: its own login runs, and its status says when he is in. */
-export async function signInClaude(signal: AbortSignal): Promise<SignInResult> {
+/** The sign-in page Claude Code's login prints ("If the browser didn't open, visit: <url>"), or none. Pure. */
+export const claudeSignInPageOf = (text: string): string | undefined =>
+  /https:\/\/\S+/u.exec(text)?.[0];
+
+/** Reads the login's words until they name its sign-in page, handed on once: the setup window shows it, so a browser
+ * that never opened is no dead end. */
+async function forwardClaudeSignInPage(
+  output: ReadableStream<Uint8Array>,
+  open: (url: string) => void
+): Promise<void> {
+  const decoder = new TextDecoder();
+  let seen = "";
+  for await (const chunk of output) {
+    seen += decoder.decode(chunk, { stream: true });
+    const page = claudeSignInPageOf(seen.split("\n").slice(0, -1).join("\n"));
+    if (page) {
+      open(page);
+      return;
+    }
+  }
+  const page = claudeSignInPageOf(seen);
+  if (page) {
+    open(page);
+  }
+}
+
+/** Claude Code's sign-in in his browser: its own login runs (it opens the page itself), its page is handed on, and its
+ * status says when he is in. */
+export async function signInClaude(
+  signal: AbortSignal,
+  open: (url: string) => void = () => undefined
+): Promise<SignInResult> {
   const program = readProgram("claude");
   if ((await readClaudeAuthStatus(program)).loggedIn) {
     return { ok: true };
@@ -159,9 +189,10 @@ export async function signInClaude(signal: AbortSignal): Promise<SignInResult> {
     env: cliEnv(),
     stderr: "ignore",
     stdin: "ignore",
-    stdout: "ignore",
+    stdout: "pipe",
     windowsHide: true,
   });
+  forwardClaudeSignInPage(login.stdout, open).catch(() => undefined);
   const stopped = Promise.withResolvers<void>();
   const abort = () => {
     login.kill();

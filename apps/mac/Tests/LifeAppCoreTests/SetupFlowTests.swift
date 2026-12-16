@@ -638,6 +638,29 @@ internal func codexInstallCancelAndRetry() async throws {
 }
 
 @MainActor
+@Test("claude-sign-in-cancel: a Claude sign-in keeps its page to open again, and Cancel frees the cards")
+internal func claudeSignInCancel() async throws {
+    let replay: Replay = try Replay(started: true)
+    let (gate, release): (AsyncStream<Void>, AsyncStream<Void>.Continuation) = AsyncStream<Void>.makeStream()
+    let setup: Setup = replay.setup(step: .ai) { args, onLine in
+        guard args == ["sign-in", "claude"] else { return 0 }
+        onLine("open: https://claude.ai/oauth/authorize?state=made-up")
+        for await _ in gate { break }
+        return -1
+    }
+    defer { release.finish(); replay.supervisor.stop(); setup.pause() }
+    await setup.refresh()
+    let picked: Task<Void, Never> = Task { await setup.pick(.claude) }
+    try await eventually { setup.flows["ai"]?.opened != nil }
+    #expect(setup.flows["ai"]?.opened?.absoluteString == "https://claude.ai/oauth/authorize?state=made-up")
+    #expect(setup.flows["ai"]?.cancellable == true && setup.isAIRunning)
+    setup.cancelFlow("ai")
+    release.finish()
+    await picked.value
+    #expect(setup.flows["ai"]?.why == "Cancelled." && !setup.isAIRunning && setup.aiAnswer == nil)
+}
+
+@MainActor
 @Test("codex-setup-update-remove-models: update, remove and compatible model selection")
 internal func codexUpdateRemoveAndModels() async throws {
     let replay: Replay = try Replay(started: true)

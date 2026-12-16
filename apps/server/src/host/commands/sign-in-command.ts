@@ -22,7 +22,7 @@ interface ManagedCodexAuth {
   listManagedCodexModels?: () => Promise<string[]>;
   removeManagedCodex?: () => Promise<void>;
   selectManagedCodexModel?: (model: string) => Promise<void>;
-  signInCodex: () => Promise<number>;
+  signInCodex: (deps?: { onSecondSignIn?: () => void }) => Promise<number>;
   updateManagedCodex?: () => Promise<string>;
 }
 
@@ -159,7 +159,10 @@ const runCodexSignIn = (
       }
       writeOut("signing-in");
       const signedIn = await runWithAbort(
-        () => auth.signInCodex(),
+        () =>
+          auth.signInCodex({
+            onSecondSignIn: () => writeOut("signing-in-again"),
+          }),
         activeSignal
       );
       return signedIn.aborted ? EXIT_FAILED : signedIn.value;
@@ -330,7 +333,9 @@ const resultCode = (result: SignInResult): number => {
 };
 
 const runClaudeSignIn = (): Promise<number> =>
-  withProcessAbort(async (signal) => resultCode(await signInClaude(signal)));
+  withProcessAbort(async (signal) =>
+    resultCode(await signInClaude(signal, (url) => console.log(`open: ${url}`)))
+  );
 
 export function buildSignInCommand(
   slot: ExitSlot,
