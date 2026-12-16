@@ -270,10 +270,6 @@ final class LifeStore {
 
     /// A tapped notification that opens the thread: fetches the exact exchange (by `pushId` when present,
     /// including exchanges older than the 3-day window) alongside the full thread read, revealing it cleanly.
-    func readForTap() async {
-        await readForTap(pushId: nil, entryId: nil, calendar: .current)
-    }
-
     func readForTap(pushId: String?, entryId: Int?, calendar: Calendar) async {
         tapReads += 1
         defer { tapReads -= 1 }
