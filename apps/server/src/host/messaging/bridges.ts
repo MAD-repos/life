@@ -251,10 +251,10 @@ export async function healBridges(): Promise<void> {
 
 /**
  * The homeserver's install, each step a uv call on uv's own Python (`UV_MANAGED_PYTHON_ENV`), never the system's: its
- * venv, then Synapse into it. Privacy: the first run downloads Python from python-build-standalone's GitHub releases
- * (`github.com`) and Synapse with its packages from PyPI (`pypi.org`, `files.pythonhosted.org`), carrying nothing of his
- * but the Mac's IP address; later runs ask PyPI for newer versions. Off: no messaging network added (SECURITY.md, "What
- * leaves the Mac").
+ * venv, then Synapse into it. Privacy: the first run downloads Python from `releases.astral.sh` (Astral's mirror of
+ * python-build-standalone; its GitHub release, `github.com`, only when the mirror fails) and Synapse with its packages
+ * from PyPI (`pypi.org`, `files.pythonhosted.org`), carrying nothing of his but the Mac's IP address; later runs ask
+ * PyPI for newer versions. Off: no messaging network added (SECURITY.md, "What leaves the Mac").
  */
 export const homeserverInstallStepsOf = (
   hasVenv: boolean,

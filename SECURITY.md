@@ -357,7 +357,8 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   `appcast.xml` on `github.com`, while `updateChecks` is on (read at launch); and speaker recognition's model files from Hugging Face and its
   pinned code from GitHub, once, at the voice server's setup. Each pinned file is checked against its sha256. The
   bridges' homeserver, through uv (`homeserverInstallStepsOf`, `host/messaging/bridges.ts`), when he adds his first
-  messaging network: uv's own Python from python-build-standalone's GitHub release (`github.com`), once, and Synapse
+  messaging network: uv's own Python, once, from `releases.astral.sh` (Astral's mirror of python-build-standalone),
+  falling back to its GitHub release (`github.com`) only when the mirror fails, and Synapse
   with its packages from PyPI (`pypi.org`, `files.pythonhosted.org`), each time a network is added, which also asks
   PyPI for newer versions; never the system's Python. Off: no messaging network added.
   Building Life from source downloads its pinned tools from their GitHub releases and git's source from
