@@ -163,7 +163,7 @@
     "contracts": {
       "n4-network-reach-ok": "non-network-status"
     },
-    "sha256": "26ad2c9d74cca7106f01bccf0639f9c92180adcdea38819362a1bbb54daa7be1"
+    "sha256": "d894991a2798a1e4d015e7cf0b6465a2662944d5932076aa6eaa9a9a27702f9a"
   },
   "apps/server/src/host/status/snapshot.ts": {
     "contracts": {
@@ -329,16 +329,22 @@
   },
   "docs/glossary.md": {
     "contracts": {
-      "n4-cost-fields": "observation-modality",
-      "n4-decision-payload": "ordinary-choice"
+      "n1-doors": "merge-scripts",
+      "n4-cost-fields": "observation-modality"
     },
-    "sha256": "525a9662b1b107a46aea901ccbc67a9b1cb17b119ced93bf2693467ad9eaf488"
+    "sha256": "8916d1ecc4ed0ddca930ec58b344c8f1fdfeffcd4ff1564d1c3609e1442c04f1"
   },
   "docs/prompts.md": {
     "contracts": {
       "n4-cost-fields": "observation-modality"
     },
     "sha256": "4ff921fc772c85241a20bab76e6e10d44ac8c591cf3c31e77d292ebae5f91f6d"
+  },
+  "docs/releasing.md": {
+    "contracts": {
+      "n1-doors": "merge-scripts"
+    },
+    "sha256": "b304c9437b749185fcc857bfabaed472aa31a0148ebfa86f47c9f76b0c50c4aa"
   },
   "docs/voice/processing.md": {
     "contracts": {
@@ -381,6 +387,13 @@
       "n4-cost-fields": "observation-modality"
     },
     "sha256": "a77d52b1d1047c6340aaad07ab1d5d32c7defbfea6913eb9f9038c2d7c1e9cf9"
+  },
+  "scripts/doors/promotion-repair.ts": {
+    "contracts": {
+      "n1-doors": "merge-scripts",
+      "n4-cost-fields": "ordinary-language-or-other-field"
+    },
+    "sha256": "a189649296991bfd2c006ae566bf6983078c98ee2993703a9d7a3de012222568"
   },
   "scripts/gates/baselines.test.ts": {
     "contracts": {

@@ -315,11 +315,11 @@ def retirement(pairs, paths, skipped):
 
 # Pinned multiset digests for non-active retirement evidence (no counts, no broad exclusions).
 FAMILY_EVIDENCE = {
-    "history": "fa1834f1e5c171d9b34a1c274c5ac0f59de20fecf81475dd36061638a5950b1f",
+    "history": "d6e20bc9142d89b7d5b7f820bde45d5288b256297ad60eeff359f461f1481e6a",
     "immutable_evidence": "213270a5f6b2f0b352d061c15a4a580a418749ed6152f26d570bd4b844972bee",
     "migration_input": "ffdaf8ac59137be88d81fe5daaa8d34feb82346e88ed4835a8f0b26e5e289d8b",
-    "negative_test": "7ec9e7cb68eb2f4ebfd5d472ffb0159889d662e236cf3d9fd9730248e947759a",
-    "unrelated_domain": "dae9d67c7db04680ebcf8b2f64cea5935aa05306fe9f03c5a882b811cd27fda1",
+    "negative_test": "eb7de88cc5fdee6f70ef7b733f6a71b2c59ccd1ecf989c6a8db41247daedaf26",
+    "unrelated_domain": "6919b5e4a89e9d11938870db023f93622bfe4d7de164033335506ce261033155",
 }
 
 
@@ -672,6 +672,7 @@ def main():
         pairs["follow_life_work"],
         "delegate_life_change_to_t3",
         "read_complaint",
+        "read_quick_suggestions",
         "read_t3_thread",
         "report_life_problem",
         "send_coding_brief_to_t3",
