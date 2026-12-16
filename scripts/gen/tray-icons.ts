@@ -2,8 +2,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { exec } from "@life/server/src/core/proc";
 import { withScratchDir } from "../shared/script-cli";
+import { LIFE_L_OUTLINE, markTransformOf, PLACEMENTS } from "./life-l";
 
-// The Windows tray's two icons, from the brand's L (`assets/brand/life-l.svg`): a rounded black square with the cream L,
+// The Windows tray's two icons, from the brand's L (`assets/brand/life-l.svg`, placed by `scripts/gen/life-l.ts`, at its
+// `MARK_SCALE`): a rounded black square with the cream L,
 // and the same with the flag's dot while something needs him. Run `bun scripts/gen/tray-icons.ts` to write them again;
 // the outputs are committed beside the tray (`apps/server/src/host/windows/tray*.ico`).
 
@@ -11,22 +13,19 @@ const ROOT = join(import.meta.dir, "../..");
 const OUT = join(ROOT, "apps/server/src/host/windows");
 /** The sizes Windows asks a tray icon for: the menu bar's and the taskbar's. */
 const SIZES = [32, 256];
-const L = readFileSync(join(ROOT, "assets/brand/life-l.svg"), "utf8").match(
-  /d="([^"]+)"/
-)?.[1];
 
 /** The brand's black, its cream text and its flag (`assets/brand/tokens.css`, the dark theme). */
 const BLACK = "#000000";
 const CREAM = "#fff8ea";
 const FLAG = "#f0896f";
 
-/** One icon's page: the same mark the Mac's menu bar shows, on the square the tray draws. */
+/** One icon's page: the same mark the Mac's menu bar shows (the dot top right, clear of the L's foot), on the square the tray draws. */
 const svgOf = (
   dot: boolean
 ) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <rect width="512" height="512" rx="96" fill="${BLACK}"/>
-  <g transform="translate(160 134) scale(0.39)"><path d="${L}" fill="${CREAM}"/></g>
-  ${dot ? `<circle cx="404" cy="404" r="68" fill="${FLAG}"/>` : ""}
+  <path d="${LIFE_L_OUTLINE}" fill="${CREAM}" transform="${markTransformOf(PLACEMENTS.tray)}"/>
+  ${dot ? `<circle cx="404" cy="108" r="68" fill="${FLAG}"/>` : ""}
 </svg>
 `;
 
