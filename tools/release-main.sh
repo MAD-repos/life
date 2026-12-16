@@ -92,7 +92,7 @@ for t in $RELEASE_TARGETS; do
   # Read whole before testing: `touches` stops at its first match, and git's SIGPIPE under pipefail would read as
   # "nothing to release". An unreadable diff releases nothing and marks nothing.
   files=$(git diff --no-renames --name-only $from $HEAD) || wait_for "could not compare ${from:0:9} with ${HEAD:0:9} ($t)"
-  touches $t <<<"$files" || { print $HEAD >$ST/$t.released; continue }
+  [[ -n $files ]] && touches $t <<<"$files" || { print $HEAD >$ST/$t.released; continue }
   [[ $(cat $ST/$t.failed 2>/dev/null) == $HEAD ]] && continue
   if [[ $t == mac && -s $ST/mac.busy-at ]] && (( NOW - $(<$ST/mac.busy-at) < 900 )); then
     HELD+=("mac waits for open agent turns"); continue
@@ -169,7 +169,7 @@ release_mac() {
     LIFE_SIGN_IDENTITY=$(grep '^LIFE_SIGN_IDENTITY=' .env | cut -d= -f2- | tr -d '"')
     [[ -n $LIFE_SIGN_IDENTITY ]] || { fail mac "build failed" "no LIFE_SIGN_IDENTITY in .env"; return }
     # Day-to-day builds never sign with the Developer ID: that one is for published releases only.
-    security find-identity -v -p codesigning | grep -F $LIFE_SIGN_IDENTITY | grep -q "Developer ID" && { fail mac "build failed" "LIFE_SIGN_IDENTITY in .env is the Developer ID"; return }
+    [[ ${(M)${(f)"$(security find-identity -v -p codesigning)"}:#*$LIFE_SIGN_IDENTITY*} == *"Developer ID"* ]] && { fail mac "build failed" "LIFE_SIGN_IDENTITY in .env is the Developer ID"; return }
     # A hung build (bun install, scripts/packaging/app.ts) would hold $ST/lock: bounded, and a timeout fails like any non-swap.
     swap_rc=0
     for i in 1 2; do
