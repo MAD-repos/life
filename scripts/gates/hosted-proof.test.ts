@@ -98,7 +98,7 @@ describe("hosted proof consumption", () => {
       },
       {
         conclusion: "failure",
-        name: "Server & script tests (macOS)",
+        name: "Server & script tests (Linux)",
         status: "completed",
       },
       {
