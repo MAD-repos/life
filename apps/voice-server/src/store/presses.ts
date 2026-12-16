@@ -182,6 +182,23 @@ const pressesByIds = (db: Db, ids: string[]): ButtonPressRow[] => {
     .all();
 };
 
+const comparePendingPresses = (
+  a: ButtonPressRow,
+  b: ButtonPressRow
+): number => {
+  const delta = a.pressedAt.getTime() - b.pressedAt.getTime();
+  if (delta !== 0) {
+    return delta;
+  }
+  if (a.id < b.id) {
+    return -1;
+  }
+  if (a.id > b.id) {
+    return 1;
+  }
+  return 0;
+};
+
 /** Marks pending presses ready once Mac ordered proof and phone audio cover `pressedAt`, then logs to `change_log`. */
 const settlePendingPresses = (
   db: Db,
@@ -192,8 +209,8 @@ const settlePendingPresses = (
     .select()
     .from(buttonPresses)
     .where(isNull(buttonPresses.readyAt))
-    .orderBy(asc(buttonPresses.pressedAt), asc(buttonPresses.id))
-    .all();
+    .all()
+    .sort(comparePendingPresses);
   if (pending.length === 0) {
     return [];
   }
@@ -235,7 +252,6 @@ const settlePendingPresses = (
   return settled;
 };
 
-export type { ButtonPressRow };
 export {
   pendingPressesForSource,
   pressesByIds,
