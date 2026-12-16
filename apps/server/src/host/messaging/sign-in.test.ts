@@ -1,7 +1,13 @@
 import { expect, spyOn, test } from "bun:test";
 import { readFileSync, rmSync } from "node:fs";
 import { SECRETS } from "../../core/secret";
-import { authUrlOf, challengeOf, codeOf, signInOpenRouter } from "./sign-in";
+import {
+  authUrlOf,
+  challengeOf,
+  claudeSignInPageOf,
+  codeOf,
+  signInOpenRouter,
+} from "./sign-in";
 
 test("the challenge is the verifier's SHA-256, base64url without padding", (): void => {
   // RFC 7636's own example.
@@ -91,4 +97,25 @@ test("a sign-in's wrong state writes no key; its own state's code earns one, kep
     said.mockRestore();
     rmSync(SECRETS.signInKeys, { force: true });
   }
+});
+
+test("the page Claude Code opens is handed on; its paste-a-code page and anything else is not", (): void => {
+  const pageBackTo = (callback: string): string => {
+    const page = new URL("https://claude.com/cai/oauth/authorize");
+    page.searchParams.set("redirect_uri", callback);
+    return page.toString();
+  };
+  // The page Claude Code 2.1 opens (`BROWSER`): it comes back to the login on this computer.
+  const opened = pageBackTo("http://localhost:5000/callback");
+  expect(claudeSignInPageOf(`${opened}\n`)).toBe(opened);
+  // The page it prints for a browser that didn't open ends on a code to paste, which Life can't take.
+  expect(
+    claudeSignInPageOf(pageBackTo("https://example.com/code/callback"))
+  ).toBeUndefined();
+  expect(
+    claudeSignInPageOf(pageBackTo("http://127.0.0.1:5000/callback"))
+  ).toBeDefined();
+  expect(claudeSignInPageOf("https://[x")).toBeUndefined();
+  expect(claudeSignInPageOf("file:///etc/passwd")).toBeUndefined();
+  expect(claudeSignInPageOf("")).toBeUndefined();
 });

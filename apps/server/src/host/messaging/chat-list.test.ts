@@ -502,9 +502,9 @@ test("a miss after one arrival re-reads only that chat; a people change re-reads
 });
 
 test("chat-fold-rekeys-drifted-chat: a WhatsApp `@lid` chat whose phone JID the bridge learns stays one row", async () => {
-  const LID = "999@lid";
-  const lid = fakeMessaging([{ chat: LID, members: ["+33600000007"] }]);
-  lid.add(LID, { at: ago(0, -50), id: "l1", sender: "+33600000007" });
+  const Lid = "999@lid";
+  const lid = fakeMessaging([{ chat: Lid, members: ["+33600000007"] }]);
+  lid.add(Lid, { at: ago(0, -50), id: "l1", sender: "+33600000007" });
   const phoneOf: Record<string, string> = {};
   const keyOf = (k: string) => phoneOf[k] ?? k;
   const stored = (k: string) =>
@@ -531,17 +531,17 @@ test("chat-fold-rekeys-drifted-chat: a WhatsApp `@lid` chat whose phone JID the 
     },
   ];
   const { list } = reader();
-  expect(refsOf(await list({}))).toEqual([chatRefOf("whatsapp", LID)]);
-  phoneOf[LID] = BEN;
+  expect(refsOf(await list({}))).toEqual([chatRefOf("whatsapp", Lid)]);
+  phoneOf[Lid] = BEN;
   state.peopleStamp = "s1";
-  lid.add(LID, { at: ago(0, -1), id: "l2", sender: "+33600000007" });
+  lid.add(Lid, { at: ago(0, -1), id: "l2", sender: "+33600000007" });
   expect(refsOf(await list({}))).toEqual([chatRefOf("whatsapp", BEN)]);
 });
 
 test("chat-fold-rekeys-drifted-chat: a draft to a `@lid` chat moves to its phone-JID row when the bridge learns it", async () => {
-  const LID = "999@lid";
-  const lid = fakeMessaging([{ chat: LID, members: ["+33600000007"] }]);
-  lid.add(LID, { at: ago(0, -50), id: "l1", sender: "+33600000007" });
+  const Lid = "999@lid";
+  const lid = fakeMessaging([{ chat: Lid, members: ["+33600000007"] }]);
+  lid.add(Lid, { at: ago(0, -50), id: "l1", sender: "+33600000007" });
   const phoneOf: Record<string, string> = {};
   const keyOf = (k: string) => phoneOf[k] ?? k;
   const stored = (k: string) =>
@@ -567,7 +567,7 @@ test("chat-fold-rekeys-drifted-chat: a draft to a `@lid` chat moves to its phone
   );
   state.cards = [
     {
-      draft: { channel: "whatsapp", chat: LID, text: "On my way", to: "Zoe" },
+      draft: { channel: "whatsapp", chat: Lid, text: "On my way", to: "Zoe" },
       id: "dec_000000000009",
       state: "open",
     } as unknown as ReturnType<ChatReadDeps["cards"]>[number],
@@ -579,9 +579,9 @@ test("chat-fold-rekeys-drifted-chat: a draft to a `@lid` chat moves to its phone
       x.draft?.requestForOwner ?? null,
     ]);
   expect(drafts(await list({}))).toEqual([
-    [chatRefOf("whatsapp", LID), "dec_000000000009"],
+    [chatRefOf("whatsapp", Lid), "dec_000000000009"],
   ]);
-  phoneOf[LID] = BEN;
+  phoneOf[Lid] = BEN;
   state.peopleStamp = "s1";
   expect(drafts(await list({}))).toEqual([
     [chatRefOf("whatsapp", BEN), "dec_000000000009"],

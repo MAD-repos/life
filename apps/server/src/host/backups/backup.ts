@@ -419,16 +419,16 @@ async function backup(
 export type { BackupResult };
 
 export {
-  BACKUP_STAGING,
   BACKUP_LOCK,
-  readBackup,
+  BACKUP_STAGING,
+  backup,
+  backupLine,
+  backupSettingsOf,
   backupSize,
   cloudFoldersOf,
-  backupSettingsOf,
-  passwordOf,
-  startBackup,
-  readBackupTarget,
   isBackupReady,
-  backupLine,
-  backup,
+  passwordOf,
+  readBackup,
+  readBackupTarget,
+  startBackup,
 };

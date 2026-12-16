@@ -74,7 +74,7 @@ function mergeNewestFirst(lists: Read[][]): Read[] {
   const heads = lists.map(() => 0);
   const headOf = (i: number) => lists[i]?.[heads[i] ?? 0];
   const out: Read[] = [];
-  for (;;) {
+  while (true) {
     let best = -1;
     for (let i = 0; i < lists.length; i += 1) {
       const r = headOf(i);

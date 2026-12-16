@@ -155,11 +155,12 @@ export function supervisorOf(machine: SupervisorMachine) {
       ])
     );
     for (const [name, child] of children) {
-      if (!wanted.has(name) || isRelaunchDue(name, nextFingerprints[name])) {
-        children.delete(name);
-        childFingerprints.delete(name);
-        machine.stop(child);
+      if (!(!wanted.has(name) || isRelaunchDue(name, nextFingerprints[name]))) {
+        continue;
       }
+      children.delete(name);
+      childFingerprints.delete(name);
+      machine.stop(child);
     }
     for (const [name, args] of wanted) {
       if (!children.has(name)) {

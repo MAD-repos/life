@@ -229,7 +229,7 @@ export async function waitForEvents(
   wait = MAX_POLL_WAIT_MS
 ): Promise<Poll> {
   let { cursor } = p;
-  for (;;) {
+  while (true) {
     // biome-ignore lint/performance/noAwaitInLoops: each hold starts from the cursor the last one reached
     const r = await pollEventsHeld(
       { ...p, cursor, wait },

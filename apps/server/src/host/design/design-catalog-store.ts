@@ -54,10 +54,11 @@ export function designCatalogAt(state = LIFE_STATE_DIR) {
     const previous: Record<string, string> = {};
     const values: Record<string, string> = {};
     for (const [name, fallback] of Object.entries(defaultBasics)) {
-      if (basics[name] !== undefined && basics[name] !== fallback) {
-        previous[name] = basics[name];
-        values[name] = fallback;
+      if (!(basics[name] !== undefined && basics[name] !== fallback)) {
+        continue;
       }
+      previous[name] = basics[name];
+      values[name] = fallback;
     }
     return Object.keys(values).length > 0
       ? { kind: "resetAll", previous, values }
@@ -80,10 +81,11 @@ export function designCatalogAt(state = LIFE_STATE_DIR) {
       for (const [name, value] of Object.entries(
         revisionValuesOf(change, isUndo)
       )) {
-        if (Object.hasOwn(basics, name)) {
-          checkDesignBasic(name, value);
-          basics[name] = value;
+        if (!Object.hasOwn(basics, name)) {
+          continue;
         }
+        checkDesignBasic(name, value);
+        basics[name] = value;
       }
     }
     return { basics, stack };

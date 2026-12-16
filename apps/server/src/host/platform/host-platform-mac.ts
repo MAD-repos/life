@@ -13,6 +13,7 @@ export const MAC_HOST: HostPlatform = {
   bridges: true,
   cloudFolders: macCloudFolders,
   defaultArgs: (args) => args,
+  isClaudePageCaught: true,
   installClaudeArgs: [
     "bash",
     "-c",

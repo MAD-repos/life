@@ -294,7 +294,7 @@ test(
 // chat-changed-wakes-on-stamp: `chat-sync` holds `chat-changes.sqlite` open, so its `-wal` is never heard; it rewrites a
 // stamp after each commit, and his app's held `chat.changed` poll wakes on it (or on the marks or the requests for the owner).
 test("chat-changed-wakes-on-stamp: the stamp notification answers a held WAL poll without a fallback; no stamp, no wake; never an agent's", async () => {
-  const OWNER_READER = { kind: "owner" } as const;
+  const OwnerReader = { kind: "owner" } as const;
   for (const end of ["", "-wal", "-shm"]) {
     rmSync(`${CHAT_CHANGES}${end}`, { force: true });
   }
@@ -308,7 +308,7 @@ test("chat-changed-wakes-on-stamp: the stamp notification answers a held WAL pol
     pollEventsHeld(
       { arguments: {}, cursor, name: "chat.changed", wait },
       undefined,
-      OWNER_READER,
+      OwnerReader,
       gone.signal
     );
   // FileTrigger's real watcher has its own tests. Here every read is awaited and only the stamp's notification is delivered.

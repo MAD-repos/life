@@ -48,6 +48,10 @@ struct LangsStep: View {
             } else {
                 if local {
                     Sentence("All heard on this Mac.")
+                    Text(
+                        "The first time, Life downloads its speech models in the background; your first recordings wait for them."
+                    )
+                    .font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
                 } else if !cloudAll {
                     let languages: String = setup.localLanguages.formatted(.list(type: .and))
                     Sentence(
@@ -86,14 +90,14 @@ struct LangsStep: View {
     @ViewBuilder private var openRouterSection: some View {
         if setup.voiceKeySet {
             FlowLinesView(flow: setup.openRouterReady) {}
-            Chip(words: "Skip for now") { setup.advance() }
+            Chip(words: "Skip, I don't have a pendant") { setup.advance() }
         } else if let flow = setup.flows["voice"] {
             FlowLinesView(flow: flow) { Task { await setup.runFlow("voice") } }
-            Chip(words: "Skip for now") { setup.advance() }
+            Chip(words: "Skip, I don't have a pendant") { setup.advance() }
         } else {
             HStack(spacing: Brand.Spacing.row) {
                 Chip(words: "Connect OpenRouter") { Task { await setup.connectOpenRouterForVoice() } }
-                Chip(words: "Skip for now") { setup.advance() }
+                Chip(words: "Skip, I don't have a pendant") { setup.advance() }
             }
         }
     }

@@ -1,4 +1,13 @@
 import { randomBytes } from "node:crypto";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { cliEnv } from "../../core/cli-env";
 import { MIN } from "../../core/clock";
 import { sha256Hasher } from "../../core/hash";
@@ -21,6 +30,12 @@ const CALLBACK_PATH = "/life";
 /** How long he has to allow Life in his browser. */
 const WAIT = 10 * MIN;
 const PAGE = "Back to Life: you can close this tab.";
+/** How often the Claude sign-in looks for its page and its status: often enough that the page opens at once. */
+const WAIT_STEP = 500;
+/** How often it asks Claude Code whether he is in. */
+const STATUS_STEP = 2000;
+const AN_HTTPS_PAGE = /^https:\/\/\S+$/u;
+const A_LOCAL_CALLBACK = /^http:\/\/(?:localhost|127\.0\.0\.1):\d+\/callback$/u;
 
 /** The verifier's challenge: its SHA-256, base64url without padding. */
 export const challengeOf = (verifier: string) =>
@@ -149,14 +164,60 @@ export async function installClaude(
       };
 }
 
-/** Claude Code's sign-in in his browser: its own login runs, and its status says when he is in. */
-export async function signInClaude(signal: AbortSignal): Promise<SignInResult> {
+/** The page Claude Code's login opens, when it is its own sign-in: one that comes back to the login on this computer
+ * (`redirect_uri=http://localhost:<port>/callback`), never the page that ends on a code to paste. Pure. */
+export const claudeSignInPageOf = (opened: string): string | undefined => {
+  const page = opened.trim();
+  if (!(AN_HTTPS_PAGE.test(page) && URL.canParse(page))) {
+    return undefined;
+  }
+  const back = new URL(page).searchParams.get("redirect_uri") ?? "";
+  return A_LOCAL_CALLBACK.test(back) ? page : undefined;
+};
+
+/** A browser for Claude Code's login that only writes down the page it is given (`BROWSER`, which it honours): Life
+ * then opens that page itself and can open it again. macOS only; elsewhere the login opens its own page. */
+const pageCatcherOf = (folder: string) => {
+  const page = join(folder, "page");
+  const browser = join(folder, "browser.sh");
+  writeFileSync(
+    browser,
+    `#!/bin/sh\nprintf '%s' "$1" > '${page}.part' && mv '${page}.part' '${page}'\n`,
+    {
+      mode: 0o700,
+    }
+  );
+  return { browser, page };
+};
+
+/** Claude Code's sign-in in his browser: its own login runs, the page it opens is handed on (Life opens it, and again
+ * on his tap), and its status says when he is in. */
+export async function signInClaude(
+  signal: AbortSignal,
+  open?: (url: string) => void
+): Promise<SignInResult> {
   const program = readProgram("claude");
   if ((await readClaudeAuthStatus(program)).loggedIn) {
     return { ok: true };
   }
+  const folder =
+    open && hostPlatform.isClaudePageCaught
+      ? mkdtempSync(join(tmpdir(), "life-claude-sign-in-"))
+      : undefined;
+  const catcher = folder ? pageCatcherOf(folder) : undefined;
+  let isHandedOn = false;
+  const handOn = () => {
+    if (isHandedOn || !(catcher && open && existsSync(catcher.page))) {
+      return;
+    }
+    const page = claudeSignInPageOf(readFileSync(catcher.page, "utf8"));
+    if (page) {
+      isHandedOn = true;
+      open(page);
+    }
+  };
   const login = Bun.spawn([program, "auth", "login"], {
-    env: cliEnv(),
+    env: catcher ? { ...cliEnv(), BROWSER: catcher.browser } : cliEnv(),
     stderr: "ignore",
     stdin: "ignore",
     stdout: "ignore",
@@ -169,13 +230,17 @@ export async function signInClaude(signal: AbortSignal): Promise<SignInResult> {
   };
   signal.addEventListener("abort", abort, { once: true });
   try {
-    for (let waited = 0; waited < WAIT; waited += 2000) {
+    for (let waited = 0; waited < WAIT; waited += WAIT_STEP) {
       // biome-ignore lint/performance/noAwaitInLoops: bounded authentication polling, interrupted when setup closes
-      await Promise.race([Bun.sleep(2000), stopped.promise]);
+      await Promise.race([Bun.sleep(WAIT_STEP), stopped.promise]);
       if (signal.aborted) {
         return { ok: false };
       }
-      if ((await readClaudeAuthStatus(program)).loggedIn) {
+      handOn();
+      if (
+        waited % STATUS_STEP === 0 &&
+        (await readClaudeAuthStatus(program)).loggedIn
+      ) {
         return { ok: true };
       }
     }
@@ -183,6 +248,9 @@ export async function signInClaude(signal: AbortSignal): Promise<SignInResult> {
   } finally {
     login.kill();
     signal.removeEventListener("abort", abort);
+    if (folder) {
+      rmSync(folder, { force: true, recursive: true });
+    }
   }
 }
 

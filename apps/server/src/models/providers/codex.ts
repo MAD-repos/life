@@ -508,6 +508,8 @@ type SignInExec = (
 interface SignInCodexDeps {
   codexHome?: string;
   isOwn?: boolean;
+  /** Called before a second browser sign-in (Life's own Codex home, apart from his), so setup can say so. */
+  onSecondSignIn?: () => void;
   resolveBinary?: () => Promise<CodexResolveResult>;
   runExec?: SignInExec;
 }
@@ -520,7 +522,8 @@ const isCodexHomeSignedIn = async (
   cli: string,
   isOwn: boolean,
   codexHome: string,
-  runExec: SignInExec
+  runExec: SignInExec,
+  beforeLogin?: () => void
 ): Promise<boolean> => {
   const env = codexLoginEnvOf(isOwn, cliEnv(), codexHome);
   const status = await runExec([cli, "login", "status"], {
@@ -530,8 +533,11 @@ const isCodexHomeSignedIn = async (
   if (status.timedOut) {
     return false;
   }
+  if (status.code === 0) {
+    return true;
+  }
+  beforeLogin?.();
   return (
-    status.code === 0 ||
     (await runExec([cli, "login"], { env, timeout: SIGN_IN_FLOW_TIMEOUT_MS }))
       .code === 0
   );
@@ -568,7 +574,14 @@ const loginWithCodex = async (deps: SignInCodexDeps): Promise<0 | 1> => {
     isOwn,
     codexHome,
     runExec
-  )) && (await isCodexHomeSignedIn(clis.memoryCli, false, codexHome, runExec))
+  )) &&
+    (await isCodexHomeSignedIn(
+      clis.memoryCli,
+      false,
+      codexHome,
+      runExec,
+      isOwn ? deps.onSecondSignIn : undefined
+    ))
     ? 0
     : 1;
 };

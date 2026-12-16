@@ -33,7 +33,8 @@ extension Setup {
             codexWhy = nil
             lastFailedCodexAction = nil
         }
-        flows["ai"] = Flow(lines: aiLines(pick), cancellable: pick == .codexCLI)
+        // Every pick can be cancelled: a sign-in left in a browser, or credits he won't add, never holds the cards.
+        flows["ai"] = Flow(lines: aiLines(pick), cancellable: true)
         await runFlow("ai")
     }
 
@@ -68,6 +69,11 @@ extension Setup {
                         } else if line == "signing-in" {
                             self?.reword(
                                 "ai", at: 0, text: "Install and sign in to Codex", wait: "Waiting for sign-in…")
+                        } else if line == "signing-in-again" {
+                            // Life's memory keeps a Codex sign-in of its own, apart from his: one more page opens.
+                            self?.reword(
+                                "ai", at: 0, text: "Install and sign in to Codex",
+                                wait: "One more sign-in, for Life’s memory…")
                         }
                     }
                     if Task.isCancelled { return .failed("Cancelled.") }
@@ -101,8 +107,13 @@ extension Setup {
             FlowLine(
                 text: "Sign in to Claude", wait: "Waiting for you to sign in…",
                 why: "You didn't finish signing in to Claude.", fix: "Try again"
-            ) { [host] in
-                let code = await host.stream(["sign-in", "claude"]) { _ in }
+            ) { [weak self, host] in
+                // Claude Code's own sign-in page, handed on by the helper: Life opens it, and again on his tap.
+                let code = await host.stream(["sign-in", "claude"]) { line in
+                    guard line.hasPrefix("open: "), let page = URL(string: String(line.dropFirst(6))) else { return }
+                    self?.open(page, in: "ai")
+                }
+                if code == 0 { self?.host.activate() }
                 return code == 0 ? .done : .failed(nil)
             },
         ]
@@ -182,6 +193,8 @@ extension Setup {
         // now decides it, not what it said when he tapped.
         if key == "ai", needsAICommand, let command = aiCommand {
             let started: SetupHost.Ran = await host.run(command)
+            // A cancel can't stop `init` once it runs: when it succeeded, "Try again" must not run it a second time.
+            if started.code == 0 { needsAICommand = false }
             if Task.isCancelled {
                 flow.why = "Cancelled."
                 flow.running = false

@@ -394,6 +394,7 @@ const retryCodexAction = (ctx) => {
 const CODEX_WAIT_TEXT = {
   installing: "Installing Codex…",
   "signing-in": "Waiting for sign-in…",
+  "signing-in-again": "One more sign-in, for Life’s memory…",
 };
 
 const updateCodexWait = (ctx, line, text) => {

@@ -107,10 +107,11 @@ export async function readSeenDone(
     const seen = ofAmount
       .get(d.id)
       ?.find((e) => !claimed.has(e.eventId) && isToPayee(e.payee ?? "", names));
-    if (seen) {
-      claimed.add(seen.eventId);
-      found.set(d.id, { eventId: seen.eventId, state: "seen" });
+    if (!seen) {
+      continue;
     }
+    claimed.add(seen.eventId);
+    found.set(d.id, { eventId: seen.eventId, state: "seen" });
   }
   for (const d of cards.filter((c) => !found.has(c.id))) {
     const left = ofAmount.get(d.id)?.filter((e) => !claimed.has(e.eventId));
