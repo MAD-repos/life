@@ -157,13 +157,25 @@ const WHITESPACE = /\s+/u;
 const TRAILER_LINE = /^(?:Merged-through-door|Reviewed-landing):[^\r\n]*/gmu;
 const REVIEWED_HEAD =
   /^\s*(?:[-*+]\s+)?(?:\*\*)?Reviewed head(?:\*\*)?:\s*`?(?<sha>[0-9a-f]{12,40})`?\s*$/iu;
-const PROOF_LINE =
-  /^\s*(?:[-*+]\s+)?(?:\*\*)?Proof(?:\*\*)?:\s*(?<proof>\S[^\r\n]*)$/iu;
-const MAX_PROOF_LENGTH = 300;
+const PROOF_START =
+  /^\s*(?:[-*+]\s+)?(?:\*\*)?Proof(?:\*\*)?:(?<rest>.*)$|^\s*#{3,6}\s+Proof\s*$/iu;
+
+/** The proof: everything from `Proof:` (or a `### Proof` heading) to the end of the review section, any length. */
+const proofOf = (section: { text: string }[]): string => {
+  const start = section.findIndex((line) => PROOF_START.test(line.text));
+  if (start === -1) {
+    return "";
+  }
+  const rest = PROOF_START.exec(section[start]?.text ?? "")?.groups?.rest ?? "";
+  return [rest, ...section.slice(start + 1).map((line) => line.text)]
+    .join("\n")
+    .trim();
+};
 
 /**
- * Main admits a PR on its review, never on a check: a clear `## Focused review` of this exact head and a `Proof:` line
- * naming the outcome it showed (a UI transition, a request's response and state). Returns the problems and the proof.
+ * Main admits a PR on its review, never on a check: a clear `## Focused review` of this exact head and its proof of the
+ * shown outcome, as rich as useful (Markdown, screenshots, video, diagrams, HTML links), never empty. Returns the
+ * problems and the proof.
  */
 export const reviewEvidenceOf = (
   body: string,
@@ -173,10 +185,7 @@ export const reviewEvidenceOf = (
   const reviewed = section
     .map((line) => REVIEWED_HEAD.exec(line.text)?.groups?.sha?.toLowerCase())
     .filter((sha): sha is string => sha !== undefined);
-  const proof =
-    section
-      .map((line) => PROOF_LINE.exec(line.text)?.groups?.proof?.trim())
-      .find((text): text is string => Boolean(text)) ?? "";
+  const proof = proofOf(section);
   const status = reviewStatusOf(body);
   return {
     problems: [
@@ -189,10 +198,10 @@ export const reviewEvidenceOf = (
         : [
             `Focused review must name one Reviewed head matching ${shortSha(head)}; review the current head`,
           ]),
-      ...(proof.length > 0 && proof.length <= MAX_PROOF_LENGTH
+      ...(proof.length > 0
         ? []
         : [
-            `Focused review needs one Proof: line (at most ${MAX_PROOF_LENGTH} characters) naming the shown outcome`,
+            "Focused review needs its proof: a Proof: line or ### Proof section showing the outcome",
           ]),
     ],
     proof,
@@ -220,7 +229,7 @@ export interface MergeTarget
   label: string;
   number: number;
   passedTree?: string;
-  /** Main only: the review's proof reference, copied into the squash message. */
+  /** Main only: whether the review carried proof; the squash references it on the PR, never copies it. */
   proof?: string;
   repository: string;
 }
@@ -372,7 +381,7 @@ const resolveMergeSquash = (
     : `Post-merge verification failed for ${t.label}: PR reports merged=true without valid merge_commit_sha.`;
 };
 
-const mergeArgs = (t: MergeTarget): string[] => {
+export const mergeArgs = (t: MergeTarget): string[] => {
   if (!isFullSha(t.expectedTree)) {
     throw new Error("Missing merged tree before publication");
   }
@@ -389,7 +398,7 @@ const mergeArgs = (t: MergeTarget): string[] => {
         doorTrailerOf(t.headRefOid, t.passedTree, t.baseRefName),
         ...(t.proof === undefined || t.proof === ""
           ? []
-          : [`Shown-outcome: ${t.proof}`]),
+          : [`Shown-outcome: #${t.number} Focused review`]),
       ].join("\n")}`,
     ].flatMap((x: string): string[] => ["-f", x]),
   ];
