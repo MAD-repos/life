@@ -1,9 +1,9 @@
 import { Database } from "bun:sqlite";
-import { describe, expect, test as it, spyOn } from "bun:test";
+import { describe, expect, test as it, setSystemTime, spyOn } from "bun:test";
 import { mkdir, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
-import { DAY } from "../../core/clock";
+import { clock, DAY } from "../../core/clock";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { pushIdOf } from "../../core/push-id";
 import { setSettings } from "../../core/settings";
@@ -11,6 +11,7 @@ import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-ev
 import { readLifeConversation } from "./life-thread";
 
 const TEN_DAYS = 10;
+const FIXTURE_NOW = new Date("2026-12-06T12:00:00.000Z");
 
 interface ThreadPageItem {
   answer?: string;
@@ -44,6 +45,7 @@ const setupThreadPushFixture = async (): Promise<{
   db: Database;
 }> => {
   await rm(OWNER_REQUESTS, { force: true });
+  setSystemTime(FIXTURE_NOW);
   setSettings({
     agentService: { defaultRuntime: "claude", runtimes: { claude: {} } },
   });
@@ -69,7 +71,7 @@ const setupThreadPushFixture = async (): Promise<{
     spyOn(await import("./inbox"), "readOpenRequests").mockResolvedValue([]),
     spyOn(who, "readPeople").mockResolvedValue(people),
     spyOn(mattersMod, "matterBookStampOf").mockReturnValue(
-      `stamp-${Date.now()}`
+      `stamp-${clock().getTime()}`
     ),
     spyOn(mattersMod, "readMatterBook").mockResolvedValue([fakeMatter]),
   ];
@@ -79,6 +81,7 @@ const setupThreadPushFixture = async (): Promise<{
         s.mockRestore();
       }
       db.close();
+      setSystemTime();
     },
     db,
   };
@@ -87,8 +90,8 @@ const setupThreadPushFixture = async (): Promise<{
 const seedHeardAndOldExchanges = (
   db: Database
 ): { heardId: number; oldId: number } => {
-  const oldTime = new Date(Date.now() - TEN_DAYS * DAY).toISOString();
-  const nowIso = new Date().toISOString();
+  const oldTime = new Date(clock().getTime() - TEN_DAYS * DAY).toISOString();
+  const nowIso = clock().toISOString();
   const heardRow = db
     .query<{ id: number }, [string]>(
       "insert into thread_entry (asked_at, words) values (?, 'What time is my flight?') returning id"

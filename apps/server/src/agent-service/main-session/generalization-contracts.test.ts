@@ -108,10 +108,15 @@ const waitForSaid = async (
   fake: ReturnType<typeof setup>["fake"],
   count: number
 ): Promise<string> => {
-  for (let i = 0; i < MAX_WAIT_TICKS && fake.said.length < count; i += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: wait for async turn start
+  await Array.from({ length: MAX_WAIT_TICKS }, (_, i) => i).reduce<
+    Promise<void>
+  >(async (prev) => {
+    await prev;
+    if (fake.said.length >= count) {
+      return;
+    }
     await flush();
-  }
+  }, Promise.resolve());
   return fake.said.at(-1)?.ref ?? "";
 };
 

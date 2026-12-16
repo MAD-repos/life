@@ -79,10 +79,13 @@ describe("read_day connector budget pagination", (): void => {
     seedBudgetDay(day);
     const handler = createMcpHandler(() => buildServer("reads").mcp);
     try {
-      const pages: string[] = [];
-      let cursor: string | undefined;
-      for (let i = 0; i < MAX_PAGES; i += 1) {
-        // biome-ignore lint/performance/noAwaitInLoops: sequential cursor pagination through MCP server
+      const fetchPage = async (
+        cursor: string | undefined,
+        pages: string[]
+      ): Promise<string[]> => {
+        if (pages.length >= MAX_PAGES) {
+          return pages;
+        }
         const text = await callReadsTool(handler, "read_day", {
           ...(cursor ? { cursor } : {}),
           date: day,
@@ -90,14 +93,14 @@ describe("read_day connector budget pagination", (): void => {
         });
         expect(text.length).toBeLessThan(READ_BUDGET);
         expect(text).not.toContain("characters omitted");
-        pages.push(text);
         const found = DAY_CURSOR_PATTERN.exec(text)?.groups?.cursor;
         expect(found).toBeDefined();
         if (!found || found.split(":").length < OFFSET_PARTS) {
-          break;
+          return [...pages, text];
         }
-        cursor = found;
-      }
+        return fetchPage(found, [...pages, text]);
+      };
+      const pages = await fetchPage(undefined, []);
       expect(pages.length).toBeGreaterThan(1);
       const joined = pages.join("\n");
       expect(joined).toContain("Budget item #001");

@@ -375,6 +375,7 @@
     "apps/android/**",
     "apps/design/**",
     "assets/{fonts,icon,marks,readme}/**",
+    "assets/brand/*.png",
     "assets/brand/*.svg",
     ".claude/skills/**",
     "licenses/**",

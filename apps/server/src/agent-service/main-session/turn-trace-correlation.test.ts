@@ -14,8 +14,7 @@ import {
 import { agentToolRequestHandler } from "../registered-agent-tools/agent-tool-server";
 import { claudeMcpServersOf } from "../runtimes/claude/claude-query-options";
 import { codexThreadParamsOf } from "../runtimes/codex/codex-thread-params";
-// biome-ignore lint/performance/noNamespaceImport: test spies on isReadingThisLife
-import * as connectorReads from "../runtimes/connector-reads";
+import { hostReadsOf } from "../runtimes/connector-reads";
 import type { Agent, Runtime } from "../runtimes/contract";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
@@ -89,7 +88,7 @@ const seedTraceUnit = (): void => {
 };
 
 const collectRuntimeTraceHeaders = (agent: Agent): (string | undefined)[] => {
-  const reads = connectorReads.hostReadsOf(agent, true);
+  const reads = hostReadsOf(agent, true);
   const claudeIds = Object.values(claudeMcpServersOf(agent, reads)).map((cfg) =>
     headerValueOf(cfg, "headers")
   );
@@ -150,6 +149,7 @@ const runTraceTurn = async () => {
   const db = openAgentServiceStore(join(dir, "agent-service.sqlite"));
   let capturedAgent: Agent | undefined;
   let handler: ReturnType<typeof agentToolRequestHandler>;
+  const connectorReads = await import("../runtimes/connector-reads");
   const readingSpy = spyOn(connectorReads, "isReadingThisLife").mockReturnValue(
     true
   );

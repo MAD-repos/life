@@ -285,10 +285,9 @@ test("a payment after crossing the date line stays under its episode on that his
     replies.mockRestore();
     money.mockRestore();
     writeWhole(ZONES, zoneFile);
-    for (const path of [episodePath, unitPath, INDEX]) {
-      // biome-ignore lint/performance/noAwaitInLoops: test cleanup
-      await rm(path, { force: true });
-    }
+    await Promise.all(
+      [episodePath, unitPath, INDEX].map((path) => rm(path, { force: true }))
+    );
   }
 });
 
@@ -390,22 +389,27 @@ describe("read_day oversized section pagination", (): void => {
       if (!nextCursor) {
         throw new Error("missing continuation cursor");
       }
-      const seen: string[] = [page1];
-      let cursor: string | undefined = nextCursor;
-      let guard = 0;
-      while (
-        cursor &&
-        cursor.split(":").length === OFFSET_CURSOR_PARTS &&
-        guard < MAX_PAGE_HOPS
-      ) {
-        guard += 1;
-        // biome-ignore lint/performance/noAwaitInLoops: sequential cursor pagination test
+      const fetchMore = async (
+        cursor: string,
+        seen: string[],
+        guard: number
+      ): Promise<string[]> => {
+        if (
+          guard >= MAX_PAGE_HOPS ||
+          cursor.split(":").length !== OFFSET_CURSOR_PARTS
+        ) {
+          return seen;
+        }
         const page = await readDay(day, { cursor, sections: ["units"] });
         expect(page.length).toBeLessThan(MAX_PAGE_CHARS);
         expect(page).not.toContain("changed since cursor");
-        seen.push(page);
-        cursor = DAY_CURSOR_PATTERN.exec(page)?.groups?.cursor;
-      }
+        const next = DAY_CURSOR_PATTERN.exec(page)?.groups?.cursor;
+        if (!next) {
+          return [...seen, page];
+        }
+        return fetchMore(next, [...seen, page], guard + 1);
+      };
+      const seen = await fetchMore(nextCursor, [page1], 0);
       const combined = seen.join("\n");
       expect(combined).toContain("Session #001");
       expect(combined).toContain(

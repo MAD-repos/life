@@ -430,15 +430,17 @@ describe("watch drainPendingPresses: terminal failure visibility", (): void => {
       },
     ];
     try {
-      for (let i = 0; i < RETRY_BEFORE_FAIL; i += 1) {
-        // biome-ignore lint/performance/noAwaitInLoops: sequential retry attempts
+      await Array.from({ length: RETRY_BEFORE_FAIL }, (_, i) => i).reduce<
+        Promise<void>
+      >(async (prev, i) => {
+        await prev;
         await drainPendingPresses(
           store,
           pending,
           i === 0 ? incoming : [],
           NONE
         );
-      }
+      }, Promise.resolve());
       expect(pending.has("p-fail-5")).toBe(true);
       expect(readTasks()).toHaveLength(0);
       await drainPendingPresses(store, pending, [], NONE);
