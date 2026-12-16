@@ -369,7 +369,7 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   2 Dec 2026).
 - From the maintainer's phone install page (`scripts/release/ota-server.ts`, a checkout's tool on his own tailnet, not
   part of Life.app), once he turns its notifications on from the Home Screen copy: a web push per new phone build to
-  the push service his iPhone names (Apple's), encrypted end to end to that phone (RFC 8291) and signed with a key kept
+  Apple's web push service (`web.push.apple.com`, the only one it accepts), encrypted end to end to that phone (RFC 8291) and signed with a key kept
   on the Mac; it carries the build number and how many changes it has, nothing of his. Off: the page's Turn off.
 
 ## Known risks

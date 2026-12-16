@@ -283,6 +283,7 @@
     "one-refusal-flow",
     "one-wake-path",
     "option-role-matches-kit",
+    "ota-install-never-stuck",
     "owner-pin-lines-ignored",
     "pages-cursor-bounded",
     "pages-written-per-batch",

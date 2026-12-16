@@ -2,7 +2,12 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { chmod, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { PageBuild, PageStatus, PhoneReport } from "./ota-page";
-import { otaLandingHtml, SERVICE_WORKER, webManifestOf } from "./ota-page";
+import {
+  changesSinceOf,
+  otaLandingHtml,
+  SERVICE_WORKER,
+  webManifestOf,
+} from "./ota-page";
 import type { PushSubscriptionJson, VapidKeys } from "./ota-push";
 import { isPushSubscription, newVapidKeys, pushRequestOf } from "./ota-push";
 
@@ -94,6 +99,7 @@ interface OtaServer {
 
 /** An install's steps older than this are over, whatever the last one was. */
 const PROGRESS_MS = 300_000;
+const ASKED_MS = 45_000;
 /** How long one reading of the phone's build serves the page. */
 const PHONE_CACHE_MS = 15_000;
 /** How often the server looks for a new build to announce. */
@@ -124,11 +130,15 @@ const statusOf = (
     (e: OtaEvent): boolean => e.kind === "downloaded"
   );
   const last = events.at(-1);
+  // A download counts only while its .ipa is still going (none after a restart); an alert he cancelled is forgotten
+  // once the page's own wait for it is over; a cut stays news for a while.
+  const age = last === undefined ? 0 : now - Date.parse(last.at);
   const isUnderWay =
     last !== undefined &&
     last.build === latest?.build &&
-    last.kind !== "downloaded" &&
-    (sending !== undefined || now - Date.parse(last.at) < PROGRESS_MS);
+    (sending !== undefined ||
+      (last.kind === "asked" && age < ASKED_MS) ||
+      (last.kind === "cut" && age < PROGRESS_MS));
   return {
     lastDownload: done
       ? { at: done.at, build: done.build, commit: done.commit }
@@ -272,11 +282,11 @@ const pushTo = async (
     .length;
 };
 
-const announcementOf = (latest: PageBuild): string => {
-  const count = latest.changes.length;
-  const plural = count === 1 ? "" : "s";
-  const changes = count === 0 ? "" : `, with ${count} change${plural}`;
-  return `Build ${latest.build} is ready to install${changes}.`;
+/** "Build X is ready to install, with 3 changes." counting the changes made since the build announced before. */
+const announcementOf = (latest: PageBuild, previous: string): string => {
+  const changes = changesSinceOf(latest, previous);
+  const tail = changes === "" ? "" : `, with ${changes}`;
+  return `Build ${latest.build} is ready to install${tail}.`;
 };
 
 const announceTo = async (
@@ -296,7 +306,7 @@ const announceTo = async (
     return 0;
   }
   return pushAll({
-    body: announcementOf(latest),
+    body: announcementOf(latest, last),
     tag: "build",
     title: "New Life build",
   });

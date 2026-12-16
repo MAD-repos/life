@@ -183,11 +183,17 @@ const setup = async (status = HTTP_CREATED): Promise<PushFixture> => {
   return { dir, push, req, sent };
 };
 
+const FIRST_BUILD = "20261216.0900";
+const NEXT_BUILD = "20261216.1100";
+
 const build = (number: string): OtaBuild => ({
   build: number,
   builtAt: "",
   bytes: 1,
-  changes: [{ at: "", sha: "a", subject: "s" }],
+  changes: [
+    { at: "2026-12-16T10:00:00Z", sha: "b", subject: "newer" },
+    { at: "2026-12-16T08:00:00Z", sha: "a", subject: "older" },
+  ],
   commit: "a",
   installUrl: "",
 });
@@ -234,7 +240,9 @@ describe("ota-push: one encrypted message his phone can read", () => {
     ).toBe(true);
   });
 
-  it("refuses a subscription that is not a browser's", () => {
+  it("refuses a subscription that is not a browser's", async () => {
+    const { subscription } = await makePhone();
+    expect(isPushSubscription(subscription)).toBe(true);
     expect(
       isPushSubscription({
         endpoint: "http://x",
@@ -242,6 +250,14 @@ describe("ota-push: one encrypted message his phone can read", () => {
       })
     ).toBe(false);
     expect(isPushSubscription({ endpoint: "https://x" })).toBe(false);
+    // Only Apple's push service: never a tailnet, loopback or LAN address the Mac would post to.
+    for (const endpoint of [
+      "https://127.0.0.1/abc",
+      "https://web.push.apple.com.example.invalid/abc",
+      "https://fcm.googleapis.com/abc",
+    ]) {
+      expect(isPushSubscription({ ...subscription, endpoint })).toBe(false);
+    }
   });
 });
 
@@ -262,14 +278,14 @@ describe("ota-push: subscriptions and the one announcement per build", () => {
       OWNER_ONLY
     );
     expect(await permissionsOf(join(dir, "push-keys.json"))).toBe(OWNER_ONLY);
-    expect(await push.announce(build("1"))).toBe(0);
-    expect(await push.announce(build("1"))).toBe(0);
-    expect(await push.announce(build("2"))).toBe(1);
-    expect(await push.announce(build("2"))).toBe(0);
+    expect(await push.announce(build(FIRST_BUILD))).toBe(0);
+    expect(await push.announce(build(FIRST_BUILD))).toBe(0);
+    expect(await push.announce(build(NEXT_BUILD))).toBe(1);
+    expect(await push.announce(build(NEXT_BUILD))).toBe(0);
     expect(
       JSON.parse(await phone.decrypt(sent[0]?.body ?? new Uint8Array()))
     ).toStrictEqual({
-      body: "Build 2 is ready to install, with 1 change.",
+      body: `Build ${NEXT_BUILD} is ready to install, with 1 change.`,
       tag: "build",
       title: "New Life build",
     });

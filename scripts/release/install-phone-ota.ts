@@ -40,7 +40,6 @@ const CONTENT_LENGTH = /^content-length:[ \t]*(?<bytes>\d+)[ \t]*$/imu;
 const HTTP_OK = "\n200";
 const TRAILING_DOT = /\.$/u;
 /** A build from a checkout with uncommitted changes carries `+` after its sha. */
-const DIRTY_MARK = /\+$/u;
 
 const APP = {
   defaultPort: 8445,
@@ -237,14 +236,6 @@ export function parseOtaTarget(statusJson: string, port: number) {
     resolve: `${host}:${port}:${ip}`,
   };
 }
-
-/** The `git log` range for a build's changes: since the build offered before when git knows it, else the latest. */
-const changesRangeOf = (previous: string | undefined): string[] => {
-  const isKnown =
-    previous !== undefined &&
-    git(ROOT, ["merge-base", "--is-ancestor", previous, "HEAD"]).exitCode === 0;
-  return isKnown ? [`${previous}..HEAD`] : ["HEAD"];
-};
 
 /** `git log --format=%h%x09%cI%x09%s` lines, newest first: the merges the page lists. */
 export function parseChanges(log: string): OtaBuild["changes"] {
@@ -585,12 +576,6 @@ async function main() {
   const installUrl = otaInstallLink(manifestUrl);
 
   // The changes listed are those since the build the page offered before, when git still knows it.
-  const previousCommit = await Bun.file(join(publicDir, "build.json"))
-    .json()
-    .then((b: { commit?: string }): string | undefined =>
-      b.commit?.replace(DIRTY_MARK, "")
-    )
-    .catch((): undefined => undefined);
   let ipaBytes = 0;
   await publishOtaFeed(
     publicDir,
@@ -619,7 +604,7 @@ async function main() {
             "--format=%h%x09%cI%x09%s",
             "-n",
             "40",
-            ...changesRangeOf(previousCommit),
+            "HEAD",
           ])
         ),
         commit,

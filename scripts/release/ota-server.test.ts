@@ -7,6 +7,9 @@ import type { OtaBuild, OtaEvent } from "./ota-server";
 import { otaHandlerOf, statusOf } from "./ota-server";
 
 const MINUTE_MS = 60_000;
+const SECOND_MS = 1000;
+const ASKING_S = 20;
+const CANCELLED_S = 60;
 const HOUR_MINUTES = 60;
 const STALE_MINUTES = 10;
 const HALF_MINUTE = 0.5;
@@ -94,6 +97,32 @@ describe("ota-server html and status", (): void => {
       statusOf(latest, events, now + STALE_MINUTES * MINUTE_MS, undefined)
         .progress
     ).toBeNull();
+  });
+
+  it("ota-install-never-stuck: a cancelled alert or a restart never leaves the page without its button", (): void => {
+    // regression case: ota-install-never-stuck
+    const now = Date.parse("2026-12-06T10:00:00Z");
+    const at = (seconds: number): string =>
+      new Date(now - seconds * SECOND_MS).toISOString();
+    const latest = sampleBuild("2", at(0));
+    const asked = (seconds: number): OtaEvent[] => [
+      { at: at(seconds), build: "2", kind: "asked" },
+    ];
+    expect(
+      statusOf(latest, asked(ASKING_S), now, undefined).progress
+    ).toStrictEqual({
+      at: at(ASKING_S),
+      kind: "asked",
+    });
+    expect(
+      statusOf(latest, asked(CANCELLED_S), now, undefined).progress
+    ).toBeNull();
+    const restarted: OtaEvent[] = [
+      { at: at(ASKING_S), build: "2", kind: "downloading" },
+    ];
+    expect(statusOf(latest, restarted, now, undefined).progress).toBeNull();
+    const cut: OtaEvent[] = [{ at: at(CANCELLED_S), build: "2", kind: "cut" }];
+    expect(statusOf(latest, cut, now, undefined).progress?.kind).toBe("cut");
   });
 
   it("statusOf clears progress on completion and handles empty builds", (): void => {

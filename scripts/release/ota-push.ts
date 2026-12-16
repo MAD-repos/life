@@ -241,12 +241,18 @@ const hasPushKeys = (keys: unknown): boolean =>
   bytesOfBase64Url(keys.p256dh).length === POINT_BYTES;
 
 /** Whether a subscription is shaped like one a browser gives: an https endpoint and both keys. */
+/** The one push service a subscription may name: Apple's, the only one an iPhone's Home Screen page uses. */
+const APPLE_PUSH_ORIGIN = "https://web.push.apple.com";
+
+const isApplePushEndpoint = (endpoint: string): boolean =>
+  URL.canParse(endpoint) && new URL(endpoint).origin === APPLE_PUSH_ORIGIN;
+
 const isPushSubscription = (value: unknown): value is PushSubscriptionJson =>
   typeof value === "object" &&
   value !== null &&
   "endpoint" in value &&
   typeof value.endpoint === "string" &&
-  value.endpoint.startsWith("https://") &&
+  isApplePushEndpoint(value.endpoint) &&
   "keys" in value &&
   hasPushKeys(value.keys);
 
