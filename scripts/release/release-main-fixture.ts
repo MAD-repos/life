@@ -25,8 +25,23 @@ afterAll(async () => {
 });
 
 const OLD = "2001-01-01T00:00:00Z";
+const EXECUTABLE = 0o755;
 /** Over 64 KiB of file names: more than a pipe holds once its reader has gone. */
 const BIG_DIFF_FILES = 2000;
+
+/** Writes each state file that has a value, one line each. */
+const writeStateFiles = async (
+  state: string,
+  files: [string, number | string | undefined][]
+): Promise<void> => {
+  await Promise.all(
+    files.map(([name, value]) =>
+      value === undefined
+        ? Promise.resolve()
+        : writeFile(join(state, name), `${value}\n`)
+    )
+  );
+};
 
 export async function release({
   diverged,
@@ -42,6 +57,10 @@ export async function release({
   phoneAt,
   bigDiff = false,
   whatsNew,
+  held,
+  repairAt,
+  hasRepairAgent = false,
+  hasWebToo = false,
 }: {
   diverged: boolean;
   deployFails?: boolean;
@@ -63,6 +82,14 @@ export async function release({
   bigDiff?: boolean;
   /** What the model writes as the phone build's notes, else nothing (the PR titles are used). */
   whatsNew?: string;
+  /** The kill switch's reason, when releases are held. */
+  held?: string;
+  /** When a repair builder was last started for the relay (epoch seconds), else never. */
+  repairAt?: number;
+  /** A repair builder launcher is installed (a stub that records its title, role and brief). */
+  hasRepairAgent?: boolean;
+  /** The landing also changes the web relay, released after the push relay in the same pass. */
+  hasWebToo?: boolean;
 }) {
   const root = await mkdtemp(join(tmpdir(), "release-main-"));
   dirs.push(root);
@@ -74,26 +101,28 @@ export async function release({
   ].map((d) => String(join(root, d)));
   await mkdir(stubs);
   await mkdir(state);
-  await writeFile(join(state, "mail-to"), "owner@example.invalid");
-  await writeFile(join(state, "relay.rollbacks"), String(priorRollbacks));
-  if (phoneAt !== undefined) {
-    await writeFile(join(state, "phone.at"), `${phoneAt}\n`);
-  }
-  if (macBusyAt !== undefined) {
-    await writeFile(join(state, "mac.busy-at"), `${macBusyAt}\n`);
-  }
-  if (dueSince !== undefined) {
-    await writeFile(join(state, "due.since"), `${dueSince}\n`);
-  }
+  await writeStateFiles(state, [
+    ["mail-to", "owner@example.invalid"],
+    ["relay.rollbacks", priorRollbacks],
+    ["phone.at", phoneAt],
+    ["mac.busy-at", macBusyAt],
+    ["hold", held],
+    ["relay.repair-at", repairAt],
+    ["due.since", dueSince],
+  ]);
   const calls = join(root, "calls");
   const stub = async (name: string, body: string): Promise<void> => {
     await writeFile(
       join(stubs, name),
       `#!/bin/sh\necho "${name} $*" >>'${calls}'\n${body}\n`
     );
-    await chmod(join(stubs, name), 0o755);
+    await chmod(join(stubs, name), EXECUTABLE);
   };
 
+  await stub(
+    "date",
+    `[ "$*" = "+%s" ] && { echo ${FIXTURE_NOW}; exit 0; }; exec /bin/date "$@"`
+  );
   await stub("security", "exit 0");
   await stub("pmset", "echo \"Now drawing from 'AC Power'\"");
   await stub(
@@ -123,8 +152,17 @@ esac`
       ? `[ -f '${root}/probed' ] && exit 0; touch '${root}/probed'; exit 1`
       : "exit 0"
   );
+  const launcher = join(root, "repair-agent");
+  if (hasRepairAgent) {
+    await writeFile(
+      launcher,
+      `#!/bin/sh\n{ echo "repair-agent $1 | $2"; cat; } >>'${calls}'\necho thread-1\n`
+    );
+    await chmod(launcher, EXECUTABLE);
+  }
   const env = {
     ...Object.fromEntries([
+      ["LIFE_RELEASE_AGENT", hasRepairAgent ? launcher : ""],
       ["UNRELATED_CANARY", "must-not-reach-release-child"],
       ["FLY_API_TOKEN", "fake-fly-token"],
       ["USER", "fixture-user"],
@@ -206,6 +244,10 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
   // main moves: a push relay image change (the relay alone, not the Mac app).
   await mkdir(join(repo, "apps/push-relay"), { recursive: true });
   await writeFile(join(repo, "apps/push-relay/Dockerfile"), "FROM x");
+  if (hasWebToo) {
+    await mkdir(join(repo, "apps/web-relay"), { recursive: true });
+    await writeFile(join(repo, "apps/web-relay/Dockerfile"), "FROM x");
+  }
   if (bigDiff) {
     const many = join(repo, "zz-unrelated-files-after-the-relay-in-diff-order");
     await mkdir(many);
@@ -258,3 +300,6 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
     read,
   };
 }
+
+/** The tick's own clock: `date +%s` answers this instant (epoch seconds), so tests never wait on real time. */
+export const FIXTURE_NOW = 1_797_000_000;

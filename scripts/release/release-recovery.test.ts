@@ -1,5 +1,8 @@
 import { describe, expect, test as it } from "bun:test";
-import { release } from "./release-main-fixture";
+import { FIXTURE_NOW, release } from "./release-main-fixture";
+
+const SHORT_SHA = 9;
+const REPAIR_WINDOW_S = 21_600;
 
 describe("release-recovery", () => {
   it.concurrent("release-rollback-on-failed-probe: a failed deploy restores its captured image/config and does not advance released", async () => {
@@ -43,5 +46,63 @@ describe("release-recovery", () => {
     expect(result.read("relay.rollbacks")).toBe("1");
     expect(result.read("relay.released")).not.toBe(result.head);
     expect(result.read("release.log")).toContain("restored and verified");
+  });
+});
+
+describe("release-blocked", () => {
+  it.concurrent("release-failure-starts-one-repair: a failed release starts one repair builder with the failure", async () => {
+    // regression case: release-failure-starts-one-repair
+    const result = await release({
+      diverged: false,
+      deployFails: true,
+      hasRepairAgent: true,
+    });
+    expect(result.calls).toContain(
+      `repair-agent Unblock the push relay release at ${result.head.slice(0, SHORT_SHA)} | coordinate`
+    );
+    expect(result.calls).toContain("Fix it on main through a");
+    expect(result.read("relay.repair-at")).not.toBe("");
+    expect(result.read("release.log")).toContain(
+      "relay repair builder started: thread-1"
+    );
+    const again = await release({
+      diverged: false,
+      deployFails: true,
+      hasRepairAgent: true,
+      repairAt: FIXTURE_NOW,
+    });
+    expect(again.read("relay.failed")).toBe(again.head);
+    expect(again.calls).not.toContain("repair-agent");
+  });
+
+  it.concurrent("release-failure-starts-one-repair: a builder starts again once its 6 h are over", async () => {
+    const later = await release({
+      diverged: false,
+      deployFails: true,
+      hasRepairAgent: true,
+      repairAt: FIXTURE_NOW - REPAIR_WINDOW_S,
+    });
+    expect(later.calls).toContain("repair-agent Unblock the push relay");
+  });
+
+  it.concurrent("release-recovery-failed-holds: a failed recovery holds every release until resume", async () => {
+    // regression case: release-recovery-failed-holds
+    const result = await release({
+      diverged: false,
+      deployFails: true,
+      recoveryFails: true,
+      hasWebToo: true,
+    });
+    expect(result.read("release.log")).toContain("web and after wait");
+    expect(result.read("hold")).toContain("push relay: restoring");
+    expect(result.calls).not.toContain("fly deploy apps/web-relay");
+  });
+
+  it.concurrent("release-hold-stops-everything: a held job releases nothing and says why", async () => {
+    // regression case: release-hold-stops-everything
+    const result = await release({ diverged: false, held: "main is broken" });
+    expect(result.deployed).toBe(false);
+    expect(result.read("relay.released")).not.toBe(result.head);
+    expect(result.read("waiting")).toContain("held: main is broken");
   });
 });
