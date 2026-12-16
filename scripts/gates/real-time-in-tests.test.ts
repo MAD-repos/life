@@ -34,7 +34,6 @@ const CAPS: Record<string, number> = {
   "apps/server/src/host/owner-requests/answer-undo.test.ts": 1,
   "apps/server/src/host/owner-requests/ask-kinds-wire.test.ts": 1,
   "apps/server/src/host/owner-requests/owner-request-ends.test.ts": 5,
-  "apps/server/src/host/owner-requests/owner-request-push.test.ts": 9,
   "apps/server/src/host/owner-requests/done-seen.test.ts": 17,
   "apps/server/src/host/owner-requests/life-thread-wire.test.ts": 4,
   "apps/server/src/host/owner-requests/life-thread.test.ts": 12,

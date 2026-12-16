@@ -1,0 +1,15 @@
+id: swift-no-test-stopwatch
+language: Swift
+severity: error
+message: Check event order or work performed. Use an injected clock for elapsed time.
+files:
+  - "**/Tests/**"
+  - "**/*Tests.swift"
+ignores:
+  - "**/.build/**"
+  - "**/DerivedData/**"
+  - "**/Frameworks/**"
+rule:
+  any:
+    - pattern: ContinuousClock.now - $START
+    - pattern: "$START.duration(to: ContinuousClock.now)"

@@ -144,24 +144,24 @@ func aMacOutOfReachIsUnreachable(code: URLError.Code) async throws {
     #expect(!Stub.requested(host))
 }
 
-/// The inbox at its biggest (about 265 cards, each with a draft and its quoted context) must read in well under a second, as the
-/// stub streams it in 16 KB chunks: a read has no progress to give, so it is never parsed byte by byte.
-@Test func aBigInboxReadsFast() async throws {
+/// A large inbox arriving in 16 KB chunks must use the whole-body read, never the per-byte progress loop.
+@Test func aBigInboxReadsOneWholeBody() async throws {
     let card =
         #"{"ref":"dec_000000000001","group":"agent question","title":"t","question":"q","asker":"a","options":[],"context":"> \#(String(repeating: "word ", count: 120))\n\n*someone*\n\n\#(String(repeating: "more ", count: 200))"}"#
     let text =
         #"{"requestsForOwner":[\#(Array(repeating: card, count: 265).joined(separator: ","))],"counts":{},"total":265,"deadlinesToday":0}"#
     let body = Data(resultMessage(text).utf8)
     let chunks = stride(from: 0, to: body.count, by: 16_384).map { body[$0..<min($0 + 16_384, body.count)] }
-    let mcp = client(host: newHost()) { _ in
-        Reply(headers: ["content-type": "application/json"], chunks: chunks.map { Data($0) })
+    let reply = Reply(headers: ["content-type": "application/json"], chunks: chunks.map { Data($0) })
+    var mcp = client(host: newHost()) { _ in reply }
+    let reads = Mutex(0)
+    let readBody = mcp.readBody
+    mcp.readBody = { request in
+        reads.withLock { $0 += 1 }
+        return try await readBody(request)
     }
-    let started = ContinuousClock.now
-    let read = try await mcp.call("read_pending_owner_requests")
-    let took = ContinuousClock.now - started
-    print("inbox of \(body.count) bytes read in \(took)")
-    #expect(read == text)
-    #expect(took < .seconds(1))
+    #expect(try await mcp.call("read_pending_owner_requests") == text)
+    #expect(reads.withLock { $0 } == 1)
 }
 
 @Test func aPushReadAsksLifeForThatOneCardAndTheThreadReadForItsPageAndVersion() async throws {

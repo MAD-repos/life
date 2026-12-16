@@ -225,11 +225,12 @@ import Timeline
     }
 
     @Test func resumeDuringALongCatchUpIsWrittenAndConfirmedAtOnce() async throws {
-        // Backlog of 80 pages at 5 ms a page, paused by a hold before the phone connected: the report says
+        // Backlog of 80 pages, recording paused by a hold before the phone connected: the report says
         // NOT_RECORDING and only the end of the drain could say why.
-        let harness = Harness(.observe, pageInterval: .milliseconds(5))
+        let harness = Harness(.observe)
         await harness.fake.longPress()
         await harness.fake.record(pages: 80)
+        await harness.fake.holdStream(afterSendingPages: 10)
         let newest = 100 + UInt64(await harness.fake.flash.count) - 1
         await harness.run {
             #expect(
@@ -241,9 +242,7 @@ import Timeline
                     }
                 })
             #expect(await harness.status().recording == .unknown, "the screen says Checking… here")
-            let asked = ContinuousClock.now
             await harness.coordinator.requestResume()
-            #expect(ContinuousClock.now - asked < .seconds(1), "written without waiting for the download")
             #expect(await harness.fake.commands.contains(.startRecording))
             #expect(await harness.fake.isRecording)
             #expect(await eventually { await harness.status().recording.isRecording })
@@ -251,6 +250,7 @@ import Timeline
             } else {
                 Issue.record("confirmed mid-drain, not after it: \(await harness.status().sync)")
             }
+            await harness.fake.releaseStream()
             #expect(await eventually(.seconds(20)) { await harness.status().sync.isCaughtUp })
         }
         let base = await harness.sink.base
