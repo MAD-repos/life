@@ -251,6 +251,31 @@ describe("reviewed landing proof: rich", () => {
     expect(shown.length).toBeGreaterThan(LONG_PROOF_CHARS);
   });
 
+  it("accepts a diagram-only proof and keeps fenced content verbatim", () => {
+    const diagram = [
+      "### Proof",
+      "",
+      "```mermaid",
+      "flowchart LR; Ask-->Answer",
+      "## Focused review",
+      "Reviewed head: 0000000",
+      "```",
+    ].join("\n");
+    const { problems, proof } = reviewEvidenceOf(reviewOf(diagram), HEAD);
+    expect(problems).toStrictEqual([]);
+    expect(proof).toContain("flowchart LR; Ask-->Answer");
+    expect(proof).toContain("Reviewed head: 0000000");
+  });
+
+  it("ends a proof at its next sibling heading", () => {
+    const body = reviewOf(
+      `### Proof\n\n${media("a.png")}\n\n#### Detail\n\nkept\n\n### Notes\n\nnot proof`
+    );
+    const { proof } = reviewEvidenceOf(body, HEAD);
+    expect(proof).toContain("kept");
+    expect(proof).not.toContain("not proof");
+  });
+
   it("accepts a ### Proof section", () => {
     const body = reviewOf(`### Proof\n\n${media("flow.svg", "Flow")}`);
     expect(reviewEvidenceOf(body, HEAD).problems).toStrictEqual([]);
@@ -259,7 +284,14 @@ describe("reviewed landing proof: rich", () => {
 
 describe("reviewed landing proof: refusals and squash", () => {
   it("refuses absent or empty proof", () => {
-    for (const proof of ["", "Proof:", "Proof:   \n\n", "### Proof\n\n"]) {
+    for (const proof of [
+      "",
+      "Proof:",
+      "Proof:   \n\n",
+      "### Proof\n\n",
+      "### Proof\n\n### Notes\n\nsomething else",
+      "Proof:\nResult: clear",
+    ]) {
       expect(reviewEvidenceOf(reviewOf(proof), HEAD).problems).toStrictEqual([
         EMPTY_PROOF,
       ]);

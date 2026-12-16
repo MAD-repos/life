@@ -160,16 +160,42 @@ const REVIEWED_HEAD =
 const PROOF_START =
   /^\s*(?:[-*+]\s+)?(?:\*\*)?Proof(?:\*\*)?:(?<rest>.*)$|^\s*#{3,6}\s+Proof\s*$/iu;
 
-/** The proof: everything from `Proof:` (or a `### Proof` heading) to the end of the review section, any length. */
-const proofOf = (section: { text: string }[]): string => {
-  const start = section.findIndex((line) => PROOF_START.test(line.text));
-  if (start === -1) {
+const HEADING = /^\s*(?<hashes>#{1,6})\s+/u;
+const REVIEW_FIELD =
+  /^\s*(?:[-*+]\s+)?(?:\*\*)?(?:Reviewed head|Reviewed target|Reviewed base|Target ref|Reviewer|Result|Checks|Coverage)\b[^:\n]*(?:\*\*)?:/iu;
+
+/** Whether an unfenced line ends the proof: a sibling or higher heading, or the review's own next field. */
+const isProofEnd = (text: string, level: number | undefined): boolean => {
+  const heading = HEADING.exec(text)?.groups?.hashes?.length;
+  if (heading !== undefined) {
+    return level === undefined || heading <= level;
+  }
+  return REVIEW_FIELD.test(text);
+};
+
+/**
+ * The proof, verbatim from the body: from `Proof:` (or a `### Proof` heading) up to its next sibling heading or review
+ * field, at any length. Fenced content (a mermaid diagram, HTML, a log) stays in the proof; structure is read only from
+ * unfenced lines, so a fenced fake heading or review field neither ends the proof nor counts as review metadata.
+ */
+const proofOf = (
+  body: string,
+  lines: { line: number; text: string }[],
+  section: { line: number; text: string }[]
+): string => {
+  const first = section.find((line) => PROOF_START.test(line.text));
+  if (first === undefined) {
     return "";
   }
-  const rest = PROOF_START.exec(section[start]?.text ?? "")?.groups?.rest ?? "";
-  return [rest, ...section.slice(start + 1).map((line) => line.text)]
-    .join("\n")
-    .trim();
+  const level = HEADING.exec(first.text)?.groups?.hashes?.length;
+  const end = lines.find(
+    (line) => line.line > first.line && isProofEnd(line.text, level)
+  )?.line;
+  const raw = body
+    .split(/\r?\n/u)
+    .slice(first.line, end === undefined ? undefined : end - 1);
+  const rest = PROOF_START.exec(first.text)?.groups?.rest ?? "";
+  return [rest, ...raw].join("\n").trim();
 };
 
 /**
@@ -181,11 +207,12 @@ export const reviewEvidenceOf = (
   body: string,
   head: string
 ): { problems: string[]; proof: string } => {
-  const section = focusedReviewSectionOf(parseMarkdown(body).lines).review;
+  const { lines } = parseMarkdown(body);
+  const section = focusedReviewSectionOf(lines).review;
   const reviewed = section
     .map((line) => REVIEWED_HEAD.exec(line.text)?.groups?.sha?.toLowerCase())
     .filter((sha): sha is string => sha !== undefined);
-  const proof = proofOf(section);
+  const proof = proofOf(body, lines, section);
   const status = reviewStatusOf(body);
   return {
     problems: [
