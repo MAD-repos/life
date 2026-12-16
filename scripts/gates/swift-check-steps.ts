@@ -43,11 +43,15 @@ export const SWIFT_PACKAGES = [
 ] as const;
 
 /** The phone's one build: the check's `xcodebuild` step, and the index Periphery reads (the E2E target too). */
-export const phoneBuildCommand = (): string[] => [
-  "sh",
-  "-c",
-  `cd '${resolve("apps/ios")}' && xcodegen generate --quiet && xcodebuild -project Life.xcodeproj -scheme Life -destination 'generic/platform=iOS Simulator' -derivedDataPath '${resolve(".build/DerivedData")}' -jobs 8 -skipPackagePluginValidation -quiet build-for-testing CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=YES`,
-];
+export const phoneBuildCommand = (): string[] => {
+  const xcodegenCache = resolve(".build/xcodegen-cache");
+  const sourcePackages = resolve(".build/SourcePackages");
+  return [
+    "sh",
+    "-c",
+    `cd '${resolve("apps/ios")}' && ([ -f Life.xcodeproj/project.pbxproj ] || rm -f '${xcodegenCache}') && xcodegen generate --quiet --use-cache --cache-path '${xcodegenCache}' && xcodebuild -project Life.xcodeproj -scheme Life -destination 'generic/platform=iOS Simulator' -derivedDataPath '${resolve(".build/DerivedData")}' -clonedSourcePackagesDirPath '${sourcePackages}' -jobs 8 -skipPackagePluginValidation -quiet build-for-testing CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=YES`,
+  ];
+};
 
 /**
  * SwiftPM's SwiftBuild backend manages its own SDKStatCaches; passing manual `-Xswiftc -cache-compile-job` /
