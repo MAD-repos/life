@@ -125,7 +125,7 @@ Require evidence for the actual integration candidate, pin the accepted head and
 stale publication. Test the final parent and tree. On a lost response reconcile the remote
 before retrying. Keep the shared lock and recovery record until that behavior is proven.
 
-The [publisher](../scripts/doors/publication.py) also handles direct pushes. Prefer one PR path
+The publisher (`publication.py`) also handles direct pushes. Prefer one PR path
 if the owner agrees to retire direct publication. Otherwise demonstrate equivalent enforcement
 for allowed direct pushes before tightening main. Do not grant broad bypass to keep them working.
 Keep the existing route if either path lacks coverage.
@@ -143,7 +143,7 @@ once real local work uses the normal resource guard. Keep memory and swap limits
 concurrency limits, simulator exclusion and release protection. Test two competing builds,
 a release, a stale lock and nested commands. A hosted wait must hold no Mac slot.
 
-Delete [merge logic](../scripts/doors/merge-pr.ts), wrappers, publication records and trace
+Delete merge logic in `merge-pr.ts`, wrappers, publication records and trace
 handling only where D03 proves equivalent protection and recovery. Drain in-flight writes first.
 Check hooks, sweep tools, tests, scope maps, policies and docs for remaining consumers.
 Preserve regression cases by moving them to the surviving boundary. Update shared work-on-code
