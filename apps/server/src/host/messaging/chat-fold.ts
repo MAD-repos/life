@@ -225,7 +225,7 @@ function contentStampOf(value: object) {
 export function drainChanged(m: MessagingReads, from: ChangeCursor) {
   const chats = new Set<string>();
   let at = from;
-  for (;;) {
+  while (true) {
     const next = m.changed(at);
     for (const c of next.chats) {
       chats.add(c);
@@ -407,10 +407,11 @@ function rekeyDrifted(
 ) {
   for (const [ref, e] of entries) {
     const key = messagingOf(e.source)?.readChatKeyOf()(e.summary.chat);
-    if (key !== undefined && key !== e.summary.chat) {
-      entries.delete(ref);
-      moved.get(e.source)?.add(key);
+    if (!(key !== undefined && key !== e.summary.chat)) {
+      continue;
     }
+    entries.delete(ref);
+    moved.get(e.source)?.add(key);
   }
 }
 

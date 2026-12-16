@@ -12,6 +12,8 @@ export interface HostPlatform {
   defaultArgs: (args: string[]) => string[];
   installClaudeArgs: string[];
   isCapableHere: () => boolean;
+  /** Whether Claude Code's sign-in page is caught through `BROWSER` (a shell script), for setup to open and reopen. */
+  isClaudePageCaught: boolean;
   keepAppsOpen: () => Promise<void>;
   launchd: typeof import("./launchd-mac").MAC_JOBS;
   localVoiceLaunch: <T>(make: () => T) => T | undefined;

@@ -108,10 +108,10 @@ extension Setup {
                 text: "Sign in to Claude", wait: "Waiting for you to sign in…",
                 why: "You didn't finish signing in to Claude.", fix: "Try again"
             ) { [weak self, host] in
-                // Claude Code opens its page itself; its `open:` line is kept so the step can open it again.
+                // Claude Code's own sign-in page, handed on by the helper: Life opens it, and again on his tap.
                 let code = await host.stream(["sign-in", "claude"]) { line in
                     guard line.hasPrefix("open: "), let page = URL(string: String(line.dropFirst(6))) else { return }
-                    self?.flows["ai"]?.opened = page
+                    self?.open(page, in: "ai")
                 }
                 if code == 0 { self?.host.activate() }
                 return code == 0 ? .done : .failed(nil)
@@ -193,6 +193,8 @@ extension Setup {
         // now decides it, not what it said when he tapped.
         if key == "ai", needsAICommand, let command = aiCommand {
             let started: SetupHost.Ran = await host.run(command)
+            // A cancel can't stop `init` once it runs: when it succeeded, "Try again" must not run it a second time.
+            if started.code == 0 { needsAICommand = false }
             if Task.isCancelled {
                 flow.why = "Cancelled."
                 flow.running = false

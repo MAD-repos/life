@@ -99,12 +99,19 @@ test("a sign-in's wrong state writes no key; its own state's code earns one, kep
   }
 });
 
-test("Claude Code's login names its sign-in page: it is handed on, so a browser that never opened is no dead end", (): void => {
-  // Claude Code 2.1's words with no terminal: it tries the browser, then names the page and waits.
-  const printed =
-    "Opening browser to sign in…\nIf the browser didn't open, visit:\nhttps://claude.ai/oauth/authorize?code=true&state=abc\nPaste code here if prompted > ";
-  expect(claudeSignInPageOf(printed)).toBe(
-    "https://claude.ai/oauth/authorize?code=true&state=abc"
-  );
-  expect(claudeSignInPageOf("Opening browser to sign in…")).toBeUndefined();
+test("the page Claude Code opens is handed on; its paste-a-code page and anything else is not", (): void => {
+  const pageBackTo = (callback: string): string => {
+    const page = new URL("https://claude.com/cai/oauth/authorize");
+    page.searchParams.set("redirect_uri", callback);
+    return page.toString();
+  };
+  // The page Claude Code 2.1 opens (`BROWSER`): it comes back to the login on this computer.
+  const opened = pageBackTo("http://localhost:5000/callback");
+  expect(claudeSignInPageOf(`${opened}\n`)).toBe(opened);
+  // The page it prints for a browser that didn't open ends on a code to paste, which Life can't take.
+  expect(
+    claudeSignInPageOf(pageBackTo("https://example.com/code/callback"))
+  ).toBeUndefined();
+  expect(claudeSignInPageOf("file:///etc/passwd")).toBeUndefined();
+  expect(claudeSignInPageOf("")).toBeUndefined();
 });

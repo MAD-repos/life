@@ -334,7 +334,7 @@ const resultCode = (result: SignInResult): number => {
 
 const runClaudeSignIn = (): Promise<number> =>
   withProcessAbort(async (signal) =>
-    resultCode(await signInClaude(signal, (url) => console.log(`open: ${url}`)))
+    resultCode(await signInClaude(signal, (url) => writeOut(`open: ${url}`)))
   );
 
 export function buildSignInCommand(

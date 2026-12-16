@@ -19,6 +19,7 @@ export const WINDOWS_HOST: HostPlatform = {
   bridges: false,
   cloudFolders: windowsCloudFolders,
   defaultArgs: (args) => (args.length === 0 ? ["supervise"] : args),
+  isClaudePageCaught: false,
   installClaudeArgs: [
     "powershell",
     "-NoProfile",
