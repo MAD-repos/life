@@ -25,8 +25,6 @@ enum Brand {
     static let tint = fg.opacity(0.1)
     /// A floating control over what is behind it.
     static let glass = fg.opacity(0.14)
-    /// The invite mock's baseline white text, independent of the adaptive on-colour.
-    static let mailInk = Color.white
     static let minimumAddressScale: CGFloat = 0.6
     static let keyTracking: CGFloat = 19 * 0.06
     static let iconRadiusRatio: CGFloat = 0.22
@@ -84,8 +82,6 @@ enum Brand {
         static let compactIntegrationIcon: CGFloat = 20
         static let optionDot: CGFloat = 8
         static let optionIndicator: CGFloat = 20
-        static let mailBadge: CGFloat = 34
-        static let mailMark: CGFloat = 18
         static let markInset: CGFloat = 22
         static let compactControlHeight: CGFloat = 28
         static let progressCurrentWidth: CGFloat = 18

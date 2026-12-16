@@ -58,16 +58,17 @@ extension OnboardingFlowView {
     }
 
     /// Deduplicates identical hostnames across `.life` and `.voice` connections (e.g. `life.example.com` once).
-    func uniqueAddresses(for offer: PairOffer) -> String {
+    func uniqueAddresses(for offer: PairOffer, inSentence: Bool = false) -> String {
         var seen = Set<String>()
-        let unique = offer.connections.map(offer.address).filter { seen.insert($0).inserted }
+        let unique = offer.connections.map(inSentence ? offer.addressInSentence : offer.address)
+            .filter { seen.insert($0).inserted }
         return unique.joined(separator: " · ")
     }
 
     var pairLead: String {
         guard let offer = life.pairOffer else { return "" }
         // The Mac's address shows once, on the card under this line.
-        let addresses = uniqueAddresses(for: offer)
+        let addresses = uniqueAddresses(for: offer, inSentence: true)
         switch offer.phase {
         case .confirming: return "Connect this iPhone privately\nto your computer."
         case .pairing: return "Checking \(addresses)\nand opening your private thread."

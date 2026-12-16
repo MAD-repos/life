@@ -1,30 +1,9 @@
 # Install Life
 
-How-to: put Life on your Mac and your iPhone. Life is in a private pilot: until its first release you build it from
-source, below. Once it ships, the download and TestFlight steps after that take over.
+How-to: put Life on your Mac and your iPhone. Life is in a private pilot: you get it from the person who gave you
+Life. Building it yourself is at the end.
 
-## From source, today
-
-You need a Mac with Apple silicon on macOS 14 or later that stays on and awake at night, [Bun](https://bun.sh) 1.4,
-Xcode, and `rsvg-convert` (`brew install librsvg`).
-
-```sh
-git clone https://github.com/eric-edouard/life.git
-cd life
-bun install
-bun scripts/packaging/app.ts      # builds dist/Life.app; set LIFE_SIGN_IDENTITY to sign it, else ad hoc
-open dist/Life.app
-```
-
-Life appears in the menu bar as an **L**, and its setup window opens: answer it step by step, as below. An ad hoc
-build loses its Keychain items and Full Disk Access each time you rebuild it, unless you sign it
-([apps/mac/README.md](../../apps/mac/README.md)).
-
-For the phone, set your own Apple developer team (`DEVELOPMENT_TEAM` in `apps/ios/project.yml`) and your
-iPhone's id (`VOICE_PHONE_UDID` in `.env`), then run `bun run install:phone -- --no-watch`. Open Life on the phone and
-scan the QR code the setup window shows.
-
-## Once released: on your Mac
+## On your Mac
 
 1. Download `Life-<version>.dmg` from the link you were given and open it.
 2. Drag **Life** onto **Applications**, then open it from there. The first time, macOS says it was downloaded from the
@@ -38,11 +17,13 @@ messaging bridges inside the app, and keeps itself up to date: when a new versio
 Life does not copy your data to anyone. What leaves your Mac, and to whom, is listed in
 [SECURITY.md](../../SECURITY.md#what-leaves-the-mac).
 
-## Once released: on your iPhone
+## On your iPhone
 
-1. Open the email from TestFlight, Apple's app for trying apps before they are released, and install TestFlight if you
-   do not have it. The invitation arrives once the person who gave you Life has added you.
-2. In TestFlight, press **Install** next to Life.
+You need an iPhone on iOS 27 or later.
+
+1. Install TestFlight, Apple's app for trying apps before they are released, from the App Store.
+2. Open the TestFlight link the person who gave you Life sent you, or the email invitation from TestFlight if they
+   added you by your email instead. Press **Install** next to Life.
 3. Open Life. When Life's setup window on your Mac shows a QR code, scan it with the phone. The two now know each other.
 
 ## When something does not work
@@ -51,7 +32,28 @@ Life does not copy your data to anyone. What leaves your Mac, and to whom, is li
 - Life asks to move itself to Applications: you opened it from the disk image. Press **Move to Applications**; if it can't, drag it there yourself and open it from Applications.
 - Google warns that Life isn't verified: choose **Advanced**, then **Go to Life**.
 - Life isn't in Full Disk Access' list: press **+** and choose Life in Applications.
-- The QR code does not scan: check that the Mac and the phone are online, then wait: the setup window shows a new code every few minutes.
+- The QR code does not scan: check that the Mac and the phone are online. A code lasts five minutes: press **Show a new code** in the setup window.
 - Anything else: write to the person who gave you Life, with what you saw on the screen.
+
+## From source
+
+You need a Mac with Apple silicon on macOS 14 or later that stays on and awake at night, [Bun](https://bun.sh) 1.4,
+Xcode, and `rsvg-convert` (`brew install librsvg`).
+
+```sh
+git clone https://github.com/eric-edouard/life.git
+cd life
+bun install
+bun scripts/packaging/app.ts      # builds dist/Life.app; set LIFE_SIGN_IDENTITY to sign it, else ad hoc
+open dist/Life.app
+```
+
+Life appears in the menu bar as an **L**, and its setup window opens: answer it step by step, as above. An ad hoc
+build loses its Keychain items and Full Disk Access each time you rebuild it, unless you sign it
+([apps/mac/README.md](../../apps/mac/README.md)).
+
+For the phone, set your own Apple developer team (`DEVELOPMENT_TEAM` in `apps/ios/project.yml`) and your
+iPhone's id (`VOICE_PHONE_UDID` in `.env`), then run `bun run install:phone -- --no-watch`. Open Life on the phone and
+scan the QR code the setup window shows.
 
 Next: [connect your assistant](connect.md).

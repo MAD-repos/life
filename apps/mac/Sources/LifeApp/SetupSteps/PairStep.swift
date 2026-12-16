@@ -3,8 +3,8 @@ import LifeAppCore
 import LifeAppWire
 import SwiftUI
 
-/// Step 9, pairing: on first setup, the invite and QR to pair his phone (closing once it pairs); reopened from
-/// `Pair an app…`, the QR and pairing code for a phone or any app he connects.
+/// Step 9, pairing: on first setup, where to get the phone app and the QR to pair his phone (closing once it pairs);
+/// reopened from `Pair an app…`, the QR and pairing code for a phone or any app he connects.
 struct PairStep: View {
     let setup: Setup
     /// The connector address's copy confirmation, back to "Copy" after `Brand.Motion.copiedFor`.
@@ -24,8 +24,8 @@ struct PairStep: View {
                         connector
                     }
                 case .firstPhone, .paired:
-                    HStack(alignment: .top, spacing: Brand.Spacing.l) {
-                        invite
+                    VStack(alignment: .leading, spacing: Brand.Spacing.l) {
+                        install
                         scan
                     }
                 }
@@ -64,18 +64,14 @@ struct PairStep: View {
         }
     }
 
-    /// The mail he was sent, and where it is: one column, as it arrives.
-    private var invite: some View {
-        let target = setup.email.trimmed
-        let line =
-            target.isEmpty
-            ? "Open the TestFlight invite in your email"
-            : "Open the TestFlight invite sent to \(target)"
-        return VStack(alignment: .leading, spacing: Brand.Spacing.row) {
-            NumberedStep(n: 1, words: line)
-            MailMock()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    /// Where the phone app comes from: Life sends no invite, the person who gave him Life does (a TestFlight link or
+    /// an invite by email).
+    private var install: some View {
+        NumberedStep(
+            n: 1,
+            words:
+                "Install Life on your iPhone from TestFlight, with the link or invite from the person who gave you Life"
+        )
     }
 
     /// The QR the phone scans (auto-shown for 5 minutes) and the pairing code any app asks for; on first setup, also

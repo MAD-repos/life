@@ -130,12 +130,16 @@ targetTemplates:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: Life connects to your Pendant to save its recordings on this iPhone.
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Life notes where you were every few minutes so a conversation can show where it happened.
-        INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription: Life notes where you were every few minutes while your Pendant records, even with the app closed, so each conversation shows where it happened.
+        INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription: Life notes where you were every few minutes, also while the app is closed, so your days and conversations show where they happened.
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: Life shows the photos and screenshots you took during a conversation beside what was said. They stay in your library.
         INFOPLIST_KEY_NSFocusStatusUsageDescription: Life holds what can wait while you are in a Focus or on a call.
         INFOPLIST_KEY_NSMicrophoneUsageDescription: Life writes what you say into the field you are in.
+        # Dictation runs on Apple's on-device SpeechAnalyzer (FieldDictation); App Store Connect refuses the build without it (ITMS-90683).
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: Life turns what you say into text, on this iPhone.
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: Life saves a payee's QR code to your photos, so your bank app can read it.
-        INFOPLIST_KEY_NSHealthShareUsageDescription: Life reads your sleep and workouts to send them to your own server.
+        INFOPLIST_KEY_NSHealthShareUsageDescription: Life reads your sleep and workouts and sends them to Life on your computer, so your days show how you slept and moved.
+        # Required beside the HealthKit entitlement; Life asks to read only (`toShare: []`).
+        INFOPLIST_KEY_NSHealthUpdateUsageDescription: Life never writes to Health. It only reads your sleep and workouts.
         INFOPLIST_KEY_NSCameraUsageDescription: Life uses the camera to scan the pairing code on your computer, and to take a photo you send with an ask.
         # The Mac link tries a direct path to the Mac on this network first (iroh). The app dials before its extensions.
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: Life reaches your computer directly when it is on the same network.
@@ -155,6 +159,8 @@ targetTemplates:
         LSApplicationQueriesSchemes: [maps, comgooglemaps, whatsapp, tg, instagram, fb-messenger, line, linkedin, sms, messages]
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Only HTTPS/TLS, the Mac link's iroh (QUIC/TLS) and CryptoKit: exempt, so App Store Connect asks nothing.
+        ITSAppUsesNonExemptEncryption: false
 targets:
   Life:
     templates: [LifeApp]
@@ -199,7 +205,11 @@ targets:
   LifeWidgets:
     type: app-extension
     platform: iOS
-    sources: [Widgets, Shared]
+    sources:
+      - Widgets
+      - Shared
+      # Required-reason APIs: UserDefaults (the app group's defaults). The app's own is Life/PrivacyInfo.xcprivacy.
+      - Privacy/PrivacyInfo.xcprivacy
     dependencies:
       - package: LifeWire
         product: Wire
@@ -225,6 +235,8 @@ targets:
         CFBundleDevelopmentRegion: en
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Only HTTPS/TLS, the Mac link's iroh (QUIC/TLS) and CryptoKit: exempt, so App Store Connect asks nothing.
+        ITSAppUsesNonExemptEncryption: false
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:
@@ -239,6 +251,8 @@ targets:
       - NotificationService
       # The app group's defaults, where Life's pairing (`LifeToken`) keeps its endpoint.
       - Shared/AppGroup.swift
+      # Required-reason APIs: UserDefaults (the app group's defaults). The app's own is Life/PrivacyInfo.xcprivacy.
+      - Privacy/PrivacyInfo.xcprivacy
     dependencies:
       - package: LifeWire
         product: Wire
@@ -265,6 +279,8 @@ targets:
         CFBundleDevelopmentRegion: en
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Only HTTPS/TLS, the Mac link's iroh (QUIC/TLS) and CryptoKit: exempt, so App Store Connect asks nothing.
+        ITSAppUsesNonExemptEncryption: false
         NSExtension:
           NSExtensionPointIdentifier: com.apple.usernotifications.service
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
@@ -305,6 +321,8 @@ targets:
       # Life's type, one copy for every app (`assets/fonts`).
       - ../../assets/fonts/DMSans.ttf
       - ../../assets/fonts/DMSans-Italic.ttf
+      # Required-reason APIs: UserDefaults (the app group's defaults). The app's own is Life/PrivacyInfo.xcprivacy.
+      - Privacy/PrivacyInfo.xcprivacy
     dependencies:
       - target: LifeUI
         embed: false
@@ -327,6 +345,8 @@ targets:
         UIAppFonts: [DMSans.ttf, DMSans-Italic.ttf]
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Only HTTPS/TLS, the Mac link's iroh (QUIC/TLS) and CryptoKit: exempt, so App Store Connect asks nothing.
+        ITSAppUsesNonExemptEncryption: false
         NSExtension:
           NSExtensionPointIdentifier: com.apple.usernotifications.content-extension
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationViewController
@@ -359,6 +379,8 @@ targets:
       - Shared/Palette.swift
       - Shared/WatchMessage.swift
       - Life/AppIcon.icon
+      # Required-reason APIs: UserDefaults (the app group's defaults). The app's own is Life/PrivacyInfo.xcprivacy.
+      - Privacy/PrivacyInfo.xcprivacy
     dependencies:
       - package: LifeWire
         product: Wire
@@ -383,6 +405,8 @@ targets:
         CFBundleDevelopmentRegion: en
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Only HTTPS/TLS, the Mac link's iroh (QUIC/TLS) and CryptoKit: exempt, so App Store Connect asks nothing.
+        ITSAppUsesNonExemptEncryption: false
         WKApplication: true
     entitlements:
       path: Watch/App/Watch.entitlements
@@ -403,6 +427,8 @@ targets:
       - Shared/GlanceWords.swift
       - Shared/Palette.swift
       - Shared/WatchMessage.swift
+      # Required-reason APIs: UserDefaults (the app group's defaults). The app's own is Life/PrivacyInfo.xcprivacy.
+      - Privacy/PrivacyInfo.xcprivacy
     dependencies:
       - package: LifeWire
         product: Wire
@@ -424,6 +450,8 @@ targets:
         CFBundleDevelopmentRegion: en
         # The build's date, passed by the scripts that build (`CURRENT_PROJECT_VERSION=YYYYMMDD.HHMM`); left as a variable so it is never baked in.
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Only HTTPS/TLS, the Mac link's iroh (QUIC/TLS) and CryptoKit: exempt, so App Store Connect asks nothing.
+        ITSAppUsesNonExemptEncryption: false
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:

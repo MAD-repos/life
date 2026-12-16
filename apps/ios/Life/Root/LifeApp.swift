@@ -188,16 +188,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
         // How iOS launched this process, read before capture starts and sends a heartbeat. No content. launchOptions
-        // is left out: it came empty on every launch, Bluetooth relaunches included (Oct 15–20). A new boot time means
-        // the phone restarted.
-        var boot = timeval()
-        var size = MemoryLayout<timeval>.size
-        sysctlbyname("kern.boottime", &boot, &size, nil, 0)
+        // is left out: it came empty on every launch, Bluetooth relaunches included (Oct 15–20). The boot time is left out
+        // too: its required reason (35F9.1, PrivacyInfo.xcprivacy) forbids sending it off the phone.
         let state = application.applicationState
         let launch = [
             "state": state == .active ? "active" : state == .inactive ? "inactive" : "background",
             "protectedData": "\(application.isProtectedDataAvailable)",
-            "bootedAt": Date(timeIntervalSince1970: TimeInterval(boot.tv_sec)).ISO8601Format(),
             "sinceHeartbeatS": HealthReporter.saved?.lastSent.map { "\(Int(Date.now.timeIntervalSince($0)))" } ?? "",
         ]
         capture.onAudioSaved = { [sync] in sync.run(audio: true) }
