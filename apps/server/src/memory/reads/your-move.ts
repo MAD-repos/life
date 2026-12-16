@@ -302,12 +302,16 @@ function lastMentionedOf(
 
 type SaidLine = Parameters<typeof saidOfLine>[0];
 
+const BAHT = /(?<=\d)[-\s]?baht\b/giu;
+const stepAmountOf = (text: string): ReturnType<typeof parseAmount> =>
+  parseAmount(text.replace(BAHT, " THB"));
+
 /** A step naming one amount (`parseAmount`, its text, else its quote) is a payment: its `amount` need, with its matter's payer. */
 const amountNeedOf = (
   step: Pick<Step, "quote" | "text">,
   payer: string | undefined
 ): RequestNeed[] => {
-  const amount = parseAmount(step.text) ?? parseAmount(step.quote);
+  const amount = stepAmountOf(step.text) ?? stepAmountOf(step.quote);
   return amount ? [{ ...amount, ...(payer && { payer }) }] : [];
 };
 

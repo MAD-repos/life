@@ -664,8 +664,8 @@ const payMoves = (over: Partial<RequestInputs> = {}) =>
   });
 
 describe("direct payments", () => {
-  test("paying stays his during an agent offer, investigating a bill does not", () => {
-    const bill = { ...OWN, text: "The 650-baht bill is settled" };
+  test.each(["650 baht", "650-baht"])("paying %s stays his", (price) => {
+    const bill = { ...OWN, text: `The ${price} bill is settled` };
     const matter = {
       ...MATTER,
       newestOpenStep: bill,
@@ -735,11 +735,11 @@ test("a project's payment gets the project's pay-with app; a step with two amoun
     "88 EUR",
     "In Company Bank",
   ]);
-  for (const text of ["Pay 40 EUR or 50 EUR", "Call the glazier"]) {
+  const ambiguous = ["Pay 40 EUR or 50 EUR", "650-baht fee or 700 THB"];
+  for (const text of [...ambiguous, "650 bahtsized", "Call the glazier"]) {
     const step = { ...PAY, quote: text, text };
-    const [none] = payMoves({
-      matters: [{ ...MATTER, openSteps: [step], steps: [step] }],
-    });
+    const matters = [{ ...MATTER, openSteps: [step], steps: [step] }];
+    const [none] = payMoves({ matters });
     expect(none?.needs).toEqual([]);
   }
 });
