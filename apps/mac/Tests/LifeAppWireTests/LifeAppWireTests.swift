@@ -62,6 +62,7 @@ func appAnswerDecodes() throws {
     #expect(info.status.key == "local-key")
     #expect(info.updateChecks)
     #expect(info.openAtLogin)
+    #expect(info.connectorAddress?.hasSuffix("/mcp") == true)
     // What setup draws before the helper's first answer is the server's catalog, word for word.
     #expect(info.setup.pages.first == "computer" && info.setup.pages.last == "address")
 }

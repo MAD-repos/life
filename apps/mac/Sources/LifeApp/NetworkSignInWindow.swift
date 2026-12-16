@@ -8,6 +8,31 @@ enum NetworkSignInWindow {
     @MainActor private static var window: NSWindow?
     @MainActor private static var flow: NetworkSignIn?
     @MainActor private static var closeObserver: (any NSObjectProtocol)?
+    /// Life becoming or leaving the active app: the window floats only while Life is in front (`float`).
+    @MainActor private static var activeObservers: [any NSObjectProtocol] = []
+
+    /// Above every other Life window (setup, brought forward by the menu, a `life-setup://` link or his click) while Life
+    /// is the active app, back to the normal level when he switches away, so it never covers another app's windows (his
+    /// mail or Messages, for a code). Both windows are plain `.normal` windows otherwise, and the last ordered front wins.
+    @MainActor
+    private static func float(_ win: NSWindow) {
+        win.level = NSApp.isActive ? .floating : .normal
+        let center = NotificationCenter.default
+        activeObservers = [
+            center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) {
+                [weak win] _ in MainActor.assumeIsolated { win?.level = .floating }
+            },
+            center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) {
+                [weak win] _ in MainActor.assumeIsolated { win?.level = .normal }
+            },
+        ]
+    }
+
+    @MainActor
+    private static func stopFloating() {
+        for observer in activeObservers { NotificationCenter.default.removeObserver(observer) }
+        activeObservers = []
+    }
 
     @MainActor
     static func show(
@@ -62,6 +87,7 @@ enum NetworkSignInWindow {
                     NotificationCenter.default.removeObserver(obs)
                     self.closeObserver = nil
                 }
+                self.stopFloating()
                 Task {
                     await supervisor.refreshIntegrations()
                     if succeeded {
@@ -72,6 +98,7 @@ enum NetworkSignInWindow {
             }
         }
         NSApp.activate()
+        float(win)
         win.makeKeyAndOrderFront(nil)
         signIn.start()
     }
@@ -87,5 +114,6 @@ enum NetworkSignInWindow {
             NotificationCenter.default.removeObserver(obs)
             closeObserver = nil
         }
+        stopFloating()
     }
 }

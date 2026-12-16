@@ -30,8 +30,9 @@ pointed at Life.app's settings:
 2. Copy the address it prints, ending in `/mcp`. Your iPhone shows it too, with a copy button: Settings, then
    Devices and pairing, "Connect an assistant".
 
-When your assistant asks for a pairing code, open Life's menu and press **Pair an app…**, then type the six
-characters under the QR code. A code lasts 5 minutes and works once.
+Life's menu, **Pair an app…**, shows the same address (**Connector address**, ending in `/mcp`) with a **Copy**
+button. When your assistant asks for a pairing code, type the six characters under the QR code in the same
+window. A code lasts 5 minutes and works once.
 
 ## Claude.ai and the Claude apps
 

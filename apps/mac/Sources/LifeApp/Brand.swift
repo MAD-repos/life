@@ -169,6 +169,8 @@ enum Brand {
         static let automation = Animation.smooth(duration: 0.35)
         static let spinnerArc: CGFloat = 0.75
         static let spinnerWidth: CGFloat = 1.8
+        /// How long a Copy chip reads "Copied" before it reads "Copy" again.
+        static let copiedFor: Duration = .seconds(1.5)
         static func animate(_ animation: Animation, _ body: () -> Void) { withAnimation(animation, body) }
     }
 
