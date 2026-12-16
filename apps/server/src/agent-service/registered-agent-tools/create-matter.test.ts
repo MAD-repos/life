@@ -88,6 +88,7 @@ test("c1-open-matter-no-truth: main session create_matter opens a matter from ve
 
   // Main session opens a matter directly from his ask.
   const first = await createMatter(agentService, s, turn, {
+    goal: words,
     name: "Notary near station",
     said: words,
   });
@@ -106,6 +107,7 @@ test("c1-open-matter-no-truth: main session create_matter opens a matter from ve
   const stored = projectMatterLog().matters.find((m) => m.id === id);
   expect(stored?.goal).toBe(words);
   expect(stored?.origin).toBe("ask");
+  expect(stored?.title).toBe("Notary near station");
   expect(readdirSync(projectsDir).toSorted()).toEqual(projectsBefore);
   expect(
     agentService.db
