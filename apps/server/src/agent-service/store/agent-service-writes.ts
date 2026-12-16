@@ -361,7 +361,7 @@ export function recordToldWork(db: Database, a: LedgerEntry) {
 
 /**
  * Closes assignment `id` once (`outcome`, or `whyNotStarted` for one whose first turn never began),
- * gives back the complaints and spoken asks it never handed (`giveBack`), and ends its agent when
+ * gives back the spoken asks it never handed (`giveBack`), and ends its agent when
  * it holds no open assignment after: the one way anything closes, in the caller's transaction. Its agent must be
  * active, or, for a stopped agent he replaced by a new start (`replaced`), stopped: it then ends `handed_over`.
  * Whether it closed.

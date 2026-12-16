@@ -331,7 +331,7 @@
     {
       "title": "Do I need to register my own agents?",
       "trigger": "Picking an AI engine during setup (which sets `agentService: true` when unset), or opening Settings -> Your agents / installing the Claude plugin.",
-      "outcome": "When `agentService` is enabled, each tick runs `standUp` to ensure the two standing roles (`main` for Ask Life and `caretaker` for user complaints and paused imports) are registered with no initial assignment until needed. Additional worker agents can be started or managed via `change_registered_agent` or Settings (`YourAgents`), and optional `apps/claude-plugin` connects interactive Mac Claude sessions to the agent tool server (`AGENT_TOOL_PORT`), enforces the send guard, and organizes agent sessions in the sidebar.",
+      "outcome": "When `agentService` is enabled, each tick runs `standUp` to ensure the standing `main` role (Ask Life) is registered with no initial assignment until needed. Additional worker agents can be started or managed via `change_registered_agent` or Settings (`YourAgents`), and optional `apps/claude-plugin` connects interactive Mac Claude sessions to the agent tool server (`AGENT_TOOL_PORT`), enforces the send guard, and organizes agent sessions in the sidebar.",
       "limits": "If `agentService` is turned off, Life still answers reads/settings directly without autonomous agents, and turning it off pauses agents while preserving their configuration. Agents run outside Life's boundary with Mac access and are blocked from owner-write commands or unapproved outward sends by `send-guard` and `OWNER_WRITES`. Keeping an agent's session open in the Claude app holds its background wakes until closed.",
       "sources": [
         "apps/server/src/host/setup/init.ts:63",
@@ -347,10 +347,10 @@
         "apps/server/src/agent-service/main-session/start-stages.test.ts:1",
         "apps/server/src/agent-service/registered-agent-tools/life-plugin.test.ts:38"
       ],
-      "proof": "Inspected tests verify `standUp` registers `main` and `caretaker` once with zero assignments, agent start stage progression with fake runtime, and Claude plugin session lookup + send-guard enforcement against `agentToolRequestHandler`. Real Claude/Codex agent execution is mocked.",
+      "proof": "Inspected tests verify `standUp` registers `main` once with zero assignments, agent start stage progression with fake runtime, and Claude plugin session lookup + send-guard enforcement against `agentToolRequestHandler`. Real Claude/Codex agent execution is mocked.",
       "behaviors": ["agents", "assign", "authority"],
       "journeys": ["J049"],
-      "answer": "The service can set up the main conversation and caretaker roles. Registering a worker for delegated work is another step. A stopped service cannot run the normal Ask Life path."
+      "answer": "The service can set up the main conversation role. Registering a worker for delegated work is another step. A stopped service cannot run the normal Ask Life path."
     },
     {
       "title": "Can I connect a chat assistant?",

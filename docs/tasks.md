@@ -19,8 +19,8 @@ When a default runtime is set, a worker waits for its configured runtime, model 
 - **The agent is outside Life's boundary.** With the Mac's terminal it can read `.env`, the archive and `chat.db`, and send
   from every account. This is a known, accepted risk (`SECURITY.md`, "Agents"): an unattended run reads others' text with full
   access, within his grants. Its rules (when it asks him first, what it may send) are its own, not Life's.
-- Only these become asks: a "hey Life" turn that isn't someone else's, his word about a registered agent and his
-  complaint, all asks of the agent service. Nothing else Life reads ever does.
+- Only these become asks: a "hey Life" turn that isn't someone else's and his word about a registered agent,
+  both asks of the agent service. Nothing else Life reads ever does.
 
 - The [Codex parity plan](plans/2026-12-12-codex-parity.md) excludes native Mac continuation.
   Any client that reopens an agent’s chat must preserve assignment boundaries.

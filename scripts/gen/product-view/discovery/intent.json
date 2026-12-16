@@ -262,24 +262,22 @@
     },
     {
       "title": "Does tapping a reaction start more work?",
-      "trigger": "Owner taps a question block chip, reacts with an emoji on a thread entry, or reports a bug or memory error",
-      "outcome": "Only the latest turn's question block chips are active in ThreadView; reactToEntry stores owner emoji without starting a main turn, but on an agent's late reply (follows != null) queues reply.reacted waking that worker at once; report_life_problem writes a ledger complaint and immediately returns pending_caretaker_receipt or caretaker (or throws if caretaker is stopped).",
-      "limits": "Removing an owner reaction writes null locally and does not trigger a second worker wake; an active reply.reacted wake still exists even if later cleared; complaints without a stopped caretaker return immediately without confirming a fix.",
+      "trigger": "Owner taps a question block chip or reacts with an emoji on a thread entry",
+      "outcome": "Only the latest turn's question block chips are active in ThreadView; reactToEntry stores owner emoji without starting a main turn, but on an agent's late reply (follows != null) queues reply.reacted waking that worker at once.",
+      "limits": "Removing an owner reaction writes null locally and does not trigger a second worker wake; an active reply.reacted wake still exists even if later cleared.",
       "sources": [
         "apps/ios/Life/Thread/ThreadView.swift:140",
         "apps/server/src/agent-service/main-session/main-session.ts:667",
-        "apps/server/src/agent-service/main-session/thread-entries.ts:1",
-        "apps/server/src/host/owner-requests/complaints.ts:58",
-        "apps/server/src/agent-service/registered-agent-tools/main-session-tools.ts:68"
+        "apps/server/src/agent-service/main-session/thread-entries.ts:1"
       ],
       "tests": [
         "apps/server/src/agent-service/registered-agent-tools/main-session-questions.test.ts:213",
         "apps/server/src/agent-service/main-session/main-session.test.ts:516"
       ],
-      "proof": "Inspected tests verify reply.reacted waking workers only on late replies and complaint intake receipt/payload; ThreadView latest-turn gating is established from Swift source inspection.",
-      "behaviors": ["blocks", "complaint"],
+      "proof": "Inspected tests verify reply.reacted waking workers only on late replies; ThreadView latest-turn gating is established from Swift source inspection.",
+      "behaviors": ["blocks"],
       "journeys": ["J032"],
-      "answer": "A reaction can stay on the entry without starting a new turn. A follow-up question or a complaint has a different route."
+      "answer": "A reaction can stay on the entry without starting a new turn. A follow-up question has a different route."
     },
     {
       "title": "What does Stop actually stop?",

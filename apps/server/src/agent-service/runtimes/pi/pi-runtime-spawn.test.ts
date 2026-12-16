@@ -116,7 +116,6 @@ test("every role's agent on pi gets the same powers: its agent tool server, the 
   ];
   for (const title of [
     "Agent: Ask Life",
-    "Agent: Caretaker",
     "Agent: Personal",
     "Agent: a made-up project",
   ]) {

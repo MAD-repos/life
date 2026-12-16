@@ -152,7 +152,7 @@
           "id": "delegate",
           "title": "Delegate and stay in control",
           "summary": "Agents · event waits · paid runs · takeover · activity history",
-          "body": "Let Life pick up eligible matters, assign work yourself, or wait for a reply, visit or payment. You can approve a capped Apify run, hand coding work to T3 when configured, and report problems to the caretaker. Taking over holds automatic events until you hand work back. Mac continuation depends on the runtime.",
+          "body": "Let Life pick up eligible matters, assign work yourself, or wait for a reply, visit or payment. You can approve a capped Apify run, and ask Life directly to fix a memory mistake or draft a feedback email. Taking over holds automatic events until you hand work back. Mac continuation depends on the runtime.",
           "journeys": ["J049", "J050", "J037", "J006", "J059", "J051"],
           "related": ["budget", "rules"]
         }

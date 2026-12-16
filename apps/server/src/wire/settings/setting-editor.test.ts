@@ -23,10 +23,10 @@ test("structured-settings-editors derive required fields, enum maps and backend 
     kind: "object",
   });
   expect(
-    editorOf(z.partialRecord(z.enum(["main", "caretaker"]), z.boolean()))
+    editorOf(z.partialRecord(z.enum(["main", "worker"]), z.boolean()))
   ).toEqual({
     items: { kind: "boolean" },
-    keys: ["main", "caretaker"],
+    keys: ["main", "worker"],
     kind: "map",
   });
   expect(editorOf(z.array(z.object({ name: z.string() })))).toMatchObject({

@@ -64,7 +64,7 @@ card numbers, IBANs, key blocks, lines that look like a password or code; long i
 2026): on Life's own payment card (a your move card whose step names an amount), the payee's IBAN, exactly as the
 payee wrote it in that step's message or its file, sits in the card's `account` need, and only when his own app reads
 it (`read_pending_owner_requests` and `read_matter` on his token: `withPayeeAccountsOf`). The checks every other reader shares (agents,
-the reads-only connector, complaints, the nightly, pushes, the CLI) never hold it. An app on his token that is a chat
+the reads-only connector, the nightly, pushes, the CLI) never hold it. An app on his token that is a chat
 with a model (his Claude or ChatGPT) passes it to that model's provider. Life never pays: he does, in his bank's app.
 One exception (his ask of 8 Dec 2026): Messaging reads show his messages as their app does, unredacted, to his token
 only, so also to the provider of a model app on his token (see "What leaves the Mac"). Model calls on them

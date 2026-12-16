@@ -5,7 +5,7 @@
     {
       "title": "Who answers when I ask Life?",
       "trigger": "The owner sends an ask from the phone thread or says the wake phrase aloud when no active matter worker owns the topic.",
-      "outcome": "The agent service routes the ask to the auto-created standing main agent (`askLife`), keeps a single warm session carrying current screen context, and exposes owner-word-gated agent-server tools to forward work, mutate agents, manage to-dos or calendar entries, report complaints to the caretaker, or delegate Life repo changes to T3. A follow-up ask sent mid-turn joins the running session via `steer` (`priority: \"next\"`) or interrupts a background compaction cleanly.",
+      "outcome": "The agent service routes the ask to the auto-created standing main agent (`askLife`), keeps a single warm session carrying current screen context, and exposes owner-word-gated agent-server tools to forward work, mutate agents, correct memory, manage to-dos or calendar entries, or draft anonymized feedback email cards. A follow-up ask sent mid-turn joins the running session via `steer` (`priority: \"next\"`) or interrupts a background compaction cleanly.",
       "limits": "The main session takes no other subject (`re_point` is refused), holds no clock or event wakes (`isWokenOnlyByHisWords`), uses `MAIN_EFFORT = \"low\"` by default, accepts retry keys only within 10 seconds if unclaimed, and returns a plain error line without leaking raw runtime stderr on failure.",
       "sources": [
         "apps/server/src/agent-service/main-session/main-session.ts:703",
@@ -25,27 +25,6 @@
       "behaviors": ["ask", "steer"],
       "journeys": ["J032", "J034"],
       "answer": "The main agent handles the conversation. A follow-up can steer a running turn, and Life can keep the session ready for your next question."
-    },
-    {
-      "title": "Who investigates a complaint?",
-      "trigger": "The agent service starts its tick cycle and ensures standing roles exist, or the owner files a complaint from an alert or via the main session.",
-      "outcome": "Life automatically registers or maintains the standing `caretaker` role (`role: \"caretaker\"`) alongside `main` via `standUp`, and routes owner complaints and surrounding context to the caretaker for investigation and follow-up.",
-      "limits": "Unlike `main`, the caretaker cannot call `main` delegation tools (`change_registered_agent`, `forward_owner_ask_to_agent`, `delegate_life_change_to_t3`). If the caretaker is stopped, complaint intake refuses the report instead of silently queueing.",
-      "sources": [
-        "apps/server/src/core/agent-role.ts:4",
-        "apps/server/src/agent-service/assignments/role-agents.ts:48",
-        "apps/server/src/agent-service/agent-service-cycle.ts:216",
-        "apps/server/src/agent-service/registered-agent-tools/agent-tool-server.ts:1",
-        "apps/server/src/agent-service/caretaker/complaint-intake.ts:1"
-      ],
-      "tests": [
-        "apps/server/src/agent-service/caretaker/complaint-intake.test.ts:1",
-        "apps/server/src/agent-service/assignments/role-agents.test.ts:226"
-      ],
-      "proof": "Caretaker intake tests verify acceptance and stopped-caretaker refusal with simulated agent state; end-to-end complaint remediation against a real workspace is not exercised.",
-      "behaviors": ["complaint"],
-      "journeys": [],
-      "answer": "A separate caretaker can investigate a problem you report. Its tools and responsibilities differ from the main agent’s."
     },
     {
       "title": "How do I put a worker in charge?",
@@ -99,8 +78,8 @@
     {
       "title": "Which model will actually run?",
       "trigger": "The owner sets `agentService.defaultRuntime`, `agentService.roleRuntimes`, per-runtime model/effort defaults, or edits an individual agent's runtime, model, or effort.",
-      "outcome": "`runtimeOf` resolves explicit agent runtime, then `roleRuntimes[role]`, then `defaultRuntime`, then `engine` mapping; `modelOf` resolves agent overrides before runtime defaults. `followRuntimeSettings` detects changes in `role_runtime_seen` and automatically switches the `main` and `caretaker` standing agents once per setting update.",
-      "limits": "`followRuntimeSettings` tracks only `[\"main\", \"caretaker\"]` and does not migrate already-registered worker agents onto a new `defaultRuntime`. While `requestedWorkSince()` is set or runtime configuration lags settings (`isRequestedRuntime`), non-requested runtimes refuse wakes. iOS only exposes `low`/`medium`/`high` efforts and a stale hardcoded Codex model list.",
+      "outcome": "`runtimeOf` resolves explicit agent runtime, then `roleRuntimes[role]`, then `defaultRuntime`, then `engine` mapping; `modelOf` resolves agent overrides before runtime defaults. `followRuntimeSettings` detects changes in `role_runtime_seen` and automatically switches the standing `main` agent once per setting update.",
+      "limits": "`followRuntimeSettings` tracks only `[\"main\"]` and does not migrate already-registered worker agents onto a new `defaultRuntime`. While `requestedWorkSince()` is set or runtime configuration lags settings (`isRequestedRuntime`), non-requested runtimes refuse wakes. iOS only exposes `low`/`medium`/`high` efforts and a stale hardcoded Codex model list.",
       "sources": [
         "apps/server/src/core/settings.ts:1",
         "apps/server/src/agent-service-reads/agent-service-read.ts:681",
@@ -412,7 +391,7 @@
   ],
   "gaps": [
     "Fallback behavior contradicts settings documentation: apps/server/src/core/settings.ts:135 documents that any configured runtime unable to run falls back to pi, whereas apps/server/src/core/runtimes.ts:28, apps/server/src/core/runtimes.ts:34, and apps/server/src/agent-service/runtimes/runtime-fallback.ts:34 restrict automatic fallback exclusively to sessionless Claude agents and never Codex.",
-    "Changing defaultRuntime or roleRuntimes leaves existing workers behind: apps/server/src/agent-service/moves/agent-changes.ts:536 only tracks and switches standing roles [\"main\", \"caretaker\"], so registered workers remain on their previous runtime unless switched individually.",
+    "Changing defaultRuntime or roleRuntimes leaves existing workers behind: apps/server/src/agent-service/moves/agent-changes.ts:536 only tracks and switches standing role [\"main\"], so registered workers remain on their previous runtime unless switched individually.",
     "Codex model lists and efforts diverge across surfaces: apps/server/src/models/providers/codex-component.ts:45, apps/server/src/models/providers/codex.ts:39, and apps/voice-server/src/mac/providers.ts:15 default to gpt-6.1-sol, while apps/ios/LifeWire/Sources/LifeWire/Models/RegisteredAgent.swift:34 offers hardcoded gpt-6.2-astra, gpt-6.2-sol, and gpt-6-luna, and apps/ios/Life/Settings/AgentPage.swift:84 omits none, minimal, xhigh, and max effort levels supported by apps/server/src/models/llm.ts:66.",
     "Unavailable subscription quota silently bypasses heavy-work guards while OpenRouter null credits fail readiness: apps/server/src/memory/runs/schedule.ts:91 and apps/server/src/test-data/model-policy.test.ts:73 pass spareQuota when quota() returns undefined, whereas apps/server/src/host/integrations/integrations.ts:165 marks OpenRouter unready when online with credits === null.",
     "Do the account being metered and the account doing the work match? The quota check and the owner’s Codex runtime can use different login environments. See apps/server/src/models/providers/codex.ts:190 and :200.",
