@@ -5,9 +5,11 @@ import type { FileCursor } from "../../../core/jsonl";
 import { readLogLinesSince } from "../../../core/jsonl";
 import { log } from "../../../core/log";
 import type { Agent, CallUsage, RunEnd, Update, Usage } from "../contract";
+import { readSendFacts } from "../host-sessions";
 import { invalidCallsOf } from "../invalid-calls";
 import type { providerPause } from "../provider-pause";
 import { isProviderFailure } from "../provider-pause";
+import type { SendFacts } from "../send-guard";
 import type {
   ActiveTurnBase,
   Connection,
@@ -17,6 +19,8 @@ import type {
 } from "../session-runtime";
 import { spawnFor, turnSlot, withinLaunch } from "../session-runtime";
 import { PI_EXTENSION_COMMAND, TOOL_SCHEMAS } from "./pi-extension";
+import type { PiControlChannel } from "./pi-main-tools";
+import { createPiMainTools } from "./pi-main-tools";
 import type { SpentDetails } from "./pi-subagent";
 import { SPENDING_TOOLS } from "./pi-subagent";
 
@@ -31,12 +35,17 @@ export interface PiRow extends SessionRow {
     a: Agent,
     ref: string,
     isNew: boolean,
-    isAsk?: boolean
+    isAsk?: boolean,
+    isCompact?: boolean
   ) => Promise<{
     command: string[];
+    /** Present for managed own-Life Ask sessions using dynamic per-turn MCP rotation. */
+    control?: PiControlChannel;
     env: Record<string, string>;
     /** The file of what is in force on every request (`Connection.inForce`), which the extension reads. */
     inForceFile: string;
+    isOwn?: boolean;
+    readFacts?: () => SendFacts;
   }>;
 }
 
@@ -382,6 +391,26 @@ const outcomeOf = (c: ActiveTurn, end: RunEnd): TurnSlotOutcome => ({
   logged: { error: c.stop ?? "ended" },
 });
 
+const controlAckOf = (l: PiLine | undefined): unknown => {
+  if (l?.type === "life_control_ack") {
+    return l;
+  }
+  const ui = l as
+    | { message?: unknown; method?: unknown; type?: string }
+    | undefined;
+  if (
+    ui?.type === "extension_ui_request" &&
+    ui.method === "notify" &&
+    typeof ui.message === "string"
+  ) {
+    const inner = parseLine(ui.message);
+    if (inner?.type === "life_control_ack") {
+      return inner;
+    }
+  }
+  return undefined;
+};
+
 /**
  * Spawns pi in `a.folder` on session `resume` (none: a new one, its id made here) and waits for Life's extension to
  * answer (`PI_EXTENSION_COMMAND` in `get_commands`): within `launchWithin`, else pi is killed and the open fails.
@@ -392,14 +421,16 @@ export const piOpenOf =
     launchWithin: number,
     pause: ReturnType<typeof providerPause>
   ): Open =>
-  async (a, resume, opening, isAsk) => {
+  async (a, resume, opening, isAsk, isCompact) => {
     const ref = resume ?? crypto.randomUUID();
-    const { command, env, inForceFile } = await row.spawn(
-      a,
-      ref,
-      !resume,
-      isAsk
-    );
+    const {
+      command,
+      control,
+      env,
+      inForceFile,
+      isOwn = true,
+      readFacts = readSendFacts,
+    } = await row.spawn(a, ref, !resume, isAsk, isCompact);
     const { child, close, exited, stopping } = spawnFor(
       a,
       command,
@@ -418,9 +449,34 @@ export const piOpenOf =
         answers.set(id, answer);
         send({ ...line, id });
       });
+    const closeQuietly = async (): Promise<void> => {
+      try {
+        await close();
+      } catch {
+        // best-effort teardown
+      }
+    };
+    const mainTools =
+      control === undefined
+        ? undefined
+        : createPiMainTools({
+            askPrompt: (message: string): Promise<PiLine> =>
+              ask({ message, type: "prompt" }),
+            closeQuietly,
+            control,
+            hasActiveTurn: (): boolean => turns.current !== undefined,
+            isOwn,
+            launchWithin,
+            readFacts,
+          });
     /** One line pi printed: a response to what the runtime asked, else an event of the run. */
     const hear = (text: string) => {
       const l = parseLine(text);
+      const ack = controlAckOf(l);
+      if (ack !== undefined) {
+        mainTools?.onAckLine(ack);
+        return;
+      }
       if (l?.type === "response") {
         answers.get(l.id ?? "")?.(l);
         answers.delete(l.id ?? "");
@@ -447,12 +503,14 @@ export const piOpenOf =
       answers.clear();
     });
     const loadExtension = ask({ type: "get_commands" }).then((listed) => {
-      if (
-        !listed.data?.commands?.some((c) => c.name === PI_EXTENSION_COMMAND)
-      ) {
+      const commands = listed.data?.commands ?? [];
+      if (commands.every((c) => c.name !== PI_EXTENSION_COMMAND)) {
         throw new Error(
           "Life's pi extension did not load: no agent runs unguarded"
         );
+      }
+      if (control && commands.every((c) => c.name !== control.cmd)) {
+        throw new Error("Life's pi control command did not load");
       }
     });
     loadExtension.catch(() => undefined);
@@ -472,9 +530,17 @@ export const piOpenOf =
       },
       [notStarted]
     );
+    if (mainTools) {
+      await mainTools.attachInitial(a);
+    }
 
     const prompt: Connection["prompt"] = (message, onUpdate) => {
-      const { begun, ended, step, turn } = turns.begin(onUpdate, {
+      const {
+        begun,
+        ended: rawEnded,
+        step,
+        turn,
+      } = turns.begin(onUpdate, {
         usage: noUsage(),
       });
       ask({ message, type: "prompt" }).then((r) => {
@@ -487,15 +553,23 @@ export const piOpenOf =
           });
         }
       });
+      const ended = mainTools
+        ? rawEnded.then(async (end) => {
+            await mainTools.clearAfterTurn(end.ok);
+            return end;
+          })
+        : rawEnded;
       return { begun, ended, step };
     };
     const stop = async () => {
-      if (!turns.current) {
-        return;
+      if (turns.current) {
+        turns.cancel();
+        send({ type: "abort" });
+        await stopping(turns.ended);
       }
-      turns.cancel();
-      send({ type: "abort" });
-      await stopping(turns.ended);
+      if (mainTools) {
+        await mainTools.cancelAndWait();
+      }
     };
     const inForce = (text: string) => {
       mkdirSync(dirname(inForceFile), { recursive: true });
@@ -520,6 +594,7 @@ export const piOpenOf =
       return usage;
     };
     return {
+      ...(mainTools ? { canStayWarm: mainTools.canStayWarm } : {}),
       close,
       compact,
       exited,
@@ -527,6 +602,7 @@ export const piOpenOf =
       isInForceOnEveryRequest: true,
       prompt,
       ref,
+      ...(mainTools ? { rotateGrant: mainTools.rotateGrant } : {}),
       steer,
       stop,
     };

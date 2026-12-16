@@ -153,7 +153,7 @@
       "title": "Why did a short question use so much context?",
       "trigger": "When constructing a wake packet via readAgentTurnContext or processing tool results across turns in pi, Claude SDK, and Codex runtimes.",
       "outcome": "Builds minimal resumed packets using up to 8 steps (200 chars each) and 1,500 chars of notes, appends rules every 20 steps via inForce, and in pi caps oversized tool outputs (20k chars threshold, 4k char preview), shrinks older text answers to 1,000 chars, and keeps only 4 recent images.",
-      "limits": "Codex truncates large tool outputs near 10k internally and cannot let Life hooks rewrite them, and neither Claude SDK nor Codex supports pruning older turn tool outputs or historical images like pi does via contextOf and recentImagesOf.",
+      "limits": "Codex truncates large tool outputs near 10k internally and cannot let Life hooks rewrite them, and neither Claude SDK nor Codex supports pruning historical images like pi does via recentImagesOf.",
       "sources": [
         "apps/server/src/agent-service/assignments/agent-packet.ts:176",
         "apps/server/src/agent-service/assignments/packet-records.ts:39",

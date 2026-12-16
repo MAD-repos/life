@@ -34,7 +34,12 @@ import {
 import { WEB_SEARCH_CHAIN } from "../../../web-search/backend";
 import { connectorReadsOf, isSecondLifeReading } from "../connector-reads";
 import type { Agent, PendingContinueOnMac, Runtime } from "../contract";
-import { agentWindowOf, READS_SERVER, SILENT_MODEL_MS } from "../contract";
+import {
+  AGENT_TOOL_KEY_ENV,
+  agentWindowOf,
+  READS_SERVER,
+  SILENT_MODEL_MS,
+} from "../contract";
 import type { SessionState } from "../host-sessions";
 import {
   GATED_KEYS,
@@ -489,6 +494,24 @@ export function piRowOf(isOwn = isOwnLife(), place?: PiPlace): PiRow {
       window: "contextWindow" in model ? model.contextWindow : undefined,
     };
   };
+  const authEnvOf = (
+    a: Agent,
+    control: { cmd: string; key: string } | undefined
+  ): Record<string, string> =>
+    control === undefined
+      ? {
+          [PI_EXTENSION_ENV.agentToolKey]: a.agentToolConnection.key,
+          [PI_EXTENSION_ENV.agentToolUrl]: a.agentToolConnection.url,
+          [PI_EXTENSION_ENV.facts]: JSON.stringify(readSendFacts()),
+          // His own Life's agents read it, and a frozen copy's read that copy (`isSecondLifeReading`); a demo's, none.
+          ...(isOwn || isSecondLifeReading()
+            ? { [PI_EXTENSION_ENV.reads]: connectorReadsOf(a).url }
+            : {}),
+        }
+      : {
+          [PI_EXTENSION_ENV.controlCmd]: control.cmd,
+          [PI_EXTENSION_ENV.controlKey]: control.key,
+        };
   return {
     block: () =>
       Promise.resolve(
@@ -499,6 +522,7 @@ export function piRowOf(isOwn = isOwnLife(), place?: PiPlace): PiRow {
         ].find(([isMissing]) => isMissing)?.[1] as string | undefined
       ),
     canCompact: true,
+    canRotateMainGrant: isOwn,
     continueOnMac: isOwn
       ? async (a, ref) => {
           const run = await runOfMode(a, ref, false, false);
@@ -527,9 +551,7 @@ export function piRowOf(isOwn = isOwnLife(), place?: PiPlace): PiRow {
     },
     async readSessionState(ref): Promise<SessionState> {
       // A pi on this session that the agent service does not drive (his terminal, an orphaned run): never a second one beside it.
-      if (
-        await isRunByAnother(["-f", "--", `--session(-id)?[= ][^ ]*${ref}`])
-      ) {
+      if (await isRunByAnother(["-f", "--", `--session(-id)?[= ].*${ref}`])) {
         return "running";
       }
       return piSessionFileOf(sessions, ref) === undefined ? "gone" : "idle";
@@ -538,12 +560,25 @@ export function piRowOf(isOwn = isOwnLife(), place?: PiPlace): PiRow {
       const file = piSessionFileOf(sessions, ref);
       return file === undefined ? undefined : readPiSpentSince(file, since);
     },
-    async spawn(a, ref, isNew, isAsk) {
-      const run = await runOfMode(a, ref, isNew, true, isAsk);
+    async spawn(a, ref, isNew, isAsk, isCompact) {
+      const isDynamicMcp =
+        isOwn && a.isMainSession === true && isAsk === true && !isCompact;
+      const run = await runOfMode(a, ref, isNew, true, isAsk, isDynamicMcp);
+      const scrubbed = [
+        KEY,
+        AGENT_TOOL_KEY_ENV,
+        PI_EXTENSION_ENV.agentToolUrl,
+        PI_EXTENSION_ENV.reads,
+        PI_EXTENSION_ENV.controlKey,
+        PI_EXTENSION_ENV.controlCmd,
+      ];
       return {
         command: run.command,
-        env: { ...(isOwn ? await loginEnvLess([KEY]) : {}), ...run.env },
+        ...(run.control === undefined ? {} : { control: run.control }),
+        env: { ...(isOwn ? await loginEnvLess(scrubbed) : {}), ...run.env },
         inForceFile: run.inForceFile,
+        isOwn,
+        readFacts: readSendFacts,
       };
     },
   };
@@ -556,7 +591,8 @@ export function piRowOf(isOwn = isOwnLife(), place?: PiPlace): PiRow {
     ref: string,
     isNew: boolean,
     isRpc: boolean,
-    isAsk = false
+    isAsk = false,
+    isDynamicMcp = false
   ) {
     const { effort, extension, file, id, provider, window } = await runOf(
       a,
@@ -572,8 +608,16 @@ export function piRowOf(isOwn = isOwnLife(), place?: PiPlace): PiRow {
       a.isMainSession,
       window
     );
+    // Never let a stray mcp.json in the per-session agent dir shadow extension-registered MCP servers.
+    await rm(join(agentDir, "mcp.json"), { force: true });
     const inForceFile = join(dir, "in-force", `${ref}.md`);
     const search = settings().agentService?.webSearch ?? WEB_SEARCH_CHAIN;
+    const control = isDynamicMcp
+      ? {
+          cmd: `life-ctl-${randomBytes(LAUNCH_TOKEN_BYTES).toString("hex")}`,
+          key: randomBytes(32).toString("hex"),
+        }
+      : undefined;
     return {
       command: [
         process.execPath,
@@ -593,6 +637,7 @@ export function piRowOf(isOwn = isOwnLife(), place?: PiPlace): PiRow {
         extension,
         ...isolationFlagsOf(isOwn, a.isMainSession, search.length > 0),
       ],
+      control,
       env: {
         BUN_BE_BUN: "1",
         // Each pi loads the extension fresh: jiti's file cache in the shared temporary folder is not shared by the
@@ -602,17 +647,9 @@ export function piRowOf(isOwn = isOwnLife(), place?: PiPlace): PiRow {
         PI_OFFLINE: "1",
         PI_SKIP_VERSION_CHECK: "1",
         PI_TELEMETRY: "0",
-        [PI_EXTENSION_ENV.agentToolKey]: a.agentToolConnection.key,
-        [PI_EXTENSION_ENV.agentToolUrl]: a.agentToolConnection.url,
-        [PI_EXTENSION_ENV.facts]: JSON.stringify(readSendFacts()),
+        ...authEnvOf(a, control),
         [PI_EXTENSION_ENV.inForce]: inForceFile,
         [PI_EXTENSION_ENV.roots]: JSON.stringify(RECORDED_ROOTS),
-        // His own Life's agents read it, and a frozen copy's read that copy (`isSecondLifeReading`); a demo's, none.
-        ...(isOwn || isSecondLifeReading()
-          ? {
-              [PI_EXTENSION_ENV.reads]: connectorReadsOf(a).url,
-            }
-          : {}),
         ...(isOwn
           ? {
               // His own Claude hooks: never the main session's (kept small and quick, like Claude's `settingSources: []`).
@@ -642,8 +679,16 @@ export const piRuntime = (
   keepWarm?: number
 ): Runtime => {
   const pause = providerPause("pi");
+  const prewarm = row.canRotateMainGrant
+    ? (): Promise<void> => Promise.resolve()
+    : undefined;
   return {
-    ...sessionRuntime(row, piOpenOf(row, launchWithin, pause), keepWarm),
+    ...sessionRuntime(
+      row,
+      piOpenOf(row, launchWithin, pause),
+      keepWarm,
+      prewarm
+    ),
     paused: pause.block,
   };
 };
