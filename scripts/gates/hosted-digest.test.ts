@@ -1,0 +1,79 @@
+import { describe, expect, test as it } from "bun:test";
+import type { TreeEntry } from "./hosted-digest";
+import { digestEntriesForGroup, doesAffectHostedGroup } from "./hosted-digest";
+
+const BASE_ENTRIES: TreeEntry[] = [
+  { blob: "1111", path: "package.json" },
+  { blob: "2222", path: "apps/server/src/memory/store.ts" },
+  { blob: "3333", path: "apps/ios/Life/Views/Button.swift" },
+  { blob: "4444", path: "apps/voice-server/src/index.ts" },
+  { blob: "5555", path: "fixtures/wire.json" },
+  { blob: "6666", path: "plan/2026-12-16-ci-speed.md" },
+];
+
+const withBlob = (
+  entries: TreeEntry[],
+  path: string,
+  blob: string
+): TreeEntry[] =>
+  entries.map((entry) => (entry.path === path ? { ...entry, blob } : entry));
+
+describe("hosted group input predicates", () => {
+  it("isolates Swift UI edits from application and voice digests", () => {
+    expect(
+      doesAffectHostedGroup("apple", "apps/ios/Life/Views/Button.swift")
+    ).toBe(true);
+    expect(
+      doesAffectHostedGroup("application", "apps/ios/Life/Views/Button.swift")
+    ).toBe(false);
+    expect(
+      doesAffectHostedGroup("voice", "apps/ios/Life/Views/Button.swift")
+    ).toBe(false);
+  });
+
+  it("includes shared root config, wire fixtures, and core/ in all affected groups", () => {
+    expect(doesAffectHostedGroup("application", "package.json")).toBe(true);
+    expect(doesAffectHostedGroup("apple", "package.json")).toBe(true);
+    expect(doesAffectHostedGroup("voice", "package.json")).toBe(true);
+    expect(doesAffectHostedGroup("apple", "fixtures/wire.json")).toBe(true);
+    expect(doesAffectHostedGroup("application", "fixtures/wire.json")).toBe(
+      true
+    );
+    expect(doesAffectHostedGroup("voice", "fixtures/wire.json")).toBe(true);
+    expect(
+      doesAffectHostedGroup("voice", "apps/server/src/core/clock.ts")
+    ).toBe(true);
+  });
+});
+
+describe("hosted group digest stability", () => {
+  it("keeps application digest identical across a follow-up SwiftUI button fix", () => {
+    const afterUiFix = withBlob(
+      BASE_ENTRIES,
+      "apps/ios/Life/Views/Button.swift",
+      "9999"
+    );
+    expect(digestEntriesForGroup("application", afterUiFix)).toBe(
+      digestEntriesForGroup("application", BASE_ENTRIES)
+    );
+    expect(digestEntriesForGroup("voice", afterUiFix)).toBe(
+      digestEntriesForGroup("voice", BASE_ENTRIES)
+    );
+    expect(digestEntriesForGroup("apple", afterUiFix)).not.toBe(
+      digestEntriesForGroup("apple", BASE_ENTRIES)
+    );
+  });
+
+  it("busts all group digests when package.json or fixtures change", () => {
+    const afterPkg = withBlob(BASE_ENTRIES, "package.json", "aaaa");
+    const afterWire = withBlob(BASE_ENTRIES, "fixtures/wire.json", "bbbb");
+    for (const group of ["application", "voice", "apple"] as const) {
+      expect(digestEntriesForGroup(group, afterPkg)).not.toBe(
+        digestEntriesForGroup(group, BASE_ENTRIES)
+      );
+      expect(digestEntriesForGroup(group, afterWire)).not.toBe(
+        digestEntriesForGroup(group, BASE_ENTRIES)
+      );
+    }
+  });
+});

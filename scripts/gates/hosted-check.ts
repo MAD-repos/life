@@ -1,10 +1,30 @@
 // Read-only, synthetic diagnostics. Deliberately no check-trees writer or local gate bypass.
 import { mkdir } from "node:fs/promises";
+import { git } from "@life/server/src/core/git";
 import { parseScriptArgs, startScriptProcess } from "../shared/script-cli";
 import { mapPool } from "../shared/worker-pool";
-import { checkCommands } from "./check-commands";
+import { checkCommands, TEST_ROOTS } from "./check-commands";
+import {
+  DESIGN_TESTS,
+  SWIFT_DIR,
+  scopedSteps,
+  scopeOf,
+  testRootsOf,
+  WIRE_STATIC_TESTS,
+} from "./check-scope";
+import { SWIFT_SERIAL, swiftTargetsOf } from "./check-swift-targets";
 import { prepareTestTimings } from "./slow-tests";
 import { swiftGateStepsOf } from "./swift-check-steps";
+
+const STATIC_CONCURRENCY = 4;
+const SWIFT_CONTRACT_TESTS: string[] = [
+  ...new Set([
+    ...WIRE_STATIC_TESTS,
+    ...DESIGN_TESTS,
+    "./scripts/gates/phone-views-render.test.ts",
+    "./scripts/gates/swift-enums.test.ts",
+  ]),
+];
 
 const hostedGroups = {
   application: ["test"],
@@ -34,10 +54,15 @@ const hostedGroups = {
   voice: ["voice test"],
 };
 
+interface HostedStep {
+  command: string[];
+  name: string;
+}
+
 const hostedSteps = (
   group: string,
   platform = process.platform
-): { name: string; command: string[] }[] => {
+): HostedStep[] => {
   const names = Object.entries(hostedGroups).find(
     ([key]) => key === group
   )?.[1];
@@ -55,8 +80,168 @@ const hostedSteps = (
     if (!command) {
       throw new Error(`Missing hosted command: ${name}`);
     }
+    if (group === "apple" && name === "periphery") {
+      return { command: [...command, "--reuse-indexes"], name };
+    }
     return { command, name };
   });
+};
+
+const scopeAppleSteps = (
+  baseSteps: HostedStep[],
+  changed: string[]
+): HostedStep[] => {
+  const { targets } = swiftTargetsOf();
+  return baseSteps.filter((step: HostedStep): boolean => {
+    const targetName = SWIFT_SERIAL.find(
+      (name: (typeof SWIFT_SERIAL)[number]): boolean => name === step.name
+    );
+    return targetName === undefined ? true : changed.some(targets[targetName]);
+  });
+};
+
+const scopeApplicationSteps = async (
+  baseSteps: HostedStep[],
+  base: string,
+  changed: string[],
+  scope: NonNullable<ReturnType<typeof scopeOf>>
+): Promise<HostedStep[]> => {
+  const { steps, testStep, voiceTestStep } = checkCommands(false);
+  const testRoots = await testRootsOf(TEST_ROOTS, changed);
+  const scoped = scopedSteps(steps, changed, scope, {
+    baseRef: base,
+    live: [],
+    testRoots,
+    testStep,
+    voiceTestStep,
+  });
+  const out: HostedStep[] = [];
+  if (scoped.test) {
+    out.push({ command: scoped.test, name: "test" });
+  }
+  if (scoped["static tests"]) {
+    out.push({ command: scoped["static tests"], name: "static tests" });
+  }
+  return out.length > 0 ? out : baseSteps;
+};
+
+/** Scopes hosted steps to a PR diff using the same rules as `check.ts`; falls back to full on global changes. */
+const scopedHostedSteps = async (
+  group: string,
+  base: string,
+  changed: string[],
+  platform = process.platform
+): Promise<HostedStep[]> => {
+  const baseSteps = hostedSteps(group, platform);
+  if (!(base && changed.length > 0)) {
+    return baseSteps;
+  }
+  const { testStep, voiceTestStep } = checkCommands(false);
+  if (group === "static") {
+    const hasSwift = changed.some((file: string): boolean =>
+      SWIFT_DIR.test(file)
+    );
+    return hasSwift
+      ? [
+          ...baseSteps,
+          {
+            command: testStep(SWIFT_CONTRACT_TESTS, "static"),
+            name: "swift contract tests",
+          },
+        ]
+      : baseSteps;
+  }
+  const scope = scopeOf(changed);
+  if (!scope) {
+    return baseSteps;
+  }
+  if (group === "apple") {
+    return scopeAppleSteps(baseSteps, changed);
+  }
+  if (group === "voice") {
+    const canScopeVoice =
+      scope.voice &&
+      scope.changed &&
+      !scope.extra.includes("./apps/voice-server/");
+    return canScopeVoice
+      ? [{ command: voiceTestStep([`--changed=${base}`]), name: "voice test" }]
+      : baseSteps;
+  }
+  if (group === "application") {
+    return await scopeApplicationSteps(baseSteps, base, changed, scope);
+  }
+  return baseSteps;
+};
+
+const runHostedStep = async (
+  { command, name }: HostedStep,
+  isParallel: boolean
+): Promise<number> => {
+  if (!isParallel) {
+    process.stdout.write(`::group::${name}\n`);
+    const child = startScriptProcess(command, {
+      stderr: "inherit",
+      stdout: "inherit",
+    });
+    const code = await child.exited;
+    process.stdout.write("::endgroup::\n");
+    return code;
+  }
+  const child = startScriptProcess(command, {
+    stderr: "pipe",
+    stdout: "pipe",
+  });
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  process.stdout.write(`::group::${name}\n`);
+  if (stdout) {
+    process.stdout.write(stdout);
+  }
+  if (stderr) {
+    process.stdout.write(stderr);
+  }
+  process.stdout.write("::endgroup::\n");
+  return code;
+};
+
+const readDiffFiles = (base: string): string[] | undefined => {
+  if (!base) {
+    return undefined;
+  }
+  const diff = git(".", ["diff", "--name-only", `${base}...HEAD`]);
+  if (diff.exitCode !== 0) {
+    return undefined;
+  }
+  return diff.stdout
+    .toString()
+    .split("\n")
+    .map((line: string): string => line.trim())
+    .filter(Boolean);
+};
+
+const selectSteps = async (
+  group: string,
+  filter: string,
+  base: string
+): Promise<HostedStep[]> => {
+  if (filter) {
+    return group === "application" || group === "voice"
+      ? [
+          {
+            command: ["bun", "test", "--isolate", "--timeout", "30000", filter],
+            name: `filtered (${filter})`,
+          },
+        ]
+      : [];
+  }
+  const changed = readDiffFiles(base);
+  if (changed && changed.length > 0) {
+    return await scopedHostedSteps(group, base, changed);
+  }
+  return hostedSteps(group);
 };
 
 if (import.meta.main) {
@@ -66,6 +251,7 @@ if (import.meta.main) {
   } = parseScriptArgs({
     allowPositionals: true,
     options: {
+      base: { type: "string" },
       filter: { type: "string" },
     },
   });
@@ -73,32 +259,17 @@ if (import.meta.main) {
   if (filter.startsWith("-")) {
     throw new Error("Hosted test filter must be a test path, not a flag");
   }
-  let selected: { command: string[]; name: string }[];
-  if (!filter) {
-    selected = hostedSteps(group ?? "");
-  } else if (group === "application" || group === "voice") {
-    selected = [
-      {
-        command: ["bun", "test", "--isolate", "--timeout", "30000", filter],
-        name: `filtered (${filter})`,
-      },
-    ];
-  } else {
-    selected = [];
-  }
+  const base = values.base?.trim() ?? "";
+  const selected = await selectSteps(group ?? "", filter, base);
   await mkdir(".build", { recursive: true });
   await prepareTestTimings();
   const failed: string[] = [];
-  await mapPool(selected, 1, async ({ name, command }): Promise<void> => {
-    process.stdout.write(`::group::${name}\n`);
-    const child = startScriptProcess(command, {
-      stdout: "inherit",
-      stderr: "inherit",
-    });
-    const code = await child.exited;
-    process.stdout.write("::endgroup::\n");
+  const concurrency = group === "static" && !filter ? STATIC_CONCURRENCY : 1;
+  const isParallel = concurrency > 1;
+  await mapPool(selected, concurrency, async (step): Promise<void> => {
+    const code = await runHostedStep(step, isParallel);
     if (code !== 0) {
-      failed.push(name);
+      failed.push(step.name);
     }
   });
   if (failed.length > 0) {
@@ -106,4 +277,4 @@ if (import.meta.main) {
   }
 }
 
-export { hostedGroups, hostedSteps };
+export { hostedGroups, hostedSteps, scopedHostedSteps };

@@ -20,6 +20,12 @@ jobs:
         with:
           bun-version-file: package.json
           no-cache: true
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-cache-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-cache-${{ runner.os }}-
       - id: dependencies
         run: |
           if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Checkout mismatch' }
@@ -70,12 +76,19 @@ jobs:
         if: "!cancelled() && steps.dependencies.outcome == 'success'"
         with:
           dotnet-version: 9.0.x
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: "!cancelled() && steps.dotnet.outcome == 'success'"
+        with:
+          path: ~/.dotnet/tools
+          key: dotnet-vpk-1.2.161-${{ runner.os }}
       - name: Package Life without signing or publishing
         id: package
         if: "!cancelled() && steps.dotnet.outcome == 'success'"
         run: |
-          dotnet tool install -g vpk --version 1.2.161
-          if ($LASTEXITCODE -ne 0) { throw 'Cannot install Velopack' }
+          if (-not (Get-Command vpk -ErrorAction SilentlyContinue)) {
+            dotnet tool install -g vpk --version 1.2.161
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot install Velopack' }
+          }
           bun scripts/packaging/windows.ts
       - name: Install silently and compare the installed files
         if: "!cancelled() && steps.package.outcome == 'success'"
