@@ -444,7 +444,8 @@ const numberOf = (written: string) => {
 /** The one amount a text names with its currency (`88 EUR`, `€132`), as an `amount` need; two different ones, or none, give none. */
 export function parseAmount(text: string): Of<"amount"> | undefined {
   const found = new Map<string, Of<"amount">>();
-  for (const m of text.matchAll(AMOUNT)) {
+  const normalized = text.replace(/(?<=\d)[-\s]?baht\b/giu, " THB");
+  for (const m of normalized.matchAll(AMOUNT)) {
     const written = m[2] ?? m[3] ?? "";
     const mark = m[1] ?? m[4] ?? "";
     const currency = SYMBOLS[mark] ?? mark;

@@ -1,4 +1,4 @@
-import { expect, setSystemTime, test } from "bun:test";
+import { describe, expect, setSystemTime, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { clock, daysBefore } from "../../core/clock";
 import { writeWhole } from "../../core/files";
@@ -662,6 +662,32 @@ const payMoves = (over: Partial<RequestInputs> = {}) =>
     ],
     ...over,
   });
+
+describe("direct payments", () => {
+  test("paying stays his during an agent offer, investigating a bill does not", () => {
+    const bill = { ...OWN, text: "The 650-baht bill is settled" };
+    const matter = {
+      ...MATTER,
+      newestOpenStep: bill,
+      openSteps: [bill],
+      steps: [bill],
+      status: "moving" as const,
+    };
+    const cards = (text: string, isHeld = false): RequestForOwner[] =>
+      requestsForOwnerOf({
+        ...base,
+        ...(isHeld && { heldByAgents: [holdOn(MATTER.id)] }),
+        matters: [{ ...matter, nextStep: { ...MATTER.nextStep, text } }],
+        today: "2026-10-22",
+      });
+    const [card] = cards("Pay the shop 650 baht.");
+    expect(card?.group).toBe("your move");
+    expect(card?.needs?.[0]?.line).toBe("650 THB");
+    expect(idsOf(card)).toStrictEqual(["done", "not-now", "drop"]);
+    expect(cards("Pay the shop.", true)[0]?.group).toBe("your move");
+    expect(cards("Check the bill.")[0]?.group).toBe("new matter");
+  });
+});
 
 test("a your move card to pay shows the amount, his bank app and, on his app's read, the payee's IBAN as written", () => {
   const cards = payMoves();

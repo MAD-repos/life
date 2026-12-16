@@ -39,6 +39,9 @@ describe("owner request needs", (): void => {
     expect(read("Pay the glazier €132")).toBe(132);
     expect(read("1 250,50 € due")).toBe(1250.5);
     expect(read("1.250 THB")).toBe(1250);
+    expect(read("650 baht")).toBe(read("650 THB"));
+    expect(read("650-baht fee or 700 THB")).toBeUndefined();
+    expect(read("650 bahtsized")).toBeUndefined();
     expect(read("12.5 EUR")).toBe(12.5);
     expect(parseAmount("$5")).toMatchObject({ currency: "USD", value: 5 });
     expect(read("invoice 12, 88 EUR, paid 88 EUR")).toBe(88);
