@@ -1,17 +1,23 @@
 #!/bin/zsh
-# release-main.sh [tick|status|install <mail-to>]: the owner's own Mac, iPhone and relays follow main, with no one at
+# release-main.sh [tick|status|hold <reason>|resume|install <mail-to>]: the owner's own Mac, iPhone and relays follow main, with no one at
 # the keys. Its checkout ($REPO) stays on the main branch. Production (tools/promote.sh) is only for public releases.
 # tick (its LaunchAgent, every 2 min): once origin/main has rested 10 min, or work has waited 45 min under a steady stream
 # of landings, release what its new commits touch, one target
 # at a time: the Mac app (build-and-swap.sh, a BUILD_BAD retried once), the phone (OTA, at most one per 3 h unless a PR
 # says "phone-urgent"), the push relay and the web relay (fly; the web relay since the owner's yes of 10 Dec 2026). Each target keeps the last sha it released and the last that failed: a
 # failed sha is never retried and mails him once. Skipped on battery under 20 %, low memory or high swap, or beside a release.
+# hold is the kill switch: nothing releases until resume; the job holds itself when even a rollback failed. A failure
+# starts one repair builder per target per 6 h (repair, below).
 source ~/.zshrc >/dev/null 2>&1; set -o pipefail; unset GITHUB_TOKEN GH_TOKEN
 source ${0:A:h}/release-targets.zsh
 source ${0:A:h}/memory-guard.sh
 REPO=${LIFE_RELEASE_REPO:-$HOME/Work/life}
 ST=${LIFE_RELEASE_STATE:-$HOME/.local/state/life-release}; mkdir -p $ST
 LOG=$ST/release.log; LABEL=com.ericedouard.life-release
+# The repair builder's launcher is the promoter's private one (tools/promote.sh): $1 title, $2 role, the brief on stdin;
+# it prints the started thread. Unset or missing, a failure only mails.
+: ${LIFE_RELEASE_AGENT:=$HOME/.local/state/life-local/promotion-agent.sh}
+[[ -x ${LIFE_RELEASE_AGENT%% *} ]] || LIFE_RELEASE_AGENT=
 mask() { child check bun "$REPO/scripts/gates/scrub-check.ts" --mask; }
 say() { print -r -- "$(date '+%F %T') $*" | mask >>$LOG; }
 # Credential names are declared with the targets; unrelated shell secrets never reach a child.
@@ -40,6 +46,7 @@ status)
   for t in $RELEASE_TARGETS; do
     print -r -- "$t: released $(cut -c1-9 $ST/$t.released 2>/dev/null)${$(cat $ST/$t.failed 2>/dev/null):+, failed at $(cut -c1-9 $ST/$t.failed)}"
   done
+  [[ -s $ST/hold ]] && print -r -- "HELD: $(<$ST/hold) (tools/release-main.sh resume)"
   [[ -f $ST/waiting ]] && print -r -- "waiting: $(<$ST/waiting)"
   print -r -- "mac swapped: $(cat $ST/mac.swapped 2>/dev/null || print unknown)"
   (cd $REPO && LIFE_STATE_DIR="$HOME/Library/Application Support/Life/state" timeout 30 bun scripts/release/devices-now.ts)
@@ -64,14 +71,19 @@ install)
 EOF
   launchctl bootout gui/$UID/$LABEL 2>/dev/null; launchctl bootstrap gui/$UID $P && print "installed $LABEL"
   exit 0 ;;
+hold)
+  print -r -- "${2:-held by hand}, since $(date '+%F %T')" >$ST/hold; say "held: ${2:-held by hand}"; exit 0 ;;
+resume)
+  rm -f $ST/hold; say "resumed"; exit 0 ;;
 tick) ;;
-*) print "usage: release-main.sh [tick|status|install <mail-to>]"; exit 1 ;;
+*) print "usage: release-main.sh [tick|status|hold <reason>|resume|install <mail-to>]"; exit 1 ;;
 esac
 
 # One release at a time: the lock holds its pid; a dead holder's lock is taken over.
 mkdir $ST/lock 2>/dev/null || { kill -0 $(cat $ST/lock/pid 2>/dev/null) 2>/dev/null && exit 0; rm -rf $ST/lock; mkdir $ST/lock || exit 0 }
 print $$ >$ST/lock/pid; trap 'rm -rf $ST/lock' EXIT
 wait_for() { print -r -- "$(date '+%F %T') $*${HELD:+; ${(j:; :)HELD}}" >$ST/waiting; exit 0 }
+[[ -s $ST/hold ]] && wait_for "held: $(<$ST/hold)"
 cd $REPO && git fetch -q origin || wait_for "fetch failed"
 HEAD=$(git rev-parse origin/main)
 # The quiet period counts from when main was seen to move: a landing can carry commits made long before.
@@ -126,10 +138,29 @@ if ! child check bun scripts/e2e/nightly-qa.ts release-check "$HEAD" "$REPO" 2>&
   wait_for "release checks failed (${HEAD:0:9})"
 fi
 
+# One repair builder per target per 6 h: it finds why the release failed and fixes main through a reviewed PR, so the
+# next head releases by itself; a decision that is the owner's goes to him instead.
+repair() { # target, reason, details, outcome
+  local t=$1 last=$(cat $ST/$1.repair-at 2>/dev/null || print 0) started
+  [[ -n $LIFE_RELEASE_AGENT ]] && (( $(date +%s) - last >= 21600 )) || return 0
+  date +%s >$ST/$t.repair-at
+  started=$(print -r -- "The owner's $(target_name $t) stopped following main: tools/release-main.sh failed to release $HEAD ($t, $4): $2.
+Last output:
+$3
+
+Find the cause (tools/release-main.sh status; $LOG; $ST/agent.log; docs/releasing.md). Fix it on main through a
+normal reviewed PR (CONTRIBUTING.md): the job releases the next head by itself. Mark nothing released by hand unless
+you verified that version runs. If releases are held (tools/release-main.sh status says HELD), first put a working
+build back, then run tools/release-main.sh resume. Ask the owner only for a decision that is his (his data, money,
+what the product does), by mail, with the options; otherwise finish it yourself." |
+    child repair ${=LIFE_RELEASE_AGENT} "Unblock the $(target_name $t) release at ${HEAD:0:9}" coordinate) &&
+    say "$t repair builder started: $started" || say "$t repair builder could not start"
+}
 target_name() { case $1 in mac) print "Mac app" ;; phone) print "iPhone download" ;; relay) print "push relay" ;; web) print "web relay" ;; esac; }
 fail() { # target, reason, details; optional outcome (restored/recovery/stopped) and previous label
   local name=$(target_name "$1") reason=$2 details=$3 outcome=${4:-failed} previous=${5:-last released version}
   print $HEAD >$ST/$1.failed; say "$1 FAILED at ${HEAD:0:9}: $reason; $details"
+  repair "$1" "$reason" "$details" "$outcome"
   local subject="Life release failed: $name" recovery="The update was not marked as released."
   case $outcome in
     restored)
@@ -148,9 +179,10 @@ An agent needs to check why these updates failed. No action is needed from you."
         return
       fi ;;
     recovery) subject="Life recovery failed: $name"
+      print -r -- "$name: restoring $previous failed at ${HEAD:0:9}, since $(date '+%F %T')" >$ST/hold
       recovery="Restoring the previous version, $previous, also failed verification. Life has not marked the update as released.
 
-An agent needs to check the recovery. You do not need to run a command. This failed update will not be tried again." ;;
+Releases are held until it is fixed, and an agent is on it. You do not need to run a command." ;;
     stopped)
       mail "Life release stopped: $name" "Life could not verify a previous version to restore for $name, so it did not start the update at ${HEAD:0:9}.
 

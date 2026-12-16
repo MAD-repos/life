@@ -25,6 +25,8 @@ afterAll(async () => {
 });
 
 const OLD = "2001-01-01T00:00:00Z";
+/** The tick's own clock: `date +%s` answers this instant (epoch seconds), so tests never wait on real time. */
+export const FIXTURE_NOW = 1_797_000_000;
 /** Over 64 KiB of file names: more than a pipe holds once its reader has gone. */
 const BIG_DIFF_FILES = 2000;
 
@@ -42,6 +44,9 @@ export async function release({
   phoneAt,
   bigDiff = false,
   whatsNew,
+  held,
+  repairAt,
+  hasRepairAgent = false,
 }: {
   diverged: boolean;
   deployFails?: boolean;
@@ -63,6 +68,12 @@ export async function release({
   bigDiff?: boolean;
   /** What the model writes as the phone build's notes, else nothing (the PR titles are used). */
   whatsNew?: string;
+  /** The kill switch's reason, when releases are held. */
+  held?: string;
+  /** When a repair builder was last started for the relay (epoch seconds), else never. */
+  repairAt?: number;
+  /** A repair builder launcher is installed (a stub that records its title, role and brief). */
+  hasRepairAgent?: boolean;
 }) {
   const root = await mkdtemp(join(tmpdir(), "release-main-"));
   dirs.push(root);
@@ -82,6 +93,12 @@ export async function release({
   if (macBusyAt !== undefined) {
     await writeFile(join(state, "mac.busy-at"), `${macBusyAt}\n`);
   }
+  if (held !== undefined) {
+    await writeFile(join(state, "hold"), `${held}\n`);
+  }
+  if (repairAt !== undefined) {
+    await writeFile(join(state, "relay.repair-at"), `${repairAt}\n`);
+  }
   if (dueSince !== undefined) {
     await writeFile(join(state, "due.since"), `${dueSince}\n`);
   }
@@ -94,6 +111,10 @@ export async function release({
     await chmod(join(stubs, name), 0o755);
   };
 
+  await stub(
+    "date",
+    `[ "$*" = "+%s" ] && { echo ${FIXTURE_NOW}; exit 0; }; exec /bin/date "$@"`
+  );
   await stub("security", "exit 0");
   await stub("pmset", "echo \"Now drawing from 'AC Power'\"");
   await stub(
@@ -123,8 +144,17 @@ esac`
       ? `[ -f '${root}/probed' ] && exit 0; touch '${root}/probed'; exit 1`
       : "exit 0"
   );
+  const launcher = join(root, "repair-agent");
+  if (hasRepairAgent) {
+    await writeFile(
+      launcher,
+      `#!/bin/sh\n{ echo "repair-agent $1 | $2"; cat; } >>'${calls}'\necho thread-1\n`
+    );
+    await chmod(launcher, 0o755);
+  }
   const env = {
     ...Object.fromEntries([
+      ["LIFE_RELEASE_AGENT", hasRepairAgent ? launcher : ""],
       ["UNRELATED_CANARY", "must-not-reach-release-child"],
       ["FLY_API_TOKEN", "fake-fly-token"],
       ["USER", "fixture-user"],

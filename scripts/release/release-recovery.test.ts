@@ -1,5 +1,5 @@
 import { describe, expect, test as it } from "bun:test";
-import { release } from "./release-main-fixture";
+import { FIXTURE_NOW, release } from "./release-main-fixture";
 
 describe("release-recovery", () => {
   it.concurrent("release-rollback-on-failed-probe: a failed deploy restores its captured image/config and does not advance released", async () => {
@@ -43,5 +43,48 @@ describe("release-recovery", () => {
     expect(result.read("relay.rollbacks")).toBe("1");
     expect(result.read("relay.released")).not.toBe(result.head);
     expect(result.read("release.log")).toContain("restored and verified");
+  });
+
+  it.concurrent("release-failure-starts-one-repair: a failed release starts one repair builder with the failure", async () => {
+    // regression case: release-failure-starts-one-repair
+    const result = await release({
+      diverged: false,
+      deployFails: true,
+      hasRepairAgent: true,
+    });
+    expect(result.calls).toContain(
+      `repair-agent Unblock the push relay release at ${result.head.slice(0, 9)} | coordinate`
+    );
+    expect(result.calls).toContain("Fix it on main through a");
+    expect(result.read("relay.repair-at")).not.toBe("");
+    expect(result.read("release.log")).toContain(
+      "relay repair builder started: thread-1"
+    );
+    const again = await release({
+      diverged: false,
+      deployFails: true,
+      hasRepairAgent: true,
+      repairAt: FIXTURE_NOW,
+    });
+    expect(again.read("relay.failed")).toBe(again.head);
+    expect(again.calls).not.toContain("repair-agent");
+  });
+
+  it.concurrent("release-recovery-failed-holds: a failed recovery holds every release until resume", async () => {
+    // regression case: release-recovery-failed-holds
+    const result = await release({
+      diverged: false,
+      deployFails: true,
+      recoveryFails: true,
+    });
+    expect(result.read("hold")).toContain("push relay: restoring");
+  });
+
+  it.concurrent("release-hold-stops-everything: a held job releases nothing and says why", async () => {
+    // regression case: release-hold-stops-everything
+    const result = await release({ diverged: false, held: "main is broken" });
+    expect(result.deployed).toBe(false);
+    expect(result.read("relay.released")).not.toBe(result.head);
+    expect(result.read("waiting")).toContain("held: main is broken");
   });
 });

@@ -13,6 +13,12 @@ release job's own code is main's too: release checks, swap health and rollback g
 install page (what he can download) and the build his phone last reported running (its heartbeat): the two differ
 until he installs.
 
+When something breaks, nothing waits on him. Each failed target is marked failed at that head and tried again at the
+next one; the first failure starts one repair builder per target per 6 hours (the promoter's private launcher,
+`LIFE_RELEASE_AGENT`), which fixes main through a reviewed PR and asks him only for a decision that is his.
+`tools/release-main.sh hold "<reason>"` is the kill switch: nothing releases until `tools/release-main.sh resume`, and
+`status` shows it. The job holds itself when a rollback also failed, the one state with no working version to fall back on.
+
 The install page (`scripts/release/ota-server.ts`, served on his tailnet, `ota-page.ts` its screen) shows where his
 iPhone stands against the newest build, from the phone's own heartbeat: update ready (with the changes since his
 build), downloading with its share, installing, installed once the phone reports the new build, and a cut download
