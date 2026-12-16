@@ -40,8 +40,9 @@ public final class ChatPageStore {
     public var showsHidden = false { didSet { rebuildDisplay() } }
     public private(set) var isReadingEarlier = false
     public private(set) var isReadingLater = false
-    /// Refresh suggestions on open and draft changes, never on merged pages.
-    public private(set) var suggestions: QuickSuggestions?
+    /// The `LifeThread` entry id of the "Draft a reply" ask started from this page, kept across tab/page navigation
+    /// until a draft card lands, a newer message arrives, or the pairing changes.
+    public var draftAskID: UUID?
     private var loops: [LoopKey: URL] = [:]
     private var unreadLoops: Set<LoopKey> = []
     private struct LoopKey: Hashable {
@@ -223,9 +224,7 @@ public final class ChatPageStore {
         if let row = list.rows.first(where: { $0.target == target }), seeded?.messages.first?.id != row.last.id {
             seeded = nil
         }
-        async let suggestionsRead: Void = readSuggestions(for: mine)
         await openPage(around: message, opening: mine)
-        await suggestionsRead
     }
 
     /// A prefetched newest page stays in memory only, and never marks a chat read.
@@ -275,14 +274,6 @@ public final class ChatPageStore {
             mineAtOpen[chat] = mine
         }
         await advanceIfDue()
-    }
-
-    private func readSuggestions(for askedOpening: Int? = nil) async {
-        guard case .chat(let chat) = target else { return }
-        let mine = askedOpening ?? opening
-        let read = try? await api.readQuickSuggestions(chat: chat)
-        guard mine == opening, isOpen else { return }
-        suggestions = read
     }
 
     /// Retry an empty open when the poll reconnects.
@@ -421,16 +412,13 @@ public final class ChatPageStore {
         }
         guard isOpen else { return }
         var reads = false
-        var drafts = false
         for fact in facts where fact.changes.contains(.reread) || fact.chat.map(chats.contains) == true {
-            drafts = drafts || fact.changes.contains(.draft) || fact.changes.contains(.reread)
             if let receipt = fact.readThrough, fact.changes.contains(.receipt) {
                 receive(receipt.theirs, receipt.delivered, in: fact.chat)
             }
             reads = reads || fact.changes.contains { ![.typing, .receipt, .networkReach].contains($0) }
         }
         if reads { await readNewest() }
-        if drafts { await readSuggestions() }
     }
 
     /// The newest page again, folded into what is held: each message it holds replaced, the new ones placed by time
@@ -540,7 +528,7 @@ public final class ChatPageStore {
     func empty() {
         close()
         seeded = nil
-        (pages, later, read, mineAtOpen, advancedThrough, theirs, delivered, marked, suggestions) = (
+        (pages, later, read, mineAtOpen, advancedThrough, theirs, delivered, marked, draftAskID) = (
             [], nil, ReadState(), [:], nil, [:], [:], nil, nil
         )
     }

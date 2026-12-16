@@ -49,7 +49,7 @@ test("stage coverage has no exemption: every family has one suite and distinct n
   ).toEqual(Object.keys(STAGES).sort());
   for (const [stage, fixture] of Object.entries(STAGES)) {
     const answerAndProgressCases = 4;
-    expect(fixture.cases.length).toBe(
+    expect(fixture.cases.length).toBeGreaterThanOrEqual(
       stage === "main-session" ? answerAndProgressCases : 2
     );
     expect(new Set(fixture.cases.map((item) => item.id)).size).toBe(

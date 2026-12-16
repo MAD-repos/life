@@ -136,8 +136,8 @@
         {
           "id": "send",
           "title": "Prepare and send messages",
-          "summary": "Suggest · translate · edit · forward · react · send · recover",
-          "body": "Quick suggestions are text. Turning on agent replies replaces them with a worker that can check other evidence and propose a draft or stay quiet. Sending requires the reviewed draft and destination. If nothing went out, the card can reopen. If delivery is uncertain, Life avoids an automatic retry. Editing and unsending depend on the channel.",
+          "summary": "Draft · translate · edit · forward · react · send · recover",
+          "body": "With Draft my replies on, an agent working a reply matter can check other evidence and propose a draft card or stay quiet. Off, no drafts are produced. Sending requires the reviewed draft and destination. If nothing went out, the card can reopen. If delivery is uncertain, Life avoids an automatic retry. Editing and unsending depend on the channel.",
           "journeys": ["J042", "J043", "J001", "J044"]
         },
         {

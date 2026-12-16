@@ -23,6 +23,7 @@ import { activeTurnOf } from "../agent-turns/active-turns";
 import { handSteeredEventsTo } from "../agent-turns/settle-agent-turn";
 import { runtimeFor } from "../runtimes/runtime-fallback";
 import type { AgentService } from "../store/agent-service-writes";
+import { isUnaskedReplyAssignmentOf } from "./arrival-route";
 import type { IsDirect, IsHeld } from "./wake-rule";
 import {
   assignmentWakeOf,
@@ -189,14 +190,20 @@ async function steerTurn(
   const own = assignments.find(
     (s) => s.id === t.assignment_id && s.agent_id === a.id
   );
-  if (!own || isClosedSubject(own)) {
+  // A reply matter he no longer asks drafted (switched off, muted, archived) gets nothing more, as at dispatch.
+  if (!own || isClosedSubject(own) || isUnaskedReplyAssignmentOf(own)) {
     return;
   }
   const events = ownEventsOf(db, own, isHeld).filter((e) => !isHandedBefore(e));
   active.steeredFacts ??= new Set<string>();
   const { facts, siblings } = siblingWakesOf(
     db,
-    assignments.filter((s) => s.agent_id === a.id && s.id !== t.assignment_id),
+    assignments.filter(
+      (s) =>
+        s.agent_id === a.id &&
+        s.id !== t.assignment_id &&
+        !isUnaskedReplyAssignmentOf(s)
+    ),
     isHeld,
     isDirect,
     active.steeredFacts

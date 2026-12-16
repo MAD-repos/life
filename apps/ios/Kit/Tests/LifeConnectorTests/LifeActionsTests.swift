@@ -216,14 +216,6 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     let chatFileCacheClears = Mutex(0)
     func clearChatFileCache() { chatFileCacheClears.withLock { $0 += 1 } }
 
-    func readQuickSuggestions(chat _: ChatRef) async throws -> QuickSuggestions {
-        try await decodeWire(try await suggested(), as: QuickSuggestions.self)
-    }
-    /// What `read_quick_suggestions` answers (the ready fixture by default), and each typed card asked with its answer.
-    var suggested: @Sendable () async throws -> String = { try wireText("life/read_quick_suggestions_ready.json") }
-    func readQuickSuggestions(pushId _: String, for _: PairingTarget) async throws -> QuickSuggestions {
-        try await decodeWire(try await suggested(), as: QuickSuggestions.self)
-    }
     func submitOwnerComposedMessage(_ card: OwnerComposedMessage, for _: PairingTarget) async throws
         -> OwnerMessageSubmission
     {

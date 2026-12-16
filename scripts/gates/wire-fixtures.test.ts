@@ -96,7 +96,6 @@ const APPLE_CLIENT_TOOLS = [
   "read_pending_owner_requests",
   "read_people_and_organization_pictures",
   "read_people_and_organizations",
-  "read_quick_suggestions",
   "read_registered_agents",
   "read_settings",
   "read_voice_note_transcript",

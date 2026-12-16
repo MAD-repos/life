@@ -1,7 +1,6 @@
 import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
 import {
   CONTEST_WAIT,
-  chatKeyOf,
   openCardsByChat,
 } from "../../memory/owner-requests/draft-contest";
 import {
@@ -45,14 +44,12 @@ const cardsByRef = (
     )
   );
   const byRef = new Map<string, Card[]>();
-  for (const [key, list] of openCardsByChat(cards, now)) {
+  for (const [key, list] of openCardsByChat(cards)) {
     const visible = list.filter(
       (c) =>
         c.state === "open" &&
         !isHiddenByDeletion(deleted, c) &&
-        (c.proactiveReply !== undefined ||
-          isOwnerComposedMessage(c) ||
-          isVisibleToOwner(c, now))
+        (isOwnerComposedMessage(c) || isVisibleToOwner(c, now))
     );
     if (visible.length > 0) {
       byRef.set(
@@ -63,21 +60,6 @@ const cardsByRef = (
   }
   return byRef;
 };
-
-/** Chat refs where an active agent card (open, waiting, held, sending) or sending typed card holds the chat against stale suggestion previews. */
-const heldSuggestionChatsOf = (
-  cards: readonly Card[],
-  deleted: ReadonlySet<string>
-): ReadonlySet<string> =>
-  new Set(
-    cards.flatMap((c): string[] => {
-      const key = isHiddenByDeletion(deleted, c) ? undefined : chatKeyOf(c);
-      const isHolding = isOwnerComposedMessage(c)
-        ? isSendingOf(c)
-        : isActiveReply(c);
-      return key && isHolding ? [chatRefOfKey(key)] : [];
-    })
-  );
 
 const cardTransitionsOf = (c: Card): number[] => {
   const transitions = deliveryTransitionsOf(c);
@@ -120,8 +102,6 @@ export interface VisibleCards {
   cards: Map<string, Card[]>;
   /** Next clock instant that can change visible chat drafts without a file append. */
   cardsUntil: number;
-  /** Chats held by an active agent request (open, waiting, held, sending) or sending typed card: suppresses stale suggestion previews. */
-  heldSuggestionChats: ReadonlySet<string>;
 }
 
 // Later hides an open proposal without releasing its chat for a second one.
@@ -147,38 +127,17 @@ export const readVisibleCards = (
   return {
     cards: cardsByRef(shown, now, deleted),
     cardsUntil,
-    heldSuggestionChats: heldSuggestionChatsOf(all, deleted),
   };
 };
 
-// A correction in a linked conversation can invalidate a visible reply without changing the request log.
-export const hasStaleReply = (
-  cards: VisibleCards["cards"],
-  now: Date
-): boolean => {
-  for (const list of cards.values()) {
-    if (
-      list.some(
-        (c) => c.proactiveReply !== undefined && !isVisibleToOwner(c, now)
-      )
-    ) {
-      return true;
-    }
-  }
-  return false;
-};
-
-/** Card visibility summary appended to the fold stamp only when open or holding cards exist. */
-export const cardsStampOf = (
-  fold: Pick<VisibleCards, "cards" | "heldSuggestionChats">
-): unknown[] => {
-  if (fold.cards.size === 0 && fold.heldSuggestionChats.size === 0) {
+/** Card visibility summary appended to the fold stamp only when open cards exist. */
+export const cardsStampOf = (fold: Pick<VisibleCards, "cards">): unknown[] => {
+  if (fold.cards.size === 0) {
     return [];
   }
   const visible: [string, string[]][] = [];
   for (const [ref, list] of fold.cards) {
     visible.push([ref, list.map((c): string => c.id)]);
   }
-  const held = Array.from(fold.heldSuggestionChats);
-  return [[visible, held.toSorted((a, b): number => a.localeCompare(b))]];
+  return [visible];
 };

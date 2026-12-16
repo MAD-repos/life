@@ -3,7 +3,7 @@ import { Person } from "../../records/people-file";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { personHold } from "../pages/pages";
 import {
-  isTranslated,
+  baseLanguageOf,
   languageCodeOf,
   readOwnerLanguages,
   readTranslateInto,
@@ -33,14 +33,21 @@ test("person-languages-list: a one-language person's page reads as before the li
   ).toContain("speaks en, fr");
 });
 
-// The one table Kit's `isTranslated` reads too (case language-rule-one-table): his languages, then each tag and whether
-// a message in it is translated for him. No value: nothing is.
+// The one table Kit's `ChatLanguage.isTranslated` reads (case language-rule-one-table): his languages, then each tag
+// and whether a message in it is translated for him. No value: nothing is.
+const isTranslatedForOwner = (
+  lang: string,
+  owner: readonly string[] | undefined = readOwnerLanguages()
+) =>
+  owner !== undefined &&
+  !owner.map(baseLanguageOf).includes(baseLanguageOf(lang));
+
 test("language-rule-one-table: what is translated for him, regional tags and no value included", () => {
   const tags = ["fr", "en", "th", "fr-CA", "en-GB", "th-TH", "de", "zh-Hant"];
   const table = [["en", "fr"], null].map((ownerLanguages) => ({
     cases: tags.map((lang) => [
       lang,
-      isTranslated(lang, ownerLanguages ?? undefined),
+      isTranslatedForOwner(lang, ownerLanguages ?? undefined),
     ]),
     ownerLanguages,
   }));
@@ -60,7 +67,7 @@ test("language-rule-one-table: what is translated for him, regional tags and no 
 
 test("his made-up entry has no languages: nothing is translated, into his memory language's code", () => {
   expect(readOwnerLanguages()).toBeUndefined();
-  expect(isTranslated("th")).toBe(false);
+  expect(isTranslatedForOwner("th")).toBe(false);
   expect(readTranslateInto()).toBe("en");
 });
 

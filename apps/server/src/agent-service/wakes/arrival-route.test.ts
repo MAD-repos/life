@@ -81,7 +81,7 @@ const ARRIVAL_BASE: MatterSeed = {
   goal: "Reply to P One",
   id: "matter_111111111111",
   impact: "high",
-  matterKey: "reply:p-one",
+  matterKey: "confirm:p-one",
   people: ["person:p-one"],
   primary: {
     at: "2026-12-02T09:50:00.000Z",

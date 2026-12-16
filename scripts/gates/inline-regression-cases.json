@@ -70,8 +70,6 @@
     "card-poll-read-budget",
     "chat-page-read-observes-no-bookkeeping",
     "chat-preview-surrogate-pair",
-    "chat-row-draft-shows-stored-suggestion",
-    "chat-row-suggestion-draft-decodes",
     "claude-provider-uses-configured-login",
     "claude-quota-reserve-stops-heavy-work",
     "nightly-reserve-shared-provider",
@@ -429,6 +427,7 @@
     "write-list-doc"
   ],
   "retired": {
+    "chat-row-suggestion-draft-decodes": "Owner approved 16 Dec 2026: quick suggestions retired; reply drafts are agent cards on reply matters.",
     "matter-delivery-notified-bytes-identical": "Owner approved 10 Dec 2026 (#2978): notified events retired for derived matter-deliveries.json.",
     "matter-event-legacy-adapter-reads-as-old-reader": "Owner approved 10 Dec 2026 (#2978): legacy snapshot adapter deleted.",
     "matter-event-legacy-reopen-opens-what-reads-closed": "Owner approved 10 Dec 2026 (#2978): legacy snapshot reopen path deleted.",
@@ -440,6 +439,8 @@
     "matter-catch-unit-blind-only-unit-rules": "Owner approved 15 Dec 2026: historical matter-catch loop retired.",
     "matter-situation-step-words": "Owner approved 15 Dec 2026: nightly matter-situations LLM step retired for durable working Markdown on Matter.",
     "migration-settings-preservation": "Owner approved 15 Dec 2026: pre-release desk naming migration retired.",
-    "pre-anchor-restore": "Owner approved 15 Dec 2026: pre-release v0 pre-anchor restore retired for clean v8 epoch."
+    "pre-anchor-restore": "Owner approved 15 Dec 2026: pre-release v0 pre-anchor restore retired for clean v8 epoch.",
+    "answered-without-send-holds-nothing": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): quick suggestions deleted in favour of reply matters.",
+    "chat-row-draft-shows-stored-suggestion": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): quick suggestions deleted in favour of reply matters."
   }
 }

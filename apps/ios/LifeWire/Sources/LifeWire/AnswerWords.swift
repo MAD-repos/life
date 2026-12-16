@@ -50,7 +50,7 @@ extension ActionState where Proof == ActionProof {
         return ("Not sure.", "Open Life to check \(requestForOwner.title) before trying again.")
     }
 
-    /// A Send's banner: to `to` (a card's draft, or a quick suggestion's chat), `title` naming what to check.
+    /// A Send's banner: to `to` (a card's draft), `title` naming what to check.
     public func sendOutcome(to: String?, title: String, channel: String?) -> (word: String, line: String) {
         let sentLine = if let to, !to.isEmpty { "Sent to \(to)." } else { "Sent." }
         switch self {

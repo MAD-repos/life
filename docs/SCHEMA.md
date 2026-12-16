@@ -296,10 +296,6 @@ detail, madeBy, at}`); read by nothing since (docs/architecture.md, "Details"). 
 Requests for the owner: a question an agent puts to him (`memory/owner-requests/submitted-requests.ts`; each line's shape in `memory/owner-requests/submitted-request-events.ts`), append-only, one synchronous line each,
 outside the lock, schemaVersion 3, by `kind`:
 
-A standalone agent reply adds optional `proactiveReply` to its asked line. `trigger` is the incoming message ref,
-`refs` the other evidence and `digest` their server-read versions, including the latest message in each cited chat.
-A multipart remainder may include `sent` for the preceding outgoing parts. Older requests keep their original checks.
-
 - `asked` (`submitOwnerRequest`), one card: `id` (`dec_` + 12 hex), `at`, `asker` (the agent's pairing, `agent_service`, or `owner` from his own app),
   `agent` (`agt_…`, a registered agent's, optional), `assignment` (the agent service's `asg_…` that asked it, which owns it when
   the agent service's `request_owner` row is missing; optional), `subject` (a matter step's id, `project:<id>` or `area:<id>`,
@@ -345,9 +341,6 @@ A multipart remainder may include `sent` for the preceding outgoing parts. Older
 - `send-started` (`sendOnAnswer`, since 9 Dec 2026: one send per chat): `id`, `at`, written when his answered send's turn
   in its chat came, just before it goes; its limit counts from it. An answered send without one waits its turn behind
   the send ahead in its chat; past that one's end with none, nothing of it went (`not sent:`, worked out when read).
-- `fromSuggestion` on a typed card's `asked` line (since 9 Dec 2026): `{id, digest}`, the quick suggestion his composer
-  started from and each of its bubbles' sha256 (16 hex, space-separated, `bubbleDigestsOf`), stamped from Life's own
-  file at ask; a remainder or hand-edit copy drops it.
 - `seenUpTo` and `since` on an `asked` line (since 9 Dec 2026): a send cursor, `{at, id, sameSecond}`: his typed card's
   newest message his page showed, and a hand-edit copy's or remainder's carried cursor (a remainder's: the second that
   stopped its original). A remainder card's `asked` line has `remainderOf`, the card whose bubbles stopped, and a silent

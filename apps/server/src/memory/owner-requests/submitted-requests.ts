@@ -289,12 +289,6 @@ export function readOpenSubmittedRequests(
   return readOpenSubmittedRequestsWithClosure(now, opts).open;
 }
 
-/** A correction can invalidate proactive evidence even while the request log is unchanged. */
-export const readInboxRequests = (now = clock()): SubmittedRequestForOwner[] =>
-  readOpenSubmittedRequests(now).filter(
-    (d) => !d.proactiveReply || isVisibleToOwner(d, now)
-  );
-
 /** RequestForOwner cards matching any ref in `refs` (required: id, subject, or `life:` context link), for deletion cascades. */
 export function readSubmittedRequestsForRefs(
   refs: readonly string[],

@@ -1,6 +1,7 @@
 import LifeActions
 @testable import LifeMessaging
 @testable import LifeReadState
+@testable import LifeThreadState
 @testable import LifeWire
 import Foundation
 import Synchronization
@@ -252,44 +253,47 @@ private func actionDraft() throws -> ChatPage.Draft {
     #expect(!emptied.isComplete)
 }
 
-@Test internal func suggestionsDisappearWhenNoneGoneOrAgentDraftIsOpen() throws {
-    let ready: QuickSuggestions = try JSONDecoder.wire.decode(
-        QuickSuggestions.self, from: Data(wireText("life/read_quick_suggestions_ready.json").utf8))
-    let none: QuickSuggestions = try JSONDecoder.wire.decode(
-        QuickSuggestions.self, from: Data(wireText("life/read_quick_suggestions_none.json").utf8))
-    let gone: QuickSuggestions = try JSONDecoder.wire.decode(
-        QuickSuggestions.self, from: Data(wireText("life/read_quick_suggestions_gone.json").utf8))
-    let answered: MessageRef = try #require(ready.forMessage)
+@Test internal func draftReplyAskShowsOnlyWhenNoDraftAndNewestIsNotOwner() throws {
+    let page: ChatPage = try JSONDecoder.wire.decode(
+        ChatPage.self, from: Data(wireText("life/read_messaging_chat_page.json").utf8))
+    let theirs: ChatMessage = try #require(page.messages.first { !$0.fromMe })
+    let mine: ChatMessage = try #require(page.messages.first { $0.fromMe })
 
-    #expect(ready.isShown(newest: answered, isMine: false, hasAgentDraft: false))
-    #expect(!ready.isShown(newest: answered, isMine: false, hasAgentDraft: true))
-    #expect(!none.isShown(newest: answered, isMine: false, hasAgentDraft: false))
-    #expect(!gone.isShown(newest: answered, isMine: false, hasAgentDraft: false))
+    #expect(
+        DraftReplyAsk.chatRef(target: kBenPage, newest: theirs, hasLater: false, hasDraft: false, hasOutgoing: false)
+            == kBen)
+    #expect(
+        DraftReplyAsk.chatRef(
+            target: .person("person:ben"), newest: theirs, hasLater: false, hasDraft: false, hasOutgoing: false)
+            == theirs.chat)
+    #expect(
+        DraftReplyAsk.chatRef(target: kBenPage, newest: mine, hasLater: false, hasDraft: false, hasOutgoing: false)
+            == nil)
+    #expect(
+        DraftReplyAsk.chatRef(target: kBenPage, newest: nil, hasLater: false, hasDraft: false, hasOutgoing: false)
+            == nil)
+    #expect(
+        DraftReplyAsk.chatRef(target: kBenPage, newest: theirs, hasLater: false, hasDraft: true, hasOutgoing: false)
+            == nil)
+    #expect(
+        DraftReplyAsk.chatRef(target: kBenPage, newest: theirs, hasLater: true, hasDraft: false, hasOutgoing: false)
+            == nil)
+    #expect(
+        DraftReplyAsk.chatRef(target: kBenPage, newest: theirs, hasLater: false, hasDraft: false, hasOutgoing: true)
+            == nil)
 }
 
-@Test @MainActor internal func chatPageStoreClearsStaleSuggestionsWhenServerReturnsNoneOrGone() async throws {
+@Test @MainActor internal func draftReplyAskSendsOrdinaryAskLifeWithMessagingScreenAndChatRef() async throws {
     let life: FakeLife = .init()
-    let hold: Held<String> = .init()
-    life.polled = { try await hold.wait() }
-    let suggestionText: Mutex<String> = .init(try wireText("life/read_quick_suggestions_ready.json"))
-    life.suggested = { suggestionText.withLock { $0 } }
-
-    let store: MessagingStore = messaging(life)
-    let page: ChatPageStore = store.page(kBenPage)
-    await page.open()
-    #expect(page.suggestions?.state == .ready)
-
-    let noneText: String = try wireText("life/read_quick_suggestions_none.json")
-    let goneText: String = try wireText("life/read_quick_suggestions_gone.json")
-    suggestionText.withLock { $0 = noneText }
-    await store.apply(try facts(#"[{"at":"2026-12-14T10:00:00Z","changes":["draft"],"chat":"\#(kBen)"}]"#))
-    #expect(page.suggestions?.state == QuickSuggestions.State.none)
-    #expect(page.suggestions?.isShown(newest: page.messages.last?.id, isMine: false, hasAgentDraft: false) == false)
-
-    suggestionText.withLock { $0 = goneText }
-    await store.apply(try facts(#"[{"at":"2026-12-14T10:01:00Z","changes":["draft"],"chat":"\#(kBen)"}]"#))
-    #expect(page.suggestions?.state == .gone)
-    #expect(page.suggestions?.isShown(newest: page.messages.last?.id, isMine: false, hasAgentDraft: false) == false)
+    let thread: LifeThread = .init(api: life)
+    let id: UUID = try #require(thread.ask(DraftReplyAsk.words, screen: DraftReplyAsk.screen(for: kBen)))
+    try await until { !life.askedRequests.withLock { $0 }.isEmpty }
+    let sent: MainSessionRequest = try #require(life.askedRequests.withLock { $0.first })
+    #expect(sent.words == "Draft a reply")
+    #expect(sent.screen == MainSessionScreen(open: kBen.description, tab: "messaging"))
+    #expect(sent.tap == nil)
+    #expect(sent.matter == nil)
+    #expect(thread.entries.contains { $0.id == id && $0.words == "Draft a reply" })
 }
 
 @Test @MainActor internal func answerDraftFencesDoubleTap() async throws {

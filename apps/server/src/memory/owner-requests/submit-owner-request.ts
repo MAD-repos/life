@@ -18,7 +18,6 @@ import { readRequestRefsProblem, readsOnce } from "../reads/find-refs";
 import { readHisMailTo, resolveDraft } from "./draft-ask";
 import {
   contestOfAskIn,
-  isSameChat,
   mergeWithdrawalsOf,
   revisionDeliveryOf,
   waitingOnOf,
@@ -34,8 +33,6 @@ import {
   pageHintOf,
   requestSubmissionProblemOf,
 } from "./owner-request-problems";
-import type { ProactiveReply } from "./proactive-reply";
-import { isReplyCurrent, readProactiveReply } from "./proactive-reply";
 import {
   Ask,
   draftPartsRefusalOf,
@@ -47,7 +44,6 @@ import type {
   SubmittedRequestDetails,
 } from "./submitted-request-events";
 import {
-  isOwnerComposedMessage,
   Kept,
   OWNER_REQUESTS,
   OWNER_REQUESTS_VERSION,
@@ -55,7 +51,7 @@ import {
   Withdrawn,
   withdrawnOf,
 } from "./submitted-request-events";
-import { isActiveReply, isSendingOf } from "./submitted-request-state";
+import { isSendingOf } from "./submitted-request-state";
 import {
   agentQuestionsNow,
   isOnMatter,
@@ -177,7 +173,6 @@ export function submitOwnerRequest(
 
 export interface AgentChecks {
   instructions?: string[];
-  proactiveReply?: ProactiveReply;
   sourceVersions?: string;
 }
 
@@ -187,8 +182,6 @@ interface Held {
   /** Bind agent permissions and evidence to the actual destination before submission. */
   checkAgent: (draft?: StoredDraft) => Promise<AgentChecks>;
   claim: Claim;
-  /** His typed card's quick suggestion, stamped from Life's own file (`Asked.fromSuggestion`). */
-  fromSuggestion: NonNullable<SubmittedRequestDetails["fromSuggestion"]>;
   prefer?: string;
   /** His typed card's `seenUpTo` (`Cursor`), its chat's newest message his phone showed: a new message needs it. */
   seenUpTo: Cursor;
@@ -271,19 +264,6 @@ function parseAsk(
   return parsed.data;
 }
 
-const evidenceOf = (
-  origin: ProactiveReply | undefined,
-  ask: z.infer<typeof Ask>,
-  cards: ReturnType<typeof agentQuestionsNow>,
-  { draft, matter }: { draft?: StoredDraft; matter?: string }
-): SubmittedRequestDetails["proactiveReply"] =>
-  origin &&
-  readProactiveReply(origin, ask, {
-    draft,
-    matter,
-    previous: cards.find((d) => d.id === ask.revises)?.proactiveReply,
-  });
-
 /** Warns an agent before publishing a mail draft when the owner already emailed those recipients recently. */
 const warnIfRecentOwnerMail = (
   asker: string,
@@ -316,7 +296,6 @@ async function submitRequestForOwner(
   {
     acknowledgeRecentMail,
     claim = (_subject, _matter, _id, _replacing, write) => write({}),
-    fromSuggestion,
     checkAgent = async (): Promise<AgentChecks> => ({}),
     prefer,
     seenUpTo,
@@ -361,18 +340,10 @@ async function submitRequestForOwner(
       since = cursor;
     }
   });
-  const {
-    instructions = [],
-    proactiveReply,
-    sourceVersions,
-  } = await checkAgent(draft);
+  const { instructions = [], sourceVersions } = await checkAgent(draft);
   const cards = typed
     ? []
     : agentQuestionsNow(now, { includeOwnerComposedMessages: true });
-  const evidence = evidenceOf(proactiveReply, ask, cards, {
-    draft,
-    matter: matter?.id,
-  });
   warnIfRecentOwnerMail(asker, ask, now, typed, acknowledgeRecentMail);
   const shown = { shown: requestShownOf(ask, draft) };
   const { at, claims, contests, merged, replacing, revised } = askContestOf(
@@ -383,11 +354,6 @@ async function submitRequestForOwner(
     now,
     cards
   );
-  checkReplyContest(
-    cards,
-    { asker, evidence, draft, matter: matter?.id },
-    { replacing, revised, merged }
-  );
   const id = newId("dec");
   const { draft: _asked, ...given } = ask; // Stored as Life resolved it.
   const write = (stamps: Pick<SubmittedRequestDetails, "assignment">) =>
@@ -396,7 +362,6 @@ async function submitRequestForOwner(
       {
         ...given,
         ...stamps,
-        proactiveReply: evidence,
         sourceVersions,
         ...(matter ? { matter: matter.id } : {}),
         ...(instructions.length > 0 ? { instructions } : {}),
@@ -406,7 +371,6 @@ async function submitRequestForOwner(
         ...(typed ? { origin: "typed" as const } : {}),
         ...(seenUpTo ? { seenUpTo } : {}),
         ...(since ? { since } : {}),
-        ...(fromSuggestion ? { fromSuggestion } : {}),
         asker,
         at,
         // In UTC, so deadlines sort as strings (`requestsForOwnerOf`).
@@ -474,74 +438,3 @@ function logAsked(
     options,
   });
 }
-
-/** No time-out contest may turn an automatic proposal into a second active decision. */
-const checkReplyContest = (
-  cards: ReturnType<typeof agentQuestionsNow>,
-  {
-    asker,
-    evidence,
-    draft,
-    matter,
-  }: {
-    asker: string;
-    evidence?: SubmittedRequestDetails["proactiveReply"];
-    draft?: SubmittedRequestDetails["draft"];
-    matter?: string;
-  },
-  {
-    replacing,
-    revised,
-    merged,
-  }: Pick<ReturnType<typeof askContestOf>, "replacing" | "revised" | "merged">
-): void => {
-  // A delayed holder receives a regular message event, without the standalone
-  // wake's metadata. Skip blocks repeated proposals, not a fresh request from the owner.
-  if (
-    !evidence &&
-    draft?.chat &&
-    cards.some(
-      (d) =>
-        d.proactiveReply &&
-        d.id !== revised?.id &&
-        isSameChat(d, { draft }) &&
-        (isActiveReply(d) ||
-          (asker !== OWNER_ASKER &&
-            d.answer?.options.includes("skip") &&
-            isReplyCurrent(d)))
-    )
-  ) {
-    throw notDone(
-      "this reply is already answered or another request holds its chat."
-    );
-  }
-  if (evidence) {
-    const blocked = cards.find((d) => {
-      if (
-        d.id === revised?.id ||
-        (isOwnerComposedMessage(d) && !isSendingOf(d))
-      ) {
-        return false;
-      }
-      if (d.proactiveReply?.trigger === evidence.trigger && d.answer) {
-        return true;
-      }
-      return (
-        isActiveReply(d) &&
-        (isSameChat(d, { draft }) ||
-          (matter !== undefined && d.matter === matter))
-      );
-    });
-    if (blocked !== undefined) {
-      throw notDone(
-        "this reply is already answered or another request holds its chat or matter."
-      );
-    }
-  } else if (
-    replacing?.some((d) => d.proactiveReply) ||
-    merged?.held.proactiveReply ||
-    merged?.waiting.proactiveReply
-  ) {
-    throw notDone("a proactive reply must retain its original evidence.");
-  }
-};

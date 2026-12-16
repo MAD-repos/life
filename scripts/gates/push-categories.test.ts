@@ -17,7 +17,7 @@ const PLIST_STRING = /<string>([^<]+)<\/string>/g;
 // Systemic gate: every APNs notification category emitted by the push relay (`apns-request.ts`) or defined in Kit
 // (`OwnerRequestNotification`, `DraftReadyNotification`, `Appointment`) must be registered in `IncidentNotifier.swift`,
 // and `project.yml` + `NotificationContent/Info.plist` must declare the exact same set of expandable categories
-// covering every `life.requestForOwner*` and `life.suggestion*` category defined in Kit.
+// covering every `life.requestForOwner*` category defined in Kit.
 test("every push notification category is registered in IncidentNotifier and rich categories match Info.plist", () => {
   const apns = read("apps/push-relay/apns-request.ts");
   const notifier = read("apps/ios/Life/Pendant/IncidentNotifier.swift");
@@ -53,7 +53,7 @@ test("every push notification category is registered in IncidentNotifier and ric
     }
   }
   const allKitIds = [...kitBySymbol.values()].sort();
-  expect(allKitIds.length).toBeGreaterThanOrEqual(6);
+  expect(allKitIds.length).toBeGreaterThanOrEqual(4);
 
   // Every server-emitted category must exist in Kit.
   const serverCategories = [...apns.matchAll(SERVER_CATEGORY)].map(
@@ -70,7 +70,7 @@ test("every push notification category is registered in IncidentNotifier and ric
   expect(registeredIds).toEqual(allKitIds);
 
   // `project.yml` and `NotificationContent/Info.plist` must agree on the exact set of expandable categories,
-  // and must cover every `life.requestForOwner*` and `life.suggestion*` category defined in Kit.
+  // and must cover every `life.requestForOwner*` category defined in Kit.
   const projectCats = (project.match(PROJECT_EXT_CATEGORIES)?.[1] ?? "")
     .split(",")
     .map((s) => s.trim())
@@ -82,9 +82,8 @@ test("every push notification category is registered in IncidentNotifier and ric
     .sort();
   expect(plistCats).toEqual(projectCats);
 
-  const expectedRich = allKitIds.filter(
-    (id) =>
-      id.startsWith("life.requestForOwner") || id.startsWith("life.suggestion")
+  const expectedRich = allKitIds.filter((id) =>
+    id.startsWith("life.requestForOwner")
   );
   expect(projectCats).toEqual(expectedRich);
 });

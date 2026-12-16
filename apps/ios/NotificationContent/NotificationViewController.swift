@@ -9,7 +9,7 @@ import UserNotificationsUI
 /// chat strip, plans, payments/QR codes, events, paid runs, links, and questions) with zero duplicated default text
 /// (`UNNotificationExtensionDefaultContentHidden = true`), and sets up to 4 smart per-card action buttons
 /// (`OwnerRequestNotification.actions`). It reads nothing from Life: the request came with the notification, and a
-/// draft-ready notification (a chat-draft card, a quick suggestion) is drawn from the title and body the service wrote. Links and a
+/// draft-ready notification (a chat-draft card) is drawn from the title and body the service wrote. Links and a
 /// draft's chat header open in their app (`UNNotificationExtensionUserInteractionEnabled`). Every answer is given by
 /// the app (`IncidentNotifier`).
 final class NotificationViewController: UIViewController, UNNotificationContentExtension {
@@ -45,11 +45,12 @@ final class NotificationViewController: UIViewController, UNNotificationContentE
         currentClient = content.userInfo[OwnerRequestNotification.pairingKey] as? String
         let ownerRequest = OwnerRequestNotification.card(in: content.userInfo)
         currentRequest = ownerRequest
-        // A draft-ready notification keeps no card: Send, Edit… and (a card's) Later, its words its title and body.
+        // A draft-ready notification keeps no card: Send, Edit… and Later, its words its title and body.
         let draftReady = DraftReadyNotification.kept(in: content.userInfo)
         extensionContext?.notificationActions =
-            draftReady.map { DraftReadyNotification.actions(isSuggestion: $0.suggestion != nil) }
-            ?? ownerRequest.map(OwnerRequestNotification.actions) ?? []
+            draftReady != nil
+            ? DraftReadyNotification.actions
+            : ownerRequest.map(OwnerRequestNotification.actions) ?? []
         let view = NotificationCardView(
             requestForOwner: ownerRequest,
             isDraftReady: draftReady != nil,

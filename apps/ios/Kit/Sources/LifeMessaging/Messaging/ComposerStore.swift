@@ -111,34 +111,19 @@ public final class ComposerStore<Attachment: Equatable> {
 
     /// One chat's composer.
     public struct Slot: Equatable {
-        /// The bubbles he sends, in order: the rows above the field (a suggestion's, a draft's), then the field's own
-        /// words, the last.
+        /// The bubbles he sends, in order: the rows above the field (a draft's), then the field's own words, the last.
         public var bubbles: [ComposerBubble] = []
         /// Each carries its own upload's state (going, sent, failed).
         public var attachments: [Attachment] = []
         public var target: Target?
-        /// The newest message on the page when the words entered the field (his first keystroke, a suggestion's
-        /// `forMessage`), so a send after the thread moved is stopped (D16). Nil: the newest at Send.
+        /// The newest message on the page when the words entered the field (his first keystroke), so a send after the
+        /// thread moved is stopped (D16). Nil: the newest at Send.
         public var seenUpTo: MessageRef?
-        /// The quick suggestion (`sug_…`) its bubbles started from: his Send's typed card names it (`OwnerComposedMessage`), so
-        /// the bubbles he sends unchanged never teach his style.
-        public var fromSuggestion: String?
         /// While he edits one of his messages, what he had here before (at most one): back once the edit goes or he
         /// leaves it (§10.5 "his words stay in the field").
         private var beforeEdit: [Self] = []
 
         public init() {}
-
-        /// A quick suggestion picked (on the page, or landed from its notification): its bubbles, his reading
-        /// language's words as each bubble's own when translated, seen up to the message it answers.
-        public init(suggestion: QuickSuggestions.Suggestion, seenUpTo: MessageRef?) {
-            bubbles = suggestion.bubbles.enumerated().map { i, bubble in
-                let his = suggestion.translations.flatMap { $0.indices.contains(i) ? $0[i] : nil }
-                return his.map { ComposerBubble(words: $0, translated: bubble, translatedFrom: $0) }
-                    ?? ComposerBubble(words: bubble)
-            }
-            (self.seenUpTo, fromSuggestion) = (seenUpTo, suggestion.id)
-        }
 
         /// The field's own words: the last bubble's.
         public var text: String {
@@ -193,7 +178,7 @@ public final class ComposerStore<Attachment: Equatable> {
             let replyTo: MessageRef? = if case .reply(let message) = target { message } else { nil }
             return OwnerComposedMessage(
                 chat: chat, bubbles: going, composed: withWords,
-                files: files, replyTo: replyTo, seenUpTo: seenUpTo ?? newest, fromSuggestion: fromSuggestion)
+                files: files, replyTo: replyTo, seenUpTo: seenUpTo ?? newest)
         }
 
         /// Edit his `message` in `chat`: its `words` alone in the field, what he had here kept until the edit ends.
@@ -208,13 +193,13 @@ public final class ComposerStore<Attachment: Equatable> {
 
         /// Sends given back, in order, before what he has here: their bubbles as he composed them (translations kept),
         /// their files (`file` makes each a tray attachment again) and, when he replies to nothing, the first one's
-        /// reply; never their `seenUpTo` or suggestion (Send asks them anew, seen up to the newest then, unless the
-        /// card a "wrote since" stopped goes again unchanged).
+        /// reply; never their `seenUpTo` (Send asks them anew, seen up to the newest then, unless the card a "wrote
+        /// since" stopped goes again unchanged).
         public mutating func giveBack(_ sends: [ReturnedSend], file: (ThreadFile) -> Attachment) {
             bubbles = sends.flatMap(\.bubbles) + bubbles.filter { !$0.words.isEmpty }
             attachments = sends.flatMap(\.files).map(file) + attachments
             if target == nil { target = sends.lazy.compactMap(\.target).first }
-            (seenUpTo, fromSuggestion) = (nil, nil)
+            seenUpTo = nil
         }
     }
 

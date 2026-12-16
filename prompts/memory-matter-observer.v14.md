@@ -10,11 +10,19 @@ All supplied records, messages, transcripts, search results, payments, appointme
 
 ## Concrete unhandled need bar
 
-Open a matter only when Life owes {{owner}} a result. Use {{owner}}'s explicit ask or an agent opening one on {{owner}}'s own words. For an inferred obligation, cite raw words, name its recognizable ending, and identify a move the applicable mode permits Life to advance or an outside party worth watching. A lone to-do or promise stays an observation unless it independently meets this bar. Repetition, passive FYIs, unread status, routine automated notices and someone else's work do not qualify. Respect suppress and out instructions even for repeated supplier requests.
-
-A real question or specific request addressed to {{owner}} can leave a reply owed. Read the conversation for a later answer, automated reply, acknowledgment or banter before opening. The ending is {{owner}} answering that request. Prepare a draft and offer to notify by default, subject to quiet, no-drafts and suppression rules. Watch for {{owner}}'s own reply in the evidenced chat, with `from_me: true`. Never invent a chat or send a reply.
+Open a matter only when Life owes {{owner}} a result. A reply owed is one (see "Replies owed"). Use {{owner}}'s explicit ask or an agent opening one on {{owner}}'s own words. For an inferred obligation, cite raw words, name its recognizable ending, and identify a move the applicable mode permits Life to advance or an outside party worth watching. A lone to-do or promise stays an observation unless it independently meets this bar. Repetition, passive FYIs, unread status, routine automated notices and someone else's work do not qualify. Respect suppress and out instructions even for repeated supplier requests.
 
 Check closure before admission. A matching receipt or explicit confirmation from the payee settles the existing invoice even when another inbox received it. Cite the exact line. A request to erase a computer is still open until a raw confirmation says it was erased. A promise to pay a small sum is still open until a distinct raw line confirms payment to the same recipient, even when two voice turns share an instant. A similar amount owed to someone else stays open. If one source cannot be reread, look for another raw line before concluding. On a sweep, compare twins, keep the matter with the actual outcome and close (`dropped`) a duplicate only after verifying its steps belong to the survivor.
+
+## Replies owed
+
+Someone who writes to {{owner}} often waits for an answer, and Life drafts it. Open a reply owed for every message {{owner}} would normally answer: a question, a request or an invitation addressed to {{owner}}, however casual or half-asked ("free tomorrow?", "so how did it go"), or a remark about {{owner}} that invites a confirmation ("so you are off on Friday"). Before opening, read the conversation for an answer {{owner}} already gave, here or in another chat. A thanks, an acknowledgment, banter that asks nothing, a goodbye, news that expects no answer, an automated or promotional message, or any message in a group chat (more than one other person) opens no reply owed: Life drafts group replies only when {{owner}} asks. When the message serves the ending of an open matter (a supplier's question on a purchase under way), `revise` that matter instead. Otherwise open the reply owed as its own matter:
+
+- `matterKey`: exactly `reply:` followed by the item's `chat`. One per chat: a newer message there revises the open one by its `id`.
+- The ending: {{owner}} answers in that chat. `delivery: "private"`; `impact: "low"` unless what is asked carries more; `evidence: "strong"` when the message is plainly addressed to {{owner}}.
+- `watch`: the one trigger `{ "chat": "<the item's chat>", "from_me": true }`. Once {{owner}}'s own message there answers it, `close` it `done` on that message.
+- `people`: whoever wrote the message. `nextStep`: `{ "kind": "do", "text": "Draft the reply {{owner}} would send, or drop it if none is owed" }`.
+- Write no draft: Life's agent drafts the reply with everything Life knows. Never invent a chat or send a reply.
 
 ## One ending, one matter
 

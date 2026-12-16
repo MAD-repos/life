@@ -263,7 +263,7 @@ permission. Each tool's description says what it is for, within 600 characters (
   each file, link image and sticker as a chat file token, `core/chat-file-token.ts`, served by `GET
   /chat-files/<token>?form=full|thumb|playable|lottie`, his token only, `host/http/chat-files-routes.ts`),
   `read_message_versions`, `search_chat_messages` (the chat search index, his hidden messages never hits),
-  `read_quick_suggestions` (quick suggestions, `host/messaging/quick-suggestions.ts`), `adapt_message_to_chat_language` (`host/messaging/translate-text.ts`),
+  `adapt_message_to_chat_language` (`host/messaging/translate-text.ts`),
   `read_voice_note_transcript` (a voice note's timed words from the voice server) and
   `change_local_chat_state` (Life-only chat marks through `changeLocalChatState`, `host/messaging/chat-marks.ts`; a reversible write, each
   mark one action-log line naming the app; also Ask Life's on his words, and `bun life chat-marks '<change>' --said '…'`
@@ -341,16 +341,11 @@ reads the rest of its settings. How the report and the alerts go out:
   Life's own requests wait in the inbox and push nothing. Each kind's level is his `notifications` setting (off sends
   nothing), and no push carries a badge: the app counts its own inbox. The first run pushes nothing. Never a title,
   name, question or ref: his phone reads the card and writes the notification's text.
-- With `messaging.agentReplies` enabled the message poll offers a fresh unanswered direct or group chat to the
-  default worker's existing assignment. An existing wait or matter takes priority. No worker means no fallback.
-  Only what I ask for pauses standalone replies and keeps quick suggestions off while agent replies are enabled.
-  A `chat.unanswered` wake contains identifiers and time only. The worker checks the thread and decides whether
-  another source is necessary. The ordinary request gate and notification path handle the resulting draft.
-- A quick suggestion made on arrival or after a blocked send: `chat.suggestions_ready` with its `pushId` (one-way from
-  the chat and its newest message), from the `chat-sync` process (`host/messaging/suggestion-sync.ts`), passive for a chat that
-  notifies `quiet`, none for `off`, held in a bad moment and pushed once it ends; when the chat's newest message moves
-  past it, its `pushId` goes in `requestsForOwner.removed`. An agent's card into an `off` chat pushes nothing and a `quiet`
-  one's is passive (`pushNew`, both card paths).
+- With Draft my replies (`messaging.agentReplies`) enabled, a reply matter (`reply:<chat key>`) opened by the arrival
+  observer when a reply is owed routes to a worker on his default agent runtime even while Only what I ask for is on
+  (`agent-service/wakes/arrival-route.ts`); off, no worker runs for it. The ordinary request gate and notification path
+  handle the resulting draft card. An agent's card into an `off` chat pushes nothing and a `quiet` one's is passive
+  (`pushNew`, both card paths).
 - Into a chat: only a card's draft (text, files, a reply, a reaction, mentions, as the chat allows; a chat gets each file as its own message, the text on the first; bubbles one by one, 1 s apart; a typed card's edit of his own message or forward), exactly as shown, into the one chat Life resolved when the card was asked, once, when
   he picks its one `outgoing` option alone through `answer_request_for_owner` (in the app, or with Send on the card's notification, on his phone or Watch; any other client holding his token can answer it too) (`answerSubmittedRequest`, `memory/owner-requests/answer-submitted-request.ts`; `memory/owner-requests/draft-send.ts`), through
   Life's own bridge for that network (a new 1:1 WhatsApp chat is opened by its number first), or, for iMessage, through

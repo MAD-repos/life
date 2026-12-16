@@ -1,0 +1,227 @@
+import { describe, expect, test } from "bun:test";
+import type { MatterNow, RawRef } from "../../records/matter-event";
+import { matterNowFixture } from "../../test-data/test-matters";
+import type { MatterBatchItem } from "./matter-candidates";
+import type { BuildOutcome } from "./matter-observer-actions";
+import { buildObserverAction, ObserverAction } from "./matter-observer-actions";
+
+// Reply matters (`reply:<chat key>`): who wrote the message is in the matter even when the model names no one (the trust
+// boundary reads it), and a chat holds one open reply matter whatever message opened it.
+
+const AT = "2026-12-02T10:00:00.000Z";
+const CHAT = "!synthChatKai";
+const itemOf = (n: number): MatterBatchItem => ({
+  at: AT,
+  channel: "line",
+  chat: CHAT,
+  people: ["person:kai"],
+  ref: `msg:line|line:${CHAT}/${n}`,
+  text: "Kai: free tomorrow?",
+});
+const sourceOf = (n: number): RawRef => ({
+  at: AT,
+  quote: "free tomorrow?",
+  ref: itemOf(n).ref,
+});
+
+const openReply = (
+  n: number,
+  lookup: MatterNow[] = [],
+  over: {
+    extra?: RawRef;
+    item?: Partial<MatterBatchItem>;
+    matterKey?: string;
+    people?: string[];
+  } = {}
+): BuildOutcome =>
+  buildObserverAction(
+    ObserverAction.parse({
+      action: "open",
+      delivery: "private",
+      evidence: "strong",
+      goal: "Avery answers Kai about tomorrow",
+      impact: "low",
+      matterKey: over.matterKey ?? `reply:${CHAT}`,
+      ...(over.people ? { people: over.people } : {}),
+      primary: sourceOf(n).ref,
+      sources: [sourceOf(n), ...(over.extra ? [over.extra] : [])],
+      title: "Reply to Kai",
+      watch: {
+        expects: "Avery answers Kai",
+        triggers: [{ chat: CHAT, from_me: true }],
+      },
+    }),
+    {
+      at: AT,
+      byId: new Map(),
+      items: [{ ...itemOf(n), ...over.item }],
+      lookup,
+      nowMs: Date.parse(AT),
+      policyHashOf: () => "test-policy",
+      readInRun: new Map([
+        [sourceOf(n).ref, { text: "free tomorrow?" }],
+        ...(over.extra
+          ? [[over.extra.ref, { text: over.extra.quote ?? "" }] as const]
+          : []),
+      ]),
+      roundNotes: new Map(),
+    }
+  );
+
+const draftsOf = (o: BuildOutcome) => {
+  if ("rejection" in o) {
+    throw new Error(o.rejection.reason);
+  }
+  return o;
+};
+
+test("reply-matter-people-from-sources: a reply matter the model names no one on involves who wrote it", () => {
+  const opened = draftsOf(openReply(1)).drafts.find((d) => d.kind === "opened");
+  expect(opened && "people" in opened ? opened.people : undefined).toEqual([
+    "person:kai",
+  ]);
+});
+
+test("reply-matter-one-per-chat: a newer message's open lands on the chat's open reply matter", () => {
+  const first = draftsOf(openReply(1));
+  const existing = matterNowFixture({
+    at: AT,
+    delivery: "private",
+    evidence: "strong",
+    goal: "Avery answers Kai about tomorrow",
+    id: first.matterId,
+    impact: "low",
+    matterKey: `reply:${CHAT}`,
+    people: ["person:kai"],
+    primary: {
+      at: AT,
+      channel: "line",
+      quote: "free tomorrow?",
+      ref: sourceOf(1).ref,
+    },
+    steps: [],
+    title: "Reply to Kai",
+  });
+  expect(draftsOf(openReply(2, [existing])).matterId).toBe(first.matterId);
+  // Another key keeps one matter per opening message.
+  expect(draftsOf(openReply(2)).matterId).not.toBe(first.matterId);
+});
+
+const peopleOf = (o: BuildOutcome) => {
+  const opened = draftsOf(o).drafts.find((d) => d.kind === "opened");
+  return opened && "people" in opened ? opened.people : undefined;
+};
+
+test("reply-matter-one-to-one-only: a reply matter in a group, where one known participant could vouch for a stranger, is refused", () => {
+  expect(
+    openReply(1, [], { item: { people: ["person:kai", "person:sam"] } })
+  ).toMatchObject({
+    rejection: { reason: "reply_outside_its_one_to_one_chat" },
+  });
+});
+
+test("reply-matter-key-bound-to-chat: a reply key naming another chat than its message's is refused", () => {
+  expect(
+    openReply(1, [], { matterKey: "reply:!synthOtherChat" })
+  ).toMatchObject({
+    rejection: { reason: "reply_outside_its_one_to_one_chat" },
+  });
+});
+
+test("reply-matter-people-only-for-replies: another matter the model names no one on stays with no one", () => {
+  expect(peopleOf(openReply(1, [], { matterKey: "confirm:kai" }))).toEqual([]);
+});
+
+test("reply-matter-one-per-network: the same chat key on another network is another matter", () => {
+  const first = draftsOf(openReply(1));
+  const other = matterNowFixture({
+    at: AT,
+    delivery: "private",
+    evidence: "strong",
+    goal: "Avery answers Kai about tomorrow",
+    id: "matter_0000000000e1",
+    impact: "low",
+    matterKey: `reply:${CHAT}`,
+    people: ["person:kai"],
+    primary: {
+      at: AT,
+      channel: "whatsapp",
+      quote: "free tomorrow?",
+      ref: "msg:whatsapp|elsewhere",
+    },
+    steps: [],
+    title: "Reply to Kai",
+  });
+  expect(draftsOf(openReply(2, [other])).matterId).not.toBe(other.id);
+  expect(draftsOf(openReply(2, [other])).matterId).not.toBe(first.matterId);
+});
+
+test("reply-matter-people-are-writers: a reply matter involves who wrote its message, whoever the model names", () => {
+  expect(peopleOf(openReply(1, [], { people: ["person:sam"] }))).toEqual([
+    "person:kai",
+  ]);
+});
+
+test("reply-matter-all-sources-in-chat: a reply matter citing a read message from outside the batch is refused", () => {
+  expect(
+    openReply(1, [], {
+      extra: {
+        at: AT,
+        quote: "see you at the station tomorrow",
+        ref: "msg:whatsapp|whatsapp:elsewhere/3",
+      },
+    })
+  ).toMatchObject({
+    rejection: { reason: "reply_outside_its_one_to_one_chat" },
+  });
+});
+
+describe("reply matter writers and key", () => {
+  test("reply-matter-unknown-writer: an unresolved sender is nobody on the matter, never a broken person ref", () => {
+    expect(
+      peopleOf(openReply(1, [], { item: { people: ["unknown:Kai"] } }))
+    ).toEqual([]);
+  });
+
+  test("reply-matter-key-stays: a revision moving a reply matter to another key is refused", () => {
+    const first = draftsOf(openReply(1));
+    const existing = matterNowFixture({
+      at: AT,
+      delivery: "private",
+      evidence: "strong",
+      goal: "Avery answers Kai about tomorrow",
+      id: first.matterId,
+      impact: "low",
+      matterKey: `reply:${CHAT}`,
+      people: ["person:kai"],
+      primary: {
+        at: AT,
+        channel: "line",
+        quote: "free tomorrow?",
+        ref: sourceOf(1).ref,
+      },
+      steps: [],
+      title: "Reply to Kai",
+    });
+    expect(
+      buildObserverAction(
+        ObserverAction.parse({
+          action: "revise",
+          id: first.matterId,
+          matterKey: "confirm:kai",
+          sources: [sourceOf(1)],
+        }),
+        {
+          at: AT,
+          byId: new Map([[existing.id, existing]]),
+          items: [itemOf(1)],
+          lookup: [existing],
+          nowMs: Date.parse(AT),
+          policyHashOf: () => "test-policy",
+          readInRun: new Map([[sourceOf(1).ref, { text: "free tomorrow?" }]]),
+          roundNotes: new Map(),
+        }
+      )
+    ).toMatchObject({ rejection: { reason: "reply_key_changed" } });
+  });
+});

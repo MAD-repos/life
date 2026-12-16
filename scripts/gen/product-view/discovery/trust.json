@@ -66,20 +66,16 @@
     },
     {
       "title": "Can I rely on the context behind a draft?",
-      "trigger": "Owner answers an outgoing draft card or proactive reply draft on iPhone, Mac, or Android.",
-      "outcome": "draft-send reads raw source events (bypassing read-time deletion filters so approved drafts match actual chat state) and refuses delivery if anyone wrote since the card's cursor or if the channel cannot be read. Proactive agent reply drafts additionally verify via proactive-reply that the triggering message was not deleted, edited, or superseded by a newer chat message or matter revision.",
+      "trigger": "Owner answers an outgoing draft card on iPhone, Mac, or Android.",
+      "outcome": "draft-send reads raw source events (bypassing read-time deletion filters so approved drafts match actual chat state) and refuses delivery if anyone wrote since the card's cursor or if the channel cannot be read.",
       "limits": "Freshness checks read the local archive rather than polling the live remote chat network, so a message sent seconds earlier can trail by the archive copier interval. Android LifeAPI hides one-tap outgoing send buttons whenever a draft includes files, mentions, quoteless replies, or unrecognized fields, deferring send to iPhone or Mac.",
       "sources": [
         "apps/server/src/memory/owner-requests/draft-send.ts:59",
         "apps/server/src/memory/owner-requests/draft-send.ts:124",
-        "apps/server/src/memory/owner-requests/proactive-reply.ts:64",
         "apps/android/app/src/main/kotlin/com/ericedouard/life/connector/LifeAPI.kt:129"
       ],
-      "tests": [
-        "apps/server/src/memory/owner-requests/draft-send.test.ts:53",
-        "apps/server/src/memory/owner-requests/proactive-reply.test.ts:115"
-      ],
-      "proof": "Inspected tests verify byte-level file checks before send, copy-only draft refusal, and proactive reply evidence invalidation against fake messaging sources; live network send and Android UI gating are unverified by test execution.",
+      "tests": ["apps/server/src/memory/owner-requests/draft-send.test.ts:53"],
+      "proof": "Inspected tests verify byte-level file checks before send and copy-only draft refusal against fake messaging sources; live network send and Android UI gating are unverified by test execution.",
       "behaviors": ["agent-reply", "delivery", "review"],
       "journeys": ["J001", "J002", "J042"],
       "answer": "Life checks whether the proposal is still current before sending it. New information can invalidate the draft. If a source is slow to sync, Life may not have seen the latest exchange."

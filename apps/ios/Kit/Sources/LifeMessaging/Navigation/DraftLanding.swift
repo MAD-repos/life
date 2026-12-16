@@ -11,7 +11,7 @@ public final class DraftLanding<Landing: Sendable> {
     public enum State {
         case resolving
         case landed(Landing)
-        /// Answered, withdrawn or replaced: `DraftReadyNotification.handled`.
+        /// Answered, withdrawn or replaced.
         case gone
         /// Why Life can't be reached (the reach seam's words): reach's return reads again, once.
         case outOfReach(why: String)

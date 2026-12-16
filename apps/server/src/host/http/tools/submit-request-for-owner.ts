@@ -1,22 +1,17 @@
-import { notAsked, Refused } from "../../../core/refused";
-import { bubbleDigestsOf } from "../../../memory/asks/draft";
 // submit_request_for_owner's card flow at the connector: an asker's card, and his phone's typed card.
 // Called through `connectorCallerOf` (`shared-write.ts`); `owner-request-tools.ts` declares the tool.
 
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { clock, DAY } from "../../../core/clock";
+import { clock } from "../../../core/clock";
 import { OWNER_ASKER } from "../../../core/life-names";
-import { isAgentRepliesOn } from "../../../core/settings";
+import { notAsked, Refused } from "../../../core/refused";
 import { ownerRequestCursorOf } from "../../../events/events";
 import type {
   Cursor,
   MessageDraft,
   StoredDraft,
 } from "../../../memory/asks/draft";
-import { chatMessagesShownOf } from "../../../memory/corrections/chat-deletions";
-import { deletionsNow } from "../../../memory/corrections/corrections";
-import { messageRefOf } from "../../../memory/corrections/deletions";
 import { resolveDraft } from "../../../memory/owner-requests/draft-ask";
 import { chatKeyOf } from "../../../memory/owner-requests/draft-contest";
 import { askedOrRecentMailWarningOf } from "../../../memory/owner-requests/owner-request-preview";
@@ -28,17 +23,10 @@ import {
 import { submitOwnerRequest } from "../../../memory/owner-requests/submit-owner-request";
 import { readAll } from "../../../memory/owner-requests/submitted-request-state";
 import { agentQuestionVersionOf } from "../../../memory/owner-requests/submitted-request-summary";
-import { readOpenSubmittedRequestsWithClosure } from "../../../memory/owner-requests/submitted-requests";
 import { askDeepLinkOf, parseRef } from "../../../memory/refs/refs";
 import { findMessageIn } from "../../../memory/units/message-by-id";
 import { enabledSources } from "../../../memory/units/sources";
 import type { Caller } from "../../connector/tool-call";
-import { chatOf } from "../../messaging/chat-marks";
-import {
-  isChatHeldByCard,
-  readStoredSuggestion,
-  SUGGESTION_DAYS,
-} from "../../messaging/quick-suggestions";
 import {
   ConnectorDraft,
   withDraftFilesOf,
@@ -48,8 +36,6 @@ import {
 export const TypedPart = z
   .object({
     draft: ConnectorDraft,
-    /** The quick suggestion his composer started from (its `sug_…` id): stamped from Life's own file, refused once that is gone. */
-    fromSuggestion: z.string().min(1).max(100).optional(),
     /** The read ids of the other messages the page showed stamped in `seenUpTo`'s second. */
     sameSecond: z.array(z.string().min(1).max(400)).max(100).optional(),
     /** The newest message the page showed when he started typing (its `msg:` ref): "someone wrote since" counts from it. A new message needs it; a reaction or an edit doesn't. */
@@ -57,7 +43,7 @@ export const TypedPart = z
   })
   .strict()
   .describe(
-    "His phone's Life app only: his own message from its composer, as `{draft, seenUpTo, sameSecond, fromSuggestion}`, alone. Life fills the card and asks it silently."
+    "His phone's Life app only: his own message from its composer, as `{draft, seenUpTo, sameSecond}`, alone. Life fills the card and asks it silently."
   );
 
 /** A card as `submit_request_for_owner` takes it: an asker's, or his phone's typed card (`typed`, the connector's alone). */
@@ -165,76 +151,6 @@ export const withdrawOrKeepOf = ({
 /** What a card's fields read as when none is given (the defaults `OwnerRequestSubmission` fills in). */
 const UNGIVEN: Record<string, unknown> = OwnerRequestSubmission.parse({});
 
-const suggestionGone = (): Error =>
-  notAsked("that suggestion is gone; read suggestions again.");
-
-const newestShownMessageRefOf = (stored: StoredDraft): string | undefined => {
-  if (!stored.channel) {
-    return undefined;
-  }
-  const source = enabledSources().find(
-    (s): boolean => s.name === stored.channel
-  );
-  const [newest] =
-    source?.messaging && stored.chat
-      ? chatMessagesShownOf(
-          stored.channel,
-          source.messaging.page(
-            source.messaging.readChatKeyOf()(stored.chat),
-            {},
-            1
-          ),
-          deletionsNow()
-        )
-      : [];
-  return newest ? messageRefOf(stored.channel, newest.id) : undefined;
-};
-
-const isSuggestionStale = (check: {
-  draftKey: string | undefined;
-  now: Date;
-  seenUpTo: string | undefined;
-  stored: StoredDraft;
-  storedSuggestion: NonNullable<ReturnType<typeof readStoredSuggestion>>;
-}): boolean => {
-  const { draftKey, now, seenUpTo, stored, storedSuggestion } = check;
-  const sugChat = chatOf(storedSuggestion.chat);
-  const sugKey = chatKeyOf({
-    draft: { channel: sugChat.source, chat: sugChat.chat, to: sugChat.chat },
-  });
-  const newestRef = newestShownMessageRefOf(stored);
-  return (
-    now.getTime() - Date.parse(storedSuggestion.at) >= SUGGESTION_DAYS * DAY ||
-    draftKey === undefined ||
-    draftKey !== sugKey ||
-    (seenUpTo !== undefined && seenUpTo !== storedSuggestion.forMessage) ||
-    newestRef !== storedSuggestion.forMessage
-  );
-};
-
-/** Checks that a picked suggestion is still live for `stored` at `now`: same chat, unexpired, newest message unchanged, no active agent card holding the chat. */
-const assertSuggestionLive = (
-  storedSuggestion: NonNullable<ReturnType<typeof readStoredSuggestion>>,
-  stored: StoredDraft,
-  seenUpTo: string | undefined,
-  now: Date
-): void => {
-  const draftKey = chatKeyOf({ draft: stored });
-  if (
-    isSuggestionStale({ draftKey, now, seenUpTo, stored, storedSuggestion })
-  ) {
-    throw suggestionGone();
-  }
-  const forMsg = messageOfRef(storedSuggestion.forMessage);
-  const { all } = readOpenSubmittedRequestsWithClosure(now);
-  if (
-    draftKey !== undefined &&
-    isChatHeldByCard(all, draftKey, forMsg?.message ?? "", now)
-  ) {
-    throw suggestionGone();
-  }
-};
-
 /** His typed card (`submitRequestAtConnector`), his phone's alone: refused beside any other part of a card; answers its `ref` and the draft as stored (`shown`). */
 async function submitOwnerComposedMessage(
   typed: z.infer<typeof TypedPart>,
@@ -246,25 +162,11 @@ async function submitOwnerComposedMessage(
   if (given.length > 0) {
     throw notAsked("`typed` comes alone.");
   }
-  if (typed.fromSuggestion && isAgentRepliesOn()) {
-    throw suggestionGone();
-  }
-  // Only Life's own file stamps a suggestion, never the phone's bubbles: its words never teach his style.
-  const storedSuggestion = typed.fromSuggestion
-    ? readStoredSuggestion(typed.fromSuggestion)
-    : undefined;
-  if (typed.fromSuggestion && !storedSuggestion) {
-    throw suggestionGone();
-  }
   // One instant: the deadline is an hour from the same `now` `submitOwnerRequest` checks it against.
   const now = clock();
   const draft = withDraftFilesOf(typed.draft, undefined) as MessageDraft;
   // The chat resolved first, so the card names it as he knows it ("To Mai"), never the phone's chat key; read once.
   const stored = await resolveDraft(draft, now);
-  if (storedSuggestion) {
-    assertSuggestionLive(storedSuggestion, stored, typed.seenUpTo, now);
-  }
-  const picked = storedSuggestion?.suggestion;
   const { id } = await submitOwnerRequest(
     OWNER_ASKER,
     typedRequestOf({ draft, name: stored.to }, now),
@@ -273,14 +175,6 @@ async function submitOwnerComposedMessage(
     {
       ...(typed.seenUpTo
         ? { seenUpTo: seenUpToOf(stored, typed.seenUpTo, typed.sameSecond) }
-        : {}),
-      ...(picked
-        ? {
-            fromSuggestion: {
-              digest: bubbleDigestsOf(picked.bubbles),
-              id: picked.id,
-            },
-          }
         : {}),
       typed: true,
     }

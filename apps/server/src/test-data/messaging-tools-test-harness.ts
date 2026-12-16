@@ -1,8 +1,6 @@
 import "./only-in-tests";
 import { afterEach, beforeEach, expect } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rmSync } from "node:fs";
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { lifeServerOf, tool } from "../host/http/mcp-tool";
@@ -16,10 +14,6 @@ import type {
   MessagingSource,
 } from "../host/messaging/chat-fold";
 import { CHAT_MARKS, CHAT_READ_THROUGH } from "../host/messaging/chat-marks";
-import type {
-  SuggestionChat,
-  SuggestionDeps,
-} from "../host/messaging/quick-suggestions";
 import type { TranslateDeps } from "../host/messaging/translate-text";
 import { OWNER_CHANGES } from "../host/settings/owner-changes";
 import type { Deletions } from "../memory/corrections/deletions";
@@ -93,30 +87,9 @@ export const deps: ChatReadDeps = {
 };
 
 export const REF = chatRefOf("whatsapp", BEN);
-export let modelDir: string;
-export let reply: unknown;
 export let translated: unknown[];
 export const chatNow = (ref: string) =>
-  Promise.resolve(
-    ref === REF
-      ? {
-          chat: {
-            isGroup: false,
-            languages: ["fr"],
-            marks: undefined,
-            matter: null,
-            messages: wa.reads.page(BEN, {}, 30),
-            name: "Ben",
-            notify: "on",
-            ownerNames: ["Tom"],
-            person: "person:ben",
-            ref,
-            source: "whatsapp",
-          } satisfies SuggestionChat,
-          key: `whatsapp ${BEN}`,
-        }
-      : undefined
-  );
+  Promise.resolve(ref === REF ? wa.reads.page(BEN, {}, 30) : undefined);
 export const SHORT = {
   kind: "chat" as const,
   quotes: [],
@@ -124,15 +97,6 @@ export const SHORT = {
   writer: "owner" as const,
 };
 export const style = () => Promise.resolve({ digest: "s1", lines: [SHORT] });
-export const suggestions = (): SuggestionDeps => ({
-  ask: () => Promise.resolve(reply),
-  cards: () => [],
-  chat: chatNow,
-  dir: modelDir,
-  now: deps.now,
-  owner: () => ({ languages: ["en"], translateInto: "en" }),
-  style,
-});
 export const translate: TranslateDeps = {
   ask: (input) => {
     translated.push(input);
@@ -141,11 +105,7 @@ export const translate: TranslateDeps = {
   chat: chatNow,
   style,
 };
-export const model = () => ({
-  pushes: join(modelDir, "pushes.json"),
-  suggestions: suggestions(),
-  translate,
-});
+export const model = () => ({ translate });
 
 export const TAKES: ChatTakes = {
   edit: { maxAgeS: 900 },
@@ -161,16 +121,6 @@ export const TAKES: ChatTakes = {
 export function useMessagingToolsSetup() {
   beforeEach(() => {
     cards = SENT_CARDS;
-    modelDir = mkdtempSync(join(tmpdir(), "suggestions-"));
-    reply = {
-      needed: true,
-      suggestions: [
-        {
-          bubbles: ["Parfait", "à 8h alors"],
-          translations: ["Perfect", "8 then"],
-        },
-      ],
-    };
     translated = [];
     deletions = NO_DELETIONS;
     wa = fakeMessaging([{ chat: BEN, members: ["+33600000001"] }]);
@@ -348,7 +298,6 @@ export const ARGS: Record<string, Record<string, unknown>> = {
   read_chat_list: {},
   read_messaging_chat_page: { chat: chatRefOf("whatsapp", BEN) },
   read_message_versions: { message: `msg:whatsapp|${id("2")}` },
-  read_quick_suggestions: { chat: chatRefOf("whatsapp", BEN) },
   read_voice_note_transcript: { message: `msg:whatsapp|${id("1")}` },
   search_chat_messages: { q: "dinner" },
   adapt_message_to_chat_language: {
@@ -358,16 +307,13 @@ export const ARGS: Record<string, Record<string, unknown>> = {
   },
 };
 
-/** A test's own network, deletions, open cards or model reply, until the next test's setup. */
+/** A test's own network, deletions or open cards, until the next test's setup. */
 export const set = {
   cards: (value: typeof cards) => {
     cards = value;
   },
   deletions: (value: Deletions) => {
     deletions = value;
-  },
-  reply: (value: unknown) => {
-    reply = value;
   },
   sources: (value: MessagingSource[]) => {
     sources = value;

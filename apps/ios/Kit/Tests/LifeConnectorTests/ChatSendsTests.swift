@@ -268,8 +268,8 @@ private typealias Flag = Box<Bool>
     await again.value
 }
 
-/// An agent's draft blocked by a new message: the banner names who wrote and Life is redrafting until a newer draft or
-/// a suggestion lands; his next Send ends it too.
+/// An agent's draft blocked by a new message: the banner names who wrote and Life is redrafting until a newer draft
+/// lands; his next Send ends it too.
 @Test @MainActor func aBlockedAgentDraftIsRedraftedUntilANewOneLands() async {
     let entry = Entry()
     let sends = sends(entry)
@@ -314,7 +314,7 @@ private typealias Flag = Box<Bool>
     let sends = sends(entry, handBack: handBack)
     let slot = Box(ComposerStore<String>.Slot())
     slot.value.text = "hey"
-    (slot.value.seenUpTo, slot.value.fromSuggestion) = (msg(3), "sug_1")
+    slot.value.seenUpTo = msg(3)
     sends.giveBack = { slot.value.giveBack($0, file: \.id) }
     let submission = DraftEditSubmission(
         session: UUID(), edit: .init(ref: "dec_a", title: "To Ben", matter: "mat_1", kind: .byHand(original: ["Hi"])),
@@ -328,7 +328,6 @@ private typealias Flag = Box<Bool>
     #expect(slot.value.bubbles.map(\.words) == ["Hello Ben", "hey"])
     let mine = try #require(slot.value.ownerComposedMessage(into: ben, isTranslated: false, files: [], newest: msg(9)))
     #expect(mine.seenUpTo == msg(9))
-    #expect(mine.fromSuggestion == nil)
     let again = Task { await sends.send(mine) }
     while entry.asked.count < 2 { await Task.yield() }
     #expect(entry.typed.map(\.words) == [["Hello Ben", "hey"]])
@@ -527,8 +526,8 @@ private typealias Flag = Box<Bool>
 // MARK: The composer's words
 
 /// Regression case `outgoing-translation-exact` (the card's half): in a translated chat the card's `text` is the
-/// translation and `translation` his words; one bubble goes as `text`, 2 to 6 as `bubbles`; a picked suggestion names
-/// its `sug_…` id; a given-back Send returns his own words before what he typed since.
+/// translation and `translation` his words; one bubble goes as `text`, 2 to 6 as `bubbles`; a given-back Send returns
+/// his own words before what he typed since.
 @Test @MainActor func theCardCarriesExactlyWhatIsShown() throws {
     var slot = ComposerStore<String>.Slot()
     slot.text = "On my way"
@@ -539,18 +538,14 @@ private typealias Flag = Box<Bool>
     #expect(one.draft.translation == "On my way")
     #expect(one.draft.bubbles == nil)
     #expect(one.seenUpTo == msg(3))
-    #expect(one.fromSuggestion == nil)
 
-    var picked = ComposerStore<String>.Slot()
-    picked.bubbles = [.init(words: "Parfait"), .init(words: "à 8h alors")]
-    (picked.seenUpTo, picked.fromSuggestion) = (msg(2), "sug_1")
-    let two = try #require(picked.ownerComposedMessage(into: ben, isTranslated: false, files: [], newest: msg(3)))
+    var multi = ComposerStore<String>.Slot()
+    multi.bubbles = [.init(words: "Parfait"), .init(words: "à 8h alors")]
+    multi.seenUpTo = msg(2)
+    let two = try #require(multi.ownerComposedMessage(into: ben, isTranslated: false, files: [], newest: msg(3)))
     #expect(two.draft.bubbles == ["Parfait", "à 8h alors"])
     #expect(two.draft.text == nil)
     #expect(two.seenUpTo == msg(2))
-    #expect(two.fromSuggestion == "sug_1")
-    let json = String(decoding: try JSONEncoder().encode(two), as: UTF8.self)
-    #expect(json.contains(#""fromSuggestion":"sug_1""#))
 
     // Editing his words mutes Send until translated again.
     slot.text = "On my way now"
@@ -626,7 +621,7 @@ private typealias Flag = Box<Bool>
     typing.isAllowed = true
     typing.load("Parfait")
     typing.changed(to: "Parfait")
-    #expect(state.acts.isEmpty)  // a suggestion loaded is not typing
+    #expect(state.acts.isEmpty)  // a draft loaded is not typing
     typing.changed(to: "Parfait!")
     #expect(state.acts == [true])
     clock.value.addTimeInterval(9)
@@ -679,31 +674,12 @@ private typealias Flag = Box<Bool>
     }
 }
 
-@Test func suggestionsStepAsideOnceAnythingNewerIsInTheChat() throws {
-    let ready = try JSONDecoder.wire.decode(
-        QuickSuggestions.self, from: Data(wireText("life/read_quick_suggestions_ready.json").utf8))
-    let answered = try #require(ready.forMessage)
-    let newer = try #require(MessageRef("msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/4"))
-    #expect(ready.isShown(newest: answered, isMine: false))
-    // His draft went, or he wrote from another device: the chip would repeat it.
-    #expect(!ready.isShown(newest: newer, isMine: true))
-    // Ben wrote again: they answer an older message.
-    #expect(!ready.isShown(newest: newer, isMine: false))
-}
-
 // MARK: New answers, from B's fixtures
 
 @Test func everyNewAnswerDecodes() throws {
     func decoded<V: Decodable>(_ type: V.Type, _ name: String) throws -> V {
         try JSONDecoder.wire.decode(type, from: Data(wireText("life/\(name).json").utf8))
     }
-    let ready = try decoded(QuickSuggestions.self, "read_quick_suggestions_ready")
-    #expect(ready.state == .ready)
-    #expect(ready.suggestions.first?.id == "sug_c27e8d7c817597e2a06d92ace7754775_0")
-    #expect(ready.suggestions.first?.bubbles == ["Parfait", "à 8h alors"])
-    #expect(ready.forMessage == MessageRef("msg:whatsapp|whatsapp:33600000001@s.whatsapp.net/3"))
-    #expect(try decoded(QuickSuggestions.self, "read_quick_suggestions_none").why == "No reply needed")
-    #expect(try decoded(QuickSuggestions.self, "read_quick_suggestions_gone").state == .gone)
     #expect(try decoded(TranslatedText.self, "adapt_message_to_chat_language").text == "ส่งให้แล้วนะครับ")
     #expect(try decoded(OwnerMessageSubmission.self, "submit_request_for_owner_typed").ref == "dec_000000000001")
     #expect(try decoded(ChatActAnswer.self, "act_in_chat_done").done == true)

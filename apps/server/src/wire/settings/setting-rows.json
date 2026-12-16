@@ -264,16 +264,16 @@
   },
   {
     "key": "messaging.agentReplies",
-    "label": "Agent reply drafts",
-    "caption": "Draft replies with your agents and show them on Home",
+    "label": "Draft my replies",
+    "caption": "Draft replies as cards when someone writes and you owe an answer",
     "section": "messaging",
     "rules": ["phone", "leaves"],
     "info": {
-      "title": "Agent reply drafts",
-      "what": "Replaces quick suggestions in private and group chats with reply drafts from your existing agents, shown on Home and in the chat.",
-      "effect": "An agent can check related matters and conversations before proposing a reply you can send, edit, defer, or skip. Drafts use that agent's provider and quota and may take longer. Turning this off brings back quick suggestions.",
-      "default": "Off, so chats keep using quick suggestions.",
-      "note": "Nothing is sent until you tap Send. Automatic drafts pause while Only what I ask for is on or no agent is available."
+      "title": "Draft my replies",
+      "what": "When someone writes to you and a reply is owed, Life's agent drafts one as a card on your default agent runtime, shown on Home and in the chat.",
+      "effect": "Your agent can check related matters, chats and your memory before proposing a reply you can send, edit, defer, or drop. Works as your standing ask even while Only what I ask for is on, and uses your default agent runtime's provider and quota. When off, Life makes no reply drafts.",
+      "default": "Off, so Life makes no reply drafts.",
+      "note": "Nothing is sent until you tap Send."
     }
   },
   {

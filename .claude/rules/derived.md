@@ -37,9 +37,7 @@ nor the state above, and on one this file does not name:
 Host's own rebuildable state, also never exported: `chat-files/`, a chat file's thumbnails, playable and Lottie forms
 (`host/http/chat-files-routes.ts`), least recently served evicted past 2 GB, made again on the next ask;
 `chat-changes.sqlite` and `chat-changes.stamp` (`chat-sync`'s facts for the held `chat.changed` poll): delete them and
-its next pass starts fresh, his app rereading once. `quick-suggestions/` (one file per chat state,
-`host/messaging/quick-suggestions.ts`) and `suggestion-pushes.json` (`host/messaging/suggestion-sync.ts`): swept after
-14 days; deleted, a chat's suggestions are made again on its next ask and an old notification answers `gone`.
+its next pass starts fresh, his app rereading once.
 `chat-leases.json` (the chats his phone has open now, 60 s leases, `host/messaging/chat-leases.ts`): deleted, his
 phone's next read takes them again.
 

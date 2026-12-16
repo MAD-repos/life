@@ -214,14 +214,10 @@ struct RootView: View {
             if case .requestForOwner(let pushId, let card, let origin, let client) = route {
                 // No card kept (a chat-draft card, or the service timed out): read first, to land on its chat page.
                 if card == nil {
-                    door.replace(with: .draftLanding(.init(pushId: pushId, kind: .card, life: origin, client: client)))
+                    door.replace(with: .draftLanding(.init(pushId: pushId, life: origin, client: client)))
                 } else {
                     door.replace(with: .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)))
                 }
-            } else if case .suggestion(let pushId, let kept, let origin, let client) = route {
-                let landing = DraftLandingPresentation(
-                    pushId: pushId, kind: .suggestion(kept: kept), life: origin, client: client)
-                door.replace(with: .draftLanding(landing))
             } else if case .appointment(_, let kept, let origin, let client) = route,
                 PairingStamp(life: origin, client: client).matches(life.pairedLife),
                 let url = kept.flatMap({ try? Appointment.parsed($0) })?.calendarURL()

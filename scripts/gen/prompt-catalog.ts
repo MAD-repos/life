@@ -306,12 +306,6 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Files and photos",
     when: "By day on arrival (`describeFilesOnArrival`), at night for recent files (`gather`), and in an Instagram import.",
   },
-  "messaging-quick-suggestions": {
-    input:
-      "Input: the chat's last 30 messages oldest first (at most 6000 characters), its communication style, group or not, the chat's language and his, the language translations go into.",
-    subgroup: "Replies",
-    when: "When he opens a chat he has not answered (`read_quick_suggestions`), and in `chat-sync` on an arrival no agent wakes for or after a card's send was blocked (`host/messaging/suggestion-sync.ts`); once per chat state, after the code pre-check (`suggestionNeedOf`, `host/messaging/quick-suggestions.ts`).",
-  },
   "messaging-translate": {
     input:
       "Input: his text, the target language, the chat's communication style and its last 10 messages oldest first.",

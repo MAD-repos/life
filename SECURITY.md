@@ -35,12 +35,11 @@ agents that act for him. This page says what it protects and what it does not.
   writes no Keychain item; one an older Life left there is still handed to the helper in its environment.
 - Messaging's Life-only state under `LIFE_STATE_DIR`: `chat-marks.json`, `chat-read-through.json`, `portal-joins.json`,
   `imessage-automation.json` (what its live test proved, and the ids of the rows it made) and `imessage-cli/` (the pinned tool),
-  `suggestion-pushes.json` (each suggestion push's chat and message, 14 days), `style-wants.jsonl` (the styles a read
-  wanted made), `draft-files/` (a typed card's files, until no card names one);
+  `style-wants.jsonl` (the styles a read wanted made), `draft-files/` (a typed card's files, until no card names one);
   the chat file token's key, `chatFileKey`, beside `pushIdKey`; and the double-puppet registration, in `BRIDGES` (Life's
   machine folder). Derived and rebuildable, never in an export or backup: `chat-search.sqlite`, `chat-changes.sqlite`
   and its stamp (`chat-changes.stamp`), `chat-leases.json` (the chats his phone has open), `chat-files/` (a chat file's
-  converted forms), `quick-suggestions/` (one file per chat state, 14 days). None of it is memory.
+  converted forms). None of it is memory.
 - One Matrix `/sync` long-poll to his own homeserver (loopback), by `chat-sync`. His account joins a bridged room two
   ways only: a card's send joins its one room, as before; Life joins the other invited portals only after the one-room
   join proof passed (`portal-joins.json`).
@@ -68,9 +67,7 @@ the reads-only connector, the nightly, pushes, the CLI) never hold it. An app on
 with a model (his Claude or ChatGPT) passes it to that model's provider. Life never pays: he does, in his bank's app.
 One exception (his ask of 8 Dec 2026): Messaging reads show his messages as their app does, unredacted, to his token
 only, so also to the provider of a model app on his token (see "What leaves the Mac"). Model calls on them
-(suggestions, translation, chat styles) take the same path as every other model call: quick suggestions read a chat's
-last 30 messages and its style, when he opens a chat he hasn't answered or one gets a message no agent wakes for (off:
-mute or archive the chat, or set its notifications off); `adapt_message_to_chat_language`, his words, the chat's last 10 messages and its style,
+(translation, chat styles) take the same path as every other model call: `adapt_message_to_chat_language` reads his words, the chat's last 10 messages and its style,
 on his tap of Better wording only; each chat style (groups, and 1:1s and mail recipients with no page), a sample of
 that chat's messages, his and others', made on demand when a draft needs one, on events and at night (off: Life's model
 calls, Settings → AI, as person styles). Translation is otherwise on his phone; nothing leaves.
@@ -247,10 +244,10 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
 - To a registered agent's runtime (his Claude subscription, his Codex subscription: OpenAI, or pi on OpenRouter with Life's key, to zero-retention hosts only — DeepInfra and Morph for background sessions, and Morph, Together and Baseten priority endpoints falling back to DeepInfra and Morph for interactive sessions and their follow-throughs: the owner's yes of 22 Nov 2026, `docs/plans/pi-runtime.md`, and #1931): its brief and packet
   (his words, its notes, the facts of its queued events (for a payment: its amount, in EUR too, its currency, whether it is spending, the money app's category, and when; for an arrival at a place: when he arrived, and where: its coordinates), its open decision) (his yes to the agent service, 18 Nov 2026; his
   yes to Codex as a runtime, 18 Nov 2026).
-- With Agent reply drafts on, fresh unanswered private and group chats can wake an existing worker.
-  Its runtime receives the chat key, message and sender references and time, then the conversation, style
-  and related records the worker reads. This can use a different provider and quota from quick suggestions.
-  Turn it off in Messaging settings on the phone. The same explicit approval is required before a send.
+- With Draft my replies (`messaging.agentReplies`) on, a reply matter opened when someone writes and a reply is owed
+  routes to a worker on his default agent runtime even while Only what I ask for is on. Its runtime receives the chat
+  words, style and related records the worker reads, like any matter. Turn it off in Messaging settings on the phone.
+  The same explicit approval is required before a send.
 - From an agent of his own Life on pi (the main session included, for a public fact he asks: his word of 8 Dec 2026), its `web_search` queries, with his key, to the providers his `agentService.webSearch`
   names, else in Life's order (the owner's yes of 22 Nov 2026, relayed by the orchestrator session): Tavily (`api.tavily.com`; 1,000 free
   credits a month; the account's terms, not reviewed here), Serper (`google.serper.dev`; Google's
@@ -269,15 +266,14 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   agents get. An agent of his own Life that finds a token elsewhere (a skill, an MCP server, 1Password) is held only
   by its brief.
 - His chats in Messaging (`read_chat_list`, `read_messaging_chat_page`, `read_message_versions`, `search_chat_messages`,
-  `read_quick_suggestions`, `adapt_message_to_chat_language`, `/chat-files`, chat pictures, voice-note timings: `read_voice_note_transcript`): to his apps on his token only, never a paired agent: his phone over
+  `adapt_message_to_chat_language`, `/chat-files`, chat pictures, voice-note timings: `read_voice_note_transcript`): to his apps on his token only, never a paired agent: his phone over
   the Mac link (end to end encrypted), and any app on his token that is a chat with a model (his Claude or ChatGPT
   connector), which passes what it reads, unredacted, to that model's provider, as for the IBAN above. Off: don't
   connect that app, or remove its sign-in. Only the chat list's first page is cached on the phone's disk (his yes of 10 Dec 2026):
   encrypted with a pairing-specific key derived from this install's Keychain secret, protected with
   NSFileProtectionComplete and excluded from backups; edits, marks, rereads, local hides and pairing changes clear it. Messages, images
   and chat pictures stay in memory; chat-file HTTP responses use a memory-only URLCache cleared on a deletion or hide; a GIF's video or a file he opens full page goes to a protected temp file deleted
-  when its page closes and at every launch. One exception: a draft-ready notification (an agent's draft into a chat, or a
-  quick suggestion) keeps its title and the draft's words, which iOS stores with the notification until it is
+  when its page closes and at every launch. One exception: a draft-ready notification (an agent's draft card into a chat) keeps its title and the draft's words, which iOS stores with the notification until it is
   removed; its stored details hold only the push id, a digest of the words shown and the pairing, never the chat, its
   handles or its messages, and the phone reads those again from the Mac when he taps or sends. Other cards'
   notifications keep the card, as before.
@@ -331,11 +327,10 @@ Mac only, never through Ask Life or a phone field. The voice server (`apps/voice
   was asked; the answers are dropped (his issue life#1667). Nothing goes to Life's developer.
 - To his own voice server, which Life's helper runs on the Mac: his corrections about recordings, and the pushes to his
   phone, ids only (his yes of 28 Nov 2026; `apps/push-relay/push.ts`): a push kind from a fixed list (a new card, an appointment
-  added to his calendar, a quick suggestion ready for a chat (`chat.suggestions_ready`, its id one-way from the chat
-  and its newest message), a voice ask heard, answered or failed, cards or suggestions gone from his inbox, the
+  added to his calendar, a voice ask heard, answered or failed, cards gone from his inbox, the
   Pendant's audio waiting or processed), a push level (passive, active or time-sensitive) and opaque push ids of 16 hex characters made with a
   key that never leaves the Mac. Never a word of his or Life's, a ref, a name, a title or a count, and no badge: the
-  phone counts its inbox itself. An alert's words are fixed per kind ("Life needs your answer", "Added to your calendar", "A draft is ready", "Life heard
+  phone counts its inbox itself. An alert's words are fixed per kind ("Life needs your answer", "Added to your calendar", "Life heard
   you"…), the same for everyone, written where it is sent (`apps/push-relay/apns-request.ts`); his phone then reads the card or the
   event from the connector and writes the notification's text itself, on his lock screen and his Watch. When cards
   leave his inbox (answered, withdrawn, lapsed), a background push carries their same opaque ids alone, and the phone

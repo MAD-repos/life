@@ -32,7 +32,6 @@ import Testing
     read.give(.success(nil))
     await settle()
     guard case .gone = gone.state else { Issue.record("\(String(describing: gone.state))"); return }
-    #expect(DraftReadyNotification.handled == "That draft was already handled")
 }
 
 @MainActor @Test func outOfReachShowsTheNoticeAndReadsAgainOnceOnReach() async {
@@ -133,24 +132,23 @@ import Testing
 
 @MainActor @Test func aCardOutOfReachWaitsForReachThenOpensItsChat() async {
     let (read, clock, reach) = (Held<NotifiedDraft?>(), FakeClock(), FakeReach())
-    let mai = NotifiedDraft.chat(.chat(ChatRef(source: "whatsapp", key: "mai")), name: "Mai", composer: nil)
+    let mai = NotifiedDraft.chat(.chat(ChatRef(source: "whatsapp", key: "mai")), name: "Mai")
     let resolver = DraftLanding(read: { try await read.wait() }, whyOutOfReach: { reach.why }, sleep: clock.sleep)
     await settle()
     reach.why = "Your Mac isn't answering"
     read.give(.failure(MCPError.unreachable))
     await settle()
-    #expect(resolver.end(isCard: true) == nil)  // never the card page while out of reach
+    #expect(resolver.end == nil)  // never the card page while out of reach
     reach.why = nil
     resolver.noteReach()
     await settle()
     read.give(.success(mai))
     await settle()
-    #expect(resolver.end(isCard: true) == .to(mai))
+    #expect(resolver.end == mai)
 
     let gone = DraftLanding(read: { try await read.wait() }, whyOutOfReach: { reach.why }, sleep: clock.sleep)
     await settle()
     read.give(.success(nil))
     await settle()
-    #expect(
-        gone.end(isCard: true) == .to(.card) && gone.end(isCard: false) == .list(line: DraftReadyNotification.handled))
+    #expect(gone.end == .card)
 }

@@ -123,8 +123,6 @@ doc named.
   named**, once, never retried, through its own bridges, Messages.app, or Gmail via gog; a typed card is his own card,
   answered by his Send; his chat acts (unreact, unsend, receipts, typing) only on his tap through `actInChatByHisWord`;
   iMessage automation's test only on his tap. `acts-and-sends.md`.
-- **Quick suggestions are words, never acts:** Life's model may write reply suggestions for an unanswered chat
-  (derived, no tools); they are never a card, never sent, and push ids only. `host/messaging/quick-suggestions.ts`.
 - **Nothing leaves the Mac but what `SECURITY.md` lists** ("What leaves the Mac"). Add nothing without him.
 - **The audit test: a fresh agent asked "will any of my data leak?" must answer "safe"** (packaging spec, `docs/plans/2026-11-28-packaging/spec.md` §5). Every third party Life talks
   to is named in `SECURITY.md` "What leaves the Mac" and at its code (a privacy line: what leaves, to whom, how to turn

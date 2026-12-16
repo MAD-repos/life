@@ -13,17 +13,14 @@ import Testing
     #expect(!DraftReadyNotification.body(bubbles).contains("+2"))
 }
 
-@Test func itKeepsOnlyTheSuggestionAndTheDigest() throws {
-    let kept = DraftReadyNotification.Kept(suggestion: "sug_1", digest: DraftReadyNotification.digest(of: ["Hi Mai"]))
+@Test func itKeepsOnlyTheDigest() throws {
+    let card = DraftReadyNotification.Kept(digest: DraftReadyNotification.digest(of: ["Hi Mai"]))
+    let encoded = try JSONEncoder().encode(card)
     let keys = try #require(
-        try JSONSerialization.jsonObject(with: JSONEncoder().encode(kept)) as? [String: Any]
+        try JSONSerialization.jsonObject(with: encoded) as? [String: Any]
     ).keys
-    #expect(Set(keys) == ["suggestion", "digest"])
-    #expect(try JSONDecoder().decode(DraftReadyNotification.Kept.self, from: JSONEncoder().encode(kept)) == kept)
-    let card = DraftReadyNotification.Kept(digest: kept.digest)
-    #expect(
-        Set(try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(card)) as? [String: Any]).keys)
-            == ["digest"])
+    #expect(Set(keys) == ["digest"])
+    #expect(try JSONDecoder().decode(DraftReadyNotification.Kept.self, from: encoded) == card)
 }
 
 @Test func anyChangeToTheBubblesChangesTheDigest() {

@@ -14,9 +14,6 @@ public enum NotificationRoute: Sendable, Equatable {
     /// `CalendarNotification.appointmentKey`) with its issuing pairing (`requestForOwnerLife`, `requestForOwnerClient`); a tap opens
     /// Calendar on it only under that exact pairing, or the thread otherwise.
     case appointment(String, kept: String?, life: String? = nil, client: String? = nil)
-    /// A quick suggestion Life made (`kind` `chat.suggestions_ready`): its `pushId`, and the ids the service kept
-    /// (`DraftReadyNotification.keptKey`: the suggestion id and its bubbles' digest) with its pairing stamp.
-    case suggestion(String, kept: String?, life: String?, client: String?)
     /// A Pendant alert the phone posted itself (`IncidentNotifier`, `route` `pendant`): a tap opens the Pendant.
     case pendant
     /// Life's thread targeting a specific spoken/thread exchange (`thread.heard`, `thread.answered`, `thread.failed`),
@@ -26,16 +23,8 @@ public enum NotificationRoute: Sendable, Equatable {
     /// shown, so never tapped (`kind` `requestsForOwner.removed`). Their notifications are removed.
     case removed(Set<String>)
 
-    /// The push id a card's or a suggestion's notification carries: what `removed` names.
+    /// The push id a card's notification carries: what `removed` names.
     public var pushId: String? {
-        switch self {
-        case .requestForOwner(let id, _, _, _), .suggestion(let id, _, _, _): id
-        case .appointment, .pendant, .thread, .removed: nil
-        }
-    }
-
-    /// A card's push id alone (`.requestForOwner`): what an inbox read can say is gone.
-    public var cardPushId: String? {
         if case .requestForOwner(let id, _, _, _) = self { id } else { nil }
     }
 
@@ -54,13 +43,6 @@ public enum NotificationRoute: Sendable, Equatable {
             self = .appointment(
                 pushId,
                 kept: userInfo[CalendarNotification.appointmentKey] as? String,
-                life: userInfo[OwnerRequestNotification.lifeKey] as? String,
-                client: userInfo[OwnerRequestNotification.pairingKey] as? String)
-        } else if kind == DraftReadyNotification.suggestionKind, let pushId = userInfo["pushId"] as? String {
-            // Before the `pushId` fallback: a suggestion's push is never read as a card.
-            self = .suggestion(
-                pushId,
-                kept: userInfo[DraftReadyNotification.keptKey] as? String,
                 life: userInfo[OwnerRequestNotification.lifeKey] as? String,
                 client: userInfo[OwnerRequestNotification.pairingKey] as? String)
         } else if kind == "exactAlert.matched" || kind?.hasPrefix("thread.") == true {

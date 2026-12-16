@@ -267,12 +267,6 @@ const ALERTS: Record<
     category: "life.calendar",
     title: "Life",
   },
-  // A quick suggestion: the phone writes its draft's words from the connector (`read_quick_suggestions`).
-  "chat.suggestions_ready": {
-    body: "A draft is ready",
-    category: "life.suggestion",
-    title: "Life",
-  },
   // A local exact alert match: fixed generic words, zero private text leaves the Mac.
   "exactAlert.matched": {
     body: "Open Life to see what matched.",

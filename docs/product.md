@@ -155,20 +155,18 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - Above the composer, “<who> wrote since this draft. Life is redrafting…” appears when a new message stops an agent’s draft while Life prepares its replacement.
 - “Better wording” appears in the composer’s translation row when translation is on and ready; it asks his provider to improve the translated bubbles in his writing style, and is unavailable while Life is out of reach.
 - “Unsend for everyone” appears in his own message’s long-press menu while its network supports it and its allowed time remains; tapping it asks for confirmation before removing the message for everyone in that chat.
-- Settings → Messaging → Agent reply drafts replaces quick suggestions in direct and group chats. It starts off.
-  The agent can leave a conversation alone, use the current thread or check related conversations and matters.
-  A proposal appears on Home and in the chat as one request. Edit changes the shared draft. Later defers it.
-  Skip dismisses it without closing a matter. Only Send approves the displayed words for the named chat.
-  If no worker is available, the composer stays available for his own reply.
-- A draft into a chat (an agent's chat-draft card, or a quick suggestion Life made when someone wrote) notifies as
-  "Draft for Mai is ready", every bubble whole in its body and its expanded view, never a chat strip or picture. Its
-  actions are Send, Edit… (opens the chat) and, on an agent's card, Later. Send reads the draft again first and sends
-  nothing if it changed ("That draft changed. Open the chat"); a quick suggestion goes as his own message, never
-  queued, and "Mai wrote since" stops it as Life words it. A tap reads the draft under a loading skeleton (never the
-  last screen, no keyboard), then opens its chat page (a suggestion's bubbles in the composer); a card with no chat
-  draft opens the card. A draft already answered says "That draft was already handled" atop its chat page, or
-  Messaging's list when the read names no chat. Out of reach, the skeleton shows the out-of-reach notice and reads
-  again once Life answers; a read that fails, or 15 s with no answer, ends on Messaging's list with "Couldn't open
+- Settings → Messaging → Draft my replies (`messaging.agentReplies`) starts off. When on, a reply matter opened when
+  someone writes and a reply is owed goes to an agent on his default agent runtime (even while Only what I ask for is
+  on) to draft a reply as a card shown on Home and in the chat; off, no drafts are made automatically. The agent can
+  leave a conversation alone, use the current thread or check related conversations, memory and matters. Edit changes
+  the shared draft, Later defers it, and only Send approves the displayed words for the named chat.
+- An agent's chat-draft card notifies as "Draft for Mai is ready", every bubble whole in its body and its expanded view,
+  never a chat strip or picture. Its actions are Send, Edit… (opens the chat) and Later. Send reads the draft again
+  first and sends nothing if it changed ("That draft changed. Open the chat"); "Mai wrote since" stops it as Life words
+  it. A tap reads the draft under a loading skeleton (never the last screen, no keyboard), then opens its chat page; a
+  card with no chat draft opens the card. A draft already answered says "That draft was already handled" atop its chat
+  page, or Messaging's list when the read names no chat. Out of reach, the skeleton shows the out-of-reach notice and
+  reads again once Life answers; a read that fails, or 15 s with no answer, ends on Messaging's list with "Couldn't open
   that draft: <reason>". Messages themselves never notify: the real apps do.
 - Out of reach, every Messaging screen shows the same inline notice as the thread at the top of its content
   (its title, then "Since 5:00 PM. Nothing is sent until your computer answers", or "until you're online"), never a toast, and its marks are off: rows

@@ -14,24 +14,15 @@ import {
   ARGS,
   BEN,
   callTool,
-  deps,
   id,
-  model,
-  REF,
   SHORT,
   set,
   sources,
-  steadyTokens,
   toolAnswerOf,
   translated,
   useMessagingToolsSetup,
   wa,
 } from "../../../test-data/messaging-tools-test-harness";
-import {
-  suggestionPushIdOf,
-  suggestionsFor,
-} from "../../messaging/quick-suggestions";
-import { recordSuggestionPush } from "../../messaging/suggestion-sync";
 import { notHis } from "../mcp-tool";
 
 useMessagingToolsSetup();
@@ -183,52 +174,6 @@ test("read_voice_note_transcript resolves an iMessage voice note's chat from its
     process.env.VOICE_TOKEN = token;
     rmSync(dir, { force: true, recursive: true });
   }
-});
-
-test("read_quick_suggestions answers a chat's suggestions, or its notification's by pushId with the last three messages; gone once the chat moved on", async () => {
-  const ready = await toolAnswerOf("read_quick_suggestions", { chat: REF });
-  expect(ready.state).toBe("ready");
-  // chat-row-draft-shows-stored-suggestion: made on open, with no push, it is already the chat's draft in the list.
-  expect((await toolAnswerOf("read_chat_list", {})).chats[0].draft?.by).toBe(
-    "suggestion"
-  );
-  const made = await suggestionsFor(REF, model().suggestions);
-  if (made.state !== "ready" || !made.file) {
-    throw new Error("not made");
-  }
-  await recordSuggestionPush(made, made.file, deps.now(), model().pushes);
-  const pushId = suggestionPushIdOf(REF, made.forMessage);
-  const pushed = await toolAnswerOf("read_quick_suggestions", { pushId });
-  expect(pushed.recent).toHaveLength(3);
-  expectWire("read_quick_suggestions_ready", steadyTokens(pushed));
-  // The list shows Life's suggestion as the chat's draft while no card holds it and its message is still the newest.
-  const listed = await toolAnswerOf("read_chat_list", {});
-  expect(listed.chats[0].draft).toEqual({
-    by: "suggestion",
-    preview: "Parfait à 8h alors",
-    requestForOwner: null,
-  });
-  expectWire("read_chat_list_suggestion", listed);
-  expectWire(
-    "read_quick_suggestions_gone",
-    await toolAnswerOf("read_quick_suggestions", { pushId: "p_unknown" })
-  );
-  wa.add(BEN, {
-    at: "2026-12-09T09:30:00.000Z",
-    id: id("9"),
-    sender: "+33600000001",
-    senderName: "Ben",
-    text: "Actually 9?",
-  });
-  expect((await toolAnswerOf("read_quick_suggestions", { pushId })).state).toBe(
-    "gone"
-  );
-  expect((await toolAnswerOf("read_chat_list", {})).chats[0].draft).toBeNull();
-  set.reply({ needed: false });
-  expectWire(
-    "read_quick_suggestions_none",
-    await toolAnswerOf("read_quick_suggestions", { chat: REF })
-  );
 });
 
 test("adapt_message_to_chat_language writes his words in the chat's language from its style and last messages, storing nothing", async () => {

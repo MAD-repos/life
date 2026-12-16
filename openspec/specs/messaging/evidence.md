@@ -44,11 +44,11 @@ iOS examples: `testTheHeadsOpenLinkTakesATap`.
 
 ## LIFE-J042
 
-Reply, translate, refine wording or use a suggestion
+Reply, translate or refine wording
 
-Evidence: [draft.ts](../../../apps/server/src/memory/asks/draft.ts), [quick-suggestions.ts](../../../apps/server/src/host/messaging/quick-suggestions.ts), [TranslationRow.swift](../../../apps/ios/Life/Messaging/TranslationRow.swift), [SwipeToReply.swift](../../../apps/ios/Life/Messaging/SwipeToReply.swift), [ChatComposer.swift](../../../apps/ios/Life/Messaging/ChatComposer.swift), [SuggestionChips.swift](../../../apps/ios/Life/Messaging/SuggestionChips.swift), [DraftLandingPage.swift](../../../apps/ios/Life/Messaging/DraftLandingPage.swift)
+Evidence: [draft.ts](../../../apps/server/src/memory/asks/draft.ts), [translate-text.ts](../../../apps/server/src/host/messaging/translate-text.ts), [TranslationRow.swift](../../../apps/ios/Life/Messaging/TranslationRow.swift), [SwipeToReply.swift](../../../apps/ios/Life/Messaging/SwipeToReply.swift), [ChatComposer.swift](../../../apps/ios/Life/Messaging/ChatComposer.swift), [DraftLandingPage.swift](../../../apps/ios/Life/Messaging/DraftLandingPage.swift)
 
-Related tests: [quick-suggestions.test.ts](../../../apps/server/src/host/messaging/quick-suggestions.test.ts), [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift)
+Related tests: [translate-text.test.ts](../../../apps/server/src/host/messaging/translate-text.test.ts), [Flows.swift](../../../apps/ios/LifeE2E/Flows.swift)
 
 iOS examples: `testASwipeOnAPhotoRepliesAndNeverOpensIt`.
 

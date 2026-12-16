@@ -14,12 +14,8 @@ import { effectOf } from "../../memory/ledger/instructions";
 import { deliveryOf } from "../../memory/owner-requests/owner-request-delivery";
 import type { InboxRequestForOwner } from "../../memory/owner-requests/owner-request-model";
 import { requestInstructionsOf } from "../../memory/owner-requests/owner-request-problems";
-import { isReplyCurrent } from "../../memory/owner-requests/proactive-reply";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
-import {
-  agentQuestionsNow,
-  readSubmittedRequestById,
-} from "../../memory/owner-requests/submitted-requests";
+import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { readPeople } from "../../memory/people/read-people";
 import { requestSubjectOf } from "../../memory/people/voice-guesses";
 import { readPaymentEvidenceProblem } from "../../memory/reads/payment-evidence";
@@ -40,10 +36,6 @@ import {
   readChatMarks,
   readOnceEach,
 } from "../messaging/chat-marks";
-import {
-  readSuggestionChat,
-  suggestionNeedOf,
-} from "../messaging/quick-suggestions";
 import { readInboxRequestsForOwner } from "./inbox";
 
 // A push for each agent's card the gate delivers, once, the only push of cards (the v4 plan, bundle E; Life's own checks
@@ -98,7 +90,6 @@ function gateStatesOf(now: Date) {
     notDelivered: new Set(
       states.flatMap(([id, x]) => (x.state === "delivered" ? [] : [id]))
     ),
-    replies: new Set(cards.filter((d) => d.proactiveReply).map((d) => d.id)),
     projects: new Map(
       open.flatMap((d) => (d.project ? [[d.id, d.project] as const] : []))
     ),
@@ -153,7 +144,7 @@ async function pushNew(
   now = clock(),
   notifyOf = cardNotifyNow
 ) {
-  const { projects, silent, replies } = gateStatesOf(now);
+  const { projects, silent } = gateStatesOf(now);
   const { urgentWithinHours } = readPreferences();
   const today = dayNow(now);
   const before = readJson<Seen>(SEEN);
@@ -209,12 +200,7 @@ async function pushNew(
           },
         ];
   });
-  await pushInOrder(
-    pushes,
-    new Map(
-      fresh.filter((c) => replies.has(c.ref)).map((c) => [c.pushId, c.ref])
-    )
-  );
+  await pushInOrder(pushes);
 }
 
 /**
@@ -247,43 +233,14 @@ export async function cardNotifyNow(now: Date) {
   };
 }
 
-const canPushReply = async (ref: string): Promise<boolean> => {
-  const draft = readSubmittedRequestById(ref)?.draft;
-  if (!(draft?.channel && draft.chat)) {
-    return false;
-  }
-  const now = clock();
-  const found = await readSuggestionChat(
-    chatRefOf(draft.channel, draft.chat),
-    now
-  ).catch((error: unknown) => {
-    log("run.error", { ...errorOf(error), step: "watch.requests_for_owner" });
-  });
-  const current = readSubmittedRequestById(ref);
-  return (
-    found !== undefined &&
-    suggestionNeedOf(found.chat, [], found.key, now) === undefined &&
-    current?.state === "open" &&
-    deliveryOf(current).state === "delivered" &&
-    isReplyCurrent(current)
-  );
-};
-
 /**
  * One at a time, in his inbox's order: the phone shows them as they come. Each one the voice server took is a
  * `requestForOwner.push_accepted` line (the voice server may still skip Apple), by its push id; Apple's answer is its `apns.sent` event there.
  */
-const didNotifyIfCurrent = async (
-  p: CardPush,
-  ref: string | undefined
-): Promise<boolean> =>
-  (ref === undefined || (await canPushReply(ref))) && (await notifyPhone(p));
-
-async function pushInOrder(pushes: CardPush[], replies: Map<string, string>) {
+async function pushInOrder(pushes: CardPush[]) {
   for (const p of pushes) {
-    const ref = replies.get(p.pushId);
     // biome-ignore lint/performance/noAwaitInLoops: in his inbox's order
-    if (await didNotifyIfCurrent(p, ref)) {
+    if (await notifyPhone(p)) {
       log("requestForOwner.push_accepted", {
         loudness: p.level,
         pushId: p.pushId,
@@ -310,7 +267,6 @@ const pushNewSubmittedRequests = (now = clock()) =>
         (d) =>
           d.state === "open" &&
           deliveryOf(d, now).state === "delivered" &&
-          isReplyCurrent(d) &&
           readPaymentEvidenceProblem(d) === undefined
       )
       .map((d) => ({

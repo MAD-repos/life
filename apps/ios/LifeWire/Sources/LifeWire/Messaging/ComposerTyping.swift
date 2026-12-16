@@ -3,7 +3,7 @@ import Foundation
 /// His typing, shown in a chat (D11, §10.5): only while his per-network switch and the chat both take it (`isAllowed`),
 /// else never called, so nothing leaves. His first keystroke says on; steady typing renews it every 10 s (the network's
 /// own timeout is 15 s), never more often; 10 s with no keystroke, Send, an emptied field, leaving the page or the app
-/// going away say off at once. Words put in the field for him (a suggestion, a draft) are not typing. Fire and forget.
+/// going away say off at once. Words put in the field for him (a draft) are not typing. Fire and forget.
 @MainActor
 public final class ComposerTyping {
     /// How often typing is renewed while he types, and how long with no keystroke ends it.

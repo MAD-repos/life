@@ -93,10 +93,6 @@ public protocol LifeAPI: Sendable {
     func readVoiceNoteTranscript(message: MessageRef) async throws -> VoiceNoteWords
     /// His `text` in `into` (BCP 47) as he writes in `chat` (`adapt_message_to_chat_language`, his provider), as `TranslatedText`.
     func adaptMessageToChatLanguage(_ text: String, into: String, chat: ChatRef) async throws -> TranslatedText
-    /// Life's quick suggestions for `chat` (`read_quick_suggestions`), as `QuickSuggestions`.
-    func readQuickSuggestions(chat: ChatRef) async throws -> QuickSuggestions
-    /// Read suggestions from the pairing that received the push.
-    func readQuickSuggestions(pushId: String, for target: PairingTarget) async throws -> QuickSuggestions
     /// Submit the owner's message to the chosen pairing and return its reference and version.
     func submitOwnerComposedMessage(_ card: OwnerComposedMessage, for target: PairingTarget) async throws
         -> OwnerMessageSubmission
@@ -360,27 +356,10 @@ public struct MCPLifeAPI: LifeAPI {
             as: TranslatedText.self)
     }
 
-    public func readQuickSuggestions(chat: ChatRef) async throws -> QuickSuggestions {
-        try await decodeWire(
-            try await client.call("read_quick_suggestions", ["chat": chat]), as: QuickSuggestions.self)
-    }
-
     public func webAddressProof(
         _ proof: WebAddressProof.Proof?, for target: PairingTarget
     ) async throws -> WebAddressProof.Answer {
         try await client.webAddressProof(proof, for: target)
-    }
-
-    public func readQuickSuggestions(pushId: String, for target: PairingTarget) async throws -> QuickSuggestions {
-        try await readQuickSuggestions(pushId: pushId, for: target, timeout: nil)
-    }
-
-    public func readQuickSuggestions(
-        pushId: String, for target: PairingTarget, timeout: TimeInterval?
-    ) async throws -> QuickSuggestions {
-        try await decodeWire(
-            try await client.call("read_quick_suggestions", ["pushId": pushId], for: target, timeout: timeout),
-            as: QuickSuggestions.self)
     }
 
     public func submitOwnerComposedMessage(_ card: OwnerComposedMessage, for target: PairingTarget) async throws

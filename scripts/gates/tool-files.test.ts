@@ -61,7 +61,6 @@ const TOOL_DOMAINS: Record<string, readonly string[]> = {
     "read_chat_list",
     "read_messaging_chat_page",
     "read_message_versions",
-    "read_quick_suggestions",
     "read_voice_note_transcript",
     "search_chat_messages",
     "adapt_message_to_chat_language",

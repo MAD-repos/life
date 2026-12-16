@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import {
   initiativeSince,
+  isAgentRepliesOn,
   ownerWorkSince,
   requestedWorkSince,
   settings,
@@ -15,6 +16,8 @@ import {
   OWNER_REQUEST_WITHDRAWN,
   REPLY_REACTED,
 } from "../events/events";
+import { readMatterById } from "../memory/matters/matter-index-reads";
+import { isReplyMatterKeyOf } from "../memory/replies/reply-matter";
 import type {
   AgentRow,
   AssignmentRow,
@@ -238,6 +241,16 @@ export const isPendingOwnerStart = (
     )
     .get(s.id);
 
+/**
+ * An assignment the agent service opened on a reply matter while his "Draft my replies" is on: his standing ask, so it
+ * counts as asked work under requests-only, while staying inferred (no `said`, the trust boundary still applies).
+ */
+const isStandingReplyAskOf = (s: AssignmentRow): boolean =>
+  s.opened_by === "agent_service" &&
+  s.matter_id !== null &&
+  isAgentRepliesOn() &&
+  isReplyMatterKeyOf(readMatterById(s.matter_id)?.matterKey);
+
 /** Admission for both the first selection and the recheck at claim, and for in-turn steering. */
 export const requestedWakeOf = (
   db: Database,
@@ -251,7 +264,16 @@ export const requestedWakeOf = (
   const wait = requestedWaitSince(db, s, since);
   const cutoff = Date.parse(since);
   const boundary = readBoundary(db, s.id);
-  const isFirst = isPendingOwnerStart(db, s, cutoff);
+  const isFirst =
+    isPendingOwnerStart(db, s, cutoff) ||
+    (!boundary &&
+      Date.parse(s.opened_at) >= cutoff &&
+      isStandingReplyAskOf(s) &&
+      !db
+        .query(
+          "select 1 from turn where assignment_id = ? and begun_at is not null limit 1"
+        )
+        .get(s.id));
   return {
     allowClock: wait !== undefined || isFirst,
     events: events.filter((e) => {

@@ -230,8 +230,8 @@
     },
     {
       "title": "What happens when I open an old alert?",
-      "trigger": "Host pushes an owner request, calendar addition, or quick suggestion via APNs, or phone detects a local Pendant or MacReach change.",
-      "outcome": "Host sends only pushId and level through push-relay to APNs. iOS NotificationService reads card/appointment/suggestion details from the paired host within a 20-second budget (1 transient retry) and sets the badge; on timeout or failure it stamps receipt-time (life, client) on fallback content so a re-pair cannot act on stale alerts. NotificationContent renders rich cards and up to 4 actions; IncidentNotifier verifies PairingStamp before running background actions or Calendar removal, replaces answered alerts passively, and clears stale notifications on foreground inbox reads (sparing result alerts). Local alerts track MacReach down/back and Pendant incidents.",
+      "trigger": "Host pushes an owner request or calendar addition via APNs, or phone detects a local Pendant or MacReach change.",
+      "outcome": "Host sends only pushId and level through push-relay to APNs. iOS NotificationService reads card or appointment details from the paired host within a 20-second budget (1 transient retry) and sets the badge; on timeout or failure it stamps receipt-time (life, client) on fallback content so a re-pair cannot act on stale alerts. NotificationContent renders rich cards and up to 4 actions; IncidentNotifier verifies PairingStamp before running background actions or Calendar removal, replaces answered alerts passively, and clears stale notifications on foreground inbox reads (sparing result alerts). Local alerts track MacReach down/back and Pendant incidents.",
       "limits": "Push notifications are absent on Android (which posts only a local ongoing foreground-service notification for Omi sync). If NotificationService times out at 28s, user sees generic fallback text and must open the app to load the card.",
       "sources": [
         "apps/server/src/host/owner-requests/owner-request-push.ts:150",

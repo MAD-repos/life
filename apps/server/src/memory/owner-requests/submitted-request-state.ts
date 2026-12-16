@@ -188,12 +188,10 @@ export const isPlainNoOf = (o: Pick<z.infer<typeof Option>, "icon" | "id">) =>
 
 /** Whether he answered card `d` with its plain no (`isPlainNoOf`: any of its ids or drop icons counts as his Drop). */
 export const isDroppedOf = (
-  d: Pick<SubmittedRequestForOwner, "answer" | "options" | "proactiveReply">
+  d: Pick<SubmittedRequestForOwner, "answer" | "options">
 ) =>
-  d.answer?.options.some(
-    (id) =>
-      !(d.proactiveReply && id === "skip") &&
-      d.options.some((o) => o.id === id && isPlainNoOf(o))
+  d.answer?.options.some((id) =>
+    d.options.some((o) => o.id === id && isPlainNoOf(o))
   ) === true;
 
 /** Every card can be dropped for good (his ask of 8 Dec 2026): one its asker gave no plain no gets Life's "Drop". */

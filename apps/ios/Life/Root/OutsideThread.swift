@@ -85,8 +85,6 @@ extension OutsideThread: TabbedPage {
     var tab: AppTab? {
         switch self {
         case .archivedChats, .chatPage: .messaging
-        // A suggestion resolves on Messaging; a card on the tab it is tapped from (spec §9.1).
-        case .draftLanding(let landing): landing.kind == .card ? nil : .messaging
         default: nil
         }
     }
@@ -132,8 +130,6 @@ extension OutsideThread: TabbedPage {
     }
 
     var shown: [Shown] { pages.shown }
-    /// A draft-ready tap's ending words, on the Messaging screen it ended on (`DraftLandingNotice`).
-    var draftLandingLine: DraftLandingLine?
     var modals: [Shown] { pages.modals }
     var selectedTab: AppTab {
         get { pages.selectedTab }

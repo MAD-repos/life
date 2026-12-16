@@ -126,9 +126,9 @@ struct ChatInfoContent: View {
             Row(title: PhoneCopy.pin, state: state(.pin)) {
                 RowSwitch(title: PhoneCopy.pin, isOn: marks.isPinned) { tap($0 ? .pin : .unpin) }
             }
-            // Not "Notifications Off" (drafts still made, no alert): a muted chat gets no suggested replies and its
-            // unread leaves Messaging's count (`quick-suggestions.ts`, `chat-list.ts`).
-            Row(title: PhoneCopy.mute, detail: "No suggested replies, unread not counted", state: state(.mute)) {
+            // Not "Notifications Off" (drafts still made, no alert): a muted chat gets no reply drafts and its unread
+            // leaves Messaging's count (`chat-list.ts`).
+            Row(title: PhoneCopy.mute, detail: "No reply drafts, unread not counted", state: state(.mute)) {
                 Menu {
                     ForEach(ChatMarkTap.Mute.allCases, id: \.self) { mute in
                         Button(PhoneCopy.mute(mute)) { tap(.mute(mute)) }

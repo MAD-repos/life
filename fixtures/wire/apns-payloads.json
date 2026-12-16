@@ -12,19 +12,6 @@
     "kind": "calendar.added",
     "pushId": "0123456789abcdef"
   },
-  "chat.suggestions_ready": {
-    "aps": {
-      "alert": {
-        "body": "A draft is ready",
-        "title": "Life"
-      },
-      "category": "life.suggestion",
-      "mutable-content": 1,
-      "sound": "default"
-    },
-    "kind": "chat.suggestions_ready",
-    "pushId": "1122334455667788"
-  },
   "exactAlert.matched": {
     "aps": {
       "alert": {

@@ -8,7 +8,6 @@ import SwiftUI
         VStack(alignment: .leading, spacing: 0) {
             let notice = OutOfReachNotice.of(isOffline: false)
             NoticeBlock(title: notice.title, message: notice.messagingLine(since: .now), mark: notice.mark)
-            NoticeBlock(title: DraftReadyNotification.handled, mark: .alert)
             NoticeBlock(title: "Couldn’t open that draft: Life did not answer in time.", mark: .alert)
             PageLoadingSkeleton(kind: .chatList)
         }

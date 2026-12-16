@@ -3698,25 +3698,6 @@
                     "properties": {
                       "kind": {
                         "type": "string",
-                        "enum": ["chat.suggestions_ready"]
-                      },
-                      "level": {
-                        "type": "string",
-                        "enum": ["passive", "active", "time-sensitive"]
-                      },
-                      "pushId": {
-                        "type": "string",
-                        "pattern": "^[0-9a-f]{16}$"
-                      }
-                    },
-                    "required": ["kind", "pushId"],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "kind": {
-                        "type": "string",
                         "enum": ["exactAlert.matched"]
                       },
                       "level": {

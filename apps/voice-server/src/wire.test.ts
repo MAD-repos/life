@@ -433,13 +433,11 @@ describe("apns-wire-fixtures-route", (): void => {
   const pushHex = (head: string, tail: string): string => `${head}${tail}`;
   const cardId = pushHex("9f2c41d0", "7ab35e68");
   const calendarId = pushHex("01234567", "89abcdef");
-  const suggestionId = pushHex("11223344", "55667788");
   const byLex = (a: string, b: string): number => a.localeCompare(b);
 
   it("apns-wire-fixtures-route: every Push kind's APNs payload matches fixtures/wire/apns-payloads.json", async (): Promise<void> => {
     const samples: Push[] = [
       { kind: "calendar.added", pushId: calendarId },
-      { kind: "chat.suggestions_ready", pushId: suggestionId },
       { kind: "exactAlert.matched", pushId: calendarId },
       { kind: "requestForOwner.new", pushId: cardId },
       { kind: "requestsForOwner.removed", removed: [cardId, calendarId] },

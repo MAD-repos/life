@@ -154,7 +154,6 @@ import Testing
     let payloads: [String: [AnyHashable: Any]] = try #require(raw as? [String: [AnyHashable: Any]])
     let expected: [String: NotificationRoute?] = [
         "calendar.added": .appointment("0123456789abcdef", kept: nil),
-        "chat.suggestions_ready": .suggestion("1122334455667788", kept: nil, life: nil, client: nil),
         "exactAlert.matched": .thread(pushId: "0123456789abcdef", entryId: nil, life: nil, client: nil),
         "requestForOwner.new": .requestForOwner("9f2c41d07ab35e68", requestForOwner: nil, life: nil),
         "requestsForOwner.removed": .removed(["9f2c41d07ab35e68", "0123456789abcdef"]),

@@ -100,7 +100,7 @@ const paths = {
     "apps/server/src/sources/mail/gmail-send*",
     "apps/server/src/sources/matrix/matrix-send*",
     "apps/server/src/sources/imessage/imessage-app*",
-    "apps/server/src/host/messaging/{quick-suggestions,translate-text}*",
+    "apps/server/src/host/messaging/translate-text*",
   ],
   commitments: [
     "apps/server/src/{payments,todo-list}/**",

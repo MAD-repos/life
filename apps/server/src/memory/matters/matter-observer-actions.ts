@@ -12,11 +12,15 @@ import {
   MatterStepKind,
   MatterWatch,
   matterIdOf,
-  matterKeyOf,
   RawRef,
   sourcesOfMatter,
 } from "../../records/matter-event";
 import { MatterId } from "../../wire/matter-id";
+import {
+  isSameOpeningOf,
+  replyPeopleOf,
+  replyRejectionOf,
+} from "../replies/reply-matter";
 import type { MatterBatchItem } from "./matter-candidates";
 import { isOwedByHim } from "./matter-due";
 import {
@@ -164,7 +168,6 @@ export type BuildOutcome =
   | { drafts: MatterEventDraft[]; matterId: string }
   | { rejection: ObserveRejection };
 
-const keyOf = (s: string) => s.trim().toLowerCase();
 const refsOfAction = (a: ObserverAction): RawRef[] =>
   "sources" in a ? a.sources : a.refs;
 const defined = <T extends Record<string, unknown>>(obj: T) =>
@@ -213,10 +216,7 @@ const sameMatterOf = (
   matters: Iterable<MatterNow>
 ) =>
   [...matters]
-    .filter(
-      (m) =>
-        keyOf(matterKeyOf(m)) === keyOf(key) && m.primary.ref === primaryRef
-    )
+    .filter((m) => isSameOpeningOf(m, key, primaryRef, isOpenMatter(m)))
     .toSorted(
       (a, b) =>
         Number(isOpenMatter(b)) - Number(isOpenMatter(a)) ||
@@ -268,24 +268,6 @@ function stepDraftsOf(
     });
   }
   return out;
-}
-
-function hasReplyChatViolation(
-  watch: MatterWatch | null | undefined,
-  sources: readonly RawRef[],
-  items: readonly MatterBatchItem[],
-  existing: MatterNow | undefined
-) {
-  if (!watch) {
-    return false;
-  }
-  const cited = new Set(
-    items.filter((i) => sources.some((s) => s.ref === i.ref)).map((i) => i.chat)
-  );
-  const prior = existing?.watch?.triggers.map((e) => e.chat) ?? [];
-  return watch.triggers.some(
-    (e) => e.from_me && e.chat && !cited.has(e.chat) && !prior.includes(e.chat)
-  );
 }
 
 function checkReopen(
@@ -442,8 +424,9 @@ function validateMutateAction(
   if (unread.length > 0) {
     return reject("unverified_sources", existing?.id, { missing: unread });
   }
-  if (hasReplyChatViolation(a.watch, sources, ctx.items, existing)) {
-    return reject("reply_chat_not_in_source");
+  const replyRejection = replyRejectionOf(a, existing, sources, ctx.items);
+  if (replyRejection) {
+    return reject(replyRejection, existing?.id);
   }
   const bad = unsupportedOf(sources, ctx.readInRun, {
     at: ctx.at,
@@ -551,7 +534,7 @@ function targetOf(
   a: MutateAction,
   existing: MatterNow | undefined,
   sources: readonly RawRef[],
-  at: string
+  { at, items }: Pick<BuildContext, "at" | "items">
 ) {
   const primaryRef = a.action === "open" ? a.primary : undefined;
   const primary =
@@ -565,7 +548,16 @@ function targetOf(
   return {
     matterId:
       existing?.id ?? matterIdOf(a.matterKey ?? primary.ref, primary.ref),
-    people: a.people ?? existing?.people ?? [],
+    people:
+      replyPeopleOf(
+        a.matterKey ?? existing?.matterKey,
+        existing,
+        sources,
+        items
+      ) ??
+      a.people ??
+      existing?.people ??
+      [],
     primary,
     projects: a.projects ?? existing?.projects ?? [],
     watchNow,
@@ -588,7 +580,7 @@ export function buildObserverAction(
     a,
     existing,
     sources,
-    ctx.at
+    ctx
   );
   const policyHash = ctx.policyHashOf({
     id: matterId,
