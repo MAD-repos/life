@@ -2,14 +2,14 @@ import { describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  agentInRole,
   currentAssignmentOf,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
-import { clock, HOUR, MIN } from "../../core/clock";
+import { HOUR, MIN } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";
 import { setSettings, settings } from "../../core/settings";
-import { changeAskedTodoItem } from "../../host/acts/change-todo-item";
 import { outdatedBy, retiredBy } from "../../memory/corrections/status-folds";
 import { readLedger } from "../../memory/ledger/read-ledger";
 import { day as readDay } from "../../memory/reads/read-day";
@@ -21,7 +21,6 @@ import {
   UNITS,
 } from "../../memory/store/memory-paths";
 import { Correction } from "../../records/correction";
-import { entryLine } from "../../records/ledger-entry";
 import { Observation } from "../../records/observation";
 import { Unit } from "../../records/unit";
 import { buildIndex } from "../../test-data/build-index";
@@ -31,25 +30,30 @@ import { endTurnsCutByRestart } from "../agent-turns/recover-agent-turns";
 import {
   register,
   replaceMatterWorkNotes,
-  setAssignmentWakeConditions,
 } from "../assignments/assignment-writes";
-import { flush, setup } from "../test-support/test-agent-service";
+import {
+  callAgentToolOf,
+  flush,
+  setup,
+} from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
 import { nextWakeOf, waitOf } from "../wakes/wake-rule";
-import { forwardOwnerAskToAgent } from "./main-session-handed-work";
+import { askLife } from "./main-session";
+import { receiveSpokenAndForwardedOwnerAsks } from "./spoken-and-told-ask-intake";
 
 // Synthetic generalization contracts: no live reminders, sends, bookings, or owner data.
-const FALLBACK_HOURS = 4;
-const DEADLINE_HOURS = 5;
 const TWO_HOURS = 2;
 const THIRTY_DAYS_HOURS = 30 * 24;
-const DATE_LEN = 10;
-const TIME_START = 11;
-const TIME_END = 16;
 const MONTH_LEN = 7;
 const HIGH_CONF = 0.95;
 const HIGHER_CONF = 0.98;
 const NORMAL_IMPORTANCE = 2;
+const REMINDER_DAY = "2026-12-16";
+const REMINDER_T0 = Date.parse(`${REMINDER_DAY}T09:00:00.000Z`);
+const FALLBACK_UNTIL = `${REMINDER_DAY}T13:15:00.000Z`;
+const REMINDER_DEADLINE_ISO = `${REMINDER_DAY}T14:30:00.000Z`;
+const TIMED_DUE = `${REMINDER_DAY} 14:30`;
+const ORIGINAL_ASK = "Find the dentist number and remind me at 14:30 today";
 
 const readLedgerText = async (): Promise<string> => {
   try {
@@ -59,89 +63,96 @@ const readLedgerText = async (): Promise<string> => {
   }
 };
 
-const runTimedReminderAdds = async (timedDue: string, dateOnlyDue: string) => {
+const runMainReminderControls = async (
+  t: ReturnType<typeof setup>,
+  mainId: string
+) => {
   setSettings({ todoList: { backend: "reminders" } });
-  const timed = await changeAskedTodoItem(
-    {
-      due: timedDue,
-      kind: "add",
-      list: "Reminders",
-      said: `Remind me at ${timedDue} to call the clinic if contact lookup failed`,
-      title: "Call synthetic clinic",
-      why: "same-day timed fallback after failed contact research",
-    },
-    "session"
-  );
-  const dateOnly = await changeAskedTodoItem(
-    {
-      due: dateOnlyDue,
-      kind: "add",
-      list: "Reminders",
-      said: "Remind me today to pack charger",
-      title: "Pack charger",
-      why: "date-only control",
-    },
-    "session"
-  );
-  return { dateOnly, timed };
-};
-
-const tryGoogleAlarmRefusal = async (timedDue: string): Promise<string> => {
+  const timedRaw = await callAgentToolOf(t, mainId, "change_todo_item", {
+    due: TIMED_DUE,
+    kind: "add",
+    list: "Reminders",
+    said: ORIGINAL_ASK,
+    title: "Call synthetic clinic",
+  });
+  const dateOnlyRaw = await callAgentToolOf(t, mainId, "change_todo_item", {
+    due: REMINDER_DAY,
+    kind: "add",
+    list: "Reminders",
+    said: "Remind me today to pack charger",
+    title: "Pack charger",
+  });
+  const ledgerBeforeRefusal = (await readLedger()).length;
   setSettings({
     todoList: { account: "owner@example.test", backend: "google" },
   });
-  try {
-    await changeAskedTodoItem(
-      {
-        due: timedDue,
-        kind: "add",
-        said: `Set an alarm at ${timedDue} for the clinic`,
-        title: "Clinic timed alarm",
-        why: "must refuse without alarms capability",
-      },
-      "session"
-    );
-    return "";
-  } catch (error: unknown) {
-    return error instanceof Error ? error.message : String(error);
-  }
+  const refusalRaw = await callAgentToolOf(t, mainId, "change_todo_item", {
+    due: TIMED_DUE,
+    kind: "add",
+    said: ORIGINAL_ASK,
+    title: "Clinic timed alarm",
+  });
+  const ledgerAfterRefusal = (await readLedger()).length;
+  return {
+    dateOnlyRaw,
+    ledgerAfterRefusal,
+    ledgerBeforeRefusal,
+    refusalRaw,
+    timedRaw,
+  };
 };
 
-const runTimedReminderActions = async (t0: number) => {
-  const reminderDeadlineMs = t0 + DEADLINE_HOURS * HOUR;
-  const deadlineIso = new Date(reminderDeadlineMs).toISOString();
-  const timedDue = `${deadlineIso.slice(0, DATE_LEN)} ${deadlineIso.slice(TIME_START, TIME_END)}`;
-  const dateOnlyDue = deadlineIso.slice(0, DATE_LEN);
+const MAX_WAIT_TICKS = 40;
+
+const waitForSaid = async (
+  fake: ReturnType<typeof setup>["fake"],
+  count: number
+): Promise<string> => {
+  for (let i = 0; i < MAX_WAIT_TICKS && fake.said.length < count; i += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: wait for async turn start
+    await flush();
+  }
+  return fake.said.at(-1)?.ref ?? "";
+};
+
+const runMainSessionReminderAndHandOff = async (
+  t: ReturnType<typeof setup>,
+  workerId: string
+) => {
   const prevSettings = settings().todoList;
-  const prevLedger = await readLedgerText();
   const calls: unknown[] = [];
   const addSpy = spyOn(reminders, "add").mockImplementation((c) => {
     calls.push(c);
     return Promise.resolve({ id: `rem_${calls.length}` });
   });
   try {
-    const { dateOnly, timed } = await runTimedReminderAdds(
-      timedDue,
-      dateOnlyDue
+    const answered = askLife(
+      t.agentService,
+      { words: ORIGINAL_ASK },
+      () => undefined
     );
-    const ledgerBeforeRefusal = (await readLedger()).length;
-    const refusalError = await tryGoogleAlarmRefusal(timedDue);
-    const ledgerAfterRefusal = (await readLedger()).length;
-    return {
-      calls,
-      dateOnly,
-      dateOnlyDue,
-      ledgerAfterRefusal,
-      ledgerBeforeRefusal,
-      refusalError,
-      reminderDeadlineMs,
-      timed,
-      timedDue,
-    };
+    const mainRef = await waitForSaid(t.fake, 1);
+    const mainId = agentInRole(t.agentService.db, "main")?.id;
+    if (typeof mainId !== "string" || mainRef === "") {
+      throw new Error("missing main session turn");
+    }
+    const controls = await runMainReminderControls(t, mainId);
+    const handedRaw = await callAgentToolOf(
+      t,
+      mainId,
+      "forward_owner_ask_to_agent",
+      { agent: workerId, kind: "research", said: ORIGINAL_ASK }
+    );
+    t.fake.hear(mainRef, {
+      kind: "words",
+      text: "Set your 14:30 reminder and started looking up the clinic number.",
+    });
+    t.fake.exit(mainRef, true);
+    await answered;
+    return { ...controls, calls, handedRaw };
   } finally {
     addSpy.mockRestore();
     setSettings({ todoList: prevSettings });
-    writeWhole(LEDGER, prevLedger);
   }
 };
 
@@ -269,57 +280,101 @@ const buildItineraryCorrections = (day: string): Correction[] => [
   },
 ];
 
-const setupFallbackAfterRestart = async (t0: number) => {
-  const { agentService, fake } = setup();
+const setupFallbackAfterRestart = async () => {
+  setSystemTime(new Date(REMINDER_T0));
+  const t = setup();
+  const { agentService, fake } = t;
+  agentService.runtimes = { fake: fake.runtime, pi: fake.runtime };
+  setSettings({ agentService: { runtimes: {} } });
   const id = register(agentService, {
     brief: "Test: synthetic errand helper",
     runtime: "fake",
   });
-  const handed = await forwardOwnerAskToAgent(
-    agentService,
-    id,
-    "Find the dentist number and remind me at 14:30 today",
-    undefined,
-    undefined,
-    "research"
-  );
-  // Start the real first research turn, set the timed fallback wait when contact
-  // lookup fails, finish the turn cleanly, and simulate a process restart.
+  const mainResult = await runMainSessionReminderAndHandOff(t, id);
+  await receiveSpokenAndForwardedOwnerAsks(agentService);
+  const askRow = agentService.db
+    .query<{ eventId: string }, []>(
+      "select event_id as eventId from event where name = 'ask.told' order by rowid desc limit 1"
+    )
+    .get();
   await wakeDue(agentService);
-  const firstRef = fake.said[0]?.ref;
-  const s = currentAssignmentOf(agentService.db, id);
-  if (s === undefined || typeof firstRef !== "string") {
-    throw new Error("missing synthetic assignment or initial turn");
+  const firstRef = fake.said.at(-1)?.ref;
+  if (typeof firstRef !== "string" || typeof askRow?.eventId !== "string") {
+    throw new Error("missing initial worker turn or forwarded ask event");
   }
-  const fallbackUntil = new Date(t0 + FALLBACK_HOURS * HOUR).toISOString();
-  const waitResult = await setAssignmentWakeConditions(
-    agentService,
-    s,
+  const waitRaw = await callAgentToolOf(
+    t,
+    id,
+    "set_assignment_wake_conditions",
     {
       events: [{ text_matches: "clinic|dentist" }],
       fallbackReason:
         "contact lookup produced no number; trigger fallback reminder before 14:30",
       reason: "Wait for clinic reply or fire timed fallback before 14:30",
-      until: fallbackUntil,
-    },
-    new Date(t0)
+      until: FALLBACK_UNTIL,
+    }
   );
   fake.exit(firstRef, true);
   await flush();
   endTurnsCutByRestart(agentService);
-  const afterRestart = currentAssignmentOf(agentService.db, id);
-  if (!afterRestart) {
+  const afterRestart = currentAssignmentOf(agentService.db, id) ?? undefined;
+  if (afterRestart === undefined) {
     throw new Error("missing assignment after restart");
   }
   return {
     afterRestart,
     agentService,
+    askId: askRow.eventId,
     fake,
-    fallbackUntil,
-    handed,
     id,
-    waitResult,
+    mainResult,
+    t,
+    waitRaw,
   };
+};
+
+const runWorkerFallbackActions = async (
+  t: ReturnType<typeof setup>,
+  workerId: string,
+  askId: string
+) => {
+  const readAskRaw = await callAgentToolOf(
+    t,
+    workerId,
+    "read_forwarded_owner_ask",
+    { ask: askId }
+  );
+  const fallbackCardRaw = await callAgentToolOf(
+    t,
+    workerId,
+    "submit_request_for_owner",
+    {
+      ask: "Keep your 14:30 clinic reminder?",
+      context:
+        "Contact lookup found no number before the 14:30 clinic deadline; your timed reminder is set.",
+      deadline: REMINDER_DEADLINE_ISO,
+      options: [
+        { id: "keep_reminder", label: "Keep 14:30 reminder" },
+        { id: "drop", label: "Never mind" },
+      ],
+      question: "No clinic number turned up before 14:30 — keep the reminder?",
+      recommended: "keep_reminder",
+      title: "Clinic number not found before 14:30",
+    }
+  );
+  const workerTodoRefusal = await callAgentToolOf(
+    t,
+    workerId,
+    "change_todo_item",
+    {
+      due: TIMED_DUE,
+      kind: "add",
+      list: "Reminders",
+      said: ORIGINAL_ASK,
+      title: "Unauthorized worker write",
+    }
+  );
+  return { fallbackCardRaw, readAskRaw, workerTodoRefusal };
 };
 
 describe("generalization: non-Matter work notes", (): void => {
@@ -343,64 +398,69 @@ describe("generalization: non-Matter work notes", (): void => {
   });
 });
 
+const runFallbackDeadlineCycle = async () => {
+  const state = await setupFallbackAfterRestart();
+  setSystemTime(new Date(Date.parse(FALLBACK_UNTIL) + MIN));
+  await wakeDue(state.agentService);
+  const wakeCause = openTurn(state.agentService.db, state.id)?.cause;
+  const fallbackTurn = state.fake.said.at(-1);
+  const worker = await runWorkerFallbackActions(state.t, state.id, state.askId);
+  if (fallbackTurn !== undefined) {
+    state.fake.exit(fallbackTurn.ref, true);
+    await flush();
+  }
+  return { fallbackTurn, state, wakeCause, worker };
+};
+
 describe("generalization: same-day reminder fallback", (): void => {
-  it("same-day reminder handoff survives restart and executes its timed fallback wake with exact alarm arguments", async (): Promise<void> => {
-    const t0 = clock().getTime();
+  it("main-session 14:30 reminder and worker fallback turn both execute through real agent tools across restart", async (): Promise<void> => {
+    const prevLedger = await readLedgerText();
+    const prevAgentService = settings().agentService;
     try {
-      const state = await setupFallbackAfterRestart(t0);
-      expect(state.handed).toMatchObject({
-        agent: state.id,
-        kind: "research",
-        state: "handed",
-      });
-      expect(state.waitResult).toMatchObject({
-        wait: { until: state.fallbackUntil },
-      });
-      expect(state.afterRestart.wait_until).toBe(state.fallbackUntil);
-      expect(nextWakeOf(state.afterRestart, [], [])).toStrictEqual({
-        at: Date.parse(state.fallbackUntil),
-        cause: "deadline",
-      });
-      setSystemTime(new Date(Date.parse(state.fallbackUntil) + MIN));
-      await wakeDue(state.agentService);
-      expect(openTurn(state.agentService.db, state.id)?.cause).toBe("deadline");
-      const fallbackTurn = state.fake.said.at(-1);
-      expect(fallbackTurn?.message).toContain(
-        "Woken by the agent service: deadline."
-      );
-      const r = await runTimedReminderActions(t0);
-      if (fallbackTurn !== undefined) {
-        state.fake.exit(fallbackTurn.ref, true);
-        await flush();
-      }
-      expect(Date.parse(state.fallbackUntil)).toBeLessThan(
-        r.reminderDeadlineMs
-      );
-      expect(r.calls).toStrictEqual([
+      const { fallbackTurn, state, wakeCause, worker } =
+        await runFallbackDeadlineCycle();
+      const { mainResult: m } = state;
+      expect(m.calls).toStrictEqual([
         {
-          due: r.timedDue,
+          due: TIMED_DUE,
           kind: "add",
           list: "Reminders",
           title: "Call synthetic clinic",
         },
         {
-          due: r.dateOnlyDue,
+          due: REMINDER_DAY,
           kind: "add",
           list: "Reminders",
           title: "Pack charger",
         },
       ]);
-      expect(r.timed.result).toBe("ok");
-      expect(r.timed.after.due).toBe(r.timedDue);
-      expect(entryLine(r.timed)).toContain(`due ${r.timedDue}`);
-      expect(r.dateOnly.result).toBe("ok");
-      expect(r.dateOnly.after.due).toBe(r.dateOnlyDue);
-      expect(r.refusalError).toContain(
-        "Google Tasks cannot do this (no alarms)"
+      expect(m.timedRaw).toContain(`due ${TIMED_DUE}`);
+      expect(m.dateOnlyRaw).toContain(`due ${REMINDER_DAY}`);
+      expect(m.refusalRaw).toContain("Google Tasks cannot do this (no alarms)");
+      expect(m.ledgerAfterRefusal).toBe(m.ledgerBeforeRefusal);
+      expect(m.handedRaw).toContain("handed");
+      expect(state.waitRaw).toContain(FALLBACK_UNTIL);
+      expect(state.afterRestart.wait_until).toBe(FALLBACK_UNTIL);
+      expect(Date.parse(FALLBACK_UNTIL)).toBeLessThan(
+        Date.parse(REMINDER_DEADLINE_ISO)
       );
-      expect(r.ledgerAfterRefusal).toBe(r.ledgerBeforeRefusal);
+      expect(nextWakeOf(state.afterRestart, [], [])).toStrictEqual({
+        at: Date.parse(FALLBACK_UNTIL),
+        cause: "deadline",
+      });
+      expect(wakeCause).toBe("deadline");
+      expect(fallbackTurn?.message).toContain(
+        "Woken by the agent service: deadline."
+      );
+      expect(worker.readAskRaw).toContain(ORIGINAL_ASK);
+      expect(worker.fallbackCardRaw).toContain(
+        "Clinic number not found before 14:30"
+      );
+      expect(worker.workerTodoRefusal).toContain("Tool change_todo_item");
     } finally {
       setSystemTime();
+      setSettings({ agentService: prevAgentService });
+      writeWhole(LEDGER, prevLedger);
     }
   });
 });
