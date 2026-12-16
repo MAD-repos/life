@@ -108,15 +108,13 @@ const waitForSaid = async (
   fake: ReturnType<typeof setup>["fake"],
   count: number
 ): Promise<string> => {
-  await Array.from({ length: MAX_WAIT_TICKS }, (_, i) => i).reduce<
-    Promise<void>
-  >(async (prev) => {
-    await prev;
-    if (fake.said.length >= count) {
-      return;
+  const waitTicks = async (ticksLeft: number): Promise<void> => {
+    if (ticksLeft > 0 && fake.said.length < count) {
+      await flush();
+      await waitTicks(ticksLeft - 1);
     }
-    await flush();
-  }, Promise.resolve());
+  };
+  await waitTicks(MAX_WAIT_TICKS);
   return fake.said.at(-1)?.ref ?? "";
 };
 

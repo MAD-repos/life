@@ -81,10 +81,10 @@ describe("read_day connector budget pagination", (): void => {
     try {
       const fetchPage = async (
         cursor: string | undefined,
-        pages: string[]
+        collected: string[]
       ): Promise<string[]> => {
-        if (pages.length >= MAX_PAGES) {
-          return pages;
+        if (collected.length >= MAX_PAGES) {
+          return collected;
         }
         const text = await callReadsTool(handler, "read_day", {
           ...(cursor ? { cursor } : {}),
@@ -96,13 +96,13 @@ describe("read_day connector budget pagination", (): void => {
         const found = DAY_CURSOR_PATTERN.exec(text)?.groups?.cursor;
         expect(found).toBeDefined();
         if (!found || found.split(":").length < OFFSET_PARTS) {
-          return [...pages, text];
+          return [...collected, text];
         }
-        return fetchPage(found, [...pages, text]);
+        return fetchPage(found, [...collected, text]);
       };
-      const pages = await fetchPage(undefined, []);
-      expect(pages.length).toBeGreaterThan(1);
-      const joined = pages.join("\n");
+      const pageTexts = await fetchPage(undefined, []);
+      expect(pageTexts.length).toBeGreaterThan(1);
+      const joined = pageTexts.join("\n");
       expect(joined).toContain("Budget item #001");
       expect(joined).toContain(
         `Budget item #${String(UNIT_COUNT).padStart(ITEM_NUM_PAD, "0")}`

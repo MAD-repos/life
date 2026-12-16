@@ -281,9 +281,12 @@ export const drainPendingPresses = async (
     }
   }
   const finished: string[] = [];
-  await [...pendingPresses.entries()].reduce<Promise<void>>(
-    async (prev, [pressId, entry]) => {
-      await prev;
+  const hearEachPress = async (
+    entries: [string, { press: StoredPress; tries: number }][]
+  ): Promise<void> => {
+    const [head, ...tail] = entries;
+    if (head) {
+      const [pressId, entry] = head;
       try {
         const res = await hearPress(store, entry.press);
         if (res.marked) {
@@ -305,9 +308,10 @@ export const drainPendingPresses = async (
           finished.push(pressId);
         }
       }
-    },
-    Promise.resolve()
-  );
+      await hearEachPress(tail);
+    }
+  };
+  await hearEachPress([...pendingPresses.entries()]);
   for (const pressId of finished) {
     markPressHandled(store, pressId);
     pendingPresses.delete(pressId);

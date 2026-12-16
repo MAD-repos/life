@@ -390,32 +390,35 @@ describe("read_day oversized section pagination", (): void => {
         throw new Error("missing continuation cursor");
       }
       const fetchMore = async (
-        cursor: string,
-        seen: string[],
-        guard: number
+        pageCursor: string,
+        collected: string[],
+        hop: number
       ): Promise<string[]> => {
         if (
-          guard >= MAX_PAGE_HOPS ||
-          cursor.split(":").length !== OFFSET_CURSOR_PARTS
+          hop >= MAX_PAGE_HOPS ||
+          pageCursor.split(":").length !== OFFSET_CURSOR_PARTS
         ) {
-          return seen;
+          return collected;
         }
-        const page = await readDay(day, { cursor, sections: ["units"] });
+        const page = await readDay(day, {
+          cursor: pageCursor,
+          sections: ["units"],
+        });
         expect(page.length).toBeLessThan(MAX_PAGE_CHARS);
         expect(page).not.toContain("changed since cursor");
         const next = DAY_CURSOR_PATTERN.exec(page)?.groups?.cursor;
         if (!next) {
-          return [...seen, page];
+          return [...collected, page];
         }
-        return fetchMore(next, [...seen, page], guard + 1);
+        return fetchMore(next, [...collected, page], hop + 1);
       };
-      const seen = await fetchMore(nextCursor, [page1], 0);
-      const combined = seen.join("\n");
+      const collectedPages = await fetchMore(nextCursor, [page1], 0);
+      const combined = collectedPages.join("\n");
       expect(combined).toContain("Session #001");
       expect(combined).toContain(
         `Session #${String(PAGE_UNIT_COUNT).padStart(SESSION_PAD, "0")}`
       );
-      expect(seen.at(-1)).not.toContain("More:");
+      expect(collectedPages.at(-1)).not.toContain("More:");
     } finally {
       await rm(INDEX, { force: true });
     }

@@ -332,7 +332,12 @@ export async function receiveSpokenAndForwardedOwnerAsks(
         Date.parse(a.instruction?.at ?? a.at) >= Date.parse(since))
   );
   if (orphans.length > 0) {
-    const newest = orphans.reduce((n, { a }) => (a.at > n ? a.at : n), "");
+    let newest = "";
+    for (const { a } of orphans) {
+      if (a.at > newest) {
+        newest = a.at;
+      }
+    }
     const blocked = await roleStartBlockOf(
       agentService,
       "worker",
