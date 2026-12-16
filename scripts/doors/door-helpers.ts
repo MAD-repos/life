@@ -77,10 +77,13 @@ interface MarkdownLine {
 }
 export function parseMarkdown(body: string): {
   lines: MarkdownLine[];
+  /** The content lines inside fences, without their opening and closing delimiters. */
+  fenced: MarkdownLine[];
   hasOpenFence: boolean;
   fenceLine: number;
 } {
   const out: MarkdownLine[] = [];
+  const fenced: MarkdownLine[] = [];
   let fence = "";
   let fenceLine = 0;
   for (const [i, text] of body.replaceAll("\r\n", "\n").split("\n").entries()) {
@@ -89,6 +92,8 @@ export function parseMarkdown(body: string): {
     if (fence) {
       if (ticks.startsWith(fence) && !m?.[2]?.trim()) {
         fence = "";
+      } else {
+        fenced.push({ line: i + 1, text });
       }
       continue;
     }
@@ -99,7 +104,7 @@ export function parseMarkdown(body: string): {
     }
     out.push({ line: i + 1, text });
   }
-  return { lines: out, hasOpenFence: Boolean(fence), fenceLine };
+  return { fenced, fenceLine, hasOpenFence: Boolean(fence), lines: out };
 }
 
 export const unfencedLines = (body: string): MarkdownLine[] =>

@@ -161,8 +161,8 @@ const PROOF_START =
   /^\s*(?:[-*+]\s+)?(?:\*\*)?Proof(?:\*\*)?:(?<rest>.*)$|^\s*#{3,6}\s+Proof\s*$/iu;
 
 const HEADING = /^\s*(?<hashes>#{1,6})\s+/u;
+const LEADING_BLANK_LINES = /^(?:[ \t]*\r?\n)+/u;
 const LINE_BREAK = /\r?\n/u;
-const FENCE_DELIMITER = /^\s*(?:`{3,}|~{3,})/u;
 const REVIEW_FIELD =
   /^\s*(?:[-*+]\s+)?(?:\*\*)?(?:Reviewed head|Reviewed target|Reviewed base|Target ref|Reviewer|Result|Checks|Coverage(?:\s*\/\s*Gaps)?)(?:\*\*)?\s*:/iu;
 
@@ -196,39 +196,39 @@ const proofOf = (
     .split(LINE_BREAK)
     .slice(first.line, end === undefined ? undefined : end - 1)
     .filter((_, index) => !fields.has(first.line + 1 + index));
-  const rest = PROOF_START.exec(first.text)?.groups?.rest ?? "";
-  return [rest, ...raw].join("\n").trim();
+  const rest = (PROOF_START.exec(first.text)?.groups?.rest ?? "").trim();
+  // Only leading blank lines go: an indented first line is a code block, and its indent is what makes it one.
+  return [rest, ...raw].join("\n").replace(LEADING_BLANK_LINES, "").trimEnd();
 };
 
 const HTML_COMMENT = /<!--[\s\S]*?(?:-->|$)/gu;
+/** A Markdown heading line: up to three spaces of indent (four is code, which shows). */
+const HEADING_LINE = /^ {0,3}#{1,6}(?:[ \t]|$)/u;
+/** A proof marker with nothing after it, however it is bolded. */
+const BARE_PROOF_MARKER =
+  /^\s*(?:[-*+]\s+)?(?:\*\*|__)?Proof(?:\*\*|__)?:(?:\*\*|__)?\s*$/iu;
 
 /**
- * Whether the proof shows anything: structure alone is no evidence. Outside fences, blank lines, headings, a bare
- * `Proof:` marker and HTML comments (invisible on GitHub) don't count; inside a fence, any non-blank line does (a
- * diagram, a log). Code never judges what the evidence shows; the reviewer does.
+ * Whether the proof shows anything: structure alone is no evidence. Any non-blank line inside a fence counts as
+ * written (a diagram, a log, an HTML example). Outside fences, HTML comments (invisible on GitHub), blank lines,
+ * headings and bare `Proof:` markers don't. Code never judges what the evidence shows; the reviewer does.
  */
 const hasEvidence = (proof: string): boolean => {
-  let isFenced = false;
-  return proof
+  const { fenced, lines } = parseMarkdown(proof);
+  if (fenced.some((line) => line.text.trim() !== "")) {
+    return true;
+  }
+  return lines
+    .map((line) => line.text)
+    .join("\n")
     .replace(HTML_COMMENT, "")
-    .split(LINE_BREAK)
-    .some((line) => {
-      if (FENCE_DELIMITER.test(line)) {
-        isFenced = !isFenced;
-        return false;
-      }
-      if (line.trim() === "") {
-        return false;
-      }
-      return (
-        isFenced ||
-        !(
-          HEADING.test(line) ||
-          (PROOF_START.test(line) &&
-            (PROOF_START.exec(line)?.groups?.rest ?? "").trim() === "")
-        )
-      );
-    });
+    .split("\n")
+    .some(
+      (line) =>
+        line.trim() !== "" &&
+        !HEADING_LINE.test(line) &&
+        !BARE_PROOF_MARKER.test(line)
+    );
 };
 
 /**

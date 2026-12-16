@@ -346,6 +346,8 @@ describe("reviewed landing proof: structure is no evidence", () => {
       "Proof:\n<!--\nTODO\n-->",
       "Proof:\nProof:",
       "### Proof\n\n#### Screenshots\n",
+      "Proof:\n####",
+      "Proof:\n**Proof:**",
     ]) {
       expect(reviewEvidenceOf(reviewOf(proof), HEAD).problems).toStrictEqual([
         EMPTY_PROOF,
@@ -358,6 +360,10 @@ describe("reviewed landing proof: structure is no evidence", () => {
       `Proof:\n<!-- reviewer note -->\n${media("after.png", "After")}`,
       `### Proof\n\n#### Screenshots\n\n${media("after.png", "After")}`,
       "### Proof\n\n```\n# the request log\n```",
+      ["### Proof", "", "```html", "<!-- rendered -->", "```"].join("\n"),
+      "### Proof\n\n```\n<!-- unclosed\n```\nThe request returned 403",
+      "### Proof\n\n```\n~~~\n# log\n~~~\n```",
+      "### Proof\n\n    #### an indented log line",
     ]) {
       expect(reviewEvidenceOf(reviewOf(proof), HEAD).problems).toStrictEqual(
         []
