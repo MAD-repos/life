@@ -610,8 +610,8 @@ as documented in [SCHEMA.md](SCHEMA.md).
 |---|---|---|
 | main | The branch builders land on: reviewed PR squashes (`Reviewed-landing:` trailer), checked direct pushes of prose and tests, and the promoter's folds. Not yet verified in full; never released by itself. | |
 | production | The branch releases ship and the running checkout follows: only exact main snapshots the promoter verified, or an emergency PR through the full landing check. | Stable |
-| reviewed landing | A main PR admitted on a clear focused review of its exact head and a `Proof:` line naming the shown outcome (`reviewEvidenceOf`, `scripts/doors/merge-pr.ts`), without a landing check. Grants nothing on production. | |
-| shown outcome | What a builder showed a change doing: a UI transition with synthetic data, or a request's observed response and resulting state; the `Proof:` line, copied to the squash as `Shown-outcome:`. Not a check run. | Proof |
+| reviewed landing | A main PR admitted on a clear focused review of its exact head and its proof of the shown outcome (`reviewEvidenceOf`, `scripts/doors/merge-pr.ts`), without a landing check. Grants nothing on production. | |
+| shown outcome | What a builder showed a change doing: a UI journey with synthetic data, or a request's observed response and resulting state; the review's `Proof:` (any length, media welcome), referenced from the squash as `Shown-outcome: #<PR> Focused review`. Not a check run. | Proof |
 | promotion | Moving production from P to a verified main snapshot C by fast-forward (`scripts/doors/promotion.ts`, `publication.py promote`). One batch: candidate C, its hosted run, its local private checks, its evidence. | |
 | promoter | The job that runs promotions from a clean production checkout, one step at a time (`tools/promote.sh`, LaunchAgent `com.ericedouard.life-promotion`). Not the release job (`tools/release-main.sh`). | |
 | candidate | The main commit a promotion batch pinned. Later main commits wait for the next batch. | |

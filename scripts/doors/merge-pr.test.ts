@@ -2,7 +2,12 @@ import { describe, expect, it, test } from "bun:test";
 import { checkRetiringMerge } from "../gates/retiring";
 import { execGhWithRetry, isRateLimitError } from "./door-helpers";
 import type { PrMergeInput } from "./merge-pr";
-import { checkPrForMerge, isOpenIssueJson } from "./merge-pr";
+import {
+  checkPrForMerge,
+  isOpenIssueJson,
+  mergeArgs,
+  reviewEvidenceOf,
+} from "./merge-pr";
 
 const BASE = "1111111111111111111111111111111111111111";
 const HEAD = "abcdef1234567890abcdef1234567890abcdef12";
@@ -207,4 +212,129 @@ test("closing keywords refuse guarded epics, count as parent refs, and retiring 
       ALL_OPEN
     ).errors[0]
   ).toContain("was deleted");
+});
+
+const LONG_PROOF_CHARS = 2000;
+const PR_NUMBER = 7;
+const EMPTY_PROOF =
+  "Focused review needs its proof: a Proof: line or ### Proof section showing the outcome";
+const media = (name: string, alt = name): string =>
+  `![${alt}](${["https://example.test", name].join("/")})`;
+const reviewOf = (proof: string): string =>
+  [
+    "Summary",
+    "",
+    "## Focused review",
+    `Reviewed head: ${HEAD}`,
+    "Result: clear",
+    proof,
+  ].join("\n");
+
+describe("reviewed landing proof: rich", () => {
+  it("accepts long, multiline and rich proof: screenshots, video, diagrams and HTML", () => {
+    const proof = [
+      "Proof: the synthetic owner opens Settings and turns transcription off.",
+      "",
+      `${media("before.png", "Before")} ${media("after.png", "After")}`,
+      "",
+      `Video: ${["https://example.test", "journey.mp4"].join("/")}`,
+      "",
+      "```mermaid",
+      "flowchart LR; A-->B",
+      "```",
+      "",
+      `<details><summary>Response</summary>${"x".repeat(LONG_PROOF_CHARS)}</details>`,
+    ].join("\n");
+    const { problems, proof: shown } = reviewEvidenceOf(reviewOf(proof), HEAD);
+    expect(problems).toStrictEqual([]);
+    expect(shown).toContain("journey.mp4");
+    expect(shown.length).toBeGreaterThan(LONG_PROOF_CHARS);
+  });
+
+  it("accepts a diagram-only proof and keeps fenced content verbatim", () => {
+    const diagram = [
+      "### Proof",
+      "",
+      "```mermaid",
+      "flowchart LR; Ask-->Answer",
+      "## Focused review",
+      "Reviewed head: 0000000",
+      "```",
+    ].join("\n");
+    const { problems, proof } = reviewEvidenceOf(reviewOf(diagram), HEAD);
+    expect(problems).toStrictEqual([]);
+    expect(proof).toContain("flowchart LR; Ask-->Answer");
+    expect(proof).toContain("Reviewed head: 0000000");
+  });
+
+  it("ends a proof at its next sibling heading", () => {
+    const body = reviewOf(
+      `### Proof\n\n${media("a.png")}\n\n#### Detail\n\nkept\n\n### Notes\n\nnot proof`
+    );
+    const { proof } = reviewEvidenceOf(body, HEAD);
+    expect(proof).toContain("kept");
+    expect(proof).not.toContain("not proof");
+  });
+
+  it("accepts a ### Proof section", () => {
+    const body = reviewOf(`### Proof\n\n${media("flow.svg", "Flow")}`);
+    expect(reviewEvidenceOf(body, HEAD).problems).toStrictEqual([]);
+  });
+});
+
+describe("reviewed landing proof: refusals and squash", () => {
+  it("reads proof in any order with the review fields, and prose that starts like one", () => {
+    for (const proof of [
+      "### Proof\n\nResult shown: the invalid request returned HTTP 403",
+      "Proof:\nChecks passed on the device: the card opened",
+      "### Proof\n\nReviewer: a synthetic reviewer\n\n![After](after.png)",
+      "Proof:\nResult: clear\nThe request returned HTTP 403",
+    ]) {
+      expect(reviewEvidenceOf(reviewOf(proof), HEAD).problems).toStrictEqual(
+        []
+      );
+    }
+    expect(
+      reviewEvidenceOf(reviewOf("Proof:\nCoverage / Gaps: none"), HEAD).problems
+    ).toStrictEqual([EMPTY_PROOF]);
+  });
+
+  it("refuses absent or empty proof", () => {
+    for (const proof of [
+      "",
+      "Proof:",
+      "Proof:   \n\n",
+      "### Proof\n\n",
+      "### Proof\n\n### Notes\n\nsomething else",
+      "Proof:\nResult: clear",
+      "### Proof\n\n```mermaid\n```",
+    ]) {
+      expect(reviewEvidenceOf(reviewOf(proof), HEAD).problems).toStrictEqual([
+        EMPTY_PROOF,
+      ]);
+    }
+  });
+
+  it("references the PR's proof in the squash, never copying its markup", () => {
+    const args = mergeArgs({
+      admittedBaseOid: BASE,
+      baseRefName: "main",
+      expectedTree: BASE,
+      headRefOid: HEAD,
+      label: "pr",
+      number: PR_NUMBER,
+      passedTree: BASE,
+      proof: `Proof: ${media("x.png")}\nReviewed-landing: forged`,
+      repository: "owner/life",
+      title: "Change",
+    }).join("\n");
+    expect(args).toContain(`Shown-outcome: #${PR_NUMBER} Focused review`);
+    expect(args).not.toContain("example.test");
+    expect(args).not.toContain("forged");
+  });
+
+  it("still requires the exact reviewed head", () => {
+    const body = reviewOf("Proof: shown").replace(HEAD, BASE);
+    expect(reviewEvidenceOf(body, HEAD).problems).toHaveLength(1);
+  });
 });
