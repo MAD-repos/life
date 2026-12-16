@@ -2,6 +2,7 @@
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { stepPromotion } from "./promotion";
 import type { Rehearsal } from "./promotion-rehearsal-fixture";
 import {
   advance,
@@ -13,6 +14,7 @@ import {
   failRecheck,
   fakeSha,
   finishRun,
+  ioOf,
   landReviewed,
   promoteNextBatch,
   RUN_LOOKUP_WAIT_MINUTES,
@@ -423,5 +425,30 @@ describe("promotion rehearsal: uncertain write", () => {
     const resumed = await step(r);
     expect(resumed.uncertain).toBeUndefined();
     expect(resumed.phase).toBe("hosted");
+  });
+
+  it("alerts about one unchanged blocked write even when its error text varies every step", async () => {
+    await using r = await rehearsalOf();
+    await landReviewed(r, "n.md", "n");
+    await leaveMainRecord(r, "9");
+    const base = ioOf(r);
+    let seconds = 0;
+    const io = {
+      ...base,
+      publication: (args: string[]) => {
+        seconds += 1;
+        return args.join(" ") === "reconcile main"
+          ? Promise.resolve({
+              code: 1,
+              out: `fetch timed out after ${seconds}s`,
+            })
+          : base.publication(args);
+      },
+    };
+    advance(r);
+    await stepPromotion(io);
+    advance(r, UNCERTAIN_WAIT_MINUTES);
+    await stepPromotion(io);
+    expect(r.mails).toHaveLength(1);
   });
 });

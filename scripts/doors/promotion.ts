@@ -142,10 +142,24 @@ const fail = (
 ): Promise<PromotionState> => failCandidate(io, state, why, detail, kind);
 
 /** Reconciles an interrupted promotion or sync write once against the remote. */
+const PUBLICATION_RECORDS: Record<string, string> = {
+  main: "life-publication.json",
+  production: "life-publication-production.json",
+};
+
+/** The blocked write's identity: its branch and its record's attempt id, never the error text, which can vary. */
+const writeKeyOf = async (io: Io, target: string): Promise<string> => {
+  const file = Bun.file(join(io.common, PUBLICATION_RECORDS[target] ?? ""));
+  const record: { attempt?: string; target?: string } = await file
+    .json()
+    .catch((): object => ({}));
+  return `${target} ${record.attempt ?? record.target ?? "unreadable record"}`;
+};
+
 const reconcileWrites = async (
   io: Io,
   targets: string[] = ["production", "main"]
-): Promise<string | undefined> => {
+): Promise<{ key: string; what: string } | undefined> => {
   const [target, ...rest] = targets;
   if (target === undefined) {
     return undefined;
@@ -153,7 +167,10 @@ const reconcileWrites = async (
   const res = await io.publication(["reconcile", target]);
   return res.code === 0
     ? reconcileWrites(io, rest)
-    : `${target}: ${res.out.trim()}`;
+    : {
+        key: await writeKeyOf(io, target),
+        what: `${target}: ${res.out.trim()}`,
+      };
 };
 
 const finishPromotion = async (
@@ -633,14 +650,15 @@ const stepOf = (
 const waitOnUncertainWrite = async (
   io: Io,
   state: PromotionState,
-  what: string
+  blocked: { key: string; what: string }
 ): Promise<PromotionState> => {
+  const { key, what } = blocked;
   await io.log(`waiting on an uncertain write: ${what}`);
-  // Each blocked write is its own: a different one starts its own clock and its own mail.
+  // Each blocked write is its own (branch and attempt id, not the varying error): its own clock, its own mail.
   const uncertain =
-    state.uncertain?.what === what
+    state.uncertain?.key === key
       ? state.uncertain
-      : { isMailed: false, since: io.now(), what };
+      : { isMailed: false, key, since: io.now() };
   if (uncertain.isMailed || io.now() - uncertain.since < UNCERTAIN_WRITE_MS) {
     return state.uncertain === uncertain
       ? state

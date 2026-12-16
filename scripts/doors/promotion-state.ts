@@ -90,7 +90,7 @@ interface PromotionState {
   rerun?: boolean;
   run?: number;
   /** When a publication write first stayed uncertain, and whether the owner was mailed about it. */
-  uncertain?: { isMailed: boolean; since: number; what: string };
+  uncertain?: { isMailed: boolean; key: string; since: number };
   /** When GitHub first failed to answer for the dispatched run or its jobs (bounded, then infrastructure). */
   unreadableSince?: number;
   /** An escalation mail the mail command has not accepted yet: retried on every step until it is. */
