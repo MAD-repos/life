@@ -1,5 +1,6 @@
-import { expect, test as it } from "bun:test";
+import { describe, expect, test as it } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
 import { RULES_HEADING } from "../../../core/life-names";
 import { CODEX_HOME } from "../../../models/runtime-auth";
 import {
@@ -289,4 +290,47 @@ it("two agents' threads share one server, each hears only its own, and a closed 
     .map((m) => m.params?.threadId);
   expect(unsubscribed).toContain(a.ref);
   await rt.stop(b.ref);
+});
+
+describe("managed turn ownership", () => {
+  it("presence and a racing ask share one server and resume only with the claimed key", async () => {
+    await writeFile(logFile, "");
+    const rt = codexAppRuntime(
+      false,
+      TEST_LAUNCH_WITHIN_MS,
+      TEST_LAUNCH_WITHIN_MS,
+      {
+        readProgram: () => fakeCodex,
+      }
+    );
+    const main = { ...agent, isMainSession: true };
+    const ref = "existing_main";
+    const ask = (key: string): ReturnType<typeof rt.talk> =>
+      rt.talk(
+        {
+          ...main,
+          agentToolConnection: { ...main.agentToolConnection, key },
+        },
+        ref,
+        "Hello",
+        () => undefined
+      );
+    const [, first] = await Promise.all([rt.keep(main, ref), ask("trn_first")]);
+    await first.ended;
+    await rt.keep(main, ref);
+    const second = await ask("trn_second");
+    await second.ended;
+    await rt.stop(ref);
+    const lines = (await readFile(logFile, "utf8")).trim().split("\n");
+    const calls = (method: string): string[] =>
+      lines.filter((line) => line.includes(JSON.stringify(method)));
+    expect(calls("initialize")).toHaveLength(1);
+    expect(calls("thread/start")).toHaveLength(0);
+    const resumes = calls("thread/resume");
+    expect(resumes).toHaveLength(2);
+    expect(resumes[0]).toContain("Bearer trn_first");
+    expect(resumes[1]).toContain("Bearer trn_second");
+    expect(first.ref).toBe(ref);
+    expect(second.ref).toBe(ref);
+  });
 });

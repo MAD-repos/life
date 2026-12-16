@@ -147,7 +147,7 @@ const seedTurnGrant = (
     "insert into turn (agent_id, assignment_id, matter_id, cause, started_at) values (?, ?, ?, 'first turn', ?)",
     [info.agentId, info.assignmentId, info.matterId, clock().toISOString()]
   );
-  return issueTurnCredential({
+  return issueTurnCredential(s.agentService.db, {
     agentId: info.agentId,
     assignmentId: info.assignmentId,
     subjectId: info.matterId,
@@ -181,7 +181,7 @@ const seedSubjectSwitch = (
     "update assignment set closed_at = ? where id = ?",
     [clock().toISOString(), asgA]
   );
-  revokeTurnCredential(grantA.turnId);
+  revokeTurnCredential(s.agentService.db, grantA.turnId);
   const asgB = openAssignment(s.agentService, id, {
     matter: "matter_00000000bb02",
     openedBy: "owner",
@@ -463,40 +463,41 @@ describe("matter and agent replacement acceptance", () => {
   });
 
   it("turn-scoped revocable credentials revoke turn 1 grant immediately across A -> B -> A", () => {
-    const grant1 = issueTurnCredential({
+    const { db } = setup().agentService;
+    const grant1 = issueTurnCredential(db, {
       agentId: "agt_shared",
       assignmentId: "asg_A",
       subjectId: "matter_A",
       turnId: TURN_ONE,
     });
-    expect(verifyTurnCredential("agt_shared", grant1.key)?.turnId).toBe(
+    expect(verifyTurnCredential(db, "agt_shared", grant1.key)?.turnId).toBe(
       TURN_ONE
     );
 
-    revokeTurnCredential(TURN_ONE);
-    const grant2 = issueTurnCredential({
+    revokeTurnCredential(db, TURN_ONE);
+    const grant2 = issueTurnCredential(db, {
       agentId: "agt_shared",
       assignmentId: "asg_B",
       subjectId: "matter_B",
       turnId: TURN_TWO,
     });
-    const grant3 = issueTurnCredential({
+    const grant3 = issueTurnCredential(db, {
       agentId: "agt_shared",
       assignmentId: "asg_A",
       subjectId: "matter_A",
       turnId: TURN_THREE,
     });
 
-    expect(verifyTurnCredential("agt_shared", grant1.key)).toBeUndefined();
-    expect(verifyTurnCredential("agt_shared", grant2.key)?.subjectId).toBe(
+    expect(verifyTurnCredential(db, "agt_shared", grant1.key)).toBeUndefined();
+    expect(verifyTurnCredential(db, "agt_shared", grant2.key)?.subjectId).toBe(
       "matter_B"
     );
-    expect(verifyTurnCredential("agt_shared", grant3.key)?.turnId).toBe(
+    expect(verifyTurnCredential(db, "agt_shared", grant3.key)?.turnId).toBe(
       TURN_THREE
     );
 
-    revokeTurnCredential(TURN_TWO);
-    revokeTurnCredential(TURN_THREE);
+    revokeTurnCredential(db, TURN_TWO);
+    revokeTurnCredential(db, TURN_THREE);
   });
 
   // Regression case: timed-close-swallows-his-words (periodic 2h timed auto-close is retired, and ending compute
@@ -649,7 +650,7 @@ describe("matter and agent replacement acceptance", () => {
     expect(unnamed.text).toContain(
       "manual session calls cannot inherit managed-turn authority"
     );
-    revokeTurnCredential(grantB.turnId);
+    revokeTurnCredential(s.agentService.db, grantB.turnId);
   });
 
   it("durable Matter card survives finish_assignment, restart reconciliation, runtime stop, and routes owner answers to a claimed worker", async () => {

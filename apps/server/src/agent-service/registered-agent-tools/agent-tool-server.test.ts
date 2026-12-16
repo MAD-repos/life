@@ -93,7 +93,7 @@ const turnOn = (id: string, assignment: string): void => {
   );
   turnKeys.set(
     id,
-    issueTurnCredential({
+    issueTurnCredential(service.db, {
       agentId: id,
       assignmentId: assignment,
       turnId: Number(lastInsertRowid),

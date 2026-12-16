@@ -124,7 +124,7 @@ export function claimAgentTurn(
     return { id, matterId };
   })();
   if (turn !== null) {
-    issueTurnCredential({
+    issueTurnCredential(db, {
       agentId: input.agent.id,
       assignmentId: input.assignmentId,
       subjectId: turn.matterId,

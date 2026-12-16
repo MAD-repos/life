@@ -13,6 +13,7 @@ import { requestedWorkSince } from "../../core/settings";
 import { MAIN_QUESTION } from "../../events/events";
 import { readInForce } from "../../memory/ledger/instructions";
 import type { Agent as SessionAgent } from "../runtimes/contract";
+import { PrePromptCancelled } from "../runtimes/contract";
 import {
   activeTurnCredentialOf,
   agentToolConnectionOf,
@@ -130,10 +131,18 @@ export function sessionAgentFor(
       !isRegistrationAssignment(db, a.id, start.assignmentId));
   const profile = isOtherWork ? { ...a, brief: readWorkerBrief() } : a;
   const routeSpeed = sessionSpeedOf(db, a, start);
-  const turnToken =
+  const grant =
     start.turnId === undefined
       ? undefined
-      : activeTurnCredentialOf(start.turnId)?.key;
+      : activeTurnCredentialOf(db, start.turnId);
+  if (
+    start.turnId !== undefined &&
+    (!grant ||
+      grant.agentId !== a.id ||
+      grant.assignmentId !== start.assignmentId)
+  ) {
+    throw new PrePromptCancelled("turn credential unavailable");
+  }
   const { subjectKey } = start;
   return {
     ...model,
@@ -145,7 +154,7 @@ export function sessionAgentFor(
           routeSpeed: "fast" as const,
         }
       : {}),
-    agentToolConnection: agentToolConnectionOf(a.id, turnToken),
+    agentToolConnection: agentToolConnectionOf(a.id, grant?.key),
     folder: a.folder,
     id: a.id,
     inForce: readInForce(),
