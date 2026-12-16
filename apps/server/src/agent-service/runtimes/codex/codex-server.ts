@@ -1,8 +1,12 @@
+import type { FSWatcher } from "node:fs";
+import { watch } from "node:fs";
 import { tmpdir } from "node:os";
 import { clock, HOUR } from "../../../core/clock";
+import type { CodexWarmLease } from "../../../models/runtime-auth";
 import {
   CODEX_COMPONENT_ROOT,
-  takeCodexUse,
+  isCodexDrainRequested,
+  takeCodexWarmUse,
 } from "../../../models/runtime-auth";
 import {
   EXIT_WITHIN_MS,
@@ -19,9 +23,42 @@ import {
 
 /** How long a server takes new threads after its spawn. */
 const FRESH_FOR_MS = HOUR;
+/** Fallback poll for drain requests while a warm server is alive, if `fs.watch` misses or fails to arm. */
+const DRAIN_POLL_MS = 1000;
+
+/** Watches `componentRoot` for drain requests while a warm server is alive; returns its stop callback. */
+const watchCodexDrain = (
+  componentRoot: string,
+  onDrain: () => void
+): (() => void) => {
+  const onSignal = (): void => {
+    if (isCodexDrainRequested(componentRoot)) {
+      onDrain();
+    }
+  };
+  let watcher: FSWatcher | undefined;
+  try {
+    watcher = watch(componentRoot, onSignal);
+    watcher.on("error", (): void => {
+      watcher?.close();
+      watcher = undefined;
+    });
+  } catch {
+    watcher = undefined;
+  }
+  const poll = setInterval(onSignal, DRAIN_POLL_MS);
+  poll.unref?.();
+  return (): void => {
+    watcher?.close();
+    watcher = undefined;
+    clearInterval(poll);
+  };
+};
 
 /** What a thread hears of the server: its notifications, and the server's end. */
 export interface ThreadEar {
+  /** Whether this thread has active work (a running turn or compaction); defaults to true when omitted. */
+  isBusy?: () => boolean;
   onExit: () => void;
   onNotice: (method: string, params: Record<string, unknown>) => void;
 }
@@ -29,6 +66,8 @@ export interface ThreadEar {
 export interface CodexServer {
   /** Closes the server immediately and waits for its process to exit. */
   close: () => Promise<void>;
+  /** Re-evaluates whether any subscribed thread still has active work. */
+  refresh?: () => void;
   /** Stops hearing thread `id` and unsubscribes it. */
   release: (id: string) => void;
   request: (
@@ -66,7 +105,8 @@ export function codexServerOf(
     params: Record<string, unknown> | undefined
   ) => object,
   keepWarm: number,
-  launchWithin: number
+  launchWithin: number,
+  componentRoot = CODEX_COMPONENT_ROOT
 ) {
   let current: Server | undefined;
 
@@ -82,24 +122,78 @@ export function codexServerOf(
     const threads = new Map<string, ThreadEar>();
     let nextId = 1;
     let timer: Timer | undefined;
+    let idleCheck: Timer | undefined;
+    let stopDrainWatch: () => void = (): void => undefined;
+    let lease: CodexWarmLease | undefined;
     let write: (msg: object) => void = () => undefined;
     let close: () => Promise<void> = () => Promise.resolve();
+    let isReady = false;
     let isRetired = false;
     /** Set once it starts closing: no request is written to it, and it is no longer `current`. */
     let isClosed = false;
-    const closeNow = () => {
+    const detachThreads = (): void => {
+      for (const ear of threads.values()) {
+        ear.onExit();
+      }
+      threads.clear();
+    };
+    const closeNow = (): Promise<void> => {
       isClosed = true;
       clearTimeout(timer);
+      clearTimeout(idleCheck);
+      idleCheck = undefined;
+      stopDrainWatch();
+      stopDrainWatch = (): void => undefined;
       if (current === s) {
         current = undefined;
       }
+      detachThreads();
       return close().catch(() => undefined);
+    };
+    const hasActiveWork = (): boolean =>
+      !isReady ||
+      pending.size > 0 ||
+      [...threads.values()].some((ear) => ear.isBusy?.() ?? true);
+    const markBusy = (): void => {
+      clearTimeout(idleCheck);
+      idleCheck = undefined;
+      lease?.setBusy(true);
+    };
+    const checkActivity = (): void => {
+      if (isClosed) {
+        return;
+      }
+      if (hasActiveWork()) {
+        markBusy();
+        return;
+      }
+      lease?.setBusy(false);
+      if (isCodexDrainRequested(componentRoot)) {
+        // biome-ignore lint/nursery/noFloatingPromises: closeNow catches internally
+        closeNow();
+      }
+    };
+    const scheduleIdleCheck = (): void => {
+      if (isClosed) {
+        return;
+      }
+      if (hasActiveWork()) {
+        markBusy();
+        return;
+      }
+      if (!idleCheck) {
+        idleCheck = setTimeout((): void => {
+          idleCheck = undefined;
+          checkActivity();
+        }, 0);
+      }
     };
 
     const s: Server = {
       at: clock().getTime(),
       close: closeNow,
       ready: Promise.resolve(),
+      refresh: scheduleIdleCheck,
       release(id) {
         if (!threads.delete(id)) {
           return;
@@ -117,6 +211,7 @@ export function codexServerOf(
           }
           // A request in flight keeps it warm: a slow `thread/start` on a loaded Mac once outlived `keepWarm` (#2203).
           clearTimeout(timer);
+          markBusy();
           const id = nextId;
           nextId += 1;
           const within =
@@ -144,11 +239,17 @@ export function codexServerOf(
       subscribe(id, ear) {
         clearTimeout(timer);
         threads.set(id, ear);
+        if (ear.isBusy?.() ?? true) {
+          markBusy();
+        } else {
+          scheduleIdleCheck();
+        }
       },
     };
 
     /** With no thread left and no request waiting: a retired server ends now, the current one after `keepWarm`. */
     const whenIdle = () => {
+      scheduleIdleCheck();
       if (isClosed || threads.size > 0 || pending.size > 0) {
         return;
       }
@@ -190,11 +291,32 @@ export function codexServerOf(
         threads
           .get(String(p.threadId ?? p.conversationId))
           ?.onNotice(msg.method, p);
+        scheduleIdleCheck();
       }
     };
 
+    const handleExit = (why: string): void => {
+      isClosed = true;
+      clearTimeout(timer);
+      clearTimeout(idleCheck);
+      idleCheck = undefined;
+      stopDrainWatch();
+      stopDrainWatch = (): void => undefined;
+      if (current === s) {
+        current = undefined;
+      }
+      for (const id of pending.keys()) {
+        replied(id, { error: { message: `codex app-server exited (${why})` } });
+      }
+      detachThreads();
+    };
+
     s.ready = (async () => {
-      const p = await startWithLease(spec);
+      const { child: p, lease: warmLease } = await startWithLease(
+        spec,
+        componentRoot
+      );
+      lease = warmLease;
       /** Why it ended: the spawn's error, else its exit code and signal. */
       const whyOf = (e: Error | undefined) =>
         e?.message ?? `code ${p.child.exitCode}, signal ${p.child.signalCode}`;
@@ -220,22 +342,13 @@ export function codexServerOf(
           }
         }
       });
-      p.exited.then((e) => {
-        isClosed = true;
-        clearTimeout(timer);
-        if (current === s) {
-          current = undefined;
-        }
-        for (const id of pending.keys()) {
-          replied(id, {
-            error: { message: `codex app-server exited (${whyOf(e)})` },
-          });
-        }
-        for (const ear of threads.values()) {
-          ear.onExit();
-        }
-        threads.clear();
-      });
+      // biome-ignore lint/nursery/noFloatingPromises: spawnFor's exited promise never rejects
+      p.exited.then((e) => handleExit(whyOf(e)));
+      if (isClosed) {
+        await close();
+        throw new Error("codex app-server exited");
+      }
+      stopDrainWatch = watchCodexDrain(componentRoot, checkActivity);
       await withinLaunch(
         s.request("initialize", {
           capabilities: { experimentalApi: true },
@@ -247,6 +360,7 @@ export function codexServerOf(
         [notStarted]
       );
       write({ method: "initialized" });
+      isReady = true;
       whenIdle();
     })();
     s.ready.catch(() => {
@@ -271,18 +385,19 @@ export function codexServerOf(
   };
 }
 
-// Acquire before resolving the version. A warm server keeps the lease through its last thread and process exit.
+// Acquire before resolving the version. A warm server holds its warm lease through process exit and marks busy only during active work.
 const startWithLease = async (
-  spec: Parameters<typeof codexServerOf>[0]
-): Promise<ReturnType<typeof spawnFor>> => {
-  const release = await takeCodexUse(CODEX_COMPONENT_ROOT);
+  spec: Parameters<typeof codexServerOf>[0],
+  componentRoot: string
+): Promise<{ child: ReturnType<typeof spawnFor>; lease: CodexWarmLease }> => {
+  const lease = await takeCodexWarmUse(componentRoot);
   try {
     const { command, env } = await spec();
     const child = spawnFor({ folder: tmpdir() }, command, env, openingOf());
-    child.exited.then(release, release);
-    return child;
+    child.exited.then(lease.release, lease.release);
+    return { child, lease };
   } catch (error) {
-    release();
+    lease.release();
     throw error;
   }
 };
