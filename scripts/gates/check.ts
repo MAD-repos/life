@@ -51,6 +51,7 @@ import {
   swiftSkipReason,
 } from "./check-trees";
 import { inHeavyLane, STALE_CHECK_PASS } from "./heavy-lane";
+import { hostedGroups } from "./hosted-check";
 import { readHostedProof } from "./hosted-proof";
 import { installSpawnGuard, startStep } from "./run-step";
 import { prepareTestTimings } from "./slow-tests";
@@ -69,11 +70,19 @@ const landing =
 const { values: cli } = parseScriptArgs({
   options: {
     full: { type: "boolean" },
+    promotion: { type: "boolean" },
     "unless-passed": { type: "boolean" },
   },
-  usage: "Usage: bun scripts/gates/check.ts [--full] [--unless-passed]",
+  usage:
+    "Usage: bun scripts/gates/check.ts [--full | --promotion] [--unless-passed]",
 });
-const fullFlag = Boolean(cli.full);
+// Promotion selects every full step, less the hosted groups the promoter verified on this exact commit
+// (LIFE_PROMOTION_GROUPS, set only by scripts/doors/promotion.ts). Private and live steps always run here.
+const isPromotion = Boolean(cli.promotion);
+const promotedGroups: string[] = isPromotion
+  ? (checkEnvironment.LIFE_PROMOTION_GROUPS ?? "").split(",").filter(Boolean)
+  : [];
+const fullFlag: boolean = Boolean(cli.full) || isPromotion;
 const unlessPassed = Boolean(cli["unless-passed"]);
 const full = fullFlag;
 const STEP_MINUTES = { deferred: 30, other: 10, test: 5, voice: 6 } as const;
@@ -390,6 +399,24 @@ if (hasProof) {
 
 if (!hasProof) {
   Object.assign(steps, swiftGateStepsOf(changed, fullFlag));
+}
+
+if (isPromotion) {
+  const proven = new Set(
+    Object.entries(hostedGroups).flatMap(
+      ([group, names]: [string, string[]]): string[] =>
+        promotedGroups.includes(group) ? names : []
+    )
+  );
+  const skipped = Object.keys(steps).filter(
+    (name: string): boolean => !LIVE.includes(name) && proven.has(name)
+  );
+  for (const name of skipped) {
+    Reflect.deleteProperty(steps, name);
+  }
+  process.stdout.write(
+    `- promotion: ${promotedGroups.join(", ") || "no"} hosted groups verified on this commit (${skipped.length} steps); running ${Object.keys(steps).join(", ")}\n`
+  );
 }
 
 if (

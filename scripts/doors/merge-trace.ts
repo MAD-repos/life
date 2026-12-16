@@ -4,7 +4,7 @@
 // GitHub's merge button, a push from another clone. Listed, never blocking: the trace is the point. Read by
 // `tools/sweep.sh`. Counted from the commit that added this file.
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { git, gitOut } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { parseScriptArgs } from "../shared/script-cli";
@@ -21,6 +21,25 @@ const DOOR_TRAILER = new RegExp(
   "m"
 );
 const PR_SUBJECT = /\(#\d+\)$/;
+const REVIEWED_TRAILER = new RegExp(
+  `^Reviewed-landing: ${SHA} ${SHA} clear$`,
+  "mu"
+);
+const SYNC_TRAILER = new RegExp(`^Synced-production: ${SHA}$`, "mu");
+const SHORT_SHA = 12;
+const SUBJECT_WIDTH = 90;
+
+/** A main squash admitted on review: the reviewed PR head, the merged tree and the verdict. Grants nothing on production. */
+export const reviewedLandingMessageOf = (
+  head: string,
+  tree: string
+): string => {
+  const message = `Reviewed-landing: ${head} ${tree} clear`;
+  if (!REVIEWED_TRAILER.test(message)) {
+    throw new Error(`not a review trailer: ${message}`);
+  }
+  return message;
+};
 
 /** The squash message's trailer the door writes: the PR head it checked and the tree that passed (`none`: no check). */
 export const doorMergeMessageOf = (head: string, tree: string | null) => {
@@ -34,11 +53,27 @@ export const doorMergeMessageOf = (head: string, tree: string | null) => {
 const isDoorSquash = (c: MainCommit) =>
   PR_SUBJECT.test(c.subject) && DOOR_TRAILER.test(c.body);
 
-/** The commits neither the door nor a recorded push brought in, oldest first. Pure. */
+const isReviewedSquash = (c: MainCommit): boolean =>
+  PR_SUBJECT.test(c.subject) && REVIEWED_TRAILER.test(c.body);
+const isProductionFold = (c: MainCommit): boolean => SYNC_TRAILER.test(c.body);
+
+/**
+ * The commits neither door nor a recorded push brought in, oldest first. Pure. A checked squash, a reviewed squash, the
+ * promoter's fold of production and a checked direct push are traced; on production, so is a promoted range.
+ */
 export const untracedOf = (
   commits: MainCommit[],
   isPushed: (sha: string) => boolean
-) => commits.filter((c) => !(isDoorSquash(c) || isPushed(c.sha)));
+): MainCommit[] =>
+  commits.filter(
+    (c: MainCommit): boolean =>
+      !(
+        isDoorSquash(c) ||
+        isReviewedSquash(c) ||
+        isProductionFold(c) ||
+        isPushed(c.sha)
+      )
+  );
 
 /** A pushed range line: `<remote sha>..<local sha> <iso>`. */
 const RANGE = new RegExp(`^(${SHA})\\.\\.(${SHA})\\b`);
@@ -54,8 +89,11 @@ export const pushedFileOf = (cwd: string) =>
   );
 
 /** Every commit inside a recorded range (never a range's ancestors: a later push can't launder an earlier skip). */
-export function readPushed(cwd: string) {
-  const file = pushedFileOf(cwd);
+export function readPushed(
+  cwd: string,
+  name = "life-pushed-main"
+): Set<string> {
+  const file = join(dirname(pushedFileOf(cwd)), name);
   const shas = new Set<string>();
   if (!existsSync(file)) {
     return shas;
@@ -113,12 +151,17 @@ if (import.meta.main) {
     usage: "Usage: bun scripts/doors/merge-trace.ts [--ref origin/main]",
   });
   const ref = String(values.ref ?? "origin/main");
-  const pushed = readPushed(LIFE_CODE_DIR);
+  const pushed = new Set([
+    ...readPushed(LIFE_CODE_DIR),
+    ...(ref.endsWith("production")
+      ? readPushed(LIFE_CODE_DIR, "life-promoted")
+      : []),
+  ]);
   for (const c of untracedOf(readMainCommits(LIFE_CODE_DIR, ref), (sha) =>
     pushed.has(sha)
   )) {
     console.log(
-      `  untraced on main: ${c.sha.slice(0, 12)} ${c.subject.slice(0, 90)}`
+      `  untraced on main: ${c.sha.slice(0, SHORT_SHA)} ${c.subject.slice(0, SUBJECT_WIDTH)}`
     );
   }
 }

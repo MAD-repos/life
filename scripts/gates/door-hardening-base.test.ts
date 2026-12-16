@@ -2,6 +2,8 @@ import { describe, expect, test as it } from "bun:test";
 import { recordPassed } from "./check-trees";
 import { isDoorMerge, makeCommandHarness } from "./door-hardening-fixture.test";
 
+const TARGET = "production";
+
 const commandFixture = makeCommandHarness();
 const DOOR_TEST_TIMEOUT_MS = 30_000;
 
@@ -10,8 +12,8 @@ const resetHarness = (
   f: ReturnType<typeof commandFixture>,
   base: string
 ): void => {
-  f.git("checkout", "-qf", "main");
-  f.git("update-ref", "refs/heads/main", base);
+  f.git("checkout", "-qf", "production");
+  f.git("update-ref", "refs/heads/production", base);
   f.config.baseOid = base;
   f.config.pr.headRefOid = f.head;
   f.cleanup();
@@ -22,7 +24,7 @@ const advanceMain = (
   path: string,
   content: string
 ): void => {
-  f.git("checkout", "-q", "main");
+  f.git("checkout", "-q", "production");
   f.write(path, content);
   f.git("add", path);
   f.git(
@@ -44,7 +46,7 @@ describe("door-base-in-head", () => {
     "allows clean main advances with proof for the combined tree",
     async () => {
       const f = commandFixture();
-      const base = f.git("rev-parse", "main");
+      const base = f.git("rev-parse", "production");
       try {
         advanceMain(f, "apps/b.ts", "moved\n");
         const stale = await f.run("merge-pr.ts", ["7", "--check-only"]);
@@ -58,8 +60,8 @@ describe("door-base-in-head", () => {
         );
         recordPassed(f.dir, tree, { base: f.config.baseOid, full: true });
         expect((await f.run("merge-pr.ts", ["7"])).exitCode).toBe(0);
-        expect(f.git("rev-parse", "main^{tree}")).toBe(tree);
-        expect(f.git("log", "-1", "--format=%b", "main")).toContain(
+        expect(f.git("rev-parse", `${TARGET}^{tree}`)).toBe(tree);
+        expect(f.git("log", "-1", "--format=%b", "production")).toContain(
           `Merged-through-door: ${f.head} ${tree}`
         );
       } finally {
@@ -73,7 +75,7 @@ describe("door-base-in-head", () => {
     "refuses an already integrated edit without new proof unless --ignore-base",
     async () => {
       const f = commandFixture();
-      const base = f.git("rev-parse", "main");
+      const base = f.git("rev-parse", "production");
       const merged = (): boolean => f.calls().some(isDoorMerge);
       try {
         advanceMain(f, "apps/a.ts", "head\n");

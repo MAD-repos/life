@@ -17,6 +17,7 @@ import {
   blockersOf,
   execGhWithRetry,
   findUntickedCheckboxes,
+  focusedReviewSectionOf,
   isBaseInHead,
   isRateLimitError,
   parseMarkdown,
@@ -24,10 +25,11 @@ import {
   readPrFiles,
   readRepository,
   reportDoorResult,
+  reviewStatusOf,
   runGhOrExit,
   runOrExit,
 } from "./door-helpers";
-import { doorMergeMessageOf } from "./merge-trace";
+import { doorMergeMessageOf, reviewedLandingMessageOf } from "./merge-trace";
 
 export interface PrMergeInput {
   baseOid: string;
@@ -152,14 +154,59 @@ const issueReaderOf = (repository: string): ((id: string) => IssueEntry) => {
 
 const FULL_SHA = /^[0-9a-f]{40}$/u;
 const WHITESPACE = /\s+/u;
-const TRAILER_LINE = /^Merged-through-door:[^\r\n]*/gmu;
+const TRAILER_LINE = /^(?:Merged-through-door|Reviewed-landing):[^\r\n]*/gmu;
+const REVIEWED_HEAD =
+  /^\s*(?:[-*+]\s+)?(?:\*\*)?Reviewed head(?:\*\*)?:\s*`?(?<sha>[0-9a-f]{12,40})`?\s*$/iu;
+const PROOF_LINE =
+  /^\s*(?:[-*+]\s+)?(?:\*\*)?Proof(?:\*\*)?:\s*(?<proof>\S[^\r\n]*)$/iu;
+const MAX_PROOF_LENGTH = 300;
+
+/**
+ * Main admits a PR on its review, never on a check: a clear `## Focused review` of this exact head and a `Proof:` line
+ * naming the outcome it showed (a UI transition, a request's response and state). Returns the problems and the proof.
+ */
+export const reviewEvidenceOf = (
+  body: string,
+  head: string
+): { problems: string[]; proof: string } => {
+  const section = focusedReviewSectionOf(parseMarkdown(body).lines).review;
+  const reviewed = section
+    .map((line) => REVIEWED_HEAD.exec(line.text)?.groups?.sha?.toLowerCase())
+    .filter((sha): sha is string => sha !== undefined);
+  const proof =
+    section
+      .map((line) => PROOF_LINE.exec(line.text)?.groups?.proof?.trim())
+      .find((text): text is string => Boolean(text)) ?? "";
+  const status = reviewStatusOf(body);
+  return {
+    problems: [
+      ...(status === "review: clear"
+        ? []
+        : [`Main needs a clear ## Focused review (found: ${status})`]),
+      ...(reviewed.length === 1 &&
+      head.toLowerCase().startsWith(reviewed[0] ?? "-")
+        ? []
+        : [
+            `Focused review must name one Reviewed head matching ${shortSha(head)}; review the current head`,
+          ]),
+      ...(proof.length > 0 && proof.length <= MAX_PROOF_LENGTH
+        ? []
+        : [
+            `Focused review needs one Proof: line (at most ${MAX_PROOF_LENGTH} characters) naming the shown outcome`,
+          ]),
+    ],
+    proof,
+  };
+};
 const SHORT_SHA_LEN = 12;
 const SQUASH_FMT = `--format=${["%H", "%T", "%P", "%s", "%b"].join("%x00")}`;
 const isFullSha = (v: unknown): v is string =>
   typeof v === "string" && FULL_SHA.test(v.toLowerCase());
 const shortSha = (sha: string): string => sha.slice(0, SHORT_SHA_LEN);
-const doorTrailerOf = (head: string, tree?: string): string =>
-  doorMergeMessageOf(head.toLowerCase(), tree?.toLowerCase() ?? null);
+const doorTrailerOf = (head: string, tree?: string, base = "main"): string =>
+  base === "main" && tree !== undefined && tree !== ""
+    ? reviewedLandingMessageOf(head.toLowerCase(), tree.toLowerCase())
+    : doorMergeMessageOf(head.toLowerCase(), tree?.toLowerCase() ?? null);
 type ExecFn = (a: string[]) => { code: number; stderr: string; stdout: string };
 const runGhOnce: ExecFn = (a: string[]) => execSyncResult(["gh", ...a]);
 const runGhRead: ExecFn = (a: string[]) => execGhWithRetry(a);
@@ -173,6 +220,8 @@ export interface MergeTarget
   label: string;
   number: number;
   passedTree?: string;
+  /** Main only: the review's proof reference, copied into the squash message. */
+  proof?: string;
   repository: string;
 }
 export interface MergePullRequestDeps {
@@ -239,7 +288,7 @@ const checkSquashCommit = (
   const got = [...rest.join("\0").matchAll(TRAILER_LINE)].map(
     (x: RegExpExecArray): string => x[0].trimEnd()
   );
-  const want = doorTrailerOf(t.headRefOid, t.passedTree);
+  const want = doorTrailerOf(t.headRefOid, t.passedTree, t.baseRefName);
   return [
     ...(c.trim().toLowerCase() === squash
       ? []
@@ -336,7 +385,12 @@ const mergeArgs = (t: MergeTarget): string[] => {
       "merge_method=squash",
       `sha=${t.headRefOid}`,
       `commit_title=${t.title ?? ""} (#${t.number})`,
-      `commit_message=${doorTrailerOf(t.headRefOid, t.passedTree)}`,
+      `commit_message=${[
+        doorTrailerOf(t.headRefOid, t.passedTree, t.baseRefName),
+        ...(t.proof === undefined || t.proof === ""
+          ? []
+          : [`Shown-outcome: ${t.proof}`]),
+      ].join("\n")}`,
     ].flatMap((x: string): string[] => ["-f", x]),
   ];
 };
@@ -380,6 +434,39 @@ const mergePullRequest = (target: MergeTarget): never => {
   process.exit(exitCode);
 };
 
+/** Main admits on its review; another base on the merged tree's check evidence (unless the base is ignored). */
+const admissionOf = (o: {
+  baseOid: string;
+  baseRefName: string;
+  body: string;
+  files: string[];
+  headRefOid: string;
+  isBaseIgnored: boolean;
+  mergeBaseOid: string;
+  pr: string;
+  tree: string;
+}): { problems: string[]; proof: string } => {
+  if (o.baseRefName === "main") {
+    return reviewEvidenceOf(o.body, o.headRefOid);
+  }
+  if (o.isBaseIgnored) {
+    return { problems: [], proof: "" };
+  }
+  const repo = runOrExit(["git", "rev-parse", "--show-toplevel"]).trim();
+  const candidateFiles =
+    o.mergeBaseOid === o.baseOid
+      ? o.files
+      : readChangedPaths(repo, o.baseOid, o.tree);
+  return {
+    problems: hasPublicationProof(repo, o.tree, o.baseOid, candidateFiles)
+      ? []
+      : [
+          `Merged tree ${shortSha(o.tree)} lacks matching check evidence. Run tools/merge-pr.sh ${o.pr} from the current branch.`,
+        ],
+    proof: "",
+  };
+};
+
 const main = (): void => {
   const { checkOnly, ignoreBase, pr } = parseMergeArgs();
   const prFields =
@@ -420,21 +507,23 @@ const main = (): void => {
   const errors: string[] = [];
   let retiringIssues = new Set<number>();
   let mergedTree = "";
+  let reviewProof = "";
   try {
     const tree = mergedTreeOf(baseOid, data.headRefOid);
     mergedTree = tree;
-    if (!ignoreBase) {
-      const repo = runOrExit(["git", "rev-parse", "--show-toplevel"]).trim();
-      const candidateFiles =
-        mergeBaseOid === baseOid
-          ? files
-          : readChangedPaths(repo, baseOid, tree);
-      if (!hasPublicationProof(repo, tree, baseOid, candidateFiles)) {
-        errors.push(
-          `Merged tree ${shortSha(tree)} lacks matching check evidence. Run tools/merge-pr.sh ${pr} from the current branch.`
-        );
-      }
-    }
+    const admission = admissionOf({
+      baseOid,
+      baseRefName,
+      body,
+      files,
+      headRefOid,
+      isBaseIgnored: ignoreBase,
+      mergeBaseOid,
+      pr,
+      tree,
+    });
+    errors.push(...admission.problems);
+    reviewProof = admission.proof;
     const readRetiringSide = (ref: string): string => {
       const moved = runGitProc(".", [
         "show",
@@ -532,6 +621,7 @@ const main = (): void => {
     label: data.url ?? pr,
     number: data.number,
     passedTree: mergedTree,
+    proof: reviewProof || undefined,
     repository,
     title: data.title,
   });
