@@ -21,23 +21,7 @@ import Wire
             _position = State(initialValue: ScrollPosition(y: scrolled))
         }
 
-        struct Sample: Identifiable {
-            let id: String
-            let route: (name: String, order: Int)?
-            let model: CatalogMetadata?
-            let render: () -> AnyView
-
-            init<V: View>(
-                _ name: String, route: (String, Int)? = nil, model: CatalogMetadata? = nil,
-                @ViewBuilder _ build: @escaping () -> V
-            ) {
-                id = name
-                self.route = route
-                self.model = model
-                render = { AnyView(VStack(alignment: .leading, spacing: Metrics.Spacing.m) { build() }) }
-            }
-        }
-
+        typealias Sample = CatalogSample
         typealias SectionSamples = (name: String, components: [Sample])
 
         private var groups: [SectionSamples] {
@@ -160,7 +144,7 @@ import Wire
                             Button("No") {}.buttonStyle(.pill(.quiet, size: .compact))
                             Button {
                             } label: {
-                                Image(systemName: "checkmark")
+                                Image(systemName: "checkmark").accessibilityLabel("Done")
                             }.buttonStyle(.pill(.done, size: .compact))
                         }
                         HStack {

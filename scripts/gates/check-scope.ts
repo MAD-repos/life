@@ -26,7 +26,7 @@ export const readChangedPaths = (
   return diff.stdout.toString().split("\0").filter(Boolean);
 };
 
-// App-level contributor instructions still require a PR. They are not build inputs.
+// App-level contributor instructions are not build inputs.
 const APP_GUIDE =
   /^apps\/(?:ios|voice-(?:server|quiet|identity))\/(?:AGENTS|CLAUDE)\.md$/u;
 const INSTRUCTIONS =
@@ -52,6 +52,13 @@ const RELEASE_FILES = new Set([
   "scripts/gates/exemptions.ts",
   "scripts/gates/retiring.ts",
   "scripts/doors/publication.py",
+  "scripts/doors/promotion.ts",
+  "scripts/doors/promotion-io.ts",
+  "scripts/doors/promotion-run.ts",
+  "tools/promote.sh",
+  "tools/try-dev.sh",
+  "tools/release-main.sh",
+  "tools/build-and-swap.sh",
   ".work-on-code.json",
   "scripts/gates/check-scope.ts",
   "scripts/shared/script-cli.ts",
@@ -242,6 +249,8 @@ export const NON_IMPORT_EDGES: Record<string, string[]> = {
     "./scripts/gates/door-hardening-whole-check.test.ts",
   ],
   "tools/relay-rollback.sh": ["./scripts/release/relay-rollback.test.ts"],
+  "tools/promote.sh": ["./scripts/doors/promotion-rehearsal.test.ts"],
+  "tools/try-dev.sh": ["./scripts/release/try-dev.test.ts"],
   "tools/release-main.sh": [
     "./scripts/release/release-eligibility.test.ts",
     "./scripts/release/release-recovery.test.ts",

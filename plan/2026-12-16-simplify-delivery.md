@@ -89,13 +89,13 @@ cannot be established, block publication. Never give candidate code access to ow
 
 Replay these cases before D02. Keep the advisory result out of publication decisions during the trial.
 
-| Case | Expected decision |
-| --- | --- |
-| [#3244](https://github.com/eric-edouard/life/pull/3244), voice change | Accept applicable successful jobs. No Swift build solely to complete the matrix. |
-| [#3245](https://github.com/eric-edouard/life/pull/3245), CI edits and cancelled Swift job | Withhold approval. Require independent trusted verification of gate changes and all missing coverage. |
-| Candidate edits a shared scope dependency to omit a required failing test | Both candidate selectors report success. The trusted check must still run the failing test and block reuse and publication. |
-| Planner fails, empty output, stale digest, unrelated filtered run | No green result from missing evidence. A valid plan may explicitly omit irrelevant groups. |
-| Follow-up edit with unchanged group inputs | Reuse only independently validated coverage. A changed input invalidates affected results. |
+| Case                                                                                      | Expected decision                                                                                                           |
+| ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| [#3244](https://github.com/eric-edouard/life/pull/3244), voice change                     | Accept applicable successful jobs. No Swift build solely to complete the matrix.                                            |
+| [#3245](https://github.com/eric-edouard/life/pull/3245), CI edits and cancelled Swift job | Withhold approval. Require independent trusted verification of gate changes and all missing coverage.                       |
+| Candidate edits a shared scope dependency to omit a required failing test                 | Both candidate selectors report success. The trusted check must still run the failing test and block reuse and publication. |
+| Planner fails, empty output, stale digest, unrelated filtered run                         | No green result from missing evidence. A valid plan may explicitly omit irrelevant groups.                                  |
+| Follow-up edit with unchanged group inputs                                                | Reuse only independently validated coverage. A changed input invalidates affected results.                                  |
 
 ## D02. Avoid duplicate local checks
 

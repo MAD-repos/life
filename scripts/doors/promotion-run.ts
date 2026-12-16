@@ -1,0 +1,163 @@
+// The promoter's hosted run: finds the dispatched portable.yml run of a candidate and verifies it, read through `gh`.
+// GitHub's field names are snake_case: they are named once here, as string constants.
+import { z } from "zod";
+import { hostedProofFromJobs } from "../gates/hosted-proof";
+
+const GROUPS = ["static", "voice", "application", "apple"] as const;
+const WORKFLOW = ".github/workflows/portable.yml";
+const RUNS_PAGE = 5;
+const JOBS_PAGE = 50;
+const DISPLAY_TITLE = "display_title";
+const FULL_NAME = "full_name";
+const HEAD_BRANCH = "head_branch";
+const HEAD_SHA = "head_sha";
+const WORKFLOW_RUNS = "workflow_runs";
+const RUNNER_FAULTS = ["cancelled", "timed_out", "startup_failure"];
+const PASSED = ["success", "skipped"];
+
+const runSchema = z.object({
+  conclusion: z.string().nullish(),
+  [DISPLAY_TITLE]: z.string(),
+  event: z.string(),
+  [HEAD_BRANCH]: z.string(),
+  [HEAD_SHA]: z.string(),
+  id: z.number(),
+  path: z.string(),
+  repository: z.object({ [FULL_NAME]: z.string() }),
+  status: z.string(),
+});
+const jobSchema = z.object({
+  conclusion: z.string().nullable(),
+  name: z.string(),
+  status: z.string(),
+});
+const runsSchema = z.object({
+  [WORKFLOW_RUNS]: z.array(z.object({ id: z.number() })).optional(),
+});
+const jobsSchema = z.object({ jobs: z.array(jobSchema) });
+
+type RunRecord = z.infer<typeof runSchema>;
+type JobRecord = z.infer<typeof jobSchema>;
+
+/** What reading a run needs: `gh` and the repository it runs in. */
+interface GhReader {
+  gh: (args: string[]) => { code: number; stdout: string; stderr: string };
+  repository: string;
+}
+
+const ghParsed = <S extends z.ZodType>(
+  io: GhReader,
+  args: string[],
+  schema: S
+): z.infer<S> | undefined => {
+  const res = io.gh(args);
+  if (res.code !== 0) {
+    return undefined;
+  }
+  const parsed = schema.safeParse(JSON.parse(res.stdout));
+  return parsed.success ? parsed.data : undefined;
+};
+
+/** Finds the dispatched run of portable.yml on the candidate branch and exact commit. */
+const findRun = (
+  io: GhReader,
+  state: { branch?: string; candidate?: string }
+): number | undefined =>
+  ghParsed(
+    io,
+    [
+      "api",
+      `repos/${io.repository}/actions/workflows/portable.yml/runs?event=workflow_dispatch&branch=${state.branch}&head_sha=${state.candidate}&per_page=${RUNS_PAGE}`,
+    ],
+    runsSchema
+  )?.[WORKFLOW_RUNS]?.at(-1)?.id;
+
+const readRun = (io: GhReader, run: number): RunRecord | undefined =>
+  ghParsed(
+    io,
+    ["api", `repos/${io.repository}/actions/runs/${run}`],
+    runSchema
+  );
+
+const readJobs = (io: GhReader, run: number): JobRecord[] =>
+  ghParsed(
+    io,
+    [
+      "api",
+      `repos/${io.repository}/actions/runs/${run}/jobs?per_page=${JOBS_PAGE}`,
+    ],
+    jobsSchema
+  )?.jobs ?? [];
+
+const identityProblemsOf = (
+  run: RunRecord,
+  expected: { branch: string; candidate: string; repository: string }
+): string[] =>
+  [
+    run.path.split("@")[0] === WORKFLOW || `workflow ${run.path}`,
+    run.event === "workflow_dispatch" || `event ${run.event}`,
+    run.head_branch === expected.branch || `branch ${run.head_branch}`,
+    run.head_sha === expected.candidate || `commit ${run.head_sha}`,
+    run.repository.full_name === expected.repository ||
+      `repository ${run.repository.full_name}`,
+    run.display_title === "Life CI" ||
+      `title "${run.display_title}" (filtered or scoped)`,
+  ].filter((v: string | boolean): v is string => typeof v === "string");
+
+const provenGroupsOf = (run: RunRecord, jobs: JobRecord[]): string[] => {
+  const proof = hostedProofFromJobs(
+    {
+      [DISPLAY_TITLE]: run.display_title,
+      event: run.event,
+      [HEAD_SHA]: run.head_sha,
+      id: run.id,
+      path: WORKFLOW,
+      status: run.status,
+    },
+    jobs,
+    // A dispatch is no pull request: its changed files never select extra steps.
+    []
+  );
+  return GROUPS.filter(
+    (g: string): boolean => proof?.groups.includes(g) === true
+  );
+};
+
+/**
+ * Verifies the run is exactly this candidate's unfiltered dispatch and every group passed. Pure. Returns the problems,
+ * the proven groups and whether the failure looks like a runner fault (cancelled or never started, nothing failed).
+ */
+const verifyRunOf = (
+  run: RunRecord,
+  jobs: JobRecord[],
+  expected: { branch: string; candidate: string; repository: string }
+): { groups: string[]; isRunnerFault: boolean; problems: string[] } => {
+  const identity = identityProblemsOf(run, expected);
+  const groups = provenGroupsOf(run, jobs);
+  const unfinished = jobs.filter(
+    (j: JobRecord): boolean =>
+      j.status !== "completed" || !PASSED.includes(j.conclusion ?? "")
+  );
+  const problems = [
+    ...identity.map((v: string): string => `run identity mismatch: ${v}`),
+    ...(run.status === "completed" && run.conclusion === "success"
+      ? []
+      : [`run ${run.status}/${run.conclusion}`]),
+    ...GROUPS.filter((g: string): boolean => !groups.includes(g)).map(
+      (g: string): string => `group ${g} has no passing job`
+    ),
+    ...unfinished.map(
+      (j: JobRecord): string => `job "${j.name}" ${j.status}/${j.conclusion}`
+    ),
+  ];
+  const isRunnerFault =
+    identity.length === 0 &&
+    unfinished.length > 0 &&
+    unfinished.every((j: JobRecord): boolean =>
+      RUNNER_FAULTS.includes(j.conclusion ?? "")
+    );
+  return { groups, isRunnerFault, problems };
+};
+
+export type { GhReader, JobRecord, RunRecord };
+export { findRun, GROUPS, readJobs, readRun, verifyRunOf };
