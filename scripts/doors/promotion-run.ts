@@ -81,7 +81,9 @@ const findRun = (
     )?.[WORKFLOW_RUNS] ?? [];
   const since = (state.lastStart ?? 0) - DISPATCH_SKEW_MS;
   const ids = runs
-    .filter((r: { created_at: string }): boolean => Date.parse(r.created_at) >= since)
+    .filter(
+      (r: { created_at: string }): boolean => Date.parse(r.created_at) >= since
+    )
     .map((r: { id: number }): number => r.id);
   return ids.length === 0 ? undefined : Math.max(...ids);
 };
@@ -182,21 +184,36 @@ const verifyFromGitHub = (args: string[]): number => {
   const [runArg = "", candidate = "", branch = ""] = args;
   const repository =
     Bun.env.LIFE_PROMOTION_REPOSITORY ??
-    commandOf(["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]).stdout.trim();
+    commandOf([
+      "gh",
+      "repo",
+      "view",
+      "--json",
+      "nameWithOwner",
+      "-q",
+      ".nameWithOwner",
+    ]).stdout.trim();
   const io: GhReader = {
     gh: (ghArgs: string[]) => commandOf(["gh", ...ghArgs]),
     repository,
   };
   const run = Number(runArg);
-  const record = Number.isInteger(run) && run > 0 ? readRun(io, run) : undefined;
+  const record =
+    Number.isInteger(run) && run > 0 ? readRun(io, run) : undefined;
   const jobs = record === undefined ? undefined : readJobs(io, run);
   if (record === undefined || jobs === undefined) {
     process.stderr.write(`run ${runArg} could not be read from GitHub\n`);
     return 1;
   }
-  const { problems } = verifyRunOf(record, jobs, { branch, candidate, repository });
+  const { problems } = verifyRunOf(record, jobs, {
+    branch,
+    candidate,
+    repository,
+  });
   if (problems.length > 0) {
-    process.stderr.write(`run ${run} does not verify ${candidate}: ${problems.join("; ")}\n`);
+    process.stderr.write(
+      `run ${run} does not verify ${candidate}: ${problems.join("; ")}\n`
+    );
     return 1;
   }
   return 0;

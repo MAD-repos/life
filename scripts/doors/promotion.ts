@@ -166,9 +166,9 @@ const fail = (
 ): Promise<PromotionState> => failCandidate(io, state, why, detail, kind);
 
 /** Reconciles an interrupted promotion or sync write once against the remote. */
-const reconcileWrites = (io: Io): string | undefined => {
+const reconcileWrites = async (io: Io): Promise<string | undefined> => {
   for (const target of ["production", "main"]) {
-    const res = io.publication(["reconcile", target]);
+    const res = await io.publication(["reconcile", target]);
     if (res.code !== 0) {
       return `${target}: ${res.out.trim()}`;
     }
@@ -204,7 +204,7 @@ const publish = async (
   state: PromotionState
 ): Promise<PromotionState> => {
   const candidate = state.candidate ?? "";
-  const pushed = io.publication([
+  const pushed = await io.publication([
     "promote",
     state.base ?? "",
     candidate,
@@ -455,7 +455,7 @@ const startBatch = async (
 ): Promise<PromotionState> => {
   // Keep histories connected before pinning a candidate: production's own commits fold into main first.
   if (!io.gitOk(["merge-base", "--is-ancestor", tips.production, tips.main])) {
-    const sync = io.publication(["sync", tips.production, tips.main]);
+    const sync = await io.publication(["sync", tips.production, tips.main]);
     await io.log(
       `fold production ${shortOf(tips.production)} into main: ${sync.out.trim()}`
     );
@@ -579,7 +579,7 @@ const stepPromotion = async (
   if (state.phase === "escalated") {
     return state;
   }
-  const unreconciled = reconcileWrites(io);
+  const unreconciled = await reconcileWrites(io);
   if (unreconciled !== undefined) {
     await io.log(`waiting on an uncertain write: ${unreconciled}`);
     return state;

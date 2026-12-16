@@ -213,9 +213,21 @@ def mark(pr, branch, base, head, tree):
 
 
 def evidence_of(path, candidate):
-    data = json.loads(Path(path).read_text())
+    """The promoter's evidence for C, re-verified: its file lives in the promoter's own directory, and its hosted run is
+    read back from GitHub (scripts/doors/promotion-run.ts verify), never taken from the file's word."""
+    evidence = Path(path).resolve()
+    require(evidence.parent == (common_dir() / "life-promotion").resolve() and evidence.is_file(),
+            "Promotion evidence must be the promoter's own record.")
+    data = json.loads(evidence.read_text())
     require(data.get("candidate") == candidate and data.get("verdict") == "green",
             "Promotion evidence does not verify this candidate.")
+    require(isinstance(data.get("run"), int) and isinstance(data.get("branch"), str)
+            and Path(str(data.get("local", ""))).is_file(),
+            "Promotion evidence lacks its hosted run, branch or local check log.")
+    verified = subprocess.run(["bun", str(ROOT / "scripts/doors/promotion-run.ts"), "verify", str(data["run"]),
+                               candidate, data["branch"]], capture_output=True, text=True, cwd=ROOT)
+    require(verified.returncode == 0,
+            f"Promotion evidence does not verify this candidate: {verified.stderr.strip()}")
     return data
 
 

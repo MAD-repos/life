@@ -25,7 +25,7 @@ interface Io {
   log: (line: string) => Promise<void>;
   mail: (subject: string, text: string) => Promise<void>;
   now: () => number;
-  publication: (args: string[]) => { code: number; out: string };
+  publication: (args: string[]) => Promise<{ code: number; out: string }>;
   pushed: () => Set<string>;
   repository: string;
 }
@@ -227,13 +227,16 @@ const realIo = (): Io => {
     log,
     mail: mailOf(log),
     now: (): number => Date.now(),
-    publication: (args: string[]): { code: number; out: string } => {
+    publication: (args: string[]): Promise<{ code: number; out: string }> => {
       const res = commandOf([
         "python3",
         join(ROOT, "scripts/doors/publication.py"),
         ...args,
       ]);
-      return { code: res.code, out: `${res.stdout}${res.stderr}` };
+      return Promise.resolve({
+        code: res.code,
+        out: `${res.stdout}${res.stderr}`,
+      });
     },
     pushed: (): Set<string> => readPushed(ROOT),
     repository: readRepositoryName(),

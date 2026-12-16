@@ -35,6 +35,8 @@ const FULL_NAME = "full_name";
 const HEAD_BRANCH = "head_branch";
 const HEAD_SHA = "head_sha";
 const WORKFLOW_RUNS = "workflow_runs";
+const JOBS_PAGE = 50;
+const CREATED_AT = "created_at";
 const RUNS_OF_BRANCH = /branch=(?<b>[^&]+)/u;
 const JOBS_OF_RUN = /actions\/runs\/(?<id>\d+)\/jobs/u;
 const RUN_OF_ID = /actions\/runs\/(?<id>\d+)$/u;
@@ -75,6 +77,7 @@ const LOCAL_PASS: { isPassed: boolean; log: string } = {
 interface Run {
   branch: string;
   conclusion?: string;
+  createdAt: string;
   failJob?: string;
   headSha: string;
   id: number;
@@ -186,6 +189,7 @@ const writeGh = (r: Rehearsal, verb: string, rest: string[]): GhResult => {
     const branch = rest[rest.indexOf("--ref") + 1] ?? "";
     r.runs.push({
       branch,
+      createdAt: new Date(r.clock).toISOString(),
       headSha: tip(r, branch),
       id: FIRST_RUN_ID + r.runs.length,
       status: "in_progress",
@@ -213,6 +217,7 @@ const jobConclusionOf = (
 
 const runJsonOf = (run: Run | undefined): Record<string, unknown> => ({
   conclusion: run?.conclusion,
+  [CREATED_AT]: run?.createdAt,
   [DISPLAY_TITLE]: "Life CI",
   event: "workflow_dispatch",
   [HEAD_BRANCH]: run?.branch,
@@ -285,16 +290,51 @@ const finishRun = (
   run.failJob = failJob;
 };
 
+// GitHub as the publisher and the pre-push hook read it back: each run and its jobs, from the rehearsal's runs.
+const FAKE_GH = `#!/usr/bin/env bun
+const answers = JSON.parse(await Bun.file(process.env.LIFE_FAKE_GH ?? "").text());
+const path = process.argv[3] ?? "";
+if (process.argv[2] === "api" && path in answers) {
+  process.stdout.write(answers[path]);
+} else {
+  process.exit(1);
+}
+`;
+
+const writeGitHubAnswers = async (r: Rehearsal): Promise<string> => {
+  const answers: Record<string, string> = {};
+  for (const run of r.runs) {
+    const runPath = `repos/${REPOSITORY}/actions/runs/${run.id}`;
+    const jobsPath = `${runPath}/jobs?per_page=${JOBS_PAGE}`;
+    answers[runPath] = readGh(r, runPath)?.stdout ?? "";
+    answers[jobsPath] = readGh(r, jobsPath)?.stdout ?? "";
+  }
+  const file = join(r.dir, "gh-answers.json");
+  await writeFile(file, JSON.stringify(answers));
+  const bin = join(r.dir, "bin");
+  await mkdir(bin, { recursive: true });
+  await writeFile(join(bin, "gh"), FAKE_GH);
+  await chmod(join(bin, "gh"), EXECUTABLE);
+  return file;
+};
+
 const publicationOf =
   (r: Rehearsal) =>
-  (args: string[]): { code: number; out: string } =>
-    sh(["python3", "-c", PUBLISHER, ...args], r.trusted, {
+  async (args: string[]): Promise<{ code: number; out: string }> => {
+    const answers = await writeGitHubAnswers(r);
+    return sh(["python3", "-c", PUBLISHER, ...args], r.trusted, {
       ...Object.fromEntries(
         r.isKillingAfterPush ? [["LIFE_TEST_KILL_AFTER_PUSH", "1"]] : []
       ),
       ...ownerDataEnvOf(r.dir),
-      ...Object.fromEntries([["PYTHONPATH", join(ROOT, "scripts/doors")]]),
+      ...Object.fromEntries([
+        ["LIFE_FAKE_GH", answers],
+        ["LIFE_PROMOTION_REPOSITORY", REPOSITORY],
+        ["PATH", `${join(r.dir, "bin")}:${Bun.env.PATH ?? ""}`],
+        ["PYTHONPATH", join(ROOT, "scripts/doors")],
+      ]),
     });
+  };
 
 const ioOf = (r: Rehearsal): Io => ({
   agent: (brief: string, title: string, role: string): Promise<string> => {
@@ -772,24 +812,46 @@ describe("promotion rehearsal: lost response", () => {
 
     // Stale evidence: a green record for another candidate cannot move production.
     await landReviewed(r, "h.md", "h");
-    const evidence = join(r.dir, "stale.json");
-    await writeFile(
-      evidence,
-      JSON.stringify({
-        base: tip(r, "production"),
-        candidate: fixed,
-        run: 1,
-        verdict: "green",
-      })
-    );
-    const stale = ioOf(r).publication([
-      "promote",
-      tip(r, "production"),
-      tip(r, "main"),
-      evidence,
-    ]);
+    const dir = join(r.common, "life-promotion");
+    const local = join(dir, "forged-local.log");
+    await writeFile(local, "forged");
+    const forge = async (fields: Record<string, unknown>): Promise<string> => {
+      const evidence = join(dir, "forged.json");
+      await writeFile(
+        evidence,
+        JSON.stringify({
+          base: tip(r, "production"),
+          branch: `promote/${tip(r, "main").slice(0, SHORT_SHA)}`,
+          candidate: tip(r, "main"),
+          local,
+          run: FIRST_RUN_ID,
+          verdict: "green",
+          ...fields,
+        })
+      );
+      return evidence;
+    };
+    const promoteWith = async (evidence: string) =>
+      ioOf(r).publication([
+        "promote",
+        tip(r, "production"),
+        tip(r, "main"),
+        evidence,
+      ]);
+    const stale = await promoteWith(await forge({ candidate: fixed }));
     expect(stale.code).not.toBe(0);
     expect(stale.out).toContain("does not verify this candidate");
+    // Fabricated evidence naming exactly this range: its run is another commit's, and GitHub says so.
+    const fabricated = await promoteWith(await forge({}));
+    expect(fabricated.code).not.toBe(0);
+    expect(fabricated.out).toContain(`run ${FIRST_RUN_ID} does not verify`);
+    // Evidence outside the promoter's own directory is refused outright.
+    const outside = join(r.dir, "outside.json");
+    await writeFile(outside, await Bun.file(await forge({})).text());
+    expect((await promoteWith(outside)).out).toContain(
+      "must be the promoter's own record"
+    );
+    expect(tip(r, "production")).toBe(fixed);
   });
 });
 
