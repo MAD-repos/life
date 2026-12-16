@@ -89,7 +89,10 @@ for t in $RELEASE_TARGETS; do
   # A target added after install (the web relay, 10 Dec 2026) starts from HEAD: its next change releases it.
   [[ -s $ST/$t.released || ! -s $ST/mac.released ]] || print $HEAD >$ST/$t.released
   from=$(cat $ST/$t.released 2>/dev/null); [[ -n $from ]] || { print "run install first" >&2; exit 1 }; [[ $from == $HEAD ]] && continue
-  git diff --name-only $from $HEAD | touches $t || { print $HEAD >$ST/$t.released; continue }
+  # Read whole before testing: `touches` stops at its first match, and git's SIGPIPE under pipefail would read as
+  # "nothing to release". An unreadable diff releases nothing and marks nothing.
+  files=$(git diff --no-renames --name-only $from $HEAD) || wait_for "could not compare ${from:0:9} with ${HEAD:0:9} ($t)"
+  touches $t <<<"$files" || { print $HEAD >$ST/$t.released; continue }
   [[ $(cat $ST/$t.failed 2>/dev/null) == $HEAD ]] && continue
   if [[ $t == mac && -s $ST/mac.busy-at ]] && (( NOW - $(<$ST/mac.busy-at) < 900 )); then
     HELD+=("mac waits for open agent turns"); continue
