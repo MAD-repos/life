@@ -38,7 +38,6 @@ jobs:
     outputs:
       has_jobs: ${{ steps.plan.outputs.has_jobs }}
       matrix: ${{ steps.plan.outputs.matrix }}
-      scope_key: ${{ steps.digests.outputs.scope_key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -67,27 +66,27 @@ jobs:
             --github-output "$GITHUB_OUTPUT"
       - id: proof-voice
         name: Check voice proof cache
-        if: github.event_name == 'pull_request' && steps.digests.outputs.voice_digest != ''
+        if: github.event_name == 'pull_request' && steps.digests.outputs.voice_key != ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/hosted-proof/voice
-          key: hosted-proof-v1-voice-${{ steps.digests.outputs.voice_digest }}-${{ steps.digests.outputs.scope_key }}
+          key: ${{ steps.digests.outputs.voice_key }}
           lookup-only: true
       - id: proof-application
         name: Check application proof cache
-        if: github.event_name == 'pull_request' && steps.digests.outputs.application_digest != ''
+        if: github.event_name == 'pull_request' && steps.digests.outputs.application_key != ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/hosted-proof/application
-          key: hosted-proof-v1-application-${{ steps.digests.outputs.application_digest }}-${{ steps.digests.outputs.scope_key }}
+          key: ${{ steps.digests.outputs.application_key }}
           lookup-only: true
       - id: proof-apple
         name: Check apple proof cache
-        if: github.event_name == 'pull_request' && steps.digests.outputs.apple_digest != ''
+        if: github.event_name == 'pull_request' && steps.digests.outputs.apple_key != ''
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/hosted-proof/apple
-          key: hosted-proof-v1-apple-${{ steps.digests.outputs.apple_digest }}-${{ steps.digests.outputs.scope_key }}
+          key: ${{ steps.digests.outputs.apple_key }}
           lookup-only: true
       - id: plan
         name: Plan hosted check groups
@@ -270,13 +269,13 @@ jobs:
             exit 1
           fi
       - name: Write group proof marker
-        if: success() && inputs.filter == '' && matrix.group != 'static' && matrix.digest != ''
+        if: success() && inputs.filter == '' && matrix.group != 'static' && matrix.proofKey != ''
         run: |
           mkdir -p ".build/hosted-proof/${{ matrix.group }}"
           echo "${{ github.event.pull_request.head.sha || github.sha }}" > ".build/hosted-proof/${{ matrix.group }}/passed"
       - name: Save group proof cache
-        if: success() && inputs.filter == '' && matrix.group != 'static' && matrix.digest != ''
+        if: success() && inputs.filter == '' && matrix.group != 'static' && matrix.proofKey != ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/hosted-proof/${{ matrix.group }}
-          key: hosted-proof-v1-${{ matrix.group }}-${{ matrix.digest }}-${{ needs.plan.outputs.scope_key }}
+          key: ${{ matrix.proofKey }}

@@ -2,6 +2,7 @@
 // Single source of truth: delegates all path/scope rules to check-scope.ts, hosted-digest.ts and swift-check-steps.ts.
 import { appendFile } from "node:fs/promises";
 import { git } from "@life/server/src/core/git";
+import { sha256Hex } from "@life/server/src/core/hash";
 import { parseScriptArgs } from "../shared/script-cli";
 import {
   isDesignFile,
@@ -10,23 +11,24 @@ import {
   NON_IMPORT_EDGES,
   scopeOf,
 } from "./check-scope";
+import { scopedHostedSteps } from "./hosted-check";
 import { doesAffectHostedGroup, readHostedGroupDigests } from "./hosted-digest";
 import { swiftGateStepsOf } from "./swift-check-steps";
 
 type HostedGroup = "apple" | "application" | "static" | "voice";
 
 interface HostedMatrixEntry {
-  digest?: string;
   group: HostedGroup;
   label: string;
+  proofKey?: string;
   runner: "ubuntu-24.04" | "xcode-27";
 }
 
 interface HostedPlanInput {
   changedFiles?: string[];
-  digests?: Partial<Record<HostedGroup, string>>;
   dispatchGroup?: string;
   eventName: string;
+  proofKeys?: Partial<Record<HostedGroup, string>>;
   skipGroups?: readonly string[];
 }
 
@@ -64,13 +66,13 @@ const hasNonProdApplicationTests = (files: string[]): boolean =>
       Boolean(NON_IMPORT_EDGES[file])
   );
 
-const withDigests = (
+const withProofKeys = (
   entries: readonly HostedMatrixEntry[],
-  digests?: Partial<Record<HostedGroup, string>>
+  proofKeys?: Partial<Record<HostedGroup, string>>
 ): HostedMatrixEntry[] =>
   entries.map((entry: HostedMatrixEntry): HostedMatrixEntry => {
-    const digest = digests?.[entry.group];
-    return digest ? { ...entry, digest } : { ...entry };
+    const proofKey = proofKeys?.[entry.group];
+    return proofKey ? { ...entry, proofKey } : { ...entry };
   });
 
 const planPullRequestMatrix = (
@@ -119,7 +121,7 @@ const planPullRequestMatrix = (
 /** Selects the hosted matrix entries required for a workflow event, diff, and proof-cache hits. */
 const planHostedMatrix = ({
   changedFiles,
-  digests,
+  proofKeys,
   dispatchGroup,
   eventName,
   skipGroups = [],
@@ -127,7 +129,7 @@ const planHostedMatrix = ({
   if (eventName === "workflow_dispatch") {
     const requested = dispatchGroup?.trim() || "all";
     if (requested === "all") {
-      return withDigests(ALL_HOSTED_MATRIX, digests);
+      return withProofKeys(ALL_HOSTED_MATRIX, proofKeys);
     }
     const matched = ALL_HOSTED_MATRIX.filter(
       (entry: HostedMatrixEntry): boolean => entry.group === requested
@@ -135,20 +137,20 @@ const planHostedMatrix = ({
     if (matched.length === 0) {
       throw new Error(`Unknown dispatch group: ${requested}`);
     }
-    return withDigests(matched, digests);
+    return withProofKeys(matched, proofKeys);
   }
 
   if (eventName !== "pull_request" || changedFiles === undefined) {
-    return withDigests(ALL_HOSTED_MATRIX, digests);
+    return withProofKeys(ALL_HOSTED_MATRIX, proofKeys);
   }
 
   const files = changedFiles.filter(Boolean);
   if (files.length === 0) {
-    return withDigests(ALL_HOSTED_MATRIX, digests);
+    return withProofKeys(ALL_HOSTED_MATRIX, proofKeys);
   }
 
   const skipSet = new Set(skipGroups.filter(Boolean));
-  return withDigests(planPullRequestMatrix(files, skipSet), digests);
+  return withProofKeys(planPullRequestMatrix(files, skipSet), proofKeys);
 };
 
 const readPrChangedFiles = (
@@ -171,39 +173,51 @@ const readPrChangedFiles = (
 
 const BASE_PREFIX_LENGTH = 8;
 
-const writeDigestOutputs = async (
-  outputPath: string,
+// Only Apple runs the same commands across bases. Other groups can use --changed=<base>.
+const proofKeysOf = async (
+  digests: Record<HostedGroup, string> | undefined,
   eventName: string,
   base: string,
-  digests: Record<HostedGroup, string> | undefined
-): Promise<void> => {
-  const scopeKey =
-    eventName === "pull_request" && base
-      ? `pr-${base.slice(0, BASE_PREFIX_LENGTH)}`
-      : "full";
-  const lines = [
-    `scope_key=${scopeKey}`,
-    `voice_digest=${digests?.voice ?? ""}`,
-    `application_digest=${digests?.application ?? ""}`,
-    `apple_digest=${digests?.apple ?? ""}`,
-  ];
-  await appendFile(outputPath, `${lines.join("\n")}\n`);
+  changedFiles?: string[]
+): Promise<Partial<Record<HostedGroup, string>>> => {
+  const isPr = eventName === "pull_request";
+  if (
+    !digests ||
+    (isPr && (!(base && changedFiles) || changedFiles.length === 0))
+  ) {
+    return {};
+  }
+  const scope = isPr ? `pr-${base.slice(0, BASE_PREFIX_LENGTH)}` : "full";
+  const steps = await scopedHostedSteps(
+    "apple",
+    isPr ? base : "",
+    changedFiles ?? [],
+    "darwin"
+  );
+  const appleScope = sha256Hex(JSON.stringify(steps.map((step) => step.name)));
+  return {
+    apple: `hosted-proof-v2-apple-${digests.apple}-${appleScope}`,
+    application: `hosted-proof-v1-application-${digests.application}-${scope}`,
+    voice: `hosted-proof-v1-voice-${digests.voice}-${scope}`,
+  };
 };
 
+const CLI_OPTIONS = {
+  options: {
+    base: { type: "string" },
+    event: { type: "string" },
+    "github-output": { type: "string" },
+    group: { type: "string" },
+    head: { type: "string" },
+    mode: { type: "string" },
+    "skip-groups": { type: "string" },
+  },
+  usage:
+    "Usage: bun scripts/gates/hosted-plan.ts --event <name> [--mode digests|matrix] [--group <group>] [--base <sha>] [--head <sha>] [--skip-groups <csv>] [--github-output <path>]",
+} as const;
+
 const runCli = async (): Promise<void> => {
-  const { values } = parseScriptArgs({
-    options: {
-      base: { type: "string" },
-      event: { type: "string" },
-      "github-output": { type: "string" },
-      group: { type: "string" },
-      head: { type: "string" },
-      mode: { type: "string" },
-      "skip-groups": { type: "string" },
-    },
-    usage:
-      "Usage: bun scripts/gates/hosted-plan.ts --event <name> [--mode digests|matrix] [--group <group>] [--base <sha>] [--head <sha>] [--skip-groups <csv>] [--github-output <path>]",
-  });
+  const { values } = parseScriptArgs(CLI_OPTIONS);
   const eventName = values.event?.trim() ?? "";
   if (!eventName) {
     throw new Error("Missing required --event");
@@ -211,24 +225,32 @@ const runCli = async (): Promise<void> => {
   const base = values.base?.trim() ?? "";
   const head = values.head?.trim() || "HEAD";
   const outputPath = values["github-output"]?.trim() ?? "";
-  const digests = readHostedGroupDigests(".", head);
+  const changedFiles =
+    eventName === "pull_request" ? readPrChangedFiles(base, head) : undefined;
+  const keys = await proofKeysOf(
+    await readHostedGroupDigests(".", head),
+    eventName,
+    base,
+    changedFiles
+  );
 
   if (values.mode?.trim() === "digests") {
     if (outputPath) {
-      await writeDigestOutputs(outputPath, eventName, base, digests);
+      await appendFile(
+        outputPath,
+        `voice_key=${keys.voice ?? ""}\napplication_key=${keys.application ?? ""}\napple_key=${keys.apple ?? ""}\n`
+      );
     }
     return;
   }
 
-  const changedFiles =
-    eventName === "pull_request" ? readPrChangedFiles(base, head) : undefined;
   const skipGroups = (values["skip-groups"] ?? "")
     .split(",")
     .map((item: string): string => item.trim())
     .filter(Boolean);
   const matrix = planHostedMatrix({
     changedFiles,
-    digests,
+    proofKeys: keys,
     dispatchGroup: values.group,
     eventName,
     skipGroups,
@@ -251,4 +273,4 @@ if (import.meta.main) {
 }
 
 export type { HostedGroup, HostedMatrixEntry, HostedPlanInput };
-export { ALL_HOSTED_MATRIX, planHostedMatrix };
+export { ALL_HOSTED_MATRIX, planHostedMatrix, proofKeysOf };

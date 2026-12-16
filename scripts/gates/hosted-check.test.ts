@@ -59,6 +59,15 @@ describe("hosted check commands", () => {
 });
 
 describe("hosted workflow", () => {
+  it("looks up the planned Apple key and only saves successful unfiltered proof", async () => {
+    const source = await Bun.file(".github/workflows/portable.yml").text();
+    expect(source).toContain("{{ steps.digests.outputs.apple_key }}");
+    expect(source).toContain("steps.proof-apple.outputs.cache-hit");
+    const save = source.slice(source.indexOf("- name: Save group proof cache"));
+    expect(save).toContain("if: success() && inputs.filter == ''");
+    expect(save).toContain("{{ matrix.proofKey }}");
+  });
+
   it("runs planned synthetic groups read-only on main, pull requests and branch dispatch without credentials", async () => {
     const source = await Bun.file(".github/workflows/portable.yml").text();
     const workflow = workflowSchema.parse(YAML.parse(source));

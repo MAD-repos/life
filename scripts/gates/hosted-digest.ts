@@ -7,6 +7,7 @@ import {
   isSwiftWire,
   SWIFT_DIR,
 } from "./check-scope";
+import { readSwiftTestReads } from "./check-swift-targets";
 import type { HostedGroup } from "./hosted-plan";
 
 const SHARED_INPUT_FILES = new Set([
@@ -34,6 +35,8 @@ const DOC_APP_INPUTS = new Set([
 ]);
 const SWIFT_GATE_INPUT =
   /^(?:rules\/swift\/|sgconfig\.yml$|\.swiftlint\.yml$|\.swift-format$|\.periphery\.yml$|scripts\/gates\/swift-)/u;
+const APPLE_BUILD_INPUT =
+  /^(?:scripts\/gates\/(?:swiftlint-|periphery-|findings-baseline)|scripts\/packaging\/|tools\/heavy\.sh$)/u;
 const VOICE_INPUT =
   /^(?:apps\/(?:voice-server|push-relay)\/|packages\/voice-db\/|apps\/server\/src\/core\/)/u;
 const NON_APP_EXCLUSIVE = /^(?:apps\/voice-identity\/|plan\/)/u;
@@ -53,7 +56,11 @@ const doesAffectHostedGroup = (group: HostedGroup, file: string): boolean => {
     return true;
   }
   if (group === "apple") {
-    return isSwiftFile(file) || SWIFT_GATE_INPUT.test(file);
+    return (
+      isSwiftFile(file) ||
+      SWIFT_GATE_INPUT.test(file) ||
+      APPLE_BUILD_INPUT.test(file)
+    );
   }
   if (group === "voice") {
     return VOICE_INPUT.test(file) || isSwiftWire(file);
@@ -91,12 +98,16 @@ const DIGEST_LENGTH = 16;
 /** Computes a deterministic content digest for one hosted group from `git ls-tree` entries. */
 const digestEntriesForGroup = (
   group: HostedGroup,
-  entries: readonly TreeEntry[]
+  entries: readonly TreeEntry[],
+  extraInputs?: ReadonlySet<string>
 ): string => {
   const hasher = sha256Hasher();
   hasher.update(`hosted-group-v1:${group}\n`);
   for (const entry of entries) {
-    if (doesAffectHostedGroup(group, entry.path)) {
+    if (
+      doesAffectHostedGroup(group, entry.path) ||
+      extraInputs?.has(entry.path) === true
+    ) {
       hasher.update(`${entry.blob}\t${entry.path}\n`);
     }
   }
@@ -104,10 +115,10 @@ const digestEntriesForGroup = (
 };
 
 /** Computes per-group input digests for `rev` (default `HEAD`), or undefined if git fails. */
-const readHostedGroupDigests = (
+const readHostedGroupDigests = async (
   cwd = ".",
   rev = "HEAD"
-): Record<HostedGroup, string> | undefined => {
+): Promise<Record<HostedGroup, string> | undefined> => {
   const tree = git(cwd, ["ls-tree", "-r", rev]);
   if (tree.exitCode !== 0) {
     return undefined;
@@ -116,8 +127,12 @@ const readHostedGroupDigests = (
   if (entries.length === 0) {
     return undefined;
   }
+  // Kit reads selected server sources directly in its Swift contract tests.
+  const swiftReads = new Set(
+    (await readSwiftTestReads()).map((file) => `apps/server/src/${file}`)
+  );
   return {
-    apple: digestEntriesForGroup("apple", entries),
+    apple: digestEntriesForGroup("apple", entries, swiftReads),
     application: digestEntriesForGroup("application", entries),
     static: digestEntriesForGroup("static", entries),
     voice: digestEntriesForGroup("voice", entries),

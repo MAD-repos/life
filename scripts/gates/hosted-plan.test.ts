@@ -1,5 +1,9 @@
 import { describe, expect, test as it } from "bun:test";
-import { ALL_HOSTED_MATRIX, planHostedMatrix } from "./hosted-plan";
+import {
+  ALL_HOSTED_MATRIX,
+  planHostedMatrix,
+  proofKeysOf,
+} from "./hosted-plan";
 
 const groupsOf = (entries: { group: string }[]): string[] =>
   entries.map((entry) => entry.group);
@@ -137,5 +141,59 @@ describe("hosted CI pull request wire and fallback rules", () => {
         })
       )
     ).toStrictEqual(allGroups);
+  });
+});
+
+const digests = {
+  apple: "apple",
+  application: "app",
+  static: "static",
+  voice: "voice",
+};
+const ios = ["apps/ios/Life/Views/Button.swift"];
+const pr = "pull_request";
+
+describe("swift proof reuse across PR bases", () => {
+  it("uses the same lookup and save key when only unrelated server code changed", async () => {
+    const before = await proofKeysOf(digests, pr, "aaaa1111", ios);
+    const changedFiles = [...ios, "apps/server/src/memory/store.ts"];
+    const after = await proofKeysOf(digests, pr, "bbbb2222", changedFiles);
+    expect(before.apple).toBeTruthy();
+    expect(after.apple).toBe(before.apple);
+    expect(after.application).not.toBe(before.application);
+    expect(after.voice).not.toBe(before.voice);
+    const input = { changedFiles, eventName: pr, proofKeys: after };
+    expect(
+      planHostedMatrix(input).find((row) => row.group === "apple")?.proofKey
+    ).toBe(before.apple);
+    expect(
+      groupsOf(planHostedMatrix({ ...input, skipGroups: ["apple"] }))
+    ).toStrictEqual(["static", "application"]);
+  });
+
+  it("rejects different inputs or steps, including a change from scoped to full checks", async () => {
+    const base = "aaaa1111";
+    const original = await proofKeysOf(digests, pr, base, ios);
+    const changed = await proofKeysOf(
+      { ...digests, apple: "new" },
+      pr,
+      base,
+      ios
+    );
+    const mac = await proofKeysOf(digests, pr, base, ["apps/mac/App.swift"]);
+    const global = await proofKeysOf(digests, pr, base, [
+      ...ios,
+      "package.json",
+    ]);
+    expect(changed.apple).not.toBe(original.apple);
+    expect(mac.apple).not.toBe(original.apple);
+    expect(global.apple).not.toBe(original.apple);
+    expect(global.apple).toBe((await proofKeysOf(digests, "push", "")).apple);
+  });
+
+  it("does not offer proof keys for unknown PR inputs", async () => {
+    expect(await proofKeysOf(undefined, pr, "aaaa1111", ios)).toStrictEqual({});
+    expect(await proofKeysOf(digests, pr, "aaaa1111")).toStrictEqual({});
+    expect(await proofKeysOf(digests, pr, "aaaa1111", [])).toStrictEqual({});
   });
 });

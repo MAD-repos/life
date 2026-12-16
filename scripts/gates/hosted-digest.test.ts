@@ -64,6 +64,30 @@ describe("hosted group digest stability", () => {
     );
   });
 
+  it("invalidates Apple proof for Swift tooling and direct server reads", () => {
+    const path = "apps/server/src/core/engine.ts";
+    const reads = new Set([path]);
+    for (const input of [
+      path,
+      "scripts/gates/periphery-baseline.json",
+      "scripts/packaging/app.ts",
+      "scripts/gates/swiftlint-baseline.json",
+    ]) {
+      const after = [...BASE_ENTRIES, { blob: "9999", path: input }];
+      expect(digestEntriesForGroup("apple", after, reads)).not.toBe(
+        digestEntriesForGroup("apple", BASE_ENTRIES, reads)
+      );
+    }
+    const server = withBlob(
+      BASE_ENTRIES,
+      "apps/server/src/memory/store.ts",
+      "9999"
+    );
+    expect(digestEntriesForGroup("apple", server, reads)).toBe(
+      digestEntriesForGroup("apple", BASE_ENTRIES, reads)
+    );
+  });
+
   it("busts all group digests when package.json or fixtures change", () => {
     const afterPkg = withBlob(BASE_ENTRIES, "package.json", "aaaa");
     const afterWire = withBlob(BASE_ENTRIES, "fixtures/wire.json", "bbbb");
