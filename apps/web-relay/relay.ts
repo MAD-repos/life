@@ -288,7 +288,7 @@ async function pipe(
   });
   socket.resume();
   try {
-    for (;;) {
+    while (true) {
       // biome-ignore lint/performance/noAwaitInLoops: one chunk at a time is the backpressure
       const chunk = await recv.read(CHUNK);
       if (chunk.length === 0) {
@@ -332,11 +332,15 @@ export function acmeHandler(
   { acmeWaitMs = ACME_WAIT_MS }: Timings = {},
   asks = slotsOf(ACME_PER_HOST, ACME_IN_FLIGHT)
 ) {
-  return async (req: Request) => {
-    const url = new URL(req.url);
+  return async (req: Pick<Request, "headers" | "signal" | "url">) => {
+    // A scanner's raw request line (a bare path, no Host) parses against a stand-in, then has no host to answer for.
+    const url = new URL(req.url, "http://no-host.invalid");
     const host =
       (req.headers.get("host") ?? url.hostname).split(":")[0]?.toLowerCase() ??
       "";
+    if (!host || host === "no-host.invalid") {
+      return new Response("no host", { status: 400 });
+    }
     const token = ACME_TOKEN.exec(url.pathname)?.[1];
     if (!token) {
       return Response.redirect(
@@ -404,7 +408,7 @@ export async function serveSignups(
   slots = slotsOf(PER_MAC, MAX_MACS)
 ) {
   let waiting = 0;
-  for (;;) {
+  while (true) {
     // biome-ignore lint/performance/noAwaitInLoops: one accept at a time; each connection runs on its own
     const incoming = await endpoint.acceptNext();
     if (!incoming) {
@@ -459,7 +463,7 @@ async function serveMac(
   const closed = connection.closed().catch(() => undefined);
   let inFlight = 0;
   let freed: () => void = () => undefined;
-  for (;;) {
+  while (true) {
     if (inFlight >= STREAMS_PER_CONNECTION) {
       // biome-ignore lint/performance/noAwaitInLoops: the next stream waits for one in flight to end
       await Promise.race([
