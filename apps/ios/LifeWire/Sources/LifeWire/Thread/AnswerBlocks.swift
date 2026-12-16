@@ -35,75 +35,6 @@ public enum LifeBlock: Equatable, Sendable {
         public let rows: [[String]]
         public let total: String?
     }
-    /// A chronology (a `timeline` block): its rows in time order, grouped by day.
-    public struct Timeline: Equatable, Sendable {
-        /// One row: `day` and its optional `time` are his own zone's wall time, as written, never converted.
-        public struct Item: Equatable, Sendable {
-            public enum State: String, Sendable { case done, waiting, cancelled }
-            /// `YYYY-MM-DD`.
-            public let day: String
-            /// `HH:MM`, when the row has a time.
-            public let time: String?
-            public let title: String
-            public let detail: String?
-            /// Unknown states draw as none.
-            public let state: State?
-            /// The row's ref, bare (`life:` dropped): it opens on his tap.
-            public let ref: String?
-
-            public init(
-                day: String, time: String? = nil, title: String, detail: String? = nil, state: State? = nil,
-                ref: String? = nil
-            ) {
-                (self.day, self.time, self.title, self.detail, self.state, self.ref) =
-                    (day, time, title, detail, state, ref)
-            }
-
-            /// The day, and its time when it has one, as wall time in `zone`: read in the Gregorian calendar whatever
-            /// his phone's calendar (Buddhist, Japanese), and nil for a day or time no calendar has (no rollover).
-            public func date(in zone: TimeZone) -> Date? {
-                let d = day.split(separator: "-").compactMap { Int($0) }
-                let t = time?.split(separator: ":").compactMap { Int($0) } ?? [0, 0]
-                guard d.count == 3, t.count == 2 else { return nil }
-                let asWritten = DateComponents(year: d[0], month: d[1], day: d[2], hour: t[0], minute: t[1])
-                // Checked in GMT, which skips no hour, so a wall time a clock change skips still draws.
-                var gregorian = Calendar(identifier: .gregorian)
-                gregorian.timeZone = .gmt
-                guard let check = gregorian.date(from: asWritten),
-                    gregorian.dateComponents([.year, .month, .day, .hour, .minute], from: check) == asWritten
-                else { return nil }
-                gregorian.timeZone = zone
-                return gregorian.date(from: asWritten)
-            }
-        }
-        /// One day's rows, in time order.
-        public struct Day: Equatable, Sendable, Identifiable {
-            public var id: String { day }
-            public let day: String
-            public let items: [Item]
-        }
-
-        /// The rows in time order: by `day`, then `time` (a row with no time first in its day), equal ones as written.
-        public let items: [Item]
-
-        public init(items: [Item]) {
-            self.items = items.enumerated().sorted { a, b in
-                let ka = (a.element.day, a.element.time ?? ""), kb = (b.element.day, b.element.time ?? "")
-                return ka == kb ? a.offset < b.offset : ka < kb
-            }.map(\.element)
-        }
-
-        /// The rows by day, oldest first.
-        public var days: [Day] {
-            items.reduce(into: [Day]()) { days, item in
-                if let last = days.last, last.day == item.day {
-                    days[days.count - 1] = Day(day: last.day, items: last.items + [item])
-                } else {
-                    days.append(Day(day: item.day, items: [item]))
-                }
-            }
-        }
-    }
     case document(Document)
     case items([String])
     case phrase(Phrase)
@@ -161,8 +92,8 @@ public enum LifeBlock: Equatable, Sendable {
             guard let people = Self.people(o["people"]) else { return nil }
             self = .whichPerson(people)
         case "timeline":
-            guard let items = Self.timelineItems(o["items"]) else { return nil }
-            self = .timeline(Timeline(items: items))
+            guard let timeline = Timeline(rows: o["items"]) else { return nil }
+            self = .timeline(timeline)
         default: return nil
         }
         if case .items(let refs) = self, refs.isEmpty { return nil }
@@ -184,27 +115,6 @@ public enum LifeBlock: Equatable, Sendable {
         }
         guard people.count == tiles.count, people.count >= 2 else { return nil }
         return people
-    }
-
-    /// A `timeline` body's rows; nil when any row does not read whole (its `when` a date, or a date and a minute, and
-    /// a title), so a block that does not read whole is dropped. Refs are held bare.
-    private static func timelineItems(_ value: Any?) -> [Timeline.Item]? {
-        guard let rows = value as? [[String: Any]], rows.count >= 2 else { return nil }
-        let items = rows.compactMap { row -> Timeline.Item? in
-            guard let when = row["when"] as? String, let title = row["title"] as? String, !title.isEmpty else {
-                return nil
-            }
-            let parts = when.split(separator: "T", omittingEmptySubsequences: false).map(String.init)
-            guard parts.count <= 2, parts[0].count == 10, parts.count == 1 || parts[1].count == 5 else { return nil }
-            let detail = (row["detail"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-            let ref = (row["ref"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-            let item = Timeline.Item(
-                day: parts[0], time: parts.count == 2 ? parts[1] : nil, title: title, detail: detail,
-                state: (row["state"] as? String).flatMap(Timeline.Item.State.init(rawValue:)),
-                ref: ref.map { $0.hasPrefix("life:") ? String($0.dropFirst(5)) : $0 })
-            return item.date(in: TimeZone.gmt) == nil ? nil : item
-        }
-        return items.count == rows.count ? items : nil
     }
 
     /// What a `which_person` tile's tap sends as his words: `<name> (<line>)`, its ref without the `unknown:`.

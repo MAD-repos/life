@@ -6,12 +6,25 @@ import SwiftUI
 /// date: Today, Yesterday, else the date), then each row's time, its mark on a quiet rail, its title and detail. A row
 /// with a ref reads as what opens (`ai`, `↗` glued to its last word) and opens through the answer's link router. No
 /// rules and no card: spacing only.
-struct TimelineBlock: View {
-    let timeline: LifeBlock.Timeline
+internal struct TimelineBlock: View {
+    /// One formatter for every day header, made once: its calendar and zone are set from the environment on each use.
+    @MainActor private static let dayFormatter: DateFormatter = {
+        let formatter: DateFormatter = .init()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .none
+        formatter.doesRelativeDateFormatting = true
+        return formatter
+    }()
+    /// The ↗'s size against its crop, and its lift off the baseline, as `ChatLinkRow` draws it.
+    private static let openScale: CGFloat = 2.2
+    /// Two thirds of a point down.
+    private static let openLift: CGFloat = -0.666_666_666_666_666_6
 
-    @Environment(\.openURL) private var openURL
-    @Environment(\.calendar) private var calendar
-    @Environment(\.locale) private var locale
+    internal let timeline: LifeBlock.Timeline
+
+    @Environment(\.openURL) private var openURL: OpenURLAction
+    @Environment(\.calendar) private var calendar: Calendar
+    @Environment(\.locale) private var locale: Locale
     /// The time column, wide enough for "23:59" or "11:59 PM" at his text size.
     @ScaledMetric(relativeTo: .footnote) private var timeWidth: CGFloat = 64
     /// The ↗ drawn tight, as `ChatLinkRow` draws it.
@@ -19,7 +32,7 @@ struct TimelineBlock: View {
 
     private var hasTimes: Bool { timeline.items.contains { $0.time != nil } }
 
-    var body: some View {
+    internal var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             ForEach(timeline.days) { day in
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
@@ -28,8 +41,8 @@ struct TimelineBlock: View {
                         .foregroundStyle(Palette.muted)
                         .accessibilityAddTraits(.isHeader)
                     VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                        ForEach(Array(day.items.enumerated()), id: \.offset) { i, item in
-                            row(item, isLast: i == day.items.count - 1)
+                        ForEach(Array(day.items.enumerated()), id: \.offset) { index, item in
+                            row(item, isLast: index == day.items.count - 1)
                         }
                     }
                 }
@@ -40,7 +53,7 @@ struct TimelineBlock: View {
     }
 
     @ViewBuilder private func row(_ item: LifeBlock.Timeline.Item, isLast: Bool) -> some View {
-        let line = HStack(alignment: .top, spacing: Metrics.Spacing.m) {
+        let line: some View = HStack(alignment: .top, spacing: Metrics.Spacing.m) {
             if hasTimes {
                 Text(item.date(in: calendar.timeZone).flatMap { item.time == nil ? nil : $0 }.map(clock) ?? "")
                     .font(.monoTime)
@@ -84,12 +97,11 @@ struct TimelineBlock: View {
 
     /// The title: what opens in `ai` with its `↗`, a cancelled one struck through and muted.
     private func title(_ item: LifeBlock.Timeline.Item) -> some View {
-        let isCancelled = item.state == .cancelled
-        let words = Text(item.title).strikethrough(isCancelled, color: Palette.muted)
-        let opens = Text(
-            "\u{00A0}\u{202F}\(Text(Glyph.image(.open, size: openCrop * 2.2, crop: openCrop)).baselineOffset(-2.0 / 3))"
-        )
-        let color = isCancelled ? Palette.muted : item.ref == nil ? Palette.fg : Palette.ai
+        let isCancelled: Bool = item.state == .cancelled
+        let words: Text = .init(item.title).strikethrough(isCancelled, color: Palette.muted)
+        let arrow: Text = .init(Glyph.image(.open, size: openCrop * Self.openScale, crop: openCrop))
+        let opens: Text = .init("\u{00A0}\u{202F}\(arrow.baselineOffset(Self.openLift))")
+        let color: Color = isCancelled ? Palette.muted : item.ref == nil ? Palette.fg : Palette.ai
         return (item.ref == nil ? words : Text("\(words)\(opens)")).font(.rowTitle).foregroundStyle(color)
     }
 
@@ -111,7 +123,7 @@ struct TimelineBlock: View {
 
     /// What VoiceOver says: the time, the title, its state, its detail.
     private func spoken(_ item: LifeBlock.Timeline.Item) -> String {
-        let time = item.time == nil ? nil : item.date(in: calendar.timeZone).map(clock)
+        let time: String? = item.time == nil ? nil : item.date(in: calendar.timeZone).map(clock)
         let state: String? =
             switch item.state {
             case .done: "done"
@@ -130,19 +142,10 @@ struct TimelineBlock: View {
     /// The day by the system's relative name (Today, Yesterday, Tomorrow), else its date.
     private func dayName(_ day: String) -> String {
         guard let date = LifeBlock.Timeline.Item(day: day, title: day).date(in: calendar.timeZone) else { return day }
-        let formatter = Self.dayFormatter
+        let formatter: DateFormatter = Self.dayFormatter
         formatter.calendar = calendar
         formatter.locale = locale
         formatter.timeZone = calendar.timeZone
         return formatter.string(from: date)
     }
-
-    /// One formatter for every day header, made once: its calendar and zone are set from the environment on each use.
-    @MainActor private static let dayFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .none
-        formatter.doesRelativeDateFormatting = true
-        return formatter
-    }()
 }

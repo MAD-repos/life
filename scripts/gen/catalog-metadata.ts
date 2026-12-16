@@ -78,7 +78,7 @@ export const catalogMetadataSwift = () => {
     while (json.includes(delimiter)) {
       delimiter += "#";
     }
-    return `        static let ${kind} = decode(
+    return `        internal static let ${kind}: Self = decode(
             ${delimiter}"${json}"${delimiter}
         )`;
   });
