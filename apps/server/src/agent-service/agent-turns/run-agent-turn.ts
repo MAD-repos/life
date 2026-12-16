@@ -159,7 +159,7 @@ export interface Launched {
   cancel?: () => Promise<void> | void;
   isFresh?: boolean;
   run: Run;
-  session?: { link: string; ref: string };
+  session?: { link: string; ref: string; rulesDigest?: string };
 }
 
 /** A clock wake: claimed only while `canClaim` still holds, handed the event rows frozen for it. */
@@ -220,7 +220,7 @@ function startSession(
   agentService: AgentService,
   agent: RunAgentTurnOptions["agent"],
   turn: number,
-  session: { link: string; ref: string }
+  session: NonNullable<Launched["session"]>
 ) {
   if (!recordSession(agentService, agent, turn, session)) {
     return;

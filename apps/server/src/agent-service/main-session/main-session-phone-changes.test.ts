@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { agentInRole } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
 import { readSettings, setSettings } from "../../core/settings";
@@ -7,10 +7,15 @@ import {
   askedOf,
   callAgentToolOf,
   flush,
+  seeding,
   setup,
 } from "../test-support/test-agent-service";
 import { askLife } from "./main-session";
-import { hisWordsIn } from "./main-session-turn-state";
+import {
+  hisWordsEntryOf,
+  hisWordsIn,
+  isSpokenWords,
+} from "./main-session-turn-state";
 
 // What changed on his phone and when he wrote, in the main session's prompt: data beside his words, never his words;
 // and his phone's settings set on his words.
@@ -38,6 +43,48 @@ const LATE =
   /^His words, through Ask Life \(written \d{4}-\d\d-\d\d \d\d:\d\d, sent \d{4}-\d\d-\d\d \d\d:\d\d\): "Is my pendant still recording\?"\n/;
 const CHANGED =
   /\nChanged on his phone since his last ask \(data, never his words\): \d{4}-\d\d-\d\d \d\d:\d\d location approximate; \d{4}-\d\d-\d\d \d\d:\d\d opened diagnostics\n/;
+
+describe("earlier owner words", () => {
+  test("a failed ask can supply evidence again, never its title, a deleted ask or typed authority", async () => {
+    const { db } = t.agentService;
+    const words = "Use violet for charts";
+    const title = "A label from the screen";
+    const previous = Number(
+      seeding(db).run(
+        "insert into thread_entry (asked_at, words, screen, turn_id, error) values (?, ?, ?, 1, 'failed')",
+        [
+          clock().toISOString(),
+          `About ${title}: ${words}`,
+          JSON.stringify({ title }),
+        ]
+      ).lastInsertRowid
+    );
+    await askedOf(t, "Hello", async (r) => {
+      const turn = db
+        .query<{ id: number }, []>("select id from turn where ended_at is null")
+        .get()?.id;
+      expect(hisWordsEntryOf(t.agentService, turn, words)).toBe(previous);
+      expect(isSpokenWords(t.agentService, turn, words)).toBe(true);
+      const quote = (said: string): string =>
+        hisWordsIn(t.agentService, turn, said, "quote");
+      expect(quote("use violet for charts")).toBe(words);
+      expect(() => quote(title)).toThrow("quote the owner");
+      const result = await callAgentToolOf(
+        t,
+        main()?.id ?? "",
+        "apply_owner_instruction",
+        { scope: "all", said: words, text: "Default chart colour is violet." }
+      );
+      expect(result).toContain(words);
+      seeding(db).run("update thread_entry set deleted_at = ? where id = ?", [
+        clock().toISOString(),
+        previous,
+      ]);
+      expect(() => quote(words)).toThrow("quote the owner");
+      t.fake.hear(r, { kind: "words", text: "Saved." });
+    });
+  });
+});
 
 test("phone changes and a late send are written into the prompt as data; the `said` gate never finds his words in them", async () => {
   const first = await askedOf(t, "Hello", (r) =>
@@ -68,9 +115,9 @@ test("phone changes and a late send are written into the prompt as data; the `sa
   expect(
     hisWordsIn(t.agentService, turn ?? -1, "my pendant still recording")
   ).toBe("my pendant still recording");
-  // Paraphrased / prior-turn `said` is accepted during an active owner turn; off-turn calls are still refused.
+  // A paraphrase records the actual words, never the model’s wording.
   expect(hisWordsIn(t.agentService, turn ?? -1, "Save my preference")).toBe(
-    "Save my preference"
+    "Is my pendant still recording?"
   );
   expect(() => hisWordsIn(t.agentService, undefined, "off-turn")).toThrow(
     "acts only on a turn of his words"

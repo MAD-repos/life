@@ -411,7 +411,7 @@ it("his words on a matter with no worker go through Ask Life, answered once with
   const turn = t.agentService.db
     .query<{ id: number }, []>("select max(id) as id from turn")
     .get()?.id;
-  expect(hisWordsIn(t.agentService, turn, "done")).toBe("done");
+  expect(hisWordsIn(t.agentService, turn, "done")).toBe("Done");
   expect(hisWordsIn(t.agentService, turn, "")).toBe("Done");
   // His phone's retry while it runs hears the same turn: no second ask.
   const retried = askLife(t.agentService, ask, () => undefined);

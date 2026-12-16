@@ -133,13 +133,13 @@ test("his first words register the main session and start its session holding it
   });
 });
 
-test("his next words go to the same session without its brief, with his screen's refs, holding the code's brief though an update changed it, nothing stopped; the clock never wakes it", async () => {
+test("his next words go to the same session without its brief, with his screen's refs, keeping the session when only its profile copy is stale, nothing stopped; the clock never wakes it", async () => {
   const first = await asked("Hello", (r) =>
     t.fake.hear(r, { kind: "words", text: "Hi." })
   );
   await wakeDue(t.agentService);
   expect(t.fake.said).toHaveLength(1);
-  // The regression case: a brief changed in code once opened a new session, its conversation lost (30 Nov 2026).
+  // A stale profile copy cannot tell us which rules a running session received.
   seeding(t.agentService.db).run(
     "update agent set brief = 'old' where role = 'main'"
   );
@@ -464,7 +464,7 @@ test("on his words the main session acts through its agent tool server: each act
     asking.abort();
     await ticking;
   }
-  expect(results.notHis).not.toContain("Not done");
+  expect(results.notHis).toContain("Not done");
   expect(results.self).toContain("never changes itself");
   expect(results.mac).toContain("only his app");
   expect(results.noSaid).not.toContain("Not done");
@@ -510,7 +510,6 @@ test("on his words the main session acts through its agent tool server: each act
   expect(answered).toEqual(
     reply("**Done**.", {
       acts: [
-        { agent: "Test brief", kind: "agent", told: "Buy a boat for Ana" },
         { agent: "Test brief", kind: "agent", told: "book the dentist" },
         { agent: "Test brief", kind: "agent", told: "then stop it" },
         { kind: "requestForOwner", requestForOwner: expect.any(String) },
@@ -676,6 +675,9 @@ test("`forward_owner_ask_to_agent` on an assignment the agent holds open puts hi
 test("Ask Life has everything (his rulings of 22 Nov 2026): his to-do list, an appointment, what he tells Life and his directory, each only on his words of this ask, through the connector's own writers", async () => {
   const results: Record<string, string> = {};
   const since = clock();
+  await asked("Remember to use violet for project charts", (r) =>
+    t.fake.hear(r, { kind: "words", text: "Okay." })
+  );
   await asked(
     "Remember that the test boiler is fixed. Add a project Home under the area nowhere.",
     async (r) => {
@@ -692,7 +694,7 @@ test("Ask Life has everything (his rulings of 22 Nov 2026): his to-do list, an a
         said: "the test boiler is fixed",
       });
       await call("priorTurn", "save_owner_words_to_memory", {
-        said: "Remember to use local t3 cli for code changes",
+        said: "Remember to use violet for project charts",
       });
       // Checked on a copy first, as the connector's: refused, nothing changed.
       await call("dir", "change_directory_entry", {
@@ -712,7 +714,7 @@ test("Ask Life has everything (his rulings of 22 Nov 2026): his to-do list, an a
     "the test boiler is fixed"
   );
   expect(readToldLife(since).map((e) => e.text)).toContain(
-    "Remember to use local t3 cli for code changes"
+    "Remember to use violet for project charts"
   );
   expect(results.dir).toContain("unknown area nowhere");
   // No other agent has them.
