@@ -82,7 +82,9 @@ enum Brand {
         static let compactIntegrationIcon: CGFloat = 20
         static let optionDot: CGFloat = 8
         static let optionIndicator: CGFloat = 20
-        static let markInset: CGFloat = 22
+        /// The L in a setup mark: 22 at full size, at the L's `MARK_SCALE` (`scripts/gen/life-l.ts`, 0.9), which Swift
+        /// can't import.
+        static let markInset: CGFloat = 20
         static let compactControlHeight: CGFloat = 28
         static let progressCurrentWidth: CGFloat = 18
         static let revealOffset: CGFloat = 6
@@ -93,7 +95,8 @@ enum Brand {
         static let underline: CGFloat = 2
         static let underlineOffset: CGFloat = 4
         static let progressDot: CGFloat = 6
-        static let flagDot: CGFloat = 7
+        /// The menu bar L's flag dot: 7 on the 18 pt L, 6 on the 16 pt one (`MARK_SCALE`), so it covers as much.
+        static let flagDot: CGFloat = 6
         static let statusDot: CGFloat = 8
         static let minimumGap: CGFloat = 10
         static let actionSymbol: CGFloat = 12
@@ -225,8 +228,7 @@ enum Brand {
     /// The same L with the dot: a drawn image can't be a template (the dot would take the bar's colour too), so the L is
     /// painted in the bar's text colour here, black or white by its appearance.
     static let lifeLMarked: NSImage = {
-        let height: CGFloat = 18
-        let size = NSSize(width: height * Brand.lifeL.size.width / max(Brand.lifeL.size.height, 1), height: height)
+        let size = Brand.lifeL.size
         return NSImage(size: size, flipped: false) { _ in
             let appearance = NSAppearance.currentDrawing()
             Brand.lifeL.draw(in: NSRect(origin: .zero, size: size))
@@ -235,7 +237,8 @@ enum Brand {
             NSColor(Brand.flag).setFill()
             NSBezierPath(
                 ovalIn: NSRect(
-                    x: size.width - 7, y: size.height - 7, width: Brand.Size.flagDot, height: Brand.Size.flagDot)
+                    x: size.width - Brand.Size.flagDot, y: size.height - Brand.Size.flagDot,
+                    width: Brand.Size.flagDot, height: Brand.Size.flagDot)
             ).fill()
             return true
         }
