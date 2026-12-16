@@ -3,8 +3,8 @@
 # the keys. Its checkout ($REPO) stays on the main branch. Production (tools/promote.sh) is only for public releases.
 # tick (its LaunchAgent, every 2 min): once origin/main has rested 10 min, or work has waited 45 min under a steady stream
 # of landings, release what its new commits touch, one target
-# at a time: the Mac app (build-and-swap.sh, a BUILD_BAD retried once), the phone (OTA, at most one per 3 h unless a PR
-# says "phone-urgent"), the push relay and the web relay (fly; the web relay since the owner's yes of 10 Dec 2026). Each target keeps the last sha it released and the last that failed: a
+# at a time: the Mac app (build-and-swap.sh, a BUILD_BAD retried once), the phone (OTA, at most one per 3 h), the push
+# relay and the web relay (fly; the web relay since the owner's yes of 10 Dec 2026). Each target keeps the last sha it released and the last that failed: a
 # failed sha is never retried and mails him once. Skipped on battery under 20 %, low memory or high swap, or beside a release.
 # hold is the kill switch: nothing releases until resume; the job holds itself when even a rollback failed. A failure
 # starts one repair builder per target per 6 h (repair, below).
@@ -108,13 +108,13 @@ HEAD=$(git rev-parse origin/main)
 [[ $(cut -d' ' -f1 $ST/main.seen 2>/dev/null) == $HEAD ]] || print "$HEAD $(date +%s)" >$ST/main.seen
 SEEN=$(cut -d' ' -f2 $ST/main.seen)
 
-# The PRs merged since a sha: "#n title", most recent first; their bodies too with -b. A train's PR lists the PRs it
+# The PRs merged since a sha: "#n title", most recent first. A train's PR lists the PRs it
 # landed. Each long step below has a time limit (`timeout` signals its whole tree); a timeout fails like any error.
 prs() { git log --first-parent --format='%s' $1..$HEAD | pr_numbers |
-  while read n; do gh pr view $n --json title,body,state -q "select(.state==\"MERGED\") | \"#$n \" + .title${2:+ + \" \" + .body}" 2>/dev/null; done | grep -v '^#[0-9]* Land train' }
+  while read n; do gh pr view $n --json title,state -q "select(.state==\"MERGED\") | \"#$n \" + .title" 2>/dev/null; done | grep -v '^#[0-9]* Land train' }
 # The targets whose files changed since their last release (release-targets.zsh); one with nothing to do moves to HEAD
 # silently. Held before any check or build: the Mac for 15 min after open agent turns held its swap, the phone for 3 h
-# after its last build unless a PR since says "phone-urgent" (asked once per head).
+# after its last build.
 DUE=(); HELD=(); NOW=$(date +%s)
 for t in $RELEASE_TARGETS; do
   # A target added after install (the web relay, 10 Dec 2026) starts from HEAD: its next change releases it.
@@ -129,8 +129,7 @@ for t in $RELEASE_TARGETS; do
     HELD+=("mac waits for open agent turns"); continue
   fi
   if [[ $t == phone && -s $ST/phone.at ]] && (( NOW - $(<$ST/phone.at) < 10800 )); then
-    [[ $(cut -d' ' -f1 $ST/phone.urgent 2>/dev/null) == $HEAD ]] || print "$HEAD $([[ ${(L)$(prs $from -b)} == *phone-urgent* ]] && print yes || print no)" >$ST/phone.urgent
-    [[ $(cut -d' ' -f2 $ST/phone.urgent) == yes ]] || { HELD+=("phone waits 3 h since the last phone build"); continue }
+    HELD+=("phone waits 3 h since the last phone build"); continue
   fi
   DUE+=($t)
 done
