@@ -58,8 +58,8 @@ struct ReadAlong: View {
         .buttonStyle(.plain).disabled(isFetching)
         .accessibilityLabel(
             isFetching
-                ? "Loading the recording"
-                : failed ? "Couldn’t load it. Try again" : isPlaying ? GlanceCopy.pause : GlanceCopy.play
+                ? PhoneCopy.loadingTheRecording
+                : failed ? PhoneCopy.couldntLoadTheRecording : isPlaying ? GlanceCopy.pause : GlanceCopy.play
         )
     }
 

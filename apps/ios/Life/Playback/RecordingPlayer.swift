@@ -73,9 +73,9 @@ struct RecordingPlayer: View {
                     if isFetching {
                         Spinner(size: .small)
                     } else if failed {
-                        Image(systemName: "exclamationmark").font(.lineStrong)
+                        Glyph(.alert, size: Metrics.Chat.badge)
                     } else {
-                        Image(systemName: isPlaying ? "pause.fill" : "play.fill").font(.lineStrong)
+                        Glyph(isPlaying ? .pause : .play, size: Metrics.Chat.badge)
                     }
                 }
                 .foregroundStyle(failed ? Palette.flag : Palette.fg)
@@ -85,8 +85,8 @@ struct RecordingPlayer: View {
             .buttonStyle(.plain).disabled(isFetching)
             .accessibilityLabel(
                 isFetching
-                    ? "Loading the recording"
-                    : failed ? "Couldn’t load it. Try again" : isPlaying ? GlanceCopy.pause : GlanceCopy.play)
+                    ? PhoneCopy.loadingTheRecording
+                    : failed ? PhoneCopy.couldntLoadTheRecording : isPlaying ? GlanceCopy.pause : GlanceCopy.play)
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 Text("The recording").font(.line).fontWeight(.semibold).foregroundStyle(Palette.fg)
                 Text(

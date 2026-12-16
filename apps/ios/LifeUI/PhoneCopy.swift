@@ -9,6 +9,9 @@ nonisolated public enum PhoneCopy {
     public static let connectToChangeChats: String = "Connect to change chats"
     public static let scanAgain = "Scan again"
     public static let cancel = "Cancel"
+    /// A voice clip's or a recording's Play while its audio loads, and after it couldn't.
+    public static let loadingTheRecording = "Loading the recording"
+    public static let couldntLoadTheRecording = "Couldn’t load it. Try again"
     public static let tryAgain = "Try again"
     public static let backToChat = "Back to chat"
     // Pairing this phone with Life, as each pairing screen says it.
