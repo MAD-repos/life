@@ -147,7 +147,6 @@ const androidXmlOf = (
 `;
 };
 
-/** Each text file the L is drawn in, by its path from the root, with its contents. */
 /** Characters of path words on one line of the generated Swift file. */
 const SWIFT_LINE_WORDS = 90;
 
@@ -167,6 +166,7 @@ const swiftLinesOf = (path: string): string => {
   return lines.join("\n");
 };
 
+/** Each text file the L is drawn in, by its path from the root, with its contents. */
 const markFilesOf = (): Record<string, string> => ({
   "apps/android/app/src/main/res/drawable/ic_launcher_foreground.xml":
     androidXmlOf(
