@@ -170,7 +170,7 @@ test("a rise whose mail failed is mailed again the next hour", async () => {
       RESEND_API_KEY: "test-resend-key",
     })
   );
-  const at = Date.now();
+  const at = start;
   expect(await watch.hourly(at)).toEqual(clean);
   // Two live conversations over the same minutes: overlaps rises.
   env.db
