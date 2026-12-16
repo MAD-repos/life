@@ -48,10 +48,7 @@ import {
 
 const CODEX_ENGINE_KEYS = ["CODEX_API_KEY", "OPENAI_API_KEY"];
 
-/**
- * A second Life's Codex isolation config: runs under `CODEX_HOME` (Life's own Codex home, none of his `~/.codex`),
- * with agent/extra features, project docs, skills and web search disabled.
- */
+/** A second Life uses its own CODEX_HOME, without personal config, project docs, skills, extra features or web search. */
 export const SECOND_LIFE_CODEX = {
   features: Object.fromEntries(
     [...CODEX_OFF, ...CODEX_AGENT_OFF].map((f) => [f, false])
