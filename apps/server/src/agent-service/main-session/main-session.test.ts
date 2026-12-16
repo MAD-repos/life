@@ -676,7 +676,7 @@ test("`forward_owner_ask_to_agent` on an assignment the agent holds open puts hi
 test("Ask Life has everything (his rulings of 22 Nov 2026): his to-do list, an appointment, what he tells Life and his directory, each only on his words of this ask, through the connector's own writers", async () => {
   const results: Record<string, string> = {};
   const since = clock();
-  await asked(
+  const { answer } = await asked(
     "Remember that the test boiler is fixed. Add a project Home under the area nowhere.",
     async (r) => {
       const id = main()?.id ?? "";
@@ -706,6 +706,16 @@ test("Ask Life has everything (his rulings of 22 Nov 2026): his to-do list, an a
     }
   );
   expect(results.apt).toContain('\\"result\\":\\"failed\\"');
+  expect(
+    answer.kind === "reply" &&
+      answer.acts.filter((a) => a.kind === "done" && a.savedWords)
+  ).toEqual([
+    { kind: "done", savedWords: "the test boiler is fixed" },
+    {
+      kind: "done",
+      savedWords: "Remember to use local t3 cli for code changes",
+    },
+  ]);
   expect(results.told).toContain("Kept");
   expect(results.priorTurn).toContain("Kept");
   expect(readToldLife(since).map((e) => e.text)).toContain(

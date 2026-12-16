@@ -96,6 +96,27 @@ private func holdReply(_ life: FakeLife) -> (hasStarted: () -> Bool, release: ()
     return ({ started.withLock { $0 } }, { continuation.finish() })
 }
 
+@MainActor @Test func onlyConfirmedMemoryWritesSurviveMatchingThreadReads() async throws {
+    let life = FakeLife()
+    life.asked = { _ in
+        #"{"kind":"reply","entry":4,"text":"Saved to memory","refs":[],"acts":[{"kind":"done"},{"kind":"done","savedWords":"Window seat"},{"kind":"done","savedWords":"No ice"}]}"#
+    }
+    let thread = LifeThread(api: life)
+    thread.ask("Remember my preferences", screen: MainSessionScreen())
+    try await until { thread.entries.first?.phase == .answered }
+    let entry = try #require(thread.entries.first)
+    #expect(entry.savedWords == ["Window seat", "No ice"])
+    var record = try wireEntry(4, words: entry.words, answer: entry.answer)
+    record.askKey = entry.key
+    for _ in 0..<2 {
+        thread.adopt([record])
+        #expect(thread.entries.first?.savedWords == entry.savedWords)
+    }
+    record.askKey = UUID().uuidString
+    thread.adopt([record])
+    #expect(thread.entries.first?.savedWords == nil)
+}
+
 @MainActor @Test func anAskGetsItsAnswerAndAnOfflineOneWaits() async throws {
     let life = FakeLife()
     life.asked = { progress in

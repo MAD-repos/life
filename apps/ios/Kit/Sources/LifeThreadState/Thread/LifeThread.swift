@@ -24,6 +24,7 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var entry: Int?
     /// Life's answer: Markdown, with its blocks fenced (`AnswerPart.parts`), every one checked by Life before it is sent.
     public var answer: String?
+    public var savedWords: [String]?
     public var refs: [String] = []
     public var lifeReaction, ownerReaction: String?
     /// His words were a tap on a quick edit (a draft's chip): `edit:tap`, not `edit:words`.
@@ -265,6 +266,19 @@ public final class LifeThread {
     /// Replace the read window, keep older entries and adopt any answered pending asks.
     public func adopt(_ read: [ThreadWireEntry], asked: Date? = nil) {
         let from = (asked ?? now()).addingTimeInterval(-Self.window)
+        // A refresh replaces the answer. Carry its receipts only across the same phone ask.
+        var receipts: [String: [String]] = [:]
+        for item in wire {
+            if let key = item.askKey, let words = item.savedWords, !words.isEmpty { receipts[key] = words }
+        }
+        for item in pending where item.phase == .answered {
+            if let words = item.savedWords, !words.isEmpty { receipts[item.key] = words }
+        }
+        let read = read.map { item in
+            var item = item
+            item.savedWords = item.askKey.flatMap { receipts[$0] }
+            return item
+        }
         wire = (wire.filter { w in w.at < from && !read.contains { r in r.id == w.id } } + read)
             .sorted { $0.at < $1.at }
         // A completed record can win the race with a disconnected stream. Never settle by words or time.
@@ -306,6 +320,7 @@ public final class LifeThread {
         e.timeZone = w.timeZone
         e.entry = w.id
         e.answer = w.answer
+        e.savedWords = w.savedWords
         e.refs = w.refs
         e.lifeReaction = w.reactions.last { $0.by == "life" }?.with
         e.ownerReaction = reacted[w.id] ?? Self.ownerReaction(w)
@@ -483,7 +498,7 @@ public final class LifeThread {
         live[id] = nil
         let wasStopped = stopped.remove(id) != nil
         switch outcome {
-        case .success(.reply(let number, let text, let refs, let reaction, _)):
+        case .success(.reply(let number, let text, let refs, let reaction, let acts)):
             latestLandedAnswer = id
             completedReply()
             // Life has the changes this ask carried; one noted while it ran goes with the next.
@@ -491,6 +506,10 @@ public final class LifeThread {
             update(id) { e in
                 (e.phase, e.entry, e.answer, e.refs) = (.answered, number, text, refs)
                 e.lifeReaction = reaction ?? e.lifeReaction
+                e.savedWords = acts.compactMap { act in
+                    guard case .done(_, let words?) = act, !words.isEmpty else { return nil }
+                    return words
+                }
             }
         case .success(.working), .failure(.cancelled), .failure(.unreachable), .failure(.timedOut),
             .failure(.streamDropped):
