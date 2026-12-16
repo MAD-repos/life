@@ -1,11 +1,11 @@
 // Read-only, synthetic diagnostics. Deliberately no check-trees writer or local gate bypass.
 import { mkdir } from "node:fs/promises";
-import { git } from "@life/server/src/core/git";
 import { parseScriptArgs, startScriptProcess } from "../shared/script-cli";
 import { mapPool } from "../shared/worker-pool";
 import { checkCommands, TEST_ROOTS } from "./check-commands";
 import {
   DESIGN_TESTS,
+  readChangedPaths,
   SWIFT_DIR,
   scopedSteps,
   scopeOf,
@@ -286,21 +286,6 @@ const runApplePhases = async (
   }
 };
 
-const readDiffFiles = (base: string): string[] | undefined => {
-  if (!base) {
-    return undefined;
-  }
-  const diff = git(".", ["diff", "--name-only", `${base}...HEAD`]);
-  if (diff.exitCode !== 0) {
-    return undefined;
-  }
-  return diff.stdout
-    .toString()
-    .split("\n")
-    .map((line: string): string => line.trim())
-    .filter(Boolean);
-};
-
 const selectSteps = async (
   group: string,
   filter: string,
@@ -316,7 +301,7 @@ const selectSteps = async (
         ]
       : [];
   }
-  const changed = readDiffFiles(base);
+  const changed = base ? readChangedPaths(".", `${base}...HEAD`) : undefined;
   if (changed && changed.length > 0) {
     return await scopedHostedSteps(group, base, changed);
   }

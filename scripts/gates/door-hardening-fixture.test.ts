@@ -285,6 +285,12 @@ Bun.spawnSync = (cmd, options) => {
           head: config.pr.headRefOid,
           base: config.baseOid,
           tree: f.git("rev-parse", `${config.pr.headRefOid}^{tree}`),
+          candidateTree: f.git(
+            "merge-tree",
+            "--write-tree",
+            "main",
+            config.pr.headRefOid
+          ),
         })
       );
       const child = Bun.spawn(

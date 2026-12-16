@@ -172,12 +172,20 @@ if (!checkEnvironment.LIFE_CHECK_PREFLIGHT_DONE) {
             })
           : steps;
       const preflightTree = readCleanTree(".");
+      // Re-read after the queue. An early pass can only defer work to the main check.
+      const hosted =
+        unlessPassed && !full && preflightTree !== null
+          ? readHostedProof(gitOut(".", ["rev-parse", "HEAD"]), changed, {
+              baseRef,
+            })
+          : undefined;
       const preflightSteps = [
         "biome",
         "types",
         "design types",
         "naming retirement",
       ]
+        .filter((name) => hosted?.steps.has(name) !== true)
         .map((name) => [name, quick[name]] as const)
         .filter((entry): entry is [string, string[]] => Boolean(entry[1]));
       const results = await Promise.all(
@@ -390,10 +398,7 @@ if (
   (unlessPassed || checkEnvironment.LIFE_USE_HOSTED_PROOF === "1")
 ) {
   const headSha = gitOut(".", ["rev-parse", "HEAD"]);
-  const hostedProof = readHostedProof(headSha, changed, {
-    baseRef,
-    isFull: fullFlag,
-  });
+  const hostedProof = readHostedProof(headSha, changed, { baseRef });
   if (hostedProof) {
     const skipped = Object.keys(steps).filter(
       (name: string): boolean =>
