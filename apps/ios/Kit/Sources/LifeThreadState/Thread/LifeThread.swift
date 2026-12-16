@@ -9,44 +9,31 @@ import Observation
 /// One exchange. The phone holds pending asks until Life’s record adopts them.
 public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public enum Phase: String, Sendable, Codable {
-        /// Sent, no answer yet (it may be waiting its turn behind another ask).
-        case sending
-        /// Not sent: no Mac or no internet. Goes as it was when it can.
-        case waiting
-        case answered
-        /// Life didn't answer (`why`); a tap on his question asks again.
-        case failed
-        /// He pressed Stop while it ran.
-        case stopped
+        /// A disconnected ask stays sending during reattachment. Waiting means queued offline.
+        case sending, waiting, answered, failed, stopped
     }
 
     public let id: UUID
     public let at: Date
     public var timeZone: String?
     public let words: String
-    /// The photos and files that went with his words, in his order.
     public var files: [ThreadFile]?
     /// The key that makes a retry ask once.
     public var key: String
     public var phase: Phase
-    /// Life's number for this entry once it answered: what a reaction names.
     public var entry: Int?
     /// Life's answer: Markdown, with its blocks fenced (`AnswerPart.parts`), every one checked by Life before it is sent.
     public var answer: String?
     public var refs: [String] = []
-    /// Life's reaction to his words, and his to Life's answer.
-    public var lifeReaction: String?
-    public var ownerReaction: String?
+    public var lifeReaction, ownerReaction: String?
     /// His words were a tap on a quick edit (a draft's chip): `edit:tap`, not `edit:words`.
     public var tap: Bool?
-    /// The matter whose conversation his words are in: told to its worker, never the main session.
     public var matter: String?
     public var why: String?
-    /// What `why` is, when the phone says it in its own words.
     public var code: MainSessionErrorCode?
     /// Screen at submission, preserved for retries and the setup tab.
     public var screen: MainSessionScreen?
-    /// Show a plain explanation for recognized failures instead of raw server settings or ports.
+    /// User-facing explanation of a failed ask.
     public var failure: String {
         switch code {
         case .agentServiceOff: return "Life’s agents are off, so nothing can answer yet."
@@ -54,14 +41,12 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
         case .unknown, nil: return why.flatMap { $0.isEmpty ? nil : $0 } ?? "I couldn’t answer that."
         }
     }
-    /// The entry of his ask this one is a late reply to (an agent's), from Life's record.
     public var follows: Int?
-    /// Work handed on from it, and every reaction on it, from Life's record.
     public var handed: [ThreadWireEntry.Handed]?
     public var reactions: [ThreadWireEntry.Reaction]?
 }
 
-/// Streaming progress for one ask. Only the row observing it redraws on each word.
+/// Streaming progress observed by one row.
 @preconcurrency
 @MainActor @Observable
 public final class LiveAnswer {
@@ -70,14 +55,7 @@ public final class LiveAnswer {
     }
     /// Where his ask stands, as Life said it: never "thinking" before something thinks (his word of 4 Dec 2026).
     public enum Stage: Equatable, Sendable {
-        /// On its way to Life: nothing heard back yet.
-        case sending
-        /// Life holds it.
-        case received
-        case reconnecting
-        /// It waits for his last ask to finish.
-        case queued
-        case thinking
+        case sending, received, reconnecting, queued, thinking
     }
     public var stage = Stage.sending
     public var step: Step?
@@ -99,7 +77,7 @@ public final class LifeThread {
 
     /// The answer just received on this phone. Restoring history never sets it.
     public private(set) var latestLandedAnswer: UUID?
-    /// Streaming state by entry. Individual words update the nested observable.
+    /// Stream state per local row.
     public private(set) var live: [UUID: LiveAnswer] = [:]
     /// Every completed local ask, including one recovered by key. Unrelated history never triggers this.
     @ObservationIgnored public var completedReply: () -> Void = {}
@@ -121,7 +99,6 @@ public final class LifeThread {
     private var flying: Set<UUID> = []
     /// Pairing running `sendWaiting`, so overlapping foreground and reconnect flushes stay strictly in order.
     private var sendingWaitingPairing: (Int, Int)?
-    /// Local asks awaiting adoption by Life’s record, including failures and interruptions.
     private var pending: [ThreadEntry] { didSet { invalidateTimeline() } }
     /// Life's record of the thread as last read, and what it held before that window (older entries stay as they were).
     private var wire: [ThreadWireEntry] { didSet { invalidateTimeline() } }
@@ -142,7 +119,6 @@ public final class LifeThread {
     private static let kept = 300
     private static let retryLimitSeconds: Int = 30
 
-    /// What the cache keeps: only a copy of what is above.
     fileprivate struct Kept: Codable {
         var pending: [ThreadEntry]
         var wire: [ThreadWireEntry]
@@ -171,16 +147,14 @@ public final class LifeThread {
         case .missing: restored = true
         case .unavailable, .unreadable: return
         case let .loaded(text, _):
-            guard let saved = try? JSONDecoder.json().decode(Kept.self, from: Data(text.utf8)) else {
+            guard var saved = try? JSONDecoder.json().decode(Kept.self, from: Data(text.utf8)) else {
                 return
             }
             // Keep changes made during a locked launch. Only interrupted sends go back to waiting.
-            pending =
-                saved.pending.map { entry in
-                    var item = entry
-                    if item.phase == .sending { item.phase = .waiting }
-                    return item
-                } + pending
+            for index in saved.pending.indices where saved.pending[index].phase == .sending {
+                saved.pending[index].phase = .waiting
+            }
+            pending = saved.pending + pending
             if wire.isEmpty { wire = saved.wire }
             changes = (saved.changes ?? []).filter { prior in !changes.contains { $0.key == prior.key } } + changes
             known.merge(saved.known ?? [:]) { current, _ in current }
@@ -191,7 +165,7 @@ public final class LifeThread {
         }
     }
 
-    /// Another Life: nothing of the last one's conversation stays.
+    /// Forget the previous pairing.
     public func startOver() {
         restored = true
         epoch += 1
@@ -222,7 +196,7 @@ public final class LifeThread {
     @discardableResult
     public func came() -> Bool { updateOpening { $0.came(at: now()) } }
 
-    /// Feeds a read of the thread to the opening screen and saves if it changed.
+    /// Apply a conversation read to the opening screen.
     public func takeOpening(_ read: ThreadRead, at now: Date) { updateOpening { $0.take(read, at: now) } }
 
     /// Show earlier: reveals one more local day and keeps it across a short relaunch.
@@ -241,10 +215,7 @@ public final class LifeThread {
 
     private func invalidateTimeline() {
         threadRevision &+= 1
-        entriesCache = nil
-        timelineCache = nil
-        lateCache = nil
-        answerParts = [:]
+        (entriesCache, timelineCache, lateCache, answerParts) = (nil, nil, nil, [:])
     }
 
     public func timeline(calendar: Calendar) -> ThreadTimeline {
@@ -346,17 +317,16 @@ public final class LifeThread {
 
     private static func ownerReaction(_ w: ThreadWireEntry) -> String? { w.reactions.last { $0.by == "owner" }?.with }
 
-    /// Whether Life's record holds this ask of his, still unanswered: the same words, within a minute.
     private func isTheAsk(_ e: ThreadEntry, _ w: ThreadWireEntry) -> Bool {
         if let askKey = w.askKey { return e.entry == nil && askKey == e.key }
         return e.entry == nil && (w.words ?? "") == e.words && (w.files ?? []).map(\.id) == (e.files ?? []).map(\.id)
             && abs(w.at.timeIntervalSince(e.at)) < 60
     }
 
-    /// Whether Life is answering something now.
+    /// Whether an ask is active or reconnecting.
     public var isWorking: Bool { entries.contains { $0.phase == .sending } }
 
-    /// Submit words and uploaded files with the current screen (including when open on a matter). Return nil for empty input.
+    /// Submit words or files and preserve the screen for retries.
     @discardableResult public func ask(
         _ text: String, files: [ThreadFile] = [], screen: MainSessionScreen, tap: Bool = false, matter: String? = nil
     ) -> UUID? {
@@ -365,10 +335,9 @@ public final class LifeThread {
         var entry = ThreadEntry(
             id: UUID(), at: now(), timeZone: TimeZone.current.identifier, words: text, key: UUID().uuidString,
             phase: .sending)
-        entry.tap = tap ? true : nil
-        entry.files = files.isEmpty ? nil : files
-        entry.matter = matter
-        entry.screen = screen
+        (entry.tap, entry.files, entry.matter, entry.screen) = (
+            tap ? true : nil, files.isEmpty ? nil : files, matter, screen
+        )
         scroll.go(.follow(entry.id))
         pending.append(entry)
         save()
@@ -377,8 +346,7 @@ public final class LifeThread {
         return entry.id
     }
 
-    /// "Tell Life about this": his words (and any attached files) about the item `ref` called `title`, sent through
-    /// Ask Life with the open item and optional matter ref intact.
+    /// Ask about the open item or matter.
     @discardableResult public func tell(
         about ref: String, titled title: String, matter: String? = nil, _ words: String, files: [ThreadFile] = []
     ) -> UUID? {
@@ -403,7 +371,7 @@ public final class LifeThread {
         note(key, value)
     }
 
-    /// His words that never reached Life, again, in order (the way back online).
+    /// Resume offline and disconnected asks in order.
     public func sendWaiting(screen: MainSessionScreen) async {
         let pairing = currentPairing
         guard sendingWaitingPairing.map({ $0 == pairing }) != true else { return }
@@ -423,17 +391,8 @@ public final class LifeThread {
         } else if let old = entries.first(where: { $0.id == id }), old.phase == .failed, let number = old.entry,
             old.follows == nil
         {
-            // A failed entry of Life's record: the same words, as a new ask.
             retried.insert(number)
-            let retryID = UUID()
-            var retry = ThreadEntry(
-                id: retryID, at: now(), timeZone: TimeZone.current.identifier, words: old.words,
-                key: UUID().uuidString, phase: .sending)
-            (retry.files, retry.matter) = (old.files, old.matter)
-            pending.append(retry)
-            scroll.go(.follow(retryID))
-            Task { await deliver(retryID, screen: screen, in: pairing) }
-            save()
+            ask(old.words, files: old.files ?? [], screen: screen, matter: old.matter)
             return
         } else {
             return
@@ -443,7 +402,7 @@ public final class LifeThread {
         Task { await deliver(id, screen: screen, in: pairing) }
     }
 
-    /// His Stop: the ask Life is on ends; the asks queued after it still run.
+    /// Stop the first active ask, including during backoff.
     public func stop() async {
         let pairing = currentPairing
         guard let running = pending.first(where: { $0.phase == .sending && !stopped.contains($0.id) }) else { return }
@@ -476,7 +435,7 @@ public final class LifeThread {
 
     // A replay starts at the first line. Keep the same key and replace provisional words on each attempt.
     private func reconnect(_ id: UUID, screen: MainSessionScreen, in pairing: (Int, Int), delay: Int) {
-        let marker: LiveAnswer = LiveAnswer()
+        let marker: LiveAnswer = .init()
         marker.stage = .reconnecting
         live[id] = marker
         Task { [weak self] in
@@ -505,7 +464,7 @@ public final class LifeThread {
         }
         // His screen when he wrote them: the setup interview's words stay the interview's, whatever screen sends them.
         let sent = changes
-        let outcome: Result<MainSessionResult, any Error>
+        let outcome: Result<MainSessionResult, MCPError>
         do {
             let text = try await api.askLife(
                 .ask(
@@ -515,7 +474,7 @@ public final class LifeThread {
             ) { feed.yield($0) }
             outcome = .success(MainSessionResult(text))
         } catch {
-            outcome = .failure(error)
+            outcome = .failure(.of(error))
         }
         feed.finish()
         await drawing.value
@@ -533,30 +492,19 @@ public final class LifeThread {
                 (e.phase, e.entry, e.answer, e.refs) = (.answered, number, text, refs)
                 e.lifeReaction = reaction ?? e.lifeReaction
             }
-        case .success(.working):
+        case .success(.working), .failure(.cancelled), .failure(.unreachable), .failure(.timedOut),
+            .failure(.streamDropped):
             if wasStopped {
                 update(id) { $0.phase = .stopped }
             } else {
                 reconnect(id, screen: screen, in: pairing, delay: delay)
             }
+        case .failure(.offline): update(id) { $0.phase = wasStopped ? .stopped : .waiting }
         case .success(.error(let what, let number, let code)):
             update(id) { e in
                 (e.phase, e.why, e.code, e.entry) = (wasStopped ? .stopped : .failed, what, code, number)
             }
-        case .failure(let error):
-            let failure: MCPError = .of(error)
-            switch failure {
-            // It may have gone: the same key goes with the same words, so Life asks once.
-            case .cancelled, .offline, .unreachable, .timedOut, .streamDropped:
-                if wasStopped {
-                    update(id) { $0.phase = .stopped }
-                } else if failure == .offline {
-                    update(id) { $0.phase = .waiting }
-                } else {
-                    reconnect(id, screen: screen, in: pairing, delay: delay)
-                }
-            default: update(id) { ($0.phase, $0.why, $0.code) = (.failed, failure.reason, nil) }
-            }
+        case .failure(let failure): update(id) { ($0.phase, $0.why, $0.code) = (.failed, failure.reason, nil) }
         }
         save()
     }

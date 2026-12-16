@@ -1,4 +1,4 @@
-import { describe, expect, spyOn, test } from "bun:test";
+import { describe, expect, jest, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
@@ -189,47 +189,55 @@ describe("ask_life transport", () => {
       access: "read",
       input: z.object({}),
       name: "ask_life",
-      run: (_a: unknown, call: ToolCall): Promise<string> => {
+      run: (_a: unknown, call: ToolCall): Promise<"ok"> => {
         call.report({ step: "thinking" });
-        const quietMs = 2200;
-        return Bun.sleep(quietMs).then(() => "ok");
+        const quietMs = 6000;
+        jest.advanceTimersByTime(quietMs);
+        return Promise.resolve<"ok">("ok");
       },
       says: "A made-up tool.",
     });
-    const response = await createMcpHandler(() => server.mcp).fetch(
-      new Request("https://life.example.test/mcp", {
-        body: JSON.stringify({
-          id: 1,
-          jsonrpc: "2.0",
-          method: "tools/call",
-          params: {
-            _meta: { ...META, progressToken: "p" },
-            arguments: {},
-            name: "ask_life",
+    jest.useFakeTimers();
+    try {
+      const response = await createMcpHandler(() => server.mcp).fetch(
+        new Request("https://life.example.test/mcp", {
+          body: JSON.stringify({
+            id: 1,
+            jsonrpc: "2.0",
+            method: "tools/call",
+            params: {
+              _meta: { ...META, progressToken: "p" },
+              arguments: {},
+              name: "ask_life",
+            },
+          }),
+          headers: {
+            accept: "application/json, text/event-stream",
+            "content-type": "application/json",
+            "mcp-method": "tools/call",
+            "mcp-name": "ask_life",
+            "mcp-protocol-version": "2026-07-28",
           },
-        }),
-        headers: {
-          accept: "application/json, text/event-stream",
-          "content-type": "application/json",
-          "mcp-method": "tools/call",
-          "mcp-name": "ask_life",
-          "mcp-protocol-version": "2026-07-28",
-        },
-        method: "POST",
-      })
-    );
-    const events = (await response.text())
-      .split("\n")
-      .filter((l) => l.startsWith("data:"))
-      .map((line): unknown => JSON.parse(line.slice("data:".length)));
-    expect(events[0]).toMatchObject({
-      params: { message: JSON.stringify({ step: "thinking" }) },
-    });
-    expect(events[1]).toStrictEqual({
-      jsonrpc: "2.0",
-      method: "notifications/progress",
-      params: { progressToken: "p", progress: 2 },
-    });
-    expect(events.at(-1)).toHaveProperty("result");
+          method: "POST",
+        })
+      );
+      const events = (await response.text())
+        .split("\n")
+        .filter((l) => l.startsWith("data:"))
+        .map((line): unknown => JSON.parse(line.slice("data:".length)));
+      const totalFrames = 5;
+      expect(events).toHaveLength(totalFrames);
+      expect(events[0]).toMatchObject({
+        params: { message: JSON.stringify({ step: "thinking" }) },
+      });
+      expect(events[1]).toStrictEqual({
+        jsonrpc: "2.0",
+        method: "notifications/progress",
+        params: { progressToken: "p", progress: 2 },
+      });
+      expect(events.at(-1)).toHaveProperty("result");
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
